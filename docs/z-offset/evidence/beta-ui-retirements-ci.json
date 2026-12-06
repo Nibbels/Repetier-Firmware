@@ -1,0 +1,379 @@
+{
+  "schema": 1,
+  "repository": "Nibbels/Repetier-Firmware",
+  "pr": 128,
+  "source_sha": "21d331423a92ba1138f5a78c5c8dad93dafda684",
+  "source_tree": "e30b367ba946cc7a04c54a6890580d22dbc703bc",
+  "target_parent": "58d3cee774b2fbb86f8279124ae70f1d27a68e18",
+  "tested_merge": "08b196fc5eada4ebaf6272c591fcb26ae8c8a075",
+  "tested_tree": "e30b367ba946cc7a04c54a6890580d22dbc703bc",
+  "runs": {
+    "canonical": {
+      "number": 1859,
+      "id": 47303139274,
+      "attempt": 1,
+      "head": "21d331423a92ba1138f5a78c5c8dad93dafda684",
+      "status": "completed",
+      "conclusion": "failure",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47303139274",
+      "job_count": 1,
+      "skipped_jobs": 0,
+      "jobs": [
+        {
+          "name": "Host replays and four AVR builds",
+          "id": 144939565384,
+          "conclusion": "failure",
+          "step_results": [
+            [
+              "Set up job",
+              "success"
+            ],
+            [
+              "Run actions/checkout@v7.0.1",
+              "success"
+            ],
+            [
+              "Verify exact event checkout and pin reproducible compiler date",
+              "success"
+            ],
+            [
+              "Run arduino/setup-arduino-cli@v2.1.0",
+              "success"
+            ],
+            [
+              "Install Arduino AVR Boards",
+              "success"
+            ],
+            [
+              "Verify event candidate",
+              "failure"
+            ],
+            [
+              "Install linked-audit dependency",
+              "skipped"
+            ],
+            [
+              "A73 linked diagnostic (not release proof)",
+              "skipped"
+            ],
+            [
+              "Independent linked IRQ CPU inventory and conditional demand ledger",
+              "skipped"
+            ],
+            [
+              "Actual-source queue period and direct-energy host replays",
+              "skipped"
+            ],
+            [
+              "Linked production motion and transport replays on the same four images",
+              "skipped"
+            ],
+            [
+              "Run actions/upload-artifact@v7.0.2",
+              "success"
+            ],
+            [
+              "Post Run actions/checkout@v7.0.1",
+              "success"
+            ],
+            [
+              "Complete job",
+              "success"
+            ]
+          ]
+        }
+      ]
+    },
+    "native": {
+      "number": 295,
+      "id": 47303139195,
+      "attempt": 1,
+      "head": "21d331423a92ba1138f5a78c5c8dad93dafda684",
+      "status": "completed",
+      "conclusion": "failure",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47303139195",
+      "job_count": 1,
+      "skipped_jobs": 0,
+      "jobs": [
+        {
+          "name": "native",
+          "id": 144939532142,
+          "conclusion": "failure",
+          "step_results": [
+            [
+              "Set up job",
+              "success"
+            ],
+            [
+              "Run actions/checkout@v7.0.1",
+              "success"
+            ],
+            [
+              "Verify exact event checkout and pin reproducible compiler date",
+              "success"
+            ],
+            [
+              "Run arduino/setup-arduino-cli@v2.1.0",
+              "success"
+            ],
+            [
+              "Provision pinned compiler and bootloader fixture",
+              "success"
+            ],
+            [
+              "Build four native recovery images",
+              "failure"
+            ],
+            [
+              "Verify actual CMake recovery build for every board",
+              "skipped"
+            ],
+            [
+              "Compare exact canonical and native linked images",
+              "skipped"
+            ],
+            [
+              "Run actions/upload-artifact@v7.0.2",
+              "success"
+            ],
+            [
+              "Post Run actions/checkout@v7.0.1",
+              "success"
+            ],
+            [
+              "Complete job",
+              "success"
+            ]
+          ]
+        }
+      ]
+    },
+    "supplemental": {
+      "number": 815,
+      "id": 47303139228,
+      "attempt": 1,
+      "head": "21d331423a92ba1138f5a78c5c8dad93dafda684",
+      "status": "completed",
+      "conclusion": "success",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47303139228",
+      "job_count": 48,
+      "skipped_jobs": 46,
+      "jobs": [
+        {
+          "name": "archived-linked-costs",
+          "id": 144939413929,
+          "conclusion": "success",
+          "step_results": [
+            [
+              "Set up job",
+              "success"
+            ],
+            [
+              "Run actions/checkout@v7.0.1",
+              "success"
+            ],
+            [
+              "Verify exact event checkout",
+              "success"
+            ],
+            [
+              "Run actions/setup-node@v7.1.0",
+              "success"
+            ],
+            [
+              "Validate immutable archived cost evidence and shared model",
+              "success"
+            ],
+            [
+              "Run actions/upload-artifact@v7.0.2",
+              "success"
+            ],
+            [
+              "Post Run actions/setup-node@v7.1.0",
+              "success"
+            ],
+            [
+              "Post Run actions/checkout@v7.0.1",
+              "success"
+            ],
+            [
+              "Complete job",
+              "success"
+            ]
+          ]
+        },
+        {
+          "name": "current-compare-phase-clock",
+          "id": 144939414333,
+          "conclusion": "success",
+          "step_results": [
+            [
+              "Set up job",
+              "success"
+            ],
+            [
+              "Run actions/checkout@v7.0.1",
+              "success"
+            ],
+            [
+              "Verify exact event checkout",
+              "success"
+            ],
+            [
+              "Replay CTC phase accounting against independent elapsed time",
+              "success"
+            ],
+            [
+              "Run actions/upload-artifact@v7.0.2",
+              "success"
+            ],
+            [
+              "Post Run actions/checkout@v7.0.1",
+              "success"
+            ],
+            [
+              "Complete job",
+              "success"
+            ]
+          ]
+        }
+      ]
+    }
+  },
+  "artifacts": {
+    "canonical": {
+      "id": 15826100022,
+      "artifact_name": "firmware-evidence-08b196fc5eada4ebaf6272c591fcb26ae8c8a075",
+      "local_name": "canonical-1859.zip",
+      "bytes": 17004133,
+      "sha256": "40f147424954408060b7aea17e7f0a9b109c32bb91fee16a50e103815637559b",
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15826100022"
+    },
+    "native": {
+      "id": 15825602438,
+      "artifact_name": "native-evidence-08b196fc5eada4ebaf6272c591fcb26ae8c8a075",
+      "local_name": "native-295.zip",
+      "bytes": 13748259,
+      "sha256": "4feb46843d249c87cab7b81b8acc0395d619d61b57dbdb5dabb627bf27ee0f17",
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15825602438"
+    },
+    "supplemental_clock": {
+      "id": 15825288067,
+      "artifact_name": "task0032-compare-phase-clock-08b196fc5eada4ebaf6272c591fcb26ae8c8a075",
+      "local_name": "supplemental-815-clock.zip",
+      "bytes": 10550,
+      "sha256": "4bcfa882bf7f5f1d2290cc08d7365a6afc857e862b40df2f7a63f10241f56ff0",
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15825288067"
+    },
+    "supplemental_costs": {
+      "id": 15825232643,
+      "artifact_name": "task0032-linked-costs-08b196fc5eada4ebaf6272c591fcb26ae8c8a075",
+      "local_name": "supplemental-815-costs.zip",
+      "bytes": 43438,
+      "sha256": "bb7d457a4decc3041fcf54d00f203252c5a5c6f8c0383f67bc80113b8b3dc4c3",
+      "url": "https://api.github.com/repos/Nibbels/Repetier-Firmware/actions/artifacts/15825232643"
+    }
+  },
+  "boards": {
+    "RF1000": {
+      "raw_flash_bytes": 250144,
+      "static_sram_bytes": 6056,
+      "raw_boot_headroom_bytes": 3808,
+      "optimistic_minimum_shortfall_bytes": 0,
+      "sections": {
+        ".text": 249412,
+        ".data": 732,
+        ".bss": 5319,
+        ".noinit": 5
+      },
+      "low_margin_bytes": 256,
+      "high_margin_bytes": 3552,
+      "padded_flash_bytes": 250400,
+      "recovery_layout_verified": true,
+      "canonical_raw_map_sha256": "9884c425c89aa90264bf10ac7acc4b82b14b38aa3269179ac8ee1764d428b26e",
+      "native_raw_map_sha256": "8781c330681b709535ca66efc65b626d13ebf3d2fdcd9ac7ebcfe3c1621e32bc",
+      "canonical_padded_elf_sha256": "7ea0432a5373f2fbbf01cf90d9cc54a75add563498a978f22eea4e585595a329",
+      "canonical_padded_map_sha256": "d624fb39ce84cd0c6a92357071ffb6d6d292560c50fe7e4b4fa2f08ec45e07e6",
+      "native_padded_elf_sha256": "1b11490e92206f9ce4f60b29f1969fb20987ecb590078b7baa86de1a38ece574",
+      "native_padded_map_sha256": "0c60756ce72287c92f2f000041db1b29332b745a318635c102981561ee69f1cc"
+    },
+    "RF2000": {
+      "raw_flash_bytes": 256572,
+      "static_sram_bytes": 6024,
+      "raw_boot_headroom_bytes": -2620,
+      "optimistic_minimum_shortfall_bytes": 3132,
+      "sections": {
+        ".text": 255732,
+        ".data": 840,
+        ".bss": 5179,
+        ".noinit": 5
+      },
+      "recovery_layout_verified": false,
+      "canonical_raw_map_sha256": "1c18798ee1c30d8fe5d3749bbb386cf8b0243f4f0b0605a41abbbcf19ec54997",
+      "native_raw_map_sha256": "6b4dcf4b0fcbcec125e9e67e58a1ade87bb34d6c71dec1bcb395d0c8ae391ec7"
+    },
+    "RF2000v2": {
+      "raw_flash_bytes": 256574,
+      "static_sram_bytes": 6142,
+      "raw_boot_headroom_bytes": -2622,
+      "optimistic_minimum_shortfall_bytes": 3134,
+      "sections": {
+        ".text": 255734,
+        ".data": 840,
+        ".bss": 5297,
+        ".noinit": 5
+      },
+      "recovery_layout_verified": false,
+      "canonical_raw_map_sha256": "1635573c06d8e21fe2c0541da1aae4b65f63d03da5842948eeaa4693de4d377c",
+      "native_raw_map_sha256": "d0195380436362937a44fae1e9f6c0d5aad51e4890944d37d4af0c4165fdf468"
+    },
+    "RF2000-X44": {
+      "raw_flash_bytes": 252366,
+      "static_sram_bytes": 6039,
+      "raw_boot_headroom_bytes": 1586,
+      "optimistic_minimum_shortfall_bytes": 0,
+      "sections": {
+        ".text": 251630,
+        ".data": 736,
+        ".bss": 5298,
+        ".noinit": 5
+      },
+      "low_margin_bytes": 256,
+      "high_margin_bytes": 1330,
+      "padded_flash_bytes": 252622,
+      "recovery_layout_verified": true,
+      "canonical_raw_map_sha256": "1b11cffa11676edde0ba1f6792d5f9da4a80a0806b6b0f787e337a41e0003ef5",
+      "native_raw_map_sha256": "b793ee77d8a1fcee14faf0538df75cb0ef6a0ff29c57cb6bd921dab0de14b9ea",
+      "canonical_padded_elf_sha256": "67bdb866c5765e0ac0f8e827b5cfff4f31add8fb85ec4d2c0b40bcad112fd627",
+      "canonical_padded_map_sha256": "17db4b37d5b9f4d0906de3cc361144e5ccd97e9ab84b75a0ad2246b20262697d",
+      "native_padded_elf_sha256": "5a9007175e26408f1cc949dffd1f02e5f691067bf9a27731111420fea0fe1b3c",
+      "native_padded_map_sha256": "52868e7c9f47bd08e92e9ea49858b127425699ff1e9dff9830f4585824d618d6"
+    }
+  },
+  "qualified": false,
+  "hardware_executed": false,
+  "boot_boundary_bytes": 253952,
+  "required_reserves_bytes": [
+    256,
+    256
+  ],
+  "optimistic_raw_ceiling_bytes": 253440,
+  "host_replays": "One canonical host failure: task0032-refill-arrival did not transfer across the candidate source; tests/task0032-refill-arrival.py:49 source digest guard rejected changes to Printer.cpp, Motion.h, Motion.cpp and MotionPlanner.cpp before the numerical controls. Other requested host replays passed, including UI workflows, bed mesh, calibration, beta probe, HBS and ZOS.",
+  "host_failure_log_sha256": "a5de7264fb132ae6ca76bebac737f51d0a49bf93059d215df55186e323290d44",
+  "checkout_cleanliness": "No canonical/native checkout-mutation failure",
+  "postbuild": "Canonical postbuild audits and native CMake/pair comparison skipped after combined image build failure.",
+  "dynamics": {
+    "rows": 46,
+    "sha256": "ade5e74558b45a2b0c7e5b4b85ffbded527f778789d63586eaff24e625072e4e"
+  },
+  "canonical_members": {
+    "host/bed-mesh.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "host/heat-bed-scan.txt": "cbb6deeca2df4a50ea02e4bb0eac73b2c0bc3438da3af03b7f86102c8281f3b0",
+    "host/scan-beta-dynamics.txt": "f17e2c33a5d4aeb242c1f03123aded307971eff004e0e4cafbeaf56720f3f032",
+    "host/scan-beta-probe.txt": "71f73b64de0c3c89bc2aebc341c3e20b0902f4cf16f1e5cdae067ca78fe4e8da",
+    "host/task0032-mesh-calibration.txt": "df15cfcffc3e595bda0c64e0189c59677c4758dec8708547ea580e3c61103656",
+    "host/ui-workflows.txt": "49a9859a42d34c6b43e7976162e3eda58e0177340e66f76f90ecb0697fef29a1",
+    "host/z-offset-scan.txt": "a02be63dafdb96ace7be10a1e7f6a7ae3a2a1b988ecb753c74651755b6a95d09",
+    "summary.json": "0782fd2c269a4c4232298ecb2ecc2a5da843600912cf07cedd20314ed0fe0d57"
+  }
+}

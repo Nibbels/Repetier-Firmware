@@ -1,0 +1,50 @@
+// Host LCD pins, clock and observed controller transfers.
+using millis_t = uint32_t;
+enum { UI_DISPLAY_D4_PIN,UI_DISPLAY_D5_PIN,UI_DISPLAY_D6_PIN,UI_DISPLAY_D7_PIN,UI_DISPLAY_RS_PIN,UI_DISPLAY_ENABLE_PIN };
+enum { Input=100, Output=110, Pin=120, Nibble=140, Command=200, Data=500 };
+struct Event { unsigned action; uint64_t at; };
+static std::vector<Event> bus;
+static uint64_t now;
+static void emit(unsigned action) { bus.push_back({action,now}); }
+#define SET_INPUT(pin) emit(Input+(pin))
+#define SET_OUTPUT(pin) emit(Output+(pin))
+#define LCD_WRITE(pin,value) emit(Pin+2*(pin)+(value))
+#define LOW 0
+#define PROGMEM
+template<class T> T pgm_read_word(const T* location) {return *location;}
+static uint8_t pgm_read_byte(const uint8_t* location){return *location;}
+static unsigned polls,stopAt;
+struct Stop {};
+namespace GCodeInput {
+void serviceEmergencyInput() {if(++polls==stopAt)throw Stop{};}
+}
+namespace HAL {
+millis_t timeInMilliseconds(){return uint32_t(now/1000);}
+void delayMilliseconds(unsigned dt){now+=1000ULL*dt;}
+void delayMicroseconds(unsigned dt){now+=dt;}
+}
+static void lcdWriteNibble(unsigned nibble){emit(Nibble+nibble);}
+static void lcdWriteByte(unsigned value,unsigned data){
+    HAL::delayMicroseconds(320);
+    emit((data?Data:Command)+value);
+}
+struct UIDisplay {
+    millis_t resetStartedAt_=0,lastSwitch=0,lastRefresh=0;
+    uint8_t resetPhase_=0,nextRow_=2,transmitColumn_=4,rowsRemaining_=0,confirmationRows_=0;
+    bool normalCharacters_=false,emergencyPage_=false,rowNeedsFormatting_=false;
+    char printCols[21]{};
+    unsigned redraws=0;
+    void refreshPage(){++redraws;rowsRemaining_=4;}
+    void serviceDisplay();
+    void executeCommandAction(int);
+    void pressPlay();
+    void renderNormalRow(uint8_t){printCols[0]=0;}
+    void renderEmergencyRow(uint8_t){assert(false);}
+    void initializeLCD(bool normal=true);
+    void serviceLcdReset();
+    void createChar(uint8_t,const uint8_t[]);
+    void loadNormalCharacter(uint8_t);
+    void loadNormalCharacters();
+    static void waitWithEmergencyInput(uint8_t);
+};
+#include "lcd-reset.inc"

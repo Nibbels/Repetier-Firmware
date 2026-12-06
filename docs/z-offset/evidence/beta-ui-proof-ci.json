@@ -1,0 +1,181 @@
+{
+  "repository": "Nibbels/Repetier-Firmware",
+  "pull_request": 128,
+  "source": "8b66634f025ccbed24d06c5cc232ced3f728a360",
+  "source_tree": "804b814b2f9229570221cb09196b1981acb17654",
+  "target": "765e372b7e4d699956ec37718c4291a026a23518",
+  "tested_merge": "c820f2138b564dd638f7ee93a41441128ca66ad3",
+  "tested_tree": "8bb8ea532983e53b3859aaf113d3ffc8609de52c",
+  "tested_repetier_tree": "11718c9d89a3db96457a11d95b988a43bc0fc0ce",
+  "runs": [
+    {
+      "name": "Task0032 simulation checks",
+      "id": 47304709835,
+      "number": 817,
+      "conclusion": "success",
+      "jobs": [
+        {
+          "name": "current-compare-phase-clock",
+          "id": 144944688044,
+          "outcome": "success",
+          "steps": []
+        },
+        {
+          "name": "archived-linked-costs",
+          "id": 144944688268,
+          "outcome": "success",
+          "steps": []
+        }
+      ],
+      "skipped_jobs": 46,
+      "artifacts": [
+        {
+          "id": 15826645635,
+          "name": "task0032-linked-costs-c820f2138b564dd638f7ee93a41441128ca66ad3",
+          "bytes": 43438,
+          "sha256": "55213eee99836f5a83fbef87030cc4da203454989743e72701277437b1a581be"
+        },
+        {
+          "id": 15825599648,
+          "name": "task0032-compare-phase-clock-c820f2138b564dd638f7ee93a41441128ca66ad3",
+          "bytes": 10550,
+          "sha256": "8864318263833d9439a8ffaf5cd3592143f36922b1189f3107b441bf7006eae9"
+        }
+      ],
+      "total_jobs": 48
+    },
+    {
+      "name": "RFx000 native AVR candidate",
+      "id": 47304709881,
+      "number": 297,
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "native",
+          "id": 144944683535,
+          "outcome": "failure",
+          "steps": [
+            [
+              "Build four native recovery images",
+              "failure"
+            ],
+            [
+              "Verify actual CMake recovery build for every board",
+              "skipped"
+            ],
+            [
+              "Compare exact canonical and native linked images",
+              "skipped"
+            ]
+          ]
+        }
+      ],
+      "skipped_jobs": 0,
+      "artifacts": [
+        {
+          "id": 15825946736,
+          "name": "native-evidence-c820f2138b564dd638f7ee93a41441128ca66ad3",
+          "bytes": 13749717,
+          "sha256": "c7bda91964ad90f42db83a7f957918d8fb2e25d95233402ffba20a28a677a70e"
+        }
+      ]
+    },
+    {
+      "name": "RFx000 firmware",
+      "id": 47304709856,
+      "number": 1861,
+      "conclusion": "failure",
+      "jobs": [
+        {
+          "name": "Host replays and four AVR builds",
+          "id": 144944682970,
+          "outcome": "failure",
+          "steps": [
+            [
+              "Verify event candidate",
+              "failure"
+            ],
+            [
+              "Install linked-audit dependency",
+              "skipped"
+            ],
+            [
+              "A73 linked diagnostic (not release proof)",
+              "skipped"
+            ],
+            [
+              "Independent linked IRQ CPU inventory and conditional demand ledger",
+              "skipped"
+            ],
+            [
+              "Actual-source queue period and direct-energy host replays",
+              "skipped"
+            ],
+            [
+              "Linked production motion and transport replays on the same four images",
+              "skipped"
+            ]
+          ]
+        }
+      ],
+      "skipped_jobs": 0,
+      "artifacts": [
+        {
+          "id": 15826511908,
+          "name": "firmware-evidence-c820f2138b564dd638f7ee93a41441128ca66ad3",
+          "bytes": 17006883,
+          "sha256": "9203353b1b3a2ddf98f66da046e39975a222653c0ea9dcff116a8de67c562c62"
+        }
+      ]
+    }
+  ],
+  "canonical_host_reports": 116,
+  "host_failures": [],
+  "refill_arrival": {
+    "manifestControls": 160,
+    "subwindowControls": 20480,
+    "terminalPrefixWindowControls": 20480,
+    "counterexampleControls": 3,
+    "releaseProof": false
+  },
+  "dynamics": {
+    "rows": 46,
+    "sha256": "ade5e74558b45a2b0c7e5b4b85ffbded527f778789d63586eaff24e625072e4e"
+  },
+  "canonical_and_native_board_failures": [
+    "RF2000",
+    "RF2000v2"
+  ],
+  "boards": {
+    "RF1000": {
+      "raw_flash_bytes": 250156,
+      "static_sram_bytes": 6056,
+      "minimum_shortfall_bytes": 0,
+      "verified_recovery_image": true,
+      "low_margin_bytes": 256,
+      "high_margin_bytes": 3540
+    },
+    "RF2000": {
+      "raw_flash_bytes": 256584,
+      "static_sram_bytes": 6024,
+      "minimum_shortfall_bytes": 3144,
+      "verified_recovery_image": false
+    },
+    "RF2000v2": {
+      "raw_flash_bytes": 256586,
+      "static_sram_bytes": 6142,
+      "minimum_shortfall_bytes": 3146,
+      "verified_recovery_image": false
+    },
+    "RF2000-X44": {
+      "raw_flash_bytes": 252378,
+      "static_sram_bytes": 6039,
+      "minimum_shortfall_bytes": 0,
+      "verified_recovery_image": true,
+      "low_margin_bytes": 256,
+      "high_margin_bytes": 1318
+    }
+  },
+  "postbuild_evidence_qualified": false,
+  "hardware_executed": false
+}

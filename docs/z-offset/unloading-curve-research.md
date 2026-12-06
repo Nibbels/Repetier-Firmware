@@ -1,0 +1,29 @@
+# Research: geometric contact from the unloading curve
+
+Owner direction (2026-12-02): start at an observed compressive load (example 1000 digits), withdraw by increments giving roughly 200-digit changes, estimate the local effective stiffness and identify the transition from loaded slope to the unloaded plateau. The intersection with the unloaded baseline, not the first plateau sample's motor coordinate, is the estimated physical contact. This is a research objective, not permission to increase load or change physical safety limits.
+
+## Model and experiment
+
+See [standalone synthetic comparison](../../tools/scan-unloading-curve.py). This Python study is not the actual firmware/ADC replay and has no printer access. It begins at the first settled loaded sample, assumes known actual coordinates, known polarity and a pre-contact zero of 0 relative digits. The 1280 steps/mm plant uses linear slopes 32768, 65536, 98304 and 131072 digits/mm, four fractional-step contact heights, both polarities and 32 deterministic bounded-noise seeds. Each of 14 cases comprises 1024 trials per method. The comparison HBS/ZOS routines model the current 128-digit reserve, 5-step fine approach, 1-step fine release and respective thresholds, but omit the full scan state machine, guarded-move implementation, absolute corrected-digit backstop and ADC timing. No claimed physical elapsed time or firmware safety evidence. The target initial loads are synthetic; integer initial coordinates and nonlinear plant may change actual initial load. Actual firmware never intentionally presses to those loads just for this study.
+
+Candidate takes short initial withdrawal increments, estimates the unloading slope from successive actual samples, permits a larger bounded withdrawal toward 650 relative digits above 1000, and targets 200 then 100 digit changes nearer contact. It checks three ordered loaded points against a line, then two low readings at distinct positions against the prior zero and each other. It uses the two low readings to estimate baseline at release, intersects the loaded line and accepts only a bounded extrapolation. A detected negative residual in the transition rejects the fit. No second approach in this synthetic method. The tolerances (15 digits, twice that for line residual) and step caps are experimental. A flat trace alone is not contact. The current algorithm is not yet a production replacement: it lacks physical provenance, verified polarity inference, guarded motion admission, complete fault checks, finite retry/deferral integration, and storage/quantization policy.
+
+## Local results
+
+| Scenario | Curve accepted/1024 | Curve mean/max abs error (um) | HBS mean/max (um) | ZOS mean/max (um) | Curve/HBS/ZOS mean accepted samples |
+|---|---:|---:|---:|---:|---:|
+| Linear, no noise | 1024 | 0.0237 / 0.1245 | 0.3540 / 0.6836 | 0.3052 / 0.8789 | 9.75 / 9.06 / 9.00 |
+| +/-5 digits | 1024 | 0.0725 / 0.5213 | 0.4478 / 3.0273 | 0.2920 / 0.8789 | 9.78 / 9.21 / 9.12 |
+| +/-10 digits | 1024 | 0.1408 / 0.8912 | 1.5207 / 7.7148 | 0.2998 / 1.0742 | 9.73 / 13.01 / 9.07 |
+| 25% curvature at initial indentation, +/-5 | 1024 | 0.1165 / 0.6836 | 0.4950 / 3.0273 | 0.2916 / 0.8789 | 9.93 / 9.12 / 8.43 |
+| 50% curvature, +/-5 | 1024 | 0.1611 / 0.7983 | 0.4669 / 2.2461 | 0.2880 / 0.8789 | 10.54 / 8.33 / 7.82 |
+| -25% curvature, +/-5 | 1024 | 0.1828 / 0.7633 | 0.4318 / 2.2461 | 0.2949 / 0.8789 | 8.46 / 10.60 / 9.72 |
+| 2-step shifted release root (hysteresis), +/-5 | 1024 | 1.5554 / 1.9035 | 1.9890 / 4.5898 | 1.4915 / 2.0508 | 9.49 / 8.95 / 8.83 |
+
+The curve rejects all 1024 imposed tensile-adhesion traces (negative 60 digits over 4 steps), versus HBS accepting all with mean 3.4616 um error. A 30-digit drift rejects 1007/1024, not all (17 early accepted). With 200 nominal initial digits, 690/1024 pass; 400 digits: 1024/1024 (6.64 samples vs HBS 7.45), 2000: 1024/1024 (9.49 vs 10.66), 6000: 1024/1024 (10.67 vs 11.69). Results only characterize those fixture inputs, not arbitrary drift/adhesion, confidence intervals or real hardware. Mean samples include only successes. The first fixed 2-step experiment took about 12.7 samples at 1000 digits; adaptive steps reduce this, but still do not universally beat the current HBS/ZOS sequence. Higher load is not a remedy for insufficient data without separate safe-domain justification.
+
+## Decision and next steps
+
+Keep the existing production probe while investigating this alternative offline. Do not equate release-root precision with absolute geometric truth: a shifted but linear unloading branch gives an apparently excellent fit with systematic error. Measure both loading and unloading signatures (without changing permissible load), investigate creep, adhesion, backlash, and the behavior of very low initial loads. Verify bounds on the residual and on estimated contact uncertainty, reject ambiguous traces and use finite retry/defer policy. The final implementation should not introduce duplicate permanent probe paths simply for comparison. Compare end-to-end shared HBS/ZOS/thermal callers with actual ADC timing and all independent protection rules; maintain raw matrix and EEPROM representation unless precision changes have a separately justified compatibility plan. The 0.78125 um motor-step unit and the model's fractional-step estimate do not justify a claim of 0.0000 mm actual accuracy. Printer acceptance remains separately authorized and required.
+
+Current code reference: aaa8f4c17a8178752009cb5947337872676b44da. Canonical #1752 passed host/build stages but failed linked Task0032 proof tooling (observed_windows scalar rebind of mutations list; same failure on integration push #1750 at 61441b2). Native #188 and Supplemental #708 passed. No new firmware change is made by this experiment. No production merge or flash.

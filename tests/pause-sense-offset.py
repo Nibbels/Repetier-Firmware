@@ -1,0 +1,243 @@
+"""Replay print lifecycle transitions with the current firmware routines."""
+
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+
+def section(source, start, end):
+    first = source.index(start)
+    return source[first:source.index(end, first + len(start))]
+
+
+def main():
+    tests = Path(__file__).resolve().parent
+    firmware = tests.parent / "Repetier"
+    rf = (firmware / "RF.cpp").read_text(encoding="utf-8")
+    probe = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
+    pressure = (firmware / "PressureFeatures.cpp").read_text(encoding="utf-8")
+    mesh = (firmware / "BedMesh.cpp").read_text(encoding="utf-8")
+    rf_header = (firmware / "RF.h").read_text(encoding="utf-8")
+    ui_actions = (firmware / "UiActions.cpp").read_text(encoding="utf-8")
+    motion = (firmware / "Motion.h").read_text(encoding="utf-8")
+    move_queue = (firmware / "MoveQueue.h").read_text(encoding="utf-8")
+    move_reserve = (firmware / "MoveQueue.cpp").read_text(encoding="utf-8")
+    move_planner = (firmware / "Motion.cpp").read_text(encoding="utf-8")
+    planner = (firmware / "MotionPlanner.cpp").read_text(encoding="utf-8")
+    executor = (firmware / "StepExecutor.cpp").read_text(encoding="utf-8")
+    executor_header = (firmware / "StepExecutor.h").read_text(encoding="utf-8")
+    printer = (firmware / "Printer.cpp").read_text(encoding="utf-8")
+    homing = (firmware / "Homing.cpp").read_text(encoding="utf-8")
+    printer_header = (firmware / "Printer.h").read_text(encoding="utf-8")
+    eeprom_source = (firmware / "EepromZoneRuntime.cpp").read_text(encoding="utf-8")
+    pause = (firmware / "PrintPause.cpp").read_text(encoding="utf-8")
+    idle = (firmware / "IdleStatus.cpp").read_text(encoding="utf-8")
+    stop = (firmware / "PrintJob.cpp").read_text(encoding="utf-8")
+    dms = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
+    start_line = (firmware / "StartLine.cpp").read_text(encoding="utf-8")
+    hal = (firmware / "HAL.cpp").read_text(encoding="utf-8")
+    commands = (firmware / "Commands.cpp").read_text(encoding="utf-8")
+    motion_commands = (firmware / "GCodeMotion.cpp").read_text(encoding="utf-8")
+    extruder = (firmware / "Extruder.cpp").read_text(encoding="utf-8")
+    thermal = (firmware / "TemperatureControl.cpp").read_text(encoding="utf-8")
+    extruder_header = (firmware / "Extruder.h").read_text(encoding="utf-8")
+    # Compile the actual production upper geometry owner and the frozen
+    # research implementation for exact bit-equivalence. Ordinary host
+    # tests use the production geometry; only the comparison builds the
+    # former sqrt geometry as a separate fixture method.
+    def host_root(path, table):
+        text = path.read_text(encoding="utf-8")
+        text = text.replace("#pragma once", "").replace("#include <avr/pgmspace.h>", "")
+        text = text.replace("[] PROGMEM", "[]")
+        text = text.replace(f"pgm_read_word({table}+i+1)", f"{table}[i+1]")
+        return text.replace(f"pgm_read_word({table}+i)", f"{table}[i]")
+    root = host_root(firmware / "FastRoot98.h", "roots1024Upper")
+    reference_root = host_root(tests.parent / "research/task0039/FastRoot98.h", "roots1024")
+    assert "ordinaryHost && occupancy >= MOVE_CACHE_LOW" in move_planner
+    assert "conservativeUpper ? fastGeometryUpperRoot(distanceSquared)" in move_planner
+    # Observe the actual planner's local nominal time, without retaining
+    # a duration field or a signed total-time limit in the firmware slot.
+    # This is diagnostic only: the production step profile is untouched.
+    planner_body = planner.split('#include "MotionPlanner.h"\n', 1)[1]
+    marker = "    stepProfile.vMax = F_CPU / limitInterval;"
+    assert planner_body.count(marker) == 1
+    planner_body = planner_body.replace(marker,
+        "    move.timeInTicks = limitInterval != requestedInterval || floorHost"
+        " ? double(limitInterval)*primarySteps : std::trunc(double(timeForMove));\n" + marker)
+    fragments = [root, reference_root,
+        "namespace Printer {\n" + section(printer_header, "static inline void disableCMPnow() {",
+            "\n    static void disableCMPnow(bool wait);").replace("static inline", "inline", 1) + "\n}",
+        section(rf_header, "constexpr int UI_ACTION_RF_HEAT_BED_UP", "constexpr int UI_ACTION_RF_PAUSE"),
+        section(motion, "    static bool hasStoppableDirectMove()", "\n\n")
+        .replace("    static bool hasStoppableDirectMove()", "bool PrintLine::hasStoppableDirectMove()", 1),
+        dms[dms.index("int16_t StrainGauge::correctedDigits("):],
+        section(pressure, "void updateDigitCompensation(", "static void serviceSenseOffset("),
+        'const ScanSettings& probeSettings() { return scanSettings; }',
+        '#include "ScanApproachBudget.h"\n'
+        'using Calibration::scanOverloadDigits;\n'
+        'using Calibration::contactOverload;',
+        section(probe, "static PressureMeasurement::Settings pressureMeasurementSettings() {", "PressureResult ScanPressure::average"),
+        probe[probe.index("short readAveragePressure("):].replace("    using namespace Calibration;\n", ""),
+        section(mesh, "long getZMeshDepth_CurrentXY(", "void WorkingBedMesh::clearWorking()"),
+        pressure[pressure.index("static void serviceSenseOffset("):],
+        section(commands, "bool Commands::panelJogEntryAllowed()", "\nstatic bool deferHostForPanel("),
+        section((firmware / "PanelMotion.cpp").read_text(), "bool Printer::canStartPanelJog()", "\nbool Printer::startPanelJog("),
+        section(rf, "void handleStartStandby(", "\nvoid outputObject("),
+        section(rf, "void outputObject(bool showerrors)", "} // outputObject") + "}",
+        section(thermal, "void TemperatureController::waitForTargetTemperature(", "\n// Fixed duty levels"),
+        pause.removeprefix('#include "Repetier.h"\n#include "StepExecutor.h"\n').replace("MoveQueue::capacity", "fixtureQueueCapacity"),
+        idle[idle.index("void IdleStatus::schedule("):],
+        stop.removeprefix('#include "Repetier.h"\n#include "GCodeInput.h"\n'),
+        "namespace Printer {\n"
+        + section(printer_header, "    static INLINE void setXAxisSteps(", "\n    static INLINE void stopDirectAxis(")
+        .replace("static INLINE void ", "void ")
+        .replace("float remainder = 0.0f", "float remainder")
+        + "\n}",
+        section(printer, "inline bool isExtrusionAllowed(", "\n/**\n* Set the printers feedrate"),
+        section(printer, "void Printer::updateWobbleFixOffsets(", "\ninline bool isExtrusionAllowed("),
+        section(printer, "void Printer::setFeedrate(", "\n/** Move to machine coordinates"),
+        section(printer, "bool Printer::queueRelativeMMCoordinates(", "} // queueRelativeMMCoordinates")
+          .replace("Printer::queueRelativeMMCoordinates(", "Printer::queueRelativeMMCoordinatesActual(", 1) + "}",
+        section(printer, "void Printer::offsetRelativeStepsCoordinates(", "void Printer::setOrigin(")
+          .replace("Printer::offsetRelativeStepsCoordinates(", "Printer::offsetRelativeStepsCoordinatesActual(", 1),
+        section(printer, "void Printer::stopPrint()", "\n#define START_EXTRUDER_CONFIG"),
+        section(homing, "static __attribute__((noinline,noclone)) bool moveHomeAxis(", "\nstatic bool moveHomeXY("),
+        section(homing, "void Printer::homeZAxis()", "\n__attribute__((noinline)) bool Printer::homeAxis("),
+        section(printer, "void Printer::admitPrintMotion()", "\nbool Printer::needsCMPwait("),
+        section(printer, "void Printer::enableSenseOffsetnow(", "\nvoid Printer::enableCMPnow("),
+        section(eeprom_source, "void EEPROM::storeSenseOffsetSettings(", "\nvoid EEPROM::storeMicrostepConfiguration("),
+        section(rf, "bool isAnyScanRunning()", "\nvoid discardScans(").replace("Calibration::", ""),
+        section(ui_actions, "void UIDisplay::pressPlay()", "\nvoid UIDisplay::mainSwitchCase("),
+        section(ui_actions, "namespace {\nconstexpr double modMenuSenseLimit", "\nvoid UIDisplay::zOffsetPlusAction()"),
+        "void extrudeFromPanel(int action = UI_ACTION_RF_EXTRUDER_OUTPUT) { switch (action) {\n"
+        + section(ui_actions, "case UI_ACTION_RF_EXTRUDER_OUTPUT:", "case UI_ACTION_RF_PAUSE:")
+        + "} }",
+        "void trackPlannedLayer(PrintLine* p) {\n"
+        + section(move_planner, "    if (!Printer::startLine.active())", "\n    MotionPlanner::updateLookahead")
+        + "}",
+        "int32_t planExtrusionMove() {\nExtrusionPlanner::Prepared extrusion;\n"
+        + section(move_planner, "            const float targetE =", "\n            steps = extrusion.steps;")
+          .replace("draft.", "Printer::moveTarget.")
+          .replace("return QueueMoveResult::Rejected;", "assert(false);")
+        + "\nPrinter::extrusionPlanner.commitPrepared(extrusion);return extrusion.steps;\n}",
+        "int32_t planCartesianAxis(uint8_t axis) {\nint32_t targetSteps[3];int32_t steps;\n"
+        + section(move_planner, "            if (!Printer::prepareDestinationSteps(axis,draft,correction,targetSteps[axis])", "\n        }")
+          .replace("axis,draft,correction,", "axis,Printer::moveTarget,Printer::wobbleCorrection,")
+          .replace("return QueueMoveResult::Rejected;", "assert(false);")
+        + "\nPrinter::cartesianPlanner.setAxisSteps(axis,targetSteps[axis]);return steps;\n}",
+        section(move_planner, "void PrintLine::setAxisSteps(", "\n/** \\brief Put a move"),
+        section(move_queue, "class MoveQueue {", "\ninline const MoveQueue& PrintLine::queuedMoves"),
+        "MoveQueue PrintLine::queue;",
+        section(move_planner, "QueueMoveResult PrintLine::prepareQueueMove(", "} // prepareQueueMove")
+          .replace("PrintLine::prepareQueueMove(", "PrintLine::prepareQueueMoveActual(") + "}",
+        move_reserve[move_reserve.index("MoveQueue::RemainingMotion"):],
+        section(move_planner, "PrintLine::ActiveMove PrintLine::activeMove()", "\nvoid PrintLine::setAxisSteps("),
+        section(executor, "static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d);", "\nstatic bool queuedBrakeRequested()"),
+        section(executor, "static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d) {", "\nuint32_t StepExecutor::armQueuedEnergy("),
+        move_planner[move_planner.index("void PrintLine::prepareDirectMove("):move_planner.index("/** \\brief Check if move is new.")]
+        .replace("void PrintLine::stopDirectMove() {", "void PrintLine::applyDirectStop() {", 1),
+        planner_body,
+        section(move_planner, "uint8_t PrintLine::insertWaitMovesIfNeeded(", "\nbool PrintLine::waitForXFreeLines("),
+        # Compile the actual cold heater-expiry branch used by Advance,
+        # with the fixture's register and heater GPIO bindings.
+        "#define WRITE(pin, level) leaseReplayWrite(pin, level)\n"
+        + section(hal, "inline __attribute__((always_inline)) void cutExpiredHeaterLease()", "\n// Share the identical failure body.")
+        + section(hal, "inline __attribute__((always_inline)) bool pendingHeaterExpiry()", "\ninline __attribute__((always_inline)) void expirePendingHeaterLease()")
+        + "\n#undef WRITE\n",
+        section(hal, "namespace {\nconstexpr uint8_t advanceCompareGuard", "\n#if !defined CASE_LIGHT_PIN"),
+        section(executor, "inline void StepExecutor::updateAdvanceSteps(", "\nvoid StepExecutor::stepSlowedZCompensation("),
+        section(commands, "bool Commands::waitForMotion(", "\nvoid Commands::printCurrentPosition()"),
+        "#if NUM_EXTRUDER > 1\n" + section(extruder, "__attribute__((noinline)) int32_t ToolOffsets::steps(", "void ToolOffsets::adjustSecondary(") + "#endif\n",
+        section(extruder, "bool Extruder::selectExtruderById(", "\nvoid Extruder::applyCurrentSettings("),
+        section(printer, "void Printer::applyAdvanceSettings(", "\nvoid Printer::updateWobbleFixOffsets("),
+        section(motion_commands, "static bool scanOwnsCoordinates()", "void selectAbsoluteExtrusion("),
+        section(motion_commands, "void configureStepperShutdown(", "\n}\n") + "\n}",
+        section(printer, "void Printer::setOrigin(", "\nvoid Printer::setup() {"),
+        section(motion_commands, "void setManualZOffset(", "void testHomingRepeatability("),
+        section(motion_commands, "void configureAdvance(", "void finishMotion("),
+        # Synthetic test input only; no public G-code can inject raw E steps.
+        "void injectAdvanceTestSteps(GCode* com) {"
+        " if (com->hasS() && Printer::extrusionOutput.advanceEnabled() && !Printer::pause.isPaused()"
+        " && !Printer::extrusionOutput.blocked()) { InterruptProtectedBlock lock; Printer::extrusionOutput.addSteps(com->S); } }",
+        "void runAdvanceCommand(int command, GCode* com) {"
+        " if (command == 233) configureAdvance(com); }",
+        "void rescalePlannedAxis(uint8_t axis) {\nusing namespace Printer;\n"
+        + section(printer, "        const float mmPerStep = 1.0f / axisStepsPerMM_[axis];", "\n\n        /** Acceleration")
+        + "\n}",
+        "void executeExtrusionStep(PrintLine* move, bool forQueue) {\n"
+        + "    auto& errors = StepExecutor::stepErrors[forQueue];\n"
+        + section(executor, "        if (move->isEMove()) {", "\n        if (move->isXMove()) {")
+        + "\n}",
+        section(executor, "template <int8_t limitDirection>", "\n/**\n  Processes the one-and-only direct move"),
+        start_line.removeprefix('#include "Repetier.h"\n'),
+        section(motion_commands, "void setSenseOffsetParameters(", "\nvoid setDigitFlowParameters("),
+        "void configureSenseOffset(GCode* command) { setSenseOffsetParameters(command); }",
+        section(motion_commands, "void setEmergencyPauseDigits(", "\nvoid setSenseOffsetParameters("),
+        "void configurePressure(int code, GCode* command) {"
+        " assert(code == 3075); setEmergencyPauseDigits(command); }",
+    ]
+    with TemporaryDirectory(prefix="rfx-pause-replay-") as directory:
+        build = Path(directory)
+        (build / "tool-offsets.inc").write_text(
+            section(extruder_header, "class ToolOffsets {", "class Extruder;"), encoding="utf-8")
+        (build / "pause-sense-offset-firmware.inc").write_text("\n".join(fragments), encoding="utf-8")
+        (build / "step-clock-firmware.inc").write_text(
+            section(executor_header, "    static constexpr uint16_t minimumStepIntervalTicks", "\n\n")
+            + "\n" + section(executor_header, "    struct StepClock {", "    enum class DirectionOwner"), encoding="utf-8",
+        )
+        (build / "step-profile-firmware.inc").write_text(
+            section(motion, "    struct LookaheadData {", "    // Queued moves retain lookahead."), encoding="utf-8",
+        )
+        (build / "lookahead-flags-firmware.inc").write_text(
+            section(motion, "    inline bool isStepProfileReady()", "    static bool directStopping(")
+            + section(motion, "    inline void setStartSpeedFixed(", "    inline uint8_t getWaitForXLinesFilled()")
+            + section(motion, "    inline void block()", "\n    // If we reach endstops")
+            + section(motion, "    inline bool isNominalMove()", "    inline bool isXPositiveMove()"), encoding="utf-8",
+        )
+        (build / "direct-phase-firmware.inc").write_text(
+            section(motion, "constexpr int FLAG_WARMUP", "class MoveTarget;"), encoding="utf-8",
+        )
+        (build / "stop-reason-firmware.inc").write_text(
+            section(rf_header, "enum class StopReason", "void doEmergencyStop("), encoding="utf-8",
+        )
+        (build / "direct-control-firmware.inc").write_text(
+            section(motion, "    QueueTask queueTaskId() const", "\n\npublic:") + "\n"
+            + section(motion, "    static bool directStopping(", "    static bool directRunningStoppable(") + "\n"
+            + section(motion, "    static bool directRunningStoppable(", "\n\n") + "\n"
+            + section(motion, "    static bool directMovePreparing(", "\n\n")
+            + section(motion, "    static void reserveDirectMove(", "    static void stopDirectMove()"),
+            encoding="utf-8",
+        )
+        (build / "active-move-firmware.inc").write_text(
+            section(motion, "    struct ActiveMove {", "    static void discardQueuedMoves();"),
+            encoding="utf-8",
+        )
+        executable = build / "pause-replay"
+        compile_replay = [
+            os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+            "-I", str(firmware), "-I", str(build), str(tests / "pause-sense-offset.cpp"),
+        ]
+        subprocess.run([*compile_replay, "-o", str(executable)], check=True)
+        for scenario in (
+            "park", "panel-e-ownership", "pause-manual-e", "pause-manual-e-advance", "short-pause", "interrupt", "panel", "return",
+            "jog", "cancel", "queue", "home", "layer-fade",
+            "layer-scale", "compensation-bounds", "pre-layer-fade",
+            "digit-flow", "prime-complete", "prime-skip", "prime-abort", "prime-parameters",
+            "sense-window", "sense-settings", "sense-limit-interrupt",
+            "pressure-pause", "pressure-stop", "pressure-frozen-z", "digit-zero", "pressure-measurement",
+            "extrusion-planning",
+            "gcode-target", "queued-transaction", "queued-panel-jog", "scan-extrusion-admission", "automatic-compensation", "output-safety-lock", "wobble-target", "cartesian-planning", "segment-geometry", "move-queue", "move-reserve",
+            "idle-status", "print-job", "ecmp-stepping",
+            "advance-heater-expiry", "advance-timer", "advance-mode", "advance-cancel", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause", "motion-wait", "pressure-advance-pause", "advance-output", "advance-profile", "substep-extrusion",
+            "step-clock", "lookahead", "fast-root-composition", "acceleration-limits", "host-step-domain", "short-move-pacing", "direct-ramp", "xy-limits",
+        ):
+            subprocess.run([str(executable), scenario], check=True, timeout=10)
+        subprocess.run([*compile_replay, "-DNUM_EXTRUDER=2", "-o", str(executable)], check=True)
+        for scenario in ("dual-pause-off-hot", "dual-pause-both-hot", "dual-pause-heat-abort", "queued-transaction", "queued-panel-jog", "advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause"):
+            subprocess.run([str(executable), scenario], check=True, timeout=10)
+
+
+if __name__ == "__main__":
+    main()
+

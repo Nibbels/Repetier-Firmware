@@ -1,0 +1,765 @@
+{
+  "all_required_ci_green": true,
+  "artifacts": [
+    {
+      "actual_sha256": "e4373f7a27541216dbba1f5cd7353c79b9d0e5b2ae427b15ab316121fd1752d9",
+      "actual_size": 35727321,
+      "expected_sha256": "e4373f7a27541216dbba1f5cd7353c79b9d0e5b2ae427b15ab316121fd1752d9",
+      "expected_size": 35727321,
+      "expires_at": "2026-12-10T12:06:38Z",
+      "group": "candidate",
+      "id": 15714239660,
+      "kind": "canonical",
+      "name": "firmware-evidence-30fff6f1e119bd212657d7a56e0449221d63c084",
+      "run": 47099605441,
+      "source_head": "f086c4c68bd3c0118e322b3dbe1e7cb76c2936c2",
+      "summary_failures": [],
+      "summary_sha": "30fff6f1e119bd212657d7a56e0449221d63c084",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47099605441/artifacts/15714239660",
+      "zip_integrity_verified": true
+    },
+    {
+      "actual_sha256": "21650da91bf9358a4c9b76310158a716e565a8cf59bc63c641c4ed12357761d5",
+      "actual_size": 27026152,
+      "expected_sha256": "21650da91bf9358a4c9b76310158a716e565a8cf59bc63c641c4ed12357761d5",
+      "expected_size": 27026152,
+      "expires_at": "2026-12-10T12:06:59Z",
+      "group": "candidate",
+      "id": 15715961643,
+      "kind": "native",
+      "name": "native-evidence-30fff6f1e119bd212657d7a56e0449221d63c084",
+      "run": 47099605451,
+      "source_head": "f086c4c68bd3c0118e322b3dbe1e7cb76c2936c2",
+      "summary_failures": [],
+      "summary_sha": "30fff6f1e119bd212657d7a56e0449221d63c084",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47099605451/artifacts/15715961643",
+      "zip_integrity_verified": true
+    },
+    {
+      "actual_sha256": "2823040eaaf4989c16df3b2b9c073a9b58199e3ec237043b2cb8ae455f299ae3",
+      "actual_size": 43437,
+      "checkout_sha": "30fff6f1e119bd212657d7a56e0449221d63c084",
+      "expected_sha256": "2823040eaaf4989c16df3b2b9c073a9b58199e3ec237043b2cb8ae455f299ae3",
+      "expected_size": 43437,
+      "expires_at": "2026-12-10T11:49:35Z",
+      "group": "candidate",
+      "id": 15715507193,
+      "kind": "supplemental",
+      "name": "task0032-linked-costs-30fff6f1e119bd212657d7a56e0449221d63c084",
+      "run": 47099605499,
+      "source_head": "f086c4c68bd3c0118e322b3dbe1e7cb76c2936c2",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47099605499/artifacts/15715507193",
+      "zip_integrity_verified": true
+    },
+    {
+      "actual_sha256": "e0274d4368aeeac5bb86370e5cfdae0ae87e9480741b92109e82fe746990d3aa",
+      "actual_size": 10549,
+      "checkout_sha": "30fff6f1e119bd212657d7a56e0449221d63c084",
+      "expected_sha256": "e0274d4368aeeac5bb86370e5cfdae0ae87e9480741b92109e82fe746990d3aa",
+      "expected_size": 10549,
+      "expires_at": "2026-12-10T11:49:32Z",
+      "group": "candidate",
+      "id": 15715457309,
+      "kind": "supplemental",
+      "name": "task0032-compare-phase-clock-30fff6f1e119bd212657d7a56e0449221d63c084",
+      "run": 47099605499,
+      "source_head": "f086c4c68bd3c0118e322b3dbe1e7cb76c2936c2",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47099605499/artifacts/15715457309",
+      "zip_integrity_verified": true
+    },
+    {
+      "actual_sha256": "5190490c51d225e755c59d1ff1fa6d5c6e1d9f99e7a6c6e7566d141e92ff7ec4",
+      "actual_size": 35485861,
+      "expected_sha256": "5190490c51d225e755c59d1ff1fa6d5c6e1d9f99e7a6c6e7566d141e92ff7ec4",
+      "expected_size": 35485861,
+      "expires_at": "2026-12-10T11:58:31Z",
+      "group": "target",
+      "id": 15715439480,
+      "kind": "canonical",
+      "name": "firmware-evidence-75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+      "run": 47098355998,
+      "source_head": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+      "summary_failures": [],
+      "summary_sha": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47098355998/artifacts/15715439480",
+      "zip_integrity_verified": true
+    },
+    {
+      "actual_sha256": "22cbd46ee1f9a0974c76ec4b43b9085399095cb5b0e0ab2df4c006f60115136c",
+      "actual_size": 26808554,
+      "expected_sha256": "22cbd46ee1f9a0974c76ec4b43b9085399095cb5b0e0ab2df4c006f60115136c",
+      "expected_size": 26808554,
+      "expires_at": "2026-12-10T11:59:02Z",
+      "group": "target",
+      "id": 15715564130,
+      "kind": "native",
+      "name": "native-evidence-75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+      "run": 47098356182,
+      "source_head": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+      "summary_failures": [],
+      "summary_sha": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47098356182/artifacts/15715564130",
+      "zip_integrity_verified": true
+    },
+    {
+      "actual_sha256": "600d5a278a6c6bec30bbf5fda6425626d69b639b9f50f1156886cb992c6256d1",
+      "actual_size": 10549,
+      "checkout_sha": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+      "expected_sha256": "600d5a278a6c6bec30bbf5fda6425626d69b639b9f50f1156886cb992c6256d1",
+      "expected_size": 10549,
+      "expires_at": "2026-12-10T11:41:42Z",
+      "group": "target",
+      "id": 15715340900,
+      "kind": "supplemental",
+      "name": "task0032-compare-phase-clock-75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+      "run": 47098356029,
+      "source_head": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47098356029/artifacts/15715340900",
+      "zip_integrity_verified": true
+    },
+    {
+      "actual_sha256": "e343619119c00ee59271a3a73d5c8eac5736fe2af42a6ce63125b4c0f85f130c",
+      "actual_size": 43437,
+      "checkout_sha": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+      "expected_sha256": "e343619119c00ee59271a3a73d5c8eac5736fe2af42a6ce63125b4c0f85f130c",
+      "expected_size": 43437,
+      "expires_at": "2026-12-10T11:41:41Z",
+      "group": "target",
+      "id": 15714277008,
+      "kind": "supplemental",
+      "name": "task0032-linked-costs-75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+      "run": 47098356029,
+      "source_head": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+      "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47098356029/artifacts/15714277008",
+      "zip_integrity_verified": true
+    }
+  ],
+  "ci": {
+    "candidate": [
+      {
+        "completed_at": "2026-12-03T11:49:38Z",
+        "conclusion": "success",
+        "event": "pull_request",
+        "head": "f086c4c68bd3c0118e322b3dbe1e7cb76c2936c2",
+        "id": 47099605499,
+        "name": "Task0032 simulation checks",
+        "number": 782,
+        "status": "completed",
+        "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47099605499"
+      },
+      {
+        "completed_at": "2026-12-03T12:06:45Z",
+        "conclusion": "success",
+        "event": "pull_request",
+        "head": "f086c4c68bd3c0118e322b3dbe1e7cb76c2936c2",
+        "id": 47099605441,
+        "name": "RFx000 firmware",
+        "number": 1826,
+        "status": "completed",
+        "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47099605441"
+      },
+      {
+        "completed_at": "2026-12-03T12:07:04Z",
+        "conclusion": "success",
+        "event": "pull_request",
+        "head": "f086c4c68bd3c0118e322b3dbe1e7cb76c2936c2",
+        "id": 47099605451,
+        "name": "RFx000 native AVR candidate",
+        "number": 262,
+        "status": "completed",
+        "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47099605451"
+      }
+    ],
+    "target": [
+      {
+        "completed_at": "2026-12-03T11:41:46Z",
+        "conclusion": "success",
+        "event": "push",
+        "head": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+        "id": 47098356029,
+        "name": "Task0032 simulation checks",
+        "number": 781,
+        "status": "completed",
+        "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47098356029"
+      },
+      {
+        "completed_at": "2026-12-03T11:58:39Z",
+        "conclusion": "success",
+        "event": "push",
+        "head": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+        "id": 47098355998,
+        "name": "RFx000 firmware",
+        "number": 1825,
+        "status": "completed",
+        "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47098355998"
+      },
+      {
+        "completed_at": "2026-12-03T11:59:10Z",
+        "conclusion": "success",
+        "event": "push",
+        "head": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+        "id": 47098356182,
+        "name": "RFx000 native AVR candidate",
+        "number": 261,
+        "status": "completed",
+        "url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47098356182"
+      }
+    ]
+  },
+  "cmake": {
+    "candidate": {
+      "RF1000": {
+        "failures": [],
+        "images_equal_native": true,
+        "summary_sha": "30fff6f1e119bd212657d7a56e0449221d63c084"
+      },
+      "RF2000": {
+        "failures": [],
+        "images_equal_native": true,
+        "summary_sha": "30fff6f1e119bd212657d7a56e0449221d63c084"
+      },
+      "RF2000-X44": {
+        "failures": [],
+        "images_equal_native": true,
+        "summary_sha": "30fff6f1e119bd212657d7a56e0449221d63c084"
+      },
+      "RF2000v2": {
+        "failures": [],
+        "images_equal_native": true,
+        "summary_sha": "30fff6f1e119bd212657d7a56e0449221d63c084"
+      }
+    },
+    "target": {
+      "RF1000": {
+        "failures": [],
+        "images_equal_native": true,
+        "summary_sha": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5"
+      },
+      "RF2000": {
+        "failures": [],
+        "images_equal_native": true,
+        "summary_sha": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5"
+      },
+      "RF2000-X44": {
+        "failures": [],
+        "images_equal_native": true,
+        "summary_sha": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5"
+      },
+      "RF2000v2": {
+        "failures": [],
+        "images_equal_native": true,
+        "summary_sha": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5"
+      }
+    }
+  },
+  "hardware_qualified": false,
+  "head": "f086c4c68bd3c0118e322b3dbe1e7cb76c2936c2",
+  "limits": [
+    "Exact software qualification of f086 versus target75 through PR test merge30fff6; PR remains Draft.",
+    "Full scan-draft resource delta versus target75 is distinct from the target synchronization delta versus ae54.",
+    "SRAM remaining before stack is not proved stack reserve.",
+    "Canonical/native pair resolves permitted linked differences; images across toolchains are not byte-identical.",
+    "Research #28 is inherited from unchanged actual host model inputs and retains 46 saved/17 aborted caller cases plus dynamic negative outcomes; no f086 research run was generated.",
+    "All physical model parameters and disturbance scenarios remain uncalibrated; no empirical machine measurement or hardware qualification is claimed.",
+    "No flashing or production/release merge performed."
+  ],
+  "open_ci_gates": [],
+  "pairs": {
+    "candidate": {
+      "boards": {
+        "RF1000": {
+          "all_differences_resolved": true,
+          "byte_identical": false
+        },
+        "RF2000": {
+          "all_differences_resolved": true,
+          "byte_identical": false
+        },
+        "RF2000-X44": {
+          "all_differences_resolved": true,
+          "byte_identical": false
+        },
+        "RF2000v2": {
+          "all_differences_resolved": true,
+          "byte_identical": false
+        }
+      },
+      "canonical_zip_sha256": "e4373f7a27541216dbba1f5cd7353c79b9d0e5b2ae427b15ab316121fd1752d9",
+      "native_prepair_zip_sha256": "569ec55e97bb8ccdc4b60318f1c09c48ab9e9f4fa85ddc026478d01889159912",
+      "negative_checks": [
+        "core archive member even with recomputed map digest",
+        "native Arduino header dependency",
+        "native object hash mismatch",
+        "unexpected executable byte",
+        "changed far-jump destination multiset",
+        "changed constructor destination"
+      ],
+      "tested_merge": "30fff6f1e119bd212657d7a56e0449221d63c084"
+    },
+    "target": {
+      "boards": {
+        "RF1000": {
+          "all_differences_resolved": true,
+          "byte_identical": false
+        },
+        "RF2000": {
+          "all_differences_resolved": true,
+          "byte_identical": false
+        },
+        "RF2000-X44": {
+          "all_differences_resolved": true,
+          "byte_identical": false
+        },
+        "RF2000v2": {
+          "all_differences_resolved": true,
+          "byte_identical": false
+        }
+      },
+      "canonical_zip_sha256": "5190490c51d225e755c59d1ff1fa6d5c6e1d9f99e7a6c6e7566d141e92ff7ec4",
+      "native_prepair_zip_sha256": "99cf008a8d62a43a3d93b390a33b328504d6089d1b1bc5b47020b7ffa4c69f84",
+      "negative_checks": [
+        "core archive member even with recomputed map digest",
+        "native Arduino header dependency",
+        "native object hash mismatch",
+        "unexpected executable byte",
+        "changed far-jump destination multiset",
+        "changed constructor destination"
+      ],
+      "tested_merge": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5"
+    }
+  },
+  "pr": {
+    "draft": true,
+    "mergeable": true,
+    "number": 128,
+    "reported_base": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+    "reported_head": "f086c4c68bd3c0118e322b3dbe1e7cb76c2936c2",
+    "reported_test_merge": "30fff6f1e119bd212657d7a56e0449221d63c084",
+    "state": "open",
+    "url": "https://github.com/Nibbels/Repetier-Firmware/pull/128"
+  },
+  "predecessor": {
+    "audit_sha256": "b31a9398ec2ddc625be2c4dcf466cd554a2cb4341dc3d13781aa74fc90766698",
+    "head": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+    "tested_base": "f132031fb7721a3e4e367095e3a0248ebffcb981",
+    "tested_merge": "760be4cd7d00034720b97ccfbfab6c31b7a5789e"
+  },
+  "refs_observed_at_utc": "2026-12-03 12:08:49 UTC",
+  "release_qualified": false,
+  "research_reuse": {
+    "artifacts": [
+      {
+        "actual_sha256": "94608ecf153faff6878d5ff9e175a23b7237aabd65abffbbb44156d9abb2c0e3",
+        "id": 15713240677,
+        "input_count": 181,
+        "name": "scan-scaled-caller-ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+        "outcomes": {
+          "ok": 375
+        },
+        "raw_sha256": "0073365cf2425d82d1436fa246765774d23c0e4f38d9fc2090ff6ba7946ecf8b",
+        "rows": 375,
+        "run": 47094678256,
+        "source_commit": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c"
+      },
+      {
+        "actual_sha256": "fc324ad1e0a3231199c27524c108fd764474d9e8fcbae7082424633322274ddf",
+        "id": 15711523862,
+        "input_count": 25,
+        "name": "scan-dynamic-caller-ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+        "outcomes": {
+          "aborted": 17,
+          "saved": 46
+        },
+        "raw_sha256": "d7a0fef2cd207f07a2fd323a802acaa3bfabeceeff27820a535e96c7ccbd83e3",
+        "rows": 63,
+        "run": 47094678256,
+        "source_commit": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c"
+      },
+      {
+        "actual_sha256": "3993c47952964b59f06735226ef38cf4a9d466c0776d90f5e719c8b548c99939",
+        "id": 15711429210,
+        "input_count": 14,
+        "name": "scan-dynamic-model-ae54fb0f7440ec0c6b6c750db0b120be09f45b9c",
+        "outcomes": {
+          "done": 785,
+          "measure-failed": 275,
+          "prepare-failed": 10
+        },
+        "raw_sha256": "41085682cfa9ee9d657010d13e26a84e5fc7c218e0abf723d4d9e6edb8034942",
+        "rows": 1070,
+        "run": 47094678256,
+        "source_commit": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c"
+      }
+    ],
+    "conclusion": "success",
+    "dynamic_caller_input_count": 25,
+    "dynamic_input_paths_changed": [],
+    "dynamic_model_input_count": 14,
+    "explanation": "No changed path matches the research push filter. Dynamic input manifests are unchanged; broad Scaled manifest includes HAL.cpp, which the host Scaled harness neither compiles nor extracts.",
+    "new_run_on_f086": false,
+    "number": 28,
+    "path_filter_matches": [],
+    "run": 47094678256,
+    "scaled_actual_harness_inputs_changed": false,
+    "scaled_broad_manifest_changed_paths": [
+      "Repetier/HAL.cpp"
+    ],
+    "source_head": "ae54fb0f7440ec0c6b6c750db0b120be09f45b9c"
+  },
+  "resources": {
+    "RF1000": {
+      "ae54": {
+        "flash_bytes": 245608,
+        "global_sram_bytes": 5781,
+        "sram_remaining_before_stack_bytes": 2411
+      },
+      "candidate": {
+        "flash_bytes": 245616,
+        "global_sram_bytes": 5781,
+        "sram_remaining_before_stack_bytes": 2411
+      },
+      "canonical_and_native_resource_totals_equal": true,
+      "delta_vs_ae54": {
+        "flash_bytes": 8,
+        "global_sram_bytes": 0,
+        "sram_remaining_before_stack_bytes": 0
+      },
+      "delta_vs_target75": {
+        "flash_bytes": 1586,
+        "global_sram_bytes": 6,
+        "sram_remaining_before_stack_bytes": -6
+      },
+      "image_hashes": {
+        "canonical": {
+          "ae54": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "bd1fb76bcba1b650b2a03dcaa15afa634dd05c7e4426a7b68532ed557b7454c7",
+            "Repetier.ino.with_bootloader.bin": "22e66e82cf493e988d0d64a33e243ad1482ad54e9b8a9d412ce536312fec8697",
+            "Repetier.ino.with_bootloader.hex": "ecb19088091337b574ccbabefb202212c1aae0904c3ccdbb23a2d723e4710afb"
+          },
+          "all_images_equal_ae54": false,
+          "all_images_equal_target75": false,
+          "candidate": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "6e8a077d4c729189987a8fac400b9549defc4d5292f714b7b18b8966f5991651",
+            "Repetier.ino.with_bootloader.bin": "f612c89eab6b5acc884baafcb8ee221f34298f11344416b93de8f182e1b8aeec",
+            "Repetier.ino.with_bootloader.hex": "3d98cc678feceae900a2a75210ec079eb5fc79cf59935f4f6d624cb7868b4a72"
+          },
+          "target75": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "64e4d794d43c7c9c5984549032e6afce2e741141c4d537122397796d17b76f2f",
+            "Repetier.ino.with_bootloader.bin": "97f134ec2f4f1eafb1553353e896b2d57b0fa68f89cbfc620ae32bce90eac4f9",
+            "Repetier.ino.with_bootloader.hex": "051f4b2def7b4b7b79de8522ffd893871340a081d8b919b8b21cf134bab4485c"
+          }
+        },
+        "native": {
+          "ae54": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "5799180bb67e73b7ac1dd3ad607f785fbb13849f3329780fd0b6e5fdc209eefd"
+          },
+          "all_images_equal_ae54": false,
+          "all_images_equal_target75": false,
+          "candidate": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "7e98c2c6ab5f2f7347e55910cf5b56f2e2cffb8489b711d3369bb80d39fca449"
+          },
+          "target75": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "2a462ed457ea7f8696b78c00778a6f9aa56176f96c24a851c276eb1adb730055"
+          }
+        }
+      },
+      "recovery_padding_bytes": 256,
+      "target75": {
+        "flash_bytes": 244030,
+        "global_sram_bytes": 5775,
+        "sram_remaining_before_stack_bytes": 2417
+      }
+    },
+    "RF2000": {
+      "ae54": {
+        "flash_bytes": 251978,
+        "global_sram_bytes": 5745,
+        "sram_remaining_before_stack_bytes": 2447
+      },
+      "candidate": {
+        "flash_bytes": 251986,
+        "global_sram_bytes": 5745,
+        "sram_remaining_before_stack_bytes": 2447
+      },
+      "canonical_and_native_resource_totals_equal": true,
+      "delta_vs_ae54": {
+        "flash_bytes": 8,
+        "global_sram_bytes": 0,
+        "sram_remaining_before_stack_bytes": 0
+      },
+      "delta_vs_target75": {
+        "flash_bytes": 1578,
+        "global_sram_bytes": 6,
+        "sram_remaining_before_stack_bytes": -6
+      },
+      "image_hashes": {
+        "canonical": {
+          "ae54": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "f3ac9b5fb94ac9b08bdf1ad8228f8a99bcafac1dcacfb8b0580f1b81a8447720",
+            "Repetier.ino.with_bootloader.bin": "d806c7cf8cbbcd20c2db8954e039e244ec08a280d5be00c1814424c411ebe82e",
+            "Repetier.ino.with_bootloader.hex": "e1b987b275f2af200ad571532ec3a3014473a0289b360adef3c801ff72d57f66"
+          },
+          "all_images_equal_ae54": false,
+          "all_images_equal_target75": false,
+          "candidate": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "7e402ef2cb2633576f3a857985d9eb710a09900bcb8c74dd9608c19587921b01",
+            "Repetier.ino.with_bootloader.bin": "754fa0cb27d2ad5343b7b455814dad665ddb35a20e8ba62f778458ec303203ba",
+            "Repetier.ino.with_bootloader.hex": "85a376272727611c5d935fb9cee1e11e52951aa28d52859bd27263141cef7867"
+          },
+          "target75": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "8938d88a615301415fd88ac274656a5e058176f6fc14a19c0c7be8e5e0748ecc",
+            "Repetier.ino.with_bootloader.bin": "4387f8ab5edf987edc310a30592135b6c76609b423d604646747026a33f93455",
+            "Repetier.ino.with_bootloader.hex": "8c7bcdfedfff8c5eb024d1fcfc2e1746cc2ec03abf5e9ab90ef80c6760061929"
+          }
+        },
+        "native": {
+          "ae54": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "d06a5a60ad50a43ef2cb46d8a623ab9a8298ce49e2b347467bd6ba02834fb5a4"
+          },
+          "all_images_equal_ae54": false,
+          "all_images_equal_target75": false,
+          "candidate": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "e5e8def8964749218f43fc663154306487ceb2d8a2bac450690d41f2b5592609"
+          },
+          "target75": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "8812231718cc1f588ec1358fbc164744a62ee64d7957d00d4a580d685d4eeb43"
+          }
+        }
+      },
+      "recovery_padding_bytes": 256,
+      "target75": {
+        "flash_bytes": 250408,
+        "global_sram_bytes": 5739,
+        "sram_remaining_before_stack_bytes": 2453
+      }
+    },
+    "RF2000-X44": {
+      "ae54": {
+        "flash_bytes": 247912,
+        "global_sram_bytes": 5760,
+        "sram_remaining_before_stack_bytes": 2432
+      },
+      "candidate": {
+        "flash_bytes": 247920,
+        "global_sram_bytes": 5760,
+        "sram_remaining_before_stack_bytes": 2432
+      },
+      "canonical_and_native_resource_totals_equal": true,
+      "delta_vs_ae54": {
+        "flash_bytes": 8,
+        "global_sram_bytes": 0,
+        "sram_remaining_before_stack_bytes": 0
+      },
+      "delta_vs_target75": {
+        "flash_bytes": 1572,
+        "global_sram_bytes": 6,
+        "sram_remaining_before_stack_bytes": -6
+      },
+      "image_hashes": {
+        "canonical": {
+          "ae54": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "e36fd1a765ef9df27ceee3968600d6300663a75efe6e656875f123cc32682141",
+            "Repetier.ino.with_bootloader.bin": "7a1f1447354b36971d8c2739b6d4f185b753818457e54b1c903a75d07e4d4f7a",
+            "Repetier.ino.with_bootloader.hex": "312f7b0fa20d02c3857435e915134eb026499c3ab008b9e9813ed9095285efbb"
+          },
+          "all_images_equal_ae54": false,
+          "all_images_equal_target75": false,
+          "candidate": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "0226918e49d50776f82c67b7e46b254eb01e5a7afec532c15e4806af428e8e77",
+            "Repetier.ino.with_bootloader.bin": "f5a495129ab9e9e443e934aae64622b90d84e70019e977d62db05dcfb271bada",
+            "Repetier.ino.with_bootloader.hex": "35ddc41776f24e07b7769ada05274558844b57460a2603063119ca019b587ae8"
+          },
+          "target75": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "6a603ae8165cd455d1dcc3421dcd1d6afda016c2ea1bf670d72ad8c60586d2d0",
+            "Repetier.ino.with_bootloader.bin": "1f5469aca3a24bff44e381d09b17f2a8730a3b569203a280889bbf0a3ab63bab",
+            "Repetier.ino.with_bootloader.hex": "6e251fb1d86bd33946d54b3293f46ac71d534540261db9a558d915dd95733db1"
+          }
+        },
+        "native": {
+          "ae54": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "c4fd372adbcd3b8c6b3dd9b5ed9d01210472d0f75144f6f56493b88fb2f26588"
+          },
+          "all_images_equal_ae54": false,
+          "all_images_equal_target75": false,
+          "candidate": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "58687b89e570ef98055a30dbd9eed139f44a6cad38d640eb46c2c71ced7657bc"
+          },
+          "target75": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "03953733d0f454528f157c6c9c5995606a60a82cee97a7d39d5d2fef584fdaf8"
+          }
+        }
+      },
+      "recovery_padding_bytes": 256,
+      "target75": {
+        "flash_bytes": 246348,
+        "global_sram_bytes": 5754,
+        "sram_remaining_before_stack_bytes": 2438
+      }
+    },
+    "RF2000v2": {
+      "ae54": {
+        "flash_bytes": 251982,
+        "global_sram_bytes": 5863,
+        "sram_remaining_before_stack_bytes": 2329
+      },
+      "candidate": {
+        "flash_bytes": 251990,
+        "global_sram_bytes": 5863,
+        "sram_remaining_before_stack_bytes": 2329
+      },
+      "canonical_and_native_resource_totals_equal": true,
+      "delta_vs_ae54": {
+        "flash_bytes": 8,
+        "global_sram_bytes": 0,
+        "sram_remaining_before_stack_bytes": 0
+      },
+      "delta_vs_target75": {
+        "flash_bytes": 1578,
+        "global_sram_bytes": 6,
+        "sram_remaining_before_stack_bytes": -6
+      },
+      "image_hashes": {
+        "canonical": {
+          "ae54": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "a86ba88a9945b4f4e5e05c027e1ae999916ea163c905ba1ea41984294b4c18f4",
+            "Repetier.ino.with_bootloader.bin": "b40fb1082f6df3db22d41b4cc7263252a9d2d0d7b6cba38e788e822db7bd8145",
+            "Repetier.ino.with_bootloader.hex": "6a97845d70805d0b6c0f4a576a0dfff0259b3686c6b3e720689726f30351c83f"
+          },
+          "all_images_equal_ae54": false,
+          "all_images_equal_target75": false,
+          "candidate": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "13b6ba3c50afd8e4d72b963da7ccbc780e64ea33b885a9851bd3772b292a9bfa",
+            "Repetier.ino.with_bootloader.bin": "9f5e68d4f38cb3de10319a1cbb35aa5c884f4ab9c5b5e039fc2e22c6f9515e59",
+            "Repetier.ino.with_bootloader.hex": "149e293a02795fd80e7365cd5ab9ab1c492e027803324c06a85afa70ae72f244"
+          },
+          "target75": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "5849cad2363ece70f6139aab92cb9e236f747e7de35fe1ffab4d21828fbb2c2f",
+            "Repetier.ino.with_bootloader.bin": "596f358989c7663aec5e7e6f702aa56044a0e7c3ec1d0c0f084365b44acbb33c",
+            "Repetier.ino.with_bootloader.hex": "2d394c7fd0ea1805050f4ad6eb06f7265977eccbb26a1e4be5a832a4685c6df9"
+          }
+        },
+        "native": {
+          "ae54": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "fa4bf236f4c39ea9d84891a46aaa655091c42f846ab56ad53eb5e433882d7019"
+          },
+          "all_images_equal_ae54": false,
+          "all_images_equal_target75": false,
+          "candidate": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "bea96a41ab09e672c7e9ac858fb1c24925798c465351c863f89ab1bf3956d68e"
+          },
+          "target75": {
+            "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+            "Repetier.ino.hex": "757104780aec444b6e45e5fdb6e6fdf94174ed05cff2803f9d331cec3993a3f5"
+          }
+        }
+      },
+      "recovery_padding_bytes": 256,
+      "target75": {
+        "flash_bytes": 250412,
+        "global_sram_bytes": 5857,
+        "sram_remaining_before_stack_bytes": 2335
+      }
+    }
+  },
+  "schema_version": 1,
+  "source_diff": {
+    "since_ae54": {
+      "changed_paths": [
+        "Repetier/HAL.cpp",
+        "coordination/tasks/Task0032-ack-span-window.md",
+        "coordination/tasks/Task0032-cmp-continuation-admission.md",
+        "coordination/tasks/Task0032-evidence-1821-1822.md",
+        "coordination/tasks/Task0032-foreground-wrap-recomposition.md",
+        "coordination/tasks/Task0032-intrinsic-admission-gap.md",
+        "coordination/tasks/Task0032-pending-deadline-cover.md",
+        "coordination/tasks/Task0032-timer0-hardware-chronology.md",
+        "coordination/tasks/Task0032-timer0-phase-sensitivity.md",
+        "coordination/tasks/Task0032-timer3-snapshot-wrap.md",
+        "coordination/tasks/Task0032-usart-hardware-replay.md",
+        "coordination/tasks/Task0032.md",
+        "docs/z-offset/dynamic-model-research.md",
+        "docs/z-offset/update-checkpoint.md",
+        "research/scan-model-integration-ae54fb0f.json",
+        "tests/task0032-long-wait.py",
+        "tests/task0032-timer0-compare.py",
+        "tests/task0032-usart-fifo.py",
+        "tools/task0032/advance-debt-linked.py",
+        "tools/task0032/advance_chain_linked.py",
+        "tools/task0032/advance_service.py",
+        "tools/task0032/e-service-admission.py",
+        "tools/task0032/finite-window-demand.py",
+        "tools/task0032/joint-chain-window.py",
+        "tools/task0032/nested_e_linked.py",
+        "tools/task0032/physical-e-clock-replay.cpp",
+        "tools/task0032/timer0_compare.py",
+        "tools/task0032/usart_rx.py",
+        "tools/task0034/foreground-irq-masks.py",
+        "tools/task0034/irq-mask-cfg.py",
+        "tools/task0034/pwm_event_cost.py",
+        "tools/task0034/timer1_path_budget.py"
+      ],
+      "production_paths": [
+        "Repetier/HAL.cpp"
+      ]
+    },
+    "versus_target75": {
+      "changed_path_count": 109,
+      "production_paths": [
+        "Repetier/BedMesh.cpp",
+        "Repetier/BedMesh.h",
+        "Repetier/BedMeshGrid.h",
+        "Repetier/BedMeshState.h",
+        "Repetier/BedMeshStorage.h",
+        "Repetier/CalibrationScan.h",
+        "Repetier/Commands.cpp",
+        "Repetier/Communication.cpp",
+        "Repetier/Communication.h",
+        "Repetier/CompactEvent.h",
+        "Repetier/GCodeMotion.cpp",
+        "Repetier/HeatBedScan.cpp",
+        "Repetier/Homing.cpp",
+        "Repetier/PressureFeatures.cpp",
+        "Repetier/PrintPause.cpp",
+        "Repetier/Printer.cpp",
+        "Repetier/RF.cpp",
+        "Repetier/RF.h",
+        "Repetier/ScanApproachBudget.h",
+        "Repetier/ScanProbe.cpp",
+        "Repetier/ScanProbe.h",
+        "Repetier/StartLine.cpp",
+        "Repetier/StrainGauge.cpp",
+        "Repetier/StrainGauge.h",
+        "Repetier/Ui.h",
+        "Repetier/UiActions.cpp",
+        "Repetier/UiLang.h",
+        "Repetier/UiMenu.h",
+        "Repetier/ZOffsetScan.cpp"
+      ]
+    }
+  },
+  "tested_base": "75b8538e3a94385f75a7a55375e0eec4e54f1fd5",
+  "tested_merge": "30fff6f1e119bd212657d7a56e0449221d63c084"
+}

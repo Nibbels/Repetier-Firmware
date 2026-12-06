@@ -1,0 +1,381 @@
+"""Passive witnesses for DMS executed by the existing linked main/IRQ CPU.
+
+No service calls, firmware writes, clock increments or bus events originate
+here. Entry/return arguments and completed stores connect independent TWI
+bytes to the actual publication and subsequent pressure-feature consumer.
+"""
+import printline_layout as pl
+import struct
+
+
+def required_layout():
+    return {
+        'StrainGauge::Sample':(12,{'startedAtMs':0,'readAtMs':4,'sequence':8,'rawDigits':10}),
+        'PressureProtection':(26,{'pauseLimits_':0,'stopLimits_':4,'pauseWindow_':8,'stopWindow_':17}),
+        'PressureProtection::Window':(9,{'sampledAt':0,'sum':4,'count':8}),
+        'DigitCompensation':(24,{'profile_':0,'forceSum_':6,'filteredDigits_':10,'sampleCount_':12,
+            'digitZEnabled_':13,'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
+        'SenseOffsetControl':(21,{'lastSampleAt_':10,'sum_':14,'previousAverage_':18,'count_':20})}
+
+
+class DmsForeground:
+    EXTRA_CALLS=('TwiTransfer::service(', 'StrainGauge::latest(',
+                 'updateDigitCompensation(', 'servicePrintFeatures(')
+
+    def __init__(self, foreground):
+        self.fg=foreground;self.c=foreground.c;self.clock=foreground.clock
+        self.twi=foreground.peripherals.twi
+        assert self.twi is not None
+        self.gauge=self.c.img.addr('Printer::strainGauge')
+        self.pressure=self.c.img.addr('Printer::pressureProtection')
+        self.digit=self.c.img.addr('Printer::digitCompensation')
+        self.sense=self.c.img.addr('Printer::senseOffsetControl')
+        self.queue=self.c.img.addr('PrintLine::queue')+pl.QUEUE_METADATA
+        self.kinds={self.c.img.find(token):kind for token,kind in (
+            ('Commands::serviceStrainGauge()', 'gauge'),('TwiTransfer::service(', 'transfer'),
+            ('StrainGauge::latest(', 'latest'),('updateDigitCompensation(', 'digit'),
+            ('servicePrintFeatures(', 'feature'))}
+        assert set(self.kinds)<=set(foreground.calls)
+        img=self.c.img
+        owner='Commands::serviceStrainGauge()'
+        start=img.symbols[owner]
+        # This owner samples the clock itself. Observe the actual returned
+        # unsigned long, including any preemption inside or after millis().
+        self.gauge_clock_return,=(pc+size for pc,(size,op,args,_) in img.code.items()
+            if start<=pc<start+img.sizes[owner] and op=='call' and int(args[0],0)==img.symbols['millis'])
+        self.frames=[];self.publications=[];self.faults=[];self.resets=[]
+        self.delayed_progress=[]
+        self.latest=[];self.digit_calls=[];self.feature_calls=[]
+        self.window_stores=[]
+        self.discarded_bytes=[]
+        self.twi.discarded_status_data = self.discarded_status_byte
+        assert self.c.get(self.gauge+135,2,signed=True)==0
+        assert self.c.get(self.gauge+133,2)==125
+        self.initial_pressure=self.pressure_state()
+
+    def discarded_status_byte(self, index, start, end, conversion):
+        """Prove that all 256 possible values die before their first use."""
+        c = self.c
+        frame = self.frames[-1]
+        assert index in (0, 1) and self.gauge_state()['phase'] == frame['phase'] == 4, (
+            'only status-frame data may be discarded', index, frame['id'])
+        assert frame['id'] == self.twi.transaction['id'] and self.twi.transaction['addressByte'] == 0x93, (
+            'status read transaction mismatch', frame['id'], self.twi.transaction)
+        assert all('overwritten' in row for row in self.discarded_bytes)
+        slot = self.gauge + 4 + index
+        assert 0x200 <= slot < c.sp
+        witness = dict(statusFrame=frame['id'], conversion=conversion['id'],
+                       readyCycle=conversion['readyCycle'], byteStart=start, byteComplete=end,
+                       bufferAddress=hex(slot), possibleValues=256)
+        self.discarded_bytes.append(witness)
+        original_read, original_write, original_boundary = c.read, c.write, c.boundary
+        next_pcs = []
+
+        def boundary(pc):
+            original_boundary(pc)
+            # Any preemption or unexpected instruction while r25 contains
+            # this byte requires a fresh proof for the linked program.
+            assert self.clock.vector is None and self.clock.instruction_pc == next_pcs.pop(0)
+            if not next_pcs:
+                assert 'stored' in witness
+                c.boundary = original_boundary
+
+        def read(addr):
+            assert addr != slot or 'stored' not in witness, 'discarded status data was read'
+            value = original_read(addr)
+            if addr == 0xbb:
+                byte = self.twi.transaction['received'][-1]
+                if byte.get('discardedStatusData') is not witness:
+                    assert 'loaded' in witness
+                    return value
+                assert 'loaded' not in witness and value == byte['value']
+                pc = self.clock.instruction_pc
+                size, op, args, _ = c.img.code[pc]
+                assert op == 'lds' and args[0] == 'r25' and int(args[1], 0) == 0xbb
+                witness['loaded'] = self.clock.now()
+                pc += size
+                # This straight line computes an address independently of
+                # r25, stores the byte, then overwrites r25 unconditionally.
+                for expected_op, expected_args in (
+                        ('add', ('r26', 'r30')), ('mov', ('r27', 'r31')),
+                        ('adc', ('r27', 'r1')), ('adiw', ('r26', '0x04')),
+                        ('st', ('X', 'r25')), ('rjmp', None), ('ldi', ('r25', '0x00'))):
+                    size, op, args, comment = c.img.code[pc]
+                    assert op == expected_op and (expected_args is None or args == expected_args)
+                    next_pcs.append(pc)
+                    pc = int(comment.split()[0], 16) if op == 'rjmp' else pc + size
+                c.boundary = boundary
+            return value
+
+        def write(addr, value):
+            if addr == slot:
+                assert self.clock.vector is None and self.clock.instruction[1:3] == ('st', ('X', 'r25'))
+                if 'stored' not in witness:
+                    assert next_pcs and 'loaded' in witness and value == 0
+                    witness['stored'] = self.clock.now()
+                else:
+                    result = self.twi.transaction['received'][-1]
+                    assert self.gauge_state()['phase'] == self.frames[-1]['phase'] == 5
+                    assert result['index'] == index and result['value'] == value
+                    assert result['resultId'] == conversion['id'] and 'discardedStatusData' not in result
+                    assert not next_pcs
+                    witness.update(overwritten=self.clock.now(), resultFrame=self.frames[-1]['id'])
+                    c.read, c.write = original_read, original_write
+            return original_write(addr, value)
+
+        c.read, c.write = read, write
+        return witness
+
+    def registers(self, low, size=4, signed=False):
+        return int.from_bytes(bytes(self.c.r[low:low+size]),'little',signed=signed)
+
+    def observe_gauge_time(self):
+        data=self.current('gauge')
+        assert 'nowMs' not in data
+        data['nowMs']=self.registers(22)
+        assert data['nowMs']<=self.fg.peripherals.get('elapsedMs',4)<200
+
+    def gauge_state(self):
+        c=self.c;a=self.gauge
+        return dict(phase=c.mem[a+141],awaiting=bool(c.mem[a+142]),
+            nextAt=c.get(a+119,4),startedAt=c.get(a+123,4),busyUntil=c.get(a+127,4),
+            sequence=c.get(a+131,2),historyNext=c.mem[a+137],historySize=c.mem[a+138],
+            availability=c.mem[a+139])
+
+    def transfer_state(self):
+        c=self.c;a=self.gauge
+        return dict(lastEventAt=c.get(a,4),bytes=list(c.mem[a+4:a+7]),
+            addressByte=c.mem[a+7],length=c.mem[a+8],position=c.mem[a+9],state=c.mem[a+10],
+            active=c.symget('TwiTransfer::active_',2))
+
+    def sample(self, address):
+        c=self.c
+        return dict(startedAtMs=c.get(address,4),readAtMs=c.get(address+4,4),
+            sequence=c.get(address+8,2),rawDigits=c.get(address+10,2,signed=True))
+
+    def pressure_state(self):
+        c=self.c;a=self.pressure
+        return {name:dict(sampledAt=c.get(a+off,4),sum=c.get(a+off+4,4,signed=True),count=c.mem[a+off+8])
+                for name,off in (('pause',8),('stop',17))}
+
+    def queue_state(self):
+        return dict(active=self.c.get(self.queue,2),count=self.c.mem[self.queue+4])
+
+    def current(self, kind):
+        rows=[row for row in self.fg.active if self.kinds.get(row['function'])==kind]
+        assert len(rows)==1,(kind,rows)
+        return rows[0]['dms']
+
+    def enter(self, row):
+        kind=self.kinds.get(row['function'])
+        if kind is None:return
+        c=self.c
+        row['_dmsContext']=(c.return_stack[:-1],c.sp+3)
+        data=row['dms']=dict(kind=kind)
+        if kind=='latest':
+            data['nowMs']=self.registers(22)
+            assert data['nowMs']<=self.fg.peripherals.get('elapsedMs',4)<200
+        if kind=='gauge':
+            data['before']=self.gauge_state()
+        elif kind=='transfer':
+            assert self.registers(24,2)==self.gauge
+            data.update(nowMs=self.registers(20),before=self.transfer_state(),
+                        hardwareReadBegin=len(self.twi.reads),hardwareWriteBegin=len(self.twi.writes))
+            assert data['nowMs']==self.current('gauge')['nowMs']
+        elif kind=='latest':
+            ptr=self.registers(20,2)
+            assert 0x200<=ptr and ptr+12<=0x2200
+            data.update(destination=ptr,availabilityBefore=self.c.mem[self.gauge+139])
+        elif kind=='digit':
+            data.update(digits=self.registers(24,2,signed=True))
+        elif kind=='feature':
+            data.update(before=self.pressure_state(),queueBefore=self.queue_state())
+
+    def returned(self, row):
+        if '_dmsContext' not in row:return
+        frames,sp=row.pop('_dmsContext')
+        assert self.c.return_stack==frames and self.c.sp==sp, 'DMS call did not restore its actual caller'
+        d=row['dms'];kind=d['kind'];now=row['end']
+        d['callerRestored']=True
+        if kind=='transfer':
+            d.update(after=self.transfer_state(),hardwareReadEnd=len(self.twi.reads),
+                     hardwareWriteEnd=len(self.twi.writes))
+            reads=self.twi.reads[d['hardwareReadBegin']:d['hardwareReadEnd']]
+            control,=[r['value'] for r in reads if r['register']=='0xbc']
+            progress=(d['before']['state']==1 and control&0x80) or (d['before']['state']!=1 and not control&0x10)
+            if progress and d['nowMs']-d['before']['lastEventAt']>=3:
+                writes=self.twi.writes[d['hardwareWriteBegin']:d['hardwareWriteEnd']]
+                assert not any(w['register']=='0xbc' and w['value']==0 for w in writes)
+                if d['before']['state']==1:assert d['after']['lastEventAt']==d['nowMs']
+                else:assert d['after']['state']==(4 if d['before']['state']==2 else 0)
+                self.delayed_progress.append(dict(start=row['start'],end=now,serviceNowMs=d['nowMs'],
+                    lastObservedEventMs=d['before']['lastEventAt'],control=control,
+                    stateBefore=d['before']['state'],stateAfter=d['after']['state']))
+            if not d['after']['active']:
+                frame=self.frames[-1];hardware=self.twi.transactions[frame['id']-1]
+                assert 'completion' not in frame and d['after']['state'] in (0,4)
+                if d['after']['state']==4:assert hardware['stopComplete']<now
+                else:assert 'stopComplete' in hardware or 'cancelledCycle' in hardware
+                frame['completion']=dict(cycle=now,serviceNowMs=d['nowMs'],state=d['after']['state'],
+                    transfer=d['after'])
+        elif kind=='gauge':
+            d['after']=self.gauge_state()
+            for frame in self.frames:
+                if 'completion' not in frame or 'gaugeReturn' in frame:continue
+                assert row['start']<frame['completion']['cycle']<now
+                frame['gaugeReturn']=dict(cycle=now,state=d['after'],queue=self.queue_state())
+                state=d['after'];when=d['nowMs']
+                assert when==frame['completion']['serviceNowMs']
+                if frame['completion']['state']==0:
+                    assert state['availability']==2 and state['phase']==1
+                    assert state['nextAt']==when+100 and not state['awaiting']
+                    assert state['sequence']==state['historySize']==0
+                elif frame['phase']==4:
+                    assert state['sequence']==state['historySize']==0
+                    config=frame['completion']['transfer']['bytes'][2]
+                    assert when<200
+                    if config==0x9c:assert state['phase']==4 and state['nextAt']==when+5
+                    else:assert config==0x1c and state['phase']==5 and state['nextAt']==when
+                elif frame['phase']==3:
+                    assert state['phase']==4 and not state['awaiting']
+                    assert state['nextAt']==when+120 and state['busyUntil']==when+200
+                else:
+                    assert frame['phase']==5 and state['sequence']==state['historySize']==1
+        elif kind=='latest':
+            d['availabilityReturned']=self.c.r[24]
+            if self.c.r[24]==1:
+                d['sample']=self.sample(d['destination'])
+                assert len(self.publications)==1 and d['sample']==self.publications[0]['sample']
+            self.latest.append(dict(start=row['start'],end=now,**d))
+        elif kind=='digit':
+            assert self.latest and self.latest[-1]['availabilityReturned']==1
+            assert d['digits']==self.latest[-1]['sample']['rawDigits']
+            self.digit_calls.append(dict(start=row['start'],end=now,**d))
+        elif kind=='feature':
+            d['after']=self.pressure_state();d['queueAfter']=self.queue_state()
+            d['latestReturns']=[item for item in self.latest if row['start']<item['start']<item['end']<now]
+            d['digitCalls']=[item for item in self.digit_calls if row['start']<item['start']<item['end']<now]
+            assert len(d['latestReturns'])==1
+            latest=d['latestReturns'][0]
+            if latest['availabilityReturned']==1:
+                assert len(d['digitCalls'])==1
+                assert d['after']['stop']['count']==1
+                assert d['after']['stop']['sum']==latest['sample']['rawDigits']
+            else:
+                assert not d['digitCalls'] and d['after']['stop']['count']==d['after']['stop']['sum']==0
+            self.feature_calls.append(dict(start=row['start'],end=now,**d))
+
+    def store(self, addr, value):
+        c=self.c;now=self.clock.now()
+        if addr==0xbc and value==0xa4:
+            g=self.current('gauge');state=self.gauge_state();transfer=self.transfer_state()
+            hardware=self.twi.transactions[-1]
+            assert hardware['startWrite']==now and transfer['active']==self.gauge
+            assert transfer['lastEventAt']==g['nowMs'] and transfer['state']==1
+            assert not state['sequence'] or state['phase']==3
+            if not self.frames:
+                assert state['phase']==4 and state['nextAt']==120 and g['nowMs']>=120
+            self.frames.append(dict(id=hardware['id'],startWrite=now,phase=state['phase'],
+                serviceNowMs=g['nowMs'],sequenceAtStart=state['sequence'],historyAtStart=state['historySize'],
+                queueAtStart=self.queue_state()))
+        elif addr==0xbc and value==0:
+            call=self.current('transfer');before=self.transfer_state()
+            assert call['nowMs']-before['lastEventAt']>=3
+            assert self.twi.transactions[-1]['cancelledCycle']==now
+            self.resets.append(dict(cycle=now,pc=hex(self.clock.instruction_pc),
+                serviceNowMs=call['nowMs'],lastObservedEventMs=before['lastEventAt'],state=before['state']))
+        elif addr==self.gauge+139:
+            assert value in (1,2)
+            if value==2:
+                self.faults.append(dict(cycle=now,pc=hex(self.clock.instruction_pc),
+                    serviceNowMs=self.current('gauge')['nowMs']))
+                return
+            assert not self.publications and not c.flag(7)
+            state=self.gauge_state();frame=self.frames[-1]
+            assert state['phase']==frame['phase']==5 and not state['awaiting']
+            assert state['historyNext']==state['historySize']==state['sequence']==1
+            assert self.transfer_state()['active']==0 and frame['completion']['state']==4
+            hardware=self.twi.transactions[frame['id']-1]
+            assert hardware['stopComplete']<frame['completion']['cycle']<now
+            assert [b['resultId'] for b in hardware['received']]==[1,1,1]
+            assert hardware['received'][2]['value']==0x1c
+            sample=self.sample(self.gauge+11)
+            assert sample==dict(startedAtMs=0,readAtMs=self.current('gauge')['nowMs'],
+                                sequence=1,rawDigits=self.twi.sensor.next_raw)
+            assert sample['readAtMs']<200
+            self.publications.append(dict(cycle=now,pc=hex(self.clock.instruction_pc),
+                interruptEnabled=False,frameId=frame['id'],sample=sample))
+        elif addr==self.pressure+25:
+            self.window_stores.append(dict(cycle=now,pc=hex(self.clock.instruction_pc),
+                                           value=value,state=self.pressure_state()['stop']))
+
+    def can_finish(self):
+        if not self.frames or not self.feature_calls:return False
+        state=self.gauge_state();last=self.feature_calls[-1]
+        if last['after']['stop']['sampledAt']<145:return False
+        if self.transfer_state()['active'] or 'gaugeReturn' not in self.frames[-1]:return False
+        if self.twi.fault:
+            return bool(self.faults and state['availability']==2 and state['phase']==1)
+        return bool(self.publications and self.digit_calls and self.frames[-1]['phase']==3 and state['phase']==4)
+
+    def report(self, x_rises, e_rises):
+        assert self.can_finish()
+        assert all('overwritten' in row for row in self.discarded_bytes)
+        c=self.c;state=self.gauge_state();last=self.feature_calls[-1]
+        assert self.twi.phase=='idle' and self.twi.pending is self.twi.status_pending is None
+        assert self.twi.control==4 and not state['awaiting']
+        assert state['nextAt']>self.fg.peripherals.get('elapsedMs',4)
+        assert len(self.twi.sensor.completions)==1
+        assert all('completion' in f and 'gaugeReturn' in f for f in self.frames)
+        def motion(begin,end):
+            result={}
+            for name,rises in (('x',x_rises),('e',e_rises)):
+                before=max((t for t in rises if t<begin),default=None)
+                after=min((t for t in rises if t>end),default=None)
+                assert before is not None and after is not None, 'DMS interval outside actual motion span'
+                result[name]=dict(previousRise=before,risesDuring=[t for t in rises if begin<=t<=end],nextRise=after)
+            return result
+        overlap=[]
+        for frame in self.frames:
+            hardware=self.twi.transactions[frame['id']-1]
+            begin=frame['startWrite'];end=hardware.get('stopComplete',hardware.get('cancelledCycle'))
+            assert end is not None and end<frame['gaugeReturn']['cycle']
+            assert all(q['active'] and q['count'] for q in (frame['queueAtStart'],frame['gaugeReturn']['queue']))
+            overlap.append(dict(frameId=frame['id'],start=begin,hardwareEnd=end,
+                firmwareCompletion=frame['gaugeReturn']['cycle'],motion=motion(begin,end),
+                foregroundRxReads=[r for r in self.fg.rx_reads if begin<=r['cycle']<=end]))
+        assert any(r['motion']['x']['risesDuring'] and r['motion']['e']['risesDuring'] for r in overlap)
+        assert overlap[0]['foregroundRxReads'], 'first DMS transaction did not overlap actual RX consumption'
+        assert all(q['active'] and q['count'] for q in (last['queueBefore'],last['queueAfter']))
+        feature_motion=motion(last['start'],last['end'])
+        digit=self.digit
+        neutral=dict(forceSum=c.get(digit+6,4,signed=True),filteredDigits=c.get(digit+10,2,signed=True),
+            count=c.mem[digit+12],extrusionFactor=struct.unpack('<f',bytes(c.mem[digit+14:digit+18]))[0],
+            feedrateFactor=struct.unpack('<f',bytes(c.mem[digit+18:digit+22]))[0],intervalScale=c.get(digit+22,2))
+        assert neutral==dict(forceSum=0,filteredDigits=0,count=0,extrusionFactor=1.,feedrateFactor=1.,intervalScale=0)
+        assert c.get(self.sense+14,4)==c.get(self.sense+18,2)==c.mem[self.sense+20]==0
+        if self.twi.fault:
+            assert len(self.frames)==len(self.faults)==1 and not self.publications and not self.digit_calls
+            assert state['availability']==2 and state['sequence']==state['historySize']==state['historyNext']==0
+            assert last['latestReturns'][0]['availabilityReturned']==2
+            assert len(self.resets)==(0 if self.twi.fault=='address-nack' else 1)
+            assert len(self.twi.sensor.conversions)==1
+        else:
+            assert len(self.publications)==len(self.digit_calls)==1 and not self.faults and not self.resets
+            result,=[f for f in self.frames if f['phase']==5]
+            idle=self.frames[result['id']-2]
+            assert idle['phase']==4 and idle['completion']['transfer']['bytes'][2]==0x1c
+            assert idle['completion']['cycle']<result['startWrite']<self.publications[0]['cycle']
+            trigger=self.frames[-1]
+            assert trigger['phase']==3 and trigger['serviceNowMs']>=125
+            assert state['startedAt']==trigger['serviceNowMs']
+            assert len(self.twi.sensor.conversions)==2 and self.twi.sensor.pending['id']==2
+            assert self.twi.sensor.pending['acceptedCycle']>trigger['startWrite']>self.publications[0]['cycle']
+        return dict(frames=self.frames,publications=self.publications,faultStores=self.faults,
+            timeoutResets=self.resets,hardwareProgressPrecedesElapsedTimeout=self.delayed_progress,
+            latestCalls=self.latest,digitCalls=self.digit_calls,
+            pressureFeatureCalls=self.feature_calls,stopWindowStores=self.window_stores,
+            initialPressure=self.initial_pressure,finalPressure=self.pressure_state(),
+            finalGauge=state,finalTransfer=self.transfer_state(),neutralDigitControl=neutral,
+            transactionMotionAndRxOverlap=overlap,finalPressureFeatureMotion=feature_motion,
+            releaseProof=False,scope='Actual same-CPU polled DMS, publication and neutral pressure consumption; conditional warm state, no full protection window or global response bound')

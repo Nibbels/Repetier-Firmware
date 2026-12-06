@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "candidate_sha": "fc5517e0cb3985889b7158346133e6713cd7b1a2",
+  "tested_merge": "9dab26e8c8531e38b1acac39a26a30e1947760b1",
+  "tested_tree": "bea543732b0f858e0a824f42aab0bfbec3414aee",
+  "target_parent": "18f79ad84a78be750eadb2295366026fb4eeb90d",
+  "production_source_checkpoint": "024b48551965609ac01bc946588afcd9bad16589",
+  "repetier_tree": "5856f7b982e16a90ff82d066f4ca290b2e0335da",
+  "qualified": false,
+  "hardware_executed": false,
+  "host_checks": "All requested canonical host scripts completed; the summary contains only the four AVR resource failures.",
+  "canonical_native_pair_qualification": "not run; blocked by resource failure",
+  "boot_boundary_bytes": 253952,
+  "required_recovery_margins_bytes": [
+    256,
+    256
+  ],
+  "optimistic_raw_flash_ceiling_bytes": 253440,
+  "runs": {
+    "canonical": {
+      "number": 1845,
+      "run_id": 47233861684,
+      "job_id": 144707694078,
+      "conclusion": "failure"
+    },
+    "native": {
+      "number": 281,
+      "run_id": 47233861463,
+      "job_id": 144707692777,
+      "conclusion": "failure"
+    },
+    "supplemental": {
+      "number": 801,
+      "run_id": 47233861472,
+      "conclusion": "success"
+    }
+  },
+  "artifacts": {
+    "canonical-1845": {
+      "artifact_id": 15788146099,
+      "bytes": 485138,
+      "sha256": "b121eee94cf46c4ba1c7b55673a796d7bce4872619ef4efce2f2d9df8fefb280"
+    },
+    "native-281": {
+      "artifact_id": 15788435450,
+      "bytes": 319908,
+      "sha256": "fc90138f37163297f4c2456a2072f50db7fe6d51489206443451969031bffad6"
+    }
+  },
+  "resources": {
+    "canonical-1845": {
+      "RF1000": {
+        "sections": {
+          ".text": 252840,
+          ".data": 756,
+          ".bss": 5329,
+          ".noinit": 5
+        },
+        "raw_flash_bytes": 253596,
+        "global_sram_bytes": 6090,
+        "minimum_required_flash_saving_bytes": 156,
+        "flash_saving_vs_e5_bytes": 638,
+        "qualified": false,
+        "failure": "No whole-partition layout with both256B margins"
+      },
+      "RF2000-X44": {
+        "sections": {
+          ".text": 255158,
+          ".data": 760,
+          ".bss": 5304,
+          ".noinit": 5
+        },
+        "raw_flash_bytes": 255918,
+        "global_sram_bytes": 6069,
+        "minimum_required_flash_saving_bytes": 2478,
+        "flash_saving_vs_e5_bytes": 640,
+        "qualified": false,
+        "failure": "Raw size guard exceeds boot boundary"
+      },
+      "RF2000": {
+        "sections": {
+          ".text": 259126,
+          ".data": 864,
+          ".bss": 5185,
+          ".noinit": 5
+        },
+        "raw_flash_bytes": 259990,
+        "global_sram_bytes": 6054,
+        "minimum_required_flash_saving_bytes": 6550,
+        "flash_saving_vs_e5_bytes": 614,
+        "qualified": false,
+        "failure": "Raw size guard exceeds boot boundary"
+      },
+      "RF2000v2": {
+        "sections": {
+          ".text": 259130,
+          ".data": 864,
+          ".bss": 5303,
+          ".noinit": 5
+        },
+        "raw_flash_bytes": 259994,
+        "global_sram_bytes": 6172,
+        "minimum_required_flash_saving_bytes": 6554,
+        "flash_saving_vs_e5_bytes": 614,
+        "qualified": false,
+        "failure": "Raw size guard exceeds boot boundary"
+      }
+    },
+    "native-281": {
+      "RF1000": {
+        "sections": {
+          ".text": 252840,
+          ".data": 756,
+          ".bss": 5329,
+          ".noinit": 5
+        },
+        "raw_flash_bytes": 253596,
+        "global_sram_bytes": 6090,
+        "minimum_required_flash_saving_bytes": 156,
+        "flash_saving_vs_e5_bytes": 638,
+        "qualified": false,
+        "failure": "No whole-partition layout with both256B margins"
+      },
+      "RF2000-X44": {
+        "sections": {
+          ".text": 255158,
+          ".data": 760,
+          ".bss": 5304,
+          ".noinit": 5
+        },
+        "raw_flash_bytes": 255918,
+        "global_sram_bytes": 6069,
+        "minimum_required_flash_saving_bytes": 2478,
+        "flash_saving_vs_e5_bytes": 640,
+        "qualified": false,
+        "failure": "Raw size guard exceeds boot boundary"
+      },
+      "RF2000": {
+        "sections": {
+          ".text": 259126,
+          ".data": 864,
+          ".bss": 5185,
+          ".noinit": 5
+        },
+        "raw_flash_bytes": 259990,
+        "global_sram_bytes": 6054,
+        "minimum_required_flash_saving_bytes": 6550,
+        "flash_saving_vs_e5_bytes": 614,
+        "qualified": false,
+        "failure": "Raw size guard exceeds boot boundary"
+      },
+      "RF2000v2": {
+        "sections": {
+          ".text": 259130,
+          ".data": 864,
+          ".bss": 5303,
+          ".noinit": 5
+        },
+        "raw_flash_bytes": 259994,
+        "global_sram_bytes": 6172,
+        "minimum_required_flash_saving_bytes": 6554,
+        "flash_saving_vs_e5_bytes": 614,
+        "qualified": false,
+        "failure": "Raw size guard exceeds boot boundary"
+      }
+    }
+  },
+  "retained_archive_commit": "0173577f148db0408ff5b0a01e668b959e7e4258",
+  "retained_archive_url": "https://github.com/Nibbels/Repetier-Firmware/tree/0173577f148db0408ff5b0a01e668b959e7e4258/zscan/2026-12-04/beta-fc5517e0",
+  "dynamic_observation_rows_equal_retained_cooperative": 46,
+  "retained_cooperative_rows_sha256": "ade5e74558b45a2b0c7e5b4b85ffbded527f778789d63586eaff24e625072e4e"
+}

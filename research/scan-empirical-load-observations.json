@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "reported_date": "2026-12-03",
+  "source": "Owner observations and setup clarifications in the RFx000 project conversation",
+  "evidence_type": "reported_readout_pairs_and_qualitative_sequence_not_timestamped_raw_trace",
+  "firmware": {
+    "reported_branch": "community_development",
+    "flashed_revision": null,
+    "homing_performed": false,
+    "explicit_zeroing_between_readings": null,
+    "readout_surface_and_processing": null,
+    "update_zscan_candidate_flashed": false
+  },
+  "standard_gravity_m_per_s2_for_arithmetic": 9.80665,
+  "load_pairs": [
+    {
+      "id": "A_filament_clamped_before_heating",
+      "applied_mass_g_reported": 1000,
+      "unloaded_readout_digits": -130,
+      "loaded_readout_digits": 1309,
+      "delta_digits": 1439,
+      "filament": "inserted_and_clamped",
+      "load": "mass_hung_at_hotend_DMS",
+      "temperature_c_at_pair": null,
+      "temperature_context": "Before subsequent heating described as approximately 20 to 180 C",
+      "bearing_arm_context": "Owner later explains that inserted filament prevents arm from swinging into the hotend",
+      "post_mass_removal_readout_digits": null
+    },
+    {
+      "id": "B_no_filament_bearing_arm_held_away",
+      "applied_mass_g_reported": 1000,
+      "unloaded_readout_digits": 668,
+      "loaded_readout_digits": 2365,
+      "delta_digits": 1697,
+      "filament": "removed",
+      "load": "mass_hung_at_hotend_DMS",
+      "temperature_c_at_pair": null,
+      "temperature_context": "After heating to approximately 180 C; exact current hotend and DMS temperatures not reported",
+      "bearing_arm_context": "Tensioner operated to keep bearing arm from pressing on the custom hotend",
+      "tensioner_actuation_same_between_pair": "approximately_yes_owner_confirmed",
+      "post_mass_removal_readout_digits": null
+    }
+  ],
+  "thermal_and_mechanical_sequence": {
+    "initial_readout_digits": -130,
+    "approximate_hotend_temperature_start_c": 20,
+    "approximate_hotend_temperature_reached_c": 180,
+    "reported_rising_rate_digits_per_s": [
+      3,
+      5
+    ],
+    "rise_continued_after_reaching_temperature": true,
+    "filament_during_heating": "inserted",
+    "reported_filament_emerged_from_nozzle_approx_cm": 5,
+    "extrusion_cause_identified": false,
+    "later_plateau_readout_digits_approx": 490,
+    "later_plateau_fluctuation_digits_approx": [
+      -1,
+      1
+    ],
+    "fluctuation_timescale": "seconds_approximately",
+    "rare_additional_drift": "approximately_one_digit",
+    "owner_reported_filament_relaxation_before_removal": true,
+    "exact_times_and_durations": null,
+    "dms_and_structure_temperature_history": null,
+    "cold_filament_push_or_pull": "owner_hypothesis_direction_not_identified"
+  },
+  "mechanical_setup": {
+    "drive_gear_bearing_to_hotend_inlet_gap": "small_to_prevent_flexible_filament_escape",
+    "stability": "owner_reports_current_arrangement_very_stable",
+    "earlier_arrangement": "larger_gap",
+    "without_filament": "bearing_arm_can_swing_further_towards_drive_gear_and_press_lightly_on_hotend",
+    "load_pair_B_arm_condition": "held_away_by_operating_tensioner_approximately_same_for_both_readings",
+    "suggested_unperformed_variant": "short_clamped_filament_piece_as_arm_position_spacer",
+    "variant_has_measured_result": false
+  },
+  "derived": {
+    "nominal_force_of_reported_1000g_n": 9.80665,
+    "A_effective_digits_per_n": 146.7371630475239,
+    "B_effective_digits_per_n": 173.04584134235444,
+    "A_n_per_digit": 0.0068149061848505905,
+    "B_n_per_digit": 0.0057788155568650554,
+    "A_gram_force_equivalent_per_digit": 0.6949270326615705,
+    "B_gram_force_equivalent_per_digit": 0.5892751915144372,
+    "B_over_A_increment_ratio": 1.1792911744266852,
+    "B_increment_increase_percent": 17.92911744266852,
+    "interpretation": "configuration_specific_one_step_secants_conditional_on_comparable_zeroing_and_load_path"
+  },
+  "unidentified": [
+    "exact_flashed_firmware_and_readout_processing",
+    "mass_and_readout_uncertainties_and_repeatability",
+    "directional_symmetry_for_nozzle_against_bed_compression",
+    "local_linearity_near_contact",
+    "temperature_vs_filament_vs_arm_contributions",
+    "absolute_or_incremental_load_sharing",
+    "displacement_and_digits_per_um_or_n_per_um",
+    "relaxation_time_backlash_and_surface_motion",
+    "global_noise_drift_or_witness_envelope_bounds",
+    "permitted_physical_force"
+  ],
+  "research_parameter_changes": [],
+  "firmware_parameter_changes": [],
+  "hardware_actions_performed_by_assistant": [],
+  "source_comparison": {
+    "community_commit": "49a60a97eefb5dbd5b5eeea4344f090979c2d070",
+    "candidate_commit": "ecfe8b340270037de1436e60378869a835fb8dc2",
+    "identifies_installed_binary": false,
+    "conditional_standard_display_digit_scale_equal": true,
+    "pga_gain": 1,
+    "resolution_bits": 16,
+    "nominal_samples_per_second": 8,
+    "community_conversion_mode": "continuous_0x8c",
+    "candidate_conversion_mode": "single_0x1c_trigger_0x9c",
+    "standard_display": "latest_signed_ADC_count_after_optional_additive_zero_offset",
+    "compensation_filter_is_separate": true,
+    "constant_offset_cancels_within_load_pair": true,
+    "no_homing_does_not_exclude_other_software_zero_paths": true,
+    "owner_actual_readout_field_confirmed": false
+  }
+}

@@ -9,15 +9,11 @@
 
 M140 S[first_layer_bed_temperature]
 
-; Retract 10mm wegen zScan oozing.
-;--------------------------------------
-
-M106 S255 ; Lüfter an -> weniger warten falls Temp > 150°C.
-M104 S150 ; Extruder=150°C für Retract.
-M116 ; Warten, bis alle Temperaturen stimmen, auch Bett. 
-M107 ; Lüfter aus
-G92 E0 ; Filamentwegreset
-G1 E-10 F200 ; Retract
+; Vor dem Start das Filament entlasten. Der Z-Offset-Scan braucht ein mechanisch freies Hotend und einen inaktiven Druckauftrag.
+M106 S255
+M104 S150
+M116 ; Warten, bis Betttemperatur und erste Düsentemperatur erreicht sind.
+M107
 
 ; Aufwärmphase:
 ;--------------------------------------
@@ -33,30 +29,22 @@ M109 S[first_layer_temperature_1] ; Extruder längen
 
 M400 ; Warten bis Idle
 
-; Wähle Extruder Rechts -> Wirkt sich auch auf mhier's Z-Offset-Scan aus! If you have some T1-Tipdown Hotend choose the right offset in Configuration->Z-Compensation->Extruder T1 Tipdown
+; Wähle den rechten Extruder für den folgenden Z-Offset-Scan.
 T1
-M3900 R1 ; Auto-Matrix-Leveling (- Z-Offsetscan an 7 Punkten mit Abstandsgewichtung: Das biegt ein verstelltes Heizbett gerade, behält aber die Welligkeit der alten Matrix.)
+M3900 ; Z-Offset an einem Rasterpunkt messen und im gewählten Mesh speichern.
 
 M400 ; Warten bis Idle
-
-; Optional, but not for everydays start-code! aber nicht wirklich für den täglichen Startcode!
-;--------------------------------------
-; M3902 S9 ;Save corrected zMatrix to Position 9
 
 ; Diverses, wichtig
 ;--------------------------------------
 G90 ; use absolute coordinates
 M82 ; use absolute distances for extrusion
-G28 ; home all axes
-
-; Activate Z-Compensation
-;--------------------------------------
-M3001 ; activate Z-Compensation 
-M3909 P5000 ; activate "SensiblePressure": Autocompensate thermal expansion if digits go higher than 5000.
+G28 ; Alle Achsen homen. Das gewählte Bett-Mesh wird automatisch wirksam.
 
 ; Altes Filament und Luft in Düse ausstoßen
 ;--------------------------------------
 M3912 I2
+M3909 P5000 ; Enable SenseOffset after the start line. Compensate thermal expansion above 5000 digits.
 
 ;--------------------------------------
 ; Start Code T1-only header end

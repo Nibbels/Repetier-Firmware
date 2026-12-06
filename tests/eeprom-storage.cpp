@@ -1,0 +1,335 @@
+// Host-only zoned EEPROM owner replay, with actual LiveSettings and preheat methods.
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cmath>
+#include <algorithm>
+#include <array>
+#include <string>
+#include "Constants.h"
+#include "Configuration.h"
+#if MOTHERBOARD == DEVICE_TYPE_RF1000
+#include "RF1000.h"
+#else
+#include "RF2000.h"
+#endif
+#define EXT0_HOTEND_PROFILE DEFAULT_HOTEND_PROFILE
+#define EXT1_HOTEND_PROFILE DEFAULT_HOTEND_PROFILE
+#define EXT0_TEMPSENSOR_TYPE DEFAULT_HOTEND_SENSOR_TYPE
+#define EXT1_TEMPSENSOR_TYPE DEFAULT_HOTEND_SENSOR_TYPE
+#define __AVR_ATmega2560__ 1
+#include "Pins.h"
+#include "PrintLayers.h"
+#include "MachineInactivity.h"
+#include "PreheatProfiles.h"
+#include "ZOffset.h"
+#include "WobbleCorrection.h"
+#include "PressureProtection.h"
+#include "PartFanControl.h"
+using millis_t = uint32_t;
+using PGM_P = const char*;
+#define PROGMEM
+static uint16_t pgm_read_word(const uint16_t* p) { return *p; }
+#define PSTR(s) s
+#define EEPROM_OFFSET 0
+#define DRV8711_NUM_CHANNELS 5
+constexpr uint8_t LOW=0,HIGH=1;
+#define COMPENSATION_MESH_MAX_X long((X_MAX_LENGTH_PRINT - heatBedScanXStartMm - heatBedScanXEndMm) / 10 + 4)
+#define COMPENSATION_MESH_MAX_Y long((Y_MAX_LENGTH - 30 - 5) / 10 + 4)
+constexpr int heatBedScanXStartMm = NUM_EXTRUDER == 2 ? 0 : 15, heatBedScanXEndMm = NUM_EXTRUDER == 2 ? 0 : 5, heatBedScanYStartMm = 30;
+constexpr float defaultHeatBedScanLiftMm = 1.0f;
+constexpr uint8_t defaultZOffsetScanIndex = 5;
+#define constrain(x,a,b) ((x)<(a)?(a):((x)>(b)?(b):(x)))
+namespace RMath { template<class A,class B> auto min(A a,B b) -> decltype(a+b) {return a<b?a:b;} }
+struct GCode { int T=0,P=0; int32_t S=0; float X=0; bool hasT(){return true;} bool hasP(){return true;} bool hasS(){return true;} bool hasX(){return true;} };
+#include "Eeprom.h"
+static std::array<uint8_t,2048> image{};
+static bool keys=false;
+#define READ(pin) (!keys)
+namespace HAL {
+    template<class T> T get(int p) {assert(p>=0 && size_t(p)+sizeof(T)<=image.size()); T v; memcpy(&v,image.data()+p,sizeof v); return v;}
+    template<class T> void set(int p,T v){assert(p>=0 && size_t(p)+sizeof(T)<=image.size());memcpy(image.data()+p,&v,sizeof v);}
+    uint8_t eprGetByte(int p){return get<uint8_t>(p);} int16_t eprGetInt16(int p){return get<int16_t>(p);} int32_t eprGetInt32(int p){return get<int32_t>(p);} float eprGetFloat(int p){return get<float>(p);}
+    void eprSetByte(int p,uint8_t v){set(p,v);} void eprSetInt16(int p,int16_t v){set(p,v);} void eprSetInt32(int p,int32_t v){set(p,v);} void eprSetFloat(int p,float v){set(p,v);}
+    millis_t timeInMilliseconds(){static millis_t t=0;return ++t;}
+    volatile uint8_t fanDivisor=PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
+    uint8_t fanMinDuty=PART_FAN_PWM_MIN,fanMaxDuty=PART_FAN_PWM_MAX;
+    uint8_t requestedFanSpeed=0;
+    volatile uint8_t requestedDuty[1]={},fanPhase=0,fanDividerTicks=0;
+    volatile uint16_t fanKickstart=0;
+    constexpr uint8_t partFanChannel=0;
+    struct InterruptProtectedBlock {};
+    uint8_t partFanSpeed(){return requestedFanSpeed;} uint8_t partFanDivisor(){return fanDivisor;}
+    uint8_t partFanMinDuty(){return fanMinDuty;} uint8_t partFanMaxDuty(){return fanMaxDuty;}
+    #include "part-fan.inc"
+    bool fanPinHigh = false;
+    void partFanTick() {
+        #define WRITE(pin, value) do { assert(pin == FAN_PIN); fanPinHigh = (value); } while (0)
+        #include "part-fan-tick.inc"
+        #undef WRITE
+    }
+}
+constexpr int Processing=0;
+namespace Com { const char* tEPRConfigResetDefaults="defaults"; const char* tEPRProtocolChanged="version"; void printInfoFLN(const char*){} void printErrorFLN(const char*){} void printF(const char*){} void printFLN(const char*){} void println(){} const char* tFanspeed="Fan"; void printFLN(const char*,uint8_t v){assert(v==(HAL::requestedFanSpeed==1?2:HAL::requestedFanSpeed));} }
+namespace Commands {void checkForPeriodicalActions(int){}
+#include "part-fan-command.inc"
+}
+#include "part-fan-gcode.inc"
+#define UI_TEXT_CONFIGURATION "config"
+#define UI_TEXT_UPDATE "update"
+#define UI_TEXT_RESTORE_DEFAULTS "defaults"
+#define UI_TEXT_FAIL "fail"
+#define UI_TEXT_EXTRUDER1_ADD "add"
+#define UI_TEXT_EXTRUDER1_REMOVED "remove"
+#define UI_TEXT_UPDATE_MESH "mesh"
+void showInformation(const char*,const char*,const char*){}
+struct Controller {
+    uint8_t pidDriveMax=0,pidDriveMin=0,pidMax=0,sensorType=0,tunedSensorType=0,tunedPowerLimit=0;
+    float pidPGain=0,pidIGain=0,pidDGain=0;
+    bool pidCalibrationValid() const {
+        return sensorType != 0 && tunedSensorType == sensorType && tunedPowerLimit == pidMax
+            && pidMax >= 40 && pidPGain > 0 && pidPGain <= 1000 && pidIGain > 0 && pidIGain <= 1000 && pidDGain >= 0 && pidDGain <= 100000;
+    }
+    void invalidatePidCalibration(){tunedSensorType=tunedPowerLimit=0;}
+    float target=0;
+    void setTargetTemperature(float v){target=v;}
+    void configureSensor(uint8_t type){invalidatePidCalibration();target=0;sensorType=type;}
+    void updateTempControlVars(){}
+    int16_t maximumTargetC()const{return 140;}
+} heatedBedController;
+using TemperatureController=Controller;
+namespace HotendCoolers {
+static uint8_t configured[NUM_EXTRUDER];
+uint8_t speed(uint8_t tool) { return configured[tool]; }
+void restoreSpeed(uint8_t tool, uint8_t value) { configured[tool] = value; }
+}
+#include "tool-offsets.inc"
+struct Extruder {float stepsPerMM=0,maxFeedrate=0,maxEJerk=0,maxAcceleration=0,advanceL=0; ToolOffsets offsetMM{0,0}; Controller tempControl; static Extruder* current; static void applyCurrentSettings(){} static void initHeatedBed(){} } extruder[2]; Extruder* Extruder::current=extruder;
+#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
+Controller* tempController[NUM_TEMPERATURE_LOOPS] = {&extruder[0].tempControl,
+#if NUM_EXTRUDER>1
+    &extruder[1].tempControl,
+#endif
+    &heatedBedController};
+struct Point {uint8_t x,y;}; Point point{}; float lift=defaultHeatBedScanLiftMm; void restoreZOffsetScanPoint(Point p){point=p;} Point zOffsetScanPoint(){return point;} float scanStartLiftMm(){return lift;} void setScanStartLiftMm(float v){lift=v;}
+namespace Drv8711 {
+    uint8_t modes[5]={0,0,4,0,0}, currents[5]{};
+    uint8_t microstepMode(uint8_t i){return modes[i];}
+    void setMicrostepMode(uint8_t i,uint8_t v){assert(i!=Z_AXIS);modes[i]=v;}
+    uint8_t configuredCurrent(uint8_t i){return currents[i];}
+    void setConfiguredCurrent(uint8_t i,uint8_t v){currents[i]=v;}
+}
+namespace Printer {
+    PreheatProfiles preheatProfiles; MachineInactivity inactivity(0,0); ZOffset zOffset; WobbleCorrection wobbleCorrection; PressureProtection pressureProtection;
+    struct Sense {struct Limits{int16_t maxMicrometers;};Limits l{};bool a=false; void setMaxMicrometers(int16_t v){l.maxMicrometers=v;} int16_t savedDigits=0,savedMaximum=0; void publishStoredLimits(int16_t d,int16_t m){savedDigits=d;savedMaximum=m;} struct Stored{int16_t thresholdDigits,maxMicrometers;}; Stored storedLimits() const{return {savedDigits,savedMaximum};} Limits limits(){return l;} bool autoStart(){return a;} void setAutoStart(bool v){a=v;}} senseOffsetControl;
+    struct Gauge {bool v=true;bool zeroingEnabled(){return v;}void setZeroingEnabled(bool x){v=x;}} strainGauge;
+    struct Digit {struct Flow{int16_t minDigits,maxDigits;};Flow p{};bool v=true;Flow flowProfile(){return p;}void setFlowProfile(Flow x){p=x;}bool digitZEnabled(){return v;}void setDigitZEnabled(bool x){v=x;}} digitCompensation;
+    struct Pause {void restoreDefaultParking(){}} pause; PrintLayers layers{ZAXIS_STEPS_PER_MM};
+    uint8_t ZMode=0;
+    uint8_t zDisplayMode(){ return ZMode; }
+    void restoreZDisplayMode(uint8_t value){ ZMode=value; }
+    float xy=0,z=0;
+    #define AXIS_STORAGE(getter,setter) float getter##Values[4]{}; float getter(int i){return getter##Values[i];} void setter(int i,float v){getter##Values[i]=v;}
+    AXIS_STORAGE(stepsPerMm,setStepsPerMm) AXIS_STORAGE(axisMaxFeedrate,setAxisMaxFeedrate) AXIS_STORAGE(axisHomingFeedrate,setAxisHomingFeedrate) AXIS_STORAGE(printAcceleration,setPrintAcceleration) AXIS_STORAGE(travelAcceleration,setTravelAcceleration) AXIS_STORAGE(axisLengthMm,setAxisLengthMm)
+    float xyJerkLimit(){return xy;} void setXYJerkLimit(float v){xy=v;} float zJerkLimit(){return z;} void setZJerkLimit(float v){z=v;}
+    void disableAllSteppersNow(){} void updateDerivedParameter(){} void applyAdvanceSettings(){}
+}
+namespace AccessoryOutputs {
+    enum class Output : uint8_t { CaseLight, Mains, Fet1, Fet2, Fet3 };
+    char states[5]{};
+    char state(Output o){return states[static_cast<uint8_t>(o)];}
+    void stage(Output o,char v){states[static_cast<uint8_t>(o)]=v;}
+}
+#include "preheat-owner.inc"
+#include "EepromZoneDefaults.h"
+#include "live-settings.inc"
+// The new binding must neither read nor write the unowned lower bank.
+static void zoneOwnerRoundTrip(){
+    using namespace EepromZones;
+    FactoryDefaults defaults(defaultHeatBedScanLiftMm,defaultZOffsetScanIndex);
+    LiveSettings live;
+    const auto untouched=image;
+    uint8_t before[Last+1][MaxPayload]={};
+    for(uint8_t id=1;id<=Last;++id){
+        const uint8_t n=length(id);
+        assert(defaults(id,before[id],n));
+        assert(validBlock(id,before[id],n));
+        assert(live.applyBlock(id,before[id],n,AllAlerts));
+    }
+    Printer::layers.recordPlannedMove({100,true,true,true},Printer::stepsPerMm(Z_AXIS));
+    assert(Printer::layers.currentLayerSteps()==100);
+    live.finishMotion();
+    assert(!Printer::layers.currentLayerSteps() && !Printer::layers.previousLayerSteps());
+    assert(Printer::layers.fadeStartSteps()==int32_t(Printer::stepsPerMm(Z_AXIS)));
+    assert(live.bedCutoff()==0);
+    for(uint8_t id=1;id<=Last;++id){
+        if(!(LiveSettings::BulkMask&blockBit(id)))continue;
+        uint8_t out[MaxPayload]={};
+        const uint8_t n=length(id);
+        assert(live(id,out,n));
+        assert(validBlock(id,out,n));
+        if(memcmp(before[id],out,n)!=0){
+            fprintf(stderr,"new settings roundtrip mismatch block %u\n",unsigned(id));
+            abort();
+        }
+    }
+    // A complete published profile is the only settings contract.
+    auto applyFan = [&](uint8_t carrier,uint8_t minimum,uint8_t maximum) {
+        BlockEncoder fan(PartFan,before[PartFan],length(PartFan));
+        fan.u8(Field::F_RF_PART_FAN_SPEED,carrier);
+        fan.u8(Field::F_RF_PART_FAN_PWM_MIN,minimum);
+        fan.u8(Field::F_RF_PART_FAN_PWM_MAX,maximum);
+        return live.applyBlock(PartFan,before[PartFan],length(PartFan),0);
+    };
+    assert(applyFan(1,20,220));
+    assert(!applyFan(4,20,220) && !applyFan(5,20,220) && !applyFan(6,20,220) && !applyFan(1,0,220));
+    assert(!applyFan(1,220,220));
+    assert(HAL::partFanDivisor()==1 && HAL::partFanMinDuty()==20 && HAL::partFanMaxDuty()==220);
+    GCode g; g.S=64; startPartFan(&g);
+    assert(HAL::requestedDuty[0]==69 && HAL::fanKickstart==PartFanControl::KickTicks);
+    for (unsigned i=0;i<100;++i) {HAL::partFanTick(); assert(HAL::fanPinHigh);}
+    const auto remaining=HAL::fanKickstart;
+    assert(applyFan(0,100,220));
+    assert(HAL::requestedDuty[0]==129 && HAL::fanKickstart==remaining);
+    g.S=80; startPartFan(&g); assert(HAL::fanKickstart==remaining);
+    for (unsigned i=0;i<remaining;++i) {HAL::partFanTick(); assert(HAL::fanPinHigh);}
+    assert(!HAL::fanKickstart);
+    g.S=128; startPartFan(&g); assert(HAL::requestedDuty[0]==160 && !HAL::fanKickstart);
+    assert(applyFan(7,20,220));
+    assert(HAL::requestedDuty[0]==120 && !HAL::fanKickstart && !HAL::fanPhase && !HAL::fanDividerTicks);
+    g.S=255; startPartFan(&g); assert(HAL::requestedDuty[0]==220);
+    stopPartFan(); HAL::partFanTick(); assert(!HAL::fanPinHigh && !HAL::fanKickstart);
+
+    // Independent integer oracle for every valid range and slicer byte.
+    for (unsigned min=1;min<255;++min)
+        for (unsigned max=min+1;max<=255;++max)
+            for (unsigned s=0;s<=255;++s) {
+                unsigned expected=s?min+(s-1)*(max-min)/254:0;
+                assert(PartFanControl::scale(s,min,max)==expected);
+            }
+    // Exhaustively check the persisted carrier domain, including all retired dividers.
+    for (unsigned c=0;c<=255;++c)
+        assert(PartFanControl::validCarrier(c)==(c<=3 || c==7));
+    assert(applyFan(7,254,255)); // even adjacent raw endpoints are valid
+    constexpr uint8_t carriers[]={0,1,2,3,7};
+    for (unsigned i=0;i<5;++i) {
+        const auto carrier=carriers[i];
+        assert(PartFanControl::nextCarrier(carrier,true)==carriers[(i+1)%5]);
+        assert(PartFanControl::nextCarrier(carrier,false)==carriers[(i+4)%5]);
+        assert(applyFan(carrier,1,255));
+        const unsigned divider=carrier?carrier:1;
+        for (unsigned duty=1;duty<=255;++duty) {
+            g.S=duty; startPartFan(&g);
+            assert(HAL::requestedDuty[0]==duty && HAL::fanKickstart==PartFanControl::KickTicks);
+            for (unsigned tick=0;tick<PartFanControl::KickTicks;++tick) {
+                HAL::partFanTick(); assert(HAL::fanPinHigh);
+            }
+            assert(!HAL::fanKickstart);
+            HAL::partFanTick();
+            assert(HAL::fanPinHigh==(duty==255));
+            unsigned high=HAL::fanPinHigh;
+            for (unsigned tick=1;tick<256*divider;++tick) {
+                HAL::partFanTick(); high+=HAL::fanPinHigh;
+            }
+            assert(high==(duty==255?256:duty)*divider);
+            // M107 wins at the next serviced tick for both modulation types.
+            stopPartFan(); HAL::partFanTick(); assert(!HAL::fanPinHigh);
+        }
+        // Every possible interruption of the startup pulse, including the
+        // request before its first serviced event. No future stale rearming.
+        for (unsigned elapsed=0;elapsed<=PartFanControl::KickTicks;++elapsed) {
+            g.S=1; startPartFan(&g);
+            for (unsigned tick=0;tick<elapsed;++tick) HAL::partFanTick();
+            stopPartFan();
+            assert(!HAL::fanKickstart);
+            for (unsigned tick=0;tick<256*divider+1;++tick) {
+                HAL::partFanTick(); assert(!HAL::fanPinHigh);
+            }
+        }
+        // Real modulation-state changes in both directions discard the
+        // previous PWM phase / PDM accumulator without another kick.
+        g.S=64; startPartFan(&g);
+        for (unsigned tick=0;tick<PartFanControl::KickTicks+29;++tick) HAL::partFanTick();
+        for (auto next:carriers) {
+            const bool changed=next!=HAL::partFanDivisor();
+            assert(applyFan(next,1,255));
+            assert(!HAL::fanKickstart);
+            if(changed) assert(!HAL::fanPhase && !HAL::fanDividerTicks);
+            const unsigned period=256*(next?next:1);
+            unsigned high=0;
+            for (unsigned tick=0;tick<period;++tick) {HAL::partFanTick();high+=HAL::fanPinHigh;}
+            assert(high==64*(next?next:1));
+        }
+        stopPartFan();HAL::partFanTick();
+    }
+    puts("X24: all valid curves, five carriers, actual M106/M107, 391-tick start, stop and mode changes PASS");
+
+    // Load a current-schema geometry with a retired 127-step jog. Z16 and the calibrated Z resolution survive.
+    BlockEncoder geometry(Geometry,before[Geometry],length(Geometry));
+    geometry.f32(Field::F_ZAXIS_STEPS_PER_MM,1249.75f);
+    geometry.u16(Field::ReservedZJogSteps,127);
+    geometry.u8(Field::ReservedGeometry,0xa5);
+    assert(live.applyBlock(Geometry,before[Geometry],length(Geometry),0));
+    assert(Drv8711::microstepMode(Z_AXIS)==4 && Printer::stepsPerMm(Z_AXIS)==1249.75f);
+    assert(validBlock(Geometry,before[Geometry],length(Geometry)));
+    uint8_t capturedGeometry[MaxPayload];
+    assert(live(Geometry,capturedGeometry,length(Geometry)));
+    BlockDecoder captured(Geometry,capturedGeometry,length(Geometry));
+    assert(captured.u8(Field::ReservedGeometry)==0);
+    assert(captured.f32(Field::F_ZAXIS_STEPS_PER_MM)==1249.75f && captured.u16(Field::ReservedZJogSteps)==0);
+    // The E menu ceiling is independent of the valid E128 storage calibration.
+    BlockEncoder tool(Extruder0Motion,before[Extruder0Motion],length(Extruder0Motion));
+    tool.u8(Field::F_RF_MICRO_STEPS_E0,7);
+    tool.f32(Field::F_E0_STEPS_PER_MM,1055.5f);
+    assert(live.applyBlock(Extruder0Motion,before[Extruder0Motion],length(Extruder0Motion),0));
+    assert(Drv8711::microstepMode(E_AXIS)==7 && extruder[0].stepsPerMM==1055.5f);
+    // Preserve a deliberately tuned drive pair including the historic
+    // 40/40 combination. Calibration identity and coefficients are exact.
+    auto& c=extruder[0].tempControl;
+    c.pidDriveMin=c.pidDriveMax=40;
+    c.pidPGain=12.5f;c.pidIGain=.5f;c.pidDGain=22.f;
+    c.tunedSensorType=c.sensorType;c.tunedPowerLimit=c.pidMax;
+    c.target=180;
+    uint8_t out[MaxPayload];
+    assert(live(Hotend0,out,length(Hotend0)));
+    c.pidDriveMin=10;c.pidDriveMax=20;c.invalidatePidCalibration();
+    assert(live.applyBlock(Hotend0,out,length(Hotend0),0));
+    assert(c.pidDriveMin==40 && c.pidDriveMax==40 && c.pidCalibrationValid() && c.pidPGain==12.5f && c.target==0);
+    // Simulate ordinary post-autotune DMAX fine tuning: update only the
+    // selected drive limit while a target is active. The other saved value
+    // must not overwrite an independent live value.
+    c.target=180;
+    c.pidDriveMin=27;
+    const Patch dmax=Patch::byte(Field::F_E0_DRIVE_MAX,75);
+    out[address(Field::F_E0_DRIVE_MAX)-address(Hotend0)-PayloadOffset]=75;
+    assert(live.applyDriveLimits(Hotend0,out,length(Hotend0),&dmax,1));
+    assert(c.pidDriveMax==75 && c.pidDriveMin==27 && c.target==180);
+    assert(c.pidCalibrationValid() && c.pidPGain==12.5f);
+    const Patch wrong=Patch::byte(Field::F_E0_SENSOR_TYPE,c.sensorType);
+    assert(!live.applyDriveLimits(Hotend0,out,length(Hotend0),&wrong,1));
+    assert(c.target==180 && c.pidCalibrationValid());
+    // Stored/active SenseOffset remain distinct; no takeover/reset of the
+    // live offset is introduced by this binding.
+    Printer::senseOffsetControl.publishStoredLimits(3200,120);
+    assert(live(SenseOffset,out,length(SenseOffset)));
+    Printer::senseOffsetControl.publishStoredLimits(0,25);
+    assert(live.applyBlock(SenseOffset,out,length(SenseOffset),0));
+    assert(Printer::senseOffsetControl.savedDigits==3200 && Printer::senseOffsetControl.savedMaximum==120);
+    const uint8_t cutoff=90;
+    assert(live.applyBlock(BedSafety,&cutoff,1,blockBit(BedSafety)) && live.bedCutoff()==0);
+    assert(live.applyBlock(BedSafety,&cutoff,1,0) && live.bedCutoff()==90);
+    assert(!live(BedSafety,out,1) && !live(22,out,length(22)));
+    // No malformed block may alter an owner.
+    before[Geometry][0]=0; before[Geometry][1]=0;before[Geometry][2]=0;before[Geometry][3]=0;
+    const float steps=Printer::stepsPerMm(X_AXIS);
+    assert(!live.applyBlock(Geometry,before[Geometry],length(Geometry),0));
+    assert(Printer::stepsPerMm(X_AXIS)==steps);
+    assert(image==untouched);
+}
+int main(){
+    for(size_t p=0;p<image.size();++p) image[p]=uint8_t(p*13U+7U);
+    zoneOwnerRoundTrip();
+    puts("New EEPROM live settings owner roundtrip PASS");
+}

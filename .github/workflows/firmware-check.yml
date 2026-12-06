@@ -1,0 +1,129 @@
+name: RFx000 firmware
+on:
+  push:
+    branches: [ai-firmware-review]
+  pull_request:
+    branches: [ai-firmware-review]
+    paths-ignore:
+      - 'coordination/**'
+      - 'docs/**'
+      - '**/*.md'
+permissions:
+  contents: read
+concurrency:
+  # PR updates supersede obsolete candidates; each pushed SHA retains its own pair.
+  group: rfx000-firmware-pr-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    name: Host replays and four AVR builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # PR: GitHub's tested merge. Push: the actual pushed integration commit.
+          ref: ${{ github.sha }}
+      - name: Verify exact event checkout and pin reproducible compiler date
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          # GCC __DATE__ in M115 must not depend on runner midnight or timezone.
+          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
+          echo "TZ=UTC" >> "$GITHUB_ENV"
+      - uses: arduino/setup-arduino-cli@v2.1.0
+        with:
+          version: 1.2.2
+      - name: Install Arduino AVR Boards
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.6
+      - name: Verify event candidate
+        id: build
+        run: python3 tools/task0003-baseline.py "$RUNNER_TEMP/firmware-evidence"
+      - name: Install linked-audit dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/a73-venv"
+          "$RUNNER_TEMP/a73-venv/bin/python" -m pip install networkx==3.4.2
+      - name: A73 linked diagnostic (not release proof)
+        run: |
+          export PYTHONDONTWRITEBYTECODE=1
+          "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/test-timer1-exclusion.py
+          "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/test-pwm-sample-state.py
+          python3 -c 'import shutil, os; shutil.make_archive(os.environ["RUNNER_TEMP"] + "/a73-input", "zip", os.environ["RUNNER_TEMP"] + "/firmware-evidence")'
+          digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
+          "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/global-a73-evidence.py "$RUNNER_TEMP/a73-input.zip" "$digest" "${{ github.sha }}" --linked > "$RUNNER_TEMP/firmware-evidence/a73-linked.json"
+      - name: Independent linked IRQ CPU inventory and conditional demand ledger
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          out="$RUNNER_TEMP/firmware-evidence/task0032"
+          mkdir -p "$out"
+          digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
+          "$RUNNER_TEMP/a73-venv/bin/python" tools/task0034/irq-mask-cfg.py "$RUNNER_TEMP/a73-input.zip" "$digest" --constant-pwm --timer1-own-budget --pwm-sample-state > "$out/irq-cpu.json"
+          python3 tools/task0032/uart_wire_bound.py --archive "$RUNNER_TEMP/a73-input.zip" --archive-sha256 "$digest" --irq-report "$out/irq-cpu.json" --tested-merge "${{ github.sha }}" > "$out/uart-wire-bound.json"
+          python3 tools/task0032/planner_window.py > "$out/planner-window.json"
+          python3 tools/task0032/finite-window-demand.py --irq-report "$out/irq-cpu.json" --archive-sha256 "$digest" --tested-merge "${{ github.sha }}" --window-cycles 160000 --wire-envelope > "$out/finite-window-demand.json"
+          python3 tools/task0032/advance_service.py --archive "$RUNNER_TEMP/a73-input.zip" --archive-sha256 "$digest" --irq-report "$out/irq-cpu.json" --a73-report "$RUNNER_TEMP/firmware-evidence/a73-linked.json" --tested-merge "${{ github.sha }}" > "$out/advance-service.json"
+          python3 tools/task0032/e-demand-window.py --archive "$RUNNER_TEMP/a73-input.zip" --archive-sha256 "$digest" --advance-service-report "$out/advance-service.json" --tested-merge "${{ github.sha }}" > "$out/e-demand-window.json"
+          python3 tools/task0032/e-service-admission.py --archive-sha256 "$digest" --advance-service-report "$out/advance-service.json" --tested-merge "${{ github.sha }}" > "$out/e-service-admission.json"
+          python3 tools/task0032/slow-e-overflow.py --archive "$RUNNER_TEMP/a73-input.zip" --evidence "$RUNNER_TEMP/firmware-evidence" --out "$out/slow-e-overflow.json"
+          # Explicit synthetic count envelope, NOT a proven workload admission.
+          python3 tools/task0032/finite-window-demand.py --irq-report "$out/irq-cpu.json" --archive-sha256 "$digest" --tested-merge "${{ github.sha }}" --window-cycles 160000 --rx 250 --tx 250 --empty 251 --advance-budget 4 100 50 --advance-service-report "$out/advance-service.json" --advance-interval-ticks 36 --lease-expiries 1 > "$out/finite-window-advance-example.json"
+      - name: Actual-source queue period and direct-energy host replays
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          out="$RUNNER_TEMP/firmware-evidence/task0032"
+          mkdir -p "$out"
+          g++ -std=c++11 -O2 -Wall -Wextra -Werror -fsanitize=undefined tools/task0032/physical-schedule-replay.cpp -o "$RUNNER_TEMP/physical-schedule-replay"
+          "$RUNNER_TEMP/physical-schedule-replay" | tee "$out/physical-schedule-replay.log"
+          g++ -std=c++11 -O2 -Wall -Wextra -Werror -fsanitize=undefined,float-cast-overflow -fno-sanitize-recover=all tools/task0032/motion-domain-replay.cpp -o "$RUNNER_TEMP/motion-domain-replay"
+          "$RUNNER_TEMP/motion-domain-replay" | tee "$out/motion-domain-replay.log"
+          g++ -std=c++11 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/task0032/ramp-arithmetic-replay.cpp -o "$RUNNER_TEMP/ramp-arithmetic-replay"
+          "$RUNNER_TEMP/ramp-arithmetic-replay" | tee "$out/ramp-arithmetic-replay.log"
+          g++ -std=c++11 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/task0032/queued-energy-replay.cpp -o "$RUNNER_TEMP/queued-energy-replay"
+          "$RUNNER_TEMP/queued-energy-replay" | tee "$out/queued-energy-replay.log"
+          g++ -std=c++11 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/task0032/integer-root-invariant-replay.cpp -o "$RUNNER_TEMP/integer-root-invariant-replay"
+          "$RUNNER_TEMP/integer-root-invariant-replay" | tee "$out/integer-root-invariant-replay.log"
+          # The old elapsed-time guarded executor no longer exists. These
+          # actual-source regressions are mandatory auto-discovered host tests
+          # from Verify event candidate, not checks of archived ramp code.
+          grep -Fx '65536 exact shared distance-energy period values PASS' "$RUNNER_TEMP/firmware-evidence/host/energy-period-exact.txt"
+          test "$(grep -c 'completed direct slot Advance publications; DigitFlow and suspended queue isolation PASS' "$RUNNER_TEMP/firmware-evidence/host/task0034-guarded-drive.txt")" -eq 4
+          for board in RF1000 RF2000 RF2000v2 RF2000-X44; do
+            grep -Fx "$board guarded drive replay passed" "$RUNNER_TEMP/firmware-evidence/host/task0034-guarded-drive.txt"
+          done
+          python3 tools/task0032/advance-potential-replay.py --source Repetier | tee "$out/advance-potential-replay.log"
+          python3 tools/task0032/packing-domain-replay.py --source Repetier | tee "$out/packing-domain-replay.log"
+          python3 tools/task0032/current-direct-energy-replay.py --source Repetier --candidate Repetier --out "$out/direct-energy-host" | tee "$out/direct-energy-host.log"
+      - name: Linked production motion and transport replays on the same four images
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          out="$RUNNER_TEMP/firmware-evidence"
+          mkdir -p "$out/task0032"
+          python3 tools/task0032/current-ramp-linked.py --evidence "$out" --out "$out/task0032/linked-ramp.json" | tee "$out/task0032/linked-ramp.log"
+          python3 tools/task0032/current-compare-tail-linked.py --limit 128 --evidence "$out" --out "$out/task0032/compare-tail.json" | tee "$out/task0032/compare-tail.log"
+          python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --compact --z-dir-owner --evidence "$out" --out "$out/task0032/linked-energy.json" | tee "$out/task0032/linked-energy.log"
+          python3 tools/task0032/tool-motion-linked.py --evidence "$out" --out "$out/task0032/tool-motion-linked.json" | tee "$out/task0032/tool-motion-linked.log"
+          python3 tools/task0032/current-transport-linked.py --evidence "$out" --out "$out/task0032/linked-transport.json" | tee "$out/task0032/linked-transport.log"
+          digest=$(sha256sum "$RUNNER_TEMP/a73-input.zip" | cut -d' ' -f1)
+          python3 tools/task0032/linked-decimal32.py "$RUNNER_TEMP/a73-input.zip" "$digest" "${{ github.sha }}" > "$out/task0032/linked-decimal32.json"
+          cat "$out/task0032/linked-decimal32.json"
+          python3 tools/task0032/linked-fastroot98.py "$RUNNER_TEMP/a73-input.zip" "$digest" "${{ github.sha }}" > "$out/task0032/linked-fastroot98.json"
+          cat "$out/task0032/linked-fastroot98.json"
+          python3 tools/task0032/current-queue-pack-linked.py --extended --z-admission --z-single --evidence "$out" --out "$out/task0032/linked-queue-packs.json" | tee "$out/task0032/linked-queue-packs.log"
+          python3 tools/task0032/current-digitflow-linked.py --evidence "$out" --out "$out/task0032/linked-digitflow.json" | tee "$out/task0032/linked-digitflow.log"
+          python3 tools/task0032/current-z-elapsed-cmp-linked.py --cmp-deadline --evidence "$out" --out "$out/task0032/linked-cmp.json" | tee "$out/task0032/linked-cmp.log"
+          python3 tools/task0032/current-z-compare-linked.py --z-single --cmp-deadline --prepared-cadence --evidence "$out" --out "$out/task0032/linked-z-chain.json" | tee "$out/task0032/linked-z-chain.log"
+          python3 tools/task0032/advance-debt-linked.py --evidence "$out" --out "$out/task0032/linked-advance-debt.json" --jobs 4 | tee "$out/task0032/linked-advance-debt.log"
+          python3 tools/task0032/joint-chain-window.py --evidence "$out" --out "$out/task0032/joint-chain-window.json"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: firmware-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/firmware-evidence
+          retention-days: 7

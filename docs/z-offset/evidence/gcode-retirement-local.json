@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "scope": "Private retirement assessment, no production feature deletion",
+  "source_sha": "f8487a0b397c6981b037661c7bde835914862282",
+  "production_tree": "4d56d8d65a72a1adbca0da427ad006708711103b",
+  "baseline_source_commit": "7fdea0ae6319c55da97736986eab6fe8cda74ed0",
+  "baseline_source_manifest_matches": 177,
+  "board": "RF2000v2",
+  "toolchain": "avr-gcc 7.3.0-atmel3.6.1-arduino7",
+  "source_date_epoch": "1796340100",
+  "lto_partitions": 16,
+  "native_driver_sha256": "f47c92ac43bc3e29de155bcbbe47f5753ae326b6e97c3ae2ef95bf17c64f372a",
+  "probe_driver_sha256": "0651f0b2578020a86bb0a5aa0f9bba76d04dc92ae3aa1be8aafcef8933055ae9",
+  "boot_boundary_bytes": 253952,
+  "required_recovery_margins_bytes": [
+    256,
+    256
+  ],
+  "optimistic_raw_ceiling_bytes": 253440,
+  "qualified": false,
+  "hardware_executed": false,
+  "production_deletions_selected": false,
+  "cases": {
+    "baseline": {
+      "flash_bytes": 260318,
+      "global_sram_bytes": 6176,
+      "flash_saved_vs_baseline": 0,
+      "size_guard": "failed; oversized diagnostic only",
+      "qualified": false,
+      "elf_sha256": "eaf8611b75ebaf32d3a28e59a1b73094c2a50070b296094a287e7e0956abf226",
+      "map_sha256": "90be8296f5983eeebdc2bd665a9fe82ef4857f0af8110b7cb3751e200b37a9ff",
+      "source_manifest_sha256": "c4ce6af70879a4ed59cc1e98298c0146a8670707cd2b40b4a1822fcc2f7bc2aa",
+      "diagnostic_summary_sha256": "86582de97f8e8fb5eb9ef4ed729106a92105762c7d6f66fe2eb4e05f39642421",
+      "native_input_audit_sha256": "e055f236dc69e62143d8151224727081ae2349b77ee9a5bdbb3528ffe996597f",
+      "minimum_further_saving_with_reserves_bytes": 6878
+    },
+    "m360": {
+      "flash_bytes": 258746,
+      "global_sram_bytes": 6176,
+      "flash_saved_vs_baseline": 1572,
+      "size_guard": "failed; oversized diagnostic only",
+      "qualified": false,
+      "elf_sha256": "b0a6e1c7e4cc118f4f1b36bcacd4513aebe4f5f02fe5437a0e5fb64425a1e21f",
+      "map_sha256": "5aa5d8e8da62cf0c4b0f10acf2393ba060d9b611524ccb07911b497d9e8535e5",
+      "source_manifest_sha256": "8cb50e2655db2c3a78fc2792e158a55044e5930ca6b5d3593ab41806a646f4cf",
+      "diagnostic_summary_sha256": "ee6b83b1ac412ad6c33ca7b29a446041c7d32c968f232fedd6ecd0079bfca368",
+      "native_input_audit_sha256": "ec3bd0d8d2336407a0c27e1c83e95908f2d3cc4460823a927a3ed1a81ef52be5",
+      "minimum_further_saving_with_reserves_bytes": 5306,
+      "patch_sha256": "71e7d0f87a60d4b30e4b498f384d4e254d6a4aea974d2f2d4e1fb9292b682089"
+    },
+    "re": {
+      "flash_bytes": 259588,
+      "global_sram_bytes": 6176,
+      "flash_saved_vs_baseline": 730,
+      "size_guard": "failed; oversized diagnostic only",
+      "qualified": false,
+      "elf_sha256": "901973bce743ee1cbd5cf074577317fee07cb883f671e98b3f6697d2d44c3d33",
+      "map_sha256": "cb1e14479e88571b8c7d610b083b72586595437bc1370be3a2033e035b3dd2bc",
+      "source_manifest_sha256": "0e8274a8e4d4139b2984e80d46e6fe636c3f8a9aff3ba503c9f083d30178593c",
+      "diagnostic_summary_sha256": "bed7f45d0280f57537b25ddf389000de449e3fb034afb9dfeeb14e3d78ad4d21",
+      "native_input_audit_sha256": "0cf0950dce4d7c3a5e347ace8bc269ef6b10ec8a7349862559257e1bd8d70ab6",
+      "minimum_further_saving_with_reserves_bytes": 6148,
+      "patch_sha256": "72ed8d7c8d0b2a0eaf50e1d2ad0b73819612b09485faa6124eceebea982db029"
+    },
+    "both": {
+      "flash_bytes": 258010,
+      "global_sram_bytes": 6176,
+      "flash_saved_vs_baseline": 2308,
+      "size_guard": "failed; oversized diagnostic only",
+      "qualified": false,
+      "elf_sha256": "65bae46a07d9b11581e6935db4615a88047c4eadfaefc366befc3034479d6e07",
+      "map_sha256": "541530fb25153ee826f68d2c32f9bec1c474f45456ea55219bfa3cca6873e74a",
+      "source_manifest_sha256": "ffdbb6072536ad1443df57afd3b66eaf15786e6627a4e29c1c968fd1e15c8767",
+      "diagnostic_summary_sha256": "9b04f53b54c3e534a00db24a7d9af046ac7095a2db8826c390082667d943d809",
+      "native_input_audit_sha256": "8d55f59d75930c66eabc6f7333af6190cf2ae83c226956e1ac897b134778809b",
+      "minimum_further_saving_with_reserves_bytes": 4570,
+      "patch_sha256": "73fc7cbab57ac591f9683dca25ab7dd376df31f10fcf1b92e24e32281b34d8c5"
+    },
+    "m3013": {
+      "elf_sha256": "77a58fc8ee4f2b1a382b2f725ed1d9b33aedb449561f02584ff62e21d2e72061",
+      "map_sha256": "9cbc5bf739242a324661db1d6a62b2db6c96b93df69cd7befedc62046f662068",
+      "flash_bytes": 259334,
+      "global_sram_bytes": 6176,
+      "size_guard": "failed; oversized diagnostic only",
+      "flash_saved_vs_baseline": 984,
+      "patch_sha256": "351e392e304b3bd8330c212135fe83b7b22818c3b4a95df91f48e6f53522144f",
+      "source_manifest_sha256": "211bcf59e535485ff1773076aecb01282720e188cbc512b3d071c2f62ad0e6b7",
+      "minimum_further_saving_with_reserves_bytes": 5894,
+      "qualified": false
+    }
+  },
+  "attribution_only_bytes": {
+    "M116": 110,
+    "M3941": 33,
+    "M3941_shared_sensor_retained": 332,
+    "M3028_protected_checkHome": 808,
+    "M3028_protected_runGuardedMoveTo": 1486
+  },
+  "recommendation": "First consider M360 and M3902 R/E together; retain M3013 for initial beta diagnosis. M3028 is explicitly protected by Task0032.",
+  "combined_extra_saving_vs_sum_bytes": 6,
+  "archive": {
+    "repository": "Nibbels/Repetier-Firmware",
+    "branch": "archive/ci-evidence",
+    "commit": "10fcfdd8c724f4a680dbcaed48906f9a04136d62",
+    "path": "zscan/2026-12-04/gcode-retirement-f8487a0/rf2000v2-gcode-counterfactuals-f8487a0.zip",
+    "zip_bytes": 4282583,
+    "zip_sha256": "95e9c49316b27a4ccee23b080b3b5051d4d340e3ae973620b4a9ba98f5af1668",
+    "member_manifest_sha256": "07bf5d9910b88f0bdfd874b05610b7533ab255860caad478b5e3dab87dd03f08"
+  },
+  "limitations": [
+    "One-board native local counterfactuals; no four-board saving claim.",
+    "Original raw size guard failed for baseline and all candidates.",
+    "Net effects of combining M3013 with the other removals were not measured.",
+    "No runtime, stack or final-image qualification is inferred."
+  ]
+}

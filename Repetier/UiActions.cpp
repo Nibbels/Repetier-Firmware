@@ -1,0 +1,312 @@
+/*
+    This file is part of the Repetier-Firmware for RF devices from Conrad Electronic SE.
+
+    Repetier-Firmware is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Repetier-Firmware is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// Panel action dispatch and operator commands; setting edits and formatting are separate modules.
+
+#include "Repetier.h"
+#include "GCodeInput.h"
+
+namespace {
+constexpr double modMenuSenseLimit = EMERGENCY_PAUSE_DIGITS_MAX * 0.8;
+constexpr int16_t modMenuSenseMax = modMenuSenseLimit < 32767 ? int16_t(modMenuSenseLimit) : 32767;
+
+void adjustModMenuSenseOffset(int16_t digits) {
+    Printer::senseOffsetControl.setThresholdDigits(digits);
+    // The Mod Menu remembers ordinary adjustments from 500 digits upwards.
+    if (digits >= 500)
+        EEPROM::storeSenseOffsetSettings(digits, 0, true, false);
+}
+}
+
+void UIDisplay::senseOffsetUpAction() {
+    auto& controller = Printer::senseOffsetControl;
+    const int16_t digits = controller.limits().thresholdDigits;
+    if (digits == modMenuSenseLimit || digits == 32767) {
+        controller.setThresholdDigits(0);
+    } else if (digits > modMenuSenseLimit - 250 || digits > 32767 - 250) {
+        controller.setThresholdDigits(modMenuSenseMax);
+    } else {
+        const int16_t step = digits >= 2000 ? 250 : digits >= 500 ? 100 : 50;
+        adjustModMenuSenseOffset(digits + step);
+    }
+}
+
+void UIDisplay::senseOffsetDownAction() {
+    auto& controller = Printer::senseOffsetControl;
+    const int16_t digits = controller.limits().thresholdDigits;
+    if (digits == 0) {
+        controller.setThresholdDigits(modMenuSenseMax);
+    } else if (digits < 50) {
+        controller.setThresholdDigits(0);
+    } else {
+        const int16_t step = digits >= 2000 ? 250 : digits >= 500 ? 100 : 50;
+        adjustModMenuSenseOffset(digits - step);
+    }
+}
+
+void UIDisplay::zOffsetPlusAction() {
+    if (isAnyScanRunning()) return;
+    Printer::zOffset.adjustWithBedButton(Z_OFFSET_BUTTON_STEPS, maxManualZOffsetMicrometers, Printer::stepsPerMm(Z_AXIS));
+    EEPROM::storeManualZOffset();
+}
+
+void UIDisplay::zOffsetMinusAction() {
+    if (isAnyScanRunning()) return;
+    Printer::zOffset.adjustWithBedButton(-Z_OFFSET_BUTTON_STEPS, maxManualZOffsetMicrometers, Printer::stepsPerMm(Z_AXIS));
+    EEPROM::storeManualZOffset();
+}
+
+void UIDisplay::pressPlay() {
+    static uint8_t idlePlayCount = 0;
+    if (Printer::pause.isPaused()) {
+        if (Printer::pause.resume())
+            idlePlayCount = 0;
+        return;
+    }
+
+    if (Printer::startLine.requestSkip()) {
+        idlePlayCount = 0;
+        return;
+    }
+
+    if (!heatBedScanRunning() && ++idlePlayCount >= 10) {
+        idlePlayCount = 0;
+        Com::printFLN(PSTR("LCD re-init"));
+        showInformation(PSTR(UI_TEXT_MANUAL), PSTR(UI_TEXT_LCD_CIRCUIT), PSTR(UI_TEXT_RESET));
+        initializeLCD();
+    }
+}
+
+void UIDisplay::mainSwitchCase(int action) {
+    switch (action) {
+    case UI_ACTION_OK: {
+        if (confirmationRows_) break;
+        okAction();
+        confirmation_ = 0;
+        break;
+    }
+    case UI_ACTION_BACK: {
+        backAction();
+        break;
+    }
+    case UI_ACTION_NEXT: {
+        nextPreviousAction(1);
+        break;
+    }
+    case UI_ACTION_RIGHT: {
+        rightAction();
+        break;
+    }
+    case UI_ACTION_PREVIOUS: {
+        nextPreviousAction(-1);
+        break;
+    }
+    default:
+        executeCommandAction(action);
+        break;
+    }
+}
+
+// Direct menu commands never dispatch a navigation key. Keep the
+// OK -> menu command path structurally separate from OK dispatch.
+void UIDisplay::executeCommandAction(int action) {
+    switch (action) {
+    case UI_ACTION_EEPROM_RECOVERY:
+        if(EEPROM::recoveryPending())EEPROM::reportRecovery();
+        else UI_STATUS_UPD("EEPROM OK");
+        break;
+    case UI_ACTION_RF_HEAT_BED_UP:
+    case UI_ACTION_RF_HEAT_BED_DOWN:
+        if (menuLevel == 0 && menuPos[0] == 1) {
+            if (action == UI_ACTION_RF_HEAT_BED_UP) zOffsetMinusAction();
+            else zOffsetPlusAction();
+        }
+        break;
+    case UI_ACTION_RF_EXTRUDER_OUTPUT:
+    case UI_ACTION_RF_EXTRUDER_RETRACT: {
+        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
+        const int8_t direction = action == UI_ACTION_RF_EXTRUDER_OUTPUT ? 1 : -1;
+        if (uid.menuLevel == 0 && uid.menuPos[0] == 1)
+            Commands::changeFeedrateMultiply(Printer::feedrateMultiplier() + direction);
+        else
+            Printer::pause.extrudeManually(Printer::manualExtrusionSteps() * direction);
+        break;
+    }
+    case UI_ACTION_RF_PAUSE: {
+        Printer::pause.pressPause();
+        break;
+    }
+    case UI_ACTION_RF_CONTINUE: {
+        pressPlay();
+        break;
+    }
+
+    /*
+    * FUNCTIONS
+    */
+    case UI_ACTION_HOME_ALL:
+    case UI_ACTION_HOME_X:
+    case UI_ACTION_HOME_Y:
+    case UI_ACTION_HOME_Z: {
+        const bool all = action == UI_ACTION_HOME_ALL;
+        if (PrintLine::hasLines()) {
+            Com::printFLN(Com::tPrintingIsInProcessError);
+            showError((void*)ui_text_home, (void*)ui_text_operation_denied);
+            break;
+        }
+        if (!isHomingAllowed(NULL, 1))
+            break;
+        exitmenu();
+        Printer::homeAxesAndEnableCompensation(all || action == UI_ACTION_HOME_X,
+                                              all || action == UI_ACTION_HOME_Y,
+                                              all || action == UI_ACTION_HOME_Z);
+        break;
+    }
+
+    case UI_ACTION_LIGHTS_ONOFF: {
+        if(!Lighting::available())break;
+        AccessoryOutputs::toggle(AccessoryOutputs::Output::CaseLight);
+
+        EEPROM::storeCaseLight(AccessoryOutputs::state(AccessoryOutputs::Output::CaseLight));
+        break;
+    }
+
+#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
+    case UI_ACTION_230V_OUTPUT: {
+        AccessoryOutputs::toggle(AccessoryOutputs::Output::Mains);
+
+        // after a power-on, the 230 V plug always shall be turned off - thus, we do not store this setting to the EEPROM
+
+        break;
+    }
+
+#if FET1 > -1 && !HOTEND_COOLER_USES_PIN(FET1)
+    case UI_ACTION_FET1_OUTPUT: {
+        AccessoryOutputs::toggle(AccessoryOutputs::Output::Fet1);
+
+        EEPROM::storeFet(1,AccessoryOutputs::state(AccessoryOutputs::Output::Fet1));
+        break;
+    }
+#endif // FET1 accessory output
+#if FET2 > -1 && !HOTEND_COOLER_USES_PIN(FET2)
+    case UI_ACTION_FET2_OUTPUT: {
+        AccessoryOutputs::toggle(AccessoryOutputs::Output::Fet2);
+
+        EEPROM::storeFet(2,AccessoryOutputs::state(AccessoryOutputs::Output::Fet2));
+        break;
+    }
+#endif // FET2 accessory output
+#endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
+
+    case UI_ACTION_ZMODE: {
+        Printer::toggleZDisplayMode();
+
+        EEPROM::storeZDisplayMode(Printer::zDisplayMode());
+        break;
+    }
+
+
+    case UI_ACTION_PREHEAT_A:
+    case UI_ACTION_PREHEAT_B: {
+        const bool profileA = action == UI_ACTION_PREHEAT_A;
+        const auto temperatures = Printer::preheatProfiles.get(profileA ? PreheatProfiles::Profile::A : PreheatProfiles::Profile::B);
+        Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 10000);
+        if (profileA) {
+            UI_STATUS_UPD(UI_TEXT_PREHEAT_A);
+        } else {
+            UI_STATUS_UPD(UI_TEXT_PREHEAT_B);
+        }
+        Extruder::setTemperatureForAllExtruders(temperatures.hotend);
+        Extruder::setHeatedBedTemperature(temperatures.bed);
+        break;
+    }
+    case UI_ACTION_COOLDOWN: {
+        UI_STATUS_UPD(UI_TEXT_COOLDOWN);
+        Extruder::setTemperatureForAllExtruders(0);
+        Extruder::setHeatedBedTemperature(0);
+        break;
+    }
+    case UI_ACTION_HEATED_BED_OFF: {
+        Extruder::setHeatedBedTemperature(0);
+        break;
+    }
+    case UI_ACTION_EXTRUDER0_OFF: {
+        Extruder::setTemperatureForExtruder(0, 0);
+        break;
+    }
+    case UI_ACTION_EXTRUDER1_OFF: {
+#if NUM_EXTRUDER > 1
+        Extruder::setTemperatureForExtruder(0, 1);
+#endif // NUM_EXTRUDER>1
+        break;
+    }
+    case UI_ACTION_DISABLE_STEPPER: {
+        if (!isAnyScanRunning()) Printer::disableAllSteppersNow();
+        break;
+    }
+    case UI_ACTION_SET_E_ORIGIN: {
+        if (!isAnyScanRunning()) Printer::setEPositionMM(0); // G92 E0
+        break;
+    }
+    case UI_ACTION_ACTIVE_EXTRUDER: {
+        if (Extruder::current->id == 0)
+            Extruder::selectExtruderById(1);
+        else
+            Extruder::selectExtruderById(0);
+        break;
+    }
+
+
+    case UI_ACTION_DIGIT_HOMING: {
+        const bool enabled = !Printer::strainGauge.zeroingEnabled();
+        Printer::strainGauge.setZeroingEnabled(enabled);
+        EEPROM::storeDigitZeroing(enabled);
+        break;
+    }
+    case UI_ACTION_DIGIT_COMPENSATION: {
+        const bool enabled = !Printer::digitCompensation.digitZEnabled();
+        Printer::digitCompensation.setDigitZEnabled(enabled);
+        EEPROM::storeDigitCompensation(enabled);
+        break;
+    }
+    case UI_ACTION_SENSEOFFSET_AUTOSTART: {
+        const bool enabled = !Printer::senseOffsetControl.autoStart();
+        Printer::senseOffsetControl.setAutoStart(enabled);
+        EEPROM::storeSenseAutoStart(enabled);
+        break;
+    }
+    case UI_ACTION_RF_DO_MHIER_BED_SCAN: {
+        // Macht an, wenn an, macht aus:
+        startZOScan();
+        // Gehe zurück und zeige dem User was passiert.
+        exitmenu();
+        break;
+    }
+    case UI_ACTION_RF_SCAN_HEAT_BED: {
+        exitmenu();
+        startHeatBedScan();
+        break;
+    }
+
+    case UI_ACTION_RF_OUTPUT_OBJECT: {
+        outputObject(); // Als UI_ACTION_RF_OUTPUT_OBJECT
+        break;
+    }
+    }
+
+} // executeCommandAction
+

@@ -1,0 +1,390 @@
+#include "Repetier.h"
+#include "StepExecutor.h"
+
+namespace {
+constexpr millis_t standbyDelayMs = EXTRUDER_CURRENT_PAUSE_DELAY < 30000 ? 30000 : EXTRUDER_CURRENT_PAUSE_DELAY;
+constexpr millis_t reheatGraceMs = 240000;
+constexpr float standbyDropC = 100.0f;
+}
+
+PrintPause Printer::pause;
+
+bool PrintPause::acceptsPauseRequest() const {
+    return allowsQueueAdvance() && !Printer::printJob.commandsBlocked() && !Printer::blockAll && !isAnyScanRunning();
+}
+
+void PrintPause::request(Destination destination) {
+    InterruptProtectedBlock noInts;
+    if (!acceptsPauseRequest())
+        return;
+
+    pauseSinceSenseSample_ = true;
+    phase_ = destination == Destination::Park ? Phase::RetractAndParkRequested : Phase::RetractRequested;
+}
+
+void PrintPause::queueRequest(Destination destination) {
+    while (PrintLine::queuedMoveCount() >= MoveQueue::capacity) {
+        if (!acceptsPauseRequest())
+            return;
+        Commands::checkForPeriodicalActions(Processing);
+    }
+
+    {
+        InterruptProtectedBlock noInts;
+        if (!acceptsPauseRequest())
+            return;
+        PrintLine::queueTask(destination == Destination::Park ? QueueTask::PauseAndPark : QueueTask::Pause);
+    }
+
+    // Another pause can take effect while the request waits for its place in the queue.
+    while (acceptsPauseRequest() && (PrintLine::hasLines() || Printer::needsCMPwait()))
+        Commands::checkForPeriodicalActions(Processing);
+}
+
+void PrintPause::pressPause() {
+    // Calibration owns its own stop/abort state; a print pause cannot freeze it.
+    if (isAnyScanRunning())
+        return;
+    if (allowsQueueAdvance()) {
+        if (!PrintLine::hasLines()) {
+            Com::printFLN(PSTR("Cannot pause: no queued motion"));
+            showError((void*)ui_text_pause, (void*)ui_text_operation_denied);
+            return;
+        }
+        if (!Printer::areAxisHomed()) {
+            Com::printFLN(PSTR("Cannot pause: home axes first"));
+            showError((void*)ui_text_pause, (void*)ui_text_home_unknown);
+            return;
+        }
+
+        Com::printFLN(PSTR("Pausing print"));
+        request(Destination::InPlace);
+        waitUntilSettled();
+        return;
+    }
+
+    if (!isSettled() || Printer::blockAll)
+        return;
+
+    if (!parked_) {
+        phase_ = Phase::ParkRequested;
+        Com::printFLN(PSTR("Moving to pause position"));
+        waitUntilSettled();
+        return;
+    }
+
+    if (isWarmPause()) {
+        const millis_t now = HAL::timeInMilliseconds();
+        Printer::idleStatus.schedule(now + 30000);
+        standbyAt_ = now;
+        UI_STATUS_UPD(UI_TEXT_COOLING_DOWN);
+    }
+}
+
+bool PrintPause::resume() {
+    const bool manualE = phase_ == Phase::ManualExtrusion || phase_ == Phase::StandbyManualExtrusion;
+    const Phase stopping = manualE ? Phase::FinishingManualExtrusion : Phase::SettlingExtrusion;
+    {
+        InterruptProtectedBlock noInts;
+        if ((!isSettled() && !manualE) || Printer::blockAll)
+            return false;
+
+        if (Printer::panelJogActive())
+            Printer::releasePanelJog();
+        else if (manualE || PrintLine::hasStoppableDirectMove())
+            PrintLine::stopDirectMove();
+        else if (PrintLine::directMoveActive())
+            return false;
+
+        // Keep counting a hand extrusion through its brake tail and COMPA drain.
+        phase_ = stopping;
+    }
+    if (!finishExtrusion(stopping))
+        return true;
+    if (manualE)
+        finishManualExtrusion();
+    phase_ = Phase::Reheating;
+
+    Printer::idleStatus.cancel();
+    UI_STATUS_UPD(UI_TEXT_CONTINUING);
+    uid.exitmenu();
+
+    const bool heated = restoreExtruderTemperatures();
+    if (!isReheating())
+        return true;
+
+    if (heated) {
+        // A first Play restores the temperature. A second Play returns to print.
+        const millis_t now = HAL::timeInMilliseconds();
+        UI_STATUS_UPD(UI_TEXT_CONTINUING_READY);
+        Printer::idleStatus.schedule(now + 30000);
+        settle(now, reheatGraceMs);
+    } else {
+        phase_ = Phase::ReturnRequested;
+        waitUntilSettled();
+    }
+    return true;
+}
+
+void PrintPause::cancel() {
+    {
+        InterruptProtectedBlock lock;
+        cancelLocked();
+    }
+    // A terminal stop retains holding torque until reboot.
+    if (!Printer::blockAll)
+        Drv8711::setExtruderStandby(false);
+}
+
+void PrintPause::cancelLocked() {
+    // A pause that ended between samples still invalidates the old DMS window.
+    parked_ = false;
+    extruderReturnSteps_ = 0;
+    phase_ = Phase::Running;
+    Printer::setMenuMode(MENU_MODE_PAUSED, false);
+}
+
+void PrintPause::serviceMotion() {
+    // A canceled phase can return to Running while a transition still
+    // owns a foreground wait frame. Do not start a second transition
+    // until the first has unwound; periodic thermal service still runs.
+    if (servicingMotion_ || !isPaused() || isAnyScanRunning() ||
+        PrintLine::directMoveActive() || Printer::blockAll || StepExecutor::queuedMotionMoving())
+        return;
+    servicingMotion_ = true;
+    dispatchPendingMotion();
+    servicingMotion_ = false;
+}
+
+__attribute__((noinline)) void PrintPause::dispatchPendingMotion() {
+    switch (phase_) {
+    case Phase::RetractRequested:
+        retract(Destination::InPlace);
+        break;
+    case Phase::RetractAndParkRequested:
+        retract(Destination::Park);
+        break;
+    case Phase::ParkRequested:
+        park();
+        break;
+    case Phase::ReturnRequested:
+        returnToPrint();
+        break;
+    case Phase::ManualExtrusion:
+    case Phase::StandbyManualExtrusion: {
+        InterruptProtectedBlock lock;
+        if (Printer::extrusionOutput.drain()) {
+            finishManualExtrusion();
+            phase_ = phase_ == Phase::ManualExtrusion ? Phase::Paused : Phase::Standby;
+        }
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+void PrintPause::serviceStandby(uint32_t now) {
+    if (!isWarmPause() || static_cast<int32_t>(now - standbyAt_) <= 0)
+        return;
+
+    Drv8711::setExtruderStandby(true);
+    Com::printFLN(PSTR("Pause: cooling down"));
+    for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
+        auto& heater = extruder[i].tempControl;
+        if (!heater.paused) {
+            const float target = heater.targetTemperatureC;
+            const uint8_t drop = static_cast<uint8_t>(constrain(target, 0.0f, standbyDropC));
+            Extruder::setTemperatureForExtruder(target - drop, i);
+            heater.paused = drop;
+        }
+    }
+    phase_ = Phase::Standby;
+}
+
+int32_t PrintPause::limitZJog(int32_t steps) const {
+    if (steps >= 0 || allowsQueueAdvance())
+        return steps;
+
+    const int32_t remaining = stepsToReturn(Z_AXIS);
+    if (remaining >= 0)
+        return 0;
+    return steps < remaining ? remaining : steps;
+}
+
+void PrintPause::extrudeManually(int32_t steps) {
+    if (!steps || !Printer::canStartPanelJog())
+        return;
+
+    if (!isSettled()) {
+        // Keep the idle machine through Timer1 completion and the final COMPA pulse.
+        servicingMotion_ = true;
+        Printer::offsetRelativeStepsCoordinates(0, 0, 0, steps);
+        finishExtrusion(Phase::Running);
+        servicingMotion_ = false;
+        return;
+    }
+
+    // Both timer writers are drained in a settled pause. Publish ownership
+    // before handing this single, finite move to the direct slot.
+    returnBeforeJog_ = extruderReturnSteps_;
+    phase_ = isWarmPause() ? Phase::ManualExtrusion : Phase::StandbyManualExtrusion;
+    Printer::offsetRelativeStepsCoordinates(0, 0, 0, steps, DirectMoveMode::PauseExtrusion);
+}
+
+void PrintPause::finishManualExtrusion() {
+    // Both the direct slot and the E timer have settled. Honor the actual
+    // filament position if a pulse was delivered; preserve a fully blocked retract.
+    if (extruderReturnSteps_ != returnBeforeJog_)
+        extruderReturnSteps_ = 0;
+}
+
+void PrintPause::restoreDefaultParking() {
+    // The selected extruder supplies the E retract.
+    setParkSteps(X_AXIS, 0);
+    setParkSteps(Y_AXIS, long(Printer::stepsPerMm(Y_AXIS) * 200));
+    setParkSteps(Z_AXIS, long(Printer::stepsPerMm(Z_AXIS) * DEFAULT_PAUSE_MM_Z_PRINT));
+}
+
+PrintPause::SenseOffsetSample PrintPause::beginSenseOffsetSample() {
+    InterruptProtectedBlock noInts;
+    const SenseOffsetSample pauseSample = {isPaused(), pauseSinceSenseSample_};
+    pauseSinceSenseSample_ = false;
+    return pauseSample;
+}
+
+void PrintPause::waitUntilSettled() {
+    while (isPaused() && !isSettled() && !Printer::blockAll)
+        Commands::checkForPeriodicalActions(Paused);
+}
+
+void PrintPause::retract(Destination destination) {
+    // Publish the active phase before calling anything that can service the loop.
+    phase_ = Phase::SettlingExtrusion;
+    parked_ = false;
+    for (uint8_t axis = X_AXIS; axis <= Z_AXIS; ++axis)
+        returnPosition_[axis] = Printer::directPosition(axis).steps();
+    extruderReturnSteps_ = 0;
+    Printer::idleStatus.cancel();
+    Printer::setMenuMode(MENU_MODE_PAUSED, true);
+    UI_STATUS_UPD(UI_TEXT_PAUSING);
+    uid.exitmenu();
+    Com::printFLN(PSTR("RequestPause:"));
+
+    // The queued move can be frozen with E steps still due. Complete those
+    // before the pause retract starts keeping its own return distance.
+    if (!finishExtrusion(Phase::SettlingExtrusion))
+        return;
+    phase_ = Phase::Retracting;
+    if (!moveWhile(Phase::Retracting, 0, 0, 0, -abs(parkSteps_[E_AXIS])))
+        return;
+
+    if (destination == Destination::Park) {
+        park();
+    } else {
+        UI_STATUS_UPD(UI_TEXT_PAUSED);
+        settle(HAL::timeInMilliseconds());
+    }
+}
+
+void PrintPause::park() {
+    const bool fromHold = phase_ == Phase::ParkRequested;
+    phase_ = Phase::Parking;
+    if (fromHold) {
+        UI_STATUS_UPD(UI_TEXT_PAUSING);
+        uid.exitmenu();
+    }
+    if (!moveWhile(Phase::Parking, 0, 0, abs(parkSteps_[Z_AXIS]), 0))
+        return;
+    if (!moveWhile(Phase::Parking, parkSteps_[X_AXIS], parkSteps_[Y_AXIS], 0, 0))
+        return;
+
+    parked_ = true;
+    UI_STATUS_UPD(UI_TEXT_PAUSED);
+    settle(HAL::timeInMilliseconds());
+}
+
+void PrintPause::returnToPrint() {
+    // A manual extrusion jog may have ended while its last E steps are due.
+    phase_ = Phase::SettlingExtrusion;
+    if (!finishExtrusion(Phase::SettlingExtrusion))
+        return;
+    phase_ = Phase::Returning;
+    if (moveBackToPrintPosition()) {
+        Com::printFLN(PSTR("RequestContinue:"));
+        cancel();
+        if (!PrintLine::hasLines())
+            Printer::idleStatus.schedule(HAL::timeInMilliseconds());
+        UI_STATUS_UPD(UI_TEXT_PRINT_POS);
+        return;
+    }
+
+    if (phase_ != Phase::Returning || Printer::blockAll)
+        return;
+
+    Com::printFLN(PSTR("Pause return incomplete"));
+    showWarning(ui_text_pause, ui_text_operation_denied);
+    settle(HAL::timeInMilliseconds());
+}
+
+bool PrintPause::moveBackToPrintPosition() {
+    // Check the displacement actually reached before returning the next axis.
+    if (!moveWhile(Phase::Returning, stepsToReturn(X_AXIS), stepsToReturn(Y_AXIS), 0, 0)
+        || stepsToReturn(X_AXIS) || stepsToReturn(Y_AXIS))
+        return false;
+    if (!moveWhile(Phase::Returning, 0, 0, stepsToReturn(Z_AXIS), 0) || stepsToReturn(Z_AXIS))
+        return false;
+    return moveWhile(Phase::Returning, 0, 0, 0, extruderReturnSteps_) && !extruderReturnSteps_;
+}
+
+bool PrintPause::restoreExtruderTemperatures() {
+    Drv8711::setExtruderStandby(false);
+    bool waitForHeat = false;
+    for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
+        auto& heater = extruder[i].tempControl;
+        if (heater.paused) {
+            Extruder::setTemperatureForExtruder(heater.targetTemperatureC + heater.paused, i);
+            waitForHeat = true;
+        }
+    }
+    if (waitForHeat) {
+        UI_STATUS_UPD(UI_TEXT_HEATING_UP);
+        for (uint8_t i = 0; i < NUM_EXTRUDER && isReheating(); ++i) {
+            auto& heater = extruder[i].tempControl;
+            if (heater.targetTemperatureC > 0.0f)
+                heater.waitForTargetTemperature(ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE, true);
+        }
+    }
+    return waitForHeat;
+}
+
+void PrintPause::settle(uint32_t now, uint32_t extraWarmTime) {
+    standbyAt_ = now + standbyDelayMs + extraWarmTime;
+    phase_ = Phase::Paused;
+}
+
+bool PrintPause::finishExtrusion(Phase phase) {
+    auto& output = Printer::extrusionOutput;
+    while (phase_ == phase && !Printer::blockAll) {
+        {
+            InterruptProtectedBlock lock;
+            if (!PrintLine::directMoveActive() && !Printer::panelJogActive() && output.drain())
+                return true;
+        }
+        Commands::checkForPeriodicalActions(Paused);
+    }
+    // A reentrant PrintStop owns the same physical balance now.
+    if (!Printer::printJob.stopBraking())
+        output.cancelDrain();
+    return false;
+}
+
+bool PrintPause::moveWhile(Phase phase, int32_t x, int32_t y, int32_t z, int32_t e) {
+    Printer::offsetRelativeStepsCoordinates(x, y, z, e);
+    return phase_ == phase && !Printer::blockAll && (!e || finishExtrusion(phase));
+}
+
+int32_t PrintPause::stepsToReturn(uint8_t axis) const {
+    InterruptProtectedBlock noInts;
+    return returnPosition_[axis] - Printer::directPosition(axis).steps();
+}

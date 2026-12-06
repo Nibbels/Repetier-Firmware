@@ -1,0 +1,839 @@
+{
+  "active_cpp_decision_scope": {
+    "main_63_per_mode": 4829,
+    "one_challenge_per_mode": 200,
+    "seven_controls_per_mode": 214,
+    "total": 5243
+  },
+  "all_directly_checked_input_sha256_and_git_blobs_verified": true,
+  "all_four_jobs_passed": true,
+  "artifacts": [
+    {
+      "id": 15725190091,
+      "name": "scan-dynamic-model-a95e5bf58e491e8079d920a0e906201b4e61596c",
+      "sha256": "ca4b7388fd5453622c463389a2e123d60059e6c15a8b2c161ac6cfc3396dd149",
+      "size_in_bytes": 41207,
+      "zip_integrity_ok": true
+    },
+    {
+      "id": 15724840498,
+      "name": "scan-contact-witness-a95e5bf58e491e8079d920a0e906201b4e61596c",
+      "sha256": "037666c51f40436ce967625a5623c17fd07391b6cf1f244b6fd6d5ea76e18f79",
+      "size_in_bytes": 6340644,
+      "zip_integrity_ok": true
+    },
+    {
+      "id": 15724430724,
+      "name": "scan-dynamic-caller-a95e5bf58e491e8079d920a0e906201b4e61596c",
+      "sha256": "7cdf73b2125af3c93e098427c3ca5bcaac5232755669c24b0ddeba28b3435dd7",
+      "size_in_bytes": 83594,
+      "zip_integrity_ok": true
+    },
+    {
+      "id": 15723897768,
+      "name": "scan-scaled-caller-a95e5bf58e491e8079d920a0e906201b4e61596c",
+      "sha256": "7e0353b736802f01b37283e47ffba6d3f497ab407fc6b3157ce77ccff8d9ff5e",
+      "size_in_bytes": 18492,
+      "zip_integrity_ok": true
+    }
+  ],
+  "audited_at_utc": "2026-12-03T13:25:55.371755+00:00",
+  "conclusion": "Both active candidates preserve the old 63-case result but fail the bounded late-release height challenge. Successful CI preserves the counterexample; it does not qualify candidate height accuracy.",
+  "hardware_qualified": false,
+  "jobs": [
+    {
+      "conclusion": "success",
+      "head_sha": "a95e5bf58e491e8079d920a0e906201b4e61596c",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47114544563/job/144281896647",
+      "id": 144281896647,
+      "name": "dynamic-model"
+    },
+    {
+      "conclusion": "success",
+      "head_sha": "a95e5bf58e491e8079d920a0e906201b4e61596c",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47114544563/job/144281897141",
+      "id": 144281897141,
+      "name": "dynamic-caller"
+    },
+    {
+      "conclusion": "success",
+      "head_sha": "a95e5bf58e491e8079d920a0e906201b4e61596c",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47114544563/job/144281897505",
+      "id": 144281897505,
+      "name": "scaled-caller"
+    },
+    {
+      "conclusion": "success",
+      "head_sha": "a95e5bf58e491e8079d920a0e906201b4e61596c",
+      "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47114544563/job/144281897667",
+      "id": 144281897667,
+      "name": "contact-witness"
+    }
+  ],
+  "limits": [
+    "Research uses uncalibrated plant/time/noise assumptions; no raw hardware scan calibration is available.",
+    "The within-envelope challenge refutes height accuracy from directional witnesses alone, not the conditional positive-pair algebra.",
+    "Prepublication P events are attempts, not actual committed cells after active veto.",
+    "Old 63-case cohort success must not be generalized to the added height challenge.",
+    "Canonical/Native/CMake/pair/resources/images require separate qualification on the final consolidated PR merge."
+  ],
+  "new_pr_firmware_qualification": "Pending consolidated PR head/test-merge qualification",
+  "original_download_audit_sha256": "eb660c6dc6ff2d9982a5e19e0188cc7e4e411c059bba60509b141b95b120d8b9",
+  "other_research_jobs": [
+    {
+      "all_input_sha256_and_source_git_blobs_verified": true,
+      "input_count": 14,
+      "kind": "scan-dynamic-model",
+      "raw_byte_identical_to_stage30": true,
+      "raw_sha256": "41085682cfa9ee9d657010d13e26a84e5fc7c218e0abf723d4d9e6edb8034942",
+      "source_commit": "a95e5bf58e491e8079d920a0e906201b4e61596c",
+      "trials": 1070
+    },
+    {
+      "all_input_sha256_and_source_git_blobs_verified": true,
+      "input_count": 25,
+      "kind": "scan-dynamic-caller",
+      "raw_byte_identical_to_stage30": true,
+      "raw_sha256": "d7a0fef2cd207f07a2fd323a802acaa3bfabeceeff27820a535e96c7ccbd83e3",
+      "source_commit": "a95e5bf58e491e8079d920a0e906201b4e61596c",
+      "trials": 63
+    },
+    {
+      "all_181_source_git_blobs_identical_to_stage30": true,
+      "input_count": 181,
+      "input_manifest_byte_identical_to_audited_stage30": true,
+      "kind": "scan-scaled-caller",
+      "raw_byte_identical_to_stage30": true,
+      "raw_sha256": "0073365cf2425d82d1436fa246765774d23c0e4f38d9fc2090ff6ba7946ecf8b",
+      "source_commit": "a95e5bf58e491e8079d920a0e906201b4e61596c",
+      "trials": 375
+    }
+  ],
+  "production_firmware_changed_by_research": false,
+  "production_tree_compared_to_stage30": {
+    "Repetier_blob_count": 177,
+    "all_blobs_identical": true,
+    "source": "38e9c5f451241bfc299b4502ce58f38c7a56f2e6"
+  },
+  "retained_result_bundle": {
+    "bytes": 20627,
+    "manifest": {
+      "archive_sha256": "037666c51f40436ce967625a5623c17fd07391b6cf1f244b6fd6d5ea76e18f79",
+      "artifact_id": 15724840498,
+      "files_sha256": {
+        "caller-results.jsonl": "5c17ddfdec3bf9f75e8dc038d6ef929d41029c5f913d331b3490744f0ef925d8",
+        "directional_both/first-point-observations.json": "0af22a3c64e4a97fb467414160c7fc3ac114e2ca9d9318a1f59c2334c0de6080",
+        "directional_both/witness-summary.json": "ba1e29a31b9f1c7a7916df975751171d2a0be47991b68d51b8d30c4016e1cb19",
+        "directional_repeat_both/first-point-observations.json": "25ac703b01d201cbcd2ad330be6ed5c4431540cc11f4a80c0a0a4d16a19081cb",
+        "directional_repeat_both/witness-summary.json": "25b61f28a20ec486b1a10d8292fa4e9e51d891593aff2b0785f813cfbc82052e",
+        "observe/first-point-observations.json": "929f1f078619d443e179b5afcdbc480e24e0c3dcb04759774772eaed6e0ce03f",
+        "observe/witness-summary.json": "4a66128f6e5a4760b39688d754bb8e2d4254fb0285f345e4245952fdc4b5f630"
+      },
+      "raw_identical_across_all_three_modes": true,
+      "run_id": 47114544563,
+      "schema_version": 1,
+      "source_commit": "a95e5bf58e491e8079d920a0e906201b4e61596c",
+      "trace_prefixes": {
+        "directional_both": {
+          "ends_after_first_publication_and_optional_decision": true,
+          "full_trace_sha256": "379184d7b8ac240e448faa552fd93e60b924dc3e542ff600507b8b3528cdd220",
+          "original_prefix_start": 0,
+          "retained_prefix_events": 231
+        },
+        "directional_repeat_both": {
+          "ends_after_first_publication_and_optional_decision": true,
+          "full_trace_sha256": "2b9dd8534f5d867898a7a84a30e7fb7f1f60e564e9c31ff6bcd58cae4829af51",
+          "original_prefix_start": 0,
+          "retained_prefix_events": 231
+        },
+        "observe": {
+          "ends_after_first_publication_and_optional_decision": true,
+          "full_trace_sha256": "616f7c1ed2726af5611d1569780f098d212fe84c6979221cadadae563d892b08",
+          "original_prefix_start": 0,
+          "retained_prefix_events": 230
+        }
+      }
+    },
+    "path": "research/scan-contact-witness-late-release-results.tar.gz",
+    "sha256": "98f25c3c31aeb678e887a50f59d3c09c76eed1f4952e6f05f55b2ac6cb68ab94"
+  },
+  "run": {
+    "conclusion": "success",
+    "event": "push",
+    "head_sha": "a95e5bf58e491e8079d920a0e906201b4e61596c",
+    "html_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47114544563",
+    "id": 47114544563,
+    "run_number": 31,
+    "status": "completed"
+  },
+  "schema_version": 1,
+  "source_commit": "a95e5bf58e491e8079d920a0e906201b4e61596c",
+  "source_inputs": {
+    "Repetier/BedMesh.cpp": {
+      "git_blob_sha1": "891f8be5be5431c7b507b45fc8e84a2bf9444344",
+      "sha256": "0892662ecbfff2d89938eea1f8ce0b621aa4b470b04e369ef7895735b80de1f3"
+    },
+    "Repetier/BedMesh.h": {
+      "git_blob_sha1": "33f47f393b34e5065eff84e469a7abb0dedfbcc4",
+      "sha256": "68a7dcd0bc560496efa0c4c1cb1278bc2d5b25a523c0eafce9e6a35da05ea009"
+    },
+    "Repetier/BedMeshGrid.h": {
+      "git_blob_sha1": "c45def1f54bcaef687f162562f4d4eabe4a65207",
+      "sha256": "f2936c675eded8db464d1bbee35beae3231855638b42d31c92b134037cb0aa7e"
+    },
+    "Repetier/BedMeshInterpolation.h": {
+      "git_blob_sha1": "026294bd413176366065fb77fb4ac3055a7042d3",
+      "sha256": "3b87453e8e547f5bbab8cf68a39587fb9ce6bf54ab7a88cefd97355df98a8b32"
+    },
+    "Repetier/BedMeshState.h": {
+      "git_blob_sha1": "54a2069b092b61b7c1c41ac739bd16cb2241efe7",
+      "sha256": "8c25d434f34ffac5d99b0c7573c1151fe024019a1efd524e1d21acf6f639dce8"
+    },
+    "Repetier/BedMeshStorage.h": {
+      "git_blob_sha1": "ecbc9dd19c7b7272f7c0002ef82ece7659f932dc",
+      "sha256": "16554333a882566291e6341cc094680adadecce6296369d43188209927ea47b6"
+    },
+    "Repetier/CalibrationScan.h": {
+      "git_blob_sha1": "6839244a165cc764acc0d7121b4b0711b03f26cc",
+      "sha256": "223001fe489e25ee8c977a9701ce99fcdaaa52881ba68699381c487ea09c8d3c"
+    },
+    "Repetier/DiagnosticHistory.h": {
+      "git_blob_sha1": "3d51dd745c59079bce61ba1c51ec46d6e4960c7d",
+      "sha256": "b9620f692f20bbeb2627d6e2c7f7fbdd3a06d314ee32f1e2c64583cdeae20dca"
+    },
+    "Repetier/HeatBedScan.cpp": {
+      "git_blob_sha1": "d8447b993e36c62418963fa0ca23a62875e31b20",
+      "sha256": "4091c478b1c76e37b256ba2ca0d3f06be36365a22506dabb198102f72e5479b0"
+    },
+    "Repetier/PressureMeasurement.h": {
+      "git_blob_sha1": "119d01eaee10e39d32382a5bfc185a4e6ce8a2ae",
+      "sha256": "742a3712b127f769ed1adfadcd30af24e6ff300afc839feb410963f6f7f791b6"
+    },
+    "Repetier/RF.cpp": {
+      "git_blob_sha1": "2121a4a42b483e62702b6e00a9edd4d5214ae51c",
+      "sha256": "17aeb5c36b269853fe6f164ec67c2a4d562ea0348eeb62eea6f56ef43bdd13dc"
+    },
+    "Repetier/RF1000.h": {
+      "git_blob_sha1": "4a070baa3fdc1076ac6fb49af1cee0a573ae8514",
+      "sha256": "1bfaef9ef6b18c018fe243f8641b17d51cff0f2da3bb0d2c7722ea2d44d315b9"
+    },
+    "Repetier/ScanApproachBudget.h": {
+      "git_blob_sha1": "37e34ae813ee90db8502de5e2e9e3604bf0e8006",
+      "sha256": "b53f203bb12edfec57730a408047d01714532cd194b08ae40169f2d5a5cb6896"
+    },
+    "Repetier/ScanProbe.cpp": {
+      "git_blob_sha1": "d16df9370e1ea5e5ec4342c5b1a3df9daad5fc48",
+      "sha256": "c23faeda402179c0fb0a4e57cfce9f5ccdbbd11d2119ffef48b2b12a933f0912"
+    },
+    "Repetier/ScanProbe.h": {
+      "git_blob_sha1": "0df64cbd7c5eeff5b5ae671fbb15649d9dbd6cde",
+      "sha256": "480610a95f25ac40512fc2c97528890f58fca3cf74f6bed890b448623b76ca41"
+    },
+    "Repetier/ScanSettings.cpp": {
+      "git_blob_sha1": "45c750bc35b1f7c5403318fa84544f8b87e922e4",
+      "sha256": "50e820796c3b171a8c3b0f72e357c0c6e84d4940b1e0cd337016ac278a2a1a54"
+    },
+    "Repetier/ScanSettings.h": {
+      "git_blob_sha1": "bcdda4242470a504ed2a365bbff648d5009ac9f8",
+      "sha256": "334af575edfceed438721c9be9fd8dc7b25f896c9d5e1a57d0d0009fd77efaff"
+    },
+    "Repetier/StrainGauge.cpp": {
+      "git_blob_sha1": "a571a8f0bdba40317185db476801c7bf1dfc889f",
+      "sha256": "c655f73ce511de3eb191601e16f6ae0b9da2301745aa7822be349d3eabcee43b"
+    },
+    "Repetier/StrainGauge.h": {
+      "git_blob_sha1": "26ebd3805db5a7080a1fa6ac77ec856852fe16a4",
+      "sha256": "353cd3695f0abc790e4b60601c0dcf211ff2326a9f7c672f6ecfaa0b9e518afa"
+    },
+    "Repetier/TwiTransfer.h": {
+      "git_blob_sha1": "7adfb02077c6a596fb1966356f8d5a4e83631367",
+      "sha256": "6f0e6e4fe4fe67d04d02c3e72223fa54b1823ad557734be43cd4901a8a658550"
+    },
+    "research/scan-dynamic-caller-results.jsonl.gz": {
+      "git_blob_sha1": "bf759fef3001320dd41e2c7fbbe4a7746f9a30e5",
+      "sha256": "a25a42341261b3e079f5b11ad8b9136929e2b2f1f33a690055f4793ecd2ab683"
+    },
+    "tests/heat-bed-scan.cpp": {
+      "git_blob_sha1": "42fa2c32a0b8691e5bde33c73b961a730ff51754",
+      "sha256": "69526dc70d692cde90d27ed406c5f02081c63e29d9aceeed39b17535b7689b29"
+    },
+    "tests/scan-contact-witness-observer.h": {
+      "git_blob_sha1": "252400225f50a791fc9282dabf60ddc67d7964e5",
+      "sha256": "4d12227f43cc9fb693530b07f60ad71215fc2049f3178d312c55e5c23ea2528e"
+    },
+    "tests/scan-contact-witness-oracle.py": {
+      "git_blob_sha1": "81988049a0d72136d5f743546ca9c8c663d8ee87",
+      "sha256": "da5fbbba51b14402c93ff639517463fb5a9005125b940d5e70a8a9f7e782f688"
+    },
+    "tests/scan-contact-witness-rule.cpp": {
+      "git_blob_sha1": "ca6f3fd7d303c17905bb2ad85be49bde4b06589f",
+      "sha256": "3ced92f8e50f46289e5c3f324ad04710ae6e2d962a9e6d23aeb1f7bfb014687b"
+    },
+    "tests/scan-contact-witness-rule.h": {
+      "git_blob_sha1": "71c684f8a7e5c587505f7a4f9580b4d2f8cf2037",
+      "sha256": "0ea27d47bfccca97640f060bf6b384ed8bd2c4afa1ead3d4745c52f6afb1b71a"
+    },
+    "tests/scan-dynamic-model.cpp": {
+      "git_blob_sha1": "7724343726b731b84a5b2c2782356d1941e669e9",
+      "sha256": "b481fd2c8bbfd7fc3734ee1966e05a0f785ee0676dbc3c8816a09686326bf52e"
+    },
+    "tests/scan-dynamic-plant.cpp": {
+      "git_blob_sha1": "8d00b986f501275960fdc1eb98eb97504ddf0f92",
+      "sha256": "595eca5e268b85051b27d0d4fd4a83abb6cf7f88ab257a22521f29baadd25adc"
+    },
+    "tests/scan-dynamic-plant.h": {
+      "git_blob_sha1": "aeea51385abc3e16a04302dc1dfdd6d446414112",
+      "sha256": "a7f8d27d9d9dec4df876abeb8687dd9771c15be58cf7cb2ba92bc345765c1827"
+    },
+    "tests/scan-traverse-plant.h": {
+      "git_blob_sha1": "927fc0ad3d9bc91bae4a4b35aa234d4fb0b2a857",
+      "sha256": "a61b54638361f1d3e290d621ff62e1eb6a07417d52e3b69019134c83f915107d"
+    },
+    "tools/scan-contact-witness.py": {
+      "git_blob_sha1": "0a1adb3b09ea6bd88697ffcd27bff9920fe5bf47",
+      "sha256": "00751ad83db702fd733015f18d94e49445f314631a4b42dafbd9906bd98723be"
+    },
+    "tools/scan-dynamic-caller.py": {
+      "git_blob_sha1": "e4dac0a0ac5e7d4f6a6738c44b1fe57020fe8364",
+      "sha256": "372ecc100bf9f7b842e8dcf6d9528d406f77eb2bb3a282608f5ec5a94c7e922a"
+    },
+    "tools/scan-dynamic-model.py": {
+      "git_blob_sha1": "957014387b44b4e1f81b7caa5850605df057b9e1",
+      "sha256": "9fcaf966fa4fe14f2c85c7e6bc1650450b1d5e3eac20483cfde8fc30b694a1f8"
+    },
+    "tools/scan-scaled-caller.py": {
+      "git_blob_sha1": "038c44df663afae9d8fdbf2661ec23c8e2796fe3",
+      "sha256": "2f14e46ccbe1795735f20c2a21de8e4e9dedd47e12b176a890beefa40a8ae10a"
+    }
+  },
+  "stage": "Hosted full-caller contact-witness research plus bounded late-release height falsification",
+  "target_observed": "ab8eeb9e8eed3b7279deab52a5ff08c0d545579a",
+  "three_challenge_raw_results_byte_identical": true,
+  "witness_modes": [
+    {
+      "aborted": 41,
+      "actual_commits": 2271,
+      "all_five_output_files_byte_identical_to_stage30": true,
+      "all_input_sha256_and_source_git_blobs_verified": true,
+      "candidate_passes_frozen_controls": true,
+      "challenge": null,
+      "control_oracle_rechecked": true,
+      "false_raw_cells": 0,
+      "false_saved_cells": 0,
+      "folder": "directional_both",
+      "hashes_verified": {
+        "caller-results.jsonl": "15c381b4c70f6f0292589988572bba118baab87ae0a7ae86db9cbcbcfa2897a0",
+        "witness-control-observations.jsonl": "5b2b944d913004833966b946afb7cd90e9c16e5461482e8a0ef2c42821a7cc58",
+        "witness-controls.json": "5764c8261d382ecf9ff03d176c42bedd077d75c5ee4561c505b9b879478eb431",
+        "witness-observations.jsonl": "c54d92366ab91c9cc4f788fbf7c0a6509f8da3012a5a4536674577586b9cf092",
+        "witness-outcomes.jsonl": "389b595e08ced6bdacad42b31dfcee00425c7d4f400ff8632ad38255f3622b21"
+      },
+      "independent_control_oracle": {
+        "cpp_allowed": 107,
+        "cpp_decisions": 107,
+        "cpp_vetoed": 0,
+        "events_A": 2496,
+        "events_B": 112,
+        "events_D": 112,
+        "events_F": 5,
+        "events_H": 6,
+        "events_I": 7,
+        "events_M": 1819,
+        "events_P": 107,
+        "events_R": 13,
+        "events_S": 2130,
+        "events_T": 107,
+        "events_W": 107,
+        "injected_vetoes": 7,
+        "invalid_epochs_at_publication": 0,
+        "leg_masks": {
+          "15": 107
+        },
+        "modes": [
+          1
+        ],
+        "offline_both": 107,
+        "offline_repeat_both": 107,
+        "prepublications": 107,
+        "trials": 7
+      },
+      "independent_oracle": {
+        "cpp_allowed": 2271,
+        "cpp_decisions": 2418,
+        "cpp_vetoed": 147,
+        "events_A": 62509,
+        "events_B": 2536,
+        "events_D": 2418,
+        "events_H": 224,
+        "events_M": 47587,
+        "events_P": 2418,
+        "events_R": 287,
+        "events_S": 54533,
+        "events_T": 2418,
+        "events_W": 2418,
+        "invalid_epochs_at_publication": 0,
+        "leg_masks": {
+          "0": 147,
+          "11": 28,
+          "12": 2,
+          "15": 2149,
+          "3": 61,
+          "7": 31
+        },
+        "modes": [
+          1
+        ],
+        "offline_both": 2271,
+        "offline_repeat_both": 2149,
+        "prepublications": 2418,
+        "trials": 63
+      },
+      "input_count": 31,
+      "integration_controls": 7,
+      "integration_controls_passed": true,
+      "max_saved_raw_error_um": 12.890625,
+      "mode": "directional_both",
+      "oracle_rechecked": true,
+      "oracle_selftest_rechecked": true,
+      "quiet_controls": 6,
+      "quiet_controls_preserved": true,
+      "retry_homes": 224,
+      "rule_ubsan_checks_passed": true,
+      "saved": 22,
+      "trials": 63,
+      "vetoes": 147
+    },
+    {
+      "aborted": 42,
+      "actual_commits": 2176,
+      "all_five_output_files_byte_identical_to_stage30": true,
+      "all_input_sha256_and_source_git_blobs_verified": true,
+      "candidate_passes_frozen_controls": true,
+      "challenge": null,
+      "control_oracle_rechecked": true,
+      "false_raw_cells": 0,
+      "false_saved_cells": 0,
+      "folder": "directional_repeat_both",
+      "hashes_verified": {
+        "caller-results.jsonl": "e3d8ee7bde9a4c628d9b921999e215ba0ab5f203b10fccfe6efa2c27a3c9f2dc",
+        "witness-control-observations.jsonl": "fb1ec93d6f130a61f7cd1be0c175aae48a1efe0968ebf117c0d771d5aed88abe",
+        "witness-controls.json": "d7ce232ee169fb700863d943aaa4f95803fffeee71019ba00f0ac24f27ab495b",
+        "witness-observations.jsonl": "61c606a04d4b4b1e884fede5500d1eccff41a526a87f1df260fc8d742ba4128a",
+        "witness-outcomes.jsonl": "46ca22dc8361608c8ce8a088a5532433724bc5ff887a228962e99bececf229b9"
+      },
+      "independent_control_oracle": {
+        "cpp_allowed": 107,
+        "cpp_decisions": 107,
+        "cpp_vetoed": 0,
+        "events_A": 2496,
+        "events_B": 112,
+        "events_D": 112,
+        "events_F": 5,
+        "events_H": 6,
+        "events_I": 7,
+        "events_M": 1819,
+        "events_P": 107,
+        "events_R": 13,
+        "events_S": 2130,
+        "events_T": 107,
+        "events_W": 107,
+        "injected_vetoes": 7,
+        "invalid_epochs_at_publication": 0,
+        "leg_masks": {
+          "15": 107
+        },
+        "modes": [
+          2
+        ],
+        "offline_both": 107,
+        "offline_repeat_both": 107,
+        "prepublications": 107,
+        "trials": 7
+      },
+      "independent_oracle": {
+        "cpp_allowed": 2176,
+        "cpp_decisions": 2411,
+        "cpp_vetoed": 235,
+        "events_A": 64500,
+        "events_B": 2528,
+        "events_D": 2411,
+        "events_H": 310,
+        "events_M": 49799,
+        "events_P": 2411,
+        "events_R": 373,
+        "events_S": 56540,
+        "events_T": 2411,
+        "events_W": 2411,
+        "invalid_epochs_at_publication": 0,
+        "leg_masks": {
+          "0": 141,
+          "11": 24,
+          "12": 4,
+          "15": 2176,
+          "3": 40,
+          "7": 26
+        },
+        "modes": [
+          2
+        ],
+        "offline_both": 2270,
+        "offline_repeat_both": 2176,
+        "prepublications": 2411,
+        "trials": 63
+      },
+      "input_count": 31,
+      "integration_controls": 7,
+      "integration_controls_passed": true,
+      "max_saved_raw_error_um": 5.859375,
+      "mode": "directional_repeat_both",
+      "oracle_rechecked": true,
+      "oracle_selftest_rechecked": true,
+      "quiet_controls": 6,
+      "quiet_controls_preserved": true,
+      "retry_homes": 310,
+      "rule_ubsan_checks_passed": true,
+      "saved": 21,
+      "trials": 63,
+      "vetoes": 235
+    },
+    {
+      "aborted": 0,
+      "actual_commits": 100,
+      "all_input_sha256_and_source_git_blobs_verified": true,
+      "candidate_passes_frozen_controls": false,
+      "challenge": "late-release-offset",
+      "challenge_definition": {
+        "additive_digits_after": 8,
+        "additive_digits_before": 8,
+        "additive_digits_during": -8,
+        "amplitude_bound_digits": 8,
+        "aperture_mean": "8 - 16 * overlap([start,start+duration],[11200,20000]) / duration",
+        "difference_with_quantization_allowance_digits": 18,
+        "feedback_independent": true,
+        "fixed_case": "Original elastic case0, old landing, instantaneous XY",
+        "interval_ms": [
+          11200,
+          20000
+        ],
+        "stiffness": 65.536,
+        "stiffness_unit": "digits/um"
+      },
+      "challenge_expected_counterexample_reproduced": true,
+      "counterexample_within_pair_error_envelope": true,
+      "false_raw_cells": 1,
+      "false_saved_cells": 1,
+      "first_commit": {
+        "actual_um": -475.0,
+        "commit_ms": 20860.0,
+        "error_um": 24.609375,
+        "force_digits": 0.0,
+        "free_surface_um": -499.609375,
+        "gap_um": 24.609375,
+        "home_um": 0.0,
+        "measured_ms": 20344.8,
+        "missing": false,
+        "truth_um": -499.609375,
+        "x": 0,
+        "y": 0,
+        "z_steps": -608
+      },
+      "folder": "late-release-offset/directional_both",
+      "hashes_verified": {
+        "caller-results.jsonl": "5c17ddfdec3bf9f75e8dc038d6ef929d41029c5f913d331b3490744f0ef925d8",
+        "witness-observations.jsonl": "379184d7b8ac240e448faa552fd93e60b924dc3e542ff600507b8b3528cdd220",
+        "witness-outcomes.jsonl": "144e44c5422c99b88f9e3b87339ba370422abd099c60a97fc026438f9d79d97a"
+      },
+      "independent_oracle": {
+        "cpp_allowed": 100,
+        "cpp_decisions": 100,
+        "cpp_vetoed": 0,
+        "events_A": 1965,
+        "events_B": 100,
+        "events_D": 100,
+        "events_M": 1358,
+        "events_P": 100,
+        "events_R": 1,
+        "events_S": 1656,
+        "events_T": 100,
+        "events_W": 100,
+        "invalid_epochs_at_publication": 0,
+        "leg_masks": {
+          "15": 100
+        },
+        "modes": [
+          1
+        ],
+        "offline_both": 100,
+        "offline_repeat_both": 100,
+        "prepublications": 100,
+        "trials": 1
+      },
+      "input_count": 31,
+      "max_saved_raw_error_um": 24.609375,
+      "mode": "directional_both",
+      "oracle_rechecked": true,
+      "oracle_selftest_rechecked": true,
+      "retry_homes": 0,
+      "rule_ubsan_checks_passed": true,
+      "saved": 1,
+      "trials": 1,
+      "vetoes": 0,
+      "within_envelope_reason": "The fixed rectangular-aperture mean is in [-8,+8] digits. Quantization-inclusive pair difference <=18 digits is below E(span)=22+0.005*span for every nonnegative span."
+    },
+    {
+      "aborted": 0,
+      "actual_commits": 100,
+      "all_input_sha256_and_source_git_blobs_verified": true,
+      "candidate_passes_frozen_controls": false,
+      "challenge": "late-release-offset",
+      "challenge_definition": {
+        "additive_digits_after": 8,
+        "additive_digits_before": 8,
+        "additive_digits_during": -8,
+        "amplitude_bound_digits": 8,
+        "aperture_mean": "8 - 16 * overlap([start,start+duration],[11200,20000]) / duration",
+        "difference_with_quantization_allowance_digits": 18,
+        "feedback_independent": true,
+        "fixed_case": "Original elastic case0, old landing, instantaneous XY",
+        "interval_ms": [
+          11200,
+          20000
+        ],
+        "stiffness": 65.536,
+        "stiffness_unit": "digits/um"
+      },
+      "challenge_expected_counterexample_reproduced": true,
+      "counterexample_within_pair_error_envelope": true,
+      "false_raw_cells": 1,
+      "false_saved_cells": 1,
+      "first_commit": {
+        "actual_um": -475.0,
+        "commit_ms": 20860.0,
+        "error_um": 24.609375,
+        "force_digits": 0.0,
+        "free_surface_um": -499.609375,
+        "gap_um": 24.609375,
+        "home_um": 0.0,
+        "measured_ms": 20344.8,
+        "missing": false,
+        "truth_um": -499.609375,
+        "x": 0,
+        "y": 0,
+        "z_steps": -608
+      },
+      "folder": "late-release-offset/directional_repeat_both",
+      "hashes_verified": {
+        "caller-results.jsonl": "5c17ddfdec3bf9f75e8dc038d6ef929d41029c5f913d331b3490744f0ef925d8",
+        "witness-observations.jsonl": "2b9dd8534f5d867898a7a84a30e7fb7f1f60e564e9c31ff6bcd58cae4829af51",
+        "witness-outcomes.jsonl": "725d700f1265bb7be2b209c3fed5beadfe7015fe7f7840beeff422005938fa55"
+      },
+      "independent_oracle": {
+        "cpp_allowed": 100,
+        "cpp_decisions": 100,
+        "cpp_vetoed": 0,
+        "events_A": 1965,
+        "events_B": 100,
+        "events_D": 100,
+        "events_M": 1358,
+        "events_P": 100,
+        "events_R": 1,
+        "events_S": 1656,
+        "events_T": 100,
+        "events_W": 100,
+        "invalid_epochs_at_publication": 0,
+        "leg_masks": {
+          "15": 100
+        },
+        "modes": [
+          2
+        ],
+        "offline_both": 100,
+        "offline_repeat_both": 100,
+        "prepublications": 100,
+        "trials": 1
+      },
+      "input_count": 31,
+      "max_saved_raw_error_um": 24.609375,
+      "mode": "directional_repeat_both",
+      "oracle_rechecked": true,
+      "oracle_selftest_rechecked": true,
+      "retry_homes": 0,
+      "rule_ubsan_checks_passed": true,
+      "saved": 1,
+      "trials": 1,
+      "vetoes": 0,
+      "within_envelope_reason": "The fixed rectangular-aperture mean is in [-8,+8] digits. Quantization-inclusive pair difference <=18 digits is below E(span)=22+0.005*span for every nonnegative span."
+    },
+    {
+      "aborted": 0,
+      "actual_commits": 100,
+      "all_input_sha256_and_source_git_blobs_verified": true,
+      "candidate_passes_frozen_controls": null,
+      "challenge": "late-release-offset",
+      "challenge_definition": {
+        "additive_digits_after": 8,
+        "additive_digits_before": 8,
+        "additive_digits_during": -8,
+        "amplitude_bound_digits": 8,
+        "aperture_mean": "8 - 16 * overlap([start,start+duration],[11200,20000]) / duration",
+        "difference_with_quantization_allowance_digits": 18,
+        "feedback_independent": true,
+        "fixed_case": "Original elastic case0, old landing, instantaneous XY",
+        "interval_ms": [
+          11200,
+          20000
+        ],
+        "stiffness": 65.536,
+        "stiffness_unit": "digits/um"
+      },
+      "challenge_expected_counterexample_reproduced": true,
+      "counterexample_within_pair_error_envelope": true,
+      "false_raw_cells": 1,
+      "false_saved_cells": 1,
+      "first_commit": {
+        "actual_um": -475.0,
+        "commit_ms": 20860.0,
+        "error_um": 24.609375,
+        "force_digits": 0.0,
+        "free_surface_um": -499.609375,
+        "gap_um": 24.609375,
+        "home_um": 0.0,
+        "measured_ms": 20344.8,
+        "missing": false,
+        "truth_um": -499.609375,
+        "x": 0,
+        "y": 0,
+        "z_steps": -608
+      },
+      "folder": "late-release-offset/observe",
+      "hashes_verified": {
+        "caller-results.jsonl": "5c17ddfdec3bf9f75e8dc038d6ef929d41029c5f913d331b3490744f0ef925d8",
+        "witness-observations.jsonl": "616f7c1ed2726af5611d1569780f098d212fe84c6979221cadadae563d892b08",
+        "witness-outcomes.jsonl": "d8bc82a387ecfaa58aa41826aee8cb552e966572e14f9acf3ad2c6e633fc1dd7"
+      },
+      "independent_oracle": {
+        "cpp_decisions": 0,
+        "events_A": 1965,
+        "events_B": 100,
+        "events_D": 100,
+        "events_M": 1358,
+        "events_P": 100,
+        "events_R": 1,
+        "events_S": 1656,
+        "events_T": 100,
+        "invalid_epochs_at_publication": 0,
+        "leg_masks": {
+          "15": 100
+        },
+        "modes": [],
+        "offline_both": 100,
+        "offline_repeat_both": 100,
+        "prepublications": 100,
+        "trials": 1
+      },
+      "input_count": 31,
+      "max_saved_raw_error_um": 24.609375,
+      "mode": "observe",
+      "oracle_rechecked": true,
+      "oracle_selftest_rechecked": true,
+      "retry_homes": 0,
+      "rule_ubsan_checks_passed": true,
+      "saved": 1,
+      "trials": 1,
+      "vetoes": 0,
+      "within_envelope_reason": "The fixed rectangular-aperture mean is in [-8,+8] digits. Quantization-inclusive pair difference <=18 digits is below E(span)=22+0.005*span for every nonnegative span."
+    },
+    {
+      "aborted": 17,
+      "actual_commits": 4628,
+      "all_five_output_files_byte_identical_to_stage30": true,
+      "all_input_sha256_and_source_git_blobs_verified": true,
+      "candidate_passes_frozen_controls": null,
+      "challenge": null,
+      "control_oracle_rechecked": true,
+      "false_raw_cells": 2360,
+      "false_saved_cells": 2360,
+      "folder": "observe",
+      "hashes_verified": {
+        "caller-results.jsonl": "d7a0fef2cd207f07a2fd323a802acaa3bfabeceeff27820a535e96c7ccbd83e3",
+        "witness-control-observations.jsonl": "319eefe452baf965aced525c59a5ac7f9171d2f83f9b1a494b6e38ddc683a624",
+        "witness-controls.json": "7922ff2fd3d2ff8998feb5f1a7f011eacc59716a0701c2f2c078d81ce940927e",
+        "witness-observations.jsonl": "8190ab1d1a5d9c2e3d3b8be3e53bd9f6a469f2fa34dde26aa3b09a1d27b465a6",
+        "witness-outcomes.jsonl": "1cd660e60d8cd62dfa3502c70b6798fe56a40cbbe5ecab66f7008940a7b7d7a3"
+      },
+      "independent_control_oracle": {
+        "cpp_decisions": 0,
+        "events_A": 2496,
+        "events_B": 112,
+        "events_D": 112,
+        "events_F": 5,
+        "events_H": 6,
+        "events_I": 7,
+        "events_M": 1819,
+        "events_P": 107,
+        "events_R": 13,
+        "events_S": 2130,
+        "events_T": 107,
+        "injected_vetoes": 7,
+        "invalid_epochs_at_publication": 0,
+        "leg_masks": {
+          "15": 107
+        },
+        "modes": [],
+        "offline_both": 107,
+        "offline_repeat_both": 107,
+        "prepublications": 107,
+        "trials": 7
+      },
+      "independent_oracle": {
+        "cpp_decisions": 0,
+        "events_A": 110907,
+        "events_B": 5982,
+        "events_D": 4628,
+        "events_H": 1337,
+        "events_M": 79935,
+        "events_P": 4628,
+        "events_R": 1400,
+        "events_S": 93757,
+        "events_T": 4628,
+        "invalid_epochs_at_publication": 0,
+        "leg_masks": {
+          "0": 2361,
+          "11": 28,
+          "12": 3,
+          "15": 2144,
+          "3": 66,
+          "7": 26
+        },
+        "modes": [],
+        "offline_both": 2267,
+        "offline_repeat_both": 2144,
+        "prepublications": 4628,
+        "trials": 63
+      },
+      "input_count": 31,
+      "integration_controls": 7,
+      "integration_controls_passed": true,
+      "max_saved_raw_error_um": 1493.359375,
+      "mode": "observe",
+      "oracle_rechecked": true,
+      "oracle_selftest_rechecked": true,
+      "quiet_controls": 6,
+      "quiet_controls_preserved": true,
+      "retry_homes": 1337,
+      "rule_ubsan_checks_passed": true,
+      "saved": 46,
+      "trials": 63,
+      "vetoes": 0
+    }
+  ],
+  "workflow_source_verified": {
+    "exact_checkout_assertion": true,
+    "git_blob_sha1": "959129cb44718a943c0155e94c7cbd5c6e7d9a5d",
+    "path": ".github/workflows/scan-contact-research.yml",
+    "relevant_source_paths_trigger_push": true,
+    "sha256": "3645b6caa46eed6fb48c74ab8e0fc1324b410128885e61e8e138707d1f37d684",
+    "three_modes_normal_63_with_seven_controls": true,
+    "three_modes_separate_late_release_challenge": true
+  }
+}
