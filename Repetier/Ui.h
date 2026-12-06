@@ -201,7 +201,7 @@ typedef struct UIMenuData
     // 3 = modification menu
     unsigned char menuType;
     int id; // Type of modification
-    int numEntries;
+    uint8_t numEntries;
 
     // Info/action pages store Flash text pointers; submenus store entry pointers.
     // menuType selects the representation without per-row action/filter wrappers.
