@@ -1,0 +1,26 @@
+# Physical E tracking: separate pressure lead, signed residual and held singleton
+
+Exact qualified integration push 1fff23daa204c7f83327a56174c92269fdbd552a, canonical [#2037](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47664250418), artifact [15995276445](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47664250418/artifacts/15995276445). ZIP SHA256 ce63cec3cda025e99ba607cb8d9664a721edd5bb973ad0d77369b68072afb28c; summary exact SHA/no failures verified. Source member task0032/linked-advance-debt.json SHA256 10f21a7d30bccbd5148db1c30304bdc6a7d57bcfd3dd2e4b216c9c849c8fc572. All selected 285 rows from twelve motion-chain/linked concurrent fixture groups retained in e-service-review.json.gz (SHA256 10ef7603b02be6729d75dd177d548a74b3b802b218ec956f5cfc3819383a1756; uncompressed canonical compact sorted-key LF JSON SHA256 343d8408b8133433cd26add9c5da5fc634f8824a15cbe96980dcd93e4358d2ed). Reproduce with summarize-e-tracking.py and the exact ZIP. No new firmware timing experiment. The archive is a derived subset, not the complete original artifact.
+
+## Actual checked G1 plus real linked motion/serial/thermal service
+
+The 24 cases are 16 jointPlannerExtrusionCases (ASCII and Binary V2; two old-OCR treatments; four boards) and eight jointSustainedRxCases (comment-heavy finite RX regression). The G1 fixture has three independently prepared 144-slot segments and one new 8-slot G1 (4 nominal E steps), 440 completed primary slots. Advance active; nominal primary 5000 step/s. These are not dense representative G1 chains. At every observed atomic publication, pending is signed target minus physical output, and q = pending - lead is base-minus-physical; a negative q can be the intended pressure advance, not a tracking failure.
+
+| Board | Cases | Max absolute pending | Observed q range | Max lead | Max outstanding age (clocks) | Max nominal retries | Settled |
+|---|---:|---:|---|---:|---:|---:|---|
+| RF1000 | 6 | 22 | -99..1 | 99 | 57256 | 0 | 6/6 |
+| RF2000 | 6 | 25 | -99..1 | 99 | 67223 | 0 | 6/6 |
+| RF2000v2 | 6 | 37 | -93..1 | 99 | 106457 | 0 | 6/6 |
+| RF2000-X44 | 6 | 23 | -99..1 | 99 | 58291 | 0 | 6/6 |
+
+RF2000v2 largest actual observed pressure target error is 37 steps, or about 0.145 mm of filament **at factory 256 steps/mm**; max age 6.654 ms (16 MHz). These are measured extrema across finite fixtures, not a permitted error, nozzle extrusion error, measured physical printer behavior or universal service bound. No selected tracking tolerance. All 24 settle and require no nominal-debt retry.
+
+## Discriminate deliberate delays and real bounds
+
+Across all 285 selected cases, each board sees absolute pending up to 85 and q range -99..51. Each has three intentionally held mismatched singleton endings (pending=-1), all other selected cases settle: 273/285 settle; 12 held by design. Every high-debt same-sign epoch has at most one alignment in these observed traces. Largest pending witness RF1000 continuousChainCases[5], 96 slots, Advance enabled, 5000 nominal primary, interval 36, ECMP ratio units 8388608, **injected lateCycles=17000**. Max outstanding age 663468 cycles, not ordinary live service. Largest retry witness RF2000v2 continuousChainCases[2] is no-Advance with 17000 injected late cycles, 3302 retries and pending<=2, not evidence that a representative healthy G1 chain needs those retries.
+
+Largest age 1605654 clocks (~100.35 ms) in RF2000 continuousChainCases[15], 1000 nominal primary, no injected lateness, no lead, pending=-1 at end, 128 slots: [32,32,+1,0], [32,1,-1,0], [64,0,+1,0]. This is the explicitly permitted opposite-direction singleton held through subsequent nonextruding motion; ExtrusionOutput::canChangeDirection permits it only after another favorable request or drain (or disabling Advance with proper settled handoff). A finite queue may stretch this age without increasing spatial error. Do not select a global wall-age limit based on any one observed age or try to prove a nonexistent finite bound for the deliberately ineligible state. The conditional eligible epoch bound and required drain/terminal behavior remain distinct.
+
+## Next acceptance
+
+Use the existing independently bounded signed epoch/service contracts instead of inventing a second E scheduler model. For real admitted representative dense G1 manifests, derive base/ECMP arrivals and lead excursion from frozen input geometry and rates, not observed output; bind pending/physical pulse ledger to actual publication and delivery. Keep (a) signed pressure-target tracking error, (b) nominal-base residual including intended lead, (c) eligible request response/age and (d) deliberately held singleton/drain as separate gates. Reproduce the worst-case actual G1 on all four final images, add a real multi-G1 refilled direction-reversal workload and require exact final E/XY steps, zero lost bytes, ordered admissions, zero uncleared terminal debt, physical cooldown/dir timing and active thermal progress. Record finite measured maxima, independently derived service response bound and physical-unit conversion for each admitted calibration. Do not use the 285 traces as a release proof. No new E policy or grouping threshold selected; #149/#150 handle planner cost; Task0032 and final Task0036 still open.
