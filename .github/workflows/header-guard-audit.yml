@@ -1,0 +1,78 @@
+name: Header guard migration audit (temporary)
+on:
+  push:
+    branches: [review/pragma-once-temperature-reading-20261206]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Compare exact old and new header and source fingerprints
+        shell: bash
+        run: |
+          git fetch --depth=1 origin 3e4017cf583b24cd314244c9457ce87372edb962
+          python3 - <<'PY'
+          import hashlib, pathlib, re, subprocess
+          base = "3e4017cf583b24cd314244c9457ce87372edb962"
+          def git(*args):
+              return subprocess.check_output(["git", *args])
+          files = git("ls-files", "-z").decode().split("\0")[:-1]
+          changed = git("diff", "--name-only", "-z", base, "HEAD").decode().split("\0")[:-1]
+          guards, pins, headers = {}, {}, []
+          for name in changed:
+              if not name.startswith(("Repetier/", "tests/", "tools/", "research/")):
+                  continue
+              p = pathlib.Path(name)
+              if not p.is_file():
+                  continue
+              old = git("show", base+":"+name)
+              new = p.read_bytes()
+              if p.suffix == ".h":
+                  stripped = re.sub(rb"/\*.*?\*/|//[^\r\n]*", b"", old, flags=re.S).lstrip()
+                  m = re.match(rb"#\s*ifndef\s+(\w+)", stripped)
+                  if m and m.group(1).decode() != "RF_ZONE_FIELD_END":
+                      guards.setdefault(m.group(1).decode(), []).append(name)
+                  headers.append(name)
+              for a,b in [(hashlib.sha256(old).hexdigest(), hashlib.sha256(new).hexdigest()),
+                          (hashlib.sha256(old.replace(b"\r\n", b"\n")).hexdigest(), hashlib.sha256(new.replace(b"\r\n", b"\n")).hexdigest()),
+                          (hashlib.sha1(b"blob %d\0"%len(old)+old).hexdigest(),hashlib.sha1(b"blob %d\0"%len(new)+new).hexdigest())]:
+                  if a != b:
+                      pins.setdefault(a, []).append((name,b))
+          print("Changed headers:", len(headers), "removed guard names:", len(guards))
+          exceptions = []
+          for name in files:
+              p = pathlib.Path(name)
+              if p.suffix == ".h":
+                  raw = p.read_bytes()
+                  first = re.sub(rb"/\*.*?\*/|//[^\r\n]*", b"", raw, flags=re.S).lstrip()
+                  if not first.startswith(b"#pragma once"):
+                      exceptions.append(name)
+          print("Headers without pragma once:", exceptions)
+          print("All tracked headers:", sum(pathlib.Path(n).suffix==".h" for n in files))
+          guard_re = re.compile(r"\b(?:"+"|".join(map(re.escape,guards)) + r"|temperatureControlMaxAgeMs|temperatureDisplayMaxAgeMs|temperaturePublicationFresh)\b")
+          pin_re = re.compile("|".join(map(re.escape,pins)))
+          for name in files:
+              p = pathlib.Path(name)
+              if not name.startswith(("Repetier/","tests/","tools/","research/","native/",".github/")) and p.suffix not in (".cmake",):
+                  continue
+              if p.suffix not in (".py",".cjs",".js",".cpp",".h",".ino",".c",".inc",".S",".cmake",".yml",".yaml",".txt",".json"):
+                  continue
+              if "header-guard-audit" in name:
+                  continue
+              try:
+                  content = p.read_text()
+              except (UnicodeError, OSError):
+                  continue
+              for i,l in enumerate(content.splitlines(),1):
+                  for m in guard_re.finditer(l):
+                      print("GUARD", name, i, m.group(0), l[:300])
+                  for m in pin_re.finditer(l):
+                      print("PIN", name, i, m.group(0), pins[m.group(0)])
+                  if "__LINE__" in l and name.startswith("Repetier/"):
+                      print("LINE",name,i,l[:300])
+                  if "scan-ambiguous-stop.h" in l or "EepromZoneHostFields.h" in l:
+                      print("INCLUDE",name,i,l[:300])
+          PY

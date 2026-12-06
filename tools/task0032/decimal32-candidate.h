@@ -1,3 +1,5 @@
+#pragma once
+
 // Isolated candidate: exact AVR signed-long value semantics for radix 10.
 // No pointer consumption, errno observation or stricter G-code grammar.
 // The caller retains its original outer character scan.

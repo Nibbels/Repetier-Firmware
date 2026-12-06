@@ -1,3 +1,5 @@
+#pragma once
+
 // Host MCP342x model and production gauge state machine.
 #include "StrainGauge.h"
 
