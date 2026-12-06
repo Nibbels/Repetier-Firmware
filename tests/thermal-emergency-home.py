@@ -11,7 +11,7 @@ end=src.index("} // checkHome",start)+len("} // checkHome")
 header=(root/"Repetier/Ui.h").read_text()
 scope=header[header.index("    class ScopedActionExclusion {"):header.index("    void slowAction();",header.index("    class ScopedActionExclusion {"))]
 motion=(root/"Repetier/Motion.h").read_text()
-types=motion[motion.index("enum class GuardedStop"):motion.index("#define FOR_DIRECT")]
+types=motion[motion.index("enum class GuardedStop"):motion.index("constexpr int FOR_DIRECT")]
 assert all(t not in src for t in ("stepAxisStep(", "stepHomeCheck(", "startXStep(", "startYStep("))
 prelude=r"""
 #include <cassert>
@@ -19,9 +19,7 @@ prelude=r"""
 #include <cstdio>
 #include <initializer_list>
 #define PSTR(x) x
-#define XYZ_STEPPER_HIGH_DELAY 100
-#define XYZ_STEPPER_LOW_DELAY 100
-enum {X_AXIS,Y_AXIS,Z_AXIS};
+#include "Constants.h"
 static int32_t position,initial,scale;
 static unsigned calls,failAt,axisExpected;
 static bool locked,pressed,homed;
@@ -104,5 +102,5 @@ with tempfile.TemporaryDirectory() as d:
     exe=Path(d)/"home"
     p.write_text(prelude+"\n"+src[start:end]+"\n"+main)
     subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-                    str(p), "-o", str(exe)], check=True)
+                    "-I", str(root/"Repetier"), str(p), "-o", str(exe)], check=True)
     subprocess.run([str(exe)], check=True)

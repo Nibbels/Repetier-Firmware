@@ -24,7 +24,7 @@ body = source[start:end]
 control = (fw / "TemperatureControl.cpp").read_text()
 power = control[control.index("bool TemperatureController::adjustPidPowerLimit("):
                 control.index("void TemperatureController::invalidatePidCalibration(")]
-defs = "\n".join(re.search(r"^#define UI_ACTION_" + name + r"\s+\d+", header, re.M)[0]
+defs = "\n".join(re.search(r"^constexpr int UI_ACTION_" + name + r" = \d+;", header, re.M)[0]
                  for name in ("CHOOSE_DMIN", "CHOOSE_DMAX", "CHOOSE_PIDMAX", "CHOOSE_SENSOR"))
 increment = re.search(r"^#define INCREMENT_MIN_MAX[^\n]+", source, re.M)[0]
 

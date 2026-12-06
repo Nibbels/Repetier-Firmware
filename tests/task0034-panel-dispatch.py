@@ -190,7 +190,8 @@ with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
     (work / "panel-jog-production.inc").write_text(jog_bodies)
     defs = header + "\n" + (SRC / "RF.h").read_text() + "\n" + config
-    labels = re.findall(r"^#define (?:UI_ACTION_\w+|UI_KEY_\w+|UI_PAGES_DURATION|UI_FLAG_SLOW_ACTION_RUNNING)\s+[^\n]+", defs, re.M)
+    labels = re.findall(r"^#define (?:UI_KEY_\w+|UI_PAGES_DURATION)\s+[^\n]+", defs, re.M)
+    labels += re.findall(r"^constexpr int (?:UI_ACTION_\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;", defs, re.M)
     (work / "panel-jog-defs.inc").write_text("\n".join(labels) + "\n")
     exe = work / "jog"
     subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",

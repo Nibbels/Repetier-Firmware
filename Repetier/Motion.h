@@ -26,25 +26,25 @@
 #include "PreparedDirectProfile.h"
 
 /** Marks the first step of a new move */
-#define FLAG_WARMUP 1
-#define FLAG_NOMINAL 2
-#define FLAG_DECELERATING 4
-#define FLAG_QUEUE_TASK 8
-#define FLAG_ABORT_AT_ENDSTOPS 16
+constexpr int FLAG_WARMUP = 1;
+constexpr int FLAG_NOMINAL = 2;
+constexpr int FLAG_DECELERATING = 4;
+constexpr int FLAG_QUEUE_TASK = 8;
+constexpr int FLAG_ABORT_AT_ENDSTOPS = 16;
 // Direct-slot-only stop mode. Both bits denote a distance request or a
 // switch request whose condition was reached; the foreground knows which.
-#define FLAG_GUARDED_STOP_MASK 96
-#define FLAG_BLOCKED 128
+constexpr int FLAG_GUARDED_STOP_MASK = 96;
+constexpr int FLAG_BLOCKED = 128;
 // Direct-slot-only aliases. Publish phase last; queued semantics unchanged.
-#define FLAG_SCAN_PATH FLAG_QUEUE_TASK
-#define FLAG_MECHANICAL_RETREAT FLAG_BLOCKED
-#define FLAG_SCAN_REFERENCE_REQUIRED FLAG_NOMINAL
+constexpr int FLAG_SCAN_PATH = FLAG_QUEUE_TASK;
+constexpr int FLAG_MECHANICAL_RETREAT = FLAG_BLOCKED;
+constexpr int FLAG_SCAN_REFERENCE_REQUIRED = FLAG_NOMINAL;
 
-#define FLAG_JOIN_EXTRUDING 8           // Positive post-flow E demand before base-step rounding.
-#define FLAG_JOIN_RETRACTING 16          // Negative post-flow E demand before base-step rounding.
-#define FLAG_JOIN_STEP_PROFILE_READY 1  // The foreground has prepared the step ramp.
-#define FLAG_JOIN_END_FIXED 2            // The right speed is fixed. Don't check this block or any block to the left.
-#define FLAG_JOIN_START_FIXED 4          // The left speed is fixed. Don't check left block.
+constexpr int FLAG_JOIN_EXTRUDING = 8;           // Positive post-flow E demand before base-step rounding.
+constexpr int FLAG_JOIN_RETRACTING = 16;          // Negative post-flow E demand before base-step rounding.
+constexpr int FLAG_JOIN_STEP_PROFILE_READY = 1;  // The foreground has prepared the step ramp.
+constexpr int FLAG_JOIN_END_FIXED = 2;            // The right speed is fixed. Don't check this block or any block to the left.
+constexpr int FLAG_JOIN_START_FIXED = 4;          // The left speed is fixed. Don't check left block.
 
 enum DirectMovePhase : char {
     DIRECT_IDLE,
@@ -71,8 +71,8 @@ struct GuardedMoveResult {
 
 enum class QueueMoveResult : uint8_t { Rejected, NoMotion, Published };
 
-#define FOR_DIRECT 0
-#define FOR_QUEUE 1
+constexpr int FOR_DIRECT = 0;
+constexpr int FOR_QUEUE = 1;
 
 class MoveTarget;
 class MoveQueue;

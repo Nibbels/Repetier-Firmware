@@ -56,18 +56,18 @@
 // ##   status flags
 // ##########################################################################################
 
-#define PRINTER_FLAG0_STEPPER_DISABLED 1
-#define PRINTER_FLAG0_LEGACY_SIMULATION_REJECTED 2
-#define PRINTER_FLAG0_TEMPSENSOR_DEFECT 4
-#define PRINTER_FLAG0_MANUAL_MOVE_MODE 16
-#define PRINTER_FLAG0_LARGE_MACHINE 128
+constexpr int PRINTER_FLAG0_STEPPER_DISABLED = 1;
+constexpr int PRINTER_FLAG0_LEGACY_SIMULATION_REJECTED = 2;
+constexpr int PRINTER_FLAG0_TEMPSENSOR_DEFECT = 4;
+constexpr int PRINTER_FLAG0_MANUAL_MOVE_MODE = 16;
+constexpr int PRINTER_FLAG0_LARGE_MACHINE = 128;
 
-#define PRINTER_FLAG1_ANIMATION 4
-#define PRINTER_FLAG1_ALLSWITCHEDOFF 8
-#define PRINTER_FLAG1_UI_ERROR_MESSAGE 16
+constexpr int PRINTER_FLAG1_ANIMATION = 4;
+constexpr int PRINTER_FLAG1_ALLSWITCHEDOFF = 8;
+constexpr int PRINTER_FLAG1_UI_ERROR_MESSAGE = 16;
 
-#define PRINTER_FLAG3_X_HOMED 1  // flag3 alike original repetier
-#define PRINTER_FLAG3_Y_HOMED 2  // flag3 alike original repetier
+constexpr int PRINTER_FLAG3_X_HOMED = 1;
+constexpr int PRINTER_FLAG3_Y_HOMED = 2;
 
 namespace EepromZones {bool machineSettingsReady();}
 class Printer {
@@ -389,17 +389,18 @@ public:
         return 0;
     } // isAxisHomed
 
-    static inline uint8_t isZHomeSafe() // Experimentelle funktion, die nicht viel abdeckt, das ist ein test. ... TODO: merge with function isHomingAllowed
-    {
-        bool problematisch = false;
+    // Decide whether homeAxes needs preliminary Y clearance before Z homing.
+    // This is not the general isHomingAllowed admission or an endstop proof.
+    static inline uint8_t isZHomeSafe() {
+        bool requiresClearance = false;
         if (bedMeshHighestZSteps() > 0)
-            problematisch = true; // Wenn mesh positiv, dann evtl. problem
+            requiresClearance = true;
         if (isAxisHomed(Y_AXIS) && Printer::xyMotion.motorSteps(Y_AXIS) <= 5 * YAXIS_STEPS_PER_MM)
-            problematisch = false; // Vorherige Probleme egal, wenn bett nach hinten gefahren
+            requiresClearance = false; // Bed moved away from the nozzle.
         if (heatBedScanRunning())
-            problematisch = false; // Das homing passiert in Z einzeln, liegt aber neben dem Bett.
-        if (problematisch)
-            return 0; // Während Z-Scan gibts einen homeZ, der ist aber nicht relevant, den case gibts nicht!
+            requiresClearance = false; // Scan homes Z at its designated clearance position.
+        if (requiresClearance)
+            return 0;
         else
             return 1;
     } // isZHomeSafe

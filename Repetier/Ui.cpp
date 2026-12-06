@@ -201,54 +201,22 @@ const uint8_t c9[8] PROGMEM = {
 };
 
 
-#define LCD_ENTRYMODE 0x04 /**< Set entrymode */
-
-/** @name GENERAL COMMANDS */
-/*@{*/
-#define LCD_CLEAR 0x01 /**< Clear screen */
-#define LCD_HOME 0x02  /**< Cursor move to first digit */
-/*@}*/
-
-/** @name ENTRYMODES */
-/*@{*/
-#define LCD_ENTRYMODE 0x04                       /**< Set entrymode */
-#define LCD_INCREASE LCD_ENTRYMODE | 0x02        /**<    Set cursor move direction -- Increase */
-#define LCD_DECREASE LCD_ENTRYMODE | 0x00        /**<    Set cursor move direction -- Decrease */
-#define LCD_DISPLAYSHIFTON LCD_ENTRYMODE | 0x01  /**<    Display is shifted */
-#define LCD_DISPLAYSHIFTOFF LCD_ENTRYMODE | 0x00 /**<    Display is not shifted */
-/*@}*/
-
-/** @name DISPLAYMODES */
-/*@{*/
-#define LCD_DISPLAYMODE 0x08                   /**< Set displaymode */
-#define LCD_DISPLAYON LCD_DISPLAYMODE | 0x04   /**<    Display on */
-#define LCD_DISPLAYOFF LCD_DISPLAYMODE | 0x00  /**<    Display off */
-#define LCD_CURSORON LCD_DISPLAYMODE | 0x02    /**<    Cursor on */
-#define LCD_CURSOROFF LCD_DISPLAYMODE | 0x00   /**<    Cursor off */
-#define LCD_BLINKINGON LCD_DISPLAYMODE | 0x01  /**<    Blinking on */
-#define LCD_BLINKINGOFF LCD_DISPLAYMODE | 0x00 /**<    Blinking off */
-/*@}*/
-
-/** @name SHIFTMODES */
-/*@{*/
-#define LCD_SHIFTMODE 0x10                    /**< Set shiftmode */
-#define LCD_DISPLAYSHIFT LCD_SHIFTMODE | 0x08 /**<    Display shift */
-#define LCD_CURSORMOVE LCD_SHIFTMODE | 0x00   /**<    Cursor move */
-#define LCD_RIGHT LCD_SHIFTMODE | 0x04        /**<    Right shift */
-#define LCD_LEFT LCD_SHIFTMODE | 0x00         /**<    Left shift */
-/*@}*/
-
-/** @name DISPLAY_CONFIGURATION */
-/*@{*/
-#define LCD_CONFIGURATION 0x20             /**< Set function */
-#define LCD_8BIT LCD_CONFIGURATION | 0x10  /**<    8 bits interface */
-#define LCD_4BIT LCD_CONFIGURATION | 0x00  /**<    4 bits interface */
-#define LCD_2LINE LCD_CONFIGURATION | 0x08 /**<    2 line display */
-#define LCD_1LINE LCD_CONFIGURATION | 0x00 /**<    1 line display */
-#define LCD_5X10 LCD_CONFIGURATION | 0x04  /**<    5 X 10 dots */
-#define LCD_5X7 LCD_CONFIGURATION | 0x00   /**<    5 X 7 dots */
-
-#define LCD_SETCGRAMADDR 0x40
+// LCD command bytes for the supported HD44780 interface.
+namespace {
+constexpr uint8_t LCD_CLEAR = 0x01;
+constexpr uint8_t LCD_ENTRYMODE = 0x04;
+constexpr uint8_t LCD_INCREASE = LCD_ENTRYMODE | 0x02;
+constexpr uint8_t LCD_DISPLAYSHIFTOFF = LCD_ENTRYMODE | 0x00;
+constexpr uint8_t LCD_DISPLAYMODE = 0x08;
+constexpr uint8_t LCD_DISPLAYON = LCD_DISPLAYMODE | 0x04;
+constexpr uint8_t LCD_CURSOROFF = LCD_DISPLAYMODE | 0x00;
+constexpr uint8_t LCD_BLINKINGOFF = LCD_DISPLAYMODE | 0x00;
+constexpr uint8_t LCD_CONFIGURATION = 0x20;
+constexpr uint8_t LCD_4BIT = LCD_CONFIGURATION | 0x00;
+constexpr uint8_t LCD_2LINE = LCD_CONFIGURATION | 0x08;
+constexpr uint8_t LCD_5X7 = LCD_CONFIGURATION | 0x00;
+constexpr uint8_t LCD_SETCGRAMADDR = 0x40;
+}
 
 #define lcdPutChar(value) lcdWriteByte(value, 1)
 #define lcdCommand(value) lcdWriteByte(value, 0)
