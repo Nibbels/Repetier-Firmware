@@ -50,6 +50,9 @@ PINS = {
     # Preserve the identical fixed-sign queue premise and rerun linked costs.
     # Header guards and TemperatureReading namespace only: retain all
     # original operating premises and recompute linked costs on the new image.
+    # 2026-12-06 time cleanup widens only the 100/150 ms typed age
+    # constants; comparisons still use unsigned 32-bit elapsed time and
+    # exactly the same inclusive limits. No service grant is changed.
     "HAL.cpp": "ea7714996404d87c26e77cb8934a384f2f083287",
     "HAL.h": "633302bc131bdf1e164fcefe99812748ab5130b2",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
