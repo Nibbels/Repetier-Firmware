@@ -96,7 +96,7 @@ void Printer::revokeHeaterOutputsLocked() {
 void Printer::latchOutputInhibit(bool thermalFault) {
     {
         InterruptProtectedBlock lock;
-        flag0 |= thermalFault ? PRINTER_FLAG0_TEMPSENSOR_DEFECT : PRINTER_FLAG0_LEGACY_SIMULATION_REJECTED;
+        flag0 |= thermalFault ? tempSensorDefectMask : legacySimulationRejectedMask;
         revokeHeaterOutputsLocked();
         if (thermalFault) HotendCoolers::forceFull();
     }

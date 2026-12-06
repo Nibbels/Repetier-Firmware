@@ -28,7 +28,6 @@ enum { X_SCS_PIN=1, Y_SCS_PIN, Z_SCS_PIN, O0_SCS_PIN, O1_SCS_PIN,
        DRV_RESET1, DRV_SCLK, DRV_SDATI, DRV_SDATO, DRV_FAULT,
        X_STALL_PIN, Y_STALL_PIN, Z_STALL_PIN, O0_STALL_PIN, O1_STALL_PIN };
 #include "Constants.h"
-#define DRV8711_NUM_CHANNELS 5
 #define EXTRUDER_CURRENT_PAUSED 32
 #define RF_MICRO_STEPS_XY 32
 #define RF_MICRO_STEPS_E 64
@@ -102,6 +101,7 @@ int main() {
     for (unsigned m=0;m<256;++m)
         assert(drv8711ModeValue_2_MicroSteps(m)==(1u<<std::min(m,8u)));
     static_assert(fixedZMicrosteps==16, "physical Z resolution");
+    static_assert(Drv8711::channelCount==5, "five physical channels");
     for (unsigned d=0;d<256;++d) {
         const auto channel = static_cast<Channel>(d);
         setChipSelect<true>(channel); if (d>=1 && d<=5) enable(d); check("enable");

@@ -60,13 +60,13 @@ void UIDisplay::senseOffsetDownAction() {
 
 void UIDisplay::zOffsetPlusAction() {
     if (isAnyScanRunning()) return;
-    Printer::zOffset.adjustWithBedButton(Z_OFFSET_BUTTON_STEPS, maxManualZOffsetMicrometers, Printer::stepsPerMm(Z_AXIS));
+    Printer::zOffset.adjustWithBedButton(Z_OFFSET_BUTTON_STEPS, ZOffset::maxManualMicrometers, Printer::stepsPerMm(Z_AXIS));
     EEPROM::storeManualZOffset();
 }
 
 void UIDisplay::zOffsetMinusAction() {
     if (isAnyScanRunning()) return;
-    Printer::zOffset.adjustWithBedButton(-Z_OFFSET_BUTTON_STEPS, maxManualZOffsetMicrometers, Printer::stepsPerMm(Z_AXIS));
+    Printer::zOffset.adjustWithBedButton(-Z_OFFSET_BUTTON_STEPS, ZOffset::maxManualMicrometers, Printer::stepsPerMm(Z_AXIS));
     EEPROM::storeManualZOffset();
 }
 

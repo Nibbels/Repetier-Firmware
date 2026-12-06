@@ -25,6 +25,8 @@
 #include "MachineInactivity.h"
 #include "PreheatProfiles.h"
 #include "ZOffset.h"
+#include "ScanSettings.h"
+#include "CalibrationScan.h"
 #include "WobbleCorrection.h"
 #include "PressureProtection.h"
 #include "PartFanControl.h"
@@ -34,13 +36,10 @@ using PGM_P = const char*;
 static uint16_t pgm_read_word(const uint16_t* p) { return *p; }
 #define PSTR(s) s
 #define EEPROM_OFFSET 0
-#define DRV8711_NUM_CHANNELS 5
 constexpr uint8_t LOW=0,HIGH=1;
 #define COMPENSATION_MESH_MAX_X long((X_MAX_LENGTH_PRINT - heatBedScanXStartMm - heatBedScanXEndMm) / 10 + 4)
 #define COMPENSATION_MESH_MAX_Y long((Y_MAX_LENGTH - 30 - 5) / 10 + 4)
 constexpr int heatBedScanXStartMm = NUM_EXTRUDER == 2 ? 0 : 15, heatBedScanXEndMm = NUM_EXTRUDER == 2 ? 0 : 5, heatBedScanYStartMm = 30;
-constexpr float defaultHeatBedScanLiftMm = 1.0f;
-constexpr uint8_t defaultZOffsetScanIndex = 5;
 #define constrain(x,a,b) ((x)<(a)?(a):((x)>(b)?(b):(x)))
 namespace RMath { template<class A,class B> auto min(A a,B b) -> decltype(a+b) {return a<b?a:b;} }
 struct GCode { int T=0,P=0; int32_t S=0; float X=0; bool hasT(){return true;} bool hasP(){return true;} bool hasS(){return true;} bool hasX(){return true;} };
@@ -113,7 +112,7 @@ Controller* tempController[NUM_TEMPERATURE_LOOPS] = {&extruder[0].tempControl,
     &extruder[1].tempControl,
 #endif
     &heatedBedController};
-struct Point {uint8_t x,y;}; Point point{}; float lift=defaultHeatBedScanLiftMm; void restoreZOffsetScanPoint(Point p){point=p;} Point zOffsetScanPoint(){return point;} float scanStartLiftMm(){return lift;} void setScanStartLiftMm(float v){lift=v;}
+struct Point {uint8_t x,y;}; Point point{}; float lift=ScanSettings::defaultLiftMm; void restoreZOffsetScanPoint(Point p){point=p;} Point zOffsetScanPoint(){return point;} float scanStartLiftMm(){return lift;} void setScanStartLiftMm(float v){lift=v;}
 namespace Drv8711 {
     uint8_t modes[5]={0,0,4,0,0}, currents[5]{};
     uint8_t microstepMode(uint8_t i){return modes[i];}
@@ -148,7 +147,7 @@ namespace AccessoryOutputs {
 // The new binding must neither read nor write the unowned lower bank.
 static void zoneOwnerRoundTrip(){
     using namespace EepromZones;
-    FactoryDefaults defaults(defaultHeatBedScanLiftMm,defaultZOffsetScanIndex);
+    FactoryDefaults defaults(ScanSettings::defaultLiftMm,ZOffsetScanPoint::defaultIndex);
     LiveSettings live;
     const auto untouched=image;
     uint8_t before[Last+1][MaxPayload]={};
