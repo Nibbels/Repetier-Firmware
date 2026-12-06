@@ -99,7 +99,9 @@ def measure(mod,img,name,delta):
     # The actual GCode object uses the checked DWARF field layout.
     command = img.addr(ram_symbol(img,"commandQueue"))
     assert img.sizes[ram_symbol(img,"commandQueue")] == 175
-    entry = img.find("Commands::executeGCode(GCode*)")
+    # The identically prefixed flash-string labels are not callable code.
+    entry = img.symbols["Commands::executeGCode(GCode*)"]
+    assert img.sizes["Commands::executeGCode(GCode*)"] > 0 and entry in img.code
     old_steps = [1000,1000,1000]
     prev_e = remainder = 0.
     total_e = 0
