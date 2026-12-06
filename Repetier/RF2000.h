@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef RF2000_H
-#define RF2000_H
+#pragma once
 
 // RF2000 and RF2000v2 share the configuration below. Select their factory
 // differences here before deriving motion, heater and scan settings.
@@ -356,4 +355,3 @@ if you are printing many very short segments at high speed.*/
 // ##   configuration of the RGB light effects
 // ##########################################################################################
 
-#endif // RF2000_H

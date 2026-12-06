@@ -1,5 +1,4 @@
-#ifndef START_LINE_H
-#define START_LINE_H
+#pragma once
 
 class GCode;
 
@@ -22,4 +21,3 @@ private:
     Phase phase_ = Phase::Idle;
 };
 
-#endif
