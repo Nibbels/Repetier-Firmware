@@ -95,7 +95,9 @@ def main_entry(img):
         prelude,reg=head-2,last[2][0]
         assert int(reg[1:])>=16,last
     else:
-        assert last[:2]==(2,'mov') and code[head-4][:3]==(2,'ldi',(last[2][1],hex(stride))),last
+        assert last[:2]==(2,'mov'),last
+        init=code[head-4][:3]
+        assert init[:2]==(2,'ldi') and init[2][0]==last[2][1] and int(init[2][1],0)==stride,(init,last)
         assert int(last[2][1][1:])>=16,last
         prelude,reg=head-4,last[2][0]
     # The stride crosses calls in the main loop, so it must live in an

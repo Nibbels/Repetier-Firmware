@@ -23,6 +23,15 @@
 #include "UiMenu.h"
 #include "ThermalEmergencyPanel.h"
 
+// Panel input and status-page timing.
+namespace {
+constexpr uint32_t statusPageRedrawMs = 4000;
+constexpr uint8_t keyDebounceMs = 10;
+constexpr int keyFirstRepeatMs = 500;
+constexpr int keyRepeatReductionMs = 50;
+constexpr int keyMinRepeatMs = 50;
+}
+
 bool UIMenuEntry::showEntry() const {
     bool ret = true;
     uint8_t f, f2;
@@ -1207,21 +1216,21 @@ void UIDisplay::slowAction() {
             Printer::allowMovement();
             if (buttonAction == 0) {
                 lastAction = 0;
-            } else if (HAL::timeInMilliseconds() - buttonStart > UI_KEY_BOUNCETIME)
+            } else if (HAL::timeInMilliseconds() - buttonStart > keyDebounceMs)
             {
                 acceptedButtonStart_ = buttonStart;
                 lastAction = buttonAction;
                 executeAction(lastAction);
-                nextRepeat = time + UI_KEY_FIRST_REPEAT;
-                repeatDuration = UI_KEY_FIRST_REPEAT;
+                nextRepeat = time + keyFirstRepeatMs;
+                repeatDuration = keyFirstRepeatMs;
             }
         } else if (lastAction < 1000 && lastAction && !maintenanceOpen()) // Repeatable menu key
         {
             if (static_cast<int32_t>(time - nextRepeat) >= 0) {
                 executeAction(lastAction);
-                repeatDuration -= UI_KEY_REDUCE_REPEAT;
-                if (repeatDuration < UI_KEY_MIN_REPEAT)
-                    repeatDuration = UI_KEY_MIN_REPEAT;
+                repeatDuration -= keyRepeatReductionMs;
+                if (repeatDuration < keyMinRepeatMs)
+                    repeatDuration = keyMinRepeatMs;
                 nextRepeat = time + repeatDuration;
             }
         }
@@ -1241,7 +1250,7 @@ void UIDisplay::slowAction() {
     }
 
     if (menuLevel == 0 && time > 4000) {
-        if (time - lastSwitch > UI_PAGES_DURATION) {
+        if (time - lastSwitch > statusPageRedrawMs) {
             lastSwitch = time;
             refresh = 1;
         } else if (time - lastRefresh >= 1000)
@@ -1277,7 +1286,7 @@ void UIDisplay::fastAction() {
     if (lastButtonAction != nextAction) {
         const millis_t now = HAL::timeInMilliseconds();
         if (jogKeys_.watching())
-            jogKeys_.edge(lastButtonAction, nextAction, now - lastButtonStart, UI_KEY_BOUNCETIME);
+            jogKeys_.edge(lastButtonAction, nextAction, now - lastButtonStart, keyDebounceMs);
         lastButtonStart = now;
         lastButtonAction = nextAction;
     }

@@ -52,6 +52,14 @@ def preprocessing():
                "PRINTER_FLAG0_MANUAL_MOVE_MODE", "PRINTER_FLAG0_LARGE_MACHINE", "PRINTER_FLAG1_ANIMATION",
                "isLargeMachine", "setLargeMachine", "isAnimation", "setAnimation", "toggleAnimation",
                "isManualMoveMode", "setManualMoveMode"}
+    # Owner-private UI and DMS sampling constants must not become macros again.
+    names.update({"statusPageRedrawMs", "keyDebounceMs", "keyFirstRepeatMs",
+                  "keyRepeatReductionMs", "keyMinRepeatMs", "sampleIntervalMs",
+                  "pauseSampleIntervalMs", "pauseSampleCount", "stopSampleIntervalMs", "stopSampleCount"})
+    retired.update({"UI_PAGES_DURATION", "UI_KEY_BOUNCETIME", "UI_KEY_FIRST_REPEAT",
+                    "UI_KEY_REDUCE_REPEAT", "UI_KEY_MIN_REPEAT", "SENSIBLE_PRESSURE_INTERVAL",
+                    "EMERGENCY_PAUSE_INTERVAL", "EMERGENCY_PAUSE_CHECKS",
+                    "EMERGENCY_STOP_INTERVAL", "EMERGENCY_STOP_CHECKS"})
     for path in sorted(FW.rglob("*")):
         if path.suffix not in (".h", ".hpp", ".cpp", ".c", ".S", ".ino", ".inc"):
             continue

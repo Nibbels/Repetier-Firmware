@@ -229,9 +229,17 @@ def main():
         rejected=0
         for framed in (False,True):
             img,init,prelude,head,back=image(framed)
-            _,_,crt,frame_end,reg,uses=main_entry(img)
+            expected=main_entry(img)
+            _,_,crt,frame_end,reg,uses=expected
             c=mod.CPU(img)
             assert enter_main_frame(c,frame_end,crt)==0x21fc-5*framed
+            # Actual avr-objdump prints 0x2E (uppercase hex digits). The
+            # proof must check the immediate's value, not its spelling.
+            original=img.code[prelude]
+            for spelling in ('0x2E','0x2e','46'):
+                img.code[prelude]=(2,'ldi',(original[2][0],spelling),'')
+                assert main_entry(img)==expected
+            img.code[prelude]=original
             bad=[(prelude,(2,'ldi',('r24' if framed else reg,'0x2d'),'')),
                  (init,(2,'rjmp',(f'.+{head-init-2}',),'')),
                  (uses[0]-4,(4,'lds',('r16','0x055d'),'')),
@@ -239,6 +247,7 @@ def main():
                  (back-2,(2,'movw',('r14' if framed else 'r16','r20'),'')),
                  (0x100,(2,'push',('r27',),''))]
             if framed:
+                bad.append((prelude,(2,'ldi',('r25','0x2E'),'')))
                 bad.append((init,(2,'rjmp',('.+2',),'')))
                 bad.append((0x104,(2,'rcall',('.+2',),'')))
             for pc,instruction in bad:
