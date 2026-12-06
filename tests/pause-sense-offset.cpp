@@ -418,10 +418,7 @@ bool READ(int pin) {
     return motor < 200000;
 }
 
-template<class T, class A, class B>
-T constrain(T value, A low, B high) {
-    return value < low ? low : value > high ? high : value;
-}
+#include "RMathBounds.h"
 
 namespace RMath {
 float sqr(float value) { return value * value; }

@@ -37,9 +37,7 @@ harness = r'''
 #define pgm_read_byte(p) (*(p))
 #include "defs.inc"
 #include "PidPower.h"
-template<class T, class L, class H> T constrain(T v,L lo,H hi) {
-    return v < lo ? lo : v > hi ? hi : v;
-}
+#include "RMathBounds.h"
 constexpr uint8_t NUM_TEMPERATURE_LOOPS = NUM_EXTRUDER + 1;
 enum Event { Invalidate, Refresh, Store };
 std::vector<Event> events;
