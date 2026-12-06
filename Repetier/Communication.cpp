@@ -19,7 +19,7 @@
 #include "DecimalDigits.h"
 
 #ifndef FIRMWARE_URL
-#define FIRMWARE_URL "https://github.com/RF1000community/Repetier-Firmware"
+#define FIRMWARE_URL "https://github.com/Nibbels/Repetier-Firmware"
 #endif // FIRMWARE_URL
 
 #ifndef MACHINE_TYPE
