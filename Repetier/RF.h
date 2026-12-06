@@ -245,7 +245,6 @@ constexpr int32_t maxManualZOffsetMicrometers = 10000;
 // Factory scan span plus coordinate headers and both edge-padding cells.
 #define COMPENSATION_MESH_MAX_X long((X_MAX_LENGTH_PRINT - heatBedScanXStartMm - heatBedScanXEndMm) / heatBedScanStepMm + 4)
 #define COMPENSATION_MESH_MAX_Y long((Y_MAX_LENGTH - heatBedScanYStartMm - heatBedScanYEndMm) / heatBedScanStepMm + 4)
-#define COMPENSATION_MESH_SIZE long(COMPENSATION_MESH_MAX_X * COMPENSATION_MESH_MAX_Y * 2 + EEPROM_OFFSET_MESH_START) // [bytes]
 
 
 float scanStartLiftMm();

@@ -21,8 +21,7 @@
 
 namespace {
 using millis_t = uint32_t;
-enum { EEPROM_FORMAT = 42, COMPENSATION_MESH_MAX_X = 10, COMPENSATION_MESH_MAX_Y = 10 };
-enum { EEPROM_SECTOR_SIZE = 4096 };
+enum { COMPENSATION_MESH_MAX_X = 10, COMPENSATION_MESH_MAX_Y = 10 };
 template<class T>
 T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, minimum), maximum); }
 
@@ -312,11 +311,11 @@ long getZMeshDepth_CurrentXY() {
 bool WorkingBedMesh::selectSlot(char slot) { slot_ = slot; return true; }
 uint8_t activeBedMeshSlot() { return workingMesh.activeSlot(); }
 bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
-    assert(address == EEPROM_SECTOR_SIZE);
+    assert(address == BedMesh::Storage::sectorSize);
     ++loaded;
     if (!meshAvailable) return false;
     if (storedMesh.available()) { *this = storedMesh; return true; }
-    cells_[0][0] = EEPROM_FORMAT;
+    cells_[0][0] = BedMesh::Storage::formatVersion;
     for (unsigned x = 1; x <= fixtureLast; ++x) {
         recordScanColumn(x, x == 1 ? 0 : x == fixtureLast ? 100 : tinyFixture ? 40 : x * 10);
         for (unsigned y = 1; y <= fixtureLast; ++y)
@@ -327,7 +326,7 @@ bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
     return true;
 }
 bool WorkingBedMesh::saveSector(unsigned int address) {
-    assert(address == EEPROM_SECTOR_SIZE && homedXY == 1 && Printer::zMotion.scanSteps() == 0);
+    assert(address == BedMesh::Storage::sectorSize && homedXY == 1 && Printer::zMotion.scanSteps() == 0);
     ++saveAttempts;
     if (thermalDuringSave) {
         Printer::printJob.locked = Printer::printJob.blocked = true;

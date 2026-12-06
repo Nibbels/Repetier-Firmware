@@ -16,11 +16,15 @@ jobs:
           git rev-parse HEAD
           git grep -n -E '\b(EEPROM_DELAY|EEPROM_OFFSET_SECTOR_FORMAT|EEPROM_OFFSET_DIMENSION_X|EEPROM_OFFSET_DIMENSION_Y|EEPROM_OFFSET_MESH_START|EEPROM_SECTOR_SIZE|EEPROM_MAX_HEAT_BED_SECTORS|EEPROM_OFFSET_HEADER_FORMAT|EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH|EEPROM_FORMAT)\b' -- Repetier tests tools research || true
           git grep -n -E '\b(firstStatusCheckMs|statusPollMs|maximumProbeTriggerDelayMs|conversionTimeoutMs|retryDelayMs|controlMaxAgeMs|displayMaxAgeMs|stepperEnableDelayMs|millis_t)\b' -- Repetier/StrainGauge.cpp Repetier/TemperatureReading.h Repetier/TemperatureControl.cpp Repetier/HAL.cpp Repetier/HAL.h tests tools | grep -E 'constexpr|uint16_t maxAgeMs|#define|typedef|firstStatusCheckMs|statusPollMs|maximumProbeTriggerDelayMs|conversionTimeoutMs|retryDelayMs|controlMaxAgeMs|displayMaxAgeMs|stepperEnableDelayMs' || true
-      - uses: actions/download-artifact@v4
-        with:
-          name: firmware-evidence-ba28dac1f1fbeb76ecb0e413a89194fd7f4b1423
-          run-id: 47701183444
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/reference
-      - name: Exact linked initialized SRAM object inventory
-        run: python3 tools/task0032/linked-sram-inventory.py "$RUNNER_TEMP/reference" ba28dac1f1fbeb76ecb0e413a89194fd7f4b1423
+      - name: Review immutable scan policy fields and board type layout consumers
+        run: |
+          git grep -n -E '\b(TYPE_EEPROM_OFFSET_HEADER_FORMAT|TYPE_EEPROM_OFFSET_BOARD_TYPE|TYPE_EEPROM_FORMAT|COMPENSATION_MESH_SIZE)\b' -- Repetier tests tools research || true
+          git grep -n -E '\b(fastStepDelayMs|slowStepDelayMs|idleDelayMs|contactPressureDelta|retryPressureDelta|idlePressureMin|idlePressureMax|pressureReadCount|pressureReadDelayMs|pressureTolerance)\b' -- Repetier tests tools research | grep -E '\b(fastStepDelayMs|slowStepDelayMs|idleDelayMs|contactPressureDelta|retryPressureDelta|idlePressureMin|idlePressureMax|pressureReadCount|pressureReadDelayMs|pressureTolerance)\s*=' || true
+          git grep -n -E '\btempController\s*(\[[^]]*\])?\s*=' -- Repetier || true
+      - name: Targeted actual-source host regressions
+        run: |
+          set -o pipefail
+          for test in bed-mesh task0032-mesh-calibration heat-bed-scan z-offset-scan z-offset-uniform ui-workflows scan-settings-parameters task0041-constants; do
+            echo "=== $test ==="
+            python3 "tests/$test.py" || exit 1
+          done

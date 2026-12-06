@@ -18,8 +18,7 @@ using millis_t = uint32_t;
 #include "scan-traverse-plant.h"
 
 namespace {
-enum { EEPROM_FORMAT = 42, COMPENSATION_MESH_MAX_X = 12, COMPENSATION_MESH_MAX_Y = 12 };
-enum { EEPROM_SECTOR_SIZE = 1536 };
+enum { COMPENSATION_MESH_MAX_X = 12, COMPENSATION_MESH_MAX_Y = 12 };
 template<class T>
 T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, minimum), maximum); }
 
@@ -385,11 +384,11 @@ char WorkingBedMesh::prepareGrid() {
     meshPrepared = !invalidGrid;
     finalNoiseStart = pressureReads;
     if (meshPrepared)
-        cells_[0][0] = EEPROM_FORMAT;
+        cells_[0][0] = BedMesh::Storage::formatVersion;
     return invalidGrid ? -1 : 0;
 }
 bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
-    assert(address == EEPROM_SECTOR_SIZE * 2);
+    assert(address == BedMesh::Storage::sectorSize * 2);
     ++loaded;
     if (!storedMesh.available()) {
         clearWorking();
@@ -399,7 +398,7 @@ bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
     return true;
 }
 bool WorkingBedMesh::saveSector(unsigned int address) {
-    assert(meshPrepared && address == EEPROM_SECTOR_SIZE * 2 && disabled == 1 && homedZ >= 2);
+    assert(meshPrepared && address == BedMesh::Storage::sectorSize * 2 && disabled == 1 && homedZ >= 2);
     ++saveAttempts;
     if (thermalDuringSave) {
         Printer::printJob.locked = Printer::printJob.blocked = true;

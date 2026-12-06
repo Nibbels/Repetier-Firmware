@@ -149,7 +149,7 @@ char WorkingBedMesh::prepareGrid() {
     }
     // determine the minimal distance between extruder and heat bed
     updateExtents();
-    cells_[0][0] = EEPROM_FORMAT;
+    cells_[0][0] = BedMesh::Storage::formatVersion;
 
     return 0;
 }

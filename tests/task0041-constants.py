@@ -39,7 +39,11 @@ def preprocessing():
         names.update(re.findall(r"^constexpr int ((?:FLAG_|PRINTER_FLAG|FOR_)\w+) = \w+;", read(header), re.M))
     aliases, conditionals, stringized = {}, [], []
     retired = {"UI_TEXT_EXTRUDER1_ADD", "UI_TEXT_EXTRUDER1_REMOVED", "HEAT_BED_SCAN_DOWN_FAST_MM",
-               "XYZ_STEPPER_HIGH_DELAY", "XYZ_STEPPER_LOW_DELAY", "heatBedScanMinStepMm"}
+               "XYZ_STEPPER_HIGH_DELAY", "XYZ_STEPPER_LOW_DELAY", "heatBedScanMinStepMm", "EEPROM_DELAY",
+               "EEPROM_OFFSET_SECTOR_FORMAT", "EEPROM_OFFSET_DIMENSION_X", "EEPROM_OFFSET_DIMENSION_Y",
+               "EEPROM_OFFSET_MESH_START", "EEPROM_SECTOR_SIZE", "EEPROM_MAX_HEAT_BED_SECTORS",
+               "EEPROM_OFFSET_HEADER_FORMAT", "EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH", "EEPROM_FORMAT",
+               "COMPENSATION_MESH_SIZE"}
     for path in sorted(FW.rglob("*")):
         if path.suffix not in (".h", ".hpp", ".cpp", ".c", ".S", ".ino", ".inc"):
             continue
