@@ -47,7 +47,7 @@ void Calibration::refreshScanGeometry() {
 
     const float zStepsPerMm = Printer::stepsPerMm(Z_AXIS);
     scanSettings.fastApproachSteps = fastApproachStepsAt(zStepsPerMm);
-    scanSettings.fastRetreatSteps = short(zStepsPerMm * HEAT_BED_SCAN_DOWN_FAST_MM);
+    scanSettings.fastRetreatSteps = short(zStepsPerMm * heatBedScanDownFastMm);
     scanSettings.slowRetreatSteps = short(zStepsPerMm * heatBedScanDownSlowMm);
     // The calibrated overtravel can exceed INT16_MAX. The probe also limits
     // contact coordinates to the signed mesh domain before approaching.

@@ -30,10 +30,10 @@
 #define DEVICE_TYPE_RF2000 14
 #define DEVICE_TYPE_RF2000v2 15
 
-#define X_AXIS 0
-#define Y_AXIS 1
-#define Z_AXIS 2
-#define E_AXIS 3
+constexpr int X_AXIS = 0;
+constexpr int Y_AXIS = 1;
+constexpr int Z_AXIS = 2;
+constexpr int E_AXIS = 3;
 
 constexpr unsigned fixedZMicrosteps = 16;
 

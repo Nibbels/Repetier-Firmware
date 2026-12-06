@@ -43,7 +43,7 @@
 #define HEATED_BED_PID_PGAIN 34.0
 #define HEATED_BED_PID_IGAIN 0.015
 #define HEATED_BED_PID_DGAIN 110.0
-#define HEAT_BED_SCAN_DOWN_FAST_MM 0.2f
+constexpr float heatBedScanDownFastMm = 0.2f;
 
 // Part fan frequency divisor and raw PWM range (1–255)
 #define PART_FAN_DEFAULT_PWM_SPEED_DIVISOR 7
@@ -72,7 +72,7 @@
 #define HEATED_BED_PID_PGAIN 53.74
 #define HEATED_BED_PID_IGAIN 7.48
 #define HEATED_BED_PID_DGAIN 96.52
-#define HEAT_BED_SCAN_DOWN_FAST_MM 0.1f
+constexpr float heatBedScanDownFastMm = 0.1f;
 
 // Part fan frequency divisor and raw PWM range (1–255)
 #define PART_FAN_DEFAULT_PWM_SPEED_DIVISOR 3
