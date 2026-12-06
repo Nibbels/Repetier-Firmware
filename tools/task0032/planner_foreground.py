@@ -66,17 +66,21 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
  for i,v in enumerate(LENGTHS[img.board]):fput(c,'Printer::axisLengthMM_',v,i)
  fput(c,'Printer::maxXYJerk_',13.)
  fput(c,'Printer::maxZJerk_',.3)
- # This isolated reference execution exposes the mandatory default-Z-jerk normalization.
- # Its printed warning is retained here; it is not silently discarded from a running chronology.
+ # Execute the real derived-parameter update on a separate reference.
+ # Unified distance/energy treats jerk as a configured ceiling, not a
+ # minimum speed. It must leave the exact binary32 values unchanged
+ # and publish no old normalization warning or other serial output.
  reference=mod.CPU(img);reference.mem=c.mem[:]
  normalized=run_call(reference,'Printer::updateDerivedParameter()')
  normalized['tx']=tx_state(reference)
  normalized['defaultJerks']=[13.,struct.unpack('<f',struct.pack('<f',.3))[0]]
  normalized['effectiveJerks']=[fget(reference,'Printer::maxXYJerk_'),fget(reference,'Printer::maxZJerk_')]
- assert normalized['tx']['failed']==0
- assert bytes.fromhex(normalized['tx']['payloadHex']).startswith(b'Z jerk was too low, setting to ')
- # The measured warm state is after that established normalization; rerunning the real
- # initializer is idempotent and produces no TX publication or unsupported peripheral I/O.
+ normalized['policy']='configured-jerk-ceiling-no-normalization'
+ assert normalized['effectiveJerks']==normalized['defaultJerks'],normalized
+ assert normalized['tx']==initial_tx,normalized
+ assert all(int(x['address'],16) in (0x5d,0x5e,0x5f) for x in normalized['mmioWrites']),normalized
+ # The measured warm state uses the same configured values; rerunning
+ # the actual initializer must remain idempotent and silent.
  for name,value in zip(('Printer::maxXYJerk_','Printer::maxZJerk_'),normalized['effectiveJerks']):fput(c,name,value)
  derived=run_call(c,'Printer::updateDerivedParameter()')
  assert tx_state(c)==initial_tx
