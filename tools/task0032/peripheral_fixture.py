@@ -234,6 +234,12 @@ class WarmPeripherals:
         assert vector in (22, 23) and self.current is None
         self.current = dict(vector=vector, start=now, due=self.t0.pending[VECTOR_BIT[vector]],
                             clockBefore=(self.get('elapsedMs', 4), self.get('remainder')))
+        # A later publication of the tied channel must copy the previous
+        # batch's start, not a value read back from the destination itself.
+        self.batch_start_before_pwm = None
+        if vector==22 and not self.foreground and any(
+                'sampleStampPublished' in tie for tie in self.timer_read_ties):
+            self.batch_start_before_pwm = self.c.symget(ram_symbol(self.c.img,'heaterBatchStart'),2)
 
     def finish(self, vector, now):
         self.advance(now)
@@ -296,12 +302,20 @@ class WarmPeripherals:
                     if row['start'] <= tie['firstCycle'] < now:
                         assert self.c.symget(ram_symbol(self.c.img,'heaterBatchStart'),2)==tie['selected']
                         tie['batchIsrStart'],tie['batchIsrReturn']=row['start'],now
-                    elif 'batchIsrReturn' in tie and 'sampleStampPublished' not in tie:
+                    elif 'batchIsrReturn' in tie:
                         reads=self.adc.reads
                         if reads and len(reads)%32==0 and row['start'] <= reads[-1]['highCycle'] < now:
                             channel=self.channels.index(reads[-1]['channel'])
-                            assert self.c.symget(ram_symbol(self.c.img,'heaterSampleStamp'),2,2*channel)==tie['selected']
-                            tie['sampleStampPublished']=now
+                            stamp=self.c.symget(ram_symbol(self.c.img,'heaterSampleStamp'),2,2*channel)
+                            if 'sampleStampPublished' not in tie:
+                                assert stamp==tie['selected']
+                                tie.update(sampleStampPublished=now,sampleStampIndex=channel)
+                            elif channel==tie['sampleStampIndex']:
+                                expected=self.batch_start_before_pwm
+                                assert expected is not None and expected!=tie['selected']
+                                assert stamp==expected, ('replacement ADC timestamp',channel,stamp,expected)
+                                tie['sampleStampReplacement']=dict(adcHighCycle=reads[-1]['highCycle'],
+                                    isrReturn=now,stamp=expected)
         else:
             ms, fraction = row['clockBefore']
             assert self.get('elapsedMs', 4) == (ms + 1 + (fraction + 3 >= 125)) & 0xffffffff
@@ -476,19 +490,33 @@ class WarmPeripherals:
                 if tie['batchIsrStart'] <= b['highCycle'] < tie['firstCycle'])
             # publishHeaterSample timestamps the next batch from the start
             # of its conversion window. Confirm the receiving channel from
-            # the observed ADC input, and that no later batch replaced it.
+            # the observed ADC input and the actual publication at ISR return.
             following=batches[i+1]
             assert tie['batchIsrReturn'] < following['highCycle'] < tie['sampleStampPublished']
-            assert not any(b['channel']==following['channel'] for b in batches[i+2:])
             channel=self.channels.index(following['channel'])
+            assert tie['sampleStampIndex']==channel
             name=ram_symbol(self.c.img,'heaterSampleStamp')
             assert self.c.img.sizes[name]==2*len(self.channels)
             addr=self.c.img.addr(name)+2*channel
-            assert self.c.get(addr,2)==tie['selected']
-            tie.update(sampleStampIndex=channel,sampleStampAddress=hex(addr),nextBatchAdcHigh=following['highCycle'])
-            # Only this independently checked word is replaced in the
-            # comparison copy. Each original final state retains its hash.
-            state[addr-0x200:addr-0x200+2]=tie['beforeClock'].to_bytes(2,'little')
+            tie.update(sampleStampAddress=hex(addr),nextBatchAdcHigh=following['highCycle'])
+            later=[b for b in batches[i+2:] if b['channel']==following['channel']]
+            if later:
+                # The original tied value was checked at its publication.
+                # Require the actual final replacement, independently
+                # checked against the batch start at the last publication.
+                # No byte of the final CPU/SRAM is normalized in this case.
+                assert 'sampleStampReplacement' in tie, 'missing ADC stamp replacement witness'
+                replacement=tie['sampleStampReplacement']
+                assert replacement['stamp']!=tie['selected']
+                assert tie['sampleStampPublished'] < later[-1]['highCycle'] < replacement['isrReturn']
+                assert replacement['adcHighCycle']==later[-1]['highCycle']
+                assert self.c.get(addr,2)==replacement['stamp']
+            else:
+                assert 'sampleStampReplacement' not in tie
+                assert self.c.get(addr,2)==tie['selected']
+                # Only this independently checked word is replaced in the
+                # comparison copy. Each original final state retains its hash.
+                state[addr-0x200:addr-0x200+2]=tie['beforeClock'].to_bytes(2,'little')
         return hashlib.sha256(state).hexdigest()
 
     def report(self, now):

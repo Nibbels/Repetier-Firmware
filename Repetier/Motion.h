@@ -126,11 +126,6 @@ private:
         uint32_t accelerationPrim;
     };
 
-    // Guarded time-domain execution needs these lengths after planning.
-    struct GuardedRamp {
-        uint32_t accelSteps;
-        uint32_t decelSteps;
-    };
     // Common prepared fields read by Timer1.
     struct StepProfile {
         uint32_t fAcceleration; ///< Scaled acceleration for HAL::ComputeV.
@@ -144,13 +139,12 @@ private:
     static_assert(sizeof(StepProfile)==12, "Compact active step profile");
 #endif
 
-    // Queued moves retain lookahead. The direct owner publishes either
-    // the distance-domain limits or the fitted time-domain ramp lengths.
+    // Queued moves retain lookahead. Direct moves publish distance-domain
+    // limits; fixed-rate scans only publish the prepared plateau period.
     static_assert(sizeof(PreparedDirectProfile::Limits)<=sizeof(LookaheadData), "Direct profile must not enlarge queue slots");
     union {
         LookaheadData lookahead;
         PreparedDirectProfile::Limits directProfile;
-        GuardedRamp guardedRamp;
     };
     StepProfile stepProfile;
 

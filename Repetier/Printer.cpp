@@ -121,34 +121,8 @@ void Printer::updateDerivedParameter() {
         maxTravelAccelerationStepsPerSquareSecond_[axis] = uint32_t(maxTravelAccelerationMMPerSquareSecond_[axis] * axisStepsPerMM_[axis]);
     }
 
-    // 07 11 2017 https://github.com/repetier/Repetier-Firmware/commit/e76875ec2d04bd0dbfdd9a157270ee03f4731d5f#diff-dbe11559ff43e09563388a4968911e40L1973
-    // For numeric stability we need to start accelerations at a minimum speed and hence ensure that the
-    // jerk is at least 2 * minimum speed.
-
-    // For xy moves the minimum speed is multiplied with 1.41 to enforce the condition also for diagonals since the
-    // driving axis is the problematic speed.
-
-    float accel;
-    accel = RMath::max(maxAccelerationMMPerSquareSecond_[X_AXIS], maxTravelAccelerationMMPerSquareSecond_[X_AXIS]);
-
-    float minimumSpeed = 1.41 * accel * sqrt(2.0f / (axisStepsPerMM_[X_AXIS] * accel));
-    accel = RMath::max(maxAccelerationMMPerSquareSecond_[Y_AXIS], maxTravelAccelerationMMPerSquareSecond_[Y_AXIS]);
-    float minimumSpeed2 = 1.41 * accel * sqrt(2.0f / (axisStepsPerMM_[Y_AXIS] * accel));
-    if (minimumSpeed2 > minimumSpeed) {
-        minimumSpeed = minimumSpeed2;
-    }
-
-    if (maxXYJerk_ < 2 * minimumSpeed) { // Enforce minimum start speed if target is faster and jerk too low
-        maxXYJerk_ = 2 * minimumSpeed;
-        Com::printFLN(PSTR("XY jerk was too low, setting to "), maxXYJerk_);
-    }
-
-    accel = RMath::max(maxAccelerationMMPerSquareSecond_[Z_AXIS], maxTravelAccelerationMMPerSquareSecond_[Z_AXIS]);
-    float minimumZSpeed = 0.5 * accel * sqrt(2.0f / (axisStepsPerMM_[Z_AXIS] * accel));
-    if (maxZJerk_ < 2 * minimumZSpeed) {
-        maxZJerk_ = 2 * minimumZSpeed;
-        Com::printFLN(PSTR("Z jerk was too low, setting to "), maxZJerk_);
-    }
+    // Jerk is the configured maximum velocity jump, not a required
+    // minimum start rate. All accelerated motion uses distance/energy.
 } // updateDerivedParameter
 
 /** \brief Stop heater and stepper motors. Disable power,if possible. */
@@ -397,7 +371,7 @@ bool Printer::queueInternalAxisMove(uint8_t axis, float value, float feedrateMmM
 
 /** Move to machine coordinates, retaining the correction on omitted axes. */
 void Printer::queueFloatCoordinates(float x, float y, float z, float e, float feedrate) {
-    if (!PrintLine::waitForXFreeLines(1)) return;
+    if (!PrintLine::waitForXFreeLines(1) || startLine.skipRequested()) return;
     MoveTarget draft=moveTarget;
     uint8_t clearWobbleAxes=0;
     if (x != IGNORE_COORDINATE) { draft.setMachineMM(X_AXIS,x); clearWobbleAxes|=1; }
@@ -873,7 +847,7 @@ void Printer::showConfiguration() {
     Com::config(PSTR("HeatedBed:"), 1);
     Com::config(PSTR("Fan:"), true);
     Com::config(PSTR("Fan2:0"));
-    Com::config(PSTR("LCD:"), 0);
+    Com::config(PSTR("LCD:"), 1); // All supported boards have a local display (M117).
     Com::config(PSTR("SoftwarePowerSwitch:"), 0);
     Com::config(PSTR("XHomeDir:"), -1);
     Com::config(PSTR("YHomeDir:"), -1);
@@ -885,7 +859,7 @@ void Printer::showConfiguration() {
 
     Com::config(PSTR("SupportG10G11:"), 0);
     Com::config(PSTR("SupportLocalFilamentchange:"), 0);
-    Com::config(PSTR("CaseLights:"), 0);
+    Com::config(PSTR("CaseLights:"), Lighting::available()); // Same output ownership as M355.
     Com::config(PSTR("EEPROM:"), 1);
     Com::config(PSTR("PrintlineCache:"), MoveQueue::capacity);
     Com::config(PSTR("JerkXY:"), Printer::xyJerkLimit());
@@ -909,7 +883,7 @@ void Printer::showConfiguration() {
     Com::config(PSTR("ZTravelAccel:"), Printer::travelAcceleration(Z_AXIS));
     Com::config(PSTR("PrinterType:Cartesian"));
 
-    Com::config(PSTR("MaxBedTemp:"), HEATED_BED_MAX_TEMP);
+    Com::config(PSTR("MaxBedTemp:"), static_cast<uint32_t>(heatedBedController.maximumTargetC()));
     for (fast8_t i = 0; i < NUM_EXTRUDER; i++) {
         START_EXTRUDER_CONFIG(i)
         Com::printFLN(PSTR("Jerk:"), extruder[i].maxEJerk);
@@ -922,14 +896,4 @@ void Printer::showConfiguration() {
         START_EXTRUDER_CONFIG(i)
         Com::printFLN(PSTR("MaxTemp:"), static_cast<uint32_t>(extruder[i].tempControl.heaterCutoffC));
     }
-}
-
-bool Printer::checkPlayKey(void) {
-    if (pause.allowsQueueAdvance()) {
-        const int16_t activeKeys = uid.ui_check_keys();
-        if (activeKeys == UI_ACTION_RF_CONTINUE) {
-            return true;
-        }
-    }
-    return false;
 }

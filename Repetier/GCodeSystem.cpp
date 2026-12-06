@@ -65,7 +65,8 @@ void setPanelMessage(GCode* com) {
 }
 
 void reportEndstops() {
-    Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume);
+    if (!Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))
+        return; // A canceled wait must not publish a settled endstop report.
 
     Com::printF(Com::tXMinColon);
     Com::printF(Printer::isXMinEndstopHit() ? Com::tHSpace : Com::tLSpace);

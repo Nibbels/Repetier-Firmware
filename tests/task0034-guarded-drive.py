@@ -24,12 +24,12 @@ with TemporaryDirectory(prefix="rfx-guarded-") as directory:
         motion[motion.index("GuardedMoveResult PrintLine::runScanMove("):motion.index("void PrintLine::prepareDirectMove(")] + "\n" +
         motion[motion.index("void PrintLine::stopDirectMove("):motion.index("/** \\brief Check if move is new.")],
         encoding="utf-8")
-    for model in ("RF1000", "RF2000", "RF2000v2"):
+    for model in ("RF1000", "RF2000", "RF2000v2", "RF2000-X44"):
         executable = build / model
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
                         "-Wall", "-Wextra", "-Werror",
                         "-I", str(firmware), "-I", str(build),
-                        "-DMOTHERBOARD=DEVICE_TYPE_" + model,
+                        "-DMOTHERBOARD=DEVICE_TYPE_" + model.split("-")[0],
                         str(tests / "task0034-guarded-drive.cpp"), "-o", str(executable)], check=True)
         subprocess.run([str(executable)], check=True)
         print(model + " guarded drive replay passed", flush=True)

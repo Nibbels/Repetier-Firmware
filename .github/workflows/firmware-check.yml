@@ -87,7 +87,14 @@ jobs:
           "$RUNNER_TEMP/queued-energy-replay" | tee "$out/queued-energy-replay.log"
           g++ -std=c++11 -O2 -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all tools/task0032/integer-root-invariant-replay.cpp -o "$RUNNER_TEMP/integer-root-invariant-replay"
           "$RUNNER_TEMP/integer-root-invariant-replay" | tee "$out/integer-root-invariant-replay.log"
-          python3 tools/task0032/queued-period-replay.py --source Repetier | tee "$out/queued-period-replay.log"
+          # The old elapsed-time guarded executor no longer exists. These
+          # actual-source regressions are mandatory auto-discovered host tests
+          # from Verify event candidate, not checks of archived ramp code.
+          grep -Fx '65536 exact shared distance-energy period values PASS' "$RUNNER_TEMP/firmware-evidence/host/energy-period-exact.txt"
+          test "$(grep -c 'completed direct slot Advance publications; DigitFlow and suspended queue isolation PASS' "$RUNNER_TEMP/firmware-evidence/host/task0034-guarded-drive.txt")" -eq 4
+          for board in RF1000 RF2000 RF2000v2 RF2000-X44; do
+            grep -Fx "$board guarded drive replay passed" "$RUNNER_TEMP/firmware-evidence/host/task0034-guarded-drive.txt"
+          done
           python3 tools/task0032/advance-potential-replay.py --source Repetier | tee "$out/advance-potential-replay.log"
           python3 tools/task0032/packing-domain-replay.py --source Repetier | tee "$out/packing-domain-replay.log"
           python3 tools/task0032/current-direct-energy-replay.py --source Repetier --candidate Repetier --out "$out/direct-energy-host" | tee "$out/direct-energy-host.log"

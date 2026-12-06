@@ -89,11 +89,14 @@ def one_reset_case(mod, img, old_equality, old_ocr, *, anchor_only=False):
 
     def observe(address, value):
         if address in (0x47, 0x35, 0x6e) and clock.peripheral_active is None:
-            writes.append(dict(cycle=clock.now(), pc=hex(clock.instruction_pc),
-                               address=hex(address), value=value,
-                               counter=hardware.t0.counter_at(clock.now()), oldOcr=hardware.t0.ocr[0],
-                               pending=cpu.symget(OUTPUT, 2, signed=True),
-                               remaining=cpu.symget(OUTPUT, 4, 9), inE=clock.active is not None))
+            row = dict(cycle=clock.now(), pc=hex(clock.instruction_pc),
+                       address=hex(address), value=value,
+                       counter=hardware.t0.counter_at(clock.now()), oldOcr=hardware.t0.ocr[0],
+                       pending=cpu.symget(OUTPUT, 2, signed=True),
+                       remaining=cpu.symget(OUTPUT, 4, 9), inE=clock.active is not None)
+            if clock.sample is not None and (address == 0x47 or address == 0x6e and value & 2):
+                row.update(sampleCycle=clock.sample[0], sampleCounter=clock.sample[1])
+            writes.append(row)
         return write(address, value)
 
     cpu.write = observe
@@ -149,6 +152,7 @@ def replay_reset_start(mod, img):
     # not edit live MMIO or search for a passing pulse spacing.
     anchor = one_reset_case(mod, img, 'cancel-old-match', 237, anchor_only=True)
     cases = []
+    equality = set()
     for distance in (0, 1):
         old_ocr = (anchor['counter'] + distance) & 255
         pair = [one_reset_case(mod, img, mode, old_ocr)
@@ -169,10 +173,25 @@ def replay_reset_start(mod, img):
             phase = row['phase']
             expected = ((anchor['cycle'] + phase)//64 + distance + 1)*64 - phase
             first = row['eServices'][0]
-            assert first['due'] == expected and first['start'] >= expected
-            assert first['pending'] == 2 and first['rise'] is None
+            assert first['due'] == expected and first['start'] >= max(expected,enable['cycle'])
+            # Keep the actual sampled read anchor from main. The prior
+            # startline witness additionally checks the full wake chronology
+            # and independently sums publications before the first service.
+            assert (enable['sampleCycle'],enable['sampleCounter'])==(anchor['cycle'],anchor['counter'])
+            assert not enable['inE']
+            clear,=[w for w in row['writes'] if w['address']=='0x35' and w['value']&2 and w['cycle']<enable['cycle']]
+            assert clear['cycle'] < anchor['cycle'] <= enable['cycle'] < anchor['cycle']+64
+            assert first['pending']==sum(delta for stamp,delta in row['publications'] if stamp<first['start'])
+            assert first['pending']>0 and first['rise'] is None and first['fall'] is None
+            arm=next(w for w in row['writes'] if w['address']=='0x47' and w['cycle']>enable['cycle'])
+            assert first['start']<=arm['sampleCycle']<=arm['cycle']<first['end']
+            assert arm['remaining']==0 and arm['inE']
+            assert arm['value']==(arm['sampleCounter']+row['intervalTicks']+1)%256
+            if enable['counter']==row['oldOcr']:
+                equality.add(row['mode'])
             row['oldTargetDistanceTicks'] = distance
         cancel, retain = pair
         assert all(cancel[key] == retain[key] for key in cancel if key != 'mode')
         cases.extend(pair)
+    assert equality=={'cancel-old-match','retain-old-match'}, cases
     return cases

@@ -10,7 +10,7 @@ import re
 import networkx as nx
 
 
-def witnesses(dump, ins, labels, name, target):
+def witnesses(dump, ins, labels, name, target, unified_energy=False):
     cuts = {}
     def op(pc): return ins[pc][1]
     def arg(pc): return ins[pc][2].split(';')[0].strip()
@@ -143,10 +143,32 @@ def witnesses(dump, ins, labels, name, target):
         assert counter not in (lo,hi) and op(d-2)=='ldi' and arg(d-2)==counter+', 0x06'
         assert all(name(x).startswith('RampArithmetic::gain(') for x in range(d-2,pc+2,2))
         shifts.append((pc,d,counter))
-    assert len(shifts)==1,shifts
-    a,d,counter=shifts[0]
-    add(a,d,'gainShift6',5,2,entry=hex(d-2),body=[hex(x) for x in range(d,a+2,2)],
-        counter=counter,increment=hex(d+4))
+    if unified_energy:
+        assert not shifts and not any(n.startswith(('StepExecutor::nextStepSpeed(',
+            'RampArithmetic::gain(')) for n in labels), 'retired elapsed-time ramp still linked'
+    else:
+        assert len(shifts)==1,shifts
+        a,d,counter=shifts[0]
+        add(a,d,'gainShift6',5,2,entry=hex(d-2),body=[hex(x) for x in range(d,a+2,2)],
+            counter=counter,increment=hex(d+4))
+    # New reciprocal interpolation forms its table index with three
+    # compiler-generated fixed 16-bit shifts. Each counter is loaded
+    # immediately before the loop and the linked body writes it only at DEC.
+    if unified_energy:
+        period_shifts=[]
+        for pc in ins:
+            if not name(pc).startswith('queuedEnergyPeriod(') or op(pc)!='brne':continue
+            d=dest(pc)
+            if pc-d!=6 or [ins.get(d+2*k,(0,'',''))[1] for k in range(4)]!=['asr','ror','dec','brne']:continue
+            hi,lo,counter=arg(d),arg(d+2),arg(d+4)
+            assert int(hi[1:])==int(lo[1:])+1 and counter not in (lo,hi)
+            assert op(d-2)=='ldi' and arg(d-2).split(', ')[0]==counter
+            count=int(arg(d-2).split(', ')[1],16)
+            assert count in (3,5,6)
+            assert all(name(x).startswith('queuedEnergyPeriod(') for x in range(d-2,pc+2,2))
+            add(pc,d,'periodIndexShift',count-1,2,entry=hex(d-2),body=[hex(x) for x in range(d,pc+2,2)],counter=counter,increment=hex(d+4),shiftCount=count)
+            period_shifts.append(count)
+        assert sorted(period_shifts)==[3,5,6],period_shifts
     # Recognize the independent fixed-cycle ECMP pulse delay. Additional
     # unmatched cycles are never assigned a default budget.
     for pc in ins:
@@ -274,10 +296,23 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump,admission_blocked):
         for retired in ('packingInterval_','legacyPackingIntervalTicks','stepsPerTimerCall',
                         'armQueuedCadence','consumeQueuedCadence','distanceCandidate('):
             assert retired not in s['StepExecutor.cpp']+s['StepExecutor.h'],retired
-        cuts,markers=witnesses(dump,ins,labels,name,target)
+        # Only the unified direct/queued energy implementation may retire
+        # the elapsed-time ramp witness. Still require all reachable SCCs
+        # to have explicit verified feedback edges.
+        unified_energy = 'nextStepSpeed(' not in s['StepExecutor.cpp']+s['StepExecutor.h']
+        if unified_energy:
+            assert 'RampArithmetic::' not in s['StepExecutor.cpp']
+            assert 'ticks=before==limits.ceiling && end==before' in s['StepExecutor.cpp']
+            assert '? limits.plateauTicks : queuedEnergyPeriod(denom);' in s['StepExecutor.cpp']
+            assert 'return ticks<minimumStepIntervalTicks ? minimumStepIntervalTicks : ticks;' in s['StepExecutor.cpp']
+        cuts,markers=witnesses(dump,ins,labels,name,target,unified_energy)
         slot_proof=completed_slot_bound(graph,markers)
         cycles,used=bound(graph,ins,cost,cuts,1)
-        assert {'directRetry','division16','division32','sqrt15','gainShift6'} <= {w['role'] for w in used}
+        required={'directRetry','division16','division32','sqrt15'}
+        if not unified_energy:required.add('gainShift6')
+        else:required.add('periodIndexShift')
+        assert required <= {w['role'] for w in used}
+        if unified_energy:assert 'gainShift6' not in {w['role'] for w in used}
         # The former Timer1 ECMP busy-wait is gone; no physical E path
         # should retain that fixed delay in the Timer1 context.
         assert 'constantDelay' not in {w['role'] for w in used}
@@ -285,7 +320,7 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump,admission_blocked):
         # The coarse SCC envelope and its witness checks remain intact.
         # Independently refine it using connected entry/exit paths only.
         from timer1_path_budget import analyze
-        path_budget=analyze(graph,ins,labels,name,dump,cuts,cost,by_group,admission_blocked,z.read(p+"symbols.txt").decode())
+        path_budget=analyze(graph,ins,labels,name,dump,cuts,cost,by_group,admission_blocked,z.read(p+"symbols.txt").decode(),unified_energy=unified_energy)
         assert path_budget['closedConditionalPaths']
         return {'closedConditionalGraph':True,'bodyUpperCyclesByAssumedMaxGroup':by_group,
                 'pathBudget':path_budget,

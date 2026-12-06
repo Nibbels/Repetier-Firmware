@@ -46,6 +46,9 @@ unsigned periodicVisits = 0, pendingOutputVisits = 0;
 bool injectNestedScript = false, stopDuringScript = false;
 struct EmergencyReached {};
 bool replayBlockingWait = false;
+bool primeSerialProbe = false;
+std::vector<uint32_t> primeDispatched;
+void primeReceiveWhileExecuting(GCode* code);
 FirmwareState replayWaitState = NotBusy;
 std::string arrivingDuringWait;
 unsigned blockingWaitVisits = 0;
@@ -154,6 +157,7 @@ struct {
     bool blocksCalibration() const { return printPaused || idlePanelExtruding; }
     bool isSettled() const { return pauseSettled; }
 } pause;
+struct { bool running=false; bool active() const { return running; } } startLine;
 }
 
 static bool serviceTransportFailure();
@@ -251,9 +255,21 @@ void dispatchMotion(GCode* code) {
     if (replayBlockingWait && code->G == 4) { BlockingWait::dwell(code); return; }
     ++dispatchedCommands;
     assert(!code->internalCommand);
+    if (primeSerialProbe) {
+        assert(code->hasN() && code->G==1);
+        assert(code->N==2 || code->N==3);
+        assert(code->X==(code->N==2?80.0f:90.0f));
+        assert(code->Y==60.0f && code->hasE());
+        assert(code->E==(code->N==2?11.0078125f:12.0f));
+        primeDispatched.push_back(code->N);
+    }
     if (code->hasE()) ++extrusionRequests;
 }
 void dispatchMachine(GCode* code) {
+    if (primeSerialProbe && code->M==3912) {
+        primeReceiveWhileExecuting(code);
+        return;
+    }
     if (replayBlockingWait && code->M == 116) { BlockingWait::waitForTemperatures(); return; }
     if (code->M == 111) return; // retired command, no state
     if (code->M == 105 || code->M == 114 || code->M == 115) { ++statusCommands; return; }
@@ -1356,6 +1372,61 @@ void zOffsetHostBarrier() {
 
 #include "serial-emergency-priority.inc"
 
+// Exercise the real outer dispatch/retirement, UART RX, parser, ACK,
+// FIFO and actual periodic receive prefix. The motion portion of M3912
+// is a declared blocking-frame fixture here; start-line-motion.py runs
+// the real producer and physical motion owners independently.
+void primeReceiveWhileExecuting(GCode* code) {
+    assert(code==GCodeInput::peekCurrentCommand() && code->hasN() && code->N==1);
+    assert(!commandQueue.full() && !dispatchedCommands);
+    Printer::startLine.running=true;
+    replayBlockingWait=true;
+    arrivingDuringWait=numbered("N2 G1 X80 Y60 E11.0078125 F1200")+
+                       numbered("N3 G1 X90 Y60 E12");
+    Commands::checkForPeriodicalActions(replayWaitState);
+    drainCanonicalTx();
+    assert(replies=="ok 1\r\nok 2\r\n");
+    assert(commandQueue.full() && GCodeInput::peekCurrentCommand()==code);
+    assert(code->M==3912 && code->N==1 && serialReceive.lastLineNumber==2);
+    assert(UsbSerial::available() && primeDispatched.empty());
+    // Normal backpressure: N3 remains in the RX ring, no extra ACK,
+    // no retirement of the active M3912 frame, no nested dispatch.
+    for (unsigned n=0;n<5;++n) {
+        Commands::checkForPeriodicalActions(replayWaitState);
+        drainCanonicalTx();
+        assert(replies=="ok 1\r\nok 2\r\n");
+        assert(commandQueue.full() && UsbSerial::available());
+        assert(GCodeInput::peekCurrentCommand()==code && code->M==3912 && code->N==1);
+        assert(serialReceive.lastLineNumber==2 && !dispatchedCommands);
+    }
+    Printer::startLine.running=false;
+    replayBlockingWait=false;
+    primeDispatched.push_back(code->N);
+    ++dispatchedCommands;
+    ++extrusionRequests;
+}
+
+void primeSerialBoundary(bool paused) {
+    primeSerialProbe=true;
+    replayWaitState=paused?Paused:Processing;
+    rxFeed(numbered("N1 M3912 I1"));
+    canonicalLoop();
+    assert(!Printer::startLine.active() && !replayBlockingWait);
+    assert(primeDispatched==std::vector<uint32_t>({1}) && dispatchedCommands==1);
+    assert(GCodeInput::peekCurrentCommand()->N==2 && !commandQueue.full());
+    assert(replies=="ok 1\r\nok 2\r\n");
+    canonicalLoop();
+    assert(replies=="ok 1\r\nok 2\r\nok 3\r\n");
+    assert(primeDispatched==std::vector<uint32_t>({1,2}) && GCodeInput::peekCurrentCommand()->N==3);
+    canonicalLoop();
+    assert(primeDispatched==std::vector<uint32_t>({1,2,3}));
+    assert(dispatchedCommands==3 && extrusionRequests==3 && !GCodeInput::peekCurrentCommand());
+    assert(!UsbSerial::available() && !GCodeInput::transportFailed());
+    assert(blockingWaitVisits==6 && serialReceive.lastLineNumber==3);
+    std::printf("M3912 serial %s: ACK2 before return, full FIFO holds N3, dispatch 1/2/3, no nested dispatch PASS\n",
+                paused?"PAUSED":"PROCESSING");
+}
+
 void internalProgramSerialBoundary() {
     injectNestedScript = true;
     assert(GCodeInput::executeOutputProgram());
@@ -1439,6 +1510,8 @@ legacy:
     else if (scenario == "emergency") emergencyAdmission();
     else if (scenario == "stopping") stopDrainsInput();
     else if (scenario == "internal-program-serial") internalProgramSerialBoundary();
+    else if (scenario == "prime-serial-processing" || scenario == "prime-serial-paused")
+        primeSerialBoundary(scenario == "prime-serial-paused");
     else if (scenario == "output-program") outputProgram();
     else if (scenario == "post-stop-output") postStopOutputBoundary();
     else if (scenario == "thermal-emergency") thermalEmergency();

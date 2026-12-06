@@ -461,7 +461,8 @@ def batch_stamp_comparison():
                           addr=lambda name:0x202)
     state=bytearray(range(16))
     p.c=SimpleNamespace(img=image,get=lambda addr,n:int.from_bytes(state[addr-0x200:addr-0x200+n],'little'))
-    tie=dict(timer=3,batchIsrStart=30,firstCycle=33,batchIsrReturn=35,sampleStampPublished=68,beforeClock=0x12ff)
+    tie=dict(timer=3,batchIsrStart=30,firstCycle=33,batchIsrReturn=35,
+             sampleStampPublished=68,sampleStampIndex=1,beforeClock=0x12ff)
     p.timer_read_ties=[tie]
     initial=state.copy()
     initial[4:6]=(0x12ff).to_bytes(2,'little')
@@ -476,6 +477,37 @@ def batch_stamp_comparison():
     assert p.compare_batch_stamp(state.copy())!=expected
     state[4]^=1
     rejects('',lambda:p.compare_batch_stamp(state.copy()))
+
+    # A later real publication to the same channel retires the tied stamp.
+    # Require the final replacement witness and compare every final byte.
+    reads.extend(dict(channel=pin,highCycle=i+65) for i,pin in enumerate([13]*32+[4]*32))
+    state[:]=initial
+    replacement=dict(adcHighCycle=128,isrReturn=132,stamp=0x1412)
+    tie['sampleStampReplacement']=replacement
+    state[4:6]=replacement['stamp'].to_bytes(2,'little')
+    raw_digest=hashlib.sha256(state).hexdigest()
+    for selected in (0x12ff,0x1300):
+        tie['selected']=selected
+        assert p.compare_batch_stamp(state.copy())==raw_digest
+    state[0]^=1
+    assert p.compare_batch_stamp(state.copy())==hashlib.sha256(state).hexdigest()!=raw_digest
+    state[0]^=1
+    state[4]^=1
+    rejects('',lambda:p.compare_batch_stamp(state.copy()))
+    state[4]^=1
+    replacement['adcHighCycle']=127
+    rejects('',lambda:p.compare_batch_stamp(state.copy()))
+    replacement['adcHighCycle']=128
+    replacement['isrReturn']=128
+    rejects('',lambda:p.compare_batch_stamp(state.copy()))
+    replacement['isrReturn']=132
+    del tie['sampleStampReplacement']
+    rejects('',lambda:p.compare_batch_stamp(state.copy()))
+    tie['sampleStampReplacement']=replacement
+    tie['sampleStampIndex']=0
+    rejects('',lambda:p.compare_batch_stamp(state.copy()))
+    tie['sampleStampIndex']=1
+    assert p.compare_batch_stamp(state.copy())==raw_digest
 
     # A validated Timer5 guard tie is not an ADC timestamp. Preserve all
     # bytes in this case, and reject a guard without its return witness.
