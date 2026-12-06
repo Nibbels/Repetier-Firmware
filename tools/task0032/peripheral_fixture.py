@@ -505,7 +505,9 @@ class WarmPeripherals:
                 # Require the actual final replacement, independently
                 # checked against the batch start at the last publication.
                 # No byte of the final CPU/SRAM is normalized in this case.
+                assert 'sampleStampReplacement' in tie, 'missing ADC stamp replacement witness'
                 replacement=tie['sampleStampReplacement']
+                assert replacement['stamp']!=tie['selected']
                 assert tie['sampleStampPublished'] < later[-1]['highCycle'] < replacement['isrReturn']
                 assert replacement['adcHighCycle']==later[-1]['highCycle']
                 assert self.c.get(addr,2)==replacement['stamp']
