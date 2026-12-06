@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include <vector>
+#include "StartLine.h"
 
 namespace PanelGauge {
 #include "strain-gauge-device.h"
@@ -16,6 +17,7 @@ static UIDisplay panel;
 static unsigned notices;
 static bool heatBedScanRunning() { return false; }
 namespace Printer {
+StartLine startLine; // idle Play/LCD-reset fixture
 struct {
     bool isPaused() const { return false; }
     bool resume() { assert(false); return false; }
