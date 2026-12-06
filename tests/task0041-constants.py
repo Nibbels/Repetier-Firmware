@@ -37,6 +37,7 @@ def preprocessing():
             read(header), re.M))
     for header in ("Motion.h", "Printer.h"):
         names.update(re.findall(r"^constexpr int ((?:FLAG_|PRINTER_FLAG|FOR_)\w+) = \w+;", read(header), re.M))
+    names.update(re.findall(r"^constexpr int (\w+)\{", read("Configuration.h"), re.M))
     aliases, conditionals, stringized = {}, [], []
     retired = {"UI_TEXT_EXTRUDER1_ADD", "UI_TEXT_EXTRUDER1_REMOVED", "HEAT_BED_SCAN_DOWN_FAST_MM",
                "XYZ_STEPPER_HIGH_DELAY", "XYZ_STEPPER_LOW_DELAY", "heatBedScanMinStepMm"}

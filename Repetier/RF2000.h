@@ -88,9 +88,8 @@ constexpr float heatBedScanDownFastMm = 0.1f;
 // ##   main hardware configuration
 // ##########################################################################################
 
-#if NUM_EXTRUDER < 1 || NUM_EXTRUDER > 2
-#error RFx000 firmware supports one or two extruders.
-#endif
+static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2,
+              "RFx000 firmware supports one or two extruders");
 
 // ##########################################################################################
 // ##   Calibration
