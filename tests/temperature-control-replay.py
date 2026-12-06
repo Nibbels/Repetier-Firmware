@@ -1536,7 +1536,7 @@ def main():
             + "\n" + section(printer, "    static void latchOutputInhibit(", "\n    static INLINE bool isManualMoveMode()"),
         "adc-state.inc": section(hal, "volatile uint16_t temperatureAdcValues", "inline __attribute__((always_inline)) void serviceTemperatureAdc"),
         "ticket-decl.inc": section((FW / "HAL.h").read_text(), "    class HeaterSample {", "    static bool heaterLeaseFault();"),
-        "controller.inc": section(header, "#define TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL", "}; // TemperatureController") + "};",
+        "controller.inc": section(header, "constexpr int TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL", "}; // TemperatureController") + "};",
         "conversion.inc": conversion.split(include, 1)[1],
         "control.inc": control.split(include, 1)[1].replace('#include "UsbSerial.h"', '').replace('#include "GCodeInput.h"', ''),
         "bed-setter.inc": section(extruder, "void Extruder::setHeatedBedTemperature(", "float Extruder::getHeatedBedTemperature("),

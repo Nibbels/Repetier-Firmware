@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Verify M115 identification and preprocessing independence of migrated constants.
+
+Exercise actual reportFirmware, actual FSTRINGVALUE definitions and board headers.
+The static check catches a conditional silently becoming zero when a numeric
+macro is replaced by a C++ constant; it does not prescribe a blanket style.
+"""
+import os
+from pathlib import Path
+import re
+import subprocess
+from tempfile import TemporaryDirectory
+
+FW = Path(__file__).resolve().parents[1] / "Repetier"
+
+def read(name):
+    return (FW / name).read_text(encoding="utf-8")
+
+def section(source, first, last):
+    start = source.index(first)
+    return source[start:source.index(last, start + len(first))]
+
+def tokens(text):
+    return set(re.findall(r"\b[A-Za-z_]\w*\b", text))
+
+def without_comments_and_literals(text):
+    pattern = r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\''
+    return re.sub(pattern, lambda m: " " + "\n" * m[0].count("\n"), text)
+
+def preprocessing():
+    names = {"X_AXIS", "Y_AXIS", "Z_AXIS", "E_AXIS", "MENU_MODE_PAUSED",
+             "MENU_MODE_PRINTING", "Z_VALUE_MODE_Z_MIN", "Z_VALUE_MODE_LAYER",
+             "heatBedScanDownFastMm"}
+    for header in ("Ui.h", "RF.h", "Extruder.h"):
+        names.update(re.findall(
+            r"^constexpr int ((?:UI_ACTION_|UI_MENU_TYPE_|TEMPERATURE_CONTROLLER_FLAG_)\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;",
+            read(header), re.M))
+    aliases, conditionals, stringized = {}, [], []
+    retired = {"UI_TEXT_EXTRUDER1_ADD", "UI_TEXT_EXTRUDER1_REMOVED", "HEAT_BED_SCAN_DOWN_FAST_MM"}
+    for path in sorted(FW.rglob("*")):
+        if path.suffix not in (".h", ".hpp", ".cpp", ".c", ".S", ".ino", ".inc"):
+            continue
+        code = without_comments_and_literals(path.read_text(encoding="utf-8").replace("\\\n", " "))
+        assert not tokens(code) & retired, (path, tokens(code) & retired)
+        for line in code.splitlines():
+            match = re.match(r"\s*#\s*define\s+(\w+)(.*)", line)
+            if match:
+                name, body = match.groups()
+                aliases.setdefault(name, set()).update(tokens(body))
+                if "##" in body:
+                    stringized.append((path, line, tokens(body)))
+            elif re.match(r"\s*#\s*(?:if|elif|ifdef|ifndef)\b", line):
+                conditionals.append((path, line, tokens(line)))
+            for call in re.finditer(r"\b(?:xstr|str)\s*\(([^()]*)\)", line):
+                stringized.append((path, line, tokens(call[1])))
+    # A conditional/stringizing consumer of an alias is just as unsafe as a
+    # direct consumer of the migrated numeric macro.
+    dependent = set(names)
+    while True:
+        new = {name for name, uses in aliases.items() if uses & dependent} - dependent
+        if not new:
+            break
+        dependent.update(new)
+    for path, line, used in conditionals + stringized:
+        assert not used & dependent, (path, line, used & dependent)
+    print(f"Typed constant preprocessing independence: {len(names)} C++ names, {len(conditionals)} conditional directives PASS")
+
+def identification():
+    com = read("Communication.cpp")
+    report = read("GCodeSystem.cpp")
+    dispatch = read("GCodeCommands.cpp")
+    assert "case 115: return reportFirmware();" in dispatch
+    firmware = section(com, "#ifndef FIRMWARE_URL", "FSTRINGVALUE(Com::tDebug,")
+    current = section(com, "FSTRINGVALUE(Com::tEPRPrinter_STEPPER_X,", "FSTRINGVALUE(Com::tHeaterDecoupledWarning,")
+    report = section(report, "void reportFirmware() {", "void setPanelMessage(")
+    stub = r'''
+#include <cassert>
+#include <cstring>
+#include <string>
+#define __AVR_ATmega2560__ 1
+#include "BoardConfiguration.h"
+#include "UiLang.h"
+static std::string output;
+struct Com {
+    static const char tFirmware[], tEPRPrinter_STEPPER_X[],
+        tEPRPrinter_STEPPER_Y[], tEPRPrinter_STEPPER_Z[],
+        tEPRPrinter_STEPPER_E0[], tEPRPrinter_STEPPER_E1[];
+    static void printFLN(const char* text) { output = std::string(text) + "\r\n"; }
+};
+#define FSTRINGVALUE(name, value) const char name[] = value;
+'''
+    main = r'''
+int main() {
+    GCodeCommands::reportFirmware();
+    const std::string expected = "FIRMWARE_NAME:Repetier_" REPETIER_VERSION
+        " COMPILED:" __DATE__ " FIRMWARE_URL:" EXPECTED_URL
+        " PROTOCOL_VERSION:1.0 MACHINE_TYPE:" EXPECTED_MODEL
+        " EXTRUDER_COUNT:" EXPECTED_TOOLS " REPETIER_PROTOCOL:3\r\n";
+    assert(output == expected);
+    assert(std::strcmp(Com::tEPRPrinter_STEPPER_X, "X motor current [2A=126]")==0);
+    assert(std::strcmp(Com::tEPRPrinter_STEPPER_Y, "Y motor current [2A=126]")==0);
+    assert(std::strcmp(Com::tEPRPrinter_STEPPER_Z, "Z motor current [2A=126]")==0);
+    assert(std::strcmp(Com::tEPRPrinter_STEPPER_E0, "E0 motor current [2A=126]")==0);
+#if NUM_EXTRUDER > 1
+    assert(std::strcmp(Com::tEPRPrinter_STEPPER_E1, "E1 motor current [2A=126]")==0);
+#endif
+    static_assert(X_AXIS == 0 && Y_AXIS == 1 && Z_AXIS == 2 && E_AXIS == 3, "axis indices");
+    static_assert(MENU_MODE_PAUSED == 4 && MENU_MODE_PRINTING == 16 &&
+                  Z_VALUE_MODE_Z_MIN == 1 && Z_VALUE_MODE_LAYER == 3, "display IDs");
+    static_assert(sizeof("MicrostepsXY:") - 1 + 3 == 16, "minimum LCD width");
+    assert(std::strcmp(UI_TEXT_MICRO_STEPS_XY, "MicrostepsXY:%Xx")==0);
+    assert(std::strcmp(UI_TEXT_MICRO_STEPS_E, "Microsteps E:%XE")==0);
+    assert(std::strcmp(UI_TEXT_ACTION_FANSPEED, "Fan Speed:%Fs%%%")==0);
+    assert(std::strcmp(UI_ACTION_TEXT_YES, "%mYYes")==0);
+    assert(std::strcmp(UI_ACTION_TEXT_NO, "%mNNo")==0);
+}
+'''
+    boards = (
+        ("RF1000", "RF1000", 1, []),
+        ("RF2000", "RF2000", 2, []),
+        ("RF2000v2", "RF2000v2", 2, []),
+        ("RF2000-X44", "RF2000", 1, ["-DNUM_EXTRUDER=1", "-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"]),
+    )
+    with TemporaryDirectory(prefix="rfx-identification-") as directory:
+        work = Path(directory)
+        cpp = work / "identity.cpp"
+        cpp.write_text(stub + firmware + current + "\nnamespace GCodeCommands {\n" + report + "}\n" + main)
+        for name, model, tools, extras in boards:
+            urls = ("https://github.com/Nibbels/Repetier-Firmware",)
+            if name == "RF1000":
+                urls += ("https://example.invalid/custom-firmware",)
+            for url in urls:
+                flags = [f"-DMOTHERBOARD=DEVICE_TYPE_{model}", *extras,
+                         f'-DEXPECTED_URL="{url}"', f'-DEXPECTED_MODEL="{model}"',
+                         f'-DEXPECTED_TOOLS="{tools}"']
+                if url != "https://github.com/Nibbels/Repetier-Firmware":
+                    flags.append(f'-DFIRMWARE_URL="{url}"')
+                exe = work / "identity"
+                subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
+                                "-Wall", "-Wextra", "-Werror", "-I", str(FW),
+                                *flags, str(cpp), "-o", str(exe)], check=True)
+                subprocess.run([str(exe)], check=True, timeout=10)
+                print(f"{name}: M115 model, URL and EPR labels PASS ({url})")
+
+if __name__ == "__main__":
+    preprocessing()
+    identification()

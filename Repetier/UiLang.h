@@ -58,8 +58,6 @@
 #define UI_TEXT_FAIL "Fail"
 #define UI_TEXT_UPDATE "Update"
 #define UI_TEXT_UPDATE_MESH "Rescan bed mesh"
-#define UI_TEXT_EXTRUDER1_ADD "Extruder 1 added"
-#define UI_TEXT_EXTRUDER1_REMOVED "X-Axis increased"
 #define UI_TEXT_O_SCAN_NEEDFIX "Z-Screw too low"
 #define UI_TEXT_UP "Up"
 #define UI_TEXT_DOWN "Down"
