@@ -54,6 +54,47 @@ def linked_watchdog_guard(img, read_pc):
     return start
 
 
+def linked_zero_duty_lease_guard(img, read_pc):
+    """Recognize the linked frame guard and prove its all-off path.
+
+    This is not a powered lease proof. Follow only the actual zero-duty
+    branches, with the ready/nonfailed premise checked by the observer.
+    No counter-dependent instruction, call or persistent store is reached
+    after the coherent sample on this path. Reject another code shape.
+    """
+    owners=[n for n in img.symbols if n.startswith('(anonymous namespace)::checkHeaterLeases()')]
+    if not any(img.symbols[n] <= read_pc < img.symbols[n]+img.sizes[n] for n in owners):
+        return None
+    assert len(owners)==1, ('lease read owner', owners)
+    owner=owners[0];start=img.symbols[owner];ret=start+img.sizes[owner]-2
+    duty=ram_symbol(img,'requestedDuty');channels=img.sizes[duty]-2
+    assert channels in (2,3)
+    def instruction(pc,size,op,*args):
+        assert img.code[pc][:3]==(size,op,tuple(args)), ('lease zero-duty path',hex(pc),img.code[pc])
+    def lds(pc,reg,addr):
+        instruction(pc,4,'lds',reg,'0x%04X'%addr)
+    def branch(pc,target):
+        size,op,args,_=img.code[pc]
+        assert size==2 and op=='breq' and len(args)==1
+        assert args[0].startswith('.') and pc+2+int(args[0][1:])==target, ('lease duty branch',hex(pc),args)
+    assert read_pc==start+16
+    lds(start,'r24',img.addr(ram_symbol(img,'heaterLeaseReady')))
+    instruction(start+4,2,'and','r24','r24');branch(start+6,ret)
+    lds(start+8,'r25',img.addr(ram_symbol(img,'heaterLeaseFailed')))
+    instruction(start+12,2,'cpse','r25','r1')
+    # With r25==r1==0 the next single-word branch is skipped.
+    assert img.code[start+14][:2]==(2,'rjmp')
+    lds(read_pc,'r20',0x94);lds(read_pc+4,'r21',0x95)
+    pc=read_pc+8
+    for channel in range(channels):
+        lds(pc,'r25',img.addr(duty)+channel)
+        instruction(pc+4,2,'and','r25','r25')
+        target=ret if channel+1==channels else pc+34
+        branch(pc+6,target);pc=target
+    instruction(ret,2,'ret')
+    return channels
+
+
 class WarmPeripherals:
     twi = None
 
@@ -228,6 +269,30 @@ class WarmPeripherals:
                                        guardDeadline=deadline,guardEarlyLeft=left[0],guardLateLeft=left[1])
                         continue
                     assert tie['timer']==3
+                    if 'zeroDutyLeaseReadPc' in tie:
+                        if row['start'] <= tie['firstCycle'] < now:
+                            # This TCNT3 sample is discarded by the linked
+                            # all-off frame guard, not published as ADC data.
+                            channels=linked_zero_duty_lease_guard(self.c.img,int(tie['zeroDutyLeaseReadPc'],16))
+                            assert channels<=len(self.channels)<=channels+1
+                            assert self.get('heaterLeaseReady')==1 and not self.get('heaterLeaseFailed')
+                            assert self.c.mem[0x71]==0 and not self.get('requestedDuty',channels)
+                            assert row['start'] <= tie['firstCycle'] < tie['lastCycle'] < now
+                            early=self.t3.counter_at(tie['firstCycle']-1)
+                            late=self.t3.counter_at(tie['lastCycle'])
+                            assert (early,late)==(tie['beforeClock'],tie['afterClock'])
+                            assert (late-early)&65535==1
+                            before=self.timer_read_order=='early-before-clock'
+                            assert tie['selected']==(early if before else late)
+                            assert tie['clockOrder']==('before' if before else 'after')
+                            assert tie['logicalAccessBoundary']==(tie['firstCycle'] if before else tie['lastCycle'])
+                            # A coincident actual ADC publication needs its
+                            # own separate stamp witness, not this proof.
+                            assert len(self.adc.reads)//32==tie['adcReadCount']//32
+                            assert self.c.symget(ram_symbol(self.c.img,'heaterBatchStart'),2)==tie['batchStampBefore']
+                            assert self.c.symget(ram_symbol(self.c.img,'heaterSampleStamp'),2*len(self.channels))==tie['sampleStampsBefore']
+                            tie.update(leaseCheckIsrStart=row['start'],leaseCheckIsrReturn=now)
+                        continue
                     if row['start'] <= tie['firstCycle'] < now:
                         assert self.c.symget(ram_symbol(self.c.img,'heaterBatchStart'),2)==tie['selected']
                         tie['batchIsrStart'],tie['batchIsrReturn']=row['start'],now
@@ -283,6 +348,18 @@ class WarmPeripherals:
                         clockOrder='before' if self.timer_read_order=='early-before-clock' else 'after'))
                     if number == 5 and pc is not None:
                         self.timer_read_ties[-1]['readPc'] = hex(pc)
+                    if number==3 and pc is not None and not self.foreground:
+                        channels=linked_zero_duty_lease_guard(self.c.img,pc)
+                        if channels is not None:
+                            assert self.current is not None and self.current['vector']==22
+                            assert not self.c.flag(7) and self.c.r[1]==0
+                            assert channels<=len(self.channels)<=channels+1
+                            assert self.get('heaterLeaseReady')==1 and not self.get('heaterLeaseFailed')
+                            assert self.c.mem[0x71]==0 and not self.get('requestedDuty',channels)
+                            self.timer_read_ties[-1].update(zeroDutyLeaseReadPc=hex(pc),
+                                adcReadCount=len(self.adc.reads),
+                                batchStampBefore=self.c.symget(ram_symbol(self.c.img,'heaterBatchStart'),2),
+                                sampleStampsBefore=self.c.symget(ram_symbol(self.c.img,'heaterSampleStamp'),2*len(self.channels)))
                 # This pure counter preview never advances the hardware clock
                 # or its flags past now. CPU execution reaches end before the
                 # next boundary. Both bytes come from the same declared latch.
@@ -387,7 +464,10 @@ class WarmPeripherals:
         # independently checked at vector return; it does not change any
         # timestamp and receives no SRAM normalization.
         assert all('guardIsrReturn' in t for t in self.timer_read_ties if t['timer']==5)
-        stamp_ties=[t for t in self.timer_read_ties if t['timer']==3]
+        # Lease frame guards do not publish stamps either. Require their
+        # validated return and leave *all* SRAM bytes in the comparison.
+        assert all('leaseCheckIsrReturn' in t for t in self.timer_read_ties if 'zeroDutyLeaseReadPc' in t)
+        stamp_ties=[t for t in self.timer_read_ties if t['timer']==3 and 'zeroDutyLeaseReadPc' not in t]
         if stamp_ties:
             # Retain the single ADC timestamp normalization contract.
             tie,=stamp_ties
