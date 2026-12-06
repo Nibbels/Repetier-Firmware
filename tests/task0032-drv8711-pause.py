@@ -131,12 +131,18 @@ runner=(ROOT/"tests/pause-sense-offset.py").read_text()
 runner,n=re.subn(r"for scenario in \([\s\S]*?\):\n            subprocess\.run",
                  'for scenario in ("motor-current",):\n            subprocess.run',runner)
 assert n==2
+# The ordinary runner owns the separate digit-zero variant; this overlay
+# retains its original two stock motor-current cases only.
+begin=runner.index("        # The old alternate digit-zero policy remains")
+end=runner.index('        subprocess.run([*compile_replay, "-DNUM_EXTRUDER=2"',begin)
+runner=runner[:begin]+runner[end:]
 with tempfile.TemporaryDirectory() as tmp:
     work=Path(tmp)
     (work/"Repetier").symlink_to(ROOT/"Repetier",target_is_directory=True)
     (work/"research").symlink_to(ROOT/"research",target_is_directory=True)
     (work/"tests").mkdir()
     (work/"tests/pause-jog-handoff.inc").symlink_to(ROOT/"tests/pause-jog-handoff.inc")
+    (work/"tests/scan_settings_variant.py").symlink_to(ROOT/"tests/scan_settings_variant.py")
     (work/"tests/pause-sense-offset.cpp").write_text(cpp)
     script=work/"tests/pause-sense-offset.py"
     script.write_text(runner)

@@ -233,6 +233,7 @@ int main(int argc, char** argv) {
         (overlay / "start-line-motion-case.inc").write_text(
             (tests / "start-line-motion-case.inc").read_text(encoding="utf-8"), encoding="utf-8")
         (overlay / "run.py").write_text(py, encoding="utf-8")
+        (overlay / "scan_settings_variant.py").symlink_to(tests / "scan_settings_variant.py")
         subprocess.run([sys.executable, overlay / "run.py"], check=True)
 
 

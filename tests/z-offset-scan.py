@@ -5,6 +5,10 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
+import sys
+
+# CI verifies that the source checkout is unchanged after host replay.
+sys.dont_write_bytecode = True
 from scan_settings_variant import variant_headers
 
 
