@@ -73,9 +73,8 @@
 /** \brief Auto-Retract within hardcoded scripts: Pause / Output_Object / ... Vom Hotend abhängig! V2: 10mm, E3D: 1-2mm (?) */
 #define SCRIPT_RETRACT_MM                   1                                                    //[mm] Firmwares E-Retract */
 
-// Default SenseOffset limit in µm and sampling interval in ms.
+// Default SenseOffset limit in µm.
 #define SENSIBLE_PRESSURE_MAX_OFFSET        180
-#define SENSIBLE_PRESSURE_INTERVAL          50
 
 
 // ##########################################################################################
@@ -255,12 +254,6 @@ Overridden if EEPROM activated. */
 #define EMERGENCY_PAUSE_DIGITS_MIN          -11000                                 // [digits]
 #define EMERGENCY_PAUSE_DIGITS_MAX           11000                                 // [digits]
 
-/** \brief Specifies the interval at which the pressure check shall be performed, in [ms] */
-#define EMERGENCY_PAUSE_INTERVAL            100
-
-/** \brief Specifies the number of pressure values which shall be averaged. The emergency pause can be detected each EMERGENCY_PAUSE_INTERVAL * EMERGENCY_PAUSE_CHECKS [ms] */
-#define EMERGENCY_PAUSE_CHECKS              10
-
 // ##########################################################################################
 // ##   configuration of the emergency stop functionality
 // ##########################################################################################
@@ -275,12 +268,6 @@ Overridden if EEPROM activated. */
  */
 #define EMERGENCY_STOP_DIGITS_MIN           -12500                                 // [digits]
 #define EMERGENCY_STOP_DIGITS_MAX            12500                                 // [digits]
-
-/** \brief Specifies the interval at which the pressure check shall be performed, in [ms] */
-#define EMERGENCY_STOP_INTERVAL             10
-
-/** \brief Specifies the number of pressure values which shall be averaged. The emergency stop can be detected each EMERGENCY_STOP_INTERVAL * EMERGENCY_STOP_CHECKS [ms] */
-#define EMERGENCY_STOP_CHECKS               3
 
 // ##########################################################################################
 // ##   sensor heater decoupling
@@ -317,21 +304,6 @@ Overridden if EEPROM activated. */
 // ###############################################################################
 // ##   Values for menu settings
 // ###############################################################################
-
-/** \brief Periodic redraw interval for the selected status page.*/
-#define UI_PAGES_DURATION                   4000
-
-/** \brief bounce time of keys in milliseconds */
-#define UI_KEY_BOUNCETIME                   10
-
-/** \brief First time in ms until repeat of action. */
-#define UI_KEY_FIRST_REPEAT                 500
-
-/** \brief Reduction of repeat time until next execution. */
-#define UI_KEY_REDUCE_REPEAT                50
-
-/** \brief Lowest repeat time. */
-#define UI_KEY_MIN_REPEAT                   50
 
 /** \brief Factory values for the editable preheat profiles */
 #define PREHEAT_A_BED_C                      60
