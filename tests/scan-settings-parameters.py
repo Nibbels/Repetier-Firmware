@@ -67,7 +67,7 @@ int main() {
     assert(s.y.maxPositionSteps == long(xy * (Y_LENGTH - 5)));
     assert(s.x.strideSteps == long(xy * 20) && s.y.strideSteps == long(xy * 20));
     assert(s.fastApproachSteps == -25);
-    assert(s.fastRetreatSteps == short(z * HEAT_BED_SCAN_DOWN_FAST_MM));
+    assert(s.fastRetreatSteps == short(z * heatBedScanDownFastMm));
     assert(s.slowRetreatSteps == 5 && s.maxTravelSteps == uint16_t(z * Z_ENDSTOP_DRIVE_OVER));
     assert(s.fastStepDelayMs == 1 && s.slowStepDelayMs == 100 && s.idleDelayMs == 250);
     assert(s.contactPressureDelta == 10 && s.retryPressureDelta == 5);
@@ -120,7 +120,7 @@ def main():
             source = build / "scan-settings.cpp"
             source.write_text("#include <initializer_list>\n"
                               + f"#define NUM_EXTRUDER {tools}\n#define X_LENGTH {x}\n#define Y_LENGTH {y}\n"
-                              + f"#define Z_ENDSTOP_DRIVE_OVER {travel}\n#define HEAT_BED_SCAN_DOWN_FAST_MM {retreat}\n"
+                              + f"#define Z_ENDSTOP_DRIVE_OVER {travel}\nconstexpr float heatBedScanDownFastMm = {retreat};\n"
                               + STUB + constants + "\n" + firmware + CHECKS, encoding="utf-8")
             exe = build / "scan-settings"
             print(name, flush=True)

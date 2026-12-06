@@ -30,7 +30,8 @@ void setHotendTemperatureWithParameters(bool hasTarget, int32_t target, bool wai
     }
     Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
 
-    // TODO man müsste das in den Movecache legen!
+    // Non-waiting positive temperature changes take effect immediately.
+    // Explicit off requests and requested waits service the motion boundary.
     const bool heaterOff = hasTarget && target == 0;
     if ((waitRequested || heaterOff) && !Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume) && !heaterOff)
         return;

@@ -104,7 +104,7 @@ def main():
     assert 'prepareCheckedMove(*p, axisDistanceMM, feedrate, occupancy, ordinaryHost, xyAccelerationLimit,' in queue
     assert 'limitXYAcceleration' not in source + queue
     motion = (ROOT/'Repetier/Motion.h').read_text()
-    extrusion_flag = next(line for line in motion.splitlines() if line.startswith('#define FLAG_JOIN_EXTRUDING '))
+    extrusion_flag = next(line for line in motion.splitlines() if line.startswith('constexpr int FLAG_JOIN_EXTRUDING '))
     fixture = r'''
 #include <cstdint>
 #include <iostream>

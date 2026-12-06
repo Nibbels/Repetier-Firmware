@@ -200,9 +200,9 @@ int main(int argc, char** argv) {
     # ownership variables in the old cases. They are never called here;
     # the fixture still compiles their original extracted body.
     full_executor = executor[executor.index('#include "ExactQueuedPeriod.h"'):]
-    full_executor = ('\n'.join(between(source("RF.h"), '#define ' + action, '\n')
+    full_executor = ('\n'.join(between(source("RF.h"), 'constexpr int ' + action, '\n')
                      for action in ('UI_ACTION_RF_PAUSE', 'UI_ACTION_RF_CONTINUE')) + '\n'
-                     + between(ui_header, '#define UI_FLAG_SLOW_ACTION_RUNNING', '\n') + '\n'
+                     + between(ui_header, 'constexpr int UI_FLAG_SLOW_ACTION_RUNNING', '\n') + '\n'
                      + full_executor)
     full_executor += '\nbool PrintLine::hasActiveQueuedMove() { return queue.active() != nullptr; }\n'
     full_executor += '\n' + between(ui, 'void UIDisplay::slowAction() {', '} // slowAction') + '}\n'

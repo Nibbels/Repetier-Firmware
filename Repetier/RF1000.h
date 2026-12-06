@@ -271,9 +271,6 @@ during homing operation. The homing speed is divided by the value. 1 = same spee
 #define INVERT_Y_DIR false
 #define INVERT_Z_DIR false
 
-#define XYZ_STEPPER_HIGH_DELAY 100 // [us] speed for moveZ
-#define XYZ_STEPPER_LOW_DELAY 100  // [us] speed for moveZ
-
 // ##########################################################################################
 // ##   Script configuration
 // ##########################################################################################
@@ -312,7 +309,7 @@ if you are printing many very short segments at high speed.*/
 // For configuration of speed vs. cpu RF_MICRO_STEPS_ @ CONFIGURATION.h as well!
 
 // Model-specific movement for the bed scan and print pause.
-#define HEAT_BED_SCAN_DOWN_FAST_MM 0.2f // [mm]
+constexpr float heatBedScanDownFastMm = 0.2f;
 #define DEFAULT_PAUSE_MM_Z_PRINT 10     // [mm]
 
 #endif // RF1000_H

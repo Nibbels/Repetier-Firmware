@@ -10,11 +10,10 @@ def reset_source(source):
     reset = section("static const uint8_t* const normalGlyphs", "#undef LCD_WRITE")
     wait = section("void UIDisplay::waitWithEmergencyInput", "void UIDisplay::printRow")
     create = section("void UIDisplay::createChar(", "void UIDisplay::printRowP(")
-    definitions = [
-        line.split("/**")[0]
-        for line in source.splitlines()
-        if line.startswith(("#define LCD_", "#define lcdCommand(", "#define lcdPutChar("))
-        and "LCD_WRITE(" not in line
+    definitions = [section("// LCD command bytes", "#define lcdPutChar(value)")]
+    definitions += [
+        line for line in source.splitlines()
+        if line.startswith(("#define lcdCommand(", "#define lcdPutChar("))
     ]
     names = ("character_back", "character_degree", "character_selected",
              "character_unselected", "character_temperature", "c8", "character_ready")

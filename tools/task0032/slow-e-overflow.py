@@ -45,11 +45,14 @@ PINS = {
     # direction ownership, stopping phase, non-scan and zero completed
     # slots. It cannot discard an arm in the settled queued epoch. The
     # new conditional check is charged on the actual linked IRQ paths.
+    # Task0041 keeps every flag/owner value and type, changes only the
+    # spelling of constant declarations and a stale StepExecutor comment.
+    # Preserve the identical fixed-sign queue premise and rerun linked costs.
     "HAL.cpp": "adf49f1cd8df0101dafdd88872ce258fa30586fb",
     "HAL.h": "33c4eea847fa13d0c986b0d39a61a04114c1b944",
     "PartFanControl.h": "af21d3fccd2becb6b58a54a8c5fc4fb518850195",
     "TemperatureReading.h": "3eccd51c7aa68c34d1b70b4621383ad8b119bfa9",
-    "StepExecutor.cpp": "01d3e9aa3fa7a53a117c8e010b88f4f2c231bdb0",
+    "StepExecutor.cpp": "441d1188f5cb6eb5808afeeed035830d5c1873de",
     "ExtrusionOutput.h": "a0c5e76fd3569502d6c6521cde38021f1ef7c4a2",
     "CompareDeadline.h": "77d94beca8164a9c0fd65875e34a0cc8d92c6e12",
     "FirmwareMain.cpp": "4aefa0187f62d25069ed2a954da3446b06beb973",
@@ -58,7 +61,7 @@ PINS = {
     # is exclusive to armDirectStep. Maintenance transfers the stopped Z
     # offset before releasing its owner; neither path executes in this
     # queued-only epoch. The queue geometry and profile are unchanged.
-    "Motion.h": "b75e03149804dd9f640320d1804f9c3b2140927e",
+    "Motion.h": "16abeecc72a0386591988df9c6d40c0d0d1e63a1",
     "ManualMotion.h": "9575c832123fdd7247b9d58d41affd7b8433dbb0",
     "MoveQueue.h": "eacd2b32b3dcdc5c9733f79bf4d98b1d52157cb4",
     "ZMotion.cpp": "e83a0fb492a3adb49f3e63451b9d02a374708a87",
