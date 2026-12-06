@@ -19,11 +19,13 @@
 #include "ScanProbe.h"
 #include "GCodeCommands.h"
 
+namespace {
 constexpr int heatBedScanStepMm = 20;
 constexpr float heatBedScanUpFastMm = -0.02f;
 constexpr float heatBedScanDownSlowMm = 0.004f;
 
-static ScanSettings scanSettings(defaultHeatBedScanLiftMm);
+ScanSettings scanSettings(defaultHeatBedScanLiftMm);
+}
 
 float scanStartLiftMm() { return scanSettings.startLiftMm; }
 void setScanStartLiftMm(float liftMm) { scanSettings.startLiftMm = liftMm; }

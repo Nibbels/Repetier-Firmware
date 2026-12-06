@@ -23,10 +23,8 @@
 namespace GCodeCommands {
 
 void showInvalidSyntax(unsigned int currentMCode) {
-    {
-        Com::printF(PSTR("M"), (int)currentMCode);
-        Com::printFLN(PSTR(": invalid syntax"));
-    }
+    Com::printF(PSTR("M"), (int)currentMCode);
+    Com::printFLN(PSTR(": invalid syntax"));
 }
 
 
@@ -58,12 +56,6 @@ void reportPosition() {
 
 void reportFirmware() {
     Com::printFLN(Com::tFirmware);
-    //		Com::cap(PSTR("EEPROM:1"));
-    //#else
-    //		Com::cap(PSTR("EEPROM:0"));
-    //#endif
-
-    //		Com::cap(PSTR("EMERGENCY_PARSER:0"));
 }
 
 void setPanelMessage(GCode* com) {
