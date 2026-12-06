@@ -20,6 +20,7 @@ cpp=demand_flags+r'''
 #include <random>
 #include "MotionNumericDomain.h"
 #include "PreparedQueuedProfile.h"
+#include "junction-reference.h"
 using std::fabs;
 constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2,E_AXIS=3;
 constexpr float mm[4]={1.0f/152.38f,1.0f/152.38f,1.0f/1280.0f,1.0f/280.0f};
@@ -91,6 +92,51 @@ public:
     static void limitJunction(PrintLine&,PrintLine&);
 };
 ''' + actual + r'''
+// Test-only original pair from d15be417. Keep exact float order and
+// compare both integer endpoints, not just the conservative envelope.
+static void referenceJunction(PrintLine& previous, PrintLine& next) {
+    const auto& from=previous.lookahead;
+    const auto& to=next.lookahead;
+    float join=RMath::min(previous.fullSpeed,next.fullSpeed);
+
+    // L1 bounds the actual XY velocity-vector change conservatively.
+    // Reserve independent endpoint truncation and reduced-rate transfer
+    // error (up to three axis steps/s on each component).
+    const float xyJump=fabs(to.speedX*to.invFullSpeed-from.speedX*from.invFullSpeed)
+        +fabs(to.speedY*to.invFullSpeed-from.speedY*from.invFullSpeed);
+    const float xyBudget=Printer::xyJerkLimit()
+        -3.0f*(Printer::mmPerStep(X_AXIS)+Printer::mmPerStep(Y_AXIS));
+    if (xyBudget<=0) join=0;
+    else if (join*xyJump>xyBudget) join=xyBudget/xyJump;
+
+    if ((previous.dir|next.dir)&(16<<Z_AXIS)) {
+        const float jump=fabs(to.speedZ*to.invFullSpeed-from.speedZ*from.invFullSpeed);
+        const float budget=Printer::zJerkLimit()-3.0f*Printer::mmPerStep(Z_AXIS);
+        if (budget<=0) join=0;
+        else if (join*jump>budget) join=budget/jump;
+    }
+    if ((previous.dir|next.dir)&(16<<E_AXIS)) {
+        const float jump=fabs(to.speedE*to.invFullSpeed-from.speedE*from.invFullSpeed);
+        const float budget=Extruder::motionJerk()-3.0f*Printer::mmPerStep(E_AXIS);
+        if (budget<=0) join=0;
+        else if (join*jump>budget) join=budget/jump;
+    }
+    // Both endpoints of every segment are bounded by that segment's
+    // own full-length rest envelope. A reduced entry or a future
+    // stop-only exit always has a reachable distance corridor.
+    join=Task0032Reference::referenceProfileSpeed(0.0f,join,from.invFullSpeed,
+        previous.stepProfile.vMax,from.accelerationPrim,uint32_t(previous.stepsRemaining));
+    join=Task0032Reference::referenceProfileSpeed(0.0f,join,to.invFullSpeed,
+        next.stepProfile.vMax,to.accelerationPrim,uint32_t(next.stepsRemaining));
+    uint16_t exitRate = MotionNumericDomain::quantizedProfileRate(join,from.invFullSpeed,previous.stepProfile.vMax);
+    uint16_t entryRate = MotionNumericDomain::quantizedProfileRate(join,to.invFullSpeed,next.stepProfile.vMax);
+    if (!exitRate || !entryRate) {
+        exitRate=entryRate=0;
+    }
+    previous.stepProfile.vEnd=exitRate;
+    next.stepProfile.vStart=entryRate;
+}
+
 struct Geometry { int32_t steps[4]; };
 static PrintLine make(const Geometry& g,uint16_t maximum,uint32_t accel) {
     PrintLine p;
@@ -150,8 +196,15 @@ int main(){
         n=make(b,1+rng()%31250,62+rng()%500000);
         p.markStepProfileReady();
         Printer::extrusionOutput.enabled=i&1;
+        PrintLine refP=p,refN=n;
+        if(p.isEOnlyMove()==n.isEOnlyMove()
+            && (Printer::extrusionOutput.advanceEnabled()
+                ? !((p.joinFlags ^ n.joinFlags) & (FLAG_JOIN_EXTRUDING | FLAG_JOIN_RETRACTING))
+                : !(p.isEMove() && n.isEMove() && p.isEPositiveMove()!=n.isEPositiveMove())))
+            referenceJunction(refP,refN);
         retiring=&q;retireOnUnlock=i%7==0;
         MotionPlanner::updateLookahead(q);
+        assert(p.stepProfile.vEnd==refP.stepProfile.vEnd && n.stepProfile.vStart==refN.stepProfile.vStart);
         assert(n.ready && p.ready && !p.blocked && !n.blocked && n.startFixed);
         assert(n.stepProfile.vEnd==0);
         check(p,n,a,b);
@@ -188,5 +241,5 @@ with tempfile.TemporaryDirectory() as d:
     src.write_text(cpp)
     subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
         "-fsanitize=undefined,float-cast-overflow","-fno-sanitize-recover=all",
-        "-I",str(ROOT/"Repetier"),str(src),"-o",str(exe)],check=True)
+        "-I",str(ROOT/"Repetier"),"-I",str(ROOT/"tools/task0032"),str(src),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
