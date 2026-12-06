@@ -34,3 +34,7 @@ Exact head 74bc612f, test merge 9958e346, canonical #2059 and native #495 failed
 ## #2060 linked layout observer repair
 
 Exact head 6e52e104, test merge a52425d12ecc731b75e7cf1ee72d2aace0e80948. Host replays, four AVR builds, A73, IRQ inventory, queue/direct host tests passed; native #496 and simulation #1016 green. Canonical #2060 failed at tool-motion-linked.py -> foreground_fixture.ui_layout on the new static constexpr menuAutoReturnDelayMs declaration. Artifact 16011070276 SHA256 e12284d3eb232aa2fa1f1fb01e27b393cbf4126e44d2fa957e548459316fa8ea. Explicitly classify only this reviewed constant as non-instance storage; retain unknown-declaration rejection and every existing linked size and member-offset check. No production change. Full exact gates remain mandatory.
+
+## Current compact mesh integration
+
+Owner-prioritized #156 was integrated at 3ae48fca2840e1dd7b30f5824fa358820f119447 after all gates #2061/#497/#1017 passed on exact tree 0a7838ba7ee5bfb64fb7455bb4df21ca31068077. Preserve its 20 mm single scan/array sizing source and capacity/geometry tests. This branch is synchronized with actual main via staged composition 069940e41bfc3db1998eeb99acbcb36dfa6353e1 and the exact UIDisplay observer fix 04a5e7cf5ec8e71bad7b7c111d43b58f17522cce. Recompute linked evidence on this new address layout; no production or assertion waiver. Previous #155 candidate images were byte-identical to #154 on all four targets, but the complete canonical pipeline is required on the combined tree. No flash/release authorization.

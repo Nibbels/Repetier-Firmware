@@ -253,8 +253,14 @@ not publish the measurement.
 
 ## What changes a mesh or a slot
 
-One RAM grid serves nine external EEPROM slots. Select the destination
-before scanning. The panel displays **Off** beside the nine slot numbers.
+One RAM grid serves nine external EEPROM slots. The RAM array is sized from
+the fixed 20 mm scan spacing and factory scan span, including coordinate
+headers and edge padding. Stored meshes that exceed its capacity are rejected
+before reading their payload; select a slot and scan again. The fixed EEPROM
+sector addresses and format are unchanged. A custom build with a larger bed
+must size its factory geometry accordingly; a live geometry that exceeds the
+array is refused by the existing scan dimension checks, not silently clipped.
+Select the destination before scanning. The panel displays **Off** beside the nine slot numbers.
 Off is stored across restarts and preserves every measured slot. The menu
 contains no separate **Save Bed Mesh** action or unsaved marker.
 

@@ -20,8 +20,6 @@
 #include "GCodeCommands.h"
 
 namespace {
-constexpr int heatBedScanStepMm = 20;
-
 // Probe travel in mm: approach is negative, retreat is positive.
 constexpr float fastApproachMm = -0.02f;
 // RF2000 (also X44) uses the smaller factory fast retreat.
