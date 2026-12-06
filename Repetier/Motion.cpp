@@ -314,7 +314,7 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
 
     const float scale = Printer::stepsPerMm(Z_AXIS);
     const float maxRate = scale * Printer::axisMaxFeedrate(Z_AXIS);
-    constexpr uint16_t nominalRate = 1000000UL / (XYZ_STEPPER_HIGH_DELAY + XYZ_STEPPER_LOW_DELAY);
+    constexpr uint16_t nominalRate = guardedCalibrationNominalRate;
     const int32_t origin = z.scanSteps();
     const int64_t target = int64_t(origin) + steps;
     const int64_t travel = int64_t(z.maxSteps()) + z.minOvertravel();
