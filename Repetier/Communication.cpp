@@ -216,10 +216,6 @@ FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E0, "E0 motor current [2A=126]")
 FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E1, "E1 motor current [2A/126]")
 #endif //NUM_EXTRUDER > 1
 
-FSTRINGVALUE(Com::tEPRPrinter_FAN_MODE, "Fan modulation [0=PWM 1=PDM]")
-FSTRINGVALUE(Com::tEPRPrinter_FAN_SPEED, "Fan PWM divisor [15.3Hz/x]")
-FSTRINGVALUE(Com::tEPRPrinter_FAN_PART_FAN_PWM_MIN, "Partfan 1% level [1..239]")
-FSTRINGVALUE(Com::tEPRPrinter_FAN_PART_FAN_PWM_MAX, "Partfan 99% level [16..254]")
 
 FSTRINGVALUE(Com::tHeaterDecoupledWarning, "One heater seems decoupled from thermistor - disabling all for safety!")
 

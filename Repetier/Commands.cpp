@@ -333,19 +333,10 @@ void Commands::setFanSpeed(uint8_t speed) {
     if (HAL::partFanSpeed() == speed)
         return;
 
-    Printer::setMenuMode(MENU_MODE_FAN_RUNNING, speed > 0);
+    // Publish before a potentially delayed serial report.
+    HAL::setPartFanSpeed(speed);
     // Repetier-Host rounds a reported value of 1 down to zero percent.
     Com::printFLN(Com::tFanspeed, speed == 1 ? 2 : speed);
-    HAL::setPartFanSpeed(speed);
-}
-
-void Commands::adjustFanFrequency(uint8_t speed_divisor = PART_FAN_DEFAULT_PWM_SPEED_DIVISOR) {
-    HAL::setPartFanDivisor(speed_divisor);
-}
-
-void Commands::adjustFanMode(uint8_t output_mode) {
-    HAL::setPartFanMode(output_mode);
-    Printer::setMenuMode(MENU_MODE_FAN_MODE_PDM, HAL::partFanMode() == PART_FAN_MODE_PDM);
 }
 
 void Commands::emergencyStop() {

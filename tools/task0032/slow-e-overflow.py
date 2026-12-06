@@ -24,16 +24,13 @@ TAGS = {"queueExecutor", "queueEnergyPlan", "correctionDeadline", "advanceLead"}
 # the operating-epoch induction, not merely regenerating linked costs.
 PINS = {
     # The Timer1 dispatch and idle CMP path are the reviewed S3.145 implementation.
-    # Part-fan stop clears kickstart in the foreground and forces the pin low on
-    # its existing divided PWM tick. The compare schedule and E release are
-    # unchanged. The CMP-only continuation gate has three bounded admission
-    # points after the completed Z transaction and four before it, between
-    # transactions with Timer1 self-masked. Both gates are exclusive to the
-    # nonzero remaining (CMP continuation) branch. The settled no-CMP
-    # queue epoch excludes that branch; preserve the full unrestricted
-    # IRQ costs and regenerate the restricted costs on these exact images.
-    "HAL.cpp": "01ae257287d4a33c9c8ca10b7dbe1e8785e404ad",
-    "HAL.h": "26d1fa1f46e50fd2e90594c2035220204bb0db55",
+    # Combined panel-jog and X24: bounded pre/post-CMP gates exist only
+    # on the nonzero remainder path excluded from this settled epoch.
+    # X24 changes fan-only state, publications and COMPB work; OCR0B+=64,
+    # E release and clock ownership are unchanged. Recompute linked costs.
+    "HAL.cpp": "2d035aa6c15f8109f9115d8577e3648ae5ef414a",
+    "HAL.h": "33c4eea847fa13d0c986b0d39a61a04114c1b944",
+    "PartFanControl.h": "af21d3fccd2becb6b58a54a8c5fc4fb518850195",
     "TemperatureReading.h": "3eccd51c7aa68c34d1b70b4621383ad8b119bfa9",
     "StepExecutor.cpp": "73bd0bc8696a38937ba9aaf6960f74eb6efaf1a9",
     "ExtrusionOutput.h": "a0c5e76fd3569502d6c6521cde38021f1ef7c4a2",

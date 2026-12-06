@@ -212,10 +212,6 @@ public:
     FSTRINGVAR(tEPRPrinter_STEPPER_E1)
 #endif //NUM_EXTRUDER > 1
 
-    FSTRINGVAR(tEPRPrinter_FAN_MODE)
-    FSTRINGVAR(tEPRPrinter_FAN_SPEED)
-    FSTRINGVAR(tEPRPrinter_FAN_PART_FAN_PWM_MIN)
-    FSTRINGVAR(tEPRPrinter_FAN_PART_FAN_PWM_MAX)
 
     FSTRINGVAR(tHeaterDecoupledWarning)
 

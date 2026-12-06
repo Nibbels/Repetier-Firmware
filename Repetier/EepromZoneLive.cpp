@@ -135,7 +135,7 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         break;
     }
     case PartFan:
-        w.u8(Field::F_RF_FAN_MODE,HAL::partFanMode());w.u8(Field::F_RF_PART_FAN_SPEED,HAL::partFanDivisor());
+        w.u8(Field::F_RF_PART_FAN_SPEED,HAL::partFanDivisor());
         w.u8(Field::F_RF_PART_FAN_PWM_MIN,HAL::partFanMinDuty());w.u8(Field::F_RF_PART_FAN_PWM_MAX,HAL::partFanMaxDuty());break;
     case System:
         w.u32(Field::F_MAX_INACTIVE_TIME,Printer::inactivity.shutdownTimeout());
@@ -244,7 +244,7 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
         break;
     case PartFan:
         HAL::setPartFanDutyRange(d.u8(Field::F_RF_PART_FAN_PWM_MIN),d.u8(Field::F_RF_PART_FAN_PWM_MAX));
-        Commands::adjustFanFrequency(d.u8(Field::F_RF_PART_FAN_SPEED));Commands::adjustFanMode(d.u8(Field::F_RF_FAN_MODE));break;
+        HAL::setPartFanDivisor(d.u8(Field::F_RF_PART_FAN_SPEED));break;
     case System:
         Printer::inactivity.setShutdownTimeout(d.u32(Field::F_MAX_INACTIVE_TIME));
         Printer::inactivity.setStepperTimeout(d.u32(Field::F_STEPPER_INACTIVE_TIME));break;

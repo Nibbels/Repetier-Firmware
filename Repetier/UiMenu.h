@@ -136,8 +136,7 @@ List of placeholder:
 %fY : Homing feedrate y direction
 %fZ : Homing feedrate z direction
 %Fs : Fan speed
-%Fh : Fan frequency in Hz
-%Fm : Fan modulation type PWM or PDM
+%Fh : Part fan carrier (PWM frequency or PDM)
 %FU : Fan modulation minimum = 1% FanSpeed
 %FO : Fan modulation maximum = 100% FanSpeed
 %S0 : Steps per mm extruder0
@@ -421,20 +420,11 @@ UI_MENU_ACTIONSELECTOR(ui_menu_quick_reset,UI_TEXT_RESET,ui_menu_quick_reset_ack
 UI_MENU(ui_menu_quick,UI_MENU_QUICK)
 /** \brief Fan menu */
 
-UI_MENU_CHANGEACTION(ui_menu_fan_fanspeed, UI_TEXT_ACTION_FANSPEED,UI_ACTION_FANSPEED)
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_fan_off,UI_TEXT_FAN_OFF,UI_ACTION_FAN_OFF,MENU_MODE_FAN_RUNNING,0)
-UI_MENU_ACTIONCOMMAND(ui_menu_fan_full,UI_TEXT_FAN_FULL,UI_ACTION_FAN_FULL)
-
-// Fan settings for part fan and frequency setting for secondary coolers, but they are factor 4 faster in PWM.
-UI_MENU_CHANGEACTION_FILTER(ui_menu_fan_hz,      UI_TEXT_FAN_HZ,             UI_ACTION_FAN_HZ,    0, MENU_MODE_FAN_MODE_PDM)
-UI_MENU_ACTIONCOMMAND(      ui_menu_fan_mode,    UI_TEXT_FAN_MODE,           UI_ACTION_FAN_MODE)
-UI_MENU_CHANGEACTION(       ui_menu_fan_pwm_min, UI_TEXT_FAN_PART_FAN_PWM_MIN, UI_ACTION_FAN_PART_FAN_PWM_MIN)
-UI_MENU_CHANGEACTION(       ui_menu_fan_pwm_max, UI_TEXT_FAN_PART_FAN_PWM_MAX, UI_ACTION_FAN_PART_FAN_PWM_MAX)
-#define UI_MENU_FAN {&ui_menu_fan_fanspeed,&ui_menu_fan_off,&ui_menu_fan_full}
-UI_MENU(ui_menu_fan,UI_MENU_FAN)
-UI_MENU_SUBMENU(ui_menu_fan_sub,UI_TEXT_FANSPEED,ui_menu_fan)
-
-#define UI_MENU_CONF_FAN {&ui_menu_fan_mode, &ui_menu_fan_hz, &ui_menu_fan_pwm_min, &ui_menu_fan_pwm_max}
+UI_MENU_CHANGEACTION(ui_menu_fan_fanspeed, UI_TEXT_ACTION_FANSPEED, UI_ACTION_FANSPEED)
+UI_MENU_CHANGEACTION(ui_menu_fan_carrier, UI_TEXT_FAN_CARRIER, UI_ACTION_FAN_CARRIER)
+UI_MENU_CHANGEACTION(ui_menu_fan_pwm_min, UI_TEXT_FAN_PART_FAN_PWM_MIN, UI_ACTION_FAN_PART_FAN_PWM_MIN)
+UI_MENU_CHANGEACTION(ui_menu_fan_pwm_max, UI_TEXT_FAN_PART_FAN_PWM_MAX, UI_ACTION_FAN_PART_FAN_PWM_MAX)
+#define UI_MENU_CONF_FAN {&ui_menu_fan_carrier, &ui_menu_fan_pwm_min, &ui_menu_fan_pwm_max, &ui_menu_fan_fanspeed}
 UI_MENU(ui_menu_settings_fan,UI_MENU_CONF_FAN)
 /** \brief Configuration->Fan menu */
 UI_MENU_SUBMENU(ui_menu_conf_fan, UI_TEXT_FAN_CONF_MENU, ui_menu_settings_fan)
@@ -656,7 +646,7 @@ UI_MENU_SUBMENU(ui_menu_main3, UI_TEXT_EXTRUDER, ui_menu_extruder)
 UI_MENU_SUBMENU(ui_menu_main5, UI_TEXT_CONFIGURATION,  ui_menu_configuration)
 #define UI_MENU_CONFIGURATION_ENTRY    &ui_menu_main5
 
-#define UI_MENU_MAIN {UI_MENU_QUICK_SETTINGS_ENTRY UI_MENU_POSITION_ENTRY UI_MENU_PAUSE_POSITION_ENTRY UI_MENU_EXTRUDER_ENTRY &ui_menu_fan_sub, UI_MENU_CONFIGURATION_ENTRY}
+#define UI_MENU_MAIN {UI_MENU_QUICK_SETTINGS_ENTRY UI_MENU_POSITION_ENTRY UI_MENU_PAUSE_POSITION_ENTRY UI_MENU_EXTRUDER_ENTRY &ui_menu_fan_fanspeed, UI_MENU_CONFIGURATION_ENTRY}
 UI_MENU(ui_menu_main,UI_MENU_MAIN)
 #endif // UI_MENU_H
 

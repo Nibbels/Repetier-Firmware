@@ -10,6 +10,7 @@
 #include "DisplayModes.h"
 #include "PidPower.h"
 #include "MotionNumericDomain.h"
+#include "PartFanControl.h"
 #include <math.h>
 #include <float.h>
 
@@ -191,8 +192,8 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
         break;
     case PartFan: {
         const uint8_t min=d.u8(Field::F_RF_PART_FAN_PWM_MIN),max=d.u8(Field::F_RF_PART_FAN_PWM_MAX);
-        ok=d.u8(Field::F_RF_FAN_MODE)<=1 && rangeU8(d.u8(Field::F_RF_PART_FAN_SPEED),1,7)
-            && min && max<255 && int(max)-int(min)>=16;break;
+        ok=PartFanControl::validCarrier(d.u8(Field::F_RF_PART_FAN_SPEED))
+            && PartFanControl::validRange(min,max);break;
     }
     case System:
         ok=d.u32(Field::F_MAX_INACTIVE_TIME)<=0x7FFFFFFFUL

@@ -1435,44 +1435,57 @@ def timer5_renewal_outcomes(img, p):
     return outcomes
 
 
-def timer5_post_renewal_guard_outcomes(img, p):
-    """Check a coincident TCNT5 read in the linked post-renewal live guard."""
+def timer5_progress_read_outcomes(img, p):
+    """Prove an ambiguous read of the existing permission, not a renewal.
+
+    #1991/X44 reaches watchdogProgressLive() at the clock boundary. The
+    helper only reads OCR5A/TCNT5/TIFR5 and returns the guarded boolean.
+    Admit the two samples only if both preserve live permission. Do NOT
+    normalize the subsequent OCR write: it is not derived from this read.
+    """
     from avr_peripherals import NormalTimer
     tie, = p['timer16ReadCoincidences']
     write, = p['timer5DeadlineWrites']
     reset, = p['watchdogResetInstructions']
     read_pc = int(tie['readPc'], 16)
-    write_pc = int(write['writePc'], 16)
-    wdr_pc = int(reset['pc'], 16)
     from peripheral_fixture import linked_watchdog_guard
-    start = linked_watchdog_guard(img, read_pc)
-    owner, = (n for n in img.symbols if n.startswith('tryThermalWatchdogFeed('))
-    assert img.symbols[owner] <= write_pc < wdr_pc < img.symbols[owner]+img.sizes[owner]
-    assert img.code[write_pc][1]=='sts' and img.code[write_pc][2][0]=='0x0128'
-    assert img.code[write_pc+4][1:3]==('call',(hex(start),))
-    assert img.code[write_pc+8][1:3]==('and',('r24','r24'))
-    assert img.code[write_pc+10][1]=='breq'
-    assert img.code[wdr_pc][1]=='wdr'
-    initial=p['initialState'];duration=initial['watchdogPermissionTicks']
-    assert duration==12500 and tie['timer']==5
-    first,last=tie['firstCycle'],tie['lastCycle']
-    stamp,fed,stop=write['cycle'],reset['cycle'],p['stopCycle']
-    assert stamp<first and first+1==last<fed<=stop
-    clock=NormalTimer(16,256,initial['sharedTimerPrescalerPhase'],
-                      initial['timer5Counter'],initial['timer5Ocr'])
-    early,late=clock.counter_at(first-1),clock.counter_at(last)
-    assert (late-early)&65535==1 and (early,late)==(tie['beforeClock'],tie['afterClock'])
-    before=initial['timer16ReadOrder']=='early-before-clock'
-    assert tie['clockOrder']==('before' if before else 'after')
-    assert tie['logicalAccessBoundary']==(first if before else last)
-    assert tie['selected']==(early if before else late)
-    deadline=write['value'];timer=p['timer5']
-    assert deadline==reset['deadline']==timer['ocr'][0]
-    assert not (reset['flags']|timer['flags'])&2 and timer['occurrences']['2']==0
-    assert reset['counter']==clock.counter_at(fed) and timer['counter']==clock.counter_at(stop)
-    left=[(deadline-sample)&65535 for sample in (early,late,reset['counter'])]
-    assert all(4<v<=duration for v in left)
-    return dict(earlyLeft=left[0],lateLeft=left[1],feedLeft=left[2],deadline=deadline)
+    linked_watchdog_guard(img, read_pc)
+    owner, = (name for name in img.symbols if name.startswith('tryThermalWatchdogFeed('))
+    assert img.symbols[owner] <= int(write['writePc'],16) < int(reset['pc'],16) < img.symbols[owner]+img.sizes[owner]
+    initial = p['initialState']
+    duration = initial['watchdogPermissionTicks']
+    assert duration == 12500 and tie['timer'] == 5
+    first, last = tie['firstCycle'], tie['lastCycle']
+    stamp, fed, stop = write['cycle'], reset['cycle'], p['stopCycle']
+    assert 4 <= first and first + 1 == last <= stop and stamp < fed <= stop
+    assert last < stamp or stamp < first - 4, 'OCR read crosses renewal'
+    clock = NormalTimer(16, 256, initial['sharedTimerPrescalerPhase'],
+                        initial['timer5Counter'], initial['timer5Ocr'])
+    early, late = clock.counter_at(first - 1), clock.counter_at(last)
+    assert (late - early) & 65535 == 1
+    assert (early, late) == (tie['beforeClock'], tie['afterClock'])
+    before = initial['timer16ReadOrder'] == 'early-before-clock'
+    assert tie['clockOrder'] == ('before' if before else 'after')
+    assert tie['logicalAccessBoundary'] == (first if before else last)
+    assert tie['selected'] == (early if before else late), 'progress latch'
+    # Exactly one actual renewal; verify both guard outcomes against the
+    # deadline that was live for the complete linked read sequence.
+    deadline = initial['timer5Ocr'][0] if last < stamp else write['value']
+    remaining = [(deadline - sample) & 65535 for sample in (early, late)]
+    assert all(4 < left <= duration for left in remaining), ('progress guard changed', remaining)
+    assert initial['timerFlags'][2] == 0
+    assert not clock.flags & 2
+    clock.write_ocr(0, write['value'], stamp)
+    clock.advance(stop)
+    timer = p['timer5']
+    assert not (clock.flags | reset['flags'] | timer['flags']) & 2
+    assert not clock.events[2] and timer['occurrences']['2'] == 0
+    assert clock.ocr[0] == reset['deadline'] == timer['ocr'][0] == write['value']
+    assert reset['counter'] == clock.counter_at(fed) and timer['counter'] == clock.counter_at(stop)
+    assert 4 < (write['value'] - reset['counter']) & 65535 <= duration
+    return dict(readPc=hex(read_pc), permissionDeadline=deadline,
+                earlyRemainingTicks=remaining[0], lateRemainingTicks=remaining[1],
+                bothLive=True, noDeadlineNormalization=True)
 
 
 def normalize_adc_order(p):
@@ -1501,11 +1514,14 @@ def assert_hardware_order_agreement(cases, img):
         order = p['initialState']['adcStartTieOrder']
         assert p['adc'] == adc_by_order.setdefault(order, p['adc']), 'timer latch changed ADC execution'
         if 'watchdogResetInstructions' in p and any(t['timer'] == 5 for t in p['timer16ReadCoincidences']):
-            tie,=p['timer16ReadCoincidences'];write,=p['timer5DeadlineWrites']
-            if tie['lastCycle']<write['cycle']:
+            tie, = p['timer16ReadCoincidences']
+            read_pc = int(tie['readPc'], 16)
+            owner, = (name for name in img.symbols if name.startswith('tryThermalWatchdogFeed('))
+            start = img.symbols[owner]
+            if start <= read_pc < start + img.sizes[owner]:
                 p['timer5RenewalOutcomes'] = timer5_renewal_outcomes(img, p)
             else:
-                p['timer5PostRenewalGuardOutcomes'] = timer5_post_renewal_guard_outcomes(img,p)
+                p['timer5ProgressReadOutcomes'] = timer5_progress_read_outcomes(img, p)
     comparable=copy.deepcopy(cases)
     for case in comparable:
         p=case['actualPeripherals']

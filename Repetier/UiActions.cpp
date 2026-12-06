@@ -266,21 +266,6 @@ void UIDisplay::executeCommandAction(int action) {
     }
 
 
-    case UI_ACTION_FAN_OFF: {
-        Commands::setFanSpeed((uint8_t)0);
-        break;
-    }
-    case UI_ACTION_FAN_FULL: {
-        Commands::setFanSpeed((uint8_t)255);
-        break;
-    }
-    case UI_ACTION_FAN_MODE: {
-        Commands::adjustFanMode((HAL::partFanMode() ? PART_FAN_MODE_PWM : PART_FAN_MODE_PDM)); //0 = pwm, 1 = pdm
-        EEPROM::storeFanMode(HAL::partFanMode());
-        break;
-    }
-
-
     case UI_ACTION_DIGIT_HOMING: {
         const bool enabled = !Printer::strainGauge.zeroingEnabled();
         Printer::strainGauge.setZeroingEnabled(enabled);

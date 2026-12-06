@@ -36,25 +36,21 @@ def e_compare_sites(img):
 
 
 def linked_watchdog_guard(img, read_pc):
-    """Verify the actual live-guard arithmetic and sticky compare test."""
-    guard, = (n for n in img.symbols if '::watchdogProgressLive()' in n)
-    start = img.symbols[guard]
-    assert read_pc == start+8 and img.sizes[guard]==44
-    # Pin OCR5A/TCNT5 subtraction, inclusive duration/strict guard, and
-    # sticky compare check in the actual callable implementation.
-    expected=[('lds',('r24','0x0128')),('lds',('r25','0x0129')),
-              ('lds',('r18','0x0124')),('lds',('r19','0x0125')),
-              ('sbiw',('r24','0x05')),('sub',('r24','r18')),('sbc',('r25','r19')),
-              ('cpi',('r24','0xD0')),('sbci',('r25','0x30')),('brcc',('.+12',)),
-              ('in',('r24','0x1a')),('lsr',('r24',)),('andi',('r24','0x01')),
-              ('ldi',('r25','0x01')),('eor',('r24','r25')),('ret',()),
-              ('ldi',('r24','0x00')),('ret',())]
-    pc=start
-    for instruction in expected:
-        size,op,args,_=img.code[pc]
-        assert (op,args)==instruction,(hex(pc),op,args)
-        pc+=size
-    assert pc==start+img.sizes[guard]
+    """Verify exact read-only guard instructions and the TCNT5 latch owner."""
+    owners = [name for name in img.symbols if name.startswith('(anonymous namespace)::watchdogProgressLive()')]
+    assert len(owners) == 1, ('progress read owner', owners, hex(read_pc))
+    owner = owners[0]
+    start = img.symbols[owner]
+    # Reviewed linked helper on all four #1991 images. Exact instructions:
+    # read OCR5A, coherent TCNT5, unsigned (OCR-counter-5)<12496,
+    # check OCF5A and return 0/1. No write, call or persistent sample.
+    # Pin its relative branch destinations and operands as well as opcodes.
+    reviewed = bytes.fromhex(
+        '809128019091290120912401309125010597821b930b803d904330f4'
+        '8ab38695817091e08927089580e00895')
+    assert img.sizes[owner] == len(reviewed)
+    assert bytes(img.flash[start:start+len(reviewed)]) == reviewed, 'review progress-read helper'
+    assert read_pc == start + 8, (img.board, 'progress read owner', hex(read_pc))
     return start
 
 

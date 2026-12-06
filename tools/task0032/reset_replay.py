@@ -17,6 +17,7 @@ from usart_rx import UsartRx
 def one_reset_case(mod, img, old_equality, old_ocr, *, anchor_only=False):
     """Run the same warm motion input with one explicit old-match outcome."""
     assert img.board == 'RF2000v2'
+    assert 0 <= old_ocr < 256
     steps_per_mm, max_feedrate = 1250, 41
     interval = 5
     phase = 32

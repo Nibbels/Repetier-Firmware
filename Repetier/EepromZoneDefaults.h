@@ -248,7 +248,6 @@ public:
             break;
         }
 #define RF_FACTORY_PartFan(X) \
-            X(uint8_t,F_RF_FAN_MODE,0) \
             X(uint8_t,F_RF_PART_FAN_SPEED,PART_FAN_DEFAULT_PWM_SPEED_DIVISOR) \
             X(uint8_t,F_RF_PART_FAN_PWM_MIN,PART_FAN_PWM_MIN) \
             X(uint8_t,F_RF_PART_FAN_PWM_MAX,PART_FAN_PWM_MAX)

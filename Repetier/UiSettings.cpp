@@ -21,6 +21,7 @@
 #include "StepExecutor.h"
 #include "GCodeInput.h"
 #include "MotionNumericDomain.h"
+#include "PartFanControl.h"
 
 
 // The EEPROM commissioning transaction owns a substantial local frame.
@@ -168,39 +169,24 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         break;
     }
     case UI_ACTION_FANSPEED: {
-        int speed = (int)Printer::getFanSpeed() + (int)increment;
-        if (speed > 255)
-            speed = 0;
-        if (speed < 0)
-            speed = 255;
-        Commands::setFanSpeed((uint8_t)speed);
+        int speed = Printer::getFanSpeed();
+        INCREMENT_MIN_MAX(speed, 1, 0, 255);
+        Commands::setFanSpeed(uint8_t(speed));
         break;
     }
-    case UI_ACTION_FAN_HZ: {
-        if (increment > 0) {
-            Commands::adjustFanFrequency((HAL::partFanDivisor() == PART_FAN_MODE_MAX ? 1 : HAL::partFanDivisor() + 1));
-        } else {
-            Commands::adjustFanFrequency((HAL::partFanDivisor() == 1 ? PART_FAN_MODE_MAX : HAL::partFanDivisor() - 1));
-        }
-        EEPROM::storeFanDivisor(HAL::partFanDivisor());
+    case UI_ACTION_FAN_CARRIER:
+        EEPROM::storeFanDivisor(PartFanControl::nextCarrier(HAL::partFanDivisor(), increment > 0));
         break;
-    }
     case UI_ACTION_FAN_PART_FAN_PWM_MIN: {
-        int temp = HAL::partFanMinDuty();
-        INCREMENT_MIN_MAX(temp, 1, 1, 239);
-        if (temp <= (int)HAL::partFanMaxDuty() - 16) {
-            HAL::setPartFanDutyRange(temp, HAL::partFanMaxDuty());
-        }
-        EEPROM::storeFanDuty(false,HAL::partFanMinDuty());
+        int duty = HAL::partFanMinDuty();
+        INCREMENT_MIN_MAX(duty, 1, 1, int(HAL::partFanMaxDuty()) - 1);
+        EEPROM::storeFanDuty(false, uint8_t(duty));
         break;
     }
     case UI_ACTION_FAN_PART_FAN_PWM_MAX: {
-        int temp = HAL::partFanMaxDuty();
-        INCREMENT_MIN_MAX(temp, 1, 16, 255);
-        if (temp >= HAL::partFanMinDuty() + 16) {
-            HAL::setPartFanDutyRange(HAL::partFanMinDuty(), temp);
-        }
-        EEPROM::storeFanDuty(true,HAL::partFanMaxDuty());
+        int duty = HAL::partFanMaxDuty();
+        INCREMENT_MIN_MAX(duty, 1, int(HAL::partFanMinDuty()) + 1, 255);
+        EEPROM::storeFanDuty(true, uint8_t(duty));
         break;
     }
     case UI_ACTION_ZOFFSET: {
