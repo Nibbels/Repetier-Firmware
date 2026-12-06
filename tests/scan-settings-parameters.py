@@ -134,12 +134,12 @@ int main() {
 def main():
     firmware = (FW / "ScanSettings.cpp").read_text(encoding="utf-8")
     firmware = re.sub(r'^#include "[^"]+"\s*$', "", firmware, flags=re.M)
-    rf = (FW / "RF.h").read_text(encoding="utf-8")
+    geometry = (FW / "ScanGeometry.h").read_text(encoding="utf-8")
     constants = "\n".join(re.findall(
         r"^constexpr int heatBedScan(?:XStart|XEnd|YStart|YEnd|Step)Mm = [^;]+;",
-        rf, flags=re.M))
+        geometry, flags=re.M))
     assert constants.count(";") == 5
-    capacities = "\n".join(re.findall(r"^#define COMPENSATION_MESH_(?:MAX_[XY]|SIZE) .+$", rf, flags=re.M))
+    capacities = "\n".join(re.findall(r"^#define COMPENSATION_MESH_(?:MAX_[XY]|SIZE) .+$", geometry, flags=re.M))
     assert len(capacities.splitlines()) == 3
     config = (FW / "Configuration.h").read_text(encoding="utf-8")
     eeprom = "\n".join(re.findall(r"^#define EEPROM_(?:OFFSET_MESH_START|SECTOR_SIZE)\s+[^\n]+$", config, flags=re.M))

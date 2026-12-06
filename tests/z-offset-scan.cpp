@@ -412,7 +412,6 @@ namespace Commands {
 void executeGCode(GCode* command);
 void checkForPeriodicalActions(int) { assert(false); }
 }
-void startZOScan(bool fromHost = false);
 #include "zos-command-firmware.inc"
 
 namespace GCodeCommands {

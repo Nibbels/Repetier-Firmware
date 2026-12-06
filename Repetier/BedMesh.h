@@ -35,3 +35,13 @@ ZOffsetResult applyZOffset(long offset, long maximumHeight);
 
 } // namespace BedMesh
 
+// Active mesh selection, bounds and compensation interface (BedMesh.cpp).
+extern long getZMeshDepth_CurrentXY(void);
+
+extern bool switchActiveHeatBed(char newActiveHeatBed);
+uint8_t activeBedMeshSlot();
+bool bedMeshAvailable();
+long bedMeshHighestZSteps();
+short bedMeshLowestZSteps();
+long bedMeshFadeEndSteps();
+extern void recalculateZCompensation(void);

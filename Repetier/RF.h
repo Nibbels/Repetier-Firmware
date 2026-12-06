@@ -24,6 +24,9 @@
 #include "QueueTask.h"
 
 #include "CalibrationScan.h"
+#include "ScanSettings.h"
+#include "ScanGeometry.h"
+#include "BedMesh.h"
 #include "Lighting.h"
 #include "Drv8711.h"
 
@@ -35,48 +38,8 @@
 // zMotion.nominalSteps(). Each direct position tracks its own displacement.
 // ZMotion also accounts for scan travel, applied correction and actual pulses.
 
-// Factory scan margins in mm. X depends on the installed tool count.
-constexpr int heatBedScanXStartMm = NUM_EXTRUDER == 2 ? 0 : 15;
-constexpr int heatBedScanXEndMm = NUM_EXTRUDER == 2 ? 0 : 5;
-constexpr int heatBedScanYStartMm = 30;
-constexpr int heatBedScanYEndMm = 5;
-// Fixed XY spacing for both scan traversal and working-mesh capacity.
-constexpr int heatBedScanStepMm = 20;
-// Factory scan span plus coordinate headers and both edge-padding cells.
-#define COMPENSATION_MESH_MAX_X long((X_MAX_LENGTH_PRINT - heatBedScanXStartMm - heatBedScanXEndMm) / heatBedScanStepMm + 4)
-#define COMPENSATION_MESH_MAX_Y long((Y_MAX_LENGTH - heatBedScanYStartMm - heatBedScanYEndMm) / heatBedScanStepMm + 4)
-#define COMPENSATION_MESH_SIZE long(COMPENSATION_MESH_MAX_X * COMPENSATION_MESH_MAX_Y * 2 + EEPROM_OFFSET_MESH_START) // [bytes]
-
-
-float scanStartLiftMm();
-void setScanStartLiftMm(float liftMm);
-
 extern void initRF(void);
 
-extern void startHeatBedScan();
-extern bool heatBedScanRunning();
-extern bool isAnyScanRunning();
-extern void discardScans();
-extern void handleScanWorkTasks(bool tickDue);
-void startZOScan(bool fromHost = false);
-ZOffsetScanPoint zOffsetScanPoint();
-void restoreZOffsetScanPoint(ZOffsetScanPoint point);
-
-// Menüumschalter für Z-Step-Höhe
-
-extern long getZMeshDepth_CurrentXY(void);
-
-extern bool switchActiveHeatBed(char newActiveHeatBed);
-uint8_t activeBedMeshSlot();
-bool bedMeshAvailable();
-long bedMeshHighestZSteps();
-short bedMeshLowestZSteps();
-long bedMeshFadeEndSteps();
-
-extern short readAveragePressure(short* pnAveragePressure);
-
-
-extern void recalculateZCompensation(void);
 extern void loopFeatures(void);
 void updateDigitCompensation(int16_t digits);
 void handleStrainGaugeFeatures(millis_t now);
