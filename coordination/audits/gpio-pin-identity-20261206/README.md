@@ -16,3 +16,7 @@
 ## Acceptance
 
 The new host pin-map replay checks the independently recorded numerical map, no duplicate active physical names including ADC-pad translation, selected board role and absence of retired fixed aliases across the standard four configurations and RF1000 dual. Existing RGB and accessory tests preserve their collision and owner behavior cases. This is source/host evidence only; linked image comparison and timing gates remain mandatory.
+
+## First canonical repair
+
+Exact original head 5fcc257c, test merge a4ab4c5d, #2070/#506 failed, #1026 green. Artifact 16011931972 SHA256 01b625b3843d75d9a1dcc24584e25f12970adeec861ec5a364d0386b7060341b. Ten host failures and three AVR compile failures traced to two remaining FET expressions in the repeated EEPROM whitelist fragment, RF1000 absent X44 matching the disabled cooler sentinel -1, old heater/lighting names in pause and UI fixtures, and the reviewed Printer.cpp pin. Correct the actual profile predicate to require a real X44 pin; retain the frozen factory payload hashes, writable policy, all old behavioral assertions, and EEPROM field/protocol names. Update the HAL blob pin only for reviewed GPIO spelling changes and rerun linked timing. Do not introduce any legacy alias or pragma in the repeat-includable fragment. No production merge or electrical/timing claim until fresh CI.
