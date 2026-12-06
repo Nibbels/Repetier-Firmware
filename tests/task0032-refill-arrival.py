@@ -89,16 +89,18 @@ UNIT = 1 << 23
 # Header-guard-only migration: unchanged source bodies; use fresh linked costs.
 # Printer::setup uses the same fixed heater/fan GPIO values through
 # canonical connector names; the queue/geometry/arrival premise is unchanged.
+# Typed GPIO: identical board mapping and unchanged queue/arrival rules;
+# recompute linked costs for the actual template-generated code.
 PINS = {
-    'Repetier/Printer.cpp': '38d4df00136be5d969eff15ad09c634df05fd1fc08cb9b04aedcb60c17057180',
-    'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
+    'Repetier/Printer.cpp': '139ca2d572e53496e3a059c53190452b1ff93d6d563d3db7ee9565c6f0bb3ab7',
+    'Repetier/ZMotion.cpp': '0cc71c7c59e6a9958c46485913ae6b0513437542871017f5f3d964c2d2008e0a',
     'Repetier/Motion.h': '796e26e3a29025b79780ea8d685e81be84da0e16e0a74401441cb07ddf55d26f',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
     'Repetier/Motion.cpp': '21169f3efe9742668bf5075cf3ddad6ff6120fcce42563cd4965f3089a44b128',
     'Repetier/MotionPlanner.cpp': '5be08aaf4169802a942b599c3d315140c92219d6798ff83b1ef16b8b0b9cb230',
     'Repetier/MotionNumericDomain.h': '60b7916593f4d1910a121be63c3d2c08675f94c4e58d10877fd4ca955d69390f',
     'Repetier/MoveQueue.h': '48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',
-    'Repetier/StepExecutor.cpp': '679db2437f9761e7eb5e01e2f511ce5b0cf394d4f272e9a4176ab0f016762499',
+    'Repetier/StepExecutor.cpp': 'd70118dec52d0589936e0c7519627b201dc35368142dcc36378520e87d0196ac',
     'Repetier/StepExecutor.h': '6b65563f359af8510faf2c824507bb28be7e3b5a56a29de6e190edd567d26e7a',
     'Repetier/PreparedQueuedProfile.h': '58799f60a4c5dda12936f6c420aee788101e555b8853db916576435730730b62',
     'Repetier/ExtrusionCompensation.h': 'dd380609e8b861922c4bd972582a1503c5f72cde3613ebbcf05442e9d3f1307b',

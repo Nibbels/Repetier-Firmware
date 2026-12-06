@@ -429,8 +429,10 @@ def review_prepared_queue_source(root):
         # remains the original !guarded branch for every queue slot.
         # These exclusions are conditional, not a proof of the direct
         # guard or of the global arrival envelope.
-        ("ZMotion.h",None,None,"229d76b48ea1b3a72e46407710da2cd3dad0d2c5cf321af06b9d6151bb48adc7"),
-        ("ZMotion.cpp",None,None,"a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf"),
+        # Typed GPIO keeps the same read/write and guardedRise operands;
+        # full-image linked timing is re-evaluated, never transferred.
+        ("ZMotion.h",None,None,"c52e4c9351c34695fa57eae09c442054c780f80289c064fff17020744f4de2a0"),
+        ("ZMotion.cpp",None,None,"0cc71c7c59e6a9958c46485913ae6b0513437542871017f5f3d964c2d2008e0a"),
         ("HAL.cpp","void ExtrusionOutput::serviceTimerCompare()",
          "\n// Inline the direction path","1a2a417bbe2ac443a0c1cfad1c6351fb1e50973e4dc3891f5be125f4c3d7a324"),
         ("StepExecutor.cpp","void StepExecutor::stepSlowedZCompensation()",

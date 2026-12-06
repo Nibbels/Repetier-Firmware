@@ -52,11 +52,13 @@ PINS = {
     # original operating premises and recompute linked costs on the new image.
     # Canonical pin identity: same GPIO operations and thermal grants.
     # The fresh linked analysis remains mandatory.
-    "HAL.cpp": "73dbced659ecaf2adad5a889ae3d05f64e6e9ef4",
-    "HAL.h": "633302bc131bdf1e164fcefe99812748ab5130b2",
+    # GPIO template replacement preserves pin values, IRQ ownership and
+    # the fixed E pulse assembly; all linked costs must be recomputed.
+    "HAL.cpp": "925143c304f6fdae5b2f20a70bed79878818026b",
+    "HAL.h": "97fbbecb4d17025c1dbb8a7359bd6b9b8f32a93d",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "fadf537b4756f51c5fc632df8a20a340d5d50e85",
-    "StepExecutor.cpp": "441d1188f5cb6eb5808afeeed035830d5c1873de",
+    "StepExecutor.cpp": "d2dd1c6cae975f7d9a34a52d1660d198d8929f1d",
     "ExtrusionOutput.h": "5cba82402763782639e5650346aacc4126f6c80e",
     "CompareDeadline.h": "c4274bac4c853f3ac08bdb6ed691e1388e1f6ec5",
     "FirmwareMain.cpp": "4aefa0187f62d25069ed2a954da3446b06beb973",
@@ -68,8 +70,8 @@ PINS = {
     "Motion.h": "06922de359757d2f42bc265041999915f9a4f961",
     "ManualMotion.h": "6b92aca3bc257d81c05ab0cee40ec7b0621d6122",
     "MoveQueue.h": "5410b3becc652d323be38e1c417dcc178c48603e",
-    "ZMotion.cpp": "e83a0fb492a3adb49f3e63451b9d02a374708a87",
-    "ZMotion.h": "a7bcfc04318d31580331f9defcf7764eed7edcdc",
+    "ZMotion.cpp": "5d813498305520d96aaf014c568573dcbda1dca6",
+    "ZMotion.h": "91f4c0de9b66f4ec79de14f6138c4014ca11b875",
     "PreparedQueuedProfile.h": "b558bce9d7d61f604720df7640426a052fcbbf1b",
     "ExtrusionCompensation.h": "ab03a4ae41cd60c7d7bf64b823209356bd22c484",
     # Pin the shared period dispatcher dependencies and physical clock.
