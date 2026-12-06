@@ -73,6 +73,7 @@ def preprocessing():
                 conditionals.append((path, line, tokens(line)))
             for call in re.finditer(r"\b(?:xstr|str)\s*\(([^()]*)\)", line):
                 stringized.append((path, line, tokens(call[1])))
+    names.update(re.findall(r"^constexpr int (\w+)\{", read("Configuration.h"), re.M))
     # A conditional/stringizing consumer of an alias is just as unsafe as a
     # direct consumer of the migrated numeric macro.
     dependent = set(names)
