@@ -48,10 +48,8 @@ static std::array<uint8_t,2048> image{};
 static bool keys=false;
 #define READ(pin) (!keys)
 namespace HAL {
-    template<class T> T get(int p) {assert(p>=0 && size_t(p)+sizeof(T)<=image.size()); T v; memcpy(&v,image.data()+p,sizeof v); return v;}
-    template<class T> void set(int p,T v){assert(p>=0 && size_t(p)+sizeof(T)<=image.size());memcpy(image.data()+p,&v,sizeof v);}
-    uint8_t eprGetByte(int p){return get<uint8_t>(p);} int16_t eprGetInt16(int p){return get<int16_t>(p);} int32_t eprGetInt32(int p){return get<int32_t>(p);} float eprGetFloat(int p){return get<float>(p);}
-    void eprSetByte(int p,uint8_t v){set(p,v);} void eprSetInt16(int p,int16_t v){set(p,v);} void eprSetInt32(int p,int32_t v){set(p,v);} void eprSetFloat(int p,float v){set(p,v);}
+    uint8_t eprGetByte(int p){assert(p>=0 && size_t(p)<image.size());return image[p];}
+    void eprSetByte(int p,uint8_t v){assert(p>=0 && size_t(p)<image.size());image[p]=v;}
     millis_t timeInMilliseconds(){static millis_t t=0;return ++t;}
     volatile uint8_t fanDivisor=PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
     uint8_t fanMinDuty=PART_FAN_PWM_MIN,fanMaxDuty=PART_FAN_PWM_MAX;

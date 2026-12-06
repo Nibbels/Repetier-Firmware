@@ -1,0 +1,10 @@
+# Task0032 handover — byte-only internal EEPROM HAL
+
+## Current checkpoint (2026-12-07)
+
+1. **Goal / acceptance:** remove the six obsolete typed raw HAL EEPROM accessors and their host-only test doubles; retain both byte primitives unchanged, all zoned persistence semantics, and all current tests of live settings, wear, transaction recovery and admission. Canonical CI must verify zero remaining named references in maintained Repetier/tests/tools sources and pass the existing four-board checks.
+2. **Last qualified main:** per Task0032 checkpoint, `547d4696aea76f975b126102ed6ccdac79d2dd8b` ([canonical #2081](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47711318090), native #517, supplemental #1037). This isolated candidate is based on inspected development head `525e7ddf790b0abc4d5d41780214fdf43d783179`, not asserted qualified.
+3. **Secured scope:** HAL.h, eeprom-storage.py, eeprom-write-paths.cpp, eeprom-storage.cpp. EepromZoneAvr.cpp's real device uses eprGetByte/eprSetByte only. The previous wear assertions exercised retired raw word/dword/float helpers; replace with actual extracted byte helper changed/unchanged, readback and address-boundary cases. Existing eeprom-zones.cpp transaction no-op, power-cut and rejected-update tests, microstep/IRQ and live owner replay assertions stay intact. The legacy fake image and unchanged-image sentinel remain in the owner replay. The source audit runs in the existing EEPROM host replay; no new workflow. EEPROM_OFFSET is deliberately untouched (separate Task0032 cleanup).
+4. **Next:** Task0032 remains sole integration owner. Check exact candidate PR CI, resolve any remaining source references or source extraction anchors without weakening historical evidence, then reconcile with current main and pending #151/#159/#160/#164/#165 (HAL/fixture adjacent changes). Require canonical/native/pair/supplemental qualification for actual integration SHA. No independent direct main write, hardware or flash.
+
+Full source-reference inventory and linked resource results are pending CI; unused inline definitions are not a claim of linked flash savings.
