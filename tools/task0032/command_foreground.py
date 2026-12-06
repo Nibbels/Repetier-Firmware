@@ -8,10 +8,20 @@ import struct
 from peripheral_fixture import ram_symbol
 
 
+# Reviewed ATmega2560 decoded GCode layout; verify exact DWARF below.
+GCODE_SLOT_BYTES = 46
+QUEUE_READ_OFFSET = 2 * GCODE_SLOT_BYTES
+QUEUE_WRITE_OFFSET = QUEUE_READ_OFFSET + 1
+QUEUE_COUNT_OFFSET = QUEUE_WRITE_OFFSET + 1
+GCODE_INTERNAL_OFFSET = 45
+
+
 def required_layout():
     return {
-        'GCode':(86,{'params':0,'params2':2,'N':4,'G':8,'X':10,'E':22,'internalCommand':85}),
-        'CommandQueue':(175,{'slots_':0,'read_':172,'write_':173,'count_':174}),
+        'GCode':(GCODE_SLOT_BYTES,{'params':0,'params2':2,'N':4,'G':8,'X':10,'E':22,
+                                  'i_':38,'text':42,'T':44,'internalCommand':GCODE_INTERNAL_OFFSET}),
+        'CommandQueue':(QUEUE_COUNT_OFFSET+1,{'slots_':0,'read_':QUEUE_READ_OFFSET,
+                         'write_':QUEUE_WRITE_OFFSET,'count_':QUEUE_COUNT_OFFSET}),
         'ReceiveFrame':(101,{'bytes':0,'length':96,'expectedLength':97,'binary':98,'comment':99,'borrowedText':100}),
         'ReceiveSession':(19,{'lastLineNumber':0,'currentLineNumber':4,'timeOfLastDataPacket':8,
             'lastBusySignal':12,'waitingForResend':16,'lastCommandWasBinary':17,'formatErrors':18}),
@@ -78,7 +88,7 @@ class CommandForeground:
             pc,=[pc for pc,call in foreground.calls.items() if token in call['name']]
             self.kinds[pc]=kind
         assert set(self.kinds)<=set(foreground.calls)
-        assert c.get(self.queue+174)==c.get(self.ack+4)==c.get(self.recovery+12)==0
+        assert c.get(self.queue+QUEUE_COUNT_OFFSET)==c.get(self.ack+4)==c.get(self.recovery+12)==0
         assert c.get(self.session,4)==c.get(self.session+4,4)==0
         assert c.get(self.tx+64)==c.get(self.tx+65)==c.symget('UsbSerial::txPublished_',2)==0
         assert c.mem[0xc1]==0x98 and not self.clock.tx.initial_txc
@@ -94,9 +104,9 @@ class CommandForeground:
 
     def command(self,ptr):
         c=self.c
-        assert ptr in (self.queue,self.queue+86)
+        assert ptr in (self.queue,self.queue+GCODE_SLOT_BYTES)
         row=dict(address=hex(ptr),params=c.get(ptr,2),params2=c.get(ptr+2,2),
-                 line=c.get(ptr+4,2),g=c.get(ptr+8,2),internal=bool(c.get(ptr+85)))
+                 line=c.get(ptr+4,2),g=c.get(ptr+8,2),internal=bool(c.get(ptr+GCODE_INTERNAL_OFFSET)))
         params=5 if self.mode=='ascii' else 0x1085
         move=self.motion_x is not None and row['line']==1
         if move:
@@ -112,7 +122,7 @@ class CommandForeground:
 
     def capture_frame(self,ptr):
         c=self.c
-        assert ptr==self.queue+86*c.get(self.queue+173)
+        assert ptr==self.queue+GCODE_SLOT_BYTES*c.get(self.queue+QUEUE_WRITE_OFFSET)
         raw=bytes(c.mem[self.frame:self.frame+c.get(self.frame+96)])
         expected=self.input_frames[len(self.frames)]
         assert raw==(expected[:-1]+b'\0' if self.mode=='ascii' else expected),(raw,expected)
@@ -134,14 +144,14 @@ class CommandForeground:
         row['_commandContext']=(c.return_stack[:-1],c.sp+3)
         data=row['command']=dict(kind=kind)
         if kind in ('frame','parse','execute'):
-            ptr=c.pair(24);assert ptr in (self.queue,self.queue+86)
+            ptr=c.pair(24);assert ptr in (self.queue,self.queue+GCODE_SLOT_BYTES)
             data['address']=ptr
         if kind=='frame':
             data.update(self.capture_frame(ptr))
         if kind=='execute':
             command=self.command(ptr);line=command['line']
             assert line==self.lines[len(self.executed)] and not c.get(self.ack+4)
-            assert c.get(self.queue+174)>0 and ptr==self.queue+86*c.get(self.queue+172)
+            assert c.get(self.queue+QUEUE_COUNT_OFFSET)>0 and ptr==self.queue+GCODE_SLOT_BYTES*c.get(self.queue+QUEUE_READ_OFFSET)
             publication,=[p for p in self.published if p['line']==line]
             assert publication['cycle']<row['start']
             data.update(decoded=command,modal=self.modal(),
@@ -194,7 +204,7 @@ class CommandForeground:
                         if self.kinds.get(r['function'])=='visit'),None)
             if value==0xfe:
                 assert visit is not None and 'frame' not in visit['command']
-                slot=self.queue+86*c.get(self.queue+173)
+                slot=self.queue+GCODE_SLOT_BYTES*c.get(self.queue+QUEUE_WRITE_OFFSET)
                 visit['command']['frame']=dict(kind='frame',start=now,
                     startStorePc=hex(self.clock.instruction_pc),**self.capture_frame(slot))
             elif visit is not None and 'frame' in visit['command']:
@@ -202,11 +212,11 @@ class CommandForeground:
                 assert value==0xff and c.get(self.frame+96)==0 and 'end' not in d
                 self.check_frame_publication(d)
                 d.update(end=now,endStorePc=hex(self.clock.instruction_pc))
-        if addr==self.queue+174:
+        if addr==self.queue+QUEUE_COUNT_OFFSET:
             old=self.count;self.count=value
             if value==old+1:
-                slot=(c.get(self.queue+173)-1)%2
-                decoded=self.command(self.queue+86*slot)
+                slot=(c.get(self.queue+QUEUE_WRITE_OFFSET)-1)%2
+                decoded=self.command(self.queue+GCODE_SLOT_BYTES*slot)
                 assert decoded['line']==self.lines[len(self.admitted)]
                 assert c.get(self.session,4)==decoded['line']
                 self.admitted.append(dict(cycle=now,count=value,**decoded))

@@ -100,7 +100,7 @@ void emergencyPriority(const std::string& mode) {
         assert(false && "scan blocked a complete serial M112");
     }
 
-    if (mode=="prior-g1" || mode=="prior-panel" || mode=="prior-binary" || mode=="prior-v1"
+    if (mode=="prior-g1" || mode=="prior-panel" || mode=="prior-binary" || mode=="prior-extensions" || mode=="bare-extension" || mode=="prior-v1"
         || mode=="prior-unchecked-binary-switch" || mode=="prior-checked-binary-switch"
         || mode=="prior-repeat-n" || mode=="prior-mixed-untagged" || mode=="prior-m206" || mode=="prior-m3009" || mode=="prior-m3902" || mode=="prior-m3904"
         || mode=="prior-m206-alias" || mode=="prior-m112-alias" || mode=="reset-line-mode" || mode=="reset-alias-mode" || mode=="negative-reset-alias-mode" || mode=="duplicate-mode" || mode=="gap-before-stop"
@@ -112,6 +112,14 @@ void emergencyPriority(const std::string& mode) {
         if (mode=="prior-g1") packet=numbered("N3 G1 X3")+numbered("N4 M112");
         else if (mode=="prior-panel") packet=m117+numbered("N4 M112");
         else if (mode=="prior-binary") packet=binaryG1+numbered("N4 M112");
+        else if (mode=="prior-extensions")
+            // J's float bytes intentionally spell M112; only the real
+            // subsequent complete command may trigger the reset.
+            packet=binary({0x85,0x10,2,0,3,0,1,0,'M','1','1','2'})+numbered("N4 M112");
+        else if (mode=="bare-extension") {
+            wanted=false;
+            packet=binary({0x83,0x10,2,0,3,0,112,0,0,0,0,0});
+        }
         else if (mode=="prior-v1") packet=binary({0x85,0,3,0,1})+binary({0x83,0,4,0,112});
         else if (mode=="prior-checked-binary-switch") packet=binaryG1+numbered("N4 G1 X1")+"M112\n";
         else if (mode=="ordinary-m112-text-prefix") packet=m117+binaryG1+numbered("N4 M112");
