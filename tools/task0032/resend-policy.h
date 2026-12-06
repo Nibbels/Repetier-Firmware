@@ -1,5 +1,4 @@
-#ifndef TASK0032_RESEND_POLICY_H
-#define TASK0032_RESEND_POLICY_H
+#pragma once
 
 #include <stdint.h>
 
@@ -185,4 +184,3 @@ bool publishResend(uint32_t line) {
     *--out = '\n'; *--out = '\r';
     return Serial::tryWriteSpan(out, uint8_t(reply + sizeof(reply) - out));
 }
-#endif
