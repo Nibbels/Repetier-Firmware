@@ -85,6 +85,7 @@ unsigned primePolls = 0, primeMoves = 0, skipPrimeAt = 0, abortPrimeAt = 0;
 unsigned primeSpacingMoves = 0;
 struct PrimeMove {
     float x, y, z, e, speed;
+    uint8_t axes;
 };
 PrimeMove primeApproach{}, firstPrimeSegment{};
 bool observedPrimeBrake = false;
@@ -402,7 +403,6 @@ float getDirectMM(uint8_t axis) { return directCurrentSteps[axis] * axisMMPerSte
 int32_t softwareEndstopSteps(uint8_t axis) {
     return axis == Z_AXIS ? zMotion.maxSteps() : maxSoftEndstopSteps_[axis];
 }
-void queueFloatCoordinates(float x, float y, float z, float e, float speed);
 void offsetRelativeStepsCoordinates(long x, long y, long z, long e, DirectMoveMode task = DirectMoveMode::Configured);
 }
 
@@ -557,6 +557,7 @@ struct PrintLine {
     static unsigned plannedMoves;
     static float plannedFeedrate;
     static uint16_t plannedXYAcceleration;
+    static uint8_t plannedClearAxes;
     static bool updatesWobble, ordinaryHostMove;
     static bool publishesMove;
     static bool waitForXFreeLines(uint8_t=1) {
@@ -572,6 +573,7 @@ struct PrintLine {
         if (replayQueuePublication)
             return prepareQueueMoveActual(draft,mode,optimize,feedrate,wobble,clearAxes,ordinaryHost,xyAccelerationLimit);
         plannedXYAcceleration = xyAccelerationLimit;
+        plannedClearAxes = clearAxes;
         ++plannedMoves;
         plannedFeedrate = feedrate;
         updatesWobble = wobble;
@@ -593,19 +595,22 @@ struct PrintLine {
 PrintLine PrintLine::direct;
 bool PrintLine::publishesMove = true;
 
-void Printer::queueFloatCoordinates(float x, float y, float z, float e, float speed) {
+// Lifecycle-only fixture. The separate motion replay calls the real local helper.
+void recordPrimeCoordinates(uint8_t axes, float x, float y, float z, float e, float speed) {
+    using namespace Printer;
     assert(startLine.active() && !printJob.commandsBlocked());
+    assert(axes == 7 || axes == 11 || axes == 2);
     ++primeMoves;
     ++PrintLine::linesCount;
     if (primeMoves == 1)
-        primeApproach = {x, y, z, e, speed};
+        primeApproach = {x, y, z, e, speed, axes};
     if (primeMoves == 2)
-        firstPrimeSegment = {x, y, z, e, speed};
-    if (x == IGNORE_COORDINATE && y != IGNORE_COORDINATE && e == IGNORE_COORDINATE)
+        firstPrimeSegment = {x, y, z, e, speed, axes};
+    if (axes == 2)
         ++primeSpacingMoves;
-    if (z != IGNORE_COORDINATE)
+    if (axes & (1u << Z_AXIS))
         zMotion.setNominalSteps(std::lround(z * axisStepsPerMM_[Z_AXIS]));
-    if (e != IGNORE_COORDINATE) {
+    if (axes & (1u << E_AXIS)) {
         setEPositionMM(e);
         extrusionPlanner.restoreStepRemainder(0.375f);
         extrusionCompensation.restoreRemainderUnits(ExtrusionCompensation::prepareRatio(0.25f));
@@ -618,6 +623,7 @@ bool PrintLine::replayQueuePublication=false;
 unsigned PrintLine::plannedMoves = 0;
 float PrintLine::plannedFeedrate = 0;
 uint16_t PrintLine::plannedXYAcceleration = 0;
+uint8_t PrintLine::plannedClearAxes = 0;
 bool PrintLine::updatesWobble = false;
 bool PrintLine::ordinaryHostMove = false;
 const int32_t queuedPrimarySteps = 1, directPrimarySteps = 1;
@@ -2179,10 +2185,50 @@ void primeParameters() {
     duringPeriodicActions = nullptr;
     assert(!PrintLine::hasLines() && primeSpacingMoves == 5);
     assert(primeApproach.x == 15.0f && primeApproach.y == 122.5f && primeApproach.z == 0.35f);
-    assert(primeApproach.e == IGNORE_COORDINATE && primeApproach.speed == 60.0f);
-    assert(firstPrimeSegment.speed == 50.0f && firstPrimeSegment.y == 122.5f);
+    assert(primeApproach.axes == 7 && primeApproach.speed == 60.0f);
+    assert(firstPrimeSegment.axes == 11 && firstPrimeSegment.speed == 50.0f && firstPrimeSegment.y == 122.5f);
     assert(std::abs(firstPrimeSegment.x - 15.35f) < 0.00001f);
     assert(std::abs(firstPrimeSegment.e - 0.0175f) < 0.00001f);
+}
+
+// Exercise the actual production staging helper, not the lifecycle stub.
+void primeCoordinateStaging() {
+    using namespace Printer;
+    const float request[4] = {-0.0f, 99999.0f, 0.35f, 5.25f};
+    const auto bits = [](float v) { return MotionNumericDomain::bits(v); };
+    for (uint8_t axes=0; axes<16; ++axes) {
+        for (bool noMotion : {false,true}) {
+            MoveTarget retained;
+            for (uint8_t axis=0; axis<4; ++axis) {
+                retained.setMachineMM(axis,10.0f+axis,0.00001f*(axis+1));
+                retained.addJogMM(axis,0.0f);
+                if (axis<3) retained.setWorkOffsetMM(axis,42.0f+axis);
+            }
+            moveTarget=retained;
+            // A service inside the admission wait changes the complete draft.
+            retained.addJogMM(Z_AXIS,0.125f);
+            retained.setRelativeMM(E_AXIS,{4.25f,0.00002f});
+            retained.setWorkOffsetMM(Y_AXIS,43.5f);
+            unsigned waits=0;
+            duringQueueAdmission=[&] { ++waits; moveTarget=retained; };
+            PrintLine::publishesMove=!noMotion;
+            const auto planned=PrintLine::plannedMoves;
+            queuePrimeCoordinates(axes,request[0],request[1],request[2],request[3],20.0f);
+            duringQueueAdmission=nullptr;
+            assert(waits==1 && PrintLine::plannedMoves==planned+1);
+            assert(PrintLine::plannedClearAxes==(axes&3) && !PrintLine::updatesWobble &&
+                   !PrintLine::ordinaryHostMove && PrintLine::plannedFeedrate==20.0f);
+            for (uint8_t axis=0; axis<4; ++axis) {
+                const bool supplied=axes&(1u<<axis);
+                assert(bits(moveTarget.machineMM(axis))==bits(supplied?request[axis]:retained.machineMM(axis)));
+                assert(bits(moveTarget.remainderMM(axis))==bits(supplied?0.0f:retained.remainderMM(axis)));
+                assert(moveTarget.hasJogReference(axis)==(!supplied && retained.hasJogReference(axis)));
+                if (axis<3) assert(bits(moveTarget.workOffsetMM(axis))==bits(retained.workOffsetMM(axis)));
+            }
+        }
+    }
+    PrintLine::publishesMove=true;
+    std::puts("Prime staging: 32 mask/result cases, post-wait target, explicit -0 and Y99999, omitted state and XY correction mask PASS");
 }
 
 void extrusionPlanning() {
@@ -5109,6 +5155,8 @@ int main(int argc, char** argv) {
         primeFlowCleanup(0, 8);
     else if (!std::strcmp(argv[1], "prime-parameters"))
         primeParameters();
+    else if (!std::strcmp(argv[1], "prime-coordinate-staging"))
+        primeCoordinateStaging();
     else if (!std::strcmp(argv[1], "sense-window"))
         senseOffsetWindow();
     else if (!std::strcmp(argv[1], "sense-settings"))

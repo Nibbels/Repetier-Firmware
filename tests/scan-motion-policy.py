@@ -90,6 +90,9 @@ def main():
     source = (ROOT/'Repetier/MotionPlanner.cpp').read_text()
     helper = extract(source, 'bool MotionPlanner::prepareAcceleration(')
     planner_header = (ROOT/'Repetier/MotionPlanner.h').read_text()
+    # Inline this header body into the generated fixture translation unit.
+    assert planner_header.startswith("#pragma once\n")
+    planner_header = planner_header.removeprefix("#pragma once\n")
     # Keep the production private member declaration. Only this test adapter
     # may call it directly; PrintLine retains the actual planner friendship.
     # A free helper cannot accidentally pass against public fixture fields.

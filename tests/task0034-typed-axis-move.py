@@ -6,7 +6,7 @@ import tempfile
 
 root=Path(__file__).resolve().parents[1]/"Repetier"
 source=(root/"Printer.cpp").read_text()
-body=source[source.index("inline bool isExtrusionAllowed("):source.index("/** Move to machine coordinates")]
+body=source[source.index("inline bool isExtrusionAllowed("):source.index(r"/** \brief Move printer the given number of steps.")]
 harness=r'''
 #include <cassert>
 #include <cmath>
