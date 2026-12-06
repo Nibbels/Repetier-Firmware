@@ -710,7 +710,7 @@ __attribute__((noinline)) void UIDisplay::renderNormalRow(uint8_t row) {
     UIMenu* men = menuLevel == 0
         ? (UIMenu*)pgm_read_word(&(ui_pages[menuPos[0]]))
         : (UIMenu*)menu[menuLevel];
-    const uint16_t count = pgm_read_word(&men->numEntries);
+    const uint8_t count = pgm_read_byte(&men->numEntries);
     const uint8_t first = menuLevel == 0 ? 0 : menuTop[menuLevel];
     col = 0;
     printCols[0] = 0;
@@ -721,7 +721,7 @@ __attribute__((noinline)) void UIDisplay::renderNormalRow(uint8_t row) {
     } else {
         UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&men->entries);
         uint8_t skip = row;
-        for (uint16_t pos = first; pos < count; ++pos) {
+        for (uint8_t pos = first; pos < count; ++pos) {
             UIMenuEntry* ent = (UIMenuEntry*)pgm_read_word(&entries[pos]);
             if (!ent->showEntry())
                 continue;
@@ -950,7 +950,7 @@ void UIDisplay::adjustMenuPos() {
             return;
 
         UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
-        const uint8_t count = (uint8_t)pgm_read_word(&(men->numEntries));
+        const uint8_t count = pgm_read_byte(&(men->numEntries));
         uint8_t& position = menuPos[menuLevel];
         const uint8_t previous = position;
         if (count && position >= count)
@@ -1043,7 +1043,7 @@ void UIDisplay::nextPreviousAction(int8_t next) {
         return;
 
     UIMenu* men = (UIMenu*)menu[menuLevel];
-    uint8_t nr = (uint8_t)pgm_read_word(&(men->numEntries));
+    uint8_t nr = pgm_read_byte(&(men->numEntries));
     uint8_t mtype = HAL::readFlashByte((const prog_char*)&(men->menuType));
     UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
     if (mtype == UI_MENU_TYPE_SUBMENU && activeAction == 0) {

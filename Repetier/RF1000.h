@@ -40,9 +40,8 @@ Overflow in Z mesh: >12.7f
 // ##   main hardware configuration
 // ##########################################################################################
 
-#if NUM_EXTRUDER < 1 || NUM_EXTRUDER > 2
-#error RFx000 firmware supports one or two extruders.
-#endif
+static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2,
+              "RFx000 firmware supports one or two extruders");
 
 #define DEFAULT_HOTEND_PROFILE HotendProfiles::v2
 #define DEFAULT_HOTEND_SENSOR_TYPE 3

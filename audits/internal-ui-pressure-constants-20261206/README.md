@@ -21,3 +21,7 @@
 | EMERGENCY_STOP_CHECKS | PressureProtection / stopSampleCount | 3 |
 
 The existing strictly greater-than timing tests remain strict; products of nominal interval and count are not hard response-time bounds. No coupling of independent equal-valued policies, including the unrelated 4000 ms startup condition. Keep all original behavioral assertions. This branch is an isolated owner-requested preparation, not a second production integration lane.
+
+## Task0032 integration repair
+
+Exact canonical [#2078](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47710679243), merge `69783e656462bf7fa373c709d4f0395992d7b1d6`, artifact 16012314453, SHA256 `f31930f1d88cdb2f133dc60fcd18073ccdb0dd47b06da739518c169a1205be13`: four AVR builds, one host failure (start-line-motion). The overlay extracted slowAction without the five private timing definitions, and the fixture still used UI_KEY_BOUNCETIME. Extract the actual namespace and keep an independent 10 ms debounce expectation; no changed behavior assertions. Reconcile #157/#162/#161 on `226f706f273b7eb143c624908403f86a02a2714a`. Full CI required.

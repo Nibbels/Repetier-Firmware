@@ -158,43 +158,43 @@ Overridden if EEPROM activated. */
 
 /** \brief X, Y, Z max acceleration in mm/s^2 for printing moves or retracts. Make sure your printer can go that high!
 Overridden if EEPROM activated. */
-#define MAX_ACCELERATION_UNITS_PER_SQ_SECOND_X                  1500
-#define MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Y                  1500
-#define MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Z                  100
+constexpr int MAX_ACCELERATION_UNITS_PER_SQ_SECOND_X{1500};
+constexpr int MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Y{1500};
+constexpr int MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Z{100};
 
 /** \brief X, Y, Z max acceleration in mm/s^2 for travel moves.  Overridden if EEPROM activated. */
-#define MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_X           1500
-#define MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Y           1500
-#define MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Z           100
+constexpr int MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_X{1500};
+constexpr int MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Y{1500};
+constexpr int MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Z{100};
 
 /** \brief X, Y, Z acceleration limits */
-#define ACCELERATION_MAX_XY										6000
-#define ACCELERATION_MIN_XY										100
-#define ACCELERATION_MAX_Z                                      100
-#define ACCELERATION_MIN_Z                                      5
+constexpr int ACCELERATION_MAX_XY{6000};
+constexpr int ACCELERATION_MIN_XY{100};
+constexpr int ACCELERATION_MAX_Z{100};
+constexpr int ACCELERATION_MIN_Z{5};
 
 /** \brief X, Y, Z acceleration menu change step size */
-#define ACCELERATION_MENU_CHANGE_XY								100
-#define ACCELERATION_MENU_CHANGE_Z                              5
+constexpr int ACCELERATION_MENU_CHANGE_XY{100};
+constexpr int ACCELERATION_MENU_CHANGE_Z{5};
 
-#if ACCELERATION_MAX_XY < MAX_ACCELERATION_UNITS_PER_SQ_SECOND_X || MAX_ACCELERATION_UNITS_PER_SQ_SECOND_X < ACCELERATION_MIN_XY
-#error Please respect the given acceleration limits or change them according your needs within Configuration.h
-#endif
-#if ACCELERATION_MAX_XY < MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Y || MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Y < ACCELERATION_MIN_XY
-#error Please respect the given acceleration limits or change them according your needs within Configuration.h
-#endif
-#if ACCELERATION_MAX_Z < MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Z || MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Z < ACCELERATION_MIN_Z
-#error Please respect the given acceleration limits or change them according your needs within Configuration.h
-#endif
-#if ACCELERATION_MAX_XY < MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_X || MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_X < ACCELERATION_MIN_XY
-#error Please respect the given x travel acceleration limits or change them according your needs within Configuration.h
-#endif
-#if ACCELERATION_MAX_XY < MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Y || MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Y < ACCELERATION_MIN_XY
-#error Please respect the given y travel acceleration limits or change them according your needs within Configuration.h
-#endif
-#if ACCELERATION_MAX_Z < MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Z || MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Z < ACCELERATION_MIN_Z
-#error Please respect the given z travel acceleration limits or change them according your needs within Configuration.h
-#endif
+static_assert(ACCELERATION_MIN_XY <= MAX_ACCELERATION_UNITS_PER_SQ_SECOND_X &&
+              MAX_ACCELERATION_UNITS_PER_SQ_SECOND_X <= ACCELERATION_MAX_XY,
+              "X print acceleration must be within the XY acceleration limits");
+static_assert(ACCELERATION_MIN_XY <= MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Y &&
+              MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Y <= ACCELERATION_MAX_XY,
+              "Y print acceleration must be within the XY acceleration limits");
+static_assert(ACCELERATION_MIN_Z <= MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Z &&
+              MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Z <= ACCELERATION_MAX_Z,
+              "Z print acceleration must be within the Z acceleration limits");
+static_assert(ACCELERATION_MIN_XY <= MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_X &&
+              MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_X <= ACCELERATION_MAX_XY,
+              "X travel acceleration must be within the XY acceleration limits");
+static_assert(ACCELERATION_MIN_XY <= MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Y &&
+              MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Y <= ACCELERATION_MAX_XY,
+              "Y travel acceleration must be within the XY acceleration limits");
+static_assert(ACCELERATION_MIN_Z <= MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Z &&
+              MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Z <= ACCELERATION_MAX_Z,
+              "Z travel acceleration must be within the Z acceleration limits");
 
 // E-ACCELERATION is extruder configuration and has no strict limits rightnow.
 
