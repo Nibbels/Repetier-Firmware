@@ -316,7 +316,7 @@ class Foreground:
             tokens += CommandForeground.EXTRA_CALLS
         if planner_initial is not None:
             from planner_foreground import PlannerForeground
-            tokens += PlannerForeground.EXTRA_CALLS
+            tokens += PlannerForeground.EXTRA_CALLS + PlannerForeground.COST_CALLS
             if 'appendExtrusion' in planner_initial:
                 tokens += PlannerForeground.CALIBRATION_CALLS
         for token in tokens:
