@@ -73,7 +73,8 @@ void check() {
         seed(v); P::setOutput(); expected[Address+1]|=bit; equal();
         seed(v); P::write(false); expected[Address+2]&=~bit; equal();
         seed(v); P::write(true); expected[Address+2]|=bit; equal();
-        seed(v); P::write(v ? 0x8000u : 0u);
+        const uint16_t raw = v ? 0x8000u : 0u;
+        seed(v); P::write(raw);
         if(v) expected[Address+2]|=bit; else expected[Address+2]&=~bit;
         equal();
     }
@@ -84,7 +85,7 @@ def no_legacy_production_gpio():
     # Ignore comments and literals; the retired API must not survive as a
     # fallback or a second implementation. Historical evidence is not scanned.
     comments = r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\''
-    legacy = re.compile(r'\b(?:DIO\d+_(?:PIN|RPORT|WPORT|DDR)|_?(?:READ|WRITE|SET_INPUT|SET_OUTPUT|PULLUP|IO_PORT|IO_BIT|STEP_WITH_COUNT)|LCD_WRITE|PANEL_AXIS_KEY|UI_KEYS_INIT_BUTTON_LOW|UI_KEYS_BUTTON_LOW|DRV8711_SET_SELECT|DRV8711_INIT_SELECT|MASK)\s*(?:\(|\b)')
+    legacy = re.compile(r'\b(?:DIO\d+_(?:PIN|RPORT|WPORT|DDR)|_?(?:READ|WRITE|SET_INPUT|SET_OUTPUT|PULLUP|IO_PORT|IO_BIT|STEP_WITH_COUNT)|LCD_WRITE|PANEL_AXIS_KEY|UI_KEYS_INIT_BUTTON_LOW|UI_KEYS_BUTTON_LOW|DRV8711_SET_SELECT|DRV8711_INIT_SELECT|MASK)\b')
     for path in FW.iterdir():
         if path.suffix not in (".h", ".cpp", ".ino", ".c", ".S"):
             continue
