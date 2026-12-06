@@ -60,9 +60,9 @@ def main():
         match = re.search(r"^#define " + name + r" \{(?:\\\n|[^\n])+", menu, re.M)[0]
         for entry in entries:
             assert entry in match.replace("\\\n", ""), (name, entry)
-    assert re.search(r"UI_MENU_SUBMENU\(ui_menu_conf_preheat,\s*UI_TEXT_PREHEAT_PROFILES,\s*ui_menu_preheat\)", menu)
-    assert re.search(r"UI_MENU_SUBMENU\(ui_menu_main3,\s*UI_TEXT_EXTRUDER,\s*ui_menu_extruder\)", menu)
-    assert re.search(r"UI_MENU_SUBMENU\(ui_menu_main5,\s*UI_TEXT_CONFIGURATION,\s*ui_menu_configuration\)", menu)
+    assert re.search(r"UI_MENU_LINK\(ui_menu_conf_preheat,\s*UI_TEXT_PREHEAT_PROFILES,\s*ui_menu_preheat\)", menu)
+    assert re.search(r"UI_MENU_LINK\(ui_menu_main3,\s*UI_TEXT_EXTRUDER,\s*ui_menu_extruder\)", menu)
+    assert re.search(r"UI_MENU_LINK\(ui_menu_main5,\s*UI_TEXT_CONFIGURATION,\s*ui_menu_configuration\)", menu)
     assert "#define UI_PAGES {&ui_page1 UI_MOD_PAGES," in menu
     assert "#define UI_MOD_PAGES , &ui_page_mod" in menu
     for key, action in (("E1", "UP"), ("E2", "DOWN")):
@@ -127,12 +127,28 @@ def main():
     # Compile the complete real tree, not synthetic copies of the filtered lists.
     menu_defs = menu.replace("(unsigned int)&entries", "(uintptr_t)&entries")
     menu_defs += "\n#define QUICK_WINDOW {&ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b}\nUI_MENU(quick_window, QUICK_WINDOW)\n"
+    # Compile the actual count helper at the inclusive limit and reject 256.
+    count_helper = section(menu, "template<typename Entry, size_t Count>", "#define UI_TEXT4(")
+    count_source = "#include <stdint.h>\n#include <stddef.h>\n" + count_helper
+    count_cmd = [os.environ.get("CXX", "c++"), "-std=c++11", "-x", "c++", "-fsyntax-only", "-"]
+    subprocess.run(count_cmd, input=count_source +
+                   "\nconstexpr uint8_t entries[255] = {};\n"
+                   "static_assert(uiMenuEntryCount(entries) == 255, \"inclusive limit\");\n",
+                   text=True, check=True)
+    oversized = subprocess.run(count_cmd, input=count_source +
+                               "\nconstexpr uint8_t entries[256] = {};\n"
+                               "constexpr auto count = uiMenuEntryCount(entries);\n",
+                               text=True, capture_output=True)
+    assert oversized.returncode != 0 and "Menu entry count must be 1..255" in oversized.stderr
+    # Use the actual production record layout, not a duplicate host count field.
+    menu_data = section(header, "typedef struct UIMenuData", "} const UIMenu;") + "} const UIMenu;\n"
     with TemporaryDirectory(prefix="rfx-ui-workflows-") as d:
         build = Path(d)
         guard = section(header, "    class ScopedActionExclusion {", "    void slowAction();")
         delay = section(header, "    static constexpr millis_t menuAutoReturnDelayMs", "    millis_t autoReturnTime_")
         for name, text in (("panel-guard.inc", guard), ("menu-delay.inc", delay),
-                           ("defs.inc", macros), ("firmware.inc", generated), ("menus.inc", menu_defs)):
+                           ("defs.inc", macros), ("firmware.inc", generated), ("menus.inc", menu_defs),
+                           ("menu-data.inc", menu_data)):
             (build / name).write_text(text, encoding="utf-8")
         (build / "test.cpp").write_text(HARNESS, encoding="utf-8")
         # Match stock extruder counts and the X44 retrofit from the AVR build.
@@ -390,7 +406,8 @@ std::string status;
 #define UI_STATUS_UPD(x) status=x
 typedef struct { const char* text; uint8_t menuType; uintptr_t action;
     uint8_t filter,nofilter; bool showEntry() const; } const UIMenuEntry;
-typedef struct { uint8_t menuType; int id,numEntries; const void* entries; } const UIMenu;
+#include "menu-data.inc"
+static_assert(sizeof(((UIMenu*)nullptr)->numEntries) == 1, "one-byte menu count");
 #include "menus.inc"
 const UIMenuEntry* menuEntry(UIMenu* menu, unsigned index) {
     assert(menu->menuType==UI_MENU_TYPE_SUBMENU && index<unsigned(menu->numEntries));
@@ -829,7 +846,7 @@ void navigation() {
 void auditMenus(UIMenu* menu, std::set<UIMenu*>& seen) {
     if (!seen.insert(menu).second) return;
     if (menu->menuType != UI_MENU_TYPE_SUBMENU) return;
-    assert(menu->numEntries>0 && menu->numEntries<=255);
+    assert(menu->numEntries>0); // Upper bound is enforced by uiMenuEntryCount.
     bool unconditional=false;
     for(int i=0;i<menu->numEntries;++i) {
         auto e=menuEntry(menu,i);

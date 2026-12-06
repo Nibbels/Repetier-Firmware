@@ -85,14 +85,15 @@ struct ResendEnvelope {
         ResendEnvelope out;
         if(length<6 || length>96)return out;
         const uint16_t flags=uint16_t(bytes[0])|(uint16_t(bytes[1])<<8);
-        if((flags&0x81)!=0x81 || (flags&0x6000) || !(flags&0x0306))return out;
-        const bool v2=(flags&0x1000)!=0;
-        const bool text=(flags&0x8000)!=0;
+        if((flags & (GCodeFields::binaryMarker | GCodeFields::NField)) != (GCodeFields::binaryMarker | GCodeFields::NField)
+            || (flags & GCodeFields::reservedPrimaryFields) || !(flags & GCodeFields::commandFields))return out;
+        const bool v2=(flags & GCodeFields::version2) != 0;
+        const bool text=(flags & GCodeFields::textField) != 0;
         uint8_t n=2;
         if(v2){
             if(length<8)return out;
             const uint16_t ext=uint16_t(bytes[2])|(uint16_t(bytes[3])<<8);
-            if(ext&0xf800)return out;
+            if(ext & GCodeFields::reservedExtensionFields)return out;
             n=4;
             if(text){
                 if(length<9 || bytes[4]>=BinaryFrame::textCapacity)return out;

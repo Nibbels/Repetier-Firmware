@@ -50,6 +50,12 @@ constexpr float zStepsPerMm = 1280.0f;
 constexpr int16_t initialClearance = 20;
 constexpr int16_t printingForce = 6000;
 constexpr int16_t senseThreshold = 3000;
+// Independent expectations, not aliases of the production timing policy.
+constexpr int expectedPauseIntervalMs = 100;
+constexpr int expectedPauseSamples = 10;
+constexpr int expectedStopIntervalMs = 10;
+constexpr int expectedStopSamples = 3;
+constexpr int expectedSenseIntervalMs = 50;
 constexpr long parkY = 200 * 160L, parkZ = 30 * static_cast<long>(zStepsPerMm), parkE = 280;
 
 millis_t clockMs = 0;
@@ -884,7 +890,7 @@ void withStartLine(const std::function<void()>& action) {
 }
 
 void poll() {
-    clockMs += EMERGENCY_PAUSE_INTERVAL + 1;
+    clockMs += expectedPauseIntervalMs + 1;
     handleStrainGaugeFeatures(clockMs);
     recalculateZCompensation();
 }
@@ -984,6 +990,22 @@ void pressureMeasurement() {
 }
 
 void pressurePause() {
+    // Exact boundaries and rollover on the actual independent controllers.
+    {
+        PressureProtection protection;
+        SenseOffsetControl sense(180);
+        const uint32_t t = UINT32_MAX - 5;
+        int16_t average = 0;
+        assert(!protection.checkPause(t, 0, true, average));
+        assert(protection.sampleStop(t, 0) == PressureProtection::StopDecision::Sampling);
+        assert(sense.takeSampleSlot(t));
+        assert(!protection.pauseSampleDue(t + expectedPauseIntervalMs));
+        assert(protection.pauseSampleDue(t + expectedPauseIntervalMs + 1));
+        assert(!protection.stopSampleDue(t + expectedStopIntervalMs));
+        assert(protection.stopSampleDue(t + expectedStopIntervalMs + 1));
+        assert(!sense.takeSampleSlot(t + expectedSenseIntervalMs));
+        assert(sense.takeSampleSlot(t + expectedSenseIntervalMs + 1));
+    }
     GCode command;
     command.S = -99999;
     command.P = 99999;
@@ -998,7 +1020,7 @@ void pressurePause() {
     assert(EEPROM::persistenceCommits==saves);
     configurePressure(3075,&command);
     assert(EEPROM::persistenceCommits==saves);
-    sample(EMERGENCY_PAUSE_DIGITS_MAX, EMERGENCY_PAUSE_CHECKS);
+    sample(EMERGENCY_PAUSE_DIGITS_MAX, expectedPauseSamples);
     assert(!Printer::pause.isPaused());
 
     command.explicitS = command.explicitP = true;
@@ -1006,18 +1028,18 @@ void pressurePause() {
     configurePressure(3075, &command);
     assert(HAL::eepromDWords[EPR_RF_EMERGENCYPAUSEDIGITSMIN]==-6000 && HAL::eepromDWords[EPR_RF_EMERGENCYPAUSEDIGITSMAX]==6000);
     assert(EEPROM::persistenceCommits==saves);
-    sample(EMERGENCY_PAUSE_DIGITS_MAX + 1, EMERGENCY_PAUSE_CHECKS);
+    sample(EMERGENCY_PAUSE_DIGITS_MAX + 1, expectedPauseSamples);
     assert(!Printer::pause.isPaused());
 
     command.S = -7000;
     command.P = 7000;
     configurePressure(3075, &command);
-    sample(-7500, EMERGENCY_PAUSE_CHECKS - 1);
+    sample(-7500, expectedPauseSamples - 1);
     assert(!Printer::pause.isPaused());
     Printer::axesHomed = false;
     sample(-7500);
     Printer::axesHomed = true;
-    sample(-7500, EMERGENCY_PAUSE_CHECKS - 1);
+    sample(-7500, expectedPauseSamples - 1);
     assert(!Printer::pause.isPaused());
     sample(-7500);
     assert(Printer::pause.isPaused() && !Printer::pause.isSettled());
@@ -1051,14 +1073,14 @@ void pressureStop() {
         clockMs += elapsed;
         handleStrainGaugeFeatures(clockMs);
     };
-    advance(EMERGENCY_STOP_INTERVAL);
+    advance(expectedStopIntervalMs);
     assert(strainGaugeReads == 0);
     advance(1);
-    advance(EMERGENCY_STOP_INTERVAL);
+    advance(expectedStopIntervalMs);
     assert(strainGaugeReads == 1);
     advance(1);
     assert(!output.blocked() && output.pendingSteps() == 5);
-    advance(EMERGENCY_STOP_INTERVAL + 1);
+    advance(expectedStopIntervalMs + 1);
     assert(output.blocked() && !output.pendingSteps() && !pressureStops);
 
     PrintLine extrusion;
@@ -1074,7 +1096,7 @@ void pressureStop() {
     injectAdvanceTestSteps(&testStep);
     assert(output.pendingSteps() == 0 && Extruder::stepPulses == 0);
 
-    sample(11500, EMERGENCY_STOP_CHECKS);
+    sample(11500, expectedStopSamples);
     assert(!output.blocked() && !output.pendingSteps());
     {
         InterruptProtectedBlock lock;
@@ -1084,7 +1106,7 @@ void pressureStop() {
     assert(output.pendingSteps() == 0 && Extruder::stepPulses == 0);
     PrintLine::direct.setMoveOfAxisFinished(E_AXIS);
     Extruder::current->stepperDirection = 1; // A cached direction cannot hide a Z move.
-    sample(-12001, EMERGENCY_STOP_CHECKS - 1);
+    sample(-12001, expectedStopSamples - 1);
     assert(!Printer::extrusionOutput.blocked());
     expectPressureStop = true;
     sample(-12001);
@@ -1095,10 +1117,10 @@ void pressureStop() {
     Printer::pressureProtection.setStopLimits({0,0});
     assert(HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMIN) == -12000);
     assert(HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMAX) == 11500);
-    sample(0, EMERGENCY_STOP_CHECKS);
+    sample(0, expectedStopSamples);
     assert(!Printer::extrusionOutput.blocked());
     // The temporary zero band still rejects any nonzero average.
-    sample(1, EMERGENCY_STOP_CHECKS);
+    sample(1, expectedStopSamples);
     assert(Printer::extrusionOutput.blocked());
 }
 
@@ -1166,7 +1188,7 @@ void pressureWithFrozenZ() {
     const auto move = PrintLine::activeMove();
     assert(move.source == PrintLine::ActiveMove::Source::Direct);
     assert(move.usesAxis(E_AXIS) && !move.usesAxis(Z_AXIS));
-    sample(EMERGENCY_STOP_DIGITS_MAX + 1, EMERGENCY_STOP_CHECKS);
+    sample(EMERGENCY_STOP_DIGITS_MAX + 1, expectedStopSamples);
     assert(!pressureStops && Printer::extrusionOutput.blocked());
 }
 
@@ -1271,7 +1293,7 @@ void parkAndResume() {
     Printer::offsetRelativeStepsCoordinates(0,0,Printer::pause.limitZJog(-int32_t(zStepsPerMm)),0);
     assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ - static_cast<long>(zStepsPerMm));
 
-    sample(EMERGENCY_STOP_DIGITS_MAX + 1, 2 * EMERGENCY_STOP_CHECKS);
+    sample(EMERGENCY_STOP_DIGITS_MAX + 1, 2 * expectedStopSamples);
     assert(Printer::extrusionOutput.blocked());
     sample(printingForce, 50);
     assert(!Printer::extrusionOutput.blocked() && Printer::pause.isWarmPause());
@@ -1333,7 +1355,7 @@ void senseOffsetWindow() {
     const auto& offset = Printer::zOffset;
     const auto& controller = Printer::senseOffsetControl;
     forceDigits = printingForce;
-    clockMs += SENSIBLE_PRESSURE_INTERVAL;
+    clockMs += expectedSenseIntervalMs;
     handleStrainGaugeFeatures(clockMs);
     assert(!controller.inLearningRange());
 
@@ -3553,16 +3575,16 @@ void manualExtrusionDuringPause(bool advance) {
         duringMove = [](long, long, long, long e) {
             if (e == Printer::manualExtrusionSteps()) {
                 // Timer1 admitted the jog. DMS trips before COMPA emits it.
-                sample(EMERGENCY_STOP_DIGITS_MAX + 1, 2 * EMERGENCY_STOP_CHECKS);
+                sample(EMERGENCY_STOP_DIGITS_MAX + 1, 2 * expectedStopSamples);
             }
         };
     } else {
-        sample(EMERGENCY_STOP_DIGITS_MAX + 1, 2 * EMERGENCY_STOP_CHECKS);
+        sample(EMERGENCY_STOP_DIGITS_MAX + 1, 2 * expectedStopSamples);
     }
     extrudeFromPanel();
     duringMove = nullptr;
     assert(output.blocked() && !output.pendingSteps() && motor() == preparedFilament - parkE);
-    sample(0, 2 * EMERGENCY_STOP_CHECKS);
+    sample(0, 2 * expectedStopSamples);
     assert(Printer::pause.resume() && Printer::pause.allowsQueueAdvance());
     assert(motor() == preparedFilament);
 
@@ -3624,25 +3646,25 @@ void advancePauseWithPressureLimit() {
         for (int pulse = 0; pulse < 3; ++pulse)
             tickAdvanceInterrupt();
         assert(Extruder::current->deliveredSteps == -1);
-        sample(EMERGENCY_STOP_DIGITS_MAX + 1, EMERGENCY_STOP_CHECKS);
+        sample(EMERGENCY_STOP_DIGITS_MAX + 1, expectedStopSamples);
         assert(Printer::extrusionOutput.blocked() && !Printer::extrusionOutput.pendingSteps());
     };
     Printer::pause.request(PrintPause::Destination::InPlace);
     Printer::pause.serviceMotion();
     assert(Printer::pause.isSettled() && Extruder::current->deliveredSteps == -1);
 
-    sample(0, EMERGENCY_STOP_CHECKS);
+    sample(0, expectedStopSamples);
     assert(!output.blocked());
     duringMove = [](long, long, long, long e) {
         assert(e == 3); // Only three physical retract steps remain to return.
         tickAdvanceInterrupt(); // DIR changes first.
         tickAdvanceInterrupt();
         assert(Extruder::current->deliveredSteps == 0);
-        sample(EMERGENCY_STOP_DIGITS_MAX + 1, EMERGENCY_STOP_CHECKS);
+        sample(EMERGENCY_STOP_DIGITS_MAX + 1, expectedStopSamples);
     };
     assert(Printer::pause.resume() && Printer::pause.isSettled() && incompleteReturns == 1);
 
-    sample(0, EMERGENCY_STOP_CHECKS);
+    sample(0, expectedStopSamples);
     duringMove = [](long, long, long, long e) { assert(e == 2); };
     assert(Printer::pause.resume() && Printer::pause.allowsQueueAdvance());
     duringMove = nullptr;

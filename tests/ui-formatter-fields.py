@@ -29,10 +29,10 @@ def main():
         r"^constexpr int [XYZE]_AXIS = \d+;",
         definitions, re.M))
     macros += "\n" + section(header, "#define UI_ROWS 4", "//mtype usw.")
-    menus = section(header, "typedef struct UIMenuData", "// Key codes")
+    menus = section(header, "typedef struct UIMenuData", "} const UIMenu;") + "} const UIMenu;\n"
     menus += section(menu, "#define UI_STRING(", "#define UI_MENU_ACTION2(")
     menus += re.search(r"^constexpr int UI_ACTION_DUMMY = \d+;", header, re.M)[0] + "\n"
-    menus += section(menu, "UI_TEXT4(ui_menu_maintenance", "UI_MENU_ACTIONSELECTOR(ui_menu_go_maintenance")
+    menus += section(menu, "UI_TEXT4(ui_menu_maintenance", "UI_MENU_LINK(ui_menu_go_maintenance")
     # Keep whole production functions and selected complete switch branches.
     # Unrelated hardware fields are excluded rather than reimplemented.
     selected = "".join(section(source, first, last) for first, last in (
