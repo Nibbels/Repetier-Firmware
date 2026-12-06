@@ -74,7 +74,7 @@ def main():
         subprocess.run([str(replay), "panel-motion-handoff"], check=True, timeout=10)
         for scenario in ("prime-serial-processing", "prime-serial-paused"):
             subprocess.run([str(replay), scenario], check=True, timeout=10)
-        for case in ("prior-repeat-n","prior-mixed-untagged","prior-m206","prior-m3009","prior-m3902","prior-m3904","prior-m206-alias","prior-m112-alias","reset-line-mode","reset-alias-mode","negative-reset-alias-mode","duplicate-mode","gap-before-stop","marked-bad-prior","binary-high-ext","alias-free","mixed-free","panel-free","false-xor-free","prior-g1", "prior-panel", "prior-binary", "prior-v1", "prior-checked-binary-switch","prior-unchecked-binary-switch", "ordinary-m112-text-prefix", "alias-full","mixed-full", "scan-ascii", "scan-v2", "dwell", "heater", "borrowed", "partial",
+        for case in ("prior-repeat-n","prior-mixed-untagged","prior-m206","prior-m3009","prior-m3902","prior-m3904","prior-m206-alias","prior-m112-alias","reset-line-mode","reset-alias-mode","negative-reset-alias-mode","duplicate-mode","gap-before-stop","marked-bad-prior","binary-high-ext","alias-free","mixed-free","panel-free","false-xor-free","prior-g1", "prior-panel", "prior-binary", "prior-extensions", "bare-extension", "prior-v1", "prior-checked-binary-switch","prior-unchecked-binary-switch", "ordinary-m112-text-prefix", "alias-full","mixed-full", "scan-ascii", "scan-v2", "dwell", "heater", "borrowed", "partial",
                      "wrong-xor", "wrong-fletcher", "ascii-text", "binary-text", "comment",
                      "corrupt-prefix", "normal", "resend", "terminal"):
             subprocess.run([replay, "priority-" + case], check=True, timeout=10)
@@ -83,7 +83,7 @@ def main():
         for scenario in ("stage-ring","stage-fe","stage-dor","stage-upe",
                          "stage-before","stage-after","stage-m110","stage-m112",
                          "stage-text","stage-full","stage-tx","stage-thermal-first",
-                         "replay-ascii","replay-gap","replay-binary","replay-retries",
+                         "replay-ascii","replay-gap","replay-binary","replay-extensions-ascii","replay-extensions-binary","replay-retries",
                          "replay-exhausted","replay-unidentified","replay-alias","replay-partial",
                          "replay-ack","replay-ack-stall","replay-marker-loss","replay-thermal",
                          "replay-dispatch-hold","replay-ack-hold"):
