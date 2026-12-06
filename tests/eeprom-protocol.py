@@ -161,11 +161,14 @@ static void rejected(GCode c){
     assert(!lastOk&&dev.bytes==old&&dev.programs==w&&applies==a&&driveApplies==d&&revocations==r);
 }
 int main(){
-    dev.bytes.fill(0xff);FactoryDefaults defaults(1.0f,5,true,false);
+    dev.bytes.fill(0xff);FactoryDefaults defaults(1.0f,5);
     Inspection state;assert(session().restore(defaults,state)==Result::Ok);
     verifyReport(defaults);
     assert(session().acknowledge(AllAlerts&~blockBit(BedSafety))==Result::Ok);
     GCode c;
+    const auto retiredZButton=address(Field::ReservedZJogSteps);
+    assert(hostAccess(retiredZButton,1)==HostAccess::Unknown);
+    c.P=retiredZButton;c.T=1;c.S=100;rejected(c);
     unsigned denied=0;
     for(int32_t pos=0;pos<4096;++pos)for(uint8_t wire=0;wire<5;++wire){
         if(hostAccess(pos,wire)!=HostAccess::Unknown)continue;

@@ -944,6 +944,14 @@ ISR(TIMER1_COMPA_vect) {
 
     uint32_t delay = 3000U;
     if (remaining) {
+        // A CMP continuation is still between motion transactions. Give
+        // pending E/PWM/overflow/RX vectors bounded admission opportunities
+        // before the correction, too: an earlier E-only gate can otherwise
+        // leave a nearly full receive FIFO waiting through the Z transaction.
+        // Timer1 is self-masked, its temporary TOP is committed, and the
+        // final CLI precedes all correction work. Each RETI needs a resumed
+        // instruction before another vector may be admitted.
+        asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");
         // A CMP subevent must never consume the nominal slot.
         StepExecutor::serviceCorrectionBetweenSlots();
         // CMP has finished its pulse and committed the position/clock.

@@ -75,6 +75,7 @@ supported; historical custom-template fields are intentionally not retained.
 
 List of placeholder:
 
+%j0..2 : signed X/Y/Z motor travel since entering maintenance, in mm
 %ec : Current extruder temperature
 %eb : Current heated bed temperature
 %e0..9 : Temp. of extruder 0..9
@@ -102,11 +103,6 @@ List of placeholder:
 %hX : X homed (? or :)
 %hY : Y homed (? or :)
 %hZ : Z homed (? or :)
-%x6 : Current extruder position
-%sx : State of x min endstop
-%sy : State of y min endstop
-%sz : State of z min endstop
-%sZ : State of z max endstop
 %sC : State of the z compensation
 %sS : State of the z compensation -> SensiblePressure
 %sM : State of the z compensation -> SensiblePressureDigits
@@ -145,11 +141,6 @@ List of placeholder:
 %FO : Fan modulation maximum = 100% FanSpeed
 %S0 : Steps per mm extruder0
 %S1 : Steps per mm extruder1
-%Sz : Mikrometer per Z-Single_Step (Z_Axis)
-%sk : Positioning coordinate system for XY (move by gode or directoffset)
-%sK : Feedrate source config for direct positioning moves
-%sf : Feedrate for menu postition xy
-%sF : Feedrate for menu postition z
 %Ss : active current value of defaultHeatBedScanLiftMm
 %is : Stepper inactive time in seconds
 %ip : Max. inactive time in seconds
@@ -187,9 +178,6 @@ List of placeholder:
 %Oa : Active Extruder
 %OE : Extruder offset X [mm]
 %OF : Extruder offset Y [mm]
-%px : mode of the Position X menu
-%py : mode of the Position Y menu
-%pz : mode of the Position Z menu
 %pl : Emergency pause minimum [DMS digits]
 %ph : Emergency pause maximum [DMS digits]
 %pL : Z stop and extrusion inhibit minimum [DMS digits]
@@ -316,20 +304,9 @@ ok sets the value if not already done and goes back to previous menu.
 // error/warning/information message
 UI_MENU_ACTION4(ui_menu_message,UI_ACTION_DUMMY,"%m1","%m2","%m3","%m4")
 
-/** \brief Positions submenus */
-#if UI_COLS <= 16
-// Use the full first row for signed coordinates; retain the other row indents.
-UI_TEXT4(ui_menu_xpos,3,UI_ACTION_XPOSITION, "X%hX%x0 %x3", " [mm] Min:%sx", " F:%sf %sK", " %px")
-UI_TEXT4(ui_menu_ypos,3,UI_ACTION_YPOSITION, "Y%hY%x1 %x4", " [mm] Min:%sy", " F:%sf %sK", " %py")
-// RF1000 has no Z-max switch; its former Max:N/A field carried no state.
-UI_TEXT4(ui_menu_zpos,3,UI_ACTION_ZPOSITION, "Z%hZ%x2%x5", " mm Min:%sz %sC", " F:%sF %sK", " %pz")
-#else
-UI_MENU_ACTION4(ui_menu_xpos,UI_ACTION_XPOSITION, "X%hX%x0 %x3mm", "Min:%sx", "F=%sf(%sK)", "%px")
-UI_MENU_ACTION4(ui_menu_ypos,UI_ACTION_YPOSITION, "Y%hY%x1 %x4mm", "Min:%sy", "F=%sf(%sK)", "%py")
-UI_MENU_ACTION4(ui_menu_zpos,UI_ACTION_ZPOSITION, "Z%hZ%x2%x5 %sC", "Min:%sz Max:%sZ", "F=%sF(%sK)", "%pz")
-#endif
-
-UI_MENU_ACTION2(ui_menu_epos,UI_ACTION_EPOSITION, UI_TEXT_ACTION_EPOSITION_FAST2a, UI_TEXT_ACTION_EPOSITION_FAST2b)
+// First symbol is negative travel, second is positive. Z uses the two bed keys.
+UI_TEXT4(ui_menu_maintenance,3,UI_ACTION_DUMMY,"X -< >+ %j0","Y ^- v+ %j1","Z -^ v+ %j2","mm Bett E+- OK:<")
+UI_MENU_ACTIONSELECTOR(ui_menu_go_maintenance, "Manuell fahren", ui_menu_maintenance)
 
 /* Next step is to define submenus leading to the action. */
 
@@ -341,28 +318,8 @@ UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_home_y,UI_TEXT_HOME_Y,UI_ACTION_HOME_Y, 0, 
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_home_z,UI_TEXT_HOME_Z,UI_ACTION_HOME_Z, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 #define UI_HOME_COND &ui_menu_home_all, &ui_menu_home_x, &ui_menu_home_y, &ui_menu_home_z,
 
-UI_MENU_ACTIONSELECTOR(ui_menu_go_xpos, UI_TEXT_X_POSITION, ui_menu_xpos)
-UI_MENU_ACTIONSELECTOR(ui_menu_go_ypos, UI_TEXT_Y_POSITION, ui_menu_ypos)
-UI_MENU_ACTIONSELECTOR(ui_menu_go_zpos, UI_TEXT_Z_POSITION, ui_menu_zpos)
-#define UI_SPEED_COND &ui_menu_go_xpos, &ui_menu_go_ypos, &ui_menu_go_zpos,
-
-// Nibbels: Das Einstellmenü für die Z-Step-Höhe:
-UI_MENU_ACTIONCOMMAND(ui_menu_config_single_steps, UI_TEXT_CONFIG_SINGLE_STEPS, UI_ACTION_CONFIG_SINGLE_STEPS)
-#define UI_CONFIG_SINGLE_STEPS &ui_menu_config_single_steps,
-
-UI_MENU_ACTIONCOMMAND(ui_menu_config_single_steps_kosys, UI_TEXT_CONFIG_SINGLE_STEPS_KOSYS, UI_ACTION_CONFIG_SINGLE_STEPS_KOSYS)
-#define UI_CONFIG_SINGLE_STEPS_KOSYS &ui_menu_config_single_steps_kosys,
-
-UI_MENU_ACTIONCOMMAND(ui_menu_config_position_feedrate, UI_TEXT_CONFIG_POSITION_FEEDRATE, UI_ACTION_CONFIG_POSITION_FEEDRATE)
-#define UI_CONFIG_POSITION_FEEDRATE &ui_menu_config_position_feedrate,
-
-UI_MENU_ACTIONSELECTOR_FILTER(ui_menu_go_epos, UI_TEXT_E_POSITION, ui_menu_epos, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-#define UI_E_POSITION_COND &ui_menu_go_epos
-
-#define UI_MENU_POSITIONS {UI_HOME_COND UI_CONFIG_SINGLE_STEPS_KOSYS UI_CONFIG_POSITION_FEEDRATE UI_SPEED_COND UI_CONFIG_SINGLE_STEPS UI_E_POSITION_COND}
+#define UI_MENU_POSITIONS {UI_HOME_COND &ui_menu_go_maintenance}
 UI_MENU(ui_menu_positions, UI_MENU_POSITIONS)
-#define UI_MENU_PAUSE_POSITIONS {UI_SPEED_COND}
-UI_MENU(ui_menu_pause_positions, UI_MENU_PAUSE_POSITIONS)
 UI_MENU_ACTIONCOMMAND(ui_menu_z_mode,UI_TEXT_Z_MODE,UI_ACTION_ZMODE)
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_heat_bed_scan,UI_TEXT_DO_HEAT_BED_SCAN,UI_ACTION_RF_SCAN_HEAT_BED,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
@@ -412,7 +369,8 @@ UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_ext_origin,UI_TEXT_SET_E_ORIGIN,UI_ACTION_S
 
 #define UI_MENU_BEDCOND &ui_menu_bed_temp,
 
-#define UI_MENU_EXTRUDER {UI_MENU_BEDCOND UI_MENU_EXTCOND &ui_menu_go_epos, &ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b, &ui_menu_quick_cooldown, &ui_menu_quick_flowmultiply, &ui_menu_ext_origin}
+UI_MENU_ACTIONSELECTOR_FILTER(ui_menu_ext_maintenance, "E-Tasten 0,25mm", ui_menu_maintenance, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+#define UI_MENU_EXTRUDER {UI_MENU_BEDCOND UI_MENU_EXTCOND &ui_menu_ext_maintenance, &ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b, &ui_menu_quick_cooldown, &ui_menu_quick_flowmultiply, &ui_menu_ext_origin}
 UI_MENU(ui_menu_extruder,UI_MENU_EXTRUDER)
 /** \brief Quick menu */
 
@@ -679,8 +637,8 @@ UI_MENU_SUBMENU(ui_menu_main1, UI_TEXT_QUICK_SETTINGS,  ui_menu_quick)
 UI_MENU_SUBMENU_FILTER(ui_menu_main2, UI_TEXT_POSITION, ui_menu_positions, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 #define UI_MENU_POSITION_ENTRY    &ui_menu_main2,
 
-UI_MENU_SUBMENU_FILTER(ui_menu_main2a, UI_TEXT_PAUSE_POSITION, ui_menu_pause_positions, MENU_MODE_PAUSED, 0)
-#define UI_MENU_PAUSE_POSITION_ENTRY    &ui_menu_main2a,
+UI_MENU_ACTIONSELECTOR_FILTER(ui_menu_pause_maintenance, "Manuell fahren", ui_menu_maintenance, MENU_MODE_PAUSED, 0)
+#define UI_MENU_PAUSE_POSITION_ENTRY &ui_menu_pause_maintenance,
 
 UI_MENU_SUBMENU(ui_menu_main3, UI_TEXT_EXTRUDER, ui_menu_extruder)
 #define UI_MENU_EXTRUDER_ENTRY    &ui_menu_main3,

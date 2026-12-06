@@ -37,6 +37,8 @@ class MotionPathCharge:
         self.e_own=irq["21"]["ownCpuBodyCycles"]+ENTRY
         gate=irq["17"]["pendingAdvanceGate"].get("cmpServiceAdmissionGate")
         self.cmp_gate=int(gate,16) if gate else None
+        pre_gate=irq["17"]["pendingAdvanceGate"].get("cmpPreServiceAdmissionGate")
+        self.cmp_pre_gate=int(pre_gate,16) if pre_gate else None
 
     def classify(self, timeline, observed):
         tags=set()

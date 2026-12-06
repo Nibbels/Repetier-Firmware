@@ -15,6 +15,7 @@ public:
 
     int32_t lastQueuedSteps(uint8_t axis) const { return lastQueuedSteps_[axis]; }
     void setAxisSteps(uint8_t axis, int32_t steps) { lastQueuedSteps_[axis] = steps; }
+    void transferJog(uint8_t axis, int32_t displacement) { lastQueuedSteps_[axis] += displacement; }
 
     void rescaleAxis(uint8_t axis, float previousMMPerStep, float newStepsPerMM) {
         const float queuedMM = lastQueuedSteps_[axis] * previousMMPerStep;

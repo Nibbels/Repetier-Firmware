@@ -142,7 +142,7 @@ def event_costs(z, prefix, graph, root, ins, labels, cost, target):
                 markers["heaterFrame"].add(pc)
             if name.startswith("(anonymous namespace)::pingWatchdog()"):
                 markers["compensation"].add(pc)
-            if name.startswith("UIDisplay::ui_check_keys(int&)"):
+            if re.fullmatch(r"UIDisplay::ui_check_keys(?:\(int&\)|\(\) const)(?: \[clone [^\]]+\])*", name):
                 markers["keyScan"].add(pc)
         if op=="sts" and int(a[0],0)==adc[0] and a[1]=="r1":
             markers["adcPublication"].add(pc)

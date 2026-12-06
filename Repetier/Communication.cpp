@@ -196,7 +196,6 @@ FSTRINGVALUE(Com::tEPRFET3Mode, "24V X45/board fan default [0=off 1=on]")
 FSTRINGVALUE(Com::tEPRCaseLightsMode, "24V X19/case light default [0=off 1=on]")
 
 FSTRINGVALUE(Com::tEPRZERO_DIGIT_STATE, "Digit homing [1=on 2=off]")
-FSTRINGVALUE(Com::tEPRPrinterZ_STEP_SIZE, "Z-Button stepsize [Steps]")
 FSTRINGVALUE(Com::tEPRPrinterMOD_ZOS_SCAN_POINT_X, "Z-Offset-Scan X [col]")
 FSTRINGVALUE(Com::tEPRPrinterMOD_ZOS_SCAN_POINT_Y, "Z-Offset-Scan Y [row]")
 FSTRINGVALUE(Com::tEPRZScanStartLift, "Z-Scan start lift [mm]")

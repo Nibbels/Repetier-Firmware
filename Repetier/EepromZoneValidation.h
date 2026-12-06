@@ -7,7 +7,6 @@
 #include "Eeprom.h"
 #include "EepromZoneCodec.h"
 #include "EepromZoneStorage.h"
-#include "ManualMotion.h"
 #include "DisplayModes.h"
 #include "PidPower.h"
 #include "MotionNumericDomain.h"
@@ -54,10 +53,7 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
     bool ok=false;
     switch(id) {
     case Geometry: {
-        const uint16_t jog=d.u16(Field::F_RF_MOD_Z_STEP_SIZE);
-        const uint16_t stepSizes[]=ACCEPTABLE_STEP_SIZE_TABLE;
-        ok=jog>=1 && jog<=stepSizes[NUM_ACCEPTABLE_STEP_SIZE_TABLE-1]
-            && d.u8(Field::F_RF_MICRO_STEPS_X)<=8 && d.u8(Field::F_RF_MICRO_STEPS_Y)<=8;
+        ok=d.u8(Field::F_RF_MICRO_STEPS_X)<=8 && d.u8(Field::F_RF_MICRO_STEPS_Y)<=8;
         for(uint8_t a=0;a<3;++a) {
             const float steps=d.f32(shifted(Field::F_XAXIS_STEPS_PER_MM,4*a));
             const float travel=d.f32(shifted(Field::F_X_LENGTH,4*a));
@@ -68,7 +64,7 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
                     a==2?ACCELERATION_MIN_Z:ACCELERATION_MIN_XY,
                     a==2?ACCELERATION_MAX_Z:ACCELERATION_MAX_XY)
                 && MotionNumericDomain::cartesianGeometry(steps,travel,
-                    a==0?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y,a==2?Z_ENDSTOP_DRIVE_OVER:0);
+                    a==2?Z_ENDSTOP_DRIVE_OVER:0);
         }
         break;
     }
@@ -182,11 +178,7 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
             && rangeI16(int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2)),-995,995);
         break;
     case Panel:
-        ok=rangeU8(d.u8(Field::F_RF_MOVE_MODE_X),MOVE_MODE_SINGLE_STEPS,MOVE_MODE_SINGLE_MOVE)
-            && rangeU8(d.u8(Field::F_RF_MOVE_MODE_Y),MOVE_MODE_SINGLE_STEPS,MOVE_MODE_SINGLE_MOVE)
-            && rangeU8(d.u8(Field::F_RF_MOVE_MODE_Z),MOVE_MODE_SINGLE_STEPS,MOVE_MODE_SINGLE_MOVE)
-            && rangeU8(d.u8(Field::F_RF_Z_MODE),1,3)
-            && d.u8(Field::F_RF_MOVE_MODE_XY_KOSYS)<=1 && d.u8(Field::F_RF_MOVE_POSITION_FEEDRATE)<=1;
+        ok=rangeU8(d.u8(Field::F_RF_Z_MODE),1,3);
         break;
     case Lighting:
         ok=d.u8(Field::F_RF_CASE_LIGHT_MODE)<=1;

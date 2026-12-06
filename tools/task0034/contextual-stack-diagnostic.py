@@ -310,8 +310,15 @@ def review_homing_source(z, sketch, motion, board):
 
     # The guarded frame still owns the whole drain and reference. Both
     # console and panel call the same two-step action after their prechecks.
-    body = core.group()
-    assert re.search(re.escape(panel_guard) + r".*Commands::waitForMotion\(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel\);\s*"
+    body = re.sub(r"//[^\n]*", "", core.group())
+    panel_source = sketch + "PanelMotion.cpp"
+    has_jog = panel_source in z.namelist() and b"Printer::startPanelJog(" in z.read(panel_source)
+    leave, settle = "uid.leaveMaintenanceForHost();", "servicePanelJog();"
+    assert body.count(leave) == body.count(settle) == int(has_jog), (board, "homing jog ownership")
+    before_drain = re.escape(panel_guard) + (r"\s*" + re.escape(leave) if has_jog else "")
+    after_drain = re.escape(settle) + r"\s*" if has_jog else ""
+    assert re.search(before_drain + r".*Commands::waitForMotion\(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel\);\s*"
+                     + after_drain +
                      r"if \(isAnyScanRunning\(\) && !Calibration::scanSession.dispatching\(\)\)\s*return false;\s*"
                      r"disableCMPnow\(\);.*home[XYZ]Axis\(\);", body, re.S), (board, "homing admission")
     assert "enableCMPnow(" not in body and HOME_ACTION not in body, (board, "reference must leave compensation off")

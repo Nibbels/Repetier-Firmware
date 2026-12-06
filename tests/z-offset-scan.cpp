@@ -1,3 +1,4 @@
+#include "Constants.h"
 #include "ManualMotion.h"
 #include "ScanSettings.h"
 #include "ScanRandom.h"

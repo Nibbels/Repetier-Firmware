@@ -60,6 +60,10 @@ public:
 
     void requestDirectMove(int32_t steps) { direct_.request(steps); }
     void stopDirectMove() { direct_.stop(); }
+    void transferJogToNominal(int32_t origin, int32_t displacement) {
+        direct_.restoreSettled(origin);
+        nominalSteps_ += displacement;
+    }
     void resetDirectPosition() { direct_.reset(); }
     void clearScanAndCorrection() {
         scanSteps_ = 0;

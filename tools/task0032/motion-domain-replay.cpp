@@ -136,26 +136,26 @@ int main() {
         if(expected)assert(acceleration(lo+(hi-lo)*(rng()%10001)*.0001f,steps));
     }
     puts("1000000 independently selectable resolution/acceleration domains PASS");
-    assert(cartesianGeometry(80,230,.1f,0));
-    assert(cartesianGeometry(2560,200,0,1.3f));
-    assert(!cartesianGeometry(4.99f,230,.1f,0)); // zero manual jog
-    assert(!cartesianGeometry(80,0.001f,.1f,0)); // zero travel steps
-    assert(!cartesianGeometry(80,NAN,.1f,0));
-    assert(!cartesianGeometry(80,-1,.1f,0));
-    assert(!cartesianGeometry(65536,200,0,1));
-    assert(!cartesianGeometry(1,200,0,.5f)); // zero overtravel
+    assert(cartesianGeometry(80,230,0));
+    assert(cartesianGeometry(2560,200,1.3f));
+    assert(!cartesianGeometry(4.99f,230,0)); // below the qualified XY calibration interval
+    assert(!cartesianGeometry(80,0.001f,0)); // zero travel steps
+    assert(!cartesianGeometry(80,NAN,0));
+    assert(!cartesianGeometry(80,-1,0));
+    assert(!cartesianGeometry(65536,200,1));
+    assert(!cartesianGeometry(1,200,.5f)); // zero overtravel
     assert(xyToolOffset(36,6000) && xyToolOffset(-2,6000));
     assert(!xyToolOffset(INFINITY,6000) && !xyToolOffset(NAN,6000));
     assert(!xyToolOffset(1e9f,6000));
-    assert(cartesianGeometry(1,2147483392.0f,0,1.3f));
-    assert(!cartesianGeometry(1,2147483648.0f,0,1.3f));
+    assert(cartesianGeometry(1,2147483392.0f,1.3f));
+    assert(!cartesianGeometry(1,2147483648.0f,1.3f));
     // Prove the independent domains compose, including the actual
     // float expression and signed integer narrowing in Homing.cpp.
     // Exercise both signs of both tool offsets, tool switch and home
     // delta, with a widened oracle (never convert an invalid product).
     unsigned acceptedGeometry=0;
     const auto checkComposition=[&](float steps,float length,float offset0,float offset1) {
-        if(!axisResolution(steps,100,6000) || !cartesianGeometry(steps,length,.1f,0) ||
+        if(!axisResolution(steps,100,6000) || !cartesianGeometry(steps,length,0) ||
            !xyToolOffset(offset0,6000) || !xyToolOffset(offset1,6000)) return;
         ++acceptedGeometry;
         const float maximumOffset=std::max(fabsf(offset0),fabsf(offset1));

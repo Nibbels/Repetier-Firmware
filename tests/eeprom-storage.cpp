@@ -21,7 +21,6 @@
 #define EXT1_TEMPSENSOR_TYPE DEFAULT_HOTEND_SENSOR_TYPE
 #define __AVR_ATmega2560__ 1
 #include "Pins.h"
-#include "ManualMotion.h"
 #include "PrintLayers.h"
 #include "MachineInactivity.h"
 #include "PreheatProfiles.h"
@@ -37,8 +36,6 @@ static uint16_t pgm_read_word(const uint16_t* p) { return *p; }
 #define EEPROM_OFFSET 0
 #define DRV8711_NUM_CHANNELS 5
 constexpr uint8_t LOW=0,HIGH=1;
-#define KOSYS_GCODE true
-#define FEEDRATE_DIRECTCONFIG false
 #define COMPENSATION_MESH_MAX_X long((X_MAX_LENGTH_PRINT - heatBedScanXStartMm - heatBedScanXEndMm) / 10 + 4)
 #define COMPENSATION_MESH_MAX_Y long((Y_MAX_LENGTH - 30 - 5) / 10 + 4)
 constexpr int heatBedScanXStartMm = NUM_EXTRUDER == 2 ? 0 : 15, heatBedScanXEndMm = NUM_EXTRUDER == 2 ? 0 : 5, heatBedScanYStartMm = 30;
@@ -125,7 +122,7 @@ namespace Drv8711 {
     void setConfiguredCurrent(uint8_t i,uint8_t v){currents[i]=v;}
 }
 namespace Printer {
-    PreheatProfiles preheatProfiles; MachineInactivity inactivity(0,0); ManualMotion manualMotion(0,0,0,0); ZOffset zOffset; WobbleCorrection wobbleCorrection; PressureProtection pressureProtection;
+    PreheatProfiles preheatProfiles; MachineInactivity inactivity(0,0); ZOffset zOffset; WobbleCorrection wobbleCorrection; PressureProtection pressureProtection;
     struct Sense {struct Limits{int16_t maxMicrometers;};Limits l{};bool a=false; void setMaxMicrometers(int16_t v){l.maxMicrometers=v;} int16_t savedDigits=0,savedMaximum=0; void publishStoredLimits(int16_t d,int16_t m){savedDigits=d;savedMaximum=m;} struct Stored{int16_t thresholdDigits,maxMicrometers;}; Stored storedLimits() const{return {savedDigits,savedMaximum};} Limits limits(){return l;} bool autoStart(){return a;} void setAutoStart(bool v){a=v;}} senseOffsetControl;
     struct Gauge {bool v=true;bool zeroingEnabled(){return v;}void setZeroingEnabled(bool x){v=x;}} strainGauge;
     struct Digit {struct Flow{int16_t minDigits,maxDigits;};Flow p{};bool v=true;Flow flowProfile(){return p;}void setFlowProfile(Flow x){p=x;}bool digitZEnabled(){return v;}void setDigitZEnabled(bool x){v=x;}} digitCompensation;
@@ -151,7 +148,7 @@ namespace AccessoryOutputs {
 // The new binding must neither read nor write the unowned lower bank.
 static void zoneOwnerRoundTrip(){
     using namespace EepromZones;
-    FactoryDefaults defaults(defaultHeatBedScanLiftMm,defaultZOffsetScanIndex,KOSYS_GCODE,FEEDRATE_DIRECTCONFIG);
+    FactoryDefaults defaults(defaultHeatBedScanLiftMm,defaultZOffsetScanIndex);
     LiveSettings live;
     const auto untouched=image;
     uint8_t before[Last+1][MaxPayload]={};
@@ -269,19 +266,19 @@ static void zoneOwnerRoundTrip(){
     }
     puts("X24: all valid curves, five carriers, actual M106/M107, 391-tick start, stop and mode changes PASS");
 
-    // Loading independently calibrated Z steps/mm and jog never programs the fixed Z16 driver.
+    // Load a current-schema geometry with a retired 127-step jog. Z16 and the calibrated Z resolution survive.
     BlockEncoder geometry(Geometry,before[Geometry],length(Geometry));
     geometry.f32(Field::F_ZAXIS_STEPS_PER_MM,1249.75f);
-    geometry.u16(Field::F_RF_MOD_Z_STEP_SIZE,127);
+    geometry.u16(Field::ReservedZJogSteps,127);
     geometry.u8(Field::ReservedGeometry,0xa5);
     assert(live.applyBlock(Geometry,before[Geometry],length(Geometry),0));
     assert(Drv8711::microstepMode(Z_AXIS)==4 && Printer::stepsPerMm(Z_AXIS)==1249.75f);
-    assert(Printer::manualMotion.steps(Z_AXIS)==127);
+    assert(validBlock(Geometry,before[Geometry],length(Geometry)));
     uint8_t capturedGeometry[MaxPayload];
     assert(live(Geometry,capturedGeometry,length(Geometry)));
     BlockDecoder captured(Geometry,capturedGeometry,length(Geometry));
     assert(captured.u8(Field::ReservedGeometry)==0);
-    assert(captured.f32(Field::F_ZAXIS_STEPS_PER_MM)==1249.75f && captured.u16(Field::F_RF_MOD_Z_STEP_SIZE)==127);
+    assert(captured.f32(Field::F_ZAXIS_STEPS_PER_MM)==1249.75f && captured.u16(Field::ReservedZJogSteps)==0);
     // The E menu ceiling is independent of the valid E128 storage calibration.
     BlockEncoder tool(Extruder0Motion,before[Extruder0Motion],length(Extruder0Motion));
     tool.u8(Field::F_RF_MICRO_STEPS_E0,7);

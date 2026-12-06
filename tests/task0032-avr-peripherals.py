@@ -461,7 +461,7 @@ def batch_stamp_comparison():
                           addr=lambda name:0x202)
     state=bytearray(range(16))
     p.c=SimpleNamespace(img=image,get=lambda addr,n:int.from_bytes(state[addr-0x200:addr-0x200+n],'little'))
-    tie=dict(batchIsrStart=30,firstCycle=33,batchIsrReturn=35,sampleStampPublished=68,beforeClock=0x12ff)
+    tie=dict(timer=3,batchIsrStart=30,firstCycle=33,batchIsrReturn=35,sampleStampPublished=68,beforeClock=0x12ff)
     p.timer_read_ties=[tie]
     initial=state.copy()
     initial[4:6]=(0x12ff).to_bytes(2,'little')
@@ -476,6 +476,58 @@ def batch_stamp_comparison():
     assert p.compare_batch_stamp(state.copy())!=expected
     state[4]^=1
     rejects('',lambda:p.compare_batch_stamp(state.copy()))
+
+    # A validated Timer5 guard tie is not an ADC timestamp. Preserve all
+    # bytes in this case, and reject a guard without its return witness.
+    guard=dict(timer=5,guardIsrReturn=40,beforeClock=992,selected=993)
+    p.timer_read_ties=[guard]
+    assert p.compare_batch_stamp(state.copy())==hashlib.sha256(state).hexdigest()
+    del guard['guardIsrReturn']
+    rejects('',lambda:p.compare_batch_stamp(state.copy()))
+
+    # The all-off lease frame guard also leaves every compared byte intact.
+    lease=dict(timer=3,zeroDutyLeaseReadPc='0x100',leaseCheckIsrReturn=42)
+    p.timer_read_ties=[lease]
+    assert p.compare_batch_stamp(state.copy())==hashlib.sha256(state).hexdigest()
+    del lease['leaseCheckIsrReturn']
+    rejects('',lambda:p.compare_batch_stamp(state.copy()))
+
+
+def zero_duty_lease_guard_path():
+    # Verify the linked off-duty path classifier, including negative shapes.
+    import copy
+    from peripheral_fixture import linked_zero_duty_lease_guard
+    for channels in (2,3):
+        start=0x100
+        # Match the actual layout: size 100 or 134, RET at +98/+132.
+        ret=start+30+34*channels
+        owner='(anonymous namespace)::checkHeaterLeases()'
+        symbols={owner:start,'heaterLeaseReady':0x800202,'heaterLeaseFailed':0x800203,'requestedDuty':0x800204}
+        sizes={owner:ret-start+2,'heaterLeaseReady':1,'heaterLeaseFailed':1,'requestedDuty':channels+2}
+        code={}
+        def put(pc,size,op,*args):code[pc]=(size,op,tuple(args),'')
+        def lds(pc,reg,addr):put(pc,4,'lds',reg,'0x%04X'%addr)
+        def branch(pc,target):put(pc,2,'breq','.%+d'%(target-pc-2))
+        lds(start,'r24',0x202);put(start+4,2,'and','r24','r24');branch(start+6,ret)
+        lds(start+8,'r25',0x203);put(start+12,2,'cpse','r25','r1');put(start+14,2,'rjmp','.+80')
+        read_pc=start+16
+        lds(read_pc,'r20',0x94);lds(read_pc+4,'r21',0x95)
+        for channel in range(channels):
+            pc=start+24+34*channel
+            lds(pc,'r25',0x204+channel);put(pc+4,2,'and','r25','r25');branch(pc+6,ret if channel+1==channels else pc+34)
+        put(ret,2,'ret')
+        img=SimpleNamespace(symbols=symbols,sizes=sizes,code=code,addr=lambda name:symbols[name]-0x800000)
+        assert linked_zero_duty_lease_guard(img,read_pc)==channels
+        assert linked_zero_duty_lease_guard(img,start-2) is None
+        rejects('',lambda:linked_zero_duty_lease_guard(img,read_pc+4))
+        for pc,wrong in ((start+24,(4,'lds',('r25','0x0205'),'')),
+                         (start+30,(2,'breq',('.+0',),'')),
+                         (start+28,(2,'and',('r24','r25'),'')),
+                         (read_pc+4,(4,'sts',('0x0095','r21'),'')),
+                         (ret,(2,'reti',(),''))):
+            bad=copy.copy(img);bad.code=dict(code);bad.code[pc]=wrong
+            rejects('',lambda:linked_zero_duty_lease_guard(bad,read_pc))
+
 
 
 def foreground_ownership():
@@ -603,6 +655,7 @@ if __name__ == '__main__':
     adc_orders_and_guards()
     timer_read_adapter()
     batch_stamp_comparison()
+    zero_duty_lease_guard_path()
     foreground_renewal_order()
     foreground_progress_read_order()
     foreground_ownership()

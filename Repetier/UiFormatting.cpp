@@ -183,6 +183,9 @@ void UIDisplay::parse(const char* txt, bool allowMessageExpansion) {
 // Format a complete placeholder. Keep the legacy scratch values for the whole template.
 void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& ivalue, float& fvalue) {
     switch (c1) {
+        case 'j':
+            if (c2 >= '0' && c2 <= '2') addFloat(maintenanceMM(c2 - '0'), 1, 2);
+            break;
         case '%': {
             if (c2 == '%' && col < UI_COLS)
                 printCols[col++] = '%'; // %%% : The % char
@@ -511,7 +514,7 @@ void UIDisplay::renderTemperatureField(char c1, char c2, float& fvalue) {
 void UIDisplay::renderPositionField(char c1, char c2, float& fvalue) {
     switch (c1) {
         case 'x': {
-            if (c2 < '0' || c2 > '6')
+            if (c2 < '0' || c2 > '5')
                 break;
             if (Printer::blockAll) {
                 addStringP(PSTR(" def"));
@@ -529,7 +532,7 @@ void UIDisplay::renderPositionField(char c1, char c2, float& fvalue) {
                 const int32_t steps = axis == X_AXIS ? Printer::directSteps(X_AXIS)
                                                      : Printer::directSteps(Y_AXIS);
                 fvalue = steps * Printer::mmPerStep(axis);
-            } else if (c2 == '5') {
+            } else {
                 // Z-min shows the unit after the main value; other modes show
                 // the motor offset with its separate leading space.
                 if (Printer::zDisplayMode() == Z_VALUE_MODE_Z_MIN) {
@@ -539,8 +542,6 @@ void UIDisplay::renderPositionField(char c1, char c2, float& fvalue) {
                 fvalue = Printer::zMotion.motorOffsetSteps() * Printer::mmPerStep(Z_AXIS);
                 if (col < UI_COLS)
                     printCols[col++] = ' ';
-            } else {
-                fvalue = Printer::moveTarget.machineMM(E_AXIS);
             }
             // The RF1000 needs the full coordinate and offset on 16 columns.
             // Omit alignment padding there; both models retain two decimals.
@@ -661,21 +662,6 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
     switch (c1) {
         case 's': // Endstop positions
         {
-            if (c2 == 'x') // %sx : State of x min endstop
-            {
-                addStringP(Printer::isXMinEndstopHit() ? ui_text_on : ui_text_off);
-            }
-            if (c2 == 'y') // %sy : State of y min endstop
-                addStringP(Printer::isYMinEndstopHit() ? ui_text_on : ui_text_off);
-
-            if (c2 == 'z') // %sz : State of z min endstop
-            {
-                addStringP(Printer::isZMinEndstopHit() ? ui_text_on : ui_text_off);
-            }
-#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-            if (c2 == 'Z') // %sZ : State of the actual z max endstop
-                addStringP(Printer::isZMaxEndstopHit() ? ui_text_on : ui_text_off);
-#endif
             if (c2 == 'C') // %sC : State of the z compensation
             {
                 if (Printer::zMotion.compensationEnabled()) {
@@ -728,43 +714,6 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
                     addStringP(PSTR("-----"));
             }
 
-            if (c2 == 'k') // %sk : Positioning coordinate system for XY (move by gode or directoffset)
-            {
-                if (Printer::manualMotion.coordinateSystem() == KOSYS_GCODE) {
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_GCODE));
-                } else /* if (Printer::manualMotion.coordinateSystem() == KOSYS_DIRECTOFFSET) */ {
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_OFFSET));
-                }
-            }
-
-            if (c2 == 'K') // %sK : Feedrate source config for direct positioning moves
-            {
-                if (Printer::manualMotion.feedrateSource() == FEEDRATE_DIRECTCONFIG) {
-                    addStringP(PSTR(UI_TEXT_MOVE_FEEDRATE_STANDARD));
-                } else /* if (Printer::manualMotion.feedrateSource() == FEEDRATE_GCODE) */ {
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_GCODE));
-                }
-            }
-
-            if (c2 == 'f') // %sf : Feedrate for menu postition xy
-            {
-                if (Printer::manualMotion.feedrateSource() == FEEDRATE_DIRECTCONFIG) {
-                    addInt(STANDARD_POSITION_FEEDRATE_XY, 3);
-                } else /* if (Printer::manualMotion.feedrateSource() == FEEDRATE_GCODE) */ {
-                    addInt(Printer::requestedFeedrate(), 3);
-                }
-                addStringP(PSTR("mm/s"));
-            }
-            if (c2 == 'F') // %sF : Feedrate for menu postition z
-            {
-                if (Printer::manualMotion.feedrateSource() == FEEDRATE_GCODE && Printer::requestedFeedrate() <= STANDARD_POSITION_FEEDRATE_Z) {
-                    addInt(Printer::requestedFeedrate(), 3);
-                } else {
-                    addInt(STANDARD_POSITION_FEEDRATE_Z, 3);
-                }
-                addStringP(PSTR("mm/s"));
-            }
-
             break;
         }
         case 'S': {
@@ -774,45 +723,11 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
             else if (c2 == '1')
                 addFloat(extruder[1].stepsPerMM, 3, 0); // %S1 : Steps per mm extruder1
 #endif
-            else if (c2 == 'z')
-                addFloat(Printer::manualMotion.steps(Z_AXIS) * Printer::mmPerStep(Z_AXIS) * 1000.0f, 4, 1); // %Sz : Mikrometer per Z-Single_Step (Z_Axis)
             else if (c2 == 's')
                 addFloat(scanStartLiftMm(), 1, 1); // %Ss : active current value of defaultHeatBedScanLiftMm
             break;
         }
         case 'p': {
-            if (c2 >= 'x' && c2 <= 'z') {
-                const uint8_t axis = c2 - 'x';
-                const bool paused = Printer::pause.isPaused();
-                const uint8_t mode = Printer::manualMotion.mode(axis);
-                if (axis == Z_AXIS && paused) {
-                    addStringP(PSTR(UI_TEXT_MOVE_MODE_SINGLE_MOVE));
-                } else {
-                    switch (mode) {
-                    case MOVE_MODE_SINGLE_STEPS:
-                        addFloat(Printer::manualMotion.steps(axis) * Printer::mmPerStep(axis) * 1000.0f,
-                                 1, axis == Z_AXIS ? 1 : 0);
-                        addStringP(PSTR(" um"));
-                        break;
-                    case MOVE_MODE_1_MM: addStringP(PSTR(UI_TEXT_MOVE_MODE_1_MM)); break;
-                    case MOVE_MODE_10_MM: addStringP(PSTR(UI_TEXT_MOVE_MODE_10_MM)); break;
-                    case MOVE_MODE_50_MM: addStringP(PSTR(UI_TEXT_MOVE_MODE_50_MM)); break;
-                    case MOVE_MODE_SINGLE_MOVE: addStringP(PSTR(UI_TEXT_MOVE_MODE_SINGLE_MOVE)); break;
-                    }
-                }
-                const bool offset = axis == Z_AXIS || mode == MOVE_MODE_SINGLE_MOVE
-                    || Printer::manualMotion.coordinateSystem() == KOSYS_DIRECTOFFSET || paused;
-#if UI_COLS <= 16
-                addStringP(PSTR(" "));
-#else
-                addStringP(PSTR(" ("));
-#endif
-                addStringP(offset ? PSTR(UI_TEXT_MOVE_MODE_OFFSET) : PSTR(UI_TEXT_MOVE_MODE_GCODE));
-#if UI_COLS > 16
-                addStringP(PSTR(")"));
-#endif
-                break;
-            }
             if (c2 == 'l') // Emergency pause minimum in DMS digits.
             {
                 addLong(Printer::pressureProtection.pauseLimits().minimum, 6);

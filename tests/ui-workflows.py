@@ -30,7 +30,7 @@ def main():
     defs = "\n".join(read(n) for n in
         ("Configuration.h", "HAL.h", "RF.h", "Ui.h", "UiLang.h"))
     macros = "\n".join(re.findall(
-        r"^#define (?:EEPROM_MAX_HEAT_BED_SECTORS|PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:XPOSITION|YPOSITION|ZPOSITION|EPOSITION|RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|XYZ_POSITION_BUTTON_DIRECTION|UI_SET_EXTRUDER_FEEDRATE|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
+        r"^#define (?:EEPROM_MAX_HEAT_BED_SECTORS|PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
         defs, re.M))
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
@@ -68,7 +68,7 @@ def main():
     assert "#define UI_PAGES {&ui_page1 UI_MOD_PAGES," in menu
     assert "#define UI_MOD_PAGES , &ui_page_mod" in menu
     for key, action in (("E1", "UP"), ("E2", "DOWN")):
-        assert f"UI_KEYS_BUTTON_LOW(ENABLE_KEY_{key}, UI_ACTION_RF_HEAT_BED_{action})" in ui
+        assert f"PANEL_AXIS_KEY(ENABLE_KEY_{key}, UI_ACTION_RF_HEAT_BED_{action})" in ui
     assert "case ZOffset:Printer::zOffset.setManualMicrometers(int32_t(d.u32(Field::F_RF_Z_OFFSET)),Printer::stepsPerMm(Z_AXIS));" in read("EepromZoneLive.cpp")
 
     parser = (section(fmt, "void UIDisplay::parse(", "// Format a complete placeholder")
@@ -275,7 +275,8 @@ struct {
     bool transportEmergency()const{return false;}
     bool commandsBlocked()const{return blocked;}
 } printJob;
-struct {bool blocked=false; bool blocksCalibration()const{return blocked;}} pause;
+struct {bool blocked=false; bool blocksCalibration()const{return blocked;} bool isSettled()const{return blocked;}} pause;
+bool canStartPanelJog(){return !locked;}
 ZOffset zOffset;
 bool blockAll=false;
 unsigned offsetMoves=0;
@@ -310,11 +311,6 @@ uint8_t activeMenuModes() { return activeModes; }
 bool uiError=false;
 bool isUIErrorMessage() { return uiError; }
 void setUIErrorMessage(bool v) { uiError=v; }
-float menuExtrusionFactor=1.0f, lastE=0;
-float flowMultiplier() { return menuExtrusionFactor; }
-void queueRelativeMMCoordinates(float x,float y,float z,float e,float speed,bool wait) {
-    assert(x==0 && y==0 && z==0 && speed==UI_SET_EXTRUDER_FEEDRATE && wait); lastE=e;
-}
 struct { unsigned calls=0; void recordActivity(millis_t t) { assert(t==5); ++calls; } } inactivity;
 struct { void schedule(millis_t t) { assert(t==10005); } } idleStatus;
 }
@@ -408,7 +404,17 @@ const UIMenu* const ui_pages[] = UI_PAGES;
 constexpr uint8_t panelPageCount=sizeof(ui_pages)/sizeof(ui_pages[0]);
 bool visibilityRendering=false;
 const uint8_t LCDLineOffsets[] = UI_LINE_OFFSETS;
+#include "PanelJogKeys.h"
+struct InterruptProtectedBlock { InterruptProtectedBlock(){} ~InterruptProtectedBlock(){} };
 struct UIDisplay {
+    PanelJogKeys jogKeys_;
+    int lastButtonAction=0; bool maintenanceFromPause_=false;
+    bool maintenanceOpen()const{return jogKeys_.active();}
+    void captureJogOrigin(){}
+    float maintenanceMM(uint8_t)const{return 0;}
+    void addFloat(float,char,uint8_t){addStringP("0.00");}
+    void closeMaintenance(){jogKeys_.leave(lastButtonAction);}
+    void leaveMaintenanceForHost(){if(maintenanceOpen())exitmenu();}
     uint8_t flags=0;
 #include "panel-guard.inc"
     uint8_t col=0,menuLevel=0,menuPos[6]={},menuTop[6]={};
@@ -422,7 +428,7 @@ struct UIDisplay {
     char printCols[UI_COLS+1]={};
     uint8_t rowGuard=0xa5;
     std::string lcd[UI_ROWS];
-    int row=-1, jog=0, jogCalls=0;
+    int row=-1;
     void lcdWriteByte(int v,int mode) {
         ++bytes; assert(mode==0); row=-1;
         for(int i=0;i<UI_ROWS;i++) if(v==128+LCDLineOffsets[i]) row=i;
@@ -438,9 +444,6 @@ struct UIDisplay {
             postTemperatureAfterRow=-1;
         }
     }
-    void moveZAction(int direction) { jog=direction; ++jogCalls; }
-    void moveXAction(int direction) { jog=direction; ++jogCalls; }
-    void moveYAction(int direction) { jog=direction; ++jogCalls; }
     void parse(const char*,bool allowMessageExpansion=true);
     void renderField(char,char,bool,int&,float&);
     void navigateMenuItems(UIMenuEntry**,uint8_t,int8_t);
@@ -760,7 +763,6 @@ void offset() {
         assert(z.manualMicrometers()==5*i && z.senseMicrometers()==200-5*i);
         assert(z.effectiveSteps()==total && HAL::writes.empty());
     }
-    assert(uid.jogCalls==0);
     // Simulated reboot/reload: only the manual part is durable.
     set(25,100); press(UI_ACTION_RF_HEAT_BED_DOWN); press(UI_ACTION_RF_HEAT_BED_UP);
     assert(z.manualMicrometers()==30 && z.senseMicrometers()==95);
@@ -777,17 +779,17 @@ void offset() {
     set(maxManualZOffsetMicrometers,20); press(UI_ACTION_RF_HEAT_BED_DOWN);
     assert(HAL::writes.empty()); press(UI_ACTION_RF_HEAT_BED_UP);
     assert(z.manualMicrometers()==maxManualZOffsetMicrometers && z.senseMicrometers()==15);
-    // Same physical actions elsewhere must jog, never edit EEPROM.
+    // Outside the Mod and maintenance pages the bed keys do not alter offsets.
     set(50,25); const auto saved=HAL::eeprom;
     for(int page : {0,2}) {
         uid.menuLevel=0; uid.menuPos[0]=page;
-        press(UI_ACTION_RF_HEAT_BED_DOWN); assert(uid.jog==1);
-        press(UI_ACTION_RF_HEAT_BED_UP); assert(uid.jog==-1);
+        press(UI_ACTION_RF_HEAT_BED_DOWN);
+        press(UI_ACTION_RF_HEAT_BED_UP);
     }
     uid.menuLevel=1; uid.menuPos[0]=1;
-    press(UI_ACTION_RF_HEAT_BED_DOWN); assert(uid.jog==1);
-    press(UI_ACTION_RF_HEAT_BED_UP); assert(uid.jog==-1);
-    assert(uid.jogCalls==6 && HAL::writes.empty() && HAL::eeprom==saved);
+    press(UI_ACTION_RF_HEAT_BED_DOWN);
+    press(UI_ACTION_RF_HEAT_BED_UP);
+    assert(HAL::writes.empty() && HAL::eeprom==saved);
     assert(z.manualMicrometers()==50 && z.senseMicrometers()==25);
     assert(HAL::eprGetInt16(sensePos)==700);
 }
@@ -816,10 +818,6 @@ void navigation() {
     uid.nextPreviousAction(1); assert(uid.menuPos[0]==0);
     HAL::writes.clear(); uid.changeSwitchCase(UI_ACTION_STOP_ACK,1); assert(uid.confirmation_==1);
     uid.changeSwitchCase(UI_ACTION_STOP_ACK,-1); assert(uid.confirmation_==0);
-    uid.changeSwitchCase(UI_ACTION_XPOSITION,1); assert(uid.jog==XYZ_POSITION_BUTTON_DIRECTION);
-    uid.changeSwitchCase(UI_ACTION_YPOSITION,-1); assert(uid.jog==-XYZ_POSITION_BUTTON_DIRECTION);
-    uid.changeSwitchCase(UI_ACTION_ZPOSITION,2); assert(uid.jog==2*XYZ_POSITION_BUTTON_DIRECTION);
-    uid.changeSwitchCase(UI_ACTION_EPOSITION,-2); assert(Printer::lastE==-2);
     assert(HAL::writes.empty());
 }
 // Enumerate the structural tree and every combination of the four actual
@@ -857,6 +855,27 @@ void visibility() {
     auditMenus(&ui_menu_main,seen);
     assert(seen.count(&ui_menu_extruder));
     visibilityRendering=true;
+    Printer::activeModes=0;
+    // Position and Extruder each have a single working route to the same
+    // maintenance page. Enter and leave through the actual menu records.
+    for (UIMenu* parent : {&ui_menu_positions,&ui_menu_extruder}) {
+        unsigned jogEntries=0;
+        for (int i=0;i<parent->numEntries;++i) {
+            const auto* entry=menuEntry(parent,i);
+            if (entry->menuType!=2 || entry->action!=uintptr_t(&ui_menu_maintenance)) continue;
+            ++jogEntries;
+            assert(entry->showEntry());
+            show(parent,i); uid.okAction();
+            assert(uid.maintenanceOpen() && uid.menu[2]==&ui_menu_maintenance);
+            uid.menuEsc();
+            assert(!uid.maintenanceOpen() && uid.menu[1]==parent);
+        }
+        assert(jogEntries==1);
+    }
+    for (uint8_t mode : {MENU_MODE_PRINTING,MENU_MODE_PAUSED}) {
+        Printer::activeModes=mode;
+        assert(!ui_menu_ext_maintenance.showEntry());
+    }
     Printer::activeModes=0;
     assert(menuEntry(&ui_menu_z,0)==&ui_menu_heat_bed_scan);
     assert(menuEntry(&ui_menu_z,1)==&ui_menu_mhier_z_scan);
@@ -1041,12 +1060,9 @@ static void compactPages() {
         assert(uid.lcd[1]==expected);
         assert(uid.lcd[0][0]==' '); // Existing indentation on the other rows.
     }
-    UIMenu* coordinates[]={&ui_menu_xpos,&ui_menu_ypos,&ui_menu_zpos};
-    for(unsigned axis=0;axis<3;++axis) {
-        show(coordinates[axis],0);
-        assert(uid.lcd[0][0]==(UI_COLS<=16?"XYZ"[axis]:' '));
-        for(unsigned row=1;row<UI_ROWS;++row) assert(uid.lcd[row][0]==' ');
-    }
+    show(&ui_menu_maintenance,0);
+    for(unsigned row=0;row<3;++row) assert(uid.lcd[row][0]=="XYZ"[row]);
+    assert(uid.lcd[3].find("OK:")!=std::string::npos);
     uid.menuLevel=0; uid.menuPos[0]=0; uid.redraw();
     assert(uid.lcd[0][0]=='\005'); // Fixed thermometer glyph survives in both widths.
     visibilityRendering=false;

@@ -48,7 +48,6 @@
     RF_ZONE_ITEM(2, address(Field::F_RF_Z_OFFSET), Com::tEPRZOffset, 3, true)
     RF_ZONE_ITEM(0, address(Field::F_RF_Z_MODE), Com::tEPRZMode, 3, true)
 
-    RF_ZONE_ITEM(1, address(Field::F_RF_MOD_Z_STEP_SIZE), Com::tEPRPrinterZ_STEP_SIZE, 3, true)
 
     RF_ZONE_ITEM(0, address(Field::F_RF_ZERO_DIGIT_STATE), Com::tEPRZERO_DIGIT_STATE, 3, true)
     RF_ZONE_ITEM(0, address(Field::F_RF_DIGIT_CMP_STATE), Com::tEPRZDIGIT_CMP_STATE, 3, true)

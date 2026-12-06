@@ -121,38 +121,6 @@ void UIDisplay::finishAction(int action) {
 
 void UIDisplay::changeSwitchCase(int action, int8_t increment) {
     switch (action) {
-    case UI_ACTION_XPOSITION: {
-        /*
-        XYZ_POSITION_BUTTON_DIRECTION = -1 : This fits to you if you want more intuitivity when choosing the Up-Down-Buttons.
-        XYZ_POSITION_BUTTON_DIRECTION = 1 : This fits more if you stick to coordinates direction.
-        see configuration.h
-        */
-        moveXAction(XYZ_POSITION_BUTTON_DIRECTION * increment);
-        break;
-    }
-    case UI_ACTION_YPOSITION: {
-        /*
-        XYZ_POSITION_BUTTON_DIRECTION = -1 : This fits to you if you want more intuitivity when choosing the Up-Down-Buttons.
-        XYZ_POSITION_BUTTON_DIRECTION = 1 : This fits more if you stick to coordinates direction.
-        see configuration.h
-        */
-        moveYAction(XYZ_POSITION_BUTTON_DIRECTION * increment);
-        break;
-    }
-    case UI_ACTION_ZPOSITION: {
-        /*
-        XYZ_POSITION_BUTTON_DIRECTION = -1 : This fits to you if you want more intuitivity when choosing the Up-Down-Buttons.
-        XYZ_POSITION_BUTTON_DIRECTION = 1 : This fits more if you stick to coordinates direction.
-        see configuration.h
-        */
-        moveZAction(XYZ_POSITION_BUTTON_DIRECTION * increment);
-        break;
-    }
-    case UI_ACTION_EPOSITION: {
-        Printer::queueRelativeMMCoordinates(0, 0, 0, (float)increment / Printer::flowMultiplier(), UI_SET_EXTRUDER_FEEDRATE, true); // Klappt nicht in Pause!!
-        Commands::printCurrentPosition();
-        break;
-    }
     case UI_ACTION_BED_CUTOFF: {
         const int candidate=int(bedCutoffCandidate_)+increment;
         const uint8_t next=constrain(candidate,int(BedTemperatureLimit::MinimumC),int(BedTemperatureLimit::AbsoluteC));
@@ -473,9 +441,7 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                              /drv8711ModeValue_2_MicroSteps(previous);
             if(axis<E_AXIS) {
                 const float steps=Printer::stepsPerMm(axis)*factor;
-                if(!cartesianGeometry(steps,Printer::axisLengthMm(axis),
-                        axis==X_AXIS?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y,
-                        0) ||
+                if(!cartesianGeometry(steps,Printer::axisLengthMm(axis),0) ||
                    !axisResolution(steps,ACCELERATION_MIN_XY,
                         ACCELERATION_MAX_XY) ||
                    !signedStepFits(Printer::pause.parkSteps(axis)*factor))
@@ -512,9 +478,6 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                 if (axis < E_AXIS) {
                     Printer::setStepsPerMm(axis, Printer::stepsPerMm(axis) * factor);
                     Printer::pause.scaleParkSteps(axis, factor);
-                    // XY manual jog keeps its configured physical distance.
-                    Printer::manualMotion.setSteps(axis, uint16_t(lroundf(
-                        Printer::stepsPerMm(axis) * (axis == X_AXIS ? DEFAULT_MANUAL_MM_X : DEFAULT_MANUAL_MM_Y))));
                     updatederived = true;
                 } else if (axis - E_AXIS < NUM_EXTRUDER) {
                     // Five physical driver channels exist even on a

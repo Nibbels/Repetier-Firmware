@@ -14,7 +14,7 @@ from planner_foreground import floats, run_call, tx_state
 from usart_rx import UsartRx
 
 
-def one_reset_case(mod, img, old_equality, old_ocr=237):
+def one_reset_case(mod, img, old_equality, old_ocr, *, anchor_only=False):
     """Run the same warm motion input with one explicit old-match outcome."""
     assert img.board == 'RF2000v2'
     assert 0 <= old_ocr < 256
@@ -64,7 +64,28 @@ def one_reset_case(mod, img, old_equality, old_ocr=237):
     clock = NestedE(cpu, False, peripherals=hardware, rx=UsartRx(()), rx_bounds={})
     main = Foreground(cpu, clock)
     writes = []
+    samples = []
     write = cpu.write
+    read = cpu.read
+
+    class AnchorReached(Exception): pass
+
+    def observe_sample(address):
+        value = read(address)
+        if address == 0x46 and clock.masked_start is not None and clock.instruction_pc in hardware.arm_sites:
+            stamp, counter = clock.sample
+            assert stamp == clock.now() and counter == value
+            assert not cpu.mem[0x6e] & 2 and not cpu.flag(7)
+            assert clock.masked_start == (old_ocr, interval)
+            assert cpu.symget(OUTPUT, 2, signed=True) == 1
+            assert cpu.symget(OUTPUT, 4, 9) == interval
+            assert not samples
+            samples.append(dict(cycle=stamp, pc=hex(clock.instruction_pc), counter=counter))
+            if anchor_only:
+                raise AnchorReached
+        return value
+
+    cpu.read = observe_sample
 
     def observe(address, value):
         if address in (0x47, 0x35, 0x6e) and clock.peripheral_active is None:
@@ -79,21 +100,26 @@ def one_reset_case(mod, img, old_equality, old_ocr=237):
     now = t1_due = 0
     publications = []
     services = []
-    while len(services) < 5:
-        assert now < 170000
-        vector, start = main.run_until_interrupt(now, t1_due, lambda: False)
-        assert vector in (17, 21, 22, 23)
-        elapsed = 0
-        if vector == 17:
-            assert cpu.mem[0x6f] & 2
-            elapsed = start - t1_due
-            assert elapsed <= cpu.get(0x88, 2)
-            cpu.mem[0x36] = 0
-        now = clock.run(vector, start, elapsed, interrupted=True)
-        if vector == 17:
-            t1_due += cpu.get(0x88, 2) + 1
-        publications.extend(clock.base_stores)
-        services.extend(clock.records)
+    try:
+        while len(services) < 5:
+            assert now < 170000
+            vector, start = main.run_until_interrupt(now, t1_due, lambda: False)
+            assert vector in (17, 21, 22, 23)
+            elapsed = 0
+            if vector == 17:
+                assert cpu.mem[0x6f] & 2
+                elapsed = start - t1_due
+                assert elapsed <= cpu.get(0x88, 2)
+                cpu.mem[0x36] = 0
+            now = clock.run(vector, start, elapsed, interrupted=True)
+            if vector == 17:
+                t1_due += cpu.get(0x88, 2) + 1
+            publications.extend(clock.base_stores)
+            services.extend(clock.records)
+    except AnchorReached:
+        assert anchor_only and len(samples) == 1
+        return samples[0]
+    assert not anchor_only and len(samples) == 1
 
     edges = [(v['rise'], v['fall']) for v in services if v['rise'] is not None]
     assert len(edges) >= 2 and all(end - start >= 31 for start, end in edges)
@@ -105,7 +131,7 @@ def one_reset_case(mod, img, old_equality, old_ocr=237):
     return dict(mode=old_equality, intervalTicks=interval, calibratedMinimumCycles=64*interval,
                 feedStepsPerSecond=max_feedrate*steps_per_mm,
                 effectiveStepsPerSecond=int(effective_feedrate*steps_per_mm),
-                oldOcr=old_ocr, phase=phase,
+                oldOcr=old_ocr, phase=phase, startSample=samples[0],
                 applyCycles=applied['cycles'], mainInstructions=main.executed,
                 publications=publications, nonServiceSignedPublications=signed_sum,
                 signedPulses=len(edges), finalPending=final_pending, gaps=gaps,
@@ -114,43 +140,39 @@ def one_reset_case(mod, img, old_equality, old_ocr=237):
                 releaseProof=False)
 
 
-def checked_reset_start(mod, img, mode, old_ocr):
-    row = one_reset_case(mod, img, mode, old_ocr)
-    assert not row['retargets'], row['retargets']
-    assert min(row['gaps']) >= row['calibratedMinimumCycles'] == 320, row['gaps']
-    assert min(row['gaps']) * row['feedStepsPerSecond'] >= 16000000
-    enable = next(w for w in row['writes'] if w['address'] == '0x6e' and w['value'] & 2)
-    assert enable['remaining'] == row['intervalTicks'] and enable['oldOcr'] == row['oldOcr'], enable
-    assert enable['pending'] == 1, enable
-    # Keeping the old target must never deliver a pulse before servicing
-    # the complete reset cooldown, even in the alignment probe.
-    assert row['eServices'][0]['rise'] is None, row['eServices'][0]
-    return row, enable
-
-
 def replay_reset_start(mod, img):
-    """Require the original equality witness on each linked timing epoch."""
-    # The initial OCR is only a warm-state seed. Shorter unrelated ISR
-    # paths can move the enable point to the preceding timer plateau.
-    # Derive the new seed solely from the observed first enable, never
-    # from a later pulse-gap success. OCIE0A remains masked before it.
-    # Both the probe and the final runs retain the cooldown and pulse
-    # conservation checks. Do not waive the equality/second-debt witness.
-    old_ocr = 237
-    probe, enable = checked_reset_start(mod, img, 'cancel-old-match', old_ocr)
-    if enable['counter'] != old_ocr:
-        assert (old_ocr - enable['counter']) % 256 == 1, enable
-        old_ocr = enable['counter']
-        print('Reset-start equality seed:', probe['oldOcr'], '->', old_ocr,
-              'first enable', enable, flush=True)
-        cancel, enable = checked_reset_start(mod, img, 'cancel-old-match', old_ocr)
-    else:
-        cancel = probe
-    assert enable['counter'] == old_ocr, enable
-    retain, retain_enable = checked_reset_start(mod, img, 'retain-old-match', old_ocr)
-    assert retain_enable['counter'] == old_ocr, retain_enable
-    for row in (cancel, retain):
-        first = row['eServices'][0]
-        assert first['pending'] == 2 and first['rise'] is None, first
-    assert all(cancel[key] == retain[key] for key in cancel if key != 'mode')
-    return [cancel, retain]
+    """Preserve the critical initial phase relative to the actual linked sample."""
+    # The first TCNT0 sample is reached with OCIE0A masked and full
+    # cooldown. The old compare value has not affected any E admission.
+    # Obtain its counter in a separate prefix, before the branch under
+    # test. Reset the entire fixture for each of the four witnesses; do
+    # not edit live MMIO or search for a passing pulse spacing.
+    anchor = one_reset_case(mod, img, 'cancel-old-match', 237, anchor_only=True)
+    cases = []
+    for distance in (0, 1):
+        old_ocr = (anchor['counter'] + distance) & 255
+        pair = [one_reset_case(mod, img, mode, old_ocr)
+                for mode in ('cancel-old-match', 'retain-old-match')]
+        for row in pair:
+            assert row['startSample'] == anchor
+            assert not row['retargets']
+            assert min(row['gaps']) >= row['calibratedMinimumCycles'] == 320, row['gaps']
+            assert min(row['gaps']) * row['feedStepsPerSecond'] >= 16000000
+            # The unchanged target supplies a wake without consuming a chunk
+            # at masked start. Require the exact sample relation, not the
+            # later enable instruction's phase, which may have crossed a tick.
+            enable = next(w for w in row['writes'] if w['address'] == '0x6e' and w['value'] & 2)
+            assert enable['remaining'] == row['intervalTicks'] and enable['oldOcr'] == row['oldOcr']
+            assert enable['pending'] == 1 and anchor['cycle'] < enable['cycle']
+            assert (row['oldOcr'] - anchor['counter']) % 256 == distance
+            assert not any(w['address'] == '0x47' and w['cycle'] < enable['cycle'] for w in row['writes'])
+            phase = row['phase']
+            expected = ((anchor['cycle'] + phase)//64 + distance + 1)*64 - phase
+            first = row['eServices'][0]
+            assert first['due'] == expected and first['start'] >= expected
+            assert first['pending'] == 2 and first['rise'] is None
+            row['oldTargetDistanceTicks'] = distance
+        cancel, retain = pair
+        assert all(cancel[key] == retain[key] for key in cancel if key != 'mode')
+        cases.extend(pair)
+    return cases

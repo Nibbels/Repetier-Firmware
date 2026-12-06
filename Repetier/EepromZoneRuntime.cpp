@@ -87,7 +87,7 @@ bool loadFull(bool reset,bool startup) {
         Printer::disableAllSteppersNow();
         Printer::setHomed(false,false,false);
     }
-    FactoryDefaults defaults(defaultHeatBedScanLiftMm,defaultZOffsetScanIndex,KOSYS_GCODE,FEEDRATE_DIRECTCONFIG);
+    FactoryDefaults defaults(defaultHeatBedScanLiftMm,defaultZOffsetScanIndex);
     auto s=session();Inspection state;
     bool foldPending=false;
     if(startup && !reset && !BedMesh::readFoldIntent(foldPending)) {
@@ -383,10 +383,6 @@ void EEPROM::storeFet(uint8_t channel,bool on) {
     (void)on;
 #endif
 }
-void EEPROM::storeJogMode(uint8_t axis,uint8_t mode){if(axis<3)persist(Patch::byte(at(Field::F_RF_MOVE_MODE_X,axis),mode));}
-void EEPROM::storeZJogSteps(uint16_t steps){persist(Patch::word(Field::F_RF_MOD_Z_STEP_SIZE,steps));}
-void EEPROM::storeJogCoordinates(bool gcode){persist(Patch::byte(Field::F_RF_MOVE_MODE_XY_KOSYS,gcode));}
-void EEPROM::storeJogFeedrate(bool configured){persist(Patch::byte(Field::F_RF_MOVE_POSITION_FEEDRATE,configured));}
 void EEPROM::storeZDisplayMode(uint8_t mode){persist(Patch::byte(Field::F_RF_Z_MODE,mode));}
 void EEPROM::storeDigitZeroing(bool on){persist(Patch::byte(Field::F_RF_ZERO_DIGIT_STATE,on?1:2));}
 void EEPROM::storeDigitCompensation(bool on){persist(Patch::byte(Field::F_RF_DIGIT_CMP_STATE,on?1:2));}
