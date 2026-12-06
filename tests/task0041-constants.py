@@ -37,7 +37,6 @@ def preprocessing():
             read(header), re.M))
     for header in ("Motion.h", "Printer.h"):
         names.update(re.findall(r"^constexpr int ((?:FLAG_|PRINTER_FLAG|FOR_)\w+) = \w+;", read(header), re.M))
-    names.update(re.findall(r"^constexpr int (\w+)\{", read("Configuration.h"), re.M))
     aliases, conditionals, stringized = {}, [], []
     retired = {"UI_TEXT_EXTRUDER1_ADD", "UI_TEXT_EXTRUDER1_REMOVED", "HEAT_BED_SCAN_DOWN_FAST_MM",
                "XYZ_STEPPER_HIGH_DELAY", "XYZ_STEPPER_LOW_DELAY", "heatBedScanMinStepMm"}
@@ -62,6 +61,7 @@ def preprocessing():
                 conditionals.append((path, line, tokens(line)))
             for call in re.finditer(r"\b(?:xstr|str)\s*\(([^()]*)\)", line):
                 stringized.append((path, line, tokens(call[1])))
+    names.update(re.findall(r"^constexpr int (\w+)\{", read("Configuration.h"), re.M))
     # A conditional/stringizing consumer of an alias is just as unsafe as a
     # direct consumer of the migrated numeric macro.
     dependent = set(names)
