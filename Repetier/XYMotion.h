@@ -1,5 +1,4 @@
-#ifndef XY_MOTION_H
-#define XY_MOTION_H
+#pragma once
 
 #include <stdint.h>
 #include "DirectPosition.h"
@@ -64,4 +63,3 @@ private:
     volatile int16_t skippedSteps_[2] = {};
 };
 
-#endif

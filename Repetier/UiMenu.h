@@ -16,8 +16,7 @@
 */
 
 
-#if !defined(UI_MENU_H)
-#define UI_MENU_H
+#pragma once
 
 #define UI_STRING(name, text) const char PROGMEM name[] = text;
 
@@ -648,5 +647,4 @@ UI_MENU_SUBMENU(ui_menu_main5, UI_TEXT_CONFIGURATION,  ui_menu_configuration)
 
 #define UI_MENU_MAIN {UI_MENU_QUICK_SETTINGS_ENTRY UI_MENU_POSITION_ENTRY UI_MENU_PAUSE_POSITION_ENTRY UI_MENU_EXTRUDER_ENTRY &ui_menu_fan_fanspeed, UI_MENU_CONFIGURATION_ENTRY}
 UI_MENU(ui_menu_main,UI_MENU_MAIN)
-#endif // UI_MENU_H
 
