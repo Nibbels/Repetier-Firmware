@@ -119,7 +119,7 @@ def main():
         c.mem[0xc1] = 0x98
         c.mem[0x6f] = 2
         c.pushreturn(0x400)
-        c.r[17]=86
+        c.r[17]=46
         p = PendingPredicate(pending)
         clock = NestedE(c, defer, peripherals=p)
         clock.rx = NoRx()
@@ -214,17 +214,17 @@ def main():
             code[pc]=(2,'rjmp',('.+0',),'');pc+=2
             prelude=pc
             reg='r15' if framed else 'r17'
-            code[pc]=(2,'ldi',('r24' if framed else reg,'0x56'),'');pc+=2
+            code[pc]=(2,'ldi',('r24' if framed else reg,'0x2e'),'');pc+=2
             if framed: code[pc]=(2,'mov',(reg,'r24'),'');pc+=2
             head=pc
             code[pc]=(4,'call',('0x400',),'<serviceTransportFailure()>');pc+=4
             for index in ('r16','r24'):
-                code[pc]=(4,'lds',(index,'0x05ac'),'');pc+=4
+                code[pc]=(4,'lds',(index,'0x055c'),'');pc+=4
                 code[pc]=(2,'mul',(index,reg),'');pc+=2
             code[pc]=(2,'nop',(),'');pc+=2
             back=pc;code[pc]=(2,'rjmp',(f'.{head-pc-2}',),'')
             img=TestImage(code);img.symbols['main']=0x100;img.sizes['main']=pc+2-0x100
-            img.sizes['commandQueue']=175
+            img.sizes['commandQueue']=95
             return img,init,prelude,head,back
         rejected=0
         for framed in (False,True):
@@ -232,9 +232,9 @@ def main():
             _,_,crt,frame_end,reg,uses=main_entry(img)
             c=mod.CPU(img)
             assert enter_main_frame(c,frame_end,crt)==0x21fc-5*framed
-            bad=[(prelude,(2,'ldi',('r24' if framed else reg,'0x55'),'')),
+            bad=[(prelude,(2,'ldi',('r24' if framed else reg,'0x2d'),'')),
                  (init,(2,'rjmp',(f'.+{head-init-2}',),'')),
-                 (uses[0]-4,(4,'lds',('r16','0x05ad'),'')),
+                 (uses[0]-4,(4,'lds',('r16','0x055d'),'')),
                  (uses[1],(2,'mul',('r24','r7'),'')),
                  (back-2,(2,'movw',('r14' if framed else 'r16','r20'),'')),
                  (0x100,(2,'push',('r27',),''))]
