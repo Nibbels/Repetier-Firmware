@@ -17,8 +17,7 @@
 
 // Panel interface and action identifiers; implemented across Ui.cpp and the Ui* modules.
 
-#ifndef UI_H
-#define UI_H
+#pragma once
 
 #include "HAL.h"
 #include "DisplayModes.h"
@@ -369,6 +368,7 @@ private:
     const void* messageLine2;
     const void* messageLine3;
     const void* messageLine4;
+    static constexpr millis_t menuAutoReturnDelayMs = 120000;
     millis_t autoReturnTime_ = 0;
     bool autoReturnMessage_ = false;
     char confirmation_ = 0;
@@ -400,5 +400,4 @@ extern UIDisplay uid;
         uid.refreshPage(); \
     }
 
-#endif // UI_H
 

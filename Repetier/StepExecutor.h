@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef STEP_EXECUTOR_H
-#define STEP_EXECUTOR_H
+#pragma once
 
 #include <stdint.h>
 #include "PreparedQueuedProfile.h"
@@ -135,4 +134,3 @@ private:
     static void finishMove(PrintLine& move, bool queued);
 };
 
-#endif

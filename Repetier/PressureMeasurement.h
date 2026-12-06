@@ -1,5 +1,4 @@
-#ifndef PRESSURE_MEASUREMENT_H
-#define PRESSURE_MEASUREMENT_H
+#pragma once
 
 #include <stdint.h>
 #include <float.h>
@@ -522,4 +521,3 @@ private:
     bool active_ = false;
 };
 
-#endif

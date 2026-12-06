@@ -17,8 +17,7 @@
 
 // Machine integration facade and service instances; individual motion, job and compensation owners define their own state.
 
-#ifndef PRINTER_H
-#define PRINTER_H
+#pragma once
 
 #include "HAL.h"
 #include "MotorWake.h"
@@ -52,24 +51,8 @@
 #include "CartesianPlanner.h"
 #include "XYMotion.h"
 
-// ##########################################################################################
-// ##   status flags
-// ##########################################################################################
+namespace EepromZones { bool machineSettingsReady(); }
 
-constexpr int PRINTER_FLAG0_STEPPER_DISABLED = 1;
-constexpr int PRINTER_FLAG0_LEGACY_SIMULATION_REJECTED = 2;
-constexpr int PRINTER_FLAG0_TEMPSENSOR_DEFECT = 4;
-constexpr int PRINTER_FLAG0_MANUAL_MOVE_MODE = 16;
-constexpr int PRINTER_FLAG0_LARGE_MACHINE = 128;
-
-constexpr int PRINTER_FLAG1_ANIMATION = 4;
-constexpr int PRINTER_FLAG1_ALLSWITCHEDOFF = 8;
-constexpr int PRINTER_FLAG1_UI_ERROR_MESSAGE = 16;
-
-constexpr int PRINTER_FLAG3_X_HOMED = 1;
-constexpr int PRINTER_FLAG3_Y_HOMED = 2;
-
-namespace EepromZones {bool machineSettingsReady();}
 class Printer {
     static uint8_t menuMode_;
     static float axisStepsPerMM_[4];
@@ -84,6 +67,20 @@ class Printer {
     static uint32_t maxTravelAccelerationStepsPerSquareSecond_[4];
     static float maxXYJerk_;
     static float maxZJerk_;
+
+    // Machine status (flag0).
+    static constexpr int steppersDisabledMask = 1;
+    static constexpr int legacySimulationRejectedMask = 2;
+    static constexpr int tempSensorDefectMask = 4;
+
+    // Shutdown and panel status (flag1).
+    static constexpr int allSwitchedOffMask = 8;
+    static constexpr int uiErrorMessageMask = 16;
+
+    // XY homing status (flag3); ZMotion owns the Z reference.
+    static constexpr int xHomedMask = 1;
+    static constexpr int yHomedMask = 2;
+
     static uint8_t flag0, flag1, flag3;
     // Low two bits are the verified XY references. The next two record
     // which references a failed tool correction must recover by homing.
@@ -177,9 +174,6 @@ public:
 
     static volatile char blockAll;
 
-
-
-
     static bool toolHomingRequired() {
 #if NUM_EXTRUDER > 1
         return (flag3 >> toolHomingShift) != 0;
@@ -190,8 +184,8 @@ public:
 #if NUM_EXTRUDER > 1
     static void requireToolHoming(uint8_t axes) {
         flag3 |= axes << toolHomingShift;
-        setHomed(axes & PRINTER_FLAG3_X_HOMED ? 0 : -1,
-                 axes & PRINTER_FLAG3_Y_HOMED ? 0 : -1, -1);
+        setHomed(axes & xHomedMask ? 0 : -1,
+                 axes & yHomedMask ? 0 : -1, -1);
     }
 #endif
     static bool movementUnlocked() {
@@ -203,8 +197,6 @@ public:
         movementUnlocked_=true;
     }
     static void lockMovement() { movementUnlocked_ = false; }
-
-
 
     static INLINE void setMenuMode(uint8_t mode, bool on) {
         if (on)
@@ -220,7 +212,6 @@ public:
     static INLINE bool isMenuMode(uint8_t mode) {
         return (activeMenuModes() & mode) == mode;
     } // isMenuMode
-
 
     /** \brief Disable stepper motor for x direction. */
     static INLINE void disableXStepper() {
@@ -365,22 +356,14 @@ public:
         return ((READ(X_DIR_PIN) != 0) ^ INVERT_X_DIR);
     } // getXDirection
 
-    static INLINE uint8_t isLargeMachine() {
-        return flag0 & PRINTER_FLAG0_LARGE_MACHINE;
-    } // isLargeMachine
-
-    static INLINE void setLargeMachine(uint8_t b) {
-        flag0 = (b ? flag0 | PRINTER_FLAG0_LARGE_MACHINE : flag0 & ~PRINTER_FLAG0_LARGE_MACHINE);
-    } // setLargeMachine
-
     static INLINE uint8_t isAxisHomed(int8_t b) //X_AXIS 0, Y_AXIS 1, Z_AXIS 2
     {
         switch (b) {
         case X_AXIS: {
-            return (flag3 & PRINTER_FLAG3_X_HOMED);
+            return (flag3 & xHomedMask);
         }
         case Y_AXIS: {
-            return (flag3 & PRINTER_FLAG3_Y_HOMED);
+            return (flag3 & yHomedMask);
         }
         case Z_AXIS: {
             return zMotion.isHomed();
@@ -417,11 +400,11 @@ public:
     static inline void setHomed(int8_t x = -1, int8_t y = -1, int8_t z = -1) {
         if (x != -1) {
             x = printJob.commandsBlocked() ? false : x; // A stop can interrupt homing.
-            setXYHomed(PRINTER_FLAG3_X_HOMED, x);
+            setXYHomed(xHomedMask, x);
         }
         if (y != -1) {
             y = printJob.commandsBlocked() ? false : y;
-            setXYHomed(PRINTER_FLAG3_Y_HOMED, y);
+            setXYHomed(yHomedMask, y);
         }
         if (z != -1)
             zMotion.setHomed(!printJob.commandsBlocked() && z);
@@ -434,32 +417,20 @@ public:
     }  // setHomed
 
     static INLINE uint8_t isAllSwitchedOff() {
-        return flag1 & PRINTER_FLAG1_ALLSWITCHEDOFF;
+        return flag1 & allSwitchedOffMask;
     } // isAllSwitchedOff
 
     static INLINE void setAllSwitchedOff(uint8_t b) {
-        flag1 = (b ? flag1 | PRINTER_FLAG1_ALLSWITCHEDOFF : flag1 & ~PRINTER_FLAG1_ALLSWITCHEDOFF);
+        flag1 = (b ? flag1 | allSwitchedOffMask : flag1 & ~allSwitchedOffMask);
     } // setAllSwitchedOff
 
-    static INLINE uint8_t isAnimation() {
-        return flag1 & PRINTER_FLAG1_ANIMATION;
-    } // isAnimation
-
-    static INLINE void setAnimation(uint8_t b) {
-        flag1 = (b ? flag1 | PRINTER_FLAG1_ANIMATION : flag1 & ~PRINTER_FLAG1_ANIMATION);
-    } // setAnimation
-
     static INLINE uint8_t isUIErrorMessage() {
-        return flag1 & PRINTER_FLAG1_UI_ERROR_MESSAGE;
+        return flag1 & uiErrorMessageMask;
     } // isUIErrorMessage
 
     static INLINE void setUIErrorMessage(uint8_t b) {
-        flag1 = (b ? flag1 | PRINTER_FLAG1_UI_ERROR_MESSAGE : flag1 & ~PRINTER_FLAG1_UI_ERROR_MESSAGE);
+        flag1 = (b ? flag1 | uiErrorMessageMask : flag1 & ~uiErrorMessageMask);
     } // setUIErrorMessage
-
-    static INLINE void toggleAnimation() {
-        setAnimation(!isAnimation());
-    } // toggleAnimation
 
     static INLINE bool isXMinEndstopHit() {
         return READ(X_MIN_PIN) == LOW;
@@ -503,11 +474,11 @@ public:
     }
 
     static INLINE bool areAllSteppersDisabled() {
-        return flag0 & PRINTER_FLAG0_STEPPER_DISABLED;
+        return flag0 & steppersDisabledMask;
     } // areAllSteppersDisabled
 
     static INLINE void markAllSteppersDisabled() {
-        flag0 |= PRINTER_FLAG0_STEPPER_DISABLED;
+        flag0 |= steppersDisabledMask;
 
 #if FAN_BOARD_PIN > -1
         HAL::setBoardFan(false);
@@ -515,7 +486,7 @@ public:
     }  // markAllSteppersDisabled
 
     static INLINE void unmarkAllSteppersDisabled() {
-        flag0 &= ~PRINTER_FLAG0_STEPPER_DISABLED;
+        flag0 &= ~steppersDisabledMask;
 
 #if FAN_BOARD_PIN > -1
         HAL::setBoardFan(true);
@@ -537,21 +508,13 @@ public:
 
     // Both causes are sticky until hardware restart. Neither is a debug flag.
     static void latchOutputInhibit(bool thermalFault);
-    static bool isAnyTempsensorDefect() { return flag0 & PRINTER_FLAG0_TEMPSENSOR_DEFECT; }
-    static bool legacySimulationRejected() { return flag0 & PRINTER_FLAG0_LEGACY_SIMULATION_REJECTED; }
+    static bool isAnyTempsensorDefect() { return flag0 & tempSensorDefectMask; }
+    static bool legacySimulationRejected() { return flag0 & legacySimulationRejectedMask; }
     static bool heatingInhibited() {
         if(printJob.emergencyLocked())return true;
         if(!EepromZones::machineSettingsReady())return true;
-        return flag0 & (PRINTER_FLAG0_TEMPSENSOR_DEFECT | PRINTER_FLAG0_LEGACY_SIMULATION_REJECTED);
+        return flag0 & (tempSensorDefectMask | legacySimulationRejectedMask);
     }
-
-    static INLINE bool isManualMoveMode() {
-        return (flag0 & PRINTER_FLAG0_MANUAL_MOVE_MODE);
-    } // isManualMoveMode
-
-    static INLINE void setManualMoveMode(bool on) {
-        flag0 = (on ? flag0 | PRINTER_FLAG0_MANUAL_MOVE_MODE : flag0 & ~PRINTER_FLAG0_MANUAL_MOVE_MODE);
-    } // setManualMoveMode
 
     static inline float currentZPositionMM() {
         if (Printer::ZMode == Z_VALUE_MODE_Z_MIN) {
@@ -653,7 +616,6 @@ public:
     static bool queueGCodeCoordinates(GCode* com);
     // Single-axis internal G1, with modal coordinates and F in mm/min.
     static bool queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin = 0);
-    static void queueFloatCoordinates(float x, float y, float z, float e, float feedrate);
     static bool queueRelativeStepsCoordinates(long x, long y, long z, long e, float feedrate, bool waitEnd, QueueMoveMode mode = QueueMoveMode::Ordinary);
     static bool queueRelativeMMCoordinates(float x, float y, float z, float e, float feedrate, bool waitEnd,
                                            QueueMoveMode mode = QueueMoveMode::Ordinary, uint16_t xyAccelerationLimit = 0);
@@ -717,8 +679,6 @@ private:
     // than specializing the same irreversible output cut / disposal per caller.
     static void stopTerminalMotionLocked() __attribute__((noinline, noclone));
     static void discardTerminalMotionLocked() __attribute__((noinline, noclone));
-public:
-private:
     static void revokeHeaterOutputsLocked();
     static void clearHeaterTargets();
 public:
@@ -732,4 +692,3 @@ private:
     static void homeZAxis();
 };
 
-#endif // PRINTER_H

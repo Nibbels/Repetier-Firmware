@@ -1,6 +1,5 @@
 // Private implementation fragment; included only by BedMesh.cpp.
-#ifndef BED_MESH_COMMANDS_H
-#define BED_MESH_COMMANDS_H
+#pragma once
 
 namespace GCodeCommands {
 namespace Calibration {
@@ -57,4 +56,3 @@ void adjustBedMesh(GCode* cmd) {
 } // namespace Calibration
 } // namespace GCodeCommands
 
-#endif // BED_MESH_COMMANDS_H

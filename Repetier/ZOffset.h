@@ -1,5 +1,4 @@
-#ifndef Z_OFFSET_H
-#define Z_OFFSET_H
+#pragma once
 
 #include <stdint.h>
 
@@ -7,6 +6,9 @@
 // The compensation calculation publishes its resulting target to the step timer.
 class ZOffset {
 public:
+    // Common manual adjustment limit for the G-code, panel and bed buttons.
+    static constexpr int32_t maxManualMicrometers = 10000;
+
     constexpr ZOffset() = default;
     ZOffset(const ZOffset&) = delete;
     ZOffset& operator=(const ZOffset&) = delete;
@@ -82,4 +84,3 @@ private:
     int32_t effectiveSteps_ = 0;
 };
 
-#endif // Z_OFFSET_H

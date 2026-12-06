@@ -1,5 +1,4 @@
-#ifndef RF_DECIMAL_DIGITS_H
-#define RF_DECIMAL_DIGITS_H
+#pragma once
 
 #include <stdint.h>
 #ifdef __AVR__
@@ -39,4 +38,3 @@ inline char* append(char* out, char* end, uint32_t value) {
     }
 }
 }
-#endif

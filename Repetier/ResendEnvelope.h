@@ -1,5 +1,4 @@
-#ifndef RF_RESEND_ENVELOPE_H
-#define RF_RESEND_ENVELOPE_H
+#pragma once
 #include <stdint.h>
 #include "BinaryFrame.h"
 
@@ -109,4 +108,3 @@ struct ResendEnvelope {
         if(mode==Mode::Binary)verified=accepted;
     }
 };
-#endif

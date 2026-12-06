@@ -17,8 +17,7 @@
 
 // Decoded command data and firmware busy-state values; see GCodeInput for receiver ownership.
 
-#ifndef GCODE_H
-#define GCODE_H
+#pragma once
 
 #include <stdint.h>
 
@@ -176,4 +175,3 @@ public:
     void printCommand();
 };
 
-#endif // GCODE_H

@@ -1,5 +1,4 @@
-#ifndef EXTRUSION_COMPENSATION_H
-#define EXTRUSION_COMPENSATION_H
+#pragma once
 
 #include <stdint.h>
 #include <math.h>
@@ -59,4 +58,3 @@ private:
     volatile Units remainder_ = 0;
 };
 
-#endif

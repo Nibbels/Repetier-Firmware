@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef FASTIO_H
-#define FASTIO_H
+#pragma once
 
 #include    <avr/io.h>
 
@@ -507,4 +506,3 @@
 #error pins for this chip not defined in arduino.h! If you write an appropriate pin definition and have this firmware work on your chip, please submit a pull request
 #endif // DIO0_PIN
 
-#endif // FASTIO_H

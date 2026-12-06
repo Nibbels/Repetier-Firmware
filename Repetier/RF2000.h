@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef RF2000_H
-#define RF2000_H
+#pragma once
 
 // RF2000 and RF2000v2 share the configuration below. Select their factory
 // differences here before deriving motion, heater and scan settings.
@@ -39,11 +38,10 @@
 #define EXT1_X_OFFSET_MM 33.6f
 #define EXT1_Y_OFFSET_MM 0.0f
 
-// Bed heater PID and scan
+// Bed heater PID
 #define HEATED_BED_PID_PGAIN 34.0
 #define HEATED_BED_PID_IGAIN 0.015
 #define HEATED_BED_PID_DGAIN 110.0
-constexpr float heatBedScanDownFastMm = 0.2f;
 
 // Part fan frequency divisor and raw PWM range (1–255)
 #define PART_FAN_DEFAULT_PWM_SPEED_DIVISOR 7
@@ -68,11 +66,10 @@ constexpr float heatBedScanDownFastMm = 0.2f;
 #define EXT1_X_OFFSET_MM 33.9f
 #define EXT1_Y_OFFSET_MM 0.1f
 
-// Bed heater PID and scan
+// Bed heater PID
 #define HEATED_BED_PID_PGAIN 53.74
 #define HEATED_BED_PID_IGAIN 7.48
 #define HEATED_BED_PID_DGAIN 96.52
-constexpr float heatBedScanDownFastMm = 0.1f;
 
 // Part fan frequency divisor and raw PWM range (1–255)
 #define PART_FAN_DEFAULT_PWM_SPEED_DIVISOR 3
@@ -356,4 +353,3 @@ if you are printing many very short segments at high speed.*/
 // ##   configuration of the RGB light effects
 // ##########################################################################################
 
-#endif // RF2000_H

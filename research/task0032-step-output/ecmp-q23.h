@@ -1,5 +1,4 @@
-#ifndef RF_RESEARCH_ECMP_Q23_H
-#define RF_RESEARCH_ECMP_Q23_H
+#pragma once
 #include <stdint.h>
 #include <math.h>
 
@@ -36,4 +35,3 @@ private:
     volatile Units remainder_ = 0;
 };
 static_assert(sizeof(ExtrusionCompensationQ23) == 8, "No extra ECMP SRAM");
-#endif

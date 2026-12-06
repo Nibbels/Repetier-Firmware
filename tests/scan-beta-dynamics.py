@@ -31,7 +31,8 @@ SOURCE_INPUTS = (
     "tests/scan-dynamic-plant.h", "tests/scan-dynamic-plant.cpp",
     "tests/scan-beta-dynamics.cpp", "tests/scan-beta-dynamics.py",
 )
-PLANT_SHA256 = "a7f8d27d9d9dec4df876abeb8687dd9771c15be58cf7cb2ba92bc345765c1827"
+# Header-guard-only migration: model implementation and independent truth unchanged.
+PLANT_SHA256 = "5a25ab67a59a76df2bc2eab76eafd3a7d6bed09eaf27a277f12a73a539150314"
 TRUTH_UM = -499.609375
 STEP_UM = 1000 / 1280
 CLOCK_WRAP = 2 ** 32 - 201
@@ -55,8 +56,12 @@ def build(directory):
     gauge = (ROOT / "Repetier/StrainGauge.cpp").read_text(encoding="utf-8")
     (directory / "gauge.inc").write_text(gauge[gauge.index("namespace {"):], encoding="utf-8")
     settings = (ROOT / "Repetier/ScanSettings.cpp").read_text(encoding="utf-8")
-    (directory / "settings.inc").write_text("\n".join(
-        line for line in settings.splitlines() if line.startswith("constexpr ")) + "\n", encoding="utf-8")
+    # Only the two common probe increments used by this fixed-plant replay.
+    increments = [line for line in settings.splitlines()
+                  if line.startswith(("constexpr float fastApproachMm = ",
+                                      "constexpr float slowRetreatMm = "))]
+    assert len(increments) == 2
+    (directory / "settings.inc").write_text("\n".join(increments) + "\n", encoding="utf-8")
     common = [os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
               "-I", str(directory), "-I", str(ROOT / "tests"), "-I", str(ROOT / "Repetier")]
     units = directory / "plant-tests"

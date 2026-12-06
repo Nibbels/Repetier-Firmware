@@ -91,7 +91,7 @@ Suppose the slicer is at absolute `E10`, then calls `M3912`, whose internal prim
 
 At entry, M3912 waits for queue and Z compensation (not necessarily full physical E drain with Advance), saves the incoming logical E and its millimetre remainder, and primes on its own E0 timeline. After a settled queue/Z wait it restores logical E with its remainder and fractional step accounting; E mode is restored on exit. On an unsettled/cancelled wait the snapshot is not restored over the stop handler's E0. See the [transaction ledger](m3912-state-boundary.md#cacherestore-ledger). [Save and restore](../../Repetier/StartLine.cpp)
 
-In relative E mode, firmware-generated absolute E coordinates remain internal to `queueFloatCoordinates()`; restoring logical E is still harmless and preserves later G-code interpretation. Retracts cause occasional decreases in the logical E timeline, but do not invalidate this model.
+In relative E mode, firmware-generated absolute E coordinates remain internal to the masked prime-coordinate helper in `StartLine.cpp`; restoring logical E is still harmless and preserves later G-code interpretation. Retracts cause occasional decreases in the logical E timeline, but do not invalidate this model.
 
 ## DMS speed is orthogonal to user speed override
 

@@ -1,5 +1,4 @@
-#ifndef WOBBLE_CORRECTION_H
-#define WOBBLE_CORRECTION_H
+#pragma once
 
 #include <math.h>
 #include <stdint.h>
@@ -70,4 +69,3 @@ private:
     uint8_t activeAxes_ = 0;
 };
 
-#endif

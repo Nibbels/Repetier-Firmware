@@ -1,6 +1,5 @@
 // Portable CRC primitives used by the EEPROM zone store and its host replay.
-#ifndef RF_EEPROM_ZONE_INTEGRITY_H
-#define RF_EEPROM_ZONE_INTEGRITY_H
+#pragma once
 #include <stdint.h>
 
 namespace EepromZones {
@@ -17,4 +16,3 @@ inline uint32_t crc32Byte(uint32_t crc, uint8_t value) {
     return crc;
 }
 }
-#endif

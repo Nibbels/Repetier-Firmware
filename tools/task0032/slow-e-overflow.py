@@ -48,33 +48,35 @@ PINS = {
     # Task0041 keeps every flag/owner value and type, changes only the
     # spelling of constant declarations and a stale StepExecutor comment.
     # Preserve the identical fixed-sign queue premise and rerun linked costs.
-    # Q18 removal changes no queued field semantics or ISR owner. The
-    # linked address layout changes; remeasure all vector costs.
-    "HAL.cpp": "adf49f1cd8df0101dafdd88872ce258fa30586fb",
-    "HAL.h": "310b936fbe011e5cacb4518319230666698f17b8",
-    "PartFanControl.h": "af21d3fccd2becb6b58a54a8c5fc4fb518850195",
-    "TemperatureReading.h": "3eccd51c7aa68c34d1b70b4621383ad8b119bfa9",
+    # Header guards and TemperatureReading namespace only: retain all
+    # original operating premises and recompute linked costs on the new image.
+    # Q18 removal changes no queued field semantics or ISR owner.
+    # The linked address layout changes; remeasure all vector costs.
+    "HAL.cpp": "ea7714996404d87c26e77cb8934a384f2f083287",
+    "HAL.h": "87dd02dcd6807ee9e3806f82bfec9a4af05ff69f",
+    "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
+    "TemperatureReading.h": "fadf537b4756f51c5fc632df8a20a340d5d50e85",
     "StepExecutor.cpp": "441d1188f5cb6eb5808afeeed035830d5c1873de",
-    "ExtrusionOutput.h": "a0c5e76fd3569502d6c6521cde38021f1ef7c4a2",
-    "CompareDeadline.h": "77d94beca8164a9c0fd65875e34a0cc8d92c6e12",
+    "ExtrusionOutput.h": "5cba82402763782639e5650346aacc4126f6c80e",
+    "CompareDeadline.h": "c4274bac4c853f3ac08bdb6ed691e1388e1f6ec5",
     "FirmwareMain.cpp": "4aefa0187f62d25069ed2a954da3446b06beb973",
     # The settled pure-E epoch starts with an admitted ordinary move. Queue
     # admission identifies homing explicitly. The new direct-slot rise term
     # is exclusive to armDirectStep. Maintenance transfers the stopped Z
     # offset before releasing its owner; neither path executes in this
     # queued-only epoch. The queue geometry and profile are unchanged.
-    "Motion.h": "903df2f31c7f6b9f83f03cde4ad81d920cb39e0a",
-    "ManualMotion.h": "9575c832123fdd7247b9d58d41affd7b8433dbb0",
-    "MoveQueue.h": "eacd2b32b3dcdc5c9733f79bf4d98b1d52157cb4",
+    "Motion.h": "7409a6b48e0185c562786caa71cd68ed25c1a3f6",
+    "ManualMotion.h": "6b92aca3bc257d81c05ab0cee40ec7b0621d6122",
+    "MoveQueue.h": "5410b3becc652d323be38e1c417dcc178c48603e",
     "ZMotion.cpp": "e83a0fb492a3adb49f3e63451b9d02a374708a87",
-    "ZMotion.h": "030916bd88432116174f4cfd5472048ea38ae75e",
-    "PreparedQueuedProfile.h": "b2b30b9ff2332ee8a30ca083a866851e2441f084",
-    "ExtrusionCompensation.h": "1d8b28c3921ca6152e124570315076d38dc30dd0",
+    "ZMotion.h": "a7bcfc04318d31580331f9defcf7764eed7edcdc",
+    "PreparedQueuedProfile.h": "b558bce9d7d61f604720df7640426a052fcbbf1b",
+    "ExtrusionCompensation.h": "ab03a4ae41cd60c7d7bf64b823209356bd22c484",
     # Pin the shared period dispatcher dependencies and physical clock.
-    "ComparePhaseClock.h": "f9e377f1f4eb6bb5b066ece837900ce95d831304",
+    "ComparePhaseClock.h": "a8f6269d428eebe3012a20e744eabcf1a5d28152",
     "ExactQueuedPeriod.h": "60198c5c5dfe0792520af6942f5db4a1cbb8b4bc",
     "PreparedDirectProfile.h": "ca990a7e9e62358ca9b0cf2b6b0ec3c369f1c3d2",
-    "StepExecutor.h": "580e04ce2039e64f30388a14a38e8e2f8021aefb",
+    "StepExecutor.h": "df24310352dec5d850a6b1b61b4be51a906ab03c",
 }
 
 

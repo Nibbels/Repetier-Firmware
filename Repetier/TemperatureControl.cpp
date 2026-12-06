@@ -75,11 +75,11 @@ bool TemperatureController::cachedReadingFresh(uint32_t now, bool forDisplay) co
     if (reading.state == ReadingState::Invalid)
         return false;
     const uint32_t age = now - reading.publishedAt;
-    if (age > temperatureDisplayMaxAgeMs) {
+    if (age > TemperatureReading::displayMaxAgeMs) {
         reading.state = ReadingState::Invalid;
         return false;
     }
-    if (age > temperatureControlMaxAgeMs)
+    if (age > TemperatureReading::controlMaxAgeMs)
         reading.state = ReadingState::DisplayOnly;
     return forDisplay || reading.state == ReadingState::Control;
 }
@@ -96,7 +96,7 @@ void Printer::revokeHeaterOutputsLocked() {
 void Printer::latchOutputInhibit(bool thermalFault) {
     {
         InterruptProtectedBlock lock;
-        flag0 |= thermalFault ? PRINTER_FLAG0_TEMPSENSOR_DEFECT : PRINTER_FLAG0_LEGACY_SIMULATION_REJECTED;
+        flag0 |= thermalFault ? tempSensorDefectMask : legacySimulationRejectedMask;
         revokeHeaterOutputsLocked();
         if (thermalFault) HotendCoolers::forceFull();
     }

@@ -1,5 +1,4 @@
-#ifndef GCODE_COMMANDS_H
-#define GCODE_COMMANDS_H
+#pragma once
 
 #include <stdint.h>
 
@@ -76,4 +75,3 @@ void adjustBedMesh(GCode* pCommand);
 
 } // namespace GCodeCommands
 
-#endif

@@ -189,7 +189,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     case UI_ACTION_ZOFFSET: {
         if (isAnyScanRunning()) break;
         int32_t manual = Printer::zOffset.manualMicrometers();
-        INCREMENT_MIN_MAX(manual, Z_OFFSET_MENU_STEPS, -maxManualZOffsetMicrometers, maxManualZOffsetMicrometers);
+        INCREMENT_MIN_MAX(manual, Z_OFFSET_MENU_STEPS, -ZOffset::maxManualMicrometers, ZOffset::maxManualMicrometers);
         Printer::zOffset.setManualMicrometers(manual, Printer::stepsPerMm(Z_AXIS));
         EEPROM::storeManualZOffset();
         break;

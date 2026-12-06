@@ -1,9 +1,11 @@
-#ifndef SCAN_SETTINGS_H
-#define SCAN_SETTINGS_H
+#pragma once
 
 #include <stdint.h>
 
 struct ScanSettings {
+    // Factory lift before probing; the active value is persisted independently.
+    static constexpr float defaultLiftMm = 1.0f;
+
     struct Axis {
         long startSteps = 0;
         long strideSteps = 0;
@@ -32,4 +34,3 @@ struct ScanSettings {
     short pressureTolerance = 15;
 };
 
-#endif

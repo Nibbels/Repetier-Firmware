@@ -80,23 +80,30 @@ UNIT = 1 << 23
 # queued geometry, publication, vMax and E stores do not use that constant.
 # Printer.cpp deletes only the commented Diameter report. StepExecutor.cpp
 # corrects a stale diagnostic-only comment, not an instruction or owner.
-# Recompute the linked costs; these changes preserve only the arrival lemma.
-# Retire the unused Q18 field and replace its old preparation predicate
-# with the exact admitted integer interval. No motion geometry, rate or
-# publication semantics change; recompute linked timing for the new layout.
+# Printer status cleanup: Printer::setup changes only the spelling of the
+# private stepper-disabled int mask (still 1); the flag0 store is unchanged.
+# M3912's local axis mask replaces only the prime producer's historical
+# sentinel staging; admitted integer manifests and their arrival bounds
+# are unchanged. Explicit Y99999 is no longer silently omitted (the
+# geometry admission and planner limits still apply). No ordinary G1,
+# queued executor or E publication change. Recompute linked costs.
+# These changes preserve only the arrival lemma.
+# Header-guard-only migration: unchanged source bodies; use fresh linked costs.
+# Retire the unused Q18 field and preserve the exact integer admission interval.
+# The arrival manifest semantics are unchanged; recompute linked timing for the new layout.
 PINS = {
-    'Repetier/Printer.cpp': '4a9a1662e2586ab43e314d8206a6fe77e1ce959e8f5e80cf47ed411d9a7f29d5',
+    'Repetier/Printer.cpp': '40f6f5cc7cb0b0b79215822ec4057afeba9918367dc499256ad07e39a734568a',
     'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
-    'Repetier/Motion.h': 'd05845a7fa59e97ecc3bf0ef94664fbca644e42046ceea1ae98e96671509d9fc',
-    'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
+    'Repetier/Motion.h': 'afba5bd9bab5ee27d0c9121ae79fd6721bbb8351c2c2da1f0f0e9e94ba151814',
+    'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
     'Repetier/Motion.cpp': 'aa1dc893b7cbd7b0ae356485f7952f6ba7dcdffeeebfd3c869a30d179e324def',
     'Repetier/MotionPlanner.cpp': 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
-    'Repetier/MotionNumericDomain.h': '4d98fbf4d16b5029e862d16af70abab3ef20bb852af93586aa44797a43acb6dd',
-    'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
+    'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
+    'Repetier/MoveQueue.h': '48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',
     'Repetier/StepExecutor.cpp': '679db2437f9761e7eb5e01e2f511ce5b0cf394d4f272e9a4176ab0f016762499',
-    'Repetier/StepExecutor.h': '70ba2017bd8f1e32feda3204c55849c130fa4fc22fa8b3f0be4ae305c2feb302',
-    'Repetier/PreparedQueuedProfile.h': '99f2f917c29922d2b922fd2d2fefff5199cbc868d3baaf3545b25b29dde98f0b',
-    'Repetier/ExtrusionCompensation.h': '6c4eca6eb0c8350ed7065e5ee14661c1dac0c8062671cdcea632ebfc9b40f11c',
+    'Repetier/StepExecutor.h': '6b65563f359af8510faf2c824507bb28be7e3b5a56a29de6e190edd567d26e7a',
+    'Repetier/PreparedQueuedProfile.h': '58799f60a4c5dda12936f6c420aee788101e555b8853db916576435730730b62',
+    'Repetier/ExtrusionCompensation.h': 'dd380609e8b861922c4bd972582a1503c5f72cde3613ebbcf05442e9d3f1307b',
 }
 
 

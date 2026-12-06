@@ -1,5 +1,4 @@
-#ifndef PANEL_JOG_KEYS_H
-#define PANEL_JOG_KEYS_H
+#pragma once
 
 #include <stdint.h>
 
@@ -67,4 +66,3 @@ private:
     volatile int tap_ = 0;
 };
 
-#endif

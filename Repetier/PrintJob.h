@@ -1,5 +1,4 @@
-#ifndef PRINT_JOB_H
-#define PRINT_JOB_H
+#pragma once
 
 #include <stdint.h>
 
@@ -103,4 +102,3 @@ private:
     volatile Terminal terminal_ = Terminal::None;
 };
 
-#endif // PRINT_JOB_H

@@ -42,7 +42,7 @@ using Calibration::ProbeProgress;
 class ZOffsetScan {
 public:
     struct Settings {
-        ZOffsetScanPoint point{defaultZOffsetScanIndex, defaultZOffsetScanIndex};
+        ZOffsetScanPoint point{ZOffsetScanPoint::defaultIndex, ZOffsetScanPoint::defaultIndex};
         float learningRate = 1.0f;
     };
 

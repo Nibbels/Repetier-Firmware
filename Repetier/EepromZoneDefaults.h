@@ -1,8 +1,7 @@
 // Factory provider for the NEW EEPROM schema. Values come from the actual
 // selected board configuration, not from historical EEPROM or live RAM.
 // Caller includes the resolved BoardConfiguration first. No hardware writes.
-#ifndef RF_EEPROM_ZONE_DEFAULTS_H
-#define RF_EEPROM_ZONE_DEFAULTS_H
+#pragma once
 #include "EepromZoneCodec.h"
 #include "DisplayModes.h"
 #include <math.h>
@@ -269,4 +268,3 @@ public:
 #undef RF_FACTORY_MEMBER
 #undef RF_FACTORY_FLASH
 }
-#endif

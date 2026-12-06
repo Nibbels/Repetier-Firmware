@@ -1,5 +1,4 @@
-#ifndef MANUAL_MOTION_H
-#define MANUAL_MOTION_H
+#pragma once
 
 #include <stdint.h>
 
@@ -11,4 +10,3 @@ enum class QueueMoveMode : uint8_t { Ordinary, StopAtEndstop, Homing, HomingToEn
 enum class DirectMoveMode : uint8_t { Configured = 0, Homing, PauseExtrusion };
 
 
-#endif

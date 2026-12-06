@@ -1,7 +1,6 @@
 // Physical AVR adapter for ReadyByteIO. Only the settings service owns
 // the upper-bank address space; HAL remains a raw byte transport.
-#ifndef RF_EEPROM_ZONE_AVR_H
-#define RF_EEPROM_ZONE_AVR_H
+#pragma once
 #include "EepromZoneByteIO.h"
 namespace EepromZones {
 class AvrDevice {
@@ -18,4 +17,3 @@ public:
     void updateReady(uint16_t pos,uint8_t value);
 };
 }
-#endif

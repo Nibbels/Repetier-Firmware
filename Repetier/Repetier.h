@@ -17,8 +17,7 @@
 
 // Shared firmware umbrella for existing callers; board selection is in BoardConfiguration.h.
 
-#ifndef REPETIER_H
-#define REPETIER_H
+#pragma once
 
 #include "BoardConfiguration.h"
 #include "HAL.h"
@@ -43,4 +42,3 @@
 #include "Commands.h"
 #include "Eeprom.h"
 
-#endif // REPETIER_H

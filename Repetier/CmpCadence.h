@@ -1,5 +1,4 @@
-#ifndef RF_TASK0032_CMP_CADENCE_H
-#define RF_TASK0032_CMP_CADENCE_H
+#pragma once
 
 #include <stdint.h>
 
@@ -57,4 +56,3 @@ private:
     uint8_t state_ = slow;
 };
 
-#endif

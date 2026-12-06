@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef HAL_H
-#define HAL_H
+#pragma once
 
 /**
   ATmega2560 hardware access, timers, ADC publication and PWM requests.
@@ -511,4 +510,3 @@ public:
 #define PWM_TIMSK TIMSK0
 #define PWM_OCIE OCIE0B
 
-#endif // HAL_H

@@ -1,5 +1,4 @@
-#ifndef IDLE_STATUS_H
-#define IDLE_STATUS_H
+#pragma once
 
 #include <stdint.h>
 
@@ -17,4 +16,3 @@ private:
     volatile bool pending_ = false;
 };
 
-#endif

@@ -1,5 +1,4 @@
-#ifndef R_MATH_H
-#define R_MATH_H
+#pragma once
 
 #undef min
 #undef max
@@ -63,4 +62,3 @@ public:
     } // sqr
 };
 
-#endif // R_MATH_H
