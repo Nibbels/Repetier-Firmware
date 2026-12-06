@@ -1,0 +1,66 @@
+{
+  "scope": "Historical exact candidate proof, not integrated main, release or hardware approval",
+  "base": "1bcaaa09e5a76e73274875c759f87063fb359947",
+  "head": "ec7ffafefb485841083d1f4e60f686675db08f0e",
+  "testedMerge": "3562cafc067240e6e626f098be91670f5f53a519",
+  "tree": "a3efb31a4fe737420e9ae1e23f20e36fb63a28e2",
+  "runs": {
+    "canonical": {
+      "number": 2014,
+      "id": 47644126710,
+      "artifact": 15986476048,
+      "archiveSha256": "8b894646df9843fb12f73ab82dd88e81f98d1ff60f53d06946127a105b323816",
+      "summarySha256": "bb7f18fc7549f8e20d546f73e1eff5dbc5b1e6271e9133f3483a043226e5f6e8"
+    },
+    "native": {
+      "number": 450,
+      "id": 47644126725,
+      "artifact": 15986335892,
+      "archiveSha256": "3a371a06224dc707de6c19df4919e455f4d7ff94aa9e64436be6b48b71a79e5a",
+      "summarySha256": "c7fe4aed2377b3f68fccc8bf16703b19187233fb5eb57a17c3053ee39dc51d47"
+    },
+    "supplemental": {
+      "number": 970,
+      "id": 47644126702,
+      "artifacts": [
+        15985850340,
+        15985775580
+      ]
+    }
+  },
+  "verification": "All three hosted runs passed. Canonical and native ZIP hashes independently verified; both summaries bind exact tested merge and contain no failures. Native pair comparison passed; not byte-identity claim. Full linked reports remain in hosted artifacts (retention applies); this is a compact manifest, not an archive of their full bytes.",
+  "boards": [
+    {
+      "board": "RF1000",
+      "flashBytes": 219720,
+      "globalSramBytes": 5479,
+      "sramRemainingBeforeStackBytes": 2713,
+      "canonicalElfSha256": "447e91a42047ad255c3530b2ddd7c3ec7626160c3e9ad1c1511756790a37da5f",
+      "nativeElfSha256": "17e8c0ce7654b7b35604e215ffba4dde24bdbdd97a89065eb96a9e79ba478727"
+    },
+    {
+      "board": "RF2000",
+      "flashBytes": 226518,
+      "globalSramBytes": 5449,
+      "sramRemainingBeforeStackBytes": 2743,
+      "canonicalElfSha256": "1131d3731582bda161b6251fb057bd1039f5d097852e7866dc3963e07a7fbbc6",
+      "nativeElfSha256": "ce9b504415596af46007f0ea94384c827588a71a0923ae98dd6636d2b60cd1ea"
+    },
+    {
+      "board": "RF2000v2",
+      "flashBytes": 226520,
+      "globalSramBytes": 5567,
+      "sramRemainingBeforeStackBytes": 2625,
+      "canonicalElfSha256": "ed4490da26739075d5d4b38e00a8d9995624e0c509a0512056129d86305eafa0",
+      "nativeElfSha256": "ca8786483427b5c9fb62af35bcb5fb15aba0b7360e73712d80d42a710f1388ab"
+    },
+    {
+      "board": "RF2000-X44",
+      "flashBytes": 222242,
+      "globalSramBytes": 5462,
+      "sramRemainingBeforeStackBytes": 2730,
+      "canonicalElfSha256": "cd0c3bddd6091e4606d2f45a35280ef3acf5b909d4d3b2fa6be8d403b6341a11",
+      "nativeElfSha256": "5c8ac32448512c84980678d7532398a2f64067bd2c0ffc734c0f28eb4a88fca3"
+    }
+  ]
+}
