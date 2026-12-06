@@ -21,9 +21,9 @@
 #include "ScanProbe.h"
 #include "GCodeInput.h"
 
-constexpr int heatBedScanDelayMs = 1000;
-
 namespace {
+
+constexpr millis_t heatBedScanDelayMs = 1000;
 
 using Calibration::PressureResult;
 using Calibration::ProbeProgress;

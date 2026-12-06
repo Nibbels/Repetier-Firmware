@@ -1,0 +1,15 @@
+{
+  "RF1000/build/Repetier.ino.hex": "7012d9f5895770cc4b1f70e8adbd6e7312635c0f880f6d0d78cfc78152f871b8",
+  "RF1000/disassembly.txt": "2372b4d159fd93afb1ef4f0eb275943bff6bae7ce4bfb214e875eddc200d1912",
+  "RF1000/symbols.txt": "e723301d32a0e855eff116dbd0792153522b4b92a67ebae8172e8babbdd2c71d",
+  "RF2000/build/Repetier.ino.hex": "5d2728ec6bc4b6a3311ca9715010357dcd70046aebc1c6792262f3a2c638957d",
+  "RF2000/disassembly.txt": "65be1eb73ef032d1955309b30c1f0b2b0b288a713b83dfd531de01df8b6e22e1",
+  "RF2000/symbols.txt": "95d8bd0e39256311c78391979caec61278e5422487888c494ecf25781f4ecf08",
+  "RF2000-X44/build/Repetier.ino.hex": "f68b50f2b87aaadd6d6695df7320dc0f1fab5ca1acb6af3d108cefbffea0c31f",
+  "RF2000-X44/disassembly.txt": "89168acc8cc99bd02332ff351ee43d4998d7a5e8041b167ad9c1cb6e35e62e96",
+  "RF2000-X44/symbols.txt": "9fbe6c31b348b07c8d482b85987ff03a2ff5b9117db0cd928a19a23cd295d07a",
+  "RF2000v2/build/Repetier.ino.hex": "20ddd333f9c050276697c0c840b49fe77300f653658a60b61cfed8df478eae15",
+  "RF2000v2/disassembly.txt": "a1a4f632b481784aa4e6ff860e8a1e270a5dfa8047c2b8c14e63813f0fc5994d",
+  "RF2000v2/symbols.txt": "b4eb04678bf3213a81c3a49d1d33f4c83e63ed0de70a4458642530d3b5406c89",
+  "summary.json": "a1fb3b2ba5661bf216272601954592ca91ea7c2b9ff619303a3badbc7bd83a9b"
+}

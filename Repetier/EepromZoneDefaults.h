@@ -4,7 +4,6 @@
 #ifndef RF_EEPROM_ZONE_DEFAULTS_H
 #define RF_EEPROM_ZONE_DEFAULTS_H
 #include "EepromZoneCodec.h"
-#include "ManualMotion.h"
 #include "DisplayModes.h"
 #include <math.h>
 #include <stddef.h>
@@ -57,16 +56,13 @@ class FactoryDefaults {
     }
     float scanLift_;
     uint8_t scanIndex_;
-    bool gcodeCoordinates_, configuredFeedrate_;
     static constexpr uint8_t mode(unsigned microsteps) {
         return microsteps>1?uint8_t(1+mode(microsteps>>1)):0;
     }
     struct ZeroIdentity {uint8_t bytes[3];};
     static_assert(sizeof(ZeroIdentity)==3,"factory PID identity width");
 public:
-    FactoryDefaults(float scanLift,uint8_t scanIndex,bool gcodeCoordinates,bool configuredFeedrate)
-        :scanLift_(scanLift),scanIndex_(scanIndex),gcodeCoordinates_(gcodeCoordinates),
-         configuredFeedrate_(configuredFeedrate) {}
+    FactoryDefaults(float scanLift,uint8_t scanIndex) : scanLift_(scanLift),scanIndex_(scanIndex) {}
     bool operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         if(!id || id>Last || !data || n!=length(id)) return false;
         BlockEncoder w(id,data,n);
@@ -81,7 +77,7 @@ public:
             w.u8(Field::F_RF_MICRO_STEPS_X,mode(RF_MICRO_STEPS_XY));
             w.u8(Field::F_RF_MICRO_STEPS_Y,mode(RF_MICRO_STEPS_XY));
             w.u8(Field::ReservedGeometry,0);
-            w.u16(Field::F_RF_MOD_Z_STEP_SIZE,uint16_t(lroundf(ZAXIS_STEPS_PER_MM*DEFAULT_MANUAL_MM_Z)));
+            w.u16(Field::ReservedZJogSteps,0);
             break;
 #define RF_FACTORY_Feedrates(X) \
             X(float,F_X_MAX_FEEDRATE,MAX_FEEDRATE_X) \
@@ -239,12 +235,7 @@ public:
         RF_FACTORY_RECORD(Wobble,RF_FACTORY_Wobble)
 #undef RF_FACTORY_Wobble
         case Panel:
-            w.u8(Field::F_RF_MOVE_MODE_X,DEFAULT_MOVE_MODE_X);
-            w.u8(Field::F_RF_MOVE_MODE_Y,DEFAULT_MOVE_MODE_Y);
-            w.u8(Field::F_RF_MOVE_MODE_Z,DEFAULT_MOVE_MODE_Z);
-            w.u8(Field::F_RF_Z_MODE,DEFAULT_Z_SCALE_MODE);
-            w.u8(Field::F_RF_MOVE_MODE_XY_KOSYS,gcodeCoordinates_);
-            w.u8(Field::F_RF_MOVE_POSITION_FEEDRATE,configuredFeedrate_);break;
+            w.panel(DEFAULT_Z_SCALE_MODE);break;
         case Lighting: {
             w.u8(Field::F_RF_CASE_LIGHT_MODE,CASE_LIGHTS_DEFAULT_ON);
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
@@ -257,7 +248,6 @@ public:
             break;
         }
 #define RF_FACTORY_PartFan(X) \
-            X(uint8_t,F_RF_FAN_MODE,0) \
             X(uint8_t,F_RF_PART_FAN_SPEED,PART_FAN_DEFAULT_PWM_SPEED_DIVISOR) \
             X(uint8_t,F_RF_PART_FAN_PWM_MIN,PART_FAN_PWM_MIN) \
             X(uint8_t,F_RF_PART_FAN_PWM_MAX,PART_FAN_PWM_MAX)

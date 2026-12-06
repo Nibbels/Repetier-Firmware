@@ -24,27 +24,52 @@ TAGS = {"queueExecutor", "queueEnergyPlan", "correctionDeadline", "advanceLead"}
 # the operating-epoch induction, not merely regenerating linked costs.
 PINS = {
     # The Timer1 dispatch and idle CMP path are the reviewed S3.145 implementation.
-    # Part-fan stop clears kickstart in the foreground and forces the pin low on
-    # its existing divided PWM tick. The compare schedule and E release are
-    # unchanged. The CMP-only continuation gate has three bounded admission
-    # points after the completed Z transaction; no-CMP settled queue epochs
-    # do not enter it. Recompute all costs on these exact images.
-    "HAL.cpp": "be43d58100aa461f552f865f7434ffd012c5dc75",
-    "HAL.h": "26d1fa1f46e50fd2e90594c2035220204bb0db55",
+    # Combined panel-jog and X24: bounded pre/post-CMP gates exist only
+    # on the nonzero remainder path excluded from this settled epoch.
+    # X24 changes fan-only state, publications and COMPB work; OCR0B+=64,
+    # E release and clock ownership are unchanged. Recompute linked costs.
+    # Unified jerk candidate c6c16a33 / #2007: reviewed the full HAL,
+    # StepExecutor, Motion and ZMotion changes against 90efd73b. HAL's
+    # only change is the foreground scan reciprocal; OCR0B, Timer1
+    # dispatch, and COMPA ownership are unchanged. Pure E / X / XY
+    # settled queue paths cannot enter direct/scan/guarded branches.
+    # Their plateau cache test, slot/E publication, CMP service with
+    # zero pending correction, and sampled primary anchor are unchanged.
+    # The new exact low-domain reciprocal only replaces equal-valued
+    # division outside steady-cache reuse. GuardedRamp union removal
+    # does not change the queued fields. New physical-edge deadline and
+    # retry gates are guarded-direct-only; no nominal Z in this epoch.
+    # Keep every original operating premise and recompute actual linked
+    # vector and cumulative admission costs, never reuse old timings.
+    # First-direct-wait fix: the additional predicate requires Direct
+    # direction ownership, stopping phase, non-scan and zero completed
+    # slots. It cannot discard an arm in the settled queued epoch. The
+    # new conditional check is charged on the actual linked IRQ paths.
+    "HAL.cpp": "adf49f1cd8df0101dafdd88872ce258fa30586fb",
+    "HAL.h": "33c4eea847fa13d0c986b0d39a61a04114c1b944",
+    "PartFanControl.h": "af21d3fccd2becb6b58a54a8c5fc4fb518850195",
     "TemperatureReading.h": "3eccd51c7aa68c34d1b70b4621383ad8b119bfa9",
-    "StepExecutor.cpp": "4b866cfe06b5e92fa6f6052a9e0cbe7922f64aac",
+    "StepExecutor.cpp": "01d3e9aa3fa7a53a117c8e010b88f4f2c231bdb0",
     "ExtrusionOutput.h": "a0c5e76fd3569502d6c6521cde38021f1ef7c4a2",
     "CompareDeadline.h": "77d94beca8164a9c0fd65875e34a0cc8d92c6e12",
     "FirmwareMain.cpp": "4aefa0187f62d25069ed2a954da3446b06beb973",
     # The settled pure-E epoch starts with an admitted ordinary move. Queue
-    # admission now identifies homing explicitly. The motion slot is unchanged.
-    "Motion.h": "2eeca17119aedc43df4ab3e9bdeac11991b05475",
-    "ManualMotion.h": "d574eb915e8d5de51faef68915a816974c33bf7f",
+    # admission identifies homing explicitly. The new direct-slot rise term
+    # is exclusive to armDirectStep. Maintenance transfers the stopped Z
+    # offset before releasing its owner; neither path executes in this
+    # queued-only epoch. The queue geometry and profile are unchanged.
+    "Motion.h": "b75e03149804dd9f640320d1804f9c3b2140927e",
+    "ManualMotion.h": "9575c832123fdd7247b9d58d41affd7b8433dbb0",
     "MoveQueue.h": "eacd2b32b3dcdc5c9733f79bf4d98b1d52157cb4",
-    "ZMotion.cpp": "17b1e383a96b00a07cbbf92a7eeb8393924a7d7c",
-    "ZMotion.h": "2033fc4e67ba9932265fb11e5654eb94ad645e5e",
+    "ZMotion.cpp": "e83a0fb492a3adb49f3e63451b9d02a374708a87",
+    "ZMotion.h": "030916bd88432116174f4cfd5472048ea38ae75e",
     "PreparedQueuedProfile.h": "b2b30b9ff2332ee8a30ca083a866851e2441f084",
     "ExtrusionCompensation.h": "1d8b28c3921ca6152e124570315076d38dc30dd0",
+    # Pin the shared period dispatcher dependencies and physical clock.
+    "ComparePhaseClock.h": "f9e377f1f4eb6bb5b066ece837900ce95d831304",
+    "ExactQueuedPeriod.h": "60198c5c5dfe0792520af6942f5db4a1cbb8b4bc",
+    "PreparedDirectProfile.h": "ca990a7e9e62358ca9b0cf2b6b0ec3c369f1c3d2",
+    "StepExecutor.h": "580e04ce2039e64f30388a14a38e8e2f8021aefb",
 }
 
 

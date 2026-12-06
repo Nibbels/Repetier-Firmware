@@ -8,7 +8,7 @@ import struct
 
 LENGTHS={'RF1000':(245.,245.,195.),'RF2000':(180.,245.,200.),'RF2000v2':(170.,290.,185.),'RF2000-X44':(230.,245.,200.)}
 LAYOUT={
- 'MoveTarget':(44,{'machineMM_':0,'remainderMM_':16,'workOffsetMM_':32}),
+ 'MoveTarget':(48,{'machineMM_':0,'remainderMM_':16,'workOffsetMM_':32,'jogReference_':44}),
  'CartesianPlanner':(12,{'lastQueuedSteps_':0}),
  'ExtrusionPlanner':(12,{'queued_':0,'stepRemainder_':8}),
  'PrintLayers':(16,{'pendingLayerSteps_':0,'currentLayerSteps_':4,'previousLayerSteps_':8,'fadeStartSteps_':12}),
@@ -56,25 +56,31 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
  """
  img=c.img
  assert append_e_steps in (0,4)
- assert img.sizes['Printer::moveTarget']==44 and img.sizes['Printer::cartesianPlanner']==12 and img.sizes['Printer::extrusionPlanner']==12
+ assert img.sizes['Printer::moveTarget']==48 and img.sizes['Printer::cartesianPlanner']==12 and img.sizes['Printer::extrusionPlanner']==12
  for name,n in [('Printer::axisStepsPerMM_',16),('Printer::axisMMPerSteps_',16),('Printer::axisLengthMM_',12),('Printer::maxPrintAccelerationStepsPerSquareSecond_',16),('Printer::maxTravelAccelerationStepsPerSquareSecond_',16)]:assert img.sizes[name]==n
+ # This existing queued epoch has no prior maintenance displacement.
+ assert c.symget('Printer::moveTarget',4,44)==0
  assert all(x=='0000' for x in tune_stamps(c))
  initial_tx=tx_state(c)
  assert initial_tx['head']==initial_tx['tail']==initial_tx['published']==initial_tx['failed']==0
  for i,v in enumerate(LENGTHS[img.board]):fput(c,'Printer::axisLengthMM_',v,i)
  fput(c,'Printer::maxXYJerk_',13.)
  fput(c,'Printer::maxZJerk_',.3)
- # This isolated reference execution exposes the mandatory default-Z-jerk normalization.
- # Its printed warning is retained here; it is not silently discarded from a running chronology.
+ # Execute the real derived-parameter update on a separate reference.
+ # Unified distance/energy treats jerk as a configured ceiling, not a
+ # minimum speed. It must leave the exact binary32 values unchanged
+ # and publish no old normalization warning or other serial output.
  reference=mod.CPU(img);reference.mem=c.mem[:]
  normalized=run_call(reference,'Printer::updateDerivedParameter()')
  normalized['tx']=tx_state(reference)
  normalized['defaultJerks']=[13.,struct.unpack('<f',struct.pack('<f',.3))[0]]
  normalized['effectiveJerks']=[fget(reference,'Printer::maxXYJerk_'),fget(reference,'Printer::maxZJerk_')]
- assert normalized['tx']['failed']==0
- assert bytes.fromhex(normalized['tx']['payloadHex']).startswith(b'Z jerk was too low, setting to ')
- # The measured warm state is after that established normalization; rerunning the real
- # initializer is idempotent and produces no TX publication or unsupported peripheral I/O.
+ normalized['policy']='configured-jerk-ceiling-no-normalization'
+ assert normalized['effectiveJerks']==normalized['defaultJerks'],normalized
+ assert normalized['tx']==initial_tx,normalized
+ assert all(int(x['address'],16) in (0x5d,0x5e,0x5f) for x in normalized['mmioWrites']),normalized
+ # The measured warm state uses the same configured values; rerunning
+ # the actual initializer must remain idempotent and silent.
  for name,value in zip(('Printer::maxXYJerk_','Printer::maxZJerk_'),normalized['effectiveJerks']):fput(c,name,value)
  derived=run_call(c,'Printer::updateDerivedParameter()')
  assert tx_state(c)==initial_tx
@@ -89,6 +95,13 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
  assert tune_stamps(c)==before_tune
  assert all(int(x['address'],16) in (0x5d,0x5e,0x5f,0x6e) for x in tool['mmioWrites']),tool
  assert not c.edges
+ # The admitted prepared XYZ prefix declares an already referenced machine.
+ # PR #138 checks this at actual G0/G1 ingress (after the queue wait).
+ # Seed only the homing state of that prehistory, not the admission result.
+ # The shared linked layout check pins ZMotion::homed_ at byte 41.
+ assert img.sizes['Printer::flag3']==1 and img.sizes['Printer::zMotion']==43
+ c.symput('Printer::flag3',c.symget('Printer::flag3')|3)
+ c.symput('Printer::zMotion',1,1,41)
  steps=floats(c,'Printer::axisStepsPerMM_',4)
  endpoint=[initial_xyz[0]+prefix_x_steps,initial_xyz[1],initial_xyz[2]]
  for i,v in enumerate(endpoint):
@@ -114,7 +127,7 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
          'maxFeedrate':floats(c,'Printer::maxFeedrate_',4),
          'softEndstopSteps':[c.symget('Printer::maxSoftEndstopSteps_',4,4*i,signed=True) for i in range(2)],
          'zMaxSteps':c.symget('Printer::zMotion',4,32,signed=True),
-         'initialExecutedXYZ':initial_xyz,'prefixEndpointXYZ':endpoint,
+         'initialExecutedXYZ':initial_xyz,'prefixEndpointXYZ':endpoint,'declaredHomedXYZ':[True]*3,
          'moveTargetFloats':floats(c,'Printer::moveTarget',11),
          'extrusionPlannerFloats':floats(c,'Printer::extrusionPlanner',3),
          'extrusionIntervalTicks':c.symget('Printer::extrusionOutput',4,5),

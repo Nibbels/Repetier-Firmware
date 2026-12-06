@@ -51,6 +51,7 @@ def extract(source, out):
                            + function(texts["Extruder.cpp"], "bool Extruder::selectExtruderById("),
         "motion-jerk-getter.inc": function(texts["Extruder.h"], getter[0]),
         "motion-jerk-storage.inc": definition[0],
+        "panel-e-steps.inc": function(texts["Printer.cpp"], "int32_t Printer::manualExtrusionSteps("),
         "apply-tool.inc": function(texts["Printer.h"], "    static void applyToolMotionSettings("),
         "apply-advance.inc": function(texts["Printer.cpp"], "void Printer::applyAdvanceSettings()"),
         "store-tool.inc": function(runtime, "bool EEPROM::storeToolMotion("),
@@ -106,7 +107,7 @@ def run(source, out, extract_only):
     compiler = shlex.split(os.environ.get("CXX", "c++"))
     assert compiler, "CXX must name a compiler"
     result["compilerCommand"] = compiler
-    common = ["ui-c1-feed", "ui-high-feed", "ui-subunit-down", "ui-subunit-up", "repeat-apply",
+    common = ["ui-c1-feed", "ui-high-feed", "ui-subunit-down", "ui-subunit-up", "panel-e-calibration", "repeat-apply",
               "cache-transition", "reject-invalid", "corrupt-stored", "transport-fault", "write-fault",
               "terminal-before-publish", "preflight-terminal", "thermal-during-apply", "unrepresentable-period",
               "ui-wait-rejected", "ui-steps-busy", "ui-feed-busy-warm", "preexisting-terminal",

@@ -263,7 +263,6 @@ ZOffsetScanPoint zOffsetScanPoint();
 void restoreZOffsetScanPoint(ZOffsetScanPoint point);
 
 // Menüumschalter für Z-Step-Höhe
-extern void configureMANUAL_STEPS_Z(int8_t increment);
 
 extern long getZMeshDepth_CurrentXY(void);
 
@@ -302,9 +301,6 @@ void initializeCaseLight();
 } // namespace AccessoryOutputs
 
 extern void queueTask(QueueTask task);
-extern void moveXAction(int8_t increment);
-extern void moveYAction(int8_t increment);
-extern void moveZAction(int8_t increment);
 
 namespace Drv8711 {
 // Zero-based axis indices (X, Y, Z, E0, E1); foreground only.

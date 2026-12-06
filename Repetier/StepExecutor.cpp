@@ -31,6 +31,9 @@ StepExecutor::StepErrors StepExecutor::stepErrors[2];
 StepExecutor::DirectionOwner StepExecutor::directionOwner = DirectionOwner::None;
 volatile uint32_t StepExecutor::stepIntervalTicks = 10000;
 uint32_t StepExecutor::guardedIntervalTicks = 10000;
+#ifdef __AVR__
+uint16_t StepExecutor::guardedPhaseFloor = UINT16_MAX;
+#endif
 uint16_t StepExecutor::queuedRate = 0;
 uint32_t StepExecutor::queuedExitEnergy = 0;
 uint16_t StepExecutor::queuedCadencePeriod = 0;
@@ -312,6 +315,16 @@ bool StepExecutor::suspendQueuedEnergy() {
     return true;
 }
 
+// Called only by Timer1 with interrupts closed during a split wait.
+// A cancelled, never-consumed first direct arm owns no physical step.
+// Moving boundaries and the fixed-rate scan owner retain their wait.
+bool StepExecutor::stoppedBeforeFirstDirectSlot() {
+    const auto& direct=PrintLine::direct;
+    return directionOwner==DirectionOwner::Direct &&
+        PrintLine::directStopping(direct.task) &&
+        !(direct.flags & FLAG_SCAN_PATH) && !stepClocks[FOR_DIRECT].steps;
+}
+
 // Every caller has a fixed XY axis and motion owner. Retain the shared
 // semantics, but propagate those constants through masks and array indices
 // instead of doing variable shifts and pointer multiplication per limit hit.
@@ -358,6 +371,30 @@ static inline __attribute__((always_inline)) bool canStepXY(PrintLine* move) {
     return true;
 }
 
+#ifdef __AVR__
+// The only caller is M3028's single-axis guarded slot. No CMP or queue
+// can emit a pulse during this reservation. Use the same exact edge
+// gate as guarded Z, and preserve the ordinary XY directional limits.
+template<uint8_t axis>
+static inline uint32_t guardedXYStep(PrintLine* move,int8_t direction,uint16_t period) {
+    const uint32_t earliest=ZMotion::prepareGuardedEdge(period);
+    asm volatile("" : : "r"(earliest) : "memory");
+    const bool allowed=canStepXY<axis,FOR_DIRECT>(move);
+    HAL::forbidInterrupts();
+    if (!allowed) return 0;
+    if (Printer::blockAll || Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(axis)) {
+        move->setMoveOfAxisFinished(axis);
+        Printer::stopDirectAxis(axis);
+        return 0;
+    }
+    const uint32_t retry=axis==X_AXIS
+        ? ZMotion::guardedRise(&IO_PORT(X_STEP_PIN),_BV(IO_BIT(X_STEP_PIN)),period,earliest)
+        : ZMotion::guardedRise(&IO_PORT(Y_STEP_PIN),_BV(IO_BIT(Y_STEP_PIN)),period,earliest);
+    if (!retry) Printer::xyMotion.recordMotorStep(axis,direction);
+    return retry;
+}
+#endif
+
 /**
   Processes the one-and-only direct move and moves the stepper motors one step.
   The function must be called from a timer loop. It returns the time for the next call. */
@@ -376,14 +413,16 @@ long StepExecutor::performDirectMove() {
         // its reference or command admission while waiting for motor wake.
         // Never energize a stale request just to cancel it at the next pulse.
         const bool guardedStartup = direct.flags & FLAG_GUARDED_STOP_MASK;
-        if (!guardedStartup && !direct.directProfile.valid) {
+        const bool scanStartup = direct.flags & FLAG_SCAN_PATH;
+        if (!scanStartup && !direct.directProfile.valid) {
             HAL::allowInterrupts();
             finishMove(direct,false);
             return 1000;
         }
         if (!(direct.flags & FLAG_SCAN_PATH) &&
             (Printer::blockAll || (guardedStartup &&
-             (Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(direct.primaryAxis))))) {
+             (Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(direct.primaryAxis) ||
+              Printer::zMotion.compensationEnabled() || !Printer::zMotion.correctionCleared())))) {
             finishMove(direct, false);
             return 1000;
         }
@@ -409,36 +448,33 @@ long StepExecutor::performDirectMove() {
         directPrimarySteps = direct.delta[direct.primaryAxis];
         stepErrors[FOR_DIRECT].start(directPrimarySteps);
         stepClocks[FOR_DIRECT].start(direct.stepProfile.vStart);
-        if (direct.flags & FLAG_GUARDED_STOP_MASK) {
-            // Guarded direct moves have their own time clock; never
-            // overwrite the suspended queued period or selected group.
-            const speed_t start = direct.stepProfile.vStart ? direct.stepProfile.vStart : 1;
-            // The interval lookup reads immutable Flash only. Timer1's own
-            // vector is already excluded; neither Advance nor thermal/UART
-            // IRQs read or write this interval. Let them run during lookup.
+        if (scanStartup) {
+            // Fixed scan rate was prepared outside the publication mask.
             HAL::allowInterrupts();
-            const uint32_t interval = HAL::CPUDivU2(start);
+            const uint32_t interval = direct.directProfile.plateauTicks;
             asm volatile("" : : "g"(interval) : "memory");
             HAL::forbidInterrupts();
             guardedIntervalTicks = interval < minimumStepIntervalTicks ? minimumStepIntervalTicks : interval;
+            updateAdvanceSteps(direct, direct.stepProfile.vStart);
+            return guardedIntervalTicks >> 1;
         }
 
-        if (!guardedStartup) {
-            auto& clock=stepClocks[FOR_DIRECT];
-            clock.ticks=uint32_t(clock.peak)*clock.peak;
-            HAL::allowInterrupts();
-            const uint32_t delay=armDirectStep(direct);
-            if (!delay) {
-                finishMove(direct,false);
-                return 1000;
-            }
-            // No Advance lead before a cancellable first nominal step.
-            // The first completed boundary publishes its actual rate.
-            return delay;
+        auto& clock=stepClocks[FOR_DIRECT];
+        clock.ticks=uint32_t(clock.peak)*clock.peak;
+        HAL::allowInterrupts();
+        const uint32_t delay=armDirectStep(direct);
+        if (!delay) {
+            finishMove(direct,false);
+            return 1000;
         }
-        updateAdvanceSteps(direct, direct.stepProfile.vStart);
-
-        return (guardedIntervalTicks >> 1); // Wait 50% to next interrupt.
+        if (guardedStartup) {
+            guardedIntervalTicks=delay;
+#ifdef __AVR__
+            guardedPhaseFloor=UINT16_MAX;
+#endif
+        }
+        // No Advance lead before a cancellable first nominal step.
+        return delay;
     }
 
     if (directionOwner != DirectionOwner::Direct) {
@@ -453,6 +489,9 @@ long StepExecutor::performDirectMove() {
 
 // Called with I=1 and OCIE1A excluded. All mutable execution data is
 // Timer1-owned. Only the stop-phase byte can change while calculating.
+
+// One exact period owner for the distance-domain direct and queued ramps.
+static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d);
 
 uint32_t StepExecutor::armDirectStep(PrintLine& move) {
     auto& clock=stepClocks[FOR_DIRECT];
@@ -484,7 +523,7 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
             else if (before>cap) end=cap;
             else {
                 const uint32_t diff=cap-before;
-                end=diff<=limits.drop?cap:before+limits.drop;
+                end=diff<=limits.rise?cap:before+limits.rise;
             }
         }
         uint16_t nextRoot=clock.peak;
@@ -495,12 +534,12 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
                 end==limits.exitEnergy?move.stepProfile.vEnd:root(end);
             uint16_t denom=uint16_t(clock.peak+nextRoot);
             if (!denom) {
-                const uint32_t halfDrop=limits.drop/2;
-                denom=root(limits.ceiling<halfDrop?limits.ceiling:halfDrop);
+                const uint32_t halfRise=limits.rise/2;
+                denom=root(limits.ceiling<halfRise?limits.ceiling:halfRise);
             }
             if (denom)
                 ticks=before==limits.ceiling && end==before
-                    ? limits.plateauTicks : PreparedDirectProfile::ceilEnergyPeriod(denom);
+                    ? limits.plateauTicks : queuedEnergyPeriod(denom);
         }
         // Even a rejected normal plan must observe a concurrent stop
         // before returning, exactly as with the previous aggregate plan.
@@ -508,7 +547,10 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
             stopping=true;
             continue;
         }
-        if (!ticks || ticks>0xffffffUL) return 0;
+        // The slowest rest-to-rest slot has denominator one and takes
+        // 32M clocks. The split compare scheduler has a signed 32-bit
+        // delay (plus at most one 16-bit phase anchor), not a 24-bit one.
+        if (!ticks || ticks>32000000UL) return 0;
         clock.ticks=end;
         clock.peak=nextRoot;
         return ticks<minimumStepIntervalTicks ? minimumStepIntervalTicks : ticks;
@@ -606,16 +648,17 @@ uint32_t StepExecutor::queuedRestPeriod(
     const uint32_t half=move.lookahead.accelerationPrim;
     const uint16_t denom=queuedFloorRoot(half<ceiling?half:ceiling);
     if (!denom) return 0;
-    const uint32_t delay=PreparedDirectProfile::ceilEnergyPeriod(denom);
+    const uint32_t delay=queuedEnergyPeriod(denom);
     const uint32_t floor=PreparedQueuedProfile::reductionRestFloor(maximum,scale);
     return delay<floor?floor:delay;
 }
 
-// The reciprocal table gives an exact corrected quotient for every
-// supported denominator; smaller denominators use the unchanged division.
+// The reciprocal knots give the exact corrected quotient down to 512.
+// Smaller denominators retain exact division (including long waits).
 static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d) {
-    if(d<8192) return PreparedDirectProfile::ceilEnergyPeriod(d);
-    return ExactQueuedPeriod::period(d);
+    if(d>=8192) return ExactQueuedPeriod::period(d);
+    if(d>=512) return ExactQueuedPeriod::lowPeriod(d);
+    return PreparedDirectProfile::ceilEnergyPeriod(d);
 }
 
 uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
@@ -654,36 +697,6 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
     clock.peak=nextRoot;
     stepIntervalTicks=delay;
     return delay;
-}
-
-// Share the actual elapsed-time and gain publication between ramp phases.
-// Cruise and the first deceleration publication need no multiplication.
-__attribute__((noinline)) speed_t StepExecutor::nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval) {
-    const auto& stepProfile = move.stepProfile;
-    clock.steps += pulses;
-    const bool accelerating = clock.steps <= move.guardedRamp.accelSteps;
-    if (!accelerating) {
-        if (move.stepsRemaining > static_cast<int32_t>(move.guardedRamp.decelSteps))
-            return move.guardedRamp.accelSteps ? clock.peak : stepProfile.vMax;
-
-        if (!(move.flags & FLAG_DECELERATING)) {
-            clock.ticks = 0;
-            clock.epochs = 0;
-            move.flags |= FLAG_DECELERATING;
-            // gain(0, acceleration, 0) is identically zero.
-            return RampArithmetic::decelerate(clock.peak, stepProfile.vEnd, 0);
-        }
-    }
-
-    // Nominal period <=16000000 ticks and <=20 completed slots:
-    // this product fits uint32_t before the single epoch update.
-    RampArithmetic::advance(clock.ticks, clock.epochs,
-        RampArithmetic::periodProduct(interval, pulses));
-    const auto increment = RampArithmetic::gain(clock.ticks, stepProfile.fAcceleration, clock.epochs);
-    if (!accelerating)
-        return RampArithmetic::decelerate(clock.peak, stepProfile.vEnd, increment);
-    clock.peak = RampArithmetic::accelerate(stepProfile.vStart, stepProfile.vMax, increment);
-    return clock.peak;
 }
 
 // Isolate completion from step scheduling.
@@ -767,9 +780,14 @@ long StepExecutor::performMove(PrintLine* move) {
     const auto guard = forQueue ? GuardedStop::Normal :
         static_cast<GuardedStop>(move->flags & FLAG_GUARDED_STOP_MASK);
     const bool guarded = guard != GuardedStop::Normal;
-    const bool energyDirect = !forQueue && !guarded;
-    constexpr bool energyQueued = forQueue == FOR_QUEUE;
     const bool scan = !forQueue && (move->flags & FLAG_SCAN_PATH);
+    const bool energyDirect = !forQueue && !scan;
+    constexpr bool energyQueued = forQueue == FOR_QUEUE;
+#ifdef __AVR__
+    // M3028 reserves a single axis, never a mixed XYZ/E slot.
+    // Its exact physical gate is shared across the three axes.
+    const bool guardedAxis = energyDirect && guarded;
+#endif
     const bool retreat = scan && (move->flags & FLAG_MECHANICAL_RETREAT);
     if (guarded) {
         // Timer1 is the only pulse owner. Check the requested home switch
@@ -895,6 +913,17 @@ long StepExecutor::performMove(PrintLine* move) {
                          : errors.advance(X_AXIS, move->delta[X_AXIS])) {
                 HAL::allowInterrupts();
                 int8_t dir = (Printer::getXDirectionIsPos() ? 1 : -1);
+#ifdef __AVR__
+                if (guardedAxis) {
+                    const uint16_t period=guardedIntervalTicks<=65535UL
+                        ? uint16_t(guardedIntervalTicks) : minimumStepIntervalTicks;
+                    const uint32_t retry=guardedXYStep<X_AXIS>(move,dir,period);
+                    if (retry) {
+                        errors.value[X_AXIS] += move->delta[X_AXIS];
+                        return retry;
+                    }
+                } else
+#endif
                 if (canStepXY<X_AXIS, forQueue>(move)) {
                     Printer::startXStep(dir);
                 }
@@ -920,6 +949,17 @@ long StepExecutor::performMove(PrintLine* move) {
                          : errors.advance(Y_AXIS, move->delta[Y_AXIS])) {
                 HAL::allowInterrupts();
                 int8_t dir = (Printer::getYDirectionIsPos() ? 1 : -1);
+#ifdef __AVR__
+                if (guardedAxis) {
+                    const uint16_t period=guardedIntervalTicks<=65535UL
+                        ? uint16_t(guardedIntervalTicks) : minimumStepIntervalTicks;
+                    const uint32_t retry=guardedXYStep<Y_AXIS>(move,dir,period);
+                    if (retry) {
+                        errors.value[Y_AXIS] += move->delta[Y_AXIS];
+                        return retry;
+                    }
+                } else
+#endif
                 if (canStepXY<Y_AXIS, forQueue>(move)) {
                     Printer::startYStep(dir);
                 }
@@ -946,9 +986,20 @@ long StepExecutor::performMove(PrintLine* move) {
                     ? (move->isAbortAtEndstops() ? ZMotion::Path::QueuedUntilEndstop : ZMotion::Path::Queued)
                     : (scan ? ZMotion::Path::Scan :
                        (guarded || PrintLine::directRunningStoppable(move->task) ? ZMotion::Path::StoppableDirect : ZMotion::Path::Direct));
-                const bool continuing = Printer::zMotion.stepPath(path, move->isZPositiveMove() ? 1 : -1);
 #ifdef __AVR__
+                uint32_t retry=0;
+                const uint16_t period=guardedAxis && guardedIntervalTicks<=65535UL
+                    ? uint16_t(guardedIntervalTicks) : 0;
+                const bool continuing = Printer::zMotion.stepPath(path, move->isZPositiveMove() ? 1 : -1,period,&retry);
+                if (retry) {
+                    // Pure Z guard: no X/Y/E mutation, and the pulse owner
+                    // has not advanced either motor or direct position.
+                    errors.value[Z_AXIS] += move->delta[Z_AXIS];
+                    return retry;
+                }
                 if ((energyDirect || energyQueued) && move->primaryAxis==Z_AXIS) primaryAnchor=TCNT1;
+#else
+                const bool continuing = Printer::zMotion.stepPath(path, move->isZPositiveMove() ? 1 : -1);
 #endif
                 if (!continuing)
                     move->setMoveOfAxisFinished(Z_AXIS);
@@ -957,8 +1008,10 @@ long StepExecutor::performMove(PrintLine* move) {
                     errors.account(Z_AXIS, directPrimarySteps);
             }
         }
-        else if (move->isXOrYMove()) {
-            StepExecutor::stepSlowedZCompensation(); // Z is free here. This is no Z-Move
+        else if (!guarded && move->isXOrYMove()) {
+            // M3028 explicitly reserves a correction-free single axis.
+            // Other XY owners retain their existing CMP service.
+            StepExecutor::stepSlowedZCompensation();
         }
 
         move->stepsRemaining--;
@@ -994,6 +1047,12 @@ long StepExecutor::performMove(PrintLine* move) {
         clock.steps+=completed;
         // This is the completed armed boundary, not the next planned one.
         updateAdvanceSteps(*move,clock.peak);
+        // The requested switch may have changed on the last allowed
+        // physical pulse. Observe it on a separate tick without arming
+        // another pulse, just as on the previous guarded path.
+        if (guarded && guard != GuardedStop::Distance &&
+            move->stepsRemaining<=0 && !move->isNoMove())
+            return guardedIntervalTicks;
         uint32_t delay=0;
         if (!move->isNoMove() && move->stepsRemaining>0) {
             const auto& limits=move->directProfile;
@@ -1002,7 +1061,7 @@ long StepExecutor::performMove(PrintLine* move) {
             // multiplication or generic planner call on this path.
             if (limits.valid && clock.ticks==limits.ceiling &&
                 uint32_t(move->stepsRemaining)>limits.horizon &&
-                limits.plateauTicks && limits.plateauTicks<=0xffffffUL &&
+                limits.plateauTicks &&
                 !PrintLine::directStopping(move->task)) {
                 delay=limits.plateauTicks<minimumStepIntervalTicks
                     ? minimumStepIntervalTicks : limits.plateauTicks;
@@ -1014,6 +1073,25 @@ long StepExecutor::performMove(PrintLine* move) {
             finishMove(*move,false);
             return 1000;
         }
+#ifdef __AVR__
+        // Learn the shortest observed post-edge phase within the same
+        // single-axis guard. The first pulse uses a different entry
+        // path, so it is not a representative steady phase. Prediction
+        // cannot authorize a pulse: Z's physical deadline still gates
+        // it, including any earlier-than-predicted entry or sticky match.
+        if (guardedAxis && delay<=65535UL) {
+            if (guardedIntervalTicks<=65535UL && clock.steps>1 && primaryAnchor) {
+                if (primaryAnchor<guardedPhaseFloor) guardedPhaseFloor=primaryAnchor;
+                guardedIntervalTicks=delay;
+                return delay+uint16_t(primaryAnchor-guardedPhaseFloor);
+            }
+            guardedPhaseFloor=UINT16_MAX;
+            guardedIntervalTicks=delay;
+            return delay;
+        }
+        if (guardedAxis) guardedPhaseFloor=UINT16_MAX;
+#endif
+        if (guarded) guardedIntervalTicks=delay;
         // The next Timer1 rising edge cannot precede the unconditional
         // interrupt prologue. A linked check on all four final images must
         // establish at least this many cycles before any branch or GPIO.
@@ -1062,25 +1140,14 @@ long StepExecutor::performMove(PrintLine* move) {
         // linked deadline gates, not permission to increase speed.
         return delay+directAnchor;
     }
-    // The only remaining time-domain path is guarded calibration/scan
-    // motion. It must retain its per-pulse switch and cancellation
-    // semantics until a separately qualified distance replacement exists.
-    const speed_t v = nextStepSpeed(*move, stepClocks[FOR_DIRECT], completed, guardedIntervalTicks);
-    updateAdvanceSteps(*move, v);
-    const uint32_t rawPeriod = HAL::CPUDivU2(v);
-    guardedIntervalTicks = rawPeriod < minimumStepIntervalTicks
-        ? minimumStepIntervalTicks : rawPeriod;
+    // The remaining path is a fixed-rate scan, not a ramp integrator.
+    // Preserve its nominal period, guard checks and final settled tick.
+    stepClocks[FOR_DIRECT].steps+=completed;
+    updateAdvanceSteps(*move,move->stepProfile.vMax);
     uint32_t interval = guardedIntervalTicks;
-
-    // A guarded switch or scan move gets one final settled validation at
-    // the next timer tick, even if its last allowed pulse used up the
-    // distance. Scan completion must still observe cancellation, driver
-    // disable and reference loss before publishing the idle slot.
-    if (move->isNoMove() || (move->stepsRemaining <= 0 &&
-        (!guarded || (!scan && guard == GuardedStop::Distance)))) {
-        finishMove(*move, forQueue);
-        interval >>= 1; // The two half-intervals allow time to set up the next move.
+    if (move->isNoMove()) {
+        finishMove(*move, false);
+        interval >>= 1;
     }
-
     return interval;
 } // performMove

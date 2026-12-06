@@ -84,7 +84,9 @@ void updateFromHotendTargets() {
             return;
         }
     }
-    requestOff(false);
+    // Cold target updates must not restart an already running cooldown.
+    if (!offPending)
+        requestOff(false);
 }
 
 void service() {

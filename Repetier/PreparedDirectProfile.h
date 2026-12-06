@@ -46,15 +46,24 @@ struct Limits {
     uint32_t ceiling, exitEnergy, drop, horizon;
     bool valid;
     uint32_t plateauTicks;
+    uint32_t rise; // twice the allowed acceleration in primary steps/s²
 };
-inline Limits prepare(uint16_t maximum, uint16_t exitRate, uint32_t acceleration) {
+inline Limits prepare(uint16_t maximum, uint16_t exitRate, uint32_t acceleration, bool panelJog = false) {
     const uint32_t ceiling=uint32_t(maximum)*maximum;
     const uint32_t floor=uint32_t(exitRate)*exitRate;
-    if(!maximum || !acceleration || floor>ceiling)return {ceiling,floor,0,0,false,0};
+    if(!maximum || !acceleration || floor>ceiling)return {ceiling,floor,0,0,false,0,0};
     const uint32_t drop=acceleration>UINT32_MAX/2?UINT32_MAX:2*acceleration;
+    uint32_t rise=drop;
+    if (panelJog) {
+        // Reach full speed in about 1.5 s, retaining the calibrated brake.
+        // At very low rates the one-step triangle must still fit 24-bit time.
+        const uint32_t jogRise=uint32_t(maximum)+maximum/3;
+        const uint32_t representableRise=jogRise<8 ? 8 : jogRise;
+        if (representableRise<rise) rise=representableRise;
+    }
     const uint32_t diff=ceiling-floor;
     return {ceiling,floor,drop,diff/drop+uint32_t(diff%drop!=0),true,
-        uint32_t((16000000UL+maximum-1)/maximum)};
+        uint32_t((16000000UL+maximum-1)/maximum),rise};
 }
 inline uint32_t cap(const Limits& lim,uint32_t remaining) {
     return remaining>=lim.horizon?lim.ceiling:lim.exitEnergy+lim.drop*remaining;
@@ -71,7 +80,7 @@ inline StopTailEnergy::Group next(const Limits& lim,uint32_t energy,uint16_t pre
     uint32_t end=energy;
     for(uint8_t n=0;n<count && end<ceiling;++n){
         const uint32_t diff=ceiling-end;
-        end=diff<=lim.drop?ceiling:end+lim.drop;
+        end=diff<=lim.rise?ceiling:end+lim.rise;
     }
     if(end>ceiling)end=ceiling;
     const uint16_t nextRoot=root(end);
@@ -80,7 +89,7 @@ inline StopTailEnergy::Group next(const Limits& lim,uint32_t energy,uint16_t pre
     if(!denominator){
         uint32_t peak=0;
         for(uint8_t n=0;n<count && peak<lim.ceiling;++n){
-            const uint32_t rise=lim.drop/2;
+            const uint32_t rise=lim.rise/2;
             const uint32_t diff=lim.ceiling-peak;
             peak=diff<=rise?lim.ceiling:peak+rise;
         }

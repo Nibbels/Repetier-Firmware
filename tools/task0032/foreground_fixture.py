@@ -12,6 +12,10 @@ from pathlib import Path
 from peripheral_fixture import ram_symbol
 
 
+# ATmega2560 layout, independently checked against each linked image below.
+PANEL_JOG_KEY_LAYOUT = (4, {'state_': 0, 'brake_': 1, 'tap_': 2})
+
+
 @lru_cache(maxsize=4)
 def ui_layout(board):
     """Derive reviewed AVR offsets from the source declarations; callers verify ELF DWARF."""
@@ -19,8 +23,9 @@ def ui_layout(board):
     columns = 16 if board == 'RF1000' else 20
     header = (Path(__file__).resolve().parents[2] / 'Repetier/Ui.h').read_text()
     levels = int(re.search(r'^#define MAX_MENU_LEVELS (\d+)$', header, re.M)[1])
-    widths = {'bool': 1, 'char': 1, 'uint8_t': 1, 'int': 2, 'void*': 2, 'const void*': 2, 'millis_t': 4}
-    sizes = {None: 1, 'MAX_MENU_LEVELS': levels, 'UI_COLS + 1': columns + 1}
+    widths = {'bool': 1, 'char': 1, 'uint8_t': 1, 'int': 2, 'void*': 2, 'const void*': 2, 'millis_t': 4,
+              'int32_t': 4, 'PanelJogKeys': PANEL_JOG_KEY_LAYOUT[0]}
+    sizes = {None: 1, '3': 3, 'MAX_MENU_LEVELS': levels, 'UI_COLS + 1': columns + 1}
     declaration = re.compile(r'    (?:volatile )?(const void\*|void\*|\w+) (\w+)(?:\[([^\]]+)\])?(?: = \w+)?;')
     body = header.split('class UIDisplay {', 1)[1].split('\n};', 1)[0]
     offset, fields = 0, {}
@@ -56,6 +61,7 @@ def required_layout(board):
         'DigitCompensation':(24,{'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
         'Extruder':(100,{'stepsPerMM':9,'maxFeedrate':13,'maxAcceleration':17,
             'maxEJerk':21,'advanceL':25,'tempControl':29}),
+        'PanelJogKeys':PANEL_JOG_KEY_LAYOUT,
         'UIDisplay':ui_layout(board)}
 
 
@@ -105,18 +111,71 @@ def main_entry(img):
         for dest in main_successors(code,pc):
             assert dest not in reachable and not prelude<dest<head,(hex(pc),hex(dest))
 
+    predecessors={pc:set() for pc in reachable}
     uses=[]
     for pc in sorted(reachable):
         _,op,args,_=code[pc]
+        for dest in main_successors(code,pc):
+            predecessors[dest].add(pc)
         if op=='movw':
             assert int(args[0][1:])+1!=int(reg[1:]),(hex(pc),'overwritten stride pair')
         if reg in args:
-            assert op=='mul' and args[1]==reg and code[pc-4][:2]==(4,'lds'),(hex(pc),op,args)
-            loads=code[pc-4][2]
-            assert loads[0]==args[0] and int(loads[1],0)==read_index,(hex(pc),loads)
-            assert not any(src!=pc-4 and pc in main_successors(code,src) for src in reachable)
+            assert op=='mul' and args[0]!=args[1],(hex(pc),op,args)
             uses.append(pc)
-    assert len(uses)==2,uses
+
+    def linear(*pcs):
+        for src,dest in zip(pcs,pcs[1:]):
+            assert predecessors[dest]=={src} and src+code[src][0]==dest,(hex(src),hex(dest))
+
+    def read_at(pc,index):
+        size,op,args,_=code[pc]
+        assert (size,op)==(4,'lds') and args[0]==index and int(args[1],0)==read_index,(hex(pc),op,args)
+
+    def direct_mul(pc):
+        args=code[pc][2]
+        assert args[1]==reg,(hex(pc),args)
+        read_at(pc-4,args[0]);linear(pc-4,pc)
+
+    if len(uses)==2:
+        for pc in uses: direct_mul(pc)
+    else:
+        # The maintenance status-command dispatch can reuse the byte index
+        # as a zero-extended, call-saved pair. Check the actual low/high
+        # multiplies, the dominating read and both copies; no implicit new
+        # input is injected into the warm main loop.
+        assert len(uses)==4,uses
+        first,lo_mul,hi_mul,last=uses
+        index,stride_reg=code[first][2]
+        assert stride_reg==reg
+        read_at(first-8,index)
+        low=code[first-4][2][0];high=code[first-2][2][0]
+        assert code[first-4][:3]==(2,'mov',(low,index))
+        assert code[first-2][:3]==(2,'mov',(high,'r1'))
+        assert len({low,high,index,reg})==4
+        assert 2<=int(low[1:])<int(high[1:])<=17 and int(high[1:])==int(low[1:])+1
+        linear(first-8,first-4,first-2,first)
+        assert code[lo_mul][:3]==(2,'mul',(reg,low))
+        assert code[lo_mul+2][:3]==(2,'movw',('r30','r0'))
+        assert hi_mul==lo_mul+4 and code[hi_mul][:3]==(2,'mul',(reg,high))
+        assert code[hi_mul+2][:3]==(2,'add',('r31','r0'))
+        assert code[hi_mul+4][:3]==(2,'eor',('r1','r1'))
+        linear(lo_mul,lo_mul+2,hi_mul,hi_mul+2,hi_mul+4)
+        # On every path to the repeated index computation, the copied
+        # pair must come from the first MUL's predecessor sequence. No
+        # intervening instruction may access the pair (including MOVW's
+        # implicit high destination); calls preserve these ABI registers.
+        todo=list(predecessors[lo_mul]);seen=set()
+        while todo:
+            pc=todo.pop()
+            if pc==first or pc in seen: continue
+            assert pc!=head and predecessors[pc],(hex(pc),'copy does not dominate')
+            seen.add(pc)
+            _,op,args,_=code[pc]
+            assert low not in args and high not in args,(hex(pc),'copied index used or overwritten',op,args)
+            if op=='movw':
+                assert int(args[0][1:])+1 not in (int(low[1:]),int(high[1:])),(hex(pc),'copied pair overwritten')
+            todo.extend(predecessors[pc])
+        direct_mul(last)
     # GCC's framed main saves Y then allocates three local bytes via RCALL .+0.
     # Reproduce these instructions; the warm fixture skips the remaining setup.
     framed=code[main][1]=='push'
@@ -327,6 +386,8 @@ class Foreground:
         # A boundary suspended by a pending IRQ is not counted twice.
         if pc==self.head or pc in self.stride_uses:
             assert c.r[c.reg(self.stride_reg)]==86
+        if len(self.stride_uses)==4 and pc==self.stride_uses[2]:
+            assert c.r[c.reg(c.img.code[pc][2][1])]==0,('nonzero high byte of copied FIFO index',hex(pc))
         if pc==self.head:self.rounds+=1
         if self.dms is not None and pc==self.dms.gauge_clock_return:
             self.dms.observe_gauge_time()

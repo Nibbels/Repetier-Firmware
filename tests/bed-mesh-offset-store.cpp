@@ -23,7 +23,7 @@ struct Device {
 };
 static Device device;
 static bool owner;
-static FactoryDefaults defaults(1.0f,5,true,false);
+static FactoryDefaults defaults(1.0f,5);
 static Session<Device> session() { return Session<Device>(device,owner,configuredProfile()); }
 
 bool set(int32_t offset) {

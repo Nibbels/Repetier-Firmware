@@ -279,7 +279,7 @@ GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
         Printer::stopDirectAxis(E_AXIS);
         reserveDirectMove(false);
     }
-    prepareDirectMove(steps, false, FEEDRATE_DIRECTCONFIG, feedrate, stop);
+    prepareDirectMove(steps, false, feedrate, stop);
     while (directMoveActive())
         Commands::checkForPeriodicalActions(Calibrating);
     Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
@@ -326,7 +326,10 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
         return {GuardedMoveStatus::Denied, origin};
     const uint16_t rate = maxRate < nominalRate ? static_cast<uint16_t>(maxRate) : nominalRate;
     const float feedrate = rate / scale;
-    asm volatile("" : : "m"(feedrate), "m"(rate));
+    // Preserve the established scan period exactly; calculate it once
+    // in the foreground rather than in every Timer1 pulse.
+    const uint32_t scanPeriod = HAL::CPUDivU2(rate);
+    asm volatile("" : : "m"(feedrate), "m"(rate), "m"(scanPeriod));
     {
         InterruptProtectedBlock lock;
         if (cancelled() || hasLines() || directMoveActive() || !Printer::zStepperEnabled() ||
@@ -348,8 +351,8 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
         direct.setAxisSteps(Z_AXIS, steps);
         direct.primaryAxis = Z_AXIS;
         direct.stepsRemaining = direct.delta[Z_AXIS];
-        // Fixed stores instead of the compiler's aggregate-clear loop.
-        direct.guardedRamp.accelSteps = direct.guardedRamp.decelSteps = 0;
+        // A fixed-rate scan consumes only this member of the direct profile.
+        direct.directProfile.plateauTicks = scanPeriod;
         direct.stepProfile.fAcceleration = direct.stepProfile.advanceL = 0;
         direct.stepProfile.vStart = direct.stepProfile.vEnd = direct.stepProfile.vMax = rate;
         direct.fullSpeed = feedrate;
@@ -368,8 +371,8 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
     return {actual == target ? GuardedMoveStatus::PositionReached : GuardedMoveStatus::Limit, actual};
 }
 
-void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool feedrateSource,
-                                  float explicitFeedrate, GuardedStop guard) {
+void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, float explicitFeedrate,
+                                  GuardedStop guard, bool panelJog) {
     // The magnitude of INT32_MIN cannot be represented in a slot.
     // Reject before setAxisSteps could negate it. Cancel the reservation
     // and all requested direct targets using the existing owner lock.
@@ -406,17 +409,12 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool f
     direct.setSegmentGeometry(axisDistanceMM);
 
     float feedrate = (direct.isXOrYMove() ? STANDARD_POSITION_FEEDRATE_XY : direct.isZMove() ? STANDARD_POSITION_FEEDRATE_Z : STANDARD_POSITION_FEEDRATE_E);
-    if (feedrateSource == FEEDRATE_GCODE) {
-        feedrate = Printer::requestedFeedrate();
-        // Menu positioning means only one axis moves at once. Hoever this is not valid for continue moves etc. but they should not have gcode feedrates at all.
-        if (direct.isZMove() && feedrate > STANDARD_POSITION_FEEDRATE_Z) {
-            feedrate = STANDARD_POSITION_FEEDRATE_Z;
-        }
-    }
-
-    if (guard != GuardedStop::Normal)
+    if (panelJog || guard != GuardedStop::Normal)
         feedrate = explicitFeedrate;
-    if (!MotionPlanner::prepareCheckedMove(direct, axisDistanceMM, feedrate, queue.count())) {
+    // Preserve the panel's previously qualified minimum of two steps/s
+    // until the expanded long-wait domain is qualified on combined images.
+    if (!MotionPlanner::prepareCheckedMove(direct, axisDistanceMM, feedrate, queue.count()) ||
+        (panelJog && direct.stepProfile.vMax < 2)) {
         InterruptProtectedBlock publish;
         Printer::stopDirectAxis(X_AXIS);
         Printer::stopDirectAxis(Y_AXIS);
@@ -427,21 +425,20 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, bool f
         return;
     }
     const uint32_t primaryAcceleration = direct.lookahead.accelerationPrim;
-    MotionPlanner::prepareStepProfile(direct);
-    if (guard == GuardedStop::Normal) {
-        const uint16_t maximum = RMath::min(uint16_t(31250),direct.stepProfile.vMax);
-        direct.stepProfile.vStart = RMath::min(maximum,direct.stepProfile.vStart);
-        direct.stepProfile.vEnd = RMath::min(maximum,direct.stepProfile.vEnd);
-        direct.stepProfile.vMax = maximum;
-        // Compute exact stopping horizon before the publication mask.
-        const auto limits=PreparedDirectProfile::prepare(maximum,direct.stepProfile.vEnd,
-                                                         primaryAcceleration);
-        direct.directProfile=limits;
-    }
+    const uint16_t maximum = RMath::min(uint16_t(31250),direct.stepProfile.vMax);
+    // Panel maintenance starts and ends at rest, with a gentler forward
+    // ramp and the same calibrated braking envelope. Ordinary and guarded
+    // direct motion keep the planner's equal quantized safe endpoints.
+    const uint16_t endpoint = panelJog ? 0 : RMath::min(maximum,direct.stepProfile.vEnd);
+    direct.stepProfile.vStart = direct.stepProfile.vEnd = endpoint;
+    direct.stepProfile.vMax = maximum;
+    direct.directProfile=PreparedDirectProfile::prepare(maximum,endpoint,
+                                                        primaryAcceleration,panelJog);
+    direct.markStepProfileReady();
 
     InterruptProtectedBlock publish;
     if (Printer::blockAll
-        || Printer::printJob.emergencyLocked()
+        || Printer::printJob.emergencyLocked() || !directMovePreparing(direct.task)
     ) {
         abortDirectMoveForEmergency();
         // Fixed physical axes: no variable index/stride calculation under IRQ mask.

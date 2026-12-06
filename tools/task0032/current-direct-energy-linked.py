@@ -28,12 +28,15 @@ def load_interpreter(evidence):
     mod=sl.lt.load_interpreter()
     original=mod.setup
     q23={}
+    mod.direct_rise={}
     for board in sl.lt.BOARDS:
         h=(evidence/board/'build/sketch/ExtrusionCompensation.h').read_text()
         integer='using Units = int32_t;' in h and 'unitsPerStep = INT32_C(8388608)' in h
         floating='volatile float ratio_' in h
         assert integer != floating,(board,'unknown ECMP representation')
         q23[board]=integer
+        limits=evidence/board/'build/sketch/PreparedDirectProfile.h'
+        mod.direct_rise[board]=limits.is_file() and "uint32_t rise;" in limits.read_text()
     def setup(img,**kw):
         c,pc,move,errors,o=original(img,**kw)
         if q23[img.board]:
@@ -76,6 +79,22 @@ def checked_layout(elf):
     import copy
     raw=subprocess.check_output(["readelf","--debug-dump=info",str(elf)],text=True)
     has_cadence=bool(re.search(r"DW_AT_name\s*:.*\bPreparedCadence\s*$",raw,re.M))
+    # Select the new union only from the actual archived production headers,
+    # not from a missing DWARF type alone. Unknown layouts still fail closed.
+    motion=elf.parent/'sketch/Motion.h'
+    executor=elf.parent/'sketch/StepExecutor.cpp'
+    unified_energy=False
+    if motion.is_file() and executor.is_file():
+        source=motion.read_text()
+        if 'GuardedRamp' not in source:
+            assert COMPACT and FAST_PROFILE
+            assert 'LookaheadData lookahead;' in source
+            assert 'PreparedDirectProfile::Limits directProfile;' in source
+            body=executor.read_text()
+            assert 'nextStepSpeed(' not in body and 'RampArithmetic::' not in body
+            assert 'uint32_t StepExecutor::armDirectStep(PrintLine& move)' in body
+            assert 'const uint32_t interval = direct.directProfile.plateauTicks;' in body
+            unified_energy=True
     saved=sl.LAYOUT
     try:
         sl.LAYOUT=copy.deepcopy(saved)
@@ -85,7 +104,8 @@ def checked_layout(elf):
         if COMPACT:
             sl.LAYOUT["PrintLine"]=pl.PRINT_LINE
             sl.LAYOUT["StepProfile"]=pl.STEP_PROFILE
-            sl.LAYOUT["GuardedRamp"]=(8,{"accelSteps":0,"decelSteps":4})
+            if not unified_energy:
+                sl.LAYOUT["GuardedRamp"]=(8,{"accelSteps":0,"decelSteps":4})
             assert not has_cadence, "retired cadence storage reappeared"
         if re.search(r"DW_AT_name\s*:.*\bepochs\s*$",raw,re.M):
             sl.LAYOUT["StepClock"]=(11,{"ticks":0,"steps":4,"peak":8,"epochs":10})
@@ -104,7 +124,14 @@ def checked_layout(elf):
             fields["compensationEnabled_"]=42
             sl.LAYOUT["ZMotion"]=(43,fields)
         if QUEUE_ENERGY:
-            sl.LAYOUT["PrintPause"]=(40,{"phase_":0})
+            pause_fields={"phase_":0,"pauseSinceSenseSample_":1,"parked_":2,
+                "servicingMotion_":3,"standbyAt_":4,"parkSteps_":8,
+                "returnPosition_":24,"extruderReturnSteps_":36}
+            pause_size=40
+            if re.search(r"DW_AT_name\s*:.*\breturnBeforeJog_\s*$",raw,re.M):
+                pause_fields["returnBeforeJog_"]=40
+                pause_size=44
+            sl.LAYOUT["PrintPause"]=(pause_size,pause_fields)
             sl.LAYOUT["DigitCompensation"]=(24,{"intervalScale_":22})
             # The multi-segment replay seeds the actual ring layout.
             sl.LAYOUT["MoveQueue"]=pl.MOVE_QUEUE
@@ -137,6 +164,11 @@ def checked_layout(elf):
     expected={"ceiling":0,"exitEnergy":4,"drop":8,"horizon":12,"valid":16}
     if FAST_PROFILE:expected["plateauTicks"]=17
     limit_size=21 if FAST_PROFILE else 17
+    header=elf.parent/'sketch/PreparedDirectProfile.h'
+    if header.is_file() and "uint32_t rise;" in header.read_text():
+        assert FAST_PROFILE
+        expected["rise"]=21
+        limit_size=25
     if COMPACT or has_cadence:
         profiles=0
         for n in nodes.values():
@@ -165,7 +197,7 @@ def checked_layout(elf):
         assert union["tag"]=="DW_TAG_union_type" and size(union)==(pl.LOOKAHEAD[0] if COMPACT else 48)
         alternatives={name(c):c for c in union["children"] if c["tag"]=="DW_TAG_member"}
         expected_alternatives={"lookahead","directProfile"}
-        if COMPACT:
+        if COMPACT and not unified_energy:
             expected_alternatives.add("guardedRamp")
             ramp=target(alternatives["guardedRamp"])
             assert name(ramp)=="GuardedRamp" and size(ramp)==8
@@ -184,6 +216,9 @@ def checked_layout(elf):
         assert actual==expected,actual
         matches+=1
     assert matches,("no linked PrintLine energy union",str(elf))
+    if unified_energy:
+        assert not any(n["tag"]=="DW_TAG_structure_type" and name(n)=="GuardedRamp"
+                       for n in nodes.values()), "retired guarded ramp type present"
     layout["PreparedDirectProfile::Limits"]={"size":limit_size,"members":expected,"verified_references":matches}
     layout["PrintLine"]["members"]["anonymous_union"]=layout["PrintLine"]["members"].pop(None)
     assert sl.LAYOUT["PrintLine"][1]["lookahead"]==28
@@ -192,7 +227,7 @@ def checked_layout(elf):
 original_layout=sl.dwarf_layout
 sl.dwarf_layout=checked_layout
 
-def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
+def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False,panel=False,cancel_wait_at=None):
     remaining=max(delta);primary="XYZ"[delta.index(remaining)]
     c,pc,addr,errors,o=mod.setup(img,owner=0,delta=delta,rate=rate,n=1,
         phase="cruise",advance=False,ratio=0,zcor=0,negative=negative,remaining=remaining)
@@ -210,6 +245,10 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
         (40,(ceiling-floor+drop-1)//drop)):c.put(addr+offset-(4 if COMPACT else 0),value,4)
     c.put(addr+44-(4 if COMPACT else 0),1)
     if FAST_PROFILE:c.put(addr+45-(4 if COMPACT else 0),(16000000+rate-1)//rate,4)
+    if panel:
+        assert mod.direct_rise[img.board] and start==0
+    rise_limit=min(drop,max(8,4*rate//3)) if panel else drop
+    if mod.direct_rise[img.board]:c.put(addr+49-(4 if COMPACT else 0),rise_limit,4)
     profile_o=o+2 if COMPACT else o
     c.put(addr+88+profile_o,rate,2);c.put(addr+90+profile_o,start,2);c.put(addr+92+profile_o,start,2)
     total={a:0 for a in "XYZ"};epoch=0;last_edge=None;previous_energy=floor
@@ -220,8 +259,32 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
     cruise_samples=0;cruise_elapsed=0;cruise_cost=0
     dir_state=bool(c.mem[0x10b]&2);last_dir=None;last_z=None;dir_min=None;dir_edges=0
     assert stop_after is None or stop_after<remaining
+    long_first_wait=remaining==1 and rate==1 and start==0
+    assert cancel_wait_at is None or long_first_wait
+    cancel_request_at=cancel_release=None
+    previous_period=previous_own=0
+    wait_vectors=0
     while c.get(addr+102+o):
-        assert calls<remaining*5+100,(img.board,calls,remaining,c.get(addr+102+o))
+        assert calls<(1100 if long_first_wait else remaining*5+100),(img.board,calls,remaining,c.get(addr+102+o))
+        old_wait=c.symget("stepperWait",4)
+        if long_first_wait and old_wait:
+            wait_vectors+=1
+        cancelled_here=cancel_wait_at is not None and calls==cancel_wait_at
+        if cancelled_here:
+            assert old_wait>0 and total[primary]==0 and c.get(addr+102+o) in (6,7)
+            # Execute the linked foreground stop publication with IRQs closed,
+            # after the preceding vector returns and before the next compare.
+            old_task=c.get(addr+102+o)
+            cancel_request_at=epoch-previous_period+previous_own
+            c.cy=0;c.sreg=0;c.timer_live=False;c.edges=[];c.timeline=[];c.calls=[]
+            c.run(img.find("PrintLine::stopDirectMove()"))
+            assert c.cy+previous_own<previous_period and not c.edges
+            assert c.get(addr+102+o)==old_task+2 and c.symget("stepperWait",4)==old_wait
+            request_pulses=0;request_energy=c.symget("StepExecutor::stepClocks",4,0)
+        if long_first_wait and old_wait:
+            wait_snapshot=(bytes(c.mem[addr:addr+img.sizes["PrintLine::direct"]]),
+                c.symget("StepExecutor::stepClocks",11,0))
+
         if stop_after is not None and request_pulses is None and total[primary]>=stop_after and c.get(addr+102+o) in (6,7):
             request_energy=c.symget("StepExecutor::stepClocks",4,0)
             request_pulses=total[primary]
@@ -243,6 +306,25 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
         peak_stack=max(peak_stack,0x21ff-c.minsp)
         max_cycles=max(max_cycles,c.cy)
         period=c.get(0x88,2)+1
+        if long_first_wait:
+            if calls==1:
+                assert c.symget("stepperWait",4)+period-1==32000000
+                assert not any(p in "XYZ" and s for p,s,t in c.edges)
+            if old_wait:
+                assert not any(p in "XYZ" and s for p,s,t in c.edges)
+                if cancelled_here:
+                    assert not c.get(addr+102+o) and not c.symget("stepperWait",4),("cancel not retired on next service",img.board,old_wait)
+                    cancel_release=epoch+c.cy-cancel_request_at
+                    assert cancel_release<=previous_period+c.cy
+                else:
+                    assert wait_snapshot==(bytes(c.mem[addr:addr+img.sizes["PrintLine::direct"]]),
+                        c.symget("StepExecutor::stepClocks",11,0))
+                    next_wait=c.symget("stepperWait",4)
+                    assert period+next_wait>=old_wait
+                    if next_wait:assert period+next_wait==old_wait
+            if any(p==primary and s for p,s,t in c.edges):
+                assert min(epoch+t for p,s,t in c.edges if p==primary and s)>=32000000
+        previous_period,previous_own=period,c.cy
         if c.cy>=period:
             late_calls+=1
             assert not c.get(addr+102+o),("late active compare outside isolated timebase",img.board,c.cy,period)
@@ -291,6 +373,11 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
             root=c.symget("StepExecutor::stepClocks",2,8)
             assert root==math.isqrt(armed_energy)
             assert floor<=armed_energy<=ceiling
+            if panel and (times or (old_phase==5 and c.get(addr+102+o)==7)):
+                left=c.get(addr+98+o,4)
+                expected=(max(0,old_energy-drop) if request_energy is not None
+                          else min(ceiling,old_energy+rise_limit,drop*(left-1)))
+                assert armed_energy==expected,(img.board,left,armed_energy,expected)
             peak_energy=max(peak_energy,armed_energy)
         for i,axis in enumerate("XYZ"):
             if i<2:
@@ -316,15 +403,21 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
         tail=total[primary]-request_pulses
         assert tail<=1+(request_energy-floor+drop-1)//drop
     assert c.get(addr+98+o,4,signed=True)==0
+    if long_first_wait:
+        assert wait_vectors and total[primary]==(1 if cancel_wait_at is None else 0)
+        assert (cancel_release is None)==(cancel_wait_at is None)
     if Z_DIR_OWNER and total["Z"]:
         assert dir_edges==1 and dir_min is not None
     return dict(delta=delta,rate=rate,start=start,acceleration=acceleration,stop_after=stop_after,
+        rise_limit=rise_limit,brake_limit=drop,panel=panel,
         negative=negative,calls=calls,pulses=total,tail=tail,max_cycles=max_cycles,max_mask=max_mask,
         short_gaps=short_gaps,worst_short_ticks=worst_short,shortest_gap_ticks=shortest,
         max_excess_ticks=max_overshoot,late_calls=late_calls,peak_energy=peak_energy,
         stack_bytes=peak_stack,mask_witness=mask_witness,costs=costs,high_min=high_min,low_min=low_min,
         cruise_samples=cruise_samples,cruise_elapsed=cruise_elapsed,cruise_cost=cruise_cost,
-        elapsed_ticks=epoch,request_energy=request_energy,dir_setup_min=dir_min,dir_edges=dir_edges)
+        elapsed_ticks=epoch,request_energy=request_energy,dir_setup_min=dir_min,dir_edges=dir_edges,
+        longFirstWait=long_first_wait,waitVectors=wait_vectors,cancelWaitAt=cancel_wait_at,
+        cancelRequestToOwnerRetireCycles=cancel_release)
 
 def measure_queue_energy(mod,img,delta,maximum,accel,initial_scale,pause):
     """Full Timer1 vectors; no nested peripheral timing or release claim."""
@@ -645,6 +738,20 @@ def main():
                 ((0,0,600,0),11520,1000,128000),((128,63,29,0),10000,3000,228570)):
                 for cut in (None,max(delta)//2):
                     rows.append(measure(mod,img,delta,rate,start,accel,cut))
+            if mod.direct_rise[board]:
+                for cut in (None,64):
+                    rows.append(measure(mod,img,(128,0,0,0),4800,0,228570,cut,panel=True))
+            if a.extended and 'StepExecutor::stoppedBeforeFirstDirectSlot()' in (a.evidence/board/'build/sketch/StepExecutor.cpp').read_text():
+                # All axes, both directions, one stationary 32M slot. The
+                # three cancellation points are before early/middle/late
+                # continuation vectors, not fabricated skipped timer work.
+                for axis in range(3):
+                    delta=tuple(int(i==axis) for i in range(4))
+                    for negative in (False,True):
+                        rows.append(measure(mod,img,delta,1,0,62,None,negative=negative,panel=True))
+                    for at in (1,488,974):
+                        rows.append(measure(mod,img,delta,1,0,62,None,
+                            negative=bool(at&1),panel=True,cancel_wait_at=at))
             if a.extended:
                 # A stop at cruise, NOT a short triangle already braking.
                 for delta,rate,start,accel in (((2400,0,0,0),15238,990,228570),

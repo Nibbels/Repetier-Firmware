@@ -76,7 +76,21 @@ int main() {
     scheduleCaseFanOff(&overflowing);
     assert(fanOn && invalid == 2 && CaseFan::offDelay() == 1000);
 
+    // Explicit M3121 remains a deliberate reschedule, unlike an
+    // unchanged cold-target update during the pending cooldown.
+    turnOnCaseFan();
+    scheduleCaseFanOff(&timed);
+    HAL::now += 900;
+    scheduleCaseFanOff(&timed);
+    HAL::now += 101;
+    CaseFan::service();
+    assert(fanOn);
+    HAL::now += 900;
+    CaseFan::service();
+    assert(!fanOn);
+
     // P1 with a positive delay blocks thermal rearming while its own timer runs.
+    turnOnCaseFan();
     GCode inhibitOff(1, true, true);
     scheduleCaseFanOff(&inhibitOff);
     tools[0].targetTemperatureC = 70;

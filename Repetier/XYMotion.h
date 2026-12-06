@@ -33,6 +33,10 @@ public:
     void requestDirect(uint8_t axis, int32_t steps) { direct_[axis].request(steps); }
     void advanceDirect(uint8_t axis, int8_t direction) { direct_[axis].advance(direction); }
     void stopDirect(uint8_t axis) { direct_[axis].stop(); }
+    void transferJogToNominal(uint8_t axis, int32_t origin, int32_t displacement) {
+        direct_[axis].restoreSettled(origin);
+        nominalSteps_[axis] += displacement;
+    }
     void resetDirect(uint8_t axis) { direct_[axis].reset(); }
 
     int16_t queuedOvertravel(uint8_t axis) const { return skippedSteps_[axis]; }

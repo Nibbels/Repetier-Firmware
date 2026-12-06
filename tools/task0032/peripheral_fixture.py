@@ -35,6 +35,66 @@ def e_compare_sites(img):
     return samples, first_clear
 
 
+def linked_watchdog_guard(img, read_pc):
+    """Verify exact read-only guard instructions and the TCNT5 latch owner."""
+    owners = [name for name in img.symbols if name.startswith('(anonymous namespace)::watchdogProgressLive()')]
+    assert len(owners) == 1, ('progress read owner', owners, hex(read_pc))
+    owner = owners[0]
+    start = img.symbols[owner]
+    # Reviewed linked helper on all four #1991 images. Exact instructions:
+    # read OCR5A, coherent TCNT5, unsigned (OCR-counter-5)<12496,
+    # check OCF5A and return 0/1. No write, call or persistent sample.
+    # Pin its relative branch destinations and operands as well as opcodes.
+    reviewed = bytes.fromhex(
+        '809128019091290120912401309125010597821b930b803d904330f4'
+        '8ab38695817091e08927089580e00895')
+    assert img.sizes[owner] == len(reviewed)
+    assert bytes(img.flash[start:start+len(reviewed)]) == reviewed, 'review progress-read helper'
+    assert read_pc == start + 8, (img.board, 'progress read owner', hex(read_pc))
+    return start
+
+
+def linked_zero_duty_lease_guard(img, read_pc):
+    """Recognize the linked frame guard and prove its all-off path.
+
+    This is not a powered lease proof. Follow only the actual zero-duty
+    branches, with the ready/nonfailed premise checked by the observer.
+    No counter-dependent instruction, call or persistent store is reached
+    after the coherent sample on this path. Reject another code shape.
+    """
+    owners=[n for n in img.symbols if n.startswith('(anonymous namespace)::checkHeaterLeases()')]
+    if not any(img.symbols[n] <= read_pc < img.symbols[n]+img.sizes[n] for n in owners):
+        return None
+    assert len(owners)==1, ('lease read owner', owners)
+    owner=owners[0];start=img.symbols[owner];ret=start+img.sizes[owner]-2
+    duty=ram_symbol(img,'requestedDuty');channels=img.sizes[duty]-2
+    assert channels in (2,3)
+    def instruction(pc,size,op,*args):
+        assert img.code[pc][:3]==(size,op,tuple(args)), ('lease zero-duty path',hex(pc),img.code[pc])
+    def lds(pc,reg,addr):
+        instruction(pc,4,'lds',reg,'0x%04X'%addr)
+    def branch(pc,target):
+        size,op,args,_=img.code[pc]
+        assert size==2 and op=='breq' and len(args)==1
+        assert args[0].startswith('.') and pc+2+int(args[0][1:])==target, ('lease duty branch',hex(pc),args)
+    assert read_pc==start+16
+    lds(start,'r24',img.addr(ram_symbol(img,'heaterLeaseReady')))
+    instruction(start+4,2,'and','r24','r24');branch(start+6,ret)
+    lds(start+8,'r25',img.addr(ram_symbol(img,'heaterLeaseFailed')))
+    instruction(start+12,2,'cpse','r25','r1')
+    # With r25==r1==0 the next single-word branch is skipped.
+    assert img.code[start+14][:2]==(2,'rjmp')
+    lds(read_pc,'r20',0x94);lds(read_pc+4,'r21',0x95)
+    pc=read_pc+8
+    for channel in range(channels):
+        lds(pc,'r25',img.addr(duty)+channel)
+        instruction(pc+4,2,'and','r25','r25')
+        target=ret if channel+1==channels else pc+34
+        branch(pc+6,target);pc=target
+    instruction(ret,2,'ret')
+    return channels
+
+
 class WarmPeripherals:
     twi = None
 
@@ -174,6 +234,12 @@ class WarmPeripherals:
         assert vector in (22, 23) and self.current is None
         self.current = dict(vector=vector, start=now, due=self.t0.pending[VECTOR_BIT[vector]],
                             clockBefore=(self.get('elapsedMs', 4), self.get('remainder')))
+        # A later publication of the tied channel must copy the previous
+        # batch's start, not a value read back from the destination itself.
+        self.batch_start_before_pwm = None
+        if vector==22 and not self.foreground and any(
+                'sampleStampPublished' in tie for tie in self.timer_read_ties):
+            self.batch_start_before_pwm = self.c.symget(ram_symbol(self.c.img,'heaterBatchStart'),2)
 
     def finish(self, vector, now):
         self.advance(now)
@@ -182,16 +248,74 @@ class WarmPeripherals:
         if vector == 22:
             assert 'rearm' in row
             if not self.foreground and self.timer_read_ties:
-                tie=self.timer_read_ties[-1]
-                if row['start'] <= tie['firstCycle'] < now:
-                    assert tie['timer']==3 and self.c.symget(ram_symbol(self.c.img,'heaterBatchStart'),2)==tie['selected']
-                    tie['batchIsrStart'],tie['batchIsrReturn']=row['start'],now
-                elif 'batchIsrReturn' in tie and 'sampleStampPublished' not in tie:
-                    reads=self.adc.reads
-                    if reads and len(reads)%32==0 and row['start'] <= reads[-1]['highCycle'] < now:
-                        channel=self.channels.index(reads[-1]['channel'])
-                        assert self.c.symget(ram_symbol(self.c.img,'heaterSampleStamp'),2,2*channel)==tie['selected']
-                        tie['sampleStampPublished']=now
+                for tie in self.timer_read_ties:
+                    if tie['timer']==5:
+                        if row['start'] <= tie['firstCycle'] < now:
+                            # This is the PWM frame's live-progress guard,
+                            # not a Timer3 ADC batch stamp. Its OCR5A is
+                            # unchanged in this ISR-only warm fixture.
+                            linked_watchdog_guard(self.c.img,int(tie['readPc'],16))
+                            assert not self.deadline_writes and not self.watchdog_resets
+                            assert self.t5.ocr==self.initial['timer5Ocr']
+                            assert not self.t5.flags&2 and not self.t5.events[2]
+                            early=self.t5.counter_at(tie['firstCycle']-1)
+                            late=self.t5.counter_at(tie['lastCycle'])
+                            assert row['start'] <= tie['firstCycle'] < tie['lastCycle'] < now
+                            assert (early,late)==(tie['beforeClock'],tie['afterClock'])
+                            assert (late-early)&65535==1
+                            before=self.timer_read_order=='early-before-clock'
+                            assert tie['selected']==(early if before else late)
+                            assert tie['clockOrder']==('before' if before else 'after')
+                            assert tie['logicalAccessBoundary']==(tie['firstCycle'] if before else tie['lastCycle'])
+                            deadline=self.t5.ocr[0]
+                            left=[(deadline-sample)&65535 for sample in (early,late)]
+                            assert self.initial['watchdogPermissionTicks']==12500
+                            assert all(4<v<=12500 for v in left)
+                            tie.update(guardIsrStart=row['start'],guardIsrReturn=now,
+                                       guardDeadline=deadline,guardEarlyLeft=left[0],guardLateLeft=left[1])
+                        continue
+                    assert tie['timer']==3
+                    if 'zeroDutyLeaseReadPc' in tie:
+                        if row['start'] <= tie['firstCycle'] < now:
+                            # This TCNT3 sample is discarded by the linked
+                            # all-off frame guard, not published as ADC data.
+                            channels=linked_zero_duty_lease_guard(self.c.img,int(tie['zeroDutyLeaseReadPc'],16))
+                            assert channels<=len(self.channels)<=channels+1
+                            assert self.get('heaterLeaseReady')==1 and not self.get('heaterLeaseFailed')
+                            assert self.c.mem[0x71]==0 and not self.get('requestedDuty',channels)
+                            assert row['start'] <= tie['firstCycle'] < tie['lastCycle'] < now
+                            early=self.t3.counter_at(tie['firstCycle']-1)
+                            late=self.t3.counter_at(tie['lastCycle'])
+                            assert (early,late)==(tie['beforeClock'],tie['afterClock'])
+                            assert (late-early)&65535==1
+                            before=self.timer_read_order=='early-before-clock'
+                            assert tie['selected']==(early if before else late)
+                            assert tie['clockOrder']==('before' if before else 'after')
+                            assert tie['logicalAccessBoundary']==(tie['firstCycle'] if before else tie['lastCycle'])
+                            # A coincident actual ADC publication needs its
+                            # own separate stamp witness, not this proof.
+                            assert len(self.adc.reads)//32==tie['adcReadCount']//32
+                            assert self.c.symget(ram_symbol(self.c.img,'heaterBatchStart'),2)==tie['batchStampBefore']
+                            assert self.c.symget(ram_symbol(self.c.img,'heaterSampleStamp'),2*len(self.channels))==tie['sampleStampsBefore']
+                            tie.update(leaseCheckIsrStart=row['start'],leaseCheckIsrReturn=now)
+                        continue
+                    if row['start'] <= tie['firstCycle'] < now:
+                        assert self.c.symget(ram_symbol(self.c.img,'heaterBatchStart'),2)==tie['selected']
+                        tie['batchIsrStart'],tie['batchIsrReturn']=row['start'],now
+                    elif 'batchIsrReturn' in tie:
+                        reads=self.adc.reads
+                        if reads and len(reads)%32==0 and row['start'] <= reads[-1]['highCycle'] < now:
+                            channel=self.channels.index(reads[-1]['channel'])
+                            stamp=self.c.symget(ram_symbol(self.c.img,'heaterSampleStamp'),2,2*channel)
+                            if 'sampleStampPublished' not in tie:
+                                assert stamp==tie['selected']
+                                tie.update(sampleStampPublished=now,sampleStampIndex=channel)
+                            elif channel==tie['sampleStampIndex']:
+                                expected=self.batch_start_before_pwm
+                                assert expected is not None and expected!=tie['selected']
+                                assert stamp==expected, ('replacement ADC timestamp',channel,stamp,expected)
+                                tie['sampleStampReplacement']=dict(adcHighCycle=reads[-1]['highCycle'],
+                                    isrReturn=now,stamp=expected)
         else:
             ms, fraction = row['clockBefore']
             assert self.get('elapsedMs', 4) == (ms + 1 + (fraction + 3 >= 125)) & 0xffffffff
@@ -238,6 +362,18 @@ class WarmPeripherals:
                         clockOrder='before' if self.timer_read_order=='early-before-clock' else 'after'))
                     if number == 5 and pc is not None:
                         self.timer_read_ties[-1]['readPc'] = hex(pc)
+                    if number==3 and pc is not None and not self.foreground:
+                        channels=linked_zero_duty_lease_guard(self.c.img,pc)
+                        if channels is not None:
+                            assert self.current is not None and self.current['vector']==22
+                            assert not self.c.flag(7) and self.c.r[1]==0
+                            assert channels<=len(self.channels)<=channels+1
+                            assert self.get('heaterLeaseReady')==1 and not self.get('heaterLeaseFailed')
+                            assert self.c.mem[0x71]==0 and not self.get('requestedDuty',channels)
+                            self.timer_read_ties[-1].update(zeroDutyLeaseReadPc=hex(pc),
+                                adcReadCount=len(self.adc.reads),
+                                batchStampBefore=self.c.symget(ram_symbol(self.c.img,'heaterBatchStart'),2),
+                                sampleStampsBefore=self.c.symget(ram_symbol(self.c.img,'heaterSampleStamp'),2*len(self.channels)))
                 # This pure counter preview never advances the hardware clock
                 # or its flags past now. CPU execution reaches end before the
                 # next boundary. Both bytes come from the same declared latch.
@@ -338,28 +474,49 @@ class WarmPeripherals:
 
     def compare_batch_stamp(self, state):
         """Check the selected TCNT3 value before comparing the rest of the CPU and SRAM."""
-        if self.timer_read_ties:
-            # One possible edge in this finite ISR-only trace. Multiple
-            # edges would need independent per-event order combinations.
-            tie,=self.timer_read_ties
+        # A Timer5 guard tie is permitted only with both live outcomes
+        # independently checked at vector return; it does not change any
+        # timestamp and receives no SRAM normalization.
+        assert all('guardIsrReturn' in t for t in self.timer_read_ties if t['timer']==5)
+        # Lease frame guards do not publish stamps either. Require their
+        # validated return and leave *all* SRAM bytes in the comparison.
+        assert all('leaseCheckIsrReturn' in t for t in self.timer_read_ties if 'zeroDutyLeaseReadPc' in t)
+        stamp_ties=[t for t in self.timer_read_ties if t['timer']==3 and 'zeroDutyLeaseReadPc' not in t]
+        if stamp_ties:
+            # Retain the single ADC timestamp normalization contract.
+            tie,=stamp_ties
             batches=self.adc.reads[31::32]
             i,=(i for i,b in enumerate(batches)
                 if tie['batchIsrStart'] <= b['highCycle'] < tie['firstCycle'])
             # publishHeaterSample timestamps the next batch from the start
             # of its conversion window. Confirm the receiving channel from
-            # the observed ADC input, and that no later batch replaced it.
+            # the observed ADC input and the actual publication at ISR return.
             following=batches[i+1]
             assert tie['batchIsrReturn'] < following['highCycle'] < tie['sampleStampPublished']
-            assert not any(b['channel']==following['channel'] for b in batches[i+2:])
             channel=self.channels.index(following['channel'])
+            assert tie['sampleStampIndex']==channel
             name=ram_symbol(self.c.img,'heaterSampleStamp')
             assert self.c.img.sizes[name]==2*len(self.channels)
             addr=self.c.img.addr(name)+2*channel
-            assert self.c.get(addr,2)==tie['selected']
-            tie.update(sampleStampIndex=channel,sampleStampAddress=hex(addr),nextBatchAdcHigh=following['highCycle'])
-            # Only this independently checked word is replaced in the
-            # comparison copy. Each original final state retains its hash.
-            state[addr-0x200:addr-0x200+2]=tie['beforeClock'].to_bytes(2,'little')
+            tie.update(sampleStampAddress=hex(addr),nextBatchAdcHigh=following['highCycle'])
+            later=[b for b in batches[i+2:] if b['channel']==following['channel']]
+            if later:
+                # The original tied value was checked at its publication.
+                # Require the actual final replacement, independently
+                # checked against the batch start at the last publication.
+                # No byte of the final CPU/SRAM is normalized in this case.
+                assert 'sampleStampReplacement' in tie, 'missing ADC stamp replacement witness'
+                replacement=tie['sampleStampReplacement']
+                assert replacement['stamp']!=tie['selected']
+                assert tie['sampleStampPublished'] < later[-1]['highCycle'] < replacement['isrReturn']
+                assert replacement['adcHighCycle']==later[-1]['highCycle']
+                assert self.c.get(addr,2)==replacement['stamp']
+            else:
+                assert 'sampleStampReplacement' not in tie
+                assert self.c.get(addr,2)==tie['selected']
+                # Only this independently checked word is replaced in the
+                # comparison copy. Each original final state retains its hash.
+                state[addr-0x200:addr-0x200+2]=tie['beforeClock'].to_bytes(2,'little')
         return hashlib.sha256(state).hexdigest()
 
     def report(self, now):

@@ -161,17 +161,25 @@ static void rejected(GCode c){
     assert(!lastOk&&dev.bytes==old&&dev.programs==w&&applies==a&&driveApplies==d&&revocations==r);
 }
 int main(){
-    dev.bytes.fill(0xff);FactoryDefaults defaults(1.0f,5,true,false);
+    dev.bytes.fill(0xff);FactoryDefaults defaults(1.0f,5);
     Inspection state;assert(session().restore(defaults,state)==Result::Ok);
     verifyReport(defaults);
     assert(session().acknowledge(AllAlerts&~blockBit(BedSafety))==Result::Ok);
     GCode c;
+    const auto retiredZButton=address(Field::ReservedZJogSteps);
+    assert(hostAccess(retiredZButton,1)==HostAccess::Unknown);
+    c.P=retiredZButton;c.T=1;c.S=100;rejected(c);
     unsigned denied=0;
     for(int32_t pos=0;pos<4096;++pos)for(uint8_t wire=0;wire<5;++wire){
         if(hostAccess(pos,wire)!=HostAccess::Unknown)continue;
         c.P=pos;c.T=wire;rejected(c);++denied;
     }
-    c.T=0;
+    // X24 settings are absent from M205 and not writable through M206.
+    c.T=0; c.S=1;
+    for(int32_t pos=0x0A83;pos<=0x0A86;++pos) {
+        assert(hostAccess(pos,0)==HostAccess::Unknown);
+        c.P=pos;rejected(c);
+    }
     for(int32_t pos:{-1,65536+int(address(Field::F_E0_SENSOR_TYPE)),INT32_MAX,INT32_MIN}){
         c.P=pos;rejected(c);++denied;
     }

@@ -41,8 +41,6 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     #include <cstdio>
     #include "MotionNumericDomain.h"
     #include "EepromZonePatch.h"
-    #define DEFAULT_MANUAL_MM_X 0.1f
-    #define DEFAULT_MANUAL_MM_Y 0.1f
     #define DEFAULT_MANUAL_MM_E 0.25f
     #define SCRIPT_RETRACT_MM 1.0f
     #define ACCELERATION_MIN_XY 100
@@ -54,8 +52,6 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     Extruder extruder[1]={{0,100,1000}};
     Extruder* Extruder::current=extruder;
     namespace Printer {
-    struct Manual {uint16_t z=100;uint16_t steps(uint8_t){return z;}
-        void setSteps(uint8_t,uint16_t) {assert(driveDisabled && !cmpActive);} } manualMotion;
     PrintLayers layers{100};
     void setStepsPerMm(uint8_t axis,float value) {
         assert(driveDisabled && panelExcluded && !cmpActive);axisStepsPerMM[axis]=value;
@@ -110,8 +106,8 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     int main() {
         MicrostepPanel ui;
         // Both resolutions pass the real domain; no added setting restriction.
-        assert(MotionNumericDomain::cartesianGeometry(40000,200,0.1f,0));
-        assert(MotionNumericDomain::cartesianGeometry(80000,200,0.1f,0));
+        assert(MotionNumericDomain::cartesianGeometry(40000,200,0));
+        assert(MotionNumericDomain::cartesianGeometry(80000,200,0));
         assert(MotionNumericDomain::axisResolution(40000,100,6000));
         assert(MotionNumericDomain::axisResolution(80000,100,6000));
         // Same former raw-setter witness, now through the full actual owner.

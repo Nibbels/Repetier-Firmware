@@ -38,7 +38,7 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         for(uint8_t a=X_AXIS;a<=Y_AXIS;++a)
             w.u8(at(Field::F_RF_MICRO_STEPS_X,a),Drv8711::microstepMode(a));
         w.u8(Field::ReservedGeometry,0);
-        w.u16(Field::F_RF_MOD_Z_STEP_SIZE,Printer::manualMotion.steps(Z_AXIS));break;
+        w.u16(Field::ReservedZJogSteps,0);break;
     case Feedrates:
         for(uint8_t a=0;a<3;++a) {
             w.f32(at(Field::F_X_MAX_FEEDRATE,4*a),Printer::axisMaxFeedrate(a));
@@ -118,9 +118,7 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2,p.yAtXMaxMicrometers);break;
     }
     case Panel:
-        for(uint8_t a=0;a<3;++a)w.u8(at(Field::F_RF_MOVE_MODE_X,a),Printer::manualMotion.mode(a));
-        w.u8(Field::F_RF_Z_MODE,Printer::zDisplayMode());w.u8(Field::F_RF_MOVE_MODE_XY_KOSYS,Printer::manualMotion.coordinateSystem());
-        w.u8(Field::F_RF_MOVE_POSITION_FEEDRATE,Printer::manualMotion.feedrateSource());break;
+        w.panel(Printer::zDisplayMode());break;
     case Lighting: {
         w.u8(Field::F_RF_CASE_LIGHT_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::CaseLight));
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
@@ -137,7 +135,7 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         break;
     }
     case PartFan:
-        w.u8(Field::F_RF_FAN_MODE,HAL::partFanMode());w.u8(Field::F_RF_PART_FAN_SPEED,HAL::partFanDivisor());
+        w.u8(Field::F_RF_PART_FAN_SPEED,HAL::partFanDivisor());
         w.u8(Field::F_RF_PART_FAN_PWM_MIN,HAL::partFanMinDuty());w.u8(Field::F_RF_PART_FAN_PWM_MAX,HAL::partFanMaxDuty());break;
     case System:
         w.u32(Field::F_MAX_INACTIVE_TIME,Printer::inactivity.shutdownTimeout());
@@ -160,7 +158,7 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
             const uint8_t mode=d.u8(at(Field::F_RF_MICRO_STEPS_X,a));
             if(Drv8711::microstepMode(a)!=mode)Drv8711::setMicrostepMode(a,mode);
         }
-        Printer::manualMotion.setSteps(Z_AXIS,d.u16(Field::F_RF_MOD_Z_STEP_SIZE));break;
+        break;
     case Feedrates:
         for(uint8_t a=0;a<3;++a) {
             Printer::setAxisMaxFeedrate(a,d.f32(at(Field::F_X_MAX_FEEDRATE,4*a)));
@@ -233,10 +231,7 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
             int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPX)),int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY1)),
             int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2))});break;
     case Panel:
-        for(uint8_t a=0;a<3;++a)Printer::manualMotion.setMode(a,d.u8(at(Field::F_RF_MOVE_MODE_X,a)));
-        Printer::restoreZDisplayMode(d.u8(Field::F_RF_Z_MODE));
-        Printer::manualMotion.setCoordinateSystem(d.u8(Field::F_RF_MOVE_MODE_XY_KOSYS));
-        Printer::manualMotion.setFeedrateSource(d.u8(Field::F_RF_MOVE_POSITION_FEEDRATE));break;
+        Printer::restoreZDisplayMode(d.u8(Field::F_RF_Z_MODE));break;
     case Lighting:
         AccessoryOutputs::stage(AccessoryOutputs::Output::CaseLight,d.u8(Field::F_RF_CASE_LIGHT_MODE));
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
@@ -249,7 +244,7 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
         break;
     case PartFan:
         HAL::setPartFanDutyRange(d.u8(Field::F_RF_PART_FAN_PWM_MIN),d.u8(Field::F_RF_PART_FAN_PWM_MAX));
-        Commands::adjustFanFrequency(d.u8(Field::F_RF_PART_FAN_SPEED));Commands::adjustFanMode(d.u8(Field::F_RF_FAN_MODE));break;
+        HAL::setPartFanDivisor(d.u8(Field::F_RF_PART_FAN_SPEED));break;
     case System:
         Printer::inactivity.setShutdownTimeout(d.u32(Field::F_MAX_INACTIVE_TIME));
         Printer::inactivity.setStepperTimeout(d.u32(Field::F_STEPPER_INACTIVE_TIME));break;
@@ -293,9 +288,6 @@ bool LiveSettings::applyDriveLimits(uint8_t id,const uint8_t* data,uint8_t n,
 void LiveSettings::finishMotion() {
     // Caller has already inhibited motion, revoked heater permission and
     // performed complete load. Never invoke for a partial/failed load.
-    Printer::manualMotion.setSteps(X_AXIS,uint16_t(lroundf(Printer::stepsPerMm(X_AXIS)*DEFAULT_MANUAL_MM_X)));
-    Printer::manualMotion.setSteps(Y_AXIS,uint16_t(lroundf(Printer::stepsPerMm(Y_AXIS)*DEFAULT_MANUAL_MM_Y)));
-    Printer::manualMotion.setSteps(E_AXIS,uint16_t(lroundf(Extruder::current->stepsPerMM*DEFAULT_MANUAL_MM_E)));
     Printer::zOffset.refreshSteps(Printer::stepsPerMm(Z_AXIS));
     Printer::layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     Printer::updateDerivedParameter();
