@@ -1,75 +1,53 @@
 # Z-scan development checkpoint
 
-## Ownership and workflow
+## Current ownership and milestone — 2026-12-06
 
-Continue the bed mesh scan, one-point Z scan and shared pressure/contact code
-on `update/zscan-clearance-first-fit`, branched from the actual [PR #128
-integration commit](https://github.com/Nibbels/Repetier-Firmware/commit/25b5247a677c3649e54c19c59614cefd7b705c80).
-Task0032/0039 owns `ai-firmware-review`. Keep qualification evidence on
-`archive/ci-evidence`. Hardware testing and flashing require separate
-owner approval.
+Scan-specific implementation and mathematical investigation are complete for
+the selected software design. [PR #133](https://github.com/Nibbels/Repetier-Firmware/pull/133)
+was integrated at `79fb4928aa7df01ca796c825f3c03a6b0d4d2692`; the former
+production branch `update/zscan-clearance-first-fit` at
+`72ecd72aa6961f769008e7bd2d8e948f6bfe55c2` is an ancestor of integration.
+No separate production merge or additional scan-specific worker is needed.
+Retain the all-point single hinge fit (A); see [mathematics](contact-curve-mathematics.md)
+and [A–F evaluation](contact-fit-evaluation-2026-12-05.md).
 
-## Active follow-up
+Task0032/0039 owns the remaining combined timing qualification on
+`ai-firmware-review`. The last fully rebound Z-scan reference is
+`157251bf1d01988f58a43f5f9a2b301d6e75ff38` (Canonical #1984, Native #420,
+Supplemental #940 green). [Handover](https://github.com/Nibbels/Repetier-Firmware/blob/5ecba3d94dad1f81ab62ff3922917ea572eee11f/zscan/2026-12-05/thermal-host-081c0422/README.md),
+[stationary/thermal rebind](https://github.com/Nibbels/Repetier-Firmware/blob/5ecba3d94dad1f81ab62ff3922917ea572eee11f/zscan/2026-12-05/thermal-host-081c0422/REBIND-1984.md),
+[independent connected evidence](https://github.com/Nibbels/Repetier-Firmware/blob/5ecba3d94dad1f81ab62ff3922917ea572eee11f/zscan/2026-12-05/thermal-host-081c0422/SERVICE-ENTRY-1984.md) and
+[shared-service contract](https://github.com/Nibbels/Repetier-Firmware/blob/5ecba3d94dad1f81ab62ff3922917ea572eee11f/zscan/2026-12-05/thermal-host-081c0422/SERVICE-OWNER-INTERFACE.md) preserve
+the exact scopes, raw evidence and reproducible methods. The evidence archive
+is not a production branch.
 
-[PR #133](https://github.com/Nibbels/Repetier-Firmware/pull/133) refreshes
-scan geometry from live calibration and preserves pressure averaging before
-the first scan. It removes unused grid and scan state and the redundant
-raw-grid extrema calculation. The first fit reuses the affine regression's
-centered force samples to calculate the constant-model loss.
+- Contact fit, capture-domain arithmetic and stationary Timer/ADC analyses
+  are complete within their stated premises.
+- The connected reference has 16 independently verified reports, 32 actual
+  accepted service visits and 80 positive grants paired. The 28 all-off
+  recovery cases and 90 positive grants are independently verified.
+- The RF2000 panel ZOS ASCII127 case measured 821682 clocks (51.355125 ms)
+  from tick post to accepted service entry against the sufficient requirement
+  of 823491 clocks (51.4681875 ms). The 1809-clock observed separation is not
+  global spare time. Inclusive M360 dispatch accounts for 683906 clocks;
+  this is a finite reference observation, not an actual deadline miss or WCET.
+- Remaining: once the production integrations settle, rebind the scan-specific
+  fit, stationary ADC/Timer, regular thermal and all-off recovery evidence
+  to the final four linked images. Close actual outer service-entry, reservation,
+  consumption and completion intervals together with ordinary parser,
+  preview, motion/dispatch, TX/IRQ and foreground tails. The ongoing M360/jerk
+  changes invalidate any assumption that the earlier report cost still holds;
+  inspect the final implementation before choosing additional service boundaries.
+  Preserve host ordered scan deferral, panel refusal semantics, exact healthy
+  outputs and emergency/terminal priority. Do not relax deadlines or add
+  extra thermal authorization owners. See [Task0032](../../coordination/tasks/Task0032.md).
+- No hardware testing, physical accuracy claim, flashing or release authorization.
+  General joint service and whole-program qualification remain open.
 
-The pre-sync tested merge `9c06479511cd13449fba4b359ba7808600c7a7cd`
-passed [Canonical #1878](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47385796668),
-[Native/CMake/pair #314](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47385796620)
-and [Supplemental #834](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47385796623).
-The four exact native builds save 358–366 B of raw Flash and 17 B of global
-SRAM each relative to `943a7625`. All 292 linked fit cases preserve the
-results and phase sequence. The first numeric setup bound is 364,518 own
-cycles, down from 490,494. The maximum over all advances is 373,424 own
-cycles. The direct foreground fit stack is bounded at 273 B before
-interrupt nesting.
-[Pre-sync resources, fit, transition and thermal evidence](https://github.com/Nibbels/Repetier-Firmware/tree/6964d83c3b29d8cde3d162e96fb970ac22b53113/zscan/2026-12-04/optimizer-pr133/native-preflight).
-
-On the healthy scan path, the final counted Z pulse leaves TOP ≥ 3200
-before settled validation. The validation and the possible idle carry
-take Timer1 to its normal idle schedule before the first eligible clearance
-sample under the linked response and ownership premises.
-The RF2000v2 full-clearance thermal replay consumes three eligible
-conversions and renews Timer3 and Timer5 across the first fit. Each
-successful grant-to-grant interval is about 102 ms in this case.
-
-The branch incorporates `3ad81bd882bd82740c5161e6fe2ee7cb18bc4041`
-from `ai-firmware-review`. Task0032/0039 owns the integration target.
-
-On Canonical #1883 at `73423f51`, a naturally due RF2000v2 LCD redraw
-blocked the next thermal grant until about 44 ms after fit return in both
-scan owners. While a scan is active, the normal renderer now services an
-actual pending thermal tick between completed rows. It returns to the
-emergency renderer on a terminal result. The local RF2000v2 Native Recovery
-candidate renews after about 14 ms and displays all four rows. The thermal
-pass still owns ADC reservation, regulation, and watchdog progress.
-
-The #1883 linked stack bound through both scan owners is 1,274 B including
-nested IRQs, leaving at least 799 B during the numerical fit on RF2000v2.
-The broader contextual stack, IRQ and foreground bounds require the new
-linked image for the renderer change. [Post-fit, ADC and stack evidence](https://github.com/Nibbels/Repetier-Firmware/tree/557ddc189f167dbdfaf66e8802850a93f44efb7b/zscan/2026-12-04/optimizer-pr133/sync-73423f51/post-fit-service).
-
-The shared Z-offset entry requires EEPROM confirmation before starting
-from the panel or M3900. The panel action requests normal cancellation
-regardless of how the scan started. The admission replay checks 100 service
-visits per rejected route with a valid mesh.
-The [previous witness](https://github.com/Nibbels/Repetier-Firmware/blob/2722a51a8/task0032/2026-12-04/state-ownership-audit-b168c1a5/witness/scan_admission.py)
-recorded 99 refused homing attempts and a disabled E motor after a panel start.
-The host-started scan advances in the ordinary command loop and holds queued
-commands in order until it ends. M3900 always requests a start when dispatched.
-The serial replay checks adjacent and interleaved commands with the real
-parser and command loop.
-
-At tested merge `7c6532541560c493e7c4300816da1765b0c649e6`, the
-[Native/CMake/pair #344](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47444360660)
-and [Supplemental #864](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47444360673)
-checks passed. [Canonical #1908](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47444360667)
-hit the same ADS1100 received-byte assumption as integration #1907. The
-integration update above adds the linked witness for the unused status byte.
+Historical development details, including the previous active checkpoint,
+are preserved [at the former main revision](https://github.com/Nibbels/Repetier-Firmware/blob/0afc391aa42777429463150e60e5a7ded05bd1a3/docs/z-offset/update-checkpoint.md).
+The unchanged historical context below records selected behavior and earlier
+exact-image evidence; it does not qualify the current linked program.
 
 ## Current behavior
 
@@ -193,12 +171,7 @@ qualify and measure the hosted images.
 
 ## Remaining qualification
 
-Rebind the display, fit, transition and stack witnesses to the exact
-combined PR. The M117 and M360 cases establish measured caller delays for
-selected serial and ADC phases. A general bound still needs a loss-free
-host admission envelope and a fresh ADC reservation across consecutive
-thermal passes under the allowed foreground workload. Whole-program
-release and physical scan acceptance remain open.
+See the current ownership and milestone above; older exact-image measurements are historical.
 
 [Frozen predecessor and historical comparisons](https://github.com/Nibbels/Repetier-Firmware/blob/9c1a9fda3ab77e1ae2b6ed4e9daaab292cfbd3d6/docs/z-offset/update-checkpoint.md)
 · [Archive of the fixed-Z16 predecessor](https://github.com/Nibbels/Repetier-Firmware/tree/399f895a47415b2b0ba4255f51bf0e99e2eb3901/zscan/2026-12-04/microsteps-zscan-38ae06c4)

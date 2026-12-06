@@ -188,7 +188,6 @@ void Extruder::applyCurrentSettings() {
     if (effectiveJerk > current->maxEJerk && changed)
         Com::printFLN(PSTR("E jerk effective: "), effectiveJerk);
 
-    Printer::manualMotion.setSteps(E_AXIS, (unsigned short)lroundf(Printer::stepsPerMm(E_AXIS) * DEFAULT_MANUAL_MM_E));
     Printer::pause.setParkSteps(E_AXIS, long(Printer::stepsPerMm(E_AXIS) * SCRIPT_RETRACT_MM));
 
     const uint32_t stepInterval = PhysicalEClock::prepareInterval(

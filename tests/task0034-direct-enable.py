@@ -32,16 +32,20 @@ struct Printer {
     struct Job {bool commandsBlocked() const {return false;}};
     static Job printJob;
     static bool isAxisHomed(uint8_t){return true;}
-    static bool zStepperEnabled(){return false;}
+    static bool zReady;
+    static bool zStepperEnabled(){return zReady;}
+    static struct ZState {bool compensationEnabled() const {return false;} bool correctionCleared() const {return true;}} zMotion;
 };
 Printer::Job Printer::printJob;
+bool Printer::zReady=false;
+Printer::ZState Printer::zMotion;
 struct PrintLine {
     static PrintLine direct;
     int task=0, primaryAxis=0, delta[1]={88}, stepsRemaining=120;
     uint8_t flags=0;
     bool isZPositiveMove() const { return false; }
     struct { int vStart=42; } stepProfile;
-    struct { bool valid=true; } directProfile;
+    struct { bool valid=true; uint32_t plateauTicks=16000000UL/42; } directProfile;
     float fullSpeed=60;
     static bool directMovePreparing(int phase) { return phase==DIRECT_PREPARING; }
 };
@@ -116,14 +120,27 @@ int main() {
         StepExecutor::stepIntervalTicks=10000;
         StepExecutor::stepsPerTimerCall=4;
         settle(DIRECT_PREPARED);
-        assert(StepExecutor::performDirectMove()==long((16000000UL/42)/2));
+        assert(StepExecutor::performDirectMove()==1234);
+        assert(advance==0 && irq);
         assert(StepExecutor::stepsPerTimerCall==4 && !pulses && ticks==27);
         assert(StepExecutor::stepIntervalTicks==10000);
-        assert(StepExecutor::guardedIntervalTicks==16000000UL/42);
+        assert(StepExecutor::guardedIntervalTicks==1234);
         assert(StepExecutor::performDirectMove()==123 && enabled==28 && pulses==1);
     }
+    // A scan consumes its already prepared fixed period and must never
+    // wake a driver. A lost settled-driver reference is denied.
+    for (bool ready : {false,true}) {
+        irq=false; enabled=directions=advance=pulses=ticks=0;
+        Printer::zReady=ready;
+        PrintLine::direct=PrintLine(); PrintLine::direct.task=DIRECT_PREPARED;
+        PrintLine::direct.flags=FLAG_SCAN_PATH|FLAG_GUARDED_STOP_MASK;
+        assert(StepExecutor::performDirectMove()==(ready?long((16000000UL/42)/2):1000));
+        assert(!enabled && !directions && !pulses);
+        assert(advance==unsigned(ready));
+        assert(PrintLine::direct.task==(ready?DIRECT_RUNNING:0));
+    }
     PrintLine::direct.task=DIRECT_PREPARING;
-    assert(StepExecutor::performDirectMove()==2000 && enabled==28 && pulses==1);
+    assert(StepExecutor::performDirectMove()==2000 && !enabled && !pulses);
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:

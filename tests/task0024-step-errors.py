@@ -38,10 +38,10 @@ assert first < executor.index("return startQueuedEnergy(*move);", first) < resum
 assert "stepErrors" not in executor[resume:executor.index("return performMove<FOR_QUEUE>(move);", resume)]
 assert "initializeQueuedPath" not in executor[resume:executor.index("return performMove<FOR_QUEUE>(move);", resume)]
 assert executor.count("initializeQueuedPath(*next);") == 1
-arm = executor[executor.index("uint32_t StepExecutor::startQueuedEnergy("):executor.index("// Share the actual elapsed-time")]
+arm = executor[executor.index("uint32_t StepExecutor::startQueuedEnergy("):executor.index("// Isolate completion from step scheduling.")]
 assert "stepErrors" not in arm
 init = executor.index("stepErrors[FOR_DIRECT].start(directPrimarySteps);")
-assert init < executor.index("return (guardedIntervalTicks >> 1);", init)
+assert init < executor.index("return guardedIntervalTicks >> 1;", init)
 assert init < executor.index("if (directionOwner !=", init)
 
 program = r'''

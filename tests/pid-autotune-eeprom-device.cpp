@@ -45,7 +45,7 @@ struct Device {
 Session<Device> session(){return Session<Device>(device,busy,configuredProfile());}
 }
 void seed(){
-    FactoryDefaults defaults(1.0f,5,true,false);
+    FactoryDefaults defaults(1.0f,5);
     Inspection state;
     auto s=session();
     assert(s.restore(defaults,state,true)==Result::Ok);
@@ -60,7 +60,7 @@ uint8_t save(uint32_t mask,void* context,bool(*provide)(void*,uint8_t,uint8_t*,u
     return uint8_t(session().save(mask,p));
 }
 uint8_t restore(Inspection& state,bool reset,bool fold){
-    FactoryDefaults defaults(1.0f,5,true,false);
+    FactoryDefaults defaults(1.0f,5);
     return uint8_t(session().restore(defaults,state,reset,fold));
 }
 uint8_t load(Inspection& state,void* context,bool(*consume)(void*,uint8_t,const uint8_t*,uint8_t,uint32_t)){
@@ -69,7 +69,7 @@ uint8_t load(Inspection& state,void* context,bool(*consume)(void*,uint8_t,const 
 }
 bool valid(uint8_t id,const uint8_t* data,uint8_t n){return validBlock(id,data,n);}
 void defaultGains(float* values){
-    FactoryDefaults defaults(1.0f,5,true,false);
+    FactoryDefaults defaults(1.0f,5);
     uint8_t data[MaxPayload];
     assert(defaults(Hotend0,data,length(Hotend0)));
     BlockDecoder d(Hotend0,data,length(Hotend0));

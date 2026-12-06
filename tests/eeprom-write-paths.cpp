@@ -8,8 +8,6 @@
 #include <cstring>
 #include <cmath>
 #include "MotionNumericDomain.h"
-#define DEFAULT_MANUAL_MM_X 0.1f
-#define DEFAULT_MANUAL_MM_Y 0.1f
 #define DEFAULT_MANUAL_MM_E 0.25f
 #define SCRIPT_RETRACT_MM 1.0f
 #define ACCELERATION_MIN_XY 100
@@ -88,11 +86,6 @@ namespace Printer {
         unsigned resets=0;
         void resetTracking(int32_t oneMM){assert(!masked && driveDisabled);start=oneMM;++resets;}
     } layers;
-    struct Manual {
-        uint16_t z=100,xy[2]={10,10};
-        uint16_t steps(int axis){assert(axis==Z_AXIS);return z;}
-        void setSteps(int axis,uint16_t value){assert(!masked && driveDisabled && axis<Z_AXIS);xy[axis]=value;}
-    } manualMotion;
     struct Offset { void refreshSteps(float){assert(!masked);} } zOffset;
     float steps[3],accel[3]={1500,1500,100};
     float stepsPerMm(int i){assert(i<3);return steps[i];}
@@ -184,7 +177,6 @@ static void setup() {
     Printer::accel[0]=Printer::accel[1]=1500;Printer::accel[2]=100;
     Printer::pause.parked[0]=0;Printer::pause.parked[1]=Printer::pause.parked[2]=100;
     Printer::layers.start=100;Printer::layers.resets=0;
-    Printer::manualMotion.z=100;Printer::manualMotion.xy[0]=Printer::manualMotion.xy[1]=10;
     Printer::printJob.busy=false; Printer::pause.allowed=true;
     Printer::blockAll=false; driveDisabled=panelExcluded=queued=direct=scanning=script=false;
     drainOk=true; drains=reports=0;
@@ -204,15 +196,14 @@ int main() {
     edit(UI_ACTION_MICROSTEPS_XY,1);
     assert(!masked && saves==1 && meshInvalidations==1 && savedMask==blockBit(Geometry) && Drv8711::modes[0]==6 && Drv8711::modes[1]==6);
     assert(Printer::steps[0]==200 && Printer::steps[1]==200);
-    assert(Printer::manualMotion.xy[0]==20 && Printer::manualMotion.xy[1]==20);
     edit(UI_ACTION_MICROSTEPS_XY,1); assert(saves==1 && meshInvalidations==1);
     // Mismatched pair: secondary already at target, primary still changes.
     Drv8711::modes[0]=4; Drv8711::modes[1]=5; Printer::steps[0]=100; Printer::steps[1]=200;
     edit(UI_ACTION_MICROSTEPS_XY,1);
     assert(Drv8711::modes[0]==5 && Drv8711::modes[1]==5);
     assert(Printer::steps[0]==200 && Printer::steps[1]==200);
-    // Z16, Z steps/mm and the manual jog survive adjacent XY edits.
-    assert(Drv8711::modes[2]==4 && Printer::steps[2]==100 && Printer::manualMotion.z==100);
+    // Z16, Z steps/mm survive adjacent XY edits.
+    assert(Drv8711::modes[2]==4 && Printer::steps[2]==100);
     assert(Printer::layers.start==100 && !Printer::layers.resets);
     assert(saves==2 && meshInvalidations==2 && savedMask==blockBit(Geometry));
     // E1 is a physical driver on one-tool configurations, not an Extruder object.

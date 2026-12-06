@@ -19,14 +19,10 @@
 #include "DecimalDigits.h"
 
 #ifndef FIRMWARE_URL
-#define FIRMWARE_URL "https://github.com/RF1000community/Repetier-Firmware"
+#define FIRMWARE_URL "https://github.com/Nibbels/Repetier-Firmware"
 #endif // FIRMWARE_URL
 
-#ifndef MACHINE_TYPE
-#define MACHINE_TYPE "Mendel"
-#endif
-
-FSTRINGVALUE(Com::tFirmware, "FIRMWARE_NAME:Repetier_" REPETIER_VERSION " COMPILED:" __DATE__ " FIRMWARE_URL:" FIRMWARE_URL " PROTOCOL_VERSION:1.0 MACHINE_TYPE:" MACHINE_TYPE " EXTRUDER_COUNT:" xstr(NUM_EXTRUDER) " REPETIER_PROTOCOL:3")
+FSTRINGVALUE(Com::tFirmware, "FIRMWARE_NAME:Repetier_" REPETIER_VERSION " COMPILED:" __DATE__ " FIRMWARE_URL:" FIRMWARE_URL " PROTOCOL_VERSION:1.0 MACHINE_TYPE:" UI_PRINTER_NAME " EXTRUDER_COUNT:" xstr(NUM_EXTRUDER) " REPETIER_PROTOCOL:3")
 
 FSTRINGVALUE(Com::tDebug, "Debug:")
 FSTRINGVALUE(Com::tOk, "ok")
@@ -196,7 +192,6 @@ FSTRINGVALUE(Com::tEPRFET3Mode, "24V X45/board fan default [0=off 1=on]")
 FSTRINGVALUE(Com::tEPRCaseLightsMode, "24V X19/case light default [0=off 1=on]")
 
 FSTRINGVALUE(Com::tEPRZERO_DIGIT_STATE, "Digit homing [1=on 2=off]")
-FSTRINGVALUE(Com::tEPRPrinterZ_STEP_SIZE, "Z-Button stepsize [Steps]")
 FSTRINGVALUE(Com::tEPRPrinterMOD_ZOS_SCAN_POINT_X, "Z-Offset-Scan X [col]")
 FSTRINGVALUE(Com::tEPRPrinterMOD_ZOS_SCAN_POINT_Y, "Z-Offset-Scan Y [row]")
 FSTRINGVALUE(Com::tEPRZScanStartLift, "Z-Scan start lift [mm]")
@@ -214,13 +209,9 @@ FSTRINGVALUE(Com::tEPRPrinter_STEPPER_Y, "Y motor current [2A=126]")
 FSTRINGVALUE(Com::tEPRPrinter_STEPPER_Z, "Z motor current [2A=126]")
 FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E0, "E0 motor current [2A=126]")
 #if NUM_EXTRUDER > 1
-FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E1, "E1 motor current [2A/126]")
+FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E1, "E1 motor current [2A=126]")
 #endif //NUM_EXTRUDER > 1
 
-FSTRINGVALUE(Com::tEPRPrinter_FAN_MODE, "Fan modulation [0=PWM 1=PDM]")
-FSTRINGVALUE(Com::tEPRPrinter_FAN_SPEED, "Fan PWM divisor [15.3Hz/x]")
-FSTRINGVALUE(Com::tEPRPrinter_FAN_PART_FAN_PWM_MIN, "Partfan 1% level [1..239]")
-FSTRINGVALUE(Com::tEPRPrinter_FAN_PART_FAN_PWM_MAX, "Partfan 99% level [16..254]")
 
 FSTRINGVALUE(Com::tHeaterDecoupledWarning, "One heater seems decoupled from thermistor - disabling all for safety!")
 

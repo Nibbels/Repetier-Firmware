@@ -94,16 +94,13 @@ void latchMotionFault() { assert(false && "production executor motion fault"); }
         else ++current->reversePulses;''')
     cpp = replace(cpp, '    static void applyCurrentSettings() {}',
         '    static void applyCurrentSettings() {}\n    static void assertEnable() { assert(false); }')
-    cpp = replace(cpp, '#include "direct-phase-firmware.inc"',
-                  '#include "direct-phase-firmware.inc"\n#define FOR_DIRECT 0\n#define FOR_QUEUE 1')
     cpp = replace(cpp, '    void setWaitForXLinesFilled(uint8_t depth) { warmupDepth = depth; }',
         '''    void setWaitForXLinesFilled(uint8_t depth) { warmupDepth = depth; }
     uint8_t getWaitForXLinesFilled() const { return warmupDepth; }
     bool isXPositiveMove() const { return isPositiveMoveOfAxis(X_AXIS); }
     bool isYPositiveMove() const { return isPositiveMoveOfAxis(Y_AXIS); }
     bool isZPositiveMove() const { return isPositiveMoveOfAxis(Z_AXIS); }
-''' + between(motion, '    static bool mechanicalRetreatActive()', '    static bool hasStoppableDirectMove()')
-        + between(motion, '    static bool directStopping(', '    static bool directRunningStoppable('))
+''' + between(motion, '    static bool mechanicalRetreatActive()', '    static bool hasStoppableDirectMove()'))
     cpp = replace(cpp, 'static bool hasLines() { return linesCount; }',
                   'static bool hasLines() { return primeMotionFixture ? primeQueueCount() : linesCount; }\n'
                   '    static bool hasActiveQueuedMove();')
@@ -127,16 +124,7 @@ void latchMotionFault() { assert(false && "production executor motion fault"); }
 bool fixtureQueueMoving = false;
 constexpr uint8_t stepperEnableDelayMs = 25;
 namespace Calibration { ScanSession scanSession; }
-namespace HAL {
-bool heaterLeaseFault();
-uint16_t integerSqrt(int32_t n) {
-    assert(n >= 0);
-    uint32_t r = uint32_t(std::sqrt(double(n)));
-    assert(uint64_t(r)*r <= uint32_t(n) && uint64_t(r+1)*(r+1) > uint32_t(n));
-    return uint16_t(r);
-}
-uint32_t CPUDivU2(uint16_t speed) { assert(speed); return F_CPU / speed; }
-}
+namespace HAL { bool heaterLeaseFault(); }
 ''')
     cpp = cpp.replace('StepExecutor::queueMoving', 'fixtureQueueMoving')
     # The physical keypad is the fixture. The debounced, nonrepeatable
@@ -197,10 +185,13 @@ int main(int argc, char** argv) {
     }''')
     # The common replay extracts just individual executor functions for its
     # lifecycle unit tests. Use the complete live executor in this binary.
-    # The other, unexecuted lifecycle helper still needs its E-slot entry.
+    # Keep the independent lifecycle fixture's E-slot entry; the two
+    # distance-kernel fragments must not duplicate the full executor.
     py = replace(py,
-        '        section(executor, "speed_t StepExecutor::nextStepSpeed(", "\\n// Isolate completion"),',
+        '        section(executor, "static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d);", "\\nstatic bool queuedBrakeRequested()"),',
         '        Path(tests / "prime-executor.inc").read_text(encoding="utf-8"),')
+    py = replace(py,
+        '        section(executor, "static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d) {", "\\nuint32_t StepExecutor::armQueuedEnergy("),', '')
     py = replace(py,
         '        section(executor, "inline void StepExecutor::updateAdvanceSteps(", "\\nvoid StepExecutor::stepSlowedZCompensation("),', '')
     py = replace(py,
@@ -229,7 +220,7 @@ int main(int argc, char** argv) {
     full_executor += '\n' + between(printer, 'void Printer::queueFloatCoordinates(', '} // queueFloatCoordinates').replace(
         'Printer::queueFloatCoordinates(', 'Printer::queueFloatCoordinatesActual(', 1) + '}\n'
     # Executor must follow the generated queue class, which it does at the
-    # original nextStepSpeed extraction position. Play uses RF action IDs
+    # unified distance-kernel extraction position. Play uses RF action IDs
     # emitted earlier by the common runner.
     start = py.index('        subprocess.run([*compile_replay, "-o", str(executable)], check=True)')
     end = py.index('\n\n\nif __name__', start)

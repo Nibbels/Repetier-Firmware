@@ -126,11 +126,6 @@ private:
         uint32_t accelerationPrim;
     };
 
-    // Guarded time-domain execution needs these lengths after planning.
-    struct GuardedRamp {
-        uint32_t accelSteps;
-        uint32_t decelSteps;
-    };
     // Common prepared fields read by Timer1.
     struct StepProfile {
         uint32_t fAcceleration; ///< Scaled acceleration for HAL::ComputeV.
@@ -144,13 +139,12 @@ private:
     static_assert(sizeof(StepProfile)==12, "Compact active step profile");
 #endif
 
-    // Queued moves retain lookahead. The direct owner publishes either
-    // the distance-domain limits or the fitted time-domain ramp lengths.
+    // Queued moves retain lookahead. Direct moves publish distance-domain
+    // limits; fixed-rate scans only publish the prepared plateau period.
     static_assert(sizeof(PreparedDirectProfile::Limits)<=sizeof(LookaheadData), "Direct profile must not enlarge queue slots");
     union {
         LookaheadData lookahead;
         PreparedDirectProfile::Limits directProfile;
-        GuardedRamp guardedRamp;
     };
     StepProfile stepProfile;
 
@@ -360,8 +354,9 @@ public:
     static void reserveDirectMove(bool stoppable) {
         direct.task = stoppable ? DIRECT_PREPARING_STOPPABLE : DIRECT_PREPARING;
     }
-    static void prepareDirectMove(const int32_t steps[4], bool stoppable, bool feedrateSource,
-                                  float explicitFeedrate = 0, GuardedStop guard = GuardedStop::Normal);
+    static void prepareDirectMove(const int32_t steps[4], bool stoppable, float explicitFeedrate = 0,
+                                  GuardedStop guard = GuardedStop::Normal,
+                                  bool panelJog = false);
     // Exclusive idle calibration request: absolute motor position, not
     // G-code coordinates. Executor owns every emitted pulse and its ledger.
     static int32_t guardedAxisPosition(uint8_t axis);

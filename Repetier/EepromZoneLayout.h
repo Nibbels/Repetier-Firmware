@@ -14,7 +14,7 @@ constexpr uint16_t End = 0x0C00; // exclusive
 constexpr uint8_t SlotSize = 32;
 constexpr uint8_t PayloadOffset = 3;
 constexpr uint8_t MaxPayload = 29;
-constexpr uint16_t Schema = 4; // pre-release: retire lifetime usage; slot 22 stays unowned
+constexpr uint16_t Schema = 5; // pre-release: one X24 carrier field; no migration
 enum Block : uint8_t {
     Admin = 0,
     Geometry = 1,
@@ -48,10 +48,10 @@ constexpr uint8_t blockOf(uint16_t pos) { return pos >= Base && pos < End ? uint
 
 inline uint8_t length(uint8_t id) {
 #ifdef __AVR__
-    static const uint8_t lengths[] PROGMEM = {0,29,24,8,26,5,29,29,20,20,19,1,8,4,7,12,6,7,6,4,4,8};
+    static const uint8_t lengths[] PROGMEM = {0,29,24,8,26,5,29,29,20,20,19,1,8,4,7,12,6,7,6,4,3,8};
     return id <= Last ? pgm_read_byte(lengths + id) : 0;
 #else
-    static const uint8_t lengths[] = {0,29,24,8,26,5,29,29,20,20,19,1,8,4,7,12,6,7,6,4,4,8};
+    static const uint8_t lengths[] = {0,29,24,8,26,5,29,29,20,20,19,1,8,4,7,12,6,7,6,4,3,8};
     return id <= Last ? lengths[id] : 0;
 #endif
 }
@@ -68,7 +68,7 @@ enum class Field : uint16_t {
     F_RF_MICRO_STEPS_X = 0x083B,
     F_RF_MICRO_STEPS_Y = 0x083C,
     ReservedGeometry = 0x083D, // padding before the public Z jog word
-    F_RF_MOD_Z_STEP_SIZE = 0x083E,
+    ReservedZJogSteps = 0x083E, // schema 4: retired word
     F_X_MAX_FEEDRATE = 0x0843,
     F_Y_MAX_FEEDRATE = 0x0847,
     F_Z_MAX_FEEDRATE = 0x084B,
@@ -149,21 +149,17 @@ enum class Field : uint16_t {
     F_RF_MOD_WOBBLE_FIX_AMPX = 0x0A24,
     F_RF_MOD_WOBBLE_FIX_AMPY1 = 0x0A26,
     F_RF_MOD_WOBBLE_FIX_AMPY2 = 0x0A28,
-    F_RF_MOVE_MODE_X = 0x0A43,
-    F_RF_MOVE_MODE_Y = 0x0A44,
-    F_RF_MOVE_MODE_Z = 0x0A45,
+    ReservedPanelModes = 0x0A43, // three retired mode bytes
     F_RF_Z_MODE = 0x0A46,
-    F_RF_MOVE_MODE_XY_KOSYS = 0x0A47,
-    F_RF_MOVE_POSITION_FEEDRATE = 0x0A48,
+    ReservedPanelOptions = 0x0A47, // two retired option bytes
     F_RF_CASE_LIGHT_MODE = 0x0A63,
     F_RF_FET1_MODE = 0x0A64,
     F_RF_FET2_MODE = 0x0A65,
     F_RF_FET3_MODE = 0x0A66,
     // 0x0A67..0x0A76: free former RGB payload. Remaining slots unchanged.
-    F_RF_FAN_MODE = 0x0A83,
-    F_RF_PART_FAN_SPEED = 0x0A84,
-    F_RF_PART_FAN_PWM_MIN = 0x0A85,
-    F_RF_PART_FAN_PWM_MAX = 0x0A86,
+    F_RF_PART_FAN_SPEED = 0x0A83, // 0 = PDM, otherwise PWM divider
+    F_RF_PART_FAN_PWM_MIN = 0x0A84,
+    F_RF_PART_FAN_PWM_MAX = 0x0A85,
     F_MAX_INACTIVE_TIME = 0x0AA3,
     F_STEPPER_INACTIVE_TIME = 0x0AA7,
     // 0x0AAB..0x0AAE: free former baud payload.
@@ -204,7 +200,6 @@ inline uint8_t fieldWidth(uint16_t pos) {
         widthEntry(Field::F_Z_LENGTH,4),
         widthEntry(Field::F_RF_MICRO_STEPS_X,1),
         widthEntry(Field::F_RF_MICRO_STEPS_Y,1),
-        widthEntry(Field::F_RF_MOD_Z_STEP_SIZE,2),
         widthEntry(Field::F_X_MAX_FEEDRATE,4),
         widthEntry(Field::F_Y_MAX_FEEDRATE,4),
         widthEntry(Field::F_Z_MAX_FEEDRATE,4),
@@ -283,17 +278,11 @@ inline uint8_t fieldWidth(uint16_t pos) {
         widthEntry(Field::F_RF_MOD_WOBBLE_FIX_AMPX,2),
         widthEntry(Field::F_RF_MOD_WOBBLE_FIX_AMPY1,2),
         widthEntry(Field::F_RF_MOD_WOBBLE_FIX_AMPY2,2),
-        widthEntry(Field::F_RF_MOVE_MODE_X,1),
-        widthEntry(Field::F_RF_MOVE_MODE_Y,1),
-        widthEntry(Field::F_RF_MOVE_MODE_Z,1),
         widthEntry(Field::F_RF_Z_MODE,1),
-        widthEntry(Field::F_RF_MOVE_MODE_XY_KOSYS,1),
-        widthEntry(Field::F_RF_MOVE_POSITION_FEEDRATE,1),
         widthEntry(Field::F_RF_CASE_LIGHT_MODE,1),
         widthEntry(Field::F_RF_FET1_MODE,1),
         widthEntry(Field::F_RF_FET2_MODE,1),
         widthEntry(Field::F_RF_FET3_MODE,1),
-        widthEntry(Field::F_RF_FAN_MODE,1),
         widthEntry(Field::F_RF_PART_FAN_SPEED,1),
         widthEntry(Field::F_RF_PART_FAN_PWM_MIN,1),
         widthEntry(Field::F_RF_PART_FAN_PWM_MAX,1),

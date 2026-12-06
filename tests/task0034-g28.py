@@ -20,7 +20,7 @@ selectTool=extruder[extruder.index("bool Extruder::selectExtruderById("):extrude
 header=(root/"Repetier/Extruder.h").read_text()
 toolOffsets=header[header.index("class ToolOffsets {"):header.index("class Extruder;")]
 printerHeader=(root/"Repetier/Printer.h").read_text()
-xyBits=printerHeader[printerHeader.index("#define PRINTER_FLAG3_X_HOMED"):printerHeader.index("#define KOSYS_GCODE")]
+xyBits="\n".join(line for line in printerHeader.splitlines() if line.startswith("#define PRINTER_FLAG3_"))
 xyState=printerHeader[printerHeader.index("    static constexpr uint8_t toolHomingShift"):printerHeader.index("    static float feedrate;")]
 permission=printerHeader[printerHeader.index("    static bool toolHomingRequired()"):printerHeader.index("    static INLINE void setMenuMode(")]
 rf=(root/"Repetier/RF.cpp").read_text()
@@ -34,6 +34,7 @@ prelude=r"""
 #include <cstdlib>
 #include <cstdio>
 #include <initializer_list>
+#include "Constants.h"
 #include "ManualMotion.h"
 #include "MotorWake.h"
 MotorWake motorWake;
@@ -49,6 +50,8 @@ static int faultAxis, moves[3], refs[3], offsetMoves, digits, reports, eResets;
 static bool contacts[3], homed[3], masked, panel, drain, zSafe, scan, scanAbort, settings;
 static int32_t motor[3], nominal[3];
 static bool mode,modeDuringDrain,scanAdmittedDuringWait,externalScan,stopDuringDigits;
+enum class MaintenanceHandoff { None, Released, Waited };
+static MaintenanceHandoff maintenanceHandoff;
 static int32_t targetCmp,appliedCmp,directZ,scanZ;
 bool isAnyScanRunning(){return scan||externalScan;}
 struct InterruptProtectedBlock {
@@ -58,6 +61,10 @@ struct InterruptProtectedBlock {
     ~InterruptProtectedBlock(){unprotect();}
 };
 struct UIDisplay {
+    void leaveMaintenanceForHost(){
+        assert(panel && !masked && maintenanceHandoff==MaintenanceHandoff::None);
+        maintenanceHandoff=MaintenanceHandoff::Released;
+    }
     void setStatusP(const char*){assert(!masked);}
     void refreshPage(){assert(!masked);}
     struct ScopedActionExclusion {
@@ -132,7 +139,11 @@ bool isAxisHomed(int a){return homed[a];}
 bool isZHomeSafe(){return zSafe;}
 bool areAxisHomed(){return homed[0]&&homed[1]&&homed[2];}
 void enableCMPnow();
-void disableCMPnow(){mode=false;targetCmp=0;}
+void servicePanelJog(){
+    assert(panel && !masked && maintenanceHandoff==MaintenanceHandoff::Waited);
+    maintenanceHandoff=MaintenanceHandoff::None;
+}
+void disableCMPnow(){assert(maintenanceHandoff==MaintenanceHandoff::None);mode=false;targetCmp=0;}
 int32_t directSteps(int a){return motor[a];}
 void setHomed(int x,int y,int z) {
     assert(!masked);
@@ -235,6 +246,7 @@ enum class MotionWait { AllOutputs };
 enum class PauseWait { Cancel, Resume };
 bool waitForMotion(MotionWait,PauseWait){
     assert(panel&&!masked);
+    if(maintenanceHandoff==MaintenanceHandoff::Released)maintenanceHandoff=MaintenanceHandoff::Waited;
     modeDuringDrain=mode;
     if(scanAdmittedDuringWait)externalScan=true;
     return drain;
@@ -391,7 +403,7 @@ int main(){
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"g28.cpp"
     exe=Path(d)/"g28"
-    (Path(d)/"permissions.inc").write_text(xyBits+xyState+permission)
+    (Path(d)/"permissions.inc").write_text(xyBits+"\n"+xyState+permission)
     (Path(d)/"tool-offsets.inc").write_text(toolOffsets)
     p.write_text(prelude+"\n"+admit+"\n#if NUM_EXTRUDER > 1\n"+toolMove+"\n#endif\n"+"\n"+selectTool+"\n"+enable+"\n"+axes+"\n"+homing
                  +"\nnamespace GCodeCommands {\n"+g28+"\n}\n"+main)

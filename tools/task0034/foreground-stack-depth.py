@@ -180,6 +180,32 @@ def mesh_boot_progress_site(ins, pc, owner):
 
 
 
+def short_sp_cleanup(ins, pc, reg):
+    """AVR-GCC outgoing argument cleanup: SP snapshot, ADIW, atomic writeback."""
+    if reg not in (24, 26, 30):
+        return None
+    low, high = f"r{reg}", f"r{reg + 1}"
+    expected = (("in", low+", 0x3d"), ("in", high+", 0x3e"), ("adiw", None),
+                ("in", "r0, 0x3f"), ("cli", ""), ("out", "0x3e, "+high),
+                ("out", "0x3f, r0"), ("out", "0x3d, "+low))
+    amount = None
+    for pos, (op, args) in enumerate(expected):
+        size, actual_op, actual_args = ins.get(pc-14+2*pos, (0, "", ""))
+        actual_args = actual_args.split(";")[0].strip()
+        if size != 2 or actual_op != op:
+            return None
+        if op == "adiw":
+            match = re.fullmatch(low+r", (0x[0-9a-fA-F]+|[0-9]+)", actual_args)
+            if not match:
+                return None
+            amount = int(match[1], 0)
+            if not 1 <= amount <= 63:
+                return None
+        elif actual_args != args:
+            return None
+    return amount
+
+
 def inventory(z,board,canonical=False,trace=None,split_lcd_row_tail=False):
     p=board+"/" if canonical else "host/experimental-avr/emergency/"+board+"/"
     s=z.read(p+"disassembly.txt").decode()
@@ -207,10 +233,12 @@ def inventory(z,board,canonical=False,trace=None,split_lcd_row_tail=False):
     pending=[main,boot];seen=set();local={};errors=set()
     edges=collections.defaultdict(dict)
     tail_transfers=set()
+    jump_entries, cleanup_interiors = set(), set()
     while pending:
         root=pending.pop()
         if root in seen:continue
         seen.add(root)
+        jump_entries.add(root)
         # depth includes three-byte return PC. Y is an affine offset from
         # entry SP, or unknown. ABI calls preserve Y; a compiler-generated
         # paired immediate adjustment is interpreted as a signed 16-bit delta.
@@ -219,6 +247,8 @@ def inventory(z,board,canonical=False,trace=None,split_lcd_row_tail=False):
         local_edges = collections.defaultdict(set) if trace is not None else None
         local_calls = {} if trace is not None else None
         def add(next_state):
+            if next_state[0] != n:
+                jump_entries.add(next_state[0])
             if local_edges is not None:
                 local_edges[state].add(next_state)
             todo.append(next_state)
@@ -263,12 +293,19 @@ def inventory(z,board,canonical=False,trace=None,split_lcd_row_tail=False):
                 reg=int(toks[1][1:]);lo=f"r{reg}";hi=f"r{reg+1}"
                 seq=[ins.get(pc-2*k,(0,"","")) for k in range(8,0,-1)]
                 ops=[i[1] for i in seq];args=[i[2].split(";")[0].strip() for i in seq]
-                if (ops!=["in","in","subi","sbci","in","cli","out","out"] or
+                short = short_sp_cleanup(ins,pc,reg)
+                if short is not None:
+                    # ADIW raises the stack pointer and consumes exactly these bytes.
+                    # Every reachable entry into the middle would bypass the snapshot.
+                    d -= short
+                    cleanup_interiors.update(range(pc-12,pc+2,2))
+                elif (ops!=["in","in","subi","sbci","in","cli","out","out"] or
                     args[:2]!=[lo+", 0x3d",hi+", 0x3e"] or
                     not args[2].startswith(lo+", ") or not args[3].startswith(hi+", ") or
                     args[4:]!=["r0, 0x3f","", "0x3e, "+hi,"0x3f, r0"]):
                     errors.add((name(root),hex(pc),"unknown SP pair",a));continue
-                d+=signed16(int(args[2].split(", ")[1],0)+256*int(args[3].split(", ")[1],0))
+                else:
+                    d+=signed16(int(args[2].split(", ")[1],0)+256*int(args[3].split(", ")[1],0))
             elif op=="sts" and re.match(r"0x00(?:5[dDeE]),",a):
                 errors.add((name(root),hex(pc),"direct SP store",a));continue
             elif toks and toks[0] in ("r28","r29") and op not in (
@@ -342,6 +379,8 @@ def inventory(z,board,canonical=False,trace=None,split_lcd_row_tail=False):
         if trace is not None:
             trace[root]={"entry":entry,"edges":local_edges,"calls":local_calls}
         local[root]=peak
+    for site in sorted(jump_entries & cleanup_interiors):
+        errors.add((physical_name(site), hex(site), "entry inside atomic SP cleanup"))
     result={"board":board,"tables":len(tables),"functions":len(seen),"edges":len(edges),
             "errors":sorted(errors),"main":hex(main), "explicitSystemRegisterSites": sorted(system_sites),
             "provenUnreachableWeakCalls":[hex(pc) for pc in sorted(weak_zero)],

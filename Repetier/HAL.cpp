@@ -23,6 +23,7 @@
 #include "StepExecutor.h"
 #include "MotionNumericDomain.h"
 #include "ExactEnergyRoot.h"
+#include "PartFanControl.h"
 
 // Non-release candidate. AVR CRT .init2 has initialized SP and r1.
 // Capture reset cause before disabling a watchdog inherited from reset.
@@ -377,176 +378,16 @@ uint16_t MotionNumericDomain::floorEnergyRoot(uint32_t energy) {
     return HAL::integerSqrt(static_cast<int32_t>(energy));
 }
 
-// Task0025 period tables: preserve the legacy interpolation exactly.
-namespace {
-static_assert(F_CPU == 16000000UL, "Period table encoding requires the RFx000 16 MHz clock");
-
-// The legacy interval used an exact division below 512 and linear interpolation
-// between integer quotients above it. All calculations here are compile-time.
-constexpr uint32_t interpolatedPeriod(uint32_t d, uint32_t width) {
-    return F_CPU / (d / width * width) -
-           ((F_CPU / (d / width * width) - F_CPU / (d / width * width + width))
-            * (d % width)) / width;
-}
-constexpr uint32_t legacyPeriod(uint32_t d) {
-    return d < 512 ? F_CPU / (d ? d : 1) :
-           interpolatedPeriod(d, d < 8192 ? 32 : 4096);
-}
-
-// On the three upper ranges the period decreases by at most one tick over
-// a block of 4, 8 or 16 divisors respectively. Pack the final (lower) period
-// in 12 bits and the number of leading entries one tick higher in 4 bits.
-// These are compile-time calculations, not an ISR search or interpolation.
-constexpr uint16_t leadingHigher(uint32_t start, uint32_t last) {
-    return legacyPeriod(start) == last ? 0 : 1 + leadingHigher(start + 1, last);
-}
-constexpr uint16_t packedPeriod(uint32_t start, uint32_t width) {
-    return static_cast<uint16_t>(legacyPeriod(start + width - 1) |
-           (leadingHigher(start, legacyPeriod(start + width - 1)) << 12));
-}
-constexpr uint32_t lowPeriod(uint32_t d) { return legacyPeriod(d); }
-constexpr uint16_t midPeriod(uint32_t d) { return static_cast<uint16_t>(legacyPeriod(d)); }
-constexpr uint16_t high4Period(uint32_t d) { return packedPeriod(d, 4); }
-constexpr uint16_t high8Period(uint32_t d) { return packedPeriod(d, 8); }
-constexpr uint16_t high16Period(uint32_t d) { return packedPeriod(d, 16); }
-
-// Expand regular compile-time table entries without a generated source dump.
-#define RF_PERIOD_1(F, B, S) F(B)
-#define RF_PERIOD_2(F, B, S) RF_PERIOD_1(F, B, S), RF_PERIOD_1(F, (B) + 1UL * (S), S)
-#define RF_PERIOD_4(F, B, S) RF_PERIOD_2(F, B, S), RF_PERIOD_2(F, (B) + 2UL * (S), S)
-#define RF_PERIOD_8(F, B, S) RF_PERIOD_4(F, B, S), RF_PERIOD_4(F, (B) + 4UL * (S), S)
-#define RF_PERIOD_16(F, B, S) RF_PERIOD_8(F, B, S), RF_PERIOD_8(F, (B) + 8UL * (S), S)
-#define RF_PERIOD_32(F, B, S) RF_PERIOD_16(F, B, S), RF_PERIOD_16(F, (B) + 16UL * (S), S)
-#define RF_PERIOD_64(F, B, S) RF_PERIOD_32(F, B, S), RF_PERIOD_32(F, (B) + 32UL * (S), S)
-#define RF_PERIOD_128(F, B, S) RF_PERIOD_64(F, B, S), RF_PERIOD_64(F, (B) + 64UL * (S), S)
-#define RF_PERIOD_256(F, B, S) RF_PERIOD_128(F, B, S), RF_PERIOD_128(F, (B) + 128UL * (S), S)
-#define RF_PERIOD_512(F, B, S) RF_PERIOD_256(F, B, S), RF_PERIOD_256(F, (B) + 256UL * (S), S)
-static const uint32_t lowPeriods[512] PROGMEM = {
-    RF_PERIOD_512(lowPeriod, 0UL, 1UL),
-};
-
-static const uint16_t midPeriods[7680] PROGMEM = {
-    RF_PERIOD_512(midPeriod, 512UL, 1UL),
-    RF_PERIOD_512(midPeriod, 1024UL, 1UL),
-    RF_PERIOD_512(midPeriod, 1536UL, 1UL),
-    RF_PERIOD_512(midPeriod, 2048UL, 1UL),
-    RF_PERIOD_512(midPeriod, 2560UL, 1UL),
-    RF_PERIOD_512(midPeriod, 3072UL, 1UL),
-    RF_PERIOD_512(midPeriod, 3584UL, 1UL),
-    RF_PERIOD_512(midPeriod, 4096UL, 1UL),
-    RF_PERIOD_512(midPeriod, 4608UL, 1UL),
-    RF_PERIOD_512(midPeriod, 5120UL, 1UL),
-    RF_PERIOD_512(midPeriod, 5632UL, 1UL),
-    RF_PERIOD_512(midPeriod, 6144UL, 1UL),
-    RF_PERIOD_512(midPeriod, 6656UL, 1UL),
-    RF_PERIOD_512(midPeriod, 7168UL, 1UL),
-    RF_PERIOD_512(midPeriod, 7680UL, 1UL),
-};
-
-static const uint16_t high4Periods[1024] PROGMEM = {
-    RF_PERIOD_512(high4Period, 8192UL, 4UL),
-    RF_PERIOD_512(high4Period, 10240UL, 4UL),
-};
-
-static const uint16_t high8Periods[512] PROGMEM = {
-    RF_PERIOD_512(high8Period, 12288UL, 8UL),
-};
-
-static const uint16_t high16Periods[3072] PROGMEM = {
-    RF_PERIOD_512(high16Period, 16384UL, 16UL),
-    RF_PERIOD_512(high16Period, 24576UL, 16UL),
-    RF_PERIOD_512(high16Period, 32768UL, 16UL),
-    RF_PERIOD_512(high16Period, 40960UL, 16UL),
-    RF_PERIOD_512(high16Period, 49152UL, 16UL),
-    RF_PERIOD_512(high16Period, 57344UL, 16UL),
-};
-
-#undef RF_PERIOD_512
-#undef RF_PERIOD_256
-#undef RF_PERIOD_128
-#undef RF_PERIOD_64
-#undef RF_PERIOD_32
-#undef RF_PERIOD_16
-#undef RF_PERIOD_8
-#undef RF_PERIOD_4
-#undef RF_PERIOD_2
-#undef RF_PERIOD_1
-
-// AVR-GCC -Os expands the 16-bit shift by four into a loop. Exchange
-// nibbles explicitly; seven instructions, independent of the divisor.
-inline uint16_t periodIndex16(uint16_t divisor) {
-#if defined(__AVR__)
-    uint8_t upperLow;
-    __asm__ volatile(
-        "swap %A[value] \n\t"
-        "swap %B[value] \n\t"
-        "andi %A[value],0x0f \n\t"
-        "mov %[tmp],%B[value] \n\t"
-        "andi %[tmp],0xf0 \n\t"
-        "or %A[value],%[tmp] \n\t"
-        "andi %B[value],0x0f"
-        : [value] "+d"(divisor), [tmp] "=&d"(upperLow)
-        :
-        : "cc");
-    return divisor;
-#else
-    return divisor >> 4;
-#endif
-}
-
-// AVR-GCC emits a counted loop for >> 3 at -Os. Six straight-line
-// single-cycle shifts are faster and have no cyclic CFG component.
-inline uint16_t periodIndex8(uint16_t divisor) {
-#if defined(__AVR__)
-    __asm__ volatile(
-        "lsr %B[value] \n\t"
-        "ror %A[value] \n\t"
-        "lsr %B[value] \n\t"
-        "ror %A[value] \n\t"
-        "lsr %B[value] \n\t"
-        "ror %A[value]"
-        : [value] "+r"(divisor)
-        :
-        : "cc");
-    return divisor;
-#else
-    return divisor >> 3;
-#endif
-}
-
-inline uint16_t unpackPeriod(uint16_t packed, uint8_t offset) {
-    const uint8_t threshold = packed >> 12;
-    uint16_t period = packed & 0x0fffU;
-#if defined(__AVR__)
-    // Add the comparison carry directly: fixed cost, no conditional branch.
-    __asm__ volatile(
-        "cp %[offset],%[threshold] \n\t"
-        "adc %A[period],__zero_reg__ \n\t"
-        "adc %B[period],__zero_reg__"
-        : [period] "+&r"(period)
-        : [offset] "r"(offset), [threshold] "r"(threshold)
-        : "cc");
-#else
-    period += offset < threshold;
-#endif
-    return period;
-}
-} // namespace
-
-// Convert step frequency into the prepared timer interval. Positive rates
-// 1..9 use their real reciprocal; zero retains a finite one-step/s legacy
-// ramp fallback, not permission to move during a stop. The tables
-// live in program memory; no SRAM, variable-length division or interpolation.
+// Fixed-rate scan preparation only. Preserve the former Task0025 table
+// values exactly, without 26 KiB of lookup data or a per-pulse division.
+// This runs in the foreground before publishing the scan slot.
 int32_t HAL::CPUDivU2(unsigned int divisor) {
-    if (divisor >= 16384)
-        return unpackPeriod(pgm_read_word(&high16Periods[periodIndex16(divisor) - 1024]), divisor & 15);
-    if (divisor >= 12288)
-        return unpackPeriod(pgm_read_word(&high8Periods[periodIndex8(divisor) - 1536]), divisor & 7);
-    if (divisor >= 8192)
-        return unpackPeriod(pgm_read_word(&high4Periods[(divisor >> 2) - 2048]), divisor & 3);
-    if (divisor >= 512)
-        return pgm_read_word(&midPeriods[divisor - 512]);
-    return pgm_read_dword(&lowPeriods[divisor]);
+    if (divisor < 512) return F_CPU / (divisor ? divisor : 1);
+    const uint32_t width = divisor < 8192 ? 32 : 4096;
+    const uint32_t base = uint32_t(divisor) / width * width;
+    const uint32_t a = F_CPU / base;
+    const uint32_t b = F_CPU / (base + width);
+    return a - (a - b) * (divisor - base) / width;
 } // CPUDivU2
 
 void HAL::setupTimer() {
@@ -909,10 +750,12 @@ ISR(TIMER1_COMPA_vect) {
         return;
     }
     uint32_t remaining = stepperWait;
-    // A long queue-candidate wait may be interrupted at a service-only
-    // compare. No physical slot is consumed; a resumed queue re-arms.
+    // A service-only compare may discard an unconsumed stationary
+    // queue arm, or a cancelled direct arm before its first slot.
+    // The existing normal dispatch retires the stopped direct request;
+    // neither a moving direct boundary nor a fixed-rate scan is shortened.
     if (remaining && (Printer::printJob.stopBraking() || PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance()) &&
-        StepExecutor::suspendQueuedEnergy()) {
+        (StepExecutor::suspendQueuedEnergy() || StepExecutor::stoppedBeforeFirstDirectSlot())) {
         remaining=0;
         stepperWait=0;
     }
@@ -943,6 +786,14 @@ ISR(TIMER1_COMPA_vect) {
 
     uint32_t delay = 3000U;
     if (remaining) {
+        // A CMP continuation is still between motion transactions. Give
+        // pending E/PWM/overflow/RX vectors bounded admission opportunities
+        // before the correction, too: an earlier E-only gate can otherwise
+        // leave a nearly full receive FIFO waiting through the Z transaction.
+        // Timer1 is self-masked, its temporary TOP is committed, and the
+        // final CLI precedes all correction work. Each RETI needs a resumed
+        // instruction before another vector may be admitted.
+        asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");
         // A CMP subevent must never consume the nominal slot.
         StepExecutor::serviceCorrectionBetweenSlots();
         // CMP has finished its pulse and committed the position/clock.
@@ -993,9 +844,8 @@ constexpr uint8_t heaterPwmStep = 2;
 constexpr uint8_t heaterPwmMask = 0xFE;
 constexpr uint8_t coolerPwmStep = 1;
 constexpr uint8_t coolerPwmMask = 0xFF;
-constexpr uint8_t partFanPwmStep = 1;
-constexpr uint8_t partFanPwmMask = 0xFF;
-static_assert(PART_FAN_DEFAULT_PWM_SPEED_DIVISOR > 0, "Part fan divisor must be positive");
+static_assert(PartFanControl::validCarrier(PART_FAN_DEFAULT_PWM_SPEED_DIVISOR), "Part fan carrier");
+static_assert(PartFanControl::validRange(PART_FAN_PWM_MIN, PART_FAN_PWM_MAX), "Part fan range");
 
 /**
 * PART FAN CONFIGURATION
@@ -1006,9 +856,9 @@ volatile uint8_t requestedDuty[NUM_EXTRUDER + 3];
 constexpr uint8_t boardFanChannel = NUM_EXTRUDER + 1;
 constexpr uint8_t partFanChannel = NUM_EXTRUDER + 2;
 uint8_t requestedFanSpeed = 0;
-volatile uint8_t fanKickstart = 0;
-volatile uint8_t fanMode = PART_FAN_MODE_PWM;
-volatile uint8_t fanDivisor = PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
+volatile uint16_t fanKickstart = 0;
+volatile uint8_t fanDivisor = PART_FAN_DEFAULT_PWM_SPEED_DIVISOR; // 0 = PDM
+volatile uint8_t fanPhase = 0, fanDividerTicks = 0;
 uint8_t fanMaxDuty = PART_FAN_PWM_MAX;
 uint8_t fanMinDuty = PART_FAN_PWM_MIN;
 // Non-release candidate: /256, 16us/tick, nominal 200ms lease.
@@ -1265,53 +1115,41 @@ void HAL::setHeaterDuty(uint8_t channel, uint8_t duty
 void HAL::setBoardFan(bool enabled) { requestedDuty[boardFanChannel] = enabled ? 255 : 0; }
 uint8_t HAL::partFanSpeed() { return requestedFanSpeed; }
 uint8_t HAL::partFanDivisor() { return fanDivisor; }
-uint8_t HAL::partFanMode() { return fanMode; }
 uint8_t HAL::partFanMinDuty() { return fanMinDuty; }
 uint8_t HAL::partFanMaxDuty() { return fanMaxDuty; }
 
 static uint8_t scaledPartFanDuty(uint8_t speed) {
-    if (speed == 0 || speed == 255)
-        return speed;
-    return long(speed) * (fanMaxDuty - fanMinDuty) / 255 + fanMinDuty;
+    return PartFanControl::scale(speed, fanMinDuty, fanMaxDuty);
 }
 
 void HAL::setPartFanDutyRange(uint8_t minimum, uint8_t maximum) {
+    // The settings owner validates both endpoints before publication.
     fanMinDuty = minimum;
     fanMaxDuty = maximum;
     requestedDuty[partFanChannel] = scaledPartFanDuty(requestedFanSpeed);
 }
 
 void HAL::setPartFanDivisor(uint8_t divisor) {
-    // Single foreground writer, ISR byte reader: no read/modify/write.
-    // Normalize before the one atomic volatile uint8_t publication.
-    if (!divisor)
-        divisor = 1;
-    fanDivisor = divisor <= PART_FAN_MODE_MAX ? divisor : PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
-}
-
-void HAL::setPartFanMode(uint8_t mode) {
-    fanMode = mode ? PART_FAN_MODE_PDM : PART_FAN_MODE_PWM;
+    if (fanDivisor == divisor) return;
+    // The ISR interprets the phase byte differently in PWM and PDM.
+    InterruptProtectedBlock lock;
+    fanPhase = fanDividerTicks = 0;
+    fanDivisor = divisor;
 }
 
 void HAL::setPartFanSpeed(uint8_t speed) {
+    const bool starting = !requestedFanSpeed && speed;
     requestedFanSpeed = speed;
     const uint8_t duty = scaledPartFanDuty(speed);
+    // Coherent publication of the demand, 16-bit start countdown and phase.
     InterruptProtectedBlock lock;
-    if (!speed)
-        fanKickstart = 0;
-    else if (!fanKickstart && duty > requestedDuty[partFanChannel] && speed < PART_FAN_KICKSTART_THRESHOLD)
-        fanKickstart = PART_FAN_KICKSTART_TIME_BOOST / 10;
+    if (starting || !speed) {
+        fanPhase = fanDividerTicks = 0;
+        fanKickstart = starting ? PartFanControl::KickTicks : 0;
+    }
     requestedDuty[partFanChannel] = duty;
 }
 
-
-#define pulseDensityModulate(pin, density, error, invert) \
-    { \
-        uint8_t carry; \
-        carry = error + (invert ? 255 - density : density); \
-        WRITE(pin, (carry < error)); \
-        error = carry; \
-    }
 /**
 This timer is called 3906 times per second. It is used to update pwm values for heater and some other frequent jobs.
 */
@@ -1321,9 +1159,7 @@ ISR(PWM_TIMER_VECTOR) {
     expirePendingHeaterLease();
     static uint8_t pwm_count_heater = 0;
     static uint8_t pwm_count_cooler = 0;
-    static uint8_t pwm_count_part_fan = 0;
-
-    static uint8_t pwm_pos_set[NUM_EXTRUDER + 3];
+    static uint8_t pwm_pos_set[NUM_EXTRUDER + 2];
     PWM_OCR += 64;
 
     // Move the legacy nominal 16ms compensation/WDI event away from WDT.
@@ -1404,31 +1240,25 @@ ISR(PWM_TIMER_VECTOR) {
     /**
     PART FAN SPEED CONTROL
     */
-    if (fanMode == PART_FAN_MODE_PDM) {
-        pulseDensityModulate(FAN_PIN, (fanKickstart ? 255 : requestedDuty[partFanChannel]), pwm_pos_set[partFanChannel], false);
+    const uint8_t fanDuty = requestedDuty[partFanChannel];
+    if (!fanDuty) {
+        WRITE(FAN_PIN, LOW); // stop wins even during a start pulse
+    } else if (fanKickstart) {
+        // At the last start tick, prepare the OFF portion of the first
+        // ordinary PWM period (PDM starts with an empty accumulator).
+        if (--fanKickstart == 0) fanPhase = fanDivisor ? fanDuty : 0;
+        WRITE(FAN_PIN, HIGH);
+    } else if (fanDuty == 255) {
+        WRITE(FAN_PIN, HIGH);
+    } else if (!fanDivisor) {
+        const uint8_t previous = fanPhase;
+        fanPhase = uint8_t(previous + fanDuty);
+        WRITE(FAN_PIN, fanPhase < previous);
+    } else if (!fanDividerTicks) {
+        fanDividerTicks = fanDivisor - 1;
+        WRITE(FAN_PIN, fanPhase++ < fanDuty);
     } else {
-        // divide part fan 15.3Hz PWM by factor:
-        static int counterSpeed15_3Div = 0;
-        if (++counterSpeed15_3Div >= fanDivisor) {
-            counterSpeed15_3Div = 0;
-            const uint8_t duty = requestedDuty[partFanChannel];
-
-            if (pwm_count_part_fan == 0) {
-                // count = 0 -> AN, wenn Powerlevel über Minimum
-                // Je nach PWM-Mask zählen nur obere bits!
-                // Je nach PWM-Mask (z.b. 1111 11xx b) gibts spezielle PWM-Steps (z.b. 4 = 100 b) welche den counter nur innerhalb PWM-Mask hochzählen.
-                pwm_pos_set[partFanChannel] = duty & partFanPwmMask;
-                if (pwm_pos_set[partFanChannel] > 0)
-                    WRITE(FAN_PIN, 1); //AN
-            }
-            // count = powerlevel, aber nicht powerlevel == max. -> AUS
-            const uint8_t powerlevel = fanKickstart ? 255 : pwm_pos_set[partFanChannel];
-            // A stop can arrive after this frame's falling edge has passed.
-            if (!duty || (powerlevel == pwm_count_part_fan && powerlevel != partFanPwmMask))
-                WRITE(FAN_PIN, 0); //AUS
-
-            pwm_count_part_fan += partFanPwmStep;
-        }
+        --fanDividerTicks;
     }
     /**
     END PART FAN SPEED CONTROL
@@ -1452,10 +1282,6 @@ ISR(PWM_TIMER_VECTOR) {
         counter10Periodical = 0;
         scanTick = true;
 
-        // Hier her versetzt, um 10ms einstell-auflösung zu erhalten. Darum /10 statt bisher /100 beim Init in setFanSpeed().
-        // Fan anfangs auf high zum anlaufen, aber das muss beendet werden:
-        if (fanKickstart)
-            fanKickstart--;
     }
 
     serviceTemperatureAdc();

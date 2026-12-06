@@ -78,11 +78,6 @@
 #define SENSIBLE_PRESSURE_MAX_OFFSET        180
 #define SENSIBLE_PRESSURE_INTERVAL          50
 
-/**
- * XYZ_POSITION_BUTTON_DIRECTION = -1 : This fits to you if you want more intuitivity when choosing the Up-Down-Buttons within "Menu:Position->X-/Y-/Z-Position".
- * XYZ_POSITION_BUTTON_DIRECTION = 1 : This fits more if you want to stick to standard coordinates direction.
- */
-#define XYZ_POSITION_BUTTON_DIRECTION       1                                                   // 1 = on, 0 = off
 
 // ##########################################################################################
 // ##   Common extruder configuration
@@ -315,22 +310,10 @@ Overridden if EEPROM activated. */
 #define BED_DECOUPLE_TEST_PERIOD                   12000
 
 // ##########################################################################################
-// ##   configuration of the manual steps
+// ##   Manual extrusion
 // ##########################################################################################
 
-/** \brief Configuration of the manual steps */
-// (Jeder dieser Werte*steps/mm der Achse muss in unsigned short passen)
-#define DEFAULT_MANUAL_MM_X                    0.1f                            // [mm]
-#define DEFAULT_MANUAL_MM_Y                    0.1f                            // [mm]
-#define DEFAULT_MANUAL_MM_Z                    0.01f                           // [mm] -> Wert im Menü->Position->Z-Steps: xxx um!
-#define DEFAULT_MANUAL_MM_E                    0.25f                           // [mm]
-
-// Das hier drunter sind einigermaßen sinnvolle Stepsizes, wenn man Microsteps = 32 eingestellt hat, bei 16 verdoppeln sich die Zahlenwerte in mm.
-//Siehe: https://github.com/RF1000community/Repetier-Firmware/issues/4
-// Dieser statische Ansatz wird evtl. mal umgebaut. Man könnte auch eine Funktion schreiben, die sinnvolle Einstellwerte automatisch anhand Microsteps und Mikrometertabelle sucht.
-#define NUM_ACCEPTABLE_STEP_SIZE_TABLE    7
-// (Jeder dieser Werte muss in unsigned short passen)
-#define ACCEPTABLE_STEP_SIZE_TABLE { 5,13,26,51,64,128,256 }
+#define DEFAULT_MANUAL_MM_E                    0.25f // mm per panel E step
 
 // ###############################################################################
 // ##   Values for menu settings
@@ -362,7 +345,6 @@ Overridden if EEPROM activated. */
 #define UI_SET_MAX_HEATED_BED_TEMP          160
 #define UI_SET_MIN_EXTRUDER_TEMP            70
 #define UI_SET_MAX_EXTRUDER_TEMP            270
-#define UI_SET_EXTRUDER_FEEDRATE            1.5f                                                 // [mm/sec]
 
 #define SPEED_MIN_MILLIS                    300
 #define SPEED_MAX_MILLIS                    50
@@ -485,10 +467,5 @@ we use blocks of 2 kByte size for the structure of our EEPROM
 /** \brief Define the on temperature and the off delay for the fan */
 #define CASE_FAN_ON_TEMPERATURE             50                                                  // [°C]
 #define CASE_FAN_OFF_DELAY                  60000                                               // [ms]
-
-/** \brief Defines the default behavior of the Position X/Y/Z menus */
-#define DEFAULT_MOVE_MODE_X                 MOVE_MODE_SINGLE_STEPS
-#define DEFAULT_MOVE_MODE_Y                 MOVE_MODE_SINGLE_STEPS
-#define DEFAULT_MOVE_MODE_Z                 MOVE_MODE_SINGLE_STEPS
 
 #endif // CONFIGURATION_H

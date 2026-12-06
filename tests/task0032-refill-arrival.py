@@ -46,20 +46,41 @@ UNIT = 1 << 23
 # Queue admission rejects a blocked tool origin before staging any ordinary
 # geometry. Homing-specific modes control only that guard and the endstop flag.
 # Accepted ordinary moves preserve the same nominal and queued E stores.
-# The prime-only float helper checks a foreground Skip after its free-slot
-# wait; the ordinary G-code queue admission and the physical step owners are
-# unchanged. Removing raw Play polling does not add a nominal E store.
+# A referenced host queue admission checks homing after its last foreground
+# wait. The panel prepares and brakes its independent direct slot. Its rise
+# term changes only armDirectStep; it cannot change the queued period,
+# nominal base stores, or E geometry of an already admitted manifest. The
+# jog reference changes the conversion of a later coordinate request before
+# admission. An already committed manifest still fixes all integer endpoints.
+# The jerk/guarded energy integration removes the derived jerk increase
+# and direct-only safe-speed floor. These can change future admitted
+# profiles, not the fixed geometry/vMax envelope of an admitted manifest.
+# Direct and scan use prepared limits; the removed GuardedRamp union
+# alternative never owned queued data. Queued X/Y/Z/E paths use Normal
+# guard, no guarded-axis branch, and retain nominal phase publication.
+# Z stepPath's new retry has guardedPeriod=0 for queued moves. The shared
+# exact reciprocal (see energy-period-exact.py, all 65536 denominators)
+# preserves ceil(32000000/d), including the queued rest-period helper.
+# No assumption about ISR execution time or the new physical clock gates.
 # These source digests do not certify final-image timing.
+# Direct-wait cancellation adds only a direct-owner admission predicate,
+# outside ordinary queued planner/refill work. No queue publication,
+# parser, lookahead or stationary queued arm rule is altered.
+# M360 only reports three existing capabilities/limits; its three
+# changed lines do not admit or modify geometry, rates, or E publications.
+# Prime-only float admission now checks the accepted foreground Skip
+# after its free-slot wait; the ordinary G-code queue admission and
+# nominal physical E publications are unchanged. Raw Play polling is gone.
 PINS = {
-    'Repetier/Printer.cpp': 'bef709d04c4f6481ab7bdd42a91ca725725cbdb5d1ddf05a11640d2a3e379a0f',
-    'Repetier/ZMotion.cpp': '8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe',
-    'Repetier/Motion.h': '4221b16b4bfedf38fd1ce2dd3e11bb4767ba38d70decf430cad230b899cd0f1b',
+    'Repetier/Printer.cpp': 'ca9bf28cda8b06b525652ca44ded280a979e2f36f6d35e41fcc01a6d9381be73',
+    'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
+    'Repetier/Motion.h': 'db680bdeaeaf0a0d477f031d199ecd21edb49eb9246fc37e19ec32c408b83684',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
-    'Repetier/Motion.cpp': 'c6a0c6e8c715463009dfa19dfae296a7eec8c048b571dac110957a38385ee07b',
-    'Repetier/MotionPlanner.cpp': '0790cbeedadfb5490e69d53e4166b9f4eb13efbbf3fb1d010121f46247124533',
+    'Repetier/Motion.cpp': 'aca5d4dcaa4665d3743ea944b335950bdd765a84669f368975209d835b96334a',
+    'Repetier/MotionPlanner.cpp': '85091aa1d3b41c377d3144e7fb68fe051d38382146ec653db8e11e595b5442b5',
     'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
-    'Repetier/StepExecutor.cpp': '6d52828f026eeb5ee0a1706a3f03c49e57844def9512252ddc5a552a5d3d205e',
-    'Repetier/StepExecutor.h': 'aa1fa510ee25356a8b913a6883e21718823443bd14d58a1cc7555686f264438d',
+    'Repetier/StepExecutor.cpp': '6314da8fef3cd5b6a2bd64c772e45d3401548ad7a5813ba8e20b63e608fcb4ce',
+    'Repetier/StepExecutor.h': '70ba2017bd8f1e32feda3204c55849c130fa4fc22fa8b3f0be4ae305c2feb302',
     'Repetier/PreparedQueuedProfile.h': '99f2f917c29922d2b922fd2d2fefff5199cbc868d3baaf3545b25b29dde98f0b',
     'Repetier/ExtrusionCompensation.h': '6c4eca6eb0c8350ed7065e5ee14661c1dac0c8062671cdcea632ebfc9b40f11c',
 }

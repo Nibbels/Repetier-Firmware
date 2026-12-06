@@ -25,6 +25,7 @@
 class Commands {
 public:
     static void commandLoop();
+    static bool panelJogEntryAllowed();
     static void checkForPeriodicalActions(enum FirmwareState state = NotBusy);
     static bool serviceTemperatureTick();
     static void serviceStrainGauge();
@@ -35,8 +36,6 @@ public:
     static void printCurrentPosition();
     static void printTemperatures(bool showRaw = false);
     static void setFanSpeed(uint8_t speed); /// Set fan speed 0..255
-    static void adjustFanFrequency(uint8_t speed_mode);
-    static void adjustFanMode(uint8_t output_mode = 0);
     static void changeFeedrateMultiply(int factorInPercent);
     static void changeFlowrateMultiply(int32_t percent);
     static void emergencyStop();

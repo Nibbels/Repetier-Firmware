@@ -11,6 +11,7 @@ def extract(file,start,end):
     return s[a:s.index(end,a)]
 
 motion=extract("GCodeMotion.cpp","void dwellMilliseconds(","void homeAxes(")
+motors=extract("Printer.h","    static void disableAllSteppersNow() {","} // disableAllSteppersNow") + "}"
 bed=extract("HeatBedScan.cpp","void HeatBedScan::abort()","void HeatBedScan::discard()")
 offset=extract("ZOffsetScan.cpp","void ZOffsetScan::abort() {","} // namespace")
 prelude=r"""
@@ -18,15 +19,19 @@ prelude=r"""
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
+#include "Constants.h"
 #include "ManualMotion.h"
 #define PSTR(x) x
 #define UI_TEXT_DO_MHIER_BED_SCAN "ZOS"
+#define UI_STATUS_UPD(status) ((void)0)
 using millis_t=uint32_t;
 enum {Processing,Paused};
 static bool locked,retreatOnlyFlag,retreatFails;
 static uint32_t now;
 static unsigned visits,injectAt,disabled,enabled,discards,finished,reloads,scheduled;
 static unsigned moveCalls,homeCalls,queueCalls;
+static bool jogInvalidated;
+static unsigned disabledAxisMask;
 static const char ui_text_heat_bed_scan[]="HBS";
 namespace Com {
 const char tscanHeatBed[]="HBS";
@@ -47,13 +52,16 @@ namespace Printer {
 struct Job{bool emergencyLocked()const{return locked;} bool isIdle()const{return !locked;}}printJob;
 struct Idle{void schedule(uint32_t){assert(!locked);++scheduled;}}idleStatus;
 bool debugInfo(){return true;}
-void disableXStepper(){assert(!locked);++disabled;}
-void disableYStepper(){assert(!locked);++disabled;}
-void disableZStepper(){assert(!locked);++disabled;}
+void invalidatePanelJog(){assert(!locked);jogInvalidated=true;}
+bool areAllSteppersDisabled(){return disabled!=0;}
+void lockMovement(){assert(!locked&&jogInvalidated);}
+void disableXStepper(){assert(!locked&&jogInvalidated);disabledAxisMask|=1;}
+void disableYStepper(){assert(!locked&&jogInvalidated);disabledAxisMask|=2;}
+void disableZStepper(){assert(!locked&&jogInvalidated);disabledAxisMask|=4;}
+void markAllSteppersDisabled(){assert(disabledAxisMask==7);}
 void enableXStepper(){assert(!locked);++enabled;}
 void enableYStepper(){assert(!locked);++enabled;}
 void enableZStepper(){assert(!locked);++enabled;}
-void disableAllSteppersNow(){assert(!locked);++disabled;}
 int stepsPerMm(int){return 128;}
 float axisHomingFeedrate(int){return 5;}
 bool homeAxis(bool,bool,bool){
@@ -68,6 +76,7 @@ bool queueRelativeMMCoordinates(int,int,int,int,float,bool,QueueMoveMode){
 }
 }
 namespace Extruder{
+void disableAllExtruders(){assert(!locked&&jogInvalidated&&disabledAxisMask==7);++disabled;}
 void setHeatedBedTemperature(int){assert(false);}
 void setTemperatureForAllExtruders(int){assert(false);}
 }
@@ -118,6 +127,7 @@ static void reset(unsigned injection,bool retreat=false,uint32_t clock=0){
     injectAt=injection;
     visits=disabled=enabled=discards=finished=reloads=scheduled=0;
     moveCalls=homeCalls=queueCalls=0;
+    jogInvalidated=false;disabledAxisMask=0;
 }
 int main(){
     GCode c;
@@ -148,7 +158,7 @@ int main(){
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"unwind.cpp"
     exe=Path(d)/"unwind"
-    p.write_text(prelude+"\n"+motion+"\n"+bed+"\n"+offset+"\n"+main)
+    p.write_text(prelude+"\nnamespace Printer {\n"+motors+"\n}\n"+motion+"\n"+bed+"\n"+offset+"\n"+main)
     for flags in ([],):
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
                         *flags,"-I",str(root/"Repetier"),str(p),"-o",str(exe)],check=True)

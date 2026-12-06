@@ -1,6 +1,66 @@
 # M3912 — first model move functional evidence (2026-12-05)
 
-## Current continuation (2026-12-06)
+## Current continuation (2026-12-06) — qualified handover
+
+- Goal achieved on pinned candidate: ordinary M3912 queued motion, single accepted Play path, controlled pause/park/return, retained prime queue, E ledger, receive/ACK/FIFO, and complete hosted exact-image gates.
+- Exact qualified PR HEAD `098892772a20d4b1b16535af3649d67b412a4068`, base `0afc391aa42777429463150e60e5a7ded05bd1a3`, tested merge `26fc623fe24dfd0ea85253181d2bec1d972be295`. All three [Canonical #1998](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47582048601), [Native #434](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47582048593), [Supplemental #954](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47582048653) completed SUCCESS. Downloaded exact artifact and independently verified digest/summary below.
+- New target `e2ee9b51815cfd42c149c4192590a3845c83d50c` is #135 documentation only. All non-doc root entries identical to 0afc391a. Both tested merge and documentation target have UTC date 2026-12-05; a future merge may change `SOURCE_DATE_EPOCH` / __DATE__. Prepared docs-only synchronization and evidence; no unqualified production change.
+- Next: Task0032 serializes integration with #138/#140/#142 and qualifies actual pushed merge. #138 and #140 share files; if either integrates first, reconcile latest target and rerun affected exact-image checks. No independent main push or hardware release by this worker. No remaining functional obligation on the pinned candidate. Conservative foreground-stack diagnostic is not final stack proof.
+
+## Extended exact-image qualification (Canonical #1998)
+
+[Candidate artifact 15960136409](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47582048601/artifacts/15960136409), SHA256 `2f067bbac4329d1a69acd13ff45b5817d72cc28562c652fb091ff4e85a76598d`; [qualified base #1995 artifact 15959887143](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47581550990/artifacts/15959887143), SHA256 `d94a1d399f3e028bdcc4f5d79285720dff8ea64cbbb8968506616e11f6e3eada`. Both downloaded digests match GitHub metadata; both summary failures arrays empty. Candidate summary reports exact tested merge above.
+
+### Functional results
+
+| Measure | Complete | Play | Full-queue pause/return then Play | One-slot pause/return then Play |
+|---|---:|---:|---:|---:|
+| Prime requests | 402 | 81 | 81 | 81 |
+| Prime-end motor XY | 19360,5200 | 5792,4160 | 5792,4160 | 5792,4160 |
+| First model XY signed steps | -6560,+4560 | +7008,+5600 | +7008,+5600 | +7008,+5600 |
+| Final motor XY | 12800,9760 | 12800,9760 | 12800,9760 | 12800,9760 |
+| Prime base/delivered/pending | 2968/2968/0 | 594/601/-7 | 594/601/-7 | 594/601/-7 |
+| Model E forward/reverse | 293/10 | 292/16 | 292/16 | 292/16 |
+| Model E adjusted net | 283 | 283 | 283 | 283 |
+| T0 pulses | 0 | 0 | 0 | 0 |
+
+Full queue: 24 slots at pause and brake stop; requested (3079,4032,448), stopped and returned (3109,4033,448), retained active remainder 12. Low queue: one slot at both points; requested (4054,4078,448), stopped and returned (4084,4079,448), active remainder 12. Both park +1120,+1280,+640 and unretract 56. Both generate eight additional prime segments with Resume held, then skip on fresh Play at 81 requests. FULL skip occurred inside admission wait; LOW outside. No extra publication, no XY0/0 detour. The linked-to-source motion host fixture has ideal compare delivery, not AVR wall-time proof. Separate real serial receiver and outer command-loop tests (declared blocking prime frame) both PROCESSING and PAUSED: ACK N2 before M3912 returns, full command FIFO holds N3, dispatch 1/2/3, no reentrant dispatch. Retain the completion QueueAndZ barrier for live DigitFlow, ECMP and first-layer/modal/E transfer.
+
+### Reset regression — linked RF2000v2
+
+The independent prefix sample is counter 236 at cycle 47895. On both cancel/retain hypotheses: unchanged OCR 236 (distance 0) or 237 (distance 1), mask enable 47903, counter 236, pending 1 and full cooldown 5 ticks. Due 47904 or 47968 respectively; first service starts 48055, pending 2, no pulse. First wake consumes the full cooldown; minimum observed rising-edge gap 605 cycles >= calibrated 320. 15 signed publications, 4 pulses, 11 remaining, no retargets. Both distance pairs pass and reproduce the old equality witness without changing Timer0 code. Four boards completed all linked debt boundary/retry cases and subsequent joint-chain window gate.
+
+### Exact resources and diagnostics
+
+Relative to actual qualified Dual-Pause base 0afc391a (not earlier PID-only base):
+
+| Board | Flash before → after (B) | Global SRAM (B, unchanged) | Phase-restricted PWM body cycles before → after | Conditional free bytes before → after |
+|---|---:|---:|---:|---:|
+| RF1000 | 246374 → 246368 | 5462 | 1344 → 1275 | 1163 → 1097 |
+| RF2000 | 253350 → 253350 | 5432 | 1595 → 1544 | 1122 → 1055 |
+| RF2000v2 | 253350 → 253352 | 5550 | 1595 → 1544 | 1004 → 937 |
+| RF2000-X44 | 249000 → 249012 | 5445 | 1444 → 1379 | 1117 → 1048 |
+
+PWM key event surcharge 262→193 cycles on all boards. These are linked conditional CFG bounds, not hardware measurements. Foreground diagnostic +66 B on all four, not measured stack; conditional free includes IRQ envelopes and unreviewed foreground exclusions. No final release-stack claim. No hardware run or authorization.
+
+Candidate ELF SHA256:
+- RF1000: `900b5f3be3b0b2fe655e8ebfa78017bd37c34e3548ac8630f48c55f73a2e7e04`
+- RF2000: `53ee10508017be2fffa648ab9aace3429402b76826a9335e7401ec6f508b3abb`
+- RF2000v2: `750a2cc3992def3face69fa14f5e6a981eee614cab494978ef60645013a5bce2`
+- RF2000-X44: `5d46766cf273745a6ee61a860962b79bb9b5ccbff40ff4020048cc42d928f68f`
+
+Artifact member SHA256:
+- `summary.json`: `96861b42ffa304d905e7838edcf78692f604c61c6f5786b63173322d96a23ef4`
+- `host/start-line-motion.txt`: `72c1776c7fcd6a5c9f9a57f8e7bc2598719d942203d9b81fe2220dd0ab2aba6f`
+- `host/serial-protocol.txt`: `8f22c8835f9427c90becdf30534db6ac968a8695fbc044cf2b115232fa8654fc`
+- `task0032/linked-advance-debt.json`: `0ca6a7dd59768e5715c10ff10ebdb8dd55b54cc8f90d0d829157513eba9722a4`
+- `task0032/irq-cpu.json`: `216db0d314a1e7b9d9023fedea5108f017afd9f3bff2b0fb710351f8afdf3faa`
+- `a73-linked.json`: `bb18abda4c71a0364175449c3eaabdf3f5f560e9cece4431df07220ce2c28889`
+- `task0032/joint-chain-window.json`: `68fc20f6d579dd361108e0154c6ab6cbfc73b0f1b247e3deb0535f83b884486f`
+
+## Previous continuation and failure history
+
+### Previous continuation (2026-12-06)
 
 - Extended M3912 goal: qualify central Play, normal pause/park/return, retained prime queue, E ledger, serial ACK/FIFO and all exact-image gates.
 - Last complete original proof: `536c4cbf` / `90008d9a`, [Canonical 47571348088](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47571348088). Extended functional tests, four AVR builds, native/pair and supplemental passed at `c93a21cb` / `7fe9ed0b9e467c2c58c0e18666dc75a1918f9fc2`; A73 and IRQ ledger now pass. [Canonical #1992 / artifact](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47578788814/artifacts/15957844299), SHA256 `9d529538cf229e606b6f5ee4e04e993c4ea867d6adbafbe5b57fabe48907a64d`.

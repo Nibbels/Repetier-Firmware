@@ -166,7 +166,7 @@ static void sessionReplay(FactoryDefaults& defaults) {
     // Construct an old CRC-correct geometry with resolution too small
     // for the full advertised acceleration range. Repair only Geometry;
     // a previously saved independent preference survives.
-    const Patch preference=Patch::byte(Field::F_RF_MOVE_MODE_Z,MOVE_MODE_1_MM);
+    const Patch preference=Patch::byte(Field::F_RF_Z_MODE,Z_VALUE_MODE_Z_MIN);
     assert(session.patch(&preference,1)==Result::Ok);
     {
         ReadyByteIO<BusyDevice> io(dev);
@@ -187,12 +187,12 @@ static void sessionReplay(FactoryDefaults& defaults) {
     {
         uint8_t panel[MaxPayload];uint32_t alerts=0;
         assert(session.read(Panel,panel,length(Panel),alerts)==Result::Ok);
-        assert(BlockDecoder(Panel,panel,length(Panel)).u8(Field::F_RF_MOVE_MODE_Z)==MOVE_MODE_1_MM);
+        assert(BlockDecoder(Panel,panel,length(Panel)).u8(Field::F_RF_Z_MODE)==Z_VALUE_MODE_Z_MIN);
     }
     // Restore exact factory preference for the existing replay below.
     uint8_t panelDefault[MaxPayload];assert(defaults(Panel,panelDefault,length(Panel)));
-    const Patch resetPreference=Patch::byte(Field::F_RF_MOVE_MODE_Z,
-        BlockDecoder(Panel,panelDefault,length(Panel)).u8(Field::F_RF_MOVE_MODE_Z));
+    const Patch resetPreference=Patch::byte(Field::F_RF_Z_MODE,
+        BlockDecoder(Panel,panelDefault,length(Panel)).u8(Field::F_RF_Z_MODE));
     assert(session.patch(&resetPreference,1)==Result::Ok);
     writes=dev.programs;
 #if NUM_EXTRUDER > 1
@@ -227,36 +227,37 @@ static void sessionReplay(FactoryDefaults& defaults) {
 #endif
     struct Edit {
         FactoryDefaults& base;
-        uint8_t mode;
+        uint16_t threshold;
         bool operator()(uint8_t id,uint8_t* data,uint8_t n) {
-            if(!base(id,data,n) || id!=Panel)return false;
-            data[0]=mode;return true;
+            if(!base(id,data,n) || id!=SenseOffset)return false;
+            BlockEncoder(id,data,n).u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS,threshold);
+            return true;
         }
-    } edit{defaults,0};
-    assert(session.save(blockBit(Panel),edit)==Result::Invalid && dev.programs==writes);
-    edit.mode=MOVE_MODE_1_MM;
-    assert(session.save(blockBit(Panel),edit)==Result::Ok && dev.programs>writes);
-    // A field edit starts from the committed payload, not from defaults or
-    // unrelated live settings. Keep the previously saved X move mode.
-    const Patch patches[]={Patch::byte(Field::F_RF_MOVE_MODE_Z,MOVE_MODE_1_MM),
+    } edit{defaults,65535};
+    assert(session.save(blockBit(SenseOffset),edit)==Result::Invalid && dev.programs==writes);
+    edit.threshold=500;
+    assert(session.save(blockBit(SenseOffset),edit)==Result::Ok && dev.programs>writes);
+    // A field edit starts from the committed payload, including unrelated
+    // live settings in the same block and the active Z display preference.
+    const Patch patches[]={Patch::byte(Field::F_RF_Z_MODE,Z_VALUE_MODE_Z_MIN),
                            Patch::word(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX,120)};
     assert(session.patch(patches,2)==Result::Ok);
     auto patched=[&](uint8_t id,const uint8_t* data,uint8_t n,uint32_t){
         BlockDecoder d(id,data,n);
-        if(id==Panel) {
-            assert(d.u8(Field::F_RF_MOVE_MODE_X)==MOVE_MODE_1_MM);
-            assert(d.u8(Field::F_RF_MOVE_MODE_Z)==MOVE_MODE_1_MM);
+        if(id==Panel) assert(d.u8(Field::F_RF_Z_MODE)==Z_VALUE_MODE_Z_MIN);
+        if(id==SenseOffset) {
+            assert(d.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS)==500);
+            assert(d.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX)==120);
         }
-        if(id==SenseOffset) assert(d.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX)==120);
         return true;
     };
     assert(session.load(patched,state)==Result::Ok);
     writes=dev.programs;
     assert(session.patch(patches,2)==Result::Ok && dev.programs==writes);
-    const Patch wrong[]={Patch::word(Field::F_RF_MOVE_MODE_Z,1)};
+    const Patch wrong[]={Patch::word(Field::F_RF_Z_MODE,1)};
     const Patch duplicate[]={patches[0],patches[0]};
     const Patch bed[]={Patch::byte(Field::F_NEW_BED_EMERGENCY_C,120)};
-    const Patch bad[]={Patch::byte(Field::F_RF_MOVE_MODE_Z,0)};
+    const Patch bad[]={Patch::byte(Field::F_RF_Z_MODE,0)};
     assert(session.patch(wrong,1)==Result::Invalid);
     assert(session.patch(duplicate,2)==Result::Invalid);
     assert(session.patch(bed,1)==Result::Invalid);
@@ -413,7 +414,8 @@ static void sessionReplay(FactoryDefaults& defaults) {
 }
 // Byte-exact baseline captured from the pre-compaction factory provider,
 // including all constant blocks and varying runtime-provided defaults.
-// The fixed-Z schema pin changes only the former Z mode byte at 0x083D to zero.
+// Retired jog bytes are independently checked and reconstructed for the oracle.
+// Schema 5 has one X24 carrier byte; compare against the pinned X24 factory image.
 static void factoryImageReplay() {
     uint32_t digest=2166136261UL;
     unsigned bytes=0;
@@ -421,13 +423,32 @@ static void factoryImageReplay() {
         for(unsigned idx:{0u,5u})
             for(bool xy:{false,true})
                 for(bool fr:{false,true}) {
-                    FactoryDefaults defaults(lift,idx,xy,fr);
+                    FactoryDefaults defaults(lift,idx);
                     for(uint8_t id=1;id<=Last;++id) {
                         uint8_t guard[MaxPayload+2];
                         for(auto& b:guard)b=0xa7;
                         const uint8_t n=length(id);
                         assert(defaults(id,guard+1,n));
                         assert(guard[0]==0xa7 && guard[n+1]==0xa7);
+                        // Compare the surviving bytes to the pinned pre-jog image.
+                        // A new image writes zero in every retired slot. Old images
+                        // carrying each historical preference must still validate.
+                        uint8_t* const payload=guard+1;
+                        if(id==Geometry) {
+                            const unsigned at=address(Field::ReservedZJogSteps) - address(Geometry) - PayloadOffset;
+                            assert(!payload[at] && !payload[at+1]);
+                            const uint16_t oldZJog=uint16_t(lroundf(ZAXIS_STEPS_PER_MM*0.01f));
+                            payload[at]=uint8_t(oldZJog);
+                            payload[at+1]=uint8_t(oldZJog>>8);
+                            assert(validBlock(id,payload,n));
+                        }
+                        if(id==Panel) {
+                            assert(n==6 && !payload[0] && !payload[1] && !payload[2]
+                                   && !payload[4] && !payload[5]);
+                            payload[0]=payload[1]=payload[2]=1;
+                            payload[4]=xy;payload[5]=fr;
+                            assert(validBlock(id,payload,n));
+                        }
                         for(uint8_t i=1;i<=n;++i) {
                             digest=(digest^guard[i])*16777619UL;
                             ++bytes;
@@ -440,13 +461,13 @@ static void factoryImageReplay() {
                 }
     uint32_t expected=0;
     switch(configuredProfile()) {
-    case 0x0d10:expected=0xd0c88a91UL;break;
-    case 0x0e20:expected=0x16404a89UL;break;
-    case 0x0f20:expected=0x3f8982e9UL;break;
-    case 0x0e11:expected=0xa8dfdf39UL;break;
+    case 0x0d10:expected=0xfc281a3dUL;break;
+    case 0x0e20:expected=0x15d67d55UL;break;
+    case 0x0f20:expected=0x90eba785UL;break;
+    case 0x0e11:expected=0x54c331adUL;break;
     default:assert(false);
     }
-    assert(bytes==6624 && digest==expected);
+    assert(bytes==6600 && digest==expected);
     printf("Factory payload baseline: %u bytes match; PASS\n",bytes);
 }
 template<class T,class L,class H> static unsigned compareIntegerRange(int first,int last,L lo,H hi,bool (*range)(T,T,T)) {
@@ -468,7 +489,7 @@ static void integerRangeReplay() {
     const uint8_t maxima[]=MOTOR_CURRENT_MAX;
     for(auto m:maxima)n+=compareIntegerRange<uint8_t>(0,255,MOTOR_CURRENT_MIN,m,rangeU8);
     n+=compareIntegerRange<uint8_t>(0,255,1,2,rangeU8);
-    n+=compareIntegerRange<uint8_t>(0,255,MOVE_MODE_SINGLE_STEPS,MOVE_MODE_SINGLE_MOVE,rangeU8);
+    n+=compareIntegerRange<uint8_t>(0,255,1,5,rangeU8);
     n+=compareIntegerRange<uint8_t>(0,255,1,3,rangeU8);
     n+=compareIntegerRange<uint8_t>(0,255,1,7,rangeU8);
     assert(n==199168);
@@ -518,7 +539,7 @@ int main(){
     codecReplay();
     factoryImageReplay();
     integerRangeReplay();
-    FactoryDefaults defaults(1.0f,5,true,false);
+    FactoryDefaults defaults(1.0f,5);
     sessionReplay(defaults);
     menuRuntimeReplay(defaults);
     Memory io;Storage<Memory> store(io,configuredProfile());
@@ -540,7 +561,7 @@ int main(){
     BlockDecoder geom(Geometry,block,length(Geometry));
     assert(geom.f32(Field::F_XAXIS_STEPS_PER_MM)==float(XAXIS_STEPS_PER_MM));
     assert(geom.f32(Field::F_Z_LENGTH)==float(Z_MAX_LENGTH));
-    assert(geom.u16(Field::F_RF_MOD_Z_STEP_SIZE)==uint16_t(lroundf(ZAXIS_STEPS_PER_MM*DEFAULT_MANUAL_MM_Z)));
+    assert(geom.u16(Field::ReservedZJogSteps)==0);
     assert(geom.good());
     assert(store.readBlock(Hotend0,block,length(Hotend0)));
     BlockDecoder h0(Hotend0,block,length(Hotend0));
@@ -646,9 +667,14 @@ int main(){
     rejected(Pressure,Field::F_RF_EMERGENCYPAUSEDIGITSMIN,32767,4);
     rejected(Scan,Field::F_RF_MOD_ZOS_SCAN_POINT_Y,255,1);
     rejected(Wobble,Field::F_RF_MOD_WOBBLE_FIX_AMPX,1000,2);
-    rejected(Panel,Field::F_RF_MOVE_MODE_Z,0,1);
+    rejected(Panel,Field::F_RF_Z_MODE,0,1);
     rejected(Lighting,Field::F_RF_CASE_LIGHT_MODE,2,1);
-    rejected(PartFan,Field::F_RF_PART_FAN_PWM_MIN,254,1);
+    rejected(PartFan,Field::F_RF_PART_FAN_PWM_MIN,255,1);
+    rejected(PartFan,Field::F_RF_PART_FAN_PWM_MIN,0,1);
+    rejected(PartFan,Field::F_RF_PART_FAN_SPEED,4,1);
+    rejected(PartFan,Field::F_RF_PART_FAN_SPEED,5,1);
+    rejected(PartFan,Field::F_RF_PART_FAN_SPEED,6,1);
+    rejected(PartFan,Field::F_RF_PART_FAN_SPEED,8,1);
     rejected(System,Field::F_MAX_INACTIVE_TIME,0x80000000UL,4);
     assert(validPreheat(100,true)); // a preference, not heater permission
     // Store can contain a CRC-correct but semantically invalid payload.

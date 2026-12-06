@@ -1,3 +1,4 @@
+#include "Constants.h"
 #include "ManualMotion.h"
 #include "ScanSettings.h"
 #include "ScanRandom.h"
@@ -26,9 +27,9 @@ template<class T>
 T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, minimum), maximum); }
 
 int heatBedScanXStartMm = 15; // The settings replay also exercises a grid starting at X=0.
-constexpr int heatBedScanYStartMm = 30, heatBedScanXEndMm = 5, heatBedScanYEndMm = 5, zOffsetScanRetryDelayMs = 1000;
+constexpr int heatBedScanYStartMm = 30, heatBedScanXEndMm = 5, heatBedScanYEndMm = 5;
+constexpr millis_t expectedZOffsetScanRetryDelayMs = 1000;
 constexpr uint8_t defaultZOffsetScanIndex = 5;
-constexpr int zOffsetScanContactPressureDelta = 33, zOffsetScanRetryPressureDelta = 30;
 #define PSTR(text) text
 ScanDriftPlant drift;
 #define UI_STATUS(text) drift.status(text)
@@ -222,7 +223,7 @@ bool moveZ(long steps) {
         if (injectDisconnection)
             Printer::strainGauge.disconnected = true;
     } else if (!returningToZero && injectNoise && steps == scanSettings.fastRetreatSteps) {
-        assert(HAL::now - lastUnstableAt >= zOffsetScanRetryDelayMs);
+        assert(HAL::now - lastUnstableAt >= expectedZOffsetScanRetryDelayMs);
         ++positiveRetryRetreats;
     }
     if (budgetPhysical && steps > 0 && Printer::zMotion.scanSteps() < -1600) {

@@ -286,20 +286,13 @@ during homing operation. The homing speed is divided by the value. 1 = same spee
 // ##   Part Fan configuration
 // ##########################################################################################
 
-/** \brief Part Fan:                                  1 = 15.3Hz,  2 = 7.62Hz, 3 = 5.1Hz, 4 = 3.82Hz,  5 = 3.06Hz,  6 = 2.55Hz, 7 = 2.1Hz */
+/** Part fan PWM divider: 1, 2, 3 or 7; 0 = PDM. */
 #define PART_FAN_DEFAULT_PWM_SPEED_DIVISOR 1
 /** \brief the following values can be used in order to fine-tune the operating range of the cooler: */
-#define PART_FAN_PWM_MIN 1   // 1 ... 254 equals 1 ... 99 %
-#define PART_FAN_PWM_MAX 254 // 1 ... 254 equals 1 ... 99 %
+#define PART_FAN_PWM_MIN 1   // raw duty at the smallest positive demand
+#define PART_FAN_PWM_MAX 255 // raw duty at 100% demand
 
-/** Some fans won't start for low values, but would run if started with higher power at the beginning.
-This defines the full power duration before returning to set value. Time is in milliseconds
-Only values which are a factor of 10ms or 0==OFF will work precisely */
-#define PART_FAN_KICKSTART_THRESHOLD 128   // 0 ... 255 equals 0 ... 100 % (unscaled!)
-#define PART_FAN_KICKSTART_TIME_BOOST 100  // [ms]
 
-/** \brief use PDM instead of PWM for part fan */
-// --> set EEPROM value or change mode in printers menu
 
 // ##########################################################################################
 // ##   configuration of the speed vs. cpu usage

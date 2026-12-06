@@ -22,6 +22,30 @@
 #include "DiagnosticHistory.h"
 #include "ScanProbe.h"
 
+// A host command retains its FIFO slot for the full execution, including
+// nested heater, queue and homing waits that also service the panel.
+bool Commands::panelJogEntryAllowed() {
+    return !GCodeInput::flashScriptActive() &&
+           (Printer::pause.isSettled() || !GCodeInput::peekCurrentCommand());
+}
+
+static bool deferHostForPanel(GCode* code) {
+    const bool pauseOwner = Printer::pause.blocksCalibration();
+    if (!pauseOwner && !uid.maintenanceOpen() && !Printer::panelJogActive())
+        return false;
+    // These reports are immediate and read-only. Never pass a blocked
+    // command in the FIFO to reach a report behind it.
+    if (!code->hasG() && code->hasM() &&
+        (code->M == 105 || code->M == 114 || code->M == 115))
+        return false;
+    // A paused print retains its FIFO through return. An idle panel extrusion
+    // releases its foreground owner after the final physical E pulse.
+    if (pauseOwner)
+        return true;
+    if (uid.maintenanceOpen())
+        uid.leaveMaintenanceForHost();
+    return Printer::panelJogActive();
+}
 
 static bool serviceTransportFailure() {
     GCodeInput::serviceTransportTx();
@@ -57,6 +81,10 @@ void Commands::commandLoop() {
     }
     GCode* code = GCodeInput::peekCurrentCommand();
     if (code) {
+        if (!blocked && deferHostForPanel(code)) {
+            Commands::checkForPeriodicalActions(Printer::pause.isPaused() ? Paused : Processing);
+            return;
+        }
         if (!blocked)
             Commands::executeGCode(code);
         GCodeInput::popCurrentCommand();
@@ -127,6 +155,8 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
     if(serviceTransportFailure()){serviceThermalEmergency();return;}
 
     const bool scanTickDue = HAL::takeScanTick();
+    if (Printer::panelJogActive())
+        Printer::servicePanelJog();
 
     if (HAL::takeCompensationTick()) {
         if (!HAL::temperatureTickPending()) {
@@ -309,19 +339,10 @@ void Commands::setFanSpeed(uint8_t speed) {
     if (HAL::partFanSpeed() == speed)
         return;
 
-    Printer::setMenuMode(MENU_MODE_FAN_RUNNING, speed > 0);
+    // Publish before a potentially delayed serial report.
+    HAL::setPartFanSpeed(speed);
     // Repetier-Host rounds a reported value of 1 down to zero percent.
     Com::printFLN(Com::tFanspeed, speed == 1 ? 2 : speed);
-    HAL::setPartFanSpeed(speed);
-}
-
-void Commands::adjustFanFrequency(uint8_t speed_divisor = PART_FAN_DEFAULT_PWM_SPEED_DIVISOR) {
-    HAL::setPartFanDivisor(speed_divisor);
-}
-
-void Commands::adjustFanMode(uint8_t output_mode) {
-    HAL::setPartFanMode(output_mode);
-    Printer::setMenuMode(MENU_MODE_FAN_MODE_PDM, HAL::partFanMode() == PART_FAN_MODE_PDM);
 }
 
 void Commands::emergencyStop() {

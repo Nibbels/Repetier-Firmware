@@ -49,7 +49,8 @@ public:
         activeAxes_ = (correctX << X_AXIS) | (correctY << Y_AXIS);
     }
 
-    float applyToTarget(uint8_t axis, float nominalMM, float directMM, double limitMM) {
+    float applyToTarget(uint8_t axis, float nominalMM, float directMM, double limitMM,
+                        bool* clipped = nullptr) {
         if (!activeAxes_)
             return nominalMM;
 
@@ -58,6 +59,7 @@ public:
             target = limitMM - directMM;
             // Reuse the correction actually applied at the limit on E-only moves.
             offsetMM_[axis] = target - nominalMM;
+            if (clipped) *clipped = true;
         }
         return target;
     }

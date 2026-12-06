@@ -1,0 +1,910 @@
+{
+  "sha": "796f19e9dd886362008e91c0a786f40d0950eee5",
+  "arduino_core_required": "1.8.6",
+  "fqbn": "arduino:avr:mega:cpu=atmega2560",
+  "targets": {
+    "RF1000": {
+      "sections": {
+        ".data": 720,
+        ".text": 219678,
+        ".bss": 4739,
+        ".noinit": 5,
+        ".comment": 17,
+        ".note.gnu.avr.deviceinfo": 64,
+        ".debug_aranges": 1608,
+        ".debug_info": 604597,
+        ".debug_abbrev": 47716,
+        ".debug_line": 131146,
+        ".debug_frame": 24696,
+        ".debug_str": 122019,
+        ".debug_loc": 281719,
+        ".debug_ranges": 35456
+      },
+      "flash_bytes": 220398,
+      "global_sram_bytes": 5464,
+      "sram_remaining_before_stack_bytes": 2728,
+      "largest_sram_symbols": [
+        {
+          "name": "PrintLine::queue",
+          "bytes": 1661,
+          "address": 8392589
+        },
+        {
+          "name": "_ZN12_GLOBAL__N_111workingMeshE.lto_priv.570",
+          "bytes": 1307,
+          "address": 8391164
+        },
+        {
+          "name": "Calibration::scanPressure",
+          "bytes": 330,
+          "address": 8390815
+        },
+        {
+          "name": "_ZN12_GLOBAL__N_112commandQueueE.lto_priv.681",
+          "bytes": 175,
+          "address": 8394250
+        },
+        {
+          "name": "Printer::strainGauge",
+          "bytes": 144,
+          "address": 8389239
+        },
+        {
+          "name": "UsbSerial::rx_",
+          "bytes": 130,
+          "address": 8390058
+        },
+        {
+          "name": "uid",
+          "bytes": 118,
+          "address": 8392471
+        },
+        {
+          "name": "_ZN12_GLOBAL__N_15frameE.lto_priv.679",
+          "bytes": 101,
+          "address": 8390336
+        },
+        {
+          "name": "extruder",
+          "bytes": 100,
+          "address": 8389691
+        },
+        {
+          "name": "_ZN16ThermalEmergency12_GLOBAL__N_16ledgerE.lto_priv.572",
+          "bytes": 78,
+          "address": 8390645
+        },
+        {
+          "name": "heatedBedController",
+          "bytes": 71,
+          "address": 8389446
+        },
+        {
+          "name": "PrintLine::direct",
+          "bytes": 69,
+          "address": 8394507
+        },
+        {
+          "name": "UsbSerial::tx_",
+          "bytes": 66,
+          "address": 8390190
+        },
+        {
+          "name": "_ZL12scanSettings.lto_priv.577",
+          "bytes": 55,
+          "address": 8389158
+        },
+        {
+          "name": "Calibration::scanProbe",
+          "bytes": 46,
+          "address": 8390769
+        },
+        {
+          "name": "Printer::moveTarget",
+          "bytes": 44,
+          "address": 8390474
+        },
+        {
+          "name": "Printer::zMotion",
+          "bytes": 43,
+          "address": 8389517
+        },
+        {
+          "name": "Printer::pause",
+          "bytes": 40,
+          "address": 8390579
+        },
+        {
+          "name": "Printer::xyMotion",
+          "bytes": 36,
+          "address": 8394471
+        },
+        {
+          "name": "StepExecutor::stepErrors",
+          "bytes": 32,
+          "address": 8390266
+        }
+      ],
+      "elf_sha256": "7f97766ad50b6fa13a54be4cf5ac3722233d6c877dd724fc70c148849bdb3f4f",
+      "map_sha256": "f4e43c31e45aabdcedd9efc2f609833a9d8b8904fa5923c403139f148db02bed",
+      "image_sha256": {
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "Repetier.ino.hex": "3ee2eb54181984ee17ee21cd17e5752d7825d39425576c7a225acdb68a7ad728",
+        "Repetier.ino.with_bootloader.bin": "1a39fc57ac7a8846511fec25609e0094e5feec1b0300e624c878c18f4117d82f",
+        "Repetier.ino.with_bootloader.hex": "fffe4bf554cb41e4525522d60e98da6acccf09ba470fbd0f5cb0c4d88710c65d"
+      },
+      "recovery_layout_retry": {
+        "partitions": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          8,
+          10
+        ],
+        "fill_named_text": false,
+        "padding": 256,
+        "projected_used": 220398,
+        "probe_used": 220142,
+        "parser_end": 22504,
+        "blocks": {
+          "0": 12436,
+          "1": 15310,
+          "2": 12724,
+          "3": 13272,
+          "4": 15152,
+          "5": 8030,
+          "6": 13868,
+          "7": 13242,
+          "8": 9236,
+          "9": 6002,
+          "10": 8284,
+          "11": 7006,
+          "12": 11340,
+          "13": 8784,
+          "14": 10252,
+          "15": 7792
+        },
+        "named_text": 24150,
+        "lto_partitions_requested": 16
+      },
+      "recovery_verification": {
+        "entry_byte_address": "0x20000",
+        "entry_bytes": "f89482e5809353178ce6809354178ae98093551783ed809356170c940000",
+        "padding_bytes": 256,
+        "cookie_sram_address": "0x1753",
+        "last_application_byte": "0x35ced",
+        "watchdog_audit": {
+          "wdr_sites": [
+            {
+              "address": "0x5354",
+              "function": "heaterWatchdogEarlyInit"
+            },
+            {
+              "address": "0x105e2",
+              "function": "tryThermalWatchdogFeed(bool, bool) [clone .lto_priv.594]"
+            },
+            {
+              "address": "0x31334",
+              "function": "main"
+            }
+          ],
+          "noinit_range": [
+            "0x801753",
+            "0x801758"
+          ],
+          "direct_recovery_transfers": 0,
+          "proven_parser_table_ranges": [
+            [
+              "0x18e0c",
+              "0x18e36"
+            ]
+          ]
+        },
+        "bootloader_hex_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "boot_replay": {
+          "cases": 36,
+          "wdt_entry": {
+            "cause": 8,
+            "seed": 0,
+            "steps": 138,
+            "entry": "0x20000",
+            "next": "0x0",
+            "wdr": 1,
+            "stack": 8700,
+            "eind": 1
+          }
+        }
+      },
+      "renewal_bound": {
+        "timer3_cycles": 230,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 135,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      }
+    },
+    "RF2000": {
+      "sections": {
+        ".data": 826,
+        ".text": 226526,
+        ".bss": 4603,
+        ".noinit": 5,
+        ".comment": 17,
+        ".note.gnu.avr.deviceinfo": 64,
+        ".debug_aranges": 1632,
+        ".debug_info": 613258,
+        ".debug_abbrev": 47560,
+        ".debug_line": 134786,
+        ".debug_frame": 25536,
+        ".debug_str": 124536,
+        ".debug_loc": 293037,
+        ".debug_ranges": 36560
+      },
+      "flash_bytes": 227352,
+      "global_sram_bytes": 5434,
+      "sram_remaining_before_stack_bytes": 2758,
+      "largest_sram_symbols": [
+        {
+          "name": "PrintLine::queue",
+          "bytes": 1661,
+          "address": 8392612
+        },
+        {
+          "name": "_ZN12_GLOBAL__N_111workingMeshE.lto_priv.554",
+          "bytes": 1107,
+          "address": 8391379
+        },
+        {
+          "name": "Calibration::scanPressure",
+          "bytes": 330,
+          "address": 8391028
+        },
+        {
+          "name": "extruder",
+          "bytes": 200,
+          "address": 8389597
+        },
+        {
+          "name": "_ZN12_GLOBAL__N_112commandQueueE.lto_priv.653",
+          "bytes": 175,
+          "address": 8394273
+        },
+        {
+          "name": "Printer::strainGauge",
+          "bytes": 144,
+          "address": 8389244
+        },
+        {
+          "name": "UsbSerial::rx_",
+          "bytes": 130,
+          "address": 8390177
+        },
+        {
+          "name": "uid",
+          "bytes": 126,
+          "address": 8392486
+        },
+        {
+          "name": "_ZN12_GLOBAL__N_15frameE.lto_priv.644",
+          "bytes": 101,
+          "address": 8390481
+        },
+        {
+          "name": "_ZN16ThermalEmergency12_GLOBAL__N_16ledgerE.lto_priv.555",
+          "bytes": 80,
+          "address": 8390856
+        },
+        {
+          "name": "heatedBedController",
+          "bytes": 71,
+          "address": 8389451
+        },
+        {
+          "name": "PrintLine::direct",
+          "bytes": 69,
+          "address": 8390685
+        },
+        {
+          "name": "UsbSerial::tx_",
+          "bytes": 66,
+          "address": 8390309
+        },
+        {
+          "name": "_ZL12scanSettings.lto_priv.560",
+          "bytes": 55,
+          "address": 8389163
+        },
+        {
+          "name": "ThermalEmergency::(anonymous namespace)::invalid",
+          "bytes": 48,
+          "address": 8390111
+        },
+        {
+          "name": "Calibration::scanProbe",
+          "bytes": 46,
+          "address": 8390982
+        },
+        {
+          "name": "Printer::moveTarget",
+          "bytes": 44,
+          "address": 8390619
+        },
+        {
+          "name": "Printer::zMotion",
+          "bytes": 43,
+          "address": 8389522
+        },
+        {
+          "name": "Printer::pause",
+          "bytes": 40,
+          "address": 8390785
+        },
+        {
+          "name": "Printer::xyMotion",
+          "bytes": 36,
+          "address": 8394511
+        }
+      ],
+      "elf_sha256": "8af575660bcd4165ed58a65abec0ec726293bd6f7a66b039de1176d31c43551a",
+      "map_sha256": "76f61c4c33dca868c348563eb7904107abdce05224aba24a9b7c92ba51a248ed",
+      "image_sha256": {
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "Repetier.ino.hex": "ef7bfb59994ced246716e825c8bffe4457ff94d260df8fe7ade179d4ca5a2e10",
+        "Repetier.ino.with_bootloader.bin": "44a3024c21e01b158547f86bd5d5194be57d14ecf955aadd645c84b2f53da8d1",
+        "Repetier.ino.with_bootloader.hex": "81cc4240b8ec4068b83e7d322411108ec791bf3e5479c611f14cb339c9052ccd"
+      },
+      "recovery_layout_retry": {
+        "partitions": [
+          0,
+          2,
+          4,
+          5,
+          7,
+          9,
+          10,
+          11,
+          12,
+          15
+        ],
+        "fill_named_text": false,
+        "padding": 256,
+        "projected_used": 227352,
+        "probe_used": 227096,
+        "parser_end": 23600,
+        "blocks": {
+          "0": 19756,
+          "1": 12458,
+          "2": 15728,
+          "3": 17484,
+          "4": 11338,
+          "5": 12628,
+          "6": 13716,
+          "7": 9850,
+          "8": 10526,
+          "9": 6862,
+          "10": 7448,
+          "11": 11340,
+          "12": 8288,
+          "13": 7816,
+          "14": 6750,
+          "15": 3978
+        },
+        "named_text": 26666,
+        "lto_partitions_requested": 16
+      },
+      "recovery_verification": {
+        "entry_byte_address": "0x20000",
+        "entry_bytes": "f89482e5809336178ce6809337178ae98093381783ed809339170c940000",
+        "padding_bytes": 256,
+        "cookie_sram_address": "0x1736",
+        "last_application_byte": "0x37817",
+        "watchdog_audit": {
+          "wdr_sites": [
+            {
+              "address": "0x579c",
+              "function": "heaterWatchdogEarlyInit"
+            },
+            {
+              "address": "0x106bc",
+              "function": "tryThermalWatchdogFeed(bool, bool) [clone .lto_priv.578]"
+            },
+            {
+              "address": "0x31a3c",
+              "function": "main"
+            }
+          ],
+          "noinit_range": [
+            "0x801735",
+            "0x80173a"
+          ],
+          "direct_recovery_transfers": 0,
+          "proven_parser_table_ranges": [
+            [
+              "0x12e9e",
+              "0x12ec8"
+            ]
+          ]
+        },
+        "bootloader_hex_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "boot_replay": {
+          "cases": 36,
+          "wdt_entry": {
+            "cause": 8,
+            "seed": 0,
+            "steps": 138,
+            "entry": "0x20000",
+            "next": "0x0",
+            "wdr": 1,
+            "stack": 8700,
+            "eind": 1
+          }
+        }
+      },
+      "renewal_bound": {
+        "timer3_cycles": 245,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 150,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      }
+    },
+    "RF2000v2": {
+      "sections": {
+        ".data": 826,
+        ".text": 226528,
+        ".bss": 4721,
+        ".noinit": 5,
+        ".comment": 17,
+        ".note.gnu.avr.deviceinfo": 64,
+        ".debug_aranges": 1632,
+        ".debug_info": 613260,
+        ".debug_abbrev": 47560,
+        ".debug_line": 134786,
+        ".debug_frame": 25536,
+        ".debug_str": 124515,
+        ".debug_loc": 293041,
+        ".debug_ranges": 36560
+      },
+      "flash_bytes": 227354,
+      "global_sram_bytes": 5552,
+      "sram_remaining_before_stack_bytes": 2640,
+      "largest_sram_symbols": [
+        {
+          "name": "PrintLine::queue",
+          "bytes": 1661,
+          "address": 8392730
+        },
+        {
+          "name": "_ZN12_GLOBAL__N_111workingMeshE.lto_priv.554",
+          "bytes": 1225,
+          "address": 8391379
+        },
+        {
+          "name": "Calibration::scanPressure",
+          "bytes": 330,
+          "address": 8391028
+        },
+        {
+          "name": "extruder",
+          "bytes": 200,
+          "address": 8389597
+        },
+        {
+          "name": "_ZN12_GLOBAL__N_112commandQueueE.lto_priv.653",
+          "bytes": 175,
+          "address": 8394391
+        },
+        {
+          "name": "Printer::strainGauge",
+          "bytes": 144,
+          "address": 8389244
+        },
+        {
+          "name": "UsbSerial::rx_",
+          "bytes": 130,
+          "address": 8390177
+        },
+        {
+          "name": "uid",
+          "bytes": 126,
+          "address": 8392604
+        },
+        {
+          "name": "_ZN12_GLOBAL__N_15frameE.lto_priv.644",
+          "bytes": 101,
+          "address": 8390481
+        },
+        {
+          "name": "_ZN16ThermalEmergency12_GLOBAL__N_16ledgerE.lto_priv.555",
+          "bytes": 80,
+          "address": 8390856
+        },
+        {
+          "name": "heatedBedController",
+          "bytes": 71,
+          "address": 8389451
+        },
+        {
+          "name": "PrintLine::direct",
+          "bytes": 69,
+          "address": 8390685
+        },
+        {
+          "name": "UsbSerial::tx_",
+          "bytes": 66,
+          "address": 8390309
+        },
+        {
+          "name": "_ZL12scanSettings.lto_priv.560",
+          "bytes": 55,
+          "address": 8389163
+        },
+        {
+          "name": "ThermalEmergency::(anonymous namespace)::invalid",
+          "bytes": 48,
+          "address": 8390111
+        },
+        {
+          "name": "Calibration::scanProbe",
+          "bytes": 46,
+          "address": 8390982
+        },
+        {
+          "name": "Printer::moveTarget",
+          "bytes": 44,
+          "address": 8390619
+        },
+        {
+          "name": "Printer::zMotion",
+          "bytes": 43,
+          "address": 8389522
+        },
+        {
+          "name": "Printer::pause",
+          "bytes": 40,
+          "address": 8390785
+        },
+        {
+          "name": "Printer::xyMotion",
+          "bytes": 36,
+          "address": 8394629
+        }
+      ],
+      "elf_sha256": "cd93d661352f9a85b150db15a7ccc318729a6741015e94bbb5cb2abb3a6f9e77",
+      "map_sha256": "ca795c55e4f5ab96cf153223fa67ea066653033b42b0cdb3c33a0054fbbb707b",
+      "image_sha256": {
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "Repetier.ino.hex": "1b74c07fd1f03134c7996c694cc6afb75cf0392e0b330b7a73afd70dc01f76df",
+        "Repetier.ino.with_bootloader.bin": "63e7476b79daa7d874b057375cb542188f8467f18aa0b5b924e0a53aa6d19f3c",
+        "Repetier.ino.with_bootloader.hex": "934a1c9da8165c8183da3bbcac5874a540b20ab0ac4db2c22c636353ef4f1fd5"
+      },
+      "recovery_layout_retry": {
+        "partitions": [
+          0,
+          3,
+          6,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          15
+        ],
+        "fill_named_text": false,
+        "padding": 256,
+        "projected_used": 227354,
+        "probe_used": 227098,
+        "parser_end": 23604,
+        "blocks": {
+          "0": 19754,
+          "1": 12458,
+          "2": 15728,
+          "3": 17484,
+          "4": 11338,
+          "5": 12628,
+          "6": 13716,
+          "7": 9850,
+          "8": 10526,
+          "9": 6862,
+          "10": 7448,
+          "11": 11340,
+          "12": 8288,
+          "13": 7816,
+          "14": 6750,
+          "15": 3978
+        },
+        "named_text": 26666,
+        "lto_partitions_requested": 16
+      },
+      "recovery_verification": {
+        "entry_byte_address": "0x20000",
+        "entry_bytes": "f89482e58093ac178ce68093ad178ae98093ae1783ed8093af170c940000",
+        "padding_bytes": 256,
+        "cookie_sram_address": "0x17ac",
+        "last_application_byte": "0x37819",
+        "watchdog_audit": {
+          "wdr_sites": [
+            {
+              "address": "0x57a0",
+              "function": "heaterWatchdogEarlyInit"
+            },
+            {
+              "address": "0x28e2c",
+              "function": "tryThermalWatchdogFeed(bool, bool) [clone .lto_priv.578]"
+            },
+            {
+              "address": "0x31a3e",
+              "function": "main"
+            }
+          ],
+          "noinit_range": [
+            "0x8017ab",
+            "0x8017b0"
+          ],
+          "direct_recovery_transfers": 0,
+          "proven_parser_table_ranges": [
+            [
+              "0x2b60e",
+              "0x2b638"
+            ]
+          ]
+        },
+        "bootloader_hex_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "boot_replay": {
+          "cases": 36,
+          "wdt_entry": {
+            "cause": 8,
+            "seed": 0,
+            "steps": 138,
+            "entry": "0x20000",
+            "next": "0x0",
+            "wdr": 1,
+            "stack": 8700,
+            "eind": 1
+          }
+        }
+      },
+      "renewal_bound": {
+        "timer3_cycles": 245,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 150,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      }
+    },
+    "RF2000-X44": {
+      "sections": {
+        ".data": 724,
+        ".text": 222292,
+        ".bss": 4718,
+        ".noinit": 5,
+        ".comment": 17,
+        ".note.gnu.avr.deviceinfo": 64,
+        ".debug_aranges": 1608,
+        ".debug_info": 608389,
+        ".debug_abbrev": 47442,
+        ".debug_line": 132551,
+        ".debug_frame": 25012,
+        ".debug_str": 123938,
+        ".debug_loc": 285768,
+        ".debug_ranges": 35712
+      },
+      "flash_bytes": 223016,
+      "global_sram_bytes": 5447,
+      "sram_remaining_before_stack_bytes": 2745,
+      "largest_sram_symbols": [
+        {
+          "name": "PrintLine::queue",
+          "bytes": 1661,
+          "address": 8392572
+        },
+        {
+          "name": "_ZN12_GLOBAL__N_111workingMeshE.lto_priv.566",
+          "bytes": 1257,
+          "address": 8391189
+        },
+        {
+          "name": "Calibration::scanPressure",
+          "bytes": 330,
+          "address": 8390840
+        },
+        {
+          "name": "_ZN12_GLOBAL__N_112commandQueueE.lto_priv.676",
+          "bytes": 175,
+          "address": 8394233
+        },
+        {
+          "name": "Printer::strainGauge",
+          "bytes": 144,
+          "address": 8389243
+        },
+        {
+          "name": "UsbSerial::rx_",
+          "bytes": 130,
+          "address": 8390294
+        },
+        {
+          "name": "uid",
+          "bytes": 126,
+          "address": 8392446
+        },
+        {
+          "name": "_ZN12_GLOBAL__N_15frameE.lto_priv.674",
+          "bytes": 101,
+          "address": 8390088
+        },
+        {
+          "name": "extruder",
+          "bytes": 100,
+          "address": 8389695
+        },
+        {
+          "name": "_ZN16ThermalEmergency12_GLOBAL__N_16ledgerE.lto_priv.567",
+          "bytes": 78,
+          "address": 8390670
+        },
+        {
+          "name": "heatedBedController",
+          "bytes": 71,
+          "address": 8389450
+        },
+        {
+          "name": "PrintLine::direct",
+          "bytes": 69,
+          "address": 8394490
+        },
+        {
+          "name": "UsbSerial::tx_",
+          "bytes": 66,
+          "address": 8390426
+        },
+        {
+          "name": "_ZL12scanSettings.lto_priv.572",
+          "bytes": 55,
+          "address": 8389146
+        },
+        {
+          "name": "Calibration::scanProbe",
+          "bytes": 46,
+          "address": 8390794
+        },
+        {
+          "name": "Printer::moveTarget",
+          "bytes": 44,
+          "address": 8390226
+        },
+        {
+          "name": "Printer::zMotion",
+          "bytes": 43,
+          "address": 8389521
+        },
+        {
+          "name": "Printer::pause",
+          "bytes": 40,
+          "address": 8390604
+        },
+        {
+          "name": "Printer::xyMotion",
+          "bytes": 36,
+          "address": 8394454
+        },
+        {
+          "name": "StepExecutor::stepErrors",
+          "bytes": 32,
+          "address": 8390502
+        }
+      ],
+      "elf_sha256": "8a23660223600fe4b6fae2b902db40819b35b2537cb1cd7bc53cc065900d8e8a",
+      "map_sha256": "ea73df8e5fb505e2b2c8eba6ebb6b8246c7ed50c9628a063534e3e9187c48b19",
+      "image_sha256": {
+        "Repetier.ino.eep": "788e5ffc44ae4ee912fe01f495951f96b0accd5705e184dcaea197d8b64856a6",
+        "Repetier.ino.hex": "778fd2daa7615c520fac671a95c44cb0d1229c16794cf05edeba32b481da9e46",
+        "Repetier.ino.with_bootloader.bin": "f993c3a6ce6cd01903698ffd5b75d98974be6fa3a58c4e6fd7c56f730c0fa901",
+        "Repetier.ino.with_bootloader.hex": "4417f10ca85bfef472daa07bf5a72fb6bcd0fb65b2d348988f424e160e15eb91"
+      },
+      "recovery_layout_retry": {
+        "partitions": [
+          0,
+          1,
+          2,
+          3,
+          5,
+          10,
+          11,
+          12,
+          15
+        ],
+        "fill_named_text": false,
+        "padding": 256,
+        "projected_used": 223016,
+        "probe_used": 222760,
+        "parser_end": 23032,
+        "blocks": {
+          "0": 16060,
+          "1": 17768,
+          "2": 11830,
+          "3": 15654,
+          "4": 13008,
+          "5": 14152,
+          "6": 13324,
+          "7": 9492,
+          "8": 6002,
+          "9": 7130,
+          "10": 8170,
+          "11": 11340,
+          "12": 8840,
+          "13": 10268,
+          "14": 7784,
+          "15": 3970
+        },
+        "named_text": 24174,
+        "lto_partitions_requested": 16
+      },
+      "recovery_verification": {
+        "entry_byte_address": "0x20000",
+        "entry_bytes": "f89482e5809343178ce6809344178ae98093451783ed809346170c940000",
+        "padding_bytes": 256,
+        "cookie_sram_address": "0x1743",
+        "last_application_byte": "0x36727",
+        "watchdog_audit": {
+          "wdr_sites": [
+            {
+              "address": "0x5564",
+              "function": "heaterWatchdogEarlyInit"
+            },
+            {
+              "address": "0x20f3c",
+              "function": "tryThermalWatchdogFeed(bool, bool) [clone .lto_priv.589]"
+            },
+            {
+              "address": "0x31496",
+              "function": "main"
+            }
+          ],
+          "noinit_range": [
+            "0x801742",
+            "0x801747"
+          ],
+          "direct_recovery_transfers": 0,
+          "proven_parser_table_ranges": [
+            [
+              "0x153fe",
+              "0x15428"
+            ]
+          ]
+        },
+        "bootloader_hex_sha256": "081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b",
+        "boot_replay": {
+          "cases": 36,
+          "wdt_entry": {
+            "cause": 8,
+            "seed": 0,
+            "steps": 138,
+            "entry": "0x20000",
+            "next": "0x0",
+            "wdr": 1,
+            "stack": 8700,
+            "eind": 1
+          }
+        }
+      },
+      "renewal_bound": {
+        "timer3_cycles": 230,
+        "timer5_cycles": 80,
+        "lease_leaf_cycles": 135,
+        "guard_cycles": 1024,
+        "clock_hz": 16000000
+      }
+    }
+  },
+  "failures": [],
+  "host_requested": false,
+  "avr_requested": true,
+  "p0_candidate": true,
+  "build_profile": "standard-recovery"
+}

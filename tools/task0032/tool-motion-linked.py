@@ -175,9 +175,8 @@ def run_direct(mod, img, snap, prepare_chain, tool, feed, jerk):
     c.mem[steps:steps+16] = struct.pack('<iiii',0,0,0,8)
     c.setpair(24,steps)
     c.r[22]=1  # stoppable
-    c.r[20]=0  # configured feed
-    for r in range(14,20):
-        c.r[r]=0  # explicitFeedrate unused, GuardedStop::Normal
+    for r in range(14,22):
+        c.r[r]=0  # panelJog=false, GuardedStop::Normal, explicitFeedrate=0
     prep = snap.run_call(c, symbol(img, 'PrintLine::prepareDirectMove('))
     assert c.get(direct+pl.TASK)==5 and c.get(direct+40)==1 and c.get(direct+pl.REMAINING,4)==8
     generated = profile(c,direct)

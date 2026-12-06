@@ -211,6 +211,9 @@ namespace EepromZones { bool machineSettingsReady(); }
 #include "StartLine.h"
 namespace Printer {
     StartLine startLine; // thermal fixture has no priming transaction
+    bool panelJogActive(){return false;}
+    void servicePanelJog(){assert(false);}
+    void releasePanelJog(){assert(false);}
     static bool blockAll=false;
     static bool uiError=false, movementLocked=false;
     static bool isUIErrorMessage(){return uiError;}
@@ -1497,7 +1500,8 @@ def main():
             + "\nstatic const char* pidNotSavedText=" + re.search(r'FSTRINGVALUE\(Com::tAPIDFinished,\s*("[^"]*")\)',communication)[1] + ";\n",
         "pid-menu.inc": "\n".join("#define " + n + " " + macro(ui_header,n) for n in
             ("UI_ACTION_CHOOSE_PID_ROBUST","UI_ACTION_CHOOSE_PID_DYNAMIC"))
-            + "\n" + section(ui,"void UIDisplay::exitmenu()","} // unlock") + "}\n"
+            + "\n" + section(ui,"void UIDisplay::closeMaintenance()","\nvoid UIDisplay::leaveMaintenanceForHost()")
+            + section(ui,"void UIDisplay::exitmenu()","} // unlock") + "}\n"
             + section(formatting,"void UIDisplay::setStatusP(","} // setStatusP") + "}\n"
             + "void UIDisplay::finishAction(int action){switch(action){\n"
             + section(settings,"    case UI_ACTION_CHOOSE_PID_ROBUST:","\n    }\n} // finishAction")
@@ -1546,7 +1550,7 @@ def main():
         "hal.inc": (
             "namespace {\n" + section(hal, "volatile bool watchdogActive = false;", "uint16_t HAL::integerSqrt(")
             + section(hal, "uint16_t HAL::temperatureAdcSample(", "void HAL::analogStart(")
-            + section(hal, "constexpr uint8_t heaterPwmStep", "constexpr uint8_t partFanPwmStep")
+            + section(hal, "constexpr uint8_t heaterPwmStep", "static_assert(PartFanControl::validCarrier")
             + "static volatile uint8_t requestedDuty[NUM_EXTRUDER + 3];\n"
             + section(hal, "// Non-release candidate: /256", "\n} // namespace")
             + section(hal, "bool HAL::heaterLeaseFault()", "ISR(TIMER3_COMPA_vect)")
