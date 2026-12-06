@@ -614,6 +614,8 @@ def replay_board(task):
         rxControlCases=replay_rx_controls(mod,img,rx_transport),
         ecmpFloatHelperCases=replay_ecmp_math(mod,img),
         ecmpRoundingProof=review_ecmp_rounding(img,(evidence/board/'disassembly.txt').read_text()))
+    from g1_cost_partition import partition_board
+    result['g1CostPartition'] = partition_board(result, detailed=True)
     if reset_start_cases is not None:
         result['resetStartCases'] = reset_start_cases
     print(board,len(rows),"linked debt boundary/retry cases",

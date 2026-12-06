@@ -193,6 +193,7 @@ class PlannerForeground:
                    'MotionPlanner::prepareCheckedMove(',
                    'MotionPlanner::updateLookahead(')
     CALIBRATION_CALLS = ('gcodeExtrusionCalibrated(',)
+    from g1_cost_partition import COST_CALLS
 
     def __init__(self, foreground, initial):
         self.fg = foreground
@@ -213,11 +214,11 @@ class PlannerForeground:
         self.retirements = []
         self.slot_stores = []
         self.steps = []
-        tokens = self.EXTRA_CALLS + (self.CALIBRATION_CALLS if 'appendExtrusion' in initial else ())
+        tokens = self.EXTRA_CALLS + self.COST_CALLS + (self.CALIBRATION_CALLS if 'appendExtrusion' in initial else ())
         self.kinds = {pc: next((token for token in tokens if token in item['name']), None)
                       for pc, item in foreground.calls.items()}
         self.kinds = {pc: kind for pc, kind in self.kinds.items() if kind is not None}
-        for token in self.EXTRA_CALLS[1:3] + (self.CALIBRATION_CALLS if 'appendExtrusion' in initial else ()):
+        for token in self.EXTRA_CALLS[1:3] + self.COST_CALLS + (self.CALIBRATION_CALLS if 'appendExtrusion' in initial else ()):
             assert sum(kind == token for kind in self.kinds.values()) == 1, token
         self.initial_e = self.bytes('Printer::extrusionPlanner')
         self.append_e=initial.get('appendExtrusion')
