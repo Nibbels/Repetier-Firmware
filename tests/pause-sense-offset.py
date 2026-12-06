@@ -116,7 +116,7 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         + "\n}",
         section(printer, "inline bool isExtrusionAllowed(", "\n/**\n* Set the printers feedrate"),
         section(printer, "void Printer::updateWobbleFixOffsets(", "\ninline bool isExtrusionAllowed("),
-        section(printer, "void Printer::setFeedrate(", "\n/** Move to machine coordinates"),
+        section(printer, "void Printer::setFeedrate(", "\n/** \\brief Move printer the given number of steps."),
         section(printer, "bool Printer::queueRelativeMMCoordinates(", "} // queueRelativeMMCoordinates")
           .replace("Printer::queueRelativeMMCoordinates(", "Printer::queueRelativeMMCoordinatesActual(", 1) + "}",
         section(printer, "void Printer::offsetRelativeStepsCoordinates(", "void Printer::setOrigin(")
