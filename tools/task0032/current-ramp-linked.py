@@ -66,8 +66,13 @@ def linked_caps(img,mod):
     # The internal lambda also contains the function name; require the
     # actual externally callable symbol rather than a substring match.
     clones=[n for n in img.symbols if re.fullmatch(re.escape(name)+r" \[clone \.constprop\.\d+\]",n)]
-    specialized=name not in img.symbols
-    if specialized:
+    rest_name="MotionNumericDomain::limitRestProfileSpeed(float, float, unsigned int, unsigned long, unsigned long, unsigned int&)"
+    rest=rest_name in img.symbols
+    specialized=not rest and name not in img.symbols
+    if rest:
+        assert name not in img.symbols and not clones
+        name=rest_name
+    elif specialized:
         assert len(clones)==1,clones
         name=clones[0]
     else:
@@ -89,12 +94,14 @@ def linked_caps(img,mod):
         remaining=rng.randrange(1,17) if i&1 else rng.randrange(1,2147483648)
         cases.append((full,full*rng.uniform(.0001,1.),full*rng.uniform(.0001,1.),
                       maximum,accel,remaining))
+    if rest:
+        cases.append((1.,0.,0.,65535,62,1))
     rows=[]
     for full,anchor,requested,maximum,accel,remaining in cases:
         full,anchor,requested=map(f32,(full,anchor,requested))
         # The pair planner only calls the zero-anchor specialization.
         # Nonzero anchors remain covered by the independent host oracle.
-        if specialized:anchor=0.0
+        if rest or specialized:anchor=0.0
         inverse=f32(1.0/full)
         expected=quantized_cap(anchor,requested,inverse,maximum,accel,remaining)
         c=mod.CPU(img)
@@ -126,11 +133,29 @@ def linked_caps(img,mod):
                 maxMaskedCycles=max(masked,default=0),specializedZeroAnchor=True,
                 clipped=actual!=struct.unpack("<I",struct.pack("<f",requested))[0]))
             continue
-        for reg,value in ((22,anchor),(18,requested),(14,inverse)):
-            c.r[reg:reg+4]=struct.pack("<f",value)
-        c.r[12:14]=maximum.to_bytes(2,"little")
-        c.r[8:12]=accel.to_bytes(4,"little")
-        c.r[4:8]=remaining.to_bytes(4,"little")
+        if rest:
+            # #2040: both actual call sites on each of the four boards
+            # push the 16-bit rate reference high byte then low byte.
+            # The first five operands use the old zero-anchor register
+            # ABI; the callee loads the reference from its stack frame.
+            for reg,value in ((22,requested),(18,inverse)):
+                c.r[reg:reg+4]=struct.pack("<f",value)
+            c.r[16:18]=maximum.to_bytes(2,"little")
+            c.r[12:16]=accel.to_bytes(4,"little")
+            c.r[8:12]=remaining.to_bytes(4,"little")
+            rate_addr=0x300
+            cap=struct.unpack("<f",struct.pack("<I",expected))[0]
+            expected_rate=min(maximum,int(f32(maximum*f32(cap*inverse))))
+            c.mem[rate_addr-1:rate_addr+3]=b"\x5a"+(expected_rate^0xffff).to_bytes(2,"little")+b"\xa5"
+            c.setpair(6,rate_addr)
+            pushed=(7,6)
+        else:
+            for reg,value in ((22,anchor),(18,requested),(14,inverse)):
+                c.r[reg:reg+4]=struct.pack("<f",value)
+            c.r[12:14]=maximum.to_bytes(2,"little")
+            c.r[8:12]=accel.to_bytes(4,"little")
+            c.r[4:8]=remaining.to_bytes(4,"little")
+            pushed=(7,6,5,4)
         c.sreg=128
         saved=bytes(c.r[2:18])+bytes(c.r[28:30])
         # Execute a synthetic ABI caller outside the application image;
@@ -140,13 +165,13 @@ def linked_caps(img,mod):
         stub=0x3ff00
         instructions={}
         addr=stub
-        for reg in (7,6,5,4):
+        for reg in pushed:
             instructions[addr]=(2,"push",(f"r{reg}",),"ABI argument")
             addr+=2
         instructions[addr]=(4,"call",(hex(pc),),"exact linked callee")
         addr+=4
         returnPC=addr
-        for _ in range(4):
+        for _ in pushed:
             # Discard into caller-clobbered r0, so a callee-saved register
             # violation cannot be hidden by restoring argument registers.
             instructions[addr]=(2,"pop",("r0",),"ABI cleanup")
@@ -160,7 +185,10 @@ def linked_caps(img,mod):
             for address in instructions:
                 del img.code[address]
         actual=int.from_bytes(c.r[22:26],"little")
-        assert actual==expected,(img.board if hasattr(img,"board") else "AVR",cases,actual,expected)
+        assert actual==expected,(img.board,full,anchor,requested,maximum,accel,remaining,actual,expected)
+        if rest:
+            assert c.get(rate_addr,2)==expected_rate,(img.board,requested,actual,c.get(rate_addr,2),expected_rate)
+            assert c.get(rate_addr-1)==0x5a and c.get(rate_addr+2)==0xa5
         assert saved==bytes(c.r[2:18])+bytes(c.r[28:30]) and c.r[1]==0
         assert c.sp==0x21ff and c.flag(7) and not c.edges
         # AVR-GCC may briefly mask around a multi-byte stack-pointer
@@ -168,10 +196,11 @@ def linked_caps(img,mod):
         enter=next(i for i,x in enumerate(c.timeline) if x[1]==pc)
         leave=next(i for i,x in enumerate(c.timeline) if i>enter and x[1]==returnPC)
         timeline=c.timeline[enter:leave+1]
-        assert timeline[0][4]==10 and timeline[-1][4]==7
-        # Exclude three bytes of caller sentinel and four argument bytes
-        # from callee stack; retain its own return address. Exclude wrapper
-        # instructions from the reported callee cycle sample.
+        caller_stack=3+len(pushed)
+        assert timeline[0][4]==caller_stack+3 and timeline[-1][4]==caller_stack
+        # Exclude caller sentinel and stacked arguments from callee stack;
+        # retain its own return address. Exclude wrapper instructions
+        # from the reported callee cycle sample.
         start=None;masked=[]
         for cycle,_,enabled,_,_,_ in timeline:
             if not enabled and start is None:start=cycle
@@ -180,10 +209,12 @@ def linked_caps(img,mod):
         assert start is None
         rows.append(dict(input=[full,anchor,requested,maximum,accel,remaining],
                          resultBits=actual,cycles=timeline[-1][0]-timeline[0][0],
-                         stack=max(x[4] for x in timeline)-7,
+                         stack=max(x[4] for x in timeline)-caller_stack,
                          maxMaskedCycles=max(masked,default=0),
                          clipped=actual!=struct.unpack("<I",struct.pack("<f",requested))[0]))
-    assert any(x["clipped"] for x in rows)
+        if rest:
+            rows[-1].update(specializedZeroAnchor=True,resultRate=expected_rate)
+    assert len(rows)==len(cases) and any(x["clipped"] for x in rows)
     return rows
 
 def unified_energy_components(img,mod):

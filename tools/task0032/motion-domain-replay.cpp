@@ -1,4 +1,5 @@
 #include "../../Repetier/MotionNumericDomain.h"
+#include "junction-reference.h"
 #include "../../Repetier/ExtrusionPlanner.h"
 #include "../../Repetier/DirectPosition.h"
 #include <cassert>
@@ -87,7 +88,7 @@ int main() {
             return uint64_t(rate)*rate;
         };
         const uint64_t allowed=energy(anchor)+2ULL*accel*steps;
-        const float cap=limitProfileSpeed(anchor,requested,inv,maximum,accel,steps);
+        const float cap=Task0032Reference::referenceProfileSpeed(anchor,requested,inv,maximum,accel,steps);
         assert(cap<=requested && energy(cap)<=allowed);
         if(energy(requested)<=allowed)assert(cap==requested);
         else {
@@ -98,6 +99,42 @@ int main() {
     }
     assert(limited>20000);
     printf("200000 exact quantized profile reachability bounds PASS (%u clipped)\n",limited);
+    // The production rest-only helper must preserve the exact old cap
+    // and returned rate, including zero, broad operands and short ramps.
+    std::mt19937 restRng(0x00321206);
+    unsigned restLimited=0,restUnchanged=0;
+    for(unsigned i=0;i<350000;++i) {
+        const uint16_t maximum=uint16_t(1+restRng()%31250);
+        const uint32_t accel=i<250000 ? 62+restRng()%1023999938UL : 62+restRng()%250000;
+        const uint32_t steps=i<250000 && i%3!=0 ? 1+restRng()%2147483647UL : 1+restRng()%64;
+        const float inv=i<250000 ?
+            floatFromBits(((1+restRng()%245)<<23)|(restRng()&0x7fffffUL)) :
+            1.f/(0.01f+float(restRng()%1000000)*0.001f);
+        const float full=1.f/inv;
+        if(!positive(full)||!positive(inv*maximum))continue;
+        float requested=full*(float(restRng()%65537)/65536.f);
+        if(i%5==0)requested=full;
+        if(i%5==1)requested=nextafterf(full,0.f);
+        if(i%17==0)requested=0.f;
+        if(!finite(requested)||requested<0||requested>full)continue;
+        const float factor=requested*inv;
+        if(!finite(factor)||!finite(factor*maximum))continue;
+        const float old=Task0032Reference::referenceProfileSpeed(0.f,requested,inv,maximum,accel,steps);
+        uint16_t rate=UINT16_MAX;
+        const float cap=limitRestProfileSpeed(requested,inv,maximum,accel,steps,rate);
+        assert(bits(cap)==bits(old) && rate==quantizedProfileRate(old,inv,maximum));
+        const uint64_t energy=2ULL*accel*steps;
+        assert(uint64_t(rate)*rate<=energy);
+        if(cap==requested)++restUnchanged;
+        else {
+            ++restLimited;
+            const uint16_t neighbor=quantizedProfileRate(nextafterf(cap,INFINITY),inv,maximum);
+            assert(uint64_t(neighbor)*neighbor>energy);
+        }
+    }
+    assert(restLimited>20000 && restUnchanged>100000);
+    printf("%u exact rest caps/rates PASS (%u clipped, %u unchanged)\n",
+           restLimited+restUnchanged,restLimited,restUnchanged);
     // Compare the simplified domain to the original integer conversion
     // and binary32 Q18 expression, especially both adjacent float ranges.
     const auto oldAcceleration=[](float a,float s) {
