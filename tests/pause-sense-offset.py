@@ -68,7 +68,7 @@ def main():
     fragments = [root, reference_root,
         "namespace Printer {\n" + section(printer_header, "static inline void disableCMPnow() {",
             "\n    static void disableCMPnow(bool wait);").replace("static inline", "inline", 1) + "\n}",
-        section(rf_header, "#define UI_ACTION_RF_HEAT_BED_UP", "#define UI_ACTION_RF_PAUSE"),
+        section(rf_header, "constexpr int UI_ACTION_RF_HEAT_BED_UP", "constexpr int UI_ACTION_RF_PAUSE"),
         section(motion, "    static bool hasStoppableDirectMove()", "\n\n")
         .replace("    static bool hasStoppableDirectMove()", "bool PrintLine::hasStoppableDirectMove()", 1),
         dms[dms.index("int16_t StrainGauge::correctedDigits("):],

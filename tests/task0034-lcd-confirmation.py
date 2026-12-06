@@ -16,7 +16,7 @@ src = (fw / "UiSettings.cpp").read_text()
 hdr = (fw / "Ui.h").read_text() + "\n" + (fw / "RF.h").read_text()
 actions = ("RF_RESET_ACK", "STOP_ACK", "RESTORE_DEFAULTS", "BED_CUTOFF",
            "CHOOSE_PID_ROBUST", "CHOOSE_PID_DYNAMIC")
-defs = "\n".join(re.search(r"^#define UI_ACTION_" + a + r"\s+\d+", hdr, re.M)[0]
+defs = "\n".join(re.search(r"^constexpr int UI_ACTION_" + a + r" = \d+;", hdr, re.M)[0]
                  for a in actions)
 start = src.index("__attribute__((noinline)) void UIDisplay::finishBedCutoff()")
 end = src.index("} // finishAction", start) + len("} // finishAction")
