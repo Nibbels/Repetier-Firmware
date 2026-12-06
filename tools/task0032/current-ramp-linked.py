@@ -186,6 +186,74 @@ def linked_caps(img,mod):
     assert any(x["clipped"] for x in rows)
     return rows
 
+def unified_energy_components(img,mod):
+    """Retain linked endpoint/limit proof, replacing the retired time gain.
+
+    This is arithmetic and ABI coverage. The complete direct/guarded
+    energy trajectories and physical edge/compare timing are still required
+    from the actual Timer1 replays; no motion timing claim is made here.
+    """
+    from linked_period_hint import run_period
+    import statistics
+    retired=('MotionPlanner::prepareStepProfile(', 'StepExecutor::nextStepSpeed(',
+             'RampArithmetic::gain(')
+    assert not any(n.startswith(retired) for n in img.symbols)
+    quantizer=img.symbols['MotionNumericDomain::quantizedProfileRate(float, float, unsigned int)']
+    # The former cross-product also varied ramp lengths and acceleration;
+    # those do not affect the endpoint quantizer. Retain every distinct
+    # old endpoint input, including asymmetric and invalid finite probes.
+    endpoints=[]
+    for full,start,end in ((32.,4.,12.),(32.,12.,4.),(.3,.3,.3),
+            (1.,0.,1.),(1.,1.5,-1.),(1.,float('nan'),float('inf')),
+            (1.,.00001,.99999),(.125,.125,.0625)):
+        full,start,end=map(f32,(full,start,end));inverse=f32(1.0/full)
+        for maximum in (10,15238,31250,65535):
+            for value in (start,end):
+                scaled=f32(maximum*f32(value*inverse))
+                expected=0 if not math.isfinite(scaled) or scaled<=0 else min(maximum,int(scaled))
+                c=mod.CPU(img);c.sreg=128
+                c.r[22:26]=struct.pack('<f',value)
+                c.r[18:22]=struct.pack('<f',inverse);c.setpair(16,maximum)
+                saved=bytes(c.r[2:18])+bytes(c.r[28:30])
+                c.run(quantizer)
+                assert c.pair(24)==expected,(img.board,value,inverse,maximum,c.pair(24),expected)
+                assert saved==bytes(c.r[2:18])+bytes(c.r[28:30]) and c.r[1]==0
+                assert c.sp==0x21ff and c.flag(7) and not c.edges
+                endpoints.append(dict(input=[str(full),str(value),maximum],rate=expected,
+                    cycles=c.cy,stack=0x21ff-c.minsp))
+    assert len(endpoints)==64
+    caps=linked_caps(img,mod)
+    # Verify both actual flash tables and their near-Flash addressability.
+    owner,=[n for n in img.symbols if n.startswith('queuedEnergyPeriod(') and img.sizes[n]]
+    high=list(range(8192,65537,256))
+    low=[d for a,b,w in ((512,1024,2),(1024,2048,8),(2048,4096,32),(4096,8193,64)) for d in range(a,b,w)]
+    assert len(high)==225 and len(low)==513
+    tables={}
+    for needle,knots in (('periodQuotientTable',high),('periodQuotientLowTable',low)):
+        table,=[n for n in img.symbols if needle in n and img.sizes[n]]
+        start=img.symbols[table];size=2*len(knots)
+        assert img.sizes[table]==size and 0<=start and start+size<=65536
+        assert img.flash[start:start+size]==b''.join((32000000//d).to_bytes(2,'little') for d in knots)
+        tables[needle]=dict(start=start,bytes=size,knots=len(knots))
+    # Full low domain, all fallback inputs, every retained high knot and
+    # its neighbors, plus deterministic high-domain probes. The full host
+    # exhaustive 65536-denominator check remains a separate required gate.
+    rng=random.Random(0x320025)
+    domains={'fallback':range(512),'low':range(512,8192),
+             'high':sorted({d for k in high for d in (k-1,k,k+1) if 8192<=d<=65535}
+                           | {rng.randrange(8192,65536) for _ in range(128)})}
+    groups={}
+    for name,ds in domains.items():
+        rows=[(d,*run_period(img,img.symbols[owner],d)) for d in ds]
+        groups[name]=dict(cases=len(rows),cycles=dict(min=min(r[1] for r in rows),
+            mean=statistics.mean(r[1] for r in rows),max=max(r[1] for r in rows)),
+            maxStackIncludingEntryPc=max(r[2] for r in rows),rows=rows)
+    assert groups['low']['cases']==7680 and groups['fallback']['cases']==512
+    print(img.board,len(endpoints),'linked endpoint cases;',len(caps),'quantized caps;',
+          sum(g['cases'] for g in groups.values()),'actual shared period/ABI cases PASS',flush=True)
+    return dict(legacyRampRemoved=True,physicalMotionProofRequired=True,quantizedEndpoints=endpoints,
+                quantizedCaps=caps,sharedPeriod=dict(symbol=owner,tables=tables,groups=groups,numericMismatches=0))
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--evidence",type=Path,required=True)
@@ -203,6 +271,10 @@ def main():
             img=mod.Image(archive,board)
             assert img.sizes["PrintLine::direct"]==69
             assert img.sizes["StepExecutor::stepClocks"]==22
+            if "GuardedRamp" not in result["metadata"][board]["layout"]:
+                result["boards"][board]=unified_energy_components(img,mod)
+                args.out.write_text(json.dumps(result,indent=2)+"\n")
+                continue
             planner=img.find("MotionPlanner::prepareStepProfile(PrintLine&)")
             quantizer=img.symbols["MotionNumericDomain::quantizedProfileRate(float, float, unsigned int)"]
             rows=[]
