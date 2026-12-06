@@ -65,6 +65,10 @@ All four cover only 36 cells; holding the bottom edge out yields 10 unknown cell
 
 Existing BedMesh uses signed16 heights and coordinate header/padding, actual grid geometry and maximum configured capacity vary. Reuse coordinates/span helper if selected, not height storage. A separate bounded grid may have lower resolution than BedMesh; confidence/invalid state and interpolation near unsupported nodes are essential. Sparse witness entry budget excludes age/flow/temperature metadata, global context invalidation and snapshots. No map selected. Evaluate offline high-resolution oracle versus compact alternatives. Consider sign-coded residual or learned offset in 2um units only if calibrated; do not confuse physical force and gap.
 
+## Dynamic follow-up
+
+[Dynamic controller comparison and counterexamples](adaptive-sense-offset-dynamic.md) executes the first closed-loop study (288 model runs), identifies unobservable slip versus gap and shows clog overcorrection. No candidate selected; the next gates below remain in scope.
+
 ## Next experimental gates
 
 1. Build dynamic deposition/force model (gap, thermal drift, variable flow/temp, slip, clog, no extrusion, reversible mechanical response, quantization and delayed actuator/ADC). Compare legacy positive-only, time-only, time+path and time+path+spatial; report quality proxy, false lowering, overshoot, saturation and missed/stale faults. Require no automatic negative offset at first. Test replay with measured-like uncertainty and adversarial direction/velocity changes, hold-out interior.
