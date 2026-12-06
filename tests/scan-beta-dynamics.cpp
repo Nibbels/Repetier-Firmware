@@ -229,8 +229,8 @@ int main(int argc, char** argv) {
     } else if (scenario == "busy") stuckBusy = true;
     else assert(scenario == "elastic");
 
-    settings.fastApproachSteps = short(calibration * heatBedScanUpFastMm);
-    settings.slowRetreatSteps = short(calibration * heatBedScanDownSlowMm);
+    settings.fastApproachSteps = short(calibration * fastApproachMm);
+    settings.slowRetreatSteps = short(calibration * slowRetreatMm);
     settings.fastRetreatSteps = short(calibration * .2f);
     settings.maxTravelSteps = short(calibration * .8f);
     Printer::zMotion.position = std::lround(calibration);
