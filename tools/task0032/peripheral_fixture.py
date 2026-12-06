@@ -97,6 +97,7 @@ def linked_zero_duty_lease_guard(img, read_pc):
 
 class WarmPeripherals:
     twi = None
+    _masked_start_shadow = None
 
     def __init__(self, c, *, timer_phase=0, adc_phase=0, timer3_counter=0, adc_start_tie='reject',
                  foreground=False, timer_read_order='reject', twi_options=None, e_old_equality='reject'):
@@ -122,6 +123,8 @@ class WarmPeripherals:
         self.adc = WarmAdc(adc_phase, start_tie=adc_start_tie)
         self.temp = {3: 0, 5: 0}
         self.arm_sites, self.start_clear = e_compare_sites(c.img)
+        self._masked_start_shadow = None
+        self.masked_start_coincidences = []
         self.services = {22: [], 23: []}
         self.current = None
         self.rearms = []
@@ -204,6 +207,13 @@ class WarmPeripherals:
     def advance(self, now):
         for device in (self.t0, self.t3, self.t5, self.adc):
             device.advance(now)
+        if self._masked_start_shadow is not None:
+            shadow, row = self._masked_start_shadow
+            assert not self.c.flag(7) and not self.c.mem[0x6e] & 2, (
+                'masked-start ordering observed before convergence', row, now)
+            shadow.advance(now)
+            assert self.t0.events[2][-1] == shadow.events[2][-1] == row['cycle'], (
+                'another E match before masked-start convergence', row, now)
         if self.twi is not None:
             self.twi.advance(now)
 
@@ -220,6 +230,7 @@ class WarmPeripherals:
         return min(self.t0.due(bit) for bit in (1, 2, 4) if self.c.mem[0x6e] & bit)
 
     def acknowledge(self, vector, now):
+        assert self._masked_start_shadow is None, 'IRQ before masked-start convergence'
         bit = VECTOR_BIT[vector]
         assert self.t0.flags & bit
         first = self.t0.pending[bit]
@@ -337,6 +348,8 @@ class WarmPeripherals:
             direction = self.c.mem[addr + 1]
             return (self.c.mem[addr] & ~direction) | (self.c.mem[addr + 2] & direction)
         if addr in (0x35, 0x38, 0x3a):
+            assert addr != 0x35 or self._masked_start_shadow is None, (
+                'read of possibly differing Timer0 flags before convergence', now, pc)
             return {0x35: self.t0, 0x38: self.t3, 0x3a: self.t5}[addr].flags
         if addr == 0x46:
             return self.t0.counter
@@ -408,7 +421,51 @@ class WarmPeripherals:
                 allowed |= {0x38,0x48,0x7a,0x7b,0x7c} | {p+2 for p in PIN}
             assert addr in allowed, ('lower IRQ changed another MMIO owner',self.current['vector'],hex(addr))
         if addr in (0x35, 0x38, 0x3a):
-            {0x35: self.t0, 0x38: self.t3, 0x3a: self.t5}[addr].clear(value, now, 'W1C')
+            if addr == 0x35 and self._masked_start_shadow is not None:
+                shadow, row = self._masked_start_shadow
+                assert value == 2 and pc != self.start_clear and 'retarget' in row, (
+                    'masked-start alternative requires the second W1C', row, now, pc)
+                row['secondClearCycle'] = now
+                row['secondClearPc'] = hex(pc)
+                row['beforeSecondClear'] = [
+                    dict(flags=t.flags, pending=dict(t.pending), coalesced=dict(t.coalesced))
+                    for t in (self.t0, shadow)]
+                self.t0.clear(2, now, 'W1C')
+                shadow.clear(2, now, 'W1C')
+                # No flag read or interrupt admission occurred, and no new
+                # A event occurred. Both actual timer states must converge;
+                # retain distinct histories instead of normalizing a report.
+                for field in ('now', 'ticks', 'ocr', 'flags', 'pending', 'events', 'retained_matches'):
+                    assert getattr(self.t0, field) == getattr(shadow, field), (field, row)
+                assert not self.t0.flags & 2 and self.t0.next_flag(2) == shadow.next_flag(2) > now
+                row.update(nextFlagCycle=self.t0.next_flag(2),
+                           clearHistories=[t.clears[row['clearHistoryStart']:] for t in (self.t0, shadow)],
+                           coalescedAfter=[dict(t.coalesced) for t in (self.t0, shadow)],
+                           convergedBeforeEnable=True, releaseProof=False)
+                self.masked_start_coincidences.append(row)
+                self._masked_start_shadow = None
+            elif (addr == 0x35 and value == 2 and pc == self.start_clear
+                  and self.t0.events[2] and self.t0.events[2][-1] == now):
+                assert not self.c.flag(7) and not self.c.mem[0x6e] & 2
+                import copy
+                shadow = copy.deepcopy(self.t0)
+                row = dict(cycle=now, firstClearPc=hex(pc), oldOcr=self.t0.ocr[0],
+                           counter=self.t0.counter, previousPending=self.t0.pending[2],
+                           clearHistoryStart=len(self.t0.clears),
+                           orders=['clear-wins', 'event-wins'])
+                self.t0.clear(2, now, 'W1C', masked_start_order='clear-wins')
+                shadow.clear(2, now, 'W1C', masked_start_order='event-wins')
+                assert not self.t0.flags & 2 and shadow.flags & 2
+                self._masked_start_shadow = shadow, row
+            else:
+                timer = {0x35: self.t0, 0x38: self.t3, 0x3a: self.t5}[addr]
+                try:
+                    timer.clear(value, now, 'W1C')
+                except AssertionError as error:
+                    raise AssertionError((str(error), 'linked W1C',
+                        getattr(self.c.img, 'board', None), hex(pc) if pc is not None else None,
+                        hex(addr), value, timer.counter, timer.ocr, self.c.mem[0x6e],
+                        self.c.flag(7), self.start_clear)) from error
         elif addr in (0x47, 0x48):
             if addr == 0x48:
                 row = self.current
@@ -419,7 +476,13 @@ class WarmPeripherals:
                 row['rearm'] = now
                 self.rearms.append(delay)
             self.t0.write_ocr(addr - 0x47, value, now)
+            if self._masked_start_shadow is not None:
+                shadow, row = self._masked_start_shadow
+                assert addr == 0x47 and 'retarget' not in row, (row, now)
+                shadow.write_ocr(0, value, now)
+                row['retarget'] = dict(cycle=now, pc=hex(pc), ocr=value)
         elif addr == 0x6e:
+            assert self._masked_start_shadow is None, 'enable before masked-start convergence'
             assert value in (5, 7)
             self.c.mem[addr] = value
         elif addr in (0x71, 0x73):
@@ -521,6 +584,7 @@ class WarmPeripherals:
 
     def report(self, now):
         self.advance(now)
+        assert self._masked_start_shadow is None, 'unfinished masked-start alternative'
         assert self.current is None and self.select() is None
         assert not self.t0.coalesced[1] and not self.t0.coalesced[4]
         assert not self.adc.locked and not self.adc.lost_locked
@@ -563,6 +627,8 @@ class WarmPeripherals:
                     finalGpio={hex(p): dict(direction=self.c.mem[p+1],output=self.c.mem[p+2]) for p in PIN},
                     finalCpuAndSramSha256=hashlib.sha256(final_state).hexdigest(),
                     scope='Finite warm heater/fan-off fixture; actual ISR time/sample/tick state, no boot, foreground, thermal or global response proof')
+        if self.masked_start_coincidences:
+            result['maskedStartClearCoincidences'] = self.masked_start_coincidences
         if self.foreground or self.timer_read_order != 'reject':
             result['timer16ReadCoincidences']=self.timer_read_ties
         if not self.foreground and self.timer_read_order!='reject':
