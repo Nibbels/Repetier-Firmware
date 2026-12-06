@@ -103,7 +103,7 @@ function experiment() {
       if(!settled||evidence<3||target>global+2)return;
       const high=mode==="time"?fast>240&&medium>180:fast>220&&(medium>180||path>240);
       let change=0;
-      if(high)change=clamp(Math.round((Math.max(fast,Math.min(medium,path))-160)/220),1,4);
+      if(high)change=clamp(Math.round((Math.max(fast,medium)-160)/220),1,4);
       else if(low>=1.5&&(mode==="time"||lowDist>=15)) change=-1;
       if(change) {
         const next=clamp(global+change,0,cap);
