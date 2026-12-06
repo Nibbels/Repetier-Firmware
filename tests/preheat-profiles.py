@@ -24,7 +24,7 @@ def main():
     with TemporaryDirectory(prefix="rfx-preheat-") as directory:
         build = Path(directory)
         (build / "preheat-settings.inc").write_text("\n".join(re.findall(
-            r"^#define (?:PREHEAT_\w+|UI_\w+_PREHEAT_\w+|UI_SET_(?:MIN|MAX)_\w+_TEMP)\s+[^\n]+",
+            r"^#define (?:PREHEAT_\w+|UI_TEXT_PREHEAT_\w+|UI_SET_(?:MIN|MAX)_\w+_TEMP)\s+[^\n]+|^constexpr int UI_ACTION_PREHEAT_\w+ = \d+;",
             definitions, re.M)), encoding="utf-8")
         owner = (firmware / "PreheatProfiles.cpp").read_text(encoding="utf-8")
         runtime = (firmware / "EepromZoneRuntime.cpp").read_text(encoding="utf-8")

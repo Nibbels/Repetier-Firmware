@@ -66,10 +66,10 @@ def extract(source, out):
     for token in ("EXTR_STEPS", "ADVANCE_L", "EXTR_ACCELERATION", "EXTR_MAX_FEEDRATE", "EXTR_START_FEEDRATE"):
         for index in (0, 1):
             name = "UI_ACTION_" + token + "_E" + str(index)
-            macros.append(re.search(r"^#define " + name + r"\s+.*$", texts["Ui.h"], re.M)[0])
+            macros.append(re.search(r"^constexpr int " + name + r" = \d+;", texts["Ui.h"], re.M)[0])
     for axis in ("XY", "E"):
         name = "UI_ACTION_MICROSTEPS_" + axis
-        macros.append(re.search(r"^#define " + name + r"\s+.*$", texts["Ui.h"], re.M)[0])
+        macros.append(re.search(r"^constexpr int " + name + r" = \d+;", texts["Ui.h"], re.M)[0])
     parts["clamps.inc"] = "\n".join(macros)
     for name, content in parts.items():
         (out / name).write_text(content + "\n")

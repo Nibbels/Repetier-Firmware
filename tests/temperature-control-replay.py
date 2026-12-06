@@ -1479,7 +1479,7 @@ def main():
     ui = (FW / "Ui.cpp").read_text()
     actions = (FW / "UiActions.cpp").read_text()
     continue_action = section(actions, "    case UI_ACTION_RF_CONTINUE:", "\n    }") + "\n    }"
-    continue_id = macro((FW / "RF.h").read_text(), "UI_ACTION_RF_CONTINUE")
+    continue_id = re.search(r"^constexpr int UI_ACTION_RF_CONTINUE = \d+;", (FW / "RF.h").read_text(), re.M)[0]
     runtime = (FW / "EepromZoneRuntime.cpp").read_text()
     live = (FW / "EepromZoneLive.cpp").read_text()
     settings = (FW / "UiSettings.cpp").read_text()
@@ -1495,7 +1495,7 @@ def main():
             ("UI_TEXT_PID","UI_TEXT_AUTODETECT_PID_DONE","UI_TEXT_HEATING_UP","UI_TEXT_COOLING_DOWN",
              "UI_TEXT_HEATING_BED","UI_TEXT_HEATING_EXTRUDER"))
             + "\nstatic const char* pidNotSavedText=" + re.search(r'FSTRINGVALUE\(Com::tAPIDFinished,\s*("[^"]*")\)',communication)[1] + ";\n",
-        "pid-menu.inc": "\n".join("#define " + n + " " + macro(ui_header,n) for n in
+        "pid-menu.inc": "\n".join(re.search(r"^constexpr int " + n + r" = \d+;", ui_header, re.M)[0] for n in
             ("UI_ACTION_CHOOSE_PID_ROBUST","UI_ACTION_CHOOSE_PID_DYNAMIC"))
             + "\n" + section(ui,"void UIDisplay::closeMaintenance()","\nvoid UIDisplay::leaveMaintenanceForHost()")
             + section(ui,"void UIDisplay::exitmenu()","} // unlock") + "}\n"
@@ -1524,7 +1524,7 @@ def main():
         "lcd-reset.inc": reset_source(ui),
         "lcd-service.inc": section(ui, "void UIDisplay::serviceDisplay()", "} // serviceDisplay") + "}\n"
             + section(actions, "void UIDisplay::pressPlay()", "void UIDisplay::mainSwitchCase(")
-            + f"\n#define UI_ACTION_RF_CONTINUE {continue_id}\n"
+            + f"\n{continue_id}\n"
             + "void UIDisplay::executeCommandAction(int action) { switch(action) {\n"
             + continue_action + "\ndefault:assert(false); } }\n",
         "strain-gauge-firmware.inc": (FW / "StrainGauge.cpp").read_text().split('#include "StrainGauge.h"', 1)[1],

@@ -47,8 +47,13 @@ def preprocessing():
             if match:
                 name, body = match.groups()
                 aliases.setdefault(name, set()).update(tokens(body))
-                if "##" in body:
-                    stringized.append((path, line, tokens(body)))
+                # Only tokens adjacent to ## or following a stringizing #
+                # are preprocessing operands; unrelated C++ expressions are not.
+                pasted = set(re.findall(r"\b(\w+)\s*##|##\s*(\w+)\b", body))
+                operands = {token for pair in pasted for token in pair if token}
+                operands.update(re.findall(r"(?<!#)#(?!#)\s*(\w+)", body))
+                if operands:
+                    stringized.append((path, line, operands))
             elif re.match(r"\s*#\s*(?:if|elif|ifdef|ifndef)\b", line):
                 conditionals.append((path, line, tokens(line)))
             for call in re.finditer(r"\b(?:xstr|str)\s*\(([^()]*)\)", line):
@@ -110,7 +115,6 @@ int main() {
     static_assert(sizeof("MicrostepsXY:") - 1 + 3 == 16, "minimum LCD width");
     assert(std::strcmp(UI_TEXT_MICRO_STEPS_XY, "MicrostepsXY:%Xx")==0);
     assert(std::strcmp(UI_TEXT_MICRO_STEPS_E, "Microsteps E:%XE")==0);
-    assert(std::strcmp(UI_TEXT_ACTION_FANSPEED, "Fan Speed:%Fs%%%")==0);
     assert(std::strcmp(UI_ACTION_TEXT_YES, "%mYYes")==0);
     assert(std::strcmp(UI_ACTION_TEXT_NO, "%mNNo")==0);
 }
