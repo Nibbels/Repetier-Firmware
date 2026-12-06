@@ -1,0 +1,162 @@
+{
+  "scope": "Exact green PR candidates. #147 merged with identical tree; actual main push pending at inspection. #142 previous exact candidate, refreshed PR head pending. Not release/hardware qualification. ZIP SHA256 and summaries verified locally, all failures arrays empty. Native pair gate passed in both workflows; do not infer ELF byte identity.",
+  "inputs": [
+    {
+      "pr": 147,
+      "base": "2d4183bf1ffdec4ab23ac39f51a3ec79909472df",
+      "head": "4d3aab2fdd71927104b02070498c610ea39d7191",
+      "tested": "a7823a5c3b8542013adbf9a0ecb15ba2d69c0727",
+      "tree": "62d22c9b964d6fbadda70090e601a0367a4d1bd6",
+      "actualMerge": "341efb4f2630f1b415f8f5e5ee99c50d60d30c02",
+      "canonical": {
+        "run": 47651116378,
+        "number": 2029,
+        "artifact": 15989321067,
+        "zipSha256": "03af3d88221d4714921805e0425f1043a7a0fb5ec4312b43bf1135f7f5c24cd4",
+        "summarySha256": "5b9778ddc537677e52a35e9920a049b6cc68b17b6dd758d77a6f3fcc5e7749ac",
+        "members": {
+          "task0032/advance-service.json": "3c6c124656c3aff766c8f5e94d81c8040a6b70472ae6fe5640f24ff1e4821c05",
+          "task0032/e-service-admission.json": "c47d81d0a0756c0d948b4b544b780f570866ea09b0392362fd4f21948a803a8c",
+          "task0032/linked-advance-debt.json": "40dc1aa82171ff22a441850d0849ac1ca2806c0c387250ed07b518aabc8dfd2e"
+        }
+      },
+      "native": {
+        "run": 47651116379,
+        "number": 465,
+        "artifact": 15988613346,
+        "zipSha256": "f15ab23254a13fcf0594c79cd9bb0a5d96577e3c89a9028414b41238682dfd3b",
+        "summarySha256": "d3fc0d7489d9cb1bef5c5dd0bfbfec405af11b217b917315d486ab79cdb9d030"
+      },
+      "supplemental": {
+        "run": 47651116384,
+        "number": 985,
+        "artifacts": [
+          15988721043,
+          15988596439
+        ]
+      }
+    },
+    {
+      "pr": 142,
+      "base": "2d4183bf1ffdec4ab23ac39f51a3ec79909472df",
+      "head": "8cc55b8a11f5901534550bb12f8172fc3644d81f",
+      "tested": "4b6dc1dd89c9d25eca3ed212818d03627a7cd92c",
+      "tree": "de206dd027b738e684e6a74f7664b830b4074f29",
+      "canonical": {
+        "run": 47651234580,
+        "number": 2030,
+        "artifact": 15989156774,
+        "zipSha256": "9e0c71ca42a75d747c20156a1794acc11004a499d6872cfe1e12b7c6ce59162c",
+        "summarySha256": "6ea121c9d8fde997c8fb2be6721236de0f7996cfa24a8678e164dda68a559b28",
+        "members": {
+          "task0032/advance-service.json": "ec9238bc71ef10cfbcda0e10c34ce42cf80199e4163036543c2293e0b7193945",
+          "task0032/e-service-admission.json": "0af2017d3011bd7e917542487d20be481f421e7c18e2d1120a3f3e6a026a21be",
+          "task0032/linked-advance-debt.json": "2d5223738c3ac2cba3a6332c514dc6d770049a55e0ffc44e4e60895a6c478229",
+          "host/host-messages.txt": "3a78f0df3228dec18cc2bf790d37bfe22b8a4604881348b9e91f46734bbf7dad"
+        }
+      },
+      "native": {
+        "run": 47651228359,
+        "number": 466,
+        "artifact": 15989765596,
+        "zipSha256": "4b8e358d66ca55d1589aaa3784f8d410bdab93c2b87075e17cd7b14d969ddb27",
+        "summarySha256": "01c337782348e947355a90b5cbbe5269b675aa36f3ea037ef7b57ebc07c18762"
+      },
+      "supplemental": {
+        "run": 47651228339,
+        "number": 986,
+        "artifacts": [
+          15988596679,
+          15987708683
+        ]
+      }
+    }
+  ],
+  "retainedHostTranscript": {
+    "file": "host-messages.txt.gz",
+    "sourceArtifact": 15989156774,
+    "sourceMember": "host/host-messages.txt",
+    "rawSha256": "3a78f0df3228dec18cc2bf790d37bfe22b8a4604881348b9e91f46734bbf7dad",
+    "gzipSha256": "8d0ce5386805853628f365fc2fd6fe304f822ec14f10b5b9d444ce86e255dc44",
+    "gitBlobSha": "b2c6d3b9f5115835722df0690200c4830b03a464",
+    "uncompressedBytes": 22314
+  },
+  "boards": [
+    {
+      "board": "RF1000",
+      "flash147": 219762,
+      "flash142": 219790,
+      "staticSram": 5479,
+      "prepareQueue": 22206,
+      "prepareChecked": 11300,
+      "lookahead": 204,
+      "prepareRemainder": 10702,
+      "extrusionCalibrationChecks": 422,
+      "atomicPending": 22,
+      "ageCycles": 57041,
+      "observedCompareResponse": 370,
+      "intervalTicks": 36,
+      "ownCompareUpper": 265,
+      "pendingResponseUpper": 3599,
+      "phaseRestrictedResponseUpper": 3424,
+      "responseTarget5000ECMP": 350
+    },
+    {
+      "board": "RF2000",
+      "flash147": 226560,
+      "flash142": 226588,
+      "staticSram": 5449,
+      "prepareQueue": 22239,
+      "prepareChecked": 11300,
+      "lookahead": 204,
+      "prepareRemainder": 10735,
+      "extrusionCalibrationChecks": 618,
+      "atomicPending": 25,
+      "ageCycles": 65990,
+      "observedCompareResponse": 588,
+      "intervalTicks": 36,
+      "ownCompareUpper": 283,
+      "pendingResponseUpper": 4154,
+      "phaseRestrictedResponseUpper": 3947,
+      "responseTarget5000ECMP": 332
+    },
+    {
+      "board": "RF2000v2",
+      "flash147": 226564,
+      "flash142": 226594,
+      "staticSram": 5567,
+      "prepareQueue": 21982,
+      "prepareChecked": 11258,
+      "lookahead": 204,
+      "prepareRemainder": 10520,
+      "extrusionCalibrationChecks": 618,
+      "atomicPending": 37,
+      "ageCycles": 106455,
+      "observedCompareResponse": 528,
+      "intervalTicks": 40,
+      "ownCompareUpper": 283,
+      "pendingResponseUpper": 4154,
+      "phaseRestrictedResponseUpper": 3947,
+      "responseTarget5000ECMP": 76
+    },
+    {
+      "board": "RF2000-X44",
+      "flash147": 222282,
+      "flash142": 222312,
+      "staticSram": 5462,
+      "prepareQueue": 22206,
+      "prepareChecked": 11300,
+      "lookahead": 204,
+      "prepareRemainder": 10702,
+      "extrusionCalibrationChecks": 422,
+      "atomicPending": 22,
+      "ageCycles": 57316,
+      "observedCompareResponse": 357,
+      "intervalTicks": 36,
+      "ownCompareUpper": 262,
+      "pendingResponseUpper": 3755,
+      "phaseRestrictedResponseUpper": 3588,
+      "responseTarget5000ECMP": 353
+    }
+  ]
+}
