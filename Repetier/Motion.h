@@ -128,7 +128,6 @@ private:
 
     // Common prepared fields read by Timer1.
     struct StepProfile {
-        uint32_t fAcceleration; ///< Scaled acceleration for HAL::ComputeV.
         speed_t vMax;
         speed_t vStart;
         speed_t vEnd;
@@ -136,7 +135,7 @@ private:
         uint16_t advanceL;
     };
 #ifdef __AVR__
-    static_assert(sizeof(StepProfile)==12, "Compact active step profile");
+    static_assert(sizeof(StepProfile)==8, "Compact active step profile");
 #endif
 
     // Queued moves retain lookahead. Direct moves publish distance-domain

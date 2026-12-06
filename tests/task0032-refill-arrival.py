@@ -81,14 +81,17 @@ UNIT = 1 << 23
 # Printer.cpp deletes only the commented Diameter report. StepExecutor.cpp
 # corrects a stale diagnostic-only comment, not an instruction or owner.
 # Recompute the linked costs; these changes preserve only the arrival lemma.
+# Retire the unused Q18 field and replace its old preparation predicate
+# with the exact admitted integer interval. No motion geometry, rate or
+# publication semantics change; recompute linked timing for the new layout.
 PINS = {
     'Repetier/Printer.cpp': '4a9a1662e2586ab43e314d8206a6fe77e1ce959e8f5e80cf47ed411d9a7f29d5',
     'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
-    'Repetier/Motion.h': '183f4798e705b1bd86efe8e160c4fd691e8e175fead4d80bb485867cfacaf14b',
+    'Repetier/Motion.h': 'd05845a7fa59e97ecc3bf0ef94664fbca644e42046ceea1ae98e96671509d9fc',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
-    'Repetier/Motion.cpp': '21169f3efe9742668bf5075cf3ddad6ff6120fcce42563cd4965f3089a44b128',
-    'Repetier/MotionPlanner.cpp': '5be08aaf4169802a942b599c3d315140c92219d6798ff83b1ef16b8b0b9cb230',
-    'Repetier/MotionNumericDomain.h': '165b1adeb1b1e5902378d290aa076aee884a6a9f11acd421d363db4d88acd774',
+    'Repetier/Motion.cpp': 'aa1dc893b7cbd7b0ae356485f7952f6ba7dcdffeeebfd3c869a30d179e324def',
+    'Repetier/MotionPlanner.cpp': 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
+    'Repetier/MotionNumericDomain.h': '4d98fbf4d16b5029e862d16af70abab3ef20bb852af93586aa44797a43acb6dd',
     'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
     'Repetier/StepExecutor.cpp': '679db2437f9761e7eb5e01e2f511ce5b0cf394d4f272e9a4176ab0f016762499',
     'Repetier/StepExecutor.h': '70ba2017bd8f1e32feda3204c55849c130fa4fc22fa8b3f0be4ae305c2feb302',

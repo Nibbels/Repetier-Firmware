@@ -48,8 +48,10 @@ PINS = {
     # Task0041 keeps every flag/owner value and type, changes only the
     # spelling of constant declarations and a stale StepExecutor comment.
     # Preserve the identical fixed-sign queue premise and rerun linked costs.
+    # Q18 removal changes no queued field semantics or ISR owner. The
+    # linked address layout changes; remeasure all vector costs.
     "HAL.cpp": "adf49f1cd8df0101dafdd88872ce258fa30586fb",
-    "HAL.h": "33c4eea847fa13d0c986b0d39a61a04114c1b944",
+    "HAL.h": "310b936fbe011e5cacb4518319230666698f17b8",
     "PartFanControl.h": "af21d3fccd2becb6b58a54a8c5fc4fb518850195",
     "TemperatureReading.h": "3eccd51c7aa68c34d1b70b4621383ad8b119bfa9",
     "StepExecutor.cpp": "441d1188f5cb6eb5808afeeed035830d5c1873de",
@@ -61,7 +63,7 @@ PINS = {
     # is exclusive to armDirectStep. Maintenance transfers the stopped Z
     # offset before releasing its owner; neither path executes in this
     # queued-only epoch. The queue geometry and profile are unchanged.
-    "Motion.h": "16abeecc72a0386591988df9c6d40c0d0d1e63a1",
+    "Motion.h": "903df2f31c7f6b9f83f03cde4ad81d920cb39e0a",
     "ManualMotion.h": "9575c832123fdd7247b9d58d41affd7b8433dbb0",
     "MoveQueue.h": "eacd2b32b3dcdc5c9733f79bf4d98b1d52157cb4",
     "ZMotion.cpp": "e83a0fb492a3adb49f3e63451b9d02a374708a87",

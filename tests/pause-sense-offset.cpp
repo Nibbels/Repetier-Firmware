@@ -2657,9 +2657,8 @@ void queuedTransaction() {
     const auto& capped=q.slot(tail);
     assert(capped.primaryAxis==Y_AXIS && capped.delta[X_AXIS]==800 && capped.delta[Y_AXIS]==960);
     assert(capped.lookahead.accelerationPrim==47998);
-    uint32_t scaledCap;
-    assert(MotionNumericDomain::scaledAcceleration(47998,scaledCap));
-    assert(capped.stepProfile.fAcceleration==scaledCap && capped.isStepProfileReady());
+    assert(MotionNumericDomain::primaryAccelerationFits(capped.lookahead.accelerationPrim));
+    assert(capped.isStepProfileReady());
 
     const auto capWrite=q.writeIndex();
     for(uint8_t misuse=0;misuse<3;++misuse) {
@@ -3993,7 +3992,6 @@ void lookaheadMoves() {
         move.lookahead.invFullSpeed = 1.0f / move.fullSpeed;
         move.stepsRemaining = 48;
         move.lookahead.accelerationPrim = 40000;
-        move.stepProfile.fAcceleration = 655;
         move.stepProfile.vMax = 4000;
         return move;
     };
@@ -4066,6 +4064,9 @@ void lookaheadMoves() {
             {
                 PrintLine actual=move;
                 auto p=actual.stepProfile;
+                // The original trace explicitly seeded this legacy Q18 value.
+                // It is a historical oracle input, no longer stored in PrintLine.
+                constexpr uint32_t historicalQ18 = 655;
                 struct { uint32_t accelSteps, decelSteps; } lengths;
                 {
                     const uint16_t join=uint16_t(4000*(junctionSpeed*(1.0f/32.0f)));
@@ -4095,13 +4096,13 @@ void lookaheadMoves() {
                     --actual.stepsRemaining; ++done; ticks+=interval;
                     uint16_t expected;
                     if(done<=accel) {
-                        peak=std::min<uint64_t>(p.vMax,uint64_t(p.vStart)+((ticks>>8)*p.fAcceleration>>10));
+                        peak=std::min<uint64_t>(p.vMax,uint64_t(p.vStart)+((ticks>>8)*historicalQ18>>10));
                         expected=peak;
                     } else if(uint32_t(actual.stepsRemaining)>decel) {
                         expected=accel?peak:p.vMax;
                     } else {
                         if(!braking){ticks=0;braking=true;}
-                        const uint64_t loss=(ticks>>8)*p.fAcceleration>>10;
+                        const uint64_t loss=(ticks>>8)*historicalQ18>>10;
                         expected=loss>=peak?p.vEnd:std::max<uint16_t>(p.vEnd,peak-loss);
                     }
                     assert(expected>0 && expected<=p.vMax);
@@ -4169,7 +4170,6 @@ void lookaheadMoves() {
                         assert(move.stepProfile.vEnd == e.stepProfile.vEnd);
                         assert(move.stepProfile.vMax == e.stepProfile.vMax);
                         assert(move.lookahead.accelerationPrim == e.lookahead.accelerationPrim);
-                        assert(move.stepProfile.fAcceleration == e.stepProfile.fAcceleration);
                         assert(move.stepProfile.advanceL == e.stepProfile.advanceL);
                     }
                     uint8_t next = index;
@@ -4426,7 +4426,6 @@ void fastRootComposition() {
         const bool ok1=MotionPlanner::prepareCheckedMove(alt,d1,f[0],depth);
         if(!ok0||!ok1) { ++rejected; continue; }
         assert(ref.lookahead.accelerationPrim==alt.lookahead.accelerationPrim);
-        assert(ref.stepProfile.fAcceleration==alt.stepProfile.fAcceleration);
         assert(ref.stepProfile.advanceL==alt.stepProfile.advanceL);
         // Independent axis interval ceilings, using the existing explicitly
         // truncated per-axis interval contract. Do not equate this with

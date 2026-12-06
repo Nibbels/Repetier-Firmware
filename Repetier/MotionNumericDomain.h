@@ -118,12 +118,12 @@ inline bool scaleFeedrate(float input, int multiplier, float current, float& res
     result = next;
     return true;
 }
-inline bool scaledAcceleration(uint32_t steps, uint32_t& result) {
-    if (!steps || steps > uint32_t(INT32_MAX)) return false;
-    const float scaled = 262144.0f * float(steps) / 16000000.0f;
-    if (!(scaled >= 1.0f && scaled < 16777216.0f)) return false;
-    result = uint32_t(scaled);
-    return true;
+// Preserve the admitted integer acceleration domain of the retired Q18
+// conversion without computing or storing its unused coefficient.
+// The old upper boundary rounds to 1024000000 in binary32 at the
+// midpoint 1023999968 (ties to even); 61 was below one Q18 unit.
+inline bool primaryAccelerationFits(uint32_t steps) {
+    return steps >= UINT32_C(62) && steps < UINT32_C(1023999968);
 }
 // Both truncation and rounding are representable in this binary32
 // domain; INT32_MIN is excluded because motion takes the magnitude.
@@ -206,7 +206,7 @@ inline bool acceleration(float unitsPerSecond2, float stepsPerMM) {
     return steps >= 62.0f && steps < 1024000000.0f;
 }
 // Admit a Cartesian resolution only if *every* existing acceleration
-// selection in [lo,hi] has a nonzero, representable Q18 coefficient.
+// selection in [lo,hi] fits the retained acceleration domain.
 // Positive binary32 multiplication is monotone. This removes a cross-
 // block dependency and allows normal menu/G-code changes without
 // multiplying the calibration again merely to validate it.

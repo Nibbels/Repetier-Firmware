@@ -353,7 +353,7 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
         direct.stepsRemaining = direct.delta[Z_AXIS];
         // A fixed-rate scan consumes only this member of the direct profile.
         direct.directProfile.plateauTicks = scanPeriod;
-        direct.stepProfile.fAcceleration = direct.stepProfile.advanceL = 0;
+        direct.stepProfile.advanceL = 0;
         direct.stepProfile.vStart = direct.stepProfile.vEnd = direct.stepProfile.vMax = rate;
         direct.fullSpeed = feedrate;
         direct.task = DIRECT_PREPARED;
