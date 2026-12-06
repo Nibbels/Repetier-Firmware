@@ -47,58 +47,58 @@
 #define THERMAL_ALARM_PIN 23 // historical BEEPER_PIN, PA1
 
 // digital pin mappings
-#define ORIG_X_STEP_PIN 54
+#define X_STEP_PIN 54
 // PINF.0, 97, STP_DRV1
-#define ORIG_X_DIR_PIN 55
+#define X_DIR_PIN 55
 // PINF.1, 96, DIR_DRV1
-#define ORIG_X_ENABLE_PIN 38
+#define X_ENABLE_PIN 38
 // PIND.7, 50, ENA_DRV1
-#define ORIG_X_MIN_PIN 3
+#define X_MIN_PIN 3
 // PINE.5,  7, ES1
 
-#define ORIG_Y_STEP_PIN 60
+#define Y_STEP_PIN 60
 // PINF.6, 91, STP_DRV2
-#define ORIG_Y_DIR_PIN 61
+#define Y_DIR_PIN 61
 // PINF.7, 90, DIR_DRV2
-#define ORIG_Y_ENABLE_PIN 56
+#define Y_ENABLE_PIN 56
 // PINF.2, 95, ENA_DRV2
-#define ORIG_Y_MIN_PIN 2
+#define Y_MIN_PIN 2
 // PINE.4,  6, ES2
 
-#define ORIG_Z_STEP_PIN 46
+#define Z_STEP_PIN 46
 // PINL.3, 38, STP_DRV3
-#define ORIG_Z_DIR_PIN 48
+#define Z_DIR_PIN 48
 // PINL.1, 36, DIR_DRV3
-#define ORIG_Z_ENABLE_PIN 62
+#define Z_ENABLE_PIN 62
 // PINK.0, 89, ENA_DRV3
 
-#define ORIG_Z_MIN_PIN 31
+#define Z_MIN_PIN 31
 // PINC.6, 59, ES3
 
-#define ORIG_E0_STEP_PIN 26
+#define E0_STEP_PIN 26
 // PINA.4, 74, STP_DRV4
-#define ORIG_E0_DIR_PIN 28
+#define E0_DIR_PIN 28
 // PINA.6, 72, DIR_DRV4
-#define ORIG_E0_ENABLE_PIN 24
+#define E0_ENABLE_PIN 24
 // PINA.2, 76, ENA_DRV4
 
 #if NUM_EXTRUDER == 2
-#define ORIG_E1_STEP_PIN 36
+#define E1_STEP_PIN 36
 // PINC.1, 54, STP_DRV5
-#define ORIG_E1_DIR_PIN 34
+#define E1_DIR_PIN 34
 // PINC.3, 56, DIR_DRV5
-#define ORIG_E1_ENABLE_PIN 30
+#define E1_ENABLE_PIN 30
 // PINC.7, 60, ENA_DRV5
 #else
-#define ORIG_E1_STEP_PIN -1
-#define ORIG_E1_DIR_PIN -1
-#define ORIG_E1_ENABLE_PIN -1
+#define E1_STEP_PIN -1
+#define E1_DIR_PIN -1
+#define E1_ENABLE_PIN -1
 #endif // NUM_EXTRUDER == 2
 
 #define LED_PIN 13
 // PINB.7, 26, LED13
 
-#define ORIG_FAN_PIN X24_PIN
+#define FAN_PIN X24_PIN
 // PINA.5, 73, OUT2
 
 #define WATCHDOG_PIN 37
@@ -254,54 +254,54 @@
 #define THERMAL_ALARM_PIN 5 // historical BEEPER_PIN, PE3
 
 // digital pin mappings
-#define ORIG_X_STEP_PIN 54
+#define X_STEP_PIN 54
 // PINF.0, 97, STP_DRV1
-#define ORIG_X_DIR_PIN 55
+#define X_DIR_PIN 55
 // PINF.1, 96, DIR_DRV1
-#define ORIG_X_ENABLE_PIN 38
+#define X_ENABLE_PIN 38
 // PIND.7, 50, ENA_DRV1
-#define ORIG_X_MIN_PIN 35
+#define X_MIN_PIN 35
 // PINC.2, 55, ES1
 
-#define ORIG_Y_STEP_PIN 60
+#define Y_STEP_PIN 60
 // PINF.6, 91, STP_DRV2
-#define ORIG_Y_DIR_PIN 61
+#define Y_DIR_PIN 61
 // PINF.7, 90, DIR_DRV2
-#define ORIG_Y_ENABLE_PIN 56
+#define Y_ENABLE_PIN 56
 // PINF.2, 95, ENA_DRV2
-#define ORIG_Y_MIN_PIN 37
+#define Y_MIN_PIN 37
 // PINC.0, 53, ES2
 
-#define ORIG_Z_STEP_PIN 57
+#define Z_STEP_PIN 57
 // PINF.3, 94, STP_DRV3
-#define ORIG_Z_DIR_PIN 48
+#define Z_DIR_PIN 48
 // PINL.1, 36, DIR_DRV3
-#define ORIG_Z_ENABLE_PIN 62
+#define Z_ENABLE_PIN 62
 // PINK.0, 89, ENA_DRV3
 
 // Z-min and Z-max have separate inputs.
-#define ORIG_Z_MIN_PIN 31
+#define Z_MIN_PIN 31
 // PINC.6, 59, ES3
 #define Z_MAX_PIN 16
 // PINH.1, 13, ES4
 
-#define ORIG_E0_STEP_PIN 26
+#define E0_STEP_PIN 26
 // PINA.4, 74, STP_DRV4
-#define ORIG_E0_DIR_PIN 28
+#define E0_DIR_PIN 28
 // PINA.6, 72, DIR_DRV4
-#define ORIG_E0_ENABLE_PIN 24
+#define E0_ENABLE_PIN 24
 // PINA.2, 76, ENA_DRV4
 
-#define ORIG_E1_STEP_PIN 36
+#define E1_STEP_PIN 36
 // PINC.1, 54, STP_DRV5
-#define ORIG_E1_DIR_PIN 34
+#define E1_DIR_PIN 34
 // PINC.3, 56, DIR_DRV5
-#define ORIG_E1_ENABLE_PIN 30
+#define E1_ENABLE_PIN 30
 // PINC.7, 60, ENA_DRV5
 
 #define LED_PIN -1
 
-#define ORIG_FAN_PIN X24_PIN
+#define FAN_PIN X24_PIN
 // PINA.5, 73, OUT2
 
 #define WATCHDOG_PIN 29
@@ -449,32 +449,6 @@
 #ifndef FAN_BOARD_PIN
 #define FAN_BOARD_PIN -1
 #endif
-
-// Original pin assignmats to be used in configuration tool
-#define X_STEP_PIN ORIG_X_STEP_PIN
-#define X_DIR_PIN ORIG_X_DIR_PIN
-#define X_ENABLE_PIN ORIG_X_ENABLE_PIN
-#define X_MIN_PIN ORIG_X_MIN_PIN
-
-#define Y_STEP_PIN ORIG_Y_STEP_PIN
-#define Y_DIR_PIN ORIG_Y_DIR_PIN
-#define Y_ENABLE_PIN ORIG_Y_ENABLE_PIN
-#define Y_MIN_PIN ORIG_Y_MIN_PIN
-
-#define Z_STEP_PIN ORIG_Z_STEP_PIN
-#define Z_DIR_PIN ORIG_Z_DIR_PIN
-#define Z_ENABLE_PIN ORIG_Z_ENABLE_PIN
-#define Z_MIN_PIN ORIG_Z_MIN_PIN
-
-#define E0_STEP_PIN ORIG_E0_STEP_PIN
-#define E0_DIR_PIN ORIG_E0_DIR_PIN
-#define E0_ENABLE_PIN ORIG_E0_ENABLE_PIN
-
-#define E1_STEP_PIN ORIG_E1_STEP_PIN
-#define E1_DIR_PIN ORIG_E1_DIR_PIN
-#define E1_ENABLE_PIN ORIG_E1_ENABLE_PIN
-
-#define FAN_PIN ORIG_FAN_PIN
 
 // Optional automatic heatsink fans, including E3D V6 and Volcano retrofits.
 // A configured cooler owns its pin and takes precedence over accessory commands.

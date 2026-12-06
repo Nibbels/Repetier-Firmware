@@ -1,0 +1,6 @@
+# GPIO pin identity cleanup (preparation for FastIO templates)
+
+1. Goal: exactly one physical-pin name per board signal, no historical aliases; clarify deliberate shared connector nets and compile-time owner assignments before changing FastIO. Owner request 2026-12-06. No hardware/flashing.
+2. Reference: integrated 3ae48fca2840e1dd7b30f5824fa358820f119447 (push #2063/#499 in progress when inspected, #1019 green; prior ba28dac1f1fbeb76ecb0e413a89194fd7f4b1423 #2057/#493/#1013 green). No claim of qualification for this candidate.
+3. First isolated change: remove all 19 ORIG_* indirections in Pins.h, keeping selected numerical assignments and preprocessor semantics. No target branch edits. Task0032/0039 remains sole production integrator. #157 concurrently converts configuration checks; its Pins.h overlap must be reconciled in the serialized merge window.
+4. Next: remove board-header extruder pin aliases and fixed connector-role aliases, preserve configurable role selection and deliberate shared signals, audit active source/test references, validate old/new per-profile maps and collision rejection. Run standard four-board AVR/host/native/CMake/pair/supplemental gates and compare actual linked images before handoff. FastIO template replacement and shared-port RMW investigation are subsequent distinct changes.
