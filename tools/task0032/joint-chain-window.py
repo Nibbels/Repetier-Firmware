@@ -36,7 +36,7 @@ def review_ack_only_source(root):
          "2762f46e75c99c2d229f2bfa6df2ec1299bfb7bea0911c51348c5c0862c3359f"),
         ("GCodeInput.cpp","void GCodeInput::readFromSerial() {",r"/** \brief Converts a binary",
          "80b53e162ed3c901cc84d1a9c37b93af39e6e790446c7ce93868de1fcf9c05f2"),
-        ("BinaryFrame.h","namespace BinaryFrame {","#endif",
+        ("BinaryFrame.h","namespace BinaryFrame {",None,
          "ab755c2c5dae94b6c3aa04737c87fdefb9f99e1fc5e9625af053ea9dc7beff31"),
         ("ResendEnvelope.h","    static ResendEnvelope binary(","    void binaryParsed(",
          "d130586c9d6dc955881e7dd2ed61e4023454cfc06a1ba3d53c593073c8e7ca3a"),
@@ -48,7 +48,7 @@ def review_ack_only_source(root):
          "77f95068b5a854abc42a20a1d659a33543355bcc9a7423c376d672bb0ab522ec"),
         # A uint32 has at most ten decimal digits. The ACK buffer reserves
         # three bytes for its prefix and two for CRLF before publishing once.
-        ("DecimalDigits.h","namespace DecimalDigits {","\n}\n#endif",
+        ("DecimalDigits.h","namespace DecimalDigits {","\n}\n",
          "c510419d54118bc1d2b63860be5e8dc2f6d788a5299918310495eaf170b31304"),
         # The ordinary reader pays the byte budget when consuming the ring.
         # Preview uses the same framer on a local copy with a read-only ring
@@ -69,7 +69,14 @@ def review_ack_only_source(root):
     )
     for filename,start,end,expected in spans:
         source=re.sub(r"^#line .*\n","",(root/filename).read_text(),flags=re.M)
-        i=source.index(start);j=source.index(end,i+len(start))
+        i=source.index(start)
+        if end is None:
+            j=len(source)  # BinaryFrame: formerly up to the final include guard.
+        elif filename=="DecimalDigits.h":
+            assert source.endswith(end)
+            j=len(source)-len(end)  # Preserve the span before the namespace close.
+        else:
+            j=source.index(end,i+len(start))
         actual=hashlib.sha256(source[i:j].encode()).hexdigest()
         assert actual==expected,(filename,start,actual)
     return len(spans)
@@ -396,7 +403,7 @@ def review_prepared_queue_source(root):
         ("HAL.cpp","static inline __attribute__((always_inline)) uint16_t setTimer",
          "\n// Heater and secondary fan PWM",("a359aa8053b8dd1d9248d99f19388d7325994e5c51f4300f8fc0c978f24a0725")),
         ("CompareDeadline.h","struct CompareDeadline",
-         "\n#endif","b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
+         None,"b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
         ("PreparedQueuedProfile.h","inline uint32_t boundedReducedEnergy",
          "\n// Given the last admitted boundary","7d2493e3d64a1028f4821b7969e203bcd352d93ff3084d4e509bb3a1c27c821a"),
         ("PreparedQueuedProfile.h","inline uint16_t continuationRate",
@@ -409,9 +416,11 @@ def review_prepared_queue_source(root):
         # and interval changes. Ordinary debt admission and pulse service
         # have identical owners. Reset starts have separate linked cases.
         ("ExtrusionOutput.h",None,None,("e182d6e1b0239c2c2f3135f1c92735e350262763f292cab8a80ba89090bc3919",
-                                        "4fbb352094b4b40d866ff4cfc0b0266c03d62dffac41245facd65c6f69f01d92")),
-        ("CmpCadence.h",None,None,"5b3bffdb758b456c01fbb493983d957cc8b189ad1346f77fb5c43d96893f2693"),
-        ("ComparePhaseClock.h",None,None,"40a937cb98a0cc44517e4435897969cfd0ebd3fe6837ae366e8eeb6b960acc89"),
+                                        "e14764e937bb0d60731788b0226cea37d6ca2afc8c383bd20102f1c8ca3dd6f4")),
+        # Guard-only full-header fingerprint rebind; narrow spans above are
+        # byte-identical. Recompute linked costs, not predecessor timings.
+        ("CmpCadence.h",None,None,"51823c8c58c59af660986f6819344908060774538fabc29b93893484768e2aa0"),
+        ("ComparePhaseClock.h",None,None,"821666ee2384223fb1e65698e6c3797aaf1354a3e9fa08c246ded78f4f488e7c"),
         # Unified-jerk source epoch: the new guarded STEP deadline is
         # exclusive to guarded direct motion. In the queue instantiation
         # guardedAxis is false: the original checkQueuedStep/startPulse
@@ -420,7 +429,7 @@ def review_prepared_queue_source(root):
         # remains the original !guarded branch for every queue slot.
         # These exclusions are conditional, not a proof of the direct
         # guard or of the global arrival envelope.
-        ("ZMotion.h",None,None,"8313804df615344860a2061b469a682457177451f29d99f2bc09819ca5afac21"),
+        ("ZMotion.h",None,None,"229d76b48ea1b3a72e46407710da2cd3dad0d2c5cf321af06b9d6151bb48adc7"),
         ("ZMotion.cpp",None,None,"a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf"),
         ("HAL.cpp","void ExtrusionOutput::serviceTimerCompare()",
          "\n// Inline the direction path","1a2a417bbe2ac443a0c1cfad1c6351fb1e50973e4dc3891f5be125f4c3d7a324"),
@@ -431,7 +440,14 @@ def review_prepared_queue_source(root):
     for filename,start,end,expected in spans:
         source=re.sub(r"^#line .*\n","",(root/filename).read_text(),flags=re.M)
         if start is not None:
-            i=source.index(start);k=source.index(end,i+len(start))
+            i=source.index(start)
+            if end is None:
+                # CompareDeadline: preserve the old span up to the removed
+                # final guard, excluding its remaining blank-line newline.
+                assert source.endswith("\n\n")
+                k=len(source)-1
+            else:
+                k=source.index(end,i+len(start))
             source=source[i:k]
         actual=hashlib.sha256(source.encode()).hexdigest()
         assert actual in (expected if isinstance(expected,tuple) else (expected,)),(str(root),filename,start,actual)

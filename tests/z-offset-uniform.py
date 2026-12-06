@@ -10,7 +10,7 @@ src = (ROOT / "Repetier/BedMesh.cpp").read_text()
 start = src.index("BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset(")
 end = src.index('#include "BedMeshCommands.h"', start)
 grid = (ROOT / "Repetier/BedMeshGrid.h").read_text()
-helpers = grid[grid.index("void WorkingBedMesh::updateExtents()"):grid.index("#endif // BED_MESH_GRID_H")]
+helpers = grid[grid.index("void WorkingBedMesh::updateExtents()"):]
 program = r"""
 #include <cassert>
 #include <cstdint>

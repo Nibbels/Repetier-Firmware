@@ -1,4 +1,6 @@
 // New-schema M205/M206 inventory. Include with RF_ZONE_FIELD defined.
+// Intentionally no pragma once: each inclusion expands the field inventory
+// using the caller's macros (report, table, or replay).
 // This becomes the only public field inventory at live-schema cutover.
 // Arguments: wire type, physical start address, report label, digits, writable.
 // Default to statements for existing report/replay consumers. A table

@@ -549,4 +549,3 @@
 #error The hotend cooler and the stepper board fan need separate outputs.
 #endif
 
-// PINS_H
