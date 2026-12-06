@@ -194,6 +194,8 @@ int main(int argc, char** argv) {
                      + between(ui_header, 'constexpr int UI_FLAG_SLOW_ACTION_RUNNING', '\n') + '\n'
                      + full_executor)
     full_executor += '\nbool PrintLine::hasActiveQueuedMove() { return queue.active() != nullptr; }\n'
+    full_executor += '\n' + between(ui, '// Panel input and status-page timing.', 'bool UIMenuEntry::showEntry()')
+    full_executor += '\nstatic_assert(keyDebounceMs == 10, "unchanged debounce");\n'
     full_executor += '\n' + between(ui, 'void UIDisplay::slowAction() {', '} // slowAction') + '}\n'
     full_executor += ('\nvoid UIDisplay::executeAction(int action) {\n'
                       '    assert(!Printer::blockAll && !Printer::printJob.emergencyLocked());\n'

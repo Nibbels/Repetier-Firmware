@@ -67,7 +67,7 @@ public:
     bool inLearningRange() const { return inLearningRange_; }
 
     bool takeSampleSlot(uint32_t now) {
-        if (now - lastSampleAt_ <= SENSIBLE_PRESSURE_INTERVAL)
+        if (now - lastSampleAt_ <= sampleIntervalMs)
             return false;
         lastSampleAt_ = now;
         return true;
@@ -127,6 +127,8 @@ public:
     }
 
 private:
+    static constexpr uint32_t sampleIntervalMs = 50;
+
     volatile int16_t thresholdDigits_ = 0;
     volatile int16_t maxMicrometers_;
     volatile int16_t storedDigits_ = 0;
