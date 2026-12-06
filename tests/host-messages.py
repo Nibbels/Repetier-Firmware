@@ -55,8 +55,8 @@ def generated(src):
     # host ABI, and make the AVR unsigned-long literal explicitly uint32_t.
     header = read("Communication.h")
     # Inline this header body into a generated translation unit, not an include.
-    assert header.startswith("#pragma once\n")
-    header = header.removeprefix("#pragma once\n").replace('#include "HAL.h"\n', '').replace(
+    assert header.splitlines().count("#pragma once") == 1
+    header = header.replace("#pragma once\n", "", 1).replace('#include "HAL.h"\n', '').replace(
         "int value)", "int16_t value)")
     methods = com[com.index("void Com::cap("):].replace("int value)", "int16_t value)")
     # Include only constants referenced by the extracted formatter/handlers.
