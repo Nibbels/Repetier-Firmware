@@ -26,12 +26,12 @@ def main():
     definitions = "\n".join((fw / name).read_text() for name in
                             ("Printer.h", "Constants.h", "Ui.h"))
     macros = "\n".join(re.findall(
-        r"^#define (?:[XYZE]_AXIS)\s+[^\n]+",
+        r"^constexpr int [XYZE]_AXIS = \d+;",
         definitions, re.M))
     macros += "\n" + section(header, "#define UI_ROWS 4", "//mtype usw.")
     menus = section(header, "typedef struct UIMenuData", "// Key codes")
     menus += section(menu, "#define UI_STRING(", "#define UI_MENU_ACTION2(")
-    menus += "#define UI_ACTION_DUMMY 10000\n"
+    menus += re.search(r"^constexpr int UI_ACTION_DUMMY = \d+;", header, re.M)[0] + "\n"
     menus += section(menu, "UI_TEXT4(ui_menu_maintenance", "UI_MENU_ACTIONSELECTOR(ui_menu_go_maintenance")
     # Keep whole production functions and selected complete switch branches.
     # Unrelated hardware fields are excluded rather than reimplemented.

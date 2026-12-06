@@ -10,7 +10,7 @@ actual=source[source.index("void MotionPlanner::unfittedRampSteps("):]
 # The fixture fabricates prepared slots, including the direction of material demand.
 motion=(ROOT/"Repetier/Motion.h").read_text()
 demand_flags="\n".join(line for line in motion.splitlines()
-                       if line.startswith(("#define FLAG_JOIN_EXTRUDING ", "#define FLAG_JOIN_RETRACTING ")))
+                       if line.startswith(("constexpr int FLAG_JOIN_EXTRUDING ", "constexpr int FLAG_JOIN_RETRACTING ")))
 cpp=demand_flags+r'''
 #include <algorithm>
 #include <cassert>

@@ -220,8 +220,6 @@ FSTRINGVALUE(Com::tHeaterDecoupledWarning, "One heater seems decoupled from ther
 FSTRINGVALUE(Com::tCap, "Cap:")
 FSTRINGVALUE(Com::tConfig, "Config:")
 
-    ; // needed because the development tool does not recognize the ; within FSTRINGVALUE definition right.
-
 
 void Com::cap(FSTRINGPARAM(text)) {
     printF(tCap);

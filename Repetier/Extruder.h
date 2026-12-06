@@ -33,10 +33,10 @@
 // Report latched sensor/heater faults; regulation is in TemperatureControl.cpp.
 extern void reportTempsensorAndHeaterErrors();
 
-#define TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL 2  ///< Full heating enabled
-#define TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_HOLD 4  ///< Holding target temperature
-#define TEMPERATURE_CONTROLLER_FLAG_SENSDEFECT 8     ///< Indicating sensor defect
-#define TEMPERATURE_CONTROLLER_FLAG_SENSDECOUPLED 16 ///< Indicating sensor decoupling
+constexpr int TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL = 2;  ///< Full heating enabled
+constexpr int TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_HOLD = 4;  ///< Holding target temperature
+constexpr int TEMPERATURE_CONTROLLER_FLAG_SENSDEFECT = 8;     ///< Indicating sensor defect
+constexpr int TEMPERATURE_CONTROLLER_FLAG_SENSDECOUPLED = 16; ///< Indicating sensor decoupling
 /** TemperatureController represents one heater/sensor loop.
 The supported RF builds use one or two hotends plus the heated bed.
 

@@ -33,31 +33,31 @@
 
 // Action IDs are consumed by the panel dispatcher (UiActions.cpp) and menu definitions; see Ui.h.
 
-#define UI_ACTION_RF_MIN_REPEATABLE 500
+constexpr int UI_ACTION_RF_MIN_REPEATABLE = 500;
 
-#define UI_ACTION_RF_HEAT_BED_UP 514
-#define UI_ACTION_RF_HEAT_BED_DOWN 515
-#define UI_ACTION_RF_EXTRUDER_OUTPUT 516
-#define UI_ACTION_RF_EXTRUDER_RETRACT 517
-#define UI_ACTION_RF_SET_Z_MESH_HEAT_BED 518
-#define UI_ACTION_RF_SET_SCAN_DELTA_X 520
-#define UI_ACTION_RF_SET_SCAN_DELTA_Y 521
-#define UI_ACTION_RF_SCAN_START_HEIGHT 530
+constexpr int UI_ACTION_RF_HEAT_BED_UP = 514;
+constexpr int UI_ACTION_RF_HEAT_BED_DOWN = 515;
+constexpr int UI_ACTION_RF_EXTRUDER_OUTPUT = 516;
+constexpr int UI_ACTION_RF_EXTRUDER_RETRACT = 517;
+constexpr int UI_ACTION_RF_SET_Z_MESH_HEAT_BED = 518;
+constexpr int UI_ACTION_RF_SET_SCAN_DELTA_X = 520;
+constexpr int UI_ACTION_RF_SET_SCAN_DELTA_Y = 521;
+constexpr int UI_ACTION_RF_SCAN_START_HEIGHT = 530;
 
-#define UI_ACTION_RF_MAX_REPEATABLE 600
+constexpr int UI_ACTION_RF_MAX_REPEATABLE = 600;
 
-#define UI_ACTION_RF_MIN_SINGLE 1500
+constexpr int UI_ACTION_RF_MIN_SINGLE = 1500;
 
-#define UI_ACTION_RF_PAUSE 1518
-#define UI_ACTION_RF_CONTINUE 1519
-#define UI_ACTION_RF_SCAN_HEAT_BED 1520
-#define UI_ACTION_RF_RESET 1524
-#define UI_ACTION_RF_RESET_ACK 1525
-#define UI_ACTION_RF_OUTPUT_OBJECT 1526
-#define UI_ACTION_RF_SET_SCAN_XY_START 1529
-#define UI_ACTION_RF_SET_SCAN_XY_END 1530
+constexpr int UI_ACTION_RF_PAUSE = 1518;
+constexpr int UI_ACTION_RF_CONTINUE = 1519;
+constexpr int UI_ACTION_RF_SCAN_HEAT_BED = 1520;
+constexpr int UI_ACTION_RF_RESET = 1524;
+constexpr int UI_ACTION_RF_RESET_ACK = 1525;
+constexpr int UI_ACTION_RF_OUTPUT_OBJECT = 1526;
+constexpr int UI_ACTION_RF_SET_SCAN_XY_START = 1529;
+constexpr int UI_ACTION_RF_SET_SCAN_XY_END = 1530;
 
-#define UI_ACTION_RF_MAX_SINGLE 1600
+constexpr int UI_ACTION_RF_MAX_SINGLE = 1600;
 
 /*
 // ##########################################################################################

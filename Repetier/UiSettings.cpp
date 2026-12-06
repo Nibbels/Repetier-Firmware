@@ -104,9 +104,7 @@ void UIDisplay::finishAction(int action) {
     }
 } // finishAction
 
-// Increment ist ne variable, global -> Knopfrichtung.
-//#define INCREMENT_MIN_MAX(a,steps,_min,_max) if ( (increment<0) && (_min>=0) && (a<_min-increment*steps) ) {a=_min;} else { a+=increment*steps; if(a<_min) a=_min; else if(a>_max) a=_max;};
-// this version not have single byte variable rollover bug
+// Clamp the incremented value before storing into a possibly narrow field.
 #define INCREMENT_MIN_MAX(a, steps, _min, _max) a = constrain((a + increment * steps), _min, _max);
 
 #define INCREMENT_MAX(a, steps, _max) \
@@ -117,7 +115,6 @@ void UIDisplay::finishAction(int action) {
         if (a > _max) \
             a = _max; \
     };
-//#define INCREMENT_MAX(a,steps,_max) a = constrain((a + increment * steps), 0, _max); //Nibbels: ist für unsigned variablen gegen warning. 2x vorkommen
 
 void UIDisplay::changeSwitchCase(int action, int8_t increment) {
     switch (action) {

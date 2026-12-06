@@ -209,6 +209,7 @@ void ExtrusionOutput::stopTimer() { advanceTimerMask = 0; }
 
 namespace EepromZones { bool machineSettingsReady(); }
 #include "StartLine.h"
+#include "printer-flags.inc"
 namespace Printer {
     StartLine startLine; // thermal fixture has no priming transaction
     bool panelJogActive(){return false;}
@@ -1482,7 +1483,7 @@ def main():
     ui = (FW / "Ui.cpp").read_text()
     actions = (FW / "UiActions.cpp").read_text()
     continue_action = section(actions, "    case UI_ACTION_RF_CONTINUE:", "\n    }") + "\n    }"
-    continue_id = macro((FW / "RF.h").read_text(), "UI_ACTION_RF_CONTINUE")
+    continue_id = re.search(r"^constexpr int UI_ACTION_RF_CONTINUE = \d+;", (FW / "RF.h").read_text(), re.M)[0]
     runtime = (FW / "EepromZoneRuntime.cpp").read_text()
     live = (FW / "EepromZoneLive.cpp").read_text()
     settings = (FW / "UiSettings.cpp").read_text()
@@ -1498,7 +1499,7 @@ def main():
             ("UI_TEXT_PID","UI_TEXT_AUTODETECT_PID_DONE","UI_TEXT_HEATING_UP","UI_TEXT_COOLING_DOWN",
              "UI_TEXT_HEATING_BED","UI_TEXT_HEATING_EXTRUDER"))
             + "\nstatic const char* pidNotSavedText=" + re.search(r'FSTRINGVALUE\(Com::tAPIDFinished,\s*("[^"]*")\)',communication)[1] + ";\n",
-        "pid-menu.inc": "\n".join("#define " + n + " " + macro(ui_header,n) for n in
+        "pid-menu.inc": "\n".join(re.search(r"^constexpr int " + n + r" = \d+;", ui_header, re.M)[0] for n in
             ("UI_ACTION_CHOOSE_PID_ROBUST","UI_ACTION_CHOOSE_PID_DYNAMIC"))
             + "\n" + section(ui,"void UIDisplay::closeMaintenance()","\nvoid UIDisplay::leaveMaintenanceForHost()")
             + section(ui,"void UIDisplay::exitmenu()","} // unlock") + "}\n"
@@ -1527,7 +1528,7 @@ def main():
         "lcd-reset.inc": reset_source(ui),
         "lcd-service.inc": section(ui, "void UIDisplay::serviceDisplay()", "} // serviceDisplay") + "}\n"
             + section(actions, "void UIDisplay::pressPlay()", "void UIDisplay::mainSwitchCase(")
-            + f"\n#define UI_ACTION_RF_CONTINUE {continue_id}\n"
+            + f"\n{continue_id}\n"
             + "void UIDisplay::executeCommandAction(int action) { switch(action) {\n"
             + continue_action + "\ndefault:assert(false); } }\n",
         "strain-gauge-firmware.inc": (FW / "StrainGauge.cpp").read_text().split('#include "StrainGauge.h"', 1)[1],
@@ -1535,11 +1536,11 @@ def main():
         "thermal-waits.inc": section(handlers, "static void waitForHeater(", "void waitForHotend(GCode*")
             + section(handlers, "void waitForTemperatures()", "void setBedTemperature(")
             + section(handlers, "void waitForBed(GCode*", "void setCaseLight("),
-        "printer-safety.inc": "\n".join(re.findall(r"^#define PRINTER_FLAG0_(?:LEGACY_SIMULATION_REJECTED|TEMPSENSOR_DEFECT)[^\n]+", printer, re.M))
-            + "\n" + section(printer, "    static void latchOutputInhibit(", "\n    static INLINE bool isManualMoveMode()"),
+        "printer-flags.inc": "\n".join(re.findall(r"^constexpr int PRINTER_FLAG0_(?:LEGACY_SIMULATION_REJECTED|TEMPSENSOR_DEFECT) = \d+;", printer, re.M)),
+        "printer-safety.inc": section(printer, "    static void latchOutputInhibit(", "\n    static INLINE bool isManualMoveMode()"),
         "adc-state.inc": section(hal, "volatile uint16_t temperatureAdcValues", "inline __attribute__((always_inline)) void serviceTemperatureAdc"),
         "ticket-decl.inc": section((FW / "HAL.h").read_text(), "    class HeaterSample {", "    static bool heaterLeaseFault();"),
-        "controller.inc": section(header, "#define TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL", "}; // TemperatureController") + "};",
+        "controller.inc": section(header, "constexpr int TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL", "}; // TemperatureController") + "};",
         "conversion.inc": conversion.split(include, 1)[1],
         "control.inc": control.split(include, 1)[1].replace('#include "UsbSerial.h"', '').replace('#include "GCodeInput.h"', ''),
         "bed-setter.inc": section(extruder, "void Extruder::setHeatedBedTemperature(", "float Extruder::getHeatedBedTemperature("),

@@ -52,7 +52,7 @@ __attribute__((noinline)) int8_t Printer::checkHome(int8_t axis) {
 
     // Preserve the historical nominal 5 kstep/s and 250 step/s requests,
     // but let the common planner enforce the configured speed and ramp.
-    constexpr uint16_t fastRate = 1000000UL / (XYZ_STEPPER_HIGH_DELAY + XYZ_STEPPER_LOW_DELAY);
+    constexpr uint16_t fastRate = guardedCalibrationNominalRate;
     constexpr uint16_t slowRate = fastRate / 20;
     static_assert(slowRate > 0, "Invalid homing test speed");
     const int32_t origin = PrintLine::guardedAxisPosition(axis);

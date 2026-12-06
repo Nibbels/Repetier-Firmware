@@ -105,8 +105,8 @@ Printer::Planner Printer::cartesianPlanner;
 store = "\n".join((body(runtime,"bool persist(const Patch* edits,uint8_t count)"),
                   body(runtime,"bool persist(Patch p)"),
                   body(runtime,"void EEPROM::storeAxisJerk(")))
-menu_source = "\n".join((line(uh,"#define UI_ACTION_MAX_JERK "),
-                         line(uh,"#define UI_ACTION_MAX_ZJERK "),
+menu_source = "\n".join((line(uh,"constexpr int UI_ACTION_MAX_JERK "),
+                         line(uh,"constexpr int UI_ACTION_MAX_ZJERK "),
                          line(ui,"#define INCREMENT_MIN_MAX(a, steps, _min, _max)"),
                          "static void edit(int action,int8_t increment) {switch(action){",
                          menu,"}}"))

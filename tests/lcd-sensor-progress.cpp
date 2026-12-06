@@ -52,7 +52,7 @@ uint16_t sequence(uint32_t now) {
 }
 void pressContinue(uint64_t us) {
     PanelBus::now = us;
-    PanelBus::panel.executeCommandAction(UI_ACTION_RF_CONTINUE);
+    PanelBus::panel.executeCommandAction(PanelBus::UI_ACTION_RF_CONTINUE);
     assert(PanelBus::now == us);
 }
 bool resetting() { return PanelBus::panel.resetPhase_ != 0; }
