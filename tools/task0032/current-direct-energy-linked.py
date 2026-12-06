@@ -79,6 +79,22 @@ def checked_layout(elf):
     import copy
     raw=subprocess.check_output(["readelf","--debug-dump=info",str(elf)],text=True)
     has_cadence=bool(re.search(r"DW_AT_name\s*:.*\bPreparedCadence\s*$",raw,re.M))
+    # Select the new union only from the actual archived production headers,
+    # not from a missing DWARF type alone. Unknown layouts still fail closed.
+    motion=elf.parent/'sketch/Motion.h'
+    executor=elf.parent/'sketch/StepExecutor.cpp'
+    unified_energy=False
+    if motion.is_file() and executor.is_file():
+        source=motion.read_text()
+        if 'GuardedRamp' not in source:
+            assert COMPACT and FAST_PROFILE
+            assert 'LookaheadData lookahead;' in source
+            assert 'PreparedDirectProfile::Limits directProfile;' in source
+            body=executor.read_text()
+            assert 'nextStepSpeed(' not in body and 'RampArithmetic::' not in body
+            assert 'uint32_t StepExecutor::armDirectStep(PrintLine& move)' in body
+            assert 'const uint32_t interval = direct.directProfile.plateauTicks;' in body
+            unified_energy=True
     saved=sl.LAYOUT
     try:
         sl.LAYOUT=copy.deepcopy(saved)
@@ -88,7 +104,8 @@ def checked_layout(elf):
         if COMPACT:
             sl.LAYOUT["PrintLine"]=pl.PRINT_LINE
             sl.LAYOUT["StepProfile"]=pl.STEP_PROFILE
-            sl.LAYOUT["GuardedRamp"]=(8,{"accelSteps":0,"decelSteps":4})
+            if not unified_energy:
+                sl.LAYOUT["GuardedRamp"]=(8,{"accelSteps":0,"decelSteps":4})
             assert not has_cadence, "retired cadence storage reappeared"
         if re.search(r"DW_AT_name\s*:.*\bepochs\s*$",raw,re.M):
             sl.LAYOUT["StepClock"]=(11,{"ticks":0,"steps":4,"peak":8,"epochs":10})
@@ -180,7 +197,7 @@ def checked_layout(elf):
         assert union["tag"]=="DW_TAG_union_type" and size(union)==(pl.LOOKAHEAD[0] if COMPACT else 48)
         alternatives={name(c):c for c in union["children"] if c["tag"]=="DW_TAG_member"}
         expected_alternatives={"lookahead","directProfile"}
-        if COMPACT:
+        if COMPACT and not unified_energy:
             expected_alternatives.add("guardedRamp")
             ramp=target(alternatives["guardedRamp"])
             assert name(ramp)=="GuardedRamp" and size(ramp)==8
@@ -199,6 +216,9 @@ def checked_layout(elf):
         assert actual==expected,actual
         matches+=1
     assert matches,("no linked PrintLine energy union",str(elf))
+    if unified_energy:
+        assert not any(n["tag"]=="DW_TAG_structure_type" and name(n)=="GuardedRamp"
+                       for n in nodes.values()), "retired guarded ramp type present"
     layout["PreparedDirectProfile::Limits"]={"size":limit_size,"members":expected,"verified_references":matches}
     layout["PrintLine"]["members"]["anonymous_union"]=layout["PrintLine"]["members"].pop(None)
     assert sl.LAYOUT["PrintLine"][1]["lookahead"]==28
