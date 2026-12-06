@@ -106,10 +106,8 @@
 #define LED_PIN 13
 // PINB.7, 26, LED13
 
-
 #define WATCHDOG_PIN 37
 // PINC.0
-
 
 #define X10_PIN 8            // PH5 / HZ3 / optional output sharing the bed heater signal
 // X20 and X24 are two connector designators for the same OUT2 signal.
@@ -285,7 +283,6 @@
 
 #define LED_PIN -1
 
-
 #define WATCHDOG_PIN 29
 // PINA.7, 71, WDI
 
@@ -439,9 +436,9 @@
     (pin) == ENABLE_KEY_1 || (pin) == ENABLE_KEY_2 || (pin) == ENABLE_KEY_3 || (pin) == ENABLE_KEY_4 || (pin) == ENABLE_KEY_5 || \
     (pin) == WATCHDOG_PIN || (pin) == LED_PIN || (pin) == OUTPUT_230V_PIN || \
     (pin) == USART0_RX_PIN || (pin) == USART0_TX_PIN || (pin) == TWI_SDA_PIN || (pin) == TWI_SCL_PIN || \
-    (pin) == 67 || (pin) == 68 || (pin) == 69 /* PK5..7, temperature ADC inputs */ )
+    (pin) == 54 + X5_ADC_CHANNEL || (pin) == 54 + X6_ADC_CHANNEL || (pin) == 54 + X9_ADC_CHANNEL /* PK5..7, temperature ADC inputs */ )
 #if defined(Z_MAX_PIN)
-#define FAN_CONFLICTS_BOARD_PIN(pin) ((pin) == Z_MAX_PIN || (pin) == 66 || \
+#define FAN_CONFLICTS_BOARD_PIN(pin) ((pin) == Z_MAX_PIN || (pin) == 54 + X35_ADC_CHANNEL || \
     (pin) == X43_R_PIN || (pin) == X43_G_PIN || (pin) == X43_B_PIN)
 #else
 #define FAN_CONFLICTS_BOARD_PIN(pin) false

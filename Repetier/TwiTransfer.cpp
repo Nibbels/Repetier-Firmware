@@ -1,5 +1,6 @@
 #include "TwiTransfer.h"
 #include "AvrClock.h" // millis() until the owned clock migration
+#include "BoardConfiguration.h"
 #include "FastIO.h"
 #include <util/twi.h>
 
