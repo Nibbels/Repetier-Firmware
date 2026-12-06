@@ -450,10 +450,16 @@ def review_prepared_queue_source(root):
         if start is not None:
             i=source.index(start)
             if end is None:
-                # CompareDeadline: preserve the old span up to the removed
-                # final guard, excluding its remaining blank-line newline.
-                assert source.endswith("\n\n")
-                k=len(source)-1
+                if filename == "CompareDeadline.h":
+                    # Preserve the historical span, excluding the remaining
+                    # blank-line newline of the former include guard.
+                    assert source.endswith("\n\n")
+                    k=len(source)-1
+                else:
+                    # A new namespace-to-EOF pin includes its actual final
+                    # newline, just like the same ACK-only source pin.
+                    assert filename == "GCodeFields.h"
+                    k=len(source)
             else:
                 k=source.index(end,i+len(start))
             source=source[i:k]
