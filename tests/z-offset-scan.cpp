@@ -43,13 +43,10 @@ ScanSettings scanSettings = [] {
     settings.slowRetreatSteps = 2;
     settings.fastRetreatSteps = 20;
     settings.maxTravelSteps = 600;
-    settings.idlePressureMin = -7500;
-    settings.idlePressureMax = 7500;
     settings.pressureReadCount = 2;
     settings.pressureReadDelayMs = 15;
     settings.pressureTolerance = 15;
     settings.slowStepDelayMs = 100;
-    settings.fastStepDelayMs = 1;
     return settings;
 }();
 uint8_t fixtureLast = 9;

@@ -140,13 +140,10 @@ int main(int argc, char** argv) {
     settings.slowRetreatSteps = 5;
     settings.fastRetreatSteps = 256;
     settings.maxTravelSteps = 2048;
-    settings.fastStepDelayMs = 1;
     settings.slowStepDelayMs = 100;
     settings.pressureReadCount = 3;
     settings.pressureReadDelayMs = 15;
     settings.pressureTolerance = 15;
-    settings.idlePressureMin = -7500;
-    settings.idlePressureMax = 7500;
     HAL::now = UINT32_MAX - 200;
     beganAt = HAL::now;
     Calibration::scanSession.reset();

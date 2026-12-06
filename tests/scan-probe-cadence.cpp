@@ -95,7 +95,6 @@ int main(int argc, char** argv) {
     settings.slowRetreatSteps = 5;
     settings.fastRetreatSteps = 256;
     settings.maxTravelSteps = 7680;
-    settings.fastStepDelayMs = 1;
     settings.slowStepDelayMs = std::atoi(argv[3]);
     const int slope = std::atoi(argv[1]);
     const int idle = std::atoi(argv[2]);
@@ -106,8 +105,6 @@ int main(int argc, char** argv) {
     settings.pressureReadCount = 3;
     settings.pressureReadDelayMs = 15;
     settings.pressureTolerance = 15;
-    settings.idlePressureMin = -7500;
-    settings.idlePressureMax = 7500;
     P result;
     do {
         Printer::strainGauge.service(HAL::now, idle, Calibration::scanPressure.conversionMode(HAL::now));

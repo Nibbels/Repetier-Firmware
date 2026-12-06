@@ -43,7 +43,8 @@ def preprocessing():
                "EEPROM_OFFSET_SECTOR_FORMAT", "EEPROM_OFFSET_DIMENSION_X", "EEPROM_OFFSET_DIMENSION_Y",
                "EEPROM_OFFSET_MESH_START", "EEPROM_SECTOR_SIZE", "EEPROM_MAX_HEAT_BED_SECTORS",
                "EEPROM_OFFSET_HEADER_FORMAT", "EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH", "EEPROM_FORMAT",
-               "COMPENSATION_MESH_SIZE"}
+               "COMPENSATION_MESH_SIZE", "TYPE_EEPROM_OFFSET_HEADER_FORMAT",
+               "TYPE_EEPROM_OFFSET_BOARD_TYPE", "TYPE_EEPROM_FORMAT"}
     for path in sorted(FW.rglob("*")):
         if path.suffix not in (".h", ".hpp", ".cpp", ".c", ".S", ".ino", ".inc"):
             continue

@@ -194,14 +194,10 @@ int main(int argc, char** argv) {
     settings.slowRetreatSteps = 5;
     settings.fastRetreatSteps = retreatSteps;
     settings.maxTravelSteps = profile ? (retreatSteps == 256 ? 1024 : 1664) : 7680;
-    settings.fastStepDelayMs = 1;
     settings.slowStepDelayMs = settle;
-    settings.idleDelayMs = 250;
     settings.pressureReadCount = 3;
     settings.pressureReadDelayMs = 15;
     settings.pressureTolerance = 15;
-    settings.idlePressureMin = -7500;
-    settings.idlePressureMax = 7500;
     readyAt = HAL::now;
     Printer::strainGauge.begin(HAL::now);
     Calibration::scanProbe.reset();

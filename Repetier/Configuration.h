@@ -350,23 +350,6 @@ Overridden if EEPROM activated. */
 #define SPEED_MAGNIFICATION                 100.0f
 
 // ##########################################################################################
-// ##   external EEPROM which is used for the type information (32.768 bytes)
-// ##########################################################################################
-/*
-we use blocks of 2 kByte size for the structure of our EEPROM
-
-00000 ... 02047 bytes [2 kBytes] = general information
-  00000 [2 bytes] EEPROM format
-  00002 [2 bytes] board type
-*/
-
-#define TYPE_EEPROM_OFFSET_HEADER_FORMAT    0                                                   // [bytes]
-#define TYPE_EEPROM_OFFSET_BOARD_TYPE       2                                                   // [bytes]
-
-#define TYPE_EEPROM_FORMAT                  1
-
-
-// ##########################################################################################
 // ##   miscellaneous configurations
 // ##########################################################################################
 
