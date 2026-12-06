@@ -32,6 +32,10 @@ The combined native baseline is integrated in `ai-firmware-review` (first full g
 
 [Task0041](tasks/Task0041.md) is queued for one serialized pass after the combined Task0032/0039 is fully qualified, preferably before Task0038 and in any case before mandatory Task0036 final-image closure. Use typed `constexpr` for ordinary C++ compile-time values; keep macros required for preprocessing, build overrides, assembly, token concatenation and AVR flash placement. Audit related small inconsistencies in names, labels, redundant definitions and obsolete scaffolding. Preserve semantics and all gates. No broad implementation or additional production worker now; the owner expressly requested the small scan-delay correction on main. Manager activates Task0041 once prerequisites are fulfilled.
 
+## Owner direction — deferred XY homing ownership review (2026-12-06)
+
+[Task0042](tasks/Task0042.md) is WAITING / DEFERRED per owner request, after qualified Task0032/0039, preferably before Task0038 and before Task0036 if a change is selected. Review compact XY homing and tool-reference recovery ownership, preserve all functional and safety semantics, and retain the current arrangement if migration is not justified. No additional production worker now; no new unconditional release gate. [Issue #153](https://github.com/Nibbels/Repetier-Firmware/issues/153).
+
 ## Current engineering and retirement policy (2026-12-01)
 
 Apply the [mandatory complexity and replacement policy](../AGENTS.md#3-engineering-and-resource-policy): remove already authorized independent retirements before expensive replacements or resource compromises; select one production implementation per responsibility. Benchmark alternatives on pinned commits or isolated harnesses; no permanent parallel branches. Preserve necessary input-domain fallbacks, safety guards and behavioral tests. A candidate may replace the old implementation in an unreleased draft before final qualification; rollback is Git, not an extra production executor. Task-owned evidence and detailed history must be linked from a short current checkpoint rather than accumulated as mandatory startup reading.
@@ -84,6 +88,7 @@ Use the [final integration audit](audits/Task0016-report.md), [cleanup baseline]
 | [Task0033](tasks/README.md#historical-task-records) | 20a | Loss-aware serial input at fixed 250 kbaud | Research archived. Implementation transferred to #117. |
 | [Task0039](tasks/Task0039.md) | 20b | Arduino-core independence with Arduino build compatibility | IN_PROGRESS combined 0032 on ai-firmware-review; #117 merged, #121 frozen |
 | [Task0041](tasks/Task0041.md) | 20c (serialized) | Typed C++ constants and small consistency cleanup | WAITING; after qualified 0032/0039, preferably before 0038; complete before final 0036 qualification |
+| [Task0042](tasks/Task0042.md) | Deferred (serialized) | XY homing and tool-reference recovery ownership review | WAITING; after qualified 0032/0039, preferably before 0038; complete before final 0036 if selected |
 | [Task0038](tasks/Task0038.md) | 20d | AVR toolchain comparison and qualified compiler selection | WAITING; after full combined 0032/0039 qualification and serialized 0041, before 0036 |
 | [Task0036](tasks/Task0036.md) | 21 | Global interrupt-mask minimization and bounded real-time response | WAITING; mandatory after 0034, 0032, 0039 and 0038 |
 | [Task0040](tasks/Task0040.md) | Deferred | Restore useful operator guidance and English diagnostics | WAITING; explicit serialized activation after qualified 0038, preferably before 0036 if feasible |
