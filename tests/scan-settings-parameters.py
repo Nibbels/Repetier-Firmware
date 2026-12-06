@@ -61,6 +61,37 @@ int main() {
     ::Calibration::refreshScanGeometry();
     const float xy = Printer::stepsPerMm(X_AXIS);
     const float z = Printer::stepsPerMm(Z_AXIS);
+    // Independent stock dimensions and actual rounded scan positions.
+    static_assert(heatBedScanStepMm == 20, "fixed scan spacing");
+    static_assert(COMPENSATION_MESH_MAX_X == EXPECTED_MESH_X &&
+                  COMPENSATION_MESH_MAX_Y == EXPECTED_MESH_Y, "compact factory array");
+    static_assert(sizeof(short) == 2 &&
+                  sizeof(short[COMPENSATION_MESH_MAX_X][COMPENSATION_MESH_MAX_Y]) == EXPECTED_MESH_BYTES,
+                  "working mesh payload");
+    static_assert(COMPENSATION_MESH_SIZE == EXPECTED_MESH_BYTES + EEPROM_OFFSET_MESH_START &&
+                  COMPENSATION_MESH_SIZE <= EEPROM_SECTOR_SIZE, "fixed EEPROM sector fits");
+    static_assert(EEPROM_SECTOR_SIZE == 1536 && EEPROM_OFFSET_MESH_START == 28, "unchanged EEPROM layout");
+    const auto checkAxis = [](const ScanSettings::Axis& axis, float steps, float length, long capacity) {
+        assert(axis.strideSteps > 0 && axis.maxPositionSteps >= axis.startSteps);
+        const long intervals = (axis.maxPositionSteps - axis.startSteps) / axis.strideSteps;
+        const long rawLastIndex = 2 + intervals;
+        const long lastPosition = axis.startSteps + intervals * axis.strideSteps;
+        // Scan headers round positive millimetres; prepareGrid shifts away
+        // the unused left/front cell or adds a copy at each outer edge.
+        const bool padStart = short(float(axis.startSteps) / steps + 0.5f) > 0;
+        const bool padEnd = short(float(lastPosition) / steps + 0.5f) < short(length);
+        const long paddedLastIndex = rawLastIndex - !padStart + padEnd;
+        assert(rawLastIndex < capacity && paddedLastIndex < capacity);
+    };
+    for (float scale : {0.5f, 1.0f, 2.0f, 1.001f, 0.999f}) {
+        Printer::axisSteps[X_AXIS] = xy * scale;
+        Printer::axisSteps[Y_AXIS] = xy * scale;
+        ::Calibration::refreshScanGeometry();
+        checkAxis(s.x, Printer::axisSteps[X_AXIS], X_LENGTH, COMPENSATION_MESH_MAX_X);
+        checkAxis(s.y, Printer::axisSteps[Y_AXIS], Y_LENGTH, COMPENSATION_MESH_MAX_Y);
+    }
+    Printer::axisSteps[X_AXIS] = Printer::axisSteps[Y_AXIS] = xy;
+    ::Calibration::refreshScanGeometry();
     assert(s.x.startSteps == long(xy * (NUM_EXTRUDER == 2 ? 0 : 15)));
     assert(s.x.maxPositionSteps == long(xy * (X_LENGTH - (NUM_EXTRUDER == 2 ? 0 : 5))));
     assert(s.y.startSteps == long(xy * 30));
@@ -105,23 +136,30 @@ def main():
     firmware = re.sub(r'^#include "[^"]+"\s*$', "", firmware, flags=re.M)
     rf = (FW / "RF.h").read_text(encoding="utf-8")
     constants = "\n".join(re.findall(
-        r"^constexpr (?:int|float) (?:heatBedScan(?:XStart|XEnd|YStart|YEnd|MinStep)Mm|defaultHeatBedScanLiftMm) = [^;]+;",
+        r"^constexpr (?:int|float) (?:heatBedScan(?:XStart|XEnd|YStart|YEnd|Step)Mm|defaultHeatBedScanLiftMm) = [^;]+;",
         rf, flags=re.M))
     assert constants.count(";") == 6
+    capacities = "\n".join(re.findall(r"^#define COMPENSATION_MESH_(?:MAX_[XY]|SIZE) .+$", rf, flags=re.M))
+    assert len(capacities.splitlines()) == 3
+    config = (FW / "Configuration.h").read_text(encoding="utf-8")
+    eeprom = "\n".join(re.findall(r"^#define EEPROM_(?:OFFSET_MESH_START|SECTOR_SIZE)\s+[^\n]+$", config, flags=re.M))
+    assert len(eeprom.splitlines()) == 2
     variants = (
-        ("RF1000", 1, 245, 245, "0.8f", "0.2f"),
-        ("RF2000", 2, 180, 245, "1.3f", "0.1f"),
-        ("RF2000v2", 2, 170, 290, "3.0f", "0.2f"),
-        ("RF2000-X44", 1, 230, 245, "1.3f", "0.1f"),
+        ("RF1000", 1, 245, 245, "0.8f", "0.2f", 15, 14, 420),
+        ("RF2000", 2, 180, 245, "1.3f", "0.1f", 13, 14, 364),
+        ("RF2000v2", 2, 170, 290, "3.0f", "0.2f", 12, 16, 384),
+        ("RF2000-X44", 1, 230, 245, "1.3f", "0.1f", 14, 14, 392),
     )
     with TemporaryDirectory(prefix="rfx-scan-settings-") as temp:
         build = Path(temp)
-        for name, tools, x, y, travel, retreat in variants:
+        for name, tools, x, y, travel, retreat, mesh_x, mesh_y, mesh_bytes in variants:
             source = build / "scan-settings.cpp"
             source.write_text("#include <initializer_list>\n"
                               + f"#define NUM_EXTRUDER {tools}\n#define X_LENGTH {x}\n#define Y_LENGTH {y}\n"
                               + f"#define Z_ENDSTOP_DRIVE_OVER {travel}\nconstexpr float heatBedScanDownFastMm = {retreat};\n"
-                              + STUB + constants + "\n" + firmware + CHECKS, encoding="utf-8")
+                              + f"#define X_MAX_LENGTH_PRINT X_LENGTH\n#define Y_MAX_LENGTH Y_LENGTH\n"
+                              + f"#define EXPECTED_MESH_X {mesh_x}\n#define EXPECTED_MESH_Y {mesh_y}\n#define EXPECTED_MESH_BYTES {mesh_bytes}\n"
+                              + STUB + constants + "\n" + eeprom + "\n" + capacities + "\n" + firmware + CHECKS, encoding="utf-8")
             exe = build / "scan-settings"
             print(name, flush=True)
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
