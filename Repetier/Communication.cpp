@@ -19,14 +19,10 @@
 #include "DecimalDigits.h"
 
 #ifndef FIRMWARE_URL
-#define FIRMWARE_URL "https://github.com/RF1000community/Repetier-Firmware"
+#define FIRMWARE_URL "https://github.com/Nibbels/Repetier-Firmware"
 #endif // FIRMWARE_URL
 
-#ifndef MACHINE_TYPE
-#define MACHINE_TYPE "Mendel"
-#endif
-
-FSTRINGVALUE(Com::tFirmware, "FIRMWARE_NAME:Repetier_" REPETIER_VERSION " COMPILED:" __DATE__ " FIRMWARE_URL:" FIRMWARE_URL " PROTOCOL_VERSION:1.0 MACHINE_TYPE:" MACHINE_TYPE " EXTRUDER_COUNT:" xstr(NUM_EXTRUDER) " REPETIER_PROTOCOL:3")
+FSTRINGVALUE(Com::tFirmware, "FIRMWARE_NAME:Repetier_" REPETIER_VERSION " COMPILED:" __DATE__ " FIRMWARE_URL:" FIRMWARE_URL " PROTOCOL_VERSION:1.0 MACHINE_TYPE:" UI_PRINTER_NAME " EXTRUDER_COUNT:" xstr(NUM_EXTRUDER) " REPETIER_PROTOCOL:3")
 
 FSTRINGVALUE(Com::tDebug, "Debug:")
 FSTRINGVALUE(Com::tOk, "ok")
@@ -213,7 +209,7 @@ FSTRINGVALUE(Com::tEPRPrinter_STEPPER_Y, "Y motor current [2A=126]")
 FSTRINGVALUE(Com::tEPRPrinter_STEPPER_Z, "Z motor current [2A=126]")
 FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E0, "E0 motor current [2A=126]")
 #if NUM_EXTRUDER > 1
-FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E1, "E1 motor current [2A/126]")
+FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E1, "E1 motor current [2A=126]")
 #endif //NUM_EXTRUDER > 1
 
 

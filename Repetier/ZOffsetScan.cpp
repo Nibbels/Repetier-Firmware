@@ -30,11 +30,11 @@ FSTRINGVALUE(ui_text_heat_bed_zoffset_fix_z1, UI_TEXT_HEAT_BED_ZOFFSET_FIX_Z1)
 FSTRINGVALUE(ui_text_heat_bed_zoffset_fix_z2, UI_TEXT_HEAT_BED_ZOFFSET_FIX_Z2)
 FSTRINGVALUE(ui_text_statusmsg, UI_TEXT_STATUSMSG)
 
+namespace {
+
 constexpr int zOffsetScanContactPressureDelta = 33;
 constexpr int zOffsetScanRetryPressureDelta = 30;
-constexpr int zOffsetScanRetryDelayMs = 1000;
-
-namespace {
+constexpr millis_t zOffsetScanRetryDelayMs = 1000;
 
 using Calibration::PressureResult;
 using Calibration::ProbeProgress;
