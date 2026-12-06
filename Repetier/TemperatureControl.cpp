@@ -500,7 +500,7 @@ void Extruder::manageTemperatures() {
 
 #if LED_PIN > -1
         if (act == &Extruder::current->tempControl)
-            WRITE(LED_PIN, on);
+            Gpio::Pin<LED_PIN>::write(on);
 #endif // LED_PIN>-1
     }  // for controller
     HotendCoolers::refresh(autotuneIndex);
@@ -512,7 +512,7 @@ void Extruder::manageTemperatures() {
         // Provisional slow active-HIGH alarm gate, not a qualified tone.
         // No continuous DC request, blocking delay or extra timer. Passive
         // transducers may need a different carrier; verify the fitted driver.
-        WRITE(THERMAL_ALARM_PIN, (HAL::timeInMilliseconds()%1000)<250 ? HIGH : LOW);
+        Gpio::Pin<THERMAL_ALARM_PIN>::write((HAL::timeInMilliseconds()%1000)<250 ? HIGH : LOW);
 #endif
 #if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
         CaseFan::turnOn();

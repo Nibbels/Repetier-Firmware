@@ -67,7 +67,7 @@ def main():
     assert "#define UI_PAGES {&ui_page1 UI_MOD_PAGES," in menu
     assert "#define UI_MOD_PAGES , &ui_page_mod" in menu
     for key, action in (("E1", "UP"), ("E2", "DOWN")):
-        assert f"PANEL_AXIS_KEY(ENABLE_KEY_{key}, UI_ACTION_RF_HEAT_BED_{action})" in ui
+        assert f"if (!Gpio::Pin<ENABLE_KEY_{key}>::read()) {{ ++pressed; action = UI_ACTION_RF_HEAT_BED_{action}; }}" in ui
     assert "case ZOffset:Printer::zOffset.setManualMicrometers(int32_t(d.u32(Field::F_RF_Z_OFFSET)),Printer::stepsPerMm(Z_AXIS));" in read("EepromZoneLive.cpp")
 
     parser = (section(fmt, "void UIDisplay::parse(", "// Format a complete placeholder")

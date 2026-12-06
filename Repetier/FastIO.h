@@ -173,16 +173,3 @@ template<> struct Pin<97> : detail::PortPin<detail::Port::E, 6> {};
 template<> struct Pin<98> : detail::PortPin<detail::Port::J, 3> {};
 
 } // namespace Gpio
-
-// Temporary source adapters for the staged call-site migration.
-// No duplicate register mapping or execution implementation.
-#ifndef MASK
-#define MASK(PIN) (1 << PIN)
-#endif
-#define READ(IO) Gpio::Pin<(IO)>::read()
-#define WRITE(IO, v) Gpio::Pin<(IO)>::write(v)
-#define SET_INPUT(IO) Gpio::Pin<(IO)>::setInput()
-#define SET_OUTPUT(IO) Gpio::Pin<(IO)>::setOutput()
-#define PULLUP(IO, v) Gpio::Pin<(IO)>::write(v)
-#define IO_PORT(IO) Gpio::Pin<(IO)>::outputRegister()
-#define IO_BIT(IO) Gpio::Pin<(IO)>::bit

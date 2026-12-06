@@ -38,8 +38,14 @@ parts = [
 using millis_t = uint32_t;
 enum { LOW, HIGH };
 bool pin = false;
-void SET_OUTPUT(int p) { assert(p == X45_PIN); }
-void WRITE(int p, bool value) { assert(p == X45_PIN); pin = value; }
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { assert(Number == X45_PIN); pin = value; }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static void setOutput() { assert(Number == X45_PIN); }
+};
+}
 namespace HAL { millis_t now=0; millis_t timeInMilliseconds(){ return now; } }
 namespace ThermalEmergency {
     struct Fault { bool active() const { return false; } };

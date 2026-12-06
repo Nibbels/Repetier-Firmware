@@ -47,7 +47,15 @@ struct GCode { int T=0,P=0; int32_t S=0; float X=0; bool hasT(){return true;} bo
 #include "Eeprom.h"
 static std::array<uint8_t,2048> image{};
 static bool keys=false;
-#define READ(pin) (!keys)
+namespace HAL { extern bool fanPinHigh; }
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { assert(Number == X24_PIN); HAL::fanPinHigh = value; }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static bool read() { return !keys; }
+};
+}
 namespace HAL {
     template<class T> T get(int p) {assert(p>=0 && size_t(p)+sizeof(T)<=image.size()); T v; memcpy(&v,image.data()+p,sizeof v); return v;}
     template<class T> void set(int p,T v){assert(p>=0 && size_t(p)+sizeof(T)<=image.size());memcpy(image.data()+p,&v,sizeof v);}
@@ -66,9 +74,7 @@ namespace HAL {
     #include "part-fan.inc"
     bool fanPinHigh = false;
     void partFanTick() {
-        #define WRITE(pin, value) do { assert(pin == X24_PIN); fanPinHigh = (value); } while (0)
         #include "part-fan-tick.inc"
-        #undef WRITE
     }
 }
 constexpr int Processing=0;

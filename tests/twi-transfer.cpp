@@ -32,8 +32,14 @@ void pullup(uint8_t pin, bool enabled) {
     PORTD |= bit;
 }
 constexpr uint8_t TWI_SDA_PIN = 20, TWI_SCL_PIN = 21;
-#define SET_INPUT(pin) setInput(pin)
-#define PULLUP(pin, value) pullup(pin, value)
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { pullup(Number,value); }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static void setInput() { ::setInput(Number); }
+};
+}
 uint32_t millis() { return 0; }
 
 #include "twi-transfer-firmware.inc"

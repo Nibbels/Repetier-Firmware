@@ -226,7 +226,7 @@ public:
         {
             InterruptProtectedBlock wakeLock;
             motorWake.beforeDisable(1);
-            WRITE(X_ENABLE_PIN, !X_ENABLE_ON);
+            Gpio::Pin<X_ENABLE_PIN>::write(!X_ENABLE_ON);
         }
 
         // when the stepper is disabled we loose our home position because somebody else can move our mechanical parts
@@ -248,7 +248,7 @@ public:
         {
             InterruptProtectedBlock wakeLock;
             motorWake.beforeDisable(2);
-            WRITE(Y_ENABLE_PIN, !Y_ENABLE_ON);
+            Gpio::Pin<Y_ENABLE_PIN>::write(!Y_ENABLE_ON);
         }
 
         // when the stepper is disabled we loose our home position because somebody else can move our mechanical parts
@@ -278,7 +278,7 @@ public:
         {
             InterruptProtectedBlock wakeLock;
             motorWake.beforeDisable(4);
-            WRITE(Z_ENABLE_PIN, !Z_ENABLE_ON);
+            Gpio::Pin<Z_ENABLE_PIN>::write(!Z_ENABLE_ON);
         }
 
         const int32_t calibratedOneMM = int32_t(stepsPerMm(Z_AXIS));
@@ -297,57 +297,57 @@ public:
 
     /** \brief Enable stepper motor for x direction. */
     static INLINE void assertXStepper() {
-        WRITE(X_ENABLE_PIN, X_ENABLE_ON);
+        Gpio::Pin<X_ENABLE_PIN>::write(X_ENABLE_ON);
     }  // assertXStepper
 
     /** \brief Enable stepper motor for y direction. */
     static INLINE void assertYStepper() {
-        WRITE(Y_ENABLE_PIN, Y_ENABLE_ON);
+        Gpio::Pin<Y_ENABLE_PIN>::write(Y_ENABLE_ON);
     }  // assertYStepper
 
     /** \brief Enable stepper motor for z direction. */
     static bool zStepperEnabled() { return motorWake.readyFor(4); }
 
     static INLINE void assertZStepper() {
-        WRITE(Z_ENABLE_PIN, Z_ENABLE_ON);
+        Gpio::Pin<Z_ENABLE_PIN>::write(Z_ENABLE_ON);
     }  // assertZStepper
 
     static INLINE void setXDirection(bool positive) {
         if (positive) {
             // extruder moves to the right
-            WRITE(X_DIR_PIN, !INVERT_X_DIR);
+            Gpio::Pin<X_DIR_PIN>::write(!INVERT_X_DIR);
         } else {
             // extruder moves to the left
-            WRITE(X_DIR_PIN, INVERT_X_DIR);
+            Gpio::Pin<X_DIR_PIN>::write(INVERT_X_DIR);
         }
     } // setXDirection
 
     static INLINE void setYDirection(bool positive) {
         if (positive) {
             // heat bed moves to the front
-            WRITE(Y_DIR_PIN, !INVERT_Y_DIR);
+            Gpio::Pin<Y_DIR_PIN>::write(!INVERT_Y_DIR);
         } else {
             // heat bed moves to the back
-            WRITE(Y_DIR_PIN, INVERT_Y_DIR);
+            Gpio::Pin<Y_DIR_PIN>::write(INVERT_Y_DIR);
         }
     } // setYDirection
 
     static INLINE void startXStep(int8_t dir) {
-        WRITE(X_STEP_PIN, HIGH);
+        Gpio::Pin<X_STEP_PIN>::high();
         Printer::xyMotion.recordMotorStep(X_AXIS, dir);
     } // startXStep
 
     static INLINE void startYStep(int8_t dir) {
-        WRITE(Y_STEP_PIN, HIGH);
+        Gpio::Pin<Y_STEP_PIN>::high();
         Printer::xyMotion.recordMotorStep(Y_AXIS, dir);
     } // startYStep
 
     static INLINE void endYStep(void) {
-        WRITE(Y_STEP_PIN, LOW);
+        Gpio::Pin<Y_STEP_PIN>::low();
     } // endZStep
 
     static INLINE void endXStep(void) {
-        WRITE(X_STEP_PIN, LOW);
+        Gpio::Pin<X_STEP_PIN>::low();
     } // endZStep
 
     static INLINE void endXYZSteps() {
@@ -357,11 +357,11 @@ public:
     } // endXYZSteps
 
     static INLINE bool getYDirectionIsPos() {
-        return ((READ(Y_DIR_PIN) != 0) ^ INVERT_Y_DIR);
+        return ((Gpio::Pin<Y_DIR_PIN>::read() != 0) ^ INVERT_Y_DIR);
     } // getYDirection
 
     static INLINE bool getXDirectionIsPos() {
-        return ((READ(X_DIR_PIN) != 0) ^ INVERT_X_DIR);
+        return ((Gpio::Pin<X_DIR_PIN>::read() != 0) ^ INVERT_X_DIR);
     } // getXDirection
 
     static INLINE uint8_t isLargeMachine() {
@@ -461,11 +461,11 @@ public:
     } // toggleAnimation
 
     static INLINE bool isXMinEndstopHit() {
-        return READ(X_MIN_PIN) == LOW;
+        return Gpio::Pin<X_MIN_PIN>::read() == LOW;
     }  // isXMinEndstopHit
 
     static INLINE bool isYMinEndstopHit() {
-        return READ(Y_MIN_PIN) == LOW;
+        return Gpio::Pin<Y_MIN_PIN>::read() == LOW;
     }  // isYMinEndstopHit
 
     static INLINE bool isZMinEndstopHit() {

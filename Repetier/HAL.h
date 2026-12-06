@@ -65,9 +65,6 @@ constexpr uint8_t HIGH = 1;
 #define abs(x) ((x) > 0 ? (x) : -(x))
 #define constrain(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
-#define STEP_WITH_COUNT(IO, pending, remaining) \
-    HAL::stepWithCount(Gpio::Pin<(IO)>::ioAddress, Gpio::Pin<(IO)>::bit, pending, remaining)
-
 #ifndef WATCHDOG_PIN
 #error Watchdog pin not defined. We really need some Watchdog pin with a working watchdogtimer!
 #endif
@@ -350,7 +347,10 @@ public:
 
     static int32_t CPUDivU2(unsigned int divisor);
 
-    static INLINE void stepWithCount(uint8_t port, uint8_t bit, volatile int16_t& pending, int16_t remaining) {
+    template<int PinNumber>
+    static inline INLINE void stepWithCount(volatile int16_t& pending, int16_t remaining) {
+        using StepPin = Gpio::Pin<PinNumber>;
+        static_assert(StepPin::ioAddress < 0x20, "Timed STEP needs SBI/CBI-addressable GPIO");
         // Book the step while STEP is high. The stores take four cycles and CBI takes two.
         // DRV8711 requires STEP high >= 1.9 us. Round UP to whole CPU cycles
         // (31 at 16 MHz = 1.9375 us). Shorter pulses are hardware experiments only.
@@ -369,7 +369,7 @@ public:
             ".endr\n\t"
             "cbi %[port], %[bit]"
             : [counter] "=&d"(counter)
-            : [port] "I"(port), [bit] "I"(bit), [pending] "b"(&pending),
+            : [port] "I"(StepPin::ioAddress), [bit] "I"(StepPin::bit), [pending] "b"(&pending),
               [remaining] "r"(remaining), [loops] "M"(waitCycles / 3), [tail] "n"(waitCycles % 3)
             : "cc", "memory");
     }

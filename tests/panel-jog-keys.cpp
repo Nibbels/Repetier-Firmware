@@ -11,8 +11,11 @@ enum { X_AXIS, Y_AXIS, Z_AXIS, MAX_MENU_LEVELS=6 };
 enum { ENABLE_KEY_1, ENABLE_KEY_2, ENABLE_KEY_3, ENABLE_KEY_4, ENABLE_KEY_5,
        ENABLE_KEY_E1, ENABLE_KEY_E2, ENABLE_KEY_E3, ENABLE_KEY_E4, ENABLE_KEY_E5, ENABLE_KEY_E6 };
 static uint16_t contacts;
-#define READ(pin) (!(contacts & (1U<<(pin))))
-#define UI_KEYS_BUTTON_LOW(pin,code) if (!READ(pin)) action=code;
+namespace Gpio {
+template<int Number> struct Pin {
+    static bool read() { return !(contacts & (1U<<Number)); }
+};
+}
 #define PSTR(s) (s)
 static bool locked;
 struct InterruptProtectedBlock {

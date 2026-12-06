@@ -66,6 +66,14 @@ void WRITE(int pin, bool value) {
         else high[Z_AXIS] = false;
     }
 }
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { WRITE(Number,value); }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static bool read() { return READ(Number); }
+};
+}
 namespace HAL {
 void allowInterrupts() {
     if(pulseBoundaryPending) {

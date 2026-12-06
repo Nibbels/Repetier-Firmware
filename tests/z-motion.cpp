@@ -56,6 +56,14 @@ void WRITE(int pin, bool high) {
 }
 }
 
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { WRITE(Number,value); }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static bool read() { return READ(Number); }
+};
+}
 namespace GCodeInput {
 unsigned emergencyVisits = 0;
 void serviceEmergencyInput() { assert(interruptsEnabled); ++emergencyVisits; }

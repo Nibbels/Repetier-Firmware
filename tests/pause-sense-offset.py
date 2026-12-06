@@ -161,10 +161,9 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         section(move_planner, "uint8_t PrintLine::insertWaitMovesIfNeeded(", "\nbool PrintLine::waitForXFreeLines("),
         # Compile the actual cold heater-expiry branch used by Advance,
         # with the fixture's register and heater GPIO bindings.
-        "#define WRITE(pin, level) leaseReplayWrite(pin, level)\n"
-        + section(hal, "inline __attribute__((always_inline)) void cutExpiredHeaterLease()", "\n// Share the identical failure body.")
-        + section(hal, "inline __attribute__((always_inline)) bool pendingHeaterExpiry()", "\ninline __attribute__((always_inline)) void expirePendingHeaterLease()")
-        + "\n#undef WRITE\n",
+        section(hal, "inline __attribute__((always_inline)) void cutExpiredHeaterLease()", "\n// Share the identical failure body.")
+          .replace("Gpio::Pin<", "LeaseReplayGpio::Pin<")
+        + section(hal, "inline __attribute__((always_inline)) bool pendingHeaterExpiry()", "\ninline __attribute__((always_inline)) void expirePendingHeaterLease()"),
         section(hal, "namespace {\nconstexpr uint8_t advanceCompareGuard", "\n#if !defined X19_PIN"),
         section(executor, "inline void StepExecutor::updateAdvanceSteps(", "\nvoid StepExecutor::stepSlowedZCompensation("),
         section(commands, "bool Commands::waitForMotion(", "\nvoid Commands::printCurrentPosition()"),

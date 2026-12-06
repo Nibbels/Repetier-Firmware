@@ -63,69 +63,67 @@ Channel channelForAxis(uint8_t axis) {
 }
 
 void configureSerialOutputs() {
-    WRITE(DRV_SCLK, LOW);
-    SET_OUTPUT(DRV_SCLK);
-    WRITE(DRV_SDATI, LOW);
-    SET_OUTPUT(DRV_SDATI);
+    Gpio::Pin<DRV_SCLK>::low();
+    Gpio::Pin<DRV_SCLK>::setOutput();
+    Gpio::Pin<DRV_SDATI>::low();
+    Gpio::Pin<DRV_SDATI>::setOutput();
 }
 
 // Chip selects on extended I/O require a read-modify-write. PORTL is
 // shared with motion pins; protect ONLY the single GPIO update, not the frame.
 // The guard restores the caller's SREG (it never unconditionally enables IRQs).
-#define DRV8711_SET_SELECT(pin, select) \
-    do {                               \
-        InterruptProtectedBlock guard; \
-        WRITE(pin, select);            \
-    } while (0)
+template<int PinNumber>
+inline __attribute__((always_inline)) void setSelectPin(bool select) {
+    InterruptProtectedBlock guard;
+    Gpio::Pin<PinNumber>::write(select);
+}
 
 // Configure inactive selects once, before the first transaction. Keep each
 // latch/direction update indivisible with respect to other PORTL users.
-#define DRV8711_INIT_SELECT(pin) \
-    do {                        \
-        InterruptProtectedBlock guard; \
-        WRITE(pin, LOW);         \
-        SET_OUTPUT(pin);         \
-    } while (0)
+template<int PinNumber>
+inline __attribute__((always_inline)) void initializeSelectPin() {
+    InterruptProtectedBlock guard;
+    Gpio::Pin<PinNumber>::low();
+    Gpio::Pin<PinNumber>::setOutput();
+}
 
 void configureChipSelects() {
-    DRV8711_INIT_SELECT(O1_SCS_PIN);
-    DRV8711_INIT_SELECT(O0_SCS_PIN);
-    DRV8711_INIT_SELECT(Z_SCS_PIN);
-    DRV8711_INIT_SELECT(Y_SCS_PIN);
-    DRV8711_INIT_SELECT(X_SCS_PIN);
+    initializeSelectPin<O1_SCS_PIN>();
+    initializeSelectPin<O0_SCS_PIN>();
+    initializeSelectPin<Z_SCS_PIN>();
+    initializeSelectPin<Y_SCS_PIN>();
+    initializeSelectPin<X_SCS_PIN>();
 }
-#undef DRV8711_INIT_SELECT
 
 template <bool Select, bool Broadcast = false>
 void setChipSelect(Channel channel) {
     // Broadcast starts at E1 and visits the pins in their original order.
     switch (channel) {
     case Channel::E1:
-        DRV8711_SET_SELECT(O1_SCS_PIN, Select);
+        setSelectPin<O1_SCS_PIN>(Select);
         if (!Broadcast)
             return;
         // fall through
     case Channel::E0:
-        DRV8711_SET_SELECT(O0_SCS_PIN, Select);
+        setSelectPin<O0_SCS_PIN>(Select);
         if (!Broadcast)
             return;
         // fall through
     case Channel::Z:
-        DRV8711_SET_SELECT(Z_SCS_PIN, Select);
+        setSelectPin<Z_SCS_PIN>(Select);
         if (!Broadcast)
             return;
         // fall through
     case Channel::Y:
-        DRV8711_SET_SELECT(Y_SCS_PIN, Select);
+        setSelectPin<Y_SCS_PIN>(Select);
         if (!Broadcast)
             return;
         // fall through
     case Channel::X:
-        DRV8711_SET_SELECT(X_SCS_PIN, Select);
+        setSelectPin<X_SCS_PIN>(Select);
         break;
     }
 }
-#undef DRV8711_SET_SELECT
 
 // TI SLVSC40H sections 6.6 and 7.5: SCLK <=4 MHz, high/low >=25 ns,
 // SDATI setup >=5 ns, hold >=1 ns; SCS inactive >=100 ns. The supported
@@ -139,10 +137,10 @@ static inline void serialTimingMargin() {
 void drv8711Transmit(uint16_t command) {
     // Shift by a fixed one bit instead of recalculating (1 << i) on AVR.
     for (uint8_t remaining = 16; remaining; --remaining) {
-        WRITE(DRV_SDATI, command & 0x8000U);
-        WRITE(DRV_SCLK, HIGH);
+        Gpio::Pin<DRV_SDATI>::write(command & 0x8000U);
+        Gpio::Pin<DRV_SCLK>::high();
         serialTimingMargin();
-        WRITE(DRV_SCLK, LOW);
+        Gpio::Pin<DRV_SCLK>::low();
         command <<= 1;
     }
 }
@@ -216,24 +214,24 @@ void setMicrostepMode(uint8_t axis, uint8_t mode) {
 void drv8711Init() {
     motorWake.reset(); // boot before motion timer setup
     extruderStandby = false;
-    WRITE(DRV_RESET1, LOW);
-    SET_OUTPUT(DRV_RESET1);
+    Gpio::Pin<DRV_RESET1>::low();
+    Gpio::Pin<DRV_RESET1>::setOutput();
     configureSerialOutputs();
     configureChipSelects();
 
     // Configure the inputs as pullups.
-    WRITE(DRV_SDATO, HIGH);
-    WRITE(DRV_FAULT, HIGH);
-    WRITE(X_STALL_PIN, HIGH);
-    WRITE(Y_STALL_PIN, HIGH);
-    WRITE(Z_STALL_PIN, HIGH);
-    WRITE(O0_STALL_PIN, HIGH);
-    WRITE(O1_STALL_PIN, HIGH);
+    Gpio::Pin<DRV_SDATO>::high();
+    Gpio::Pin<DRV_FAULT>::high();
+    Gpio::Pin<X_STALL_PIN>::high();
+    Gpio::Pin<Y_STALL_PIN>::high();
+    Gpio::Pin<Z_STALL_PIN>::high();
+    Gpio::Pin<O0_STALL_PIN>::high();
+    Gpio::Pin<O1_STALL_PIN>::high();
 
     // Reset all DRV8711s (active high).
-    WRITE(DRV_RESET1, HIGH);
+    Gpio::Pin<DRV_RESET1>::high();
     HAL::delayMicroseconds(5000);
-    WRITE(DRV_RESET1, LOW);
+    Gpio::Pin<DRV_RESET1>::low();
     HAL::delayMicroseconds(5000);
 
     // Program all five channels in connector order, before motion is enabled.

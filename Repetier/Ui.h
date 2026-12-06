@@ -210,16 +210,6 @@ typedef struct UIMenuData
 } const UIMenu;
 
 
-// Key codes
-#define UI_KEYS_INIT_BUTTON_LOW(pin) \
-    SET_INPUT(pin); \
-    PULLUP(pin, HIGH);
-
-#define UI_KEYS_BUTTON_LOW(pin, action_) \
-    if (READ(pin) == 0) \
-        action = action_;
-
-
 constexpr int UI_FLAG_SLOW_ACTION_RUNNING = 4;
 
 #define MAX_MENU_LEVELS 6

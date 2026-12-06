@@ -162,6 +162,14 @@ enum { Z_MIN_PIN, Z_MAX_PIN, Z_DIR_PIN, Z_STEP_PIN };
 constexpr bool LOW = false, HIGH = true;
 bool READ(int pin);
 void WRITE(int pin, bool high);
+namespace Gpio {
+template<int Number> struct Pin {
+    static bool read() { return READ(Number); }
+    static void write(bool value) { WRITE(Number,value); }
+    static void high() { write(true); }
+    static void low() { write(false); }
+};
+}
 #include "ZMotion.h"
 #include "DigitCompensation.h"
 #include "SenseOffsetControl.h"
@@ -826,6 +834,14 @@ static void leaseReplayWrite(int pin, bool level) {
 }
 #include "MotorWake.h"
 MotorWake motorWake;
+// Preserve the separate heater-GPIO binding of the former local WRITE macro.
+namespace LeaseReplayGpio {
+template<int Number> struct Pin {
+    static void write(bool value) { leaseReplayWrite(Number,value); }
+    static void high() { write(true); }
+    static void low() { write(false); }
+};
+}
 #include "pause-sense-offset-firmware.inc"
 static_assert(MoveQueue::capacity == fixtureQueueCapacity, "production queue capacity");
 

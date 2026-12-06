@@ -133,7 +133,11 @@ static int readPin(int pin) { ++reads; return pin == X_MIN_PIN
     || pin == Z_MAX_PIN
 #endif
     ? LOW : 1; }
-#define READ(pin) readPin(pin)
+namespace Gpio {
+template<int Number> struct Pin {
+    static bool read() { return readPin(Number); }
+};
+}
 '''
     model = r'''
 struct TemperatureController {

@@ -109,13 +109,13 @@ void Extruder::initExtruder() {
 
 
 #if defined(EXT0_STEP_PIN) && EXT0_STEP_PIN > -1
-    SET_OUTPUT(EXT0_DIR_PIN);
-    SET_OUTPUT(EXT0_STEP_PIN);
+    Gpio::Pin<EXT0_DIR_PIN>::setOutput();
+    Gpio::Pin<EXT0_STEP_PIN>::setOutput();
 #endif // defined(EXT0_STEP_PIN) && EXT0_STEP_PIN>-1
 
 #if defined(EXT1_STEP_PIN) && EXT1_STEP_PIN > -1 && NUM_EXTRUDER > 1
-    SET_OUTPUT(EXT1_DIR_PIN);
-    SET_OUTPUT(EXT1_STEP_PIN);
+    Gpio::Pin<EXT1_DIR_PIN>::setOutput();
+    Gpio::Pin<EXT1_STEP_PIN>::setOutput();
 #endif // defined(EXT1_STEP_PIN) && EXT1_STEP_PIN>-1 && NUM_EXTRUDER>1
 
     for (i = 0; i < NUM_EXTRUDER; ++i) {
