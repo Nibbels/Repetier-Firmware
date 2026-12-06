@@ -83,7 +83,10 @@ extern "C" __attribute__((noinline,noclone,used,externally_visible)) void benchm
     asm volatile("" ::: "memory");
 }
 #ifdef __AVR__
-int main(){for(;;)benchmark();}
+// Force ordinary CRT .data copy symbols required by the common Image
+// loader. The initialized byte is read only in main, outside measurement.
+volatile uint8_t initializedDataSentinel=1;
+int main(){for(;;){(void)initializedDataSentinel;benchmark();}}
 #else
 #include <cassert>
 #include <cstdio>
