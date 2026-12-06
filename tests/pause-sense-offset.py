@@ -165,7 +165,7 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         + section(hal, "inline __attribute__((always_inline)) void cutExpiredHeaterLease()", "\n// Share the identical failure body.")
         + section(hal, "inline __attribute__((always_inline)) bool pendingHeaterExpiry()", "\ninline __attribute__((always_inline)) void expirePendingHeaterLease()")
         + "\n#undef WRITE\n",
-        section(hal, "namespace {\nconstexpr uint8_t advanceCompareGuard", "\n#if !defined CASE_LIGHT_PIN"),
+        section(hal, "namespace {\nconstexpr uint8_t advanceCompareGuard", "\n#if !defined X19_PIN"),
         section(executor, "inline void StepExecutor::updateAdvanceSteps(", "\nvoid StepExecutor::stepSlowedZCompensation("),
         section(commands, "bool Commands::waitForMotion(", "\nvoid Commands::printCurrentPosition()"),
         "#if NUM_EXTRUDER > 1\n" + section(extruder, "__attribute__((noinline)) int32_t ToolOffsets::steps(", "void ToolOffsets::adjustSecondary(") + "#endif\n",

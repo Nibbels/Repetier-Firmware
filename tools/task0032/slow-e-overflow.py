@@ -50,7 +50,9 @@ PINS = {
     # Preserve the identical fixed-sign queue premise and rerun linked costs.
     # Header guards and TemperatureReading namespace only: retain all
     # original operating premises and recompute linked costs on the new image.
-    "HAL.cpp": "ea7714996404d87c26e77cb8934a384f2f083287",
+    # Canonical pin identity: same GPIO operations and thermal grants.
+    # The fresh linked analysis remains mandatory.
+    "HAL.cpp": "73dbced659ecaf2adad5a889ae3d05f64e6e9ef4",
     "HAL.h": "633302bc131bdf1e164fcefe99812748ab5130b2",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "fadf537b4756f51c5fc632df8a20a340d5d50e85",

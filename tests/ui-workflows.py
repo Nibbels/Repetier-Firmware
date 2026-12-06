@@ -138,13 +138,13 @@ def main():
         for board, columns, extruders, x44 in (("RF1000", 16, 1, False), ("RF2000", 20, 2, False),
                                               ("RF2000v2", 20, 2, False), ("RF2000", 20, 1, True)):
             # Only these pin feature conditions affect the menu table.
-            features = ["-DCASE_LIGHT_PIN=25", "-DFET1=" + ("-1" if board == "RF1000" else "33"),
-                        "-DFET2=" + ("-1" if board == "RF1000" else "32"),
+            features = ["-DX19_PIN=25", "-DX42_PIN=" + ("-1" if board == "RF1000" else "33"),
+                        "-DX44_PIN=" + ("-1" if board == "RF1000" else "32"),
                         "-DEXT0_EXTRUDER_COOLER_PIN=" + ("32" if x44 else "-1"),
                         "-DEXT1_EXTRUDER_COOLER_PIN=-1",
                         "-DHOTEND_COOLER_USES_PIN(pin)=(EXT0_EXTRUDER_COOLER_PIN==(pin)||(NUM_EXTRUDER>1&&EXT1_EXTRUDER_COOLER_PIN==(pin)))"]
             if board != "RF1000":
-                features.append("-DRGB_LIGHT_R_PIN=1")
+                features.append("-DX43_R_PIN=6")
             exe = build / "test"
             subprocess.run([
                 os.environ.get("CXX", "c++"), "-std=c++11", "-O1", "-Wall", "-Wextra", "-Werror",

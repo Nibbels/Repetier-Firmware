@@ -12,9 +12,7 @@ namespace EepromZones {
 // an unmodeled connector assignment needs an explicit profile review.
 constexpr uint16_t configuredProfile() {
     return (uint16_t(MOTHERBOARD)<<8) | (uint16_t(NUM_EXTRUDER)<<4)
-#ifdef X44_PIN
-        | (HOTEND_COOLER_USES_PIN(X44_PIN) ? 1 : 0)
-#endif
+        | ((X44_PIN >= 0 && HOTEND_COOLER_USES_PIN(X44_PIN)) ? 1 : 0)
         ;
 }
 

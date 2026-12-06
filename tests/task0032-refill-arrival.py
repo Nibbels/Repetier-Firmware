@@ -87,8 +87,10 @@ UNIT = 1 << 23
 # queued executor or E publication change. Recompute linked costs.
 # These changes preserve only the arrival lemma.
 # Header-guard-only migration: unchanged source bodies; use fresh linked costs.
+# Printer::setup uses the same fixed heater/fan GPIO values through
+# canonical connector names; the queue/geometry/arrival premise is unchanged.
 PINS = {
-    'Repetier/Printer.cpp': '4db3d3f061f950667fd93da2a51652e506db46cbd424b72aa117e85c3f779c81',
+    'Repetier/Printer.cpp': '38d4df00136be5d969eff15ad09c634df05fd1fc08cb9b04aedcb60c17057180',
     'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
     'Repetier/Motion.h': '796e26e3a29025b79780ea8d685e81be84da0e16e0a74401441cb07ddf55d26f',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
