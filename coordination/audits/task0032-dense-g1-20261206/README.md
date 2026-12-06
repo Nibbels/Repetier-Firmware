@@ -1,3 +1,12 @@
+# Task0032 independent G1/Junction research
+
+## Current resumption
+
+1. **Question / acceptance:** how much of the real junction cost can be removed with an exact rest-only limiter? Compare reference, division and wide-product research variants on actual prepared pairs, independently check exact float boundary/rates across broad and short-segment host samples. Capture actual firmware call costs and all before/after fields. No production writes or merge by this diagnostic.
+2. **Last qualified measurement:** exact d15be417 image, [diagnostic #2](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47660786250), 200 G1, eight zero-step, [archive 454c3d0a](https://github.com/Nibbels/Repetier-Firmware/tree/454c3d0a9e346fcde7a33fba516302744a2c8757/task0032/2026-12-06/dense-g1-preparation-d15be417). 0032 #149 owns coordinate/geometry profiling; avoid duplicating its work. Main and PR143 are integration owner's responsibility.
+3. **Secured since:** isolated junction capture + rest-only alternatives. No changed Repetier/ source. The rest constraint always uses anchor 0 in the pinned production calls. Candidate reuses computed endpoint rates and checks the identical binary32 plateau, with either the original divide gate or exact 64-bit product. Same actual jerk-limit source in all isolated builds. All benchmark results are pending.
+4. **Next:** inspect CI, fix fixture errors without reducing correctness assertions, compare timings/stack/code size and transfer only a demonstrably worthwhile candidate to 0032. Keep full transport/service qualification separate. No hardware/flash/release authorization.
+
 # Task0032 private dense G1 preparation diagnostic
 
 Pinned exact already qualified PR143 tested merge d15be417fe098cf3af739abcb4bed963478029b9, canonical #2032 artifact 15991670595, independently verified ZIP SHA256 26a4df1a39555fae2d8cef5e16a38233d3dc64874c396a88e3060f16a09cece7. Source branch base 09de75ee has identical tree. No production changes, no rebuild of known images, no parallel production owner. The two ongoing main/PR qualifications are independent.

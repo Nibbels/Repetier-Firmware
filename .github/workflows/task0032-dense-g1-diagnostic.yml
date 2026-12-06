@@ -27,6 +27,19 @@ jobs:
           "$RUNNER_TEMP/diagnostic/bin/python" -m pip install networkx==3.4.2
           mkdir -p "$RUNNER_TEMP/dense-g1"
           "$RUNNER_TEMP/diagnostic/bin/python" tools/task0032/dense-g1-prepare-linked.py --archive "$RUNNER_TEMP/qualified.zip" --out "$RUNNER_TEMP/dense-g1/report.json" | tee "$RUNNER_TEMP/dense-g1/run.log"
+      - uses: arduino/setup-arduino-cli@v2.1.0
+        with:
+          version: 1.2.2
+      - name: Install exact pinned AVR compiler
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install arduino:avr@1.8.6
+      - name: Compare exact rest-junction arithmetic on captured operands
+        run: |
+          set -euo pipefail
+          compiler="$HOME/.arduino15/packages/arduino/tools/avr-gcc/7.3.0-atmel3.6.1-arduino7/bin/avr-g++"
+          test -x "$compiler"
+          "$RUNNER_TEMP/diagnostic/bin/python" tools/task0032/junction-rest-bench.py --source-archive "$RUNNER_TEMP/qualified.zip" --dense-report "$RUNNER_TEMP/dense-g1/report.json" --avr-gxx "$compiler" --out "$RUNNER_TEMP/dense-g1/junction" | tee "$RUNNER_TEMP/dense-g1/junction.log"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:

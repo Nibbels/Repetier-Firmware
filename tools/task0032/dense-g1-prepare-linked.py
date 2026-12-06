@@ -31,7 +31,8 @@ ARTIFACT = 15991670595
 BOARDS = ("RF1000", "RF2000", "RF2000v2", "RF2000-X44")
 TOKENS = ("PrintLine::prepareQueueMove(", "MotionPlanner::prepareCheckedMove(",
           "MotionPlanner::updateLookahead(", "ExtrusionPlanner::prepareSteps(",
-          "gcodeExtrusionCalibrated(")
+          "gcodeExtrusionCalibrated(", "MotionNumericDomain::limitProfileSpeed(",
+          "MotionNumericDomain::quantizedProfileRate(")
 PARAMS = 0x1000 | 128 | 1 | 4 | 8 | 16 | 64 | 256
 
 def f32(v):
@@ -168,13 +169,29 @@ def measure(mod,img,name,delta):
             assert parent["start"]<=check[0]["start"]<check[0]["end"]<=parent["end"]
         if look:
             assert check[0]["end"]<=look[0]["start"]<look[0]["end"]<=parent["end"]
+        # Retain exact, DWARF-validated input bytes to each real junction.
+        # The next slot was previously unpublished; limitJunction changes only
+        # its entry rate and its predecessor's exit rate. Neither affects its
+        # own calculation. Use the actual before/after predecessor snapshots.
+        limits=[v for v in costs if v["kind"]==TOKENS[5]]
+        assert len(limits) in (0,2)
+        junction=None
+        if limits:
+            assert moving and occupancy>=3 and len(look)==1
+            assert look[0]["start"]<limits[0]["start"]<limits[0]["end"]<=limits[1]["start"]<limits[1]["end"]<look[0]["end"]
+            settings=struct.pack("<7f",*initial["mmPerStep"],
+                *initial["effectiveJerks"],struct.unpack("<f",struct.pack("<I",c.symget("Extruder::motionJerk_",4)))[0])
+            assert len(settings)==28
+            junction=dict(previousHex=prior[-1].hex(),nextHex=slot_bytes(occupancy).hex(),
+                settingsHex=settings.hex(),expectedRates=[c.get(base+(occupancy-1)*pl.SLOT_SIZE+pl.V_END,2),profile["entryRate"]],
+                restLimitCycles=sum(v["cycles"] for v in limits))
         frame_bytes=frame(n,x,y,e,1200.)
         rows.append(dict(line=n,occupancy=occupancy,moving=moving,expectedDelta=expected,
                          binaryV2Hex=frame_bytes.hex(),bytes=len(frame_bytes),
                          dispatchOwnCycles=c.cy,stackBytes=0x21ff-c.minsp,
                          prepareOwnCycles=parent["cycles"],checkedMoveCycles=sum(v["cycles"] for v in check),
                          lookaheadCycles=sum(v["cycles"] for v in look),
-                         calls=costs,profile=profile,nominalERemainder=remainder,
+                         calls=costs,profile=profile,junction=junction,nominalERemainder=remainder,
                          targetBudgetCycles=len(frame_bytes)*800))
         old_steps=targets;prev_e=e;total_e+=e_steps
     assert c.get(q+4)==24 and set(v["occupancy"] for v in rows)==set(range(24))
