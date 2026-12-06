@@ -1,99 +1,60 @@
-name: Task0032 stage reviewed panel and X24 reconciliation
+name: Task0032 next integration preimages
 on:
   push:
     branches: [diagnostic/task0032-panel-jog-rx-20261205]
 permissions:
-  contents: write
+  contents: read
 jobs:
-  stage:
+  reconcile:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: jerk
+            incoming: 154a80e434e675b5c426266750a89d8f0075f725
+          - label: startline
+            incoming: 68fb1fae3a233ba5d52dbb817a683d495c097170
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 06a73af70037747c4a75938bd272211afb9d63d4
+          ref: 58fa0efd2c215d625dc9e3f53e3a616926abf51d
           fetch-depth: 0
-      - name: Reproduce reviewed merge tree and save only diagnostic branch
+          persist-credentials: false
+      - name: Review exact three-way merge without updating any integration ref
+        env:
+          INCOMING: ${{ matrix.incoming }}
+          LABEL: ${{ matrix.label }}
         run: |
           set -euo pipefail
-          panel=06a73af70037747c4a75938bd272211afb9d63d4
-          fan=0c8df72a176d010e79c81408887b1418ae1cbb95
-          target=refs/heads/diagnostic/task0032-panel-jog-joint-window-20261206
-          test "$(git rev-parse HEAD)" = "$panel"
-          test "$(git merge-base HEAD "$fan")" = "e2ee9b51815cfd42c149c4192590a3845c83d50c"
-          test "$(git ls-remote --refs origin "$target" | cut -f1)" = "$panel"
-          git config user.name "Task0032 integration"
+          test "$(git rev-parse HEAD)" = "58fa0efd2c215d625dc9e3f53e3a616926abf51d"
+          git config user.name "Task0032 diagnostic"
           git config user.email "task0032@users.noreply.github.com"
+          dir="$RUNNER_TEMP/diagnosis"
+          mkdir -p "$dir"
+          base=$(git merge-base HEAD "$INCOMING")
+          printf '%s\n' "label=$LABEL" "ours=$(git rev-parse HEAD)" "theirs=$INCOMING" "base=$base" > "$dir/identity.txt"
+          git diff --name-status "$base" HEAD > "$dir/panel-delta.txt"
+          git diff --name-status "$base" "$INCOMING" > "$dir/incoming-delta.txt"
+          git archive --format=zip -o "$dir/base-source.zip" "$base" Repetier tests tools research docs coordination
+          git archive --format=zip -o "$dir/panel-source.zip" HEAD Repetier tests tools research docs coordination
+          git archive --format=zip -o "$dir/incoming-source.zip" "$INCOMING" Repetier tests tools research docs coordination
           set +e
-          git merge --no-commit --no-ff "$fan"
+          git merge --no-commit --no-ff "$INCOMING" > "$dir/merge.log" 2>&1
           rc=$?
           set -e
-          test "$rc" = 1
-          python3 - <<'PY'
-          from pathlib import Path
-          import re, subprocess, hashlib
-          r=Path.cwd()
-          panel='06a73af70037747c4a75938bd272211afb9d63d4'
-          fanref='0c8df72a176d010e79c81408887b1418ae1cbb95'
-          def source(ref,path):
-              return subprocess.check_output(['git','show',ref+':'+path]).decode()
-          def gitblob(data):
-              return hashlib.sha1(f'blob {len(data)}\0'.encode()+data).hexdigest()
-          expected={
-           'Repetier/UiLang.h':('9b66e7ac6f41e49b4a90c1486181f273d9956e5a','a2bdd925d45f6d68a0ed93477b6e9eb7364319f6'),
-           'tests/eeprom-storage.cpp':('2740b06309f6f391fb493ae54e7aa4f7b208640c','51ffa6502a7f40b593f029dace7229c8948d7220'),
-           'tests/eeprom-zone-defaults.cpp':('eb156e5c5d4bc578fe801c285bc3b06803a4d61c','02c3aeb87a1faa418fdd36ca56477825ef5e97fd'),
-           'tests/eeprom-zones.cpp':('83ccd317f6696fe2d4b2ca2c0be10bce55a1c0ce','d16fecf1c475ce93af77d4102a877be057d8ebd2'),
-           'tests/ui-workflows.py':('016b8733fc704be47387c254a1982528bc06bf3d','6fe4bd560a69d69977c4e05b27d1a7bf7c70fb20'),
-           'tools/task0032/nested_e_linked.py':('e864e1b65b623917e9b1425b2b688c87a6261d1c','06c911f39177957f3480392a73b02a30de01bcd2'),
-           'tools/task0032/peripheral_fixture.py':('be7f2afaa3b4a27e8d55d2f38ef1c1bad0402fed','2a82e020ed6e59e32302b6c180b2dfc3c5a0e4c1'),
-           'tools/task0032/reset_replay.py':('68b3d53d0db8d70e91394ce2cef0ed5237de8a9b','c979d6a8841f62a4dac4425a963e138bd5bf6168'),
-           'tools/task0032/slow-e-overflow.py':('5673906519a10b1b7bcaa6038331bb5f4975b625','3f73d2a69cc825d73e5654d0948c6a6a8b9c69e7')}
-          for path,(a,b) in expected.items():assert gitblob((r/path).read_bytes())==a,path
-          def replace(s,a,b):
-              assert s.count(a)==1,(a[:120],s.count(a));return s.replace(a,b)
-          def edit(path,fn):
-              q=r/path;q.write_text(fn(q.read_text()))
-          def conflict(s,idx,which):
-              spans=list(re.finditer(r'^<<<<<<< HEAD\n(.*?)^=======\n(.*?)^>>>>>>> [0-9a-f]+\n',s,re.M|re.S))
-              m=spans[idx];return s[:m.start()]+(m.group(which) if isinstance(which,int) else which)+s[m.end():]
-          edit('Repetier/UiLang.h',lambda s:conflict(s,0,''))
-          edit('tests/eeprom-storage.cpp',lambda s:conflict(s,0,'constexpr uint8_t LOW=0,HIGH=1;\n'))
-          edit('tests/eeprom-zone-defaults.cpp',lambda s:conflict(s,0,'// Retired jog bytes are independently checked and reconstructed for the oracle.\n// Schema 5 has one X24 carrier byte; compare against the pinned X24 factory image.\n'))
-          s=(r/'tests/eeprom-zones.cpp').read_text()
-          s=conflict(s,0,'    assert(payload==265 && sizeof(fields)/sizeof(fields[0])==97);\n')
-          s=conflict(s,0,'    assert(widthDigest==0xD68E9DE8UL);\n')
-          (r/'tests/eeprom-zones.cpp').write_text(s)
-          edit('tests/ui-workflows.py',lambda s:conflict(s,0,2))
-          q=r/'tools/task0032/reset_replay.py'
-          q.write_text(replace(source(panel,'tools/task0032/reset_replay.py'),"    assert img.board == 'RF2000v2'\n","    assert img.board == 'RF2000v2'\n    assert 0 <= old_ocr < 256\n"))
-          q=r/'tools/task0032/peripheral_fixture.py';s=q.read_text();i=s.index('def linked_watchdog_guard(');j=s.index('\n\nclass WarmPeripherals',i)
-          fan=source(fanref,'tools/task0032/nested_e_linked.py')
-          a=fan.index('    owners = [name',fan.index('def timer5_progress_read_outcomes'));b=fan.index('    initial = p[',a);body=fan[a:b]
-          q.write_text(s[:i]+'def linked_watchdog_guard(img, read_pc):\n    """Verify exact read-only guard instructions and the TCNT5 latch owner."""\n'+body+'    return start\n'+s[j:])
-          q=r/'tools/task0032/nested_e_linked.py';s=q.read_text();a=s.index('<<<<<<< HEAD\ndef timer5_post');b=s.index('\n\ndef assert_hardware_order_agreement',a)
-          i=fan.index('def timer5_progress_read_outcomes');j=fan.index('\n\ndef assert_hardware_order_agreement',i);guard=fan[i:j]
-          guard=replace(guard,body,'    from peripheral_fixture import linked_watchdog_guard\n    linked_watchdog_guard(img, read_pc)\n    owner, = (name for name in img.symbols if name.startswith(\'tryThermalWatchdogFeed(\'))\n    assert img.symbols[owner] <= int(write[\'writePc\'],16) < int(reset[\'pc\'],16) < img.symbols[owner]+img.sizes[owner]\n')
-          ps=source(panel,'tools/task0032/nested_e_linked.py');i=ps.index('def normalize_adc_order');j=ps.index('\n\ndef assert_hardware_order_agreement',i)
-          s=s[:a]+guard+'\n\n'+ps[i:j]+s[b:];s=conflict(s,0,2);q.write_text(s)
-          edit('tools/task0032/slow-e-overflow.py',lambda s:conflict(s,0,'''    # Combined panel-jog and X24: bounded pre/post-CMP gates exist only
-              # on the nonzero remainder path excluded from this settled epoch.
-              # X24 changes fan-only state, publications and COMPB work; OCR0B+=64,
-              # E release and clock ownership are unchanged. Recompute linked costs.
-              "HAL.cpp": "%s",
-              "HAL.h": "%s",
-              "PartFanControl.h": "%s",
-          '''%tuple(gitblob((r/path).read_bytes()) for path in ('Repetier/HAL.cpp','Repetier/HAL.h','Repetier/PartFanControl.h'))))
-          edit('tests/eeprom-storage.cpp',lambda s:s.replace('Load a schema-4 geometry','Load a current-schema geometry'))
-          for path,(a,b) in expected.items():
-              assert gitblob((r/path).read_bytes())==b,path
-              print(path,b)
-          PY
-          git add -u
-          test -z "$(git ls-files -u)"
-          test "$(git write-tree)" = "96cde923ddc3f56f968870e94945e6df9e4236ec"
-          git commit -m "Reconcile panel-jog with X24 on staged integration candidate" -m "Both parent candidates pinned; eight host suites passed on the exact prepared tree. Preserve schema 5 inventory and all factory digests, both source proof sets, original UART late burst, four reset-start witnesses, and both Timer5 progress/renewal cases. Includes reviewed final joint-window correction 06a73af7. Staging only, pending actual #140 merge and complete #138 qualification."
-          git show -s --format='%H %T %P' HEAD
-          test "$(git ls-remote --refs origin "$target" | cut -f1)" = "$panel"
-          git push origin "HEAD:$target"
-          test "$(git ls-remote --refs origin "$target" | cut -f1)" = "$(git rev-parse HEAD)"
+          cat "$dir/merge.log"
+          test "$rc" -le 1
+          git status --porcelain=v1 > "$dir/status.txt"
+          git ls-files -u > "$dir/unmerged.txt"
+          git ls-files -s > "$dir/index.txt"
+          git diff --cc > "$dir/conflicts.diff"
+          git ls-files -z Repetier tests tools research docs coordination .github | sort -zu | xargs -0 -r tar -cf "$dir/combined.tar" --
+          sha256sum "$dir/"*.zip "$dir/combined.tar"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: next-integration-${{ matrix.label }}-58fa0efd
+          path: ${{ runner.temp }}/diagnosis
+          retention-days: 7
