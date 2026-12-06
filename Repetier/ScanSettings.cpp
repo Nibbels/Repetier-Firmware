@@ -28,7 +28,7 @@ constexpr float fastApproachMm = -0.02f;
 constexpr float fastRetreatMm = MOTHERBOARD == DEVICE_TYPE_RF2000 ? 0.1f : 0.2f;
 constexpr float slowRetreatMm = 0.004f;
 
-ScanSettings scanSettings(defaultHeatBedScanLiftMm);
+ScanSettings scanSettings(ScanSettings::defaultLiftMm);
 }
 
 float scanStartLiftMm() { return scanSettings.startLiftMm; }

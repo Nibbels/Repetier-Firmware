@@ -236,11 +236,6 @@ constexpr int heatBedScanXEndMm = NUM_EXTRUDER == 2 ? 0 : 5;
 constexpr int heatBedScanYStartMm = 30;
 constexpr int heatBedScanYEndMm = 5;
 constexpr int heatBedScanMinStepMm = 10;
-constexpr float defaultHeatBedScanLiftMm = 1.0f;
-constexpr uint8_t defaultZOffsetScanIndex = 5; // One-based mesh index, for both X and Y.
-
-constexpr int32_t maxManualZOffsetMicrometers = 10000;
-
 // determine the maximal needed size for the heat bed compensation
 #define COMPENSATION_MESH_MAX_X long((X_MAX_LENGTH_PRINT - heatBedScanXStartMm - heatBedScanXEndMm) / heatBedScanMinStepMm + 4)
 #define COMPENSATION_MESH_MAX_Y long((Y_MAX_LENGTH - heatBedScanYStartMm - heatBedScanYEndMm) / heatBedScanMinStepMm + 4)

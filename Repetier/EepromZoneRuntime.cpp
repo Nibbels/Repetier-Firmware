@@ -6,6 +6,7 @@
 #include "EepromZoneLive.h"
 #include "BedMesh.h"
 #include "GCodeInput.h"
+#include "ScanSettings.h"
 
 using namespace EepromZones;
 namespace {
@@ -87,7 +88,7 @@ bool loadFull(bool reset,bool startup) {
         Printer::disableAllSteppersNow();
         Printer::setHomed(false,false,false);
     }
-    FactoryDefaults defaults(defaultHeatBedScanLiftMm,defaultZOffsetScanIndex);
+    FactoryDefaults defaults(ScanSettings::defaultLiftMm,ZOffsetScanPoint::defaultIndex);
     auto s=session();Inspection state;
     bool foldPending=false;
     if(startup && !reset && !BedMesh::readFoldIntent(foldPending)) {

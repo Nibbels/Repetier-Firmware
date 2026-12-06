@@ -4,6 +4,8 @@
 #include <stdint.h>
 
 struct ZOffsetScanPoint {
+    static constexpr uint8_t defaultIndex = 5; // One-based mesh index for both axes.
+
     uint8_t x;
     uint8_t y;
 };

@@ -105,9 +105,9 @@ def main():
     firmware = re.sub(r'^#include "[^"]+"\s*$', "", firmware, flags=re.M)
     rf = (FW / "RF.h").read_text(encoding="utf-8")
     constants = "\n".join(re.findall(
-        r"^constexpr (?:int|float) (?:heatBedScan(?:XStart|XEnd|YStart|YEnd|MinStep)Mm|defaultHeatBedScanLiftMm) = [^;]+;",
+        r"^constexpr int heatBedScan(?:XStart|XEnd|YStart|YEnd|MinStep)Mm = [^;]+;",
         rf, flags=re.M))
-    assert constants.count(";") == 6
+    assert constants.count(";") == 5
     variants = (
         ("RF1000", 1, 245, 245, "0.8f", "0.2f"),
         ("RF2000", 2, 180, 245, "1.3f", "0.1f"),

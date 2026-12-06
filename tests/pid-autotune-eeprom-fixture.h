@@ -2,6 +2,8 @@
 // status buffer, thermal block codec and runtime save/load owners are
 // extracted from firmware by temperature-control-replay.py.
 #include "Eeprom.h"
+#include "ScanSettings.h"
+#include "CalibrationScan.h"
 #include "EepromZoneLive.h"
 #include "EepromZoneStorage.h"
 #include "pid-eeprom-types.inc"
@@ -81,8 +83,6 @@ struct ReplaySession {
 };
 ReplaySession session(){return ReplaySession{};}
 struct FactoryDefaults {FactoryDefaults(float,uint8_t){}};
-constexpr float defaultHeatBedScanLiftMm=1;
-constexpr uint8_t defaultZOffsetScanIndex=5;
 bool invalidateMeshes(){assert(false);return false;}
 }
 #include "pid-eeprom-runtime.inc"

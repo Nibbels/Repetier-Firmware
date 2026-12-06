@@ -36,8 +36,8 @@ enum class Result {Ok,Invalid,TransportFault};
 constexpr uint8_t Geometry=1,BedSafety=11,Last=21,NUM_TEMPERATURE_LOOPS=3;
 constexpr uint32_t blockBit(uint8_t id){return uint32_t(1)<<id;}
 constexpr uint32_t AllAlerts=(blockBit(Last+1)-1),OrdinaryAlerts=AllAlerts&~blockBit(BedSafety);
-constexpr float defaultHeatBedScanLiftMm=1;
-constexpr int defaultZOffsetScanIndex=5;
+#include "ScanSettings.h"
+#include "CalibrationScan.h"
 struct Inspection{uint32_t alerts=0;};
 struct FactoryDefaults{FactoryDefaults(float,int){}};
 static bool loaded,outputsAdmitted,lastOk,settingsFaultLatched;

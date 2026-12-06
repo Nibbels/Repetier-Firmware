@@ -667,7 +667,6 @@ void printCurrentPosition() {}
 void setFanSpeed(uint8_t) {}
 }
 
-constexpr int32_t maxManualZOffsetMicrometers=10000;
 void showInvalidSyntax(int){assert(false);}
 struct GCode {
     int M=3006;
