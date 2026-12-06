@@ -327,12 +327,17 @@ int main() {
         }
     }
     const unsigned sensors[] = {1,3,4,8,13,99};
-    const char* sensorText[] = {" 1 Pico/RepRa"," 3 EPCOS-G550"," 4 10k NTC"," 8 104-GT2","13 3950-100k","99"};
+    const char* sensorText[] = {" 1 Pico/RepRa"," 3 V1/V2 G550"," 4 10k NTC"," 8 E3D 104GT2","13 V3 NTC3950","99"};
     for (unsigned sensor = 0; sensor < 6; ++sensor) {
         for (unsigned heater = 0; heater < NUM_TEMPERATURE_LOOPS; ++heater) {
             ui.menuLevel = 4; ui.menuPos[3] = heater;
             tempController[heater]->sensorType = sensors[sensor];
             check("%XS", sensorText[sensor]);
+            // Leave one column for the menu selection marker, and check the
+            // complete actual menu format without allowing clipped labels.
+            const std::string menuText = (UI_COLS == 16 ? " S:" : " Sens.:") + std::string(sensorText[sensor]);
+            assert(menuText.size() <= UI_COLS);
+            check(std::string(" ") + UI_TEXT_EXTR_SENSOR_TYPE, menuText);
         }
         ui.menuLevel = 3;
         check("%XS", integer(sensors[sensor], 3));

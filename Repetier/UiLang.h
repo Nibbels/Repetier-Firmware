@@ -183,10 +183,10 @@
 #define UI_TEXT_STATUSMSG "%os"
 
 #define UI_TEXT_SENSOR_1 " Pico/RepRa" //1 B57560G0107F000
-#define UI_TEXT_SENSOR_3 " EPCOS-G550" //3 V1/V2 Hotend
+#define UI_TEXT_SENSOR_3 " V1/V2 G550" //3 Conrad V1/V2 hotend, EPCOS G550
 #define UI_TEXT_SENSOR_4 " 10k NTC"    //4 10K für Heizbett vom alternativen Hersteller ohne Umbau.
-#define UI_TEXT_SENSOR_8 " 104-GT2"    //8
-#define UI_TEXT_SENSOR_13 " 3950-100k" //13 V3 Hotend
+#define UI_TEXT_SENSOR_8 " E3D 104GT2" //8 E3D hotend with Semitec 104GT-2
+#define UI_TEXT_SENSOR_13 " V3 NTC3950" //13 Conrad V3 hotend, 100k NTC 3950
 
 
 #define UI_TEXT_STOP_PRINT "Stop Print"
