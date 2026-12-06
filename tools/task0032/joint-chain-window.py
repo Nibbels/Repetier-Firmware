@@ -381,8 +381,13 @@ def review_prepared_queue_source(root):
          "\ntemplate<uint8_t forQueue>","1aaf79c4b219beffb4bdcbcd78aa8a0225a89ebc84c208e97a95d8ad046d1a88"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
          "\n    // The only remaining time-domain path","20a0a74e408384a7af077d902f14947ba602eaaa740c5ca4483975a03f51c5da"),
+        # Panel-jog adds a bounded pre-CMP IRQ admission window only on
+        # the nonzero-remainder continuation, before the Z transaction.
+        # Ordinary slot ownership and compare commits are unchanged;
+        # stable-CMP work still uses its actual linked classes and costs.
         ("HAL.cpp","static inline __attribute__((always_inline)) uint16_t setTimer",
-         "\n// Heater and secondary fan PWM","9a25d55d582e3128c7bef506b0abc3b1fa36dcce388341b40f7a0ace3971ac43"),
+         "\n// Heater and secondary fan PWM",("9a25d55d582e3128c7bef506b0abc3b1fa36dcce388341b40f7a0ace3971ac43",
+                                            "fe25503e8ac1efe85104028a08bf4bb367b639db4fba235198dd17790b2b3a45")),
         ("CompareDeadline.h","struct CompareDeadline",
          "\n#endif","b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
         ("PreparedQueuedProfile.h","inline uint32_t boundedReducedEnergy",
@@ -400,11 +405,13 @@ def review_prepared_queue_source(root):
                                         "4fbb352094b4b40d866ff4cfc0b0266c03d62dffac41245facd65c6f69f01d92")),
         ("CmpCadence.h",None,None,"5b3bffdb758b456c01fbb493983d957cc8b189ad1346f77fb5c43d96893f2693"),
         ("ComparePhaseClock.h",None,None,"01aac21c2f6e323a837094a05333b2a9ffe6dc04b61625efc627b23307b729de"),
-        # The two complete ZMotion.h variants differ only in the two-line
-        # comment above compensationEnabled(). Both retain the volatile
-        # field, its coupled Z/ECMP update protocol and Timer1 behavior.
+        # The original two complete ZMotion.h variants differ only in the
+        # comment above compensationEnabled(). Panel-jog adds the settled
+        # direct-to-nominal ledger transfer outside this immutable queued
+        # epoch. No new fields, CMP cadence or stepPath behavior change.
         ("ZMotion.h",None,None,("27744cc46f87286790497055b661a20bde3adafd60c867b4209e1bb8b9eb9207",
-                                "9bc5984a349e2e19a0bee993ed09f97787190258f5c05c633beaafbe03928faf")),
+                                "9bc5984a349e2e19a0bee993ed09f97787190258f5c05c633beaafbe03928faf",
+                                "59e8d70c08ee302f16beec83cea2b916c3ed565a84771824b45bc5fd5dda503b")),
         ("ZMotion.cpp",None,None,"8582ba0fdf6db50a13bd3b78f2da26680ae7bbb6b9304645626f19ed772412fe"),
         ("HAL.cpp","void ExtrusionOutput::serviceTimerCompare()",
          "\n// Inline the direction path","1a2a417bbe2ac443a0c1cfad1c6351fb1e50973e4dc3891f5be125f4c3d7a324"),

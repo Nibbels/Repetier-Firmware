@@ -124,7 +124,7 @@ FSTRINGVALUE(Com::tAPIDKi, " Ki: ")
 FSTRINGVALUE(Com::tAPIDKd, " Kd: ")
 FSTRINGVALUE(Com::tAPIDFailedHigh, "PID autotune failed: temperature too high")
 FSTRINGVALUE(Com::tAPIDFailedTimeout, "PID autotune failed: timeout")
-FSTRINGVALUE(Com::tAPIDFinished, "PID autotune finished; use X to save and authorize heating")
+FSTRINGVALUE(Com::tAPIDFinished, "PID autotune finished; values not saved")
 FSTRINGVALUE(Com::tMTEMPColon, "MTEMP:")
 FSTRINGVALUE(Com::tHeatedBed, "heated bed")
 FSTRINGVALUE(Com::tExtruderSpace, "extruder ")
@@ -196,7 +196,6 @@ FSTRINGVALUE(Com::tEPRFET3Mode, "24V X45/board fan default [0=off 1=on]")
 FSTRINGVALUE(Com::tEPRCaseLightsMode, "24V X19/case light default [0=off 1=on]")
 
 FSTRINGVALUE(Com::tEPRZERO_DIGIT_STATE, "Digit homing [1=on 2=off]")
-FSTRINGVALUE(Com::tEPRPrinterZ_STEP_SIZE, "Z-Button stepsize [Steps]")
 FSTRINGVALUE(Com::tEPRPrinterMOD_ZOS_SCAN_POINT_X, "Z-Offset-Scan X [col]")
 FSTRINGVALUE(Com::tEPRPrinterMOD_ZOS_SCAN_POINT_Y, "Z-Offset-Scan Y [row]")
 FSTRINGVALUE(Com::tEPRZScanStartLift, "Z-Scan start lift [mm]")
@@ -217,10 +216,6 @@ FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E0, "E0 motor current [2A=126]")
 FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E1, "E1 motor current [2A/126]")
 #endif //NUM_EXTRUDER > 1
 
-FSTRINGVALUE(Com::tEPRPrinter_FAN_MODE, "Fan modulation [0=PWM 1=PDM]")
-FSTRINGVALUE(Com::tEPRPrinter_FAN_SPEED, "Fan PWM divisor [15.3Hz/x]")
-FSTRINGVALUE(Com::tEPRPrinter_FAN_PART_FAN_PWM_MIN, "Partfan 1% level [1..239]")
-FSTRINGVALUE(Com::tEPRPrinter_FAN_PART_FAN_PWM_MAX, "Partfan 99% level [16..254]")
 
 FSTRINGVALUE(Com::tHeaterDecoupledWarning, "One heater seems decoupled from thermistor - disabling all for safety!")
 

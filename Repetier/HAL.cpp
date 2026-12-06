@@ -23,6 +23,7 @@
 #include "StepExecutor.h"
 #include "MotionNumericDomain.h"
 #include "ExactEnergyRoot.h"
+#include "PartFanControl.h"
 
 // Non-release candidate. AVR CRT .init2 has initialized SP and r1.
 // Capture reset cause before disabling a watchdog inherited from reset.
@@ -943,6 +944,14 @@ ISR(TIMER1_COMPA_vect) {
 
     uint32_t delay = 3000U;
     if (remaining) {
+        // A CMP continuation is still between motion transactions. Give
+        // pending E/PWM/overflow/RX vectors bounded admission opportunities
+        // before the correction, too: an earlier E-only gate can otherwise
+        // leave a nearly full receive FIFO waiting through the Z transaction.
+        // Timer1 is self-masked, its temporary TOP is committed, and the
+        // final CLI precedes all correction work. Each RETI needs a resumed
+        // instruction before another vector may be admitted.
+        asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");
         // A CMP subevent must never consume the nominal slot.
         StepExecutor::serviceCorrectionBetweenSlots();
         // CMP has finished its pulse and committed the position/clock.
@@ -993,9 +1002,8 @@ constexpr uint8_t heaterPwmStep = 2;
 constexpr uint8_t heaterPwmMask = 0xFE;
 constexpr uint8_t coolerPwmStep = 1;
 constexpr uint8_t coolerPwmMask = 0xFF;
-constexpr uint8_t partFanPwmStep = 1;
-constexpr uint8_t partFanPwmMask = 0xFF;
-static_assert(PART_FAN_DEFAULT_PWM_SPEED_DIVISOR > 0, "Part fan divisor must be positive");
+static_assert(PartFanControl::validCarrier(PART_FAN_DEFAULT_PWM_SPEED_DIVISOR), "Part fan carrier");
+static_assert(PartFanControl::validRange(PART_FAN_PWM_MIN, PART_FAN_PWM_MAX), "Part fan range");
 
 /**
 * PART FAN CONFIGURATION
@@ -1006,9 +1014,9 @@ volatile uint8_t requestedDuty[NUM_EXTRUDER + 3];
 constexpr uint8_t boardFanChannel = NUM_EXTRUDER + 1;
 constexpr uint8_t partFanChannel = NUM_EXTRUDER + 2;
 uint8_t requestedFanSpeed = 0;
-volatile uint8_t fanKickstart = 0;
-volatile uint8_t fanMode = PART_FAN_MODE_PWM;
-volatile uint8_t fanDivisor = PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
+volatile uint16_t fanKickstart = 0;
+volatile uint8_t fanDivisor = PART_FAN_DEFAULT_PWM_SPEED_DIVISOR; // 0 = PDM
+volatile uint8_t fanPhase = 0, fanDividerTicks = 0;
 uint8_t fanMaxDuty = PART_FAN_PWM_MAX;
 uint8_t fanMinDuty = PART_FAN_PWM_MIN;
 // Non-release candidate: /256, 16us/tick, nominal 200ms lease.
@@ -1265,53 +1273,41 @@ void HAL::setHeaterDuty(uint8_t channel, uint8_t duty
 void HAL::setBoardFan(bool enabled) { requestedDuty[boardFanChannel] = enabled ? 255 : 0; }
 uint8_t HAL::partFanSpeed() { return requestedFanSpeed; }
 uint8_t HAL::partFanDivisor() { return fanDivisor; }
-uint8_t HAL::partFanMode() { return fanMode; }
 uint8_t HAL::partFanMinDuty() { return fanMinDuty; }
 uint8_t HAL::partFanMaxDuty() { return fanMaxDuty; }
 
 static uint8_t scaledPartFanDuty(uint8_t speed) {
-    if (speed == 0 || speed == 255)
-        return speed;
-    return long(speed) * (fanMaxDuty - fanMinDuty) / 255 + fanMinDuty;
+    return PartFanControl::scale(speed, fanMinDuty, fanMaxDuty);
 }
 
 void HAL::setPartFanDutyRange(uint8_t minimum, uint8_t maximum) {
+    // The settings owner validates both endpoints before publication.
     fanMinDuty = minimum;
     fanMaxDuty = maximum;
     requestedDuty[partFanChannel] = scaledPartFanDuty(requestedFanSpeed);
 }
 
 void HAL::setPartFanDivisor(uint8_t divisor) {
-    // Single foreground writer, ISR byte reader: no read/modify/write.
-    // Normalize before the one atomic volatile uint8_t publication.
-    if (!divisor)
-        divisor = 1;
-    fanDivisor = divisor <= PART_FAN_MODE_MAX ? divisor : PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
-}
-
-void HAL::setPartFanMode(uint8_t mode) {
-    fanMode = mode ? PART_FAN_MODE_PDM : PART_FAN_MODE_PWM;
+    if (fanDivisor == divisor) return;
+    // The ISR interprets the phase byte differently in PWM and PDM.
+    InterruptProtectedBlock lock;
+    fanPhase = fanDividerTicks = 0;
+    fanDivisor = divisor;
 }
 
 void HAL::setPartFanSpeed(uint8_t speed) {
+    const bool starting = !requestedFanSpeed && speed;
     requestedFanSpeed = speed;
     const uint8_t duty = scaledPartFanDuty(speed);
+    // Coherent publication of the demand, 16-bit start countdown and phase.
     InterruptProtectedBlock lock;
-    if (!speed)
-        fanKickstart = 0;
-    else if (!fanKickstart && duty > requestedDuty[partFanChannel] && speed < PART_FAN_KICKSTART_THRESHOLD)
-        fanKickstart = PART_FAN_KICKSTART_TIME_BOOST / 10;
+    if (starting || !speed) {
+        fanPhase = fanDividerTicks = 0;
+        fanKickstart = starting ? PartFanControl::KickTicks : 0;
+    }
     requestedDuty[partFanChannel] = duty;
 }
 
-
-#define pulseDensityModulate(pin, density, error, invert) \
-    { \
-        uint8_t carry; \
-        carry = error + (invert ? 255 - density : density); \
-        WRITE(pin, (carry < error)); \
-        error = carry; \
-    }
 /**
 This timer is called 3906 times per second. It is used to update pwm values for heater and some other frequent jobs.
 */
@@ -1321,9 +1317,7 @@ ISR(PWM_TIMER_VECTOR) {
     expirePendingHeaterLease();
     static uint8_t pwm_count_heater = 0;
     static uint8_t pwm_count_cooler = 0;
-    static uint8_t pwm_count_part_fan = 0;
-
-    static uint8_t pwm_pos_set[NUM_EXTRUDER + 3];
+    static uint8_t pwm_pos_set[NUM_EXTRUDER + 2];
     PWM_OCR += 64;
 
     // Move the legacy nominal 16ms compensation/WDI event away from WDT.
@@ -1404,31 +1398,25 @@ ISR(PWM_TIMER_VECTOR) {
     /**
     PART FAN SPEED CONTROL
     */
-    if (fanMode == PART_FAN_MODE_PDM) {
-        pulseDensityModulate(FAN_PIN, (fanKickstart ? 255 : requestedDuty[partFanChannel]), pwm_pos_set[partFanChannel], false);
+    const uint8_t fanDuty = requestedDuty[partFanChannel];
+    if (!fanDuty) {
+        WRITE(FAN_PIN, LOW); // stop wins even during a start pulse
+    } else if (fanKickstart) {
+        // At the last start tick, prepare the OFF portion of the first
+        // ordinary PWM period (PDM starts with an empty accumulator).
+        if (--fanKickstart == 0) fanPhase = fanDivisor ? fanDuty : 0;
+        WRITE(FAN_PIN, HIGH);
+    } else if (fanDuty == 255) {
+        WRITE(FAN_PIN, HIGH);
+    } else if (!fanDivisor) {
+        const uint8_t previous = fanPhase;
+        fanPhase = uint8_t(previous + fanDuty);
+        WRITE(FAN_PIN, fanPhase < previous);
+    } else if (!fanDividerTicks) {
+        fanDividerTicks = fanDivisor - 1;
+        WRITE(FAN_PIN, fanPhase++ < fanDuty);
     } else {
-        // divide part fan 15.3Hz PWM by factor:
-        static int counterSpeed15_3Div = 0;
-        if (++counterSpeed15_3Div >= fanDivisor) {
-            counterSpeed15_3Div = 0;
-            const uint8_t duty = requestedDuty[partFanChannel];
-
-            if (pwm_count_part_fan == 0) {
-                // count = 0 -> AN, wenn Powerlevel über Minimum
-                // Je nach PWM-Mask zählen nur obere bits!
-                // Je nach PWM-Mask (z.b. 1111 11xx b) gibts spezielle PWM-Steps (z.b. 4 = 100 b) welche den counter nur innerhalb PWM-Mask hochzählen.
-                pwm_pos_set[partFanChannel] = duty & partFanPwmMask;
-                if (pwm_pos_set[partFanChannel] > 0)
-                    WRITE(FAN_PIN, 1); //AN
-            }
-            // count = powerlevel, aber nicht powerlevel == max. -> AUS
-            const uint8_t powerlevel = fanKickstart ? 255 : pwm_pos_set[partFanChannel];
-            // A stop can arrive after this frame's falling edge has passed.
-            if (!duty || (powerlevel == pwm_count_part_fan && powerlevel != partFanPwmMask))
-                WRITE(FAN_PIN, 0); //AUS
-
-            pwm_count_part_fan += partFanPwmStep;
-        }
+        --fanDividerTicks;
     }
     /**
     END PART FAN SPEED CONTROL
@@ -1452,10 +1440,6 @@ ISR(PWM_TIMER_VECTOR) {
         counter10Periodical = 0;
         scanTick = true;
 
-        // Hier her versetzt, um 10ms einstell-auflösung zu erhalten. Darum /10 statt bisher /100 beim Init in setFanSpeed().
-        // Fan anfangs auf high zum anlaufen, aber das muss beendet werden:
-        if (fanKickstart)
-            fanKickstart--;
     }
 
     serviceTemperatureAdc();

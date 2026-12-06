@@ -18,11 +18,8 @@ def main():
     probe = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
     pressure = (firmware / "PressureFeatures.cpp").read_text(encoding="utf-8")
     mesh = (firmware / "BedMesh.cpp").read_text(encoding="utf-8")
-    panel_motion = (firmware / "PanelMotion.cpp").read_text(encoding="utf-8")
     rf_header = (firmware / "RF.h").read_text(encoding="utf-8")
-    ui = (firmware / "Ui.cpp").read_text(encoding="utf-8")
     ui_actions = (firmware / "UiActions.cpp").read_text(encoding="utf-8")
-    ui_header = (firmware / "Ui.h").read_text(encoding="utf-8")
     motion = (firmware / "Motion.h").read_text(encoding="utf-8")
     move_queue = (firmware / "MoveQueue.h").read_text(encoding="utf-8")
     move_reserve = (firmware / "MoveQueue.cpp").read_text(encoding="utf-8")
@@ -43,6 +40,7 @@ def main():
     commands = (firmware / "Commands.cpp").read_text(encoding="utf-8")
     motion_commands = (firmware / "GCodeMotion.cpp").read_text(encoding="utf-8")
     extruder = (firmware / "Extruder.cpp").read_text(encoding="utf-8")
+    thermal = (firmware / "TemperatureControl.cpp").read_text(encoding="utf-8")
     extruder_header = (firmware / "Extruder.h").read_text(encoding="utf-8")
     # Compile the actual production upper geometry owner and the frozen
     # research implementation for exact bit-equivalence. Ordinary host
@@ -68,7 +66,6 @@ def main():
         "    move.timeInTicks = limitInterval != requestedInterval || floorHost"
         " ? double(limitInterval)*primarySteps : std::trunc(double(timeForMove));\n" + marker)
     fragments = [root, reference_root,
-        section(printer_header, "#define FEEDRATE_DIRECTCONFIG", "\n"),
         "namespace Printer {\n" + section(printer_header, "static inline void disableCMPnow() {",
             "\n    static void disableCMPnow(bool wait);").replace("static inline", "inline", 1) + "\n}",
         section(rf_header, "#define UI_ACTION_RF_HEAT_BED_UP", "#define UI_ACTION_RF_PAUSE"),
@@ -84,8 +81,11 @@ def main():
         probe[probe.index("short readAveragePressure("):].replace("    using namespace Calibration;\n", ""),
         section(mesh, "long getZMeshDepth_CurrentXY(", "void WorkingBedMesh::clearWorking()"),
         pressure[pressure.index("static void serviceSenseOffset("):],
+        section(commands, "bool Commands::panelJogEntryAllowed()", "\nstatic bool deferHostForPanel("),
+        section((firmware / "PanelMotion.cpp").read_text(), "bool Printer::canStartPanelJog()", "\nbool Printer::startPanelJog("),
         section(rf, "void handleStartStandby(", "\nvoid outputObject("),
         section(rf, "void outputObject(bool showerrors)", "} // outputObject") + "}",
+        section(thermal, "void TemperatureController::waitForTargetTemperature(", "\n// Fixed duty levels"),
         pause.removeprefix('#include "Repetier.h"\n#include "StepExecutor.h"\n').replace("MoveQueue::capacity", "fixtureQueueCapacity"),
         idle[idle.index("void IdleStatus::schedule("):],
         stop.removeprefix('#include "Repetier.h"\n#include "GCodeInput.h"\n'),
@@ -108,9 +108,7 @@ def main():
         section(printer, "void Printer::enableSenseOffsetnow(", "\nvoid Printer::enableCMPnow("),
         section(eeprom_source, "void EEPROM::storeSenseOffsetSettings(", "\nvoid EEPROM::storeMicrostepConfiguration("),
         section(rf, "bool isAnyScanRunning()", "\nvoid discardScans(").replace("Calibration::", ""),
-        section(panel_motion, "void moveZAction(int8_t direction) {", "} // moveZAction") + "}",
         section(ui_actions, "void UIDisplay::pressPlay()", "\nvoid UIDisplay::mainSwitchCase("),
-        section(ui, "void UIDisplay::fastAction()", "} // fastAction") + "}",
         section(ui_actions, "namespace {\nconstexpr double modMenuSenseLimit", "\nvoid UIDisplay::zOffsetPlusAction()"),
         "void extrudeFromPanel(int action = UI_ACTION_RF_EXTRUDER_OUTPUT) { switch (action) {\n"
         + section(ui_actions, "case UI_ACTION_RF_EXTRUDER_OUTPUT:", "case UI_ACTION_RF_PAUSE:")
@@ -221,21 +219,21 @@ def main():
         ]
         subprocess.run([*compile_replay, "-o", str(executable)], check=True)
         for scenario in (
-            "park", "pause-manual-e", "pause-manual-e-advance", "short-pause", "interrupt", "panel", "return",
+            "park", "panel-e-ownership", "pause-manual-e", "pause-manual-e-advance", "short-pause", "interrupt", "panel", "return",
             "jog", "cancel", "queue", "home", "layer-fade",
             "layer-scale", "compensation-bounds", "pre-layer-fade",
             "digit-flow", "prime-complete", "prime-skip", "prime-abort", "prime-parameters",
             "sense-window", "sense-settings", "sense-limit-interrupt",
             "pressure-pause", "pressure-stop", "pressure-frozen-z", "digit-zero", "pressure-measurement",
             "extrusion-planning",
-            "gcode-target", "queued-transaction", "scan-extrusion-admission", "automatic-compensation", "output-safety-lock", "wobble-target", "cartesian-planning", "segment-geometry", "move-queue", "move-reserve",
+            "gcode-target", "queued-transaction", "queued-panel-jog", "scan-extrusion-admission", "automatic-compensation", "output-safety-lock", "wobble-target", "cartesian-planning", "segment-geometry", "move-queue", "move-reserve",
             "idle-status", "print-job", "ecmp-stepping",
             "advance-heater-expiry", "advance-timer", "advance-mode", "advance-cancel", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause", "motion-wait", "pressure-advance-pause", "advance-output", "advance-profile", "substep-extrusion",
             "step-clock", "lookahead", "fast-root-composition", "acceleration-limits", "host-step-domain", "short-move-pacing", "direct-ramp", "xy-limits",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
         subprocess.run([*compile_replay, "-DNUM_EXTRUDER=2", "-o", str(executable)], check=True)
-        for scenario in ("queued-transaction", "advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause"):
+        for scenario in ("dual-pause-off-hot", "dual-pause-both-hot", "dual-pause-heat-abort", "queued-transaction", "queued-panel-jog", "advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause"):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
 
 

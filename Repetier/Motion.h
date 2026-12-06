@@ -360,8 +360,9 @@ public:
     static void reserveDirectMove(bool stoppable) {
         direct.task = stoppable ? DIRECT_PREPARING_STOPPABLE : DIRECT_PREPARING;
     }
-    static void prepareDirectMove(const int32_t steps[4], bool stoppable, bool feedrateSource,
-                                  float explicitFeedrate = 0, GuardedStop guard = GuardedStop::Normal);
+    static void prepareDirectMove(const int32_t steps[4], bool stoppable, float explicitFeedrate = 0,
+                                  GuardedStop guard = GuardedStop::Normal,
+                                  bool panelJog = false);
     // Exclusive idle calibration request: absolute motor position, not
     // G-code coordinates. Executor owns every emitted pulse and its ledger.
     static int32_t guardedAxisPosition(uint8_t axis);

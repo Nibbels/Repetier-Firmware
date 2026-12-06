@@ -29,6 +29,9 @@ a=vector.index('    asm volatile(\n')
 b=vector.index('    uint32_t delay = 3000U;',a)
 assert '"sbrs r0, %1' in vector[a:b] and '"sbis %2, %3' in vector[a:b]
 vector=vector[:a]+'    advanceOpportunity();\n\n'+vector[b:]
+cmp_pre_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
+assert vector.count(cmp_pre_gate)==1
+vector=vector.replace(cmp_pre_gate, 'cmpPreOpportunity();')
 cmp_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
 assert vector.count(cmp_gate) == 1
 vector=vector.replace(cmp_gate, 'cmpOpportunity();')
@@ -74,7 +77,7 @@ static uint16_t OCR1A=3000, TCNT1=0;
 static uint8_t TIMSK1=2,TIFR1=0;
 static bool irq=true,expire=false,retreat=false;
 static uint64_t now=0,lastEdge=0;
-static unsigned pulses=0,advances=0,cmpServices=0,cmpAdmissions=0,directCalls=0,thermalCalls=0;
+static unsigned pulses=0,advances=0,cmpServices=0,cmpPreAdmissions=0,cmpAdmissions=0,directCalls=0,thermalCalls=0;
 static unsigned scans=0,dms=0,features=0,compensations=0,keepalives=0,uiCalls=0;
 static unsigned emergencyVisits=0;
 static uint64_t tempAt=0,scanAt=0,featureAt=0,cmpAt=0;
@@ -102,6 +105,8 @@ ComparePhaseClock ZMotion::clock;
 namespace Calibration { struct { unsigned conversionMode(uint32_t) const {return 0;} } scanPressure; }
 namespace Printer {
     PrintJob printJob;
+    bool panelJogActive(){return false;}
+    void servicePanelJog(){assert(false);}
     bool blockAll=false;
     struct Pause {enum class Destination{InPlace,Park};bool running=true;
         bool allowsQueueAdvance(){return running;}void request(Destination){running=false;}}pause;
@@ -158,7 +163,8 @@ uint16_t StepExecutor::queuedRate=0,StepExecutor::queuedCadenceScale=0,StepExecu
 uint32_t StepExecutor::queuedExitEnergy=0,StepExecutor::stepIntervalTicks=0;int32_t StepExecutor::queuedPrimarySteps=0;float StepExecutor::nominalFeedrate_=0;
 void expirePendingHeaterLease(){if(expire){Printer::printJob.beginThermalEmergency();Printer::blockAll=true;}}
 void advanceOpportunity(){assert(!(TIMSK1&_BV(OCIE1A)));++advances;}
-void cmpOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);assert(cmpServices==cmpAdmissions+1);++cmpAdmissions;}
+void cmpPreOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);assert(cmpServices==cmpAdmissions&&cmpServices==cmpPreAdmissions);++cmpPreAdmissions;}
+void cmpOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);assert(cmpServices==cmpAdmissions+1&&cmpServices==cmpPreAdmissions);++cmpAdmissions;}
 enum FirmwareState{NotBusy,Processing,WaitHeater,Paused};using millis_t=uint32_t;
 struct GCodeInput {
     static void keepAlive(FirmwareState){++keepalives;}
@@ -202,6 +208,7 @@ struct StepExecutor {
     static long performDirectMove(){record(5);return 4321;}
     static void serviceCorrectionBetweenSlots(){record(7);}
 };
+static void cmpPreOpportunity(){record(9);}
 static void cmpOpportunity(){record(8);}
 static uint32_t dispatch(uint32_t remaining){
 #include "dispatch.inc"
@@ -216,7 +223,7 @@ static void test(){
         for(uint32_t remaining:{0u,1u,65535u,640000000u}){
             unsigned expected=0;
             uint32_t period=3000;
-            if(remaining){expected=0x78;period=remaining-1;}
+            if(remaining){expected=0x978;period=remaining-1;}
             else {
                 const bool idleCorrection=!state.active&&!state.direct;
                 if(idleCorrection)expected=0x12;
@@ -266,7 +273,7 @@ static void tickVector(){
 static void pump(){tickVector();Commands::checkForPeriodicalActions(Processing);}
 static void reset(uint16_t scale,uint8_t count=1){
     irq=true;expire=retreat=false;now=lastEdge=0;OCR1A=3000;TCNT1=0;TIMSK1=2;TIFR1=0;
-    pulses=advances=cmpServices=cmpAdmissions=directCalls=thermalCalls=scans=dms=features=compensations=keepalives=uiCalls=0;
+    pulses=advances=cmpServices=cmpPreAdmissions=cmpAdmissions=directCalls=thermalCalls=scans=dms=features=compensations=keepalives=uiCalls=0;
     tempAt=scanAt=featureAt=cmpAt=0;correction=0;sticky=false;pumpVectors=false;
     Printer::printJob=PrintJob{};Printer::printJob.admitPrintMotion();Printer::blockAll=false;Printer::pause.running=true;
     Printer::digitCompensation.scale=scale;PrintLine::directRequested=false;
@@ -290,7 +297,7 @@ int main(){
         }
         assert(pulses==3&&lastEdge-first>=uint64_t(scale?640000000UL:16000000UL)*3);
         assert(thermalCalls>0&&compensations>0&&scans>0&&dms>0&&features>0&&keepalives>0&&uiCalls>0);
-        assert(advances==calls+1&&cmpServices>0&&cmpAdmissions==cmpServices);totalVectors+=calls;
+        assert(advances==calls+1&&cmpServices>0&&cmpAdmissions==cmpServices&&cmpPreAdmissions==cmpServices);totalVectors+=calls;
     }
     for(unsigned at:{0U,1U,9731U,19529U}){
         reset(20480);for(unsigned i=0;i<at;++i)pump();assert(!pulses);

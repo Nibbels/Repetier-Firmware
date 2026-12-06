@@ -255,11 +255,13 @@ __attribute__((noinline)) bool Printer::homeAxis(bool xaxis, bool yaxis, bool za
     // Host and scan homing have the same menu exclusion as panel homing.
     // Periodic thermal service and raw key sampling remain available.
     UIDisplay::ScopedActionExclusion panelExclusion(uid);
+    uid.leaveMaintenanceForHost();
     Printer::idleStatus.cancel();
 
     // Drain queued, direct and Advance output before invalidating references.
     // Do not wait for a paused print to resume inside homing.
     bool ok = Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel);
+    servicePanelJog(); // Finish any released jog before establishing a new origin.
     if (isAnyScanRunning() && !Calibration::scanSession.dispatching())
         return false;
     disableCMPnow();

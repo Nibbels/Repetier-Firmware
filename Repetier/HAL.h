@@ -74,12 +74,6 @@ constexpr uint8_t HIGH = 1;
 #error Watchdog pin not defined. We really need some Watchdog pin with a working watchdogtimer!
 #endif
 
-//7 means down till 2.1hz is possible:
-#define PART_FAN_MODE_MAX 7
-
-#define PART_FAN_MODE_PWM 0
-#define PART_FAN_MODE_PDM 1
-
 // Indices follow the temperature ADC channel order in HAL.cpp.
 enum TemperatureAdcIndex : uint8_t {
     Hotend0AdcIndex,
@@ -512,10 +506,8 @@ public:
     static void setBoardFan(bool enabled);
     static uint8_t partFanSpeed();
     static void setPartFanSpeed(uint8_t speed);
-    static uint8_t partFanDivisor();
+    static uint8_t partFanDivisor(); // 0 = PDM; otherwise PWM divider
     static void setPartFanDivisor(uint8_t divisor);
-    static uint8_t partFanMode();
-    static void setPartFanMode(uint8_t mode);
     static uint8_t partFanMinDuty();
     static uint8_t partFanMaxDuty();
     static void setPartFanDutyRange(uint8_t minimum, uint8_t maximum);

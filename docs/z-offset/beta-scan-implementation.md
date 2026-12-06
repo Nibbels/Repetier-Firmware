@@ -21,6 +21,23 @@ The owner reports that X motion carries the hotend/DMS, whereas Y/Z move the
 bed. This motivates settling and scan-local gentle movement, not an assumption
 that the shared frame and loaded contact cannot transmit Y/Z disturbances.
 
+## Contact-fit research disposition (2026-12-05)
+
+The owner's physical-model and mathematics discussion is now consolidated in
+[contact-curve mathematics](contact-curve-mathematics.md) and the
+[independent A–F evaluation](contact-fit-evaluation-2026-12-05.md).
+The question was whether early force measurements disturbed by nozzle residue
+should be removed, physically replaced with stronger samples, or excluded only
+from a **second** regression after the first plateau/loaded-line intersection.
+The 20,320-curve synthetic two-stage comparison favored the selected
+**all-point single hinge fit (A)** on median geometric error and availability;
+option F (remove the single point nearest the first intersection) was close
+and had a slightly better modeled P95, but worse median and eight additional
+refusals on the 4,320-curve holdout. The research curves are **not actual
+scan capture occupancy**, compiled AVR replays or hardware measurements.
+**No production sampling, depth, force or fitting change** results from
+this research; the existing safeguards and software qualification stay in force.
+
 ## Selected design
 
 1. Reuse the current single-shot ADS1100 at 8 SPS nominal and PGA 1 for the

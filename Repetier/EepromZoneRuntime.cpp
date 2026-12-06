@@ -87,7 +87,7 @@ bool loadFull(bool reset,bool startup) {
         Printer::disableAllSteppersNow();
         Printer::setHomed(false,false,false);
     }
-    FactoryDefaults defaults(defaultHeatBedScanLiftMm,defaultZOffsetScanIndex,KOSYS_GCODE,FEEDRATE_DIRECTCONFIG);
+    FactoryDefaults defaults(defaultHeatBedScanLiftMm,defaultZOffsetScanIndex);
     auto s=session();Inspection state;
     bool foldPending=false;
     if(startup && !reset && !BedMesh::readFoldIntent(foldPending)) {
@@ -383,12 +383,7 @@ void EEPROM::storeFet(uint8_t channel,bool on) {
     (void)on;
 #endif
 }
-void EEPROM::storeJogMode(uint8_t axis,uint8_t mode){if(axis<3)persist(Patch::byte(at(Field::F_RF_MOVE_MODE_X,axis),mode));}
-void EEPROM::storeZJogSteps(uint16_t steps){persist(Patch::word(Field::F_RF_MOD_Z_STEP_SIZE,steps));}
-void EEPROM::storeJogCoordinates(bool gcode){persist(Patch::byte(Field::F_RF_MOVE_MODE_XY_KOSYS,gcode));}
-void EEPROM::storeJogFeedrate(bool configured){persist(Patch::byte(Field::F_RF_MOVE_POSITION_FEEDRATE,configured));}
 void EEPROM::storeZDisplayMode(uint8_t mode){persist(Patch::byte(Field::F_RF_Z_MODE,mode));}
-void EEPROM::storeFanMode(uint8_t mode){persist(Patch::byte(Field::F_RF_FAN_MODE,mode));}
 void EEPROM::storeDigitZeroing(bool on){persist(Patch::byte(Field::F_RF_ZERO_DIGIT_STATE,on?1:2));}
 void EEPROM::storeDigitCompensation(bool on){persist(Patch::byte(Field::F_RF_DIGIT_CMP_STATE,on?1:2));}
 void EEPROM::storeSenseAutoStart(bool on){persist(Patch::byte(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART,on));}
@@ -398,8 +393,19 @@ void EEPROM::storeScanPoint(uint8_t x,uint8_t y,bool saveX,bool saveY) {
     if(saveY)p[n++]=Patch::byte(Field::F_RF_MOD_ZOS_SCAN_POINT_Y,y);
     if(n)persist(p,n);
 }
-void EEPROM::storeFanDivisor(uint8_t divisor){persist(Patch::byte(Field::F_RF_PART_FAN_SPEED,divisor));}
-void EEPROM::storeFanDuty(bool maximum,uint8_t duty){persist(Patch::byte(maximum?Field::F_RF_PART_FAN_PWM_MAX:Field::F_RF_PART_FAN_PWM_MIN,duty));}
+void EEPROM::storeFanDivisor(uint8_t divisor) {
+    if (PartFanControl::validCarrier(divisor) && divisor != HAL::partFanDivisor()
+        && persist(Patch::byte(Field::F_RF_PART_FAN_SPEED,divisor)))
+        HAL::setPartFanDivisor(divisor);
+}
+void EEPROM::storeFanDuty(bool maximum,uint8_t duty) {
+    const uint8_t min = maximum ? HAL::partFanMinDuty() : duty;
+    const uint8_t max = maximum ? duty : HAL::partFanMaxDuty();
+    if (PartFanControl::validRange(min,max)
+        && duty != (maximum ? HAL::partFanMaxDuty() : HAL::partFanMinDuty())
+        && persist(Patch::byte(maximum?Field::F_RF_PART_FAN_PWM_MAX:Field::F_RF_PART_FAN_PWM_MIN,duty)))
+        HAL::setPartFanDutyRange(min,max);
+}
 #if NUM_EXTRUDER > 1
 void EEPROM::storeSecondaryToolOffset(bool yAxis, float value) {
     persist(Patch::real(yAxis ? Field::F_E1_Y_OFFSET : Field::F_E1_X_OFFSET, value));

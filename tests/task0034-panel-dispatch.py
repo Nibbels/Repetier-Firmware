@@ -16,7 +16,7 @@ def section(source, first, last):
 
 scope = section(header, "    class ScopedActionExclusion {", "    void slowAction();")
 slow = section(ui, "void UIDisplay::slowAction() {", "} // slowAction") + "}\n"
-fast = section(ui, "bool UIDisplay::needsFastKeyService(", "int UIDisplay::activeButton()") + section(ui, "void UIDisplay::fastAction()", "} // fastAction") + "}\n"
+fast = section(ui, "bool UIDisplay::needsFastKeyService(", "} // fastAction") + "}\n"
 config = (SRC / "Configuration.h").read_text()
 key_timing = "\n".join(re.findall(r"^#define UI_KEY_\w+\s+\d+", config, re.M))
 assert "accessPanel" not in system
@@ -26,6 +26,7 @@ source = r'''
 #include <cassert>
 #include <cstdint>
 #include <initializer_list>
+#include "PanelJogKeys.h"
 using millis_t = uint32_t;
 constexpr uint8_t UI_FLAG_SLOW_ACTION_RUNNING = 4;
 constexpr uint8_t OTHER_TEST_FLAG = 8;
@@ -55,8 +56,11 @@ struct UIDisplay {
     int lastButtonAction=1001,lastAction=0,repeatDuration=0,activeAction=0;
     millis_t lastButtonStart=0,nextRepeat=0,autoReturnTime_=0,lastSwitch=0,lastRefresh=0;
     millis_t acceptedButtonStart_=0;
-    int16_t physicalKey=0, jogButtonAction=0;
-    void ui_check_keys(int16_t& action) { action=physicalKey; }
+    int16_t physicalKey=0;
+    PanelJogKeys jogKeys_;
+    bool serviceMaintenanceKeys(int,uint32_t){return false;}
+    bool maintenanceOpen()const{return false;}
+    int16_t ui_check_keys()const { return physicalKey; }
     void fastAction();
     bool needsFastKeyService(millis_t now) const;
     uint8_t menuLevel=0;
@@ -163,7 +167,34 @@ with tempfile.TemporaryDirectory() as tmp:
     cpp.write_text(source)
     for defs in ([],):
         subprocess.run(["g++", "-std=c++11", "-Wall", "-Wextra", "-Werror", *defs,
-                        str(cpp), "-o", str(exe)], check=True)
+                        "-I", str(SRC), str(cpp), "-o", str(exe)], check=True)
         subprocess.run([str(exe)], check=True)
 print("Task0034 local panel dispatch exclusion: PASS (IRQ exclusion, terminal admission, re-press, direction, 21s held key and rollover)")
 
+
+# Integrate the actual GPIO scanner, timestamped gestures, foreground key
+# dispatcher and maintenance page lifecycle against a one-slot motion model.
+def end_function(first, end):
+    return section(ui, first, end) + "}\n"
+
+jog_bodies = (
+    end_function("int16_t UIDisplay::ui_check_keys(", "} // ui_check_keys")
+    + section(ui, "void UIDisplay::captureJogOrigin()", "// The durable acknowledgment")
+    + end_function("void UIDisplay::exitmenu()", "} // unlock")
+    + section(ui, "static bool isPanelExtrusionKey(", "// Actions are events")
+    + end_function("void UIDisplay::executeAction(", "} // executeAction")
+    + section(ui, "static int8_t maintenanceDirection(", "void UIDisplay::slowAction()")
+    + slow + end_function("void UIDisplay::fastAction()", "} // fastAction")
+)
+with tempfile.TemporaryDirectory() as tmp:
+    work = Path(tmp)
+    (work / "panel-jog-production.inc").write_text(jog_bodies)
+    defs = header + "\n" + (SRC / "RF.h").read_text() + "\n" + config
+    labels = re.findall(r"^#define (?:UI_ACTION_\w+|UI_KEY_\w+|UI_PAGES_DURATION|UI_FLAG_SLOW_ACTION_RUNNING)\s+[^\n]+", defs, re.M)
+    (work / "panel-jog-defs.inc").write_text("\n".join(labels) + "\n")
+    exe = work / "jog"
+    subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                    "-I", str(SRC), "-I", str(work), str(Path(__file__).with_name("panel-jog-keys.cpp")),
+                    "-o", str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
+print("Maintenance GPIO/gesture/page handoff: PASS")

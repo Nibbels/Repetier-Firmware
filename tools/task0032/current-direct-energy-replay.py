@@ -32,6 +32,8 @@ def main():
     base = base.replace('#include "motion.h"', f'#include "{motion_file.with_suffix(".h").name}"')
     base=base[:base.index('unsigned runStop(')]
     base='#include "MotionNumericDomain.h"\n'+base
+    if "uint32_t rise;" in (candidate/'PreparedDirectProfile.h').read_text():
+        base='#define RFX_PANEL_JOG_PROFILE 1\n'+base
     if "ExactQueuedPeriod::" in e:
         base='#include "ExactQueuedPeriod.h"\n'+base
     if e_guards:

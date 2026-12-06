@@ -8,7 +8,7 @@ import struct
 
 LENGTHS={'RF1000':(245.,245.,195.),'RF2000':(180.,245.,200.),'RF2000v2':(170.,290.,185.),'RF2000-X44':(230.,245.,200.)}
 LAYOUT={
- 'MoveTarget':(44,{'machineMM_':0,'remainderMM_':16,'workOffsetMM_':32}),
+ 'MoveTarget':(48,{'machineMM_':0,'remainderMM_':16,'workOffsetMM_':32,'jogReference_':44}),
  'CartesianPlanner':(12,{'lastQueuedSteps_':0}),
  'ExtrusionPlanner':(12,{'queued_':0,'stepRemainder_':8}),
  'PrintLayers':(16,{'pendingLayerSteps_':0,'currentLayerSteps_':4,'previousLayerSteps_':8,'fadeStartSteps_':12}),
@@ -56,8 +56,10 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
  """
  img=c.img
  assert append_e_steps in (0,4)
- assert img.sizes['Printer::moveTarget']==44 and img.sizes['Printer::cartesianPlanner']==12 and img.sizes['Printer::extrusionPlanner']==12
+ assert img.sizes['Printer::moveTarget']==48 and img.sizes['Printer::cartesianPlanner']==12 and img.sizes['Printer::extrusionPlanner']==12
  for name,n in [('Printer::axisStepsPerMM_',16),('Printer::axisMMPerSteps_',16),('Printer::axisLengthMM_',12),('Printer::maxPrintAccelerationStepsPerSquareSecond_',16),('Printer::maxTravelAccelerationStepsPerSquareSecond_',16)]:assert img.sizes[name]==n
+ # This existing queued epoch has no prior maintenance displacement.
+ assert c.symget('Printer::moveTarget',4,44)==0
  assert all(x=='0000' for x in tune_stamps(c))
  initial_tx=tx_state(c)
  assert initial_tx['head']==initial_tx['tail']==initial_tx['published']==initial_tx['failed']==0
@@ -89,6 +91,13 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
  assert tune_stamps(c)==before_tune
  assert all(int(x['address'],16) in (0x5d,0x5e,0x5f,0x6e) for x in tool['mmioWrites']),tool
  assert not c.edges
+ # The admitted prepared XYZ prefix declares an already referenced machine.
+ # PR #138 checks this at actual G0/G1 ingress (after the queue wait).
+ # Seed only the homing state of that prehistory, not the admission result.
+ # The shared linked layout check pins ZMotion::homed_ at byte 41.
+ assert img.sizes['Printer::flag3']==1 and img.sizes['Printer::zMotion']==43
+ c.symput('Printer::flag3',c.symget('Printer::flag3')|3)
+ c.symput('Printer::zMotion',1,1,41)
  steps=floats(c,'Printer::axisStepsPerMM_',4)
  endpoint=[initial_xyz[0]+prefix_x_steps,initial_xyz[1],initial_xyz[2]]
  for i,v in enumerate(endpoint):
@@ -114,7 +123,7 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
          'maxFeedrate':floats(c,'Printer::maxFeedrate_',4),
          'softEndstopSteps':[c.symget('Printer::maxSoftEndstopSteps_',4,4*i,signed=True) for i in range(2)],
          'zMaxSteps':c.symget('Printer::zMotion',4,32,signed=True),
-         'initialExecutedXYZ':initial_xyz,'prefixEndpointXYZ':endpoint,
+         'initialExecutedXYZ':initial_xyz,'prefixEndpointXYZ':endpoint,'declaredHomedXYZ':[True]*3,
          'moveTargetFloats':floats(c,'Printer::moveTarget',11),
          'extrusionPlannerFloats':floats(c,'Printer::extrusionPlanner',3),
          'extrusionIntervalTicks':c.symget('Printer::extrusionOutput',4,5),

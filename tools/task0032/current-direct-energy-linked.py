@@ -28,12 +28,15 @@ def load_interpreter(evidence):
     mod=sl.lt.load_interpreter()
     original=mod.setup
     q23={}
+    mod.direct_rise={}
     for board in sl.lt.BOARDS:
         h=(evidence/board/'build/sketch/ExtrusionCompensation.h').read_text()
         integer='using Units = int32_t;' in h and 'unitsPerStep = INT32_C(8388608)' in h
         floating='volatile float ratio_' in h
         assert integer != floating,(board,'unknown ECMP representation')
         q23[board]=integer
+        limits=evidence/board/'build/sketch/PreparedDirectProfile.h'
+        mod.direct_rise[board]=limits.is_file() and "uint32_t rise;" in limits.read_text()
     def setup(img,**kw):
         c,pc,move,errors,o=original(img,**kw)
         if q23[img.board]:
@@ -104,7 +107,14 @@ def checked_layout(elf):
             fields["compensationEnabled_"]=42
             sl.LAYOUT["ZMotion"]=(43,fields)
         if QUEUE_ENERGY:
-            sl.LAYOUT["PrintPause"]=(40,{"phase_":0})
+            pause_fields={"phase_":0,"pauseSinceSenseSample_":1,"parked_":2,
+                "servicingMotion_":3,"standbyAt_":4,"parkSteps_":8,
+                "returnPosition_":24,"extruderReturnSteps_":36}
+            pause_size=40
+            if re.search(r"DW_AT_name\s*:.*\breturnBeforeJog_\s*$",raw,re.M):
+                pause_fields["returnBeforeJog_"]=40
+                pause_size=44
+            sl.LAYOUT["PrintPause"]=(pause_size,pause_fields)
             sl.LAYOUT["DigitCompensation"]=(24,{"intervalScale_":22})
             # The multi-segment replay seeds the actual ring layout.
             sl.LAYOUT["MoveQueue"]=pl.MOVE_QUEUE
@@ -137,6 +147,11 @@ def checked_layout(elf):
     expected={"ceiling":0,"exitEnergy":4,"drop":8,"horizon":12,"valid":16}
     if FAST_PROFILE:expected["plateauTicks"]=17
     limit_size=21 if FAST_PROFILE else 17
+    header=elf.parent/'sketch/PreparedDirectProfile.h'
+    if header.is_file() and "uint32_t rise;" in header.read_text():
+        assert FAST_PROFILE
+        expected["rise"]=21
+        limit_size=25
     if COMPACT or has_cadence:
         profiles=0
         for n in nodes.values():
@@ -192,7 +207,7 @@ def checked_layout(elf):
 original_layout=sl.dwarf_layout
 sl.dwarf_layout=checked_layout
 
-def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
+def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False,panel=False):
     remaining=max(delta);primary="XYZ"[delta.index(remaining)]
     c,pc,addr,errors,o=mod.setup(img,owner=0,delta=delta,rate=rate,n=1,
         phase="cruise",advance=False,ratio=0,zcor=0,negative=negative,remaining=remaining)
@@ -210,6 +225,10 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
         (40,(ceiling-floor+drop-1)//drop)):c.put(addr+offset-(4 if COMPACT else 0),value,4)
     c.put(addr+44-(4 if COMPACT else 0),1)
     if FAST_PROFILE:c.put(addr+45-(4 if COMPACT else 0),(16000000+rate-1)//rate,4)
+    if panel:
+        assert mod.direct_rise[img.board] and start==0
+    rise_limit=min(drop,max(8,4*rate//3)) if panel else drop
+    if mod.direct_rise[img.board]:c.put(addr+49-(4 if COMPACT else 0),rise_limit,4)
     profile_o=o+2 if COMPACT else o
     c.put(addr+88+profile_o,rate,2);c.put(addr+90+profile_o,start,2);c.put(addr+92+profile_o,start,2)
     total={a:0 for a in "XYZ"};epoch=0;last_edge=None;previous_energy=floor
@@ -291,6 +310,11 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
             root=c.symget("StepExecutor::stepClocks",2,8)
             assert root==math.isqrt(armed_energy)
             assert floor<=armed_energy<=ceiling
+            if panel and (times or (old_phase==5 and c.get(addr+102+o)==7)):
+                left=c.get(addr+98+o,4)
+                expected=(max(0,old_energy-drop) if request_energy is not None
+                          else min(ceiling,old_energy+rise_limit,drop*(left-1)))
+                assert armed_energy==expected,(img.board,left,armed_energy,expected)
             peak_energy=max(peak_energy,armed_energy)
         for i,axis in enumerate("XYZ"):
             if i<2:
@@ -319,6 +343,7 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False):
     if Z_DIR_OWNER and total["Z"]:
         assert dir_edges==1 and dir_min is not None
     return dict(delta=delta,rate=rate,start=start,acceleration=acceleration,stop_after=stop_after,
+        rise_limit=rise_limit,brake_limit=drop,panel=panel,
         negative=negative,calls=calls,pulses=total,tail=tail,max_cycles=max_cycles,max_mask=max_mask,
         short_gaps=short_gaps,worst_short_ticks=worst_short,shortest_gap_ticks=shortest,
         max_excess_ticks=max_overshoot,late_calls=late_calls,peak_energy=peak_energy,
@@ -645,6 +670,9 @@ def main():
                 ((0,0,600,0),11520,1000,128000),((128,63,29,0),10000,3000,228570)):
                 for cut in (None,max(delta)//2):
                     rows.append(measure(mod,img,delta,rate,start,accel,cut))
+            if mod.direct_rise[board]:
+                for cut in (None,64):
+                    rows.append(measure(mod,img,(128,0,0,0),4800,0,228570,cut,panel=True))
             if a.extended:
                 # A stop at cruise, NOT a short triangle already braking.
                 for delta,rate,start,accel in (((2400,0,0,0),15238,990,228570),

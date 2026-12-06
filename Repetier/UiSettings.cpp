@@ -21,6 +21,7 @@
 #include "StepExecutor.h"
 #include "GCodeInput.h"
 #include "MotionNumericDomain.h"
+#include "PartFanControl.h"
 
 
 // The EEPROM commissioning transaction owns a substantial local frame.
@@ -120,38 +121,6 @@ void UIDisplay::finishAction(int action) {
 
 void UIDisplay::changeSwitchCase(int action, int8_t increment) {
     switch (action) {
-    case UI_ACTION_XPOSITION: {
-        /*
-        XYZ_POSITION_BUTTON_DIRECTION = -1 : This fits to you if you want more intuitivity when choosing the Up-Down-Buttons.
-        XYZ_POSITION_BUTTON_DIRECTION = 1 : This fits more if you stick to coordinates direction.
-        see configuration.h
-        */
-        moveXAction(XYZ_POSITION_BUTTON_DIRECTION * increment);
-        break;
-    }
-    case UI_ACTION_YPOSITION: {
-        /*
-        XYZ_POSITION_BUTTON_DIRECTION = -1 : This fits to you if you want more intuitivity when choosing the Up-Down-Buttons.
-        XYZ_POSITION_BUTTON_DIRECTION = 1 : This fits more if you stick to coordinates direction.
-        see configuration.h
-        */
-        moveYAction(XYZ_POSITION_BUTTON_DIRECTION * increment);
-        break;
-    }
-    case UI_ACTION_ZPOSITION: {
-        /*
-        XYZ_POSITION_BUTTON_DIRECTION = -1 : This fits to you if you want more intuitivity when choosing the Up-Down-Buttons.
-        XYZ_POSITION_BUTTON_DIRECTION = 1 : This fits more if you stick to coordinates direction.
-        see configuration.h
-        */
-        moveZAction(XYZ_POSITION_BUTTON_DIRECTION * increment);
-        break;
-    }
-    case UI_ACTION_EPOSITION: {
-        Printer::queueRelativeMMCoordinates(0, 0, 0, (float)increment / Printer::flowMultiplier(), UI_SET_EXTRUDER_FEEDRATE, true); // Klappt nicht in Pause!!
-        Commands::printCurrentPosition();
-        break;
-    }
     case UI_ACTION_BED_CUTOFF: {
         const int candidate=int(bedCutoffCandidate_)+increment;
         const uint8_t next=constrain(candidate,int(BedTemperatureLimit::MinimumC),int(BedTemperatureLimit::AbsoluteC));
@@ -200,39 +169,24 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         break;
     }
     case UI_ACTION_FANSPEED: {
-        int speed = (int)Printer::getFanSpeed() + (int)increment;
-        if (speed > 255)
-            speed = 0;
-        if (speed < 0)
-            speed = 255;
-        Commands::setFanSpeed((uint8_t)speed);
+        int speed = Printer::getFanSpeed();
+        INCREMENT_MIN_MAX(speed, 1, 0, 255);
+        Commands::setFanSpeed(uint8_t(speed));
         break;
     }
-    case UI_ACTION_FAN_HZ: {
-        if (increment > 0) {
-            Commands::adjustFanFrequency((HAL::partFanDivisor() == PART_FAN_MODE_MAX ? 1 : HAL::partFanDivisor() + 1));
-        } else {
-            Commands::adjustFanFrequency((HAL::partFanDivisor() == 1 ? PART_FAN_MODE_MAX : HAL::partFanDivisor() - 1));
-        }
-        EEPROM::storeFanDivisor(HAL::partFanDivisor());
+    case UI_ACTION_FAN_CARRIER:
+        EEPROM::storeFanDivisor(PartFanControl::nextCarrier(HAL::partFanDivisor(), increment > 0));
         break;
-    }
     case UI_ACTION_FAN_PART_FAN_PWM_MIN: {
-        int temp = HAL::partFanMinDuty();
-        INCREMENT_MIN_MAX(temp, 1, 1, 239);
-        if (temp <= (int)HAL::partFanMaxDuty() - 16) {
-            HAL::setPartFanDutyRange(temp, HAL::partFanMaxDuty());
-        }
-        EEPROM::storeFanDuty(false,HAL::partFanMinDuty());
+        int duty = HAL::partFanMinDuty();
+        INCREMENT_MIN_MAX(duty, 1, 1, int(HAL::partFanMaxDuty()) - 1);
+        EEPROM::storeFanDuty(false, uint8_t(duty));
         break;
     }
     case UI_ACTION_FAN_PART_FAN_PWM_MAX: {
-        int temp = HAL::partFanMaxDuty();
-        INCREMENT_MIN_MAX(temp, 1, 16, 255);
-        if (temp >= HAL::partFanMinDuty() + 16) {
-            HAL::setPartFanDutyRange(HAL::partFanMinDuty(), temp);
-        }
-        EEPROM::storeFanDuty(true,HAL::partFanMaxDuty());
+        int duty = HAL::partFanMaxDuty();
+        INCREMENT_MIN_MAX(duty, 1, int(HAL::partFanMinDuty()) + 1, 255);
+        EEPROM::storeFanDuty(true, uint8_t(duty));
         break;
     }
     case UI_ACTION_ZOFFSET: {
@@ -487,9 +441,7 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                              /drv8711ModeValue_2_MicroSteps(previous);
             if(axis<E_AXIS) {
                 const float steps=Printer::stepsPerMm(axis)*factor;
-                if(!cartesianGeometry(steps,Printer::axisLengthMm(axis),
-                        axis==X_AXIS?DEFAULT_MANUAL_MM_X:DEFAULT_MANUAL_MM_Y,
-                        0) ||
+                if(!cartesianGeometry(steps,Printer::axisLengthMm(axis),0) ||
                    !axisResolution(steps,ACCELERATION_MIN_XY,
                         ACCELERATION_MAX_XY) ||
                    !signedStepFits(Printer::pause.parkSteps(axis)*factor))
@@ -526,9 +478,6 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                 if (axis < E_AXIS) {
                     Printer::setStepsPerMm(axis, Printer::stepsPerMm(axis) * factor);
                     Printer::pause.scaleParkSteps(axis, factor);
-                    // XY manual jog keeps its configured physical distance.
-                    Printer::manualMotion.setSteps(axis, uint16_t(lroundf(
-                        Printer::stepsPerMm(axis) * (axis == X_AXIS ? DEFAULT_MANUAL_MM_X : DEFAULT_MANUAL_MM_Y))));
                     updatederived = true;
                 } else if (axis - E_AXIS < NUM_EXTRUDER) {
                     // Five physical driver channels exist even on a
