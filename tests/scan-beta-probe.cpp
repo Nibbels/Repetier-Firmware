@@ -155,6 +155,65 @@ int main(int argc, char** argv) {
     using P = Calibration::ProbeProgress;
     using R = Calibration::PressureResult;
 
+    if (scenario == "storage-reuse") {
+        auto& pressure = Calibration::scanPressure;
+        auto& probe = Calibration::scanProbe;
+        auto& session = Calibration::scanSession;
+        using Trace = PressureMeasurement::ProbeTrace;
+        // Interrupt an actual populated drift history, then restart in the
+        // same object. Neither the old stability result nor trace may leak.
+        short digits = 0;
+        assert(pressure.waitForStability(digits) == R::Pending);
+        for (unsigned i = 0; i != 200; ++i) {
+            tick();
+            HAL::now += 10;
+        }
+        session.requestAbort(ScanAbort::Canceled);
+        assert(pressure.waitForStability(digits) == R::ReadError);
+        probe.reset();
+        assert(session.takeAbort() == ScanAbort::Canceled);
+        session.reset();
+        session.armRetries(5);
+
+        auto stabilize = [&] {
+            const size_t before = moves.size();
+            const uint32_t started = HAL::now;
+            assert(pressure.waitForStability(digits) == R::Pending);
+            Trace::Fit stale{};
+            stale.zSteps = 12345;
+            assert(!pressure.recordTrace(0));
+            assert(pressure.beginTraceFit() == Trace::FitStatus::Invalid);
+            assert(pressure.fitTrace(stale) == Trace::FitStatus::Invalid);
+            assert(stale.zSteps == 12345);
+            assert(run([&] {
+                const auto result = pressure.waitForStability(digits);
+                return result == R::Pending ? P::Pending :
+                    result == R::Stable ? P::Done : P::Failed;
+            }) == P::Done);
+            assert(digits == idle && moves.size() == before);
+            assert(HAL::now - started >= PressureMeasurement::Drift::minimumSpanMs);
+            assert(session.retriesRemaining() == 5 && !session.aborting());
+        };
+        auto contact = [&] {
+            assert(run([&] { return probe.preparePoint(10, 5, 250); }) == P::Done);
+            assert(run([&] { return probe.measurePoint(); }) == P::Done);
+            assert(std::abs(probe.measuredZ() - trueZ) <= 0.75);
+            const auto before = moves.size();
+            assert(probe.retreat() == P::Done && moves.size() == before);
+            assert(!session.aborting() && session.retriesRemaining() == 5);
+        };
+        stabilize();
+        contact();
+        // Production retry/scan entry always has established clearance.
+        // Re-enter drift with a completed trace still in the workspace.
+        withdrawn = false; // allow a new approach in the physical fixture
+        stabilize();
+        contact();
+        assert(maximumCompression >= 1024 && maximumCompression < 8000 && maximumAbsolute < 10000);
+        std::puts("storage-reuse: interrupted drift, two drift/contact cycles, stale fit rejected");
+        return 0;
+    }
+
     if (scenario.rfind("drift-", 0) == 0) {
         Calibration::scanPressure.resetStability();
         short digits = 0;
