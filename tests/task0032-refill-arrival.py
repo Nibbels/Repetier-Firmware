@@ -66,8 +66,10 @@ UNIT = 1 << 23
 # Direct-wait cancellation adds only a direct-owner admission predicate,
 # outside ordinary queued planner/refill work. No queue publication,
 # parser, lookahead or stationary queued arm rule is altered.
+# M360 only reports three existing capabilities/limits; its three
+# changed lines do not admit or modify geometry, rates, or E publications.
 PINS = {
-    'Repetier/Printer.cpp': '4fea44c7526024fee4d7ef8ef8204f46ddaa91eddbdd18e8aaa863af77cc5547',
+    'Repetier/Printer.cpp': 'ea222242adf69437c7fa6c529a1623af4427c63c8b05fdb47c5810b15a6d7153',
     'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
     'Repetier/Motion.h': 'db680bdeaeaf0a0d477f031d199ecd21edb49eb9246fc37e19ec32c408b83684',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
