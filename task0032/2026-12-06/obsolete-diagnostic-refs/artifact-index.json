@@ -1,0 +1,285 @@
+{
+  "scope": "Historical Actions artifact metadata only; not a claim that original ZIP bytes have been archived. Selected operative evidence is linked in README.md. Preserve distinct still-required outputs before expiry. All exact source histories already anchored.",
+  "anchor": "69a6718657c833b0bbb2ea42635d7bbe52185189",
+  "records": [
+    {
+      "run_id": 47635095617,
+      "artifacts": [
+        {
+          "id": 15981965178,
+          "name": "jerk-archived-irq-eb70119f",
+          "size_in_bytes": 208863,
+          "expired": false,
+          "expires_at": "2026-12-13T09:51:34Z",
+          "digest": "sha256:578a3d9911f9fb4291c4787f4923ae7f2010a2b398fb8e90151a3d10fe827d4c",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47635095617/artifacts/15981965178"
+        },
+        {
+          "id": 15981735814,
+          "name": "jerk-archived-a73-eb70119f",
+          "size_in_bytes": 103337,
+          "expired": false,
+          "expires_at": "2026-12-13T09:50:13Z",
+          "digest": "sha256:113c8d98b679b550315f57f61b27ced70e869c48609c259dc7031552a91a1de2",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47635095617/artifacts/15981735814"
+        },
+        {
+          "id": 15980728759,
+          "name": "jerk-archived-source-replays-eb70119f",
+          "size_in_bytes": 32157,
+          "expired": false,
+          "expires_at": "2026-12-13T09:49:36Z",
+          "digest": "sha256:97f9c67aef33e146ed6f312cf42f413d32d7e6d1ec81a94734ca37335d70349f",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47635095617/artifacts/15980728759"
+        }
+      ]
+    },
+    {
+      "run_id": 47634965232,
+      "artifacts": []
+    },
+    {
+      "run_id": 47590643376,
+      "artifacts": [
+        {
+          "id": 15962542564,
+          "name": "jerk-combined-diagnostic-47590643376",
+          "size_in_bytes": 33145776,
+          "expired": false,
+          "expires_at": "2026-12-13T01:03:28Z",
+          "digest": "sha256:d66b99b5304973f3f3e7ef265fd1070a4714b061f07128891839da3dc7505b00",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47590643376/artifacts/15962542564"
+        }
+      ]
+    },
+    {
+      "run_id": 47588891634,
+      "artifacts": [
+        {
+          "id": 15962345472,
+          "name": "jerk-combined-host-preflight",
+          "size_in_bytes": 101528,
+          "expired": false,
+          "expires_at": "2026-12-13T00:43:04Z",
+          "digest": "sha256:c918657742297614f07ffa9ae99b08c29d4969756f5ba13c032e57a48a066d72",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47588891634/artifacts/15962345472"
+        }
+      ]
+    },
+    {
+      "run_id": 47587694815,
+      "artifacts": [
+        {
+          "id": 15961710354,
+          "name": "next-integration-jerk-58fa0efd",
+          "size_in_bytes": 105697457,
+          "expired": false,
+          "expires_at": "2026-12-13T00:26:19Z",
+          "digest": "sha256:edda85ee61f16b8cb88aa8f4d600972f93bc2c5cdb820d02709d37b241b37c2f",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47587694815/artifacts/15961710354"
+        }
+      ]
+    },
+    {
+      "run_id": 47586305759,
+      "artifacts": []
+    },
+    {
+      "run_id": 47585817324,
+      "artifacts": [
+        {
+          "id": 15959859972,
+          "name": "panel-x24-reconciliation-06a73af7-0c8df72a",
+          "size_in_bytes": 34823077,
+          "expired": false,
+          "expires_at": "2026-12-13T00:05:23Z",
+          "digest": "sha256:8e44143c0b3f01884eee93e18b0859489a75356f5b8ccce86c3cc9d00aa94ef3",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47585817324/artifacts/15959859972"
+        }
+      ]
+    },
+    {
+      "run_id": 47581755698,
+      "artifacts": [
+        {
+          "id": 15958209453,
+          "name": "panel-jog-pid-preflight-24b7f93d",
+          "size_in_bytes": 10546307,
+          "expired": false,
+          "expires_at": "2026-12-12T23:19:17Z",
+          "digest": "sha256:72f9ff5002acdf478b1ad8f717762a21fea8886dc24fb277055acd7ad24f538c",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47581755698/artifacts/15958209453"
+        }
+      ]
+    },
+    {
+      "run_id": 47570022923,
+      "artifacts": [
+        {
+          "id": 15953920492,
+          "name": "test-source.zip",
+          "size_in_bytes": 10605472,
+          "expired": false,
+          "expires_at": "2026-12-12T21:14:34Z",
+          "digest": "sha256:adb3ab3729687343fb488f2a41bd5fc0ba2b5f5ec83436e7c590ca9eac326453",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47570022923/artifacts/15953920492"
+        },
+        {
+          "id": 15953687146,
+          "name": "panel-jog-1963-g1-RF1000",
+          "size_in_bytes": 20153,
+          "expired": false,
+          "expires_at": "2026-12-12T21:14:43Z",
+          "digest": "sha256:6388eee3009379d8868ecbc665176a9d421931d7dc91683c941413592b8ef43a",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47570022923/artifacts/15953687146"
+        },
+        {
+          "id": 15953458834,
+          "name": "panel-jog-1963-g1-RF2000v2",
+          "size_in_bytes": 19449,
+          "expired": false,
+          "expires_at": "2026-12-12T21:14:49Z",
+          "digest": "sha256:304eee69a781a3bc7031c6fceb354018eb31db47db2b1aa7dd2da4e204e08905",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47570022923/artifacts/15953458834"
+        },
+        {
+          "id": 15953419823,
+          "name": "panel-jog-1963-g1-RF2000",
+          "size_in_bytes": 19453,
+          "expired": false,
+          "expires_at": "2026-12-12T21:14:50Z",
+          "digest": "sha256:64eed1030100007afc1cd1288ecc1e2098419fa8db9f0cb7ab63fa866e5dd190",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47570022923/artifacts/15953419823"
+        },
+        {
+          "id": 15952659798,
+          "name": "panel-jog-1963-g1-RF2000-X44",
+          "size_in_bytes": 19801,
+          "expired": false,
+          "expires_at": "2026-12-12T21:14:49Z",
+          "digest": "sha256:32a36b4ee19a08363630aa6df90ea60d7226dcbc7b6138de8b4c7457cca630ce",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47570022923/artifacts/15952659798"
+        }
+      ]
+    },
+    {
+      "run_id": 47569894978,
+      "artifacts": [
+        {
+          "id": 15954360284,
+          "name": "panel-jog-1963-recheck-RF2000v2",
+          "size_in_bytes": 1275293,
+          "expired": false,
+          "expires_at": "2026-12-12T21:13:55Z",
+          "digest": "sha256:fd10150cae1452b219feea8dd59738f275ac0eef9dc39797f8674af2b423ec36",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47569894978/artifacts/15954360284"
+        },
+        {
+          "id": 15954240467,
+          "name": "panel-jog-1963-recheck-RF1000",
+          "size_in_bytes": 1278374,
+          "expired": false,
+          "expires_at": "2026-12-12T21:13:41Z",
+          "digest": "sha256:1712a9d1cf15be347f2a9e448523b98173e9a3ac82a172fa64f7237d4a4c0eef",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47569894978/artifacts/15954240467"
+        },
+        {
+          "id": 15954021076,
+          "name": "panel-jog-1963-recheck-RF2000",
+          "size_in_bytes": 1274845,
+          "expired": false,
+          "expires_at": "2026-12-12T21:13:55Z",
+          "digest": "sha256:047db6ab0e40463be8cf89db9d75ccd6f4ca5091a0f0a1700df4f6e9c6421357",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47569894978/artifacts/15954021076"
+        },
+        {
+          "id": 15953860733,
+          "name": "panel-jog-1963-recheck-RF2000-X44",
+          "size_in_bytes": 1284205,
+          "expired": false,
+          "expires_at": "2026-12-12T21:13:57Z",
+          "digest": "sha256:f4e3d7635ca4dbe45e5363cb898c6a8b4b572794b9a0f9c5e9d00d7c17276ac8",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47569894978/artifacts/15953860733"
+        }
+      ]
+    },
+    {
+      "run_id": 47569635942,
+      "artifacts": [
+        {
+          "id": 15954200215,
+          "name": "panel-jog-1963-recheck-RF1000",
+          "size_in_bytes": 3642843,
+          "expired": false,
+          "expires_at": "2026-12-12T21:12:34Z",
+          "digest": "sha256:c5ca777f38a76031a3f1b36f334d2422db289b7b10e52db95013aed656408301",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47569635942/artifacts/15954200215"
+        },
+        {
+          "id": 15953920161,
+          "name": "panel-jog-1963-recheck-RF2000",
+          "size_in_bytes": 18782,
+          "expired": false,
+          "expires_at": "2026-12-12T21:11:40Z",
+          "digest": "sha256:e54e610c363b20d4a7cb22e64da918d766da065084467d61f46a71b3daf4bc9a",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47569635942/artifacts/15953920161"
+        },
+        {
+          "id": 15953875805,
+          "name": "panel-jog-1963-recheck-RF2000-X44",
+          "size_in_bytes": 19134,
+          "expired": false,
+          "expires_at": "2026-12-12T21:11:18Z",
+          "digest": "sha256:6ccc5dda9ab6aee30b3d9b1799fc6551b3ca3ba696069d5272102e2d83dc791d",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47569635942/artifacts/15953875805"
+        },
+        {
+          "id": 15953596396,
+          "name": "panel-jog-1963-recheck-RF2000v2",
+          "size_in_bytes": 3641719,
+          "expired": false,
+          "expires_at": "2026-12-12T21:14:03Z",
+          "digest": "sha256:6049f83178b293b18c0afcbcddce93866f6d23cbc5b9571b00e82f47edf14fc2",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47569635942/artifacts/15953596396"
+        }
+      ]
+    },
+    {
+      "run_id": 47558453692,
+      "artifacts": [
+        {
+          "id": 15948703355,
+          "name": "panel-jog-rx-pre-correction-gate-87b8f4ca4f566f03423668bf7fa7cf2e5a30426f",
+          "size_in_bytes": 179590,
+          "expired": false,
+          "expires_at": "2026-12-12T19:15:48Z",
+          "digest": "sha256:10b7db88969438f44c90adbb065d1a88798bcab764474d5cf6e1d887f5f063c1",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47558453692/artifacts/15948703355"
+        }
+      ]
+    },
+    {
+      "run_id": 47557619101,
+      "artifacts": [
+        {
+          "id": 15948801354,
+          "name": "panel-jog-rx-reference-acbca7e8a2a9438274995afefa1d8274ec37ad54",
+          "size_in_bytes": 140819,
+          "expired": false,
+          "expires_at": "2026-12-12T19:06:43Z",
+          "digest": "sha256:b2cf54459996e854f7c5faea111a87ce6f75b15277455dd1043056d556909edf",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47557619101/artifacts/15948801354"
+        },
+        {
+          "id": 15948721507,
+          "name": "panel-jog-rx-panel-jog-c02a013e65817db982202b173d496d9c67a441b4",
+          "size_in_bytes": 140760,
+          "expired": false,
+          "expires_at": "2026-12-12T19:06:32Z",
+          "digest": "sha256:04675e3e3524daada4d67360594b95a3e65f36ee7f996d3063e7bd63c5fd7ba5",
+          "archive_download_url": "https://github.com/Nibbels/Repetier-Firmware/actions/runs/47557619101/artifacts/15948721507"
+        }
+      ]
+    }
+  ]
+}
