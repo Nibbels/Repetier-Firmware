@@ -21,8 +21,8 @@ public:
     void setStopLimits(Limits limits) { stopLimits_ = limits; }
 
     bool pauseEnabled() const { return pauseLimits_.minimum || pauseLimits_.maximum; }
-    bool pauseSampleDue(uint32_t now) const { return now - pauseWindow_.sampledAt > EMERGENCY_PAUSE_INTERVAL; }
-    bool stopSampleDue(uint32_t now) const { return now - stopWindow_.sampledAt > EMERGENCY_STOP_INTERVAL; }
+    bool pauseSampleDue(uint32_t now) const { return now - pauseWindow_.sampledAt > pauseSampleIntervalMs; }
+    bool stopSampleDue(uint32_t now) const { return now - stopWindow_.sampledAt > stopSampleIntervalMs; }
 
     bool checkPause(uint32_t now, int16_t digits, bool printingHomed, int16_t& average) {
         pauseWindow_.sampledAt = now;
@@ -30,7 +30,7 @@ public:
             pauseWindow_.clear();
             return false;
         }
-        return pauseWindow_.add(digits, EMERGENCY_PAUSE_CHECKS, average) && pauseLimits_.exceededBy(average);
+        return pauseWindow_.add(digits, pauseSampleCount, average) && pauseLimits_.exceededBy(average);
     }
 
     void readFailed(uint32_t now, bool pauseDue, bool stopDue) {
@@ -47,12 +47,18 @@ public:
     StopDecision sampleStop(uint32_t now, int16_t digits) {
         stopWindow_.sampledAt = now;
         int16_t average;
-        if (!stopWindow_.add(digits, EMERGENCY_STOP_CHECKS, average))
+        if (!stopWindow_.add(digits, stopSampleCount, average))
             return StopDecision::Sampling;
         return stopLimits_.exceededBy(average) ? StopDecision::LimitExceeded : StopDecision::InRange;
     }
 
 private:
+    // A window accepts samples only after the interval has elapsed strictly.
+    static constexpr uint32_t pauseSampleIntervalMs = 100;
+    static constexpr uint8_t pauseSampleCount = 10;
+    static constexpr uint32_t stopSampleIntervalMs = 10;
+    static constexpr uint8_t stopSampleCount = 3;
+
     struct Window {
         uint32_t sampledAt = 0;
         int32_t sum = 0;

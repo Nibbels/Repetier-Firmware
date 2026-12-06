@@ -20,12 +20,19 @@
 
 #define UI_STRING(name, text) const char PROGMEM name[] = text;
 
+// Derive the stored count from the Flash array; reject oversized menus at build time.
+template<typename Entry, size_t Count>
+constexpr uint8_t uiMenuEntryCount(const Entry (&)[Count]) {
+    static_assert(Count > 0 && Count <= 255, "Menu entry count must be 1..255");
+    return static_cast<uint8_t>(Count);
+}
+
 
 #define UI_TEXT4(name, type, action, row1, row2, row3, row4) \
     UI_STRING(name##_1txt, row1) \
     UI_STRING(name##_2txt, row2) UI_STRING(name##_3txt, row3) UI_STRING(name##_4txt, row4) \
     const char* const name##_entries[] PROGMEM = { name##_1txt, name##_2txt, name##_3txt, name##_4txt }; \
-    const UIMenu name PROGMEM = { type, action, 4, name##_entries };
+    const UIMenu name PROGMEM = { type, action, uiMenuEntryCount(name##_entries), name##_entries };
 
 #define UI_PAGE4(name, row1, row2, row3, row4) \
     UI_TEXT4(name, 0, 0, row1, row2, row3, row4)
@@ -39,29 +46,31 @@
     UI_STRING(name##_1txt, " " row1) \
     UI_STRING(name##_2txt, " " row2) \
     const char* const name##_entries[] PROGMEM = { name##_1txt, name##_2txt }; \
-    const UIMenu name PROGMEM = { 3, action, 2, name##_entries };
+    const UIMenu name PROGMEM = { 3, action, uiMenuEntryCount(name##_entries), name##_entries };
 
-#define UI_MENU_CHANGEACTION(name, row, action) UI_STRING(name##_txt, row) \
-                                                UIMenuEntry name PROGMEM = { name##_txt, 4, action, 0, 0 };
-#define UI_MENU_ACTIONCOMMAND(name, row, action) static_assert((action) != UI_ACTION_OK && (action) != UI_ACTION_BACK && (action) != UI_ACTION_NEXT && (action) != UI_ACTION_PREVIOUS && (action) != UI_ACTION_RIGHT && (action) != UI_ACTION_RF_CONTINUE && !((action) & UI_ACTION_TOPMENU), "Direct menu entry must not dispatch navigation or restart"); \
-                                                 UI_STRING(name##_txt, row) \
-                                                 UIMenuEntry name PROGMEM = { name##_txt, 3, action, 0, 0 };
-#define UI_MENU_ACTIONSELECTOR(name, row, entries) UI_STRING(name##_txt, row) \
-                                                   UIMenuEntry name PROGMEM = { name##_txt, 2, (unsigned int)&entries, 0, 0 };
-#define UI_MENU_SUBMENU(name, row, entries) UI_STRING(name##_txt, row) \
-                                            UIMenuEntry name PROGMEM = { name##_txt, 2, (unsigned int)&entries, 0, 0 };
-#define UI_MENU_CHANGEACTION_FILTER(name, row, action, filter, nofilter) UI_STRING(name##_txt, row) \
-                                                                         UIMenuEntry name PROGMEM = { name##_txt, 4, action, filter, nofilter };
-#define UI_MENU_ACTIONCOMMAND_FILTER(name, row, action, filter, nofilter) static_assert((action) != UI_ACTION_OK && (action) != UI_ACTION_BACK && (action) != UI_ACTION_NEXT && (action) != UI_ACTION_PREVIOUS && (action) != UI_ACTION_RIGHT && (action) != UI_ACTION_RF_CONTINUE && !((action) & UI_ACTION_TOPMENU), "Direct menu entry must not dispatch navigation or restart"); \
-                                                                          UI_STRING(name##_txt, row) \
-                                                                          UIMenuEntry name PROGMEM = { name##_txt, 3, action, filter, nofilter };
-#define UI_MENU_ACTIONSELECTOR_FILTER(name, row, entries, filter, nofilter) UI_STRING(name##_txt, row) \
-                                                                            UIMenuEntry name PROGMEM = { name##_txt, 2, (unsigned int)&entries, filter, nofilter };
-#define UI_MENU_SUBMENU_FILTER(name, row, entries, filter, nofilter) UI_STRING(name##_txt, row) \
-                                                                     UIMenuEntry name PROGMEM = { name##_txt, 2, (unsigned int)&entries, filter, nofilter };
+#define UI_MENU_CHANGEACTION_FILTER(name, row, action, filter, nofilter) \
+    UI_STRING(name##_txt, row) \
+    UIMenuEntry name PROGMEM = { name##_txt, 4, action, filter, nofilter };
+#define UI_MENU_CHANGEACTION(name, row, action) \
+    UI_MENU_CHANGEACTION_FILTER(name, row, action, 0, 0)
+
+#define UI_MENU_ACTIONCOMMAND_FILTER(name, row, action, filter, nofilter) \
+    static_assert((action) != UI_ACTION_OK && (action) != UI_ACTION_BACK && (action) != UI_ACTION_NEXT && (action) != UI_ACTION_PREVIOUS && (action) != UI_ACTION_RIGHT && (action) != UI_ACTION_RF_CONTINUE && !((action) & UI_ACTION_TOPMENU), "Direct menu entry must not dispatch navigation or restart"); \
+    UI_STRING(name##_txt, row) \
+    UIMenuEntry name PROGMEM = { name##_txt, 3, action, filter, nofilter };
+#define UI_MENU_ACTIONCOMMAND(name, row, action) \
+    UI_MENU_ACTIONCOMMAND_FILTER(name, row, action, 0, 0)
+
+// Type 2 links to either a submenu or a modification/action page.
+#define UI_MENU_LINK_FILTER(name, row, entries, filter, nofilter) \
+    UI_STRING(name##_txt, row) \
+    UIMenuEntry name PROGMEM = { name##_txt, 2, (unsigned int)&entries, filter, nofilter };
+#define UI_MENU_LINK(name, row, entries) \
+    UI_MENU_LINK_FILTER(name, row, entries, 0, 0)
+
 #define UI_MENU(name, items) \
     const UIMenuEntry* const name##_entries[] PROGMEM = items; \
-    const UIMenu name PROGMEM = { 2, 0, sizeof(name##_entries) / sizeof(name##_entries[0]), name##_entries };
+    const UIMenu name PROGMEM = { 2, 0, uiMenuEntryCount(name##_entries), name##_entries };
 
 /*
 The menu configuration uses dynamic strings. These dynamic strings can contain
@@ -305,7 +314,7 @@ UI_MENU_ACTION4(ui_menu_message,UI_ACTION_DUMMY,"%m1","%m2","%m3","%m4")
 
 // First symbol is negative travel, second is positive. Z uses the two bed keys.
 UI_TEXT4(ui_menu_maintenance,3,UI_ACTION_DUMMY,"X -< >+ %j0","Y ^- v+ %j1","Z -^ v+ %j2","mm Bett E+- OK:<")
-UI_MENU_ACTIONSELECTOR(ui_menu_go_maintenance, "Manuell fahren", ui_menu_maintenance)
+UI_MENU_LINK(ui_menu_go_maintenance, "Manuell fahren", ui_menu_maintenance)
 
 /* Next step is to define submenus leading to the action. */
 
@@ -325,7 +334,7 @@ UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_heat_bed_scan,UI_TEXT_DO_HEAT_BED_SCAN,UI_A
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_mhier_z_scan,UI_TEXT_DO_MHIER_BED_SCAN,UI_ACTION_RF_DO_MHIER_BED_SCAN,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
 UI_MENU_ACTION4(ui_menu_zoffset,UI_ACTION_ZOFFSET, UI_TEXT_ACTION_ZOFFSET, "", "", "")
-UI_MENU_ACTIONSELECTOR(ui_menu_zoffset_z,UI_TEXT_Z_OFFSET,ui_menu_zoffset)
+UI_MENU_LINK(ui_menu_zoffset_z,UI_TEXT_Z_OFFSET,ui_menu_zoffset)
 
 UI_MENU_CHANGEACTION_FILTER(ui_menu_set_z_mesh_heat_bed,UI_TEXT_SET_Z_MESH_HEAT_BED,UI_ACTION_RF_SET_Z_MESH_HEAT_BED,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
@@ -368,14 +377,14 @@ UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_ext_origin,UI_TEXT_SET_E_ORIGIN,UI_ACTION_S
 
 #define UI_MENU_BEDCOND &ui_menu_bed_temp,
 
-UI_MENU_ACTIONSELECTOR_FILTER(ui_menu_ext_maintenance, "E-Tasten 0,25mm", ui_menu_maintenance, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+UI_MENU_LINK_FILTER(ui_menu_ext_maintenance, "E-Tasten 0,25mm", ui_menu_maintenance, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 #define UI_MENU_EXTRUDER {UI_MENU_BEDCOND UI_MENU_EXTCOND &ui_menu_ext_maintenance, &ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b, &ui_menu_quick_cooldown, &ui_menu_quick_flowmultiply, &ui_menu_ext_origin}
 UI_MENU(ui_menu_extruder,UI_MENU_EXTRUDER)
 /** \brief Quick menu */
 
 UI_MENU_ACTION4(ui_menu_quick_stop_print_ack, UI_ACTION_STOP_ACK, UI_TEXT_STOP_PRINT_ACK, "", UI_ACTION_TEXT_YES, UI_ACTION_TEXT_NO)
 // Das stoppen kann auch über den repetierserver laufen, wenn man dem "RequestStop:" schickt, also parallel machen!! und für normale drucke das menü auch zulassen:
-UI_MENU_ACTIONSELECTOR_FILTER(ui_menu_quick_stop_print, UI_TEXT_STOP_PRINT, ui_menu_quick_stop_print_ack, MENU_MODE_PRINTING, 0)
+UI_MENU_LINK_FILTER(ui_menu_quick_stop_print, UI_TEXT_STOP_PRINT, ui_menu_quick_stop_print_ack, MENU_MODE_PRINTING, 0)
 
 
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_quick_stopstepper,UI_TEXT_DISABLE_STEPPER,UI_ACTION_DISABLE_STEPPER,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
@@ -410,7 +419,7 @@ UI_MENU_ACTIONCOMMAND(ui_menu_toggle_FET2_output, UI_TEXT_FET2_OUTPUT, UI_ACTION
 #endif // FET2 accessory output
 
 UI_MENU_ACTION4(ui_menu_quick_reset_ack, UI_ACTION_RF_RESET_ACK, UI_TEXT_RESET_ACK, "", UI_ACTION_TEXT_YES, UI_ACTION_TEXT_NO)
-UI_MENU_ACTIONSELECTOR(ui_menu_quick_reset,UI_TEXT_RESET,ui_menu_quick_reset_ack)
+UI_MENU_LINK(ui_menu_quick_reset,UI_TEXT_RESET,ui_menu_quick_reset_ack)
 #define RESET_VIA_MENU_ENTRY , &ui_menu_quick_reset
 
 #define UI_MENU_QUICK {&ui_menu_quick_stop_print, &ui_menu_home_all, &ui_menu_quick_stopstepper \
@@ -426,7 +435,7 @@ UI_MENU_CHANGEACTION(ui_menu_fan_pwm_max, UI_TEXT_FAN_PART_FAN_PWM_MAX, UI_ACTIO
 #define UI_MENU_CONF_FAN {&ui_menu_fan_carrier, &ui_menu_fan_pwm_min, &ui_menu_fan_pwm_max, &ui_menu_fan_fanspeed}
 UI_MENU(ui_menu_settings_fan,UI_MENU_CONF_FAN)
 /** \brief Configuration->Fan menu */
-UI_MENU_SUBMENU(ui_menu_conf_fan, UI_TEXT_FAN_CONF_MENU, ui_menu_settings_fan)
+UI_MENU_LINK(ui_menu_conf_fan, UI_TEXT_FAN_CONF_MENU, ui_menu_settings_fan)
 #define UI_MENU_CONFIGURATION_FAN_COND &ui_menu_conf_fan,
 
 /** \brief Acceleration settings */
@@ -473,15 +482,15 @@ UI_MENU(ui_menu_feedrate, UI_MENU_FEEDRATE)
 
 UI_MENU_ACTION2(ui_menu_stepper2,UI_ACTION_STEPPER_INACTIVE, UI_TEXT_STEPPER_OFF2_a, UI_TEXT_STEPPER_OFF2_b)
 UI_MENU_ACTION2(ui_menu_maxinactive2,UI_ACTION_MAX_INACTIVE, UI_TEXT_ALL_OFF2_a, UI_TEXT_ALL_OFF2_b)
-UI_MENU_ACTIONSELECTOR(ui_menu_general_stepper_inactive,UI_TEXT_STEPPER_OFF,ui_menu_stepper2)
-UI_MENU_ACTIONSELECTOR(ui_menu_general_max_inactive,UI_TEXT_ALL_OFF,ui_menu_maxinactive2)
+UI_MENU_LINK(ui_menu_general_stepper_inactive,UI_TEXT_STEPPER_OFF,ui_menu_stepper2)
+UI_MENU_LINK(ui_menu_general_max_inactive,UI_TEXT_ALL_OFF,ui_menu_maxinactive2)
 
 
 #if NUM_EXTRUDER>1
 UI_MENU_ACTION2(ui_menu_extruder_offsetx2,UI_ACTION_EXTRUDER_OFFSET_X, UI_TEXT_EXTRUDER_OFFSET_X2, "")
-UI_MENU_ACTIONSELECTOR(ui_menu_extruder_offset_x,UI_TEXT_EXTRUDER_OFFSET_X,ui_menu_extruder_offsetx2)
+UI_MENU_LINK(ui_menu_extruder_offset_x,UI_TEXT_EXTRUDER_OFFSET_X,ui_menu_extruder_offsetx2)
 UI_MENU_ACTION2(ui_menu_extruder_offsety2,UI_ACTION_EXTRUDER_OFFSET_Y, UI_TEXT_EXTRUDER_OFFSET_Y2, "")
-UI_MENU_ACTIONSELECTOR(ui_menu_extruder_offset_y,UI_TEXT_EXTRUDER_OFFSET_Y,ui_menu_extruder_offsety2)
+UI_MENU_LINK(ui_menu_extruder_offset_y,UI_TEXT_EXTRUDER_OFFSET_Y,ui_menu_extruder_offsety2)
 #define EXTRUDER_OFFSET_TYPE_ENTRY_XY ,&ui_menu_extruder_offset_x ,&ui_menu_extruder_offset_y
 #else
 #define EXTRUDER_OFFSET_TYPE_ENTRY_XY
@@ -494,7 +503,7 @@ UI_MENU_CHANGEACTION(ui_menu_wobble_fix_ay1, UI_TEXT_WOBBLE_FIX_AMPY1, UI_ACTION
 UI_MENU_CHANGEACTION(ui_menu_wobble_fix_ay2, UI_TEXT_WOBBLE_FIX_AMPY2, UI_ACTION_WOBBLE_FIX_AMPY2)
 #define UI_MENU_WOBBLE {&ui_menu_wobble_fix_pxy, &ui_menu_wobble_fix_ax, &ui_menu_wobble_fix_ay1, &ui_menu_wobble_fix_ay2}
 UI_MENU(ui_menu_wobble_fix, UI_MENU_WOBBLE)
-UI_MENU_SUBMENU(ui_menu_conf_wobble, UI_TEXT_WOBBLE, ui_menu_wobble_fix)
+UI_MENU_LINK(ui_menu_conf_wobble, UI_TEXT_WOBBLE, ui_menu_wobble_fix)
 
 /** \brief Configuration->DMS-Features->SenseOffset */
 UI_MENU_CHANGEACTION( ui_menu_senseoffset_digits, UI_TEXT_SENSEOFFSET_DIGITS,    UI_ACTION_SENSEOFFSET_DIGITS )
@@ -503,7 +512,7 @@ UI_MENU_ACTIONCOMMAND(ui_menu_senseoffset_auto,   UI_TEXT_SENSEOFFSET_AUTOSTART,
 
 #define UI_MENU_CONF_SENSIBLE_PRESSURE {&ui_menu_senseoffset_digits, &ui_menu_senseoffset_max, &ui_menu_senseoffset_auto}
 UI_MENU(ui_submenu_settings_sense_offset,UI_MENU_CONF_SENSIBLE_PRESSURE)
-UI_MENU_SUBMENU(ui_menu_conf_senseoffset, UI_TEXT_SENSE_OFFSET_MENU, ui_submenu_settings_sense_offset)
+UI_MENU_LINK(ui_menu_conf_senseoffset, UI_TEXT_SENSE_OFFSET_MENU, ui_submenu_settings_sense_offset)
 
 /** \brief Configuration->DMS-Features->Emergency Pause */
 UI_MENU_CHANGEACTION( ui_menu_emergency_pause_min, UI_TEXT_EMERGENCY_PAUSE_MIN, UI_ACTION_EMERGENCY_PAUSE_MIN )
@@ -511,7 +520,7 @@ UI_MENU_CHANGEACTION( ui_menu_emergency_pause_max, UI_TEXT_EMERGENCY_PAUSE_MAX, 
 
 #define UI_MENU_CONF_EMERGENCY_PAUSE {&ui_menu_emergency_pause_min, &ui_menu_emergency_pause_max}
 UI_MENU(ui_menu_settings_emerg_pause,UI_MENU_CONF_EMERGENCY_PAUSE)
-UI_MENU_SUBMENU(ui_menu_conf_emerg_pause, UI_TEXT_EMERGENCY_PAUSE_MENU, ui_menu_settings_emerg_pause)
+UI_MENU_LINK(ui_menu_conf_emerg_pause, UI_TEXT_EMERGENCY_PAUSE_MENU, ui_menu_settings_emerg_pause)
 
 /** \brief Configuration->DMS-Features->Emergency Z-Stop */
 UI_MENU_CHANGEACTION( ui_menu_emergency_zstop_min, UI_TEXT_EMERGENCY_ZSTOP_MIN, UI_ACTION_EMERGENCY_ZSTOP_MIN )
@@ -519,7 +528,7 @@ UI_MENU_CHANGEACTION( ui_menu_emergency_zstop_max, UI_TEXT_EMERGENCY_ZSTOP_MAX, 
 
 #define UI_MENU_CONF_EMERGENCY_ZSTOP {&ui_menu_emergency_zstop_min, &ui_menu_emergency_zstop_max}
 UI_MENU(ui_menu_settings_emerg_zstop,UI_MENU_CONF_EMERGENCY_ZSTOP)
-UI_MENU_SUBMENU(ui_menu_conf_emerg_zstop, UI_TEXT_EMERGENCY_ZSTOP_MENU, ui_menu_settings_emerg_zstop)
+UI_MENU_LINK(ui_menu_conf_emerg_zstop, UI_TEXT_EMERGENCY_ZSTOP_MENU, ui_menu_settings_emerg_zstop)
 
 /** \brief Configuration->DMS-Features->Zero Digits ON OFF */
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_zero_digits_homing,UI_TEXT_DIGIT_HOMING,UI_ACTION_DIGIT_HOMING,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
@@ -535,20 +544,20 @@ UI_MENU_CHANGEACTION( ui_menu_flow_dv,  UI_TEXT_FLOW_DV,  UI_ACTION_FLOW_DV)
 
 #define UI_MENU_CONF_FLOW_COMPENSATION {&ui_menu_flow_min, &ui_menu_flow_max, &ui_menu_flow_df, &ui_menu_flow_dv}
 UI_MENU(ui_menu_settings_flow,UI_MENU_CONF_FLOW_COMPENSATION)
-UI_MENU_SUBMENU(ui_menu_conf_flow, UI_TEXT_FLOW_MENU, ui_menu_settings_flow)
+UI_MENU_LINK(ui_menu_conf_flow, UI_TEXT_FLOW_MENU, ui_menu_settings_flow)
 
 #define UI_MENU_DMS {&ui_menu_conf_senseoffset, &ui_menu_conf_emerg_pause, &ui_menu_conf_emerg_zstop, \
     &ui_menu_conf_flow, &ui_menu_zero_digits_homing, &ui_menu_digits_cmp}
 UI_MENU(ui_menu_dms,UI_MENU_DMS)
 /** \brief Configuration->DMS Features menu */
-UI_MENU_SUBMENU(ui_menu_conf_dms, UI_TEXT_DMS, ui_menu_dms)
+UI_MENU_LINK(ui_menu_conf_dms, UI_TEXT_DMS, ui_menu_dms)
 
 //############################################################### PID MENU
 
 UI_TEXT4(ui_menu_pid_choose_robust_ack,3,UI_ACTION_CHOOSE_PID_ROBUST, " " UI_TEXT_AUTODETECT_PID "?", "Less overshoot", " " UI_ACTION_TEXT_YES, " " UI_ACTION_TEXT_NO)
-UI_MENU_ACTIONSELECTOR(ui_menu_pid_choose_robust,"PID Robust",ui_menu_pid_choose_robust_ack)
+UI_MENU_LINK(ui_menu_pid_choose_robust,"PID Robust",ui_menu_pid_choose_robust_ack)
 UI_TEXT4(ui_menu_pid_choose_dynamic_ack,3,UI_ACTION_CHOOSE_PID_DYNAMIC, " " UI_TEXT_AUTODETECT_PID "?", "Faster response", " " UI_ACTION_TEXT_YES, " " UI_ACTION_TEXT_NO)
-UI_MENU_ACTIONSELECTOR(ui_menu_pid_choose_dynamic,"PID Dynamic",ui_menu_pid_choose_dynamic_ack)
+UI_MENU_LINK(ui_menu_pid_choose_dynamic,"PID Dynamic",ui_menu_pid_choose_dynamic_ack)
 UI_MENU_CHANGEACTION(ui_menu_pid_choose_drivemin,UI_TEXT_EXTR_DMIN,UI_ACTION_CHOOSE_DMIN)
 UI_MENU_CHANGEACTION(ui_menu_pid_choose_drivemax,UI_TEXT_EXTR_DMAX,UI_ACTION_CHOOSE_DMAX)
 UI_MENU_CHANGEACTION(ui_menu_pid_choose_PIDmax,UI_TEXT_EXTR_PMAX,UI_ACTION_CHOOSE_PIDMAX)
@@ -556,17 +565,17 @@ UI_MENU_CHANGEACTION(ui_menu_pid_choose_sensor,UI_TEXT_EXTR_SENSOR_TYPE,UI_ACTIO
 
 #define UI_MENU_PID_CHOOSE {&ui_menu_pid_choose_robust, &ui_menu_pid_choose_dynamic, &ui_menu_pid_choose_drivemin, &ui_menu_pid_choose_drivemax, &ui_menu_pid_choose_PIDmax, &ui_menu_pid_choose_sensor}
 UI_MENU(ui_menu_pid_choose, UI_MENU_PID_CHOOSE)
-UI_MENU_SUBMENU(ui_menu_pid_ext0_cond,  UI_TEXT_EXTRUDER " 0", ui_menu_pid_choose)
+UI_MENU_LINK(ui_menu_pid_ext0_cond,  UI_TEXT_EXTRUDER " 0", ui_menu_pid_choose)
 #define UI_MENU_PID_EXT0_COND   &ui_menu_pid_ext0_cond
 
 #if NUM_EXTRUDER>1
- UI_MENU_SUBMENU(ui_menu_pid_ext1_cond,  UI_TEXT_EXTRUDER " 1", ui_menu_pid_choose)
+ UI_MENU_LINK(ui_menu_pid_ext1_cond,  UI_TEXT_EXTRUDER " 1", ui_menu_pid_choose)
  #define UI_MENU_PID_EXT1_COND   ,&ui_menu_pid_ext1_cond
 #else
  #define UI_MENU_PID_EXT1_COND
 #endif //NUM_EXTRUDER>1
 
- UI_MENU_SUBMENU(ui_menu_pid_bed_cond,  UI_TEXT_BED,            ui_menu_pid_choose)
+ UI_MENU_LINK(ui_menu_pid_bed_cond,  UI_TEXT_BED,            ui_menu_pid_choose)
  #define UI_MENU_PID_BED_COND   ,&ui_menu_pid_bed_cond
 
 #define UI_MENU_PID_COND   {UI_MENU_PID_EXT0_COND UI_MENU_PID_EXT1_COND UI_MENU_PID_BED_COND}
@@ -608,22 +617,22 @@ UI_MENU_CHANGEACTION(ui_menu_preheat_b_bed, "B Bed %VB C", UI_ACTION_PREHEAT_B_B
 UI_MENU_CHANGEACTION(ui_menu_preheat_b_hotend, "B Ext %VE C", UI_ACTION_PREHEAT_B_HOTEND)
 #define UI_MENU_PREHEAT {&ui_menu_preheat_a_bed, &ui_menu_preheat_a_hotend, &ui_menu_preheat_b_bed, &ui_menu_preheat_b_hotend}
 UI_MENU(ui_menu_preheat, UI_MENU_PREHEAT)
-UI_MENU_SUBMENU(ui_menu_conf_preheat, UI_TEXT_PREHEAT_PROFILES, ui_menu_preheat)
+UI_MENU_LINK(ui_menu_conf_preheat, UI_TEXT_PREHEAT_PROFILES, ui_menu_preheat)
 
-UI_MENU_SUBMENU(ui_menu_conf_general,  UI_TEXT_GENERAL,        ui_menu_general)
-UI_MENU_SUBMENU(ui_menu_conf_accel,    UI_TEXT_ACCELERATION,   ui_menu_accel)
-UI_MENU_SUBMENU(ui_menu_conf_feed,     UI_TEXT_FEEDRATE,       ui_menu_feedrate)
-UI_MENU_SUBMENU_FILTER(ui_menu_conf_pid, UI_TEXT_TEMPERATURES, ui_menu_pid, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+UI_MENU_LINK(ui_menu_conf_general,  UI_TEXT_GENERAL,        ui_menu_general)
+UI_MENU_LINK(ui_menu_conf_accel,    UI_TEXT_ACCELERATION,   ui_menu_accel)
+UI_MENU_LINK(ui_menu_conf_feed,     UI_TEXT_FEEDRATE,       ui_menu_feedrate)
+UI_MENU_LINK_FILTER(ui_menu_conf_pid, UI_TEXT_TEMPERATURES, ui_menu_pid, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 //#else
-UI_MENU_SUBMENU(ui_menu_conf_motor, UI_TEXT_STEPPER,      ui_menu_motor)
-UI_MENU_SUBMENU(ui_menu_z_calibration, UI_TEXT_ZCALIB,         ui_menu_z)
+UI_MENU_LINK(ui_menu_conf_motor, UI_TEXT_STEPPER,      ui_menu_motor)
+UI_MENU_LINK(ui_menu_z_calibration, UI_TEXT_ZCALIB,         ui_menu_z)
 
 UI_MENU_ACTION4(ui_menu_restore_defaults_ack,UI_ACTION_RESTORE_DEFAULTS, UI_TEXT_RESTORE_DEFAULTS, UI_TEXT_CONFIGURATION "?", UI_ACTION_TEXT_YES, UI_ACTION_TEXT_NO)
-UI_MENU_ACTIONSELECTOR_FILTER(ui_menu_restore_defaults,UI_TEXT_RESTORE_DEFAULTS,ui_menu_restore_defaults_ack, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+UI_MENU_LINK_FILTER(ui_menu_restore_defaults,UI_TEXT_RESTORE_DEFAULTS,ui_menu_restore_defaults_ack, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
 // Edit a staged value only; OK commits, BACK discards.
 UI_MENU_ACTION2(ui_menu_bed_cutoff_edit, UI_ACTION_BED_CUTOFF, UI_TEXT_BED_CUTOFF_VALUE, "OK: save / BACK")
-UI_MENU_ACTIONSELECTOR_FILTER(ui_menu_bed_cutoff, "Bed cutoff", ui_menu_bed_cutoff_edit, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+UI_MENU_LINK_FILTER(ui_menu_bed_cutoff, "Bed cutoff", ui_menu_bed_cutoff_edit, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_eeprom_recovery, "EEPROM check", UI_ACTION_EEPROM_RECOVERY, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 #define UI_MENU_BED_CUTOFF , &ui_menu_bed_cutoff, &ui_menu_eeprom_recovery
 #define UI_MENU_CONFIGURATION {&ui_menu_conf_general, &ui_menu_z_calibration, &ui_menu_conf_dms, \
@@ -631,18 +640,18 @@ UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_eeprom_recovery, "EEPROM check", UI_ACTION_
     &ui_menu_conf_accel, &ui_menu_conf_feed, &ui_menu_restore_defaults UI_MENU_BED_CUTOFF}
 UI_MENU(ui_menu_configuration,UI_MENU_CONFIGURATION)
 /** \brief Main menu */
-UI_MENU_SUBMENU(ui_menu_main1, UI_TEXT_QUICK_SETTINGS,  ui_menu_quick)
+UI_MENU_LINK(ui_menu_main1, UI_TEXT_QUICK_SETTINGS,  ui_menu_quick)
 #define UI_MENU_QUICK_SETTINGS_ENTRY    &ui_menu_main1,
-UI_MENU_SUBMENU_FILTER(ui_menu_main2, UI_TEXT_POSITION, ui_menu_positions, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+UI_MENU_LINK_FILTER(ui_menu_main2, UI_TEXT_POSITION, ui_menu_positions, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 #define UI_MENU_POSITION_ENTRY    &ui_menu_main2,
 
-UI_MENU_ACTIONSELECTOR_FILTER(ui_menu_pause_maintenance, "Manuell fahren", ui_menu_maintenance, MENU_MODE_PAUSED, 0)
+UI_MENU_LINK_FILTER(ui_menu_pause_maintenance, "Manuell fahren", ui_menu_maintenance, MENU_MODE_PAUSED, 0)
 #define UI_MENU_PAUSE_POSITION_ENTRY &ui_menu_pause_maintenance,
 
-UI_MENU_SUBMENU(ui_menu_main3, UI_TEXT_EXTRUDER, ui_menu_extruder)
+UI_MENU_LINK(ui_menu_main3, UI_TEXT_EXTRUDER, ui_menu_extruder)
 #define UI_MENU_EXTRUDER_ENTRY    &ui_menu_main3,
 
-UI_MENU_SUBMENU(ui_menu_main5, UI_TEXT_CONFIGURATION,  ui_menu_configuration)
+UI_MENU_LINK(ui_menu_main5, UI_TEXT_CONFIGURATION,  ui_menu_configuration)
 #define UI_MENU_CONFIGURATION_ENTRY    &ui_menu_main5
 
 #define UI_MENU_MAIN {UI_MENU_QUICK_SETTINGS_ENTRY UI_MENU_POSITION_ENTRY UI_MENU_PAUSE_POSITION_ENTRY UI_MENU_EXTRUDER_ENTRY &ui_menu_fan_fanspeed, UI_MENU_CONFIGURATION_ENTRY}

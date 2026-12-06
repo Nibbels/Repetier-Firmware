@@ -43,7 +43,7 @@ bool primeWaitForSpace(uint8_t slots) {
 // A release followed by another press is distinct from the same held key.
 static void key(int action) {
     uid.lastButtonAction=action;
-    uid.lastButtonStart=clockMs-UI_KEY_BOUNCETIME-1;
+    uid.lastButtonStart=clockMs-10-1; // One ms beyond the fixed 10 ms debounce.
     uid.slowAction();
 }
 

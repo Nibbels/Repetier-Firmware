@@ -12,7 +12,7 @@ Digit-Z uses a reversible force-to-Z estimate for elastic hotend deflection. Sen
 
 `Printer::senseOffsetControl` manages the active force threshold, maximum clearance, AutoStart and the sampling history. An accepted sample can propose an increment in micrometres. The foreground checks eligibility and applies the increment to `ZOffset`, which owns the applied clearance. [Controller](../../Repetier/SenseOffsetControl.h) · [Application](../../Repetier/PressureFeatures.cpp)
 
-- `Configuration.h` sets `SENSIBLE_PRESSURE_INTERVAL=50 ms` and `SENSIBLE_PRESSURE_MAX_OFFSET=180 um` as defaults.
+- `SenseOffsetControl` owns its fixed 50 ms sampling interval. `Configuration.h` retains `SENSIBLE_PRESSURE_MAX_OFFSET=180 um` as the factory clearance default.
 - `M3909 P<digits> S<max_um>` sets threshold and maximum additional offset; source bounds `S` to **1..300 um**. `M3909 P0` disables control. EEPROM may retain thresholds. Print admission can enable SenseOffset when AutoStart is configured.
 - SenseOffset needs active bed Z compensation and an enabled positive force threshold.
 - It can react only when **`Printer::zMotion.nominalSteps() <= Printer::layers.fadeStartSteps()`**. The condition uses the executing nominal Z.
