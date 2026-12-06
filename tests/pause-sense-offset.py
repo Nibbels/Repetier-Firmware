@@ -19,6 +19,7 @@ def main():
     pressure = (firmware / "PressureFeatures.cpp").read_text(encoding="utf-8")
     mesh = (firmware / "BedMesh.cpp").read_text(encoding="utf-8")
     rf_header = (firmware / "RF.h").read_text(encoding="utf-8")
+    ui_header = (firmware / "Ui.h").read_text(encoding="utf-8")
     ui_actions = (firmware / "UiActions.cpp").read_text(encoding="utf-8")
     motion = (firmware / "Motion.h").read_text(encoding="utf-8")
     move_queue = (firmware / "MoveQueue.h").read_text(encoding="utf-8")
@@ -88,7 +89,7 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
     fragments = [root, reference_root,
         "namespace Printer {\n" + section(printer_header, "static inline void disableCMPnow() {",
             "\n    static void disableCMPnow(bool wait);").replace("static inline", "inline", 1) + "\n}",
-        section(rf_header, "constexpr int UI_ACTION_RF_HEAT_BED_UP", "constexpr int UI_ACTION_RF_PAUSE"),
+        section(ui_header, "constexpr int UI_ACTION_RF_HEAT_BED_UP", "constexpr int UI_ACTION_RF_PAUSE"),
         section(motion, "    static bool hasStoppableDirectMove()", "\n\n")
         .replace("    static bool hasStoppableDirectMove()", "bool PrintLine::hasStoppableDirectMove()", 1),
         dms[dms.index("int16_t StrainGauge::correctedDigits("):],

@@ -33,7 +33,7 @@ def preprocessing():
              "fastApproachMm", "fastRetreatMm", "slowRetreatMm",
              "channelCount", "defaultLiftMm", "defaultIndex", "maxManualMicrometers",
              "guardedCalibrationNominalRate", "menuAutoReturnDelayMs", "heatBedScanStepMm"}
-    for header in ("Ui.h", "RF.h", "Extruder.h"):
+    for header in ("Ui.h", "Extruder.h"):
         names.update(re.findall(
             r"^constexpr int ((?:UI_ACTION_|UI_MENU_TYPE_|TEMPERATURE_CONTROLLER_FLAG_)\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;",
             read(header), re.M))
