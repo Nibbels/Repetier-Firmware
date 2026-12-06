@@ -147,5 +147,5 @@ int main(){
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"unwind.cpp";exe=Path(d)/"unwind"
     p.write_text(pre+actual+main)
-    subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",str(p),"-o",str(exe)],check=True)
+    subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror","-I",str(fw),str(p),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
