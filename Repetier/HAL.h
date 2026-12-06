@@ -31,8 +31,6 @@
 
 #define INLINE __attribute__((always_inline))
 
-#define PACK
-
 // Give an enabled stepper driver time to settle before the first step.
 constexpr unsigned int stepperEnableDelayMs = 25;
 
@@ -57,13 +55,9 @@ All known arduino boards use 64. This value is needed for the extruder timing. *
 #include "AvrClock.h"
 #include "FastIO.h"
 
-// Firmware GPIO levels and legacy numeric expression semantics. Retain
-// integer promotions and floating-point handling of existing call sites.
+// Firmware GPIO levels.
 constexpr uint8_t LOW = 0;
 constexpr uint8_t HIGH = 1;
-#undef abs
-#define abs(x) ((x) > 0 ? (x) : -(x))
-#define constrain(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
 #define _STEP_WITH_COUNT(IO, pending, remaining) \
     HAL::stepWithCount(_SFR_IO_ADDR(DIO ## IO ## _WPORT), DIO ## IO ## _PIN, pending, remaining)
@@ -115,9 +109,6 @@ public:
 #define ANALOG_REDUCE_BITS 0
 
 #define MAX_RAM 8192
-
-#define bit_clear(x, y) x &= ~(1 << y)
-#define bit_set(x, y) x |= (1 << y)
 
 #define LIMIT_INTERVAL ((F_CPU / 40000) + 1)
 

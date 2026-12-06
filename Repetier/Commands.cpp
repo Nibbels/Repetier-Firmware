@@ -321,7 +321,7 @@ void Commands::printTemperatures(bool showRaw) {
 } // printTemperatures
 
 void Commands::changeFeedrateMultiply(int factor) {
-    factor = constrain(factor, 25, 500);
+    factor = RMath::clamp(factor, 25, 500);
     Printer::setFeedrateMultiplier(factor);
 
     Com::printFLN(Com::tSpeedMultiply, factor);
@@ -330,7 +330,7 @@ void Commands::changeFeedrateMultiply(int factor) {
 void Commands::changeFlowrateMultiply(int32_t percent) {
     // M221 and the panel share one integer-percent ingress. Clamp before
     // narrowing and report the published value, not the rejected request.
-    const int admitted = constrain(percent, 33, 300);
+    const int admitted = RMath::clamp(percent, 33, 300);
     Printer::setFlowMultiplier(admitted / 100.0f);
     Com::printFLN(Com::tFlowMultiply, admitted);
 } // changeFlowrateMultiply

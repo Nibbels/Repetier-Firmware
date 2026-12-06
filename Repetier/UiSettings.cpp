@@ -105,7 +105,7 @@ void UIDisplay::finishAction(int action) {
 } // finishAction
 
 // Clamp the incremented value before storing into a possibly narrow field.
-#define INCREMENT_MIN_MAX(a, steps, _min, _max) a = constrain((a + increment * steps), _min, _max);
+#define INCREMENT_MIN_MAX(a, steps, _min, _max) a = RMath::clamp((a + increment * steps), _min, _max);
 
 #define INCREMENT_MAX(a, steps, _max) \
     if (increment < 0 && a <= -1 * increment * steps) \
@@ -120,7 +120,7 @@ void UIDisplay::changeSwitchCase(int action, int8_t increment) {
     switch (action) {
     case UI_ACTION_BED_CUTOFF: {
         const int candidate=int(bedCutoffCandidate_)+increment;
-        const uint8_t next=constrain(candidate,int(BedTemperatureLimit::MinimumC),int(BedTemperatureLimit::AbsoluteC));
+        const uint8_t next=RMath::clamp(candidate,int(BedTemperatureLimit::MinimumC),int(BedTemperatureLimit::AbsoluteC));
         if (next != bedCutoffCandidate_) {
             bedCutoffCandidate_=next;
             showConfirmation();
@@ -378,7 +378,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     }
     case UI_ACTION_FLOW_MAX: {
         const int16_t pauseMax = Printer::pressureProtection.pauseLimits().maximum;
-        const int16_t max = pauseMax ? abs(pauseMax) : abs(EMERGENCY_PAUSE_DIGITS_MAX);
+        const int16_t max = pauseMax ? RMath::absolute(pauseMax) : RMath::absolute(EMERGENCY_PAUSE_DIGITS_MAX);
         auto profile = Printer::digitCompensation.flowProfile();
         INCREMENT_MIN_MAX(profile.maxDigits, 200, profile.minDigits, max);
         Printer::digitCompensation.setFlowProfile(profile);
