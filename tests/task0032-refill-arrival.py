@@ -62,6 +62,10 @@ UNIT = 1 << 23
 # exact reciprocal (see energy-period-exact.py, all 65536 denominators)
 # preserves ceil(32000000/d), including the queued rest-period helper.
 # No assumption about ISR execution time or the new physical clock gates.
+# Rest-only junction specialization keeps bit-identical endpoint rates:
+# the zero-anchor energy cap and quantization plateau are unchanged.
+# No change to vMax, admitted geometry, E publication or queue ownership.
+# Pin the exact new helper as well as the reviewed caller.
 # These source digests do not certify final-image timing.
 # Direct-wait cancellation adds only a direct-owner admission predicate,
 # outside ordinary queued planner/refill work. No queue publication,
@@ -88,7 +92,8 @@ PINS = {
     'Repetier/Motion.h': '183f4798e705b1bd86efe8e160c4fd691e8e175fead4d80bb485867cfacaf14b',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
     'Repetier/Motion.cpp': '21169f3efe9742668bf5075cf3ddad6ff6120fcce42563cd4965f3089a44b128',
-    'Repetier/MotionPlanner.cpp': '85091aa1d3b41c377d3144e7fb68fe051d38382146ec653db8e11e595b5442b5',
+    'Repetier/MotionPlanner.cpp': '5be08aaf4169802a942b599c3d315140c92219d6798ff83b1ef16b8b0b9cb230',
+    'Repetier/MotionNumericDomain.h': '165b1adeb1b1e5902378d290aa076aee884a6a9f11acd421d363db4d88acd774',
     'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
     'Repetier/StepExecutor.cpp': '679db2437f9761e7eb5e01e2f511ce5b0cf394d4f272e9a4176ab0f016762499',
     'Repetier/StepExecutor.h': '70ba2017bd8f1e32feda3204c55849c130fa4fc22fa8b3f0be4ae305c2feb302',
