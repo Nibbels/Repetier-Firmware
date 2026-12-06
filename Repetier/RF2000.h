@@ -309,9 +309,6 @@ during homing operation. The homing speed is divided by the value. 1 = same spee
 #define INVERT_Y_DIR false
 #define INVERT_Z_DIR false
 
-#define XYZ_STEPPER_HIGH_DELAY 100 // [us] speed for moveZ
-#define XYZ_STEPPER_LOW_DELAY 100  // [us] speed for moveZ
-
 // ##########################################################################################
 // ##   Script configuration
 // ##########################################################################################

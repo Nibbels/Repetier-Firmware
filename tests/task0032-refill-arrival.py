@@ -71,15 +71,21 @@ UNIT = 1 << 23
 # Prime-only float admission now checks the accepted foreground Skip
 # after its free-slot wait; the ordinary G-code queue admission and
 # nominal physical E publications are unchanged. Raw Play polling is gone.
+# Task0041: Motion.h flags/owners keep identical int values and aliases.
+# Motion.cpp uses the same fixed 5000 step/s scan-only request from Constants.h;
+# queued geometry, publication, vMax and E stores do not use that constant.
+# Printer.cpp deletes only the commented Diameter report. StepExecutor.cpp
+# corrects a stale diagnostic-only comment, not an instruction or owner.
+# Recompute the linked costs; these changes preserve only the arrival lemma.
 PINS = {
-    'Repetier/Printer.cpp': 'ca9bf28cda8b06b525652ca44ded280a979e2f36f6d35e41fcc01a6d9381be73',
+    'Repetier/Printer.cpp': '4a9a1662e2586ab43e314d8206a6fe77e1ce959e8f5e80cf47ed411d9a7f29d5',
     'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
-    'Repetier/Motion.h': 'db680bdeaeaf0a0d477f031d199ecd21edb49eb9246fc37e19ec32c408b83684',
+    'Repetier/Motion.h': '183f4798e705b1bd86efe8e160c4fd691e8e175fead4d80bb485867cfacaf14b',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
-    'Repetier/Motion.cpp': 'aca5d4dcaa4665d3743ea944b335950bdd765a84669f368975209d835b96334a',
+    'Repetier/Motion.cpp': '21169f3efe9742668bf5075cf3ddad6ff6120fcce42563cd4965f3089a44b128',
     'Repetier/MotionPlanner.cpp': '85091aa1d3b41c377d3144e7fb68fe051d38382146ec653db8e11e595b5442b5',
     'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
-    'Repetier/StepExecutor.cpp': '6314da8fef3cd5b6a2bd64c772e45d3401548ad7a5813ba8e20b63e608fcb4ce',
+    'Repetier/StepExecutor.cpp': '679db2437f9761e7eb5e01e2f511ce5b0cf394d4f272e9a4176ab0f016762499',
     'Repetier/StepExecutor.h': '70ba2017bd8f1e32feda3204c55849c130fa4fc22fa8b3f0be4ae305c2feb302',
     'Repetier/PreparedQueuedProfile.h': '99f2f917c29922d2b922fd2d2fefff5199cbc868d3baaf3545b25b29dde98f0b',
     'Repetier/ExtrusionCompensation.h': '6c4eca6eb0c8350ed7065e5ee14661c1dac0c8062671cdcea632ebfc9b40f11c',

@@ -558,10 +558,8 @@ uint32_t StepExecutor::armDirectStep(PrintLine& move) {
     return 0; // the second iteration is always stopping
 }
 
-// Diagnostic first integration uses rest-to-rest segments, not the
-// unqualified mechanical join policy. Selection remains disabled in
-// MotionPlanner. All arithmetic and real STEP emission use the same
-// executor/guard/Advance owners as the legacy path.
+// A queued energy profile must brake if its job, direct owner or pause
+// state no longer permits queue advancement.
 static bool queuedBrakeRequested() {
     return Printer::printJob.stopBraking() || PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance();
 }

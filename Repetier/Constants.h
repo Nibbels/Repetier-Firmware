@@ -37,4 +37,9 @@ constexpr int E_AXIS = 3;
 
 constexpr unsigned fixedZMicrosteps = 16;
 
+// Nominal request shared by scan travel and M3028 guarded calibration.
+// This is the historical 100+100 us request, not the STEP pulse width or a CPU limit.
+// The actual planner, travel limits and guarded executor still own admission.
+constexpr unsigned guardedCalibrationNominalRate = 5000;
+
 #endif // CONSTANTS_H

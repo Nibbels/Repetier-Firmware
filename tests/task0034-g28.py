@@ -20,7 +20,7 @@ selectTool=extruder[extruder.index("bool Extruder::selectExtruderById("):extrude
 header=(root/"Repetier/Extruder.h").read_text()
 toolOffsets=header[header.index("class ToolOffsets {"):header.index("class Extruder;")]
 printerHeader=(root/"Repetier/Printer.h").read_text()
-xyBits="\n".join(line for line in printerHeader.splitlines() if line.startswith("#define PRINTER_FLAG3_"))
+xyBits="\n".join(line for line in printerHeader.splitlines() if line.startswith("constexpr int PRINTER_FLAG3_"))
 xyState=printerHeader[printerHeader.index("    static constexpr uint8_t toolHomingShift"):printerHeader.index("    static float feedrate;")]
 permission=printerHeader[printerHeader.index("    static bool toolHomingRequired()"):printerHeader.index("    static INLINE void setMenuMode(")]
 rf=(root/"Repetier/RF.cpp").read_text()
@@ -403,9 +403,9 @@ int main(){
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"g28.cpp"
     exe=Path(d)/"g28"
-    (Path(d)/"permissions.inc").write_text(xyBits+"\n"+xyState+permission)
+    (Path(d)/"permissions.inc").write_text(xyState+permission)
     (Path(d)/"tool-offsets.inc").write_text(toolOffsets)
-    p.write_text(prelude+"\n"+admit+"\n#if NUM_EXTRUDER > 1\n"+toolMove+"\n#endif\n"+"\n"+selectTool+"\n"+enable+"\n"+axes+"\n"+homing
+    p.write_text(xyBits+"\n"+prelude+"\n"+admit+"\n#if NUM_EXTRUDER > 1\n"+toolMove+"\n#endif\n"+"\n"+selectTool+"\n"+enable+"\n"+axes+"\n"+homing
                  +"\nnamespace GCodeCommands {\n"+g28+"\n}\n"+main)
     for count in (1,2):
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
