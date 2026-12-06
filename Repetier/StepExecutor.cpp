@@ -315,6 +315,16 @@ bool StepExecutor::suspendQueuedEnergy() {
     return true;
 }
 
+// Called only by Timer1 with interrupts closed during a split wait.
+// A cancelled, never-consumed first direct arm owns no physical step.
+// Moving boundaries and the fixed-rate scan owner retain their wait.
+bool StepExecutor::stoppedBeforeFirstDirectSlot() {
+    const auto& direct=PrintLine::direct;
+    return directionOwner==DirectionOwner::Direct &&
+        PrintLine::directStopping(direct.task) &&
+        !(direct.flags & FLAG_SCAN_PATH) && !stepClocks[FOR_DIRECT].steps;
+}
+
 // Every caller has a fixed XY axis and motion owner. Retain the shared
 // semantics, but propagate those constants through masks and array indices
 // instead of doing variable shifts and pointer multiplication per limit hit.

@@ -227,7 +227,7 @@ def checked_layout(elf):
 original_layout=sl.dwarf_layout
 sl.dwarf_layout=checked_layout
 
-def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False,panel=False):
+def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False,panel=False,cancel_wait_at=None):
     remaining=max(delta);primary="XYZ"[delta.index(remaining)]
     c,pc,addr,errors,o=mod.setup(img,owner=0,delta=delta,rate=rate,n=1,
         phase="cruise",advance=False,ratio=0,zcor=0,negative=negative,remaining=remaining)
@@ -259,8 +259,32 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False,pane
     cruise_samples=0;cruise_elapsed=0;cruise_cost=0
     dir_state=bool(c.mem[0x10b]&2);last_dir=None;last_z=None;dir_min=None;dir_edges=0
     assert stop_after is None or stop_after<remaining
+    long_first_wait=remaining==1 and rate==1 and start==0
+    assert cancel_wait_at is None or long_first_wait
+    cancel_request_at=cancel_release=None
+    previous_period=previous_own=0
+    wait_vectors=0
     while c.get(addr+102+o):
-        assert calls<remaining*5+100,(img.board,calls,remaining,c.get(addr+102+o))
+        assert calls<(1100 if long_first_wait else remaining*5+100),(img.board,calls,remaining,c.get(addr+102+o))
+        old_wait=c.symget("stepperWait",4)
+        if long_first_wait and old_wait:
+            wait_vectors+=1
+        cancelled_here=cancel_wait_at is not None and calls==cancel_wait_at
+        if cancelled_here:
+            assert old_wait>0 and total[primary]==0 and c.get(addr+102+o) in (6,7)
+            # Execute the linked foreground stop publication with IRQs closed,
+            # after the preceding vector returns and before the next compare.
+            old_task=c.get(addr+102+o)
+            cancel_request_at=epoch-previous_period+previous_own
+            c.cy=0;c.sreg=0;c.timer_live=False;c.edges=[];c.timeline=[];c.calls=[]
+            c.run(img.find("PrintLine::stopDirectMove()"))
+            assert c.cy+previous_own<previous_period and not c.edges
+            assert c.get(addr+102+o)==old_task+2 and c.symget("stepperWait",4)==old_wait
+            request_pulses=0;request_energy=c.symget("StepExecutor::stepClocks",4,0)
+        if long_first_wait and old_wait:
+            wait_snapshot=(bytes(c.mem[addr:addr+img.sizes["PrintLine::direct"]]),
+                c.symget("StepExecutor::stepClocks",11,0))
+
         if stop_after is not None and request_pulses is None and total[primary]>=stop_after and c.get(addr+102+o) in (6,7):
             request_energy=c.symget("StepExecutor::stepClocks",4,0)
             request_pulses=total[primary]
@@ -282,6 +306,25 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False,pane
         peak_stack=max(peak_stack,0x21ff-c.minsp)
         max_cycles=max(max_cycles,c.cy)
         period=c.get(0x88,2)+1
+        if long_first_wait:
+            if calls==1:
+                assert c.symget("stepperWait",4)+period-1==32000000
+                assert not any(p in "XYZ" and s for p,s,t in c.edges)
+            if old_wait:
+                assert not any(p in "XYZ" and s for p,s,t in c.edges)
+                if cancelled_here:
+                    assert not c.get(addr+102+o) and not c.symget("stepperWait",4),("cancel not retired on next service",img.board,old_wait)
+                    cancel_release=epoch+c.cy-cancel_request_at
+                    assert cancel_release<=previous_period+c.cy
+                else:
+                    assert wait_snapshot==(bytes(c.mem[addr:addr+img.sizes["PrintLine::direct"]]),
+                        c.symget("StepExecutor::stepClocks",11,0))
+                    next_wait=c.symget("stepperWait",4)
+                    assert period+next_wait>=old_wait
+                    if next_wait:assert period+next_wait==old_wait
+            if any(p==primary and s for p,s,t in c.edges):
+                assert min(epoch+t for p,s,t in c.edges if p==primary and s)>=32000000
+        previous_period,previous_own=period,c.cy
         if c.cy>=period:
             late_calls+=1
             assert not c.get(addr+102+o),("late active compare outside isolated timebase",img.board,c.cy,period)
@@ -360,6 +403,9 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False,pane
         tail=total[primary]-request_pulses
         assert tail<=1+(request_energy-floor+drop-1)//drop
     assert c.get(addr+98+o,4,signed=True)==0
+    if long_first_wait:
+        assert wait_vectors and total[primary]==(1 if cancel_wait_at is None else 0)
+        assert (cancel_release is None)==(cancel_wait_at is None)
     if Z_DIR_OWNER and total["Z"]:
         assert dir_edges==1 and dir_min is not None
     return dict(delta=delta,rate=rate,start=start,acceleration=acceleration,stop_after=stop_after,
@@ -369,7 +415,9 @@ def measure(mod,img,delta,rate,start,acceleration,stop_after,negative=False,pane
         max_excess_ticks=max_overshoot,late_calls=late_calls,peak_energy=peak_energy,
         stack_bytes=peak_stack,mask_witness=mask_witness,costs=costs,high_min=high_min,low_min=low_min,
         cruise_samples=cruise_samples,cruise_elapsed=cruise_elapsed,cruise_cost=cruise_cost,
-        elapsed_ticks=epoch,request_energy=request_energy,dir_setup_min=dir_min,dir_edges=dir_edges)
+        elapsed_ticks=epoch,request_energy=request_energy,dir_setup_min=dir_min,dir_edges=dir_edges,
+        longFirstWait=long_first_wait,waitVectors=wait_vectors,cancelWaitAt=cancel_wait_at,
+        cancelRequestToOwnerRetireCycles=cancel_release)
 
 def measure_queue_energy(mod,img,delta,maximum,accel,initial_scale,pause):
     """Full Timer1 vectors; no nested peripheral timing or release claim."""
@@ -693,6 +741,17 @@ def main():
             if mod.direct_rise[board]:
                 for cut in (None,64):
                     rows.append(measure(mod,img,(128,0,0,0),4800,0,228570,cut,panel=True))
+            if a.extended and 'StepExecutor::stoppedBeforeFirstDirectSlot()' in (a.evidence/board/'build/sketch/StepExecutor.cpp').read_text():
+                # All axes, both directions, one stationary 32M slot. The
+                # three cancellation points are before early/middle/late
+                # continuation vectors, not fabricated skipped timer work.
+                for axis in range(3):
+                    delta=tuple(int(i==axis) for i in range(4))
+                    for negative in (False,True):
+                        rows.append(measure(mod,img,delta,1,0,62,None,negative=negative,panel=True))
+                    for at in (1,488,974):
+                        rows.append(measure(mod,img,delta,1,0,62,None,
+                            negative=bool(at&1),panel=True,cancel_wait_at=at))
             if a.extended:
                 # A stop at cruise, NOT a short triangle already braking.
                 for delta,rate,start,accel in (((2400,0,0,0),15238,990,228570),

@@ -39,6 +39,7 @@ public:
     static long performDirectMove();
     static bool queuedMotionMoving();
     static bool suspendQueuedEnergy();
+    static bool stoppedBeforeFirstDirectSlot();
 
 private:
     struct StepClock {

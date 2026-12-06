@@ -16,6 +16,7 @@ hal = (root/'HAL.cpp').read_text()
 executor = (root/'StepExecutor.cpp').read_text()
 queue = (root/'MoveQueue.h').read_text()
 motion = (root/'Motion.cpp').read_text()
+motion_header = (root/'Motion.h').read_text()
 commands = (root/'Commands.cpp').read_text()
 
 def section(s, start, end):
@@ -66,8 +67,11 @@ harness=r'''
 #include "QueueTask.h"
 #include "PrintJob.h"
 #include "ComparePhaseClock.h"
+#define FOR_DIRECT 0
 #define FOR_QUEUE 1
 #define FLAG_QUEUE_TASK 8
+#define FLAG_SCAN_PATH FLAG_QUEUE_TASK
+''' + section(motion_header,'enum DirectMovePhase : char {','\n\nenum class GuardedStop') + r'''
 constexpr uint8_t Y_AXIS=1;
 #define _BV(b) (1U<<(b))
 #define OCIE1A 1
@@ -125,10 +129,11 @@ struct PrintLine {
     uint8_t flags=0, primaryAxis=0;int32_t stepsRemaining=0,delta[4]={};float fullSpeed=0;
     struct {uint16_t vMax=1,vStart=0,vEnd=0;}stepProfile;
     struct {uint32_t accelerationPrim=62;}lookahead;
-    QueueTask task=QueueTask::None;
+    char task=0;
     bool isBlocked(){return flags&128;}bool isWarmUp(){return flags&1;}bool isNoMove(){return stepsRemaining==0;}
     uint8_t getWaitForXLinesFilled(){return primaryAxis;}
-    QueueTask queueTaskId(){return task;}void setQueueTaskId(QueueTask t){task=t;}
+    QueueTask queueTaskId(){return static_cast<QueueTask>(task);}void setQueueTaskId(QueueTask t){task=static_cast<char>(t);}
+''' + section(motion_header,'    static bool directStopping(char phase)', '    static bool directRunningStoppable') + r'''
     void fixStartAndEndSpeed(){};
     static MoveQueue queue; static PrintLine direct;static bool directRequested;
     static bool directMoveActive(){return directRequested;}
@@ -146,7 +151,7 @@ struct StepExecutor {
     static StepClock stepClocks[2];static StepErrors stepErrors[2];
     static DirectionOwner directionOwner;static uint16_t queuedRate,queuedCadenceScale,queuedCadencePeriod;
     static uint32_t queuedExitEnergy,stepIntervalTicks;static int32_t queuedPrimarySteps;static float nominalFeedrate_;
-    static bool queuedMotionMoving(),suspendQueuedEnergy();
+    static bool queuedMotionMoving(),suspendQueuedEnergy(),stoppedBeforeFirstDirectSlot();
     static uint32_t startQueuedEnergy(PrintLine&),initializeQueuedEnergy(PrintLine&,uint16_t);
     static uint32_t queuedNextBoundary(const PrintLine&,uint16_t),queuedRestPeriod(const PrintLine&,uint16_t),armQueuedEnergy(PrintLine&);
     static uint32_t reserveQueuedExit(PrintLine&){return 0;}
@@ -323,6 +328,23 @@ int main(){
         PrintLine::discardQueuedMoves();assert(!PrintLine::hasLines()&&stepperWait==0);
         PrintLine::directRequested=true;pump();assert(directCalls==1&&!pulses);
     }
+    // Actual new wait-discard admission and Timer1 dispatch. The direct
+    // executor remains a stub here; the linked test exercises real pulses.
+    for(unsigned bits=0;bits<32;++bits){
+        reset(0);PrintLine::discardQueuedMoves();
+        PrintLine::directRequested=true;
+        PrintLine::direct.task=(bits&1)?((bits&16)?DIRECT_RUNNING_STOPPABLE_STOPPING:DIRECT_RUNNING_STOPPING):DIRECT_RUNNING;
+        PrintLine::direct.flags=(bits&2)?FLAG_SCAN_PATH:0;
+        StepExecutor::stepClocks[FOR_DIRECT].steps=(bits&4)?1:0;
+        StepExecutor::directionOwner=(bits&8)?StepExecutor::DirectionOwner::Queued:StepExecutor::DirectionOwner::Direct;
+        OCR1A=32768;stepperWait=32000000-32768;
+        const bool discard=(bits&15)==1;
+        const auto before=pulses;
+        pump();assert(pulses==before);
+        if(discard)assert(directCalls==1 && stepperWait==0 && !PrintLine::directRequested);
+        else assert(!directCalls && stepperWait>0 && PrintLine::directRequested);
+    }
+    std::puts("32 stationary direct cancellation / moving, scan and queue exclusion dispatch cases PASS");
     // Positive boundary retains its already admitted slot before braking.
     reset(0);unsigned limit=0;
     while(!pulses){pump();assert(++limit<2000);}

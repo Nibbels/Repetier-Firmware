@@ -750,10 +750,12 @@ ISR(TIMER1_COMPA_vect) {
         return;
     }
     uint32_t remaining = stepperWait;
-    // A long queue-candidate wait may be interrupted at a service-only
-    // compare. No physical slot is consumed; a resumed queue re-arms.
+    // A service-only compare may discard an unconsumed stationary
+    // queue arm, or a cancelled direct arm before its first slot.
+    // The existing normal dispatch retires the stopped direct request;
+    // neither a moving direct boundary nor a fixed-rate scan is shortened.
     if (remaining && (Printer::printJob.stopBraking() || PrintLine::directMoveActive() || !Printer::pause.allowsQueueAdvance()) &&
-        StepExecutor::suspendQueuedEnergy()) {
+        (StepExecutor::suspendQueuedEnergy() || StepExecutor::stoppedBeforeFirstDirectSlot())) {
         remaining=0;
         stepperWait=0;
     }
