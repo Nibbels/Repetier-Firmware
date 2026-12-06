@@ -1,14 +1,16 @@
 // Task0043 spatial observation experiment. Synthetic only, no production authority.
 function spatialStudy(){
-  const W=100,dt=.125,readLag=.025, speeds=[10,20,40,80], fields=["flat","ridge","broad","interior","twoZones"], bands=[10,30,70,90], queries=[10.9,30.9,50,70.9,90.9];
+  const W=100,dt=.125, speeds=[10,20,40,80], fields=["flat","uniform","ridge","broad","interior","twoZones"], bands=[10,30,70,90], queries=[10.9,30.9,50,70.9,90.9];
   const round=(v,n=2)=>Number(v.toFixed(n)), median=a=>{const b=[...a].sort((a,b)=>a-b);return b.length%2?b[b.length>>1]:(b[b.length/2-1]+b[b.length/2])/2;};
   const f=(name,x,y)=>{
     const g=(a,b,sx,sy)=>Math.exp(-.5*((x-a)/sx)**2-.5*((y-b)/sy)**2);
-    return name==="flat"?0:name==="ridge"?1800*g(32,31,9,16):name==="broad"?1000*g(50,50,55,60):name==="interior"?1800*g(50,50,10,7):1400*g(24,28,12,16)-1000*g(72,73,11,14);
+    return name==="flat"?0:name==="uniform"?1000:name==="ridge"?1800*g(32,31,9,16):name==="broad"?1000*g(50,50,55,60):name==="interior"?1800*g(50,50,10,7):1400*g(24,28,12,16)-1000*g(72,73,11,14);
   };
   const global=t=>500+2.2*t+190*Math.sin(t/23); // unknown additive drift
   const configurations=[
     {name:"raw5",nx:5,ny:5,center:false,capacity:25,both:false},
+    {name:"raw5both",nx:5,ny:5,center:false,capacity:25,both:true},
+    {name:"center5single",nx:5,ny:5,center:true,capacity:25,both:false},
     {name:"center5",nx:5,ny:5,center:true,capacity:25,both:true},
     {name:"center10",nx:10,ny:10,center:true,capacity:100,both:true},
     {name:"center3x5",nx:3,ny:5,center:true,capacity:15,both:true},
@@ -93,9 +95,9 @@ function spatialStudy(){
   if(rows.some(r=>r.interior_predictions!==0))throw Error("held-out band extrapolation");
   const summarize=rows=>configurations.map(c=>{
     const a=rows.filter(r=>r.mode===c.name),sum=k=>a.reduce((s,r)=>s+r[k],0), covered=sum("predicted");
-    return {mode:c.name,rows:a.length,coverage_pct:round(100*covered/sum("query_count")),admitted_pct:round(a.reduce((s,r)=>s+r.admitted_pct,0)/a.length),mae_relative:covered?round(a.reduce((s,r)=>s+(r.mae_relative||0)*r.predicted,0)/covered):null,true_high_recall_pct:round(100*sum("true_flagged")/Math.max(1,sum("true_high"))),false_high:sum("false_flagged"),true_high:sum("true_flagged"),unknown_high:sum("high_uncovered"),heldout_predictions:sum("interior_predictions"),evictions:sum("evictions")};
+    return {mode:c.name,rows:a.length,coverage_pct:round(100*covered/sum("query_count")),admitted_pct:round(a.reduce((s,r)=>s+r.admitted_pct,0)/a.length),mae_relative:covered?round(a.reduce((s,r)=>s+(r.mae_relative||0)*r.predicted,0)/covered):null,true_high_recall_pct:round(100*sum("true_flagged")/Math.max(1,sum("true_high"))),false_high:sum("false_flagged"),true_high:sum("true_flagged"),unknown_high:sum("high_uncovered"),heldout_predictions:sum("interior_predictions"),evictions:sum("evictions"),mae_absolute:covered?round(a.reduce((s,r)=>s+(r.mae_absolute||0)*r.predicted,0)/covered):null};
   });
-  const result={scope:"offline observation only; synthetic normalized force field and additive drift; completed training-lane median; no Z changes, actual motion or safety claims",parameters:{width_mm:W,adc_aperture_s:dt,read_latency_s:readLag,attribution_bracket_s:[.1,.425],hidden_delays_s:[.1,.2,.3],training_bands_mm:bands,held_out_y_mm:50,min_samples_per_cell_lane:2,max_opposite_direction_disagreement_digits:300,high_threshold_digits:300},configurations,summary:summarize(rows),drift_flat:summarize(rows.filter(r=>r.field==="flat"&&r.drift)),by_speed:speeds.map(v=>({speed:v,summary:summarize(rows.filter(r=>r.speed===v))})),rows};
+  const result={scope:"offline observation only; synthetic normalized force field and additive drift; completed training-lane median; no Z changes, actual motion or safety claims",parameters:{width_mm:W,adc_aperture_s:dt,attribution_bracket_s:[.1,.425],hidden_delays_s:[.1,.2,.3],training_bands_mm:bands,held_out_y_mm:50,min_samples_per_cell_lane:2,max_opposite_direction_disagreement_digits:300,high_threshold_digits:300},configurations,summary:summarize(rows),drift_flat:summarize(rows.filter(r=>r.field==="flat"&&r.drift)),uniform:summarize(rows.filter(r=>r.field==="uniform"&&!r.drift)),broad:summarize(rows.filter(r=>r.field==="broad")),by_speed:speeds.map(v=>({speed:v,summary:summarize(rows.filter(r=>r.speed===v))})),rows};
   return result;
 }
 console.log(JSON.stringify(spatialStudy(), null, 2));
