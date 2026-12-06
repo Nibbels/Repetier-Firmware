@@ -20,10 +20,14 @@
 #include "TwiTransfer.h"
 
 namespace ExternalEeprom {
+namespace {
+// Conservative write-cycle wait before starting another EEPROM byte access.
+constexpr unsigned int writeCycleDelayMs = 10;
+}
 
 bool writeByte(int addressI2C, unsigned int addressEEPROM, unsigned char data) {
     TwiTransfer::finishActive();
-    HAL::delayMilliseconds(EEPROM_DELAY);
+    HAL::delayMilliseconds(writeCycleDelayMs);
     const uint8_t bytes[] = {uint8_t(addressEEPROM >> 8), uint8_t(addressEEPROM), data};
     TwiTransfer transfer;
     return transfer.write(addressI2C, bytes, sizeof(bytes), HAL::timeInMilliseconds()) && transfer.wait();
@@ -36,7 +40,7 @@ bool writeWord(int addressI2C, unsigned int addressEEPROM, unsigned short data) 
 
 static bool readByte(int addressI2C, unsigned int addressEEPROM, uint8_t& data) {
     TwiTransfer::finishActive();
-    HAL::delayMilliseconds(EEPROM_DELAY);
+    HAL::delayMilliseconds(writeCycleDelayMs);
     const uint8_t bytes[] = {uint8_t(addressEEPROM >> 8), uint8_t(addressEEPROM)};
     TwiTransfer transfer;
     if (!transfer.write(addressI2C, bytes, sizeof(bytes), HAL::timeInMilliseconds()) || !transfer.wait()

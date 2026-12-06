@@ -67,13 +67,7 @@ bool bedMeshAvailable() { return meshAvailable; }
 long bedMeshHighestZSteps() { return g_offsetZCompensationSteps; }
 short bedMeshLowestZSteps() { return g_ZCompensationMax; }
 short forceDigits = 0;
-ScanSettings scanSettings = [] {
-    ScanSettings settings(1.0f);
-    settings.pressureReadCount = 4;
-    settings.pressureReadDelayMs = 3;
-    settings.pressureTolerance = 10;
-    return settings;
-}();
+ScanSettings scanSettings(1.0f);
 bool pollDuringMoves = true;
 bool clipReturn[4] = {};
 int incompleteReturns = 0;
@@ -921,7 +915,17 @@ void digitZero() {
     forceDigits = 1000;
     homeWithConversions();
     assert(gauge.zeroOffset() == 1000);
-    assert(dmsInput.published.sequence == 5 && clockMs == 625);
+    // The first conversion started before the requested measurement window.
+    // The stock policy consumes the next three, the separate stress build four.
+    constexpr bool stock = ScanSettings::pressureReadCount == 3 &&
+                           ScanSettings::pressureReadDelayMs == 15 &&
+                           ScanSettings::pressureTolerance == 15;
+    static_assert(stock || (ScanSettings::pressureReadCount == 4 &&
+                            ScanSettings::pressureReadDelayMs == 3 &&
+                            ScanSettings::pressureTolerance == 10),
+                  "digit-zero replay policy");
+    assert(dmsInput.published.sequence == (stock ? 4 : 5) &&
+           clockMs == (stock ? 500 : 625));
     assert(readCurrentDigits() == 0);
 
     forceDigits = -1200;

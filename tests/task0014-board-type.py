@@ -14,9 +14,6 @@ prefix = r"""
 #define DEVICE_TYPE_RF2000 2
 #define DEVICE_TYPE_RF2000v2 3
 #define I2C_ADDRESS_TYPE_EEPROM 42
-#define TYPE_EEPROM_OFFSET_HEADER_FORMAT 0
-#define TYPE_EEPROM_OFFSET_BOARD_TYPE 2
-#define TYPE_EEPROM_FORMAT 1234
 using Event=std::pair<int,int>;
 std::vector<Event> trace;
 bool present;
@@ -37,12 +34,12 @@ int main() {
     const bool rf1000 = MOTHERBOARD==DEVICE_TYPE_RF1000;
     present=false; header=0; type=0;
     assert(hardwareTypeMatches()==rf1000);
-    assert((trace==std::vector<Event>{{0,-1},{0,1234},{2,MOTHERBOARD},{0,-1}}));
+    assert((trace==std::vector<Event>{{0,-1},{0,1},{2,MOTHERBOARD},{0,-1}}));
     trace.clear();
     present=true;
     assert(hardwareTypeMatches()==!rf1000);
-    assert((trace==std::vector<Event>{{0,-1},{0,1234},{2,MOTHERBOARD},{0,-1}}));
-    assert(header==1234 && type==MOTHERBOARD);
+    assert((trace==std::vector<Event>{{0,-1},{0,1},{2,MOTHERBOARD},{0,-1}}));
+    assert(header==1 && type==MOTHERBOARD);
     trace.clear();
     assert(hardwareTypeMatches()==!rf1000);
     std::vector<Event> expected{{0,-1}};

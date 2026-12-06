@@ -165,6 +165,53 @@ def timer_old_equality_sensitivity():
     return cases
 
 
+def masked_start_w1c_convergence():
+    """Only unobserved, masked first Timer0A W1C may reach two-order proof."""
+    def fixture():
+        p = WarmPeripherals.__new__(WarmPeripherals)
+        p.t0 = NormalTimer(8, 64, counter=10, ocr=(10, 200))
+        p.t3 = NormalTimer(16, 256)
+        p.t5 = NormalTimer(16, 256)
+        p.adc = WarmAdc()
+        p.c = SimpleNamespace(mem={0x6e: 5}, flag=lambda bit: 0,
+                              timer_writes=[], cy=0, img=SimpleNamespace(board='host'))
+        p.current = None
+        p.foreground_active = False
+        p.start_clear = 0x100
+        p.masked_start_coincidences = []
+        return p
+
+    for cycle in (64, 64 + 256*64):
+        p = fixture()
+        p.write(0x35, 2, cycle, p.start_clear)
+        shadow, row = p._masked_start_shadow
+        assert p.t0.flags & 2 == 0 and shadow.flags & 2
+        assert shadow.pending[2] == cycle and p.t0.counter == shadow.counter == 11
+        p.write(0x47, 13, cycle+8, 0x104)
+        p.write(0x35, 2, cycle+10, 0x106)
+        p.write(0x6e, 7, cycle+12, 0x108)
+        assert p._masked_start_shadow is None
+        row, = p.masked_start_coincidences
+        assert row['cycle'] == cycle and row['nextFlagCycle'] == cycle+192
+        assert row['convergedBeforeEnable'] and not row['releaseProof']
+        p.advance(cycle+192)
+        assert p.t0.pending[2] == cycle+192
+    p = fixture()
+    rejects('coincident same-bit event/clear', lambda: p.write(0x35, 2, 64, 0x102))
+    p = fixture(); p.c.mem[0x6e] = 7
+    rejects('', lambda: p.write(0x35, 2, 64, p.start_clear))
+    p = fixture(); p.c.flag = lambda bit: 1
+    rejects('', lambda: p.write(0x35, 2, 64, p.start_clear))
+    for action, error in (
+            (lambda p: p.read(0x35, 65, 65), 'possibly differing Timer0 flags'),
+            (lambda p: p.write(0x6e, 7, 65, 0x108), 'enable before masked-start convergence'),
+            (lambda p: p.write(0x35, 2, 65, 0x106), 'requires the second W1C'),
+            (lambda p: p.advance(64 + 256*64), 'another E match before')):
+        p = fixture()
+        p.write(0x35, 2, 64, p.start_clear)
+        rejects(error, lambda: action(p))
+
+
 def adc_phases():
     for phase in range(128):
         adc = WarmAdc(phase, inputs={13: 0x155, 14: 0x2aa})
@@ -683,6 +730,7 @@ if __name__ == '__main__':
     timers = timer_phases()
     timer_registers()
     equalities = timer_old_equality_sensitivity()
+    masked_start_w1c_convergence()
     phases = adc_phases()
     adc_orders_and_guards()
     timer_read_adapter()
