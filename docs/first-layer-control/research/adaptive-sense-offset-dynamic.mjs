@@ -5,7 +5,7 @@ function experiment() {
   const dt=.025, nRows=36, pitch=2.5, width=100, cap=180, targetGap=100, stepUm=1000/1280;
   const speeds=[10,20,40,80];
   const scenarios=["uniform","ridge","thermal","flow","clog","slowSlip","fastSlip","adcGap","modelMismatch"];
-  const modes=["off","legacy","time","path","spatial5","spatial10"];
+  const modes=["off","legacy","time","path","spatial5","spatial10","cap30","witness30"];
   const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
   const round=(x,n=2)=>Number(x.toFixed(n));
   const ema=(x,y,k)=>x+(y-x)*(1-Math.exp(-k));
@@ -28,6 +28,8 @@ function experiment() {
   }
   function simulate(caseName,v,mode) {
     const grid=mode==="spatial5"?5:mode==="spatial10"?10:0;
+    const guarded=mode==="cap30"||mode==="witness30", limit=guarded?30:cap;
+    let witness=null, witnessBlocked=false, witnessPassed=0, witnessFailed=0;
     let row=0, x=0, y=5, rowElapsed=0, travel=0, time=0, tick=0, applied=0, global=0, target=0;
     let force=300, adcSum=0, latest=null, seq=0, lastSeq=0, lastRead=-1, legacySum=0, legacyCount=0, legacyPrev=0, lastLegacy=-1;
     let fast=0, medium=0, slow=0, path=0, evidence=0, low=0, lowDist=0, cooldown=0, lastChange=-100, lastEligible=-100;
@@ -101,13 +103,35 @@ function experiment() {
       }
       const settled=Math.abs(target-applied)<=1.5&&time-lastChange>=.5;
       if(!settled||evidence<3||target>global+2)return;
+      if(mode==="witness30"){
+        if(witnessBlocked)return;
+        if(witness){
+          const elapsedSince=time-witness.t;
+          const sameContext=base.row===witness.row&&Math.abs(base.x-witness.x)<=15&&Math.abs(base.q-witness.q)<=.10*witness.q&&Math.abs(base.T-witness.T)<=1;
+          const after=window.every(c=>c.applied>=witness.target-1)&&elapsedSince>=.65;
+          if(!sameContext||elapsedSince>2){
+            witnessBlocked=true;witnessFailed++;return;
+          }
+          if(!after)return;
+          // Independent of true gap: require measured normalized load relief
+          // after the prior physically applied upward increment. This is a
+          // deliberately strict illustrative witness, not a safety guarantee.
+          const observedSlope=(witness.r-r)/Math.max(1,witness.target-witness.before);
+          if(observedSlope<12){witnessBlocked=true;witnessFailed++;return;}
+          witnessPassed++;witness=null;
+        }
+      }
       const high=mode==="time"?fast>240&&medium>180:fast>220&&(medium>180||path>240);
       let change=0;
       if(high)change=clamp(Math.round((Math.max(fast,medium)-160)/220),1,4);
-      else if(low>=1.5&&(mode==="time"||lowDist>=15)) change=-1;
+      else if(!guarded&&low>=1.5&&(mode==="time"||lowDist>=15)) change=-1;
+      if(mode==="witness30"&&change>0)change=4;
       if(change) {
-        const next=clamp(global+change,0,cap);
-        if(next!==global){global=next;lastChange=time;low=0;lowDist=0;}
+        const next=clamp(global+change,0,limit);
+        if(next!==global){
+          if(mode==="witness30"&&next>global)witness={r,row:base.row,x:base.x,q:base.q,T:base.T,t:time,before:base.applied,target:next};
+          global=next;lastChange=time;low=0;lowDist=0;
+        }
       }
     }
     while(row<nRows) {
@@ -180,19 +204,19 @@ function experiment() {
       if(tick>200000)throw Error("path failed to terminate");
     }
     if(Math.abs(printDist-nRows*width)>1e-4)throw Error("distance accounting");
-    if(maxTarget>cap||negativeDuringFault>0&&mode!=="legacy")throw Error("candidate cap/fault invariant");
-    return {case:caseName,speed:v,mode,mae_um:round(err/printDist),rmse_um:round(Math.sqrt(err2/printDist)),outside_20um_pct:round(100*badDist/printDist),too_far_pct:round(100*overDist/printDist),min_gap_um:round(minGap),peak_force_digits:round(peakForce,0),max_offset_um:round(maxOffset),target_lowering_um:round(decrease),lowering_during_slip_um:round(slipClose),raising_during_clog_um:round(clogLift),max_slip_target_um:round(lowSlipTarget),saturation_pct:round(100*saturateDist/printDist),valid_samples:goodSamples,invalid_samples:invalidSamples,dropped_conversions:dropped,sequence_gap_resets:gapResets,spatial_cell_commits:mapPublishes,spatial_overlay_ticks:mapReads};
+    if(maxTarget>limit||negativeDuringFault>0&&mode!=="legacy"||guarded&&decrease!==0)throw Error("candidate cap/fault invariant");
+    return {case:caseName,speed:v,mode,mae_um:round(err/printDist),rmse_um:round(Math.sqrt(err2/printDist)),outside_20um_pct:round(100*badDist/printDist),too_far_pct:round(100*overDist/printDist),min_gap_um:round(minGap),peak_force_digits:round(peakForce,0),max_offset_um:round(maxOffset),target_lowering_um:round(decrease),lowering_during_slip_um:round(slipClose),raising_during_clog_um:round(clogLift),max_slip_target_um:round(lowSlipTarget),saturation_pct:round(100*saturateDist/printDist),valid_samples:goodSamples,invalid_samples:invalidSamples,dropped_conversions:dropped,sequence_gap_resets:gapResets,spatial_cell_commits:mapPublishes,spatial_overlay_ticks:mapReads,witness_passed:witnessPassed,witness_failed:witnessFailed,witness_pending:!!witness&&!witnessBlocked};
   }
   const rows=[];
   for(const s of scenarios)for(const v of speeds)for(const m of modes)rows.push(simulate(s,v,m));
   const avg=(a,k)=>round(a.reduce((sum,r)=>sum+r[k],0)/a.length);
-  const summary=modes.map(mode=>{const a=rows.filter(r=>r.mode===mode), normal=a.filter(r=>["uniform","ridge","thermal","flow","adcGap"].includes(r.case));return {mode,normal_mae_um:avg(normal,"mae_um"),all_mae_um:avg(a,"mae_um"),slip_lowering_total_um:round(a.reduce((sum,r)=>sum+r.lowering_during_slip_um,0)),clog_raising_total_um:round(a.reduce((sum,r)=>sum+r.raising_during_clog_um,0)),worst_min_gap_um:Math.min(...a.map(r=>r.min_gap_um)),map_commits:a.reduce((sum,r)=>sum+r.spatial_cell_commits,0),overlay_ticks:a.reduce((sum,r)=>sum+r.spatial_overlay_ticks,0)};});
+  const summary=modes.map(mode=>{const a=rows.filter(r=>r.mode===mode), normal=a.filter(r=>["uniform","ridge","thermal","flow","adcGap"].includes(r.case));return {mode,normal_mae_um:avg(normal,"mae_um"),all_mae_um:avg(a,"mae_um"),slip_lowering_total_um:round(a.reduce((sum,r)=>sum+r.lowering_during_slip_um,0)),clog_raising_total_um:round(a.reduce((sum,r)=>sum+r.raising_during_clog_um,0)),worst_min_gap_um:Math.min(...a.map(r=>r.min_gap_um)),map_commits:a.reduce((sum,r)=>sum+r.spatial_cell_commits,0),overlay_ticks:a.reduce((sum,r)=>sum+r.spatial_overlay_ticks,0),witness_passed:a.reduce((sum,r)=>sum+r.witness_passed,0),witness_failed:a.reduce((sum,r)=>sum+r.witness_failed,0)};});
   // Static indistinguishability counterexample with commanded q=2 at T=210:
   // force h=130, delivered fraction=1 equals force at h=70 and some hidden slip fraction.
   const forceAt=(h,f)=>300+250*2*f+700*Math.pow(f,.7)*(100/h)**2;
   const observed=forceAt(130,1);let lo=0,hi=1;
   for(let i=0;i<60;i++){let mid=(lo+hi)/2;if(forceAt(70,mid)<observed)lo=mid;else hi=mid;}
   const ambiguous={commanded_q_mm3_s:2,temperature_c:210,wide_gap_um:130,wide_delivery_fraction:1,narrow_gap_um:70,narrow_delivery_fraction:round((lo+hi)/2,6),same_force_digits:round(observed,3)};
-  return {scope:"synthetic deterministic closed loop, approximate legacy observe arithmetic and illustrative control laws, not firmware, material deposition, safety or hardware validation",parameters:{dt,rows:nRows,pitch_mm:pitch,width_mm:width,adc_period_s:.125,force_tau_s:.20,nominal_gap_um:100,cap_um:cap,actuator_rise_um_s:25,actuator_fall_um_s:10,attribution_delay_bracket_s:[.10,.30],legacy_threshold_digits:1700},summary,ambiguity:ambiguous,rows};
+  return {scope:"synthetic deterministic closed loop, approximate legacy observe arithmetic and illustrative control laws, not firmware, material deposition, safety or hardware validation",parameters:{dt,rows:nRows,pitch_mm:pitch,width_mm:width,adc_period_s:.125,force_tau_s:.20,nominal_gap_um:100,cap_um:cap,actuator_rise_um_s:25,actuator_fall_um_s:10,attribution_delay_bracket_s:[.10,.30],legacy_threshold_digits:1700,guarded_candidate_cap_um:30,witness_min_normalized_digits_per_um:12,witness_max_matched_distance_mm:15},summary,ambiguity:ambiguous,rows};
 }
 console.log(JSON.stringify(experiment(), null, 2));

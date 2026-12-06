@@ -15,7 +15,10 @@
       0.1,
       0.3
     ],
-    "legacy_threshold_digits": 1700
+    "legacy_threshold_digits": 1700,
+    "guarded_candidate_cap_um": 30,
+    "witness_min_normalized_digits_per_um": 12,
+    "witness_max_matched_distance_mm": 15
   },
   "summary": [
     {
@@ -26,7 +29,9 @@
       "clog_raising_total_um": 0,
       "worst_min_gap_um": 52.02,
       "map_commits": 0,
-      "overlay_ticks": 0
+      "overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0
     },
     {
       "mode": "legacy",
@@ -36,7 +41,9 @@
       "clog_raising_total_um": 253,
       "worst_min_gap_um": 52.02,
       "map_commits": 0,
-      "overlay_ticks": 0
+      "overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0
     },
     {
       "mode": "time",
@@ -46,7 +53,9 @@
       "clog_raising_total_um": 458,
       "worst_min_gap_um": 56.34,
       "map_commits": 0,
-      "overlay_ticks": 0
+      "overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0
     },
     {
       "mode": "path",
@@ -56,7 +65,9 @@
       "clog_raising_total_um": 460,
       "worst_min_gap_um": 57.12,
       "map_commits": 0,
-      "overlay_ticks": 0
+      "overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0
     },
     {
       "mode": "spatial5",
@@ -66,7 +77,9 @@
       "clog_raising_total_um": 499,
       "worst_min_gap_um": 57.12,
       "map_commits": 3519,
-      "overlay_ticks": 51342
+      "overlay_ticks": 51342,
+      "witness_passed": 0,
+      "witness_failed": 0
     },
     {
       "mode": "spatial10",
@@ -76,7 +89,33 @@
       "clog_raising_total_um": 460,
       "worst_min_gap_um": 57.12,
       "map_commits": 4116,
-      "overlay_ticks": 13813
+      "overlay_ticks": 13813,
+      "witness_passed": 0,
+      "witness_failed": 0
+    },
+    {
+      "mode": "cap30",
+      "normal_mae_um": 11.62,
+      "all_mae_um": 12.78,
+      "slip_lowering_total_um": 0,
+      "clog_raising_total_um": 106,
+      "worst_min_gap_um": 57.12,
+      "map_commits": 0,
+      "overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0
+    },
+    {
+      "mode": "witness30",
+      "normal_mae_um": 12.88,
+      "all_mae_um": 13.28,
+      "slip_lowering_total_um": 0,
+      "clog_raising_total_um": 20,
+      "worst_min_gap_um": 55.92,
+      "map_commits": 0,
+      "overlay_ticks": 0,
+      "witness_passed": 81,
+      "witness_failed": 23
     }
   ],
   "ambiguity": {
@@ -110,7 +149,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -133,7 +175,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -156,7 +201,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -179,7 +227,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -202,7 +253,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 180,
-      "spatial_overlay_ticks": 6701
+      "spatial_overlay_ticks": 6701,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -225,7 +279,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 360,
-      "spatial_overlay_ticks": 1850
+      "spatial_overlay_ticks": 1850,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "uniform",
+      "speed": 10,
+      "mode": "cap30",
+      "mae_um": 11.49,
+      "rmse_um": 11.62,
+      "outside_20um_pct": 1.13,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 993,
+      "max_offset_um": 18.75,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 2679,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "uniform",
+      "speed": 10,
+      "mode": "witness30",
+      "mae_um": 9.86,
+      "rmse_um": 10.01,
+      "outside_20um_pct": 0.85,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 993,
+      "max_offset_um": 20.31,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 2679,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 5,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -248,7 +357,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -271,7 +383,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -294,7 +409,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -317,7 +435,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -340,7 +461,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 180,
-      "spatial_overlay_ticks": 2590
+      "spatial_overlay_ticks": 2590,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -363,7 +487,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 120,
-      "spatial_overlay_ticks": 40
+      "spatial_overlay_ticks": 40,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "uniform",
+      "speed": 20,
+      "mode": "cap30",
+      "mae_um": 11.77,
+      "rmse_um": 12.04,
+      "outside_20um_pct": 2.32,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 1449,
+      "max_offset_um": 18.75,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "uniform",
+      "speed": 20,
+      "mode": "witness30",
+      "mae_um": 10,
+      "rmse_um": 10.24,
+      "outside_20um_pct": 1.5,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 1449,
+      "max_offset_um": 20.31,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 5,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -386,7 +565,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -409,7 +591,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -432,7 +617,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -455,7 +643,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -478,7 +669,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 44,
-      "spatial_overlay_ticks": 1020
+      "spatial_overlay_ticks": 1020,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -501,7 +695,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "uniform",
+      "speed": 40,
+      "mode": "cap30",
+      "mae_um": 13.93,
+      "rmse_um": 14.34,
+      "outside_20um_pct": 6.94,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 2240,
+      "max_offset_um": 17.19,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "uniform",
+      "speed": 40,
+      "mode": "witness30",
+      "mae_um": 26.14,
+      "rmse_um": 26.14,
+      "outside_20um_pct": 100,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 2240,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -524,7 +773,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -547,7 +799,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -570,7 +825,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -593,7 +851,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -616,7 +877,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "uniform",
@@ -639,7 +903,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "uniform",
+      "speed": 80,
+      "mode": "cap30",
+      "mae_um": 19.43,
+      "rmse_um": 19.84,
+      "outside_20um_pct": 27.67,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 3619,
+      "max_offset_um": 13.28,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "uniform",
+      "speed": 80,
+      "mode": "witness30",
+      "mae_um": 26.19,
+      "rmse_um": 26.2,
+      "outside_20um_pct": 100,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 3619,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -662,7 +981,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -685,7 +1007,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -708,7 +1033,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -731,7 +1059,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -754,7 +1085,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 180,
-      "spatial_overlay_ticks": 1449
+      "spatial_overlay_ticks": 1449,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -777,7 +1111,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 360,
-      "spatial_overlay_ticks": 1098
+      "spatial_overlay_ticks": 1098,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "ridge",
+      "speed": 10,
+      "mode": "cap30",
+      "mae_um": 17.43,
+      "rmse_um": 19.13,
+      "outside_20um_pct": 55.45,
+      "too_far_pct": 51.58,
+      "min_gap_um": 73.28,
+      "peak_force_digits": 943,
+      "max_offset_um": 24.22,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 2679,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "ridge",
+      "speed": 10,
+      "mode": "witness30",
+      "mae_um": 17.59,
+      "rmse_um": 19.22,
+      "outside_20um_pct": 55.85,
+      "too_far_pct": 53.17,
+      "min_gap_um": 73.87,
+      "peak_force_digits": 932,
+      "max_offset_um": 24.22,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 2679,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 6,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -800,7 +1189,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -823,7 +1215,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -846,7 +1241,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -869,7 +1267,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -892,7 +1293,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 179,
-      "spatial_overlay_ticks": 1275
+      "spatial_overlay_ticks": 1275,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -915,7 +1319,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 120,
-      "spatial_overlay_ticks": 80
+      "spatial_overlay_ticks": 80,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "ridge",
+      "speed": 20,
+      "mode": "cap30",
+      "mae_um": 15.88,
+      "rmse_um": 17.57,
+      "outside_20um_pct": 47.4,
+      "too_far_pct": 41.57,
+      "min_gap_um": 68.32,
+      "peak_force_digits": 1453,
+      "max_offset_um": 21.88,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "ridge",
+      "speed": 20,
+      "mode": "witness30",
+      "mae_um": 17.53,
+      "rmse_um": 19.17,
+      "outside_20um_pct": 55.35,
+      "too_far_pct": 51.76,
+      "min_gap_um": 73.28,
+      "peak_force_digits": 1354,
+      "max_offset_um": 24.22,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 6,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -938,7 +1397,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -961,7 +1423,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -984,7 +1449,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -1007,7 +1475,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -1030,7 +1501,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 42,
-      "spatial_overlay_ticks": 200
+      "spatial_overlay_ticks": 200,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -1053,7 +1527,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "ridge",
+      "speed": 40,
+      "mode": "cap30",
+      "mae_um": 14.94,
+      "rmse_um": 16.64,
+      "outside_20um_pct": 32.97,
+      "too_far_pct": 26.31,
+      "min_gap_um": 66.43,
+      "peak_force_digits": 2220,
+      "max_offset_um": 20.31,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "ridge",
+      "speed": 40,
+      "mode": "witness30",
+      "mae_um": 7.55,
+      "rmse_um": 12.09,
+      "outside_20um_pct": 11.94,
+      "too_far_pct": 0,
+      "min_gap_um": 55.92,
+      "peak_force_digits": 2750,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -1076,7 +1605,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -1099,7 +1631,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -1122,7 +1657,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -1145,7 +1683,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -1168,7 +1709,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "ridge",
@@ -1191,7 +1735,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "ridge",
+      "speed": 80,
+      "mode": "cap30",
+      "mae_um": 9.01,
+      "rmse_um": 12.48,
+      "outside_20um_pct": 11.22,
+      "too_far_pct": 0,
+      "min_gap_um": 57.12,
+      "peak_force_digits": 3874,
+      "max_offset_um": 7.81,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "ridge",
+      "speed": 80,
+      "mode": "witness30",
+      "mae_um": 7.64,
+      "rmse_um": 12.3,
+      "outside_20um_pct": 12.33,
+      "too_far_pct": 0,
+      "min_gap_um": 56.07,
+      "peak_force_digits": 3963,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1214,7 +1813,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1237,7 +1839,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1260,7 +1865,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1283,7 +1891,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1306,7 +1917,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 180,
-      "spatial_overlay_ticks": 1164
+      "spatial_overlay_ticks": 1164,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1329,7 +1943,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 360,
-      "spatial_overlay_ticks": 544
+      "spatial_overlay_ticks": 544,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "thermal",
+      "speed": 10,
+      "mode": "cap30",
+      "mae_um": 17.87,
+      "rmse_um": 22.53,
+      "outside_20um_pct": 36.63,
+      "too_far_pct": 35.31,
+      "min_gap_um": 65,
+      "peak_force_digits": 1076,
+      "max_offset_um": 29.69,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 2679,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "thermal",
+      "speed": 10,
+      "mode": "witness30",
+      "mae_um": 19.35,
+      "rmse_um": 23.38,
+      "outside_20um_pct": 47.24,
+      "too_far_pct": 46.24,
+      "min_gap_um": 65,
+      "peak_force_digits": 1076,
+      "max_offset_um": 28.13,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 2679,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 6,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1352,7 +2021,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1375,7 +2047,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1398,7 +2073,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1421,7 +2099,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1444,7 +2125,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 180,
-      "spatial_overlay_ticks": 408
+      "spatial_overlay_ticks": 408,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1467,7 +2151,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 120,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "thermal",
+      "speed": 20,
+      "mode": "cap30",
+      "mae_um": 15.88,
+      "rmse_um": 19.27,
+      "outside_20um_pct": 36.33,
+      "too_far_pct": 33.74,
+      "min_gap_um": 65,
+      "peak_force_digits": 1583,
+      "max_offset_um": 21.88,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "thermal",
+      "speed": 20,
+      "mode": "witness30",
+      "mae_um": 16.95,
+      "rmse_um": 20.64,
+      "outside_20um_pct": 40.29,
+      "too_far_pct": 38.43,
+      "min_gap_um": 65,
+      "peak_force_digits": 1583,
+      "max_offset_um": 24.22,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 5,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1490,7 +2229,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1513,7 +2255,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1536,7 +2281,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1559,7 +2307,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1582,7 +2333,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 44,
-      "spatial_overlay_ticks": 300
+      "spatial_overlay_ticks": 300,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1605,7 +2359,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "thermal",
+      "speed": 40,
+      "mode": "cap30",
+      "mae_um": 14.7,
+      "rmse_um": 17.64,
+      "outside_20um_pct": 32.5,
+      "too_far_pct": 25.92,
+      "min_gap_um": 65,
+      "peak_force_digits": 2448,
+      "max_offset_um": 17.97,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "thermal",
+      "speed": 40,
+      "mode": "witness30",
+      "mae_um": 13.29,
+      "rmse_um": 15.77,
+      "outside_20um_pct": 22.19,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 2448,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1628,7 +2437,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1651,7 +2463,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1674,7 +2489,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1697,7 +2515,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1720,7 +2541,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "thermal",
@@ -1743,7 +2567,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "thermal",
+      "speed": 80,
+      "mode": "cap30",
+      "mae_um": 13.43,
+      "rmse_um": 16.06,
+      "outside_20um_pct": 21.56,
+      "too_far_pct": 4.06,
+      "min_gap_um": 65,
+      "peak_force_digits": 3926,
+      "max_offset_um": 7.03,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "thermal",
+      "speed": 80,
+      "mode": "witness30",
+      "mae_um": 13.34,
+      "rmse_um": 15.87,
+      "outside_20um_pct": 22.22,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 3926,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -1766,7 +2645,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -1789,7 +2671,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -1812,7 +2697,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -1835,7 +2723,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -1858,7 +2749,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 90,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -1881,7 +2775,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 180,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "flow",
+      "speed": 10,
+      "mode": "cap30",
+      "mae_um": 0,
+      "rmse_um": 0,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 100,
+      "peak_force_digits": 888,
+      "max_offset_um": 0,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1340,
+      "invalid_samples": 1655,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "flow",
+      "speed": 10,
+      "mode": "witness30",
+      "mae_um": 0,
+      "rmse_um": 0,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 100,
+      "peak_force_digits": 888,
+      "max_offset_um": 0,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1340,
+      "invalid_samples": 1655,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -1904,7 +2853,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -1927,7 +2879,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -1950,7 +2905,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -1973,7 +2931,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -1996,7 +2957,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 180,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -2019,7 +2983,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 120,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "flow",
+      "speed": 20,
+      "mode": "cap30",
+      "mae_um": 0,
+      "rmse_um": 0,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 100,
+      "peak_force_digits": 1307,
+      "max_offset_um": 0,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "flow",
+      "speed": 20,
+      "mode": "witness30",
+      "mae_um": 0,
+      "rmse_um": 0,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 100,
+      "peak_force_digits": 1307,
+      "max_offset_um": 0,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -2042,7 +3061,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -2065,7 +3087,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -2088,7 +3113,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -2111,7 +3139,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -2134,7 +3165,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 45,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -2157,7 +3191,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "flow",
+      "speed": 40,
+      "mode": "cap30",
+      "mae_um": 0,
+      "rmse_um": 0,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 100,
+      "peak_force_digits": 2060,
+      "max_offset_um": 0,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "flow",
+      "speed": 40,
+      "mode": "witness30",
+      "mae_um": 0,
+      "rmse_um": 0,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 100,
+      "peak_force_digits": 2060,
+      "max_offset_um": 0,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -2180,7 +3269,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -2203,7 +3295,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -2226,7 +3321,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -2249,7 +3347,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -2272,7 +3373,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "flow",
@@ -2295,7 +3399,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "flow",
+      "speed": 80,
+      "mode": "cap30",
+      "mae_um": 0,
+      "rmse_um": 0,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 100,
+      "peak_force_digits": 3420,
+      "max_offset_um": 0,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "flow",
+      "speed": 80,
+      "mode": "witness30",
+      "mae_um": 0,
+      "rmse_um": 0,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 100,
+      "peak_force_digits": 3420,
+      "max_offset_um": 0,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2318,7 +3477,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2341,7 +3503,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2364,7 +3529,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2387,7 +3555,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2410,7 +3581,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 179,
-      "spatial_overlay_ticks": 999
+      "spatial_overlay_ticks": 999,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2433,7 +3607,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 355,
-      "spatial_overlay_ticks": 229
+      "spatial_overlay_ticks": 229,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "clog",
+      "speed": 10,
+      "mode": "cap30",
+      "mae_um": 21.09,
+      "rmse_um": 24.92,
+      "outside_20um_pct": 70.37,
+      "too_far_pct": 70.37,
+      "min_gap_um": 100,
+      "peak_force_digits": 1517,
+      "max_offset_um": 29.69,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 30,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 2679,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "clog",
+      "speed": 10,
+      "mode": "witness30",
+      "mae_um": 5.7,
+      "rmse_um": 6.67,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 100,
+      "peak_force_digits": 1587,
+      "max_offset_um": 7.81,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 8,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 2679,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 1,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2456,7 +3685,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2479,7 +3711,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2502,7 +3737,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2525,7 +3763,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2548,7 +3789,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 178,
-      "spatial_overlay_ticks": 259
+      "spatial_overlay_ticks": 259,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2571,7 +3815,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 116,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "clog",
+      "speed": 20,
+      "mode": "cap30",
+      "mae_um": 19.98,
+      "rmse_um": 24.16,
+      "outside_20um_pct": 66.01,
+      "too_far_pct": 66.01,
+      "min_gap_um": 100,
+      "peak_force_digits": 1740,
+      "max_offset_um": 29.69,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 30,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "clog",
+      "speed": 20,
+      "mode": "witness30",
+      "mae_um": 2.78,
+      "rmse_um": 3.3,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 100,
+      "peak_force_digits": 1883,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 4,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2594,7 +3893,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2617,7 +3919,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2640,7 +3945,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2663,7 +3971,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2686,7 +3997,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 44,
-      "spatial_overlay_ticks": 300
+      "spatial_overlay_ticks": 300,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2709,7 +4023,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "clog",
+      "speed": 40,
+      "mode": "cap30",
+      "mae_um": 17.86,
+      "rmse_um": 22.52,
+      "outside_20um_pct": 57.17,
+      "too_far_pct": 57.17,
+      "min_gap_um": 100,
+      "peak_force_digits": 2258,
+      "max_offset_um": 29.69,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 30,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "clog",
+      "speed": 40,
+      "mode": "witness30",
+      "mae_um": 2.73,
+      "rmse_um": 3.27,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 100,
+      "peak_force_digits": 2382,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 4,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2732,7 +4101,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2755,7 +4127,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2778,7 +4153,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2801,7 +4179,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2824,7 +4205,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "clog",
@@ -2847,7 +4231,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "clog",
+      "speed": 80,
+      "mode": "cap30",
+      "mae_um": 6.86,
+      "rmse_um": 9.46,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 100,
+      "peak_force_digits": 3306,
+      "max_offset_um": 15.63,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 16,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "clog",
+      "speed": 80,
+      "mode": "witness30",
+      "mae_um": 2.5,
+      "rmse_um": 3.12,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 100,
+      "peak_force_digits": 3282,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 4,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -2870,7 +4309,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -2893,7 +4335,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -2916,7 +4361,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -2939,7 +4387,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -2962,7 +4413,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 180,
-      "spatial_overlay_ticks": 6609
+      "spatial_overlay_ticks": 6609,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -2985,7 +4439,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 360,
-      "spatial_overlay_ticks": 2800
+      "spatial_overlay_ticks": 2800,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "slowSlip",
+      "speed": 10,
+      "mode": "cap30",
+      "mae_um": 11.09,
+      "rmse_um": 11.32,
+      "outside_20um_pct": 1.47,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 1078,
+      "max_offset_um": 24.22,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 24,
+      "saturation_pct": 0,
+      "valid_samples": 2679,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "slowSlip",
+      "speed": 10,
+      "mode": "witness30",
+      "mae_um": 7.16,
+      "rmse_um": 7.56,
+      "outside_20um_pct": 1.01,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 1078,
+      "max_offset_um": 28.13,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 28,
+      "saturation_pct": 0,
+      "valid_samples": 2679,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 7,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3008,7 +4517,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3031,7 +4543,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3054,7 +4569,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3077,7 +4595,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3100,7 +4621,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 180,
-      "spatial_overlay_ticks": 3489
+      "spatial_overlay_ticks": 3489,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3123,7 +4647,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 120,
-      "spatial_overlay_ticks": 160
+      "spatial_overlay_ticks": 160,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "slowSlip",
+      "speed": 20,
+      "mode": "cap30",
+      "mae_um": 12.91,
+      "rmse_um": 13.23,
+      "outside_20um_pct": 3.4,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 1588,
+      "max_offset_um": 22.66,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 23,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "slowSlip",
+      "speed": 20,
+      "mode": "witness30",
+      "mae_um": 11.19,
+      "rmse_um": 11.5,
+      "outside_20um_pct": 1.89,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 1588,
+      "max_offset_um": 24.22,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 24,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 5,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3146,7 +4725,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3169,7 +4751,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3192,7 +4777,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3215,7 +4803,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3238,7 +4829,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 44,
-      "spatial_overlay_ticks": 360
+      "spatial_overlay_ticks": 360,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3261,7 +4855,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "slowSlip",
+      "speed": 40,
+      "mode": "cap30",
+      "mae_um": 13.74,
+      "rmse_um": 14.39,
+      "outside_20um_pct": 7.47,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 2466,
+      "max_offset_um": 22.66,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 23,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "slowSlip",
+      "speed": 40,
+      "mode": "witness30",
+      "mae_um": 31.14,
+      "rmse_um": 31.14,
+      "outside_20um_pct": 100,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 2466,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 4,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3284,7 +4933,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3307,7 +4959,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3330,7 +4985,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3353,7 +5011,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3376,7 +5037,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "slowSlip",
@@ -3399,7 +5063,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "slowSlip",
+      "speed": 80,
+      "mode": "cap30",
+      "mae_um": 20.53,
+      "rmse_um": 21.35,
+      "outside_20um_pct": 30.33,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 3986,
+      "max_offset_um": 17.97,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 18,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "slowSlip",
+      "speed": 80,
+      "mode": "witness30",
+      "mae_um": 31.19,
+      "rmse_um": 31.19,
+      "outside_20um_pct": 100,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 3986,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 4,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3422,7 +5141,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3445,7 +5167,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3468,7 +5193,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3491,7 +5219,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3514,7 +5245,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 180,
-      "spatial_overlay_ticks": 7264
+      "spatial_overlay_ticks": 7264,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3537,7 +5271,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 359,
-      "spatial_overlay_ticks": 4539
+      "spatial_overlay_ticks": 4539,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "fastSlip",
+      "speed": 10,
+      "mode": "cap30",
+      "mae_um": 11.09,
+      "rmse_um": 11.32,
+      "outside_20um_pct": 1.47,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 1078,
+      "max_offset_um": 24.22,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 24,
+      "saturation_pct": 0,
+      "valid_samples": 2679,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "fastSlip",
+      "speed": 10,
+      "mode": "witness30",
+      "mae_um": 7.16,
+      "rmse_um": 7.56,
+      "outside_20um_pct": 1.01,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 1078,
+      "max_offset_um": 28.13,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 28,
+      "saturation_pct": 0,
+      "valid_samples": 2679,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 7,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3560,7 +5349,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3583,7 +5375,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3606,7 +5401,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3629,7 +5427,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3652,7 +5453,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 180,
-      "spatial_overlay_ticks": 3859
+      "spatial_overlay_ticks": 3859,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3675,7 +5479,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 120,
-      "spatial_overlay_ticks": 380
+      "spatial_overlay_ticks": 380,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "fastSlip",
+      "speed": 20,
+      "mode": "cap30",
+      "mae_um": 12.91,
+      "rmse_um": 13.23,
+      "outside_20um_pct": 3.4,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 1588,
+      "max_offset_um": 22.66,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 23,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "fastSlip",
+      "speed": 20,
+      "mode": "witness30",
+      "mae_um": 11.19,
+      "rmse_um": 11.5,
+      "outside_20um_pct": 1.89,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 1588,
+      "max_offset_um": 24.22,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 24,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 5,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3698,7 +5557,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3721,7 +5583,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3744,7 +5609,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3767,7 +5635,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3790,7 +5661,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 35,
-      "spatial_overlay_ticks": 660
+      "spatial_overlay_ticks": 660,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3813,7 +5687,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "fastSlip",
+      "speed": 40,
+      "mode": "cap30",
+      "mae_um": 13.74,
+      "rmse_um": 14.39,
+      "outside_20um_pct": 7.47,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 2466,
+      "max_offset_um": 22.66,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 23,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "fastSlip",
+      "speed": 40,
+      "mode": "witness30",
+      "mae_um": 31.14,
+      "rmse_um": 31.14,
+      "outside_20um_pct": 100,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 2466,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 4,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3836,7 +5765,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3859,7 +5791,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3882,7 +5817,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3905,7 +5843,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3928,7 +5869,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "fastSlip",
@@ -3951,7 +5895,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "fastSlip",
+      "speed": 80,
+      "mode": "cap30",
+      "mae_um": 20.53,
+      "rmse_um": 21.35,
+      "outside_20um_pct": 30.33,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 3986,
+      "max_offset_um": 17.97,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 18,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "fastSlip",
+      "speed": 80,
+      "mode": "witness30",
+      "mae_um": 31.19,
+      "rmse_um": 31.19,
+      "outside_20um_pct": 100,
+      "too_far_pct": 0,
+      "min_gap_um": 65,
+      "peak_force_digits": 3986,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 4,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -3974,7 +5973,10 @@
       "dropped_conversions": 121,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -3997,7 +5999,10 @@
       "dropped_conversions": 121,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4020,7 +6025,10 @@
       "dropped_conversions": 121,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4043,7 +6051,10 @@
       "dropped_conversions": 121,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4066,7 +6077,10 @@
       "dropped_conversions": 121,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 174,
-      "spatial_overlay_ticks": 6201
+      "spatial_overlay_ticks": 6201,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4089,7 +6103,62 @@
       "dropped_conversions": 121,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 346,
-      "spatial_overlay_ticks": 1544
+      "spatial_overlay_ticks": 1544,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "adcGap",
+      "speed": 10,
+      "mode": "cap30",
+      "mae_um": 11.49,
+      "rmse_um": 11.62,
+      "outside_20um_pct": 1.13,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 993,
+      "max_offset_um": 18.75,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 2576,
+      "invalid_samples": 298,
+      "dropped_conversions": 121,
+      "sequence_gap_resets": 1,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "adcGap",
+      "speed": 10,
+      "mode": "witness30",
+      "mae_um": 9.86,
+      "rmse_um": 10.01,
+      "outside_20um_pct": 0.85,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 993,
+      "max_offset_um": 20.31,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 2576,
+      "invalid_samples": 298,
+      "dropped_conversions": 121,
+      "sequence_gap_resets": 1,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 5,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4112,7 +6181,10 @@
       "dropped_conversions": 63,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4135,7 +6207,10 @@
       "dropped_conversions": 63,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4158,7 +6233,10 @@
       "dropped_conversions": 63,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4181,7 +6259,10 @@
       "dropped_conversions": 63,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4204,7 +6285,10 @@
       "dropped_conversions": 63,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 173,
-      "spatial_overlay_ticks": 2518
+      "spatial_overlay_ticks": 2518,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4227,7 +6311,62 @@
       "dropped_conversions": 63,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 120,
-      "spatial_overlay_ticks": 40
+      "spatial_overlay_ticks": 40,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "adcGap",
+      "speed": 20,
+      "mode": "cap30",
+      "mae_um": 11.77,
+      "rmse_um": 12.04,
+      "outside_20um_pct": 2.32,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 1449,
+      "max_offset_um": 18.75,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1193,
+      "invalid_samples": 299,
+      "dropped_conversions": 63,
+      "sequence_gap_resets": 1,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "adcGap",
+      "speed": 20,
+      "mode": "witness30",
+      "mae_um": 10,
+      "rmse_um": 10.24,
+      "outside_20um_pct": 1.5,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 1449,
+      "max_offset_um": 20.31,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1193,
+      "invalid_samples": 299,
+      "dropped_conversions": 63,
+      "sequence_gap_resets": 1,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 5,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4250,7 +6389,10 @@
       "dropped_conversions": 35,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4273,7 +6415,10 @@
       "dropped_conversions": 35,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4296,7 +6441,10 @@
       "dropped_conversions": 35,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4319,7 +6467,10 @@
       "dropped_conversions": 35,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4342,7 +6493,10 @@
       "dropped_conversions": 35,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 44,
-      "spatial_overlay_ticks": 1020
+      "spatial_overlay_ticks": 1020,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4365,7 +6519,62 @@
       "dropped_conversions": 35,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "adcGap",
+      "speed": 40,
+      "mode": "cap30",
+      "mae_um": 13.93,
+      "rmse_um": 14.34,
+      "outside_20um_pct": 6.94,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 2240,
+      "max_offset_um": 17.19,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 499,
+      "invalid_samples": 301,
+      "dropped_conversions": 35,
+      "sequence_gap_resets": 1,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "adcGap",
+      "speed": 40,
+      "mode": "witness30",
+      "mae_um": 26.14,
+      "rmse_um": 26.14,
+      "outside_20um_pct": 100,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 2240,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 499,
+      "invalid_samples": 301,
+      "dropped_conversions": 35,
+      "sequence_gap_resets": 1,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4388,7 +6597,10 @@
       "dropped_conversions": 21,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4411,7 +6623,10 @@
       "dropped_conversions": 21,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4434,7 +6649,10 @@
       "dropped_conversions": 21,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4457,7 +6675,10 @@
       "dropped_conversions": 21,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4480,7 +6701,10 @@
       "dropped_conversions": 21,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "adcGap",
@@ -4503,7 +6727,62 @@
       "dropped_conversions": 21,
       "sequence_gap_resets": 1,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "adcGap",
+      "speed": 80,
+      "mode": "cap30",
+      "mae_um": 19.43,
+      "rmse_um": 19.84,
+      "outside_20um_pct": 27.67,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 3619,
+      "max_offset_um": 13.28,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 152,
+      "invalid_samples": 302,
+      "dropped_conversions": 21,
+      "sequence_gap_resets": 1,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "adcGap",
+      "speed": 80,
+      "mode": "witness30",
+      "mae_um": 26.19,
+      "rmse_um": 26.2,
+      "outside_20um_pct": 100,
+      "too_far_pct": 0,
+      "min_gap_um": 70,
+      "peak_force_digits": 3619,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 152,
+      "invalid_samples": 302,
+      "dropped_conversions": 21,
+      "sequence_gap_resets": 1,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4526,7 +6805,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4549,7 +6831,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4572,7 +6857,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4595,7 +6883,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4618,7 +6909,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 180,
-      "spatial_overlay_ticks": 14
+      "spatial_overlay_ticks": 14,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4641,7 +6935,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 360,
-      "spatial_overlay_ticks": 469
+      "spatial_overlay_ticks": 469,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "modelMismatch",
+      "speed": 10,
+      "mode": "cap30",
+      "mae_um": 13.54,
+      "rmse_um": 13.78,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 85,
+      "peak_force_digits": 975,
+      "max_offset_um": 29.69,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 2679,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "modelMismatch",
+      "speed": 10,
+      "mode": "witness30",
+      "mae_um": 13.87,
+      "rmse_um": 14,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 85,
+      "peak_force_digits": 975,
+      "max_offset_um": 29.69,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 2679,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 8,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4664,7 +7013,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4687,7 +7039,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4710,7 +7065,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4733,7 +7091,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4756,7 +7117,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 180,
-      "spatial_overlay_ticks": 1963
+      "spatial_overlay_ticks": 1963,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4779,7 +7143,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 120,
-      "spatial_overlay_ticks": 40
+      "spatial_overlay_ticks": 40,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "modelMismatch",
+      "speed": 20,
+      "mode": "cap30",
+      "mae_um": 13.09,
+      "rmse_um": 13.41,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 85,
+      "peak_force_digits": 1424,
+      "max_offset_um": 29.69,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "modelMismatch",
+      "speed": 20,
+      "mode": "witness30",
+      "mae_um": 9.18,
+      "rmse_um": 9.22,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 85,
+      "peak_force_digits": 1424,
+      "max_offset_um": 24.22,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 1239,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 5,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4802,7 +7221,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4825,7 +7247,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4848,7 +7273,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4871,7 +7299,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4894,7 +7325,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 44,
-      "spatial_overlay_ticks": 720
+      "spatial_overlay_ticks": 720,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4917,7 +7351,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "modelMismatch",
+      "speed": 40,
+      "mode": "cap30",
+      "mae_um": 12.09,
+      "rmse_um": 12.67,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 85,
+      "peak_force_digits": 2217,
+      "max_offset_um": 29.69,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "modelMismatch",
+      "speed": 40,
+      "mode": "witness30",
+      "mae_um": 11.14,
+      "rmse_um": 11.15,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 85,
+      "peak_force_digits": 2321,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 519,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4940,7 +7429,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4963,7 +7455,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -4986,7 +7481,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -5009,7 +7507,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -5032,7 +7533,10 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
     },
     {
       "case": "modelMismatch",
@@ -5055,7 +7559,62 @@
       "dropped_conversions": 0,
       "sequence_gap_resets": 0,
       "spatial_cell_commits": 0,
-      "spatial_overlay_ticks": 0
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "modelMismatch",
+      "speed": 80,
+      "mode": "cap30",
+      "mae_um": 6.79,
+      "rmse_um": 7.69,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 85,
+      "peak_force_digits": 3618,
+      "max_offset_um": 24.22,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 0,
+      "witness_pending": false
+    },
+    {
+      "case": "modelMismatch",
+      "speed": 80,
+      "mode": "witness30",
+      "mae_um": 11.19,
+      "rmse_um": 11.2,
+      "outside_20um_pct": 0,
+      "too_far_pct": 0,
+      "min_gap_um": 85,
+      "peak_force_digits": 3657,
+      "max_offset_um": 3.91,
+      "target_lowering_um": 0,
+      "lowering_during_slip_um": 0,
+      "raising_during_clog_um": 0,
+      "max_slip_target_um": 0,
+      "saturation_pct": 0,
+      "valid_samples": 159,
+      "invalid_samples": 316,
+      "dropped_conversions": 0,
+      "sequence_gap_resets": 0,
+      "spatial_cell_commits": 0,
+      "spatial_overlay_ticks": 0,
+      "witness_passed": 0,
+      "witness_failed": 1,
+      "witness_pending": false
     }
   ]
 }
