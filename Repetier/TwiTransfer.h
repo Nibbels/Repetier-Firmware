@@ -15,20 +15,24 @@ public:
 
     bool write(uint8_t address, const uint8_t* bytes, uint8_t length, uint32_t now);
     bool read(uint8_t address, uint8_t length, uint32_t now);
+    // Address-only write transaction; no data byte or EEPROM write cycle.
+    bool probe(uint8_t address, uint32_t now);
     void service(uint32_t now);
     bool wait();
 
     bool busy() const { return active_ == this; }
     bool succeeded() const { return state_ == State::Done; }
+    // True only after a slave-address NACK and a completed STOP.
+    bool addressNacked() const { return state_ == State::AddressNack; }
     uint8_t byteAt(uint8_t index) const { return bytes_[index]; }
 
 private:
-    enum class State : uint8_t { Error, Moving, Stop, StopAfterError, Done };
+    enum class State : uint8_t { Error, Moving, Stop, StopAfterError, StopAfterAddressNack, Done, AddressNack };
     static TwiTransfer* active_;
 
     bool start(uint8_t addressByte, uint8_t length, uint32_t now);
-    void stop(bool success);
-    void finish(bool success);
+    void stop(State pending);
+    void finish(State result);
     void receiveByte();
 
     uint32_t lastEventAt_ = 0;
