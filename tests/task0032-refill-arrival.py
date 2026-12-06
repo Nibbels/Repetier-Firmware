@@ -76,9 +76,11 @@ UNIT = 1 << 23
 # queued geometry, publication, vMax and E stores do not use that constant.
 # Printer.cpp deletes only the commented Diameter report. StepExecutor.cpp
 # corrects a stale diagnostic-only comment, not an instruction or owner.
+# Printer status cleanup: Printer::setup changes only the spelling of the
+# private stepper-disabled int mask (still 1); the flag0 store is unchanged.
 # Recompute the linked costs; these changes preserve only the arrival lemma.
 PINS = {
-    'Repetier/Printer.cpp': '4a9a1662e2586ab43e314d8206a6fe77e1ce959e8f5e80cf47ed411d9a7f29d5',
+    'Repetier/Printer.cpp': '595fa4b1ee3c51ddc1e24934bd0d605f02d9bd04beb7d3c645880689681d4316',
     'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
     'Repetier/Motion.h': '183f4798e705b1bd86efe8e160c4fd691e8e175fead4d80bb485867cfacaf14b',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',

@@ -35,11 +35,18 @@ def preprocessing():
         names.update(re.findall(
             r"^constexpr int ((?:UI_ACTION_|UI_MENU_TYPE_|TEMPERATURE_CONTROLLER_FLAG_)\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;",
             read(header), re.M))
-    for header in ("Motion.h", "Printer.h"):
-        names.update(re.findall(r"^constexpr int ((?:FLAG_|PRINTER_FLAG|FOR_)\w+) = \w+;", read(header), re.M))
+    names.update(re.findall(r"^constexpr int ((?:FLAG_|FOR_)\w+) = \w+;", read("Motion.h"), re.M))
+    printer_private = section(read("Printer.h"), "class Printer {", "\npublic:")
+    names.update(re.findall(r"^    static constexpr int (\w+Mask) = \d+;", printer_private, re.M))
     aliases, conditionals, stringized = {}, [], []
     retired = {"UI_TEXT_EXTRUDER1_ADD", "UI_TEXT_EXTRUDER1_REMOVED", "HEAT_BED_SCAN_DOWN_FAST_MM",
-               "XYZ_STEPPER_HIGH_DELAY", "XYZ_STEPPER_LOW_DELAY"}
+               "XYZ_STEPPER_HIGH_DELAY", "XYZ_STEPPER_LOW_DELAY",
+               "PRINTER_FLAG0_STEPPER_DISABLED", "PRINTER_FLAG0_LEGACY_SIMULATION_REJECTED", "PRINTER_FLAG0_TEMPSENSOR_DEFECT",
+               "PRINTER_FLAG1_ALLSWITCHEDOFF", "PRINTER_FLAG1_UI_ERROR_MESSAGE",
+               "PRINTER_FLAG3_X_HOMED", "PRINTER_FLAG3_Y_HOMED",
+               "PRINTER_FLAG0_MANUAL_MOVE_MODE", "PRINTER_FLAG0_LARGE_MACHINE", "PRINTER_FLAG1_ANIMATION",
+               "isLargeMachine", "setLargeMachine", "isAnimation", "setAnimation", "toggleAnimation",
+               "isManualMoveMode", "setManualMoveMode"}
     for path in sorted(FW.rglob("*")):
         if path.suffix not in (".h", ".hpp", ".cpp", ".c", ".S", ".ino", ".inc"):
             continue
@@ -107,20 +114,32 @@ struct Com {
         "FLAG_JOIN_EXTRUDING": 8, "FLAG_JOIN_RETRACTING": 16,
         "FLAG_JOIN_STEP_PROFILE_READY": 1, "FLAG_JOIN_END_FIXED": 2, "FLAG_JOIN_START_FIXED": 4,
         "FOR_DIRECT": 0, "FOR_QUEUE": 1,
-        "PRINTER_FLAG0_STEPPER_DISABLED": 1, "PRINTER_FLAG0_LEGACY_SIMULATION_REJECTED": 2,
-        "PRINTER_FLAG0_TEMPSENSOR_DEFECT": 4, "PRINTER_FLAG0_MANUAL_MOVE_MODE": 16,
-        "PRINTER_FLAG0_LARGE_MACHINE": 128, "PRINTER_FLAG1_ANIMATION": 4,
-        "PRINTER_FLAG1_ALLSWITCHEDOFF": 8, "PRINTER_FLAG1_UI_ERROR_MESSAGE": 16,
-        "PRINTER_FLAG3_X_HOMED": 1, "PRINTER_FLAG3_Y_HOMED": 2,
+    }
+    printer_flags = {
+        "steppersDisabledMask": 1, "legacySimulationRejectedMask": 2,
+        "tempSensorDefectMask": 4,
+        "allSwitchedOffMask": 8, "uiErrorMessageMask": 16,
+        "xHomedMask": 1, "yHomedMask": 2,
     }
     declarations = "\n".join(
-        line for header in ("Motion.h", "Printer.h") for line in read(header).splitlines()
-        if re.match(r"^constexpr int (?:FLAG_|PRINTER_FLAG|FOR_)\w+ = ", line))
+        line for line in read("Motion.h").splitlines()
+        if re.match(r"^constexpr int (?:FLAG_|FOR_)\w+ = ", line))
     assert set(re.findall(r"^constexpr int (\w+) = ", declarations, re.M)) == set(flags)
+    printer = read("Printer.h")
+    printer_private = section(printer, "class Printer {", "\npublic:")
+    mask_declarations = re.findall(r"^    static constexpr int \w+Mask = \d+;", printer_private, re.M)
+    assert len(mask_declarations) == len(printer_flags)
+    assert set(re.findall(r"static constexpr int (\w+) = ", "\n".join(mask_declarations))) == set(printer_flags)
+    assert set(re.findall(r"^\s*(?:static )?constexpr int (\w+Mask) = ", printer, re.M)) == set(printer_flags)
     stub += "\n" + declarations + "\n#include <type_traits>\n"
     stub += "\n".join(f'static_assert({name} == {value} && '
                       f'std::is_same<decltype({name}), const int>::value, "{name}");'
                       for name, value in flags.items()) + "\n"
+    # Evaluate the real private declarations in class scope, not as globals.
+    stub += "\nclass PrinterMaskContract {\n" + "\n".join(mask_declarations) + "\n"
+    stub += "\n".join(f'    static_assert({name} == {value} && '
+                      f'std::is_same<decltype({name}), const int>::value, "{name}");'
+                      for name, value in printer_flags.items()) + "\n};\n"
     main = r'''
 int main() {
     GCodeCommands::reportFirmware();

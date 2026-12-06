@@ -619,7 +619,7 @@ void Printer::setup() {
     maxXYJerk_ = MAX_JERK;
     maxZJerk_ = MAX_ZJERK;
 
-    flag0 = PRINTER_FLAG0_STEPPER_DISABLED;
+    flag0 = steppersDisabledMask;
 
 
     blockAll = 0;
