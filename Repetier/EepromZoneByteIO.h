@@ -1,8 +1,7 @@
 // Bounded foreground EEPROM byte transport. The device starts exactly one
 // programming operation; subsequent readback waits for stable hardware.
 // Never use this from an ISR, with IRQs masked, or from recursive work.
-#ifndef RF_EEPROM_ZONE_BYTE_IO_H
-#define RF_EEPROM_ZONE_BYTE_IO_H
+#pragma once
 #include "EepromZoneLayout.h"
 
 namespace EepromZones {
@@ -51,4 +50,3 @@ public:
     bool entered() const {return entered_;}
 };
 }
-#endif

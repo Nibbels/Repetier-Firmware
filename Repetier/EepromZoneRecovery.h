@@ -2,8 +2,7 @@
 // A caller must first inhibit heaters and movement as appropriate; no live
 // settings are applied here. Only independent invalid blocks count as a
 // multiple-block failure. An interrupted write alone is not proof of damage.
-#ifndef RF_EEPROM_ZONE_RECOVERY_H
-#define RF_EEPROM_ZONE_RECOVERY_H
+#pragma once
 #include "EepromZoneStorage.h"
 
 namespace EepromZones {
@@ -62,4 +61,3 @@ template<class Store> bool commissionBed(Store& store,uint8_t cutoff) {
     return true;
 }
 }
-#endif

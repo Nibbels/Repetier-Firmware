@@ -1,8 +1,7 @@
 // Fixed-width, little-endian settings payload codec. One 29-byte caller
 // buffer, no persistent mirror. Coverage checking catches omitted/overlapping
 // fields in complete block providers; raw metadata is not addressable here.
-#ifndef RF_EEPROM_ZONE_CODEC_H
-#define RF_EEPROM_ZONE_CODEC_H
+#pragma once
 #include "EepromZoneLayout.h"
 #include <string.h>
 
@@ -81,4 +80,3 @@ public:
     bool good() const {return ok_;}
 };
 }
-#endif

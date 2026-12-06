@@ -1,8 +1,7 @@
 // Public physical address/type whitelist for the new schema.
 // Caller includes the resolved BoardConfiguration first. Labels are shared
 // by M205 and M206, but only the exact field starts are accepted.
-#ifndef RF_EEPROM_ZONE_HOST_ACCESS_H
-#define RF_EEPROM_ZONE_HOST_ACCESS_H
+#pragma once
 #include "EepromZonePatch.h"
 #include <math.h>
 namespace EepromZones {
@@ -71,4 +70,3 @@ inline bool calibrationRevocation(const Patch& edit,Patch& revoke) {
     return true;
 }
 }
-#endif

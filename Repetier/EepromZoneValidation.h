@@ -2,8 +2,7 @@
 // before EEPROM commit or publication, never normalize corrupt data in place.
 // Bounds come from the established loader, panel, configured board and
 // representable motion state; they are not a physical retrofit qualification.
-#ifndef RF_EEPROM_ZONE_VALIDATION_H
-#define RF_EEPROM_ZONE_VALIDATION_H
+#pragma once
 #include "Eeprom.h"
 #include "EepromZoneCodec.h"
 #include "EepromZoneStorage.h"
@@ -217,4 +216,3 @@ template<class Store> uint32_t semanticInvalid(Store& store,const Inspection& st
     return mask;
 }
 }
-#endif
