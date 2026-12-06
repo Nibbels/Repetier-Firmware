@@ -523,29 +523,25 @@
 #endif
 #define FAN_CONFLICTS_RESERVED_PIN(pin) ((pin) >= 0 && (FAN_CONFLICTS_FIXED_PIN(pin) || \
     FAN_CONFLICTS_BOARD_PIN(pin) || FAN_CONFLICTS_ALARM_PIN(pin)))
-#if FAN_CONFLICTS_RESERVED_PIN(EXT0_EXTRUDER_COOLER_PIN) || \
-    (NUM_EXTRUDER > 1 && FAN_CONFLICTS_RESERVED_PIN(EXT1_EXTRUDER_COOLER_PIN))
-#error A hotend cooler cannot share a dedicated GPIO with another peripheral.
-#endif
-#if FAN_CONFLICTS_RESERVED_PIN(FAN_BOARD_PIN) || (FAN_BOARD_PIN >= 0 && ( \
-    FAN_BOARD_PIN == FAN_PIN || FAN_BOARD_PIN == HEATER_0_PIN || FAN_BOARD_PIN == HEATER_2_PIN || \
-    (NUM_EXTRUDER > 1 && FAN_BOARD_PIN == HEATER_1_PIN) || FAN_BOARD_PIN == CASE_LIGHT_PIN || \
-    FAN_BOARD_PIN == FET1 || FAN_BOARD_PIN == FET2 || FAN_BOARD_PIN == FET3))
-#error The stepper board fan cannot share a dedicated GPIO with another peripheral.
-#endif
+static_assert(!(FAN_CONFLICTS_RESERVED_PIN(EXT0_EXTRUDER_COOLER_PIN) ||
+                (NUM_EXTRUDER > 1 && FAN_CONFLICTS_RESERVED_PIN(EXT1_EXTRUDER_COOLER_PIN))),
+              "A hotend cooler cannot share a dedicated GPIO with another peripheral");
+static_assert(!(FAN_CONFLICTS_RESERVED_PIN(FAN_BOARD_PIN) || (FAN_BOARD_PIN >= 0 && (
+                  FAN_BOARD_PIN == FAN_PIN || FAN_BOARD_PIN == HEATER_0_PIN || FAN_BOARD_PIN == HEATER_2_PIN ||
+                  (NUM_EXTRUDER > 1 && FAN_BOARD_PIN == HEATER_1_PIN) || FAN_BOARD_PIN == CASE_LIGHT_PIN ||
+                  FAN_BOARD_PIN == FET1 || FAN_BOARD_PIN == FET2 || FAN_BOARD_PIN == FET3))),
+              "The stepper board fan cannot share a dedicated GPIO with another peripheral");
 #undef FAN_CONFLICTS_RESERVED_PIN
 #undef FAN_CONFLICTS_ALARM_PIN
 #undef FAN_CONFLICTS_BOARD_PIN
 #undef FAN_CONFLICTS_FIXED_PIN
 
-#if HOTEND_COOLER_USES_PIN(FAN_PIN) || HOTEND_COOLER_USES_PIN(HEATER_0_PIN) || HOTEND_COOLER_USES_PIN(HEATER_2_PIN) \
-    || (NUM_EXTRUDER > 1 && HOTEND_COOLER_USES_PIN(HEATER_1_PIN))
-#error A hotend cooler must use an output separate from the part fan and active heaters.
-#endif
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && HOTEND_COOLER_USES_PIN(CASE_FAN_PIN)
-#error X45 is assigned to the RF2000 case fan. Use a different output for the hotend cooler.
-#endif
-#if FAN_BOARD_PIN > -1 && HOTEND_COOLER_USES_PIN(FAN_BOARD_PIN)
-#error The hotend cooler and the stepper board fan need separate outputs.
-#endif
+static_assert(!(HOTEND_COOLER_USES_PIN(FAN_PIN) || HOTEND_COOLER_USES_PIN(HEATER_0_PIN) ||
+                HOTEND_COOLER_USES_PIN(HEATER_2_PIN) || (NUM_EXTRUDER > 1 && HOTEND_COOLER_USES_PIN(HEATER_1_PIN))),
+              "A hotend cooler must use an output separate from the part fan and active heaters");
+static_assert(!((MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) &&
+                HOTEND_COOLER_USES_PIN(CASE_FAN_PIN)),
+              "X45 is assigned to the RF2000 case fan. Use a different output for the hotend cooler");
+static_assert(!(FAN_BOARD_PIN >= 0 && HOTEND_COOLER_USES_PIN(FAN_BOARD_PIN)),
+              "The hotend cooler and the stepper board fan need separate outputs");
 
