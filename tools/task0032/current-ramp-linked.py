@@ -193,8 +193,7 @@ def unified_energy_components(img,mod):
     energy trajectories and physical edge/compare timing are still required
     from the actual Timer1 replays; no motion timing claim is made here.
     """
-    from linked_period_hint import run_period
-    import statistics
+    from linked_period_hint import unified_period_details
     retired=('MotionPlanner::prepareStepProfile(', 'StepExecutor::nextStepSpeed(',
              'RampArithmetic::gain(')
     assert not any(n.startswith(retired) for n in img.symbols)
@@ -223,36 +222,12 @@ def unified_energy_components(img,mod):
                     cycles=c.cy,stack=0x21ff-c.minsp))
     assert len(endpoints)==64
     caps=linked_caps(img,mod)
-    # Verify both actual flash tables and their near-Flash addressability.
-    owner,=[n for n in img.symbols if n.startswith('queuedEnergyPeriod(') and img.sizes[n]]
-    high=list(range(8192,65537,256))
-    low=[d for a,b,w in ((512,1024,2),(1024,2048,8),(2048,4096,32),(4096,8193,64)) for d in range(a,b,w)]
-    assert len(high)==225 and len(low)==513
-    tables={}
-    for needle,knots in (('periodQuotientTable',high),('periodQuotientLowTable',low)):
-        table,=[n for n in img.symbols if needle in n and img.sizes[n]]
-        start=img.symbols[table];size=2*len(knots)
-        assert img.sizes[table]==size and 0<=start and start+size<=65536
-        assert img.flash[start:start+size]==b''.join((32000000//d).to_bytes(2,'little') for d in knots)
-        tables[needle]=dict(start=start,bytes=size,knots=len(knots))
-    # Full low domain, all fallback inputs, every retained high knot and
-    # its neighbors, plus deterministic high-domain probes. The full host
-    # exhaustive 65536-denominator check remains a separate required gate.
-    rng=random.Random(0x320025)
-    domains={'fallback':range(512),'low':range(512,8192),
-             'high':sorted({d for k in high for d in (k-1,k,k+1) if 8192<=d<=65535}
-                           | {rng.randrange(8192,65536) for _ in range(128)})}
-    groups={}
-    for name,ds in domains.items():
-        rows=[(d,*run_period(img,img.symbols[owner],d)) for d in ds]
-        groups[name]=dict(cases=len(rows),cycles=dict(min=min(r[1] for r in rows),
-            mean=statistics.mean(r[1] for r in rows),max=max(r[1] for r in rows)),
-            maxStackIncludingEntryPc=max(r[2] for r in rows),rows=rows)
-    assert groups['low']['cases']==7680 and groups['fallback']['cases']==512
+    period=unified_period_details(img)
     print(img.board,len(endpoints),'linked endpoint cases;',len(caps),'quantized caps;',
-          sum(g['cases'] for g in groups.values()),'actual shared period/ABI cases PASS',flush=True)
+          sum(g['cases'] for g in period['groups'].values()),'actual shared period/ABI cases PASS',flush=True)
     return dict(legacyRampRemoved=True,physicalMotionProofRequired=True,quantizedEndpoints=endpoints,
-                quantizedCaps=caps,sharedPeriod=dict(symbol=owner,tables=tables,groups=groups,numericMismatches=0))
+                quantizedCaps=caps,sharedPeriod=period)
+
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
