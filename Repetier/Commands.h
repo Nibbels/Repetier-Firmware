@@ -17,8 +17,7 @@
 
 // Foreground scheduling, wait and reporting interface; individual G-code handlers are declared in GCodeCommands.h.
 
-#ifndef COMMANDS_H
-#define COMMANDS_H
+#pragma once
 
 #include "GCode.h"
 
@@ -41,4 +40,3 @@ public:
     static void emergencyStop();
 }; // Commands
 
-#endif // COMMANDS_H

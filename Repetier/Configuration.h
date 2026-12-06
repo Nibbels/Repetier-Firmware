@@ -16,8 +16,7 @@
 */
 
 
-#ifndef CONFIGURATION_H
-#define CONFIGURATION_H
+#pragma once
 
 // The recovery-linked heater lease and reset watchdog are mandatory.
 // A plain Arduino link without the recovery guard symbol fails closed.
@@ -468,4 +467,3 @@ we use blocks of 2 kByte size for the structure of our EEPROM
 #define CASE_FAN_ON_TEMPERATURE             50                                                  // [°C]
 #define CASE_FAN_OFF_DELAY                  60000                                               // [ms]
 
-#endif // CONFIGURATION_H
