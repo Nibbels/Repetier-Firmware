@@ -416,7 +416,8 @@ void EEPROM::storeScanLift(float lift){persist(Patch::real(Field::F_ZSCAN_START_
 void EEPROM::storeWobblePhase(int8_t phase){persist(Patch::byte(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY,phase));}
 void EEPROM::storeWobbleAmplitude(uint8_t component,int16_t amplitude){if(component<3)persist(Patch::word(at(Field::F_RF_MOD_WOBBLE_FIX_AMPX,2*component),amplitude));}
 bool EEPROM::storeMotorCurrent(uint8_t axis, uint8_t current) {
-    if (axis >= DRV8711_NUM_CHANNELS || !persist(Patch::byte(at(Field::F_RF_MOTOR_CURRENT,axis),current))
+    static_assert(Drv8711::channelCount == 5, "EEPROM motor-current field has five bytes");
+    if (axis >= Drv8711::channelCount || !persist(Patch::byte(at(Field::F_RF_MOTOR_CURRENT,axis),current))
         || Printer::blockAll || Printer::printJob.emergencyLocked())
         return false;
     Drv8711::setConfiguredCurrent(axis, current);

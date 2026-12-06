@@ -30,7 +30,8 @@ def without_comments_and_literals(text):
 def preprocessing():
     names = {"X_AXIS", "Y_AXIS", "Z_AXIS", "E_AXIS", "MENU_MODE_PAUSED",
              "MENU_MODE_PRINTING", "Z_VALUE_MODE_Z_MIN", "Z_VALUE_MODE_LAYER",
-             "heatBedScanDownFastMm", "guardedCalibrationNominalRate"}
+             "fastApproachMm", "fastRetreatMm", "slowRetreatMm",
+             "channelCount", "guardedCalibrationNominalRate"}
     for header in ("Ui.h", "RF.h", "Extruder.h"):
         names.update(re.findall(
             r"^constexpr int ((?:UI_ACTION_|UI_MENU_TYPE_|TEMPERATURE_CONTROLLER_FLAG_)\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;",
@@ -40,6 +41,8 @@ def preprocessing():
     names.update(re.findall(r"^    static constexpr int (\w+Mask) = \d+;", printer_private, re.M))
     aliases, conditionals, stringized = {}, [], []
     retired = {"UI_TEXT_EXTRUDER1_ADD", "UI_TEXT_EXTRUDER1_REMOVED", "HEAT_BED_SCAN_DOWN_FAST_MM",
+               "heatBedScanDownFastMm", "heatBedScanUpFastMm", "heatBedScanDownSlowMm",
+               "DRV8711_NUM_CHANNELS",
                "XYZ_STEPPER_HIGH_DELAY", "XYZ_STEPPER_LOW_DELAY",
                "PRINTER_FLAG0_STEPPER_DISABLED", "PRINTER_FLAG0_LEGACY_SIMULATION_REJECTED", "PRINTER_FLAG0_TEMPSENSOR_DEFECT",
                "PRINTER_FLAG1_ALLSWITCHEDOFF", "PRINTER_FLAG1_UI_ERROR_MESSAGE",

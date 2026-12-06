@@ -26,6 +26,7 @@
 
 #include "CalibrationScan.h"
 #include "Lighting.h"
+#include "Drv8711.h"
 
 // ##########################################################################################
 // ##   RF specific UI Actions
@@ -201,8 +202,6 @@ constexpr int UI_ACTION_RF_MAX_SINGLE = 1600;
 // zMotion.nominalSteps(). Each direct position tracks its own displacement.
 // ZMotion also accounts for scan travel, applied correction and actual pulses.
 
-#define DRV8711_NUM_CHANNELS 5
-
 extern const char ui_text_error[] PROGMEM;
 extern const char ui_text_warning[] PROGMEM;
 extern const char ui_text_set_origin[] PROGMEM;
@@ -301,22 +300,6 @@ void initializeCaseLight();
 } // namespace AccessoryOutputs
 
 extern void queueTask(QueueTask task);
-
-namespace Drv8711 {
-// Zero-based axis indices (X, Y, Z, E0, E1); foreground only.
-uint8_t configuredCurrent(uint8_t axis);
-uint8_t effectiveCurrent(uint8_t axis);
-void setConfiguredCurrent(uint8_t axis, uint8_t level);
-void setExtruderStandby(bool standby);
-// Z always reports the fixed physical mode and cannot be reprogrammed here.
-uint8_t microstepMode(uint8_t axis);
-void setMicrostepMode(uint8_t axis, uint8_t mode);
-}
-
-// adjust/set Microsteps()
-extern unsigned short drv8711ModeValue_2_MicroSteps(uint8_t modeValue);
-
-extern void drv8711Init(void);
 
 extern void cleanupEPositions(void);
 

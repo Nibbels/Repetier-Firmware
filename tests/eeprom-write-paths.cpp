@@ -16,7 +16,7 @@ using PGM_P = const char*;
 struct GCode;
 #include "Eeprom.h"
 #define EEPROM_OFFSET 0
-#define DRV8711_NUM_CHANNELS 5
+#include "Drv8711.h"
 enum { X_AXIS, Y_AXIS, Z_AXIS, E_AXIS };
 enum { UI_ACTION_MICROSTEPS_XY, UI_ACTION_MICROSTEPS_E,
        UI_ACTION_HOMING_FEEDRATE_X, UI_ACTION_HOMING_FEEDRATE_Y, UI_ACTION_HOMING_FEEDRATE_Z,
@@ -67,7 +67,7 @@ namespace Drv8711 {
     uint8_t microstepMode(uint8_t i) { assert(i<5); return modes[i]; }
     void setMicrostepMode(uint8_t i,uint8_t v) { assert(!masked && driveDisabled && panelExcluded && i<5 && i!=Z_AXIS); modes[i]=v; }
 }
-static unsigned short drv8711ModeValue_2_MicroSteps(uint8_t m) { return 1U << std::min<int>(m,8); }
+unsigned short drv8711ModeValue_2_MicroSteps(uint8_t m) { return 1U << std::min<int>(m,8); }
 struct Extruder { uint8_t id; float stepsPerMM; float maxAcceleration; static Extruder* current; static void applyCurrentSettings() { reportJerk(); } };
 std::array<Extruder, NUM_EXTRUDER> extruder{};
 Extruder* Extruder::current=&extruder.at(0);
