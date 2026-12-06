@@ -847,7 +847,7 @@ void Printer::showConfiguration() {
     Com::config(PSTR("HeatedBed:"), 1);
     Com::config(PSTR("Fan:"), true);
     Com::config(PSTR("Fan2:0"));
-    Com::config(PSTR("LCD:"), 0);
+    Com::config(PSTR("LCD:"), 1); // All supported boards have a local display (M117).
     Com::config(PSTR("SoftwarePowerSwitch:"), 0);
     Com::config(PSTR("XHomeDir:"), -1);
     Com::config(PSTR("YHomeDir:"), -1);
@@ -859,7 +859,7 @@ void Printer::showConfiguration() {
 
     Com::config(PSTR("SupportG10G11:"), 0);
     Com::config(PSTR("SupportLocalFilamentchange:"), 0);
-    Com::config(PSTR("CaseLights:"), 0);
+    Com::config(PSTR("CaseLights:"), Lighting::available()); // Same output ownership as M355.
     Com::config(PSTR("EEPROM:"), 1);
     Com::config(PSTR("PrintlineCache:"), MoveQueue::capacity);
     Com::config(PSTR("JerkXY:"), Printer::xyJerkLimit());
@@ -883,7 +883,7 @@ void Printer::showConfiguration() {
     Com::config(PSTR("ZTravelAccel:"), Printer::travelAcceleration(Z_AXIS));
     Com::config(PSTR("PrinterType:Cartesian"));
 
-    Com::config(PSTR("MaxBedTemp:"), HEATED_BED_MAX_TEMP);
+    Com::config(PSTR("MaxBedTemp:"), static_cast<uint32_t>(heatedBedController.maximumTargetC()));
     for (fast8_t i = 0; i < NUM_EXTRUDER; i++) {
         START_EXTRUDER_CONFIG(i)
         Com::printFLN(PSTR("Jerk:"), extruder[i].maxEJerk);
