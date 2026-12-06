@@ -9,7 +9,7 @@ import re
 import networkx as nx
 
 
-def phase_and_rearm(z, prefix, hal, graph, root, ins, cost, markers, complete, names):
+def phase_and_rearm(z, prefix, hal, graph, root, ins, cost, markers):
     """Independently checked counter correlation and OCR0B write prefix.
 
     Keep the unrestricted CFG and all fault paths. A valid private scalar
@@ -74,12 +74,16 @@ def phase_and_rearm(z, prefix, hal, graph, root, ins, cost, markers, complete, n
     dominates_pc(update,store)
     dominates_pc(store,key)
     dominates_pc(key,key+4)
-    dominates_pc(key+8,next(iter(markers["keyScan"])))
+    # Mark admission to the verified key-scan arm, not an optional
+    # out-of-line call to ui_check_keys(). LTO can inline that function
+    # when the last other caller is removed (M3912 raw Play polling).
+    # The pinned HAL span has exactly this key-scan guard. Every entry
+    # into the linked true arm must take its bit-set skip edge.
+    key_entry=key+8
+    dominates_pc(key+4,key_entry)
+    assert all({p[0] for p in graph.predecessors(x)}=={key+4}
+               for x in graph if x[0]==key_entry), (prefix,"alternate key-scan entry")
     assert all(dict(x[4]).get(1)==0 for x in graph if x[0]==frame+4)
-    forbidden=(1<<names.index("heaterFrame")) | (1<<names.index("keyScan"))
-    feasible={m:n for m,n in complete.items() if m&forbidden!=forbidden}
-    assert feasible and len(feasible)<len(complete)
-    peak=max(feasible.values())
 
     # Deadline is to the actual next OCR write, not to the return of
     # this vector. Require the exact linked +64 mod 256 chronology.
@@ -101,10 +105,9 @@ def phase_and_rearm(z, prefix, hal, graph, root, ins, cost, markers, complete, n
         for y in graph.successors(x):
             longest[y]=max(longest.get(y,0),n)
     assert write
-    return dict(counterSramAddress=hex(addr),counterFrameTest=hex(frame+4),
+    return key_entry, dict(counterSramAddress=hex(addr),counterFrameTest=hex(frame+4),
                 counterUpdate=hex(store),counterKeyTest=hex(key+4),
                 sourceSpanSha256=digest,coolerPwmSourceSha256=cooler_digest,
-                phaseRestrictedPeakBodyCycles=peak,
                 excludedEventCombination=["heaterFrame","keyScan"],
                 ocr0bWrite=hex(rearm),bodyThroughOcr0bWriteUpperCycles=max(write),
                 compareSpacingCycles=4096,entryCyclesExcluded=True,
@@ -142,11 +145,11 @@ def event_costs(z, prefix, graph, root, ins, labels, cost, target):
                 markers["heaterFrame"].add(pc)
             if name.startswith("(anonymous namespace)::pingWatchdog()"):
                 markers["compensation"].add(pc)
-            if re.fullmatch(r"UIDisplay::ui_check_keys(?:\(int&\)|\(\) const)(?: \[clone [^\]]+\])*", name):
-                markers["keyScan"].add(pc)
         if op=="sts" and int(a[0],0)==adc[0] and a[1]=="r1":
             markers["adcPublication"].add(pc)
-    assert all(len(sites)==1 for sites in markers.values()), (prefix,markers)
+    assert all(len(markers[k])==1 for k in names if k!="keyScan"), (prefix,markers)
+    key_entry,phase=phase_and_rearm(z,prefix,hal,graph,root,ins,cost,markers)
+    markers["keyScan"].add(key_entry)
     bits={next(iter(markers[k])):1<<i for i,k in enumerate(names)}
     assert len(bits)==len(names)
     # Longest full path for every exactly observed subset. Merging at the
@@ -187,7 +190,10 @@ def event_costs(z, prefix, graph, root, ins, labels, cost, target):
     # carry-in in a finite window. These are source-derived candidate rates,
     # subject to final clock/event-owner review. No rare-fault path discarded.
     spacing=(128,62,32,2)
-    phase=phase_and_rearm(z,prefix,hal,graph,root,ins,cost,markers,complete,names)
+    forbidden=(1<<names.index("heaterFrame")) | (1<<names.index("keyScan"))
+    feasible={m:n for m,n in complete.items() if m&forbidden!=forbidden}
+    assert feasible and len(feasible)<len(complete)
+    phase["phaseRestrictedPeakBodyCycles"]=max(feasible.values())
     return {"phaseAndRearmDiagnostic":phase,"eventSites":{k:hex(next(iter(v))) for k,v in markers.items()},
             "pathClasses":[{"events":[k for i,k in enumerate(names) if m&(1<<i)],
                             "bodyCycles":n} for m,n in sorted(complete.items())],
