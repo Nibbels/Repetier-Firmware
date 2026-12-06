@@ -30,3 +30,7 @@ Exact candidate 6edd5dc6, tested merge fb09dc6ee0aa8ffdbc3325d92277af06a26c748a,
 ## #2059 replay extraction repair
 
 Exact head 74bc612f, test merge 9958e346, canonical #2059 and native #495 failed, supplemental #1015 passed. Canonical failure artifact 16008944709 (SHA256 0668c98e154c69e4942365435dce6d487ff9ad546b8a59cad64420c4c9b66992) identifies the sole failing host test `start-line-motion`: its GPIO helper extraction used removed `isLargeMachine()` as the end anchor. Replace that anchor by `isAxisHomed(`. Compared the old extracted span at integrated #154 and the new extracted span at 74bc612f byte for byte: identical. This is a replay adaptation, not a production or assertion change. All CI gates must rerun.
+
+## #2060 linked layout observer repair
+
+Exact head 6e52e104, test merge a52425d12ecc731b75e7cf1ee72d2aace0e80948. Host replays, four AVR builds, A73, IRQ inventory, queue/direct host tests passed; native #496 and simulation #1016 green. Canonical #2060 failed at tool-motion-linked.py -> foreground_fixture.ui_layout on the new static constexpr menuAutoReturnDelayMs declaration. Artifact 16011070276 SHA256 e12284d3eb232aa2fa1f1fb01e27b393cbf4126e44d2fa957e548459316fa8ea. Explicitly classify only this reviewed constant as non-instance storage; retain unknown-declaration rejection and every existing linked size and member-offset check. No production change. Full exact gates remain mandatory.
