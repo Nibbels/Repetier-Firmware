@@ -12,6 +12,8 @@ import re
 import subprocess
 from tempfile import TemporaryDirectory
 
+from scan_settings_variant import variant_headers
+
 
 def main():
     tests = Path(__file__).resolve().parent
@@ -22,32 +24,36 @@ def main():
     assert fragment.count(marker) == 1
     with TemporaryDirectory(prefix="rfx-probe-cadence-") as directory:
         build = Path(directory)
-        for name, body in (("reference", fragment.replace(marker, "")), ("candidate", fragment)):
-            (build / "probe.inc").write_text(body, encoding="utf-8")
-            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
-                            "-Wall", "-Wextra", "-Werror", "-I", str(build),
-                            "-I", str(firmware), str(tests / "scan-probe-cadence.cpp"),
-                            "-o", str(build / name)], check=True)
         gains = []
         aborts = []
-        for args in itertools.product((65536, 131072), (-7500, 500, 7500),
-                                      (100, 180), (87, 125, 154, 190), (1, 5, 10)):
-            results = [subprocess.run([str(build / name), *map(str, args)], text=True,
-                                      capture_output=True, timeout=10)
-                       for name in ("reference", "candidate")]
-            assert all(r.returncode in (0, 1) for r in results), (args, results)
-            if any(r.returncode for r in results):
-                for r in results:
-                    if r.returncode:
-                        assert "reason=17" in r.stdout, (args, r)
-                # The candidate must never add an age fault.
-                assert not results[1].returncode or results[0].returncode, (args, results)
-                aborts.append((args, tuple(r.returncode for r in results)))
-                continue
-            values = [tuple(int(re.search(key + r"=(\d+)", r.stdout)[1])
-                            for key in ("ms", "release", "moves")) for r in results]
-            assert values[0][1:] == values[1][1:], (args, values)
-            gains.append(values[0][0] - values[1][0])
+        for settle in (100, 180):
+            headers = (firmware if settle == 100 else
+                       variant_headers(firmware, build / "long-settle", slowStepDelayMs=settle))
+            for name, body in (("reference", fragment.replace(marker, "")), ("candidate", fragment)):
+                (build / "probe.inc").write_text(body, encoding="utf-8")
+                subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
+                                "-Wall", "-Wextra", "-Werror", "-I", str(build),
+                                "-I", str(headers), str(tests / "scan-probe-cadence.cpp"),
+                                "-o", str(build / name)], check=True)
+            for slope, idle, duration, quantum in itertools.product(
+                    (65536, 131072), (-7500, 500, 7500), (87, 125, 154, 190), (1, 5, 10)):
+                args = (slope, idle, settle, duration, quantum)
+                results = [subprocess.run([str(build / name), *map(str, args)], text=True,
+                                          capture_output=True, timeout=10)
+                           for name in ("reference", "candidate")]
+                assert all(r.returncode in (0, 1) for r in results), (args, results)
+                if any(r.returncode for r in results):
+                    for r in results:
+                        if r.returncode:
+                            assert "reason=17" in r.stdout, (args, r)
+                    # The candidate must never add an age fault.
+                    assert not results[1].returncode or results[0].returncode, (args, results)
+                    aborts.append((args, tuple(r.returncode for r in results)))
+                    continue
+                values = [tuple(int(re.search(key + r"=(\d+)", r.stdout)[1])
+                                for key in ("ms", "release", "moves")) for r in results]
+                assert values[0][1:] == values[1][1:], (args, values)
+                gains.append(values[0][0] - values[1][0])
         assert gains and min(gains) >= 0 and max(gains) > 0
         print(f"successful pairs={len(gains)} faster={sum(x > 0 for x in gains)} "
               f"equal={sum(x == 0 for x in gains)} gain_ms={min(gains)}..{max(gains)}")

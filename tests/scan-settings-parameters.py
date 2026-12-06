@@ -17,6 +17,7 @@ STUB = r'''
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#include <type_traits>
 #include "PressureMeasurement.h"
 #include "ScanSettings.h"
 #include "BedMesh.h"
@@ -53,6 +54,12 @@ short fastApproachStepsAt(float stepsPerMm);
 
 CHECKS = r'''
 int main() {
+    // All ten fixed policy values must be static, not per-instance fields.
+    static_assert(!std::is_member_object_pointer<decltype(&ScanSettings::slowStepDelayMs)>::value &&
+                  !std::is_member_object_pointer<decltype(&ScanSettings::pressureReadCount)>::value &&
+                  !std::is_member_object_pointer<decltype(&ScanSettings::pressureReadDelayMs)>::value &&
+                  !std::is_member_object_pointer<decltype(&ScanSettings::pressureTolerance)>::value,
+                  "scan policy requires no instance storage");
     const ScanSettings& s = ::Calibration::probeSettings();
     assert(scanStartLiftMm() == 1.0f);
     assert(s.pressureReadCount == 3 && s.pressureReadDelayMs == 15 && s.pressureTolerance == 15);

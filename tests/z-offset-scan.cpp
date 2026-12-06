@@ -43,10 +43,6 @@ ScanSettings scanSettings = [] {
     settings.slowRetreatSteps = 2;
     settings.fastRetreatSteps = 20;
     settings.maxTravelSteps = 600;
-    settings.pressureReadCount = 2;
-    settings.pressureReadDelayMs = 15;
-    settings.pressureTolerance = 15;
-    settings.slowStepDelayMs = 100;
     return settings;
 }();
 uint8_t fixtureLast = 9;
@@ -783,6 +779,7 @@ int main(int argc, char** argv) {
     const bool preloadNegative = !std::strcmp(argv[1],"budget-preload-negative");
     const bool softer = !std::strcmp(argv[1],"budget-soft");
     const bool longSettle = !std::strcmp(argv[1],"budget-long-settle");
+    assert(ScanSettings::slowStepDelayMs == (longSettle ? 180 : 100));
     budgetPhysical = !std::strcmp(argv[1],"budget-physical") || !std::strcmp(argv[1],"budget-physical-reference")
                   || preloadPositive || preloadNegative || softer || longSettle;
     if (softer) budgetSlope=65536;
@@ -797,7 +794,6 @@ int main(int argc, char** argv) {
         scanSettings.slowRetreatSteps=5;
         scanSettings.fastRetreatSteps=256;
         scanSettings.maxTravelSteps=7680;
-        if (longSettle) scanSettings.slowStepDelayMs=180;
     }
     const bool synchronized = !std::strcmp(argv[1], "timing-sync") || budgetPhysical;
     const bool retry = !std::strcmp(argv[1], "retry");

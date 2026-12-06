@@ -187,17 +187,15 @@ int main(int argc, char** argv) {
     const int slope2 = profile ? std::atoi(argv[4]) : 131072;
     polarity = profile ? std::atoi(argv[5]) : -1;
     const int offset = profile ? std::atoi(argv[6]) : 0;
+    // Profile sweeps select a separately compiled policy variant, never mutate it.
     const int settle = profile ? std::atoi(argv[7]) : 100;
+    assert(settle == ScanSettings::slowStepDelayMs);
     const bool mesh = std::atoi(argv[driftExperiment ? 4 : 1]) == 1;
     const int contact = mesh ? 10 : 33, release = mesh ? 5 : 30;
     settings.fastApproachSteps = -25;
     settings.slowRetreatSteps = 5;
     settings.fastRetreatSteps = retreatSteps;
     settings.maxTravelSteps = profile ? (retreatSteps == 256 ? 1024 : 1664) : 7680;
-    settings.slowStepDelayMs = settle;
-    settings.pressureReadCount = 3;
-    settings.pressureReadDelayMs = 15;
-    settings.pressureTolerance = 15;
     readyAt = HAL::now;
     Printer::strainGauge.begin(HAL::now);
     Calibration::scanProbe.reset();

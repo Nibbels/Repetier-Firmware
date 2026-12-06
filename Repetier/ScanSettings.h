@@ -18,7 +18,7 @@ struct ScanSettings {
     short fastRetreatSteps = 0;
     short slowRetreatSteps = 0;
     uint16_t maxTravelSteps = 0;
-    // Fixed scan policy: no per-instance storage for these six values.
+    // Fixed scan policy: no per-instance storage.
     static constexpr unsigned short fastStepDelayMs = 1;
     static constexpr unsigned short idleDelayMs = 250;
     static constexpr unsigned short contactPressureDelta = 10;
@@ -26,10 +26,10 @@ struct ScanSettings {
     static constexpr short idlePressureMin = -7500;
     static constexpr short idlePressureMax = 7500;
 
-    unsigned short slowStepDelayMs = 100;
+    static constexpr unsigned short slowStepDelayMs = 100;
     // Digit Homing also uses these before any scan refreshes the geometry.
-    char pressureReadCount = 3;
-    unsigned short pressureReadDelayMs = 15;
-    short pressureTolerance = 15;
+    static constexpr char pressureReadCount = 3;
+    static constexpr unsigned short pressureReadDelayMs = 15;
+    static constexpr short pressureTolerance = 15;
 };
 

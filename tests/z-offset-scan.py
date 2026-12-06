@@ -5,6 +5,8 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
+from scan_settings_variant import variant_headers
+
 
 def main():
     tests = Path(__file__).resolve().parent
@@ -86,7 +88,7 @@ def main():
             "-I", str(build), "-I", str(firmware), str(tests / "z-offset-scan.cpp"), "-o",
         ]
         subprocess.run([*compile_replay, str(executable)], check=True)
-        for scenario in (
+        scenarios = (
             "eeprom-admission", "gcode-admission", "scan-point-invalid-x", "scan-point-invalid-y",
             "scan-point-valid", "budget-math",
             "budget-preload-positive", "budget-preload-negative", "budget-ceiling", "budget-ceiling-negative", "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "tiny-mesh", "cancel-during-home",
@@ -94,7 +96,8 @@ def main():
             "thermal-save", "slot-off", "unchanged", "zero-learning", "cancel-final", "stop-final", "motor-off-final", "save-failed",
             "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior",
             "drift-relaxes", "drift-timeout", "drift-cancel", "drift-raw-spike", "clearance-overload",
-        ):
+        )
+        for scenario in scenarios:
             subprocess.run([str(executable), scenario], check=True, timeout=10)
         print('ZOS: stored shape survives cancel and lost homing; verified save once after final retreat, unchanged and Off write zero; emergency suppresses success.')
         print("Switch reference: nonzero old ledgers, six rejected post-home faults, homing refusal, exact counted first lift.")
@@ -115,9 +118,27 @@ def main():
         # The beta retains one actual implementation. Keep representative
         # stiffness, settling and acquisition cases with their physical and
         # freshness assertions, rather than a speed comparison to dead code.
-        for scenario in ("timing-free", "timing-sync", "budget-physical",
-                         "budget-soft", "budget-long-settle"):
+        physical_cases = ("timing-free", "timing-sync", "budget-physical", "budget-soft")
+        for scenario in physical_cases:
             subprocess.run([str(executable), scenario], check=True, timeout=10)
+
+        # Preserve the former two-reading integration policy as an explicit
+        # alternative, including all its old safety/physical assertions.
+        alternate = variant_headers(firmware, build / "two-readings", pressureReadCount=2)
+        variant_compile = [str(alternate) if arg == str(firmware) else arg
+                           for arg in compile_replay]
+        subprocess.run([*variant_compile, str(executable)], check=True)
+        for scenario in (*scenarios, *physical_cases):
+            subprocess.run([str(executable), scenario], check=True, timeout=10)
+
+        # Preserve the old 180-ms settling stress case, with its original
+        # two-reading policy. All production runs above use the real header.
+        alternate = variant_headers(firmware, build / "long-settle",
+                                    pressureReadCount=2, slowStepDelayMs=180)
+        variant_compile = [str(alternate) if arg == str(firmware) else arg
+                           for arg in compile_replay]
+        subprocess.run([*variant_compile, str(executable)], check=True)
+        subprocess.run([str(executable), "budget-long-settle"], check=True, timeout=10)
 
 
 if __name__ == "__main__":
