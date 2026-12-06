@@ -1,5 +1,4 @@
-#ifndef EXTRUDER_ENABLE_PINS_H
-#define EXTRUDER_ENABLE_PINS_H
+#pragma once
 
 #include <stdint.h>
 #include "FastIO.h"
@@ -37,4 +36,3 @@ inline void write(uint8_t id, bool enabled) {
 #endif
 }
 }
-#endif

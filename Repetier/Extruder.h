@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef EXTRUDER_H
-#define EXTRUDER_H
+#pragma once
 
 #include "HAL.h"
 #include "ExtruderEnablePins.h"
@@ -355,4 +354,3 @@ namespace ThermalEmergency {
     void requestDiagnosticReplay();
 }
 
-#endif // EXTRUDER_H

@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef GCODE_INPUT_H
-#define GCODE_INPUT_H
+#pragma once
 
 #include "GCode.h"
 struct ResendEnvelope;
@@ -47,4 +46,3 @@ private:
     static void reportCorruptCommand(GCode& command);
 };
 
-#endif
