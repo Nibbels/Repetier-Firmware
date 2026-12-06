@@ -1,6 +1,6 @@
 #pragma once
 
-#include <stdint.h>
+#include "GCodeFields.h"
 
 namespace BinaryFrame {
 constexpr uint8_t textCapacity = 80; // V2 length byte plus payload
@@ -34,19 +34,19 @@ inline bool validChecksum(const uint8_t* buffer, uint8_t length) {
 // can be consumed and rejected without admitting a partial command.
 inline uint8_t size(const uint8_t* bytes) {
     const uint16_t fields = uint16_t(bytes[0]) | (uint16_t(bytes[1]) << 8);
-    const bool v2 = fields & 0x1000;
+    const bool v2 = fields & GCodeFields::version2;
     uint8_t count = 4; // first flag word and Fletcher checksum
-    if (fields & 1) count += 2; // N
-    if (fields & 2) count += v2 ? 2 : 1; // M
-    if (fields & 4) count += v2 ? 2 : 1; // G
-    if (fields & 8) count += 4; // X
-    if (fields & 16) count += 4; // Y
-    if (fields & 32) count += 4; // Z
-    if (fields & 64) count += 4; // E
-    if (fields & 256) count += 4; // F
-    if (fields & 512) ++count; // T
-    if (fields & 1024) count += 4; // S
-    if (fields & 2048) count += 4; // P
+    if (fields & GCodeFields::NField) count += 2; // N
+    if (fields & GCodeFields::MField) count += v2 ? 2 : 1; // M
+    if (fields & GCodeFields::GField) count += v2 ? 2 : 1; // G
+    if (fields & GCodeFields::XField) count += 4; // X
+    if (fields & GCodeFields::YField) count += 4; // Y
+    if (fields & GCodeFields::ZField) count += 4; // Z
+    if (fields & GCodeFields::EField) count += 4; // E
+    if (fields & GCodeFields::FField) count += 4; // F
+    if (fields & GCodeFields::TField) ++count; // T
+    if (fields & GCodeFields::SField) count += 4; // S
+    if (fields & GCodeFields::PField) count += 4; // P
     if (v2) {
         count += 2;
         uint16_t extended = uint16_t(bytes[2]) | (uint16_t(bytes[3]) << 8);
@@ -55,7 +55,7 @@ inline uint8_t size(const uint8_t* bytes) {
             extended &= extended - 1; // one float per set bit
         }
     }
-    if (fields & 0x8000) {
+    if (fields & GCodeFields::textField) {
         if (!v2) return count + 16;
         count += bytes[4] < textCapacity ? bytes[4] + 1 : textCapacity;
     }

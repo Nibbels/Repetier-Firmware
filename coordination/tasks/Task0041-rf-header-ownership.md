@@ -14,3 +14,7 @@
 - BedMesh.h owns its existing selection/bounds/compensation API. AccessoryOutputs.h, MotionSafety.h and PressureFeatures.h declare the actual independent services. Keep the six RF.cpp integration entry points in RF.h, with only QueueTask.h as a dependency. No new catch-all facade.
 - Repetier.h retains the existing shared firmware umbrella; Printer.h now names its actual scan/mesh dependencies. No production function bodies changed. The DMS service declaration uses uint32_t, the exact existing millis_t underlying type.
 - Historical G-code comments removed; current dispatch remains authoritative. Replay extraction paths changed, no behavioral oracle/expected value weakened. Z-offset fixture uses the real default argument instead of redeclaring it. No hardware experiments.
+
+## Task0032 integration repair
+
+Exact canonical #2080 ([artifact 16012369886](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47711194542)), tested merge `310fb63abdcfc9889bbcfbb1a1efafda6063d37d`, ZIP SHA256 `b4c9efeda05285affb28b4befc708233ba07c41df01a21962e2ea3518fd5d0a1`: all four AVR builds, two host fixture failures. The EEPROM fixture declared its own Point type, now ambiguous with real ZOffsetScanPoint; use the actual type. Thermal replay had a static stub for a now-visible external scan-service declaration; use external linkage, same body. Reconcile all shared hunks with #157/#162/#161 on `226f706f273b7eb143c624908403f86a02a2714a` without changing menu count, masks or values. No test assertions removed. Fresh exact CI required; no release or hardware claim.

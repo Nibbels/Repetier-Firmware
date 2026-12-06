@@ -430,7 +430,7 @@ static struct {
 } uid;
 static void recalculateZCompensation() {++ordinaryServices;}
 static void loopFeatures() {++ordinaryServices;}
-static void handleScanWorkTasks(bool) {++ordinaryServices;}
+void handleScanWorkTasks(bool) {++ordinaryServices;}
 namespace Lighting { void serviceAlarm(uint32_t) {} }
 #include "scheduler.inc"
 #include "temperature-report.inc"

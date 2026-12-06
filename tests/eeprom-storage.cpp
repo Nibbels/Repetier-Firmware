@@ -112,7 +112,7 @@ Controller* tempController[NUM_TEMPERATURE_LOOPS] = {&extruder[0].tempControl,
     &extruder[1].tempControl,
 #endif
     &heatedBedController};
-struct Point {uint8_t x,y;}; Point point{}; float lift=ScanSettings::defaultLiftMm; void restoreZOffsetScanPoint(Point p){point=p;} Point zOffsetScanPoint(){return point;} float scanStartLiftMm(){return lift;} void setScanStartLiftMm(float v){lift=v;}
+ZOffsetScanPoint point{}; float lift=ScanSettings::defaultLiftMm; void restoreZOffsetScanPoint(ZOffsetScanPoint p){point=p;} ZOffsetScanPoint zOffsetScanPoint(){return point;} float scanStartLiftMm(){return lift;} void setScanStartLiftMm(float v){lift=v;}
 namespace Drv8711 {
     uint8_t modes[5]={0,0,4,0,0}, currents[5]{};
     uint8_t microstepMode(uint8_t i){return modes[i];}
