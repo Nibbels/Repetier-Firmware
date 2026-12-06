@@ -27,6 +27,7 @@ from linked_motion import Image,CPU
 import printline_layout as pl
 
 SHAS={"MotionNumericDomain.h":"ea4b21654366260b3d219038374c3a4d611896fea5f914419771f02bbe8098c8",
+      "MotionPlanner.cpp":"9e2868d81964450f1eea6b4096afefd4d3cf63b23ed75a66c52d6947eaa18df8",
       "HAL.cpp":"333f22618572bb95a9e5ab85e5b00993319671d9cf8e9a2ba0e14a867aa56047",
       "ExactEnergyRoot.h":"3792fb0aff06f63988b73fcaa48977f72e117e8e536e59a7d807903230eca1e0"}
 BASELINE='d15be417fe098cf3af739abcb4bed963478029b9'
@@ -197,7 +198,7 @@ def link_image(elf,compiler):
     assert img.sizes["benchSettings"]==28
     return img,dict(elfSha256=hashlib.sha256(elf.read_bytes()).hexdigest(),
                     elfBytes=elf.stat().st_size,
-                    codeBytes=sum(n for name,n in img.sizes.items() if img.symbols[name]<0x40000))
+                    sectionSizes=subprocess.check_output([str(binpath/"avr-size"),"-A",str(elf)],text=True))
 
 def execute(img,j):
     c=CPU(img)
@@ -230,11 +231,15 @@ def main():
     with zipfile.ZipFile(a.source_archive) as z:
         fw=a.out/"source"
         fw.mkdir(exist_ok=True)
-        for name in (*SHAS,"MotionPlanner.cpp"):
+        for name in SHAS:
             raw=z.read("RF2000/build/sketch/"+name)
-            if name in SHAS: assert hashlib.sha256(raw).hexdigest()==SHAS[name]
-            assert raw==(ROOT/"Repetier"/name).read_bytes(),name
-            (fw/name).write_bytes(raw)
+            assert hashlib.sha256(raw).hexdigest()==SHAS[name]
+            # Arduino sketch copy adds exactly one path-specific line marker.
+            marker=('#line 1 "/home/runner/work/Repetier-Firmware/Repetier-Firmware/Repetier/'+name+'"\n').encode()
+            assert raw.startswith(marker),name
+            original=raw[len(marker):]
+            assert original==(ROOT/"Repetier"/name).read_bytes(),name
+            (fw/name).write_bytes(original)
     host=build("reference",fw,a.out,"g++",False)
     subprocess.run([str(host)],check=True)
     version=subprocess.check_output([a.avr_gxx,"--version"],text=True)

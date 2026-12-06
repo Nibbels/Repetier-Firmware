@@ -18,3 +18,5 @@ M3912 and host qualification proof: https://github.com/Nibbels/Repetier-Firmware
 Main 91957a22 (#142) actual push #2034/#470/#990 and refreshed M3912 8bf2566a #2035/#471/#991 are the active integration owner's lanes. No writes to those refs in this diagnostic.
 
 Diagnostic #1 (47660650587) downloaded and verified the pinned ZIP and reached RF1000 measurement initialization. The substring symbol lookup found both the exact callable symbol and its ::__c flash-string label; switch to exact name and verify code membership. No actual G1 result yet; no weakened assertion.
+
+Diagnostic #3 (47665243008) passed the actual-image preparation capture and AVR toolchain installation, but stopped before the comparison on the extra Arduino #line marker. Retain the exact archived SHA256 for all four sources; require precisely the generated first line and byte identity of the remaining checked-out source. No candidate result yet.
