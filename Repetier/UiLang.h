@@ -144,7 +144,7 @@
 #define UI_TEXT_PRINTER_READY "Printer ready."
 #define UI_TEXT_DO_HEAT_BED_SCAN "Scan Bed Mesh"
 #define UI_TEXT_DO_MHIER_BED_SCAN "Z-Offset-Scan"
-#define UI_TEXT_HEAT_BED_SCAN "Heat Bed Scan"
+#define UI_TEXT_HEAT_BED_SCAN "Bed Mesh Scan"
 #define UI_TEXT_OUTPUT_OBJECT "Output Object"
 #define UI_TEXT_PAUSE "Pause"
 #define UI_TEXT_HOME "Home"
@@ -209,15 +209,15 @@
 #define UI_TEXT_FLOW_MENU "Digit Flow CMP"
 #define UI_TEXT_FLOW_MIN "Digit Min:%CU"
 #define UI_TEXT_FLOW_MAX "Digit Max:%CO"
-#define UI_TEXT_FLOW_DF "dFlow:   :%CF%%%"
-#define UI_TEXT_FLOW_DV "dFeed:   :%CE%%%"
+#define UI_TEXT_FLOW_DF "dFlow: %CF%%%"
+#define UI_TEXT_FLOW_DV "dFeed: %CE%%%"
 
-#define UI_TEXT_MICRO_STEPS_XY "MicroStepXY:%Xx"
-#define UI_TEXT_MICRO_STEPS_E "MicroStepsE:%XE"
+#define UI_TEXT_MICRO_STEPS_XY "MicrostepsXY:%Xx"
+#define UI_TEXT_MICRO_STEPS_E "Microsteps E:%XE"
 
 
-#define UI_ACTION_TEXT_YES "%mYJa"
-#define UI_ACTION_TEXT_NO "%mNNein"
+#define UI_ACTION_TEXT_YES "%mYYes"
+#define UI_ACTION_TEXT_NO "%mNNo"
 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     #define UI_TEXT_PREHEAT_PROFILES "Preheat profiles"

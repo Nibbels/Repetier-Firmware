@@ -43,7 +43,7 @@ def main():
     rom = re.search(r"#if MOTHERBOARD == DEVICE_TYPE_RF1000[^\n]*\n((?:#define CHAR_\w+[^\n]*\n)+)", read("UiLang.h"))[1] + "#else\n" + re.search(r"#else // RF2000 family LCD character ROM\n((?:#define CHAR_\w+[^\n]*\n)+)", read("UiLang.h"))[1]
     # Keep the actual source condition rather than assigning UI_COLS directly.
     macros += "\n" + re.search(r"^constexpr millis_t menuAutoReturnDelayMs[^\n]+", ui, re.M)[0] + "\n" + geometry + "\n#if MOTHERBOARD == DEVICE_TYPE_RF1000\n" + rom + "#endif\n"
-    macros += "\n" + section(header, "#if UI_COLS == 16", "\n#include \"UiLang.h\"") + "\n"
+    macros += "\n" + section(header, "#if UI_COLS == 16", "\n#define UI_STATUS(status)") + "\n"
     macros += "\n" + re.search(r"^constexpr int32_t maxManualZOffsetMicrometers[^\n]+", read("RF.h"), re.M)[0] + "\n"
     # Exactly two tune actions, shared menu mapped to the selected heater in settings.
     pid_menu = next(line for line in menu.splitlines() if line.startswith("#define UI_MENU_PID_CHOOSE "))

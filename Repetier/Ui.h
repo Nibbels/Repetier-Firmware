@@ -382,14 +382,11 @@ extern UIDisplay uid;
 #define UI_LINE_OFFSETS \
     { 0, 0x40, 0x10, 0x50 } // 4x16
 #elif UI_COLS == 20
-//#define UI_LINE_OFFSETS {0,0x20,0x40,0x60} // 4x20 with KS0073
 #define UI_LINE_OFFSETS \
     { 0, 0x40, 0x14, 0x54 } // 4x20 with HD44780
 #else
 #error Unknown combination of rows/columns - define UI_LINE_OFFSETS manually.
 #endif // UI_COLS==16
-
-#include "UiLang.h"
 
 #define UI_STATUS(status) uid.setStatusP(PSTR(status));
 #define UI_STATUS_UPD(status) \
