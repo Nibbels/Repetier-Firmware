@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef CONSTANTS_H
-#define CONSTANTS_H
+#pragma once
 
 #define REPETIER_VERSION "1.45.03"
 #define UI_VERSION_STRING "V " REPETIER_VERSION
@@ -42,4 +41,3 @@ constexpr unsigned fixedZMicrosteps = 16;
 // The actual planner, travel limits and guarded executor still own admission.
 constexpr unsigned guardedCalibrationNominalRate = 5000;
 
-#endif // CONSTANTS_H

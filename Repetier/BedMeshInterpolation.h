@@ -1,6 +1,5 @@
 // Private implementation fragment; included only by BedMesh.cpp.
-#ifndef BED_MESH_INTERPOLATION_H
-#define BED_MESH_INTERPOLATION_H
+#pragma once
 
 namespace {
 struct MeshSpan {
@@ -67,4 +66,3 @@ long WorkingBedMesh::depthAt(long x, long y) const {
     return row.depth(front, back);
 }
 
-#endif // BED_MESH_INTERPOLATION_H

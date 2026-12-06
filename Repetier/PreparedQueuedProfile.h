@@ -1,5 +1,4 @@
-#ifndef RF_PREPARED_QUEUED_PROFILE_H
-#define RF_PREPARED_QUEUED_PROFILE_H
+#pragma once
 
 #include "PreparedDirectProfile.h"
 
@@ -122,4 +121,3 @@ inline uint32_t reductionRestFloor(uint16_t nominalMaximum,uint16_t intervalScal
 }
 } // namespace PreparedQueuedProfile
 
-#endif

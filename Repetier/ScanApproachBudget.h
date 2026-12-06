@@ -1,5 +1,4 @@
-#ifndef SCAN_APPROACH_BUDGET_H
-#define SCAN_APPROACH_BUDGET_H
+#pragma once
 #include <stdint.h>
 
 namespace Calibration {
@@ -51,4 +50,3 @@ inline int32_t coarseReleaseStep(float stepsPerMm, int16_t digits, int16_t idle)
 }
 
 } // namespace Calibration
-#endif

@@ -86,19 +86,20 @@ UNIT = 1 << 23
 # geometry admission and planner limits still apply). No ordinary G1,
 # queued executor or E publication change. Recompute linked costs.
 # These changes preserve only the arrival lemma.
+# Header-guard-only migration: unchanged source bodies; use fresh linked costs.
 PINS = {
     'Repetier/Printer.cpp': '4db3d3f061f950667fd93da2a51652e506db46cbd424b72aa117e85c3f779c81',
     'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
-    'Repetier/Motion.h': '183f4798e705b1bd86efe8e160c4fd691e8e175fead4d80bb485867cfacaf14b',
-    'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
+    'Repetier/Motion.h': '796e26e3a29025b79780ea8d685e81be84da0e16e0a74401441cb07ddf55d26f',
+    'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
     'Repetier/Motion.cpp': '21169f3efe9742668bf5075cf3ddad6ff6120fcce42563cd4965f3089a44b128',
     'Repetier/MotionPlanner.cpp': '5be08aaf4169802a942b599c3d315140c92219d6798ff83b1ef16b8b0b9cb230',
-    'Repetier/MotionNumericDomain.h': '165b1adeb1b1e5902378d290aa076aee884a6a9f11acd421d363db4d88acd774',
-    'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
+    'Repetier/MotionNumericDomain.h': '60b7916593f4d1910a121be63c3d2c08675f94c4e58d10877fd4ca955d69390f',
+    'Repetier/MoveQueue.h': '48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',
     'Repetier/StepExecutor.cpp': '679db2437f9761e7eb5e01e2f511ce5b0cf394d4f272e9a4176ab0f016762499',
-    'Repetier/StepExecutor.h': '70ba2017bd8f1e32feda3204c55849c130fa4fc22fa8b3f0be4ae305c2feb302',
-    'Repetier/PreparedQueuedProfile.h': '99f2f917c29922d2b922fd2d2fefff5199cbc868d3baaf3545b25b29dde98f0b',
-    'Repetier/ExtrusionCompensation.h': '6c4eca6eb0c8350ed7065e5ee14661c1dac0c8062671cdcea632ebfc9b40f11c',
+    'Repetier/StepExecutor.h': '6b65563f359af8510faf2c824507bb28be7e3b5a56a29de6e190edd567d26e7a',
+    'Repetier/PreparedQueuedProfile.h': '58799f60a4c5dda12936f6c420aee788101e555b8853db916576435730730b62',
+    'Repetier/ExtrusionCompensation.h': 'dd380609e8b861922c4bd972582a1503c5f72cde3613ebbcf05442e9d3f1307b',
 }
 
 

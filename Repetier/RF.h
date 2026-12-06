@@ -17,8 +17,7 @@
 
 // RF-specific integration declarations, panel action IDs and accessory interfaces; not the owner of all RF services.
 
-#ifndef RF_H
-#define RF_H
+#pragma once
 
 #include "HAL.h"
 #include "GCode.h"
@@ -333,5 +332,4 @@ extern void showMyPage(const void* line1, const void* line2 = NULL, const void* 
 
 enum class StopReason : char { ZMin = 1, ZBlock = 2 };
 void doEmergencyStop(StopReason reason);
-#endif // RF_H
 

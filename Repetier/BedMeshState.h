@@ -1,6 +1,5 @@
 // Private implementation of the single working bed mesh.
-#ifndef BED_MESH_STATE_H
-#define BED_MESH_STATE_H
+#pragma once
 
 namespace {
 
@@ -67,4 +66,3 @@ private:
 
 } // namespace
 
-#endif // BED_MESH_STATE_H

@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef PINS_H
-#define PINS_H
+#pragma once
 
 #if !defined(__AVR_ATmega2560__)
 #error Select Arduino Mega with ATmega2560 for the RFx000 boards.
@@ -550,5 +549,3 @@
 #error The hotend cooler and the stepper board fan need separate outputs.
 #endif
 
-#endif
-// PINS_H

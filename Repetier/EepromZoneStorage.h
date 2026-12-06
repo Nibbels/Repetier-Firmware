@@ -4,8 +4,7 @@
 // finish or allow read() to wait until the programmed byte is stable.
 // One non-reentrant foreground owner; provider data must stay immutable
 // for the transaction. Real AVR service/yield integration is a separate gate.
-#ifndef RF_EEPROM_ZONE_STORAGE_H
-#define RF_EEPROM_ZONE_STORAGE_H
+#pragma once
 #include "EepromZoneLayout.h"
 #include "EepromZoneIntegrity.h"
 
@@ -317,4 +316,3 @@ public:
     }
 };
 }
-#endif

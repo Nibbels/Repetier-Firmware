@@ -1,5 +1,4 @@
-#ifndef EXTERNAL_EEPROM_H
-#define EXTERNAL_EEPROM_H
+#pragma once
 
 namespace ExternalEeprom {
 
@@ -11,4 +10,3 @@ unsigned short readWord(int device, unsigned int address);
 
 } // namespace ExternalEeprom
 
-#endif

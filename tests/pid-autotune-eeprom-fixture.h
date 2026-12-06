@@ -1,3 +1,5 @@
+#pragma once
+
 // Compiled into the existing thermal replay. The actual UI confirmation,
 // status buffer, thermal block codec and runtime save/load owners are
 // extracted from firmware by temperature-control-replay.py.

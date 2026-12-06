@@ -1,5 +1,4 @@
-#ifndef Z_OFFSET_H
-#define Z_OFFSET_H
+#pragma once
 
 #include <stdint.h>
 
@@ -82,4 +81,3 @@ private:
     int32_t effectiveSteps_ = 0;
 };
 
-#endif // Z_OFFSET_H

@@ -1,5 +1,4 @@
-#ifndef SCAN_PROBE_H
-#define SCAN_PROBE_H
+#pragma once
 
 #include "CalibrationScan.h"
 #include "PressureMeasurement.h"
@@ -151,4 +150,3 @@ extern ScanProbe scanProbe;
 
 } // namespace Calibration
 
-#endif

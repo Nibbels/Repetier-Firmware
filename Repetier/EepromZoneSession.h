@@ -1,8 +1,7 @@
 // Checked, non-reentrant settings transactions over an arbitrary backend.
 // A caller owns hardware admission and publishing; this layer never applies
 // a corrupt/partial payload and never touches old EEPROM addresses.
-#ifndef RF_EEPROM_ZONE_SESSION_H
-#define RF_EEPROM_ZONE_SESSION_H
+#pragma once
 #include "EepromZoneByteIO.h"
 #include "EepromZoneRecovery.h"
 #include "EepromZoneValidation.h"
@@ -222,4 +221,3 @@ public:
     }
 };
 }
-#endif

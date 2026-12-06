@@ -1,5 +1,4 @@
-#ifndef BED_COMPENSATION_H
-#define BED_COMPENSATION_H
+#pragma once
 
 #include <stdint.h>
 
@@ -93,4 +92,3 @@ inline int32_t digitZSteps(float digits, float stepsPerMm) {
 }
 } // namespace BedCompensation
 
-#endif // BED_COMPENSATION_H

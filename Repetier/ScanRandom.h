@@ -1,5 +1,4 @@
-#ifndef SCAN_RANDOM_H
-#define SCAN_RANDOM_H
+#pragma once
 
 #include <stdint.h>
 #include <float.h>
@@ -112,4 +111,3 @@ Neighborhood nearSupport(uint8_t sample, uint8_t requested, uint8_t last,
 }
 }
 
-#endif

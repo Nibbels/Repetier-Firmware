@@ -1,5 +1,4 @@
-#ifndef MOVE_QUEUE_H
-#define MOVE_QUEUE_H
+#pragma once
 
 #include "Printer.h"
 
@@ -103,4 +102,3 @@ inline void PrintLine::discardQueuedMoves() {
 
 inline void PrintLine::queueTask(QueueTask task) { queue.publishTask(task); }
 
-#endif

@@ -1,5 +1,4 @@
-#ifndef CASE_FAN_H
-#define CASE_FAN_H
+#pragma once
 
 #include <stdint.h>
 
@@ -17,4 +16,3 @@ void service();
 
 }
 
-#endif

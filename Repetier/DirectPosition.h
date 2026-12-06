@@ -1,5 +1,4 @@
-#ifndef DIRECT_POSITION_H
-#define DIRECT_POSITION_H
+#pragma once
 
 #include <stdint.h>
 
@@ -31,4 +30,3 @@ private:
     volatile int32_t target_ = 0;
 };
 
-#endif // DIRECT_POSITION_H

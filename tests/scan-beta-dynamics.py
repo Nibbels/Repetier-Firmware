@@ -31,7 +31,8 @@ SOURCE_INPUTS = (
     "tests/scan-dynamic-plant.h", "tests/scan-dynamic-plant.cpp",
     "tests/scan-beta-dynamics.cpp", "tests/scan-beta-dynamics.py",
 )
-PLANT_SHA256 = "a7f8d27d9d9dec4df876abeb8687dd9771c15be58cf7cb2ba92bc345765c1827"
+# Header-guard-only migration: model implementation and independent truth unchanged.
+PLANT_SHA256 = "5a25ab67a59a76df2bc2eab76eafd3a7d6bed09eaf27a277f12a73a539150314"
 TRUTH_UM = -499.609375
 STEP_UM = 1000 / 1280
 CLOCK_WRAP = 2 ** 32 - 201

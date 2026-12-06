@@ -1,5 +1,4 @@
-#ifndef STRAIN_GAUGE_H
-#define STRAIN_GAUGE_H
+#pragma once
 
 #include <stdint.h>
 #include "TwiTransfer.h"
@@ -70,4 +69,3 @@ private:
     bool triggered_ = false;
 };
 
-#endif

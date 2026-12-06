@@ -1,5 +1,4 @@
-#ifndef SCAN_SETTINGS_H
-#define SCAN_SETTINGS_H
+#pragma once
 
 #include <stdint.h>
 
@@ -32,4 +31,3 @@ struct ScanSettings {
     short pressureTolerance = 15;
 };
 
-#endif

@@ -1,5 +1,4 @@
-#ifndef TWI_TRANSFER_H
-#define TWI_TRANSFER_H
+#pragma once
 
 #include <stdint.h>
 
@@ -40,4 +39,3 @@ private:
     State state_ = State::Error;
 };
 
-#endif

@@ -1,5 +1,4 @@
-#ifndef RF_TASK0032_COMPARE_PHASE_CLOCK_H
-#define RF_TASK0032_COMPARE_PHASE_CLOCK_H
+#pragma once
 
 #include <stdint.h>
 
@@ -89,4 +88,3 @@ private:
     bool skipCompare_ = false;
 };
 
-#endif

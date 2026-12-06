@@ -1,3 +1,5 @@
+#pragma once
+
 // Host LCD pins, clock and observed controller transfers.
 using millis_t = uint32_t;
 enum { UI_DISPLAY_D4_PIN,UI_DISPLAY_D5_PIN,UI_DISPLAY_D6_PIN,UI_DISPLAY_D7_PIN,UI_DISPLAY_RS_PIN,UI_DISPLAY_ENABLE_PIN };

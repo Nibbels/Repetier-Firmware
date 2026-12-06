@@ -1,5 +1,4 @@
-#ifndef DIGIT_COMPENSATION_H
-#define DIGIT_COMPENSATION_H
+#pragma once
 
 #include <stdint.h>
 
@@ -153,4 +152,3 @@ private:
     volatile uint16_t intervalScale_ = 0;
 };
 
-#endif

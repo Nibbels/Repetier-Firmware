@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef RF1000_H
-#define RF1000_H
+#pragma once
 
 // this file contains all definitions which are specific to the RF1000 hardware
 #define UI_PRINTER_NAME "RF1000"
@@ -312,4 +311,3 @@ if you are printing many very short segments at high speed.*/
 constexpr float heatBedScanDownFastMm = 0.2f;
 #define DEFAULT_PAUSE_MM_Z_PRINT 10     // [mm]
 
-#endif // RF1000_H

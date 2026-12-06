@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef MOTION_PLANNER_H
-#define MOTION_PLANNER_H
+#pragma once
 
 #include <stdint.h>
 
@@ -40,4 +39,3 @@ private:
     static void limitJunction(PrintLine& previous, PrintLine& next);
 };
 
-#endif

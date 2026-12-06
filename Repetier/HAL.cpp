@@ -528,7 +528,7 @@ bool HAL::temperatureAdcSample(uint8_t index, uint16_t& sample
     }
     // Read the clock after the snapshot so a just-published timestamp is not
     // in the future. Unsigned subtraction works across ordinary millis wrap.
-    if (temperaturePublicationFresh(timeInMilliseconds(), publishedAt)) {
+    if (TemperatureReading::controlFresh(timeInMilliseconds(), publishedAt)) {
         if(publication)*publication=publishedAt;
         return true;
     }

@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef EEPROM_H
-#define EEPROM_H
+#pragma once
 
 // Semantic internal EEPROM owner. Physical addresses and field widths
 // reside exclusively in EepromZoneLayout.h; the lower bank is unowned.
@@ -77,4 +76,3 @@ public:
     static void update(GCode* com);
 }; // EEPROM
 
-#endif // EEPROM_H

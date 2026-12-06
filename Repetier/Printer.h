@@ -17,8 +17,7 @@
 
 // Machine integration facade and service instances; individual motion, job and compensation owners define their own state.
 
-#ifndef PRINTER_H
-#define PRINTER_H
+#pragma once
 
 #include "HAL.h"
 #include "MotorWake.h"
@@ -731,4 +730,3 @@ private:
     static void homeZAxis();
 };
 
-#endif // PRINTER_H
