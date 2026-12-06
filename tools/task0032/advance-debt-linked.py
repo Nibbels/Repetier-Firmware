@@ -20,7 +20,8 @@ import time
 from advance_chain_linked import replay_chains
 from nested_e_linked import (replay_nested, replay_initial_timer_phase,
                              replay_nested_rx, replay_rx_controls, replay_joint_peripherals,
-                             replay_joint_foreground, replay_joint_dms, replay_joint_tx, replay_joint_commands, replay_joint_planner, replay_joint_planner_extrusion)
+                             replay_joint_foreground, replay_joint_dms, replay_joint_tx, replay_joint_commands, replay_joint_planner, replay_joint_planner_extrusion,
+                             replay_joint_sustained_rx)
 from ecmp_float_linked import replay_ecmp_math
 from ecmp_rounding_proof import review_ecmp_rounding
 from timer0_compare import serial_e_deadline
@@ -606,6 +607,7 @@ def replay_board(task):
         jointCommandCases=replay_joint_commands(mod,img,board_irq,rx_transport),
         jointPlannerCases=replay_joint_planner(mod,img,board_irq,rx_transport),
         jointPlannerExtrusionCases=replay_joint_planner_extrusion(mod,img,board_irq,rx_transport),
+        jointSustainedRxCases=replay_joint_sustained_rx(mod,img,board_irq,rx_transport),
         rxControlCases=replay_rx_controls(mod,img,rx_transport),
         ecmpFloatHelperCases=replay_ecmp_math(mod,img),
         ecmpRoundingProof=review_ecmp_rounding(img,(evidence/board/'disassembly.txt').read_text()))
