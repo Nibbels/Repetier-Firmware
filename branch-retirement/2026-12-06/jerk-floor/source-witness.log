@@ -1,0 +1,203 @@
+﻿2026-12-05T22:11:27.7324569Z Current runner version: '2.338.2'
+2026-12-05T22:11:27.7353520Z ##[group]Runner Image Provisioner
+2026-12-05T22:11:27.7354435Z Hosted Compute Agent
+2026-12-05T22:11:27.7355008Z Version: 20261111.635
+2026-12-05T22:11:27.7355703Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-05T22:11:27.7356451Z Build Date: 2026-11-11T01:49:01Z
+2026-12-05T22:11:27.7357175Z Worker ID: {61563281-8354-4fd7-839a-91d7508d339a}
+2026-12-05T22:11:27.7357851Z Region: eastus
+2026-12-05T22:11:27.7358366Z Cloud: Azure
+2026-12-05T22:11:27.7358953Z ##[endgroup]
+2026-12-05T22:11:27.7360503Z ##[group]Operating System
+2026-12-05T22:11:27.7361579Z Ubuntu
+2026-12-05T22:11:27.7362147Z 26.04.1
+2026-12-05T22:11:27.7362698Z LTS
+2026-12-05T22:11:27.7363215Z ##[endgroup]
+2026-12-05T22:11:27.7363777Z ##[group]Runner Image
+2026-12-05T22:11:27.7364443Z Image: ubuntu-26.04
+2026-12-05T22:11:27.7365003Z Version: 20261129.15.1
+2026-12-05T22:11:27.7366298Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-05T22:11:27.7367837Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+2026-12-05T22:11:27.7368860Z ##[endgroup]
+2026-12-05T22:11:27.7370012Z ##[group]GITHUB_TOKEN Permissions
+2026-12-05T22:11:27.7372435Z Contents: read
+2026-12-05T22:11:27.7373525Z Metadata: read
+2026-12-05T22:11:27.7374190Z ##[endgroup]
+2026-12-05T22:11:27.7376431Z Secret source: Actions
+2026-12-05T22:11:27.7377453Z Cache mode: write
+2026-12-05T22:11:27.7378469Z Prepare workflow directory
+2026-12-05T22:11:27.7720371Z Prepare all required actions
+2026-12-05T22:11:27.7792748Z Getting action download info
+2026-12-05T22:11:27.9291535Z Download action repository 'actions/checkout@v7.0.1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-05T22:11:28.1113592Z Complete job name: source-witness
+2026-12-05T22:11:28.2171002Z ##[group]Run actions/checkout@v7.0.1
+2026-12-05T22:11:28.2172307Z with:
+2026-12-05T22:11:28.2172792Z   repository: Nibbels/Repetier-Firmware
+2026-12-05T22:11:28.2176854Z   token: ***
+2026-12-05T22:11:28.2177314Z   ssh-strict: true
+2026-12-05T22:11:28.2177763Z   ssh-user: git
+2026-12-05T22:11:28.2178220Z   persist-credentials: true
+2026-12-05T22:11:28.2178716Z   clean: true
+2026-12-05T22:11:28.2179165Z   sparse-checkout-cone-mode: true
+2026-12-05T22:11:28.2179690Z   fetch-depth: 1
+2026-12-05T22:11:28.2180130Z   fetch-tags: false
+2026-12-05T22:11:28.2180573Z   show-progress: true
+2026-12-05T22:11:28.2181021Z   lfs: false
+2026-12-05T22:11:28.2181634Z   submodules: false
+2026-12-05T22:11:28.2182089Z   set-safe-directory: true
+2026-12-05T22:11:28.2182605Z   allow-unsafe-pr-checkout: false
+2026-12-05T22:11:28.2183770Z ##[endgroup]
+2026-12-05T22:11:28.4963090Z Syncing repository: Nibbels/Repetier-Firmware
+2026-12-05T22:11:28.4966854Z ##[group]Getting Git version info
+2026-12-05T22:11:28.4968295Z Working directory is '/home/runner/work/Repetier-Firmware/Repetier-Firmware'
+2026-12-05T22:11:28.4970809Z [command]/usr/bin/git version
+2026-12-05T22:11:28.5008798Z git version 2.56.1
+2026-12-05T22:11:28.5039381Z ##[endgroup]
+2026-12-05T22:11:28.5050071Z Temporarily overriding HOME='/home/runner/work/_temp/7d01e2db-4b99-41c8-8638-dcdb295b7c13' before making global git config changes
+2026-12-05T22:11:28.5054438Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-05T22:11:28.5058259Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Repetier-Firmware/Repetier-Firmware
+2026-12-05T22:11:28.5129029Z Deleting the contents of '/home/runner/work/Repetier-Firmware/Repetier-Firmware'
+2026-12-05T22:11:28.5133637Z ##[group]Determining repository object format
+2026-12-05T22:11:28.5136830Z ##[endgroup]
+2026-12-05T22:11:28.5139720Z ##[group]Initializing the repository
+2026-12-05T22:11:28.5142903Z [command]/usr/bin/git init /home/runner/work/Repetier-Firmware/Repetier-Firmware
+2026-12-05T22:11:28.5252521Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-05T22:11:28.5255249Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-05T22:11:28.5258219Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-05T22:11:28.5260455Z hint: call:
+2026-12-05T22:11:28.5261828Z hint:
+2026-12-05T22:11:28.5263717Z hint: 	git config --global init.defaultBranch <name>
+2026-12-05T22:11:28.5266016Z hint:
+2026-12-05T22:11:28.5268024Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-05T22:11:28.5271843Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-05T22:11:28.5274342Z hint:
+2026-12-05T22:11:28.5275432Z hint: 	git branch -m <name>
+2026-12-05T22:11:28.5276674Z hint:
+2026-12-05T22:11:28.5278812Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-05T22:11:28.5282735Z Initialized empty Git repository in /home/runner/work/Repetier-Firmware/Repetier-Firmware/.git/
+2026-12-05T22:11:28.5287593Z [command]/usr/bin/git remote add origin https://github.com/Nibbels/Repetier-Firmware
+2026-12-05T22:11:28.5357635Z ##[endgroup]
+2026-12-05T22:11:28.5359457Z ##[group]Disabling automatic garbage collection
+2026-12-05T22:11:28.5381735Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-05T22:11:28.5416720Z ##[endgroup]
+2026-12-05T22:11:28.5419583Z ##[group]Setting up auth
+2026-12-05T22:11:28.5428534Z Removing SSH command configuration
+2026-12-05T22:11:28.5431488Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-05T22:11:28.5509092Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-05T22:11:28.6017522Z Removing HTTP extra header
+2026-12-05T22:11:28.6023618Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-05T22:11:28.6059600Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-05T22:11:28.6345099Z Removing includeIf entries pointing to credentials config files
+2026-12-05T22:11:28.6349408Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-05T22:11:28.6396618Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-05T22:11:28.6685646Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-1d451790-2b7e-42d1-ace2-1113659d83c6.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-05T22:11:28.6728391Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git.path /home/runner/work/_temp/git-credentials-1d451790-2b7e-42d1-ace2-1113659d83c6.config
+2026-12-05T22:11:28.6764795Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-1d451790-2b7e-42d1-ace2-1113659d83c6.config
+2026-12-05T22:11:28.6819763Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-1d451790-2b7e-42d1-ace2-1113659d83c6.config
+2026-12-05T22:11:28.6846832Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-1d451790-2b7e-42d1-ace2-1113659d83c6.config
+2026-12-05T22:11:28.6902172Z ##[endgroup]
+2026-12-05T22:11:28.6904484Z ##[group]Fetching the repository
+2026-12-05T22:11:28.6908365Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +6dd5701c2840cf874b01bc2961c95fc5a341b2e1:refs/remotes/origin/research/jerk-floor-audit-20261205
+2026-12-05T22:11:29.3577274Z From https://github.com/Nibbels/Repetier-Firmware
+2026-12-05T22:11:29.3579234Z  * [new ref]         6dd5701c2840cf874b01bc2961c95fc5a341b2e1 -> origin/research/jerk-floor-audit-20261205
+2026-12-05T22:11:29.3587964Z [command]/usr/bin/git branch --list --remote origin/research/jerk-floor-audit-20261205
+2026-12-05T22:11:29.3617595Z   origin/research/jerk-floor-audit-20261205
+2026-12-05T22:11:29.3627841Z [command]/usr/bin/git rev-parse refs/remotes/origin/research/jerk-floor-audit-20261205
+2026-12-05T22:11:29.3653259Z 6dd5701c2840cf874b01bc2961c95fc5a341b2e1
+2026-12-05T22:11:29.3658127Z ##[endgroup]
+2026-12-05T22:11:29.3658946Z ##[group]Determining the checkout info
+2026-12-05T22:11:29.3659791Z ##[endgroup]
+2026-12-05T22:11:29.3663732Z [command]/usr/bin/git sparse-checkout disable
+2026-12-05T22:11:29.3721638Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-05T22:11:29.3758339Z ##[group]Checking out the ref
+2026-12-05T22:11:29.3763318Z [command]/usr/bin/git checkout --progress --force -B research/jerk-floor-audit-20261205 refs/remotes/origin/research/jerk-floor-audit-20261205
+2026-12-05T22:11:29.4766055Z Switched to a new branch 'research/jerk-floor-audit-20261205'
+2026-12-05T22:11:29.4771363Z branch 'research/jerk-floor-audit-20261205' set up to track 'origin/research/jerk-floor-audit-20261205'.
+2026-12-05T22:11:29.4782142Z ##[endgroup]
+2026-12-05T22:11:29.4835324Z [command]/usr/bin/git log -1 --format=%H
+2026-12-05T22:11:29.4864906Z 6dd5701c2840cf874b01bc2961c95fc5a341b2e1
+2026-12-05T22:11:29.5114540Z ##[group]Run python3 coordination/audits/jerk-floor-20261205/replay.py
+2026-12-05T22:11:29.5115399Z [36;1mpython3 coordination/audits/jerk-floor-20261205/replay.py[0m
+2026-12-05T22:11:29.5153467Z shell: /usr/bin/bash -e {0}
+2026-12-05T22:11:29.5153964Z ##[endgroup]
+2026-12-05T22:11:31.4487085Z RF1000
+2026-12-05T22:11:31.4609214Z factory-load XY live=13.000000 saved=13.000000; Z live=0.395285 saved=0.300000
+2026-12-05T22:11:31.4610187Z factory-floor: start=252 step/s period=63492 clocks; time-ramp next=759, distance-energy next=565; delta energy / (2a)=2.0023
+2026-12-05T22:11:31.4611335Z menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+2026-12-05T22:11:31.4612552Z menu-low: start=32 step/s period=500000 clocks; time-ramp next=4031, distance-energy next=506; delta energy / (2a)=63.4685
+2026-12-05T22:11:31.4613470Z reload-menu-low XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+2026-12-05T22:11:31.4614167Z host-0.1 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.100000
+2026-12-05T22:11:31.4614997Z host-0.05 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+2026-12-05T22:11:31.4615678Z lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+2026-12-05T22:11:31.4616422Z reload-lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.088388 saved=0.050000
+2026-12-05T22:11:31.4617195Z accepted-low-resolution XY live=69.075607 saved=1.000000; Z live=3.922323 saved=0.050000
+2026-12-05T22:11:31.4644529Z PASS: known baseline defects reproduced
+2026-12-05T22:11:31.9413369Z RF2000
+2026-12-05T22:11:31.9434287Z factory-load XY live=13.000000 saved=13.000000; Z live=0.395285 saved=0.300000
+2026-12-05T22:11:31.9435463Z factory-floor: start=252 step/s period=63492 clocks; time-ramp next=759, distance-energy next=565; delta energy / (2a)=2.0023
+2026-12-05T22:11:31.9436147Z menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+2026-12-05T22:11:31.9436801Z menu-low: start=32 step/s period=500000 clocks; time-ramp next=4031, distance-energy next=506; delta energy / (2a)=63.4685
+2026-12-05T22:11:31.9437436Z reload-menu-low XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+2026-12-05T22:11:31.9437907Z host-0.1 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.100000
+2026-12-05T22:11:31.9438626Z host-0.05 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+2026-12-05T22:11:31.9439413Z lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+2026-12-05T22:11:31.9439980Z reload-lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.088388 saved=0.050000
+2026-12-05T22:11:31.9440839Z accepted-low-resolution XY live=69.075607 saved=1.000000; Z live=3.922323 saved=0.050000
+2026-12-05T22:11:31.9448236Z PASS: known baseline defects reproduced
+2026-12-05T22:11:32.4179110Z RF2000v2
+2026-12-05T22:11:32.4202567Z factory-load XY live=13.000000 saved=13.000000; Z live=0.395285 saved=0.300000
+2026-12-05T22:11:32.4203786Z factory-floor: start=252 step/s period=63492 clocks; time-ramp next=759, distance-energy next=565; delta energy / (2a)=2.0023
+2026-12-05T22:11:32.4204913Z menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+2026-12-05T22:11:32.4205963Z menu-low: start=32 step/s period=500000 clocks; time-ramp next=4031, distance-energy next=506; delta energy / (2a)=63.4685
+2026-12-05T22:11:32.4207069Z reload-menu-low XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+2026-12-05T22:11:32.4207888Z host-0.1 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.100000
+2026-12-05T22:11:32.4208627Z host-0.05 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+2026-12-05T22:11:32.4209469Z lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+2026-12-05T22:11:32.4210047Z reload-lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.088388 saved=0.050000
+2026-12-05T22:11:32.4210936Z accepted-low-resolution XY live=69.075607 saved=1.000000; Z live=3.922323 saved=0.050000
+2026-12-05T22:11:32.4214606Z PASS: known baseline defects reproduced
+2026-12-05T22:11:32.8932011Z RF2000-X44
+2026-12-05T22:11:32.8951587Z factory-load XY live=13.000000 saved=13.000000; Z live=0.395285 saved=0.300000
+2026-12-05T22:11:32.8952436Z factory-floor: start=252 step/s period=63492 clocks; time-ramp next=759, distance-energy next=565; delta energy / (2a)=2.0023
+2026-12-05T22:11:32.8953216Z menu-low XY live=1.000000 saved=1.000000; Z live=0.050000 saved=0.050000
+2026-12-05T22:11:32.8953960Z menu-low: start=32 step/s period=500000 clocks; time-ramp next=4031, distance-energy next=506; delta energy / (2a)=63.4685
+2026-12-05T22:11:32.8954881Z reload-menu-low XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+2026-12-05T22:11:32.8955449Z host-0.1 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.100000
+2026-12-05T22:11:32.8955966Z host-0.05 XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+2026-12-05T22:11:32.8956557Z lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.395285 saved=0.050000
+2026-12-05T22:11:32.8957231Z reload-lower-acceleration XY live=12.512547 saved=1.000000; Z live=0.088388 saved=0.050000
+2026-12-05T22:11:32.8957930Z accepted-low-resolution XY live=69.075607 saved=1.000000; Z live=3.922323 saved=0.050000
+2026-12-05T22:11:32.8966747Z PASS: known baseline defects reproduced
+2026-12-05T22:11:32.9164857Z Post job cleanup.
+2026-12-05T22:11:33.0090632Z [command]/usr/bin/git version
+2026-12-05T22:11:33.0141814Z git version 2.56.1
+2026-12-05T22:11:33.0185280Z Temporarily overriding HOME='/home/runner/work/_temp/808baf5f-0561-46ce-9a5c-d5507e3930e9' before making global git config changes
+2026-12-05T22:11:33.0186318Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-05T22:11:33.0191630Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Repetier-Firmware/Repetier-Firmware
+2026-12-05T22:11:33.0235872Z Removing SSH command configuration
+2026-12-05T22:11:33.0242186Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-05T22:11:33.0275659Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-05T22:11:33.0647457Z Removing HTTP extra header
+2026-12-05T22:11:33.0650977Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-05T22:11:33.0694670Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-05T22:11:33.1030974Z Removing includeIf entries pointing to credentials config files
+2026-12-05T22:11:33.1041954Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-05T22:11:33.1090158Z includeif.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git.path
+2026-12-05T22:11:33.1104879Z includeif.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git/worktrees/*.path
+2026-12-05T22:11:33.1106057Z includeif.gitdir:/github/workspace/.git.path
+2026-12-05T22:11:33.1106937Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-05T22:11:33.1109229Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git.path
+2026-12-05T22:11:33.1139742Z /home/runner/work/_temp/git-credentials-1d451790-2b7e-42d1-ace2-1113659d83c6.config
+2026-12-05T22:11:33.1166423Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-1d451790\-2b7e\-42d1\-ace2\-1113659d83c6\.config
+2026-12-05T22:11:33.1199635Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git/worktrees/*.path
+2026-12-05T22:11:33.1233664Z /home/runner/work/_temp/git-credentials-1d451790-2b7e-42d1-ace2-1113659d83c6.config
+2026-12-05T22:11:33.1245568Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-1d451790\-2b7e\-42d1\-ace2\-1113659d83c6\.config
+2026-12-05T22:11:33.1286558Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-05T22:11:33.1314365Z /github/runner_temp/git-credentials-1d451790-2b7e-42d1-ace2-1113659d83c6.config
+2026-12-05T22:11:33.1324894Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-1d451790\-2b7e\-42d1\-ace2\-1113659d83c6\.config
+2026-12-05T22:11:33.1365060Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-05T22:11:33.1391678Z /github/runner_temp/git-credentials-1d451790-2b7e-42d1-ace2-1113659d83c6.config
+2026-12-05T22:11:33.1403981Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-1d451790\-2b7e\-42d1\-ace2\-1113659d83c6\.config
+2026-12-05T22:11:33.1447347Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-05T22:11:33.1753526Z Removing credentials config '/home/runner/work/_temp/git-credentials-1d451790-2b7e-42d1-ace2-1113659d83c6.config'
+2026-12-05T22:11:33.1932979Z Cleaning up orphan processes

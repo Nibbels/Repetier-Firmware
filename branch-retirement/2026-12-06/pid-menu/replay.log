@@ -1,0 +1,671 @@
+﻿2026-12-05T21:28:05.4890806Z Current runner version: '2.338.2'
+2026-12-05T21:28:05.4927322Z ##[group]Runner Image Provisioner
+2026-12-05T21:28:05.4928738Z Hosted Compute Agent
+2026-12-05T21:28:05.4929697Z Version: 20261111.635
+2026-12-05T21:28:05.4930930Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-05T21:28:05.4932299Z Build Date: 2026-11-11T01:49:01Z
+2026-12-05T21:28:05.4933591Z Worker ID: {35354bb0-19a7-446c-93d4-06bb88b98fa2}
+2026-12-05T21:28:05.4935012Z Region: eastus
+2026-12-05T21:28:05.4936000Z Cloud: Azure
+2026-12-05T21:28:05.4936983Z ##[endgroup]
+2026-12-05T21:28:05.4939425Z ##[group]Operating System
+2026-12-05T21:28:05.4940592Z Ubuntu
+2026-12-05T21:28:05.4941501Z 26.04.1
+2026-12-05T21:28:05.4942411Z LTS
+2026-12-05T21:28:05.4943332Z ##[endgroup]
+2026-12-05T21:28:05.4944595Z ##[group]Runner Image
+2026-12-05T21:28:05.4945659Z Image: ubuntu-26.04
+2026-12-05T21:28:05.4946599Z Version: 20261129.15.1
+2026-12-05T21:28:05.4948844Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-05T21:28:05.4951682Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+2026-12-05T21:28:05.4953483Z ##[endgroup]
+2026-12-05T21:28:05.4955619Z ##[group]GITHUB_TOKEN Permissions
+2026-12-05T21:28:05.4959150Z Contents: read
+2026-12-05T21:28:05.4960135Z Metadata: read
+2026-12-05T21:28:05.4961282Z ##[endgroup]
+2026-12-05T21:28:05.4964511Z Secret source: Actions
+2026-12-05T21:28:05.4966236Z Cache mode: write
+2026-12-05T21:28:05.4967727Z Prepare workflow directory
+2026-12-05T21:28:05.5463186Z Prepare all required actions
+2026-12-05T21:28:05.5568821Z Getting action download info
+2026-12-05T21:28:05.7168918Z Download action repository 'actions/checkout@v7.0.1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-05T21:28:05.8932656Z Complete job name: replay
+2026-12-05T21:28:05.9973898Z ##[group]Run actions/checkout@v7.0.1
+2026-12-05T21:28:05.9974969Z with:
+2026-12-05T21:28:05.9975440Z   repository: Nibbels/Repetier-Firmware
+2026-12-05T21:28:05.9979465Z   token: ***
+2026-12-05T21:28:05.9979915Z   ssh-strict: true
+2026-12-05T21:28:05.9980428Z   ssh-user: git
+2026-12-05T21:28:05.9980879Z   persist-credentials: true
+2026-12-05T21:28:05.9981369Z   clean: true
+2026-12-05T21:28:05.9981833Z   sparse-checkout-cone-mode: true
+2026-12-05T21:28:05.9982372Z   fetch-depth: 1
+2026-12-05T21:28:05.9982808Z   fetch-tags: false
+2026-12-05T21:28:05.9983266Z   show-progress: true
+2026-12-05T21:28:05.9983848Z   lfs: false
+2026-12-05T21:28:05.9984275Z   submodules: false
+2026-12-05T21:28:05.9984737Z   set-safe-directory: true
+2026-12-05T21:28:05.9985264Z   allow-unsafe-pr-checkout: false
+2026-12-05T21:28:05.9986060Z ##[endgroup]
+2026-12-05T21:28:06.2751112Z Syncing repository: Nibbels/Repetier-Firmware
+2026-12-05T21:28:06.2754817Z ##[group]Getting Git version info
+2026-12-05T21:28:06.2756930Z Working directory is '/home/runner/work/Repetier-Firmware/Repetier-Firmware'
+2026-12-05T21:28:06.2759839Z [command]/usr/bin/git version
+2026-12-05T21:28:06.2761193Z git version 2.56.1
+2026-12-05T21:28:06.2773011Z ##[endgroup]
+2026-12-05T21:28:06.2785069Z Temporarily overriding HOME='/home/runner/work/_temp/72324500-1bf9-4588-a030-658c0d54c4f3' before making global git config changes
+2026-12-05T21:28:06.2789252Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-05T21:28:06.2793158Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Repetier-Firmware/Repetier-Firmware
+2026-12-05T21:28:06.2854271Z Deleting the contents of '/home/runner/work/Repetier-Firmware/Repetier-Firmware'
+2026-12-05T21:28:06.2858403Z ##[group]Determining repository object format
+2026-12-05T21:28:06.2861247Z ##[endgroup]
+2026-12-05T21:28:06.2864015Z ##[group]Initializing the repository
+2026-12-05T21:28:06.2867340Z [command]/usr/bin/git init /home/runner/work/Repetier-Firmware/Repetier-Firmware
+2026-12-05T21:28:06.2967169Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-05T21:28:06.2971506Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-05T21:28:06.2976430Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-05T21:28:06.2979645Z hint: call:
+2026-12-05T21:28:06.2981231Z hint:
+2026-12-05T21:28:06.2983163Z hint: 	git config --global init.defaultBranch <name>
+2026-12-05T21:28:06.2985811Z hint:
+2026-12-05T21:28:06.2988050Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-05T21:28:06.2991720Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-05T21:28:06.2994844Z hint:
+2026-12-05T21:28:06.2996456Z hint: 	git branch -m <name>
+2026-12-05T21:28:06.2998513Z hint:
+2026-12-05T21:28:06.3001181Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-05T21:28:06.3005886Z Initialized empty Git repository in /home/runner/work/Repetier-Firmware/Repetier-Firmware/.git/
+2026-12-05T21:28:06.3013090Z [command]/usr/bin/git remote add origin https://github.com/Nibbels/Repetier-Firmware
+2026-12-05T21:28:06.3046572Z ##[endgroup]
+2026-12-05T21:28:06.3049557Z ##[group]Disabling automatic garbage collection
+2026-12-05T21:28:06.3052133Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-05T21:28:06.3093045Z ##[endgroup]
+2026-12-05T21:28:06.3095932Z ##[group]Setting up auth
+2026-12-05T21:28:06.3097646Z Removing SSH command configuration
+2026-12-05T21:28:06.3100140Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-05T21:28:06.3138838Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-05T21:28:06.3630781Z Removing HTTP extra header
+2026-12-05T21:28:06.3644549Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-05T21:28:06.3689151Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-05T21:28:06.3965588Z Removing includeIf entries pointing to credentials config files
+2026-12-05T21:28:06.3970474Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-05T21:28:06.4005550Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-05T21:28:06.4276773Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-b95984f8-460d-48a4-b7e3-294e30397fa8.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-05T21:28:06.4315314Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git.path /home/runner/work/_temp/git-credentials-b95984f8-460d-48a4-b7e3-294e30397fa8.config
+2026-12-05T21:28:06.4347787Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-b95984f8-460d-48a4-b7e3-294e30397fa8.config
+2026-12-05T21:28:06.4382856Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-b95984f8-460d-48a4-b7e3-294e30397fa8.config
+2026-12-05T21:28:06.4416895Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-b95984f8-460d-48a4-b7e3-294e30397fa8.config
+2026-12-05T21:28:06.4446207Z ##[endgroup]
+2026-12-05T21:28:06.4447900Z ##[group]Fetching the repository
+2026-12-05T21:28:06.4454204Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +b07e7734cbca2497d9eff97a3e33a23299450c84:refs/remotes/origin/review/pid-autotune-eeprom-probe-20261205
+2026-12-05T21:28:07.1138571Z From https://github.com/Nibbels/Repetier-Firmware
+2026-12-05T21:28:07.1140258Z  * [new ref]         b07e7734cbca2497d9eff97a3e33a23299450c84 -> origin/review/pid-autotune-eeprom-probe-20261205
+2026-12-05T21:28:07.1148152Z [command]/usr/bin/git branch --list --remote origin/review/pid-autotune-eeprom-probe-20261205
+2026-12-05T21:28:07.1175361Z   origin/review/pid-autotune-eeprom-probe-20261205
+2026-12-05T21:28:07.1184676Z [command]/usr/bin/git rev-parse refs/remotes/origin/review/pid-autotune-eeprom-probe-20261205
+2026-12-05T21:28:07.1208374Z b07e7734cbca2497d9eff97a3e33a23299450c84
+2026-12-05T21:28:07.1213019Z ##[endgroup]
+2026-12-05T21:28:07.1214240Z ##[group]Determining the checkout info
+2026-12-05T21:28:07.1215031Z ##[endgroup]
+2026-12-05T21:28:07.1217949Z [command]/usr/bin/git sparse-checkout disable
+2026-12-05T21:28:07.1271661Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-05T21:28:07.1306879Z ##[group]Checking out the ref
+2026-12-05T21:28:07.1307983Z [command]/usr/bin/git checkout --progress --force -B review/pid-autotune-eeprom-probe-20261205 refs/remotes/origin/review/pid-autotune-eeprom-probe-20261205
+2026-12-05T21:28:07.2311771Z Switched to a new branch 'review/pid-autotune-eeprom-probe-20261205'
+2026-12-05T21:28:07.2318669Z branch 'review/pid-autotune-eeprom-probe-20261205' set up to track 'origin/review/pid-autotune-eeprom-probe-20261205'.
+2026-12-05T21:28:07.2327969Z ##[endgroup]
+2026-12-05T21:28:07.2379050Z [command]/usr/bin/git log -1 --format=%H
+2026-12-05T21:28:07.2405405Z b07e7734cbca2497d9eff97a3e33a23299450c84
+2026-12-05T21:28:07.2641980Z ##[group]Run git rev-parse HEAD
+2026-12-05T21:28:07.2642596Z [36;1mgit rev-parse HEAD[0m
+2026-12-05T21:28:07.2643132Z [36;1mgit rev-parse HEAD:Repetier[0m
+2026-12-05T21:28:07.2643660Z [36;1mgit rev-parse HEAD:tests[0m
+2026-12-05T21:28:07.2644617Z [36;1mpython3 tests/temperature-control-replay.py[0m
+2026-12-05T21:28:07.2682130Z shell: /usr/bin/bash -e {0}
+2026-12-05T21:28:07.2682652Z ##[endgroup]
+2026-12-05T21:28:07.2770152Z b07e7734cbca2497d9eff97a3e33a23299450c84
+2026-12-05T21:28:07.2786061Z aee9f376760b8545cdc574a6c92d1a64b9d8b249
+2026-12-05T21:28:07.2802027Z 32edd2942ba017c65ea2cd887744d7d6fa3fba05
+2026-12-05T21:28:09.8635906Z In file included from /tmp/rfx-temperature-control-3nr3olw6/replay.cpp:301:
+2026-12-05T21:28:09.8646657Z /tmp/rfx-temperature-control-3nr3olw6/control.inc: In member function ‘void TemperatureController::autotunePIDPrepared(float, uint8_t, int, bool, int)’:
+2026-12-05T21:28:09.8648913Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:744:23: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:09.8650375Z   744 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:09.8650938Z       |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:09.8651732Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:744:54: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:09.8652678Z   744 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:09.8653262Z       |                                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:09.8654378Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:750:23: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:09.8655315Z   750 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:09.8655852Z       |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:09.8656617Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:750:54: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:09.8657544Z   750 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:09.8658113Z       |                                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:09.8658931Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:757:23: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:09.8660159Z   757 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_timeout);
+2026-12-05T21:28:09.8660616Z       |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:09.8661283Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:757:54: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:09.8662053Z   757 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_timeout);
+2026-12-05T21:28:09.8662495Z       |                                                      ^~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:12.2673595Z pid-menu-eeprom-ok: target=0 duty=0 RAM=9.44512,1.07331,5.9969 calibrated=1 LCD=PID saved serial=PID autotune finished; saved
+2026-12-05T21:28:12.2674682Z pid-menu-eeprom-ok restart: PID=9.44512,1.07331,5.9969 calibrated=1 alerts=00000000 LCD=
+2026-12-05T21:28:12.2675184Z pid-menu-eeprom-ok: passed
+2026-12-05T21:28:12.2715258Z pid-menu-eeprom-write-fault: target=0 duty=0 RAM=9.44512,1.07331,5.9969 calibrated=0 LCD=EEPROM fault serial=PID determined; EEPROM save failed
+2026-12-05T21:28:12.2716863Z pid-menu-eeprom-write-fault restart: PID=12.5,3.2,18 calibrated=0 alerts=00000101 LCD=EEPROM check/OK
+2026-12-05T21:28:12.2717790Z pid-menu-eeprom-write-fault: passed
+2026-12-05T21:28:12.2740016Z pid-menu-eeprom-verify-fault: target=0 duty=0 RAM=9.44512,1.07331,5.9969 calibrated=0 LCD=EEPROM fault serial=PID determined; EEPROM save failed
+2026-12-05T21:28:12.2741322Z pid-menu-eeprom-verify-fault restart: PID=12.5,3.2,18 calibrated=0 alerts=00000101 LCD=EEPROM check/OK
+2026-12-05T21:28:12.2742048Z pid-menu-eeprom-verify-fault: passed
+2026-12-05T21:28:12.2773289Z LCD reset 537 ms, 6 temperature changes, 6 heater watchdog passes, 4 DMS publications, 514 emergency polls, longest LCD delay 3730 us
+2026-12-05T21:28:12.2774516Z lcd-reset-sensors: passed
+2026-12-05T21:28:12.2805319Z temperature-report-freshness: passed
+2026-12-05T21:28:12.2818702Z reading-freshness: passed
+2026-12-05T21:28:12.2834769Z display-service-phase: passed
+2026-12-05T21:28:12.2866100Z cooler-invalid-cold: passed
+2026-12-05T21:28:12.2879195Z cooler-fault-publication: passed
+2026-12-05T21:28:12.2891766Z unconditional-clear: passed
+2026-12-05T21:28:12.2904349Z rail: passed
+2026-12-05T21:28:12.2917048Z invalid-low: passed
+2026-12-05T21:28:12.2929947Z invalid-high: passed
+2026-12-05T21:28:12.2942272Z bed-invalid: passed
+2026-12-05T21:28:12.2955667Z recovery: passed
+2026-12-05T21:28:12.2988821Z disabled: passed
+2026-12-05T21:28:12.3001504Z latched-fault-wait: passed
+2026-12-05T21:28:12.3014574Z legacy-output-inhibit: passed
+2026-12-05T21:28:12.3027630Z stale: passed
+2026-12-05T21:28:12.3039762Z bed-stale: passed
+2026-12-05T21:28:12.3052228Z unpublished: passed
+2026-12-05T21:28:12.3064235Z autotune-entry-stale: passed
+2026-12-05T21:28:12.3077309Z autotune-entry-admission-stale: passed
+2026-12-05T21:28:12.3090546Z autotune-bed-entry-admission-stale: passed
+2026-12-05T21:28:12.3102699Z autotune-stale: passed
+2026-12-05T21:28:12.3116175Z autotune-bed-stale: passed
+2026-12-05T21:28:12.3128368Z unsupported: passed
+2026-12-05T21:28:12.3141028Z no-rise: passed
+2026-12-05T21:28:12.3153469Z hold-drift: passed
+2026-12-05T21:28:12.3166322Z pwm: passed
+2026-12-05T21:28:12.3179024Z watchdog: passed
+2026-12-05T21:28:12.3192064Z wait: passed
+2026-12-05T21:28:12.3204506Z wait-stale-hotend: passed
+2026-12-05T21:28:12.3216938Z wait-stale-bed: passed
+2026-12-05T21:28:12.3229541Z wait-stale-all: passed
+2026-12-05T21:28:12.3242224Z wait-stale-resume: passed
+2026-12-05T21:28:12.3254637Z autotune-entry-unsupported: passed
+2026-12-05T21:28:12.3267179Z autotune-entry-low: passed
+2026-12-05T21:28:12.3279768Z autotune-entry-disabled: passed
+2026-12-05T21:28:12.3292437Z autotune-entry-latched: passed
+2026-12-05T21:28:12.3304349Z autotune-entry-decoupled: passed
+2026-12-05T21:28:12.3317237Z autotune-entry-legacy-rejected: passed
+2026-12-05T21:28:12.3329592Z autotune-entry-high: passed
+2026-12-05T21:28:12.3342505Z autotune-entry-target: passed
+2026-12-05T21:28:12.3375750Z autotune-bed-entry-target: passed
+2026-12-05T21:28:12.3388349Z autotune-entry-controller: passed
+2026-12-05T21:28:12.3401277Z autotune-late: passed
+2026-12-05T21:28:12.3413191Z autotune-low: passed
+2026-12-05T21:28:12.3426215Z autotune-transient: passed
+2026-12-05T21:28:12.3438857Z autotune-transient-high: passed
+2026-12-05T21:28:12.3451734Z autotune-high: passed
+2026-12-05T21:28:12.3463913Z autotune-cutoff: passed
+2026-12-05T21:28:12.3476725Z autotune-timeout: passed
+2026-12-05T21:28:12.3488948Z autotune-cancel: passed
+2026-12-05T21:28:12.3501874Z autotune-reentrant: passed
+2026-12-05T21:28:12.3514402Z autotune-other-fault: passed
+2026-12-05T21:28:12.3527009Z autotune-success: passed
+2026-12-05T21:28:12.3539823Z rule J1: P=10.990687 I=1.248942 D=6.978214
+2026-12-05T21:28:12.3540722Z autotune-success-store: passed
+2026-12-05T21:28:12.3553123Z autotune-bed-late: passed
+2026-12-05T21:28:12.3568326Z autotune-bed-timeout: passed
+2026-12-05T21:28:12.3600170Z autotune-bed-high: passed
+2026-12-05T21:28:12.3612380Z autotune-bed-cancel: passed
+2026-12-05T21:28:12.3624618Z rule J3: P=10.880781 I=0.906732 D=3.481850
+2026-12-05T21:28:12.3625334Z autotune-bed-success-store: passed
+2026-12-05T21:28:12.3637444Z pid-components: passed
+2026-12-05T21:28:12.3650375Z edit-power-limit: passed
+2026-12-05T21:28:12.3662834Z bed-edit-power-limit: passed
+2026-12-05T21:28:12.3675276Z untuned: passed
+2026-12-05T21:28:12.3687976Z bed-untuned: passed
+2026-12-05T21:28:12.3700489Z invalid-gains: passed
+2026-12-05T21:28:12.3713015Z autotune-power-change: passed
+2026-12-05T21:28:12.3725755Z autotune-bed-power-change: passed
+2026-12-05T21:28:12.3739242Z autotune-no-rise: passed
+2026-12-05T21:28:12.3771968Z autotune-bed-no-rise: passed
+2026-12-05T21:28:12.3784321Z autotune-unstable: passed
+2026-12-05T21:28:12.3796925Z autotune-bed-unstable: passed
+2026-12-05T21:28:12.3809463Z autotune-entry-busy: passed
+2026-12-05T21:28:12.3821908Z autotune-bed-entry-busy: passed
+2026-12-05T21:28:12.3834371Z autotune-entry-pause: passed
+2026-12-05T21:28:12.3846824Z autotune-bed-entry-pause: passed
+2026-12-05T21:28:12.3859654Z autotune-entry-scan: passed
+2026-12-05T21:28:12.3872140Z autotune-bed-entry-scan: passed
+2026-12-05T21:28:12.3884287Z autotune-entry-script: passed
+2026-12-05T21:28:12.3896871Z autotune-bed-entry-script: passed
+2026-12-05T21:28:12.3909653Z autotune-success-store-limit0: passed
+2026-12-05T21:28:12.3922105Z autotune-success-store-limit10: passed
+2026-12-05T21:28:12.3934347Z autotune-success-store-limit39: passed
+2026-12-05T21:28:12.3947958Z rule J1: P=1.724029 I=0.195912 D=1.094622
+2026-12-05T21:28:12.3948497Z autotune-success-store-limit40: passed
+2026-12-05T21:28:12.3960287Z rule J1: P=1.767130 I=0.200810 D=1.121987
+2026-12-05T21:28:12.3960780Z autotune-success-store-limit41: passed
+2026-12-05T21:28:12.3972624Z rule J1: P=10.990687 I=1.248942 D=6.978214
+2026-12-05T21:28:12.3973184Z autotune-success-store-limit255: passed
+2026-12-05T21:28:12.3985481Z autotune-bed-success-store-limit0: passed
+2026-12-05T21:28:12.3998125Z autotune-bed-success-store-limit10: passed
+2026-12-05T21:28:12.4010609Z autotune-bed-success-store-limit39: passed
+2026-12-05T21:28:12.4023189Z rule J3: P=1.706789 I=0.142232 D=0.546172
+2026-12-05T21:28:12.4024174Z autotune-bed-success-store-limit40: passed
+2026-12-05T21:28:12.4036109Z rule J3: P=1.749459 I=0.145788 D=0.559827
+2026-12-05T21:28:12.4036663Z autotune-bed-success-store-limit41: passed
+2026-12-05T21:28:12.4048843Z rule J3: P=10.880781 I=0.906732 D=3.481850
+2026-12-05T21:28:12.4049424Z autotune-bed-success-store-limit255: passed
+2026-12-05T21:28:12.4062058Z rule J0: P=10.880781 I=1.700122 D=3.481850
+2026-12-05T21:28:12.4062668Z autotune-success-store-j0: passed
+2026-12-05T21:28:12.4095857Z rule J1: P=10.990687 I=1.248942 D=6.978214
+2026-12-05T21:28:12.4096390Z autotune-success-store-j1: passed
+2026-12-05T21:28:12.4108398Z autotune-success-store-j2: passed
+2026-12-05T21:28:12.4120684Z autotune-success-store-j3: passed
+2026-12-05T21:28:12.4133073Z autotune-success-store-j4: passed
+2026-12-05T21:28:12.4145949Z autotune-success-store-j5: passed
+2026-12-05T21:28:12.4158099Z autotune-bed-success-store-j0: passed
+2026-12-05T21:28:12.4171100Z autotune-bed-success-store-j1: passed
+2026-12-05T21:28:12.4183209Z rule J2: P=15.716683 I=2.455732 D=10.058677
+2026-12-05T21:28:12.4184135Z autotune-bed-success-store-j2: passed
+2026-12-05T21:28:12.4197815Z rule J3: P=10.880781 I=0.906732 D=3.481850
+2026-12-05T21:28:12.4198725Z autotune-bed-success-store-j3: passed
+2026-12-05T21:28:12.4230059Z autotune-bed-success-store-j4: passed
+2026-12-05T21:28:12.4242246Z autotune-bed-success-store-j5: passed
+2026-12-05T21:28:12.4254318Z fault-mixed: passed
+2026-12-05T21:28:12.4266884Z fault-partial-decay: passed
+2026-12-05T21:28:12.4279579Z fault-full-decay: passed
+2026-12-05T21:28:12.4292570Z fault-hold-plus-bed: passed
+2026-12-05T21:28:12.4325704Z emergency-invalid-episode: passed
+2026-12-05T21:28:12.4337989Z emergency-stale-episode: passed
+2026-12-05T21:28:12.4350981Z emergency-recovery: passed
+2026-12-05T21:28:12.4364372Z emergency-scheduler: passed
+2026-12-05T21:28:12.4397231Z absolute-hotend: passed
+2026-12-05T21:28:12.4409394Z absolute-bed: passed
+2026-12-05T21:28:12.4421901Z absolute-idle: passed
+2026-12-05T21:28:12.4434354Z absolute-escalation: passed
+2026-12-05T21:28:12.4446938Z bed-limit: passed
+2026-12-05T21:28:12.4459582Z autotune-entry-absolute: passed
+2026-12-05T21:28:12.4472080Z autotune-cutoff-periodic: passed
+2026-12-05T21:28:12.4475401Z RF1000 / 1 hotend(s): 122 cases passed
+2026-12-05T21:28:13.7501259Z In file included from /tmp/rfx-temperature-control-3nr3olw6/replay.cpp:301:
+2026-12-05T21:28:13.7504506Z /tmp/rfx-temperature-control-3nr3olw6/control.inc: In member function ‘void TemperatureController::autotunePIDPrepared(float, uint8_t, int, bool, int)’:
+2026-12-05T21:28:13.7507292Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:744:23: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:13.7509397Z   744 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:13.7510606Z       |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:13.7512319Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:744:54: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:13.7514376Z   744 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:13.7515030Z       |                                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:13.7515777Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:750:23: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:13.7516651Z   750 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:13.7517114Z       |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:13.7517789Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:750:54: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:13.7518612Z   750 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:13.7519098Z       |                                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:13.7519805Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:757:23: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:13.7592774Z   757 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_timeout);
+2026-12-05T21:28:13.7593258Z       |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:13.7594275Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:757:54: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:13.7595182Z   757 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_timeout);
+2026-12-05T21:28:13.7595701Z       |                                                      ^~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:15.9509930Z pid-menu-eeprom-ok: target=0 duty=0 RAM=9.44512,1.07331,5.9969 calibrated=1 LCD=PID saved serial=PID autotune finished; saved
+2026-12-05T21:28:15.9511047Z pid-menu-eeprom-ok restart: PID=9.44512,1.07331,5.9969 calibrated=1 alerts=00000000 LCD=
+2026-12-05T21:28:15.9511707Z pid-menu-eeprom-ok: passed
+2026-12-05T21:28:15.9540546Z pid-menu-eeprom-write-fault: target=0 duty=0 RAM=9.44512,1.07331,5.9969 calibrated=0 LCD=EEPROM fault serial=PID determined; EEPROM save failed
+2026-12-05T21:28:15.9542571Z pid-menu-eeprom-write-fault restart: PID=12.5,3.2,18 calibrated=0 alerts=00000101 LCD=EEPROM check/OK
+2026-12-05T21:28:15.9543701Z pid-menu-eeprom-write-fault: passed
+2026-12-05T21:28:15.9553131Z pid-menu-eeprom-verify-fault: target=0 duty=0 RAM=9.44512,1.07331,5.9969 calibrated=0 LCD=EEPROM fault serial=PID determined; EEPROM save failed
+2026-12-05T21:28:15.9555288Z pid-menu-eeprom-verify-fault restart: PID=12.5,3.2,18 calibrated=0 alerts=00000101 LCD=EEPROM check/OK
+2026-12-05T21:28:15.9556441Z pid-menu-eeprom-verify-fault: passed
+2026-12-05T21:28:15.9566658Z LCD reset 537 ms, 6 temperature changes, 6 heater watchdog passes, 4 DMS publications, 514 emergency polls, longest LCD delay 3730 us
+2026-12-05T21:28:15.9567803Z lcd-reset-sensors: passed
+2026-12-05T21:28:15.9598697Z temperature-report-freshness: passed
+2026-12-05T21:28:15.9611290Z reading-freshness: passed
+2026-12-05T21:28:15.9627959Z display-service-phase: passed
+2026-12-05T21:28:15.9657129Z cooler-invalid-cold: passed
+2026-12-05T21:28:15.9669596Z cooler-fault-publication: passed
+2026-12-05T21:28:15.9681957Z unconditional-clear: passed
+2026-12-05T21:28:15.9694630Z rail: passed
+2026-12-05T21:28:15.9707798Z invalid-low: passed
+2026-12-05T21:28:15.9720305Z invalid-high: passed
+2026-12-05T21:28:15.9732456Z bed-invalid: passed
+2026-12-05T21:28:15.9745302Z recovery: passed
+2026-12-05T21:28:15.9757860Z disabled: passed
+2026-12-05T21:28:15.9770927Z latched-fault-wait: passed
+2026-12-05T21:28:15.9782930Z legacy-output-inhibit: passed
+2026-12-05T21:28:15.9795689Z stale: passed
+2026-12-05T21:28:15.9808363Z bed-stale: passed
+2026-12-05T21:28:15.9820959Z unpublished: passed
+2026-12-05T21:28:15.9834080Z autotune-entry-stale: passed
+2026-12-05T21:28:15.9846524Z autotune-entry-admission-stale: passed
+2026-12-05T21:28:15.9859141Z autotune-bed-entry-admission-stale: passed
+2026-12-05T21:28:15.9871768Z autotune-stale: passed
+2026-12-05T21:28:15.9884158Z autotune-bed-stale: passed
+2026-12-05T21:28:15.9896883Z unsupported: passed
+2026-12-05T21:28:15.9909339Z no-rise: passed
+2026-12-05T21:28:15.9922362Z hold-drift: passed
+2026-12-05T21:28:15.9934154Z pwm: passed
+2026-12-05T21:28:15.9946929Z watchdog: passed
+2026-12-05T21:28:15.9959452Z wait: passed
+2026-12-05T21:28:15.9972224Z wait-stale-hotend: passed
+2026-12-05T21:28:15.9984243Z wait-stale-bed: passed
+2026-12-05T21:28:15.9996960Z wait-stale-all: passed
+2026-12-05T21:28:16.0009385Z wait-stale-resume: passed
+2026-12-05T21:28:16.0022369Z autotune-entry-unsupported: passed
+2026-12-05T21:28:16.0034134Z autotune-entry-low: passed
+2026-12-05T21:28:16.0046890Z autotune-entry-disabled: passed
+2026-12-05T21:28:16.0059454Z autotune-entry-latched: passed
+2026-12-05T21:28:16.0072224Z autotune-entry-decoupled: passed
+2026-12-05T21:28:16.0084271Z autotune-entry-legacy-rejected: passed
+2026-12-05T21:28:16.0096988Z autotune-entry-high: passed
+2026-12-05T21:28:16.0109475Z autotune-entry-target: passed
+2026-12-05T21:28:16.0122622Z autotune-bed-entry-target: passed
+2026-12-05T21:28:16.0155009Z autotune-entry-controller: passed
+2026-12-05T21:28:16.0167809Z autotune-late: passed
+2026-12-05T21:28:16.0180124Z autotune-low: passed
+2026-12-05T21:28:16.0192807Z autotune-transient: passed
+2026-12-05T21:28:16.0205555Z autotune-transient-high: passed
+2026-12-05T21:28:16.0218349Z autotune-high: passed
+2026-12-05T21:28:16.0230626Z autotune-cutoff: passed
+2026-12-05T21:28:16.0246003Z autotune-timeout: passed
+2026-12-05T21:28:16.0277351Z autotune-cancel: passed
+2026-12-05T21:28:16.0290064Z autotune-reentrant: passed
+2026-12-05T21:28:16.0302376Z autotune-other-fault: passed
+2026-12-05T21:28:16.0315306Z autotune-success: passed
+2026-12-05T21:28:16.0328068Z rule J1: P=12.211875 I=1.387713 D=7.753571
+2026-12-05T21:28:16.0328668Z autotune-success-store: passed
+2026-12-05T21:28:16.0340541Z autotune-bed-late: passed
+2026-12-05T21:28:16.0354172Z autotune-bed-timeout: passed
+2026-12-05T21:28:16.0386448Z autotune-bed-high: passed
+2026-12-05T21:28:16.0399098Z autotune-bed-cancel: passed
+2026-12-05T21:28:16.0412124Z rule J3: P=12.089756 I=1.007480 D=3.868722
+2026-12-05T21:28:16.0412732Z autotune-bed-success-store: passed
+2026-12-05T21:28:16.0424068Z pid-components: passed
+2026-12-05T21:28:16.0436615Z edit-power-limit: passed
+2026-12-05T21:28:16.0449234Z bed-edit-power-limit: passed
+2026-12-05T21:28:16.0461753Z untuned: passed
+2026-12-05T21:28:16.0474164Z bed-untuned: passed
+2026-12-05T21:28:16.0486782Z invalid-gains: passed
+2026-12-05T21:28:16.0499411Z autotune-power-change: passed
+2026-12-05T21:28:16.0512013Z autotune-bed-power-change: passed
+2026-12-05T21:28:16.0524227Z autotune-no-rise: passed
+2026-12-05T21:28:16.0537588Z autotune-bed-no-rise: passed
+2026-12-05T21:28:16.0549678Z autotune-unstable: passed
+2026-12-05T21:28:16.0562179Z autotune-bed-unstable: passed
+2026-12-05T21:28:16.0574439Z autotune-entry-busy: passed
+2026-12-05T21:28:16.0586988Z autotune-bed-entry-busy: passed
+2026-12-05T21:28:16.0599983Z autotune-entry-pause: passed
+2026-12-05T21:28:16.0612437Z autotune-bed-entry-pause: passed
+2026-12-05T21:28:16.0624161Z autotune-entry-scan: passed
+2026-12-05T21:28:16.0637216Z autotune-bed-entry-scan: passed
+2026-12-05T21:28:16.0649944Z autotune-entry-script: passed
+2026-12-05T21:28:16.0662369Z autotune-bed-entry-script: passed
+2026-12-05T21:28:16.0674766Z autotune-success-store-limit0: passed
+2026-12-05T21:28:16.0687464Z autotune-success-store-limit10: passed
+2026-12-05T21:28:16.0700082Z autotune-success-store-limit39: passed
+2026-12-05T21:28:16.0712390Z rule J1: P=1.915588 I=0.217680 D=1.216246
+2026-12-05T21:28:16.0712996Z autotune-success-store-limit40: passed
+2026-12-05T21:28:16.0724996Z rule J1: P=1.963478 I=0.223122 D=1.246653
+2026-12-05T21:28:16.0725754Z autotune-success-store-limit41: passed
+2026-12-05T21:28:16.0737648Z rule J1: P=12.211875 I=1.387713 D=7.753571
+2026-12-05T21:28:16.0738235Z autotune-success-store-limit255: passed
+2026-12-05T21:28:16.0750551Z autotune-bed-success-store-limit0: passed
+2026-12-05T21:28:16.0762599Z autotune-bed-success-store-limit10: passed
+2026-12-05T21:28:16.0775387Z autotune-bed-success-store-limit39: passed
+2026-12-05T21:28:16.0787953Z rule J3: P=1.896432 I=0.158036 D=0.606858
+2026-12-05T21:28:16.0788558Z autotune-bed-success-store-limit40: passed
+2026-12-05T21:28:16.0800473Z rule J3: P=1.943843 I=0.161987 D=0.622030
+2026-12-05T21:28:16.0801081Z autotune-bed-success-store-limit41: passed
+2026-12-05T21:28:16.0815314Z rule J3: P=12.089756 I=1.007480 D=3.868722
+2026-12-05T21:28:16.0815879Z autotune-bed-success-store-limit255: passed
+2026-12-05T21:28:16.0847382Z rule J0: P=12.089756 I=1.889024 D=3.868722
+2026-12-05T21:28:16.0848016Z autotune-success-store-j0: passed
+2026-12-05T21:28:16.0860235Z rule J1: P=12.211875 I=1.387713 D=7.753571
+2026-12-05T21:28:16.0860768Z autotune-success-store-j1: passed
+2026-12-05T21:28:16.0872356Z autotune-success-store-j2: passed
+2026-12-05T21:28:16.0885529Z autotune-success-store-j3: passed
+2026-12-05T21:28:16.0899972Z autotune-success-store-j4: passed
+2026-12-05T21:28:16.0931858Z autotune-success-store-j5: passed
+2026-12-05T21:28:16.0944173Z autotune-bed-success-store-j0: passed
+2026-12-05T21:28:16.0957126Z autotune-bed-success-store-j1: passed
+2026-12-05T21:28:16.0969587Z rule J2: P=17.462980 I=2.728591 D=11.176307
+2026-12-05T21:28:16.0970064Z autotune-bed-success-store-j2: passed
+2026-12-05T21:28:16.0982369Z rule J3: P=12.089756 I=1.007480 D=3.868722
+2026-12-05T21:28:16.0982912Z autotune-bed-success-store-j3: passed
+2026-12-05T21:28:16.0994146Z autotune-bed-success-store-j4: passed
+2026-12-05T21:28:16.1007235Z autotune-bed-success-store-j5: passed
+2026-12-05T21:28:16.1019452Z fault-mixed: passed
+2026-12-05T21:28:16.1031945Z fault-partial-decay: passed
+2026-12-05T21:28:16.1044192Z fault-full-decay: passed
+2026-12-05T21:28:16.1056869Z fault-hold-plus-bed: passed
+2026-12-05T21:28:16.1069856Z emergency-invalid-episode: passed
+2026-12-05T21:28:16.1082033Z emergency-stale-episode: passed
+2026-12-05T21:28:16.1094194Z emergency-recovery: passed
+2026-12-05T21:28:16.1107795Z emergency-scheduler: passed
+2026-12-05T21:28:16.1119681Z absolute-hotend: passed
+2026-12-05T21:28:16.1131984Z absolute-bed: passed
+2026-12-05T21:28:16.1144168Z absolute-idle: passed
+2026-12-05T21:28:16.1156884Z absolute-escalation: passed
+2026-12-05T21:28:16.1169598Z bed-limit: passed
+2026-12-05T21:28:16.1181947Z autotune-entry-absolute: passed
+2026-12-05T21:28:16.1194218Z autotune-cutoff-periodic: passed
+2026-12-05T21:28:16.1206930Z dual-invalid: passed
+2026-12-05T21:28:16.1220016Z cooler-t1-target-tune: passed
+2026-12-05T21:28:16.1222845Z RF2000 / 2 hotend(s): 124 cases passed
+2026-12-05T21:28:16.2674376Z In file included from /tmp/rfx-temperature-control-3nr3olw6/replay.cpp:301:
+2026-12-05T21:28:16.2676848Z /tmp/rfx-temperature-control-3nr3olw6/control.inc: In member function ‘void TemperatureController::autotunePIDPrepared(float, uint8_t, int, bool, int)’:
+2026-12-05T21:28:16.2679419Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:744:23: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:16.2680955Z   744 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:16.2681791Z       |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:16.2683029Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:744:54: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:16.2684700Z   744 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:16.2685583Z       |                                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:16.2686921Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:750:23: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:16.2688411Z   750 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:16.2689262Z       |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:16.2690487Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:750:54: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:16.2691949Z   750 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:16.2692794Z       |                                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:16.2694560Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:757:23: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:16.2705102Z   757 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_timeout);
+2026-12-05T21:28:16.2706205Z       |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:16.2707432Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:757:54: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:16.2708865Z   757 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_timeout);
+2026-12-05T21:28:16.2709688Z       |                                                      ^~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:18.4590249Z cooler-t1-target-tune: passed
+2026-12-05T21:28:18.4621163Z cooler-fault-publication: passed
+2026-12-05T21:28:19.7572852Z In file included from /tmp/rfx-temperature-control-3nr3olw6/replay.cpp:301:
+2026-12-05T21:28:19.7575389Z /tmp/rfx-temperature-control-3nr3olw6/control.inc: In member function ‘void TemperatureController::autotunePIDPrepared(float, uint8_t, int, bool, int)’:
+2026-12-05T21:28:19.7578210Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:744:23: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:19.7579734Z   744 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:19.7580991Z       |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:19.7582687Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:744:54: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:19.7584122Z   744 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:19.7584798Z       |                                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:19.7585799Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:750:23: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:19.7586911Z   750 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:19.7587414Z       |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:19.7588060Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:750:54: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:19.7588812Z   750 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+2026-12-05T21:28:19.7589492Z       |                                                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:19.7590185Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:757:23: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:19.7590915Z   757 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_timeout);
+2026-12-05T21:28:19.7591309Z       |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:19.7591925Z /tmp/rfx-temperature-control-3nr3olw6/control.inc:757:54: warning: cast to pointer from integer of different size [-Wint-to-pointer-cast]
+2026-12-05T21:28:19.7592635Z   757 |             showError((void*)ui_text_autodetect_pid, (void*)ui_text_timeout);
+2026-12-05T21:28:19.7593041Z       |                                                      ^~~~~~~~~~~~~~~~~~~~~~
+2026-12-05T21:28:21.8817659Z pid-menu-eeprom-ok: target=0 duty=0 RAM=9.44512,1.07331,5.9969 calibrated=1 LCD=PID saved serial=PID autotune finished; saved
+2026-12-05T21:28:21.8818560Z pid-menu-eeprom-ok restart: PID=9.44512,1.07331,5.9969 calibrated=1 alerts=00000000 LCD=
+2026-12-05T21:28:21.8819071Z pid-menu-eeprom-ok: passed
+2026-12-05T21:28:21.8849276Z pid-menu-eeprom-write-fault: target=0 duty=0 RAM=9.44512,1.07331,5.9969 calibrated=0 LCD=EEPROM fault serial=PID determined; EEPROM save failed
+2026-12-05T21:28:21.8850551Z pid-menu-eeprom-write-fault restart: PID=12.5,3.2,18 calibrated=0 alerts=00000101 LCD=EEPROM check/OK
+2026-12-05T21:28:21.8851200Z pid-menu-eeprom-write-fault: passed
+2026-12-05T21:28:21.8882312Z pid-menu-eeprom-verify-fault: target=0 duty=0 RAM=9.44512,1.07331,5.9969 calibrated=0 LCD=EEPROM fault serial=PID determined; EEPROM save failed
+2026-12-05T21:28:21.8883602Z pid-menu-eeprom-verify-fault restart: PID=12.5,3.2,18 calibrated=0 alerts=00000101 LCD=EEPROM check/OK
+2026-12-05T21:28:21.8884521Z pid-menu-eeprom-verify-fault: passed
+2026-12-05T21:28:21.8915724Z LCD reset 537 ms, 6 temperature changes, 6 heater watchdog passes, 4 DMS publications, 514 emergency polls, longest LCD delay 3730 us
+2026-12-05T21:28:21.8916798Z lcd-reset-sensors: passed
+2026-12-05T21:28:21.8947596Z temperature-report-freshness: passed
+2026-12-05T21:28:21.8960369Z reading-freshness: passed
+2026-12-05T21:28:21.8975642Z display-service-phase: passed
+2026-12-05T21:28:21.9006076Z cooler-invalid-cold: passed
+2026-12-05T21:28:21.9018941Z cooler-fault-publication: passed
+2026-12-05T21:28:21.9031268Z unconditional-clear: passed
+2026-12-05T21:28:21.9044023Z rail: passed
+2026-12-05T21:28:21.9056920Z invalid-low: passed
+2026-12-05T21:28:21.9069164Z invalid-high: passed
+2026-12-05T21:28:21.9081630Z bed-invalid: passed
+2026-12-05T21:28:21.9094153Z recovery: passed
+2026-12-05T21:28:21.9107035Z disabled: passed
+2026-12-05T21:28:21.9124060Z latched-fault-wait: passed
+2026-12-05T21:28:21.9153191Z legacy-output-inhibit: passed
+2026-12-05T21:28:21.9165841Z stale: passed
+2026-12-05T21:28:21.9178097Z bed-stale: passed
+2026-12-05T21:28:21.9190892Z unpublished: passed
+2026-12-05T21:28:21.9203430Z autotune-entry-stale: passed
+2026-12-05T21:28:21.9216059Z autotune-entry-admission-stale: passed
+2026-12-05T21:28:21.9228823Z autotune-bed-entry-admission-stale: passed
+2026-12-05T21:28:21.9241115Z autotune-stale: passed
+2026-12-05T21:28:21.9253926Z autotune-bed-stale: passed
+2026-12-05T21:28:21.9266324Z unsupported: passed
+2026-12-05T21:28:21.9279018Z no-rise: passed
+2026-12-05T21:28:21.9291508Z hold-drift: passed
+2026-12-05T21:28:21.9304233Z pwm: passed
+2026-12-05T21:28:21.9316903Z watchdog: passed
+2026-12-05T21:28:21.9329791Z wait: passed
+2026-12-05T21:28:21.9341806Z wait-stale-hotend: passed
+2026-12-05T21:28:21.9354325Z wait-stale-bed: passed
+2026-12-05T21:28:21.9367183Z wait-stale-all: passed
+2026-12-05T21:28:21.9379728Z wait-stale-resume: passed
+2026-12-05T21:28:21.9392145Z autotune-entry-unsupported: passed
+2026-12-05T21:28:21.9404289Z autotune-entry-low: passed
+2026-12-05T21:28:21.9417089Z autotune-entry-disabled: passed
+2026-12-05T21:28:21.9429991Z autotune-entry-latched: passed
+2026-12-05T21:28:21.9442289Z autotune-entry-decoupled: passed
+2026-12-05T21:28:21.9454468Z autotune-entry-legacy-rejected: passed
+2026-12-05T21:28:21.9467179Z autotune-entry-high: passed
+2026-12-05T21:28:21.9479756Z autotune-entry-target: passed
+2026-12-05T21:28:21.9492174Z autotune-bed-entry-target: passed
+2026-12-05T21:28:21.9504273Z autotune-entry-controller: passed
+2026-12-05T21:28:21.9517114Z autotune-late: passed
+2026-12-05T21:28:21.9529732Z autotune-low: passed
+2026-12-05T21:28:21.9542364Z autotune-transient: passed
+2026-12-05T21:28:21.9554171Z autotune-transient-high: passed
+2026-12-05T21:28:21.9566989Z autotune-high: passed
+2026-12-05T21:28:21.9579530Z autotune-cutoff: passed
+2026-12-05T21:28:21.9592587Z autotune-timeout: passed
+2026-12-05T21:28:21.9604523Z autotune-cancel: passed
+2026-12-05T21:28:21.9617037Z autotune-reentrant: passed
+2026-12-05T21:28:21.9629542Z autotune-other-fault: passed
+2026-12-05T21:28:21.9642543Z autotune-success: passed
+2026-12-05T21:28:21.9675134Z rule J1: P=12.211875 I=1.387713 D=7.753571
+2026-12-05T21:28:21.9675753Z autotune-success-store: passed
+2026-12-05T21:28:21.9687882Z autotune-bed-late: passed
+2026-12-05T21:28:21.9700999Z autotune-bed-timeout: passed
+2026-12-05T21:28:21.9733340Z autotune-bed-high: passed
+2026-12-05T21:28:21.9745789Z autotune-bed-cancel: passed
+2026-12-05T21:28:21.9759568Z rule J3: P=12.089756 I=1.007480 D=3.868722
+2026-12-05T21:28:21.9760139Z autotune-bed-success-store: passed
+2026-12-05T21:28:21.9791720Z pid-components: passed
+2026-12-05T21:28:21.9804167Z edit-power-limit: passed
+2026-12-05T21:28:21.9816789Z bed-edit-power-limit: passed
+2026-12-05T21:28:21.9829620Z untuned: passed
+2026-12-05T21:28:21.9842761Z bed-untuned: passed
+2026-12-05T21:28:21.9856110Z invalid-gains: passed
+2026-12-05T21:28:21.9869475Z autotune-power-change: passed
+2026-12-05T21:28:21.9882499Z autotune-bed-power-change: passed
+2026-12-05T21:28:21.9895601Z autotune-no-rise: passed
+2026-12-05T21:28:21.9908911Z autotune-bed-no-rise: passed
+2026-12-05T21:28:21.9921364Z autotune-unstable: passed
+2026-12-05T21:28:21.9934185Z autotune-bed-unstable: passed
+2026-12-05T21:28:21.9946904Z autotune-entry-busy: passed
+2026-12-05T21:28:21.9959052Z autotune-bed-entry-busy: passed
+2026-12-05T21:28:21.9971769Z autotune-entry-pause: passed
+2026-12-05T21:28:21.9984226Z autotune-bed-entry-pause: passed
+2026-12-05T21:28:21.9997119Z autotune-entry-scan: passed
+2026-12-05T21:28:22.0009429Z autotune-bed-entry-scan: passed
+2026-12-05T21:28:22.0022078Z autotune-entry-script: passed
+2026-12-05T21:28:22.0034325Z autotune-bed-entry-script: passed
+2026-12-05T21:28:22.0046927Z autotune-success-store-limit0: passed
+2026-12-05T21:28:22.0059426Z autotune-success-store-limit10: passed
+2026-12-05T21:28:22.0072049Z autotune-success-store-limit39: passed
+2026-12-05T21:28:22.0084468Z rule J1: P=1.915588 I=0.217680 D=1.216246
+2026-12-05T21:28:22.0085043Z autotune-success-store-limit40: passed
+2026-12-05T21:28:22.0096996Z rule J1: P=1.963478 I=0.223122 D=1.246653
+2026-12-05T21:28:22.0097574Z autotune-success-store-limit41: passed
+2026-12-05T21:28:22.0109787Z rule J1: P=12.211875 I=1.387713 D=7.753571
+2026-12-05T21:28:22.0110364Z autotune-success-store-limit255: passed
+2026-12-05T21:28:22.0121901Z autotune-bed-success-store-limit0: passed
+2026-12-05T21:28:22.0134474Z autotune-bed-success-store-limit10: passed
+2026-12-05T21:28:22.0146894Z autotune-bed-success-store-limit39: passed
+2026-12-05T21:28:22.0159726Z rule J3: P=1.896432 I=0.158036 D=0.606858
+2026-12-05T21:28:22.0160317Z autotune-bed-success-store-limit40: passed
+2026-12-05T21:28:22.0171935Z rule J3: P=1.943843 I=0.161987 D=0.622030
+2026-12-05T21:28:22.0172531Z autotune-bed-success-store-limit41: passed
+2026-12-05T21:28:22.0184359Z rule J3: P=12.089756 I=1.007480 D=3.868722
+2026-12-05T21:28:22.0184947Z autotune-bed-success-store-limit255: passed
+2026-12-05T21:28:22.0197094Z rule J0: P=12.089756 I=1.889024 D=3.868722
+2026-12-05T21:28:22.0197626Z autotune-success-store-j0: passed
+2026-12-05T21:28:22.0209862Z rule J1: P=12.211875 I=1.387713 D=7.753571
+2026-12-05T21:28:22.0210662Z autotune-success-store-j1: passed
+2026-12-05T21:28:22.0222027Z autotune-success-store-j2: passed
+2026-12-05T21:28:22.0234394Z autotune-success-store-j3: passed
+2026-12-05T21:28:22.0246854Z autotune-success-store-j4: passed
+2026-12-05T21:28:22.0259365Z autotune-success-store-j5: passed
+2026-12-05T21:28:22.0272230Z autotune-bed-success-store-j0: passed
+2026-12-05T21:28:22.0284548Z autotune-bed-success-store-j1: passed
+2026-12-05T21:28:22.0296917Z rule J2: P=17.462980 I=2.728591 D=11.176307
+2026-12-05T21:28:22.0297490Z autotune-bed-success-store-j2: passed
+2026-12-05T21:28:22.0309682Z rule J3: P=12.089756 I=1.007480 D=3.868722
+2026-12-05T21:28:22.0310247Z autotune-bed-success-store-j3: passed
+2026-12-05T21:28:22.0322112Z autotune-bed-success-store-j4: passed
+2026-12-05T21:28:22.0334462Z autotune-bed-success-store-j5: passed
+2026-12-05T21:28:22.0346861Z fault-mixed: passed
+2026-12-05T21:28:22.0359545Z fault-partial-decay: passed
+2026-12-05T21:28:22.0371995Z fault-full-decay: passed
+2026-12-05T21:28:22.0384390Z fault-hold-plus-bed: passed
+2026-12-05T21:28:22.0397177Z emergency-invalid-episode: passed
+2026-12-05T21:28:22.0409519Z emergency-stale-episode: passed
+2026-12-05T21:28:22.0421898Z emergency-recovery: passed
+2026-12-05T21:28:22.0434605Z emergency-scheduler: passed
+2026-12-05T21:28:22.0446758Z absolute-hotend: passed
+2026-12-05T21:28:22.0459399Z absolute-bed: passed
+2026-12-05T21:28:22.0471690Z absolute-idle: passed
+2026-12-05T21:28:22.0484369Z absolute-escalation: passed
+2026-12-05T21:28:22.0497192Z bed-limit: passed
+2026-12-05T21:28:22.0509310Z autotune-entry-absolute: passed
+2026-12-05T21:28:22.0521947Z autotune-cutoff-periodic: passed
+2026-12-05T21:28:22.0524882Z RF2000 / 1 hotend(s): 122 cases passed
+2026-12-05T21:28:22.0737852Z Post job cleanup.
+2026-12-05T21:28:22.1655315Z [command]/usr/bin/git version
+2026-12-05T21:28:22.1712718Z git version 2.56.1
+2026-12-05T21:28:22.1755069Z Temporarily overriding HOME='/home/runner/work/_temp/f28cbd95-f80d-4af5-8da2-1989cc976697' before making global git config changes
+2026-12-05T21:28:22.1756469Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-05T21:28:22.1760818Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/Repetier-Firmware/Repetier-Firmware
+2026-12-05T21:28:22.1813325Z Removing SSH command configuration
+2026-12-05T21:28:22.1814326Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-05T21:28:22.1843623Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-05T21:28:22.2234122Z Removing HTTP extra header
+2026-12-05T21:28:22.2235051Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-05T21:28:22.2295064Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-05T21:28:22.2684891Z Removing includeIf entries pointing to credentials config files
+2026-12-05T21:28:22.2704870Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-05T21:28:22.2717503Z includeif.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git.path
+2026-12-05T21:28:22.2737712Z includeif.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git/worktrees/*.path
+2026-12-05T21:28:22.2747780Z includeif.gitdir:/github/workspace/.git.path
+2026-12-05T21:28:22.2762494Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-05T21:28:22.2795376Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git.path
+2026-12-05T21:28:22.2797083Z /home/runner/work/_temp/git-credentials-b95984f8-460d-48a4-b7e3-294e30397fa8.config
+2026-12-05T21:28:22.2800301Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-b95984f8\-460d\-48a4\-b7e3\-294e30397fa8\.config
+2026-12-05T21:28:22.2804000Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git/worktrees/*.path
+2026-12-05T21:28:22.2833081Z /home/runner/work/_temp/git-credentials-b95984f8-460d-48a4-b7e3-294e30397fa8.config
+2026-12-05T21:28:22.2844721Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/Repetier-Firmware/Repetier-Firmware/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-b95984f8\-460d\-48a4\-b7e3\-294e30397fa8\.config
+2026-12-05T21:28:22.2892578Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-05T21:28:22.2924094Z /github/runner_temp/git-credentials-b95984f8-460d-48a4-b7e3-294e30397fa8.config
+2026-12-05T21:28:22.2940730Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-b95984f8\-460d\-48a4\-b7e3\-294e30397fa8\.config
+2026-12-05T21:28:22.2968571Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-05T21:28:22.2996095Z /github/runner_temp/git-credentials-b95984f8-460d-48a4-b7e3-294e30397fa8.config
+2026-12-05T21:28:22.3004867Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-b95984f8\-460d\-48a4\-b7e3\-294e30397fa8\.config
+2026-12-05T21:28:22.3044344Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-05T21:28:22.3332979Z Removing credentials config '/home/runner/work/_temp/git-credentials-b95984f8-460d-48a4-b7e3-294e30397fa8.config'
+2026-12-05T21:28:22.3481997Z Cleaning up orphan processes
