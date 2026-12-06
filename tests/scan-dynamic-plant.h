@@ -3,8 +3,7 @@
 // The SLS is a lumped, massless, nonadhesive compliance with one memory state.
 // Motor moves are instantaneous events here; the caller owns motion timing.
 // Neither its parameters nor the play operator are calibrated RFx000 bounds.
-#ifndef SCAN_DYNAMIC_PLANT_H
-#define SCAN_DYNAMIC_PLANT_H
+#pragma once
 
 #include <algorithm>
 #include <cassert>
@@ -300,4 +299,3 @@ private:
 
 } // namespace ScanDynamic
 
-#endif
