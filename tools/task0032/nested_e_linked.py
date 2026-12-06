@@ -1566,7 +1566,46 @@ def normalize_adc_order(p):
     for event in adc['starts']+adc['completions']:event.pop('cycle')
 
 
-def assert_hardware_order_agreement(cases, img):
+def hardware_order_differences(reference, candidate, path=()):
+    """Yield differing values, preserving type/length/missing-key distinctions."""
+    if reference == candidate:
+        return
+    if isinstance(reference, dict) and isinstance(candidate, dict):
+        for key in sorted(reference.keys() | candidate.keys(), key=str):
+            if key not in reference or key not in candidate:
+                yield dict(path=[*path, key],
+                           referenceMissing=key not in reference,
+                           candidateMissing=key not in candidate)
+            else:
+                yield from hardware_order_differences(reference[key], candidate[key],
+                                                      (*path, key))
+    elif isinstance(reference, (list, tuple)) and isinstance(candidate, type(reference)):
+        if len(reference) != len(candidate):
+            yield dict(path=list(path), referenceLength=len(reference),
+                       candidateLength=len(candidate))
+        for index, (left, right) in enumerate(zip(reference, candidate)):
+            yield from hardware_order_differences(left, right, (*path, index))
+    else:
+        yield dict(path=list(path), reference=reference, candidate=candidate)
+
+
+def save_hardware_order_disagreement(path, board, raw_cases, comparable):
+    """Preserve the failing raw trace, not just its normalized comparison."""
+    import itertools
+    import json
+    summary = [
+        dict(case=index, differences=list(itertools.islice(
+            hardware_order_differences(comparable[0], row), 12)))
+        for index, row in enumerate(comparable[1:], 1) if row != comparable[0]
+    ]
+    report = dict(board=board, releaseProof=False, differingCases=summary,
+                  rawCases=raw_cases, comparedCases=comparable)
+    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print("Hardware-order disagreement", board, path.name,
+          json.dumps(summary, separators=(",", ":")), flush=True)
+
+
+def assert_hardware_order_agreement(cases, img, *, failure_path=None):
     """Retain raw observations and validate each allowed order-sensitive value."""
     import copy
     adc_by_order = {}
@@ -1598,7 +1637,10 @@ def assert_hardware_order_agreement(cases, img):
         for event in p['timer16ReadCoincidences']:
             for key in ('selected','logicalAccessBoundary','clockOrder'):event.pop(key)
         normalize_adc_order(p)
-    assert all(case==comparable[0] for case in comparable[1:]), 'declared hardware-order sensitivity changed reported execution'
+    agreement = all(case == comparable[0] for case in comparable[1:])
+    if not agreement and failure_path is not None:
+        save_hardware_order_disagreement(failure_path, img.board, cases, comparable)
+    assert agreement, 'declared hardware-order sensitivity changed reported execution'
 
 
 def replay_joint_peripherals(mod,img,irq,transport):
@@ -1706,7 +1748,7 @@ def replay_joint_peripherals(mod,img,irq,transport):
     return rows
 
 
-def replay_joint_foreground(mod,img,irq,transport):
+def replay_joint_foreground(mod,img,irq,transport,*,failure_path=None):
     """Real main, comment RX and one completed regular zero-demand pass.
 
     The queue and admitted warm settings are conditional inputs, not an
@@ -1736,7 +1778,7 @@ def replay_joint_foreground(mod,img,irq,transport):
             fg=row['actualForeground']
             assert fg['completedMainRounds']==len(fg['completedCalls']['GCodeInput::readFromSerial()'])
             rows.append(row)
-        assert_hardware_order_agreement(rows[-4:], img)
+        assert_hardware_order_agreement(rows[-4:], img, failure_path=failure_path)
     return rows
 
 
