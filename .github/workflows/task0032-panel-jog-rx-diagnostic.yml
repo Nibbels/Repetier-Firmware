@@ -1,40 +1,101 @@
-name: Task0032 exact combined jerk image preflight
+name: Task0032 archived unified energy proof migration
 on:
   push:
     branches: [diagnostic/task0032-panel-jog-rx-20261205]
 permissions:
   contents: read
+  actions: read
 jobs:
-  build:
+  linked-preflight:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        proof: [irq, a73, source-replays]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: da00316de7a3939bd844d49fec83db337ccce3ef
+          ref: eb70119f7db13ad872944985385cc5eb180f4442
           persist-credentials: false
-      - name: Verify source and deterministic compiler date
+      - name: Fetch and authenticate existing exact four-image diagnostic
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "da00316de7a3939bd844d49fec83db337ccce3ef"
-          test "$(git rev-parse HEAD^{tree})" = "34e0decd9719ac405118cc33f2d63f5d6de2b8a1"
-          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
-          echo "TZ=UTC" >> "$GITHUB_ENV"
-      - uses: arduino/setup-arduino-cli@v2.1.0
-        with:
-          version: 1.2.2
-      - name: Install pinned Arduino AVR boards
+          test "$(git rev-parse HEAD)" = "eb70119f7db13ad872944985385cc5eb180f4442"
+          mkdir -p "$RUNNER_TEMP/diagnosis" "$RUNNER_TEMP/evidence"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15962542564/zip" > "$RUNNER_TEMP/images.zip"
+          echo "d66b99b5304973f3f3e7ef265fd1070a4714b061f07128891839da3dc7505b00  $RUNNER_TEMP/images.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/images.zip" -d "$RUNNER_TEMP/evidence"
+          python3 - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          ev=Path(os.environ['RUNNER_TEMP'])/'evidence'
+          s=json.loads((ev/'summary.json').read_text())
+          assert s['sha']=='da00316de7a3939bd844d49fec83db337ccce3ef' and not s['failures']
+          for board,v in s['targets'].items():
+              elf=ev/board/'build/Repetier.ino.elf'
+              assert hashlib.sha256(elf.read_bytes()).hexdigest()==v['elf_sha256']
+              root=ev/board/'build/sketch'
+              for p in Path('Repetier').rglob('*'):
+                  if p.is_file() and p.suffix in ('.h','.cpp','.c','.S','.ino'):
+                      a=(root/p.relative_to('Repetier')).read_bytes()
+                      b=p.read_bytes()
+                      assert a==b or (a.startswith(b'#line 1 "') and a.split(b'\n',1)[1]==b),(board,str(p))
+          print('Verified actual archived ELF hashes and production source members')
+          PY
+      - name: Install pinned analyzer dependency
         run: |
-          arduino-cli core update-index
-          arduino-cli core install arduino:avr@1.8.6
-      - name: Run existing baseline build and host evidence, including AVR event-log
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install networkx==3.4.2
+      - name: Run existing complete IRQ and PWM-sample analysis on archived images
+        if: matrix.proof == 'irq'
         run: |
           set -euo pipefail
           export PYTHONDONTWRITEBYTECODE=1
-          python3 tools/task0003-baseline.py "$RUNNER_TEMP/firmware-evidence"
+          py="$RUNNER_TEMP/venv/bin/python"
+          "$py" tools/task0034/test-timer1-exclusion.py
+          "$py" tools/task0034/test-pwm-sample-state.py
+          "$py" tools/task0034/irq-mask-cfg.py "$RUNNER_TEMP/images.zip" d66b99b5304973f3f3e7ef265fd1070a4714b061f07128891839da3dc7505b00 --constant-pwm --timer1-own-budget --pwm-sample-state > "$RUNNER_TEMP/diagnosis/irq-cpu.json"
+      - name: Run existing A73 linked diagnostic on archived images
+        if: matrix.proof == 'a73'
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          "$RUNNER_TEMP/venv/bin/python" tools/task0034/global-a73-evidence.py "$RUNNER_TEMP/images.zip" d66b99b5304973f3f3e7ef265fd1070a4714b061f07128891839da3dc7505b00 da00316de7a3939bd844d49fec83db337ccce3ef --linked > "$RUNNER_TEMP/diagnosis/a73-linked.json"
+      - name: Inventory affected exact-source and linked replay gates independently
+        if: matrix.proof == 'source-replays'
+        run: |
+          set -uo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          out="$RUNNER_TEMP/diagnosis"
+          ev="$RUNNER_TEMP/evidence"
+          status=0
+          run() {
+            name=$1
+            shift
+            if "$@" > "$out/$name.log" 2>&1; then
+              echo "$name PASS"
+            else
+              echo "$name FAIL"
+              tail -30 "$out/$name.log"
+              status=1
+            fi
+          }
+          run queued-period python3 tools/task0032/queued-period-replay.py --source Repetier
+          run advance-potential python3 tools/task0032/advance-potential-replay.py --source Repetier
+          run packing-domain python3 tools/task0032/packing-domain-replay.py --source Repetier
+          run direct-energy-host python3 tools/task0032/current-direct-energy-replay.py --source Repetier --candidate Repetier --out "$out/direct-energy-host"
+          run linked-ramp python3 tools/task0032/current-ramp-linked.py --evidence "$ev" --out "$out/linked-ramp.json"
+          run compare-tail python3 tools/task0032/current-compare-tail-linked.py --limit 128 --evidence "$ev" --out "$out/compare-tail.json"
+          run linked-energy python3 tools/task0032/current-direct-energy-linked.py --optimized --extended --phase-anchor --compact --z-dir-owner --evidence "$ev" --out "$out/linked-energy.json"
+          run tool-motion python3 tools/task0032/tool-motion-linked.py --evidence "$ev" --out "$out/tool-motion.json"
+          run transport python3 tools/task0032/current-transport-linked.py --evidence "$ev" --out "$out/linked-transport.json"
+          exit "$status"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: jerk-combined-diagnostic-${{ github.run_id }}
-          path: ${{ runner.temp }}/firmware-evidence
+          name: jerk-archived-${{ matrix.proof }}-eb70119f
+          path: ${{ runner.temp }}/diagnosis
           retention-days: 7
