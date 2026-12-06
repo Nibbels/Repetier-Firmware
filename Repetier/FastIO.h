@@ -54,6 +54,12 @@
 
 /// Write to a pin wrapper
 #define     WRITE(IO, v)        _WRITE(IO, v)
+
+// Constant port and bit for the shared cycle-bounded guarded STEP.
+#define     _IO_PORT(IO)        DIO ## IO ## _WPORT
+#define     _IO_BIT(IO)         DIO ## IO ## _PIN
+#define     IO_PORT(IO)         _IO_PORT(IO)
+#define     IO_BIT(IO)          _IO_BIT(IO)
 #define     PULLUP(IO,v)        _WRITE(IO, v)
 
 /// set pin as input wrapper

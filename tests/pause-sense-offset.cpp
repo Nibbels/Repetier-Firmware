@@ -93,8 +93,11 @@ void poll();
 
 namespace HAL {
 millis_t timeInMilliseconds() { return clockMs; }
-speed_t ComputeV(uint32_t ticks, uint32_t acceleration) {
-    return ((uint64_t(ticks >> 8) * acceleration) >> 10);
+uint16_t integerSqrt(int32_t energy) {
+    assert(energy>=0);
+    uint16_t root=uint16_t(std::sqrt(double(energy)));
+    assert(uint32_t(root)*root<=uint32_t(energy) && uint32_t(root+1)*(root+1)>uint32_t(energy));
+    return root;
 }
 uint32_t U16SquaredToU32(uint16_t value) { return uint32_t(value) * value; }
 void delayMilliseconds(unsigned delay) { clockMs += delay; }
@@ -488,6 +491,8 @@ constexpr uint32_t fixtureWireBaudrate = 250000UL;
 class MoveQueue;
 #include "direct-phase-firmware.inc"
 #include "PreparedDirectProfile.h"
+#include "ExactQueuedPeriod.h"
+constexpr uint8_t FOR_DIRECT=0, FOR_QUEUE=1;
 struct PrintLine {
 #include "direct-control-firmware.inc"
 
@@ -513,7 +518,6 @@ struct PrintLine {
     union {
         LookaheadData lookahead{};
         PreparedDirectProfile::Limits directProfile;
-        GuardedRamp guardedRamp;
     };
     StepProfile stepProfile{};
     float fullSpeed = 0;
@@ -628,10 +632,12 @@ struct StepExecutor {
     static bool queuedMotionMoving() { return queueMoving; }
 #include "step-clock-firmware.inc"
     static StepErrors stepErrors[2];
-    static speed_t nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval);
+    static StepClock stepClocks[2];
+    static uint32_t armDirectStep(PrintLine& move);
     static void updateAdvanceSteps(const PrintLine& move, uint16_t speed);
 };
 StepExecutor::StepErrors StepExecutor::stepErrors[2] = {};
+StepExecutor::StepClock StepExecutor::stepClocks[2] = {};
 bool StepExecutor::queueMoving=false;
 
 struct UIDisplay {
@@ -3623,30 +3629,57 @@ void stepClock() {
             assert(newPhase.advanceQueued(E_AXIS, delta, INT32_MAX) == expected);
             assert(newPhase.value[E_AXIS] == oldPhase.value[E_AXIS]);
         }
-    PrintLine move;
-    StepExecutor::StepClock queued, direct;
+    // The historical elapsed-time clock no longer exists in production.
+    // Exercise its actual replacement with an independent scalar energy
+    // oracle, including both ends at rest and isolation of a suspended
+    // queued trajectory. A published arm is not a completed physical slot.
+    auto& queued=StepExecutor::stepClocks[FOR_QUEUE];
+    auto& direct=StepExecutor::stepClocks[FOR_DIRECT];
     queued.start(100);
-    direct.start(125);
-    move.guardedRamp.accelSteps = 2;
-    move.guardedRamp.decelSteps = 3;
-    move.stepsRemaining = 90;
-    move.stepProfile.fAcceleration = 1024;
-    move.stepProfile.vStart = 100;
-    move.stepProfile.vMax = 300;
-    move.stepProfile.vEnd = 75;
-    constexpr uint32_t interval = 150 * 256;
-    assert(StepExecutor::nextStepSpeed(move, queued, 1, interval) == 250);
-    assert(StepExecutor::nextStepSpeed(move, queued, 1, interval) == 300);
-    assert(StepExecutor::nextStepSpeed(move, queued, 1, interval) == 300);
-    assert(direct.steps == 0 && direct.ticks == 0 && direct.peak == 125);
-
-    move.stepsRemaining = 3;
-    assert(StepExecutor::nextStepSpeed(move, queued, 1, interval) == 300);
-    assert((move.flags & FLAG_DECELERATING) && queued.ticks == 0);
-    assert(StepExecutor::nextStepSpeed(move, queued, 1, interval) == 150);
-    assert(StepExecutor::nextStepSpeed(move, queued, 1, interval) == 75);
-    queued.start(80);
-    assert(queued.steps == 0 && queued.ticks == 0 && queued.peak == 80);
+    queued.steps=7; queued.ticks=10000; queued.epochs=2;
+    for (bool panel : {false,true}) {
+        PrintLine move;
+        move.task=DIRECT_RUNNING_STOPPABLE;
+        move.stepProfile.vStart=move.stepProfile.vEnd=0;
+        move.stepProfile.vMax=1000;
+        move.stepsRemaining=32;
+        move.directProfile=PreparedDirectProfile::prepare(1000,0,1000,panel);
+        const uint32_t rise=panel?1333:2000;
+        direct.start(0);
+        uint32_t energy=0;
+        uint16_t previous=0;
+        for (unsigned n=0;n<32;++n) {
+            uint32_t expected=std::min<uint32_t>(energy+rise,2000*(31-n));
+            uint16_t root=uint16_t(std::sqrt(double(expected)));
+            uint16_t d=previous+root;
+            assert(d>0);
+            const uint32_t period=(32000000UL+d-1)/d;
+            assert(StepExecutor::armDirectStep(move)==period);
+            assert(direct.ticks==expected && direct.peak==root && direct.steps==n);
+            assert(queued.steps==7 && queued.ticks==10000 && queued.peak==100 && queued.epochs==2);
+            ++direct.steps; --move.stepsRemaining;
+            previous=root; energy=expected;
+        }
+        assert(direct.steps==32 && direct.ticks==0 && direct.peak==0);
+        assert(!StepExecutor::armDirectStep(move));
+        move.stepsRemaining=32;
+        move.task=DIRECT_RUNNING_STOPPABLE_STOPPING;
+        direct.start(0);
+        assert(!StepExecutor::armDirectStep(move));
+        direct.start(100); direct.ticks=10000; direct.steps=1;
+        for (uint32_t expected=8000;;expected-=2000) {
+            const uint16_t root=uint16_t(std::sqrt(double(expected)));
+            const uint16_t d=direct.peak+root;
+            assert(StepExecutor::armDirectStep(move)==(32000000UL+d-1)/d);
+            assert(direct.ticks==expected && direct.peak==root);
+            ++direct.steps;
+            if(!expected)break;
+        }
+        assert(!StepExecutor::armDirectStep(move));
+        assert(queued.steps==7 && queued.ticks==10000 && queued.peak==100 && queued.epochs==2);
+    }
+    direct.start(80);
+    assert(direct.steps==0 && direct.ticks==0 && direct.peak==80);
 }
 
 void segmentGeometry() {
@@ -4013,7 +4046,7 @@ void lookaheadMoves() {
         for (auto* profile : {&previous, &newest}) {
             PrintLine move = *profile;
             auto p = move.stepProfile;
-            PrintLine::GuardedRamp lengths;
+            struct { uint32_t accelSteps, decelSteps; } lengths;
             MotionPlanner::unfittedRampSteps(move,lengths.accelSteps,lengths.decelSteps);
             MotionNumericDomain::fitRamps(lengths.accelSteps,lengths.decelSteps,uint32_t(move.stepsRemaining));
             const uint32_t a2 = 2 * move.lookahead.accelerationPrim;
@@ -4032,7 +4065,7 @@ void lookaheadMoves() {
             {
                 PrintLine actual=move;
                 auto p=actual.stepProfile;
-                PrintLine::GuardedRamp lengths;
+                struct { uint32_t accelSteps, decelSteps; } lengths;
                 {
                     const uint16_t join=uint16_t(4000*(junctionSpeed*(1.0f/32.0f)));
                     p.vStart=profile==&previous?500:join;
@@ -4854,24 +4887,27 @@ void directRamp() {
     assert(move.stepProfile.vMax==2 && move.directProfile.exitEnergy==0);
     reserve();
     PrintLine::prepareDirectMove(steps, true, testFeed, GuardedStop::Distance);
-    assert(move.guardedRamp.decelSteps>=move.guardedRamp.accelSteps);
-    assert(move.guardedRamp.decelSteps-move.guardedRamp.accelSteps<=1 && move.guardedRamp.accelSteps>16);
-    PrintLine shortGuard{};
-    shortGuard.stepProfile.vMax=1000;
-    shortGuard.lookahead.accelerationPrim=1000;
-    shortGuard.lookahead.invFullSpeed=1;
-    shortGuard.stepsRemaining=32;
-    MotionPlanner::prepareStepProfile(shortGuard);
-    assert(shortGuard.guardedRamp.accelSteps==16 && shortGuard.guardedRamp.decelSteps==16);
+    // M3028 uses the same prepared energy limits as ordinary direct
+    // motion, with the caller's calibrated feed and full acceleration.
+    assert(move.directProfile.valid && move.directProfile.rise==move.directProfile.drop);
+    assert(move.directProfile.drop==2*Printer::accelerationSteps(false)[X_AXIS]);
+    assert(move.directProfile.exitEnergy==uint32_t(move.stepProfile.vEnd)*move.stepProfile.vEnd);
+    assert(move.directProfile.ceiling==uint32_t(move.stepProfile.vMax)*move.stepProfile.vMax);
+    assert(std::abs(move.fullSpeed-testFeed)<.01f);
+    // The short triangular profile and zero endpoint are checked on the
+    // real armDirectStep path by stepClock(), not via the retired fitter.
     reserve();
     PrintLine::prepareDirectMove(steps,true,testFeed,GuardedStop::Distance);
-    const auto initialRamp=move.guardedRamp;
+    const auto initialRamp=move.directProfile;
     {
         InterruptProtectedBlock lock;
         PrintLine::stopDirectMove();
     }
     assert(move.task==DIRECT_PREPARED_CANCELLED && move.stepsRemaining==161);
-    assert(move.guardedRamp.accelSteps==initialRamp.accelSteps && move.guardedRamp.decelSteps==initialRamp.decelSteps);
+    assert(move.directProfile.valid==initialRamp.valid && move.directProfile.rise==initialRamp.rise
+        && move.directProfile.drop==initialRamp.drop && move.directProfile.exitEnergy==initialRamp.exitEnergy
+        && move.directProfile.ceiling==initialRamp.ceiling && move.directProfile.horizon==initialRamp.horizon
+        && move.directProfile.plateauTicks==initialRamp.plateauTicks);
 
     reserve();
     interruptBeforeLock = 1;

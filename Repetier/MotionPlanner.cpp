@@ -19,7 +19,7 @@
 #include "MotionNumericDomain.h"
 #include "MotionPlanner.h"
 
-inline float MotionPlanner::safeSpeed(PrintLine& move, int8_t drivingAxis) {
+inline float MotionPlanner::safeSpeed(PrintLine& move) {
     const auto& lookahead = move.lookahead;
     float xyMin = Printer::xyJerkLimit() * 0.5f;
     float mz = 0;
@@ -39,12 +39,6 @@ inline float MotionPlanner::safeSpeed(PrintLine& move, int8_t drivingAxis) {
         else
             safe = 0.5f * Extruder::motionJerk(); // This is a retraction move
     }
-
-    // A minimum speed keeps the explicit integration stable.
-    if (drivingAxis == X_AXIS || drivingAxis == Y_AXIS)
-        safe = RMath::max(xyMin, safe);
-    else if (drivingAxis == Z_AXIS)
-        safe = RMath::max(mz, safe);
 
     return RMath::min(safe, move.fullSpeed);
 } // safeSpeed
@@ -135,7 +129,6 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     if (!positive(Printer::xyJerkLimit()) || !positive(Printer::zJerkLimit()) ||
         !positive(Extruder::motionJerk()))
         return false;
-    const fast8_t drivingAxis = move.primaryAxis;
     auto& lookahead = move.lookahead;
     auto& stepProfile = move.stepProfile;
     const bool queued = &move != &PrintLine::direct;
@@ -237,7 +230,7 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // Direct moves enter and exit at the same quantized safe speed.
     // Queue endpoints are published together by updateLookahead.
     if (!queued) {
-        const float endpoint = safeSpeed(move, drivingAxis);
+        const float endpoint = safeSpeed(move);
         if (!positive(endpoint)) return false;
         stepProfile.vStart = stepProfile.vEnd = MotionNumericDomain::quantizedProfileRate(
             RMath::min(endpoint, feedrate), lookahead.invFullSpeed, stepProfile.vMax);
@@ -258,7 +251,7 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
 }
 
 
-// Time-domain direct motion and the queue ETA use these two ramp lengths.
+// Reconstruct ramp lengths for the queue ETA only.
 void MotionPlanner::unfittedRampSteps(const PrintLine& move, uint32_t& acceleration, uint32_t& deceleration) {
     const auto& profile = move.stepProfile;
     const uint32_t maximumSquared = HAL::U16SquaredToU32(profile.vMax);
@@ -267,18 +260,6 @@ void MotionPlanner::unfittedRampSteps(const PrintLine& move, uint32_t& accelerat
         (maximumSquared - HAL::U16SquaredToU32(profile.vStart)) / twiceAcceleration + 1;
     deceleration = profile.vEnd == profile.vMax ? 0 :
         (maximumSquared - HAL::U16SquaredToU32(profile.vEnd)) / twiceAcceleration + 1;
-}
-
-// Convert planned entry and exit speeds to a step profile.
-void MotionPlanner::prepareStepProfile(PrintLine& move) {
-    if (move.isStepProfileReady() || move.isWarmUp())
-        return;
-
-    PrintLine::GuardedRamp lengths;
-    unfittedRampSteps(move, lengths.accelSteps, lengths.decelSteps);
-    MotionNumericDomain::fitRamps(lengths.accelSteps, lengths.decelSteps, uint32_t(move.stepsRemaining));
-    move.guardedRamp = lengths;
-    move.markStepProfileReady();
 }
 
 // A pair of independently stoppable segments is the deliberately

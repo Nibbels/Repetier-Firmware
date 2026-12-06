@@ -19,7 +19,6 @@
 #define STEP_EXECUTOR_H
 
 #include <stdint.h>
-#include "RampArithmetic.h"
 #include "PreparedQueuedProfile.h"
 
 class PrintLine;
@@ -93,6 +92,10 @@ private:
     // Timer1-owned nominal periods. Keep suspended queue state intact.
     static volatile uint32_t stepIntervalTicks;
     static uint32_t guardedIntervalTicks;
+#ifdef __AVR__
+    // Prediction only: the physical edge deadline remains authoritative.
+    static uint16_t guardedPhaseFloor;
+#endif
     static uint16_t queuedRate;
     // Nonzero only after reserving a published, immutable, motor-ready successor.
     static uint32_t queuedExitEnergy;
@@ -108,8 +111,8 @@ private:
     static void adjustDirections(PrintLine& move);
     static void updateAdvanceSteps(const PrintLine& move, uint16_t speed);
 
-    // Ordinary direct moves reuse StepClock::ticks as armed energy and
-    // peak as its floor root; only guarded moves use the time clock.
+    // Accelerated direct moves reuse StepClock::ticks as armed energy
+    // and peak as its floor root.
     static uint32_t armDirectStep(PrintLine& move);
     // Stop-to-stop queue qualification: reuse the queue clock
     // (ticks=armed energy, peak=floor root, steps=braking horizon),
@@ -124,7 +127,6 @@ private:
     static uint32_t __attribute__((noinline,noclone)) queuedNextBoundary(
         const PrintLine& move, uint16_t targetRate);
     static uint32_t __attribute__((noinline,noclone)) queuedRestPeriod(const PrintLine& move, uint16_t scale);
-    static uint16_t nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval);
     // Compile the two execution paths separately; avoid runtime indexing and
     // branching on the fixed motion owner in the pulse loop.
     template<uint8_t forQueue>

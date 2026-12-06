@@ -133,7 +133,8 @@ def main():
           .replace("PrintLine::prepareQueueMove(", "PrintLine::prepareQueueMoveActual(") + "}",
         move_reserve[move_reserve.index("MoveQueue::RemainingMotion"):],
         section(move_planner, "PrintLine::ActiveMove PrintLine::activeMove()", "\nvoid PrintLine::setAxisSteps("),
-        section(executor, "speed_t StepExecutor::nextStepSpeed(", "\n// Isolate completion"),
+        section(executor, "static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d);", "\nstatic bool queuedBrakeRequested()"),
+        section(executor, "static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d) {", "\nuint32_t StepExecutor::armQueuedEnergy("),
         move_planner[move_planner.index("void PrintLine::prepareDirectMove("):move_planner.index("/** \\brief Check if move is new.")]
         .replace("void PrintLine::stopDirectMove() {", "void PrintLine::applyDirectStop() {", 1),
         planner_body,
@@ -203,6 +204,7 @@ def main():
         )
         (build / "direct-control-firmware.inc").write_text(
             section(motion, "    QueueTask queueTaskId() const", "\n\npublic:") + "\n"
+            + section(motion, "    static bool directStopping(", "    static bool directRunningStoppable(") + "\n"
             + section(motion, "    static bool directRunningStoppable(", "\n\n") + "\n"
             + section(motion, "    static bool directMovePreparing(", "\n\n")
             + section(motion, "    static void reserveDirectMove(", "    static void stopDirectMove()"),

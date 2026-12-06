@@ -326,7 +326,10 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
         return {GuardedMoveStatus::Denied, origin};
     const uint16_t rate = maxRate < nominalRate ? static_cast<uint16_t>(maxRate) : nominalRate;
     const float feedrate = rate / scale;
-    asm volatile("" : : "m"(feedrate), "m"(rate));
+    // Preserve the established scan period exactly; calculate it once
+    // in the foreground rather than in every Timer1 pulse.
+    const uint32_t scanPeriod = HAL::CPUDivU2(rate);
+    asm volatile("" : : "m"(feedrate), "m"(rate), "m"(scanPeriod));
     {
         InterruptProtectedBlock lock;
         if (cancelled() || hasLines() || directMoveActive() || !Printer::zStepperEnabled() ||
@@ -348,8 +351,8 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
         direct.setAxisSteps(Z_AXIS, steps);
         direct.primaryAxis = Z_AXIS;
         direct.stepsRemaining = direct.delta[Z_AXIS];
-        // Fixed stores instead of the compiler's aggregate-clear loop.
-        direct.guardedRamp.accelSteps = direct.guardedRamp.decelSteps = 0;
+        // A fixed-rate scan consumes only this member of the direct profile.
+        direct.directProfile.plateauTicks = scanPeriod;
         direct.stepProfile.fAcceleration = direct.stepProfile.advanceL = 0;
         direct.stepProfile.vStart = direct.stepProfile.vEnd = direct.stepProfile.vMax = rate;
         direct.fullSpeed = feedrate;
@@ -408,8 +411,8 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, float 
     float feedrate = (direct.isXOrYMove() ? STANDARD_POSITION_FEEDRATE_XY : direct.isZMove() ? STANDARD_POSITION_FEEDRATE_Z : STANDARD_POSITION_FEEDRATE_E);
     if (panelJog || guard != GuardedStop::Normal)
         feedrate = explicitFeedrate;
-    // At one step/s the first slot from rest needs 32,000,000 ticks,
-    // beyond the direct executor's 24-bit period. Reject before publication.
+    // Preserve the panel's previously qualified minimum of two steps/s
+    // until the expanded long-wait domain is qualified on combined images.
     if (!MotionPlanner::prepareCheckedMove(direct, axisDistanceMM, feedrate, queue.count()) ||
         (panelJog && direct.stepProfile.vMax < 2)) {
         InterruptProtectedBlock publish;
@@ -422,18 +425,16 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, float 
         return;
     }
     const uint32_t primaryAcceleration = direct.lookahead.accelerationPrim;
-    MotionPlanner::prepareStepProfile(direct);
-    if (guard == GuardedStop::Normal) {
-        const uint16_t maximum = RMath::min(uint16_t(31250),direct.stepProfile.vMax);
-        // A maintenance jog owns both endpoints. A key release uses the same
-        // stopping envelope as reaching the requested travel limit.
-        const uint16_t endpoint = panelJog ? 0 : RMath::min(maximum,direct.stepProfile.vEnd);
-        direct.stepProfile.vStart = direct.stepProfile.vEnd = endpoint;
-        direct.stepProfile.vMax = maximum;
-        // Compute exact stopping horizon before the publication mask.
-        const auto limits=PreparedDirectProfile::prepare(maximum,endpoint,primaryAcceleration,panelJog);
-        direct.directProfile=limits;
-    }
+    const uint16_t maximum = RMath::min(uint16_t(31250),direct.stepProfile.vMax);
+    // Panel maintenance starts and ends at rest, with a gentler forward
+    // ramp and the same calibrated braking envelope. Ordinary and guarded
+    // direct motion keep the planner's equal quantized safe endpoints.
+    const uint16_t endpoint = panelJog ? 0 : RMath::min(maximum,direct.stepProfile.vEnd);
+    direct.stepProfile.vStart = direct.stepProfile.vEnd = endpoint;
+    direct.stepProfile.vMax = maximum;
+    direct.directProfile=PreparedDirectProfile::prepare(maximum,endpoint,
+                                                        primaryAcceleration,panelJog);
+    direct.markStepProfileReady();
 
     InterruptProtectedBlock publish;
     if (Printer::blockAll

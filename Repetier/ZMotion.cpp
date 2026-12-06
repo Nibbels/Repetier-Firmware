@@ -165,10 +165,87 @@ ZMotion::Step ZMotion::checkDirectStep(int8_t direction, bool stopAtMinSwitch) {
 }
 
 // With AVR LTO, keep the hot Z path in the specialized step executor.
+#ifdef __AVR__
+// Use a fixed instruction sequence between the low-byte phase read and
+// STEP. Both LDS and ST are two-cycle memory accesses. The success path
+// has nine cycles between those accesses (including the skipped RJMP).
+// Store a conservative timestamp one tick later than the edge. Thus a
+// stable CTC period P+1 is admitted, but a delayed predecessor cannot
+// cause an early next edge. The exact linked fixture must check both
+// GPIO mappings and this instruction path after changes.
+// Timer1 alone owns the phase clock. No other admitted interrupt
+// changes its age, and no other owner can emit Z. Prepare the deadline
+// in the existing open endstop-check window, not in the STEP transaction.
+uint32_t ZMotion::prepareGuardedEdge(uint16_t period) {
+    uint32_t earliest = uint32_t(physicalClock_.edgeDeadline(period) - guardedEdgeLead);
+    uint8_t mask = earliest >> 24;
+    // Equalize the phase for negative/positive deadlines. A two-cycle
+    // path difference previously caused repeated retries after lateness.
+    asm volatile(
+        "lsl %[mask]\n\t"
+        "sbc %[mask],%[mask]\n\t"
+        "com %[mask]\n\t"
+        "and %A[earliest],%[mask]\n\t"
+        "and %B[earliest],%[mask]\n\t"
+        "and %C[earliest],%[mask]\n\t"
+        "and %D[earliest],%[mask]"
+        : [earliest] "+&r"(earliest), [mask] "+&r"(mask) :: "cc");
+    return earliest;
+}
+uint32_t __attribute__((noinline,noclone)) ZMotion::guardedRise(
+    volatile uint8_t* port, uint8_t bitMask, uint16_t period, uint32_t earliest) {
+    if (earliest > 65535UL)
+        return earliest;
+    const uint16_t threshold = uint16_t(earliest);
+    const uint8_t high = *port | bitMask;
+    uint16_t phase;
+    uint8_t emitted;
+    asm volatile(
+        "clr %[emitted]\n\t"
+        "lds %A[phase],%[counter]\n\t"
+        "lds %B[phase],%[counter]+1\n\t"
+        "sbic %[flags],%[match]\n\t"
+        "rjmp 1f\n\t"
+        "cp %A[phase],%A[threshold]\n\t"
+        "cpc %B[phase],%B[threshold]\n\t"
+        "brlo 1f\n\t"
+        "st Z,%[high]\n\t"
+        "inc %[emitted]\n\t"
+        "1:\n\t"
+        : [phase] "=&r"(phase), [emitted] "=&r"(emitted)
+        : [counter] "n"(_SFR_MEM_ADDR(TCNT1)), [flags] "I"(_SFR_IO_ADDR(TIFR1)),
+          [match] "I"(OCF1A), [threshold] "r"(threshold),
+          "z"(port), [high] "r"(high)
+        : "cc", "memory");
+    if (!emitted) {
+        // A compare may have separated the phase and flag observations.
+        // Never repay ambiguous time; the next attempt rechecks the guard.
+        return (TIFR1 & _BV(OCF1A)) ? uint32_t(TCNT1) + period
+                                  : uint32_t(threshold);
+    }
+    const bool pending = TIFR1 & _BV(OCF1A);
+    physicalClock_.afterPhysicalEdge(pending ? uint16_t(TCNT1) : uint16_t(phase+guardedEdgeLead+1), pending);
+    return 0;
+}
+uint32_t ZMotion::startGuardedPulse(int8_t direction, uint16_t period, uint32_t earliest) {
+    if (directionIsPositive() != (direction > 0)) {
+        setDirection(direction > 0);
+        __builtin_avr_delay_cycles(2);
+    }
+    const uint32_t retry=guardedRise(&IO_PORT(Z_STEP_PIN),_BV(IO_BIT(Z_STEP_PIN)),period,earliest);
+    if (!retry) motorSteps_ += direction;
+    return retry;
+}
+#endif
+
 #if defined(__AVR__)
 __attribute__((always_inline))
 #endif
-bool ZMotion::stepPath(Path path, int8_t direction) {
+bool ZMotion::stepPath(Path path, int8_t direction
+#ifdef __AVR__
+                       , uint16_t guardedPeriod, uint32_t* retry
+#endif
+) {
 #ifdef __AVR__
     // A nominal/scan path owns Z now, even if a geometric cancellation
     // suppresses its physical edge. Resume autonomous CMP from rest.
@@ -192,11 +269,27 @@ bool ZMotion::stepPath(Path path, int8_t direction) {
         // Timer1 is disabled for this ISR. Other timers may run during the
         // endstop check. Close the window before physical DIR/STEP/ledger.
         HAL::allowInterrupts();
+#ifdef __AVR__
+        const uint32_t guardedDeadline = guardedPeriod ? prepareGuardedEdge(guardedPeriod) : 0;
+        // Force preparation before the final directional check and IRQ close.
+        asm volatile("" : : "r"(guardedDeadline) : "memory");
+#endif
         result = queued ? checkQueuedStep(direction, path == Path::QueuedUntilEndstop)
                         : checkDirectStep(direction, path == Path::StoppableDirect);
         HAL::forbidInterrupts();
-        if (result == Step::Pulse)
-            startPulse(direction);
+        if (result == Step::Pulse) {
+#ifdef __AVR__
+            if (guardedPeriod) {
+                // A competing emergency can publish while preparing. Do
+                // not issue the edge after that admission was withdrawn.
+                if (Printer::blockAll || Printer::printJob.commandsBlocked() || !isHomed())
+                    return false;
+                *retry = startGuardedPulse(direction, guardedPeriod, guardedDeadline);
+                if (*retry) return true;
+            } else
+#endif
+                startPulse(direction);
+        }
     }
 
     if (queued) {

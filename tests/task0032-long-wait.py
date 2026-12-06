@@ -43,7 +43,8 @@ actual = '\n'.join([
     section(queue,'inline uint8_t PrintLine::queuedMoveCount()', 'inline void PrintLine::queueTask('),
     section(executor,'bool StepExecutor::queuedMotionMoving()', '// Every caller has a fixed XY axis'),
     section(executor,'static bool queuedBrakeRequested()', 'PrintLine* StepExecutor::readyQueuedSuccessor()'),
-    section(executor,'uint32_t StepExecutor::startQueuedEnergy(', '// Share the actual elapsed-time'),
+    'static uint32_t queuedEnergyPeriod(uint16_t d);',
+    section(executor,'uint32_t StepExecutor::startQueuedEnergy(', '// Isolate completion from step scheduling.'),
     section(executor,'static inline bool pendingNominalExtrusionLocked()', '/**'),
     section(executor,'long StepExecutor::performQueueMove()', '// A pause/direct-owner admission'),
     section(executor,'void StepExecutor::initializeQueuedPath(', 'uint32_t StepExecutor::finishQueuedSegment('),
@@ -61,6 +62,7 @@ harness=r'''
 #include <initializer_list>
 #include "PreparedQueuedProfile.h"
 #include "ExactQueuedPeriod.h"
+#include "PreparedDirectProfile.h"
 #include "QueueTask.h"
 #include "PrintJob.h"
 #include "ComparePhaseClock.h"
