@@ -75,6 +75,7 @@
 #define PART_FAN_DEFAULT_PWM_SPEED_DIVISOR 3
 #define PART_FAN_PWM_MIN 1
 #define PART_FAN_PWM_MAX 160
+#endif
 
 /** \brief Number of extruders */
 #ifndef NUM_EXTRUDER
@@ -352,4 +353,3 @@ if you are printing many very short segments at high speed.*/
 // ##   configuration of the RGB light effects
 // ##########################################################################################
 
-#endif // RF2000_H

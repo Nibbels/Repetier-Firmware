@@ -536,6 +536,7 @@ public:
 
         return off;
     }
+#endif
 
     static void updateXYTravelLimits();
     static void updateDerivedParameter();
@@ -691,4 +692,3 @@ private:
     static void homeZAxis();
 };
 
-#endif // PRINTER_H

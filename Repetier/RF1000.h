@@ -23,6 +23,7 @@
 /** \brief Number of extruders */
 #ifndef NUM_EXTRUDER
 #define NUM_EXTRUDER 1 // 1 = Single, 2 = Dual
+#endif
 
 /** \brief Specifies the maximal drive over millimeters which the z-endstop can bear without getting damaged or degraded */
 /*
@@ -309,4 +310,3 @@ if you are printing many very short segments at high speed.*/
 // Default Z lift during print pause.
 #define DEFAULT_PAUSE_MM_Z_PRINT 10     // [mm]
 
-#endif // RF1000_H
