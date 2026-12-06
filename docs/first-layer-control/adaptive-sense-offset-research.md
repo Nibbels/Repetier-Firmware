@@ -69,6 +69,8 @@ Existing BedMesh uses signed16 heights and coordinate header/padding, actual gri
 
 [Dynamic controller comparison and counterexamples](adaptive-sense-offset-dynamic.md) executes the first closed-loop study (288 model runs), identifies unobservable slip versus gap and shows clog overcorrection. No candidate selected; the next gates below remain in scope.
 
+[Spatial, paired-path and operator-envelope follow-up](adaptive-sense-offset-spatial.md) records the owner's clarified process intent, 1152 spatial cases, 10368 paired witnesses and 48 force/closure feasibility cases. No runtime map selected; keep the operator-selected ceiling independent of spatial centering and do not impose a universal gap target.
+
 ## Next experimental gates
 
 1. Build dynamic deposition/force model (gap, thermal drift, variable flow/temp, slip, clog, no extrusion, reversible mechanical response, quantization and delayed actuator/ADC). Compare legacy positive-only, time-only, time+path and time+path+spatial; report quality proxy, false lowering, overshoot, saturation and missed/stale faults. Require no automatic negative offset at first. Test replay with measured-like uncertainty and adversarial direction/velocity changes, hold-out interior.
