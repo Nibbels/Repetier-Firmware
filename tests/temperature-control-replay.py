@@ -401,7 +401,7 @@ namespace GCodeInput {
         if (injection == Injection::Cycles)
             temperatureAdcValues[tuned->sensorPin] = visits % 2 ? 470 : 330;
         if (injection == Injection::MenuCycles) {
-            constexpr float factor=(1024 << (2-ANALOG_REDUCE_BITS))/1000.f;
+            constexpr float factor=4096.f/1000.f;
             const int center=int((210-temperatureCalibrationOffsets[temperatureCalibrationCount-1])*factor);
             temperatureAdcValues[tuned->sensorPin]=(visits-1)%4<2?center+32:center-32;
         }
@@ -558,7 +558,7 @@ int main(int argc, char** argv) {
         assert(EEPROM::lastOperationSucceeded() && stores==1);
         stores=0;
         PidEepromReplay::arm(mode);
-        constexpr float factor=(1024 << (2-ANALOG_REDUCE_BITS))/1000.f;
+        constexpr float factor=4096.f/1000.f;
         const int center=int((210-temperatureCalibrationOffsets[temperatureCalibrationCount-1])*factor);
         temperatureAdcValues[c.sensorPin]=center-64;
         publishAdc();
@@ -1603,7 +1603,6 @@ def main():
                 "DECOUPLING_TEST_MIN_TEMP_RISE", "EXT0_DECOUPLE_TEST_PERIOD",
                 "MAX_ROOM_TEMPERATURE",
                 "TEMP_TOLERANCE")})
-            defines["ANALOG_REDUCE_BITS"] = macro((FW / "HAL.h").read_text(), "ANALOG_REDUCE_BITS")
             defines["CELSIUS_EXTRA_BITS"] = macro(header, "CELSIUS_EXTRA_BITS")
             defines["NUM_EXTRUDER"] = str(tools)
             defines["UI_COLS"] = 16 if board=="RF1000" else 20

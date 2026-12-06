@@ -112,7 +112,6 @@ public:
 
 #define EEPROM_OFFSET 0
 #define SECONDS_TO_TICKS(s) (unsigned long)(s * (float)F_CPU)
-#define ANALOG_REDUCE_BITS 0
 
 #define MAX_RAM 8192
 

@@ -98,6 +98,7 @@ HARNESS = r'''
 #include "defs.inc"
 #include "UiLang.h"
 #include "DisplayModes.h"
+#include "TemperatureSensorCatalog.h"
 #include "menus.inc"
 static_assert(UI_COLS == EXPECTED_COLS, "physical panel width");
 float pgm_read_float(const float* p) { return *p; }
