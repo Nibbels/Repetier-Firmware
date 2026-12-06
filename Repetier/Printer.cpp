@@ -371,7 +371,7 @@ bool Printer::queueInternalAxisMove(uint8_t axis, float value, float feedrateMmM
 
 /** Move to machine coordinates, retaining the correction on omitted axes. */
 void Printer::queueFloatCoordinates(float x, float y, float z, float e, float feedrate) {
-    if (!PrintLine::waitForXFreeLines(1)) return;
+    if (!PrintLine::waitForXFreeLines(1) || startLine.skipRequested()) return;
     MoveTarget draft=moveTarget;
     uint8_t clearWobbleAxes=0;
     if (x != IGNORE_COORDINATE) { draft.setMachineMM(X_AXIS,x); clearWobbleAxes|=1; }
@@ -896,14 +896,4 @@ void Printer::showConfiguration() {
         START_EXTRUDER_CONFIG(i)
         Com::printFLN(PSTR("MaxTemp:"), static_cast<uint32_t>(extruder[i].tempControl.heaterCutoffC));
     }
-}
-
-bool Printer::checkPlayKey(void) {
-    if (pause.allowsQueueAdvance()) {
-        const int16_t activeKeys = uid.ui_check_keys();
-        if (activeKeys == UI_ACTION_RF_CONTINUE) {
-            return true;
-        }
-    }
-    return false;
 }

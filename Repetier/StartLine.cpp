@@ -39,7 +39,7 @@ Settings readSettings(GCode& command) {
 }
 
 void queueLines(const Settings& settings) {
-    if (Printer::printJob.commandsBlocked())
+    if (Printer::printJob.commandsBlocked() || Printer::startLine.skipRequested())
         return;
 
     constexpr float xMargin = 15.0f;
@@ -52,7 +52,7 @@ void queueLines(const Settings& settings) {
     Printer::queueFloatCoordinates(x, y, startZ, IGNORE_COORDINATE,
                                    RMath::min(Printer::axisHomingFeedrate(X_AXIS), Printer::axisHomingFeedrate(Y_AXIS)));
 
-    for (uint8_t line = 0; line < settings.lines && !Printer::printJob.commandsBlocked(); ++line) {
+    for (uint8_t line = 0; line < settings.lines && !Printer::printJob.commandsBlocked() && !Printer::startLine.skipRequested(); ++line) {
         const float startX = x, startY = y, startE = e;
         const float length = Printer::axisLengthMm(X_AXIS) - 2 * xMargin - toolOffsetX;
         if (line & 1) {
@@ -66,7 +66,7 @@ void queueLines(const Settings& settings) {
 
         for (float progress = 0.0025f; progress <= 1.0f; progress += 0.0025f) {
             Commands::checkForPeriodicalActions(Processing);
-            if (Printer::printJob.commandsBlocked() || Printer::checkPlayKey())
+            if (Printer::printJob.commandsBlocked() || Printer::startLine.skipRequested())
                 return;
 
             // Short segments let the DMS brake respond to nozzle load.
@@ -75,7 +75,7 @@ void queueLines(const Settings& settings) {
                                            IGNORE_COORDINATE,
                                            startE + (e - startE) * progress, settings.speed);
         }
-        if (Printer::printJob.commandsBlocked())
+        if (Printer::printJob.commandsBlocked() || Printer::startLine.skipRequested())
             return;
 
         y += 1.5f;
@@ -95,7 +95,7 @@ struct ExtrusionState {
 void StartLine::run(GCode& command) {
     // M3912 is a motion-producing command, like G0/G1. Calibration
     // owns the machine while a scan is active, including its wait phases.
-    if (active_ || isAnyScanRunning() ||
+    if (active() || isAnyScanRunning() ||
         (!Printer::printJob.isPrinting() && !Printer::printJob.isIdle())) {
         Com::printFLN(PSTR("M3912 requires print or idle job and no scan"));
         return;
@@ -107,7 +107,7 @@ void StartLine::run(GCode& command) {
     if (!Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))
         return;
     // The wait pumps the panel and may admit a scan or change the job.
-    if (active_ || isAnyScanRunning() ||
+    if (active() || isAnyScanRunning() ||
         (!Printer::printJob.isPrinting() && !Printer::printJob.isIdle()))
         return;
     if (!Printer::areAxisHomed() || !Printer::zMotion.compensationEnabled()) {
@@ -131,7 +131,7 @@ __attribute__((noinline)) void StartLine::runPrepared(GCode& command) {
         savedE = {Printer::moveTarget.machineMM(E_AXIS), Printer::moveTarget.remainderMM(E_AXIS),
                   Printer::extrusionPlanner.stepRemainder(), Printer::extrusionCompensation.remainderUnits()};
         Printer::layers.resetTracking(calibratedOneMM);
-        active_ = true;
+        phase_ = Phase::Running;
     }
 
     const auto settings = readSettings(command);
@@ -151,7 +151,7 @@ __attribute__((noinline)) void StartLine::runPrepared(GCode& command) {
             Printer::extrusionCompensation.restoreRemainderUnits(savedE.ecmpRemainder);
         }
         Printer::layers.resetTracking(calibratedOneMM);
-        active_ = false;
+        phase_ = Phase::Idle;
     }
     Printer::gcodeModes.setRelativeEOverride(savedRelativeE);
 }

@@ -68,8 +68,11 @@ UNIT = 1 << 23
 # parser, lookahead or stationary queued arm rule is altered.
 # M360 only reports three existing capabilities/limits; its three
 # changed lines do not admit or modify geometry, rates, or E publications.
+# Prime-only float admission now checks the accepted foreground Skip
+# after its free-slot wait; the ordinary G-code queue admission and
+# nominal physical E publications are unchanged. Raw Play polling is gone.
 PINS = {
-    'Repetier/Printer.cpp': 'ea222242adf69437c7fa6c529a1623af4427c63c8b05fdb47c5810b15a6d7153',
+    'Repetier/Printer.cpp': 'ca9bf28cda8b06b525652ca44ded280a979e2f36f6d35e41fcc01a6d9381be73',
     'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
     'Repetier/Motion.h': 'db680bdeaeaf0a0d477f031d199ecd21edb49eb9246fc37e19ec32c408b83684',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
