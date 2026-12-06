@@ -36,12 +36,12 @@ step=next(line for line in ui.splitlines() if line.startswith("#define INCREMENT
 runtime=(ROOT/"Repetier/EepromZoneRuntime.cpp").read_text()
 store=runtime[runtime.index("bool EEPROM::storeMotorCurrent("):runtime.index("\n}", runtime.index("bool EEPROM::storeMotorCurrent("))+2]
 panel="\n".join(ids+[step])+r'''
+#include "Drv8711.h"
 namespace EEPROM {
 using namespace EepromZones;
 static uint8_t committedAxis;
 static bool commit=true;
 Field at(Field field,uint8_t delta){return static_cast<Field>(address(field)+delta);}
-constexpr uint8_t DRV8711_NUM_CHANNELS=5;
 bool persist(Patch p) {
     committedAxis=p.pos-address(Field::F_RF_MOTOR_CURRENT);
     return commit;

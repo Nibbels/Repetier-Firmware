@@ -21,7 +21,7 @@ STUB = r'''
 #include "PressureMeasurement.h"
 #include "ScanSettings.h"
 #include "BedMesh.h"
-enum { X_AXIS, Y_AXIS, Z_AXIS };
+#include "Constants.h"
 struct Printer {
     static float axisSteps[3];
     static float axisLength[2];
@@ -109,7 +109,7 @@ int main() {
     assert(s.y.maxPositionSteps == long(xy * (Y_LENGTH - 5)));
     assert(s.x.strideSteps == long(xy * 20) && s.y.strideSteps == long(xy * 20));
     assert(s.fastApproachSteps == -25);
-    assert(s.fastRetreatSteps == short(z * heatBedScanDownFastMm));
+    assert(s.fastRetreatSteps == short(z * expectedFastRetreatMm));
     assert(s.slowRetreatSteps == 5 && s.maxTravelSteps == uint16_t(z * Z_ENDSTOP_DRIVE_OVER));
     assert(s.fastStepDelayMs == 1 && s.slowStepDelayMs == 100 && s.idleDelayMs == 250);
     assert(s.contactPressureDelta == 10 && s.retryPressureDelta == 5);
@@ -147,9 +147,9 @@ def main():
     firmware = re.sub(r'^#include "[^"]+"\s*$', "", firmware, flags=re.M)
     rf = (FW / "RF.h").read_text(encoding="utf-8")
     constants = "\n".join(re.findall(
-        r"^constexpr (?:int|float) (?:heatBedScan(?:XStart|XEnd|YStart|YEnd|Step)Mm|defaultHeatBedScanLiftMm) = [^;]+;",
+        r"^constexpr int heatBedScan(?:XStart|XEnd|YStart|YEnd|Step)Mm = [^;]+;",
         rf, flags=re.M))
-    assert constants.count(";") == 6
+    assert constants.count(";") == 5
     capacities = "\n".join(re.findall(r"^#define COMPENSATION_MESH_MAX_[XY] .+$", rf, flags=re.M))
     assert len(capacities.splitlines()) == 2
     variants = (
@@ -164,7 +164,8 @@ def main():
             source = build / "scan-settings.cpp"
             source.write_text("#include <initializer_list>\n"
                               + f"#define NUM_EXTRUDER {tools}\n#define X_LENGTH {x}\n#define Y_LENGTH {y}\n"
-                              + f"#define Z_ENDSTOP_DRIVE_OVER {travel}\nconstexpr float heatBedScanDownFastMm = {retreat};\n"
+                              + f"#define Z_ENDSTOP_DRIVE_OVER {travel}\n#define MOTHERBOARD DEVICE_TYPE_{name.split('-')[0]}\n"
+                              + f"constexpr float expectedFastRetreatMm = {retreat};\n"
                               + f"#define X_MAX_LENGTH_PRINT X_LENGTH\n#define Y_MAX_LENGTH Y_LENGTH\n"
                               + f"#define EXPECTED_MESH_X {mesh_x}\n#define EXPECTED_MESH_Y {mesh_y}\n#define EXPECTED_MESH_BYTES {mesh_bytes}\n"
                               + STUB + constants + "\n" + capacities + "\n" + firmware + CHECKS, encoding="utf-8")

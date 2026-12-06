@@ -34,6 +34,10 @@ def ui_layout(board):
         # Member functions and the nested ScopedActionExclusion have no object storage.
         if not re.match(r'^    \w', line) or '(' in line or not line.endswith(';'):
             continue
+        # A reviewed static constexpr is class-owned, not object storage.
+        # Do not silently skip unknown declarations or nonstatic constexpr.
+        if line == '    static constexpr millis_t menuAutoReturnDelayMs = 120000;':
+            continue
         match = declaration.fullmatch(line)
         assert match, ('unrecognized UIDisplay member', line)
         ctype, name, count = match.groups()

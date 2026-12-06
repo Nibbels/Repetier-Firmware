@@ -28,7 +28,6 @@ T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, min
 int heatBedScanXStartMm = 15; // The settings replay also exercises a grid starting at X=0.
 constexpr int heatBedScanYStartMm = 30, heatBedScanXEndMm = 5, heatBedScanYEndMm = 5;
 constexpr millis_t expectedZOffsetScanRetryDelayMs = 1000;
-constexpr uint8_t defaultZOffsetScanIndex = 5;
 #define PSTR(text) text
 ScanDriftPlant drift;
 #define UI_STATUS(text) drift.status(text)

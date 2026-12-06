@@ -195,11 +195,11 @@ void setManualZOffset(GCode* pCommand) {
     // S in micrometers, Z in millimeters
     const bool inMillimeters = pCommand->hasZ();
     if (inMillimeters) {
-        constexpr float maxOffsetMm = maxManualZOffsetMicrometers / 1000.0f;
+        constexpr float maxOffsetMm = ZOffset::maxManualMicrometers / 1000.0f;
         pCommand->Z = constrain(pCommand->Z, -maxOffsetMm, maxOffsetMm);
         nTemp = long(pCommand->Z * 1000);
     } else if (pCommand->hasS()) {
-        nTemp = constrain(pCommand->S, -maxManualZOffsetMicrometers, maxManualZOffsetMicrometers);
+        nTemp = constrain(pCommand->S, -ZOffset::maxManualMicrometers, ZOffset::maxManualMicrometers);
     } else {
         showInvalidSyntax(pCommand->M);
         return;

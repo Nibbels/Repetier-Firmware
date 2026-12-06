@@ -307,7 +307,6 @@ if you are printing many very short segments at high speed.*/
 
 // For configuration of speed vs. cpu RF_MICRO_STEPS_ @ CONFIGURATION.h as well!
 
-// Model-specific movement for the bed scan and print pause.
-constexpr float heatBedScanDownFastMm = 0.2f;
+// Default Z lift during print pause.
 #define DEFAULT_PAUSE_MM_Z_PRINT 10     // [mm]
 

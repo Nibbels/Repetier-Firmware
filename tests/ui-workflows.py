@@ -41,9 +41,8 @@ def main():
     # Both character ROMs (only the cursor glyphs are relevant).
     rom = re.search(r"#if MOTHERBOARD == DEVICE_TYPE_RF1000[^\n]*\n((?:#define CHAR_\w+[^\n]*\n)+)", read("UiLang.h"))[1] + "#else\n" + re.search(r"#else // RF2000 family LCD character ROM\n((?:#define CHAR_\w+[^\n]*\n)+)", read("UiLang.h"))[1]
     # Keep the actual source condition rather than assigning UI_COLS directly.
-    macros += "\n" + re.search(r"^constexpr millis_t menuAutoReturnDelayMs[^\n]+", ui, re.M)[0] + "\n" + geometry + "\n#if MOTHERBOARD == DEVICE_TYPE_RF1000\n" + rom + "#endif\n"
+    macros += "\n" + geometry + "\n#if MOTHERBOARD == DEVICE_TYPE_RF1000\n" + rom + "#endif\n"
     macros += "\n" + section(header, "#if UI_COLS == 16", "\n#define UI_STATUS(status)") + "\n"
-    macros += "\n" + re.search(r"^constexpr int32_t maxManualZOffsetMicrometers[^\n]+", read("RF.h"), re.M)[0] + "\n"
     # Exactly two tune actions, shared menu mapped to the selected heater in settings.
     pid_menu = next(line for line in menu.splitlines() if line.startswith("#define UI_MENU_PID_CHOOSE "))
     assert pid_menu.count('ui_menu_pid_choose_robust') == 1
@@ -131,7 +130,9 @@ def main():
     with TemporaryDirectory(prefix="rfx-ui-workflows-") as d:
         build = Path(d)
         guard = section(header, "    class ScopedActionExclusion {", "    void slowAction();")
-        for name, text in (("panel-guard.inc", guard), ("defs.inc", macros), ("firmware.inc", generated), ("menus.inc", menu_defs)):
+        delay = section(header, "    static constexpr millis_t menuAutoReturnDelayMs", "    millis_t autoReturnTime_")
+        for name, text in (("panel-guard.inc", guard), ("menu-delay.inc", delay),
+                           ("defs.inc", macros), ("firmware.inc", generated), ("menus.inc", menu_defs)):
             (build / name).write_text(text, encoding="utf-8")
         (build / "test.cpp").write_text(HARNESS, encoding="utf-8")
         # Match stock extruder counts and the X44 retrofit from the AVR build.
@@ -419,6 +420,10 @@ struct UIDisplay {
 #include "panel-guard.inc"
     uint8_t col=0,menuLevel=0,menuPos[6]={},menuTop[6]={};
     int activeAction=0;
+private:
+#include "menu-delay.inc"
+    static_assert(menuAutoReturnDelayMs == 120000u, "unchanged menu return delay");
+public:
     millis_t lastSwitch=0,autoReturnTime_=0;
     char confirmation_=0;
     uint8_t bedCutoffCandidate_=0;
@@ -776,9 +781,9 @@ void offset() {
     // Zero snapping and upper clamp are intentionally not an exact transfer.
     set(-2,20); press(UI_ACTION_RF_HEAT_BED_DOWN); assert(z.manualMicrometers()==0);
     press(UI_ACTION_RF_HEAT_BED_UP); assert(z.manualMicrometers()==0 && z.senseMicrometers()==15);
-    set(maxManualZOffsetMicrometers,20); press(UI_ACTION_RF_HEAT_BED_DOWN);
+    set(ZOffset::maxManualMicrometers,20); press(UI_ACTION_RF_HEAT_BED_DOWN);
     assert(HAL::writes.empty()); press(UI_ACTION_RF_HEAT_BED_UP);
-    assert(z.manualMicrometers()==maxManualZOffsetMicrometers && z.senseMicrometers()==15);
+    assert(z.manualMicrometers()==ZOffset::maxManualMicrometers && z.senseMicrometers()==15);
     // Outside the Mod and maintenance pages the bed keys do not alter offsets.
     set(50,25); const auto saved=HAL::eeprom;
     for(int page : {0,2}) {
@@ -810,7 +815,7 @@ void navigation() {
     uid.activeAction=UI_ACTION_PREHEAT_A_BED;
     const int old=HAL::eprGetInt16(preheatPos);
     uid.nextPreviousAction(1); assert(uid.menuPos[1]==0 && HAL::eprGetInt16(preheatPos)==old-1);
-    assert(uid.autoReturnTime_==5+menuAutoReturnDelayMs);
+    assert(uid.autoReturnTime_==5+120000u);
     Printer::uiError=true; uid.nextPreviousAction(1);
     assert(!Printer::uiError && HAL::eprGetInt16(preheatPos)==old-1);
     uid.activeAction=0; uid.menuLevel=0; uid.menuPos[0]=0;

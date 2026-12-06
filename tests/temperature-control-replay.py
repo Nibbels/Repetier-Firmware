@@ -209,8 +209,8 @@ void ExtrusionOutput::stopTimer() { advanceTimerMask = 0; }
 
 namespace EepromZones { bool machineSettingsReady(); }
 #include "StartLine.h"
-#include "printer-flags.inc"
 namespace Printer {
+    #include "printer-flags.inc"
     StartLine startLine; // thermal fixture has no priming transaction
     bool panelJogActive(){return false;}
     void servicePanelJog(){assert(false);}
@@ -1536,8 +1536,8 @@ def main():
         "thermal-waits.inc": section(handlers, "static void waitForHeater(", "void waitForHotend(GCode*")
             + section(handlers, "void waitForTemperatures()", "void setBedTemperature(")
             + section(handlers, "void waitForBed(GCode*", "void setCaseLight("),
-        "printer-flags.inc": "\n".join(re.findall(r"^constexpr int PRINTER_FLAG0_(?:LEGACY_SIMULATION_REJECTED|TEMPSENSOR_DEFECT) = \d+;", printer, re.M)),
-        "printer-safety.inc": section(printer, "    static void latchOutputInhibit(", "\n    static INLINE bool isManualMoveMode()"),
+        "printer-flags.inc": "\n".join(re.findall(r"^    static constexpr int (?:legacySimulationRejectedMask|tempSensorDefectMask) = \d+;", printer, re.M)),
+        "printer-safety.inc": section(printer, "    static void latchOutputInhibit(", "\n    static inline float currentZPositionMM()"),
         "adc-state.inc": section(hal, "volatile uint16_t temperatureAdcValues", "inline __attribute__((always_inline)) void serviceTemperatureAdc"),
         "ticket-decl.inc": section((FW / "HAL.h").read_text(), "    class HeaterSample {", "    static bool heaterLeaseFault();"),
         "controller.inc": section(header, "constexpr int TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL", "}; // TemperatureController") + "};",
