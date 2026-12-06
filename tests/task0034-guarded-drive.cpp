@@ -16,7 +16,7 @@ using speed_t = uint16_t;
 enum { Z_MIN_PIN, Z_MAX_PIN, Z_DIR_PIN, Z_STEP_PIN };
 constexpr bool INVERT_Z_DIR = false, LOW = false, HIGH = true;
 constexpr float Z_ENDSTOP_DRIVE_OVER = 0.25f;
-constexpr uint16_t XYZ_STEPPER_HIGH_DELAY = 100, XYZ_STEPPER_LOW_DELAY = 100;
+static_assert(guardedCalibrationNominalRate == 5000, "established nominal scan rate");
 
 bool interruptsEnabled = true, high[3] = {}, positive[3] = {};
 bool closed[3] = {}, forceMin[3] = {};

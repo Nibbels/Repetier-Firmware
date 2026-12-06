@@ -190,14 +190,13 @@ def main():
             section(motion, "    struct LookaheadData {", "    // Queued moves retain lookahead."), encoding="utf-8",
         )
         (build / "lookahead-flags-firmware.inc").write_text(
-            section(motion, "#define FLAG_WARMUP", "\nenum DirectMovePhase")
-            + section(motion, "    inline bool isStepProfileReady()", "    static bool directStopping(")
+            section(motion, "    inline bool isStepProfileReady()", "    static bool directStopping(")
             + section(motion, "    inline void setStartSpeedFixed(", "    inline uint8_t getWaitForXLinesFilled()")
             + section(motion, "    inline void block()", "\n    // If we reach endstops")
             + section(motion, "    inline bool isNominalMove()", "    inline bool isXPositiveMove()"), encoding="utf-8",
         )
         (build / "direct-phase-firmware.inc").write_text(
-            section(motion, "enum DirectMovePhase", "#define FOR_DIRECT"), encoding="utf-8",
+            section(motion, "constexpr int FLAG_WARMUP", "class MoveTarget;"), encoding="utf-8",
         )
         (build / "stop-reason-firmware.inc").write_text(
             section(rf_header, "enum class StopReason", "void doEmergencyStop("), encoding="utf-8",

@@ -491,7 +491,6 @@ class MoveQueue;
 #include "direct-phase-firmware.inc"
 #include "PreparedDirectProfile.h"
 #include "ExactQueuedPeriod.h"
-constexpr uint8_t FOR_DIRECT=0, FOR_QUEUE=1;
 struct PrintLine {
 #include "direct-control-firmware.inc"
 
