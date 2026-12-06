@@ -1,5 +1,4 @@
-#ifndef RF_PART_FAN_CONTROL_H
-#define RF_PART_FAN_CONTROL_H
+#pragma once
 #include <stdint.h>
 
 namespace PartFanControl {
@@ -21,4 +20,3 @@ inline uint8_t scale(uint8_t speed, uint8_t minimum, uint8_t maximum) {
     return speed ? minimum + uint16_t(speed - 1) * uint8_t(maximum - minimum) / 254 : 0;
 }
 }
-#endif

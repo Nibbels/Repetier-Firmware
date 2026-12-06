@@ -1,5 +1,4 @@
-#ifndef LIGHTING_H
-#define LIGHTING_H
+#pragma once
 #include <stdint.h>
 namespace Lighting {
 // RGB888, independent linear 8-bit intensities, no alpha.
@@ -13,4 +12,3 @@ void set(Color color);
 // Terminal heater fault, foreground only, after thermal service.
 void serviceAlarm(uint32_t now);
 }
-#endif
