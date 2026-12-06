@@ -1,5 +1,4 @@
-#ifndef RF_AVR_CLOCK_H
-#define RF_AVR_CLOCK_H
+#pragma once
 
 // Firmware-owned ATmega2560 clock. The C signatures retain the familiar
 // Arduino-compatible ABI but the definitions are in AvrClock.cpp.
@@ -14,4 +13,3 @@ void delayMicroseconds(unsigned int microseconds);
 // Leaves interrupts disabled; Printer::setup controls first admission.
 void initializeAvrPeripherals();
 
-#endif

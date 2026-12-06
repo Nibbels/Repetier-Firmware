@@ -1,6 +1,5 @@
 // Private implementation fragment; included only by BedMesh.cpp.
-#ifndef BED_MESH_DIAGNOSTICS_H
-#define BED_MESH_DIAGNOSTICS_H
+#pragma once
 
 bool WorkingBedMesh::reportSlot(uint8_t slot, bool millimeters) const {
     return slot && slot <= EEPROM_MAX_HEAT_BED_SECTORS && printGrid(slot, millimeters, slot != slot_ || !available());
@@ -57,4 +56,3 @@ bool WorkingBedMesh::printGrid(uint8_t slot, bool millimeters, bool stored) cons
     return true;
 }
 
-#endif // BED_MESH_DIAGNOSTICS_H

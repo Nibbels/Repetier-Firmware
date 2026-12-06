@@ -1,5 +1,4 @@
-#ifndef CARTESIAN_PLANNER_H
-#define CARTESIAN_PLANNER_H
+#pragma once
 
 #include <math.h>
 #include <stdint.h>
@@ -26,4 +25,3 @@ private:
     int32_t lastQueuedSteps_[3] = {};
 };
 
-#endif

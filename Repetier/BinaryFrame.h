@@ -1,5 +1,4 @@
-#ifndef RF_BINARY_FRAME_H
-#define RF_BINARY_FRAME_H
+#pragma once
 
 #include <stdint.h>
 
@@ -64,4 +63,3 @@ inline uint8_t size(const uint8_t* bytes) {
 }
 }
 
-#endif
