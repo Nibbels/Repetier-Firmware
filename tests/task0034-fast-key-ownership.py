@@ -18,13 +18,15 @@ assert callers==[("HAL.cpp","uid.fastAction();")],callers
 assert "ISR(PWM_TIMER_VECTOR)" in hal
 assert "UI_FLAG_KEY_TEST_RUNNING" not in src
 body=src[src.index("void UIDisplay::fastAction() {"):src.index("} // fastAction")]+ "}\n"
+timing=src[src.index("// Panel input and status-page timing."):src.index("bool UIMenuEntry::showEntry()")]
 harness=r'''
 #include <cassert>
 #include <cstdint>
 #include <initializer_list>
 #include "PanelJogKeys.h"
 using millis_t=uint32_t;
-constexpr int UI_KEY_BOUNCETIME=10;
+''' + timing + r'''
+static_assert(keyDebounceMs == 10, "unchanged debounce policy");
 static bool irq,stoppable;
 static int16_t rawKey;
 static unsigned stops,reads,clockReads;
@@ -61,9 +63,9 @@ int main(){
                             UIDisplay u{uint8_t(flags),old,{},0x12345678u};
                             if (jog) {
                                 u.jogKeys_.enter(0);
-                                u.jogKeys_.edge(0,jog,0,UI_KEY_BOUNCETIME);
+                                u.jogKeys_.edge(0,jog,0,keyDebounceMs);
                                 bool held=false;assert(u.jogKeys_.take(jog,250,held)==jog && held);
-                                if(old!=jog)u.jogKeys_.edge(jog,old,300,UI_KEY_BOUNCETIME);
+                                if(old!=jog)u.jogKeys_.edge(jog,old,300,keyDebounceMs);
                             }
                             u.fastAction();
                             assert(irq==enabled && reads==1 && u.flags==flags);
