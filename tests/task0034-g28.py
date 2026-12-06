@@ -89,6 +89,7 @@ void showError(const char*,const char*){assert(!masked);}
 namespace EepromZones { bool machineSettingsReady(){return settings;} }
 namespace EEPROM { bool settingsReady(){return settings;} }
 namespace RMath { using std::min; using std::max; }
+#include "RMathBounds.h"
 enum class ScanAbort { EndstopProtection };
 namespace Calibration {
 struct Session {

@@ -51,7 +51,10 @@ PINS = {
     # Header guards and TemperatureReading namespace only: retain all
     # original operating premises and recompute linked costs on the new image.
     "HAL.cpp": "ea7714996404d87c26e77cb8934a384f2f083287",
-    "HAL.h": "633302bc131bdf1e164fcefe99812748ab5130b2",
+    # Numeric macro retirement: equivalent defined-domain arithmetic; no timer
+    # register or owner change. Fresh linked costs remain mandatory.
+    "HAL.h": "af1566a911d7707dcb55caa33a1defe812678c0b",
+    "RMathBounds.h": "5442331a651267ba8019ea8b8bdcc96f5b2f6885",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "fadf537b4756f51c5fc632df8a20a340d5d50e85",
     "StepExecutor.cpp": "441d1188f5cb6eb5808afeeed035830d5c1873de",
@@ -66,7 +69,7 @@ PINS = {
     "Motion.h": "06922de359757d2f42bc265041999915f9a4f961",
     "ManualMotion.h": "6b92aca3bc257d81c05ab0cee40ec7b0621d6122",
     "MoveQueue.h": "5410b3becc652d323be38e1c417dcc178c48603e",
-    "ZMotion.cpp": "e83a0fb492a3adb49f3e63451b9d02a374708a87",
+    "ZMotion.cpp": "f11b9766ee30f51112cb84793621a2e569d376b5",
     "ZMotion.h": "a7bcfc04318d31580331f9defcf7764eed7edcdc",
     "PreparedQueuedProfile.h": "b558bce9d7d61f604720df7640426a052fcbbf1b",
     "ExtrusionCompensation.h": "ab03a4ae41cd60c7d7bf64b823209356bd22c484",

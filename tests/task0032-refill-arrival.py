@@ -89,9 +89,13 @@ UNIT = 1 << 23
 # queued executor or E publication change. Recompute linked costs.
 # These changes preserve only the arrival lemma.
 # Header-guard-only migration: unchanged source bodies; use fresh linked costs.
+# Numeric macro replacement preserves queue geometry, absolute value and clamp
+# conversions on their defined input domain. Pin the new implementation too.
+# Arrival lemma only; recompute actual linked costs.
 PINS = {
-    'Repetier/Printer.cpp': '40f6f5cc7cb0b0b79215822ec4057afeba9918367dc499256ad07e39a734568a',
-    'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
+    'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
+    'Repetier/Printer.cpp': '9866e3ee0f18e8bc5b86eb0e9c820322c93c721a012d230fed5fffd4b9bb794f',
+    'Repetier/ZMotion.cpp': '2e630410d87742846ac2093dc389facd336e4f0617b36ba649942032d1cd928e',
     'Repetier/Motion.h': '796e26e3a29025b79780ea8d685e81be84da0e16e0a74401441cb07ddf55d26f',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
     'Repetier/Motion.cpp': '21169f3efe9742668bf5075cf3ddad6ff6120fcce42563cd4965f3089a44b128',
