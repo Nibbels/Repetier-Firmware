@@ -1,60 +1,223 @@
-name: Task0032 next integration preimages
+name: Task0032 stage reviewed jerk integration
 on:
   push:
     branches: [diagnostic/task0032-panel-jog-rx-20261205]
 permissions:
-  contents: read
+  contents: write
 jobs:
-  reconcile:
+  stage:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - label: jerk
-            incoming: 154a80e434e675b5c426266750a89d8f0075f725
-          - label: startline
-            incoming: 68fb1fae3a233ba5d52dbb817a683d495c097170
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           ref: 58fa0efd2c215d625dc9e3f53e3a616926abf51d
           fetch-depth: 0
-          persist-credentials: false
-      - name: Review exact three-way merge without updating any integration ref
-        env:
-          INCOMING: ${{ matrix.incoming }}
-          LABEL: ${{ matrix.label }}
+      - name: Reproduce reviewed merge and preserve only diagnostic ref
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "58fa0efd2c215d625dc9e3f53e3a616926abf51d"
-          git config user.name "Task0032 diagnostic"
+          panel=58fa0efd2c215d625dc9e3f53e3a616926abf51d
+          incoming=154a80e434e675b5c426266750a89d8f0075f725
+          target=refs/heads/diagnostic/task0032-jerk-combined-20261206
+          test "$(git rev-parse HEAD)" = "$panel"
+          test "$(git ls-remote --refs origin "$target" | cut -f1)" = "$panel"
+          test "$(git merge-base HEAD "$incoming")" = 157251bf1d01988f58a43f5f9a2b301d6e75ff38
+          git config user.name "Task0032 integration"
           git config user.email "task0032@users.noreply.github.com"
-          dir="$RUNNER_TEMP/diagnosis"
-          mkdir -p "$dir"
-          base=$(git merge-base HEAD "$INCOMING")
-          printf '%s\n' "label=$LABEL" "ours=$(git rev-parse HEAD)" "theirs=$INCOMING" "base=$base" > "$dir/identity.txt"
-          git diff --name-status "$base" HEAD > "$dir/panel-delta.txt"
-          git diff --name-status "$base" "$INCOMING" > "$dir/incoming-delta.txt"
-          git archive --format=zip -o "$dir/base-source.zip" "$base" Repetier tests tools research docs coordination
-          git archive --format=zip -o "$dir/panel-source.zip" HEAD Repetier tests tools research docs coordination
-          git archive --format=zip -o "$dir/incoming-source.zip" "$INCOMING" Repetier tests tools research docs coordination
           set +e
-          git merge --no-commit --no-ff "$INCOMING" > "$dir/merge.log" 2>&1
+          git merge --no-commit --no-ff "$incoming"
           rc=$?
           set -e
-          cat "$dir/merge.log"
-          test "$rc" -le 1
-          git status --porcelain=v1 > "$dir/status.txt"
-          git ls-files -u > "$dir/unmerged.txt"
-          git ls-files -s > "$dir/index.txt"
-          git diff --cc > "$dir/conflicts.diff"
-          git ls-files -z Repetier tests tools research docs coordination .github | sort -zu | xargs -0 -r tar -cf "$dir/combined.tar" --
-          sha256sum "$dir/"*.zip "$dir/combined.tar"
+          test "$rc" = 1
+          test "$(git diff --name-only --diff-filter=U)" = Repetier/Motion.cpp
+          python3 - <<'PY'
+          from pathlib import Path
+          import ast, hashlib, subprocess
+          manifest={
+          "Repetier/Motion.cpp":("813d7cc6dccc7b25f1cc3da1d48d5beb2469c70d","96d0c1d6476b5098de6cd559bf40fb90e80d2627"),
+          "tests/jerk-settings.py":("8c580befaa07d145f930635fef1738eca038202e","3a5564cdbbaf93e6ed4bd5d099b888cf37201272"),
+          "tests/task0024-step-errors.py":("390c2e28c86d2a4692d3b11a6e4f777a093935c0","9ed3bc7881be7949f8ba7450ade7098dee0b040e"),
+          "tests/task0032-long-wait.py":("ba1fcb33104d9e9d26d5c08d06ef6164b0a41967","1586e1d77cbbc92d7c551f0d04ac6c2ec2c6e9a2"),
+          "tests/task0034-direct-enable.py":("7bc11b5b99acc1a83600497e415a7c920bd7e062","3589fa16239272e92d3e6012e5ace15aed3c301d"),
+          "tests/pause-sense-offset.cpp":("d04b9fc8c979765ae9de1018aa9d6a6bb7d9dbec","856453bf8f0853adf573ecd49f9a460647e7364d"),
+          "tests/pause-sense-offset.py":("407b4c1df60232579e70eab7b25f2f387df116b5","35be26531017a3d3b3f67a2a3a6edbbcfba8e1b2"),
+          "tests/task0032-refill-arrival.py":("027925b9bc482647a4cad58e950ff6e3ae1cd366","64658288a7837ac0b47907dbc8b54e5629e3f0e5")}
+          def blob(f):
+              b=Path(f).read_bytes();return hashlib.sha1(f"blob {len(b)}\0".encode()+b).hexdigest()
+          for p,(a,b) in manifest.items():assert blob(p)==a,p
+          def rep(path, a, b):
+              p=Path(path);s=p.read_text();assert s.count(a)==1,(path,a,s.count(a));p.write_text(s.replace(a,b))
+          p='Repetier/Motion.cpp'
+          rep(p,'''    // At one step/s the first slot from rest needs 32,000,000 ticks,
+              // beyond the direct executor's 24-bit period. Reject before publication.''','''    // Preserve the panel's previously qualified minimum of two steps/s
+              // until the expanded long-wait domain is qualified on combined images.''')
+          s=Path(p).read_text();a=s.index('<<<<<<< HEAD\n',s.index('const uint32_t primaryAcceleration = direct.lookahead.accelerationPrim;'));end='>>>>>>> 154a80e434e675b5c426266750a89d8f0075f725\n';b=s.index(end,a)+len(end)
+          s=s[:a]+'''    const uint16_t maximum = RMath::min(uint16_t(31250),direct.stepProfile.vMax);
+              // Panel maintenance starts and ends at rest, with a gentler forward
+              // ramp and the same calibrated braking envelope. Ordinary and guarded
+              // direct motion keep the planner's equal quantized safe endpoints.
+              const uint16_t endpoint = panelJog ? 0 : RMath::min(maximum,direct.stepProfile.vEnd);
+              direct.stepProfile.vStart = direct.stepProfile.vEnd = endpoint;
+              direct.stepProfile.vMax = maximum;
+              direct.directProfile=PreparedDirectProfile::prepare(maximum,endpoint,
+                                                                  primaryAcceleration,panelJog);
+              direct.markStepProfileReady();
+          '''+s[b:];Path(p).write_text(s)
+          rep('tests/jerk-settings.py','FactoryDefaults defaults(1.0f,5,true,false);','FactoryDefaults defaults(1.0f,5);')
+          rep('tests/task0024-step-errors.py','executor.index("// Share the actual elapsed-time")','executor.index("// Isolate completion from step scheduling.")')
+          rep('tests/task0024-step-errors.py','"return (guardedIntervalTicks >> 1);"','"return guardedIntervalTicks >> 1;"')
+          rep('tests/task0032-long-wait.py',"    section(executor,'uint32_t StepExecutor::startQueuedEnergy(', '// Share the actual elapsed-time'),","    'static uint32_t queuedEnergyPeriod(uint16_t d);',\n    section(executor,'uint32_t StepExecutor::startQueuedEnergy(', '// Isolate completion from step scheduling.'),")
+          rep('tests/task0032-long-wait.py','#include "ExactQueuedPeriod.h"','#include "ExactQueuedPeriod.h"\n#include "PreparedDirectProfile.h"')
+          p='tests/task0034-direct-enable.py'
+          rep(p,'    static bool zStepperEnabled(){return false;}','    static bool zReady;\n    static bool zStepperEnabled(){return zReady;}\n    static struct ZState {bool compensationEnabled() const {return false;} bool correctionCleared() const {return true;}} zMotion;')
+          rep(p,'Printer::Job Printer::printJob;','Printer::Job Printer::printJob;\nbool Printer::zReady=false;\nPrinter::ZState Printer::zMotion;')
+          rep(p,'struct { bool valid=true; } directProfile;','struct { bool valid=true; uint32_t plateauTicks=16000000UL/42; } directProfile;')
+          rep(p,'assert(StepExecutor::performDirectMove()==long((16000000UL/42)/2));','assert(StepExecutor::performDirectMove()==1234);\n        assert(advance==0 && irq);')
+          rep(p,'assert(StepExecutor::guardedIntervalTicks==16000000UL/42);','assert(StepExecutor::guardedIntervalTicks==1234);')
+          rep(p,'    PrintLine::direct.task=DIRECT_PREPARING;\n    assert(StepExecutor::performDirectMove()==2000 && enabled==28 && pulses==1);','''    // A scan consumes its already prepared fixed period and must never
+              // wake a driver. A lost settled-driver reference is denied.
+              for (bool ready : {false,true}) {
+                  irq=false; enabled=directions=advance=pulses=ticks=0;
+                  Printer::zReady=ready;
+                  PrintLine::direct=PrintLine(); PrintLine::direct.task=DIRECT_PREPARED;
+                  PrintLine::direct.flags=FLAG_SCAN_PATH|FLAG_GUARDED_STOP_MASK;
+                  assert(StepExecutor::performDirectMove()==(ready?long((16000000UL/42)/2):1000));
+                  assert(!enabled && !directions && !pulses);
+                  assert(advance==unsigned(ready));
+                  assert(PrintLine::direct.task==(ready?DIRECT_RUNNING:0));
+              }
+              PrintLine::direct.task=DIRECT_PREPARING;
+              assert(StepExecutor::performDirectMove()==2000 && !enabled && !pulses);''')
+          p='tests/pause-sense-offset.py'
+          rep(p,'        section(executor, "speed_t StepExecutor::nextStepSpeed(", "\\n// Isolate completion"),','''        section(executor, "static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d);", "\\nstatic bool queuedBrakeRequested()"),
+                  section(executor, "static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d) {", "\\nuint32_t StepExecutor::armQueuedEnergy("),''')
+          rep(p,'            + section(motion, "    static bool directRunningStoppable(", "\\n\\n")','            + section(motion, "    static bool directStopping(", "    static bool directRunningStoppable(") + "\\n"\n            + section(motion, "    static bool directRunningStoppable(", "\\n\\n")')
+          p='tests/pause-sense-offset.cpp'
+          rep(p,'''speed_t ComputeV(uint32_t ticks, uint32_t acceleration) {
+              return ((uint64_t(ticks >> 8) * acceleration) >> 10);
+          }''','''uint16_t integerSqrt(int32_t energy) {
+              assert(energy>=0);
+              uint16_t root=uint16_t(std::sqrt(double(energy)));
+              assert(uint32_t(root)*root<=uint32_t(energy) && uint32_t(root+1)*(root+1)>uint32_t(energy));
+              return root;
+          }''')
+          rep(p,'#include "PreparedDirectProfile.h"','#include "PreparedDirectProfile.h"\n#include "ExactQueuedPeriod.h"\nconstexpr uint8_t FOR_DIRECT=0, FOR_QUEUE=1;')
+          rep(p,'        GuardedRamp guardedRamp;\n','')
+          rep(p,'    static speed_t nextStepSpeed(PrintLine& move, StepClock& clock, uint8_t pulses, uint32_t interval);','    static StepClock stepClocks[2];\n    static uint32_t armDirectStep(PrintLine& move);')
+          rep(p,'StepExecutor::StepErrors StepExecutor::stepErrors[2] = {};','StepExecutor::StepErrors StepExecutor::stepErrors[2] = {};\nStepExecutor::StepClock StepExecutor::stepClocks[2] = {};')
+          s=Path(p).read_text();a=s.index('    PrintLine move;\n    StepExecutor::StepClock queued, direct;',s.index('void stepClock()'));b=s.index('\n}\n',a)
+          s=s[:a]+'''    // The historical elapsed-time clock no longer exists in production.
+              // Exercise its actual replacement with an independent scalar energy
+              // oracle, including both ends at rest and isolation of a suspended
+              // queued trajectory. A published arm is not a completed physical slot.
+              auto& queued=StepExecutor::stepClocks[FOR_QUEUE];
+              auto& direct=StepExecutor::stepClocks[FOR_DIRECT];
+              queued.start(100);
+              queued.steps=7; queued.ticks=10000; queued.epochs=2;
+              for (bool panel : {false,true}) {
+                  PrintLine move;
+                  move.task=DIRECT_RUNNING_STOPPABLE;
+                  move.stepProfile.vStart=move.stepProfile.vEnd=0;
+                  move.stepProfile.vMax=1000;
+                  move.stepsRemaining=32;
+                  move.directProfile=PreparedDirectProfile::prepare(1000,0,1000,panel);
+                  const uint32_t rise=panel?1333:2000;
+                  direct.start(0);
+                  uint32_t energy=0;
+                  uint16_t previous=0;
+                  for (unsigned n=0;n<32;++n) {
+                      uint32_t expected=std::min<uint32_t>(energy+rise,2000*(31-n));
+                      uint16_t root=uint16_t(std::sqrt(double(expected)));
+                      uint16_t d=previous+root;
+                      assert(d>0);
+                      const uint32_t period=(32000000UL+d-1)/d;
+                      assert(StepExecutor::armDirectStep(move)==period);
+                      assert(direct.ticks==expected && direct.peak==root && direct.steps==n);
+                      assert(queued.steps==7 && queued.ticks==10000 && queued.peak==100 && queued.epochs==2);
+                      ++direct.steps; --move.stepsRemaining;
+                      previous=root; energy=expected;
+                  }
+                  assert(direct.steps==32 && direct.ticks==0 && direct.peak==0);
+                  assert(!StepExecutor::armDirectStep(move));
+                  move.stepsRemaining=32;
+                  move.task=DIRECT_RUNNING_STOPPABLE_STOPPING;
+                  direct.start(0);
+                  assert(!StepExecutor::armDirectStep(move));
+                  direct.start(100); direct.ticks=10000; direct.steps=1;
+                  for (uint32_t expected=8000;;expected-=2000) {
+                      const uint16_t root=uint16_t(std::sqrt(double(expected)));
+                      const uint16_t d=direct.peak+root;
+                      assert(StepExecutor::armDirectStep(move)==(32000000UL+d-1)/d);
+                      assert(direct.ticks==expected && direct.peak==root);
+                      ++direct.steps;
+                      if(!expected)break;
+                  }
+                  assert(!StepExecutor::armDirectStep(move));
+                  assert(queued.steps==7 && queued.ticks==10000 && queued.peak==100 && queued.epochs==2);
+              }
+              direct.start(80);
+              assert(direct.steps==0 && direct.ticks==0 && direct.peak==80);'''+s[b:];Path(p).write_text(s)
+          s=Path(p).read_text();assert s.count('PrintLine::GuardedRamp lengths;')==2;s=s.replace('PrintLine::GuardedRamp lengths;','struct { uint32_t accelSteps, decelSteps; } lengths;');Path(p).write_text(s)
+          rep(p,'''    assert(move.guardedRamp.decelSteps>=move.guardedRamp.accelSteps);
+              assert(move.guardedRamp.decelSteps-move.guardedRamp.accelSteps<=1 && move.guardedRamp.accelSteps>16);
+              PrintLine shortGuard{};
+              shortGuard.stepProfile.vMax=1000;
+              shortGuard.lookahead.accelerationPrim=1000;
+              shortGuard.lookahead.invFullSpeed=1;
+              shortGuard.stepsRemaining=32;
+              MotionPlanner::prepareStepProfile(shortGuard);
+              assert(shortGuard.guardedRamp.accelSteps==16 && shortGuard.guardedRamp.decelSteps==16);''','''    // M3028 uses the same prepared energy limits as ordinary direct
+              // motion, with the caller's calibrated feed and full acceleration.
+              assert(move.directProfile.valid && move.directProfile.rise==move.directProfile.drop);
+              assert(move.directProfile.drop==2*Printer::accelerationSteps(false)[X_AXIS]);
+              assert(move.directProfile.exitEnergy==uint32_t(move.stepProfile.vEnd)*move.stepProfile.vEnd);
+              assert(move.directProfile.ceiling==uint32_t(move.stepProfile.vMax)*move.stepProfile.vMax);
+              assert(std::abs(move.fullSpeed-testFeed)<.01f);
+              // The short triangular profile and zero endpoint are checked on the
+              // real armDirectStep path by stepClock(), not via the retired fitter.''')
+          rep(p,'    const auto initialRamp=move.guardedRamp;','    const auto initialRamp=move.directProfile;')
+          rep(p,'    assert(move.guardedRamp.accelSteps==initialRamp.accelSteps && move.guardedRamp.decelSteps==initialRamp.decelSteps);','''    assert(move.directProfile.valid==initialRamp.valid && move.directProfile.rise==initialRamp.rise
+                  && move.directProfile.drop==initialRamp.drop && move.directProfile.exitEnergy==initialRamp.exitEnergy
+                  && move.directProfile.ceiling==initialRamp.ceiling && move.directProfile.horizon==initialRamp.horizon
+                  && move.directProfile.plateauTicks==initialRamp.plateauTicks);''')
+          p=Path('tests/task0032-refill-arrival.py');s=p.read_text();pins=next(ast.literal_eval(n.value) for n in ast.parse(s).body if isinstance(n,ast.Assign) and any(isinstance(x,ast.Name) and x.id=='PINS' for x in n.targets))
+          for f,h in pins.items():
+              old=subprocess.check_output(['git','show','58fa0efd2c215d625dc9e3f53e3a616926abf51d:'+f])
+              assert hashlib.sha256(old).hexdigest()==h
+              new=hashlib.sha256(Path(f).read_bytes()).hexdigest();assert s.count(h)==1;s=s.replace(h,new)
+          a='# These source digests do not certify final-image timing.\n';assert s.count(a)==1
+          s=s.replace(a,'''# The jerk/guarded energy integration removes the derived jerk increase
+          # and direct-only safe-speed floor. These can change future admitted
+          # profiles, not the fixed geometry/vMax envelope of an admitted manifest.
+          # Direct and scan use prepared limits; the removed GuardedRamp union
+          # alternative never owned queued data. Queued X/Y/Z/E paths use Normal
+          # guard, no guarded-axis branch, and retain nominal phase publication.
+          # Z stepPath's new retry has guardedPeriod=0 for queued moves. The shared
+          # exact reciprocal (see energy-period-exact.py, all 65536 denominators)
+          # preserves ceil(32000000/d), including the queued rest-period helper.
+          # No assumption about ISR execution time or the new physical clock gates.
+          '''+a)
+          p.write_text(s)
+          for p,(a,b) in manifest.items():
+              assert blob(p)==b,(p,blob(p),b)
+              print(p,b)
+          PY
+          git add -u
+          test -z "$(git ls-files -u)"
+          test "$(git write-tree)" = 34e0decd9719ac405118cc33f2d63f5d6de2b8a1
+          git commit -m "Stage combined jerk and panel energy paths with host fixture migration" -m "Preserve panel rest endpoints, gentle rise, calibrated brake and qualified minimum two steps/s. Use common guarded/direct energy profile. Migrate host tests to actual replacement and keep conditional refill arithmetic; do not infer linked timing. Diagnostic candidate only, exact combined AVR/IRQ and linked proof migration still open."
+          git show -s --format='%H %T %P' HEAD
+          test "$(git ls-remote --refs origin "$target" | cut -f1)" = "$panel"
+          git push origin "HEAD:$target"
+          test "$(git ls-remote --refs origin "$target" | cut -f1)" = "$(git rev-parse HEAD)"
+      - name: Run existing standard host suite on staged candidate
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          python3 tools/task0003-baseline.py "$RUNNER_TEMP/host-evidence" --host-only
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: next-integration-${{ matrix.label }}-58fa0efd
-          path: ${{ runner.temp }}/diagnosis
+          name: jerk-combined-host-preflight
+          path: ${{ runner.temp }}/host-evidence
           retention-days: 7
