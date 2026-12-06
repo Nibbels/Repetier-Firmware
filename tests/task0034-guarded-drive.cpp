@@ -23,6 +23,8 @@ bool closed[3] = {}, forceMin[3] = {};
 int32_t physical[3] = {};
 unsigned pulses = 0;
 unsigned completedPulseSlots=0, openPulseBoundaries=0;
+unsigned advancePublications=0, checkedAdvancePublications=0;
+uint16_t lastAdvanceRate=0;
 bool pulseBoundaryPending=false;
 bool scanRunning = false, queueOccupied = false, driverEnabled = true;
 int scanCancelAt = -1, scanThermalAt = -1, scanDriverAt = -1, scanReferenceAt = -1;
@@ -142,7 +144,11 @@ struct {
     void consumeExtraStep(bool) { assert(false); }
 } extrusionCompensation;
 struct { void recordDirectExtrusion(int8_t) { assert(false); } bool blocksCalibration() const { return false; } bool allowsQueueAdvance() const { return true; } } pause;
-struct { uint16_t intervalScale() { return 0; } } digitCompensation;
+struct {
+    uint16_t scale=0;
+    unsigned reads=0;
+    uint16_t intervalScale() { ++reads; return scale; }
+} digitCompensation;
 bool isAxisHomed(uint8_t) { return homed; }
 bool zStepperEnabled() { return driverEnabled; }
 bool needsCMPwait() { return false; }
@@ -190,7 +196,10 @@ void StepExecutor::adjustDirections(PrintLine& m) {
     for (uint8_t axis = X_AXIS; axis <= Z_AXIS; ++axis)
         if (m.isMoveOfAxis(axis)) positive[axis] = m.isPositiveMoveOfAxis(axis);
 }
-void StepExecutor::updateAdvanceSteps(const PrintLine&, uint16_t) {}
+void StepExecutor::updateAdvanceSteps(const PrintLine&, uint16_t rate) {
+    ++advancePublications;
+    lastAdvanceRate=rate;
+}
 void StepExecutor::stepSlowedZCompensation() { assert(!Printer::zMotion.correctionCanMove()); }
 
 enum { Processing, Calibrating };
@@ -290,6 +299,9 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
     auto& suspended=StepExecutor::stepClocks[FOR_QUEUE];
     suspended.ticks=123456; suspended.steps=789; suspended.peak=351; suspended.epochs=2;
     StepExecutor::queuedCadencePeriod=77; StepExecutor::queuedCadenceScale=2048;
+    StepExecutor::queuedRate=2345; StepExecutor::queuedExitEnergy=54321;
+    StepExecutor::queuedPrimarySteps=654321;
+    for (uint8_t a=0; a<4; ++a) StepExecutor::stepErrors[FOR_QUEUE].value[a]=12345+a;
     for (unsigned tick=0; PrintLine::directMoveActive(); ++tick) {
         assert(tick < 2000);
         if (cancelAt >= 0 && pulses-before == static_cast<unsigned>(cancelAt)) {
@@ -302,8 +314,22 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
         const auto& clock=StepExecutor::stepClocks[FOR_DIRECT];
         const uint32_t from=tick?clock.ticks:uint32_t(endpoint)*endpoint;
         const uint16_t fromRoot=uint16_t(sqrt(double(from)));
+        const unsigned beforeSlots=completedPulseSlots, beforeAdvance=advancePublications;
+        const unsigned beforeScaleReads=Printer::digitCompensation.reads;
+        // A guarded or ordinary direct slot must not consume the queue's
+        // DigitFlow scale, including changes while a queue clock is suspended.
+        Printer::digitCompensation.scale=tick%3==0?0:tick%3==1?1024:20480;
         long delay;
         { InterruptProtectedBlock lock; delay=StepExecutor::performDirectMove(); }
+        assert(Printer::digitCompensation.reads==beforeScaleReads);
+        const unsigned completed=completedPulseSlots-beforeSlots;
+        // No lead publication at cancellable startup or a rejected slot.
+        // A completed slot publishes its attained root, not the next arm.
+        assert(completed<=1 && advancePublications==beforeAdvance+completed);
+        if (completed) {
+            assert(lastAdvanceRate==fromRoot);
+            ++checkedAdvancePublications;
+        }
         if(PrintLine::directMoveActive() && m.stepsRemaining>0) {
             // Independent energy/period oracle for each newly armed slot;
             // includes acceleration, triangular braking, plateaus, and rest.
@@ -319,6 +345,7 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
             assert(denominator);
             const uint32_t period=std::max<uint32_t>(512,(32000000UL+denominator-1)/denominator);
             assert(clock.ticks==expected && clock.peak==root && delay==long(period));
+            if (guarded) assert(StepExecutor::guardedIntervalTicks==period);
             ++energyWitnesses;
         }
         assert(pulses-previous <= (guarded?1:group));
@@ -331,6 +358,9 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
         assert(suspended.ticks==123456 && suspended.steps==789 &&
                suspended.peak==351 && suspended.epochs==2);
         assert(StepExecutor::queuedCadencePeriod==77 && StepExecutor::queuedCadenceScale==2048);
+        assert(StepExecutor::queuedRate==2345 && StepExecutor::queuedExitEnergy==54321);
+        assert(StepExecutor::queuedPrimarySteps==654321);
+        for (uint8_t a=0; a<4; ++a) assert(StepExecutor::stepErrors[FOR_QUEUE].value[a]==12345+a);
         assert(StepExecutor::stepIntervalTicks==10000);
     }
     assert(ledger(axis).steps() == ledger(axis).target());
@@ -460,6 +490,7 @@ int main() {
                 assert(!matched());
             }
     }
-    assert(energyWitnesses>10000);
+    assert(energyWitnesses>10000 && checkedAdvancePublications>10000);
     std::printf("%u actual armed energy/period boundaries, all guard and scan assertions PASS\n",energyWitnesses);
+    std::printf("%u completed direct slot Advance publications; DigitFlow and suspended queue isolation PASS\n",checkedAdvancePublications);
 }
