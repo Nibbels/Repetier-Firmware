@@ -1,0 +1,30 @@
+{
+  "testedMerge": "d15be417fe098cf3af739abcb4bed963478029b9",
+  "sourceQualification": {
+    "run": 47656220252,
+    "artifact": 15991670595,
+    "zipSha256": "26a4df1a39555fae2d8cef5e16a38233d3dc64874c396a88e3060f16a09cece7"
+  },
+  "diagnostic": {
+    "commit": "eeef8e353f915647828c90fe0358d6cb6d3cb6e4",
+    "run": 47660786250,
+    "artifact": 15991684894,
+    "zipSha256": "52ceb8b925d06ef35d8dd47fe807d1ac2ca47fa6ffe15c52183f9d9cb08cea15",
+    "rawReportSha256": "203dc8519d280e9b4c137ce16b95d89752fd7f7557b4074a5fdb045a423d3493",
+    "rawLogSha256": "437a7adc04ebb22e803d20c9e6178c6f537f9d5bc472f9dfb80f6c7ff354d567"
+  },
+  "retained": {
+    "format": "column-oriented JSON xz: selected fields from every case, not full original report",
+    "count": 200,
+    "zeroStepCount": 8,
+    "compressedBytes": 4048,
+    "compressedSha256": "41b018f459cfe545d043a5db544bce6200b9d313a06e660367f6e5b6b7396145",
+    "decodedBytes": 45956,
+    "decodedSha256": "9c4e1f00ff8c48fd804d1c97b6d59024d6fb47172474d8575286f23dc5ef3841",
+    "gitBlob": "24af711eb820ab19c32da157118a21ada0d68ab3"
+  },
+  "previousFailedRun": {
+    "run": 47660650587,
+    "cause": "substring symbol match included ::__c flash string; exact callable symbol fixed, no test relaxed"
+  }
+}

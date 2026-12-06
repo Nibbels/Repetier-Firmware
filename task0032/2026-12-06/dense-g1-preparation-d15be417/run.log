@@ -1,0 +1,8 @@
+RF1000 eight-step 24 commands, 0 zero-step; dispatch cycles 27048 35573
+RF1000 substep 26 commands, 2 zero-step; dispatch cycles 12712 36735
+RF2000 eight-step 24 commands, 0 zero-step; dispatch cycles 27208 35733
+RF2000 substep 26 commands, 2 zero-step; dispatch cycles 12871 36895
+RF2000v2 eight-step 24 commands, 0 zero-step; dispatch cycles 27199 35385
+RF2000v2 substep 26 commands, 2 zero-step; dispatch cycles 12837 36810
+RF2000-X44 eight-step 24 commands, 0 zero-step; dispatch cycles 26953 35478
+RF2000-X44 substep 26 commands, 2 zero-step; dispatch cycles 12617 36640
