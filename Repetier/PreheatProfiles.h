@@ -1,5 +1,4 @@
-#ifndef PREHEAT_PROFILES_H
-#define PREHEAT_PROFILES_H
+#pragma once
 
 #include <stdint.h>
 
@@ -45,4 +44,3 @@ private:
     int16_t hotends_[2];
 };
 
-#endif

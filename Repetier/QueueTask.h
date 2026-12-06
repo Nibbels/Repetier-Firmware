@@ -1,5 +1,4 @@
-#ifndef QUEUE_TASK_H
-#define QUEUE_TASK_H
+#pragma once
 
 #include <stdint.h>
 
@@ -12,4 +11,3 @@ enum class QueueTask : uint8_t {
 };
 static_assert(sizeof(QueueTask) == 1, "Queue command must fit the shared move byte");
 
-#endif

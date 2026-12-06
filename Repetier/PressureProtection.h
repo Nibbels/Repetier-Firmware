@@ -1,5 +1,4 @@
-#ifndef PRESSURE_PROTECTION_H
-#define PRESSURE_PROTECTION_H
+#pragma once
 
 #include <stdint.h>
 
@@ -80,4 +79,3 @@ private:
     Window stopWindow_;
 };
 
-#endif
