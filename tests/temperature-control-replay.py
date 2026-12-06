@@ -208,7 +208,9 @@ void ExtrusionOutput::startTimer(int16_t pending, uint8_t mask) {
 void ExtrusionOutput::stopTimer() { advanceTimerMask = 0; }
 
 namespace EepromZones { bool machineSettingsReady(); }
+#include "StartLine.h"
 namespace Printer {
+    StartLine startLine; // thermal fixture has no priming transaction
     bool panelJogActive(){return false;}
     void servicePanelJog(){assert(false);}
     void releasePanelJog(){assert(false);}
@@ -348,6 +350,7 @@ static bool inspectT1Tune;
 namespace GCodeInput {
     unsigned emergencyInputVisits = 0;
     void serviceEmergencyInput() { ++emergencyInputVisits; }
+    void readFromSerial() { assert(false); }
     void serviceTransportTx() {}
     bool transportFailed() { return false; }
     bool scriptActive = false;
