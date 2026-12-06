@@ -1,0 +1,35 @@
+name: Task0032 isolated dense G1 preparation diagnostic
+on:
+  push:
+    branches: [diagnostic/task0032-dense-g1-20261206]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - name: Fetch exact already qualified linked image (no rebuild)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api /repos/"$GITHUB_REPOSITORY"/actions/artifacts/15991670595/zip > "$RUNNER_TEMP/qualified.zip"
+          echo "26a4df1a39555fae2d8cef5e16a38233d3dc64874c396a88e3060f16a09cece7  $RUNNER_TEMP/qualified.zip" | sha256sum -c -
+      - name: Isolated actual-source preparation measurements
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/diagnostic"
+          "$RUNNER_TEMP/diagnostic/bin/python" -m pip install networkx==3.4.2
+          mkdir -p "$RUNNER_TEMP/dense-g1"
+          "$RUNNER_TEMP/diagnostic/bin/python" tools/task0032/dense-g1-prepare-linked.py --archive "$RUNNER_TEMP/qualified.zip" --out "$RUNNER_TEMP/dense-g1/report.json" | tee "$RUNNER_TEMP/dense-g1/run.log"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: dense-g1-preparation-${{ github.sha }}
+          path: ${{ runner.temp }}/dense-g1
+          retention-days: 7
