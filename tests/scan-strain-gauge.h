@@ -1,5 +1,4 @@
-#ifndef TEST_SCAN_STRAIN_GAUGE_H
-#define TEST_SCAN_STRAIN_GAUGE_H
+#pragma once
 
 #include <algorithm>
 #include <cassert>
@@ -106,4 +105,3 @@ struct ScanDriftPlant {
     }
 };
 
-#endif

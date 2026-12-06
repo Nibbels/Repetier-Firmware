@@ -17,8 +17,7 @@
 
 // Panel interface and action identifiers; implemented across Ui.cpp and the Ui* modules.
 
-#ifndef UI_H
-#define UI_H
+#pragma once
 
 #include "HAL.h"
 #include "DisplayModes.h"
@@ -401,5 +400,4 @@ extern UIDisplay uid;
         uid.refreshPage(); \
     }
 
-#endif // UI_H
 

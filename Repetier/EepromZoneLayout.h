@@ -1,8 +1,7 @@
 // RFx000 internal EEPROM schema. No legacy migration. Header/feature slots
 // occupy exactly the first KiB of the upper EEPROM bank. The remaining KiB
 // is not owned by this service. Do not assign new IDs by reordering existing ones.
-#ifndef RF_EEPROM_ZONE_LAYOUT_H
-#define RF_EEPROM_ZONE_LAYOUT_H
+#pragma once
 #include <stdint.h>
 #ifdef __AVR__
 #include <avr/pgmspace.h>
@@ -330,4 +329,3 @@ static_assert(address(32) == End, "settings bank boundary");
 static_assert(address(Last) + SlotSize <= End, "feature slots fit");
 static_assert(Header::StateInverse+1 == Base+SlotSize, "metadata confined to slot 00");
 }
-#endif

@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef USB_SERIAL_H
-#define USB_SERIAL_H
+#pragma once
 
 #include <stdint.h>
 
@@ -84,4 +83,3 @@ private:
     static bool blockingTxFailed_;
 };
 
-#endif

@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef UI_LANG_H
-#define UI_LANG_H
+#pragma once
 
 //Symbolic character values for specific symbols.
 //May be overridden for different controllers, character sets, etc.
@@ -314,5 +313,4 @@
     #define UI_TEXT_TEMPERATURE_WRONG "Temp. wrong"
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
-#endif // UI_LANG_H
 

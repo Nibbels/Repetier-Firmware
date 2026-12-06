@@ -1,8 +1,7 @@
 // Bounded internal typed field edits. A small edit copies only affected
 // persisted block(s), not unrelated mutable live settings. No RAM mirror.
 // Public M206 must additionally use the exact HostAccess whitelist.
-#ifndef RF_EEPROM_ZONE_PATCH_H
-#define RF_EEPROM_ZONE_PATCH_H
+#pragma once
 #include "EepromZoneCodec.h"
 namespace EepromZones {
 struct Patch {
@@ -54,4 +53,3 @@ template<class Store> struct PatchProvider {
     }
 };
 }
-#endif

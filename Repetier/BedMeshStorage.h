@@ -1,6 +1,5 @@
 // Private implementation fragment; included only by BedMesh.cpp.
-#ifndef BED_MESH_STORAGE_H
-#define BED_MESH_STORAGE_H
+#pragma once
 
 static void reportMeshWriteFailure() { printBedMeshMessage(PSTR("EEPROM write failed")); }
 
@@ -264,4 +263,3 @@ bool WorkingBedMesh::invalidateAllStored(void (*progress)()) {
     return invalidateStoredMarkers(progress);
 }
 
-#endif // BED_MESH_STORAGE_H

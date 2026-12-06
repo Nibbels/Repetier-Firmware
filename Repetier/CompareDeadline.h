@@ -1,5 +1,4 @@
-#ifndef RF_TASK0032_COMPARE_DEADLINE_H
-#define RF_TASK0032_COMPARE_DEADLINE_H
+#pragma once
 
 #include <stdint.h>
 
@@ -24,4 +23,3 @@ struct CompareDeadline {
     }
 };
 
-#endif

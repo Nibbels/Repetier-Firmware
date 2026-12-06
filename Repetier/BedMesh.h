@@ -1,5 +1,4 @@
-#ifndef BED_MESH_H
-#define BED_MESH_H
+#pragma once
 
 #include "CalibrationScan.h"
 
@@ -36,4 +35,3 @@ ZOffsetResult applyZOffset(long offset, long maximumHeight);
 
 } // namespace BedMesh
 
-#endif

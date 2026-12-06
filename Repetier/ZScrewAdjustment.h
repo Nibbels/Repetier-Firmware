@@ -1,5 +1,4 @@
-#ifndef Z_SCREW_ADJUSTMENT_H
-#define Z_SCREW_ADJUSTMENT_H
+#pragma once
 
 #include <stdint.h>
 
@@ -17,4 +16,3 @@ void calculate();
 
 } // namespace ZScrewAdjustment
 
-#endif

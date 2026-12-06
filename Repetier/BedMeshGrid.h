@@ -1,6 +1,5 @@
 // Private implementation fragment; included only by BedMesh.cpp.
-#ifndef BED_MESH_GRID_H
-#define BED_MESH_GRID_H
+#pragma once
 
 static inline const char* bedMeshPrefix() { return PSTR("Bed mesh "); }
 
@@ -189,4 +188,3 @@ __attribute__((noinline)) void WorkingBedMesh::shiftDepths(long deltaZ) {
     lowestZSteps_ = short(lowestZSteps_ + deltaZ);
 }
 
-#endif // BED_MESH_GRID_H

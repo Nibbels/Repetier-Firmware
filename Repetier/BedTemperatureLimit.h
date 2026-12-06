@@ -1,8 +1,7 @@
 // Independent measured-temperature ceiling and target admission for the bed.
 // No EEPROM access here. Only the settings owner may publish a verified
 // commissioned cutoff; invalid/unconfirmed settings disable target admission.
-#ifndef RF_BED_TEMPERATURE_LIMIT_H
-#define RF_BED_TEMPERATURE_LIMIT_H
+#pragma once
 #include <stdint.h>
 class BedTemperatureLimit {
 public:
@@ -31,4 +30,3 @@ public:
 private:
     uint8_t commissioned_,monitor_;
 };
-#endif

@@ -1,5 +1,4 @@
-#ifndef MACHINE_INACTIVITY_H
-#define MACHINE_INACTIVITY_H
+#pragma once
 
 #include <stdint.h>
 
@@ -28,4 +27,3 @@ private:
     uint32_t lastActivity_ = 0;
 };
 
-#endif

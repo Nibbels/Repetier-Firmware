@@ -1,5 +1,4 @@
-#ifndef RF_RESEARCH_Z_CORRECTION_CLOCK_H
-#define RF_RESEARCH_Z_CORRECTION_CLOCK_H
+#pragma once
 
 #include <stdint.h>
 
@@ -161,4 +160,3 @@ static_assert(sizeof(Deadlines)==9,"AVR two deadlines");
 static_assert(sizeof(Limits)==10,"AVR derived limits");
 #endif
 } // namespace ZCorrectionResearch
-#endif

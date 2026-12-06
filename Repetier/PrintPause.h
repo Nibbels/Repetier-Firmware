@@ -1,5 +1,4 @@
-#ifndef PRINT_PAUSE_H
-#define PRINT_PAUSE_H
+#pragma once
 
 #include <stdint.h>
 
@@ -104,4 +103,3 @@ private:
     int32_t returnBeforeJog_ = 0;
 };
 
-#endif // PRINT_PAUSE_H

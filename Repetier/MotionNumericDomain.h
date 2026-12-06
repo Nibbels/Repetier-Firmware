@@ -1,5 +1,4 @@
-#ifndef MOTION_NUMERIC_DOMAIN_H
-#define MOTION_NUMERIC_DOMAIN_H
+#pragma once
 #include <stdint.h>
 #include <math.h>
 #include <float.h>
@@ -227,4 +226,3 @@ inline bool toolCalibration(float steps, float accel, float jogMM, float retract
     return jog>=0.5f && jog<65535.5f && retract>=0.0f && retract<2147483648.0f;
 }
 } // namespace MotionNumericDomain
-#endif

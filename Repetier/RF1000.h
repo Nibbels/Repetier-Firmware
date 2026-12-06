@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef RF1000_H
-#define RF1000_H
+#pragma once
 
 // this file contains all definitions which are specific to the RF1000 hardware
 #define UI_PRINTER_NAME "RF1000"
@@ -24,7 +23,6 @@
 /** \brief Number of extruders */
 #ifndef NUM_EXTRUDER
 #define NUM_EXTRUDER 1 // 1 = Single, 2 = Dual
-#endif
 
 /** \brief Specifies the maximal drive over millimeters which the z-endstop can bear without getting damaged or degraded */
 /*

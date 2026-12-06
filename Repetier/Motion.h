@@ -17,8 +17,7 @@
 
 // Prepared move representation and queue interface shared by the foreground planner and timer executor.
 
-#ifndef MOTION_H
-#define MOTION_H
+#pragma once
 
 #include <stdint.h>
 #include "QueueTask.h"
@@ -377,4 +376,3 @@ public:
 
 };
 
-#endif // MOTION_H

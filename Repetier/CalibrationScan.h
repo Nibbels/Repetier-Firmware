@@ -1,5 +1,4 @@
-#ifndef CALIBRATION_SCAN_H
-#define CALIBRATION_SCAN_H
+#pragma once
 
 #include <stdint.h>
 
@@ -136,4 +135,3 @@ private:
     bool discardRequested_ = false;
 };
 
-#endif

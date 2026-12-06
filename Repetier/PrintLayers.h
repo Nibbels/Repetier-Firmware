@@ -1,5 +1,4 @@
-#ifndef PRINT_LAYERS_H
-#define PRINT_LAYERS_H
+#pragma once
 
 #include <stdint.h>
 
@@ -78,4 +77,3 @@ private:
     int32_t fadeStartSteps_;
 };
 
-#endif // PRINT_LAYERS_H

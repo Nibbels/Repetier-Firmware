@@ -1,5 +1,4 @@
-#ifndef BOARD_CONFIGURATION_H
-#define BOARD_CONFIGURATION_H
+#pragma once
 
 // Resolve user configuration, model defaults and physical connector assignments.
 #include "Constants.h"
@@ -33,4 +32,3 @@
 
 #include "Pins.h"
 
-#endif // BOARD_CONFIGURATION_H

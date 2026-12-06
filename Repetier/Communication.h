@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef COMMUNICATION_H
-#define COMMUNICATION_H
+#pragma once
 
 #include "HAL.h"
 
@@ -261,4 +260,3 @@ public:
     }
 }; // Com
 
-#endif // COMMUNICATION_H

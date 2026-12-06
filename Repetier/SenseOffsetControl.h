@@ -1,5 +1,4 @@
-#ifndef SENSE_OFFSET_CONTROL_H
-#define SENSE_OFFSET_CONTROL_H
+#pragma once
 
 #include <stdint.h>
 
@@ -140,4 +139,3 @@ private:
     uint8_t count_ = 0;
 };
 
-#endif

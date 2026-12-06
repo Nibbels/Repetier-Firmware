@@ -1,5 +1,4 @@
-#ifndef MOVE_TARGET_H
-#define MOVE_TARGET_H
+#pragma once
 
 #include <stdint.h>
 
@@ -70,4 +69,3 @@ private:
     bool jogReference_[4] = {};
 };
 
-#endif

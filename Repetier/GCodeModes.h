@@ -1,5 +1,4 @@
-#ifndef GCODE_MODES_H
-#define GCODE_MODES_H
+#pragma once
 
 class GCodeModes {
 public:
@@ -16,4 +15,3 @@ private:
     bool relativeEOverride_ = false;
 };
 
-#endif

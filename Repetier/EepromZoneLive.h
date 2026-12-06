@@ -1,8 +1,7 @@
 // Binding between the zone codec and actual firmware-owned settings.
 // No legacy EEPROM addresses; no physical writes. A session must validate
 // the entire image and inhibit dependent outputs before applyBlock.
-#ifndef RF_EEPROM_ZONE_LIVE_H
-#define RF_EEPROM_ZONE_LIVE_H
+#pragma once
 #include "EepromZonePatch.h"
 namespace EepromZones {
 class LiveSettings {
@@ -23,4 +22,3 @@ private:
     uint8_t bedCutoff_=0;
 };
 }
-#endif

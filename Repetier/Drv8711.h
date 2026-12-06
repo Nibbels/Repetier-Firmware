@@ -1,5 +1,4 @@
-#ifndef DRV8711_H
-#define DRV8711_H
+#pragma once
 
 #include <stdint.h>
 
@@ -22,4 +21,3 @@ extern unsigned short drv8711ModeValue_2_MicroSteps(uint8_t modeValue);
 
 extern void drv8711Init(void);
 
-#endif // DRV8711_H

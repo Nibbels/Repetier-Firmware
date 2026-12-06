@@ -1,5 +1,4 @@
-#ifndef EXTRUSION_OUTPUT_H
-#define EXTRUSION_OUTPUT_H
+#pragma once
 
 #include <stdint.h>
 
@@ -132,4 +131,3 @@ private:
     volatile uint8_t inhibitMask_ = 0;
 };
 
-#endif

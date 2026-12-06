@@ -1,5 +1,4 @@
-#ifndef EXTRUSION_PLANNER_H
-#define EXTRUSION_PLANNER_H
+#pragma once
 
 #include <math.h>
 #include <stdint.h>
@@ -81,4 +80,3 @@ private:
     float stepRemainder_ = 0.0f;
 };
 
-#endif

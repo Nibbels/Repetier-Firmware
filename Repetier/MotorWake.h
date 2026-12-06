@@ -1,5 +1,4 @@
-#ifndef RF_RESEARCH_MOTOR_WAKE_H
-#define RF_RESEARCH_MOTOR_WAKE_H
+#pragma once
 #include <stdint.h>
 
 // Pure lifecycle candidate. No production call site yet. All state changes
@@ -52,5 +51,4 @@ private:
 extern MotorWake motorWake;
 #ifdef __AVR__
 static_assert(sizeof(MotorWake)==6,"AVR prototype state");
-#endif
 #endif

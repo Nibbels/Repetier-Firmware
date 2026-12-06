@@ -1,5 +1,4 @@
-#ifndef TASK0032_RESEND_POLICY_H
-#define TASK0032_RESEND_POLICY_H
+#pragma once
 
 #include <stdint.h>
 #include "DecimalDigits.h"
@@ -180,4 +179,3 @@ bool publishResend(uint32_t line) {
     *out++ = '\r'; *out++ = '\n';
     return Serial::tryWriteSpan(reply, uint8_t(out - reply));
 }
-#endif

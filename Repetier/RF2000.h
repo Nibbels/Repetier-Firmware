@@ -15,8 +15,7 @@
     along with Repetier-Firmware.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#ifndef RF2000_H
-#define RF2000_H
+#pragma once
 
 // RF2000 and RF2000v2 share the configuration below. Select their factory
 // differences here before deriving motion, heater and scan settings.
@@ -76,7 +75,6 @@
 #define PART_FAN_DEFAULT_PWM_SPEED_DIVISOR 3
 #define PART_FAN_PWM_MIN 1
 #define PART_FAN_PWM_MAX 160
-#endif
 
 /** \brief Number of extruders */
 #ifndef NUM_EXTRUDER

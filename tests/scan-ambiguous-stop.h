@@ -1,3 +1,5 @@
+#pragma once
+
 // Host-only classification endpoint. A supported contact does not produce a mesh height.
 static bool reachStop(int contact, int release) {
     using namespace Calibration;
