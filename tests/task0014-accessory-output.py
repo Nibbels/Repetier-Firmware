@@ -29,8 +29,8 @@ prefix = r"""
 #define __AVR_ATmega2560__ 1
 #include "Pins.h"
 #ifdef TEST_X45_ACCESSORY
-#undef CASE_FAN_PIN
-#define CASE_FAN_PIN -1
+#undef X45_IS_CASE_FAN
+#define X45_IS_CASE_FAN 0
 #endif
 using Event = std::pair<int,int>;
 std::vector<Event> actual;
@@ -42,18 +42,18 @@ std::vector<Event> actual;
 // The physical light register implementation has a separate replay.
 namespace Lighting {
 void initialize() { 
-#if !HOTEND_COOLER_USES_PIN(CASE_LIGHT_PIN)
-    WRITE(CASE_LIGHT_PIN,0); SET_OUTPUT(CASE_LIGHT_PIN);
+#if !HOTEND_COOLER_USES_PIN(X19_PIN)
+    WRITE(X19_PIN,0); SET_OUTPUT(X19_PIN);
 #endif
 }
 void cutForReset() {
-#if !HOTEND_COOLER_USES_PIN(CASE_LIGHT_PIN)
-    WRITE(CASE_LIGHT_PIN,0);
+#if !HOTEND_COOLER_USES_PIN(X19_PIN)
+    WRITE(X19_PIN,0);
 #endif
 }
 void set(Color c) {
-#if !HOTEND_COOLER_USES_PIN(CASE_LIGHT_PIN)
-    WRITE(CASE_LIGHT_PIN,c.r||c.g||c.b);
+#if !HOTEND_COOLER_USES_PIN(X19_PIN)
+    WRITE(X19_PIN,c.r||c.g||c.b);
 #else
     (void)c;
 #endif
@@ -110,17 +110,17 @@ int main() {
 #endif
     expected.emplace_back(OUTPUT_230V_PIN,2);
     expected.emplace_back(OUTPUT_230V_PIN,0);
-#if FET1 > -1 && !HOTEND_COOLER_USES_PIN(FET1)
-    expected.emplace_back(FET1,2);
-    expected.emplace_back(FET1,1);
+#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+    expected.emplace_back(X42_PIN,2);
+    expected.emplace_back(X42_PIN,1);
 #endif
-#if FET2 > -1 && !HOTEND_COOLER_USES_PIN(FET2)
-    expected.emplace_back(FET2,2);
-    expected.emplace_back(FET2,0);
+#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+    expected.emplace_back(X44_PIN,2);
+    expected.emplace_back(X44_PIN,0);
 #endif
-#if FET3 > -1 && CASE_FAN_PIN < 0
-    expected.emplace_back(FET3,2);
-    expected.emplace_back(FET3,1);
+#if X45_PIN > -1 && !X45_IS_CASE_FAN
+    expected.emplace_back(X45_PIN,2);
+    expected.emplace_back(X45_PIN,1);
 #endif
 #endif
     assert(actual.empty());
@@ -129,10 +129,10 @@ int main() {
     assert(state(Output::Mains)==0);
 #endif
     initializeCaseLight();
-#if !HOTEND_COOLER_USES_PIN(CASE_LIGHT_PIN)
-    expected.emplace_back(CASE_LIGHT_PIN,0);
-    expected.emplace_back(CASE_LIGHT_PIN,2);
-    expected.emplace_back(CASE_LIGHT_PIN,1);
+#if !HOTEND_COOLER_USES_PIN(X19_PIN)
+    expected.emplace_back(X19_PIN,0);
+    expected.emplace_back(X19_PIN,2);
+    expected.emplace_back(X19_PIN,1);
 #endif
     assert(actual==expected);
     actual.clear(); expected.clear();
@@ -141,8 +141,8 @@ int main() {
     assert(actual.empty());
     toggle(Output::CaseLight);
     assert(state(Output::CaseLight)==0);
-#if !HOTEND_COOLER_USES_PIN(CASE_LIGHT_PIN)
-    expected.emplace_back(CASE_LIGHT_PIN,0);
+#if !HOTEND_COOLER_USES_PIN(X19_PIN)
+    expected.emplace_back(X19_PIN,0);
 #endif
 #if MOTHERBOARD != DEVICE_TYPE_RF1000
     set(Output::Mains,1);
@@ -152,32 +152,32 @@ int main() {
     GCode manualFet{3, 0, 3300};
     setAccessoryFet(&manualFet);
     assert(EEPROM::stores == (FET3_IS_ACCESSORY ? 1 : 0));
-#if FET1 > -1 && !HOTEND_COOLER_USES_PIN(FET1)
-    expected.emplace_back(FET1,0);
+#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+    expected.emplace_back(X42_PIN,0);
 #endif
-#if FET2 > -1 && !HOTEND_COOLER_USES_PIN(FET2)
-    expected.emplace_back(FET2,1);
+#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+    expected.emplace_back(X44_PIN,1);
 #endif
-#if FET3 > -1
-    expected.emplace_back(FET3,0);
+#if X45_PIN > -1
+    expected.emplace_back(X45_PIN,0);
 #endif
 #endif
     assert(actual==expected);
     actual.clear();expected.clear();
     AccessoryOutputs::cutForReset();
-#if !HOTEND_COOLER_USES_PIN(CASE_LIGHT_PIN)
-    expected.emplace_back(CASE_LIGHT_PIN,0);
+#if !HOTEND_COOLER_USES_PIN(X19_PIN)
+    expected.emplace_back(X19_PIN,0);
 #endif
 #if MOTHERBOARD != DEVICE_TYPE_RF1000
     expected.emplace_back(OUTPUT_230V_PIN,0);
-#if FET1 > -1 && !HOTEND_COOLER_USES_PIN(FET1)
-    expected.emplace_back(FET1,0);
+#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+    expected.emplace_back(X42_PIN,0);
 #endif
-#if FET2 > -1 && !HOTEND_COOLER_USES_PIN(FET2)
-    expected.emplace_back(FET2,0);
+#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+    expected.emplace_back(X44_PIN,0);
 #endif
-#if FET3 > -1
-    expected.emplace_back(FET3,0);
+#if X45_PIN > -1
+    expected.emplace_back(X45_PIN,0);
 #endif
 #endif
     assert(actual==expected);

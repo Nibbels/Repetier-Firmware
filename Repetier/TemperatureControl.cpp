@@ -350,7 +350,7 @@ static void finishAutotune(TemperatureController& controller) {
     controller.clearTargetTemperature();
     autotuneIndex = 255;
     HotendCoolers::refresh(autotuneIndex);
-#if defined(CASE_FAN_PIN) && (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
     CaseFan::updateFromHotendTargets();
 #endif
 }
@@ -514,7 +514,7 @@ void Extruder::manageTemperatures() {
         // transducers may need a different carrier; verify the fitted driver.
         WRITE(THERMAL_ALARM_PIN, (HAL::timeInMilliseconds()%1000)<250 ? HIGH : LOW);
 #endif
-#if defined(CASE_FAN_PIN) && (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
         CaseFan::turnOn();
 #endif
         // Revoke again before the completed watchdog pass, independently
@@ -734,7 +734,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     ThermalRelayProfile::PublicationTracker relayPublication(firstObservation.publishedAt);
     relayObservation.begin(started,currentTemperatureC,autotunePowerLimit,HAL::outputDuty(pwmIndex));
     if(!firstObservation.rawKnown)relayObservation.invalidate();
-#if defined(CASE_FAN_PIN) && (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
     if (!bed) CaseFan::turnOn();
 #endif
 

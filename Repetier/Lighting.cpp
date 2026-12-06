@@ -3,17 +3,17 @@
 
 namespace Lighting {
 namespace {
-constexpr bool hasWhite = !HOTEND_COOLER_USES_PIN(CASE_LIGHT_PIN);
+constexpr bool hasWhite = !HOTEND_COOLER_USES_PIN(X19_PIN);
 // One board-specific backend selection, after boot's board-family check.
-#ifdef RGB_LIGHT_R_PIN
+#ifdef X43_R_PIN
 constexpr bool hasRgb = true;
 constexpr uint8_t rgbMask = (1<<COM4A1)|(1<<COM4B1)|(1<<COM4C1);
 constexpr uint8_t pinMask = (1<<PH3)|(1<<PH4)|(1<<PH5);
-static_assert(RGB_LIGHT_R_PIN==6 && RGB_LIGHT_G_PIN==7 && RGB_LIGHT_B_PIN==8,
+static_assert(X43_R_PIN==6 && X43_G_PIN==7 && X43_B_PIN==8,
               "X43 must map to PH3/PH4/PH5 (Timer4)");
-static_assert(!HOTEND_COOLER_USES_PIN(RGB_LIGHT_R_PIN) &&
-              !HOTEND_COOLER_USES_PIN(RGB_LIGHT_G_PIN) &&
-              !HOTEND_COOLER_USES_PIN(RGB_LIGHT_B_PIN), "RGB pins cannot also drive a hotend cooler");
+static_assert(!HOTEND_COOLER_USES_PIN(X43_R_PIN) &&
+              !HOTEND_COOLER_USES_PIN(X43_G_PIN) &&
+              !HOTEND_COOLER_USES_PIN(X43_B_PIN), "RGB pins cannot also drive a hotend cooler");
 
 void initializeRgb() {
     // Preserve established PWM period/polarity; hardware only, no ISR.
@@ -59,8 +59,8 @@ void setRgb(Color) {}
 bool available() { return hasWhite || hasRgb; }
 
 void cutForReset() {
-    if (hasWhite) WRITE(CASE_LIGHT_PIN, LOW);
-#ifdef RGB_LIGHT_R_PIN
+    if (hasWhite) WRITE(X19_PIN, LOW);
+#ifdef X43_R_PIN
     // Preload LOW before disconnecting hardware PWM. The reset owner holds SREG.I clear.
     PORTH &= uint8_t(~pinMask);
     TCCR4A &= uint8_t(~rgbMask);
@@ -68,7 +68,7 @@ void cutForReset() {
 }
 
 void initialize() {
-    if(hasWhite) { WRITE(CASE_LIGHT_PIN,LOW); SET_OUTPUT(CASE_LIGHT_PIN); }
+    if(hasWhite) { WRITE(X19_PIN,LOW); SET_OUTPUT(X19_PIN); }
     initializeRgb();
 }
 
@@ -76,7 +76,7 @@ void set(Color color) {
     setRgb(color);
     // RF2000 has a separate binary case output; neutral whites use both.
     // RF1000 falls back to white for any nonblack color.
-    if(hasWhite)WRITE(CASE_LIGHT_PIN,hasRgb ?
+    if(hasWhite)WRITE(X19_PIN,hasRgb ?
         (color.r && color.r==color.g && color.g==color.b) :
         (color.r || color.g || color.b));
 }

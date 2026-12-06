@@ -743,7 +743,7 @@ int main(){
     assert(hostAccess(address(Field::F_E1_STEPS_PER_MM),3)==HostAccess::Unknown);
 #endif
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-    if(HOTEND_COOLER_USES_PIN(FET2))
+    if(HOTEND_COOLER_USES_PIN(X44_PIN))
         assert(hostAccess(address(Field::F_RF_FET2_MODE),0)==HostAccess::ReadOnly);
 #endif
     printf("New EEPROM host whitelist: %u fields, 20480 address/type cases; PASS\\n",fields);

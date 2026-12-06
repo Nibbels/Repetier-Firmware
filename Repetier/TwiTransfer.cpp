@@ -14,10 +14,10 @@ TwiTransfer* TwiTransfer::active_ = nullptr;
 void TwiTransfer::beginBus() {
     // ATmega2560 hardware TWI: D20/PD1 (SDA), D21/PD0 (SCL).
     // Both are low-I/O bits; native single-bit writes preserve other port pins.
-    SET_INPUT(20);
-    PULLUP(20, true);
-    SET_INPUT(21);
-    PULLUP(21, true);
+    SET_INPUT(TWI_SDA_PIN);
+    PULLUP(TWI_SDA_PIN, true);
+    SET_INPUT(TWI_SCL_PIN);
+    PULLUP(TWI_SCL_PIN, true);
     TWSR = 0;
     TWBR = (F_CPU / twiClockHz - 16) / 2;
     TWCR = _BV(TWEN);

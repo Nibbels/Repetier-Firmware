@@ -88,17 +88,8 @@ Overridden if EEPROM activated.*/
 /** \brief for skeinforge 40 and later, steps to pull the plasic 1 mm inside the extruder, not out.  Overridden if EEPROM activated. */
 #define EXT0_STEPS_PER_MM (8.75 * RF_MICRO_STEPS_E)
 
-/** \brief Analog input pin for measuring hotend temperature */
-#define EXT0_TEMPSENSOR_PIN TEMP_0_PIN
-
-/** \brief Which pin enables the heater */
-#define EXT0_HEATER_PIN HEATER_0_PIN
-#define EXT0_STEP_PIN E0_STEP_PIN
-#define EXT0_DIR_PIN E0_DIR_PIN
-
 /** \brief set to 0/1 for normal/inverse direction */
 #define EXT0_INVERSE false
-#define EXT0_ENABLE_PIN E0_ENABLE_PIN
 
 /** \brief For Inverting Stepper Enable Pins (Active Low) use 0, Non Inverting (Active High) use 1 */
 #define EXT0_ENABLE_ON true
@@ -136,17 +127,8 @@ L is the linear factor and seems to be working better then the quadratic depende
 /** \brief for skeinforge 40 and later, steps to pull the plasic 1 mm inside the extruder, not out.  Overridden if EEPROM activated. */
 #define EXT1_STEPS_PER_MM (8.75 * RF_MICRO_STEPS_E)
 
-/** \brief Analog input pin for measuring hotend temperature */
-#define EXT1_TEMPSENSOR_PIN TEMP_1_PIN
-
-/** \brief Which pin enables the heater */
-#define EXT1_HEATER_PIN HEATER_1_PIN
-#define EXT1_STEP_PIN E1_STEP_PIN
-#define EXT1_DIR_PIN E1_DIR_PIN
-
 /** \brief set to 0/1 for normal/inverse direction */
 #define EXT1_INVERSE true
-#define EXT1_ENABLE_PIN E1_ENABLE_PIN
 
 /** \brief For Inverting Stepper Enable Pins (Active Low) use 0, Non Inverting (Active High) use 1 */
 #define EXT1_ENABLE_ON true
@@ -185,12 +167,6 @@ cog. Direct drive extruder need 0. */
 
 /** \brief Select type of your heated bed. Uses the same sensor types as EXT0_TEMPSENSOR_TYPE */
 #define HEATED_BED_SENSOR_TYPE 3
-
-/** \brief Analog pin of analog sensor to read temperature of heated bed.  */
-#define HEATED_BED_SENSOR_PIN TEMP_2_PIN
-
-/** \brief Pin to enable heater for bed. */
-#define HEATED_BED_HEATER_PIN HEATER_2_PIN
 
 /** \brief The maximum value, I-gain can contribute to the output.
 The precise values may differ for different nozzle/resistor combination.

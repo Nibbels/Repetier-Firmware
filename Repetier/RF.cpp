@@ -51,14 +51,14 @@ void apply(Output output) {
     case Output::CaseLight: Lighting::set(state(output) ? Lighting::White : Lighting::Black); break;
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     case Output::Mains: WRITE(OUTPUT_230V_PIN, state(output)); break;
-#if FET1 > -1 && !HOTEND_COOLER_USES_PIN(FET1)
-    case Output::Fet1: WRITE(FET1, state(output)); break;
+#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+    case Output::Fet1: WRITE(X42_PIN, state(output)); break;
 #endif
-#if FET2 > -1 && !HOTEND_COOLER_USES_PIN(FET2)
-    case Output::Fet2: WRITE(FET2, state(output)); break;
+#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+    case Output::Fet2: WRITE(X44_PIN, state(output)); break;
 #endif
 #if FET3_IS_ACCESSORY
-    case Output::Fet3: WRITE(FET3, state(output)); break;
+    case Output::Fet3: WRITE(X45_PIN, state(output)); break;
 #endif
 #endif
     default: break;
@@ -79,16 +79,16 @@ void cutForReset() {
     Lighting::cutForReset();
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     WRITE(OUTPUT_230V_PIN, LOW);
-#if FET1 >= 0 && !HOTEND_COOLER_USES_PIN(FET1)
-    WRITE(FET1, LOW);
+#if X42_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+    WRITE(X42_PIN, LOW);
 #endif
-#if FET2 >= 0 && !HOTEND_COOLER_USES_PIN(FET2)
-    WRITE(FET2, LOW);
+#if X44_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+    WRITE(X44_PIN, LOW);
 #endif
-#if CASE_FAN_PIN >= 0
+#if X45_IS_CASE_FAN
     CaseFan::cutForReset();
 #elif FET3_IS_ACCESSORY
-    WRITE(FET3, LOW);
+    WRITE(X45_PIN, LOW);
 #endif
 #endif
 }
@@ -98,16 +98,16 @@ void initializeBoardOutputs() {
     stage(Output::Mains, 0);
     SET_OUTPUT(OUTPUT_230V_PIN);
     apply(Output::Mains);
-#if FET1 > -1 && !HOTEND_COOLER_USES_PIN(FET1)
-    SET_OUTPUT(FET1);
+#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+    SET_OUTPUT(X42_PIN);
     apply(Output::Fet1);
 #endif
-#if FET2 > -1 && !HOTEND_COOLER_USES_PIN(FET2)
-    SET_OUTPUT(FET2);
+#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+    SET_OUTPUT(X44_PIN);
     apply(Output::Fet2);
 #endif
 #if FET3_IS_ACCESSORY
-    SET_OUTPUT(FET3);
+    SET_OUTPUT(X45_PIN);
     apply(Output::Fet3);
 #endif
 #endif
@@ -185,7 +185,7 @@ __attribute__((noinline)) void handleScanWorkTasks(bool tickDue) {
 }
 
 void handleStartStandby(millis_t uTime) {
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
     CaseFan::service();
 #endif
 
