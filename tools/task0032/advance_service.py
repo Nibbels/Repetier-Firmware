@@ -185,7 +185,7 @@ def review_elapsed_arrival_source(z,root):
     spans=(
         ("HAL.cpp","// Compute the full-width bookkeeping before sampling",
          "\n#if !defined CASE_LIGHT_PIN","1a7975dfb5a8bd5b632e573151bc2d3069b1f84ec3541ae6f77fd3486cd0af49"),
-        ("ExtrusionOutput.h","class ExtrusionOutput {","\n#endif",
+        ("ExtrusionOutput.h","class ExtrusionOutput {",None,
          "60f7f0bc0994f592ca772ae48361cbfbee7ad8a7e321273aa440a170ea0294a1"),
         ("PhysicalEClock.h","constexpr uint32_t timerHz","\ninline uint32_t bits",
          "f1765a892305720d2e1128c68e6d3fdd3965270fb51e9617f94f10138b5dc8e4"),
@@ -201,7 +201,13 @@ def review_elapsed_arrival_source(z,root):
     for name,start,end,expected in spans:
         source=z.read(root+name).decode()
         i=source.index(start)
-        j=source.index(end,i+len(start))
+        if end is None:
+            # The removed outer guard left its blank line. The selected
+            # ExtrusionOutput class span is byte-identical to the old pin.
+            assert source.endswith("\n\n")
+            j=len(source)-1
+        else:
+            j=source.index(end,i+len(start))
         actual=hashlib.sha256(source[i:j].encode()).hexdigest()
         assert actual==expected,(root,name,start,actual)
         digests[name+":"+start]=actual
