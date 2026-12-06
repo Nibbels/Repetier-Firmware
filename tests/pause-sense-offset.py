@@ -36,6 +36,26 @@ def main():
     stop = (firmware / "PrintJob.cpp").read_text(encoding="utf-8")
     dms = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
     start_line = (firmware / "StartLine.cpp").read_text(encoding="utf-8")
+    # Keep lifecycle-only recording separate from the real motion replay.
+    # The actual local helper is compiled unmodified; only the three producer
+    # call sites route through a fixture observer. The staging case calls the
+    # actual helper directly, and the full motion case uses the real planner.
+    producer = section(start_line, "void queueLines(", "\nstruct ExtrusionState")
+    assert producer.count("queuePrimeCoordinates(") == 3
+    observer = """
+void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, float speed) {
+    assert(Printer::startLine.active() && !Printer::printJob.commandsBlocked());
+    if (PrintLine::replayQueuePublication) {
+        queuePrimeCoordinates(axes,x,y,z,e,speed);
+        if (!Printer::startLine.skipRequested()) ++primeMoves;
+        return;
+    }
+    recordPrimeCoordinates(axes,x,y,z,e,speed);
+}
+
+"""
+    start_line = start_line.replace(producer, observer + producer.replace(
+        "queuePrimeCoordinates(", "observePrimeCoordinates("), 1)
     hal = (firmware / "HAL.cpp").read_text(encoding="utf-8")
     commands = (firmware / "Commands.cpp").read_text(encoding="utf-8")
     motion_commands = (firmware / "GCodeMotion.cpp").read_text(encoding="utf-8")
@@ -96,7 +116,7 @@ def main():
         + "\n}",
         section(printer, "inline bool isExtrusionAllowed(", "\n/**\n* Set the printers feedrate"),
         section(printer, "void Printer::updateWobbleFixOffsets(", "\ninline bool isExtrusionAllowed("),
-        section(printer, "void Printer::setFeedrate(", "\n/** Move to machine coordinates"),
+        section(printer, "void Printer::setFeedrate(", "\n/** \\brief Move printer the given number of steps."),
         section(printer, "bool Printer::queueRelativeMMCoordinates(", "} // queueRelativeMMCoordinates")
           .replace("Printer::queueRelativeMMCoordinates(", "Printer::queueRelativeMMCoordinatesActual(", 1) + "}",
         section(printer, "void Printer::offsetRelativeStepsCoordinates(", "void Printer::setOrigin(")
@@ -223,7 +243,7 @@ def main():
             "park", "panel-e-ownership", "pause-manual-e", "pause-manual-e-advance", "short-pause", "interrupt", "panel", "return",
             "jog", "cancel", "queue", "home", "layer-fade",
             "layer-scale", "compensation-bounds", "pre-layer-fade",
-            "digit-flow", "prime-complete", "prime-skip", "prime-abort", "prime-parameters",
+            "digit-flow", "prime-complete", "prime-skip", "prime-abort", "prime-parameters", "prime-coordinate-staging",
             "sense-window", "sense-settings", "sense-limit-interrupt",
             "pressure-pause", "pressure-stop", "pressure-frozen-z", "digit-zero", "pressure-measurement",
             "extrusion-planning",
@@ -234,7 +254,7 @@ def main():
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
         subprocess.run([*compile_replay, "-DNUM_EXTRUDER=2", "-o", str(executable)], check=True)
-        for scenario in ("dual-pause-off-hot", "dual-pause-both-hot", "dual-pause-heat-abort", "queued-transaction", "queued-panel-jog", "advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause"):
+        for scenario in ("prime-coordinate-staging", "dual-pause-off-hot", "dual-pause-both-hot", "dual-pause-heat-abort", "queued-transaction", "queued-panel-jog", "advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause"):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
 
 

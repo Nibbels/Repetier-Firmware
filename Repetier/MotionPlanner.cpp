@@ -298,12 +298,13 @@ inline void MotionPlanner::limitJunction(PrintLine& previous, PrintLine& next) {
     // Both endpoints of every segment are bounded by that segment's
     // own full-length rest envelope. A reduced entry or a future
     // stop-only exit always has a reachable distance corridor.
-    join=MotionNumericDomain::limitProfileSpeed(0.0f,join,from.invFullSpeed,
-        previous.stepProfile.vMax,from.accelerationPrim,uint32_t(previous.stepsRemaining));
-    join=MotionNumericDomain::limitProfileSpeed(0.0f,join,to.invFullSpeed,
-        next.stepProfile.vMax,to.accelerationPrim,uint32_t(next.stepsRemaining));
-    uint16_t exitRate = MotionNumericDomain::quantizedProfileRate(join,from.invFullSpeed,previous.stepProfile.vMax);
-    uint16_t entryRate = MotionNumericDomain::quantizedProfileRate(join,to.invFullSpeed,next.stepProfile.vMax);
+    uint16_t exitRate, entryRate;
+    const float first=MotionNumericDomain::limitRestProfileSpeed(join,from.invFullSpeed,
+        previous.stepProfile.vMax,from.accelerationPrim,uint32_t(previous.stepsRemaining),exitRate);
+    const float second=MotionNumericDomain::limitRestProfileSpeed(first,to.invFullSpeed,
+        next.stepProfile.vMax,to.accelerationPrim,uint32_t(next.stepsRemaining),entryRate);
+    if (MotionNumericDomain::bits(first)!=MotionNumericDomain::bits(second))
+        exitRate=MotionNumericDomain::quantizedProfileRate(second,from.invFullSpeed,previous.stepProfile.vMax);
     if (!exitRate || !entryRate) {
         exitRate=entryRate=0;
     }

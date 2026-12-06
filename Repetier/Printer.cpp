@@ -263,7 +263,7 @@ void Printer::setFeedrate(float feedrate) {
 }
 
 // Host and typed internal moves share the same modal coordinate and
-// extrusion rules. Do not substitute machine-coordinate queueFloatCoordinates.
+// extrusion rules. Prime-line machine-coordinate targets are separate.
 static bool gcodeExtrusionCalibrated() {
     if (!Extruder::allHeatersCalibrated()) {
         Com::printFLN(PSTR("Error: PID tune required before printing"));
@@ -368,21 +368,6 @@ bool Printer::queueInternalAxisMove(uint8_t axis, float value, float feedrateMmM
     Printer::feedrate=proposedFeedrate;
     return result==QueueMoveResult::Published;
 }
-
-/** Move to machine coordinates, retaining the correction on omitted axes. */
-void Printer::queueFloatCoordinates(float x, float y, float z, float e, float feedrate) {
-    if (!PrintLine::waitForXFreeLines(1) || startLine.skipRequested()) return;
-    MoveTarget draft=moveTarget;
-    uint8_t clearWobbleAxes=0;
-    if (x != IGNORE_COORDINATE) { draft.setMachineMM(X_AXIS,x); clearWobbleAxes|=1; }
-    if (y != IGNORE_COORDINATE) { draft.setMachineMM(Y_AXIS,y); clearWobbleAxes|=2; }
-    if (z != IGNORE_COORDINATE) draft.setMachineMM(Z_AXIS,z);
-    if (e != IGNORE_COORDINATE) draft.setMachineMM(E_AXIS,e);
-    if (feedrate == IGNORE_COORDINATE) feedrate=Printer::feedrate;
-    if (PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,false,clearWobbleAxes)
-        != QueueMoveResult::Rejected)
-        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
-} // queueFloatCoordinates
 
 /** \brief Move printer the given number of steps. Puts the move into the queue. Used by e.g. homing commands. */
 bool Printer::queueRelativeStepsCoordinates(long dx, long dy, long dz, long de, float feedrate, bool waitEnd, QueueMoveMode mode) {
