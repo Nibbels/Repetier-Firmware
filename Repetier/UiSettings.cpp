@@ -19,6 +19,7 @@
 
 #include "Repetier.h"
 #include "TemperatureSensorCatalog.h"
+#include "BedMesh.h"
 #include "StepExecutor.h"
 #include "GCodeInput.h"
 #include "MotionNumericDomain.h"
@@ -285,7 +286,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     case UI_ACTION_RF_SET_Z_MESH_HEAT_BED: {
         const uint8_t current = activeBedMeshSlot();
         uint8_t slot = current;
-        INCREMENT_MIN_MAX(slot, 1, 0, EEPROM_MAX_HEAT_BED_SECTORS);
+        INCREMENT_MIN_MAX(slot, 1, 0, BedMesh::maxSlots);
         if (slot != current && !switchActiveHeatBed(slot))
             showError(ui_text_z_compensation, ui_text_operation_denied);
         break;

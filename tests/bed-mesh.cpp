@@ -17,18 +17,17 @@
 using byte = uint8_t;
 #include "Constants.h"
 enum { COMPENSATION_MESH_MAX_X = 6, COMPENSATION_MESH_MAX_Y = 5 };
-enum { EEPROM_FORMAT = 9, EEPROM_DELAY = 10, I2C_ADDRESS_EXTERNAL_EEPROM = 0x50 };
-enum { EEPROM_OFFSET_HEADER_FORMAT = 0, EEPROM_OFFSET_SECTOR_FORMAT = 0,
-       EEPROM_OFFSET_DIMENSION_X = 2, EEPROM_OFFSET_DIMENSION_Y = 4,
-       EEPROM_OFFSET_MESH_START = 28,
-       EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH = 4, EEPROM_MAX_HEAT_BED_SECTORS = 9 };
+enum { I2C_ADDRESS_EXTERNAL_EEPROM = 0x50 };
+// Independently pin the actual on-chip storage layout; do not mock addresses.
+static_assert(BedMesh::Storage::formatVersion == 9 && BedMesh::Storage::sectorSize == 1536 &&
+              BedMesh::Storage::globalFormatAddress == 0 && BedMesh::Storage::activeSlotAddress == 4 &&
+              BedMesh::Storage::dimensionXOffset == 2 && BedMesh::Storage::payloadOffset == 28 &&
+              BedMesh::maxSlots == 9, "external EEPROM format");
 #define PSTR(text) text
 
-constexpr unsigned int EEPROM_SECTOR_SIZE = 128;
-constexpr unsigned int COMPENSATION_MESH_SIZE = COMPENSATION_MESH_MAX_X * COMPENSATION_MESH_MAX_Y * 2;
-constexpr unsigned int sector = EEPROM_SECTOR_SIZE;
-constexpr unsigned int payload = sector + EEPROM_OFFSET_MESH_START;
-uint8_t eeprom[(EEPROM_MAX_HEAT_BED_SECTORS+1)*EEPROM_SECTOR_SIZE]{};
+constexpr unsigned int sector = BedMesh::Storage::sectorSize;
+constexpr unsigned int payload = sector + BedMesh::Storage::payloadOffset;
+uint8_t eeprom[(BedMesh::maxSlots+1)*BedMesh::Storage::sectorSize]{};
 unsigned address = 0;
 int readFailure = -1;
 int writeFailure = -1;
@@ -96,7 +95,7 @@ bool realInternalStore=false;
 
 namespace HAL {
 uint32_t timeInMilliseconds() { return 0; }
-void delayMilliseconds(unsigned int) {}
+void delayMilliseconds(unsigned int ms) { assert(ms == 10); }
 }
 namespace Printer {
 ZOffset zOffset;
@@ -207,16 +206,16 @@ void storeWord(unsigned offset, uint16_t value) {
 }
 
 void storeMesh(unsigned lastX, unsigned lastY) {
-    storeWord(EEPROM_OFFSET_HEADER_FORMAT, EEPROM_FORMAT);
-    storeWord(sector + EEPROM_OFFSET_SECTOR_FORMAT, EEPROM_FORMAT);
-    storeWord(sector + EEPROM_OFFSET_DIMENSION_X, lastX);
-    storeWord(sector + EEPROM_OFFSET_DIMENSION_Y, lastY);
+    storeWord(BedMesh::Storage::globalFormatAddress, BedMesh::Storage::formatVersion);
+    storeWord(sector, BedMesh::Storage::formatVersion);
+    storeWord(sector + BedMesh::Storage::dimensionXOffset, lastX);
+    storeWord(sector + 4, lastY);
     unsigned offset = payload;
     for (unsigned x = 0; x <= lastX; ++x) {
         for (unsigned y = 0; y <= lastY; ++y) {
             int16_t value;
             if (!x && !y)
-                value = EEPROM_FORMAT;
+                value = BedMesh::Storage::formatVersion;
             else if (!y)
                 value = 10 * x;
             else if (!x)
@@ -332,7 +331,7 @@ static void interruptedInternalFold() {
         for(int cut=0; cut<200 && !finished; ++cut) {
             std::memset(eeprom,0xff,sizeof(eeprom));
             storeMesh(2,2);
-            storeWord(EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH,1);
+            storeWord(BedMesh::Storage::activeSlotAddress,1);
             InternalFoldTest::initialize(-150);
             bootMesh();
             const short original=workingMesh.entry(2,2);
@@ -414,12 +413,12 @@ static void tornFoldControlBytes(const uint8_t* baseline,short before) {
 static void saveMeshOffsetTransfer() {
     std::memset(eeprom, 0xff, sizeof(eeprom));
     storeMesh(2, 2);
-    storeWord(EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH, 1);
+    storeWord(BedMesh::Storage::activeSlotAddress, 1);
     savedManualOffset = -150;
     bootMesh();
     const short before = workingMesh.entry(2, 2);
     std::memcpy(eeprom+2*sector, eeprom+sector, sector);
-    storeWord(2*sector+EEPROM_OFFSET_MESH_START+2*(2*3+2), uint16_t(-1024));
+    storeWord(2*sector+BedMesh::Storage::payloadOffset+2*(2*3+2), uint16_t(-1024));
     uint8_t baseline[sizeof(eeprom)];
     std::memcpy(baseline, eeprom, sizeof(eeprom));
     tornFoldControlBytes(baseline,before);
@@ -451,7 +450,7 @@ static void saveMeshOffsetTransfer() {
                 assert(Com::lastLine == "M3902: OK");
             } catch (const SimulatedPowerCut&) {}
             cutAfter = -1;
-            const unsigned selector = eeprom[EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH+1];
+            const unsigned selector = eeprom[BedMesh::Storage::activeSlotAddress+1];
             bootMesh();
             assert(workingMesh.available() && !Printer::blockAll);
             assert(workingMesh.entry(2, 2) + Printer::zOffset.manualSteps(100) == before - 15);
@@ -594,7 +593,7 @@ int main() {
     storeMesh(COMPENSATION_MESH_MAX_X - 1, COMPENSATION_MESH_MAX_Y - 1);
     assert(workingMesh.reload(meshProgress));
     assert(progressCalls == COMPENSATION_MESH_MAX_X * COMPENSATION_MESH_MAX_Y);
-    assert(workingMesh.entry(0, 0) == EEPROM_FORMAT && workingMesh.entry(1, 1) == -1);
+    assert(workingMesh.entry(0, 0) == BedMesh::Storage::formatVersion && workingMesh.entry(1, 1) == -1);
     assert(workingMesh.highestZSteps() == -1 && workingMesh.lowestZSteps() == -37);
     assert(workingMesh.maxIndex(X_AXIS) == COMPENSATION_MESH_MAX_X - 1);
     assert(workingMesh.maxIndex(Y_AXIS) == COMPENSATION_MESH_MAX_Y - 1);
@@ -627,11 +626,11 @@ int main() {
     // A new global header can coexist with old slots after another slot is saved.
     for (uint16_t oldFormat : {7, 8}) {
         storeMesh(2, 2);
-        storeWord(EEPROM_OFFSET_HEADER_FORMAT, oldFormat);
-        storeWord(sector + EEPROM_OFFSET_SECTOR_FORMAT, oldFormat);
+        storeWord(BedMesh::Storage::globalFormatAddress, oldFormat);
+        storeWord(sector, oldFormat);
         storeWord(payload, oldFormat);
         assert(!workingMesh.reload() && !workingMesh.available() && payloadReads == 0);
-        storeWord(EEPROM_OFFSET_HEADER_FORMAT, 9);
+        storeWord(BedMesh::Storage::globalFormatAddress, 9);
         assert(!workingMesh.reload() && !workingMesh.available() && payloadReads == 0);
     }
     storeMesh(2, 2);
@@ -649,7 +648,7 @@ int main() {
     assert(!workingMesh.reload() && !workingMesh.entry(0, 0));
     readFailure = -1;
     assert(workingMesh.reload());
-    storeWord(payload, EEPROM_FORMAT - 1);
+    storeWord(payload, BedMesh::Storage::formatVersion - 1);
     assert(!workingMesh.reload() && !workingMesh.entry(0, 0));
 
     storeMesh(COMPENSATION_MESH_MAX_X - 1, COMPENSATION_MESH_MAX_Y - 1);
@@ -671,7 +670,7 @@ int main() {
     assert(workingMesh.entry(2, 2) == BedMesh::missingScanPoint);
     workingMesh.recordScanPoint(2, 2, workingMesh.entry(0, 2), validDepth);
     assert(workingMesh.prepareGrid() == 0);
-    assert(workingMesh.entry(0, 0) == EEPROM_FORMAT);
+    assert(workingMesh.entry(0, 0) == BedMesh::Storage::formatVersion);
     assert(workingMesh.maxIndex(X_AXIS) == COMPENSATION_MESH_MAX_X - 1);
     assert(workingMesh.maxIndex(Y_AXIS) == COMPENSATION_MESH_MAX_Y - 1);
     assert(workingMesh.entry(1, 0) == 0 && workingMesh.entry(0, 1) == 0);
@@ -687,9 +686,9 @@ int main() {
     workingMesh.beginScanGrid();
     assert(workingMesh.prepareGrid()==0);
     assert(workingMesh.saveScannedGrid());
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector) == EEPROM_FORMAT);
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + EEPROM_OFFSET_DIMENSION_X) == workingMesh.maxIndex(X_AXIS));
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + EEPROM_OFFSET_DIMENSION_Y) == workingMesh.maxIndex(Y_AXIS));
+    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector) == BedMesh::Storage::formatVersion);
+    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + BedMesh::Storage::dimensionXOffset) == workingMesh.maxIndex(X_AXIS));
+    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + 4) == workingMesh.maxIndex(Y_AXIS));
     assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + 6) == 32);
     unsigned offset = payload;
     for (unsigned x = 0; x <= workingMesh.maxIndex(X_AXIS); ++x)
@@ -717,7 +716,7 @@ int main() {
     writeFailure=-1;
     assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + 6) == 32);
 
-    storeWord(EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH, 1);
+    storeWord(BedMesh::Storage::activeSlotAddress, 1);
     writeProtected = true;
     assert(!workingMesh.selectSlot(2));
     workingMesh.restoreAtStartup(nullptr);
@@ -729,27 +728,27 @@ int main() {
 
     // Every eligible old sector must be invalidated before settings
     // acknowledgement, including inactive slots. Preserve unrelated words.
-    for(unsigned slot=1;slot<=EEPROM_MAX_HEAT_BED_SECTORS;++slot) {
-        storeWord(slot*EEPROM_SECTOR_SIZE,EEPROM_FORMAT);
-        storeWord(slot*EEPROM_SECTOR_SIZE+2,0x1234);
+    for(unsigned slot=1;slot<=BedMesh::maxSlots;++slot) {
+        storeWord(slot*BedMesh::Storage::sectorSize,BedMesh::Storage::formatVersion);
+        storeWord(slot*BedMesh::Storage::sectorSize+2,0x1234);
     }
     writeProtected=true;
     assert(!workingMesh.invalidateAllStored(nullptr));
     writeProtected=false;
-    writeFailure=3*EEPROM_SECTOR_SIZE+1;
+    writeFailure=3*BedMesh::Storage::sectorSize+1;
     assert(!workingMesh.invalidateAllStored(nullptr));
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,EEPROM_SECTOR_SIZE)==0);
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,4*EEPROM_SECTOR_SIZE)==EEPROM_FORMAT);
+    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,BedMesh::Storage::sectorSize)==0);
+    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,4*BedMesh::Storage::sectorSize)==BedMesh::Storage::formatVersion);
     writeFailure=-1;
-    readFailure=5*EEPROM_SECTOR_SIZE;
+    readFailure=5*BedMesh::Storage::sectorSize;
     assert(!workingMesh.invalidateAllStored(nullptr));
     readFailure=-1;
     assert(workingMesh.invalidateAllStored(nullptr));
     const auto cleanWrites=writes;
     assert(workingMesh.invalidateAllStored(nullptr) && writes==cleanWrites);
-    for(unsigned slot=1;slot<=EEPROM_MAX_HEAT_BED_SECTORS;++slot) {
-        assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,slot*EEPROM_SECTOR_SIZE)==0);
-        assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,slot*EEPROM_SECTOR_SIZE+2)==0x1234);
+    for(unsigned slot=1;slot<=BedMesh::maxSlots;++slot) {
+        assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,slot*BedMesh::Storage::sectorSize)==0);
+        assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,slot*BedMesh::Storage::sectorSize+2)==0x1234);
     }
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH)==2);
+    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,BedMesh::Storage::activeSlotAddress)==2);
 }
