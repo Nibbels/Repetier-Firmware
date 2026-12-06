@@ -46,7 +46,6 @@ public:
     static void storeJogCoordinates(bool gcode);
     static void storeJogFeedrate(bool configured);
     static void storeZDisplayMode(uint8_t mode);
-    static void storeFanMode(uint8_t mode);
     static void storeDigitZeroing(bool enabled);
     static void storeDigitCompensation(bool enabled);
     static void storeSenseAutoStart(bool enabled);

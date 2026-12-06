@@ -171,7 +171,12 @@ int main(){
         if(hostAccess(pos,wire)!=HostAccess::Unknown)continue;
         c.P=pos;c.T=wire;rejected(c);++denied;
     }
-    c.T=0;
+    // X24 settings are absent from M205 and not writable through M206.
+    c.T=0; c.S=1;
+    for(int32_t pos=0x0A83;pos<=0x0A86;++pos) {
+        assert(hostAccess(pos,0)==HostAccess::Unknown);
+        c.P=pos;rejected(c);
+    }
     for(int32_t pos:{-1,65536+int(address(Field::F_E0_SENSOR_TYPE)),INT32_MAX,INT32_MIN}){
         c.P=pos;rejected(c);++denied;
     }

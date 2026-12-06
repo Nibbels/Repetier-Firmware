@@ -45,8 +45,8 @@
 #define HEATED_BED_PID_DGAIN 110.0
 #define HEAT_BED_SCAN_DOWN_FAST_MM 0.2f
 
-// Part fan frequency divisor and PWM range (1–254)
-#define PART_FAN_DEFAULT_PWM_SPEED_DIVISOR 5
+// Part fan frequency divisor and raw PWM range (1–255)
+#define PART_FAN_DEFAULT_PWM_SPEED_DIVISOR 7
 #define PART_FAN_PWM_MIN 90
 #define PART_FAN_PWM_MAX 193
 #else
@@ -74,7 +74,7 @@
 #define HEATED_BED_PID_DGAIN 96.52
 #define HEAT_BED_SCAN_DOWN_FAST_MM 0.1f
 
-// Part fan frequency divisor and PWM range (1–254)
+// Part fan frequency divisor and raw PWM range (1–255)
 #define PART_FAN_DEFAULT_PWM_SPEED_DIVISOR 3
 #define PART_FAN_PWM_MIN 1
 #define PART_FAN_PWM_MAX 160
@@ -324,14 +324,7 @@ during homing operation. The homing speed is divided by the value. 1 = same spee
 // ##   Part Fan configuration
 // ##########################################################################################
 
-/** Some fans won't start for low values, but would run if started with higher power at the beginning.
-This defines the full power duration before returning to set value. Time is in milliseconds
-Only values which are a factor of 10ms or 0==OFF will work precisely */
-#define PART_FAN_KICKSTART_THRESHOLD 128   // 0 ... 255 equals 0 ... 100 % (unscaled!)
-#define PART_FAN_KICKSTART_TIME_BOOST 100  // [ms]
 
-/** \brief use PDM instead of PWM for part fan */
-// --> set EEPROM value or change mode in printers menu
 
 // ##########################################################################################
 // ##   configuration of the speed vs. cpu usage

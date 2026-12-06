@@ -14,12 +14,12 @@ from planner_foreground import floats, run_call, tx_state
 from usart_rx import UsartRx
 
 
-def one_reset_case(mod, img, old_equality):
+def one_reset_case(mod, img, old_equality, old_ocr=237):
     """Run the same warm motion input with one explicit old-match outcome."""
     assert img.board == 'RF2000v2'
+    assert 0 <= old_ocr < 256
     steps_per_mm, max_feedrate = 1250, 41
     interval = 5
-    old_ocr = 237
     phase = 32
     img = prepare_image(mod, img)
     cpu, _, queue = prepare_chain(mod, img, ((144, 144, 1, 1310),) * 3,
@@ -114,20 +114,43 @@ def one_reset_case(mod, img, old_equality):
                 releaseProof=False)
 
 
+def checked_reset_start(mod, img, mode, old_ocr):
+    row = one_reset_case(mod, img, mode, old_ocr)
+    assert not row['retargets'], row['retargets']
+    assert min(row['gaps']) >= row['calibratedMinimumCycles'] == 320, row['gaps']
+    assert min(row['gaps']) * row['feedStepsPerSecond'] >= 16000000
+    enable = next(w for w in row['writes'] if w['address'] == '0x6e' and w['value'] & 2)
+    assert enable['remaining'] == row['intervalTicks'] and enable['oldOcr'] == row['oldOcr'], enable
+    assert enable['pending'] == 1, enable
+    # Keeping the old target must never deliver a pulse before servicing
+    # the complete reset cooldown, even in the alignment probe.
+    assert row['eServices'][0]['rise'] is None, row['eServices'][0]
+    return row, enable
+
+
 def replay_reset_start(mod, img):
-    """Require both old-match outcomes to preserve cooldown on the fixed input."""
-    cases = [one_reset_case(mod, img, mode) for mode in ('cancel-old-match', 'retain-old-match')]
-    for row in cases:
-        assert not row['retargets']
-        assert min(row['gaps']) >= row['calibratedMinimumCycles'] == 320, row['gaps']
-        assert min(row['gaps']) * row['feedStepsPerSecond'] >= 16000000
-        # The unchanged target supplies a wake without consuming a chunk at
-        # masked start. Actual outputs and remaining debt are observed above.
-        enable = next(w for w in row['writes'] if w['address'] == '0x6e' and w['value'] & 2)
-        assert enable['remaining'] == row['intervalTicks'] and enable['oldOcr'] == row['oldOcr']
-        assert enable['pending'] == 1 and enable['counter'] == row['oldOcr']
+    """Require the original equality witness on each linked timing epoch."""
+    # The initial OCR is only a warm-state seed. Shorter unrelated ISR
+    # paths can move the enable point to the preceding timer plateau.
+    # Derive the new seed solely from the observed first enable, never
+    # from a later pulse-gap success. OCIE0A remains masked before it.
+    # Both the probe and the final runs retain the cooldown and pulse
+    # conservation checks. Do not waive the equality/second-debt witness.
+    old_ocr = 237
+    probe, enable = checked_reset_start(mod, img, 'cancel-old-match', old_ocr)
+    if enable['counter'] != old_ocr:
+        assert (old_ocr - enable['counter']) % 256 == 1, enable
+        old_ocr = enable['counter']
+        print('Reset-start equality seed:', probe['oldOcr'], '->', old_ocr,
+              'first enable', enable, flush=True)
+        cancel, enable = checked_reset_start(mod, img, 'cancel-old-match', old_ocr)
+    else:
+        cancel = probe
+    assert enable['counter'] == old_ocr, enable
+    retain, retain_enable = checked_reset_start(mod, img, 'retain-old-match', old_ocr)
+    assert retain_enable['counter'] == old_ocr, retain_enable
+    for row in (cancel, retain):
         first = row['eServices'][0]
-        assert first['pending'] == 2 and first['rise'] is None
-    cancel, retain = cases
+        assert first['pending'] == 2 and first['rise'] is None, first
     assert all(cancel[key] == retain[key] for key in cancel if key != 'mode')
-    return cases
+    return [cancel, retain]

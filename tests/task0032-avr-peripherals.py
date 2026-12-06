@@ -375,6 +375,83 @@ def foreground_renewal_order():
     rejects('', lambda: assert_hardware_order_agreement(cases, img))
 
 
+def foreground_progress_read_order():
+    """Both guard samples must be live; actual renewal must not be normalized."""
+    import copy
+    from nested_e_linked import assert_hardware_order_agreement
+    start, guard = 0x100, 0x200
+    owner = 'tryThermalWatchdogFeed(bool, bool)'
+    guard_owner = '(anonymous namespace)::watchdogProgressLive()'
+    machine = bytes.fromhex(
+        '809128019091290120912401309125010597821b930b803d904330f4'
+        '8ab38695817091e08927089580e00895')
+    img = SimpleNamespace(board='RF2000-X44', symbols={owner: start, guard_owner: guard},
+                          sizes={owner: 100, guard_owner: len(machine)},
+                          flash=bytes(guard) + machine)
+    early, late = 6338, 6339
+    for before_renewal in (True, False):
+        # Same ambiguous guard read; the single real renewal is on a
+        # different, non-coincident plateau in each fixture.
+        stamp = 1622805 if before_renewal else 1622500
+        deadline = 12500 + stamp // 256
+        fed = 1623300
+        cases = []
+        for before in (True, False):
+            order = 'early-before-clock' if before else 'late-after-clock'
+            sample = early if before else late
+            tie = dict(timer=5, readPc=hex(guard+8), firstCycle=1622783, lastCycle=1622784,
+                       beforeClock=early, afterClock=late, selected=sample,
+                       logicalAccessBoundary=1622783 if before else 1622784,
+                       clockOrder='before' if before else 'after')
+            initial = dict(timer16ReadOrder=order, adcStartTieOrder='write-before-edge',
+                           watchdogPermissionTicks=12500, sharedTimerPrescalerPhase=0,
+                           timer5Counter=0, timer5Ocr=[12500, 0, 0], timerFlags=[0,0,0])
+            timer = dict(ocr=[deadline,0,0], counter=6415, flags=12, occurrences={'2':0})
+            write = dict(cycle=stamp, value=deadline, writePc=hex(start+42))
+            reset = dict(cycle=fed, counter=fed//256, deadline=deadline, flags=12, pc=hex(start+90))
+            adc = dict(startTieOrder='write-before-edge', startClockCoincidences=[],
+                       starts=[dict(cycle=128)], completions=[])
+            cases.append(dict(actualPeripherals=dict(initialState=initial, timer16ReadCoincidences=[tie],
+                timer5DeadlineWrites=[write], watchdogResetInstructions=[reset], timer5=timer,
+                adc=adc, stopCycle=6415*256, finalCpuAndSramSha256='same')))
+        assert_hardware_order_agreement(cases, img)
+        checked_deadline = 12500 if before_renewal else deadline
+        for case in cases:
+            p = case['actualPeripherals']
+            assert 'timer5RenewalOutcomes' not in p
+            assert p['timer5ProgressReadOutcomes'] == dict(
+                readPc=hex(guard+8), permissionDeadline=checked_deadline,
+                earlyRemainingTicks=checked_deadline-early, lateRemainingTicks=checked_deadline-late,
+                bothLive=True, noDeadlineNormalization=True)
+            assert p['timer5']['ocr'][0] == deadline
+        def changed(path, value):
+            rows = copy.deepcopy(cases)
+            item = rows[1]['actualPeripherals']
+            for field in path[:-1]:
+                item = item[field]
+            item[path[-1]] = value
+            assert_hardware_order_agreement(rows, img)
+        for path, value in ((('timer16ReadCoincidences',0,'readPc'), hex(guard+4)),
+                            (('timer16ReadCoincidences',0,'selected'), early),
+                            (('timer5DeadlineWrites',0,'value'), deadline+1),
+                            (('watchdogResetInstructions',0,'deadline'), deadline+1),
+                            (('timer5','ocr',0), deadline+1),
+                            (('timer5','flags'), 14),
+                            (('timer5','occurrences','2'), 1),
+                            (('initialState','timerFlags',2), 2),
+                            (('finalCpuAndSramSha256',), 'different')):
+            rejects('', lambda: changed(path, value))
+        absent = copy.copy(img)
+        absent.symbols = {owner: start}
+        rejects('progress read owner', lambda: assert_hardware_order_agreement(cases, absent))
+        altered = copy.copy(img)
+        altered.flash = bytes(guard) + bytes([machine[0]^1]) + machine[1:]
+        rejects('review progress-read helper', lambda: assert_hardware_order_agreement(cases, altered))
+        if before_renewal:
+            # One latch value would return false at the real guard boundary.
+            rejects('progress guard changed', lambda: changed(('initialState','timer5Ocr',0), late+4))
+
+
 def batch_stamp_comparison():
     p=WarmPeripherals.__new__(WarmPeripherals)
     p.channels=[13,4]
@@ -527,6 +604,7 @@ if __name__ == '__main__':
     timer_read_adapter()
     batch_stamp_comparison()
     foreground_renewal_order()
+    foreground_progress_read_order()
     foreground_ownership()
     print(f'{boot_phases} PWM start phases. Warm peripherals: {timers} timer cases, {equalities} explicit old-equality outcomes, {phases} ADC phases, '
           '4096 TCNT endpoint/latch cases, foreground ownership and W1C/OCR/lock/channel/start-order guards PASS')

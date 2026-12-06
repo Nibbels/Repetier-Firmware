@@ -189,7 +189,6 @@ int main() {
     {Field::F_RF_FET1_MODE, 1},
     {Field::F_RF_FET2_MODE, 1},
     {Field::F_RF_FET3_MODE, 1},
-    {Field::F_RF_FAN_MODE, 1},
     {Field::F_RF_PART_FAN_SPEED, 1},
     {Field::F_RF_PART_FAN_PWM_MIN, 1},
     {Field::F_RF_PART_FAN_PWM_MAX, 1},
@@ -205,7 +204,7 @@ int main() {
             assert(!occupied[start+i-Base]);occupied[start+i-Base]=true;++payload;
         }
     }
-    assert(payload==273 && sizeof(fields)/sizeof(fields[0])==104);
+    assert(payload==272 && sizeof(fields)/sizeof(fields[0])==103);
     assert(length(Geometry)==29 && address(Field::ReservedGeometry)==0x083D);
     assert(length(Acceleration)==26 && address(Field::ReservedPacking)==0x089B);
     // Independent inventory above defines the exact historical width map.
@@ -225,7 +224,7 @@ int main() {
         assert(actual==expected);
         widthDigest=(widthDigest^actual)*16777619UL;
     }
-    assert(widthDigest==0x3A8F0BA4UL);
+    assert(widthDigest==0x19919BEDUL);
     puts("EEPROM internal field widths: all 65536 addresses match schema; PASS");
     uint16_t c16=0xffff;uint32_t c32=0xffffffff;
     for(char c:"123456789") if(c) {c16=crc16Byte(c16,c);c32=crc32Byte(c32,c);}

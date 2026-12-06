@@ -1543,7 +1543,7 @@ def main():
         "hal.inc": (
             "namespace {\n" + section(hal, "volatile bool watchdogActive = false;", "uint16_t HAL::integerSqrt(")
             + section(hal, "uint16_t HAL::temperatureAdcSample(", "void HAL::analogStart(")
-            + section(hal, "constexpr uint8_t heaterPwmStep", "constexpr uint8_t partFanPwmStep")
+            + section(hal, "constexpr uint8_t heaterPwmStep", "static_assert(PartFanControl::validCarrier")
             + "static volatile uint8_t requestedDuty[NUM_EXTRUDER + 3];\n"
             + section(hal, "// Non-release candidate: /256", "\n} // namespace")
             + section(hal, "bool HAL::heaterLeaseFault()", "ISR(TIMER3_COMPA_vect)")

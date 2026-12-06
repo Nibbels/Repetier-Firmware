@@ -98,10 +98,7 @@
 #endif
 #undef RF_ZONE_TOOL_FIELDS
 
-    RF_ZONE_ITEM(0, address(Field::F_RF_FAN_MODE), Com::tEPRPrinter_FAN_MODE, 3, true)
-    RF_ZONE_ITEM(0, address(Field::F_RF_PART_FAN_SPEED), Com::tEPRPrinter_FAN_SPEED, 3, true)
-    RF_ZONE_ITEM(0, address(Field::F_RF_PART_FAN_PWM_MIN), Com::tEPRPrinter_FAN_PART_FAN_PWM_MIN, 3, true)
-    RF_ZONE_ITEM(0, address(Field::F_RF_PART_FAN_PWM_MAX), Com::tEPRPrinter_FAN_PART_FAN_PWM_MAX, 3, true)
+    // X24 carrier and duty endpoints are panel-only settings.
 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     RF_ZONE_ITEM(0, address(Field::F_RF_FET1_MODE), Com::tEPRFET1Mode, 3, (FET1 >= 0 && !HOTEND_COOLER_USES_PIN(FET1)))
