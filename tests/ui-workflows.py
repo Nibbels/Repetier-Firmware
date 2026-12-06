@@ -30,7 +30,7 @@ def main():
     defs = "\n".join(read(n) for n in
         ("Configuration.h", "HAL.h", "Ui.h", "UiLang.h"))
     macros = "\n".join(re.findall(
-        r"^#define (?:EEPROM_MAX_HEAT_BED_SECTORS|PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
+        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
         defs, re.M))
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
@@ -190,6 +190,7 @@ using std::fabs;
 #include "Constants.h"
 using millis_t = uint32_t;
 #include "defs.inc"
+#include "BedMesh.h"
 #include "PreheatProfiles.h"
 #include "ZOffset.h"
 #include "BedTemperatureLimit.h"
@@ -539,12 +540,12 @@ void meshSelection(){
     assert(selectedSlot==0 && shown()=="Off");
     turn(-1);
     assert(slotAttempts==1);
-    for(int i=1;i<=EEPROM_MAX_HEAT_BED_SECTORS;++i){
+    for(int i=1;i<=BedMesh::maxSlots;++i){
         turn(1);
         assert(selectedSlot==i && shown()==std::to_string(i));
     }
     turn(1);
-    assert(slotAttempts==1+EEPROM_MAX_HEAT_BED_SECTORS);
+    assert(slotAttempts==1+BedMesh::maxSlots);
     slotBusy=true;
     turn(-1);
     assert(selectedSlot==9 && deniedEdits==1);

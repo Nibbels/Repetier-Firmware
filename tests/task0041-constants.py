@@ -51,7 +51,12 @@ def preprocessing():
                "PRINTER_FLAG3_X_HOMED", "PRINTER_FLAG3_Y_HOMED",
                "PRINTER_FLAG0_MANUAL_MOVE_MODE", "PRINTER_FLAG0_LARGE_MACHINE", "PRINTER_FLAG1_ANIMATION",
                "isLargeMachine", "setLargeMachine", "isAnimation", "setAnimation", "toggleAnimation",
-               "isManualMoveMode", "setManualMoveMode"}
+               "isManualMoveMode", "setManualMoveMode", "EEPROM_DELAY",
+               "EEPROM_OFFSET_SECTOR_FORMAT", "EEPROM_OFFSET_DIMENSION_X", "EEPROM_OFFSET_DIMENSION_Y",
+               "EEPROM_OFFSET_MESH_START", "EEPROM_SECTOR_SIZE", "EEPROM_MAX_HEAT_BED_SECTORS",
+               "EEPROM_OFFSET_HEADER_FORMAT", "EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH", "EEPROM_FORMAT",
+               "COMPENSATION_MESH_SIZE", "TYPE_EEPROM_OFFSET_HEADER_FORMAT",
+               "TYPE_EEPROM_OFFSET_BOARD_TYPE", "TYPE_EEPROM_FORMAT"}
     # Owner-private UI and DMS sampling constants must not become macros again.
     names.update({"statusPageRedrawMs", "keyDebounceMs", "keyFirstRepeatMs",
                   "keyRepeatReductionMs", "keyMinRepeatMs", "sampleIntervalMs",
