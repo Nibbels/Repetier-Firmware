@@ -1,34 +1,45 @@
-name: Task0032 panel-jog PID EEPROM preflight
+name: Task0032 panel-jog and X24 reconciliation
 on:
   push:
     branches: [diagnostic/task0032-panel-jog-rx-20261205]
 permissions:
   contents: read
 jobs:
-  replay:
+  reconcile:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 24b7f93db6b0c2f4e6912827df4db2066b726055
+          ref: 06a73af70037747c4a75938bd272211afb9d63d4
+          fetch-depth: 0
           persist-credentials: false
-      - name: Verify exact candidate and archive inputs
+      - name: Produce exact three-way merge and preserve conflict preimages
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "24b7f93db6b0c2f4e6912827df4db2066b726055"
-          test "$(git rev-parse HEAD:Repetier)" = "c9fed7fc0024361e75b9c4b4f8ead06a9b454917"
-          test "$(git rev-parse HEAD:tests/pid-autotune-eeprom-device.cpp)" = "4ec29c7c7b0bc23e0bed0da9b3c0fed586da38cc"
+          test "$(git rev-parse HEAD)" = "06a73af70037747c4a75938bd272211afb9d63d4"
+          fan=0c8df72a176d010e79c81408887b1418ae1cbb95
+          test "$(git merge-base HEAD "$fan")" = "e2ee9b51815cfd42c149c4192590a3845c83d50c"
           mkdir -p "$RUNNER_TEMP/diagnosis"
-          git archive --format=zip -o "$RUNNER_TEMP/diagnosis/source.zip" HEAD Repetier tests tools research
-          sha256sum "$RUNNER_TEMP/diagnosis/source.zip" | tee "$RUNNER_TEMP/diagnosis/source-sha256.txt"
-      - name: Replay confirmed PID menu, EEPROM and thermal cases
-        run: |
-          set -euo pipefail
-          python3 tests/temperature-control-replay.py 2>&1 | tee "$RUNNER_TEMP/diagnosis/temperature-control-replay.log"
+          git config user.name "Task0032 diagnostic"
+          git config user.email "task0032@users.noreply.github.com"
+          git archive --format=zip -o "$RUNNER_TEMP/diagnosis/fan-source.zip" "$fan" Repetier tests tools research docs coordination
+          git archive --format=zip -o "$RUNNER_TEMP/diagnosis/panel-source.zip" HEAD Repetier tests tools research docs coordination
+          set +e
+          git merge --no-commit --no-ff "$fan" > "$RUNNER_TEMP/diagnosis/merge.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/diagnosis/merge.log"
+          test "$rc" -le 1
+          git status --porcelain=v1 > "$RUNNER_TEMP/diagnosis/status.txt"
+          git ls-files -u > "$RUNNER_TEMP/diagnosis/unmerged.txt"
+          git ls-files -s > "$RUNNER_TEMP/diagnosis/index.txt"
+          git diff --cc > "$RUNNER_TEMP/diagnosis/conflicts.diff"
+          git ls-files -z | sort -zu | xargs -0 -r tar -cf "$RUNNER_TEMP/diagnosis/combined.tar" --
+          sha256sum "$RUNNER_TEMP/diagnosis/"*.zip "$RUNNER_TEMP/diagnosis/combined.tar"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: panel-jog-pid-preflight-24b7f93d
+          name: panel-x24-reconciliation-06a73af7-0c8df72a
           path: ${{ runner.temp }}/diagnosis
           retention-days: 7
