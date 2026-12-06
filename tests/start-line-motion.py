@@ -81,7 +81,7 @@ void assertXStepper() { assert(false); }
 void assertYStepper() { assert(false); }
 void assertZStepper() { assert(false); }
 void latchMotionFault() { assert(false && "production executor motion fault"); }
-''' + between(printer_h, '    static INLINE void setXDirection(', '    static INLINE uint8_t isLargeMachine()'))
+''' + between(printer_h, '    static INLINE void setXDirection(', '    static INLINE uint8_t isAxisHomed('))
     cpp = replace(cpp, '    int deliveredSteps = 0;',
                   '    int deliveredSteps = 0;\n    unsigned forwardPulses = 0, reversePulses = 0;')
     cpp = replace(cpp, '        current->deliveredSteps += current->stepperDirection;',

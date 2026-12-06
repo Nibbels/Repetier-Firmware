@@ -23,10 +23,6 @@
 #include "UiMenu.h"
 #include "ThermalEmergencyPanel.h"
 
-constexpr millis_t menuAutoReturnDelayMs = 120000;
-
-
-
 bool UIMenuEntry::showEntry() const {
     bool ret = true;
     uint8_t f, f2;
