@@ -36,6 +36,10 @@ The combined native baseline is integrated in `ai-firmware-review` (first full g
 
 [Task0042](tasks/Task0042.md) is WAITING / DEFERRED per owner request, after qualified Task0032/0039, preferably before Task0038 and before Task0036 if a change is selected. Review compact XY homing and tool-reference recovery ownership, preserve all functional and safety semantics, and retain the current arrangement if migration is not justified. No additional production worker now; no new unconditional release gate. [Issue #153](https://github.com/Nibbels/Repetier-Firmware/issues/153).
 
+## Owner direction — adaptive SenseOffset research (2026-12-06)
+
+[Task0043](tasks/Task0043.md) is RESEARCH ACTIVE / PRODUCTION WAITING. Independently investigate temporal, extruded-path and spatial load, including brim-local witnesses and optional BedMesh-aligned residuals. Hold reduction/removal of the DMS raw sample history until Task0043's delivery/statistics decision. No competing production worker during Task0032/0039; evaluate a serialized feature window after core qualification (prefer after Task0038 and before final Task0036 if mature, otherwise defer and requalify later). No new unconditional release gate or hardware authorization; do not modify protection or persistent mesh automatically.
+
 ## Current engineering and retirement policy (2026-12-01)
 
 Apply the [mandatory complexity and replacement policy](../AGENTS.md#3-engineering-and-resource-policy): remove already authorized independent retirements before expensive replacements or resource compromises; select one production implementation per responsibility. Benchmark alternatives on pinned commits or isolated harnesses; no permanent parallel branches. Preserve necessary input-domain fallbacks, safety guards and behavioral tests. A candidate may replace the old implementation in an unreleased draft before final qualification; rollback is Git, not an extra production executor. Task-owned evidence and detailed history must be linked from a short current checkpoint rather than accumulated as mandatory startup reading.
@@ -89,6 +93,7 @@ Use the [final integration audit](audits/Task0016-report.md), [cleanup baseline]
 | [Task0039](tasks/Task0039.md) | 20b | Arduino-core independence with Arduino build compatibility | IN_PROGRESS combined 0032 on ai-firmware-review; #117 merged, #121 frozen |
 | [Task0041](tasks/Task0041.md) | 20c (serialized) | Typed C++ constants and small consistency cleanup | WAITING; after qualified 0032/0039, preferably before 0038; complete before final 0036 qualification |
 | [Task0042](tasks/Task0042.md) | Deferred (serialized) | XY homing and tool-reference recovery ownership review | WAITING; after qualified 0032/0039, preferably before 0038; complete before final 0036 if selected |
+| [Task0043](tasks/Task0043.md) | Research now / deferred production | Adaptive SenseOffset temporal, path and spatial load learning; DMS history decision prerequisite | RESEARCH ACTIVE; production serialized after qualified 0032/0039, preferably after 0038 if selected; no flash |
 | [Task0038](tasks/Task0038.md) | 20d | AVR toolchain comparison and qualified compiler selection | WAITING; after full combined 0032/0039 qualification and serialized 0041, before 0036 |
 | [Task0036](tasks/Task0036.md) | 21 | Global interrupt-mask minimization and bounded real-time response | WAITING; mandatory after 0034, 0032, 0039 and 0038 |
 | [Task0040](tasks/Task0040.md) | Deferred | Restore useful operator guidance and English diagnostics | WAITING; explicit serialized activation after qualified 0038, preferably before 0036 if feasible |
