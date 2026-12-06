@@ -1,0 +1,21 @@
+tools=1 case=single-off t=60001 expected=0 actual=0 PASS
+tools=1 case=single-off t=119001 expected=0 actual=0 PASS
+tools=1 case=explicit-p1 t=60001 expected=0 actual=0 PASS
+tools=1 case=explicit-uninhibited t=60001 expected=0 actual=1 FAIL
+tools=1 case=explicit-uninhibited t=119001 expected=0 actual=0 PASS
+tools=1 case=reheat t=60001 expected=1 actual=1 PASS
+tools=1 case=reheat t=130001 expected=0 actual=0 PASS
+tools=1 case=same-tool t=60001 expected=0 actual=1 FAIL
+tools=1 case=same-tool t=119001 expected=0 actual=0 PASS
+tools=2 case=single-off t=60001 expected=0 actual=0 PASS
+tools=2 case=single-off t=119001 expected=0 actual=0 PASS
+tools=2 case=explicit-p1 t=60001 expected=0 actual=0 PASS
+tools=2 case=explicit-uninhibited t=60001 expected=0 actual=1 FAIL
+tools=2 case=explicit-uninhibited t=119001 expected=0 actual=0 PASS
+tools=2 case=reheat t=60001 expected=1 actual=1 PASS
+tools=2 case=reheat t=130001 expected=0 actual=0 PASS
+tools=2 case=same-tool t=60001 expected=0 actual=1 FAIL
+tools=2 case=same-tool t=119001 expected=0 actual=0 PASS
+tools=2 case=other-tool t=60001 expected=0 actual=1 FAIL
+tools=2 case=other-tool t=119001 expected=0 actual=0 PASS
+Missed deadlines: [(1, 'explicit-uninhibited'), (1, 'same-tool'), (2, 'explicit-uninhibited'), (2, 'same-tool'), (2, 'other-tool')]
