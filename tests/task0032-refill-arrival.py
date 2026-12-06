@@ -63,6 +63,9 @@ UNIT = 1 << 23
 # preserves ceil(32000000/d), including the queued rest-period helper.
 # No assumption about ISR execution time or the new physical clock gates.
 # These source digests do not certify final-image timing.
+# Direct-wait cancellation adds only a direct-owner admission predicate,
+# outside ordinary queued planner/refill work. No queue publication,
+# parser, lookahead or stationary queued arm rule is altered.
 PINS = {
     'Repetier/Printer.cpp': '4fea44c7526024fee4d7ef8ef8204f46ddaa91eddbdd18e8aaa863af77cc5547',
     'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
@@ -71,7 +74,7 @@ PINS = {
     'Repetier/Motion.cpp': 'aca5d4dcaa4665d3743ea944b335950bdd765a84669f368975209d835b96334a',
     'Repetier/MotionPlanner.cpp': '85091aa1d3b41c377d3144e7fb68fe051d38382146ec653db8e11e595b5442b5',
     'Repetier/MoveQueue.h': '9d1375498f6dd1a5983df91d2ad695e247bae33a5727ef61177f624cbc89a04c',
-    'Repetier/StepExecutor.cpp': 'dcf0ccc8fb38faecec91256bea1780b8269654aeb2bef27d6d2300250550098f',
+    'Repetier/StepExecutor.cpp': '6314da8fef3cd5b6a2bd64c772e45d3401548ad7a5813ba8e20b63e608fcb4ce',
     'Repetier/StepExecutor.h': 'e690b2a51ff4e602da8f3bfe31b0860034b00f2ace810b93d87fbc043e08024b',
     'Repetier/PreparedQueuedProfile.h': '99f2f917c29922d2b922fd2d2fefff5199cbc868d3baaf3545b25b29dde98f0b',
     'Repetier/ExtrusionCompensation.h': '6c4eca6eb0c8350ed7065e5ee14661c1dac0c8062671cdcea632ebfc9b40f11c',

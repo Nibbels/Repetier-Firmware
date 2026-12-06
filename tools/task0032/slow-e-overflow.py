@@ -41,11 +41,15 @@ PINS = {
     # retry gates are guarded-direct-only; no nominal Z in this epoch.
     # Keep every original operating premise and recompute actual linked
     # vector and cumulative admission costs, never reuse old timings.
-    "HAL.cpp": "8b0e15f5526da67538c1a6057334136fbde2adbb",
+    # First-direct-wait fix: the additional predicate requires Direct
+    # direction ownership, stopping phase, non-scan and zero completed
+    # slots. It cannot discard an arm in the settled queued epoch. The
+    # new conditional check is charged on the actual linked IRQ paths.
+    "HAL.cpp": "adf49f1cd8df0101dafdd88872ce258fa30586fb",
     "HAL.h": "33c4eea847fa13d0c986b0d39a61a04114c1b944",
     "PartFanControl.h": "af21d3fccd2becb6b58a54a8c5fc4fb518850195",
     "TemperatureReading.h": "3eccd51c7aa68c34d1b70b4621383ad8b119bfa9",
-    "StepExecutor.cpp": "84445da4092830a7239cb9a380f808587a5f9deb",
+    "StepExecutor.cpp": "01d3e9aa3fa7a53a117c8e010b88f4f2c231bdb0",
     "ExtrusionOutput.h": "a0c5e76fd3569502d6c6521cde38021f1ef7c4a2",
     "CompareDeadline.h": "77d94beca8164a9c0fd65875e34a0cc8d92c6e12",
     "FirmwareMain.cpp": "4aefa0187f62d25069ed2a954da3446b06beb973",
@@ -65,7 +69,7 @@ PINS = {
     "ComparePhaseClock.h": "f9e377f1f4eb6bb5b066ece837900ce95d831304",
     "ExactQueuedPeriod.h": "60198c5c5dfe0792520af6942f5db4a1cbb8b4bc",
     "PreparedDirectProfile.h": "ca990a7e9e62358ca9b0cf2b6b0ec3c369f1c3d2",
-    "StepExecutor.h": "0ceca5ca630f2783cb115e2513ebc81060f1ca01",
+    "StepExecutor.h": "580e04ce2039e64f30388a14a38e8e2f8021aefb",
 }
 
 

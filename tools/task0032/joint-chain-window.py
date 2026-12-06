@@ -389,9 +389,12 @@ def review_prepared_queue_source(root):
         # the nonzero-remainder continuation, before the Z transaction.
         # Ordinary slot ownership and compare commits are unchanged;
         # stable-CMP work still uses its actual linked classes and costs.
+        # The new first-direct-wait discard additionally requires a live
+        # stopping direct owner with zero completed slots, not a queued
+        # owner. Existing queued remainder and publication premises stay;
+        # include the new branch cost in actual linked bounds.
         ("HAL.cpp","static inline __attribute__((always_inline)) uint16_t setTimer",
-         "\n// Heater and secondary fan PWM",("9a25d55d582e3128c7bef506b0abc3b1fa36dcce388341b40f7a0ace3971ac43",
-                                            "fe25503e8ac1efe85104028a08bf4bb367b639db4fba235198dd17790b2b3a45")),
+         "\n// Heater and secondary fan PWM",("a359aa8053b8dd1d9248d99f19388d7325994e5c51f4300f8fc0c978f24a0725")),
         ("CompareDeadline.h","struct CompareDeadline",
          "\n#endif","b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
         ("PreparedQueuedProfile.h","inline uint32_t boundedReducedEnergy",
