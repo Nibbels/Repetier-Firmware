@@ -2,7 +2,18 @@
 
 ## Current resumption
 
-1. **Goal / remaining acceptance:** owner requests remove unused EEPROM constants, place live internal constants in the owning class/namespace, review time arithmetic and identify immutable linked SRAM data that can be removed or moved to Flash. Preserve external EEPROM addresses/format, all thermal/scan safety and actual four-board timing.
-2. **Qualified reference:** `ba28dac1f1fbeb76ecb0e413a89194fd7f4b1423` (merge #154, exact main #2057/#493/#1013 green); [canonical artifact](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47701183444/artifacts/16009827522).
-3. **Secured:** temporary read-only inventory workflow, reproducible ELF section/symbol inventory script. #155 and #156 already active, #151 remains staged; sole Task0032/0039 owns integration. No duplicate firmware build or competing direct main writes.
-4. **Next:** use actual current branch grep and linked object inventory to classify every target, prepare small scoped changes plus focused regression, remove temporary workflow before PR. No hardware/flash/release authorization.
+1. **Goal / remaining acceptance:** owner requests remove unused EEPROM constants, place live internal constants in the owning class/namespace, review time arithmetic and identify immutable linked SRAM data. Preserve external EEPROM addresses/format, all thermal/scan safety and actual four-board timing.
+2. **Qualified reference:** ba28dac1f1fbeb76ecb0e413a89194fd7f4b1423 (merge #154, exact main #2057/#493/#1013 green); [canonical artifact](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47701183444/artifacts/16009827522). Candidate synchronized with integrated compact mesh #156 at 3ae48fca2840e1dd7b30f5824fa358820f119447.
+3. **Secured:** [source/ELF inventory](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47704953530) green on audit head bfcff10c18217ee34d16e1a27101189e154980fe. EEPROM migration ed888f6e: unused sector-format and Y-dimension offsets retired, driver wait scoped locally (10 ms before both byte operations); BedMesh layout constants and slot count scoped. Actual array sizeof now guards sector fit. Tests use actual EEPROM layout with independent frozen expected addresses; retain fixture dimensions and all rejection/interrupt assertions. DMS timestamps and durations share uint32_t, stored rate interval remains uint16_t (125..1000 ms; no existing overflow). Local automatic command bytes replace address-taken constants; new single-byte TWI lifetime and all-rate age boundary regressions. TemperatureReading ages now match uint32_t arithmetic, unchanged thresholds; verified original pin before rebinding its Git blob fadf537b4756f51c5fc632df8a20a340d5d50e85 -> 648ad1d4c2a5cd3308079fea49b7a892a535bc40, linked proof must rerun.
+4. **Next:** inspect targeted host replays and additional immutable ScanSettings / board-type consumer audit; remove temporary workflow before PR, inspect exact canonical/native/pair/supplemental gates and linked data/Flash/stack/timing. Integrator reconciles #155 overlaps; #156's new capacity test uses actual BedMesh::Storage constants and sizeof array instead of retired COMPENSATION_MESH_SIZE. No hardware/flash/release authorization.
+
+## Exact linked SRAM reference
+
+| Board | .data | .bss | .noinit | Named .data object bytes |
+|---|---:|---:|---:|---:|
+| RF1000 | 708 | 4766 | 5 | 692 |
+| RF2000 | 814 | 4630 | 5 | 799 |
+| RF2000v2 | 814 | 4748 | 5 | 799 |
+| RF2000-X44 | 712 | 4745 | 5 | 696 |
+
+No large immutable named array in linked .data. Most named spans are mutable controller, motion, calibration or acquisition state. The two DMS command bytes (0x1c, 0x9c) were 1 B each on every image. The thermal controller pointer table is 4/6/6/4 B; keep hot direct RAM access until a measured replacement earns its cost. Anonymous/padding/other symbol bytes are not identified as reclaimable merely by subtraction. A mutable ScanSettings object includes fixed-policy fields; inspect further without eliminating purposeful varying host test inputs. Existing PROGMEM remains. The diagnostic script parses section and object spans, groups aliases, and pins summary SHA; not a new build or final qualification.

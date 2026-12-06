@@ -24,7 +24,7 @@ jobs:
       - name: Targeted actual-source host regressions
         run: |
           set -o pipefail
-          for test in bed-mesh task0032-mesh-calibration heat-bed-scan z-offset-scan z-offset-uniform ui-workflows scan-settings-parameters task0041-constants; do
+          for test in bed-mesh task0032-mesh-calibration heat-bed-scan z-offset-scan z-offset-uniform ui-workflows scan-settings-parameters twi-transfer scan-beta-dynamics temperature-control-replay task0041-constants; do
             echo "=== $test ==="
             python3 "tests/$test.py" || exit 1
           done

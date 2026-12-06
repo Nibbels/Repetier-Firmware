@@ -53,7 +53,7 @@ PINS = {
     "HAL.cpp": "ea7714996404d87c26e77cb8934a384f2f083287",
     "HAL.h": "633302bc131bdf1e164fcefe99812748ab5130b2",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
-    "TemperatureReading.h": "fadf537b4756f51c5fc632df8a20a340d5d50e85",
+    "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",
     "StepExecutor.cpp": "441d1188f5cb6eb5808afeeed035830d5c1873de",
     "ExtrusionOutput.h": "5cba82402763782639e5650346aacc4126f6c80e",
     "CompareDeadline.h": "c4274bac4c853f3ac08bdb6ed691e1388e1f6ec5",
