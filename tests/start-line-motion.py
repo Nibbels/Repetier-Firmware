@@ -75,9 +75,6 @@ void primePanelEvent();
     else extruderDirect.stop();
 }''')
     cpp = replace(cpp, 'bool needsCMPwait() { return false; }', 'bool needsCMPwait();')
-    cpp = replace(cpp, 'void queueFloatCoordinates(float x, float y, float z, float e, float speed);',
-                  'void queueFloatCoordinates(float x, float y, float z, float e, float speed);\n'
-                  'void queueFloatCoordinatesActual(float,float,float,float,float);')
     cpp = replace(cpp, 'void unmarkAllSteppersDisabled() {}',
         '''void unmarkAllSteppersDisabled() {}
 void assertXStepper() { assert(false); }
@@ -108,14 +105,6 @@ void latchMotionFault() { assert(false && "production executor motion fault"); }
                   'static int queuedMoveCount() { return primeMotionFixture ? primeQueueCount() : linesCount; }')
     cpp = replace(cpp, 'static bool waitForXFreeLines(uint8_t=1) {',
                   'static bool waitForXFreeLines(uint8_t slots=1) {\n        if (primeMotionFixture) return primeWaitForSpace(slots);')
-    cpp = replace(cpp, '    assert(startLine.active() && !printJob.commandsBlocked());\n    ++primeMoves;',
-        '''    assert(startLine.active() && !printJob.commandsBlocked());
-    if (primeMotionFixture) {
-        queueFloatCoordinatesActual(x,y,z,e,speed);
-        if (!startLine.skipRequested()) ++primeMoves;
-        return;
-    }
-    ++primeMoves;''')
     old = between(cpp, 'bool hasQueuedOvertravel() { return false; }', 'struct UIDisplay {')
     cpp = replace(cpp, old,
         '''#define private public
@@ -217,8 +206,6 @@ int main(int argc, char** argv) {
     # Compile the real Z owner and actual queue admission / panel predicate.
     full_executor += '\n' + source("ZMotion.cpp").split('\n', 1)[1]
     full_executor += '\n' + between(printer, 'bool Printer::needsCMPwait(', '\nvoid Printer::disableCMPnow(bool wait)')
-    full_executor += '\n' + between(printer, 'void Printer::queueFloatCoordinates(', '} // queueFloatCoordinates').replace(
-        'Printer::queueFloatCoordinates(', 'Printer::queueFloatCoordinatesActual(', 1) + '}\n'
     # Executor must follow the generated queue class, which it does at the
     # unified distance-kernel extraction position. Play uses RF action IDs
     # emitted earlier by the common runner.

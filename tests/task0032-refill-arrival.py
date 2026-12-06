@@ -76,9 +76,14 @@ UNIT = 1 << 23
 # queued geometry, publication, vMax and E stores do not use that constant.
 # Printer.cpp deletes only the commented Diameter report. StepExecutor.cpp
 # corrects a stale diagnostic-only comment, not an instruction or owner.
-# Recompute the linked costs; these changes preserve only the arrival lemma.
+# M3912's local axis mask replaces only the prime producer's historical
+# sentinel staging; admitted integer manifests and their arrival bounds
+# are unchanged. Explicit Y99999 is no longer silently omitted (the
+# geometry admission and planner limits still apply). No ordinary G1,
+# queued executor or E publication change. Recompute linked costs.
+# These changes preserve only the arrival lemma.
 PINS = {
-    'Repetier/Printer.cpp': '4a9a1662e2586ab43e314d8206a6fe77e1ce959e8f5e80cf47ed411d9a7f29d5',
+    'Repetier/Printer.cpp': '4db3d3f061f950667fd93da2a51652e506db46cbd424b72aa117e85c3f779c81',
     'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
     'Repetier/Motion.h': '183f4798e705b1bd86efe8e160c4fd691e8e175fead4d80bb485867cfacaf14b',
     'Repetier/ExtrusionPlanner.h': 'c2889f6f6342aedeb15bc6c840671c6a0952326b15fe855c58f2ae06a433b2fb',
