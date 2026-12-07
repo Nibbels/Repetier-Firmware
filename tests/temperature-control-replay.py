@@ -1785,7 +1785,8 @@ def main():
             + continue_action + "\ndefault:assert(false); } }\n",
         "strain-gauge-firmware.inc": (FW / "StrainGauge.cpp").read_text().split('#include "StrainGauge.h"', 1)[1],
         "temperature-report.inc": report,
-        "thermal-waits.inc": section(handlers, "void waitForHotendWithParameters(", "void waitForHotend(GCode*")
+        "thermal-waits.inc": section(handlers, "static bool hotendToolAvailable(", "void setHotendTemperatureWithParameters(")
+            + section(handlers, "void waitForHotendWithParameters(", "void waitForHotend(GCode*")
             + section(handlers, "void waitForTemperatures()", "void setBedTemperature(")
             + section(handlers, "void waitForBed(GCode*", "void setCaseLight("),
         "printer-flags.inc": "\n".join(re.findall(r"^    static constexpr int (?:legacySimulationRejectedMask|tempSensorDefectMask) = \d+;", printer, re.M)),
