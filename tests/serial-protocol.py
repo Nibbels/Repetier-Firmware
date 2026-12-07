@@ -96,7 +96,7 @@ def main():
                          "replay-dispatch-hold","replay-ack-hold"):
             subprocess.run([str(replay),scenario],check=True,timeout=10)
         for scenario in ("id-g-alias", "id-m110-alias", "id-negative-reset-alias",
-                         "id-m117-alias", "id-t-alias", "id-t-param-alias",
+                         "id-m117-alias", "id-t-alias", "id-t-param-alias", "id-m206-t-alias",
                          "id-m112-alias", "id-oversized"):
             subprocess.run([str(replay),scenario],check=True,timeout=10)
         uart_replay=build/"uart-replay"

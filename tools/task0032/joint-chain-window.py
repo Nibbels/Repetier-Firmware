@@ -61,7 +61,7 @@ def review_ack_only_source(root):
         ("GCodeInput.cpp","struct ReceiveFrame {","} frame;",
          "9f2d69a552beaebafa2b7687af17e8a86d52fa4324af11c3cb29c7646a62c51d"),
         ("GCodeInput.cpp","enum class LineOrder","static bool receiveReady()",
-         "939f6b9fece420039ef12d7ffd7feadb6c3380d61aac26599d2fca3e5de4e6d8"),
+         "00d6aefa668b090869afc82da12188a94524294e32bfdc8db4bf913d2b08d5e1"),
         ("GCodeInput.cpp","__attribute__((noinline)) static bool pendingEmergency","void GCodeInput::readFromSerial()",
          "eed35b4cf627182d10aadbba9918a824669b54c9b89f2d22a5ce4bb46b331b21"),
         ("UsbSerial.h","struct ReceiveSnapshot {","static void write(uint8_t byte);",

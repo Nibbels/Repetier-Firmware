@@ -788,7 +788,7 @@ void replayAscii(bool gap) {
     for(const char* body : {"G65536", "G65537", "G-65535", "G-1",
             "M65536", "M65646", "M-65426", "M65648", "M65653 alias text",
             "M2147483648", "G-2147483649", "T256", "T-256",
-            "M104 S180 T256", "G1 T256 T0",
+            "M104 S180 T256", "M206 T256 P2307 S80", "G1 T256 T0",
             "T9999999999999999999999999999999999999999999999999999999999999999"})
         rejectCandidate(numbered(std::string("N2 ")+body));
     rejectCandidate(numbered("N3 G1 X3"));
@@ -817,6 +817,7 @@ void asciiIdRejectHealthy(const std::string& scenario) {
         scenario=="id-m117-alias"?"M65653 borrowed text":
         scenario=="id-t-alias"?"T256":
         scenario=="id-t-param-alias"?"M104 S180 T256":
+        scenario=="id-m206-t-alias"?"M206 T256 P2307 S80":
         scenario=="id-m112-alias"?"M65648":"G99999999999999999999999999999";
     startChecked();
     rxFeed(numbered("N2 "+body));
@@ -1363,7 +1364,10 @@ void strictEepromSyntax() {
         assert(!validEepromAscii(invalid));
     // Ordinary unnumbered commands use the existing numbered-style ACK (current N=0).
     feed("M206 T0 P2307 S80\n");readReply("ok 0\r\n");popM(206);
-    feed("M206 T256 P2307 S80\n");
+    // In-range but invalid EEPROM type reaches the strict settings syntax
+    // check. Out-of-width T256 is rejected earlier by the ID-domain guard;
+    // the separate id-m206-t-alias scenario proves terminal non-admission.
+    feed("M206 T4 P2307 S80\n");
     for(unsigned i=0;i<8;++i)canonicalRead();
     assert(!GCodeInput::peekCurrentCommand());
     assert(replies.find("Invalid M206 syntax")!=std::string::npos);
