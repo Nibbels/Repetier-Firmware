@@ -242,7 +242,7 @@ bool EEPROM::commissionBedCutoff(uint8_t cutoff) {
     return true;
 }
 void EEPROM::init() {
-    const bool reset=READ(ENABLE_KEY_1)==0 && READ(ENABLE_KEY_4)==0 && READ(ENABLE_KEY_E5)==0;
+    const bool reset=Gpio::Pin<ENABLE_KEY_1>::read()==0 && Gpio::Pin<ENABLE_KEY_4>::read()==0 && Gpio::Pin<ENABLE_KEY_E5>::read()==0;
     loadFull(reset,true);
 }
 void EEPROM::restoreEEPROMSettingsFromConfiguration(){loadFull(true,false);}

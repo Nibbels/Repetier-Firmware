@@ -69,7 +69,6 @@ using millis_t = uint32_t;
 #endif
 #define EXT0_EXTRUDER_COOLER_SPEED 255
 #define EXT1_EXTRUDER_COOLER_SPEED 255
-#define SET_OUTPUT(pin) ((void)(pin))
 #define FAN_BOARD_PIN -1
 #define WATCHDOG_PIN 5
 #define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER + 1)
@@ -81,8 +80,15 @@ static void recordStatus(const char*);
 #define UI_STATUS_UPD(x) do { recordStatus(x); if (::delayAutotuneAdmission) { ::now += 101; ::delayAutotuneAdmission = false; } } while (0)
 static bool delayAutotuneAdmission;
 static uint8_t pins[8];
-#define WRITE(pin,value) (pins[pin] = (value))
-#define READ(pin) (pins[pin])
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { pins[Number]=value; }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static bool read() { return pins[Number]; }
+    static void setOutput() { (void)Number; }
+};
+}
 static uint16_t PWM_OCR;
 static millis_t now;
 namespace LcdProgress {

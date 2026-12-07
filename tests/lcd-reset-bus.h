@@ -8,9 +8,13 @@ struct Event { unsigned action; uint64_t at; };
 static std::vector<Event> bus;
 static uint64_t now;
 static void emit(unsigned action) { bus.push_back({action,now}); }
-#define SET_INPUT(pin) emit(Input+(pin))
-#define SET_OUTPUT(pin) emit(Output+(pin))
-#define LCD_WRITE(pin,value) emit(Pin+2*(pin)+(value))
+namespace Gpio {
+template<int Number> struct Pin {
+    static void setInput() { emit(Input+Number); }
+    static void setOutput() { emit(Output+Number); }
+};
+}
+template<int Number> static void lcdWrite(bool value) { emit(Pin+2*Number+value); }
 #define LOW 0
 #define PROGMEM
 template<class T> T pgm_read_word(const T* location) {return *location;}

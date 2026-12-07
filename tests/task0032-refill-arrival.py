@@ -95,9 +95,10 @@ UNIT = 1 << 23
 # Printer::setup uses identical fixed heater/fan GPIO values with canonical names.
 # Driver boot entry rename changes only setup; no arrival/queue semantics.
 # flag8_t is exactly uint8_t; no queue-field or arrival semantics change.
-# CU-023 changes only the stop-admission call in Printer.cpp: beginStop() replaces
-# beginStop(HAL::timeInMilliseconds()); ordinary queue/refill semantics unchanged.
-# Exact source delta reviewed against 189523e1 and fb1a911a; linked costs remain open.
+# CU-023 removes only the unused clock read at PrintJob stop admission.
+# Retain the reviewed beginStop() change and exact typed GPIO setup substitutions.
+# Typed GPIO: identical board mapping and unchanged queue/arrival rules;
+# recompute linked costs for the actual template-generated code.
 # Format-10 admission adds a rejection before prepareQueueMove and a profile
 # gate at CMP enable. Accepted queue manifests, vMax, Bresenham, E publication
 # and executor periods are unchanged. Recheck linked costs.
@@ -105,17 +106,18 @@ UNIT = 1 << 23
 # 1e5faddf: exact independent stop/boot and format-10 admission hunks retained.
 # Original candidate source-pin evidence: #2197 artifact 16023838185;
 # reconstruct Git source by stripping Arduino's first #line. No predicate relaxed.
+# FastIO setup hunks and format-10 admission hunks combined exactly; fresh linked costs required.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '5ab5df03f4049b38c09ee8963066f6c998d79d1b9667bf0575a745cec711cdb6',
-    'Repetier/ZMotion.cpp': '2e630410d87742846ac2093dc389facd336e4f0617b36ba649942032d1cd928e',
+    'Repetier/Printer.cpp': '28a2e13aef04cbdbaf8ff2dfb2adcab11bcac6572dd4975a15820edf84c81eb5',
+    'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': 'b0a3be151b9d9c82b8033e3a9970935c8f6ca61c9097351c80d5475fac2b4379',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
     'Repetier/Motion.cpp': '290acebc1886eb836cb0abfd82841fbda10dc25fd2e05fc7b3219ccabefb49e9',
     'Repetier/MotionPlanner.cpp': '5be08aaf4169802a942b599c3d315140c92219d6798ff83b1ef16b8b0b9cb230',
     'Repetier/MotionNumericDomain.h': '60b7916593f4d1910a121be63c3d2c08675f94c4e58d10877fd4ca955d69390f',
     'Repetier/MoveQueue.h': '48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',
-    'Repetier/StepExecutor.cpp': '679db2437f9761e7eb5e01e2f511ce5b0cf394d4f272e9a4176ab0f016762499',
+    'Repetier/StepExecutor.cpp': 'd70118dec52d0589936e0c7519627b201dc35368142dcc36378520e87d0196ac',
     'Repetier/StepExecutor.h': '6b65563f359af8510faf2c824507bb28be7e3b5a56a29de6e190edd567d26e7a',
     'Repetier/PreparedQueuedProfile.h': '58799f60a4c5dda12936f6c420aee788101e555b8853db916576435730730b62',
     'Repetier/ExtrusionCompensation.h': 'dd380609e8b861922c4bd972582a1503c5f72cde3613ebbcf05442e9d3f1307b',

@@ -69,7 +69,7 @@ def main():
     assert "#define UI_PAGES {&ui_page1 UI_MOD_PAGES," in menu
     assert "#define UI_MOD_PAGES , &ui_page_mod" in menu
     for key, action in (("E1", "UP"), ("E2", "DOWN")):
-        assert f"PANEL_AXIS_KEY(ENABLE_KEY_{key}, UI_ACTION_RF_HEAT_BED_{action})" in ui
+        assert f"if (!Gpio::Pin<ENABLE_KEY_{key}>::read()) {{ ++pressed; action = UI_ACTION_RF_HEAT_BED_{action}; }}" in ui
     assert "case ZOffset:break; // the selected external profile owns the live value" in read("EepromZoneLive.cpp")
     assert "BedMesh::adjustManualOffset(" in act
     assert "BedMesh::setManualOffset(" in settings
@@ -88,7 +88,7 @@ def main():
         section(fmt, "void UIDisplay::addInt(", "const float roundingTable")
         + section(fmt, "void UIDisplay::addStringP(", "FSTRINGVALUE(ui_text_on")
         + parser + "\n        default: assert(visibilityRendering); if (col < UI_COLS) printCols[col++]=\'?\'; break;\n    }\n}\n"
-        + section(ui, "void UIDisplay::printRow(", "void UIDisplay::ui_init_keys(")
+        + section(ui, "void UIDisplay::printRow(", "} // printRow") + "}\n"
         + section(ui, "bool UIMenuEntry::showEntry()", "} // showEntry") + "}\n"
         + resolver_source(fw)
         + ok
