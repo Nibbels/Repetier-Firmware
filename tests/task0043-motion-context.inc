@@ -109,6 +109,8 @@ struct ContextBefore {
     uint16_t rate, armedRate, targetRate;
     uint8_t axis, queueIndex;
     bool active, motion, steady, clean, energyExact, periodExact;
+    Task0043Stage stage;
+    uint32_t revocations;
 };
 
 struct ContextTotals {
@@ -130,6 +132,8 @@ bool fixedToolContext() {
     return Extruder::current == extruder+1 && extruder[1].id == 1
         && Printer::extrusionOutput.advanceEnabled();
 }
+
+#include "task0043-staged-window.inc"
 
 void beginDemandWindow(const ContextBefore& before) {
     if (!before.active || !nextTimer1 || demandAudit.active) return;
@@ -208,6 +212,7 @@ void closeDemandWindow() {
                         long(demandAudit.minimumQ),long(demandAudit.maximumQ));
         }
     } else ++totals.demandRejected;
+    task0043CloseStageWindow(accepted,evidence);
     demandAudit.active = false;
 }
 
@@ -249,7 +254,8 @@ ContextBefore capturePrimeContext() {
             Printer::zMotion.motorSteps(), Printer::zMotion.nominalSteps(),
             {xyPulseRise[X_AXIS], xyPulseRise[Y_AXIS]}, rate, clock.peak,
             StepExecutor::queuedCadencePeriod, axis, PrintLine::queue.readIndex(),
-            Printer::startLine.active(), motion, steady, sessionClean(),energyExact,periodExact};
+            Printer::startLine.active(), motion, steady, sessionClean(),energyExact,periodExact,
+            task0043ExecutedStage(move,motion),task0043OwnerRevocations};
 }
 
 void observePrimeInterval(const ContextBefore& before) {
@@ -289,6 +295,7 @@ void observePrimeInterval(const ContextBefore& before) {
     ++totals.intervalCount;
     totals.noPrimaryPulse += !primary;
     totals.changingLead += !lead;
+    task0043StageInterval(before,motion,clean,uint32_t(duration));
     window.add(uint32_t(duration), fwd, rev, motion, before.steady,
                before.rate, lead, segment, clean);
     demandAudit.minimumRate = std::min(demandAudit.minimumRate,std::min(before.rate,before.armedRate));
@@ -362,6 +369,7 @@ void contextCounterexamples() {
 }
 
 void reportPrimeContext(bool skip, unsigned pauseMode) {
+    task0043ReportStageWindows(skip,pauseMode);
     assert(totals.windows && totals.intervalCount);
     assert(totals.lead <= totals.cruise && totals.cruise <= totals.continuous
         && totals.continuous <= totals.mean && totals.mean <= totals.windows

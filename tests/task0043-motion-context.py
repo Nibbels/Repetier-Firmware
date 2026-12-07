@@ -17,10 +17,37 @@ def replace_once(source, old, new):
     return source.replace(old, new, 1)
 
 
+def staged_producer(source, tests):
+    source = replace_once(source, "StartLine Printer::startLine;\n", "StartLine Printer::startLine;\n\n" + (tests / "task0043-staged-producer.inc").read_text(encoding="utf-8"))
+    source = replace_once(source, "    if (PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,false,axes & (PrimeX | PrimeY))\n        != QueueMoveResult::Rejected)\n        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());", "    const auto result=PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,false,axes & (PrimeX | PrimeY));\n    if (task0043StageMode) {\n        assert(result==QueueMoveResult::Published);\n        uint8_t tail=PrintLine::queue.writeIndex();\n        MoveQueue::previousIndex(tail);\n        task0043SlotStage[tail]=task0043ProducingStage;\n        ++task0043PublishedStages[unsigned(task0043ProducingStage)];\n        int32_t expected=0;\n        if (axes&PrimeX) {\n            assert(MotionNumericDomain::roundStep(x*Printer::stepsPerMm(X_AXIS),expected));\n            assert(Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==expected);\n        }\n        if (axes&PrimeY) {\n            assert(MotionNumericDomain::roundStep(y*Printer::stepsPerMm(Y_AXIS),expected));\n            assert(Printer::cartesianPlanner.lastQueuedSteps(Y_AXIS)==expected);\n        }\n    }\n    if (result!=QueueMoveResult::Rejected)\n        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());")
+    source = replace_once(source, "        for (float progress = 0.0025f; progress <= 1.0f; progress += 0.0025f) {", "        // Fixture assumes only the first line was requested; actual\n        // physical continuity is checked independently in the replay.\n        const auto schedule=SenseOffsetResearch::PrimeSchedule::plan(length,settings.speed,1726,\n                                                                      task0043StageMode && line==1);\n        if (task0043StageMode && line==1)\n            task0043PrepareGeometry(schedule,startX,startY,x,y);\n        uint16_t stageSegment=0;\n        for (float progress = 0.0025f; progress <= 1.0f; progress += 0.0025f) {")
+    source = replace_once(source, "            queuePrimeCoordinates(PrimeX | PrimeY | PrimeE,", "            task0043ProducingStage=schedule.stage(stageSegment);\n            queuePrimeCoordinates(PrimeX | PrimeY | PrimeE,")
+    source = replace_once(source, "                                  0.0f, startE + (e - startE) * progress, settings.speed);\n        }", "                                  0.0f, startE + (e - startE) * progress,\n                                  task0043StageMode==2?schedule.feed(stageSegment,settings.speed):settings.speed);\n            ++stageSegment;\n        }\n        task0043ProducingStage=Task0043Stage::Ordinary;")
+    return source
+
+
+def staged_case(source):
+    source = replace_once(source, "primeMoves>=41", "primeMoves>=(task0043StageMode?442U:41U)")
+    source = replace_once(source, "primeMoves>=81", "primeMoves>=(task0043StageMode?482U:81U)")
+    source = replace_once(source, "prime.I = 1;", "prime.I = task0043StageMode?2:1;")
+    source = replace_once(source, "    } else assert(primeMoves == (skip ? 81U : 402U));", "    } else assert(primeMoves == (task0043StageMode?(skip?482U:803U):(skip?81U:402U)));")
+    source = replace_once(source, "    const unsigned segments=skip?primeMoves-1:400;", "    const unsigned segments=skip?primeMoves-(task0043StageMode?402U:1U):400;")
+    source = replace_once(source, "    const int32_t primeX = std::lround(2400.0 + 16960.0*segments/400.0);", "    const int32_t primeX = std::lround(task0043StageMode?19360.0-16960.0*segments/400.0:2400.0+16960.0*segments/400.0);")
+    source = replace_once(source, "    const int32_t primeY = std::lround(3840.0 + 800.0*segments/400.0) + (skip?0:400);", "    const int32_t primeY = std::lround(task0043StageMode?5040.0-800.0*segments/400.0:3840.0+800.0*segments/400.0) + (skip?0:400);")
+    source = replace_once(source, "    const int32_t primeExpectedE = std::lround(2968.0*segments/400.0+0.375);", "    const int32_t primeExpectedE = std::lround((task0043StageMode?2968.0:0.0)+2968.0*segments/400.0+0.375);")
+    return source
+
+
+def staged_runner(source):
+    source = replace_once(source, "    if (!std::strcmp(argv[1],\"prime-motion-complete\")", "    if (!std::strcmp(argv[1],\"prime-motion-two-ordinary\") || !std::strcmp(argv[1],\"prime-motion-staged\")\n        || !std::strcmp(argv[1],\"prime-motion-staged-play\") || !std::strcmp(argv[1],\"prime-motion-staged-pause\")) {\n        task0043StageMode=!std::strcmp(argv[1],\"prime-motion-two-ordinary\")?1:2;\n        const bool paused=!std::strcmp(argv[1],\"prime-motion-staged-pause\");\n        primeMotionCase(paused || !std::strcmp(argv[1],\"prime-motion-staged-play\"),paused?1:0);\n        return 0;\n    }\n    if (!std::strcmp(argv[1],\"prime-motion-complete\")")
+    source = replace_once(source, "                         \"prime-motion-pause-full\", \"prime-motion-pause-low\"):", "                         \"prime-motion-pause-full\", \"prime-motion-pause-low\",\n                         \"prime-motion-two-ordinary\", \"prime-motion-staged\",\n                         \"prime-motion-staged-play\", \"prime-motion-staged-pause\"):")
+    return source
+
+
 def main():
     tests = Path(__file__).resolve().parent
     root = tests.parent
-    case = (tests / "start-line-motion-case.inc").read_text(encoding="utf-8")
+    case = staged_case((tests / "start-line-motion-case.inc").read_text(encoding="utf-8"))
     case = replace_once(case,
         "void primeTimerTick() {\n    assert(++timer1Calls < 500000);",
         '#include "task0043-motion-context.inc"\n\n'
@@ -88,15 +115,17 @@ def main():
         raise ValueError("review Task0043 actual base/ECMP admission anchors")
     executor = executor.replace(anchor, anchor +
         " task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0;")
+    producer = staged_producer((root / "Repetier" / "StartLine.cpp").read_text(encoding="utf-8"), tests)
     with TemporaryDirectory(prefix="rfx-task0043-motion-context-") as directory:
         temp = Path(directory)
         fw = temp / "Repetier"
         fw.mkdir()
         for source in (root / "Repetier").iterdir():
-            if source.name not in ("ExtrusionOutput.h", "StepExecutor.cpp"):
+            if source.name not in ("ExtrusionOutput.h", "StepExecutor.cpp", "StartLine.cpp"):
                 (fw / source.name).symlink_to(source, target_is_directory=source.is_dir())
         (fw / "ExtrusionOutput.h").write_text(header, encoding="utf-8")
         (fw / "StepExecutor.cpp").write_text(executor, encoding="utf-8")
+        (fw / "StartLine.cpp").write_text(producer, encoding="utf-8")
         (temp / "research").symlink_to(root / "research", target_is_directory=True)
         overlay = temp / "tests"
         overlay.mkdir()
@@ -107,7 +136,7 @@ def main():
         # Must be a real copy: the reused runner resolves __file__ to find
         # its firmware and test tree, and makes its own temporary overlay.
         runner = overlay / "start-line-motion.py"
-        runner.write_text((tests / runner.name).read_text(encoding="utf-8"), encoding="utf-8")
+        runner.write_text(staged_runner((tests / runner.name).read_text(encoding="utf-8")), encoding="utf-8")
         subprocess.run([sys.executable, str(runner)], check=True)
 
 
