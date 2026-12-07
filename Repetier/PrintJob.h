@@ -4,11 +4,14 @@
 
 class PrintJob {
 public:
-    bool isPrinting() const { return !emergencyLocked() && phase_ == Phase::Printing; }
+    bool isPrinting() const {
+        const Phase phase = phase_;
+        return !emergencyLocked() && (phase == Phase::Printing || phase == Phase::FinishingPrint);
+    }
 
     bool isBusy() const {
         const Phase phase = phase_;
-        return !emergencyLocked() && phase >= Phase::Printing && phase <= Phase::Draining;
+        return !emergencyLocked() && phase >= Phase::Printing && phase <= Phase::CancellingStoppedOutput;
     }
 
     bool commandsBlocked() const {
@@ -63,15 +66,77 @@ public:
     }
 
     bool isIdle() const { return !emergencyLocked() && phase_ == Phase::Idle; }
-    bool stopBraking() const { return !emergencyLocked() && phase_ == Phase::Braking; }
+    bool stopBraking() const {
+        const Phase phase = phase_;
+        return !emergencyLocked() && (phase == Phase::Braking || phase == Phase::BrakingOutput);
+    }
+
+    // One foreground owner from tail admission through physical presentation.
+    // The terminal byte remains independent; ordinary stores cannot clear it.
+    bool beginCompletion() {
+        if (emergencyLocked()) return false;
+        if (phase_ == Phase::Printing) phase_ = Phase::FinishingPrint;
+        else if (phase_ == Phase::Idle) phase_ = Phase::FinishingIdle;
+        else return false;
+        return true;
+    }
+    bool finishing() const {
+        const Phase phase = phase_;
+        return !emergencyLocked() && (phase == Phase::FinishingPrint || phase == Phase::FinishingIdle);
+    }
+    bool requestPresentation() {
+        if (!isIdle()) return false;
+        phase_ = Phase::OutputRequested;
+        return true;
+    }
+    bool outputRequested() const { return !emergencyLocked() && phase_ == Phase::OutputRequested; }
+    bool beginPresentation() {
+        if (!finishing()) return false;
+        phase_ = Phase::Presenting;
+        return true;
+    }
+    bool presenting() const {
+        const Phase phase = phase_;
+        return !emergencyLocked() && (phase == Phase::Presenting || phase == Phase::PresentingStopped);
+    }
+    bool completionActive() const {
+        const Phase phase = phase_;
+        return !emergencyLocked() &&
+            ((phase >= Phase::FinishingPrint && phase <= Phase::PresentingStopped) ||
+             phase == Phase::CancellingStoppedOutput);
+    }
+    // Called only by the owning foreground frame after its moves settle.
+    // A Stop/terminal transition supersedes that frame's ordinary release.
+    void leaveCompletion() {
+        if (emergencyLocked()) return;
+        if (phase_ == Phase::FinishingPrint) phase_ = Phase::Printing;
+        else if (phase_ == Phase::FinishingIdle || presenting() ||
+                 phase_ == Phase::CancellingStoppedOutput) phase_ = Phase::Idle;
+    }
+
+    void finishAndPresent();
 
     // Called with interrupts masked. Close new command admission before
     // requesting the distance-domain brake; keep the reserved path alive.
     bool beginStop() {
-        if (emergencyLocked() || phase_ != Phase::Printing)
+        if (emergencyLocked()) return false;
+        switch (phase_) {
+        case Phase::Printing:
+        case Phase::FinishingPrint:
+            phase_ = Phase::Braking; // stopped tail can still be presented once
+            return true;
+        case Phase::FinishingIdle:
+        case Phase::Presenting:
+            phase_ = Phase::BrakingOutput; // do not start a second presentation
+            return true;
+        case Phase::PresentingStopped:
+            // Already notified the host and drained its old FIFO. Cancel
+            // the owned physical move without another Stop report or park.
+            phase_ = Phase::CancellingStoppedOutput;
+            return true;
+        default:
             return false;
-        phase_ = Phase::Braking;
-        return true;
+        }
     }
 
     // Called with interrupts masked only after both motion owners and
@@ -80,7 +145,7 @@ public:
     bool finishStop(uint32_t now) {
         if (!stopBraking()) return false;
         phaseSince_ = now;
-        phase_ = Phase::Draining;
+        phase_ = phase_ == Phase::Braking ? Phase::Draining : Phase::DrainingOutput;
         return true;
     }
 
@@ -95,8 +160,16 @@ private:
 
     // These private phases are not persisted. Keep the busy and blocked
     // ranges contiguous, independently of terminal fault publication.
-    enum class Phase : uint8_t { Idle, Printing, Braking, Draining, WaitingToOutput };
+    enum class Phase : uint8_t {
+        Idle, Printing, FinishingPrint, FinishingIdle, OutputRequested,
+        Presenting, PresentingStopped,
+        Braking, BrakingOutput, Draining, DrainingOutput, CancellingStoppedOutput,
+        WaitingToOutput, WaitingToIdle
+    };
     enum class Terminal : uint8_t { None, MotionPending, MotionDisposed, Transport, Thermal };
+
+    void runCompletion(bool showerrors);
+    void presentObject(bool showerrors);
 
     volatile Phase phase_ = Phase::Idle;
     uint32_t phaseSince_ = 0;

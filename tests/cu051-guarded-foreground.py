@@ -64,6 +64,7 @@ namespace Printer {
     bool blockAll;
     bool movementUnlocked(){return !locked;}
     bool isAxisHomed(uint8_t a){assert(a<=Z_AXIS);return homed[a];}
+    bool areAxisHomed(){return homed[0]&&homed[1]&&homed[2];}
     struct Pause{bool blocksCalibration()const{return paused;}}pause;
     struct XY{
         int32_t motorSteps(uint8_t a)const{assert(a<Z_AXIS);return motor[a];}
@@ -93,7 +94,8 @@ constexpr int Calibrating=1;
 namespace Commands{void checkForPeriodicalActions(int);}
 struct PrintLine{
     static int32_t guardedAxisPosition(uint8_t);
-    static GuardedMoveResult runGuardedMoveTo(uint8_t,int32_t,uint16_t,GuardedStop);
+    static GuardedMoveResult runGuardedMoveTo(uint8_t,int32_t,uint16_t,GuardedStop,
+                                              GuardedMoveOwner owner=GuardedMoveOwner::Diagnostic);
     static bool hasLines(){return queue;}
     static bool directMoveActive(){return active;}
     static void reserveDirectMove(bool stoppable){assert(!irq&&!stoppable&&!active);active=true;++reservations;}
@@ -166,6 +168,30 @@ int main(){
     // A very slow/large legal integer displacement may exceed the current
     // guarded duration preflight. It must not publish a wrapped request.
     reset();maximum[Y_AXIS]=100000000;scale[Y_AXIS]=160;reject(99999999,1);++denied;
+    // Completion may use only the Y/Z physical distance path, never a
+    // diagnostic switch search. The normal diagnostic owner stays idle-only.
+    for(uint8_t axis:{Y_AXIS,Z_AXIS})for(int kind=0;kind<5;++kind){
+        reset();assert(Printer::printJob.beginCompletion()&&Printer::printJob.beginPresentation());
+        outcome=kind;
+        const auto r=PrintLine::runGuardedMoveTo(axis,2000,5000,GuardedStop::Distance,GuardedMoveOwner::Presentation);
+        const auto want=kind==0?GuardedMoveStatus::PositionReached:
+                        kind==2||kind==3?GuardedMoveStatus::Cancelled:GuardedMoveStatus::Limit;
+        assert(r.status==want&&r.positionSteps==motor[axis]&&reservations==1&&preparations==1);
+        assert(irq&&!exclusions);
+        ++completed;
+    }
+    for(unsigned reason=0;reason<5;++reason){
+        reset();uint8_t axis=Y_AXIS;auto stop=GuardedStop::Distance;
+        auto owner=GuardedMoveOwner::Presentation;
+        if(reason!=0){assert(Printer::printJob.beginCompletion()&&Printer::printJob.beginPresentation());}
+        if(reason==1)axis=X_AXIS;
+        if(reason==2)stop=GuardedStop::Open;
+        if(reason==3)homed[X_AXIS]=false;
+        if(reason==4)owner=GuardedMoveOwner::Diagnostic;
+        const auto r=PrintLine::runGuardedMoveTo(axis,2000,5000,stop,owner);
+        assert(r.status==GuardedMoveStatus::Denied&&!reservations&&!preparations&&!serviceCalls&&irq);
+        ++denied;
+    }
     std::printf("CU-051 guarded foreground: %u result/physical-target cases, %u denial/reentry cases PASS\n",completed,denied);
 }
 '''

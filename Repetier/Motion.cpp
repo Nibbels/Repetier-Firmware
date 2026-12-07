@@ -211,16 +211,22 @@ int32_t PrintLine::guardedAxisPosition(uint8_t axis) {
 }
 
 GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
-                                             uint16_t stepsPerSecond, GuardedStop stop) {
+                                             uint16_t stepsPerSecond, GuardedStop stop,
+                                             GuardedMoveOwner owner) {
     UIDisplay::ScopedActionExclusion panelExclusion(uid);
     if (axis > Z_AXIS || !stepsPerSecond ||
         (stop != GuardedStop::Closed && stop != GuardedStop::Open && stop != GuardedStop::Distance))
         return {GuardedMoveStatus::Denied, 0};
 
     const int32_t origin = guardedAxisPosition(axis);
-    const auto admitted = [axis] {
+    const bool output = owner == GuardedMoveOwner::Presentation;
+    const auto admitted = [axis, stop, output] {
+        const bool ownerAdmitted = output
+            ? (Printer::printJob.presenting() && stop == GuardedStop::Distance &&
+               (axis == Y_AXIS || axis == Z_AXIS) && Printer::areAxisHomed())
+            : Printer::printJob.isIdle();
         return !Printer::blockAll && Printer::movementUnlocked() &&
-               Printer::printJob.isIdle() && !Printer::pause.blocksCalibration() &&
+               ownerAdmitted && !Printer::pause.blocksCalibration() &&
                !hasLines() && !directMoveActive() && !isAnyScanRunning() &&
                Printer::isAxisHomed(axis) && !Printer::zMotion.compensationEnabled() &&
                Printer::zMotion.correctionCleared();
@@ -274,7 +280,8 @@ GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
         Commands::checkForPeriodicalActions(Calibrating);
     Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
     const int32_t position = guardedAxisPosition(axis);
-    if (Printer::blockAll || Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(axis))
+    if (Printer::blockAll || Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(axis) ||
+        (output && (!Printer::printJob.presenting() || !Printer::areAxisHomed())))
         return {GuardedMoveStatus::Cancelled, position};
     if (stop == GuardedStop::Distance)
         return {position == targetSteps ? GuardedMoveStatus::PositionReached : GuardedMoveStatus::Limit, position};
