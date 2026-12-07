@@ -72,22 +72,12 @@ public:
     }
 };
 #include "firmware.inc"
+#include "lcd-normal-glyphs.h"
 
 uint8_t pixel(unsigned row,unsigned x) { return ddram[LCDLineOffsets[row]+x]; }
 void expectNormalGlyphs() {
-    // Independent normal CGRAM oracle: M117 may address any of slots 1..7.
-    // These are the established bitmaps, not a second read of the source arrays.
-    const uint8_t expected[7][8] = {
-        {4,14,21,4,28,0,0,0},
-        {4,10,4,0,0,0,0,0},
-        {0,31,31,31,31,31,0,0},
-        {0,31,17,17,17,31,0,0},
-        {4,10,10,10,14,31,31,14},
-        {0,24,24,28,30,31,31,7},
-        {17,10,4,17,4,10,17,17}
-    };
     for (unsigned slot=1;slot<=7;++slot)
-        assert(memcmp(cgram+8*slot,expected[slot-1],8)==0);
+        assert(memcmp(cgram+8*slot,expectedNormalGlyphs[slot-1],8)==0);
 }
 void expectPupil(unsigned x, bool blink=false) {
     if (blink) {
@@ -163,7 +153,8 @@ def main():
             exe = p / "test"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++14", "-O2",
                             "-Wall", "-Wextra", "-Werror", f"-DUI_COLS={width}",
-                            "-I", str(firmware), str(p / "test.cpp"), "-o", str(exe)], check=True)
+                            "-I", str(firmware), "-I", str(firmware.parent / "tests"),
+                            str(p / "test.cpp"), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True, timeout=10)
 
 if __name__ == "__main__":
