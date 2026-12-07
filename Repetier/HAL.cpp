@@ -95,13 +95,13 @@ void beginHeaterLease();
 __attribute__((noinline)) void failHeaterLease();
 inline __attribute__((always_inline)) void expirePendingHeaterLease();
 const uint8_t temperatureAdcChannels[TemperatureAdcCount] PROGMEM = {
-    EXT0_TEMPSENSOR_PIN,
+    X5_ADC_CHANNEL,
 #if NUM_EXTRUDER > 1
-    EXT1_TEMPSENSOR_PIN,
+    X6_ADC_CHANNEL,
 #endif
-    HEATED_BED_SENSOR_PIN,
+    X9_ADC_CHANNEL,
 #ifdef X35_ADC_CHANNEL
-    TEMP_3_PIN,
+    X35_ADC_CHANNEL,
 #endif
 };
 // Only the currently selected channel accumulates; a complete batch resets both.
@@ -475,7 +475,7 @@ __attribute__((noinline, noclone)) void cutMachineOutputsForReset() {
 #if NUM_EXTRUDER > 1
     ExtruderEnablePins::write(1, false);
 #endif
-    WRITE(FAN_PIN, LOW);
+    WRITE(X24_PIN, LOW);
 #if FAN_BOARD_PIN >= 0
     WRITE(FAN_BOARD_PIN, LOW);
 #endif
@@ -901,13 +901,13 @@ void beginHeaterLease() {
 inline __attribute__((always_inline)) void cutExpiredHeaterLease() {
     heaterLeaseFailed=true;
     heaterGrantProgress=0;
-#if EXT0_HEATER_PIN > -1
-    WRITE(EXT0_HEATER_PIN, LOW);
+#if X4_PIN > -1
+    WRITE(X4_PIN, LOW);
 #endif
-#if defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN > -1 && NUM_EXTRUDER > 1
-    WRITE(EXT1_HEATER_PIN, LOW);
+#if defined(X8_PIN) && X8_PIN > -1 && NUM_EXTRUDER > 1
+    WRITE(X8_PIN, LOW);
 #endif
-    WRITE(HEATED_BED_HEATER_PIN, LOW);
+    WRITE(X10_PIN, LOW);
     requestedDuty[0]=0;
     requestedDuty[1]=0;
 #if NUM_EXTRUDER > 1
@@ -1004,11 +1004,11 @@ static void tryThermalWatchdogFeed(bool heatDemand,bool regularPass) {
         // Retain diagnostics only while the real completed thermal pass
         // demonstrates all software heater outputs off. Read GPIO, not
         // current: a failed-closed MOSFET/triac is outside this proof.
-        if(!regularPass || anyPower || TIMSK3 || READ(EXT0_HEATER_PIN)
+        if(!regularPass || anyPower || TIMSK3 || READ(X4_PIN)
 #if NUM_EXTRUDER > 1
-            || READ(EXT1_HEATER_PIN)
+            || READ(X8_PIN)
 #endif
-            || READ(HEATED_BED_HEATER_PIN))return;
+            || READ(X10_PIN))return;
     }
     // Do not resurrect a missed hardware progress deadline, even if a
     // delayed foreground pass now looks healthy. Both watchdogs must expire.
@@ -1056,13 +1056,13 @@ static void revokeHeaterLocked(uint8_t channel) {
     // handler can only raise a heater at frame start, from requestedDuty.
     requestedDuty[channel] = 0;
     switch (channel) {
-#if EXT0_HEATER_PIN > -1
-        case 0: WRITE(EXT0_HEATER_PIN, LOW); break;
+#if X4_PIN > -1
+        case 0: WRITE(X4_PIN, LOW); break;
 #endif
-#if defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN > -1 && NUM_EXTRUDER > 1
-        case 1: WRITE(EXT1_HEATER_PIN, LOW); break;
+#if defined(X8_PIN) && X8_PIN > -1 && NUM_EXTRUDER > 1
+        case 1: WRITE(X8_PIN, LOW); break;
 #endif
-        case NUM_EXTRUDER: WRITE(HEATED_BED_HEATER_PIN, LOW); break;
+        case NUM_EXTRUDER: WRITE(X10_PIN, LOW); break;
     }
 }
 
@@ -1181,18 +1181,18 @@ ISR(PWM_TIMER_VECTOR) {
         // A failed/unavailable lease check cannot enter the rising-edge
         // block, even if a stale duty byte is unexpectedly nonzero.
         if (checkHeaterLeases()) {
-#if EXT0_HEATER_PIN > -1
+#if X4_PIN > -1
         if ((pwm_pos_set[0] = (requestedDuty[0] & heaterPwmMask)) > 0)
-            WRITE(EXT0_HEATER_PIN, HIGH);
+            WRITE(X4_PIN, HIGH);
 #endif // EXT0_HEATER_PIN>-1
 
-#if defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN > -1 && NUM_EXTRUDER > 1
+#if defined(X8_PIN) && X8_PIN > -1 && NUM_EXTRUDER > 1
         if ((pwm_pos_set[1] = (requestedDuty[1] & heaterPwmMask)) > 0)
-            WRITE(EXT1_HEATER_PIN, HIGH);
+            WRITE(X8_PIN, HIGH);
 #endif // defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN>-1 && NUM_EXTRUDER>1
 
         if ((pwm_pos_set[NUM_EXTRUDER] = (requestedDuty[NUM_EXTRUDER] & heaterPwmMask)) > 0)
-            WRITE(HEATED_BED_HEATER_PIN, HIGH);
+            WRITE(X10_PIN, HIGH);
         } else {
             // The ordinary count-zero falling-edge tests below drive all
             // heaters LOW. Do not copy stale positive duty into this frame.
@@ -1212,20 +1212,20 @@ ISR(PWM_TIMER_VECTOR) {
 #endif // FAN_BOARD_PIN>-1
     }
 
-#if EXT0_HEATER_PIN > -1
+#if X4_PIN > -1
     if (pwm_pos_set[0] == pwm_count_heater && pwm_pos_set[0] != heaterPwmMask)
-        WRITE(EXT0_HEATER_PIN, LOW);
-#endif // #if EXT0_HEATER_PIN>-1
+        WRITE(X4_PIN, LOW);
+#endif // #if X4_PIN>-1
 
-#if defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN > -1 && NUM_EXTRUDER > 1
+#if defined(X8_PIN) && X8_PIN > -1 && NUM_EXTRUDER > 1
     if (pwm_pos_set[1] == pwm_count_heater && pwm_pos_set[1] != heaterPwmMask)
-        WRITE(EXT1_HEATER_PIN, LOW);
+        WRITE(X8_PIN, LOW);
 #endif // defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN>-1 && NUM_EXTRUDER>1
 
     HotendCoolers::applyOffEdges(pwm_count_cooler);
 
     if (pwm_pos_set[NUM_EXTRUDER] == pwm_count_heater && pwm_pos_set[NUM_EXTRUDER] != heaterPwmMask)
-        WRITE(HEATED_BED_HEATER_PIN, LOW);
+        WRITE(X10_PIN, LOW);
 
 #if FAN_BOARD_PIN > -1
     if (pwm_pos_set[NUM_EXTRUDER + 1] == pwm_count_cooler && pwm_pos_set[NUM_EXTRUDER + 1] != coolerPwmMask)
@@ -1242,21 +1242,21 @@ ISR(PWM_TIMER_VECTOR) {
     */
     const uint8_t fanDuty = requestedDuty[partFanChannel];
     if (!fanDuty) {
-        WRITE(FAN_PIN, LOW); // stop wins even during a start pulse
+        WRITE(X24_PIN, LOW); // stop wins even during a start pulse
     } else if (fanKickstart) {
         // At the last start tick, prepare the OFF portion of the first
         // ordinary PWM period (PDM starts with an empty accumulator).
         if (--fanKickstart == 0) fanPhase = fanDivisor ? fanDuty : 0;
-        WRITE(FAN_PIN, HIGH);
+        WRITE(X24_PIN, HIGH);
     } else if (fanDuty == 255) {
-        WRITE(FAN_PIN, HIGH);
+        WRITE(X24_PIN, HIGH);
     } else if (!fanDivisor) {
         const uint8_t previous = fanPhase;
         fanPhase = uint8_t(previous + fanDuty);
-        WRITE(FAN_PIN, fanPhase < previous);
+        WRITE(X24_PIN, fanPhase < previous);
     } else if (!fanDividerTicks) {
         fanDividerTicks = fanDivisor - 1;
-        WRITE(FAN_PIN, fanPhase++ < fanDuty);
+        WRITE(X24_PIN, fanPhase++ < fanDuty);
     } else {
         --fanDividerTicks;
     }
@@ -1391,6 +1391,6 @@ ISR(EXTRUDER_TIMER_VECTOR, __attribute__((flatten))) {
     Printer::extrusionOutput.serviceTimerCompare();
 }
 
-#if !defined CASE_LIGHT_PIN || CASE_LIGHT_PIN < 0
+#if !defined X19_PIN || X19_PIN < 0
 #error The case light pin must be defined in case the case light feature shall be used.
 #endif //!defined CASE_LIGHT_PIN || CASE_LIGHT_PIN < 0

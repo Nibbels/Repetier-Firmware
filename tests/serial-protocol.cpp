@@ -239,10 +239,11 @@ namespace BlockingWait {
 struct TemperatureController {
     float targetTemperatureC, currentTemperatureC;
     bool readingFresh() const { return true; }
+#include "serial-heater-policy.inc"
 };
 TemperatureController coldHeater{80, 20};
 TemperatureController* tempController[]={&coldHeater};
-constexpr unsigned NUM_TEMPERATURE_LOOPS=1, MAX_ROOM_TEMPERATURE=30, TEMP_TOLERANCE=2;
+constexpr unsigned NUM_TEMPERATURE_LOOPS=1;
 #include "serial-blocking-waits.inc"
 }
 void dwellMilliseconds(uint32_t duration){assert(GCodeInput::flashScriptActive());internalEvents.push_back(int(duration));}

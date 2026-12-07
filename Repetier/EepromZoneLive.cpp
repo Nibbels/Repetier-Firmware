@@ -122,8 +122,8 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
     case Lighting: {
         w.u8(Field::F_RF_CASE_LIGHT_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::CaseLight));
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-        w.u8(Field::F_RF_FET1_MODE,HOTEND_COOLER_USES_PIN(FET1)?0:AccessoryOutputs::state(AccessoryOutputs::Output::Fet1));
-        w.u8(Field::F_RF_FET2_MODE,HOTEND_COOLER_USES_PIN(FET2)?0:AccessoryOutputs::state(AccessoryOutputs::Output::Fet2));
+        w.u8(Field::F_RF_FET1_MODE,HOTEND_COOLER_USES_PIN(X42_PIN)?0:AccessoryOutputs::state(AccessoryOutputs::Output::Fet1));
+        w.u8(Field::F_RF_FET2_MODE,HOTEND_COOLER_USES_PIN(X44_PIN)?0:AccessoryOutputs::state(AccessoryOutputs::Output::Fet2));
 #if FET3_IS_ACCESSORY
         w.u8(Field::F_RF_FET3_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::Fet3));
 #else
@@ -235,8 +235,8 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
     case Lighting:
         AccessoryOutputs::stage(AccessoryOutputs::Output::CaseLight,d.u8(Field::F_RF_CASE_LIGHT_MODE));
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-        if(!HOTEND_COOLER_USES_PIN(FET1))AccessoryOutputs::stage(AccessoryOutputs::Output::Fet1,d.u8(Field::F_RF_FET1_MODE));
-        if(!HOTEND_COOLER_USES_PIN(FET2))AccessoryOutputs::stage(AccessoryOutputs::Output::Fet2,d.u8(Field::F_RF_FET2_MODE));
+        if(!HOTEND_COOLER_USES_PIN(X42_PIN))AccessoryOutputs::stage(AccessoryOutputs::Output::Fet1,d.u8(Field::F_RF_FET1_MODE));
+        if(!HOTEND_COOLER_USES_PIN(X44_PIN))AccessoryOutputs::stage(AccessoryOutputs::Output::Fet2,d.u8(Field::F_RF_FET2_MODE));
 #if FET3_IS_ACCESSORY
         AccessoryOutputs::stage(AccessoryOutputs::Output::Fet3,d.u8(Field::F_RF_FET3_MODE));
 #endif

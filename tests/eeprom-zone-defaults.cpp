@@ -590,11 +590,10 @@ int main(){
     BlockDecoder light(Lighting,block,length(Lighting));
     assert(length(Lighting)==4 && light.u8(Field::F_RF_CASE_LIGHT_MODE)==CASE_LIGHTS_DEFAULT_ON);
     for(uint16_t pos=0x0A67;pos<=0x0A76;++pos)assert(fieldWidth(pos)==0);
-#ifdef X44_PIN
-    if(HOTEND_COOLER_USES_PIN(X44_PIN)) {
+    if(X44_PIN >= 0 && HOTEND_COOLER_USES_PIN(X44_PIN)) {
         assert(configuredProfile()&1);assert(light.u8(Field::F_RF_FET2_MODE)==0);
     }
-#endif
+    else assert(!(configuredProfile()&1));
     // Even CRC-valid values are not automatically safe. Test the actual
     // policy using complete board-specific payloads and an altered field.
     const auto rejected=[&](uint8_t id,Field field,uint32_t bits,uint8_t width) {
@@ -693,6 +692,7 @@ int main(){
     rejected(PartFan,Field::F_RF_PART_FAN_SPEED,8,1);
     rejected(System,Field::F_MAX_INACTIVE_TIME,0x80000000UL,4);
     assert(validPreheat(100,true)); // a preference, not heater permission
+    assert(validPreheat(33,true) && validPreheat(45,true) && !validPreheat(32,true));
     // Store can contain a CRC-correct but semantically invalid payload.
     // The higher-level policy must discover this before applying it.
     struct InvalidProvider {
@@ -759,7 +759,7 @@ int main(){
     assert(hostAccess(address(Field::F_E1_STEPS_PER_MM),3)==HostAccess::Unknown);
 #endif
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-    if(HOTEND_COOLER_USES_PIN(FET2))
+    if(HOTEND_COOLER_USES_PIN(X44_PIN))
         assert(hostAccess(address(Field::F_RF_FET2_MODE),0)==HostAccess::ReadOnly);
 #endif
     printf("New EEPROM host whitelist: %u fields, 20480 address/type cases; PASS\\n",fields);

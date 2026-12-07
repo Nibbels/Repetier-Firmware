@@ -32,12 +32,11 @@ HARNESS = r'''
 #define REFS0 6
 #define MUX5 3
 #define ANALOG_PRESCALER 7
-#define EXT0_TEMPSENSOR_PIN 0
-#define EXT1_TEMPSENSOR_PIN 9
-#define HEATED_BED_SENSOR_PIN 2
+#define X5_ADC_CHANNEL 0
+#define X6_ADC_CHANNEL 9
+#define X9_ADC_CHANNEL 2
 #if CHAMBER
 #define X35_ADC_CHANNEL 12
-#define TEMP_3_PIN X35_ADC_CHANNEL
 #endif
 constexpr uint8_t TemperatureAdcCount = NUM_EXTRUDER + 1 + CHAMBER;
 static uint16_t ADCW;

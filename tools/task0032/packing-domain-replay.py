@@ -4,7 +4,6 @@ Physical pulse/timing qualification uses actual executor and linked replays.
 """
 import argparse
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 
@@ -19,7 +18,6 @@ panel=(source/'UiSettings.cpp').read_text()
 m221=commands[commands.index('void Commands::changeFlowrateMultiply('):commands.index('} // changeFlowrateMultiply')+1]
 m221_host=motion[motion.index('void setFlowMultiplier('):motion.index('void configureAdvance(')]
 m221_panel=panel[panel.index('    case UI_ACTION_FLOWRATE_MULTIPLY:'):panel.index('    case UI_ACTION_STEPPER_INACTIVE:')]
-panel_increment,=re.findall(r'^#define INCREMENT_MIN_MAX\(.*$',panel,re.M)
 assert 'legacyPackingIntervalTicks' not in header+e
 assert 'const fast8_t max_loops = 1;' in e
 assert 'packingInterval_' not in header+e and 'setPackingInterval' not in header+e
@@ -31,6 +29,7 @@ harness=r'''
 #include <cmath>
 #include <algorithm>
 #include "RMathBounds.h"
+#include "UiSettingIncrement.h"
 struct InterruptProtectedBlock { InterruptProtectedBlock(){} ~InterruptProtectedBlock(){} };
 #define private public
 #include "StepExecutor.h"
@@ -57,8 +56,7 @@ struct GCode {
 struct Commands {static void changeFlowrateMultiply(int32_t);};
 ''' + m221 + m221_host + r'''
 enum { UI_ACTION_FLOWRATE_MULTIPLY };
-''' + panel_increment + r'''
-static void panelEdit(int increment) {
+static void panelEdit(int8_t increment) {
     switch(UI_ACTION_FLOWRATE_MULTIPLY) {
 ''' + m221_panel + r'''
     }
@@ -83,7 +81,6 @@ static void checkM221(){
         assert(Printer::flowMultiplier()==Com::reported/100.0f);
     }
 }
-#undef INCREMENT_MIN_MAX
 int main() {
     checkM221();
     puts("M221 actual-source host and panel integer domain PASS");

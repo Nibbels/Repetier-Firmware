@@ -79,7 +79,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     ui = (FW / 'UiSettings.cpp').read_text()
     micro = section(ui, 'void UIDisplay::changeMicrostepSetting(', '\n__attribute__((noinline)) void UIDisplay::changeMotionSetting')
     source += '''
-    #define INCREMENT_MIN_MAX(a,steps,lo,hi) a=std::min<int>(hi,std::max<int>(lo,a+increment*steps))
+    #include "UiSettingIncrement.h"
     struct MicrostepPanel {
         struct ScopedActionExclusion {
             explicit ScopedActionExclusion(MicrostepPanel&) {assert(!panelExcluded);panelExcluded=true;}

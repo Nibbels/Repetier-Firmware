@@ -87,13 +87,15 @@ int main() {
     assert(loadProfiles());
     assert(Printer::preheatProfiles.get(Profile::B).hotend==210);
     assert(Printer::preheatProfiles.get(Profile::B).bed==90);
-    edit(UI_ACTION_PREHEAT_A_BED,-10);assert(saved[0].bed==0);
+    edit(UI_ACTION_PREHEAT_A_BED,-10);assert(saved[0].bed==45);
+    assert(!loadProfiles() && Printer::preheatProfiles.get(Profile::A).bed==45);
+    edit(UI_ACTION_PREHEAT_A_BED,-13);assert(saved[0].bed==0);
     edit(UI_ACTION_PREHEAT_A_BED,1);assert(saved[0].bed==UI_SET_MIN_HEATED_BED_TEMP);
     edit(UI_ACTION_PREHEAT_A_HOTEND,127);assert(saved[0].hotend==UI_SET_MAX_EXTRUDER_TEMP);
     saved[1].bed=150;assert(loadProfiles());
     assert(Printer::preheatProfiles.get(Profile::B).bed==100);
     edit(UI_ACTION_PREHEAT_B_BED,100);assert(saved[1].bed==110);
-    heatedBedController.maximum=45;
+    heatedBedController.maximum=UI_SET_MIN_HEATED_BED_TEMP-1;
     assert(!loadProfiles());
     assert(saved[0].bed==UI_SET_MIN_HEATED_BED_TEMP && saved[1].bed==110);
     const auto writes=saves;

@@ -39,6 +39,12 @@ def main():
     uart = (firmware / "UsbSerial.cpp").read_text(encoding="utf-8")
     communication = (firmware / "Communication.cpp").read_text(encoding="utf-8")
     configuration = (firmware / "Configuration.h").read_text(encoding="utf-8")
+    heater = (firmware / "Extruder.h").read_text(encoding="utf-8")
+    heater_policy = heater[heater.index("    static constexpr float minimumHeatingTargetC"):
+                           heater.index("    enum class WaitMode")]
+    heater_config = "\n".join(re.findall(
+        r"^#define (?:MAX_ROOM_TEMPERATURE|TEMP_TOLERANCE)\s+[^\n]+", configuration, re.M))
+    assert len(heater_config.splitlines()) == 2
     names = set(re.findall(r"\bCom::(t\w+)\b", commands + receiver + entry + legacy)) | {"tError"}
     constants = {
         name: value for name, value in re.findall(r'^FSTRINGVALUE\(Com::(t\w+), ("[^"]*")\)', communication, re.M)
@@ -52,8 +58,9 @@ def main():
         build = Path(directory)
         (build / "serial-periodic-prefix.inc").write_text(periodic, encoding="utf-8")
         (build / "serial-blocking-waits.inc").write_text(dwell + wait_heaters, encoding="utf-8")
+        (build / "serial-heater-policy.inc").write_text(heater_policy, encoding="utf-8")
         (build / "legacy-dispatch.inc").write_text("namespace GCodeCommands {\n" + legacy + "}\n" + entry, encoding="utf-8")
-        (build / "gcode-settings.inc").write_text(f"#define GCODE_BUFFER_SIZE {capacity}\n#define SCRIPT_RETRACT_MM {retract}\n", encoding="utf-8")
+        (build / "gcode-settings.inc").write_text(f"#define GCODE_BUFFER_SIZE {capacity}\n#define SCRIPT_RETRACT_MM {retract}\n{heater_config}\n", encoding="utf-8")
         (build / "gcode-receiver.inc").write_text(
             (commands + "\n" + receiver + "\n" + command_loop).replace('#include "Repetier.h"\n', ""), encoding="utf-8",
         )

@@ -1,5 +1,6 @@
 #pragma once
 #include "EventLog.h"
+#include "ThermalFaultCatalog.h"
 
 namespace EventLog {
 // Stable wire reason IDs, independent of production enum order. 1..11
@@ -7,33 +8,20 @@ namespace EventLog {
 template<class Cause> uint8_t thermalReason(Cause c) {
     // Use an arithmetic identity only if every named wire assignment agrees.
     // Retain the explicit switch for other enum layouts; unknowns stay zero.
-    constexpr bool identity =
-        Cause::SensorInvalid == static_cast<Cause>(1) &&
-        Cause::StaleSample == static_cast<Cause>(2) &&
-        Cause::NoRise == static_cast<Cause>(3) &&
-        Cause::ExcessiveRise == static_cast<Cause>(4) &&
-        Cause::HoldFailure == static_cast<Cause>(5) &&
-        Cause::OverTemperature == static_cast<Cause>(6) &&
-        Cause::HeatingWhileOff == static_cast<Cause>(7) &&
-        Cause::LeaseExpired == static_cast<Cause>(8) &&
-        Cause::WatchdogReset == static_cast<Cause>(9) &&
-        Cause::CalibrationMismatch == static_cast<Cause>(10) &&
-        Cause::InterruptedHeating == static_cast<Cause>(11);
-    if(c==Cause::SharedFaultCount)return sharedThermalFaultReason;
-    if(identity)
+#define THERMAL_WIRE_IDENTITY(name, ordinal, level, wire, host, panel) \
+    && (Cause::name==Cause::SharedFaultCount || \
+        ((wire)>=1 && (wire)<=11 && Cause::name==static_cast<Cause>(wire)))
+    constexpr bool identity = true THERMAL_FAULTS(THERMAL_WIRE_IDENTITY);
+#undef THERMAL_WIRE_IDENTITY
+    if(identity) {
+        if(c==Cause::SharedFaultCount)return sharedThermalFaultReason;
         return c>=Cause::SensorInvalid && c<=Cause::InterruptedHeating ? uint8_t(c) : 0;
+    }
     switch(c) {
-    case Cause::SensorInvalid:return 1;
-    case Cause::StaleSample:return 2;
-    case Cause::NoRise:return 3;
-    case Cause::ExcessiveRise:return 4;
-    case Cause::HoldFailure:return 5;
-    case Cause::OverTemperature:return 6;
-    case Cause::HeatingWhileOff:return 7;
-    case Cause::LeaseExpired:return 8;
-    case Cause::WatchdogReset:return 9;
-    case Cause::CalibrationMismatch:return 10;
-    case Cause::InterruptedHeating:return 11;
+#define THERMAL_WIRE_CASE(name, ordinal, level, wire, host, panel) \
+    case Cause::name:return wire;
+    THERMAL_FAULTS(THERMAL_WIRE_CASE)
+#undef THERMAL_WIRE_CASE
     default:return 0;
     }
 }

@@ -30,7 +30,7 @@ def main():
     defs = "\n".join(read(n) for n in
         ("Configuration.h", "HAL.h", "Ui.h", "UiLang.h"))
     macros = "\n".join(re.findall(
-        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
+        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|MAX_ROOM_TEMPERATURE|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
         defs, re.M))
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
@@ -101,7 +101,6 @@ def main():
         + section(act, "    case UI_ACTION_PREHEAT_A:\n", "    case UI_ACTION_COOLDOWN:")
         + section(act, "    case UI_ACTION_RF_SCAN_HEAT_BED:", "    case UI_ACTION_RF_OUTPUT_OBJECT:")
         + "default: assert(false); } }\n"
-        + section(settings, "\n#define INCREMENT_MIN_MAX(", "\n#define INCREMENT_MAX(")
         + "\n" + section(settings, "void UIDisplay::changeSwitchCase(", "// Actual setting changes")
         + "void UIDisplay::changeSetting(int action, int8_t increment) { switch(action) {\n"
         + section(settings, "    case UI_ACTION_RF_SET_Z_MESH_HEAT_BED:", "    case UI_ACTION_EMERGENCY_PAUSE_MIN:")
@@ -155,13 +154,13 @@ def main():
         for board, columns, extruders, x44 in (("RF1000", 16, 1, False), ("RF2000", 20, 2, False),
                                               ("RF2000v2", 20, 2, False), ("RF2000", 20, 1, True)):
             # Only these pin feature conditions affect the menu table.
-            features = ["-DCASE_LIGHT_PIN=25", "-DFET1=" + ("-1" if board == "RF1000" else "33"),
-                        "-DFET2=" + ("-1" if board == "RF1000" else "32"),
+            features = ["-DX19_PIN=25", "-DX42_PIN=" + ("-1" if board == "RF1000" else "33"),
+                        "-DX44_PIN=" + ("-1" if board == "RF1000" else "32"),
                         "-DEXT0_EXTRUDER_COOLER_PIN=" + ("32" if x44 else "-1"),
                         "-DEXT1_EXTRUDER_COOLER_PIN=-1",
                         "-DHOTEND_COOLER_USES_PIN(pin)=(EXT0_EXTRUDER_COOLER_PIN==(pin)||(NUM_EXTRUDER>1&&EXT1_EXTRUDER_COOLER_PIN==(pin)))"]
             if board != "RF1000":
-                features.append("-DRGB_LIGHT_R_PIN=1")
+                features.append("-DX43_R_PIN=6")
             exe = build / "test"
             subprocess.run([
                 os.environ.get("CXX", "c++"), "-std=c++11", "-O1", "-Wall", "-Wextra", "-Werror",
@@ -272,6 +271,7 @@ void storeDword(unsigned p, int32_t v) {
 enum { Processing };
 namespace Commands { void checkForPeriodicalActions(int) {} void printCurrentPosition() {} void setFanSpeed(uint8_t v){HAL::fanSpeed=v;} }
 #include "RMathBounds.h"
+#include "UiSettingIncrement.h"
 bool panelExcluded();
 namespace PrintLine {
 bool queued=false, direct=false;

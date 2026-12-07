@@ -45,9 +45,9 @@ prelude=r"""
 #include <cstdio>
 #include <initializer_list>
 #define F_CPU 16000000UL
-#define EXT0_HEATER_PIN 0
-#define EXT1_HEATER_PIN 1
-#define HEATED_BED_HEATER_PIN 2
+#define X4_PIN 0
+#define X8_PIN 1
+#define X10_PIN 2
 #define LOW false
 #define HIGH true
 #define _BV(x) (1u<<(x))

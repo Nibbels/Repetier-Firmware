@@ -115,30 +115,4 @@
 // The case fan uses FET3 on X45. Its startup state is set by the fan configuration.
 #define FET3_DEFAULT_ON 0
 
-// Existing pin aliases (separate pin-identity cleanup).
-/** \brief Analog input pin for measuring hotend temperature */
-#define EXT0_TEMPSENSOR_PIN TEMP_0_PIN
-
-/** \brief Which pin enables the heater */
-#define EXT0_HEATER_PIN HEATER_0_PIN
-#define EXT0_STEP_PIN E0_STEP_PIN
-#define EXT0_DIR_PIN E0_DIR_PIN
-#define EXT0_ENABLE_PIN E0_ENABLE_PIN
-#if NUM_EXTRUDER == 2
-/** \brief Analog input pin for measuring hotend temperature */
-#define EXT1_TEMPSENSOR_PIN TEMP_1_PIN
-
-/** \brief Which pin enables the heater */
-#define EXT1_HEATER_PIN HEATER_1_PIN
-#define EXT1_STEP_PIN E1_STEP_PIN
-#define EXT1_DIR_PIN E1_DIR_PIN
-#define EXT1_ENABLE_PIN E1_ENABLE_PIN
-#endif
-
-/** \brief Analog pin of analog sensor to read temperature of heated bed.  */
-#define HEATED_BED_SENSOR_PIN TEMP_2_PIN
-
-/** \brief Pin to enable heater for bed. */
-#define HEATED_BED_HEATER_PIN HEATER_2_PIN
-
 #include "RFx000Defaults.h"

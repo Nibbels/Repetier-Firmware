@@ -31,6 +31,7 @@ void pullup(uint8_t pin, bool enabled) {
     assert(!(DDRD & bit)); // release the output before enabling its pull-up
     PORTD |= bit;
 }
+constexpr uint8_t TWI_SDA_PIN = 20, TWI_SCL_PIN = 21;
 #define SET_INPUT(pin) setInput(pin)
 #define PULLUP(pin, value) pullup(pin, value)
 uint32_t testClock = 0;
