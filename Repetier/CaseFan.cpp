@@ -25,11 +25,13 @@ namespace CaseFan {
 namespace {
 millis_t offDelayMs = CASE_FAN_OFF_DELAY;
 millis_t offStartedAtMs = 0;
-bool offPending = false;
+enum class OffState : uint8_t { Idle, FirstHalf, SecondHalf };
+OffState offState = OffState::Idle;
+constexpr millis_t halfClockRange = 0x80000000UL;
 bool automaticOnInhibited = false;
 
 void requestOn() {
-    offPending = false;
+    offState = OffState::Idle;
     WRITE(X45_PIN, HIGH);
 }
 }
@@ -57,15 +59,21 @@ void turnOn() {
 void requestOff(bool inhibitAutomatic) {
     if (inhibitAutomatic)
         automaticOnInhibited = true;
-    offPending = offDelayMs != 0;
-    if (offPending) {
+    if (offDelayMs != 0) {
         offStartedAtMs = HAL::timeInMilliseconds();
+        offState = OffState::FirstHalf;
     } else {
+        offState = OffState::Idle;
         overrideOutput(false);
     }
 }
 
-void setOffDelay(uint32_t delayMs) { offDelayMs = delayMs; }
+bool setOffDelaySeconds(int32_t seconds) {
+    if (seconds < 0 || uint32_t(seconds) > UINT32_MAX / 1000UL)
+        return false;
+    offDelayMs = uint32_t(seconds) * 1000UL;
+    return true;
+}
 
 void updateFromHotendTargets() {
     // An in-flight autotune may unwind after the emergency pass. Its
@@ -83,15 +91,25 @@ void updateFromHotendTargets() {
         }
     }
     // Cold target updates must not restart an already running cooldown.
-    if (!offPending)
+    if (offState == OffState::Idle)
         requestOff(false);
 }
 
 void service() {
-    if (!offPending || HAL::timeInMilliseconds() - offStartedAtMs <= offDelayMs)
+    if (offState == OffState::Idle)
         return;
-    offPending = false;
-    overrideOutput(false);
+    const millis_t elapsed = HAL::timeInMilliseconds() - offStartedAtMs;
+    // With at least one poll per half clock range, returning to the first
+    // half after observing the second proves the elapsed clock has wrapped.
+    // This also catches a poll that missed the last few milliseconds of a
+    // near-full-range delay. Keep the existing strict expiry boundary.
+    if (elapsed > offDelayMs ||
+        (offState == OffState::SecondHalf && elapsed < halfClockRange)) {
+        offState = OffState::Idle;
+        overrideOutput(false);
+    } else if (elapsed >= halfClockRange) {
+        offState = OffState::SecondHalf;
+    }
 }
 
 } // namespace CaseFan

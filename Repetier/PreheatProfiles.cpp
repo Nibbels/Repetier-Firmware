@@ -1,13 +1,6 @@
 #include "Printer.h"
 #include "PreheatProfiles.h"
 
-namespace {
-int16_t bedProfileMaximum() {
-    const int16_t cap=heatedBedController.maximumTargetC();
-    return cap<UI_SET_MAX_HEATED_BED_TEMP?cap:UI_SET_MAX_HEATED_BED_TEMP;
-}
-}
-
 bool PreheatProfiles::readStored(Profile profile, Temperatures temperatures) {
     // Scalar defaults avoid materializing both immutable profile aggregates in SRAM.
     const bool profileA = profile == Profile::A;
@@ -28,7 +21,7 @@ bool PreheatProfiles::adjust(Profile profile, Heater heater, int8_t increment) {
     const bool bed = heater == Heater::Bed;
     const int16_t current = bed ? beds_[i] : hotends_[i];
     const int16_t minimum = bed ? UI_SET_MIN_HEATED_BED_TEMP : UI_SET_MIN_EXTRUDER_TEMP;
-    const int16_t maximum = bed ? bedProfileMaximum() : UI_SET_MAX_EXTRUDER_TEMP;
+    const int16_t maximum = bed ? int16_t(heatedBedController.maximumTargetC()) : UI_SET_MAX_EXTRUDER_TEMP;
     if(maximum<minimum)
         return false; // disabled heater: retain preference, do not persist zero
     if (!increment)

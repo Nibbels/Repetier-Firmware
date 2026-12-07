@@ -9,7 +9,8 @@ void turnOn();
 void overrideOutput(bool on);
 void cutForReset();
 void requestOff(bool inhibitAutomatic);
-void setOffDelay(uint32_t delayMs);
+// Validate the full signed host value before changing the delay.
+bool setOffDelaySeconds(int32_t seconds);
 void updateFromHotendTargets();
 void service();
 
