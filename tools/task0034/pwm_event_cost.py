@@ -36,13 +36,23 @@ def phase_and_rearm(z, prefix, hal, graph, root, ins, cost, markers):
         # byte-identically to the previous reviewed vector. Check the actual
         # linked dominance, counter and OCR0B chronology below as before.
         "9b5c54692d0e3a752adf8e846cef384b221d20539f661a19d07ddf7cd10c42b7",
+        # #160: all thirteen WRITE calls become the same typed pin
+        # operations. Exact source substitution against the previous
+        # span preserves every other byte, including fanPhase++ and
+        # private heater counter logic. Recompute linked costs below.
+        "9d092615a42c16a48e49c32a72d7b4821cee692965ce0be7b5d329126e373d9c",
     }, (prefix, digest)
     # Both cooler branches moved out of the vector. They receive only the
     # cooler phase, never the heater counter whose correlation is proved here.
     cooler=z.read(prefix+"build/sketch/HotendCoolers.cpp").decode()
     cooler_pwm=cooler[cooler.index("void beginPwmFrame() {"):]
     cooler_digest=hashlib.sha256(cooler_pwm.encode()).hexdigest()
-    assert cooler_digest=="538e3c5df672eb0938ff0975e346564f98d7e1710f5b58929b894892ab688b6a",(prefix,cooler_digest)
+    assert cooler_digest in {
+        "538e3c5df672eb0938ff0975e346564f98d7e1710f5b58929b894892ab688b6a",
+        # #160: the four cooler PWM WRITE operations alone become
+        # Pin::high/low; no phase or frame-state change.
+        "d9c6fef3b2abc6e09158a6a4f29e63cc0edb08a190c871879d6c057d863126f4",
+    },(prefix,cooler_digest)
     assert len(re.findall(r"\bpwm_count_heater\b",hal))==7
     assert not re.search(r"&\s*pwm_count_heater\b",hal)
     symbols=z.read(prefix+"symbols.txt").decode()

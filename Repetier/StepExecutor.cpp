@@ -388,8 +388,8 @@ static inline uint32_t guardedXYStep(PrintLine* move,int8_t direction,uint16_t p
         return 0;
     }
     const uint32_t retry=axis==X_AXIS
-        ? ZMotion::guardedRise(&IO_PORT(X_STEP_PIN),_BV(IO_BIT(X_STEP_PIN)),period,earliest)
-        : ZMotion::guardedRise(&IO_PORT(Y_STEP_PIN),_BV(IO_BIT(Y_STEP_PIN)),period,earliest);
+        ? ZMotion::guardedRise(&Gpio::Pin<X_STEP_PIN>::outputRegister(),Gpio::Pin<X_STEP_PIN>::mask,period,earliest)
+        : ZMotion::guardedRise(&Gpio::Pin<Y_STEP_PIN>::outputRegister(),Gpio::Pin<Y_STEP_PIN>::mask,period,earliest);
     if (!retry) Printer::xyMotion.recordMotorStep(axis,direction);
     return retry;
 }

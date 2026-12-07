@@ -36,24 +36,30 @@ using Event = std::pair<int,int>;
 std::vector<Event> actual;
 #define LOW 0
 #define HIGH 1
-#define WRITE(pin,val) actual.emplace_back(pin, !!(val))
-#define SET_OUTPUT(pin) actual.emplace_back(pin, 2)
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { actual.emplace_back(Number, value); }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static void setOutput() { actual.emplace_back(Number, 2); }
+};
+}
 #include "Lighting.h"
 // The physical light register implementation has a separate replay.
 namespace Lighting {
 void initialize() { 
 #if !HOTEND_COOLER_USES_PIN(X19_PIN)
-    WRITE(X19_PIN,0); SET_OUTPUT(X19_PIN);
+    Gpio::Pin<X19_PIN>::low(); Gpio::Pin<X19_PIN>::setOutput();
 #endif
 }
 void cutForReset() {
 #if !HOTEND_COOLER_USES_PIN(X19_PIN)
-    WRITE(X19_PIN,0);
+    Gpio::Pin<X19_PIN>::low();
 #endif
 }
 void set(Color c) {
 #if !HOTEND_COOLER_USES_PIN(X19_PIN)
-    WRITE(X19_PIN,c.r||c.g||c.b);
+    Gpio::Pin<X19_PIN>::write(c.r||c.g||c.b);
 #else
     (void)c;
 #endif
