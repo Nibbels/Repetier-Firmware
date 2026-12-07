@@ -414,6 +414,18 @@ void reportPrimeContext(bool skip, unsigned pauseMode) {
             && !totals.observedReverse && !totals.changingLead);
         std::puts("Task0043 A0 independent prime: zero lead changes and reverse edges PASS");
     }
+    if (task0043StageMode==4) {
+        // Never change persistent/live gain or physical writer policy.
+        assert(extruder[1].advanceL==100.0f && Printer::extrusionOutput.advanceEnabled());
+        assert(!Printer::extrusionOutput.leadSteps_);
+        // The pause fixture intentionally retracts and returns material.
+        // Do not mistake its independent direct movement for prime lead.
+        if (!pauseMode) {
+            assert(task0043LeadChanges==0 && end.reverse==sessionStart.reverse
+                && !totals.reverseWindows && !totals.observedReverse && !totals.changingLead);
+        }
+        std::puts("Task0043 prime-local zero prepared gain: configured writer unchanged PASS");
+    }
     // #2531 disproved the old positive strict-window assumption. Require
     // actual nonzero pin activity and exact independent E conservation
     // instead. Report strict and net coverage even when either is zero.

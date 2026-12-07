@@ -21,11 +21,28 @@ def replace_once(source, old, new):
 
 def staged_producer(source, tests):
     source = replace_once(source, "StartLine Printer::startLine;\n", "StartLine Printer::startLine;\n\n" + (tests / "task0043-staged-producer.inc").read_text(encoding="utf-8"))
-    source = replace_once(source, "    if (PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,false,axes & (PrimeX | PrimeY))\n        != QueueMoveResult::Rejected)\n        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());", "    const auto result=PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,false,axes & (PrimeX | PrimeY));\n    if (task0043StageMode) {\n        assert(result==QueueMoveResult::Published);\n        uint8_t tail=PrintLine::queue.writeIndex();\n        MoveQueue::previousIndex(tail);\n        task0043SlotStage[tail]=task0043ProducingStage;\n        ++task0043PublishedStages[unsigned(task0043ProducingStage)];\n        int32_t expected=0;\n        if (axes&PrimeX) {\n            assert(MotionNumericDomain::roundStep(x*Printer::stepsPerMm(X_AXIS),expected));\n            assert(Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==expected);\n        }\n        if (axes&PrimeY) {\n            assert(MotionNumericDomain::roundStep(y*Printer::stepsPerMm(Y_AXIS),expected));\n            assert(Printer::cartesianPlanner.lastQueuedSteps(Y_AXIS)==expected);\n        }\n    }\n    if (result!=QueueMoveResult::Rejected)\n        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());")
+    source = replace_once(source, "    if (PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,false,axes & (PrimeX | PrimeY))\n        != QueueMoveResult::Rejected)\n        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());", "    const auto result=PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,false,axes & (PrimeX | PrimeY));\n    if (task0043StageMode) {\n        assert(result==QueueMoveResult::Published);\n        uint8_t tail=PrintLine::queue.writeIndex();\n        MoveQueue::previousIndex(tail);\n        task0043SlotStage[tail]=task0043ProducingStage;\n        if (task0043StageMode==4) assert(!PrintLine::queue.slot(tail).stepProfile.advanceL);\n        ++task0043PublishedStages[unsigned(task0043ProducingStage)];\n        int32_t expected=0;\n        if (axes&PrimeX) {\n            assert(MotionNumericDomain::roundStep(x*Printer::stepsPerMm(X_AXIS),expected));\n            assert(Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==expected);\n        }\n        if (axes&PrimeY) {\n            assert(MotionNumericDomain::roundStep(y*Printer::stepsPerMm(Y_AXIS),expected));\n            assert(Printer::cartesianPlanner.lastQueuedSteps(Y_AXIS)==expected);\n        }\n    }\n    if (result!=QueueMoveResult::Rejected)\n        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());")
     source = replace_once(source, "        for (float progress = 0.0025f; progress <= 1.0f; progress += 0.0025f) {", "        // Fixture assumes only the first line was requested; actual\n        // physical continuity is checked independently in the replay.\n        const auto schedule=SenseOffsetResearch::PrimeSchedule::plan(length,settings.speed,1726,\n                                                                      task0043StageMode && line==1);\n        if (task0043StageMode && line==1)\n            task0043PrepareGeometry(schedule,startX,startY,x,y);\n        uint16_t stageSegment=0;\n        for (float progress = 0.0025f; progress <= 1.0f; progress += 0.0025f) {")
     source = replace_once(source, "            queuePrimeCoordinates(PrimeX | PrimeY | PrimeE,", "            task0043ProducingStage=schedule.stage(stageSegment);\n            queuePrimeCoordinates(PrimeX | PrimeY | PrimeE,")
     source = replace_once(source, "                                  0.0f, startE + (e - startE) * progress, settings.speed);\n        }", "                                  0.0f, startE + (e - startE) * progress,\n                                  task0043StageMode>=2?schedule.feed(stageSegment,settings.speed):settings.speed);\n            ++stageSegment;\n        }\n        task0043ProducingStage=Task0043Stage::Ordinary;")
+    # Mode 4 is the proposed simpler entry contract. No mode or gain
+    # settings are changed; drain the previous physical output before prime.
+    source = replace_once(source,
+        "    if (!Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))",
+        "    if (!Commands::waitForMotion(task0043StageMode==4?Commands::MotionWait::AllOutputs:Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))")
     return source
+
+
+def zero_gain_planner(source):
+    # Compare zero prepared gain while retaining the configured physical
+    # E writer. Keep the existing gain domain checks; suppress the result
+    # before publication, not by modifying an already released queue slot.
+    source = replace_once(source, '#include "MotionPlanner.h"\n',
+                          '#include "MotionPlanner.h"\nextern unsigned task0043StageMode;\n')
+    return replace_once(source, "        stepProfile.advanceL = uint16_t(gain);",
+                        "        stepProfile.advanceL = uint16_t(gain);\n"
+                        "        if (task0043StageMode==4 && queued && Printer::startLine.active())\n"
+                        "            stepProfile.advanceL=0;")
 
 
 def staged_case(source):
@@ -34,7 +51,7 @@ def staged_case(source):
     # ordinary first G1 at A0 without inserting a new drain or reset.
     source = replace_once(source, "    extruder[1].advanceL = 100.0f;", "    extruder[1].advanceL = task0043StageMode==3?0.0f:100.0f;")
     source = replace_once(source, "    assert(Extruder::current == extruder+1 && Printer::extrusionOutput.advanceEnabled());", "    assert(Extruder::current == extruder+1 && Printer::extrusionOutput.advanceEnabled()==(task0043StageMode!=3));")
-    source = replace_once(source, "    assert(peakLead > 0);", "    assert(task0043StageMode==3?peakLead==0:peakLead>0);")
+    source = replace_once(source, "    assert(peakLead > 0);", "    if (task0043StageMode==4) { if (!pauseMode) assert(peakLead==0); }\n    else assert(task0043StageMode==3?peakLead==0:peakLead>0);")
     source = replace_once(source, "           segment.isEPositiveMove() && segment.stepProfile.advanceL > 0);", "           segment.isEPositiveMove() && (task0043StageMode==3?segment.stepProfile.advanceL==0:segment.stepProfile.advanceL>0));")
     source = replace_once(source, "    assert(Extruder::stepPulses == Extruder::trailingEdges && peakLead > 0);", "    assert(Extruder::stepPulses == Extruder::trailingEdges && (task0043StageMode==3?peakLead==0:peakLead>0));")
     source = replace_once(source, "primeMoves>=41", "primeMoves>=(task0043StageMode?442U:41U)")
@@ -49,8 +66,8 @@ def staged_case(source):
 
 
 def staged_runner(source):
-    source = replace_once(source, "    if (!std::strcmp(argv[1],\"prime-motion-complete\")", "    if (!std::strcmp(argv[1],\"prime-motion-two-ordinary\") || !std::strcmp(argv[1],\"prime-motion-staged\")\n        || !std::strcmp(argv[1],\"prime-motion-staged-play\") || !std::strcmp(argv[1],\"prime-motion-staged-pause\")\n        || !std::strcmp(argv[1],\"prime-motion-staged-a0\")) {\n        task0043StageMode=!std::strcmp(argv[1],\"prime-motion-two-ordinary\")?1:!std::strcmp(argv[1],\"prime-motion-staged-a0\")?3:2;\n        const bool paused=!std::strcmp(argv[1],\"prime-motion-staged-pause\");\n        primeMotionCase(paused || !std::strcmp(argv[1],\"prime-motion-staged-play\"),paused?1:0);\n        return 0;\n    }\n    if (!std::strcmp(argv[1],\"prime-motion-complete\")")
-    source = replace_once(source, "                         \"prime-motion-pause-full\", \"prime-motion-pause-low\"):", "                         \"prime-motion-pause-full\", \"prime-motion-pause-low\",\n                         \"prime-motion-two-ordinary\", \"prime-motion-staged\",\n                         \"prime-motion-staged-play\", \"prime-motion-staged-pause\",\n                         \"prime-motion-staged-a0\"):")
+    source = replace_once(source, "    if (!std::strcmp(argv[1],\"prime-motion-complete\")", "    if (!std::strcmp(argv[1],\"prime-motion-two-ordinary\") || !std::strcmp(argv[1],\"prime-motion-staged\")\n        || !std::strcmp(argv[1],\"prime-motion-staged-play\") || !std::strcmp(argv[1],\"prime-motion-staged-pause\")\n        || !std::strcmp(argv[1],\"prime-motion-staged-a0\")\n        || !std::strcmp(argv[1],\"prime-motion-zero-gain\")\n        || !std::strcmp(argv[1],\"prime-motion-zero-gain-play\") || !std::strcmp(argv[1],\"prime-motion-zero-gain-pause\")) {\n        const bool zeroGain=!std::strcmp(argv[1],\"prime-motion-zero-gain\") || !std::strcmp(argv[1],\"prime-motion-zero-gain-play\") || !std::strcmp(argv[1],\"prime-motion-zero-gain-pause\");\n        task0043StageMode=zeroGain?4:!std::strcmp(argv[1],\"prime-motion-two-ordinary\")?1:!std::strcmp(argv[1],\"prime-motion-staged-a0\")?3:2;\n        const bool paused=!std::strcmp(argv[1],\"prime-motion-staged-pause\") || !std::strcmp(argv[1],\"prime-motion-zero-gain-pause\");\n        primeMotionCase(paused || !std::strcmp(argv[1],\"prime-motion-staged-play\") || !std::strcmp(argv[1],\"prime-motion-zero-gain-play\"),paused?1:0);\n        return 0;\n    }\n    if (!std::strcmp(argv[1],\"prime-motion-complete\")")
+    source = replace_once(source, "                         \"prime-motion-pause-full\", \"prime-motion-pause-low\"):", "                         \"prime-motion-pause-full\", \"prime-motion-pause-low\",\n                         \"prime-motion-two-ordinary\", \"prime-motion-staged\",\n                         \"prime-motion-staged-play\", \"prime-motion-staged-pause\",\n                         \"prime-motion-staged-a0\", \"prime-motion-zero-gain\",\n                         \"prime-motion-zero-gain-play\", \"prime-motion-zero-gain-pause\"):")
     return source
 
 
@@ -80,7 +97,8 @@ def replay_stage_adc(root, temp, traces):
     subprocess.run([str(exe), "--first-group-control"], check=True, timeout=30)
     phase = runpy.run_path(str(root / "research/task0043/phase-oracle.py"))
     phase["verify"](exe, build)
-    expected = {"stage-1-0-0.txt", "stage-2-0-0.txt", "stage-2-1-0.txt", "stage-2-1-1.txt", "stage-3-0-0.txt"}
+    expected = {"stage-1-0-0.txt", "stage-2-0-0.txt", "stage-2-1-0.txt", "stage-2-1-1.txt", "stage-3-0-0.txt",
+                "stage-4-0-0.txt", "stage-4-1-0.txt", "stage-4-1-1.txt"}
     actual = {p.name for p in traces.iterdir()}
     if actual != expected:
         raise ValueError(f"stage trace mismatch: {actual} vs {expected}")
@@ -89,7 +107,8 @@ def replay_stage_adc(root, temp, traces):
         subprocess.run([str(exe), str(path)], check=True, timeout=30)
     # Reuse the full staged trace; no additional motion executor or capture.
     # Delay only the initial ADC activation, not individual conversions.
-    for advance, trace in [(100, "stage-2-0-0.txt"), (0, "stage-3-0-0.txt")]:
+    for advance, trace in [(100, "stage-2-0-0.txt"), (0, "stage-3-0-0.txt"),
+                           ("100-zero-gain", "stage-4-0-0.txt")]:
         print(f"Task0043 staged phase sweep Advance={advance}", flush=True)
         first = [0]*3
         any4 = [0]*3
@@ -191,16 +210,18 @@ def main():
     executor = executor.replace(anchor, anchor +
         " task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0;")
     producer = staged_producer((root / "Repetier" / "StartLine.cpp").read_text(encoding="utf-8"), tests)
+    planner = zero_gain_planner((root / "Repetier" / "MotionPlanner.cpp").read_text(encoding="utf-8"))
     with TemporaryDirectory(prefix="rfx-task0043-motion-context-") as directory:
         temp = Path(directory)
         fw = temp / "Repetier"
         fw.mkdir()
         for source in (root / "Repetier").iterdir():
-            if source.name not in ("ExtrusionOutput.h", "StepExecutor.cpp", "StartLine.cpp"):
+            if source.name not in ("ExtrusionOutput.h", "StepExecutor.cpp", "StartLine.cpp", "MotionPlanner.cpp"):
                 (fw / source.name).symlink_to(source, target_is_directory=source.is_dir())
         (fw / "ExtrusionOutput.h").write_text(header, encoding="utf-8")
         (fw / "StepExecutor.cpp").write_text(executor, encoding="utf-8")
         (fw / "StartLine.cpp").write_text(producer, encoding="utf-8")
+        (fw / "MotionPlanner.cpp").write_text(planner, encoding="utf-8")
         (temp / "research").symlink_to(root / "research", target_is_directory=True)
         overlay = temp / "tests"
         overlay.mkdir()

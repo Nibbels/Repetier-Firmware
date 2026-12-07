@@ -2,7 +2,7 @@
 // The stage tag belongs to the test oracle, never to shipping MoveQueue.
 #include "../research/task0043/PrimeStageGeometry.h"
 using Task0043Stage = SenseOffsetResearch::PrimeSchedule::Stage;
-unsigned task0043StageMode = 0; // 0 original, 1 two ordinary lines, 2 staged A100, 3 staged A0
+unsigned task0043StageMode = 0; // 0 original, 1 two ordinary lines, 2 staged A100, 3 staged A0, 4 prime-local zero gain
 SenseOffsetResearch::PrimeSchedule task0043StagePlan{};
 SenseOffsetResearch::PrimeStageGeometry task0043StageGeometry{};
 Task0043Stage task0043ProducingStage = Task0043Stage::Ordinary;
