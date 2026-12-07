@@ -24,7 +24,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PROTOCOL = "rfx000-scan-beta-dynamics-v1"
 SOURCE_INPUTS = (
-    "Repetier/ScanProbe.cpp", "Repetier/ScanProbe.h",
+    "Repetier/ScanProbe.cpp", "Repetier/ScanProbe.h", "Repetier/RMathBounds.h",
     "Repetier/StrainGauge.cpp", "Repetier/StrainGauge.h", "Repetier/TwiTransfer.h",
     "Repetier/PressureMeasurement.h", "Repetier/ScanApproachBudget.h",
     "Repetier/ScanSettings.h", "Repetier/ScanSettings.cpp", "Repetier/CalibrationScan.h",

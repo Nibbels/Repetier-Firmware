@@ -10,7 +10,6 @@ motion = (fw / "GCodeMotion.cpp").read_text()
 handler = motion[motion.index("void Printer::setAccelerationFromGCode("):].split("\n}", 1)[0] + "\n}"
 dispatch = (fw / "GCodeCommands.cpp").read_text()
 cases = dispatch[dispatch.index("    case 201:"):dispatch.index("    case 220:")]
-clamp = next(line for line in (fw / "HAL.h").read_text().splitlines() if line.startswith("#define constrain("))
 compile_flags = [os.environ.get("CXX", "c++"), "-std=c++11", "-Wall", "-Wextra", "-Werror",
                  "-DMOTHERBOARD=DEVICE_TYPE_RF1000", "-I", str(fw)]
 
@@ -44,6 +43,7 @@ fixture = r'''
 #include "Constants.h"
 #include "Configuration.h"
 #include "MotionNumericDomain.h"
+#include "RMathBounds.h"
 #define PSTR(s) s
 
 class GCodeInput {
@@ -110,7 +110,7 @@ int main() {
 
 with TemporaryDirectory(prefix="rfx-gcode-acceleration-") as directory:
     build = Path(directory)
-    (build / "owner.inc").write_text(clamp + "\n" + handler)
+    (build / "owner.inc").write_text(handler)
     (build / "dispatch.inc").write_text(cases)
     (build / "replay.cpp").write_text(fixture)
     executable = build / "replay"

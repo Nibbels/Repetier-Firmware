@@ -438,7 +438,10 @@ def review_prepared_queue_source(root):
         # These exclusions are conditional, not a proof of the direct
         # guard or of the global arrival envelope.
         ("ZMotion.h",None,None,"229d76b48ea1b3a72e46407710da2cd3dad0d2c5cf321af06b9d6151bb48adc7"),
-        ("ZMotion.cpp",None,None,"a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf"),
+        # Same correction predicate, typed absolute with unchanged defined-domain
+        # arithmetic; pin its new dependency and recompute linked costs.
+        ("RMathBounds.h",None,None,"39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e"),
+        ("ZMotion.cpp",None,None,"2e630410d87742846ac2093dc389facd336e4f0617b36ba649942032d1cd928e"),
         ("HAL.cpp","void ExtrusionOutput::serviceTimerCompare()",
          "\n// Inline the direction path","1a2a417bbe2ac443a0c1cfad1c6351fb1e50973e4dc3891f5be125f4c3d7a324"),
         ("StepExecutor.cpp","void StepExecutor::stepSlowedZCompensation()",

@@ -77,7 +77,7 @@ void ToolOffsets::adjustSecondary(bool yAxis, int8_t increment) {
 
     const uint8_t axis = yAxis ? Y_AXIS : X_AXIS;
     float& value = extruder[1].offsetMM.mm_[axis];
-    const float next = constrain(value + increment * 0.25f,
+    const float next = RMath::clamp(value + increment * 0.25f,
                                  yAxis ? -2.0f : 32.0f, yAxis ? 2.0f : 36.0f);
     if (next == value) return;
 

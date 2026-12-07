@@ -55,7 +55,7 @@ namespace RMath { using std::min; using std::max; }
 #define PSTR(x) x
 #define F_CPU 16000000UL
 struct Com { static void printFLN(const char*,float) {} };
-template<class T> T constrain(T x,T lo,T hi) {return std::max(lo,std::min(x,hi));}
+#include "RMathBounds.h"
 struct Device {
     std::array<uint8_t,4096> bytes;
     uint32_t clock=0;

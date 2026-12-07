@@ -19,8 +19,7 @@ using millis_t = uint32_t;
 
 namespace {
 enum { COMPENSATION_MESH_MAX_X = 12, COMPENSATION_MESH_MAX_Y = 12 };
-template<class T>
-T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, minimum), maximum); }
+#include "RMathBounds.h"
 
 #define PSTR(text) text
 #define pgm_read_byte(address) (*(address))

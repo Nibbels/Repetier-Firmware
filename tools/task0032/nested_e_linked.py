@@ -105,9 +105,10 @@ class NestedE:
         assert c.img.code[pc+4][:3] == (4, 'lds', ('r18', '0x00C6'))
         assert c.img.code[pc+8][:3] == (4, 'lds', ('r25', '0x%04X' % c.img.addr('UsbSerial::lossFlags_')))
         assert c.img.code[pc+12][:3] == (2, 'andi', ('r24', '0x1C')), 'RX status mask changed'
-        assert self.rx.pending and self.rx.pending_read is None
-        assert not any(cycle <= f[k] <= end for f in self.rx.frames for k in ('start', 'complete')), 'overlapping RX event'
-        assert not any(cycle <= t <= end for t, _, _ in self.rx.transfers)
+        # TX and RX events are independent, but the error mask is observable.
+        # Prove the existing receive head and its associated error bits at
+        # both possible sampling endpoints; never discard an RX event.
+        self.rx.assert_stable_status_head(cycle, end)
         # Use the state at the first endpoint. The outer clock owns subsequent
         # TX progress, including an event at the last endpoint of this load.
         flags = tx.status_bits
@@ -341,6 +342,7 @@ class NestedE:
         read,=self.rx.reads[v['reads']:]
         status,=self.rx.status_reads[v['status']:]
         assert status[1]==read['id'] and status[0]<read['readAccess']
+        assert status[2]&0x1c == read['status']&0x1c, 'RX status/data error mismatch'
         own=self.now()-v['start'];prefix=read['readComplete']-v['start']
         assert 0<prefix<=self.rx_bounds['prefix'] and own<=self.rx_bounds['own']
         self.rx_records.append(dict(start=v['start'],end=self.now(),byteId=read['id']))
@@ -1564,6 +1566,254 @@ def normalize_adc_order(p):
             assert p['stopCycle']<stamp+13*128
             adc['nextEvent']=stamp+13*128
     for event in adc['starts']+adc['completions']:event.pop('cycle')
+
+
+def first_order_mismatch(expected, actual, path='
+    """Retain raw observations and validate each allowed order-sensitive value."""
+    import copy
+    adc_by_order = {}
+    for case in cases:
+        p = case['actualPeripherals']
+        order = p['initialState']['adcStartTieOrder']
+        assert p['adc'] == adc_by_order.setdefault(order, p['adc']), 'timer latch changed ADC execution'
+        if 'watchdogResetInstructions' in p and any(t['timer'] == 5 for t in p['timer16ReadCoincidences']):
+            tie, = p['timer16ReadCoincidences']
+            read_pc = int(tie['readPc'], 16)
+            owner, = (name for name in img.symbols if name.startswith('tryThermalWatchdogFeed('))
+            start = img.symbols[owner]
+            if start <= read_pc < start + img.sizes[owner]:
+                p['timer5RenewalOutcomes'] = timer5_renewal_outcomes(img, p)
+            else:
+                p['timer5ProgressReadOutcomes'] = timer5_progress_read_outcomes(img, p)
+    comparable=copy.deepcopy(cases)
+    for case in comparable:
+        p=case['actualPeripherals']
+        if 'timer5RenewalOutcomes' in p:
+            early = (p['timer16ReadCoincidences'][0]['beforeClock'] + p['initialState']['watchdogPermissionTicks']) & 65535
+            p['timer5']['ocr'][0] = p['timer5DeadlineWrites'][0]['value'] = p['watchdogResetInstructions'][0]['deadline'] = early
+        if 'finalCpuAndSramWithEarlyStampSha256' in p:
+            digest=p.pop('finalCpuAndSramWithEarlyStampSha256')
+            if p['initialState']['timer16ReadOrder']=='early-before-clock' or not p['timer16ReadCoincidences']:
+                assert digest==p['finalCpuAndSramSha256']
+            p['finalCpuAndSramSha256']=digest
+        p['initialState'].pop('timer16ReadOrder');p['initialState'].pop('adcStartTieOrder')
+        for event in p['timer16ReadCoincidences']:
+            for key in ('selected','logicalAccessBoundary','clockOrder'):event.pop(key)
+        normalize_adc_order(p)
+    for index, case in enumerate(comparable[1:], 1):
+        assert case == comparable[0], (
+            'declared hardware-order sensitivity changed reported execution',
+            img.board, index, first_order_mismatch(comparable[0], case))
+
+
+def replay_joint_peripherals(mod,img,irq,transport):
+    """Three declared warm phase/schedule cases; finite T1/E/PWM/OVF/ADC/RX.
+
+    Keep both original early RX bursts. The third offers the same byte
+    stream across the second ADC publication and Timer3 wrap. This is
+    explicitly a heater-off chronology test, not powered-lease WCET.
+
+    RX capacity is observed, not presumed: extra real interference may
+    reject the sufficient FIFO2 certificate without proving silicon loss.
+    Heater/fan duties remain off, no foreground consumes posted ticks.
+    Each phase runs both uniform ADC-start/clock tie orders. When a Timer16
+    low-byte LDS spans a counter transition, replay both existing uniform
+    latch orders, also without foreground. If neither early run encounters
+    such a transition, the late policy is identical by first-divergence
+    induction and needs no duplicate run. No mixed per-event or silicon
+    ordering proof is claimed.
+    """
+    import copy
+    charge=MotionPathCharge(irq)
+    interval=40 if img.board=='RF2000v2' else 36
+    rows=[]
+    for timer_phase,adc_phase,counter,rx_start in (
+            (0,0,0,49152),(63,37,0xfc00,49152),(63,37,0xfc00,240136)):
+        phase_rows=[]
+        for read_order in ('early-before-clock','late-after-clock'):
+            pair=[]
+            for order in ('write-before-edge','edge-before-write'):
+                frames=[(rx_start+i*640,rx_start+i*640+616,(73*i+19)&255) for i in range(96)]
+                rx=UsartRx(frames,peripheral_first=True)
+                # Diagnose the known delayed-ID14 / dropped-ID16 window
+                # of the late burst, on every board and existing order.
+                # This remains a diagnostic even if a future image repairs
+                # the failure; do not make DOR an expected invariant.
+                witness=(frames[12][1],frames[20][1]+1) if rx_start==240136 else None
+                row=trial(mod,img,charge,((96,96,1,1310),)*2,5000,419430/(1<<23),True,
+                    interval,False,-32,rx=rx,rx_bounds=receiver_bounds(transport),
+                    peripheral_options=dict(timer_phase=timer_phase,adc_phase=adc_phase,
+                        timer3_counter=counter,adc_start_tie=order,timer_read_order=read_order),
+                    rx_witness_window=witness)
+                row['receiveSchedule']=dict(firstDetectedStart=rx_start,framePeriod=640,
+                    completionAfterStart=616,frames=96,analogSamplingValidated=False)
+                assert row['elapsedCycles']<1920000
+                assert row['actualRx']['udrReads']+len(row['actualRx']['lostByteIds'])==96
+                if rx_start==240136:
+                    # Regression for S3.155: the prior image lost ID16
+                    # on RF1000/v2. Require complete ordered receipt in
+                    # this finite burst, without changing its schedule.
+                    observed=row['actualRx']
+                    assert observed['udrReads']==96 and not observed['lostByteIds'], (img.board,observed['lostByteIds'])
+                    assert not observed['firmwareLossFlags']
+                    assert observed['fifo2Certificate']['sufficient']
+                    assert [r['id'] for r in observed['byteReads']]==list(range(96))
+                    # Do not silently call a shifted schedule adequate.
+                    # Verify actual conversion consumption and TOV3 clear
+                    # during the offered wire burst, in the same PWM ISR.
+                    p=row['actualPeripherals']
+                    batch=p['adc']['resultReads'][63]
+                    end=frames[-1][1]
+                    wrap,=[event for event in p['timer3']['clears'] if event['bit']==1]
+                    assert rx_start<=batch['highCycle']<=end
+                    assert rx_start<=wrap['firstPending']<=wrap['cycle']<=end
+                    pwm,=[event for event in p['actualPwmServices']
+                          if event['start']<=batch['highCycle']<=wrap['cycle']<=event['end']]
+                    # The prior image's phase is only a target. Report
+                    # actual completions and release endpoints, including
+                    # completions whose byte was lost (not just UDR reads).
+                    # Earlier RX service can shift the motion/PWM schedule.
+                    offered=[i for i,(_,completion,_) in enumerate(frames)
+                             if pwm['start']<=completion<pwm['end']]
+                    read_by_id={v['id']:v for v in row['actualRx']['byteReads']}
+                    row['rxDuringAdcAndWrap']=dict(
+                        batchNumber=2,channel=batch['channel'],adcHighReadCycle=batch['highCycle'],
+                        timer3WrapCycle=wrap['firstPending'],timer3ClearCycle=wrap['cycle'],
+                        pwmStart=pwm['start'],pwmEnd=pwm['end'],
+                        offeredCompletionIdsDuringPwm=offered,
+                        completionToUdrCycles=[
+                            dict(id=i,complete=frames[i][1],
+                                 readComplete=read_by_id[i]['readComplete'] if i in read_by_id else None,
+                                 delay=read_by_id[i]['readComplete']-frames[i][1] if i in read_by_id else None)
+                            for i in offered],
+                        releaseProof=False)
+                pair.append(row)
+            comparable=copy.deepcopy(pair)
+            for case in comparable:
+                p=case['actualPeripherals']
+                p['initialState'].pop('adcStartTieOrder')
+                normalize_adc_order(p)
+            assert comparable[0]==comparable[1], 'ADC start-order sensitivity changed observed firmware execution'
+            phase_rows.extend(pair)
+            if read_order=='early-before-clock' and not any(
+                    case['actualPeripherals']['timer16ReadCoincidences'] for case in pair):
+                # Before the first differing read the deterministic trace
+                # is identical. With no such read this covers both policies.
+                break
+        assert_hardware_order_agreement(phase_rows, img)
+        for row in phase_rows:
+            row['timer16ReadOrderSensitivity']=dict(
+                executedOrders=2 if len(phase_rows)==4 else 1,
+                bothUniformOrdersCovered=True,
+                identicalWithoutCoincidence=len(phase_rows)==2,
+                releaseProof=False)
+        rows.extend(phase_rows)
+    return rows
+
+
+def replay_joint_foreground(mod,img,irq,transport):
+    """Real main, comment RX and one completed regular zero-demand pass.
+
+    The queue and admitted warm settings are conditional inputs, not an
+    executed host/boot path. DMS is actively waiting for its first 120ms
+    status check; no sensor conversion or command/TX response is invented.
+    """
+    from itertools import product
+    charge=MotionPathCharge(irq)
+    interval=40 if img.board=='RF2000v2' else 36
+    payload=b';xxxxxx\n'*12
+    rows=[]
+    for timer_phase,adc_phase,counter in ((0,0,0),(63,37,0xfc00)):
+        for order,read_order in product(('write-before-edge','edge-before-write'),
+                                       ('early-before-clock','late-after-clock')):
+            frames=[(49152+i*640,49152+i*640+616,value) for i,value in enumerate(payload)]
+            row=trial(mod,img,charge,((96,96,1,1310),)*2,5000,0,True,interval,False,
+                rx=UsartRx(frames,peripheral_first=True),rx_bounds=receiver_bounds(transport),
+                peripheral_options=dict(timer_phase=timer_phase,adc_phase=adc_phase,
+                    timer3_counter=counter,adc_start_tie=order,foreground=True,
+                    timer_read_order=read_order),foreground=True)
+            row['receiveSchedule']=dict(firstDetectedStart=49152,framePeriod=640,
+                completionAfterStart=616,frames=len(payload),payloadHex=payload.hex(),
+                analogSamplingValidated=False)
+            assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==96
+            assert row['actualRx']['fifo2Certificate']['sufficient']
+            assert row['actualRx']['fifo2Certificate']['allOfferedIdsRead']
+            fg=row['actualForeground']
+            assert fg['completedMainRounds']==len(fg['completedCalls']['GCodeInput::readFromSerial()'])
+            rows.append(row)
+        assert_hardware_order_agreement(rows[-4:], img)
+    return rows
+
+
+def replay_joint_dms(mod,img,irq,transport):
+    """Five frozen finite DMS schedules on persistent actual main/IRQ state.
+
+    The adversarial completion time is selected from a completed nominal
+    trace, then used as a fixed input to a fresh whole replay. No sensor
+    callback observes or changes the live firmware's state.
+    """
+    charge=MotionPathCharge(irq)
+    interval=40 if img.board=='RF2000v2' else 36
+    payload=b';xxxxxx\n'*12
+    rows=[]
+    def run(fault=None,ready=2080000):
+        frames=[(1936000+i*640,1936000+i*640+616,value) for i,value in enumerate(payload)]
+        row=trial(mod,img,charge,((144,144,1,1310),)*3,5000,0,True,interval,False,
+            rx=UsartRx(frames,peripheral_first=True),rx_bounds=receiver_bounds(transport),
+            peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
+                timer_read_order='early-before-clock',twi_options=dict(fault=fault,sensor=dict(ready_cycle=ready))),
+            foreground=True,dms=True)
+        row['receiveSchedule']=dict(firstDetectedStart=1936000,framePeriod=640,
+            completionAfterStart=616,frames=len(payload),payloadHex=payload.hex(),analogSamplingValidated=False)
+        assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==96
+        assert row['actualRx']['fifo2Certificate']['sufficient']
+        assert row['actualRx']['fifo2Certificate']['allOfferedIdsRead']
+        row['dmsCase']=fault or 'nominal'
+        return row
+    rows.append(run())
+    first=rows[0]['actualPeripherals']['actualTwi']['transactions'][0]
+    low,config=first['received'][1:]
+    ready=(low['byteComplete']+config['byteStart'])//2
+    assert low['byteComplete']<ready<config['byteStart']
+    race=run(ready=ready)
+    race['dmsCase']='old-data-idle-status'
+    race['conversionSelection']=dict(sourceCase='nominal',sourceFrameId=first['id'],
+        lowerExclusive=low['byteComplete'],upperExclusive=config['byteStart'],selectedCycle=ready,
+        method='integer midpoint of the completed nominal LOW-to-CONFIG gap; frozen before fresh replay')
+    hardware=race['actualPeripherals']['actualTwi']['transactions']
+    status=hardware[0]['received'];result=hardware[1]['received']
+    assert status[1]['byteComplete']<ready<status[2]['byteStart']
+    assert [b['resultId'] for b in status]==[0,0,1]
+    assert [b['value'] for b in status]==[0x7f,0xff,0x1c]
+    assert [b['resultId'] for b in result]==[1,1,1]
+    assert all(status[i]['value']!=result[i]['value'] for i in (0,1))
+    assert race['actualDms']['frames'][1]['phase']==5
+    rows.append(race)
+    rows.extend(run(fault) for fault in ('start-stuck','address-nack','stop-stuck'))
+    return rows
+):
+    """Locate a difference for failure reporting only; never normalize it."""
+    if expected == actual:
+        return None
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        for key in expected:
+            here = f'{path}[{key!r}]'
+            if key not in actual:
+                return here, repr(expected[key])[:160], '<missing>'
+            diff = first_order_mismatch(expected[key], actual[key], here)
+            if diff is not None:
+                return diff
+        for key in actual:
+            if key not in expected:
+                return f'{path}[{key!r}]', '<missing>', repr(actual[key])[:160]
+    elif isinstance(expected, (list, tuple)) and isinstance(actual, type(expected)):
+        for index, (left, right) in enumerate(zip(expected, actual)):
+            diff = first_order_mismatch(left, right, f'{path}[{index}]')
+            if diff is not None:
+                return diff
+        if len(expected) != len(actual):
+            return f'{path}.length', len(expected), len(actual)
+    return path, repr(expected)[:160], repr(actual)[:160]
 
 
 def assert_hardware_order_agreement(cases, img):

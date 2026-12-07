@@ -34,7 +34,7 @@ def extract(source, out):
     fw = source / "Repetier"
     texts = {name: (fw / name).read_text() for name in (
         "Extruder.cpp", "Extruder.h", "Printer.cpp", "Printer.h", "Eeprom.h",
-        "UiSettings.cpp", "Ui.h", "HAL.h", "EepromZoneRuntime.cpp")}
+        "UiSettings.cpp", "Ui.h", "HAL.h", "RMathBounds.h", "EepromZoneRuntime.cpp")}
     assert "bool EEPROM::storeToolMotion(" in texts["EepromZoneRuntime.cpp"], "Candidate bool storeToolMotion is not available yet"
     getter = re.search(r"static\s+(?:(?:INLINE|inline)\s+)?float\s+motionJerk\(\)", texts["Extruder.h"])
     assert getter, "Candidate motionJerk getter is not available yet"
@@ -61,7 +61,7 @@ def extract(source, out):
         "ui-tool.inc": function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeExtruderSetting("),
     }
     macros = []
-    macros.append(re.search(r"^#define constrain\(.*$", texts["HAL.h"], re.M)[0])
+    macros.append('#include "RMathBounds.h"')
     macros.append(re.search(r"^#define INCREMENT_MIN_MAX\(.*$", texts["UiSettings.cpp"], re.M)[0])
     for token in ("EXTR_STEPS", "ADVANCE_L", "EXTR_ACCELERATION", "EXTR_MAX_FEEDRATE", "EXTR_START_FEEDRATE"):
         for index in (0, 1):

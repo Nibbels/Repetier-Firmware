@@ -14,19 +14,19 @@ struct Settings {
 Settings readSettings(GCode& command) {
     Settings settings{{1500, 4500, -70, -83}, 20, 15, 2, 23.0f + Extruder::current->id};
     if (command.hasS() && command.hasP()) {
-        const int16_t s = abs(int16_t(command.S));
-        const int16_t p = abs(int16_t(command.P));
+        const int16_t s = RMath::absolute(int16_t(command.S));
+        const int16_t p = RMath::absolute(int16_t(command.P));
         const int16_t low = s < p ? s : p;
         const int16_t high = s > p ? s : p;
         settings.flow.minDigits = low < 500 ? 500 : low;
         settings.flow.maxDigits = high < settings.flow.minDigits ? settings.flow.minDigits : high;
     }
     if (command.hasE())
-        settings.extrusion = constrain(uint8_t(command.E), 10, 30);
+        settings.extrusion = RMath::clamp(uint8_t(command.E), 10, 30);
     if (command.hasF())
-        settings.speed = constrain(uint8_t(command.F), 5, 50);
+        settings.speed = RMath::clamp(uint8_t(command.F), 5, 50);
     if (command.hasI())
-        settings.lines = constrain(uint8_t(command.getI()), 1, 5);
+        settings.lines = RMath::clamp(uint8_t(command.getI()), 1, 5);
     if (command.hasY()) {
         const float maxY = Printer::xyMaxSteps(Y_AXIS) * Printer::mmPerStep(Y_AXIS) * 0.5f;
         settings.y = command.Y;

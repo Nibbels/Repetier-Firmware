@@ -41,7 +41,7 @@ static ScanAbort servicePressureMeasurement(PressureMeasurement& measurement, mi
         return ScanAbort::DmsUnavailable;
     }
     const int16_t digits = gauge.correctedDigits(sample);
-    if (scanning && (abs(static_cast<int32_t>(digits)) >= scanOverloadDigits ||
+    if (scanning && (RMath::absolute(static_cast<int32_t>(digits)) >= scanOverloadDigits ||
         (localReference && contactOverload(digits, *localReference)))) {
         measurement.readFailed();
         return ScanAbort::DmsOverload;
@@ -181,7 +181,7 @@ bool ScanPressure::service(millis_t now) {
             scanSession.requestAbort(ScanAbort::DmsUnavailable);
         } else if (status == StrainGauge::Availability::Ready) {
             const int16_t digits = gauge.correctedDigits(sample);
-            if (abs(static_cast<int32_t>(digits)) >= scanOverloadDigits)
+            if (RMath::absolute(static_cast<int32_t>(digits)) >= scanOverloadDigits)
                 scanSession.requestAbort(ScanAbort::DmsOverload);
             else
                 analysis_.drift.record(sample.startedAtMs, sample.readAtMs, sample.sequence, digits);
@@ -195,7 +195,7 @@ bool ScanPressure::service(millis_t now) {
         const auto& gauge = Printer::strainGauge;
         const auto status = gauge.latestForScan(now, sample);
         if (status == StrainGauge::Availability::Ready &&
-            abs(static_cast<int32_t>(gauge.correctedDigits(sample))) >= scanOverloadDigits) {
+            RMath::absolute(static_cast<int32_t>(gauge.correctedDigits(sample))) >= scanOverloadDigits) {
             scanSession.requestAbort(ScanAbort::DmsOverload);
         } else if (now - recoveryStartedAt_ >= 500) {
             scanSession.requestAbort(ScanAbort::DmsUnavailable);
@@ -342,7 +342,7 @@ ProbeProgress ScanProbe::measurePoint() {
         now - sample.readAtMs <= 20) {
         digits = gauge.correctedDigits(sample);
         minimum = maximum = digits;
-        if (abs(static_cast<int32_t>(digits)) >= scanOverloadDigits) {
+        if (RMath::absolute(static_cast<int32_t>(digits)) >= scanOverloadDigits) {
             scanSession.requestAbort(ScanAbort::DmsOverload);
             return ProbeProgress::Failed;
         }
@@ -453,9 +453,9 @@ __attribute__((noinline)) bool ScanProbe::admitRelease(long step) {
         travelLimit(ScanAbort::AboveStart);
         return false;
     }
-    const int retryAllowance = constrain(heatBedScanRetries - scanSession.retriesRemaining(), 0, 2);
+    const int retryAllowance = RMath::clamp(heatBedScanRetries - scanSession.retriesRemaining(), 0, 2);
     const long fastRetreatSteps = probeSettings().fastRetreatSteps;
-    if (lastProbeZ_ && abs(nextZ - lastProbeZ_) > fastRetreatSteps * (2 + retryAllowance)) {
+    if (lastProbeZ_ && RMath::absolute(nextZ - lastProbeZ_) > fastRetreatSteps * (2 + retryAllowance)) {
         travelLimit(ScanAbort::UnevenBed);
         return false;
     }
@@ -487,7 +487,7 @@ ProbeProgress ScanProbe::release(short digits) {
         step = RMath::max(1L, long(probeSettings().slowRetreatSteps));
         const long currentZ = Printer::zMotion.scanSteps();
         const long startHeight = static_cast<long>(Printer::stepsPerMm(Z_AXIS) * probeSettings().startLiftMm);
-        const int retryAllowance = constrain(heatBedScanRetries - scanSession.retriesRemaining(), 0, 2);
+        const int retryAllowance = RMath::clamp(heatBedScanRetries - scanSession.retriesRemaining(), 0, 2);
         const long fastRetreatSteps = probeSettings().fastRetreatSteps;
         long upper = RMath::min(RMath::min(startHeight, 32767L), releaseStartZ_ + fastRetreatSteps * 2);
         if (lastProbeZ_)
