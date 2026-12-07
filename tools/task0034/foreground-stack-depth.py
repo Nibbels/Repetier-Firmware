@@ -160,26 +160,6 @@ def terminal_reset_site(ins, pc, owner):
         return False
 
 
-def mesh_boot_progress_site(ins, pc, owner):
-    # LTO can inline the EEPROM-word loop into the slot reload method.
-    if not re.fullmatch(
-        r"\(anonymous namespace\)::WorkingBedMesh::"
-        r"(?:loadSector\(unsigned int, void \(\*\)\(\)\)|reload\(void \(\*\)\(\)\))"
-        r"(?: \[clone \.(?:lto_priv|constprop)\.\d+\])?", owner
-    ):
-        return False
-    guard = [ins.get(pc + offset, (0, "", "")) for offset in (-8, -6, -4, -2)]
-    if [(width, op) for width, op, _ in guard] != [(2, "cp"), (2, "cpc"), (2, "breq"), (2, "movw")]:
-        return False
-    args = [arg.split(";")[0].strip() for _, _, arg in guard]
-    pair = re.fullmatch(r"r30, r(\d+)", args[3])
-    if not pair:
-        return False
-    low = int(pair[1])
-    return args[:2] == [f"r{low}, r1", f"r{low+1}, r1"] and target(guard[2][2]) == pc + 2
-
-
-
 def short_sp_cleanup(ins, pc, reg):
     """AVR-GCC outgoing argument cleanup: SP snapshot, ADIW, atomic writeback."""
     if reg not in (24, 26, 30):
@@ -218,8 +198,6 @@ def inventory(z,board,canonical=False,trace=None,split_lcd_row_tail=False):
         i=bisect.bisect_right(label_addrs,pc)-1
         assert i>=0,(board,hex(pc),"missing physical label")
         return labels[label_addrs[i]]
-    # The bed-mesh loader's optional callback is the boot-eye lambda or null.
-    boot=next(a for a,n in labels.items() if n.startswith("setupForPrinting()::{lambda()#1}::_FUN"))
     main=next(a for a,n in labels.items() if n=="main")
     # Re-evaluate the weak Arduino serialEventRun guard in each image.
     # An unexpected reachable CALL 0 is still an error, not a reset exception.
@@ -323,11 +301,9 @@ def inventory(z,board,canonical=False,trace=None,split_lcd_row_tail=False):
                     # Charge it before CRT resets SP; no returning edge.
                     peak=max(peak,d+3)
                     continue
-                if op in ("icall", "eicall") and (
-                    name(root).startswith("loadCompensationMatrix(") or mesh_boot_progress_site(ins, pc, name(root))
-                ):
-                    t=boot
-                else:errors.add((name(root),hex(pc),"indirect",op));continue
+                # Format-10 EEPROM service and boot progress have direct
+                # targets. No mesh callback exception remains necessary.
+                errors.add((name(root),hex(pc),"indirect",op));continue
             elif op in ("call","rcall"):
                 t=target(arg)
                 if op=="rcall" and t==n:add((n,d+3,y,pair));continue

@@ -3,12 +3,6 @@
 
 static void reportMeshWriteFailure() { printBedMeshMessage(PSTR("EEPROM write failed")); }
 
-static bool meshIOReady() {
-    // No dispatch, scan recursion or second persistence transaction.
-    EEPROM::serviceMeshIO();
-    return !Printer::blockAll && !Printer::printJob.emergencyLocked();
-}
-
 static bool meshEditAllowed() {
     if (!requireNoScan())
         return false;
@@ -22,20 +16,20 @@ static bool meshEditAllowed() {
 
 namespace {
 struct ProfileIO {
-    void (*progress)();
+    bool bootEye;
     bool finish(bool ok) {
-        if (!ok || !meshIOReady()) return false;
-        if (progress) progress();
+        if (!ok || !EEPROM::serviceMeshIO()) return false;
+        if (bootEye) uid.serviceBootEye();
         GCodeInput::keepAlive(Processing);
         return true;
     }
     bool read(uint16_t address, uint8_t* bytes, uint8_t count) {
-        return meshIOReady() && finish(ExternalEeprom::readBlock(
-            I2C_ADDRESS_EXTERNAL_EEPROM, address, bytes, count, meshIOReady));
+        return EEPROM::serviceMeshIO() && finish(ExternalEeprom::readBlock(
+            I2C_ADDRESS_EXTERNAL_EEPROM, address, bytes, count, ExternalEeprom::Service::Mesh));
     }
     bool writePage(uint16_t address, const uint8_t* bytes, uint8_t count) {
-        return meshIOReady() && finish(ExternalEeprom::writePage(
-            I2C_ADDRESS_EXTERNAL_EEPROM, address, bytes, count, meshIOReady));
+        return EEPROM::serviceMeshIO() && finish(ExternalEeprom::writePage(
+            I2C_ADDRESS_EXTERNAL_EEPROM, address, bytes, count, ExternalEeprom::Service::Mesh));
     }
 };
 using ProfileStore = BedMeshProfile::Store<ProfileIO>;
@@ -66,8 +60,8 @@ bool WorkingBedMesh::publishProfile(const BedMeshProfile::Verified& profile, int
     return true;
 }
 
-bool WorkingBedMesh::loadSector(unsigned int base, void (*progress)()) {
-    ProfileIO io{progress};
+bool WorkingBedMesh::loadSector(unsigned int base, bool bootEye) {
+    ProfileIO io{bootEye};
     ProfileStore store(io);
     BedMeshProfile::Verified profile{};
     const uint8_t slot = uint8_t((base - BedMeshProfile::firstAddress) / BedMeshProfile::sectorSize);
@@ -90,7 +84,7 @@ bool WorkingBedMesh::saveSector(unsigned int base) {
     if (!BedMeshProfile::stepsToFine(referenceZSteps_, scale, header.offset.referenceFine)
         || !Printer::zOffset.canSetPersistentOffset(header.offset, 0, scale))
         return false;
-    ProfileIO io{nullptr};
+    ProfileIO io{false};
     ProfileStore store(io);
     BedMeshProfile::Verified saved{};
     // HBS is a new absolute measurement. It resets the manual offset.
@@ -102,7 +96,7 @@ bool WorkingBedMesh::saveScannedGrid() {
         return true;
     // The failed save may have invalidated the old image or selector.
     // Re-read the actual durable selection, never publish the scratch grid.
-    restoreAtStartup(nullptr);
+    restoreAtStartup(false);
     reportMeshWriteFailure();
     return false;
 }
@@ -116,7 +110,7 @@ bool WorkingBedMesh::saveProfileOffset(const BedMeshProfile::Offset& offset, int
         return false;
     const BedMeshProfile::Verified before{currentHeader(), payloadCrc_};
     BedMeshProfile::Verified saved{};
-    ProfileIO io{nullptr};
+    ProfileIO io{false};
     ProfileStore store(io);
     // Keep the old live target while the header is being programmed.
     // Restricted service can still run heaters, M112, CMP and DMS.
@@ -141,7 +135,7 @@ bool WorkingBedMesh::setManualOffset(int32_t micrometers) {
     offset.referenceFine = 0;
     const float scale = Printer::stepsPerMm(Z_AXIS);
     if (!Printer::zOffset.canSetPersistentOffset(offset, 0, scale)) return false;
-    ProfileIO io{nullptr};
+    ProfileIO io{false};
     ProfileStore store(io);
     BedMeshProfile::Verified saved{};
     if (!store.save({0, 0, 0, offset}, *this, saved)
@@ -177,7 +171,7 @@ bool WorkingBedMesh::foldManualOffset(uint8_t target) {
         || !Printer::zOffset.canSetPersistentOffset(next, sense, scale))
         return false;
     Printer::disableCMPnow(true);
-    if (!meshIOReady()) return false;
+    if (!EEPROM::serviceMeshIO()) return false;
     bool ok;
     if (target == slot_) {
         ok = saveProfileOffset(next, sense);
@@ -185,7 +179,7 @@ bool WorkingBedMesh::foldManualOffset(uint8_t target) {
         auto header = currentHeader();
         header.slot = target;
         header.offset = next;
-        ProfileIO io{nullptr};
+        ProfileIO io{false};
         ProfileStore store(io);
         BedMeshProfile::Verified saved{};
         // A copy never mutates the source slot. Selector is last.
@@ -231,8 +225,8 @@ bool WorkingBedMesh::selectSlot(char slot) {
         return false;
     if (slot_ == slot && profileReady()) return true;
     Printer::disableCMPnow(true);
-    if (!meshIOReady()) return false;
-    ProfileIO io{nullptr};
+    if (!EEPROM::serviceMeshIO()) return false;
+    ProfileIO io{false};
     ProfileStore store(io);
     BedMeshProfile::Verified profile{};
     auto status = readVerifiedProfile(store, uint8_t(slot), profile);
@@ -259,30 +253,30 @@ bool WorkingBedMesh::selectSlot(char slot) {
     return true; // an empty measured slot can receive a new HBS
 }
 
-bool WorkingBedMesh::reload(void (*progress)()) {
+bool WorkingBedMesh::reload() {
     Printer::disableCMPnow(true);
-    ProfileIO io{progress};
+    ProfileIO io{false};
     ProfileStore store(io);
     uint8_t selected;
     const auto status = store.readSelector(selected);
     if (status == ProfileResult::Ok && selected == slot_)
-        return loadSector(activeAddress(), progress);
+        return loadSector(activeAddress(), false);
     abandonProfile();
     if (status == ProfileResult::TransportFault)
         EEPROM::meshTransferFault();
     return false;
 }
 
-void WorkingBedMesh::restoreAtStartup(void (*progress)()) {
+void WorkingBedMesh::restoreAtStartup(bool bootEye) {
     abandonProfile();
     if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;
-    ProfileIO io{progress};
+    ProfileIO io{bootEye};
     ProfileStore store(io);
     uint8_t selected;
     const auto status = store.readSelector(selected);
     if (status == ProfileResult::Ok) {
         slot_ = selected;
-        loadSector(activeAddress(), progress);
+        loadSector(activeAddress(), bootEye);
     } else {
         // Never reinterpret a format-9 padded grid as measured geometry.
         // Leave the entire old EEPROM region untouched; require a scan or
@@ -295,8 +289,8 @@ void WorkingBedMesh::restoreAtStartup(void (*progress)()) {
     }
 }
 
-bool WorkingBedMesh::invalidateStoredMarkers(void (*progress)()) {
-    ProfileIO io{progress};
+bool WorkingBedMesh::invalidateStoredMarkers() {
+    ProfileIO io{false};
     ProfileStore store(io);
     // The internal geometry recovery alert remains durable until all
     // format-10 profiles, including flat, have been revoked.
@@ -305,7 +299,7 @@ bool WorkingBedMesh::invalidateStoredMarkers(void (*progress)()) {
     return true;
 }
 
-bool WorkingBedMesh::invalidateAllStored(void (*progress)()) {
+bool WorkingBedMesh::invalidateAllStored() {
     abandonProfile();
-    return invalidateStoredMarkers(progress);
+    return invalidateStoredMarkers();
 }

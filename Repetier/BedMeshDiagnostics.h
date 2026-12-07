@@ -41,7 +41,7 @@ bool WorkingBedMesh::reportSlot(uint8_t slot, bool millimeters) const {
 }
 
 bool WorkingBedMesh::printGrid(uint8_t slot, bool millimeters, bool stored) const {
-    ProfileIO io{nullptr};
+    ProfileIO io{false};
     ReportGrid report;
     BedMeshProfile::Verified profile{};
     if (stored) {
@@ -83,7 +83,7 @@ bool WorkingBedMesh::printGrid(uint8_t slot, bool millimeters, bool stored) cons
                 Com::printF(Com::tSemiColon, value);
         }
         Com::printFLN(PSTR(" "));
-        if (!meshIOReady()) return false;
+        if (!EEPROM::serviceMeshIO()) return false;
         GCodeInput::keepAlive(Processing);
     }
     Com::printF(PSTR("offset = "), report.reference);

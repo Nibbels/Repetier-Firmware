@@ -111,9 +111,9 @@ bool switchActiveHeatBed(char slot) { return workingMesh.selectSlot(slot); }
 
 namespace BedMesh {
 
-void restoreAtStartup(void (*progress)()) { workingMesh.restoreAtStartup(progress); }
+void restoreAtStartup(bool bootEye) { workingMesh.restoreAtStartup(bootEye); }
 void clearWorking() { workingMesh.clearWorking(); }
-bool invalidateAllStored(void (*progress)()) { return workingMesh.invalidateAllStored(progress); }
+bool invalidateAllStored() { return workingMesh.invalidateAllStored(); }
 bool reloadActive() { return workingMesh.reload(); }
 void beginScanGrid() { workingMesh.beginScanGrid(); }
 void recordScanColumn(uint8_t x, short positionMm) { workingMesh.recordScanColumn(x, positionMm); }

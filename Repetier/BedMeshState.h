@@ -80,10 +80,10 @@ public:
     bool setManualOffset(int32_t micrometers);
     bool adjustManualOffset(int16_t deltaMicrometers);
 
-    void restoreAtStartup(void (*progress)());
-    bool invalidateAllStored(void (*progress)());
+    void restoreAtStartup(bool bootEye);
+    bool invalidateAllStored();
     bool selectSlot(char slot);
-    bool reload(void (*progress)() = nullptr);
+    bool reload();
     bool saveScannedGrid();
 
 private:
@@ -101,7 +101,7 @@ private:
     }
     static unsigned int slotAddress(uint8_t slot) { return BedMeshProfile::slotAddress(slot); }
     unsigned int activeAddress() const { return slotAddress(activeSlot()); }
-    bool loadSector(unsigned int address, void (*progress)());
+    bool loadSector(unsigned int address, bool bootEye);
     bool saveSector(unsigned int address);
     bool printGrid(uint8_t slot, bool millimeters, bool stored) const;
     bool referenceFits(int32_t fine, int32_t& steps) const;
@@ -109,7 +109,7 @@ private:
     void abandonProfile();
     bool publishProfile(const BedMeshProfile::Verified& profile, int16_t sense);
     BedMeshProfile::Header currentHeader() const;
-    bool invalidateStoredMarkers(void (*progress)());
+    bool invalidateStoredMarkers();
     float coordinateSteps(uint8_t axis, uint8_t index, float stepsPerMm) const;
     bool validCoordinates(uint8_t lastX, uint8_t lastY) const;
     MeshSpan span(uint8_t axis, long position) const;
