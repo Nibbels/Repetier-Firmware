@@ -58,7 +58,6 @@ static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2,
 
 // Heated-bed factory limits, sensor type and PID integral/output PWM bounds.
 // The model files retain their individual PID gains and sensor offsets.
-#define HEATED_BED_MAX_TEMP 180
 #define HEATED_BED_SENSOR_TYPE 3
 #define HEATED_BED_PID_INTEGRAL_DRIVE_MAX 80
 #define HEATED_BED_PID_INTEGRAL_DRIVE_MIN 5

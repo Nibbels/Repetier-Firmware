@@ -18,7 +18,7 @@ public:
     // without narrowing either before validation.
     static constexpr bool validStoredTemperature(int32_t temperature, Heater heater) {
         return temperature == 0 || (heater == Heater::Bed
-            ? temperature >= UI_SET_MIN_HEATED_BED_TEMP && temperature <= storedBedMaximumC
+            ? temperature >= UI_SET_MIN_HEATED_BED_TEMP && temperature <= BedTemperatureLimit::MaximumStoredTargetC
             : temperature >= UI_SET_MIN_EXTRUDER_TEMP && temperature <= UI_SET_MAX_EXTRUDER_TEMP);
     }
 
@@ -38,18 +38,14 @@ public:
     bool adjust(Profile profile, Heater heater, int8_t increment);
 
 private:
-    static constexpr int16_t storedBedMaximumC =
-        UI_SET_MAX_HEATED_BED_TEMP < int16_t(BedTemperatureLimit::MaximumStoredTargetC)
-        ? UI_SET_MAX_HEATED_BED_TEMP : int16_t(BedTemperatureLimit::MaximumStoredTargetC);
-
     // All supported stored bed values are zero or validated nonnegative temperatures;
-    // readStored uses the absolute stored limit, adjust the configured/live limit.
+    // readStored uses the absolute stored limit, adjust the commissioned live limit.
     // Keep the public int16_t and EEPROM/protocol field widths unchanged.
     // Retain full-width storage for a custom configuration outside the
     // supported profiles' byte range instead of imposing a new limit.
 #if PREHEAT_A_BED_C >= 0 && PREHEAT_A_BED_C <= 255 && \
     PREHEAT_B_BED_C >= 0 && PREHEAT_B_BED_C <= 255 && \
-    UI_SET_MIN_HEATED_BED_TEMP >= 0 && UI_SET_MAX_HEATED_BED_TEMP <= 255
+    UI_SET_MIN_HEATED_BED_TEMP >= 0
     using BedStorage = uint8_t;
 #else
     using BedStorage = int16_t;
