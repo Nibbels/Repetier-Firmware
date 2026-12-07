@@ -8,7 +8,8 @@
 #define INLINE inline
 #define _BV(bit) (1U << (bit))
 constexpr uint8_t EXTRUDER_OCIE = 1, OCF0A = 1, otherTimer0Interrupts = 0x05;
-constexpr uint8_t EXT0_STEP_PIN = 0, EXT1_STEP_PIN = 1;
+#define EXT0_STEP_PIN 0
+#define EXT1_STEP_PIN 1
 uint8_t EXTRUDER_TIMSK = otherTimer0Interrupts, EXTRUDER_OCR = 0, TCNT0 = 0;
 struct Timer0Flags {
     uint8_t pending = 0;
