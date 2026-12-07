@@ -36,12 +36,20 @@ def main():
     case = replace_once(case,
         "    Printer::startLine.run(prime);\n    assert(!Printer::startLine.active()",
         "    contextCounterexamples();\n"
+        "    startPrimeObservation();\n"
         "    Printer::startLine.run(prime);\n"
         "    reportPrimeContext(skip, pauseMode);\n"
         "    assert(!Printer::startLine.active()")
     header = (root / "Repetier" / "ExtrusionOutput.h").read_text(encoding="utf-8")
     header = replace_once(header, "#include <stdint.h>",
-                          "#include <stdint.h>\nextern uint32_t task0043LeadChanges;")
+                          "#include <stdint.h>\nextern uint32_t task0043LeadChanges;"
+                          "\nextern int64_t task0043AddedSteps, task0043DiscardedSteps;")
+    header = replace_once(header, "    INLINE void addSteps(int16_t steps) {\n",
+                          "    INLINE void addSteps(int16_t steps) {\n"
+                          "        task0043AddedSteps += steps;\n")
+    header = replace_once(header, "        pendingSteps_ = 0;\n",
+                          "        task0043DiscardedSteps += pendingSteps_;\n"
+                          "        pendingSteps_ = 0;\n")
     header = replace_once(header, "        leadSteps_ = 0;\n",
                           "        if (leadSteps_) ++task0043LeadChanges;\n"
                           "        leadSteps_ = 0;\n")
