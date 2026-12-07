@@ -62,6 +62,7 @@ Die CI-Archive enthalten technische Nachweise (ELF, HEX, Map, Disassembly, Resso
 
 ## Dokumentation und Historie
 
+- [G-Code-Implementierungsübersicht](docs/gcodes.md) (Entwicklungsreferenz; vollständige Befehlsreferenz steht noch aus)
 - [Dokumentationsübersicht](docs/README.md)
 - [Entwicklungsplan](docs/development-roadmap.md) und [Taskkoordination](coordination/TASKS.md)
 - [Heizungssicherheit und Watchdog](docs/heater-safety.md)
@@ -71,6 +72,8 @@ Die CI-Archive enthalten technische Nachweise (ELF, HEX, Map, Disassembly, Resso
 
 Die [bisherige deutsche README](https://github.com/Nibbels/Repetier-Firmware/blob/4395454e328f780531624d73373a21aa2ff81b1f/README.de_DE.md) bewahrt die historischen Funktionsbeschreibungen, Mitwirkenden, Forenlinks und G-Code-Beispiele. Sie beschreiben frühere Firmwarestände und **dürfen nicht als Bedienungs- oder Upgrade-Anleitung für diesen Entwicklungsbranch verwendet werden**.
 
-Historische Community-Informationen: [Community-Mod-Wiki](http://www.rf1000.de/wiki/index.php/Kategorie:CommunityMod_Firmware), [Upstream-Repository](https://github.com/RF1000/Repetier-Firmware), [Historie von community_development](https://github.com/Nibbels/Repetier-Firmware/tree/community_development).
+Das frühere Community-Mod-Wiki ist nicht mehr verfügbar. Seine historische URL bleibt in der Git-Historie erhalten. Vor der ersten Firmwarefreigabe wird in diesem Repository eine vollständige, eigenständige und am finalen Quellstand überprüfte G-Code-Referenz einschließlich RF-spezifischer Befehle, Parameter und Einschränkungen benötigt.
+
+Historische Community-Quellen: [Upstream-Repository](https://github.com/RF1000/Repetier-Firmware), [Historie von community_development](https://github.com/Nibbels/Repetier-Firmware/tree/community_development).
 
 Diese Übersicht wird bei wichtigen Integrationsmeilensteinen aktualisiert. Detaillierte Prüfergebnisse und Einschränkungen bleiben in den Taskdokumentationen erhalten.

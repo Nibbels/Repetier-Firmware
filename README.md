@@ -63,6 +63,7 @@ CI archives contain technical evidence (ELF, HEX, map, disassembly, resource and
 ## Documentation and history
 
 - [Documentation index](docs/README.md)
+- [G-code implementation guide](docs/gcodes.md) (engineering reference; a complete command reference is still outstanding)
 - [Development roadmap](docs/development-roadmap.md) and [task coordination](coordination/TASKS.md)
 - [Heater safety and watchdog](docs/heater-safety.md)
 - [Motion timing](docs/motion-timing.md) and [first-layer control](docs/first-layer-control/README.md)
@@ -71,6 +72,8 @@ CI archives contain technical evidence (ELF, HEX, map, disassembly, resource and
 
 The [previous English README](https://github.com/Nibbels/Repetier-Firmware/blob/4395454e328f780531624d73373a21aa2ff81b1f/README.md) preserves the historical feature descriptions, contributor credits, forum links and G-code examples. They describe earlier firmware versions and **must not be treated as operating or upgrade instructions for this branch**.
 
-Historical community information: [Community Mod wiki](http://www.rf1000.de/wiki/index.php/Kategorie:CommunityMod_Firmware), [upstream repository](https://github.com/RF1000/Repetier-Firmware), [community_development history](https://github.com/Nibbels/Repetier-Firmware/tree/community_development).
+The former Community Mod wiki is no longer available. Its historical URL remains in Git history. Before the first release, complete a self-contained, source-verified G-code reference in this repository for the final supported firmware, including the RF-specific commands, parameters and restrictions.
+
+Historical community sources: [upstream repository](https://github.com/RF1000/Repetier-Firmware), [community_development history](https://github.com/Nibbels/Repetier-Firmware/tree/community_development).
 
 This overview will be updated at significant integration milestones. Detailed test results and limitations remain in the task records.
