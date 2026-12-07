@@ -1423,20 +1423,29 @@ def replay_joint_tx(mod,img,irq,transport):
     charge=MotionPathCharge(irq)
     interval=40 if img.board=='RF2000v2' else 36
     comments=b';xxxxxx\n'*12
+    # Preserve the original two bursts exactly. #2264 RF1000 exhausted RX
+    # before its first status transaction (start 1997825, end 2027520).
+    # Add a fixed complete-comment burst inside that observed interval.
+    # Every actual RX/overlap/transport assertion remains mandatory.
+    overlap_comments=b';xxxxxx\n'*2
+    overlap_start=1998000
     rows=[]
     for payload in (bytes((i*73+19)&255 for i in range(63)),b''):
         frames=[(100+i*640,100+i*640+616,value) for i,value in enumerate(comments[:16])]
         frames += [(1936000+i*640,1936000+i*640+616,value) for i,value in enumerate(comments[16:])]
+        frames += [(overlap_start+i*640,overlap_start+i*640+616,value)
+                   for i,value in enumerate(overlap_comments)]
         row=trial(mod,img,charge,((144,144,1,1310),)*3,5000,0,True,interval,False,
             rx=UsartRx(frames),rx_bounds=receiver_bounds(transport),
             peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
                 timer_read_order='early-before-clock',twi_options=dict(sensor=dict(ready_cycle=2080000))),
             foreground=True,dms=True,tx=UsartTx(initial_txc=True),tx_bounds=transmitter_bounds(transport),tx_payload=payload)
         row['txCase']='warm-ring-wrap' if payload else 'empty-enabled-control'
-        row['receiveSchedule']=dict(bursts=[dict(start=100,frames=16),dict(start=1936000,frames=80)],
-            framePeriod=640,completionAfterStart=616,frames=len(comments),
-            payloadHex=comments.hex(),analogSamplingValidated=False)
-        assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==96
+        row['receiveSchedule']=dict(bursts=[dict(start=100,frames=16),dict(start=1936000,frames=80),
+                                                dict(start=overlap_start,frames=len(overlap_comments))],
+            framePeriod=640,completionAfterStart=616,frames=len(comments)+len(overlap_comments),
+            payloadHex=(comments+overlap_comments).hex(),analogSamplingValidated=False)
+        assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==len(frames)==112
         assert row['actualRx']['fifo2Certificate']['sufficient']
         if payload:
             first,last=row['actualTx']['startedFrames'][0]['start'],row['actualTx']['completedFrames'][-1]['complete']

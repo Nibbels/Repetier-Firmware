@@ -96,6 +96,22 @@ public:
     uint8_t tunedSensorType;
     uint8_t tunedPowerLimit;
 
+    // Constant-initialized factory defaults: no startup work, no additional
+    // stored configuration. Runtime readings, targets, PID history and tune
+    // authorization all start cleared, independently of the factory gains.
+    constexpr TemperatureController(uint8_t channel, uint8_t sensor, uint16_t cutoffC,
+                                    uint8_t driveMax, uint8_t driveMin,
+                                    float pGain, float iGain, float dGain, uint8_t powerLimit)
+        : pwmIndex(channel), sensorType(sensor), heaterCutoffC(cutoffC),
+          currentTemperature(0), currentTemperatureC(0), targetTemperatureC(0),
+          lastTemperatureUpdate(0), tempIState(0),
+          pidDriveMax(driveMax), pidDriveMin(driveMin),
+          pidPGain(pGain), pidIGain(iGain), pidDGain(dGain), pidMax(powerLimit),
+          tempIStateLimitMax(0), tempIStateLimitMin(0), pidHistoryValid(false),
+          previousTemperature(0), filteredSlope(0), flags(0),
+          lastDecoupleTest(0), lastDecoupleTemp(0), paused(0),
+          tunedSensorType(0), tunedPowerLimit(0) {}
+
     static bool validPidGains(float p, float i, float d) {
         // Nonnegative IEEE binary32 values are ordered by their unsigned bit pattern.
         // P and I require positive gains. D also accepts either encoding of zero.
@@ -331,14 +347,12 @@ public:
     } // assertEnable
     static bool allHeatersCalibrated();
     static void manageTemperatures();
-    static bool hasActiveHotendTarget();
     static void disableAllExtruders();
     static bool selectExtruderById(uint8_t extruderId, bool waitThroughPause = false);
     static void applyCurrentSettings();
     static void initExtruder();
     static void initHeatedBed();
     static void setHeatedBedTemperature(float temperatureInCelsius);
-    static float getHeatedBedTemperature();
     static void setTemperatureForExtruder(float temperatureInCelsius, uint8_t extr);
     static void setTemperatureForAllExtruders(float temperatureInCelsius);
 }; // Extruder

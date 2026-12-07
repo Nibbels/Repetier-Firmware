@@ -14,7 +14,86 @@ code=r"""
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <cmath>
+#include <limits>
 using namespace ThermalEmergency;
+// Independent decimal oracle (standard host conversion). Check exact bytes,
+// not just the visible text: the terminator and every byte outside the
+// written prefix must retain their original contract.
+template<uint8_t C> struct NumericRow {
+    char left='L';
+    char out[C+1];
+    char right='R';
+    NumericRow(){std::memset(out,'#',sizeof(out));}
+    void check(const std::string& expected) const {
+        assert(left=='L' && right=='R');
+        assert(expected.size()<=C);
+        assert(std::memcmp(out,expected.data(),expected.size())==0);
+        assert(out[expected.size()]==0);
+        for(unsigned i=expected.size()+1;i<sizeof(out);++i)assert(out[i]=='#');
+    }
+};
+template<uint8_t C> void integerContract() {
+    unsigned cases=0;
+    for(uint32_t value=0;value<=UINT16_MAX;++value) {
+        const auto digits=std::to_string(value);
+        for(unsigned prefix=0;prefix<=C;++prefix) {
+            NumericRow<C> buffer;
+            PanelLine<C> line(buffer.out);
+            for(unsigned i=0;i<prefix;++i)line.character('p');
+            line.integer(uint16_t(value));
+            const std::string expected=(std::string(prefix,'p')+digits).substr(0,C);
+            buffer.check(expected);
+            // The row cursor must advance by the actual written length,
+            // including the full-line and partially clipped cases.
+            line.character(':');
+            buffer.check((expected+":").substr(0,C));
+            ++cases;
+        }
+    }
+    printf("Emergency LCD %u cols: %u exhaustive uint16_t/prefix cases PASS\n",unsigned(C),cases);
+}
+static std::string expectedTemperature(bool valid,float value) {
+    if(!valid || !std::isfinite(value) || value<-9999.f || value>9999.f)return "?";
+    // Deliberately round in binary32 as the original panel did, not in
+    // double or with a different tie policy. Negative zero has no sign.
+    const float rounded=std::fabs(value)+0.5f;
+    return std::string(value<0?"-":"")+std::to_string(uint32_t(std::floor(rounded)));
+}
+template<uint8_t C> void temperatureContract() {
+    unsigned cases=0;
+    auto compare=[&](bool valid,float value) {
+        const auto number=expectedTemperature(valid,value);
+        for(unsigned prefix=0;prefix<=C;++prefix) {
+            NumericRow<C> buffer;
+            PanelLine<C> line(buffer.out);
+            for(unsigned i=0;i<prefix;++i)line.character('p');
+            line.temperature(valid,value);
+            const auto expected=(std::string(prefix,'p')+number).substr(0,C);
+            buffer.check(expected);
+            line.character('/');
+            buffer.check((expected+"/").substr(0,C));
+            ++cases;
+        }
+    };
+    for(int half=-19998;half<=19998;++half) {
+        const float value=float(half)*0.5f;
+        compare(true,value);
+        compare(true,std::nextafter(value,-std::numeric_limits<float>::infinity()));
+        compare(true,std::nextafter(value,std::numeric_limits<float>::infinity()));
+    }
+    for(float value : {-0.f,0.f,-10000.f,10000.f,
+                       -std::numeric_limits<float>::infinity(),std::numeric_limits<float>::infinity(),
+                       std::numeric_limits<float>::quiet_NaN()}) {
+        compare(true,value);
+        compare(false,value);
+    }
+    assert(expectedTemperature(true,-0.f)=="0");
+    assert(expectedTemperature(true,-0.25f)=="-0");
+    assert(expectedTemperature(true,-9999.f)=="-9999");
+    assert(expectedTemperature(true,9999.f)=="9999");
+    printf("Emergency LCD %u cols: %u temperature/prefix cases PASS\n",unsigned(C),cases);
+}
 template<uint8_t C,uint8_t R,uint8_t N>
 std::string row(const Ledger<N>& l,uint8_t r,bool valid=true,float value=145) {
     char text[C+1];
@@ -178,7 +257,23 @@ void testFaultContract() {
     }
     std::puts("Thermal fault catalogue: 12 frozen mappings, all 256 enum/wire values, both LCD widths and non-identity encoder PASS");
 }
+template<uint8_t C,uint8_t N> void channelCauseContract() {
+    for(const auto& f:faultContract) {
+        for(uint8_t ch=0;ch<=N;++ch) {
+            Ledger<N> ledger;
+            assert(ledger.record(ch,f.cause,Evidence{}));
+            const std::string prefix=ch==N?"SYS:":ch==N-1?"BED:":ch==0?"E0:":"E1:";
+            const std::string expected=prefix+f.panel;
+            assert(expected.size()<=C);
+            assert((row<C,4>(ledger,1)==expected));
+            assert((row<C,4>(ledger,3)==(f.severity==Severity::FireWarning?"POWER OFF! CHECK":"CHECK SERIAL LOG")));
+        }
+    }
+}
 int main(){
+    integerContract<16>();integerContract<20>();
+    temperatureContract<16>();temperatureContract<20>();
+    channelCauseContract<16,2>();channelCauseContract<20,3>();channelCauseContract<20,2>();
     testFaultContract();
     test<16,4,2>();test<20,4,3>();test<20,4,2>();
     std::puts("Emergency LCD: primary severity, all 16x4/20x4 causes/channels, secondary serial evidence PASS");

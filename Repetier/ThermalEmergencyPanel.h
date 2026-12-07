@@ -1,5 +1,6 @@
 #pragma once
 #include "ThermalEmergency.h"
+#include "DecimalDigits.h"
 #ifdef __AVR__
 #include <avr/pgmspace.h>
 #define RF_PANEL_TEXT(s) PSTR(s)
@@ -32,9 +33,12 @@ public:
         }
     }
     void integer(uint16_t n){
-        char b[5];uint8_t i=0;
-        do{b[i++]=char('0'+n%10);n/=10;}while(n);
-        while(i)character(b[--i]);
+        if(used_==Cols)return;
+        // append retains leading digits on clipping, just like character().
+        // The LCD row has one additional byte for its terminator.
+        const char* next=DecimalDigits::append(out_+used_,out_+Cols,n);
+        used_=next?uint8_t(next-out_):Cols;
+        out_[used_]=0;
     }
     void temperature(bool valid,float value){
         if(!valid||!(value>=-9999.f&&value<=9999.f)){character('?');return;}

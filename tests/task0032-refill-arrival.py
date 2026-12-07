@@ -95,11 +95,14 @@ UNIT = 1 << 23
 # Printer::setup uses identical fixed heater/fan GPIO values with canonical names.
 # Driver boot entry rename changes only setup; no arrival/queue semantics.
 # flag8_t is exactly uint8_t; no queue-field or arrival semantics change.
+# CU-023 changes only the stop-admission call in Printer.cpp: beginStop() replaces
+# beginStop(HAL::timeInMilliseconds()); ordinary queue/refill semantics unchanged.
+# Exact source delta reviewed against 189523e1 and fb1a911a; linked costs remain open.
 # Retire the unused Q18 field with identical admitted integer domain;
 # recompute linked timing for the changed slot layout.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '7fd4b392ba7934855e256beb08fde8e9ac1ec9de7c5a708b4e3fb84607514f29',
+    'Repetier/Printer.cpp': '8e23ed3f1f882fa54ef13c1d053c4b9778c65f070ad3d62ad80ba8648c82a783',
     'Repetier/ZMotion.cpp': '2e630410d87742846ac2093dc389facd336e4f0617b36ba649942032d1cd928e',
     'Repetier/Motion.h': 'fff508e667ef23a69ee94745258d36b865b893e4a4c0d4779eb0b30f079a0627',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',

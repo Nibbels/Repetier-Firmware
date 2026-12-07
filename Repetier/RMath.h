@@ -54,10 +54,6 @@ namespace RMath {
         return a;
     } // max
 
-    inline long sqr(long a) {
-        return a * a;
-    } // sqr
-
     inline float sqr(float a) {
         return a * a;
     } // sqr

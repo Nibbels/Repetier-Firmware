@@ -35,6 +35,7 @@ static unsigned disabledAxisMask;
 static const char ui_text_heat_bed_scan[]="HBS";
 namespace Com {
 const char tscanHeatBed[]="HBS";
+void printErrorFLN(const char*){assert(false && "valid dwell rejected");}
 template<class... Args>void printFLN(Args...){assert(!locked);}
 template<class... Args>void printF(Args...){assert(!locked);}
 }
@@ -113,7 +114,7 @@ struct ZOffsetScan{
     void discard(){assert(!locked);++discards;}
 };
 struct GCode{
-    uint32_t P=10000,S=10;
+    int32_t P=10000,S=10;
     bool hasP(){return true;}
     bool hasS(){return true;}
     bool hasX(){return true;}

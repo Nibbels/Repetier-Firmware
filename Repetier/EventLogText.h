@@ -61,15 +61,15 @@ template<class Line> void scanLine(Line& line,const EntryView& v,uint8_t row){
     switch(row){
     case 0:
         line.text(EVENT_LOG_TEXT("LOG #"));line.number(v.sequence());
-        if(v.context(0)==uint8_t(ScanContext::HeatBed))
+        if(v.context(Format::ScanOperation)==uint8_t(ScanContext::HeatBed))
             line.text(EVENT_LOG_TEXT(" HBS"));
-        else if(v.context(0)==uint8_t(ScanContext::ZOffset))
+        else if(v.context(Format::ScanOperation)==uint8_t(ScanContext::ZOffset))
             line.text(EVENT_LOG_TEXT(" ZOS"));
         else line.text(EVENT_LOG_TEXT(" SCAN"));
         line.text(EVENT_LOG_TEXT(" CODE:"));line.number(v.reason());break;
     case 1:scanReasonText(line,v.reason());break;
     case 2:
-        line.text(EVENT_LOG_TEXT("uptime_ms:"));optionalNumber(line,v,256,v.uptime());break;
+        line.text(EVENT_LOG_TEXT("uptime_ms:"));optionalNumber(line,v,Format::UptimeValid,v.uptime());break;
     }
 }
 inline uint8_t rows(const EntryView& v){return scanEntry(v)?3:v.reason()==sharedThermalFaultReason?2:v.reason()<=11?6:1;}
@@ -81,26 +81,26 @@ template<class Line,class Cause> void entryLine(Line& line,const EntryView& v,ui
         line.character(' ');channelText(line,v.channel());line.character(' ');
         reasonText<Line,Cause>(line,v.reason());
         if(v.reason()==sharedThermalFaultReason) {
-            line.character(' ');line.text(ThermalEmergency::channelNames(v.valid()>>12));
+            line.character(' ');line.text(ThermalEmergency::channelNames(v.valid()>>Format::ContributorShift));
         }
         break;
     case 1:
-        line.text(EVENT_LOG_TEXT("uptime_ms:"));optionalNumber(line,v,256,v.uptime());
-        line.text(EVENT_LOG_TEXT(" window_ms:"));optionalNumber(line,v,512,v.window());break;
+        line.text(EVENT_LOG_TEXT("uptime_ms:"));optionalNumber(line,v,Format::UptimeValid,v.uptime());
+        line.text(EVENT_LOG_TEXT(" window_ms:"));optionalNumber(line,v,Format::WindowValid,v.window());break;
     case 2:
-        line.text(EVENT_LOG_TEXT("measured_C:"));optionalTemp(line,v,1,0);
-        line.text(EVENT_LOG_TEXT(" target_C:"));optionalTemp(line,v,2,1);break;
+        line.text(EVENT_LOG_TEXT("measured_C:"));optionalTemp(line,v,Format::MeasuredValid,Format::Measured);
+        line.text(EVENT_LOG_TEXT(" target_C:"));optionalTemp(line,v,Format::TargetValid,Format::Target);break;
     case 3:
-        line.text(EVENT_LOG_TEXT("delta_C:"));optionalTemp(line,v,4,2);
-        line.text(EVENT_LOG_TEXT(" threshold:"));optionalTemp(line,v,8,3);break;
+        line.text(EVENT_LOG_TEXT("delta_C:"));optionalTemp(line,v,Format::DeltaValid,Format::Delta);
+        line.text(EVENT_LOG_TEXT(" threshold:"));optionalTemp(line,v,Format::ThresholdValid,Format::Threshold);break;
     case 4:
-        line.text(EVENT_LOG_TEXT("raw_ADC:"));optionalNumber(line,v,16,v.raw());
-        line.text(EVENT_LOG_TEXT(" req_PWM:"));optionalNumber(line,v,32,v.context(0));
-        line.text(EVENT_LOG_TEXT(" admitted_PWM:"));optionalNumber(line,v,64,v.context(1));break;
+        line.text(EVENT_LOG_TEXT("raw_ADC:"));optionalNumber(line,v,Format::RawValid,v.raw());
+        line.text(EVENT_LOG_TEXT(" req_PWM:"));optionalNumber(line,v,Format::RequestedValid,v.context(Format::Requested));
+        line.text(EVENT_LOG_TEXT(" admitted_PWM:"));optionalNumber(line,v,Format::AdmittedValid,v.context(Format::Admitted));break;
     case 5:
-        line.text(EVENT_LOG_TEXT("sensor_type:"));optionalNumber(line,v,1024,v.context(2));
-        line.text(EVENT_LOG_TEXT(" power_limit:"));optionalNumber(line,v,2048,v.context(3));
-        line.text(EVENT_LOG_TEXT(" profile:"));optionalNumber(line,v,128,v.context(4));break;
+        line.text(EVENT_LOG_TEXT("sensor_type:"));optionalNumber(line,v,Format::SensorTypeValid,v.context(Format::SensorType));
+        line.text(EVENT_LOG_TEXT(" power_limit:"));optionalNumber(line,v,Format::PowerLimitValid,v.context(Format::PowerLimit));
+        line.text(EVENT_LOG_TEXT(" profile:"));optionalNumber(line,v,Format::ProfileValid,v.context(Format::Profile));break;
     }
 }
 // Construct on an existing nonblocking USB sink; retain only the row

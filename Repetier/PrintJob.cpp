@@ -14,7 +14,7 @@ void PrintJob::service(uint32_t now) {
     case Phase::Draining:
         // Drain incoming bytes while the command parser rejects new work.
         GCodeInput::readFromSerial();
-        if (static_cast<int32_t>(now - phaseSince_) <= 2000)
+        if (static_cast<int32_t>(now - phaseSince_) <= drainDelayMs)
             return;
         if (PrintLine::hasLines() || PrintLine::directMoveActive()) {
             phaseSince_ = now;
@@ -44,7 +44,7 @@ void PrintJob::servicePendingOutput(uint32_t now) {
     {
         InterruptProtectedBlock lock;
         if (Printer::blockAll || emergencyLocked() || phase_ != Phase::WaitingToOutput ||
-            static_cast<int32_t>(now - phaseSince_) <= 1000)
+            static_cast<int32_t>(now - phaseSince_) <= outputDelayMs)
             return;
         Printer::extrusionOutput.allow(ExtrusionOutput::Inhibit::PrintStop);
         phase_ = Phase::Idle;

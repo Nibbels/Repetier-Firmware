@@ -42,14 +42,14 @@ int main(){
     for(uint32_t start:{0u,0xfffffff0u}){
         PrintJob j;
         if(phase>=1)j.admitPrintMotion();
-        if(phase>=2)assert(j.beginStop(start));
+        if(phase>=2)assert(j.beginStop());
         if(phase>=3)assert(j.finishStop(start));
         if(phase==4)j.service(start+2001);
         assert(j.beginThermalEmergency());
         effects=0;
         for(unsigned n=0;n<100;++n){
             assert(j.emergencyLocked()&&j.commandsBlocked()&&!j.isPrinting());
-            assert(!j.beginThermalEmergency()&&!j.beginStop(start+n));
+            assert(!j.beginThermalEmergency()&&!j.beginStop());
             j.admitPrintMotion();j.finishPrintMotion();
             j.service(start+n*1000);
             j.servicePendingOutput(start+n*1000);
@@ -61,7 +61,7 @@ int main(){
     // outputObject, even when the previous job is already waiting.
     PrintJob mechanical;
     mechanical.admitPrintMotion();
-    assert(mechanical.beginStop(0));
+    assert(mechanical.beginStop());
     assert(mechanical.finishStop(0));
     mechanical.service(2001);
     Printer::blockAll=true;
