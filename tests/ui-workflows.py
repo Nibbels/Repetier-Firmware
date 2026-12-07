@@ -271,7 +271,7 @@ void storeDword(unsigned p, int32_t v) {
 }
 enum { Processing };
 namespace Commands { void checkForPeriodicalActions(int) {} void printCurrentPosition() {} void setFanSpeed(uint8_t v){HAL::fanSpeed=v;} }
-template<class T, class L, class H> T constrain(T v, L low, H high) { return v < low ? low : v > high ? high : v; }
+#include "RMathBounds.h"
 bool panelExcluded();
 namespace PrintLine {
 bool queued=false, direct=false;

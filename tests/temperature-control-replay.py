@@ -55,7 +55,7 @@ struct UsbSerial {
 using millis_t = uint32_t;
 #define PROGMEM
 #define TEMP_INT_TO_FLOAT(t) ((float)(t) / (float)(1 << CELSIUS_EXTRA_BITS))
-#define constrain(x,a,b) ((x)<(a)?(a):((x)>(b)?(b):(x)))
+#include "RMathBounds.h"
 #define LOW 0
 #define HIGH 1
 #define LED_PIN -1

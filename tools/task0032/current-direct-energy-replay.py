@@ -32,6 +32,11 @@ def main():
     base = base.replace('#include "motion.h"', f'#include "{motion_file.with_suffix(".h").name}"')
     base=base[:base.index('unsigned runStop(')]
     base='#include "MotionNumericDomain.h"\n'+base
+    # The current extracted production source uses the real typed bounds.
+    # Historical snapshots may still use the old macros.
+    if any(token in source for source in (z, e, m)
+           for token in ("RMath::absolute(", "RMath::clamp(")):
+        base='#include "RMathBounds.h"\n'+base
     if "uint32_t rise;" in (candidate/'PreparedDirectProfile.h').read_text():
         base='#define RFX_PANEL_JOG_PROFILE 1\n'+base
     if "ExactQueuedPeriod::" in e:

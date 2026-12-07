@@ -51,7 +51,7 @@ void reportTemperature(GCode* com) {
 }
 
 void startPartFan(GCode* com) {
-    Commands::setFanSpeed(com->hasS() ? (uint8_t)constrain(com->S, 0, 255) : (uint8_t)255);
+    Commands::setFanSpeed(com->hasS() ? (uint8_t)RMath::clamp(com->S, 0, 255) : (uint8_t)255);
 }
 
 void stopPartFan() {

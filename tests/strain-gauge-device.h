@@ -4,7 +4,7 @@
 #include "StrainGauge.h"
 
 #define I2C_ADDRESS_STRAIN_GAUGE 0x49
-#define constrain(value, low, high) ((value) < (low) ? (low) : (value) > (high) ? (high) : (value))
+#include "RMathBounds.h"
 struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };
 
 namespace {

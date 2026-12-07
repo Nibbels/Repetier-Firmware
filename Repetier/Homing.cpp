@@ -118,7 +118,7 @@ __attribute__((noinline)) void Printer::homeXYAxis(uint8_t axis) {
         toolClearance = RMath::max(toolClearance,
             extruder[tool].offsetMM.steps(axis));
 #endif
-    const int32_t seek = -2 * abs(maxSoftEndstopSteps_[axis] + 2 * toolClearance);
+    const int32_t seek = -2 * RMath::absolute(maxSoftEndstopSteps_[axis] + 2 * toolClearance);
     const float speed = homingFeedrate_[axis];
     const float backoff = x ? ENDSTOP_X_BACK_MOVE : ENDSTOP_Y_BACK_MOVE;
     const float retestSpeed = speed / (x ? ENDSTOP_X_RETEST_REDUCTION_FACTOR : ENDSTOP_Y_RETEST_REDUCTION_FACTOR);

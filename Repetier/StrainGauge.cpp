@@ -1,5 +1,6 @@
 #include "HAL.h"
 #include "StrainGauge.h"
+#include "RMathBounds.h"
 
 namespace {
 constexpr uint8_t singleShot16BitGain1 = 0x1c;
@@ -21,7 +22,7 @@ void StrainGauge::begin(uint32_t now) {
 }
 
 void StrainGauge::setSampleRateHz(uint8_t hz) {
-    hz = constrain(hz, 1, 8);
+    hz = RMath::clamp(hz, 1, 8);
     const uint16_t interval = (1000U + hz - 1) / hz;
     InterruptProtectedBlock lock;
     sampleIntervalMs_ = interval;
