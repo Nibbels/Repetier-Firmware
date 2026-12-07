@@ -22,8 +22,7 @@
 namespace {
 using millis_t = uint32_t;
 enum { COMPENSATION_MESH_MAX_X = 10, COMPENSATION_MESH_MAX_Y = 10 };
-template<class T>
-T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, minimum), maximum); }
+#include "RMathBounds.h"
 
 int heatBedScanXStartMm = 15; // The settings replay also exercises a grid starting at X=0.
 constexpr int heatBedScanYStartMm = 30, heatBedScanXEndMm = 5, heatBedScanYEndMm = 5;

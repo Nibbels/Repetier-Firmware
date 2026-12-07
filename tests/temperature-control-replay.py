@@ -55,13 +55,13 @@ struct UsbSerial {
 using millis_t = uint32_t;
 #define PROGMEM
 #define TEMP_INT_TO_FLOAT(t) ((float)(t) / (float)(1 << CELSIUS_EXTRA_BITS))
-#define constrain(x,a,b) ((x)<(a)?(a):((x)>(b)?(b):(x)))
+#include "RMathBounds.h"
 #define LOW 0
 #define HIGH 1
 #define LED_PIN -1
-#define EXT0_HEATER_PIN 0
-#define EXT1_HEATER_PIN 1
-#define HEATED_BED_HEATER_PIN NUM_EXTRUDER
+#define X4_PIN 0
+#define X8_PIN 1
+#define X10_PIN NUM_EXTRUDER
 #define EXT0_EXTRUDER_COOLER_PIN 6
 #ifndef EXT1_EXTRUDER_COOLER_PIN
 #define EXT1_EXTRUDER_COOLER_PIN 7

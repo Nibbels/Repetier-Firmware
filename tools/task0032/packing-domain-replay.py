@@ -19,6 +19,7 @@ panel=(source/'UiSettings.cpp').read_text()
 m221=commands[commands.index('void Commands::changeFlowrateMultiply('):commands.index('} // changeFlowrateMultiply')+1]
 m221_host=motion[motion.index('void setFlowMultiplier('):motion.index('void configureAdvance(')]
 m221_panel=panel[panel.index('    case UI_ACTION_FLOWRATE_MULTIPLY:'):panel.index('    case UI_ACTION_STEPPER_INACTIVE:')]
+panel_increment,=re.findall(r'^#define INCREMENT_MIN_MAX\(.*$',panel,re.M)
 assert 'legacyPackingIntervalTicks' not in header+e
 assert 'const fast8_t max_loops = 1;' in e
 assert 'packingInterval_' not in header+e and 'setPackingInterval' not in header+e
@@ -29,6 +30,7 @@ harness=r'''
 #include <initializer_list>
 #include <cmath>
 #include <algorithm>
+#include "RMathBounds.h"
 struct InterruptProtectedBlock { InterruptProtectedBlock(){} ~InterruptProtectedBlock(){} };
 #define private public
 #include "StepExecutor.h"
@@ -45,7 +47,8 @@ struct Com {
     static void printFLN(int,int value){reported=value;}
 };
 int Com::reported=0;
-#define constrain(v,lo,hi) ((v)<(lo)?(lo):((v)>(hi)?(hi):(v)))
+// Independent reference to the old, defined-domain macro expression.
+#define legacyConstrain(v,lo,hi) ((v)<(lo)?(lo):((v)>(hi)?(hi):(v)))
 struct GCode {
     bool present;
     int32_t S;
@@ -54,7 +57,7 @@ struct GCode {
 struct Commands {static void changeFlowrateMultiply(int32_t);};
 ''' + m221 + m221_host + r'''
 enum { UI_ACTION_FLOWRATE_MULTIPLY };
-#define INCREMENT_MIN_MAX(v,step,lo,hi) v=constrain(v+increment*step,lo,hi)
+''' + panel_increment + r'''
 static void panelEdit(int increment) {
     switch(UI_ACTION_FLOWRATE_MULTIPLY) {
 ''' + m221_panel + r'''
@@ -64,7 +67,7 @@ static void checkM221(){
     for(int32_t requested:{INT32_MIN,-1000,0,1,32,33,34,100,294,299,300,301,65536,INT32_MAX}){
         GCode com{true,requested};
         setFlowMultiplier(&com);
-        const int expected=constrain(requested,33,300);
+        const int expected=legacyConstrain(requested,33,300);
         assert(Com::reported==expected && Printer::flowMultiplier()==expected/100.0f);
     }
     GCode reset{false,0};setFlowMultiplier(&reset);

@@ -12,9 +12,7 @@ namespace EepromZones {
 // an unmodeled connector assignment needs an explicit profile review.
 constexpr uint16_t configuredProfile() {
     return (uint16_t(MOTHERBOARD)<<8) | (uint16_t(NUM_EXTRUDER)<<4)
-#ifdef X44_PIN
-        | (HOTEND_COOLER_USES_PIN(X44_PIN) ? 1 : 0)
-#endif
+        | ((X44_PIN >= 0 && HOTEND_COOLER_USES_PIN(X44_PIN)) ? 1 : 0)
         ;
 }
 
@@ -236,8 +234,8 @@ public:
         case Lighting: {
             w.u8(Field::F_RF_CASE_LIGHT_MODE,CASE_LIGHTS_DEFAULT_ON);
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-            w.u8(Field::F_RF_FET1_MODE,HOTEND_COOLER_USES_PIN(FET1)?0:FET1_DEFAULT_ON);
-            w.u8(Field::F_RF_FET2_MODE,HOTEND_COOLER_USES_PIN(FET2)?0:FET2_DEFAULT_ON);
+            w.u8(Field::F_RF_FET1_MODE,HOTEND_COOLER_USES_PIN(X42_PIN)?0:FET1_DEFAULT_ON);
+            w.u8(Field::F_RF_FET2_MODE,HOTEND_COOLER_USES_PIN(X44_PIN)?0:FET2_DEFAULT_ON);
             w.u8(Field::F_RF_FET3_MODE,FET3_IS_ACCESSORY?FET3_DEFAULT_ON:0);
 #else
             w.u8(Field::F_RF_FET1_MODE,0);w.u8(Field::F_RF_FET2_MODE,0);w.u8(Field::F_RF_FET3_MODE,0);

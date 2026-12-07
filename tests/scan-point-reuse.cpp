@@ -17,7 +17,7 @@ template<typename... T> void printF(T...) {}
 template<typename... T> void printFLN(T...) {}
 }
 namespace RMath { using std::max; using std::min; }
-#define constrain(x,a,b) std::max(int(a),std::min(int(b),int(x)))
+#include "RMathBounds.h"
 namespace HAL {
 uint32_t now = UINT32_MAX - 200;
 uint32_t timeInMilliseconds() { return now; }

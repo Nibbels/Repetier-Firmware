@@ -69,7 +69,7 @@ MachineInactivity Printer::inactivity(STEPPER_INACTIVE_TIME * 1000UL, MAX_INACTI
 IdleStatus Printer::idleStatus;
 PrintLayers Printer::layers{ZAXIS_STEPS_PER_MM};
 DigitCompensation Printer::digitCompensation{
-    short(abs(EMERGENCY_PAUSE_DIGITS_MAX) * 0.7), short(abs(EMERGENCY_PAUSE_DIGITS_MAX))
+    short(RMath::absolute(EMERGENCY_PAUSE_DIGITS_MAX) * 0.7), short(RMath::absolute(EMERGENCY_PAUSE_DIGITS_MAX))
 };
 PressureProtection Printer::pressureProtection;
 StrainGauge Printer::strainGauge;
@@ -579,22 +579,22 @@ void Printer::setup() {
 #endif // Z_MAX_PIN>-1
 #endif // RF2000 / RF2000v2
 
-    SET_OUTPUT(FAN_PIN);
-    WRITE(FAN_PIN, LOW);
+    SET_OUTPUT(X24_PIN);
+    WRITE(X24_PIN, LOW);
 
 #if FAN_BOARD_PIN > -1
     SET_OUTPUT(FAN_BOARD_PIN);
     WRITE(FAN_BOARD_PIN, LOW);
 #endif // FAN_BOARD_PIN>-1
 
-#if EXT0_HEATER_PIN > -1
-    SET_OUTPUT(EXT0_HEATER_PIN);
-    WRITE(EXT0_HEATER_PIN, LOW);
+#if X4_PIN > -1
+    SET_OUTPUT(X4_PIN);
+    WRITE(X4_PIN, LOW);
 #endif // EXT0_HEATER_PIN>-1
 
-#if defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN > -1 && NUM_EXTRUDER > 1
-    SET_OUTPUT(EXT1_HEATER_PIN);
-    WRITE(EXT1_HEATER_PIN, LOW);
+#if defined(X8_PIN) && X8_PIN > -1 && NUM_EXTRUDER > 1
+    SET_OUTPUT(X8_PIN);
+    WRITE(X8_PIN, LOW);
 #endif // defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN>-1 && NUM_EXTRUDER>1
 
     HotendCoolers::initialize();
@@ -630,8 +630,8 @@ void Printer::setup() {
     HAL::showStartReason();
     Extruder::initExtruder();
 
-    SET_OUTPUT(HEATED_BED_HEATER_PIN);
-    WRITE(HEATED_BED_HEATER_PIN, LOW);
+    SET_OUTPUT(X10_PIN);
+    WRITE(X10_PIN, LOW);
     Extruder::initHeatedBed();
 
     HAL::analogStart();
@@ -643,7 +643,7 @@ void Printer::setup() {
     EEPROM::init();
 
     AccessoryOutputs::initializeBoardOutputs();
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
     CaseFan::initialize();
 #endif
     AccessoryOutputs::initializeCaseLight();

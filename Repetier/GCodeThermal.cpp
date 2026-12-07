@@ -51,7 +51,7 @@ void reportTemperature(GCode* com) {
 }
 
 void startPartFan(GCode* com) {
-    Commands::setFanSpeed(com->hasS() ? (uint8_t)constrain(com->S, 0, 255) : (uint8_t)255);
+    Commands::setFanSpeed(com->hasS() ? (uint8_t)RMath::clamp(com->S, 0, 255) : (uint8_t)255);
 }
 
 void stopPartFan() {
@@ -152,7 +152,7 @@ void setCaseLight(GCode* com) {
     Com::printFLN(PSTR("M355: light "),int(on));
 }
 
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
 void turnOnCaseFan() {
     CaseFan::turnOn();
 }
@@ -185,14 +185,14 @@ static __attribute__((noinline)) void setFetAndReport(AccessoryOutputs::Output o
 
 void setAccessoryFet(GCode* pCommand) {
     if (pCommand->hasP()) {
-        if ((pCommand->P == 1 && FET1 > -1 && HOTEND_COOLER_USES_PIN(FET1))
-            || (pCommand->P == 2 && FET2 > -1 && HOTEND_COOLER_USES_PIN(FET2))
-            || (pCommand->P == 3 && FET3 > -1 && HOTEND_COOLER_USES_PIN(FET3))) {
+        if ((pCommand->P == 1 && X42_PIN > -1 && HOTEND_COOLER_USES_PIN(X42_PIN))
+            || (pCommand->P == 2 && X44_PIN > -1 && HOTEND_COOLER_USES_PIN(X44_PIN))
+            || (pCommand->P == 3 && X45_PIN > -1 && HOTEND_COOLER_USES_PIN(X45_PIN))) {
             Com::printErrorFLN(PSTR("M3300: output used by hotend cooler"));
             return;
         }
         switch (pCommand->P) {
-#if FET1 > -1 && !HOTEND_COOLER_USES_PIN(FET1)
+#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
         case 1: {
             if (pCommand->hasS()) {
                 setFetAndReport(AccessoryOutputs::Output::Fet1, 1, pCommand->S != 0, PSTR("24V X42 FET1"));
@@ -200,7 +200,7 @@ void setAccessoryFet(GCode* pCommand) {
             break;
         }
 #endif // FET1 accessory output
-#if FET2 > -1 && !HOTEND_COOLER_USES_PIN(FET2)
+#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
         case 2: {
             if (pCommand->hasS()) {
                 setFetAndReport(AccessoryOutputs::Output::Fet2, 2, pCommand->S != 0, PSTR("24V X44 FET2"));
@@ -208,7 +208,7 @@ void setAccessoryFet(GCode* pCommand) {
             break;
         }
 #endif // FET2 accessory output
-#if FET3 >= 0 && !HOTEND_COOLER_USES_PIN(FET3)
+#if X45_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X45_PIN)
         case 3: {
             if (pCommand->hasS()) {
                 const bool on = pCommand->S != 0;

@@ -15,7 +15,7 @@ unsigned writes[100]{};
 #define LOW false
 #define WRITE(pin,val) do {level[pin]=bool(val);++writes[pin];} while(0)
 #define SET_OUTPUT(pin) do {output[pin]=true;} while(0)
-#ifdef RGB_LIGHT_R_PIN
+#ifdef X43_R_PIN
 enum { COM4A1=7, COM4B1=5, COM4C1=3, WGM41=1, WGM42=3, WGM43=4, CS41=1, PH3=3, PH4=4, PH5=5, PH6=6 };
 bool irq=true;
 struct InterruptProtectedBlock {
@@ -40,14 +40,14 @@ checks=r'''
 using namespace Lighting;
 static void check(Color c) {
     set(c);
-#if HOTEND_COOLER_USES_PIN(CASE_LIGHT_PIN)
-    assert(!writes[CASE_LIGHT_PIN] && !output[CASE_LIGHT_PIN]);
-#elif defined(RGB_LIGHT_R_PIN)
-    assert(level[CASE_LIGHT_PIN]==bool(c.r && c.r==c.g && c.g==c.b));
+#if HOTEND_COOLER_USES_PIN(X19_PIN)
+    assert(!writes[X19_PIN] && !output[X19_PIN]);
+#elif defined(X43_R_PIN)
+    assert(level[X19_PIN]==bool(c.r && c.r==c.g && c.g==c.b));
 #else
-    assert(level[CASE_LIGHT_PIN]==bool(c.r||c.g||c.b));
+    assert(level[X19_PIN]==bool(c.r||c.g||c.b));
 #endif
-#ifdef RGB_LIGHT_R_PIN
+#ifdef X43_R_PIN
     const uint8_t channels[]={c.r,c.g,c.b};
     const uint8_t pins[]={PH3,PH4,PH5};
     const uint8_t bits[]={COM4A1,COM4B1,COM4C1};
@@ -64,36 +64,36 @@ static void check(Color c) {
 }
 int main() {
     initialize();
-#ifdef RGB_LIGHT_R_PIN
+#ifdef X43_R_PIN
     assert(available());
 #else
-    assert(available()==!HOTEND_COOLER_USES_PIN(CASE_LIGHT_PIN));
+    assert(available()==!HOTEND_COOLER_USES_PIN(X19_PIN));
 #endif
     check(Black);check(White);check(Red);
     for(unsigned i=0;i<256;++i)check({uint8_t(i),uint8_t(255-i),uint8_t(i^0x55)});
     for(uint32_t now:{0u,511u,512u,1023u,1024u,0xffffffffu,0u}) {
         serviceAlarm(now);
-#ifdef RGB_LIGHT_R_PIN
+#ifdef X43_R_PIN
         assert(bool(PORTH.bits&(1<<PH3))==bool(now&512u));
         assert(!(PORTH.bits&((1<<PH4)|(1<<PH5))) && (PORTH.bits&0xC7)==0xC7);
-#elif !HOTEND_COOLER_USES_PIN(CASE_LIGHT_PIN)
-        assert(level[CASE_LIGHT_PIN]==bool(now&512u));
+#elif !HOTEND_COOLER_USES_PIN(X19_PIN)
+        assert(level[X19_PIN]==bool(now&512u));
 #endif
     }
     check({255,125,10});
-#ifdef RGB_LIGHT_R_PIN
+#ifdef X43_R_PIN
     irq=false;
 #endif
     cutForReset();
-#ifdef RGB_LIGHT_R_PIN
+#ifdef X43_R_PIN
     assert(!(PORTH.bits & 0x38) && !(TCCR4A & ((1<<COM4A1)|(1<<COM4B1)|(1<<COM4C1))));
     assert((PORTH.bits & 0xC7)==0xC7 && !irq);
     irq=true;
 #endif
-#if !HOTEND_COOLER_USES_PIN(CASE_LIGHT_PIN)
-    assert(!level[CASE_LIGHT_PIN]);
+#if !HOTEND_COOLER_USES_PIN(X19_PIN)
+    assert(!level[X19_PIN]);
 #else
-    assert(!writes[CASE_LIGHT_PIN]);
+    assert(!writes[X19_PIN]);
 #endif
     initialize();check(Black);
 }
@@ -130,14 +130,14 @@ with tempfile.TemporaryDirectory() as d:
             (["-DEXT0_EXTRUDER_COOLER_PIN=Z_ENABLE_PIN"],cooler_error),
             (["-DEXT0_EXTRUDER_COOLER_PIN=62"],cooler_error),
             (["-DFAN_BOARD_PIN=Z_DIR_PIN"],board_error),
-            (["-DFAN_BOARD_PIN=HEATER_0_PIN"],board_error),
-            (["-DFAN_BOARD_PIN=HEATER_2_PIN"],board_error),
+            (["-DFAN_BOARD_PIN=X4_PIN"],board_error),
+            (["-DFAN_BOARD_PIN=X10_PIN"],board_error),
             (["-DFAN_BOARD_PIN=UI_DISPLAY_ENABLE_PIN"],board_error),
             (["-DEXT0_EXTRUDER_COOLER_PIN=67"],cooler_error),
             (["-DEXT0_EXTRUDER_COOLER_PIN=20"],cooler_error),
             (["-DEXT0_EXTRUDER_COOLER_PIN=WATCHDOG_PIN"],cooler_error),
             (["-DFAN_BOARD_PIN=THERMAL_ALARM_PIN"],board_error),
-            (["-DFAN_BOARD_PIN=CASE_LIGHT_PIN"],board_error),
+            (["-DFAN_BOARD_PIN=X19_PIN"],board_error),
             (["-DFAN_BOARD_PIN=RESERVE_DIGITAL_PIN_PD3"],None),
             (["-DEXT0_EXTRUDER_COOLER_PIN=X19_PIN"],None),
         ]

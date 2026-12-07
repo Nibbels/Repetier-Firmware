@@ -184,7 +184,7 @@ def review_elapsed_arrival_source(z,root):
     """
     spans=(
         ("HAL.cpp","// Compute the full-width bookkeeping before sampling",
-         "\n#if !defined CASE_LIGHT_PIN","1a7975dfb5a8bd5b632e573151bc2d3069b1f84ec3541ae6f77fd3486cd0af49"),
+         "\n#if !defined X19_PIN","1a7975dfb5a8bd5b632e573151bc2d3069b1f84ec3541ae6f77fd3486cd0af49"),
         ("ExtrusionOutput.h","class ExtrusionOutput {",None,
          "60f7f0bc0994f592ca772ae48361cbfbee7ad8a7e321273aa440a170ea0294a1"),
         ("PhysicalEClock.h","constexpr uint32_t timerHz","\ninline uint32_t bits",

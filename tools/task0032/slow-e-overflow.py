@@ -53,10 +53,15 @@ PINS = {
     # 2026-12-06 time cleanup widens only the 100/150 ms typed age
     # constants; comparisons still use unsigned 32-bit elapsed time and
     # exactly the same inclusive limits. No service grant is changed.
-    "HAL.cpp": "ea7714996404d87c26e77cb8934a384f2f083287",
+    # Canonical pin identity: same GPIO operations and thermal grants.
+    # The fresh linked analysis remains mandatory.
+    "HAL.cpp": "73dbced659ecaf2adad5a889ae3d05f64e6e9ef4",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
-    "HAL.h": "5bbb4b5e154bb147703d0bebd9c6dadd47d73e57",
+    # Retire numeric macros without changing timer or owner semantics;
+    # actual linked costs are recomputed for the new image.
+    "HAL.h": "a9b460b742891cd034e54a477d8d22b3c6842ac1",
+    "RMathBounds.h": "5442331a651267ba8019ea8b8bdcc96f5b2f6885",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",
     "StepExecutor.cpp": "441d1188f5cb6eb5808afeeed035830d5c1873de",
@@ -71,7 +76,7 @@ PINS = {
     "Motion.h": "06922de359757d2f42bc265041999915f9a4f961",
     "ManualMotion.h": "6b92aca3bc257d81c05ab0cee40ec7b0621d6122",
     "MoveQueue.h": "5410b3becc652d323be38e1c417dcc178c48603e",
-    "ZMotion.cpp": "e83a0fb492a3adb49f3e63451b9d02a374708a87",
+    "ZMotion.cpp": "f11b9766ee30f51112cb84793621a2e569d376b5",
     "ZMotion.h": "a7bcfc04318d31580331f9defcf7764eed7edcdc",
     "PreparedQueuedProfile.h": "b558bce9d7d61f604720df7640426a052fcbbf1b",
     "ExtrusionCompensation.h": "ab03a4ae41cd60c7d7bf64b823209356bd22c484",

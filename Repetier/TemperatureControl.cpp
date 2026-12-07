@@ -350,7 +350,7 @@ static void finishAutotune(TemperatureController& controller) {
     controller.clearTargetTemperature();
     autotuneIndex = 255;
     HotendCoolers::refresh(autotuneIndex);
-#if defined(CASE_FAN_PIN) && (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
     CaseFan::updateFromHotendTargets();
 #endif
 }
@@ -482,14 +482,14 @@ void Extruder::manageTemperatures() {
             act->tempIState = 0;
         } else {
             const float pd = act->pidPGain * error - act->pidDGain * act->filteredSlope;
-            const float candidate = constrain(act->tempIState + act->pidIGain * error * dt,
+            const float candidate = RMath::clamp(act->tempIState + act->pidIGain * error * dt,
                                               act->tempIStateLimitMin, act->tempIStateLimitMax);
             // Integrate only when unsaturated or when unwinding saturation.
             if ((pd + candidate <= act->pidMax || error < 0)
                 && (pd + candidate >= 0 || error > 0))
                 act->tempIState = candidate;
             // Clamp in float before converting to the AVR's narrow integer type.
-            const float duty = constrain(pd + act->tempIState, 0.0f, float(act->pidMax));
+            const float duty = RMath::clamp(pd + act->tempIState, 0.0f, float(act->pidMax));
             output = static_cast<uint8_t>(duty);
             if (!act->isDecoupleHold() && error > DECOUPLING_TEST_MAX_HOLD_VARIANCE && output > 0)
                 act->startFullDecoupleTest(time);
@@ -517,7 +517,7 @@ void Extruder::manageTemperatures() {
         // transducers may need a different carrier; verify the fitted driver.
         WRITE(THERMAL_ALARM_PIN, (HAL::timeInMilliseconds()%1000)<250 ? HIGH : LOW);
 #endif
-#if defined(CASE_FAN_PIN) && (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
         CaseFan::turnOn();
 #endif
         // Revoke again before the completed watchdog pass, independently
@@ -538,7 +538,7 @@ void Extruder::manageTemperatures() {
 void TemperatureController::updateTempControlVars() {
     tempIStateLimitMax = RMath::min(int(pidDriveMax), int(pidMax));
     tempIStateLimitMin = -float(RMath::min(int(pidDriveMin), int(pidMax)));
-    tempIState = constrain(tempIState, tempIStateLimitMin, tempIStateLimitMax);
+    tempIState = RMath::clamp(tempIState, tempIStateLimitMin, tempIStateLimitMax);
 }
 
 bool TemperatureController::adjustPidPowerLimit(int8_t increment) {
@@ -546,7 +546,7 @@ bool TemperatureController::adjustPidPowerLimit(int8_t increment) {
     // explicit increase selects the first usable cap and requires a tune.
     const uint8_t next = pidMax == 0
         ? (increment > 0 ? PidPower::MinimumActive : 0)
-        : constrain(int(pidMax) + increment, PidPower::MinimumActive, 255);
+        : RMath::clamp(int(pidMax) + increment, PidPower::MinimumActive, 255);
     if (next == pidMax) return false;
     invalidatePidCalibration();
     pidMax = next;
@@ -751,7 +751,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     float kuSum = 0, tuSum = 0, prevKu = 0, prevTu = 0;
     millis_t onTime = 0;
     unsigned cycles = 0, stable = 0;
-    const unsigned limit = constrain(maxCycles, 5, 20);
+    const unsigned limit = RMath::clamp(maxCycles, 5, 20);
     bool heating = currentTemperatureC < temp - hysteresis;
     bool completeCycle = heating;
     HAL::setHeaterDuty(pwmIndex, heating ? autotunePowerLimit : 0, &firstSample);
@@ -765,7 +765,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     ThermalRelayProfile::PublicationTracker relayPublication(firstObservation.publishedAt);
     relayObservation.begin(started,currentTemperatureC,autotunePowerLimit,HAL::outputDuty(pwmIndex));
     if(!firstObservation.rawKnown)relayObservation.invalidate();
-#if defined(CASE_FAN_PIN) && (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
     if (!bed) CaseFan::turnOn();
 #endif
 
