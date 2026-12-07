@@ -1042,7 +1042,7 @@ void displayText() {
     feed("M117 Cooling down\nM115\n");
     readReply("ok 0\r\n");
     readReply("");
-    const auto* display = GCodeInput::peekCurrentCommand();
+    auto* display = GCodeInput::peekCurrentCommand();
     assert(display && display->text == std::string("Cooling down"));
     popM(117);
     readReply("ok 0\r\n");
@@ -1165,7 +1165,7 @@ void binaryText() {
     const auto waiting = incoming.size();
     readReply("");
     assert(incoming.size() == waiting);
-    const auto* display = GCodeInput::peekCurrentCommand();
+    auto* display = GCodeInput::peekCurrentCommand();
     assert(display && display->text == std::string(79, 'Q'));
     popM(117);
     readReply("ok 0\r\n");
