@@ -8,6 +8,7 @@
 #include "EepromZoneStorage.h"
 #include "DisplayModes.h"
 #include "PidPower.h"
+#include "TemperatureSensorCatalog.h"
 #include "MotionNumericDomain.h"
 #include "PartFanControl.h"
 #include <math.h>
@@ -24,11 +25,7 @@ inline bool rangeI16(int16_t v,int16_t lo,int16_t hi) {return v>=lo && v<=hi;}
 inline bool positive(float v,float hi) {return v>0 && v<=hi;}
 inline Field shifted(Field f,uint8_t bytes) {return static_cast<Field>(address(f)+bytes);}
 inline bool sensorSupported(uint8_t v) {
-    switch(v) {
-    case 0: case 1: case 2: case 3: case 4: case 8: case 9:
-    case 10: case 11: case 12: case 13: case 14: case 53: case 60: case 100: return true;
-    default:return false;
-    }
+    return TemperatureSensors::isSupported(v);
 }
 inline bool validPreheat(uint16_t v,bool bed) {
     // The stored preference is independent of the currently commissioned

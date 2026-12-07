@@ -18,6 +18,7 @@
 // Sensor lookup tables, ADC sample conversion and calibration; no heater control policy.
 
 #include "Repetier.h"
+#include "TemperatureSensorCatalog.h"
 
 // Epcos B57560G0107F000
 const short temptable_1[][2] PROGMEM = {
@@ -136,39 +137,41 @@ const short temptable_15[][2] PROGMEM = {
 };
 
 namespace {
+struct TemperatureCurve {
+    const short* points;
+    uint8_t rowCount;
+};
+
 // Interpolation doubles the row count in an 8-bit index. Derive the
 // length without reading flash and reject a table that would overflow it.
 template<size_t N>
-constexpr uint8_t temperatureTableCount(const short (&)[N][2]) {
+constexpr TemperatureCurve temperatureCurve(const short (&table)[N][2]) {
     static_assert(N > 0 && N <= UINT8_MAX / 2, "Temperature table row count out of range");
-    return N;
-}
+    return {&table[0][0], uint8_t(N)};
 }
 
-// Leave the retired user-table slots (sensor IDs 5–7) empty to preserve existing sensor numbers.
-const short* const temptables[15] PROGMEM = {
-    &temptable_1[0][0], &temptable_2[0][0], &temptable_3[0][0], &temptable_4[0][0],
-    nullptr, nullptr, nullptr,
-    &temptable_8[0][0], &temptable_9[0][0], &temptable_10[0][0], &temptable_11[0][0],
-    &temptable_12[0][0], &temptable_13[0][0], &temptable_14[0][0], &temptable_15[0][0],
+// The catalogue maps stable IDs to these compact indices. Both fields
+// are in flash; no pointer/count copies in SRAM or independent length table.
+constexpr TemperatureCurve curves[] PROGMEM = {
+    temperatureCurve(temptable_1),
+    temperatureCurve(temptable_2),
+    temperatureCurve(temptable_3),
+    temperatureCurve(temptable_4),
+    temperatureCurve(temptable_8),
+    temperatureCurve(temptable_9),
+    temperatureCurve(temptable_10),
+    temperatureCurve(temptable_11),
+    temperatureCurve(temptable_12),
+    temperatureCurve(temptable_13),
+    temperatureCurve(temptable_14),
+    temperatureCurve(temptable_15)
 };
-const uint8_t temptables_num[15] PROGMEM = {
-    temperatureTableCount(temptable_1),
-    temperatureTableCount(temptable_2),
-    temperatureTableCount(temptable_3),
-    temperatureTableCount(temptable_4),
-    0,
-    0,
-    0,
-    temperatureTableCount(temptable_8),
-    temperatureTableCount(temptable_9),
-    temperatureTableCount(temptable_10),
-    temperatureTableCount(temptable_11),
-    temperatureTableCount(temptable_12),
-    temperatureTableCount(temptable_13),
-    temperatureTableCount(temptable_14),
-    temperatureTableCount(temptable_15)
-};
+static_assert(sizeof(curves) / sizeof(curves[0]) == TemperatureSensors::curveCount,
+              "Temperature catalogue and curves must agree");
+#ifdef __AVR__
+static_assert(sizeof(TemperatureCurve) == 3, "AVR flash curve layout");
+#endif
+}
 
 namespace {
 constexpr uint8_t temperatureCalibrationPoints[] PROGMEM = { 60, 80, 100, 120, 140, 160 };
@@ -211,91 +214,42 @@ template<class Sensor>
 bool updateSensorReading(Sensor& sensor, HAL::HeaterSample* sample,
                          ThermalEmergency::SensorObservation* observation) {
     if(observation) *observation=ThermalEmergency::SensorObservation{};
-    const uint8_t type = sensor.sensorType;
+    const auto definition = TemperatureSensors::describe(sensor.sensorType);
+    using TemperatureSensors::Conversion;
     const uint8_t sensorPin = sensor.adcIndex();
     int16_t& currentTemperature = sensor.currentTemperature;
     float& currentTemperatureC = sensor.currentTemperatureC;
-    bool sampleFresh = true; // Type 0 is the existing non-measuring sentinel.
-    uint16_t raw;
-    // Get one coherent raw sample and its freshness status.
-    switch (type) {
-    case 0:
+    if (definition.conversion == Conversion::Disabled) {
         currentTemperature = 25;
-        break;
-    case 1:  // Epcos B57560G0107F000
-    case 2:  // is 200k thermistor
-    case 3:  // V2 Sensor Conrad Renkforce / mendel-parts thermistor (EPCOS G550) = NTC mit 100kOhm
-    case 4:  // is 10k thermistor
-    case 8:  // E3D Thermistor
-    case 9:  // 100k Honeywell 135-104LAG-J01
-    case 10: // 100k 0603 SMD Vishay NTCS0603E3104FXT (4.7k pullup)
-    case 11: // 100k GE Sensing AL03006-58.2K-97-G1 (4.7k pullup)
-    case 12: // 100k RS thermistor 198-961 (4.7k pullup)
-    case 13: // NTC 3950 100k thermistor - Conrad V3
-    case 14: // Thermistor NTC 3950 100k Ohm
-    {
-        uint32_t* publication=observation?&observation->publishedAt:nullptr;
-        sampleFresh = sample ? sample->read(sensorPin,raw,publication) : HAL::temperatureAdcSample(sensorPin,raw,publication);
-        if(observation) observation->observe(sampleFresh,raw);
-        // The ADC accumulates 32 conversions and publishes a 12-bit sum / 8.
-        // Exact rails are saturation/open/short candidates, not heat authorization.
-        sampleFresh = sampleFresh && raw > 0 && raw < 4092;
-        currentTemperature = (1023 << (2 - ANALOG_REDUCE_BITS)) - (raw >> ANALOG_REDUCE_BITS);
-        break;
+        currentTemperatureC = 25;
+        return true;
     }
-    case 53:  // E3D PT100 Board
-    case 60:  // HEATER_USES_AD8495 (Delivers 5mV/degC)
-    case 100: // AD595
-    {
-        uint32_t* publication=observation?&observation->publishedAt:nullptr;
-        sampleFresh = sample ? sample->read(sensorPin,raw,publication) : HAL::temperatureAdcSample(sensorPin,raw,publication);
-        if(observation) observation->observe(sampleFresh,raw);
-        // The ADC accumulates 32 conversions and publishes a 12-bit sum / 8.
-        // Exact rails are saturation/open/short candidates, not heat authorization.
-        sampleFresh = sampleFresh && raw > 0 && raw < 4092;
-        currentTemperature = (raw >> ANALOG_REDUCE_BITS);
-        break;
-    }
-
-    default:
+    if (definition.conversion == Conversion::Unsupported) {
         // An unsupported ID may still be stored in EEPROM. Report a sensor fault.
         currentTemperature = 4095;
         currentTemperatureC = MAX_DEFECT_TEMPERATURE + 1.0f;
         return false;
     }
 
-    switch (type) {
-    case 0:
-        currentTemperatureC = 25;
-        break;
-        //NTC
-    case 1:
-    case 2:
-    case 3:
-    case 4:
-    case 8: //E3D Thermistor
-    case 9:
-    case 10:
-    case 11:
-    case 12:
-    case 13: // Conrad V3
-    case 14: // Thermistor NTC 3950 100k Ohm
-    //PTC
-    case 53: // E3D PT100 Board
-    {
-        const bool isNtc = type != 53;
-        const uint8_t tableIndex = isNtc ? type - 1 : 14; // Sensor 53 uses table 15.
+    // Every measuring sensor uses one coherent raw ADC sample. Curves and
+    // linear converters consume the same 12-bit sum / 8, without NTC inversion.
+    uint16_t raw;
+    uint32_t* publication = observation ? &observation->publishedAt : nullptr;
+    bool sampleFresh = sample ? sample->read(sensorPin, raw, publication) : HAL::temperatureAdcSample(sensorPin, raw, publication);
+    if (observation) observation->observe(sampleFresh, raw);
+    // Exact rails are saturation/open/short candidates, not heat authorization.
+    sampleFresh = sampleFresh && raw > 0 && raw < 4092;
+    currentTemperature = raw;
 
-        uint8_t num = pgm_read_byte(&temptables_num[tableIndex]) << 1;
+    switch (definition.conversion) {
+    case Conversion::Curve: {
+        const TemperatureCurve& curve = curves[definition.curveIndex];
+        uint8_t num = pgm_read_byte(&curve.rowCount) << 1;
         uint8_t i = 2;
-        const int16_t* temptable = (const int16_t*)pgm_read_word(&temptables[tableIndex]);
+        const int16_t* temptable = (const int16_t*)pgm_read_word(&curve.points);
         int16_t oldraw = pgm_read_word(&temptable[0]);
         int16_t oldtemp = pgm_read_word(&temptable[1]);
         int16_t newtemp = 0;
-
-        // NTC: Suche Temperatur andersrum, weil Steigung der Umrechnungskurve invertiert ist.
-        if (isNtc)
-            currentTemperature = (1023 << (2 - ANALOG_REDUCE_BITS)) - currentTemperature;
 
         while (i < num) {
             int16_t newraw = pgm_read_word(&temptable[i++]);
@@ -313,18 +267,15 @@ bool updateSensorReading(Sensor& sensor, HAL::HeaterSample* sample,
 
         break;
     }
-    case 60: // AD8495 (Delivers 5mV/degC vs the AD595's 10mV)
-    {
-        currentTemperatureC = calibratedSensorTemperature((float)currentTemperature * 1000.0f / (1024 << (2 - ANALOG_REDUCE_BITS)));
-
+    case Conversion::Ad8495: // 5 mV/°C
+        currentTemperatureC = calibratedSensorTemperature((float)currentTemperature * 1000.0f / 4096.0f);
         break;
-    }
-    case 100: // AD595
-    {
-        currentTemperatureC = calibratedSensorTemperature((float)currentTemperature * 500.0f / (1024 << (2 - ANALOG_REDUCE_BITS)));
-
+    case Conversion::Ad595: // 10 mV/°C
+        currentTemperatureC = calibratedSensorTemperature((float)currentTemperature * 500.0f / 4096.0f);
         break;
-    }
+    case Conversion::Disabled:
+    case Conversion::Unsupported:
+        return false; // handled before the ADC read
     }
     return sampleFresh;
 } // updateSensorReading

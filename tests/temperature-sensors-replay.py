@@ -25,6 +25,7 @@ HARNESS = r'''
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include "ThermalEmergency.h"
 #define PROGMEM
 #define TEMP_INT_TO_FLOAT(t) ((float)(t) / (float)(1 << CELSIUS_EXTRA_BITS))
@@ -68,6 +69,7 @@ int main() {
     for (unsigned type = 0; type < 256; ++type) {
         const bool ntc = (type >= 1 && type <= 4) || (type >= 8 && type <= 14);
         const bool analog = ntc || type == 53 || type == 60 || type == 100;
+        assert(TemperatureSensors::isSupported(uint8_t(type)) == (analog || type == 0));
         for (unsigned raw = 0; raw < 4096; ++raw) {
             sample = raw; reads = ticketReads = 0;
             TemperatureController c{uint8_t(type), 2, -123, -999.0f};
@@ -121,16 +123,24 @@ int main() {
     }
 #endif
     // Stale ADC samples may be converted for diagnostics but never authorize heat.
+    // The shared acquisition path must keep this contract for every measuring ID.
     fresh = false;
-    sample = 102;
-    for (unsigned route=0; route<2; ++route) {
-        TemperatureController c{60, 2, -123, -999.0f};
-        HAL::HeaterSample ticket;
-        ThermalEmergency::SensorObservation observation;
-        reads=ticketReads=0;
-        assert(!c.updateCurrentTemperature(route ? &ticket : nullptr, &observation));
-        assert(reads==1 && ticketReads==route);
-        assert(!observation.rawKnown && observation.invalidCause==ThermalEmergency::Cause::StaleSample);
+    for (unsigned type=1; type<256; ++type) {
+        const bool ntc = (type >= 1 && type <= 4) || (type >= 8 && type <= 14);
+        if (!ntc && type != 53 && type != 60 && type != 100) continue;
+        for (unsigned raw : {0u, 102u, 4092u, 4095u}) {
+            sample=raw;
+            for (unsigned route=0; route<2; ++route) {
+                TemperatureController c{uint8_t(type), 2, -123, -999.0f};
+                HAL::HeaterSample ticket;
+                ThermalEmergency::SensorObservation observation;
+                reads=ticketReads=0;
+                assert(!c.updateCurrentTemperature(route ? &ticket : nullptr, &observation));
+                assert(reads==1 && ticketReads==route);
+                assert(c.currentTemperature==int(raw));
+                assert(!observation.rawKnown && observation.invalidCause==ThermalEmergency::Cause::StaleSample);
+            }
+        }
     }
 }
 '''
@@ -160,9 +170,8 @@ def main():
             defines = {"SENSOR_TEMPERATURE_OFFSETS_C": macro(profile, "SENSOR_TEMPERATURE_OFFSETS_C")}
             defines.update({name: macro(common, name) for name in (
                 "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE")})
-            defines["ANALOG_REDUCE_BITS"] = macro((fw / "HAL.h").read_text(), "ANALOG_REDUCE_BITS")
             defines["CELSIUS_EXTRA_BITS"] = macro((fw / "Extruder.h").read_text(), "CELSIUS_EXTRA_BITS")
-            assert defines["ANALOG_REDUCE_BITS"] == "0" and defines["CELSIUS_EXTRA_BITS"] == "3"
+            assert defines["CELSIUS_EXTRA_BITS"] == "3"
             if board == "RF2000":
                 defines["X35_ADC_CHANNEL"] = "12"
                 defines["RESERVE_ANALOG_SENSOR_TYPE"] = macro(profile,"RESERVE_ANALOG_SENSOR_TYPE")

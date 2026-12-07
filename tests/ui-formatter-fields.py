@@ -98,6 +98,7 @@ HARNESS = r'''
 #include "defs.inc"
 #include "UiLang.h"
 #include "DisplayModes.h"
+#include "TemperatureSensorCatalog.h"
 #include "menus.inc"
 static_assert(UI_COLS == EXPECTED_COLS, "physical panel width");
 float pgm_read_float(const float* p) { return *p; }
@@ -325,13 +326,25 @@ int main() {
             check("%XD", integer(20 + 20*heater, 3));
         }
     }
-    const unsigned sensors[] = {1,3,4,8,13,99};
-    const char* sensorText[] = {" 1 Pico/RepRa"," 3 EPCOS-G550"," 4 10k NTC"," 8 104-GT2","13 3950-100k","99"};
-    for (unsigned sensor = 0; sensor < 6; ++sensor) {
+    const unsigned sensors[] = {1,3,4,8,13,0,2,53,99,255};
+    const char* sensorText[] = {
+#if UI_COLS == 16
+        "1 Pico/RepRa", "3 V1/V2 EPCOS", "4 10k NTC", "8 E3D Semitec", "13 V3 NTC3950",
+#else
+        "1 Pico/RepR EPCOS", "3 V1/2 EPCOS G550", "4 10k NTC", "8 E3D Semitec GT2", "13 Conrad V3 3950",
+#endif
+        "0", "2", "53", "99", "255"
+    };
+    for (unsigned sensor = 0; sensor < sizeof(sensors)/sizeof(sensors[0]); ++sensor) {
         for (unsigned heater = 0; heater < NUM_TEMPERATURE_LOOPS; ++heater) {
             ui.menuLevel = 4; ui.menuPos[3] = heater;
             tempController[heater]->sensorType = sensors[sensor];
             check("%XS", sensorText[sensor]);
+            // Leave one column for the menu selection marker, and check the
+            // complete actual menu format without allowing clipped labels.
+            const std::string menuText = " S:" + std::string(sensorText[sensor]);
+            assert(menuText.size() <= UI_COLS);
+            check(std::string(" ") + UI_TEXT_EXTR_SENSOR_TYPE, menuText);
         }
         ui.menuLevel = 3;
         check("%XS", integer(sensors[sensor], 3));

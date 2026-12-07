@@ -18,6 +18,7 @@
 // Panel setting edits, confirmation and value validation; navigation and rendering are separate.
 
 #include "Repetier.h"
+#include "TemperatureSensorCatalog.h"
 #include "BedMesh.h"
 #include "StepExecutor.h"
 #include "GCodeInput.h"
@@ -763,19 +764,8 @@ __attribute__((noinline)) void UIDisplay::changeHeaterSetting(int action, int8_t
         if (menuLevel == 4) {                        // Identifikation des temperaturzyklus anhand der position im menü. Das ist nicht 100% sauber, aber funktioniert.
             uint8_t heater = menuPos[menuLevel - 1]; // The bed follows the hotends in the PID menu.
             if (heater < NUM_TEMPERATURE_LOOPS) {
-                int drive = tempController[heater]->sensorType;
-                if (NUM_EXTRUDER == heater) {
-                    // The bed cycles between the two supported thermistors.
-                    drive = drive == 3 ? 4 : 3;
-                } else {
-                    static const uint8_t sensorTypes[] PROGMEM = { 3, 8, 13, 1 };
-                    uint8_t index = 0;
-                    while (index < 4 && pgm_read_byte(&sensorTypes[index]) != drive)
-                        ++index;
-                    // Unknown types enter the established cycle at type 3.
-                    index = index < 4 ? (index + (increment > 0 ? 1 : 3)) & 3 : 0;
-                    drive = pgm_read_byte(&sensorTypes[index]);
-                }
+                const uint8_t drive = TemperatureSensors::nextPanelType(
+                    tempController[heater]->sensorType, heater == NUM_EXTRUDER, increment);
                 if (tempController[heater]->sensorType == drive)
                     break;
                 tempController[heater]->configureSensor(drive);
