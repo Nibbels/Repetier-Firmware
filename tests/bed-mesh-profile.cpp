@@ -70,6 +70,46 @@ int main() {
     assert(o.learn(-1000, 100) && o.referenceFine == -1000 && !o.manualMicrometers);
     assert(!o.learn(0, 101));
 
+    // Independent signed64 oracle covers both directions, ties, admission,
+    // the full unsigned distance and nonzero manual correction.
+    unsigned learningChecks = 0;
+    auto checkLearning = [&](int32_t from, int32_t to, int32_t manual) {
+        for (unsigned p = 0; p <= 101; ++p) {
+            Offset candidate{from, manual};
+            const int64_t current = int64_t(from) + int64_t(manual) * 128;
+            const bool admitted = manual >= -10000 && manual <= 10000
+                && current >= INT32_MIN && current <= INT32_MAX;
+            const bool success = p <= 100 && (!p || admitted);
+            assert(candidate.learn(to, uint8_t(p)) == success);
+            if (!success || !p) {
+                assert(candidate.referenceFine == from && candidate.manualMicrometers == manual);
+            } else {
+                const int64_t weighted = (int64_t(to) - current) * p;
+                const int64_t expected = current + (weighted + (weighted >= 0 ? 50 : -50)) / 100;
+                assert(candidate.referenceFine == expected && !candidate.manualMicrometers);
+            }
+            ++learningChecks;
+        }
+    };
+    const int32_t endpoints[] = {INT32_MIN, INT32_MIN + 1, INT32_MIN + 1280000,
+        -101, -100, -99, -51, -50, -49, -1, 0, 1, 49, 50, 51, 99, 100, 101,
+        INT32_MAX - 1280000, INT32_MAX - 1, INT32_MAX};
+    for (int32_t from : endpoints)
+        for (int32_t to : endpoints)
+            for (int32_t manual : {-10001, -10000, -5, 0, 5, 10000, 10001})
+                checkLearning(from, to, manual);
+    uint32_t rng = 0x7d09a123UL;
+    auto randomSigned = [&]() {
+        rng = rng * 1664525UL + 1013904223UL;
+        return rng <= uint32_t(INT32_MAX) ? int32_t(rng) : -1 - int32_t(UINT32_MAX - rng);
+    };
+    for (unsigned i = 0; i < 10000; ++i) {
+        const int32_t from = randomSigned();
+        const int32_t to = randomSigned();
+        checkLearning(from, to, int32_t(i % 20001) - 10000);
+    }
+    std::printf("%u learning oracle checks\n", learningChecks);
+
     // Explicit, portable byte encoding and CRC. Corruption in any header
     // or payload bit must fail, including a valid CRC belonging to a
     // different slot. CRC32 is detection, not a cryptographic guarantee.

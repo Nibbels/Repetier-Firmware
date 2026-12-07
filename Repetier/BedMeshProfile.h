@@ -98,12 +98,18 @@ struct Offset {
         int32_t current;
         if (!combinedFine(0, current))
             return false;
-        const int64_t delta = int64_t(measuredReferenceFine) - current;
-        const int64_t weighted = delta * percent;
-        const int64_t next = int64_t(current) + (weighted + (weighted >= 0 ? 50 : -50)) / 100;
-        if (next < INT32_MIN || next > INT32_MAX)
-            return false;
-        referenceFine = int32_t(next);
+        // Unsigned distance spans the entire signed32 endpoint domain.
+        // Split before multiplying: q*p <= distance, r*p+50 <= 9950.
+        const bool increasing = measuredReferenceFine >= current;
+        const uint32_t from = uint32_t(current), to = uint32_t(measuredReferenceFine);
+        const uint32_t distance = increasing ? to - from : from - to;
+        const uint32_t q = distance / 100U;
+        const uint32_t r = distance % 100U;
+        const uint32_t advance = q * percent + (r * percent + 50U) / 100U;
+        // The rounded result stays between the admitted endpoints.
+        const uint32_t next = increasing ? from + advance : from - advance;
+        referenceFine = next <= uint32_t(INT32_MAX) ? int32_t(next)
+            : -1 - int32_t(UINT32_MAX - next);
         manualMicrometers = 0;
         return true;
     }
