@@ -645,15 +645,6 @@ public:
         return target * Printer::mmPerStep(axis);
     } // getDirectMM
 
-    static INLINE uint8_t getFanSpeed(bool percent = false) {
-        if (!percent)
-            return HAL::partFanSpeed(); //int
-        if (!HAL::partFanSpeed())
-            return 0; //0%
-        if (HAL::partFanSpeed() <= 3)
-            return 1;                                       //1%
-        return (uint8_t)(((uint16_t)HAL::partFanSpeed() * 100) / 255); //%
-    }                                                       // getFanSpeed
 
     static void enableSenseOffsetnow(void);
     static bool needsCMPwait(void);
