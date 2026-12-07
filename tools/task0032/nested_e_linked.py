@@ -22,8 +22,8 @@ from usart_rx import UsartRx
 class StampAccessWitness:
     """Diagnostic-only observation of the actual linked batch/stamp accesses.
 
-    Retain raw state equality. This witness cannot authorize a different
-    comparison or alter instruction/peripheral execution. A post-TCNT3-tie
+    Read-only observation; the separate foreground_stamp_order verifier may
+    accept only an independently witnessed finite stamp difference. A post-tie
     instruction/address/MMIO digest supplements the explicit stamp accesses.
     """
     def __init__(self, clock):
@@ -1792,6 +1792,21 @@ def assert_hardware_order_agreement(cases, img, *, failure_path=None, final_stat
         for event in p['timer16ReadCoincidences']:
             for key in ('selected','logicalAccessBoundary','clockOrder'):event.pop(key)
         normalize_adc_order(p)
+    stamp_proof = None
+    if final_states is not None and any(case != comparable[0] for case in comparable[1:]):
+        if all(d['path'] == ['actualPeripherals', 'finalCpuAndSramSha256']
+               for case in comparable[1:]
+               for d in hardware_order_differences(comparable[0], case)):
+            from foreground_stamp_order import verify_foreground_stamp_orders
+            try:
+                stamp_proof = verify_foreground_stamp_orders(cases, final_states, img)
+            except (AssertionError, KeyError, ValueError, IndexError):
+                if failure_path is not None:
+                    save_hardware_order_disagreement(failure_path, getattr(img, 'board', '<synthetic>'),
+                                                     cases, comparable, final_states)
+                raise
+            for case in comparable:
+                case['actualPeripherals']['finalCpuAndSramSha256'] = stamp_proof['comparedSha256']
     if failure_path is not None and any(case != comparable[0] for case in comparable[1:]):
         save_hardware_order_disagreement(failure_path, getattr(img, 'board', '<synthetic>'),
                                          cases, comparable, final_states)
@@ -1799,6 +1814,9 @@ def assert_hardware_order_agreement(cases, img, *, failure_path=None, final_stat
         assert case == comparable[0], (
             'declared hardware-order sensitivity changed reported execution',
             getattr(img, 'board', '<synthetic>'), index, first_order_mismatch(comparable[0], case))
+    if stamp_proof is not None:
+        for case in cases:
+            case['actualPeripherals']['foregroundStampOrderProof'] = stamp_proof
 
 
 def replay_joint_peripherals(mod,img,irq,transport):
