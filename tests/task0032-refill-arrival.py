@@ -109,9 +109,13 @@ UNIT = 1 << 23
 # queued publication, nominal E stores or arrival envelope change.
 # Retiring the display-only mode removes one static byte definition in Printer.cpp;
 # no queued geometry, publication, period or stop behavior changes in this delta.
+# CU-051 A: Printer.cpp changes only stopPrint after releasing its admission lock.
+# Revoke heater grants and clear targets earlier; no geometry, period, nominal E
+# publication or admitted stop-tail change. Reviewed all 13 pinned files against
+# exact #2570 source artifact; only this Printer.cpp hash differs. Recompute linked costs.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '2cae62ed505f8019f7142ac841372b762d94ec6f13081ca9be685a794f502969',
+    'Repetier/Printer.cpp': '1b24e25242f0d60f5e6ea110bb33750495442a829fa0f50fe14efdc5cfe4c434',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': 'fff508e667ef23a69ee94745258d36b865b893e4a4c0d4779eb0b30f079a0627',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
