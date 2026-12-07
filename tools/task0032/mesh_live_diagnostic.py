@@ -43,8 +43,10 @@ def main():
     p.add_argument('--board',required=True,choices=('RF1000','RF2000','RF2000v2','RF2000-X44'))
     p.add_argument('--out',required=True,type=Path)
     p.add_argument('--credit',choices=('63','127','overcredit'),help='one explicitly declared case; default full mesh-only matrix')
+    p.add_argument('--fault',choices=('M112','sticky-FE'),help='one explicitly declared terminal admission case')
     p.add_argument('--control-order',choices=('early','late'),default='early')
     a=p.parse_args()
+    if a.credit is not None and a.fault is not None:p.error('--credit and --fault are exclusive')
     # Do not publish a stale successful diagnostic when rerun fails.
     a.out.unlink(missing_ok=True)
     spec=importlib.util.spec_from_file_location('debt',Path(__file__).with_name('advance-debt-linked.py'))
@@ -55,6 +57,7 @@ def main():
     from command_foreground import required_layout as command_layout
     from planner_foreground import required_layout as planner_layout
     from mesh_live_linked import replay_mesh_live, replay_mesh_case, replay_mesh_overcredit
+    from mesh_fault_linked import replay_fault_case
     evidence=a.evidence.resolve();board=a.board
     with tempfile.TemporaryDirectory() as d:
         archive=Path(d)/'firmware.zip'
@@ -68,6 +71,10 @@ def main():
         el.original_layout(evidence/board/'build/Repetier.ino.elf',
             {**required_layout(board),**dms_layout(),**command_layout(),**planner_layout()})
         img=mod.Image(archive,board)
+        if a.fault is not None:
+            rows=replay_fault_case(mod,img,bi,bt,a.fault,a.control_order)
+            a.out.write_text(json.dumps(rows))
+            return
         if a.credit is not None:
             credit=None if a.credit=='overcredit' else int(a.credit)
             rows=replay_mesh_case(mod,img,bi,bt,credit,a.control_order)
@@ -75,8 +82,14 @@ def main():
             return
         rows=replay_mesh_live(mod,img,bi,bt)
         negative=replay_mesh_overcredit(mod,img,bi,bt)
+        faults=[]
+        for mode in ('M112','sticky-FE'):
+            early=replay_fault_case(mod,img,bi,bt,mode,'early')
+            faults.extend(early)
+            if any(row['controlReadTies'] for row in early):
+                faults.extend(replay_fault_case(mod,img,bi,bt,mode,'late'))
     debt.write_report(a.out,dict(scope=__doc__,candidate_sha=sha,board=board,
-        metadata=meta[board],meshLiveServiceCases=rows,meshOvercreditCases=negative,releaseProof=False))
+        metadata=meta[board],meshLiveServiceCases=rows,meshOvercreditCases=negative,meshFaultAdmissionCases=faults,releaseProof=False))
 
 
 if __name__=='__main__':main()
