@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <vector>
@@ -25,6 +26,8 @@ struct Snapshot {
 };
 struct Counts {
     unsigned whole=0,settled=0,both=0,streak=0,longest=0,withReverse=0,maxSpan=0;
+    unsigned requiredStarts=0,firstFourGood=0;
+    uint32_t firstRequiredUs=0;
 };
 class Replay {
     StrainGauge gauge;
@@ -34,8 +37,10 @@ class Replay {
     uint32_t startedMs=0,startedUs=0,slots=0;
     unsigned stage=0;
     int32_t low=0,high=0;
-    bool initialized=false,opened=false,continuous=false,settled=false;
+    bool initialized=false,gaugeBegun=false,opened=false,continuous=false,settled=false;
+    const unsigned initialDelayMs;
 public:
+    explicit Replay(unsigned phaseMs=0):initialDelayMs(phaseMs) {}
     Counts counts[4]{};
     unsigned visits=0,starts=0,published=0,faults=0,combined=0,described=0,rejected=0,crossed=0;
     void q(int16_t pending,int16_t lead) {
@@ -52,7 +57,6 @@ public:
         if(!initialized) {
             assert(!s.stage);
             originTicks=stageSince=s.ticks;
-            adc.readyAt=originMs;gauge.begin(originMs);
             previous=s;initialized=true;
         }
         assert(s.ticks>=previous.ticks && s.base>=previous.base && s.baseReverse>=previous.baseReverse
@@ -68,6 +72,11 @@ public:
         }
         const uint32_t now=originMs+uint32_t((s.ticks-originTicks)/ticksPerMs);
         const uint32_t us=originUs+uint32_t((s.ticks-originTicks)/64*4);
+        // Shift only initial gauge activation on the same captured trace.
+        // Subsequent trigger cadence remains the actual driver's.
+        if(!gaugeBegun && now-originMs>=initialDelayMs) {
+            adc.readyAt=now;gauge.begin(now);gaugeBegun=true;
+        }
         const auto os=oracleStarts,op=oraclePublications,of=oracleRetries;
         const uint8_t event=gauge.service(now);
         const uint8_t expected=(oracleStarts!=os?StrainGauge::Started:0)
@@ -105,6 +114,7 @@ public:
                     ++c.settled;
                     if(result.baseInBand&&result.signedInBand) {
                         good=start.stage;++c.both;++c.streak;c.longest=std::max(c.longest,c.streak);
+                        if(c.requiredStarts<=4 && c.streak==c.requiredStarts)++c.firstFourGood;
                         c.withReverse+=r!=0;c.maxSpan=std::max(c.maxSpan,unsigned(result.qSpan));
                     }
                 }
@@ -119,29 +129,41 @@ public:
             assert(!adc.triggers.empty()&&adc.triggers.back()==now);
             start=s;start.stage=label;startedMs=now;startedUs=us;slots=0;
             continuous=label!=0;settled=continuous&&s.ticks-stageSince>=250*ticksPerMs;
+            if(settled) {
+                auto& c=counts[label];
+                if(!c.requiredStarts++)c.firstRequiredUs=us-originUs;
+            }
             low=high=int32_t(s.pending)-s.lead;
             if(continuous)assert(observation.begin(s.pending,s.lead));
             opened=true;
         }
         previous=s;
     }
-    void report() const {
+    void report(bool verbose=true) const {
         assert(visits&&starts&&published&&published==described+rejected);
         assert(starts==oracleStarts&&published==oraclePublications&&faults==oracleRetries);
         for(unsigned i=1;i<=3;++i) {
             const auto& c=counts[i];
             assert(c.both<=c.settled&&c.settled<=c.whole&&c.longest<=c.both);
-            std::printf("Task0043 staged ADC: stage=%u whole=%u settled=%u both=%u longest=%u reverse=%u maxQSpan=%u PASS\n",
+            assert(c.firstFourGood<=4&&c.firstFourGood<=c.longest&&c.settled<=c.requiredStarts);
+            if(verbose)std::printf("Task0043 staged ADC: stage=%u whole=%u settled=%u both=%u longest=%u reverse=%u maxQSpan=%u PASS\n",
                         i,c.whole,c.settled,c.both,c.longest,c.withReverse,c.maxSpan);
         }
-        std::printf("Task0043 staged ADC chronology: visits=%u starts=%u published=%u combined=%u faults=%u described=%u rejected=%u crossed=%u PASS\n",
+        if(verbose)std::printf("Task0043 staged ADC chronology: visits=%u starts=%u published=%u combined=%u faults=%u described=%u rejected=%u crossed=%u PASS\n",
                     visits,starts,published,combined,faults,described,rejected,crossed);
+    }
+    void reportPhase() const {
+        std::printf("Task0043 staged ADC phase: delayMs=%u first=%u,%u,%u longest=%u,%u,%u firstUs=%lu,%lu,%lu faults=%u PASS\n",
+            initialDelayMs,counts[1].firstFourGood,counts[2].firstFourGood,counts[3].firstFourGood,
+            counts[1].longest,counts[2].longest,counts[3].longest,
+            static_cast<unsigned long>(counts[1].firstRequiredUs),static_cast<unsigned long>(counts[2].firstRequiredUs),
+            static_cast<unsigned long>(counts[3].firstRequiredUs),faults);
     }
 };
 
 // Abstract positive/negative controls exercise the consumer before using a
 // real-motion capture. This does not model actual Timer0 pulse spacing.
-void selfTest() {
+void selfTest(bool qualityMiss=false) {
     Replay replay;Snapshot s{};replay.visit(s);
     unsigned credit=0;
     for(unsigned ms=1;ms<=7200;++ms) {
@@ -152,7 +174,7 @@ void selfTest() {
             const int16_t delta=lead-s.lead;s.lead=lead;s.pending+=delta;
             replay.addition(delta,s.pending,s.lead);
         }
-        credit+=s.stage==2?420:210;
+        credit+=s.stage==2?420:qualityMiss&&ms>=400&&ms<850?100:210;
         if(credit>=1000){credit-=1000;++s.base;++s.pending;replay.addition(1,s.pending,s.lead);}
         while(s.pending) {
             if(s.pending>0){--s.pending;++s.forward;}else{++s.pending;++s.reverse;}
@@ -163,13 +185,26 @@ void selfTest() {
     for(unsigned i=1;i<=3;++i)assert(replay.counts[i].longest>=4&&replay.counts[i].withReverse);
     assert(replay.crossed>=3&&replay.faults==0);
     replay.report();
+    if(qualityMiss) {
+        assert(replay.counts[1].firstFourGood<4 && replay.counts[1].longest>=4);
+        assert(replay.counts[2].firstFourGood==4 && replay.counts[3].firstFourGood==4);
+        replay.reportPhase();
+    }
 }
 }
 int main(int argc,char** argv) {
-    assert(argc==2);
-    if(!std::strcmp(argv[1],"--self-test")){selfTest();return 0;}
+    assert(argc==2||argc==3);
+    if(argc==2&&!std::strcmp(argv[1],"--self-test")){selfTest();return 0;}
+    if(argc==2&&!std::strcmp(argv[1],"--first-group-control")){selfTest(true);return 0;}
+    unsigned phase=0;
+    if(argc==3) {
+        char* end=nullptr;
+        const unsigned long value=std::strtoul(argv[2],&end,10);
+        assert(end!=argv[2]&&!*end&&value<125);
+        phase=unsigned(value);
+    }
     std::ifstream input(argv[1]);assert(input);
-    Replay replay;char kind;
+    Replay replay(phase);char kind;
     while(input>>kind) {
         if(kind=='S') {
             Snapshot s{};
@@ -181,5 +216,6 @@ int main(int argc,char** argv) {
             assert(kind=='Q');int16_t pending,lead;assert(input>>pending>>lead);replay.q(pending,lead);
         }
     }
-    assert(input.eof());replay.report();
+    assert(input.eof());replay.report(argc==2);
+    if(argc==3)replay.reportPhase();
 }

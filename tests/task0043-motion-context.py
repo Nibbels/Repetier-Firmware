@@ -69,6 +69,9 @@ def replay_stage_adc(root, temp, traces):
         str(tests / "task0043-staged-adc.cpp"), "-o", str(exe),
     ], check=True)
     subprocess.run([str(exe), "--self-test"], check=True, timeout=30)
+    subprocess.run([str(exe), "--first-group-control"], check=True, timeout=30)
+    phase = runpy.run_path(str(root / "research/task0043/phase-oracle.py"))
+    phase["verify"](exe, build)
     expected = {"stage-1-0-0.txt", "stage-2-0-0.txt", "stage-2-1-0.txt", "stage-2-1-1.txt"}
     actual = {p.name for p in traces.iterdir()}
     if actual != expected:
@@ -76,6 +79,11 @@ def replay_stage_adc(root, temp, traces):
     for path in sorted(traces.iterdir()):
         print(f"Task0043 ADC on actual ideal trace {path.name}", flush=True)
         subprocess.run([str(exe), str(path)], check=True, timeout=30)
+    # Reuse the full staged trace; no additional motion executor or capture.
+    # Delay only the initial ADC activation, not individual conversions.
+    for delay_ms in range(125):
+        subprocess.run([str(exe), str(traces / "stage-2-0-0.txt"), str(delay_ms)],
+                       check=True, timeout=30)
 
 
 def main():
