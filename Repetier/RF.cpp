@@ -408,6 +408,8 @@ void doEmergencyStop(StopReason reason) {
         if (Printer::blockAll)
             return;
         Printer::blockAll = 1;
+        // Block new grants and revoke existing heater power before leaving this lock.
+        HAL::revokeAllHeaters();
         Printer::lockMovement();
         Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::Emergency);
         Printer::pause.cancelLocked();
