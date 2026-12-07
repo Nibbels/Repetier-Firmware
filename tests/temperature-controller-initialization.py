@@ -86,7 +86,10 @@ def main():
                                         "constexpr TemperatureController heatedBedController =", 1)
     initializers = initializers.replace("TemperatureController* tempController[",
                                         "constexpr const TemperatureController* tempController[", 1)
-    program = PREFIX + controller + offsets + "struct Extruder {\n" + fields + "};\n" + cutoff + "\n" + initializers + CHECK
+    loop_count = next(line for line in header.splitlines()
+                      if line.startswith("#define NUM_TEMPERATURE_LOOPS "))
+    program = (PREFIX + loop_count + "\n" + controller + offsets + "struct Extruder {\n"
+               + fields + "};\n" + cutoff + "\n" + initializers + CHECK)
     variants = [
         ("RF1000", 1, [], (3, V2), None, BED_OLD),
         ("RF2000", 2, [], (3, V2), (3, V2), BED_OLD),
