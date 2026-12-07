@@ -217,4 +217,14 @@ def replay_mesh_live(mod,img,irq,transport):
                 twi_options=dict(eeprom=ee,sensor=dict(ready_cycle=2080000))),
             foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),
             commands=lines,command_mode='binary-v2',mesh_service=witness)
-    return replay_store_orders(run)
+    try:
+        rows = replay_store_orders(run)
+    except AssertionError as error:
+        print('Mesh live replay failure',img.board,repr(error),flush=True)
+        raise
+    for row in rows:
+        mesh=row['actualMeshLiveService']
+        print('Mesh live replay',img.board,'service clocks',mesh['observedServiceCycles'],
+              'DOR',mesh['hostCredit']['dorEvents'],'ring upper',mesh['hostCredit']['observedRingUpper'],
+              'remaining reserve clocks',mesh['movement']['remainingReserveLowerAfterObservedService'],flush=True)
+    return rows

@@ -156,6 +156,7 @@ class WarmPeripherals:
         c.put(0x94, timer3_counter, 2)
         c.put(0x124, 0, 2)
         c.put(0x128, 12500, 2)
+        self.lcd = None
         self.initial_clock = (self.get('elapsedMs', 4), self.get('remainder'))
         assert self.initial_clock == (0, 0)
         # All other interrupt sources are disabled in this explicit state.
@@ -182,6 +183,9 @@ class WarmPeripherals:
         for pin, bit in self.outputs + [self.wdi]:
             c.mem[pin + 1] |= 1 << bit
             c.mem[pin + 2] &= ~(1 << bit)
+        if self.panel_bed_down is not None:
+            from mesh_lcd_gpio import PanelLcd
+            self.lcd = PanelLcd(c)
         # startWatchdog's immediate ping has left WDI high in this warm state.
         c.mem[self.wdi[0] + 2] |= 1 << self.wdi[1]
         channels = [n for n, a in c.img.symbols.items()
@@ -519,15 +523,19 @@ class WarmPeripherals:
                 assert value in (0,2), 'unsupported Timer1 enable'
             if self.current is not None:
                 assert addr != 0x36, 'lower IRQ changed Timer1 flag'
+            lcd = False
+            if self.lcd is not None and self.foreground_active and addr in {p + 2 for p in PIN}:
+                assert self.current is None
+                lcd = self.lcd.write(addr,value,now,pc)
             if addr in {p + 2 for p in PIN} and self.c.mem[addr] != value:
                 changed=self.c.mem[addr]^value
                 if self.current is not None:
                     allowed_bits=sum(1<<b for p,b in self.outputs+[self.wdi] if p+2==addr)
                     assert self.current['vector']==22 and not changed & ~allowed_bits, (
                         'lower IRQ changed another GPIO owner', self.current['vector'],hex(addr),changed)
-                if self.foreground_active:
+                if self.foreground_active and not lcd:
                     allowed_bits=sum(1<<b for p,b in self.outputs if p+2==addr)
-                    assert not changed & ~allowed_bits, ('foreground changed unrelated GPIO',hex(addr),changed)
+                    assert not changed & ~allowed_bits, ('foreground changed unrelated GPIO',self.c.img.board,hex(pc),hex(addr),changed)
                 assert all(not value & (1<<b) for p,b in self.off_outputs if p+2==addr), 'heater/part-fan-off fixture drove power'
                 self.gpio_writes.append((now, addr, self.c.mem[addr], value))
             return False
@@ -649,4 +657,6 @@ class WarmPeripherals:
             result.pop('foregroundCompletions')
         if self.twi is not None:
             result['actualTwi'] = self.twi.report(now)
+        if self.lcd is not None:
+            result['actualPanelLcd'] = self.lcd.report()
         return result

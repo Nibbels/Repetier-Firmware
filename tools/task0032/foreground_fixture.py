@@ -425,6 +425,7 @@ class Foreground:
         if len(self.stride_uses)==4 and pc==self.stride_uses[2]:
             assert c.r[c.reg(c.img.code[pc][2][1])]==0,('nonzero high byte of copied FIFO index',hex(pc))
         if pc==self.head:self.rounds+=1
+        if self.peripherals.lcd is not None:self.peripherals.lcd.boundary(pc,now)
         if self.dms is not None and pc==self.dms.gauge_clock_return:
             self.dms.observe_gauge_time()
         if pc in self.calls:
