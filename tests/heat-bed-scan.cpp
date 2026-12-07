@@ -376,7 +376,7 @@ char WorkingBedMesh::prepareGrid() {
         normalizeRawGrid();
     return invalidGrid ? -1 : 0;
 }
-bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
+bool WorkingBedMesh::loadSector(unsigned int address, bool) {
     assert(address == BedMeshProfile::slotAddress(2));
     ++loaded;
     if (!storedMesh.available()) {
@@ -406,16 +406,16 @@ bool WorkingBedMesh::selectSlot(char slot) {
     return true;
 }
 
-bool WorkingBedMesh::reload(void (*progress)()) {
+bool WorkingBedMesh::reload() {
     Printer::disableCMPnow(true);
-    if (slot_ && loadSector(activeAddress(),progress)) return true;
+    if (slot_ && loadSector(activeAddress(),false)) return true;
     clearWorking();
     return false;
 }
-void WorkingBedMesh::restoreAtStartup(void (*progress)()) {
+void WorkingBedMesh::restoreAtStartup(bool) {
     // Simulated durable selection is unchanged in this scan-motion fixture.
     if (Printer::printJob.emergencyLocked()) clearWorking();
-    else reload(progress);
+    else reload();
 }
 uint8_t activeBedMeshSlot() { return workingMesh.activeSlot(); }
 void reportMeshWriteFailure() { assert(saveFailed || thermalDuringSave); }

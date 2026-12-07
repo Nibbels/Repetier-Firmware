@@ -16,6 +16,10 @@ def main():
         (build / "twi-transfer-firmware.inc").write_text(
             source[source.index("namespace {"):], encoding="utf-8",
         )
+        eeprom = (firmware / "ExternalEeprom.cpp").read_text(encoding="utf-8")
+        (build / "external-eeprom-firmware.inc").write_text(
+            eeprom[eeprom.index("namespace ExternalEeprom {"):], encoding="utf-8",
+        )
         (build / "strain-gauge-firmware.inc").write_text(
             gauge[gauge.index("namespace {"):], encoding="utf-8",
         )

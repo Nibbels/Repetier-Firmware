@@ -60,7 +60,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     void updateDerivedParameter() {assert(driveDisabled && panelExcluded && !cmpActive);}
     }
     namespace BedMesh {
-    bool invalidateAllStored(void (*progress)()) {return workingMesh.invalidateAllStored(progress);}
+    bool invalidateAllStored() {return workingMesh.invalidateAllStored();}
     }
     using namespace EepromZones;
     enum class Result {TransportFault,Invalid};
@@ -105,7 +105,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         workingMesh.recordScanPoint(2,2,20,-15);
         assert(!workingMesh.prepareGrid());
         assert(workingMesh.saveScannedGrid());
-        workingMesh.restoreAtStartup(nullptr);
+        workingMesh.restoreAtStartup(false);
         assert(workingMesh.available());
         assert(workingMesh.depthAt(1000,1000)==-1);
         cmpActive=true;

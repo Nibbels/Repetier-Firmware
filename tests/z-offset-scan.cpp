@@ -304,7 +304,7 @@ long getZMeshDepth_CurrentXY() {
 bool WorkingBedMesh::selectSlot(char slot) { slot_ = slot; return true; }
 uint8_t activeBedMeshSlot() { return workingMesh.activeSlot(); }
 long bedMeshHighestZSteps() { return workingMesh.highestZSteps(); }
-bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
+bool WorkingBedMesh::loadSector(unsigned int address, bool) {
     assert(address == BedMeshProfile::slotAddress(1));
     ++loaded;
     if (!meshAvailable) return false;
@@ -329,9 +329,9 @@ bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
     storedMesh = *this;
     return true;
 }
-bool WorkingBedMesh::reload(void (*progress)()) {
+bool WorkingBedMesh::reload() {
     Printer::disableCMPnow(true);
-    if(slot_ && loadSector(activeAddress(),progress)) return true;
+    if(slot_ && loadSector(activeAddress(),false)) return true;
     clearWorking();
     return false;
 }

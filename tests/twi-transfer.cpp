@@ -1,6 +1,8 @@
 #include <cassert>
 #include <cstdint>
 #include "TwiTransfer.h"
+#include "ExternalEeprom.h"
+#include "Eeprom.h"
 
 constexpr uint8_t TWINT = 7, TWEA = 6, TWSTA = 5, TWSTO = 4, TWEN = 2, TWIE = 0;
 constexpr uint8_t TW_START = 0x08, TW_REP_START = 0x10, TW_MT_SLA_ACK = 0x18, TW_MT_SLA_NACK = 0x20;
@@ -55,13 +57,18 @@ void stopComplete(TwiTransfer& transfer) {
 }
 
 static unsigned serviceVisits = 0;
-static bool abortWait() { ++serviceVisits; return false; }
-static bool injectWriteProgress() {
+static bool abortWait = false;
+namespace HAL { uint32_t timeInMilliseconds() { return millis(); } }
+bool EEPROM::serviceMeshIO() {
     ++serviceVisits;
+    if (abortWait) return false;
     TWSR = serviceVisits == 1 ? TW_START : serviceVisits == 2 ? TW_MT_SLA_ACK : TW_MT_DATA_ACK;
     TWCR.value = _BV(TWEN) | _BV(TWINT);
     return true;
 }
+
+// Actual synchronous EEPROM owner, with the register model above.
+#include "external-eeprom-firmware.inc"
 
 static void blockTransfers() {
     TwiTransfer block, small;
@@ -111,13 +118,18 @@ static void blockTransfers() {
     testClock = UINT32_MAX - 2;
     clockRuns = true;
     assert(block.writeBuffer(0x50, bytes, sizeof(bytes), testClock));
-    assert(!block.waitBounded(testClock, 12, injectWriteProgress));
+    assert(!ExternalEeprom::waitBounded(block, testClock, ExternalEeprom::Service::Mesh));
     assert(serviceVisits >= 2 && !block.busy() && TWCR == _BV(TWEN));
     serviceVisits = 0;
     assert(block.readBuffer(0x50, received, 64, testClock));
-    assert(!block.waitBounded(testClock, 12, abortWait));
+    abortWait = true;
+    assert(!ExternalEeprom::waitBounded(block, testClock, ExternalEeprom::Service::Mesh));
     assert(serviceVisits == 1 && !block.busy() && TWCR == _BV(TWEN));
-    clockRuns = false;
+    serviceVisits = 0;
+    assert(block.readBuffer(0x50, received, 64, testClock));
+    assert(!ExternalEeprom::waitBounded(block, testClock, ExternalEeprom::Service::None));
+    assert(!serviceVisits && !block.busy() && TWCR == _BV(TWEN));
+    abortWait = clockRuns = false;
     // A following short, owned asynchronous operation is still independent.
     assert(small.read(0x49, 1, 0));
     event(small, TW_START);

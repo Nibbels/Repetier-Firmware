@@ -58,8 +58,9 @@ void writePhysicalByte(uint8_t& byte, uint8_t value, bool internal, unsigned loc
 }
 bool queueBusy = false, printing = false, scanDuringDrain = false, cancelDrain = false;
 bool attemptPanelHome=false, panelActionsExcluded=false;
-unsigned nestedHomes=0;
+unsigned nestedHomes=0, bootEyeVisits=0;
 struct UIDisplay {
+    void serviceBootEye() { ++bootEyeVisits; }
     struct ScopedActionExclusion {
         bool previous;
         explicit ScopedActionExclusion(UIDisplay&):previous(panelActionsExcluded) { panelActionsExcluded=true; }
@@ -123,6 +124,7 @@ public:
 };
 bool isAnyScanRunning() { return scanning; }
 
+TwiTransfer* TwiTransfer::active_ = nullptr;
 void TwiTransfer::finishActive() {}
 
 static bool addressAcknowledged(uint32_t now) {
@@ -190,7 +192,10 @@ bool TwiTransfer::readBuffer(uint8_t device, uint8_t* data, uint8_t length, uint
     return true;
 }
 
-bool TwiTransfer::waitBounded(uint32_t, uint8_t, bool (*)()) { return succeeded(); }
+// This bus adapter completes each transaction synchronously. The actual
+// bounded-wait loop is separately exercised by the TWI register fixture.
+void TwiTransfer::service(uint32_t) { assert(false && "synchronous bus adapter"); }
+void TwiTransfer::cancel() { assert(false && "synchronous bus adapter"); }
 
 float scanStartLiftMm() { return 5.0f; }
 
@@ -207,10 +212,11 @@ short fastApproachStepsAt(float stepsPerMm) { return short(stepsPerMm * -0.02f);
 }
 
 void EEPROM::meshTransferFault() { Printer::blockAll=true; }
-void EEPROM::serviceMeshIO() {
+bool EEPROM::serviceMeshIO() {
     ++serviceCalls;
     if (faultOnMeshService)
         Printer::blockAll = true;
+    return !Printer::blockAll && !Printer::printJob.emergencyLocked();
 }
 #include "bed-mesh-firmware.inc"
 
@@ -448,7 +454,7 @@ static void bootMesh() {
     Printer::blockAll = false;
     Printer::compensation = false;
     Printer::zOffset.setPersistentOffset({0,0},0,Printer::stepsPerMm(Z_AXIS));
-    workingMesh.restoreAtStartup(nullptr);
+    workingMesh.restoreAtStartup(false);
 }
 
 static void saveMeasured(uint8_t slot, uint8_t nx=3, uint8_t ny=3) {
@@ -498,6 +504,10 @@ static void profileLifecycle() {
     previous=writes;
     assert(workingMesh.reload() && workingMesh.available());
     assert(writes==previous && Printer::zOffset.effectiveSteps()==oldTarget);
+    const auto eyes=bootEyeVisits;
+    workingMesh.restoreAtStartup(true);
+    assert(workingMesh.available() && bootEyeVisits>eyes && writes==previous);
+    assert(Printer::zOffset.effectiveSteps()==oldTarget);
     assert(workingMesh.selectSlot(0) && Printer::zOffset.manualMicrometers()==50);
     assert(workingMesh.selectSlot(1) && !Printer::zOffset.manualMicrometers());
 
@@ -610,12 +620,12 @@ static void profileLifecycle() {
 
     // Every external profile, including flat, is revoked by geometry reset.
     readFailure=slotAddress(2);
-    assert(!workingMesh.invalidateAllStored(nullptr));
+    assert(!workingMesh.invalidateAllStored());
     assert(!workingMesh.profileReady());
     readFailure=-1;
-    assert(workingMesh.invalidateAllStored(nullptr));
+    assert(workingMesh.invalidateAllStored());
     previous=writes;
-    assert(workingMesh.invalidateAllStored(nullptr) && writes==previous);
+    assert(workingMesh.invalidateAllStored() && writes==previous);
     bootMesh();
     assert(!workingMesh.profileReady());
     assert(!std::memcmp(legacy,eeprom,sizeof(legacy)));
@@ -696,7 +706,7 @@ static void rawGridAdmission() {
     assert(!workingMesh.saveScannedGrid() && writes==previous && !workingMesh.profileReady());
     bootMesh();
     assert(workingMesh.available() && workingMesh.maxIndex(X_AXIS)==2 && workingMesh.maxIndex(Y_AXIS)==2);
-    ProfileIO io{nullptr}; ProfileStore store(io); Verified saved{};
+    ProfileIO io{false}; ProfileStore store(io); Verified saved{};
     struct Source { uint16_t data[8]; uint16_t word(uint16_t i)const{return data[i];} } bad{{10,10,10,20,0,1,2,3}};
     assert(store.save({2,2,2,{0,0}},bad,saved) && store.select(2));
     bootMesh();
