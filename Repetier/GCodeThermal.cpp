@@ -30,7 +30,12 @@ static bool hotendToolAvailable(bool hasTool, uint8_t tool) {
     return false;
 }
 
-void setHotendTemperatureWithParameters(bool hasTarget, int32_t target, bool waitRequested, bool hasTool, uint8_t tool) {
+void setHotendTemperature(GCode* com) {
+    // Snapshot the command before the motion wait can reenter foreground service.
+    const bool hasTarget = com->hasS(), hasTool = com->hasT();
+    const int32_t target = hasTarget ? com->S : 0;
+    const bool waitRequested = com->hasP();
+    const uint8_t tool = hasTool ? com->T : 0;
     if (!hotendToolAvailable(hasTool, tool))
         return;
     if (Printer::isAnyTempsensorDefect()) {
@@ -49,12 +54,6 @@ void setHotendTemperatureWithParameters(bool hasTarget, int32_t target, bool wai
         Extruder::setTemperatureForExtruder(target, hasTool ? tool : Extruder::current->id);
 }
 
-void setHotendTemperature(GCode* com) {
-    const bool hasTarget = com->hasS(), hasTool = com->hasT();
-    setHotendTemperatureWithParameters(hasTarget, hasTarget ? com->S : 0, com->hasP(),
-                                       hasTool, hasTool ? com->T : 0);
-}
-
 void reportTemperature(GCode* com) {
     Commands::printTemperatures(com->hasX());
 }
@@ -67,7 +66,10 @@ void stopPartFan() {
     Commands::setFanSpeed(0);
 }
 
-void waitForHotendWithParameters(bool hasTarget, int32_t target, bool hasTool, uint8_t tool) {
+void waitForHotend(GCode* com) {
+    const bool hasTarget = com->hasS(), hasTool = com->hasT();
+    const int32_t target = hasTarget ? com->S : 0;
+    const uint8_t tool = hasTool ? com->T : 0;
     if (!hotendToolAvailable(hasTool, tool))
         return;
     Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
@@ -91,11 +93,6 @@ void waitForHotendWithParameters(bool hasTarget, int32_t target, bool hasTool, u
 
     actExtruder->tempControl.waitForTargetTemperature(TemperatureController::WaitMode::GCode);
     Printer::idleStatus.schedule(HAL::timeInMilliseconds());
-}
-
-void waitForHotend(GCode* com) {
-    const bool hasTarget = com->hasS(), hasTool = com->hasT();
-    waitForHotendWithParameters(hasTarget, hasTarget ? com->S : 0, hasTool, hasTool ? com->T : 0);
 }
 
 void waitForTemperatures() {

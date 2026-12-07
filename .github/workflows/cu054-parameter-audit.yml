@@ -35,6 +35,8 @@ jobs:
             python3 tests/hotend-tool-selection.py | tee "$out/candidate.txt"
             git worktree add --detach "$RUNNER_TEMP/cu054-baseline" "$base"
             cp tests/hotend-tool-selection.py "$RUNNER_TEMP/cu054-baseline/tests/hotend-tool-selection.py"
+            # Only the historical source extraction anchor differs.
+            sed -i 's/"void waitForHotend(", "void waitForTemperatures("/"void waitForHotendWithParameters(", "void waitForTemperatures("/' "$RUNNER_TEMP/cu054-baseline/tests/hotend-tool-selection.py"
             python3 "$RUNNER_TEMP/cu054-baseline/tests/hotend-tool-selection.py" | tee "$out/baseline.txt"
             diff -u "$out/baseline.txt" "$out/candidate.txt"
             git diff --stat "$base" HEAD

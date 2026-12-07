@@ -465,7 +465,7 @@ void handleScanWorkTasks(bool) {++ordinaryServices;}
 namespace Lighting { void serviceAlarm(uint32_t) {} }
 #include "scheduler.inc"
 #include "temperature-report.inc"
-struct GCode { int32_t S; bool withTarget; bool hasS() const { return withTarget; } };
+struct GCode { int32_t S; bool withTarget; uint8_t T; bool hasS() const { return withTarget; } bool hasT() const { return false; } };
 #include "thermal-waits.inc"
 
 // Nominal 16-us hardware timer ticks, independent ADC batches and 100-ms thermal
@@ -1414,10 +1414,10 @@ int main(int argc, char** argv) {
         GCode current{};
         if (!std::strcmp(name, "wait-policy-low")) {
             assert(bed.readingFresh() && bed.currentTemperatureC < 32);
-            GCode low{10,true};
+            GCode low{10,true,0};
             waitForBed(&low);
             assert(!visits && bed.targetTemperatureC == 10 && !HAL::outputDuty(bed.pwmIndex));
-            GCode higher{32,true}; // measured below request, but cannot heat
+            GCode higher{32,true,0}; // measured below request, but cannot heat
             waitForBed(&higher);
             assert(!visits && bed.targetTemperatureC == 32 && !HAL::outputDuty(bed.pwmIndex));
             c.setTargetTemperature(10);
@@ -1463,7 +1463,7 @@ int main(int argc, char** argv) {
             c.setTargetTemperature(100);
             c.currentTemperatureC = 98;
             assert(c.readingFresh());
-            waitForHotendWithParameters(false,0,false,0);
+            waitForHotend(&current);
             assert(!visits); // inclusive 2 C hotend boundary
             bed.setTargetTemperature(60);
             bed.currentTemperatureC = 62;
@@ -1516,7 +1516,8 @@ int main(int argc, char** argv) {
             assert(c.currentTemperatureC > 33 && c.readingFresh());
             stride = 100000;
             const auto start = now;
-            waitForHotendWithParameters(true,0,false,0);
+            GCode off{0,true,0};
+            waitForHotend(&off);
             // Strict > 300 s, including wrap; no invented bed or pause timeout.
             assert(visits == 4 && now - start == 400000 && !HAL::outputDuty(0));
         } else assert(false);
@@ -1544,7 +1545,8 @@ int main(int argc, char** argv) {
         } else if (!std::strcmp(name, "wait-stale-resume")) {
             heater.waitForTargetTemperature(TemperatureController::WaitMode::PauseResume);
         } else {
-            waitForHotendWithParameters(false, 0, false, 0);
+            GCode cmd{};
+            waitForHotend(&cmd);
         }
         assert(visits == resumeAdcAtVisit && heater.readingFresh());
     } else if (!std::strcmp(name, "wait")) {
@@ -1790,9 +1792,8 @@ def main():
             + continue_action + "\ndefault:assert(false); } }\n",
         "strain-gauge-firmware.inc": (FW / "StrainGauge.cpp").read_text().split('#include "StrainGauge.h"', 1)[1],
         "temperature-report.inc": report,
-        "thermal-waits.inc": section(handlers, "static bool hotendToolAvailable(", "void setHotendTemperatureWithParameters(")
-            + section(handlers, "void waitForHotendWithParameters(", "void waitForHotend(GCode*")
-            + section(handlers, "void waitForTemperatures()", "void setBedTemperature(")
+        "thermal-waits.inc": section(handlers, "static bool hotendToolAvailable(", "void setHotendTemperature(")
+            + section(handlers, "void waitForHotend(GCode*", "void waitForTemperatures(")
             + section(handlers, "void waitForBed(GCode*", "void setCaseLight("),
         "printer-flags.inc": "\n".join(re.findall(r"^    static constexpr int (?:legacySimulationRejectedMask|tempSensorDefectMask) = \d+;", printer, re.M)),
         "printer-safety.inc": section(printer, "    static void latchOutputInhibit(", "\n    static inline float currentZPositionMM()"),
