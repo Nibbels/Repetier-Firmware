@@ -60,18 +60,10 @@ public:
     }
     void cause(Cause c) {
         switch(c) {
-        case Cause::SensorInvalid: text(RF_THERMAL_TEXT("SENSOR INVALID"));break;
-        case Cause::StaleSample: text(RF_THERMAL_TEXT("STALE SAMPLE"));break;
-        case Cause::NoRise: text(RF_THERMAL_TEXT("NO RISE"));break;
-        case Cause::ExcessiveRise: text(RF_THERMAL_TEXT("EXCESSIVE RISE"));break;
-        case Cause::HoldFailure: text(RF_THERMAL_TEXT("HOLD FAILURE"));break;
-        case Cause::OverTemperature: text(RF_THERMAL_TEXT("OVER TEMP"));break;
-        case Cause::HeatingWhileOff: text(RF_THERMAL_TEXT("HEATING WHILE OFF"));break;
-        case Cause::LeaseExpired: text(RF_THERMAL_TEXT("LEASE EXPIRED"));break;
-        case Cause::WatchdogReset: text(RF_THERMAL_TEXT("WATCHDOG RESET"));break;
-        case Cause::CalibrationMismatch: text(RF_THERMAL_TEXT("CALIBRATION MISMATCH"));break;
-        case Cause::SharedFaultCount: text(RF_THERMAL_TEXT("SHARED FAULT COUNT"));break;
-        case Cause::InterruptedHeating: text(RF_THERMAL_TEXT("HEATING INTERRUPTED"));break;
+#define THERMAL_HOST_CASE(name, ordinal, level, wire, host, panel) \
+        case Cause::name:text(RF_THERMAL_TEXT(host));break;
+        THERMAL_FAULTS(THERMAL_HOST_CASE)
+#undef THERMAL_HOST_CASE
         default: unknown();break;
         }
     }
