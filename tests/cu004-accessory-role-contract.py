@@ -40,6 +40,7 @@ prefix = r"""
 #include "Lighting.h"
 #include "CaseFan.h"
 #include "EepromZoneHostAccess.h"
+#include "EepromZoneValidation.h"
 
 using Event = std::pair<int,int>;
 std::vector<Event> gpio, stores;
@@ -88,10 +89,6 @@ EepromZones::Field at(EepromZones::Field f,uint8_t delta) { return EepromZones::
 bool persist(EepromZones::Patch p) {
     assert(p.width==1 && p.pos>=0x0A63 && p.pos<=0x0A66 && p.bits<=1);
     stores.emplace_back(p.pos-0x0A63,p.bits); return true;
-}
-namespace EEPROM {
-void storeFet(uint8_t channel,bool on);
-void storeCaseLight(bool on);
 }
 static void clearObservations() {
     gpio.clear(); stores.clear(); report.clear(); error.clear();
@@ -239,9 +236,18 @@ static void verifyPersistenceAndPanel() {
     static_assert(EepromZones::address(Field::F_RF_FET1_MODE)==0x0A64, "FET1 address");
     static_assert(EepromZones::address(Field::F_RF_FET2_MODE)==0x0A65, "FET2 address");
     static_assert(EepromZones::address(Field::F_RF_FET3_MODE)==0x0A66, "FET3 address");
-    static_assert(EepromZones::length(EepromZones::Lighting)==4, "fixed Lighting payload");
+    assert(EepromZones::length(EepromZones::Lighting)==4);
     const bool roles[]={true,EXPECT_FET1,EXPECT_FET2,EXPECT_FET3};
     uint8_t bytes[4]={};
+    // Check actual semantic validation across every possible single-field byte.
+    for(int channel=0;channel<=3;++channel) {
+        uint8_t candidate[4]={};
+        for(int value=0;value<=255;++value) {
+            candidate[channel]=value;
+            assert(EepromZones::validBlock(EepromZones::Lighting,candidate,4)==
+                   (value<=(roles[channel]?1:0)));
+        }
+    }
     assert(factoryLighting(bytes));
     assert(bytes[0]==CASE_LIGHTS_DEFAULT_ON);
     for(int channel=1;channel<=3;++channel)assert(bytes[channel]==roles[channel]);
