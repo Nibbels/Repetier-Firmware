@@ -30,7 +30,6 @@ FSTRINGVALUE(Com::tNewline, "\r\n")
 FSTRINGVALUE(Com::tNAN, "NAN")
 FSTRINGVALUE(Com::tINF, "INF")
 FSTRINGVALUE(Com::tError, "Error:")
-FSTRINGVALUE(Com::tFatal, "fatal:")
 FSTRINGVALUE(Com::tInfo, "Info:")
 FSTRINGVALUE(Com::tWarning, "Warning:")
 FSTRINGVALUE(Com::tSenseOffsetDisabled, "SenseOffset disabled")
@@ -91,9 +90,6 @@ FSTRINGVALUE(Com::tYColon, "Y:")
 FSTRINGVALUE(Com::tZColon, "Z:")
 FSTRINGVALUE(Com::tE0Colon, "E0:")
 FSTRINGVALUE(Com::tE1Colon, "E1:")
-FSTRINGVALUE(Com::tMS1MS2Pins, "MS1,MS2 Pins")
-FSTRINGVALUE(Com::tSetOutputSpace, "Set output ")
-FSTRINGVALUE(Com::tSpaceToSpace, " to ")
 FSTRINGVALUE(Com::tHSpace, "H ")
 FSTRINGVALUE(Com::tLSpace, "L ")
 FSTRINGVALUE(Com::tSoftDash, "soft_")
@@ -112,16 +108,6 @@ FSTRINGVALUE(Com::tscanHeatBed, "Bed scan: ")
 
 FSTRINGVALUE(Com::tTargetExtr, "TargetExtr")
 FSTRINGVALUE(Com::tTargetBedColon, "TargetBed:")
-FSTRINGVALUE(Com::tPIDAutotuneStart, "PID autotune started")
-FSTRINGVALUE(Com::tAPIDKu, " Ku: ")
-FSTRINGVALUE(Com::tAPIDTu, " Tu: ")
-FSTRINGVALUE(Com::tAPIDKp, " Kp: ")
-FSTRINGVALUE(Com::tAPIDKi, " Ki: ")
-FSTRINGVALUE(Com::tAPIDKd, " Kd: ")
-FSTRINGVALUE(Com::tAPIDFailedHigh, "PID autotune failed: temperature too high")
-FSTRINGVALUE(Com::tAPIDFailedTimeout, "PID autotune failed: timeout")
-FSTRINGVALUE(Com::tAPIDFinished, "PID autotune finished; values not saved")
-FSTRINGVALUE(Com::tMTEMPColon, "MTEMP:")
 FSTRINGVALUE(Com::tHeatedBed, "heated bed")
 FSTRINGVALUE(Com::tExtruderSpace, "extruder ")
 FSTRINGVALUE(Com::tTempSensorDefect, ": temp sensor defect")
@@ -366,20 +352,6 @@ void Com::printNumber(uint32_t n) {
     *end = '\0';
     print(buffer);
 } // printNumber
-
-void Com::printArrayFLN(FSTRINGPARAM(text), float* arr, uint8_t n, uint8_t digits) {
-    printF(text);
-    for (uint8_t i = 0; i < n; i++)
-        printF(Com::tSpace, arr[i], digits);
-    println();
-} // printArrayFLN
-
-void Com::printArrayFLN(FSTRINGPARAM(text), int32_t* arr, uint8_t n) {
-    printF(text);
-    for (uint8_t i = 0; i < n; i++)
-        printF(Com::tSpace, arr[i]);
-    println();
-} // printArrayFLN
 
 void Com::printFloat(float number, uint8_t digits, bool komma_as_dot) {
     if (isnan(number)) {

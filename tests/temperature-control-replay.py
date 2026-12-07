@@ -286,7 +286,6 @@ namespace Com {
     static bool sawEepromFault=false;
     void printErrorFLN(const char* msg){lastError=msg;if(!std::strcmp(msg,"EEPROM settings fault"))sawEepromFault=true;}
     void printInfoFLN(const char* msg){lastInfo=msg;}
-    void printInfoFLN(int token){if(token==tAPIDFinished)lastInfo=pidNotSavedText;}
     template<class... T> void printF(T...) {}
     template<class... T> void printF(int token,T...) {
         if (capturing) { assert(token>=0 && token<FieldCount); ++fields[token]; }
@@ -1737,15 +1736,13 @@ def main():
     formatting = (FW / "UiFormatting.cpp").read_text()
     ui_header = (FW / "Ui.h").read_text()
     lang = (FW / "UiLang.h").read_text()
-    communication = (FW / "Communication.cpp").read_text()
     validation = (FW / "EepromZoneValidation.h").read_text()
     session = (FW / "EepromZoneSession.h").read_text()
     apply = live[live.index("bool LiveSettings::applyBlock"):]
     fragments = {
         "pid-status.inc": "\n".join("#define " + n + " " + macro(lang,n) for n in
             ("UI_TEXT_PID","UI_TEXT_AUTODETECT_PID_DONE","UI_TEXT_HEATING_UP","UI_TEXT_COOLING_DOWN",
-             "UI_TEXT_HEATING_BED","UI_TEXT_HEATING_EXTRUDER"))
-            + "\nstatic const char* pidNotSavedText=" + re.search(r'FSTRINGVALUE\(Com::tAPIDFinished,\s*("[^"]*")\)',communication)[1] + ";\n",
+             "UI_TEXT_HEATING_BED","UI_TEXT_HEATING_EXTRUDER")) + "\n",
         "pid-menu-records.inc": fixture_records(FW),
         "pid-menu.inc": "\n".join(re.search(r"^constexpr int " + n + r" = \d+;", ui_header, re.M)[0] for n in
             ("UI_ACTION_CHOOSE_PID_ROBUST","UI_ACTION_CHOOSE_PID_DYNAMIC"))

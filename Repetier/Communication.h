@@ -29,7 +29,6 @@ public:
     FSTRINGVAR(tNAN)
     FSTRINGVAR(tINF)
     FSTRINGVAR(tError)
-    FSTRINGVAR(tFatal)
     FSTRINGVAR(tInfo)
     FSTRINGVAR(tWarning)
     FSTRINGVAR(tSenseOffsetDisabled)
@@ -87,9 +86,6 @@ public:
     FSTRINGVAR(tZColon)
     FSTRINGVAR(tE0Colon)
     FSTRINGVAR(tE1Colon)
-    FSTRINGVAR(tMS1MS2Pins)
-    FSTRINGVAR(tSetOutputSpace)
-    FSTRINGVAR(tSpaceToSpace)
     FSTRINGVAR(tSpaceChamber)
     FSTRINGVAR(tSpaceCAtColon)
     FSTRINGVAR(tHSpace)
@@ -110,16 +106,6 @@ public:
 
     FSTRINGVAR(tTargetExtr)
     FSTRINGVAR(tTargetBedColon)
-    FSTRINGVAR(tPIDAutotuneStart)
-    FSTRINGVAR(tAPIDKu)
-    FSTRINGVAR(tAPIDTu)
-    FSTRINGVAR(tAPIDKp)
-    FSTRINGVAR(tAPIDKi)
-    FSTRINGVAR(tAPIDKd)
-    FSTRINGVAR(tAPIDFailedHigh)
-    FSTRINGVAR(tAPIDFailedTimeout)
-    FSTRINGVAR(tAPIDFinished)
-    FSTRINGVAR(tMTEMPColon)
     FSTRINGVAR(tHeatedBed)
     FSTRINGVAR(tExtruderSpace)
     FSTRINGVAR(tTempSensorDefect)
@@ -243,8 +229,6 @@ public:
     static void printFLN(FSTRINGPARAM(text), uint32_t value);
     static void printFLN(FSTRINGPARAM(text), const char* msg);
     static void printFLN(FSTRINGPARAM(text), float value, uint8_t digits = 2, bool komma_as_dot = false);
-    static void printArrayFLN(FSTRINGPARAM(text), float* arr, uint8_t n = 4, uint8_t digits = 2);
-    static void printArrayFLN(FSTRINGPARAM(text), int32_t* arr, uint8_t n = 4);
     static void printSharpLine();
     static void print(int32_t value);
     static inline void print(uint32_t value) { printNumber(value); }

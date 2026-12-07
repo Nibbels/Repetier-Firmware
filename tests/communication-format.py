@@ -17,24 +17,62 @@ def communication_inventory(firmware, header):
     """Report consumers in all tracked conditional board/profile code and maintained tests."""
     root = firmware.parent
     names = sorted(set(re.findall(r"FSTRINGVAR\((\w+)\)", header))
-                   | {"printArrayFLN", "printSharpLine"})
-    scopes = ["Repetier", "tests", "tools", ".github", "flash_arduino.sh",
-              ":(exclude)Repetier/Communication.h",
-              ":(exclude)Repetier/Communication.cpp",
-              ":(exclude)tests/communication-format.py"]
+                   | {"printSharpLine"})
+    maintained = ["Repetier", "tests", "tools", ".github", "flash_arduino.sh",
+                  ":(exclude)tests/communication-format.py"]
+    scopes = maintained + [":(exclude)Repetier/Communication.h",
+                           ":(exclude)Repetier/Communication.cpp"]
+    retired = (
+        "tFatal",
+        "tMS1MS2Pins",
+        "tSetOutputSpace",
+        "tSpaceToSpace",
+        "tMTEMPColon",
+        "tPIDAutotuneStart",
+        "tAPIDKu",
+        "tAPIDTu",
+        "tAPIDKp",
+        "tAPIDKi",
+        "tAPIDKd",
+        "tAPIDFailedHigh",
+        "tAPIDFailedTimeout",
+        "tAPIDFinished",
+        "printArrayFLN",
+    )
     for scope in ("Repetier", "tests", "tools", ".github"):
         if not subprocess.check_output(["git", "ls-files", "--", scope], cwd=root):
             raise RuntimeError("Missing maintained scope: " + scope)
-    def grep(pattern, whole_word=False):
+    def grep(pattern, whole_word=False, paths=scopes):
         cmd = ["git", "grep", "-nI", "-E"]
         if whole_word:
             cmd.append("-w")
-        result = subprocess.run([*cmd, pattern, "--", *scopes], cwd=root,
+        result = subprocess.run([*cmd, pattern, "--", *paths], cwd=root,
                                 text=True, encoding="utf-8", errors="replace",
                                 capture_output=True)
         if result.returncode not in (0, 1):
             raise RuntimeError(result.stderr)
         return result.stdout.splitlines()
+    stale = grep("(" + "|".join(retired) + ")", True, maintained)
+    if stale:
+        raise AssertionError("Retired communication references:\n" + "\n".join(stale))
+    print("CU-003 retired identifiers absent:", len(retired))
+    # Independent byte/call oracle for PID messages moved to their only owner.
+    control = (firmware / "TemperatureControl.cpp").read_text(encoding="utf-8")
+    expected = (
+        "Com::printInfoFLN(PSTR(\"PID autotune started\"));",
+        "Com::printF(PSTR(\" Ku: \"), ku);",
+        "Com::printFLN(PSTR(\" Tu: \"), tu);",
+        "Com::printFLN(PSTR(\" Kp: \"), kp);",
+        "Com::printFLN(PSTR(\" Ki: \"), ki);",
+        "Com::printFLN(PSTR(\" Kd: \"), kd);",
+        "Com::printErrorFLN(PSTR(\"PID autotune failed: temperature too high\"));",
+        "Com::printErrorFLN(PSTR(\"PID autotune failed: timeout\"));",
+        "Com::printInfoFLN(PSTR(\"PID autotune finished; values not saved\"));",
+    )
+    for call in expected:
+        if control.count(call) != 1:
+            raise AssertionError("Changed PID output call: " + call)
+    print("CU-003 PID output calls unchanged:", len(expected))
     hits = {name: set() for name in names}
     pattern = r"\b(" + "|".join(names) + r")\b"
     for line in grep("(" + "|".join(names) + ")", True):
@@ -159,10 +197,6 @@ int main() {
     Com::config("V:", uint32_t(17)); expect("config unsigned", "Config:V:17\r\n");
     Com::config("V:", 1.25f, 2); expect("config float", "Config:V:1.25\r\n");
     Com::config("V:", "abc"); expect("config text", "Config:V:abc\r\n");
-    int32_t integers[] = {-1, 0, 2};
-    Com::printArrayFLN("I:", integers, 3); expect("integer array", "I: -1 0 2\r\n");
-    float floats[] = {-1.25f, 0.0f, 2.5f};
-    Com::printArrayFLN("F:", floats, 3, 2); expect("float array", "F: -1.25 0.00 2.50\r\n");
     Com::printSharpLine(); expect("sharp line", std::string(70, '#') + "\r\n");
     std::cout << "communication golden output passed\n";
 }
