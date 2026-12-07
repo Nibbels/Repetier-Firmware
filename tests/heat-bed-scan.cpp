@@ -340,12 +340,12 @@ void assertCellNotPublishedBeforeRetreat(long distance) {
     if (distance <= 0 || current < contact || current >= contact + scanSettings.fastRetreatSteps ||
         workingMesh.format() != BedMesh::scanGridMarker)
         return;
-    const auto x = Printer::xyMotor[X_AXIS] / 100 + 1;
-    const auto y = Printer::xyMotor[Y_AXIS] / 100 + 1;
-    if (x < 2 || y < 2 || x >= COMPENSATION_MESH_MAX_X || y >= COMPENSATION_MESH_MAX_Y)
+    const auto x = Printer::xyMotor[X_AXIS] / 100;
+    const auto y = Printer::xyMotor[Y_AXIS] / 100;
+    if (x < 1 || y < 1 || x >= COMPENSATION_MESH_MAX_X || y >= COMPENSATION_MESH_MAX_Y)
         return;
     const auto cell = workingMesh.entry(x, y);
-    assert(cell == 0 || cell == BedMesh::missingScanPoint);
+    assert(cell == BedMesh::missingScanPoint);
     if (current + distance >= contact + scanSettings.fastRetreatSteps)
         ++unpublishedRetreats;
 }
@@ -353,10 +353,10 @@ void assertCellNotPublishedBeforeRetreat(long distance) {
 
 void assertGridPublication() {
     if (workingMesh.format() != BedMesh::scanGridMarker) return;
-    for (unsigned x = 2; x < COMPENSATION_MESH_MAX_X; ++x) {
-        for (unsigned y = 2; y < COMPENSATION_MESH_MAX_Y; ++y) {
+    for (unsigned x = 1; x < COMPENSATION_MESH_MAX_X; ++x) {
+        for (unsigned y = 1; y < COMPENSATION_MESH_MAX_Y; ++y) {
             const auto cell = workingMesh.entry(x, y);
-            if (!cell || cell == BedMesh::missingScanPoint || publishedCells[x][y]) continue;
+            if (cell == BedMesh::missingScanPoint || publishedCells[x][y]) continue;
             assert(Printer::zMotion.scanSteps() >= cell + scanSettings.fastRetreatSteps);
             assert(Printer::zMotion.scanSteps() != cell);
             assert(static_cast<int32_t>(acceptedAt - lastMoveAt) > scanSettings.slowStepDelayMs);
@@ -368,8 +368,8 @@ void assertGridPublication() {
 
 char WorkingBedMesh::prepareGrid() {
     assert(format() == BedMesh::scanGridMarker);
-    for (uint8_t x = 2; x <= lastIndex_[X_AXIS]; ++x)
-        for (uint8_t y = 2; y <= lastIndex_[Y_AXIS]; ++y)
+    for (uint8_t x = 1; x <= lastIndex_[X_AXIS]; ++x)
+        for (uint8_t y = 1; y <= lastIndex_[Y_AXIS]; ++y)
             assert(cells_[x][y] != BedMesh::missingScanPoint);
     meshPrepared = !invalidGrid;
     finalNoiseStart = pressureReads;
@@ -558,8 +558,12 @@ int main(int argc, char** argv) {
         const bool injectInvalidGrid = invalidGrid;
         invalidGrid = false;
         workingMesh.beginScanGrid();
-        workingMesh.recordScanColumn(2, 10);
-        workingMesh.recordScanPoint(2, 2, 12, -47);
+        // Two real supports on each axis, no fabricated edges.
+        for (uint8_t x = 1; x <= 2; ++x) {
+            workingMesh.recordScanColumn(x, 10*x);
+            for (uint8_t y = 1; y <= 2; ++y)
+                workingMesh.recordScanPoint(x, y, 12*y, -47);
+        }
         assert(!workingMesh.prepareGrid());
         storedMesh = workingMesh;
         meshPrepared = false;
@@ -680,12 +684,12 @@ int main(int argc, char** argv) {
             assert(traverse.minimum >= geometricLift - 10 && traverse.minimum <= geometricLift - 10 + scanSettings.slowRetreatSteps / traverseZScale);
         if (meshSaved) {
             double maxInteriorError = 0;
-            for (int x = 2; x < 11; ++x) {
-                for (int y = 2; y < 11; ++y) {
+            for (int x = 1; x < 10; ++x) {
+                for (int y = 1; y < 10; ++y) {
                     const double interpolated = (workingMesh.entry(x,y) + workingMesh.entry(x+1,y) +
                                                  workingMesh.entry(x,y+1) + workingMesh.entry(x+1,y+1)) / (4. * traverseZScale);
                     maxInteriorError = std::max(maxInteriorError,
-                        std::abs(interpolated - traverse.height(x - 1.5, y - 1.5)));
+                        std::abs(interpolated - traverse.height(x - 0.5, y - 0.5)));
                 }
             }
             // The surface geometry is unchanged. The fitted nodes now
@@ -739,14 +743,14 @@ int main(int argc, char** argv) {
         if (withPriorMesh) assert(workingMesh.entry(2, 2) == -47);
     } else {
         assert(aborted == ScanAbort::None && !errors && !loaded && meshSaved && completed == 1 && disabled == 1);
-        const int last = largeGrid ? 11 : 4;
+        const int last = largeGrid ? 10 : 3;
         assert(workingMesh.maxIndex(X_AXIS) == last && workingMesh.maxIndex(Y_AXIS) == last);
-        assert(unpublishedRetreats >= unsigned((last - 1) * (last - 1)));
-        assert(clearedPublications == unsigned((last - 1) * (last - 1)));
-        for (int x = 2; x <= last; ++x) {
-            assert(workingMesh.entry(x, 0) == (x - 1) * (traverse.enabled ? 20 : 1));
-            for (int y = 2; y <= last; ++y) {
-                const auto expected = traverse.enabled ? std::lround(traverse.height(x - 2, y - 2) * traverseZScale) : -123;
+        assert(unpublishedRetreats >= unsigned(last * last));
+        assert(clearedPublications == unsigned(last * last));
+        for (int x = 1; x <= last; ++x) {
+            assert(workingMesh.entry(x, 0) == x * (traverse.enabled ? 20 : 1));
+            for (int y = 1; y <= last; ++y) {
+                const auto expected = traverse.enabled ? std::lround(traverse.height(x - 1, y - 1) * traverseZScale) : -123;
                 assert(workingMesh.entry(x, y) == expected && storedMesh.entry(x, y) == expected);
             }
         }

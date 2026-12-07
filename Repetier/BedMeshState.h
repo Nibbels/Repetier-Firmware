@@ -14,7 +14,14 @@ public:
     short lowestZSteps() const { return lowestZSteps_; }
 
     void clearWorking();
-    void beginScanGrid() { cells_[0][0] = BedMesh::scanGridMarker; }
+    void beginScanGrid() {
+        clearWorking();
+        // Raw 0 is a genuine contact coordinate, not an unwritten cell.
+        for (uint8_t x = 1; x < COMPENSATION_MESH_MAX_X; ++x)
+            for (uint8_t y = 1; y < COMPENSATION_MESH_MAX_Y; ++y)
+                cells_[x][y] = BedMesh::missingScanPoint;
+        cells_[0][0] = BedMesh::scanGridMarker;
+    }
     void recordScanColumn(uint8_t x, short positionMm) { cells_[x][0] = positionMm; }
     void recordScanPoint(uint8_t x, uint8_t y, short positionMm, short zSteps) {
         cells_[x][y] = zSteps;

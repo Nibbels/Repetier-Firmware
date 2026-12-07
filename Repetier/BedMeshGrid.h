@@ -33,10 +33,7 @@ static __attribute__((noinline)) bool requireNoScan() {
 }
 
 char WorkingBedMesh::prepareGrid() {
-    short x;
-    short y;
-
-    // perform some safety checks first
+    // Validate the actual measured rectangle; span() clamps outside it.
     if (cells_[0][0] != BedMesh::scanGridMarker) {
         reportBedMeshField(PSTR("scan format "), cells_[0][0], BedMesh::scanGridMarker, BedMesh::scanGridMarker);
         return -1;
@@ -52,15 +49,15 @@ char WorkingBedMesh::prepareGrid() {
         return -1;
     }
 
-    for (uint8_t ix = 2; ix <= lastIndex_[X_AXIS]; ++ix)
-        for (uint8_t iy = 2; iy <= lastIndex_[Y_AXIS]; ++iy)
+    for (uint8_t ix = 1; ix <= lastIndex_[X_AXIS]; ++ix)
+        for (uint8_t iy = 1; iy <= lastIndex_[Y_AXIS]; ++iy)
             if (cells_[ix][iy] == BedMesh::missingScanPoint) {
                 printBedMeshMessage(PSTR("has missing scan points"));
                 return -1;
             }
 
-    // Padding stores the machine extents as signed16 millimetres.
-    // Reject an unrepresentable scan grid, not the general motion setting.
+    // Retain the existing acquisition-domain bound while format 9 is
+    // still the draft's storage harness. No synthetic axis-end samples.
     const float lengthX = Printer::axisLengthMm(X_AXIS);
     const float lengthY = Printer::axisLengthMm(Y_AXIS);
     if (!(lengthX > 0.0f && lengthX < 32768.0f &&
@@ -68,80 +65,7 @@ char WorkingBedMesh::prepareGrid() {
         cells_[0][0] = 0;
         return -1;
     }
-    const bool padLeft = cells_[2][0] > 0;
-    const bool padFront = cells_[0][2] > 0;
-    const bool padRight = cells_[lastIndex_[X_AXIS]][0] < short(Printer::axisLengthMm(X_AXIS));
-    const bool padBack = cells_[0][lastIndex_[Y_AXIS]] < short(Printer::axisLengthMm(Y_AXIS));
-    const int lastX = lastIndex_[X_AXIS] - !padLeft + padRight;
-    const int lastY = lastIndex_[Y_AXIS] - !padFront + padBack;
-    if (lastX < 2 || lastX >= COMPENSATION_MESH_MAX_X || lastY < 2 || lastY >= COMPENSATION_MESH_MAX_Y) {
-        printBedMeshMessage(PSTR("padding exceeds grid size"));
-        return -1;
-    }
-
-    if (padLeft) {
-        // we have to fill x[1] with the values of x[2]
-        cells_[1][0] = 0;
-        for (y = 1; y <= lastIndex_[Y_AXIS]; y++) {
-            cells_[1][y] = cells_[2][y];
-        }
-    } else {
-        // we have to shift all x columns one index
-        for (x = 1; x < lastIndex_[X_AXIS]; x++) {
-            for (y = 0; y <= lastIndex_[Y_AXIS]; y++) {
-                cells_[x][y] = cells_[x + 1][y];
-            }
-        }
-
-        // we have one x column less now
-        lastIndex_[X_AXIS]--;
-    }
-
-    if (padRight) {
-        // we have to fill x[lastIndex_[X_AXIS]] with the values of x[lastIndex_[X_AXIS]-1]
-        cells_[lastIndex_[X_AXIS] + 1][0] = short(Printer::axisLengthMm(X_AXIS));
-        for (y = 1; y <= lastIndex_[Y_AXIS]; y++) {
-            cells_[lastIndex_[X_AXIS] + 1][y] = cells_[lastIndex_[X_AXIS]][y];
-        }
-
-        // we have one x column more now
-        lastIndex_[X_AXIS]++;
-    } else {
-        // there is nothing else to do here
-    }
-
-    if (padFront) {
-        // we have to fill y[1] with the values of y[2]
-        cells_[0][1] = 0;
-        for (x = 1; x <= lastIndex_[X_AXIS]; x++) {
-            cells_[x][1] = cells_[x][2];
-        }
-    } else {
-        // we have to shift all y columns one index
-        for (x = 0; x <= lastIndex_[X_AXIS]; x++) {
-            for (y = 1; y < lastIndex_[Y_AXIS]; y++) {
-                cells_[x][y] = cells_[x][y + 1];
-            }
-        }
-
-        // we have one y column less now
-        lastIndex_[Y_AXIS]--;
-    }
-
-    if (padBack) {
-        // we have to fill y[lastIndex_[Y_AXIS]] with the values of y[lastIndex_[Y_AXIS]-1]
-        cells_[0][lastIndex_[Y_AXIS] + 1] = short(Printer::axisLengthMm(Y_AXIS));
-        for (x = 1; x <= lastIndex_[X_AXIS]; x++) {
-            cells_[x][lastIndex_[Y_AXIS] + 1] = cells_[x][lastIndex_[Y_AXIS]];
-        }
-
-        // we have one y column more now
-        lastIndex_[Y_AXIS]++;
-    }
-
-    // The final padded grid (not the raw scan indices) is the
-    // interpolation domain. A collapsed cell is invalid even when its
-    // millimetre headers differ.
+    // A collapsed step coordinate is invalid even for distinct mm headers.
     if (!validCoordinates(lastIndex_[X_AXIS], lastIndex_[Y_AXIS])) {
         cells_[0][0] = 0;
         reportInvalidMeshCoordinates();

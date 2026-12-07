@@ -1,6 +1,7 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
 #include "TwiTransfer.h"
 #include "ExternalEeprom.h"
 #include "GCode.h"
@@ -273,6 +274,88 @@ void storeMesh(unsigned lastX, unsigned lastY) {
         }
     }
     payloadReads = 0;
+}
+
+static void acquireGrid(uint8_t nx, uint8_t ny, int16_t firstX=10, int16_t firstY=10) {
+    workingMesh.beginScanGrid();
+    for (uint8_t x=1; x<=nx; ++x) {
+        workingMesh.recordScanColumn(x, firstX+10*(x-1));
+        for (uint8_t y=1; y<=ny; ++y)
+            workingMesh.recordScanPoint(x,y,firstY+10*(y-1),int16_t(9-6*int(x)-4*int(y)));
+    }
+}
+
+// Independent legacy-padded oracle: materialize the old constant boundary
+// copies in the TEST ONLY, then evaluate by wide integer interpolation.
+// Same X-then-Y truncation as the pinned format-9 geometry at 53b407cc.
+static void clampedMeasuredGrid() {
+    struct Axis {
+        int32_t mm[5];
+        uint8_t source[5];
+        uint8_t count;
+    };
+    const auto padded=[](int16_t first, int16_t length, int16_t stride, uint8_t count) {
+        Axis a{};
+        if(first>0) {a.mm[a.count]=0; a.source[a.count++]=1;}
+        for(uint8_t i=1;i<=count;++i) {
+            a.mm[a.count]=(first+stride*(i-1))*100;
+            a.source[a.count++]=i;
+        }
+        if(a.mm[a.count-1]<length*100) {
+            a.mm[a.count]=length*100; a.source[a.count++]=count;
+        }
+        return a;
+    };
+    const auto interpolate=[](const Axis& a,int32_t at,const int32_t* v) {
+        if(at<=a.mm[0])return v[0];
+        for(uint8_t i=1;i<a.count;++i) if(at<=a.mm[i])
+            return v[i-1]+int32_t(int64_t(v[i]-v[i-1])*(int64_t(at)-a.mm[i-1])/
+                                 (a.mm[i]-a.mm[i-1]));
+        return v[a.count-1];
+    };
+    const int16_t shape[3][3]={{-32768,123,-321},{32766,-17,441},{-111,2731,-1234}};
+    unsigned comparisons=0;
+    for(int16_t firstX:{0,10}) for(int16_t firstY:{0,10})
+        for(bool trailingX:{false,true}) for(bool trailingY:{false,true}) {
+            const int16_t lenX=firstX+20+(trailingX?7:0);
+            const int16_t lenY=firstY+20+(trailingY?9:0);
+            Printer::setAxisLengthMm(X_AXIS,lenX);
+            Printer::setAxisLengthMm(Y_AXIS,lenY);
+            workingMesh.beginScanGrid();
+            for(uint8_t x=1;x<=3;++x) {
+                workingMesh.recordScanColumn(x,firstX+10*(x-1));
+                for(uint8_t y=1;y<=3;++y)
+                    workingMesh.recordScanPoint(x,y,firstY+10*(y-1),shape[x-1][y-1]);
+            }
+            assert(workingMesh.prepareGrid()==0);
+            assert(workingMesh.maxIndex(X_AXIS)==3 && workingMesh.maxIndex(Y_AXIS)==3);
+            assert(workingMesh.highestZSteps()==32766 && workingMesh.lowestZSteps()==-32768);
+            for(uint8_t x=1;x<=3;++x) for(uint8_t y=1;y<=3;++y)
+                assert(workingMesh.entry(x,y)==shape[x-1][y-1]);
+            const Axis ax=padded(firstX,lenX,10,3), ay=padded(firstY,lenY,10,3);
+            for(int32_t x=-1;x<=lenX*100+100;x+=37)
+                for(int32_t y=-1;y<=lenY*100+100;y+=41) {
+                    int32_t rows[5];
+                    for(uint8_t j=0;j<ay.count;++j) {
+                        int32_t values[5];
+                        for(uint8_t i=0;i<ax.count;++i)
+                            values[i]=shape[ax.source[i]-1][ay.source[j]-1];
+                        rows[j]=interpolate(ax,x,values);
+                    }
+                    assert(workingMesh.depthAt(x,y)==interpolate(ay,y,rows));
+                    ++comparisons;
+                }
+            for(uint8_t x=1;x<=3;++x) for(uint8_t y=1;y<=3;++y)
+                assert(workingMesh.depthAt((firstX+10*(x-1))*100,(firstY+10*(y-1))*100)==shape[x-1][y-1]);
+            assert(workingMesh.depthAt(INT32_MIN,INT32_MIN)==shape[0][0]);
+            assert(workingMesh.depthAt(INT32_MAX,INT32_MAX)==shape[2][2]);
+            assert(workingMesh.depthAt(INT32_MIN,INT32_MAX)==shape[0][2]);
+            assert(workingMesh.depthAt(INT32_MAX,INT32_MIN)==shape[2][0]);
+        }
+    Printer::setAxisLengthMm(X_AXIS,50);
+    Printer::setAxisLengthMm(Y_AXIS,40);
+    workingMesh.clearWorking();
+    std::printf("%u legacy-padded vs measured-only integer interpolation comparisons\n",comparisons);
 }
 
 static void wideGeometry() {
@@ -675,6 +758,7 @@ static void pageTransactions() {
 }
 
 int main() {
+    clampedMeasuredGrid();
     externalEepromTransactions();
     pageTransactions();
     wideGeometry();
@@ -713,11 +797,9 @@ int main() {
     assert(!workingMesh.reload() && !workingMesh.entry(0, 0));
     Printer::axisStepsPerMM[X_AXIS] = 100.0f;
 
-    // Final padded-grid acceptance must repeat the same calibrated check.
-    storeMesh(2, 2);
-    assert(workingMesh.reload());
+    // Final measured-grid acceptance must repeat the same calibrated check.
     Printer::axisStepsPerMM[X_AXIS] = 0.01f;
-    workingMesh.beginScanGrid();
+    acquireGrid(2,2);
     assert(workingMesh.prepareGrid() != 0 && !workingMesh.entry(0, 0));
     Printer::axisStepsPerMM[X_AXIS] = 100.0f;
 
@@ -782,31 +864,36 @@ int main() {
     storeWord(payload, BedMesh::Storage::formatVersion - 1);
     assert(!workingMesh.reload() && !workingMesh.entry(0, 0));
 
-    storeMesh(COMPENSATION_MESH_MAX_X - 1, COMPENSATION_MESH_MAX_Y - 1);
-    assert(workingMesh.reload());
+    // Full raw capacity, no padding, and both formerly fabricated margins.
     Printer::setAxisLengthMm(X_AXIS, 51);
-    workingMesh.beginScanGrid();
-    assert(workingMesh.prepareGrid() != 0 && workingMesh.entry(1, 0) == 10);
-    Printer::setAxisLengthMm(X_AXIS, 50);
     Printer::setAxisLengthMm(Y_AXIS, 41);
-    assert(workingMesh.prepareGrid() != 0 && workingMesh.entry(0, 1) == 10);
+    acquireGrid(COMPENSATION_MESH_MAX_X - 1, COMPENSATION_MESH_MAX_Y - 1);
+    assert(workingMesh.prepareGrid() == 0);
+    assert(workingMesh.maxIndex(X_AXIS) == COMPENSATION_MESH_MAX_X - 1);
+    assert(workingMesh.maxIndex(Y_AXIS) == COMPENSATION_MESH_MAX_Y - 1);
+    assert(workingMesh.entry(1,0) == 10 && workingMesh.entry(0,1) == 10);
+    assert(workingMesh.entry(5,0) == 50 && workingMesh.entry(0,4) == 40);
 
-    storeMesh(COMPENSATION_MESH_MAX_X - 2, COMPENSATION_MESH_MAX_Y - 2);
-    assert(workingMesh.reload());
-    workingMesh.beginScanGrid();
+    // One real support is no longer expanded into an artificial rectangle.
+    acquireGrid(1,3);
+    assert(workingMesh.prepareGrid()!=0 && !workingMesh.available());
+    acquireGrid(3,1);
+    assert(workingMesh.prepareGrid()!=0 && !workingMesh.available());
+
+    // A zero contact is valid, an unmeasured/missing cell is not.
+    acquireGrid(COMPENSATION_MESH_MAX_X - 2, COMPENSATION_MESH_MAX_Y - 2);
     const short validDepth = workingMesh.entry(2, 2);
     workingMesh.recordScanPoint(2, 2, workingMesh.entry(0, 2), BedMesh::missingScanPoint);
     assert(workingMesh.prepareGrid() != 0);
     assert(workingMesh.entry(0, 0) == BedMesh::scanGridMarker && !workingMesh.available());
     assert(workingMesh.entry(2, 2) == BedMesh::missingScanPoint);
     workingMesh.recordScanPoint(2, 2, workingMesh.entry(0, 2), validDepth);
+    workingMesh.recordScanPoint(1, 1, workingMesh.entry(0, 1), 0);
     assert(workingMesh.prepareGrid() == 0);
     assert(workingMesh.entry(0, 0) == BedMesh::Storage::formatVersion);
-    assert(workingMesh.maxIndex(X_AXIS) == COMPENSATION_MESH_MAX_X - 1);
-    assert(workingMesh.maxIndex(Y_AXIS) == COMPENSATION_MESH_MAX_Y - 1);
-    assert(workingMesh.entry(1, 0) == 0 && workingMesh.entry(0, 1) == 0);
-    assert(workingMesh.entry(5, 0) == 50 && workingMesh.entry(0, 4) == 41);
-    assert(workingMesh.entry(5, 4) == workingMesh.entry(4, 3));
+    assert(workingMesh.maxIndex(X_AXIS) == COMPENSATION_MESH_MAX_X - 2);
+    assert(workingMesh.maxIndex(Y_AXIS) == COMPENSATION_MESH_MAX_Y - 2);
+    assert(workingMesh.entry(1,1)==0);
 
     Printer::blockAll=true;
     const unsigned beforeTerminal=writes;
@@ -814,7 +901,7 @@ int main() {
     Printer::blockAll=false;
     assert(workingMesh.reload() && workingMesh.available());
     // Reconstruct the candidate after the terminal simulation cleared RAM.
-    workingMesh.beginScanGrid();
+    acquireGrid(COMPENSATION_MESH_MAX_X - 2, COMPENSATION_MESH_MAX_Y - 2);
     assert(workingMesh.prepareGrid()==0);
     assert(workingMesh.saveScannedGrid());
     assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector) == BedMesh::Storage::formatVersion);
@@ -828,7 +915,7 @@ int main() {
             assert(eeprom[offset++] == (word >> 8));
             assert(eeprom[offset++] == (word & 0xff));
         }
-    assert(workingMesh.reload() && workingMesh.entry(0, 4) == 41);
+    assert(workingMesh.reload() && workingMesh.entry(0, 3) == 30);
 
     const unsigned writesBefore = writes;
     scanning = true;
