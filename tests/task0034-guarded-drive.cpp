@@ -8,6 +8,7 @@
 #include "ExactQueuedPeriod.h"
 #include <algorithm>
 namespace RMath { using std::min; }
+#include "RMathBounds.h"
 
 #define INLINE inline
 using flag8_t = uint8_t;

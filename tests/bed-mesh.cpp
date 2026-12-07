@@ -864,6 +864,11 @@ int main() {
     storeWord(payload, BedMesh::Storage::formatVersion - 1);
     assert(!workingMesh.reload() && !workingMesh.entry(0, 0));
 
+    // Restore a valid prior image after the deliberate format corruption.
+    // The following raw-grid edits must not change its persistent bytes.
+    storeMesh(2, 2);
+    assert(workingMesh.reload() && workingMesh.available());
+
     // Full raw capacity, no padding, and both formerly fabricated margins.
     Printer::setAxisLengthMm(X_AXIS, 51);
     Printer::setAxisLengthMm(Y_AXIS, 41);
@@ -900,6 +905,8 @@ int main() {
     assert(!workingMesh.saveScannedGrid() && writes==beforeTerminal);
     Printer::blockAll=false;
     assert(workingMesh.reload() && workingMesh.available());
+    assert(workingMesh.maxIndex(X_AXIS)==2 && workingMesh.maxIndex(Y_AXIS)==2
+        && workingMesh.entry(2,2)==-11);
     // Reconstruct the candidate after the terminal simulation cleared RAM.
     acquireGrid(COMPENSATION_MESH_MAX_X - 2, COMPENSATION_MESH_MAX_Y - 2);
     assert(workingMesh.prepareGrid()==0);

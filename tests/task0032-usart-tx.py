@@ -150,12 +150,57 @@ def linked_rx_status_endpoints():
         tx.advance(704)
         assert tx.report()['wireBytes'] == [7] and rx.report()['udrReads'] == 1
 
+    # TX load at 64 coincides with RX start or completion. Exercise both
+    # status endpoints, FIFO occupancy one/two, and DOR from a full
+    # FIFO plus held shift byte. Preserve every actual RX loss event.
+    from copy import deepcopy
+    for cycle in (63, 64):
+        for peripheral_first in (True, False):
+            for frames, lost in (
+                    ([(4, 61, 0xab), (64, 680, 0xcd)], []),
+                    ([(4, 15, 0xab), (20, 64, 0xcd)], []),
+                    ([(4, 15, 0xab), (20, 30, 0xbc), (40, 64, 0xcd)], []),
+                    ([(4, 15, 0xab), (20, 30, 0xbc),
+                      (40, 60, 0xcd), (64, 680, 0xde)], [2])):
+                tx = UsartTx()
+                tx.write(1, 7)
+                owner.tx = tx
+                owner.rx = rx = UsartRx(frames, peripheral_first=peripheral_first)
+                rx.advance(62)
+                # The head-associated FE/UPE witness is not a TX bit.
+                rx.fifo[0]['status'] = 0x14
+                snapshot = deepcopy(rx.__dict__)
+                flags = NestedE.rx_tx_flags(owner, cycle)
+                assert flags == (0 if cycle == 63 else 0x20)
+                assert rx.__dict__ == snapshot, 'status proof advanced live receiver'
+                status = rx.status(cycle, tx_status=flags)
+                assert status & 0x1c == 0x14
+                assert rx.begin_read(65, 66) == 0xab
+                rx.advance(66)
+                rx.advance(700)
+                while rx.pending:
+                    at = rx.last_cycle + 1
+                    rx.status(at)
+                    rx.begin_read(at + 1, at + 2)
+                    rx.advance(at + 2)
+                report = rx.report()
+                assert report['lostByteIds'] == lost
+                assert report['udrReads'] == len(frames) - len(lost)
+                assert report['byteReads'][0]['status'] == 0x14
+                if lost:
+                    assert report['byteReads'][-1]['status'] & 8
+
+    # Refuse unknown RX head and an outstanding UDR release.
     tx = UsartTx()
     tx.write(1, 7)
     owner.tx = tx
-    owner.rx = UsartRx([(4, 61, 0xab), (64, 680, 0xcd)])
-    owner.rx.advance(63)
-    rejects('overlapping RX event', lambda: NestedE.rx_tx_flags(owner, 63))
+    owner.rx = UsartRx([(64, 680, 0xcd)])
+    rejects('RX status head not pinned', lambda: NestedE.rx_tx_flags(owner, 63))
+    owner.rx = UsartRx([(5, 62, 0xab)])
+    owner.rx.advance(62)
+    owner.rx.begin_read(62, 63)
+    rejects('RX status head not pinned', lambda: NestedE.rx_tx_flags(owner, 63))
+
     owner.rx = UsartRx([(5, 62, 0xab)])
     owner.rx.advance(62)
     code[pc+12] = (2, 'andi', ('r24', '0x3C'))  # consumes UDRE

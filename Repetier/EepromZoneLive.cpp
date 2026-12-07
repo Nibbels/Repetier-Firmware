@@ -219,8 +219,8 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
     case Pressure: {
         const PressureProtection::Limits p={int16_t(int32_t(d.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMIN))),int16_t(int32_t(d.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMAX)))};
         Printer::pressureProtection.setPauseLimits(p);
-        auto flow=Printer::digitCompensation.flowProfile();flow.minDigits=RMath::min(short(abs(p.maximum)*0.7),4000);
-        flow.maxDigits=short(abs(p.maximum));Printer::digitCompensation.setFlowProfile(flow);
+        auto flow=Printer::digitCompensation.flowProfile();flow.minDigits=RMath::min(short(RMath::absolute(p.maximum)*0.7),4000);
+        flow.maxDigits=short(RMath::absolute(p.maximum));Printer::digitCompensation.setFlowProfile(flow);
         Printer::pressureProtection.setStopLimits({int16_t(d.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMIN)),int16_t(d.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMAX))});break;
     }
     case Scan:

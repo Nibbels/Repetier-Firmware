@@ -1,0 +1,90 @@
+# Frozen schema-5 M205/M206 inventory from 525e7ddf790b0abc4d5d41780214fdf43d783179.
+# Independent test oracle; do not generate from the candidate during tests.
+# Profile bits: 1=RF1000, 2=RF2000, 4=RF2000v2, 8=RF2000-X44 (single tool).
+# present-mask<TAB>writable-mask<TAB>address-hex<TAB>wire<TAB>digits<TAB>exact label
+F	F	0843	3	3	X max feed [mm/s]
+F	F	084F	3	3	X homing feed [mm/s]
+F	F	0847	3	3	Y max feed [mm/s]
+F	F	0853	3	3	Y homing feed [mm/s]
+F	F	084B	3	3	Z max feed [mm/s]
+F	F	0857	3	3	Z homing feed [mm/s]
+F	F	0883	3	3	X accel [mm/s^2]
+F	F	088F	3	3	X travel accel [mm/s^2]
+F	F	0887	3	3	Y accel [mm/s^2]
+F	F	0893	3	3	Y travel accel [mm/s^2]
+F	F	088B	3	3	Z accel [mm/s^2]
+F	F	0897	3	3	Z travel accel [mm/s^2]
+F	F	0863	3	3	Max. XY-jerk [mm/s]
+F	F	0867	3	3	Max. Z-jerk [mm/s]
+F	0	08A3	0	3	X motor current [2A=126]
+F	0	08A4	0	3	Y motor current [2A=126]
+F	0	08A5	0	3	Z motor current [2A=126]
+F	0	08A6	0	3	E0 motor current [2A=126]
+6	0	08A7	0	3	E1 motor current [2A=126]
+F	F	0823	3	4	X [steps/mm]
+F	F	0827	3	4	Y [steps/mm]
+F	F	082B	3	4	Z [steps/mm]
+F	F	082F	3	3	X max print [mm]
+F	F	0833	3	3	Y max length [mm]
+F	F	0837	3	3	Z max length [mm]
+F	F	09A3	2	3	Z-Offset [um]
+F	F	0A46	0	3	Z Scale
+F	F	09C8	0	3	Digit homing [1=on 2=off]
+F	F	09C9	0	3	Digit compensation [1=ON 2=OFF]
+F	F	09C5	1	3	SenseOffset cap [Digits]
+F	F	09C3	1	3	SenseOffset peak offset [um]
+F	F	09E3	2	3	Emergency-Pause min [Digits 0=off]
+F	F	09E7	2	3	Emergency-Pause max [Digits 0=off]
+F	F	09EB	1	3	Z-Emergency-Stop min [Digits]
+F	F	09ED	1	3	Z-Emergency-Stop max [Digits]
+F	F	0A03	0	3	Z-Offset-Scan X [col]
+F	F	0A04	0	3	Z-Offset-Scan Y [row]
+F	F	0A05	3	3	Z-Scan start lift [mm]
+F	F	0952	0	3	Bed Temp. sensor type [3=orig. 4=alternativ]
+F	0	0943	3	3	Bed PID P-gain
+F	0	0947	3	3	Bed PID I-gain
+F	0	094B	3	3	Bed PID D-gain
+F	F	0951	0	3	Bed PWM max [0-255]
+F	F	094F	0	3	Bed PID I-drive min
+F	F	0950	0	3	Bed PID I-drive max
+F	F	08C3	3	3	[steps/mm]
+F	F	08C7	3	3	max. feedrate [mm/s]
+F	F	08CF	3	3	accel [mm/s^2]
+F	F	08CB	3	3	 jerk [mm/s]
+F	F	08D3	3	3	Advance L [0=off]
+F	F	0912	0	3	Temp. sensor type [3=V2 8=E3D 13=V3]
+F	0	0903	3	4	PID P-gain
+F	0	0907	3	4	PID I-gain
+F	0	090B	3	4	PID D-gain
+F	F	0911	0	3	PWM max [0-255]
+F	F	090F	0	3	PID I-drive min
+F	F	0910	0	3	PID I-drive max
+F	F	08D7	3	3	X-offset [mm]
+F	F	08DB	3	3	Y-offset [mm]
+F	F	0916	0	3	E cooler speed [0-255]
+6	6	08E3	3	3	[steps/mm]
+6	6	08E7	3	3	max. feedrate [mm/s]
+6	6	08EF	3	3	accel [mm/s^2]
+6	6	08EB	3	3	 jerk [mm/s]
+6	6	08F3	3	3	Advance L [0=off]
+6	6	0932	0	3	Temp. sensor type [3=V2 8=E3D 13=V3]
+6	0	0923	3	4	PID P-gain
+6	0	0927	3	4	PID I-gain
+6	0	092B	3	4	PID D-gain
+6	6	0931	0	3	PWM max [0-255]
+6	6	092F	0	3	PID I-drive min
+6	6	0930	0	3	PID I-drive max
+6	6	08F7	3	3	X-offset [mm]
+6	6	08FB	3	3	Y-offset [mm]
+6	6	0936	0	3	E cooler speed [0-255]
+E	E	0A64	0	3	24V X42 default [0=off 1=on]
+E	6	0A65	0	3	24V X44 default [0=off 1=on]
+E	0	0A66	0	3	24V X45/board fan default [0=off 1=on]
+F	F	0A63	0	3	24V X19/case light default [0=off 1=on]
+F	F	0AA3	2	3	Idle timeout [ms 0=off]
+F	F	0AA7	2	3	Stepper idle timeout [ms 0=off]
+F	F	0983	1	3	Preheat A bed [C]
+F	F	0985	1	3	Preheat A hotend [C]
+F	F	0987	1	3	Preheat B bed [C]
+F	F	0989	1	3	Preheat B hotend [C]
+F	0	0963	0	0	Bed emergency cutoff [C]
