@@ -18,6 +18,55 @@ def required_layout():
         'SenseOffsetControl':(21,{'lastSampleAt_':10,'sum_':14,'previousAverage_':18,'count_':20})}
 
 
+def discarded_data_path(c, pc, gauge, index):
+    """Exact linked path from TWDR load through the first unconditional kill."""
+    code = c.img.code
+    size, op, args, _ = code[pc]
+    assert op == 'lds' and int(args[1], 0) == 0xbb
+    data = args[0]
+    pc += size
+    if data == 'r25':
+        # Original inline-buffer driver, kept for archived linked evidence.
+        sequence = (('add', ('r26', 'r30')), ('mov', ('r27', 'r31')),
+                    ('adc', ('r27', 'r1')), ('adiw', ('r26', '0x04')),
+                    ('st', ('X', data)), ('rjmp', None), ('ldi', (data, '0x00')))
+    else:
+        assert data == 'r24'
+        # Borrowed buffer is independently resolved, never an address
+        # derived from the discarded byte. Z retains the actual DMS owner.
+        assert c.img.sizes['TwiTransfer::activeBuffer_'] == 2
+        assert c.symget('TwiTransfer::active_', 2) == gauge
+        base = c.symget('TwiTransfer::activeBuffer_', 2)
+        assert base == gauge + 4
+        r = c.r
+        assert r[30] + 256*r[31] == gauge and r[1] == 0
+        assert c.mem[gauge+8] == 3 and c.mem[gauge+9] == index+1
+        after_add = pc + code[pc][0]
+        if code[after_add][1:3] == ('adc', ('r27', 'r19')):
+            # ACK: X is the borrowed base, r19:r18 the zero-extended index.
+            assert r[26] + 256*r[27] == base and r[18] == index and r[19] == 0
+            sequence = (('add', ('r26', 'r18')), ('adc', ('r27', 'r19')),
+                        ('st', ('X', data)), ('ldd', (data, 'Z+9')))
+        else:
+            # NACK: r19:r18 is the base, r26 the index. Length kills r24.
+            assert r[18] + 256*r[19] == base and r[26] == index
+            sequence = (('add', ('r26', 'r18')), ('mov', ('r27', 'r19')),
+                        ('adc', ('r27', 'r1')), ('st', ('X', data)),
+                        ('ldd', ('r25', 'Z+9')), ('ldd', (data, 'Z+8')))
+    path = []
+    store = None
+    for expected_op, expected_args in sequence:
+        size, op, args, comment = code[pc]
+        assert op == expected_op and (expected_args is None or args == expected_args)
+        path.append(pc)
+        if op == 'st':
+            assert store is None
+            store = pc
+        pc = int(comment.split()[0], 16) if op == 'rjmp' else pc + size
+    assert store is not None
+    return data, path, store
+
+
 class DmsForeground:
     EXTRA_CALLS=('TwiTransfer::service(', 'StrainGauge::latest(',
                  'updateDigitCompensation(', 'servicePrintFeatures(')
@@ -73,8 +122,8 @@ class DmsForeground:
 
         def boundary(pc):
             original_boundary(pc)
-            # Any preemption or unexpected instruction while r25 contains
-            # this byte requires a fresh proof for the linked program.
+            # Any preemption or unexpected instruction before the discarded
+            # data register is unconditionally overwritten requires a fresh proof.
             assert self.clock.vector is None and self.clock.instruction_pc == next_pcs.pop(0)
             if not next_pcs:
                 assert 'stored' in witness
@@ -89,29 +138,21 @@ class DmsForeground:
                     assert 'loaded' in witness
                     return value
                 assert 'loaded' not in witness and value == byte['value']
-                pc = self.clock.instruction_pc
-                size, op, args, _ = c.img.code[pc]
-                assert op == 'lds' and args[0] == 'r25' and int(args[1], 0) == 0xbb
-                witness['loaded'] = self.clock.now()
-                pc += size
-                # This straight line computes an address independently of
-                # r25, stores the byte, then overwrites r25 unconditionally.
-                for expected_op, expected_args in (
-                        ('add', ('r26', 'r30')), ('mov', ('r27', 'r31')),
-                        ('adc', ('r27', 'r1')), ('adiw', ('r26', '0x04')),
-                        ('st', ('X', 'r25')), ('rjmp', None), ('ldi', ('r25', '0x00'))):
-                    size, op, args, comment = c.img.code[pc]
-                    assert op == expected_op and (expected_args is None or args == expected_args)
-                    next_pcs.append(pc)
-                    pc = int(comment.split()[0], 16) if op == 'rjmp' else pc + size
+                assert self.clock.vector is None
+                data, path, store = discarded_data_path(c, self.clock.instruction_pc, self.gauge, index)
+                witness.update(loaded=self.clock.now(), dataRegister=data,
+                               storeInstruction=hex(store), overwriteInstruction=hex(path[-1]))
+                next_pcs.extend(path)
                 c.boundary = boundary
             return value
 
         def write(addr, value):
             if addr == slot:
-                assert self.clock.vector is None and self.clock.instruction[1:3] == ('st', ('X', 'r25'))
+                assert self.clock.vector is None
+                assert self.clock.instruction[1:3] == ('st', ('X', witness['dataRegister']))
                 if 'stored' not in witness:
                     assert next_pcs and 'loaded' in witness and value == 0
+                    assert self.clock.instruction_pc == int(witness['storeInstruction'], 16)
                     witness['stored'] = self.clock.now()
                 else:
                     result = self.twi.transaction['received'][-1]
