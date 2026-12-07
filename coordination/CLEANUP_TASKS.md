@@ -52,7 +52,7 @@ Status: `OPEN` = frei; `WAITING` = frei, aber Abhängigkeit prüfen/abwarten; `I
 
 ## CU-005 – CaseFan: unnötige Schnittstellen und Zustände
 
-- [ ] **OPEN** | Worker: — | Branch: — | Übernommen (UTC): — | Basis: — | PR/Commit: — | Prüfung/Blocker: —
+- [ ] **IN_PROGRESS** | Worker: CU-005-case-fan-20261207 | Branch: `cleanup/CU-005-case-fan-api` | Übernommen (UTC): 2026-12-07 10:23 | Basis: `002a63ce779c3defa5fd701e48807d8d594e6106` | PR/Commit: — | Prüfung/Blocker: API/Lifecycle; #160 GPIO-Hunks unverändert lassen, keine GCodeThermal.cpp/RF.cpp-Änderung.
 - **Priorität:** mittel; klein.
 - **Fund:** CaseFan.h/.cpp: `bool requestOff(bool inhibitAutomatic)` – in untersuchten produktiven Aufrufen wird Rückgabewert ignoriert; `uint32_t offDelay()` – kein produktiver Leser gefunden. `offPending`, `automaticOnInhibited` als getrennte Zustände.
 - **Auftrag:** vollständige Verbraucher- und Lifecycle-Prüfung; unbenutzte Getter/Rückgabewerte entfernen, Zustandsmodell nur dann vereinfachen, wenn wirklich verständlicher und mindestens verhaltensgleich. Verbliebene interne Konstanten korrekt zuordnen. Kein neues Kühlkonzept.
