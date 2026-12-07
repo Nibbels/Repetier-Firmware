@@ -182,11 +182,21 @@
 #define UI_TEXT_HEAT_BED_ZOFFSET_FIX_Z2 "%zS[U] (%zD)"
 #define UI_TEXT_STATUSMSG "%os"
 
-#define UI_TEXT_SENSOR_1 " Pico/RepRa" //1 B57560G0107F000
-#define UI_TEXT_SENSOR_3 " V1/V2 G550" //3 Conrad V1/V2 hotend, EPCOS G550
-#define UI_TEXT_SENSOR_4 " 10k NTC"    //4 10K für Heizbett vom alternativen Hersteller ohne Umbau.
-#define UI_TEXT_SENSOR_8 " E3D 104GT2" //8 E3D hotend with Semitec 104GT-2
-#define UI_TEXT_SENSOR_13 " V3 NTC3950" //13 Conrad V3 hotend, 100k NTC 3950
+// Sensor menu reserves one selection column, "S:", and the unpadded ID.
+// Names identify common hotend/sensor combinations, not detected hardware.
+#define UI_TEXT_EXTR_SENSOR_TYPE "S:%XS"
+#define UI_TEXT_SENSOR_4 " 10k NTC" // 10k alternative bed thermistor
+#if MOTHERBOARD == DEVICE_TYPE_RF1000 // 16 columns
+    #define UI_TEXT_SENSOR_1 " Pico/RepRa" // EPCOS B57560G0107F000
+    #define UI_TEXT_SENSOR_3 " V1/V2 EPCOS" // Conrad V1/V2, EPCOS G550
+    #define UI_TEXT_SENSOR_8 " E3D Semitec" // ATC Semitec 104GT-2
+    #define UI_TEXT_SENSOR_13 " V3 NTC3950" // Conrad V3, 100k NTC 3950
+#else // RF2000 family, 20 columns
+    #define UI_TEXT_SENSOR_1 " Pico/RepR EPCOS" // EPCOS B57560G0107F000
+    #define UI_TEXT_SENSOR_3 " V1/2 EPCOS G550" // Conrad V1/V2
+    #define UI_TEXT_SENSOR_8 " E3D Semitec GT2" // ATC Semitec 104GT-2
+    #define UI_TEXT_SENSOR_13 " Conrad V3 3950" // 100k NTC 3950
+#endif
 
 
 #define UI_TEXT_STOP_PRINT "Stop Print"
@@ -221,7 +231,6 @@
     #define UI_TEXT_WOBBLE "Kurts Wobblefix"
     #define UI_TEXT_EXTR_STEPS0 "E0-Steps/mm:%S0"
     #define UI_TEXT_EXTR_DMIN "I-drive min:%Xm"
-    #define UI_TEXT_EXTR_SENSOR_TYPE "Sens.:%XS"
     #define UI_TEXT_DIGIT_HOMING "Digit Homing:%FH"
     #define UI_TEXT_DO_DIGIT_COMPENSATION "Digit CMP:   %FC"
     #define UI_TEXT_MOTOR_E0 "I_e0: %M0"
@@ -270,7 +279,6 @@
     #define UI_TEXT_WOBBLE "Wobblefix"
     #define UI_TEXT_EXTR_STEPS0 "E0 st/mm:%S0"
     #define UI_TEXT_EXTR_DMIN "I-min:%Xm"
-    #define UI_TEXT_EXTR_SENSOR_TYPE "S:%XS"
     #define UI_TEXT_DIGIT_HOMING "Digit Home:%FH"
     #define UI_TEXT_DO_DIGIT_COMPENSATION "Digit CMP: %FC"
     #define UI_TEXT_MOTOR_E0 "E0:%M0"

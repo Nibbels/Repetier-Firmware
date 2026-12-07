@@ -603,7 +603,8 @@ void UIDisplay::renderExtruderField(char c1, char c2) {
                 } else if (c2 == 'D') {
                     addInt(controller->pidMax * 100 / 255, 3);
                 } else if (menuHeater) {
-                    addInt(controller->sensorType, 2);
+                    // No leading zero/padding: reserve the LCD columns for sensor names.
+                    addInt(controller->sensorType, 1);
                     switch (controller->sensorType) {
                     case TemperatureSensors::Type::EpcosB57560G0107F000: addStringP(PSTR(UI_TEXT_SENSOR_1)); break;
                     case TemperatureSensors::Type::EpcosG550: addStringP(PSTR(UI_TEXT_SENSOR_3)); break;
