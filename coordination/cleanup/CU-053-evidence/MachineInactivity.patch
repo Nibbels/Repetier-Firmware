@@ -1,0 +1,64 @@
+--- a/Repetier/MachineInactivity.h
++++ b/Repetier/MachineInactivity.h
+@@ -10,13 +10,32 @@
+     static constexpr uint32_t boundedStepperTimeout(uint32_t duration) {
+         return duration <= maximumStepperTimeoutMs ? duration : maximumStepperTimeoutMs;
+     }
+-    constexpr MachineInactivity(uint32_t stepperTimeout, uint32_t shutdownTimeout)
+-        : stepperTimeout_(boundedStepperTimeout(stepperTimeout)), shutdownTimeout_(shutdownTimeout) {}
++    // A compact ordered menu domain: off, 30, 32, ..., 360 minutes.
++    // Store only two-minute quanta, never a second cached duration.
++    static constexpr uint8_t minimumShutdownQuanta = 15;
++    static constexpr uint8_t maximumShutdownQuanta = 180;
++    static constexpr uint8_t defaultShutdownQuanta = 0;
++    static constexpr uint32_t shutdownQuantumMs = 120000UL;
++    static constexpr bool validShutdownQuanta(uint32_t quanta) {
++        return quanta == 0 || (quanta >= minimumShutdownQuanta && quanta <= maximumShutdownQuanta);
++    }
++    explicit constexpr MachineInactivity(uint32_t stepperTimeout)
++        : stepperTimeout_(boundedStepperTimeout(stepperTimeout)) {}
+ 
+     void recordActivity(uint32_t now) { lastActivity_ = now; }
+ 
+     uint32_t stepperTimeout() const { return stepperTimeout_; }
+-    uint32_t shutdownTimeout() const { return shutdownTimeout_; }
++    uint8_t shutdownQuanta() const { return shutdownQuanta_; }
++    uint16_t shutdownMinutes() const { return uint16_t(shutdownQuanta_) * 2u; }
++    uint8_t nextShutdownQuanta(int8_t increment) const {
++        // Rank 0 is off; ranks 1..166 are the active choices. Even the
++        // largest panel increment fits a signed 16-bit intermediate.
++        const int16_t rank = (shutdownQuanta_ ? int16_t(shutdownQuanta_) - minimumShutdownQuanta + 1 : 0)
++                           + int16_t(increment);
++        if (rank <= 0) return 0;
++        const int16_t quanta = rank + minimumShutdownQuanta - 1;
++        return quanta >= maximumShutdownQuanta ? maximumShutdownQuanta : uint8_t(quanta);
++    }
+     // Loading an older valid EEPROM record must not reset other system settings.
+     void setStepperTimeout(uint32_t duration) { stepperTimeout_ = boundedStepperTimeout(duration); }
+     // Host seconds are signed and must be checked before multiplication.
+@@ -25,18 +44,22 @@
+         stepperTimeout_ = uint32_t(seconds) * 1000UL;
+         return true;
+     }
+-    void setShutdownTimeout(uint32_t duration) { shutdownTimeout_ = duration; }
++    bool setShutdownQuanta(uint32_t quanta) {
++        if (!validShutdownQuanta(quanta)) return false;
++        shutdownQuanta_ = uint8_t(quanta);
++        return true;
++    }
+ 
+     bool stepperTimeoutExpired(uint32_t now) const {
+         return stepperTimeout_ != 0 && now - lastActivity_ > stepperTimeout_;
+     }
+     bool shutdownTimeoutExpired(uint32_t now) const {
+-        return shutdownTimeout_ != 0 && now - lastActivity_ > shutdownTimeout_;
++        return shutdownQuanta_ != 0 && now - lastActivity_ > uint32_t(shutdownQuanta_) * shutdownQuantumMs;
+     }
+ 
+ private:
+     uint32_t stepperTimeout_;
+-    uint32_t shutdownTimeout_;
+     uint32_t lastActivity_ = 0;
++    uint8_t shutdownQuanta_ = defaultShutdownQuanta;
+ };
+ 
