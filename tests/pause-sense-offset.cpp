@@ -721,7 +721,7 @@ void queueTask(QueueTask task) {
 void outputObject(bool showerrors);
 void showIdle() {}
 #define X45_IS_CASE_FAN 0
-#define MINIMAL_IDLE_TIME 500
+constexpr uint32_t expectedIdleStatusDelayMs = 500;
 namespace Printer {
 void switchEverythingOff() { assert(false); }
 void setAllSwitchedOff(bool) {}
@@ -2319,12 +2319,12 @@ void printJob() {
     Printer::pause.serviceMotion();
     PrintLine::linesCount = 0;
     Printer::idleStatus.schedule(clockMs);
-    clockMs += MINIMAL_IDLE_TIME + 1;
+    clockMs += expectedIdleStatusDelayMs + 1;
     handleStartStandby(clockMs);
     assert(job.isPrinting() && Printer::pause.isPaused());
 
     assert(Printer::pause.resume());
-    clockMs += MINIMAL_IDLE_TIME + 1;
+    clockMs += expectedIdleStatusDelayMs + 1;
     handleStartStandby(clockMs);
     assert(!job.isBusy() && !Printer::pause.isPaused());
 
@@ -3787,7 +3787,7 @@ void moveQueue() {
         queue.publish(false);
         assert(queue.count() == count && queue.active() == nullptr);
     }
-    assert(Printer::idleStatus.poll(0, 500) == IdleStatus::Transition::Deferred);
+    assert(Printer::idleStatus.poll(0) == IdleStatus::Transition::Deferred);
     auto* move = queue.activateFront();
     assert(PrintLine::activeMove().source == PrintLine::ActiveMove::Source::None);
     move->setQueueTaskId(QueueTask::None);
@@ -3803,7 +3803,7 @@ void moveQueue() {
     assert(queue.readIndex() == MoveQueue::capacity - 1 && queue.writeIndex() == queue.readIndex());
 
     assert(PrintLine::insertWaitMovesIfNeeded(1, 0) == 1);
-    assert(queue.count() == 4 && Printer::idleStatus.poll(0, 500) == IdleStatus::Transition::Waiting);
+    assert(queue.count() == 4 && Printer::idleStatus.poll(0) == IdleStatus::Transition::Waiting);
     for (int depth = 3; depth >= 0; --depth) {
         auto* move = queue.activateFront();
         assert(move->queueTaskId() == QueueTask::None && move->flags == FLAG_WARMUP);
@@ -3916,23 +3916,21 @@ void moveReserve() {
 void idleStatusTransitions() {
     IdleStatus status;
     using Transition = IdleStatus::Transition;
-    constexpr uint32_t delay = 500;
-
     status.schedule(1000);
-    assert(status.poll(999, delay) == Transition::Deferred);
-    assert(status.poll(1500, delay) == Transition::Waiting);
-    assert(status.poll(1501, delay) == Transition::Ready);
-    assert(status.poll(1502, delay) == Transition::Waiting);
+    assert(status.poll(999) == Transition::Deferred);
+    assert(status.poll(1500) == Transition::Waiting);
+    assert(status.poll(1501) == Transition::Ready);
+    assert(status.poll(1502) == Transition::Waiting);
 
     status.schedule(UINT32_MAX - 200);
-    assert(status.poll(300, delay) == Transition::Ready);
+    assert(status.poll(300) == Transition::Ready);
     status.schedule(0);
-    assert(status.poll(UINT32_MAX, delay) == Transition::Deferred);
-    assert(status.poll(501, delay) == Transition::Ready);
+    assert(status.poll(UINT32_MAX) == Transition::Deferred);
+    assert(status.poll(501) == Transition::Ready);
 
     status.schedule(1000);
     status.cancel();
-    assert(status.poll(2000, delay) == Transition::Waiting && interruptsEnabled);
+    assert(status.poll(2000) == Transition::Waiting && interruptsEnabled);
 }
 
 void substepExtrusionJunctions() {
