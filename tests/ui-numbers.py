@@ -34,7 +34,7 @@ def main():
             subprocess.run([
                 os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
                 "-fsanitize=address,undefined,float-cast-overflow", "-fno-pie", "-no-pie", "-fno-sanitize-recover=all",
-                "-I", str(build), f"-DUI_COLS={columns}", str(tests / "ui-numbers.cpp"),
+                "-I", str(build), "-I", str(tests.parent / "Repetier"), f"-DUI_COLS={columns}", str(tests / "ui-numbers.cpp"),
                 "-o", str(executable),
             ], check=True)
             subprocess.run([str(executable)], check=True, timeout=10,

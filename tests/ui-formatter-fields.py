@@ -99,6 +99,7 @@ HARNESS = r'''
 #include "UiLang.h"
 #include "DisplayModes.h"
 #include "TemperatureSensorCatalog.h"
+#include "DecimalDigits.h"
 #include "menus.inc"
 static_assert(UI_COLS == EXPECTED_COLS, "physical panel width");
 float pgm_read_float(const float* p) { return *p; }
@@ -202,7 +203,7 @@ struct UIDisplay {
     void renderExtruderField(char, char);
     void renderCalibrationField(char, char);
     void addInt(int16_t, uint8_t, char = ' ');
-    void addLong(int32_t, char);
+    void addLong(int32_t, char, char = ' ');
     void addFloat(float, char, uint8_t);
     void addStringP(const char*);
     std::string rendered(const std::string& text) {

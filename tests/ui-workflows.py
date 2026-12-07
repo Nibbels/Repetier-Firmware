@@ -188,6 +188,7 @@ using std::fabs;
 #include <set>
 #include <limits>
 #include "Constants.h"
+#include "DecimalDigits.h"
 using millis_t = uint32_t;
 #include "defs.inc"
 #include "BedMesh.h"
@@ -478,7 +479,7 @@ public:
     void nextPreviousAction(int8_t);
     void changeSetting(int,int8_t);
     void addInt(int16_t,uint8_t,char=' ');
-    void addLong(int32_t,char);
+    void addLong(int32_t,char,char=' ');
     void addStringP(const char*);
     void printRow(uint8_t,const char*);
     void adjustMenuPos();

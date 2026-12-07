@@ -21,68 +21,41 @@
 #include "TemperatureSensorCatalog.h"
 #include "StepExecutor.h"
 #include "ZScrewAdjustment.h"
+#include "DecimalDigits.h"
 
 void UIDisplay::addInt(int16_t value, uint8_t digits, char fillChar) {
+    // Preserve the short formatter's historical field-width limit.
+    addLong(value, digits < 6 ? digits : 0, fillChar);
+}
+
+void UIDisplay::addLong(int32_t value, char digits, char fillChar) {
     if (col >= UI_COLS)
         return;
-    const bool negative = value < 0;
-    uint16_t magnitude = static_cast<uint16_t>(value);
-    if (negative)
-        magnitude = 0U - magnitude;
-    uint8_t dig = negative;
-    char buf[7]; // Assumes 8-bit chars plus zero byte.
-    char* str = &buf[6];
-    buf[6] = 0;
-    do {
-        const uint16_t quotient = magnitude / 10;
-        *--str = '0' + (magnitude - 10 * quotient);
-        magnitude = quotient;
-        dig++;
-    } while (magnitude);
-    if (negative)
-        printCols[col++] = '-';
-    if (digits < 6)
-        while (dig < digits) {
-            *--str = fillChar; //' ';
-            dig++;
-        }
-    while (*str && col < UI_COLS) {
-        printCols[col++] = *str;
-        str++;
-    }
 
-} // addInt
-
-void UIDisplay::addLong(int32_t value, char digits) {
-    if (col >= UI_COLS)
-        return;
     const bool negative = value < 0;
     uint32_t magnitude = static_cast<uint32_t>(value);
-    if (negative)
-        magnitude = 0UL - magnitude;
-    uint8_t dig = negative;
-    char buf[13]; // Assumes 8-bit chars plus zero byte.
-    char* str = &buf[12];
-    buf[12] = 0;
-    do {
-        const uint32_t quotient = magnitude / 10;
-        *--str = '0' + (magnitude - 10 * quotient);
-        magnitude = quotient;
-        dig++;
-    } while (magnitude);
-    if (negative)
+    if (negative) {
         printCols[col++] = '-';
-    if (digits <= 11)
-        while (dig < digits) {
-            *--str = ' ';
-            dig++;
-        }
-    while (*str && col < UI_COLS) {
-        printCols[col++] = *str;
-        str++;
+        if (col >= UI_COLS)
+            return;
+        magnitude = 0U - magnitude;
     }
 
-} // addLong
+    char buffer[10]; // Every uint32_t fits in ten decimal digits.
+    const char* end = DecimalDigits::append(buffer, buffer + sizeof(buffer), magnitude);
+    uint8_t length = end - buffer + negative;
+    if (digits <= 11) {
+        while (length < digits && col < UI_COLS) {
+            // The former terminated buffer also stopped at a zero fill byte.
+            if (!fillChar)
+                return;
+            printCols[col++] = fillChar;
+            ++length;
+        }
+    }
+    for (const char* digit = buffer; digit != end && col < UI_COLS; ++digit)
+        printCols[col++] = *digit;
+}
 
 const float roundingTable[] PROGMEM = { 0.5, 0.05, 0.005, 0.0005, 0.00005 };
 void UIDisplay::addFloat(float number, char fixdigits, uint8_t digits) {
@@ -117,12 +90,8 @@ void UIDisplay::addFloat(float number, char fixdigits, uint8_t digits) {
     }
 
     // Extract digits from the remainder one at a time
-    while (col < UI_COLS && digits-- > 0) {
-        remainder *= 10.0;
-        uint8_t toPrint = uint8_t(remainder);
-        printCols[col++] = '0' + toPrint;
-        remainder -= toPrint;
-    }
+    while (col < UI_COLS && digits-- > 0)
+        printCols[col++] = DecimalDigits::nextFractionDigit(remainder);
 
 } // addFloat
 

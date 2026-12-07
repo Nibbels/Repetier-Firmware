@@ -325,7 +325,7 @@ private:
     volatile millis_t lastButtonStart;
 
     void addInt(int16_t value, uint8_t digits, char fillChar = ' '); // Print int into printCols
-    void addLong(int32_t value, char digits);
+    void addLong(int32_t value, char digits, char fillChar = ' ');
     void addFloat(float number, char fixdigits, uint8_t digits);
     void addStringP(FSTRINGPARAM(text));
     void ui_init_keys();
