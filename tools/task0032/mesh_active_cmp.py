@@ -84,7 +84,7 @@ class ActiveCmpWitness(MeshLiveWitness):
             assert fall-rise>=31
             if self.pulses:
                 assert rise-self.pulses[-1]['rise']>=6002 and rise-self.pulses[-1]['fall']>=31
-            assert target==self.after and self.targets and rise>self.targets[-1]['cycle']
+            assert self.pulse_target_allowed(target) and self.targets and rise>self.targets[-1]['cycle']
             applied+=sign
             self.pulses.append(dict(rise=rise,fall=fall,sign=sign,target=target,applied=applied,
                 vectorStart=entry,vectorEnd=now))
@@ -105,10 +105,16 @@ class ActiveCmpWitness(MeshLiveWitness):
             if len(self.partial)==4:
                 self.partial.clear();self.geometry(c)
                 live=bytes(c.mem[self.offset:self.offset+14])
-                assert live in (self.profile.offset_bytes(self.scale),self.profile.offset_bytes(self.scale,True))
+                assert live in self.allowed_live_offsets()
                 expected=self.shape+struct.unpack('<iihi',live)[3]
                 assert c.get(self.z+12,4,True)==expected,(c.get(self.z+12,4,True),expected,live.hex(),c.get(self.xy,4,True),c.get(self.xy+4,4,True),c.get(self.layers+12,4,True))
                 self.targets.append(dict(cycle=clock.now(),target=expected,offsetHex=live.hex()))
+
+    def pulse_target_allowed(self,target):
+        return target==self.after
+
+    def allowed_live_offsets(self):
+        return (self.profile.offset_bytes(self.scale),self.profile.offset_bytes(self.scale,True))
 
     def can_finish(self):
         return super().can_finish() and self.fg.c.get(self.z+16,4,True)==self.after

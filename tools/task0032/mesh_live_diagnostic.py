@@ -45,13 +45,14 @@ def main():
     p.add_argument('--credit',choices=('63','127','overcredit'),help='one explicitly declared case; default full mesh-only matrix')
     p.add_argument('--measured',choices=('down','up'),help='one explicitly declared measured-slot case')
     p.add_argument('--active-cmp',choices=('down','partial-up'),help='one explicitly declared active CMP case')
+    p.add_argument('--cmp-pair',action='store_true',help='one continuous DOWN/UP active CMP pair')
     p.add_argument('--powered',action='store_true',help='one explicitly declared positive heater case')
     p.add_argument('--short-reserve',type=int,choices=(4,6,7),help='one explicitly declared short queue tail case')
     p.add_argument('--powered-fault',choices=('M112','sticky-FE'),help='terminal admission with actual positive heater')
     p.add_argument('--fault',choices=('M112','sticky-FE'),help='one explicitly declared terminal admission case')
     p.add_argument('--control-order',choices=('early','late'),default='early')
     a=p.parse_args()
-    if sum(v is not None for v in (a.credit,a.fault,a.measured,a.active_cmp,a.powered_fault,a.short_reserve))+int(a.powered)>1:p.error('choose at most one mesh case')
+    if sum(v is not None for v in (a.credit,a.fault,a.measured,a.active_cmp,a.powered_fault,a.short_reserve))+int(a.powered)+int(a.cmp_pair)>1:p.error('choose at most one mesh case')
     # Do not publish a stale successful diagnostic when rerun fails.
     a.out.unlink(missing_ok=True)
     spec=importlib.util.spec_from_file_location('debt',Path(__file__).with_name('advance-debt-linked.py'))
@@ -64,6 +65,7 @@ def main():
     from mesh_live_linked import replay_mesh_live, replay_mesh_case, replay_mesh_overcredit, measured_profile_case
     from mesh_fault_linked import replay_fault_case
     from mesh_active_cmp import replay_active_cmp
+    from mesh_cmp_pair import replay_cmp_pair
     from mesh_powered import replay_powered
     from mesh_short_reserve import replay_short_reserve
     evidence=a.evidence.resolve();board=a.board
@@ -85,6 +87,10 @@ def main():
             return
         if a.powered:
             rows=replay_powered(mod,img,bi,bt,a.control_order)
+            a.out.write_text(json.dumps(rows))
+            return
+        if a.cmp_pair:
+            rows=replay_cmp_pair(mod,img,bi,bt,a.control_order)
             a.out.write_text(json.dumps(rows))
             return
         if a.active_cmp is not None:
@@ -122,6 +128,9 @@ def main():
             active.extend(early)
             if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in early):
                 active.extend(replay_active_cmp(mod,img,bi,bt,direction,'late'))
+        pair=replay_cmp_pair(mod,img,bi,bt,'early')
+        if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in pair):
+            pair.extend(replay_cmp_pair(mod,img,bi,bt,'late'))
         powered=replay_powered(mod,img,bi,bt,'early')
         if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in powered):
             powered.extend(replay_powered(mod,img,bi,bt,'late'))
@@ -140,7 +149,7 @@ def main():
             if any(row['controlReadTies'] for row in early):
                 short.extend(replay_short_reserve(mod,img,bi,bt,short_count,'late'))
     debt.write_report(a.out,dict(scope=__doc__,candidate_sha=sha,board=board,
-        metadata=meta[board],meshLiveServiceCases=rows,meshOvercreditCases=negative,meshMeasuredProfileCases=measured,meshActiveCmpCases=active,meshPoweredCases=powered,meshFaultAdmissionCases=faults,meshPoweredFaultCases=powered_faults,meshShortReserveCases=short,releaseProof=False))
+        metadata=meta[board],meshLiveServiceCases=rows,meshOvercreditCases=negative,meshMeasuredProfileCases=measured,meshActiveCmpCases=active,meshContinuousPairCases=pair,meshPoweredCases=powered,meshFaultAdmissionCases=faults,meshPoweredFaultCases=powered_faults,meshShortReserveCases=short,releaseProof=False))
 
 
 if __name__=='__main__':main()

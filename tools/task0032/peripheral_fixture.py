@@ -112,7 +112,8 @@ class WarmPeripherals:
         self.foreground = foreground
         self.panel_bed_down = panel_bed_down
         self.panel_bed_up = panel_bed_up
-        assert panel_bed_down is None or panel_bed_up is None
+        if panel_bed_down is not None and panel_bed_up is not None:
+            assert foreground and panel_bed_down[1]<panel_bed_up[0]<panel_bed_up[1]
         panel=panel_bed_down if panel_bed_down is not None else panel_bed_up
         if panel is not None:
             assert foreground and 0 < panel[0] < panel[1]

@@ -592,6 +592,10 @@ def replay_board(task):
         mesh_active.extend(early)
         if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in early):
             mesh_active.extend(replay_active_cmp(mod,img,board_irq,rx_transport,direction,'late'))
+    from mesh_cmp_pair import replay_cmp_pair
+    mesh_pair=replay_cmp_pair(mod,img,board_irq,rx_transport,'early')
+    if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in mesh_pair):
+        mesh_pair.extend(replay_cmp_pair(mod,img,board_irq,rx_transport,'late'))
     from mesh_powered import replay_powered
     mesh_powered=replay_powered(mod,img,board_irq,rx_transport,'early')
     if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in mesh_powered):
@@ -637,7 +641,7 @@ def replay_board(task):
     hardware_order_failure = evidence/'task0032'/f'hardware-order-failure-{board}.json'
     hardware_order_failure.unlink(missing_ok=True)
     result=dict(meshLiveServiceCases=mesh_live,meshOvercreditCases=mesh_overcredit,
-        meshMeasuredProfileCases=mesh_measured,meshActiveCmpCases=mesh_active,
+        meshMeasuredProfileCases=mesh_measured,meshActiveCmpCases=mesh_active,meshContinuousPairCases=mesh_pair,
         meshPoweredCases=mesh_powered,
         meshFaultAdmissionCases=mesh_fault,meshPoweredFaultCases=mesh_powered_fault,
         meshShortReserveCases=mesh_short,

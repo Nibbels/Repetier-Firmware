@@ -172,6 +172,12 @@ class MeshLiveWitness:
             self.stores.append(dict(cycle=clock.now(), offset=addr-self.offset, value=value,
                                     vector=clock.vector, pc=hex(clock.instruction_pc)))
 
+    def storage_stores(self):
+        return self.stores
+
+    def final_offset_bytes(self):
+        return self.profile.offset_bytes(self.scale,True)
+
     def report(self, result, x_rises, e_rises):
         fg, c = self.fg, self.fg.c
         hardware = result['actualPeripherals']['actualTwi']['transactions']
@@ -205,13 +211,14 @@ class MeshLiveWitness:
         assert bytes(c.mem[self.mesh:self.mesh+self.mesh_size])==self.mesh_initial, (
             'header-only publication changed measured mesh RAM')
         assert result['actualPeripherals']['actualTwi']['eeprom']['finalImageSha256'] == hashlib.sha256(image).hexdigest()
-        assert self.stores and all(s['vector'] is None for s in self.stores)
+        stores=self.storage_stores()
+        assert stores and all(s['vector'] is None for s in stores)
         before=self.profile.offset_bytes(self.scale)
-        for s in self.stores:
+        for s in stores:
             if s['cycle']<=read['stopComplete']:
                 assert s['value']==before[s['offset']], 'changed live offset before readback'
-        assert bytes(c.mem[self.offset:self.offset+14])==self.profile.offset_bytes(self.scale,True)
-        publish = max(s['cycle'] for s in self.stores)
+        assert bytes(c.mem[self.offset:self.offset+14])==self.final_offset_bytes()
+        publish = max(s['cycle'] for s in stores)
         assert begin < read['stopComplete'] < publish
         # Charge complete numbered frames at first detected start and return
         # credit only when the matching real ACK has left the UART.
@@ -268,7 +275,7 @@ class MeshLiveWitness:
         assert begin<thermal['start']<thermal['end']<publish, 'temperature pass did not overlap storage'
         report=dict(scope='finite actual linked panel/Off profile/zero-demand thermal path; no powered heater, terminal latency or silicon bound',
             releaseProof=False,program=program,readback=read,externalTransactionIds=[f['id'] for f in external],
-            readinessTies=self.eeprom.readiness_ties,ramStores=self.stores,firstStartCycle=begin,
+            readinessTies=self.eeprom.readiness_ties,ramStores=stores,firstStartCycle=begin,
             lastPublicationCycle=publish,observedServiceCycles=publish-begin,
             hostCredit=dict(limit=limit,peak=peak,ledger=ledger,observedRingUpper=peak_ring,
                             closedLoop=closed_loop,
@@ -283,7 +290,7 @@ class MeshLiveWitness:
             report['scope']='finite actual linked measured-slot header edit; CMP disabled; no powered heater or silicon bound'
             report['profile']=dict(slot=self.profile.slot,x=self.profile.xs,y=self.profile.ys,depths=self.profile.depths,
                 payloadCrc=self.profile.payload_crc,oldOffsetHex=before.hex(),
-                finalOffsetHex=self.profile.offset_bytes(self.scale,True).hex(),deltaMicrometers=self.profile.delta,
+                finalOffsetHex=self.final_offset_bytes().hex(),deltaMicrometers=self.profile.delta,
                 meshRamSha256=hashlib.sha256(self.mesh_initial).hexdigest(),
                 payloadSha256=hashlib.sha256(self.profile.payload).hexdigest(),
                 initialEepromSha256=hashlib.sha256(self.profile.image()).hexdigest(),
