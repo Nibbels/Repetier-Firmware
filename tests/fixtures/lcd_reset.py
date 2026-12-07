@@ -7,7 +7,7 @@ def reset_source(source):
         first = source.index(start)
         return source[first:source.index(end, first)]
 
-    reset = section("static const uint8_t* const normalGlyphs", "#undef LCD_WRITE")
+    reset = section("static const uint8_t* const normalGlyphs", "// ----------- end direct LCD driver")
     wait = section("void UIDisplay::waitWithEmergencyInput", "void UIDisplay::printRow")
     create = section("void UIDisplay::createChar(", "void UIDisplay::printRowP(")
     definitions = [section("// LCD command bytes", "#define lcdPutChar(value)")]

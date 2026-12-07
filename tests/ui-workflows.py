@@ -69,7 +69,7 @@ def main():
     assert "#define UI_PAGES {&ui_page1 UI_MOD_PAGES," in menu
     assert "#define UI_MOD_PAGES , &ui_page_mod" in menu
     for key, action in (("E1", "UP"), ("E2", "DOWN")):
-        assert f"PANEL_AXIS_KEY(ENABLE_KEY_{key}, UI_ACTION_RF_HEAT_BED_{action})" in ui
+        assert f"if (!Gpio::Pin<ENABLE_KEY_{key}>::read()) {{ ++pressed; action = UI_ACTION_RF_HEAT_BED_{action}; }}" in ui
     assert "case ZOffset:Printer::zOffset.setManualMicrometers(int32_t(d.u32(Field::F_RF_Z_OFFSET)),Printer::stepsPerMm(Z_AXIS));" in read("EepromZoneLive.cpp")
 
     parser = (section(fmt, "void UIDisplay::parse(", "// Format a complete placeholder")
@@ -86,7 +86,7 @@ def main():
         section(fmt, "void UIDisplay::addInt(", "const float roundingTable")
         + section(fmt, "void UIDisplay::addStringP(", "FSTRINGVALUE(ui_text_on")
         + parser + "\n        default: assert(visibilityRendering); if (col < UI_COLS) printCols[col++]=\'?\'; break;\n    }\n}\n"
-        + section(ui, "void UIDisplay::printRow(", "void UIDisplay::ui_init_keys(")
+        + section(ui, "void UIDisplay::printRow(", "} // printRow") + "}\n"
         + section(ui, "bool UIMenuEntry::showEntry()", "} // showEntry") + "}\n"
         + resolver_source(fw)
         + ok
@@ -125,7 +125,7 @@ def main():
         + "\n#endif\n"
         + section(epr, "void EEPROM::storeFanDivisor(", "#if NUM_EXTRUDER > 1\nvoid EEPROM::storeSecondaryToolOffset(")
         + section(epr, "void EEPROM::storePreheatProfiles()", "bool EEPROM::clearManualZOffset(")
-        + read("PreheatProfiles.cpp")[read("PreheatProfiles.cpp").index("namespace {"):]
+        + read("PreheatProfiles.cpp")[read("PreheatProfiles.cpp").index("bool PreheatProfiles::readStored("):]
     )
     # Compile the complete real tree, not synthetic copies of the filtered lists.
     menu_defs = menu.replace("(unsigned int)&entries", "(uintptr_t)&entries")

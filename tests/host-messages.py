@@ -133,7 +133,11 @@ static int readPin(int pin) { ++reads; return pin == X_MIN_PIN
     || pin == Z_MAX_PIN
 #endif
     ? LOW : 1; }
-#define READ(pin) readPin(pin)
+namespace Gpio {
+template<int Number> struct Pin {
+    static bool read() { return readPin(Number); }
+};
+}
 '''
     model = r'''
 struct TemperatureController {
@@ -227,7 +231,7 @@ void Commands::checkForPeriodicalActions(FirmwareState state) {
     assert(state==Processing);
     ++pumps;
     if (abortWait) {
-        assert(Printer::printJob.beginStop(1));
+        assert(Printer::printJob.beginStop());
         // Braking has not finished, so no separate stop-complete message yet.
     } else {
         PrintLine::queued=false;

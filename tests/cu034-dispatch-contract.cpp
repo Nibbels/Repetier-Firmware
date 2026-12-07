@@ -26,6 +26,7 @@ using millis_t = uint32_t;
 static uint32_t now = 100;
 static bool stopped, thermal, transport, legacyRejected, settingsBlocked, loss;
 static bool held, panelHeld, maintenance, scanHeld;
+static bool queueActive, directActive, jobBusy, motorsOn, heatersOn, allSwitchedOff;
 static unsigned stops, resets, requests, liveReports, replayReports;
 static const char* effect;
 static std::string replies;
@@ -68,6 +69,7 @@ struct Job {
     bool emergencyLocked() const { return thermal || transport; }
     bool nonThermalEmergency() const { return transport; }
     bool motionEmergencyPending() const { return false; }
+    bool isBusy() const { return jobBusy; }
     bool commandsBlocked() const { return stopped || emergencyLocked(); }
     void servicePendingOutput(uint32_t) {}
 } printJob;
@@ -85,6 +87,15 @@ void stopForTransportFault() { transport = true; }
 bool panelJogActive() { return panelHeld; }
 void setAccelerationFromGCode(GCode*) { mark("acceleration"); }
 void setFeedrate(float f) { assert(f == 1200.0f); mark("feedrate"); }
+// Physical outputs are instrumented boundaries, not a hardware proof.
+void switchEverythingOff() { allSwitchedOff = true; motorsOn = heatersOn = false; }
+void setAllSwitchedOff(bool value) { allSwitchedOff = value; }
+bool areAllSteppersDisabled() { return !motorsOn; }
+void disableAllSteppersNow() { motorsOn = false; }
+}
+namespace PrintLine {
+bool hasLines() { return queueActive; }
+bool directMoveActive() { return directActive; }
 }
 struct Display {
     bool maintenanceOpen() const { return maintenance; }
@@ -104,6 +115,7 @@ void executeGCode(GCode*);
 void commandLoop();
 bool panelJogEntryAllowed();
 void checkForPeriodicalActions(FirmwareState) {}
+void setFanSpeed(uint8_t speed) { assert(speed == 0); }
 }
 static void outputObject() { mark("outputObject"); }
 namespace GCodeCommands {
@@ -140,7 +152,7 @@ STUB0(restoreConfigurationDefaults) STUB1(testHomingRepeatability)
 #include "stage.inc"
 static void resetFromSerial() { ++resets; }
 bool GCodeInput::transportFailed() { return loss || recovery.phase() == ReplayPhase::Fatal; }
-void GCodeInput::keepAlive(FirmwareState) {}
+#include "keepalive.inc"
 void GCodeInput::requestResend(bool replayable) {
     ++requests; recovery.fault(serialReceive.lastLineNumber + 1, replayable, now);
 }
@@ -153,9 +165,11 @@ void GCodeInput::serviceEmergencyInput() {}
 #include "retire.inc"
 #include "dispatch.inc"
 #include "loop.inc"
+#include "idle.inc"
 
+static void clearObservations() { effect = nullptr; calls = 0; replies.clear(); }
 static void clearEffect() {
-    effect = nullptr; calls = 0; replies.clear();
+    clearObservations();
     Printer::inactivity.recordActivity(0);
 }
 static bool active() {
@@ -164,6 +178,10 @@ static bool active() {
     return !stepper;
 }
 static void reset() {
+    now = 100;
+    Printer::inactivity = MachineInactivity(1,1);
+    queueActive = directActive = jobBusy = allSwitchedOff = false;
+    motorsOn = heatersOn = true;
     stopped = thermal = transport = legacyRejected = settingsBlocked = loss = false;
     held = panelHeld = maintenance = scanHeld = false;
     stops = resets = requests = liveReports = replayReports = 0;
@@ -203,6 +221,16 @@ static const char* expected(bool g, uint16_t n) {
     }
     return nullptr;
 }
+// Independent policy oracle. Temporary host-only predecessor/proposal comparison;
+// after hunk release use only the authorized policy against real production.
+static bool expectedActivity(bool g, uint16_t n) {
+#if CU034_PROPOSAL
+    return g && (n==0 || n==1 || n==4 || n==28);
+#else
+    (void)n;
+    return g;
+#endif
+}
 static void word(std::vector<uint8_t>& b, uint16_t v) {
     b.push_back(uint8_t(v)); b.push_back(uint8_t(v>>8));
 }
@@ -235,7 +263,7 @@ static void exhaust() {
         } else {
             assert(!legacyRejected && !stops && replies.empty());
             assert(same(effect,expected(g,uint16_t(n))));
-            assert(calls==unsigned(effect!=nullptr) && active()==g);
+            assert(calls==unsigned(effect!=nullptr) && active()==expectedActivity(g,uint16_t(n)));
         }
     }
 }
@@ -272,9 +300,9 @@ static void received(unsigned line,bool activity,const char* want=nullptr) {
 }
 static void wireContract(unsigned format) {
     reset(); const uint16_t unknownG=format==2?65535:2, unknownM=format==2?65535:85;
-    wire(format,true,unknownG,1);received(1,true);
+    wire(format,true,unknownG,1);received(1,expectedActivity(true,unknownG));
     wire(format,false,unknownM,2);received(2,false);
-    wire(format,true,21,3);received(3,true);
+    wire(format,true,21,3);received(3,expectedActivity(true,21));
     wire(format,true,1,4);received(4,true,"queueLinearMove");
     wire(format,true,unknownG,4); // duplicate must not renew inactivity
     assert(replies=="skip 4\r\nok\r\n" && !GCodeInput::peekCurrentCommand() && !active());
@@ -285,7 +313,7 @@ static void wireContract(unsigned format) {
     wire(format,true,unknownG,6);
     assert(replies.empty() && !GCodeInput::peekCurrentCommand() && recovery.phase()==ReplayPhase::Waiting);
     wire(format,true,unknownG,5);
-    assert(recovery.phase()==ReplayPhase::Healthy);received(5,true);
+    assert(recovery.phase()==ReplayPhase::Healthy);received(5,expectedActivity(true,unknownG));
     // A queued unknown G that becomes blocked before dispatch is retired,
     // but no refresh. A healthy blocked receive drains ACK without publishing.
     wire(format,true,unknownG,6);assert(replies==ack(6));stopped=true;
@@ -309,7 +337,7 @@ static void other() {
     reset();rawAscii("F1200",false);assert(same(effect,"feedrate")&&!active());
     reset();rawAscii("X2",false);assert(replies=="Unknown command: X2.000\r\n"&&!active());
     reset();rawAscii("M117 literal M112 G20",false);assert(same(effect,"setPanelMessage")&&!stops);
-    reset();rawAscii("G2 T1 F1200",false);assert(!effect&&active()&&replies.empty());
+    reset();rawAscii("G2 T1 F1200",false);assert(!effect&&active()==expectedActivity(true,2)&&replies.empty());
     reset();rawAscii("M85 T1 F1200",false);assert(!effect&&!active()&&replies.empty());
     reset();rawAscii("M111 S7",false);assert(!effect&&!stops&&!active()&&replies.empty());
     reset();rawAscii("M111 S264",false);assert(stops==1&&legacyRejected&&!active());
@@ -318,11 +346,104 @@ static void other() {
     reset();legacyRejected=true;rawAscii("M105",false);assert(same(effect,"reportTemperature"));
     reset();thermal=true;rawAscii("G2",false);assert(!effect&&!active()&&replies.empty());
     reset();held=true;wire(0,true,2,1);Commands::commandLoop();
-    assert(GCodeInput::peekCurrentCommand()&&!active());held=false;received(1,true);
+    assert(GCodeInput::peekCurrentCommand()&&!active());held=false;received(1,expectedActivity(true,2));
+}
+// Healthy decoded-frame stream. Unlike clearEffect(), observation clearing
+// here never changes the machine timestamp. Actual keepalive and inactivity
+// decisions run; report handlers, physical outputs and UART framing are boundaries.
+static void onlineContract(unsigned format, uint32_t start) {
+    reset();
+    Printer::inactivity = MachineInactivity(4000,9000);
+    Printer::inactivity.recordActivity(start);
+    serialReceive.lastBusySignal = start;
+    uint32_t lastBusy = start;
+    uint16_t line = 0;
+    const auto command = [&](bool g, uint16_t n) {
+        ++line;
+        wire(format,g,n,line);
+        assert(replies==ack(line) && GCodeInput::peekCurrentCommand() && !effect);
+        Commands::commandLoop();
+        assert(!GCodeInput::peekCurrentCommand() && replies==ack(line));
+        assert(same(effect,expected(g,n)) && calls==unsigned(effect!=nullptr));
+        assert(recovery.phase()==ReplayPhase::Healthy && !GCodeInput::transportFailed());
+        clearObservations();
+    };
+    for (uint32_t elapsed : {0u,1u,1999u,2000u,3999u,4000u,4001u,
+                             5999u,6000u,8999u,9000u,9001u,12000u}) {
+        now = start + elapsed;
+        for (uint16_t m : {105,114,115,119,205,113,85,82,83}) command(false,m);
+        if (format != 1) {
+            command(false,360);
+            command(false,3904);
+        }
+        command(false,format==2 ? 65535 : 85);
+        command(true,format==2 ? 65535 : 2);
+        for (uint16_t g : {21,90,91,92}) command(true,g);
+        // Predecessor reproduces the defect, proposal must expire both timers.
+        const bool stepperDue = CU034_PROPOSAL && elapsed > 4000;
+        const bool heatDue = CU034_PROPOSAL && elapsed > 9000;
+        assert(Printer::inactivity.stepperTimeoutExpired(now)==stepperDue);
+        assert(Printer::inactivity.shutdownTimeoutExpired(now)==heatDue);
+
+        GCodeInput::keepAlive(Processing);
+        if (uint32_t(now-lastBusy) >= 2000) {
+            assert(replies=="busy: processing\r\n");
+            lastBusy = now;
+        } else {
+            assert(replies.empty());
+        }
+        assert(serialReceive.lastBusySignal==lastBusy);
+        assert(Printer::inactivity.stepperTimeoutExpired(now)==stepperDue);
+        assert(Printer::inactivity.shutdownTimeoutExpired(now)==heatDue);
+        clearObservations();
+
+        pollInactivity();
+        assert(motorsOn==!stepperDue && heatersOn==!heatDue);
+        assert(allSwitchedOff==heatDue);
+    }
+    for (uint16_t g : {0,1,4,28}) {
+        now += 10000;
+        assert(Printer::inactivity.stepperTimeoutExpired(now));
+        assert(Printer::inactivity.shutdownTimeoutExpired(now));
+        command(true,g);
+        assert(!Printer::inactivity.stepperTimeoutExpired(now));
+        assert(!Printer::inactivity.shutdownTimeoutExpired(now));
+    }
+}
+static void activeOwners(uint32_t start) {
+    for (bool* owner : {&queueActive,&directActive,&jobBusy,&held}) {
+        reset();
+        Printer::inactivity = MachineInactivity(4000,9000);
+        Printer::inactivity.recordActivity(start);
+        now = start + 9001;
+        *owner = true;
+        pollInactivity();
+        assert(motorsOn && heatersOn && !allSwitchedOff);
+        assert(!Printer::inactivity.stepperTimeoutExpired(now));
+        assert(!Printer::inactivity.shutdownTimeoutExpired(now));
+        *owner = false;
+        now += 4000;
+        pollInactivity();
+        assert(motorsOn && heatersOn);
+        ++now;
+        pollInactivity();
+        assert(!motorsOn && heatersOn);
+        now += 5000;
+        pollInactivity();
+        assert(!motorsOn && !heatersOn && allSwitchedOff);
+    }
 }
 int main() {
     exhaust();
-    for(unsigned format=0;format<3;++format)wireContract(format);
+    for(unsigned format=0;format<3;++format) {
+        wireContract(format);
+        onlineContract(format,1000);
+        onlineContract(format,UINT32_MAX-1000);
+    }
     other();
+    activeOwners(1000);
+    activeOwners(UINT32_MAX-1000);
+    std::printf("CU-034 %s: online ACK/status/unknown/keepalive, strict idle deadlines, actuator boundaries, active owners and wrap PASS\n",
+                CU034_PROPOSAL ? "proposed policy" : "known predecessor reproduction");
     std::printf("CU-034 board=%d X45=%d: 131072 G/M dispatch cases; ASCII/V1/V2, decoded admission, replay, guards and activity PASS\n",MOTHERBOARD,X45_IS_CASE_FAN);
 }
