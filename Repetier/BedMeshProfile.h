@@ -134,7 +134,8 @@ struct Header {
     Offset offset;
 
     bool valid() const {
-        if (slot > maxSlots || !offset.valid())
+        int32_t combined;
+        if (slot > maxSlots || !offset.combinedFine(0, combined))
             return false;
         if (slot == 0)
             return !x && !y && !offset.referenceFine;

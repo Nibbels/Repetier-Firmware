@@ -38,13 +38,14 @@ def main():
             str(tests / "bed-mesh.cpp"), str(tests / "bed-mesh-offset-store.cpp"), "-o", str(executable),
         ], check=True)
         subprocess.run([str(executable)], check=True, timeout=10)
-        profile = build / "bed-mesh-profile"
-        subprocess.run([
-            os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-            "-fsanitize=undefined,float-cast-overflow", "-fno-sanitize-recover=all",
-            "-I", str(firmware), str(tests / "bed-mesh-profile.cpp"), "-o", str(profile),
-        ], check=True)
-        subprocess.run([str(profile)], check=True, timeout=10)
+        for name in ("bed-mesh-profile", "bed-mesh-profile-store"):
+            profile = build / name
+            subprocess.run([
+                os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                "-fsanitize=undefined,float-cast-overflow", "-fno-sanitize-recover=all",
+                "-I", str(firmware), str(tests / f"{name}.cpp"), "-o", str(profile),
+            ], check=True)
+            subprocess.run([str(profile)], check=True, timeout=10)
 
 
 if __name__ == "__main__":
