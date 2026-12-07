@@ -92,11 +92,12 @@ UNIT = 1 << 23
 # Motion.cpp now asserts the same required pin assignments at compile time.
 # The rest of the file is byte-identical to the reviewed arrival source.
 # Numeric helper migration preserves the defined arithmetic and adds the actual helper dependency.
+# flag8_t is exactly uint8_t; no queue-field or arrival semantics change.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
     'Repetier/Printer.cpp': '9866e3ee0f18e8bc5b86eb0e9c820322c93c721a012d230fed5fffd4b9bb794f',
     'Repetier/ZMotion.cpp': '2e630410d87742846ac2093dc389facd336e4f0617b36ba649942032d1cd928e',
-    'Repetier/Motion.h': '796e26e3a29025b79780ea8d685e81be84da0e16e0a74401441cb07ddf55d26f',
+    'Repetier/Motion.h': 'b0a3be151b9d9c82b8033e3a9970935c8f6ca61c9097351c80d5475fac2b4379',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
     'Repetier/Motion.cpp': '290acebc1886eb836cb0abfd82841fbda10dc25fd2e05fc7b3219ccabefb49e9',
     'Repetier/MotionPlanner.cpp': '5be08aaf4169802a942b599c3d315140c92219d6798ff83b1ef16b8b0b9cb230',

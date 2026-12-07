@@ -48,18 +48,10 @@ public:
     }
     void cause(Cause c){
         switch(c){
-        case Cause::SensorInvalid:text(RF_PANEL_TEXT("SENSOR"));break;
-        case Cause::StaleSample:text(RF_PANEL_TEXT("STALE ADC"));break;
-        case Cause::NoRise:text(RF_PANEL_TEXT("NO RISE"));break;
-        case Cause::ExcessiveRise:text(RF_PANEL_TEXT("FAST RISE"));break;
-        case Cause::HoldFailure:text(RF_PANEL_TEXT("HOLD FAIL"));break;
-        case Cause::OverTemperature:text(RF_PANEL_TEXT("OVER TEMP"));break;
-        case Cause::HeatingWhileOff:text(RF_PANEL_TEXT("HEAT STUCK"));break;
-        case Cause::LeaseExpired:text(RF_PANEL_TEXT("LEASE"));break;
-        case Cause::WatchdogReset:text(RF_PANEL_TEXT("WDT RESET"));break;
-        case Cause::CalibrationMismatch:text(RF_PANEL_TEXT("CALIBRATION"));break;
-        case Cause::SharedFaultCount:text(RF_PANEL_TEXT("MIXED FAULTS"));break;
-        case Cause::InterruptedHeating:text(RF_PANEL_TEXT("INTERRUPTED"));break;
+#define THERMAL_PANEL_CASE(name, ordinal, level, wire, host, panel) \
+        case Cause::name:text(RF_PANEL_TEXT(panel));break;
+        THERMAL_FAULTS(THERMAL_PANEL_CASE)
+#undef THERMAL_PANEL_CASE
         default:text(RF_PANEL_TEXT("LOCKED"));break;
         }
     }
