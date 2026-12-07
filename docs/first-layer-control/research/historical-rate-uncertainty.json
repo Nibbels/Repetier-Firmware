@@ -1,0 +1,437 @@
+{
+  "scope": "2017 historical within-run two-knot interpolation and hypothetical executed-rate uncertainty; no current calibration or physical pressure/control claim",
+  "csvBlob": "a4fb9869f5423b20107cf599477dba19e3ad0f3a",
+  "runs": 33,
+  "points": 1930,
+  "rows": [
+    {
+      "lo": 0.75,
+      "hi": 1.5,
+      "rateUncertaintyPct": 0,
+      "eligible": 25,
+      "missing": [],
+      "decreasing": [
+        "R01",
+        "R02",
+        "R06",
+        "R13",
+        "R14",
+        "R19",
+        "R23",
+        "R28"
+      ],
+      "held": 350,
+      "unsupported": 0,
+      "nominal": {
+        "n": 350,
+        "mae": 336.44,
+        "p95": 731.07,
+        "max": 1629.4,
+        "ge500": 81
+      },
+      "worst": {
+        "n": 350,
+        "mae": 336.44,
+        "p95": 731.07,
+        "max": 1629.4,
+        "ge500": 81
+      },
+      "rateOnly": {
+        "n": 350,
+        "mae": 0,
+        "p95": 0,
+        "max": 0,
+        "ge500": 0
+      }
+    },
+    {
+      "lo": 0.75,
+      "hi": 1.5,
+      "rateUncertaintyPct": 5,
+      "eligible": 25,
+      "missing": [],
+      "decreasing": [
+        "R01",
+        "R02",
+        "R06",
+        "R13",
+        "R14",
+        "R19",
+        "R23",
+        "R28"
+      ],
+      "held": 350,
+      "unsupported": 25,
+      "nominal": {
+        "n": 325,
+        "mae": 357.36,
+        "p95": 738,
+        "max": 1629.4,
+        "ge500": 81
+      },
+      "worst": {
+        "n": 325,
+        "mae": 421.96,
+        "p95": 774.92,
+        "max": 1679.17,
+        "ge500": 101
+      },
+      "rateOnly": {
+        "n": 325,
+        "mae": 64.6,
+        "p95": 135.2,
+        "max": 164.45,
+        "ge500": 0
+      }
+    },
+    {
+      "lo": 0.75,
+      "hi": 1.5,
+      "rateUncertaintyPct": 10,
+      "eligible": 25,
+      "missing": [],
+      "decreasing": [
+        "R01",
+        "R02",
+        "R06",
+        "R13",
+        "R14",
+        "R19",
+        "R23",
+        "R28"
+      ],
+      "held": 350,
+      "unsupported": 75,
+      "nominal": {
+        "n": 275,
+        "mae": 394.01,
+        "p95": 756.4,
+        "max": 1629.4,
+        "ge500": 80
+      },
+      "worst": {
+        "n": 275,
+        "mae": 523.21,
+        "p95": 863.6,
+        "max": 1728.94,
+        "ge500": 139
+      },
+      "rateOnly": {
+        "n": 275,
+        "mae": 129.2,
+        "p95": 270.17,
+        "max": 317.16,
+        "ge500": 0
+      }
+    },
+    {
+      "lo": 1,
+      "hi": 1.5,
+      "rateUncertaintyPct": 0,
+      "eligible": 33,
+      "missing": [],
+      "decreasing": [],
+      "held": 297,
+      "unsupported": 0,
+      "nominal": {
+        "n": 297,
+        "mae": 112.14,
+        "p95": 305.3,
+        "max": 1235.2,
+        "ge500": 5
+      },
+      "worst": {
+        "n": 297,
+        "mae": 112.14,
+        "p95": 305.3,
+        "max": 1235.2,
+        "ge500": 5
+      },
+      "rateOnly": {
+        "n": 297,
+        "mae": 0,
+        "p95": 0,
+        "max": 0,
+        "ge500": 0
+      }
+    },
+    {
+      "lo": 1,
+      "hi": 1.5,
+      "rateUncertaintyPct": 5,
+      "eligible": 33,
+      "missing": [],
+      "decreasing": [],
+      "held": 297,
+      "unsupported": 66,
+      "nominal": {
+        "n": 231,
+        "mae": 124.3,
+        "p95": 306.4,
+        "max": 962.4,
+        "ge500": 4
+      },
+      "worst": {
+        "n": 231,
+        "mae": 246.78,
+        "p95": 427.21,
+        "max": 1062.72,
+        "ge500": 6
+      },
+      "rateOnly": {
+        "n": 231,
+        "mae": 122.48,
+        "p95": 189.98,
+        "max": 241.5,
+        "ge500": 0
+      }
+    },
+    {
+      "lo": 1,
+      "hi": 1.5,
+      "rateUncertaintyPct": 10,
+      "eligible": 33,
+      "missing": [],
+      "decreasing": [],
+      "held": 297,
+      "unsupported": 132,
+      "nominal": {
+        "n": 165,
+        "mae": 134.44,
+        "p95": 308.5,
+        "max": 733.6,
+        "ge500": 3
+      },
+      "worst": {
+        "n": 165,
+        "mae": 379.41,
+        "p95": 557.92,
+        "max": 943.36,
+        "ge500": 20
+      },
+      "rateOnly": {
+        "n": 165,
+        "mae": 244.97,
+        "p95": 391.68,
+        "max": 465.75,
+        "ge500": 0
+      }
+    },
+    {
+      "lo": 1,
+      "hi": 2,
+      "rateUncertaintyPct": 0,
+      "eligible": 32,
+      "missing": [
+        "R25"
+      ],
+      "decreasing": [],
+      "held": 608,
+      "unsupported": 0,
+      "nominal": {
+        "n": 608,
+        "mae": 122.18,
+        "p95": 397,
+        "max": 702.4,
+        "ge500": 18
+      },
+      "worst": {
+        "n": 608,
+        "mae": 122.18,
+        "p95": 397,
+        "max": 702.4,
+        "ge500": 18
+      },
+      "rateOnly": {
+        "n": 608,
+        "mae": 0,
+        "p95": 0,
+        "max": 0,
+        "ge500": 0
+      }
+    },
+    {
+      "lo": 1,
+      "hi": 2,
+      "rateUncertaintyPct": 5,
+      "eligible": 32,
+      "missing": [
+        "R25"
+      ],
+      "decreasing": [],
+      "held": 608,
+      "unsupported": 64,
+      "nominal": {
+        "n": 544,
+        "mae": 128.64,
+        "p95": 398,
+        "max": 702.4,
+        "ge500": 17
+      },
+      "worst": {
+        "n": 544,
+        "mae": 290.53,
+        "p95": 567.5,
+        "max": 927.52,
+        "ge500": 42
+      },
+      "rateOnly": {
+        "n": 544,
+        "mae": 161.88,
+        "p95": 252.88,
+        "max": 336.97,
+        "ge500": 0
+      }
+    },
+    {
+      "lo": 1,
+      "hi": 2,
+      "rateUncertaintyPct": 10,
+      "eligible": 32,
+      "missing": [
+        "R25"
+      ],
+      "decreasing": [],
+      "held": 608,
+      "unsupported": 160,
+      "nominal": {
+        "n": 448,
+        "mae": 135.73,
+        "p95": 440.6,
+        "max": 702.4,
+        "ge500": 15
+      },
+      "worst": {
+        "n": 448,
+        "mae": 454.1,
+        "p95": 778.16,
+        "max": 1152.64,
+        "ge500": 136
+      },
+      "rateOnly": {
+        "n": 448,
+        "mae": 318.37,
+        "p95": 489.45,
+        "max": 638.46,
+        "ge500": 19
+      }
+    },
+    {
+      "lo": 1,
+      "hi": 2.5,
+      "rateUncertaintyPct": 0,
+      "eligible": 26,
+      "missing": [
+        "R14",
+        "R16",
+        "R17",
+        "R21",
+        "R22",
+        "R23",
+        "R25"
+      ],
+      "decreasing": [],
+      "held": 754,
+      "unsupported": 0,
+      "nominal": {
+        "n": 754,
+        "mae": 173.44,
+        "p95": 420.47,
+        "max": 558.07,
+        "ge500": 10
+      },
+      "worst": {
+        "n": 754,
+        "mae": 173.44,
+        "p95": 420.47,
+        "max": 558.07,
+        "ge500": 10
+      },
+      "rateOnly": {
+        "n": 754,
+        "mae": 0,
+        "p95": 0,
+        "max": 0,
+        "ge500": 0
+      }
+    },
+    {
+      "lo": 1,
+      "hi": 2.5,
+      "rateUncertaintyPct": 5,
+      "eligible": 26,
+      "missing": [
+        "R14",
+        "R16",
+        "R17",
+        "R21",
+        "R22",
+        "R23",
+        "R25"
+      ],
+      "decreasing": [],
+      "held": 754,
+      "unsupported": 78,
+      "nominal": {
+        "n": 676,
+        "mae": 184.5,
+        "p95": 441.4,
+        "max": 558.07,
+        "ge500": 10
+      },
+      "worst": {
+        "n": 676,
+        "mae": 377.13,
+        "p95": 678.59,
+        "max": 852.9,
+        "ge500": 158
+      },
+      "rateOnly": {
+        "n": 676,
+        "mae": 192.63,
+        "p95": 297.68,
+        "max": 384.46,
+        "ge500": 0
+      }
+    },
+    {
+      "lo": 1,
+      "hi": 2.5,
+      "rateUncertaintyPct": 10,
+      "eligible": 26,
+      "missing": [
+        "R14",
+        "R16",
+        "R17",
+        "R21",
+        "R22",
+        "R23",
+        "R25"
+      ],
+      "decreasing": [],
+      "held": 754,
+      "unsupported": 156,
+      "nominal": {
+        "n": 598,
+        "mae": 189.48,
+        "p95": 448.2,
+        "max": 558.07,
+        "ge500": 10
+      },
+      "worst": {
+        "n": 598,
+        "mae": 569.15,
+        "p95": 942.57,
+        "max": 1147.74,
+        "ge500": 358
+      },
+      "rateOnly": {
+        "n": 598,
+        "mae": 379.67,
+        "p95": 573.9,
+        "max": 736.2,
+        "ge500": 104
+      }
+    }
+  ]
+}

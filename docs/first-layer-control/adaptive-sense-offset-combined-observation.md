@@ -154,3 +154,27 @@ Positive/negative abstract 125-case phase oracles match previously pinned local 
 | No contiguous four | 47 | 9 | 46 | 71 |
 
 For Low longest-run histogram (length: count) 1:4, 2:19, 3:24, 4:38, 5:30, 6:4, 7:3, 10:3. For High 3:9, 4:6, 5:9, 6:38, 7:9, 8:9, 10:12, 11:33. For Anchor 1:7, 2:15, 3:24, 4:34, 5:33, 6:6, 7:6. First-required diagnostic uses illustrative >=250ms elapsed since continuous stage start, not complete collector with 1ms minimum spacing. A100 alone does not provide robust simple first-batch acquisition. Even perfect quality-only later-group search could not supply three eligible groups in 71 of 125 modeled runs. This result is an ideal motion/gauge-fixture replay, not real ADC weighting, physical pressure, or proof of the cause of each missed band. No relaxed policy selected. The owner now explicitly prioritizes coarse reference acquisition with clean measurement conditions over reconstructing individual E transients during printing; compare controlled A0 before pursuing further group heuristics.
+
+
+## Historical two-knot rate-uncertainty sensitivity (2026-12-08)
+
+Question: with the owner's coarse throughput-conditioned Andruck objective, what error can a simple two-knot curve and an approximate E-rate estimate introduce? Reuse the owner-authorized unchanged [historical dataset](research/historical-viscosity-2017/historical_vf_clean.csv) (exact Git blob a4fb9869f5423b20107cf599477dba19e3ad0f3a, 33 curves/1930 points), not invented material values. [Executable diagnostic](research/historical-rate-uncertainty.mjs), [complete deterministic result](research/historical-rate-uncertainty.json). The same pure JS function was executed twice on the exact connector-read CSV; equality and independent linear, decreasing, missing and out-of-support controls passed. CLI wrapper pins the original Git blob. No physical or canonical firmware test in this experiment.
+
+For each historical run choose two actually recorded endpoint values; reject missing/decreasing endpoints, evaluate all strictly interior held-out measured points in the same run. No smoothing or extrapolation. For +/-5/10% hypothetical rate uncertainty retain only points for which the entire interval lies within the measured knot range. The nominal error in each row uses exactly the same retained observations as the worst-case error over the rate interval, computed at the two interval endpoints of the monotone line. The error concerns reported historical digits; a constant zero shift cancels within a curve. Rates 0.75..1.50 match the illustrative current prime fixture; other intervals are sensitivity controls, not selected operating ranges. No extrapolation or physical minimum inferred.
+
+| E interval mm/s | Rate uncertainty | Curves | Supported held-out / all | Nominal MAE / P95 digits | Mean worst / P95 digits | Worst error >=500 digits |
+|---|---:|---:|---:|---:|---:|---:|
+| 0.75–1.50 | 0% | 25 | 350/350 | 336.44 / 731.07 | 336.44 / 731.07 | 81/350 |
+| 0.75–1.50 | 5% | 25 | 325/350 | 357.36 / 738 | 421.96 / 774.92 | 101/325 |
+| 0.75–1.50 | 10% | 25 | 275/350 | 394.01 / 756.4 | 523.21 / 863.6 | 139/275 |
+| 1.00–1.50 | 0% | 33 | 297/297 | 112.14 / 305.3 | 112.14 / 305.3 | 5/297 |
+| 1.00–1.50 | 5% | 33 | 231/297 | 124.3 / 306.4 | 246.78 / 427.21 | 6/231 |
+| 1.00–1.50 | 10% | 33 | 165/297 | 134.44 / 308.5 | 379.41 / 557.92 | 20/165 |
+| 1.00–2.00 | 0% | 32 | 608/608 | 122.18 / 397 | 122.18 / 397 | 18/608 |
+| 1.00–2.00 | 5% | 32 | 544/608 | 128.64 / 398 | 290.53 / 567.5 | 42/544 |
+| 1.00–2.00 | 10% | 32 | 448/608 | 135.73 / 440.6 | 454.1 / 778.16 | 136/448 |
+| 1.00–2.50 | 0% | 26 | 754/754 | 173.44 / 420.47 | 173.44 / 420.47 | 10/754 |
+| 1.00–2.50 | 5% | 26 | 676/754 | 184.5 / 441.4 | 377.13 / 678.59 | 158/676 |
+| 1.00–2.50 | 10% | 26 | 598/754 | 189.48 / 448.2 | 569.15 / 942.57 | 358/598 |
+
+Even approximate reference values need a bounded applicability range and an estimate of whether errors materially consume the illustrative +500-digit allowance. The older data include start transients and clogged labels, so errors cannot be treated as expected current-printer accuracy or a safe force limit. This does not select a knot interval, a percentage, a material setting, a rate-error tolerance or a larger observer. The A0 comparison remains first priority; distinguish useful coarse reference from deliberately suppressed Advance before deciding print-time rate witness.
