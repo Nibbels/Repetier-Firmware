@@ -47,5 +47,5 @@ print("Retired Arduino CMake reference inventory (%d tracked files, text matches
 for hit in historical:
     print("  retained provenance/coordination:", hit)
 assert not unexpected, "Unreviewed retired-toolchain references:\n" + "\n".join(unexpected)
-assert any(ARCHIVE in hit for hit in historical), "Missing immutable source/notice link"
+assert any(hit.startswith("docs/native-avr.md:") and ARCHIVE in hit for hit in historical), "Missing immutable source/notice link in active build guide"
 print("Retired Arduino CMake: no tracked module files or unreviewed live references PASS")
