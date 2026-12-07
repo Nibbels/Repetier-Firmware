@@ -21,10 +21,8 @@
 
 class Com {
 public:
-    FSTRINGVAR(tDebug)
     FSTRINGVAR(tFirmware)
     FSTRINGVAR(tOk)
-    FSTRINGVAR(tNewline)
     FSTRINGVAR(tSemiColon)
     FSTRINGVAR(tNAN)
     FSTRINGVAR(tINF)
@@ -32,12 +30,8 @@ public:
     FSTRINGVAR(tInfo)
     FSTRINGVAR(tWarning)
     FSTRINGVAR(tSenseOffsetDisabled)
-    FSTRINGVAR(tResend)
-    FSTRINGVAR(tEcho)
-    FSTRINGVAR(tOkSpace)
     FSTRINGVAR(tWrongChecksum)
     FSTRINGVAR(tFormatError)
-    FSTRINGVAR(tMissingChecksum)
     FSTRINGVAR(tX)
     FSTRINGVAR(tY)
     FSTRINGVAR(tZ)
@@ -45,11 +39,6 @@ public:
     FSTRINGVAR(tF)
     FSTRINGVAR(tS)
     FSTRINGVAR(tP)
-    FSTRINGVAR(tI)
-    FSTRINGVAR(tJ)
-    FSTRINGVAR(tR)
-    FSTRINGVAR(tExpectedLine)
-    FSTRINGVAR(tGot)
     FSTRINGVAR(tSkip)
     FSTRINGVAR(tStart)
     FSTRINGVAR(tStartWatchdog)
@@ -60,11 +49,8 @@ public:
     FSTRINGVAR(tSoftwareReset)
     FSTRINGVAR(tUnknownReset)
     FSTRINGVAR(tUnknownCommand)
-    FSTRINGVAR(tFreeRAM)
     FSTRINGVAR(tXColon)
-    FSTRINGVAR(tSlash)
     FSTRINGVAR(tSpaceSlash)
-    FSTRINGVAR(tSpaceXColon)
     FSTRINGVAR(tSpaceYColon)
     FSTRINGVAR(tSpaceZColon)
     FSTRINGVAR(tSpaceEColon)
@@ -80,12 +66,7 @@ public:
     FSTRINGVAR(tFlowMultiply)
     FSTRINGVAR(tPrintingIsInProcessError)
     FSTRINGVAR(tFanspeed)
-    FSTRINGVAR(tComma)
     FSTRINGVAR(tSpace)
-    FSTRINGVAR(tYColon)
-    FSTRINGVAR(tZColon)
-    FSTRINGVAR(tE0Colon)
-    FSTRINGVAR(tE1Colon)
     FSTRINGVAR(tSpaceChamber)
     FSTRINGVAR(tSpaceCAtColon)
     FSTRINGVAR(tHSpace)
@@ -97,11 +78,7 @@ public:
     FSTRINGVAR(tYMaxColon)
     FSTRINGVAR(tZMinColon)
     FSTRINGVAR(tZMaxColon)
-    FSTRINGVAR(tXYJerkColon)
-    FSTRINGVAR(tZJerkColon)
     FSTRINGVAR(tLinearLColon)
-    FSTRINGVAR(tEEPROMUpdated)
-    FSTRINGVAR(tscanHeatBed)
 
 
     FSTRINGVAR(tTargetExtr)
@@ -115,10 +92,6 @@ public:
 
     FSTRINGVAR(tWait)
 
-    FSTRINGVAR(tConfigStoredEEPROM)
-    FSTRINGVAR(tConfigLoadedEEPROM)
-    FSTRINGVAR(tEPRConfigResetDefaults)
-    FSTRINGVAR(tEPRProtocolChanged)
     FSTRINGVAR(tExtrDot)
     FSTRINGVAR(tEPR0)
     FSTRINGVAR(tEPR1)
@@ -198,7 +171,6 @@ public:
 #endif //NUM_EXTRUDER > 1
 
 
-    FSTRINGVAR(tHeaterDecoupledWarning)
 
     FSTRINGVAR(tCap)
     FSTRINGVAR(tConfig)
