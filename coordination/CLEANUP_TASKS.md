@@ -34,7 +34,7 @@ Status: `OPEN` = frei; `WAITING` = frei, aber Abhängigkeit prüfen/abwarten; `I
 
 ## CU-003 – Kommunikationsaltlasten und Textzuständigkeit
 
-- [ ] **WAITING** | Worker: — | Branch: — | Übernommen (UTC): — | Basis: — | PR/Commit: — | Prüfung/Blocker: Nach #181 (LCD-/Zahlenformatierung) und Freigabe überlappender Kommunikationsdateien.
+- [ ] **IN_PROGRESS** | Worker: CU003-20261207-1107 | Branch: `cleanup/CU-003-communication-ownership` | Übernommen (UTC): 2026-12-07 11:07 | Basis: `b199119c46a7ec06bc40cbaf84f8a002373b5b29` | PR/Commit: — | Prüfung/Blocker: #181/#177 merged; Communication.h/.cpp only initially; #160 overlaps TemperatureControl.cpp and host-messages.py; do not overwrite active files.
 - **Priorität:** hoch; klein bis mittel.
 - **Fund:** Communication.h/.cpp: zwei `printArrayFLN`-Überladungen, `printSharpLine`, tMS1MS2Pins, tSetOutputSpace, tSpaceToSpace, tMTEMPColon, tFatal und weitere Text-/API-Kandidaten. Sechs PID-Autotune-Texte werden ausschließlich im untersuchten TemperatureControl-Pfad verwendet.
 - **Auftrag:** vollständiger produktiver Verbrauchernachweis einschließlich Präprozessor, aller Boards, Tests/Tools; wirklich tote APIs und Texte entfernen; nur lokal benötigte Texte zum bestehenden fachlichen Eigentümer verschieben, soweit sinnvoll. Lebende gemeinsame Protokollkonstanten und legitime AVR-Flash-Zugriffe behalten. Keine pauschale Textkürzung, kein erneuter Umbau der numerischen Konvertierung.
