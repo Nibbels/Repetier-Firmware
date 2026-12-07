@@ -65,7 +65,7 @@ struct Extruder {
 } extruder[NUM_EXTRUDER];
 Extruder* Extruder::current=&extruder[0];
 float Extruder::motionJerk_=0;
-struct { bool readyFor(uint8_t) const{return true;} } motorWake;
+struct MotorWake { bool readyFor(uint8_t) const{return true;} } motorWake;
 bool scan=false, drainOk=true, toolOffsetOk=true, homing=false, loadOk=true;
 bool isAnyScanRunning(){return scan;}
 bool moveToolOffset(int32_t,int32_t,bool){return toolOffsetOk;}
@@ -78,7 +78,7 @@ namespace Printer {
     PrintPause pause;
     ExtrusionOutput extrusionOutput;
     struct {void cancel(){}} idleStatus;
-    struct {bool commandsBlocked() const{return false;}} printJob;
+    struct PrintJob {bool commandsBlocked() const{return false;}} printJob;
     bool blockAll=false;
     unsigned faults=0;
     float calibration[4]={80,100,1280,280},feed=20;
