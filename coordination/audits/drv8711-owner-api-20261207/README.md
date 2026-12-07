@@ -8,3 +8,7 @@
 4. **Next:** require current canonical/native/CMake/pair/supplemental gates including exact linked GPIO/DRV timing, EEPROM factory/validation and menu tests; compare linked flash/SRAM/stack on all four boards. Reconcile only the small interface hunks against #159/#160 and any overlapping UI/EEPROM work; preserve all register write code, IRQ guards, independent assertions and exact source pins. No direct main writes, no hardware/flash/release authorization.
 
 No new electrical limits or new driver admission policy. No claimed flash/SRAM gain before the linked comparison. No changes to FastIO or board pin definitions. 
+
+## Reconciliation
+
+Current integration base `a8d26e991a5d093ed3d00eef7932a634bcec006b` adds the typed menu increment implementation. Preserve it; only replace the motor limits and mode conversion calls. The actual-source motor/pause, tool-motion, EEPROM-write and mesh-calibration fixtures now include the actual typed increment/current owner. Tool-motion retains its previous `mode <= 8` precondition assertion in a wrapper around the real conversion. No removed behavior cases. Exact standard CI pending; do not merge known failures. 

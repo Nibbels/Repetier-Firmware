@@ -239,6 +239,10 @@ bool invalidateMeshes(){
     if(!meshAccepts){failSettings(Result::TransportFault);return false;}return true;
 }
 #include "store-microstep.inc"
+static unsigned short checkedMicrostepsFromMode(uint8_t mode) {
+    assert(mode <= 8); // Preserve the original UI fixture precondition oracle.
+    return Drv8711::microstepsFromMode(mode);
+}
 #include "ui-microstep.inc"
 #include "store-tool.inc"
 #include "apply-current.inc"

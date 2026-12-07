@@ -56,13 +56,14 @@ def extract(source, out):
         "apply-advance.inc": function(texts["Printer.cpp"], "void Printer::applyAdvanceSettings()"),
         "store-tool.inc": function(runtime, "bool EEPROM::storeToolMotion("),
         "store-microstep.inc": function(runtime, "void EEPROM::storeMicrostepConfiguration("),
-        "ui-microstep.inc": function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeMicrostepSetting("),
+        # Retain the former fixture precondition oracle while calling the real conversion.
+        "ui-microstep.inc": function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeMicrostepSetting(").replace("Drv8711::microstepsFromMode(", "checkedMicrostepsFromMode("),
         "persist-owner.inc": runtime[runtime.index("void revokeOutputs() {"):runtime.index("bool saveLive(")],
         "ui-tool.inc": function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeExtruderSetting("),
     }
     macros = []
     macros.append('#include "RMathBounds.h"')
-    macros.append(re.search(r"^#define INCREMENT_MIN_MAX\(.*$", texts["UiSettings.cpp"], re.M)[0])
+    macros.append('#include "UiSettingIncrement.h"')
     for token in ("EXTR_STEPS", "ADVANCE_L", "EXTR_ACCELERATION", "EXTR_MAX_FEEDRATE", "EXTR_START_FEEDRATE"):
         for index in (0, 1):
             name = "UI_ACTION_" + token + "_E" + str(index)
