@@ -84,13 +84,17 @@ struct PrimeStageGeometry {
 
 // Snapshot predicate under the caller's short interrupt lock. Motor and
 // nominal coordinates need not have the same origin (e.g. tool offset).
-// Compare the preserved difference without signed overflow. First candidate
-// excludes any nonzero or pending direct XY displacement.
-inline bool primeXYConsistentLocked(const XYMotion& xy, XYMotion::Steps bias) {
+// Compare the preserved difference without signed overflow. The caller also
+// supplies the fixed settled direct origin (e.g. an accepted tool offset).
+// Neither a pending move nor a changed settled origin is admissible.
+// This is an endpoint check, not a witness of uninterrupted ownership.
+inline bool primeXYConsistentLocked(const XYMotion& xy, XYMotion::Steps bias,
+                                    XYMotion::Steps directOrigin = {0, 0}) {
     if (xy.hasQueuedOvertravel()) return false;
     for (uint8_t axis = 0; axis < 2; ++axis) {
         const auto& direct = xy.directPosition(axis);
-        if (direct.steps() || direct.target()) return false;
+        const int32_t origin = axis ? directOrigin.y : directOrigin.x;
+        if (direct.steps() != origin || direct.target() != origin) return false;
         const uint32_t difference = uint32_t(xy.motorStepsLocked(axis))
                                   - uint32_t(xy.nominalStepsLocked(axis));
         if (difference != uint32_t(axis ? bias.y : bias.x)) return false;

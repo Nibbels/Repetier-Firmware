@@ -83,7 +83,10 @@ void stageGeometryCase(float length, float offset, uint8_t feed, float sx, float
     }
 }
 
+#include "task0043-prime-frame.inc"
+
 void stageGeometryWitness() {
+    stageFrameWitness();
     // Bounds and external validity, including signed extremes.
     const PrimeStageGeometry g{{{100, 40}, {80, 35}, {50, 30}, {30, 25}}, 40};
     assert(g.valid());

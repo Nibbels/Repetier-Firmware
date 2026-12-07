@@ -17,12 +17,8 @@ bool task0043WholeStage=false,task0043SettledStage=false;
 // This fixture has a genuine fixed T1 origin displacement of +160 Y
 // steps. Do not confuse that with a direct movement or change its origin.
 bool task0043FixedXYFrame() {
-    const auto& xy=Printer::xyMotion;
-    const auto& x=xy.directPosition(X_AXIS);
-    const auto& y=xy.directPosition(Y_AXIS);
-    return x.steps()==0 && x.target()==0 && y.steps()==160 && y.target()==160
-        && xy.motorSteps(X_AXIS)==xy.nominalSteps(X_AXIS)
-        && xy.motorSteps(Y_AXIS)-xy.nominalSteps(Y_AXIS)==160;
+    InterruptProtectedBlock lock;
+    return SenseOffsetResearch::primeXYConsistentLocked(Printer::xyMotion,{0,160},{0,160});
 }
 
 Task0043Stage task0043ExecutedStage(PrintLine* move,bool motion) {
