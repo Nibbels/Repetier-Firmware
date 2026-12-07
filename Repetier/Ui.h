@@ -26,19 +26,14 @@
 
 // ----------------------------------------------------------------------------
 //                          Action codes
-// 1-999     : Autorepeat
-// 1000-1999 : Execute
-// 2000-2999 : Write code
-// 4000-4999 : Show menu
-// Add UI_ACTION_TOPMENU to show a menu as top menu
+// 1-999     : Repeatable key actions
+// 1000-2999 : Non-repeatable key/menu actions
 // ----------------------------------------------------------------------------
-
-// Vorsicht: Hier beim Topmenü wird extra das Bit abgefragt: Kein anderer Befehl sollte 2^13 drin haben, sonst siehe Panel-Aktionsdispatch :: UI_ACTION_TOPMENU -> Rückfall ins Hauptmenü.
-constexpr int UI_ACTION_TOPMENU = 8192;
 
 constexpr int UI_ACTION_NEXT = 1;
 constexpr int UI_ACTION_PREVIOUS = 2;
 
+// Non-command marker for display-only pages and neutralized maintenance chords.
 constexpr int UI_ACTION_DUMMY = 10000;
 constexpr int UI_ACTION_BACK = 1000;
 constexpr int UI_ACTION_OK = 1001;
@@ -163,32 +158,20 @@ constexpr int UI_ACTION_FET2_OUTPUT = 2002;
 
 
 
-// RF panel action IDs (repeatable and single-action ranges).
-constexpr int UI_ACTION_RF_MIN_REPEATABLE = 500;
+// RF panel action IDs.
 
 constexpr int UI_ACTION_RF_HEAT_BED_UP = 514;
 constexpr int UI_ACTION_RF_HEAT_BED_DOWN = 515;
 constexpr int UI_ACTION_RF_EXTRUDER_OUTPUT = 516;
 constexpr int UI_ACTION_RF_EXTRUDER_RETRACT = 517;
 constexpr int UI_ACTION_RF_SET_Z_MESH_HEAT_BED = 518;
-constexpr int UI_ACTION_RF_SET_SCAN_DELTA_X = 520;
-constexpr int UI_ACTION_RF_SET_SCAN_DELTA_Y = 521;
 constexpr int UI_ACTION_RF_SCAN_START_HEIGHT = 530;
-
-constexpr int UI_ACTION_RF_MAX_REPEATABLE = 600;
-
-constexpr int UI_ACTION_RF_MIN_SINGLE = 1500;
 
 constexpr int UI_ACTION_RF_PAUSE = 1518;
 constexpr int UI_ACTION_RF_CONTINUE = 1519;
 constexpr int UI_ACTION_RF_SCAN_HEAT_BED = 1520;
-constexpr int UI_ACTION_RF_RESET = 1524;
 constexpr int UI_ACTION_RF_RESET_ACK = 1525;
 constexpr int UI_ACTION_RF_OUTPUT_OBJECT = 1526;
-constexpr int UI_ACTION_RF_SET_SCAN_XY_START = 1529;
-constexpr int UI_ACTION_RF_SET_SCAN_XY_END = 1530;
-
-constexpr int UI_ACTION_RF_MAX_SINGLE = 1600;
 
 // Load basic language definition to make sure all values are defined
 #include "UiLang.h"
@@ -235,16 +218,6 @@ typedef struct UIMenuData
     const void* entries;
 
 } const UIMenu;
-
-
-// Key codes
-#define UI_KEYS_INIT_BUTTON_LOW(pin) \
-    SET_INPUT(pin); \
-    PULLUP(pin, HIGH);
-
-#define UI_KEYS_BUTTON_LOW(pin, action_) \
-    if (READ(pin) == 0) \
-        action = action_;
 
 
 constexpr int UI_FLAG_SLOW_ACTION_RUNNING = 4;

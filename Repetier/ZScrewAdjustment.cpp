@@ -52,7 +52,7 @@ void calculate() {
     if (extruderTemperatureC < 20.0f)
         extruderTemperatureC = 20.0f; // Use room temperature as the minimum reference.
 
-    const float bedTemperatureC = Extruder::getHeatedBedTemperature();
+    const float bedTemperatureC = heatedBedController.currentTemperatureC;
 
     // Extrapolate the measured state to the reference temperatures.
     const float coldMeshMaximumUm = meshMaximumUm

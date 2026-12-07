@@ -1,6 +1,6 @@
 # Native AVR platform and build qualification
 
-Task0034's recovery-linked heater/watchdog baseline is integrated ([#102](https://github.com/Nibbels/Repetier-Firmware/pull/102)). The native implementation is now part of the combined **Task0032/0039 candidate [#117](https://github.com/Nibbels/Repetier-Firmware/pull/117)**, the sole production-development owner. It is not yet merged or authorized for deployment. The standalone [#121](https://github.com/Nibbels/Repetier-Firmware/pull/121) experiment is frozen at `8bf7fc80625931597bb6799c714cd63f91f30ca1` (qualified isolated source `e25a217643b93f3d417569eefef96b45b89608aa`); do not merge it separately. The [current rules](https://github.com/Nibbels/Repetier-Firmware/blob/2e89bbc5c441c4a0d6607700163421483e37b5bf/coordination/TASKS.md) and [engineering policy](https://github.com/Nibbels/Repetier-Firmware/blob/2e89bbc5c441c4a0d6607700163421483e37b5bf/AGENTS.md#3-engineering-and-resource-policy) override the historical sequence in Task0039. The
+Task0034's recovery-linked heater/watchdog baseline is integrated ([#102](https://github.com/Nibbels/Repetier-Firmware/pull/102)). The native implementation is part of the combined **Task0032/0039 development integration [#117](https://github.com/Nibbels/Repetier-Firmware/pull/117)**, now merged into `ai-firmware-review`. Task0032/0039 remains the sole production-integration owner; deployment is not authorized. The standalone [#121](https://github.com/Nibbels/Repetier-Firmware/pull/121) experiment is frozen at `8bf7fc80625931597bb6799c714cd63f91f30ca1` (qualified isolated source `e25a217643b93f3d417569eefef96b45b89608aa`); do not merge it separately. The [current rules](https://github.com/Nibbels/Repetier-Firmware/blob/2e89bbc5c441c4a0d6607700163421483e37b5bf/coordination/TASKS.md) and [engineering policy](https://github.com/Nibbels/Repetier-Firmware/blob/2e89bbc5c441c4a0d6607700163421483e37b5bf/AGENTS.md#3-engineering-and-resource-policy) override the historical sequence in Task0039. The
 ATmega2560 application uses GCC 7.3.0 (Atmel 3.6.1, Arduino package revision 7),
 16 MHz and the existing verified recovery link, with the reserved application
 entry at 0x20000 and the bootloader boundary at 0x3e000.
@@ -43,10 +43,11 @@ cmake -S Repetier -B /tmp/rfx-cmake -DRF2000v2=ON \
 cmake --build /tmp/rfx-cmake
 ```
 
-CMake invokes the same native verifier and produces Repetier.hex, rather than
-using the old Arduino SDK discovery module. No upload target is invoked. The
-Arduino-compatible application HEX is suitable for the existing upload
-workflow only after the project's separate qualification and authorization.
+CMake invokes the same native verifier and produces Repetier.hex. Select exactly one of RF1000, RF2000, RF2000v2 or RF2000_X44. Use a fresh build directory rather than a cache from the old SDK-discovery build. The general-purpose `Repetier/configure` and `Repetier/configure.bat` wrappers remain available; they invoke CMake, not a separate firmware build or qualification route.
+
+The former Arduino-CMake SDK-discovery modules and their obsolete IDE instructions, original author/contributor credits and MPL-2.0 notices are preserved in the [pinned historical source tree](https://github.com/Nibbels/Repetier-Firmware/tree/fff85c49e71a8505be1ccd98c28c1bb5dd6a5a6c/Repetier/cmake). They are not inputs to the current build.
+
+No upload target is invoked. The Arduino-compatible application HEX is suitable for the existing upload workflow only after the project's separate qualification and authorization.
 
 The active [native CI](../.github/workflows/task0039-native.yml) provisions the exact compiler package and copies the
 bootloader fixture, then removes the Arduino hardware platform before running

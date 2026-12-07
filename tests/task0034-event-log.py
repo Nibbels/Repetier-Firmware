@@ -48,7 +48,7 @@ void scan(R& r,Store& s){
     for(uint8_t i=0;i<Slots;++i)assert(r.scanStep(s)==Progress::Advanced);
     assert(r.initialized()&&r.scanStep(s)==Progress::Idle);
 }
-void append(R& r,Store& s,const Payload& p) {
+template<class Source> void append(R& r,Store& s,const Source& p) {
     assert(r.begin(p));assert(!r.begin(p));
     unsigned visits=0;
     while(r.pending()){
@@ -347,7 +347,103 @@ void captureTest(){
     rr.channel=1;assert((ThermalSource<Record,3>(rr).byte(25)==eventId(Channel::E1,8)));
     rr.channel=2;assert((ThermalSource<Record,3>(rr).byte(25)==eventId(Channel::Bed,8)));
 }
+// Frozen v1 oracle: no offsets, validity flags, eventId, byteOf, source
+// encoder or decoder are used to construct the expected record bytes.
+void checkWire(R& ring,Store& store,uint8_t slot,const uint8_t (&expected)[32]) {
+    uint8_t bytes[EntryBytes];
+    static_assert(EntryBytes==32,"v1 persisted record width");
+    assert(ring.readEntry(store,slot,bytes));
+    assert(std::memcmp(bytes,expected,32)==0);
+    assert(std::memcmp(store.data.data()+32*slot,expected,32)==0);
+    for(uint8_t i=0;i<32;++i) {
+        uint8_t b=0;
+        assert(ring.readByte(store,slot,i,b)&&b==expected[i]);
+    }
+}
+void wireFormatOracle() {
+    Store store;R ring;scan(ring,store);
+    ThermalEmergency::Record record{};
+    record.cause=ThermalEmergency::Cause::OverTemperature;record.channel=2;
+    auto& e=record.evidence;
+    e.uptimeMs=0x12345678;e.windowMs=0x89abcdef;
+    e.measuredC=-12.5f;e.targetC=240.5f;e.deltaC=0;e.threshold=-3276.8f;
+    e.rawAdc=0;e.requestedDuty=0xa1;e.admittedDuty=0xb2;
+    e.sensorType=0xc3;e.powerLimit=0xd4;e.profile=3;e.valid=0x0fff;
+    ThermalSource<ThermalEmergency::Record,3> thermal(record);
+    const uint8_t full[32]={
+        0xa7,1,1,0,0,0,0x78,0x56,0x34,0x12,0xef,0xcd,0xab,0x89,
+        0x83,0xff,0x65,0x09,0,0,0,0x80,0,0,0xa1,0xb2,0xc3,0xd4,3,0xff,0x0f,0x86
+    };
+    append(ring,store,thermal);checkWire(ring,store,0,full);
+    // The test/standalone AVR generic source agrees with the frozen bytes.
+    Payload p;
+    p.uptime=0x12345678;p.window=0x89abcdef;
+    p.values[0]=-125;p.values[1]=2405;p.values[2]=0;p.values[3]=-32768;
+    p.raw=0;p.context[0]=0xa1;p.context[1]=0xb2;p.context[2]=0xc3;
+    p.context[3]=0xd4;p.context[4]=3;p.valid=0x0fff;p.id=0x86;
+    for(uint8_t i=0;i<26;++i)assert(p.byte(i)==full[6+i]&&thermal.byte(i)==full[6+i]);
+
+    EntryView v{full};
+    assert(v.sequence()==1&&v.uptime()==0x12345678&&v.window()==0x89abcdef);
+    assert(v.value(0)==-125&&v.value(1)==2405&&v.value(2)==0&&v.value(3)==-32768);
+    assert(v.raw()==0&&v.valid()==0x0fff&&v.channel()==Channel::Bed&&v.reason()==6);
+    assert(v.context(0)==0xa1&&v.context(1)==0xb2&&v.context(2)==0xc3&&v.context(3)==0xd4&&v.context(4)==3);
+    const char* fullText[]={
+        "LOG #1 BED OVER TEMP",
+        "uptime_ms:305419896 window_ms:2309737967",
+        "measured_C:-12.5 target_C:240.5",
+        "delta_C:0.0 threshold:-3276.8",
+        "raw_ADC:0 req_PWM:161 admitted_PWM:178",
+        "sensor_type:195 power_limit:212 profile:3"
+    };
+    assert(rows(v)==6);
+    for(uint8_t i=0;i<6;++i) {
+        Line line;entryLine<Line,Cause>(line,v,i);
+        assert(line.buffer==fullText[i]&&line.finish());
+    }
+    CompactEvent scanEvent;
+    assert(scanEvent.admitScan(ScanAbort::Drift,ScanContext::ZOffset,0x11223344));
+    const uint8_t compact[32]={
+        0xa7,1,2,0,0,0,0x44,0x33,0x22,0x11,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,1,0xdf
+    };
+    append(ring,store,scanEvent);checkWire(ring,store,1,compact);
+    EntryView sv{compact};
+    assert(sv.uptime()==0x11223344&&sv.valid()==256&&sv.reason()==31&&sv.context(0)==2);
+    assert(rows(sv)==3);
+    Line scanHeader;entryLine<Line,Cause>(scanHeader,sv,0);
+    assert(scanHeader.buffer=="LOG #2 ZOS CODE:31");
+    Line scanTime;entryLine<Line,Cause>(scanTime,sv,2);
+    assert(scanTime.buffer=="uptime_ms:287454020");
+    // All non-admitted context/time/value fields remain zero; a NaN
+    // invalidates measured but must not invalidate raw ADC zero.
+    record.cause=ThermalEmergency::Cause::SensorInvalid;record.channel=1;
+    e.valid=0x0011;e.measuredC=std::numeric_limits<float>::quiet_NaN();
+    const uint8_t partial[32]={
+        0xa7,1,3,0,0,0,0,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0x10,0,0x41
+    };
+    append(ring,store,thermal);checkWire(ring,store,2,partial);
+    EntryView pv{partial};
+    assert(pv.raw()==0&&pv.valid()==0x10);
+    Line unknown;entryLine<Line,Cause>(unknown,pv,4);
+    assert(unknown.buffer=="raw_ADC:0 req_PWM:unknown admitted_PWM:unknown");
+    // Preserve all three contributor bits, clear reserved bit 15.
+    record.cause=ThermalEmergency::Cause::SharedFaultCount;record.channel=3;e.valid=0xf000;
+    const uint8_t shared[32]={
+        0xa7,1,4,0,0,0,0,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0x70,0xe0
+    };
+    append(ring,store,thermal);checkWire(ring,store,3,shared);
+    EntryView sh{shared};assert(sh.valid()==0x7000&&sh.reason()==32&&rows(sh)==2);
+    // All out-of-domain source/decoder indices stay harmless.
+    for(unsigned i=26;i<256;++i)assert(!thermal.byte(uint8_t(i))&&!scanEvent.byte(uint8_t(i))&&!p.byte(uint8_t(i)));
+    for(unsigned i=4;i<256;++i)assert(!v.value(uint8_t(i)));
+    for(unsigned i=5;i<256;++i)assert(!v.context(uint8_t(i)));
+    std::puts("EventLog v1 independent 32-byte thermal/scan/unknown/shared oracles PASS");
+}
 int main(){
+    wireFormatOracle();
     captureTest();
     serviceTest();
     compactServiceTest();

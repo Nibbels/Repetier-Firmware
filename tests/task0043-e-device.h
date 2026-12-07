@@ -46,7 +46,14 @@ void physicalPulse(uint8_t pin, volatile int16_t& pending, int16_t remaining) {
     mix(forward);
     pending = remaining;
 }
-#define STEP_WITH_COUNT(pin, pending, remaining) physicalPulse(pin, pending, remaining)
+// Model the GPIO template at the physical pin-write boundary, not the AVR
+// instruction sequence or pulse width.
+struct HAL {
+    template<int PinNumber>
+    static void stepWithCount(volatile int16_t& pending, int16_t remaining) {
+        physicalPulse(PinNumber, pending, remaining);
+    }
+};
 
 struct Extruder {
     static Extruder* current;

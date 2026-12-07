@@ -48,7 +48,7 @@ def candidate(header, step, owner):
                                      volatile bool& observationInvalidated) {
         (void)&observationInvalidated;""")
     step, count = re.subn(
-        r"^([ \t]*)STEP_WITH_COUNT\((EXT[01]_STEP_PIN), pending, remaining\);$",
+        r"^([ \t]*)HAL::stepWithCount<(EXT[01]_STEP_PIN)>\(pending, remaining\);$",
         lambda m: m[0] + "\n" + m[1] + "++observedPulseCount;",
         step, flags=re.MULTILINE,
     )

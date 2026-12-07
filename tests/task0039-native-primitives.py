@@ -23,6 +23,8 @@ struct GpioRegister {
     void operator&=(unsigned bits) { gpioWrite(id, bits, false); value &= bits; }
 };
 extern GpioRegister DDRA, DDRC, PORTA, PORTC;
+GpioRegister& gpioRegister(uint16_t address);
+#define _SFR_MEM8(address) gpioRegister(address)
 extern uint8_t TIFR0;
 struct Counter {
     uint8_t ticks = 0;
@@ -124,6 +126,15 @@ GPIO = r"""
 #include <cassert>
 #include "ExtruderEnablePins.h"
 GpioRegister DDRA{0,0}, DDRC{0,1}, PORTA{0,2}, PORTC{0,3};
+GpioRegister& gpioRegister(uint16_t address) {
+    switch(address) {
+    case 0x21: return DDRA;
+    case 0x22: return PORTA;
+    case 0x27: return DDRC;
+    case 0x28: return PORTC;
+    default: assert(false); return DDRA;
+    }
+}
 void gpioWrite(uint8_t id, unsigned bits, bool set) {
     // At the instant DDR is made output, its latch must already be inactive.
     if (id == 0) {

@@ -1,11 +1,22 @@
 #include <cassert>
 #include <cstdint>
+#include <type_traits>
+#include "CaseFan.h"
+
+static_assert(std::is_same<decltype(CaseFan::requestOff(false)), void>::value,
+              "requestOff is a command, not a query");
 
 using millis_t = uint32_t;
-enum { X45_PIN = 58, CASE_FAN_OFF_DELAY = 60000, CASE_FAN_ON_TEMPERATURE = 50, NUM_EXTRUDER = 2 };
+enum { X45_PIN = 58, CASE_FAN_OFF_DELAY = 60000, CASE_FAN_ON_TEMPERATURE = 50 };
 bool pinConfigured = false, fanOn = false;
-void SET_OUTPUT(int pin) { assert(pin == X45_PIN); pinConfigured = true; }
-void WRITE(int pin, bool on) { assert(pin == X45_PIN && pinConfigured); fanOn = on; }
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { assert(Number == X45_PIN && pinConfigured); fanOn = value; }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static void setOutput() { assert(Number == X45_PIN); pinConfigured = true; }
+};
+}
 enum { HIGH = true, LOW = false };
 #define PSTR(text) text
 
@@ -23,7 +34,7 @@ void printFLN(const char*) {}
 }
 
 struct TemperatureController { float targetTemperatureC; } tools[NUM_EXTRUDER]{};
-TemperatureController* tempController[NUM_EXTRUDER] = {&tools[0], &tools[1]};
+TemperatureController* tempController[NUM_EXTRUDER];
 struct GCode {
     int32_t S;
     bool hasSeconds;
@@ -43,13 +54,27 @@ const decltype(ledger)& faultLedger(){return ledger;}
 #include "case-fan-firmware.inc"
 
 int main() {
+    for (unsigned i = 0; i < NUM_EXTRUDER; ++i)
+        tempController[i] = &tools[i];
     CaseFan::initialize();
-    assert(!fanOn && CaseFan::offDelay() == 60000);
+    assert(pinConfigured && !fanOn);
+
+    // Check the factory delay through the output, including an omitted S.
+    GCode useCurrentDelay(0, false);
+    turnOnCaseFan();
+    scheduleCaseFanOff(&useCurrentDelay);
+    HAL::now = 60000;
+    CaseFan::service();
+    assert(fanOn);
+    HAL::now = 60001;
+    CaseFan::service();
+    assert(!fanOn);
+    HAL::now = 0;
 
     turnOnCaseFan();
     GCode timed(1, true);
     scheduleCaseFanOff(&timed);
-    assert(fanOn && CaseFan::offDelay() == 1000);
+    assert(fanOn);
     HAL::now = 1000;
     CaseFan::service();
     assert(fanOn);
@@ -57,13 +82,14 @@ int main() {
     CaseFan::service();
     assert(!fanOn);
 
-    tools[1].targetTemperatureC = 70;
+    tools[NUM_EXTRUDER - 1].targetTemperatureC = 70;
     CaseFan::updateFromHotendTargets();
     assert(fanOn);
-    tools[1].targetTemperatureC = 0;
+    tools[NUM_EXTRUDER - 1].targetTemperatureC = 0;
     HAL::now = UINT32_MAX - 99;
     CaseFan::updateFromHotendTargets();
     HAL::now = 50;
+    CaseFan::updateFromHotendTargets(); // Cold target: keep original deadline.
     CaseFan::service();
     assert(fanOn);
     HAL::now = 901;
@@ -71,10 +97,40 @@ int main() {
     assert(!fanOn);
 
     turnOnCaseFan();
-    GCode negative(-1, true), overflowing(INT32_MAX, true);
+    GCode negative(-1, true, true), overflowing(INT32_MAX, true, true);
+    GCode oneTooLarge(4294968, true, true);
     scheduleCaseFanOff(&negative);
     scheduleCaseFanOff(&overflowing);
-    assert(fanOn && invalid == 2 && CaseFan::offDelay() == 1000);
+    scheduleCaseFanOff(&oneTooLarge);
+    assert(fanOn && invalid == 3);
+    HAL::now += 1001;
+    CaseFan::service(); // Invalid input did not arm a new timeout.
+    assert(fanOn);
+    scheduleCaseFanOff(&useCurrentDelay);
+    HAL::now += 1000;
+    CaseFan::service(); // Invalid input did not change the stored delay.
+    assert(fanOn);
+    HAL::now += 1;
+    CaseFan::service();
+    assert(!fanOn);
+    tools[0].targetTemperatureC = 50;
+    CaseFan::updateFromHotendTargets();
+    assert(!fanOn); // At the exact threshold: cold.
+    tools[0].targetTemperatureC = 51;
+    CaseFan::updateFromHotendTargets();
+    assert(fanOn); // Invalid P-bearing commands did not inhibit automatic restart.
+    tools[0].targetTemperatureC = 0;
+
+    // Largest valid S, strict elapsed comparison, including clock rollover.
+    GCode longest(4294967, true);
+    turnOnCaseFan();
+    scheduleCaseFanOff(&longest);
+    HAL::now += uint32_t(4294967000UL);
+    CaseFan::service();
+    assert(fanOn);
+    ++HAL::now;
+    CaseFan::service();
+    assert(!fanOn);
 
     // Explicit M3121 remains a deliberate reschedule, unlike an
     // unchanged cold-target update during the pending cooldown.
@@ -96,12 +152,12 @@ int main() {
     tools[0].targetTemperatureC = 70;
     HAL::now += 500;
     CaseFan::updateFromHotendTargets();
-    assert(fanOn && CaseFan::offDelay() == 1000);
+    assert(fanOn);
     HAL::now += 501;
     CaseFan::service();
     assert(!fanOn);
     CaseFan::updateFromHotendTargets();
-    assert(!fanOn && CaseFan::offDelay() == 1000);
+    assert(!fanOn);
 
     // In ordinary operation the raw output command changes neither the
     // pending deadline nor the automatic-on inhibition.
@@ -119,17 +175,33 @@ int main() {
     scheduleCaseFanOff(&manualOff);
     assert(!fanOn);
     tools[0].targetTemperatureC = 70;
+    CaseFan::overrideOutput(true);
+    assert(fanOn);
+    CaseFan::overrideOutput(false);
     CaseFan::updateFromHotendTargets();
-    assert(!fanOn);
+    assert(!fanOn); // Raw overrides do not clear manual inhibition.
     turnOnCaseFan();
     assert(fanOn);
     tools[0].targetTemperatureC = 0;
     CaseFan::updateFromHotendTargets();
     assert(!fanOn);
+    // A delayed shutdown and inhibited automatic restart are independent.
+    // The alarm must override both, even during an autotune's zero-target unwind.
+    turnOnCaseFan();
+    scheduleCaseFanOff(&timed);
+    GCode inhibitCurrentDelay(0, false, true); // Omitted S retains the 1 s delay.
+    scheduleCaseFanOff(&inhibitCurrentDelay);
     ThermalEmergency::ledger.fault=true;
     CaseFan::updateFromHotendTargets();
     assert(fanOn);
     CaseFan::overrideOutput(false);
+    assert(fanOn);
+    HAL::now += 1001;
+    CaseFan::service(); // Emergency turnOn cancelled the old deadline.
+    assert(fanOn);
+    scheduleCaseFanOff(&timed); // Even a new positive delay cannot cut a latched fault.
+    HAL::now += 1001;
+    CaseFan::service();
     assert(fanOn);
     scheduleCaseFanOff(&manualOff);
     assert(fanOn);

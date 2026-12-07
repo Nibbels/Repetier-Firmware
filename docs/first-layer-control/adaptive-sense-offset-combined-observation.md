@@ -27,3 +27,5 @@ A local C++11 GCC/UBSan diagnostic used exact committed PrimeAperture.h (Git blo
 ## Next decision
 
 First obtain the new combined, event and owner replay results. Then determine the cheapest real continuous-context witness: tool/temperature/zero/reference changes, phase/skip/pause, executed positive XY/E, actual applied Z, Advance lead/ECMP/debt and clipping over each acquisition and settling interval, not merely endpoint equality. Preserve normal M3912 when no reference is available. The gate is still deliberately strict, not a chosen prime schedule; test usable coverage and conditioning cost before making it the first production feature. No automatic approach, no persistent mesh writes, no new safety threshold and no DMS history reduction. Production write scope remains serialized after core qualification.
+
+[Replay failure repair and current FastIO migration](adaptive-sense-offset-replay-repair.md) records the first full local actual-owner/ADC/collector pass, exact original CI failure and replacement source evidence. Canonical exact-head qualification remains separate.
