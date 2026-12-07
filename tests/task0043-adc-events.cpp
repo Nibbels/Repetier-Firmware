@@ -18,6 +18,7 @@ int main() {
     unsigned classes[8]{};
     unsigned faultWhileFault = 0, adjacentRecovery = 0;
     bool sawFault = false, haveSample = false;
+    bool stuckInjected = false, wrongConfigInjected = false;
     uint16_t lastSequence = 0;
     for (unsigned i = 0; i < 60000; ++i, ++now) {
         // Mode changes, slower ADC, busy/timeouts, lost bus and wrong config.
@@ -28,9 +29,7 @@ int main() {
         if (i == 20000) adc.conversionMs = 125;
         if (i == 25000) adc.disconnected = true;
         if (i == 26200) adc.disconnected = false;
-        if (i == 31000) adc.stuckBusy = true;
-        if (i == 31700) adc.stuckBusy = false;
-        if (i == 42000) adc.continuous = true;
+        if (i == 32000) adc.stuckBusy = false;
         const Mode mode = i < 11000 || i >= 22000 ? Mode::Free
             : (i < 16000 ? Mode::Hold : Mode::Ready);
         const auto oldStarts = oracleStarts;
@@ -53,6 +52,16 @@ int main() {
 #ifdef EVENT_CANDIDATE
         assert(events == expected);
 #endif
+        // Fault injection must respect the bus model: set busy/config only
+        // after the trigger has been accepted, never on an idle trigger slot.
+        if ((expected & 1) && i >= 31000 && i < 32000 && !stuckInjected) {
+            adc.stuckBusy = true;
+            stuckInjected = true;
+        }
+        if ((expected & 1) && i >= 42000 && !wrongConfigInjected) {
+            adc.continuous = true;
+            wrongConfigInjected = true;
+        }
         ++classes[expected];
         assert(!(expected & 2) || !(expected & 4));
         StrainGauge::Sample latest{}, history{};
@@ -90,7 +99,7 @@ int main() {
             unsigned(adc.checkedReady), int(adc.result), int(adc.nextResult));
     }
     assert(classes[0] && classes[1] && classes[2] && classes[3] && classes[4]);
-    assert(faultWhileFault && adjacentRecovery);
+    assert(faultWhileFault && adjacentRecovery && stuckInjected && wrongConfigInjected);
     std::printf("ADC events PASS: start=%u publish=%u retry=%u combined=%u repeat-fault=%u adjacent-recovery=%u\n",
         oracleStarts, oraclePublications, oracleRetries, classes[3],
         faultWhileFault, adjacentRecovery);
