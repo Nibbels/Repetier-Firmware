@@ -1628,7 +1628,7 @@ def assert_hardware_order_agreement(cases, img):
     for index, case in enumerate(comparable[1:], 1):
         assert case == comparable[0], (
             'declared hardware-order sensitivity changed reported execution',
-            img.board, index, first_order_mismatch(comparable[0], case))
+            getattr(img, 'board', '<synthetic>'), index, first_order_mismatch(comparable[0], case))
 
 
 def replay_joint_peripherals(mod,img,irq,transport):
