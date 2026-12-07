@@ -32,7 +32,8 @@ public:
     static bool commissionBedCutoff(uint8_t cutoff);
     static bool lastOperationSucceeded();
     static void reportRecovery();
-    static const void* recoveryDialogTag();
+    // Static near-flash text; dialog admission compares pointer identity.
+    static const char* recoveryDialogTag();
     // Persist selected pressure limits, preserving the unselected saved
     // value (not necessarily the temporary live stop band).
     static bool storePressureLimits(bool stop, int32_t minimum, int32_t maximum, bool saveMinimum, bool saveMaximum);

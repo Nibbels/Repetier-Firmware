@@ -792,20 +792,20 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
             finishAutotune(*this);
             if(ThermalEmergency::faultLedger().active())return;
             Com::printErrorFLN(PSTR("PID autotune aborted: sensor, settings, fault or cancellation"));
-            showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+            showError(ui_text_autodetect_pid, ui_text_temperature_wrong);
             break;
         }
         if (measured > cutoff) {
             finishAutotune(*this);
             Com::printErrorFLN(Com::tAPIDFailedHigh);
-            showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+            showError(ui_text_autodetect_pid, ui_text_temperature_wrong);
             break;
         }
         if (now - started > (bed ? 3600000UL : 1200000UL)
             || now - phaseStart > (bed ? 600000UL : 180000UL)) {
             finishAutotune(*this);
             Com::printErrorFLN(Com::tAPIDFailedTimeout);
-            showError((void*)ui_text_autodetect_pid, (void*)ui_text_timeout);
+            showError(ui_text_autodetect_pid, ui_text_timeout);
             break;
         }
         // An excessively late sample invalidates timing/identification, even

@@ -165,7 +165,7 @@ void UIDisplay::executeCommandAction(int action) {
         const bool all = action == UI_ACTION_HOME_ALL;
         if (PrintLine::hasLines()) {
             Com::printFLN(Com::tPrintingIsInProcessError);
-            showError((void*)ui_text_home, (void*)ui_text_operation_denied);
+            showError(ui_text_home, ui_text_operation_denied);
             break;
         }
         if (!isHomingAllowed(NULL, 1))

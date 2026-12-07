@@ -231,12 +231,12 @@ void outputObject(bool showerrors) {
         !Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel) ||
         !admitted()) {
         if (showerrors)
-            showError((void*)ui_text_output_object, (void*)ui_text_operation_denied);
+            showError(ui_text_output_object, ui_text_operation_denied);
         return;
     }
     if (!Printer::areAxisHomed()) {
         if (showerrors)
-            showError((void*)ui_text_output_object, (void*)ui_text_home_unknown);
+            showError(ui_text_output_object, ui_text_home_unknown);
         return;
     }
 
@@ -336,7 +336,7 @@ unsigned char isHomingAllowed(GCode* com, char outputLog) {
         if (outputLog) {
             Com::printFLN(PSTR("G28: homing blocked during bed scan"));
         }
-        showError((void*)ui_text_home, (void*)ui_text_operation_denied);
+        showError(ui_text_home, ui_text_operation_denied);
 
         return 0;
     }
@@ -419,7 +419,7 @@ void doEmergencyStop(StopReason reason) {
         Printer::stopDirectAxis(E_AXIS);
     }
 
-    showError((void*)ui_text_emergency_stop);
+    showError(ui_text_emergency_stop);
 
     Com::printF(PSTR("Emergency stop: motion locked"));
     if (reason == StopReason::ZMin) {

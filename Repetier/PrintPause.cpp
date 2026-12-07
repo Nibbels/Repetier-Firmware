@@ -48,12 +48,12 @@ void PrintPause::pressPause() {
     if (allowsQueueAdvance()) {
         if (!PrintLine::hasLines()) {
             Com::printFLN(PSTR("Cannot pause: no queued motion"));
-            showError((void*)ui_text_pause, (void*)ui_text_operation_denied);
+            showError(ui_text_pause, ui_text_operation_denied);
             return;
         }
         if (!Printer::areAxisHomed()) {
             Com::printFLN(PSTR("Cannot pause: home axes first"));
-            showError((void*)ui_text_pause, (void*)ui_text_home_unknown);
+            showError(ui_text_pause, ui_text_home_unknown);
             return;
         }
 

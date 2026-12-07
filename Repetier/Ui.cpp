@@ -750,7 +750,7 @@ __attribute__((noinline)) void UIDisplay::renderNormalRow(uint8_t row) {
     }
 } // renderNormalRow
 
-void UIDisplay::showMessage(const void* line1, const void* line2, const void* line3, const void* line4) {
+void UIDisplay::showMessage(const char* line1, const char* line2, const char* line3, const char* line4) {
     messageLine1 = line1;
     messageLine2 = line2;
     messageLine3 = line3;

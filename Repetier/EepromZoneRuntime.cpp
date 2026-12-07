@@ -177,7 +177,7 @@ bool EEPROM::settingsReady(){return outputsAdmitted && !Printer::blockAll;}
 namespace EepromZones {bool machineSettingsReady(){return EEPROM::settingsReady();}}
 bool EEPROM::recoveryPending(){return loaded && (pending&OrdinaryAlerts);}
 bool EEPROM::lastOperationSucceeded(){return lastOk;}
-const void* EEPROM::recoveryDialogTag(){return PSTR("EEPROM recovery");}
+const char* EEPROM::recoveryDialogTag(){return PSTR("EEPROM recovery");}
 void EEPROM::reportRecovery() {
     if(pending&OrdinaryAlerts) {
         Com::printErrorFLN(PSTR("EEPROM recovery: verify defaults; acknowledge settings"));

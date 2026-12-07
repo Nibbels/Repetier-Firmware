@@ -491,7 +491,7 @@ void Printer::setOrigin(float xOff, float yOff, float zOff) {
     if (someFailed) {
         // we can not set the origin when we do not know the home position
         Com::printFLN(PSTR("Warning: home axes before setting nonzero offsets"));
-        showError((void*)ui_text_set_origin, (void*)ui_text_home_unknown);
+        showError(ui_text_set_origin, ui_text_home_unknown);
     }
 } // setOrigin
 

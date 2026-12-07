@@ -301,7 +301,7 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
             } else if (c2 == 'N' && col < UI_COLS) {
                 printCols[col++] = confirmation_ ? ' ' : CHAR_SELECTED;
             } else if (allowMessageExpansion) {
-                const void* message;
+                const char* message;
                 switch (c2) {
                 case '1': message = messageLine1; break;
                 case '2': message = messageLine2; break;
@@ -311,7 +311,7 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
                 }
                 if (message) {
                     col = 0; // Message rows replace the ordinary menu indentation.
-                    parse(static_cast<const char*>(message), false);
+                    parse(message, false);
                 }
             }
             break;
@@ -792,7 +792,7 @@ void UIDisplay::setStatusP(PGM_P txt, bool error) {
 
 } // setStatusP
 
-void UIDisplay::setStatus(char* txt, bool error) {
+void UIDisplay::setStatus(const char* txt, bool error) {
     if (!error && Printer::isUIErrorMessage())
         return;
 

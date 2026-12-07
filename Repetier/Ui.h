@@ -292,10 +292,12 @@ public:
 
 
     void fastAction();
-    void showMessage(const void* line1, const void* line2, const void* line3, const void* line4);
+    // Message rows refer to static near-flash (PROGMEM/PSTR) text, or null.
+    // const char* (the AVR PGM_P type) does not by itself distinguish RAM.
+    void showMessage(const char* line1, const char* line2, const char* line3, const char* line4);
     void scheduleMessageReturn(millis_t deadline);
     void setStatusP(PGM_P txt, bool error = false);
-    void setStatus(char* txt, bool error = false);
+    void setStatus(const char* txt, bool error = false); // RAM text: copied literally
     void exitmenu();
 
 private:
@@ -380,10 +382,10 @@ private:
     bool normalCharacters_ = false;
     // Both status setters clip at the physical display width.
     char statusMsg[UI_COLS + 1];
-    const void* messageLine1;
-    const void* messageLine2;
-    const void* messageLine3;
-    const void* messageLine4;
+    const char* messageLine1;
+    const char* messageLine2;
+    const char* messageLine3;
+    const char* messageLine4;
     static constexpr millis_t menuAutoReturnDelayMs = 120000;
     millis_t autoReturnTime_ = 0;
     bool autoReturnMessage_ = false;
@@ -446,7 +448,7 @@ extern const char ui_text_manual[] PROGMEM;
 extern const char ui_text_saving_success[] PROGMEM;
 
 extern void showIdle(void);
-extern void showError(const void* line2, const void* line3 = NULL, const void* line4 = NULL);
-extern void showWarning(const void* line2, const void* line3 = NULL, const void* line4 = NULL);
-extern void showInformation(const void* line2, const void* line3 = NULL, const void* line4 = NULL);
-extern void showMyPage(const void* line1, const void* line2 = NULL, const void* line3 = NULL, const void* line4 = NULL);
+extern void showError(const char* line2, const char* line3 = NULL, const char* line4 = NULL);
+extern void showWarning(const char* line2, const char* line3 = NULL, const char* line4 = NULL);
+extern void showInformation(const char* line2, const char* line3 = NULL, const char* line4 = NULL);
+extern void showMyPage(const char* line1, const char* line2 = NULL, const char* line3 = NULL, const char* line4 = NULL);
