@@ -38,6 +38,7 @@ short bedMeshLowestZSteps() { return workingMesh.lowestZSteps(); }
 #include "BedMeshInterpolation.h"
 
 static long getZMeshDepth(long x, long y) { return workingMesh.depthAt(x, y); }
+static long getZMeshShape(long x, long y) { return workingMesh.shapeCorrectionAt(x, y); }
 
 long getZMeshDepth_CurrentXY(void) {
     // We need the current queue steps here. No Direct, No Offsets.
@@ -75,7 +76,7 @@ void recalculateZCompensation(void) {
             layers.currentLayerSteps(),
             0, // only relative shape fades; reference is in ZOffset
         };
-        result = BedCompensation::calculate(geometry, [x,y] { return workingMesh.shapeCorrectionAt(x,y); });
+        result = BedCompensation::calculate(geometry, [x,y] { return getZMeshShape(x,y); });
     }
     result.zCorrectionSteps += Printer::zOffset.effectiveSteps();
     if (Printer::digitCompensation.digitZEnabled())

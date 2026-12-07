@@ -266,7 +266,9 @@ void EEPROM::update(GCode* com) {
     // The old physical field is reserved; M206 remains a virtual
     // external-profile edit with the existing cold/idle admission.
     if(com->P==address(Field::F_RF_Z_OFFSET)) {
-        if(com->T==2 && com->hasS() && idle() && heatersOff())
+        if(com->T==2 && com->hasS() && !settingsFaultLatched && !Printer::blockAll
+           && !Printer::printJob.emergencyLocked() && !TemperatureController::autotuneActive()
+           && idle() && heatersOff())
             lastOk=BedMesh::setManualOffset(com->S);
         if(!lastOk)Com::printErrorFLN(PSTR("EEPROM Z-offset edit rejected"));
         return;

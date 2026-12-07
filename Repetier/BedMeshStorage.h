@@ -273,12 +273,6 @@ bool WorkingBedMesh::reload(void (*progress)()) {
     return false;
 }
 
-void WorkingBedMesh::prepareForUse(void (*progress)()) {
-    static_assert(2UL * (COMPENSATION_MESH_MAX_X * COMPENSATION_MESH_MAX_Y - 1)
-                  <= BedMeshProfile::payloadCapacity, "Mesh exceeds profile sector");
-    reload(progress);
-}
-
 void WorkingBedMesh::restoreAtStartup(void (*progress)()) {
     abandonProfile();
     if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;

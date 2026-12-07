@@ -81,7 +81,6 @@ public:
     bool adjustManualOffset(int16_t deltaMicrometers);
 
     void restoreAtStartup(void (*progress)());
-    void prepareForUse(void (*progress)() = nullptr);
     bool invalidateAllStored(void (*progress)());
     bool selectSlot(char slot);
     bool reload(void (*progress)() = nullptr);
@@ -115,6 +114,8 @@ private:
     bool validCoordinates(uint8_t lastX, uint8_t lastY) const;
     MeshSpan span(uint8_t axis, long position) const;
 
+    static_assert(2UL * (COMPENSATION_MESH_MAX_X * COMPENSATION_MESH_MAX_Y - 1)
+                  <= BedMeshProfile::payloadCapacity, "Mesh exceeds profile sector");
     uint16_t cells_[COMPENSATION_MESH_MAX_X][COMPENSATION_MESH_MAX_Y];
     uint8_t lastIndex_[2];
     int16_t referenceZSteps_;
