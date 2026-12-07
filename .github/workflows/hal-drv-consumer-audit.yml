@@ -1,0 +1,18 @@
+name: Scoped HAL and DRV8711 consumer audit
+on:
+  push:
+    branches: [review/hal-legacy-retirement-20261207, review/drv8711-owner-api-20261207]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Inventory actual consumers
+        run: |
+          git rev-parse HEAD
+          git grep -n -E '\b(SECONDS_TO_TICKS|LIMIT_INTERVAL|MAX_RAM|flag8_t|ufast8_t|fast8_t|prog_char|SPEED_MIN_MILLIS|SPEED_MAX_MILLIS|SPEED_MAGNIFICATION|MINIMAL_IDLE_TIME|OUT_P_I|OUT_P_I_LN|OUT_P_L|OUT_P_L_LN|OUT_P_F|OUT_P_F_LN|OUT_P_FX|OUT_P_FX_LN|OUT_P|OUT_P_LN|OUT_ERROR_P|OUT_ERROR_P_LN|OUT|OUT_LN|drv8711ModeValue_2_MicroSteps|drv8711MicroSteps_2_ModeValue|drv8711Init|MOTOR_CURRENT_MAX|MOTOR_CURRENT_MIN|MOTOR_CURRENT_NORMAL)\b' -- Repetier tests tools research || true
+          git grep -n -E '(HAL\.h|Drv8711\.(cpp|h)|UiSettings\.cpp|Configuration\.h|Ui\.cpp|EepromZoneDefaults\.h|EepromZoneValidation\.h|EepromZoneRuntime\.cpp|StepExecutor\.cpp|Printer\.cpp)' -- tools/task0032 | grep -E '[a-f0-9]{40}|sha256|PINS|source_identity|digest' || true
+          git grep -n -E '(^(#define|#undef) (FSTRINGPARAM|FSTRINGVAR|FSTRINGVALUE)|\b(TIMER0_PRESCALE|speed_t|ticks_t|EEPROM_OFFSET)\b)' -- Repetier tests tools research | head -150 || true
