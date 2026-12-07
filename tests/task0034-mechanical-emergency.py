@@ -50,7 +50,7 @@ struct PrintLine {
     static void abortDirectMoveForEmergency(){assert(!irq);direct=false;}
     static void discardQueuedMoves(){assert(!irq);queued=false;}
 };
-void showError(void*){assert(Printer::blockAll && !queued && !direct && !targets);}
+void showError(const char*){assert(Printer::blockAll && !queued && !direct && !targets);}
 namespace Com {void printF(const char*){}void printFLN(const char*){}}
 namespace Calibration {
 bool moveZ(int32_t steps,bool emergency){

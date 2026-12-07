@@ -454,8 +454,8 @@ public:
     millis_t lastSwitch=0,autoReturnTime_=0;
     char confirmation_=0;
     uint8_t bedCutoffCandidate_=0;
-    const void* messageLine1=nullptr; const void* messageLine2=nullptr;
-    const void* messageLine3=nullptr; const void* messageLine4=nullptr;
+    const char* messageLine1=nullptr; const char* messageLine2=nullptr;
+    const char* messageLine3=nullptr; const char* messageLine4=nullptr;
     const UIMenu* menu[6]={};
     char printCols[UI_COLS+1]={};
     uint8_t rowGuard=0xa5;
@@ -507,7 +507,7 @@ public:
     void showConfirmation();
     void invalidatePage();
     bool rowNeedsFormatting_=false;
-    void showMessage(const void*,const void*,const void*,const void*);
+    void showMessage(const char*,const char*,const char*,const char*);
     void serviceLcdReset(){assert(false);}
     void serviceDisplay();
     void renderNormalRow(uint8_t);
