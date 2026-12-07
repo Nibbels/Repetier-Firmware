@@ -40,3 +40,5 @@ Next practical question: can a real execution witness distinguish the planned st
 ## CI / resumption
 
 Last fully green research head remains 38496ce5. Active draft 37676fce exact candidate b721bb87; [#2327](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47818963403), [#763](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47818963428), [#1283](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47818963415) still queued/pending when inspected. Do not cancel them again by pushing this independent successor to the active PR. Once the full combined replay result is obtained, resolve any real failure and then advance the PR in a guarded fast-forward. This local successful producer comparator is not qualification of the combined aperture candidate, four AVR images, resource budgets or hardware.
+
+[Executed XY stage geometry follow-up](adaptive-sense-offset-prime-stage-geometry.md) verifies a bounded spatial label against the actual producer and XY ledgers in an ideal raster; later reverse passes require Y discrimination. Continuous motion and real checked boundary publication remain open.
