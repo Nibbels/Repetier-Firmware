@@ -1,0 +1,241 @@
+{
+  "testedMerge": "b199119c46a7ec06bc40cbaf84f8a002373b5b29",
+  "archiveSha256": "454057cddb46a035aa9c70cb0aeb5665eb418a8b387e0e2522802f1a810f0bf6",
+  "boards": {
+    "RF1000": {
+      "elfSha256": "f5b3dfcf88e6f23bfc2eb454de9353421d023232fe1419e2c4a8d1a2d4c7d7de",
+      "textBytes": 218522,
+      "classes": {
+        "progmem_ctor": 1,
+        "actual": 7
+      },
+      "timer2Sites": [
+        {
+          "pc": "0x303f0",
+          "op": "sts",
+          "reg": "TIMSK2",
+          "value": 0
+        },
+        {
+          "pc": "0x303f4",
+          "op": "sts",
+          "reg": "TCCR2B",
+          "value": 0
+        },
+        {
+          "pc": "0x303f8",
+          "op": "sts",
+          "reg": "TCCR2A",
+          "value": 0
+        },
+        {
+          "pc": "0x303fc",
+          "op": "sts",
+          "reg": "TCNT2",
+          "value": 0
+        },
+        {
+          "pc": "0x30400",
+          "op": "out",
+          "reg": "TIFR2",
+          "value": 7
+        },
+        {
+          "pc": "0x30402",
+          "op": "sts",
+          "reg": "TCCR2A",
+          "value": 1
+        },
+        {
+          "pc": "0x30408",
+          "op": "sts",
+          "reg": "TCCR2B",
+          "value": 4
+        }
+      ],
+      "timer2Vectors": [
+        "0x2001e",
+        "0x2001e",
+        "0x2001e"
+      ],
+      "scope": "explicit access inventory, valid linked instruction boundaries; no indirect alias or hardware proof"
+    },
+    "RF2000": {
+      "elfSha256": "e734fb370f4d527358ee30d2ee2eab287dc111ebf707836a998d4f3cb1ddc55b",
+      "textBytes": 225452,
+      "classes": {
+        "progmem_ctor": 2,
+        "second_word": 221,
+        "actual": 7
+      },
+      "timer2Sites": [
+        {
+          "pc": "0x30ab6",
+          "op": "sts",
+          "reg": "TIMSK2",
+          "value": 0
+        },
+        {
+          "pc": "0x30aba",
+          "op": "sts",
+          "reg": "TCCR2B",
+          "value": 0
+        },
+        {
+          "pc": "0x30abe",
+          "op": "sts",
+          "reg": "TCCR2A",
+          "value": 0
+        },
+        {
+          "pc": "0x30ac2",
+          "op": "sts",
+          "reg": "TCNT2",
+          "value": 0
+        },
+        {
+          "pc": "0x30ac6",
+          "op": "out",
+          "reg": "TIFR2",
+          "value": 7
+        },
+        {
+          "pc": "0x30ac8",
+          "op": "sts",
+          "reg": "TCCR2A",
+          "value": 1
+        },
+        {
+          "pc": "0x30ace",
+          "op": "sts",
+          "reg": "TCCR2B",
+          "value": 4
+        }
+      ],
+      "timer2Vectors": [
+        "0x2001e",
+        "0x2001e",
+        "0x2001e"
+      ],
+      "scope": "explicit access inventory, valid linked instruction boundaries; no indirect alias or hardware proof"
+    },
+    "RF2000v2": {
+      "elfSha256": "f845e45ae97879b0fdbaa3eec097e224ce9e05de965585f36ee9eca1de008e29",
+      "textBytes": 225442,
+      "classes": {
+        "progmem_ctor": 3,
+        "second_word": 97,
+        "actual": 7
+      },
+      "timer2Sites": [
+        {
+          "pc": "0x30ab0",
+          "op": "sts",
+          "reg": "TIMSK2",
+          "value": 0
+        },
+        {
+          "pc": "0x30ab4",
+          "op": "sts",
+          "reg": "TCCR2B",
+          "value": 0
+        },
+        {
+          "pc": "0x30ab8",
+          "op": "sts",
+          "reg": "TCCR2A",
+          "value": 0
+        },
+        {
+          "pc": "0x30abc",
+          "op": "sts",
+          "reg": "TCNT2",
+          "value": 0
+        },
+        {
+          "pc": "0x30ac0",
+          "op": "out",
+          "reg": "TIFR2",
+          "value": 7
+        },
+        {
+          "pc": "0x30ac2",
+          "op": "sts",
+          "reg": "TCCR2A",
+          "value": 1
+        },
+        {
+          "pc": "0x30ac8",
+          "op": "sts",
+          "reg": "TCCR2B",
+          "value": 4
+        }
+      ],
+      "timer2Vectors": [
+        "0x2001e",
+        "0x2001e",
+        "0x2001e"
+      ],
+      "scope": "explicit access inventory, valid linked instruction boundaries; no indirect alias or hardware proof"
+    },
+    "RF2000-X44": {
+      "elfSha256": "a2fb744457991d1f21e43f25867ae0402c1d05aad4a47d9d8bf43cdd610aee6f",
+      "textBytes": 221146,
+      "classes": {
+        "progmem_ctor": 3,
+        "actual": 7
+      },
+      "timer2Sites": [
+        {
+          "pc": "0x30386",
+          "op": "sts",
+          "reg": "TIMSK2",
+          "value": 0
+        },
+        {
+          "pc": "0x3038a",
+          "op": "sts",
+          "reg": "TCCR2B",
+          "value": 0
+        },
+        {
+          "pc": "0x3038e",
+          "op": "sts",
+          "reg": "TCCR2A",
+          "value": 0
+        },
+        {
+          "pc": "0x30392",
+          "op": "sts",
+          "reg": "TCNT2",
+          "value": 0
+        },
+        {
+          "pc": "0x30396",
+          "op": "out",
+          "reg": "TIFR2",
+          "value": 7
+        },
+        {
+          "pc": "0x30398",
+          "op": "sts",
+          "reg": "TCCR2A",
+          "value": 1
+        },
+        {
+          "pc": "0x3039e",
+          "op": "sts",
+          "reg": "TCCR2B",
+          "value": 4
+        }
+      ],
+      "timer2Vectors": [
+        "0x2001e",
+        "0x2001e",
+        "0x2001e"
+      ],
+      "scope": "explicit access inventory, valid linked instruction boundaries; no indirect alias or hardware proof"
+    }
+  },
+  "releaseProof": false
+}
