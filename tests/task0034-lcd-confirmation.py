@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 
 fw = Path(__file__).resolve().parents[1] / "Repetier"
 src = (fw / "UiSettings.cpp").read_text()
-hdr = (fw / "Ui.h").read_text() + "\n" + (fw / "RF.h").read_text()
+hdr = (fw / "Ui.h").read_text()
 actions = ("RF_RESET_ACK", "STOP_ACK", "RESTORE_DEFAULTS", "BED_CUTOFF",
            "CHOOSE_PID_ROBUST", "CHOOSE_PID_DYNAMIC")
 defs = "\n".join(re.search(r"^constexpr int UI_ACTION_" + a + r" = \d+;", hdr, re.M)[0]

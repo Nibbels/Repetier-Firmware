@@ -5,6 +5,7 @@ instructions publish the appended move; Timer1 owns all physical steps.
 """
 import printline_layout as pl
 import struct
+from thermal_layout import HEATER, TUNE_START, TUNE_END
 
 LENGTHS={'RF1000':(245.,245.,195.),'RF2000':(180.,245.,200.),'RF2000v2':(170.,290.,185.),'RF2000-X44':(230.,245.,200.)}
 LAYOUT={
@@ -25,7 +26,7 @@ def floats(c,name,n):return [fget(c,name,i) for i in range(n)]
 
 def tune_stamps(c):
  n=c.img.sizes['tempController']//2
- return [bytes(c.mem[c.get(c.img.addr('tempController')+2*i,2)+69:c.get(c.img.addr('tempController')+2*i,2)+71]).hex() for i in range(n)]
+ return [bytes(c.mem[c.get(c.img.addr('tempController')+2*i,2)+TUNE_START:c.get(c.img.addr('tempController')+2*i,2)+TUNE_END]).hex() for i in range(n)]
 
 def run_call(c,symbol):
  before=c.cy;c.sreg=0
@@ -143,11 +144,12 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
   for i in range(img.sizes['tempController']//2):
    ptr=c.get(img.addr('tempController')+2*i,2)
    get=lambda off:struct.unpack('<f',bytes(c.mem[ptr+off:ptr+off+4]))[0]
-   sensor,power=c.get(ptr+1),c.get(ptr+37)
-   pg,ig,dg=get(25),get(29),get(33)
+   assert c.get(ptr+HEATER['pwmIndex'])==i
+   sensor,power=c.get(ptr+HEATER['sensorType']),c.get(ptr+HEATER['pidMax'])
+   pg,ig,dg=(get(HEATER[key]) for key in ('pidPGain','pidIGain','pidDGain'))
    assert sensor and power>=40 and 0<pg<=1000 and 0<ig<=1000 and 0<=dg<=100000
-   assert get(11)==0 and c.mem[ptr+69:ptr+71]==b'\0\0'
-   c.mem[ptr+69:ptr+71]=bytes((sensor,power))
+   assert get(HEATER['targetTemperatureC'])==0 and c.mem[ptr+TUNE_START:ptr+TUNE_END]==b'\0\0'
+   c.mem[ptr+TUNE_START:ptr+TUNE_END]=bytes((sensor,power))
    controllers.append(dict(index=i,sensor=sensor,power=power,pidGains=[pg,ig,dg],
                            targetC=0,tuneStampHex=bytes((sensor,power)).hex()))
   # Independent binary32 input/quantization oracle, before any measured

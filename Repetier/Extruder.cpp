@@ -28,6 +28,13 @@
 // The separately commissioned bed limit can only lower this ceiling.
 constexpr uint16_t bedHeaterCutoffC = TemperatureController::BedAbsoluteCeilingC;
 
+// HAL's heater duty and ADC publication slots must share the same order.
+static_assert(Hotend0AdcIndex == 0 && BedAdcIndex == NUM_EXTRUDER,
+              "heater ADC/PWM channel order");
+#if NUM_EXTRUDER > 1
+static_assert(Hotend1AdcIndex == 1, "secondary heater ADC/PWM channel order");
+#endif
+
 #if NUM_EXTRUDER > 1
 __attribute__((noinline)) int32_t ToolOffsets::steps(uint8_t axis) const {
     return toSteps(mm_[axis], Printer::stepsPerMm(axis));
@@ -302,7 +309,7 @@ Extruder extruder[NUM_EXTRUDER] = {
       EXT0_MAX_START_FEEDRATE,
       EXT0_ADVANCE_L,
       {
-          0, EXT0_TEMPSENSOR_TYPE, Hotend0AdcIndex, EXT0_HOTEND_PROFILE.maxTemperatureC, 0, 0, 0,
+          0, EXT0_TEMPSENSOR_TYPE, EXT0_HOTEND_PROFILE.maxTemperatureC, 0, 0, 0,
           0,
           0,
           EXT0_HOTEND_PROFILE.pidDriveMax,
@@ -318,7 +325,6 @@ Extruder extruder[NUM_EXTRUDER] = {
           0,
           0,
           0,
-          EXT0_DECOUPLE_TEST_PERIOD,
           0 //uint8_t paused
       }
     }
@@ -333,7 +339,7 @@ Extruder extruder[NUM_EXTRUDER] = {
       EXT1_MAX_START_FEEDRATE,
       EXT1_ADVANCE_L,
       {
-          1, EXT1_TEMPSENSOR_TYPE, Hotend1AdcIndex, EXT1_HOTEND_PROFILE.maxTemperatureC, 0, 0, 0,
+          1, EXT1_TEMPSENSOR_TYPE, EXT1_HOTEND_PROFILE.maxTemperatureC, 0, 0, 0,
           0,
           0,
           EXT1_HOTEND_PROFILE.pidDriveMax,
@@ -349,7 +355,6 @@ Extruder extruder[NUM_EXTRUDER] = {
           0,
           0,
           0,
-          EXT1_DECOUPLE_TEST_PERIOD,
           0 //uint8_t paused
       }
     }
@@ -357,7 +362,7 @@ Extruder extruder[NUM_EXTRUDER] = {
 };
 
 TemperatureController heatedBedController = {
-    NUM_EXTRUDER, HEATED_BED_SENSOR_TYPE, BedAdcIndex, bedHeaterCutoffC, 0, 0, 0,
+    NUM_EXTRUDER, HEATED_BED_SENSOR_TYPE, bedHeaterCutoffC, 0, 0, 0,
     0,
     0,
     HEATED_BED_PID_INTEGRAL_DRIVE_MAX,
@@ -373,7 +378,6 @@ TemperatureController heatedBedController = {
     0,
     0,
     0,
-    BED_DECOUPLE_TEST_PERIOD,
     0 //uint8_t paused
 };
 

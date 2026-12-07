@@ -18,6 +18,7 @@
 // LCD template parsing and field rendering; no menu navigation or setting edits.
 
 #include "Repetier.h"
+#include "TemperatureSensorCatalog.h"
 #include "StepExecutor.h"
 #include "ZScrewAdjustment.h"
 
@@ -602,13 +603,14 @@ void UIDisplay::renderExtruderField(char c1, char c2) {
                 } else if (c2 == 'D') {
                     addInt(controller->pidMax * 100 / 255, 3);
                 } else if (menuHeater) {
-                    addInt(controller->sensorType, 2);
+                    // No leading zero/padding: reserve the LCD columns for sensor names.
+                    addInt(controller->sensorType, 1);
                     switch (controller->sensorType) {
-                    case 1: addStringP(PSTR(UI_TEXT_SENSOR_1)); break;
-                    case 3: addStringP(PSTR(UI_TEXT_SENSOR_3)); break;
-                    case 4: addStringP(PSTR(UI_TEXT_SENSOR_4)); break;
-                    case 8: addStringP(PSTR(UI_TEXT_SENSOR_8)); break;
-                    case 13: addStringP(PSTR(UI_TEXT_SENSOR_13)); break;
+                    case TemperatureSensors::Type::EpcosB57560G0107F000: addStringP(PSTR(UI_TEXT_SENSOR_1)); break;
+                    case TemperatureSensors::Type::EpcosG550: addStringP(PSTR(UI_TEXT_SENSOR_3)); break;
+                    case TemperatureSensors::Type::Ntc10k: addStringP(PSTR(UI_TEXT_SENSOR_4)); break;
+                    case TemperatureSensors::Type::Semitec104GT2: addStringP(PSTR(UI_TEXT_SENSOR_8)); break;
+                    case TemperatureSensors::Type::Ntc3950Conrad: addStringP(PSTR(UI_TEXT_SENSOR_13)); break;
                     }
                 } else {
                     addInt(controller->sensorType, 3);

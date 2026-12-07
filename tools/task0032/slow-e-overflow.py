@@ -50,13 +50,18 @@ PINS = {
     # Preserve the identical fixed-sign queue premise and rerun linked costs.
     # Header guards and TemperatureReading namespace only: retain all
     # original operating premises and recompute linked costs on the new image.
+    # 2026-12-06 time cleanup widens only the 100/150 ms typed age
+    # constants; comparisons still use unsigned 32-bit elapsed time and
+    # exactly the same inclusive limits. No service grant is changed.
     "HAL.cpp": "ea7714996404d87c26e77cb8934a384f2f083287",
-    # Numeric macro retirement: equivalent defined-domain arithmetic; no timer
-    # register or owner change. Fresh linked costs remain mandatory.
-    "HAL.h": "af1566a911d7707dcb55caa33a1defe812678c0b",
+    # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
+    # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
+    # Retire numeric macros without changing timer or owner semantics;
+    # actual linked costs are recomputed for the new image.
+    "HAL.h": "a9b460b742891cd034e54a477d8d22b3c6842ac1",
     "RMathBounds.h": "5442331a651267ba8019ea8b8bdcc96f5b2f6885",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
-    "TemperatureReading.h": "fadf537b4756f51c5fc632df8a20a340d5d50e85",
+    "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",
     "StepExecutor.cpp": "441d1188f5cb6eb5808afeeed035830d5c1873de",
     "ExtrusionOutput.h": "5cba82402763782639e5650346aacc4126f6c80e",
     "CompareDeadline.h": "c4274bac4c853f3ac08bdb6ed691e1388e1f6ec5",

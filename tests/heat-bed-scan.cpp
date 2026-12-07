@@ -18,8 +18,7 @@ using millis_t = uint32_t;
 #include "scan-traverse-plant.h"
 
 namespace {
-enum { EEPROM_FORMAT = 42, COMPENSATION_MESH_MAX_X = 12, COMPENSATION_MESH_MAX_Y = 12 };
-enum { EEPROM_SECTOR_SIZE = 1536 };
+enum { COMPENSATION_MESH_MAX_X = 12, COMPENSATION_MESH_MAX_Y = 12 };
 #include "RMathBounds.h"
 
 #define PSTR(text) text
@@ -38,16 +37,6 @@ ScanSettings scanSettings = [] {
     settings.slowRetreatSteps = 2;
     settings.fastRetreatSteps = 20;
     settings.maxTravelSteps = 600;
-    settings.idlePressureMin = -7500;
-    settings.idlePressureMax = 7500;
-    settings.contactPressureDelta = 10;
-    settings.retryPressureDelta = 5;
-    settings.idleDelayMs = 250;
-    settings.fastStepDelayMs = 1;
-    settings.slowStepDelayMs = 100;
-    settings.pressureReadCount = 3;
-    settings.pressureReadDelayMs = 15;
-    settings.pressureTolerance = 15;
     settings.x.startSteps = 100;
     settings.y.startSteps = 100;
     settings.x.strideSteps = 100;
@@ -384,11 +373,11 @@ char WorkingBedMesh::prepareGrid() {
     meshPrepared = !invalidGrid;
     finalNoiseStart = pressureReads;
     if (meshPrepared)
-        cells_[0][0] = EEPROM_FORMAT;
+        cells_[0][0] = BedMesh::Storage::formatVersion;
     return invalidGrid ? -1 : 0;
 }
 bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
-    assert(address == EEPROM_SECTOR_SIZE * 2);
+    assert(address == BedMesh::Storage::sectorSize * 2);
     ++loaded;
     if (!storedMesh.available()) {
         clearWorking();
@@ -398,7 +387,7 @@ bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
     return true;
 }
 bool WorkingBedMesh::saveSector(unsigned int address) {
-    assert(meshPrepared && address == EEPROM_SECTOR_SIZE * 2 && disabled == 1 && homedZ >= 2);
+    assert(meshPrepared && address == BedMesh::Storage::sectorSize * 2 && disabled == 1 && homedZ >= 2);
     ++saveAttempts;
     if (thermalDuringSave) {
         Printer::printJob.locked = Printer::printJob.blocked = true;

@@ -4,6 +4,23 @@
 
 namespace BedMesh {
 
+constexpr int maxSlots = 9;
+
+// External EEPROM layout, not user configuration. Sector zero is reserved
+// for the global format/selection and the interrupted-offset-fold stage;
+// sectors 1..maxSlots each store one mesh with its own format and dimensions.
+namespace Storage {
+constexpr int formatVersion = 9; // Signed depths at fixed Z microsteps.
+constexpr int sectorSize = 1536;
+constexpr int globalFormatAddress = 0;
+constexpr int activeSlotAddress = 4;
+constexpr int dimensionXOffset = 2; // The following word is Y.
+constexpr int payloadOffset = 28;
+// In user slots the format is at base + 0. Bytes 6..27 are reserved.
+// Sector zero reserves bytes 2..3, and stages dimensions at 6/8,
+// format at 10, intent at 12 and target slot at 14.
+}
+
 // A raw scan is not an available compensation mesh. Only completed,
 // validated preparation may publish the EEPROM format marker.
 constexpr int16_t scanGridMarker = -1;
@@ -35,3 +52,13 @@ ZOffsetResult applyZOffset(long offset, long maximumHeight);
 
 } // namespace BedMesh
 
+// Active mesh selection, bounds and compensation interface (BedMesh.cpp).
+extern long getZMeshDepth_CurrentXY(void);
+
+extern bool switchActiveHeatBed(char newActiveHeatBed);
+uint8_t activeBedMeshSlot();
+bool bedMeshAvailable();
+long bedMeshHighestZSteps();
+short bedMeshLowestZSteps();
+long bedMeshFadeEndSteps();
+extern void recalculateZCompensation(void);

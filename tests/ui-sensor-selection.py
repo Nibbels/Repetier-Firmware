@@ -37,6 +37,7 @@ harness = r'''
 #define pgm_read_byte(p) (*(p))
 #include "defs.inc"
 #include "PidPower.h"
+#include "TemperatureSensorCatalog.h"
 #include "RMathBounds.h"
 constexpr uint8_t NUM_TEMPERATURE_LOOPS = NUM_EXTRUDER + 1;
 enum Event { Invalidate, Refresh, Store };

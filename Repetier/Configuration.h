@@ -289,11 +289,7 @@ Overridden if EEPROM activated. */
 // then you have 3 seconds of increased heating to reach 1°C.
 #define DECOUPLING_TEST_MIN_TEMP_RISE              1                   //°C
 
-// Time in ms between a heater action and test of success. Must be more then time between turning heater on and first temp. rise! 
-// 0 will disable decoupling test 
-#define EXT0_DECOUPLE_TEST_PERIOD                  12000
-#define EXT1_DECOUPLE_TEST_PERIOD                  12000
-#define BED_DECOUPLE_TEST_PERIOD                   12000
+// The common, always-enabled test interval is owned by TemperatureController.
 
 // ##########################################################################################
 // ##   Manual extrusion
@@ -320,62 +316,6 @@ Overridden if EEPROM activated. */
 #define SPEED_MIN_MILLIS                    300
 #define SPEED_MAX_MILLIS                    50
 #define SPEED_MAGNIFICATION                 100.0f
-
-// ##########################################################################################
-// ##   general external EEPROM configuration
-// ##########################################################################################
-
-#define EEPROM_DELAY                        10                                                  // [ms]
-
-
-// ##########################################################################################
-// ##   external EEPROM which is used for the z-compensation (32.768 bytes)
-// ##########################################################################################
-/*
-Each sector is 1536 bytes.
-
-Sector 0 holds the EEPROM format at byte 0 and the active heat-bed sector at byte 4.
-Bytes 2 and 3 and sectors starting at sector 10 are reserved for legacy data.
-Sector 0 stages a manual-offset fold using dimensions at 6/8, format at 10
-and the normal payload at 28. A fixed commit marker at 12 publishes the
-separate target at 14. It is cleared only after the mesh, global manual
-offset and selector (0 = Off, 1..9 = user mesh) are all durable.
-
-Sectors 1 through 9 hold heat-bed meshes. Each starts with the format at byte 0,
-followed by X and Y dimensions at bytes 2 and 4. Bytes 6 through 27 are reserved.
-The mesh starts at byte 28. Format 9 stores depths in fixed-resolution Z steps.
-*/
-
-#define EEPROM_OFFSET_SECTOR_FORMAT                 0
-#define EEPROM_OFFSET_DIMENSION_X                   2
-#define EEPROM_OFFSET_DIMENSION_Y                   4
-#define EEPROM_OFFSET_MESH_START                  28
-
-#define EEPROM_SECTOR_SIZE                          1536                                        // [bytes]
-#define EEPROM_MAX_HEAT_BED_SECTORS                 9
-
-#define EEPROM_OFFSET_HEADER_FORMAT                 0                                           // [bytes]
-#define EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH      4                                           // [bytes]
-
-#define EEPROM_FORMAT                               9
-
-
-// ##########################################################################################
-// ##   external EEPROM which is used for the type information (32.768 bytes)
-// ##########################################################################################
-/*
-we use blocks of 2 kByte size for the structure of our EEPROM
-
-00000 ... 02047 bytes [2 kBytes] = general information
-  00000 [2 bytes] EEPROM format
-  00002 [2 bytes] board type
-*/
-
-#define TYPE_EEPROM_OFFSET_HEADER_FORMAT    0                                                   // [bytes]
-#define TYPE_EEPROM_OFFSET_BOARD_TYPE       2                                                   // [bytes]
-
-#define TYPE_EEPROM_FORMAT                  1
-
 
 // ##########################################################################################
 // ##   miscellaneous configurations

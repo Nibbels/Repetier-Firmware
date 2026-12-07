@@ -423,7 +423,7 @@ void Extruder::manageTemperatures() {
 
         millis_t time = HAL::timeInMilliseconds(); // compare time for decouple tests
         // Run test if heater and sensor are decoupled
-        bool decoupleTestRequired = !errorDetected && act->decoupleTestPeriod > 0 && (time - act->lastDecoupleTest) > act->decoupleTestPeriod; // time enough for temperature change?
+        bool decoupleTestRequired = !errorDetected && (time - act->lastDecoupleTest) > TemperatureController::decoupleTestPeriod; // time enough for temperature change?
         if (decoupleTestRequired) {
             using ThermalEmergency::Cause;
             Cause cause=Cause::None;
@@ -440,7 +440,7 @@ void Extruder::manageTemperatures() {
                 delta=act->currentTemperatureC-act->targetTemperatureC;
                 threshold=DECOUPLING_TEST_MAX_HOLD_VARIANCE;
                 if (fabs(delta)>threshold) cause=Cause::HoldFailure;
-                else act->lastDecoupleTest=time-act->decoupleTestPeriod+1000;
+                else act->lastDecoupleTest=time-TemperatureController::decoupleTestPeriod+1000;
             }
             if (cause!=Cause::None) {
                 errorDetected=1;

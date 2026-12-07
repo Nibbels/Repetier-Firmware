@@ -655,6 +655,22 @@ int main(){
         assert(validBlock(Extruder0Motion,data,n));
     }
     rejected(Extruder0Motion,Field::F_E0_ADVANCE_L,0x41200000UL,4);
+    // Independent historical ID oracle against actual persisted-block validation.
+    // Keep retired IDs 5–7, the disabled sentinel and the amplifier IDs distinct.
+    for (unsigned type=0; type<256; ++type) {
+        const bool expected = type<=4 || (type>=8 && type<=14) || type==53 || type==60 || type==100;
+        assert(sensorSupported(uint8_t(type)) == expected);
+        for (uint8_t id : {uint8_t(Hotend0), uint8_t(Hotend1), uint8_t(BedPid)}) {
+            if (id==Hotend1 && NUM_EXTRUDER==1) continue;
+            uint8_t data[MaxPayload];
+            const uint8_t n=length(id);
+            assert(defaults(id,data,n));
+            const Field field=id==BedPid ? Field::F_RF_HEATED_BED_SENSOR_TYPE
+                : shifted(Field::F_E0_SENSOR_TYPE,(id-Hotend0)*SlotSize);
+            data[address(field)-address(id)-PayloadOffset]=uint8_t(type);
+            assert(validBlock(id,data,n)==expected);
+        }
+    }
     rejected(Hotend0,Field::F_E0_SENSOR_TYPE,255,1);
     rejected(Hotend0,Field::F_E0_PID_IGAIN,0,4);
     rejected(Hotend0,Field::F_PID_CALIBRATION_SLOT_0,0xA9,1);

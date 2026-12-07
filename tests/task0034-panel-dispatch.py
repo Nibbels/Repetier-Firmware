@@ -203,7 +203,7 @@ with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
     (work / "panel-jog-production.inc").write_text(jog_bodies)
     (work / "menu-delay.inc").write_text(section(header, "    static constexpr millis_t menuAutoReturnDelayMs", "    millis_t autoReturnTime_"))
-    defs = header + "\n" + (SRC / "RF.h").read_text()
+    defs = header
     labels = re.findall(r"^constexpr int (?:UI_ACTION_\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;", defs, re.M)
     (work / "panel-jog-defs.inc").write_text(panel_timing + "\n".join(labels) + "\n")
     exe = work / "jog"

@@ -95,19 +95,13 @@ int main(int argc, char** argv) {
     settings.slowRetreatSteps = 5;
     settings.fastRetreatSteps = 256;
     settings.maxTravelSteps = 7680;
-    settings.fastStepDelayMs = 1;
-    settings.slowStepDelayMs = std::atoi(argv[3]);
+    assert(std::atoi(argv[3]) == ScanSettings::slowStepDelayMs);
     const int slope = std::atoi(argv[1]);
     const int idle = std::atoi(argv[2]);
     Printer::strainGauge.duration = std::atoi(argv[4]);
     const unsigned quantum = std::atoi(argv[5]);
     HAL::now = UINT32_MAX - 200;
     using P = Calibration::ProbeProgress;
-    settings.pressureReadCount = 3;
-    settings.pressureReadDelayMs = 15;
-    settings.pressureTolerance = 15;
-    settings.idlePressureMin = -7500;
-    settings.idlePressureMax = 7500;
     P result;
     do {
         Printer::strainGauge.service(HAL::now, idle, Calibration::scanPressure.conversionMode(HAL::now));
