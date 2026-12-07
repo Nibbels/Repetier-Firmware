@@ -178,7 +178,6 @@ int main() {
     {Field::F_RF_MOD_WOBBLE_FIX_AMPX, 2},
     {Field::F_RF_MOD_WOBBLE_FIX_AMPY1, 2},
     {Field::F_RF_MOD_WOBBLE_FIX_AMPY2, 2},
-    {Field::F_RF_Z_MODE, 1},
     {Field::F_RF_CASE_LIGHT_MODE, 1},
     {Field::F_RF_FET1_MODE, 1},
     {Field::F_RF_FET2_MODE, 1},
@@ -198,10 +197,10 @@ int main() {
             assert(!occupied[start+i-Base]);occupied[start+i-Base]=true;++payload;
         }
     }
-    assert(payload==265 && sizeof(fields)/sizeof(fields[0])==97);
+    assert(payload==264 && sizeof(fields)/sizeof(fields[0])==96);
     assert(length(Geometry)==29 && address(Field::ReservedGeometry)==0x083D);
-    assert(address(Field::ReservedZJogSteps)==0x083e && address(Field::ReservedPanelModes)==0x0a43);
-    assert(address(Field::F_RF_Z_MODE)==0x0a46 && address(Field::ReservedPanelOptions)==0x0a47);
+    assert(address(Field::ReservedZJogSteps)==0x083e);
+    assert(address(Reserved18)==0x0a40 && length(Reserved18)==6);
     assert(length(Acceleration)==26 && address(Field::ReservedPacking)==0x089B);
     // Independent inventory above defines the exact historical width map.
     // Motor current is one five-byte group in the layout, but individual
@@ -220,7 +219,7 @@ int main() {
         assert(actual==expected);
         widthDigest=(widthDigest^actual)*16777619UL;
     }
-    assert(widthDigest==0xD68E9DE8UL);
+    assert(widthDigest==0x9B651D81UL);
     puts("EEPROM internal field widths: all 65536 addresses match schema; PASS");
     uint16_t c16=0xffff;uint32_t c32=0xffffffff;
     for(char c:"123456789") if(c) {c16=crc16Byte(c16,c);c32=crc32Byte(c32,c);}

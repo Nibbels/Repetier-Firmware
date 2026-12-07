@@ -20,6 +20,17 @@ HARNESS = r'''
 #include <cstring>
 #include <string>
 #define PSTR(x) x
+struct GCode {
+    int32_t S;
+    uint8_t T;
+    bool s, t, p;
+    bool hasS() const { return s; }
+    bool hasT() const { return t; }
+    bool hasP() const { return p; }
+};
+static GCode* liveCommand = nullptr;
+static unsigned mutation;
+static unsigned mutatedWaits;
 static std::string events;
 static bool motionOK, sensorFault, inhibited, switchOnWait;
 static int selected = -1, waited = -1, rejected = -1;
@@ -61,6 +72,19 @@ struct Commands {
     static bool waitForMotion(MotionWait, PauseWait) {
         events += 'M';
         if (switchOnWait) Extruder::current = &extruder[NUM_EXTRUDER-1];
+        // Model reentrant service overwriting command storage. Values and
+        // presence bits are mutated separately so either kind of reread fails.
+        assert(liveCommand);
+        if (mutation & 1) {
+            liveCommand->S = liveCommand->S == 0 ? 200 : 0;
+            liveCommand->T = liveCommand->T == 0 ? 255 : 0;
+        }
+        if (mutation & 2) {
+            liveCommand->s = !liveCommand->s;
+            liveCommand->t = !liveCommand->t;
+            liveCommand->p = !liveCommand->p;
+        }
+        if (mutation) ++mutatedWaits;
         return motionOK;
     }
 };
@@ -71,14 +95,6 @@ namespace Com {
         events += 'I'; rejected = tool;
     }
 }
-struct GCode {
-    int32_t S;
-    uint8_t T;
-    bool s, t, p;
-    bool hasS() const { return s; }
-    bool hasT() const { return t; }
-    bool hasP() const { return p; }
-};
 #include "handlers.inc"
 int main() {
     unsigned cases = 0, failures = 0;
@@ -90,15 +106,18 @@ int main() {
     for (bool settled : {false,true})
     for (bool fault : {false,true})
     for (bool deny : {false,true})
-    for (bool switchTool : {false,true}) {
+    for (bool switchTool : {false,true})
+    for (unsigned overwrite=0; overwrite<4; ++overwrite) {
         for (unsigned i=0; i<NUM_EXTRUDER; ++i)
             extruder[i] = {{int(i), float(80+i), unsigned(20+i)}, uint8_t(i)};
         Extruder::current = &extruder[0];
         events.clear(); selected=waited=rejected=-1;
         motionOK=settled; sensorFault=fault; inhibited=deny; switchOnWait=switchTool;
         GCode code{target, uint8_t(tool), target>=0, explicitTool, cmd==1};
+        liveCommand = &code; mutation = overwrite; mutatedWaits = 0;
         if (cmd==2) GCodeCommands::waitForHotend(&code);
         else GCodeCommands::setHotendTemperature(&code);
+        liveCommand = nullptr;
         std::string expected;
         int expectedSelected=-1, expectedWaited=-1, expectedRejected=-1;
         bool invalid=explicitTool && tool>=NUM_EXTRUDER;
@@ -126,6 +145,7 @@ int main() {
         }
         const auto expectedCurrent = (!invalid && !fault && (cmd!=0 || target==0) && switchTool) ? NUM_EXTRUDER-1 : 0;
         pass &= Extruder::current==&extruder[expectedCurrent];
+        pass &= mutatedWaits == unsigned(overwrite != 0 && !invalid && !fault && (cmd!=0 || target==0));
         if (!pass) {
             ++failures;
             if (!reported[cmd] && (target==200 && settled && !fault && !deny && !switchTool)) {
@@ -137,7 +157,7 @@ int main() {
         }
         ++cases;
     }
-    std::printf("%d hotend(s): %u/%u M104/M109 selection cases PASS\n", NUM_EXTRUDER,cases-failures,cases);
+    std::printf("%d hotend(s): %u/%u M104/M109 selection and snapshot cases PASS\n", NUM_EXTRUDER,cases-failures,cases);
     return failures!=0;
 }
 '''
@@ -146,7 +166,7 @@ int main() {
 def main():
     source = (FW / "GCodeThermal.cpp").read_text()
     handlers = (section(source, "namespace GCodeCommands {", "void reportTemperature(")
-                + section(source, "void waitForHotendWithParameters(", "void waitForTemperatures(")
+                + section(source, "void waitForHotend(", "void waitForTemperatures(")
                 + "}\n")
     with TemporaryDirectory(prefix="rfx-hotend-tool-") as temp:
         work = Path(temp)

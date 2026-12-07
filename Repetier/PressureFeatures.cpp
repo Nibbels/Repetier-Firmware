@@ -88,7 +88,7 @@ void handleStrainGaugeFeatures(millis_t uTime) {
         int16_t average;
         if (protection.checkPause(uTime, pressure, printingHomed, average)) {
             Com::printFLN(PSTR("Warning: pressure pause [digits]: "), average);
-            showWarning((void*)ui_text_emergency_pause);
+            showWarning(ui_text_emergency_pause);
             Printer::pause.request(PrintPause::Destination::Park);
         }
     }

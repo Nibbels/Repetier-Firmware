@@ -50,7 +50,6 @@
     EEPROM_HOST_ITEM(address(Field::F_Z_LENGTH), Com::tEPRZMaxLength, 3, true)
 
     EEPROM_HOST_ITEM(address(Field::F_RF_Z_OFFSET), Com::tEPRZOffset, 3, true)
-    EEPROM_HOST_ITEM(address(Field::F_RF_Z_MODE), Com::tEPRZMode, 3, true)
 
 
     EEPROM_HOST_ITEM(address(Field::F_RF_ZERO_DIGIT_STATE), Com::tEPRZERO_DIGIT_STATE, 3, true)
@@ -104,8 +103,8 @@
     // X24 carrier and duty endpoints are panel-only settings.
 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-    EEPROM_HOST_ITEM(address(Field::F_RF_FET1_MODE), Com::tEPRFET1Mode, 3, (X42_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X42_PIN)))
-    EEPROM_HOST_ITEM(address(Field::F_RF_FET2_MODE), Com::tEPRFET2Mode, 3, (X44_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X44_PIN)))
+    EEPROM_HOST_ITEM(address(Field::F_RF_FET1_MODE), Com::tEPRFET1Mode, 3, FET1_IS_ACCESSORY)
+    EEPROM_HOST_ITEM(address(Field::F_RF_FET2_MODE), Com::tEPRFET2Mode, 3, FET2_IS_ACCESSORY)
     EEPROM_HOST_ITEM(address(Field::F_RF_FET3_MODE), Com::tEPRFET3Mode, 3, FET3_IS_ACCESSORY)
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
