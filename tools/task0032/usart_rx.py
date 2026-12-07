@@ -82,6 +82,22 @@ class UsartRx:
                 self.event(*self.events.popleft())
         self.last_cycle=cycle
 
+    def assert_stable_status_head(self, cycle, end):
+        """Prove FIFO head/error stability at both endpoints without advancing live RX."""
+        assert self.pending and self.pending_read is None, 'RX status head not pinned'
+        assert self.last_cycle <= cycle and end == cycle + 1
+        head = self.fifo[0]['id'], self.fifo[0]['status']
+        # Starts can discard a held shift byte and completions can append
+        # behind the head. No UDR release is admitted during this load.
+        if self.next_event is not None and self.next_event <= end:
+            from copy import deepcopy
+            probe = deepcopy(self)
+            for at in (cycle, end):
+                probe.advance(at)
+                assert probe.pending and probe.pending_read is None
+                assert (probe.fifo[0]['id'], probe.fifo[0]['status']) == head, 'RX status head changed'
+        return head
+
     def status(self, cycle, *, tx_status=0x20):
         self.advance(cycle)
         assert tx_status in (0,0x20,0x40,0x60)

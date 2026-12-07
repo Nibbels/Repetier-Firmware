@@ -4,7 +4,7 @@
 
 constexpr uint8_t TWINT = 7, TWEA = 6, TWSTA = 5, TWSTO = 4, TWEN = 2, TWIE = 0;
 constexpr uint8_t TW_START = 0x08, TW_REP_START = 0x10, TW_MT_SLA_ACK = 0x18, TW_MT_SLA_NACK = 0x20;
-constexpr uint8_t TW_MT_DATA_ACK = 0x28, TW_MT_ARB_LOST = 0x38, TW_MR_SLA_ACK = 0x40;
+constexpr uint8_t TW_MT_DATA_ACK = 0x28, TW_MT_DATA_NACK = 0x30, TW_MT_ARB_LOST = 0x38, TW_MR_SLA_ACK = 0x40;
 constexpr uint8_t TW_MR_DATA_ACK = 0x50, TW_MR_DATA_NACK = 0x58;
 #define _BV(bit) (1 << (bit))
 #define TW_STATUS (TWSR & 0xf8)
@@ -121,8 +121,43 @@ int main() {
     assert(eeprom.write(0x50, bytes, sizeof(bytes), 0));
     event(eeprom, TW_START);
     event(eeprom, TW_MT_SLA_NACK);
+    assert(!eeprom.addressNacked()); // STOP not yet completed.
     stopComplete(eeprom);
-    assert(!eeprom.succeeded());
+    assert(!eeprom.succeeded() && eeprom.addressNacked());
+
+    // ACK polling must send only SLA+W, then STOP. A failed STOP is not
+    // a retryable address NACK. Existing zero-length read/write rejection
+    // stays intact; the separate probe API is the only empty transaction.
+    assert(!eeprom.write(0x50, nullptr, 0, 0) && !eeprom.read(0x50, 0, 0));
+    assert(eeprom.probe(0x50, 0));
+    event(eeprom, TW_START);
+    assert(TWDR == 0xa0);
+    event(eeprom, TW_MT_SLA_ACK);
+    stopComplete(eeprom);
+    assert(eeprom.succeeded() && !eeprom.addressNacked());
+
+    assert(eeprom.probe(0x50, 0));
+    event(eeprom, TW_START);
+    event(eeprom, TW_MT_SLA_NACK);
+    eeprom.service(3); // STOP stuck.
+    assert(!eeprom.busy() && !eeprom.succeeded() && !eeprom.addressNacked());
+
+    assert(eeprom.write(0x50, bytes, sizeof(bytes), 0));
+    event(eeprom, TW_START);
+    event(eeprom, TW_MT_SLA_ACK);
+    event(eeprom, TW_MT_DATA_NACK);
+    stopComplete(eeprom);
+    assert(!eeprom.succeeded() && !eeprom.addressNacked());
+
+    assert(eeprom.read(0x50, 2, 0));
+    event(eeprom, TW_START);
+    event(eeprom, TW_MR_SLA_ACK);
+    assert(TWCR & _BV(TWEA));
+    event(eeprom, TW_MR_DATA_ACK, 0x12);
+    assert(!(TWCR & _BV(TWEA)));
+    event(eeprom, TW_MR_DATA_NACK, 0x34);
+    stopComplete(eeprom);
+    assert(eeprom.succeeded() && eeprom.byteAt(0) == 0x12 && eeprom.byteAt(1) == 0x34);
 
     assert(adc.read(0x49, 3, UINT32_MAX - 1));
     adc.service(0);

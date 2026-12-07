@@ -8,6 +8,7 @@
 | [Task0034](Task0034.md) | Integrated heater-safety baseline, limits of its proof and final-image obligations |
 | [Task0041](Task0041.md) | Serialized typed constants and consistency cleanup after Task0032/0039 |
 | [Task0042](Task0042.md) | Deferred XY homing and tool-reference recovery ownership review |
+| [Task0043](Task0043.md) | Active independent research: adaptive SenseOffset and DMS history disposition; production deferred |
 | [Task0038](Task0038.md), [Task0040](Task0040.md) and [Task0036](Task0036.md) | Subsequent compiler comparison, optional guidance restoration and mandatory final qualification |
 | [Task0035](Task0035.md) and [Task0037](Task0037.md) | Deferred work requiring owner activation |
 | [Audit reports](../audits/) and [device plan](../audits/Task0016-device-plan.md) | Verification results and remaining physical checks |

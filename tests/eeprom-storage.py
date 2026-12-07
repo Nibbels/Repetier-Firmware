@@ -46,7 +46,7 @@ def main():
         command = commands[commands.index("void Commands::setFanSpeed("):commands.index("void Commands::emergencyStop()")]
         (work / "part-fan-command.inc").write_text(command.replace("void Commands::", "void "), encoding="utf-8")
         thermal = (FW / "GCodeThermal.cpp").read_text(encoding="utf-8")
-        (work / "part-fan-gcode.inc").write_text(thermal[thermal.index("void startPartFan("):thermal.index("// A stale conversion")], encoding="utf-8")
+        (work / "part-fan-gcode.inc").write_text(thermal[thermal.index("void startPartFan("):thermal.index("void waitForHotendWithParameters(")], encoding="utf-8")
         live = (FW / "EepromZoneLive.cpp").read_text(encoding="utf-8")
         (work / "live-settings.inc").write_text(live.replace('#include "Repetier.h"\n', "", 1).replace('#include "StepExecutor.h"\n', "", 1), encoding="utf-8")
         runtime = (FW / "EepromZoneRuntime.cpp").read_text(encoding="utf-8")

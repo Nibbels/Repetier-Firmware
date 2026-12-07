@@ -35,6 +35,10 @@ unsigned payloadReads = 0;
 unsigned progressCalls = 0;
 void meshProgress() { ++progressCalls; assert(payloadReads == progressCalls * 2); }
 unsigned writes = 0;
+uint32_t busClock = 0;
+unsigned busyPolls = 0, addressAttempts = 0, probes = 0, readTransfers = 0;
+unsigned writeBusyPolls = 4;
+bool missingChip = false;
 bool writeProtected = false;
 bool scanning = false;
 unsigned serviceCalls = 0;
@@ -94,8 +98,8 @@ bool realInternalStore=false;
 #endif
 
 namespace HAL {
-uint32_t timeInMilliseconds() { return 0; }
-void delayMilliseconds(unsigned int ms) { assert(ms == 10); }
+uint32_t timeInMilliseconds() { return busClock; }
+void delayMilliseconds(unsigned int) { assert(false && "no fixed EEPROM delay"); }
 }
 namespace Printer {
 ZOffset zOffset;
@@ -137,8 +141,30 @@ bool isAnyScanRunning() { return scanning; }
 
 void TwiTransfer::finishActive() {}
 
-bool TwiTransfer::write(uint8_t device, const uint8_t* bytes, uint8_t length, uint32_t) {
+static bool addressAcknowledged(uint32_t now) {
+    assert(now == busClock);
+    ++busClock; // One synthetic millisecond per transaction, including STOP.
+    ++addressAttempts;
+    if (busyPolls) {
+        --busyPolls;
+        return false;
+    }
+    return !missingChip;
+}
+
+bool TwiTransfer::probe(uint8_t device, uint32_t now) {
+    assert(device == I2C_ADDRESS_EXTERNAL_EEPROM);
+    ++probes;
+    state_ = addressAcknowledged(now) ? State::Done : State::AddressNack;
+    return true;
+}
+
+bool TwiTransfer::write(uint8_t device, const uint8_t* bytes, uint8_t length, uint32_t now) {
     assert(device == I2C_ADDRESS_EXTERNAL_EEPROM && (length == 2 || length == 3));
+    if (!addressAcknowledged(now)) {
+        state_ = State::AddressNack;
+        return true;
+    }
     address = (unsigned(bytes[0]) << 8) | bytes[1];
     assert(address < sizeof(eeprom));
     state_ = State::Done;
@@ -146,18 +172,30 @@ bool TwiTransfer::write(uint8_t device, const uint8_t* bytes, uint8_t length, ui
         ++writes;
         if (int(address) == writeFailure)
             state_ = State::Error;
-        else if (!writeProtected)
+        else if (!writeProtected) {
+            // The busy interval survives the simulated MCU-only reboot.
+            busyPolls = writeBusyPolls;
             writePhysicalByte(eeprom[address],bytes[2],false,address);
+        }
     }
     return true;
 }
 
-bool TwiTransfer::read(uint8_t device, uint8_t length, uint32_t) {
-    assert(device == I2C_ADDRESS_EXTERNAL_EEPROM && length == 1);
-    if (address >= payload)
-        ++payloadReads;
-    state_ = int(address) == readFailure ? State::Error : State::Done;
-    bytes_[0] = eeprom[address];
+bool TwiTransfer::read(uint8_t device, uint8_t length, uint32_t now) {
+    assert(device == I2C_ADDRESS_EXTERNAL_EEPROM && length == 2 && address + length <= sizeof(eeprom));
+    assert(now == busClock && !busyPolls && !missingChip);
+    ++busClock;
+    ++readTransfers;
+    state_ = State::Done;
+    for (uint8_t i = 0; i < length; ++i) {
+        if (address + i >= payload)
+            ++payloadReads;
+        if (int(address + i) == readFailure) {
+            state_ = State::Error;
+            break;
+        }
+        bytes_[i] = eeprom[address + i];
+    }
     return true;
 }
 
@@ -545,7 +583,62 @@ static void saveMeshOffsetTransfer() {
     assert(workingMesh.selectSlot(1));
     assert(serviceCalls>0);
 }
+static void externalEepromTransactions() {
+    constexpr unsigned at = 64;
+    unsigned short value = 0xaaaa;
+    const unsigned beforeRead = readTransfers, beforeProbe = probes, beforeAddress = addressAttempts;
+    eeprom[at] = 0x12;
+    eeprom[at+1] = 0x34;
+    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, value) && value == 0x1234);
+    assert(readTransfers == beforeRead+1 && probes == beforeProbe && addressAttempts == beforeAddress+1);
+
+    // Reboot with a busy chip across millis() wrap: only address NACKs
+    // are retried, and the result is published only on complete success.
+    busClock = UINT32_MAX-2;
+    busyPolls = 4;
+    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, value) && value == 0x1234);
+    assert(busClock == 3 && !busyPolls);
+
+    for (unsigned byte = 0; byte < 2; ++byte) {
+        readFailure = at+byte;
+        const unsigned before = addressAttempts;
+        value = 0xabcd;
+        assert(!ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, value) && value == 0xabcd);
+        assert(addressAttempts == before+1);
+    }
+    readFailure = -1;
+    const unsigned beforeMissing = addressAttempts;
+    missingChip = true;
+    assert(!ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, value) && value == 0xabcd);
+    assert(addressAttempts == beforeMissing+10);
+    missingChip = false;
+
+    const unsigned beforeWrites = writes, beforePoll = probes;
+    assert(ExternalEeprom::writeWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, 0x4567));
+    assert(writes == beforeWrites+2 && probes == beforePoll+10 && !busyPolls);
+    assert(eeprom[at] == 0x45 && eeprom[at+1] == 0x67);
+
+    // Failed data writes may already be partly persistent: do not retry
+    // them and do not write the low byte after the high byte fails.
+    writeFailure = at;
+    const unsigned beforeFailure = writes, beforeFailureProbe = probes;
+    assert(!ExternalEeprom::writeWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, 0x89ab));
+    assert(writes == beforeFailure+1 && probes == beforeFailureProbe);
+    writeFailure = -1;
+
+    // A timed-out program may still finish later. Report failure without
+    // writing the low byte; the next independent access can recover.
+    writeBusyPolls = 12;
+    const unsigned beforeTimeout = writes;
+    assert(!ExternalEeprom::writeWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, 0x89ab));
+    assert(writes == beforeTimeout+1 && busyPolls == 2 && eeprom[at+1] == 0x67);
+    writeBusyPolls = 4;
+    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, value) && value == 0x8967);
+    eeprom[at] = eeprom[at+1] = 0xff;
+}
+
 int main() {
+    externalEepromTransactions();
     wideGeometry();
 #ifdef MESH_ZONE_CUTS
     interruptedInternalFold();

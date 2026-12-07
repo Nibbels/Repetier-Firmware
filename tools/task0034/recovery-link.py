@@ -308,6 +308,9 @@ def proven_parser_tables(instructions):
                 entry_branches=[]
                 for x in instructions:
                     if x[4]!=ins[4] or x[0]>=seq[0][0] or x[2]!="rjmp" or len(x[1])!=2:continue
+                    # Earlier proven table words may decode as RJMP too.
+                    # They cannot witness an independent executable entry.
+                    if any(lo<=x[0]<hi for lo,hi in tables):continue
                     encoded=word(x)
                     assert encoded&0xf000==0xc000,x
                     disp=encoded&0xfff
@@ -328,7 +331,7 @@ def proven_parser_tables(instructions):
             repaired_operands.add(end+2)
             by_addr[end-2]=data
             by_addr[end]=real
-        assert all(a in by_addr and by_addr[a][4]==ins[4] and not seq[0][0]<=a<end for a in words),words
+        assert all(not seq[0][0]<=a<end for a in words),words
         assert all(not (x[0]<start<x[0]+len(x[1]) or x[0]<end<x[0]+len(x[1])) for x in instructions)
         tables.append((start,end))
         dispatches.append((seq[0][0],start,branch[0],inside[0],words))
@@ -336,6 +339,12 @@ def proven_parser_tables(instructions):
     # bypass its bounds check), or into any proven data range. The only
     # interior entry is the checked branch itself. Ignore decoded data.
     for a,b,guard,inside,words in dispatches:
+        # A later table repair can remove a spurious instruction start or
+        # expose a real one. Resolve all case destinations against the final
+        # instruction map, not the partially repaired map of the first pass.
+        owner=by_addr[a][4]
+        for w in words:
+            assert w in by_addr and by_addr[w][4]==owner, ("invalid final switch destination",hex(w),owner)
         assert all(not any(lo<=w<hi for lo,hi in tables) for w in words)
         assert all(not any(lo<w<hi for lo,hi,_,_,_ in dispatches) for w in words)
         for addr,raw,op,operands,fn in instructions:
