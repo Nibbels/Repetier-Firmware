@@ -167,13 +167,9 @@ void turnOnCaseFan() {
 }
 
 void scheduleCaseFanOff(GCode* pCommand) {
-    if (pCommand->hasS()) {
-        const auto seconds = pCommand->S;
-        if (seconds < 0 || static_cast<uint32_t>(seconds) > UINT32_MAX / 1000UL) {
-            showInvalidSyntax(pCommand->M);
-            return;
-        }
-        CaseFan::setOffDelay(static_cast<uint32_t>(seconds) * 1000UL);
+    if (pCommand->hasS() && !CaseFan::setOffDelaySeconds(pCommand->S)) {
+        showInvalidSyntax(pCommand->M);
+        return;
     }
 
     CaseFan::requestOff(pCommand->hasP());

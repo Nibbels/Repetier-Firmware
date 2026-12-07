@@ -250,7 +250,7 @@ void Extruder::setTemperatureForAllExtruders(float temperatureInCelsius) {
 }
 
 void Extruder::setHeatedBedTemperature(float temperatureInCelsius) {
-    const float limit = RMath::min(float(HEATED_BED_MAX_TEMP), float(heatedBedController.maximumTargetC()));
+    const float limit = heatedBedController.maximumTargetC();
     if (temperatureInCelsius > limit) {
         // A commissioned ceiling can leave no active target in the permitted
         // range. Do not silently downgrade an active request to passive.
