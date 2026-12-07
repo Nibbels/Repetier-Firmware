@@ -18,6 +18,7 @@
 #include "HAL.h"
 #include "ExternalEeprom.h"
 #include "TwiTransfer.h"
+#include "Eeprom.h"
 
 namespace ExternalEeprom {
 namespace {
@@ -26,6 +27,31 @@ namespace {
 constexpr uint32_t writeReadyTimeoutMs = 10;
 constexpr uint8_t transactionTimeoutMs = 12;
 
+// The synchronous EEPROM owner controls the total deadline and the
+// restricted maintenance visits. The shared TWI state machine owns only
+// bus events and its per-event timeout; no runtime callback is needed.
+bool waitBounded(TwiTransfer& transfer, uint32_t started, Service service) {
+    uint32_t servicedAt = started;
+    while (transfer.busy()) {
+        const uint32_t now = HAL::timeInMilliseconds();
+        transfer.service(now);
+        if (!transfer.busy())
+            break;
+        if (now - started >= transactionTimeoutMs) {
+            transfer.cancel();
+            return false;
+        }
+        if (service == Service::Mesh && now != servicedAt) {
+            servicedAt = now;
+            if (!EEPROM::serviceMeshIO()) {
+                transfer.cancel();
+                return false;
+            }
+        }
+    }
+    return transfer.succeeded();
+}
+
 bool validRange(unsigned int address, uint8_t length) {
     return length && length <= pageSize && address <= uint32_t(capacity) - length;
 }
@@ -33,23 +59,23 @@ bool validRange(unsigned int address, uint8_t length) {
 // Retry only an address NACK followed by a completed STOP. Never replay
 // an uncertain data write, arbitration loss or timed-out transfer.
 bool writeWhenReady(TwiTransfer& transfer, uint8_t device, uint8_t* bytes, uint8_t length,
-                    Progress progress) {
+                    Service service) {
     TwiTransfer::finishActive();
     const uint32_t started = HAL::timeInMilliseconds();
     uint32_t now = started, servicedAt = started;
     do {
         if (!(length ? transfer.writeBuffer(device, bytes, length, now) : transfer.probe(device, now)))
             return false;
-        if (transfer.waitBounded(now, transactionTimeoutMs, progress))
+        if (waitBounded(transfer, now, service))
             return true;
         if (!transfer.addressNacked())
             return false;
         now = HAL::timeInMilliseconds();
         if (now - started >= writeReadyTimeoutMs)
             return false;
-        if (progress && now != servicedAt) {
+        if (service == Service::Mesh && now != servicedAt) {
             servicedAt = now;
-            if (!progress())
+            if (!EEPROM::serviceMeshIO())
                 return false;
             // Restricted maintenance may have started a DMS transfer.
             TwiTransfer::finishActive();
@@ -59,12 +85,12 @@ bool writeWhenReady(TwiTransfer& transfer, uint8_t device, uint8_t* bytes, uint8
     return false;
 }
 
-bool writeFrame(int device, uint8_t* bytes, uint8_t length, Progress progress) {
+bool writeFrame(int device, uint8_t* bytes, uint8_t length, Service service) {
     TwiTransfer transfer;
     // STOP starts internal programming. Require readiness before reporting
     // success; read-back verification remains the caller's responsibility.
-    return writeWhenReady(transfer, device, bytes, length, progress)
-        && writeWhenReady(transfer, device, nullptr, 0, progress);
+    return writeWhenReady(transfer, device, bytes, length, service)
+        && writeWhenReady(transfer, device, nullptr, 0, service);
 }
 }
 
@@ -72,7 +98,7 @@ bool writeByte(int addressI2C, unsigned int addressEEPROM, unsigned char data) {
     if (!validRange(addressEEPROM, 1))
         return false;
     uint8_t bytes[] = {uint8_t(addressEEPROM >> 8), uint8_t(addressEEPROM), data};
-    return writeFrame(addressI2C, bytes, sizeof(bytes), nullptr);
+    return writeFrame(addressI2C, bytes, sizeof(bytes), Service::None);
 }
 
 bool writeWord(int addressI2C, unsigned int addressEEPROM, unsigned short data) {
@@ -82,7 +108,7 @@ bool writeWord(int addressI2C, unsigned int addressEEPROM, unsigned short data) 
         && writeByte(addressI2C, addressEEPROM + 1, uint8_t(data));
 }
 
-bool writePage(int device, unsigned int address, const uint8_t* data, uint8_t length, Progress progress) {
+bool writePage(int device, unsigned int address, const uint8_t* data, uint8_t length, Service service) {
     if (!data || !validRange(address, length) || (address % pageSize) + length > pageSize)
         return false;
     // Local to the synchronous EEPROM writer, never in the persistent DMS
@@ -90,19 +116,19 @@ bool writePage(int device, unsigned int address, const uint8_t* data, uint8_t le
     uint8_t frame[2 + pageSize] = {uint8_t(address >> 8), uint8_t(address)};
     for (uint8_t i = 0; i < length; ++i)
         frame[i + 2] = data[i];
-    return writeFrame(device, frame, length + 2, progress);
+    return writeFrame(device, frame, length + 2, service);
 }
 
-bool readBlock(int device, unsigned int address, uint8_t* data, uint8_t length, Progress progress) {
+bool readBlock(int device, unsigned int address, uint8_t* data, uint8_t length, Service service) {
     if (!data || !validRange(address, length))
         return false;
     uint8_t bytes[] = {uint8_t(address >> 8), uint8_t(address)};
     TwiTransfer transfer;
-    if (!writeWhenReady(transfer, device, bytes, sizeof(bytes), progress))
+    if (!writeWhenReady(transfer, device, bytes, sizeof(bytes), service))
         return false;
     const uint32_t now = HAL::timeInMilliseconds();
     return transfer.readBuffer(device, data, length, now)
-        && transfer.waitBounded(now, transactionTimeoutMs, progress);
+        && waitBounded(transfer, now, service);
 }
 
 bool readWord(int addressI2C, unsigned int addressEEPROM, unsigned short& data) {

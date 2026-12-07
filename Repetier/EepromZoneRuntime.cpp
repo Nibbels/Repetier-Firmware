@@ -72,7 +72,7 @@ bool saveLive(uint32_t mask) {
 }
 void progress(){device.service();GCodeInput::keepAlive(Processing);}
 bool invalidateMeshes() {
-    if(!BedMesh::invalidateAllStored(progress)) {
+    if(!BedMesh::invalidateAllStored()) {
         failSettings(Result::TransportFault);return false;
     }
     return true;
@@ -322,7 +322,10 @@ void EEPROM::meshTransferFault() {
     if (!Printer::blockAll && !Printer::printJob.emergencyLocked())
         failSettings(Result::TransportFault);
 }
-void EEPROM::serviceMeshIO() { device.service(); }
+bool EEPROM::serviceMeshIO() {
+    device.service();
+    return !Printer::blockAll && !Printer::printJob.emergencyLocked();
+}
 void EEPROM::storeSenseOffsetSettings(int16_t digits,int16_t micrometers,bool saveDigits,bool saveMaximum) {
     Patch p[2];uint8_t n=0;
     if(saveDigits)p[n++]=Patch::word(Field::F_RF_MOD_SENSEOFFSET_DIGITS,digits);

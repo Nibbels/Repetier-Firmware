@@ -159,27 +159,8 @@ bool TwiTransfer::wait() {
     return succeeded();
 }
 
-bool TwiTransfer::waitBounded(uint32_t started, uint8_t timeoutMs, bool (*progress)()) {
-    uint32_t servicedAt = started;
-    while (busy()) {
-        const uint32_t now = millis();
-        service(now);
-        if (!busy())
-            break;
-        if (now - started >= timeoutMs) {
-            resetBus();
-            return false;
-        }
-        // No repeated expensive foreground services within the same ms.
-        if (progress && now != servicedAt) {
-            servicedAt = now;
-            if (!progress()) {
-                if (busy()) resetBus();
-                return false;
-            }
-        }
-    }
-    return succeeded();
+void TwiTransfer::cancel() {
+    if (busy()) resetBus();
 }
 
 void TwiTransfer::finishActive() {

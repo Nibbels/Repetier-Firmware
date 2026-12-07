@@ -23,9 +23,8 @@ public:
     bool probe(uint8_t address, uint32_t now);
     void service(uint32_t now);
     bool wait();
-    // Restrict total transfer time as well as time without bus progress.
-    // The callback must not reenter EEPROM access or dispatch commands.
-    bool waitBounded(uint32_t started, uint8_t timeoutMs, bool (*progress)());
+    // A caller with an absolute deadline may cancel its own active frame.
+    void cancel();
 
     bool busy() const { return active_ == this; }
     bool succeeded() const { return state_ == State::Done; }
