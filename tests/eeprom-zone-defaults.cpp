@@ -693,6 +693,7 @@ int main(){
     rejected(PartFan,Field::F_RF_PART_FAN_SPEED,8,1);
     rejected(System,Field::F_MAX_INACTIVE_TIME,0x80000000UL,4);
     assert(validPreheat(100,true)); // a preference, not heater permission
+    assert(validPreheat(33,true) && validPreheat(45,true) && !validPreheat(32,true));
     // Store can contain a CRC-correct but semantically invalid payload.
     // The higher-level policy must discover this before applying it.
     struct InvalidProvider {

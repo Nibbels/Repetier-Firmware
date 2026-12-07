@@ -1124,14 +1124,14 @@ int main(int argc, char** argv) {
         bed.sensorType = 255;
         for (int i = 0; i < 10; ++i) service();
         assert(!Printer::isAnyTempsensorDefect());
-        c.waitForTargetTemperature();
+        c.waitForTargetTemperature(TemperatureController::WaitMode::PauseResume);
         assert(visits == 1 && watchdogFeeds && lastWatchdogFeed == now);
         allOff();
         for (auto mask : {0, 7, 255}) {
             Printer::debugLevel = mask;
             c.setTargetTemperature(180);
             Extruder::setHeatedBedTemperature(60);
-            c.waitForTargetTemperature();
+            c.waitForTargetTemperature(TemperatureController::WaitMode::PauseResume);
             assert(visits == 1);
             service();
             assert(Printer::isAnyTempsensorDefect() && Printer::extrusionOutput.blocked());
@@ -1171,7 +1171,7 @@ int main(int argc, char** argv) {
             t->setTargetTemperature(180);
         }
         Extruder::setHeatedBedTemperature(60);
-        c.waitForTargetTemperature();
+        c.waitForTargetTemperature(TemperatureController::WaitMode::PauseResume);
         assert(visits == 0);
         service();
         for (auto* t : tempController)
@@ -1344,20 +1344,21 @@ int main(int argc, char** argv) {
         } else if (all) {
             waitForTemperatures();
         } else if (!std::strcmp(name, "wait-stale-resume")) {
-            heater.waitForTargetTemperature(2, true);
+            heater.waitForTargetTemperature(TemperatureController::WaitMode::PauseResume);
         } else {
             waitForHotendWithParameters(false, 0, false, 0);
         }
         assert(visits == resumeAdcAtVisit && heater.readingFresh());
     } else if (!std::strcmp(name, "wait")) {
-        c.sensorType = 13;
-        temperatureAdcValues[0] = 4092;
+        // A passive request cannot complete from an invalid or stale reading.
+        // Restore the valid room-temperature conversion on the third visit.
+        c.sensorType = 255;
         c.currentTemperatureC = 0;
         c.setTargetTemperature(25);
         injection = Injection::Reach;
-        c.waitForTargetTemperature();
+        c.waitForTargetTemperature(TemperatureController::WaitMode::GCode);
         assert(visits == 3 && watchdogFeeds && lastWatchdogFeed == now);
-        assert(std::fabs(c.currentTemperatureC - 25) <= TEMP_TOLERANCE && HAL::outputDuty(0) == 0);
+        assert(c.readingFresh() && std::fabs(c.currentTemperatureC - 25) <= TEMP_TOLERANCE && HAL::outputDuty(0) == 0);
     } else if (!std::strncmp(name, "autotune-", 9)) {
         const bool useBed = std::strstr(name, "-bed-") != nullptr;
         tuned = useBed ? &bed : &c;
@@ -1586,7 +1587,7 @@ def main():
             + continue_action + "\ndefault:assert(false); } }\n",
         "strain-gauge-firmware.inc": (FW / "StrainGauge.cpp").read_text().split('#include "StrainGauge.h"', 1)[1],
         "temperature-report.inc": report,
-        "thermal-waits.inc": section(handlers, "static void waitForHeater(", "void waitForHotend(GCode*")
+        "thermal-waits.inc": section(handlers, "void waitForHotendWithParameters(", "void waitForHotend(GCode*")
             + section(handlers, "void waitForTemperatures()", "void setBedTemperature(")
             + section(handlers, "void waitForBed(GCode*", "void setCaseLight("),
         "printer-flags.inc": "\n".join(re.findall(r"^    static constexpr int (?:legacySimulationRejectedMask|tempSensorDefectMask) = \d+;", printer, re.M)),
@@ -1657,7 +1658,7 @@ def main():
                 "EXTRUDER_FAN_COOL_TEMP", "DECOUPLING_TEST_MAX_HOLD_VARIANCE",
                 "DECOUPLING_TEST_MIN_TEMP_RISE",
                 "MAX_ROOM_TEMPERATURE",
-                "TEMP_TOLERANCE")})
+                "TEMP_TOLERANCE", "ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE")})
             defines["CELSIUS_EXTRA_BITS"] = macro(header, "CELSIUS_EXTRA_BITS")
             defines["NUM_EXTRUDER"] = str(tools)
             defines["UI_COLS"] = 16 if board=="RF1000" else 20

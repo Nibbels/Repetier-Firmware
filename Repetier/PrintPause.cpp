@@ -351,8 +351,8 @@ bool PrintPause::restoreExtruderTemperatures() {
         UI_STATUS_UPD(UI_TEXT_HEATING_UP);
         for (uint8_t i = 0; i < NUM_EXTRUDER && isReheating(); ++i) {
             auto& heater = extruder[i].tempControl;
-            if (heater.targetTemperatureC > 0.0f)
-                heater.waitForTargetTemperature(ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE, true);
+            if (heater.heatingRequested())
+                heater.waitForTargetTemperature(TemperatureController::WaitMode::PauseResume);
         }
     }
     return waitForHeat;

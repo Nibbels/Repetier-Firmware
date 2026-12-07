@@ -415,15 +415,18 @@ void Extruder::manageTemperatures() {
             act->clearTargetTemperature();
             continue;
         }
-        if (act->targetTemperatureC >= MAX_ROOM_TEMPERATURE && !act->pidCalibrationValid()) {
+        const bool heatingRequested = act->heatingRequested();
+        if (heatingRequested && !act->pidCalibrationValid()) {
             act->invalidatePidCalibration();
             continue;
         }
-        uint8_t on = act->currentTemperatureC >= act->targetTemperatureC ? LOW : HIGH;
+        uint8_t on = heatingRequested && act->currentTemperatureC < act->targetTemperatureC ? HIGH : LOW;
 
         millis_t time = HAL::timeInMilliseconds(); // compare time for decouple tests
         // Run test if heater and sensor are decoupled
-        bool decoupleTestRequired = !errorDetected && (time - act->lastDecoupleTest) > TemperatureController::decoupleTestPeriod; // time enough for temperature change?
+        // A passive setpoint cannot require a temperature rise or hold. Check
+        // the policy before an old decouple phase can be evaluated.
+        bool decoupleTestRequired = heatingRequested && !errorDetected && (time - act->lastDecoupleTest) > TemperatureController::decoupleTestPeriod;
         if (decoupleTestRequired) {
             using ThermalEmergency::Cause;
             Cause cause=Cause::None;
@@ -474,7 +477,7 @@ void Extruder::manageTemperatures() {
 
         uint8_t output = 0;
         const float error = act->targetTemperatureC - act->currentTemperatureC;
-        if (act->targetTemperatureC < MAX_ROOM_TEMPERATURE) {
+        if (!heatingRequested) {
             act->stopDecouple();
             act->tempIState = 0;
         } else {
@@ -526,7 +529,7 @@ void Extruder::manageTemperatures() {
     // Retain reset evidence across the whole target/autotune session.
     bool heatDemand=autotuneIndex!=255;
     for(uint8_t c=0;c<NUM_TEMPERATURE_LOOPS;++c)
-        heatDemand=heatDemand || tempController[c]->targetTemperatureC>=MAX_ROOM_TEMPERATURE;
+        heatDemand=heatDemand || tempController[c]->heatingRequested();
     HAL::completeThermalWatchdogPass(heatDemand);
     ThermalEmergency::serviceReport();
 
@@ -581,17 +584,21 @@ void TemperatureController::clearTargetTemperature() {
 void TemperatureController::setTargetTemperature(float target) {
     if (!(target >= 0 && target <= maximumTargetC()) || Printer::heatingInhibited())
         target = 0;
-    if (target >= MAX_ROOM_TEMPERATURE && autotuneIndex != 255) {
+    if (isHeatingTarget(target) && autotuneIndex != 255) {
         Com::printErrorFLN(PSTR("PID autotune active"));
         target = 0;
     }
-    if (target >= MAX_ROOM_TEMPERATURE && !pidCalibrationValid()) {
+    if (isHeatingTarget(target) && !pidCalibrationValid()) {
         Com::printErrorFLN(PSTR("PID tune required; use menu"));
         UI_STATUS_UPD("PID tune needed");
         target = 0;
     }
-    if (target <= 0.0f) {
+    if (!isHeatingTarget(target)) {
+        // A low nonzero request is passive, not PID control. Revoke duty,
+        // integral state and any tune on this channel just as for zero.
         clearTargetTemperature();
+        targetTemperatureC = target;
+        if (target > 0 && pwmIndex < NUM_EXTRUDER) HotendCoolers::refresh(autotuneIndex);
         return;
     }
     if (target < targetTemperatureC)
@@ -604,35 +611,59 @@ void TemperatureController::setTargetTemperature(float target) {
     paused = 0;
 } // setTargetTemperature
 
-void TemperatureController::waitForTargetTemperature(uint8_t plus_temp_tolerance, bool resumingPause) {
-    if (Printer::heatingInhibited() || (targetTemperatureC >= MAX_ROOM_TEMPERATURE && !pidCalibrationValid()))
+// A fresh conversion is necessary to complete a wait. Cancellation and
+// timeout do not assert that a temperature was reached.
+void TemperatureController::waitForTargetTemperature(WaitMode mode) {
+    const bool pauseResume = mode == WaitMode::PauseResume;
+    const bool bed = pwmIndex == NUM_EXTRUDER;
+    if (Printer::heatingInhibited() || (pauseResume && (!heatingRequested() || !pidCalibrationValid())))
         return;
-    const bool targetWasPositive = targetTemperatureC > 0;
+    const millis_t started = HAL::timeInMilliseconds();
+    const float tolerance = TEMP_TOLERANCE + (pauseResume ? ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE : 0);
+    float previousTarget = targetTemperatureC;
     bool directionKnown = false;
-    bool heating = false;
-    Printer::idleStatus.cancel();
-    while (true) {
+
+    if (pauseResume) {
+        Printer::idleStatus.cancel();
+        // Keep the pause's service-first ordering so an abort can unwind
+        // before any motion/idle transition is requested.
         Commands::checkForPeriodicalActions(WaitHeater);
-        if (!sensorType || Printer::heatingInhibited() || (resumingPause && !Printer::pause.isReheating())
-            || ((directionKnown ? heating : targetWasPositive) && targetTemperatureC <= 0))
-            return;
-        if (!readingFresh())
-            continue;
-        if (fabs(targetTemperatureC - currentTemperatureC) <= TEMP_TOLERANCE + plus_temp_tolerance)
-            break;
-        if (!directionKnown) {
-            heating = targetTemperatureC > currentTemperatureC;
-            directionKnown = true;
-            if (heating) {
-                UI_STATUS_UPD(UI_TEXT_HEATING_UP);
-            } else {
-                UI_STATUS_UPD(UI_TEXT_COOLING_DOWN);
-            }
-        } else if (!heating && currentTemperatureC < MAX_ROOM_TEMPERATURE) {
-            break;
-        }
     }
-    Printer::idleStatus.schedule(HAL::timeInMilliseconds());
+    while (true) {
+        if (!sensorType || Printer::heatingInhibited() || Printer::printJob.commandsBlocked()
+            || (pauseResume && (!Printer::pause.isReheating() || !heatingRequested())))
+            return;
+        const bool active = heatingRequested();
+        // An operator changing the target to a passive value during a wait
+        // cancels that wait; it must not become an unexpected cooling wait.
+        if (!active && targetTemperatureC != previousTarget)
+            return;
+        if (readingFresh()) {
+            // Passive requests never wait for heating. Explicit G-code
+            // cooling waits retain the existing room-temperature floor.
+            if (active ? withinTargetTolerance(tolerance) : currentTemperatureC <= minimumHeatingTargetC)
+                break;
+            if (!directionKnown || targetTemperatureC != previousTarget) {
+                previousTarget = targetTemperatureC;
+                directionKnown = true;
+                if (!active || targetTemperatureC < currentTemperatureC) {
+                    UI_STATUS_UPD(UI_TEXT_COOLING_DOWN);
+                } else if (pauseResume) {
+                    UI_STATUS_UPD(UI_TEXT_HEATING_UP);
+                } else if (bed) {
+                    UI_STATUS_UPD(UI_TEXT_HEATING_BED);
+                } else {
+                    UI_STATUS_UPD(UI_TEXT_HEATING_EXTRUDER);
+                }
+            }
+        }
+        // Preserve the established hotend G-code timeout, including stale
+        // readings and millis rollover. No new implicit bed/pause timeout.
+        if (!pauseResume && !bed && HAL::timeInMilliseconds() - started > 300000UL)
+            return;
+        Commands::checkForPeriodicalActions(WaitHeater);
+    }
+    if (pauseResume) Printer::idleStatus.schedule(HAL::timeInMilliseconds());
 }
 
 // Fixed duty levels for every measured cycle. The asymmetric rectangular
@@ -673,7 +704,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
         initialSampleValid,initialObservation))return;
     if (Printer::heatingInhibited() || isSensorDefect() || isSensorDecoupled()
         || sensorType == 0 || !PidPower::usable(pidMax)
-        || !(temp > MAX_ROOM_TEMPERATURE + hysteresis && temp + hysteresis < cutoff)
+        || !(temp > minimumHeatingTargetC + hysteresis && temp + hysteresis < cutoff)
         || (bed && (temp > HEATED_BED_MAX_TEMP || temp > maximumTargetC()))
         || !initialSampleValid
         || currentTemperatureC > cutoff) {

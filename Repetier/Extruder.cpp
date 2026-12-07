@@ -258,8 +258,12 @@ void Extruder::setTemperatureForAllExtruders(float temperatureInCelsius) {
 
 void Extruder::setHeatedBedTemperature(float temperatureInCelsius) {
     const float limit = RMath::min(float(HEATED_BED_MAX_TEMP), float(heatedBedController.maximumTargetC()));
-    if (temperatureInCelsius > limit)
-        temperatureInCelsius = limit;
+    if (temperatureInCelsius > limit) {
+        // A commissioned ceiling can leave no active target in the permitted
+        // range. Do not silently downgrade an active request to passive.
+        temperatureInCelsius = TemperatureController::isHeatingTarget(temperatureInCelsius)
+            && !TemperatureController::isHeatingTarget(limit) ? 0 : limit;
+    }
     if (temperatureInCelsius < 0)
         temperatureInCelsius = 0;
     if (Printer::heatingInhibited() || heatedBedController.isSensorDefect() || heatedBedController.isSensorDecoupled())
@@ -268,8 +272,8 @@ void Extruder::setHeatedBedTemperature(float temperatureInCelsius) {
     if (heatedBedController.targetTemperatureC == temperatureInCelsius) {
         // Autotune holds a zero normal target while driving its own PWM.
         // An explicit off command must still revoke duty and cancel that tune.
-        if (temperatureInCelsius == 0)
-            heatedBedController.setTargetTemperature(0);
+        if (!TemperatureController::isHeatingTarget(temperatureInCelsius))
+            heatedBedController.setTargetTemperature(temperatureInCelsius);
         return; // don't flood log with messages if killed
     }
 

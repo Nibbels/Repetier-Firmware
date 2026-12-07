@@ -445,7 +445,8 @@ struct TemperatureController {
     uint8_t sensorType = 1;
     uint8_t paused = 0;
     bool readingFresh() const { return true; } // Simulated fresh converted temperature.
-    void waitForTargetTemperature(uint8_t = 0, bool resumingPause = false);
+    uint8_t pwmIndex = 0; // Every heater in this pause fixture is a hotend.
+    #include "thermal-wait-contract.inc"
 };
 
 struct Extruder {

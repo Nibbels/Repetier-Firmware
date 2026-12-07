@@ -58,41 +58,6 @@ void stopPartFan() {
     Commands::setFanSpeed(0);
 }
 
-// A stale conversion can still contain a plausible number. Only a fresh
-// reading can establish direction, release a temperature wait or justify
-// the room-temperature shortcut. Faults and the hotend timeout remain live.
-static void waitForHeater(TemperatureController& heater) {
-    const bool bed = heater.pwmIndex == NUM_EXTRUDER;
-    const millis_t started = HAL::timeInMilliseconds();
-    float previousTarget = -1;
-    bool heating = true;
-    while (heater.sensorType && !Printer::heatingInhibited()) {
-        if (heater.readingFresh()) {
-            const float target = heater.targetTemperatureC;
-            const float measured = heater.currentTemperatureC;
-            const float error = fabs(target - measured);
-            if (bed ? error <= TEMP_TOLERANCE : error < TEMP_TOLERANCE)
-                break;
-            if (target != previousTarget) {
-                previousTarget = target;
-                heating = target > measured;
-                if (!heating) {
-                    UI_STATUS_UPD(UI_TEXT_COOLING_DOWN);
-                } else if (bed) {
-                    UI_STATUS_UPD(UI_TEXT_HEATING_BED);
-                } else {
-                    UI_STATUS_UPD(UI_TEXT_HEATING_EXTRUDER);
-                }
-            } else if (!heating && measured <= MAX_ROOM_TEMPERATURE) {
-                break;
-            }
-        }
-        if (!bed && HAL::timeInMilliseconds() - started > 300000UL)
-            break;
-        Commands::checkForPeriodicalActions(WaitHeater);
-    }
-}
-
 void waitForHotendWithParameters(bool hasTarget, int32_t target, bool hasTool, uint8_t tool) {
     Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
     if (Printer::isAnyTempsensorDefect()) {
@@ -115,7 +80,7 @@ void waitForHotendWithParameters(bool hasTarget, int32_t target, bool hasTool, u
         }
     }
 
-    waitForHeater(actExtruder->tempControl);
+    actExtruder->tempControl.waitForTargetTemperature(TemperatureController::WaitMode::GCode);
     Printer::idleStatus.schedule(HAL::timeInMilliseconds());
 }
 
@@ -126,14 +91,15 @@ void waitForHotend(GCode* com) {
 
 void waitForTemperatures() {
     bool allReached = false;
-    while (!allReached && !Printer::heatingInhibited()) {
+    while (!allReached && !Printer::heatingInhibited() && !Printer::printJob.commandsBlocked()) {
         allReached = true;
         Commands::checkForPeriodicalActions(WaitHeater);
+        if (Printer::heatingInhibited() || Printer::printJob.commandsBlocked())
+            return;
         for (uint8_t h = 0; h < NUM_TEMPERATURE_LOOPS; h++) {
             const auto& heater = *tempController[h];
-            if (heater.targetTemperatureC > MAX_ROOM_TEMPERATURE &&
-                (!heater.readingFresh() ||
-                 fabs(heater.targetTemperatureC - heater.currentTemperatureC) > TEMP_TOLERANCE)) {
+            if (heater.heatingRequested() &&
+                (!heater.readingFresh() || !heater.withinTargetTolerance(TEMP_TOLERANCE))) {
                 allReached = false;
                 break;
             }
@@ -168,7 +134,7 @@ void waitForBed(GCode* com) {
         }
     }
 
-    waitForHeater(heatedBedController);
+    heatedBedController.waitForTargetTemperature(TemperatureController::WaitMode::GCode);
     Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 5000);
 }
 

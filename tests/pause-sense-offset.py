@@ -208,6 +208,9 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         build = Path(directory)
         (build / "tool-offsets.inc").write_text(
             section(extruder_header, "class ToolOffsets {", "class Extruder;"), encoding="utf-8")
+        (build / "thermal-wait-contract.inc").write_text(
+            section(extruder_header, "    static constexpr float minimumHeatingTargetC", "    void autotunePID("),
+            encoding="utf-8")
         (build / "pause-sense-offset-firmware.inc").write_text("\n".join(fragments), encoding="utf-8")
         (build / "step-clock-firmware.inc").write_text(
             section(executor_header, "    static constexpr uint16_t minimumStepIntervalTicks", "\n\n")
