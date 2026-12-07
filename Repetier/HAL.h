@@ -263,50 +263,6 @@ public:
 
     } // U16SquaredToU32
 
-    static inline speed_t ComputeV(long timer, long accel) {
-        unsigned int res;
-
-        // 38 Ticks
-        __asm volatile( // 0 = res, 1 = timer, 2 = accel %D2=0 ,%A1 are unused is free
-            // Result LSB first: %A0, %B0, %A1
-            "mul %B1,%A2 \n\t"
-            "mov %A0,r1 \n\t"
-            "mul %B1,%C2 \n\t"
-            "mov %B0,r0 \n\t"
-            "mov %A1,r1 \n\t"
-            "mul %B1,%B2 \n\t"
-            "add %A0,r0 \n\t"
-            "adc %B0,r1 \n\t"
-            "adc %A1,%D2 \n\t"
-            "mul %C1,%A2 \n\t"
-            "add %A0,r0 \n\t"
-            "adc %B0,r1 \n\t"
-            "adc %A1,%D2 \n\t"
-            "mul %C1,%B2 \n\t"
-            "add %B0,r0 \n\t"
-            "adc %A1,r1 \n\t"
-            "mul %D1,%A2 \n\t"
-            "add %B0,r0 \n\t"
-            "adc %A1,r1 \n\t"
-            "mul %C1,%C2 \n\t"
-            "add %A1,r0 \n\t"
-            "mul %D1,%B2 \n\t"
-            "add %A1,r0 \n\t"
-            "lsr %A1 \n\t"
-            "ror %B0 \n\t"
-            "ror %A0 \n\t"
-            "lsr %A1 \n\t"
-            "ror %B0 \n\t"
-            "ror %A0 \n\t"
-            "clr r1 \n\t"
-            : "=&r"(res), "=r"(timer), "=r"(accel)
-            : "1"(timer), "2"(accel)
-            :);
-        // unsigned int v = ((timer>>8)*cur->accel)>>10;
-        return res;
-
-    } // ComputeV
-
     static int32_t CPUDivU2(unsigned int divisor);
 
     template<int PinNumber>
