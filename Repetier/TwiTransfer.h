@@ -27,7 +27,8 @@ public:
     uint8_t byteAt(uint8_t index) const { return bytes_[index]; }
 
 private:
-    enum class State : uint8_t { Error, Moving, Stop, StopAfterError, StopAfterAddressNack, Done, AddressNack };
+    // Preserve the existing DMS state ordinals in the linked replay.
+    enum class State : uint8_t { Error, Moving, Stop, StopAfterError, Done, StopAfterAddressNack, AddressNack };
     static TwiTransfer* active_;
 
     bool start(uint8_t addressByte, uint8_t length, uint32_t now);
