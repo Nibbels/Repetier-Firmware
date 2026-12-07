@@ -1,29 +1,43 @@
 #pragma once
 
 #include <stdint.h>
+#include "BedMeshProfile.h"
 
-// Foreground state for the saved manual offset and the live SenseOffset.
-// The compensation calculation publishes its resulting target to the step timer.
+// Foreground owner of the calibrated reference, user adjustment and live
+// SenseOffset. Publish only whole-step totals to the compensation path.
 class ZOffset {
 public:
-    // Common manual adjustment limit for the G-code, panel and bed buttons.
-    static constexpr int32_t maxManualMicrometers = 10000;
+    static constexpr int32_t maxManualMicrometers = BedMeshProfile::manualLimitMicrometers;
 
     constexpr ZOffset() = default;
     ZOffset(const ZOffset&) = delete;
     ZOffset& operator=(const ZOffset&) = delete;
 
-    int32_t manualMicrometers() const { return manualMicrometers_; }
+    int32_t manualMicrometers() const { return saved_.manualMicrometers; }
     int16_t senseMicrometers() const { return senseMicrometers_; }
     int32_t effectiveSteps() const { return effectiveSteps_; }
+    BedMeshProfile::Offset persistentOffset() const { return saved_; }
 
+    // Only the staged format-9 fold still uses a separately truncated
+    // manual component. The format-10 path transfers fine units instead.
     int32_t manualSteps(float stepsPerMm) const {
-        return toSteps(manualMicrometers_, stepsPerMm);
+        return static_cast<int32_t>(saved_.manualMicrometers * stepsPerMm / 1000.0f);
     }
 
-    void setManualMicrometers(int32_t micrometers, float stepsPerMm) {
-        manualMicrometers_ = micrometers;
-        refreshSteps(stepsPerMm);
+    bool setPersistentOffset(const BedMeshProfile::Offset& offset, float stepsPerMm) {
+        // Leave headroom for every future admitted user and live edit.
+        // This is a numeric guard, not the physical mesh-height admission.
+        constexpr int32_t headroom = (maxManualMicrometers + int32_t(INT16_MAX))
+            * BedMeshProfile::finePerMicrometer;
+        if (offset.referenceFine < INT32_MIN + headroom || offset.referenceFine > INT32_MAX - headroom)
+            return false;
+        return publish(offset, senseMicrometers_, stepsPerMm);
+    }
+
+    bool setManualMicrometers(int32_t micrometers, float stepsPerMm) {
+        auto next = saved_;
+        next.manualMicrometers = micrometers;
+        return publish(next, senseMicrometers_, stepsPerMm);
     }
 
     class SenseIncrement {
@@ -35,31 +49,37 @@ public:
     };
 
     SenseIncrement prepareSenseIncrement(uint8_t increment, int16_t limit, float stepsPerMm) const {
-        const int16_t next = senseMicrometers_ + increment;
-        const int16_t bounded = next < limit ? next : limit;
-        return SenseIncrement(bounded, toSteps(manualMicrometers_ + bounded, stepsPerMm));
+        const int32_t next = int32_t(senseMicrometers_) + increment;
+        const int16_t bounded = next < limit ? int16_t(next) : limit;
+        int32_t steps;
+        if (bounded < 0 || !saved_.effectiveSteps(bounded, stepsPerMm, steps))
+            return SenseIncrement(senseMicrometers_, effectiveSteps_);
+        return SenseIncrement(bounded, steps);
     }
 
+    // This remains only two integer stores in the existing IRQ-masked
+    // publication window. Conversion/rounding stays in foreground prepare.
     void applySenseIncrement(const SenseIncrement& increment) {
         senseMicrometers_ = increment.micrometers;
         effectiveSteps_ = increment.steps;
     }
 
-    void clearSenseOffset(float stepsPerMm) {
-        senseMicrometers_ = 0;
-        refreshSteps(stepsPerMm);
+    bool clearSenseOffset(float stepsPerMm) {
+        return publish(saved_, 0, stepsPerMm);
     }
 
-    void adjustWithBedButton(int16_t deltaMicrometers, int32_t manualLimit, float stepsPerMm) {
-        int32_t manual = manualMicrometers_ + deltaMicrometers;
+    bool adjustWithBedButton(int16_t deltaMicrometers, int32_t manualLimit, float stepsPerMm) {
+        auto next = saved_;
+        int32_t manual = next.manualMicrometers + deltaMicrometers;
+        int16_t sense = senseMicrometers_;
         // Snap an edit that crosses zero before transferring any live correction.
         if ((manual > 0 && manual < deltaMicrometers) || (manual < 0 && manual > deltaMicrometers))
             manual = 0;
 
         if (deltaMicrometers < 0) {
-            const int16_t reduction = -deltaMicrometers;
-            const int16_t fromSense = senseMicrometers_ < reduction ? senseMicrometers_ : reduction;
-            senseMicrometers_ -= fromSense;
+            const int32_t reduction = -int32_t(deltaMicrometers);
+            const int16_t fromSense = sense < reduction ? sense : int16_t(reduction);
+            sense -= fromSense;
             manual += fromSense;
         }
 
@@ -67,20 +87,26 @@ public:
             manual = -manualLimit;
         if (manual > manualLimit)
             manual = manualLimit;
-        setManualMicrometers(manual, stepsPerMm);
+        next.manualMicrometers = manual;
+        return publish(next, sense, stepsPerMm);
     }
 
-    void refreshSteps(float stepsPerMm) {
-        effectiveSteps_ = toSteps(manualMicrometers_ + senseMicrometers_, stepsPerMm);
+    bool refreshSteps(float stepsPerMm) {
+        return publish(saved_, senseMicrometers_, stepsPerMm);
     }
 
 private:
-    static int32_t toSteps(int32_t micrometers, float stepsPerMm) {
-        return static_cast<int32_t>(micrometers * stepsPerMm / 1000.0f);
+    bool publish(const BedMeshProfile::Offset& offset, int16_t sense, float stepsPerMm) {
+        int32_t steps;
+        if (sense < 0 || !offset.effectiveSteps(sense, stepsPerMm, steps))
+            return false;
+        saved_ = offset;
+        senseMicrometers_ = sense;
+        effectiveSteps_ = steps;
+        return true;
     }
 
-    int32_t manualMicrometers_ = 0;
+    BedMeshProfile::Offset saved_{0, 0};
     int16_t senseMicrometers_ = 0;
     int32_t effectiveSteps_ = 0;
 };
-
