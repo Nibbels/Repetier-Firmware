@@ -6,6 +6,8 @@ overlay adds a lead-write oracle and observes every ideal Timer1 interval.
 No production source, actual motion algorithm or shared replay is changed.
 """
 from pathlib import Path
+import os
+import runpy
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -44,6 +46,38 @@ def staged_runner(source):
     return source
 
 
+def replay_stage_adc(root, temp, traces):
+    # Reuse the already independently qualified event-return generator and
+    # MCP342x model. The captured motion trace is the only motion input.
+    tests = root / "tests"
+    firmware = root / "Repetier"
+    adc = runpy.run_path(str(tests / "task0043-adc-events.py"))
+    gauge = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
+    header, source = adc["candidate"](
+        (firmware / "StrainGauge.h").read_text(encoding="utf-8"),
+        gauge[gauge.index("namespace {"):],
+    )
+    build = temp / "adc"
+    build.mkdir()
+    (build / "StrainGauge.h").write_text(header, encoding="utf-8")
+    (build / "strain-gauge-firmware.inc").write_text(adc["instrument"](source), encoding="utf-8")
+    exe = build / "staged-adc"
+    subprocess.run([
+        os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
+        "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",
+        "-fno-sanitize-recover=all", "-I", str(build), "-I", str(firmware),
+        str(tests / "task0043-staged-adc.cpp"), "-o", str(exe),
+    ], check=True)
+    subprocess.run([str(exe), "--self-test"], check=True, timeout=30)
+    expected = {"stage-1-0-0.txt", "stage-2-0-0.txt", "stage-2-1-0.txt", "stage-2-1-1.txt"}
+    actual = {p.name for p in traces.iterdir()}
+    if actual != expected:
+        raise ValueError(f"stage trace mismatch: {actual} vs {expected}")
+    for path in sorted(traces.iterdir()):
+        print(f"Task0043 ADC on actual ideal trace {path.name}", flush=True)
+        subprocess.run([str(exe), str(path)], check=True, timeout=30)
+
+
 def main():
     tests = Path(__file__).resolve().parent
     root = tests.parent
@@ -80,13 +114,15 @@ def main():
                           '\n#include "../research/task0043/DemandObservation.h"'
                           "\nextern SenseOffsetResearch::DemandObservation task0043Demand;"
                           "\nextern uint32_t task0043BaseForward, task0043BaseReverse, task0043OwnerRevocations;"
-                          "\nvoid task0043ObserveQ(int16_t pending,int16_t lead);")
+                          "\nvoid task0043ObserveQ(int16_t pending,int16_t lead);"
+                          "\nvoid task0043TraceAddition(int16_t delta,int16_t pending,int16_t lead);")
     header = replace_once(header, "    INLINE void addSteps(int16_t steps) {\n",
                           "    INLINE void addSteps(int16_t steps) {\n"
                           "        task0043AddedSteps += steps;\n")
     header = replace_once(header, "        pendingSteps_ = pending;\n",
                           "        pendingSteps_ = pending;\n"
                           "        task0043Demand.noteAddition(steps,pendingSteps_,leadSteps_);\n"
+                          "        task0043TraceAddition(steps,pendingSteps_,leadSteps_);\n"
                           "        task0043ObserveQ(pendingSteps_,leadSteps_);\n")
     header = replace_once(header, "    void resetClock() {\n",
                           "    void resetClock() {\n"
@@ -137,7 +173,11 @@ def main():
         # its firmware and test tree, and makes its own temporary overlay.
         runner = overlay / "start-line-motion.py"
         runner.write_text(staged_runner((tests / runner.name).read_text(encoding="utf-8")), encoding="utf-8")
-        subprocess.run([sys.executable, str(runner)], check=True)
+        traces = temp / "stage-traces"
+        traces.mkdir()
+        env = dict(os.environ, TASK0043_STAGE_TRACE_DIR=str(traces))
+        subprocess.run([sys.executable, str(runner)], check=True, env=env)
+        replay_stage_adc(root, temp, traces)
 
 
 if __name__ == "__main__":

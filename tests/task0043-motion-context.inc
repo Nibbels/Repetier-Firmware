@@ -7,6 +7,8 @@ uint32_t task0043BaseForward = 0, task0043BaseReverse = 0;
 uint32_t task0043OwnerRevocations = 0;
 SenseOffsetResearch::DemandObservation task0043Demand;
 
+#include "task0043-staged-trace.inc"
+
 namespace {
 // Test-only exact oracle. The candidate itself never samples the E compare.
 struct DemandAudit {
@@ -28,6 +30,7 @@ enum CruiseReason : uint8_t {
 }
 
 void task0043ObserveQ(int16_t pending, int16_t lead) {
+    task0043TraceQ(pending,lead);
     if (!demandAudit.active) return;
     const int32_t q = int32_t(pending) - lead;
     demandAudit.minimumQ = std::min(demandAudit.minimumQ,q);
@@ -98,7 +101,7 @@ void checkOutputBalance(const OutputSnapshot& before, const OutputSnapshot& afte
 }
 
 OutputSnapshot sessionStart{};
-void startPrimeObservation() { sessionStart = captureOutput(); }
+void startPrimeObservation() { sessionStart = captureOutput(); task0043TraceOpen(); }
 
 struct ContextBefore {
     uint64_t at;
@@ -259,7 +262,7 @@ ContextBefore capturePrimeContext() {
 }
 
 void observePrimeInterval(const ContextBefore& before) {
-    if (!before.active) return;
+    if (!before.active) { task0043TraceBoundary(0); return; }
     const auto after = captureOutput();
     checkOutputBalance(before.output, after);
     const uint64_t duration = elapsedCpu - before.at;
@@ -268,6 +271,7 @@ void observePrimeInterval(const ContextBefore& before) {
     totals.observedForward += fwd;
     totals.observedReverse += rev;
     if (!duration) {
+        task0043TraceBoundary(0);
         assert(!fwd && !rev);
         if (demandAudit.active) demandAudit.uninterrupted = false;
         return;
@@ -369,6 +373,7 @@ void contextCounterexamples() {
 }
 
 void reportPrimeContext(bool skip, unsigned pauseMode) {
+    task0043TraceClose();
     task0043ReportStageWindows(skip,pauseMode);
     assert(totals.windows && totals.intervalCount);
     assert(totals.lead <= totals.cruise && totals.cruise <= totals.continuous

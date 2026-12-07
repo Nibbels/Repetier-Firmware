@@ -44,6 +44,7 @@ void task0043StageInterval(const ContextBefore& before,bool motion,bool clean,ui
         task0043StageSince=before.at;
     }
     task0043StageRevocations=task0043OwnerRevocations;
+    task0043TraceBoundary(unsigned(label));
     if (label!=Task0043Stage::Ordinary) {
         auto& counts=task0043StageCounts[unsigned(label)];
         ++counts.intervals;
