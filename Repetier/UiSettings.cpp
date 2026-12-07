@@ -158,7 +158,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         break;
     }
     case UI_ACTION_FANSPEED: {
-        int speed = Printer::getFanSpeed();
+        int speed = HAL::partFanSpeed();
         speed = UiSettingIncrement::integer(speed, increment, 1, 0, 255);
         Commands::setFanSpeed(uint8_t(speed));
         break;
