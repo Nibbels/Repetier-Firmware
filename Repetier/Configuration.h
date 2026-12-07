@@ -313,9 +313,6 @@ Overridden if EEPROM activated. */
 #define UI_SET_MIN_EXTRUDER_TEMP            70
 #define UI_SET_MAX_EXTRUDER_TEMP            270
 
-#define SPEED_MIN_MILLIS                    300
-#define SPEED_MAX_MILLIS                    50
-#define SPEED_MAGNIFICATION                 100.0f
 
 // ##########################################################################################
 // ##   miscellaneous configurations

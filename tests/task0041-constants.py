@@ -66,6 +66,11 @@ def preprocessing():
                     "UI_KEY_REDUCE_REPEAT", "UI_KEY_MIN_REPEAT", "SENSIBLE_PRESSURE_INTERVAL",
                     "EMERGENCY_PAUSE_INTERVAL", "EMERGENCY_PAUSE_CHECKS",
                     "EMERGENCY_STOP_INTERVAL", "EMERGENCY_STOP_CHECKS"})
+    retired.update({"SECONDS_TO_TICKS", "LIMIT_INTERVAL", "MAX_RAM", "flag8_t", "ufast8_t", "prog_char",
+                    "SPEED_MIN_MILLIS", "SPEED_MAX_MILLIS", "SPEED_MAGNIFICATION",
+                    "OUT_P_I", "OUT_P_I_LN", "OUT_P_L", "OUT_P_L_LN", "OUT_P_F", "OUT_P_F_LN",
+                    "OUT_P_FX", "OUT_P_FX_LN", "OUT_P", "OUT_P_LN", "OUT_ERROR_P", "OUT_ERROR_P_LN",
+                    "OUT", "OUT_LN"})
     for path in sorted(FW.rglob("*")):
         if path.suffix not in (".h", ".hpp", ".cpp", ".c", ".S", ".ino", ".inc"):
             continue

@@ -37,10 +37,10 @@ bool UIMenuEntry::showEntry() const {
     uint8_t f, f2;
 
     const uint8_t menuMode = Printer::activeMenuModes();
-    f = HAL::readFlashByte((const prog_char*)&filter);
+    f = HAL::readFlashByte((const char*)&filter);
     if (f != 0)
         ret = (f & menuMode) != 0;
-    f2 = HAL::readFlashByte((const prog_char*)&nofilter);
+    f2 = HAL::readFlashByte((const char*)&nofilter);
     if (ret && f2 != 0) {
         ret = (f2 & menuMode) == 0;
     }
@@ -962,7 +962,7 @@ void UIDisplay::backAction() {
 void UIDisplay::adjustMenuPos() {
     while (menuLevel > 0) {
         UIMenu* men = (UIMenu*)menu[menuLevel];
-        if (HAL::readFlashByte((const prog_char*)&(men->menuType)) != UI_MENU_TYPE_SUBMENU)
+        if (HAL::readFlashByte((const char*)&(men->menuType)) != UI_MENU_TYPE_SUBMENU)
             return;
 
         UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
@@ -1060,7 +1060,7 @@ void UIDisplay::nextPreviousAction(int8_t next) {
 
     UIMenu* men = (UIMenu*)menu[menuLevel];
     uint8_t nr = pgm_read_byte(&(men->numEntries));
-    uint8_t mtype = HAL::readFlashByte((const prog_char*)&(men->menuType));
+    uint8_t mtype = HAL::readFlashByte((const char*)&(men->menuType));
     UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
     if (mtype == UI_MENU_TYPE_SUBMENU && activeAction == 0) {
         navigateMenuItems(entries, nr, next);
