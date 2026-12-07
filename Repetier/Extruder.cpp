@@ -313,23 +313,10 @@ Extruder extruder[NUM_EXTRUDER] = {
       EXT0_MAX_START_FEEDRATE,
       EXT0_ADVANCE_L,
       {
-          0, EXT0_TEMPSENSOR_TYPE, EXT0_HOTEND_PROFILE.maxTemperatureC, 0, 0, 0,
-          0,
-          0,
-          EXT0_HOTEND_PROFILE.pidDriveMax,
-          EXT0_HOTEND_PROFILE.pidDriveMin,
-          EXT0_HOTEND_PROFILE.pidPGain,
-          EXT0_HOTEND_PROFILE.pidIGain,
-          EXT0_HOTEND_PROFILE.pidDGain,
-          EXT0_HOTEND_PROFILE.pidMax,
-          0,
-          0,
-          0,
-          0, 0,
-          0,
-          0,
-          0,
-          0 //uint8_t paused
+          0, EXT0_TEMPSENSOR_TYPE, EXT0_HOTEND_PROFILE.maxTemperatureC,
+          EXT0_HOTEND_PROFILE.pidDriveMax, EXT0_HOTEND_PROFILE.pidDriveMin,
+          EXT0_HOTEND_PROFILE.pidPGain, EXT0_HOTEND_PROFILE.pidIGain,
+          EXT0_HOTEND_PROFILE.pidDGain, EXT0_HOTEND_PROFILE.pidMax
       }
     }
 
@@ -343,46 +330,20 @@ Extruder extruder[NUM_EXTRUDER] = {
       EXT1_MAX_START_FEEDRATE,
       EXT1_ADVANCE_L,
       {
-          1, EXT1_TEMPSENSOR_TYPE, EXT1_HOTEND_PROFILE.maxTemperatureC, 0, 0, 0,
-          0,
-          0,
-          EXT1_HOTEND_PROFILE.pidDriveMax,
-          EXT1_HOTEND_PROFILE.pidDriveMin,
-          EXT1_HOTEND_PROFILE.pidPGain,
-          EXT1_HOTEND_PROFILE.pidIGain,
-          EXT1_HOTEND_PROFILE.pidDGain,
-          EXT1_HOTEND_PROFILE.pidMax,
-          0,
-          0,
-          0,
-          0, 0,
-          0,
-          0,
-          0,
-          0 //uint8_t paused
+          1, EXT1_TEMPSENSOR_TYPE, EXT1_HOTEND_PROFILE.maxTemperatureC,
+          EXT1_HOTEND_PROFILE.pidDriveMax, EXT1_HOTEND_PROFILE.pidDriveMin,
+          EXT1_HOTEND_PROFILE.pidPGain, EXT1_HOTEND_PROFILE.pidIGain,
+          EXT1_HOTEND_PROFILE.pidDGain, EXT1_HOTEND_PROFILE.pidMax
       }
     }
 #endif // NUM_EXTRUDER>1
 };
 
 TemperatureController heatedBedController = {
-    NUM_EXTRUDER, HEATED_BED_SENSOR_TYPE, bedHeaterCutoffC, 0, 0, 0,
-    0,
-    0,
-    HEATED_BED_PID_INTEGRAL_DRIVE_MAX,
-    HEATED_BED_PID_INTEGRAL_DRIVE_MIN,
-    HEATED_BED_PID_PGAIN,
-    HEATED_BED_PID_IGAIN,
-    HEATED_BED_PID_DGAIN,
-    HEATED_BED_PID_MAX,
-    0,
-    0,
-    0,
-    0, 0,
-    0,
-    0,
-    0,
-    0 //uint8_t paused
+    NUM_EXTRUDER, HEATED_BED_SENSOR_TYPE, bedHeaterCutoffC,
+    HEATED_BED_PID_INTEGRAL_DRIVE_MAX, HEATED_BED_PID_INTEGRAL_DRIVE_MIN,
+    HEATED_BED_PID_PGAIN, HEATED_BED_PID_IGAIN,
+    HEATED_BED_PID_DGAIN, HEATED_BED_PID_MAX
 };
 
 TemperatureController* tempController[NUM_TEMPERATURE_LOOPS] = {
