@@ -79,7 +79,7 @@ Status: `OPEN` = frei; `WAITING` = frei, aber Abhängigkeit prüfen/abwarten; `I
 
 ## CU-008 – G4: Wartezeitbereich und Überlaufsemantik
 
-- [ ] **WAITING** | Worker: — | Branch: — | Übernommen (UTC): — | Basis: — | PR/Commit: — | Prüfung/Blocker: GCodeMotion.cpp nach CU-001/CU-002 freigeben; mit 0032 abstimmen.
+- [ ] **IN_PROGRESS** | Worker: CU008-20261207-dwell | Branch: `cleanup/CU-008-dwell-domain` | Übernommen (UTC): 2026-12-07 12:14 | Basis: `1d5d697434df61a853224be2af3997c32dc0ff4b` | PR/Commit: — | Prüfung/Blocker: Owner ausdrücklich freigegeben: CU-008 jetzt bearbeiten und nach CU-002 erneut abgleichen. Nur G4-/dwell-Hunks und eigener Replay; M84/CU-002 #205 unverändert lassen. Vor Übergabe bzw. Integration CU-002-Endstand erneut prüfen; 0032 allein integriert.
 - **Priorität:** hoch; klein bis mittel.
 - **Fund:** `GCodeMotion.cpp::dwell` übernimmt signed P in uint32_t und berechnet S mit `uint32_t(com->S) * 1000UL`. `dwellMilliseconds` verwendet `(uint32_t)(deadline-now) < 2000000000`; dieser Vergleich hat eine engere gültige Zeitdomäne als der gespeicherte uint32_t. Der interne Ausgabeskript-Aufruf nutzt dieselbe Wartefunktion mit 100 ms.
 - **Auftrag:** tatsächliche Grenzfallfehler reproduzieren; eindeutigen gültigen Wartezeitbereich herleiten, P/S vor Verengung bzw. Multiplikation prüfen, mit der M84/M3121-Zeitkonvertierung aus CU-002 abstimmen. Einfache wrap-sichere Wartebedingung wählen. S-vor-P-Priorität, gültige Wartezeiten, Motion-Drain, periodische Dienste und Notfallabbruch erhalten. Zero-/Deadline-Grenzfall bewusst prüfen; keine unautorisierte neue Zeitsperre oder Änderung des internen Skripts.
