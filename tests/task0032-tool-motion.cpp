@@ -232,7 +232,6 @@ namespace Drv8711 {
     uint8_t microstepMode(uint8_t a){assert(a<5);return modes[a];}
     void setMicrostepMode(uint8_t a,uint8_t value){assert(a<5 && a!=Z_AXIS && driveDisabled && exclusionDepth && completedDrain && interruptsEnabled);modes[a]=value;++driverWrites;}
 }
-unsigned short drv8711ModeValue_2_MicroSteps(uint8_t mode){assert(mode<=8);return uint16_t(1U<<mode);}
 void invalidateBedMeshForReload(){assert(driveDisabled && exclusionDepth && interruptsEnabled);++workingMeshInvalidations;}
 #include "persist-owner.inc"
 bool invalidateMeshes(){

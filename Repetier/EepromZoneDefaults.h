@@ -4,6 +4,7 @@
 #pragma once
 #include "EepromZoneCodec.h"
 #include "DisplayModes.h"
+#include "Drv8711Current.h"
 #include <math.h>
 #include <stddef.h>
 
@@ -55,9 +56,6 @@ class FactoryDefaults {
     }
     float scanLift_;
     uint8_t scanIndex_;
-    static constexpr uint8_t mode(unsigned microsteps) {
-        return microsteps>1?uint8_t(1+mode(microsteps>>1)):0;
-    }
 public:
     FactoryDefaults(float scanLift,uint8_t scanIndex) : scanLift_(scanLift),scanIndex_(scanIndex) {}
     bool operator()(uint8_t id,uint8_t* data,uint8_t n) const {
@@ -71,8 +69,8 @@ public:
             w.f32(Field::F_X_LENGTH,X_MAX_LENGTH_PRINT);
             w.f32(Field::F_Y_LENGTH,Y_MAX_LENGTH);
             w.f32(Field::F_Z_LENGTH,Z_MAX_LENGTH);
-            w.u8(Field::F_RF_MICRO_STEPS_X,mode(RF_MICRO_STEPS_XY));
-            w.u8(Field::F_RF_MICRO_STEPS_Y,mode(RF_MICRO_STEPS_XY));
+            w.u8(Field::F_RF_MICRO_STEPS_X,Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_XY));
+            w.u8(Field::F_RF_MICRO_STEPS_Y,Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_XY));
             w.u8(Field::ReservedGeometry,0);
             w.u16(Field::ReservedZJogSteps,0);
             break;
@@ -101,8 +99,10 @@ public:
         EEPROM_FACTORY_RECORD(Acceleration,EEPROM_FACTORY_Acceleration)
 #undef EEPROM_FACTORY_Acceleration
         case MotorCurrent: {
-            const uint8_t current[5]=MOTOR_CURRENT_NORMAL;
-            w.bytes(Field::F_RF_MOTOR_CURRENT,current,5);break;
+            uint8_t current[Drv8711::channelCount];
+            for (uint8_t axis = 0; axis < Drv8711::channelCount; ++axis)
+                current[axis] = Drv8711::factoryCurrent(axis);
+            w.bytes(Field::F_RF_MOTOR_CURRENT,current,sizeof(current));break;
         }
 #define EEPROM_FACTORY_Extruder0Motion(X) \
             X(F_E0_STEPS_PER_MM,EXT0_STEPS_PER_MM) \
@@ -112,7 +112,7 @@ public:
             X(F_E0_ADVANCE_L,EXT0_ADVANCE_L) \
             X(F_E0_X_OFFSET,EXT0_X_OFFSET_MM) \
             X(F_E0_Y_OFFSET,EXT0_Y_OFFSET_MM) \
-            X(F_RF_MICRO_STEPS_E0,mode(RF_MICRO_STEPS_E))
+            X(F_RF_MICRO_STEPS_E0,Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_E))
         EEPROM_FACTORY_RECORD(Extruder0Motion,EEPROM_FACTORY_Extruder0Motion)
 #undef EEPROM_FACTORY_Extruder0Motion
 #if NUM_EXTRUDER > 1
@@ -124,7 +124,7 @@ public:
             X(F_E1_ADVANCE_L,EXT1_ADVANCE_L) \
             X(F_E1_X_OFFSET,EXT1_X_OFFSET_MM) \
             X(F_E1_Y_OFFSET,EXT1_Y_OFFSET_MM) \
-            X(F_RF_MICRO_STEPS_E1,mode(RF_MICRO_STEPS_E))
+            X(F_RF_MICRO_STEPS_E1,Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_E))
         EEPROM_FACTORY_RECORD(Extruder1Motion,EEPROM_FACTORY_Extruder1Motion)
 #undef EEPROM_FACTORY_Extruder1Motion
 #else
@@ -136,7 +136,7 @@ public:
             X(F_E1_ADVANCE_L,0) \
             X(F_E1_X_OFFSET,0) \
             X(F_E1_Y_OFFSET,0) \
-            X(F_RF_MICRO_STEPS_E1,mode(RF_MICRO_STEPS_E))
+            X(F_RF_MICRO_STEPS_E1,Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_E))
         EEPROM_FACTORY_RECORD(Extruder1Motion,EEPROM_FACTORY_Extruder1Motion)
 #undef EEPROM_FACTORY_Extruder1Motion
 #endif
