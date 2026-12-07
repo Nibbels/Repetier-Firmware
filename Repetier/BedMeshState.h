@@ -108,7 +108,7 @@ private:
     bool referenceFits(int32_t fine, int32_t& steps) const;
     bool saveProfileOffset(const BedMeshProfile::Offset& offset, int16_t sense);
     void abandonProfile();
-    void publishProfile(const BedMeshProfile::Verified& profile, int16_t sense);
+    bool publishProfile(const BedMeshProfile::Verified& profile, int16_t sense);
     BedMeshProfile::Header currentHeader() const;
     bool invalidateStoredMarkers(void (*progress)());
     float coordinateSteps(uint8_t axis, uint8_t index, float stepsPerMm) const;

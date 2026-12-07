@@ -130,6 +130,10 @@ void StartLine::run(GCode& command) {
     if (active() || isAnyScanRunning() ||
         (!Printer::printJob.isPrinting() && !Printer::printJob.isIdle()))
         return;
+    if (!bedCalibrationReady()) {
+        Com::printFLN(PSTR("M3912: select Off or scan bed"));
+        return;
+    }
     if (!Printer::areAxisHomed() || !Printer::zMotion.compensationEnabled()) {
         Com::printFLN(PSTR("M3912: home axes first"));
         return;

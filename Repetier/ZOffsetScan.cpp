@@ -202,9 +202,8 @@ static __attribute__((noinline, noclone)) ScanPointSpread::Neighborhood scanNeig
 void ZOffsetScan::positionProbe() {
     auto& point = settings_.point;
     const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
-    // A saved mesh has no real-vs-copied edge provenance bit. The
-    // helper excludes both outer headers, even if the current travel
-    // length differs from the saved one; respect current HBS margins.
+    // Format 10 contains only measured supports, including outer ones.
+    // The mechanical travel margins still constrain the chosen location.
     const auto x = scanNeighborhood(X_AXIS, spread.x, point.x);
     const auto y = scanNeighborhood(Y_AXIS, spread.y, point.y);
     if (!x.valid || !y.valid) {
@@ -291,8 +290,9 @@ void ZOffsetScan::measureSurface() {
     const long measuredZ = Calibration::scanProbe.measuredZ();
     if (measuredZ < probeZSteps_)
         probeZSteps_ = measuredZ;
-    // Capture the correction at the measured XY before homing moves away.
-    probeZSteps_ = long(float(probeZSteps_ - getZMeshDepth_CurrentXY()) * settings_.learningRate);
+    // Recover the measured absolute reference at the sampled XY.
+    // The local relative shape is independent of the current reference.
+    probeZSteps_ += bedMeshHighestZSteps() - getZMeshDepth_CurrentXY();
     phase_ = Phase::RetreatForFinish;
 }
 
@@ -303,7 +303,8 @@ void ZOffsetScan::commitMeshCorrection() {
     }
     const auto& settings = Calibration::probeSettings();
     const long maximumHeight = long(Printer::stepsPerMm(Z_AXIS) * settings.startLiftMm) + settings.fastApproachSteps;
-    const auto result = BedMesh::applyZOffset(probeZSteps_, maximumHeight);
+    const auto result = BedMesh::applyZOffset(probeZSteps_,
+        uint8_t(settings_.learningRate * 100.0f + 0.5f), maximumHeight);
 
     // fail if overflow occurred
     if (result.overflow) {
@@ -323,7 +324,7 @@ void ZOffsetScan::commitMeshCorrection() {
     if (result.aboveZero) {
         Com::printFLN(PSTR("Warning: clean nozzle and check Z screw"));
     }
-    const bool saved = !probeZSteps_ || BedMesh::saveScannedGrid();
+    const bool saved = !result.writeFailed;
     if (Printer::printJob.emergencyLocked())
         return;
     if (!saved) {
@@ -331,7 +332,7 @@ void ZOffsetScan::commitMeshCorrection() {
         discard();
         return;
     }
-    Com::printFLN(PSTR("Z correction [mm]: "), probeZSteps_ * Printer::mmPerStep(Z_AXIS), 4);
+    Com::printFLN(PSTR("Z correction [mm]: "), result.deltaSteps * Printer::mmPerStep(Z_AXIS), 4);
     discard();
     Printer::enableCMPnow();
     ZScrewAdjustment::calculate();
@@ -415,8 +416,7 @@ static __attribute__((noinline)) bool validIndex(float value) {
     return raw < MotionNumericDomain::bits(256.0f) || raw == MotionNumericDomain::bits(-0.0f);
 }
 
-// A zero byte selects a clock-derived index. Keep extrapolated
-// boundary cells outside the selected range on both axes.
+// A zero byte selects a clock-derived measured support index.
 static __attribute__((noinline)) uint8_t selectIndex(float value, uint8_t sample, uint8_t first, uint8_t end) {
     uint8_t index = static_cast<uint8_t>(value);
     if (index == 0) index = ScanPointSpread::inRange(sample, first, end);
@@ -445,9 +445,9 @@ void configureZOffsetScan(GCode* pCommand) {
             auto settings = zOffsetScan.settings();
             const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
             if (hasX)
-                settings.point.x = selectIndex(pCommand->X, spread.x, heatBedScanXStartMm == 0 ? 1 : 2, BedMesh::maxIndex(X_AXIS));
+                settings.point.x = selectIndex(pCommand->X, spread.x, 1, BedMesh::maxIndex(X_AXIS) + 1);
             if (hasY)
-                settings.point.y = selectIndex(pCommand->Y, spread.y, heatBedScanYStartMm == 0 ? 1 : 2, BedMesh::maxIndex(Y_AXIS));
+                settings.point.y = selectIndex(pCommand->Y, spread.y, 1, BedMesh::maxIndex(Y_AXIS) + 1);
 
             if (pCommand->hasS()) {
                 if (invalidRate)

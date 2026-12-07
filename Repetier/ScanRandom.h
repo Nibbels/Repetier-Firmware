@@ -51,10 +51,9 @@ inline int16_t safeUpperMm(float length, int16_t margin) {
     return int16_t(upper);
 }
 
-// Mesh headers are the authoritative coordinates, not the current default
-// stride. Caller excludes potentially copied boundary headers and supplies
-// the current mechanically permissible interval. Do not select a point if
-// no valid measured interior exists. All distances below are in integer mm.
+// Format-10 mesh headers are actual measured coordinates, not copied
+// boundaries or the current default stride. The caller supplies the current
+// mechanically permissible interval. Distances are integer mm.
 struct Neighborhood {
     uint8_t anchor;
     int16_t position;
@@ -74,10 +73,7 @@ Neighborhood nearSupport(uint8_t sample, uint8_t requested, uint8_t last,
         if (mm < 0 || (i > 1 && mm <= previous))
             return {0, 0, false};
         previous = mm;
-        // Prepared meshes always have outer boundary headers. The
-        // persisted format cannot tell whether those were measured or
-        // copied, even if the configured axis length has since changed.
-        if (i > 1 && i < last && mm >= safeMin && mm <= safeMax) {
+        if (mm >= safeMin && mm <= safeMax) {
             if (!first) first = uint8_t(i);
             end = uint8_t(i);
         }
