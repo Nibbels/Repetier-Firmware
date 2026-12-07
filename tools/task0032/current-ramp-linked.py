@@ -6,6 +6,7 @@ entry/exit pair is reported, not silently counted as a valid motion plan.
 No concurrent peripheral timing or global release claim.
 """
 import argparse
+import printline_layout as pl
 import importlib.util
 import itertools
 import json
@@ -275,12 +276,14 @@ def main():
         result["candidate_sha"],result["metadata"]=el.sl.evidence(args.evidence,archive)
         for board in el.sl.lt.BOARDS:
             img=mod.Image(archive,board)
-            assert img.sizes["PrintLine::direct"]==69
             assert img.sizes["StepExecutor::stepClocks"]==22
             if "GuardedRamp" not in result["metadata"][board]["layout"]:
+                assert img.sizes["PrintLine::direct"]==pl.SLOT_SIZE
                 result["boards"][board]=unified_energy_components(img,mod)
                 args.out.write_text(json.dumps(result,indent=2)+"\n")
                 continue
+            # Retained historical guarded-ramp reference, not the current executor.
+            assert img.sizes["PrintLine::direct"]==69
             planner=img.find("MotionPlanner::prepareStepProfile(PrintLine&)")
             quantizer=img.symbols["MotionNumericDomain::quantizedProfileRate(float, float, unsigned int)"]
             rows=[]

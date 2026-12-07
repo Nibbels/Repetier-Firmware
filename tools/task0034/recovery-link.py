@@ -297,12 +297,14 @@ def proven_parser_tables(instructions):
             assert by_addr.get(end+4) and by_addr[end+4][4]==ins[4]
             address=int.from_bytes(operand[1],"little")
             data=(end-2,tail[1][:2],".word","",ins[4])
-            if tail[2] in ("call","jmp") and tail[1][2:]==bytes.fromhex("8091"):
-                # RF1000 #2106: final word 0x94bf (apparent CALL).
-                # RF2000v2 #2200: final word 0x940c (apparent JMP).
-                # Both consume the first word of a real LDS r24. Require
-                # independent executable entry, SRAM operand and zero test.
-                assert 0x200<=address<0x2200,tail
+            if tail[2]=="call" or (tail[2]=="jmp" and tail[1][2:]==bytes.fromhex("8091")):
+                # RF1000 #2106, RF2000v2 #2200 (Mesh) and #887 (Q18): the
+                # last word may decode as CALL (0x94bf) or JMP (0x940c/0x945d),
+                # consuming the first word of the real LDS r24. The status path
+                # jumps directly to this boundary, independently of the
+                # switch destinations. Require the encoded entry, SRAM
+                # operand and following zero test, not just a comment.
+                assert tail[1][2:]==bytes.fromhex("8091") and 0x200<=address<0x2200,tail
                 assert by_addr[end+4][1]==bytes.fromhex("8823"),by_addr[end+4]
                 entry_branches=[]
                 for x in instructions:
