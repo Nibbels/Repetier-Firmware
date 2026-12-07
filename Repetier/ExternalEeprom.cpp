@@ -27,7 +27,7 @@ constexpr uint32_t writeReadyTimeoutMs = 10;
 constexpr uint8_t transactionTimeoutMs = 12;
 
 bool validRange(unsigned int address, uint8_t length) {
-    return length && length <= pageSize && address <= capacity - length;
+    return length && length <= pageSize && address <= uint32_t(capacity) - length;
 }
 
 // Retry only an address NACK followed by a completed STOP. Never replay

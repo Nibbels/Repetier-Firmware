@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstring>
 #include "TwiTransfer.h"
+#include "ExternalEeprom.h"
 #include "GCode.h"
 #include "BedCompensation.h"
 #include "BedMesh.h"
