@@ -98,6 +98,7 @@ HOST = r'''
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <initializer_list>
 #include "variants.inc"
 
 static uint32_t bits(float x) {
