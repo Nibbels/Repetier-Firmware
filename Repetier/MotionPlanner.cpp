@@ -104,18 +104,16 @@ bool MotionPlanner::prepareAcceleration(PrintLine& move, uint16_t xyAcceleration
             primaryAcceleration = allowance <= UINT32_MAX
                 ? uint32_t(allowance) / axisSteps : allowance / axisSteps;
     }
-    uint32_t scaled;
-    if (!scaledAcceleration(primaryAcceleration, scaled))
+    if (!primaryAccelerationFits(primaryAcceleration))
         return false;
     move.lookahead.accelerationPrim = primaryAcceleration;
-    move.stepProfile.fAcceleration = scaled;
     return true;
 }
 
 __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries, bool ordinaryHost,
                                                                uint16_t xyAccelerationLimit, const float* requestedESteps) {
     using namespace MotionNumericDomain;
-    static_assert(F_CPU == 16000000UL, "requalify ComputeV operand scaling");
+    static_assert(F_CPU == 16000000UL, "requalify motion timing at a different CPU frequency");
     if (xyAccelerationLimit && ordinaryHost)
         return false;
     if (move.stepsRemaining <= 0 || !positive(feedrate) || !positive(move.lookahead.distance))

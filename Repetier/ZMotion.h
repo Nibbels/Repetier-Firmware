@@ -88,7 +88,7 @@ public:
         return correctionTarget_ == 0 && appliedCorrection_ == 0;
     }
 
-    static INLINE bool minSwitchHit() { return READ(Z_MIN_PIN) == LOW; }
+    static INLINE bool minSwitchHit() { return Gpio::Pin<Z_MIN_PIN>::read() == LOW; }
     bool maxEndstopHit() const {
 #if MOTHERBOARD == DEVICE_TYPE_RF1000
         InterruptProtectedBlock lock;
@@ -125,7 +125,7 @@ public:
         return physicalClock_.retryAt(pending ? uint16_t(TCNT1) : phase, pending, minimumTicks);
     }
 #endif
-    static INLINE void finishPulse() { WRITE(Z_STEP_PIN, LOW); }
+    static INLINE void finishPulse() { Gpio::Pin<Z_STEP_PIN>::low(); }
 
     // Timer1 owns path steps. A false result terminates this axis of the segment.
     bool stepPath(Path path, int8_t direction
@@ -142,16 +142,16 @@ public:
     void setScanInProgress(bool active) { scanInProgress_ = active; }
 
 private:
-    static INLINE bool directionIsPositive() { return (READ(Z_DIR_PIN) != 0) ^ INVERT_Z_DIR; }
+    static INLINE bool directionIsPositive() { return (Gpio::Pin<Z_DIR_PIN>::read() != 0) ^ INVERT_Z_DIR; }
     static INLINE void setDirection(bool positive) {
-        WRITE(Z_DIR_PIN, positive != INVERT_Z_DIR);
+        Gpio::Pin<Z_DIR_PIN>::write(positive != INVERT_Z_DIR);
     }
 
     enum class Step : uint8_t { Pulse, Suppressed, Stop };
 
     INLINE bool atUpperEndstop() const {
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-        return READ(Z_MAX_PIN) == LOW;
+        return Gpio::Pin<Z_MAX_PIN>::read() == LOW;
 #else
         return atSoftwareMaximum();
 #endif
@@ -175,7 +175,7 @@ private:
             __builtin_avr_delay_cycles(2);
 #endif
         }
-        WRITE(Z_STEP_PIN, HIGH);
+        Gpio::Pin<Z_STEP_PIN>::high();
         motorSteps_ += direction;
 #ifdef __AVR__
         const uint16_t phase = TCNT1;

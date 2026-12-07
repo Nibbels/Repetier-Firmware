@@ -29,8 +29,14 @@ extern bool fault;
 namespace Printer { inline bool isAnyTempsensorDefect() { return fault; } }
 void writePin(int pin, bool level);
 void setOutput(int pin);
-#define SET_OUTPUT(pin) setOutput(pin)
-#define WRITE(pin, level) writePin(pin, level)
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { writePin(Number,value); }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static void setOutput() { ::setOutput(Number); }
+};
+}
 """
 
 HARNESS = r"""

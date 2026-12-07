@@ -237,6 +237,53 @@ int main(){
     c.T=0;
     c.P=address(Field::F_E0_PID_MAX);c.S=83;c.s=false;rejected(c);
     assert(!settingsFaultLatched);
+    // Seed a genuine CRC-valid legacy System record without using the
+    // now-restricted public write path. The report presents the bounded
+    // persisted preference, with no EEPROM mutation or unrelated clamp.
+    {
+        struct OldSystem {
+            bool operator()(uint8_t id,uint8_t* d,uint8_t n) {
+                assert(id==System && n==8);
+                BlockEncoder e(id,d,n);
+                e.u32(Field::F_MAX_INACTIVE_TIME,9000000UL);
+                e.u32(Field::F_STEPPER_INACTIVE_TIME,10080000UL);
+                return e.complete();
+            }
+        } old;
+        ReadyByteIO<Device> io(dev);
+        Storage<ReadyByteIO<Device>> raw(io,configuredProfile());
+        SessionGuard guard(busy);
+        assert(guard.entered() && raw.commit(blockBit(System),old));
+    }
+    const auto legacyImage=dev.bytes;
+    const unsigned legacyWrites=dev.programs;
+    assert(session().restore(defaults,state)==Result::Ok && dev.bytes==legacyImage);
+    assert(dev.programs==legacyWrites);
+    output.clear();
+    EEPROM::writeSettings();
+    assert(output.find("EPR:2 2727 3600000 Stepper idle timeout [ms 0=off]\r\n")!=std::string::npos);
+    assert(output.find("EPR:2 2723 9000000 Idle timeout [ms 0=off]\r\n")!=std::string::npos);
+    assert(output.find("EPR:2 2727 10080000 ")==std::string::npos);
+    assert(dev.bytes==legacyImage && dev.programs==legacyWrites);
+    GCode timeout;
+    timeout.P=0x0AA7;timeout.T=2;
+    for(int32_t invalid : {INT32_MIN,-1,3600001,10080000,INT32_MAX}) {
+        timeout.S=invalid;
+        const unsigned reads=dev.reads;
+        rejected(timeout);
+        assert(dev.reads==reads);
+    }
+    const unsigned timeoutApplies=applies;
+    for(int32_t valid : {0,1,3600000}) {
+        timeout.S=valid;
+        EEPROM::update(&timeout);assert(lastOk);
+        assert(session().read(System,data,length(System),alerts)==Result::Ok);
+        BlockDecoder d(System,data,length(System));
+        assert(d.u32(Field::F_MAX_INACTIVE_TIME)==9000000UL);
+        assert(d.u32(Field::F_STEPPER_INACTIVE_TIME)==uint32_t(valid));
+    }
+    assert(applies==timeoutApplies+3 && !settingsFaultLatched);
+    puts("M205/M206 actual wrapper: bounded legacy timeout and strict new millisecond values PASS");
     printf("M206 standard wrapper: %u unknown/wrong-type address cases, idle/hot/terminal/read-only admission PASS\n",denied);
 }
 '''

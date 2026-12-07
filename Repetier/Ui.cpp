@@ -236,31 +236,31 @@ UIDisplay::UIDisplay() = default;
 // Z-direction/step. Each extended-port RMW needs exclusion from Timer1.
 // Keep the 320 us delay, strobe pulse and all other writes outside the lock.
 // Pin arguments are compile-time constants: unshared paths remain direct.
-#define LCD_WRITE(pin, value) \
-    do { \
-        if ((pin) == UI_DISPLAY_RS_PIN || (pin) == UI_DISPLAY_D5_PIN || \
-            (pin) == UI_DISPLAY_ENABLE_PIN || (MOTHERBOARD == DEVICE_TYPE_RF1000 && \
-            ((pin) == UI_DISPLAY_D6_PIN || (pin) == UI_DISPLAY_D7_PIN))) { \
-            InterruptProtectedBlock lock; \
-            WRITE(pin, value); \
-        } else { \
-            WRITE(pin, value); \
-        } \
-    } while (0)
+template<int PinNumber>
+static inline __attribute__((always_inline)) void lcdWrite(bool value) {
+    if (PinNumber == UI_DISPLAY_RS_PIN || PinNumber == UI_DISPLAY_D5_PIN ||
+        PinNumber == UI_DISPLAY_ENABLE_PIN || (MOTHERBOARD == DEVICE_TYPE_RF1000 &&
+        (PinNumber == UI_DISPLAY_D6_PIN || PinNumber == UI_DISPLAY_D7_PIN))) {
+        InterruptProtectedBlock lock;
+        Gpio::Pin<PinNumber>::write(value);
+    } else {
+        Gpio::Pin<PinNumber>::write(value);
+    }
+}
 
 void lcdWriteNibble(uint8_t value) {
-    LCD_WRITE(UI_DISPLAY_D4_PIN, value & 1);
-    LCD_WRITE(UI_DISPLAY_D5_PIN, value & 2);
-    LCD_WRITE(UI_DISPLAY_D6_PIN, value & 4);
-    LCD_WRITE(UI_DISPLAY_D7_PIN, value & 8);
-    LCD_WRITE(UI_DISPLAY_ENABLE_PIN, HIGH); // enable pulse must be >450ns
+    lcdWrite<UI_DISPLAY_D4_PIN>(value & 1);
+    lcdWrite<UI_DISPLAY_D5_PIN>(value & 2);
+    lcdWrite<UI_DISPLAY_D6_PIN>(value & 4);
+    lcdWrite<UI_DISPLAY_D7_PIN>(value & 8);
+    lcdWrite<UI_DISPLAY_ENABLE_PIN>(HIGH); // enable pulse must be >450ns
     __asm__("nop\n\t"
             "nop\n\t"
             "nop\n\t"
             "nop\n\t"
             "nop\n\t"
             "nop\n\t");
-    LCD_WRITE(UI_DISPLAY_ENABLE_PIN, LOW);
+    lcdWrite<UI_DISPLAY_ENABLE_PIN>(LOW);
     __asm__("nop\n\t"
             "nop\n\t"
             "nop\n\t"
@@ -273,7 +273,7 @@ void lcdWriteNibble(uint8_t value) {
 void lcdWriteByte(uint8_t c, uint8_t rs) {
     HAL::delayMicroseconds(320); // The LCD R/W line is tied low.
 
-    LCD_WRITE(UI_DISPLAY_RS_PIN, rs);
+    lcdWrite<UI_DISPLAY_RS_PIN>(rs);
     lcdWriteNibble(c >> 4);
     lcdWriteNibble(c & 0x0f);
 } // lcdWriteByte
@@ -307,15 +307,15 @@ void UIDisplay::loadNormalCharacters() {
 // The same setup sequence serves power-up and runtime recovery. At runtime
 // the two long waits return to the foreground pump with the display suspended.
 static __attribute__((noinline)) void lcdStartController() {
-    SET_OUTPUT(UI_DISPLAY_D4_PIN);
-    SET_OUTPUT(UI_DISPLAY_D5_PIN);
-    SET_OUTPUT(UI_DISPLAY_D6_PIN);
-    SET_OUTPUT(UI_DISPLAY_D7_PIN);
-    SET_OUTPUT(UI_DISPLAY_RS_PIN);
-    SET_OUTPUT(UI_DISPLAY_ENABLE_PIN);
-    LCD_WRITE(UI_DISPLAY_RS_PIN, LOW);
-    LCD_WRITE(UI_DISPLAY_ENABLE_PIN, LOW);
-    LCD_WRITE(UI_DISPLAY_RS_PIN, LOW);
+    Gpio::Pin<UI_DISPLAY_D4_PIN>::setOutput();
+    Gpio::Pin<UI_DISPLAY_D5_PIN>::setOutput();
+    Gpio::Pin<UI_DISPLAY_D6_PIN>::setOutput();
+    Gpio::Pin<UI_DISPLAY_D7_PIN>::setOutput();
+    Gpio::Pin<UI_DISPLAY_RS_PIN>::setOutput();
+    Gpio::Pin<UI_DISPLAY_ENABLE_PIN>::setOutput();
+    lcdWrite<UI_DISPLAY_RS_PIN>(LOW);
+    lcdWrite<UI_DISPLAY_ENABLE_PIN>(LOW);
+    lcdWrite<UI_DISPLAY_RS_PIN>(LOW);
     HAL::delayMicroseconds(10);
     lcdWriteNibble(0x03);
 }
@@ -337,12 +337,12 @@ static void lcdFinishController() {
 void UIDisplay::initializeLCD(bool normal) {
     if (resetPhase_ != 0)
         return;
-    SET_INPUT(UI_DISPLAY_D4_PIN);
-    SET_INPUT(UI_DISPLAY_D5_PIN);
-    SET_INPUT(UI_DISPLAY_D6_PIN);
-    SET_INPUT(UI_DISPLAY_D7_PIN);
-    SET_INPUT(UI_DISPLAY_RS_PIN);
-    SET_INPUT(UI_DISPLAY_ENABLE_PIN);
+    Gpio::Pin<UI_DISPLAY_D4_PIN>::setInput();
+    Gpio::Pin<UI_DISPLAY_D5_PIN>::setInput();
+    Gpio::Pin<UI_DISPLAY_D6_PIN>::setInput();
+    Gpio::Pin<UI_DISPLAY_D7_PIN>::setInput();
+    Gpio::Pin<UI_DISPLAY_RS_PIN>::setInput();
+    Gpio::Pin<UI_DISPLAY_ENABLE_PIN>::setInput();
     if (normal) {
         resetPhase_ = 1;
         resetStartedAt_ = HAL::timeInMilliseconds();
@@ -382,8 +382,6 @@ void UIDisplay::serviceLcdReset() {
     ++resetPhase_;
 } // serviceLcdReset
 
-#undef LCD_WRITE
-
 // ----------- end direct LCD driver
 
 // Deliberate printer reset notices still poll emergency input while waiting.
@@ -410,19 +408,25 @@ void UIDisplay::printRow(uint8_t r, const char* txt) {
     }
 } // printRow
 
-void UIDisplay::ui_init_keys() {
-    UI_KEYS_INIT_BUTTON_LOW(ENABLE_KEY_1); // push button, connects gnd to pin
-    UI_KEYS_INIT_BUTTON_LOW(ENABLE_KEY_2); // push button, connects gnd to pin
-    UI_KEYS_INIT_BUTTON_LOW(ENABLE_KEY_3); // push button, connects gnd to pin
-    UI_KEYS_INIT_BUTTON_LOW(ENABLE_KEY_4); // push button, connects gnd to pin
-    UI_KEYS_INIT_BUTTON_LOW(ENABLE_KEY_5); // push button, connects gnd to pin
+template<int PinNumber>
+static inline __attribute__((always_inline)) void initButtonLow() {
+    Gpio::Pin<PinNumber>::setInput();
+    Gpio::Pin<PinNumber>::high();
+}
 
-    UI_KEYS_INIT_BUTTON_LOW(ENABLE_KEY_E1); // PINJ.2, 80, X12.1 - push button, connects gnd to pin
-    UI_KEYS_INIT_BUTTON_LOW(ENABLE_KEY_E2); // PINJ.4, 81, X12.2 - push button, connects gnd to pin
-    UI_KEYS_INIT_BUTTON_LOW(ENABLE_KEY_E3); // PINJ.5, 82, X12.3 - push button, connects gnd to pin
-    UI_KEYS_INIT_BUTTON_LOW(ENABLE_KEY_E4); // PINJ.6, 83, X12.4 - push button, connects gnd to pin
-    UI_KEYS_INIT_BUTTON_LOW(ENABLE_KEY_E5); // PINH.7, 85, X12.6 - push button, connects gnd to pin
-    UI_KEYS_INIT_BUTTON_LOW(ENABLE_KEY_E6); // PINH.2, 86, X12.7 - push button, connects gnd to pin
+void UIDisplay::ui_init_keys() {
+    initButtonLow<ENABLE_KEY_1>(); // push button, connects gnd to pin
+    initButtonLow<ENABLE_KEY_2>(); // push button, connects gnd to pin
+    initButtonLow<ENABLE_KEY_3>(); // push button, connects gnd to pin
+    initButtonLow<ENABLE_KEY_4>(); // push button, connects gnd to pin
+    initButtonLow<ENABLE_KEY_5>(); // push button, connects gnd to pin
+
+    initButtonLow<ENABLE_KEY_E1>(); // PINJ.2, 80, X12.1 - push button, connects gnd to pin
+    initButtonLow<ENABLE_KEY_E2>(); // PINJ.4, 81, X12.2 - push button, connects gnd to pin
+    initButtonLow<ENABLE_KEY_E3>(); // PINJ.5, 82, X12.3 - push button, connects gnd to pin
+    initButtonLow<ENABLE_KEY_E4>(); // PINJ.6, 83, X12.4 - push button, connects gnd to pin
+    initButtonLow<ENABLE_KEY_E5>(); // PINH.7, 85, X12.6 - push button, connects gnd to pin
+    initButtonLow<ENABLE_KEY_E6>(); // PINH.2, 86, X12.7 - push button, connects gnd to pin
 } // ui_init_keys
 
 int16_t UIDisplay::ui_check_keys() const {
@@ -430,22 +434,19 @@ int16_t UIDisplay::ui_check_keys() const {
     // Keep the normal menu priority. In maintenance two directional contacts
     // are neutral until released; Play, Pause and the E keys keep priority.
     uint8_t pressed = 0;
-#define PANEL_AXIS_KEY(pin, code) \
-    if (READ(pin) == 0) { ++pressed; action = code; }
-    PANEL_AXIS_KEY(ENABLE_KEY_1, UI_ACTION_OK);       // push button, connects gnd to pin
-    PANEL_AXIS_KEY(ENABLE_KEY_2, UI_ACTION_NEXT);     // push button, connects gnd to pin
-    PANEL_AXIS_KEY(ENABLE_KEY_5, UI_ACTION_PREVIOUS); // push button, connects gnd to pin
-    PANEL_AXIS_KEY(ENABLE_KEY_4, UI_ACTION_BACK);     // push button, connects gnd to pin
-    PANEL_AXIS_KEY(ENABLE_KEY_3, UI_ACTION_RIGHT);    // push button, connects gnd to pin
+    if (!Gpio::Pin<ENABLE_KEY_1>::read()) { ++pressed; action = UI_ACTION_OK; }       // push button, connects gnd to pin
+    if (!Gpio::Pin<ENABLE_KEY_2>::read()) { ++pressed; action = UI_ACTION_NEXT; }     // push button, connects gnd to pin
+    if (!Gpio::Pin<ENABLE_KEY_5>::read()) { ++pressed; action = UI_ACTION_PREVIOUS; } // push button, connects gnd to pin
+    if (!Gpio::Pin<ENABLE_KEY_4>::read()) { ++pressed; action = UI_ACTION_BACK; }     // push button, connects gnd to pin
+    if (!Gpio::Pin<ENABLE_KEY_3>::read()) { ++pressed; action = UI_ACTION_RIGHT; }    // push button, connects gnd to pin
 
-    PANEL_AXIS_KEY(ENABLE_KEY_E1, UI_ACTION_RF_HEAT_BED_UP);      // PINJ.2, 80, X12.1 - push button, connects gnd to pin
-    PANEL_AXIS_KEY(ENABLE_KEY_E2, UI_ACTION_RF_HEAT_BED_DOWN);    // PINJ.4, 81, X12.2 - push button, connects gnd to pin
-#undef PANEL_AXIS_KEY
+    if (!Gpio::Pin<ENABLE_KEY_E1>::read()) { ++pressed; action = UI_ACTION_RF_HEAT_BED_UP; }      // PINJ.2, 80, X12.1 - push button, connects gnd to pin
+    if (!Gpio::Pin<ENABLE_KEY_E2>::read()) { ++pressed; action = UI_ACTION_RF_HEAT_BED_DOWN; }    // PINJ.4, 81, X12.2 - push button, connects gnd to pin
     if (pressed > 1 && maintenanceOpen()) action = UI_ACTION_DUMMY;
-    UI_KEYS_BUTTON_LOW(ENABLE_KEY_E3, UI_ACTION_RF_EXTRUDER_RETRACT); // PINJ.5, 82, X12.3 - push button, connects gnd to pin
-    UI_KEYS_BUTTON_LOW(ENABLE_KEY_E4, UI_ACTION_RF_EXTRUDER_OUTPUT);  // PINJ.6, 83, X12.4 - push button, connects gnd to pin
-    UI_KEYS_BUTTON_LOW(ENABLE_KEY_E5, UI_ACTION_RF_CONTINUE);         // PINH.7, 85, X12.6 - push button, connects gnd to pin
-    UI_KEYS_BUTTON_LOW(ENABLE_KEY_E6, UI_ACTION_RF_PAUSE);            // PINH.2, 86, X12.7 - push button, connects gnd to pin
+    if (!Gpio::Pin<ENABLE_KEY_E3>::read()) action = UI_ACTION_RF_EXTRUDER_RETRACT; // PINJ.5, 82, X12.3 - push button, connects gnd to pin
+    if (!Gpio::Pin<ENABLE_KEY_E4>::read()) action = UI_ACTION_RF_EXTRUDER_OUTPUT;  // PINJ.6, 83, X12.4 - push button, connects gnd to pin
+    if (!Gpio::Pin<ENABLE_KEY_E5>::read()) action = UI_ACTION_RF_CONTINUE;         // PINH.7, 85, X12.6 - push button, connects gnd to pin
+    if (!Gpio::Pin<ENABLE_KEY_E6>::read()) action = UI_ACTION_RF_PAUSE;            // PINH.2, 86, X12.7 - push button, connects gnd to pin
     return action;
 } // ui_check_keys
 
@@ -1086,7 +1087,7 @@ static bool isPanelExtrusionKey(int action) {
 // Actions are events from user input. Depending on the current state, each
 // action can behave differently. Other actions do always the same like home, disable extruder etc.
 void UIDisplay::executeAction(int action) {
-    if(Printer::printJob.emergencyLocked())return;
+    if (action == UI_ACTION_DUMMY || Printer::printJob.emergencyLocked()) return;
     if (Printer::blockAll) {
         if (action == UI_ACTION_OK || action == UI_ACTION_RF_CONTINUE) {
             Com::printFLN(PSTR("Restart after Emergency-Stop"));
@@ -1119,13 +1120,7 @@ void UIDisplay::executeAction(int action) {
         if (action == UI_ACTION_RF_PAUSE || action == UI_ACTION_RF_CONTINUE)
             leaveMaintenanceForHost();
     }
-    if (action & UI_ACTION_TOPMENU) // Go to start menu
-    {
-        action -= UI_ACTION_TOPMENU;
-        exitmenu();
-    } else {
-        mainSwitchCase(action);
-    }
+    mainSwitchCase(action);
 
     refreshPage();
 
@@ -1135,7 +1130,7 @@ void UIDisplay::executeAction(int action) {
 void UIDisplay::executeMenuCommand(int action) {
     if (Printer::printJob.emergencyLocked()) return;
     // Direct entries are compile-time checked in UiMenu.h: no navigation,
-    // top-menu jump or restart key. A fault after selection denies the command.
+    // non-command sentinel or restart key. A fault after selection denies the command.
     if (Printer::blockAll) return;
     executeCommandAction(action);
     refreshPage();
@@ -1157,7 +1152,9 @@ static int8_t maintenanceDirection(int action) {
 }
 
 bool UIDisplay::serviceMaintenanceKeys(int raw, millis_t started) {
-    if (!maintenanceOpen()) return jogKeys_.leaving();
+    // A neutral release ISR may have cleared Leaving after the raw snapshot.
+    // A sampled multi-key sentinel remains a non-action even after page exit.
+    if (!maintenanceOpen()) return raw == UI_ACTION_DUMMY || jogKeys_.leaving();
     if (Printer::blockAll || Printer::printJob.commandsBlocked() ||
         (maintenanceFromPause_ ? !(Printer::pause.isSettled() || Printer::pause.manualExtrusionActive())
                                : !Printer::printJob.isIdle())) {
