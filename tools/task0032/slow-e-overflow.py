@@ -54,7 +54,8 @@ PINS = {
     # constants; comparisons still use unsigned 32-bit elapsed time and
     # exactly the same inclusive limits. No service grant is changed.
     "HAL.cpp": "ea7714996404d87c26e77cb8934a384f2f083287",
-    "HAL.h": "633302bc131bdf1e164fcefe99812748ab5130b2",
+    # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
+    "HAL.h": "ea868573e504728ac3948945857c1a9f380d55f1",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",
     "StepExecutor.cpp": "441d1188f5cb6eb5808afeeed035830d5c1873de",

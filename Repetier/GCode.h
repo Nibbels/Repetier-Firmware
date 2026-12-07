@@ -44,14 +44,15 @@ public:
     float F;    ///< G-code F value if set
     int32_t S;  ///< G-code S value if set
     int32_t P;  ///< G-code P value if set
-    // Bits 0..10 of the second Binary V2 parameter word, in wire order.
 private:
-    float extension[GCodeFields::extensionCount];
+    // Only I has a numeric consumer (M3912). Keep all extension presence
+    // bits in params2 for syntax/rejection and wire compatibility.
+    float i_;
     static char extensionLetter(uint8_t index);
-    uint16_t extensionMask() const { return params2 & GCodeFields::extensionFields; }
 
 public:
-    float getI() const { return extension[GCodeFields::IIndex]; }
+    uint16_t extensionMask() const { return params2 & GCodeFields::extensionFields; }
+    float getI() const { return i_; } // Only valid when hasI() is true.
     char* text; ///< Text message of g-code if present.
     // Moved the byte to the end and aligned ints on short boundary
     // Old habit from PC, which require alignments for data types such as int and long to be on 2 or 4 byte boundary

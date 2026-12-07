@@ -10,6 +10,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 from peripheral_fixture import ram_symbol
+from command_foreground import GCODE_SLOT_BYTES
 
 
 # ATmega2560 layout, independently checked against each linked image below.
@@ -86,7 +87,7 @@ def main_entry(img):
     head=min(pc for pc,ins in code.items()
              if ins[1]=='call' and '<serviceTransportFailure()' in ins[3])
     queue=ram_symbol(img,'commandQueue')
-    stride=86
+    stride=GCODE_SLOT_BYTES
     assert img.sizes[queue]==2*stride+3
     read_index=img.addr(queue)+2*stride
     last=code[head-2][:3]
@@ -94,7 +95,9 @@ def main_entry(img):
         prelude,reg=head-2,last[2][0]
         assert int(reg[1:])>=16,last
     else:
-        assert last[:2]==(2,'mov') and code[head-4][:3]==(2,'ldi',(last[2][1],hex(stride))),last
+        assert last[:2]==(2,'mov'),last
+        init=code[head-4][:3]
+        assert init[:2]==(2,'ldi') and init[2][0]==last[2][1] and int(init[2][1],0)==stride,(init,last)
         assert int(last[2][1][1:])>=16,last
         prelude,reg=head-4,last[2][0]
     # The stride crosses calls in the main loop, so it must live in an
@@ -389,7 +392,7 @@ class Foreground:
         # These observations belong to the instruction that will really run.
         # A boundary suspended by a pending IRQ is not counted twice.
         if pc==self.head or pc in self.stride_uses:
-            assert c.r[c.reg(self.stride_reg)]==86
+            assert c.r[c.reg(self.stride_reg)]==GCODE_SLOT_BYTES
         if len(self.stride_uses)==4 and pc==self.stride_uses[2]:
             assert c.r[c.reg(c.img.code[pc][2][1])]==0,('nonzero high byte of copied FIFO index',hex(pc))
         if pc==self.head:self.rounds+=1
