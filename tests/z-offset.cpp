@@ -75,14 +75,17 @@ void clearAndTransferUseTheExpectedPortion() {
     offset.setManualMicrometers(50, stepsPerMm);
     learn(offset, 100, 30);
     assert(offset.senseMicrometers() == 30);
-    assert(offset.manualSteps(stepsPerMm) == 64);
+    int32_t manualOnly;
+    assert(offset.persistentOffset().effectiveSteps(0,stepsPerMm,manualOnly) && manualOnly == 64);
 
-    // M3902 Z0 shifts the mesh by the manual portion before zeroing it.
-    offset.setManualMicrometers(0, stepsPerMm);
-    assert(offset.senseMicrometers() == 30);
-    assert(offset.effectiveSteps() == 38);
+    // M3902 transfers the visible part to the calibrated reference without
+    // changing the physical target or the transient SenseOffset.
+    auto next=offset.persistentOffset();
+    assert(next.normalize() && offset.setPersistentOffset(next,stepsPerMm));
+    assert(offset.senseMicrometers() == 30 && !offset.manualMicrometers());
+    assert(offset.effectiveSteps() == 102);
 
-    offset.setManualMicrometers(50, stepsPerMm);
+    assert(offset.setPersistentOffset({0,50},stepsPerMm));
     offset.clearSenseOffset(stepsPerMm);
     assert(offset.manualMicrometers() == 50);
     assert(offset.senseMicrometers() == 0);

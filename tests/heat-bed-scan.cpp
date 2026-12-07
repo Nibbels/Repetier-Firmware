@@ -377,7 +377,7 @@ char WorkingBedMesh::prepareGrid() {
     return invalidGrid ? -1 : 0;
 }
 bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
-    assert(address == BedMesh::Storage::sectorSize * 2);
+    assert(address == BedMeshProfile::slotAddress(2));
     ++loaded;
     if (!storedMesh.available()) {
         clearWorking();
@@ -387,7 +387,7 @@ bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
     return true;
 }
 bool WorkingBedMesh::saveSector(unsigned int address) {
-    assert(meshPrepared && address == BedMesh::Storage::sectorSize * 2 && disabled == 1 && homedZ >= 2);
+    assert(meshPrepared && address == BedMeshProfile::slotAddress(2) && disabled == 1 && homedZ >= 2);
     ++saveAttempts;
     if (thermalDuringSave) {
         Printer::printJob.locked = Printer::printJob.blocked = true;
@@ -396,6 +396,7 @@ bool WorkingBedMesh::saveSector(unsigned int address) {
     if (saveFailed)
         return false;
     meshSaved = true;
+    publishVerifiedGeometry(slot_);
     storedMesh = *this;
     return true;
 }
@@ -405,6 +406,17 @@ bool WorkingBedMesh::selectSlot(char slot) {
     return true;
 }
 
+bool WorkingBedMesh::reload(void (*progress)()) {
+    Printer::disableCMPnow(true);
+    if (slot_ && loadSector(activeAddress(),progress)) return true;
+    clearWorking();
+    return false;
+}
+void WorkingBedMesh::restoreAtStartup(void (*progress)()) {
+    // Simulated durable selection is unchanged in this scan-motion fixture.
+    if (Printer::printJob.emergencyLocked()) clearWorking();
+    else reload(progress);
+}
 uint8_t activeBedMeshSlot() { return workingMesh.activeSlot(); }
 void reportMeshWriteFailure() { assert(saveFailed || thermalDuringSave); }
 #include "bed-mesh-scan-firmware.inc"
@@ -564,6 +576,7 @@ int main(int argc, char** argv) {
                 workingMesh.recordScanPoint(x, y, 12*y, -47);
         }
         assert(!workingMesh.prepareGrid());
+        workingMesh.publishVerifiedGeometry(2);
         storedMesh = workingMesh;
         meshPrepared = false;
         invalidGrid = injectInvalidGrid;
