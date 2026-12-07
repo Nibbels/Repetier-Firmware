@@ -56,8 +56,7 @@ char WorkingBedMesh::prepareGrid() {
                 return -1;
             }
 
-    // Retain the existing acquisition-domain bound while format 9 is
-    // still the draft's storage harness. No synthetic axis-end samples.
+    // Retain the existing acquisition-domain bound. No synthetic edges.
     const float lengthX = Printer::axisLengthMm(X_AXIS);
     const float lengthY = Printer::axisLengthMm(Y_AXIS);
     if (!(lengthX > 0.0f && lengthX < 32768.0f &&
@@ -91,17 +90,11 @@ void WorkingBedMesh::normalizeRawGrid() {
     for (uint8_t x = 1; x <= lastIndex_[X_AXIS]; ++x)
         for (uint8_t y = 1; y <= lastIndex_[Y_AXIS]; ++y)
             cells_[x][y] = uint16_t(int32_t(top) - signedWord(cells_[x][y]));
-    cells_[0][0] = BedMesh::Storage::formatVersion;
+    cells_[0][0] = uint16_t(BedMesh::preparedGridMarker);
 }
 
-bool WorkingBedMesh::shiftFits(long deltaZ) const {
-    // Preserve the format-9 absolute-height admission until its replacement.
-    return deltaZ >= INT16_MIN - long(lowestZSteps()) &&
-           deltaZ < INT16_MAX - long(referenceZSteps_);
+bool WorkingBedMesh::referenceFits(int32_t fine, int32_t& steps) const {
+    return BedMeshProfile::fineToSteps(fine, Printer::stepsPerMm(Z_AXIS), steps)
+        && steps >= INT16_MIN && steps < INT16_MAX
+        && steps - int32_t(reliefSteps_) >= INT16_MIN;
 }
-
-__attribute__((noinline)) void WorkingBedMesh::shiftDepths(long deltaZ) {
-    // Uniform shifts never change the measured shape or its relief.
-    referenceZSteps_ = short(long(referenceZSteps_) + deltaZ);
-}
-

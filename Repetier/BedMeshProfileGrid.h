@@ -42,5 +42,6 @@ bool WorkingBedMesh::finish() {
     if (!hasTop || int32_t(referenceZSteps_) - relief < INT16_MIN)
         return false;
     reliefSteps_ = relief;
+    cells_[0][0] = uint16_t(BedMesh::preparedGridMarker);
     return true;
 }
