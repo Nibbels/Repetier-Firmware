@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stddef.h>
 #include "CalibrationScan.h"
 #include "PressureMeasurement.h"
 #include "ScanSettings.h"
@@ -62,9 +63,27 @@ public:
 private:
     PressureResult measure(short& digits, uint16_t settleMs, PressureMeasurement::Settings settings);
 
+    // Both algorithms are foreground-only and never need their histories
+    // simultaneously. stabilityActive_ identifies the live union member:
+    // Drift while checking unloaded stability, ProbeTrace otherwise.
+    union AnalysisStorage {
+        struct DriftMode {};
+        PressureMeasurement::Drift drift;
+        PressureMeasurement::ProbeTrace trace;
+
+        explicit constexpr AnalysisStorage(uint16_t epoch = 0) noexcept : trace(epoch) {}
+        explicit constexpr AnalysisStorage(DriftMode) noexcept : drift{} {}
+
+        // Reconstruct in the same aligned storage, without the Arduino core,
+        // heap allocation, a temporary workspace, or an AVR <new> header.
+        // Both members have trivial destructors (required by the union).
+        static void* operator new(size_t, void* address) noexcept { return address; }
+    };
+    static_assert(sizeof(AnalysisStorage) == sizeof(PressureMeasurement::ProbeTrace),
+                  "scan analysis workspace must not duplicate history");
+
     PressureMeasurement measurement_;
-    PressureMeasurement::Drift drift_;
-    PressureMeasurement::ProbeTrace trace_;
+    AnalysisStorage analysis_{};
     PressureMeasurement::Window lastWindow_{};
     millis_t recoveryStartedAt_ = 0;
     millis_t stabilityStartedAt_ = 0;

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the standard zoned storage, real owners and microstep admission."""
 import pathlib
+import re
 import subprocess
 import tempfile
 
@@ -8,7 +9,24 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 FW = ROOT / "Repetier"
 
 
+def check_retired_hal_accessors():
+    # Keep typed persistence behind the zoned transaction owner, including
+    # host fixtures and current source-extraction/analysis tools.
+    retired = re.compile(r"\bepr(?:Set|Get)(?:Int16|Int32|Float)\b")
+    matches = []
+    for directory in (FW, ROOT / "tests", ROOT / "tools"):
+        for path in sorted(directory.rglob("*")):
+            if path.suffix not in (".h", ".hpp", ".c", ".cpp", ".ino", ".inc", ".py", ".S", ".js", ".cjs"):
+                continue
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if retired.search(line):
+                    matches.append(f"{path.relative_to(ROOT)}:{number}: {line.strip()}")
+    assert not matches, "Retired raw HAL EEPROM accessors:\n" + "\n".join(matches)
+    print("Retired typed HAL EEPROM accessors: no maintained source references", flush=True)
+
+
 def main():
+    check_retired_hal_accessors()
     preheat = (FW / "PreheatProfiles.cpp").read_text(encoding="utf-8")
     hal = (FW / "HAL.h").read_text(encoding="utf-8")
     ui = (FW / "UiSettings.cpp").read_text(encoding="utf-8")

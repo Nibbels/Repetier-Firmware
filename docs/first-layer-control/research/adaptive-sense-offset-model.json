@@ -1,0 +1,157 @@
+{
+  "scope": "analytic ideal rectangular step; synthetic aperture boxcar + known transport delay; noiseless oracle flow normalization; no firmware or hardware validation",
+  "parameters": {
+    "dt_s": 0.125,
+    "width_mm": 20,
+    "amplitude_digits": 2000,
+    "transport_delay_s": 0.25,
+    "read_latency_s": 0.015,
+    "spatial_grid": "10x10 over 100x100 mm, samples at perimeter cell centers, exact-cell support only"
+  },
+  "stepResponse": [
+    {
+      "speed_mm_s": 10,
+      "samples_in_20mm": 16,
+      "travel_per_conversion_mm": 1.25,
+      "temporal_tau_0_5_peak_pct": 98.2,
+      "temporal_tau_3_peak_pct": 48.7,
+      "path_lambda_20_peak_pct": 63.2
+    },
+    {
+      "speed_mm_s": 20,
+      "samples_in_20mm": 8,
+      "travel_per_conversion_mm": 2.5,
+      "temporal_tau_0_5_peak_pct": 86.5,
+      "temporal_tau_3_peak_pct": 28.3,
+      "path_lambda_20_peak_pct": 63.2
+    },
+    {
+      "speed_mm_s": 40,
+      "samples_in_20mm": 4,
+      "travel_per_conversion_mm": 5,
+      "temporal_tau_0_5_peak_pct": 63.2,
+      "temporal_tau_3_peak_pct": 15.4,
+      "path_lambda_20_peak_pct": 63.2
+    },
+    {
+      "speed_mm_s": 80,
+      "samples_in_20mm": 2,
+      "travel_per_conversion_mm": 10,
+      "temporal_tau_0_5_peak_pct": 39.3,
+      "temporal_tau_3_peak_pct": 8,
+      "path_lambda_20_peak_pct": 63.2
+    }
+  ],
+  "localization": [
+    {
+      "speed_mm_s": 10,
+      "direction": 1,
+      "read_bias_mm": 3.275,
+      "midpoint_bias_mm": 2.5,
+      "known_delay_bias_mm": 0
+    },
+    {
+      "speed_mm_s": 10,
+      "direction": -1,
+      "read_bias_mm": -3.275,
+      "midpoint_bias_mm": -2.5,
+      "known_delay_bias_mm": 0
+    },
+    {
+      "speed_mm_s": 20,
+      "direction": 1,
+      "read_bias_mm": 6.55,
+      "midpoint_bias_mm": 5,
+      "known_delay_bias_mm": 0
+    },
+    {
+      "speed_mm_s": 20,
+      "direction": -1,
+      "read_bias_mm": -6.55,
+      "midpoint_bias_mm": -5,
+      "known_delay_bias_mm": 0
+    },
+    {
+      "speed_mm_s": 40,
+      "direction": 1,
+      "read_bias_mm": 13.1,
+      "midpoint_bias_mm": 10,
+      "known_delay_bias_mm": 0
+    },
+    {
+      "speed_mm_s": 40,
+      "direction": -1,
+      "read_bias_mm": -13.1,
+      "midpoint_bias_mm": -10,
+      "known_delay_bias_mm": 0
+    },
+    {
+      "speed_mm_s": 80,
+      "direction": 1,
+      "read_bias_mm": 26.2,
+      "midpoint_bias_mm": 20,
+      "known_delay_bias_mm": 0
+    },
+    {
+      "speed_mm_s": 80,
+      "direction": -1,
+      "read_bias_mm": -26.2,
+      "midpoint_bias_mm": -20,
+      "known_delay_bias_mm": 0
+    }
+  ],
+  "spatial": [
+    {
+      "field": "uniform",
+      "brim_samples": 36,
+      "covered_cells": 36,
+      "total_cells": 100,
+      "global_residual": 500,
+      "global_raw_minus_reference": 750,
+      "global_unseen_mae": 0,
+      "unseen_peak_true": 500,
+      "max_abs_observed_residual": 500,
+      "held_out_edge_cells": 10,
+      "held_out_supported": 0
+    },
+    {
+      "field": "edge",
+      "brim_samples": 36,
+      "covered_cells": 36,
+      "total_cells": 100,
+      "global_residual": 166.9,
+      "global_raw_minus_reference": 416.9,
+      "global_unseen_mae": 190.5,
+      "unseen_peak_true": 1166.2,
+      "max_abs_observed_residual": 1650.3,
+      "held_out_edge_cells": 10,
+      "held_out_supported": 0
+    },
+    {
+      "field": "interior",
+      "brim_samples": 36,
+      "covered_cells": 36,
+      "total_cells": 100,
+      "global_residual": 0,
+      "global_raw_minus_reference": 250,
+      "global_unseen_mae": 176.7,
+      "unseen_peak_true": 1401.8,
+      "max_abs_observed_residual": 0.1,
+      "held_out_edge_cells": 10,
+      "held_out_supported": 0
+    },
+    {
+      "field": "flat",
+      "brim_samples": 36,
+      "covered_cells": 36,
+      "total_cells": 100,
+      "global_residual": 0,
+      "global_raw_minus_reference": 250,
+      "global_unseen_mae": 0,
+      "unseen_peak_true": 0,
+      "max_abs_observed_residual": 0,
+      "held_out_edge_cells": 10,
+      "held_out_supported": 0
+    }
+  ]
+}
