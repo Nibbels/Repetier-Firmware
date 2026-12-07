@@ -73,7 +73,7 @@ bool motionContext() {
 }
 
 ContextBefore capturePrimeContext() {
-    const auto* move = PrintLine::queue.active();
+    auto* move = PrintLine::queue.active();
     const auto rate = StepExecutor::queuedRate;
     const auto& clock = StepExecutor::stepClocks[FOR_QUEUE];
     const uint8_t axis = move ? move->primaryAxis : uint8_t(E_AXIS);
