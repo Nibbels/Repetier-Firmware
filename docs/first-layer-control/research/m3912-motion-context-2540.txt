@@ -1,0 +1,23 @@
+Task0043 signed E window yield: skip=0 pause=0 netBand=48 reverseWindows=57 netWithReverse=48 netMotion=48 netCruise=0 netFixedLead=0 netSameSlot=0 netWithoutMotion=0 netAfterInterruption=0 maxReverse=47 observedForward=3864 observedReverse=896 sessionForward=3864 sessionReverse=896 PASS
+Task0043 real prime ideal-window yield: skip=0 pause=0 windows=66 mean=0 continuous=0 exactCruise=0 fixedLead=0 sameSlot=0 meanWithoutMotion=0 meanAfterInterruption=0 overlong=0 intervals=26324 noPrimaryPulse=4 changingLead=475 partialTicks=1601040 PASS
+M3912 COMPLETE: prime moves=402 start motor XY=19360,5200 prime E expected=2968 delivered=2968 debt=0 peakLead=45
+first G1 XY expected=-6560,4560 actual=-6560,4560 final motor XY=12800,9760; E base expected=283 actual=283 forward=293 reverse=10 primeDebt=0 beforeDrain=284 debtBeforeDrain=-1 netAfterDrain=283 peakLead=11 gain=281 T0=0 timer1=38339 timer0=8582 PASS
+new Play: submitted=81 queue=24 insideAdmission=0 PASS
+Task0043 signed E window yield: skip=1 pause=0 netBand=9 reverseWindows=11 netWithReverse=9 netMotion=6 netCruise=0 netFixedLead=0 netSameSlot=0 netWithoutMotion=3 netAfterInterruption=3 maxReverse=41 observedForward=828 observedReverse=227 sessionForward=828 sessionReverse=227 PASS
+Task0043 real prime ideal-window yield: skip=1 pause=0 windows=20 mean=0 continuous=0 exactCruise=0 fixedLead=0 sameSlot=0 meanWithoutMotion=0 meanAfterInterruption=0 overlong=0 intervals=12355 noPrimaryPulse=3 changingLead=169 partialTicks=1126546 PASS
+M3912 PLAY: prime moves=81 start motor XY=5792,4160 prime E expected=594 delivered=601 debt=-7 peakLead=45
+first G1 XY expected=7008,5600 actual=7008,5600 final motor XY=12800,9760; E base expected=283 actual=283 forward=292 reverse=16 primeDebt=-7 beforeDrain=277 debtBeforeDrain=-1 netAfterDrain=276 peakLead=10 gain=263 T0=0 timer1=24818 timer0=2370 PASS
+M3912 pause FULL requestQueue=24 stoppedQueue=24 request motor=3079,4032,448 stopped/returned=3109,4033,448 park=+1120,+1280,+640 E-return=56 remaining=12 PASS
+held Resume generated 8 further prime segments without Skip PASS
+new Play: submitted=81 queue=24 insideAdmission=1 PASS
+Task0043 signed E window yield: skip=1 pause=1 netBand=9 reverseWindows=12 netWithReverse=9 netMotion=1 netCruise=0 netFixedLead=0 netSameSlot=0 netWithoutMotion=4 netAfterInterruption=8 maxReverse=104 observedForward=921 observedReverse=320 sessionForward=921 sessionReverse=320 PASS
+Task0043 real prime ideal-window yield: skip=1 pause=1 windows=27 mean=0 continuous=0 exactCruise=0 fixedLead=0 sameSlot=0 meanWithoutMotion=0 meanAfterInterruption=0 overlong=0 intervals=16324 noPrimaryPulse=1732 changingLead=221 partialTicks=485648 PASS
+M3912 PLAY: prime moves=81 start motor XY=5792,4160 prime E expected=594 delivered=601 debt=-7 peakLead=45
+first G1 XY expected=7008,5600 actual=7008,5600 final motor XY=12800,9760; E base expected=283 actual=283 forward=292 reverse=16 primeDebt=-7 beforeDrain=277 debtBeforeDrain=-1 netAfterDrain=276 peakLead=10 gain=263 T0=0 timer1=28787 timer0=2708 PASS
+M3912 pause LOW requestQueue=1 stoppedQueue=1 request motor=4054,4078,448 stopped/returned=4084,4079,448 park=+1120,+1280,+640 E-return=56 remaining=12 PASS
+held Resume generated 8 further prime segments without Skip PASS
+new Play: submitted=81 queue=1 insideAdmission=0 PASS
+Task0043 signed E window yield: skip=1 pause=2 netBand=7 reverseWindows=13 netWithReverse=7 netMotion=4 netCruise=0 netFixedLead=0 netSameSlot=0 netWithoutMotion=0 netAfterInterruption=3 maxReverse=64 observedForward=965 observedReverse=364 sessionForward=965 sessionReverse=364 PASS
+Task0043 real prime ideal-window yield: skip=1 pause=2 windows=27 mean=0 continuous=0 exactCruise=0 fixedLead=0 sameSlot=0 meanWithoutMotion=0 meanAfterInterruption=0 overlong=0 intervals=16325 noPrimaryPulse=1733 changingLead=272 partialTicks=1113194 PASS
+M3912 PLAY: prime moves=81 start motor XY=5792,4160 prime E expected=594 delivered=601 debt=-7 peakLead=45
+first G1 XY expected=7008,5600 actual=7008,5600 final motor XY=12800,9760; E base expected=283 actual=283 forward=292 reverse=16 primeDebt=-7 beforeDrain=277 debtBeforeDrain=-1 netAfterDrain=276 peakLead=10 gain=263 T0=0 timer1=28788 timer0=2839 PASS

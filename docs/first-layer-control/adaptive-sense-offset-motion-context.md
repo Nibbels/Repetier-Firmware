@@ -101,3 +101,25 @@ For an uninterrupted positive-base accounting window, A = B + delta(lead), P = A
 ### Numerical, state and alias controls
 
 [Finite replay](../../tests/task0043-demand-observation.py) compiles the actual research header, with an independent abstract effect oracle (not a timed motor fixture). All 3,135,272 finite prefixes, exact signed-modulo extremes, q/lead boundaries, failed/duplicate/overlapping window operations and invalid-context controls passed locally with GCC C++11/O2/Wall/Wextra/Werror/UBSan/no-recover. It explicitly demonstrates (rather than hides) two counterexamples to using the arithmetic alone as an admission gate: 65537 real positive additions alias one in uint16 when the caller falsely claims a bound of one; and a mixed negative/positive-base trace can have positive net B and exact signed P while missing the true q maximum with post-only samples. Both must be rejected by an independently witnessed bounded positive-base context. Lost pin dispatch or discarded debt likewise cannot be inferred from equal endpoints. A duplicate begin now invalidates an open window rather than silently replacing it. This adds only a foreground lifecycle check; normal close-before-open is unchanged. The entire previous 12-case actual-owner replay was rerun with the revised header: all 976 full/residual windows still match the exact oracle and original stdout remains byte-identical. Exact local source pins: 890dac0e4a8e1cdd5475d2dbbb8e1242d3dde4e0, bab2262d7ec8d710c3eeecb340be752c3853e361, 645eb5e6597e24c6736502150d086b796cf4bc88; finite stdout SHA256 df9fd3e970c63f739d1759df7e4c9e195f340ac61cc1cd8b2b2185eddc9b571d. New finite test is discoverable by canonical host CI; no shipping code, direction relaxation or real-time claim.
+
+## Qualified full M3912 replay, #2540/#976/#1496
+
+Research HEAD [1b5ecf44](https://github.com/Nibbels/Repetier-Firmware/commit/1b5ecf44ec6c98a8e9bc068636d65eaff687e6b9), target base fe678495c44435a8fd18396204866bd4f9251c2b, exact tested merge 1458dea619618d25348b489aa6a939e772072b12. [Canonical #2540](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47894041477), [native #976](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47894041419), [supplemental #1496](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47894041579) all completed success. Downloaded/verified canonical artifact 16095258241, SHA256 f53a428a318e8d5b17bddf69f6724dd7c97b9ed4a3e5e8e8543be3bc3c7e3165; native artifact 16095566413 SHA256 5088c8225b51a3e00660c66419975833de2214649813a3fe128715fd7fd19d50. Both summary.json identify that exact SHA and no failures. Native build-comparison.json binds the canonical archive digest, tested merge, allDifferencesResolved=true on all four boards (574/491/546/557 changed bytes, not literal native/Arduino byte identity), six negative checks. Canonical image_sha256 dictionaries identical to #2531 artifact on every board, Flash and SRAM deltas zero, recovery padding 256 bytes each. This is a qualified research checkpoint, not a shipping feature or release.
+
+| Board | Flash bytes (recovery image) | Global SRAM bytes |
+|---|---:|---:|
+| RF1000 | 219568 | 4275 |
+| RF2000 | 226576 | 4385 |
+| RF2000v2 | 226566 | 4405 |
+| RF2000-X44 | 222182 | 4280 |
+
+[Exact host/task0043-motion-context.txt](research/m3912-motion-context-2540.txt), Git blob ede2ef420a365e69741c794d7bb9ccc0ca054786, SHA256 bbc61e049e823b6651e486e10b822f2aa438a366bb5c32a62fdfd4bad431571f. Original independent M3912 trace and observed trace preserve the same prime, G1, pause/park/return and step/debt results. All 4 scenario checks pass.
+
+| Scenario | Full windows | Net in band | Reverse windows | Net + continuous clean motion | Net + exact cruise | Net after interruption |
+|---|---:|---:|---:|---:|---:|---:|
+| Complete | 66 | 48 | 57 | 48 | 0 | 0 |
+| Play skip | 20 | 9 | 11 | 6 | 0 | 3 |
+| Full queue pause | 27 | 9 | 12 | 1 | 0 | 8 |
+| Low queue pause | 27 | 7 | 13 | 4 | 0 | 3 |
+
+All net-in-band windows include reverse pulses. Complete prime has 3864 forward and 896 reverse physical fixture pulses, exact net 2968, zero pending debt. All 48 complete-scenario net-in-band windows also meet the existing ideal primary-edge/XY ledger/unchanged-Z and clean-session gates. None meet strict exact cruise or unchanged queue slot. These are non-overlapping ideal Timer1 windows, not actual ADC apertures or proof of force settling, and the pause fixture flags are an independent oracle rather than a production context witness. The strict cruise predicate has multiple conditions; zero yield does not by itself identify which fails. Do not select a wider threshold by guessing. Next run the new single-post-add alternative against the full motion fixture and report per-window q and completed/armed rate ranges, including precise strict-cruise rejection causes. Keep the independent original pulse/add/discard and direction metrics; compare candidates, no shipping modifications or ADC admission.
