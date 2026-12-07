@@ -2,7 +2,7 @@
 #pragma once
 
 bool WorkingBedMesh::reportSlot(uint8_t slot, bool millimeters) const {
-    return slot && slot <= EEPROM_MAX_HEAT_BED_SECTORS && printGrid(slot, millimeters, slot != slot_ || !available());
+    return slot && slot <= BedMesh::maxSlots && printGrid(slot, millimeters, slot != slot_ || !available());
 }
 
 bool WorkingBedMesh::printGrid(uint8_t slot, bool millimeters, bool stored) const {
@@ -21,8 +21,8 @@ bool WorkingBedMesh::printGrid(uint8_t slot, bool millimeters, bool stored) cons
             if (stored) {
                 unsigned short word;
                 const unsigned int index = uint16_t(x) * (lastY + 1) + y;
-                if (!readMeshWord(base + EEPROM_OFFSET_MESH_START + 2 * index, word)
-                    || (!x && !y && word != EEPROM_FORMAT))
+                if (!readMeshWord(base + BedMesh::Storage::payloadOffset + 2 * index, word)
+                    || (!x && !y && word != BedMesh::Storage::formatVersion))
                     return false;
                 value = int16_t(word);
             } else {

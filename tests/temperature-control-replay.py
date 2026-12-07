@@ -434,7 +434,7 @@ static struct {
 } uid;
 static void recalculateZCompensation() {++ordinaryServices;}
 static void loopFeatures() {++ordinaryServices;}
-static void handleScanWorkTasks(bool) {++ordinaryServices;}
+void handleScanWorkTasks(bool) {++ordinaryServices;}
 namespace Lighting { void serviceAlarm(uint32_t) {} }
 #include "scheduler.inc"
 #include "temperature-report.inc"
@@ -1514,7 +1514,7 @@ def main():
     ui = (FW / "Ui.cpp").read_text()
     actions = (FW / "UiActions.cpp").read_text()
     continue_action = section(actions, "    case UI_ACTION_RF_CONTINUE:", "\n    }") + "\n    }"
-    continue_id = re.search(r"^constexpr int UI_ACTION_RF_CONTINUE = \d+;", (FW / "RF.h").read_text(), re.M)[0]
+    continue_id = re.search(r"^constexpr int UI_ACTION_RF_CONTINUE = \d+;", (FW / "Ui.h").read_text(), re.M)[0]
     runtime = (FW / "EepromZoneRuntime.cpp").read_text()
     live = (FW / "EepromZoneLive.cpp").read_text()
     settings = (FW / "UiSettings.cpp").read_text()
@@ -1627,8 +1627,10 @@ def main():
         (work / "replay.cpp").write_text(HARNESS)
         for board, tools in (("RF1000", 1), ("RF2000", 2), ("RF2000", 1)):
             profile = (FW / (board + ".h")).read_text()
-            defines = {n: macro(profile, n) for n in (
-                "SENSOR_TEMPERATURE_OFFSETS_C", "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE", "HEATED_BED_MAX_TEMP")}
+            common = (FW / "RFx000Defaults.h").read_text()
+            defines = {"SENSOR_TEMPERATURE_OFFSETS_C": macro(profile, "SENSOR_TEMPERATURE_OFFSETS_C")}
+            defines.update({n: macro(common, n) for n in (
+                "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE", "HEATED_BED_MAX_TEMP")})
             defines.update({n: macro(config, n) for n in (
                 "EXTRUDER_FAN_COOL_TEMP", "DECOUPLING_TEST_MAX_HOLD_VARIANCE",
                 "DECOUPLING_TEST_MIN_TEMP_RISE",

@@ -97,7 +97,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         storeMesh(2,2);
         storeWord(payload+2*(1*3),0);
         storeWord(payload+2*(2*3),32767);
-        storeWord(EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH,1);
+        storeWord(BedMesh::Storage::activeSlotAddress,1);
         workingMesh.restoreAtStartup(nullptr);
         assert(workingMesh.available());
         assert(workingMesh.depthAt(1000,1000)==-1);

@@ -189,7 +189,7 @@ int main(int argc, char** argv) {
     # ownership variables in the old cases. They are never called here;
     # the fixture still compiles their original extracted body.
     full_executor = executor[executor.index('#include "ExactQueuedPeriod.h"'):]
-    full_executor = ('\n'.join(between(source("RF.h"), 'constexpr int ' + action, '\n')
+    full_executor = ('\n'.join(between(ui_header, 'constexpr int ' + action, '\n')
                      for action in ('UI_ACTION_RF_PAUSE', 'UI_ACTION_RF_CONTINUE')) + '\n'
                      + between(ui_header, 'constexpr int UI_FLAG_SLOW_ACTION_RUNNING', '\n') + '\n'
                      + full_executor)
@@ -235,6 +235,7 @@ int main(int argc, char** argv) {
         (overlay / "start-line-motion-case.inc").write_text(
             (tests / "start-line-motion-case.inc").read_text(encoding="utf-8"), encoding="utf-8")
         (overlay / "run.py").write_text(py, encoding="utf-8")
+        (overlay / "scan_settings_variant.py").symlink_to(tests / "scan_settings_variant.py")
         subprocess.run([sys.executable, overlay / "run.py"], check=True)
 
 

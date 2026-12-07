@@ -17,8 +17,10 @@ STUB = r'''
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#include <type_traits>
 #include "PressureMeasurement.h"
 #include "ScanSettings.h"
+#include "BedMesh.h"
 #include "Constants.h"
 struct Printer {
     static float axisSteps[3];
@@ -52,6 +54,12 @@ short fastApproachStepsAt(float stepsPerMm);
 
 CHECKS = r'''
 int main() {
+    // All ten fixed policy values must be static, not per-instance fields.
+    static_assert(!std::is_member_object_pointer<decltype(&ScanSettings::slowStepDelayMs)>::value &&
+                  !std::is_member_object_pointer<decltype(&ScanSettings::pressureReadCount)>::value &&
+                  !std::is_member_object_pointer<decltype(&ScanSettings::pressureReadDelayMs)>::value &&
+                  !std::is_member_object_pointer<decltype(&ScanSettings::pressureTolerance)>::value,
+                  "scan policy requires no instance storage");
     const ScanSettings& s = ::Calibration::probeSettings();
     assert(scanStartLiftMm() == 1.0f);
     assert(s.pressureReadCount == 3 && s.pressureReadDelayMs == 15 && s.pressureTolerance == 15);
@@ -68,9 +76,12 @@ int main() {
     static_assert(sizeof(short) == 2 &&
                   sizeof(short[COMPENSATION_MESH_MAX_X][COMPENSATION_MESH_MAX_Y]) == EXPECTED_MESH_BYTES,
                   "working mesh payload");
-    static_assert(COMPENSATION_MESH_SIZE == EXPECTED_MESH_BYTES + EEPROM_OFFSET_MESH_START &&
-                  COMPENSATION_MESH_SIZE <= EEPROM_SECTOR_SIZE, "fixed EEPROM sector fits");
-    static_assert(EEPROM_SECTOR_SIZE == 1536 && EEPROM_OFFSET_MESH_START == 28, "unchanged EEPROM layout");
+    static_assert(sizeof(short[COMPENSATION_MESH_MAX_X][COMPENSATION_MESH_MAX_Y]) +
+                  BedMesh::Storage::payloadOffset == EXPECTED_MESH_BYTES + 28 &&
+                  EXPECTED_MESH_BYTES + BedMesh::Storage::payloadOffset <= BedMesh::Storage::sectorSize,
+                  "fixed EEPROM sector fits");
+    static_assert(BedMesh::Storage::sectorSize == 1536 && BedMesh::Storage::payloadOffset == 28,
+                  "unchanged EEPROM layout");
     const auto checkAxis = [](const ScanSettings::Axis& axis, float steps, float length, long capacity) {
         assert(axis.strideSteps > 0 && axis.maxPositionSteps >= axis.startSteps);
         const long intervals = (axis.maxPositionSteps - axis.startSteps) / axis.strideSteps;
@@ -134,16 +145,13 @@ int main() {
 def main():
     firmware = (FW / "ScanSettings.cpp").read_text(encoding="utf-8")
     firmware = re.sub(r'^#include "[^"]+"\s*$', "", firmware, flags=re.M)
-    rf = (FW / "RF.h").read_text(encoding="utf-8")
+    geometry = (FW / "ScanGeometry.h").read_text(encoding="utf-8")
     constants = "\n".join(re.findall(
         r"^constexpr int heatBedScan(?:XStart|XEnd|YStart|YEnd|Step)Mm = [^;]+;",
-        rf, flags=re.M))
+        geometry, flags=re.M))
     assert constants.count(";") == 5
-    capacities = "\n".join(re.findall(r"^#define COMPENSATION_MESH_(?:MAX_[XY]|SIZE) .+$", rf, flags=re.M))
-    assert len(capacities.splitlines()) == 3
-    config = (FW / "Configuration.h").read_text(encoding="utf-8")
-    eeprom = "\n".join(re.findall(r"^#define EEPROM_(?:OFFSET_MESH_START|SECTOR_SIZE)\s+[^\n]+$", config, flags=re.M))
-    assert len(eeprom.splitlines()) == 2
+    capacities = "\n".join(re.findall(r"^#define COMPENSATION_MESH_MAX_[XY] .+$", geometry, flags=re.M))
+    assert len(capacities.splitlines()) == 2
     variants = (
         ("RF1000", 1, 245, 245, "0.8f", "0.2f", 15, 14, 420),
         ("RF2000", 2, 180, 245, "1.3f", "0.1f", 13, 14, 364),
@@ -160,7 +168,7 @@ def main():
                               + f"constexpr float expectedFastRetreatMm = {retreat};\n"
                               + f"#define X_MAX_LENGTH_PRINT X_LENGTH\n#define Y_MAX_LENGTH Y_LENGTH\n"
                               + f"#define EXPECTED_MESH_X {mesh_x}\n#define EXPECTED_MESH_Y {mesh_y}\n#define EXPECTED_MESH_BYTES {mesh_bytes}\n"
-                              + STUB + constants + "\n" + eeprom + "\n" + capacities + "\n" + firmware + CHECKS, encoding="utf-8")
+                              + STUB + constants + "\n" + capacities + "\n" + firmware + CHECKS, encoding="utf-8")
             exe = build / "scan-settings"
             print(name, flush=True)
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",

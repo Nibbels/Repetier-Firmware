@@ -154,8 +154,12 @@ def main():
         (work / "replay.cpp").write_text(HARNESS)
         for board, expected in GOLDEN.items():
             profile = (fw / (board + ".h")).read_text()
-            defines = {name: macro(profile, name) for name in (
-                "SENSOR_TEMPERATURE_OFFSETS_C", "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE")}
+            # Historical --firmware inputs predate the common defaults header.
+            shared = fw / "RFx000Defaults.h"
+            common = shared.read_text() if shared.is_file() else profile
+            defines = {"SENSOR_TEMPERATURE_OFFSETS_C": macro(profile, "SENSOR_TEMPERATURE_OFFSETS_C")}
+            defines.update({name: macro(common, name) for name in (
+                "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE")})
             defines["ANALOG_REDUCE_BITS"] = macro((fw / "HAL.h").read_text(), "ANALOG_REDUCE_BITS")
             defines["CELSIUS_EXTRA_BITS"] = macro((fw / "Extruder.h").read_text(), "CELSIUS_EXTRA_BITS")
             assert defines["ANALOG_REDUCE_BITS"] == "0" and defines["CELSIUS_EXTRA_BITS"] == "3"

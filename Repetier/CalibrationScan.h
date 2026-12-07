@@ -135,3 +135,13 @@ private:
     bool discardRequested_ = false;
 };
 
+// Calibration entry points, shared scan dispatch and pressure reading.
+extern void startHeatBedScan();
+extern bool heatBedScanRunning();
+extern bool isAnyScanRunning();
+extern void discardScans();
+extern void handleScanWorkTasks(bool tickDue);
+void startZOScan(bool fromHost = false);
+ZOffsetScanPoint zOffsetScanPoint();
+void restoreZOffsetScanPoint(ZOffsetScanPoint point);
+extern short readAveragePressure(short* pnAveragePressure);
