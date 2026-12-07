@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """CU-037: independent bed-limit domain oracle; actual-source foreground seams.
 
-The stock caps are compared against the proposed no-legacy-cap contract.
-Separate, source-edited custom-cap profiles demonstrate why that contract is
-not generally equivalent. This is not a heater lease, electrical, EEPROM
-transaction, or linked timing proof. Keep those existing independent replays.
+Compare the owner-approved production candidate against independent literals
+for the old stock and new commissioned domain. Hypothetical lower legacy
+caps are retained only as historical counterexample oracles, not production
+configuration. This is not an electrical, lease, EEPROM transaction or
+linked timing proof. Keep those independent replays.
 """
 import os
 from pathlib import Path
@@ -26,11 +27,8 @@ def macro(text, name):
     return re.search(r"^#define\s+" + name + r"\s+([^\n/]+)", text, re.M).group(1).strip()
 
 config = source("Configuration.h")
-defaults = source("RFx000Defaults.h")
-stock_target = int(macro(defaults, "HEATED_BED_MAX_TEMP"))
-stock_ui = int(macro(config, "UI_SET_MAX_HEATED_BED_TEMP"))
 room = int(macro(config, "MAX_ROOM_TEMPERATURE"))
-assert (stock_target, stock_ui, room) == (180, 160, 33), "review changed factory contract"
+assert room == 33, "review changed factory active target floor"
 settings = "\n".join("#define " + key + " " + macro(config, key) for key in (
     "MAX_ROOM_TEMPERATURE", "UI_SET_MIN_HEATED_BED_TEMP",
     "UI_SET_MIN_EXTRUDER_TEMP", "UI_SET_MAX_EXTRUDER_TEMP",
@@ -48,7 +46,7 @@ tune = re.sub(r"\breturn\s*;", "return false;", tune) + "\n    return true;\n}\n
 bed = section(source("Extruder.cpp"), "void Extruder::setHeatedBedTemperature(", "} // setHeatedBedTemperature") + "}\n"
 panel = section(source("UiSettings.cpp"), "    case UI_ACTION_HEATED_BED_TEMP:", "#if NUM_EXTRUDER > 1\n    case UI_ACTION_EXTRUDER_OFFSET_X:")
 preheat = source("PreheatProfiles.cpp")
-preheat = preheat[preheat.index("namespace {"):]
+preheat = preheat[preheat.index("bool PreheatProfiles::readStored("):]
 
 prefix = r"""
 #include <cassert>
@@ -172,17 +170,19 @@ int main(){
             for(int flags=0;flags<5;++flags){
                 resetFixture(raw);
                 Printer::inhibit=flags==1; b.defect=flags==2; b.decoupled=flags==3; b.calibrated=flags!=4;
-                const float expected=expectedTarget(request,maxTarget,HEATED_BED_MAX_TEMP,flags>0&&flags<4,flags!=4);
+                const float expected=expectedTarget(request,maxTarget,180,flags>0&&flags<4,flags!=4);
                 const float noLegacy=expectedTarget(request,maxTarget,150,flags>0&&flags<4,flags!=4);
                 Extruder::setHeatedBedTemperature(request);
                 assert(b.targetTemperatureC==expected);
-                if(expected!=noLegacy)++lowerTargetDiff;
+                assert(expected==noLegacy);
+                if(expected!=expectedTarget(request,maxTarget,80,flags>0&&flags<4,flags!=4))++lowerTargetDiff;
                 ++targetCases;
                 resetFixture(raw);
                 Printer::inhibit=flags==1; b.defect=flags==2; b.decoupled=flags==3; b.pidMax=flags==4?0:255;
-                const bool expectedPid=expectedTune(request,maxTarget,HEATED_BED_MAX_TEMP,flags);
+                const bool expectedPid=expectedTune(request,maxTarget,180,flags);
                 assert(b.probeTune(request,NUM_EXTRUDER)==expectedPid);
-                if(expectedPid!=expectedTune(request,maxTarget,150,flags))++lowerTuneDiff;
+                assert(expectedPid==expectedTune(request,maxTarget,150,flags));
+                if(expectedPid!=expectedTune(request,maxTarget,80,flags))++lowerTuneDiff;
                 ++tuneCases;
             }
         }
@@ -195,29 +195,31 @@ int main(){
             int next=before<33?(inc>0?33:0):before+inc;
             int noLegacy=lesser(next,maxTarget);
             if(noLegacy<33)noLegacy=0;
-            next=lesser(next,lesser(maxTarget,UI_SET_MAX_HEATED_BED_TEMP));
+            const int oldLowerUi=lesser(next,lesser(maxTarget,80));
+            next=lesser(next,lesser(maxTarget,160));
             if(next<33)next=0;
             editCurrentTemp(UI_ACTION_HEATED_BED_TEMP,inc);
-            const float expected=expectedTarget(float(next),maxTarget,HEATED_BED_MAX_TEMP,false,true);
+            const float expected=expectedTarget(float(next),maxTarget,180,false,true);
             assert(b.targetTemperatureC==expected);
-            if(next!=noLegacy)++lowerUiDiff;
+            assert(next==noLegacy);
+            if(next!=(oldLowerUi<33?0:oldLowerUi))++lowerUiDiff;
             ++panelCases;
         }
     }
     // Complete signed live / unsigned persisted numeric domain (not a
     // transaction replay). Keep EEPROM address/field width independent.
     for(int raw=-32768;raw<=65535;++raw){
-        const bool expected=raw==0 || (raw>=33 && raw<=lesser(140,UI_SET_MAX_HEATED_BED_TEMP));
+        const bool expected=raw==0 || (raw>=33 && raw<=140);
         assert(P::validStoredTemperature(raw,P::Heater::Bed)==expected);
-        if(expected!=(raw==0 || (raw>=33 && raw<=140)))++lowerStoredDiff;
+        if(expected!=(raw==0 || (raw>=33 && raw<=80)))++lowerStoredDiff;
         ++storedCases;
     }
     for(int cap=0;cap<256;++cap){
         resetFixture(cap);
         P p;
-        const int preference=lesser(140,UI_SET_MAX_HEATED_BED_TEMP);
+        const int preference=140;
         assert(!p.readStored(P::Profile::B,{int16_t(preference),210}));
-        const int effective=lesser(targetMax(cap),UI_SET_MAX_HEATED_BED_TEMP);
+        const int effective=targetMax(cap);
         const bool changed=p.adjust(P::Profile::B,P::Heater::Bed,-1);
         const int next=effective<33?preference:lesser(preference-1,effective);
         assert(changed==(next!=preference) && p.get(P::Profile::B).bed==next);
@@ -233,12 +235,24 @@ int main(){
     resetFixture(120); autotuneIndex=NUM_EXTRUDER; HAL::duty[NUM_EXTRUDER]=90;
     Extruder::setHeatedBedTemperature(0);
     assert(autotuneAbortRequested && HAL::duty[NUM_EXTRUDER]==0);
-    assert((lowerTargetDiff>0)==(HEATED_BED_MAX_TEMP<140));
-    assert((lowerTuneDiff>0)==(HEATED_BED_MAX_TEMP<140));
-    assert((lowerUiDiff>0)==(UI_SET_MAX_HEATED_BED_TEMP<140));
-    assert((lowerStoredDiff>0)==(UI_SET_MAX_HEATED_BED_TEMP<140));
-    std::printf("CU-037 tools=%d targetCap=%d uiCap=%d transition=%lu target=%lu tune=%lu panel=%lu stored=%lu diff(target,tune,ui,stored)=%lu,%lu,%lu,%lu\n",
-        NUM_EXTRUDER,HEATED_BED_MAX_TEMP,UI_SET_MAX_HEATED_BED_TEMP,transitionCases,targetCases,tuneCases,panelCases,storedCases,
+    // The historical lower-cap counterexamples remain demonstrable with
+    // independent literals; those separate restrictions were retired by owner.
+    assert(lowerTargetDiff>0 && lowerTuneDiff>0 && lowerUiDiff>0 && lowerStoredDiff==60);
+    for(int ch=0;ch<NUM_EXTRUDER;++ch){
+        auto& hot=*tempController[ch];
+        for(int start:{0,69,70,260,270})for(int inc:{-127,-1,0,1,127}){
+            resetFixture(120);
+            hot.setTargetTemperature(float(start));
+            const int before=int(hot.targetTemperatureC);
+            int next=before<70?(inc>0?70:0):before+inc;
+            next=lesser(next,270);
+            if(next<70)next=0;
+            editCurrentTemp(ch?UI_ACTION_EXTRUDER1_TEMP:UI_ACTION_EXTRUDER0_TEMP,inc);
+            assert(hot.targetTemperatureC==next);
+        }
+    }
+    std::printf("CU-037 tools=%d transition=%lu target=%lu tune=%lu panel=%lu stored=%lu historical lower-cap diff(target,tune,ui,stored)=%lu,%lu,%lu,%lu\n",
+        NUM_EXTRUDER,transitionCases,targetCases,tuneCases,panelCases,storedCases,
         lowerTargetDiff,lowerTuneDiff,lowerUiDiff,lowerStoredDiff);
 }
 """
@@ -253,17 +267,16 @@ def main():
                        + "\nvoid editCurrentTemp(int action,int increment){switch(action){\n"
                        + panel + "\n}}\n" + checks, encoding="utf-8")
         for tools in (1, 2):
-            for target_cap, ui_cap in ((stock_target, stock_ui), (80, stock_ui), (stock_target, 80)):
-                subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
-                                "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",
-                                "-fno-sanitize-recover=all", "-I", str(FW),
-                                f"-DNUM_EXTRUDER={tools}", f"-DHEATED_BED_MAX_TEMP={target_cap}",
-                                f"-DUI_SET_MAX_HEATED_BED_TEMP={ui_cap}", str(cpp), "-o", str(exe)], check=True)
-                subprocess.run([str(exe)], check=True, timeout=30)
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
+                            "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",
+                            "-fno-sanitize-recover=all", "-I", str(FW),
+                            f"-DNUM_EXTRUDER={tools}", str(cpp), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True, timeout=30)
     # Full maintained-source candidate inventory for the integrator, including
     # raw source extractions. Do not mistake lexical hits for runtime calls.
     token = re.compile(r"\b(?:HEATED_BED_MAX_TEMP|UI_SET_MAX_HEATED_BED_TEMP)\b")
     files = 0
+    production_hits = []
     for root in ("Repetier", "tests", "tools"):
         for path in sorted((ROOT / root).rglob("*")):
             if not path.is_file() or path.suffix not in (".h", ".hpp", ".cpp", ".c", ".ino", ".py", ".js", ".cjs", ".sh", ".cmake", ".txt") or path.resolve()==Path(__file__).resolve():
@@ -275,8 +288,11 @@ def main():
             files += 1
             for index,line in enumerate(lines,1):
                 if token.search(line):
-                    print(f"CU-037 token {path.relative_to(ROOT)}:{index}: {line.strip()}")
-    print(f"CU-037: {files} maintained source/tool/test text files inventoried; six actual-source cap profiles passed", flush=True)
+                    print(f"CU-037 token {path.relative_to(ROOT)}:{index}: {line.strip()}", flush=True)
+                    if root == "Repetier":
+                        production_hits.append(f"{path.relative_to(ROOT)}:{index}")
+    assert not production_hits, f"retired production cap references: {production_hits}"
+    print(f"CU-037: {files} maintained source/tool/test text files inventoried; two actual-source commissioned-domain profiles passed", flush=True)
 
 if __name__ == "__main__":
     main()
