@@ -19,6 +19,78 @@ from timer0_compare import compare_times
 from usart_rx import UsartRx
 
 
+class StampAccessWitness:
+    """Diagnostic-only observation of the actual linked batch/stamp accesses.
+
+    Retain raw state equality. This witness cannot authorize a different
+    comparison or alter instruction/peripheral execution. A post-TCNT3-tie
+    instruction/address/MMIO digest supplements the explicit stamp accesses.
+    """
+    def __init__(self, clock):
+        from peripheral_fixture import ram_symbol
+        import hashlib
+        import struct
+        self.clock = clock
+        self.c = clock.c
+        img = self.c.img
+        self.words = {}
+        self.addresses = set()
+        for part in ('heaterBatchStart', 'heaterBatchValid', 'heaterBatchPrevious',
+                     'heaterSampleStamp', 'heaterSampleState', 'requestedDuty'):
+            name = ram_symbol(img, part)
+            addr, size = img.addr(name), img.sizes[name]
+            assert addr >= 0x200 and size > 0
+            self.words[part] = dict(symbol=name, address=addr, size=size)
+            self.addresses.update(range(addr, addr+size))
+        # Also capture the actual Timer3 low/high reads and overflow flag.
+        self.addresses.update((0x94, 0x95, 0x38))
+        self.events = []
+        self.digest = hashlib.sha256()
+        self.pack = struct.Struct('<BIIB').pack
+        self.instructions = self.accesses = self.mmio_writes = 0
+
+    def tied(self):
+        return any(t['timer'] == 3 for t in self.clock.peripherals.timer_read_ties)
+
+    def boundary(self, pc):
+        if self.tied():
+            self.digest.update(self.pack(0, self.clock.now(), pc, 0))
+            self.instructions += 1
+
+    def access(self, addr, value=None):
+        if self.tied():
+            # Address sequence for all executed CPU read/write hooks.
+            # Include actual external MMIO write bytes, not internal
+            # register/SREG/SP values or transient SRAM values.
+            kind = 1 if value is None else 2
+            data = 0
+            if value is not None and 0x20 <= addr < 0x200 and addr not in (0x5d, 0x5e, 0x5f):
+                kind = 3
+                data = value & 255
+                self.mmio_writes += 1
+            self.digest.update(self.pack(kind, self.clock.now(), addr, data))
+            self.accesses += 1
+        if value is not None and addr in self.addresses:
+            self.event(addr, value, 'write')
+
+    def event(self, addr, value, op):
+        clock = self.clock
+        active = clock.peripheral_active
+        vector = active['vector'] if active is not None else clock.vector
+        self.events.append(dict(cycle=clock.now(), pc=clock.instruction_pc,
+            vector=vector, address=addr, value=value & 255, operation=op))
+
+    def report(self):
+        # Push/pop bypass the normal SRAM hooks in the interpreter.
+        # The observed minimum SP must exclude these static watched objects.
+        assert self.c.minsp > max(a for a in self.addresses if a >= 0x200)
+        return dict(words=self.words, events=self.events,
+                    minimumSp=self.c.minsp, postTieInstructions=self.instructions,
+                    postTieAccesses=self.accesses, postTieMmioWrites=self.mmio_writes,
+                    postTieExecutionSha256=self.digest.hexdigest(),
+                    releaseProof=False)
+
+
 class NestedE:
     """Instruction-boundary dispatch and exact timer/debt bookkeeping."""
     def __init__(self,c,defer_sreg,cmp_gate=None,*,cmp_pre_gate=None,rx=None,rx_bounds=None,peripherals=None,
@@ -58,6 +130,7 @@ class NestedE:
             # Payload/head, sticky loss, and legitimate CPU restores.
             # RX owns neither the ring tail nor any motion/GPIO state.
             self.rx_writes=set(range(ring,ring+129))|{c.img.addr('UsbSerial::lossFlags_'),0x5b,0x5c,0x5f}
+        self.stamp_witness=None
         self.nested_count=0;self.previous=False
         self.rx_gap_start=None;self.rx_gap_pc=None;self.rx_gap_record_start=0
         self.rx_longest=None;self.rx_long_gaps=0
@@ -117,6 +190,8 @@ class NestedE:
         return flags
 
     def read(self,addr):
+        witness=self.stamp_witness
+        if witness is not None:witness.access(addr)
         if addr in (0xc0,0xc1,0xc2,0xc4,0xc5,0xc6):
             if self.tx is not None and addr==0xc1:
                 assert self.tx_active is not None or (self.vector is None and self.foreground is not None)
@@ -142,6 +217,7 @@ class NestedE:
             end=self.now()+int(self.instruction[1] in ('lds','ld','ldd'))
             value=self.peripherals.read(addr,self.now(),end,self.instruction[1],self.instruction_pc)
             if value is not None:
+                if witness is not None and addr in witness.addresses:witness.event(addr,value,'read')
                 if addr==0x46 and self.instruction_pc in self.arm_sites:
                     assert self.sample is None and self.arm is None
                     self.sample=(self.now(),value)
@@ -163,9 +239,12 @@ class NestedE:
         if addr==0x85:
             assert self.vector==17 and self.active is None and self.rx_active is None and self.peripheral_active is None and self.tx_active is None
             return c.tcnt_latch>>8
-        return self.original_read(addr)
+        value=self.original_read(addr)
+        if witness is not None and addr in witness.addresses:witness.event(addr,value,'read')
+        return value
 
     def write(self,addr,value):
+        if self.stamp_witness is not None:self.stamp_witness.access(addr,value)
         if self.tx_active is not None:assert addr in self.tx_writes,('unexpected TX write',hex(addr))
         if self.tx_active is not None and addr==self.tx_base+65:
             assert self.tx_active['tailStoreCycle'] is None
@@ -532,6 +611,7 @@ class NestedE:
             self.previous=True
         else:
             self.instruction_pc=pc
+            if self.stamp_witness is not None:self.stamp_witness.boundary(pc)
             self.instruction=c.img.code[pc]
             _,op,args,_=self.instruction
             self.previous=(op in ("sei","reti") or (op=="bset" and int(args[0],0)==7)
@@ -767,6 +847,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     clock=NestedE(c,defer_sreg,charge.cmp_gate,cmp_pre_gate=charge.cmp_pre_gate,rx=rx,rx_bounds=rx_bounds,peripherals=peripherals,
                   tx=tx,tx_bounds=tx_bounds)
     fg=Foreground(c,clock,dms=dms,commands=commands,command_mode=command_mode,planner_initial=planner_initial) if foreground else None
+    if final_state_witnesses is not None:clock.stamp_witness=StampAccessWitness(clock)
     units=1<<23;ratio_units=round(ratio*units)
     remainder=net_base=net_e=0
     c.symput("Printer::extrusionCompensation",0,4,4)
@@ -1100,7 +1181,9 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         result.update(actualPeripherals=peripherals.report(now),
                       nestedPeripheralInvocations=clock.nested_peripherals)
         if final_state_witnesses is not None:
-            final_state_witnesses.append(capture_final_cpu_sram(c, result['actualPeripherals']))
+            state=capture_final_cpu_sram(c, result['actualPeripherals'])
+            state['stampAccessWitness']=clock.stamp_witness.report()
+            final_state_witnesses.append(state)
     if fg is not None:result['actualForeground']=fg.report()
     if planner_move:result['actualPlanner']=fg.planner.report(result['actualForeground'])
     if planner_move:
