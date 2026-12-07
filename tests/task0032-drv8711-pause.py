@@ -32,10 +32,9 @@ namespace Drv8711 {
 ui=(ROOT/"Repetier/UiSettings.cpp").read_text()
 motorCases=ui[ui.index("    case UI_ACTION_CHOOSE_MOTOR_X:"):ui.index("    case UI_ACTION_FLOW_MIN:")]
 ids=[line for line in (ROOT/"Repetier/Ui.h").read_text().splitlines() if line.startswith("constexpr int UI_ACTION_CHOOSE_MOTOR_")]
-step=next(line for line in ui.splitlines() if line.startswith("#define INCREMENT_MIN_MAX("))
 runtime=(ROOT/"Repetier/EepromZoneRuntime.cpp").read_text()
 store=runtime[runtime.index("bool EEPROM::storeMotorCurrent("):runtime.index("\n}", runtime.index("bool EEPROM::storeMotorCurrent("))+2]
-panel="\n".join(ids+[step])+r'''
+panel="\n".join(ids+['#include "UiSettingIncrement.h"'])+r'''
 #include "Drv8711.h"
 namespace EEPROM {
 using namespace EepromZones;

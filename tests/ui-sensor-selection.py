@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 import subprocess
 from tempfile import TemporaryDirectory
+import sys
+sys.dont_write_bytecode = True  # Preserve the exact CI checkout.
 from fixtures.pid_menu_context import fixture_records, resolver_source, section
 
 fw = Path(__file__).resolve().parents[1] / "Repetier"
@@ -28,7 +30,6 @@ power = control[control.index("bool TemperatureController::adjustPidPowerLimit("
 defs = "\n".join(re.search(r"^constexpr int UI_ACTION_" + name + r" = \d+;", header, re.M)[0]
                  for name in ("CHOOSE_DMIN", "CHOOSE_DMAX", "CHOOSE_PIDMAX", "CHOOSE_SENSOR",
                                "CHOOSE_PID_ROBUST", "CHOOSE_PID_DYNAMIC"))
-increment = re.search(r"^#define INCREMENT_MIN_MAX[^\n]+", source, re.M)[0]
 
 harness = r'''
 #include <cassert>
@@ -42,6 +43,7 @@ harness = r'''
 #include "PidPower.h"
 #include "TemperatureSensorCatalog.h"
 #include "RMathBounds.h"
+#include "UiSettingIncrement.h"
 constexpr uint8_t NUM_TEMPERATURE_LOOPS = NUM_EXTRUDER + 1;
 enum Event { Invalidate, Refresh, Store, Tune };
 #include "pid-menu-records.inc"
@@ -203,7 +205,7 @@ int main() {
 '''
 with TemporaryDirectory(prefix="rfx-ui-sensor-") as temporary:
     path = Path(temporary)
-    (path / "defs.inc").write_text(defs + "\n" + increment)
+    (path / "defs.inc").write_text(defs + "\n")
     (path / "body.inc").write_text(body)
     (path / "pid-menu-records.inc").write_text(fixture_records(fw))
     (path / "pid-menu-context.inc").write_text(resolver_source(fw))

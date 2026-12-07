@@ -11,6 +11,8 @@ from pathlib import Path
 import re
 import subprocess
 from tempfile import TemporaryDirectory
+import sys
+sys.dont_write_bytecode = True  # Preserve the exact CI checkout.
 from fixtures.pid_menu_context import fixture_records, resolver_source
 
 

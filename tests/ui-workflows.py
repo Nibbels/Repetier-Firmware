@@ -12,6 +12,8 @@ from pathlib import Path
 import re
 import subprocess
 from tempfile import TemporaryDirectory
+import sys
+sys.dont_write_bytecode = True  # Preserve the exact CI checkout.
 from fixtures.pid_menu_context import resolver_source
 
 
@@ -103,7 +105,6 @@ def main():
         + section(act, "    case UI_ACTION_PREHEAT_A:\n", "    case UI_ACTION_COOLDOWN:")
         + section(act, "    case UI_ACTION_RF_SCAN_HEAT_BED:", "    case UI_ACTION_RF_OUTPUT_OBJECT:")
         + "default: assert(false); } }\n"
-        + section(settings, "\n#define INCREMENT_MIN_MAX(", "\n#define INCREMENT_MAX(")
         + "\n" + section(settings, "void UIDisplay::changeSwitchCase(", "// Actual setting changes")
         + "void UIDisplay::changeSetting(int action, int8_t increment) { switch(action) {\n"
         + section(settings, "    case UI_ACTION_RF_SET_Z_MESH_HEAT_BED:", "    case UI_ACTION_EMERGENCY_PAUSE_MIN:")
@@ -274,6 +275,7 @@ void storeDword(unsigned p, int32_t v) {
 enum { Processing };
 namespace Commands { void checkForPeriodicalActions(int) {} void printCurrentPosition() {} void setFanSpeed(uint8_t v){HAL::fanSpeed=v;} }
 #include "RMathBounds.h"
+#include "UiSettingIncrement.h"
 bool panelExcluded();
 namespace PrintLine {
 bool queued=false, direct=false;

@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "ThermalFaultCatalog.h"
 #ifdef __AVR__
 #include <avr/pgmspace.h>
 #endif
@@ -12,16 +13,22 @@
 // There is intentionally no clear()/acknowledge-to-resume operation.
 namespace ThermalEmergency {
 enum class Cause : uint8_t {
-    None, SensorInvalid, StaleSample, NoRise, ExcessiveRise, HoldFailure,
-    OverTemperature, HeatingWhileOff, LeaseExpired, WatchdogReset,
-    CalibrationMismatch, InterruptedHeating, SharedFaultCount, Count
+    None=0,
+#define THERMAL_CAUSE(name, ordinal, level, wire, host, panel) name=ordinal,
+    THERMAL_FAULTS(THERMAL_CAUSE)
+#undef THERMAL_CAUSE
+    Count
 };
 enum class Severity : uint8_t { None, ThermalError, FireWarning };
 
 constexpr Severity severity(Cause c) {
+    // Fold non-fire rows at compile time, retaining the small comparison
+    // path without a RAM/flash lookup table or a variable bit shift.
+#define THERMAL_FIRE_MATCH(name, ordinal, level, wire, host, panel) \
+    || (Severity::level==Severity::FireWarning && c==Cause::name)
     return c==Cause::None || c>=Cause::Count ? Severity::None :
-        c==Cause::OverTemperature || c==Cause::ExcessiveRise ||
-        c==Cause::HeatingWhileOff ? Severity::FireWarning : Severity::ThermalError;
+        (false THERMAL_FAULTS(THERMAL_FIRE_MATCH)) ? Severity::FireWarning : Severity::ThermalError;
+#undef THERMAL_FIRE_MATCH
 }
 constexpr uint16_t causeBit(Cause c) {
     return c>Cause::None && c<Cause::Count ? uint16_t(1u << (uint8_t(c)-1)) : 0;
