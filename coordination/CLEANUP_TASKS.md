@@ -88,7 +88,7 @@ Status: `OPEN` = frei; `WAITING` = frei, aber Abhängigkeit prüfen/abwarten; `I
 
 ## CU-009 – M104/M109: explizite Werkzeugauswahl
 
-- [ ] **OPEN** | Worker: — | Branch: — | Übernommen (UTC): — | Basis: — | PR/Commit: — | Prüfung/Blocker: —
+- [ ] **IN_PROGRESS** | Worker: CU009-20261207-1054 | Branch: `cleanup/CU-009-hotend-tool-selection` | Übernommen (UTC): 2026-12-07 10:54 | Basis: `c342027d5396d9fb59ef7cf7c8747b7f26e1e636` | PR/Commit: — | Prüfung/Blocker: Reserviert auf Owner-Auftrag. #177-Vertrag erhalten; nur M104/M109-Werkzeugauswahl in GCodeThermal.cpp und gezielte Replays, keine M3121-/CU-002-Änderung, kein Extruder-/FastIO-Umbau. Befund am Basisstand erneut sichtbar; Reproduktion und CI offen.
 - **Priorität:** sehr hoch; klein. Fehlerkandidat mit Heizungsbezug.
 - **Fund:** `GCodeThermal.cpp::waitForHotendWithParameters` initialisiert den Zeiger auf Extruder::current und ändert ihn nur bei `hasTool && tool < NUM_EXTRUDER`. Ein vorhandenes ungültiges T fällt damit auf den aktuellen Extruder zurück (z. B. M109 T1 S200 auf Single-Tool). `setHotendTemperatureWithParameters` reicht den expliziten Index an den prüfenden `Extruder::setTemperatureForExtruder`-Pfad weiter. Der Quellcodebefund ist noch kein reproduzierter Heizversuch.
 - **Auftrag:** gemeinsame eindeutige Auswahl eines vorhandenen Heizkreises vor jeder Zieländerung oder zugehörigem Motion-Wait; fehlendes T = aktueller Extruder, vorhandenes ungültiges T = explizite Ablehnung ohne Ersatzheizung. Nutze den bestehenden aktiven/passiven Ziel- und Wartevertrag aus #177; keine Änderungen an thermischen Sicherheitsgrenzen oder PID. Die ASCII-Verengung selbst ist CU-010, nicht hier.
