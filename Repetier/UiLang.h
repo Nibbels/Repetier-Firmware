@@ -17,17 +17,6 @@
 
 #pragma once
 
-//Symbolic character values for specific symbols.
-//May be overridden for different controllers, character sets, etc.
-#define cUP "\001"
-#define cDEG "\002"
-#define cSEL "\003"
-#define cUNSEL "\004"
-#define cTEMP "\005"
-#define cFOLD "\006"
-#define bFOLD 6
-#define cARROW "\176"
-
 #if MOTHERBOARD == DEVICE_TYPE_RF1000 // RF1000 LCD character ROM
 #define CHAR_RIGHT 0x7e
 #define CHAR_SELECTOR '>'

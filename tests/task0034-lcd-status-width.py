@@ -123,6 +123,11 @@ int main() {
         check(std::string(prefix,'X') + "%o");
     }
     check("%%%foo%osbar%%%baz");
+    // Every nonzero normal CGRAM slot is a literal status byte, including
+    // when it is the first byte or falls at the display clipping boundary.
+    const std::string glyphs("\001\002\003\004\005\006\007");
+    for (unsigned prefix = 0; prefix <= UI_COLS + 2; ++prefix)
+        check(std::string(prefix, 'X') + glyphs + "Y");
     // Flash templates retain percent escaping and printable incomplete tails.
     for (unsigned prefix = 0; prefix <= UI_COLS + 2; ++prefix) {
         for (const char* ending : {"%%%", "%", "%o"}) {

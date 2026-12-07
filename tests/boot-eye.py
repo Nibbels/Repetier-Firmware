@@ -74,6 +74,21 @@ public:
 #include "firmware.inc"
 
 uint8_t pixel(unsigned row,unsigned x) { return ddram[LCDLineOffsets[row]+x]; }
+void expectNormalGlyphs() {
+    // Independent normal CGRAM oracle: M117 may address any of slots 1..7.
+    // These are the established bitmaps, not a second read of the source arrays.
+    const uint8_t expected[7][8] = {
+        {4,14,21,4,28,0,0,0},
+        {4,10,4,0,0,0,0,0},
+        {0,31,31,31,31,31,0,0},
+        {0,31,17,17,17,31,0,0},
+        {4,10,10,10,14,31,31,14},
+        {0,24,24,28,30,31,31,7},
+        {17,10,4,17,4,10,17,17}
+    };
+    for (unsigned slot=1;slot<=7;++slot)
+        assert(memcmp(cgram+8*slot,expected[slot-1],8)==0);
+}
 void expectPupil(unsigned x, bool blink=false) {
     if (blink) {
         assert(pixel(1,x)=='-' && pixel(1,x+1)=='-');
@@ -113,20 +128,20 @@ int main() {
     HAL::now=start+2850; u.serviceBootEye(); expectPupil(UI_COLS/2-3,true);
     HAL::now=start+3000; u.serviceBootEye(); expectPupil(UI_COLS/2-1);
     HAL::now=start+3900; u.serviceBootEye(); assert(u.normalCharacters_);
-    assert(memcmp(cgram+8,character_back,8)==0);
-    assert(memcmp(cgram+40,character_temperature,8)==0);
-    assert(memcmp(cgram+48,c8,8)==0);
-    assert(memcmp(cgram+56,character_ready,8)==0);
+    expectNormalGlyphs();
     for (unsigned i=0; i<strlen(UI_VERSION_STRING); ++i)
         assert(pixel(3,i)==UI_VERSION_STRING[i]);
     n=transfers; u.serviceBootEye(); u.finishBootEye(); assert(transfers==n);
     UIDisplay fast; fast.beginBootEye(); fast.finishBootEye(); assert(fast.normalCharacters_);
+    expectNormalGlyphs();
     n=transfers; fast.serviceBootEye(); assert(transfers==n);
     UIDisplay fault; fault.beginBootEye(); Printer::error=true;
     fault.serviceBootEye(); assert(fault.normalCharacters_ && refreshes==1);
+    expectNormalGlyphs();
     n=transfers; fault.serviceBootEye(); fault.finishBootEye(); assert(transfers==n);
     UIDisplay preexisting; preexisting.beginBootEye(); assert(transfers==n);
     preexisting.finishBootEye(); assert(preexisting.normalCharacters_ && refreshes==2);
+    expectNormalGlyphs();
     std::printf("Boot eye %d columns PASS\n", UI_COLS);
 }
 '''

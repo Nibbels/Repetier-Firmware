@@ -289,6 +289,8 @@ void UIDisplay::loadStartupCharacters() {
     normalCharacters_ = false;
 }
 
+// M117 is literal panel text: bytes 1..7 can address all these slots.
+// Keep their normal bitmaps stable across boot and LCD reinitialization.
 static const uint8_t* const normalGlyphs[] PROGMEM = {
     character_back, character_degree, character_selected, character_unselected,
     character_temperature, c8, character_ready
