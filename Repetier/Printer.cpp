@@ -52,9 +52,6 @@ uint8_t Printer::flag1 = 0;
 uint8_t Printer::flag3 = 0;
 
 
-uint8_t Printer::menuMode_ = 0;
-
-
 long Printer::maxSoftEndstopSteps_[2] = { 0 };
 float Printer::axisLengthMM_[3] = { 0 };       // Länge des überfahrbaren Bereichs im positiven Homing. (=Schienen-Fahrweg - Homing-Offset - 2x ExtruderOffset)
 float Printer::feedrate = 10;                 // Last requested feedrate.

@@ -318,7 +318,6 @@ long xyMaxSteps(uint8_t axis) { return maxSoftEndstopSteps_[axis]; }
 float xyJerkLimit() { return maxXYJerk; }
 float zJerkLimit() { return maxZJerk; }
 const uint32_t* accelerationSteps(bool printing) { return printing ? maxPrintAccelerationStepsPerSquareSecond : maxTravelAccelerationStepsPerSquareSecond; }
-bool menuPaused = false;
 bool axesHomed = true;
 int feedrateMultiply = 100;
 float requestedFeedrate() { return feedrate; }
@@ -352,10 +351,6 @@ bool needsCMPwait() { return false; }
 void disableAllSteppersNow() {
     assert(extrusionOutput.pendingSteps() == 0);
     ++motorShutdowns;
-}
-void setMenuMode(int mode, bool active) {
-    assert(mode == MENU_MODE_PAUSED);
-    menuPaused = active;
 }
 void stopPrint();
 void finishPrintStop();
@@ -1282,10 +1277,11 @@ void parkAndResume() {
 
     Printer::pause.request(PrintPause::Destination::Park);
     assert(Printer::pause.isPaused() && !Printer::pause.isSettled());
+    assert(!Printer::pause.menuPauseActive()); // Request is not a menu pause yet.
     sample(0);
     assert(Printer::zOffset.senseMicrometers() == initialClearance && !Printer::senseOffsetControl.inLearningRange());
     Printer::pause.serviceMotion();
-    assert(Printer::pause.isSettled());
+    assert(Printer::pause.isSettled() && Printer::pause.menuPauseActive());
     assert(Printer::directCurrentSteps[Y_AXIS] == originalY + parkY);
     assert(Printer::directCurrentSteps[Z_AXIS] == originalZ + parkZ);
 
@@ -1498,13 +1494,14 @@ void panelSequence() {
     const long y = Printer::directCurrentSteps[Y_AXIS], z = Printer::directCurrentSteps[Z_AXIS];
     duringMove = [](long, long, long, long) {
         assert(Printer::pause.isPaused() && !Printer::pause.isSettled());
+        assert(Printer::pause.menuPauseActive());
         assert(!Printer::pause.resume());
         Printer::pause.pressPause();
         Printer::pause.serviceMotion();
     };
 
     Printer::pause.pressPause();
-    assert(Printer::pause.isWarmPause() && Printer::menuPaused);
+    assert(Printer::pause.isWarmPause() && Printer::pause.menuPauseActive());
     assert(Printer::directCurrentSteps[Y_AXIS] == y && Printer::directCurrentSteps[Z_AXIS] == z);
     assert(Printer::directCurrentSteps[E_AXIS] == -parkE);
     Printer::pause.pressPause();
@@ -1524,7 +1521,7 @@ void panelSequence() {
     Printer::pause.serviceStandby(clockMs + EXTRUDER_CURRENT_PAUSE_DELAY + 1);
     assert(Printer::pause.isWarmPause());
     uid.pressPlay();
-    assert(Printer::pause.allowsQueueAdvance() && !Printer::menuPaused);
+    assert(Printer::pause.allowsQueueAdvance() && !Printer::pause.menuPauseActive());
     assert(Printer::directCurrentSteps[Y_AXIS] == y && Printer::directCurrentSteps[Z_AXIS] == z);
     assert(Printer::directCurrentSteps[E_AXIS] == 0);
 
@@ -1547,7 +1544,7 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
     Extruder::setTemperatureForExtruder(secondHeater ? 210.0f : 0.0f, 1);
     Printer::pause.request(PrintPause::Destination::Park);
     Printer::pause.serviceMotion();
-    assert(Printer::pause.isWarmPause() && Printer::menuPaused);
+    assert(Printer::pause.isWarmPause() && Printer::pause.menuPauseActive());
     const auto parkedY = Printer::directCurrentSteps[Y_AXIS];
     const auto parkedZ = Printer::directCurrentSteps[Z_AXIS];
     const auto parkedE = Printer::directCurrentSteps[E_AXIS];
@@ -1562,6 +1559,7 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
     unsigned ticks = 0;
     thermalWaitTick = [&] {
         assert(Printer::pause.isReheating() && !Printer::pause.allowsQueueAdvance());
+        assert(Printer::pause.menuPauseActive());
         assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
         assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
         assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
@@ -1589,6 +1587,7 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
     if (abortDuringHeat) {
         assert(ticks == 2 && Printer::printJob.commandsBlocked());
         assert(Printer::pause.allowsQueueAdvance() && !PrintLine::hasLines());
+        assert(!Printer::pause.menuPauseActive());
         assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
         assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
         assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
@@ -1599,12 +1598,12 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
     assert(t1.currentTemperatureC == (secondHeater ? 210.0f : 85.0f));
     // Preserve the explicit two-Play standby contract: first Play finishes
     // heating; only the second requests physical return to the print.
-    assert(Printer::pause.isWarmPause() && Printer::menuPaused);
+    assert(Printer::pause.isWarmPause() && Printer::pause.menuPauseActive());
     assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
     assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
     assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
     uid.pressPlay();
-    assert(Printer::pause.allowsQueueAdvance() && !Printer::menuPaused);
+    assert(Printer::pause.allowsQueueAdvance() && !Printer::pause.menuPauseActive());
     assert(Printer::directCurrentSteps[Y_AXIS] == y);
     assert(Printer::directCurrentSteps[Z_AXIS] == z);
     assert(Printer::directCurrentSteps[E_AXIS] == 0);
@@ -1675,7 +1674,7 @@ void cancelAndCleanup() {
     duringMove = nullptr;
     assert(Printer::directCurrentSteps[Y_AXIS] == y);
     assert(PrintLine::stopRequests == 1 && PrintLine::hasLines());
-    assert(Printer::printJob.stopBraking() && !Printer::menuPaused);
+    assert(Printer::printJob.stopBraking() && !Printer::pause.menuPauseActive());
     assert(Printer::pause.allowsQueueAdvance());
     Printer::pause.queueRequest(PrintPause::Destination::InPlace);
     Printer::pause.request(PrintPause::Destination::Park);
@@ -3556,18 +3555,23 @@ void manualExtrusionDuringPause(bool advance) {
     };
 
     Printer::pause.request(PrintPause::Destination::InPlace);
+    assert(!Printer::pause.menuPauseActive());
     Printer::pause.serviceMotion();
     assert(Printer::pause.isSettled() && motor() == -parkE);
+    assert(Printer::pause.menuPauseActive());
 
     extrudeFromPanel();
     assert(Printer::pause.manualExtrusionActive() && !Printer::canStartPanelJog());
+    assert(Printer::pause.menuPauseActive());
     while (Printer::pause.manualExtrusionActive())
         Commands::checkForPeriodicalActions(Paused);
     extrudeFromPanel(UI_ACTION_RF_EXTRUDER_RETRACT);
     // Play can arrive after Timer1 releases the slot, with the E timer
     // still emitting the last manual retract. Account those before return.
     assert(Printer::pause.manualExtrusionActive());
+    assert(Printer::pause.menuPauseActive());
     assert(Printer::pause.resume() && Printer::pause.allowsQueueAdvance());
+    assert(!Printer::pause.menuPauseActive());
     assert(motor() == -parkE && output.pendingSteps() == 0);
     const long preparedFilament = motor();
     assert(Printer::moveTarget.machineMM(E_AXIS) == 42.5f);

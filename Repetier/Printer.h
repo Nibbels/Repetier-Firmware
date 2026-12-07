@@ -55,7 +55,6 @@
 namespace EepromZones { bool machineSettingsReady(); }
 
 class Printer {
-    static uint8_t menuMode_;
     static float axisStepsPerMM_[4];
     static float axisMMPerSteps_[4];
     static float maxFeedrate_[4];
@@ -199,15 +198,9 @@ public:
     }
     static void lockMovement() { movementUnlocked_ = false; }
 
-    static INLINE void setMenuMode(uint8_t mode, bool on) {
-        if (on)
-            menuMode_ |= mode;
-        else
-            menuMode_ &= ~mode;
-    } // setMenuMode
-
     static INLINE uint8_t activeMenuModes() {
-        return menuMode_ | (printJob.isBusy() ? MENU_MODE_PRINTING : 0);
+        return (pause.menuPauseActive() ? MENU_MODE_PAUSED : 0)
+             | (printJob.isBusy() ? MENU_MODE_PRINTING : 0);
     }
 
     static INLINE bool isMenuMode(uint8_t mode) {

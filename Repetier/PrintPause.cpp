@@ -141,7 +141,6 @@ void PrintPause::cancelLocked() {
     parked_ = false;
     extruderReturnSteps_ = 0;
     phase_ = Phase::Running;
-    Printer::setMenuMode(MENU_MODE_PAUSED, false);
 }
 
 void PrintPause::serviceMotion() {
@@ -266,7 +265,6 @@ void PrintPause::retract(Destination destination) {
         returnPosition_[axis] = Printer::directPosition(axis).steps();
     extruderReturnSteps_ = 0;
     Printer::idleStatus.cancel();
-    Printer::setMenuMode(MENU_MODE_PAUSED, true);
     UI_STATUS_UPD(UI_TEXT_PAUSING);
     uid.exitmenu();
     Com::printFLN(PSTR("RequestPause:"));
