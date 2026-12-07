@@ -1,0 +1,21 @@
+Verified 15 pinned fragments/headers
+PASS candidate=0 tools=1 cutoffs=275/275: reserve/profile=65536 target=1209 panel=1792 stored/edit=168981 autotune-admission=3202 absolute=80 bed=5; target max=275 shared=270
+PASS candidate=0 tools=2 cutoffs=275/275: reserve/profile=65536 target=2418 panel=3584 stored/edit=168981 autotune-admission=6404 absolute=160 bed=5; target max=275 shared=270
+PASS candidate=0 tools=2 cutoffs=245/275: reserve/profile=65536 target=2418 panel=3584 stored/edit=168981 autotune-admission=6404 absolute=160 bed=5; target max=245 shared=270
+PASS candidate=0 tools=2 cutoffs=290/275: reserve/profile=65536 target=2418 panel=3584 stored/edit=168981 autotune-admission=6404 absolute=160 bed=5; target max=290 shared=270
+PASS candidate=1 tools=1 cutoffs=275/275: reserve/profile=65536 target=1209 panel=1792 stored/edit=168981 autotune-admission=3202 absolute=80 bed=5; target max=270 shared=270
+PASS candidate=1 tools=2 cutoffs=275/275: reserve/profile=65536 target=2418 panel=3584 stored/edit=168981 autotune-admission=6404 absolute=160 bed=5; target max=270 shared=270
+PASS candidate=1 tools=2 cutoffs=245/275: reserve/profile=65536 target=2418 panel=3584 stored/edit=153621 autotune-admission=6404 absolute=160 bed=5; target max=240 shared=240
+PASS candidate=1 tools=2 cutoffs=290/275: reserve/profile=65536 target=2418 panel=3584 stored/edit=168981 autotune-admission=6404 absolute=160 bed=5; target max=285 shared=270
+Omitted proposal change: live
+Negative control caught: witness: /tmp/cu056/witness.cpp:162: int main(): Assertion `c.maximumTargetC()==maxTarget && c.effectiveCutoffC()==cutoff' failed.
+Omitted proposal change: setter
+Negative control caught: witness: /tmp/cu056/witness.cpp:168: int main(): Assertion `c.targetTemperatureC==(denied?0:expected)' failed.
+Omitted proposal change: panel
+Negative control caught: witness: /tmp/cu056/witness.cpp:193: int main(): Assertion `c.targetTemperatureC==want' failed.
+Omitted proposal change: stored
+Negative control caught: witness: /tmp/cu056/witness.cpp:132: int main(): Assertion `PreheatProfiles::validStoredTemperature(n,H::Hotend)==(n==0||(n>=70&&n<=common))' failed.
+Omitted proposal change: adjust
+Negative control caught: witness: /tmp/cu056/witness.cpp:153: int main(): Assertion `p.get(profile).hotend==next' failed.
+Omitted proposal change: tune
+Negative control caught: witness: /tmp/cu056/witness.cpp:201: int main(): Assertion `tuneAccepted==unsigned(ok)' failed.
