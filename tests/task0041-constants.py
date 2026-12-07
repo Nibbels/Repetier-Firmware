@@ -29,7 +29,7 @@ def without_comments_and_literals(text):
 
 def preprocessing():
     names = {"X_AXIS", "Y_AXIS", "Z_AXIS", "E_AXIS", "MENU_MODE_PAUSED",
-             "MENU_MODE_PRINTING", "Z_VALUE_MODE_Z_MIN", "Z_VALUE_MODE_LAYER",
+             "MENU_MODE_PRINTING",
              "fastApproachMm", "fastRetreatMm", "slowRetreatMm",
              "channelCount", "defaultLiftMm", "defaultIndex", "maxManualMicrometers",
              "guardedCalibrationNominalRate", "menuAutoReturnDelayMs", "heatBedScanStepMm"}
@@ -185,8 +185,7 @@ int main() {
     assert(std::strcmp(Com::tEPRPrinter_STEPPER_E1, "E1 motor current [2A=126]")==0);
 #endif
     static_assert(X_AXIS == 0 && Y_AXIS == 1 && Z_AXIS == 2 && E_AXIS == 3, "axis indices");
-    static_assert(MENU_MODE_PAUSED == 4 && MENU_MODE_PRINTING == 16 &&
-                  Z_VALUE_MODE_Z_MIN == 1 && Z_VALUE_MODE_LAYER == 3, "display IDs");
+    static_assert(MENU_MODE_PAUSED == 4 && MENU_MODE_PRINTING == 16, "menu IDs");
     static_assert(guardedCalibrationNominalRate == 5000 && guardedCalibrationNominalRate / 20 == 250,
                   "preserve nominal scan / homing repeatability requests");
     static_assert(ScanSettings::defaultLiftMm == 1.0f &&

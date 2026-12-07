@@ -1789,7 +1789,7 @@ def main():
             + section(handlers, "void waitForTemperatures()", "void setBedTemperature(")
             + section(handlers, "void waitForBed(GCode*", "void setCaseLight("),
         "printer-flags.inc": "\n".join(re.findall(r"^    static constexpr int (?:legacySimulationRejectedMask|tempSensorDefectMask) = \d+;", printer, re.M)),
-        "printer-safety.inc": section(printer, "    static void latchOutputInhibit(", "\n    static inline float currentZPositionMM()"),
+        "printer-safety.inc": section(printer, "    static void latchOutputInhibit(", "\n#if NUM_EXTRUDER > 1\n    static INLINE float getMaxExtruderOffsetMM("),
         "adc-state.inc": section(hal, "volatile uint16_t temperatureAdcValues", "inline __attribute__((always_inline)) void serviceTemperatureAdc"),
         "ticket-decl.inc": section((FW / "HAL.h").read_text(), "    class HeaterSample {", "    static bool heaterLeaseFault();"),
         "controller.inc": section(header, "constexpr int TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL", "}; // TemperatureController") + "};",

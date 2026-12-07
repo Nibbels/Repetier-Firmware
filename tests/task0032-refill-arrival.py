@@ -95,9 +95,11 @@ UNIT = 1 << 23
 # Printer::setup uses identical fixed heater/fan GPIO values with canonical names.
 # Driver boot entry rename changes only setup; no arrival/queue semantics.
 # flag8_t is exactly uint8_t; no queue-field or arrival semantics change.
+# Retiring the display-only mode removes one static byte definition in Printer.cpp;
+# no queued geometry, publication, period or stop behavior changes in this delta.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '7fd4b392ba7934855e256beb08fde8e9ac1ec9de7c5a708b4e3fb84607514f29',
+    'Repetier/Printer.cpp': '1d6af00cf05d9c779220791a53df01e0c1b4413c4c2e4b5ab580dec33c46b53d',
     'Repetier/ZMotion.cpp': '2e630410d87742846ac2093dc389facd336e4f0617b36ba649942032d1cd928e',
     'Repetier/Motion.h': 'b0a3be151b9d9c82b8033e3a9970935c8f6ca61c9097351c80d5475fac2b4379',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
