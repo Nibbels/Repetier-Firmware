@@ -38,12 +38,10 @@ void setDigitFlowParameters(GCode* pCommand);
 
 // Thermal control and board outputs.
 void setHotendTemperature(GCode* com);
-void setHotendTemperatureWithParameters(bool hasTarget, int32_t target, bool waitRequested, bool hasTool, uint8_t tool);
 void reportTemperature(GCode* com);
 void startPartFan(GCode* com);
 void stopPartFan();
 void waitForHotend(GCode* com);
-void waitForHotendWithParameters(bool hasTarget, int32_t target, bool hasTool, uint8_t tool);
 void waitForTemperatures();
 void setBedTemperature(GCode* com);
 void waitForBed(GCode* com);

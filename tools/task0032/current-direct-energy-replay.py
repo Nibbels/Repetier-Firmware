@@ -32,6 +32,21 @@ def main():
     base = base.replace('#include "motion.h"', f'#include "{motion_file.with_suffix(".h").name}"')
     base=base[:base.index('unsigned runStop(')]
     base='#include "MotionNumericDomain.h"\n'+base
+    # Typed FastIO is compile-time on AVR. Keep the existing host pin
+    # behavior, including physical steps, direction and endstop assertions.
+    # The guarded outputRegister/mask path is AVR-only, not a host stub.
+    if 'Gpio::Pin<' in (fw/'ZMotion.h').read_text():
+        anchor = '#include "XYMotion.h"'
+        assert base.count(anchor) == 1
+        base = base.replace(anchor, '''namespace Gpio {
+template<int Number> struct Pin {
+    static bool read() { return READ(Number); }
+    static void write(bool value) { WRITE(Number, value); }
+    static void high() { write(true); }
+    static void low() { write(false); }
+};
+}
+''' + anchor)
     # The current extracted production source uses the real typed bounds.
     # Historical snapshots may still use the old macros.
     if any(token in source for source in (z, e, m)

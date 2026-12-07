@@ -58,10 +58,6 @@ All known arduino boards use 64. This value is needed for the extruder timing. *
 constexpr uint8_t LOW = 0;
 constexpr uint8_t HIGH = 1;
 
-#define _STEP_WITH_COUNT(IO, pending, remaining) \
-    HAL::stepWithCount(_SFR_IO_ADDR(DIO ## IO ## _WPORT), DIO ## IO ## _PIN, pending, remaining)
-#define STEP_WITH_COUNT(IO, pending, remaining) _STEP_WITH_COUNT(IO, pending, remaining)
-
 #ifndef WATCHDOG_PIN
 #error Watchdog pin not defined. We really need some Watchdog pin with a working watchdogtimer!
 #endif
@@ -267,53 +263,12 @@ public:
 
     } // U16SquaredToU32
 
-    static inline speed_t ComputeV(long timer, long accel) {
-        unsigned int res;
-
-        // 38 Ticks
-        __asm volatile( // 0 = res, 1 = timer, 2 = accel %D2=0 ,%A1 are unused is free
-            // Result LSB first: %A0, %B0, %A1
-            "mul %B1,%A2 \n\t"
-            "mov %A0,r1 \n\t"
-            "mul %B1,%C2 \n\t"
-            "mov %B0,r0 \n\t"
-            "mov %A1,r1 \n\t"
-            "mul %B1,%B2 \n\t"
-            "add %A0,r0 \n\t"
-            "adc %B0,r1 \n\t"
-            "adc %A1,%D2 \n\t"
-            "mul %C1,%A2 \n\t"
-            "add %A0,r0 \n\t"
-            "adc %B0,r1 \n\t"
-            "adc %A1,%D2 \n\t"
-            "mul %C1,%B2 \n\t"
-            "add %B0,r0 \n\t"
-            "adc %A1,r1 \n\t"
-            "mul %D1,%A2 \n\t"
-            "add %B0,r0 \n\t"
-            "adc %A1,r1 \n\t"
-            "mul %C1,%C2 \n\t"
-            "add %A1,r0 \n\t"
-            "mul %D1,%B2 \n\t"
-            "add %A1,r0 \n\t"
-            "lsr %A1 \n\t"
-            "ror %B0 \n\t"
-            "ror %A0 \n\t"
-            "lsr %A1 \n\t"
-            "ror %B0 \n\t"
-            "ror %A0 \n\t"
-            "clr r1 \n\t"
-            : "=&r"(res), "=r"(timer), "=r"(accel)
-            : "1"(timer), "2"(accel)
-            :);
-        // unsigned int v = ((timer>>8)*cur->accel)>>10;
-        return res;
-
-    } // ComputeV
-
     static int32_t CPUDivU2(unsigned int divisor);
 
-    static INLINE void stepWithCount(uint8_t port, uint8_t bit, volatile int16_t& pending, int16_t remaining) {
+    template<int PinNumber>
+    static inline INLINE void stepWithCount(volatile int16_t& pending, int16_t remaining) {
+        using StepPin = Gpio::Pin<PinNumber>;
+        static_assert(StepPin::ioAddress < 0x20, "Timed STEP needs SBI/CBI-addressable GPIO");
         // Book the step while STEP is high. The stores take four cycles and CBI takes two.
         // DRV8711 requires STEP high >= 1.9 us. Round UP to whole CPU cycles
         // (31 at 16 MHz = 1.9375 us). Shorter pulses are hardware experiments only.
@@ -332,7 +287,7 @@ public:
             ".endr\n\t"
             "cbi %[port], %[bit]"
             : [counter] "=&d"(counter)
-            : [port] "I"(port), [bit] "I"(bit), [pending] "b"(&pending),
+            : [port] "I"(StepPin::ioAddress), [bit] "I"(StepPin::bit), [pending] "b"(&pending),
               [remaining] "r"(remaining), [loops] "M"(waitCycles / 3), [tail] "n"(waitCycles % 3)
             : "cc", "memory");
     }
@@ -372,10 +327,6 @@ public:
         return millis();
     } // timeInMilliseconds
 
-    static inline unsigned long timeInMicroseconds() {
-        return micros();
-    } // timeInMicroseconds
-
     static inline char readFlashByte(PGM_P ptr) {
         return pgm_read_byte(ptr);
 
@@ -399,11 +350,6 @@ public:
         UsbSerial::write(b);
 
     } // serialWriteByte
-
-    static inline void serialFlush() {
-        UsbSerial::flush();
-
-    } // serialFlush
 
     static void setupTimer();
     // Foreground terminal/stop discard only, with both motion owners retired
@@ -442,7 +388,6 @@ public:
     static uint8_t partFanMaxDuty();
     static void setPartFanDutyRange(uint8_t minimum, uint8_t maximum);
     static void showStartReason();
-    static int getFreeRam();
     static void resetHardwareLocked() __attribute__((noreturn));
 
     // Nibbels: Use watchdog to trigger external watchdog with constant time function according to command loop.

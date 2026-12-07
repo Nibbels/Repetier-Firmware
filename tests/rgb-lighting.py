@@ -13,8 +13,14 @@ stub=r'''
 bool output[100]{}, level[100]{};
 unsigned writes[100]{};
 #define LOW false
-#define WRITE(pin,val) do {level[pin]=bool(val);++writes[pin];} while(0)
-#define SET_OUTPUT(pin) do {output[pin]=true;} while(0)
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { level[Number]=value; ++writes[Number]; }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static void setOutput() { output[Number]=true; }
+};
+}
 #ifdef X43_R_PIN
 enum { COM4A1=7, COM4B1=5, COM4C1=3, WGM41=1, WGM42=3, WGM43=4, CS41=1, PH3=3, PH4=4, PH5=5, PH6=6 };
 bool irq=true;

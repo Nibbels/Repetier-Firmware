@@ -180,7 +180,8 @@ def checked_layout(elf):
                 gain=target(gain)
             assert size(gain)==2
             if COMPACT:
-                assert "cadence" not in members and size(n)==12
+                assert "cadence" not in members and size(n)==pl.STEP_PROFILE[0]
+                assert set(members)==set(pl.PROFILE_MEMBERS)
             else:
                 assert name(target(members["cadence"]))=="PreparedCadence"
             profiles+=1

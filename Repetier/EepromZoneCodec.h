@@ -35,12 +35,6 @@ public:
         static_assert(sizeof(float)==4,"settings float is binary32");
         uint32_t bits;memcpy(&bits,&v,4);u32(f,bits);
     }
-    void panel(uint8_t zDisplayMode) {
-        // Schema 4 keeps the five retired jog bytes reserved around Z display.
-        const uint8_t panelBytes[] = {0, 0, 0, zDisplayMode, 0, 0};
-        static_assert(address(Field::F_RF_Z_MODE) == address(Field::ReservedPanelModes) + 3, "panel layout");
-        bytes(Field::ReservedPanelModes,panelBytes,sizeof(panelBytes));
-    }
     bool complete() const {
         return ok_ && written_==((uint32_t(1)<<size_)-1);
     }

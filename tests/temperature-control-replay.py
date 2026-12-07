@@ -55,7 +55,6 @@ struct UsbSerial {
 };
 using millis_t = uint32_t;
 #define PROGMEM
-#define TEMP_INT_TO_FLOAT(t) ((float)(t) / (float)(1 << CELSIUS_EXTRA_BITS))
 #include "RMathBounds.h"
 #define LOW 0
 #define HIGH 1
@@ -69,7 +68,6 @@ using millis_t = uint32_t;
 #endif
 #define EXT0_EXTRUDER_COOLER_SPEED 255
 #define EXT1_EXTRUDER_COOLER_SPEED 255
-#define SET_OUTPUT(pin) ((void)(pin))
 #define FAN_BOARD_PIN -1
 #define WATCHDOG_PIN 5
 #define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER + 1)
@@ -81,8 +79,15 @@ static void recordStatus(const char*);
 #define UI_STATUS_UPD(x) do { recordStatus(x); if (::delayAutotuneAdmission) { ::now += 101; ::delayAutotuneAdmission = false; } } while (0)
 static bool delayAutotuneAdmission;
 static uint8_t pins[8];
-#define WRITE(pin,value) (pins[pin] = (value))
-#define READ(pin) (pins[pin])
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { pins[Number]=value; }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static bool read() { return pins[Number]; }
+    static void setOutput() { (void)Number; }
+};
+}
 static uint16_t PWM_OCR;
 static millis_t now;
 namespace LcdProgress {
@@ -287,7 +292,6 @@ namespace Com {
     static bool sawEepromFault=false;
     void printErrorFLN(const char* msg){lastError=msg;if(!std::strcmp(msg,"EEPROM settings fault"))sawEepromFault=true;}
     void printInfoFLN(const char* msg){lastInfo=msg;}
-    void printInfoFLN(int token){if(token==tAPIDFinished)lastInfo=pidNotSavedText;}
     template<class... T> void printF(T...) {}
     template<class... T> void printF(int token,T...) {
         if (capturing) { assert(token>=0 && token<FieldCount); ++fields[token]; }
@@ -317,8 +321,8 @@ static unsigned stores;
 static TemperatureController* tuned;
 namespace RMath { using std::min; using std::max; }
 static int ui_text_temperature_manager, ui_text_sensor_error, ui_text_heater_error;
-static int ui_text_autodetect_pid, ui_text_temperature_wrong, ui_text_timeout;
-static void showError(void*, void*) {
+static const char ui_text_autodetect_pid[]="PID", ui_text_temperature_wrong[]="Temperature", ui_text_timeout[]="Timeout";
+static void showError(const char*, const char*) {
     if (tuned) assert(HAL::outputDuty(tuned->pwmIndex) == 0);
 }
 enum FirmwareState { NotBusy, WaitHeater };
@@ -460,7 +464,7 @@ void handleScanWorkTasks(bool) {++ordinaryServices;}
 namespace Lighting { void serviceAlarm(uint32_t) {} }
 #include "scheduler.inc"
 #include "temperature-report.inc"
-struct GCode { int32_t S; bool withTarget; bool hasS() const { return withTarget; } };
+struct GCode { int32_t S; bool withTarget; uint8_t T; bool hasS() const { return withTarget; } bool hasT() const { return false; } };
 #include "thermal-waits.inc"
 
 // Nominal 16-us hardware timer ticks, independent ADC batches and 100-ms thermal
@@ -1337,6 +1341,25 @@ int main(int argc, char** argv) {
         assert(pins[WATCHDOG_PIN] == 1);
         HAL::completeThermalWatchdogPass(true);
         assert(watchdogFeeds == 1);
+    } else if (!std::strcmp(name, "stop-target-admission")) {
+        // Actual target setter and controller cleanup, with Stop phase
+        // publication supplied by the independent PrintJob timing replay.
+        for (auto* t : tempController) {
+            for (float requested : {0.0f, 10.0f, 33.0f, 100.0f}) {
+                Printer::printJob.stopped = false;
+                t->setTargetTemperature(100);
+                assert(t->targetTemperatureC == 100);
+                seedDuty(t->pwmIndex, 180);
+                t->paused = 10;
+                Printer::printJob.stopped = true;
+                t->setTargetTemperature(requested);
+                assert(t->targetTemperatureC == 0 && !HAL::outputDuty(t->pwmIndex));
+                assert(!t->paused && t->pidCalibrationValid());
+            }
+        }
+        Printer::printJob.stopped = false;
+        c.setTargetTemperature(100);
+        assert(c.targetTemperatureC == 100);
     } else if (!std::strcmp(name, "passive-target-policy")) {
         // Independent, exact boundary oracle (not derived from the production constant).
         static_assert(TemperatureController::minimumHeatingTargetC == 33.0f, "33 C policy");
@@ -1409,10 +1432,10 @@ int main(int argc, char** argv) {
         GCode current{};
         if (!std::strcmp(name, "wait-policy-low")) {
             assert(bed.readingFresh() && bed.currentTemperatureC < 32);
-            GCode low{10,true};
+            GCode low{10,true,0};
             waitForBed(&low);
             assert(!visits && bed.targetTemperatureC == 10 && !HAL::outputDuty(bed.pwmIndex));
-            GCode higher{32,true}; // measured below request, but cannot heat
+            GCode higher{32,true,0}; // measured below request, but cannot heat
             waitForBed(&higher);
             assert(!visits && bed.targetTemperatureC == 32 && !HAL::outputDuty(bed.pwmIndex));
             c.setTargetTemperature(10);
@@ -1458,7 +1481,7 @@ int main(int argc, char** argv) {
             c.setTargetTemperature(100);
             c.currentTemperatureC = 98;
             assert(c.readingFresh());
-            waitForHotendWithParameters(false,0,false,0);
+            waitForHotend(&current);
             assert(!visits); // inclusive 2 C hotend boundary
             bed.setTargetTemperature(60);
             bed.currentTemperatureC = 62;
@@ -1511,7 +1534,8 @@ int main(int argc, char** argv) {
             assert(c.currentTemperatureC > 33 && c.readingFresh());
             stride = 100000;
             const auto start = now;
-            waitForHotendWithParameters(true,0,false,0);
+            GCode off{0,true,0};
+            waitForHotend(&off);
             // Strict > 300 s, including wrap; no invented bed or pause timeout.
             assert(visits == 4 && now - start == 400000 && !HAL::outputDuty(0));
         } else assert(false);
@@ -1539,7 +1563,8 @@ int main(int argc, char** argv) {
         } else if (!std::strcmp(name, "wait-stale-resume")) {
             heater.waitForTargetTemperature(TemperatureController::WaitMode::PauseResume);
         } else {
-            waitForHotendWithParameters(false, 0, false, 0);
+            GCode cmd{};
+            waitForHotend(&cmd);
         }
         assert(visits == resumeAdcAtVisit && heater.readingFresh());
     } else if (!std::strcmp(name, "wait")) {
@@ -1740,15 +1765,13 @@ def main():
     formatting = (FW / "UiFormatting.cpp").read_text()
     ui_header = (FW / "Ui.h").read_text()
     lang = (FW / "UiLang.h").read_text()
-    communication = (FW / "Communication.cpp").read_text()
     validation = (FW / "EepromZoneValidation.h").read_text()
     session = (FW / "EepromZoneSession.h").read_text()
     apply = live[live.index("bool LiveSettings::applyBlock"):]
     fragments = {
         "pid-status.inc": "\n".join("#define " + n + " " + macro(lang,n) for n in
             ("UI_TEXT_PID","UI_TEXT_AUTODETECT_PID_DONE","UI_TEXT_HEATING_UP","UI_TEXT_COOLING_DOWN",
-             "UI_TEXT_HEATING_BED","UI_TEXT_HEATING_EXTRUDER"))
-            + "\nstatic const char* pidNotSavedText=" + re.search(r'FSTRINGVALUE\(Com::tAPIDFinished,\s*("[^"]*")\)',communication)[1] + ";\n",
+             "UI_TEXT_HEATING_BED","UI_TEXT_HEATING_EXTRUDER")) + "\n",
         "pid-menu-records.inc": fixture_records(FW),
         "pid-menu.inc": "\n".join(re.search(r"^constexpr int " + n + r" = \d+;", ui_header, re.M)[0] for n in
             ("UI_ACTION_CHOOSE_PID_ROBUST","UI_ACTION_CHOOSE_PID_DYNAMIC"))
@@ -1785,12 +1808,12 @@ def main():
             + continue_action + "\ndefault:assert(false); } }\n",
         "strain-gauge-firmware.inc": (FW / "StrainGauge.cpp").read_text().split('#include "StrainGauge.h"', 1)[1],
         "temperature-report.inc": report,
-        "thermal-waits.inc": section(handlers, "static bool hotendToolAvailable(", "void setHotendTemperatureWithParameters(")
-            + section(handlers, "void waitForHotendWithParameters(", "void waitForHotend(GCode*")
+        "thermal-waits.inc": section(handlers, "static bool hotendToolAvailable(", "void setHotendTemperature(")
+            + section(handlers, "void waitForHotend(GCode*", "void waitForTemperatures(")
             + section(handlers, "void waitForTemperatures()", "void setBedTemperature(")
             + section(handlers, "void waitForBed(GCode*", "void setCaseLight("),
         "printer-flags.inc": "\n".join(re.findall(r"^    static constexpr int (?:legacySimulationRejectedMask|tempSensorDefectMask) = \d+;", printer, re.M)),
-        "printer-safety.inc": section(printer, "    static void latchOutputInhibit(", "\n    static inline float currentZPositionMM()"),
+        "printer-safety.inc": section(printer, "    static void latchOutputInhibit(", "\n#if NUM_EXTRUDER > 1\n    static INLINE float getMaxExtruderOffsetMM("),
         "adc-state.inc": section(hal, "volatile uint16_t temperatureAdcValues", "inline __attribute__((always_inline)) void serviceTemperatureAdc"),
         "ticket-decl.inc": section((FW / "HAL.h").read_text(), "    class HeaterSample {", "    static bool heaterLeaseFault();"),
         "controller.inc": section(header, "constexpr int TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL", "}; // TemperatureController") + "};",
@@ -1820,7 +1843,7 @@ def main():
         "stale", "bed-stale", "unpublished", "autotune-entry-stale", "autotune-entry-admission-stale", "autotune-bed-entry-admission-stale", "autotune-stale", "autotune-bed-stale",
         "unsupported", "no-rise", "hold-drift", "pwm", "watchdog", "wait",
         "wait-stale-hotend", "wait-stale-bed", "wait-stale-all", "wait-stale-resume", "wait-stale-low",
-        "passive-target-policy", "passive-target-absolute",
+        "stop-target-admission", "passive-target-policy", "passive-target-absolute",
         "wait-policy-low", "wait-policy-cooling", "wait-policy-all-boundary", "wait-policy-active-floor",
         "wait-policy-tolerance", "wait-policy-retarget", "wait-policy-cancel", "wait-policy-stop",
         "wait-policy-pause-cancel", "wait-policy-pause-target", "wait-policy-timeout",
@@ -1862,7 +1885,6 @@ def main():
                 "DECOUPLING_TEST_MIN_TEMP_RISE",
                 "MAX_ROOM_TEMPERATURE",
                 "TEMP_TOLERANCE", "ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE")})
-            defines["CELSIUS_EXTRA_BITS"] = macro(header, "CELSIUS_EXTRA_BITS")
             defines["NUM_EXTRUDER"] = str(tools)
             defines["UI_COLS"] = 16 if board=="RF1000" else 20
             device = work / "pid-eeprom-device.o"

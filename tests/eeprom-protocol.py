@@ -189,6 +189,10 @@ int main(){
     const auto retiredZButton=address(Field::ReservedZJogSteps);
     assert(hostAccess(retiredZButton,1)==HostAccess::Unknown);
     c.P=retiredZButton;c.T=1;c.S=100;rejected(c);
+    // All formerly accepted values at the retired address must now fail
+    // before admission, writes or live publication.
+    c.P=0x0A46;c.T=0;
+    for(int32_t oldValue : {1,2,3}) {c.S=oldValue;rejected(c);}
     unsigned denied=0;
     for(int32_t pos=0;pos<4096;++pos)for(uint8_t wire=0;wire<5;++wire){
         if(hostAccess(pos,wire)!=HostAccess::Unknown)continue;
@@ -295,7 +299,7 @@ with tempfile.TemporaryDirectory() as d:
     fixture = root / "tests" / "fixtures" / "eeprom-host-schema5.tsv"
     rows = [line.split("\t") for line in fixture.read_text(encoding="utf-8").splitlines()
             if line and not line.startswith("#")]
-    assert len(rows) == 86
+    assert len(rows) == 85
     for model, extra, profile in profiles:
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror","-I",str(fw),
                         "-DMOTHERBOARD=DEVICE_TYPE_"+model,*extra,str(p),"-o",str(exe)],check=True)
@@ -309,7 +313,7 @@ with tempfile.TemporaryDirectory() as d:
         expected = ["\t".join((pos, wire, digits, str(int(bool(int(writable, 16) & profile))), label))
                     for present, writable, pos, wire, digits, label in rows
                     if int(present, 16) & profile]
-        assert len(expected) == {1: 67, 2: 86, 4: 86, 8: 70}[profile]
+        assert len(expected) == {1: 66, 2: 85, 4: 85, 8: 69}[profile]
         if actual != expected:
             raise AssertionError("".join(difflib.unified_diff(
                 [line + "\n" for line in expected], [line + "\n" for line in actual],

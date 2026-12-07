@@ -322,9 +322,6 @@ Overridden if EEPROM activated. */
 /** \brief Allows to change the amount of Z-Offset which is changed by a push of the Z-Up or Z-Down button ONLY within the Mod Menu Page 2 */
 #define Z_OFFSET_BUTTON_STEPS               5
 
-/** \brief Defines the default z scale */
-#define DEFAULT_Z_SCALE_MODE                Z_VALUE_MODE_LAYER
-
 /** \brief Lowest active heating target and passive cooling wait threshold.
  * Below this value the requested target is reported but the heater is off.
  * This is a fixed operating policy, not a measured ambient temperature.
@@ -339,9 +336,6 @@ Overridden if EEPROM activated. */
  * http://pdf1.alldatasheet.com/datasheet-pdf/view/29215/TI/TPS3820-50DBVT.html
  * t_d in datasheet is delay time: how long reset is triggered after timeout: 15...25...37ms for TPS3820.
  */
-
-/** \brief Longer-lasting operations shall call our periodical actions at least each defined time interval */
-#define PERIODICAL_ACTIONS_CALL_INTERVAL    10                                                  // [ms]
 
 /**
  * \brief Prevent extrusions longer then x mm for one command. This is especially important if you abort a print. Then the

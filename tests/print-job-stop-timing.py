@@ -39,7 +39,7 @@ def main():
 static bool irq, queued, direct, settled;
 static uint32_t clockNow;
 static unsigned reads, rx, finishes, idleCancels, pauseCancels, directStops;
-static unsigned bedOff, hotendOff, scans, reports, allowances, outputs;
+static unsigned heaterRevokes, bedOff, hotendOff, scans, reports, allowances, outputs;
 
 struct InterruptProtectedBlock {
     bool saved = irq;
@@ -49,6 +49,7 @@ struct InterruptProtectedBlock {
 };
 namespace HAL {
     uint32_t timeInMilliseconds() { assert(!irq); ++reads; return clockNow; }
+    void revokeAllHeaters() { assert(irq && !bedOff && !hotendOff); ++heaterRevokes; }
 }
 namespace GCodeInput { void readFromSerial() { ++rx; } }
 namespace PrintLine {
@@ -84,8 +85,8 @@ namespace Printer {
     }
 }
 namespace Extruder {
-    void setHeatedBedTemperature(int t) { assert(t == 0); ++bedOff; }
-    void setTemperatureForAllExtruders(int t) { assert(t == 0); ++hotendOff; }
+    void setHeatedBedTemperature(int t) { assert(irq && t == 0 && heaterRevokes == 1); ++bedOff; }
+    void setTemperatureForAllExtruders(int t) { assert(irq && t == 0 && heaterRevokes == 1); ++hotendOff; }
 }
 void discardScans() { ++scans; }
 #define PSTR(s) (s)
@@ -104,7 +105,7 @@ static void reset() {
     irq = true;
     queued = direct = settled = false;
     reads = rx = finishes = idleCancels = pauseCancels = directStops = 0;
-    bedOff = hotendOff = scans = reports = allowances = outputs = 0;
+    heaterRevokes = bedOff = hotendOff = scans = reports = allowances = outputs = 0;
 }
 static void service(uint32_t t) {
     clockNow = t;
@@ -116,18 +117,23 @@ static void start(uint32_t begin, bool directAtAdmission) {
     clockNow = begin;
     Printer::stopPrint(); // idle: reject before any clock read or side effect
     assert(j.isIdle() && reads == 0 && finishes == 0 && irq);
+    assert(!heaterRevokes && !bedOff && !hotendOff);
     j.admitPrintMotion();
     direct = directAtAdmission;
     Printer::stopPrint();
     assert(j.stopBraking() && j.isBusy() && j.commandsBlocked() && irq);
     assert(reads == 0 && idleCancels == 1 && pauseCancels == 1 && finishes == 1);
     assert(directStops == unsigned(directAtAdmission));
+    // Revocation and target-off precede the end of physical braking,
+    // independently of the wrap-safe host drain/output clocks.
+    assert(heaterRevokes == 1 && bedOff == 1 && hotendOff == 1);
     // Physical deceleration is not modeled; the independent settled gate
     // stays false until endBrake explicitly admits finishPrintStop.
     direct = false;
     clockNow = begin + 1;
     Printer::stopPrint(); // reentrant/stale stop admission cannot restart it
     assert(reads == 0 && finishes == 1 && idleCancels == 1 && pauseCancels == 1);
+    assert(heaterRevokes == 1 && bedOff == 1 && hotendOff == 1);
 }
 static void endBrake(uint32_t finish) {
     auto& j = Printer::printJob;
@@ -163,7 +169,7 @@ static void completeDrain(uint32_t finish, unsigned mode) {
     }
     service(reportTime);
     assert(!j.isBusy() && j.commandsBlocked());
-    assert(bedOff == 1 && hotendOff == 1 && scans == 1 && reports == 1 && !outputs);
+    assert(heaterRevokes == 1 && bedOff == 1 && hotendOff == 1 && scans == 1 && reports == 1 && !outputs);
     // A prior foreground service may not release the output inhibit.
     service(reportTime + 1001u);
     service(reportTime + 2000u);

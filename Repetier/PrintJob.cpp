@@ -21,8 +21,7 @@ void PrintJob::service(uint32_t now) {
             return;
         }
 
-        Extruder::setHeatedBedTemperature(0);
-        Extruder::setTemperatureForAllExtruders(0);
+        // Targets and heater grants were cleared at Stop admission.
         discardScans();
         Com::printFLN(PSTR("Stop complete"));
         phaseSince_ = now;

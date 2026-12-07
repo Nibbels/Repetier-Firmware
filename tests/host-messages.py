@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Byte-exact M360/M119 replay of production handlers and Com formatting.
+"""Byte-exact M360/M119/M114 replay of production handlers and Com formatting.
 
 Only hardware, queue progress and live settings storage are modeled. Use
 the real board headers, temperature-limit owner, PrintJob, motion-wait
@@ -37,7 +37,7 @@ def body(source, marker):
 def line(source, marker):
     return next(s.strip() for s in source.splitlines() if marker in s)
 
-def generated(src):
+def generated(src, position_test=True):
     def read(name):
         return (src / name).read_text(encoding="utf-8")
     printer, ph = read("Printer.cpp"), read("Printer.h")
@@ -47,6 +47,10 @@ def generated(src):
     com = read("Communication.cpp")
     dispatch = read("GCodeCommands.cpp")
     assert "case 119: return reportEndstops();" in dispatch
+    position = ""
+    if position_test:
+        assert "case 114: return reportPosition();" in dispatch
+        position = body(commands, "void Commands::printCurrentPosition()")
     assert "case 360: return reportConfiguration();" in dispatch
     assert "case 355: return setCaseLight(com);" in dispatch
     assert "case PanelMessage: return setPanelMessage(com);" in dispatch
@@ -61,7 +65,7 @@ def generated(src):
     methods = com[com.index("void Com::cap("):].replace("int value)", "int16_t value)")
     # Include only constants referenced by the extracted formatter/handlers.
     # EEPROM-only strings may be declared conditionally per extruder count.
-    used = methods + printer[printer.index("#define START_EXTRUDER_CONFIG(i)"):] + system
+    used = methods + printer[printer.index("#define START_EXTRUDER_CONFIG(i)"):] + system + position
     constants = "\n".join(
         definition for definition in re.findall(r'^FSTRINGVALUE\(Com::t\w+, "(?:[^"\\]|\\.)*"\)', com, re.M)
         if re.search(r"\b" + definition.split("Com::", 1)[1].split(",", 1)[0] + r"\b", used))
@@ -103,6 +107,7 @@ def generated(src):
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <iostream>
 #include <string>
@@ -133,7 +138,11 @@ static int readPin(int pin) { ++reads; return pin == X_MIN_PIN
     || pin == Z_MAX_PIN
 #endif
     ? LOW : 1; }
-#define READ(pin) readPin(pin)
+namespace Gpio {
+template<int Number> struct Pin {
+    static bool read() { return readPin(Number); }
+};
+}
 '''
     model = r'''
 struct TemperatureController {
@@ -156,12 +165,22 @@ static Tool extruder[] = {
 };
 static TemperatureController heatedBedController(NUM_EXTRUDER,TemperatureController::BedAbsoluteCeilingC);
 struct ZMotion {
-    int32_t motorSteps_=100, maxSteps_=100;
+    int32_t motorSteps_=100, maxSteps_=100, nominalSteps_=0;
+    int32_t nominalSteps() const { return nominalSteps_; }
     void configureTravel(float, float) {}
 '''
     model3 = r'''
 };
-struct XYMotion { int32_t motorSteps(int axis) const { ++reads; return axis==Y_AXIS?100:0; } };
+struct XYMotion {
+    struct Snapshot { int32_t x,y; };
+    Snapshot nominalSnapshot() const { return {8,16}; }
+    int32_t motorSteps(int axis) const { ++reads; return axis==Y_AXIS?100:0; }
+};
+struct MoveTarget {
+    float work[3]={0.5f,-1.0f,0.0f};
+    float workOffsetMM(uint8_t axis) const { assert(axis<3);return work[axis]; }
+    float machineMM(uint8_t axis) const { assert(axis==E_AXIS);return 7.25f; }
+};
 struct Advance { bool drain() { return true; } void cancelDrain() {} };
 struct Pause { bool isPaused() const { return false; } };
 struct PrintLine {
@@ -186,6 +205,8 @@ struct Printer {
     static Pause pause;
     static XYMotion xyMotion;
     static ZMotion zMotion;
+    static MoveTarget moveTarget;
+    static float mmPerStep(uint8_t axis) { return axisMMPerSteps_[axis]; }
     static bool needsCMPwait() { return cmpPending; }
     static int32_t xyMaxSteps(int) { return 100; }
     static void showConfiguration();
@@ -212,6 +233,7 @@ Advance Printer::extrusionOutput;
 Pause Printer::pause;
 XYMotion Printer::xyMotion;
 ZMotion Printer::zMotion;
+MoveTarget Printer::moveTarget;
 '''
     command_prefix = r'''
 enum FirmwareState { Paused, Processing };
@@ -220,6 +242,7 @@ struct Commands {
     model6 = r'''
     static bool waitForMotion(MotionWait,PauseWait);
     static void checkForPeriodicalActions(FirmwareState);
+    static void printCurrentPosition();
 };
 static bool abortWait=false;
 static unsigned pumps=0;
@@ -279,15 +302,40 @@ int main() {
         emit(abort?"M119-aborted":"M119-settled");
         if (!abort) assert(reads>0);
     }
+#if POSITION_TEST
+    // The actual M114 dispatch wrapper and Com formatter must report
+    // nominal Z + work offset, irrespective of physical motor deviation.
+    Printer::axisMMPerSteps_[X_AXIS]=0.125f;
+    Printer::axisMMPerSteps_[Y_AXIS]=0.25f;
+    Printer::axisMMPerSteps_[Z_AXIS]=0.0625f;
+    unsigned cases=0;
+    for(int32_t nominal : {-32,0,160})
+        for(int32_t deviation : {-8,0,4})
+            for(float work : {-2.0f,0.0f,3.0f}) {
+                Printer::zMotion.nominalSteps_=nominal;
+                Printer::zMotion.motorSteps_=nominal+deviation;
+                Printer::moveTarget.work[Z_AXIS]=work;
+                sendAck();
+                GCodeCommands::reportPosition();
+                char want[96];
+                std::snprintf(want,sizeof(want),"ok 1\r\nX:1.50 Y:3.00 Z:%.2f E:7.25\r\n",
+                              double(float(nominal)/16.0f+work));
+                assert(output==want);
+                assert(Printer::zMotion.nominalSteps_==nominal && Printer::zMotion.motorSteps_==nominal+deviation);
+                output.clear();++cases;
+            }
+    assert(cases==27);
+#endif
 }
 '''
-    return "\n".join((prefix,header,constants,methods,caps,ack,model,thermal,"};",
+    return "\n".join((f"#define POSITION_TEST {int(position_test)}",prefix,header,constants,methods,caps,ack,model,thermal,"};",
         line(tc,"BedTemperatureLimit TemperatureController::bedLimit_"),
         body(tc,"bool TemperatureController::setBedEmergencyCutoff("),
         lighting,model2,zpred,model3,getters,endstops,model5,derived,
         command_prefix,line(ch,"enum class MotionWait"),line(ch,"enum class PauseWait"),model6,
-        body(commands,"bool Commands::waitForMotion("),report,
+        body(commands,"bool Commands::waitForMotion("),report,position,
         "namespace GCodeCommands {",body(system,"void reportConfiguration()"),
+        body(system,"void reportPosition()") if position_test else "",
         body(system,"void reportEndstops()"),"}",main))
 
 def expected(board, count, geometry, lights, cutoff, live, baseline):
@@ -327,7 +375,7 @@ def main():
     with TemporaryDirectory(prefix="rfx-host-messages-") as directory:
         build=Path(directory)
         cpp=build/"replay.cpp"
-        cpp.write_text(generated(args.source),encoding="utf-8")
+        cpp.write_text(generated(args.source,position_test=not args.baseline),encoding="utf-8")
         for board,flags,count,geometry,lights in BOARDS:
             exe=build/board
             subprocess.run([os.environ.get("CXX","c++"),"-std=c++11","-O2","-Wall","-Wextra","-Werror",
@@ -345,7 +393,7 @@ def main():
             assert sections["M119-settled"]==line360+endstop,(board,sections["M119-settled"])
             assert sections["M119-aborted"]==line360+(endstop if args.baseline else ""),(
                 board,sections["M119-aborted"])
-            print(board, "PASS (pre-fix witness)" if args.baseline else "PASS")
+            print(board, "PASS (pre-fix witness)" if args.baseline else "PASS (including 27 M114 position cases)")
             print(data,end="")
 if __name__=="__main__":
     main()

@@ -46,7 +46,15 @@ struct GCode { int T=0,P=0; int32_t S=0; float X=0; bool hasT(){return true;} bo
 #include "Eeprom.h"
 static std::array<uint8_t,2048> image{};
 static bool keys=false;
-#define READ(pin) (!keys)
+namespace HAL { extern bool fanPinHigh; }
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { assert(Number == X24_PIN); HAL::fanPinHigh = value; }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static bool read() { return !keys; }
+};
+}
 namespace HAL {
     uint8_t eprGetByte(int p){assert(p>=0 && size_t(p)<image.size());return image[p];}
     void eprSetByte(int p,uint8_t v){assert(p>=0 && size_t(p)<image.size());image[p]=v;}
@@ -63,24 +71,20 @@ namespace HAL {
     #include "part-fan.inc"
     bool fanPinHigh = false;
     void partFanTick() {
-        #define WRITE(pin, value) do { assert(pin == X24_PIN); fanPinHigh = (value); } while (0)
         #include "part-fan-tick.inc"
-        #undef WRITE
     }
 }
 constexpr int Processing=0;
-namespace Com { const char* tEPRConfigResetDefaults="defaults"; const char* tEPRProtocolChanged="version"; void printInfoFLN(const char*){} void printErrorFLN(const char*){} void printF(const char*){} void printFLN(const char*){} void println(){} const char* tFanspeed="Fan"; void printFLN(const char*,uint8_t v){assert(v==(HAL::requestedFanSpeed==1?2:HAL::requestedFanSpeed));} }
+namespace Com { void printInfoFLN(const char*){} void printErrorFLN(const char*){} void printF(const char*){} void printFLN(const char*){} void println(){} const char* tFanspeed="Fan"; void printFLN(const char*,uint8_t v){assert(v==(HAL::requestedFanSpeed==1?2:HAL::requestedFanSpeed));} }
 namespace Commands {void checkForPeriodicalActions(int){}
 #include "part-fan-command.inc"
 }
 #include "part-fan-gcode.inc"
 #define UI_TEXT_CONFIGURATION "config"
-#define UI_TEXT_UPDATE "update"
 #define UI_TEXT_RESTORE_DEFAULTS "defaults"
 #define UI_TEXT_FAIL "fail"
 #define UI_TEXT_EXTRUDER1_ADD "add"
 #define UI_TEXT_EXTRUDER1_REMOVED "remove"
-#define UI_TEXT_UPDATE_MESH "mesh"
 void showInformation(const char*,const char*,const char*){}
 struct Controller {
     uint8_t pidDriveMax=0,pidDriveMin=0,pidMax=0,sensorType=0,tunedSensorType=0,tunedPowerLimit=0;
@@ -124,9 +128,6 @@ namespace Printer {
     struct Gauge {bool v=true;bool zeroingEnabled(){return v;}void setZeroingEnabled(bool x){v=x;}} strainGauge;
     struct Digit {struct Flow{int16_t minDigits,maxDigits;};Flow p{};bool v=true;Flow flowProfile(){return p;}void setFlowProfile(Flow x){p=x;}bool digitZEnabled(){return v;}void setDigitZEnabled(bool x){v=x;}} digitCompensation;
     struct Pause {void restoreDefaultParking(){}} pause; PrintLayers layers{ZAXIS_STEPS_PER_MM};
-    uint8_t ZMode=0;
-    uint8_t zDisplayMode(){ return ZMode; }
-    void restoreZDisplayMode(uint8_t value){ ZMode=value; }
     float xy=0,z=0;
     #define AXIS_STORAGE(getter,setter) float getter##Values[4]{}; float getter(int i){return getter##Values[i];} void setter(int i,float v){getter##Values[i]=v;}
     AXIS_STORAGE(stepsPerMm,setStepsPerMm) AXIS_STORAGE(axisMaxFeedrate,setAxisMaxFeedrate) AXIS_STORAGE(axisHomingFeedrate,setAxisHomingFeedrate) AXIS_STORAGE(printAcceleration,setPrintAcceleration) AXIS_STORAGE(travelAcceleration,setTravelAcceleration) AXIS_STORAGE(axisLengthMm,setAxisLengthMm)
@@ -171,6 +172,15 @@ static void zoneOwnerRoundTrip(){
             fprintf(stderr,"new settings roundtrip mismatch block %u\n",unsigned(id));
             abort();
         }
+    }
+    // The reserved schema record has no live setting or save provider.
+    assert(!(LiveSettings::BulkMask&blockBit(Reserved18)));
+    uint8_t oldRecord[6]={1,1,1,0,1,1};
+    for(uint8_t oldValue : {uint8_t(1),uint8_t(2),uint8_t(3),uint8_t(255)}) {
+        oldRecord[3]=oldValue;
+        assert(live.applyBlock(Reserved18,oldRecord,sizeof(oldRecord),0));
+        assert(!live(Reserved18,oldRecord,sizeof(oldRecord)));
+        assert(oldRecord[3]==oldValue);
     }
     // Replay the actual live owner with old but CRC/semantically admissible
     // storage values; only the stepper preference is bounded on publication.

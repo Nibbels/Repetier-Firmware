@@ -34,7 +34,6 @@ static bool jogInvalidated;
 static unsigned disabledAxisMask;
 static const char ui_text_heat_bed_scan[]="HBS";
 namespace Com {
-const char tscanHeatBed[]="HBS";
 void printErrorFLN(const char*){assert(false && "valid dwell rejected");}
 template<class... Args>void printFLN(Args...){assert(!locked);}
 template<class... Args>void printF(Args...){assert(!locked);}
