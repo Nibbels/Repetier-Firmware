@@ -19,12 +19,16 @@ public:
 
     Result poll(const StrainGauge& gauge, uint32_t now, uint16_t maxGapMs,
                 StrainGauge::Sample& next) {
-        if (!armed_ || gauge.latest(now, next) != StrainGauge::Availability::Ready)
+        if (!armed_ || gauge.latest(now, next) != StrainGauge::Availability::Ready) {
+            armed_ = false;
             return Result::Unavailable;
+        }
         if (next.sequence == last_.sequence) {
             if (next.startedAtMs == last_.startedAtMs && next.readAtMs == last_.readAtMs
-                && next.rawDigits == last_.rawDigits)
+                && next.rawDigits == last_.rawDigits
+                && now - last_.readAtMs <= maxGapMs)
                 return Result::Repeat;
+            armed_ = false;
             return Result::Gap;
         }
         // Modular sequence and clock differences. A following trigger may
@@ -35,8 +39,10 @@ public:
         const bool contiguous = uint16_t(next.sequence - last_.sequence) == 1
             && elapsed && elapsed <= maxGapMs
             && sincePrevious <= elapsed && aperture && aperture <= elapsed;
-        if (!contiguous)
+        if (!contiguous) {
+            armed_ = false;
             return Result::Gap;
+        }
         last_ = next;
         return Result::Fresh;
     }

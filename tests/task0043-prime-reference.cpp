@@ -187,6 +187,37 @@ void lossWitness() {
     std::puts("negative control: an unobserved fault can retain adjacent sequences");
 }
 
+void observerDeadline() {
+    stable(600);
+    FreshCursor cursor;
+    StrainGauge::Sample s{}, latest{};
+    assert(cursor.arm(gauge, now));
+    // Change to a slow acquisition rate while the consumer requires 8Hz-like
+    // progress. The driver may still legitimately report Ready for old data.
+    gauge.setSampleRateHz(1);
+    // Let the already-started conversion finish first.
+    Delivery d;
+    do {
+        tick(600);
+        d = cursor.poll(gauge, now, 350, s);
+    } while (d == Delivery::Repeat);
+    assert(d == Delivery::Fresh);
+    const uint32_t previousRead = s.readAtMs;
+    for (unsigned i = 0; i < 351; ++i)
+        tick(600);
+    assert(now - previousRead == 351);
+    assert(gauge.latest(now, latest) == Availability::Ready);
+    assert(latest.sequence == s.sequence);
+    assert(cursor.poll(gauge, now, 350, s) == Delivery::Gap);
+    // A detected discontinuity is latched. New data is not authority.
+    gauge.setSampleRateHz(8);
+    stable(600, 700);
+    assert(cursor.poll(gauge, now, 350, s) == Delivery::Unavailable);
+    assert(cursor.arm(gauge, now));
+    assert(cursor.poll(gauge, now, 350, s) == Delivery::Repeat);
+    std::puts("observer deadline and explicit rearm PASS");
+}
+
 void wrapWitness() {
     StrainGauge::Sample s{};
     assert(gauge.latest(now, s) == Availability::Ready);
@@ -211,11 +242,15 @@ void wrapWitness() {
 } // namespace
 
 int main() {
+    // The fixture uses signed wrap-safe readyAt comparisons. Initialize
+    // its pre-existing conversion at the same epoch as our near-wrap clock.
+    adc.readyAt = now;
     gauge.begin(now);
     adc.conversionMs = 125;
     completeReference();
     rejectCases();
     lossWitness();
+    observerDeadline();
     wrapWitness();
     std::printf("Task0043 FWS1 actual StrainGauge and PressureMeasurement PASS; host sizes cursor=%zu reference=%zu\n",
                 sizeof(FreshCursor), sizeof(PrimeReference));
