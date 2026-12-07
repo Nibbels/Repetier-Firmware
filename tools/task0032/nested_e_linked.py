@@ -1075,6 +1075,10 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         assert local_pending==pending==net_base+lead-net_e
         assert c.symget("Printer::extrusionCompensation",4,4,signed=True)==remainder
         if requests:max_age=max(max_age,now-requests[0][1])
+        checked=getattr(mesh_service,'checked_motion_vector',None)
+        if checked is not None:
+            checked(now,slots,nominal,periods,primary_rises,rises,observed_slot_leads,
+                extra_lead_updates,net_base,net_e,lead,pending,requests)
         if rx_witness_window is not None and entry<rx_witness_window[1] and now>rx_witness_window[0]:
             # Read-only export of existing vector records and T1 timeline.
             # Do not rerun an instruction, add cycles, change a flag or
