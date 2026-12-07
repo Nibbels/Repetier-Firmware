@@ -93,9 +93,10 @@ UNIT = 1 << 23
 # The rest of the file is byte-identical to the reviewed arrival source.
 # Numeric helper migration preserves the defined arithmetic and adds the actual helper dependency.
 # Printer::setup uses identical fixed heater/fan GPIO values with canonical names.
+# Driver boot entry rename changes only setup; no arrival/queue semantics.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': 'f64b58ffaadb28a6e1c73e35987317c858dd946634d6ff9e5857f49c0eb262e8',
+    'Repetier/Printer.cpp': '7fd4b392ba7934855e256beb08fde8e9ac1ec9de7c5a708b4e3fb84607514f29',
     'Repetier/ZMotion.cpp': '2e630410d87742846ac2093dc389facd336e4f0617b36ba649942032d1cd928e',
     'Repetier/Motion.h': '796e26e3a29025b79780ea8d685e81be84da0e16e0a74401441cb07ddf55d26f',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',

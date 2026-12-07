@@ -56,7 +56,8 @@ def extract(source, out):
         "apply-advance.inc": function(texts["Printer.cpp"], "void Printer::applyAdvanceSettings()"),
         "store-tool.inc": function(runtime, "bool EEPROM::storeToolMotion("),
         "store-microstep.inc": function(runtime, "void EEPROM::storeMicrostepConfiguration("),
-        "ui-microstep.inc": function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeMicrostepSetting("),
+        # Retain the former fixture precondition oracle while calling the real conversion.
+        "ui-microstep.inc": function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeMicrostepSetting(").replace("Drv8711::microstepsFromMode(", "checkedMicrostepsFromMode("),
         "persist-owner.inc": runtime[runtime.index("void revokeOutputs() {"):runtime.index("bool saveLive(")],
         "ui-tool.inc": function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeExtruderSetting("),
     }

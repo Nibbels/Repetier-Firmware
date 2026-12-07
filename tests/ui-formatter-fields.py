@@ -136,6 +136,7 @@ struct Extruder {
 Extruder* Extruder::current = &extruder[0];
 TemperatureController heatedBedController;
 TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
+#include "Drv8711.h"
 namespace Drv8711 {
 uint8_t currents[3 + NUM_EXTRUDER] = {};
 bool standby = false;
@@ -143,7 +144,6 @@ uint8_t configuredCurrent(uint8_t motor) { return currents[motor]; }
 uint8_t effectiveCurrent(uint8_t motor) { return motor >= 3 && standby ? 32 : currents[motor]; }
 uint8_t microstepMode(uint8_t) { return 4; }
 }
-int drv8711ModeValue_2_MicroSteps(uint8_t mode) { return 1 << mode; }
 namespace ZScrewAdjustment {
 enum class Status { Unmeasured, Ok, BedTooHigh };
 struct Result { float millimetres, turns; Status status; } result{0, 0, Status::Ok};

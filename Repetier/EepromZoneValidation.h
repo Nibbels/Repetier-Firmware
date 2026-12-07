@@ -11,6 +11,7 @@
 #include "TemperatureSensorCatalog.h"
 #include "MotionNumericDomain.h"
 #include "PartFanControl.h"
+#include "Drv8711Current.h"
 #include <math.h>
 #include <float.h>
 
@@ -83,10 +84,9 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
                 a%3==2?ACCELERATION_MAX_Z:ACCELERATION_MAX_XY);
         break;
     case MotorCurrent: {
-        const uint8_t maxima[]=MOTOR_CURRENT_MAX;
         ok=true;
-        for(uint8_t a=0;a<5;++a)
-            ok &= rangeU8(d.u8(shifted(Field::F_RF_MOTOR_CURRENT,a)),MOTOR_CURRENT_MIN,maxima[a]);
+        for(uint8_t a=0;a<Drv8711::channelCount;++a)
+            ok &= rangeU8(d.u8(shifted(Field::F_RF_MOTOR_CURRENT,a)),Drv8711::minimumCurrent,Drv8711::maximumCurrent(a));
         break;
     }
     case Extruder0Motion: case Extruder1Motion: {

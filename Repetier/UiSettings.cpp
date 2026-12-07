@@ -18,6 +18,7 @@
 // Panel setting edits, confirmation and value validation; navigation and rendering are separate.
 
 #include "Repetier.h"
+#include "Drv8711Current.h"
 #include "TemperatureSensorCatalog.h"
 #include "BedMesh.h"
 #include "StepExecutor.h"
@@ -352,9 +353,8 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         const uint8_t axis = action - UI_ACTION_CHOOSE_MOTOR_X;
         if (axis >= E_AXIS + NUM_EXTRUDER)
             break;
-        static const uint8_t maximum[] PROGMEM = MOTOR_CURRENT_MAX;
         int drive = Drv8711::configuredCurrent(axis);
-        drive = UiSettingIncrement::integer(drive, increment, 1, MOTOR_CURRENT_MIN + 1, int(pgm_read_byte(&maximum[axis])));
+        drive = UiSettingIncrement::integer(drive, increment, 1, Drv8711::minimumCurrent + 1, int(Drv8711::maximumCurrent(axis)));
         if (EEPROM::storeMotorCurrent(axis, uint8_t(drive))) {
             Com::printF(PSTR("Stepper"), axis + 1);
             Com::printFLN(PSTR(" = "), drive);
@@ -425,8 +425,8 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
         for(uint8_t axis=firstAxis;axis<=lastAxis;++axis) {
             const uint8_t previous=Drv8711::microstepMode(axis);
             if(previous==mode) continue;
-            const float factor=float(drv8711ModeValue_2_MicroSteps(mode))
-                             /drv8711ModeValue_2_MicroSteps(previous);
+            const float factor=float(Drv8711::microstepsFromMode(mode))
+                             /Drv8711::microstepsFromMode(previous);
             if(axis<E_AXIS) {
                 const float steps=Printer::stepsPerMm(axis)*factor;
                 if(!cartesianGeometry(steps,Printer::axisLengthMm(axis),0) ||
@@ -459,8 +459,8 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
 
                 // Rescale each actual driver change, including previously
                 // mismatched pairs and a clamped/multi-step menu increment.
-                const float factor = float(drv8711ModeValue_2_MicroSteps(mode))
-                                   / drv8711ModeValue_2_MicroSteps(previous);
+                const float factor = float(Drv8711::microstepsFromMode(mode))
+                                   / Drv8711::microstepsFromMode(previous);
                 Drv8711::setMicrostepMode(axis, mode);
                 changedMask |= 1U << axis;
                 if (axis < E_AXIS) {

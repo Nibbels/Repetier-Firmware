@@ -57,6 +57,7 @@ def preprocessing():
                "EEPROM_OFFSET_HEADER_FORMAT", "EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH", "EEPROM_FORMAT",
                "COMPENSATION_MESH_SIZE", "TYPE_EEPROM_OFFSET_HEADER_FORMAT",
                "TYPE_EEPROM_OFFSET_BOARD_TYPE", "TYPE_EEPROM_FORMAT"}
+    retired.update({"drv8711ModeValue_2_MicroSteps", "drv8711MicroSteps_2_ModeValue", "drv8711Init"})
     # Owner-private UI and DMS sampling constants must not become macros again.
     names.update({"statusPageRedrawMs", "keyDebounceMs", "keyFirstRepeatMs",
                   "keyRepeatReductionMs", "keyMinRepeatMs", "sampleIntervalMs",
