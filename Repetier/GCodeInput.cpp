@@ -360,6 +360,9 @@ WireCommand PreviewSession::classify(const ReceiveFrame& packet) {
         }
         if (!ResendEnvelope::command(*p) && *p && *p != '(' && *p != '%')
             return WireCommand::Invalid;
+        // A leading G must fit the decoded G field, just like M below.
+        if ((*p | 32) == 'g' && uint32_t(parseDecimal32(p + 1)) > UINT16_MAX)
+            return WireCommand::Invalid;
         // T/F do not lock out a later N/G/M in the legacy ASCII parser.
         // Only a single, unambiguous command may advance the preview.
         if ((*p | 32) == 't' || (*p | 32) == 'f') {
@@ -377,7 +380,7 @@ WireCommand PreviewSession::classify(const ReceiveFrame& packet) {
             bare = !*p || *p == '*' || *p == '(' || *p == '%';
         }
         // A malformed raw settings command enters recovery in the ordinary
-        // decoder. Its permissive M field narrows to 16 bits before this check.
+        // decoder. Both paths reject out-of-range command IDs before narrowing.
         if (!validSettingsCommand(line, uint16_t(m)))
             return WireCommand::Invalid;
         uint8_t sum = 0;
@@ -387,6 +390,11 @@ WireCommand PreviewSession::classify(const ReceiveFrame& packet) {
                 return WireCommand::Invalid;
             if (*p == '(' || *p == '%')
                 comment = true;
+            // Every effective T field is decoded even after G/M. Panel text
+            // is opaque and neither comment nor text letters are fields.
+            if (!comment && m != GCodeCommands::PanelMessage && (*p | 32) == 't'
+                && uint32_t(parseDecimal32(p + 1)) > UINT8_MAX)
+                return WireCommand::Invalid;
             sum ^= *p;
         }
         if (*p) {
@@ -1108,7 +1116,9 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
             // A line contains one G or M command. Later letters may be arguments.
             if (command.hasG() || command.hasM())
                 break;
-            command.G = parseLongValue(pos) & 0xffff;
+            const uint32_t value = uint32_t(parseDecimal32(pos));
+            if (value > UINT16_MAX) return false;
+            command.G = uint16_t(value);
             command.params |= GCodeFields::GField;
             break;
         }
@@ -1116,7 +1126,9 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
         case 'm': {
             if (command.hasG() || command.hasM())
                 break;
-            command.M = parseLongValue(pos) & 0xffff;
+            const uint32_t value = uint32_t(parseDecimal32(pos));
+            if (value > UINT16_MAX) return false;
+            command.M = uint16_t(value);
             command.params |= GCodeFields::MField;
             // handle non standard text arguments that some M codes have
             if (GCodeCommands::takesPanelText(command.M)) {
@@ -1173,7 +1185,9 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
         }
         case 'T':
         case 't': {
-            command.T = parseLongValue(pos) & 0xff;
+            const uint32_t value = uint32_t(parseDecimal32(pos));
+            if (value > UINT8_MAX) return false;
+            command.T = uint8_t(value);
             command.params |= GCodeFields::TField;
             break;
         }

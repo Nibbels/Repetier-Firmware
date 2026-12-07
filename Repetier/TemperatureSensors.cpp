@@ -137,6 +137,12 @@ const short temptable_15[][2] PROGMEM = {
 };
 
 namespace {
+// Temperature tables store signed eighths of a degree Celsius; interpolation
+// may yield fractional eighths, so do not narrow before converting.
+constexpr float curveTemperatureCelsius(float eighths) {
+    return eighths / 8.0f;
+}
+
 struct TemperatureCurve {
     const short* points;
     uint8_t rowCount;
@@ -255,7 +261,7 @@ bool updateSensorReading(Sensor& sensor, HAL::HeaterSample* sample,
             int16_t newraw = pgm_read_word(&temptable[i++]);
             newtemp = pgm_read_word(&temptable[i++]);
             if (newraw > currentTemperature) {
-                const float sensorCelsius = TEMP_INT_TO_FLOAT(oldtemp + (float)(currentTemperature - oldraw) * (float)(newtemp - oldtemp) / (newraw - oldraw));
+                const float sensorCelsius = curveTemperatureCelsius(oldtemp + (float)(currentTemperature - oldraw) * (float)(newtemp - oldtemp) / (newraw - oldraw));
                 currentTemperatureC = calibratedSensorTemperature(sensorCelsius);
                 return sampleFresh;
             }
@@ -263,7 +269,7 @@ bool updateSensorReading(Sensor& sensor, HAL::HeaterSample* sample,
             oldraw = newraw;
         }
         // Overflow: Set to last value in the table
-        currentTemperatureC = calibratedSensorTemperature(TEMP_INT_TO_FLOAT(newtemp));
+        currentTemperatureC = calibratedSensorTemperature(curveTemperatureCelsius(newtemp));
 
         break;
     }
