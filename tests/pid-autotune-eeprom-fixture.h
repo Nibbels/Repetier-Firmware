@@ -16,7 +16,7 @@ void arm(unsigned);
 bool faultFired();
 void reboot();
 uint8_t save(uint32_t,void*,bool(*)(void*,uint8_t,uint8_t*,uint8_t));
-uint8_t restore(EepromZones::Inspection&,bool,bool);
+uint8_t restore(EepromZones::Inspection&,bool);
 uint8_t load(EepromZones::Inspection&,void*,bool(*)(void*,uint8_t,const uint8_t*,uint8_t,uint32_t));
 bool valid(uint8_t,const uint8_t*,uint8_t);
 void defaultGains(float*);
@@ -73,7 +73,7 @@ struct ReplaySession {
     }
     template<class D> Result restore(D&,Inspection& state,bool reset){
         assert(menuReplay);
-        return Result(PidEepromReplay::restore(state,reset,false));
+        return Result(PidEepromReplay::restore(state,reset));
     }
     template<class C> Result load(C& consumer,Inspection& state){
         assert(menuReplay);

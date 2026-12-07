@@ -50,8 +50,22 @@ def ui_layout(board):
     return offset, fields
 
 
+def mesh_layout(board):
+    # Independent reviewed format-10 AVR array dimensions, with one
+    # coordinate header and the permitted extra dual-X support. Check
+    # every member location against the exact linked DWARF.
+    nx,ny={'RF1000':(13,12),'RF2000':(12,12),'RF2000v2':(11,14),
+           'RF2000-X44':(12,12)}[board]
+    cells=2*nx*ny
+    return cells+11,{'cells_':0,'lastIndex_':cells,
+        'referenceZSteps_':cells+2,'reliefSteps_':cells+4,
+        'payloadCrc_':cells+6,'slot_':cells+10}
+
+
 def required_layout(board):
     return {
+        'WorkingBedMesh':mesh_layout(board),
+        'ZOffset':(14,{'saved_':0,'senseMicrometers_':8,'effectiveSteps_':10}),
         'StrainGauge':(144,{'transfer_':0,'history_':11,'nextAt_':119,'startedAt_':123,
             'busyUntil_':127,'sequence_':131,'sampleIntervalMs_':133,'zeroOffset_':135,
             'historyNext_':137,'historySize_':138,'availability_':139,'zeroingEnabled_':140,
@@ -255,6 +269,22 @@ def prepare_image(mod,img):
     assert len(pending)==1
     c.symput(pending[0],0,4);c.symput('Printer::blockAll',0)
     c.symput(ram_symbol(img,'runtimeServicesReady'),1)
+    # This warm-motion fixture assumes an already admitted configuration.
+    # It must likewise assume an explicitly commissioned flat profile;
+    # format zero is now an invalid calibration, NOT the Off profile.
+    # Do not bypass the production guard or synthesize a loaded measured
+    # mesh. The actual storage/reboot and invalid-profile admission are
+    # separate host gates. The linked shape is verified by required_layout.
+    mesh_name=ram_symbol(img,'workingMesh')
+    mesh_size,mesh_fields=mesh_layout(img.board)
+    assert img.sizes[mesh_name]==mesh_size
+    mesh=img.addr(mesh_name)
+    assert not any(c.mem[mesh:mesh+mesh_size])
+    assert img.sizes['Printer::zOffset']==14
+    offset=img.addr('Printer::zOffset')
+    assert not any(c.mem[offset:offset+14])
+    c.put(mesh+mesh_fields['cells_'],10,2)  # admitted format-10 marker
+    c.put(mesh+mesh_fields['payloadCrc_'],0xffffffff,4)  # empty payload
     c.symput('Printer::idleStatus',0,4);c.symput('Printer::idleStatus',1,1,4)
     c.symput('Printer::printJob',1);c.symput('Printer::printJob',0,4,1)
     c.symput('Printer::printJob',0,1,5)
@@ -269,6 +299,7 @@ def prepare_image(mod,img):
     c.put(gauge+131,0,2);c.put(gauge+137,0);c.put(gauge+138,0)
     c.put(gauge+139,0);c.put(gauge+141,4);c.put(gauge+142,0);c.put(gauge+143,1)
     c.symput('TwiTransfer::active_',0,2)
+    assert not c.symget('TwiTransfer::activeBuffer_',2)
     ui_size,ui_fields=ui_layout(img.board)
     assert img.sizes['uid']==ui_size
     c.symput('uid',0,4,ui_fields['lastSwitch'])
@@ -280,6 +311,7 @@ def prepare_image(mod,img):
     seeded.foreground_initial=dict(constructorEntry=hex(constructor),
         constructorCycles=constructor_cycles,controllerInitializationCycles=init_cycles,
         settings='conditional admitted compiled-profile snapshot; no executed EEPROM load or boot',
+        calibration='conditional verified Off profile (format 10, empty shape, reference/user/SenseOffset zero); no executed EEPROM load',
         motion='Printing/unlocked with explicitly prepared queue; no host-ingress or PID-tune admission proof',
         dms='single-shot trigger transfer completed at time zero; Waiting with no history, first status at120ms',
         dmsBytes=bytes(c.mem[gauge:gauge+144]).hex(),
