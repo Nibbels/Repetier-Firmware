@@ -7,22 +7,39 @@
 
 namespace SenseOffsetResearch {
 
+// Cold binary32 calibration -> enclosing Q8 interval. A diagnostic may
+// reject a calibration outside this numerical domain; motion limits stay
+// with their existing owner. No rounding of the actual tool calibration.
 struct RateBand {
+    static constexpr uint32_t maximumStepsQ8 = 262142UL * 256UL;
     uint16_t minimumUmPerSecond, maximumUmPerSecond;
-    uint32_t stepsPerMm; // integer-calibrated fixture only; real calibration proof open
+    uint32_t stepsFloorQ8 = 0, stepsCeilingQ8 = 0;
+
+    RateBand(uint16_t minimum, uint16_t maximum, float stepsPerMm)
+        : minimumUmPerSecond(minimum), maximumUmPerSecond(maximum) {
+        if (!(stepsPerMm >= 1.0f / 256.0f && stepsPerMm <= 262142.0f))
+            return;
+        // Multiplication by a power of two is exact throughout this domain.
+        const float scaled = stepsPerMm * 256.0f;
+        stepsFloorQ8 = uint32_t(scaled);
+        stepsCeilingQ8 = stepsFloorQ8 + (float(stepsFloorQ8) != scaled);
+    }
 };
 
-// Whole interval must fit the permitted drive-rate band. Foreground-only
-// integer comparison, no division. No claim of steady or delivered material.
+// Whole time AND calibration interval must fit the permitted drive-rate
+// band. Foreground-only integer comparison; no division. No claim of
+// steady extrusion or deposited material. Maximum RHS < 2^60.
 inline bool rateInBand(const PulseInterval& interval, const RateBand& band) {
     if (!band.minimumUmPerSecond || band.minimumUmPerSecond > band.maximumUmPerSecond
-        || !band.stepsPerMm || band.stepsPerMm > 262142
+        || !band.stepsFloorQ8 || band.stepsFloorQ8 > band.stepsCeilingQ8
+        || band.stepsCeilingQ8 > RateBand::maximumStepsQ8
+        || band.stepsCeilingQ8 - band.stepsFloorQ8 > 1
         || !interval.minimumUs || interval.minimumUs > interval.maximumUs
         || interval.maximumUs > maximumIntervalUs || !interval.pulses)
         return false;
-    const uint64_t scaled = uint64_t(interval.pulses) * UINT64_C(1000000000);
-    return scaled >= uint64_t(band.minimumUmPerSecond) * band.stepsPerMm * interval.maximumUs
-        && scaled <= uint64_t(band.maximumUmPerSecond) * band.stepsPerMm * interval.minimumUs;
+    const uint64_t scaled = uint64_t(interval.pulses) * UINT64_C(256000000000);
+    return scaled >= uint64_t(band.minimumUmPerSecond) * band.stepsCeilingQ8 * interval.maximumUs
+        && scaled <= uint64_t(band.maximumUmPerSecond) * band.stepsFloorQ8 * interval.minimumUs;
 }
 
 class PrimeAperture {

@@ -1,6 +1,8 @@
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
+#include <cmath>
 #include <vector>
 
 // Independent publication/trigger/retry effect oracle, existing gauge fixture.
@@ -240,7 +242,7 @@ void rateBoundaries() {
             for (uint32_t lo : {1u, 125000u, 199900u, 200000u})
                 for (uint32_t hi : {1u, 125000u, 199900u, 200000u})
                     for (uint16_t r : {uint16_t(1), uint16_t(420), uint16_t(580), uint16_t(65535)}) {
-                        const RateBand bound{r, uint16_t(r + unsigned(r < 65535)), s};
+                        const RateBand bound{r, uint16_t(r + unsigned(r < 65535)), float(s)};
                         const PulseInterval interval{n, lo, hi};
                         const __uint128_t scaled = __uint128_t(n) * 1000000000;
                         const bool expected = n && lo <= hi
@@ -250,6 +252,43 @@ void rateBoundaries() {
                         ++arithmetic;
                     }
     std::printf("rate band integer bounds: %u exact wide-integer comparisons PASS\n", arithmetic);
+
+    // Fractional calibration: rounding the configured steps/mm to an
+    // integer can accept an out-of-band rate. The Q8 envelope must not.
+    assert(!rateInBand({25,125000,125000}, {500,510,400.5f}));
+    assert(rateInBand({25,125000,125000}, {499,500,400.5f}));
+    assert(!rateInBand({25,125000,125000}, {500,510,400.001f}));
+    assert(!rateInBand({25,125000,125000}, {490,500,399.999f}));
+    assert(!rateInBand({25,125000,125000}, {490,510,-1}));
+    assert(!rateInBand({25,125000,125000}, {490,510,262143}));
+    assert(!rateInBand({25,125000,125000}, {490,510,std::numeric_limits<float>::quiet_NaN()}));
+    assert(!rateInBand({25,125000,125000}, {490,510,std::numeric_limits<float>::infinity()}));
+    unsigned fractional = 0, admitted = 0, conservative = 0;
+    static_assert(std::numeric_limits<long double>::digits >= 64,
+                  "independent exact binary32 product oracle requires 64-bit significand");
+    for (float s : {0.00390625f,0.004f,0.01f,3.333f,5.25f,255.999f,256.0f,
+                    279.999f,280.0f,280.123f,399.999f,400.0f,400.001f,400.5f,262141.75f,262142.0f})
+        for (uint16_t n : {uint16_t(1),uint16_t(2),uint16_t(10),uint16_t(25),uint16_t(65535)})
+            for (uint32_t lo : {1u,125000u,199900u,200000u})
+                for (uint32_t hi : {1u,125000u,199900u,200000u})
+                    for (uint16_t r : {uint16_t(1),uint16_t(499),uint16_t(500),uint16_t(1500),uint16_t(65535)}) {
+                        if (lo > hi) continue;
+                        const RateBand bound{r,uint16_t(r+unsigned(r<65535)),s};
+                        assert(static_cast<long double>(bound.stepsFloorQ8) <= static_cast<long double>(s)*256);
+                        assert(static_cast<long double>(bound.stepsCeilingQ8) >= static_cast<long double>(s)*256);
+                        const long double scaled = static_cast<long double>(n)*1000000000;
+                        const bool exact = scaled >= static_cast<long double>(r)*s*hi
+                            && scaled <= static_cast<long double>(bound.maximumUmPerSecond)*s*lo;
+                        const bool accepted = rateInBand({n,lo,hi},bound);
+                        assert(!accepted || exact);
+                        if (bound.stepsFloorQ8 == bound.stepsCeilingQ8) assert(accepted == exact);
+                        admitted += accepted;
+                        conservative += exact && !accepted;
+                        ++fractional;
+                    }
+    assert(admitted && conservative);
+    std::printf("fractional E calibration: %u exact-oracle cases, admitted=%u conservative-reject=%u PASS\n",
+                fractional,admitted,conservative);
 
     // Equal average count can hide a burst or stop. This check is not a
     // stationarity proof; external continuous motion admission is mandatory.
