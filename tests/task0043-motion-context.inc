@@ -13,7 +13,18 @@ struct DemandAudit {
     bool active = false, uninterrupted = true;
     uint32_t baseForward = 0, baseReverse = 0, revocations = 0, slots = 0;
     int32_t minimumQ = 0, maximumQ = 0;
+    uint16_t minimumRate = UINT16_MAX, maximumRate = 0;
+    uint16_t minimumTarget = UINT16_MAX, maximumTarget = 0;
+    uint32_t minimumPeriod = UINT32_MAX, maximumPeriod = 0;
+    uint8_t cruiseReasons = 0;
 } demandAudit;
+
+// Overlapping reasons for rejecting the old exact-cruise predicate.
+// These are diagnostics, not the next selected acceptance tolerances.
+enum CruiseReason : uint8_t {
+    ZeroRate = 1, ArmedRateDiffers = 2, EnergyNotSquare = 4,
+    TargetDiffers = 8, PeriodDiffers = 16, RateChanged = 32
+};
 }
 
 void task0043ObserveQ(int16_t pending, int16_t lead) {
@@ -95,9 +106,9 @@ struct ContextBefore {
     uint32_t leadWrites;
     int32_t x, y, motorX, motorY, z, nominalZ;
     unsigned rises[2];
-    uint16_t rate;
+    uint16_t rate, armedRate, targetRate;
     uint8_t axis, queueIndex;
-    bool active, motion, steady, clean;
+    bool active, motion, steady, clean, energyExact, periodExact;
 };
 
 struct ContextTotals {
@@ -109,7 +120,9 @@ struct ContextTotals {
     uint64_t observedForward = 0, observedReverse = 0;
     unsigned intervalCount = 0, noPrimaryPulse = 0, changingLead = 0;
     unsigned demandChecked = 0, demandRejected = 0, demandNet = 0;
-    unsigned demandNetMaxSpan = 0;
+    unsigned demandNetMaxSpan = 0, demandBaseBand = 0, demandBothBands = 0;
+    unsigned cruiseReasonWindows[6] = {};
+    unsigned netMaximumRateSpan = 0, netMaximumPeriodSpan = 0;
 } totals;
 ContextWindow window;
 
@@ -152,6 +165,24 @@ void closeDemandWindow() {
     const bool accepted = task0043Demand.finish(output.pendingSteps(),output.leadSteps_,
                                                   bound,scoped,evidence);
     assert(accepted == scoped);
+    if (window.netMotion()) {
+        // For independently continuous/clean windows, these reasons
+        // exactly partition the conjunction used by the old predicate.
+        assert((demandAudit.cruiseReasons == 0) == window.cruise);
+        for (unsigned i=0;i<6;++i)
+            totals.cruiseReasonWindows[i] += bool(demandAudit.cruiseReasons & (1U<<i));
+        const unsigned rateSpan = unsigned(demandAudit.maximumRate)-demandAudit.minimumRate;
+        const unsigned periodSpan = demandAudit.maximumPeriod-demandAudit.minimumPeriod;
+        totals.netMaximumRateSpan = std::max(totals.netMaximumRateSpan,rateSpan);
+        totals.netMaximumPeriodSpan = std::max(totals.netMaximumPeriodSpan,periodSpan);
+        std::printf("Task0043 actual cadence window: index=%u rateMin=%u rateMax=%u "
+                    "targetMin=%u targetMax=%u periodMin=%lu periodMax=%lu reasons=%u PASS\n",
+                    totals.windows,unsigned(demandAudit.minimumRate),unsigned(demandAudit.maximumRate),
+                    unsigned(demandAudit.minimumTarget),unsigned(demandAudit.maximumTarget),
+                    static_cast<unsigned long>(demandAudit.minimumPeriod),
+                    static_cast<unsigned long>(demandAudit.maximumPeriod),
+                    unsigned(demandAudit.cruiseReasons));
+    }
     if (accepted) {
         ++totals.demandChecked;
         assert(f <= bound && evidence.baseSteps == f);
@@ -159,6 +190,12 @@ void closeDemandWindow() {
         assert(evidence.maximumQ == demandAudit.maximumQ
             && evidence.minimumQ <= demandAudit.minimumQ
             && demandAudit.minimumQ-evidence.minimumQ <= 1);
+        const uint64_t baseNumerator = uint64_t(evidence.baseSteps)*F_CPU*1000;
+        const uint64_t denominator = window.ticks*280;
+        const bool baseBand = evidence.baseSteps && baseNumerator >= denominator*1350
+            && baseNumerator <= denominator*1650;
+        totals.demandBaseBand += baseBand;
+        totals.demandBothBands += baseBand && window.netMotion();
         if (window.netMotion()) {
             ++totals.demandNet;
             const unsigned span = unsigned(int32_t(evidence.maximumQ)-evidence.minimumQ);
@@ -202,16 +239,17 @@ ContextBefore capturePrimeContext() {
     // Read the already armed distance-domain energy, completed rate and
     // real cadence target. A nonzero nominal F or active slot alone is not
     // a witness. This deliberately strict cruise rule may lose coverage.
+    const bool energyExact = clock.ticks == uint32_t(rate)*rate;
+    const bool periodExact = nextTimer1 == StepExecutor::stepIntervalTicks;
     const bool steady = motion && rate && rate == clock.peak
-        && clock.ticks == uint32_t(rate) * rate
-        && rate == StepExecutor::queuedCadencePeriod
-        && nextTimer1 == StepExecutor::stepIntervalTicks;
+        && energyExact && rate == StepExecutor::queuedCadencePeriod && periodExact;
     return {elapsedCpu, captureOutput(), task0043LeadChanges,
             Printer::xyMotion.nominalSteps(X_AXIS), Printer::xyMotion.nominalSteps(Y_AXIS),
             Printer::xyMotion.motorSteps(X_AXIS), Printer::xyMotion.motorSteps(Y_AXIS),
             Printer::zMotion.motorSteps(), Printer::zMotion.nominalSteps(),
-            {xyPulseRise[X_AXIS], xyPulseRise[Y_AXIS]}, rate, axis, PrintLine::queue.readIndex(),
-            Printer::startLine.active(), motion, steady, sessionClean()};
+            {xyPulseRise[X_AXIS], xyPulseRise[Y_AXIS]}, rate, clock.peak,
+            StepExecutor::queuedCadencePeriod, axis, PrintLine::queue.readIndex(),
+            Printer::startLine.active(), motion, steady, sessionClean(),energyExact,periodExact};
 }
 
 void observePrimeInterval(const ContextBefore& before) {
@@ -253,6 +291,18 @@ void observePrimeInterval(const ContextBefore& before) {
     totals.changingLead += !lead;
     window.add(uint32_t(duration), fwd, rev, motion, before.steady,
                before.rate, lead, segment, clean);
+    demandAudit.minimumRate = std::min(demandAudit.minimumRate,std::min(before.rate,before.armedRate));
+    demandAudit.maximumRate = std::max(demandAudit.maximumRate,std::max(before.rate,before.armedRate));
+    demandAudit.minimumTarget = std::min(demandAudit.minimumTarget,before.targetRate);
+    demandAudit.maximumTarget = std::max(demandAudit.maximumTarget,before.targetRate);
+    demandAudit.minimumPeriod = std::min(demandAudit.minimumPeriod,uint32_t(duration));
+    demandAudit.maximumPeriod = std::max(demandAudit.maximumPeriod,uint32_t(duration));
+    if (!before.rate) demandAudit.cruiseReasons |= ZeroRate;
+    if (before.rate != before.armedRate) demandAudit.cruiseReasons |= ArmedRateDiffers;
+    if (!before.energyExact) demandAudit.cruiseReasons |= EnergyNotSquare;
+    if (before.rate != before.targetRate) demandAudit.cruiseReasons |= TargetDiffers;
+    if (!before.periodExact) demandAudit.cruiseReasons |= PeriodDiffers;
+    if (before.rate != window.firstRate) demandAudit.cruiseReasons |= RateChanged;
     if (window.ticks < minimumWindowTicks) return;
     ++totals.windows;
     totals.overlong += window.ticks > maximumWindowTicks;
@@ -323,7 +373,18 @@ void reportPrimeContext(bool skip, unsigned pauseMode) {
         && totals.netMotion <= totals.netBand && totals.continuous <= totals.netMotion
         && totals.netSameSlot <= totals.netMotion);
     assert(totals.demandChecked + totals.demandRejected == totals.windows
-        && totals.demandNet <= totals.netMotion && totals.demandNet <= totals.demandChecked);
+        && totals.demandNet <= totals.netMotion && totals.demandNet <= totals.demandChecked
+        && totals.demandBothBands <= totals.demandNet
+        && totals.demandBothBands <= totals.demandBaseBand
+        && totals.demandBaseBand <= totals.demandChecked);
+    std::printf("Task0043 actual cadence yield: zeroRate=%u armedDiff=%u energy=%u targetDiff=%u "
+                "periodDiff=%u changedRate=%u maxRateSpan=%u maxPeriodSpan=%u "
+                "baseBand=%u bothBands=%u PASS\n",
+        totals.cruiseReasonWindows[0],totals.cruiseReasonWindows[1],
+        totals.cruiseReasonWindows[2],totals.cruiseReasonWindows[3],
+        totals.cruiseReasonWindows[4],totals.cruiseReasonWindows[5],
+        totals.netMaximumRateSpan,totals.netMaximumPeriodSpan,
+        totals.demandBaseBand,totals.demandBothBands);
     // Partial last interval is not a full research aperture. A subsequent
     // model G1 cannot continue its prime observation.
     task0043Demand.invalidate();
