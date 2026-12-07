@@ -45,7 +45,6 @@ using speed_t = uint16_t;
 using ticks_t = uint32_t;
 using fast8_t = int8_t;
 constexpr uint32_t F_CPU = 16000000UL;
-constexpr int32_t LIMIT_INTERVAL = (F_CPU / 40000) + 1;
 constexpr float zStepsPerMm = 1280.0f;
 constexpr int16_t initialClearance = 20;
 constexpr int16_t printingForce = 6000;

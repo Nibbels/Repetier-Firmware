@@ -30,7 +30,7 @@ def main():
     defs = "\n".join(read(n) for n in
         ("Configuration.h", "HAL.h", "Ui.h", "UiLang.h"))
     macros = "\n".join(re.findall(
-        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
+        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU))\s+[^\n]+",
         defs, re.M))
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
@@ -101,7 +101,6 @@ def main():
         + section(act, "    case UI_ACTION_PREHEAT_A:\n", "    case UI_ACTION_COOLDOWN:")
         + section(act, "    case UI_ACTION_RF_SCAN_HEAT_BED:", "    case UI_ACTION_RF_OUTPUT_OBJECT:")
         + "default: assert(false); } }\n"
-        + section(settings, "\n#define INCREMENT_MIN_MAX(", "\n#define INCREMENT_MAX(")
         + "\n" + section(settings, "void UIDisplay::changeSwitchCase(", "// Actual setting changes")
         + "void UIDisplay::changeSetting(int action, int8_t increment) { switch(action) {\n"
         + section(settings, "    case UI_ACTION_RF_SET_Z_MESH_HEAT_BED:", "    case UI_ACTION_EMERGENCY_PAUSE_MIN:")
@@ -203,7 +202,6 @@ struct TemperatureController {
 };
 #define PROGMEM
 #define PSTR(x) x
-using prog_char = char;
 constexpr float scale = 80.0f * fixedZMicrosteps;
 static_assert(UI_COLS == EXPECTED_COLS && UI_ROWS == 4, "panel geometry");
 static_assert(Z_OFFSET_BUTTON_STEPS == 5, "transfer increment");
@@ -272,6 +270,7 @@ void storeDword(unsigned p, int32_t v) {
 enum { Processing };
 namespace Commands { void checkForPeriodicalActions(int) {} void printCurrentPosition() {} void setFanSpeed(uint8_t v){HAL::fanSpeed=v;} }
 #include "RMathBounds.h"
+#include "UiSettingIncrement.h"
 bool panelExcluded();
 namespace PrintLine {
 bool queued=false, direct=false;
