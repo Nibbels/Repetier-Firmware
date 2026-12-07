@@ -133,7 +133,8 @@ ContextWindow window;
 
 bool fixedToolContext() {
     return Extruder::current == extruder+1 && extruder[1].id == 1
-        && Printer::extrusionOutput.advanceEnabled();
+        && Printer::extrusionOutput.advanceEnabled()==(task0043StageMode!=3)
+        && extruder[1].advanceL==(task0043StageMode==3?0.0f:100.0f);
 }
 
 #include "task0043-staged-window.inc"
@@ -406,6 +407,13 @@ void reportPrimeContext(bool skip, unsigned pauseMode) {
         totals.demandChecked,totals.demandRejected,totals.demandNet,totals.demandNetMaxSpan);
     const auto end = captureOutput();
     checkOutputBalance(sessionStart, end);
+    if (task0043StageMode==3) {
+        assert(!skip && !pauseMode && !Printer::extrusionOutput.advanceEnabled());
+        assert(task0043LeadChanges==0 && !Printer::extrusionOutput.leadSteps_);
+        assert(end.reverse==sessionStart.reverse && !totals.reverseWindows
+            && !totals.observedReverse && !totals.changingLead);
+        std::puts("Task0043 A0 independent prime: zero lead changes and reverse edges PASS");
+    }
     // #2531 disproved the old positive strict-window assumption. Require
     // actual nonzero pin activity and exact independent E conservation
     // instead. Report strict and net coverage even when either is zero.
