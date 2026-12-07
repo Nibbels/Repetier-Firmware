@@ -103,4 +103,16 @@ int main() {
     assert(saved[0].bed==UI_SET_MIN_HEATED_BED_TEMP && saves==writes);
     heatedBedController.maximum=0;
     assert(!loadProfiles() && saved[1].bed==110);
+    // A valid 140 C preference survives disabling or lowering the live cap
+    // and is still present when the commissioned limit is restored.
+    saved[1].bed=140;
+    assert(!loadProfiles() && Printer::preheatProfiles.get(Profile::B).bed==140);
+    heatedBedController.maximum=70;
+    assert(!loadProfiles() && Printer::preheatProfiles.get(Profile::B).bed==140);
+    heatedBedController.maximum=140;
+    assert(!loadProfiles() && Printer::preheatProfiles.get(Profile::B).bed==140);
+    edit(UI_ACTION_PREHEAT_B_BED,-1);
+    assert(saved[1].bed==139);
+    edit(UI_ACTION_PREHEAT_B_BED,1);
+    assert(saved[1].bed==140 && !loadProfiles());
 }

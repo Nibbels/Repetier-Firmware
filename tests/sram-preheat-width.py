@@ -32,6 +32,16 @@ int main(){
             assert(v.bed==expected&&v.hotend==hot);
             ++cases;
         }
+        // Freeze the old signed hotend loader independently of the common
+        // domain predicate, including zero and all negative/overlong inputs.
+        for(int raw=-32768;raw<=32767;++raw){
+            const int expected=raw==0||(raw>=UI_SET_MIN_EXTRUDER_TEMP&&raw<=UI_SET_MAX_EXTRUDER_TEMP)
+                ?raw:hot;
+            assert(owner.readStored(profile,{int16_t(factory),int16_t(raw)})==(expected!=raw));
+            const auto v=owner.get(profile);
+            assert(v.bed==factory&&v.hotend==expected);
+            ++cases;
+        }
         // Include starts above the persisted-load cap, reachable by menu
         // adjustments when the live limit permits them. Preserve them on a
         // subsequent reduction or disable of that live limit.
