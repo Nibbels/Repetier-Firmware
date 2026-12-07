@@ -309,7 +309,6 @@ Overridden if EEPROM activated. */
 
 /** \brief Extreme values */
 #define UI_SET_MIN_HEATED_BED_TEMP          MAX_ROOM_TEMPERATURE
-#define UI_SET_MAX_HEATED_BED_TEMP          160
 #define UI_SET_MIN_EXTRUDER_TEMP            70
 #define UI_SET_MAX_EXTRUDER_TEMP            270
 

@@ -231,7 +231,7 @@ void Commands::checkForPeriodicalActions(FirmwareState state) {
     assert(state==Processing);
     ++pumps;
     if (abortWait) {
-        assert(Printer::printJob.beginStop(1));
+        assert(Printer::printJob.beginStop());
         // Braking has not finished, so no separate stop-complete message yet.
     } else {
         PrintLine::queued=false;
