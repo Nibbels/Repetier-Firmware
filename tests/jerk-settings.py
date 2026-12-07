@@ -107,7 +107,7 @@ store = "\n".join((body(runtime,"bool persist(const Patch* edits,uint8_t count)"
                   body(runtime,"void EEPROM::storeAxisJerk(")))
 menu_source = "\n".join((line(uh,"constexpr int UI_ACTION_MAX_JERK "),
                          line(uh,"constexpr int UI_ACTION_MAX_ZJERK "),
-                         line(ui,"#define INCREMENT_MIN_MAX(a, steps, _min, _max)"),
+                         '#include "UiSettingIncrement.h"',
                          "static void edit(int action,int8_t increment) {switch(action){",
                          menu,"}}"))
 live_source = "static bool publishJerk(uint8_t id,const uint8_t* data,uint8_t n) {\n" + r'''
