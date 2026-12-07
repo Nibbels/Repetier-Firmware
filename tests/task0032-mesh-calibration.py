@@ -79,7 +79,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     ui = (FW / 'UiSettings.cpp').read_text()
     micro = section(ui, 'void UIDisplay::changeMicrostepSetting(', '\n__attribute__((noinline)) void UIDisplay::changeMotionSetting')
     source += '''
-    #define INCREMENT_MIN_MAX(a,steps,lo,hi) a=std::min<int>(hi,std::max<int>(lo,a+increment*steps))
+    #include "UiSettingIncrement.h"
     struct MicrostepPanel {
         struct ScopedActionExclusion {
             explicit ScopedActionExclusion(MicrostepPanel&) {assert(!panelExcluded);panelExcluded=true;}
@@ -97,7 +97,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         storeMesh(2,2);
         storeWord(payload+2*(1*3),0);
         storeWord(payload+2*(2*3),32767);
-        storeWord(EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH,1);
+        storeWord(BedMesh::Storage::activeSlotAddress,1);
         workingMesh.restoreAtStartup(nullptr);
         assert(workingMesh.available());
         assert(workingMesh.depthAt(1000,1000)==-1);

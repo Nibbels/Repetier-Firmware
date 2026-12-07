@@ -17,7 +17,7 @@ template<typename... T> void printF(T...) {}
 template<typename... T> void printFLN(T...) {}
 }
 namespace RMath { using std::max; using std::min; }
-#define constrain(x,a,b) std::max(int(a),std::min(int(b),int(x)))
+#include "RMathBounds.h"
 namespace HAL {
 uint32_t now = UINT32_MAX - 200;
 uint32_t timeInMilliseconds() { return now; }
@@ -187,21 +187,15 @@ int main(int argc, char** argv) {
     const int slope2 = profile ? std::atoi(argv[4]) : 131072;
     polarity = profile ? std::atoi(argv[5]) : -1;
     const int offset = profile ? std::atoi(argv[6]) : 0;
+    // Profile sweeps select a separately compiled policy variant, never mutate it.
     const int settle = profile ? std::atoi(argv[7]) : 100;
+    assert(settle == ScanSettings::slowStepDelayMs);
     const bool mesh = std::atoi(argv[driftExperiment ? 4 : 1]) == 1;
     const int contact = mesh ? 10 : 33, release = mesh ? 5 : 30;
     settings.fastApproachSteps = -25;
     settings.slowRetreatSteps = 5;
     settings.fastRetreatSteps = retreatSteps;
     settings.maxTravelSteps = profile ? (retreatSteps == 256 ? 1024 : 1664) : 7680;
-    settings.fastStepDelayMs = 1;
-    settings.slowStepDelayMs = settle;
-    settings.idleDelayMs = 250;
-    settings.pressureReadCount = 3;
-    settings.pressureReadDelayMs = 15;
-    settings.pressureTolerance = 15;
-    settings.idlePressureMin = -7500;
-    settings.idlePressureMax = 7500;
     readyAt = HAL::now;
     Printer::strainGauge.begin(HAL::now);
     Calibration::scanProbe.reset();

@@ -1,0 +1,674 @@
+{
+  "archive_sha256": "8c9c2f52f5d5f5ca96859ce6cb969fc9ffc1f3069fa695712e6974ff22e49b2a",
+  "csv_runs": 27,
+  "csv_points": 1465,
+  "total_runs": 33,
+  "total_points": 1930,
+  "median_sample_interval_s": 4.005,
+  "standstill": [
+    {
+      "label": "1) ABS länger abgestanden.",
+      "early_peak_v": 0.75,
+      "early_peak_force": 7767,
+      "subsequent_min_v": 1.0,
+      "subsequent_min_force": 5238,
+      "drop": 2529,
+      "nominal_e_mm_to_min": 42.0,
+      "nominal_seconds_to_min": 80
+    },
+    {
+      "label": "2) ABS 7 Minuten abgestanden",
+      "early_peak_v": 0.65,
+      "early_peak_force": 6730,
+      "subsequent_min_v": 1.0,
+      "subsequent_min_force": 5142,
+      "drop": 1588,
+      "nominal_e_mm_to_min": 42.0,
+      "nominal_seconds_to_min": 80
+    },
+    {
+      "label": "3) ABS direkter Folgetest auf 2)",
+      "early_peak_v": 0.7,
+      "early_peak_force": 5184,
+      "subsequent_min_v": 0.85,
+      "subsequent_min_force": 4671,
+      "drop": 513,
+      "nominal_e_mm_to_min": 30.6,
+      "nominal_seconds_to_min": 68
+    },
+    {
+      "label": "4) ABS 4 Minuten abgestanden",
+      "early_peak_v": 0.65,
+      "early_peak_force": 6434,
+      "subsequent_min_v": 0.95,
+      "subsequent_min_force": 4949,
+      "drop": 1485,
+      "nominal_e_mm_to_min": 38.0,
+      "nominal_seconds_to_min": 76
+    },
+    {
+      "label": "5) ABS Folgetest auf 4)",
+      "early_peak_v": 0.7,
+      "early_peak_force": 5206,
+      "subsequent_min_v": 0.8,
+      "subsequent_min_force": 4776,
+      "drop": 430,
+      "nominal_e_mm_to_min": 27.2,
+      "nominal_seconds_to_min": 64
+    },
+    {
+      "label": "6) ABS 2 Minuten abgestanden",
+      "early_peak_v": 0.55,
+      "early_peak_force": 5692,
+      "subsequent_min_v": 1.0,
+      "subsequent_min_force": 4885,
+      "drop": 807,
+      "nominal_e_mm_to_min": 42.0,
+      "nominal_seconds_to_min": 80
+    },
+    {
+      "label": "7) ABS Folgetest auf 6)",
+      "early_peak_v": 0.7,
+      "early_peak_force": 4829,
+      "subsequent_min_v": 0.9,
+      "subsequent_min_force": 4698,
+      "drop": 131,
+      "nominal_e_mm_to_min": 34.2,
+      "nominal_seconds_to_min": 72
+    },
+    {
+      "label": "8) ABS Folgetest auf 7)",
+      "early_peak_v": 0.4,
+      "early_peak_force": 4805,
+      "subsequent_min_v": 0.55,
+      "subsequent_min_force": 4631,
+      "drop": 174,
+      "nominal_e_mm_to_min": 13.2,
+      "nominal_seconds_to_min": 44
+    }
+  ],
+  "spread": [
+    {
+      "v": 0.05,
+      "min": 851,
+      "max": 1829
+    },
+    {
+      "v": 0.1,
+      "min": 925,
+      "max": 1973
+    },
+    {
+      "v": 0.2,
+      "min": 1662,
+      "max": 3878
+    },
+    {
+      "v": 0.3,
+      "min": 4204,
+      "max": 5834
+    },
+    {
+      "v": 0.5,
+      "min": 4626,
+      "max": 7598
+    },
+    {
+      "v": 0.75,
+      "min": 4730,
+      "max": 7767
+    },
+    {
+      "v": 1,
+      "min": 4737,
+      "max": 5238
+    },
+    {
+      "v": 1.25,
+      "min": 5179,
+      "max": 5392
+    },
+    {
+      "v": 1.5,
+      "min": 5857,
+      "max": 6038
+    },
+    {
+      "v": 2,
+      "min": 6861,
+      "max": 7399
+    },
+    {
+      "v": 2.5,
+      "min": 8510,
+      "max": 8945
+    }
+  ],
+  "sparse": [
+    {
+      "start": 0.05,
+      "end": 2.55,
+      "spacing": 0.25,
+      "n": 320,
+      "mae": 131.46,
+      "max": 2178.8
+    },
+    {
+      "start": 1,
+      "end": 2.5,
+      "spacing": 0.25,
+      "n": 192,
+      "mae": 53.27,
+      "max": 198.4
+    },
+    {
+      "start": 0.05,
+      "end": 2.55,
+      "spacing": 0.5,
+      "n": 360,
+      "mae": 260.56,
+      "max": 2000.0
+    },
+    {
+      "start": 1,
+      "end": 2.5,
+      "spacing": 0.5,
+      "n": 216,
+      "mae": 105.72,
+      "max": 290.3
+    },
+    {
+      "start": 0.05,
+      "end": 2.55,
+      "spacing": 0.75,
+      "n": 336,
+      "mae": 650.91,
+      "max": 3344.8
+    },
+    {
+      "start": 1,
+      "end": 2.5,
+      "spacing": 0.75,
+      "n": 224,
+      "mae": 167.46,
+      "max": 454.47
+    }
+  ],
+  "matched_labelled_clog": [
+    {
+      "temp_label": 230,
+      "at_1mm_s": [
+        4529,
+        5082
+      ],
+      "at_2mm_s": [
+        6617,
+        7223
+      ],
+      "n_common_ge_1": 39,
+      "mean_labelled_clog_minus_comparison": 443.97,
+      "range": [
+        152,
+        642
+      ]
+    },
+    {
+      "temp_label": 240,
+      "at_1mm_s": [
+        3973,
+        4342
+      ],
+      "at_2mm_s": [
+        5730,
+        6602
+      ],
+      "n_common_ge_1": 43,
+      "mean_labelled_clog_minus_comparison": 854.23,
+      "range": [
+        167,
+        1685
+      ]
+    },
+    {
+      "temp_label": 250,
+      "at_1mm_s": [
+        3576,
+        3686
+      ],
+      "at_2mm_s": [
+        4937,
+        5291
+      ],
+      "n_common_ge_1": 44,
+      "mean_labelled_clog_minus_comparison": 428.09,
+      "range": [
+        104,
+        3887
+      ]
+    },
+    {
+      "temp_label": 255,
+      "at_1mm_s": [
+        3363,
+        7698
+      ],
+      "at_2mm_s": [
+        4643,
+        10512
+      ],
+      "n_common_ge_1": 21,
+      "mean_labelled_clog_minus_comparison": 4729.48,
+      "range": [
+        4301,
+        5869
+      ]
+    },
+    {
+      "temp_label": 260,
+      "at_1mm_s": [
+        3158,
+        5303
+      ],
+      "at_2mm_s": [
+        4344,
+        7434
+      ],
+      "n_common_ge_1": 26,
+      "mean_labelled_clog_minus_comparison": 3011.54,
+      "range": [
+        2145,
+        5548
+      ]
+    }
+  ],
+  "inventory": [
+    {
+      "id": "R01",
+      "source": "228test.csv",
+      "label": "run 1",
+      "aliases": [
+        "228test.xlsx 1) ABS länger abgestanden."
+      ],
+      "n": 56,
+      "v_min": 0.05,
+      "v_max": 2.8,
+      "temp_label": null
+    },
+    {
+      "id": "R02",
+      "source": "228test.csv",
+      "label": "run 2",
+      "aliases": [
+        "228test.xlsx 2) ABS 7 Minuten abgestanden"
+      ],
+      "n": 58,
+      "v_min": 0.05,
+      "v_max": 2.9,
+      "temp_label": null
+    },
+    {
+      "id": "R03",
+      "source": "228test.csv",
+      "label": "run 3",
+      "aliases": [
+        "228test.xlsx 3) ABS direkter Folgetest auf 2)"
+      ],
+      "n": 57,
+      "v_min": 0.05,
+      "v_max": 2.85,
+      "temp_label": null
+    },
+    {
+      "id": "R04",
+      "source": "4.csv",
+      "label": "run 1",
+      "aliases": [
+        "228test.xlsx 8) ABS Folgetest auf 7)"
+      ],
+      "n": 57,
+      "v_min": 0.05,
+      "v_max": 2.85,
+      "temp_label": null
+    },
+    {
+      "id": "R05",
+      "source": "abs.csv",
+      "label": "run 1",
+      "aliases": [],
+      "n": 61,
+      "v_min": 0.05,
+      "v_max": 3.05,
+      "temp_label": null
+    },
+    {
+      "id": "R06",
+      "source": "abs.csv",
+      "label": "run 2",
+      "aliases": [],
+      "n": 78,
+      "v_min": 0.05,
+      "v_max": 3.9,
+      "temp_label": null
+    },
+    {
+      "id": "R07",
+      "source": "test_abs_esun_2.csv",
+      "label": "230 C",
+      "aliases": [
+        "test_abs_esun_parabeln.xlsx 230 C",
+        "test_abs_esun_2.xlsx 230 C"
+      ],
+      "n": 53,
+      "v_min": 0.4,
+      "v_max": 3.0,
+      "temp_label": 230
+    },
+    {
+      "id": "R08",
+      "source": "test_abs_esun_2.csv",
+      "label": "235 C",
+      "aliases": [
+        "test_abs_esun_parabeln.xlsx 235 C",
+        "test_abs_esun_2.xlsx 235 C"
+      ],
+      "n": 65,
+      "v_min": 0.05,
+      "v_max": 3.25,
+      "temp_label": 235
+    },
+    {
+      "id": "R09",
+      "source": "test_abs_esun_2.csv",
+      "label": "240 C",
+      "aliases": [
+        "test_abs_esun_parabeln.xlsx 240 C",
+        "test_abs_esun_2.xlsx 240 C"
+      ],
+      "n": 69,
+      "v_min": 0.05,
+      "v_max": 3.45,
+      "temp_label": 240
+    },
+    {
+      "id": "R10",
+      "source": "test_abs_esun_2.csv",
+      "label": "245 C",
+      "aliases": [
+        "test_abs_esun_parabeln.xlsx 245 C",
+        "test_abs_esun_2.xlsx 245 C"
+      ],
+      "n": 73,
+      "v_min": 0.05,
+      "v_max": 3.65,
+      "temp_label": 245
+    },
+    {
+      "id": "R11",
+      "source": "test_abs_esun_2.csv",
+      "label": "250 C",
+      "aliases": [
+        "test_abs_esun_parabeln.xlsx 250 C",
+        "test_abs_esun_2.xlsx 250 C"
+      ],
+      "n": 76,
+      "v_min": 0.05,
+      "v_max": 3.8,
+      "temp_label": 250
+    },
+    {
+      "id": "R12",
+      "source": "test_abs_esun_2.csv",
+      "label": "255 C",
+      "aliases": [
+        "test_abs_esun_parabeln.xlsx 255 C",
+        "test_abs_esun_2.xlsx 255 C"
+      ],
+      "n": 81,
+      "v_min": 0.05,
+      "v_max": 4.05,
+      "temp_label": 255
+    },
+    {
+      "id": "R13",
+      "source": "test_abs_esun_2.csv",
+      "label": "260 C",
+      "aliases": [
+        "test_abs_esun_parabeln.xlsx 260 C",
+        "test_abs_esun_2.xlsx 260 C"
+      ],
+      "n": 84,
+      "v_min": 0.05,
+      "v_max": 4.2,
+      "temp_label": 260
+    },
+    {
+      "id": "R14",
+      "source": "test_abs_esun_2.csv",
+      "label": "220 C",
+      "aliases": [
+        "test_abs_esun_2.xlsx 220 C",
+        "test_abs_esun_parabeln.xlsx 220 C"
+      ],
+      "n": 49,
+      "v_min": 0.05,
+      "v_max": 2.45,
+      "temp_label": 220
+    },
+    {
+      "id": "R15",
+      "source": "test_abs_esun_2.csv",
+      "label": "225 C",
+      "aliases": [
+        "test_abs_esun_2.xlsx 225 C",
+        "test_abs_esun_parabeln.xlsx 225 C"
+      ],
+      "n": 55,
+      "v_min": 0.05,
+      "v_max": 2.75,
+      "temp_label": 225
+    },
+    {
+      "id": "R16",
+      "source": "test_abs_esun_2.csv",
+      "label": "215 C",
+      "aliases": [
+        "test_abs_esun_2.xlsx 215 C",
+        "test_abs_esun_parabeln.xlsx 215 C"
+      ],
+      "n": 45,
+      "v_min": 0.05,
+      "v_max": 2.25,
+      "temp_label": 215
+    },
+    {
+      "id": "R17",
+      "source": "test_abs_esun_2.csv",
+      "label": "210 C",
+      "aliases": [
+        "test_abs_esun_2.xlsx 210 C",
+        "test_abs_esun_parabeln.xlsx 210 C"
+      ],
+      "n": 41,
+      "v_min": 0.05,
+      "v_max": 2.05,
+      "temp_label": 210
+    },
+    {
+      "id": "R18",
+      "source": "test_abs_esun_nozzle_clogged.csv",
+      "label": "230 C",
+      "aliases": [
+        "test_abs_esun230 x3.xlsx run 3",
+        "test_abs_esun.xlsx 230 C"
+      ],
+      "n": 58,
+      "v_min": 0.05,
+      "v_max": 2.9,
+      "temp_label": 230
+    },
+    {
+      "id": "R19",
+      "source": "test_abs_esun_nozzle_clogged.csv",
+      "label": "240 C",
+      "aliases": [
+        "test_abs_esun.xlsx 240 C"
+      ],
+      "n": 62,
+      "v_min": 0.05,
+      "v_max": 3.1,
+      "temp_label": 240
+    },
+    {
+      "id": "R20",
+      "source": "test_abs_esun_nozzle_clogged.csv",
+      "label": "250 C",
+      "aliases": [
+        "test_abs_esun.xlsx 250 C"
+      ],
+      "n": 63,
+      "v_min": 0.05,
+      "v_max": 3.15,
+      "temp_label": 250
+    },
+    {
+      "id": "R21",
+      "source": "test_abs_esun_nozzle_clogged.csv",
+      "label": "260 C",
+      "aliases": [
+        "test_abs_esun.xlsx 260 C"
+      ],
+      "n": 45,
+      "v_min": 0.05,
+      "v_max": 2.25,
+      "temp_label": 260
+    },
+    {
+      "id": "R22",
+      "source": "test_abs_esun_nozzle_clogged.csv",
+      "label": "255 C",
+      "aliases": [],
+      "n": 40,
+      "v_min": 0.05,
+      "v_max": 2.0,
+      "temp_label": 255
+    },
+    {
+      "id": "R23",
+      "source": "test_abs_esun_nozzle_clogged.csv",
+      "label": "265 C",
+      "aliases": [],
+      "n": 42,
+      "v_min": 0.05,
+      "v_max": 2.1,
+      "temp_label": 265
+    },
+    {
+      "id": "R24",
+      "source": "test_asa_x.csv",
+      "label": "232 C",
+      "aliases": [
+        "test_asa_x.xlsx 232 C"
+      ],
+      "n": 61,
+      "v_min": 0.05,
+      "v_max": 3.05,
+      "temp_label": 232
+    },
+    {
+      "id": "R25",
+      "source": "test_asa_x.csv",
+      "label": "210 C",
+      "aliases": [
+        "test_asa_x.xlsx 210 C"
+      ],
+      "n": 39,
+      "v_min": 0.05,
+      "v_max": 1.95,
+      "temp_label": 210
+    },
+    {
+      "id": "R26",
+      "source": "test_asa_x.csv",
+      "label": "220 C",
+      "aliases": [
+        "test_asa_x.xlsx 220 C"
+      ],
+      "n": 51,
+      "v_min": 0.05,
+      "v_max": 2.55,
+      "temp_label": 220
+    },
+    {
+      "id": "R27",
+      "source": "test_asa_x.csv",
+      "label": "245 C",
+      "aliases": [
+        "test_asa_x.xlsx 245 C"
+      ],
+      "n": 72,
+      "v_min": 0.05,
+      "v_max": 3.6,
+      "temp_label": 245
+    },
+    {
+      "id": "R28",
+      "source": "228test.xlsx",
+      "label": "4) ABS 4 Minuten abgestanden",
+      "aliases": [],
+      "n": 57,
+      "v_min": 0.05,
+      "v_max": 2.85,
+      "temp_label": 228
+    },
+    {
+      "id": "R29",
+      "source": "228test.xlsx",
+      "label": "5) ABS Folgetest auf 4)",
+      "aliases": [],
+      "n": 56,
+      "v_min": 0.05,
+      "v_max": 2.8,
+      "temp_label": 228
+    },
+    {
+      "id": "R30",
+      "source": "228test.xlsx",
+      "label": "6) ABS 2 Minuten abgestanden",
+      "aliases": [],
+      "n": 57,
+      "v_min": 0.05,
+      "v_max": 2.85,
+      "temp_label": 228
+    },
+    {
+      "id": "R31",
+      "source": "228test.xlsx",
+      "label": "7) ABS Folgetest auf 6)",
+      "aliases": [],
+      "n": 57,
+      "v_min": 0.05,
+      "v_max": 2.85,
+      "temp_label": 228
+    },
+    {
+      "id": "R32",
+      "source": "test_abs_esun230 x3.xlsx",
+      "label": "run 1",
+      "aliases": [],
+      "n": 56,
+      "v_min": 0.05,
+      "v_max": 2.8,
+      "temp_label": null
+    },
+    {
+      "id": "R33",
+      "source": "test_abs_esun230 x3.xlsx",
+      "label": "run 2",
+      "aliases": [],
+      "n": 56,
+      "v_min": 0.05,
+      "v_max": 2.8,
+      "temp_label": null
+    }
+  ]
+}

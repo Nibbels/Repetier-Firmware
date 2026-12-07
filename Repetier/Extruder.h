@@ -42,9 +42,11 @@ The supported RF builds use one or two hotends plus the heated bed.
 */
 class TemperatureController {
 public:
-    uint8_t pwmIndex;           ///< pwm index for output control. 0-2 = Extruder, 3 = Fan, 4 = Heated Bed
+    const uint8_t pwmIndex;     ///< Heater channel: hotends first, then bed.
     uint8_t sensorType;         ///< Runtime sensor changes go through configureSensor().
-    uint8_t sensorPin;          ///< Index into the ADC sample array.
+    // Heater ADC publications and PWM outputs use the same channel order.
+    uint8_t adcIndex() const { return pwmIndex; }
+    static constexpr millis_t decoupleTestPeriod = 12000; ///< Rise/initial hold test interval in ms.
     const uint16_t heaterCutoffC; ///< Immutable measured-temperature ceiling.
     enum : uint16_t { BedAbsoluteCeilingC=BedTemperatureLimit::AbsoluteC,
                       BedDefaultCutoffC=BedTemperatureLimit::DefaultC,
@@ -88,7 +90,6 @@ public:
 
     millis_t lastDecoupleTest;   ///< Last time of decoupling sensor-heater test
     float lastDecoupleTemp;      ///< Temperature on last test
-    millis_t decoupleTestPeriod; ///< Time between setting and testing decoupling.
 
     uint8_t paused;
     // A saved tune is tied to the actual sensor and power limit.

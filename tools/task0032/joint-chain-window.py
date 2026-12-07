@@ -31,15 +31,19 @@ def review_ack_only_source(root):
     This does NOT establish that an arbitrary command/periodic path is
     silent: that remains an explicit workload premise, including carry.
     """
+    # Named field masks preserve the historical wire values and bytewise predicates.
+    # Bind the newly shared definitions as well as their callers; fresh linked timing required.
     spans=(
+        ("GCodeFields.h","namespace GCodeFields {",None,
+         "ee58b17694c34277579710b3258c4338b35e4c28a0846bfd374183ed84cfdd05"),
         ("GCodeInput.cpp","struct PendingAck {","using ReplayMode",
          "2762f46e75c99c2d229f2bfa6df2ec1299bfb7bea0911c51348c5c0862c3359f"),
         ("GCodeInput.cpp","void GCodeInput::readFromSerial() {",r"/** \brief Converts a binary",
          "80b53e162ed3c901cc84d1a9c37b93af39e6e790446c7ce93868de1fcf9c05f2"),
         ("BinaryFrame.h","namespace BinaryFrame {",None,
-         "ab755c2c5dae94b6c3aa04737c87fdefb9f99e1fc5e9625af053ea9dc7beff31"),
+         "5b31575e30ed0ebcbefcb059945cd3f9b12e637b109710279a00cde87ed66c25"),
         ("ResendEnvelope.h","    static ResendEnvelope binary(","    void binaryParsed(",
-         "d130586c9d6dc955881e7dd2ed61e4023454cfc06a1ba3d53c593073c8e7ca3a"),
+         "ff7e352268a53a0cb9ef0579bb549a789e2b7848837a9f552db33aca37773203"),
         ("GCodeInput.cpp","void GCodeInput::checkAndPushCommand","GCode* GCodeInput::peekCurrentCommand",
          "6d68b39fe5675b53b8f28caed9dc043a758cf072238e737cb42e05e3d9ad66b8"),
         # A leading NUL consumes one visit-budget byte via the empty-ASCII
@@ -55,9 +59,9 @@ def review_ack_only_source(root):
         # snapshot. It can enter the terminal reset but cannot publish an ACK,
         # advance the receive tail, or admit ordinary motion.
         ("GCodeInput.cpp","struct ReceiveFrame {","} frame;",
-         "c635da55f890e17e354fc8d8571579b221ce72de193d7c75a5da6e219032d6a3"),
+         "9f2d69a552beaebafa2b7687af17e8a86d52fa4324af11c3cb29c7646a62c51d"),
         ("GCodeInput.cpp","enum class LineOrder","static bool receiveReady()",
-         "777f0668b807826d91caecfff6174dc5ea7c1fca4106972e250a13d8bf36cbf6"),
+         "939f6b9fece420039ef12d7ffd7feadb6c3380d61aac26599d2fca3e5de4e6d8"),
         ("GCodeInput.cpp","__attribute__((noinline)) static bool pendingEmergency","void GCodeInput::readFromSerial()",
          "eed35b4cf627182d10aadbba9918a824669b54c9b89f2d22a5ce4bb46b331b21"),
         ("UsbSerial.h","struct ReceiveSnapshot {","static void write(uint8_t byte);",
@@ -375,7 +379,11 @@ def review_prepared_queue_source(root):
     and compare-tail audit are separate prerequisites, not proof of
     arbitrary concurrent admission or correctness of changed owners.
     """
+    # Named field masks preserve the historical wire values and bytewise predicates.
+    # Bind the newly shared definitions as well as their callers; fresh linked timing required.
     spans=(
+        ("GCodeFields.h","namespace GCodeFields {",None,
+         "ee58b17694c34277579710b3258c4338b35e4c28a0846bfd374183ed84cfdd05"),
         # The signed lead publication and inhibit checks are unchanged. The
         # revised Q16 domain still yields lead <= 16383 for every admitted pair.
         ("StepExecutor.cpp","inline void StepExecutor::updateAdvanceSteps",
@@ -432,7 +440,10 @@ def review_prepared_queue_source(root):
         # Typed GPIO keeps the same read/write and guardedRise operands;
         # full-image linked timing is re-evaluated, never transferred.
         ("ZMotion.h",None,None,"c52e4c9351c34695fa57eae09c442054c780f80289c064fff17020744f4de2a0"),
-        ("ZMotion.cpp",None,None,"0cc71c7c59e6a9958c46485913ae6b0513437542871017f5f3d964c2d2008e0a"),
+        # Same correction predicate, typed absolute with unchanged defined-domain
+        # arithmetic; pin its new dependency and recompute linked costs.
+        ("RMathBounds.h",None,None,"39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e"),
+        ("ZMotion.cpp",None,None,"f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224"),
         ("HAL.cpp","void ExtrusionOutput::serviceTimerCompare()",
          "\n// Inline the direction path","1a2a417bbe2ac443a0c1cfad1c6351fb1e50973e4dc3891f5be125f4c3d7a324"),
         ("StepExecutor.cpp","void StepExecutor::stepSlowedZCompensation()",
@@ -444,10 +455,16 @@ def review_prepared_queue_source(root):
         if start is not None:
             i=source.index(start)
             if end is None:
-                # CompareDeadline: preserve the old span up to the removed
-                # final guard, excluding its remaining blank-line newline.
-                assert source.endswith("\n\n")
-                k=len(source)-1
+                if filename == "CompareDeadline.h":
+                    # Preserve the historical span, excluding the remaining
+                    # blank-line newline of the former include guard.
+                    assert source.endswith("\n\n")
+                    k=len(source)-1
+                else:
+                    # A new namespace-to-EOF pin includes its actual final
+                    # newline, just like the same ACK-only source pin.
+                    assert filename == "GCodeFields.h"
+                    k=len(source)
             else:
                 k=source.index(end,i+len(start))
             source=source[i:k]

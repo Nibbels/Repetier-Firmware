@@ -16,19 +16,16 @@
 */
 
 #include "Repetier.h"
-
-#if DRV8711_NUM_CHANNELS != 5
-#error DRV8711 channel mapping and EEPROM layout require five channels.
-#endif
+#include "Drv8711.h"
 
 namespace {
 
 // Configuration shadow, not a readback of the write-only driver registers.
 // Only foreground setup, persistence and panel settings access these bytes.
-uint8_t configuredCurrents[DRV8711_NUM_CHANNELS] = { 0 };
+uint8_t configuredCurrents[Drv8711::channelCount] = { 0 };
 bool extruderStandby = false;
 // X, Y, E0 and E1 have configurable modes. Z has no RAM slot.
-uint8_t adjustableModes[DRV8711_NUM_CHANNELS - 1] = { 0 };
+uint8_t adjustableModes[Drv8711::channelCount - 1] = { 0 };
 
 uint8_t adjustableModeIndex(uint8_t axis) {
     return axis < Z_AXIS ? axis : axis - 1;
@@ -40,6 +37,8 @@ constexpr uint8_t drv8711MicroSteps_2_ModeValue(unsigned microsteps) {
 constexpr uint8_t zMode = drv8711MicroSteps_2_ModeValue(fixedZMicrosteps);
 
 enum class Channel : uint8_t { X = 1, Y, Z, E0, E1 };
+static_assert(static_cast<int>(Channel::E1) == Drv8711::channelCount &&
+              E_AXIS + 2 == Drv8711::channelCount, "DRV8711 channel mapping");
 enum class Register : uint8_t {
     Control = 0,
     Torque = 1,
@@ -235,7 +234,7 @@ void drv8711Init() {
     HAL::delayMicroseconds(5000);
 
     // Program all five channels in connector order, before motion is enabled.
-    for (uint8_t axis = 0; axis < DRV8711_NUM_CHANNELS; ++axis) {
+    for (uint8_t axis = 0; axis < Drv8711::channelCount; ++axis) {
         if (axis == Z_AXIS) {
             adjustMicroSteps(Channel::Z, zMode);
         } else {

@@ -1,0 +1,40 @@
+# Owner-requested constant ownership cleanup
+
+## Current handover (2026-12-06)
+
+1. **Goal / acceptance:** remove dead Printer status masks and accessors; move the seven live masks into their owning class without changing types, values, state representation, or behavior. Shorten the comment-only Arduino entry. Audit driver and calibration constants separately.
+2. **Qualified reference:** integration owner retains its independently qualified reference; this candidate starts from `ed81e5e73e9a77fd65aa1a2dd0cd6014b5689959`. This candidate has no linked qualification yet.
+3. **Secured source changes:** complete review of all 176 C/C++/sketch files in Repetier at the reference. The manual move, large-machine and animation masks and their seven accessors have no consumers outside their own dead chains. The seven surviving masks keep their original int values. XY bits and tool-homing recovery remain in flag3; ZMotion::homed_ remains the sole Z reference with its existing interrupt-protected invalidation. Do not duplicate it. Printer.cpp changes one identifier; TemperatureControl.cpp changes two identifiers. Refill-arrival pin is rebound only after comparing the full Printer.cpp change and validating its prior digest. No linked timing reuse. Arduino sketch is still comment-only, with license and attribution.
+4. **Next:** canonical, native/pair and supplemental PR checks on the synchronized candidate; sole Task0032 owner integrates alongside #151/#152. Owner explicitly defers the mesh/scan follow-up to a separate later task. Do not change mesh capacity, grid spacing, scan margins or restructure their ownership here. No hardware/flash/release authorization.
+
+The g28 and temperature-control source-extraction replays use the real class-owned mask declarations; the frozen values remain independently checked in task0041-constants.py. UI numbers uses an equivalent X-only homing fixture without exposing production internals. No state bit renumbering or SRAM packing is intended.
+
+## Driver and scan ownership
+
+All 176 production C/C++/sketch files were searched at the reference for the driver channel count and RF.h scan/offset constants. DRV8711_NUM_CHANNELS is used by Drv8711.cpp (arrays and initialization loop) and EEPROM::storeMotorCurrent (bound before address calculation). It is replaced by the identical int value Drv8711::channelCount in the new owning header, with the physical mapping and independent five-byte EEPROM schema asserted. Driver pin sequence, register values and all runtime operations are unchanged. Test stubs now consume the actual declaration.
+
+The fast retreat had exactly one consumer, ScanSettings.cpp. RF2000 and X44 retain 0.1 mm; RF1000 and RF2000v2 retain 0.2 mm. Consolidated beside the two other probe increments with names matching their motion purpose. The four-board settings replay now selects the real constant and compares it against independent fixture values. The dynamic plant retains its independent 0.2 mm scenario; extracts only the two actual common increments it uses. No changes to scan geometry, mesh capacity, step rounding or pressure policy.
+
+Further scope audit: shared scan margins and mesh capacity must stay coupled; do not reduce the 10 mm storage-sizing interval merely because the currently generated grid uses 20 mm. It also bounds acceptance of stored mesh dimensions. Factory lift and one-based Z-offset index are shared with EEPROM defaults. Manual offset limit has three owners of user entry (G-code, buttons, menu); do not change its value or takeover behavior. Remaining placement work is separate from changing those contracts.
+
+The existing class owners now also hold `ScanSettings::defaultLiftMm` (1.0f), `ZOffsetScanPoint::defaultIndex` (5) and `ZOffset::maxManualMicrometers` (10000). The EEPROM arguments, clamp types and values, and live Z-offset behavior are unchanged. The real constants are used by the adapted host fixtures and independently checked against the former values. The further scan geometry refactor was not committed.
+
+## UIDisplay menu return constant (owner-requested follow-up)
+
+Move `menuAutoReturnDelayMs` (unchanged `millis_t`, 120000) from file scope in Ui.cpp into private UIDisplay scope in Ui.h, directly before the two auto-return state fields. All four uses are already unqualified value reads within UIDisplay member functions (navigation, key dispatch, menu-command dispatch, and maintenance keys). No address/reference use, so C++11 requires no out-of-class storage definition. Do not add a per-instance field or a second definition. LCD protocol constants remain with the shared file-local LCD helpers; PROGMEM glyphs and panelPageCount remain beside their actual Flash data; the boot-eye local constants remain local. The UI workflow and panel-jog fixtures extract the actual class-owned delay in private class scope and assert the unchanged 120000-ms value, rather than copying the old file-scope constant. Preprocessor independence audit includes the moved name. Qualify on the existing cleanup lane, no additional PR or CI run. Resource and runtime equivalence still require exact linked candidate checks.
+
+## #2058 integration regression and repair
+
+Exact candidate 6edd5dc6, tested merge fb09dc6ee0aa8ffdbc3325d92277af06a26c748a, canonical #2058 red, native #494 red, supplemental #1014 green. Artifact 16009572034 SHA256 b7098028697839a744a883a2f4ecc3937799b3dbdd2b72752cde6cb6dcade89a. Failure: the integrator's multiline closing-guard regex could match an internal #endif instead of the absolute end of the header. Reconstruct the changed headers from the original owner-approved cleanup 63b9d065, converting only the actual opening guard and absolute EOF closing directive. Confirm every inner preprocessor line is byte-identical and nested conditionals are balanced. No change to the original owner-requested runtime or test policy. Full exact candidate and actual push qualification required; do not infer green from this source correction.
+
+## #2059 replay extraction repair
+
+Exact head 74bc612f, test merge 9958e346, canonical #2059 and native #495 failed, supplemental #1015 passed. Canonical failure artifact 16008944709 (SHA256 0668c98e154c69e4942365435dce6d487ff9ad546b8a59cad64420c4c9b66992) identifies the sole failing host test `start-line-motion`: its GPIO helper extraction used removed `isLargeMachine()` as the end anchor. Replace that anchor by `isAxisHomed(`. Compared the old extracted span at integrated #154 and the new extracted span at 74bc612f byte for byte: identical. This is a replay adaptation, not a production or assertion change. All CI gates must rerun.
+
+## #2060 linked layout observer repair
+
+Exact head 6e52e104, test merge a52425d12ecc731b75e7cf1ee72d2aace0e80948. Host replays, four AVR builds, A73, IRQ inventory, queue/direct host tests passed; native #496 and simulation #1016 green. Canonical #2060 failed at tool-motion-linked.py -> foreground_fixture.ui_layout on the new static constexpr menuAutoReturnDelayMs declaration. Artifact 16011070276 SHA256 e12284d3eb232aa2fa1f1fb01e27b393cbf4126e44d2fa957e548459316fa8ea. Explicitly classify only this reviewed constant as non-instance storage; retain unknown-declaration rejection and every existing linked size and member-offset check. No production change. Full exact gates remain mandatory.
+
+## Current compact mesh integration
+
+Owner-prioritized #156 was integrated at 3ae48fca2840e1dd7b30f5824fa358820f119447 after all gates #2061/#497/#1017 passed on exact tree 0a7838ba7ee5bfb64fb7455bb4df21ca31068077. Preserve its 20 mm single scan/array sizing source and capacity/geometry tests. This branch is synchronized with actual main via staged composition 069940e41bfc3db1998eeb99acbcb36dfa6353e1 and the exact UIDisplay observer fix 04a5e7cf5ec8e71bad7b7c111d43b58f17522cce. Recompute linked evidence on this new address layout; no production or assertion waiver. Previous #155 candidate images were byte-identical to #154 on all four targets, but the complete canonical pipeline is required on the combined tree. No flash/release authorization.

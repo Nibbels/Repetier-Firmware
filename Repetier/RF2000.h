@@ -38,11 +38,10 @@
 #define EXT1_X_OFFSET_MM 33.6f
 #define EXT1_Y_OFFSET_MM 0.0f
 
-// Bed heater PID and scan
+// Bed heater PID
 #define HEATED_BED_PID_PGAIN 34.0
 #define HEATED_BED_PID_IGAIN 0.015
 #define HEATED_BED_PID_DGAIN 110.0
-constexpr float heatBedScanDownFastMm = 0.2f;
 
 // Part fan frequency divisor and raw PWM range (1–255)
 #define PART_FAN_DEFAULT_PWM_SPEED_DIVISOR 7
@@ -67,11 +66,10 @@ constexpr float heatBedScanDownFastMm = 0.2f;
 #define EXT1_X_OFFSET_MM 33.9f
 #define EXT1_Y_OFFSET_MM 0.1f
 
-// Bed heater PID and scan
+// Bed heater PID
 #define HEATED_BED_PID_PGAIN 53.74
 #define HEATED_BED_PID_IGAIN 7.48
 #define HEATED_BED_PID_DGAIN 96.52
-constexpr float heatBedScanDownFastMm = 0.1f;
 
 // Part fan frequency divisor and raw PWM range (1–255)
 #define PART_FAN_DEFAULT_PWM_SPEED_DIVISOR 3
@@ -79,184 +77,23 @@ constexpr float heatBedScanDownFastMm = 0.1f;
 #define PART_FAN_PWM_MAX 160
 #endif
 
-/** \brief Number of extruders */
 #ifndef NUM_EXTRUDER
 #define NUM_EXTRUDER 2 // 1 = Single, 2 = Dual
 #endif
 
-// ##########################################################################################
-// ##   main hardware configuration
-// ##########################################################################################
-
-#if NUM_EXTRUDER < 1 || NUM_EXTRUDER > 2
-#error RFx000 firmware supports one or two extruders.
+// Travel limits in mm. EEPROM can override the software limits.
+#if NUM_EXTRUDER == 2
+#define X_MAX_LENGTH_PRINT X_MAX_LENGTH_DUAL
+#else
+#define X_MAX_LENGTH_PRINT 230
 #endif
 
-// ##########################################################################################
-// ##   Calibration
-// ##########################################################################################
-
-/** \brief maximum positions in mm - only fixed numbers!
-For delta robot Z_MAX_LENGTH is the maximum travel of the towers and should be set to the distance between the hotend
-and the platform when the printer is at its home position.
-If EEPROM is enabled these values will be overidden with the values in the EEPROM */
-#if NUM_EXTRUDER == 2
-#define X_MAX_LENGTH_PRINT X_MAX_LENGTH_DUAL // [mm]
-#else
-#define X_MAX_LENGTH_PRINT 230 // [mm]
-#endif                         // NUM_EXTRUDER == 2
-
-/** \brief Drive settings for printers with cartesian drive systems */
-/** \brief Number of steps for a 1mm move in x direction.
-For xy gantry use 2*belt moved!
-Overridden if EEPROM activated. */
-#define XAXIS_STEPS_PER_MM float(4.761875 * (float)RF_MICRO_STEPS_XY)
-
-/** \brief Number of steps for a 1mm move in y direction.
-For xy gantry use 2*belt moved!
-Overridden if EEPROM activated.*/
-#define YAXIS_STEPS_PER_MM float(4.761875 * (float)RF_MICRO_STEPS_XY)
-
-/** \brief Number of steps for a 1mm move in z direction  Overridden if EEPROM activated.*/
-#define ZAXIS_STEPS_PER_MM float(80 * fixedZMicrosteps)
-
-// ##########################################################################################
-// ##   Configuration of the 1. extruder
-// ##########################################################################################
-
-#define EXT0_X_OFFSET_MM 0.0f
-#define EXT0_Y_OFFSET_MM 0.0f
-
-/** \brief set to 0/1 for normal/inverse direction */
-#define EXT0_INVERSE false
-
-/** \brief For Inverting Stepper Enable Pins (Active Low) use 0, Non Inverting (Active High) use 1 */
-#define EXT0_ENABLE_ON true
-
-/** \brief The following speed settings are for skeinforge 40+ where e is the
-length of filament pulled inside the heater. For repsnap or older
-skeinforge use higher values.
-Overridden if EEPROM activated. */
-#define EXT0_MAX_FEEDRATE 25
-
-/** \brief Feedrate from halted extruder in mm/s
-Overridden if EEPROM activated. */
-#define EXT0_MAX_START_FEEDRATE 12
-
-/** \brief Acceleration in mm/s^2
-Overridden if EEPROM activated. */
-#define EXT0_MAX_ACCELERATION 6000
-
-/** \brief Faktor for the advance algorithm. 0 disables the algorithm.  Overridden if EEPROM activated.
-L is the linear factor and seems to be working better then the quadratic dependency. */
-#define EXT0_ADVANCE_L 0.0f
-
-/** \brief PWM speed for the cooler fan. 0=off 255=full speed */
-#define EXT0_EXTRUDER_COOLER_SPEED 255
-
-#if NUM_EXTRUDER == 2
-
-// ##########################################################################################
-// ##   Configuration of the 2. extruder
-// ##########################################################################################
-
-/** \brief set to 0/1 for normal/inverse direction */
-#define EXT1_INVERSE true
-
-/** \brief For Inverting Stepper Enable Pins (Active Low) use 0, Non Inverting (Active High) use 1 */
-#define EXT1_ENABLE_ON true
-
-/** \brief The following speed settings are for skeinforge 40+ where e is the
-length of filament pulled inside the heater. For repsnap or older
-skeinforge use heigher values.
-Overridden if EEPROM activated. */
-#define EXT1_MAX_FEEDRATE 25
-
-/** \brief Feedrate from halted extruder in mm/s
-Overridden if EEPROM activated. */
-#define EXT1_MAX_START_FEEDRATE 12
-
-/** \brief Acceleration in mm/s^2
-Overridden if EEPROM activated. */
-#define EXT1_MAX_ACCELERATION 6000
-
-/** \brief Faktor for the advance algorithm. 0 disables the algorithm.  Overridden if EEPROM activated.
-L is the linear factor and seems to be working better then the quadratic dependency. */
-#define EXT1_ADVANCE_L 0.0f
-
-/** \brief Motor steps to remove backlash for advance alorithm. These are the steps
-needed to move the motor cog in reverse direction until it hits the driving
-cog. Direct drive extruder need 0. */
-/** \brief PWM speed for the cooler fan. 0=off 255=full speed */
-#define EXT1_EXTRUDER_COOLER_SPEED 255
-#endif // NUM_EXTRUDER == 2
-
-// ##########################################################################################
-// ##   Configuration of the heated bed
-// ##########################################################################################
-
-/** \brief Maximal temperature which can be set for the heating bed */
-#define HEATED_BED_MAX_TEMP 180
-
-/** \brief Select type of your heated bed. Uses the same sensor types as EXT0_TEMPSENSOR_TYPE */
-#define HEATED_BED_SENSOR_TYPE 3
-
-/** \brief The maximum value, I-gain can contribute to the output.
-The precise values may differ for different nozzle/resistor combination.
- Overridden if EEPROM activated. */
-#define HEATED_BED_PID_INTEGRAL_DRIVE_MAX 80
-
-/** \brief lower value for integral part
-The I state should converge to the exact heater output needed for the target temperature.
-To prevent a long deviation from the target zone, this value limits the lower value.
-A good start is 30 lower then the optimal value. You need to leave room for cooling.
- Overridden if EEPROM activated. */
-#define HEATED_BED_PID_INTEGRAL_DRIVE_MIN 5
-
-/** \brief maximum time the heater can be switched on. Max = 255.  Overridden if EEPROM activated.*/
-#define HEATED_BED_PID_MAX 255
-
-/** \brief Extreme values to detect defect thermistors. */
-#define MIN_DEFECT_TEMPERATURE -10
-#define MAX_DEFECT_TEMPERATURE 300
-
+// See the Z_ENDSTOP_DRIVE_OVER mechanical damage limits in RF1000.h.
 // Temperature offsets at sensor readings of 60, 80, 100, 120, 140 and 160 °C.
 #define SENSOR_TEMPERATURE_OFFSETS_C { -2, -4, -6, -8, -10, -10 }
 
-// ##########################################################################################
-// ##   Configuration of the 4. temperature sensor
-// ##########################################################################################
-
 // Sensor type at X35 (NTC 3950 100k by default).
 #define RESERVE_ANALOG_SENSOR_TYPE 14
-
-// ##########################################################################################
-// ##   Configuration of the endstops
-// ##########################################################################################
-
-/*
-Known Limits for Z_ENDSTOP_DRIVE_OVER to avoid when extending value:
-Z-EndStop button crash RF1000: ~ >0.8f
-Z-EndStop optical button crash RF2000: ~ >1.3f
-Crash with Einhausung/Plexiglas backside RFx000: ~ >5.0 .. 6.0f
-Crash with backside metal RFx000: ~ >10.0..12.0f
-Overflow in Z mesh: >12.7f
-*/
-
-/** \brief If during homing the endstop is reached, how many mm should the printer move back for the second try */
-#define ENDSTOP_X_BACK_MOVE 5.0f
-#define ENDSTOP_Y_BACK_MOVE 5.0f
-#define ENDSTOP_Z_BACK_MOVE float(Z_ENDSTOP_MAX_HYSTERESIS + Z_ENDSTOP_DRIVE_OVER) //0.1mm sind theoretische maximale hysterese beim Schalter loslassen. Original RF2000: <0.01
-
-/** \brief For higher precision you can reduce the speed for the second test on the endstop
-during homing operation. The homing speed is divided by the value. 1 = same speed, 2 = half speed */
-#define ENDSTOP_X_RETEST_REDUCTION_FACTOR 20
-#define ENDSTOP_Y_RETEST_REDUCTION_FACTOR 20
-#define ENDSTOP_Z_RETEST_REDUCTION_FACTOR 20
-
-// ##########################################################################################
-// ##   Motor Current & Stepper configurations
-// ##########################################################################################
 
 /** \brief Motor Current MAX setting */
 #define MOTOR_CURRENT_MAX \
@@ -268,66 +105,14 @@ during homing operation. The homing speed is divided by the value. 1 = same spee
 */
 #define MOTOR_CURRENT_NORMAL \
     { 110, 110, 105, 90, 90 }
-#define MOTOR_CURRENT_MIN EXTRUDER_CURRENT_PAUSED
 
-// ##########################################################################################
-// ##   miscellaneous configurations
-// ##########################################################################################
+// Default Z lift during print pause (mm).
+#define DEFAULT_PAUSE_MM_Z_PRINT 30
 
-/** \brief For Inverting Stepper Enable Pins (Active Low) use 0, Non Inverting (Active High) use 1 */
-#define X_ENABLE_ON 1
-#define Y_ENABLE_ON 1
-#define Z_ENABLE_ON 1
-
-/** \brief Inverting axis direction */
-#define INVERT_X_DIR true
-#define INVERT_Y_DIR false
-#define INVERT_Z_DIR false
-
-// ##########################################################################################
-// ##   Script configuration
-// ##########################################################################################
-
-/** \brief Automatic filament change, unmounting of the filament - ensure that G1 does not attempt to extrude more than EXTRUDE_MAXLENGTH */
-
-/** \brief Automatic filament mount, mounting of the filament with heating. Stop @ XXXX digits */
-
-// ##########################################################################################
-// ##   Part Fan configuration
-// ##########################################################################################
-
-
-
-// ##########################################################################################
-// ##   configuration of the speed vs. cpu usage
-// ##########################################################################################
-
-/** \brief Low filled cache size.
-If the cache contains less then MOVE_CACHE_LOW segments, the time per segment is limited to LOW_TICKS_PER_MOVE clock cycles.
-If a move would be shorter, the feedrate will be reduced. This should prevent buffer underflows. Set this to 0 if you
-don't care about empty buffers during print. */
-#define MOVE_CACHE_LOW 10
-
-/** \brief Cycles per move, if move cache is low.
-This value must be high enough, that the buffer has time to fill up. The problem only occurs at the beginning of a print or
-if you are printing many very short segments at high speed.*/
-#define LOW_TICKS_PER_MOVE 250000
-
-// For configuration of speed vs. cpu RF_MICRO_STEPS_ @ CONFIGURATION.h as well!
-
-#define DEFAULT_PAUSE_MM_Z_PRINT 30 // [mm] Lift during print pause
-
-// ##########################################################################################
-// ##   configuration of the FET outputs
-// ##########################################################################################
-
-/** \brief Set the 24V FET output defaults  */
-#define FET1_DEFAULT_ON 0 // 1 = on, 0 = off
-#define FET2_DEFAULT_ON 0 // 1 = on, 0 = off
+// 24 V FET output defaults (1 = on, 0 = off).
+#define FET1_DEFAULT_ON 0
+#define FET2_DEFAULT_ON 0
 // The case fan uses FET3 on X45. Its startup state is set by the fan configuration.
-#define FET3_DEFAULT_ON 0 // 1 = on, 0 = off
+#define FET3_DEFAULT_ON 0
 
-// ##########################################################################################
-// ##   configuration of the RGB light effects
-// ##########################################################################################
-
+#include "RFx000Defaults.h"

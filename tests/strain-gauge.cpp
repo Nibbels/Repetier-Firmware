@@ -24,6 +24,17 @@ int main() {
     assert(sample.readAtMs - sample.startedAtMs >= 125);
     assert(!gauge.history(1, sample));
     assert(gauge.setZeroFromAverage(-1900) && gauge.correctedDigits(sample) == -99);
+    // Exhaust every public rate argument, including clamping, at the exact
+    // age boundary across an unsigned clock wrap. No acquisition is advanced.
+    for (unsigned rate = 0; rate <= 255; ++rate) {
+        gauge.setSampleRateHz(uint8_t(rate));
+        const unsigned clamped = rate < 1 ? 1 : rate > 8 ? 8 : rate;
+        const uint32_t limit = (1000U + clamped - 1) / clamped + 200U;
+        const uint32_t publishedStart = sample.startedAtMs;
+        assert(gauge.latest(publishedStart + limit, sample) == Availability::Ready);
+        assert(gauge.latest(publishedStart + limit + 1U, sample) == Availability::Fault);
+    }
+    gauge.setSampleRateHz(8);
     const unsigned readsBefore = adc.requests;
     int16_t corrected = 0;
     for (int i = 0; i < 12; ++i)

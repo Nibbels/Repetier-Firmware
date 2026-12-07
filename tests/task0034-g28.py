@@ -20,7 +20,10 @@ selectTool=extruder[extruder.index("bool Extruder::selectExtruderById("):extrude
 header=(root/"Repetier/Extruder.h").read_text()
 toolOffsets=header[header.index("class ToolOffsets {"):header.index("class Extruder;")]
 printerHeader=(root/"Repetier/Printer.h").read_text()
-xyBits="\n".join(line for line in printerHeader.splitlines() if line.startswith("constexpr int PRINTER_FLAG3_"))
+xyBits="\n".join(line for line in printerHeader.splitlines()
+                 if line.startswith(("    static constexpr int xHomedMask = ",
+                                     "    static constexpr int yHomedMask = ")))
+assert len(xyBits.splitlines()) == 2
 xyState=printerHeader[printerHeader.index("    static constexpr uint8_t toolHomingShift"):printerHeader.index("    static float feedrate;")]
 permission=printerHeader[printerHeader.index("    static bool toolHomingRequired()"):printerHeader.index("    static INLINE void setMenuMode(")]
 rf=(root/"Repetier/RF.cpp").read_text()
@@ -86,6 +89,7 @@ void showError(const char*,const char*){assert(!masked);}
 namespace EepromZones { bool machineSettingsReady(){return settings;} }
 namespace EEPROM { bool settingsReady(){return settings;} }
 namespace RMath { using std::min; using std::max; }
+#include "RMathBounds.h"
 enum class ScanAbort { EndstopProtection };
 namespace Calibration {
 struct Session {
@@ -278,7 +282,7 @@ void reset(int axis,Fault f) {
     }
     masked=panel=scan=scanAbort=false;drain=zSafe=settings=true;
     Printer::printJob.blocked=Printer::blockAll=false;
-    Printer::flag3=PRINTER_FLAG3_X_HOMED|PRINTER_FLAG3_Y_HOMED;
+    Printer::flag3=Printer::xHomedMask|Printer::yHomedMask;
     Printer::lockMovement();
     toolDivisor[0]=toolDivisor[1]=1;
 }
@@ -403,9 +407,9 @@ int main(){
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"g28.cpp"
     exe=Path(d)/"g28"
-    (Path(d)/"permissions.inc").write_text(xyState+permission)
+    (Path(d)/"permissions.inc").write_text(xyBits+"\n"+xyState+permission)
     (Path(d)/"tool-offsets.inc").write_text(toolOffsets)
-    p.write_text(xyBits+"\n"+prelude+"\n"+admit+"\n#if NUM_EXTRUDER > 1\n"+toolMove+"\n#endif\n"+"\n"+selectTool+"\n"+enable+"\n"+axes+"\n"+homing
+    p.write_text(prelude+"\n"+admit+"\n#if NUM_EXTRUDER > 1\n"+toolMove+"\n#endif\n"+"\n"+selectTool+"\n"+enable+"\n"+axes+"\n"+homing
                  +"\nnamespace GCodeCommands {\n"+g28+"\n}\n"+main)
     for count in (1,2):
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",

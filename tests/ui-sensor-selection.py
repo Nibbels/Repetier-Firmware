@@ -26,7 +26,6 @@ power = control[control.index("bool TemperatureController::adjustPidPowerLimit("
                 control.index("void TemperatureController::invalidatePidCalibration(")]
 defs = "\n".join(re.search(r"^constexpr int UI_ACTION_" + name + r" = \d+;", header, re.M)[0]
                  for name in ("CHOOSE_DMIN", "CHOOSE_DMAX", "CHOOSE_PIDMAX", "CHOOSE_SENSOR"))
-increment = re.search(r"^#define INCREMENT_MIN_MAX[^\n]+", source, re.M)[0]
 
 harness = r'''
 #include <cassert>
@@ -37,9 +36,9 @@ harness = r'''
 #define pgm_read_byte(p) (*(p))
 #include "defs.inc"
 #include "PidPower.h"
-template<class T, class L, class H> T constrain(T v,L lo,H hi) {
-    return v < lo ? lo : v > hi ? hi : v;
-}
+#include "TemperatureSensorCatalog.h"
+#include "RMathBounds.h"
+#include "UiSettingIncrement.h"
 constexpr uint8_t NUM_TEMPERATURE_LOOPS = NUM_EXTRUDER + 1;
 enum Event { Invalidate, Refresh, Store };
 std::vector<Event> events;
@@ -140,7 +139,7 @@ int main() {
 '''
 with TemporaryDirectory(prefix="rfx-ui-sensor-") as temporary:
     path = Path(temporary)
-    (path / "defs.inc").write_text(defs + "\n" + increment)
+    (path / "defs.inc").write_text(defs + "\n")
     (path / "body.inc").write_text(body)
     (path / "power.inc").write_text(power)
     (path / "test.cpp").write_text(harness)

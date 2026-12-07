@@ -41,7 +41,7 @@ void Printer::setAccelerationFromGCode(GCode* com) {
         if (fields[axis]) {
             const float lo = axis == Z_AXIS ? ACCELERATION_MIN_Z : ACCELERATION_MIN_XY;
             const float hi = axis == Z_AXIS ? ACCELERATION_MAX_Z : ACCELERATION_MAX_XY;
-            limits[axis] = constrain(*fields[axis], lo, hi);
+            limits[axis] = RMath::clamp(*fields[axis], lo, hi);
         }
     }
     if (com->hasE())
@@ -195,11 +195,11 @@ void setManualZOffset(GCode* pCommand) {
     // S in micrometers, Z in millimeters
     const bool inMillimeters = pCommand->hasZ();
     if (inMillimeters) {
-        constexpr float maxOffsetMm = maxManualZOffsetMicrometers / 1000.0f;
-        pCommand->Z = constrain(pCommand->Z, -maxOffsetMm, maxOffsetMm);
+        constexpr float maxOffsetMm = ZOffset::maxManualMicrometers / 1000.0f;
+        pCommand->Z = RMath::clamp(pCommand->Z, -maxOffsetMm, maxOffsetMm);
         nTemp = long(pCommand->Z * 1000);
     } else if (pCommand->hasS()) {
-        nTemp = constrain(pCommand->S, -maxManualZOffsetMicrometers, maxManualZOffsetMicrometers);
+        nTemp = RMath::clamp(pCommand->S, -ZOffset::maxManualMicrometers, ZOffset::maxManualMicrometers);
     } else {
         showInvalidSyntax(pCommand->M);
         return;
@@ -368,11 +368,11 @@ void setSenseOffsetParameters(GCode* pCommand) {
 void setDigitFlowParameters(GCode* pCommand) {
     auto profile = Printer::digitCompensation.flowProfile();
     if (pCommand->hasS() && pCommand->hasP()) {
-        short min = abs(static_cast<short>(pCommand->S));
-        short max = abs(static_cast<short>(pCommand->P));
+        short min = RMath::absolute(static_cast<short>(pCommand->S));
+        short max = RMath::absolute(static_cast<short>(pCommand->P));
         if (min > max) {
-            min = abs(static_cast<short>(pCommand->P));
-            max = abs(static_cast<short>(pCommand->S));
+            min = RMath::absolute(static_cast<short>(pCommand->P));
+            max = RMath::absolute(static_cast<short>(pCommand->S));
         }
         if (min < 500)
             min = 500; // Weniger ist in jedem fall sinnfrei, selbst mit ninjaflex und digit homing

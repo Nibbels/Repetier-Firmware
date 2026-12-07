@@ -31,8 +31,6 @@
 
 #define INLINE __attribute__((always_inline))
 
-#define PACK
-
 // Give an enabled stepper driver time to settle before the first step.
 constexpr unsigned int stepperEnableDelayMs = 25;
 
@@ -57,13 +55,9 @@ All known arduino boards use 64. This value is needed for the extruder timing. *
 #include "AvrClock.h"
 #include "FastIO.h"
 
-// Firmware GPIO levels and legacy numeric expression semantics. Retain
-// integer promotions and floating-point handling of existing call sites.
+// Firmware GPIO levels.
 constexpr uint8_t LOW = 0;
 constexpr uint8_t HIGH = 1;
-#undef abs
-#define abs(x) ((x) > 0 ? (x) : -(x))
-#define constrain(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
 #ifndef WATCHDOG_PIN
 #error Watchdog pin not defined. We really need some Watchdog pin with a working watchdogtimer!
@@ -108,12 +102,8 @@ public:
 
 #define EEPROM_OFFSET 0
 #define SECONDS_TO_TICKS(s) (unsigned long)(s * (float)F_CPU)
-#define ANALOG_REDUCE_BITS 0
 
 #define MAX_RAM 8192
-
-#define bit_clear(x, y) x &= ~(1 << y)
-#define bit_set(x, y) x |= (1 << y)
 
 #define LIMIT_INTERVAL ((F_CPU / 40000) + 1)
 
@@ -383,47 +373,16 @@ public:
         ::delay(delayMs);
     } // delayMilliseconds
 
-    // Internal EEPROM: avr-libc update variants compare individual bytes and
-    // skip unchanged cells. This also avoids whole-value float comparisons.
-    // These are foreground operations; EEPROM-ready waits must not occur
-    // in an interrupt-disabled section.
+    // Internal EEPROM byte transport for the foreground storage owner.
+    // avr-libc skips unchanged cells; do not wait with IRQs masked.
     static inline void eprSetByte(unsigned int pos, uint8_t value) {
         eeprom_update_byte((uint8_t*)(EEPROM_OFFSET + pos), value);
-    }
-
-    static inline void eprSetInt16(unsigned int pos, int16_t value) {
-        eeprom_update_word((uint16_t*)(EEPROM_OFFSET + pos), static_cast<uint16_t>(value));
-    }
-
-    static inline void eprSetInt32(unsigned int pos, int32_t value) {
-        eeprom_update_dword((uint32_t*)(EEPROM_OFFSET + pos), static_cast<uint32_t>(value));
-    }
-
-    static inline void eprSetFloat(unsigned int pos, float value) {
-        eeprom_update_block(&value, (void*)(EEPROM_OFFSET + pos), sizeof(value));
     }
 
     static inline uint8_t eprGetByte(unsigned int pos) {
         return eeprom_read_byte((uint8_t*)(EEPROM_OFFSET + pos));
 
     } // eprGetByte
-
-    static inline int16_t eprGetInt16(unsigned int pos) {
-        return eeprom_read_word((uint16_t*)(EEPROM_OFFSET + pos));
-
-    } // eprGetInt16
-
-    static inline int32_t eprGetInt32(unsigned int pos) {
-        return eeprom_read_dword((uint32_t*)(EEPROM_OFFSET + pos));
-
-    } // eprGetInt32
-
-    static inline float eprGetFloat(unsigned int pos) {
-        float v;
-        eeprom_read_block(&v, (void*)(EEPROM_OFFSET + pos), 4); // newer gcc have eeprom_read_block but not arduino 22
-        return v;
-
-    } // eprGetFloat
 
     // Faster version of InterruptProtectedBlock.
     // For safety it may only be called from within an

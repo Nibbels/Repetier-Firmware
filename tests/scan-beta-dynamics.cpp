@@ -14,7 +14,7 @@ using millis_t = uint32_t;
 
 #define PSTR(x) x
 #define I2C_ADDRESS_STRAIN_GAUGE 0x49
-#define constrain(x,a,b) std::max(int(a),std::min(int(b),int(x)))
+#include "RMathBounds.h"
 struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };
 namespace Com {
 template<typename... T> void printF(T...) {}
@@ -229,8 +229,8 @@ int main(int argc, char** argv) {
     } else if (scenario == "busy") stuckBusy = true;
     else assert(scenario == "elastic");
 
-    settings.fastApproachSteps = short(calibration * heatBedScanUpFastMm);
-    settings.slowRetreatSteps = short(calibration * heatBedScanDownSlowMm);
+    settings.fastApproachSteps = short(calibration * fastApproachMm);
+    settings.slowRetreatSteps = short(calibration * slowRetreatMm);
     settings.fastRetreatSteps = short(calibration * .2f);
     settings.maxTravelSteps = short(calibration * .8f);
     Printer::zMotion.position = std::lround(calibration);

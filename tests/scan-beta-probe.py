@@ -21,7 +21,7 @@ def main():
             "normal", "stiff", "negative-idle", "shallow-landing", "wrong-sign", "no-contact", "insufficient", "capacity",
             "relative-negative", "relative-positive", "absolute-negative", "absolute-positive",
             "discarded-headroom", "plateau-shift", "clearance-fault", "drift-settles", "drift-timeout",
-            "fit-cancel", "fit-sensor-fault", "fit-overload", "fit-reset",
+            "fit-cancel", "fit-sensor-fault", "fit-overload", "fit-reset", "storage-reuse",
         ):
             subprocess.run([str(exe), scenario], check=True, timeout=10)
         count = 0

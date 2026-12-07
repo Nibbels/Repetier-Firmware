@@ -3,6 +3,8 @@
 #include <stdint.h>
 
 struct ZOffsetScanPoint {
+    static constexpr uint8_t defaultIndex = 5; // One-based mesh index for both axes.
+
     uint8_t x;
     uint8_t y;
 };
@@ -133,3 +135,13 @@ private:
     bool discardRequested_ = false;
 };
 
+// Calibration entry points, shared scan dispatch and pressure reading.
+extern void startHeatBedScan();
+extern bool heatBedScanRunning();
+extern bool isAnyScanRunning();
+extern void discardScans();
+extern void handleScanWorkTasks(bool tickDue);
+void startZOScan(bool fromHost = false);
+ZOffsetScanPoint zOffsetScanPoint();
+void restoreZOffsetScanPoint(ZOffsetScanPoint point);
+extern short readAveragePressure(short* pnAveragePressure);

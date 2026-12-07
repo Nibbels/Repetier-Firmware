@@ -32,16 +32,15 @@ namespace Drv8711 {
 ui=(ROOT/"Repetier/UiSettings.cpp").read_text()
 motorCases=ui[ui.index("    case UI_ACTION_CHOOSE_MOTOR_X:"):ui.index("    case UI_ACTION_FLOW_MIN:")]
 ids=[line for line in (ROOT/"Repetier/Ui.h").read_text().splitlines() if line.startswith("constexpr int UI_ACTION_CHOOSE_MOTOR_")]
-step=next(line for line in ui.splitlines() if line.startswith("#define INCREMENT_MIN_MAX("))
 runtime=(ROOT/"Repetier/EepromZoneRuntime.cpp").read_text()
 store=runtime[runtime.index("bool EEPROM::storeMotorCurrent("):runtime.index("\n}", runtime.index("bool EEPROM::storeMotorCurrent("))+2]
-panel="\n".join(ids+[step])+r'''
+panel="\n".join(ids+['#include "UiSettingIncrement.h"'])+r'''
+#include "Drv8711.h"
 namespace EEPROM {
 using namespace EepromZones;
 static uint8_t committedAxis;
 static bool commit=true;
 Field at(Field field,uint8_t delta){return static_cast<Field>(address(field)+delta);}
-constexpr uint8_t DRV8711_NUM_CHANNELS=5;
 bool persist(Patch p) {
     committedAxis=p.pos-address(Field::F_RF_MOTOR_CURRENT);
     return commit;
@@ -131,12 +130,18 @@ runner=(ROOT/"tests/pause-sense-offset.py").read_text()
 runner,n=re.subn(r"for scenario in \([\s\S]*?\):\n            subprocess\.run",
                  'for scenario in ("motor-current",):\n            subprocess.run',runner)
 assert n==2
+# The ordinary runner owns the separate digit-zero variant; this overlay
+# retains its original two stock motor-current cases only.
+begin=runner.index("        # The old alternate digit-zero policy remains")
+end=runner.index('        subprocess.run([*compile_replay, "-DNUM_EXTRUDER=2"',begin)
+runner=runner[:begin]+runner[end:]
 with tempfile.TemporaryDirectory() as tmp:
     work=Path(tmp)
     (work/"Repetier").symlink_to(ROOT/"Repetier",target_is_directory=True)
     (work/"research").symlink_to(ROOT/"research",target_is_directory=True)
     (work/"tests").mkdir()
     (work/"tests/pause-jog-handoff.inc").symlink_to(ROOT/"tests/pause-jog-handoff.inc")
+    (work/"tests/scan_settings_variant.py").symlink_to(ROOT/"tests/scan_settings_variant.py")
     (work/"tests/pause-sense-offset.cpp").write_text(cpp)
     script=work/"tests/pause-sense-offset.py"
     script.write_text(runner)

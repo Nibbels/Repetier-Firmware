@@ -28,6 +28,13 @@
 // The separately commissioned bed limit can only lower this ceiling.
 constexpr uint16_t bedHeaterCutoffC = TemperatureController::BedAbsoluteCeilingC;
 
+// HAL's heater duty and ADC publication slots must share the same order.
+static_assert(Hotend0AdcIndex == 0 && BedAdcIndex == NUM_EXTRUDER,
+              "heater ADC/PWM channel order");
+#if NUM_EXTRUDER > 1
+static_assert(Hotend1AdcIndex == 1, "secondary heater ADC/PWM channel order");
+#endif
+
 #if NUM_EXTRUDER > 1
 __attribute__((noinline)) int32_t ToolOffsets::steps(uint8_t axis) const {
     return toSteps(mm_[axis], Printer::stepsPerMm(axis));
@@ -70,7 +77,7 @@ void ToolOffsets::adjustSecondary(bool yAxis, int8_t increment) {
 
     const uint8_t axis = yAxis ? Y_AXIS : X_AXIS;
     float& value = extruder[1].offsetMM.mm_[axis];
-    const float next = constrain(value + increment * 0.25f,
+    const float next = RMath::clamp(value + increment * 0.25f,
                                  yAxis ? -2.0f : 32.0f, yAxis ? 2.0f : 36.0f);
     if (next == value) return;
 
@@ -240,7 +247,7 @@ void Extruder::setTemperatureForExtruder(float temperatureInCelsius, uint8_t ext
 
 #if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
     CaseFan::updateFromHotendTargets();
-#endif // (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
+#endif // RF2000 family with X45 case fan
 
 } // setTemperatureForExtruder
 
@@ -302,7 +309,7 @@ Extruder extruder[NUM_EXTRUDER] = {
       EXT0_MAX_START_FEEDRATE,
       EXT0_ADVANCE_L,
       {
-          0, EXT0_TEMPSENSOR_TYPE, Hotend0AdcIndex, EXT0_HOTEND_PROFILE.maxTemperatureC, 0, 0, 0,
+          0, EXT0_TEMPSENSOR_TYPE, EXT0_HOTEND_PROFILE.maxTemperatureC, 0, 0, 0,
           0,
           0,
           EXT0_HOTEND_PROFILE.pidDriveMax,
@@ -318,7 +325,6 @@ Extruder extruder[NUM_EXTRUDER] = {
           0,
           0,
           0,
-          EXT0_DECOUPLE_TEST_PERIOD,
           0 //uint8_t paused
       }
     }
@@ -333,7 +339,7 @@ Extruder extruder[NUM_EXTRUDER] = {
       EXT1_MAX_START_FEEDRATE,
       EXT1_ADVANCE_L,
       {
-          1, EXT1_TEMPSENSOR_TYPE, Hotend1AdcIndex, EXT1_HOTEND_PROFILE.maxTemperatureC, 0, 0, 0,
+          1, EXT1_TEMPSENSOR_TYPE, EXT1_HOTEND_PROFILE.maxTemperatureC, 0, 0, 0,
           0,
           0,
           EXT1_HOTEND_PROFILE.pidDriveMax,
@@ -349,7 +355,6 @@ Extruder extruder[NUM_EXTRUDER] = {
           0,
           0,
           0,
-          EXT1_DECOUPLE_TEST_PERIOD,
           0 //uint8_t paused
       }
     }
@@ -357,7 +362,7 @@ Extruder extruder[NUM_EXTRUDER] = {
 };
 
 TemperatureController heatedBedController = {
-    NUM_EXTRUDER, HEATED_BED_SENSOR_TYPE, BedAdcIndex, bedHeaterCutoffC, 0, 0, 0,
+    NUM_EXTRUDER, HEATED_BED_SENSOR_TYPE, bedHeaterCutoffC, 0, 0, 0,
     0,
     0,
     HEATED_BED_PID_INTEGRAL_DRIVE_MAX,
@@ -373,7 +378,6 @@ TemperatureController heatedBedController = {
     0,
     0,
     0,
-    BED_DECOUPLE_TEST_PERIOD,
     0 //uint8_t paused
 };
 

@@ -43,7 +43,7 @@ bool ZMotion::correctionDelaysQueue() const {
 
     // Preserve the enabled 0.25 mm queue catch-up policy. For explicit
     // switch-off, unwind any feasible residual regardless of last DIR.
-    if (compensationEnabled && (!target || abs(pending) <= queueWaitSteps_))
+    if (compensationEnabled && (!target || RMath::absolute(pending) <= queueWaitSteps_))
         return false;
     return !correctionLimited(pending > 0);
 }

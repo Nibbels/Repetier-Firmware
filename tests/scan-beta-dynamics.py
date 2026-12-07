@@ -24,7 +24,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 PROTOCOL = "rfx000-scan-beta-dynamics-v1"
 SOURCE_INPUTS = (
-    "Repetier/ScanProbe.cpp", "Repetier/ScanProbe.h",
+    "Repetier/ScanProbe.cpp", "Repetier/ScanProbe.h", "Repetier/RMathBounds.h",
     "Repetier/StrainGauge.cpp", "Repetier/StrainGauge.h", "Repetier/TwiTransfer.h",
     "Repetier/PressureMeasurement.h", "Repetier/ScanApproachBudget.h",
     "Repetier/ScanSettings.h", "Repetier/ScanSettings.cpp", "Repetier/CalibrationScan.h",
@@ -56,8 +56,12 @@ def build(directory):
     gauge = (ROOT / "Repetier/StrainGauge.cpp").read_text(encoding="utf-8")
     (directory / "gauge.inc").write_text(gauge[gauge.index("namespace {"):], encoding="utf-8")
     settings = (ROOT / "Repetier/ScanSettings.cpp").read_text(encoding="utf-8")
-    (directory / "settings.inc").write_text("\n".join(
-        line for line in settings.splitlines() if line.startswith("constexpr ")) + "\n", encoding="utf-8")
+    # Only the two common probe increments used by this fixed-plant replay.
+    increments = [line for line in settings.splitlines()
+                  if line.startswith(("constexpr float fastApproachMm = ",
+                                      "constexpr float slowRetreatMm = "))]
+    assert len(increments) == 2
+    (directory / "settings.inc").write_text("\n".join(increments) + "\n", encoding="utf-8")
     common = [os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
               "-I", str(directory), "-I", str(ROOT / "tests"), "-I", str(ROOT / "Repetier")]
     units = directory / "plant-tests"

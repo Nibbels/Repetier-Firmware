@@ -378,7 +378,9 @@ void extensionFieldGroups() {
                 if (!(mask & (1u << i))) continue;
                 expected += " ";
                 expected += letters[i];
-                expected += "-" + std::to_string(i + 1) + ".250";
+                // The wire bits and I value are retained; only the
+                // diagnostic rendering of discarded numeric values changes.
+                expected += i == 0 ? "-1.250" : "[ignored]";
                 if (binaryMode) {
                     appendFloat(input, -float(i + 1) - 0.25f);
                 } else {
@@ -397,6 +399,13 @@ void extensionFieldGroups() {
             readReply("ok " + std::to_string(line) + "\r\n");
             GCode* command = GCodeInput::peekCurrentCommand();
             assert(command && command->hasG() && command->G == 1);
+            assert(command->extensionMask() == mask);
+            assert(command->hasI() == bool(mask & 1) &&
+                   command->hasJ() == bool(mask & 2) &&
+                   command->hasR() == bool(mask & 4));
+            if (mask & 1) assert(command->getI() == -1.25f);
+            if (binaryMode) assert(command->hasString() && std::strcmp(command->text, "end") == 0);
+            else assert(!command->hasString());
             command->printCommand();
             if (replies != expected + "\r\n")
                 std::fprintf(stderr, "mask %u mode %u got [%s] expected [%s]\n", mask, binaryMode, replies.c_str(), expected.c_str());
@@ -405,6 +414,31 @@ void extensionFieldGroups() {
             GCodeInput::popCurrentCommand();
         }
     }
+    // Both FIFO slots remain independent, including repeated I and R=0.
+    // Previously occupied slots must not advertise stale I or R.
+    feed(numbered("N4097 M3912 I1 I2 J0 R0")+numbered("N4098 M3912 J0"));
+    readReply("ok 4097\r\n");
+    readReply("ok 4098\r\n");
+    GCode* first=GCodeInput::peekCurrentCommand();
+    assert(first && first->M==3912 && first->extensionMask()==7 &&
+           first->getI()==2.0f && first->hasR());
+    GCodeInput::popCurrentCommand();
+    GCode* second=GCodeInput::peekCurrentCommand();
+    assert(second && second!=first && second->M==3912 &&
+           second->extensionMask()==2 && !second->hasI() && !second->hasR());
+    GCodeInput::popCurrentCommand();
+    feed(numbered("N4099 M3900 R0"));
+    readReply("ok 4099\r\n");
+    GCode* scan=GCodeInput::peekCurrentCommand();
+    assert(scan==first && scan->hasR() && !scan->hasI() &&
+           scan->extensionMask()==4 && !scan->hasOnlyMFields(0));
+    GCodeInput::popCurrentCommand();
+    feed(numbered("N4100 M3900"));
+    readReply("ok 4100\r\n");
+    scan=GCodeInput::peekCurrentCommand();
+    assert(scan==second && !scan->hasR() && scan->extensionMask()==0 &&
+           scan->hasOnlyMFields(0));
+    GCodeInput::popCurrentCommand();
 }
 
 void wireMoves(const std::string& scenario) {
@@ -772,6 +806,48 @@ void replayBinary() {
     expectN(2);expectN(3);
     assert(recovery.phase()==ReplayPhase::Healthy && !transportStops);
 }
+// Exercise a checked stream with extension payloads on both sides of
+// an actual corrupt expected frame. Recovery is a wire property, not
+// dependent on retaining values of currently ignored fields.
+std::string checkedExtensionPacket(unsigned line, bool binaryMode, bool withI) {
+    if (!binaryMode)
+        return numbered("N"+std::to_string(line)+" G1 J0 R-2"+(withI?" I2.5":""));
+    std::string payload;
+    appendU16(payload,0x1085);
+    appendU16(payload,withI?7:6); // Independent IJ R wire bits.
+    appendU16(payload,line);
+    appendU16(payload,1);
+    if(withI)appendFloat(payload,2.5f);
+    appendFloat(payload,0.0f);
+    appendFloat(payload,-2.0f);
+    return withBinaryChecksum(payload);
+}
+void replayExtensions(bool binaryMode) {
+    rxFeed(checkedExtensionPacket(1,binaryMode,true));GCodeInput::readFromSerial();
+    assert(txDrain()=="ok 1\r\n" && replies.empty());
+    GCode* code=GCodeInput::peekCurrentCommand();
+    assert(code && code->N==1 && code->extensionMask()==7 && code->getI()==2.5f);
+    expectN(1);
+    auto damaged=checkedExtensionPacket(2,binaryMode,false);
+    if(binaryMode)damaged.back()^=1;
+    else damaged[damaged.find("J0")+1]='9';
+    rxFeed(damaged);visitAt(1);
+    assert(recovery.phase()==ReplayPhase::Sending && recovery.requests()==1);
+    assert(!GCodeInput::peekCurrentCommand() && txDrain()==resend2);
+    replies.clear();visitAt(1);
+    assert(recovery.phase()==ReplayPhase::Waiting);
+    const auto sync=binaryMode?std::string(31,'\0'):std::string();
+    rxFeed(sync+checkedExtensionPacket(2,binaryMode,false)+checkedExtensionPacket(3,binaryMode,true));
+    GCodeInput::readFromSerial();GCodeInput::readFromSerial();
+    assert(txDrain()=="ok 2\r\nok 3\r\n" && replies.empty());
+    code=GCodeInput::peekCurrentCommand();
+    assert(code && code->N==2 && code->extensionMask()==6 && !code->hasI() && code->hasR());
+    expectN(2);
+    code=GCodeInput::peekCurrentCommand();
+    assert(code && code->N==3 && code->extensionMask()==7 && code->getI()==2.5f);
+    expectN(3);
+    assert(recovery.phase()==ReplayPhase::Healthy && !transportStops && !GCodeInput::peekCurrentCommand());
+}
 void replayRetries(bool fatal) {
     startResend();
     uint32_t now=1;
@@ -955,7 +1031,54 @@ void idleAndPartialLine() {
     canonicalLoop();assert(transportStops==1 && flushes==0);
 }
 
+// Independent historical wire oracle. Do not construct the inputs from the
+// production field definitions: an accidental renumbering must fail here.
+void binaryFrameMaskContract() {
+    static_assert(GCodeFields::NField == 0x0001 && GCodeFields::MField == 0x0002
+        && GCodeFields::GField == 0x0004 && GCodeFields::XField == 0x0008
+        && GCodeFields::YField == 0x0010 && GCodeFields::ZField == 0x0020
+        && GCodeFields::EField == 0x0040 && GCodeFields::binaryMarker == 0x0080
+        && GCodeFields::FField == 0x0100 && GCodeFields::TField == 0x0200
+        && GCodeFields::SField == 0x0400 && GCodeFields::PField == 0x0800
+        && GCodeFields::version2 == 0x1000 && GCodeFields::futureExtension == 0x2000
+        && GCodeFields::internalFlag == 0x4000 && GCodeFields::textField == 0x8000,
+        "historical primary wire flags");
+    static_assert(GCodeFields::IField == 0x0001 && GCodeFields::JField == 0x0002
+        && GCodeFields::RField == 0x0004 && GCodeFields::DField == 0x0008
+        && GCodeFields::CField == 0x0010 && GCodeFields::HField == 0x0020
+        && GCodeFields::AField == 0x0040 && GCodeFields::BField == 0x0080
+        && GCodeFields::KField == 0x0100 && GCodeFields::LField == 0x0200
+        && GCodeFields::OField == 0x0400 && GCodeFields::extensionCount == 11
+        && GCodeFields::reservedExtensionFields == 0xf800
+        && GCodeFields::formatError == 0x8000, "historical secondary word");
+    static_assert(GCodeFields::commandFields == 0x0306
+        && GCodeFields::mMetadataFields == 0x1083
+        && GCodeFields::reservedPrimaryFields == 0x6000, "historical combined masks");
+
+    // Exhaust both words independently, including unsupported bits. Sizing
+    // must consume reserved extension payloads before the decoder rejects them.
+    for (uint32_t word = 0; word < 65536; ++word) {
+        const bool v2 = word & 0x1000;
+        const uint8_t sizes[] = {2, uint8_t(v2 ? 2 : 1), uint8_t(v2 ? 2 : 1),
+                                 4, 4, 4, 4, 0, 4, 1, 4, 4, 2, 0, 0, 0};
+        unsigned expected = 4;
+        for (unsigned bit = 0; bit < 16; ++bit)
+            if (word & (1u << bit)) expected += sizes[bit];
+        for (unsigned text : {0u, 79u, 80u, 255u}) {
+            const uint8_t bytes[] = {uint8_t(word), uint8_t(word >> 8), 0, 0, uint8_t(text)};
+            const unsigned payload = word & 0x8000 ? (v2 ? std::min(text + 1, 80u) : 16u) : 0u;
+            assert(BinaryFrame::size(bytes) == expected + payload);
+        }
+        const uint8_t extended[] = {0x82, 0x10, uint8_t(word), uint8_t(word >> 8), 0};
+        unsigned extra = 0;
+        for (unsigned bit = 0; bit < 16; ++bit)
+            if (word & (1u << bit)) extra += 4;
+        assert(BinaryFrame::size(extended) == 8 + extra);
+    }
+}
+
 void binaryFrames() {
+    binaryFrameMaskContract();
     feed(binary({0x85, 0x00, 0x01, 0x00, 0x01}));
     readReply("ok 1\r\n");
     GCode* command = GCodeInput::peekCurrentCommand();
@@ -1479,6 +1602,8 @@ int main(int argc, char** argv) {
     else if(scenario=="stage-thermal-first")stageThermalFirst();
     else if(scenario=="replay-ascii"||scenario=="replay-gap")replayAscii(scenario=="replay-gap");
     else if(scenario=="replay-binary")replayBinary();
+    else if(scenario=="replay-extensions-ascii"||scenario=="replay-extensions-binary")
+        replayExtensions(scenario=="replay-extensions-binary");
     else if(scenario=="replay-retries"||scenario=="replay-exhausted")replayRetries(scenario=="replay-exhausted");
     else if(scenario=="replay-unidentified"||scenario=="replay-alias"||scenario=="replay-partial")replayUnidentified(scenario);
     else if(scenario=="replay-ack"||scenario=="replay-ack-stall")replayAck(scenario=="replay-ack-stall");

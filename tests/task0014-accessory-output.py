@@ -191,7 +191,7 @@ int main() {
 """
 with tempfile.TemporaryDirectory() as tmp:
     source = pathlib.Path(tmp)/"replay.cpp"
-    source.write_text(prefix + actuators + fan + owner(SRC/"RF.h") + "\n" + owner(SRC/"RF.cpp")
+    source.write_text(prefix + actuators + fan + owner(SRC/"AccessoryOutputs.h") + "\n" + owner(SRC/"RF.cpp")
                       + command_stubs + "\n#if MOTHERBOARD != DEVICE_TYPE_RF1000\n" + commands
                       + "\n#endif\n" + body)
     for model, flags in [

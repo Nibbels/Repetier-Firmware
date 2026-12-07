@@ -80,6 +80,8 @@ UNIT = 1 << 23
 # queued geometry, publication, vMax and E stores do not use that constant.
 # Printer.cpp deletes only the commented Diameter report. StepExecutor.cpp
 # corrects a stale diagnostic-only comment, not an instruction or owner.
+# Printer status cleanup: Printer::setup changes only the spelling of the
+# private stepper-disabled int mask (still 1); the flag0 store is unchanged.
 # M3912's local axis mask replaces only the prime producer's historical
 # sentinel staging; admitted integer manifests and their arrival bounds
 # are unchanged. Explicit Y99999 is no longer silently omitted (the
@@ -87,16 +89,19 @@ UNIT = 1 << 23
 # queued executor or E publication change. Recompute linked costs.
 # These changes preserve only the arrival lemma.
 # Header-guard-only migration: unchanged source bodies; use fresh linked costs.
-# Printer::setup uses the same fixed heater/fan GPIO values through
-# canonical connector names; the queue/geometry/arrival premise is unchanged.
+# Motion.cpp now asserts the same required pin assignments at compile time.
+# The rest of the file is byte-identical to the reviewed arrival source.
+# Numeric helper migration preserves the defined arithmetic and adds the actual helper dependency.
+# Printer::setup uses identical fixed heater/fan GPIO values with canonical names.
 # Typed GPIO: identical board mapping and unchanged queue/arrival rules;
 # recompute linked costs for the actual template-generated code.
 PINS = {
-    'Repetier/Printer.cpp': '139ca2d572e53496e3a059c53190452b1ff93d6d563d3db7ee9565c6f0bb3ab7',
-    'Repetier/ZMotion.cpp': '0cc71c7c59e6a9958c46485913ae6b0513437542871017f5f3d964c2d2008e0a',
+    'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
+    'Repetier/Printer.cpp': '7014d2217ad2571f001cf6d446a0f268c8974030a97443da4dbb431307d7668f',
+    'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': '796e26e3a29025b79780ea8d685e81be84da0e16e0a74401441cb07ddf55d26f',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
-    'Repetier/Motion.cpp': '21169f3efe9742668bf5075cf3ddad6ff6120fcce42563cd4965f3089a44b128',
+    'Repetier/Motion.cpp': '290acebc1886eb836cb0abfd82841fbda10dc25fd2e05fc7b3219ccabefb49e9',
     'Repetier/MotionPlanner.cpp': '5be08aaf4169802a942b599c3d315140c92219d6798ff83b1ef16b8b0b9cb230',
     'Repetier/MotionNumericDomain.h': '60b7916593f4d1910a121be63c3d2c08675f94c4e58d10877fd4ca955d69390f',
     'Repetier/MoveQueue.h': '48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',

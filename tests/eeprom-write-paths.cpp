@@ -16,7 +16,7 @@ using PGM_P = const char*;
 struct GCode;
 #include "Eeprom.h"
 #define EEPROM_OFFSET 0
-#define DRV8711_NUM_CHANNELS 5
+#include "Drv8711.h"
 enum { X_AXIS, Y_AXIS, Z_AXIS, E_AXIS };
 enum { UI_ACTION_MICROSTEPS_XY, UI_ACTION_MICROSTEPS_E,
        UI_ACTION_HOMING_FEEDRATE_X, UI_ACTION_HOMING_FEEDRATE_Y, UI_ACTION_HOMING_FEEDRATE_Z,
@@ -32,28 +32,17 @@ static std::array<uint8_t, 4096> image{};
 static unsigned writes = 0, reads = 0, saves = 0, meshInvalidations = 0;
 static uint32_t savedMask = 0;
 static size_t address(const void* ptr) { return reinterpret_cast<uintptr_t>(ptr); }
-static void get(void* dest, const void* src, size_t n) {
-    assert(!masked && address(src)+n <= image.size());
-    reads += n;
-    memcpy(dest, image.data()+address(src), n);
+static void eeprom_update_byte(uint8_t* p, uint8_t v) {
+    assert(!masked && address(p) < image.size());
+    ++reads;
+    uint8_t& old = image[address(p)];
+    if (old != v) { old = v; ++writes; }
 }
-static void update(const void* src, void* dest, size_t n) {
-    assert(!masked && address(dest)+n <= image.size());
-    for (size_t i=0; i<n; ++i) {
-        ++reads;
-        uint8_t byte = static_cast<const uint8_t*>(src)[i];
-        uint8_t& old = image[address(dest)+i];
-        if (old != byte) { old = byte; ++writes; }
-    }
+static uint8_t eeprom_read_byte(uint8_t* p) {
+    assert(!masked && address(p) < image.size());
+    ++reads;
+    return image[address(p)];
 }
-static void eeprom_update_byte(uint8_t* p, uint8_t v) { update(&v,p,1); }
-static void eeprom_update_word(uint16_t* p, uint16_t v) { update(&v,p,2); }
-static void eeprom_update_dword(uint32_t* p, uint32_t v) { update(&v,p,4); }
-static void eeprom_update_block(const void* v, void* p, size_t n) { update(v,p,n); }
-static uint8_t eeprom_read_byte(uint8_t* p) { uint8_t v; get(&v,p,1); return v; }
-static uint16_t eeprom_read_word(uint16_t* p) { uint16_t v; get(&v,p,2); return v; }
-static uint32_t eeprom_read_dword(uint32_t* p) { uint32_t v; get(&v,p,4); return v; }
-static void eeprom_read_block(void* v,const void* p,size_t n) { get(v,p,n); }
 struct HAL {
 #include "hal-eeprom.inc"
 };
@@ -67,7 +56,7 @@ namespace Drv8711 {
     uint8_t microstepMode(uint8_t i) { assert(i<5); return modes[i]; }
     void setMicrostepMode(uint8_t i,uint8_t v) { assert(!masked && driveDisabled && panelExcluded && i<5 && i!=Z_AXIS); modes[i]=v; }
 }
-static unsigned short drv8711ModeValue_2_MicroSteps(uint8_t m) { return 1U << std::min<int>(m,8); }
+unsigned short drv8711ModeValue_2_MicroSteps(uint8_t m) { return 1U << std::min<int>(m,8); }
 struct Extruder { uint8_t id; float stepsPerMM; float maxAcceleration; static Extruder* current; static void applyCurrentSettings() { reportJerk(); } };
 std::array<Extruder, NUM_EXTRUDER> extruder{};
 Extruder* Extruder::current=&extruder.at(0);
@@ -105,7 +94,7 @@ enum class MotionWait { AllOutputs };
 enum class PauseWait { Cancel };
 bool waitForMotion(MotionWait,PauseWait){assert(!masked && panelExcluded); ++drains; return drainOk;}
 }
-#define INCREMENT_MIN_MAX(a, steps, lo, hi) a = std::min<int>(hi,std::max<int>(lo,(a + increment * steps)))
+#include "UiSettingIncrement.h"
 #include "EepromZonePatch.h"
 using namespace EepromZones;
 // Exercise actual runtime's typed field selection and durable block intent.
@@ -142,8 +131,6 @@ void EEPROM::storeAxisFeedrate(uint8_t axis,bool home,float v){
     assert(v==(home?Printer::homeRates[axis]:Printer::maxRates[axis]));
     ++feedrateWrites;
 }
-#undef INCREMENT_MIN_MAX
-#define INCREMENT_MIN_MAX(a, steps, lo, hi) a = std::min<float>(hi,std::max<float>(lo,(a + increment * steps)))
 static void editFeedrate(int action,int8_t increment){
     switch(action) {
 #include "feedrate-ui.inc"
@@ -184,14 +171,21 @@ static void setup() {
 int main() {
     feedrateAdmission();
     setup();
-    HAL::eprSetInt32(500,100); writes=0;
-    HAL::eprSetInt32(500,101); assert(writes==1);
-    HAL::eprSetInt32(500,101); assert(writes==1);
-    HAL::eprSetInt16(510,0x100); writes=0;
-    HAL::eprSetInt16(510,0x101); assert(writes==1);
-    HAL::eprSetFloat(520,1.0f); writes=0;
-    HAL::eprSetFloat(520,1.0f); assert(writes==0);
-    HAL::eprSetFloat(520,2.0f); assert(writes==2);
+    // The extracted production HAL must address precisely one byte and
+    // avoid physical programming when that byte already has the desired value.
+    assert(HAL::eprGetByte(500)==0xff && writes==0);
+    HAL::eprSetByte(500,100);
+    assert(writes==1 && HAL::eprGetByte(500)==100);
+    HAL::eprSetByte(500,101);
+    assert(writes==2 && HAL::eprGetByte(500)==101);
+    HAL::eprSetByte(500,101);
+    assert(writes==2 && HAL::eprGetByte(500)==101);
+    assert(image[499]==0xff && image[501]==0xff);
+    HAL::eprSetByte(0,0x12);
+    HAL::eprSetByte(image.size()-1,0x34);
+    assert(writes==4 && HAL::eprGetByte(0)==0x12 &&
+           HAL::eprGetByte(image.size()-1)==0x34);
+    assert(image[1]==0xff && image[image.size()-2]==0xff);
     setup();
     edit(UI_ACTION_MICROSTEPS_XY,1);
     assert(!masked && saves==1 && meshInvalidations==1 && savedMask==blockBit(Geometry) && Drv8711::modes[0]==6 && Drv8711::modes[1]==6);

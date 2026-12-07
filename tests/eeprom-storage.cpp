@@ -25,6 +25,8 @@
 #include "MachineInactivity.h"
 #include "PreheatProfiles.h"
 #include "ZOffset.h"
+#include "ScanSettings.h"
+#include "CalibrationScan.h"
 #include "WobbleCorrection.h"
 #include "PressureProtection.h"
 #include "PartFanControl.h"
@@ -34,14 +36,11 @@ using PGM_P = const char*;
 static uint16_t pgm_read_word(const uint16_t* p) { return *p; }
 #define PSTR(s) s
 #define EEPROM_OFFSET 0
-#define DRV8711_NUM_CHANNELS 5
 constexpr uint8_t LOW=0,HIGH=1;
 #define COMPENSATION_MESH_MAX_X long((X_MAX_LENGTH_PRINT - heatBedScanXStartMm - heatBedScanXEndMm) / 10 + 4)
 #define COMPENSATION_MESH_MAX_Y long((Y_MAX_LENGTH - 30 - 5) / 10 + 4)
 constexpr int heatBedScanXStartMm = NUM_EXTRUDER == 2 ? 0 : 15, heatBedScanXEndMm = NUM_EXTRUDER == 2 ? 0 : 5, heatBedScanYStartMm = 30;
-constexpr float defaultHeatBedScanLiftMm = 1.0f;
-constexpr uint8_t defaultZOffsetScanIndex = 5;
-#define constrain(x,a,b) ((x)<(a)?(a):((x)>(b)?(b):(x)))
+#include "RMathBounds.h"
 namespace RMath { template<class A,class B> auto min(A a,B b) -> decltype(a+b) {return a<b?a:b;} }
 struct GCode { int T=0,P=0; int32_t S=0; float X=0; bool hasT(){return true;} bool hasP(){return true;} bool hasS(){return true;} bool hasX(){return true;} };
 #include "Eeprom.h"
@@ -57,10 +56,8 @@ template<int Number> struct Pin {
 };
 }
 namespace HAL {
-    template<class T> T get(int p) {assert(p>=0 && size_t(p)+sizeof(T)<=image.size()); T v; memcpy(&v,image.data()+p,sizeof v); return v;}
-    template<class T> void set(int p,T v){assert(p>=0 && size_t(p)+sizeof(T)<=image.size());memcpy(image.data()+p,&v,sizeof v);}
-    uint8_t eprGetByte(int p){return get<uint8_t>(p);} int16_t eprGetInt16(int p){return get<int16_t>(p);} int32_t eprGetInt32(int p){return get<int32_t>(p);} float eprGetFloat(int p){return get<float>(p);}
-    void eprSetByte(int p,uint8_t v){set(p,v);} void eprSetInt16(int p,int16_t v){set(p,v);} void eprSetInt32(int p,int32_t v){set(p,v);} void eprSetFloat(int p,float v){set(p,v);}
+    uint8_t eprGetByte(int p){assert(p>=0 && size_t(p)<image.size());return image[p];}
+    void eprSetByte(int p,uint8_t v){assert(p>=0 && size_t(p)<image.size());image[p]=v;}
     millis_t timeInMilliseconds(){static millis_t t=0;return ++t;}
     volatile uint8_t fanDivisor=PART_FAN_DEFAULT_PWM_SPEED_DIVISOR;
     uint8_t fanMinDuty=PART_FAN_PWM_MIN,fanMaxDuty=PART_FAN_PWM_MAX;
@@ -119,7 +116,7 @@ Controller* tempController[NUM_TEMPERATURE_LOOPS] = {&extruder[0].tempControl,
     &extruder[1].tempControl,
 #endif
     &heatedBedController};
-struct Point {uint8_t x,y;}; Point point{}; float lift=defaultHeatBedScanLiftMm; void restoreZOffsetScanPoint(Point p){point=p;} Point zOffsetScanPoint(){return point;} float scanStartLiftMm(){return lift;} void setScanStartLiftMm(float v){lift=v;}
+ZOffsetScanPoint point{}; float lift=ScanSettings::defaultLiftMm; void restoreZOffsetScanPoint(ZOffsetScanPoint p){point=p;} ZOffsetScanPoint zOffsetScanPoint(){return point;} float scanStartLiftMm(){return lift;} void setScanStartLiftMm(float v){lift=v;}
 namespace Drv8711 {
     uint8_t modes[5]={0,0,4,0,0}, currents[5]{};
     uint8_t microstepMode(uint8_t i){return modes[i];}
@@ -154,7 +151,7 @@ namespace AccessoryOutputs {
 // The new binding must neither read nor write the unowned lower bank.
 static void zoneOwnerRoundTrip(){
     using namespace EepromZones;
-    FactoryDefaults defaults(defaultHeatBedScanLiftMm,defaultZOffsetScanIndex);
+    FactoryDefaults defaults(ScanSettings::defaultLiftMm,ZOffsetScanPoint::defaultIndex);
     LiveSettings live;
     const auto untouched=image;
     uint8_t before[Last+1][MaxPayload]={};

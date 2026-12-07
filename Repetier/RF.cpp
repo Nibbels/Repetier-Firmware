@@ -351,19 +351,23 @@ unsigned char isHomingAllowed(GCode* com, char outputLog) {
 } // isHomingAllowed
 
 bool hardwareTypeMatches() {
+    // External board identity EEPROM: two words in its reserved header.
+    constexpr int typeFormatAddress = 0;
+    constexpr int typeBoardAddress = 2;
+    constexpr int typeFormatVersion = 1;
     unsigned short uTemp;
 
     // check the stored header format
-    uTemp = ExternalEeprom::readWord(I2C_ADDRESS_TYPE_EEPROM, TYPE_EEPROM_OFFSET_HEADER_FORMAT);
+    uTemp = ExternalEeprom::readWord(I2C_ADDRESS_TYPE_EEPROM, typeFormatAddress);
 
-    if (uTemp != TYPE_EEPROM_FORMAT) {
+    if (uTemp != typeFormatVersion) {
         // we could not read the header format or the header format is wrong
-        ExternalEeprom::writeWord(I2C_ADDRESS_TYPE_EEPROM, TYPE_EEPROM_OFFSET_HEADER_FORMAT, TYPE_EEPROM_FORMAT);
-        ExternalEeprom::writeWord(I2C_ADDRESS_TYPE_EEPROM, TYPE_EEPROM_OFFSET_BOARD_TYPE, MOTHERBOARD);
+        ExternalEeprom::writeWord(I2C_ADDRESS_TYPE_EEPROM, typeFormatAddress, typeFormatVersion);
+        ExternalEeprom::writeWord(I2C_ADDRESS_TYPE_EEPROM, typeBoardAddress, MOTHERBOARD);
 
-        uTemp = ExternalEeprom::readWord(I2C_ADDRESS_TYPE_EEPROM, TYPE_EEPROM_OFFSET_HEADER_FORMAT);
+        uTemp = ExternalEeprom::readWord(I2C_ADDRESS_TYPE_EEPROM, typeFormatAddress);
 
-        if (uTemp != TYPE_EEPROM_FORMAT) {
+        if (uTemp != typeFormatVersion) {
             if (MOTHERBOARD == DEVICE_TYPE_RF1000) {
                 // the RF1000 does not provide the type EEPROM, thus we should run at an RF1000 board when we end up here
                 return true;
@@ -388,8 +392,8 @@ bool hardwareTypeMatches() {
     }
 
     // when we end up here this firmware is for the RF2000 and the current board seems to be an RF2000 board
-    if (ExternalEeprom::readWord(I2C_ADDRESS_TYPE_EEPROM, TYPE_EEPROM_OFFSET_BOARD_TYPE) != MOTHERBOARD) {
-        ExternalEeprom::writeWord(I2C_ADDRESS_TYPE_EEPROM, TYPE_EEPROM_OFFSET_BOARD_TYPE, MOTHERBOARD);
+    if (ExternalEeprom::readWord(I2C_ADDRESS_TYPE_EEPROM, typeBoardAddress) != MOTHERBOARD) {
+        ExternalEeprom::writeWord(I2C_ADDRESS_TYPE_EEPROM, typeBoardAddress, MOTHERBOARD);
     }
 
     return true;

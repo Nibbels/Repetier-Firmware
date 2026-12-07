@@ -6,6 +6,7 @@
 #include "EepromZoneLive.h"
 #include "BedMesh.h"
 #include "GCodeInput.h"
+#include "ScanSettings.h"
 
 using namespace EepromZones;
 namespace {
@@ -87,7 +88,7 @@ bool loadFull(bool reset,bool startup) {
         Printer::disableAllSteppersNow();
         Printer::setHomed(false,false,false);
     }
-    FactoryDefaults defaults(defaultHeatBedScanLiftMm,defaultZOffsetScanIndex);
+    FactoryDefaults defaults(ScanSettings::defaultLiftMm,ZOffsetScanPoint::defaultIndex);
     auto s=session();Inspection state;
     bool foldPending=false;
     if(startup && !reset && !BedMesh::readFoldIntent(foldPending)) {
@@ -234,11 +235,11 @@ void EEPROM::writeSettings() {
     // All report metadata is immutable and remains in near Flash.
     struct ReportField {uint16_t key;PGM_P label;uint8_t digits;};
     static const ReportField fields[] PROGMEM = {
-#define RF_ZONE_FIELD_END ,
-#define RF_ZONE_FIELD(type,start,label,digits,writable) {hostFieldKey(start,type),label,digits}
+#define EEPROM_HOST_FIELD_END ,
+#define EEPROM_HOST_FIELD(type,start,label,digits,writable) {hostFieldKey(start,type),label,digits}
 #include "EepromZoneHostFields.h"
-#undef RF_ZONE_FIELD
-#undef RF_ZONE_FIELD_END
+#undef EEPROM_HOST_FIELD
+#undef EEPROM_HOST_FIELD_END
     };
     Report report;
     for(const auto& field:fields) {
@@ -416,7 +417,8 @@ void EEPROM::storeScanLift(float lift){persist(Patch::real(Field::F_ZSCAN_START_
 void EEPROM::storeWobblePhase(int8_t phase){persist(Patch::byte(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY,phase));}
 void EEPROM::storeWobbleAmplitude(uint8_t component,int16_t amplitude){if(component<3)persist(Patch::word(at(Field::F_RF_MOD_WOBBLE_FIX_AMPX,2*component),amplitude));}
 bool EEPROM::storeMotorCurrent(uint8_t axis, uint8_t current) {
-    if (axis >= DRV8711_NUM_CHANNELS || !persist(Patch::byte(at(Field::F_RF_MOTOR_CURRENT,axis),current))
+    static_assert(Drv8711::channelCount == 5, "EEPROM motor-current field has five bytes");
+    if (axis >= Drv8711::channelCount || !persist(Patch::byte(at(Field::F_RF_MOTOR_CURRENT,axis),current))
         || Printer::blockAll || Printer::printJob.emergencyLocked())
         return false;
     Drv8711::setConfiguredCurrent(axis, current);

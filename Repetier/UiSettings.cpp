@@ -18,10 +18,13 @@
 // Panel setting edits, confirmation and value validation; navigation and rendering are separate.
 
 #include "Repetier.h"
+#include "TemperatureSensorCatalog.h"
+#include "BedMesh.h"
 #include "StepExecutor.h"
 #include "GCodeInput.h"
 #include "MotionNumericDomain.h"
 #include "PartFanControl.h"
+#include "UiSettingIncrement.h"
 
 
 // The EEPROM commissioning transaction owns a substantial local frame.
@@ -104,23 +107,11 @@ void UIDisplay::finishAction(int action) {
     }
 } // finishAction
 
-// Clamp the incremented value before storing into a possibly narrow field.
-#define INCREMENT_MIN_MAX(a, steps, _min, _max) a = constrain((a + increment * steps), _min, _max);
-
-#define INCREMENT_MAX(a, steps, _max) \
-    if (increment < 0 && a <= -1 * increment * steps) \
-        a = 0; \
-    else { \
-        a += increment * steps; \
-        if (a > _max) \
-            a = _max; \
-    };
-
 void UIDisplay::changeSwitchCase(int action, int8_t increment) {
     switch (action) {
     case UI_ACTION_BED_CUTOFF: {
         const int candidate=int(bedCutoffCandidate_)+increment;
-        const uint8_t next=constrain(candidate,int(BedTemperatureLimit::MinimumC),int(BedTemperatureLimit::AbsoluteC));
+        const uint8_t next=RMath::clamp(candidate,int(BedTemperatureLimit::MinimumC),int(BedTemperatureLimit::AbsoluteC));
         if (next != bedCutoffCandidate_) {
             bedCutoffCandidate_=next;
             showConfirmation();
@@ -133,7 +124,7 @@ void UIDisplay::changeSwitchCase(int action, int8_t increment) {
     case UI_ACTION_CHOOSE_PID_ROBUST:
     case UI_ACTION_CHOOSE_PID_DYNAMIC: {
         const char old = confirmation_;
-        INCREMENT_MIN_MAX(confirmation_, 1, 0, 1);
+        confirmation_ = UiSettingIncrement::integer(confirmation_, increment, 1, 0, 1);
         if (confirmation_ != old) {
             if (confirmation_) showConfirmation();
             else confirmationRows_ = 0;
@@ -167,7 +158,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     }
     case UI_ACTION_FANSPEED: {
         int speed = Printer::getFanSpeed();
-        INCREMENT_MIN_MAX(speed, 1, 0, 255);
+        speed = UiSettingIncrement::integer(speed, increment, 1, 0, 255);
         Commands::setFanSpeed(uint8_t(speed));
         break;
     }
@@ -176,20 +167,20 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         break;
     case UI_ACTION_FAN_PART_FAN_PWM_MIN: {
         int duty = HAL::partFanMinDuty();
-        INCREMENT_MIN_MAX(duty, 1, 1, int(HAL::partFanMaxDuty()) - 1);
+        duty = UiSettingIncrement::integer(duty, increment, 1, 1, int(HAL::partFanMaxDuty()) - 1);
         EEPROM::storeFanDuty(false, uint8_t(duty));
         break;
     }
     case UI_ACTION_FAN_PART_FAN_PWM_MAX: {
         int duty = HAL::partFanMaxDuty();
-        INCREMENT_MIN_MAX(duty, 1, int(HAL::partFanMinDuty()) + 1, 255);
+        duty = UiSettingIncrement::integer(duty, increment, 1, int(HAL::partFanMinDuty()) + 1, 255);
         EEPROM::storeFanDuty(true, uint8_t(duty));
         break;
     }
     case UI_ACTION_ZOFFSET: {
         if (isAnyScanRunning()) break;
         int32_t manual = Printer::zOffset.manualMicrometers();
-        INCREMENT_MIN_MAX(manual, Z_OFFSET_MENU_STEPS, -maxManualZOffsetMicrometers, maxManualZOffsetMicrometers);
+        manual = UiSettingIncrement::integer(manual, increment, Z_OFFSET_MENU_STEPS, -ZOffset::maxManualMicrometers, ZOffset::maxManualMicrometers);
         Printer::zOffset.setManualMicrometers(manual, Printer::stepsPerMm(Z_AXIS));
         EEPROM::storeManualZOffset();
         break;
@@ -227,20 +218,20 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
 
     case UI_ACTION_FEEDRATE_MULTIPLY: {
         int fr = Printer::feedrateMultiplier();
-        INCREMENT_MIN_MAX(fr, 1, 25, 500);
+        fr = UiSettingIncrement::integer(fr, increment, 1, 25, 500);
         Commands::changeFeedrateMultiply(fr);
         break;
     }
     case UI_ACTION_FLOWRATE_MULTIPLY: {
         int percent = int(lroundf(100.0f * Printer::flowMultiplier()));
-        INCREMENT_MIN_MAX(percent, 1, 33, 300);
+        percent = UiSettingIncrement::integer(percent, increment, 1, 33, 300);
         Commands::changeFlowrateMultiply(percent);
         break;
     }
     case UI_ACTION_STEPPER_INACTIVE: {
         millis_t duration = Printer::inactivity.stepperTimeout();
         duration -= duration % 1000;
-        INCREMENT_MAX(duration, 60000UL, 10080000UL);
+        duration = UiSettingIncrement::timeout(duration, increment, 60000UL, 10080000UL);
         Printer::inactivity.setStepperTimeout(duration);
         EEPROM::storeInactivity(true,duration);
         break;
@@ -248,7 +239,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     case UI_ACTION_MAX_INACTIVE: {
         millis_t duration = Printer::inactivity.shutdownTimeout();
         duration -= duration % 1000;
-        INCREMENT_MAX(duration, 60000UL, 10080000UL);
+        duration = UiSettingIncrement::timeout(duration, increment, 60000UL, 10080000UL);
         Printer::inactivity.setShutdownTimeout(duration);
         EEPROM::storeInactivity(false,duration);
         break;
@@ -284,7 +275,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     case UI_ACTION_RF_SET_Z_MESH_HEAT_BED: {
         const uint8_t current = activeBedMeshSlot();
         uint8_t slot = current;
-        INCREMENT_MIN_MAX(slot, 1, 0, EEPROM_MAX_HEAT_BED_SECTORS);
+        slot = UiSettingIncrement::integer(slot, increment, 1, 0, BedMesh::maxSlots);
         if (slot != current && !switchActiveHeatBed(slot))
             showError(ui_text_z_compensation, ui_text_operation_denied);
         break;
@@ -293,7 +284,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     case UI_ACTION_RF_SCAN_START_HEIGHT: {
         if (isAnyScanRunning()) break;
         float liftMm = scanStartLiftMm();
-        INCREMENT_MIN_MAX(liftMm, 0.1f, 0.3f, 6.0f);
+        liftMm = UiSettingIncrement::real(liftMm, increment, 0.1f, 0.3f, 6.0f);
         setScanStartLiftMm(liftMm);
         EEPROM::storeScanLift(scanStartLiftMm());
         break;
@@ -309,7 +300,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
 
     case UI_ACTION_WOBBLE_FIX_PHASEXY: {
         auto phase = Printer::wobbleCorrection.profile().phase;
-        INCREMENT_MIN_MAX(phase, 1, -100, 101);
+        phase = UiSettingIncrement::integer(phase, increment, 1, -100, 101);
         if (phase == 101) {
             phase = -99;
         }
@@ -322,21 +313,21 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     }
     case UI_ACTION_WOBBLE_FIX_AMPX: {
         auto amplitude = Printer::wobbleCorrection.profile().xMicrometers;
-        INCREMENT_MIN_MAX(amplitude, 5, -995, 995);
+        amplitude = UiSettingIncrement::integer(amplitude, increment, 5, -995, 995);
         Printer::wobbleCorrection.setXAmplitude(amplitude);
         EEPROM::storeWobbleAmplitude(0,amplitude);
         break;
     }
     case UI_ACTION_WOBBLE_FIX_AMPY1: {
         auto amplitude = Printer::wobbleCorrection.profile().yAtXMinMicrometers;
-        INCREMENT_MIN_MAX(amplitude, 5, -995, 995);
+        amplitude = UiSettingIncrement::integer(amplitude, increment, 5, -995, 995);
         Printer::wobbleCorrection.setYMinAmplitude(amplitude);
         EEPROM::storeWobbleAmplitude(1,amplitude);
         break;
     }
     case UI_ACTION_WOBBLE_FIX_AMPY2: {
         auto amplitude = Printer::wobbleCorrection.profile().yAtXMaxMicrometers;
-        INCREMENT_MIN_MAX(amplitude, 5, -995, 995);
+        amplitude = UiSettingIncrement::integer(amplitude, increment, 5, -995, 995);
         Printer::wobbleCorrection.setYMaxAmplitude(amplitude);
         EEPROM::storeWobbleAmplitude(2,amplitude);
         break;
@@ -363,7 +354,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
             break;
         static const uint8_t maximum[] PROGMEM = MOTOR_CURRENT_MAX;
         int drive = Drv8711::configuredCurrent(axis);
-        INCREMENT_MIN_MAX(drive, 1, MOTOR_CURRENT_MIN + 1, int(pgm_read_byte(&maximum[axis])));
+        drive = UiSettingIncrement::integer(drive, increment, 1, MOTOR_CURRENT_MIN + 1, int(pgm_read_byte(&maximum[axis])));
         if (EEPROM::storeMotorCurrent(axis, uint8_t(drive))) {
             Com::printF(PSTR("Stepper"), axis + 1);
             Com::printFLN(PSTR(" = "), drive);
@@ -372,27 +363,27 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     }
     case UI_ACTION_FLOW_MIN: {
         auto profile = Printer::digitCompensation.flowProfile();
-        INCREMENT_MIN_MAX(profile.minDigits, 200, 0, profile.maxDigits);
+        profile.minDigits = UiSettingIncrement::integer(profile.minDigits, increment, 200, 0, profile.maxDigits);
         Printer::digitCompensation.setFlowProfile(profile);
         break;
     }
     case UI_ACTION_FLOW_MAX: {
         const int16_t pauseMax = Printer::pressureProtection.pauseLimits().maximum;
-        const int16_t max = pauseMax ? abs(pauseMax) : abs(EMERGENCY_PAUSE_DIGITS_MAX);
+        const int16_t max = pauseMax ? RMath::absolute(pauseMax) : RMath::absolute(EMERGENCY_PAUSE_DIGITS_MAX);
         auto profile = Printer::digitCompensation.flowProfile();
-        INCREMENT_MIN_MAX(profile.maxDigits, 200, profile.minDigits, max);
+        profile.maxDigits = UiSettingIncrement::integer(profile.maxDigits, increment, 200, profile.minDigits, max);
         Printer::digitCompensation.setFlowProfile(profile);
         break;
     }
     case UI_ACTION_FLOW_DF: {
         auto profile = Printer::digitCompensation.flowProfile();
-        INCREMENT_MIN_MAX(profile.extrusionPercent, 1, DigitCompensation::minimumExtrusionPercent, DigitCompensation::maximumPercent);
+        profile.extrusionPercent = UiSettingIncrement::integer(profile.extrusionPercent, increment, 1, DigitCompensation::minimumExtrusionPercent, DigitCompensation::maximumPercent);
         Printer::digitCompensation.setFlowProfile(profile);
         break;
     }
     case UI_ACTION_FLOW_DV: {
         auto profile = Printer::digitCompensation.flowProfile();
-        INCREMENT_MIN_MAX(profile.speedPercent, 1, DigitCompensation::speedMinimum(profile.extrusionPercent), DigitCompensation::maximumPercent);
+        profile.speedPercent = UiSettingIncrement::integer(profile.speedPercent, increment, 1, DigitCompensation::speedMinimum(profile.extrusionPercent), DigitCompensation::maximumPercent);
         Printer::digitCompensation.setFlowProfile(profile);
         break;
     }
@@ -413,7 +404,7 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
     const uint8_t lastAxis = firstAxis + 1;
     const uint8_t firstMode = Drv8711::microstepMode(firstAxis);
     uint8_t mode = firstMode;
-    INCREMENT_MIN_MAX(mode, 1, 4, 6); // 16, 32 or 64 physical microsteps
+    mode = UiSettingIncrement::integer(mode, increment, 1, 4, 6); // 16, 32 or 64 physical microsteps
     // A turn against the limit must preserve homing. Older stored pairs
     // can differ, so an unchanged first channel alone is insufficient.
     if (mode == firstMode && mode == Drv8711::microstepMode(lastAxis))
@@ -514,9 +505,9 @@ __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t
         const uint8_t axis=action-(travel?UI_ACTION_MOVE_ACCEL_X:UI_ACTION_PRINT_ACCEL_X);
         float value=travel?Printer::travelAcceleration(axis):Printer::printAcceleration(axis);
         if(axis==Z_AXIS) {
-            INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_Z, ACCELERATION_MIN_Z, ACCELERATION_MAX_Z);
+            value = UiSettingIncrement::real(value, increment, ACCELERATION_MENU_CHANGE_Z, ACCELERATION_MIN_Z, ACCELERATION_MAX_Z);
         } else {
-            INCREMENT_MIN_MAX(value, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
+            value = UiSettingIncrement::real(value, increment, ACCELERATION_MENU_CHANGE_XY, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY);
         }
         // The admitted resolution covers the complete menu range.
         if(travel) Printer::setTravelAcceleration(axis,value);
@@ -527,7 +518,7 @@ __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t
     }
     case UI_ACTION_MAX_JERK: {
         float value = Printer::xyJerkLimit();
-        INCREMENT_MIN_MAX(value, 0.1f, 1.0f, 33.3f);
+        value = UiSettingIncrement::real(value, increment, 0.1f, 1.0f, 33.3f);
         Printer::setXYJerkLimit(value); //RFx000: Limit 33.3 sind willkürlich grob faktor 3 von normalwert.
 
         EEPROM::storeAxisJerk(false,Printer::xyJerkLimit());
@@ -535,7 +526,7 @@ __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t
     }
     case UI_ACTION_MAX_ZJERK: {
         float value = Printer::zJerkLimit();
-        INCREMENT_MIN_MAX(value, 0.05f, 0.05f, 2.0f);
+        value = UiSettingIncrement::real(value, increment, 0.05f, 0.05f, 2.0f);
         Printer::setZJerkLimit(value); //RFx000: Limit 2 sind Max XY-Jerk / Stepratenverhältnis XY->Z von ~16.8 gibt etwas unter 2.
 
         EEPROM::storeAxisJerk(true,Printer::zJerkLimit());
@@ -557,7 +548,7 @@ __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t
         float value=home?Printer::axisHomingFeedrate(axis):Printer::axisMaxFeedrate(axis);
         const float maximum=axis==X_AXIS?MAX_FEEDRATE_X:axis==Y_AXIS?MAX_FEEDRATE_Y:MAX_FEEDRATE_Z;
         const float change=axis==Z_AXIS?1:5;
-        INCREMENT_MIN_MAX(value,change,home?change:1,maximum);
+        value = UiSettingIncrement::real(value, increment, change,home?change:1,maximum);
         // The Feedrates block requires home <= maximum. Reject an
         // inadmissible edit before touching live state or persistence.
         if(home ? value>Printer::axisMaxFeedrate(axis) :
@@ -592,7 +583,7 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
                 break;
             auto& tool = extruder[eNr];
             float value=tool.stepsPerMM;
-            INCREMENT_MIN_MAX(value, 1, 0.5f/DEFAULT_MANUAL_MM_E, 65535.0f/DEFAULT_MANUAL_MM_E);
+            value = UiSettingIncrement::real(value, increment, 1, 0.5f/DEFAULT_MANUAL_MM_E, 65535.0f/DEFAULT_MANUAL_MM_E);
             if (!MotionNumericDomain::toolCalibration(value,tool.maxAcceleration,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM))
                 break;
             EEPROM::storeToolMotion(eNr,EEPROM::ToolMotionSetting::Steps,value);
@@ -609,7 +600,7 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
 #endif //NUM_EXTRUDER > 1
         float value=extruder[eNr].advanceL;
         float step = (value < 30.0f) ? 1.0f : ((value < 50.0f) ? 5.0f : 10.0f);
-        INCREMENT_MIN_MAX(value, step, 0.0f, 250.0f);
+        value = UiSettingIncrement::real(value, increment, step, 0.0f, 250.0f);
         // advance < 20 might be problematic
         // https://github.com/repetier/Repetier-Firmware/issues/837#issuecomment-455852008
         if (value < 20.0f) {
@@ -632,7 +623,7 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
 #endif //NUM_EXTRUDER > 1
         auto& tool = extruder[eNr];
         float value=tool.maxAcceleration;
-        INCREMENT_MIN_MAX(value, 200, 200, 10000);
+        value = UiSettingIncrement::real(value, increment, 200, 200, 10000);
         if (!MotionNumericDomain::toolCalibration(tool.stepsPerMM,value,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM))
             break;
         EEPROM::storeToolMotion(eNr,EEPROM::ToolMotionSetting::Acceleration,value);
@@ -647,7 +638,7 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
         uint8_t eNr = 0;
 #endif //NUM_EXTRUDER > 1
         float value=extruder[eNr].maxFeedrate;
-        INCREMENT_MIN_MAX(value, 1, extruder[eNr].maxEJerk, EEPROM::MaxToolFeedrate);
+        value = UiSettingIncrement::real(value, increment, 1, extruder[eNr].maxEJerk, EEPROM::MaxToolFeedrate);
         EEPROM::storeToolMotion(eNr,EEPROM::ToolMotionSetting::Feedrate,value);
         break;
     }
@@ -674,7 +665,7 @@ __attribute__((noinline)) void UIDisplay::changePressureSetting(int action, int8
     case UI_ACTION_EMERGENCY_PAUSE_MIN: {
         auto limits = Printer::pressureProtection.pauseLimits();
         long minimum = limits.minimum;
-        INCREMENT_MIN_MAX(minimum, 200, EMERGENCY_PAUSE_DIGITS_MIN, limits.maximum);
+        minimum = UiSettingIncrement::integer(minimum, increment, 200, EMERGENCY_PAUSE_DIGITS_MIN, limits.maximum);
         limits.minimum = minimum;
         if(EEPROM::storePressureLimits(false,minimum,0,true,false))
             Printer::pressureProtection.setPauseLimits(limits);
@@ -683,7 +674,7 @@ __attribute__((noinline)) void UIDisplay::changePressureSetting(int action, int8
     case UI_ACTION_EMERGENCY_PAUSE_MAX: {
         auto limits = Printer::pressureProtection.pauseLimits();
         long maximum = limits.maximum;
-        INCREMENT_MIN_MAX(maximum, 200, limits.minimum, EMERGENCY_PAUSE_DIGITS_MAX);
+        maximum = UiSettingIncrement::integer(maximum, increment, 200, limits.minimum, EMERGENCY_PAUSE_DIGITS_MAX);
         limits.maximum = maximum;
         if(EEPROM::storePressureLimits(false,0,maximum,false,true))
             Printer::pressureProtection.setPauseLimits(limits);
@@ -692,14 +683,14 @@ __attribute__((noinline)) void UIDisplay::changePressureSetting(int action, int8
 
     case UI_ACTION_EMERGENCY_ZSTOP_MIN: {
         auto limits = Printer::pressureProtection.stopLimits();
-        INCREMENT_MIN_MAX(limits.minimum, 200, EMERGENCY_STOP_DIGITS_MIN, limits.maximum);
+        limits.minimum = UiSettingIncrement::integer(limits.minimum, increment, 200, EMERGENCY_STOP_DIGITS_MIN, limits.maximum);
         if(EEPROM::storePressureLimits(true,limits.minimum,0,true,false))
             Printer::pressureProtection.setStopLimits(limits);
         break;
     }
     case UI_ACTION_EMERGENCY_ZSTOP_MAX: {
         auto limits = Printer::pressureProtection.stopLimits();
-        INCREMENT_MIN_MAX(limits.maximum, 200, limits.minimum, EMERGENCY_STOP_DIGITS_MAX);
+        limits.maximum = UiSettingIncrement::integer(limits.maximum, increment, 200, limits.minimum, EMERGENCY_STOP_DIGITS_MAX);
         if(EEPROM::storePressureLimits(true,0,limits.maximum,false,true))
             Printer::pressureProtection.setStopLimits(limits);
         break;
@@ -707,13 +698,13 @@ __attribute__((noinline)) void UIDisplay::changePressureSetting(int action, int8
 
     case UI_ACTION_SENSEOFFSET_DIGITS: {
         short oldval = Printer::senseOffsetControl.storedLimits().thresholdDigits;
-        INCREMENT_MIN_MAX(oldval, 100, 500, EMERGENCY_PAUSE_DIGITS_MAX);
+        oldval = UiSettingIncrement::integer(oldval, increment, 100, 500, EMERGENCY_PAUSE_DIGITS_MAX);
         EEPROM::storeSenseOffsetSettings(oldval, 0, true, false);
         break;
     }
     case UI_ACTION_SENSEOFFSET_MAX: {
         short oldval = Printer::senseOffsetControl.storedLimits().maxMicrometers;
-        INCREMENT_MIN_MAX(oldval, 10, 10, 300);
+        oldval = UiSettingIncrement::integer(oldval, increment, 10, 10, 300);
         EEPROM::storeSenseOffsetSettings(0, oldval, false, true);
         break;
     }
@@ -729,7 +720,7 @@ __attribute__((noinline)) void UIDisplay::changeHeaterSetting(int action, int8_t
             uint8_t heater = menuPos[menuLevel - 1]; // The bed follows the hotends in the PID menu.
             if (heater < NUM_TEMPERATURE_LOOPS) {
                 int drive = tempController[heater]->pidDriveMin;
-                INCREMENT_MIN_MAX(drive, 1, 1, 255);
+                drive = UiSettingIncrement::integer(drive, increment, 1, 1, 255);
                 tempController[heater]->pidDriveMin = drive;
                 tempController[heater]->updateTempControlVars();
                 EEPROM::storeDriveLimit(heater,false,uint8_t(drive));
@@ -742,7 +733,7 @@ __attribute__((noinline)) void UIDisplay::changeHeaterSetting(int action, int8_t
             uint8_t heater = menuPos[menuLevel - 1]; // The bed follows the hotends in the PID menu.
             if (heater < NUM_TEMPERATURE_LOOPS) {
                 int drive = tempController[heater]->pidDriveMax;
-                INCREMENT_MIN_MAX(drive, 1, 1, 255);
+                drive = UiSettingIncrement::integer(drive, increment, 1, 1, 255);
                 tempController[heater]->pidDriveMax = drive;
                 tempController[heater]->updateTempControlVars();
                 EEPROM::storeDriveLimit(heater,true,uint8_t(drive));
@@ -762,19 +753,8 @@ __attribute__((noinline)) void UIDisplay::changeHeaterSetting(int action, int8_t
         if (menuLevel == 4) {                        // Identifikation des temperaturzyklus anhand der position im menü. Das ist nicht 100% sauber, aber funktioniert.
             uint8_t heater = menuPos[menuLevel - 1]; // The bed follows the hotends in the PID menu.
             if (heater < NUM_TEMPERATURE_LOOPS) {
-                int drive = tempController[heater]->sensorType;
-                if (NUM_EXTRUDER == heater) {
-                    // The bed cycles between the two supported thermistors.
-                    drive = drive == 3 ? 4 : 3;
-                } else {
-                    static const uint8_t sensorTypes[] PROGMEM = { 3, 8, 13, 1 };
-                    uint8_t index = 0;
-                    while (index < 4 && pgm_read_byte(&sensorTypes[index]) != drive)
-                        ++index;
-                    // Unknown types enter the established cycle at type 3.
-                    index = index < 4 ? (index + (increment > 0 ? 1 : 3)) & 3 : 0;
-                    drive = pgm_read_byte(&sensorTypes[index]);
-                }
+                const uint8_t drive = TemperatureSensors::nextPanelType(
+                    tempController[heater]->sensorType, heater == NUM_EXTRUDER, increment);
                 if (tempController[heater]->sensorType == drive)
                     break;
                 tempController[heater]->configureSensor(drive);
