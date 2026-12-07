@@ -21,6 +21,53 @@ struct PrimeStageGeometry {
         return true;
     }
 
+    // Cold publication before any scheduled second-line segment. The caller
+    // supplies the last requested AND accepted prefix point, a coherent queued
+    // endpoint, and an unclipped projection using the existing planner's
+    // coordinate conversion. No future executed points are read.
+    // The later reverse fence is a conservative lower Y bound in the same frame.
+    // A false result erases the prior geometry; it never changes motion.
+    template<class Project>
+    bool prepare(PrimeSchedule schedule, XYMotion::Steps queuedStart,
+                 float previousX, float startX, float startY,
+                 float endX, float endY, bool hasLaterReverse, float laterY,
+                 Project project) {
+        *this = {};
+        const uint32_t highEnd = uint32_t(schedule.low) + schedule.high;
+        const uint32_t anchorEnd = highEnd + schedule.low;
+        if (!schedule.active() || anchorEnd > PrimeSchedule::segments
+            || !(startX > endX) || !(startY >= endY))
+            return false;
+        PrimeStageGeometry next{};
+        if (!project(previousX, startY, next.edges[0])
+            || next.edges[0].x != queuedStart.x || next.edges[0].y != queuedStart.y)
+            return false;
+
+        // Preserve the actual producer's repeated binary32 addition. index *
+        // 0.0025f is NOT generally the same coordinate near a step boundary.
+        float progress = 0.0f;
+        uint8_t edge = 1;
+        for (uint16_t i = 1; i <= anchorEnd; ++i) {
+            progress += 0.0025f;
+            if (i != schedule.low && i != highEnd && i != anchorEnd) continue;
+            if (!project(startX + (endX - startX) * progress,
+                         startY + (endY - startY) * progress, next.edges[edge++]))
+                return false;
+        }
+        next.laterReverseY = INT32_MAX;
+        if (hasLaterReverse) {
+            XYMotion::Steps fence{};
+            if (!project(endX, laterY, fence)) return false;
+            next.laterReverseY = fence.y;
+        }
+        if (!next.valid()) return false;
+        // An entire stage at or beyond the Y fence cannot produce evidence.
+        for (uint8_t i = 1; i < 4; ++i)
+            if (next.edges[i].y >= next.laterReverseY) return false;
+        *this = next;
+        return true;
+    }
+
     // Only meaningful during the admitted prime transaction and an actual
     // moving, queued negative-X/positive-E path. This is a geometric label,
     // NOT proof of steady speed, uninterrupted motion or delivered material.

@@ -217,7 +217,10 @@ void bounds() {
 
 #include "task0043-prime-stage-geometry.inc"
 
+#include "task0043-prime-projection.inc"
+
 int main() {
+    coldProjectionWitness();
     stageGeometryWitness();
     bounds();
     const float lengths[] = {170, 180, 230, 245, 72.25f};
