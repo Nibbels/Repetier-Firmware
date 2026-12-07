@@ -1053,11 +1053,14 @@ bool GCodeInput::parseBinary(GCode& command, uint8_t* buffer, int8_t length) {
     }
     if (command.params2) {
         uint16_t mask = command.extensionMask();
-        for (uint8_t index = 0; mask; ++index, mask >>= 1) {
-            if (mask & 1) {
-                memcpy(&command.extension[index], p, sizeof(float));
-                p += sizeof(float);
-            }
+        // I is the first extension field on the wire. The other values
+        // are not consumed by commands, but each still occupies four
+        // bytes and must be skipped before a following text payload.
+        if (mask & GCodeFields::IField)
+            memcpy(&command.i_, p, sizeof(float));
+        while (mask) {
+            p += sizeof(float);
+            mask &= mask - 1;
         }
     }
     if (command.hasString()) // set text pointer to string
@@ -1199,7 +1202,8 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
         case 'O': case 'o':
             for (uint8_t index = 0; index < GCodeFields::extensionCount; ++index) {
                 if (GCode::extensionLetter(index) == (c & ~0x20)) {
-                    command.extension[index] = parseFloatValue(pos);
+                    if (index == GCodeFields::IIndex)
+                        command.i_ = parseFloatValue(pos);
                     command.params2 |= uint16_t(1) << index;
                     break;
                 }

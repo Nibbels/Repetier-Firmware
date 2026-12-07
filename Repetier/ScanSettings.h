@@ -36,3 +36,6 @@ struct ScanSettings {
     static constexpr short pressureTolerance = 15;
 };
 
+// Active persisted lift; implementation in ScanSettings.cpp.
+float scanStartLiftMm();
+void setScanStartLiftMm(float liftMm);

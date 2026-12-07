@@ -8,3 +8,7 @@
 ## Scope boundary
 
 The common values describe family defaults or wiring conventions; equality is not used to couple independently editable axes/tools. No shared PID gains merely because RF1000 and RF2000 coincide, because RF2000v2 differs. No pin mapping changes: the existing aliases are only retained until the separate #159 cleanup. The historical Z drive-over caution is preserved in RF1000.h and referenced from RF2000.h; its limits are model-specific.
+
+## Task0032 integration repair
+
+Canonical [#2100](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47717436602), tested merge `6cb63ed7209e7ee1d39fa9713e2479453cea9eb4`: four AVR and host checks passed, native #536 and supplemental #1056 green. Independent finite E demand ledger stopped in source_anchors because EXT0_MAX_FEEDRATE 25 moved to the new common header. Retain the exact old calibration and steps/mm anchors, verify the actual common owner and both include links, and keep historical archive compatibility. Synchronize on `d4bd14c9c32a55970ba5046e206bf94eeca94739` without reverting #164 temperature fixture repair or #168/#172. Fresh exact CI required; no release claim.
