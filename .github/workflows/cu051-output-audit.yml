@@ -1,0 +1,60 @@
+# Task-private, branch-only audit. Remove before production integration.
+# Canonical firmware qualification remains in the existing workflows.
+name: CU-051 independent output contract audit
+on:
+  push:
+    branches: [cleanup/CU-051-output-contract]
+permissions:
+  contents: read
+concurrency:
+  group: cu051-output-contract
+  cancel-in-progress: true
+jobs:
+  witness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Pinned actual-source witness, geometry oracle and complete tracked consumer inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          base=3e7c28898e0a89d08491dbeac97176ad3906f34d
+          if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$base"
+          fi
+          out="$RUNNER_TEMP/cu051-evidence"
+          mkdir -p "$out"
+          printf '%s\n' "$GITHUB_SHA" "$base" > "$out/commits.txt"
+          git grep -n -E 'flashScript(Running|Active)|executeOutputProgram|runOutputProgram|internalAxisMove|finishInternalStep|queueInternalAxisMove|selectAbsolutePositioningWithSource|internalCommand|outputObject\(' "$base" -- Repetier tests tools > "$out/consumers.txt"
+          cat "$out/consumers.txt"
+          sha256sum research/cu-051-output-contract/witness.{py,cpp} research/cu-051-output-contract/geometry_oracle.py > "$out/replay-sha256.txt"
+          python3 research/cu-051-output-contract/witness.py | tee "$out/witness.txt"
+          python3 research/cu-051-output-contract/geometry_oracle.py | tee "$out/geometry.txt"
+      - name: Verify and passively inspect official Server 2.0.2 package
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/cu051-evidence"
+          mkdir -p "$out"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl --fail --location --retry 2 --max-time 180 --proto '=https' --proto-redir '=https' \
+            'https://github.com/repetier/Repetier-Server/releases/download/v2.0.2/Repetier-Server-2.0.2-linux-amd64.deb' -o "$tmp/server.deb"
+          printf '%s  %s\n' bd0b0213aec04274e81fb6a6afd1d0a661d671056fb0c62801b0e7092c6e9b9b "$tmp/server.deb" | sha256sum --check | tee "$out/server-package-check.txt"
+          # No installation, scripts, services or binary execution.
+          dpkg-deb --info "$tmp/server.deb" > "$out/server-package-info.txt"
+          dpkg-deb -x "$tmp/server.deb" "$tmp/root"
+          (cd "$tmp/root" && find . -type f \( -ipath '*/firmware/*' -o -iname '*repetier*.xml' \) | sort) > "$out/server-profile-paths.txt"
+          (cd "$tmp/root" && find . -type f \( -iname '*.xml' -o -iname '*.json' -o -iname '*.conf' \) -print0 | xargs -0 -r grep -n -i -E 'RequestStop|RequestPause|RequestContinue|action:cancel' || true) > "$out/server-profile-responses.txt"
+          cat "$out/server-profile-paths.txt" "$out/server-profile-responses.txt"
+          if ! test -s "$out/server-profile-responses.txt"; then
+            echo 'No text profile match; binary parser and runtime behavior remain unverified.'
+          fi
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: cu051-evidence
+          path: ${{ runner.temp }}/cu051-evidence
+          retention-days: 7
