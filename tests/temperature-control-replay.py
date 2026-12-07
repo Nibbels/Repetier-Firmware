@@ -1794,6 +1794,7 @@ def main():
         "temperature-report.inc": report,
         "thermal-waits.inc": section(handlers, "static bool hotendToolAvailable(", "void setHotendTemperature(")
             + section(handlers, "void waitForHotend(GCode*", "void waitForTemperatures(")
+            + section(handlers, "void waitForTemperatures()", "void setBedTemperature(")
             + section(handlers, "void waitForBed(GCode*", "void setCaseLight("),
         "printer-flags.inc": "\n".join(re.findall(r"^    static constexpr int (?:legacySimulationRejectedMask|tempSensorDefectMask) = \d+;", printer, re.M)),
         "printer-safety.inc": section(printer, "    static void latchOutputInhibit(", "\n    static inline float currentZPositionMM()"),
