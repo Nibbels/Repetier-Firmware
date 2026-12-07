@@ -167,13 +167,9 @@ void turnOnCaseFan() {
 }
 
 void scheduleCaseFanOff(GCode* pCommand) {
-    if (pCommand->hasS()) {
-        const auto seconds = pCommand->S;
-        if (seconds < 0 || static_cast<uint32_t>(seconds) > UINT32_MAX / 1000UL) {
-            showInvalidSyntax(pCommand->M);
-            return;
-        }
-        CaseFan::setOffDelay(static_cast<uint32_t>(seconds) * 1000UL);
+    if (pCommand->hasS() && !CaseFan::setOffDelaySeconds(pCommand->S)) {
+        showInvalidSyntax(pCommand->M);
+        return;
     }
 
     CaseFan::requestOff(pCommand->hasP());
@@ -201,7 +197,7 @@ void setAccessoryFet(GCode* pCommand) {
             return;
         }
         switch (pCommand->P) {
-#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+#if FET1_IS_ACCESSORY
         case 1: {
             if (pCommand->hasS()) {
                 setFetAndReport(AccessoryOutputs::Output::Fet1, 1, pCommand->S != 0, PSTR("24V X42 FET1"));
@@ -209,7 +205,7 @@ void setAccessoryFet(GCode* pCommand) {
             break;
         }
 #endif // FET1 accessory output
-#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+#if FET2_IS_ACCESSORY
         case 2: {
             if (pCommand->hasS()) {
                 setFetAndReport(AccessoryOutputs::Output::Fet2, 2, pCommand->S != 0, PSTR("24V X44 FET2"));
@@ -217,7 +213,7 @@ void setAccessoryFet(GCode* pCommand) {
             break;
         }
 #endif // FET2 accessory output
-#if X45_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X45_PIN)
+#if FET3_IS_ACCESSORY || X45_IS_CASE_FAN
         case 3: {
             if (pCommand->hasS()) {
                 const bool on = pCommand->S != 0;

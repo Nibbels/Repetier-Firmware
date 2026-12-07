@@ -231,7 +231,7 @@ bool EEPROM::commissionBedCutoff(uint8_t cutoff) {
     return true;
 }
 void EEPROM::init() {
-    const bool reset=READ(ENABLE_KEY_1)==0 && READ(ENABLE_KEY_4)==0 && READ(ENABLE_KEY_E5)==0;
+    const bool reset=Gpio::Pin<ENABLE_KEY_1>::read()==0 && Gpio::Pin<ENABLE_KEY_4>::read()==0 && Gpio::Pin<ENABLE_KEY_E5>::read()==0;
     loadFull(reset,true);
 }
 void EEPROM::restoreEEPROMSettingsFromConfiguration(){loadFull(true,false);}
@@ -380,8 +380,8 @@ void EEPROM::storeCaseLight(bool on){persist(Patch::byte(Field::F_RF_CASE_LIGHT_
 void EEPROM::storeFet(uint8_t channel,bool on) {
     if(channel<1 || channel>3)return;
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-    if((channel==1 && HOTEND_COOLER_USES_PIN(X42_PIN)) ||
-       (channel==2 && HOTEND_COOLER_USES_PIN(X44_PIN)) ||
+    if((channel==1 && !FET1_IS_ACCESSORY) ||
+       (channel==2 && !FET2_IS_ACCESSORY) ||
        (channel==3 && !FET3_IS_ACCESSORY))return;
     persist(Patch::byte(at(Field::F_RF_FET1_MODE,channel-1),on));
 #else

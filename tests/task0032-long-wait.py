@@ -325,7 +325,7 @@ int main(){
     // Without the discard fix, a later direct owner inherits the old wait.
     for(unsigned at:{0U,1U,9731U,19529U}){
         reset(20480);for(unsigned i=0;i<at;++i)pump();assert(!pulses);
-        assert(Printer::printJob.beginStop(HAL::timeInMilliseconds()));
+        assert(Printer::printJob.beginStop());
         assert(!StepExecutor::queuedMotionMoving());
         assert(Printer::printJob.finishStop(HAL::timeInMilliseconds()));
         PrintLine::discardQueuedMoves();assert(!PrintLine::hasLines()&&stepperWait==0);
@@ -353,7 +353,7 @@ int main(){
     while(!pulses){pump();assert(++limit<2000);}
     assert(StepExecutor::queuedMotionMoving());
     const auto left=PrintLine::queue.active()->stepsRemaining;
-    assert(Printer::printJob.beginStop(HAL::timeInMilliseconds()));
+    assert(Printer::printJob.beginStop());
     pump();assert(pulses==1&&stepperWait>0&&PrintLine::queue.active()->stepsRemaining==left);
     limit=0;while(StepExecutor::queuedMotionMoving()){pump();assert(++limit<3000);}
     assert(pulses<=3);

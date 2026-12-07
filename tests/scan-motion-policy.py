@@ -121,7 +121,6 @@ class PrintLine {
 private:
     static PrintLine direct;
     struct {uint32_t accelerationPrim;} lookahead;
-    struct {uint32_t fAcceleration;} stepProfile;
     int32_t delta[4]{};
     int32_t stepsRemaining=0;
     uint8_t primaryAxis=0, flags=0, joinFlags=0;
@@ -150,13 +149,13 @@ static void run(){
         move=PrintLine{};
         move.delta[0]=dx;move.delta[1]=dy;move.stepsRemaining=remaining;
         move.primaryAxis=axis;move.flags=flags;
-        move.lookahead.accelerationPrim=old;move.stepProfile.fAcceleration=739;
+        move.lookahead.accelerationPrim=old;
         Printer::scales[0]=MotionNumericDomain::floatFromBits(sx);
         Printer::scales[1]=MotionNumericDomain::floatFromBits(sy);
         Printer::acceleration[0]=ax;Printer::acceleration[1]=ay;
         Printer::acceleration[2]=Printer::acceleration[3]=old;
         bool ok=MotionPlanner::prepareAcceleration(move,limit);
-        std::cout<<ok<<' '<<move.lookahead.accelerationPrim<<' '<<move.stepProfile.fAcceleration<<'\n';
+        std::cout<<ok<<' '<<move.lookahead.accelerationPrim<<'\n';
     }
 }
 };
@@ -209,6 +208,10 @@ int main(){AccelerationFixture::run();}
     for ax, ay in ((0, 64000), (64000, 0), (0, 0)):
         for limit in (0, 500):
             cases.append((10, 10, bits(160), bits(160), 739, limit, 3, 0, 0, 10, ax, ay))
+    # Test the removed conversion's exact integer ingress endpoints through
+    # the real projected acceleration helper, with no change on rejection.
+    for a in (0, 61, 62, 1023999967, 1023999968, 1024000000, 2147483647, 4294967295):
+        cases.append((10, 0, bits(160), bits(160), 739, 0, 1, 0, 0, 10, a, a))
     with tempfile.TemporaryDirectory(prefix='scan-motion-policy-') as td:
         cpp, exe = Path(td)/'test.cpp', Path(td)/'test'
         cpp.write_text(fixture)
@@ -220,16 +223,16 @@ int main(){AccelerationFixture::run();}
     assert len(rows) == len(cases)
     accepted = defaults = rejected = 0
     for case, row in zip(cases, rows):
-        ok, actual, actual_scaled = map(int, row.split())
+        ok, actual = map(int, row.split())
         expected = reference(case)
         assert bool(ok) == (expected is not None), (case, row, expected)
         if expected is None:
             rejected += 1
-            assert actual == case[4] and actual_scaled == 739
+            assert actual == case[4]
             continue
         accepted += 1
         assert actual == expected and actual >= 62
-        assert actual_scaled == scaled(actual)
+        assert scaled(actual) is not None
         if not case[5]:
             defaults += 1
             continue

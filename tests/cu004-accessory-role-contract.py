@@ -38,6 +38,7 @@ prefix = r"""
 #include "AccessoryOutputs.h"
 #include "Lighting.h"
 #include "CaseFan.h"
+#include "EepromZoneHostAccess.h"
 
 using Event = std::pair<int,int>;
 std::vector<Event> gpio, stores;
@@ -80,8 +81,16 @@ void printFLN(const char* x) { report+=x; report+='\n'; }
 void printFLN(const char* x,int n) { report+=x; report+=std::to_string(n); report+='\n'; }
 void printErrorFLN(const char* x) { error+=x; error+='\n'; }
 }
+// Only the checked transport is modeled here. The actual field selection and
+// admission in EEPROM::storeFet/storeCaseLight are replayed below.
+EepromZones::Field at(EepromZones::Field f,uint8_t delta) { return EepromZones::shifted(f,delta); }
+bool persist(EepromZones::Patch p) {
+    assert(p.width==1 && p.pos>=0x0A63 && p.pos<=0x0A66 && p.bits<=1);
+    stores.emplace_back(p.pos-0x0A63,p.bits); return true;
+}
 namespace EEPROM {
-void storeFet(int channel,bool on) { stores.emplace_back(channel,on); }
+void storeFet(uint8_t channel,bool on);
+void storeCaseLight(bool on);
 }
 static void clearObservations() {
     gpio.clear(); stores.clear(); report.clear(); error.clear();
@@ -92,7 +101,78 @@ static_assert(OUTPUT_230V_PIN==(EXPECT_MAINS?3:-1), "independent mains map");
 static_assert(X42_PIN==(EXPECT_MAINS?33:-1), "independent X42 map");
 static_assert(X44_PIN==(EXPECT_MAINS?32:-1), "independent X44 map");
 static_assert(X45_PIN==(EXPECT_MAINS?58:-1), "independent X45 map");
+static_assert(bool(X19_IS_CASE_LIGHT)==bool(EXPECT_WHITE), "X19 role");
+static_assert(bool(FET1_IS_ACCESSORY)==bool(EXPECT_FET1), "FET1 role");
+static_assert(bool(FET2_IS_ACCESSORY)==bool(EXPECT_FET2), "FET2 role");
+static_assert(bool(FET3_IS_ACCESSORY)==bool(EXPECT_FET3), "FET3 role");
+static_assert(bool(X45_IS_CASE_FAN)==bool(EXPECT_CASEFAN), "CaseFan role");
+// Nonzero fixture defaults expose erroneous encoding of cooler-owned fields.
+#if EXPECT_MAINS
+#undef FET1_DEFAULT_ON
+#undef FET2_DEFAULT_ON
+#undef FET3_DEFAULT_ON
+#define FET1_DEFAULT_ON 1
+#define FET2_DEFAULT_ON 1
+#define FET3_DEFAULT_ON 1
+#endif
 """
+
+# Extract only the existing accessory cases from the independent live/factory
+# record providers. Real codecs and host whitelist remain unmodified.
+encode = span("EepromZoneLive.cpp", "    case Lighting: {", "    case PartFan:")
+decode = span("EepromZoneLive.cpp", "    case Lighting:\n", "    case PartFan:")
+factory = span("EepromZoneDefaults.h", "        case Lighting: {", "#define EEPROM_FACTORY_PartFan")
+store = span("EepromZoneRuntime.cpp", "void EEPROM::storeFet(", "\n}") + "\n}\n"
+store += span("EepromZoneRuntime.cpp", "void EEPROM::storeCaseLight(", "\n") + "\n"
+menu = span("UiMenu.h", "#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2\nUI_MENU_ACTIONCOMMAND(ui_menu_toggle_230V_output", "UI_MENU_ACTION4(ui_menu_quick_reset_ack")
+actions = span("UiActions.cpp", "    case UI_ACTION_LIGHTS_ONOFF: {", "#endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2") + "#endif\n"
+extra = r"""
+using EepromZones::Field;
+using EepromZones::Patch;
+""" + store + r"""
+static bool encodeLighting(uint8_t* data) {
+    using namespace EepromZones;
+    BlockEncoder w(EepromZones::Lighting,data,4);
+    switch (EepromZones::Lighting) {
+""" + encode + r"""
+    default: return false;
+    }
+    return w.complete();
+}
+static bool applyLighting(const uint8_t* data) {
+    using namespace EepromZones;
+    BlockDecoder d(EepromZones::Lighting,data,4);
+    switch (EepromZones::Lighting) {
+""" + decode + r"""
+    default: return false;
+    }
+    return d.good();
+}
+static bool factoryLighting(uint8_t* data) {
+    using namespace EepromZones;
+    BlockEncoder w(EepromZones::Lighting,data,4);
+    switch (EepromZones::Lighting) {
+""" + factory + r"""
+    default: return false;
+    }
+    return w.complete();
+}
+enum { UI_ACTION_LIGHTS_ONOFF=1, UI_ACTION_230V_OUTPUT, UI_ACTION_FET1_OUTPUT, UI_ACTION_FET2_OUTPUT };
+#define UI_MENU_ACTIONCOMMAND(name,text,action) static const int name=action;
+""" + menu + r"""
+#undef UI_MENU_ACTIONCOMMAND
+static const int* const menuEntries[]={nullptr OUTPUT_X19_ENTRY OUTPUT_230V_ENTRY OUTPUT_FET1_ENTRY OUTPUT_FET2_ENTRY};
+static bool panelAction(int action) {
+    switch(action) {
+""" + actions + r"""
+    default: return false;
+    }
+    return true;
+}
+"""
+# Qualify the actual source with the Lighting block ID unambiguously scoped
+# (the production live functions are in namespace EepromZones).
+extra = extra.replace("case Lighting:", "case EepromZones::Lighting:")
 
 body = r"""
 using namespace AccessoryOutputs;
@@ -128,7 +208,90 @@ static void verifyFet(int channel,int pin,bool accessory,bool cooler,bool caseFa
     assert(error==(cooler?"M3300: output used by hotend cooler\n":""));
 }
 #endif
+static void verifyPersistenceAndPanel() {
+    using EepromZones::HostAccess;
+    using EepromZones::hostAccess;
+    static_assert(EepromZones::address(Field::F_RF_CASE_LIGHT_MODE)==0x0A63, "case light address");
+    static_assert(EepromZones::address(Field::F_RF_FET1_MODE)==0x0A64, "FET1 address");
+    static_assert(EepromZones::address(Field::F_RF_FET2_MODE)==0x0A65, "FET2 address");
+    static_assert(EepromZones::address(Field::F_RF_FET3_MODE)==0x0A66, "FET3 address");
+    static_assert(EepromZones::length(EepromZones::Lighting)==4, "fixed Lighting payload");
+    const bool roles[]={true,EXPECT_FET1,EXPECT_FET2,EXPECT_FET3};
+    uint8_t bytes[4]={};
+    assert(factoryLighting(bytes));
+    assert(bytes[0]==CASE_LIGHTS_DEFAULT_ON);
+    for(int channel=1;channel<=3;++channel)assert(bytes[channel]==roles[channel]);
+    for(int channel=0;channel<=3;++channel) {
+        const auto expectedAccess=roles[channel]?HostAccess::Writable:
+            (EXPECT_MAINS?HostAccess::ReadOnly:HostAccess::Unknown);
+        assert(hostAccess(0x0A63+channel,0)==expectedAccess);
+        assert(hostAccess(0x0A63+channel,1)==HostAccess::Unknown);
+    }
+    clearObservations();
+    for(int channel=0;channel<=4;++channel) {
+        EEPROM::storeFet(channel,true);
+        if(channel>=1 && channel<=3 && roles[channel]) {
+            assert((stores==std::vector<Event>{{channel,1}}));
+            stores.clear();
+        }else assert(stores.empty());
+    }
+    stage(Output::CaseLight,7);
+#if EXPECT_MAINS
+    stage(Output::Fet1,9); stage(Output::Fet2,9);
+#endif
+#if EXPECT_FET3
+    stage(Output::Fet3,9);
+#endif
+    assert(encodeLighting(bytes));
+    assert(bytes[0]==7);
+    for(int channel=1;channel<=3;++channel)assert(bytes[channel]==(roles[channel]?9:0));
+    const uint8_t input[]={11,12,13,14};
+    assert(applyLighting(input));
+    assert(static_cast<uint8_t>(state(Output::CaseLight))==11);
+#if EXPECT_MAINS
+    assert(state(Output::Fet1)==(EXPECT_FET1?12:9));
+    assert(state(Output::Fet2)==(EXPECT_FET2?13:9));
+#endif
+#if EXPECT_FET3
+    assert(state(Output::Fet3)==14);
+#endif
+    assert(gpio.empty() && stores.empty() && !lightSet);
+    std::vector<int> menu, expected={UI_ACTION_LIGHTS_ONOFF};
+    if(EXPECT_MAINS)expected.push_back(UI_ACTION_230V_OUTPUT);
+    if(EXPECT_FET1)expected.push_back(UI_ACTION_FET1_OUTPUT);
+    if(EXPECT_FET2)expected.push_back(UI_ACTION_FET2_OUTPUT);
+    for(auto entry:menuEntries)if(entry)menu.push_back(*entry);
+    assert(menu==expected);
+    stage(Output::CaseLight,0);
+    assert(panelAction(UI_ACTION_LIGHTS_ONOFF)); // intentionally visible even with no light
+    if(EXPECT_WHITE || EXPECT_RGB) {
+        assert(state(Output::CaseLight)==1 && lightSet==1 && lightOn);
+        assert((stores==std::vector<Event>{{0,1}}));
+    }else assert(state(Output::CaseLight)==0 && !lightSet && stores.empty());
+    clearObservations();
+#if EXPECT_MAINS
+    stage(Output::Mains,0);
+#endif
+    assert(panelAction(UI_ACTION_230V_OUTPUT)==bool(EXPECT_MAINS));
+    if(EXPECT_MAINS)assert((gpio==std::vector<Event>{{3,1}}));
+    else assert(gpio.empty());
+    assert(stores.empty());
+    clearObservations();
+#if EXPECT_MAINS
+    stage(Output::Fet1,0); stage(Output::Fet2,0);
+#endif
+    for(int channel=1;channel<=2;++channel) {
+        assert(panelAction(channel==1?UI_ACTION_FET1_OUTPUT:UI_ACTION_FET2_OUTPUT)==roles[channel]);
+        if(roles[channel]) {
+            assert((stores==std::vector<Event>{{channel,1}}));
+            assert((gpio==std::vector<Event>{{channel==1?33:32,1}}));
+        }else assert(gpio.empty() && stores.empty());
+        clearObservations();
+    }
+}
 int main() {
+    verifyPersistenceAndPanel();
+    clearObservations();
     std::vector<Event> expected;
     stage(Output::CaseLight,static_cast<char>(255));
     assert(static_cast<uint8_t>(state(Output::CaseLight))==255);
@@ -232,7 +395,7 @@ def run():
     with tempfile.TemporaryDirectory() as tmp:
         source = pathlib.Path(tmp) / "replay.cpp"
         binary = pathlib.Path(tmp) / "replay"
-        source.write_text(prefix + owner + "\n" + light + "\n" + fet + "\n" + body)
+        source.write_text(prefix + owner + "\n" + light + "\n" + fet + "\n" + extra + "\n" + body)
         for model, tools, t0, t1, synthetic in profiles():
             family = model != "RF1000"
             active = {t0} if tools == 1 else {t0, t1}
@@ -252,7 +415,7 @@ def run():
             subprocess.run([str(binary)], check=True)
             count += 1
     assert count == 50
-    print(f"CU-004: {count} independent role/actual-source command profiles passed")
+    print(f"CU-004: {count} independent role/actual-source command, panel and EEPROM profiles passed")
 
 if __name__ == "__main__":
     run()

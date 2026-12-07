@@ -42,12 +42,12 @@ void restoreSpeed(uint8_t tool, uint8_t value) { configuredSpeed[tool] = value; 
 
 void initialize() {
 #if HAS_HOTEND0_COOLER
-    SET_OUTPUT(EXT0_EXTRUDER_COOLER_PIN);
-    WRITE(EXT0_EXTRUDER_COOLER_PIN, LOW);
+    Gpio::Pin<EXT0_EXTRUDER_COOLER_PIN>::setOutput();
+    Gpio::Pin<EXT0_EXTRUDER_COOLER_PIN>::low();
 #endif
 #if HAS_SEPARATE_HOTEND1_COOLER
-    SET_OUTPUT(EXT1_EXTRUDER_COOLER_PIN);
-    WRITE(EXT1_EXTRUDER_COOLER_PIN, LOW);
+    Gpio::Pin<EXT1_EXTRUDER_COOLER_PIN>::setOutput();
+    Gpio::Pin<EXT1_EXTRUDER_COOLER_PIN>::low();
 #endif
 }
 
@@ -82,21 +82,21 @@ void forceFull() {
 
 void holdPinsHighForReset() {
 #if HAS_HOTEND0_COOLER
-    WRITE(EXT0_EXTRUDER_COOLER_PIN, HIGH);
+    Gpio::Pin<EXT0_EXTRUDER_COOLER_PIN>::high();
 #endif
 #if HAS_SEPARATE_HOTEND1_COOLER
-    WRITE(EXT1_EXTRUDER_COOLER_PIN, HIGH);
+    Gpio::Pin<EXT1_EXTRUDER_COOLER_PIN>::high();
 #endif
 }
 
 void beginPwmFrame() {
 #if HAS_HOTEND0_COOLER
     frame0 = hotend0CoolerDuty;
-    if (frame0) WRITE(EXT0_EXTRUDER_COOLER_PIN, HIGH);
+    if (frame0) Gpio::Pin<EXT0_EXTRUDER_COOLER_PIN>::high();
 #endif
 #if HAS_SEPARATE_HOTEND1_COOLER
     frame1 = hotend1CoolerDuty;
-    if (frame1) WRITE(EXT1_EXTRUDER_COOLER_PIN, HIGH);
+    if (frame1) Gpio::Pin<EXT1_EXTRUDER_COOLER_PIN>::high();
 #endif
 }
 
@@ -105,10 +105,10 @@ void applyOffEdges(uint8_t phase) {
     (void)phase;
 #endif
 #if HAS_HOTEND0_COOLER
-    if (frame0 == phase && frame0 != 255) WRITE(EXT0_EXTRUDER_COOLER_PIN, LOW);
+    if (frame0 == phase && frame0 != 255) Gpio::Pin<EXT0_EXTRUDER_COOLER_PIN>::low();
 #endif
 #if HAS_SEPARATE_HOTEND1_COOLER
-    if (frame1 == phase && frame1 != 255) WRITE(EXT1_EXTRUDER_COOLER_PIN, LOW);
+    if (frame1 == phase && frame1 != 255) Gpio::Pin<EXT1_EXTRUDER_COOLER_PIN>::low();
 #endif
 }
 }

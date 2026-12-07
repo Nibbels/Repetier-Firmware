@@ -3,7 +3,7 @@
 
 namespace Lighting {
 namespace {
-constexpr bool hasWhite = !HOTEND_COOLER_USES_PIN(X19_PIN);
+constexpr bool hasWhite = X19_IS_CASE_LIGHT;
 // One board-specific backend selection, after boot's board-family check.
 #ifdef X43_R_PIN
 constexpr bool hasRgb = true;
@@ -59,7 +59,7 @@ void setRgb(Color) {}
 bool available() { return hasWhite || hasRgb; }
 
 void cutForReset() {
-    if (hasWhite) WRITE(X19_PIN, LOW);
+    if (hasWhite) Gpio::Pin<X19_PIN>::low();
 #ifdef X43_R_PIN
     // Preload LOW before disconnecting hardware PWM. The reset owner holds SREG.I clear.
     PORTH &= uint8_t(~pinMask);
@@ -68,7 +68,7 @@ void cutForReset() {
 }
 
 void initialize() {
-    if(hasWhite) { WRITE(X19_PIN,LOW); SET_OUTPUT(X19_PIN); }
+    if(hasWhite) { Gpio::Pin<X19_PIN>::low(); Gpio::Pin<X19_PIN>::setOutput(); }
     initializeRgb();
 }
 
@@ -76,7 +76,7 @@ void set(Color color) {
     setRgb(color);
     // RF2000 has a separate binary case output; neutral whites use both.
     // RF1000 falls back to white for any nonblack color.
-    if(hasWhite)WRITE(X19_PIN,hasRgb ?
+    if(hasWhite)Gpio::Pin<X19_PIN>::write(hasRgb ?
         (color.r && color.r==color.g && color.g==color.b) :
         (color.r || color.g || color.b));
 }
