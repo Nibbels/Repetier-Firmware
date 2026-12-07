@@ -61,7 +61,7 @@ Status: `OPEN` = frei; `WAITING` = frei, aber Abhängigkeit prüfen/abwarten; `I
 
 ## CU-006 – Menü-Pausenstatus aus seinem Eigentümer ableiten
 
-- [ ] **WAITING** | Worker: — | Branch: — | Übernommen (UTC): — | Basis: — | PR/Commit: — | Prüfung/Blocker: Freigabe der UI-/Pausebereiche nach laufenden UI-PRs #181/#182 und relevanten Integrationsarbeiten; keine Überschneidung mit Task0043.
+- [ ] **IN_PROGRESS** | Worker: CU006-20261207-pause-menu | Branch: `cleanup/CU-006-pause-menu-owner` | Übernommen (UTC): 2026-12-07 11:16 | Basis: `3c471ee1b671fe272264dcba0c5a669410b28790` | PR/Commit: — | Prüfung/Blocker: #181/#182 tatsächlich gemergt; #160/#176 betreffen andere Printer-/UI-Hunks, kein PrintPause-Write; #189 research-only. Zunächst Zustands-/Verbraucheraudit; bei tatsächlicher Überschneidung oder nicht äquivalenter Semantik keine Änderung ohne Freigabe. CU-018 bleibt fremder Owner.
 - **Priorität:** mittel; mittel.
 - **Fund:** Printer.h/.cpp `menuMode_`, `setMenuMode`, `activeMenuModes`. PrintJob liefert Druckmodus bereits als Ableitung, PrintPause setzt/löscht das separate Pausenbit in retract/cancelLocked.
 - **Auftrag:** vollständigen Zustandsübergangs- und Verbraucherbeleg erstellen. Menümodus wenn möglich aus PrintJob/PrintPause ableiten; nicht blind `isPaused()` einsetzen, da das bisherige Bit nicht exakt mit jeder Pausephase zusammenfällt. Ziel: redundant gespeichertes/zu synchronisierendes Byte vermeiden; keine Änderung von Pause-/Bewegungs-/SenseOffset-Semantik.
