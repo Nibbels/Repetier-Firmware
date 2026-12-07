@@ -71,6 +71,10 @@ Existing BedMesh uses signed16 heights and coordinate header/padding, actual gri
 
 [Spatial, paired-path and operator-envelope follow-up](adaptive-sense-offset-spatial.md) records the owner's clarified process intent, 1152 spatial cases, 10368 paired witnesses and 48 force/closure feasibility cases. No runtime map selected; keep the operator-selected ceiling independent of spatial centering and do not impose a universal gap target.
 
+## Consolidated research and empirical archive
+
+[Consolidated Task0043 discussion](adaptive-sense-offset-research-consolidated.md) is now the main technical narrative; [historical M3939 evidence](adaptive-sense-offset-historical-viscosity.md) preserves the owner-authorized unchanged 2017 archive, exact extraction and contemporary segmented E-motion audit. The original force data supersede the earlier lack of empirical curves. Their transient peaks require distinguishing purge from steady reference identification; no controller selected.
+
 ## Next experimental gates
 
 1. Build dynamic deposition/force model (gap, thermal drift, variable flow/temp, slip, clog, no extrusion, reversible mechanical response, quantization and delayed actuator/ADC). Compare legacy positive-only, time-only, time+path and time+path+spatial; report quality proxy, false lowering, overshoot, saturation and missed/stale faults. Require no automatic negative offset at first. Test replay with measured-like uncertainty and adversarial direction/velocity changes, hold-out interior.
