@@ -28,7 +28,10 @@ HARNESS = r'''
 #include <initializer_list>
 #include "ThermalEmergency.h"
 #define PROGMEM
+// Only historical --firmware inputs use the retired header macro.
+#ifdef CELSIUS_EXTRA_BITS
 #define TEMP_INT_TO_FLOAT(t) ((float)(t) / (float)(1 << CELSIUS_EXTRA_BITS))
+#endif
 // AVR reads 16-bit words from flash, and the flash table pointers are 16-bit.
 // The host retains native pointer width but preserves signed 16-bit table data.
 static_assert(sizeof(short) == 2 && sizeof(float) == 4, "host widths");
@@ -158,6 +161,17 @@ def main():
     fw = args.firmware
     source = (fw / "TemperatureSensors.cpp").read_text()
     source = source[source.index('#include "Repetier.h"') + len('#include "Repetier.h"'):]
+    legacy_scale = "TEMP_INT_TO_FLOAT(" in source
+    # Current-tree audit, not a requirement on archived --firmware snapshots.
+    if not legacy_scale and (fw.parent / ".git").exists():
+        names = ("CELSIUS_EXTRA_BITS", "TEMP_INT_TO_FLOAT", "TEMP_FLOAT_TO_INT")
+        result = subprocess.run(["git", "grep", "-n", "-I", "-w",
+                                 *[arg for name in names for arg in ("-e", name)],
+                                 "--", "Repetier", "tests", "tools", "research", ".github"],
+                                cwd=fw.parent, text=True, capture_output=True)
+        assert result.returncode in (0, 1), result.stderr
+        print("Retired temperature scale token inventory (including historical fixtures):\n" + result.stdout, flush=True)
+        assert not any(line.startswith("Repetier/") for line in result.stdout.splitlines())
     with TemporaryDirectory(prefix="rfx-temp-sensors-") as tmp:
         work = Path(tmp)
         (work / "conversion.inc").write_text(source)
@@ -170,8 +184,9 @@ def main():
             defines = {"SENSOR_TEMPERATURE_OFFSETS_C": macro(profile, "SENSOR_TEMPERATURE_OFFSETS_C")}
             defines.update({name: macro(common, name) for name in (
                 "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE")})
-            defines["CELSIUS_EXTRA_BITS"] = macro((fw / "Extruder.h").read_text(), "CELSIUS_EXTRA_BITS")
-            assert defines["CELSIUS_EXTRA_BITS"] == "3"
+            if legacy_scale:
+                defines["CELSIUS_EXTRA_BITS"] = macro((fw / "Extruder.h").read_text(), "CELSIUS_EXTRA_BITS")
+                assert defines["CELSIUS_EXTRA_BITS"] == "3"
             if board == "RF2000":
                 defines["X35_ADC_CHANNEL"] = "12"
                 defines["RESERVE_ANALOG_SENSOR_TYPE"] = macro(profile,"RESERVE_ANALOG_SENSOR_TYPE")

@@ -596,6 +596,8 @@ def replay_board(task):
             (5000,1,17000,23,301),
             (5000,1,0,100,16384))]
     stable_rows=replay_nested(mod,img,board_irq,stable_cmp=True)
+    hardware_order_failure = evidence/'task0032'/f'hardware-order-failure-{board}.json'
+    hardware_order_failure.unlink(missing_ok=True)
     result=dict(debtBoundaryCases=rows,physicalCases=physical,
         jointSerialCases=joint,nonzeroLeadJointSerialCases=lead_joint,
         continuousChainCases=replay_chains(mod,img,board_irq),
@@ -604,7 +606,8 @@ def replay_board(task):
         initialTimer0PhaseCases=replay_initial_timer_phase(mod,img,board_irq,stable_rows),
         nestedRxCases=replay_nested_rx(mod,img,board_irq,rx_transport),
         jointPeripheralCases=replay_joint_peripherals(mod,img,board_irq,rx_transport),
-        jointForegroundCases=replay_joint_foreground(mod,img,board_irq,rx_transport),
+        jointForegroundCases=replay_joint_foreground(mod,img,board_irq,rx_transport,
+                                                      failure_path=hardware_order_failure),
         jointDmsCases=replay_joint_dms(mod,img,board_irq,rx_transport),
         jointTxCases=replay_joint_tx(mod,img,board_irq,rx_transport),
         jointCommandCases=replay_joint_commands(mod,img,board_irq,rx_transport),

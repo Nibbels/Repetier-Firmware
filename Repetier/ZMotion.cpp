@@ -232,7 +232,7 @@ uint32_t ZMotion::startGuardedPulse(int8_t direction, uint16_t period, uint32_t 
         setDirection(direction > 0);
         __builtin_avr_delay_cycles(2);
     }
-    const uint32_t retry=guardedRise(&IO_PORT(Z_STEP_PIN),_BV(IO_BIT(Z_STEP_PIN)),period,earliest);
+    const uint32_t retry=guardedRise(&Gpio::Pin<Z_STEP_PIN>::outputRegister(),Gpio::Pin<Z_STEP_PIN>::mask,period,earliest);
     if (!retry) motorSteps_ += direction;
     return retry;
 }

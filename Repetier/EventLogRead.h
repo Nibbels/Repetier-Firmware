@@ -9,19 +9,20 @@ inline uint32_t le(const uint8_t* p,uint8_t count) {
 }
 struct EntryView {
     const uint8_t (&bytes)[EntryBytes];
-    uint32_t sequence() const{return le(bytes+2,4);}
-    uint32_t uptime() const{return le(bytes+6,4);}
-    uint32_t window() const{return le(bytes+10,4);}
+    uint32_t sequence() const{return le(bytes+Format::Sequence,Format::SequenceBytes);}
+    uint32_t uptime() const{return le(bytes+Format::recordOffset(Format::Uptime),Format::TimeBytes);}
+    uint32_t window() const{return le(bytes+Format::recordOffset(Format::Window),Format::TimeBytes);}
     int16_t value(uint8_t k) const {
-        if(k>=4)return 0;
-        const uint16_t u=uint16_t(le(bytes+14+2*k,2));
+        if(k>=Format::ValueCount)return 0;
+        const uint16_t u=uint16_t(le(bytes+Format::recordOffset(Format::Values)+Format::ValueBytes*k,
+                                     Format::ValueBytes));
         return int16_t(u<0x8000u?int32_t(u):int32_t(u)-65536L);
     }
-    uint16_t raw() const{return uint16_t(le(bytes+22,2));}
-    uint8_t context(uint8_t k) const{return k<5?bytes[24+k]:0;}
-    uint16_t valid() const{return uint16_t(le(bytes+29,2));}
-    Channel channel() const{return Channel(bytes[31]>>6);}
-    uint8_t reason() const{return bytes[31]&63;}
+    uint16_t raw() const{return uint16_t(le(bytes+Format::recordOffset(Format::Raw),Format::RawBytes));}
+    uint8_t context(uint8_t k) const{return k<Format::ContextCount?bytes[Format::recordOffset(Format::Context)+k]:0;}
+    uint16_t valid() const{return uint16_t(le(bytes+Format::recordOffset(Format::Valid),Format::ValidBytes));}
+    Channel channel() const{return Channel(bytes[Format::recordOffset(Format::Id)]>>6);}
+    uint8_t reason() const{return bytes[Format::recordOffset(Format::Id)]&63;}
 };
 enum class ReadProgress : uint8_t { Idle, Busy, Skipped, Sent, Done, Changed };
 // Newest-first, one record per visit. No array of sequence numbers and no

@@ -46,7 +46,15 @@ struct GCode { int T=0,P=0; int32_t S=0; float X=0; bool hasT(){return true;} bo
 #include "Eeprom.h"
 static std::array<uint8_t,2048> image{};
 static bool keys=false;
-#define READ(pin) (!keys)
+namespace HAL { extern bool fanPinHigh; }
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { assert(Number == X24_PIN); HAL::fanPinHigh = value; }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static bool read() { return !keys; }
+};
+}
 namespace HAL {
     uint8_t eprGetByte(int p){assert(p>=0 && size_t(p)<image.size());return image[p];}
     void eprSetByte(int p,uint8_t v){assert(p>=0 && size_t(p)<image.size());image[p]=v;}
@@ -63,9 +71,7 @@ namespace HAL {
     #include "part-fan.inc"
     bool fanPinHigh = false;
     void partFanTick() {
-        #define WRITE(pin, value) do { assert(pin == X24_PIN); fanPinHigh = (value); } while (0)
         #include "part-fan-tick.inc"
-        #undef WRITE
     }
 }
 constexpr int Processing=0;
@@ -75,12 +81,10 @@ namespace Commands {void checkForPeriodicalActions(int){}
 }
 #include "part-fan-gcode.inc"
 #define UI_TEXT_CONFIGURATION "config"
-#define UI_TEXT_UPDATE "update"
 #define UI_TEXT_RESTORE_DEFAULTS "defaults"
 #define UI_TEXT_FAIL "fail"
 #define UI_TEXT_EXTRUDER1_ADD "add"
 #define UI_TEXT_EXTRUDER1_REMOVED "remove"
-#define UI_TEXT_UPDATE_MESH "mesh"
 void showInformation(const char*,const char*,const char*){}
 struct Controller {
     uint8_t pidDriveMax=0,pidDriveMin=0,pidMax=0,sensorType=0,tunedSensorType=0,tunedPowerLimit=0;
@@ -172,6 +176,25 @@ static void zoneOwnerRoundTrip(){
             abort();
         }
     }
+    // Replay the actual live owner with old but CRC/semantically admissible
+    // storage values; only the stepper preference is bounded on publication.
+    for(uint32_t duration : {0UL,1UL,3600000UL,3600001UL,10080000UL,0x7FFFFFFFUL}) {
+        uint8_t oldSystem[MaxPayload]={};
+        BlockEncoder system(System,oldSystem,length(System));
+        system.u32(Field::F_MAX_INACTIVE_TIME,9000000UL);
+        system.u32(Field::F_STEPPER_INACTIVE_TIME,duration);
+        assert(system.complete() && validBlock(System,oldSystem,length(System)));
+        assert(live.applyBlock(System,oldSystem,length(System),0));
+        const uint32_t bounded=duration>3600000UL?3600000UL:duration;
+        assert(Printer::inactivity.stepperTimeout()==bounded);
+        assert(Printer::inactivity.shutdownTimeout()==9000000UL);
+        uint8_t out[MaxPayload]={};
+        assert(live(System,out,length(System)));
+        BlockDecoder actual(System,out,length(System));
+        assert(actual.u32(Field::F_STEPPER_INACTIVE_TIME)==bounded);
+        assert(actual.u32(Field::F_MAX_INACTIVE_TIME)==9000000UL);
+    }
+    assert(live.applyBlock(System,before[System],length(System),0));
     // A complete published profile is the only settings contract.
     auto applyFan = [&](uint8_t carrier,uint8_t minimum,uint8_t maximum) {
         BlockEncoder fan(PartFan,before[PartFan],length(PartFan));
