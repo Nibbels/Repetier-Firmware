@@ -13,7 +13,9 @@ import struct
 import zlib
 
 from command_foreground import checked_frames
-from foreground_fixture import ui_layout
+from foreground_fixture import ui_layout, mesh_layout
+from peripheral_fixture import ram_symbol
+from mesh_profile_seed import ProfileSeed, off_seed, measured_seed
 from nested_e_linked import MotionPathCharge, receiver_bounds, transmitter_bounds, trial
 from printline_layout import QUEUE_METADATA, SLOT_SIZE, REMAINING
 from twi_peripheral import PageEeprom, SCL_CYCLES
@@ -63,9 +65,11 @@ class ReadyAtAddressStart(PageEeprom):
 
 
 class MeshLiveWitness:
-    def __init__(self, eeprom, frames, wire, host=None):
+    def __init__(self, eeprom, frames, wire, host=None, profile=None):
         self.eeprom, self.frames, self.wire = eeprom, frames, wire
         self.host=host
+        self.profile=off_seed() if profile is None else profile
+        assert self.profile.header()!=self.profile.header(True)
         self.stores = []
         self.queue_at_start = None
 
@@ -79,9 +83,26 @@ class MeshLiveWitness:
         assert c.img.sizes['Printer::zOffset'] == 14
         assert not any(c.mem[self.offset:self.offset+14])
         self.queue = c.img.addr('PrintLine::queue')
-        scale = c.img.addr('Printer::axisStepsPerMM_')+8
-        self.scale = struct.unpack('<f', bytes(c.mem[scale:scale+4]))[0]
+        scale = c.img.addr('Printer::axisStepsPerMM_')
+        scales = struct.unpack('<fff', bytes(c.mem[scale:scale+12]))
+        self.scale = scales[2]
         assert self.scale > 0
+        name=ram_symbol(c.img,'workingMesh')
+        self.mesh=c.img.addr(name)
+        self.mesh_size,_=mesh_layout(c.img.board)
+        assert c.img.sizes[name]==self.mesh_size
+        assert bytes(c.mem[self.mesh:self.mesh+self.mesh_size])==off_seed().mesh_bytes(c.img.board,scales)
+        self.mesh_initial=self.profile.mesh_bytes(c.img.board,scales)
+        assert len(self.mesh_initial)==self.mesh_size
+        assert self.eeprom.memory==self.profile.image()
+        if self.profile.slot:
+            # Warm premise only, before any timed instruction; no fake
+            # publication of the candidate header or active CMP behavior.
+            c.mem[self.mesh:self.mesh+self.mesh_size]=self.mesh_initial
+            c.mem[self.offset:self.offset+14]=self.profile.offset_bytes(self.scale)
+            c.img.foreground_initial=dict(c.img.foreground_initial,
+                calibration='conditional verified measured slot; explicit pre-run mesh and ZOffset inputs; CMP remains disabled')
+        assert bytes(c.mem[self.offset:self.offset+14])==self.profile.offset_bytes(self.scale)
 
     def attach(self, fg):
         self.fg = fg
@@ -159,33 +180,37 @@ class MeshLiveWitness:
         ee = [hardware[f['id']-1] for f in external]
         begin = ee[0]['startWrite']
         program, = self.eeprom.programs
-        expected = header(5)
-        assert program['address'] == HEADER_ADDRESS and bytes(program['data']) == expected
+        address=self.profile.address
+        expected=self.profile.header(True)
+        assert program['address']==address and bytes(program['data'])==expected
         assert program['committedCycle'] == program['stopCycle'] + 80000
         assert not self.eeprom.pending
         write, = [f for f in ee if f['addressByte']==0xa0 and len(f['transmitted'])>2]
-        assert bytes(r['value'] for r in write['transmitted']) == bytes([0x40,0])+expected
+        assert bytes(r['value'] for r in write['transmitted']) == address.to_bytes(2,'big')+expected
         assert write['stopComplete'] == program['stopCycle']
         polls = [f for f in ee if f['addressByte']==0xa0 and not f['transmitted']]
         assert polls and any(not f['addressAccepted'] for f in polls)
         assert polls[-1]['addressAccepted']
         assert all(not f['addressAccepted'] for f in polls[:-1])
         pointer, = [f for f in ee if f['addressByte']==0xa0 and len(f['transmitted'])==2]
-        assert bytes(r['value'] for r in pointer['transmitted']) == bytes([0x40,0])
+        assert bytes(r['value'] for r in pointer['transmitted']) == address.to_bytes(2,'big')
         read, = [f for f in ee if f['addressByte']==0xa1]
         assert read['addressAccepted'] and bytes(r['value'] for r in read['received']) == expected
-        assert [r['address'] for r in read['received']] == list(range(HEADER_ADDRESS,HEADER_ADDRESS+18))
+        assert [r['address'] for r in read['received']] == list(range(address,address+18))
         assert write['stopComplete'] < polls[0]['startWrite'] < pointer['startWrite'] < read['startWrite']
         assert program['committedCycle'] < read['startWrite']
         assert ee == [write,*polls,pointer,read]
-        image = bytearray(initial_image())
-        image[HEADER_ADDRESS:HEADER_ADDRESS+18] = expected
-        assert self.eeprom.memory == image
+        image=bytearray(self.profile.image(True))
+        assert self.eeprom.memory==image
+        assert bytes(c.mem[self.mesh:self.mesh+self.mesh_size])==self.mesh_initial, (
+            'header-only publication changed measured mesh RAM')
         assert result['actualPeripherals']['actualTwi']['eeprom']['finalImageSha256'] == hashlib.sha256(image).hexdigest()
         assert self.stores and all(s['vector'] is None for s in self.stores)
-        assert all(read['stopComplete'] < s['cycle'] for s in self.stores if s['value'])
-        assert struct.unpack('<iihi', bytes(c.mem[self.offset:self.offset+14])) == (
-            0, 5, 0, math.floor(5*self.scale/1000+0.5))
+        before=self.profile.offset_bytes(self.scale)
+        for s in self.stores:
+            if s['cycle']<=read['stopComplete']:
+                assert s['value']==before[s['offset']], 'changed live offset before readback'
+        assert bytes(c.mem[self.offset:self.offset+14])==self.profile.offset_bytes(self.scale,True)
         publish = max(s['cycle'] for s in self.stores)
         assert begin < read['stopComplete'] < publish
         # Charge complete numbered frames at first detected start and return
@@ -241,7 +266,7 @@ class MeshLiveWitness:
         assert reserve>publish-begin
         thermal=fg.calls[fg.thermal]['completed'][0]
         assert begin<thermal['start']<thermal['end']<publish, 'temperature pass did not overlap storage'
-        return dict(scope='finite actual linked panel/Off profile/zero-demand thermal path; no powered heater, terminal latency or silicon bound',
+        report=dict(scope='finite actual linked panel/Off profile/zero-demand thermal path; no powered heater, terminal latency or silicon bound',
             releaseProof=False,program=program,readback=read,externalTransactionIds=[f['id'] for f in external],
             readinessTies=self.eeprom.readiness_ties,ramStores=self.stores,firstStartCycle=begin,
             lastPublicationCycle=publish,observedServiceCycles=publish-begin,
@@ -254,6 +279,16 @@ class MeshLiveWitness:
                 eRisesDuring=len(e_during),remainingSlotTimeLowerCycles=reserve,
                 remainingReserveLowerAfterObservedService=reserve-(publish-begin)),
             zeroDemandThermalCall=thermal)
+        if self.profile.slot:
+            report['scope']='finite actual linked measured-slot header edit; CMP disabled; no powered heater or silicon bound'
+            report['profile']=dict(slot=self.profile.slot,x=self.profile.xs,y=self.profile.ys,depths=self.profile.depths,
+                payloadCrc=self.profile.payload_crc,oldOffsetHex=before.hex(),
+                finalOffsetHex=self.profile.offset_bytes(self.scale,True).hex(),deltaMicrometers=self.profile.delta,
+                meshRamSha256=hashlib.sha256(self.mesh_initial).hexdigest(),
+                payloadSha256=hashlib.sha256(self.profile.payload).hexdigest(),
+                initialEepromSha256=hashlib.sha256(self.profile.image()).hexdigest(),
+                finalEepromSha256=hashlib.sha256(image).hexdigest())
+        return report
 
 
 class OvercreditTerminal(Exception):
@@ -340,7 +375,9 @@ def replay_mesh_live(mod,img,irq,transport):
     return rows
 
 
-def replay_mesh_case(mod,img,irq,transport,credit,control_order):
+def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None):
+    profile=off_seed() if profile is None else profile
+    assert not profile.slot or credit is not None
     lines=tuple(range(1,21 if credit is not None else 25))
     frames=checked_frames(lines,'binary-v2')
     assert all(len(f)==10 for f in frames)
@@ -352,20 +389,21 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order):
             payload=b''.join(burst)
             wire.extend((at+i*640,at+i*640+616,v) for i,v in enumerate(payload))
     def run(tx):
-        ee=ReadyAtAddressStart(initial_image())
+        ee=ReadyAtAddressStart(profile.image())
         rx=UsartRx(wire,peripheral_first=True)
         host=None
         if credit is not None:
             from mesh_host_credit import CreditHost
             host=CreditHost(rx,frames,credit=credit,start=85*16000,frame_period=16000)
-        witness=MeshLiveWitness(ee,frames,wire,host) if credit is not None else OvercreditWitness(ee,frames,wire)
+        witness=MeshLiveWitness(ee,frames,wire,host,profile) if credit is not None else OvercreditWitness(ee,frames,wire)
         slots=144 if credit is None else SEGMENT_SLOTS
         try:
             result=trial(mod,img,MotionPathCharge(irq),((slots,slots,1,1310),)*3,MAXIMUM_RATE,0,True,
                 40 if img.board=='RF2000v2' else 36,False,
                 rx=rx,rx_bounds=receiver_bounds(transport),
                 peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
-                    timer_read_order='early-before-clock',panel_bed_down=PRESS,
+                    timer_read_order='early-before-clock',panel_bed_down=PRESS if profile.delta>0 else None,
+                    panel_bed_up=PRESS if profile.delta<0 else None,
                     twi_options=dict(eeprom=ee,sensor=dict(ready_cycle=2080000),control_read_order=control_order)),
                 foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),
                 commands=lines,command_mode='binary-v2',mesh_service=witness)
@@ -400,3 +438,15 @@ def replay_mesh_overcredit(mod,img,irq,transport):
     if any(row['actualMeshOvercredit']['controlReadTies'] for row in rows):
         rows.extend(replay_mesh_case(mod,img,irq,transport,None,'late'))
     return [r['actualMeshOvercredit'] for r in rows]
+
+
+def measured_profile_case(direction):
+    assert direction in ('down','up')
+    # In this full independent X/E-motion replay CMP is disabled. The
+    # actual feature service clears any nonzero SenseOffset when CMP is
+    # disabled; do not seed an unreachable retained SenseOffset. Active
+    # CMP / partial transfer requires its own dynamic-Z motion oracle.
+    positive=measured_seed(5)
+    return ProfileSeed(slot=positive.slot,xs=positive.xs,ys=positive.ys,depths=positive.depths,
+        reference=positive.reference,manual=10 if direction=='down' else 15,
+        sense=0,delta=5 if direction=='down' else -5)

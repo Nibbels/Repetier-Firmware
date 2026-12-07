@@ -99,18 +99,22 @@ class WarmPeripherals:
     twi = None
     lcd = None
     panel_bed_down = None
+    panel_bed_up = None
     _masked_start_shadow = None
 
     def __init__(self, c, *, timer_phase=0, adc_phase=0, timer3_counter=0, adc_start_tie='reject',
                  foreground=False, timer_read_order='reject', twi_options=None, e_old_equality='reject',
-                 panel_bed_down=None):
+                 panel_bed_down=None,panel_bed_up=None):
         assert 0 <= timer_phase < 256 and 0 <= timer3_counter <= 65535
         assert timer_read_order in ('reject','early-before-clock','late-after-clock')
         self.c = c
         self.foreground = foreground
         self.panel_bed_down = panel_bed_down
-        if panel_bed_down is not None:
-            assert foreground and 0 < panel_bed_down[0] < panel_bed_down[1]
+        self.panel_bed_up = panel_bed_up
+        assert panel_bed_down is None or panel_bed_up is None
+        panel=panel_bed_down if panel_bed_down is not None else panel_bed_up
+        if panel is not None:
+            assert foreground and 0 < panel[0] < panel[1]
         self.foreground_active = False
         self.twi = None
         if twi_options is not None:
@@ -120,7 +124,7 @@ class WarmPeripherals:
             sensor = SingleShotAds(**options.pop('sensor', {}))
             self.twi = WarmTwi(sensor=sensor, **options)
             if self.twi.control_read_order!='reject':
-                assert panel_bed_down is not None
+                assert panel is not None
                 # Exact linked LDS, shared unchanged across #2561 boards.
                 entry=c.img.symbols['TwiTransfer::service(unsigned long)']
                 self.twi_control_site=entry+0x10
@@ -192,7 +196,7 @@ class WarmPeripherals:
         for pin, bit in self.outputs + [self.wdi]:
             c.mem[pin + 1] |= 1 << bit
             c.mem[pin + 2] &= ~(1 << bit)
-        if self.panel_bed_down is not None:
+        if panel is not None:
             from mesh_lcd_gpio import PanelLcd
             self.lcd = PanelLcd(c)
         # startWatchdog's immediate ping has left WDI high in this warm state.
@@ -372,11 +376,13 @@ class WarmPeripherals:
             assert not (self.twi is not None and addr == 0x29), 'TWI line sampling outside byte model'
             direction = self.c.mem[addr + 1]
             inputs = self.c.mem[addr]
-            if addr == 0x103 and self.panel_bed_down is not None:
-                start, release = self.panel_bed_down
-                assert not direction & 0x10
-                inputs = (inputs & ~0x10) if start <= now < release else (inputs | 0x10)
-                assert not (now < start <= end or now < release <= end), 'panel edge overlaps read'
+            if addr == 0x103:
+                for window,mask in ((self.panel_bed_down,0x10),(self.panel_bed_up,0x04)):
+                    if window is None:continue
+                    start,release=window
+                    assert not direction&mask
+                    inputs=(inputs&~mask) if start<=now<release else (inputs|mask)
+                    assert not (now<start<=end or now<release<=end), 'panel edge overlaps read'
             return (inputs & ~direction) | (self.c.mem[addr + 2] & direction)
         if addr in (0x35, 0x38, 0x3a):
             assert addr != 0x35 or self._masked_start_shadow is None, (

@@ -577,6 +577,14 @@ def replay_board(task):
     from mesh_live_linked import replay_mesh_live, replay_mesh_overcredit
     mesh_overcredit=replay_mesh_overcredit(mod,img,board_irq,rx_transport)
     mesh_live=replay_mesh_live(mod,img,board_irq,rx_transport)
+    from mesh_live_linked import replay_mesh_case, measured_profile_case
+    mesh_measured=[]
+    for direction in ('down','up'):
+        profile=measured_profile_case(direction)
+        early=replay_mesh_case(mod,img,board_irq,rx_transport,127,'early',profile)
+        mesh_measured.extend(early)
+        if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in early):
+            mesh_measured.extend(replay_mesh_case(mod,img,board_irq,rx_transport,127,'late',profile))
     from mesh_fault_linked import replay_fault_case
     mesh_fault=[]
     for mode in ('M112','sticky-FE'):
@@ -610,7 +618,7 @@ def replay_board(task):
     hardware_order_failure = evidence/'task0032'/f'hardware-order-failure-{board}.json'
     hardware_order_failure.unlink(missing_ok=True)
     result=dict(meshLiveServiceCases=mesh_live,meshOvercreditCases=mesh_overcredit,
-        meshFaultAdmissionCases=mesh_fault,
+        meshMeasuredProfileCases=mesh_measured,meshFaultAdmissionCases=mesh_fault,
         debtBoundaryCases=rows,physicalCases=physical,
         jointSerialCases=joint,nonzeroLeadJointSerialCases=lead_joint,
         continuousChainCases=replay_chains(mod,img,board_irq),

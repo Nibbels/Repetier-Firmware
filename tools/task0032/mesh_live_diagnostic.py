@@ -43,10 +43,11 @@ def main():
     p.add_argument('--board',required=True,choices=('RF1000','RF2000','RF2000v2','RF2000-X44'))
     p.add_argument('--out',required=True,type=Path)
     p.add_argument('--credit',choices=('63','127','overcredit'),help='one explicitly declared case; default full mesh-only matrix')
+    p.add_argument('--measured',choices=('down','up'),help='one explicitly declared measured-slot case')
     p.add_argument('--fault',choices=('M112','sticky-FE'),help='one explicitly declared terminal admission case')
     p.add_argument('--control-order',choices=('early','late'),default='early')
     a=p.parse_args()
-    if a.credit is not None and a.fault is not None:p.error('--credit and --fault are exclusive')
+    if sum(v is not None for v in (a.credit,a.fault,a.measured))>1:p.error('--credit, --fault and --measured are exclusive')
     # Do not publish a stale successful diagnostic when rerun fails.
     a.out.unlink(missing_ok=True)
     spec=importlib.util.spec_from_file_location('debt',Path(__file__).with_name('advance-debt-linked.py'))
@@ -56,7 +57,7 @@ def main():
     from dms_foreground import required_layout as dms_layout
     from command_foreground import required_layout as command_layout
     from planner_foreground import required_layout as planner_layout
-    from mesh_live_linked import replay_mesh_live, replay_mesh_case, replay_mesh_overcredit
+    from mesh_live_linked import replay_mesh_live, replay_mesh_case, replay_mesh_overcredit, measured_profile_case
     from mesh_fault_linked import replay_fault_case
     evidence=a.evidence.resolve();board=a.board
     with tempfile.TemporaryDirectory() as d:
@@ -71,6 +72,10 @@ def main():
         el.original_layout(evidence/board/'build/Repetier.ino.elf',
             {**required_layout(board),**dms_layout(),**command_layout(),**planner_layout()})
         img=mod.Image(archive,board)
+        if a.measured is not None:
+            rows=replay_mesh_case(mod,img,bi,bt,127,a.control_order,measured_profile_case(a.measured))
+            a.out.write_text(json.dumps(rows))
+            return
         if a.fault is not None:
             rows=replay_fault_case(mod,img,bi,bt,a.fault,a.control_order)
             a.out.write_text(json.dumps(rows))
@@ -81,6 +86,13 @@ def main():
             a.out.write_text(json.dumps(rows))
             return
         rows=replay_mesh_live(mod,img,bi,bt)
+        measured=[]
+        for direction in ('down','up'):
+            profile=measured_profile_case(direction)
+            early=replay_mesh_case(mod,img,bi,bt,127,'early',profile)
+            measured.extend(early)
+            if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in early):
+                measured.extend(replay_mesh_case(mod,img,bi,bt,127,'late',profile))
         negative=replay_mesh_overcredit(mod,img,bi,bt)
         faults=[]
         for mode in ('M112','sticky-FE'):
@@ -89,7 +101,7 @@ def main():
             if any(row['controlReadTies'] for row in early):
                 faults.extend(replay_fault_case(mod,img,bi,bt,mode,'late'))
     debt.write_report(a.out,dict(scope=__doc__,candidate_sha=sha,board=board,
-        metadata=meta[board],meshLiveServiceCases=rows,meshOvercreditCases=negative,meshFaultAdmissionCases=faults,releaseProof=False))
+        metadata=meta[board],meshLiveServiceCases=rows,meshOvercreditCases=negative,meshMeasuredProfileCases=measured,meshFaultAdmissionCases=faults,releaseProof=False))
 
 
 if __name__=='__main__':main()
