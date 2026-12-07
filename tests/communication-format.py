@@ -12,6 +12,41 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 
+
+def communication_inventory(firmware, header):
+    """Report consumers in all tracked conditional board/profile code and maintained tests."""
+    root = firmware.parent
+    names = sorted(set(re.findall(r"FSTRINGVAR\((\w+)\)", header))
+                   | {"printArrayFLN", "printSharpLine"})
+    scopes = ["Repetier", "tests", "tools", ".github", "flash_arduino.sh",
+              ":(exclude)Repetier/Communication.h",
+              ":(exclude)Repetier/Communication.cpp",
+              ":(exclude)tests/communication-format.py"]
+    for scope in ("Repetier", "tests", "tools", ".github"):
+        if not subprocess.check_output(["git", "ls-files", "--", scope], cwd=root):
+            raise RuntimeError("Missing maintained scope: " + scope)
+    def grep(pattern, whole_word=False):
+        cmd = ["git", "grep", "-nI", "-E"]
+        if whole_word:
+            cmd.append("-w")
+        result = subprocess.run([*cmd, pattern, "--", *scopes], cwd=root,
+                                text=True, encoding="utf-8", errors="replace",
+                                capture_output=True)
+        if result.returncode not in (0, 1):
+            raise RuntimeError(result.stderr)
+        return result.stdout.splitlines()
+    hits = {name: set() for name in names}
+    pattern = r"\b(" + "|".join(names) + r")\b"
+    for line in grep("(" + "|".join(names) + ")", True):
+        for name in re.findall(pattern, line.split(":", 2)[-1]):
+            hits[name].add(line.split(":", 2)[0])
+    for name in names:
+        print("CU-003", name, " ".join(sorted(hits[name])) or "(no external tokens)")
+    for line in grep(r"Com[[:space:]]*::.*##|##.*Com[[:space:]]*::|FSTRING(VAR|VALUE).*##|##.*FSTRING(VAR|VALUE)"):
+        print("CU-003 generated-name review:", line)
+    print("CU-003 inventory:", len(names), "identifiers")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ubsan', action='store_true', help='detect signed overflow in the formatter')
@@ -19,6 +54,7 @@ def main():
     firmware = Path(__file__).resolve().parent.parent / 'Repetier'
     source = (firmware / 'Communication.cpp').read_text(encoding='utf-8')
     header = (firmware / 'Communication.h').read_text(encoding='utf-8')
+    communication_inventory(firmware, header)
     # Keep the AVR int overloads distinct on a host where int32_t is int.
     header = header.replace('#include "HAL.h"\n', '').replace('int value)', 'int16_t value)')
     methods = source[source.index('void Com::cap('):].replace('int value)', 'int16_t value)')
