@@ -127,7 +127,7 @@ def main():
         + "\n#endif\n"
         + section(epr, "void EEPROM::storeFanDivisor(", "#if NUM_EXTRUDER > 1\nvoid EEPROM::storeSecondaryToolOffset(")
         + section(epr, "void EEPROM::storePreheatProfiles()", "void EEPROM::meshTransferFault(")
-        + read("PreheatProfiles.cpp")[read("PreheatProfiles.cpp").index("namespace {"):]
+        + read("PreheatProfiles.cpp")[read("PreheatProfiles.cpp").index("bool PreheatProfiles::readStored("):]
     )
     # Compile the complete real tree, not synthetic copies of the filtered lists.
     menu_defs = menu.replace("(unsigned int)&entries", "(uintptr_t)&entries")
