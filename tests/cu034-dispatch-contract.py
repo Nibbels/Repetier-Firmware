@@ -30,7 +30,7 @@ def main():
         "emergency-reply.inc": section(receiver, "static void emergencyReply(", "inline float parseFloatValue("),
         "helpers.inc": section(receiver, "inline float parseFloatValue(", "static void resetFromSerial()"),
         "stage.inc": section(receiver, "static void stageAck(", "struct ResyncTxSerial"),
-        "admit.inc": section(receiver, "void GCodeInput::checkAndPushCommand(", "/**\n \\brief Get the next buffered command."),
+        "admit.inc": section(receiver, "void GCodeInput::checkAndPushCommand(", "} // checkAndPushCommand") + "} // checkAndPushCommand\n",
         "retire.inc": section(receiver, "GCode* GCodeInput::peekCurrentCommand(", "namespace {\n// Recheck between every original command"),
         "parse.inc": receiver[receiver.index("bool GCodeInput::parseBinary("):],
         "loop.inc": section(commands, "bool Commands::panelJogEntryAllowed(", "// Shared by the command loop"),
