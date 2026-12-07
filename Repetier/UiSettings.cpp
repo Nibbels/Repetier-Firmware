@@ -192,8 +192,8 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         if (isAnyScanRunning()) break;
         int32_t manual = Printer::zOffset.manualMicrometers();
         INCREMENT_MIN_MAX(manual, Z_OFFSET_MENU_STEPS, -ZOffset::maxManualMicrometers, ZOffset::maxManualMicrometers);
-        Printer::zOffset.setManualMicrometers(manual, Printer::stepsPerMm(Z_AXIS));
-        EEPROM::storeManualZOffset();
+        if (!BedMesh::setManualOffset(manual))
+            Com::printErrorFLN(PSTR("Z-offset edit rejected"));
         break;
     }
     case UI_ACTION_HEATED_BED_TEMP:

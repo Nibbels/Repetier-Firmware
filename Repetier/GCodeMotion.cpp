@@ -196,6 +196,10 @@ void setManualZOffset(GCode* pCommand) {
     const bool inMillimeters = pCommand->hasZ();
     if (inMillimeters) {
         constexpr float maxOffsetMm = ZOffset::maxManualMicrometers / 1000.0f;
+        if (!isfinite(pCommand->Z)) {
+            showInvalidSyntax(pCommand->M);
+            return;
+        }
         pCommand->Z = RMath::clamp(pCommand->Z, -maxOffsetMm, maxOffsetMm);
         nTemp = long(pCommand->Z * 1000);
     } else if (pCommand->hasS()) {
@@ -205,8 +209,8 @@ void setManualZOffset(GCode* pCommand) {
         return;
     }
 
-    Printer::zOffset.setManualMicrometers(nTemp, Printer::stepsPerMm(Z_AXIS));
-    EEPROM::storeManualZOffset();
+    if (!BedMesh::setManualOffset(nTemp))
+        Com::printErrorFLN(PSTR("Z-offset edit rejected"));
 }
 
 void testHomingRepeatability(GCode* pCommand) {
