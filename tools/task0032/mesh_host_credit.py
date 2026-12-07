@@ -10,13 +10,15 @@ from collections import deque
 
 
 class CreditHost:
-    def __init__(self, rx, frames, *, credit, start, ack_delay=640):
+    def __init__(self, rx, frames, *, credit, start, ack_delay=640, frame_period=0):
         assert credit in (63,127) and start>0 and ack_delay>0
         assert not rx.frames and not rx.events and rx.last_cycle==0
         self.rx=rx;self.frames=tuple(bytes(f) for f in frames)
         assert self.frames and all(0<len(f)<=credit for f in self.frames)
         self.ack_frames=tuple(f'ok {n}\r\n'.encode('ascii') for n in range(1,len(self.frames)+1))
         self.credit=credit;self.ack_delay=ack_delay;self.next_start=start
+        assert frame_period>=0
+        self.frame_period=frame_period
         self.scheduled=[];self.pending=deque();self.received=[]
         self.tx_index=self.ack_line=self.ack_byte=0
         self.outstanding=self.peak=0;self.ledger=[];self.now=0
@@ -40,7 +42,7 @@ class CreditHost:
                 self.rx.events.extend(((at,'start',i),(at+616,'complete',i)))
                 at+=640
             row['lastFrameComplete']=at-24
-            self.next_start=at
+            self.next_start=max(at,row['wireStart']+self.frame_period)
             self.scheduled.append(row)
             self.ledger.append(dict(cycle=now,kind='queue',line=line,delta=len(frame),outstanding=self.outstanding))
 
@@ -77,6 +79,6 @@ class CreditHost:
         assert not self.outstanding and not self.pending and not self.ack_byte
         assert self.ack_line==len(self.frames)
         assert sum(r['bytes'] for r in self.scheduled)==len(self.rx.frames)
-        return dict(limit=self.credit,peakReservedBytes=self.peak,hostReceiveDelayCycles=self.ack_delay,
+        return dict(limit=self.credit,peakReservedBytes=self.peak,hostReceiveDelayCycles=self.ack_delay,minimumFrameStartPeriodCycles=self.frame_period,
                     commands=self.scheduled,acknowledgements=self.received,ledger=self.ledger,
                     scope='Actual ACK wire bytes drive subsequent external RX scheduling; finite declared host policy, no executable Repetier Server or USB timing model')

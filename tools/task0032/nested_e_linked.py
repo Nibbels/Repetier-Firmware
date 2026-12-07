@@ -878,7 +878,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                     or peripherals.select() is not None or t1_due<=now)))
     while unfinished():
         assert t1_calls+e_calls+clock.rx_invocations+len(clock.tx_history)<20000
-        if peripherals is not None:assert now<(3200000 if dms else 1920000), 'warm fixture exceeds its declared scope'
+        if peripherals is not None:assert now<(fg.scope_ms*16000 if fg is not None else (3200000 if dms else 1920000)), 'warm fixture exceeds its declared scope'
         # AVR executes one foreground instruction after top-level RETI,
         # even with another IRQ pending. This fixture has a NOP stream,
         # not actual foreground work or a worst-case resume instruction.
@@ -1267,7 +1267,9 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                 overlap['primaryRisesInFrames']=[t for t in primary if transmitting(t)]
                 overlap['eRisesInFrames']=[t for t in extrusion if transmitting(t)]
                 overlap['rxReadCompletionsInFrames']=[r['readComplete'] for r in result['actualRx']['byteReads'] if transmitting(r['readComplete'])]
-                assert overlap['primaryRisesInFrames'] and overlap['eRisesInFrames'] and overlap['rxReadCompletionsInFrames']
+                if mesh_service is not None and not overlap['rxReadCompletionsInFrames']:
+                    print('WIRE chronology',[(r['line'],r['wireStart'],r['lastFrameComplete']) for r in mesh_service.host.scheduled],[(r['line'],r['wireComplete']) for r in mesh_service.host.received],flush=True)
+                assert overlap['primaryRisesInFrames'] and overlap['eRisesInFrames'] and overlap['rxReadCompletionsInFrames'], {k:len(overlap[k]) for k in ('primaryRisesInFrames','eRisesInFrames','rxReadCompletionsInFrames')}
                 assert max(overlap['firstPrimaryRise'],overlap['firstERise'])<first
         result['actualTx']=out
         if commands:

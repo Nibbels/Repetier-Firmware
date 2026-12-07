@@ -42,6 +42,8 @@ def main():
     p.add_argument('--evidence',required=True,type=Path)
     p.add_argument('--board',required=True,choices=('RF1000','RF2000','RF2000v2','RF2000-X44'))
     p.add_argument('--out',required=True,type=Path)
+    p.add_argument('--credit',choices=('63','127','overcredit'),help='one explicitly declared case; default full mesh-only matrix')
+    p.add_argument('--control-order',choices=('early','late'),default='early')
     a=p.parse_args()
     # Do not publish a stale successful diagnostic when rerun fails.
     a.out.unlink(missing_ok=True)
@@ -52,7 +54,7 @@ def main():
     from dms_foreground import required_layout as dms_layout
     from command_foreground import required_layout as command_layout
     from planner_foreground import required_layout as planner_layout
-    from mesh_live_linked import replay_mesh_live
+    from mesh_live_linked import replay_mesh_live, replay_mesh_case, replay_mesh_overcredit
     evidence=a.evidence.resolve();board=a.board
     with tempfile.TemporaryDirectory() as d:
         archive=Path(d)/'firmware.zip'
@@ -66,9 +68,15 @@ def main():
         el.original_layout(evidence/board/'build/Repetier.ino.elf',
             {**required_layout(board),**dms_layout(),**command_layout(),**planner_layout()})
         img=mod.Image(archive,board)
+        if a.credit is not None:
+            credit=None if a.credit=='overcredit' else int(a.credit)
+            rows=replay_mesh_case(mod,img,bi,bt,credit,a.control_order)
+            a.out.write_text(json.dumps(rows))
+            return
         rows=replay_mesh_live(mod,img,bi,bt)
+        negative=replay_mesh_overcredit(mod,img,bi,bt)
     debt.write_report(a.out,dict(scope=__doc__,candidate_sha=sha,board=board,
-        metadata=meta[board],meshLiveServiceCases=rows,releaseProof=False))
+        metadata=meta[board],meshLiveServiceCases=rows,meshOvercreditCases=negative,releaseProof=False))
 
 
 if __name__=='__main__':main()

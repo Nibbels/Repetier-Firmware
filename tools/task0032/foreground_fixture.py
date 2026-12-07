@@ -330,6 +330,7 @@ class Foreground:
     commands = None
     planner = None
     scope_ms = 120
+    expected_thermal_passes = 1
 
     def __init__(self,c,clock,*,dms=False,commands=(),command_mode='ascii',planner_initial=None):
         self.c=c;self.clock=clock;self.peripherals=clock.peripherals
@@ -519,12 +520,11 @@ class Foreground:
         assert self.mask_start is None
         thermal=len(self.calls[self.thermal]['completed'])
         assert thermal==len(self.calls[self.feed]['completed'])==len(self.peripherals.watchdog_resets)
-        assert thermal==len(self.peripherals.deadline_writes)==1
-        thermal_call,=self.calls[self.thermal]['completed']
-        feed_call,=self.calls[self.feed]['completed']
-        deadline,=self.peripherals.deadline_writes
-        reset,=self.peripherals.watchdog_resets
-        assert thermal_call['start']<feed_call['start']<deadline['cycle']<reset['cycle']<feed_call['end']<thermal_call['end']
+        assert thermal==len(self.peripherals.deadline_writes)==self.expected_thermal_passes
+        for thermal_call,feed_call,deadline,reset in zip(self.calls[self.thermal]['completed'],self.calls[self.feed]['completed'],self.peripherals.deadline_writes,self.peripherals.watchdog_resets):
+            assert thermal_call['start']<feed_call['start']<deadline['cycle']<reset['cycle']<feed_call['end']<thermal_call['end']
+        # The final controller state must match its last completed pass.
+        thermal_call=self.calls[self.thermal]['completed'][-1]
         controllers=[]
         readings=ram_symbol(c.img,'controllerReadings')
         assert c.img.sizes[readings]==5*(c.img.sizes['tempController']//2)

@@ -177,7 +177,7 @@ class DmsForeground:
         data=self.current('gauge')
         assert 'nowMs' not in data
         data['nowMs']=self.registers(22)
-        assert data['nowMs']<=self.fg.peripherals.get('elapsedMs',4)<200
+        assert data['nowMs']<=self.fg.peripherals.get('elapsedMs',4)<self.fg.scope_ms
 
     def gauge_state(self):
         c=self.c;a=self.gauge
@@ -245,7 +245,7 @@ class DmsForeground:
         data=row['dms']=dict(kind=kind)
         if kind=='latest':
             data['nowMs']=self.registers(22)
-            assert data['nowMs']<=self.fg.peripherals.get('elapsedMs',4)<200
+            assert data['nowMs']<=self.fg.peripherals.get('elapsedMs',4)<self.fg.scope_ms
         if kind=='gauge':
             data['before']=self.gauge_state()
         elif kind=='transfer':

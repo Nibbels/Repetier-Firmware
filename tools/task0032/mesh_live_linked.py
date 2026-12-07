@@ -25,6 +25,7 @@ SELECTOR_ADDRESS = 0x7c00
 CLOCK = 16_000_000
 MAXIMUM_RATE = 5000
 PRESS = (78 * 16000, 115 * 16000)
+SEGMENT_SLOTS=240
 
 
 def crc_bytes(data):
@@ -84,6 +85,9 @@ class MeshLiveWitness:
 
     def attach(self, fg):
         self.fg = fg
+        if self.host is not None:
+            fg.scope_ms=250
+            fg.expected_thermal_passes=2
         c=fg.c
         # Capture the actual rejected instruction before any call unwinds.
         # This is deliberately not a relaxation of the shared MMIO model.
@@ -118,7 +122,7 @@ class MeshLiveWitness:
             rxLastReads=rx.reads[-12:],ordinaryRxRetired=len(fg.rx_reads),
             ackWireBytes=bytes(r['value'] for r in tx.completed).hex(),
             queueAtStart=self.queue_at_start,ramOffsetStores=self.stores,
-            thermalCalls=fg.calls[fg.thermal]['completed'],twiControl=bus.control,
+            thermalCalls=fg.calls[fg.thermal]['completed'], finish=dict(queue=fg.dms.queue_state(),gauge=fg.dms.gauge_state(),feature=fg.dms.feature_calls[-1:] ,dms=fg.dms.can_finish(),commands=fg.commands.can_finish(),host=self.can_finish(),due=clock.due,rx=rx.unfinished,tx=tx.unfinished,pwm=len(fg.peripherals.services[22])),twiControl=bus.control,
             twiPhase=bus.phase,twiTransactions=bus.transactions,
             controlReadTies=bus.control_read_ties,**extra)
         print('Mesh live first failure '+json.dumps(row,default=str),flush=True)
@@ -230,12 +234,12 @@ class MeshLiveWitness:
         x_before=bisect.bisect_left(x_rises,begin)
         x_after=bisect.bisect_right(x_rises,publish)
         e_during=[t for t in e_rises if begin<t<publish]
-        # Independent declared 432 primary slots at no more than 5000/s;
+        # Independent declared 720 primary slots at no more than 5000/s;
         # use observed first-start position, not measured average speed.
-        reserve=(432-x_before-1)*(CLOCK//MAXIMUM_RATE)
-        assert len(x_rises)==432 and 0<x_before<x_after<len(x_rises) and e_during
+        reserve=(3*SEGMENT_SLOTS-x_before-1)*(CLOCK//MAXIMUM_RATE)
+        assert len(x_rises)==3*SEGMENT_SLOTS and 0<x_before<x_after<len(x_rises) and e_during
         assert reserve>publish-begin
-        thermal,=fg.calls[fg.thermal]['completed']
+        thermal=fg.calls[fg.thermal]['completed'][0]
         assert begin<thermal['start']<thermal['end']<publish, 'temperature pass did not overlap storage'
         return dict(scope='finite actual linked panel/Off profile/zero-demand thermal path; no powered heater, terminal latency or silicon bound',
             releaseProof=False,program=program,readback=read,externalTransactionIds=[f['id'] for f in external],
@@ -252,6 +256,71 @@ class MeshLiveWitness:
             zeroDemandThermalCall=thermal)
 
 
+class OvercreditTerminal(Exception):
+    def __init__(self,row):self.row=row
+
+
+class OvercreditWitness(MeshLiveWitness):
+    """Frozen #2567 rejected schedule; stop at real transport admission."""
+    def attach(self,fg):
+        super().attach(fg)
+        self.loss=None
+        self.loss_addr=fg.c.img.addr('UsbSerial::lossFlags_')
+        assert fg.c.img.sizes['Printer::printJob']==6
+        self.terminal_addr=fg.c.img.addr('Printer::printJob')+5
+
+    def store(self,addr,value):
+        super().store(addr,value)
+        fg=self.fg;c=fg.c;clock=fg.clock;rx=clock.rx;tx=clock.tx
+        if addr==self.loss_addr and value:
+            assert self.loss is None and value==1 and clock.rx_active is not None
+            assert not c.flag(7) and rx.pending_read is None and not rx.dropped
+            byte=rx.reads[-1]
+            assert byte['status']==0
+            assert (c.mem[fg.rx_base+128]-c.mem[fg.rx_base+129])&127==127
+            assert len(rx.reads)==len(fg.rx_reads)+128
+            self.loss=dict(cycle=clock.now(),pc=hex(clock.instruction_pc),byte=byte,
+                           ringCount=127,ordinaryRetired=len(fg.rx_reads))
+        if addr!=self.terminal_addr or not value:return
+        assert value==3 and self.loss is not None and clock.vector is None and not c.flag(7)
+        assert c.mem[addr]==3 and c.mem[self.loss_addr]==1 and not rx.dropped
+        names=[n for n,a in c.img.symbols.items() if n.startswith('serviceTransportFailure()')]
+        name,=names;entry=c.img.symbols[name]
+        assert entry<=clock.instruction_pc<entry+c.img.sizes[name]
+        # Independently charge entire host frames at their offered start;
+        # do not confuse ACK publication with actual wire completion.
+        expected=b''.join(f'ok {n}\r\n'.encode() for n in range(1,len(self.frames)+1))
+        actual=bytes(b['value'] for b in tx.completed)
+        assert expected.startswith(actual)
+        events=[];pos=0
+        for i,frame in enumerate(self.frames,1):
+            at=self.wire[pos][0];pos+=len(frame)
+            if at<=clock.now():events.append((at,0,len(frame),i))
+        pos=0
+        for i,frame in enumerate(self.frames,1):
+            pos+=len(f'ok {i}\r\n')
+            if pos<=len(actual):events.append((tx.completed[pos-1]['complete'],1,-len(frame),i))
+        credit=0;ledger=[]
+        for at,kind,delta,line in sorted(events):
+            credit+=delta
+            assert credit>=0
+            ledger.append(dict(cycle=at,line=line,delta=delta,outstanding=credit))
+        violation=next(row for row in ledger if row['outstanding']>127)
+        assert violation['cycle']<self.loss['cycle']<clock.now()
+        assert self.queue_at_start is not None and fg.dms.external_frames
+        assert self.eeprom.memory==bytearray(initial_image()[:HEADER_ADDRESS]+header(5)+initial_image()[HEADER_ADDRESS+18:])
+        assert len(self.eeprom.programs)==1 and self.eeprom.pending is None
+        assert struct.unpack('<iihi',bytes(c.mem[self.offset:self.offset+14]))==(0,5,0,math.floor(5*self.scale/1000+0.5))
+        row=dict(scope='Frozen negative host overcredit witness, actual linked RX loss and terminal admission; stop before output-cut suffix',
+                 releaseProof=False,mode='software-ring-overcredit',board=c.img.board,
+                 endpointPc=hex(clock.instruction_pc),endpointCycle=clock.now(),firstCreditViolation=violation,
+                 creditLedger=ledger,stickyLoss=self.loss,stickyToTerminalCycles=clock.now()-self.loss['cycle'],
+                 terminalValue=value,actualRxReads=rx.reads,actualWireAckHex=actual.hex(),
+                 hardwareDOR=0,queueAtStart=self.queue_at_start,ramOffsetStores=self.stores,
+                 twiTransactions=fg.dms.twi.transactions,controlReadTies=fg.dms.twi.control_read_ties)
+        raise OvercreditTerminal(row)
+
+
 def replay_mesh_live(mod,img,irq,transport):
     # First retain the frozen initial diagnostic. Each additional case
     # actually gates future RX frames by the real TX ACK completion.
@@ -259,7 +328,7 @@ def replay_mesh_live(mod,img,irq,transport):
     # Distinct fixed-window and genuine closed-loop cases. Continue the
     # independent diagnostics even if one fails, but never accept a red
     # case or remove the old linked checks from canonical qualification.
-    for credit in (None,63,127):
+    for credit in (63,127):
         try:
             early=replay_mesh_case(mod,img,irq,transport,credit,'early')
             rows.extend(early)
@@ -272,7 +341,7 @@ def replay_mesh_live(mod,img,irq,transport):
 
 
 def replay_mesh_case(mod,img,irq,transport,credit,control_order):
-    lines=tuple(range(1,25 if credit is None else 33))
+    lines=tuple(range(1,21 if credit is not None else 25))
     frames=checked_frames(lines,'binary-v2')
     assert all(len(f)==10 for f in frames)
     wire=[]
@@ -288,10 +357,11 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order):
         host=None
         if credit is not None:
             from mesh_host_credit import CreditHost
-            host=CreditHost(rx,frames,credit=credit,start=92*16000)
-        witness=MeshLiveWitness(ee,frames,wire,host)
+            host=CreditHost(rx,frames,credit=credit,start=85*16000,frame_period=16000)
+        witness=MeshLiveWitness(ee,frames,wire,host) if credit is not None else OvercreditWitness(ee,frames,wire)
+        slots=144 if credit is None else SEGMENT_SLOTS
         try:
-            return trial(mod,img,MotionPathCharge(irq),((144,144,1,1310),)*3,MAXIMUM_RATE,0,True,
+            result=trial(mod,img,MotionPathCharge(irq),((slots,slots,1,1310),)*3,MAXIMUM_RATE,0,True,
                 40 if img.board=='RF2000v2' else 36,False,
                 rx=rx,rx_bounds=receiver_bounds(transport),
                 peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
@@ -299,6 +369,11 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order):
                     twi_options=dict(eeprom=ee,sensor=dict(ready_cycle=2080000),control_read_order=control_order)),
                 foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),
                 commands=lines,command_mode='binary-v2',mesh_service=witness)
+            assert credit is not None,'expected frozen overcredit terminal not reached'
+            return result
+        except OvercreditTerminal as terminal:
+            assert credit is None
+            return {'actualMeshOvercredit':terminal.row}
         except AssertionError as error:
             witness.diagnose(error)
             raise
@@ -308,8 +383,20 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order):
         print('Mesh live replay failure',img.board,'credit',credit,'control order',control_order,repr(error),flush=True)
         raise
     for row in rows:
+        if credit is None:
+            neg=row['actualMeshOvercredit']
+            print('Mesh overcredit replay',img.board,control_order,'sticky to terminal clocks',neg['stickyToTerminalCycles'],flush=True)
+            continue
         mesh=row['actualMeshLiveService']
         print('Mesh live replay',img.board,'credit',credit,'control order',control_order,'service clocks',mesh['observedServiceCycles'],
               'DOR',mesh['hostCredit']['dorEvents'],'ring upper',mesh['hostCredit']['observedRingUpper'],
               'remaining reserve clocks',mesh['movement']['remainingReserveLowerAfterObservedService'],flush=True)
     return rows
+
+
+
+def replay_mesh_overcredit(mod,img,irq,transport):
+    rows=replay_mesh_case(mod,img,irq,transport,None,'early')
+    if any(row['actualMeshOvercredit']['controlReadTies'] for row in rows):
+        rows.extend(replay_mesh_case(mod,img,irq,transport,None,'late'))
+    return [r['actualMeshOvercredit'] for r in rows]
