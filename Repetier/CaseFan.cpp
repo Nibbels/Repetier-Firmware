@@ -32,23 +32,23 @@ bool automaticOnInhibited = false;
 
 void requestOn() {
     offState = OffState::Idle;
-    WRITE(X45_PIN, HIGH);
+    Gpio::Pin<X45_PIN>::high();
 }
 }
 
 void initialize() {
-    SET_OUTPUT(X45_PIN);
-    WRITE(X45_PIN, LOW);
+    Gpio::Pin<X45_PIN>::setOutput();
+    Gpio::Pin<X45_PIN>::low();
 }
 
 // M3300 P3 changes only this output. Pending automatic transitions keep their deadline.
 void overrideOutput(bool on) {
-    WRITE(X45_PIN, on || ThermalEmergency::faultLedger().active());
+    Gpio::Pin<X45_PIN>::write(on || ThermalEmergency::faultLedger().active());
 }
 
 void cutForReset() {
     // The terminal reset owner has stopped the PWM and motion timers.
-    WRITE(X45_PIN, LOW);
+    Gpio::Pin<X45_PIN>::low();
 }
 
 void turnOn() {
