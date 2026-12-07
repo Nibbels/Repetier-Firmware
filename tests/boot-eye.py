@@ -29,10 +29,6 @@ millis_t now = 0;
 millis_t timeInMilliseconds() { return now; }
 void delayMilliseconds(unsigned n) { now += n; }
 }
-namespace Printer {
-bool error = false;
-bool isUIErrorMessage() { return error; }
-}
 uint8_t ddram[128], cgram[64];
 uint8_t addr;
 bool cg = false;
@@ -54,6 +50,7 @@ void lcdPutChar(uint8_t value) {
 }
 class UIDisplay {
 public:
+    static bool statusError_;
     bool normalCharacters_=false;
     uint8_t menuLevel=0;
     millis_t lastSwitch=0,lastRefresh=0;
@@ -71,6 +68,7 @@ public:
         }
     }
 };
+bool UIDisplay::statusError_ = false;
 #include "firmware.inc"
 #include "lcd-normal-glyphs.h"
 
@@ -125,7 +123,7 @@ int main() {
     UIDisplay fast; fast.beginBootEye(); fast.finishBootEye(); assert(fast.normalCharacters_);
     expectNormalGlyphs();
     n=transfers; fast.serviceBootEye(); assert(transfers==n);
-    UIDisplay fault; fault.beginBootEye(); Printer::error=true;
+    UIDisplay fault; fault.beginBootEye(); UIDisplay::statusError_=true;
     fault.serviceBootEye(); assert(fault.normalCharacters_ && refreshes==1);
     expectNormalGlyphs();
     n=transfers; fault.serviceBootEye(); fault.finishBootEye(); assert(transfers==n);

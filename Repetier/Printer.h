@@ -74,9 +74,8 @@ class Printer {
     static constexpr int legacySimulationRejectedMask = 2;
     static constexpr int tempSensorDefectMask = 4;
 
-    // Shutdown and panel status (flag1).
+    // Shutdown status (flag1).
     static constexpr int allSwitchedOffMask = 8;
-    static constexpr int uiErrorMessageMask = 16;
 
     // XY homing status (flag3); ZMotion owns the Z reference.
     static constexpr int xHomedMask = 1;
@@ -424,14 +423,6 @@ public:
     static INLINE void setAllSwitchedOff(uint8_t b) {
         flag1 = (b ? flag1 | allSwitchedOffMask : flag1 & ~allSwitchedOffMask);
     } // setAllSwitchedOff
-
-    static INLINE uint8_t isUIErrorMessage() {
-        return flag1 & uiErrorMessageMask;
-    } // isUIErrorMessage
-
-    static INLINE void setUIErrorMessage(uint8_t b) {
-        flag1 = (b ? flag1 | uiErrorMessageMask : flag1 & ~uiErrorMessageMask);
-    } // setUIErrorMessage
 
     static INLINE bool isXMinEndstopHit() {
         return Gpio::Pin<X_MIN_PIN>::read() == LOW;
