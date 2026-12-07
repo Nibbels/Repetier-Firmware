@@ -1579,7 +1579,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(name, "autotune-entry-high")) temperatureAdcValues[t.adcIndex()] = 820;
         else if (!std::strcmp(name, "autotune-entry-absolute")) temperatureAdcValues[t.adcIndex()] = 1195;
         else if (!std::strcmp(name, "autotune-entry-target")) target = 500;
-        else if (!std::strcmp(name, "autotune-bed-entry-target")) target = HEATED_BED_MAX_TEMP + 1;
+        else if (!std::strcmp(name, "autotune-bed-entry-target")) target = 181; // retain the historical out-of-range witness
         else if (!std::strcmp(name, "autotune-entry-controller")) {}
         else if (std::strstr(name, "-late")) {
             injection = Injection::LateUnsupported;
@@ -1856,7 +1856,7 @@ def main():
             common = (FW / "RFx000Defaults.h").read_text()
             defines = {"SENSOR_TEMPERATURE_OFFSETS_C": macro(profile, "SENSOR_TEMPERATURE_OFFSETS_C")}
             defines.update({n: macro(common, n) for n in (
-                "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE", "HEATED_BED_MAX_TEMP")})
+                "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE")})
             defines.update({n: macro(config, n) for n in (
                 "EXTRUDER_FAN_COOL_TEMP", "DECOUPLING_TEST_MAX_HOLD_VARIANCE",
                 "DECOUPLING_TEST_MIN_TEMP_RISE",
