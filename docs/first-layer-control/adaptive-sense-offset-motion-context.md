@@ -168,3 +168,22 @@ GCC 14.2.0 C++11/O2/Wall/Wextra/Werror/UBSan/no-recover; all 37,040 complete win
 |50|250|224/160/15/39|184/155/12/39|138/116/13/39|
 
 Each cell is total windows / both-band windows / number of 16 phases with at least one contiguous four-window group / maximum conservative per-aperture q span. F15/A100 admits a four-window group with combined q span <=10 at all 16 phases and all three intervals (466/376/472 sliding groups over the phase runs); <=5 admits none. F15/A250 at 195ms only four phases have even a four-window group, and F5/A250 at 150/195ms none despite many individually in-band windows. No monotonic improvement from simply longer averaging. All in-band F15/A>0 windows contain reverse edges. These results explicitly do not validate q as a pressure-settling metric, do not choose a q threshold, and cannot identify the correct ADC aperture or actual force response. The full stdout is reproducible with the archived script and exact pinned firmware sources; SHA256 cacb6e49f599fc21f7c482c213fb285382dddc989c83b5ce3c72668c1feb82de (buffered output includes original child diagnostic and all 36 rows). Next verify actual bus chronology and event delivery, then evaluate the combined real-motion aperture/conditioning witness. Retain no-reference fallback and independent protection.
+
+## First required four-window batch versus later opportunity
+
+The previous asynchronous study counts existence of any four consecutive in-band windows. This overstates yield for the actual PrimeReference policy, which rejects on the first otherwise-needed unqualified aperture. [advance-first-batch.py](research/advance-first-batch.py) extends the same pinned conditional actual-E-owner trace with the actual PressureMeasurement averaging owner (Git blob 67a8861de9a453f301c7e0775565a054df01ca5f), synthetic constant 600-digit pressure, four readings, 30-digit tolerance, initial illustrative 250ms settle and actual minimum spacing 1ms. It reproduces first-window rejection and compares it to a separate earliest whole contiguous group oracle with hypothetical deadlines. No retry behavior changed, no selection of favorable pressure readings. It is not a physical pressure settling or actual M3912 schedule model.
+
+All 37,040 asynchronous window oracles, 12 actual E-owner full-line checks and 576 phase/period/configuration batch sequences (12 x 3 x 16) pass. Exact local source blob 64d400383037bbded8f51afb7a0710628a44b6b6, GCC C++11/O2/Wall/Wextra/Werror/UBSan/no-recover. Rerun after interruption reproduced stdout SHA256 5c0515c3e30c7ea9e9c4c4779e151af13c565afe15bfe24a7110d23bbae117a8. The previous any-group and combined-envelope statistics remain unchanged. Examples F15, counts out of 16 phases:
+
+| Advance | Aperture ms | First required group accepted | Earliest complete valid group by 1.5s | By 2s | By 3s | Any later group by line end |
+|---:|---:|---:|---:|---:|---:|---:|
+|0|125|16|16|16|16|16|
+|35|125|16|16|16|16|16|
+|100|125|7|15|16|16|16|
+|100|150|10|12|16|16|16|
+|100|195|16|16|16|16|16|
+|250|125|6|15|16|16|16|
+|250|150|2|3|6|9|14|
+|250|195|1|1|1|1|4|
+
+The deadline columns are **hypothetical opportunities**, not execution of a new retry collector. At F15/A100/125ms a first-batch rejection loses nine phases although all 16 have a later group by 1.796s; for F15/A250/150ms five of the 14 eventual successes occur after 3s. The same F15/A100 groups meet the illustrative whole-group q span <=10 steps, not <=5. Do not select any of these thresholds/deadlines as a firmware setting. A possible bounded restart of the statistical batch should distinguish a witnessed quality-only miss from broken motion/session/context, lost sequence, bus/force/temperature fault or uncertain observation; those hard failures retain immediate rejection. Never combine samples from either side of an unqualified window, extend the absolute plateau/session deadline, or choose a pressure-favorable subset. The next decision depends on actual full-motion cadence/q results and the true acquisition context; no production modification, pressure-regulation authorization or history reduction.
