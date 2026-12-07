@@ -8,7 +8,7 @@
 >
 > `ai-firmware-review` is an ongoing, AI-assisted engineering and refactoring project, **not a firmware release or a public test version**. Even successful builds and green automated tests do not constitute permission to install or operate this firmware. Real printer operation and physical safety validation have not been completed. An incorrect firmware can cause uncontrolled movement, overheating, fire or equipment damage.
 >
-> The internal EEPROM format has changed. Existing settings are not automatically migrated to the new format; this is not a drop-in update. Do not use the generated CI artifacts as firmware downloads.
+> **No legacy settings or bed-mesh migration is promised or required.** The EEPROM layout is being redesigned. A future authorized installation must begin with fresh commissioning, settings and calibration, including new bed-mesh scans. Do not restore legacy EEPROM images or treat this branch as a drop-in update. Do not use generated CI artifacts as firmware downloads.
 
 This project continues the unofficial RF1000/RF2000 Community Mod based on Repetier-Firmware and the work of mhier, Nibbels, Wessix, StarTony and other contributors. It is not endorsed or supported by the original manufacturer.
 
@@ -16,45 +16,49 @@ The target hardware is the ATmega2560 in the RF1000, RF2000 and RF2000v2, includ
 
 ## Development status
 
-**Updated: 2026-11-29.** This is a living overview, not a release changelog. Changes already integrated into this branch are distinguished from work in separate pull requests.
+**Updated: 2026-12-07.** This is a milestone overview, not a release changelog or a promise of hardware compatibility with every retrofit. [PR #117](https://github.com/Nibbels/Repetier-Firmware/pull/117) is merged as a development checkpoint. Further integration takes place on `ai-firmware-review`; the [current Task0032/0039 checkpoint](coordination/tasks/Task0032.md) records exact qualification evidence and outstanding work.
 
 ### Already integrated
 
 | Area | Changes and intended benefit |
 |---|---|
-| Firmware architecture | Split historically large modules into focused responsibilities for motion, temperature control, settings, G-code input, display, bed mesh, sensors and board-specific hardware. Reduce duplicated state and make ownership easier to audit. |
-| Heater and watchdog safety | Time-limited heater authorization, thermal-progress supervision, terminal fault handling, bounded output shutdown and watchdog/recovery handling. Better separation of fault causes and normal operation. |
-| Settings and persistence | New zoned internal EEPROM format with integrity checks and validation; restrict host settings writes to supported typed fields. Remove the obsolete raw settings layout. Add persistent fault/event logging. |
-| AVR resource use | Compact motion data, move suitable immutable data to Flash, reduce redundant SRAM state and temporary objects, eliminate unnecessary dynamic allocation, and optimize selected arithmetic and register operations. |
-| Motion and communication groundwork | More explicit motion/queue ownership, Z-position accounting, guarded movements, driver access and bounded serial processing. Further real-time optimization is still in progress. |
-| User interface and calibration | Four-row LCD rendering for RF1000 (16×4) and RF2000-family (20×4), simplified menus, preheat profiles, temperature sensor/settings handling and PID/autotune cleanup. |
-| Feature cleanup | Remove SD printing, milling, obsolete optional features, lifetime usage counters and the legacy M3029 remote-panel interface. Keep USB printing, local panel operation and supported board outputs. |
-| Build and verification | Reproducible four-variant AVR builds, recovery-link layout, functional host replays, linked instruction analysis, resource/stack inventories and fault-injection tests. Retire obsolete Visual Micro and Doxygen integration. |
-
-The printer-specific capabilities remain important: SenseOffset, DMS-based Z/flow compensation, bed mesh and Z-offset scanning, ECMP, Advance, WobbleFix, adaptive start-line functionality and the existing local-panel workflows are intended to be preserved. The configured physical microsteps, printer geometry and mesh resolution are not reduced to obtain performance gains.
+| Firmware architecture | Focused owners for motion, extrusion, print lifecycle, temperature, settings, G-code input, display, bed mesh, DMS acquisition and board-specific hardware. Typed GPIO definitions preserve supported board and retrofit roles. |
+| Heater and watchdog safety | Time-limited heater authorization, thermal-progress supervision, terminal fault handling and watchdog/recovery handling. On a healthy serial connection a complete, valid M112 takes priority over ordinary buffered work; the manual reset path cuts heaters and motor outputs before the watchdog reboot. Final joint-service and physical safety validation remain open. |
+| Settings and persistence | Zoned internal EEPROM records with integrity checks, validation, explicit settings recovery and typed host field access. Persistent fault/event logging. Legacy raw settings storage is retired. |
+| Print core and AVR resources | Shared Timer1 execution for queued, direct, guarded and compensation movements; compact prepared step profiles, a single physical E-output owner and explicit pressure-advance accounting. The 24 planned-move slots remain available; their storage fell from 93 to 65 bytes per slot. Optimize arithmetic, SRAM and Flash without a second legacy executor. |
+| USB communication | Fixed 250000 baud, 8N1, supported ASCII and Repetier Binary V1/V2 framing, loss-aware admission, ACK/resend handling and emergency priority. Binary V2 is the intended efficient print-host mode. |
+| User interface and calibration | Four-row LCDs: RF1000 16×4, RF2000 family 20×4. Simplified menus, panel jog, PID/autotune and calibration handling. Full bed-mesh scan and one-point Z-offset scan share a guarded DMS contact probe with stability checks, a local zero reference and a fitted contact mark. The selected beta design is integrated; physical repeatability remains unverified. |
+| First-layer controls | Retained SenseOffset, Digit-Z/Digit Flow, bed compensation with ECMP, Advance, WobbleFix, adaptive M3912 start line and the local manual Z-offset workflow. See the [first-layer overview](docs/first-layer-control/README.md) and [Z-offset subsystem](docs/z-offset/README.md). |
+| Feature cleanup | Retired SD printing, milling, automatic filament programs M3913/M3914, lifetime usage counters, M3029 remote panel and other obsolete optional paths. USB printing, local panel operation and supported board outputs remain. |
+| Build and verification | Native AVR runtime integrated without an Arduino-core runtime dependency; the Arduino-compatible build and CMake remain supported development paths. Four recovery-linked AVR variants, host and linked-image replays, resource/stack inventories, IRQ analysis and fault-injection tests. Obsolete Visual Micro and Doxygen integration retired. |
 
 ### Selected measured results
 
-The integrated [heater-safety work (Task0034)](coordination/tasks/Task0034.md) passed its scoped software integration gate in [PR #102](https://github.com/Nibbels/Repetier-Firmware/pull/102). The exact four-image evidence in [CI #1327](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46185453819) includes:
+The integrated [heater-safety work (Task0034)](coordination/tasks/Task0034.md) passed its scoped software integration gate in [PR #102](https://github.com/Nibbels/Repetier-Firmware/pull/102). The [earlier four-image safety evidence](https://github.com/Nibbels/Repetier-Firmware/actions/runs/46185453819) remains a historical reference, not a timing or stack bound for today's executable. Analytical heater-lease response bounds are not measured physical power cutoff times; failed power stages, incorrect wiring and arbitrary hardware corruption are outside those software proofs.
 
-| Board | Static SRAM | Remaining SRAM after analyzed foreground/IRQ stack envelope | Lease compare expiry to all heater GPIO low |
+The integrated source [`de80815c`](https://github.com/Nibbels/Repetier-Firmware/commit/de80815c96e8b89b6cc91631461bfdecc63a5c13) passed the canonical four-image build and linked replays in [CI #2497](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47879215954). Its actual linked resource totals are:
+
+| Board | Flash used | Static SRAM | SRAM remaining before stack |
 |---|---:|---:|---:|
-| RF1000 | 5973 B | 516 B | 1.407 ms |
-| RF2000 | 5941 B | 588 B | 1.458 ms |
-| RF2000v2 | 6059 B | 470 B | 1.458 ms |
-| RF2000-X44 | 5952 B | 581 B | 1.421 ms |
+| RF1000 | 219,568 B | 4,275 B | 3,917 B |
+| RF2000 | 226,576 B | 4,385 B | 3,807 B |
+| RF2000v2 | 226,566 B | 4,405 B | 3,787 B |
+| RF2000-X44 | 222,182 B | 4,280 B | 3,912 B |
 
-These are software-analysis bounds for the reviewed images under the stated clock, execution, memory, peripheral and hardware assumptions. They are **not measured heater-power cutoff times**. The lease-expiry response is not the time from loss of thermal progress: the latter has a separate conservative bound of approximately 401.46 ms from the last progress renewal under the reviewed contract. A failed power stage, incorrect wiring or arbitrary hardware corruption is not covered. The remaining SRAM is an analyzed reserve, not unrestricted free allocation space. Later executable changes require fresh evidence.
+These numbers are for that exact recovery-linked build, including its layout padding. The remaining SRAM is **before** foreground and interrupt stack use, not a certified free allocation budget. The preceding fully qualified development checkpoint is [`34987aea`](https://github.com/Nibbels/Repetier-Firmware/commit/34987aea5e4e0441968287a67cd5dbbeb1f3aab8), with [canonical](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47868797571), [native/CMake/pair](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47868797533) and [supplemental](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47868797869) checks passed. The complete exact-push qualification of the newer checkpoint is tracked in Task0032; the resource table does not imply full qualification.
 
 ### In progress
 
-The combined [Task0032 / Task0039 PR #117](https://github.com/Nibbels/Repetier-Firmware/pull/117) covers print-core, transport and native AVR integration. The [task checkpoint](coordination/tasks/Task0032.md) records verification and open work. Follow [current coordination](coordination/TASKS.md#task-index) for the subsequent toolchain, operator guidance and final audit work. Physical printer acceptance and explicit release authorization remain separate requirements.
+- Complete the print-core and UART qualification, including joint motion, extrusion, ADC/DMS, thermal service, interrupt and foreground timing. The target is sustained 20,000 received bytes/s in representative printing at 250000 baud; this is **a target, not a guaranteed throughput**. Automatic step grouping and the numerical operating envelope remain subject to the actual linked service proofs.
+- Finish the [normalized bed-mesh/profile storage candidate (#176)](https://github.com/Nibbels/Repetier-Firmware/pull/176), including live Z-offset persistence and its UART, motion and heater-service checks. The new profile format is not yet integrated. The [commissioning decision](https://github.com/Nibbels/Repetier-Firmware/pull/176#issuecomment-7491332008) explicitly rejects legacy mesh migration.
+- Close the existing [cleanup tasks](coordination/CLEANUP_TASKS.md), including the outstanding [mechanical emergency heater-cut correction (#231)](https://github.com/Nibbels/Repetier-Firmware/pull/231) and the distinction between machine inactivity and host communication. Individually qualified candidates are not necessarily qualified on the combined image.
+- Continue the [separate first-layer research (Task0043)](coordination/tasks/Task0043.md) on DMS observation, adaptive SenseOffset and priming. Research proposals are not production features. The compiler comparison, final whole-image IRQ/stack/safety audit and separate physical printer acceptance remain outstanding.
 
 ## Build and verification
 
-The canonical [GitHub Actions firmware checks](https://github.com/Nibbels/Repetier-Firmware/actions/workflows/firmware-check.yml) currently use Arduino CLI 1.2.2, AVR Boards 1.8.6 and AVR-GCC 7.3.0. All four variants are built with the verified recovery-link layout. The Arduino sketch remains available, and [the native and CMake build instructions](docs/native-avr.md) describe the checked alternative using the same recovery verifier. An ordinary Arduino IDE link without the recovery script is not a supported qualification build.
+The canonical [GitHub Actions firmware checks](https://github.com/Nibbels/Repetier-Firmware/actions/workflows/firmware-check.yml) use Arduino CLI 1.2.2, AVR Boards 1.8.6 and AVR-GCC 7.3.0. All four variants use the verified recovery-link layout. The [native AVR and CMake instructions](docs/native-avr.md) describe the alternative build using the same recovery verifier; [native CI](.github/workflows/task0039-native.yml) also checks the exact canonical/native image pair. An ordinary Arduino IDE link without the recovery script is not a supported qualification build.
 
-CI archives contain technical evidence (ELF, HEX, map, disassembly, resource and replay results), not released firmware packages. Artifacts expire after seven days. The source revision and exact image hashes are recorded in the corresponding task documentation. Successful CI is necessary but not sufficient for release.
+CI archives contain technical evidence (ELF, HEX, map, disassembly, resource and replay results), not released firmware packages. Standard firmware artifacts expire after seven days; selected evidence is preserved in [archive/ci-evidence](https://github.com/Nibbels/Repetier-Firmware/tree/archive/ci-evidence). Exact source and image identities, assumptions and remaining gates are documented in the task records. Successful CI is necessary but not sufficient for release.
 
 ## Documentation and history
 
