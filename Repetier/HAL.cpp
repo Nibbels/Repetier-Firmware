@@ -307,7 +307,7 @@ inline void pingWatchdog() {
     // External reset is intended to precede the 1s nominal internal WDT;
     // actual oscillator, board routing and reset/power bias are unqualified.
     if (watchdogActive && watchdogProgressLive())
-        WRITE(WATCHDOG_PIN, READ(WATCHDOG_PIN) ? 0 : 1);
+        Gpio::Pin<WATCHDOG_PIN>::write(Gpio::Pin<WATCHDOG_PIN>::read() ? 0 : 1);
 }
 } // namespace
 
@@ -461,23 +461,23 @@ namespace {
 __attribute__((noinline, noclone)) void cutMachineOutputsForReset() {
     TIMSK1 = 0; // coordinated/guarded XYZ movement
     TIMSK0 = 0; // Advance, software PWM and clock
-    WRITE(X_STEP_PIN, LOW);
-    WRITE(Y_STEP_PIN, LOW);
-    WRITE(Z_STEP_PIN, LOW);
-    WRITE(EXT0_STEP_PIN, LOW);
+    Gpio::Pin<X_STEP_PIN>::low();
+    Gpio::Pin<Y_STEP_PIN>::low();
+    Gpio::Pin<Z_STEP_PIN>::low();
+    Gpio::Pin<EXT0_STEP_PIN>::low();
 #if NUM_EXTRUDER > 1
-    WRITE(EXT1_STEP_PIN, LOW);
+    Gpio::Pin<EXT1_STEP_PIN>::low();
 #endif
-    WRITE(X_ENABLE_PIN, !X_ENABLE_ON);
-    WRITE(Y_ENABLE_PIN, !Y_ENABLE_ON);
-    WRITE(Z_ENABLE_PIN, !Z_ENABLE_ON);
+    Gpio::Pin<X_ENABLE_PIN>::write(!X_ENABLE_ON);
+    Gpio::Pin<Y_ENABLE_PIN>::write(!Y_ENABLE_ON);
+    Gpio::Pin<Z_ENABLE_PIN>::write(!Z_ENABLE_ON);
     ExtruderEnablePins::write(0, false);
 #if NUM_EXTRUDER > 1
     ExtruderEnablePins::write(1, false);
 #endif
-    WRITE(X24_PIN, LOW);
+    Gpio::Pin<X24_PIN>::low();
 #if FAN_BOARD_PIN >= 0
-    WRITE(FAN_BOARD_PIN, LOW);
+    Gpio::Pin<FAN_BOARD_PIN>::low();
 #endif
     AccessoryOutputs::cutForReset();
     // PWM service has stopped. Commit full cooling to the assigned pins now.
@@ -654,8 +654,8 @@ void HAL::startWatchdog() {
     // No stale target or duty is restored on any boot.
     heaterResetCookie=0;
     InterruptProtectedBlock lock;
-    WRITE(WATCHDOG_PIN,LOW);
-    SET_OUTPUT(WATCHDOG_PIN);
+    Gpio::Pin<WATCHDOG_PIN>::low();
+    Gpio::Pin<WATCHDOG_PIN>::setOutput();
     beginWatchdogProgress();
     watchdogStarted=true;
     watchdogActive=true;
@@ -674,8 +674,8 @@ void HAL::stopWatchdog() {
     }
     watchdogActive = false;
                               // external watchdog
-    WRITE(WATCHDOG_PIN, LOW); // Nibbels: In case you stop the watchdog it has to be set floating. thatwhy disable internal pullup as this will make the state like OUTPUT-high. This is not really needed as this function does not do anything when starting the arduino. rightnow at start it sets a pin to input which is already input.
-    SET_INPUT(WATCHDOG_PIN);
+    Gpio::Pin<WATCHDOG_PIN>::low(); // Nibbels: In case you stop the watchdog it has to be set floating. thatwhy disable internal pullup as this will make the state like OUTPUT-high. This is not really needed as this function does not do anything when starting the arduino. rightnow at start it sets a pin to input which is already input.
+    Gpio::Pin<WATCHDOG_PIN>::setInput();
 } // stopWatchdog
 
 // ================== Interrupt handling ======================
@@ -902,12 +902,12 @@ inline __attribute__((always_inline)) void cutExpiredHeaterLease() {
     heaterLeaseFailed=true;
     heaterGrantProgress=0;
 #if X4_PIN > -1
-    WRITE(X4_PIN, LOW);
+    Gpio::Pin<X4_PIN>::low();
 #endif
 #if defined(X8_PIN) && X8_PIN > -1 && NUM_EXTRUDER > 1
-    WRITE(X8_PIN, LOW);
+    Gpio::Pin<X8_PIN>::low();
 #endif
-    WRITE(X10_PIN, LOW);
+    Gpio::Pin<X10_PIN>::low();
     requestedDuty[0]=0;
     requestedDuty[1]=0;
 #if NUM_EXTRUDER > 1
@@ -1004,11 +1004,11 @@ static void tryThermalWatchdogFeed(bool heatDemand,bool regularPass) {
         // Retain diagnostics only while the real completed thermal pass
         // demonstrates all software heater outputs off. Read GPIO, not
         // current: a failed-closed MOSFET/triac is outside this proof.
-        if(!regularPass || anyPower || TIMSK3 || READ(X4_PIN)
+        if(!regularPass || anyPower || TIMSK3 || Gpio::Pin<X4_PIN>::read()
 #if NUM_EXTRUDER > 1
-            || READ(X8_PIN)
+            || Gpio::Pin<X8_PIN>::read()
 #endif
-            || READ(X10_PIN))return;
+            || Gpio::Pin<X10_PIN>::read())return;
     }
     // Do not resurrect a missed hardware progress deadline, even if a
     // delayed foreground pass now looks healthy. Both watchdogs must expire.
@@ -1057,12 +1057,12 @@ static void revokeHeaterLocked(uint8_t channel) {
     requestedDuty[channel] = 0;
     switch (channel) {
 #if X4_PIN > -1
-        case 0: WRITE(X4_PIN, LOW); break;
+        case 0: Gpio::Pin<X4_PIN>::low(); break;
 #endif
 #if defined(X8_PIN) && X8_PIN > -1 && NUM_EXTRUDER > 1
-        case 1: WRITE(X8_PIN, LOW); break;
+        case 1: Gpio::Pin<X8_PIN>::low(); break;
 #endif
-        case NUM_EXTRUDER: WRITE(X10_PIN, LOW); break;
+        case NUM_EXTRUDER: Gpio::Pin<X10_PIN>::low(); break;
     }
 }
 
@@ -1183,16 +1183,16 @@ ISR(PWM_TIMER_VECTOR) {
         if (checkHeaterLeases()) {
 #if X4_PIN > -1
         if ((pwm_pos_set[0] = (requestedDuty[0] & heaterPwmMask)) > 0)
-            WRITE(X4_PIN, HIGH);
+            Gpio::Pin<X4_PIN>::high();
 #endif // EXT0_HEATER_PIN>-1
 
 #if defined(X8_PIN) && X8_PIN > -1 && NUM_EXTRUDER > 1
         if ((pwm_pos_set[1] = (requestedDuty[1] & heaterPwmMask)) > 0)
-            WRITE(X8_PIN, HIGH);
+            Gpio::Pin<X8_PIN>::high();
 #endif // defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN>-1 && NUM_EXTRUDER>1
 
         if ((pwm_pos_set[NUM_EXTRUDER] = (requestedDuty[NUM_EXTRUDER] & heaterPwmMask)) > 0)
-            WRITE(X10_PIN, HIGH);
+            Gpio::Pin<X10_PIN>::high();
         } else {
             // The ordinary count-zero falling-edge tests below drive all
             // heaters LOW. Do not copy stale positive duty into this frame.
@@ -1208,28 +1208,28 @@ ISR(PWM_TIMER_VECTOR) {
         HotendCoolers::beginPwmFrame();
 #if FAN_BOARD_PIN > -1
         if ((pwm_pos_set[NUM_EXTRUDER + 1] = (requestedDuty[NUM_EXTRUDER + 1] & coolerPwmMask)) > 0)
-            WRITE(FAN_BOARD_PIN, 1);
+            Gpio::Pin<FAN_BOARD_PIN>::high();
 #endif // FAN_BOARD_PIN>-1
     }
 
 #if X4_PIN > -1
     if (pwm_pos_set[0] == pwm_count_heater && pwm_pos_set[0] != heaterPwmMask)
-        WRITE(X4_PIN, LOW);
+        Gpio::Pin<X4_PIN>::low();
 #endif // #if X4_PIN>-1
 
 #if defined(X8_PIN) && X8_PIN > -1 && NUM_EXTRUDER > 1
     if (pwm_pos_set[1] == pwm_count_heater && pwm_pos_set[1] != heaterPwmMask)
-        WRITE(X8_PIN, LOW);
+        Gpio::Pin<X8_PIN>::low();
 #endif // defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN>-1 && NUM_EXTRUDER>1
 
     HotendCoolers::applyOffEdges(pwm_count_cooler);
 
     if (pwm_pos_set[NUM_EXTRUDER] == pwm_count_heater && pwm_pos_set[NUM_EXTRUDER] != heaterPwmMask)
-        WRITE(X10_PIN, LOW);
+        Gpio::Pin<X10_PIN>::low();
 
 #if FAN_BOARD_PIN > -1
     if (pwm_pos_set[NUM_EXTRUDER + 1] == pwm_count_cooler && pwm_pos_set[NUM_EXTRUDER + 1] != coolerPwmMask)
-        WRITE(FAN_BOARD_PIN, 0);
+        Gpio::Pin<FAN_BOARD_PIN>::low();
 #endif // #if FAN_BOARD_PIN>-1
 
     // run the heater PWM speed like we were used to:
@@ -1242,21 +1242,21 @@ ISR(PWM_TIMER_VECTOR) {
     */
     const uint8_t fanDuty = requestedDuty[partFanChannel];
     if (!fanDuty) {
-        WRITE(X24_PIN, LOW); // stop wins even during a start pulse
+        Gpio::Pin<X24_PIN>::low(); // stop wins even during a start pulse
     } else if (fanKickstart) {
         // At the last start tick, prepare the OFF portion of the first
         // ordinary PWM period (PDM starts with an empty accumulator).
         if (--fanKickstart == 0) fanPhase = fanDivisor ? fanDuty : 0;
-        WRITE(X24_PIN, HIGH);
+        Gpio::Pin<X24_PIN>::high();
     } else if (fanDuty == 255) {
-        WRITE(X24_PIN, HIGH);
+        Gpio::Pin<X24_PIN>::high();
     } else if (!fanDivisor) {
         const uint8_t previous = fanPhase;
         fanPhase = uint8_t(previous + fanDuty);
-        WRITE(X24_PIN, fanPhase < previous);
+        Gpio::Pin<X24_PIN>::write(fanPhase < previous);
     } else if (!fanDividerTicks) {
         fanDividerTicks = fanDivisor - 1;
-        WRITE(X24_PIN, fanPhase++ < fanDuty);
+        Gpio::Pin<X24_PIN>::write(fanPhase++ < fanDuty);
     } else {
         --fanDividerTicks;
     }

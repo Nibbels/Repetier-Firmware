@@ -36,8 +36,14 @@ enum { X_SCS_PIN=1, Y_SCS_PIN, Z_SCS_PIN, O0_SCS_PIN, O1_SCS_PIN,
 #define MOTOR_CURRENT_MIN EXTRUDER_CURRENT_PAUSED
 #define LOW 0
 #define HIGH 1
-#define WRITE(pin,value) actual.push_back({0, pin, !!(value)})
-#define SET_OUTPUT(pin) actual.push_back({1, pin, 0})
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { actual.push_back({0, Number, value}); }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static void setOutput() { actual.push_back({1, Number, 0}); }
+};
+}
 #define PSTR(x) x
 struct HAL { static void delayMicroseconds(int us) { actual.push_back({2, us, 0}); } };
 struct InterruptProtectedBlock {
