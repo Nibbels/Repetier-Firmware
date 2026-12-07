@@ -215,7 +215,10 @@ void bounds() {
             }
 }
 
+#include "task0043-prime-stage-geometry.inc"
+
 int main() {
+    stageGeometryWitness();
     bounds();
     const float lengths[] = {170, 180, 230, 245, 72.25f};
     const float offsets[] = {33.6f, 33.9f, 0, 0, 11.25f};

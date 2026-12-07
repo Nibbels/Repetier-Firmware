@@ -52,7 +52,8 @@ def main():
             subprocess.run([
                 os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
                 "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",
-                "-fno-sanitize-recover=all", "-I", str(build), f"-DNUM_EXTRUDER={tools}",
+                "-fno-sanitize-recover=all", "-I", str(build),
+                "-I", str(tests.parent / "Repetier"), f"-DNUM_EXTRUDER={tools}",
                 str(tests / "task0043-prime-schedule.cpp"), "-o", str(exe),
             ], check=True)
             subprocess.run([str(exe)], check=True, timeout=30)
