@@ -227,7 +227,7 @@ typedef struct UIMenuData
     // 2 = submenu
     // 3 = modification menu
     unsigned char menuType;
-    int id; // Type of modification
+    int id; // Modification action; submenu: 0 or PID heater index + 1.
     uint8_t numEntries;
 
     // Info/action pages store Flash text pointers; submenus store entry pointers.
@@ -381,6 +381,7 @@ private:
     void changeMotionSetting(int action, int8_t increment);
     void changeExtruderSetting(int action, int8_t increment);
     void changePressureSetting(int action, int8_t increment);
+    uint8_t pidMenuHeater() const; // NUM_TEMPERATURE_LOOPS if no valid heater context
     void changeHeaterSetting(int action, int8_t increment);
     void navigateMenuItems(UIMenuEntry** entries, uint8_t count, int8_t next);
 

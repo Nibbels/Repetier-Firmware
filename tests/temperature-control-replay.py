@@ -18,6 +18,7 @@ from tempfile import TemporaryDirectory
 
 sys.dont_write_bytecode = True  # Evidence capture requires a pristine source tree.
 from fixtures.lcd_reset import reset_source
+from fixtures.pid_menu_context import fixture_records, resolver_source
 
 FW = Path(__file__).resolve().parents[1] / "Repetier"
 
@@ -583,8 +584,11 @@ int main(int argc, char** argv) {
         publishAdc();
         injection=Injection::MenuCycles;
         stride=1000;
-        pidPanel.menuLevel=5;
-        pidPanel.menuPos[3]=0; // Configuration > Temperatures > Extruder 0
+        pidPanel.menuLevel=2+mode;
+        for(auto& page:pidPanel.menu)page=&fixtureUnrelatedMenu;
+        for(auto& position:pidPanel.menuPos)position=255;
+        pidPanel.menu[1]=fixturePidMenu(0);
+        pidPanel.menu[pidPanel.menuLevel]=&fixturePidActionMenu;
         pidPanel.confirmation_=1;
         pidPanel.finishAction(UI_ACTION_CHOOSE_PID_ROBUST);
         assert(pidPanel.menuLevel==0 && pidPanel.menuPos[0]==3);
@@ -1552,11 +1556,13 @@ def main():
             ("UI_TEXT_PID","UI_TEXT_AUTODETECT_PID_DONE","UI_TEXT_HEATING_UP","UI_TEXT_COOLING_DOWN",
              "UI_TEXT_HEATING_BED","UI_TEXT_HEATING_EXTRUDER"))
             + "\nstatic const char* pidNotSavedText=" + re.search(r'FSTRINGVALUE\(Com::tAPIDFinished,\s*("[^"]*")\)',communication)[1] + ";\n",
+        "pid-menu-records.inc": fixture_records(FW),
         "pid-menu.inc": "\n".join(re.search(r"^constexpr int " + n + r" = \d+;", ui_header, re.M)[0] for n in
             ("UI_ACTION_CHOOSE_PID_ROBUST","UI_ACTION_CHOOSE_PID_DYNAMIC"))
             + "\n" + section(ui,"void UIDisplay::closeMaintenance()","\nvoid UIDisplay::leaveMaintenanceForHost()")
             + section(ui,"void UIDisplay::exitmenu()","} // unlock") + "}\n"
             + section(formatting,"void UIDisplay::setStatusP(","} // setStatusP") + "}\n"
+            + resolver_source(FW)
             + "void UIDisplay::finishAction(int action){switch(action){\n"
             + section(settings,"    case UI_ACTION_CHOOSE_PID_ROBUST:","\n    }\n} // finishAction")
             + "\n default:assert(false);}}\n",

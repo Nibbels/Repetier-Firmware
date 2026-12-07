@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import subprocess
 from tempfile import TemporaryDirectory
+from fixtures.pid_menu_context import resolver_source
 
 
 def section(source, first, last):
@@ -35,7 +36,7 @@ def main():
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
     macros += "\n" + "\n".join(re.findall(r"^constexpr int (?:UI_ACTION_\w+|UI_MENU_TYPE_\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;", header, re.M))
-    macros += "\n#include \"DisplayModes.h\"\n#include \"PartFanControl.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n"
+    macros += "\n#include \"DisplayModes.h\"\n#include \"PartFanControl.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER + 1)\n"
     macros += "\n" + section(read("Extruder.h"), "class ToolOffsets {", "class Extruder;")
     geometry = section(header, "#define UI_ROWS 4", "//mtype usw.")
     # Both character ROMs (only the cursor glyphs are relevant).
@@ -85,6 +86,7 @@ def main():
         + parser + "\n        default: assert(visibilityRendering); if (col < UI_COLS) printCols[col++]=\'?\'; break;\n    }\n}\n"
         + section(ui, "void UIDisplay::printRow(", "void UIDisplay::ui_init_keys(")
         + section(ui, "bool UIMenuEntry::showEntry()", "} // showEntry") + "}\n"
+        + resolver_source(fw)
         + ok
         + section(ui, "void UIDisplay::showMessage(", "void UIDisplay::scheduleMessageReturn(")
         + section(ui, "void UIDisplay::exitmenu()", "} // unlock") + "}\n"
@@ -489,6 +491,7 @@ public:
         if(action==UI_ACTION_RF_SCAN_HEAT_BED)mainSwitchCase(action);
     }
     void finishAction(int action) { finished=action; }
+    uint8_t pidMenuHeater() const;
     void pushMenu(void*);
     void menuEsc(); void okAction(); void acknowledgeRecoveryDialog(); void exitmenu();
     bool normalCharacters_=true;
@@ -1064,6 +1067,48 @@ static void rowBoundaries() {
         }
     }
 }
+// Exercise the real PID links under reordered entries and different parent depths.
+static void pidMenuContext() {
+    UIMenu* expected[] = {&ui_menu_pid_ext0,
+#if NUM_EXTRUDER > 1
+                          &ui_menu_pid_ext1,
+#endif
+                          &ui_menu_pid_bed};
+    const UIMenuEntry* links[] = {&ui_menu_pid_ext0_cond,
+#if NUM_EXTRUDER > 1
+                                &ui_menu_pid_ext1_cond,
+#endif
+                                &ui_menu_pid_bed_cond};
+    const UIMenuEntry* reversed[NUM_TEMPERATURE_LOOPS];
+    for (unsigned heater=0;heater<NUM_TEMPERATURE_LOOPS;++heater) {
+        assert(menuEntry(&ui_menu_pid,heater)==links[heater]);
+        assert(reinterpret_cast<UIMenu*>(links[heater]->action)==expected[heater]);
+        assert(expected[heater]->entries==ui_menu_pid_choose_entries);
+        reversed[NUM_TEMPERATURE_LOOPS-1-heater]=links[heater];
+    }
+    UIMenu reordered = {2,0,NUM_TEMPERATURE_LOOPS,reversed};
+    UIMenu* prefixes[]={&ui_menu_main,&ui_menu_configuration,&ui_menu_general};
+    for (unsigned heater=0;heater<NUM_TEMPERATURE_LOOPS;++heater)
+        for (unsigned prefix=0;prefix<3;++prefix)
+            for (unsigned method=0;method<2;++method) {
+                UIDisplay panel;
+                for (unsigned i=0;i<prefix;++i) panel.pushMenu((void*)prefixes[i]);
+                panel.pushMenu((void*)&reordered);
+                panel.menuPos[panel.menuLevel]=NUM_TEMPERATURE_LOOPS-1-heater;
+                panel.okAction();
+                assert(panel.menu[panel.menuLevel]==expected[heater] && panel.pidMenuHeater()==heater);
+                panel.menuPos[panel.menuLevel]=method;
+                panel.okAction();
+                assert(panel.menu[panel.menuLevel]==(method?&ui_menu_pid_choose_dynamic_ack:&ui_menu_pid_choose_robust_ack));
+                assert(panel.pidMenuHeater()==heater);
+                panel.menuEsc();
+                assert(panel.pidMenuHeater()==heater);
+                panel.menuEsc();
+                assert(panel.pidMenuHeater()==NUM_TEMPERATURE_LOOPS);
+                panel.exitmenu();
+                assert(panel.pidMenuHeater()==NUM_TEMPERATURE_LOOPS);
+            }
+}
 // Plain rows must not be interpreted as executable/filterable UIMenuEntry data.
 // Exercise both macro layouts, action indentation, PID row alignment and OK.
 static void compactPages() {
@@ -1266,7 +1311,7 @@ static void displayServiceOrder() {
         assert(panel.lcd[row]==expected);
     }
 }
-int main() { temperatureKeys(); meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); compactPages(); recoveryDialog(); physicalConfirmation(); partialPageChanges(); displayServiceOrder(); }
+int main() { temperatureKeys(); meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); pidMenuContext(); compactPages(); recoveryDialog(); physicalConfirmation(); partialPageChanges(); displayServiceOrder(); }
 '''
 
 
