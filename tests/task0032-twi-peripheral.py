@@ -7,7 +7,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools/task0032'))
 from dms_foreground import DmsForeground
-from twi_peripheral import WarmTwi, SingleShotAds, TWBR, TWSR, TWDR, TWCR
+from twi_peripheral import WarmTwi, SingleShotAds, PageEeprom, TWBR, TWSR, TWDR, TWCR
 
 
 def rejects(message, action):
@@ -228,7 +228,126 @@ def boundaries_and_partition():
     rejects('in-flight TWI control change', lambda:m.write(TWCR, 0x04, at+1))
 
 
+def eeprom_write(m, at, data, expected=0x18):
+    at = start(m, at, address=0xa0, expected=expected)
+    assert expected == 0x18 or not data
+    for byte in data:
+        m.write(TWDR, byte, at)
+        m.write(TWCR, 0x84, at+1)
+        at = status(m, at+1+1440, 0x28)
+    m.write(TWCR, 0x94, at)
+    m.advance(at+160)
+    assert m.control == 4 and m.phase == 'idle'
+    return at+162
+
+
+def eeprom_read(m, at, length):
+    at = start(m, at, address=0xa1, expected=0x40)
+    values = []
+    for index in range(length):
+        last = index+1 == length
+        m.write(TWCR, 0x84 if last else 0xc4, at)
+        at = status(m, at+1440, 0x58 if last else 0x50)
+        values.append(m.read(TWDR, at, at+1))
+        at += 2
+    m.write(TWCR, 0x94, at)
+    m.advance(at+160)
+    assert m.control == 4 and m.phase == 'idle'
+    return at+162, bytes(values)
+
+
+def eeprom_header_write_and_poll():
+    initial = bytes((i*17+3) & 255 for i in range(PageEeprom.size))
+    address = 0x4000
+    payload = bytes(range(18))  # Format-10 header length, not a CRC oracle.
+    m = WarmTwi(eeprom=PageEeprom(initial), sensor=SingleShotAds(ready_cycle=2000000))
+    at = eeprom_write(m, 10, [address >> 8, address & 255, *payload])
+    program, = m.eeprom.programs
+    assert program['stopCycle'] == at-2
+    assert program['readyCycle']-program['stopCycle'] == 80000
+    assert m.eeprom.pending is program and bytes(m.eeprom.memory) == initial
+    at = eeprom_write(m, at, [], expected=0x20)
+    assert m.eeprom.pending is program and not m.transactions[-1]['addressAccepted']
+    at, ads = read_frame(m, at)
+    assert ads == [0x7f,0xff,0x9c] and bytes(m.eeprom.memory) == initial
+    at = eeprom_write(m, at, [], expected=0x20)
+    assert bytes(m.eeprom.memory) == initial
+    m.advance(program['readyCycle']-1)
+    assert bytes(m.eeprom.memory) == initial
+    m.advance(program['readyCycle'])
+    expected = initial[:address]+payload+initial[address+len(payload):]
+    assert bytes(m.eeprom.memory) == expected
+    assert m.eeprom.pending is None and program['committedCycle'] == program['readyCycle']
+    at = eeprom_write(m, program['readyCycle']+2, [])
+    assert m.eeprom.pointer is None and len(m.eeprom.programs) == 1
+    at = eeprom_write(m, at, [address >> 8, address & 255])
+    at, actual = eeprom_read(m, at, len(payload))
+    assert actual == payload and bytes(m.eeprom.memory) == expected
+    assert [b['address'] for b in m.transactions[-1]['received']] == list(range(address,address+18))
+    assert len(m.eeprom.programs) == 1 and m.report(at)['eeprom']['pending'] is None
+
+
+def eeprom_boundaries_and_negative_controls():
+    initial = bytes((i*13+1) & 255 for i in range(PageEeprom.size))
+    for address,length in ((0,1),(63,1),(0x7fc0,64),(0x7fff,1)):
+        m = WarmTwi(eeprom=PageEeprom(initial,write_cycles=1600))
+        data = bytes((i+7)&255 for i in range(length))
+        at = eeprom_write(m,10,[address >> 8,address & 255,*data])
+        ready = m.eeprom.pending['readyCycle']
+        at = eeprom_write(m,ready+2,[])
+        at = eeprom_write(m,at,[address >> 8,address & 255])
+        at,actual = eeprom_read(m,at,length)
+        assert actual == data
+        assert bytes(m.eeprom.memory) == initial[:address]+data+initial[address+length:]
+    m = WarmTwi(eeprom=PageEeprom(initial))
+    at = eeprom_write(m,10,[0x7f,0xfe])
+    at,actual = eeprom_read(m,at,4)
+    assert actual == initial[-2:]+initial[:2]
+    m = WarmTwi(eeprom=PageEeprom(initial,write_protected=True))
+    at = eeprom_write(m,10,[0x40,0,0x55])
+    assert m.eeprom.pending is None and bytes(m.eeprom.memory) == initial
+    at = eeprom_write(m,at,[])
+    at = eeprom_write(m,at,[0x40,0])
+    at,actual = eeprom_read(m,at,1)
+    assert actual != b'\x55' and actual == initial[0x4000:0x4001]
+    rejects('EEPROM page crossing',lambda:eeprom_write(WarmTwi(eeprom=PageEeprom(initial)),10,[0,63,1,2]))
+    rejects('EEPROM pointer outside capacity',lambda:eeprom_write(WarmTwi(eeprom=PageEeprom(initial)),10,[0x80,0]))
+    rejects('EEPROM read without ready explicit pointer',lambda:eeprom_read(WarmTwi(eeprom=PageEeprom(initial)),10,1))
+    # No optional EEPROM means the old strict address gate stays intact.
+    rejects('unsupported TWI address',lambda:eeprom_write(WarmTwi(),10,[]))
+    # A readiness transition anywhere during the address byte is not
+    # silently assigned an ACK/NACK, including the final clock boundary.
+    for delta in (1, 160, 1280, 1360, 1440):
+        m = WarmTwi(eeprom=PageEeprom(initial))
+        at = eeprom_write(m,10,[0,0,1])
+        ready = m.eeprom.pending['readyCycle']
+        # START plus the status helper's 4 clocks and TWCR write add 165.
+        rejects('EEPROM readiness overlaps address',lambda:eeprom_write(m,ready-165-delta,[]))
+    # Cancellation before any page data can arrive has no program effect.
+    # Once data could be accepted, the fixture must not invent a rollback.
+    for data_bytes in (0, 2, 3):
+        m = WarmTwi(eeprom=PageEeprom(initial))
+        at = start(m,10,address=0xa0,expected=0x18)
+        for byte in (0,0,0x55)[:data_bytes]:
+            m.write(TWDR,byte,at);m.write(TWCR,0x84,at+1)
+            at = status(m,at+1+1440,0x28)
+        m.write(TWDR,0x55,at);m.write(TWCR,0x84,at+1)
+        if data_bytes >= 2:
+            rejects('EEPROM cancellation after page data',lambda:m.write(TWCR,0,at+2))
+        else:
+            m.write(TWCR,0,at+2);m.write(TWCR,4,at+3)
+            m.advance(at+100000)
+            assert not m.eeprom.programs and bytes(m.eeprom.memory)==initial
+    # No success after an unacknowledged final read byte.
+    m = WarmTwi(eeprom=PageEeprom(initial))
+    at = eeprom_write(m,10,[0,0])
+    at = start(m,at,address=0xa1,expected=0x40)
+    m.write(TWCR,0xc4,at)
+    at = status(m,at+1440,0x50)
+    rejects('EEPROM read STOP without final NACK',lambda:m.write(TWCR,0x94,at))
+
+
 if __name__ == '__main__':
-    for test in (ordinary_and_held, status_frame_race, data_discard_requires_status_read, status_bit_boundaries, faults_and_cancellation, boundaries_and_partition):
+    for test in (ordinary_and_held, status_frame_race, data_discard_requires_status_read, status_bit_boundaries, faults_and_cancellation, boundaries_and_partition, eeprom_header_write_and_poll, eeprom_boundaries_and_negative_controls):
         test()
-    print('PASS: TWI W1C/held bytes, status chronology, separate result provenance, STOP, injected faults, cancellation and strict event guards; no hardware timing proof')
+    print('PASS: TWI W1C/held bytes, status chronology, separate result provenance, STOP, injected faults, cancellation and strict event guards; optional EEPROM page programming, busy ACK polling and readback; no hardware timing proof')

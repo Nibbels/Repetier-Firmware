@@ -93,6 +93,9 @@ class DmsForeground:
         self.gauge_clock_return,=(pc+size for pc,(size,op,args,_) in img.code.items()
             if start<=pc<start+img.sizes[owner] and op=='call' and int(args[0],0)==img.symbols['millis'])
         self.frames=[];self.publications=[];self.faults=[];self.resets=[]
+        self.external_frames=[]
+        self.external_services=[]
+        self.external_resets=[]
         self.delayed_progress=[]
         self.latest=[];self.digit_calls=[];self.feature_calls=[]
         self.window_stores=[]
@@ -202,10 +205,33 @@ class DmsForeground:
     def queue_state(self):
         return dict(active=self.c.get(self.queue,2),count=self.c.mem[self.queue+4])
 
-    def current(self, kind):
+    def current(self, kind, *, optional=False):
         rows=[row for row in self.fg.active if self.kinds.get(row['function'])==kind]
+        if optional and not rows:return None
         assert len(rows)==1,(kind,rows)
         return rows[0]['dms']
+
+    def external_owner(self, owner):
+        # The synchronous EEPROM object is on the actual foreground stack.
+        # Neither an arbitrary SRAM owner nor an ADS owner can enter this path.
+        assert self.twi.eeprom is not None
+        assert self.c.sp < owner and owner+11 <= self.fg.main_sp
+        assert self.c.mem[owner+7] in self.twi.eeprom.addresses
+        return owner
+
+    def frame_hardware(self, frame):
+        hardware=self.twi.transactions[frame['id']-1]
+        assert hardware['id']==frame['id']
+        assert hardware['addressByte'] in (0x92,0x93)
+        return hardware
+
+    def complete_gauge_frame(self, data, now):
+        frame=self.frames[-1];hardware=self.frame_hardware(frame)
+        assert 'completion' not in frame and data['after']['state'] in (0,4)
+        if data['after']['state']==4:assert hardware['stopComplete']<now
+        else:assert 'stopComplete' in hardware or 'cancelledCycle' in hardware
+        frame['completion']=dict(cycle=now,serviceNowMs=data['nowMs'],state=data['after']['state'],
+            transfer=data['after'],externalFinish=data['externalFinish'])
 
     def enter(self, row):
         kind=self.kinds.get(row['function'])
@@ -219,10 +245,28 @@ class DmsForeground:
         if kind=='gauge':
             data['before']=self.gauge_state()
         elif kind=='transfer':
-            assert self.registers(24,2)==self.gauge
+            owner=self.registers(24,2)
+            active=c.symget('TwiTransfer::active_',2)
+            if owner!=self.gauge:
+                self.external_owner(owner)
+                assert active==owner
+                frame=self.external_frames[-1]
+                assert frame['owner']==owner and frame['id']==self.twi.transactions[-1]['id']
+                data.update(externalOwner=owner,frameId=frame['id'],nowMs=self.registers(20))
+                return
+            gauge=self.current('gauge',optional=self.twi.eeprom is not None)
+            assert gauge is not None or active==self.gauge
             data.update(nowMs=self.registers(20),before=self.transfer_state(),
-                        hardwareReadBegin=len(self.twi.reads),hardwareWriteBegin=len(self.twi.writes))
-            assert data['nowMs']==self.current('gauge')['nowMs']
+                        hardwareReadBegin=len(self.twi.reads),hardwareWriteBegin=len(self.twi.writes),
+                        externalFinish=gauge is None)
+            if gauge is not None:assert data['nowMs']==gauge['nowMs']
+            if active!=self.gauge:
+                # finishActive already completed this ADS transfer. The
+                # later gauge call must observe its immutable completion.
+                assert self.twi.eeprom is not None and gauge is not None
+                assert self.frames and 'completion' in self.frames[-1]
+                assert self.frames[-1]['completion']['externalFinish']
+                data['alreadyCompleted']=True
         elif kind=='latest':
             ptr=self.registers(20,2)
             assert 0x200<=ptr and ptr+12<=0x2200
@@ -239,8 +283,26 @@ class DmsForeground:
         d=row['dms'];kind=d['kind'];now=row['end']
         d['callerRestored']=True
         if kind=='transfer':
+            if 'externalOwner' in d:
+                owner=d['externalOwner']
+                active=self.c.symget('TwiTransfer::active_',2)
+                assert active in (0,owner)
+                frame=self.external_frames[-1]
+                assert frame['id']==d['frameId']
+                hardware=self.twi.transactions[frame['id']-1]
+                if not active:
+                    assert 'stopComplete' in hardware or 'cancelledCycle' in hardware
+                    assert 'completion' not in frame
+                    frame['completion']=now
+                self.external_services.append(dict(start=row['start'],end=now,**d))
+                return
             d.update(after=self.transfer_state(),hardwareReadEnd=len(self.twi.reads),
                      hardwareWriteEnd=len(self.twi.writes))
+            if d.get('alreadyCompleted'):
+                assert d['after']==d['before']
+                assert d['hardwareReadBegin']==d['hardwareReadEnd']
+                assert d['hardwareWriteBegin']==d['hardwareWriteEnd']
+                return
             reads=self.twi.reads[d['hardwareReadBegin']:d['hardwareReadEnd']]
             control,=[r['value'] for r in reads if r['register']=='0xbc']
             progress=(d['before']['state']==1 and control&0x80) or (d['before']['state']!=1 and not control&0x10)
@@ -253,20 +315,20 @@ class DmsForeground:
                     lastObservedEventMs=d['before']['lastEventAt'],control=control,
                     stateBefore=d['before']['state'],stateAfter=d['after']['state']))
             if not d['after']['active']:
-                frame=self.frames[-1];hardware=self.twi.transactions[frame['id']-1]
-                assert 'completion' not in frame and d['after']['state'] in (0,4)
-                if d['after']['state']==4:assert hardware['stopComplete']<now
-                else:assert 'stopComplete' in hardware or 'cancelledCycle' in hardware
-                frame['completion']=dict(cycle=now,serviceNowMs=d['nowMs'],state=d['after']['state'],
-                    transfer=d['after'])
+                self.complete_gauge_frame(d,now)
         elif kind=='gauge':
             d['after']=self.gauge_state()
             for frame in self.frames:
                 if 'completion' not in frame or 'gaugeReturn' in frame:continue
-                assert row['start']<frame['completion']['cycle']<now
+                completion=frame['completion']
+                if completion['externalFinish']:
+                    assert completion['cycle']<row['start']<now
+                    assert completion['serviceNowMs']<=d['nowMs']
+                else:
+                    assert row['start']<completion['cycle']<now
+                    assert d['nowMs']==completion['serviceNowMs']
                 frame['gaugeReturn']=dict(cycle=now,state=d['after'],queue=self.queue_state())
                 state=d['after'];when=d['nowMs']
-                assert when==frame['completion']['serviceNowMs']
                 if frame['completion']['state']==0:
                     assert state['availability']==2 and state['phase']==1
                     assert state['nextAt']==when+100 and not state['awaiting']
@@ -309,9 +371,18 @@ class DmsForeground:
     def store(self, addr, value):
         c=self.c;now=self.clock.now()
         if addr==0xbc and value==0xa4:
-            g=self.current('gauge');state=self.gauge_state();transfer=self.transfer_state()
+            owner=c.symget('TwiTransfer::active_',2)
             hardware=self.twi.transactions[-1]
-            assert hardware['startWrite']==now and transfer['active']==self.gauge
+            assert hardware['startWrite']==now
+            if owner!=self.gauge:
+                self.external_owner(owner)
+                assert c.mem[owner+10]==1 and c.mem[owner+8]<=66
+                assert all('completion' in f for f in self.external_frames)
+                self.external_frames.append(dict(id=hardware['id'],owner=owner,startWrite=now,
+                    addressByte=c.mem[owner+7],length=c.mem[owner+8]))
+                return
+            g=self.current('gauge');state=self.gauge_state();transfer=self.transfer_state()
+            assert transfer['active']==self.gauge
             assert transfer['lastEventAt']==g['nowMs'] and transfer['state']==1
             assert not state['sequence'] or state['phase']==3
             if not self.frames:
@@ -320,6 +391,18 @@ class DmsForeground:
                 serviceNowMs=g['nowMs'],sequenceAtStart=state['sequence'],historyAtStart=state['historySize'],
                 queueAtStart=self.queue_state()))
         elif addr==0xbc and value==0:
+            owner=c.symget('TwiTransfer::active_',2)
+            if owner!=self.gauge:
+                self.external_owner(owner)
+                frame=self.external_frames[-1]
+                hardware=self.twi.transactions[-1]
+                assert frame['owner']==owner and frame['id']==hardware['id']
+                assert hardware['cancelledCycle']==now
+                self.external_resets.append(dict(cycle=now,frameId=frame['id'],pc=hex(self.clock.instruction_pc)))
+                # Explicit cancel can occur outside service; a subsequent
+                # START still requires the preceding hardware cancellation.
+                if self.current('transfer',optional=True) is None:frame['completion']=now
+                return
             call=self.current('transfer');before=self.transfer_state()
             assert call['nowMs']-before['lastEventAt']>=3
             assert self.twi.transactions[-1]['cancelledCycle']==now
@@ -336,7 +419,7 @@ class DmsForeground:
             assert state['phase']==frame['phase']==5 and not state['awaiting']
             assert state['historyNext']==state['historySize']==state['sequence']==1
             assert self.transfer_state()['active']==0 and frame['completion']['state']==4
-            hardware=self.twi.transactions[frame['id']-1]
+            hardware=self.frame_hardware(frame)
             assert hardware['stopComplete']<frame['completion']['cycle']<now
             assert [b['resultId'] for b in hardware['received']]==[1,1,1]
             assert hardware['received'][2]['value']==0x1c
@@ -378,7 +461,7 @@ class DmsForeground:
             return result
         overlap=[]
         for frame in self.frames:
-            hardware=self.twi.transactions[frame['id']-1]
+            hardware=self.frame_hardware(frame)
             begin=frame['startWrite'];end=hardware.get('stopComplete',hardware.get('cancelledCycle'))
             assert end is not None and end<frame['gaugeReturn']['cycle']
             assert all(q['active'] and q['count'] for q in (frame['queueAtStart'],frame['gaugeReturn']['queue']))
@@ -409,7 +492,12 @@ class DmsForeground:
         else:
             assert len(self.publications)==len(self.digit_calls)==1 and not self.faults and not self.resets
             result,=[f for f in self.frames if f['phase']==5]
-            idle=self.frames[result['id']-2]
+            # Transaction ids are global to the bus, not positions in
+            # this ADS-only ledger. An EEPROM transfer may intervene.
+            idx=self.frames.index(result)
+            assert idx>0
+            idle=self.frames[idx-1]
+            assert idle['id']<result['id']
             assert idle['phase']==4 and idle['completion']['transfer']['bytes'][2]==0x1c
             assert idle['completion']['cycle']<result['startWrite']<self.publications[0]['cycle']
             trigger=self.frames[-1]
@@ -417,7 +505,17 @@ class DmsForeground:
             assert state['startedAt']==trigger['serviceNowMs']
             assert len(self.twi.sensor.conversions)==2 and self.twi.sensor.pending['id']==2
             assert self.twi.sensor.pending['acceptedCycle']>trigger['startWrite']>self.publications[0]['cycle']
-        return dict(frames=self.frames,publications=self.publications,faultStores=self.faults,
+        external={}
+        if self.twi.eeprom is not None:
+            all_ids=[f['id'] for f in self.frames]+[f['id'] for f in self.external_frames]
+            assert sorted(all_ids)==[t['id'] for t in self.twi.transactions]
+            for f in self.external_frames:
+                t=self.twi.transactions[f['id']-1]
+                assert t['id']==f['id'] and t.get('addressByte',f['addressByte'])==f['addressByte']
+                assert 'completion' in f
+            external=dict(externalFrames=self.external_frames,externalServices=self.external_services,
+                          externalResets=self.external_resets)
+        return dict(**external,frames=self.frames,publications=self.publications,faultStores=self.faults,
             timeoutResets=self.resets,hardwareProgressPrecedesElapsedTimeout=self.delayed_progress,
             latestCalls=self.latest,digitCalls=self.digit_calls,
             pressureFeatureCalls=self.feature_calls,stopWindowStores=self.window_stores,
