@@ -119,3 +119,41 @@ for fault in (dict(entry=False),dict(lds="1092"),dict(operand="0022"),
     else:
         raise AssertionError(("unproven CALL/table crossing accepted",fault))
 print("RF1000 recorded CALL/table boundary and five negative controls passed")
+
+# Two bounded switch tables sharing a dispatch owner and helper. The first
+# table must be revalidated after repairing the second table's boundary.
+# Only the first table is derived from the exact failed RF1000 image;
+# the second boundary is synthetic.
+def two_tables(*, target_later=None):
+    rows={r[0]:r for r in call_boundary()}
+    owner="dispatchScanWork(bool)"
+    end=TABLE+42
+    for r in fixture(21):
+        if r[4]!="__tablejump2__":
+            rows[r[0]]=r
+    rows[0x12994]=(0x12994,bytes.fromhex("0c948a58"),"jmp","0xb114 <__tablejump2__>",owner)
+    # 0x94ef is both a CALL-like word and the address of a real case.
+    rows[end-2]=(end-2,bytes.fromhex("ef948091"),"call","0x3b2300",owner)
+    rows[0x129de]=(0x129de,bytes.fromhex("0895"),"ret","",owner)
+    rows[end+2]=(end+2,bytes.fromhex("3f0a"),"sbc","",owner)
+    rows[end+4]=(end+4,bytes.fromhex("8823"),"and","r24, r24",owner)
+    entry=0x12970
+    rjmp=0xc000 | ((end-entry-2)//2)
+    rows[entry]=(entry,rjmp.to_bytes(2,"little"),"rjmp",f"0x{end:x}",owner)
+    if target_later is not None:
+        # First table targets either the real LDS or its false operand entry.
+        target=end+target_later
+        rows[0x11dde]=(0x11dde,(target//2).to_bytes(2,"little"),".word","",owner)
+    return sorted(rows.values())
+
+
+expected=[(0x11dde,0x11e08),(TABLE,TABLE+42)]
+assert tables(two_tables())==expected
+assert tables(two_tables(target_later=0))==expected
+try:
+    tables(two_tables(target_later=2))
+except AssertionError as error:
+    assert error.args and error.args[0]==("invalid final switch destination",hex(TABLE+44),"dispatchScanWork(bool)"),error
+else:
+    raise AssertionError("earlier table accepted a later reconstructed instruction's operand")
+print("Cross-table final instruction destinations: two positive controls and operand rejection passed")
