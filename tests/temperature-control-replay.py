@@ -184,16 +184,17 @@ struct Extruder {
     static void setHeatedBedTemperature(float);
 };
 static Extruder extruder[] = {
-    {{0, 13, 280}, 0},
+    {{0, 13, 280, 0, 0, 0, 0, 0, 0}, 0},
 #if NUM_EXTRUDER > 1
-    {{1, 13, 280}, 1},
+    {{1, 13, 280, 0, 0, 0, 0, 0, 0}, 1},
 #endif
 };
 Extruder* Extruder::current = &extruder[0];
 void Extruder::setTemperatureForExtruder(float target, uint8_t id) {
     extruder[id].tempControl.setTargetTemperature(target);
 }
-static TemperatureController bed{NUM_EXTRUDER, 13, TemperatureController::BedAbsoluteCeilingC};
+static TemperatureController bed{NUM_EXTRUDER, 13, TemperatureController::BedAbsoluteCeilingC,
+                                 0, 0, 0, 0, 0, 0};
 static TemperatureController& heatedBedController = bed;
 static TemperatureController* tempController[NUM_TEMPERATURE_LOOPS] = {
     &extruder[0].tempControl,
@@ -1715,6 +1716,8 @@ int main(int argc, char** argv) {
 
 
 def main():
+    # Keep factory initialization in the same canonical thermal replay gate.
+    subprocess.run([sys.executable, str(FW.parent / "tests/temperature-controller-initialization.py")], check=True)
     header = (FW / "Extruder.h").read_text()
     control = (FW / "TemperatureControl.cpp").read_text()
     conversion = (FW / "TemperatureSensors.cpp").read_text()

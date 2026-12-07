@@ -300,35 +300,35 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         return changePressureSetting(action, increment);
 
     case UI_ACTION_WOBBLE_FIX_PHASEXY: {
-        auto phase = Printer::wobbleCorrection.profile().phase;
-        phase = UiSettingIncrement::integer(phase, increment, 1, -100, 101);
-        if (phase == 101) {
-            phase = -99;
-        }
-        if (phase == -100) {
-            phase = 100;
-        }
+        const auto phase = WobbleCorrection::phaseAfterIncrement(
+            Printer::wobbleCorrection.profile().phase, increment);
         Printer::wobbleCorrection.setPhase(phase);
         EEPROM::storeWobblePhase(phase);
         break;
     }
     case UI_ACTION_WOBBLE_FIX_AMPX: {
         auto amplitude = Printer::wobbleCorrection.profile().xMicrometers;
-        amplitude = UiSettingIncrement::integer(amplitude, increment, 5, -995, 995);
+        amplitude = UiSettingIncrement::integer(amplitude, increment,
+            WobbleCorrection::amplitudeStepMicrometers,
+            WobbleCorrection::minimumAmplitudeMicrometers, WobbleCorrection::maximumAmplitudeMicrometers);
         Printer::wobbleCorrection.setXAmplitude(amplitude);
         EEPROM::storeWobbleAmplitude(0,amplitude);
         break;
     }
     case UI_ACTION_WOBBLE_FIX_AMPY1: {
         auto amplitude = Printer::wobbleCorrection.profile().yAtXMinMicrometers;
-        amplitude = UiSettingIncrement::integer(amplitude, increment, 5, -995, 995);
+        amplitude = UiSettingIncrement::integer(amplitude, increment,
+            WobbleCorrection::amplitudeStepMicrometers,
+            WobbleCorrection::minimumAmplitudeMicrometers, WobbleCorrection::maximumAmplitudeMicrometers);
         Printer::wobbleCorrection.setYMinAmplitude(amplitude);
         EEPROM::storeWobbleAmplitude(1,amplitude);
         break;
     }
     case UI_ACTION_WOBBLE_FIX_AMPY2: {
         auto amplitude = Printer::wobbleCorrection.profile().yAtXMaxMicrometers;
-        amplitude = UiSettingIncrement::integer(amplitude, increment, 5, -995, 995);
+        amplitude = UiSettingIncrement::integer(amplitude, increment,
+            WobbleCorrection::amplitudeStepMicrometers,
+            WobbleCorrection::minimumAmplitudeMicrometers, WobbleCorrection::maximumAmplitudeMicrometers);
         Printer::wobbleCorrection.setYMaxAmplitude(amplitude);
         EEPROM::storeWobbleAmplitude(2,amplitude);
         break;

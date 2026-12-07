@@ -732,8 +732,32 @@ int main(){
     rejected(PartFan,Field::F_RF_PART_FAN_SPEED,6,1);
     rejected(PartFan,Field::F_RF_PART_FAN_SPEED,8,1);
     rejected(System,Field::F_MAX_INACTIVE_TIME,0x80000000UL,4);
-    assert(validPreheat(100,true)); // a preference, not heater permission
-    assert(validPreheat(33,true) && validPreheat(45,true) && !validPreheat(32,true));
+    using PreheatHeater = PreheatProfiles::Heater;
+    assert(PreheatProfiles::validStoredTemperature(100,PreheatHeater::Bed)); // preference, not permission
+    assert(PreheatProfiles::validStoredTemperature(33,PreheatHeater::Bed)
+        && PreheatProfiles::validStoredTemperature(45,PreheatHeater::Bed)
+        && !PreheatProfiles::validStoredTemperature(32,PreheatHeater::Bed));
+    // Exercise the real complete-block validator, not just its new helper.
+    // The old unsigned-word acceptance oracle deliberately retains 140.
+    for (Field field : {Field::F_RF_PREHEAT_A_BED,Field::F_RF_PREHEAT_B_BED,
+                        Field::F_RF_PREHEAT_A_HOTEND,Field::F_RF_PREHEAT_B_HOTEND}) {
+        const bool bed=field==Field::F_RF_PREHEAT_A_BED || field==Field::F_RF_PREHEAT_B_BED;
+        const int32_t minimum=bed?UI_SET_MIN_HEATED_BED_TEMP:UI_SET_MIN_EXTRUDER_TEMP;
+        const int32_t maximum=bed?(UI_SET_MAX_HEATED_BED_TEMP<140?UI_SET_MAX_HEATED_BED_TEMP:140)
+            :UI_SET_MAX_EXTRUDER_TEMP;
+        uint8_t data[MaxPayload];
+        const uint8_t n=length(Preheat);
+        assert(defaults(Preheat,data,n));
+        const auto offset=address(field)-address(Preheat)-PayloadOffset;
+        assert(offset+1<n);
+        for (int32_t raw=0;raw<=65535;++raw) {
+            data[offset]=uint8_t(raw);
+            data[offset+1]=uint8_t(raw>>8);
+            const bool expected=raw==0 || (raw>=minimum && raw<=maximum);
+            assert(validBlock(Preheat,data,n)==expected);
+        }
+    }
+    std::puts("Preheat: exhaustive unsigned words for all four persisted fields PASS");
     // Store can contain a CRC-correct but semantically invalid payload.
     // The higher-level policy must discover this before applying it.
     struct InvalidProvider {

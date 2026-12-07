@@ -6,9 +6,6 @@ int16_t bedProfileMaximum() {
     const int16_t cap=heatedBedController.maximumTargetC();
     return cap<UI_SET_MAX_HEATED_BED_TEMP?cap:UI_SET_MAX_HEATED_BED_TEMP;
 }
-bool validTemperature(int16_t temperature, int16_t minimum, int16_t maximum) {
-    return temperature == 0 || (temperature >= minimum && temperature <= maximum);
-}
 }
 
 bool PreheatProfiles::readStored(Profile profile, Temperatures temperatures) {
@@ -18,11 +15,10 @@ bool PreheatProfiles::readStored(Profile profile, Temperatures temperatures) {
     const int16_t factoryHotend = profileA ? PREHEAT_A_HOTEND_C : PREHEAT_B_HOTEND_C;
     const uint8_t i=static_cast<uint8_t>(profile);
     // A lower/disabled live bed limit must not erase a stored preference.
-    const int16_t bedMax=UI_SET_MAX_HEATED_BED_TEMP<140?UI_SET_MAX_HEATED_BED_TEMP:140;
-    const int16_t safeDefault=validTemperature(factoryBed,UI_SET_MIN_HEATED_BED_TEMP,bedMax)?factoryBed:0;
-    beds_[i] = validTemperature(temperatures.bed, UI_SET_MIN_HEATED_BED_TEMP, bedMax)
+    const int16_t safeDefault = validStoredTemperature(factoryBed, Heater::Bed) ? factoryBed : 0;
+    beds_[i] = validStoredTemperature(temperatures.bed, Heater::Bed)
         ? temperatures.bed : safeDefault;
-    hotends_[i] = validTemperature(temperatures.hotend, UI_SET_MIN_EXTRUDER_TEMP, UI_SET_MAX_EXTRUDER_TEMP)
+    hotends_[i] = validStoredTemperature(temperatures.hotend, Heater::Hotend)
         ? temperatures.hotend : factoryHotend;
     return beds_[i] != temperatures.bed || hotends_[i] != temperatures.hotend;
 }

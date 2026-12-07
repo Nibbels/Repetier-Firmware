@@ -6,11 +6,13 @@
 #include "Eeprom.h"
 #include "EepromZoneCodec.h"
 #include "EepromZoneStorage.h"
+#include "PreheatProfiles.h"
 #include "PidPower.h"
 #include "TemperatureSensorCatalog.h"
 #include "MotionNumericDomain.h"
 #include "PartFanControl.h"
 #include "Drv8711Current.h"
+#include "WobbleCorrection.h"
 #include <math.h>
 #include <float.h>
 
@@ -26,12 +28,6 @@ inline bool positive(float v,float hi) {return v>0 && v<=hi;}
 inline Field shifted(Field f,uint8_t bytes) {return static_cast<Field>(address(f)+bytes);}
 inline bool sensorSupported(uint8_t v) {
     return TemperatureSensors::isSupported(v);
-}
-inline bool validPreheat(uint16_t v,bool bed) {
-    // The stored preference is independent of the currently commissioned
-    // cutoff; target admission is a separate, dynamic check.
-    return !v || (bed ? v>=UI_SET_MIN_HEATED_BED_TEMP && v<=140 && v<=UI_SET_MAX_HEATED_BED_TEMP
-                      : v>=UI_SET_MIN_EXTRUDER_TEMP && v<=UI_SET_MAX_EXTRUDER_TEMP);
 }
 inline bool validThermal(BlockDecoder& d,Field p,Field i,Field gainD,Field min,
                          Field max,Field power,Field sensor,Field tag) {
@@ -131,10 +127,10 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
         const uint8_t v=d.u8(Field::F_NEW_BED_EMERGENCY_C);ok=!v || (v>=40 && v<=150);break;
     }
     case Preheat:
-        ok=validPreheat(d.u16(Field::F_RF_PREHEAT_A_BED),true)
-            && validPreheat(d.u16(Field::F_RF_PREHEAT_B_BED),true)
-            && validPreheat(d.u16(Field::F_RF_PREHEAT_A_HOTEND),false)
-            && validPreheat(d.u16(Field::F_RF_PREHEAT_B_HOTEND),false);
+        ok=PreheatProfiles::validStoredTemperature(d.u16(Field::F_RF_PREHEAT_A_BED),PreheatProfiles::Heater::Bed)
+            && PreheatProfiles::validStoredTemperature(d.u16(Field::F_RF_PREHEAT_B_BED),PreheatProfiles::Heater::Bed)
+            && PreheatProfiles::validStoredTemperature(d.u16(Field::F_RF_PREHEAT_A_HOTEND),PreheatProfiles::Heater::Hotend)
+            && PreheatProfiles::validStoredTemperature(d.u16(Field::F_RF_PREHEAT_B_HOTEND),PreheatProfiles::Heater::Hotend);
         break;
     case ZOffset: {
         const int32_t v=int32_t(d.u32(Field::F_RF_Z_OFFSET));
@@ -167,10 +163,14 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
         break;
     }
     case Wobble:
-        ok=rangeI8(int8_t(d.u8(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY)),-100,101)
-            && rangeI16(int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPX)),-995,995)
-            && rangeI16(int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY1)),-995,995)
-            && rangeI16(int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2)),-995,995);
+        ok=rangeI8(int8_t(d.u8(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY)),
+                WobbleCorrection::minimumStoredPhase,WobbleCorrection::maximumStoredPhase)
+            && rangeI16(int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPX)),
+                WobbleCorrection::minimumAmplitudeMicrometers,WobbleCorrection::maximumAmplitudeMicrometers)
+            && rangeI16(int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY1)),
+                WobbleCorrection::minimumAmplitudeMicrometers,WobbleCorrection::maximumAmplitudeMicrometers)
+            && rangeI16(int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2)),
+                WobbleCorrection::minimumAmplitudeMicrometers,WobbleCorrection::maximumAmplitudeMicrometers);
         break;
     case Reserved18:
         // Only record integrity/length matter; no semantic values remain.
