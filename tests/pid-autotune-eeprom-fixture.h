@@ -43,7 +43,6 @@ static void showInformation(const void* tag,const char* line1,const char* line2)
     dialogTag=static_cast<const char*>(tag);
     assert(!std::strcmp(line1,"Verify defaults") && !std::strcmp(line2,"OK to confirm"));
 }
-namespace BedMesh { bool readFoldIntent(bool& pending){pending=false;return true;} }
 namespace AccessoryOutputs {
 void initializeBoardOutputs(){assert(false);}
 void initializeCaseLight(){assert(false);}
@@ -72,9 +71,9 @@ struct ReplaySession {
         }));
         return lastSaveResult;
     }
-    template<class D> Result restore(D&,Inspection& state,bool reset,bool fold){
+    template<class D> Result restore(D&,Inspection& state,bool reset){
         assert(menuReplay);
-        return Result(PidEepromReplay::restore(state,reset,fold));
+        return Result(PidEepromReplay::restore(state,reset,false));
     }
     template<class C> Result load(C& consumer,Inspection& state){
         assert(menuReplay);
