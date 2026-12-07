@@ -53,7 +53,7 @@ def review_ack_only_source(root):
         # A uint32 has at most ten decimal digits. The ACK buffer reserves
         # three bytes for its prefix and two for CRLF before publishing once.
         ("DecimalDigits.h","namespace DecimalDigits {","\n}\n",
-         "c510419d54118bc1d2b63860be5e8dc2f6d788a5299918310495eaf170b31304"),
+         "27b5d463f5708414b45ecbf1f56a161116850b0876389262a0b4e72c02f7b744"),
         # The ordinary reader pays the byte budget when consuming the ring.
         # Preview uses the same framer on a local copy with a read-only ring
         # snapshot. It can enter the terminal reset but cannot publish an ACK,

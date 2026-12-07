@@ -325,7 +325,7 @@ private:
     volatile millis_t lastButtonStart;
 
     void addInt(int16_t value, uint8_t digits, char fillChar = ' '); // Print int into printCols
-    void addLong(int32_t value, char digits);
+    void addLong(int32_t value, char digits, char fillChar = ' ');
     void addFloat(float number, char fixdigits, uint8_t digits);
     void addStringP(FSTRINGPARAM(text));
     void ui_init_keys();
@@ -366,9 +366,9 @@ private:
     uint8_t resetPhase_ = 0;
     bool emergencyPage_ = false;
     millis_t resetStartedAt_ = 0;
-    void renderField(char c1, char c2, bool allowMessageExpansion, int& ivalue, float& fvalue);
-    void renderTemperatureField(char c1, char c2, float& fvalue);
-    void renderPositionField(char c1, char c2, float& fvalue);
+    void renderField(char c1, char c2, bool allowMessageExpansion);
+    void renderTemperatureField(char c1, char c2);
+    void renderPositionField(char c1, char c2);
     void renderExtruderField(char c1, char c2);
     void renderCalibrationField(char c1, char c2);
     void renderCompensationField(char c1, char c2);

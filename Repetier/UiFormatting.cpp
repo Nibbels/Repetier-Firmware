@@ -21,68 +21,41 @@
 #include "TemperatureSensorCatalog.h"
 #include "StepExecutor.h"
 #include "ZScrewAdjustment.h"
+#include "DecimalDigits.h"
 
 void UIDisplay::addInt(int16_t value, uint8_t digits, char fillChar) {
+    // Preserve the short formatter's historical field-width limit.
+    addLong(value, digits < 6 ? digits : 0, fillChar);
+}
+
+void UIDisplay::addLong(int32_t value, char digits, char fillChar) {
     if (col >= UI_COLS)
         return;
-    const bool negative = value < 0;
-    uint16_t magnitude = static_cast<uint16_t>(value);
-    if (negative)
-        magnitude = 0U - magnitude;
-    uint8_t dig = negative;
-    char buf[7]; // Assumes 8-bit chars plus zero byte.
-    char* str = &buf[6];
-    buf[6] = 0;
-    do {
-        const uint16_t quotient = magnitude / 10;
-        *--str = '0' + (magnitude - 10 * quotient);
-        magnitude = quotient;
-        dig++;
-    } while (magnitude);
-    if (negative)
-        printCols[col++] = '-';
-    if (digits < 6)
-        while (dig < digits) {
-            *--str = fillChar; //' ';
-            dig++;
-        }
-    while (*str && col < UI_COLS) {
-        printCols[col++] = *str;
-        str++;
-    }
 
-} // addInt
-
-void UIDisplay::addLong(int32_t value, char digits) {
-    if (col >= UI_COLS)
-        return;
     const bool negative = value < 0;
     uint32_t magnitude = static_cast<uint32_t>(value);
-    if (negative)
-        magnitude = 0UL - magnitude;
-    uint8_t dig = negative;
-    char buf[13]; // Assumes 8-bit chars plus zero byte.
-    char* str = &buf[12];
-    buf[12] = 0;
-    do {
-        const uint32_t quotient = magnitude / 10;
-        *--str = '0' + (magnitude - 10 * quotient);
-        magnitude = quotient;
-        dig++;
-    } while (magnitude);
-    if (negative)
+    if (negative) {
         printCols[col++] = '-';
-    if (digits <= 11)
-        while (dig < digits) {
-            *--str = ' ';
-            dig++;
-        }
-    while (*str && col < UI_COLS) {
-        printCols[col++] = *str;
-        str++;
+        if (col >= UI_COLS)
+            return;
+        magnitude = 0U - magnitude;
     }
 
-} // addLong
+    char buffer[10]; // Every uint32_t fits in ten decimal digits.
+    const char* end = DecimalDigits::append(buffer, buffer + sizeof(buffer), magnitude);
+    uint8_t length = end - buffer + negative;
+    if (digits <= 11) {
+        while (length < digits && col < UI_COLS) {
+            // The former terminated buffer also stopped at a zero fill byte.
+            if (!fillChar)
+                return;
+            printCols[col++] = fillChar;
+            ++length;
+        }
+    }
+    for (const char* digit = buffer; digit != end && col < UI_COLS; ++digit)
+        printCols[col++] = *digit;
+}
 
 const float roundingTable[] PROGMEM = { 0.5, 0.05, 0.005, 0.0005, 0.00005 };
 void UIDisplay::addFloat(float number, char fixdigits, uint8_t digits) {
@@ -117,12 +90,8 @@ void UIDisplay::addFloat(float number, char fixdigits, uint8_t digits) {
     }
 
     // Extract digits from the remainder one at a time
-    while (col < UI_COLS && digits-- > 0) {
-        remainder *= 10.0;
-        uint8_t toPrint = uint8_t(remainder);
-        printCols[col++] = '0' + toPrint;
-        remainder -= toPrint;
-    }
+    while (col < UI_COLS && digits-- > 0)
+        printCols[col++] = DecimalDigits::nextFractionDigit(remainder);
 
 } // addFloat
 
@@ -151,9 +120,6 @@ FSTRINGVALUE(ui_text_z_compensation_active, UI_TEXT_Z_COMPENSATION_ACTIVE)
 
 
 void UIDisplay::parse(const char* txt, bool allowMessageExpansion) {
-    int ivalue = 0;
-    float fvalue = 0;
-
     while (col < UI_COLS) {
         char c = pgm_read_byte(txt++);
         if (c == 0)
@@ -176,13 +142,13 @@ void UIDisplay::parse(const char* txt, bool allowMessageExpansion) {
                 printCols[col++] = c1;
             break;
         }
-        renderField(c1, c2, allowMessageExpansion, ivalue, fvalue);
+        renderField(c1, c2, allowMessageExpansion);
     }
     printCols[col] = 0;
 } // parse
 
-// Format a complete placeholder. Keep the legacy scratch values for the whole template.
-void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& ivalue, float& fvalue) {
+// Format a complete placeholder independently of preceding fields.
+void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
     switch (c1) {
         case 'j':
             if (c2 >= '0' && c2 <= '2') addFloat(maintenanceMM(c2 - '0'), 1, 2);
@@ -227,7 +193,7 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& i
 
         case 'e':
         case 'E':
-            renderTemperatureField(c1, c2, fvalue);
+            renderTemperatureField(c1, c2);
             break;
 
         case 'F': // FAN speed
@@ -431,19 +397,16 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& i
             }
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
-            // Extruder output level
-            if (c2 >= '0' && c2 <= '9') // %o0..9 : Output level extruder 0..9 is % including %sign
-            {
-                ivalue = HAL::outputDuty(c2 - '0');
-            }
+            // Only configured hotends and the bed are heater fields.
+            uint8_t duty;
+            if (c2 >= '0' && c2 < '0' + NUM_EXTRUDER)
+                duty = HAL::outputDuty(c2 - '0');
+            else if (c2 == 'b')
+                duty = HAL::outputDuty(heatedBedController.pwmIndex);
+            else
+                break;
 
-            else if (c2 == 'b') // %ob : Output level heated bed
-            {
-                ivalue = HAL::outputDuty(heatedBedController.pwmIndex);
-            }
-
-            ivalue = (ivalue * 100) / 255;
-            addInt(ivalue, 3);
+            addInt(duty * 100 / 255, 3);
             if (col < UI_COLS)
                 printCols[col++] = '%';
             break;
@@ -451,7 +414,7 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& i
         case 'x':
         case 'y':
         case 'z':
-            renderPositionField(c1, c2, fvalue);
+            renderPositionField(c1, c2);
             break;
 
         case 'X':
@@ -473,46 +436,23 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& i
     }
 }
 
-void UIDisplay::renderTemperatureField(char c1, char c2, float& fvalue) {
-    switch (c1) {
-        case 'e': // Extruder temperature
-        {
-            const TemperatureController* source = nullptr;
-            if (c2 == 'c')
-                source = &Extruder::current->tempControl;
-            else if (c2 == 'b')
-                source = &heatedBedController;
-            else if (c2 >= '0' && c2 < '0' + NUM_EXTRUDER)
-                source = &extruder[c2 - '0'].tempControl;
-            if (source) {
-                if (!source->displayReadingFresh()) {
-                    addStringP(PSTR(" ? "));
-                    break;
-                }
-                fvalue = source->currentTemperatureC;
-            }
-            addFloat(fvalue, 3, 0);
-            break;
-        }
-        case 'E': // Target extruder temperature
-        {
+void UIDisplay::renderTemperatureField(char c1, char c2) {
+    const TemperatureController* source = nullptr;
+    if (c2 == 'c')
+        source = &Extruder::current->tempControl;
+    else if (c2 == 'b')
+        source = &heatedBedController;
+    else if (c2 >= '0' && c2 < '0' + NUM_EXTRUDER)
+        source = &extruder[c2 - '0'].tempControl;
 
-            if (c2 == 'c') {
-                fvalue = Extruder::current->tempControl.targetTemperatureC; // %Ec : Target temperature of current extruder
-            } else if (c2 >= '0' && c2 <= '9') {
-                fvalue = extruder[c2 - '0'].tempControl.targetTemperatureC; // %E0-9 : Target temperature of extruder 0..9
-            }
-            else if (c2 == 'b') {
-                fvalue = heatedBedController.targetTemperatureC; // %Eb : Target temperature of heated bed
-            }
-            addFloat(fvalue, 3, 0);
-            break;
-        }
-
+    if (!source || (c1 == 'e' && !source->displayReadingFresh())) {
+        addStringP(PSTR(" ? "));
+        return;
     }
+    addFloat(c1 == 'e' ? source->currentTemperatureC : source->targetTemperatureC, 3, 0);
 }
 
-void UIDisplay::renderPositionField(char c1, char c2, float& fvalue) {
+void UIDisplay::renderPositionField(char c1, char c2) {
     switch (c1) {
         case 'x': {
             if (c2 < '0' || c2 > '5')
@@ -521,18 +461,19 @@ void UIDisplay::renderPositionField(char c1, char c2, float& fvalue) {
                 addStringP(PSTR(" def"));
                 break;
             }
+            float position;
             if (c2 == '0' || c2 == '1') {
                 const uint8_t axis = c2 - '0';
-                fvalue = Printer::xyMotion.nominalSteps(axis) * Printer::mmPerStep(axis);
+                position = Printer::xyMotion.nominalSteps(axis) * Printer::mmPerStep(axis);
             } else if (c2 == '2') {
-                fvalue = Printer::currentZPositionMM();
+                position = Printer::currentZPositionMM();
             } else if (c2 == '3' || c2 == '4') {
                 const uint8_t axis = c2 - '3';
                 // Keep constant addresses inside the getter's IRQ lock. A
                 // variable index adds a compiler scaling loop while masked.
                 const int32_t steps = axis == X_AXIS ? Printer::directSteps(X_AXIS)
                                                      : Printer::directSteps(Y_AXIS);
-                fvalue = steps * Printer::mmPerStep(axis);
+                position = steps * Printer::mmPerStep(axis);
             } else {
                 // Z-min shows the unit after the main value; other modes show
                 // the motor offset with its separate leading space.
@@ -540,13 +481,13 @@ void UIDisplay::renderPositionField(char c1, char c2, float& fvalue) {
                     addStringP(PSTR("mm"));
                     break;
                 }
-                fvalue = Printer::zMotion.motorOffsetSteps() * Printer::mmPerStep(Z_AXIS);
+                position = Printer::zMotion.motorOffsetSteps() * Printer::mmPerStep(Z_AXIS);
                 if (col < UI_COLS)
                     printCols[col++] = ' ';
             }
             // The RF1000 needs the full coordinate and offset on 16 columns.
             // Omit alignment padding there; both models retain two decimals.
-            addFloat(fvalue, UI_COLS <= 16 ? 1 : 3, 2);
+            addFloat(position, UI_COLS <= 16 ? 1 : 3, 2);
             break;
         }
         case 'z': // %z0 : Z Offset

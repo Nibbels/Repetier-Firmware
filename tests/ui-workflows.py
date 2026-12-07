@@ -73,7 +73,7 @@ def main():
               + section(fmt, "void UIDisplay::renderField(", "        case 'a':")
               + section(fmt, "        case 'H':", "        case 'e':")
               + section(fmt, "        case 'm':", "        case 'M':"))
-    parser = parser.replace("    switch (c1) {", "    (void)allowMessageExpansion; (void)ivalue; (void)fvalue;\n    switch (c1) {")
+    parser = parser.replace("    switch (c1) {", "    (void)allowMessageExpansion;\n    switch (c1) {")
     # AVR stores menu pointers in an unsigned int. The non-PIE host executable
     # has static menu addresses below INT_MAX; adapt only the pointer casts.
     ok = section(ui, "void UIDisplay::pushMenu(", "} // okAction") + "}\n"
@@ -187,6 +187,7 @@ using std::fabs;
 #include <set>
 #include <limits>
 #include "Constants.h"
+#include "DecimalDigits.h"
 using millis_t = uint32_t;
 #include "defs.inc"
 #include "BedMesh.h"
@@ -473,12 +474,12 @@ public:
         }
     }
     void parse(const char*,bool allowMessageExpansion=true);
-    void renderField(char,char,bool,int&,float&);
+    void renderField(char,char,bool);
     void navigateMenuItems(UIMenuEntry**,uint8_t,int8_t);
     void nextPreviousAction(int8_t);
     void changeSetting(int,int8_t);
     void addInt(int16_t,uint8_t,char=' ');
-    void addLong(int32_t,char);
+    void addLong(int32_t,char,char=' ');
     void addStringP(const char*);
     void printRow(uint8_t,const char*);
     void adjustMenuPos();

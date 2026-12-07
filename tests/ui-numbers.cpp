@@ -3,6 +3,7 @@
 #include <cstring>
 #include <limits>
 #include <string>
+#include "DecimalDigits.h"
 
 #define PROGMEM
 #define CHAR_SELECTED '*'
@@ -30,11 +31,11 @@ struct UIDisplay {
     const void* messageLine3 = nullptr;
     const void* messageLine4 = nullptr;
     void parse(const char* text, bool allowMessageExpansion = true);
-    void renderField(char c1, char c2, bool allowMessageExpansion, int& ivalue, float& fvalue);
+    void renderField(char c1, char c2, bool allowMessageExpansion);
     void setStatusP(PGM_P text, bool error = false);
     void setStatus(char* text, bool error = false);
     void addInt(int16_t value, uint8_t digits, char fillChar = ' ');
-    void addLong(int32_t value, char digits);
+    void addLong(int32_t value, char digits, char fillChar = ' ');
     void addFloat(float number, char fixdigits, uint8_t digits);
 };
 
@@ -97,8 +98,57 @@ void testStatusText() {
     assert(std::string(display.printCols) == "%");
 }
 
+// Independent reference for the LCD sign/padding/clipping contract.
+std::string padded(int32_t value, int width, char fill) {
+    std::string number = std::to_string(value);
+    const bool negative = value < 0;
+    if (width > int(number.size())) {
+        if (!fill) return negative ? "-" : "";
+        number.insert(negative, width - number.size(), fill);
+    }
+    return number;
+}
+
+void testNumericFields() {
+    for (int32_t value : {INT32_MIN, -1000000000, -32768, -10000, -9, -1, 0,
+                          1, 9, 10, 32767, 65535, 65536, 1000000000, INT32_MAX}) {
+        for (int width = 0; width <= 12; ++width) {
+            for (unsigned prefix = 0; prefix <= UI_COLS; ++prefix) {
+                UIDisplay display;
+                std::memset(display.printCols, 'x', prefix);
+                display.col = prefix;
+                display.addLong(value, width);
+                assert(std::string(display.printCols) ==
+                    (std::string(prefix, 'x') + padded(value, width <= 11 ? width : 0, ' ')).substr(0, UI_COLS));
+                assert(display.col == std::strlen(display.printCols));
+                if (value >= INT16_MIN && value <= INT16_MAX) {
+                    for (char fill : {' ', '0', '_', '\0'}) {
+                        display = {};
+                        std::memset(display.printCols, 'x', prefix);
+                        display.col = prefix;
+                        display.addInt(value, width, fill);
+                        assert(std::string(display.printCols) ==
+                            (std::string(prefix, 'x') + padded(value, width < 6 ? width : 0, fill)).substr(0, UI_COLS));
+                        assert(display.col == std::strlen(display.printCols));
+                    }
+                }
+            }
+        }
+    }
+    uint32_t state = 0x00320000;
+    for (unsigned i = 0; i < 20000; ++i) {
+        state = state * 1664525u + 1013904223u;
+        int32_t value;
+        std::memcpy(&value, &state, sizeof(value));
+        UIDisplay display;
+        display.addLong(value, 0);
+        assert(std::string(display.printCols) == std::to_string(value));
+    }
+}
+
 int main() {
     testStatusText();
+    testNumericFields();
     for (int32_t value = INT16_MIN; value <= INT16_MAX; ++value) {
         UIDisplay display;
         display.addInt(value, 0);
