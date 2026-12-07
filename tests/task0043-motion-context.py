@@ -99,10 +99,11 @@ def replay_stage_adc(root, temp, traces):
     phase["verify"](exe, build)
     expected = {"stage-1-0-0.txt", "stage-2-0-0.txt", "stage-2-1-0.txt", "stage-2-1-1.txt", "stage-3-0-0.txt",
                 "stage-4-0-0.txt", "stage-4-1-0.txt", "stage-4-1-1.txt"}
+    expected_rates = {"rate-2.txt", "rate-3.txt", "rate-4.txt"}
     actual = {p.name for p in traces.iterdir()}
-    if actual != expected:
-        raise ValueError(f"stage trace mismatch: {actual} vs {expected}")
-    for path in sorted(traces.iterdir()):
+    if actual != expected | expected_rates:
+        raise ValueError(f"trace mismatch: {actual} vs {expected | expected_rates}")
+    for path in sorted(traces.glob("stage-*.txt")):
         print(f"Task0043 ADC on actual ideal trace {path.name}", flush=True)
         subprocess.run([str(exe), str(path)], check=True, timeout=30)
     # Reuse the full staged trace; no additional motion executor or capture.
@@ -134,6 +135,16 @@ def replay_stage_adc(root, temp, traces):
         assert all_first <= all_any
         print(f"Task0043 A/B Advance={advance} phases=125 distinctOffsets={len(offsets)} "
               f"first={first} any={any4} allFirst={all_first} allAny={all_any} faults={faults} PASS",flush=True)
+
+    # Separate compact diagnostics on the same captured chronology. Keep
+    # the existing ADC trace schema and every old replay unchanged.
+    import hashlib
+    rate = runpy.run_path(str(root / "research/task0043/rate-snapshot-oracle.py"))
+    rate["self_test"]()
+    for path in sorted(traces.glob("rate-*.txt")):
+        print(f"Task0043 rate trace {path.name} sha256={hashlib.sha256(path.read_bytes()).hexdigest()}",
+              flush=True)
+        rate["report"](rate["read"](path))
 
 
 def main():

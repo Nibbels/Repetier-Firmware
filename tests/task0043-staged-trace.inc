@@ -2,6 +2,7 @@
 // Each S boundary follows all effects in the preceding ideal Timer1
 // interval. ADC service will be replayed independently at these boundaries.
 static std::FILE* task0043Trace = nullptr;
+static std::FILE* task0043RateTrace = nullptr;
 
 void task0043TraceBoundary(unsigned stage) {
     if (!task0043Trace) return;
@@ -35,6 +36,12 @@ void task0043TraceOpen() {
     assert(!task0043Trace);
     task0043Trace=std::fopen(path,"w");
     assert(task0043Trace);
+    if (task0043StageMode>=2 && !primeSkip && !pauseQueueMode) {
+        const int rn=std::snprintf(path,sizeof(path),"%s/rate-%u.txt",dir,task0043StageMode);
+        assert(rn>0&&unsigned(rn)<sizeof(path)&&!task0043RateTrace);
+        task0043RateTrace=std::fopen(path,"w");
+        assert(task0043RateTrace);
+    }
     task0043TraceBoundary(0);
 }
 
@@ -44,4 +51,8 @@ void task0043TraceClose() {
     // Remaining open acquisition is deliberately not consumed.
     assert(std::fclose(task0043Trace)==0);
     task0043Trace=nullptr;
+    if (task0043RateTrace) {
+        assert(std::fclose(task0043RateTrace)==0);
+        task0043RateTrace=nullptr;
+    }
 }

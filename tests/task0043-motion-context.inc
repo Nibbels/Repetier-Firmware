@@ -114,6 +114,9 @@ struct ContextBefore {
     bool active, motion, steady, clean, energyExact, periodExact;
     Task0043Stage stage;
     uint32_t revocations;
+    int32_t snapshotE, snapshotPrimary;
+    uint32_t snapshotPeriod, baseForward, baseReverse;
+    bool snapshotEligible;
 };
 
 struct ContextTotals {
@@ -259,7 +262,11 @@ ContextBefore capturePrimeContext() {
             {xyPulseRise[X_AXIS], xyPulseRise[Y_AXIS]}, rate, clock.peak,
             StepExecutor::queuedCadencePeriod, axis, PrintLine::queue.readIndex(),
             Printer::startLine.active(), motion, steady, sessionClean(),energyExact,periodExact,
-            task0043ExecutedStage(move,motion),task0043OwnerRevocations};
+            task0043ExecutedStage(move,motion),task0043OwnerRevocations,
+            move?move->delta[E_AXIS]:0,
+            move&&axis<=Y_AXIS?move->delta[axis]:0,
+            StepExecutor::stepIntervalTicks,task0043BaseForward,task0043BaseReverse,
+            motion&&sessionClean()&&fixedToolContext()};
 }
 
 void observePrimeInterval(const ContextBefore& before) {
@@ -301,6 +308,19 @@ void observePrimeInterval(const ContextBefore& before) {
     totals.noPrimaryPulse += !primary;
     totals.changingLead += !lead;
     task0043StageInterval(before,motion,clean,uint32_t(duration));
+    if (task0043RateTrace) {
+        // Candidate fields were captured before this slot; the actual
+        // stage and base counts below are independent after-effect oracles.
+        assert(Printer::extrusionCompensation.ratio()==0);
+        assert(task0043BaseForward>=before.baseForward&&task0043BaseReverse>=before.baseReverse);
+        assert(std::fprintf(task0043RateTrace,"R %llu %lu %u %u %ld %ld %lu %lu %lu\n",
+            static_cast<unsigned long long>(before.at),static_cast<unsigned long>(duration),
+            unsigned(before.snapshotEligible),unsigned(task0043ContinuousStage),
+            static_cast<long>(before.snapshotE),static_cast<long>(before.snapshotPrimary),
+            static_cast<unsigned long>(before.snapshotPeriod),
+            static_cast<unsigned long>(task0043BaseForward-before.baseForward),
+            static_cast<unsigned long>(task0043BaseReverse-before.baseReverse))>0);
+    }
     window.add(uint32_t(duration), fwd, rev, motion, before.steady,
                before.rate, lead, segment, clean);
     demandAudit.minimumRate = std::min(demandAudit.minimumRate,std::min(before.rate,before.armedRate));
