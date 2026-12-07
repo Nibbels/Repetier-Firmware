@@ -214,13 +214,6 @@ void Extruder::applyCurrentSettings() {
     Extruder::current->tempControl.updateTempControlVars();
 }
 
-bool Extruder::hasActiveHotendTarget() {
-    for (uint8_t i = 0; i < NUM_EXTRUDER; ++i)
-        if (tempController[i]->targetTemperatureC > 0)
-            return true;
-    return false;
-}
-
 void Extruder::setTemperatureForExtruder(float temperatureInCelsius, uint8_t extr) {
     if (extr >= NUM_EXTRUDER) {
         // do not set the temperature for an extruder which is not present - this attempt could heat up the extruder without any control and could significantly overheat the extruder
@@ -281,10 +274,6 @@ void Extruder::setHeatedBedTemperature(float temperatureInCelsius) {
 
     Com::printFLN(Com::tTargetBedColon, heatedBedController.targetTemperatureC, 0);
 } // setHeatedBedTemperature
-
-float Extruder::getHeatedBedTemperature() {
-    return heatedBedController.currentTemperatureC;
-} // getHeatedBedTemperature
 
 void Extruder::disableAllExtruders() {
     {

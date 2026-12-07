@@ -1785,7 +1785,8 @@ def main():
             + continue_action + "\ndefault:assert(false); } }\n",
         "strain-gauge-firmware.inc": (FW / "StrainGauge.cpp").read_text().split('#include "StrainGauge.h"', 1)[1],
         "temperature-report.inc": report,
-        "thermal-waits.inc": section(handlers, "void waitForHotendWithParameters(", "void waitForHotend(GCode*")
+        "thermal-waits.inc": section(handlers, "static bool hotendToolAvailable(", "void setHotendTemperatureWithParameters(")
+            + section(handlers, "void waitForHotendWithParameters(", "void waitForHotend(GCode*")
             + section(handlers, "void waitForTemperatures()", "void setBedTemperature(")
             + section(handlers, "void waitForBed(GCode*", "void setCaseLight("),
         "printer-flags.inc": "\n".join(re.findall(r"^    static constexpr int (?:legacySimulationRejectedMask|tempSensorDefectMask) = \d+;", printer, re.M)),
@@ -1795,7 +1796,7 @@ def main():
         "controller.inc": section(header, "constexpr int TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL", "}; // TemperatureController") + "};",
         "conversion.inc": conversion.split(include, 1)[1],
         "control.inc": control.split(include, 1)[1].replace('#include "UsbSerial.h"', '').replace('#include "GCodeInput.h"', ''),
-        "bed-setter.inc": section(extruder, "void Extruder::setHeatedBedTemperature(", "float Extruder::getHeatedBedTemperature("),
+        "bed-setter.inc": section(extruder, "void Extruder::setHeatedBedTemperature(", "void Extruder::disableAllExtruders("),
         "scheduler.inc": section(commands, "static bool serviceTransportFailure()", "void Commands::commandLoop()")
             + section(commands, "bool Commands::serviceTemperatureTick()", "bool Commands::waitForMotion("),
         "com.inc": "\n".join(f"constexpr int {n}={i};" for i,n in enumerate(field_names + ["FieldCount"])),

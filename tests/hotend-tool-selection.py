@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Actual-source M104/M109 tool admission and wait/off ordering (1/2 hotends)."""
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+FW = Path(__file__).resolve().parents[1] / "Repetier"
+
+
+def section(source, start, end):
+    a = source.index(start)
+    return source[a:source.index(end, a)]
+
+
+HARNESS = r'''
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#define PSTR(x) x
+static std::string events;
+static bool motionOK, sensorFault, inhibited, switchOnWait;
+static int selected = -1, waited = -1, rejected = -1;
+struct TemperatureController {
+    enum class WaitMode { GCode };
+    int id;
+    float targetTemperatureC;
+    unsigned duty;
+    void setTargetTemperature(float target) {
+        events += 'S'; selected = id; targetTemperatureC = target;
+        if (target == 0) duty = 0;
+    }
+    void waitForTargetTemperature(WaitMode) { events += 'W'; waited = id; }
+};
+struct Extruder {
+    TemperatureController tempControl;
+    uint8_t id;
+    static Extruder* current;
+    static void setTemperatureForExtruder(float, uint8_t);
+};
+static Extruder extruder[NUM_EXTRUDER];
+Extruder* Extruder::current = &extruder[0];
+void Extruder::setTemperatureForExtruder(float target, uint8_t tool) {
+    if (tool >= NUM_EXTRUDER) {
+        if (target > 0) { events += 'I'; rejected = tool; }
+        return;
+    }
+    extruder[tool].tempControl.setTargetTemperature(inhibited ? 0 : target);
+}
+struct HAL { static uint32_t timeInMilliseconds() { return 7; } };
+namespace Printer {
+    bool isAnyTempsensorDefect() { return sensorFault; }
+    struct { void recordActivity(uint32_t) { events += 'A'; } } inactivity;
+    struct { void cancel() { events += 'C'; } void schedule(uint32_t) { events += 'R'; } } idleStatus;
+}
+struct Commands {
+    enum class MotionWait { QueueAndZ };
+    enum class PauseWait { Resume };
+    static bool waitForMotion(MotionWait, PauseWait) {
+        events += 'M';
+        if (switchOnWait) Extruder::current = &extruder[NUM_EXTRUDER-1];
+        return motionOK;
+    }
+};
+void reportTempsensorAndHeaterErrors() { events += 'F'; }
+namespace Com {
+    void printFLN(const char* msg, int tool) {
+        assert(!std::strcmp(msg, "Invalid temperature tool T"));
+        events += 'I'; rejected = tool;
+    }
+}
+struct GCode {
+    int32_t S;
+    uint8_t T;
+    bool s, t, p;
+    bool hasS() const { return s; }
+    bool hasT() const { return t; }
+    bool hasP() const { return p; }
+};
+#include "handlers.inc"
+int main() {
+    unsigned cases = 0, failures = 0;
+    bool reported[3] = {};
+    for (unsigned cmd = 0; cmd < 3; ++cmd)
+    for (unsigned tool = 0; tool < 256; ++tool)
+    for (bool explicitTool : {false,true})
+    for (int target : {-1,0,200}) // -1 represents absent S
+    for (bool settled : {false,true})
+    for (bool fault : {false,true})
+    for (bool deny : {false,true})
+    for (bool switchTool : {false,true}) {
+        for (unsigned i=0; i<NUM_EXTRUDER; ++i)
+            extruder[i] = {{int(i), float(80+i), unsigned(20+i)}, uint8_t(i)};
+        Extruder::current = &extruder[0];
+        events.clear(); selected=waited=rejected=-1;
+        motionOK=settled; sensorFault=fault; inhibited=deny; switchOnWait=switchTool;
+        GCode code{target, uint8_t(tool), target>=0, explicitTool, cmd==1};
+        if (cmd==2) GCodeCommands::waitForHotend(&code);
+        else GCodeCommands::setHotendTemperature(&code);
+        std::string expected;
+        int expectedSelected=-1, expectedWaited=-1, expectedRejected=-1;
+        bool invalid=explicitTool && tool>=NUM_EXTRUDER;
+        if (invalid) { expected="I"; expectedRejected=tool; }
+        else if (fault) expected=cmd==2 ? "AF" : "F";
+        else {
+            expected="A";
+            if (cmd==2) expected+='C';
+            bool motion=cmd!=0 || target==0;
+            if (motion) expected+='M';
+            if (!motion || settled || (cmd!=2 && target==0)) {
+                int resolved=explicitTool ? int(tool) : (motion && switchTool ? NUM_EXTRUDER-1 : 0);
+                if (target>=0) { expected+='S'; expectedSelected=resolved; }
+                if (cmd==2) {
+                    if (!(target>0 && deny)) { expected+='W'; expectedWaited=resolved; }
+                    expected+='R';
+                }
+            }
+        }
+        bool pass=events==expected && selected==expectedSelected && waited==expectedWaited && rejected==expectedRejected;
+        for (unsigned i=0; i<NUM_EXTRUDER; ++i) {
+            float value=int(i)==expectedSelected ? (deny ? 0 : target) : float(80+i);
+            pass &= extruder[i].tempControl.targetTemperatureC==value;
+            pass &= extruder[i].tempControl.duty==(value==0 ? 0 : 20+i);
+        }
+        const auto expectedCurrent = (!invalid && !fault && (cmd!=0 || target==0) && switchTool) ? NUM_EXTRUDER-1 : 0;
+        pass &= Extruder::current==&extruder[expectedCurrent];
+        if (!pass) {
+            ++failures;
+            if (!reported[cmd] && (target==200 && settled && !fault && !deny && !switchTool)) {
+                reported[cmd]=true;
+                std::fprintf(stderr,"first mismatch M%d T%s%u S%d settled=%d fault=%d denied=%d switch=%d: events '%s' expected '%s'; selected=%d waited=%d rejected=%d\n",
+                         cmd==2?109:104, explicitTool?"":"(absent)",tool,target,settled,fault,deny,switchTool,
+                         events.c_str(),expected.c_str(),selected,waited,rejected);
+            }
+        }
+        ++cases;
+    }
+    std::printf("%d hotend(s): %u/%u M104/M109 selection cases PASS\n", NUM_EXTRUDER,cases-failures,cases);
+    return failures!=0;
+}
+'''
+
+
+def main():
+    source = (FW / "GCodeThermal.cpp").read_text()
+    handlers = (section(source, "namespace GCodeCommands {", "void reportTemperature(")
+                + section(source, "void waitForHotendWithParameters(", "void waitForTemperatures(")
+                + "}\n")
+    with TemporaryDirectory(prefix="rfx-hotend-tool-") as temp:
+        work = Path(temp)
+        (work / "handlers.inc").write_text(handlers)
+        cpp = work / "replay.cpp"
+        cpp.write_text(HARNESS)
+        failed = False
+        for tools in (1, 2):
+            exe = work / "replay"
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-fsanitize=undefined", "-fno-sanitize-recover=all", f"-DNUM_EXTRUDER={tools}",
+                            str(cpp), "-o", str(exe)], check=True)
+            failed |= subprocess.run([str(exe)]).returncode != 0
+        if failed:
+            raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

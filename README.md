@@ -52,7 +52,7 @@ The combined [Task0032 / Task0039 PR #117](https://github.com/Nibbels/Repetier-F
 
 ## Build and verification
 
-The canonical [GitHub Actions firmware checks](https://github.com/Nibbels/Repetier-Firmware/actions/workflows/firmware-check.yml) currently use Arduino CLI 1.2.2, AVR Boards 1.8.6 and AVR-GCC 7.3.0. All four variants are built with the verified recovery-link layout. The Arduino sketch and CMake sources remain available, but an ordinary Arduino IDE link without the recovery script is not a supported qualification build.
+The canonical [GitHub Actions firmware checks](https://github.com/Nibbels/Repetier-Firmware/actions/workflows/firmware-check.yml) currently use Arduino CLI 1.2.2, AVR Boards 1.8.6 and AVR-GCC 7.3.0. All four variants are built with the verified recovery-link layout. The Arduino sketch remains available, and [the native and CMake build instructions](docs/native-avr.md) describe the checked alternative using the same recovery verifier. An ordinary Arduino IDE link without the recovery script is not a supported qualification build.
 
 CI archives contain technical evidence (ELF, HEX, map, disassembly, resource and replay results), not released firmware packages. Artifacts expire after seven days. The source revision and exact image hashes are recorded in the corresponding task documentation. Successful CI is necessary but not sufficient for release.
 

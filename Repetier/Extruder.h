@@ -347,14 +347,12 @@ public:
     } // assertEnable
     static bool allHeatersCalibrated();
     static void manageTemperatures();
-    static bool hasActiveHotendTarget();
     static void disableAllExtruders();
     static bool selectExtruderById(uint8_t extruderId, bool waitThroughPause = false);
     static void applyCurrentSettings();
     static void initExtruder();
     static void initHeatedBed();
     static void setHeatedBedTemperature(float temperatureInCelsius);
-    static float getHeatedBedTemperature();
     static void setTemperatureForExtruder(float temperatureInCelsius, uint8_t extr);
     static void setTemperatureForAllExtruders(float temperatureInCelsius);
 }; // Extruder

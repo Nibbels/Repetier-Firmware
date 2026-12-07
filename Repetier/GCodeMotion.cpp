@@ -164,7 +164,8 @@ void selectRelativeExtrusion() {
 void configureStepperShutdown(GCode* com) {
     if (scanOwnsCoordinates()) return;
     if (com->hasS()) {
-        Printer::inactivity.setStepperTimeout(com->S * 1000);
+        if (!Printer::inactivity.setStepperTimeoutSeconds(com->S))
+            showInvalidSyntax(com->M);
     } else {
         if (Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume) && !scanOwnsCoordinates())
             Printer::disableAllSteppersNow();

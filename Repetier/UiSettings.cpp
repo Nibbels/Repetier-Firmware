@@ -158,7 +158,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         break;
     }
     case UI_ACTION_FANSPEED: {
-        int speed = Printer::getFanSpeed();
+        int speed = HAL::partFanSpeed();
         speed = UiSettingIncrement::integer(speed, increment, 1, 0, 255);
         Commands::setFanSpeed(uint8_t(speed));
         break;
@@ -232,7 +232,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     case UI_ACTION_STEPPER_INACTIVE: {
         millis_t duration = Printer::inactivity.stepperTimeout();
         duration -= duration % 1000;
-        duration = UiSettingIncrement::timeout(duration, increment, 60000UL, 10080000UL);
+        duration = UiSettingIncrement::timeout(duration, increment, 60000UL, MachineInactivity::maximumStepperTimeoutMs);
         Printer::inactivity.setStepperTimeout(duration);
         EEPROM::storeInactivity(true,duration);
         break;

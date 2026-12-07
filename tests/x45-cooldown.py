@@ -79,7 +79,10 @@ void showInvalidSyntax(int){ assert(false); }
 """,
     section(fan, "namespace CaseFan {", "\n#endif"),
     section(extruder, "void Extruder::setTemperatureForExtruder(", "void Extruder::setTemperatureForAllExtruders("),
-    section(commands, "void setHotendTemperatureWithParameters(", "void reportTemperature("),
+    # Include the actual tool-admission helper when present (CU-009).
+    # Keep the older source snapshots usable without inventing a stub.
+    section(commands, "static bool hotendToolAvailable(" if "static bool hotendToolAvailable(" in commands
+            else "void setHotendTemperatureWithParameters(", "void reportTemperature("),
     section(commands, "void turnOnCaseFan()", "\n#endif"),
     """
 void m104(uint32_t t, uint8_t nozzle, int target) {
