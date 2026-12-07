@@ -11,6 +11,27 @@ enum class HostAccess : uint8_t { Unknown, ReadOnly, Writable };
 constexpr uint16_t hostFieldKey(uint16_t pos,uint8_t wire) {
     return uint16_t((pos-Base) | (uint16_t(wire)<<10));
 }
+// Repetier wire type is not just the byte width: both binary32 and a
+// 32-bit integer have width four. Integer wire interpretation (signed
+// 16/32-bit) remains the existing host protocol, not the raw storage type.
+template<class T> struct HostWireType;
+template<> struct HostWireType<uint8_t> { static constexpr uint8_t value=0; };
+template<> struct HostWireType<uint16_t> { static constexpr uint8_t value=1; };
+template<> struct HostWireType<uint32_t> { static constexpr uint8_t value=2; };
+template<> struct HostWireType<float> { static constexpr uint8_t value=3; };
+template<uint16_t Pos>
+constexpr uint8_t hostWireType() {
+    return HostWireType<StoredType<static_cast<Field>(motorCurrentChannel(Pos)
+        ? address(Field::F_RF_MOTOR_CURRENT) : Pos)>>::value;
+}
+// The ordered report inventory still carries its explicit type until the
+// GPIO owners finish. Check it at compile time, including the actual E1
+// addresses, and generate the access key from the physical schema.
+template<uint16_t Pos,uint8_t Declared>
+constexpr uint16_t checkedHostFieldKey() {
+    static_assert(Declared==hostWireType<Pos>(),"host wire type disagrees with EEPROM schema");
+    return hostFieldKey(Pos,hostWireType<Pos>());
+}
 inline HostAccess hostAccess(int32_t pos,uint8_t wire) {
     // Check the signed value before any narrowing.
     if(pos<address(1)+PayloadOffset || pos>=End || wire>3)
@@ -22,7 +43,7 @@ inline HostAccess hostAccess(int32_t pos,uint8_t wire) {
         = {
 #define RF_ZONE_FIELD_END ,
 #define RF_ZONE_FIELD(type,start,label,digits,writable) \
-        uint16_t(hostFieldKey(start,type) | ((writable)?0x1000:0))
+        uint16_t(checkedHostFieldKey<start,type>() | ((writable)?0x1000:0))
 #include "EepromZoneHostFields.h"
 #undef RF_ZONE_FIELD
 #undef RF_ZONE_FIELD_END

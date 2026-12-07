@@ -86,7 +86,7 @@ constexpr uint16_t address(Field f) { return static_cast<uint16_t>(f); }
 
 
 // Exact internal field boundaries. Array-valued groups are not arbitrary
-// byte ranges: motor current allows a single channel or the full group;
+// byte ranges: motor-current patches address one channel at a time;
 // PID identity is written as a single three-byte value by its owner.
 // Store exact immutable field starts and widths in Flash, rather than a
 // compiler-generated dense switch table in SRAM. Each entry packs a
@@ -100,9 +100,14 @@ constexpr bool widthEntriesSorted(const uint16_t* entries,uint8_t n) {
     return n<2 || (widthEntryOffset(entries[0])<widthEntryOffset(entries[1])
         && widthEntriesSorted(entries+1,uint8_t(n-1)));
 }
+// The motor-current group is the sole address range with independent
+// same-width byte fields rather than one declared start per field.
+constexpr bool motorCurrentChannel(uint16_t pos) {
+    return pos>=address(Field::F_RF_MOTOR_CURRENT) && pos<address(Field::F_RF_MOTOR_CURRENT)+5;
+}
 inline uint8_t fieldWidth(uint16_t pos) {
-    if(pos>=address(Field::F_RF_MOTOR_CURRENT) && pos<address(Field::F_RF_MOTOR_CURRENT)+5)
-        return 1;
+    if(motorCurrentChannel(pos))
+        return sizeof(StoredType<Field::F_RF_MOTOR_CURRENT>);
     if(pos<Base || pos>=End)return 0;
     static constexpr uint16_t entries[]
 #ifdef __AVR__
