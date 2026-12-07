@@ -4,6 +4,8 @@
 The baseline deliberately characterizes the known legacy clearance defect.
 It is NOT acceptance of the defect: the final candidate must use the
 independent calibrated oracle exclusively and require zero mismatches.
+This preparation also compiles a test-local proposed owner and exact
+calibrated comparison; neither changes the production tree.
 GPIO, completed homing and CMP wait are fixture premises; the existing
 G28, guarded-drive, Z-motion and panel replays cover their real sequences.
 """
@@ -107,7 +109,7 @@ public:
         flag3=0;
         xyMotion=XYMotion{};
         zMotion.setHomed(false);
-        zMotion.disableCompensationLocked();
+        { InterruptProtectedBlock lock; zMotion.disableCompensationLocked(); }
         printJob=PrintJob{};
         lockMovement();
         cmpDisables=0;
@@ -220,15 +222,17 @@ static void recoveryReplay(){
 static void clearanceReplay(){
     // Expected outcomes use physical motor displacement in double, independent
     // of the production arithmetic and nominal/planner coordinate.
-    constexpr bool characterizeLegacy=true; // explicit predecessor witness ONLY
+    constexpr bool characterizeLegacy=CU064_LEGACY; // predecessor witness ONLY
     for(float scale : {YAXIS_STEPS_PER_MM/2, YAXIS_STEPS_PER_MM,
-                       YAXIS_STEPS_PER_MM*2, 80.0f, 100.0f, 152.125f, 305.25f}){
+                       YAXIS_STEPS_PER_MM*2, 80.0f, 100.0f, 152.125f, 305.25f,
+                       152.2f, std::nextafter(152.2f,0.0f),
+                       std::nextafter(152.2f,200.0f)}){
         assert(MotionNumericDomain::axisResolution(scale,ACCELERATION_MIN_XY,ACCELERATION_MAX_XY));
         assert(MotionNumericDomain::cartesianGeometry(scale,Y_MAX_LENGTH,0));
         yScale=scale;
         const int32_t limit=int32_t(5.0*double(scale));
         const int32_t factory=int32_t(5.0*double(YAXIS_STEPS_PER_MM));
-        for(int32_t motor : {-1,0,limit-1,limit,limit+1,factory-1,factory,factory+1,500,2000})
+        for(int32_t motor : {-1,0,limit-1,limit,limit+1,factory-1,factory,factory+1,500,2000,INT32_MIN,INT32_MAX})
         for(int32_t top : {-1,0,1})
         for(bool homed : {false,true})
         for(bool scan : {false,true}){
@@ -251,6 +255,9 @@ static void clearanceReplay(){
             ++clearanceCases;
         }
     }
+    // Binary32 152.2 is just below decimal 152.2; its product rounds UP.
+    volatile float roundedScale=152.2f;
+    assert(5.0f*roundedScale==761.0f && 5.0*double(roundedScale)<761.0);
     if(characterizeLegacy) {
         assert(falseSafe && falseUnsafe);
         // A physically admitted 32->16 change: 500 steps is about 6.56 mm.
@@ -275,22 +282,105 @@ int main(){
                 UI_PRINTER_NAME,NUM_EXTRUDER,transitions);
 }
 '''
+def once(source, old, new):
+    assert source.count(old) == 1, old
+    return source.replace(old, new)
+
+# Inventory ALL production sources (including preprocessor branches), not
+# only the currently built profile. Keep the report in the canonical log.
+import hashlib
+tokens = re.compile(r"\b(flag3|xHomedMask|yHomedMask|toolHomingShift|setXYHomed|"
+                    r"isAxisHomed|areAxisHomed|setHomed|requireToolHoming|"
+                    r"toolHomingRequired|isZHomeSafe|clearQueuedOvertravel)\b")
+for path in sorted(FW.rglob("*")):
+    if path.suffix not in (".h", ".hpp", ".cpp", ".c", ".ino", ".S"):
+        continue
+    body = path.read_text(encoding="utf-8")
+    hits = [(i, line.strip()) for i, line in enumerate(body.splitlines(),1)
+            if tokens.search(line)]
+    if hits:
+        print(path.relative_to(FW), hashlib.sha256(path.read_bytes()).hexdigest())
+        for i,line in hits:
+            print(f"  {i}: {line}")
+
+# Only test-local substitutions with strict anchors. Production stays untouched
+# until the integrator grants the named hunks.
+candidate = once(methods,
+    "if (isAxisHomed(Y_AXIS) && Printer::xyMotion.motorSteps(Y_AXIS) <= 5 * YAXIS_STEPS_PER_MM)\n"
+    "            requiresClearance = false; // Bed moved away from the nozzle.",
+    """if (isAxisHomed(Y_AXIS)) {
+            const float scale = stepsPerMm(Y_AXIS);
+            // Compare y <= 5*scale without rounding the boundary up a step.
+            if (float(Printer::xyMotion.motorSteps(Y_AXIS)) - 4.0f * scale <= scale)
+                requiresClearance = false; // Bed moved away from the nozzle.
+        }""")
+xy = (FW / "XYMotion.h").read_text(encoding="utf-8")
+owner_xy = once(xy, "private:\n", """    // Reference bits (0/1) and per-axis tool-recovery debt (2/3).
+    uint8_t isHomed(uint8_t axis) const { return references_ & (1u << axis); }
+    bool toolHomingRequired() const { return (references_ >> 2) != 0; }
+    void setHomed(uint8_t axis, bool homed) {
+        const uint8_t bit = 1u << axis;
+        InterruptProtectedBlock lock;
+        if (homed) {
+            references_ = (references_ | bit) & ~(bit << 2);
+        } else {
+            references_ &= ~bit;
+            clearQueuedOvertravel(axis);
+        }
+    }
+    void requireToolHoming(uint8_t axes) {
+        InterruptProtectedBlock lock;
+        references_ = (references_ | (axes << 2)) & ~axes;
+        if (axes & 1) clearQueuedOvertravel(0);
+        if (axes & 2) clearQueuedOvertravel(1);
+    }
+
+private:
+""")
+owner_xy = once(owner_xy, "    volatile int16_t skippedSteps_[2] = {};",
+                "    volatile int16_t skippedSteps_[2] = {};\n    volatile uint8_t references_ = 0;")
+owner = once(candidate, "return (flag3 >> toolHomingShift) != 0;",
+             "return xyMotion.toolHomingRequired();")
+owner = once(owner, "return (flag3 & xHomedMask);", "return xyMotion.isHomed(X_AXIS);")
+owner = once(owner, "return (flag3 & yHomedMask);", "return xyMotion.isHomed(Y_AXIS);")
+owner = once(owner, "setXYHomed(xHomedMask, x);", "xyMotion.setHomed(X_AXIS, x);")
+owner = once(owner, "setXYHomed(yHomedMask, y);", "xyMotion.setHomed(Y_AXIS, y);")
+owner = once(owner, """        if (x == false)
+            xyMotion.clearQueuedOvertravel(X_AXIS);
+        if (y == false)
+            xyMotion.clearQueuedOvertravel(Y_AXIS);
+""", "")
+owner = once(owner, """        flag3 |= axes << toolHomingShift;
+        setHomed(axes & xHomedMask ? 0 : -1,
+                 axes & yHomedMask ? 0 : -1, -1);""",
+    """        xyMotion.requireToolHoming(axes);
+        if (!areAxisHomed())
+            disableCMPnow(true);""")
+owner_harness = once(HARNESS, "        flag3=0;\n", "")
+owner_harness = once(owner_harness, "uint8_t Printer::flag3=0;\n", "")
+
 with TemporaryDirectory(prefix="cu064-reference-") as directory:
     work = Path(directory)
-    (work / "private.inc").write_text(private)
-    (work / "methods.inc").write_text(methods)
-    (work / "replay.cpp").write_text(HARNESS)
     profiles = [
         (model, count, [])
         for model in ("RF1000", "RF2000", "RF2000v2")
         for count in (1, 2)
     ] + [("RF2000", 1, ["-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"])]
-    for model, count, extra in profiles:
-        exe = work / "replay"
-        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
-                        "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",
-                        "-fno-sanitize-recover=all", "-I", str(FW),
-                        "-DMOTHERBOARD=DEVICE_TYPE_" + model,
-                        f"-DNUM_EXTRUDER={count}", *extra,
-                        str(work / "replay.cpp"), "-o", str(exe)], check=True)
-        subprocess.run([str(exe)], check=True, timeout=20)
+    for label, body, bits, xy_body, harness, legacy in (
+            ("ACTUAL predecessor", methods, private, xy, HARNESS, 1),
+            ("TEST-LOCAL clearance candidate", candidate, private, xy, HARNESS, 0),
+            ("TEST-LOCAL owner + clearance candidate", owner, "", owner_xy, owner_harness, 0)):
+        print(label, flush=True)
+        (work / "private.inc").write_text(bits)
+        (work / "methods.inc").write_text(body)
+        (work / "XYMotion.h").write_text(xy_body)
+        (work / "replay.cpp").write_text(harness)
+        for model, count, extra in profiles:
+            exe = work / "replay"
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
+                            "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",
+                            "-fno-sanitize-recover=all", "-I", str(FW),
+                            "-DMOTHERBOARD=DEVICE_TYPE_" + model,
+                            f"-DNUM_EXTRUDER={count}", f"-DCU064_LEGACY={legacy}", *extra,
+                            str(work / "replay.cpp"), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True, timeout=20)
