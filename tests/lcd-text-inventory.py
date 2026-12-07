@@ -18,6 +18,20 @@ PREFIX = rb"UI_TEXT_"
 TOKEN = re.compile(rb"\b" + PREFIX + rb"[A-Za-z0-9_]+\b")
 DEFINE = re.compile(rb"(?m)^[ \t]*#[ \t]*define[ \t]+(" + PREFIX + rb"[A-Za-z0-9_]+)\b")
 BARE_PREFIX = re.compile(rb"\b" + PREFIX + rb"(?![A-Za-z0-9_])")
+# These historical names were retired in CU-021, including both LCD widths.
+# Retain a direct token check so a stale source fixture cannot hide a consumer.
+RETIRED = frozenset((
+    b"UI_TEXT_COLOR",
+    b"UI_TEXT_HEATING",
+    b"UI_TEXT_MIN_REACHED_UNHOMED",
+    b"UI_TEXT_STEPPER_DISABLED",
+    b"UI_TEXT_UNKNOWN",
+    b"UI_TEXT_UPDATE",
+    b"UI_TEXT_UPDATE_MESH",
+    b"UI_TEXT_WHITE",
+    b"UI_TEXT_WOBBLE_FIX_AMPZ",
+))
+PASTE = re.compile(rb"(?:UI_TEXT_\s*##|##\s*UI_TEXT_|UI_\s*##|##\s*TEXT_)")
 
 def main():
     paths = subprocess.check_output(
@@ -30,6 +44,7 @@ def main():
     for m in DEFINE.finditer(source):
         definitions[m.group(1)].append(source.count(b"\n", 0, m.start()) + 1)
     uses = defaultdict(set)
+    retired_uses = defaultdict(set)
     prefixes = []
     for path in paths:
         data = (ROOT / path).read_bytes()
@@ -39,6 +54,10 @@ def main():
         for m in TOKEN.finditer(data):
             if m.group(0) in definitions:
                 uses[m.group(0)].add(path)
+            if m.group(0) in RETIRED:
+                retired_uses[m.group(0)].add(path)
+        if path.startswith("Repetier/"):
+            assert not PASTE.search(data), ("potential generated LCD name", path)
         for m in BARE_PREFIX.finditer(data):
             line = data.count(b"\n", 0, m.start()) + 1
             snippet = data.splitlines()[line - 1].decode("utf-8", "replace")
@@ -55,6 +74,9 @@ def main():
     print("POSSIBLE_GENERATED_PREFIXES:")
     for path, line, snippet in prefixes:
         print(f"{path}:{line}: {snippet}")
+    assert not RETIRED.intersection(definitions), "retired LCD macro redefined"
+    assert not retired_uses, ("retired LCD macro still referenced", dict(retired_uses))
+    print(f"{len(RETIRED)} retired LCD macro names absent from the complete inventory")
     print("LCD text inventory complete")
 
 if __name__ == "__main__":

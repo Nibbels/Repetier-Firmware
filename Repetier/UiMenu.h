@@ -194,12 +194,9 @@ List of placeholder:
 
 %wx : current wobblefix offset in x [um] (Bauchtanz)
 %wy : current wobblefix offset in y [um] (Bauchtanz)
-%wz : current wobblefix offset in z [um] (Hub)
 %wa : current wobblefix amplitude for X
 %wb : current wobblefix amplitude for Y(x_0)
 %wc : current wobblefix amplitude for Y(x_245)
-%wd : current wobblefix amplitude for Z-lift
-%wp : current wobblefix phase for Z-lift (Hub)
 %wP : current wobblefix phase for YX-wobble (Bauchtanz)
 
 %MX : Motorcurrent X
