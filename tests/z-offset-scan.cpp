@@ -306,13 +306,13 @@ bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
     ++loaded;
     if (!meshAvailable) return false;
     if (storedMesh.available()) { *this = storedMesh; return true; }
-    cells_[0][0] = BedMesh::Storage::formatVersion;
+    beginScanGrid();
     for (unsigned x = 1; x <= fixtureLast; ++x) {
         recordScanColumn(x, x == 1 ? 0 : x == fixtureLast ? 100 : tinyFixture ? 40 : x * 10);
         for (unsigned y = 1; y <= fixtureLast; ++y)
             recordScanPoint(x, y, y == 1 ? 0 : y == fixtureLast ? 100 : tinyFixture ? 50 : y * 10 + 10, x == 1 && y == 1 ? seedDepth - 75 : seedDepth);
     }
-    updateExtents();
+    normalizeRawGrid();
     storedMesh = *this;
     return true;
 }

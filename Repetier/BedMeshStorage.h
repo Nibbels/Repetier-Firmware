@@ -83,7 +83,7 @@ bool WorkingBedMesh::saveSector(unsigned int base) {
     unsigned int pos = base + BedMesh::Storage::payloadOffset;
     for (uint8_t x = 0; x <= lastIndex_[X_AXIS]; ++x) {
         for (uint8_t y = 0; y <= lastIndex_[Y_AXIS]; ++y, pos += 2) {
-            if (!writeVerifiedMeshWord(pos, cells_[x][y]))
+            if (!writeVerifiedMeshWord(pos, uint16_t(entry(x, y))))
                 return false;
         }
         GCodeInput::keepAlive(Processing);
@@ -106,7 +106,7 @@ bool WorkingBedMesh::loadSector(unsigned int base, void (*progress)()) {
                 if (word != BedMesh::Storage::formatVersion)
                     return false;
             } else {
-                cells_[x][y] = int16_t(word);
+                cells_[x][y] = word;
             }
             if (progress)
                 progress();
@@ -119,8 +119,7 @@ bool WorkingBedMesh::loadSector(unsigned int base, void (*progress)()) {
     }
     lastIndex_[X_AXIS] = lastX;
     lastIndex_[Y_AXIS] = lastY;
-    updateExtents();
-    cells_[0][0] = BedMesh::Storage::formatVersion;
+    normalizeRawGrid();
     return true;
 }
 
@@ -153,7 +152,7 @@ bool WorkingBedMesh::foldManualOffset(uint8_t target) {
     const float stepsPerMm = Printer::stepsPerMm(Z_AXIS);
     const long delta = Printer::zOffset.manualSteps(stepsPerMm);
     const long maximumHeight = long(stepsPerMm * scanStartLiftMm()) + ::Calibration::fastApproachStepsAt(stepsPerMm);
-    if (!shiftFits(delta) || long(highestZSteps_) + delta > maximumHeight)
+    if (!shiftFits(delta) || long(referenceZSteps_) + delta > maximumHeight)
         return false;
     if (target == slot_ && !Printer::zOffset.manualMicrometers())
         return true;

@@ -63,7 +63,7 @@ def main():
         (build / "bed-mesh-scan-firmware.inc").write_text(
             mesh[mesh.index("void WorkingBedMesh::clearWorking()"):mesh.index('#include "BedMeshGrid.h"')]
             + storage[storage.index("bool WorkingBedMesh::reload("):storage.index("void WorkingBedMesh::prepareForUse(")]
-            + grid[grid.index("void WorkingBedMesh::updateExtents()"):]
+            + grid[grid.index("void WorkingBedMesh::normalizeRawGrid()"):]
             + storage[storage.index("bool WorkingBedMesh::saveScannedGrid("):storage.index("bool WorkingBedMesh::writeSlotSelection(")]
             + mesh[mesh.index("BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset("):mesh.index('#include "BedMeshCommands.h"')]
             + mesh[mesh.index("bool bedMeshAvailable()"):mesh.index("\n", mesh.index("bool bedMeshAvailable()"))]

@@ -26,7 +26,7 @@ bool WorkingBedMesh::printGrid(uint8_t slot, bool millimeters, bool stored) cons
                     return false;
                 value = int16_t(word);
             } else {
-                value = cells_[x][y];
+                value = entry(x, y);
             }
             if (x && y) {
                 if (value > top) top = value;

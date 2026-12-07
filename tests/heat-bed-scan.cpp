@@ -373,7 +373,7 @@ char WorkingBedMesh::prepareGrid() {
     meshPrepared = !invalidGrid;
     finalNoiseStart = pressureReads;
     if (meshPrepared)
-        cells_[0][0] = BedMesh::Storage::formatVersion;
+        normalizeRawGrid();
     return invalidGrid ? -1 : 0;
 }
 bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {

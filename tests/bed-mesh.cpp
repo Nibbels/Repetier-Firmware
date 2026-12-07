@@ -395,6 +395,12 @@ static void wideGeometry() {
     workingMesh.recordScanPoint(2, 1, 10, 32767);
     workingMesh.recordScanPoint(1, 2, 20, 32767);
     workingMesh.recordScanPoint(2, 2, 20, -32768);
+    // Format-9 loads admit INT16_MAX as data (not as a raw scan point).
+    // Normalization must preserve the complete 65535-step unsigned relief.
+    workingMesh.normalizeRawGrid();
+    assert(workingMesh.reliefSteps() == UINT16_MAX);
+    assert(workingMesh.profileWord(4) == UINT16_MAX && workingMesh.profileWord(5) == 0
+        && workingMesh.profileWord(6) == 0 && workingMesh.profileWord(7) == UINT16_MAX);
     assert(workingMesh.depthAt(375000000,1000)==-1);
     assert(workingMesh.depthAt(375000000,2000)==0);
     assert(workingMesh.depthAt(375000000,1500)==-1);
@@ -818,6 +824,14 @@ int main() {
     assert(workingMesh.depthAt(9999, 9999) == -37);
 
     // An invalid point-scan correction leaves every coordinate and depth untouched.
+    constexpr unsigned shapeWords = (COMPENSATION_MESH_MAX_X-1) * (COMPENSATION_MESH_MAX_Y-1)
+        + COMPENSATION_MESH_MAX_X-1 + COMPENSATION_MESH_MAX_Y-1;
+    uint16_t originalShape[shapeWords];
+    for (unsigned i=0; i<shapeWords; ++i) originalShape[i]=workingMesh.profileWord(i);
+    const auto unchangedShape=[&] {
+        assert(workingMesh.reliefSteps()==36);
+        for (unsigned i=0; i<shapeWords; ++i) assert(workingMesh.profileWord(i)==originalShape[i]);
+    };
     for (long delta : {-32732L, 32768L, 2147483647L, -2147483647L - 1}) {
         assert(workingMesh.applyZOffset(delta, 500).overflow);
         assert(workingMesh.highestZSteps() == -1 && workingMesh.lowestZSteps() == -37);
@@ -826,9 +840,13 @@ int main() {
                 assert(workingMesh.entry(x, y) == -(1 + 6 * (x - 1) + 4 * (y - 1)));
     }
     assert(workingMesh.applyZOffset(502,500).tooHigh && workingMesh.entry(1,1)==-1);
+    unchangedShape();
     assert(!workingMesh.applyZOffset(-32731,500).overflow && workingMesh.lowestZSteps()==INT16_MIN);
+    unchangedShape();
     assert(!workingMesh.applyZOffset(33000,500).tooHigh && workingMesh.highestZSteps()==268);
+    unchangedShape();
     assert(!workingMesh.applyZOffset(-269,500).overflow && workingMesh.highestZSteps()==-1);
+    unchangedShape();
 
     storeMesh(COMPENSATION_MESH_MAX_X, 2);
     assert(!workingMesh.reload() && payloadReads == 0 && !workingMesh.entry(0, 0));

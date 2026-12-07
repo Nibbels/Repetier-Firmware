@@ -34,8 +34,8 @@ static __attribute__((noinline)) bool requireNoScan() {
 
 char WorkingBedMesh::prepareGrid() {
     // Validate the actual measured rectangle; span() clamps outside it.
-    if (cells_[0][0] != BedMesh::scanGridMarker) {
-        reportBedMeshField(PSTR("scan format "), cells_[0][0], BedMesh::scanGridMarker, BedMesh::scanGridMarker);
+    if (format() != BedMesh::scanGridMarker) {
+        reportBedMeshField(PSTR("scan format "), format(), BedMesh::scanGridMarker, BedMesh::scanGridMarker);
         return -1;
     }
 
@@ -71,44 +71,37 @@ char WorkingBedMesh::prepareGrid() {
         reportInvalidMeshCoordinates();
         return -1;
     }
-    // determine the minimal distance between extruder and heat bed
-    updateExtents();
-    cells_[0][0] = BedMesh::Storage::formatVersion;
+    normalizeRawGrid();
 
     return 0;
 }
 
-void WorkingBedMesh::updateExtents() {
-    short x;
-    short y;
-    short uMax = -32768;
-    short uMin = 32767;
-
-    for (x = 1; x <= lastIndex_[X_AXIS]; x++) {
-        for (y = 1; y <= lastIndex_[Y_AXIS]; y++) {
-            if (cells_[x][y] > uMax) {
-                uMax = cells_[x][y];
-            }
-            if (cells_[x][y] < uMin) {
-                uMin = cells_[x][y];
-            }
+void WorkingBedMesh::normalizeRawGrid() {
+    int16_t top = INT16_MIN, bottom = INT16_MAX;
+    for (uint8_t x = 1; x <= lastIndex_[X_AXIS]; ++x) {
+        for (uint8_t y = 1; y <= lastIndex_[Y_AXIS]; ++y) {
+            const int16_t height = signedWord(cells_[x][y]);
+            if (height > top) top = height;
+            if (height < bottom) bottom = height;
         }
     }
-    lowestZSteps_ = uMin;
-    highestZSteps_ = uMax;
+    referenceZSteps_ = top;
+    reliefSteps_ = uint16_t(int32_t(top) - bottom);
+    // Reuse the one raw array. The entire signed16 relief fits unsigned16.
+    for (uint8_t x = 1; x <= lastIndex_[X_AXIS]; ++x)
+        for (uint8_t y = 1; y <= lastIndex_[Y_AXIS]; ++y)
+            cells_[x][y] = uint16_t(int32_t(top) - signedWord(cells_[x][y]));
+    cells_[0][0] = BedMesh::Storage::formatVersion;
 }
 
 bool WorkingBedMesh::shiftFits(long deltaZ) const {
-    // The stored format reserves INT16_MAX. A uniform shift preserves the order of the depth extrema.
-    return deltaZ >= INT16_MIN - long(lowestZSteps_) &&
-           deltaZ < INT16_MAX - long(highestZSteps_);
+    // Preserve the format-9 absolute-height admission until its replacement.
+    return deltaZ >= INT16_MIN - long(lowestZSteps()) &&
+           deltaZ < INT16_MAX - long(referenceZSteps_);
 }
 
 __attribute__((noinline)) void WorkingBedMesh::shiftDepths(long deltaZ) {
-    for (uint8_t x = 1; x <= lastIndex_[X_AXIS]; ++x)
-        for (uint8_t y = 1; y <= lastIndex_[Y_AXIS]; ++y)
-            cells_[x][y] = short(cells_[x][y] + deltaZ);
-    highestZSteps_ = short(highestZSteps_ + deltaZ);
-    lowestZSteps_ = short(lowestZSteps_ + deltaZ);
+    // Uniform shifts never change the measured shape or its relief.
+    referenceZSteps_ = short(long(referenceZSteps_) + deltaZ);
 }
 

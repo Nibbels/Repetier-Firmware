@@ -93,8 +93,8 @@ void recalculateZCompensation(void) {
 void WorkingBedMesh::clearWorking() {
     memset(cells_, 0, sizeof(cells_));
     lastIndex_[X_AXIS] = lastIndex_[Y_AXIS] = 0;
-    highestZSteps_ = 0;
-    lowestZSteps_ = 0;
+    referenceZSteps_ = 0;
+    reliefSteps_ = 0;
 }
 
 #include "BedMeshGrid.h"
@@ -135,7 +135,7 @@ BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset(long nZ, long maximumHeight)
     result.overflow = !shiftFits(nZ);
     if (result.overflow)
         return result;
-    const long top = long(highestZSteps_) + nZ;
+    const long top = long(referenceZSteps_) + nZ;
     result.aboveZero = top > 0;
     result.tooHigh = top > maximumHeight;
     if (!result.tooHigh && nZ)
