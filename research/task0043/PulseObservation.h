@@ -36,6 +36,28 @@ constexpr uint32_t maximumIntervalUs = 200000;
 static_assert(maximumIntervalUs / clockResolutionUs + 1 < 65536UL,
               "unambiguous unsigned modulo pulse count");
 
+// Coherent timestamp brackets enclose an observation boundary. This
+// common check says nothing about pulse direction, motion or material.
+struct ApertureDuration {
+    uint32_t minimumUs, maximumUs;
+};
+
+inline bool enclosingDuration(uint32_t startBefore, uint32_t startAfter,
+                             uint32_t endBefore, uint32_t endAfter,
+                             ApertureDuration& result) {
+    const uint32_t a = startAfter - startBefore;
+    const uint32_t b = endAfter - endBefore;
+    const uint32_t outer = endAfter - startBefore;
+    const uint32_t inner = endBefore - startAfter;
+    if (a > maximumSnapshotSpanUs || b > maximumSnapshotSpanUs
+        || outer > maximumIntervalUs - clockResolutionUs
+        || inner <= clockResolutionUs || inner > outer
+        || a + inner + b != outer)
+        return false;
+    result = {inner - clockResolutionUs, outer + clockResolutionUs};
+    return true;
+}
+
 inline bool forwardPulseInterval(const TimedPulseSnapshot& start,
                                  const TimedPulseSnapshot& end,
                                  PulseInterval& result) {
@@ -43,18 +65,11 @@ inline bool forwardPulseInterval(const TimedPulseSnapshot& start,
     // must contain every invalidation since start, without another reader.
     if (!start.pulse.eligible || !end.pulse.eligible || end.pulse.invalidated)
         return false;
-    const uint32_t a = start.afterUs - start.beforeUs;
-    const uint32_t b = end.afterUs - end.beforeUs;
-    const uint32_t outer = end.afterUs - start.beforeUs;
-    const uint32_t inner = end.beforeUs - start.afterUs;
-    if (a > maximumSnapshotSpanUs || b > maximumSnapshotSpanUs
-        || outer > maximumIntervalUs - clockResolutionUs
-        || inner <= clockResolutionUs || inner > outer
-        || a + inner + b != outer)
+    ApertureDuration duration{};
+    if (!enclosingDuration(start.beforeUs, start.afterUs, end.beforeUs, end.afterUs, duration))
         return false;
-
-    const uint32_t lower = inner - clockResolutionUs;
-    const uint32_t upper = outer + clockResolutionUs;
+    const uint32_t lower = duration.minimumUs;
+    const uint32_t upper = duration.maximumUs;
     const uint16_t count = uint16_t(end.pulse.count - start.pulse.count);
     // Allow a boundary pulse; never interpret an impossible difference as
     // a rate. Zero pulses is no positive-extrusion observation.

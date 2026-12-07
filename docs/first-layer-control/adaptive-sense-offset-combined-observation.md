@@ -60,3 +60,18 @@ GCC 14.2.0 C++11/O2/Wall/Wextra/Werror/UBSan/no-recover, exact DemandObservation
     Task0043 deferred snapshot: 38880 cases, 11250 accepted, 27630 rejected; combined close/open, owner changes, duplicate decode PASS; state bytes(host)=12 captured bytes(host)=18
 
 The temporary capture contains a field payload of 16 bytes (11-byte observer payload plus 4 bytes pending/lead plus 1 context byte), actual host sizeof above. AVR layout, stack, lock length, timestamp bracket and ISR resource impact are not established. No second runtime formula or persistent duplicate collector needed by this experiment. Keep the executable diagnostic outside the canonical test directory until its integration decision; do not duplicate the prior finite arithmetic suite. The real actual-motion replay and TWI aperture test still qualify on the active PR. Do not select signed admission or add production hooks until actual q/cadence results and sticky owner context are established.
+
+## Common time bracket and conditional signed-demand evidence
+
+Recovered and rerun after the interrupted conversation. [DemandApertureEvidence.h](../../research/task0043/DemandApertureEvidence.h) composes the existing DemandObservation and RateBand; [PulseObservation.h](../../research/task0043/PulseObservation.h) extracts the existing timestamp enclosure arithmetic, without changing its strict physical-pulse gate. No new runtime driver, reader or admission policy. Describe a closed coherent accounting window outside the owner lock; consume it even on malformed time/context, preserve the caller's result on failure. Return base-rate and signed-net-rate predicates separately, q span and actual time enclosure. Zero and negative net may be described but never satisfy the positive signed rate band. A signed count exceeding the conditional physical edge bound is rejected. This does not bound reverse pulse frequency or ADC weighting, and is not sufficient for pressure learning.
+
+Extend the existing directed actual-TWI/gauge test with an **abstract** independent signed motor effect stream (400 base steps/s, alternating lead 0/3, drain effects), not real Timer0/Timer1 timing. The original strict consumer still receives its original synthetic unidirectional pulse stream; its acceptance is a chronology comparator, NOT acceptance of the reversing stream by the strict pulse gate. Compare exact independent base, net and q extrema on coherent close/open; test duplicate consumption, zero/negative net, impossible short interval and 384 time boundary/wrap cases. Keep every original gauge event, history, late success, transient context and bus fault assertion.
+
+Local GCC C++11/O2/Wall/Wextra/Werror/UBSan/no-recover replay passed twice with identical output SHA256 b9742626c33f19ac620ce6a47c9ddde27ef72daafd416494c13693aa2fafa728. Exact source blobs f79b48fa6192640ff3e9e62882a3deac4102774b, 13e81f2130f17cdce9bf3e09d5b14017179f7e9b, ce4acd4264fa0a69663f45326a49080dfd47bfa1. Actual output:
+
+    Task0043 common time bracket: 384 boundary cases and signed controls PASS
+    Task0043 actual bus with synthetic signed demand: both=3 rejected=2 faults=5 reverseWindows=3 PASS
+    Task0043 actual aperture consumer: qualified=3 unqualified=2 faults=5 PASS
+    Task0043 actual TWI chronology: starts=10 accepted=5 published=5 failed=5 combined=5 within200ms=4 lateSuccess=1 maxSubmissionToPublishMs=225 PASS
+
+The two rejected windows are the late successful conversion and independently witnessed transient context. Five bus faults remain independent. The actual signed motion trace is not yet joined to physical ADC time; the new adapter remains research-only. Need actual context witness, conditioning and exact-image timing/resource proof before any runtime selection.

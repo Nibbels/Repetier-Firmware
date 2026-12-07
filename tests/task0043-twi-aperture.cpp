@@ -11,6 +11,7 @@ struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };
 unsigned oracleStarts=0,oraclePublications=0,oracleRetries=0;
 #include "strain-gauge-firmware.inc"
 #include "../research/task0043/PrimeAperture.h"
+#include "../research/task0043/DemandApertureEvidence.h"
 
 namespace {
 using Event=StrainGauge::ServiceEvent;
@@ -29,7 +30,139 @@ bool contextBroken=false;
 unsigned qualified=0,unqualified=0,apertureFaults=0;
 const SenseOffsetResearch::RateBand band{900,1100,400.0f};
 
+// Abstract motor effect stream for the signed-accounting experiment only.
+// Real gauge/bus service above is unchanged; this is not Timer1/Timer0.
+// One base step at 400 steps/s, periodic lead changes and signed pulses.
+using SenseOffsetResearch::DemandObservation;
+using SenseOffsetResearch::DemandRateEvidence;
+struct DemandFixture {
+    DemandObservation live;
+    int16_t pending=0,lead=0;
+    uint32_t at=0,phaseMs=0,base=0,forward=0,reverse=0;
+    uint8_t credit=0;
+    bool active=false;
+    uint32_t startUs=0,base0=0,forward0=0,reverse0=0;
+    int32_t low=0,high=0;
+    unsigned both=0,rejected=0,faults=0,reverseWindows=0;
+
+    void initialize(uint32_t t) {
+        live.invalidate();active=false;pending=lead=0;
+        at=t;phaseMs=base=forward=reverse=0;credit=0;
+    }
+    void include() {
+        if(!active)return;
+        const int32_t q=int32_t(pending)-lead;
+        if(q<low)low=q;
+        if(q>high)high=q;
+    }
+    void addition(int16_t delta) {
+        pending+=delta;
+        live.noteAddition(delta,pending,lead);
+        include();
+    }
+    void advance(uint32_t t) {
+        const uint32_t elapsed=t-at;assert(elapsed<1000);
+        for(uint32_t i=0;i<elapsed;++i) {
+            ++phaseMs;
+            const int16_t target=(phaseMs/10)%2?3:0;
+            if(target!=lead){const int16_t d=target-lead;lead=target;addition(d);}
+            credit+=2;
+            if(credit>=5){credit-=5;++base;addition(1);}
+            // Effect-only drain: no claim about individual edge timing.
+            while(pending) {
+                if(pending>0){--pending;++forward;}
+                else{++pending;++reverse;}
+                include();
+            }
+        }
+        at=t;
+    }
+    void observe(uint8_t event,Result strict) {
+        const uint32_t us=uint32_t(now*1000UL);
+        if(event&Event::Failed) {
+            live.invalidate();active=false;++faults;
+            assert(strict==Result::Fault);
+            return;
+        }
+        const bool closed=event&Event::Published;
+        // Coherent close/copy then open at the same owner boundary. This
+        // fixture has no IRQs. Decode only the captured copy afterwards.
+        auto old=live;
+        const auto oldStart=startUs;
+        const auto b=base-base0,f=forward-forward0,r=reverse-reverse0;
+        const auto lo=low,hi=high;
+        const bool continuous=active&&!contextBroken;
+        if(closed){assert(active);live.invalidate();active=false;}
+        if(event&Event::Started) {
+            assert(!active&&live.begin(pending,lead));
+            startUs=us;base0=base;forward0=forward;reverse0=reverse;
+            low=high=int32_t(pending)-lead;active=true;
+        }
+        if(!closed)return;
+        DemandRateEvidence result{};
+        // Independent bound: synthetic 400 base steps/s, <=225ms fixture
+        // elapsed, at most 91 admitted steps. Not a real linked bound.
+        assert(b<=91);
+        const bool described=SenseOffsetResearch::describeDemandWindow(old,pending,lead,
+            91,continuous,oldStart,oldStart,us,us,band,result);
+        assert(described==(strict==Result::Qualified));
+        if(described) {
+            assert(result.motion.baseSteps==b&&result.motion.signedPulses==int64_t(f)-r);
+            assert(result.motion.maximumQ==hi&&result.motion.minimumQ<=lo
+                &&lo-result.motion.minimumQ<=1);
+            assert(result.baseInBand&&result.signedInBand&&r>0);
+            assert(result.qSpan<=5);
+            ++both;++reverseWindows;
+        } else ++rejected;
+        // The captured window is single-use, even on a failed time check.
+        assert(!SenseOffsetResearch::describeDemandWindow(old,pending,lead,
+            91,continuous,oldStart,oldStart,us,us,band,result));
+    }
+} demand;
+
+void timeAndRateControls() {
+    using namespace SenseOffsetResearch;
+    // Exact independent short-bracket oracle with uint32 micros wrap.
+    unsigned cases=0;
+    for(uint32_t start:{0U,UINT32_MAX-40U,UINT32_MAX-150000U})
+        for(uint32_t a:{0U,4U,100U,101U})
+            for(uint32_t inner:{0U,4U,5U,1000U,125000U,199796U,199996U,200000U})
+                for(uint32_t b:{0U,4U,100U,101U}) {
+                    const uint64_t outer=uint64_t(a)+inner+b;
+                    const bool expected=a<=100&&b<=100&&inner>4&&outer<=199996;
+                    ApertureDuration duration{17,19};
+                    const bool valid=enclosingDuration(start,start+a,start+a+inner,
+                                                        start+a+inner+b,duration);
+                    assert(valid==expected);
+                    if(valid)assert(duration.minimumUs==inner-4&&duration.maximumUs==outer+4);
+                    else assert(duration.minimumUs==17&&duration.maximumUs==19);
+                    // Existing strict API must retain the same time result.
+                    TimedPulseSnapshot first{start,start+a,{65535,true,false}};
+                    TimedPulseSnapshot last{start+a+inner,start+a+inner+b,{0,true,false}};
+                    PulseInterval pulse{};
+                    assert(forwardPulseInterval(first,last,pulse)==expected);
+                    if(expected)assert(pulse.pulses==1&&pulse.minimumUs==duration.minimumUs
+                                       &&pulse.maximumUs==duration.maximumUs);
+                    ++cases;
+                }
+    // A net-zero or negative-drive interval remains a described diagnostic,
+    // never a positive in-band witness. Reject physically impossible net.
+    DemandObservation o;DemandRateEvidence evidence{};
+    assert(o.begin(0,0));
+    assert(describeDemandWindow(o,0,0,0,true,0,0,125000,125000,band,evidence));
+    assert(!evidence.baseInBand&&!evidence.signedInBand&&evidence.qSpan==0);
+    assert(o.begin(-4,0));
+    assert(describeDemandWindow(o,0,0,0,true,0,0,125000,125000,band,evidence));
+    assert(evidence.motion.signedPulses==-4&&!evidence.signedInBand);
+    assert(o.begin(32767,16383));
+    assert(!describeDemandWindow(o,0,16383,0,true,0,0,5,5,band,evidence));
+    // The failed description consumed the copied state.
+    assert(!describeDemandWindow(o,0,0,0,true,0,0,125000,125000,band,evidence));
+    std::printf("Task0043 common time bracket: %u boundary cases and signed controls PASS\n",cases);
+}
+
 uint8_t visit(StrainGauge& gauge) {
+    demand.advance(now);
     const auto a=oracleStarts,p=oraclePublications,r=oracleRetries;
     const auto event=gauge.service(now);
     const uint8_t expected=(oracleStarts!=a?Event::Started:0)
@@ -48,6 +181,7 @@ uint8_t visit(StrainGauge& gauge) {
     else if(event&Event::Published)
         want=(!contextBroken&&now-submitted<200)?Result::Qualified:Result::Unqualified;
     assert(admission==want);
+    demand.observe(event,admission);
     qualified+=admission==Result::Qualified;
     unqualified+=admission==Result::Unqualified;
     apertureFaults+=admission==Result::Fault;
@@ -127,7 +261,7 @@ uint8_t readFrame(StrainGauge& gauge,uint8_t high,uint8_t low,uint8_t cfg,bool e
 void scenario(bool finishTrigger,bool finishRead,unsigned delayedMs,bool transientContext=false) {
     const auto start0=starts,pub0=published,fail0=failed,phys0=physicalTriggers,late0=late;
     now=UINT32_MAX-100;origin=now;tracking=false;triggerAccepted=false;
-    apertureConsumer.reset();context=0;contextBroken=false;
+    apertureConsumer.reset();context=0;contextBroken=false;demand.initialize(now);
     TwiTransfer::beginBus();StrainGauge gauge;gauge.begin(now);
     assert(!visit(gauge));assert(!writeFrame(gauge,0x1c));
     // Initial status frame: deliberately different data from the actual
@@ -171,6 +305,7 @@ uint32_t millis() {
 }
 
 int main() {
+    timeAndRateControls();
     scenario(false,false,0);
     scenario(true,false,0);
     scenario(true,true,0);
@@ -179,6 +314,9 @@ int main() {
     assert(starts==10&&published==5&&failed==5&&combined==5&&physicalTriggers==5);
     assert(normal==4&&late==1);
     assert(qualified==3&&unqualified==2&&apertureFaults==5);
+    assert(demand.both==3&&demand.rejected==2&&demand.faults==5&&demand.reverseWindows==3);
+    std::printf("Task0043 actual bus with synthetic signed demand: both=%u rejected=%u faults=%u reverseWindows=%u PASS\n",
+                demand.both,demand.rejected,demand.faults,demand.reverseWindows);
     std::printf("Task0043 actual aperture consumer: qualified=%u unqualified=%u faults=%u PASS\n",
                 qualified,unqualified,apertureFaults);
     std::printf("Task0043 actual TWI chronology: starts=%u accepted=%u published=%u failed=%u combined=%u within200ms=%u lateSuccess=%u maxSubmissionToPublishMs=%u PASS\n",
