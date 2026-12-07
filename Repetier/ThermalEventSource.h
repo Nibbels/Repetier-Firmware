@@ -39,6 +39,22 @@ template<class Record,uint8_t HeaterCount> class ThermalSource {
     static_assert(HeaterCount==2||HeaterCount==3,"RF heater count");
     const Record& r_;
     using E=decltype(r_.evidence);
+    // Version 1 copies the evidence mask, not a live safety decision.
+    // Reject a changed evidence-bit assignment rather than silently
+    // changing the stored diagnostic format.
+    static_assert(uint16_t(E::Measured)==Format::MeasuredValid &&
+                  uint16_t(E::Target)==Format::TargetValid &&
+                  uint16_t(E::Delta)==Format::DeltaValid &&
+                  uint16_t(E::Threshold)==Format::ThresholdValid &&
+                  uint16_t(E::Raw)==Format::RawValid &&
+                  uint16_t(E::Requested)==Format::RequestedValid &&
+                  uint16_t(E::Admitted)==Format::AdmittedValid &&
+                  uint16_t(E::Profile)==Format::ProfileValid &&
+                  uint16_t(E::Uptime)==Format::UptimeValid &&
+                  uint16_t(E::Window)==Format::WindowValid &&
+                  uint16_t(E::SensorType)==Format::SensorTypeValid &&
+                  uint16_t(E::PowerLimit)==Format::PowerLimitValid,
+                  "Thermal evidence must match the EventLog v1 validity bits");
     uint8_t id() const {
         if(r_.channel>HeaterCount)return 0;
         const auto channel=r_.channel==HeaterCount?Channel::System:
@@ -50,41 +66,41 @@ template<class Record,uint8_t HeaterCount> class ThermalSource {
         const auto& e=r_.evidence;
         out=0;
         switch(k){
-        case 0:return (e.valid&E::Measured)&&deciC(e.measuredC,out);
-        case 1:return (e.valid&E::Target)&&deciC(e.targetC,out);
-        case 2:return (e.valid&E::Delta)&&deciC(e.deltaC,out);
-        case 3:return (e.valid&E::Threshold)&&deciC(e.threshold,out);
+        case Format::Measured:return (e.valid&E::Measured)&&deciC(e.measuredC,out);
+        case Format::Target:return (e.valid&E::Target)&&deciC(e.targetC,out);
+        case Format::Delta:return (e.valid&E::Delta)&&deciC(e.deltaC,out);
+        case Format::Threshold:return (e.valid&E::Threshold)&&deciC(e.threshold,out);
         default:return false;
         }
     }
     uint16_t validity() const {
-        uint16_t mask=r_.evidence.valid&0x7fff;
+        uint16_t mask=r_.evidence.valid&Format::ValidMask;
         int16_t v;
-        if(!value(0,v))mask&=uint16_t(~E::Measured);
-        if(!value(1,v))mask&=uint16_t(~E::Target);
-        if(!value(2,v))mask&=uint16_t(~E::Delta);
-        if(!value(3,v))mask&=uint16_t(~E::Threshold);
+        if(!value(Format::Measured,v))mask&=uint16_t(~E::Measured);
+        if(!value(Format::Target,v))mask&=uint16_t(~E::Target);
+        if(!value(Format::Delta,v))mask&=uint16_t(~E::Delta);
+        if(!value(Format::Threshold,v))mask&=uint16_t(~E::Threshold);
         return mask;
     }
 public:
     explicit ThermalSource(const Record& r):r_(r){}
     uint8_t byte(uint8_t offset) const {
         const auto& e=r_.evidence;
-        if(offset<4)return e.valid&E::Uptime?byteOf(e.uptimeMs,offset):0;
-        if(offset<8)return e.valid&E::Window?byteOf(e.windowMs,offset-4):0;
-        if(offset<16){
-            int16_t v=0;value((offset-8)/2,v);
-            return byteOf(uint16_t(v),(offset-8)%2);
+        if(offset<Format::Window)return e.valid&E::Uptime?byteOf(e.uptimeMs,offset-Format::Uptime):0;
+        if(offset<Format::Values)return e.valid&E::Window?byteOf(e.windowMs,offset-Format::Window):0;
+        if(offset<Format::Raw){
+            int16_t v=0;value((offset-Format::Values)/Format::ValueBytes,v);
+            return byteOf(uint16_t(v),(offset-Format::Values)%Format::ValueBytes);
         }
-        if(offset<18)return e.valid&E::Raw?byteOf(e.rawAdc,offset-16):0;
+        if(offset<Format::Context)return e.valid&E::Raw?byteOf(e.rawAdc,offset-Format::Raw):0;
         switch(offset){
-        case 18:return e.valid&E::Requested?e.requestedDuty:0;
-        case 19:return e.valid&E::Admitted?e.admittedDuty:0;
-        case 20:return e.valid&E::SensorType?e.sensorType:0;
-        case 21:return e.valid&E::PowerLimit?e.powerLimit:0;
-        case 22:return e.valid&E::Profile?e.profile:0;
-        case 23:case 24:return byteOf(validity(),offset-23);
-        case 25:return id();
+        case Format::Context+Format::Requested:return e.valid&E::Requested?e.requestedDuty:0;
+        case Format::Context+Format::Admitted:return e.valid&E::Admitted?e.admittedDuty:0;
+        case Format::Context+Format::SensorType:return e.valid&E::SensorType?e.sensorType:0;
+        case Format::Context+Format::PowerLimit:return e.valid&E::PowerLimit?e.powerLimit:0;
+        case Format::Context+Format::Profile:return e.valid&E::Profile?e.profile:0;
+        case Format::Valid:case Format::Valid+1:return byteOf(validity(),offset-Format::Valid);
+        case Format::Id:return id();
         default:return 0;
         }
     }
