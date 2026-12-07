@@ -296,6 +296,11 @@ public:
     static constexpr uint8_t capacity = 24;
     static constexpr uint16_t maximumDurationMs = 60000;
 
+    // The scan owner can reconstruct this workspace after unloaded drift.
+    // Preserve its generation across that lifetime change.
+    explicit constexpr ProbeTrace(uint16_t initialEpoch = 0) noexcept : epoch_(initialEpoch) {}
+    uint16_t epoch() const { return epoch_; }
+
     uint16_t begin(uint32_t now) {
         reset();
         beganAt_ = now;

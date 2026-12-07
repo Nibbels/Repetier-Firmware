@@ -169,6 +169,10 @@ struct HAL {
     static bool watchdogEnabled();
 };
 #include "controller.inc"
+// Independent historical 12 s oracle, not derived from the production constant.
+constexpr millis_t expectedDecouplePeriod = 12000;
+static_assert(TemperatureController::decoupleTestPeriod == expectedDecouplePeriod,
+              "unchanged common heater decouple interval");
 struct Extruder {
     TemperatureController tempControl;
     uint8_t id;
@@ -179,16 +183,16 @@ struct Extruder {
     static void setHeatedBedTemperature(float);
 };
 static Extruder extruder[] = {
-    {{0, 13, 0, 280}, 0},
+    {{0, 13, 280}, 0},
 #if NUM_EXTRUDER > 1
-    {{1, 13, 1, 280}, 1},
+    {{1, 13, 280}, 1},
 #endif
 };
 Extruder* Extruder::current = &extruder[0];
 void Extruder::setTemperatureForExtruder(float target, uint8_t id) {
     extruder[id].tempControl.setTargetTemperature(target);
 }
-static TemperatureController bed{NUM_EXTRUDER, 13, NUM_EXTRUDER, TemperatureController::BedAbsoluteCeilingC};
+static TemperatureController bed{NUM_EXTRUDER, 13, TemperatureController::BedAbsoluteCeilingC};
 static TemperatureController& heatedBedController = bed;
 static TemperatureController* tempController[NUM_TEMPERATURE_LOOPS] = {
     &extruder[0].tempControl,
@@ -379,7 +383,7 @@ namespace GCodeInput {
         if (tuned) observedPeakDuty = std::max(observedPeakDuty, unsigned(HAL::outputDuty(tuned->pwmIndex)));
         assert(visits < 100000);
         now += stride;
-        if (injection == Injection::Stale) stalledChannel = tuned->sensorPin;
+        if (injection == Injection::Stale) stalledChannel = tuned->adcIndex();
         scanTick = true;
         if (postTemperature) temperatureTick = true;
         if (injection == Injection::Reach && visits == 3) {
@@ -390,13 +394,13 @@ namespace GCodeInput {
             tuned->sensorType = 255;
         if (injection == Injection::LateLow) {
             tuned->sensorType = 14;
-            temperatureAdcValues[tuned->sensorPin] = 4092;
+            temperatureAdcValues[tuned->adcIndex()] = 4092;
         }
         if (injection == Injection::High || injection == Injection::TransientHigh)
-            temperatureAdcValues[tuned->sensorPin] =
+            temperatureAdcValues[tuned->adcIndex()] =
                 tuned == &bed ? 476 : 820; // relative overshoot; bed fixture ~108..116 C below absolute 120 C
         if (injection == Injection::Cutoff)
-            temperatureAdcValues[tuned->sensorPin] = 1195; // valid converted range, above 280 C cutoff
+            temperatureAdcValues[tuned->adcIndex()] = 1195; // valid converted range, above 280 C cutoff
         if (injection == Injection::Cancel) {
             if (tuned == &bed)
                 Extruder::setHeatedBedTemperature(0);
@@ -411,14 +415,14 @@ namespace GCodeInput {
             tuned->setTargetTemperature(0); // terminate original tune after checking guard
         }
         if (injection == Injection::Cycles)
-            temperatureAdcValues[tuned->sensorPin] = visits % 2 ? 470 : 330;
+            temperatureAdcValues[tuned->adcIndex()] = visits % 2 ? 470 : 330;
         if (injection == Injection::MenuCycles) {
             constexpr float factor=4096.f/1000.f;
             const int center=int((210-temperatureCalibrationOffsets[temperatureCalibrationCount-1])*factor);
-            temperatureAdcValues[tuned->sensorPin]=(visits-1)%4<2?center+32:center-32;
+            temperatureAdcValues[tuned->adcIndex()]=(visits-1)%4<2?center+32:center-32;
         }
         if (injection == Injection::ProfileCycles || injection == Injection::Unstable)
-            temperatureAdcValues[tuned->sensorPin] = (visits - 1) % 4 < 2
+            temperatureAdcValues[tuned->adcIndex()] = (visits - 1) % 4 < 2
                 ? ((injection == Injection::Unstable && ((visits - 1)/4)%2) ? 465 : 445) : 390;
         if (injection == Injection::PowerChange) tuned->pidMax = 10;
         if (injection == Injection::OtherFault)
@@ -436,13 +440,13 @@ static struct {
         if (injection == Injection::Transient || injection == Injection::TransientHigh) {
             assert(HAL::outputDuty(tuned->pwmIndex) == 0);
             tuned->sensorType = 60; // valid again before autotune's next read
-            temperatureAdcValues[tuned->sensorPin] = 330;
+            temperatureAdcValues[tuned->adcIndex()] = 330;
         }
     }
 } uid;
 static void recalculateZCompensation() {++ordinaryServices;}
 static void loopFeatures() {++ordinaryServices;}
-static void handleScanWorkTasks(bool) {++ordinaryServices;}
+void handleScanWorkTasks(bool) {++ordinaryServices;}
 namespace Lighting { void serviceAlarm(uint32_t) {} }
 #include "scheduler.inc"
 #include "temperature-report.inc"
@@ -541,9 +545,13 @@ int main(int argc, char** argv) {
     beginWatchdogProgress();
     watchdogActive=true;
     auto& c = extruder[0].tempControl;
+    for (uint8_t channel = 0; channel < NUM_TEMPERATURE_LOOPS; ++channel) {
+        assert(tempController[channel]->pwmIndex == channel);
+        assert(tempController[channel]->adcIndex() == channel);
+    }
     for (auto* t : tempController) {
         t->sensorType = 60;
-        temperatureAdcValues[t->sensorPin] = 102; // plausible room-temperature sample
+        temperatureAdcValues[t->adcIndex()] = 102; // plausible room-temperature sample
         t->pidMax = 255;
         t->targetTemperatureC = 100;
         t->pidPGain = 20;
@@ -554,7 +562,6 @@ int main(int argc, char** argv) {
         t->tunedSensorType = t->sensorType;
         t->tunedPowerLimit = t->pidMax;
         t->updateTempControlVars();
-        t->decoupleTestPeriod = EXT0_DECOUPLE_TEST_PERIOD;
     }
     publishAdc();
     if (!std::strncmp(name,"pid-menu-eeprom-",16)) {
@@ -572,7 +579,7 @@ int main(int argc, char** argv) {
         PidEepromReplay::arm(mode);
         constexpr float factor=4096.f/1000.f;
         const int center=int((210-temperatureCalibrationOffsets[temperatureCalibrationCount-1])*factor);
-        temperatureAdcValues[c.sensorPin]=center-64;
+        temperatureAdcValues[c.adcIndex()]=center-64;
         publishAdc();
         injection=Injection::MenuCycles;
         stride=1000;
@@ -631,7 +638,7 @@ int main(int argc, char** argv) {
         resetDisplayWithHeatAndGauge();
     } else if (!std::strcmp(name,"temperature-report-freshness")) {
         for (unsigned i=0; i<NUM_TEMPERATURE_LOOPS; ++i)
-            temperatureAdcValues[tempController[i]->sensorPin] = 102 + 8*i;
+            temperatureAdcValues[tempController[i]->adcIndex()] = 102 + 8*i;
         std::fill(Com::rawValues,Com::rawValues+NUM_TEMPERATURE_LOOPS,-1);
         now=2000;
         service();
@@ -648,7 +655,7 @@ int main(int argc, char** argv) {
         std::memset(Com::fields,0,sizeof(Com::fields));
         std::fill(Com::rawValues,Com::rawValues+NUM_TEMPERATURE_LOOPS,-1);
         now+=1001;
-        stalledChannel=c.sensorPin;
+        stalledChannel=c.adcIndex();
         service();
         assert(!c.readingFresh() && bed.readingFresh());
         Printer::strainGauge.fresh=true;
@@ -706,7 +713,7 @@ int main(int argc, char** argv) {
                 now=clockMs(conversionTick);
                 publishAdc();
                 for(auto* t : tempController) {
-                    temperatureAdcPublishedAt[t->sensorPin]=published;
+                    temperatureAdcPublishedAt[t->adcIndex()]=published;
                     assert(t->sampleForControl(nullptr, observation));
                 }
                 // The next scheduled conversion is delayed by a whole 16-ms key tick.
@@ -822,7 +829,7 @@ int main(int argc, char** argv) {
         }
         const float oldTarget=act.targetTemperatureC;
         const uint8_t oldDuty=HAL::outputDuty(act.pwmIndex);
-        temperatureAdcValues[act.sensorPin]=1195;
+        temperatureAdcValues[act.adcIndex()]=1195;
         service();
         allOff();
         assert(faultLedger().level()==Severity::FireWarning);
@@ -834,7 +841,7 @@ int main(int argc, char** argv) {
         assert(fire.evidence.targetC==oldTarget&&fire.evidence.admittedDuty==oldDuty);
         if(escalate)assert(faultLedger().first().cause==Cause::SensorInvalid);
         else assert(faultLedger().first().cause==Cause::OverTemperature);
-        temperatureAdcValues[act.sensorPin]=102;
+        temperatureAdcValues[act.adcIndex()]=102;
         act.setTargetTemperature(100);
         service();
         allOff();
@@ -926,11 +933,11 @@ int main(int argc, char** argv) {
         for(auto* h:tempController) h->setTargetTemperature(0);
         const bool full=!std::strcmp(name,"fault-full-decay");
         const uint8_t clean=full ? 10 : !std::strcmp(name,"fault-partial-decay") ? 3 : 0;
-        temperatureAdcValues[c.sensorPin]=0;
+        temperatureAdcValues[c.adcIndex()]=0;
         for(uint8_t n=0;n<10;++n) {service();assert(!Printer::heatingInhibited());}
-        temperatureAdcValues[c.sensorPin]=102;
+        temperatureAdcValues[c.adcIndex()]=102;
         for(uint8_t n=0;n<clean;++n) {service();assert(!Printer::heatingInhibited());}
-        temperatureAdcValues[bed.sensorPin]=4092;
+        temperatureAdcValues[bed.adcIndex()]=4092;
         for(uint8_t n=0;n<clean;++n) {service();assert(!Printer::heatingInhibited());}
         service(); // The original global score crosses ten on this exact pass.
         allOff();
@@ -953,14 +960,14 @@ int main(int argc, char** argv) {
     } else if (!std::strcmp(name,"fault-hold-plus-bed")) {
         using namespace ThermalEmergency;
         for(auto* h:tempController) if(h!=&c) h->setTargetTemperature(0);
-        temperatureAdcValues[c.sensorPin]=410;
+        temperatureAdcValues[c.adcIndex()]=410;
         service();
         assert(c.isDecoupleHold());
-        temperatureAdcValues[c.sensorPin]=318;
-        now+=EXT0_DECOUPLE_TEST_PERIOD;
+        temperatureAdcValues[c.adcIndex()]=318;
+        now+=expectedDecouplePeriod;
         for(uint8_t n=0;n<10;++n) {service();assert(!Printer::heatingInhibited());}
         c.setTargetTemperature(0);
-        temperatureAdcValues[bed.sensorPin]=4092;
+        temperatureAdcValues[bed.adcIndex()]=4092;
         service();
         allOff();
         const auto& first=faultLedger().first();
@@ -979,7 +986,7 @@ int main(int argc, char** argv) {
         for(auto* t:tempController)assert(t->targetTemperatureC==0&&HAL::outputDuty(t->pwmIndex)==0);
     } else if (!std::strcmp(name, "pid-components")) {
         for (auto* t : tempController) t->setTargetTemperature(0);
-        temperatureAdcValues[c.sensorPin] = 330;
+        temperatureAdcValues[c.adcIndex()] = 330;
         assert(c.sampleForControl(nullptr,diagnosticSample));
         const float measured = c.currentTemperatureC;
         c.pidDriveMax = 100;
@@ -1059,7 +1066,7 @@ int main(int argc, char** argv) {
         auto& other = &affected == &bed ? c : bed;
         service();
         assert(HAL::outputDuty(affected.pwmIndex) == 255);
-        stalledChannel = affected.sensorPin;
+        stalledChannel = affected.adcIndex();
         ++now;
         const auto oldSampleTime = affected.lastTemperatureUpdate;
         service();
@@ -1069,8 +1076,8 @@ int main(int argc, char** argv) {
         service();
         assert(HAL::outputDuty(affected.pwmIndex) == 255 && !Printer::isAnyTempsensorDefect());
     } else if (!std::strcmp(name, "unpublished")) {
-        temperatureAdcReady[c.sensorPin] = false;
-        stalledChannel = c.sensorPin;
+        temperatureAdcReady[c.adcIndex()] = false;
+        stalledChannel = c.adcIndex();
         seedDuty(c.pwmIndex, 255);
         service();
         assert(HAL::outputDuty(c.pwmIndex) == 0 && HAL::outputDuty(bed.pwmIndex) == 255);
@@ -1188,7 +1195,7 @@ int main(int argc, char** argv) {
         assert(!Printer::isAnyTempsensorDefect() && HAL::outputDuty(0) == 0 && !c.pidHistoryValid);
     } else if (!std::strcmp(name, "bed-invalid")) {
         bed.sensorType = 14;
-        temperatureAdcValues[bed.sensorPin] = 4092;
+        temperatureAdcValues[bed.adcIndex()] = 4092;
         seedDuty(bed.pwmIndex, 255);
         service();
         assert(HAL::outputDuty(bed.pwmIndex) == 0 && HAL::outputDuty(0) == 255 && !Printer::isAnyTempsensorDefect());
@@ -1196,7 +1203,7 @@ int main(int argc, char** argv) {
 #if NUM_EXTRUDER > 1
         auto& second = extruder[1].tempControl;
         second.sensorType = 14;
-        temperatureAdcValues[second.sensorPin] = 4092;
+        temperatureAdcValues[second.adcIndex()] = 4092;
         seedDuty(second.pwmIndex, 255);
         service();
         assert(HAL::outputDuty(second.pwmIndex) == 0 && HAL::outputDuty(0) == 255
@@ -1204,13 +1211,37 @@ int main(int argc, char** argv) {
 #else
         assert(false);
 #endif
+    } else if (!std::strncmp(name, "hold-window-", 12)) {
+        const unsigned channel = unsigned(name[12]-'0');
+        assert(channel < NUM_TEMPERATURE_LOOPS);
+        auto& heater = *tempController[channel];
+        for (auto* other : tempController) if (other != &heater) other->setTargetTemperature(0);
+        temperatureAdcValues[channel] = 410; // same valid hold sample as hold-drift
+        if (std::strstr(name, "-wrap")) now = UINT32_MAX-5000;
+        service();
+        assert(heater.isDecoupleHold());
+        const millis_t started = heater.lastDecoupleTest;
+        now = started + expectedDecouplePeriod - 100;
+        service(); // exactly 12 s: strict >, not >=
+        assert(heater.isDecoupleHold() && heater.lastDecoupleTest == started);
+        now -= 99;
+        service(); // 12 s + 1 ms: successful hold test, next interval 1 s
+        assert(heater.isDecoupleHold() && heater.lastDecoupleTest == now-expectedDecouplePeriod+1000);
+        const millis_t rearmed = heater.lastDecoupleTest;
+        now += 900;
+        service(); // exactly 1 s
+        assert(heater.lastDecoupleTest == rearmed);
+        now -= 99;
+        service(); // 1 s + 1 ms
+        assert(heater.lastDecoupleTest == now-expectedDecouplePeriod+1000);
+        assert(!Printer::heatingInhibited());
     } else if (!std::strcmp(name, "hold-drift")) {
         for (auto* other : tempController) if (other != &c) other->setTargetTemperature(0);
         temperatureAdcValues[0] = 410; // ~100 C in both calibrations
         service();
         assert(c.isDecoupleHold());
         temperatureAdcValues[0] = 318; // drift >20 C but within the +/-30 C PID band
-        now += EXT0_DECOUPLE_TEST_PERIOD;
+        now += expectedDecouplePeriod;
         for (int i = 0; i < 10; ++i) {
             service();
             assert(!Printer::isAnyTempsensorDefect());
@@ -1239,7 +1270,7 @@ int main(int argc, char** argv) {
         for (auto* t : tempController) if (t != &c) t->setTargetTemperature(0);
         service();
         assert(c.isDecoupleFull() && HAL::outputDuty(0) == 255);
-        now += EXT0_DECOUPLE_TEST_PERIOD;
+        now += expectedDecouplePeriod;
         for (int i = 0; i < 10; ++i) {
             service();
             assert(!Printer::isAnyTempsensorDefect() && HAL::outputDuty(0) == 255);
@@ -1254,7 +1285,7 @@ int main(int argc, char** argv) {
             assert(first.evidence.targetC==100&&first.evidence.admittedDuty==255);
             assert(first.evidence.deltaC==0&&first.evidence.threshold==DECOUPLING_TEST_MIN_TEMP_RISE);
             assert(first.evidence.rawAdc==102&&(first.evidence.valid&Evidence::Raw));
-            assert(first.evidence.windowMs>EXT0_DECOUPLE_TEST_PERIOD);
+            assert(first.evidence.windowMs>expectedDecouplePeriod);
         }
     } else if (!std::strcmp(name, "pwm")) {
         for (auto* t : tempController) seedDuty(t->pwmIndex, 255);
@@ -1298,10 +1329,10 @@ int main(int argc, char** argv) {
         const bool all = !std::strcmp(name, "wait-stale-all");
         auto& heater = bedWait ? bed : c;
         for (auto* t : tempController) t->setTargetTemperature(0);
-        temperatureAdcValues[heater.sensorPin] = 410; // ~94-100 C in the board profiles
+        temperatureAdcValues[heater.adcIndex()] = 410; // ~94-100 C in the board profiles
         service();
         heater.setTargetTemperature(std::round(heater.currentTemperatureC));
-        stalledChannel = heater.sensorPin;
+        stalledChannel = heater.adcIndex();
         ++now;
         service(); // 101 ms since this channel's last publication
         assert(!heater.readingFresh() && !Printer::heatingInhibited());
@@ -1335,7 +1366,7 @@ int main(int argc, char** argv) {
         t.setTargetTemperature(100); // must not restart normal heating after autotune
         seedDuty(t.pwmIndex, 255);
         t.sensorType = 60;
-        temperatureAdcValues[t.sensorPin] = 330;
+        temperatureAdcValues[t.adcIndex()] = 330;
         float target = 100;
         if(!std::strcmp(name,"autotune-bed-high"))target=90;
         bool store = false;
@@ -1344,15 +1375,15 @@ int main(int argc, char** argv) {
         if (!std::strcmp(name, "autotune-entry-unsupported")) t.sensorType = 255;
         else if (!std::strcmp(name, "autotune-entry-low")) {
             t.sensorType = 14;
-            temperatureAdcValues[t.sensorPin] = 4092;
+            temperatureAdcValues[t.adcIndex()] = 4092;
         } else if (!std::strcmp(name, "autotune-entry-stale")) now += 101;
         else if (std::strstr(name, "-entry-admission-stale")) delayAutotuneAdmission = true;
         else if (!std::strcmp(name, "autotune-entry-disabled")) t.sensorType = 0;
         else if (!std::strcmp(name, "autotune-entry-latched")) Printer::latchOutputInhibit(true);
         else if (!std::strcmp(name, "autotune-entry-decoupled")) t.setSensorDecoupled(true);
         else if (!std::strcmp(name, "autotune-entry-legacy-rejected")) Printer::latchOutputInhibit(false);
-        else if (!std::strcmp(name, "autotune-entry-high")) temperatureAdcValues[t.sensorPin] = 820;
-        else if (!std::strcmp(name, "autotune-entry-absolute")) temperatureAdcValues[t.sensorPin] = 1195;
+        else if (!std::strcmp(name, "autotune-entry-high")) temperatureAdcValues[t.adcIndex()] = 820;
+        else if (!std::strcmp(name, "autotune-entry-absolute")) temperatureAdcValues[t.adcIndex()] = 1195;
         else if (!std::strcmp(name, "autotune-entry-target")) target = 500;
         else if (!std::strcmp(name, "autotune-bed-entry-target")) target = HEATED_BED_MAX_TEMP + 1;
         else if (!std::strcmp(name, "autotune-entry-controller")) {}
@@ -1379,7 +1410,7 @@ int main(int argc, char** argv) {
             postTemperature = std::strcmp(name,"autotune-cutoff-periodic")==0;
         } else if (std::strstr(name, "-power-change")) injection = Injection::PowerChange;
         else if (std::strstr(name, "-timeout")) {
-            temperatureAdcValues[t.sensorPin] = 445; // cooling phase, no crossing
+            temperatureAdcValues[t.adcIndex()] = 445; // cooling phase, no crossing
             stride = 1000;
         } else if (std::strstr(name, "-no-rise")) stride = 1000;
         else if (std::strstr(name, "-unstable")) { injection = Injection::Unstable; stride = 1000; store = true; }
@@ -1416,10 +1447,10 @@ int main(int argc, char** argv) {
         const bool expectSuccess = std::strstr(name, "-success") && !lowMax && !wrongProfile;
         float high = 0, low = 0;
         if (expectSuccess) {
-            temperatureAdcValues[t.sensorPin] = 445;
+            temperatureAdcValues[t.adcIndex()] = 445;
             assert(t.sampleForControl(nullptr,diagnosticSample));
             high = t.currentTemperatureC;
-            temperatureAdcValues[t.sensorPin] = 390;
+            temperatureAdcValues[t.adcIndex()] = 390;
             assert(t.sampleForControl(nullptr,diagnosticSample));
             low = t.currentTemperatureC;
             assert(high > target && low < target);
@@ -1505,7 +1536,7 @@ def main():
     ui = (FW / "Ui.cpp").read_text()
     actions = (FW / "UiActions.cpp").read_text()
     continue_action = section(actions, "    case UI_ACTION_RF_CONTINUE:", "\n    }") + "\n    }"
-    continue_id = re.search(r"^constexpr int UI_ACTION_RF_CONTINUE = \d+;", (FW / "RF.h").read_text(), re.M)[0]
+    continue_id = re.search(r"^constexpr int UI_ACTION_RF_CONTINUE = \d+;", (FW / "Ui.h").read_text(), re.M)[0]
     runtime = (FW / "EepromZoneRuntime.cpp").read_text()
     live = (FW / "EepromZoneLive.cpp").read_text()
     settings = (FW / "UiSettings.cpp").read_text()
@@ -1618,11 +1649,13 @@ def main():
         (work / "replay.cpp").write_text(HARNESS)
         for board, tools in (("RF1000", 1), ("RF2000", 2), ("RF2000", 1)):
             profile = (FW / (board + ".h")).read_text()
-            defines = {n: macro(profile, n) for n in (
-                "SENSOR_TEMPERATURE_OFFSETS_C", "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE", "HEATED_BED_MAX_TEMP")}
+            common = (FW / "RFx000Defaults.h").read_text()
+            defines = {"SENSOR_TEMPERATURE_OFFSETS_C": macro(profile, "SENSOR_TEMPERATURE_OFFSETS_C")}
+            defines.update({n: macro(common, n) for n in (
+                "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE", "HEATED_BED_MAX_TEMP")})
             defines.update({n: macro(config, n) for n in (
                 "EXTRUDER_FAN_COOL_TEMP", "DECOUPLING_TEST_MAX_HOLD_VARIANCE",
-                "DECOUPLING_TEST_MIN_TEMP_RISE", "EXT0_DECOUPLE_TEST_PERIOD",
+                "DECOUPLING_TEST_MIN_TEMP_RISE",
                 "MAX_ROOM_TEMPERATURE",
                 "TEMP_TOLERANCE")})
             defines["CELSIUS_EXTRA_BITS"] = macro(header, "CELSIUS_EXTRA_BITS")
@@ -1640,7 +1673,8 @@ def main():
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
                             *[f"-D{k}={v}" for k, v in defines.items()],
                             "-I", str(FW), "-I", str(work), "-I", str(FW.parent / "tests"), *source_files, "-o", str(exe)], check=True)
-            selected = scenarios + (("dual-invalid","cooler-t1-target-tune") if tools > 1 else ())
+            selected = scenarios + (("dual-invalid","cooler-t1-target-tune") if tools > 1 else ()) + tuple(
+                f"hold-window-{channel}{suffix}" for channel in range(tools + 1) for suffix in ("", "-wrap"))
             for scenario in selected:
                 subprocess.run([str(exe), scenario], check=True, timeout=10)
             print(f"{board} / {tools} hotend(s): {len(selected)} cases passed", flush=True)

@@ -216,7 +216,7 @@ bool updateSensorReading(Sensor& sensor, HAL::HeaterSample* sample,
     if(observation) *observation=ThermalEmergency::SensorObservation{};
     const auto definition = TemperatureSensors::describe(sensor.sensorType);
     using TemperatureSensors::Conversion;
-    const uint8_t sensorPin = sensor.sensorPin;
+    const uint8_t sensorPin = sensor.adcIndex();
     int16_t& currentTemperature = sensor.currentTemperature;
     float& currentTemperatureC = sensor.currentTemperatureC;
     if (definition.conversion == Conversion::Disabled) {
@@ -283,7 +283,7 @@ bool updateSensorReading(Sensor& sensor, HAL::HeaterSample* sample,
 #ifdef X35_ADC_CHANNEL
 struct OptionalSensorReading {
     static constexpr uint8_t sensorType = RESERVE_ANALOG_SENSOR_TYPE;
-    static constexpr uint8_t sensorPin = ChamberAdcIndex;
+    static constexpr uint8_t adcIndex() { return ChamberAdcIndex; }
     int16_t currentTemperature;
     float currentTemperatureC;
 };

@@ -52,7 +52,8 @@ struct HAL {
     };
 };
 struct TemperatureController {
-    uint8_t sensorType, sensorPin;
+    uint8_t sensorType, sampleIndex;
+    uint8_t adcIndex() const { return sampleIndex; }
     int16_t currentTemperature;
     float currentTemperatureC;
     bool updateCurrentTemperature(HAL::HeaterSample* = nullptr, ThermalEmergency::SensorObservation* = nullptr);
@@ -163,8 +164,12 @@ def main():
         (work / "replay.cpp").write_text(HARNESS)
         for board, expected in GOLDEN.items():
             profile = (fw / (board + ".h")).read_text()
-            defines = {name: macro(profile, name) for name in (
-                "SENSOR_TEMPERATURE_OFFSETS_C", "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE")}
+            # Historical --firmware inputs predate the common defaults header.
+            shared = fw / "RFx000Defaults.h"
+            common = shared.read_text() if shared.is_file() else profile
+            defines = {"SENSOR_TEMPERATURE_OFFSETS_C": macro(profile, "SENSOR_TEMPERATURE_OFFSETS_C")}
+            defines.update({name: macro(common, name) for name in (
+                "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE")})
             defines["CELSIUS_EXTRA_BITS"] = macro((fw / "Extruder.h").read_text(), "CELSIUS_EXTRA_BITS")
             assert defines["CELSIUS_EXTRA_BITS"] == "3"
             if board == "RF2000":
