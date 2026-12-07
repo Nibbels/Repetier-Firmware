@@ -105,9 +105,10 @@ class NestedE:
         assert c.img.code[pc+4][:3] == (4, 'lds', ('r18', '0x00C6'))
         assert c.img.code[pc+8][:3] == (4, 'lds', ('r25', '0x%04X' % c.img.addr('UsbSerial::lossFlags_')))
         assert c.img.code[pc+12][:3] == (2, 'andi', ('r24', '0x1C')), 'RX status mask changed'
-        assert self.rx.pending and self.rx.pending_read is None
-        assert not any(cycle <= f[k] <= end for f in self.rx.frames for k in ('start', 'complete')), 'overlapping RX event'
-        assert not any(cycle <= t <= end for t, _, _ in self.rx.transfers)
+        # TX and RX events are independent, but the error mask is observable.
+        # Prove the existing receive head and its associated error bits at
+        # both possible sampling endpoints; never discard an RX event.
+        self.rx.assert_stable_status_head(cycle, end)
         # Use the state at the first endpoint. The outer clock owns subsequent
         # TX progress, including an event at the last endpoint of this load.
         flags = tx.status_bits
@@ -341,6 +342,7 @@ class NestedE:
         read,=self.rx.reads[v['reads']:]
         status,=self.rx.status_reads[v['status']:]
         assert status[1]==read['id'] and status[0]<read['readAccess']
+        assert status[2]&0x1c == read['status']&0x1c, 'RX status/data error mismatch'
         own=self.now()-v['start'];prefix=read['readComplete']-v['start']
         assert 0<prefix<=self.rx_bounds['prefix'] and own<=self.rx_bounds['own']
         self.rx_records.append(dict(start=v['start'],end=self.now(),byteId=read['id']))
