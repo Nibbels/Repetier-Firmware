@@ -5,6 +5,8 @@ import hashlib
 from pathlib import Path
 import sys
 
+# The canonical evidence capture requires an unchanged checkout.
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools' / 'task0032'))
 from foreground_stamp_order import verify_foreground_stamp_orders
 
