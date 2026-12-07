@@ -95,7 +95,7 @@ uint32_t probe(int32_t request, uint8_t mode, int16_t initial) {
     if (mode == 2) {
         panelEdit(int8_t(request));
     } else {
-        GCode com{uint16_t(mode == 0 ? GCodeFields::SField : 0), request};
+        GCode com{mode == 0 ? uint16_t(GCodeFields::SField) : uint16_t(0), request};
         GCodeCommands::dispatchM220(220, &com);
     }
     observedSpeed = Printer::requestedFeedrate();
