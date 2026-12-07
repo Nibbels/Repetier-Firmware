@@ -43,7 +43,7 @@ Status: `OPEN` = frei; `WAITING` = frei, aber Abhängigkeit prüfen/abwarten; `I
 
 ## CU-004 – Zubehör-Ausgänge: ein fachlicher Katalog
 
-- [ ] **OPEN** | Worker: — | Branch: — | Übernommen (UTC): — | Basis: — | PR/Commit: — | Prüfung/Blocker: Manager-Freigabe 07.12.: OPEN für getrennte Vorarbeit: Ausgangs-/Rollen-/Verbraucherinventur, Katalogentwurf und eigene unabhängige Testfälle. #160 berührt apply/toggle in RF.cpp direkt; kein Produktionsdiff in RF.cpp/UI/GPIO vor #160-Abgleich und Freigabe. CU-041 untersucht ausschließlich Hotend-Kühler-Einstellvertrag, nicht Zubehörkatalog.
+- [ ] **IN_PROGRESS** | Worker: CU004-20261207-accessory-catalog | Branch: `cleanup/CU-004-accessory-catalog` | Übernommen (UTC): 2026-12-07 12:30 | Basis: `568f2e7186e422dbdd6481414494935ff9beb057` | PR/Commit: — | Prüfung/Blocker: Freigegebene isolierte Inventur, Katalogentwurf und unabhängige Testvorarbeit. #160 offen; RF.cpp/GPIO-/UI-Produktionshunks bleiben bis Abgleich und expliziter Freigabe gesperrt. CU-041 Hotend-Duty-Vertrag ausgenommen.
 - **Priorität:** hoch; mittel.
 - **Fund:** wiederholte Verfügbarkeits- und Eigentümerbedingungen in RF.cpp (`AccessoryOutputs`), GCodeThermal.cpp (M3300/M3301/M355), UiActions.cpp, UiMenu.h; X42/X44/X45, CaseFan und HotendCoolers. #159 hat die Pin-Namen bereits vereinheitlicht (frühere FET-Namen nicht wieder einführen).
 - **Auftrag:** eine kompakte autoritative Beschreibung der verfügbaren Ausgänge und ihrer Rollen beim bestehenden Eigentümer; redundante Prüfungen zusammenführen, soweit ohne neue Laufzeitregistry/Flash- oder IRQ-Nachteil. Physische Pinbelegung, elektrische Pegel, Besitzkonflikte (Cooler), X45-Gehäuselüfter-Rolle, Persistenzunterschiede (230 V nie automatisch einschalten), Alarm- und Resetverhalten unverändert.
