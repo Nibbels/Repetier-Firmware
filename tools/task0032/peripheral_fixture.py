@@ -96,6 +96,7 @@ def linked_zero_duty_lease_guard(img, read_pc):
 
 
 class WarmPeripherals:
+    power = None
     twi = None
     lcd = None
     panel_bed_down = None
@@ -104,7 +105,7 @@ class WarmPeripherals:
 
     def __init__(self, c, *, timer_phase=0, adc_phase=0, timer3_counter=0, adc_start_tie='reject',
                  foreground=False, timer_read_order='reject', twi_options=None, e_old_equality='reject',
-                 panel_bed_down=None,panel_bed_up=None):
+                 panel_bed_down=None,panel_bed_up=None,powered_heater=False):
         assert 0 <= timer_phase < 256 and 0 <= timer3_counter <= 65535
         assert timer_read_order in ('reject','early-before-clock','late-after-clock')
         self.c = c
@@ -221,6 +222,10 @@ class WarmPeripherals:
             self.initial['timer16ReadOrder']=timer_read_order
         if foreground:
             self.initial['powerScope']='heaters off; actual cooler control allowed'
+        if powered_heater:
+            assert foreground and panel is not None
+            from mesh_powered import PoweredLease
+            self.power=PoweredLease(self)
 
     def get(self, name, size=1):
         return self.c.symget(self.names[name], size)
@@ -228,6 +233,7 @@ class WarmPeripherals:
     def advance(self, now):
         for device in (self.t0, self.t3, self.t5, self.adc):
             device.advance(now)
+        if self.power is not None:self.power.check_live()
         if self._masked_start_shadow is not None:
             shadow, row = self._masked_start_shadow
             assert not self.c.flag(7) and not self.c.mem[0x6e] & 2, (
@@ -268,6 +274,7 @@ class WarmPeripherals:
                             clockBefore=(self.get('elapsedMs', 4), self.get('remainder')))
         # A later publication of the tied channel must copy the previous
         # batch's start, not a value read back from the destination itself.
+        if self.power is not None and vector==22:self.power.begin_pwm(self.current)
         self.batch_start_before_pwm = None
         if vector==22 and not self.foreground and any(
                 'sampleStampPublished' in tie for tie in self.timer_read_ties):
@@ -279,6 +286,7 @@ class WarmPeripherals:
         assert row is not None and row['vector'] == vector
         if vector == 22:
             assert 'rearm' in row
+            if self.power is not None:self.power.finish_pwm(row,now)
             if not self.foreground and self.timer_read_ties:
                 for tie in self.timer_read_ties:
                     if tie['timer']==5:
@@ -427,6 +435,7 @@ class WarmPeripherals:
                 # This pure counter preview never advances the hardware clock
                 # or its flags past now. CPU execution reaches end before the
                 # next boundary. Both bytes come from the same declared latch.
+                if number==3 and self.power is not None:self.power.counter_read(pc,sample,now)
                 self.temp[number] = sample >> 8
                 return sample & 255
             if addr == low + 1:
@@ -448,6 +457,9 @@ class WarmPeripherals:
             assert self.foreground_active and self.current is None, 'TWI write outside actual foreground'
             self.twi.write(addr, value, now)
             return True
+        if self.power is not None and addr in (0x98,0x99):
+            self.power.ocr_write(addr,value,now,pc)
+            return True
         if self.foreground_active:
             allowed={0x38,0x71,0x128,0x129,0x5b,0x5c,0x5d,0x5e,0x5f}|{p+2 for p in PIN}
             assert addr in allowed, ('foreground changed another MMIO owner',hex(addr))
@@ -458,6 +470,7 @@ class WarmPeripherals:
                 allowed |= {0x38,0x48,0x7a,0x7b,0x7c} | {p+2 for p in PIN}
             assert addr in allowed, ('lower IRQ changed another MMIO owner',self.current['vector'],hex(addr))
         if addr in (0x35, 0x38, 0x3a):
+            if addr==0x38 and self.power is not None:self.power.clear(value,now,pc)
             if addr == 0x35 and self._masked_start_shadow is not None:
                 shadow, row = self._masked_start_shadow
                 assert value == 2 and pc != self.start_clear and 'retarget' in row, (
@@ -523,8 +536,10 @@ class WarmPeripherals:
             assert value in (5, 7)
             self.c.mem[addr] = value
         elif addr in (0x71, 0x73):
-            assert value == 0
-            self.c.mem[addr] = value
+            if addr==0x71 and self.power is not None:self.power.mask_write(value,now,pc)
+            else:
+                assert value == 0
+                self.c.mem[addr] = value
         elif addr in (0x128,0x129):
             assert self.foreground and self.foreground_active and not self.c.flag(7)
             if addr==0x129:
@@ -558,6 +573,9 @@ class WarmPeripherals:
                         'lower IRQ changed another GPIO owner', self.current['vector'],hex(addr),changed)
                 if self.foreground_active and not lcd:
                     allowed_bits=sum(1<<b for p,b in self.outputs if p+2==addr)
+                    if self.power is not None and self.c.img.board=='RF1000' and addr==0x25 and changed&128:
+                        assert self.power.thermal<=pc<self.power.thermal_end and self.c.mem[0x24]&128
+                        allowed_bits|=128 # RF1000 temperature demand LED, not a heater
                     assert not changed & ~allowed_bits, ('foreground changed unrelated GPIO',hex(addr),changed)
                 assert all(not value & (1<<b) for p,b in self.off_outputs if p+2==addr), 'heater/part-fan-off fixture drove power'
                 self.gpio_writes.append((now, addr, self.c.mem[addr], value))
@@ -629,9 +647,11 @@ class WarmPeripherals:
         assert self.current is None and self.select() is None
         assert not self.t0.coalesced[1] and not self.t0.coalesced[4]
         assert not self.adc.locked and not self.adc.lost_locked
-        assert not self.get('heaterLeaseFailed') and self.c.mem[0x71] == self.c.mem[0x73] == 0
-        duty = self.names['requestedDuty']
-        assert not self.c.symget(duty, self.c.img.sizes[duty])
+        assert not self.get('heaterLeaseFailed') and self.c.mem[0x73]==0
+        if self.power is None:
+            assert self.c.mem[0x71]==0
+            duty = self.names['requestedDuty']
+            assert not self.c.symget(duty, self.c.img.sizes[duty])
         assert all(not self.c.mem[p+2] & (1 << b) for p, b in self.off_outputs)
         count = len(self.adc.reads)
         assert count >= 64 * len(self.channels)
@@ -682,4 +702,7 @@ class WarmPeripherals:
             result['actualTwi'] = self.twi.report(now)
         if self.lcd is not None:
             result['actualPanelLcd'] = self.lcd.report()
+        if self.power is not None:
+            result['actualPoweredLease']=self.power.report()
+            result['scope']='finite conditional powered hotend0 main fixture; actual nonexpired lease, no boot or expiry interrupt'
         return result

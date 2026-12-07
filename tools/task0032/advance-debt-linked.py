@@ -592,6 +592,10 @@ def replay_board(task):
         mesh_active.extend(early)
         if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in early):
             mesh_active.extend(replay_active_cmp(mod,img,board_irq,rx_transport,direction,'late'))
+    from mesh_powered import replay_powered
+    mesh_powered=replay_powered(mod,img,board_irq,rx_transport,'early')
+    if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in mesh_powered):
+        mesh_powered.extend(replay_powered(mod,img,board_irq,rx_transport,'late'))
     from mesh_fault_linked import replay_fault_case
     mesh_fault=[]
     for mode in ('M112','sticky-FE'):
@@ -626,6 +630,7 @@ def replay_board(task):
     hardware_order_failure.unlink(missing_ok=True)
     result=dict(meshLiveServiceCases=mesh_live,meshOvercreditCases=mesh_overcredit,
         meshMeasuredProfileCases=mesh_measured,meshActiveCmpCases=mesh_active,
+        meshPoweredCases=mesh_powered,
         meshFaultAdmissionCases=mesh_fault,
         debtBoundaryCases=rows,physicalCases=physical,
         jointSerialCases=joint,nonzeroLeadJointSerialCases=lead_joint,

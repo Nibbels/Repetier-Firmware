@@ -366,10 +366,21 @@ class Foreground:
         self.thermal=c.img.find('Extruder::manageTemperatures()')
         self.feed=c.img.find('tryThermalWatchdogFeed(')
         self.init_rx_observer()
+        power=getattr(self.peripherals,'power',None)
+        if power is not None:
+            ptr=c.get(c.img.addr('tempController'),2)
+            assert c.mem[ptr+HEATER['pwmIndex']]==0 and c.mem[ptr+HEATER['pidMax']]==255
+            assert not any(c.mem[ptr+TUNE_START:ptr+TUNE_END])
+            assert struct.unpack('<f',bytes(c.mem[ptr+HEATER['pidPGain']:ptr+HEATER['pidPGain']+4]))[0]*80>255
+            c.mem[ptr+HEATER['targetTemperatureC']:ptr+HEATER['targetTemperatureC']+4]=struct.pack('<f',200)
+            c.mem[ptr+TUNE_START:ptr+TUNE_END]=bytes([c.mem[ptr+HEATER['sensorType']],255])
+            c.img.foreground_initial=dict(c.img.foreground_initial,power='conditional legal calibrated hotend0 200C target, initial duty off')
         self.initial_tune=[tuple(c.mem[c.get(c.img.addr('tempController')+2*i,2)+TUNE_START:
                                        c.get(c.img.addr('tempController')+2*i,2)+TUNE_END])
                            for i in range(c.img.sizes['tempController']//2)]
-        if planner_initial is not None and 'appendExtrusion' in planner_initial:
+        if power is not None:
+            assert self.initial_tune[0][0]>0 and self.initial_tune[0][1]==255 and all(stamp==(0,0) for stamp in self.initial_tune[1:])
+        elif planner_initial is not None and 'appendExtrusion' in planner_initial:
             assert self.initial_tune==[(row['sensor'],row['power']) for row in
                 planner_initial['appendExtrusion']['calibratedHeaterOffControllers']]
         else:
@@ -434,7 +445,7 @@ class Foreground:
         if pc in self.calls:
             assert c.return_stack
             if pc==self.feed:
-                assert (c.r[24],c.r[22])==(0,1), 'expected a completed regular zero-demand thermal decision'
+                assert (c.r[24],c.r[22])==(int(getattr(self.peripherals,'power',None) is not None),1), 'expected completed regular thermal decision'
             self.active.append(dict(function=pc,start=now,returnPc=c.return_stack[-1],
                                     depth=len(c.return_stack)-1))
             if self.dms is not None:self.dms.enter(self.active[-1])
@@ -511,7 +522,8 @@ class Foreground:
         assert c.symget(ram_symbol(c.img,'outputsAdmitted'))==1
         assert c.symget(ram_symbol(c.img,'heaterGrantProgress'))==0
         cookie=ram_symbol(c.img,'heaterResetCookie')
-        assert c.img.sizes[cookie]==4 and c.symget(cookie,4)==0
+        power=getattr(self.peripherals,'power',None)
+        assert c.img.sizes[cookie]==4 and c.symget(cookie,4)==(0xd39a6c51 if power is not None else 0)
         tx=c.img.addr('UsbSerial::tx_')
         assert c.mem[tx+64]==c.mem[tx+65] and c.mem[0xc1]==0x98
         if self.clock.tx is None:assert c.mem[tx+64]==0
@@ -554,8 +566,12 @@ class Foreground:
                 lastUpdateMs=c.get(ptr+HEATER['lastTemperatureUpdate'],4),
                 pidHistoryValid=c.mem[ptr+HEATER['pidHistoryValid']],flags=c.mem[ptr+HEATER['flags']],
                 tunedSensor=c.mem[ptr+HEATER['tunedSensorType']],tunedPower=c.mem[ptr+HEATER['tunedPowerLimit']])
-            assert row['raw']==2048 and 100<row['currentC']<120 and row['targetC']==row['integral']==0
-            assert row['pidHistoryValid']==1 and row['flags']==0
+            assert row['raw']==2048 and 100<row['currentC']<120 and row['integral']==0
+            if power is not None and i==0:
+                assert row['targetC']==200 and row['flags']==2
+            else:
+                assert row['targetC']==0 and row['flags']==0
+            assert row['pidHistoryValid']==1
             assert 0<row['lastUpdateMs']<=self.peripherals.get('elapsedMs',4)<self.scope_ms
             assert (row['tunedSensor'],row['tunedPower'])==self.initial_tune[i]
             controllers.append(row)
