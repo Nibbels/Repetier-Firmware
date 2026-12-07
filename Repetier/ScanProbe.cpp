@@ -88,7 +88,13 @@ PressureResult ScanPressure::waitForStability(short& digits) {
         recoveringBaseline_ = false;
         relativeGuard_ = false;
         synchronize_ = false;
-        drift_.begin(now);
+        // No point trace survives the start of unloaded drift analysis.
+        // Preserve the internal generation; no pending fit/window survives.
+        traceEpoch_ = analysis_.trace.epoch();
+        fitting_ = false;
+        haveWindow_ = false;
+        new (&analysis_) AnalysisStorage(AnalysisStorage::DriftMode{});
+        analysis_.drift.begin(now);
         stabilityStartedAt_ = now;
         stabilityActive_ = true;
         driftWaiting_ = false;
@@ -98,7 +104,7 @@ PressureResult ScanPressure::waitForStability(short& digits) {
         scanSession.requestAbort(ScanAbort::Drift);
         return PressureResult::Unstable;
     }
-    const auto state = drift_.state(now);
+    const auto state = analysis_.drift.state(now);
     driftWaiting_ = state == PressureMeasurement::Drift::DriftState::Drifting;
     if (state == PressureMeasurement::Drift::DriftState::Invalid) {
         resetStability();
@@ -106,7 +112,7 @@ PressureResult ScanPressure::waitForStability(short& digits) {
         return PressureResult::ReadError;
     }
     if (state == PressureMeasurement::Drift::DriftState::Stable) {
-        digits = drift_.mean();
+        digits = analysis_.drift.mean();
         resetStability();
         return digits >= probeSettings().idlePressureMin && digits <= probeSettings().idlePressureMax
             ? PressureResult::Stable : PressureResult::Unstable;
@@ -115,39 +121,53 @@ PressureResult ScanPressure::waitForStability(short& digits) {
 }
 
 void ScanPressure::resetStability() {
+    if (stabilityActive_)
+        new (&analysis_) AnalysisStorage(traceEpoch_);
     stabilityActive_ = false;
     driftWaiting_ = false;
 }
 
 void ScanPressure::beginPoint(short baseline) {
+    if (stabilityActive_) {
+        scanSession.requestAbort(ScanAbort::IdlePressure);
+        return;
+    }
     localReference_ = baseline;
     relativeGuard_ = true;
     fitting_ = false;
-    trace_.reset();
+    analysis_.trace.reset();
     haveWindow_ = false;
 }
 
 void ScanPressure::beginTrace() {
-    traceEpoch_ = trace_.begin(HAL::timeInMilliseconds());
+    if (stabilityActive_) {
+        scanSession.requestAbort(ScanAbort::IdlePressure);
+        return;
+    }
+    traceEpoch_ = analysis_.trace.begin(HAL::timeInMilliseconds());
     haveWindow_ = false;
 }
 
 bool ScanPressure::recordTrace(int32_t actualZ) {
-    if (!haveWindow_)
+    if (stabilityActive_ || !haveWindow_)
         return false;
     haveWindow_ = false;
-    return trace_.append(traceEpoch_, actualZ, lastWindow_);
+    return analysis_.trace.append(traceEpoch_, actualZ, lastWindow_);
 }
 
 PressureMeasurement::ProbeTrace::FitStatus ScanPressure::beginTraceFit() {
-    const auto status = trace_.beginFit(traceEpoch_);
+    if (stabilityActive_)
+        return PressureMeasurement::ProbeTrace::FitStatus::Invalid;
+    const auto status = analysis_.trace.beginFit(traceEpoch_);
     fitting_ = status == PressureMeasurement::ProbeTrace::FitStatus::Pending;
     synchronize_ = false;
     return status;
 }
 
 PressureMeasurement::ProbeTrace::FitStatus ScanPressure::fitTrace(PressureMeasurement::ProbeTrace::Fit& fit) {
-    const auto status = trace_.advanceFit(traceEpoch_, fit);
+    if (stabilityActive_)
+        return PressureMeasurement::ProbeTrace::FitStatus::Invalid;
+    const auto status = analysis_.trace.advanceFit(traceEpoch_, fit);
     fitting_ = status == PressureMeasurement::ProbeTrace::FitStatus::Pending;
     return status;
 }
@@ -164,7 +184,7 @@ bool ScanPressure::service(millis_t now) {
             if (abs(static_cast<int32_t>(digits)) >= scanOverloadDigits)
                 scanSession.requestAbort(ScanAbort::DmsOverload);
             else
-                drift_.record(sample.startedAtMs, sample.readAtMs, sample.sequence, digits);
+                analysis_.drift.record(sample.startedAtMs, sample.readAtMs, sample.sequence, digits);
         }
         return false;
     }
@@ -212,8 +232,8 @@ void ScanPressure::reset() {
     relativeGuard_ = false;
     haveWindow_ = false;
     measurement_.reset();
-    trace_.reset();
     resetStability();
+    analysis_.trace.reset();
 }
 
 PressureResult ScanPressure::measure(short& digits, uint16_t settleMs, PressureMeasurement::Settings settings) {
