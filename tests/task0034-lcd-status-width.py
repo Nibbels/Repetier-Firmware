@@ -34,11 +34,15 @@ harness = r'''
 using PGM_P = const char*;
 unsigned flashReads=0;
 uint8_t pgm_read_byte(const char* p) { ++flashReads; return uint8_t(*p); }
+namespace Printer {
+bool error = false;
+bool isUIErrorMessage() { return error; }
+void setUIErrorMessage(bool v) { error = v; }
+}
 #define CHAR_SELECTED '*'
 #include "geometry.inc"
 static_assert(UI_ROWS == 4 && UI_COLS == EXPECTED_COLS, "physical geometry");
 struct UIDisplay {
-    static bool statusError_;
     uint8_t left = 0xa5;
 #include "storage.inc"
     uint8_t right = 0x5a;
@@ -64,7 +68,6 @@ struct UIDisplay {
         return printCols;
     }
 };
-bool UIDisplay::statusError_ = false;
 static_assert(sizeof(UIDisplay::statusMsg) == UI_COLS+1, "status capacity");
 #include "firmware.inc"
 
@@ -91,7 +94,7 @@ int main() {
     auto check = [&](std::string input) {
         const auto clipped = input.substr(0, UI_COLS);
         for (bool flash : {false,true}) {
-            UIDisplay::statusError_ = false;
+            Printer::error = false;
             std::memset(ui.statusMsg, 0x7e, sizeof(ui.statusMsg));
             const unsigned readsBefore=flashReads;
             if (flash) ui.setStatusP(input.c_str());
@@ -101,7 +104,7 @@ int main() {
             assert(ui.rendered() == clipped);
             // An error freezes ordinary updates, regardless of source type.
             ui.setStatusP("FAULT", true);
-            assert(UIDisplay::statusError_);
+            assert(Printer::error);
             ui.setStatusP(input.c_str());
             ui.setStatus(input.c_str());
             assert(ui.rendered() == "FAULT");

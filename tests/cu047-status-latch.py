@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""CU-047: actual shutdown accessors, separate status latch and ack precedence.
+"""CU-047: actual shared-byte accessors, status setters and ack precedence.
 
 Existing status-width, boot-eye, menu/recovery and thermal/terminal replays
-remain the independent oracles. The baseline shared-byte witness is pinned in the preceding commit. This
-candidate exercises actual shutdown RMW and the independent actual latch.
+remain the independent oracles. This fills the gap where those tests use a
+mocked Printer::error bool rather than the actual flag1 RMW implementation.
 The inventory is diagnostic, not a C++ reachability proof or a prohibition
 on future explicit error publishers. No concurrent ISR claim follows from
 this sequential witness.
@@ -23,7 +23,7 @@ LEX = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|'
                  r"'(?:\\.|[^'\\])*'|[A-Za-z_]\w*|::|[^\s]")
 NAMES = {"isUIErrorMessage", "setUIErrorMessage", "uiErrorMessageMask",
          "flag1", "isAllSwitchedOff", "setAllSwitchedOff", "allSwitchedOffMask",
-         "statusError_", "setStatus", "setStatusP", "UI_STATUS", "UI_STATUS_UPD", "UI_STATUS_UPD_RAM"}
+         "setStatus", "setStatusP", "UI_STATUS", "UI_STATUS_UPD", "UI_STATUS_UPD_RAM"}
 
 
 def inventory():
@@ -93,18 +93,16 @@ def actual_fragments():
     fmt = (FW / "UiFormatting.cpp").read_text()
     consts = "\n".join(
         re.search(r"^\s*static constexpr int " + name + r"\s*=\s*[^;]+;", h, re.M)[0]
-        for name in ("allSwitchedOffMask",))
+        for name in ("allSwitchedOffMask", "uiErrorMessageMask"))
     accessors = section(h, "    static INLINE uint8_t isAllSwitchedOff()",
                         "    static INLINE bool isXMinEndstopHit()")
-    declaration = re.search(r"^\s*static bool statusError_;", (FW / "Ui.h").read_text(), re.M)[0]
-    definition = re.search(r"^bool UIDisplay::statusError_\s*=\s*false;", ui, re.M)[0]
     setters = section(fmt, "void UIDisplay::setStatusP(", "} // setStatus\n") + "}\n"
     ok = section(ui, "void UIDisplay::okAction() {", "    if (menuLevel == 0)")
     next_prev = section(ui, "void UIDisplay::nextPreviousAction(int8_t next) {",
                         "    if (menuLevel == 0)")
-    # Only early gates are under test here. The independent ui-workflows fixture
+    # Only early gates are under test here. The untouched ui-workflows fixture
     # covers the complete menu paths and actual recovery acknowledgement.
-    return consts + "\n" + accessors, declaration, definition + "\n" + setters + ok + "    ++fallthrough;\n}\n" + \
+    return consts + "\n" + accessors, setters + ok + "    ++fallthrough;\n}\n" + \
         next_prev + "    (void)next;\n    ++fallthrough;\n}\n"
 
 
@@ -131,7 +129,6 @@ namespace EEPROM {
 }
 static const int ui_menu_message=0;
 struct UIDisplay {
-#include "latch.inc"
     char statusMsg[UI_COLS+1]{};
     uint8_t menuLevel=0;
     const void* menu[2]{};
@@ -145,47 +142,44 @@ struct UIDisplay {
 };
 #include "firmware.inc"
 
-static void checkState(unsigned expected, bool error) {
+static void checkByte(unsigned expected) {
     // Independent historical bit encoding; do not derive expected masks from
-    // the implementation under test. All seven other bits are sentinels.
+    // the implementation under test. Other six bits are adversarial sentinels.
     assert(Printer::flag1==expected);
     assert(bool(Printer::isAllSwitchedOff())==bool(expected&8));
-    assert(UIDisplay::statusError_==error);
+    assert(bool(Printer::isUIErrorMessage())==bool(expected&16));
 }
 int main() {
     unsigned cases=0;
-    assert(!UIDisplay::statusError_);
     const std::string input="a%os1234567890123456789012345";
     const std::string clipped=input.substr(0,UI_COLS);
     for (unsigned raw=0; raw<256; ++raw)
       for (bool flash : {false,true})
-        for (bool ok : {false,true})
-          for (bool initialError : {false,true}) {
+        for (bool ok : {false,true}) {
             UIDisplay u;
             Printer::flag1=uint8_t(raw);
-            UIDisplay::statusError_=initialError;
             std::strcpy(u.statusMsg,"OLD");
             unsigned reads=flashReads;
             auto set=[&](const char* s,bool e) {
                 if(flash) u.setStatusP(s,e); else u.setStatus(s,e);
             };
             set(input.c_str(),false);
-            checkState(raw, initialError);
-            assert(std::string(u.statusMsg)==(initialError?"OLD":clipped));
-            assert((flashReads>reads)==(flash && !initialError));
+            checkByte(raw);
+            assert(std::string(u.statusMsg)==((raw&16)?"OLD":clipped));
+            assert((flashReads>reads)==(flash && !(raw&16)));
             set("FAULT",true);
-            checkState(raw, true);
+            checkByte(raw|16);
             assert(std::string(u.statusMsg)=="FAULT");
             Printer::setAllSwitchedOff(true);
-            checkState(raw|8, true);
+            checkByte(raw|16|8);
             u.setStatusP("ordinary FLASH");
             u.setStatus("ordinary RAM");
             assert(std::string(u.statusMsg)=="FAULT");
             Printer::setAllSwitchedOff(false);
-            checkState(raw&~8u, true);
+            checkByte((raw|16)&~8u);
             set(input.c_str(),true);
             assert(std::string(u.statusMsg)==clipped);
-            checkState(raw&~8u, true);
+            checkByte((raw|16)&~8u);
 
             // Recovery OK has priority over the LCD latch, not vice versa.
             u.menuLevel=1;
@@ -194,17 +188,17 @@ int main() {
             EEPROM::pending=true;
             u.okAction();
             assert(u.acknowledgements==1 && u.fallthrough==0);
-            checkState(raw&~8u, true);
+            checkByte((raw|16)&~8u);
             EEPROM::pending=false;
             if(ok) u.okAction(); else u.nextPreviousAction(-1);
             assert(u.fallthrough==0 && u.acknowledgements==1);
-            checkState(raw&~8u, false);
+            checkByte(raw&~24u);
             assert(std::string(u.statusMsg)==clipped);
             set("NEW",false);
             assert(std::string(u.statusMsg)=="NEW");
             if(ok) u.okAction(); else u.nextPreviousAction(1);
             assert(u.fallthrough==1);
-            checkState(raw&~8u, false);
+            checkByte(raw&~24u);
             ++cases;
         }
     std::printf("CU047 actual-owner: %u sequential cases PASS, %d cols\n",cases,UI_COLS);
@@ -214,11 +208,10 @@ int main() {
 
 def main():
     inventory()
-    accessors, latch, firmware = actual_fragments()
+    accessors, firmware = actual_fragments()
     with TemporaryDirectory(prefix="rfx-cu047-") as directory:
         p = Path(directory)
         (p / "accessors.inc").write_text(accessors)
-        (p / "latch.inc").write_text(latch)
         (p / "firmware.inc").write_text(firmware)
         (p / "test.cpp").write_text(HARNESS)
         for width in (16,20):

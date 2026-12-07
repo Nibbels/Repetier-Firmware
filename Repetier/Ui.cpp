@@ -48,7 +48,6 @@ bool UIMenuEntry::showEntry() const {
 } // showEntry
 
 UIDisplay uid;
-bool UIDisplay::statusError_ = false;
 
 // Menu up sign - code 1
 // ..*.. 4
@@ -549,7 +548,7 @@ void UIDisplay::drawBootEye(uint16_t elapsed, uint16_t previous, bool first) {
 
 void UIDisplay::beginBootEye() {
     // Only the startup screen may be replaced; never cover an existing error/menu.
-    if (normalCharacters_ || statusError_ || menuLevel != 0)
+    if (normalCharacters_ || Printer::isUIErrorMessage() || menuLevel != 0)
         return;
     lcdCommand(LCD_CLEAR);
     HAL::delayMilliseconds(2); // existing LCD clear execution time
@@ -566,7 +565,7 @@ void UIDisplay::serviceBootEye() {
     const millis_t now = HAL::timeInMilliseconds();
     const millis_t elapsed = now - lastSwitch;
     // Leave time for a final LCD transfer and the next EEPROM checkpoint.
-    if (elapsed >= 3900 || statusError_ || menuLevel != 0) {
+    if (elapsed >= 3900 || Printer::isUIErrorMessage() || menuLevel != 0) {
         finishBootEye();
         return;
     }
@@ -583,7 +582,7 @@ void UIDisplay::finishBootEye() {
     lcdCommand(LCD_CLEAR);
     HAL::delayMilliseconds(2);
     loadNormalCharacters();
-    if (statusError_ || menuLevel != 0) {
+    if (Printer::isUIErrorMessage() || menuLevel != 0) {
         refreshPage();
     } else {
         // Static fallback if the remaining boot work outlasts the animation.
@@ -880,8 +879,8 @@ void UIDisplay::okAction() {
         acknowledgeRecoveryDialog();
         return;
     }
-    if (statusError_) {
-        statusError_ = false;
+    if (Printer::isUIErrorMessage()) {
+        Printer::setUIErrorMessage(false);
         return;
     }
 
@@ -1037,8 +1036,8 @@ void UIDisplay::navigateMenuItems(UIMenuEntry** entries, uint8_t count, int8_t n
 }
 
 void UIDisplay::nextPreviousAction(int8_t next) {
-    if (statusError_) {
-        statusError_ = false;
+    if (Printer::isUIErrorMessage()) {
+        Printer::setUIErrorMessage(false);
         return;
     }
     if (menuLevel == 0) {

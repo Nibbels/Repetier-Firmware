@@ -339,6 +339,9 @@ void offsetRelativeStepsCoordinates(int32_t x,int32_t y,int32_t z,int32_t e){
 float stepsPerMm(int axis) { return axis==Z_AXIS ? scale : axisStepsPerMM_[axis]; }
 uint8_t activeModes=0;
 uint8_t activeMenuModes() { return activeModes; }
+bool uiError=false;
+bool isUIErrorMessage() { return uiError; }
+void setUIErrorMessage(bool v) { uiError=v; }
 struct { unsigned calls=0; void recordActivity(millis_t t) { assert(t==5); ++calls; } } inactivity;
 struct { void schedule(millis_t t) { assert(t==10005); } } idleStatus;
 }
@@ -436,7 +439,6 @@ const uint8_t LCDLineOffsets[] = UI_LINE_OFFSETS;
 #include "PanelJogKeys.h"
 struct InterruptProtectedBlock { InterruptProtectedBlock(){} ~InterruptProtectedBlock(){} };
 struct UIDisplay {
-    static bool statusError_;
     PanelJogKeys jogKeys_;
     int lastButtonAction=0; bool maintenanceFromPause_=false;
     bool maintenanceOpen()const{return jogKeys_.active();}
@@ -523,7 +525,6 @@ public:
     void zOffsetPlusAction(); void zOffsetMinusAction();
     void mainSwitchCase(int); void changeSwitchCase(int,int8_t);
 } uid;
-bool UIDisplay::statusError_ = false;
 unsigned bedScanRequests=0;
 bool denyBedScan=false;
 void startHeatBedScan() {
@@ -847,8 +848,8 @@ void navigation() {
     const int old=FixtureEeprom::readWord(preheatPos);
     uid.nextPreviousAction(1); assert(uid.menuPos[1]==0 && FixtureEeprom::readWord(preheatPos)==old-1);
     assert(uid.autoReturnTime_==5+120000u);
-    UIDisplay::statusError_=true; uid.nextPreviousAction(1);
-    assert(!UIDisplay::statusError_ && FixtureEeprom::readWord(preheatPos)==old-1);
+    Printer::uiError=true; uid.nextPreviousAction(1);
+    assert(!Printer::uiError && FixtureEeprom::readWord(preheatPos)==old-1);
     uid.activeAction=0; uid.menuLevel=0; uid.menuPos[0]=0;
     uid.nextPreviousAction(-1); assert(uid.menuPos[0]==panelPageCount-1);
     uid.nextPreviousAction(1); assert(uid.menuPos[0]==0);
@@ -1155,20 +1156,20 @@ static void recoveryDialog() {
         u.menuLevel=2; u.menu[2]=&ui_menu_message; u.menuPos[2]=0;
         u.messageLine2=tagged?EEPROM::recoveryDialogTag():sameText;
         EEPROM::pending=pending; EEPROM::ackOK=accepted; EEPROM::ackCalls=0;
-        UIDisplay::statusError_=uiError; u.finished=0; u.executed=0;
+        Printer::uiError=uiError; u.finished=0; u.executed=0;
         u.okAction();
         if (tagged && pending) {
             assert(EEPROM::ackCalls==1 && !u.finished && !u.executed);
             assert(u.menuLevel==(accepted?1:2));
-            assert(UIDisplay::statusError_==uiError);
+            assert(Printer::uiError==uiError);
         } else {
             assert(EEPROM::ackCalls==0 && !u.executed);
-            assert(!UIDisplay::statusError_);
+            assert(!Printer::uiError);
             assert(u.menuLevel==(uiError?2:1));
             assert(u.finished==(uiError?0:UI_ACTION_DUMMY));
         }
     }
-    EEPROM::pending=false; EEPROM::ackOK=false; EEPROM::ackCalls=0; UIDisplay::statusError_=false;
+    EEPROM::pending=false; EEPROM::ackOK=false; EEPROM::ackCalls=0; Printer::uiError=false;
 }
 static void physicalConfirmation() {
     UIDisplay panel;

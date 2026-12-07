@@ -768,7 +768,7 @@ void UIDisplay::renderCompensationField(char c1, char c2) {
 }
 
 void UIDisplay::setStatusP(PGM_P txt, bool error) {
-    if (!error && statusError_) {
+    if (!error && Printer::isUIErrorMessage()) {
         return;
     }
 
@@ -781,12 +781,12 @@ void UIDisplay::setStatusP(PGM_P txt, bool error) {
     }
     statusMsg[i] = 0;
     if (error)
-        statusError_ = true;
+        Printer::setUIErrorMessage(true);
 
 } // setStatusP
 
 void UIDisplay::setStatus(const char* txt, bool error) {
-    if (!error && statusError_)
+    if (!error && Printer::isUIErrorMessage())
         return;
 
     uint8_t i = 0;
@@ -795,7 +795,7 @@ void UIDisplay::setStatus(const char* txt, bool error) {
     statusMsg[i] = 0;
 
     if (error)
-        statusError_ = true;
+        Printer::setUIErrorMessage(true);
 
 } // setStatus
 

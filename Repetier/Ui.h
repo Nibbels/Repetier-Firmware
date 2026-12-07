@@ -366,8 +366,6 @@ private:
     bool normalCharacters_ = false;
     // Both status setters clip at the physical display width.
     char statusMsg[UI_COLS + 1];
-    // Foreground only; reset lifetime, independent of LCD reinitialization.
-    static bool statusError_;
     const char* messageLine1;
     const char* messageLine2;
     const char* messageLine3;
