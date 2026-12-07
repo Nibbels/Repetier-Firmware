@@ -96,9 +96,12 @@ UNIT = 1 << 23
 # Format-10 admission adds a rejection before prepareQueueMove, and the same
 # profile gate at CMP enable. Accepted queue manifests, vMax, Bresenham,
 # E publication and executor periods are unchanged. Recheck linked costs.
+# #2197 artifact 16023838185: strip the Arduino-added first #line before
+# hashing Printer.cpp; the reconstructed Git blob is 3be6fc8ecf4fed848c4fd53c2cbedc8a30b9a3ad.
+# All 12 other pinned original source hashes matched. No predicate relaxed.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': 'd5116bfd2ffeffd7feb34719e96a16cb57b4053ab203ca79661018329425384e',
+    'Repetier/Printer.cpp': '42c27e8fc692e2ff5e86f87322442d52f945997c5383b0f57869630b3d07b29f',
     'Repetier/ZMotion.cpp': '2e630410d87742846ac2093dc389facd336e4f0617b36ba649942032d1cd928e',
     'Repetier/Motion.h': '796e26e3a29025b79780ea8d685e81be84da0e16e0a74401441cb07ddf55d26f',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',

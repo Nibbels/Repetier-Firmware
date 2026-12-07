@@ -493,6 +493,11 @@ static void profileLifecycle() {
     assert(workingMesh.foldManualOffset(1) && writes==previous);
     bootMesh();
     assert(workingMesh.available() && Printer::zOffset.effectiveSteps()==oldTarget);
+    // Exercise the runtime reload entrypoint as well as startup: it must
+    // verify the selector and full payload without writing another page.
+    previous=writes;
+    assert(workingMesh.reload() && workingMesh.available());
+    assert(writes==previous && Printer::zOffset.effectiveSteps()==oldTarget);
     assert(workingMesh.selectSlot(0) && Printer::zOffset.manualMicrometers()==50);
     assert(workingMesh.selectSlot(1) && !Printer::zOffset.manualMicrometers());
 
@@ -585,8 +590,13 @@ static void profileLifecycle() {
     scanning=false;
 
     // Bad CRC is not a flat profile. The operator can select Off or rescan.
-    eeprom[shapeStart+7]^=1;bootMesh();
+    eeprom[shapeStart+7]^=1;
+    previous=writes;
+    assert(!workingMesh.reload());
     assert(!workingMesh.profileReady() && !Printer::compensation && !Printer::zOffset.manualMicrometers());
+    assert(writes==previous);
+    bootMesh();
+    assert(!workingMesh.profileReady() && !Printer::compensation);
     eeprom[shapeStart+7]^=1;bootMesh();
     assert(workingMesh.available() && Printer::zOffset.manualMicrometers()==-150);
     eeprom[selectorAddress+7]^=1;bootMesh();

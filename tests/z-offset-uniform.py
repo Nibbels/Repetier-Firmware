@@ -23,7 +23,9 @@ namespace Printer {
 ZOffset zOffset;
 float stepsPerMm(uint8_t) { return 1280.0f; }
 }
-enum { COMPENSATION_MESH_MAX_X = 32, COMPENSATION_MESH_MAX_Y = 32 };
+// The synthetic square also fits a real format-10 sector. 27*27-1
+// words use 1456 of the 1472 payload bytes, above every shipping grid.
+enum { COMPENSATION_MESH_MAX_X = 27, COMPENSATION_MESH_MAX_Y = 27 };
 #include "BedMeshState.h"
 """ + helpers + src[start:end] + r"""
 bool WorkingBedMesh::saveProfileOffset(const BedMeshProfile::Offset& offset,int16_t sense) {
@@ -35,8 +37,8 @@ bool WorkingBedMesh::saveProfileOffset(const BedMeshProfile::Offset& offset,int1
 }
 int main() {
     unsigned cases = 0;
-    for (int nx : {2,3,7,13,26,31})
-        for (int ny : {2,3,6,14,29,31})
+    for (int nx : {2,3,7,13,25,26})
+        for (int ny : {2,3,6,14,25,26})
             for (long dz : {-65535L,-32768L,-23L,-1L,0L,1L,23L,32767L,65535L}) {
                 WorkingBedMesh mesh{};
                 for (int x=1;x<=nx;++x)
@@ -48,7 +50,7 @@ int main() {
                 assert(BedMeshProfile::stepsToFine(mesh.highestZSteps(),1280,fine));
                 assert(Printer::zOffset.setPersistentOffset({fine,0},0,1280));
                 const long measured=mesh.highestZSteps()+dz;
-                uint16_t shape[31*31+31+31];
+                uint16_t shape[COMPENSATION_MESH_MAX_X*COMPENSATION_MESH_MAX_Y-1];
                 const unsigned words=nx+ny+nx*ny;
                 for (unsigned i=0;i<words;++i) shape[i]=mesh.profileWord(i);
                 const uint16_t relief=mesh.reliefSteps();
