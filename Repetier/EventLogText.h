@@ -16,18 +16,10 @@ namespace EventLog {
 // existing decoder labels rather than casting to a changing enum ordinal.
 template<class Line,class Cause> void reasonText(Line& line,uint8_t reason) {
     switch(reason){
-    case 1:line.cause(Cause::SensorInvalid);break;
-    case 2:line.cause(Cause::StaleSample);break;
-    case 3:line.cause(Cause::NoRise);break;
-    case 4:line.cause(Cause::ExcessiveRise);break;
-    case 5:line.cause(Cause::HoldFailure);break;
-    case 6:line.cause(Cause::OverTemperature);break;
-    case 7:line.cause(Cause::HeatingWhileOff);break;
-    case 8:line.cause(Cause::LeaseExpired);break;
-    case 9:line.cause(Cause::WatchdogReset);break;
-    case 10:line.cause(Cause::CalibrationMismatch);break;
-    case 11:line.cause(Cause::InterruptedHeating);break;
-    case sharedThermalFaultReason:line.cause(Cause::SharedFaultCount);break;
+#define THERMAL_REASON_CASE(name, ordinal, level, wire, host, panel) \
+    case wire:line.cause(Cause::name);break;
+    THERMAL_FAULTS(THERMAL_REASON_CASE)
+#undef THERMAL_REASON_CASE
     default:line.text(EVENT_LOG_TEXT("REASON:"));line.number(reason);break;
     }
 }

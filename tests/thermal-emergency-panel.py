@@ -8,6 +8,8 @@ root=Path(__file__).resolve().parents[1]
 code=r"""
 #include "ThermalEmergencyPanel.h"
 #include "ThermalEmergencyReport.h"
+#include "ThermalEventSource.h"
+#include "EventLogText.h"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -106,7 +108,78 @@ template<uint8_t C,uint8_t R,uint8_t N> void test(){
     Ledger<N> empty;
     assert((row<C,R>(empty,1)=="SYS:LOCKED"));
 }
+// Frozen pre-refactor contract, deliberately independent of THERMAL_FAULTS.
+// Verify the raw ordinal, severity, both text renderers and persisted wire
+// mapping together. Unknown enum/wire values retain their old fallback.
+struct FaultExpectation {
+    Cause cause;
+    uint8_t ordinal, wire;
+    Severity severity;
+    const char* host;
+    const char* panel;
+};
+constexpr FaultExpectation faultContract[] = {
+    {Cause::SensorInvalid,        1,  1, Severity::ThermalError, "SENSOR INVALID",       "SENSOR"},
+    {Cause::StaleSample,          2,  2, Severity::ThermalError, "STALE SAMPLE",         "STALE ADC"},
+    {Cause::NoRise,               3,  3, Severity::ThermalError, "NO RISE",              "NO RISE"},
+    {Cause::ExcessiveRise,        4,  4, Severity::FireWarning,  "EXCESSIVE RISE",       "FAST RISE"},
+    {Cause::HoldFailure,          5,  5, Severity::ThermalError, "HOLD FAILURE",         "HOLD FAIL"},
+    {Cause::OverTemperature,      6,  6, Severity::FireWarning,  "OVER TEMP",            "OVER TEMP"},
+    {Cause::HeatingWhileOff,      7,  7, Severity::FireWarning,  "HEATING WHILE OFF",    "HEAT STUCK"},
+    {Cause::LeaseExpired,         8,  8, Severity::ThermalError, "LEASE EXPIRED",        "LEASE"},
+    {Cause::WatchdogReset,        9,  9, Severity::ThermalError, "WATCHDOG RESET",       "WDT RESET"},
+    {Cause::CalibrationMismatch, 10, 10, Severity::ThermalError, "CALIBRATION MISMATCH", "CALIBRATION"},
+    {Cause::InterruptedHeating,  11, 11, Severity::ThermalError, "HEATING INTERRUPTED",  "INTERRUPTED"},
+    {Cause::SharedFaultCount,     12, 32, Severity::ThermalError, "SHARED FAULT COUNT",   "MIXED FAULTS"}
+};
+static_assert(uint8_t(Cause::None)==0 && uint8_t(Cause::Count)==13,"stable fault mask/cursor domain");
+// Exercise the generic encoder's non-identity branch independently.
+enum class PermutedCause : uint8_t {
+    None=0, SensorInvalid=101, StaleSample, NoRise, ExcessiveRise, HoldFailure,
+    OverTemperature, HeatingWhileOff, LeaseExpired, WatchdogReset,
+    CalibrationMismatch, InterruptedHeating, SharedFaultCount
+};
+void testFaultContract() {
+    for(const auto& f:faultContract) {
+        assert(uint8_t(f.cause)==f.ordinal);
+        assert(severity(f.cause)==f.severity);
+        assert(causeBit(f.cause)==uint16_t(1u<<(f.ordinal-1)));
+        assert(EventLog::thermalReason(f.cause)==f.wire);
+        assert(EventLog::thermalReason(PermutedCause(100+f.ordinal))==f.wire);
+        for(uint8_t ch=0;ch<=3;++ch) {
+            Record record{Evidence{},f.cause,ch};
+            const EventLog::ThermalSource<Record,3> source(record);
+            assert(source.byte(25)==uint8_t((uint8_t(ch==3?3:ch==2?2:ch)<<6)|f.wire));
+        }
+    }
+    for(unsigned raw=0;raw<256;++raw) {
+        const FaultExpectation* byCause=nullptr;
+        const FaultExpectation* byWire=nullptr;
+        for(const auto& f:faultContract) {
+            if(raw==f.ordinal)byCause=&f;
+            if(raw==f.wire)byWire=&f;
+        }
+        const Cause cause=Cause(raw);
+        assert(severity(cause)==(byCause?byCause->severity:Severity::None));
+        assert(causeBit(cause)==(byCause?uint16_t(1u<<(byCause->ordinal-1)):0));
+        assert(EventLog::thermalReason(cause)==(byCause?byCause->wire:0));
+        assert(EventLog::thermalReason(PermutedCause(raw))==
+               (raw>=101&&raw<=112?faultContract[raw-101].wire:0));
+        ReportLine hostLine;hostLine.cause(cause);
+        assert(std::string(hostLine.data(),hostLine.size())==(byCause?byCause->host:"unknown"));
+        char panel16[17],panel20[21];
+        PanelLine<16> small(panel16);small.cause(cause);
+        PanelLine<20> large(panel20);large.cause(cause);
+        assert(std::string(panel16)==(byCause?byCause->panel:"LOCKED"));
+        assert(std::string(panel20)==(byCause?byCause->panel:"LOCKED"));
+        ReportLine logLine;EventLog::reasonText<ReportLine,Cause>(logLine,uint8_t(raw));
+        const std::string expected=byWire?std::string(byWire->host):"REASON:"+std::to_string(raw);
+        assert(std::string(logLine.data(),logLine.size())==expected);
+    }
+    std::puts("Thermal fault catalogue: 12 frozen mappings, all 256 enum/wire values, both LCD widths and non-identity encoder PASS");
+}
 int main(){
+    testFaultContract();
     test<16,4,2>();test<20,4,3>();test<20,4,2>();
     std::puts("Emergency LCD: primary severity, all 16x4/20x4 causes/channels, secondary serial evidence PASS");
 }
