@@ -234,6 +234,23 @@ void rateBoundaries() {
     assert(!rateInBand({25, 0, 125000}, b));
     assert(!rateInBand({25, 125000, 200001}, b));
     assert(!rateInBand({25, 125000, 125000}, {490, 510, 0}));
+    unsigned arithmetic = 0;
+    for (uint32_t s : {2u, 400u, 280u, 262142u})
+        for (uint16_t n : {uint16_t(0), uint16_t(1), uint16_t(25), uint16_t(65535)})
+            for (uint32_t lo : {1u, 125000u, 199900u, 200000u})
+                for (uint32_t hi : {1u, 125000u, 199900u, 200000u})
+                    for (uint16_t r : {uint16_t(1), uint16_t(420), uint16_t(580), uint16_t(65535)}) {
+                        const RateBand bound{r, uint16_t(r + unsigned(r < 65535)), s};
+                        const PulseInterval interval{n, lo, hi};
+                        const __uint128_t scaled = __uint128_t(n) * 1000000000;
+                        const bool expected = n && lo <= hi
+                            && scaled >= __uint128_t(bound.minimumUmPerSecond) * s * hi
+                            && scaled <= __uint128_t(bound.maximumUmPerSecond) * s * lo;
+                        assert(rateInBand(interval, bound) == expected);
+                        ++arithmetic;
+                    }
+    std::printf("rate band integer bounds: %u exact wide-integer comparisons PASS\n", arithmetic);
+
     // Equal average count can hide a burst or stop. This check is not a
     // stationarity proof; external continuous motion admission is mandatory.
     assert(rateInBand({25, 125000, 125000}, b));

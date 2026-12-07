@@ -25,3 +25,5 @@ Full aperture admission includes motion, actual applied Z, temperature, tool/ref
 ## Follow-up candidate
 
 [Physical E observation](adaptive-sense-offset-pulse-observation.md) implements the small modulo counter and conditional time-bracket experiment in generated actual-source host fixtures. It also distinguishes TWI START submission from the actual trigger byte. The result remains research-only; no selection or production modification yet.
+
+[Combined observation candidate](adaptive-sense-offset-combined-observation.md) now connects both generated source candidates to the existing reference collector and tests explicit rate-band/epoch admission. The latest full replay remains to be qualified.
