@@ -17,492 +17,159 @@
 
 #pragma once
 
-#include    <avr/io.h>
+#include <avr/io.h>
+#include <stdint.h>
 
-/*
-    utility functions
-*/
-
-#ifndef     MASK
-/// MASKING- returns \f$2^PIN\f$
-    #define     MASK(PIN)               (1 << PIN)
+#if !defined(__AVR_ATmega2560__)
+#error FastIO supports only the ATmega2560.
 #endif
 
-/*
-    magic I/O routines
-
-    now you can simply SET_OUTPUT(STEP); WRITE(STEP, 1); WRITE(STEP, 0);
-*/
-
-/// Read a pin
-#define     _READ(IO)           ((bool)(DIO ## IO ## _RPORT & MASK(DIO ## IO ## _PIN)))
-
-/// write to a pin
-#define     _WRITE(IO, v)       do { if (v) {DIO ##  IO ## _WPORT |= MASK(DIO ## IO ## _PIN); } else {DIO ##  IO ## _WPORT &= ~MASK(DIO ## IO ## _PIN); }; } while (0)
-
-/// set pin as input
-#define     _SET_INPUT(IO)      do {DIO ##  IO ## _DDR &= ~MASK(DIO ## IO ## _PIN); } while (0)
-
-/// set pin as output
-#define     _SET_OUTPUT(IO)     do {DIO ##  IO ## _DDR |=  MASK(DIO ## IO ## _PIN); } while (0)
-
-//  why double up on these macros? see http://gcc.gnu.org/onlinedocs/cpp/Stringification.html
-
-/// Read a pin wrapper
-#define     READ(IO)            _READ(IO)
-
-/// Write to a pin wrapper
-#define     WRITE(IO, v)        _WRITE(IO, v)
-
-// Constant port and bit for the shared cycle-bounded guarded STEP.
-#define     _IO_PORT(IO)        DIO ## IO ## _WPORT
-#define     _IO_BIT(IO)         DIO ## IO ## _PIN
-#define     IO_PORT(IO)         _IO_PORT(IO)
-#define     IO_BIT(IO)          _IO_BIT(IO)
-#define     PULLUP(IO,v)        _WRITE(IO, v)
-
-/// set pin as input wrapper
-#define     SET_INPUT(IO)       _SET_INPUT(IO)
-
-/// set pin as output wrapper
-#define     SET_OUTPUT(IO)      _SET_OUTPUT(IO)
-
-#if defined (__AVR_ATmega2560__)
-
-// GPIO register map for Arduino Mega pin numbers.
-#define DIO0_PIN        PINE0
-#define DIO0_RPORT      PINE
-#define DIO0_WPORT      PORTE
-#define DIO0_DDR        DDRE
-
-#define DIO1_PIN        PINE1
-#define DIO1_RPORT      PINE
-#define DIO1_WPORT      PORTE
-#define DIO1_DDR        DDRE
-
-#define DIO2_PIN        PINE4
-#define DIO2_RPORT      PINE
-#define DIO2_WPORT      PORTE
-#define DIO2_DDR        DDRE
-
-#define DIO3_PIN        PINE5
-#define DIO3_RPORT      PINE
-#define DIO3_WPORT      PORTE
-#define DIO3_DDR        DDRE
-
-#define DIO4_PIN        PING5
-#define DIO4_RPORT      PING
-#define DIO4_WPORT      PORTG
-#define DIO4_DDR        DDRG
-
-#define DIO5_PIN        PINE3
-#define DIO5_RPORT      PINE
-#define DIO5_WPORT      PORTE
-#define DIO5_DDR        DDRE
-
-#define DIO6_PIN        PINH3
-#define DIO6_RPORT      PINH
-#define DIO6_WPORT      PORTH
-#define DIO6_DDR        DDRH
-
-#define DIO7_PIN        PINH4
-#define DIO7_RPORT      PINH
-#define DIO7_WPORT      PORTH
-#define DIO7_DDR        DDRH
-
-#define DIO8_PIN        PINH5
-#define DIO8_RPORT      PINH
-#define DIO8_WPORT      PORTH
-#define DIO8_DDR        DDRH
-
-#define DIO9_PIN        PINH6
-#define DIO9_RPORT      PINH
-#define DIO9_WPORT      PORTH
-#define DIO9_DDR        DDRH
-
-#define DIO10_PIN       PINB4
-#define DIO10_RPORT     PINB
-#define DIO10_WPORT     PORTB
-#define DIO10_DDR       DDRB
-
-#define DIO11_PIN       PINB5
-#define DIO11_RPORT     PINB
-#define DIO11_WPORT     PORTB
-#define DIO11_DDR       DDRB
-
-#define DIO12_PIN       PINB6
-#define DIO12_RPORT     PINB
-#define DIO12_WPORT     PORTB
-#define DIO12_DDR       DDRB
-
-#define DIO13_PIN       PINB7
-#define DIO13_RPORT     PINB
-#define DIO13_WPORT     PORTB
-#define DIO13_DDR       DDRB
-
-#define DIO14_PIN       PINJ1
-#define DIO14_RPORT     PINJ
-#define DIO14_WPORT     PORTJ
-#define DIO14_DDR       DDRJ
-
-#define DIO15_PIN       PINJ0
-#define DIO15_RPORT     PINJ
-#define DIO15_WPORT     PORTJ
-#define DIO15_DDR       DDRJ
-
-#define DIO16_PIN       PINH1
-#define DIO16_RPORT     PINH
-#define DIO16_WPORT     PORTH
-#define DIO16_DDR       DDRH
-
-#define DIO17_PIN       PINH0
-#define DIO17_RPORT     PINH
-#define DIO17_WPORT     PORTH
-#define DIO17_DDR       DDRH
-
-#define DIO18_PIN       PIND3
-#define DIO18_RPORT     PIND
-#define DIO18_WPORT     PORTD
-#define DIO18_DDR       DDRD
-
-#define DIO19_PIN       PIND2
-#define DIO19_RPORT     PIND
-#define DIO19_WPORT     PORTD
-#define DIO19_DDR       DDRD
-
-#define DIO20_PIN       PIND1
-#define DIO20_RPORT     PIND
-#define DIO20_WPORT     PORTD
-#define DIO20_DDR       DDRD
-
-#define DIO21_PIN       PIND0
-#define DIO21_RPORT     PIND
-#define DIO21_WPORT     PORTD
-#define DIO21_DDR       DDRD
-
-#define DIO22_PIN       PINA0
-#define DIO22_RPORT     PINA
-#define DIO22_WPORT     PORTA
-#define DIO22_DDR       DDRA
-
-#define DIO23_PIN       PINA1
-#define DIO23_RPORT     PINA
-#define DIO23_WPORT     PORTA
-#define DIO23_DDR       DDRA
-
-#define DIO24_PIN       PINA2
-#define DIO24_RPORT     PINA
-#define DIO24_WPORT     PORTA
-#define DIO24_DDR       DDRA
-
-#define DIO25_PIN       PINA3
-#define DIO25_RPORT     PINA
-#define DIO25_WPORT     PORTA
-#define DIO25_DDR       DDRA
-
-#define DIO26_PIN       PINA4
-#define DIO26_RPORT     PINA
-#define DIO26_WPORT     PORTA
-#define DIO26_DDR       DDRA
-
-#define DIO27_PIN       PINA5
-#define DIO27_RPORT     PINA
-#define DIO27_WPORT     PORTA
-#define DIO27_DDR       DDRA
-
-#define DIO28_PIN       PINA6
-#define DIO28_RPORT     PINA
-#define DIO28_WPORT     PORTA
-#define DIO28_DDR       DDRA
-
-#define DIO29_PIN       PINA7
-#define DIO29_RPORT     PINA
-#define DIO29_WPORT     PORTA
-#define DIO29_DDR       DDRA
-
-#define DIO30_PIN       PINC7
-#define DIO30_RPORT     PINC
-#define DIO30_WPORT     PORTC
-#define DIO30_DDR       DDRC
-
-#define DIO31_PIN       PINC6
-#define DIO31_RPORT     PINC
-#define DIO31_WPORT     PORTC
-#define DIO31_DDR       DDRC
-
-#define DIO32_PIN       PINC5
-#define DIO32_RPORT     PINC
-#define DIO32_WPORT     PORTC
-#define DIO32_DDR       DDRC
-
-#define DIO33_PIN       PINC4
-#define DIO33_RPORT     PINC
-#define DIO33_WPORT     PORTC
-#define DIO33_DDR       DDRC
-
-#define DIO34_PIN       PINC3
-#define DIO34_RPORT     PINC
-#define DIO34_WPORT     PORTC
-#define DIO34_DDR       DDRC
-
-#define DIO35_PIN       PINC2
-#define DIO35_RPORT     PINC
-#define DIO35_WPORT     PORTC
-#define DIO35_DDR       DDRC
-
-#define DIO36_PIN       PINC1
-#define DIO36_RPORT     PINC
-#define DIO36_WPORT     PORTC
-#define DIO36_DDR       DDRC
-
-#define DIO37_PIN       PINC0
-#define DIO37_RPORT     PINC
-#define DIO37_WPORT     PORTC
-#define DIO37_DDR       DDRC
-
-#define DIO38_PIN       PIND7
-#define DIO38_RPORT     PIND
-#define DIO38_WPORT     PORTD
-#define DIO38_DDR       DDRD
-
-#define DIO39_PIN       PING2
-#define DIO39_RPORT     PING
-#define DIO39_WPORT     PORTG
-#define DIO39_DDR       DDRG
-
-#define DIO40_PIN       PING1
-#define DIO40_RPORT     PING
-#define DIO40_WPORT     PORTG
-#define DIO40_DDR       DDRG
-
-#define DIO41_PIN       PING0
-#define DIO41_RPORT     PING
-#define DIO41_WPORT     PORTG
-#define DIO41_DDR       DDRG
-
-#define DIO42_PIN       PINL7
-#define DIO42_RPORT     PINL
-#define DIO42_WPORT     PORTL
-#define DIO42_DDR       DDRL
-
-#define DIO43_PIN       PINL6
-#define DIO43_RPORT     PINL
-#define DIO43_WPORT     PORTL
-#define DIO43_DDR       DDRL
-
-#define DIO44_PIN       PINL5
-#define DIO44_RPORT     PINL
-#define DIO44_WPORT     PORTL
-#define DIO44_DDR       DDRL
-
-#define DIO45_PIN       PINL4
-#define DIO45_RPORT     PINL
-#define DIO45_WPORT     PORTL
-#define DIO45_DDR       DDRL
-
-#define DIO46_PIN       PINL3
-#define DIO46_RPORT     PINL
-#define DIO46_WPORT     PORTL
-#define DIO46_DDR       DDRL
-
-#define DIO47_PIN       PINL2
-#define DIO47_RPORT     PINL
-#define DIO47_WPORT     PORTL
-#define DIO47_DDR       DDRL
-
-#define DIO48_PIN       PINL1
-#define DIO48_RPORT     PINL
-#define DIO48_WPORT     PORTL
-#define DIO48_DDR       DDRL
-
-#define DIO49_PIN       PINL0
-#define DIO49_RPORT     PINL
-#define DIO49_WPORT     PORTL
-#define DIO49_DDR       DDRL
-
-#define DIO50_PIN       PINB3
-#define DIO50_RPORT     PINB
-#define DIO50_WPORT     PORTB
-#define DIO50_DDR       DDRB
-
-#define DIO51_PIN       PINB2
-#define DIO51_RPORT     PINB
-#define DIO51_WPORT     PORTB
-#define DIO51_DDR       DDRB
-
-#define DIO52_PIN       PINB1
-#define DIO52_RPORT     PINB
-#define DIO52_WPORT     PORTB
-#define DIO52_DDR       DDRB
-
-#define DIO53_PIN       PINB0
-#define DIO53_RPORT     PINB
-#define DIO53_WPORT     PORTB
-#define DIO53_DDR       DDRB
-
-#define DIO54_PIN       PINF0
-#define DIO54_RPORT     PINF
-#define DIO54_WPORT     PORTF
-#define DIO54_DDR       DDRF
-
-#define DIO55_PIN       PINF1
-#define DIO55_RPORT     PINF
-#define DIO55_WPORT     PORTF
-#define DIO55_DDR       DDRF
-
-#define DIO56_PIN       PINF2
-#define DIO56_RPORT     PINF
-#define DIO56_WPORT     PORTF
-#define DIO56_DDR       DDRF
-
-#define DIO57_PIN       PINF3
-#define DIO57_RPORT     PINF
-#define DIO57_WPORT     PORTF
-#define DIO57_DDR       DDRF
-
-#define DIO58_PIN       PINF4
-#define DIO58_RPORT     PINF
-#define DIO58_WPORT     PORTF
-#define DIO58_DDR       DDRF
-
-#define DIO59_PIN       PINF5
-#define DIO59_RPORT     PINF
-#define DIO59_WPORT     PORTF
-#define DIO59_DDR       DDRF
-
-#define DIO60_PIN       PINF6
-#define DIO60_RPORT     PINF
-#define DIO60_WPORT     PORTF
-#define DIO60_DDR       DDRF
-
-#define DIO61_PIN       PINF7
-#define DIO61_RPORT     PINF
-#define DIO61_WPORT     PORTF
-#define DIO61_DDR       DDRF
-
-#define DIO62_PIN       PINK0
-#define DIO62_RPORT     PINK
-#define DIO62_WPORT     PORTK
-#define DIO62_DDR       DDRK
-
-#define DIO63_PIN       PINK1
-#define DIO63_RPORT     PINK
-#define DIO63_WPORT     PORTK
-#define DIO63_DDR       DDRK
-
-#define DIO64_PIN       PINK2
-#define DIO64_RPORT     PINK
-#define DIO64_WPORT     PORTK
-#define DIO64_DDR       DDRK
-
-#define DIO65_PIN       PINK3
-#define DIO65_RPORT     PINK
-#define DIO65_WPORT     PORTK
-#define DIO65_DDR       DDRK
-
-#define DIO66_PIN       PINK4
-#define DIO66_RPORT     PINK
-#define DIO66_WPORT     PORTK
-#define DIO66_DDR       DDRK
-
-#define DIO67_PIN       PINK5
-#define DIO67_RPORT     PINK
-#define DIO67_WPORT     PORTK
-#define DIO67_DDR       DDRK
-
-#define DIO68_PIN       PINK6
-#define DIO68_RPORT     PINK
-#define DIO68_WPORT     PORTK
-#define DIO68_DDR       DDRK
-
-#define DIO69_PIN       PINK7
-#define DIO69_RPORT     PINK
-#define DIO69_WPORT     PORTK
-#define DIO69_DDR       DDRK
-
-#define DIO80_PIN       PINJ2
-#define DIO80_RPORT     PINJ
-#define DIO80_WPORT     PORTJ
-#define DIO80_DDR       DDRJ
-
-#define DIO81_PIN       PINJ4
-#define DIO81_RPORT     PINJ
-#define DIO81_WPORT     PORTJ
-#define DIO81_DDR       DDRJ
-
-#define DIO82_PIN       PINJ5
-#define DIO82_RPORT     PINJ
-#define DIO82_WPORT     PORTJ
-#define DIO82_DDR       DDRJ
-
-#define DIO83_PIN       PINJ6
-#define DIO83_RPORT     PINJ
-#define DIO83_WPORT     PORTJ
-#define DIO83_DDR       DDRJ
-
-#define DIO84_PIN       PINJ7
-#define DIO84_RPORT     PINJ
-#define DIO84_WPORT     PORTJ
-#define DIO84_DDR       DDRJ
-
-#define DIO85_PIN       PINH7
-#define DIO85_RPORT     PINH
-#define DIO85_WPORT     PORTH
-#define DIO85_DDR       DDRH
-
-#define DIO86_PIN       PINH2
-#define DIO86_RPORT     PINH
-#define DIO86_WPORT     PORTH
-#define DIO86_DDR       DDRH
-
-#define DIO90_PIN       PINE7
-#define DIO90_RPORT     PINE
-#define DIO90_WPORT     PORTE
-#define DIO90_DDR       DDRE
-
-#define DIO91_PIN       PINE2
-#define DIO91_RPORT     PINE
-#define DIO91_WPORT     PORTE
-#define DIO91_DDR       DDRE
-
-#define DIO92_PIN       PIND4
-#define DIO92_RPORT     PIND
-#define DIO92_WPORT     PORTD
-#define DIO92_DDR       DDRD
-
-#define DIO93_PIN       PIND5
-#define DIO93_RPORT     PIND
-#define DIO93_WPORT     PORTD
-#define DIO93_DDR       DDRD
-
-#define DIO94_PIN       PIND6
-#define DIO94_RPORT     PIND
-#define DIO94_WPORT     PORTD
-#define DIO94_DDR       DDRD
-
-#define DIO95_PIN       PING3
-#define DIO95_RPORT     PING
-#define DIO95_WPORT     PORTG
-#define DIO95_DDR       DDRG
-
-#define DIO96_PIN       PING4
-#define DIO96_RPORT     PING
-#define DIO96_WPORT     PORTG
-#define DIO96_DDR       DDRG
-
-#define DIO97_PIN       PINE6
-#define DIO97_RPORT     PINE
-#define DIO97_WPORT     PORTE
-#define DIO97_DDR       DDRE
-
-#define DIO98_PIN       PINJ3
-#define DIO98_RPORT     PINJ
-#define DIO98_WPORT     PORTJ
-#define DIO98_DDR       DDRJ
-
-#endif // defined (__AVR_ATmega2560__)
-
-#ifndef DIO0_PIN
-#error pins for this chip not defined in arduino.h! If you write an appropriate pin definition and have this firmware work on your chip, please submit a pull request
-#endif // DIO0_PIN
-
+namespace Gpio {
+namespace detail {
+
+// ATmega2560 data-space addresses of PINx. DDRx and PORTx immediately
+// follow PINx for each GPIO port, including the extended I/O ports.
+// Keep one mapping for all Arduino Mega and RF extension pin numbers.
+enum class Port : uint16_t {
+    A = 0x20, B = 0x23, C = 0x26, D = 0x29,
+    E = 0x2c, F = 0x2f, G = 0x32,
+    H = 0x100, J = 0x103, K = 0x106, L = 0x109
+};
+
+// The AVR register is a volatile uint8_t lvalue. A host MMIO replay
+// may supply the same lvalue interface without touching real hardware.
+using Register = decltype(_SFR_MEM8(0));
+
+template<Port P, uint8_t Bit>
+struct PortPin {
+    static_assert(Bit < 8, "GPIO bit out of range");
+    static constexpr uint8_t bit = Bit;
+    static constexpr uint8_t mask = uint8_t(1u << Bit);
+    static constexpr uint16_t inputAddress = static_cast<uint16_t>(P);
+    static constexpr uint16_t outputAddress = inputAddress + 2;
+    static constexpr uint16_t ioAddress = outputAddress - 0x20;
+
+    static inline __attribute__((always_inline)) Register inputRegister() {
+        return _SFR_MEM8(inputAddress);
+    }
+    static inline __attribute__((always_inline)) Register outputRegister() {
+        return _SFR_MEM8(outputAddress);
+    }
+    static inline __attribute__((always_inline)) Register directionRegister() {
+        return _SFR_MEM8(inputAddress + 1);
+    }
+    static inline __attribute__((always_inline)) bool read() {
+        return bool(inputRegister() & mask);
+    }
+    static inline __attribute__((always_inline)) void high() {
+        outputRegister() |= mask;
+    }
+    static inline __attribute__((always_inline)) void low() {
+        outputRegister() &= ~mask;
+    }
+    static inline __attribute__((always_inline)) void write(bool value) {
+        if (value) high(); else low();
+    }
+    static inline __attribute__((always_inline)) void setInput() {
+        directionRegister() &= ~mask;
+    }
+    static inline __attribute__((always_inline)) void setOutput() {
+        directionRegister() |= mask;
+    }
+};
+
+// GPIO primitives do not change IRQ state. The calling owner retains
+// responsibility for serializing non-atomic shared-register updates.
+} // namespace detail
+
+// Deliberately incomplete for unsupported / absent (-1) pin numbers.
+template<int Number> struct Pin;
+
+template<> struct Pin<0> : detail::PortPin<detail::Port::E, 0> {};
+template<> struct Pin<1> : detail::PortPin<detail::Port::E, 1> {};
+template<> struct Pin<2> : detail::PortPin<detail::Port::E, 4> {};
+template<> struct Pin<3> : detail::PortPin<detail::Port::E, 5> {};
+template<> struct Pin<4> : detail::PortPin<detail::Port::G, 5> {};
+template<> struct Pin<5> : detail::PortPin<detail::Port::E, 3> {};
+template<> struct Pin<6> : detail::PortPin<detail::Port::H, 3> {};
+template<> struct Pin<7> : detail::PortPin<detail::Port::H, 4> {};
+template<> struct Pin<8> : detail::PortPin<detail::Port::H, 5> {};
+template<> struct Pin<9> : detail::PortPin<detail::Port::H, 6> {};
+template<> struct Pin<10> : detail::PortPin<detail::Port::B, 4> {};
+template<> struct Pin<11> : detail::PortPin<detail::Port::B, 5> {};
+template<> struct Pin<12> : detail::PortPin<detail::Port::B, 6> {};
+template<> struct Pin<13> : detail::PortPin<detail::Port::B, 7> {};
+template<> struct Pin<14> : detail::PortPin<detail::Port::J, 1> {};
+template<> struct Pin<15> : detail::PortPin<detail::Port::J, 0> {};
+template<> struct Pin<16> : detail::PortPin<detail::Port::H, 1> {};
+template<> struct Pin<17> : detail::PortPin<detail::Port::H, 0> {};
+template<> struct Pin<18> : detail::PortPin<detail::Port::D, 3> {};
+template<> struct Pin<19> : detail::PortPin<detail::Port::D, 2> {};
+template<> struct Pin<20> : detail::PortPin<detail::Port::D, 1> {};
+template<> struct Pin<21> : detail::PortPin<detail::Port::D, 0> {};
+template<> struct Pin<22> : detail::PortPin<detail::Port::A, 0> {};
+template<> struct Pin<23> : detail::PortPin<detail::Port::A, 1> {};
+template<> struct Pin<24> : detail::PortPin<detail::Port::A, 2> {};
+template<> struct Pin<25> : detail::PortPin<detail::Port::A, 3> {};
+template<> struct Pin<26> : detail::PortPin<detail::Port::A, 4> {};
+template<> struct Pin<27> : detail::PortPin<detail::Port::A, 5> {};
+template<> struct Pin<28> : detail::PortPin<detail::Port::A, 6> {};
+template<> struct Pin<29> : detail::PortPin<detail::Port::A, 7> {};
+template<> struct Pin<30> : detail::PortPin<detail::Port::C, 7> {};
+template<> struct Pin<31> : detail::PortPin<detail::Port::C, 6> {};
+template<> struct Pin<32> : detail::PortPin<detail::Port::C, 5> {};
+template<> struct Pin<33> : detail::PortPin<detail::Port::C, 4> {};
+template<> struct Pin<34> : detail::PortPin<detail::Port::C, 3> {};
+template<> struct Pin<35> : detail::PortPin<detail::Port::C, 2> {};
+template<> struct Pin<36> : detail::PortPin<detail::Port::C, 1> {};
+template<> struct Pin<37> : detail::PortPin<detail::Port::C, 0> {};
+template<> struct Pin<38> : detail::PortPin<detail::Port::D, 7> {};
+template<> struct Pin<39> : detail::PortPin<detail::Port::G, 2> {};
+template<> struct Pin<40> : detail::PortPin<detail::Port::G, 1> {};
+template<> struct Pin<41> : detail::PortPin<detail::Port::G, 0> {};
+template<> struct Pin<42> : detail::PortPin<detail::Port::L, 7> {};
+template<> struct Pin<43> : detail::PortPin<detail::Port::L, 6> {};
+template<> struct Pin<44> : detail::PortPin<detail::Port::L, 5> {};
+template<> struct Pin<45> : detail::PortPin<detail::Port::L, 4> {};
+template<> struct Pin<46> : detail::PortPin<detail::Port::L, 3> {};
+template<> struct Pin<47> : detail::PortPin<detail::Port::L, 2> {};
+template<> struct Pin<48> : detail::PortPin<detail::Port::L, 1> {};
+template<> struct Pin<49> : detail::PortPin<detail::Port::L, 0> {};
+template<> struct Pin<50> : detail::PortPin<detail::Port::B, 3> {};
+template<> struct Pin<51> : detail::PortPin<detail::Port::B, 2> {};
+template<> struct Pin<52> : detail::PortPin<detail::Port::B, 1> {};
+template<> struct Pin<53> : detail::PortPin<detail::Port::B, 0> {};
+template<> struct Pin<54> : detail::PortPin<detail::Port::F, 0> {};
+template<> struct Pin<55> : detail::PortPin<detail::Port::F, 1> {};
+template<> struct Pin<56> : detail::PortPin<detail::Port::F, 2> {};
+template<> struct Pin<57> : detail::PortPin<detail::Port::F, 3> {};
+template<> struct Pin<58> : detail::PortPin<detail::Port::F, 4> {};
+template<> struct Pin<59> : detail::PortPin<detail::Port::F, 5> {};
+template<> struct Pin<60> : detail::PortPin<detail::Port::F, 6> {};
+template<> struct Pin<61> : detail::PortPin<detail::Port::F, 7> {};
+template<> struct Pin<62> : detail::PortPin<detail::Port::K, 0> {};
+template<> struct Pin<63> : detail::PortPin<detail::Port::K, 1> {};
+template<> struct Pin<64> : detail::PortPin<detail::Port::K, 2> {};
+template<> struct Pin<65> : detail::PortPin<detail::Port::K, 3> {};
+template<> struct Pin<66> : detail::PortPin<detail::Port::K, 4> {};
+template<> struct Pin<67> : detail::PortPin<detail::Port::K, 5> {};
+template<> struct Pin<68> : detail::PortPin<detail::Port::K, 6> {};
+template<> struct Pin<69> : detail::PortPin<detail::Port::K, 7> {};
+template<> struct Pin<80> : detail::PortPin<detail::Port::J, 2> {};
+template<> struct Pin<81> : detail::PortPin<detail::Port::J, 4> {};
+template<> struct Pin<82> : detail::PortPin<detail::Port::J, 5> {};
+template<> struct Pin<83> : detail::PortPin<detail::Port::J, 6> {};
+template<> struct Pin<84> : detail::PortPin<detail::Port::J, 7> {};
+template<> struct Pin<85> : detail::PortPin<detail::Port::H, 7> {};
+template<> struct Pin<86> : detail::PortPin<detail::Port::H, 2> {};
+template<> struct Pin<90> : detail::PortPin<detail::Port::E, 7> {};
+template<> struct Pin<91> : detail::PortPin<detail::Port::E, 2> {};
+template<> struct Pin<92> : detail::PortPin<detail::Port::D, 4> {};
+template<> struct Pin<93> : detail::PortPin<detail::Port::D, 5> {};
+template<> struct Pin<94> : detail::PortPin<detail::Port::D, 6> {};
+template<> struct Pin<95> : detail::PortPin<detail::Port::G, 3> {};
+template<> struct Pin<96> : detail::PortPin<detail::Port::G, 4> {};
+template<> struct Pin<97> : detail::PortPin<detail::Port::E, 6> {};
+template<> struct Pin<98> : detail::PortPin<detail::Port::J, 3> {};
+
+} // namespace Gpio
