@@ -8,7 +8,34 @@ namespace EventLog {
 // read(offset) is nonblocking after ready(); startWrite(offset,value) either
 // launches ONE byte and returns true, or makes no change and returns false.
 // All methods run in one non-reentrant foreground context, never in an ISR.
-constexpr uint8_t EntryBytes=32, Committed=0xA7, Version=1;
+// Version-1 byte geometry. The payload is relative to HeaderBytes; the
+// record reader derives absolute positions rather than repeating them.
+namespace Format {
+constexpr uint8_t Marker=0, VersionOffset=Marker+1, Sequence=VersionOffset+1;
+constexpr uint8_t SequenceBytes=4, HeaderBytes=Sequence+SequenceBytes;
+constexpr uint8_t TimeBytes=4, ValueBytes=2, ValueCount=4, RawBytes=2;
+constexpr uint8_t ContextCount=5, ValidBytes=2;
+constexpr uint8_t Uptime=0, Window=Uptime+TimeBytes, Values=Window+TimeBytes;
+constexpr uint8_t Raw=Values+ValueCount*ValueBytes, Context=Raw+RawBytes;
+constexpr uint8_t Valid=Context+ContextCount, Id=Valid+ValidBytes, PayloadBytes=Id+1;
+constexpr uint8_t recordOffset(uint8_t payloadOffset) {return HeaderBytes+payloadOffset;}
+
+// Wire validity bits; the thermal adapter verifies the live evidence
+// mapping at compile time. The scan source uses only UptimeValid.
+enum : uint16_t {
+    MeasuredValid=1, TargetValid=2, DeltaValid=4, ThresholdValid=8,
+    RawValid=16, RequestedValid=32, AdmittedValid=64, ProfileValid=128,
+    UptimeValid=256, WindowValid=512, SensorTypeValid=1024, PowerLimitValid=2048
+};
+constexpr uint8_t ContributorShift=12;
+constexpr uint16_t ValidMask=0x7fff;
+constexpr uint8_t Measured=0, Target=1, Delta=2, Threshold=3;
+constexpr uint8_t Requested=0, Admitted=1, SensorType=2, PowerLimit=3, Profile=4;
+constexpr uint8_t ScanOperation=0;
+}
+constexpr uint8_t EntryBytes=Format::HeaderBytes+Format::PayloadBytes, Committed=0xA7, Version=1;
+static_assert(Format::HeaderBytes==6 && Format::PayloadBytes==26 && EntryBytes==32,
+              "EventLog version 1 byte layout");
 // Thermal codes 1..11 and scan codes 12..31 retain their wire meanings.
 constexpr uint8_t sharedThermalFaultReason=32;
 enum class Channel : uint8_t { E0, E1, Bed, System };
@@ -28,25 +55,26 @@ inline uint8_t byteOf(uint32_t value,uint8_t offset) {
 // of that family's decoder, not a basis for live safety decisions.
 struct Payload {
     uint32_t uptime=0, window=0;
-    int16_t values[4]{};
+    int16_t values[Format::ValueCount]{};
     uint16_t raw=0;
-    uint8_t context[5]{};
+    uint8_t context[Format::ContextCount]{};
     uint16_t valid=0;
     uint8_t id=0;
     uint8_t byte(uint8_t offset) const {
-        if(offset<4)return byteOf(uptime,offset);
-        if(offset<8)return byteOf(window,offset-4);
-        if(offset<16)return byteOf(uint16_t(values[(offset-8)/2]),(offset-8)%2);
-        if(offset<18)return byteOf(raw,offset-16);
-        if(offset<23)return context[offset-18];
-        if(offset<25)return byteOf(valid,offset-23);
-        return offset==25?id:0;
+        if(offset<Format::Window)return byteOf(uptime,offset-Format::Uptime);
+        if(offset<Format::Values)return byteOf(window,offset-Format::Window);
+        if(offset<Format::Raw)return byteOf(uint16_t(values[(offset-Format::Values)/Format::ValueBytes]),
+                                            (offset-Format::Values)%Format::ValueBytes);
+        if(offset<Format::Context)return byteOf(raw,offset-Format::Raw);
+        if(offset<Format::Valid)return context[offset-Format::Context];
+        if(offset<Format::Id)return byteOf(valid,offset-Format::Valid);
+        return offset==Format::Id?id:0;
     }
 };
 enum class Progress : uint8_t { Idle, Busy, Advanced, CommittedEntry, Failed };
 
 // Source is immutable from begin() until commit/failure and supplies
-// byte(0..25). The writer retains NO copy or permanent staging buffer.
+// byte(0..Format::PayloadBytes-1). The writer retains NO copy or permanent staging buffer.
 // A caller can use existing first-fault evidence directly. Do not pass an
 // ephemeral stack object and do not replace the source mid-append.
 template<uint8_t Slots> class Ring {
@@ -64,18 +92,18 @@ template<uint8_t Slots> class Ring {
     }
     template<class Store> static uint32_t sequence(Store& s,uint8_t slot) {
         uint32_t result=0;
-        for(uint8_t i=0;i<4;++i)
-            result|=uint32_t(s.read(address(slot,2+i)))<<(8*i);
+        for(uint8_t i=0;i<Format::SequenceBytes;++i)
+            result|=uint32_t(s.read(address(slot,Format::Sequence+i)))<<(8*i);
         return result;
     }
     template<class Source> uint8_t expected(const Source& source) const {
-        if(offset_==0)return 0;
+        if(offset_==Format::Marker)return 0;
         if(offset_==EntryBytes)return Committed;
-        if(offset_==1)return Version;
-        if(offset_<6)return byteOf(latest_+uint32_t(1),offset_-2);
-        return source.byte(offset_-6);
+        if(offset_==Format::VersionOffset)return Version;
+        if(offset_<Format::HeaderBytes)return byteOf(latest_+uint32_t(1),offset_-Format::Sequence);
+        return source.byte(offset_-Format::HeaderBytes);
     }
-    uint8_t physicalOffset() const { return offset_==EntryBytes?0:offset_; }
+    uint8_t physicalOffset() const { return offset_==EntryBytes?Format::Marker:offset_; }
     // The last committed slot cannot change while an append is active.
     // Derive the next slot rather than retaining a second cursor.
     uint8_t nextSlot() const { return hasEntries()?uint8_t((latestSlot_+1)%Slots):0; }
@@ -101,8 +129,9 @@ public:
     // this is an intentionally checksum-free, best-effort log.
     template<class Store> static bool header(Store& s,uint8_t slot,uint32_t& seq) {
         if(slot>=Slots || !s.ready())return false;
-        if(s.read(address(slot,0))!=Committed || s.read(address(slot,1))!=Version ||
-           !validId(s.read(address(slot,31))))return false;
+        if(s.read(address(slot,Format::Marker))!=Committed ||
+           s.read(address(slot,Format::VersionOffset))!=Version ||
+           !validId(s.read(address(slot,Format::recordOffset(Format::Id)))))return false;
         seq=sequence(s,slot);
         return true;
     }
@@ -117,8 +146,8 @@ public:
         return Progress::Advanced;
     }
     template<class Source> bool begin(const Source& source) {
-        if(!initialized()||writeState_!=WriteState::Idle||!validId(source.byte(25)))return false;
-        offset_=0;writeState_=WriteState::Ready;
+        if(!initialized()||writeState_!=WriteState::Idle||!validId(source.byte(Format::Id)))return false;
+        offset_=Format::Marker;writeState_=WriteState::Ready;
         return true;
     }
     template<class Store,class Source> Progress step(Store& s,const Source& source) {
@@ -148,9 +177,9 @@ public:
         if(pending()||!initialized()||!s.ready())return false;
         uint32_t seq;
         if(!header(s,slot,seq))return false;
-        bytes[0]=Committed;bytes[1]=Version;
-        for(uint8_t i=0;i<4;++i)bytes[2+i]=byteOf(seq,i);
-        for(uint8_t i=6;i<EntryBytes;++i)bytes[i]=s.read(address(slot,i));
+        bytes[Format::Marker]=Committed;bytes[Format::VersionOffset]=Version;
+        for(uint8_t i=0;i<Format::SequenceBytes;++i)bytes[Format::Sequence+i]=byteOf(seq,i);
+        for(uint8_t i=Format::HeaderBytes;i<EntryBytes;++i)bytes[i]=s.read(address(slot,i));
         return true;
     }
 

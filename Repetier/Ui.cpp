@@ -37,10 +37,10 @@ bool UIMenuEntry::showEntry() const {
     uint8_t f, f2;
 
     const uint8_t menuMode = Printer::activeMenuModes();
-    f = HAL::readFlashByte((const prog_char*)&filter);
+    f = HAL::readFlashByte((const char*)&filter);
     if (f != 0)
         ret = (f & menuMode) != 0;
-    f2 = HAL::readFlashByte((const prog_char*)&nofilter);
+    f2 = HAL::readFlashByte((const char*)&nofilter);
     if (ret && f2 != 0) {
         ret = (f2 & menuMode) == 0;
     }
@@ -801,6 +801,22 @@ void UIDisplay::leaveMaintenanceForHost() {
     exitmenu();
 }
 
+uint8_t UIDisplay::pidMenuHeater() const {
+    // Resolve only the live path: popped pages retain stale stack entries.
+    // Action pages have action IDs, not heater IDs.
+    for (uint8_t level = menuLevel; level > 0; --level) {
+        UIMenu* current = static_cast<UIMenu*>(menu[level]);
+        if (!current)
+            break;
+        if (pgm_read_byte(&current->menuType) != UI_MENU_TYPE_SUBMENU)
+            continue;
+        const uint16_t id = pgm_read_word(&current->id);
+        if (id)
+            return id <= NUM_TEMPERATURE_LOOPS ? uint8_t(id - 1) : NUM_TEMPERATURE_LOOPS;
+    }
+    return NUM_TEMPERATURE_LOOPS;
+}
+
 void UIDisplay::pushMenu(void* men) {
     if (men == menu[menuLevel]) {
         invalidatePage(); // the active message can receive new text
@@ -946,7 +962,7 @@ void UIDisplay::backAction() {
 void UIDisplay::adjustMenuPos() {
     while (menuLevel > 0) {
         UIMenu* men = (UIMenu*)menu[menuLevel];
-        if (HAL::readFlashByte((const prog_char*)&(men->menuType)) != UI_MENU_TYPE_SUBMENU)
+        if (HAL::readFlashByte((const char*)&(men->menuType)) != UI_MENU_TYPE_SUBMENU)
             return;
 
         UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
@@ -1044,7 +1060,7 @@ void UIDisplay::nextPreviousAction(int8_t next) {
 
     UIMenu* men = (UIMenu*)menu[menuLevel];
     uint8_t nr = pgm_read_byte(&(men->numEntries));
-    uint8_t mtype = HAL::readFlashByte((const prog_char*)&(men->menuType));
+    uint8_t mtype = HAL::readFlashByte((const char*)&(men->menuType));
     UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
     if (mtype == UI_MENU_TYPE_SUBMENU && activeAction == 0) {
         navigateMenuItems(entries, nr, next);
@@ -1070,7 +1086,7 @@ static bool isPanelExtrusionKey(int action) {
 // Actions are events from user input. Depending on the current state, each
 // action can behave differently. Other actions do always the same like home, disable extruder etc.
 void UIDisplay::executeAction(int action) {
-    if(Printer::printJob.emergencyLocked())return;
+    if (action == UI_ACTION_DUMMY || Printer::printJob.emergencyLocked()) return;
     if (Printer::blockAll) {
         if (action == UI_ACTION_OK || action == UI_ACTION_RF_CONTINUE) {
             Com::printFLN(PSTR("Restart after Emergency-Stop"));
@@ -1103,13 +1119,7 @@ void UIDisplay::executeAction(int action) {
         if (action == UI_ACTION_RF_PAUSE || action == UI_ACTION_RF_CONTINUE)
             leaveMaintenanceForHost();
     }
-    if (action & UI_ACTION_TOPMENU) // Go to start menu
-    {
-        action -= UI_ACTION_TOPMENU;
-        exitmenu();
-    } else {
-        mainSwitchCase(action);
-    }
+    mainSwitchCase(action);
 
     refreshPage();
 
@@ -1119,7 +1129,7 @@ void UIDisplay::executeAction(int action) {
 void UIDisplay::executeMenuCommand(int action) {
     if (Printer::printJob.emergencyLocked()) return;
     // Direct entries are compile-time checked in UiMenu.h: no navigation,
-    // top-menu jump or restart key. A fault after selection denies the command.
+    // non-command sentinel or restart key. A fault after selection denies the command.
     if (Printer::blockAll) return;
     executeCommandAction(action);
     refreshPage();
@@ -1141,7 +1151,9 @@ static int8_t maintenanceDirection(int action) {
 }
 
 bool UIDisplay::serviceMaintenanceKeys(int raw, millis_t started) {
-    if (!maintenanceOpen()) return jogKeys_.leaving();
+    // A neutral release ISR may have cleared Leaving after the raw snapshot.
+    // A sampled multi-key sentinel remains a non-action even after page exit.
+    if (!maintenanceOpen()) return raw == UI_ACTION_DUMMY || jogKeys_.leaving();
     if (Printer::blockAll || Printer::printJob.commandsBlocked() ||
         (maintenanceFromPause_ ? !(Printer::pause.isSettled() || Printer::pause.manualExtrusionActive())
                                : !Printer::printJob.isIdle())) {

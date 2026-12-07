@@ -641,7 +641,7 @@ void Printer::setup() {
     HAL::analogStart();
 
     // configure all DRV8711
-    drv8711Init();
+    Drv8711::initialize();
 
     // Read settings from eeprom if wanted [readDataFromEEPROM or destroy corrupted eeprom]
     EEPROM::init();
@@ -767,7 +767,7 @@ void Printer::stopPrint() {
         return;
     }
     InterruptProtectedBlock noInts;
-    if (!printJob.beginStop(HAL::timeInMilliseconds()))
+    if (!printJob.beginStop())
         return;
     Printer::idleStatus.cancel();
     if (PrintLine::directMoveActive())

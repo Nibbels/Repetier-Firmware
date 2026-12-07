@@ -37,4 +37,14 @@ inline char* append(char* out, char* end, uint32_t value) {
         if (!exponent--) return out;
     }
 }
+
+// For a finite binary32 fractional remainder in [0,1), return its next
+// decimal character and retain the remainder for the next digit. Rounding
+// and exceptional-value policy belong to the caller, not to digit generation.
+inline char nextFractionDigit(float& remainder) {
+    remainder *= 10.0;
+    const uint8_t digit = static_cast<uint8_t>(remainder);
+    remainder -= digit;
+    return char('0' + digit);
+}
 }

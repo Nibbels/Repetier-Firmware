@@ -18,6 +18,7 @@
 // Panel setting edits, confirmation and value validation; navigation and rendering are separate.
 
 #include "Repetier.h"
+#include "Drv8711Current.h"
 #include "TemperatureSensorCatalog.h"
 #include "BedMesh.h"
 #include "StepExecutor.h"
@@ -90,7 +91,7 @@ void UIDisplay::finishAction(int action) {
             // continue only in case the user has chosen "Yes"
             break;
         }
-        const uint8_t heater = menuPos[menuLevel - 2];
+        const uint8_t heater = pidMenuHeater();
         if (heater >= NUM_TEMPERATURE_LOOPS)
             break;
         const bool bed = heater == NUM_EXTRUDER;
@@ -157,7 +158,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         break;
     }
     case UI_ACTION_FANSPEED: {
-        int speed = Printer::getFanSpeed();
+        int speed = HAL::partFanSpeed();
         speed = UiSettingIncrement::integer(speed, increment, 1, 0, 255);
         Commands::setFanSpeed(uint8_t(speed));
         break;
@@ -231,7 +232,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     case UI_ACTION_STEPPER_INACTIVE: {
         millis_t duration = Printer::inactivity.stepperTimeout();
         duration -= duration % 1000;
-        duration = UiSettingIncrement::timeout(duration, increment, 60000UL, 10080000UL);
+        duration = UiSettingIncrement::timeout(duration, increment, 60000UL, MachineInactivity::maximumStepperTimeoutMs);
         Printer::inactivity.setStepperTimeout(duration);
         EEPROM::storeInactivity(true,duration);
         break;
@@ -299,35 +300,35 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         return changePressureSetting(action, increment);
 
     case UI_ACTION_WOBBLE_FIX_PHASEXY: {
-        auto phase = Printer::wobbleCorrection.profile().phase;
-        phase = UiSettingIncrement::integer(phase, increment, 1, -100, 101);
-        if (phase == 101) {
-            phase = -99;
-        }
-        if (phase == -100) {
-            phase = 100;
-        }
+        const auto phase = WobbleCorrection::phaseAfterIncrement(
+            Printer::wobbleCorrection.profile().phase, increment);
         Printer::wobbleCorrection.setPhase(phase);
         EEPROM::storeWobblePhase(phase);
         break;
     }
     case UI_ACTION_WOBBLE_FIX_AMPX: {
         auto amplitude = Printer::wobbleCorrection.profile().xMicrometers;
-        amplitude = UiSettingIncrement::integer(amplitude, increment, 5, -995, 995);
+        amplitude = UiSettingIncrement::integer(amplitude, increment,
+            WobbleCorrection::amplitudeStepMicrometers,
+            WobbleCorrection::minimumAmplitudeMicrometers, WobbleCorrection::maximumAmplitudeMicrometers);
         Printer::wobbleCorrection.setXAmplitude(amplitude);
         EEPROM::storeWobbleAmplitude(0,amplitude);
         break;
     }
     case UI_ACTION_WOBBLE_FIX_AMPY1: {
         auto amplitude = Printer::wobbleCorrection.profile().yAtXMinMicrometers;
-        amplitude = UiSettingIncrement::integer(amplitude, increment, 5, -995, 995);
+        amplitude = UiSettingIncrement::integer(amplitude, increment,
+            WobbleCorrection::amplitudeStepMicrometers,
+            WobbleCorrection::minimumAmplitudeMicrometers, WobbleCorrection::maximumAmplitudeMicrometers);
         Printer::wobbleCorrection.setYMinAmplitude(amplitude);
         EEPROM::storeWobbleAmplitude(1,amplitude);
         break;
     }
     case UI_ACTION_WOBBLE_FIX_AMPY2: {
         auto amplitude = Printer::wobbleCorrection.profile().yAtXMaxMicrometers;
-        amplitude = UiSettingIncrement::integer(amplitude, increment, 5, -995, 995);
+        amplitude = UiSettingIncrement::integer(amplitude, increment,
+            WobbleCorrection::amplitudeStepMicrometers,
+            WobbleCorrection::minimumAmplitudeMicrometers, WobbleCorrection::maximumAmplitudeMicrometers);
         Printer::wobbleCorrection.setYMaxAmplitude(amplitude);
         EEPROM::storeWobbleAmplitude(2,amplitude);
         break;
@@ -352,9 +353,8 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         const uint8_t axis = action - UI_ACTION_CHOOSE_MOTOR_X;
         if (axis >= E_AXIS + NUM_EXTRUDER)
             break;
-        static const uint8_t maximum[] PROGMEM = MOTOR_CURRENT_MAX;
         int drive = Drv8711::configuredCurrent(axis);
-        drive = UiSettingIncrement::integer(drive, increment, 1, MOTOR_CURRENT_MIN + 1, int(pgm_read_byte(&maximum[axis])));
+        drive = UiSettingIncrement::integer(drive, increment, 1, Drv8711::minimumCurrent + 1, int(Drv8711::maximumCurrent(axis)));
         if (EEPROM::storeMotorCurrent(axis, uint8_t(drive))) {
             Com::printF(PSTR("Stepper"), axis + 1);
             Com::printFLN(PSTR(" = "), drive);
@@ -425,8 +425,8 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
         for(uint8_t axis=firstAxis;axis<=lastAxis;++axis) {
             const uint8_t previous=Drv8711::microstepMode(axis);
             if(previous==mode) continue;
-            const float factor=float(drv8711ModeValue_2_MicroSteps(mode))
-                             /drv8711ModeValue_2_MicroSteps(previous);
+            const float factor=float(Drv8711::microstepsFromMode(mode))
+                             /Drv8711::microstepsFromMode(previous);
             if(axis<E_AXIS) {
                 const float steps=Printer::stepsPerMm(axis)*factor;
                 if(!cartesianGeometry(steps,Printer::axisLengthMm(axis),0) ||
@@ -459,8 +459,8 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
 
                 // Rescale each actual driver change, including previously
                 // mismatched pairs and a clamped/multi-step menu increment.
-                const float factor = float(drv8711ModeValue_2_MicroSteps(mode))
-                                   / drv8711ModeValue_2_MicroSteps(previous);
+                const float factor = float(Drv8711::microstepsFromMode(mode))
+                                   / Drv8711::microstepsFromMode(previous);
                 Drv8711::setMicrostepMode(axis, mode);
                 changedMask |= 1U << axis;
                 if (axis < E_AXIS) {
@@ -713,58 +713,43 @@ __attribute__((noinline)) void UIDisplay::changePressureSetting(int action, int8
 }
 
 __attribute__((noinline)) void UIDisplay::changeHeaterSetting(int action, int8_t increment) {
-    if(TemperatureController::autotuneActive())return;
+    if (TemperatureController::autotuneActive())
+        return;
+    const uint8_t heater = pidMenuHeater();
+    if (heater >= NUM_TEMPERATURE_LOOPS)
+        return;
+
     switch (action) {
     case UI_ACTION_CHOOSE_DMIN: {
-        if (menuLevel == 4) {                        // Identifikation des temperaturzyklus anhand der position im menü. Das ist nicht 100% sauber, aber funktioniert.
-            uint8_t heater = menuPos[menuLevel - 1]; // The bed follows the hotends in the PID menu.
-            if (heater < NUM_TEMPERATURE_LOOPS) {
-                int drive = tempController[heater]->pidDriveMin;
-                drive = UiSettingIncrement::integer(drive, increment, 1, 1, 255);
-                tempController[heater]->pidDriveMin = drive;
-                tempController[heater]->updateTempControlVars();
-                EEPROM::storeDriveLimit(heater,false,uint8_t(drive));
-            }
-        }
+        int drive = tempController[heater]->pidDriveMin;
+        drive = UiSettingIncrement::integer(drive, increment, 1, 1, 255);
+        tempController[heater]->pidDriveMin = drive;
+        tempController[heater]->updateTempControlVars();
+        EEPROM::storeDriveLimit(heater,false,uint8_t(drive));
         break;
     }
     case UI_ACTION_CHOOSE_DMAX: {
-        if (menuLevel == 4) {                        // Identifikation des temperaturzyklus anhand der position im menü. Das ist nicht 100% sauber, aber funktioniert.
-            uint8_t heater = menuPos[menuLevel - 1]; // The bed follows the hotends in the PID menu.
-            if (heater < NUM_TEMPERATURE_LOOPS) {
-                int drive = tempController[heater]->pidDriveMax;
-                drive = UiSettingIncrement::integer(drive, increment, 1, 1, 255);
-                tempController[heater]->pidDriveMax = drive;
-                tempController[heater]->updateTempControlVars();
-                EEPROM::storeDriveLimit(heater,true,uint8_t(drive));
-            }
-        }
+        int drive = tempController[heater]->pidDriveMax;
+        drive = UiSettingIncrement::integer(drive, increment, 1, 1, 255);
+        tempController[heater]->pidDriveMax = drive;
+        tempController[heater]->updateTempControlVars();
+        EEPROM::storeDriveLimit(heater,true,uint8_t(drive));
         break;
     }
     case UI_ACTION_CHOOSE_PIDMAX: {
-        if (menuLevel == 4) {                        // Identifikation des temperaturzyklus anhand der position im menü. Das ist nicht 100% sauber, aber funktioniert.
-            uint8_t heater = menuPos[menuLevel - 1]; // The bed follows the hotends in the PID menu.
-            if (heater < NUM_TEMPERATURE_LOOPS && tempController[heater]->adjustPidPowerLimit(increment))
-                EEPROM::storePidCalibration(heater);
-        }
+        if (tempController[heater]->adjustPidPowerLimit(increment))
+            EEPROM::storePidCalibration(heater);
         break;
     }
     case UI_ACTION_CHOOSE_SENSOR: {
-        if (menuLevel == 4) {                        // Identifikation des temperaturzyklus anhand der position im menü. Das ist nicht 100% sauber, aber funktioniert.
-            uint8_t heater = menuPos[menuLevel - 1]; // The bed follows the hotends in the PID menu.
-            if (heater < NUM_TEMPERATURE_LOOPS) {
-                const uint8_t drive = TemperatureSensors::nextPanelType(
-                    tempController[heater]->sensorType, heater == NUM_EXTRUDER, increment);
-                if (tempController[heater]->sensorType == drive)
-                    break;
-                tempController[heater]->configureSensor(drive);
-                EEPROM::storePidCalibration(heater);
-            }
-        }
+        const uint8_t drive = TemperatureSensors::nextPanelType(
+            tempController[heater]->sensorType, heater == NUM_EXTRUDER, increment);
+        if (tempController[heater]->sensorType == drive)
+            break;
+        tempController[heater]->configureSensor(drive);
+        EEPROM::storePidCalibration(heater);
         break;
     }
     }
 }
-
-
 

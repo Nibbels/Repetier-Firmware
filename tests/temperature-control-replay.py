@@ -18,6 +18,7 @@ from tempfile import TemporaryDirectory
 
 sys.dont_write_bytecode = True  # Evidence capture requires a pristine source tree.
 from fixtures.lcd_reset import reset_source
+from fixtures.pid_menu_context import fixture_records, resolver_source
 
 FW = Path(__file__).resolve().parents[1] / "Repetier"
 
@@ -183,16 +184,17 @@ struct Extruder {
     static void setHeatedBedTemperature(float);
 };
 static Extruder extruder[] = {
-    {{0, 13, 280}, 0},
+    {{0, 13, 280, 0, 0, 0, 0, 0, 0}, 0},
 #if NUM_EXTRUDER > 1
-    {{1, 13, 280}, 1},
+    {{1, 13, 280, 0, 0, 0, 0, 0, 0}, 1},
 #endif
 };
 Extruder* Extruder::current = &extruder[0];
 void Extruder::setTemperatureForExtruder(float target, uint8_t id) {
     extruder[id].tempControl.setTargetTemperature(target);
 }
-static TemperatureController bed{NUM_EXTRUDER, 13, TemperatureController::BedAbsoluteCeilingC};
+static TemperatureController bed{NUM_EXTRUDER, 13, TemperatureController::BedAbsoluteCeilingC,
+                                 0, 0, 0, 0, 0, 0};
 static TemperatureController& heatedBedController = bed;
 static TemperatureController* tempController[NUM_TEMPERATURE_LOOPS] = {
     &extruder[0].tempControl,
@@ -591,8 +593,11 @@ int main(int argc, char** argv) {
         publishAdc();
         injection=Injection::MenuCycles;
         stride=1000;
-        pidPanel.menuLevel=5;
-        pidPanel.menuPos[3]=0; // Configuration > Temperatures > Extruder 0
+        pidPanel.menuLevel=2+mode;
+        for(auto& page:pidPanel.menu)page=&fixtureUnrelatedMenu;
+        for(auto& position:pidPanel.menuPos)position=255;
+        pidPanel.menu[1]=fixturePidMenu(0);
+        pidPanel.menu[pidPanel.menuLevel]=&fixturePidActionMenu;
         pidPanel.confirmation_=1;
         pidPanel.finishAction(UI_ACTION_CHOOSE_PID_ROBUST);
         assert(pidPanel.menuLevel==0 && pidPanel.menuPos[0]==3);
@@ -1711,6 +1716,8 @@ int main(int argc, char** argv) {
 
 
 def main():
+    # Keep factory initialization in the same canonical thermal replay gate.
+    subprocess.run([sys.executable, str(FW.parent / "tests/temperature-controller-initialization.py")], check=True)
     header = (FW / "Extruder.h").read_text()
     control = (FW / "TemperatureControl.cpp").read_text()
     conversion = (FW / "TemperatureSensors.cpp").read_text()
@@ -1742,11 +1749,13 @@ def main():
             ("UI_TEXT_PID","UI_TEXT_AUTODETECT_PID_DONE","UI_TEXT_HEATING_UP","UI_TEXT_COOLING_DOWN",
              "UI_TEXT_HEATING_BED","UI_TEXT_HEATING_EXTRUDER"))
             + "\nstatic const char* pidNotSavedText=" + re.search(r'FSTRINGVALUE\(Com::tAPIDFinished,\s*("[^"]*")\)',communication)[1] + ";\n",
+        "pid-menu-records.inc": fixture_records(FW),
         "pid-menu.inc": "\n".join(re.search(r"^constexpr int " + n + r" = \d+;", ui_header, re.M)[0] for n in
             ("UI_ACTION_CHOOSE_PID_ROBUST","UI_ACTION_CHOOSE_PID_DYNAMIC"))
             + "\n" + section(ui,"void UIDisplay::closeMaintenance()","\nvoid UIDisplay::leaveMaintenanceForHost()")
             + section(ui,"void UIDisplay::exitmenu()","} // unlock") + "}\n"
             + section(formatting,"void UIDisplay::setStatusP(","} // setStatusP") + "}\n"
+            + resolver_source(FW)
             + "void UIDisplay::finishAction(int action){switch(action){\n"
             + section(settings,"    case UI_ACTION_CHOOSE_PID_ROBUST:","\n    }\n} // finishAction")
             + "\n default:assert(false);}}\n",
@@ -1776,7 +1785,8 @@ def main():
             + continue_action + "\ndefault:assert(false); } }\n",
         "strain-gauge-firmware.inc": (FW / "StrainGauge.cpp").read_text().split('#include "StrainGauge.h"', 1)[1],
         "temperature-report.inc": report,
-        "thermal-waits.inc": section(handlers, "void waitForHotendWithParameters(", "void waitForHotend(GCode*")
+        "thermal-waits.inc": section(handlers, "static bool hotendToolAvailable(", "void setHotendTemperatureWithParameters(")
+            + section(handlers, "void waitForHotendWithParameters(", "void waitForHotend(GCode*")
             + section(handlers, "void waitForTemperatures()", "void setBedTemperature(")
             + section(handlers, "void waitForBed(GCode*", "void setCaseLight("),
         "printer-flags.inc": "\n".join(re.findall(r"^    static constexpr int (?:legacySimulationRejectedMask|tempSensorDefectMask) = \d+;", printer, re.M)),
@@ -1786,7 +1796,7 @@ def main():
         "controller.inc": section(header, "constexpr int TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL", "}; // TemperatureController") + "};",
         "conversion.inc": conversion.split(include, 1)[1],
         "control.inc": control.split(include, 1)[1].replace('#include "UsbSerial.h"', '').replace('#include "GCodeInput.h"', ''),
-        "bed-setter.inc": section(extruder, "void Extruder::setHeatedBedTemperature(", "float Extruder::getHeatedBedTemperature("),
+        "bed-setter.inc": section(extruder, "void Extruder::setHeatedBedTemperature(", "void Extruder::disableAllExtruders("),
         "scheduler.inc": section(commands, "static bool serviceTransportFailure()", "void Commands::commandLoop()")
             + section(commands, "bool Commands::serviceTemperatureTick()", "bool Commands::waitForMotion("),
         "com.inc": "\n".join(f"constexpr int {n}={i};" for i,n in enumerate(field_names + ["FieldCount"])),

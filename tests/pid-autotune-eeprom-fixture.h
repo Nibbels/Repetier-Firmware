@@ -23,8 +23,12 @@ void defaultGains(float*);
 }
 using PGM_P=const char*;
 static uint8_t pgm_read_byte(PGM_P p){return *p;}
+static uint16_t pgm_read_word(const int* p){return uint16_t(*p);}
+#include "pid-menu-records.inc"
 struct UIDisplay {
     uint8_t menuLevel=0,menuPos[6]{},confirmationRows_=0,confirmation_=0;
+    UIMenu* menu[6]{};
+    uint8_t pidMenuHeater() const;
     char statusMsg[UI_COLS+1]{};
     void setStatusP(PGM_P,bool error=false);
     PanelJogKeys jogKeys_; // Configuration confirmation starts outside maintenance.

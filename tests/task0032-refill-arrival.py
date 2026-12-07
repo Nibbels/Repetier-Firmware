@@ -93,17 +93,23 @@ UNIT = 1 << 23
 # The rest of the file is byte-identical to the reviewed arrival source.
 # Numeric helper migration preserves the defined arithmetic and adds the actual helper dependency.
 # Printer::setup uses identical fixed heater/fan GPIO values with canonical names.
-# Format-10 admission adds a rejection before prepareQueueMove, and the same
-# profile gate at CMP enable. Accepted queue manifests, vMax, Bresenham,
-# E publication and executor periods are unchanged. Recheck linked costs.
-# #2197 artifact 16023838185: strip the Arduino-added first #line before
-# hashing Printer.cpp; the reconstructed Git blob is 3be6fc8ecf4fed848c4fd53c2cbedc8a30b9a3ad.
-# All 12 other pinned original source hashes matched. No predicate relaxed.
+# Driver boot entry rename changes only setup; no arrival/queue semantics.
+# flag8_t is exactly uint8_t; no queue-field or arrival semantics change.
+# CU-023 changes only the stop-admission call in Printer.cpp: beginStop() replaces
+# beginStop(HAL::timeInMilliseconds()); ordinary queue/refill semantics unchanged.
+# Exact source delta reviewed against 189523e1 and fb1a911a; linked costs remain open.
+# Format-10 admission adds a rejection before prepareQueueMove and a profile
+# gate at CMP enable. Accepted queue manifests, vMax, Bresenham, E publication
+# and executor periods are unchanged. Recheck linked costs.
+# Full Printer.cpp source delta reviewed against 189523e1, fb1a911a and
+# 1e5faddf: exact independent stop/boot and format-10 admission hunks retained.
+# Original candidate source-pin evidence: #2197 artifact 16023838185;
+# reconstruct Git source by stripping Arduino's first #line. No predicate relaxed.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '42c27e8fc692e2ff5e86f87322442d52f945997c5383b0f57869630b3d07b29f',
+    'Repetier/Printer.cpp': '5ab5df03f4049b38c09ee8963066f6c998d79d1b9667bf0575a745cec711cdb6',
     'Repetier/ZMotion.cpp': '2e630410d87742846ac2093dc389facd336e4f0617b36ba649942032d1cd928e',
-    'Repetier/Motion.h': '796e26e3a29025b79780ea8d685e81be84da0e16e0a74401441cb07ddf55d26f',
+    'Repetier/Motion.h': 'b0a3be151b9d9c82b8033e3a9970935c8f6ca61c9097351c80d5475fac2b4379',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
     'Repetier/Motion.cpp': '290acebc1886eb836cb0abfd82841fbda10dc25fd2e05fc7b3219ccabefb49e9',
     'Repetier/MotionPlanner.cpp': '5be08aaf4169802a942b599c3d315140c92219d6798ff83b1ef16b8b0b9cb230',
