@@ -95,11 +95,13 @@ UNIT = 1 << 23
 # Printer::setup uses identical fixed heater/fan GPIO values with canonical names.
 # Driver boot entry rename changes only setup; no arrival/queue semantics.
 # flag8_t is exactly uint8_t; no queue-field or arrival semantics change.
+# CU-023 removes only the unused clock read at PrintJob stop admission.
+# Retain the reviewed beginStop() change and exact typed GPIO setup substitutions.
 # Typed GPIO: identical board mapping and unchanged queue/arrival rules;
 # recompute linked costs for the actual template-generated code.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': 'bf282fb2ed51f10f21803965998c169fa4d9f7ef15aac17018805fbaf90979b7',
+    'Repetier/Printer.cpp': '0ec31b650dace9e558a0e90ea43b22425a97a8eef9d313a3d85f6211bc96c554',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': 'b0a3be151b9d9c82b8033e3a9970935c8f6ca61c9097351c80d5475fac2b4379',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
