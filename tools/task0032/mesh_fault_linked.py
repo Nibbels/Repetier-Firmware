@@ -13,6 +13,7 @@ from usart_rx import UsartRx
 from usart_tx import replay_store_orders
 
 FAULT_START = 101*16000
+POWERED_FAULT_START = 107*16000
 
 class AdmissionReached(Exception):
     def __init__(self,row):self.row=row
@@ -33,9 +34,10 @@ def binary_m112(line):
 
 
 class FaultWitness(MeshLiveWitness):
-    def __init__(self,ee,frames,wire,mode,first_fault_id):
+    def __init__(self,ee,frames,wire,mode,first_fault_id,powered=False):
         super().__init__(ee,frames,wire)
         self.mode=mode;self.first_fault_id=first_fault_id;self.loss=None
+        self.powered=powered
 
     def attach(self,fg):
         super().attach(fg)
@@ -58,6 +60,7 @@ class FaultWitness(MeshLiveWitness):
     def store(self,addr,value):
         super().store(addr,value)
         c=self.fg.c;clock=self.fg.clock
+        if self.powered:self.fg.peripherals.power.store(addr,value,clock)
         if addr==self.loss_addr and value:
             assert self.mode=='sticky-FE' and value==0x10 and self.loss is None
             assert clock.rx_active is not None and not c.flag(7)
@@ -104,6 +107,22 @@ class FaultWitness(MeshLiveWitness):
             assert self.loss['cycle']<read['stopComplete']<max(s['cycle'] for s in self.stores)<clock.now()
             assert struct.unpack('<iihi',bytes(c.mem[self.offset:self.offset+14]))==(0,5,0,int(5*self.scale/1000+0.5))
             endpoint='actual PrintJob::Terminal::Transport publication (before cutoff suffix)'
+        power_witness={}
+        if self.powered:
+            p=fg.peripherals;power=p.power
+            assert power is not None and c.mem[power.duty]==255 and c.mem[0x25]&16
+            assert c.mem[0x71]==2 and not p.get('heaterLeaseFailed')
+            assert len(power.grants)==len(power.deadlines)==1 and len(power.clears)==1
+            rise,=[dict(cycle=t,high=bool(new&16)) for t,a,old,new in p.gpio_writes if a==0x25 and (old^new)&16]
+            assert rise['high'] and begin<power.grants[0]['maskCycle']<rise['cycle']<offered[0]['start']
+            assert len(p.watchdog_resets)==1 and power.grants[0]['maskCycle']<p.watchdog_resets[0]['cycle']
+            assert all(not c.mem[pin+2]&(1<<bit) for pin,bit in p.off_outputs)
+            power.check_live()
+            power_witness=dict(poweredAdmission=dict(grant=power.grants[0],deadline=power.deadlines[0],
+                outputRise=rise,watchdogPass=p.watchdog_resets[0],dutyAtEndpoint=c.mem[power.duty],
+                heaterPinHighAtEndpoint=True,leaseMaskAtEndpoint=c.mem[0x71],
+                minimumObservedLeaseLeftTicks=power.min_left,
+                scope='actual finite nonexpired positive heater before terminal cutoff; suffix separate'))
         raise AdmissionReached(dict(mode=self.mode,endpoint=endpoint,endpointCycle=clock.now(),
             endpointPc=hex(pc),stack=[hex(a) for a in stack],queueAtWrite=self.queue_at_start,
             liveWriteFirstStart=begin,faultWireStart=offered[0]['start'],lastFaultWireComplete=last['complete'],
@@ -114,25 +133,26 @@ class FaultWitness(MeshLiveWitness):
             ordinaryBytesRetired=len(fg.rx_reads),actualRxReads=rx.reads,actualRxStatusReads=rx.status_reads,
             controlReadTies=bus.control_read_ties,actualAckHex=b'ok 1\r\n'.hex(),
             finalRxRingCount=(c.mem[fg.rx_base+128]-c.mem[fg.rx_base+129])&127,
-            noDOR=True,conditionalWarmQueue=True,zeroHeaterDemand=True,releaseProof=False))
+            noDOR=True,conditionalWarmQueue=True,zeroHeaterDemand=not self.powered,releaseProof=False,**power_witness))
 
 
-def replay_fault_case(mod,img,irq,transport,mode,control_order='early'):
+def replay_fault_case(mod,img,irq,transport,mode,control_order='early',powered=False):
     assert mode in ('M112','sticky-FE')
     lines=(1,);frames=checked_frames(lines,'binary-v2');payload=b''.join(frames)
     start=85*16000
     extra=binary_m112(2) if mode=='M112' else b'\x00'
     wire=[(start+i*640,start+i*640+616,v) for i,v in enumerate(payload)]
-    wire.extend((FAULT_START+i*640,FAULT_START+i*640+616,v) for i,v in enumerate(extra))
+    fault_start=POWERED_FAULT_START if powered else FAULT_START
+    wire.extend((fault_start+i*640,fault_start+i*640+616,v) for i,v in enumerate(extra))
     assert len(wire)<=63
     def run(tx):
         ee=ReadyAtAddressStart(initial_image());rx=UsartRx(wire,peripheral_first=True)
         if mode=='sticky-FE':rx.frames[-1]['status']=0x10
-        witness=FaultWitness(ee,frames,wire,mode,len(payload))
+        witness=FaultWitness(ee,frames,wire,mode,len(payload),powered)
         try:
             trial(mod,img,MotionPathCharge(irq),((SEGMENT_SLOTS,SEGMENT_SLOTS,1,1310),)*3,MAXIMUM_RATE,0,True,
                 40 if img.board=='RF2000v2' else 36,False,rx=rx,rx_bounds=receiver_bounds(transport),
-                peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
+                peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,powered_heater=powered,
                     timer_read_order='early-before-clock',panel_bed_down=PRESS,
                     twi_options=dict(eeprom=ee,sensor=dict(ready_cycle=2080000),control_read_order=control_order)),
                 foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),commands=lines,

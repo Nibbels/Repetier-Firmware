@@ -597,12 +597,13 @@ def replay_board(task):
     if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in mesh_powered):
         mesh_powered.extend(replay_powered(mod,img,board_irq,rx_transport,'late'))
     from mesh_fault_linked import replay_fault_case
-    mesh_fault=[]
-    for mode in ('M112','sticky-FE'):
-        early=replay_fault_case(mod,img,board_irq,rx_transport,mode,'early')
-        mesh_fault.extend(early)
-        if any(row['controlReadTies'] for row in early):
-            mesh_fault.extend(replay_fault_case(mod,img,board_irq,rx_transport,mode,'late'))
+    mesh_fault=[];mesh_powered_fault=[]
+    for powered,rows in ((False,mesh_fault),(True,mesh_powered_fault)):
+        for mode in ('M112','sticky-FE'):
+            early=replay_fault_case(mod,img,board_irq,rx_transport,mode,'early',powered=powered)
+            rows.extend(early)
+            if any(row['controlReadTies'] for row in early):
+                rows.extend(replay_fault_case(mod,img,board_irq,rx_transport,mode,'late',powered=powered))
     rows=[trial(mod,el,img,*args) for args in itertools.product(
         (False,True),(0,2500,16383),(False,True),(False,True),(False,True))]
     physical=[physical_trial(mod,el,img,*args) for args in itertools.product(
@@ -631,7 +632,7 @@ def replay_board(task):
     result=dict(meshLiveServiceCases=mesh_live,meshOvercreditCases=mesh_overcredit,
         meshMeasuredProfileCases=mesh_measured,meshActiveCmpCases=mesh_active,
         meshPoweredCases=mesh_powered,
-        meshFaultAdmissionCases=mesh_fault,
+        meshFaultAdmissionCases=mesh_fault,meshPoweredFaultCases=mesh_powered_fault,
         debtBoundaryCases=rows,physicalCases=physical,
         jointSerialCases=joint,nonzeroLeadJointSerialCases=lead_joint,
         continuousChainCases=replay_chains(mod,img,board_irq),

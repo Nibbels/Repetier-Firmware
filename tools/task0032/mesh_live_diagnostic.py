@@ -46,10 +46,11 @@ def main():
     p.add_argument('--measured',choices=('down','up'),help='one explicitly declared measured-slot case')
     p.add_argument('--active-cmp',choices=('down','partial-up'),help='one explicitly declared active CMP case')
     p.add_argument('--powered',action='store_true',help='one explicitly declared positive heater case')
+    p.add_argument('--powered-fault',choices=('M112','sticky-FE'),help='terminal admission with actual positive heater')
     p.add_argument('--fault',choices=('M112','sticky-FE'),help='one explicitly declared terminal admission case')
     p.add_argument('--control-order',choices=('early','late'),default='early')
     a=p.parse_args()
-    if sum(v is not None for v in (a.credit,a.fault,a.measured,a.active_cmp))+int(a.powered)>1:p.error('choose at most one mesh case')
+    if sum(v is not None for v in (a.credit,a.fault,a.measured,a.active_cmp,a.powered_fault))+int(a.powered)>1:p.error('choose at most one mesh case')
     # Do not publish a stale successful diagnostic when rerun fails.
     a.out.unlink(missing_ok=True)
     spec=importlib.util.spec_from_file_location('debt',Path(__file__).with_name('advance-debt-linked.py'))
@@ -88,6 +89,10 @@ def main():
             rows=replay_mesh_case(mod,img,bi,bt,127,a.control_order,measured_profile_case(a.measured))
             a.out.write_text(json.dumps(rows))
             return
+        if a.powered_fault is not None:
+            rows=replay_fault_case(mod,img,bi,bt,a.powered_fault,a.control_order,powered=True)
+            a.out.write_text(json.dumps(rows))
+            return
         if a.fault is not None:
             rows=replay_fault_case(mod,img,bi,bt,a.fault,a.control_order)
             a.out.write_text(json.dumps(rows))
@@ -115,14 +120,15 @@ def main():
         if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in powered):
             powered.extend(replay_powered(mod,img,bi,bt,'late'))
         negative=replay_mesh_overcredit(mod,img,bi,bt)
-        faults=[]
-        for mode in ('M112','sticky-FE'):
-            early=replay_fault_case(mod,img,bi,bt,mode,'early')
-            faults.extend(early)
-            if any(row['controlReadTies'] for row in early):
-                faults.extend(replay_fault_case(mod,img,bi,bt,mode,'late'))
+        faults=[];powered_faults=[]
+        for powered_flag,results in ((False,faults),(True,powered_faults)):
+            for mode in ('M112','sticky-FE'):
+                early=replay_fault_case(mod,img,bi,bt,mode,'early',powered=powered_flag)
+                results.extend(early)
+                if any(row['controlReadTies'] for row in early):
+                    results.extend(replay_fault_case(mod,img,bi,bt,mode,'late',powered=powered_flag))
     debt.write_report(a.out,dict(scope=__doc__,candidate_sha=sha,board=board,
-        metadata=meta[board],meshLiveServiceCases=rows,meshOvercreditCases=negative,meshMeasuredProfileCases=measured,meshActiveCmpCases=active,meshPoweredCases=powered,meshFaultAdmissionCases=faults,releaseProof=False))
+        metadata=meta[board],meshLiveServiceCases=rows,meshOvercreditCases=negative,meshMeasuredProfileCases=measured,meshActiveCmpCases=active,meshPoweredCases=powered,meshFaultAdmissionCases=faults,meshPoweredFaultCases=powered_faults,releaseProof=False))
 
 
 if __name__=='__main__':main()
