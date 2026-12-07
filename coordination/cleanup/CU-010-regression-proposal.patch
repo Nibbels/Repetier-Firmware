@@ -1,0 +1,182 @@
+diff --git a/tests/serial-protocol.cpp b/tests/serial-protocol.cpp
+--- a/tests/serial-protocol.cpp
++++ b/tests/serial-protocol.cpp
+@@ -572,25 +572,31 @@
+     for(const auto& item:cases) {
+         const std::string token=item.token;
+         feed("N0 M110\n");readReply("ok\r\n");
+-        const auto packet=numbered("M105 S"+token+" P"+token+" T"+token);
+-        assert(packet.size()<=96);
+-        feed(packet);
+-        readReply("ok 0\r\n");
+-        auto* c=GCodeInput::peekCurrentCommand();
+-        assert(c&&c->hasM()&&c->M==105&&c->hasS()&&c->S==item.expected&&
+-               c->hasP()&&c->P==item.expected&&c->hasT()&&c->T==uint8_t(item.expected));
+-        GCodeInput::popCurrentCommand();
+-        // G values are narrowed to 16-bit. No downstream dispatch.
+-        feed(numbered("G"+token));
+-        readReply("ok 0\r\n");
+-        c=GCodeInput::peekCurrentCommand();
+-        assert(c&&c->hasG()&&c->G==uint16_t(item.expected));
+-        GCodeInput::popCurrentCommand();
+-        feed(numbered("M"+token));
+-        readReply("ok 0\r\n");
+-        c=GCodeInput::peekCurrentCommand();
+-        assert(c&&c->hasM()&&c->M==uint16_t(item.expected));
+-        GCodeInput::popCurrentCommand();
++        // S/P retain every original signed-long spelling oracle. Only the
++        // admitted G/M/T domain changes; invalid IDs have dedicated tests.
++        const bool toolFits=item.expected>=0 && uint32_t(item.expected)<=UINT8_MAX;
++        const auto packet=numbered("M105 S"+token+" P"+token+(toolFits?" T"+token:""));
++        assert(packet.size()<=96);
++        feed(packet);
++        readReply("ok 0\r\n");
++        auto* c=GCodeInput::peekCurrentCommand();
++        assert(c&&c->hasM()&&c->M==105&&c->hasS()&&c->S==item.expected&&
++               c->hasP()&&c->P==item.expected&&c->hasT()==toolFits);
++        if(toolFits)assert(c->T==uint8_t(item.expected));
++        GCodeInput::popCurrentCommand();
++        if(item.expected>=0 && uint32_t(item.expected)<=UINT16_MAX) {
++            // Known and unknown in-range IDs are decoded, not dispatched here.
++            feed(numbered("G"+token));
++            readReply("ok 0\r\n");
++            c=GCodeInput::peekCurrentCommand();
++            assert(c&&c->hasG()&&c->G==uint16_t(item.expected));
++            GCodeInput::popCurrentCommand();
++            feed(numbered("M"+token));
++            readReply("ok 0\r\n");
++            c=GCodeInput::peekCurrentCommand();
++            assert(c&&c->hasM()&&c->M==uint16_t(item.expected));
++            GCodeInput::popCurrentCommand();
++        }
+         // N with M110 is parsed as full 32-bit and admitted as a line
+         // reset, not a queued machine command. Check following numbered ACK.
+         feed("N"+token+" M110\n"); // numeric parsing, not checked-envelope policy
+@@ -607,7 +613,7 @@
+     readReply("");
+     assert(GCodeInput::transportFailed() && incoming.empty() && !GCodeInput::peekCurrentCommand());
+     canonicalLoop();assert(transportStops==1);
+-    puts("decimal32 wire: 84 actual field/reset cases plus strict checksum rejection PASS");
++    puts("decimal32 wire: signed S/P/N, valid G/M/T and strict checksum rejection PASS");
+ }
+ 
+ 
+@@ -774,8 +780,16 @@
+     assert(serialReceive.formatErrors==oldErrors);
+     assert(recovery.phase()==ReplayPhase::Waiting && txDrain().empty() && replies.empty());
+ }
+-void replayAscii(bool gap) {
+-    startResend(false,gap);
++void replayAscii(bool gap) {
++    startResend(false,gap);
++    // More than three correctly checksummed expected frames must not
++    // publish an aliased ID, reset N, borrow text, or clear recovery.
++    for(const char* body : {"G65536", "G65537", "G-65535", "G-1",
++            "M65536", "M65646", "M-65426", "M65648", "M65653 alias text",
++            "M2147483648", "G-2147483649", "T256", "T-256",
++            "M104 S180 T256", "G1 T256 T0",
++            "T9999999999999999999999999999999999999999999999999999999999999999"})
++        rejectCandidate(numbered(std::string("N2 ")+body));
+     rejectCandidate(numbered("N3 G1 X3"));
+     rejectCandidate(numbered("N65538 G1 X9"));
+     rejectCandidate(numbered("N2 M110"));
+@@ -795,8 +809,25 @@
+     assert(txDrain()=="ok 3\r\n");expectN(3);
+     assert(!GCodeInput::peekCurrentCommand() && !transportStops);
+ }
+-void replayBinary() {
+-    startResend(true);
++void asciiIdRejectHealthy(const std::string& scenario) {
++    const std::string body=scenario=="id-g-alias"?"G65537":
++        scenario=="id-m110-alias"?"M65646":
++        scenario=="id-negative-reset-alias"?"M-65426":
++        scenario=="id-m117-alias"?"M65653 borrowed text":
++        scenario=="id-t-alias"?"T256":
++        scenario=="id-t-param-alias"?"M104 S180 T256":
++        scenario=="id-m112-alias"?"M65648":"G99999999999999999999999999999";
++    startChecked();
++    rxFeed(numbered("N2 "+body));
++    canonicalRead();
++    assert(GCodeInput::transportFailed() && !GCodeInput::peekCurrentCommand());
++    assert(!frame.borrowedText && !pendingAck.pending && serialReceive.lastLineNumber==1);
++    assert(replies.empty() && txDrain().empty());
++    canonicalLoop();
++    assert(transportStops==1 && !dispatchedCommands && !heaterRequests && !extrusionRequests);
++}
++void replayBinary() {
++    startResend(true);
+     rxFeed(checkedPacket(2,true));GCodeInput::readFromSerial();
+     assert(!GCodeInput::peekCurrentCommand() && txDrain().empty());
+     rejectCandidate(std::string(31,'\0')+binary({0x83,0,2,0,110}));
+@@ -1601,7 +1632,8 @@
+     else if(scenario=="stage-text"||scenario=="stage-full")stageBorrowed(scenario=="stage-full");
+     else if(scenario=="stage-tx")stageTx();
+     else if(scenario=="stage-thermal-first")stageThermalFirst();
+-    else if(scenario=="replay-ascii"||scenario=="replay-gap")replayAscii(scenario=="replay-gap");
++    else if(scenario.compare(0,3,"id-")==0)asciiIdRejectHealthy(scenario);
++    else if(scenario=="replay-ascii"||scenario=="replay-gap")replayAscii(scenario=="replay-gap");
+     else if(scenario=="replay-binary")replayBinary();
+     else if(scenario=="replay-extensions-ascii"||scenario=="replay-extensions-binary")
+         replayExtensions(scenario=="replay-extensions-binary");
+diff --git a/tests/serial-protocol.py b/tests/serial-protocol.py
+--- a/tests/serial-protocol.py
++++ b/tests/serial-protocol.py
+@@ -81,7 +81,7 @@
+         subprocess.run([str(replay), "panel-motion-handoff"], check=True, timeout=10)
+         for scenario in ("prime-serial-processing", "prime-serial-paused"):
+             subprocess.run([str(replay), scenario], check=True, timeout=10)
+-        for case in ("prior-repeat-n","prior-mixed-untagged","prior-m206","prior-m3009","prior-m3902","prior-m3904","prior-m206-alias","prior-m112-alias","reset-line-mode","reset-alias-mode","negative-reset-alias-mode","duplicate-mode","gap-before-stop","marked-bad-prior","binary-high-ext","alias-free","mixed-free","panel-free","false-xor-free","prior-g1", "prior-panel", "prior-binary", "prior-extensions", "bare-extension", "prior-v1", "prior-checked-binary-switch","prior-unchecked-binary-switch", "ordinary-m112-text-prefix", "alias-full","mixed-full", "scan-ascii", "scan-v2", "dwell", "heater", "borrowed", "partial",
++        for case in ("prior-g-alias","prior-t-alias","prior-t-param-alias","prior-panel-domain-text","prior-ignored-primary","prior-repeat-n","prior-mixed-untagged","prior-m206","prior-m3009","prior-m3902","prior-m3904","prior-m206-alias","prior-m112-alias","reset-line-mode","reset-alias-mode","negative-reset-alias-mode","duplicate-mode","gap-before-stop","marked-bad-prior","binary-high-ext","alias-free","mixed-free","panel-free","false-xor-free","prior-g1", "prior-panel", "prior-binary", "prior-extensions", "bare-extension", "prior-v1", "prior-checked-binary-switch","prior-unchecked-binary-switch", "ordinary-m112-text-prefix", "alias-full","mixed-full", "scan-ascii", "scan-v2", "dwell", "heater", "borrowed", "partial",
+                      "wrong-xor", "wrong-fletcher", "ascii-text", "binary-text", "comment",
+                      "corrupt-prefix", "normal", "resend", "terminal"):
+             subprocess.run([replay, "priority-" + case], check=True, timeout=10)
+@@ -95,7 +95,11 @@
+                          "replay-ack","replay-ack-stall","replay-marker-loss","replay-thermal",
+                          "replay-dispatch-hold","replay-ack-hold"):
+             subprocess.run([str(replay),scenario],check=True,timeout=10)
+-        uart_replay=build/"uart-replay"
++        for scenario in ("id-g-alias", "id-m110-alias", "id-negative-reset-alias",
++                         "id-m117-alias", "id-t-alias", "id-t-param-alias",
++                         "id-m112-alias", "id-oversized"):
++            subprocess.run([str(replay),scenario],check=True,timeout=10)
++        uart_replay=build/"uart-replay"
+         subprocess.run(compiler+[str(tests/"usb-serial.cpp"),"-o",str(uart_replay)],check=True)
+         subprocess.run([str(uart_replay)],check=True,timeout=10)
+ 
+diff --git a/tests/serial-emergency-priority.inc b/tests/serial-emergency-priority.inc
+--- a/tests/serial-emergency-priority.inc
++++ b/tests/serial-emergency-priority.inc
+@@ -100,7 +100,9 @@
+         assert(false && "scan blocked a complete serial M112");
+     }
+ 
+-    if (mode=="prior-g1" || mode=="prior-panel" || mode=="prior-binary" || mode=="prior-extensions" || mode=="bare-extension" || mode=="prior-v1"
++    if (mode=="prior-g-alias" || mode=="prior-t-alias" || mode=="prior-t-param-alias"
++        || mode=="prior-panel-domain-text" || mode=="prior-ignored-primary"
++        || mode=="prior-g1" || mode=="prior-panel" || mode=="prior-binary" || mode=="prior-extensions" || mode=="bare-extension" || mode=="prior-v1"
+         || mode=="prior-unchecked-binary-switch" || mode=="prior-checked-binary-switch"
+         || mode=="prior-repeat-n" || mode=="prior-mixed-untagged" || mode=="prior-m206" || mode=="prior-m3009" || mode=="prior-m3902" || mode=="prior-m3904"
+         || mode=="prior-m206-alias" || mode=="prior-m112-alias" || mode=="reset-line-mode" || mode=="reset-alias-mode" || mode=="negative-reset-alias-mode" || mode=="duplicate-mode" || mode=="gap-before-stop"
+@@ -110,7 +112,9 @@
+         bool wanted=true;
+         std::string packet;
+         if (mode=="prior-g1") packet=numbered("N3 G1 X3")+numbered("N4 M112");
+-        else if (mode=="prior-panel") packet=m117+numbered("N4 M112");
++        else if (mode=="prior-panel") packet=m117+numbered("N4 M112");
++        else if (mode=="prior-panel-domain-text") packet=numbered("N3 M117 T256 G65537 M65648")+numbered("N4 M112");
++        else if (mode=="prior-ignored-primary") packet=numbered("N3 G1 M65536")+numbered("N4 M112");
+         else if (mode=="prior-binary") packet=binaryG1+numbered("N4 M112");
+         else if (mode=="prior-extensions")
+             // J's float bytes intentionally spell M112; only the real
+@@ -125,7 +129,10 @@
+         else if (mode=="ordinary-m112-text-prefix") packet=m117+binaryG1+numbered("N4 M112");
+         else {
+             wanted=false;
+-            if (mode=="prior-repeat-n") packet=numbered("N3 T0 N7")+numbered("N4 M112");
++            if (mode=="prior-g-alias") packet=numbered("N3 G65537")+numbered("N4 M112");
++            else if (mode=="prior-t-alias") packet=numbered("N3 T256")+numbered("N4 M112");
++            else if (mode=="prior-t-param-alias") packet=numbered("N3 M104 S180 T256")+numbered("N4 M112");
++            else if (mode=="prior-repeat-n") packet=numbered("N3 T0 N7")+numbered("N4 M112");
+             else if (mode=="prior-mixed-untagged") packet=numbered("N3 F200 M206 Z1")+numbered("N4 M112");
+             else if (mode=="prior-m206" || mode=="prior-m206-alias" || mode=="prior-m3009" || mode=="prior-m3902" || mode=="prior-m3904" || mode=="prior-m112-alias") {
+                 const std::string m = mode=="prior-m206" ? "206" : mode=="prior-m3009" ? "3009" :
