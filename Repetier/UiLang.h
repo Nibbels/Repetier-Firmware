@@ -129,6 +129,7 @@
 #define UI_TEXT_CONTINUING "Continuing..."
 #define UI_TEXT_CONTINUING_READY "Ready to Continue..."
 #define UI_TEXT_SWITCHED_OFF "Everything off"
+#define UI_TEXT_STEPPER_DISABLED "Stepper disabled"
 #define UI_TEXT_ZCALIB "Z Calibration"
 #define UI_TEXT_Z_OFFSET "Z Offset"
 #define UI_TEXT_PID "PID Autotune"
