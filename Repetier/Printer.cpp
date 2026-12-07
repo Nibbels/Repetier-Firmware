@@ -762,7 +762,7 @@ void Printer::stopPrint() {
         return;
     }
     InterruptProtectedBlock noInts;
-    if (!printJob.beginStop(HAL::timeInMilliseconds()))
+    if (!printJob.beginStop())
         return;
     Printer::idleStatus.cancel();
     if (PrintLine::directMoveActive())
