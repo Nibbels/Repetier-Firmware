@@ -797,6 +797,8 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
           tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii',planner_move=False,planner_e_steps=0,
           rx_witness_window=None, final_state_witnesses=None, mesh_service=None):
     assert mesh_service is None or (foreground and dms and commands and not planner_move)
+    dynamic_cmp=bool(mesh_service is not None and getattr(mesh_service,'dynamic_cmp',False))
+    assert not dynamic_cmp or not cmp_target
     assert final_state_witnesses is None or foreground
     if rx_witness_window is not None:
         assert rx is not None and peripheral_options is not None
@@ -908,6 +910,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                     peripherals.next_interrupt if peripherals is not None else None,
                     tx.next_event if tx is not None else None) if t is not None)
         entry=now
+        cmp_before=mesh_service.cmp_before_vector() if dynamic_cmp else None
         before_pending=c.symget(OUTPUT,2,signed=True)
         before_lead=c.symget(OUTPUT,2,2,signed=True)
         old_active=c.get(q,2);old_count=c.get(q+4)
@@ -942,7 +945,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
             own=c.cy-sum(v["end"]-v["start"] for v in clock.records+clock.rx_records+clock.peripheral_records+clock.tx_records)
             motion.append((entry,now));motion_own.append(own)
             classes.append(charge.classify(c.timeline,own))
-            other_reasons.append(other_queue_reason(c,classes[-1][0],wait,old_count,old_top,top,cmp_target))
+            other_reasons.append(other_queue_reason(c,classes[-1][0],wait,old_count,old_top,top,cmp_before[0] if dynamic_cmp else cmp_target))
             if clock.rx_longest is not None and clock.rx_longest['vectorEntry']==entry:
                 clock.rx_longest.update(linkedWork=list(classes[-1][0]),
                     otherReason=other_reasons[-1],oldTop=old_top,remainingWait=wait,
@@ -954,17 +957,23 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                 assert clock.rx_longest['timer1OwnCycles']<=own
             z=[(v,entry+stamp) for pin,v,stamp in c.edges if pin=="Z"]
             assert [v for v,_ in z] in ([],[1,0])
-            if z:
-                assert cmp_target and (bool(c.mem[0x10b]&2)==(cmp_sign>0))
-                rise,fall=z[0][1],z[1][1]
-                assert fall-rise>=31
-                if cmp_rises:
-                    assert rise-cmp_rises[-1]>=6002 and rise-cmp_falls[-1]>=31
-                cmp_rises.append(rise);cmp_falls.append(fall)
-            assert c.symget("Printer::zMotion",4,4,signed=True)==nominal_z
-            assert c.symget("Printer::zMotion",4,16,signed=True)==cmp_sign*len(cmp_rises)
-            assert c.symget("Printer::zMotion",4,0,signed=True)==initial_z+cmp_sign*len(cmp_rises)
-            assert len(cmp_rises)<=abs(cmp_target)
+            if dynamic_cmp:
+                mesh_service.cmp_after_vector(cmp_before,z,number,entry,now)
+                if z:
+                    rise,fall=z[0][1],z[1][1]
+                    cmp_rises.append(rise);cmp_falls.append(fall)
+            else:
+                if z:
+                    assert cmp_target and (bool(c.mem[0x10b]&2)==(cmp_sign>0))
+                    rise,fall=z[0][1],z[1][1]
+                    assert fall-rise>=31
+                    if cmp_rises:
+                        assert rise-cmp_rises[-1]>=6002 and rise-cmp_falls[-1]>=31
+                    cmp_rises.append(rise);cmp_falls.append(fall)
+                assert c.symget("Printer::zMotion",4,4,signed=True)==nominal_z
+                assert c.symget("Printer::zMotion",4,16,signed=True)==cmp_sign*len(cmp_rises)
+                assert c.symget("Printer::zMotion",4,0,signed=True)==initial_z+cmp_sign*len(cmp_rises)
+                assert len(cmp_rises)<=abs(cmp_target)
             assert not any(name.startswith("E") for name,_,_ in c.edges)
             new_active=c.get(q,2);new_count=c.get(q+4)
             count=left-c.get(old_active+pl.REMAINING,4) if old_active else 0
@@ -1018,6 +1027,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
             events.extend((t,d,"base" if j<abs(base_add) else "lead",None)
                 for j,(t,d) in enumerate(clock.base_stores))
         else:
+            if dynamic_cmp:mesh_service.cmp_after_vector(cmp_before,[],number,entry,now)
             assert lead==before_lead and not clock.base_stores
         for v in clock.records:
             assert v["end"]-v["start"]<=charge.e_own
@@ -1116,7 +1126,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     # measured exclusive execution to avoid double charging nested work.
     from advance_chain_linked import observed_windows
     envelope=NominalChainEnvelope([(n,e,sign,p) for (n,e,sign,_),p in zip(segments,minimum_periods)])
-    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance,0,not cmp_target,cmp_target,
+    independent=PreparedQueueEnvelope(segments,maximum,PREPARED_ACCELERATION,advance,0,not cmp_target and not dynamic_cmp,cmp_target,
                                       fixed_join_rate=1000)
     if planner_move:
         # The real planner publishes its own low-occupancy paced profile.
@@ -1146,6 +1156,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     if cmp_target:
         assert len(cmp_rises)==abs(cmp_target) and other_reasons.count('cmpShort')>0
         if charge.cmp_gate is not None:assert clock.cmp_gate_visits>0
+    if dynamic_cmp:assert cmp_rises and other_reasons.count('cmpShort')>0
     if charge.cmp_pre_gate is not None:assert clock.cmp_pre_gate_visits==clock.cmp_gate_visits
     result=dict(initialTimer0PrescalerPhase=initial_phase,phaseProbeOnly=phase_probe,
         segments=segments,maximum=maximum,ratioUnits=ratio_units,advance=advance,

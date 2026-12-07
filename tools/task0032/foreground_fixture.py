@@ -75,7 +75,8 @@ def required_layout(board):
         'PrintJob':(6,{'phase_':0,'phaseSince_':1,'terminal_':5}),
         'TemperatureController':TEMPERATURE_CONTROLLER,
         'ControllerReading':(5,{'publishedAt':0,'state':4}),
-        'DigitCompensation':(24,{'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
+        'DigitCompensation':(24,{'forceSum_':6,'filteredDigits_':10,'sampleCount_':12,'digitZEnabled_':13,
+            'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
         'Extruder':EXTRUDER,
         'PanelJogKeys':PANEL_JOG_KEY_LAYOUT,
         'UIDisplay':ui_layout(board)}

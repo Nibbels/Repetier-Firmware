@@ -485,7 +485,17 @@ class DmsForeground:
         neutral=dict(forceSum=c.get(digit+6,4,signed=True),filteredDigits=c.get(digit+10,2,signed=True),
             count=c.mem[digit+12],extrusionFactor=struct.unpack('<f',bytes(c.mem[digit+14:digit+18]))[0],
             feedrateFactor=struct.unpack('<f',bytes(c.mem[digit+18:digit+22]))[0],intervalScale=c.get(digit+22,2))
-        assert neutral==dict(forceSum=0,filteredDigits=0,count=0,extrusionFactor=1.,feedrateFactor=1.,intervalScale=0)
+        if getattr(getattr(self.fg,'mesh_service',None),'dynamic_cmp',False):
+            # With CMP active the existing pressure feature must also run
+            # the real digit filter. Exactly one available sample in this
+            # finite trace, disabled Digit-Z and neutral flow percentages.
+            assert c.symget('Printer::zMotion',1,42)==1 and c.mem[digit+13]==0
+            sample,=self.digit_calls
+            raw=sample['digits']
+            assert raw==self.twi.sensor.next_raw
+            assert neutral==dict(forceSum=raw,filteredDigits=raw,count=1,extrusionFactor=1.,feedrateFactor=1.,intervalScale=0)
+        else:
+            assert neutral==dict(forceSum=0,filteredDigits=0,count=0,extrusionFactor=1.,feedrateFactor=1.,intervalScale=0)
         assert c.get(self.sense+14,4)==c.get(self.sense+18,2)==c.mem[self.sense+20]==0
         if self.twi.fault:
             assert len(self.frames)==len(self.faults)==1 and not self.publications and not self.digit_calls
