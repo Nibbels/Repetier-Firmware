@@ -37,7 +37,7 @@ void pump(PrimeReference& ref, int16_t value, unsigned ms, uint16_t epoch = cont
           bool admitted = true) {
     for (unsigned i = 0; i < ms; ++i) {
         tick(value);
-        ref.poll(gauge, now, epoch, admitted);
+        ref.poll(gauge, now, epoch, admitted, true);
     }
 }
 
@@ -47,7 +47,7 @@ void plateau(PrimeReference& ref, uint16_t rate, int16_t value,
     // Drive the real acquisition state machine through completion.
     for (unsigned i = 0; i < 3100 && ref.state() == State::Measuring; ++i) {
         tick(value);
-        ref.poll(gauge, now, context, true);
+        ref.poll(gauge, now, context, true, true);
     }
     assert(ref.state() == expected);
 }
@@ -65,7 +65,7 @@ void completeReference() {
     assert(ref.startPlateau(now, 500));
     // No new ADC conversion: arbitrarily many foreground reads do not count.
     for (unsigned i = 0; i < 1000; ++i)
-        assert(ref.poll(gauge, now, context, true) == State::Measuring);
+        assert(ref.poll(gauge, now, context, true, true) == State::Measuring);
     assert(ref.knotCount() == 0);
     pump(ref, 600, 1100);
     assert(ref.state() == State::Between && ref.knotCount() == 1);
@@ -80,7 +80,7 @@ void completeReference() {
     for (unsigned i = 0; i < 5; ++i)
         assert(ref.estimate(rates[i], estimate) && estimate == expected[i]);
     assert(!ref.estimate(499, estimate) && !ref.estimate(1501, estimate));
-    assert(ref.poll(gauge, now, context + 1, false) == State::Rejected);
+    assert(ref.poll(gauge, now, context + 1, false, true) == State::Rejected);
     assert(!ref.estimate(1000, estimate) && ref.knotCount() == 0);
     // The initial clock was near UINT32_MAX and crossed it during this session.
     assert(now < 10000);
@@ -99,7 +99,7 @@ void rejectCases() {
     begin(ref);
     assert(ref.startPlateau(now, 500));
     assert(gauge.setZeroFromAverage(15));
-    assert(ref.poll(gauge, now, context, true) == State::Rejected);
+    assert(ref.poll(gauge, now, context, true, true) == State::Rejected);
     gauge.clearZeroOffset();
     begin(ref);
     plateau(ref, 500, 800);
@@ -116,7 +116,7 @@ void rejectCases() {
     // Do not turn a nonstationary plateau into a useful knot.
     for (unsigned i = 0; i < 3200 && ref.state() == State::Measuring; ++i) {
         tick((i / 125) % 2 ? 600 : 900);
-        ref.poll(gauge, now, context, true);
+        ref.poll(gauge, now, context, true, true);
     }
     assert(ref.state() == State::Rejected);
     begin(ref);
@@ -154,7 +154,7 @@ void lossWitness() {
     for (uint8_t age = 1; age < StrainGauge::historyCapacity && gauge.history(age, old); ++age)
         priorHigh = priorHigh || old.rawDigits == 2800;
     assert(priorHigh && latest.rawDigits == 600);
-    assert(ref.poll(gauge, now, context, true) == State::Rejected);
+    assert(ref.poll(gauge, now, context, true, true) == State::Rejected);
     std::puts("latest-only loss: recovered high raw witness in ring; learning rejected");
 
     // A real bus fault can be followed by an adjacent published sequence.

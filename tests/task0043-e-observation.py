@@ -63,9 +63,7 @@ def candidate(header, step, owner):
     return header, step, owner
 
 
-def main():
-    tests = Path(__file__).resolve().parent
-    firmware = tests.parent / "Repetier"
+def read_owner(firmware):
     header = (firmware / "ExtrusionOutput.h").read_text(encoding="utf-8")
     extruder = (firmware / "Extruder.h").read_text(encoding="utf-8")
     start = extruder.index("    static INLINE void timedStep(")
@@ -73,6 +71,13 @@ def main():
     hal = (firmware / "HAL.cpp").read_text(encoding="utf-8")
     start = hal.index("namespace {\nconstexpr uint8_t advanceCompareGuard")
     owner = hal[start:hal.index("\n// Inline the direction path", start)]
+    return header, step, owner
+
+
+def main():
+    tests = Path(__file__).resolve().parent
+    firmware = tests.parent / "Repetier"
+    header, step, owner = read_owner(firmware)
     variants = [(header, step, owner), candidate(header, step, owner)]
     with TemporaryDirectory(prefix="rfx-task0043-e-observation-") as directory:
         for tools in (1, 2):

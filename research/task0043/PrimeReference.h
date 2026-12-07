@@ -116,7 +116,7 @@ public:
     // A changed context also rejects a sealed reference. It is not a
     // replacement for the existing force-protection service.
     State poll(const StrainGauge& gauge, uint32_t now, uint16_t context,
-               bool continuousAdmission) {
+               bool continuousAdmission, bool apertureAdmitted) {
         if (state_ == State::Idle || state_ == State::Rejected)
             return state_;
         if (context != context_ || gauge.effectiveZeroOffset() != zero_
@@ -140,6 +140,12 @@ public:
         }
         if (state_ != State::Measuring)
             return state_;
+        // Reject unqualified conversions only when the averaging window would
+        // actually admit them. Before settling, still check raw force/faults.
+        if (measurement_.acceptsSample(sample.startedAtMs) && !apertureAdmitted) {
+            reject();
+            return state_;
+        }
         measurement_.record(sample.startedAtMs, sample.readAtMs,
                             gauge.correctedDigits(sample), sample.sequence);
         switch (measurement_.result()) {
@@ -154,6 +160,10 @@ public:
             break;
         }
         return state_;
+    }
+
+    void invalidate() {
+        if (state_ != State::Idle) reject();
     }
 
     void reset() {
