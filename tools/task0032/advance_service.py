@@ -191,11 +191,15 @@ def review_elapsed_arrival_source(z,root):
          "f1765a892305720d2e1128c68e6d3fdd3965270fb51e9617f94f10138b5dc8e4"),
         ("PhysicalEClock.h","inline uint8_t takeOffset","\n}\n}",
          "9527a396ef615198483a3ec6c2cf2bf053558f39535232e2e3d7bad66a338960"),
+        # FastIO: the three tool STEP calls are exact typed replacements;
+        # the template adds only a low-I/O static assertion and uses the same
+        # immediate PORT/bit, with the entire assembly sequence unchanged.
+        # Linked writer/response/ownership checks remain mandatory.
         ("Extruder.h","    static INLINE void timedStep",
          "\n    /** \\brief Activates the extruder stepper and sets the direction.",
-         "52da0c52d0282e0b80a28a8a6349bf3629067d1d1426c3b3aeacf4e54966df85"),
-        ("HAL.h","    static INLINE void stepWithCount","\n    }",
-         "17246a2b9c8fe02ae99496ea450c35c0317c59394f9e9aae94facc9fe93d1617"),
+         "66f04c8378d875329ae4dd1f5e5cb1247d1d708f47ca1f42b84c83df42de1b87"),
+        ("HAL.h","    template<int PinNumber>\n    static inline INLINE void stepWithCount","\n    }",
+         "acfdc045367f1142fd6b333c2f25be34a569564a6057b784966ed0905e308825"),
     )
     digests={}
     for name,start,end,expected in spans:
