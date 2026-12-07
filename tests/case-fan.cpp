@@ -141,7 +141,7 @@ int main() {
 
     // P1 with a positive delay blocks thermal rearming while its own timer runs.
     turnOnCaseFan();
-    GCode inhibitOff(0, false, true); // P with omitted S uses the existing 1 s delay.
+    GCode inhibitOff(1, true, true);
     scheduleCaseFanOff(&inhibitOff);
     tools[0].targetTemperatureC = 70;
     HAL::now += 500;
@@ -169,8 +169,11 @@ int main() {
     scheduleCaseFanOff(&manualOff);
     assert(!fanOn);
     tools[0].targetTemperatureC = 70;
+    CaseFan::overrideOutput(true);
+    assert(fanOn);
+    CaseFan::overrideOutput(false);
     CaseFan::updateFromHotendTargets();
-    assert(!fanOn);
+    assert(!fanOn); // Raw overrides do not clear manual inhibition.
     turnOnCaseFan();
     assert(fanOn);
     tools[0].targetTemperatureC = 0;
@@ -180,7 +183,8 @@ int main() {
     // The alarm must override both, even during an autotune's zero-target unwind.
     turnOnCaseFan();
     scheduleCaseFanOff(&timed);
-    scheduleCaseFanOff(&inhibitOff);
+    GCode inhibitCurrentDelay(0, false, true); // Omitted S retains the 1 s delay.
+    scheduleCaseFanOff(&inhibitCurrentDelay);
     ThermalEmergency::ledger.fault=true;
     CaseFan::updateFromHotendTargets();
     assert(fanOn);

@@ -9,6 +9,14 @@ from tempfile import TemporaryDirectory
 def main():
     tests = Path(__file__).resolve().parent
     firmware = tests.parent / "Repetier"
+    # Record the maintained consumer inventory on the exact CI checkout.
+    # No git metadata is required for a standalone source-snapshot replay.
+    root = tests.parent
+    if (root / ".git").exists():
+        subprocess.run(["git", "grep", "-n", "-w",
+                        "-e", "CaseFan", "-e", "requestOff", "-e", "offDelay",
+                        "-e", "CASE_FAN_OFF_DELAY", "-e", "CASE_FAN_ON_TEMPERATURE",
+                        "--", "Repetier", "tests", "tools"], cwd=root, check=True)
     fan = (firmware / "CaseFan.cpp").read_text(encoding="utf-8")
     commands = (firmware / "GCodeThermal.cpp").read_text(encoding="utf-8")
     fan = fan[fan.index("namespace CaseFan {"):fan.rindex("#endif")]
