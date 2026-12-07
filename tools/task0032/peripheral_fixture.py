@@ -97,6 +97,8 @@ def linked_zero_duty_lease_guard(img, read_pc):
 
 class WarmPeripherals:
     twi = None
+    lcd = None
+    panel_bed_down = None
     _masked_start_shadow = None
 
     def __init__(self, c, *, timer_phase=0, adc_phase=0, timer3_counter=0, adc_start_tie='reject',
@@ -535,7 +537,7 @@ class WarmPeripherals:
                         'lower IRQ changed another GPIO owner', self.current['vector'],hex(addr),changed)
                 if self.foreground_active and not lcd:
                     allowed_bits=sum(1<<b for p,b in self.outputs if p+2==addr)
-                    assert not changed & ~allowed_bits, ('foreground changed unrelated GPIO',self.c.img.board,hex(pc),hex(addr),changed)
+                    assert not changed & ~allowed_bits, ('foreground changed unrelated GPIO',hex(addr),changed)
                 assert all(not value & (1<<b) for p,b in self.off_outputs if p+2==addr), 'heater/part-fan-off fixture drove power'
                 self.gpio_writes.append((now, addr, self.c.mem[addr], value))
             return False
