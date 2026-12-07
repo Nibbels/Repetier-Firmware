@@ -19,6 +19,78 @@ from timer0_compare import compare_times
 from usart_rx import UsartRx
 
 
+class StampAccessWitness:
+    """Diagnostic-only observation of the actual linked batch/stamp accesses.
+
+    Read-only observation; the separate foreground_stamp_order verifier may
+    accept only an independently witnessed finite stamp difference. A post-tie
+    instruction/address/MMIO digest supplements the explicit stamp accesses.
+    """
+    def __init__(self, clock):
+        from peripheral_fixture import ram_symbol
+        import hashlib
+        import struct
+        self.clock = clock
+        self.c = clock.c
+        img = self.c.img
+        self.words = {}
+        self.addresses = set()
+        for part in ('heaterBatchStart', 'heaterBatchValid', 'heaterBatchPrevious',
+                     'heaterSampleStamp', 'heaterSampleState', 'requestedDuty'):
+            name = ram_symbol(img, part)
+            addr, size = img.addr(name), img.sizes[name]
+            assert addr >= 0x200 and size > 0
+            self.words[part] = dict(symbol=name, address=addr, size=size)
+            self.addresses.update(range(addr, addr+size))
+        # Also capture the actual Timer3 low/high reads and overflow flag.
+        self.addresses.update((0x94, 0x95, 0x38))
+        self.events = []
+        self.digest = hashlib.sha256()
+        self.pack = struct.Struct('<BIIB').pack
+        self.instructions = self.accesses = self.mmio_writes = 0
+
+    def tied(self):
+        return any(t['timer'] == 3 for t in self.clock.peripherals.timer_read_ties)
+
+    def boundary(self, pc):
+        if self.tied():
+            self.digest.update(self.pack(0, self.clock.now(), pc, 0))
+            self.instructions += 1
+
+    def access(self, addr, value=None):
+        if self.tied():
+            # Address sequence for all executed CPU read/write hooks.
+            # Include actual external MMIO write bytes, not internal
+            # register/SREG/SP values or transient SRAM values.
+            kind = 1 if value is None else 2
+            data = 0
+            if value is not None and 0x20 <= addr < 0x200 and addr not in (0x5d, 0x5e, 0x5f):
+                kind = 3
+                data = value & 255
+                self.mmio_writes += 1
+            self.digest.update(self.pack(kind, self.clock.now(), addr, data))
+            self.accesses += 1
+        if value is not None and addr in self.addresses:
+            self.event(addr, value, 'write')
+
+    def event(self, addr, value, op):
+        clock = self.clock
+        active = clock.peripheral_active
+        vector = active['vector'] if active is not None else clock.vector
+        self.events.append(dict(cycle=clock.now(), pc=clock.instruction_pc,
+            vector=vector, address=addr, value=value & 255, operation=op))
+
+    def report(self):
+        # Push/pop bypass the normal SRAM hooks in the interpreter.
+        # The observed minimum SP must exclude these static watched objects.
+        assert self.c.minsp > max(a for a in self.addresses if a >= 0x200)
+        return dict(words=self.words, events=self.events,
+                    minimumSp=self.c.minsp, postTieInstructions=self.instructions,
+                    postTieAccesses=self.accesses, postTieMmioWrites=self.mmio_writes,
+                    postTieExecutionSha256=self.digest.hexdigest(),
+                    releaseProof=False)
+
+
 class NestedE:
     """Instruction-boundary dispatch and exact timer/debt bookkeeping."""
     def __init__(self,c,defer_sreg,cmp_gate=None,*,cmp_pre_gate=None,rx=None,rx_bounds=None,peripherals=None,
@@ -58,6 +130,7 @@ class NestedE:
             # Payload/head, sticky loss, and legitimate CPU restores.
             # RX owns neither the ring tail nor any motion/GPIO state.
             self.rx_writes=set(range(ring,ring+129))|{c.img.addr('UsbSerial::lossFlags_'),0x5b,0x5c,0x5f}
+        self.stamp_witness=None
         self.nested_count=0;self.previous=False
         self.rx_gap_start=None;self.rx_gap_pc=None;self.rx_gap_record_start=0
         self.rx_longest=None;self.rx_long_gaps=0
@@ -117,6 +190,8 @@ class NestedE:
         return flags
 
     def read(self,addr):
+        witness=self.stamp_witness
+        if witness is not None:witness.access(addr)
         if addr in (0xc0,0xc1,0xc2,0xc4,0xc5,0xc6):
             if self.tx is not None and addr==0xc1:
                 assert self.tx_active is not None or (self.vector is None and self.foreground is not None)
@@ -142,6 +217,7 @@ class NestedE:
             end=self.now()+int(self.instruction[1] in ('lds','ld','ldd'))
             value=self.peripherals.read(addr,self.now(),end,self.instruction[1],self.instruction_pc)
             if value is not None:
+                if witness is not None and addr in witness.addresses:witness.event(addr,value,'read')
                 if addr==0x46 and self.instruction_pc in self.arm_sites:
                     assert self.sample is None and self.arm is None
                     self.sample=(self.now(),value)
@@ -163,9 +239,12 @@ class NestedE:
         if addr==0x85:
             assert self.vector==17 and self.active is None and self.rx_active is None and self.peripheral_active is None and self.tx_active is None
             return c.tcnt_latch>>8
-        return self.original_read(addr)
+        value=self.original_read(addr)
+        if witness is not None and addr in witness.addresses:witness.event(addr,value,'read')
+        return value
 
     def write(self,addr,value):
+        if self.stamp_witness is not None:self.stamp_witness.access(addr,value)
         if self.tx_active is not None:assert addr in self.tx_writes,('unexpected TX write',hex(addr))
         if self.tx_active is not None and addr==self.tx_base+65:
             assert self.tx_active['tailStoreCycle'] is None
@@ -532,6 +611,7 @@ class NestedE:
             self.previous=True
         else:
             self.instruction_pc=pc
+            if self.stamp_witness is not None:self.stamp_witness.boundary(pc)
             self.instruction=c.img.code[pc]
             _,op,args,_=self.instruction
             self.previous=(op in ("sei","reti") or (op=="bset" and int(args[0],0)==7)
@@ -711,7 +791,8 @@ def replay_rx_controls(mod,img,transport):
 def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0,
           initial_phase=0,phase_probe=False,*,rx=None,rx_bounds=None,peripheral_options=None,foreground=False,dms=False,
           tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii',planner_move=False,planner_e_steps=0,
-          rx_witness_window=None):
+          rx_witness_window=None, final_state_witnesses=None):
+    assert final_state_witnesses is None or foreground
     if rx_witness_window is not None:
         assert rx is not None and peripheral_options is not None
         assert not foreground and tx is None
@@ -766,6 +847,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     clock=NestedE(c,defer_sreg,charge.cmp_gate,cmp_pre_gate=charge.cmp_pre_gate,rx=rx,rx_bounds=rx_bounds,peripherals=peripherals,
                   tx=tx,tx_bounds=tx_bounds)
     fg=Foreground(c,clock,dms=dms,commands=commands,command_mode=command_mode,planner_initial=planner_initial) if foreground else None
+    if final_state_witnesses is not None:clock.stamp_witness=StampAccessWitness(clock)
     units=1<<23;ratio_units=round(ratio*units)
     remainder=net_base=net_e=0
     c.symput("Printer::extrusionCompensation",0,4,4)
@@ -1098,6 +1180,10 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     if peripherals is not None:
         result.update(actualPeripherals=peripherals.report(now),
                       nestedPeripheralInvocations=clock.nested_peripherals)
+        if final_state_witnesses is not None:
+            state=capture_final_cpu_sram(c, result['actualPeripherals'])
+            state['stampAccessWitness']=clock.stamp_witness.report()
+            final_state_witnesses.append(state)
     if fg is not None:result['actualForeground']=fg.report()
     if planner_move:result['actualPlanner']=fg.planner.report(result['actualForeground'])
     if planner_move:
@@ -1337,20 +1423,29 @@ def replay_joint_tx(mod,img,irq,transport):
     charge=MotionPathCharge(irq)
     interval=40 if img.board=='RF2000v2' else 36
     comments=b';xxxxxx\n'*12
+    # Preserve the original two bursts exactly. #2264 RF1000 exhausted RX
+    # before its first status transaction (start 1997825, end 2027520).
+    # Add a fixed complete-comment burst inside that observed interval.
+    # Every actual RX/overlap/transport assertion remains mandatory.
+    overlap_comments=b';xxxxxx\n'*2
+    overlap_start=1998000
     rows=[]
     for payload in (bytes((i*73+19)&255 for i in range(63)),b''):
         frames=[(100+i*640,100+i*640+616,value) for i,value in enumerate(comments[:16])]
         frames += [(1936000+i*640,1936000+i*640+616,value) for i,value in enumerate(comments[16:])]
+        frames += [(overlap_start+i*640,overlap_start+i*640+616,value)
+                   for i,value in enumerate(overlap_comments)]
         row=trial(mod,img,charge,((144,144,1,1310),)*3,5000,0,True,interval,False,
             rx=UsartRx(frames),rx_bounds=receiver_bounds(transport),
             peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
                 timer_read_order='early-before-clock',twi_options=dict(sensor=dict(ready_cycle=2080000))),
             foreground=True,dms=True,tx=UsartTx(initial_txc=True),tx_bounds=transmitter_bounds(transport),tx_payload=payload)
         row['txCase']='warm-ring-wrap' if payload else 'empty-enabled-control'
-        row['receiveSchedule']=dict(bursts=[dict(start=100,frames=16),dict(start=1936000,frames=80)],
-            framePeriod=640,completionAfterStart=616,frames=len(comments),
-            payloadHex=comments.hex(),analogSamplingValidated=False)
-        assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==96
+        row['receiveSchedule']=dict(bursts=[dict(start=100,frames=16),dict(start=1936000,frames=80),
+                                                dict(start=overlap_start,frames=len(overlap_comments))],
+            framePeriod=640,completionAfterStart=616,frames=len(comments)+len(overlap_comments),
+            payloadHex=(comments+overlap_comments).hex(),analogSamplingValidated=False)
+        assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==len(frames)==112
         assert row['actualRx']['fifo2Certificate']['sufficient']
         if payload:
             first,last=row['actualTx']['startedFrames'][0]['start'],row['actualTx']['completedFrames'][-1]['complete']
@@ -1593,7 +1688,88 @@ def first_order_mismatch(expected, actual, path='$'):
     return path, repr(expected)[:160], repr(actual)[:160]
 
 
-def assert_hardware_order_agreement(cases, img):
+def hardware_order_differences(reference, candidate, path=()):
+    """Yield differing values, preserving type/length/missing-key distinctions."""
+    if reference == candidate:
+        return
+    if isinstance(reference, dict) and isinstance(candidate, dict):
+        for key in sorted(reference.keys() | candidate.keys(), key=str):
+            if key not in reference or key not in candidate:
+                yield dict(path=[*path, key],
+                           referenceMissing=key not in reference,
+                           candidateMissing=key not in candidate)
+            else:
+                yield from hardware_order_differences(reference[key], candidate[key],
+                                                      (*path, key))
+    elif isinstance(reference, (list, tuple)) and isinstance(candidate, type(reference)):
+        if len(reference) != len(candidate):
+            yield dict(path=list(path), referenceLength=len(reference),
+                       candidateLength=len(candidate))
+        for index, (left, right) in enumerate(zip(reference, candidate)):
+            yield from hardware_order_differences(left, right, (*path, index))
+    else:
+        yield dict(path=list(path), reference=reference, candidate=candidate)
+
+
+def capture_final_cpu_sram(c, report):
+    """Read-only witness of exactly the state used by the existing hash."""
+    import hashlib
+    sram = bytes(c.mem[0x200:])
+    registers = bytes(c.r)
+    tail = bytes([c.sreg]) + c.sp.to_bytes(2, 'little')
+    digest = hashlib.sha256(sram + registers + tail).hexdigest()
+    assert digest == report['finalCpuAndSramSha256'], 'diagnostic state differs from compared digest'
+    return dict(sramStart=0x200, sramHex=sram.hex(), registersHex=registers.hex(),
+                sreg=c.sreg, stackPointer=c.sp, sha256=digest)
+
+
+def final_cpu_sram_differences(states):
+    """Keep every differing byte, including dead stack and CPU registers."""
+    if not states:
+        return []
+    ref = states[0]
+    differences = []
+    for index, row in enumerate(states[1:], 1):
+        assert ref['sramStart'] == row['sramStart']
+        changed = []
+        for field, region, start in (('sramHex', 'SRAM', ref['sramStart']),
+                                     ('registersHex', 'register', 0)):
+            left, right = bytes.fromhex(ref[field]), bytes.fromhex(row[field])
+            assert len(left) == len(right)
+            changed.extend(dict(region=region, address=start+i, reference=a, candidate=b)
+                           for i, (a, b) in enumerate(zip(left, right)) if a != b)
+        for field in ('sreg', 'stackPointer'):
+            if ref[field] != row[field]:
+                changed.append(dict(region=field, reference=ref[field], candidate=row[field]))
+        differences.append(dict(case=index, differences=changed))
+    return differences
+
+
+def save_hardware_order_disagreement(path, board, raw_cases, comparable, final_states):
+    """Export the raw cases and exact byte differences without changing the comparison."""
+    import itertools
+    import json
+    summary = [
+        dict(case=index, differences=list(itertools.islice(
+            hardware_order_differences(comparable[0], row), 12)))
+        for index, row in enumerate(comparable[1:], 1) if row != comparable[0]
+    ]
+    if final_states is not None:
+        assert len(final_states) == len(raw_cases)
+        assert all(state['sha256'] == case['actualPeripherals']['finalCpuAndSramSha256']
+                   for state, case in zip(final_states, raw_cases))
+    report = dict(board=board, releaseProof=False, differingCases=summary,
+                  rawCases=raw_cases, comparedCases=comparable,
+                  finalStates=final_states,
+                  finalStateDifferences=final_cpu_sram_differences(final_states))
+    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print("Hardware-order disagreement", board, path.name,
+          json.dumps(summary, separators=(",", ":")), flush=True)
+    print("Exact CPU/SRAM byte differences",
+          json.dumps(report['finalStateDifferences'], separators=(",", ":")), flush=True)
+
+
+def assert_hardware_order_agreement(cases, img, *, failure_path=None, final_states=None):
     """Retain raw observations and validate each allowed order-sensitive value."""
     import copy
     adc_by_order = {}
@@ -1625,10 +1801,31 @@ def assert_hardware_order_agreement(cases, img):
         for event in p['timer16ReadCoincidences']:
             for key in ('selected','logicalAccessBoundary','clockOrder'):event.pop(key)
         normalize_adc_order(p)
+    stamp_proof = None
+    if final_states is not None and any(case != comparable[0] for case in comparable[1:]):
+        if all(d['path'] == ['actualPeripherals', 'finalCpuAndSramSha256']
+               for case in comparable[1:]
+               for d in hardware_order_differences(comparable[0], case)):
+            from foreground_stamp_order import verify_foreground_stamp_orders
+            try:
+                stamp_proof = verify_foreground_stamp_orders(cases, final_states, img)
+            except (AssertionError, KeyError, ValueError, IndexError):
+                if failure_path is not None:
+                    save_hardware_order_disagreement(failure_path, getattr(img, 'board', '<synthetic>'),
+                                                     cases, comparable, final_states)
+                raise
+            for case in comparable:
+                case['actualPeripherals']['finalCpuAndSramSha256'] = stamp_proof['comparedSha256']
+    if failure_path is not None and any(case != comparable[0] for case in comparable[1:]):
+        save_hardware_order_disagreement(failure_path, getattr(img, 'board', '<synthetic>'),
+                                         cases, comparable, final_states)
     for index, case in enumerate(comparable[1:], 1):
         assert case == comparable[0], (
             'declared hardware-order sensitivity changed reported execution',
             getattr(img, 'board', '<synthetic>'), index, first_order_mismatch(comparable[0], case))
+    if stamp_proof is not None:
+        for case in cases:
+            case['actualPeripherals']['foregroundStampOrderProof'] = stamp_proof
 
 
 def replay_joint_peripherals(mod,img,irq,transport):
@@ -1736,7 +1933,7 @@ def replay_joint_peripherals(mod,img,irq,transport):
     return rows
 
 
-def replay_joint_foreground(mod,img,irq,transport):
+def replay_joint_foreground(mod,img,irq,transport,*,failure_path=None):
     """Real main, comment RX and one completed regular zero-demand pass.
 
     The queue and admitted warm settings are conditional inputs, not an
@@ -1749,6 +1946,7 @@ def replay_joint_foreground(mod,img,irq,transport):
     payload=b';xxxxxx\n'*12
     rows=[]
     for timer_phase,adc_phase,counter in ((0,0,0),(63,37,0xfc00)):
+        final_states = [] if failure_path is not None else None
         for order,read_order in product(('write-before-edge','edge-before-write'),
                                        ('early-before-clock','late-after-clock')):
             frames=[(49152+i*640,49152+i*640+616,value) for i,value in enumerate(payload)]
@@ -1756,7 +1954,8 @@ def replay_joint_foreground(mod,img,irq,transport):
                 rx=UsartRx(frames,peripheral_first=True),rx_bounds=receiver_bounds(transport),
                 peripheral_options=dict(timer_phase=timer_phase,adc_phase=adc_phase,
                     timer3_counter=counter,adc_start_tie=order,foreground=True,
-                    timer_read_order=read_order),foreground=True)
+                    timer_read_order=read_order),foreground=True,
+                final_state_witnesses=final_states)
             row['receiveSchedule']=dict(firstDetectedStart=49152,framePeriod=640,
                 completionAfterStart=616,frames=len(payload),payloadHex=payload.hex(),
                 analogSamplingValidated=False)
@@ -1766,7 +1965,8 @@ def replay_joint_foreground(mod,img,irq,transport):
             fg=row['actualForeground']
             assert fg['completedMainRounds']==len(fg['completedCalls']['GCodeInput::readFromSerial()'])
             rows.append(row)
-        assert_hardware_order_agreement(rows[-4:], img)
+        assert_hardware_order_agreement(rows[-4:], img, failure_path=failure_path,
+                                        final_states=final_states)
     return rows
 
 

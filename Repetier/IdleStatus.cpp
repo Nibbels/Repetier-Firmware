@@ -7,7 +7,7 @@ void IdleStatus::schedule(uint32_t startAt) {
     pending_ = true;
 }
 
-IdleStatus::Transition IdleStatus::poll(uint32_t now, uint32_t idleDelay) {
+IdleStatus::Transition IdleStatus::poll(uint32_t now) {
     InterruptProtectedBlock lock;
     if (!pending_)
         return Transition::Waiting;
@@ -15,7 +15,7 @@ IdleStatus::Transition IdleStatus::poll(uint32_t now, uint32_t idleDelay) {
     const int32_t elapsed = static_cast<int32_t>(now - startAt_);
     if (elapsed < 0)
         return Transition::Deferred;
-    if (static_cast<uint32_t>(elapsed) <= idleDelay)
+    if (static_cast<uint32_t>(elapsed) <= readyDelayMs)
         return Transition::Waiting;
 
     pending_ = false;

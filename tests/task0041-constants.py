@@ -110,8 +110,15 @@ def identification():
     report = read("GCodeSystem.cpp")
     dispatch = read("GCodeCommands.cpp")
     assert "case 115: return reportFirmware();" in dispatch
-    firmware = section(com, "#ifndef FIRMWARE_URL", "FSTRINGVALUE(Com::tDebug,")
-    current = section(com, "FSTRINGVALUE(Com::tEPRPrinter_STEPPER_X,", "FSTRINGVALUE(Com::tHeaterDecoupledWarning,")
+    # Extract the actual identity definition with its URL guard, and the
+    # actual motor-current labels including the conditional E1 definition.
+    # Do not depend on unrelated adjacent flash strings.
+    firmware = re.search(
+        r"^#ifndef FIRMWARE_URL\n.*?^FSTRINGVALUE\(Com::tFirmware,[^\n]*\)\n",
+        com, re.M | re.S)[0]
+    current = re.search(
+        r"^FSTRINGVALUE\(Com::tEPRPrinter_STEPPER_X,.*?^#endif[^\n]*\n",
+        com, re.M | re.S)[0]
     report = section(report, "void reportFirmware() {", "void setPanelMessage(")
     stub = r'''
 #include <cassert>

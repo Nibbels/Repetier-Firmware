@@ -12,7 +12,6 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 
-
 def communication_inventory(firmware, header):
     """Report consumers in all tracked conditional board/profile code and maintained tests."""
     root = firmware.parent
@@ -81,9 +80,38 @@ def communication_inventory(firmware, header):
             raise RuntimeError(result.stderr)
         return result.stdout.splitlines()
     stale = grep("(" + "|".join(retired) + ")", True, maintained)
-    if stale:
-        raise AssertionError("Retired communication references:\n" + "\n".join(stale))
-    print("CU-003 retired identifiers absent:", len(retired))
+    # Exact immutable historical research scripts, NOT current firmware
+    # consumers.  Two preflights enforce their own old source SHA; the old
+    # parser benchmark assumes synchronous ACK and is reproduced at its
+    # historical checkout (see CU-003 task record).  Check the worktree
+    # blob, not merely its pathname; any edit must be reclassified.
+    historical = {
+        "tools/task0032/parser-avr-bench.py": ("71597b0f756e33479bb09eabe858a115adf38c47", 1),
+        "tools/task0032/resend-stream-preflight.py": ("1d7d51d67d343250be4e3d32f32531f2f0037b25", 2),
+        "tools/task0032/small-cleanup-preflight.py": ("cb971458d2ffd9d7992d85f7ff6092b58114c090", 2),
+    }
+    historical_hits = {path: [] for path in historical}
+    unexpected = []
+    for line in stale:
+        path = line.split(":", 1)[0]
+        if path in historical:
+            historical_hits[path].append(line)
+        else:
+            unexpected.append(line)
+    for path, (blob, count) in historical.items():
+        matches = historical_hits[path]
+        if not matches:
+            continue
+        actual = subprocess.check_output(
+            ["git", "hash-object", "--no-filters", path], cwd=root,
+            text=True).strip()
+        if actual != blob or len(matches) != count:
+            unexpected.extend(matches)
+        else:
+            print("CU-003 immutable historical reference:", path, blob, count)
+    if unexpected:
+        raise AssertionError("Retired communication references:\n" + "\n".join(unexpected))
+    print("CU-003 retired identifiers absent from live sources:", len(retired))
     # Independent byte/call oracle for PID messages moved to their only owner.
     control = (firmware / "TemperatureControl.cpp").read_text(encoding="utf-8")
     expected = (

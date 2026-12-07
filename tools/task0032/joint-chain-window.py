@@ -61,7 +61,7 @@ def review_ack_only_source(root):
         ("GCodeInput.cpp","struct ReceiveFrame {","} frame;",
          "9f2d69a552beaebafa2b7687af17e8a86d52fa4324af11c3cb29c7646a62c51d"),
         ("GCodeInput.cpp","enum class LineOrder","static bool receiveReady()",
-         "939f6b9fece420039ef12d7ffd7feadb6c3380d61aac26599d2fca3e5de4e6d8"),
+         "00d6aefa668b090869afc82da12188a94524294e32bfdc8db4bf913d2b08d5e1"),
         ("GCodeInput.cpp","__attribute__((noinline)) static bool pendingEmergency","void GCodeInput::readFromSerial()",
          "eed35b4cf627182d10aadbba9918a824669b54c9b89f2d22a5ce4bb46b331b21"),
         ("UsbSerial.h","struct ReceiveSnapshot {","static void write(uint8_t byte);",
@@ -437,11 +437,13 @@ def review_prepared_queue_source(root):
         # remains the original !guarded branch for every queue slot.
         # These exclusions are conditional, not a proof of the direct
         # guard or of the global arrival envelope.
-        ("ZMotion.h",None,None,"229d76b48ea1b3a72e46407710da2cd3dad0d2c5cf321af06b9d6151bb48adc7"),
+        # Typed GPIO keeps the same read/write and guardedRise operands;
+        # full-image linked timing is re-evaluated, never transferred.
+        ("ZMotion.h",None,None,"c52e4c9351c34695fa57eae09c442054c780f80289c064fff17020744f4de2a0"),
         # Same correction predicate, typed absolute with unchanged defined-domain
         # arithmetic; pin its new dependency and recompute linked costs.
         ("RMathBounds.h",None,None,"39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e"),
-        ("ZMotion.cpp",None,None,"2e630410d87742846ac2093dc389facd336e4f0617b36ba649942032d1cd928e"),
+        ("ZMotion.cpp",None,None,"f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224"),
         ("HAL.cpp","void ExtrusionOutput::serviceTimerCompare()",
          "\n// Inline the direction path","1a2a417bbe2ac443a0c1cfad1c6351fb1e50973e4dc3891f5be125f4c3d7a324"),
         ("StepExecutor.cpp","void StepExecutor::stepSlowedZCompensation()",
