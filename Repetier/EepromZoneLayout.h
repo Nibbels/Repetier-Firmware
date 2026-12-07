@@ -66,21 +66,21 @@ static_assert(sizeof(PidIdentityBytes)==3, "PID identity storage width");
 static_assert(sizeof(float)==4, "settings float is binary32");
 
 enum class Field : uint16_t {
-#define RF_SCHEMA_FIELD(name, pos, type) name = pos,
-#define RF_SCHEMA_SPECIAL(name, pos, type) RF_SCHEMA_FIELD(name, pos, type)
+#define EEPROM_SCHEMA_FIELD(name, pos, type) name = pos,
+#define EEPROM_SCHEMA_SPECIAL(name, pos, type) EEPROM_SCHEMA_FIELD(name, pos, type)
 #include "EepromZoneFieldDefinitions.h"
-#undef RF_SCHEMA_SPECIAL
-#undef RF_SCHEMA_FIELD
+#undef EEPROM_SCHEMA_SPECIAL
+#undef EEPROM_SCHEMA_FIELD
 };
 
 // Compile-time type only: no runtime descriptor, pointer, or RAM mirror.
 template<Field F> struct FieldStorage;
-#define RF_SCHEMA_FIELD(name, pos, type) \
+#define EEPROM_SCHEMA_FIELD(name, pos, type) \
     template<> struct FieldStorage<Field::name> { using Type = type; };
-#define RF_SCHEMA_SPECIAL(name, pos, type) RF_SCHEMA_FIELD(name, pos, type)
+#define EEPROM_SCHEMA_SPECIAL(name, pos, type) EEPROM_SCHEMA_FIELD(name, pos, type)
 #include "EepromZoneFieldDefinitions.h"
-#undef RF_SCHEMA_SPECIAL
-#undef RF_SCHEMA_FIELD
+#undef EEPROM_SCHEMA_SPECIAL
+#undef EEPROM_SCHEMA_FIELD
 template<Field F> using StoredType = typename FieldStorage<F>::Type;
 constexpr uint16_t address(Field f) { return static_cast<uint16_t>(f); }
 
@@ -114,11 +114,11 @@ inline uint8_t fieldWidth(uint16_t pos) {
         PROGMEM
 #endif
         = {
-#define RF_SCHEMA_FIELD(name, pos, type) widthEntry(Field::name, sizeof(StoredType<Field::name>)),
-#define RF_SCHEMA_SPECIAL(name, pos, type)
+#define EEPROM_SCHEMA_FIELD(name, pos, type) widthEntry(Field::name, sizeof(StoredType<Field::name>)),
+#define EEPROM_SCHEMA_SPECIAL(name, pos, type)
 #include "EepromZoneFieldDefinitions.h"
-#undef RF_SCHEMA_SPECIAL
-#undef RF_SCHEMA_FIELD
+#undef EEPROM_SCHEMA_SPECIAL
+#undef EEPROM_SCHEMA_FIELD
     };
     constexpr unsigned count=sizeof(entries)/sizeof(entries[0]);
     static_assert(count<=127,"field width search budget");

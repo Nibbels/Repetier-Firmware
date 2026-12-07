@@ -123,11 +123,11 @@ struct GCode{
 main=r'''
 struct Expected {uint8_t wire;uint16_t pos;const char* label;uint8_t digits;bool writable;};
 static const Expected fields[]={
-#define RF_ZONE_FIELD_END ,
-#define RF_ZONE_FIELD(type,start,label,digits,writable) {type,start,label,digits,writable}
+#define EEPROM_HOST_FIELD_END ,
+#define EEPROM_HOST_FIELD(type,start,label,digits,writable) {type,start,label,digits,writable}
 #include "EepromZoneHostFields.h"
-#undef RF_ZONE_FIELD
-#undef RF_ZONE_FIELD_END
+#undef EEPROM_HOST_FIELD
+#undef EEPROM_HOST_FIELD_END
 };
 // Compare the runtime whitelist with the report inventory at every address/type.
 static void verifyHostContract(){

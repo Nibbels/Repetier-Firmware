@@ -26,20 +26,20 @@ constexpr uint16_t configuredProfile() {
 #endif
 static_assert(sizeof(float)==4,"factory records require binary32");
 #ifdef __AVR__
-#define RF_FACTORY_FLASH PROGMEM
+#define EEPROM_FACTORY_FLASH PROGMEM
 #else
-#define RF_FACTORY_FLASH
+#define EEPROM_FACTORY_FLASH
 #endif
-#define RF_FACTORY_MEMBER(field,value) StoredType<Field::field> field;
-#define RF_FACTORY_VALUE(field,value) StoredType<Field::field>(value),
-#define RF_FACTORY_OFFSET(field,value) \
+#define EEPROM_FACTORY_MEMBER(field,value) StoredType<Field::field> field;
+#define EEPROM_FACTORY_VALUE(field,value) StoredType<Field::field>(value),
+#define EEPROM_FACTORY_OFFSET(field,value) \
     static_assert(offsetof(Record,field)+address(blockId)+PayloadOffset==address(Field::field),"factory field offset");
-#define RF_FACTORY_RECORD(block,fields) \
+#define EEPROM_FACTORY_RECORD(block,fields) \
     case block: { \
         constexpr uint8_t blockId=block; \
-        struct __attribute__((packed)) Record { fields(RF_FACTORY_MEMBER) }; \
-        fields(RF_FACTORY_OFFSET) \
-        static constexpr Record record RF_FACTORY_FLASH={fields(RF_FACTORY_VALUE)}; \
+        struct __attribute__((packed)) Record { fields(EEPROM_FACTORY_MEMBER) }; \
+        fields(EEPROM_FACTORY_OFFSET) \
+        static constexpr Record record EEPROM_FACTORY_FLASH={fields(EEPROM_FACTORY_VALUE)}; \
         return copyRecord(data,n,record); \
     }
 
@@ -76,21 +76,21 @@ public:
             w.u8(Field::ReservedGeometry,0);
             w.u16(Field::ReservedZJogSteps,0);
             break;
-#define RF_FACTORY_Feedrates(X) \
+#define EEPROM_FACTORY_Feedrates(X) \
             X(F_X_MAX_FEEDRATE,MAX_FEEDRATE_X) \
             X(F_Y_MAX_FEEDRATE,MAX_FEEDRATE_Y) \
             X(F_Z_MAX_FEEDRATE,MAX_FEEDRATE_Z) \
             X(F_X_HOMING_FEEDRATE_PRINT,HOMING_FEEDRATE_X_PRINT) \
             X(F_Y_HOMING_FEEDRATE_PRINT,HOMING_FEEDRATE_Y_PRINT) \
             X(F_Z_HOMING_FEEDRATE_PRINT,HOMING_FEEDRATE_Z_PRINT)
-        RF_FACTORY_RECORD(Feedrates,RF_FACTORY_Feedrates)
-#undef RF_FACTORY_Feedrates
-#define RF_FACTORY_Jerk(X) \
+        EEPROM_FACTORY_RECORD(Feedrates,EEPROM_FACTORY_Feedrates)
+#undef EEPROM_FACTORY_Feedrates
+#define EEPROM_FACTORY_Jerk(X) \
             X(F_MAX_XYJERK,MAX_JERK) \
             X(F_MAX_ZJERK,MAX_ZJERK)
-        RF_FACTORY_RECORD(Jerk,RF_FACTORY_Jerk)
-#undef RF_FACTORY_Jerk
-#define RF_FACTORY_Acceleration(X) \
+        EEPROM_FACTORY_RECORD(Jerk,EEPROM_FACTORY_Jerk)
+#undef EEPROM_FACTORY_Jerk
+#define EEPROM_FACTORY_Acceleration(X) \
             X(F_X_MAX_ACCEL,MAX_ACCELERATION_UNITS_PER_SQ_SECOND_X) \
             X(F_Y_MAX_ACCEL,MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Y) \
             X(F_Z_MAX_ACCEL,MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Z) \
@@ -98,13 +98,13 @@ public:
             X(F_Y_MAX_TRAVEL_ACCEL,MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Y) \
             X(F_Z_MAX_TRAVEL_ACCEL,MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Z) \
             X(ReservedPacking,3300) // preserve the historical factory payload
-        RF_FACTORY_RECORD(Acceleration,RF_FACTORY_Acceleration)
-#undef RF_FACTORY_Acceleration
+        EEPROM_FACTORY_RECORD(Acceleration,EEPROM_FACTORY_Acceleration)
+#undef EEPROM_FACTORY_Acceleration
         case MotorCurrent: {
             const uint8_t current[5]=MOTOR_CURRENT_NORMAL;
             w.bytes(Field::F_RF_MOTOR_CURRENT,current,5);break;
         }
-#define RF_FACTORY_Extruder0Motion(X) \
+#define EEPROM_FACTORY_Extruder0Motion(X) \
             X(F_E0_STEPS_PER_MM,EXT0_STEPS_PER_MM) \
             X(F_E0_MAX_FEEDRATE,EXT0_MAX_FEEDRATE) \
             X(F_E0_MAX_START_FEEDRATE,EXT0_MAX_START_FEEDRATE) \
@@ -113,10 +113,10 @@ public:
             X(F_E0_X_OFFSET,EXT0_X_OFFSET_MM) \
             X(F_E0_Y_OFFSET,EXT0_Y_OFFSET_MM) \
             X(F_RF_MICRO_STEPS_E0,mode(RF_MICRO_STEPS_E))
-        RF_FACTORY_RECORD(Extruder0Motion,RF_FACTORY_Extruder0Motion)
-#undef RF_FACTORY_Extruder0Motion
+        EEPROM_FACTORY_RECORD(Extruder0Motion,EEPROM_FACTORY_Extruder0Motion)
+#undef EEPROM_FACTORY_Extruder0Motion
 #if NUM_EXTRUDER > 1
-#define RF_FACTORY_Extruder1Motion(X) \
+#define EEPROM_FACTORY_Extruder1Motion(X) \
             X(F_E1_STEPS_PER_MM,EXT1_STEPS_PER_MM) \
             X(F_E1_MAX_FEEDRATE,EXT1_MAX_FEEDRATE) \
             X(F_E1_MAX_START_FEEDRATE,EXT1_MAX_START_FEEDRATE) \
@@ -125,10 +125,10 @@ public:
             X(F_E1_X_OFFSET,EXT1_X_OFFSET_MM) \
             X(F_E1_Y_OFFSET,EXT1_Y_OFFSET_MM) \
             X(F_RF_MICRO_STEPS_E1,mode(RF_MICRO_STEPS_E))
-        RF_FACTORY_RECORD(Extruder1Motion,RF_FACTORY_Extruder1Motion)
-#undef RF_FACTORY_Extruder1Motion
+        EEPROM_FACTORY_RECORD(Extruder1Motion,EEPROM_FACTORY_Extruder1Motion)
+#undef EEPROM_FACTORY_Extruder1Motion
 #else
-#define RF_FACTORY_Extruder1Motion(X) \
+#define EEPROM_FACTORY_Extruder1Motion(X) \
             X(F_E1_STEPS_PER_MM,0) \
             X(F_E1_MAX_FEEDRATE,0) \
             X(F_E1_MAX_START_FEEDRATE,0) \
@@ -137,10 +137,10 @@ public:
             X(F_E1_X_OFFSET,0) \
             X(F_E1_Y_OFFSET,0) \
             X(F_RF_MICRO_STEPS_E1,mode(RF_MICRO_STEPS_E))
-        RF_FACTORY_RECORD(Extruder1Motion,RF_FACTORY_Extruder1Motion)
-#undef RF_FACTORY_Extruder1Motion
+        EEPROM_FACTORY_RECORD(Extruder1Motion,EEPROM_FACTORY_Extruder1Motion)
+#undef EEPROM_FACTORY_Extruder1Motion
 #endif
-#define RF_FACTORY_Hotend0(X) \
+#define EEPROM_FACTORY_Hotend0(X) \
             X(F_E0_PID_PGAIN,EXT0_HOTEND_PROFILE.pidPGain) \
             X(F_E0_PID_IGAIN,EXT0_HOTEND_PROFILE.pidIGain) \
             X(F_E0_PID_DGAIN,EXT0_HOTEND_PROFILE.pidDGain) \
@@ -150,10 +150,10 @@ public:
             X(F_E0_SENSOR_TYPE,EXT0_TEMPSENSOR_TYPE) \
             X(F_PID_CALIBRATION_SLOT_0,PidIdentityBytes{}) \
             X(F_E0_COOLER_SPEED,EXT0_EXTRUDER_COOLER_SPEED)
-        RF_FACTORY_RECORD(Hotend0,RF_FACTORY_Hotend0)
-#undef RF_FACTORY_Hotend0
+        EEPROM_FACTORY_RECORD(Hotend0,EEPROM_FACTORY_Hotend0)
+#undef EEPROM_FACTORY_Hotend0
 #if NUM_EXTRUDER > 1
-#define RF_FACTORY_Hotend1(X) \
+#define EEPROM_FACTORY_Hotend1(X) \
             X(F_E1_PID_PGAIN,EXT1_HOTEND_PROFILE.pidPGain) \
             X(F_E1_PID_IGAIN,EXT1_HOTEND_PROFILE.pidIGain) \
             X(F_E1_PID_DGAIN,EXT1_HOTEND_PROFILE.pidDGain) \
@@ -163,10 +163,10 @@ public:
             X(F_E1_SENSOR_TYPE,EXT1_TEMPSENSOR_TYPE) \
             X(F_PID_CALIBRATION_SLOT_1,PidIdentityBytes{}) \
             X(F_E1_COOLER_SPEED,EXT1_EXTRUDER_COOLER_SPEED)
-        RF_FACTORY_RECORD(Hotend1,RF_FACTORY_Hotend1)
-#undef RF_FACTORY_Hotend1
+        EEPROM_FACTORY_RECORD(Hotend1,EEPROM_FACTORY_Hotend1)
+#undef EEPROM_FACTORY_Hotend1
 #else
-#define RF_FACTORY_Hotend1(X) \
+#define EEPROM_FACTORY_Hotend1(X) \
             X(F_E1_PID_PGAIN,0) \
             X(F_E1_PID_IGAIN,0) \
             X(F_E1_PID_DGAIN,0) \
@@ -176,10 +176,10 @@ public:
             X(F_E1_SENSOR_TYPE,0) \
             X(F_PID_CALIBRATION_SLOT_1,PidIdentityBytes{}) \
             X(F_E1_COOLER_SPEED,0)
-        RF_FACTORY_RECORD(Hotend1,RF_FACTORY_Hotend1)
-#undef RF_FACTORY_Hotend1
+        EEPROM_FACTORY_RECORD(Hotend1,EEPROM_FACTORY_Hotend1)
+#undef EEPROM_FACTORY_Hotend1
 #endif
-#define RF_FACTORY_BedPid(X) \
+#define EEPROM_FACTORY_BedPid(X) \
             X(F_BED_PID_PGAIN,HEATED_BED_PID_PGAIN) \
             X(F_BED_PID_IGAIN,HEATED_BED_PID_IGAIN) \
             X(F_BED_PID_DGAIN,HEATED_BED_PID_DGAIN) \
@@ -188,49 +188,49 @@ public:
             X(F_BED_PID_MAX,HEATED_BED_PID_MAX) \
             X(F_RF_HEATED_BED_SENSOR_TYPE,HEATED_BED_SENSOR_TYPE) \
             X(F_PID_CALIBRATION_SLOT_2,PidIdentityBytes{})
-        RF_FACTORY_RECORD(BedPid,RF_FACTORY_BedPid)
-#undef RF_FACTORY_BedPid
+        EEPROM_FACTORY_RECORD(BedPid,EEPROM_FACTORY_BedPid)
+#undef EEPROM_FACTORY_BedPid
         case BedSafety:
             // UI may offer 120 C for explicit commissioning; no permission
             // to heat is stored on first install or automatic repair.
             w.u8(Field::F_NEW_BED_EMERGENCY_C,0);break;
-#define RF_FACTORY_Preheat(X) \
+#define EEPROM_FACTORY_Preheat(X) \
             X(F_RF_PREHEAT_A_BED,PREHEAT_A_BED_C) \
             X(F_RF_PREHEAT_A_HOTEND,PREHEAT_A_HOTEND_C) \
             X(F_RF_PREHEAT_B_BED,PREHEAT_B_BED_C) \
             X(F_RF_PREHEAT_B_HOTEND,PREHEAT_B_HOTEND_C)
-        RF_FACTORY_RECORD(Preheat,RF_FACTORY_Preheat)
-#undef RF_FACTORY_Preheat
-#define RF_FACTORY_ZOffset(X) \
+        EEPROM_FACTORY_RECORD(Preheat,EEPROM_FACTORY_Preheat)
+#undef EEPROM_FACTORY_Preheat
+#define EEPROM_FACTORY_ZOffset(X) \
             X(F_RF_Z_OFFSET,0)
-        RF_FACTORY_RECORD(ZOffset,RF_FACTORY_ZOffset)
-#undef RF_FACTORY_ZOffset
-#define RF_FACTORY_SenseOffset(X) \
+        EEPROM_FACTORY_RECORD(ZOffset,EEPROM_FACTORY_ZOffset)
+#undef EEPROM_FACTORY_ZOffset
+#define EEPROM_FACTORY_SenseOffset(X) \
             X(F_RF_MOD_SENSEOFFSET_OFFSET_MAX,SENSIBLE_PRESSURE_MAX_OFFSET) \
             X(F_RF_MOD_SENSEOFFSET_DIGITS,0) \
             X(F_RF_MOD_SENSEOFFSET_AUTOSTART,0) \
             X(F_RF_ZERO_DIGIT_STATE,1) \
             X(F_RF_DIGIT_CMP_STATE,1)
-        RF_FACTORY_RECORD(SenseOffset,RF_FACTORY_SenseOffset)
-#undef RF_FACTORY_SenseOffset
-#define RF_FACTORY_Pressure(X) \
+        EEPROM_FACTORY_RECORD(SenseOffset,EEPROM_FACTORY_SenseOffset)
+#undef EEPROM_FACTORY_SenseOffset
+#define EEPROM_FACTORY_Pressure(X) \
             X(F_RF_EMERGENCYPAUSEDIGITSMIN,uint32_t(EMERGENCY_PAUSE_DIGITS_MIN)) \
             X(F_RF_EMERGENCYPAUSEDIGITSMAX,EMERGENCY_PAUSE_DIGITS_MAX) \
             X(F_RF_EMERGENCYZSTOPDIGITSMIN,uint16_t(EMERGENCY_STOP_DIGITS_MIN)) \
             X(F_RF_EMERGENCYZSTOPDIGITSMAX,EMERGENCY_STOP_DIGITS_MAX)
-        RF_FACTORY_RECORD(Pressure,RF_FACTORY_Pressure)
-#undef RF_FACTORY_Pressure
+        EEPROM_FACTORY_RECORD(Pressure,EEPROM_FACTORY_Pressure)
+#undef EEPROM_FACTORY_Pressure
         case Scan:
             w.u8(Field::F_RF_MOD_ZOS_SCAN_POINT_X,scanIndex_);
             w.u8(Field::F_RF_MOD_ZOS_SCAN_POINT_Y,scanIndex_);
             w.f32(Field::F_ZSCAN_START_MM,scanLift_);break;
-#define RF_FACTORY_Wobble(X) \
+#define EEPROM_FACTORY_Wobble(X) \
             X(F_RF_MOD_WOBBLE_FIX_PHASEXY,0) \
             X(F_RF_MOD_WOBBLE_FIX_AMPX,0) \
             X(F_RF_MOD_WOBBLE_FIX_AMPY1,0) \
             X(F_RF_MOD_WOBBLE_FIX_AMPY2,0)
-        RF_FACTORY_RECORD(Wobble,RF_FACTORY_Wobble)
-#undef RF_FACTORY_Wobble
+        EEPROM_FACTORY_RECORD(Wobble,EEPROM_FACTORY_Wobble)
+#undef EEPROM_FACTORY_Wobble
         case Panel:
             w.panel(DEFAULT_Z_SCALE_MODE);break;
         case Lighting: {
@@ -244,25 +244,25 @@ public:
 #endif
             break;
         }
-#define RF_FACTORY_PartFan(X) \
+#define EEPROM_FACTORY_PartFan(X) \
             X(F_RF_PART_FAN_SPEED,PART_FAN_DEFAULT_PWM_SPEED_DIVISOR) \
             X(F_RF_PART_FAN_PWM_MIN,PART_FAN_PWM_MIN) \
             X(F_RF_PART_FAN_PWM_MAX,PART_FAN_PWM_MAX)
-        RF_FACTORY_RECORD(PartFan,RF_FACTORY_PartFan)
-#undef RF_FACTORY_PartFan
-#define RF_FACTORY_System(X) \
+        EEPROM_FACTORY_RECORD(PartFan,EEPROM_FACTORY_PartFan)
+#undef EEPROM_FACTORY_PartFan
+#define EEPROM_FACTORY_System(X) \
             X(F_MAX_INACTIVE_TIME,uint32_t(MAX_INACTIVE_TIME)*1000) \
             X(F_STEPPER_INACTIVE_TIME,uint32_t(STEPPER_INACTIVE_TIME)*1000)
-        RF_FACTORY_RECORD(System,RF_FACTORY_System)
-#undef RF_FACTORY_System
+        EEPROM_FACTORY_RECORD(System,EEPROM_FACTORY_System)
+#undef EEPROM_FACTORY_System
         default:return false;
         }
         return w.complete();
     }
 };
-#undef RF_FACTORY_RECORD
-#undef RF_FACTORY_OFFSET
-#undef RF_FACTORY_VALUE
-#undef RF_FACTORY_MEMBER
-#undef RF_FACTORY_FLASH
+#undef EEPROM_FACTORY_RECORD
+#undef EEPROM_FACTORY_OFFSET
+#undef EEPROM_FACTORY_VALUE
+#undef EEPROM_FACTORY_MEMBER
+#undef EEPROM_FACTORY_FLASH
 }

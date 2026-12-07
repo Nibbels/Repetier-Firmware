@@ -33,12 +33,12 @@ inline HostAccess hostAccess(int32_t pos,uint8_t wire) {
         PROGMEM
 #endif
         = {
-#define RF_ZONE_FIELD_END ,
-#define RF_ZONE_FIELD(type,start,label,digits,writable) \
+#define EEPROM_HOST_FIELD_END ,
+#define EEPROM_HOST_FIELD(type,start,label,digits,writable) \
         uint16_t(hostFieldKey(start,type) | ((writable)?0x1000:0))
 #include "EepromZoneHostFields.h"
-#undef RF_ZONE_FIELD
-#undef RF_ZONE_FIELD_END
+#undef EEPROM_HOST_FIELD
+#undef EEPROM_HOST_FIELD_END
     };
     const uint16_t key=hostFieldKey(uint16_t(pos),wire);
     for(const auto& field:fields) {
