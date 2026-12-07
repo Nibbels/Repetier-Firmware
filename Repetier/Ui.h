@@ -26,19 +26,14 @@
 
 // ----------------------------------------------------------------------------
 //                          Action codes
-// 1-999     : Autorepeat
-// 1000-1999 : Execute
-// 2000-2999 : Write code
-// 4000-4999 : Show menu
-// Add UI_ACTION_TOPMENU to show a menu as top menu
+// 1-999     : Repeatable key actions
+// 1000-2999 : Non-repeatable key/menu actions
 // ----------------------------------------------------------------------------
-
-// Vorsicht: Hier beim Topmenü wird extra das Bit abgefragt: Kein anderer Befehl sollte 2^13 drin haben, sonst siehe Panel-Aktionsdispatch :: UI_ACTION_TOPMENU -> Rückfall ins Hauptmenü.
-constexpr int UI_ACTION_TOPMENU = 8192;
 
 constexpr int UI_ACTION_NEXT = 1;
 constexpr int UI_ACTION_PREVIOUS = 2;
 
+// Non-command marker for display-only pages and neutralized maintenance chords.
 constexpr int UI_ACTION_DUMMY = 10000;
 constexpr int UI_ACTION_BACK = 1000;
 constexpr int UI_ACTION_OK = 1001;
