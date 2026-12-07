@@ -133,7 +133,7 @@ Status: `OPEN` = frei; `WAITING` = frei, aber Abhängigkeit prüfen/abwarten; `I
 
 ## CU-014 – TemperatureController: fehleranfällige Positionsinitialisierung
 
-- [ ] **OPEN** | Worker: — | Branch: — | Übernommen (UTC): — | Basis: — | PR/Commit: — | Prüfung/Blocker: —
+- [ ] **IN_PROGRESS** | Worker: CU014-20261207-1057-init | Branch: `cleanup/CU-014-controller-initialization` | Übernommen (UTC): 2026-12-07 10:57 | Basis: `99df42f539f63adf73e7a60930caaaa2ba5168d2` | PR/Commit: — | Prüfung/Blocker: #160 Extruder.cpp/.h-Deltas nur GPIO-/Stepperpfad, nicht TemperatureController-Initialisierung. Keine Regler-, Layout-, EEPROM- oder FastIO-Änderung.
 - **Priorität:** hoch; klein bis mittel.
 - **Fund:** Extruder.cpp initialisiert E0, E1 und das Heizbett mit drei langen positionsabhängigen TemperatureController-Aggregaten; zahlreiche anonyme Nullen, zuletzt jeweils ein historischer Kommentar `0 //uint8_t paused`. Extruder.h enthält inzwischen zusätzliche veränderliche Kalibrierungsfelder `tunedSensorType` und `tunedPowerLimit`; die alte Darstellung erklärt nicht zuverlässig, welcher Wert welches Feld initialisiert.
 - **Auftrag:** eine nachvollziehbare gemeinsame statische Initialisierung der Heizkreisobjekte über einen geeigneten C++11-Konstruktor/fachlichen Initialisierungshelfer oder eine einfachere gleichwertige Darstellung. Unveränderliche Board-/Hotendprofilwerte explizit benennen, gemeinsame Nullinitialisierung und aktuelle Invarianten eindeutig machen. Keine dynamische Initialisierung, zusätzliche RAM-Kopie, vtable, Setter-Seiteneffekte oder neue Setup-Reihenfolge. Keine Veränderung der Controller-Layout-/PID-/Safety-/EEPROM-Policy, auch kein Entfernen lebender Felder.
