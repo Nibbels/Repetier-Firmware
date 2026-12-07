@@ -67,8 +67,11 @@ bool EEPROM::serviceMeshIO() {
     return true;
 }
 
-// Actual synchronous EEPROM owner, with the register model above.
-#include "external-eeprom-firmware.inc"
+// Actual synchronous owner is linked from a separate translation unit,
+// as in production. Expose only its otherwise-private deadline for replay.
+namespace ExternalEeprom {
+bool replayWaitBounded(TwiTransfer&, uint32_t, Service);
+}
 
 static void blockTransfers() {
     TwiTransfer block, small;
@@ -118,16 +121,16 @@ static void blockTransfers() {
     testClock = UINT32_MAX - 2;
     clockRuns = true;
     assert(block.writeBuffer(0x50, bytes, sizeof(bytes), testClock));
-    assert(!ExternalEeprom::waitBounded(block, testClock, ExternalEeprom::Service::Mesh));
+    assert(!ExternalEeprom::replayWaitBounded(block, testClock, ExternalEeprom::Service::Mesh));
     assert(serviceVisits >= 2 && !block.busy() && TWCR == _BV(TWEN));
     serviceVisits = 0;
     assert(block.readBuffer(0x50, received, 64, testClock));
     abortWait = true;
-    assert(!ExternalEeprom::waitBounded(block, testClock, ExternalEeprom::Service::Mesh));
+    assert(!ExternalEeprom::replayWaitBounded(block, testClock, ExternalEeprom::Service::Mesh));
     assert(serviceVisits == 1 && !block.busy() && TWCR == _BV(TWEN));
     serviceVisits = 0;
     assert(block.readBuffer(0x50, received, 64, testClock));
-    assert(!ExternalEeprom::waitBounded(block, testClock, ExternalEeprom::Service::None));
+    assert(!ExternalEeprom::replayWaitBounded(block, testClock, ExternalEeprom::Service::None));
     assert(!serviceVisits && !block.busy() && TWCR == _BV(TWEN));
     abortWait = clockRuns = false;
     // A following short, owned asynchronous operation is still independent.

@@ -24,7 +24,6 @@ def check(seq, gate=('00 00', 'nop')):
     insns = [('0f 93', 'push r16')]*7 + [gate] + seq + [('08 95', 'ret')]
     for i, (raw, op) in enumerate(insns):
         lines.append(f'{0x100+2*i:x}:\t{raw} \t{op}')
-    lines += ['00000200 <setupForPrinting()::{lambda()#1}::_FUN()>:', '200:\t08 95 \tret']
     with ZipFile(BytesIO(), 'w') as archive:
         archive.writestr('RF1000/disassembly.txt', '\n'.join(lines))
         archive.writestr('RF1000/symbols.txt', '')

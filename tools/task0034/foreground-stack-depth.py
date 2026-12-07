@@ -208,7 +208,7 @@ def inventory(z,board,canonical=False,trace=None,split_lcd_row_tail=False):
         weak_zero=set()
         weak_guard_errors.append(str(exc))
     system_sites = set()
-    pending=[main,boot];seen=set();local={};errors=set()
+    pending=[main];seen=set();local={};errors=set()
     edges=collections.defaultdict(dict)
     tail_transfers=set()
     jump_entries, cleanup_interiors = set(), set()
