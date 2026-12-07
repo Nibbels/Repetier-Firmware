@@ -1,0 +1,47 @@
+name: CU-054 independent consumer and snapshot audit
+on:
+  push:
+    branches: [cleanup/CU-054-hotend-parameter-api]
+permissions:
+  contents: read
+concurrency:
+  group: cu054-audit
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Pinned whole-tree inventory and differential snapshot oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          base=78433000a7e3e94aeebbded91926bfc659c1e69c
+          if ! git cat-file -e "$base^{commit}" 2>/dev/null; then git fetch --no-tags --depth=1 origin "$base"; fi
+          out="$RUNNER_TEMP/cu054-evidence"
+          mkdir -p "$out"
+          printf '%s\n' "$GITHUB_SHA" "$base" > "$out/commits.txt"
+          git grep -n -E 'setHotendTemperatureWithParameters|waitForHotendWithParameters' "$base" -- > "$out/consumers.txt"
+          cat "$out/consumers.txt"
+          printf 'Production definitions/declarations/calls:\n'
+          git grep -n -E 'setHotendTemperatureWithParameters|waitForHotendWithParameters' "$base" -- Repetier
+          printf 'Other source/build/tool references:\n'
+          git grep -n -E 'setHotendTemperatureWithParameters|waitForHotendWithParameters' "$base" -- tests tools .github CMakeLists.txt || true
+          if ! git grep -q -E 'setHotendTemperatureWithParameters|waitForHotendWithParameters' HEAD -- Repetier; then
+            # Same independent oracle for baseline and candidate, including
+            # overwritten command fields during a reentrant motion wait.
+            python3 tests/hotend-tool-selection.py | tee "$out/candidate.txt"
+            git worktree add --detach "$RUNNER_TEMP/cu054-baseline" "$base"
+            cp tests/hotend-tool-selection.py "$RUNNER_TEMP/cu054-baseline/tests/hotend-tool-selection.py"
+            python3 "$RUNNER_TEMP/cu054-baseline/tests/hotend-tool-selection.py" | tee "$out/baseline.txt"
+            diff -u "$out/baseline.txt" "$out/candidate.txt"
+            git diff --stat "$base" HEAD
+          fi
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: cu054-evidence
+          path: ${{ runner.temp }}/cu054-evidence
+          retention-days: 7
