@@ -151,7 +151,7 @@ Status: `OPEN` = frei; `WAITING` = frei, aber Abhängigkeit prüfen/abwarten; `I
 
 ## CU-016 – IdleStatus: verzögerte Statusmeldung und Inaktivität klar trennen
 
-- [ ] **OPEN** | Worker: — | Branch: — | Übernommen (UTC): — | Basis: — | PR/Commit: — | Prüfung/Blocker: —
+- [ ] **IN_PROGRESS** | Worker: CU016-20261207-idlestatus | Branch: `cleanup/CU-016-idle-status` | Übernommen (UTC): 2026-12-07 10:55 | Basis: `d8e9644c7bf4ea2e63e5216e8cdc02066a910689` | PR/Commit: — | Prüfung/Blocker: #160/#176 RF.cpp-Deltas betreffen ausschließlich andere Funktionen; keine Änderung von MachineInactivity oder Stop-/Pause-Logik. 500-ms-Kapselung und Verbraucher-/Zeitbeweis, bestehende Deferred-Kopplung unverändert.
 - **Priorität:** mittel; klein.
 - **Fund:** IdleStatus.h/.cpp besitzt `poll(now,idleDelay)`; der untersuchte produktive RF.cpp-Aufruf übergibt immer das Konfigurationsmakro MINIMAL_IDLE_TIME (500 ms). `handleStartStandby` kehrt bei Transition::Deferred bereits vor der nachfolgenden MachineInactivity-Prüfung zurück. Mehrere UI-/Wartepfade planen bewusst einen in der Zukunft liegenden Statusstart.
 - **Auftrag:** vollständige Schedule/Cancel-/Poll- und Inaktivitäts-Verbraucherprüfung, tatsächliche Statusverzögerung als fachliche Konstante beim richtigen Eigentümer kapseln und unnötige Parametrisierung/Makro entfernen, falls kein produktiver variabler Bedarf. Prüfen und dokumentieren, warum eine bloß verzögerte Anzeige auch die Inaktivitätsprüfung unterdrückt. Bestehende Abschalt-/Pause-/Motor-/Heater-Regeln zunächst exakt erhalten; eine Verhaltensänderung dieses Zusammenhangs erfordert eine begründete separate Owner-Entscheidung, nicht stillschweigend in einem Cleanup. Falls Kapselung ohne Verhaltenstrennung bereits sinnvoll ist, nur diese umsetzen.
