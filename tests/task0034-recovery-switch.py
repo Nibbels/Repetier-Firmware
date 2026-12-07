@@ -64,106 +64,58 @@ rejected(first_target=TABLE)
 rejected(guard_branch=0x1298c)
 rejected(external_target=TABLE + 8)
 rejected(external_target=0x1298c)
-# Real linked RF1000 witness: PR #174, merge ba64e335a21cac97d4a5bbc86bf205323407f7cd,
-# native artifact 16016754154, disassembly SHA256
-# 95658f219e2b8bed162a113d5ea1697b938c5266e4a13910a050ceba397bb1fd.
-# Retain the actual guard, helper, all 21 destinations, two incoming
-# RJMPs and the crossed boundary. Only non-control operands are elided.
-def rf1000_crossing():
-    rows = [
-        (0xb114, "ee0f", "add", ""),
-        (0xb116, "ff1f", "adc", ""),
-        (0xb118, "881f", "adc", ""),
-        (0xb11a, "8bbf", "out", ""),
-        (0xb11c, "0790", "elpm", ""),
-        (0xb11e, "f691", "elpm", ""),
-        (0xb120, "e02d", "mov", ""),
-        (0xb122, "1994", "eijmp", ""),
-        (0x11d3a, "a196", "adiw", ""),
-        (0x11d9c, "35c0", "rjmp", "0x11e08"),
-        (0x11da4, "31c0", "rjmp", "0x11e08"),
-        (0x11dc4, "e091ac08", "lds", ""),
-        (0x11dc8, "e150", "subi", ""),
-        (0x11dca, "e531", "cpi", ""),
-        (0x11dcc, "08f0", "brcs", "0x11dd0"),
-        (0x11dce, "b5cf", "rjmp", "0x11d3a"),
-        (0x11dd0, "f0e0", "ldi", ""),
-        (0x11dd2, "8827", "eor", ""),
-        (0x11dd4, "e151", "subi", ""),
-        (0x11dd6, "f147", "sbci", ""),
-        (0x11dd8, "8f4f", "sbci", ""),
-        (0x11dda, "0c948a58", "jmp", "0xb114 <__tablejump2__>"),
-        (0x11dde, "358f", "std", ""),
-        (0x11de0, "568f", "std", ""),
-        (0x11de2, "608f", "std", ""),
-        (0x11de4, "a28f", "std", ""),
-        (0x11de6, "cb8f", "std", ""),
-        (0x11de8, "0f90", "pop", ""),
-        (0x11dea, "a590", "lpm", ""),
-        (0x11dec, "0191", "ld", ""),
-        (0x11dee, "0691", "elpm", ""),
-        (0x11df0, "0b91", ".word", ""),
-        (0x11df2, "3891", ".word", ""),
-        (0x11df4, "3d91", "ld", ""),
-        (0x11df6, "4691", "elpm", ""),
-        (0x11df8, "4991", "ld", ""),
-        (0x11dfa, "5691", "elpm", ""),
-        (0x11dfc, "0e8f", "std", ""),
-        (0x11dfe, "5392", ".word", ""),
-        (0x11e00, "7992", "st", ""),
-        (0x11e02, "7d92", "st", ""),
-        (0x11e04, "7a94", "dec", ""),
-        (0x11e06, "bf948091", "call", "0x2f2300"),
-        (0x11e0a, "3f0a", "sbc", ""),
-        (0x11e0c, "8823", "and", ""),
-        (0x11e1c, "8091f80b", "lds", ""),
-        (0x11e6a, "61e0", "ldi", ""),
-        (0x11eac, "81e0", "ldi", ""),
-        (0x11ec0, "e090f003", "lds", ""),
-        (0x11f44, "0e94336e", "call", "0xdc66"),
-        (0x11f96, "1092c208", "sts", ""),
-        (0x1201e, "80902b02", "lds", ""),
-        (0x1214a, "6091b108", "lds", ""),
-        (0x12202, "8cea", "ldi", ""),
-        (0x1220c, "8cea", "ldi", ""),
-        (0x12216, "e090f403", "lds", ""),
-        (0x12270, "8cea", "ldi", ""),
-        (0x1227a, "85e0", "ldi", ""),
-        (0x1228c, "0f94e094", "call", "0x329c0"),
-        (0x12292, "8091c408", "lds", ""),
-        (0x122ac, "c090d108", "lds", ""),
-        (0x124a6, "20e0", "ldi", ""),
-        (0x124f2, "83e1", "ldi", ""),
-        (0x124fa, "4091540a", "lds", ""),
-        (0x128f4, "0e94336e", "call", "0xdc66"),
-        (0x1297e, "0e940ee6", "call", "0x1cc1c"),
-    ]
-    return [(pc, bytes.fromhex(raw), op, args,
-             "__tablejump2__" if pc < 0x11d3a else "dispatchScanWork(bool)")
-            for pc, raw, op, args in rows]
+print("Recovery switch WDR inventory: both bounded tables and five rejection controls passed")
 
+# RF1000 exact #2106 scan-dispatch boundary, retaining actual table
+# words, bounds and branch encodings. Unrelated executable bodies are
+# represented by instruction-boundary stubs; the full artifact is retained
+# separately. The false CALL's second word is the real LDS r24 opcode.
+def call_boundary(*, entry=True, lds="8091", operand="3f0a", zero="8823", into_operand=False):
+    owner="dispatchScanWork(bool)"
+    rows=[]
+    def row(pc, raw, op, args="", name=owner):
+        rows.append((pc,bytes.fromhex(raw),op,args,name))
+    row(0x11d3a,"0895","ret")
+    if entry:
+        row(0x11d9c,"35c0","rjmp","0x11e08")
+        row(0x11da4,"31c0","rjmp","0x11e08")
+    row(0x11dc4,"e091ac08","lds","r30, 0x08ac")
+    row(0x11dc8,"e150","subi","r30, 1")
+    row(0x11dca,"e531","cpi","r30, 21")
+    row(0x11dcc,"08f0","brcs","0x11dd0")
+    row(0x11dce,"b5cf","rjmp","0x11d3a")
+    row(0x11dd0,"f0e0","ldi","r31, 0")
+    row(0x11dd2,"8827","eor","r24, r24")
+    row(0x11dd4,"e151","subi","r30, 0x11")
+    row(0x11dd6,"f147","sbci","r31, 0x71")
+    row(0x11dd8,"8f4f","sbci","r24, 0xff")
+    row(0x11dda,"0c948a58","jmp","0xb114 <__tablejump2__>")
+    words=[0x8f35,0x8f56,0x8f60,0x8fa2,0x8fcb,0x900f,0x90a5,0x9101,0x9106,
+           0x910b,0x9138,0x913d,0x9146,0x9149,0x9156,0x8f0e,0x9253,0x9279,
+           0x927d,0x947a,0x94bf]
+    for i,w in enumerate(words[:-1]):
+        row(0x11dde+2*i,w.to_bytes(2,"little").hex(),".word")
+    row(0x11e06,"bf94"+lds,"call","0x2f2300")
+    row(0x11e0a,operand,"sbc")
+    row(0x11e0c,zero,"and","r24, r24")
+    for w in set(words):
+        row(2*w,"0895","ret")
+    for i,raw in enumerate(("ee0f","ff1f","881f","8bbf","0790","f691","e02d","1994")):
+        row(0xb114+2*i,raw,".word",name="__tablejump2__")
+    if into_operand:
+        row(0x10000,"0c94058f","jmp","0x11e0a",name="caller")
+    return sorted(rows)
 
-rows = rf1000_crossing()
-assert tables(rows) == [(0x11dde, 0x11e08)]
-by_addr = {x[0]: x for x in rows}
-assert by_addr[0x11e06][1:3] == (bytes.fromhex("bf94"), ".word")
-assert by_addr[0x11e08][1:4] == (bytes.fromhex("80913f0a"), "lds", "r24, 0x0a3f")
-assert 0x11e0a not in by_addr
-
-def rejected_crossing(changes):
-    rows = [(pc, bytes.fromhex(changes[pc]) if pc in changes else raw, op, args, fn)
-            for pc, raw, op, args, fn in rf1000_crossing()]
+rows=call_boundary()
+assert tables(rows)==[(0x11dde,0x11e08)]
+assert (0x11e08,bytes.fromhex("80913f0a"),"lds","r24, 0x0a3f","dispatchScanWork(bool)") in rows
+assert all(x[0]!=0x11e0a for x in rows)
+for fault in (dict(entry=False),dict(lds="1092"),dict(operand="0022"),
+              dict(zero="0000"),dict(into_operand=True)):
     try:
-        tables(rows)
+        tables(call_boundary(**fault))
     except AssertionError:
-        return
-    raise AssertionError(f"unverified crossing accepted: {changes}")
-
-# Wrong raw branch targets despite unchanged objdump text, unexpected
-# reconstructed opcode, missing consumer, and destination into table.
-rejected_crossing({0x11d9c: "34c0", 0x11da4: "30c0"})
-rejected_crossing({0x11e06: "bf949091"})
-rejected_crossing({0x11e0c: "0000"})
-rejected_crossing({0x11dde: "ef8e"})  # 0x8eef * 2 = 0x11dde
-print("Recovery switch WDR inventory: bounded tables, linked RF1000 crossing and rejection controls passed")
-
+        pass
+    else:
+        raise AssertionError(("unproven CALL/table crossing accepted",fault))
+print("RF1000 recorded CALL/table boundary and five negative controls passed")

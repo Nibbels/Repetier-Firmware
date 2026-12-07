@@ -73,7 +73,10 @@ void GCode::printCommand() {
         if (mask & 1) {
             Com::print(' ');
             Com::print(extensionLetter(index));
-            Com::printFloat(extension[index], 3);
+            if (index == GCodeFields::IIndex)
+                Com::printFloat(i_, 3);
+            else
+                Com::printF(PSTR("[ignored]"));
         }
     }
     if (hasString()) {
