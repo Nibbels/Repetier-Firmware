@@ -116,13 +116,13 @@ void Extruder::initExtruder() {
 
 
 #if defined(EXT0_STEP_PIN) && EXT0_STEP_PIN > -1
-    SET_OUTPUT(EXT0_DIR_PIN);
-    SET_OUTPUT(EXT0_STEP_PIN);
+    Gpio::Pin<EXT0_DIR_PIN>::setOutput();
+    Gpio::Pin<EXT0_STEP_PIN>::setOutput();
 #endif // defined(EXT0_STEP_PIN) && EXT0_STEP_PIN>-1
 
 #if defined(EXT1_STEP_PIN) && EXT1_STEP_PIN > -1 && NUM_EXTRUDER > 1
-    SET_OUTPUT(EXT1_DIR_PIN);
-    SET_OUTPUT(EXT1_STEP_PIN);
+    Gpio::Pin<EXT1_DIR_PIN>::setOutput();
+    Gpio::Pin<EXT1_STEP_PIN>::setOutput();
 #endif // defined(EXT1_STEP_PIN) && EXT1_STEP_PIN>-1 && NUM_EXTRUDER>1
 
     for (i = 0; i < NUM_EXTRUDER; ++i) {
@@ -250,7 +250,7 @@ void Extruder::setTemperatureForAllExtruders(float temperatureInCelsius) {
 }
 
 void Extruder::setHeatedBedTemperature(float temperatureInCelsius) {
-    const float limit = RMath::min(float(HEATED_BED_MAX_TEMP), float(heatedBedController.maximumTargetC()));
+    const float limit = heatedBedController.maximumTargetC();
     if (temperatureInCelsius > limit) {
         // A commissioned ceiling can leave no active target in the permitted
         // range. Do not silently downgrade an active request to passive.

@@ -75,8 +75,6 @@ struct InterruptProtectedBlock {
     InterruptProtectedBlock(){irq=false;}
     ~InterruptProtectedBlock(){irq=was;}
 };
-#define WRITE(pin,level) do {assert(!irq);pins[pin]=level;} while(0)
-#define READ(pin) (pins[pin])
 static volatile uint8_t requestedDuty[NUM_EXTRUDER+3];
 static constexpr uint8_t heaterPwmMask=0xfe;
 static uint8_t pwm_pos_set[NUM_EXTRUDER+3];
@@ -102,7 +100,15 @@ struct HAL {
 uint32_t HAL::simulatedMs=0;
 static bool watchdogActive=true;
 static bool watchdogPinOutput=true;
-#define SET_INPUT(pin) do {assert(pin==WATCHDOG_PIN);watchdogPinOutput=false;} while(0)
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { assert(!irq); pins[Number]=value; }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static bool read() { return pins[Number]; }
+    static void setInput() { assert(Number==WATCHDOG_PIN); watchdogPinOutput=false; }
+};
+}
 static unsigned watchdogFeeds;
 static uint8_t TIMSK5,TCCR5A,TCCR5B,TCCR5C;
 static uint16_t TCNT5,OCR5A;

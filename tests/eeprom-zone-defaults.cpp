@@ -794,7 +794,7 @@ int main(){
                         Field::F_RF_PREHEAT_A_HOTEND,Field::F_RF_PREHEAT_B_HOTEND}) {
         const bool bed=field==Field::F_RF_PREHEAT_A_BED || field==Field::F_RF_PREHEAT_B_BED;
         const int32_t minimum=bed?UI_SET_MIN_HEATED_BED_TEMP:UI_SET_MIN_EXTRUDER_TEMP;
-        const int32_t maximum=bed?(UI_SET_MAX_HEATED_BED_TEMP<140?UI_SET_MAX_HEATED_BED_TEMP:140)
+        const int32_t maximum=bed?140
             :UI_SET_MAX_EXTRUDER_TEMP;
         uint8_t data[MaxPayload];
         const uint8_t n=length(Preheat);

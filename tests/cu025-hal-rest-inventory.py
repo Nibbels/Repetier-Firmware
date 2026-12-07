@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """CU-025 tracked-tree inventory; canonical host auto-discovery, no firmware execution.
 
-In baseline mode, the expected source references are definitions only. In
-candidate mode, they must be absent. Any unexpected production reference is a
+Production references must be absent; the archived baseline inventory
+established that the only production references were definitions. Any unexpected production reference is a
 real review blocker, not proof that the consumer is dead. All test/tool/docs
 hits are reported for classification; no history is changed by this scan.
 """
@@ -22,19 +22,6 @@ SOURCE_NAMES = re.compile(r"\b(?:HAL\.cpp|HAL\.h|Configuration\.h|ui-workflows\.
 PIN_WORDS = re.compile(r"sha256|sha1|blob|digest|fingerprint|source.pin|source.hash|source.sha", re.I)
 FILES = ("Repetier/HAL.h", "Repetier/HAL.cpp", "Repetier/Configuration.h",
          "tests/ui-workflows.py")
-
-# Exact expected occurrences, including the old closing comments.
-BASELINE = Counter({
-    ("Repetier/HAL.h", "static inline unsigned long timeInMicroseconds() {"): 1,
-    ("Repetier/HAL.h", "} // timeInMicroseconds"): 1,
-    ("Repetier/HAL.h", "static inline void serialFlush() {"): 1,
-    ("Repetier/HAL.h", "} // serialFlush"): 1,
-    ("Repetier/HAL.h", "static int getFreeRam();"): 1,
-    ("Repetier/HAL.cpp", "int HAL::getFreeRam() {"): 1,
-    ("Repetier/HAL.cpp", "} // getFreeRam"): 1,
-    ("Repetier/Configuration.h",
-     "#define PERIODICAL_ACTIONS_CALL_INTERVAL    10                                                  // [ms]"): 1,
-})
 
 
 def git(*args):
@@ -119,15 +106,9 @@ def main():
         print("MAINTAINED REVIEW", f"{path}:{i}", line[:500])
     assert groups["production"] >= 170, "Production tree scan incomplete"
     assert groups["tests/tools/CI"] >= 350, "Maintained test/tool scan incomplete"
-    if actual == BASELINE:
-        print("CU025 BASELINE: 8 exact production definition/comment lines, no additional production token")
-    elif not actual:
-        assert not any(path == "tests/ui-workflows.py" for path, _, _ in fixture_hits), "Obsolete UI extraction remains"
-        print("CU025 CANDIDATE: zero production tokens and no obsolete UI extraction")
-    else:
-        print("UNEXPECTED PRODUCTION LINES", actual - BASELINE)
-        print("MISSING BASELINE LINES", BASELINE - actual)
-        raise AssertionError("Unexpected/partial production domain; review before deletion")
+    assert not actual, ("Retired production tokens", actual)
+    assert not any(path == "tests/ui-workflows.py" for path, _, _ in fixture_hits), "Obsolete UI extraction remains"
+    print("CU025 CANDIDATE: zero production tokens and no obsolete UI extraction")
     # The inventory is intentionally not an automatic assertion that every
     # maintained-tool hit is dead, or that linked images are byte-identical.
     print("CU025 tracked-tree token and source-pin inventory complete; classify reported tool/evidence hits")

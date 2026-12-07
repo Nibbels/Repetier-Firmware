@@ -17,7 +17,7 @@ using P=PreheatProfiles;
 int main(){
     static_assert(sizeof(P)==6,"compact storage must not rely on alignment");
     constexpr int min=UI_SET_MIN_HEATED_BED_TEMP;
-    constexpr int max=UI_SET_MAX_HEATED_BED_TEMP<140?UI_SET_MAX_HEATED_BED_TEMP:140;
+    constexpr int max=140; // independent persisted/physical target oracle
     unsigned long cases=0;
     for(int p=0;p<2;++p){
         const auto profile=P::Profile(p);
@@ -42,22 +42,17 @@ int main(){
             assert(v.bed==factory&&v.hotend==expected);
             ++cases;
         }
-        // Include starts above the persisted-load cap, reachable by menu
-        // adjustments when the live limit permits them. Preserve them on a
-        // subsequent reduction or disable of that live limit.
-        constexpr int uiMax=UI_SET_MAX_HEATED_BED_TEMP;
-        for(int start=0;start<=uiMax;++start){
+        // Exhaust every reachable persisted/live start, all commissioned
+        // maxima and disabled state. Above 140 C cannot be supplied by the
+        // real controller; the signed loader still rejects such preferences.
+        for(int start=0;start<=max;++start){
             if(start&&start<min)continue;
             P seed;
-            const int loaded=start>max?max:start;
-            assert(!seed.readStored(profile,{int16_t(loaded),int16_t(hot)}));
-            heatedBedController.maximum=uiMax;
-            for(int i=loaded;i<start;++i)
-                assert(seed.adjust(profile,P::Heater::Bed,1));
+            assert(!seed.readStored(profile,{int16_t(start),int16_t(hot)}));
             assert(seed.get(profile).bed==start);
-            for(int cap=-1;cap<=uiMax+1;++cap){
+            for(int cap=-1;cap<=max;++cap){
                 heatedBedController.maximum=cap;
-                const int effective=cap>uiMax?uiMax:cap;
+                const int effective=cap;
                 for(int inc=-128;inc<=127;++inc){
                     P trial=seed;
                     int next=start;
@@ -81,7 +76,7 @@ int main(){
 '''
 with TemporaryDirectory() as d:
     p=Path(d)/"width.cpp"
-    p.write_text(defines+"\n"+src+owner[owner.index("namespace {"):]+checks)
+    p.write_text(defines+"\n"+src+owner[owner.index("bool PreheatProfiles::readStored("):]+checks)
     exe=Path(d)/"width"
     subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror","-I",str(fw),str(p),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

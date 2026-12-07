@@ -27,8 +27,6 @@
 #include <float.h>
 #include <string.h>
 
-#define CELSIUS_EXTRA_BITS 3
-
 // Report latched sensor/heater faults; regulation is in TemperatureControl.cpp.
 extern void reportTempsensorAndHeaterErrors();
 
@@ -288,15 +286,15 @@ public:
     // Select the tool before either edge of the sole timed physical E pulse.
     static INLINE void timedStep(volatile int16_t& pending, int16_t remaining) {
 #if NUM_EXTRUDER == 1
-        STEP_WITH_COUNT(EXT0_STEP_PIN, pending, remaining);
+        HAL::stepWithCount<EXT0_STEP_PIN>(pending, remaining);
 #else
         switch (Extruder::current->id) {
         case 0:
-            STEP_WITH_COUNT(EXT0_STEP_PIN, pending, remaining);
+            HAL::stepWithCount<EXT0_STEP_PIN>(pending, remaining);
             break;
 #ifdef EXT1_STEP_PIN
         case 1:
-            STEP_WITH_COUNT(EXT1_STEP_PIN, pending, remaining);
+            HAL::stepWithCount<EXT1_STEP_PIN>(pending, remaining);
             break;
 #endif
         default:
@@ -311,14 +309,14 @@ public:
 #if NUM_EXTRUDER == 1
         // ExtrusionOutput::direction_ is the sole direction cache.
         // On owner reset/alignment always publish the actual pin level.
-        WRITE(EXT0_DIR_PIN, dir ? !EXT0_INVERSE : EXT0_INVERSE);
+        Gpio::Pin<EXT0_DIR_PIN>::write(dir ? !EXT0_INVERSE : EXT0_INVERSE);
 #else
         switch (Extruder::current->id) {
         case 0: {
             if (dir)
-                WRITE(EXT0_DIR_PIN, !EXT0_INVERSE);
+                Gpio::Pin<EXT0_DIR_PIN>::write(!EXT0_INVERSE);
             else
-                WRITE(EXT0_DIR_PIN, EXT0_INVERSE);
+                Gpio::Pin<EXT0_DIR_PIN>::write(EXT0_INVERSE);
 
             break;
         }
@@ -326,9 +324,9 @@ public:
 #if defined(EXT1_DIR_PIN) && NUM_EXTRUDER > 1
         case 1: {
             if (dir)
-                WRITE(EXT1_DIR_PIN, !EXT1_INVERSE);
+                Gpio::Pin<EXT1_DIR_PIN>::write(!EXT1_INVERSE);
             else
-                WRITE(EXT1_DIR_PIN, EXT1_INVERSE);
+                Gpio::Pin<EXT1_DIR_PIN>::write(EXT1_INVERSE);
             break;
         }
 #endif // defined(EXT1_DIR_PIN) && NUM_EXTRUDER>1
@@ -364,9 +362,6 @@ extern TemperatureController heatedBedController;
 // Read-only X35 diagnostic; never grants heater authorization.
 bool readOptionalSensorTemperature(float& celsius);
 #endif // X35_ADC_CHANNEL
-
-#define TEMP_INT_TO_FLOAT(temp) ((float)(temp) / (float)(1 << CELSIUS_EXTRA_BITS))
-#define TEMP_FLOAT_TO_INT(temp) ((int)((temp) * (1 << CELSIUS_EXTRA_BITS)))
 
 extern TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
 namespace ThermalEmergency {

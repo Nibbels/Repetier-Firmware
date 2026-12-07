@@ -22,6 +22,8 @@ BOARDS = ("RF1000", "RF2000", "RF2000v2", "RF2000-X44")
 TAGS = {"queueExecutor", "queueEnergyPlan", "correctionDeadline", "advanceLead"}
 # Exact reviewed source identity. Changes to these paths require reviewing
 # the operating-epoch induction, not merely regenerating linked costs.
+# GPIO template replacement preserves pin values, IRQ ownership and
+# fixed E pulse assembly; recompute exact linked costs.
 PINS = {
     # The Timer1 dispatch and idle CMP path are the reviewed S3.145 implementation.
     # Combined panel-jog and X24: bounded pre/post-CMP gates exist only
@@ -55,7 +57,9 @@ PINS = {
     # exactly the same inclusive limits. No service grant is changed.
     # Canonical pin identity: same GPIO operations and thermal grants.
     # The fresh linked analysis remains mandatory.
-    "HAL.cpp": "73dbced659ecaf2adad5a889ae3d05f64e6e9ef4",
+    # CU-025 removes only the unused RAM-gap diagnostic and its local weak
+    # declarations; no clock, IRQ, timer or service grant changes.
+    "HAL.cpp": "567920473290235fcf4aea2cbc92f12cb91b47a8",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
     # Retire numeric macros without changing timer or owner semantics;
@@ -63,11 +67,12 @@ PINS = {
     # HAL legacy retirement removes unused declarations/macros and replaces
     # the four flag8_t fields with the identical uint8_t type. No motion,
     # IRQ or timer semantics change; recompute all exact linked costs.
-    "HAL.h": "39d2ba282ef2a31b4234168aea2e34d3e54f56f3",
+    # CU-025 removes only the uncalled micros/flush/free-RAM wrappers.
+    "HAL.h": "6bba0131f641dcfe04ecd559ee5ea970c5a9888f",
     "RMathBounds.h": "5442331a651267ba8019ea8b8bdcc96f5b2f6885",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",
-    "StepExecutor.cpp": "441d1188f5cb6eb5808afeeed035830d5c1873de",
+    "StepExecutor.cpp": "d2dd1c6cae975f7d9a34a52d1660d198d8929f1d",
     "ExtrusionOutput.h": "5cba82402763782639e5650346aacc4126f6c80e",
     "CompareDeadline.h": "c4274bac4c853f3ac08bdb6ed691e1388e1f6ec5",
     "FirmwareMain.cpp": "4aefa0187f62d25069ed2a954da3446b06beb973",
@@ -79,8 +84,8 @@ PINS = {
     "Motion.h": "bfdac56d033a6b010e56c1cdf495659d8699645c",
     "ManualMotion.h": "6b92aca3bc257d81c05ab0cee40ec7b0621d6122",
     "MoveQueue.h": "5410b3becc652d323be38e1c417dcc178c48603e",
-    "ZMotion.cpp": "f11b9766ee30f51112cb84793621a2e569d376b5",
-    "ZMotion.h": "a7bcfc04318d31580331f9defcf7764eed7edcdc",
+    "ZMotion.cpp": "66f6b1643be1272f5a653f62624acc8f9008b921",
+    "ZMotion.h": "91f4c0de9b66f4ec79de14f6138c4014ca11b875",
     "PreparedQueuedProfile.h": "b558bce9d7d61f604720df7640426a052fcbbf1b",
     "ExtrusionCompensation.h": "ab03a4ae41cd60c7d7bf64b823209356bd22c484",
     # Pin the shared period dispatcher dependencies and physical clock.
