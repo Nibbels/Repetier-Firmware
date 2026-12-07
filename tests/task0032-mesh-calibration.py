@@ -89,15 +89,22 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     source += micro.replace('UIDisplay::changeMicrostepSetting', 'edit', 1) + '\n};\n'
     source += r'''
     static void prepare() {
-        writeFailure=readFailure=-1;writeProtected=false;failed=false;saves=0;
+        writeFailure=readFailure=-1;writeProtected=false;failed=false;saves=0;Printer::blockAll=false;
         driveDisabled=panelExcluded=cmpActive=false;
         Drv8711::modes[X_AXIS]=Drv8711::modes[Y_AXIS]=5;
         Printer::axisStepsPerMM[X_AXIS]=40000.0f;
         Printer::axisStepsPerMM[Y_AXIS]=Printer::axisStepsPerMM[Z_AXIS]=100.0f;
-        storeMesh(2,2);
-        storeWord(payload+2*(1*3),0);
-        storeWord(payload+2*(2*3),32767);
-        storeWord(BedMesh::Storage::activeSlotAddress,1);
+        std::memset(eeprom,0xff,sizeof eeprom);
+        assert(workingMesh.selectSlot(1));
+        workingMesh.beginScanGrid();
+        workingMesh.recordScanColumn(1,0);
+        workingMesh.recordScanColumn(2,32767);
+        workingMesh.recordScanPoint(1,1,10,-1);
+        workingMesh.recordScanPoint(1,2,20,-7);
+        workingMesh.recordScanPoint(2,1,10,-9);
+        workingMesh.recordScanPoint(2,2,20,-15);
+        assert(!workingMesh.prepareGrid());
+        assert(workingMesh.saveScannedGrid());
         workingMesh.restoreAtStartup(nullptr);
         assert(workingMesh.available());
         assert(workingMesh.depthAt(1000,1000)==-1);
