@@ -392,10 +392,20 @@ def source_anchors(z,root):
         "PreparedQueuedProfile.h":("return diff<=drop?target:before+drop;",
             "const uint32_t end=diff<=drop?target:before-drop;"),
         "Configuration.h":("#define RF_MICRO_STEPS_E                    32",),
-        "RF1000.h":("#define EXT0_STEPS_PER_MM (8.75 * RF_MICRO_STEPS_E)","#define EXT0_MAX_FEEDRATE 25"),
+        "RF1000.h":("#define EXT0_STEPS_PER_MM (8.75 * RF_MICRO_STEPS_E)",),
         "RF2000.h":("#define EXT0_STEPS_PER_MM (8.0 * RF_MICRO_STEPS_E)",
-            "#define EXT0_STEPS_PER_MM (8.75 * RF_MICRO_STEPS_E)","#define EXT0_MAX_FEEDRATE 25"),
+            "#define EXT0_STEPS_PER_MM (8.75 * RF_MICRO_STEPS_E)"),
     }
+    # The common board header now owns the unchanged factory feedrate.
+    # Historical archived candidates may still own it in each board header.
+    common = root+"RFx000Defaults.h"
+    if common in z.namelist():
+        expected["RFx000Defaults.h"] = ("#define EXT0_MAX_FEEDRATE 25",)
+        for file in ("RF1000.h", "RF2000.h"):
+            expected[file] += ('#include "RFx000Defaults.h"',)
+    else:
+        for file in ("RF1000.h", "RF2000.h"):
+            expected[file] += ("#define EXT0_MAX_FEEDRATE 25",)
     for file,anchors in expected.items():
         s=z.read(root+file).decode()
         assert all(anchor in s for anchor in anchors),(root,file)

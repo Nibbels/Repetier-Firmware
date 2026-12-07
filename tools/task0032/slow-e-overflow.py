@@ -56,7 +56,9 @@ PINS = {
     # Canonical pin identity: same GPIO operations and thermal grants.
     # The fresh linked analysis remains mandatory.
     "HAL.cpp": "73dbced659ecaf2adad5a889ae3d05f64e6e9ef4",
-    "HAL.h": "633302bc131bdf1e164fcefe99812748ab5130b2",
+    # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
+    # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
+    "HAL.h": "5bbb4b5e154bb147703d0bebd9c6dadd47d73e57",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",
     "StepExecutor.cpp": "441d1188f5cb6eb5808afeeed035830d5c1873de",

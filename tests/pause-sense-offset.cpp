@@ -102,13 +102,17 @@ uint16_t integerSqrt(int32_t energy) {
 }
 uint32_t U16SquaredToU32(uint16_t value) { return uint32_t(value) * value; }
 void delayMilliseconds(unsigned delay) { clockMs += delay; }
-int16_t eepromWords[4096] = {};
-int32_t eepromDWords[4096] = {};
-unsigned eepromReads = 0;
-int16_t eprGetInt16(unsigned address) { ++eepromReads; return eepromWords[address]; }
-void eprSetInt16(unsigned address, int16_t value) { eepromWords[address] = value; }
-int32_t eprGetInt32(unsigned address) { ++eepromReads; return eepromDWords[address]; }
-void eprSetInt32(unsigned address, int32_t value) { eepromDWords[address] = value; }
+}
+
+// This fixture models logical zoned fields, not the AVR EEPROM HAL.
+// Preserve the read observer and committed-field assertions independently.
+namespace FixtureEeprom {
+int16_t words[4096] = {};
+int32_t dwords[4096] = {};
+unsigned reads = 0;
+int16_t readWord(unsigned address) { ++reads; return words[address]; }
+int32_t readDword(unsigned address) { ++reads; return dwords[address]; }
+void seedWord(unsigned address, int16_t value) { words[address] = value; }
 }
 
 #include "EepromZonePatch.h"
@@ -758,12 +762,12 @@ bool persist(const Patch* edits, uint8_t count) {
     for (uint8_t i = 0; i < count; ++i) {
         const auto& p = edits[i];
         if (p.width == 2) {
-            changed |= HAL::eepromWords[p.pos] != int16_t(p.bits);
-            HAL::eepromWords[p.pos] = int16_t(p.bits);
+            changed |= FixtureEeprom::words[p.pos] != int16_t(p.bits);
+            FixtureEeprom::words[p.pos] = int16_t(p.bits);
         } else {
             assert(p.width == 4);
-            changed |= HAL::eepromDWords[p.pos] != int32_t(p.bits);
-            HAL::eepromDWords[p.pos] = int32_t(p.bits);
+            changed |= FixtureEeprom::dwords[p.pos] != int32_t(p.bits);
+            FixtureEeprom::dwords[p.pos] = int32_t(p.bits);
         }
     }
     if (changed) ++persistenceCommits;
@@ -773,10 +777,10 @@ struct Session {
     Result read(uint8_t id, uint8_t* data, uint8_t n, uint32_t& alerts) {
         assert(interruptsEnabled && id == Pressure);
         BlockEncoder enc(id, data, n);
-        enc.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMIN, HAL::eprGetInt32(EPR_RF_EMERGENCYPAUSEDIGITSMIN));
-        enc.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMAX, HAL::eprGetInt32(EPR_RF_EMERGENCYPAUSEDIGITSMAX));
-        enc.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMIN, HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMIN));
-        enc.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMAX, HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMAX));
+        enc.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMIN, FixtureEeprom::readDword(EPR_RF_EMERGENCYPAUSEDIGITSMIN));
+        enc.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMAX, FixtureEeprom::readDword(EPR_RF_EMERGENCYPAUSEDIGITSMAX));
+        enc.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMIN, FixtureEeprom::readWord(EPR_RF_EMERGENCYZSTOPDIGITSMIN));
+        enc.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMAX, FixtureEeprom::readWord(EPR_RF_EMERGENCYZSTOPDIGITSMAX));
         assert(enc.complete());
         alerts = 0;
         return Result::Ok;
@@ -789,8 +793,8 @@ Session session() { return {}; }
 void publishSenseOffsetSettings() {
     // Fixture for reload; actual LiveSettings decoder covered by EEPROM replay.
     Printer::senseOffsetControl.publishStoredLimits(
-        HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS),
-        HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX));
+        FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS),
+        FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX));
 }
 }
 
@@ -1016,14 +1020,14 @@ void pressurePause() {
     GCode command;
     command.S = -99999;
     command.P = 99999;
-    HAL::eepromDWords[EPR_RF_EMERGENCYPAUSEDIGITSMIN] = -6000;
-    HAL::eepromDWords[EPR_RF_EMERGENCYPAUSEDIGITSMAX] = 6000;
+    FixtureEeprom::dwords[EPR_RF_EMERGENCYPAUSEDIGITSMIN] = -6000;
+    FixtureEeprom::dwords[EPR_RF_EMERGENCYPAUSEDIGITSMAX] = 6000;
     const unsigned saves=EEPROM::persistenceCommits;
     configurePressure(3075, &command);
     assert(Printer::pressureProtection.pauseLimits().minimum==EMERGENCY_PAUSE_DIGITS_MIN);
     assert(Printer::pressureProtection.pauseLimits().maximum==EMERGENCY_PAUSE_DIGITS_MAX);
-    assert(HAL::eepromDWords[EPR_RF_EMERGENCYPAUSEDIGITSMIN] == -6000);
-    assert(HAL::eepromDWords[EPR_RF_EMERGENCYPAUSEDIGITSMAX] == 6000);
+    assert(FixtureEeprom::dwords[EPR_RF_EMERGENCYPAUSEDIGITSMIN] == -6000);
+    assert(FixtureEeprom::dwords[EPR_RF_EMERGENCYPAUSEDIGITSMAX] == 6000);
     assert(EEPROM::persistenceCommits==saves);
     configurePressure(3075,&command);
     assert(EEPROM::persistenceCommits==saves);
@@ -1033,7 +1037,7 @@ void pressurePause() {
     command.explicitS = command.explicitP = true;
     command.S = command.P = 0;
     configurePressure(3075, &command);
-    assert(HAL::eepromDWords[EPR_RF_EMERGENCYPAUSEDIGITSMIN]==-6000 && HAL::eepromDWords[EPR_RF_EMERGENCYPAUSEDIGITSMAX]==6000);
+    assert(FixtureEeprom::dwords[EPR_RF_EMERGENCYPAUSEDIGITSMIN]==-6000 && FixtureEeprom::dwords[EPR_RF_EMERGENCYPAUSEDIGITSMAX]==6000);
     assert(EEPROM::persistenceCommits==saves);
     sample(EMERGENCY_PAUSE_DIGITS_MAX + 1, expectedPauseSamples);
     assert(!Printer::pause.isPaused());
@@ -1057,14 +1061,14 @@ void pressureStop() {
     // menu settings, not a removed serial interface.
     Printer::pressureProtection.setStopLimits({-12000,11500});
     EEPROM::storePressureLimits(true,-12000,11500,true,true);
-    assert(HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMIN) == -12000);
-    assert(HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMAX) == 11500);
+    assert(FixtureEeprom::readWord(EPR_RF_EMERGENCYZSTOPDIGITSMIN) == -12000);
+    assert(FixtureEeprom::readWord(EPR_RF_EMERGENCYZSTOPDIGITSMAX) == 11500);
     const unsigned saves=EEPROM::persistenceCommits;
     EEPROM::storePressureLimits(true,-12000,11500,true,true);
     assert(EEPROM::persistenceCommits==saves);
     // A one-sided menu save does not capture an unrelated temporary limit.
     EEPROM::storePressureLimits(true,-11900,0,true,false);
-    assert(HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMAX)==11500 && EEPROM::persistenceCommits==saves+1);
+    assert(FixtureEeprom::readWord(EPR_RF_EMERGENCYZSTOPDIGITSMAX)==11500 && EEPROM::persistenceCommits==saves+1);
     EEPROM::storePressureLimits(true,-12000,0,true,false);
 
     PrintLine::direct.task = DIRECT_RUNNING;
@@ -1122,8 +1126,8 @@ void pressureStop() {
     PrintLine::direct.task = DIRECT_IDLE;
     PrintLine::direct.stepsRemaining = 0;
     Printer::pressureProtection.setStopLimits({0,0});
-    assert(HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMIN) == -12000);
-    assert(HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMAX) == 11500);
+    assert(FixtureEeprom::readWord(EPR_RF_EMERGENCYZSTOPDIGITSMIN) == -12000);
+    assert(FixtureEeprom::readWord(EPR_RF_EMERGENCYZSTOPDIGITSMAX) == 11500);
     sample(0, expectedStopSamples);
     assert(!Printer::extrusionOutput.blocked());
     // The temporary zero band still rejects any nonzero average.
@@ -1428,24 +1432,24 @@ void senseOffsetSettings() {
     assert(EEPROM::persistenceCommits == beforeCommit + 1);
     assert(queuedSenseOffsetEnables == 1 && controller.limits().thresholdDigits == senseThreshold);
     assert(controller.limits().maxMicrometers == 55);
-    assert(HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
-    assert(HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX) == 55);
-    const unsigned beforeQueue = HAL::eepromReads;
+    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
+    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX) == 55);
+    const unsigned beforeQueue = FixtureEeprom::reads;
     Printer::enableSenseOffsetnow();
-    assert(HAL::eepromReads == beforeQueue);
+    assert(FixtureEeprom::reads == beforeQueue);
     assert(controller.limits().thresholdDigits == 3200);
 
     // The queue accepts only stored thresholds strictly inside its bounds.
-    HAL::eprSetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS, EMERGENCY_PAUSE_DIGITS_MAX);
-    HAL::eprSetInt16(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX, 300);
+    FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_DIGITS, EMERGENCY_PAUSE_DIGITS_MAX);
+    FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX, 300);
     EEPROM::publishSenseOffsetSettings();
-    const unsigned beforeInvalidQueue = HAL::eepromReads;
+    const unsigned beforeInvalidQueue = FixtureEeprom::reads;
     Printer::enableSenseOffsetnow();
-    assert(HAL::eepromReads == beforeInvalidQueue);
+    assert(FixtureEeprom::reads == beforeInvalidQueue);
     const auto limits = controller.limits();
     assert(limits.thresholdDigits == 3200 && limits.maxMicrometers == 55);
-    HAL::eprSetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS, 3200);
-    HAL::eprSetInt16(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX, 55);
+    FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_DIGITS, 3200);
+    FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX, 55);
     EEPROM::publishSenseOffsetSettings();
 
     command.explicitP = true;
@@ -1453,7 +1457,7 @@ void senseOffsetSettings() {
     command.S = 0;
     configureSenseOffset(&command);
     assert(queuedSenseOffsetEnables == 1 && !controller.limits().thresholdDigits);
-    assert(HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
+    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
     sample(printingForce, 10);
     assert(Printer::zOffset.senseMicrometers() == initialClearance);
 
@@ -1466,28 +1470,28 @@ void senseOffsetSettings() {
     assert(controller.limits().thresholdDigits == EMERGENCY_PAUSE_DIGITS_MAX * 0.8);
     uid.senseOffsetUpAction();
     assert(controller.limits().thresholdDigits == 0);
-    assert(HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
+    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
     for (int i = 0; i < 10; ++i)
         uid.senseOffsetUpAction();
     assert(controller.limits().thresholdDigits == 500);
-    assert(HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 500);
+    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 500);
     uid.senseOffsetDownAction();
     assert(controller.limits().thresholdDigits == 400);
-    assert(HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 500);
+    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 500);
 }
 
 void senseOffsetLimitInterrupt() {
     sample(printingForce, 9);
     // Activate a tighter cap from the step queue just before the increment write.
-    HAL::eprSetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS, 4500);
-    HAL::eprSetInt16(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX, 21);
+    FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_DIGITS, 4500);
+    FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX, 21);
     EEPROM::publishSenseOffsetSettings();
-    const unsigned beforeInterrupt = HAL::eepromReads;
+    const unsigned beforeInterrupt = FixtureEeprom::reads;
     onInterrupt = Printer::enableSenseOffsetnow;
     interruptBeforeLock = 5;
     sample(printingForce);
     assert(!interruptBeforeLock && Printer::senseOffsetControl.limits().maxMicrometers == 21);
-    assert(HAL::eepromReads == beforeInterrupt);
+    assert(FixtureEeprom::reads == beforeInterrupt);
     assert(Printer::zOffset.senseMicrometers() == initialClearance);
     sample(printingForce, 5);
     assert(Printer::zOffset.senseMicrometers() == 21);
