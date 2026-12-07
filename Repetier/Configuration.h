@@ -120,7 +120,7 @@ constexpr HotendProfile v3 = { 275, 120, 30, 17.11f,  2.05f, 35.75f, 255 };
 // ##########################################################################################
 
 /** \brief After x seconds of inactivity, the stepper motors are disabled.
-Set to 0 to leave them enabled.
+Range 0..3600 seconds (MachineInactivity); 0 leaves them enabled.
 This helps cooling the Stepper motors between two print jobs.
 Overridden if EEPROM activated. */
 #define STEPPER_INACTIVE_TIME               600
@@ -343,9 +343,6 @@ Overridden if EEPROM activated. */
 
 /** \brief Longer-lasting operations shall call our periodical actions at least each defined time interval */
 #define PERIODICAL_ACTIONS_CALL_INTERVAL    10                                                  // [ms]
-
-/** \brief The display shows that the device is idle after no new commands were processed for longer than the minimal idle time */
-#define MINIMAL_IDLE_TIME                   500                                                 // [ms]
 
 /**
  * \brief Prevent extrusions longer then x mm for one command. This is especially important if you abort a print. Then the

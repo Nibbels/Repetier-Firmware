@@ -23,7 +23,16 @@
 
 namespace GCodeCommands {
 
+static bool hotendToolAvailable(bool hasTool, uint8_t tool) {
+    if (!hasTool || tool < NUM_EXTRUDER)
+        return true;
+    Com::printFLN(PSTR("Invalid temperature tool T"), tool);
+    return false;
+}
+
 void setHotendTemperatureWithParameters(bool hasTarget, int32_t target, bool waitRequested, bool hasTool, uint8_t tool) {
+    if (!hotendToolAvailable(hasTool, tool))
+        return;
     if (Printer::isAnyTempsensorDefect()) {
         reportTempsensorAndHeaterErrors();
         return;
@@ -59,6 +68,8 @@ void stopPartFan() {
 }
 
 void waitForHotendWithParameters(bool hasTarget, int32_t target, bool hasTool, uint8_t tool) {
+    if (!hotendToolAvailable(hasTool, tool))
+        return;
     Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
     if (Printer::isAnyTempsensorDefect()) {
         reportTempsensorAndHeaterErrors();
@@ -69,9 +80,7 @@ void waitForHotendWithParameters(bool hasTarget, int32_t target, bool hasTool, u
     if (!Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))
         return;
 
-    Extruder* actExtruder = Extruder::current;
-    if (hasTool && tool < NUM_EXTRUDER)
-        actExtruder = &extruder[tool];
+    Extruder* actExtruder = hasTool ? &extruder[tool] : Extruder::current;
     if (hasTarget) {
         Extruder::setTemperatureForExtruder(target, actExtruder->id);
         if (target > 0 && actExtruder->tempControl.targetTemperatureC == 0) {

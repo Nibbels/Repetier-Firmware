@@ -67,16 +67,16 @@ public:
 
     // Called with interrupts masked. Close new command admission before
     // requesting the distance-domain brake; keep the reserved path alive.
-    bool beginStop(uint32_t now) {
+    bool beginStop() {
         if (emergencyLocked() || phase_ != Phase::Printing)
             return false;
-        phaseSince_ = now;
         phase_ = Phase::Braking;
         return true;
     }
 
     // Called with interrupts masked only after both motion owners and
-    // the permitted physical E balance have settled.
+    // the permitted physical E balance have settled. The drain clock starts
+    // here, not at the (potentially much earlier) braking admission.
     bool finishStop(uint32_t now) {
         if (!stopBraking()) return false;
         phaseSince_ = now;
@@ -89,6 +89,10 @@ public:
     void servicePendingOutput(uint32_t now);
 
 private:
+    // Signed thresholds preserve the existing modular elapsed-time comparison.
+    static constexpr int32_t drainDelayMs = 2000;
+    static constexpr int32_t outputDelayMs = 1000;
+
     // These private phases are not persisted. Keep the busy and blocked
     // ranges contiguous, independently of terminal fault publication.
     enum class Phase : uint8_t { Idle, Printing, Braking, Draining, WaitingToOutput };

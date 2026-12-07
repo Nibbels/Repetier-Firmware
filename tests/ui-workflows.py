@@ -237,6 +237,7 @@ bool transportFailed(){return failed;}
 }
 namespace HAL {
 uint8_t fanDivisor=1, fanMinDuty=1, fanMaxDuty=254, fanSpeed=0;
+uint8_t partFanSpeed(){return fanSpeed;}
 uint8_t partFanDivisor(){return fanDivisor;}
 uint8_t partFanMinDuty(){return fanMinDuty;}
 uint8_t partFanMaxDuty(){return fanMaxDuty;}
@@ -287,7 +288,6 @@ bool script=false;
 bool flashScriptActive(){return script;}
 }
 namespace Printer {
-uint8_t getFanSpeed(){return HAL::fanSpeed;}
 bool locked=false;
 bool toolHomingRequired(){return locked;}
 unsigned disables=0, eOrigins=0;

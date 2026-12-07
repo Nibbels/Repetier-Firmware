@@ -25,11 +25,12 @@ struct CompactEvent {
         return true;
     }
     uint8_t byte(uint8_t offset)const{
-        if(offset<4)return byteOf(uptime,offset);
-        if(offset==18)return context;
-        // Uptime validity bit 256; all measurement fields unknown.
-        if(offset==24)return 1;
-        if(offset==25)return id;
+        if(offset<Format::Window)return byteOf(uptime,offset-Format::Uptime);
+        if(offset==Format::Context+Format::ScanOperation)return context;
+        // Only uptime is valid. Its low validity byte is zero in v1.
+        static_assert((Format::UptimeValid&0xff)==0,"compact v1 validity");
+        if(offset==Format::Valid+1)return uint8_t(Format::UptimeValid>>8);
+        if(offset==Format::Id)return id;
         return 0;
     }
 };

@@ -178,6 +178,25 @@ static void zoneOwnerRoundTrip(){
             abort();
         }
     }
+    // Replay the actual live owner with old but CRC/semantically admissible
+    // storage values; only the stepper preference is bounded on publication.
+    for(uint32_t duration : {0UL,1UL,3600000UL,3600001UL,10080000UL,0x7FFFFFFFUL}) {
+        uint8_t oldSystem[MaxPayload]={};
+        BlockEncoder system(System,oldSystem,length(System));
+        system.u32(Field::F_MAX_INACTIVE_TIME,9000000UL);
+        system.u32(Field::F_STEPPER_INACTIVE_TIME,duration);
+        assert(system.complete() && validBlock(System,oldSystem,length(System)));
+        assert(live.applyBlock(System,oldSystem,length(System),0));
+        const uint32_t bounded=duration>3600000UL?3600000UL:duration;
+        assert(Printer::inactivity.stepperTimeout()==bounded);
+        assert(Printer::inactivity.shutdownTimeout()==9000000UL);
+        uint8_t out[MaxPayload]={};
+        assert(live(System,out,length(System)));
+        BlockDecoder actual(System,out,length(System));
+        assert(actual.u32(Field::F_STEPPER_INACTIVE_TIME)==bounded);
+        assert(actual.u32(Field::F_MAX_INACTIVE_TIME)==9000000UL);
+    }
+    assert(live.applyBlock(System,before[System],length(System),0));
     // A complete published profile is the only settings contract.
     auto applyFan = [&](uint8_t carrier,uint8_t minimum,uint8_t maximum) {
         BlockEncoder fan(PartFan,before[PartFan],length(PartFan));
