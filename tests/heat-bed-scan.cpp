@@ -227,12 +227,12 @@ void keepAlive(int state) { assert(state == Calibrating); ++keepAlives; }
 namespace RMath { using std::min; using std::max; }
 
 const char* lastError = nullptr;
-void showError(const void*, const void* reason) {
-    lastError = static_cast<const char*>(reason);
+void showError(const char*, const char* reason) {
+    lastError = reason;
     ++errors;
 }
-void showAbortScanReason(const void*, ScanAbort reason) { aborted = reason; }
-void showInformation(const void*, const void*, const void*) { ++completed; }
+void showAbortScanReason(const char*, ScanAbort reason) { aborted = reason; }
+void showInformation(const char*, const char*, const char*) { ++completed; }
 unsigned unpublishedRetreats = 0, clearedPublications = 0;
 bool publishedCells[COMPENSATION_MESH_MAX_X][COMPENSATION_MESH_MAX_Y]{};
 void assertCellNotPublishedBeforeRetreat(long distance);
@@ -414,7 +414,7 @@ void reportMeshWriteFailure() { assert(saveFailed || thermalDuringSave); }
 const ScanSettings& Calibration::probeSettings() { return scanSettings; }
 void Calibration::refreshScanGeometry() {}
 bool Calibration::moveZ(int32_t steps, bool) { return ::moveZ(steps); }
-void Calibration::showAbortScanReason(const void* text, ScanAbort reason) { ::showAbortScanReason(text, reason); }
+void Calibration::showAbortScanReason(const char* text, ScanAbort reason) { ::showAbortScanReason(text, reason); }
 
 #include "DiagnosticHistory.h"
 namespace DiagnosticHistory {

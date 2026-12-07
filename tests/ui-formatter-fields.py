@@ -115,7 +115,6 @@ namespace HAL { uint32_t now = 0; uint32_t timeInMilliseconds() { return now; }
 uint8_t readFlashByte(const char* p) { return uint8_t(*p); }
 uint8_t duties[NUM_TEMPERATURE_LOOPS] = {};
 uint8_t outputDuty(uint8_t channel) { assert(channel < NUM_TEMPERATURE_LOOPS); return duties[channel]; } }
-const char *ui_text_z_mode_min = UI_TEXT_Z_MODE_MIN, *ui_text_z_mode_gcode = UI_TEXT_Z_MODE_GCODE;
 const char *ui_ok = UI_TEXT_OK, *ui_neetfix = UI_TEXT_O_SCAN_NEEDFIX, *ui_fail = UI_TEXT_FAIL;
 const char *ui_up = UI_TEXT_UP, *ui_down = UI_TEXT_DOWN;
 const char *ui_text_on = UI_TEXT_ON, *ui_text_off = UI_TEXT_OFF;
@@ -171,19 +170,16 @@ uint8_t homed = 0;
 bool isAxisHomed(uint8_t axis) { return homed & (1 << axis); }
 struct {
     bool compensation = false;
-    int32_t offset = -8;
+    int32_t nominal = -24, motor = -32;
     bool isHomed() const { return homed & 4; }
     bool compensationEnabled() const { return compensation; }
-    int32_t motorOffsetSteps() const { return offset; }
+    int32_t nominalSteps() const { return nominal; }
+    int32_t motorOffsetSteps() const { return motor - nominal; }
 } zMotion;
 struct { int32_t nominalSteps(uint8_t axis) const { return axis == X_AXIS ? 8 : 16; } } xyMotion;
 int32_t directSteps(uint8_t axis) { return axis == X_AXIS ? 4 : -8; }
-float currentZ = -1.5;
-float currentZPositionMM() { return currentZ; }
 struct { int16_t manualMicrometers() const { return 42; } } zOffset;
 bool blockAll = false;
-int displayMode = Z_VALUE_MODE_Z_MIN;
-int zDisplayMode() { return displayMode; }
 struct {
     bool paused = false, warm = false;
     bool isPaused() const { return paused; }
@@ -296,9 +292,9 @@ int main() {
     for (const char* field : {"%zs", "%zS", "%zD"}) check(field, "?");
     const char* positions[] = {
 #if UI_COLS <= 16
-        "1.00","4.00","-1.50","0.50","-2.00","mm"
+        "1.00","4.00","-1.50","0.50","-2.00"," -0.50"
 #else
-        "  1.00","  4.00","- 1.50","  0.50","- 2.00","mm"
+        "  1.00","  4.00","- 1.50","  0.50","- 2.00"," - 0.50"
 #endif
     };
     for (unsigned n = 0; n < 6; ++n) {
@@ -308,9 +304,17 @@ int main() {
         check(field + "|%e?", " def| ? ");
     }
     Printer::blockAll = false;
-    check("%x5|%e?", "mm| ? ");
-    Printer::displayMode = Z_VALUE_MODE_LAYER;
-    check("%x5", UI_COLS <= 16 ? " -0.50" : " - 0.50");
+    check("%x5|%e?", UI_COLS <= 16 ? " -0.50| ? " : " - 0.50| ? ");
+    for(bool active : {false,true}) {
+        Printer::zMotion.compensation=active;
+        Printer::zMotion.motor=-20;
+        check("%x2%x5", UI_COLS <= 16 ? "-1.50 0.25" : "- 1.50   0.25");
+        Printer::zMotion.motor=-24;
+        check("%x2%x5", UI_COLS <= 16 ? "-1.50 0.00" : "- 1.50   0.00");
+        Printer::zMotion.motor=-32;
+        check("%x2%x5", UI_COLS <= 16 ? "-1.50 -0.50" : "- 1.50 - 0.50");
+    }
+    Printer::zMotion.compensation=false;
     check("%pl", "-12345"); check("%ph", " 23456");
     check("%pL", "-30000"); check("%pH", " 30000");
     const auto* travelRows = static_cast<const char* const*>(ui_menu_maintenance.entries);

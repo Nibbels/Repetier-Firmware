@@ -33,7 +33,7 @@ enum Block : uint8_t {
     Pressure = 15,
     Scan = 16,
     Wobble = 17,
-    Panel = 18,
+    Reserved18 = 18, // Schema-5 integrity record; no live settings.
     Lighting = 19,
     PartFan = 20,
     System = 21,

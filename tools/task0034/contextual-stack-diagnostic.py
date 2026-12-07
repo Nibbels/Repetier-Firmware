@@ -108,7 +108,6 @@ ANCHORS = {
                        "flashScriptRunning = true;", "runOutputProgram();", "flashScriptRunning = false;"),
     "UiFormatting.cpp": ("void UIDisplay::parse(const char* txt, bool allowMessageExpansion)",
                          "else if (allowMessageExpansion)",
-                         "parse(static_cast<const char*>(message), false);",
                          "for (const char* text = statusMsg; col < UI_COLS && *text; ++text)"),
     "Homing.cpp": ("__attribute__((noinline)) int8_t Printer::checkHome(",
                    "UIDisplay::ScopedActionExclusion panelExclusion(uid);"),
@@ -335,6 +334,20 @@ def review_homing_source(z, sketch, motion, board):
     return True
 
 
+def review_lcd_message_recursion(source, board):
+    # Historical archives used an untyped pointer and a cast; the typed
+    # source has the same guarded call without the cast. Keep both exact
+    # pairs, not a permissive search for an arbitrary parse call.
+    matches = re.findall(
+        r"else if \(allowMessageExpansion\) \{\s*const (void|char)\* message;\s*"
+        r"switch \(c2\) \{[^{}]*\}\s*if \(message\) \{\s*"
+        r"col = 0;[^\n]*\n\s*(parse\([^\n]*\);)\s*\}\s*\}", source)
+    assert matches in (
+        [("void", "parse(static_cast<const char*>(message), false);")],
+        [("char", "parse(message, false);")],
+    ), (board, "UiFormatting.cpp", "review guard", "message recursion", matches)
+
+
 def inventory(z, board, phase=False, reviewed_owners=False):
     p = board + "/"
     sketch = p + "build/sketch/"
@@ -346,6 +359,8 @@ def inventory(z, board, phase=False, reviewed_owners=False):
         source = z.read(sketch + ui_names.get(filename, filename)).decode()
         for anchor in anchors:
             assert anchor in source, (board, filename, "review guard", anchor)
+        if filename == "UiFormatting.cpp":
+            review_lcd_message_recursion(source, board)
     motion = z.read(sketch + "GCodeMotion.cpp").decode()
     repeat = motion[motion.index("void testHomingRepeatability("):motion.index("void requestPrintPause(")]
     # The legacy diagnostic required CMP to be already clear. Automatic CMP

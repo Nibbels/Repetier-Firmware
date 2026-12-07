@@ -414,6 +414,10 @@
 #define HOTEND_COOLER_USES_PIN(pin) \
     (EXT0_EXTRUDER_COOLER_PIN == (pin) || (NUM_EXTRUDER > 1 && EXT1_EXTRUDER_COOLER_PIN == (pin)))
 
+// Compile-time accessory role catalogue; physical connector identities stay above.
+#define X19_IS_CASE_LIGHT (X19_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X19_PIN))
+#define FET1_IS_ACCESSORY (X42_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X42_PIN))
+#define FET2_IS_ACCESSORY (X44_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X44_PIN))
 #define FET3_IS_ACCESSORY (X45_PIN >= 0 && !X45_IS_CASE_FAN && !HOTEND_COOLER_USES_PIN(X45_PIN))
 
 // Optional PWM fans must not acquire pins already owned by another active

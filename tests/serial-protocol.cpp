@@ -1042,12 +1042,20 @@ void displayText() {
     feed("M117 Cooling down\nM115\n");
     readReply("ok 0\r\n");
     readReply("");
-    const auto* display = GCodeInput::peekCurrentCommand();
+    auto* display = GCodeInput::peekCurrentCommand();
     assert(display && display->text == std::string("Cooling down"));
     popM(117);
     readReply("ok 0\r\n");
     popM(115);
     assert(replies.empty());
+
+    // M117 is opaque panel text, including the normal CGRAM slot codes.
+    const std::string glyphs("\001\002\003\004\005\006\007");
+    feed("M117 " + glyphs + "\n");
+    readReply("ok 0\r\n");
+    display = GCodeInput::peekCurrentCommand();
+    assert(display && display->hasString() && display->text == glyphs);
+    popM(117);
 }
 
 void idleAndPartialLine() {
@@ -1157,7 +1165,7 @@ void binaryText() {
     const auto waiting = incoming.size();
     readReply("");
     assert(incoming.size() == waiting);
-    const auto* display = GCodeInput::peekCurrentCommand();
+    auto* display = GCodeInput::peekCurrentCommand();
     assert(display && display->text == std::string(79, 'Q'));
     popM(117);
     readReply("ok 0\r\n");
@@ -1167,6 +1175,14 @@ void binaryText() {
     feed(panelPacket(0, 0));
     readReply("ok 0\r\n");
     assert(GCodeInput::peekCurrentCommand()->text == std::string());
+    popM(117);
+
+    // V2 text carries the same nonzero CGRAM codes as ASCII M117.
+    feed(binary({0x82, 0x90, 0, 0, 7, 0x75, 0, 1, 2, 3, 4, 5, 6, 7}));
+    readReply("ok 0\r\n");
+    display = GCodeInput::peekCurrentCommand();
+    assert(display && display->hasString() &&
+           display->text == std::string("\001\002\003\004\005\006\007"));
     popM(117);
 }
 

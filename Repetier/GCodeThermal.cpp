@@ -30,7 +30,12 @@ static bool hotendToolAvailable(bool hasTool, uint8_t tool) {
     return false;
 }
 
-void setHotendTemperatureWithParameters(bool hasTarget, int32_t target, bool waitRequested, bool hasTool, uint8_t tool) {
+void setHotendTemperature(GCode* com) {
+    // Snapshot the command before the motion wait can reenter foreground service.
+    const bool hasTarget = com->hasS(), hasTool = com->hasT();
+    const int32_t target = hasTarget ? com->S : 0;
+    const bool waitRequested = com->hasP();
+    const uint8_t tool = hasTool ? com->T : 0;
     if (!hotendToolAvailable(hasTool, tool))
         return;
     if (Printer::isAnyTempsensorDefect()) {
@@ -49,12 +54,6 @@ void setHotendTemperatureWithParameters(bool hasTarget, int32_t target, bool wai
         Extruder::setTemperatureForExtruder(target, hasTool ? tool : Extruder::current->id);
 }
 
-void setHotendTemperature(GCode* com) {
-    const bool hasTarget = com->hasS(), hasTool = com->hasT();
-    setHotendTemperatureWithParameters(hasTarget, hasTarget ? com->S : 0, com->hasP(),
-                                       hasTool, hasTool ? com->T : 0);
-}
-
 void reportTemperature(GCode* com) {
     Commands::printTemperatures(com->hasX());
 }
@@ -67,7 +66,10 @@ void stopPartFan() {
     Commands::setFanSpeed(0);
 }
 
-void waitForHotendWithParameters(bool hasTarget, int32_t target, bool hasTool, uint8_t tool) {
+void waitForHotend(GCode* com) {
+    const bool hasTarget = com->hasS(), hasTool = com->hasT();
+    const int32_t target = hasTarget ? com->S : 0;
+    const uint8_t tool = hasTool ? com->T : 0;
     if (!hotendToolAvailable(hasTool, tool))
         return;
     Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
@@ -91,11 +93,6 @@ void waitForHotendWithParameters(bool hasTarget, int32_t target, bool hasTool, u
 
     actExtruder->tempControl.waitForTargetTemperature(TemperatureController::WaitMode::GCode);
     Printer::idleStatus.schedule(HAL::timeInMilliseconds());
-}
-
-void waitForHotend(GCode* com) {
-    const bool hasTarget = com->hasS(), hasTool = com->hasT();
-    waitForHotendWithParameters(hasTarget, hasTarget ? com->S : 0, hasTool, hasTool ? com->T : 0);
 }
 
 void waitForTemperatures() {
@@ -197,7 +194,7 @@ void setAccessoryFet(GCode* pCommand) {
             return;
         }
         switch (pCommand->P) {
-#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+#if FET1_IS_ACCESSORY
         case 1: {
             if (pCommand->hasS()) {
                 setFetAndReport(AccessoryOutputs::Output::Fet1, 1, pCommand->S != 0, PSTR("24V X42 FET1"));
@@ -205,7 +202,7 @@ void setAccessoryFet(GCode* pCommand) {
             break;
         }
 #endif // FET1 accessory output
-#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+#if FET2_IS_ACCESSORY
         case 2: {
             if (pCommand->hasS()) {
                 setFetAndReport(AccessoryOutputs::Output::Fet2, 2, pCommand->S != 0, PSTR("24V X44 FET2"));
@@ -213,7 +210,7 @@ void setAccessoryFet(GCode* pCommand) {
             break;
         }
 #endif // FET2 accessory output
-#if X45_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X45_PIN)
+#if FET3_IS_ACCESSORY || X45_IS_CASE_FAN
         case 3: {
             if (pCommand->hasS()) {
                 const bool on = pCommand->S != 0;

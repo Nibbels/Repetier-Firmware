@@ -24,22 +24,15 @@
 
 FSTRINGVALUE(Com::tFirmware, "FIRMWARE_NAME:Repetier_" REPETIER_VERSION " COMPILED:" __DATE__ " FIRMWARE_URL:" FIRMWARE_URL " PROTOCOL_VERSION:1.0 MACHINE_TYPE:" UI_PRINTER_NAME " EXTRUDER_COUNT:" xstr(NUM_EXTRUDER) " REPETIER_PROTOCOL:3")
 
-FSTRINGVALUE(Com::tDebug, "Debug:")
 FSTRINGVALUE(Com::tOk, "ok")
-FSTRINGVALUE(Com::tNewline, "\r\n")
 FSTRINGVALUE(Com::tNAN, "NAN")
 FSTRINGVALUE(Com::tINF, "INF")
 FSTRINGVALUE(Com::tError, "Error:")
-FSTRINGVALUE(Com::tFatal, "fatal:")
 FSTRINGVALUE(Com::tInfo, "Info:")
 FSTRINGVALUE(Com::tWarning, "Warning:")
 FSTRINGVALUE(Com::tSenseOffsetDisabled, "SenseOffset disabled")
-FSTRINGVALUE(Com::tResend, "Resend:")
-FSTRINGVALUE(Com::tEcho, "Echo:")
-FSTRINGVALUE(Com::tOkSpace, "ok ")
 FSTRINGVALUE(Com::tWrongChecksum, "Wrong checksum")
 FSTRINGVALUE(Com::tFormatError, "Format error")
-FSTRINGVALUE(Com::tMissingChecksum, "Missing checksum")
 FSTRINGVALUE(Com::tX, " X")
 FSTRINGVALUE(Com::tY, " Y")
 FSTRINGVALUE(Com::tZ, " Z")
@@ -47,11 +40,6 @@ FSTRINGVALUE(Com::tE, " E")
 FSTRINGVALUE(Com::tF, " F")
 FSTRINGVALUE(Com::tS, " S")
 FSTRINGVALUE(Com::tP, " P")
-FSTRINGVALUE(Com::tI, " I")
-FSTRINGVALUE(Com::tJ, " J")
-FSTRINGVALUE(Com::tR, " R")
-FSTRINGVALUE(Com::tExpectedLine, "Error:expected line ")
-FSTRINGVALUE(Com::tGot, " got ")
 FSTRINGVALUE(Com::tSkip, "skip ")
 FSTRINGVALUE(Com::tStart, "start") // do not change "start" to "Start" because some applications might not be able to detect "Start" as "start"
 FSTRINGVALUE(Com::tStartWatchdog, "Start Watchdog")
@@ -62,9 +50,7 @@ FSTRINGVALUE(Com::tWatchdog, "Watchdog Reset")
 FSTRINGVALUE(Com::tSoftwareReset, "Software Reset")
 FSTRINGVALUE(Com::tUnknownReset, "Unknown Reset")
 FSTRINGVALUE(Com::tUnknownCommand, "Unknown command:")
-FSTRINGVALUE(Com::tFreeRAM, "Free RAM:")
 FSTRINGVALUE(Com::tXColon, "X:")
-FSTRINGVALUE(Com::tSpaceXColon, " X:")
 FSTRINGVALUE(Com::tSpaceYColon, " Y:")
 FSTRINGVALUE(Com::tSpaceZColon, " Z:")
 FSTRINGVALUE(Com::tSpaceEColon, " E:")
@@ -79,21 +65,12 @@ FSTRINGVALUE(Com::tSpaceBAtColon, " B@:")
 FSTRINGVALUE(Com::tSpaceRaw, " RAW")
 FSTRINGVALUE(Com::tColon, ":")
 FSTRINGVALUE(Com::tSemiColon, ";")
-FSTRINGVALUE(Com::tSlash, "/")
 FSTRINGVALUE(Com::tSpaceSlash, " /")
 FSTRINGVALUE(Com::tSpeedMultiply, "SpeedMultiply:")
 FSTRINGVALUE(Com::tFlowMultiply, "FlowMultiply:")
 FSTRINGVALUE(Com::tPrintingIsInProcessError, "Error: printing is in progress")
 FSTRINGVALUE(Com::tFanspeed, "Fanspeed:")
-FSTRINGVALUE(Com::tComma, ",")
 FSTRINGVALUE(Com::tSpace, " ")
-FSTRINGVALUE(Com::tYColon, "Y:")
-FSTRINGVALUE(Com::tZColon, "Z:")
-FSTRINGVALUE(Com::tE0Colon, "E0:")
-FSTRINGVALUE(Com::tE1Colon, "E1:")
-FSTRINGVALUE(Com::tMS1MS2Pins, "MS1,MS2 Pins")
-FSTRINGVALUE(Com::tSetOutputSpace, "Set output ")
-FSTRINGVALUE(Com::tSpaceToSpace, " to ")
 FSTRINGVALUE(Com::tHSpace, "H ")
 FSTRINGVALUE(Com::tLSpace, "L ")
 FSTRINGVALUE(Com::tSoftDash, "soft_")
@@ -103,25 +80,11 @@ FSTRINGVALUE(Com::tYMinColon, "y_min:")
 FSTRINGVALUE(Com::tYMaxColon, "y_max:")
 FSTRINGVALUE(Com::tZMinColon, "z_min:")
 FSTRINGVALUE(Com::tZMaxColon, "z_max:")
-FSTRINGVALUE(Com::tXYJerkColon, "XY-Jerk:")
-FSTRINGVALUE(Com::tZJerkColon, "Z-Jerk:")
-FSTRINGVALUE(Com::tEEPROMUpdated, "EEPROM updated")
 FSTRINGVALUE(Com::tLinearLColon, "linear L:")
-FSTRINGVALUE(Com::tscanHeatBed, "Bed scan: ")
 
 
 FSTRINGVALUE(Com::tTargetExtr, "TargetExtr")
 FSTRINGVALUE(Com::tTargetBedColon, "TargetBed:")
-FSTRINGVALUE(Com::tPIDAutotuneStart, "PID autotune started")
-FSTRINGVALUE(Com::tAPIDKu, " Ku: ")
-FSTRINGVALUE(Com::tAPIDTu, " Tu: ")
-FSTRINGVALUE(Com::tAPIDKp, " Kp: ")
-FSTRINGVALUE(Com::tAPIDKi, " Ki: ")
-FSTRINGVALUE(Com::tAPIDKd, " Kd: ")
-FSTRINGVALUE(Com::tAPIDFailedHigh, "PID autotune failed: temperature too high")
-FSTRINGVALUE(Com::tAPIDFailedTimeout, "PID autotune failed: timeout")
-FSTRINGVALUE(Com::tAPIDFinished, "PID autotune finished; values not saved")
-FSTRINGVALUE(Com::tMTEMPColon, "MTEMP:")
 FSTRINGVALUE(Com::tHeatedBed, "heated bed")
 FSTRINGVALUE(Com::tExtruderSpace, "extruder ")
 FSTRINGVALUE(Com::tTempSensorDefect, ": temp sensor defect")
@@ -131,10 +94,6 @@ FSTRINGVALUE(Com::tThermalFaultUntilRestart, "Thermal fault: heaters and extrusi
 
 FSTRINGVALUE(Com::tWait, "wait")
 
-FSTRINGVALUE(Com::tConfigStoredEEPROM, "EEPROM settings saved.")
-FSTRINGVALUE(Com::tConfigLoadedEEPROM, "EEPROM settings loaded.")
-FSTRINGVALUE(Com::tEPRConfigResetDefaults, "Settings reset to defaults.")
-FSTRINGVALUE(Com::tEPRProtocolChanged, "Protocol changed; upgrading")
 FSTRINGVALUE(Com::tExtrDot, "Extr.")
 FSTRINGVALUE(Com::tEPR0, "EPR:0 ")
 FSTRINGVALUE(Com::tEPR1, "EPR:1 ")
@@ -163,7 +122,6 @@ FSTRINGVALUE(Com::tEPRXTravelAcceleration, "X travel accel [mm/s^2]")
 FSTRINGVALUE(Com::tEPRYTravelAcceleration, "Y travel accel [mm/s^2]")
 FSTRINGVALUE(Com::tEPRZTravelAcceleration, "Z travel accel [mm/s^2]")
 FSTRINGVALUE(Com::tEPRZOffset, "Z-Offset [um]")
-FSTRINGVALUE(Com::tEPRZMode, "Z Scale")
 FSTRINGVALUE(Com::tEPRBedPIDDriveMax, "Bed PID I-drive max")
 FSTRINGVALUE(Com::tEPRBedPIDDriveMin, "Bed PID I-drive min")
 FSTRINGVALUE(Com::tEPRBedPGain, "Bed PID P-gain")
@@ -213,7 +171,6 @@ FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E1, "E1 motor current [2A=126]")
 #endif //NUM_EXTRUDER > 1
 
 
-FSTRINGVALUE(Com::tHeaterDecoupledWarning, "One heater seems decoupled from thermistor - disabling all for safety!")
 
 
 
@@ -366,20 +323,6 @@ void Com::printNumber(uint32_t n) {
     *end = '\0';
     print(buffer);
 } // printNumber
-
-void Com::printArrayFLN(FSTRINGPARAM(text), float* arr, uint8_t n, uint8_t digits) {
-    printF(text);
-    for (uint8_t i = 0; i < n; i++)
-        printF(Com::tSpace, arr[i], digits);
-    println();
-} // printArrayFLN
-
-void Com::printArrayFLN(FSTRINGPARAM(text), int32_t* arr, uint8_t n) {
-    printF(text);
-    for (uint8_t i = 0; i < n; i++)
-        printF(Com::tSpace, arr[i]);
-    println();
-} // printArrayFLN
 
 void Com::printFloat(float number, uint8_t digits, bool komma_as_dot) {
     if (isnan(number)) {

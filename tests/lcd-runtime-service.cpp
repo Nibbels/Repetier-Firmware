@@ -2,8 +2,30 @@
 #include <cassert>
 #include <cstdint>
 #include <vector>
+#include <cstring>
 
 #include "lcd-reset-bus.h"
+#include "lcd-normal-glyphs.h"
+
+using std::strlen;
+#define UI_ROWS 4
+static const uint8_t LCDLineOffsets[] = {0, 0x40, UI_COLS, 0x40 + UI_COLS};
+namespace Printer {
+struct {
+    bool locked = false;
+    bool emergencyLocked() const { return locked; }
+} printJob;
+}
+#include "lcd-display.inc"
+
+static void checkGlyphs(std::size_t i) {
+    const auto expect=[&](unsigned action){assert(i<bus.size() && bus[i++].action==action);};
+    for(unsigned glyph=0;glyph<7;++glyph){
+        expect(Command+0x40+(glyph+1)*8);
+        for(unsigned row=0;row<8;++row)expect(Data+expectedNormalGlyphs[glyph][row]);
+    }
+    assert(i==bus.size());
+}
 
 static void checkBus() {
     std::size_t i=0;
@@ -18,13 +40,34 @@ static void checkBus() {
     expect(Nibble+2);assert(bus[i].at-bus[i-1].at>=470);
     expect(Command+0x28);expect(Command+1);assert(bus[i].at-bus[i-1].at>=2320);
     expect(Command+0x06);expect(Command+0x0c);
-    const uint8_t* const expected[]={character_back,character_degree,character_selected,
-        character_unselected,character_temperature,c8,character_ready};
-    for(unsigned glyph=0;glyph<7;++glyph){
-        expect(Command+0x40+(glyph+1)*8);
-        for(unsigned row=0;row<8;++row)expect(Data+expected[glyph][row]);
+    checkGlyphs(i);
+}
+
+static void terminalBootRestore() {
+    // Fault before finishBootEye: serviceDisplay itself must clear the boot
+    // tiles and restore CGRAM before attempting any normal/emergency DDRAM.
+    UIDisplay panel;
+    bus.clear();
+    now=123457;
+    Printer::printJob.locked=true;
+    panel.serviceDisplay();
+    assert(panel.emergencyPage_ && !panel.normalCharacters_ && panel.resetPhase_==3);
+    assert(bus.size()==1 && bus[0].action==Command+1);
+    assert(panel.nextRow_==0 && panel.transmitColumn_==0 && panel.redraws==1);
+    for(unsigned slot=1;slot<=7;++slot) {
+        const auto before=now;
+        const auto transfers=bus.size();
+        panel.serviceDisplay();
+        assert(now-before<4000 && bus.size()==transfers+9);
+        assert(panel.normalCharacters_==(slot==7));
+        assert(panel.resetPhase_==(slot==7?0:3+slot));
     }
-    assert(i==bus.size());
+    checkGlyphs(1);
+    assert(panel.redraws==2 && panel.rowsRemaining_==UI_ROWS);
+    assert(panel.nextRow_==0 && panel.transmitColumn_==0);
+    // The existing fixture traps emergency row formatting; stopping here
+    // verifies restoration ordering without claiming emergency text coverage.
+    Printer::printJob.locked=false;
 }
 
 int main() {
@@ -52,6 +95,7 @@ int main() {
             checkBus();
         }
     }
+    terminalBootRestore();
     for(stopAt=1;stopAt<=10;++stopAt) {
         polls=0;now=0;
         try {UIDisplay::waitWithEmergencyInput(10);assert(false);} catch(const Stop&) {

@@ -51,10 +51,10 @@ void apply(Output output) {
     case Output::CaseLight: Lighting::set(state(output) ? Lighting::White : Lighting::Black); break;
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     case Output::Mains: Gpio::Pin<OUTPUT_230V_PIN>::write(state(output)); break;
-#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+#if FET1_IS_ACCESSORY
     case Output::Fet1: Gpio::Pin<X42_PIN>::write(state(output)); break;
 #endif
-#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+#if FET2_IS_ACCESSORY
     case Output::Fet2: Gpio::Pin<X44_PIN>::write(state(output)); break;
 #endif
 #if FET3_IS_ACCESSORY
@@ -79,10 +79,10 @@ void cutForReset() {
     Lighting::cutForReset();
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     Gpio::Pin<OUTPUT_230V_PIN>::low();
-#if X42_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+#if FET1_IS_ACCESSORY
     Gpio::Pin<X42_PIN>::low();
 #endif
-#if X44_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+#if FET2_IS_ACCESSORY
     Gpio::Pin<X44_PIN>::low();
 #endif
 #if X45_IS_CASE_FAN
@@ -98,11 +98,11 @@ void initializeBoardOutputs() {
     stage(Output::Mains, 0);
     Gpio::Pin<OUTPUT_230V_PIN>::setOutput();
     apply(Output::Mains);
-#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+#if FET1_IS_ACCESSORY
     Gpio::Pin<X42_PIN>::setOutput();
     apply(Output::Fet1);
 #endif
-#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+#if FET2_IS_ACCESSORY
     Gpio::Pin<X44_PIN>::setOutput();
     apply(Output::Fet2);
 #endif
@@ -233,12 +233,12 @@ void outputObject(bool showerrors) {
         !Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel) ||
         !admitted()) {
         if (showerrors)
-            showError((void*)ui_text_output_object, (void*)ui_text_operation_denied);
+            showError(ui_text_output_object, ui_text_operation_denied);
         return;
     }
     if (!Printer::areAxisHomed()) {
         if (showerrors)
-            showError((void*)ui_text_output_object, (void*)ui_text_home_unknown);
+            showError(ui_text_output_object, ui_text_home_unknown);
         return;
     }
 
@@ -338,7 +338,7 @@ unsigned char isHomingAllowed(GCode* com, char outputLog) {
         if (outputLog) {
             Com::printFLN(PSTR("G28: homing blocked during bed scan"));
         }
-        showError((void*)ui_text_home, (void*)ui_text_operation_denied);
+        showError(ui_text_home, ui_text_operation_denied);
 
         return 0;
     }
@@ -408,6 +408,8 @@ void doEmergencyStop(StopReason reason) {
         if (Printer::blockAll)
             return;
         Printer::blockAll = 1;
+        // Block new grants and revoke existing heater power before leaving this lock.
+        HAL::revokeAllHeaters();
         Printer::lockMovement();
         Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::Emergency);
         Printer::pause.cancelLocked();
@@ -421,7 +423,7 @@ void doEmergencyStop(StopReason reason) {
         Printer::stopDirectAxis(E_AXIS);
     }
 
-    showError((void*)ui_text_emergency_stop);
+    showError(ui_text_emergency_stop);
 
     Com::printF(PSTR("Emergency stop: motion locked"));
     if (reason == StopReason::ZMin) {
