@@ -6,6 +6,7 @@ typed fields, codec, report iteration and admission/publication callbacks
 are actual production code. Communication-format.py tests real Com formatting.
 """
 from pathlib import Path
+import difflib
 import re
 import subprocess
 import tempfile
@@ -122,12 +123,30 @@ struct GCode{
 main=r'''
 struct Expected {uint8_t wire;uint16_t pos;const char* label;uint8_t digits;bool writable;};
 static const Expected fields[]={
-#define RF_ZONE_FIELD_END ,
-#define RF_ZONE_FIELD(type,start,label,digits,writable) {type,start,label,digits,writable}
+#define EEPROM_HOST_FIELD_END ,
+#define EEPROM_HOST_FIELD(type,start,label,digits,writable) {type,start,label,digits,writable}
 #include "EepromZoneHostFields.h"
-#undef RF_ZONE_FIELD
-#undef RF_ZONE_FIELD_END
+#undef EEPROM_HOST_FIELD
+#undef EEPROM_HOST_FIELD_END
 };
+// Compare the runtime whitelist with the report inventory at every address/type.
+static void verifyHostContract(){
+    std::array<uint8_t,4096> wireAt{}, accessAt{};
+    for(const auto& f:fields){
+        assert(f.pos<wireAt.size() && f.wire<=3 && !wireAt[f.pos]);
+        wireAt[f.pos]=f.wire+1;
+        accessAt[f.pos]=uint8_t(f.writable?HostAccess::Writable:HostAccess::ReadOnly);
+        // Python compares these ordered literal rows with the frozen independent
+        // four-profile schema-5 oracle (not the current production inventory).
+        printf("HOST_FIELD\t%04X\t%u\t%u\t%u\t%s\n",
+               unsigned(f.pos),unsigned(f.wire),unsigned(f.digits),
+               unsigned(f.writable),f.label);
+    }
+    for(int32_t pos=0;pos<4096;++pos)
+        for(uint8_t wire=0;wire<5;++wire)
+            assert(hostAccess(pos,wire)==(wireAt[pos]==wire+1
+                ? static_cast<HostAccess>(accessAt[pos]):HostAccess::Unknown));
+}
 static void verifyReport(FactoryDefaults& defaults) {
     std::ostringstream expected;
     unsigned count=0;
@@ -163,6 +182,7 @@ static void rejected(GCode c){
 int main(){
     dev.bytes.fill(0xff);FactoryDefaults defaults(1.0f,5);
     Inspection state;assert(session().restore(defaults,state)==Result::Ok);
+    verifyHostContract();
     verifyReport(defaults);
     assert(session().acknowledge(AllAlerts&~blockBit(BedSafety))==Result::Ok);
     GCode c;
@@ -223,7 +243,28 @@ int main(){
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"protocol.cpp";exe=Path(d)/"protocol"
     p.write_text(pre.replace("LABELS",definitions)+owners+report+main)
-    for model,extra in (("RF1000",[]),("RF2000",[]),("RF2000v2",[]),("RF2000",["-DNUM_EXTRUDER=1","-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"])):
+    profiles = (("RF1000", [], 1), ("RF2000", [], 2), ("RF2000v2", [], 4),
+                ("RF2000", ["-DNUM_EXTRUDER=1", "-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"], 8))
+    fixture = root / "tests" / "fixtures" / "eeprom-host-schema5.tsv"
+    rows = [line.split("\t") for line in fixture.read_text(encoding="utf-8").splitlines()
+            if line and not line.startswith("#")]
+    assert len(rows) == 86
+    for model, extra, profile in profiles:
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror","-I",str(fw),
                         "-DMOTHERBOARD=DEVICE_TYPE_"+model,*extra,str(p),"-o",str(exe)],check=True)
-        subprocess.run([str(exe)],check=True,timeout=20)
+        result = subprocess.run([str(exe)], check=True, timeout=20, text=True, stdout=subprocess.PIPE)
+        actual = []
+        for line in result.stdout.splitlines():
+            if line.startswith("HOST_FIELD\t"):
+                actual.append(line[len("HOST_FIELD\t"):])
+            else:
+                print(line, flush=True)
+        expected = ["\t".join((pos, wire, digits, str(int(bool(int(writable, 16) & profile))), label))
+                    for present, writable, pos, wire, digits, label in rows
+                    if int(present, 16) & profile]
+        assert len(expected) == {1: 67, 2: 86, 4: 86, 8: 70}[profile]
+        if actual != expected:
+            raise AssertionError("".join(difflib.unified_diff(
+                [line + "\n" for line in expected], [line + "\n" for line in actual],
+                fromfile="frozen schema 5", tofile=f"actual profile {profile}")))
+        print(f"{model} profile {profile}: {len(actual)} ordered host fields, exact types, labels, digits and permissions PASS", flush=True)
