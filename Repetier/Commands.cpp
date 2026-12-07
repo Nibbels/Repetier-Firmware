@@ -321,11 +321,12 @@ void Commands::printTemperatures(bool showRaw) {
     }
 } // printTemperatures
 
-void Commands::changeFeedrateMultiply(int factor) {
-    factor = RMath::clamp(factor, 25, 500);
-    Printer::setFeedrateMultiplier(factor);
+void Commands::changeFeedrateMultiply(int32_t percent) {
+    // M220 S is signed 32-bit; clamp before narrowing to the AVR int.
+    const int admitted = static_cast<int>(RMath::clamp(percent, 25, 500));
+    Printer::setFeedrateMultiplier(admitted);
 
-    Com::printFLN(Com::tSpeedMultiply, factor);
+    Com::printFLN(Com::tSpeedMultiply, admitted);
 } // changeFeedrateMultiply
 
 void Commands::changeFlowrateMultiply(int32_t percent) {

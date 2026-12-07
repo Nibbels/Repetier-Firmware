@@ -35,7 +35,7 @@ public:
     static void printCurrentPosition();
     static void printTemperatures(bool showRaw = false);
     static void setFanSpeed(uint8_t speed); /// Set fan speed 0..255
-    static void changeFeedrateMultiply(int factorInPercent);
+    static void changeFeedrateMultiply(int32_t percent);
     static void changeFlowrateMultiply(int32_t percent);
     static void emergencyStop();
 }; // Commands
