@@ -10,6 +10,7 @@ constexpr uint8_t I2C_ADDRESS_STRAIN_GAUGE=0x49;
 struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };
 unsigned oracleStarts=0,oraclePublications=0,oracleRetries=0;
 #include "strain-gauge-firmware.inc"
+#include "../research/task0043/PrimeAperture.h"
 
 namespace {
 using Event=StrainGauge::ServiceEvent;
@@ -18,6 +19,15 @@ bool tracking=false,triggerAccepted=false;
 uint32_t submitted=0,accepted=0;
 unsigned starts=0,published=0,failed=0,combined=0,physicalTriggers=0;
 unsigned late=0,normal=0,maxAperture=0;
+using SenseOffsetResearch::PrimeAperture;
+using SenseOffsetResearch::TimedPulseSnapshot;
+using Result=PrimeAperture::Result;
+PrimeAperture apertureConsumer;
+uint32_t origin;
+uint16_t context=0;
+bool contextBroken=false;
+unsigned qualified=0,unqualified=0,apertureFaults=0;
+const SenseOffsetResearch::RateBand band{900,1100,400.0f};
 
 uint8_t visit(StrainGauge& gauge) {
     const auto a=oracleStarts,p=oraclePublications,r=oracleRetries;
@@ -26,6 +36,21 @@ uint8_t visit(StrainGauge& gauge) {
         |(oraclePublications!=p?Event::Published:0)
         |(oracleRetries!=r?Event::Failed:0);
     assert(event==expected);
+    // Synthetic coherent, positive drive pulse snapshots at 1mm/s, 400
+    // steps/mm. The bus chronology is actual-source; motion is a premise.
+    // Both the millisecond clock and uint16 pulse count cross wrap.
+    const uint32_t us=uint32_t(now*1000UL);
+    const TimedPulseSnapshot snapshot{us,us,{uint16_t(65520UL+uint32_t(now-origin)*2/5),true,false}};
+    const auto admission=apertureConsumer.observe(gauge,now,event,
+        event&(Event::Started|Event::Published)?&snapshot:nullptr,context,true,band);
+    Result want=Result::None;
+    if(event&Event::Failed) want=Result::Fault;
+    else if(event&Event::Published)
+        want=(!contextBroken&&now-submitted<200)?Result::Qualified:Result::Unqualified;
+    assert(admission==want);
+    qualified+=admission==Result::Qualified;
+    unqualified+=admission==Result::Unqualified;
+    apertureFaults+=admission==Result::Fault;
     // Close before opening: an immediate snapshot after the service
     // return still precedes address and data service for a new START.
     if(event&Event::Failed) {tracking=false;triggerAccepted=false;++failed;}
@@ -41,7 +66,7 @@ uint8_t visit(StrainGauge& gauge) {
     }
     if(event&Event::Started) {
         assert(!tracking&&(TWCR&_BV(TWSTA))&&!(TWCR&_BV(TWINT)));
-        tracking=true;triggerAccepted=false;submitted=now;++starts;
+        tracking=true;triggerAccepted=false;submitted=now;++starts;contextBroken=false;
         if(event&Event::Published)++combined;
     }
     return event;
@@ -99,9 +124,10 @@ uint8_t readFrame(StrainGauge& gauge,uint8_t high,uint8_t low,uint8_t cfg,bool e
     return deliver(gauge,{0,0,true});
 }
 
-void scenario(bool finishTrigger,bool finishRead,unsigned delayedMs) {
+void scenario(bool finishTrigger,bool finishRead,unsigned delayedMs,bool transientContext=false) {
     const auto start0=starts,pub0=published,fail0=failed,phys0=physicalTriggers,late0=late;
-    now=UINT32_MAX-100;tracking=false;triggerAccepted=false;
+    now=UINT32_MAX-100;origin=now;tracking=false;triggerAccepted=false;
+    apertureConsumer.reset();context=0;contextBroken=false;
     TwiTransfer::beginBus();StrainGauge gauge;gauge.begin(now);
     assert(!visit(gauge));assert(!writeFrame(gauge,0x1c));
     // Initial status frame: deliberately different data from the actual
@@ -118,6 +144,11 @@ void scenario(bool finishTrigger,bool finishRead,unsigned delayedMs) {
         assert(eeprom.succeeded());
         now+=delayedMs;assert(!visit(gauge));
     } else assert(!writeFrame(gauge,0x9c));
+    if(transientContext) {
+        // An independently observed change and restoration is not a
+        // license to admit the old conversion at equal endpoints.
+        ++context;contextBroken=true;assert(!visit(gauge));--context;
+    }
     now+=119;assert(!visit(gauge)&&!(TWCR&_BV(TWSTA)));
     ++now;assert(!visit(gauge)&&(TWCR&_BV(TWSTA)));
     assert(!readFrame(gauge,0x7f,0xff,0x1c));
@@ -144,8 +175,12 @@ int main() {
     scenario(true,false,0);
     scenario(true,true,0);
     scenario(true,true,85);
-    assert(starts==8&&published==4&&failed==4&&combined==4&&physicalTriggers==4);
-    assert(normal==3&&late==1);
+    scenario(true,true,0,true);
+    assert(starts==10&&published==5&&failed==5&&combined==5&&physicalTriggers==5);
+    assert(normal==4&&late==1);
+    assert(qualified==3&&unqualified==2&&apertureFaults==5);
+    std::printf("Task0043 actual aperture consumer: qualified=%u unqualified=%u faults=%u PASS\n",
+                qualified,unqualified,apertureFaults);
     std::printf("Task0043 actual TWI chronology: starts=%u accepted=%u published=%u failed=%u combined=%u within200ms=%u lateSuccess=%u maxSubmissionToPublishMs=%u PASS\n",
                 starts,physicalTriggers,published,failed,combined,normal,late,maxAperture);
 }
