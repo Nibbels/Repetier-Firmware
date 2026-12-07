@@ -308,7 +308,7 @@ Overridden if EEPROM activated. */
 #define PREHEAT_B_HOTEND_C                   210
 
 /** \brief Extreme values */
-#define UI_SET_MIN_HEATED_BED_TEMP          50
+#define UI_SET_MIN_HEATED_BED_TEMP          MAX_ROOM_TEMPERATURE
 #define UI_SET_MAX_HEATED_BED_TEMP          160
 #define UI_SET_MIN_EXTRUDER_TEMP            70
 #define UI_SET_MAX_EXTRUDER_TEMP            270
@@ -329,7 +329,10 @@ Overridden if EEPROM activated. */
 /** \brief Defines the default z scale */
 #define DEFAULT_Z_SCALE_MODE                Z_VALUE_MODE_LAYER
 
-/** \brief Minimal temperature which can be reached by cooling */
+/** \brief Lowest active heating target and passive cooling wait threshold.
+ * Below this value the requested target is reported but the heater is off.
+ * This is a fixed operating policy, not a measured ambient temperature.
+ */
 #ifndef MAX_ROOM_TEMPERATURE
 #define MAX_ROOM_TEMPERATURE                33                                                  // [°C]
 #endif

@@ -11,6 +11,12 @@ Heating requires fresh, plausible sensor data and a foreground loop that complet
 | Confirmed thermal fault | Clear the heater request and the active output, latch the fault and stop the print. Keep the fault latched through pause, configuration changes and autotune until the recovery condition is met. |
 | Delayed interrupt, stalled foreground or a stuck power switch | Bound the duration of a high pulse. Strip power on loss of valid control progress. Use an independent over-temperature limit that can break heater power even if the normal switch fails closed. |
 
+## Active and passive temperature targets
+
+The RFx000 minimum active target is 33 C; it is an operating policy, not a measured ambient temperature. Below it a nonzero requested setpoint is reported but the normal heating output is off. Admission, PID, relative decouple checks and watchdog heating-session evidence use the same predicate. Passive requests immediately revoke the output, PID history/integral and a running tune on that channel. Absolute measured cutoff and sensor validity checks run independently of the requested target. Do not infer electrical power from commanded PWM.
+
+M109 and M190 share the single-heater wait with pause resume. Active target completion uses a fresh reading within inclusive 2 C (4 C on pause resume); M116 requires all active targets within the same 2 C band on one service pass. A target below 33 C cannot require warming. Explicit G-code passive cooling still waits for a fresh reading at or below 33 C; in an environment above this floor the bed wait may remain pending. A target change to a passive request during a wait, normal print stop, thermal/transport inhibit or cancelled pause unwinds the wait, rather than claiming the original target was reached. The historical five-minute hotend G-code timeout is not a thermal safety cutoff. No new automatic timeout for bed or pause. Bed panel and stored preheat choices start at 33 C, bounded by the commissioned bed ceiling.
+
 ## Manual M112 reset
 
 An accepted M112 uses the same deliberate restart as the panel reset. With interrupts disabled, the firmware cancels the heater leases and drives all heater outputs low. It stops the step timers, clears STEP, disables the axis and extruder drivers, and turns off the controlled accessories and part/board fans. Configured hotend heatsink fans are driven high during the wait for reset. The controller stops feeding the watchdog. The printer power supply stays on.
