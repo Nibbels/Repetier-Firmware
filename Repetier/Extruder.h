@@ -27,8 +27,6 @@
 #include <float.h>
 #include <string.h>
 
-#define CELSIUS_EXTRA_BITS 3
-
 // Report latched sensor/heater faults; regulation is in TemperatureControl.cpp.
 extern void reportTempsensorAndHeaterErrors();
 
@@ -364,9 +362,6 @@ extern TemperatureController heatedBedController;
 // Read-only X35 diagnostic; never grants heater authorization.
 bool readOptionalSensorTemperature(float& celsius);
 #endif // X35_ADC_CHANNEL
-
-#define TEMP_INT_TO_FLOAT(temp) ((float)(temp) / (float)(1 << CELSIUS_EXTRA_BITS))
-#define TEMP_FLOAT_TO_INT(temp) ((int)((temp) * (1 << CELSIUS_EXTRA_BITS)))
 
 extern TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
 namespace ThermalEmergency {

@@ -55,7 +55,6 @@ struct UsbSerial {
 };
 using millis_t = uint32_t;
 #define PROGMEM
-#define TEMP_INT_TO_FLOAT(t) ((float)(t) / (float)(1 << CELSIUS_EXTRA_BITS))
 #include "RMathBounds.h"
 #define LOW 0
 #define HIGH 1
@@ -1862,7 +1861,6 @@ def main():
                 "DECOUPLING_TEST_MIN_TEMP_RISE",
                 "MAX_ROOM_TEMPERATURE",
                 "TEMP_TOLERANCE", "ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE")})
-            defines["CELSIUS_EXTRA_BITS"] = macro(header, "CELSIUS_EXTRA_BITS")
             defines["NUM_EXTRUDER"] = str(tools)
             defines["UI_COLS"] = 16 if board=="RF1000" else 20
             device = work / "pid-eeprom-device.o"
