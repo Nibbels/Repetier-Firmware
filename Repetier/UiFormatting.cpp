@@ -151,9 +151,6 @@ FSTRINGVALUE(ui_text_z_compensation_active, UI_TEXT_Z_COMPENSATION_ACTIVE)
 
 
 void UIDisplay::parse(const char* txt, bool allowMessageExpansion) {
-    int ivalue = 0;
-    float fvalue = 0;
-
     while (col < UI_COLS) {
         char c = pgm_read_byte(txt++);
         if (c == 0)
@@ -176,13 +173,13 @@ void UIDisplay::parse(const char* txt, bool allowMessageExpansion) {
                 printCols[col++] = c1;
             break;
         }
-        renderField(c1, c2, allowMessageExpansion, ivalue, fvalue);
+        renderField(c1, c2, allowMessageExpansion);
     }
     printCols[col] = 0;
 } // parse
 
-// Format a complete placeholder. Keep the legacy scratch values for the whole template.
-void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& ivalue, float& fvalue) {
+// Format a complete placeholder independently of preceding fields.
+void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
     switch (c1) {
         case 'j':
             if (c2 >= '0' && c2 <= '2') addFloat(maintenanceMM(c2 - '0'), 1, 2);
@@ -227,7 +224,7 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& i
 
         case 'e':
         case 'E':
-            renderTemperatureField(c1, c2, fvalue);
+            renderTemperatureField(c1, c2);
             break;
 
         case 'F': // FAN speed
@@ -431,19 +428,16 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& i
             }
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
-            // Extruder output level
-            if (c2 >= '0' && c2 <= '9') // %o0..9 : Output level extruder 0..9 is % including %sign
-            {
-                ivalue = HAL::outputDuty(c2 - '0');
-            }
+            // Only configured hotends and the bed are heater fields.
+            uint8_t duty;
+            if (c2 >= '0' && c2 < '0' + NUM_EXTRUDER)
+                duty = HAL::outputDuty(c2 - '0');
+            else if (c2 == 'b')
+                duty = HAL::outputDuty(heatedBedController.pwmIndex);
+            else
+                break;
 
-            else if (c2 == 'b') // %ob : Output level heated bed
-            {
-                ivalue = HAL::outputDuty(heatedBedController.pwmIndex);
-            }
-
-            ivalue = (ivalue * 100) / 255;
-            addInt(ivalue, 3);
+            addInt(duty * 100 / 255, 3);
             if (col < UI_COLS)
                 printCols[col++] = '%';
             break;
@@ -451,7 +445,7 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& i
         case 'x':
         case 'y':
         case 'z':
-            renderPositionField(c1, c2, fvalue);
+            renderPositionField(c1, c2);
             break;
 
         case 'X':
@@ -473,46 +467,23 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& i
     }
 }
 
-void UIDisplay::renderTemperatureField(char c1, char c2, float& fvalue) {
-    switch (c1) {
-        case 'e': // Extruder temperature
-        {
-            const TemperatureController* source = nullptr;
-            if (c2 == 'c')
-                source = &Extruder::current->tempControl;
-            else if (c2 == 'b')
-                source = &heatedBedController;
-            else if (c2 >= '0' && c2 < '0' + NUM_EXTRUDER)
-                source = &extruder[c2 - '0'].tempControl;
-            if (source) {
-                if (!source->displayReadingFresh()) {
-                    addStringP(PSTR(" ? "));
-                    break;
-                }
-                fvalue = source->currentTemperatureC;
-            }
-            addFloat(fvalue, 3, 0);
-            break;
-        }
-        case 'E': // Target extruder temperature
-        {
+void UIDisplay::renderTemperatureField(char c1, char c2) {
+    const TemperatureController* source = nullptr;
+    if (c2 == 'c')
+        source = &Extruder::current->tempControl;
+    else if (c2 == 'b')
+        source = &heatedBedController;
+    else if (c2 >= '0' && c2 < '0' + NUM_EXTRUDER)
+        source = &extruder[c2 - '0'].tempControl;
 
-            if (c2 == 'c') {
-                fvalue = Extruder::current->tempControl.targetTemperatureC; // %Ec : Target temperature of current extruder
-            } else if (c2 >= '0' && c2 <= '9') {
-                fvalue = extruder[c2 - '0'].tempControl.targetTemperatureC; // %E0-9 : Target temperature of extruder 0..9
-            }
-            else if (c2 == 'b') {
-                fvalue = heatedBedController.targetTemperatureC; // %Eb : Target temperature of heated bed
-            }
-            addFloat(fvalue, 3, 0);
-            break;
-        }
-
+    if (!source || (c1 == 'e' && !source->displayReadingFresh())) {
+        addStringP(PSTR(" ? "));
+        return;
     }
+    addFloat(c1 == 'e' ? source->currentTemperatureC : source->targetTemperatureC, 3, 0);
 }
 
-void UIDisplay::renderPositionField(char c1, char c2, float& fvalue) {
+void UIDisplay::renderPositionField(char c1, char c2) {
     switch (c1) {
         case 'x': {
             if (c2 < '0' || c2 > '5')
@@ -521,18 +492,19 @@ void UIDisplay::renderPositionField(char c1, char c2, float& fvalue) {
                 addStringP(PSTR(" def"));
                 break;
             }
+            float position;
             if (c2 == '0' || c2 == '1') {
                 const uint8_t axis = c2 - '0';
-                fvalue = Printer::xyMotion.nominalSteps(axis) * Printer::mmPerStep(axis);
+                position = Printer::xyMotion.nominalSteps(axis) * Printer::mmPerStep(axis);
             } else if (c2 == '2') {
-                fvalue = Printer::currentZPositionMM();
+                position = Printer::currentZPositionMM();
             } else if (c2 == '3' || c2 == '4') {
                 const uint8_t axis = c2 - '3';
                 // Keep constant addresses inside the getter's IRQ lock. A
                 // variable index adds a compiler scaling loop while masked.
                 const int32_t steps = axis == X_AXIS ? Printer::directSteps(X_AXIS)
                                                      : Printer::directSteps(Y_AXIS);
-                fvalue = steps * Printer::mmPerStep(axis);
+                position = steps * Printer::mmPerStep(axis);
             } else {
                 // Z-min shows the unit after the main value; other modes show
                 // the motor offset with its separate leading space.
@@ -540,13 +512,13 @@ void UIDisplay::renderPositionField(char c1, char c2, float& fvalue) {
                     addStringP(PSTR("mm"));
                     break;
                 }
-                fvalue = Printer::zMotion.motorOffsetSteps() * Printer::mmPerStep(Z_AXIS);
+                position = Printer::zMotion.motorOffsetSteps() * Printer::mmPerStep(Z_AXIS);
                 if (col < UI_COLS)
                     printCols[col++] = ' ';
             }
             // The RF1000 needs the full coordinate and offset on 16 columns.
             // Omit alignment padding there; both models retain two decimals.
-            addFloat(fvalue, UI_COLS <= 16 ? 1 : 3, 2);
+            addFloat(position, UI_COLS <= 16 ? 1 : 3, 2);
             break;
         }
         case 'z': // %z0 : Z Offset

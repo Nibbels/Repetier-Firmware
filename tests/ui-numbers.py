@@ -16,7 +16,6 @@ def main():
     parse_prefix = (section("void UIDisplay::parse(", "// Format a complete placeholder")
                     + section("void UIDisplay::renderField(", "        case 'j':")
                     + section("        case '%':", "        case 'V':"))
-    parse_prefix = parse_prefix.replace("    switch (c1) {", "    (void)ivalue; (void)fvalue;\n    switch (c1) {")
     finish_parse = "            break;\n        }\n    }\n}\n"
     formatting = (
         section("void UIDisplay::addInt(", "void UIDisplay::addStringP(")

@@ -366,9 +366,9 @@ private:
     uint8_t resetPhase_ = 0;
     bool emergencyPage_ = false;
     millis_t resetStartedAt_ = 0;
-    void renderField(char c1, char c2, bool allowMessageExpansion, int& ivalue, float& fvalue);
-    void renderTemperatureField(char c1, char c2, float& fvalue);
-    void renderPositionField(char c1, char c2, float& fvalue);
+    void renderField(char c1, char c2, bool allowMessageExpansion);
+    void renderTemperatureField(char c1, char c2);
+    void renderPositionField(char c1, char c2);
     void renderExtruderField(char c1, char c2);
     void renderCalibrationField(char c1, char c2);
     void renderCompensationField(char c1, char c2);
