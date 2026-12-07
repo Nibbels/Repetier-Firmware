@@ -51,6 +51,7 @@
 #include "WobbleCorrection.h"
 #include "CartesianPlanner.h"
 #include "XYMotion.h"
+#include "MotionNumericDomain.h"
 
 namespace EepromZones { bool machineSettingsReady(); }
 
@@ -379,8 +380,18 @@ public:
         bool requiresClearance = false;
         if (bedMeshHighestZSteps() > 0)
             requiresClearance = true;
-        if (isAxisHomed(Y_AXIS) && Printer::xyMotion.motorSteps(Y_AXIS) <= 5 * YAXIS_STEPS_PER_MM)
-            requiresClearance = false; // Bed moved away from the nozzle.
+        if (isAxisHomed(Y_AXIS) && EepromZones::machineSettingsReady()) {
+            const float scale = stepsPerMm(Y_AXIS);
+            if (MotionNumericDomain::axisResolution(scale, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY)
+                && MotionNumericDomain::cartesianGeometry(scale, axisLengthMm(Y_AXIS), 0)) {
+                // In the admitted XY domain the motor count near 5*scale is
+                // exact in binary32. 4*scale and the subtraction near that
+                // boundary are exact too; a rounded 5*scale could admit a step
+                // beyond 5 mm (e.g. scale=152.2f, motor=761).
+                if (float(Printer::xyMotion.motorSteps(Y_AXIS)) - 4.0f * scale <= scale)
+                    requiresClearance = false; // Bed moved away from the nozzle.
+            }
+        }
         if (heatBedScanRunning())
             requiresClearance = false; // Scan homes Z at its designated clearance position.
         if (requiresClearance)

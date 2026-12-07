@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Actual-source CU-064 reference state and physical Y-clearance witness.
 
-The baseline deliberately characterizes the known legacy clearance defect.
-It is NOT acceptance of the defect: the final candidate must use the
-independent calibrated oracle exclusively and require zero mismatches.
-This preparation also compiles a test-local proposed owner and exact
-calibrated comparison; neither changes the production tree.
+The production clearance predicate must pass the independent physical
+oracle without any legacy-acceptance mode. The former predicate and witness
+are archived at f128aa29c9ee7c7078743a02015d479e40b5c076.
+The test-local owner comparison changes no production owner.
 GPIO, completed homing and CMP wait are fixture premises; the existing
 G28, guarded-drive, Z-motion and panel replays cover their real sequences.
 """
@@ -54,6 +53,7 @@ HARNESS = r'''
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
+#include <limits>
 #define __AVR_ATmega2560__ 1
 #include "BoardConfiguration.h"
 #include "MotionNumericDomain.h"
@@ -80,7 +80,7 @@ template<int N> struct Pin {
 
 static bool settings=true, scanning=false;
 static int32_t meshTop=0;
-static float yScale=YAXIS_STEPS_PER_MM;
+static float yScale=YAXIS_STEPS_PER_MM, yLength=Y_MAX_LENGTH;
 static unsigned cmpDisables=0, transitions=0, clearanceCases=0;
 static unsigned falseSafe=0, falseUnsafe=0;
 static long bedMeshHighestZSteps(){return meshTop;}
@@ -96,6 +96,7 @@ public:
     static ZMotion zMotion;
     static PrintJob printJob;
     static float stepsPerMm(uint8_t axis){assert(axis==Y_AXIS);return yScale;}
+    static float axisLengthMm(uint8_t axis){assert(axis==Y_AXIS);return yLength;}
     static void disableCMPnow(bool wait){
         // No service/wait under a reference-publication IRQ mask.
         assert(wait && irq);
@@ -222,7 +223,6 @@ static void recoveryReplay(){
 static void clearanceReplay(){
     // Expected outcomes use physical motor displacement in double, independent
     // of the production arithmetic and nominal/planner coordinate.
-    constexpr bool characterizeLegacy=CU064_LEGACY; // predecessor witness ONLY
     for(float scale : {YAXIS_STEPS_PER_MM/2, YAXIS_STEPS_PER_MM,
                        YAXIS_STEPS_PER_MM*2, 80.0f, 100.0f, 152.125f, 305.25f,
                        152.2f, std::nextafter(152.2f,0.0f),
@@ -245,12 +245,7 @@ static void clearanceReplay(){
             const bool observed=Printer::isZHomeSafe();
             if(observed&&!expected)++falseSafe;
             if(!observed&&expected)++falseUnsafe;
-            if(characterizeLegacy){
-                const bool legacy=top<=0 || scan || (homed && motor<=factory);
-                assert(observed==legacy);
-            }else{
-                assert(observed==expected);
-            }
+            assert(observed==expected);
             assert(irq);
             ++clearanceCases;
         }
@@ -258,20 +253,40 @@ static void clearanceReplay(){
     // Binary32 152.2 is just below decimal 152.2; its product rounds UP.
     volatile float roundedScale=152.2f;
     assert(5.0f*roundedScale==761.0f && 5.0*double(roundedScale)<761.0);
-    if(characterizeLegacy) {
-        assert(falseSafe && falseUnsafe);
-        // A physically admitted 32->16 change: 500 steps is about 6.56 mm.
-        yScale=YAXIS_STEPS_PER_MM/2;
-        Printer::resetFixture();meshTop=1;scanning=false;
-        Printer::setHomed(1,1,0);
-        Printer::xyMotion.setMotorSteps(Y_AXIS,500);
-        assert(500.0/double(yScale)>5.0 && Printer::isZHomeSafe());
-    } else {
-        assert(!falseSafe && !falseUnsafe);
+    assert(!falseSafe && !falseUnsafe);
+    // Exact counterexamples to the factory predicate and the naive float product.
+    yScale=YAXIS_STEPS_PER_MM/2;
+    Printer::resetFixture();meshTop=1;scanning=false;
+    Printer::setHomed(1,1,0);
+    Printer::xyMotion.setMotorSteps(Y_AXIS,500);
+    assert(500.0/double(yScale)>5.0 && 500<=5*YAXIS_STEPS_PER_MM);
+    assert(!Printer::isZHomeSafe());
+    yScale=152.2f;
+    Printer::xyMotion.setMotorSteps(Y_AXIS,761);
+    assert(!Printer::isZHomeSafe());
+    // Invalid/unadmitted geometry never confers the Y-clearance exemption.
+    for(float invalid : {0.0f,-1.0f,1.0f,200000.0f,
+                         std::numeric_limits<float>::infinity(),
+                         std::numeric_limits<float>::quiet_NaN(),
+                         std::numeric_limits<float>::denorm_min()}) {
+        yScale=invalid;
+        for(int32_t motor : {-1,0,500}) {
+            Printer::xyMotion.setMotorSteps(Y_AXIS,motor);
+            assert(!Printer::isZHomeSafe());
+            ++clearanceCases;
+        }
     }
-    std::printf("CU-064 %s: %u clearance cases, false-safe=%u false-unsafe=%u (%s)\n",
-                UI_PRINTER_NAME,clearanceCases,falseSafe,falseUnsafe,
-                characterizeLegacy?"LEGACY DEFECT WITNESS":"CALIBRATED ACCEPTANCE");
+    yScale=YAXIS_STEPS_PER_MM;
+    Printer::xyMotion.setMotorSteps(Y_AXIS,0);
+    settings=false;
+    assert(!Printer::isZHomeSafe());++clearanceCases;
+    settings=true;
+    yLength=0.0f;
+    assert(!Printer::isZHomeSafe());++clearanceCases;
+    yLength=Y_MAX_LENGTH;
+    assert(Printer::isZHomeSafe());
+    std::printf("CU-064 %s: %u clearance cases, false-safe=%u false-unsafe=%u (CALIBRATED ACCEPTANCE)\n",
+                UI_PRINTER_NAME,clearanceCases,falseSafe,falseUnsafe);
 }
 int main(){
     assertHomed(0);
@@ -303,17 +318,8 @@ for path in sorted(FW.rglob("*")):
         for i,line in hits:
             print(f"  {i}: {line}")
 
-# Only test-local substitutions with strict anchors. Production stays untouched
-# until the integrator grants the named hunks.
-candidate = once(methods,
-    "if (isAxisHomed(Y_AXIS) && Printer::xyMotion.motorSteps(Y_AXIS) <= 5 * YAXIS_STEPS_PER_MM)\n"
-    "            requiresClearance = false; // Bed moved away from the nozzle.",
-    """if (isAxisHomed(Y_AXIS)) {
-            const float scale = stepsPerMm(Y_AXIS);
-            // Compare y <= 5*scale without rounding the boundary up a step.
-            if (float(Printer::xyMotion.motorSteps(Y_AXIS)) - 4.0f * scale <= scale)
-                requiresClearance = false; // Bed moved away from the nozzle.
-        }""")
+# Only the comparison owner is test-local; production clearance is real.
+# Keep the entire old owner's production transition API in the first run.
 xy = (FW / "XYMotion.h").read_text(encoding="utf-8")
 owner_xy = once(xy, "private:\n", """    // Reference bits (0/1) and per-axis tool-recovery debt (2/3).
     uint8_t isHomed(uint8_t axis) const { return references_ & (1u << axis); }
@@ -339,7 +345,7 @@ private:
 """)
 owner_xy = once(owner_xy, "    volatile int16_t skippedSteps_[2] = {};",
                 "    volatile int16_t skippedSteps_[2] = {};\n    volatile uint8_t references_ = 0;")
-owner = once(candidate, "return (flag3 >> toolHomingShift) != 0;",
+owner = once(methods, "return (flag3 >> toolHomingShift) != 0;",
              "return xyMotion.toolHomingRequired();")
 owner = once(owner, "return (flag3 & xHomedMask);", "return xyMotion.isHomed(X_AXIS);")
 owner = once(owner, "return (flag3 & yHomedMask);", "return xyMotion.isHomed(Y_AXIS);")
@@ -366,10 +372,9 @@ with TemporaryDirectory(prefix="cu064-reference-") as directory:
         for model in ("RF1000", "RF2000", "RF2000v2")
         for count in (1, 2)
     ] + [("RF2000", 1, ["-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"])]
-    for label, body, bits, xy_body, harness, legacy in (
-            ("ACTUAL predecessor", methods, private, xy, HARNESS, 1),
-            ("TEST-LOCAL clearance candidate", candidate, private, xy, HARNESS, 0),
-            ("TEST-LOCAL owner + clearance candidate", owner, "", owner_xy, owner_harness, 0)):
+    for label, body, bits, xy_body, harness in (
+            ("ACTUAL production", methods, private, xy, HARNESS),
+            ("TEST-LOCAL owner comparison", owner, "", owner_xy, owner_harness)):
         print(label, flush=True)
         (work / "private.inc").write_text(bits)
         (work / "methods.inc").write_text(body)
@@ -381,6 +386,6 @@ with TemporaryDirectory(prefix="cu064-reference-") as directory:
                             "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",
                             "-fno-sanitize-recover=all", "-I", str(FW),
                             "-DMOTHERBOARD=DEVICE_TYPE_" + model,
-                            f"-DNUM_EXTRUDER={count}", f"-DCU064_LEGACY={legacy}", *extra,
+                            f"-DNUM_EXTRUDER={count}", *extra,
                             str(work / "replay.cpp"), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True, timeout=20)
