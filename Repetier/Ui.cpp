@@ -1086,7 +1086,7 @@ static bool isPanelExtrusionKey(int action) {
 // Actions are events from user input. Depending on the current state, each
 // action can behave differently. Other actions do always the same like home, disable extruder etc.
 void UIDisplay::executeAction(int action) {
-    if(Printer::printJob.emergencyLocked())return;
+    if (action == UI_ACTION_DUMMY || Printer::printJob.emergencyLocked()) return;
     if (Printer::blockAll) {
         if (action == UI_ACTION_OK || action == UI_ACTION_RF_CONTINUE) {
             Com::printFLN(PSTR("Restart after Emergency-Stop"));
@@ -1119,13 +1119,7 @@ void UIDisplay::executeAction(int action) {
         if (action == UI_ACTION_RF_PAUSE || action == UI_ACTION_RF_CONTINUE)
             leaveMaintenanceForHost();
     }
-    if (action & UI_ACTION_TOPMENU) // Go to start menu
-    {
-        action -= UI_ACTION_TOPMENU;
-        exitmenu();
-    } else {
-        mainSwitchCase(action);
-    }
+    mainSwitchCase(action);
 
     refreshPage();
 
@@ -1135,7 +1129,7 @@ void UIDisplay::executeAction(int action) {
 void UIDisplay::executeMenuCommand(int action) {
     if (Printer::printJob.emergencyLocked()) return;
     // Direct entries are compile-time checked in UiMenu.h: no navigation,
-    // top-menu jump or restart key. A fault after selection denies the command.
+    // non-command sentinel or restart key. A fault after selection denies the command.
     if (Printer::blockAll) return;
     executeCommandAction(action);
     refreshPage();
@@ -1157,7 +1151,9 @@ static int8_t maintenanceDirection(int action) {
 }
 
 bool UIDisplay::serviceMaintenanceKeys(int raw, millis_t started) {
-    if (!maintenanceOpen()) return jogKeys_.leaving();
+    // A neutral release ISR may have cleared Leaving after the raw snapshot.
+    // A sampled multi-key sentinel remains a non-action even after page exit.
+    if (!maintenanceOpen()) return raw == UI_ACTION_DUMMY || jogKeys_.leaving();
     if (Printer::blockAll || Printer::printJob.commandsBlocked() ||
         (maintenanceFromPause_ ? !(Printer::pause.isSettled() || Printer::pause.manualExtrusionActive())
                                : !Printer::printJob.isIdle())) {
