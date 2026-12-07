@@ -55,7 +55,6 @@ struct UsbSerial {
 };
 using millis_t = uint32_t;
 #define PROGMEM
-#define TEMP_INT_TO_FLOAT(t) ((float)(t) / (float)(1 << CELSIUS_EXTRA_BITS))
 #include "RMathBounds.h"
 #define LOW 0
 #define HIGH 1
@@ -69,7 +68,6 @@ using millis_t = uint32_t;
 #endif
 #define EXT0_EXTRUDER_COOLER_SPEED 255
 #define EXT1_EXTRUDER_COOLER_SPEED 255
-#define SET_OUTPUT(pin) ((void)(pin))
 #define FAN_BOARD_PIN -1
 #define WATCHDOG_PIN 5
 #define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER + 1)
@@ -81,8 +79,15 @@ static void recordStatus(const char*);
 #define UI_STATUS_UPD(x) do { recordStatus(x); if (::delayAutotuneAdmission) { ::now += 101; ::delayAutotuneAdmission = false; } } while (0)
 static bool delayAutotuneAdmission;
 static uint8_t pins[8];
-#define WRITE(pin,value) (pins[pin] = (value))
-#define READ(pin) (pins[pin])
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { pins[Number]=value; }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static bool read() { return pins[Number]; }
+    static void setOutput() { (void)Number; }
+};
+}
 static uint16_t PWM_OCR;
 static millis_t now;
 namespace LcdProgress {
@@ -1579,7 +1584,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(name, "autotune-entry-high")) temperatureAdcValues[t.adcIndex()] = 820;
         else if (!std::strcmp(name, "autotune-entry-absolute")) temperatureAdcValues[t.adcIndex()] = 1195;
         else if (!std::strcmp(name, "autotune-entry-target")) target = 500;
-        else if (!std::strcmp(name, "autotune-bed-entry-target")) target = HEATED_BED_MAX_TEMP + 1;
+        else if (!std::strcmp(name, "autotune-bed-entry-target")) target = 181; // retain the historical out-of-range witness
         else if (!std::strcmp(name, "autotune-entry-controller")) {}
         else if (std::strstr(name, "-late")) {
             injection = Injection::LateUnsupported;
@@ -1785,7 +1790,8 @@ def main():
             + continue_action + "\ndefault:assert(false); } }\n",
         "strain-gauge-firmware.inc": (FW / "StrainGauge.cpp").read_text().split('#include "StrainGauge.h"', 1)[1],
         "temperature-report.inc": report,
-        "thermal-waits.inc": section(handlers, "void waitForHotendWithParameters(", "void waitForHotend(GCode*")
+        "thermal-waits.inc": section(handlers, "static bool hotendToolAvailable(", "void setHotendTemperatureWithParameters(")
+            + section(handlers, "void waitForHotendWithParameters(", "void waitForHotend(GCode*")
             + section(handlers, "void waitForTemperatures()", "void setBedTemperature(")
             + section(handlers, "void waitForBed(GCode*", "void setCaseLight("),
         "printer-flags.inc": "\n".join(re.findall(r"^    static constexpr int (?:legacySimulationRejectedMask|tempSensorDefectMask) = \d+;", printer, re.M)),
@@ -1795,7 +1801,7 @@ def main():
         "controller.inc": section(header, "constexpr int TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL", "}; // TemperatureController") + "};",
         "conversion.inc": conversion.split(include, 1)[1],
         "control.inc": control.split(include, 1)[1].replace('#include "UsbSerial.h"', '').replace('#include "GCodeInput.h"', ''),
-        "bed-setter.inc": section(extruder, "void Extruder::setHeatedBedTemperature(", "float Extruder::getHeatedBedTemperature("),
+        "bed-setter.inc": section(extruder, "void Extruder::setHeatedBedTemperature(", "void Extruder::disableAllExtruders("),
         "scheduler.inc": section(commands, "static bool serviceTransportFailure()", "void Commands::commandLoop()")
             + section(commands, "bool Commands::serviceTemperatureTick()", "bool Commands::waitForMotion("),
         "com.inc": "\n".join(f"constexpr int {n}={i};" for i,n in enumerate(field_names + ["FieldCount"])),
@@ -1855,13 +1861,12 @@ def main():
             common = (FW / "RFx000Defaults.h").read_text()
             defines = {"SENSOR_TEMPERATURE_OFFSETS_C": macro(profile, "SENSOR_TEMPERATURE_OFFSETS_C")}
             defines.update({n: macro(common, n) for n in (
-                "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE", "HEATED_BED_MAX_TEMP")})
+                "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE")})
             defines.update({n: macro(config, n) for n in (
                 "EXTRUDER_FAN_COOL_TEMP", "DECOUPLING_TEST_MAX_HOLD_VARIANCE",
                 "DECOUPLING_TEST_MIN_TEMP_RISE",
                 "MAX_ROOM_TEMPERATURE",
                 "TEMP_TOLERANCE", "ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE")})
-            defines["CELSIUS_EXTRA_BITS"] = macro(header, "CELSIUS_EXTRA_BITS")
             defines["NUM_EXTRUDER"] = str(tools)
             defines["UI_COLS"] = 16 if board=="RF1000" else 20
             device = work / "pid-eeprom-device.o"

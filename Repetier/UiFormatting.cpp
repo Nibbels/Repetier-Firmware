@@ -197,12 +197,15 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
         case 'F': // FAN speed
         {
             if (c2 == 's') { // %Fs : Fan speed in Percent
-                addFloat(Printer::getFanSpeed(false) / 2.55f, 3, 1);
+                addFloat(HAL::partFanSpeed() / 2.55f, 3, 1);
             } else if (c2 == 'h') { // %Fh : X24 carrier
                 const uint8_t divider = HAL::partFanDivisor();
                 if (divider) {
                     addStringP(PSTR("PWM "));
-                    addFloat(15.258789f / divider, 2, 1);
+                    // Nominal Timer0 COMPB: 16 MHz / 64 prescaler / 64 counts
+                    // / 256 PWM phases. PDM and missed/coalesced compares are separate.
+                    constexpr float nominalPwmBaseHz = 15.258789f;
+                    addFloat(nominalPwmBaseHz / divider, 2, 1);
                     addStringP(PSTR("Hz"));
                 } else {
                     addStringP(PSTR("PDM"));

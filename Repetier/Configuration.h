@@ -120,7 +120,7 @@ constexpr HotendProfile v3 = { 275, 120, 30, 17.11f,  2.05f, 35.75f, 255 };
 // ##########################################################################################
 
 /** \brief After x seconds of inactivity, the stepper motors are disabled.
-Set to 0 to leave them enabled.
+Range 0..3600 seconds (MachineInactivity); 0 leaves them enabled.
 This helps cooling the Stepper motors between two print jobs.
 Overridden if EEPROM activated. */
 #define STEPPER_INACTIVE_TIME               600
@@ -309,7 +309,6 @@ Overridden if EEPROM activated. */
 
 /** \brief Extreme values */
 #define UI_SET_MIN_HEATED_BED_TEMP          MAX_ROOM_TEMPERATURE
-#define UI_SET_MAX_HEATED_BED_TEMP          160
 #define UI_SET_MIN_EXTRUDER_TEMP            70
 #define UI_SET_MAX_EXTRUDER_TEMP            270
 

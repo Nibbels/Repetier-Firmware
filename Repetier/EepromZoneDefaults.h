@@ -4,10 +4,13 @@
 #pragma once
 #include "EepromZoneCodec.h"
 #include "Drv8711Current.h"
+#include "MachineInactivity.h"
 #include <math.h>
 #include <stddef.h>
 
 namespace EepromZones {
+static_assert(STEPPER_INACTIVE_TIME >= 0 && STEPPER_INACTIVE_TIME <= MachineInactivity::maximumStepperTimeoutSeconds,
+              "factory stepper inactivity timeout outside supported seconds");
 // Stable identity for the four supported board/retrofit builds. A change to
 // an unmodeled connector assignment needs an explicit profile review.
 constexpr uint16_t configuredProfile() {

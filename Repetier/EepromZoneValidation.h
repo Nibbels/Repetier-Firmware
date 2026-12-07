@@ -191,6 +191,9 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
             && PartFanControl::validRange(min,max);break;
     }
     case System:
+        // Keep the old CRC-valid storage domain to avoid resetting unrelated
+        // settings on upgrade. Live stepper timeout is bounded by its owner;
+        // new field edits use the narrower domain in patch/host admission.
         ok=d.u32(Field::F_MAX_INACTIVE_TIME)<=0x7FFFFFFFUL
             && d.u32(Field::F_STEPPER_INACTIVE_TIME)<=0x7FFFFFFFUL;break;
     default:return false;

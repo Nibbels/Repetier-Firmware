@@ -345,6 +345,11 @@ class DmsForeground:
                 firmwareCompletion=frame['gaugeReturn']['cycle'],motion=motion(begin,end),
                 foregroundRxReads=[r for r in self.fg.rx_reads if begin<=r['cycle']<=end]))
         assert any(r['motion']['x']['risesDuring'] and r['motion']['e']['risesDuring'] for r in overlap)
+        if not overlap[0]['foregroundRxReads']:
+            # Keep the original assertion; export the actual missed interval
+            # and all committed RX cycles before selecting any new schedule.
+            print('DMS/RX overlap failure', self.c.img.board,
+                  dict(first=overlap[0], rxCycles=[r['cycle'] for r in self.fg.rx_reads]), flush=True)
         assert overlap[0]['foregroundRxReads'], 'first DMS transaction did not overlap actual RX consumption'
         assert all(q['active'] and q['count'] for q in (last['queueBefore'],last['queueAfter']))
         feature_motion=motion(last['start'],last['end'])

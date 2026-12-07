@@ -514,86 +514,86 @@ void Printer::setup() {
 
     // Historical active-HIGH beeper polarity; only after board identity
     // check. Fitted sounder/driver/polarity still require qualification.
-    WRITE(THERMAL_ALARM_PIN,LOW);
-    SET_OUTPUT(THERMAL_ALARM_PIN);
+    Gpio::Pin<THERMAL_ALARM_PIN>::low();
+    Gpio::Pin<THERMAL_ALARM_PIN>::setOutput();
 
     // Initialize Step Pins
-    SET_OUTPUT(X_STEP_PIN);
-    SET_OUTPUT(Y_STEP_PIN);
-    SET_OUTPUT(Z_STEP_PIN);
+    Gpio::Pin<X_STEP_PIN>::setOutput();
+    Gpio::Pin<Y_STEP_PIN>::setOutput();
+    Gpio::Pin<Z_STEP_PIN>::setOutput();
 
     // Initialize Dir Pins
-    SET_OUTPUT(X_DIR_PIN);
-    SET_OUTPUT(Y_DIR_PIN);
-    SET_OUTPUT(Z_DIR_PIN);
+    Gpio::Pin<X_DIR_PIN>::setOutput();
+    Gpio::Pin<Y_DIR_PIN>::setOutput();
+    Gpio::Pin<Z_DIR_PIN>::setOutput();
 
     // Steppers default to disabled.
-    SET_OUTPUT(X_ENABLE_PIN);
+    Gpio::Pin<X_ENABLE_PIN>::setOutput();
     if (!X_ENABLE_ON)
-        WRITE(X_ENABLE_PIN, HIGH);
+        Gpio::Pin<X_ENABLE_PIN>::high();
     disableXStepper();
 
-    SET_OUTPUT(Y_ENABLE_PIN);
+    Gpio::Pin<Y_ENABLE_PIN>::setOutput();
     if (!Y_ENABLE_ON)
-        WRITE(Y_ENABLE_PIN, HIGH);
+        Gpio::Pin<Y_ENABLE_PIN>::high();
     disableYStepper();
 
-    SET_OUTPUT(Z_ENABLE_PIN);
+    Gpio::Pin<Z_ENABLE_PIN>::setOutput();
     if (!Z_ENABLE_ON)
-        WRITE(Z_ENABLE_PIN, HIGH);
+        Gpio::Pin<Z_ENABLE_PIN>::high();
     disableZStepper();
 
     // Endstop inputs and pull-ups.
 #if X_MIN_PIN > -1
-    SET_INPUT(X_MIN_PIN);
+    Gpio::Pin<X_MIN_PIN>::setInput();
 
-    PULLUP(X_MIN_PIN, HIGH);
+    Gpio::Pin<X_MIN_PIN>::high();
 #else
 #error You have defined hardware x min endstop without pin assignment. Set pin number for X_MIN_PIN
 #endif // X_MIN_PIN>-1
 
 #if Y_MIN_PIN > -1
-    SET_INPUT(Y_MIN_PIN);
+    Gpio::Pin<Y_MIN_PIN>::setInput();
 
-    PULLUP(Y_MIN_PIN, HIGH);
+    Gpio::Pin<Y_MIN_PIN>::high();
 #else
 #error You have defined hardware y min endstop without pin assignment. Set pin number for Y_MIN_PIN
 #endif // Y_MIN_PIN>-1
 
 #if Z_MIN_PIN > -1
-    SET_INPUT(Z_MIN_PIN);
+    Gpio::Pin<Z_MIN_PIN>::setInput();
 
-    PULLUP(Z_MIN_PIN, HIGH);
+    Gpio::Pin<Z_MIN_PIN>::high();
 #else
 #error You have defined hardware z min endstop without pin assignment. Set pin number for Z_MIN_PIN
 #endif // Z_MIN_PIN>-1
 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 #if Z_MAX_PIN > -1
-    SET_INPUT(Z_MAX_PIN);
+    Gpio::Pin<Z_MAX_PIN>::setInput();
 
-    PULLUP(Z_MAX_PIN, HIGH);
+    Gpio::Pin<Z_MAX_PIN>::high();
 #else
 #error You have defined hardware z max endstop without pin assignment. Set pin number for Z_MAX_PIN
 #endif // Z_MAX_PIN>-1
 #endif // RF2000 / RF2000v2
 
-    SET_OUTPUT(X24_PIN);
-    WRITE(X24_PIN, LOW);
+    Gpio::Pin<X24_PIN>::setOutput();
+    Gpio::Pin<X24_PIN>::low();
 
 #if FAN_BOARD_PIN > -1
-    SET_OUTPUT(FAN_BOARD_PIN);
-    WRITE(FAN_BOARD_PIN, LOW);
+    Gpio::Pin<FAN_BOARD_PIN>::setOutput();
+    Gpio::Pin<FAN_BOARD_PIN>::low();
 #endif // FAN_BOARD_PIN>-1
 
 #if X4_PIN > -1
-    SET_OUTPUT(X4_PIN);
-    WRITE(X4_PIN, LOW);
+    Gpio::Pin<X4_PIN>::setOutput();
+    Gpio::Pin<X4_PIN>::low();
 #endif // EXT0_HEATER_PIN>-1
 
 #if defined(X8_PIN) && X8_PIN > -1 && NUM_EXTRUDER > 1
-    SET_OUTPUT(X8_PIN);
-    WRITE(X8_PIN, LOW);
+    Gpio::Pin<X8_PIN>::setOutput();
+    Gpio::Pin<X8_PIN>::low();
 #endif // defined(EXT1_HEATER_PIN) && EXT1_HEATER_PIN>-1 && NUM_EXTRUDER>1
 
     HotendCoolers::initialize();
@@ -629,8 +629,8 @@ void Printer::setup() {
     HAL::showStartReason();
     Extruder::initExtruder();
 
-    SET_OUTPUT(X10_PIN);
-    WRITE(X10_PIN, LOW);
+    Gpio::Pin<X10_PIN>::setOutput();
+    Gpio::Pin<X10_PIN>::low();
     Extruder::initHeatedBed();
 
     HAL::analogStart();
@@ -761,7 +761,7 @@ void Printer::stopPrint() {
         return;
     }
     InterruptProtectedBlock noInts;
-    if (!printJob.beginStop(HAL::timeInMilliseconds()))
+    if (!printJob.beginStop())
         return;
     Printer::idleStatus.cancel();
     if (PrintLine::directMoveActive())

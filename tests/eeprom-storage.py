@@ -57,7 +57,7 @@ def main():
         extruder = (FW / "Extruder.h").read_text(encoding="utf-8")
         (work / "tool-offsets.inc").write_text(
             extruder[extruder.index("class ToolOffsets {"):extruder.index("class Extruder;")], encoding="utf-8")
-        owner = preheat[preheat.index("namespace {"):]
+        owner = preheat[preheat.index("bool PreheatProfiles::readStored("):]
         (work / "preheat-owner.inc").write_text(owner, encoding="utf-8")
         fan = (FW / "HAL.cpp").read_text(encoding="utf-8")
         settings = fan[fan.index("static uint8_t scaledPartFanDuty("):fan.index("/**\nThis timer is called")]

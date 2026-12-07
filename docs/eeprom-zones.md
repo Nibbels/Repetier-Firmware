@@ -39,6 +39,12 @@ Fixed physical tool/driver placeholders remain canonical on single-tool images, 
 
 M205 reports the supported inventory; M206 checks syntax, exact field address/type/width, board availability and live admission; it is not raw memory access. M502 explicitly restores configuration defaults under safe admission; M500/M501 and M503 alias are not current dispatched commands. The old bulk-save/load descriptions are historical. See [GCodeCommands.cpp](../Repetier/GCodeCommands.cpp), [GCodeSystem.cpp](../Repetier/GCodeSystem.cpp) and [runtime](../Repetier/EepromZoneRuntime.cpp). The LCD/panel and controller persistence helpers use the same validated storage owner. Do not expose metadata, retired or unsupported fields by reusing old IDs. Boot and full reset are not automatic thermal commissioning.
 
+### Stepper inactivity timeout (CU-002)
+
+M84 S accepts whole seconds 0..3600; 0 disables the stepper inactivity timer. M84 without S retains its explicit motor shutdown path. The panel and M206 stepper idle timeout use the same maximum (3600000 ms); the M206 address/type and EEPROM field size are unchanged. Invalid M84/M206 values are rejected, not wrapped or silently applied. The separate system shutdown timer and M3121 case-fan delay retain their existing policy.
+
+Existing CRC-valid schema-5 records within the previous storage domain are not reclassified as corrupt just because the stepper timeout exceeds the new limit. The live owner and M205 report bound that stored preference to 3600000 ms; no EEPROM write or recovery alert occurs solely for the legacy value. Explicit valid edits replace the stored value. CRC/length errors and out-of-domain storage corruption still use the existing recovery policy. Do not silently clamp other System fields or reset the whole zone.
+
 ## Diagnostic and external EEPROM boundaries
 
 [DiagnosticHistory](../Repetier/DiagnosticHistory.h) / [EepromZoneAvr.cpp](../Repetier/EepromZoneAvr.cpp) own the internal 16-entry ring at 0x0E00. [EventLog](../Repetier/EventLog.h) uses 32-byte records, version 1 and commit marker 0xA7; invalidate an old record before updating its body, commit last, verify readback. A single foreground service owns storage; capture thermal/scan failures without delaying fail-off or retreat. Read-only M3950 history is not the active fault latch, permission, settings restore, or normal usage accounting. Preserve its separate arbitration and bounded nonblocking reporting; it must not wait on serial or storage under a mask.

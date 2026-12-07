@@ -158,7 +158,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         break;
     }
     case UI_ACTION_FANSPEED: {
-        int speed = Printer::getFanSpeed();
+        int speed = HAL::partFanSpeed();
         speed = UiSettingIncrement::integer(speed, increment, 1, 0, 255);
         Commands::setFanSpeed(uint8_t(speed));
         break;
@@ -196,8 +196,8 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         const uint8_t channel = bed ? NUM_EXTRUDER : (action == UI_ACTION_EXTRUDER1_TEMP);
         const TemperatureController& controller = *tempController[channel];
         const int minimum = bed ? UI_SET_MIN_HEATED_BED_TEMP : UI_SET_MIN_EXTRUDER_TEMP;
-        const int maximum = RMath::min(int(controller.maximumTargetC()),
-                                       bed ? UI_SET_MAX_HEATED_BED_TEMP : UI_SET_MAX_EXTRUDER_TEMP);
+        const int maximum = bed ? int(controller.maximumTargetC())
+                                : RMath::min(int(controller.maximumTargetC()), UI_SET_MAX_EXTRUDER_TEMP);
         int target = int(controller.targetTemperatureC);
         target = target < minimum ? (increment > 0 ? minimum : 0) : target + increment;
         target = RMath::min(target, maximum);
@@ -232,7 +232,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
     case UI_ACTION_STEPPER_INACTIVE: {
         millis_t duration = Printer::inactivity.stepperTimeout();
         duration -= duration % 1000;
-        duration = UiSettingIncrement::timeout(duration, increment, 60000UL, 10080000UL);
+        duration = UiSettingIncrement::timeout(duration, increment, 60000UL, MachineInactivity::maximumStepperTimeoutMs);
         Printer::inactivity.setStepperTimeout(duration);
         EEPROM::storeInactivity(true,duration);
         break;

@@ -160,7 +160,11 @@ struct Report {
         switch(wire) {
         case 0:Com::printF(Com::tEPR0,int(pos));Com::print(' ');Com::print(int(d.u8(f)));break;
         case 1:Com::printF(Com::tEPR1,int(pos));Com::print(' ');Com::print(int16_t(d.u16(f)));break;
-        case 2:Com::printF(Com::tEPR2,int(pos));Com::print(' ');Com::print(int32_t(d.u32(f)));break;
+        case 2: {
+            uint32_t value=d.u32(f);
+            if(f==Field::F_STEPPER_INACTIVE_TIME) value=MachineInactivity::boundedStepperTimeout(value);
+            Com::printF(Com::tEPR2,int(pos));Com::print(' ');Com::print(int32_t(value));break;
+        }
         case 3:Com::printF(Com::tEPR3,int(pos));Com::print(' ');Com::printFloat(d.f32(f),digits);break;
         }
         Com::print(' ');
@@ -227,7 +231,7 @@ bool EEPROM::commissionBedCutoff(uint8_t cutoff) {
     return true;
 }
 void EEPROM::init() {
-    const bool reset=READ(ENABLE_KEY_1)==0 && READ(ENABLE_KEY_4)==0 && READ(ENABLE_KEY_E5)==0;
+    const bool reset=Gpio::Pin<ENABLE_KEY_1>::read()==0 && Gpio::Pin<ENABLE_KEY_4>::read()==0 && Gpio::Pin<ENABLE_KEY_E5>::read()==0;
     loadFull(reset,true);
 }
 void EEPROM::restoreEEPROMSettingsFromConfiguration(){loadFull(true,false);}
