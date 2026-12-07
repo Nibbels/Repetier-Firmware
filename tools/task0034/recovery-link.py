@@ -272,32 +272,52 @@ def proven_parser_tables(instructions):
                     words[j]=resolved
         # Objdump's linear decode can consume the first real opcode as
         # the second word of a four-byte pseudo-instruction at table end.
-        # Recognize the observed GCC7 scan switch boundary explicitly:
-        # the final table word looks like LDS, STS or JMP, and the next real opcode
-        # is STS r1 followed by its address operand. Reconstruct both
-        # instructions from the existing contiguous bytes, not from a
-        # source comment or a whitelisted code address.
+        # Reconstruct only proven scan-table boundaries and observed real
+        # instruction forms, from contiguous linked bytes.
         crossing=[x for x in instructions if x[0]<end<x[0]+len(x[1])]
         if crossing:
-            assert ins[4]=="dispatchScanWork(bool)" and len(crossing)==1 and end in words,crossing
+            assert ins[4]=="dispatchScanWork(bool)" and len(crossing)==1,crossing
             tail=crossing[0]
             operand=by_addr.get(end+2)
             assert tail[0]==end-2 and len(tail[1])==4 and tail[4]==ins[4],tail
-            # The last proven table word is itself a destination word
-            # address. X44 #97 moves it to 0x93d0 (STS encoding); the
-            # real instruction still starts at the same checked boundary.
-            # A changed layout may encode the final *table word* as
-            # an absolute JMP instead (RF2000 #124: 0x94dc).
-            # Only repair the already proven scan-table boundary, with
-            # the same reconstructed STS r1 and validated destinations.
-            assert tail[2] in ("lds","sts","jmp"),tail
-            mask,opcode={"lds":(0xfe0f,0x9000),"sts":(0xfe0f,0x9200),
-                         "jmp":(0xfe0e,0x940c)}[tail[2]]
-            assert int.from_bytes(tail[1][:2],"little")&mask==opcode,tail
-            assert tail[1][2:]==bytes.fromhex("1092") and operand and len(operand[1])==2 and operand[4]==ins[4],(tail,operand)
-            assert by_addr.get(end+4) and by_addr[end+4][4]==ins[4]
+            assert operand and len(operand[1])==2 and operand[4]==ins[4],(tail,operand)
+            following=by_addr.get(end+4)
+            assert following and following[4]==ins[4]
+            first=int.from_bytes(tail[1][:2],"little")
+            real_opcode=tail[1][2:]
+            addr_operand=int.from_bytes(operand[1],"little")
+            if real_opcode==bytes.fromhex("1092"):
+                # Prior witnesses: a case destination at the boundary
+                # starts with STS r1; last pointer decodes as LDS/STS/JMP.
+                assert end in words,crossing
+                assert tail[2] in ("lds","sts","jmp"),tail
+                mask,opcode={"lds":(0xfe0f,0x9000),"sts":(0xfe0f,0x9200),
+                             "jmp":(0xfe0e,0x940c)}[tail[2]]
+                assert first&mask==opcode,tail
+                real=(end,real_opcode+operand[1],"sts",f"0x{addr_operand:04x}, r1",ins[4])
+            else:
+                # RF1000 #174: last pointer is a pseudo CALL; the real
+                # LDS r24 followed by AND r24,r24 is not a switch case
+                # but an earlier conditional arm of showStatus().
+                # Prove at least one actual incoming RJMP from preceding
+                # code by decoding its signed displacement, not just
+                # trusting the textual target or treating data as code.
+                assert tail[2]=="call" and first&0xfe0e==0x940e,tail
+                assert real_opcode==bytes.fromhex("8091") and following[1]==bytes.fromhex("8823"),(tail,following)
+                def enters_boundary(x):
+                    if x[4]!=ins[4] or x[0]>=seq[0][0] or x[2]!="rjmp" or len(x[1])!=2:
+                        return False
+                    if any(lo<=x[0]<hi for lo,hi in tables):
+                        return False
+                    raw=word(x)
+                    if raw&0xf000!=0xc000:
+                        return False
+                    delta=raw&0xfff
+                    if delta&0x800:delta-=0x1000
+                    return x[0]+2+2*delta==end and target(x)==end
+                assert any(enters_boundary(x) for x in instructions),crossing
+                real=(end,real_opcode+operand[1],"lds",f"r24, 0x{addr_operand:04x}",ins[4])
             data=(end-2,tail[1][:2],".word","",ins[4])
-            real=(end,tail[1][2:]+operand[1],"sts",f"0x{int.from_bytes(operand[1],'little'):04x}, r1",ins[4])
             assert data[1]+real[1]==tail[1]+operand[1]
             pos=instructions.index(tail)
             assert instructions[pos+1]==operand
