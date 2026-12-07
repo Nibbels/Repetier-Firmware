@@ -124,7 +124,7 @@ print("RF1000 recorded CALL/table boundary and five negative controls passed")
 # table must be revalidated after repairing the second table's boundary.
 # Only the first table is derived from the exact failed RF1000 image;
 # the second boundary is synthetic.
-def two_tables(*, target_later=None):
+def two_tables(*, target_later=None, entry_from_data=False):
     rows={r[0]:r for r in call_boundary()}
     owner="dispatchScanWork(bool)"
     end=TABLE+42
@@ -139,7 +139,16 @@ def two_tables(*, target_later=None):
     rows[end+4]=(end+4,bytes.fromhex("8823"),"and","r24, r24",owner)
     entry=0x12970
     rjmp=0xc000 | ((end-entry-2)//2)
-    rows[entry]=(entry,rjmp.to_bytes(2,"little"),"rjmp",f"0x{end:x}",owner)
+    if entry_from_data:
+        # A previous table word can appear to be a branch to the LDS.
+        # Its actual interpretation is a word address of a valid case.
+        data=0x11dde
+        apparent_rjmp=0xc000 | ((end-data-2)//2)
+        rows[data]=(data,apparent_rjmp.to_bytes(2,"little"),"rjmp",f"0x{end:x}",owner)
+        case=2*apparent_rjmp
+        rows[case]=(case,bytes.fromhex("0895"),"ret","",owner)
+    else:
+        rows[entry]=(entry,rjmp.to_bytes(2,"little"),"rjmp",f"0x{end:x}",owner)
     if target_later is not None:
         # First table targets either the real LDS or its false operand entry.
         target=end+target_later
@@ -157,3 +166,11 @@ except AssertionError as error:
 else:
     raise AssertionError("earlier table accepted a later reconstructed instruction's operand")
 print("Cross-table final instruction destinations: two positive controls and operand rejection passed")
+
+try:
+    tables(two_tables(entry_from_data=True))
+except AssertionError as error:
+    assert error.args and error.args[0][0]=="no proven entry to reconstructed LDS",error
+else:
+    raise AssertionError("earlier table data accepted as an independent executable RJMP")
+print("Cross-table false RJMP witness rejected")
