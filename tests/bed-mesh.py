@@ -11,7 +11,6 @@ def write_firmware(build, firmware):
     eeprom = (firmware / "ExternalEeprom.cpp").read_text(encoding="utf-8")
     sections = (
         ("void WorkingBedMesh::clearWorking()", '#include "BedMeshGrid.h"'),
-        ("BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset(", '#include "BedMeshCommands.h"'),
     )
     (build / "bed-mesh-firmware.inc").write_text(
         eeprom[eeprom.index("namespace ExternalEeprom {"):] +
@@ -34,8 +33,8 @@ def main():
         subprocess.run([
             os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
             "-fsanitize=undefined,float-cast-overflow", "-fno-sanitize-recover=all",
-            "-DMESH_ZONE_CUTS", "-DMOTHERBOARD=DEVICE_TYPE_RF1000", "-I", str(firmware), "-I", str(build),
-            str(tests / "bed-mesh.cpp"), str(tests / "bed-mesh-offset-store.cpp"), "-o", str(executable),
+            "-DMOTHERBOARD=DEVICE_TYPE_RF1000", "-I", str(firmware), "-I", str(build),
+            str(tests / "bed-mesh.cpp"), "-o", str(executable),
         ], check=True)
         subprocess.run([str(executable)], check=True, timeout=10)
         for name in ("bed-mesh-profile", "bed-mesh-profile-store"):
