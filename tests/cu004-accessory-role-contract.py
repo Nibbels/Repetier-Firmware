@@ -6,6 +6,7 @@ Lighting and CaseFan are recorded owner seams; their real implementations have
 rgb-lighting.py, hotend-coolers.py, case-fan.py and x45-cooldown.py replays.
 """
 import pathlib
+import re
 import subprocess
 import tempfile
 
@@ -174,6 +175,29 @@ static bool panelAction(int action) {
 # (the production live functions are in namespace EepromZones).
 extra = extra.replace("case Lighting:", "case EepromZones::Lighting:")
 
+# Preserve the legacy placeholder contract even for a hidden family FET menu.
+# These snippets intentionally test the existing display semantics, not a new
+# availability rule. The full formatter remains covered by ui-formatter-fields.
+format_light = span("UiFormatting.cpp", "        case 'l': {", "        case 'm': {")
+format_family = span("UiFormatting.cpp", "#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2\n            if (c2 == 'u')", "            // Only configured hotends and the bed are heater fields.")
+extra += r"""
+static std::string formatAccessory(char c1,char c2) {
+    std::string value;
+    const char* ui_text_on="on";
+    const char* ui_text_off="off";
+    auto addStringP=[&](const char* text){value+=text;};
+    switch(c1) {
+""" + format_light + r"""
+    case 'o': {
+""" + format_family + r"""
+        break;
+    }
+    default: break;
+    }
+    return value;
+}
+"""
+
 body = r"""
 using namespace AccessoryOutputs;
 #if EXPECT_MAINS
@@ -256,6 +280,23 @@ static void verifyPersistenceAndPanel() {
     assert(state(Output::Fet3)==14);
 #endif
     assert(gpio.empty() && stores.empty() && !lightSet);
+    assert(formatAccessory('l','o')=="on");
+#if EXPECT_MAINS
+    stage(Output::Mains,1);
+    assert(formatAccessory('o','u')=="on");
+    assert(formatAccessory('o','l')=="on");
+    assert(formatAccessory('o','n')=="on");
+    stage(Output::Mains,0); stage(Output::Fet1,0); stage(Output::Fet2,0);
+    assert(formatAccessory('o','u')=="off");
+    assert(formatAccessory('o','l')=="off");
+    assert(formatAccessory('o','n')=="off");
+#else
+    assert(formatAccessory('o','u').empty());
+    assert(formatAccessory('o','l').empty());
+    assert(formatAccessory('o','n').empty());
+#endif
+    stage(Output::CaseLight,0);
+    assert(formatAccessory('l','o')=="off");
     std::vector<int> menu, expected={UI_ACTION_LIGHTS_ONOFF};
     if(EXPECT_MAINS)expected.push_back(UI_ACTION_230V_OUTPUT);
     if(EXPECT_FET1)expected.push_back(UI_ACTION_FET1_OUTPUT);
@@ -390,7 +431,28 @@ def profiles():
     # Historical host-only X45 accessory branch; not a new supported physical board.
     yield "RF2000", 2, -1, -1, True
 
+def inventory():
+    # Report the full maintained production tree, including distinct physical
+    # cooler-conflict, reset and GPIO writers. Only a duplicated *accessory*
+    # admission expression is forbidden; positive cooler checks have their
+    # separate host-error and profile-identity meanings.
+    role = re.compile(r"\b(?:X(?:19|42|44|45)_PIN|OUTPUT_230V_PIN|X45_IS_CASE_FAN|X19_IS_CASE_LIGHT|FET[123]_IS_ACCESSORY)\b|AccessoryOutputs::|Lighting::available")
+    duplicate = re.compile(r"!\s*HOTEND_COOLER_USES_PIN\s*\(\s*X(?:19|42|44|45)_PIN\s*\)")
+    count = 0
+    for path in sorted(SRC.rglob("*")):
+        if path.suffix not in (".h", ".cpp", ".ino") or not path.is_file():
+            continue
+        count += 1
+        source = path.read_text()
+        hits = [str(n) for n, line in enumerate(source.splitlines(), 1) if role.search(line)]
+        if hits:
+            print(f"CU-004 inventory {path.relative_to(SRC)}: {','.join(hits)}")
+        if path.name != "Pins.h":
+            assert not duplicate.search(source), f"non-catalogue accessory guard: {path}"
+    print(f"CU-004 inventory: {count} maintained production sources inspected")
+
 def run():
+    inventory()
     count = 0
     with tempfile.TemporaryDirectory() as tmp:
         source = pathlib.Path(tmp) / "replay.cpp"
@@ -415,7 +477,7 @@ def run():
             subprocess.run([str(binary)], check=True)
             count += 1
     assert count == 50
-    print(f"CU-004: {count} independent role/actual-source command, panel and EEPROM profiles passed")
+    print(f"CU-004: {count} independent role/actual-source command, panel, display and EEPROM profiles passed")
 
 if __name__ == "__main__":
     run()
