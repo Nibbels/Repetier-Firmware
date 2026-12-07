@@ -16,7 +16,7 @@ Status: `OPEN` = frei; `WAITING` = frei, aber Abhängigkeit prüfen/abwarten; `I
 
 ## CU-001 – M220/M221: Wertebereich vor Verengung
 
-- [ ] **OPEN** | Worker: — | Branch: — | Übernommen (UTC): — | Basis: — | PR/Commit: — | Prüfung/Blocker: —
+- [ ] **IN_PROGRESS** | Worker: CU001-20261207-1023 | Branch: `cleanup/CU-001-feedrate-ingress` | Übernommen (UTC): 2026-12-07 10:23 | Basis: `d62996dd06867c82c605ef1f47af52d0db523d34` | PR/Commit: — | Prüfung/Blocker: AVR M220 ingress; no GCodeMotion or panel production edit planned; CU-002 must wait.
 - **Priorität:** hoch; klein. Kandidat für einen konkreten numerischen Fehler.
 - **Fund:** `Commands.cpp::changeFeedrateMultiply(int)`, `Commands.h`, `GCodeMotion.cpp::setFeedrateMultiplier`; im Gegensatz zu `changeFlowrateMultiply(int32_t)`. `GCode::getS()` liefert long; AVR-int ist 16 Bit. Bei M220 S65536 erfolgt die Verengung bereits vor der Begrenzung auf 25..500.
 - **Auftrag:** tatsächlichen Fehler mit dem AVR-Wertebereich reproduzieren; vollen 32-Bit-Parameter bis zur Bereichsprüfung erhalten. Erst danach in die interne schmale Darstellung konvertieren. M221 (33..300), gültige M220-Werte, Standardwert 100 und Host-Ausgaben erhalten. Gemeinsame Grenzen bei tatsächlich identischer Zuständigkeit ableiten; keine neue unnötige Abstraktion.
