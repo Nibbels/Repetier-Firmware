@@ -1407,6 +1407,7 @@ int main(int argc, char** argv) {
         allOff();
         assert(ThermalEmergency::faultLedger().firstFire().cause == ThermalEmergency::Cause::OverTemperature);
         assert(ThermalEmergency::faultLedger().firstFire().evidence.targetC == 10);
+#include "cu057-heater-wait-witness.inc"
     } else if (!std::strncmp(name, "wait-policy-", 12)) {
         using Mode = TemperatureController::WaitMode;
         for (auto* t : tempController) t->setTargetTemperature(0);
@@ -1826,6 +1827,16 @@ def main():
         "unsupported", "no-rise", "hold-drift", "pwm", "watchdog", "wait",
         "wait-stale-hotend", "wait-stale-bed", "wait-stale-all", "wait-stale-resume", "wait-stale-low",
         "passive-target-policy", "passive-target-absolute",
+        "cu057-no-rise",
+        "cu057-plateau-hotend",
+        "cu057-plateau-wrap",
+        "cu057-phase-gap",
+        "cu057-plateau-bed",
+        "cu057-plateau-pause",
+        "cu057-plateau-all",
+        "cu057-slow-bed",
+        "cu057-cooling",
+        "cu057-cooling-stalled",
         "wait-policy-low", "wait-policy-cooling", "wait-policy-all-boundary", "wait-policy-active-floor",
         "wait-policy-tolerance", "wait-policy-retarget", "wait-policy-cancel", "wait-policy-stop",
         "wait-policy-pause-cancel", "wait-policy-pause-target", "wait-policy-timeout",
