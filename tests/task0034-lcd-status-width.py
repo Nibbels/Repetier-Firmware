@@ -14,7 +14,7 @@ def section(s, first, last):
     start = s.index(first)
     return s[start:s.index(last, start + len(first))]
 
-geometry = section(h, "#define UI_ROWS 4", "//mtype usw.")
+geometry = section(h, "#define UI_ROWS 4", "// Menu record kinds")
 storage = re.search(r"^\s*char statusMsg\[[^\n;]+\];", h, re.M)[0]
 parser = section(fmt, "void UIDisplay::parse(", "// Format a complete placeholder")
 percent = section(fmt, "        case '%': {", "        case 'V': {")

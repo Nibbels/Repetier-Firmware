@@ -187,15 +187,24 @@ constexpr int UI_ACTION_RF_OUTPUT_OBJECT = 1526;
 #define UI_SPACER "    "
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
-//mtype usw.
-constexpr int UI_MENU_TYPE_SUBMENU = 2;
-constexpr int UI_MENU_TYPE_MODIFICATION_MENU = 3;
+// Menu record kinds: distinct byte domains in immutable near Flash.
+enum class MenuPageKind : uint8_t {
+    Information = 0,
+    Submenu = 2,
+    Modification = 3
+};
+
+enum class MenuEntryKind : uint8_t {
+    Link = 2,
+    DirectAction = 3,
+    EditAction = 4
+};
 
 typedef struct
 {
     const char* text;    // Menu text
-    uint8_t menuType;    // 0 = info, 2 = submenu, 3 = direct action, 4 = modify action
-    unsigned int action; // must be int so it gets 32 bit on arm!
+    MenuEntryKind entryKind;
+    unsigned int action; // Action number, or near-Flash menu address for Link.
     uint8_t filter;      // allows dynamic menu filtering based on active menu mode bits set.
     uint8_t nofilter;    // Hide if one of these bits are set
 
@@ -205,19 +214,21 @@ typedef struct
 
 typedef struct UIMenuData
 {
-    // 0 = info page
-    // 2 = submenu
-    // 3 = modification menu
-    unsigned char menuType;
+    MenuPageKind pageKind;
     int id; // Modification action; submenu: 0 or PID heater index + 1.
     uint8_t numEntries;
 
     // Info/action pages store Flash text pointers; submenus store entry pointers.
-    // menuType selects the representation without per-row action/filter wrappers.
+    // pageKind selects the representation without per-row action/filter wrappers.
     const void* entries;
 
 } const UIMenu;
 
+#ifdef __AVR__
+static_assert(sizeof(UIMenuEntry) == 7, "Menu entry Flash record must remain 7 bytes");
+static_assert(sizeof(UIMenu) == 6, "Menu page Flash record must remain 6 bytes");
+static_assert(sizeof(unsigned int) == sizeof(UIMenu*), "Menu links use one near-Flash word");
+#endif
 
 constexpr int UI_FLAG_SLOW_ACTION_RUNNING = 4;
 
