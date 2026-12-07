@@ -23,9 +23,9 @@ ATmega2560 EEPROM is 4096 B. Settings slots are 32 B, address 0x0800 + 32 × ID.
 | 01–05 | Geometry 29; feedrates 24; jerk 8; acceleration 26; motor current 5 |
 | 06–10 | E0 motion 29; E1 motion 29; hotend0 20; hotend1 20; bed PID 19 |
 | 11–15 | Bed safety 1; preheat 8; manual Z 4; SenseOffset 7; pressure 12 |
-| 16–21 | Scan 6; Wobble 7; panel 6; lighting/accessories 4; part fan 3; system 8 |
+| 16–21 | Scan 6; Wobble 7; reserved record 6; lighting/accessories 4; part fan 3; system 8 |
 
-Fixed physical tool/driver placeholders remain canonical on single-tool images, not additional exposed host fields. Slot 04 retains a reserved packing word at 0x089B, not a live/host field; DblFq is retired. Former RGB and baud payload addresses remain unused. X24 stores one carrier (0 = PDM; PWM dividers 1, 2, 3, 7) and two positive ordered raw endpoints. All three are local panel settings, absent from M205/M206. Legacy print usage is retired; no shadow counters or migration. Mains output stays off on boot and its on-state is not persisted. Preserve board-dependent defaults, WobbleFix and supported accessories. [Board connector exceptions](board-connectors.md).
+Fixed physical tool/driver placeholders remain canonical on single-tool images, not additional exposed host fields. Slot 04 retains a reserved packing word at 0x089B, not a live/host field; DblFq is retired. Slot 18 (0x0A40–0x0A5F) has no live or host settings. Its six reserved payload bytes remain covered by schema-5 record/master integrity to preserve existing valid settings without a schema reset; new defaults are zero and ordinary live saves do not write this record. Existing CRC-valid payload bytes are ignored, including the former Z Scale at 0x0A46. Do not reuse the address until a coordinated schema change. Former RGB and baud payload addresses remain unused. X24 stores one carrier (0 = PDM; PWM dividers 1, 2, 3, 7) and two positive ordered raw endpoints. All three are local panel settings, absent from M205/M206. Legacy print usage is retired; no shadow counters or migration. Mains output stays off on boot and its on-state is not persisted. Preserve board-dependent defaults, WobbleFix and supported accessories. [Board connector exceptions](board-connectors.md).
 
 ## Integrity, transactions and admission
 

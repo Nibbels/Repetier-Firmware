@@ -384,7 +384,6 @@ void EEPROM::storeFet(uint8_t channel,bool on) {
     (void)on;
 #endif
 }
-void EEPROM::storeZDisplayMode(uint8_t mode){persist(Patch::byte(Field::F_RF_Z_MODE,mode));}
 void EEPROM::storeDigitZeroing(bool on){persist(Patch::byte(Field::F_RF_ZERO_DIGIT_STATE,on?1:2));}
 void EEPROM::storeDigitCompensation(bool on){persist(Patch::byte(Field::F_RF_DIGIT_CMP_STATE,on?1:2));}
 void EEPROM::storeSenseAutoStart(bool on){persist(Patch::byte(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART,on));}

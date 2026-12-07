@@ -323,9 +323,6 @@ Overridden if EEPROM activated. */
 /** \brief Allows to change the amount of Z-Offset which is changed by a push of the Z-Up or Z-Down button ONLY within the Mod Menu Page 2 */
 #define Z_OFFSET_BUTTON_STEPS               5
 
-/** \brief Defines the default z scale */
-#define DEFAULT_Z_SCALE_MODE                Z_VALUE_MODE_LAYER
-
 /** \brief Lowest active heating target and passive cooling wait threshold.
  * Below this value the requested target is reported but the heater is off.
  * This is a fixed operating policy, not a measured ambient temperature.

@@ -184,7 +184,6 @@ public:
     FSTRINGVAR(tEPRXOffset)
     FSTRINGVAR(tEPRYOffset)
     FSTRINGVAR(tEPRZOffset)
-    FSTRINGVAR(tEPRZMode)
     FSTRINGVAR(tEPRExtruderCoolerSpeed)
     FSTRINGVAR(tEPRAdvanceL)
     FSTRINGVAR(tEPRCaseLightsMode)

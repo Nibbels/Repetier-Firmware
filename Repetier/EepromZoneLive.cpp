@@ -117,8 +117,6 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPX,p.xMicrometers);w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY1,p.yAtXMinMicrometers);
         w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2,p.yAtXMaxMicrometers);break;
     }
-    case Panel:
-        w.panel(Printer::zDisplayMode());break;
     case Lighting: {
         w.u8(Field::F_RF_CASE_LIGHT_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::CaseLight));
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
@@ -230,8 +228,7 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
         Printer::wobbleCorrection.setProfile({int8_t(d.u8(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY)),
             int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPX)),int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY1)),
             int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2))});break;
-    case Panel:
-        Printer::restoreZDisplayMode(d.u8(Field::F_RF_Z_MODE));break;
+    case Reserved18:break; // Schema-5 record has no live owner.
     case Lighting:
         AccessoryOutputs::stage(AccessoryOutputs::Output::CaseLight,d.u8(Field::F_RF_CASE_LIGHT_MODE));
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2

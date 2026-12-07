@@ -124,9 +124,6 @@ namespace Printer {
     struct Gauge {bool v=true;bool zeroingEnabled(){return v;}void setZeroingEnabled(bool x){v=x;}} strainGauge;
     struct Digit {struct Flow{int16_t minDigits,maxDigits;};Flow p{};bool v=true;Flow flowProfile(){return p;}void setFlowProfile(Flow x){p=x;}bool digitZEnabled(){return v;}void setDigitZEnabled(bool x){v=x;}} digitCompensation;
     struct Pause {void restoreDefaultParking(){}} pause; PrintLayers layers{ZAXIS_STEPS_PER_MM};
-    uint8_t ZMode=0;
-    uint8_t zDisplayMode(){ return ZMode; }
-    void restoreZDisplayMode(uint8_t value){ ZMode=value; }
     float xy=0,z=0;
     #define AXIS_STORAGE(getter,setter) float getter##Values[4]{}; float getter(int i){return getter##Values[i];} void setter(int i,float v){getter##Values[i]=v;}
     AXIS_STORAGE(stepsPerMm,setStepsPerMm) AXIS_STORAGE(axisMaxFeedrate,setAxisMaxFeedrate) AXIS_STORAGE(axisHomingFeedrate,setAxisHomingFeedrate) AXIS_STORAGE(printAcceleration,setPrintAcceleration) AXIS_STORAGE(travelAcceleration,setTravelAcceleration) AXIS_STORAGE(axisLengthMm,setAxisLengthMm)
@@ -171,6 +168,15 @@ static void zoneOwnerRoundTrip(){
             fprintf(stderr,"new settings roundtrip mismatch block %u\n",unsigned(id));
             abort();
         }
+    }
+    // The reserved schema record has no live setting or save provider.
+    assert(!(LiveSettings::BulkMask&blockBit(Reserved18)));
+    uint8_t oldRecord[6]={1,1,1,0,1,1};
+    for(uint8_t oldValue : {uint8_t(1),uint8_t(2),uint8_t(3),uint8_t(255)}) {
+        oldRecord[3]=oldValue;
+        assert(live.applyBlock(Reserved18,oldRecord,sizeof(oldRecord),0));
+        assert(!live(Reserved18,oldRecord,sizeof(oldRecord)));
+        assert(oldRecord[3]==oldValue);
     }
     // A complete published profile is the only settings contract.
     auto applyFan = [&](uint8_t carrier,uint8_t minimum,uint8_t maximum) {

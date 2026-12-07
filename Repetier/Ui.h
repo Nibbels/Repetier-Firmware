@@ -91,7 +91,6 @@ constexpr int UI_ACTION_RESTORE_DEFAULTS = 1126;
 constexpr int UI_ACTION_ACTIVE_EXTRUDER = 1127;
 constexpr int UI_ACTION_ZOFFSET = 1128;
 constexpr int UI_ACTION_RIGHT = 1129;
-constexpr int UI_ACTION_ZMODE = 1130;
 
 constexpr int UI_ACTION_EXTR_ACCELERATION_E0 = 1137;
 constexpr int UI_ACTION_EXTR_MAX_FEEDRATE_E0 = 1138;

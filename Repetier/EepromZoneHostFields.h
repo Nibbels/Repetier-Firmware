@@ -50,7 +50,6 @@
     EEPROM_HOST_ITEM(address(Field::F_Z_LENGTH), Com::tEPRZMaxLength, 3, true)
 
     EEPROM_HOST_ITEM(address(Field::F_RF_Z_OFFSET), Com::tEPRZOffset, 3, true)
-    EEPROM_HOST_ITEM(address(Field::F_RF_Z_MODE), Com::tEPRZMode, 3, true)
 
 
     EEPROM_HOST_ITEM(address(Field::F_RF_ZERO_DIGIT_STATE), Com::tEPRZERO_DIGIT_STATE, 3, true)

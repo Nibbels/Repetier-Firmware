@@ -40,7 +40,6 @@ public:
     // Semantic persistence entrypoints. Callers never choose addresses.
     static void storeCaseLight(bool on);
     static void storeFet(uint8_t channel,bool on);
-    static void storeZDisplayMode(uint8_t mode);
     static void storeDigitZeroing(bool enabled);
     static void storeDigitCompensation(bool enabled);
     static void storeSenseAutoStart(bool enabled);

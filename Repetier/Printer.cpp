@@ -79,7 +79,6 @@ MoveTarget Printer::moveTarget;
 WobbleCorrection Printer::wobbleCorrection;
 CartesianPlanner Printer::cartesianPlanner;
 XYMotion Printer::xyMotion;
-char Printer::ZMode = DEFAULT_Z_SCALE_MODE;                       // Z-min distance or nominal layer height
 
 volatile char Printer::blockAll = 0;
 

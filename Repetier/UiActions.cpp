@@ -212,13 +212,6 @@ void UIDisplay::executeCommandAction(int action) {
 #endif // FET2 accessory output
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
-    case UI_ACTION_ZMODE: {
-        Printer::toggleZDisplayMode();
-
-        EEPROM::storeZDisplayMode(Printer::zDisplayMode());
-        break;
-    }
-
 
     case UI_ACTION_PREHEAT_A:
     case UI_ACTION_PREHEAT_B: {

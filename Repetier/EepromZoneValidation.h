@@ -6,7 +6,6 @@
 #include "Eeprom.h"
 #include "EepromZoneCodec.h"
 #include "EepromZoneStorage.h"
-#include "DisplayModes.h"
 #include "PidPower.h"
 #include "TemperatureSensorCatalog.h"
 #include "MotionNumericDomain.h"
@@ -173,9 +172,9 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
             && rangeI16(int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY1)),-995,995)
             && rangeI16(int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2)),-995,995);
         break;
-    case Panel:
-        ok=rangeU8(d.u8(Field::F_RF_Z_MODE),1,3);
-        break;
+    case Reserved18:
+        // Only record integrity/length matter; no semantic values remain.
+        return true;
     case Lighting:
         ok=d.u8(Field::F_RF_CASE_LIGHT_MODE)<=1;
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2

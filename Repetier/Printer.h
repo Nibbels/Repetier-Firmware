@@ -99,7 +99,6 @@ class Printer {
     static float feedrate; // Last requested feedrate (mm/s, including multiplier).
     static int feedrateMultiply;
     static float menuExtrusionFactor;
-    static char ZMode; // Display scale, independent of physical Z correction.
 
 public:
     static ExtrusionOutput extrusionOutput;
@@ -149,9 +148,6 @@ public:
         feedrateMultiply = factor;
     }
     static void setFlowMultiplier(float factor) { menuExtrusionFactor = factor; }
-    static char zDisplayMode() { return ZMode; }
-    static void restoreZDisplayMode(char mode) { ZMode = mode; }
-    static void toggleZDisplayMode() { ZMode = ZMode == 1 ? 2 : 1; }
 
     static ZOffset zOffset;
     static SenseOffsetControl senseOffsetControl;
@@ -516,17 +512,6 @@ public:
         if(!EepromZones::machineSettingsReady())return true;
         return flag0 & (tempSensorDefectMask | legacySimulationRejectedMask);
     }
-
-    static inline float currentZPositionMM() {
-        if (Printer::ZMode == Z_VALUE_MODE_Z_MIN) {
-            // show the Enstop distance
-            return zMotion.motorSteps() * Printer::mmPerStep(Z_AXIS);
-        }
-
-        // Z_VALUE_MODE_LAYER:
-        // show the G-Code Commanded Z
-        return zMotion.nominalSteps() * Printer::mmPerStep(Z_AXIS);
-    } // currentZPositionMM
 
 #if NUM_EXTRUDER > 1
     static INLINE float getMaxExtruderOffsetMM(uint8_t axis) {

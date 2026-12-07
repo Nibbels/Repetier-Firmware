@@ -189,6 +189,10 @@ int main(){
     const auto retiredZButton=address(Field::ReservedZJogSteps);
     assert(hostAccess(retiredZButton,1)==HostAccess::Unknown);
     c.P=retiredZButton;c.T=1;c.S=100;rejected(c);
+    // All formerly accepted values at the retired address must now fail
+    // before admission, writes or live publication.
+    c.P=0x0A46;c.T=0;
+    for(int32_t oldValue : {1,2,3}) {c.S=oldValue;rejected(c);}
     unsigned denied=0;
     for(int32_t pos=0;pos<4096;++pos)for(uint8_t wire=0;wire<5;++wire){
         if(hostAccess(pos,wire)!=HostAccess::Unknown)continue;
