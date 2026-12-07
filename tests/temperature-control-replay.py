@@ -1795,7 +1795,7 @@ def main():
         "controller.inc": section(header, "constexpr int TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL", "}; // TemperatureController") + "};",
         "conversion.inc": conversion.split(include, 1)[1],
         "control.inc": control.split(include, 1)[1].replace('#include "UsbSerial.h"', '').replace('#include "GCodeInput.h"', ''),
-        "bed-setter.inc": section(extruder, "void Extruder::setHeatedBedTemperature(", "float Extruder::getHeatedBedTemperature("),
+        "bed-setter.inc": section(extruder, "void Extruder::setHeatedBedTemperature(", "void Extruder::disableAllExtruders("),
         "scheduler.inc": section(commands, "static bool serviceTransportFailure()", "void Commands::commandLoop()")
             + section(commands, "bool Commands::serviceTemperatureTick()", "bool Commands::waitForMotion("),
         "com.inc": "\n".join(f"constexpr int {n}={i};" for i,n in enumerate(field_names + ["FieldCount"])),
