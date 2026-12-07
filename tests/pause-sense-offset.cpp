@@ -1627,7 +1627,57 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
 }
 #endif
 
-#include "cu057-pause-witness.inc"
+// Actual PrintPause and wait functions from the maintained lifecycle replay.
+// ADC/PID are intentionally simulated in this fixture; the separate CU057
+// thermal witnesses execute the actual conversion, PID, grants and scheduler.
+// Characterizes the old behavior, not acceptance of a proposed fix.
+void cu057PauseTargetLost() {
+    auto& t0 = extruder[0].tempControl;
+    Extruder::setTemperatureForExtruder(200.0f, 0);
+#if NUM_EXTRUDER > 1
+    Extruder::setTemperatureForExtruder(0.0f, 1);
+#endif
+    const auto y = Printer::directCurrentSteps[Y_AXIS];
+    const auto z = Printer::directCurrentSteps[Z_AXIS];
+    Printer::pause.request(PrintPause::Destination::Park);
+    Printer::pause.serviceMotion();
+    assert(Printer::pause.isWarmPause());
+    const auto parkedY = Printer::directCurrentSteps[Y_AXIS];
+    const auto parkedZ = Printer::directCurrentSteps[Z_AXIS];
+    const auto parkedE = Printer::directCurrentSteps[E_AXIS];
+    clockMs += EXTRUDER_CURRENT_PAUSE_DELAY + 1;
+    Printer::pause.serviceStandby(clockMs);
+    assert(Printer::pause.isSettled() && !Printer::pause.isWarmPause());
+    assert(t0.targetTemperatureC == 100.0f && t0.paused == 100);
+    t0.currentTemperatureC = 100.0f;
+    unsigned ticks = 0;
+    thermalWaitTick = [&] {
+        assert(++ticks == 1);
+        assert(Printer::pause.isReheating() && !Printer::pause.allowsQueueAdvance());
+        assert(t0.targetTemperatureC == 200.0f && t0.paused == 0);
+        // Operator-style off during service-first PauseResume. No terminal
+        // stop is injected, so this is not the existing abort-during-heat case.
+        Extruder::setTemperatureForExtruder(0.0f, 0);
+    };
+    uid.pressPlay();
+    thermalWaitTick = nullptr;
+    assert(ticks == 1 && t0.targetTemperatureC == 0 && t0.currentTemperatureC == 100.0f);
+    assert(!Printer::printJob.commandsBlocked());
+    // Old path marks a warm settled pause even though reheat never reached
+    // the original 200 C target. The UI macro is a stub in this fixture.
+    assert(Printer::pause.isWarmPause() && !Printer::pause.allowsQueueAdvance());
+    assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
+    assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+    assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
+    uid.pressPlay();
+    // The second Play now has no saved standby delta, thus takes the
+    // ordinary ReturnRequested path, despite the unfulfilled request.
+    assert(Printer::pause.allowsQueueAdvance() && !Printer::printJob.commandsBlocked());
+    assert(Printer::directCurrentSteps[Y_AXIS] == y);
+    assert(Printer::directCurrentSteps[Z_AXIS] == z);
+    assert(t0.targetTemperatureC == 0);
+    std::printf("CU057 pause target lost: first Play warm-settled without target, second Play queue allowed\n");
+}
 
 void clippedReturn() {
     const long y = Printer::directCurrentSteps[Y_AXIS], z = Printer::directCurrentSteps[Z_AXIS];
@@ -2747,9 +2797,8 @@ void queuedTransaction() {
     const auto& capped=q.slot(tail);
     assert(capped.primaryAxis==Y_AXIS && capped.delta[X_AXIS]==800 && capped.delta[Y_AXIS]==960);
     assert(capped.lookahead.accelerationPrim==47998);
-    uint32_t scaledCap;
-    assert(MotionNumericDomain::scaledAcceleration(47998,scaledCap));
-    assert(capped.stepProfile.fAcceleration==scaledCap && capped.isStepProfileReady());
+    assert(MotionNumericDomain::primaryAccelerationFits(capped.lookahead.accelerationPrim));
+    assert(capped.isStepProfileReady());
 
     const auto capWrite=q.writeIndex();
     for(uint8_t misuse=0;misuse<3;++misuse) {
@@ -4081,7 +4130,6 @@ void lookaheadMoves() {
         move.lookahead.invFullSpeed = 1.0f / move.fullSpeed;
         move.stepsRemaining = 48;
         move.lookahead.accelerationPrim = 40000;
-        move.stepProfile.fAcceleration = 655;
         move.stepProfile.vMax = 4000;
         return move;
     };
@@ -4154,6 +4202,9 @@ void lookaheadMoves() {
             {
                 PrintLine actual=move;
                 auto p=actual.stepProfile;
+                // The original trace explicitly seeded this legacy Q18 value.
+                // It is a historical oracle input, no longer stored in PrintLine.
+                constexpr uint32_t historicalQ18 = 655;
                 struct { uint32_t accelSteps, decelSteps; } lengths;
                 {
                     const uint16_t join=uint16_t(4000*(junctionSpeed*(1.0f/32.0f)));
@@ -4183,13 +4234,13 @@ void lookaheadMoves() {
                     --actual.stepsRemaining; ++done; ticks+=interval;
                     uint16_t expected;
                     if(done<=accel) {
-                        peak=std::min<uint64_t>(p.vMax,uint64_t(p.vStart)+((ticks>>8)*p.fAcceleration>>10));
+                        peak=std::min<uint64_t>(p.vMax,uint64_t(p.vStart)+((ticks>>8)*historicalQ18>>10));
                         expected=peak;
                     } else if(uint32_t(actual.stepsRemaining)>decel) {
                         expected=accel?peak:p.vMax;
                     } else {
                         if(!braking){ticks=0;braking=true;}
-                        const uint64_t loss=(ticks>>8)*p.fAcceleration>>10;
+                        const uint64_t loss=(ticks>>8)*historicalQ18>>10;
                         expected=loss>=peak?p.vEnd:std::max<uint16_t>(p.vEnd,peak-loss);
                     }
                     assert(expected>0 && expected<=p.vMax);
@@ -4257,7 +4308,6 @@ void lookaheadMoves() {
                         assert(move.stepProfile.vEnd == e.stepProfile.vEnd);
                         assert(move.stepProfile.vMax == e.stepProfile.vMax);
                         assert(move.lookahead.accelerationPrim == e.lookahead.accelerationPrim);
-                        assert(move.stepProfile.fAcceleration == e.stepProfile.fAcceleration);
                         assert(move.stepProfile.advanceL == e.stepProfile.advanceL);
                     }
                     uint8_t next = index;
@@ -4514,7 +4564,6 @@ void fastRootComposition() {
         const bool ok1=MotionPlanner::prepareCheckedMove(alt,d1,f[0],depth);
         if(!ok0||!ok1) { ++rejected; continue; }
         assert(ref.lookahead.accelerationPrim==alt.lookahead.accelerationPrim);
-        assert(ref.stepProfile.fAcceleration==alt.stepProfile.fAcceleration);
         assert(ref.stepProfile.advanceL==alt.stepProfile.advanceL);
         // Independent axis interval ceilings, using the existing explicitly
         // truncated per-axis interval contract. Do not equate this with
