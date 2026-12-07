@@ -227,7 +227,7 @@ typedef struct UIMenuData
     // 2 = submenu
     // 3 = modification menu
     unsigned char menuType;
-    int id; // Type of modification
+    int id; // Modification action; submenu: 0 or PID heater index + 1.
     uint8_t numEntries;
 
     // Info/action pages store Flash text pointers; submenus store entry pointers.
@@ -315,7 +315,7 @@ private:
     volatile millis_t lastButtonStart;
 
     void addInt(int16_t value, uint8_t digits, char fillChar = ' '); // Print int into printCols
-    void addLong(int32_t value, char digits);
+    void addLong(int32_t value, char digits, char fillChar = ' ');
     void addFloat(float number, char fixdigits, uint8_t digits);
     void addStringP(FSTRINGPARAM(text));
     void ui_init_keys();
@@ -356,9 +356,9 @@ private:
     uint8_t resetPhase_ = 0;
     bool emergencyPage_ = false;
     millis_t resetStartedAt_ = 0;
-    void renderField(char c1, char c2, bool allowMessageExpansion, int& ivalue, float& fvalue);
-    void renderTemperatureField(char c1, char c2, float& fvalue);
-    void renderPositionField(char c1, char c2, float& fvalue);
+    void renderField(char c1, char c2, bool allowMessageExpansion);
+    void renderTemperatureField(char c1, char c2);
+    void renderPositionField(char c1, char c2);
     void renderExtruderField(char c1, char c2);
     void renderCalibrationField(char c1, char c2);
     void renderCompensationField(char c1, char c2);
@@ -371,6 +371,7 @@ private:
     void changeMotionSetting(int action, int8_t increment);
     void changeExtruderSetting(int action, int8_t increment);
     void changePressureSetting(int action, int8_t increment);
+    uint8_t pidMenuHeater() const; // NUM_TEMPERATURE_LOOPS if no valid heater context
     void changeHeaterSetting(int action, int8_t increment);
     void navigateMenuItems(UIMenuEntry** entries, uint8_t count, int8_t next);
 

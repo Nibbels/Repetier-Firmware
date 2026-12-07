@@ -10,6 +10,9 @@ import os
 import re
 import subprocess
 from tempfile import TemporaryDirectory
+import sys
+sys.dont_write_bytecode = True
+from fixtures.pid_menu_context import fixture_records, resolver_source
 
 fw = Path(__file__).resolve().parents[1] / "Repetier"
 src = (fw / "UiSettings.cpp").read_text()
@@ -30,10 +33,15 @@ harness = r'''
 #include <string>
 #include <vector>
 #include <iostream>
+#include <stddef.h>
 #include "defs.inc"
+#define PROGMEM
+#define pgm_read_byte(p) (*(p))
+#define pgm_read_word(p) (*(p))
 #define PSTR(x) x
 #define UI_TEXT_RESTORE_DEFAULTS "restore defaults"
 constexpr unsigned NUM_TEMPERATURE_LOOPS = NUM_EXTRUDER + 1;
+#include "pid-menu-records.inc"
 enum Event { Commission, Error, Status, Refresh, Wait, Restore, Success,
     RecoveryCheck, Report, ThermalCheck, Exit, Stop, ResetText, Delay, Reset, Tune };
 std::vector<Event> events;
@@ -80,6 +88,8 @@ struct UIDisplay {
     char confirmation_=0;
     uint8_t bedCutoffCandidate_=0, menuLevel=5, menuPos[6]={};
     static void waitWithEmergencyInput(unsigned ticks) { assert(ticks==10); events.push_back(Delay); }
+    UIMenu* menu[6]={};
+    uint8_t pidMenuHeater() const;
     void finishBedCutoff();
     void finishAction(int);
     void exitmenu(){ events.push_back(Exit); menuLevel=0; }
@@ -88,6 +98,7 @@ struct UIDisplay {
 };
 #define UI_STATUS(x) setStatusP(x);
 #define UI_STATUS_UPD(x) { setStatusP(x); refreshPage(); }
+#include "pid-menu-context.inc"
 #include "body.inc"
 
 void expect(std::initializer_list<Event> expected) {
@@ -132,7 +143,10 @@ int main() {
     }
     for (int action : {UI_ACTION_CHOOSE_PID_ROBUST, UI_ACTION_CHOOSE_PID_DYNAMIC}) {
         for (unsigned heater=0;heater<=NUM_TEMPERATURE_LOOPS;++heater) {
-            ui.menuLevel=5; ui.menuPos[3]=heater;
+            ui.menuLevel=5; ui.menuPos[3]=255;
+            for(auto& page:ui.menu) page=&fixtureUnrelatedMenu;
+            ui.menu[3]=fixturePidMenu(heater);
+            ui.menu[5]=&fixturePidActionMenu;
             ui.finishAction(action);
             if (heater==NUM_TEMPERATURE_LOOPS) expect({});
             else {
@@ -154,6 +168,8 @@ with TemporaryDirectory(prefix="rfx-ui-finish-") as tmp:
     p=Path(tmp)
     (p/"defs.inc").write_text(defs)
     (p/"body.inc").write_text(body)
+    (p/"pid-menu-records.inc").write_text(fixture_records(fw))
+    (p/"pid-menu-context.inc").write_text(resolver_source(fw))
     (p/"test.cpp").write_text(harness)
     for board, extruders in (("RF1000",1),("RF2000",2),("RF2000v2",2),("RF2000-X44",1)):
         exe=p/"test"

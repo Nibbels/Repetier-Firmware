@@ -11,6 +11,9 @@ from pathlib import Path
 import re
 import subprocess
 from tempfile import TemporaryDirectory
+import sys
+sys.dont_write_bytecode = True  # Preserve the exact CI checkout.
+from fixtures.pid_menu_context import fixture_records, resolver_source
 
 
 def section(source, first, last):
@@ -33,6 +36,7 @@ def main():
     menus += section(menu, "#define UI_STRING(", "#define UI_MENU_ACTION2(")
     menus += re.search(r"^constexpr int UI_ACTION_DUMMY = \d+;", header, re.M)[0] + "\n"
     menus += section(menu, "UI_TEXT4(ui_menu_maintenance", "UI_MENU_LINK(ui_menu_go_maintenance")
+    menus += fixture_records(fw, include_layout=False)
     # Keep whole production functions and selected complete switch branches.
     # Unrelated hardware fields are excluded rather than reimplemented.
     selected = "".join(section(source, first, last) for first, last in (
@@ -43,11 +47,11 @@ def main():
         ("        case 'h':", "        case 'l':"),
         ("        case 'M':", "        case 'o':"),
         ("        case 'x':", "        case 's':")))
+    selected += "        case 'o': {\n" + section(source, "            // Only configured hotends", "        case 'x':")
     generated = section(source, "void UIDisplay::addInt(", "FSTRINGVALUE(")
     generated += section(source, "void UIDisplay::parse(", "// Format a complete placeholder")
-    generated += """void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion,
-        int& ivalue, float& fvalue) {
-        (void)allowMessageExpansion; (void)ivalue;
+    generated += """void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
+        (void)allowMessageExpansion;
         switch (c1) {
     """ + selected + """
         case 's': case 'p': renderCalibrationField(c1, c2); break;
@@ -64,6 +68,7 @@ def main():
     generated += section(calibration, "            if (c2 == '1')", "            break;")
     generated += "break; }\n"
     generated += calibration[calibration.index("        case 'p':"):]
+    generated += resolver_source(fw)
     with TemporaryDirectory(prefix="rfx-ui-fields-") as temporary:
         build = Path(temporary)
         (build / "defs.inc").write_text(macros)
@@ -99,12 +104,17 @@ HARNESS = r'''
 #include "UiLang.h"
 #include "DisplayModes.h"
 #include "TemperatureSensorCatalog.h"
+#include "DecimalDigits.h"
 #include "menus.inc"
 static_assert(UI_COLS == EXPECTED_COLS, "physical panel width");
 float pgm_read_float(const float* p) { return *p; }
 uint8_t pgm_read_byte(const char* p) { return uint8_t(*p); }
+uint8_t pgm_read_byte(const uint8_t* p) { return *p; }
+uint16_t pgm_read_word(const int* p) { return uint16_t(*p); }
 namespace HAL { uint32_t now = 0; uint32_t timeInMilliseconds() { return now; }
-uint8_t readFlashByte(const char* p) { return uint8_t(*p); } }
+uint8_t readFlashByte(const char* p) { return uint8_t(*p); }
+uint8_t duties[NUM_TEMPERATURE_LOOPS] = {};
+uint8_t outputDuty(uint8_t channel) { assert(channel < NUM_TEMPERATURE_LOOPS); return duties[channel]; } }
 const char *ui_text_z_mode_min = UI_TEXT_Z_MODE_MIN, *ui_text_z_mode_gcode = UI_TEXT_Z_MODE_GCODE;
 const char *ui_ok = UI_TEXT_OK, *ui_neetfix = UI_TEXT_O_SCAN_NEEDFIX, *ui_fail = UI_TEXT_FAIL;
 const char *ui_up = UI_TEXT_UP, *ui_down = UI_TEXT_DOWN;
@@ -115,6 +125,7 @@ struct TemperatureController {
     uint8_t pidDriveMin = 0, pidDriveMax = 0, pidMax = 0, sensorType = 0;
     float currentTemperatureC = 0, targetTemperatureC = 0;
     bool fresh = true;
+    uint8_t pwmIndex = NUM_EXTRUDER;
     bool displayReadingFresh() const { return fresh; }
 };
 struct Extruder {
@@ -125,6 +136,7 @@ struct Extruder {
 Extruder* Extruder::current = &extruder[0];
 TemperatureController heatedBedController;
 TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
+#include "Drv8711.h"
 namespace Drv8711 {
 uint8_t currents[3 + NUM_EXTRUDER] = {};
 bool standby = false;
@@ -132,7 +144,6 @@ uint8_t configuredCurrent(uint8_t motor) { return currents[motor]; }
 uint8_t effectiveCurrent(uint8_t motor) { return motor >= 3 && standby ? 32 : currents[motor]; }
 uint8_t microstepMode(uint8_t) { return 4; }
 }
-int drv8711ModeValue_2_MicroSteps(uint8_t mode) { return 1 << mode; }
 namespace ZScrewAdjustment {
 enum class Status { Unmeasured, Ok, BedTooHigh };
 struct Result { float millimetres, turns; Status status; } result{0, 0, Status::Ok};
@@ -189,17 +200,19 @@ struct UIDisplay {
     float travel[3] = {0,0,0};
     float maintenanceMM(uint8_t axis) const {return travel[axis];}
     uint8_t col = 0, menuLevel = 0, menuPos[6] = {};
+    UIMenu* menu[6] = {};
+    uint8_t pidMenuHeater() const;
     uint8_t left = 0xa5;
     char printCols[UI_COLS + 1] = {};
     uint8_t right = 0x5a;
     void parse(const char*, bool = true);
-    void renderField(char, char, bool, int&, float&);
-    void renderTemperatureField(char, char, float&);
-    void renderPositionField(char, char, float&);
+    void renderField(char, char, bool);
+    void renderTemperatureField(char, char);
+    void renderPositionField(char, char);
     void renderExtruderField(char, char);
     void renderCalibrationField(char, char);
     void addInt(int16_t, uint8_t, char = ' ');
-    void addLong(int32_t, char);
+    void addLong(int32_t, char, char = ' ');
     void addFloat(float, char, uint8_t);
     void addStringP(const char*);
     std::string rendered(const std::string& text) {
@@ -292,14 +305,10 @@ int main() {
         const std::string field = std::string("%x") + char('0' + n);
         Printer::blockAll = false; check(field, positions[n]);
         Printer::blockAll = true; check(field, " def");
-        ui.col = 0; float scratch = 7.25;
-        ui.renderPositionField('x', '0' + n, scratch);
-        assert(scratch == 7.25); // A defect must not overwrite template scratch.
+        check(field + "|%e?", " def| ? ");
     }
     Printer::blockAll = false;
-    ui.col = 0; float scratch = 7.25;
-    ui.renderPositionField('x', '5', scratch);
-    assert(scratch == 7.25); // The Z-min unit suffix must not change its value.
+    check("%x5|%e?", "mm| ? ");
     Printer::displayMode = Z_VALUE_MODE_LAYER;
     check("%x5", UI_COLS <= 16 ? " -0.50" : " - 0.50");
     check("%pl", "-12345"); check("%ph", " 23456");
@@ -317,9 +326,15 @@ int main() {
     }
     for (unsigned current = 0; current < NUM_EXTRUDER; ++current) {
         Extruder::current = &extruder[current];
-        for (unsigned level : {0,3,4,5}) for (unsigned selection = 0; selection < NUM_TEMPERATURE_LOOPS+2; ++selection) {
-            ui.menuLevel = level; ui.menuPos[3] = selection;
-            const bool selectedHeater = level == 4 && selection < NUM_TEMPERATURE_LOOPS;
+        for (unsigned level=0; level<6; ++level) for (unsigned selection = 0; selection < NUM_TEMPERATURE_LOOPS+2; ++selection) {
+            ui.menuLevel = level;
+            for (auto& item:ui.menu) item=&fixtureUnrelatedMenu;
+            for (auto& pos:ui.menuPos) pos=255;
+            if (level && selection<=NUM_TEMPERATURE_LOOPS)
+                ui.menu[(level+1)/2]=fixturePidMenu(selection);
+            if (level>1) ui.menu[level]=&fixturePidActionMenu;
+            if (level<5) ui.menu[level+1]=fixturePidMenu(0); // stale
+            const bool selectedHeater = level && selection < NUM_TEMPERATURE_LOOPS;
             const unsigned heater = selectedHeater ? selection : current;
             check("%Xm", integer((selectedHeater ? -1 : 1) * (13 + 14*int(heater)), 3));
             check("%XM", integer(137 + 30*heater, 3));
@@ -337,7 +352,9 @@ int main() {
     };
     for (unsigned sensor = 0; sensor < sizeof(sensors)/sizeof(sensors[0]); ++sensor) {
         for (unsigned heater = 0; heater < NUM_TEMPERATURE_LOOPS; ++heater) {
-            ui.menuLevel = 4; ui.menuPos[3] = heater;
+            ui.menuLevel = 1+heater;
+            for (auto& item:ui.menu) item=&fixtureUnrelatedMenu;
+            ui.menu[ui.menuLevel]=fixturePidMenu(heater);
             tempController[heater]->sensorType = sensors[sensor];
             check("%XS", sensorText[sensor]);
             // Leave one column for the menu selection marker, and check the
@@ -347,6 +364,8 @@ int main() {
             check(std::string(" ") + UI_TEXT_EXTR_SENSOR_TYPE, menuText);
         }
         ui.menuLevel = 3;
+        for (auto& item:ui.menu) item=&fixtureUnrelatedMenu;
+        ui.menu[4]=fixturePidMenu(0);
         check("%XS", integer(sensors[sensor], 3));
     }
     Extruder::current->tempControl.fresh = false;
@@ -359,7 +378,36 @@ int main() {
     Extruder::current->tempControl.currentTemperatureC = 203.25;
     Extruder::current->tempControl.targetTemperatureC = 215;
     check("%ec/%Ec", "203/215");
-    check("%x0|%e?", UI_COLS <= 16 ? "1.00|  1" : "  1.00|  1"); // Existing per-template scratch semantics.
+    check("%x0|%e?", UI_COLS <= 16 ? "1.00| ? " : "  1.00| ? ");
+    for (unsigned tool = 0; tool < NUM_EXTRUDER; ++tool) {
+        auto& control = extruder[tool].tempControl;
+        control.currentTemperatureC = 200 + tool;
+        control.targetTemperatureC = 210 + tool;
+        HAL::duties[tool] = 51 * (tool + 1);
+    }
+    heatedBedController.targetTemperatureC = 65;
+    HAL::duties[NUM_EXTRUDER] = 153;
+    for (unsigned tool = 0; tool < NUM_EXTRUDER; ++tool) {
+        Extruder::current = &extruder[tool];
+        const char index = '0' + tool;
+        const std::string actual = std::to_string(200 + tool);
+        const std::string target = std::to_string(210 + tool);
+        check(std::string("%e") + index + "/%Ec", actual + "/" + target);
+        check(std::string("%E") + index + "/%ec", target + "/" + actual);
+        check(std::string("%o") + index + "/%ob", integer(20 * (tool + 1), 3) + "%/ 60%");
+        for (char invalid = '0' + NUM_EXTRUDER; invalid <= '9'; ++invalid) {
+            check(std::string("%ec|%e") + invalid, actual + "| ? ");
+            check(std::string("%Ec|%E") + invalid, target + "| ? ");
+            check(std::string("%o0|%o") + invalid, " 20%|");
+        }
+    }
+    check("%eb/%Eb", " 61/ 65");
+    check("%Ec|%E?", std::to_string(209 + NUM_EXTRUDER) + "| ? ");
+    check("%o0|%o?", " 20%|");
+    check("%o0|%ob|%o0", " 20%| 60%| 20%");
+    Extruder::current->tempControl.fresh = false;
+    check("%ec/%Ec", " ? /" + std::to_string(209 + NUM_EXTRUDER));
+    Extruder::current->tempControl.fresh = true;
     for (unsigned prefix = 0; prefix <= UI_COLS+1; ++prefix) {
         for (const char* field : {"%MX","%M0","%px","%pz","%x5","%Xm","%XS"})
             ui.rendered(std::string(prefix, 'a') + field); // guard + terminator checks

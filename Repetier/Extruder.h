@@ -132,7 +132,16 @@ public:
     }
     bool sampleForControl(HAL::HeaterSample* sample, ThermalEmergency::SensorObservation& observation);
     void updateTempControlVars();
-    void waitForTargetTemperature(uint8_t plus_temp_tolerance = 0, bool resumingPause = false);
+    // Shared admission, regulation and wait policy. The configuration value
+    // also defines the minimum selectable bed/preheat target.
+    static constexpr float minimumHeatingTargetC = MAX_ROOM_TEMPERATURE;
+    static constexpr bool isHeatingTarget(float target) { return target >= minimumHeatingTargetC; }
+    bool heatingRequested() const { return isHeatingTarget(targetTemperatureC); }
+    bool withinTargetTolerance(float tolerance) const {
+        return fabs(targetTemperatureC - currentTemperatureC) <= tolerance;
+    }
+    enum class WaitMode : uint8_t { GCode, PauseResume };
+    void waitForTargetTemperature(WaitMode mode);
     void autotunePID(float temp, uint8_t controllerId, int maxCycles, bool storeResult, int method);
 private:
     bool cachedReadingFresh(uint32_t now, bool forDisplay) const;

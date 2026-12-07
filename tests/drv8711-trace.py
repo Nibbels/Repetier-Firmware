@@ -32,6 +32,8 @@ enum { X_SCS_PIN=1, Y_SCS_PIN, Z_SCS_PIN, O0_SCS_PIN, O1_SCS_PIN,
 #define RF_MICRO_STEPS_XY 32
 #define RF_MICRO_STEPS_E 64
 #define MOTOR_CURRENT_NORMAL { 10, 20, 30, 40, 50 }
+#define MOTOR_CURRENT_MAX { 100, 110, 120, 130, 140 }
+#define MOTOR_CURRENT_MIN EXTRUDER_CURRENT_PAUSED
 #define LOW 0
 #define HIGH 1
 namespace Gpio {
@@ -102,12 +104,18 @@ int main() {
     unsigned mode=0;
     for (unsigned n=0;n<=65535;++n) {
         if (n>=2 && (n&(n-1))==0) ++mode;
-        assert(drv8711MicroSteps_2_ModeValue(n)==mode);
+        assert(Drv8711::modeFromMicrosteps(n)==mode);
     }
     for (unsigned m=0;m<256;++m)
-        assert(drv8711ModeValue_2_MicroSteps(m)==(1u<<std::min(m,8u)));
+        assert(Drv8711::microstepsFromMode(m)==(1u<<std::min(m,8u)));
     static_assert(fixedZMicrosteps==16, "physical Z resolution");
     static_assert(Drv8711::channelCount==5, "five physical channels");
+    static_assert(Drv8711::minimumCurrent==32, "unchanged minimum");
+    for (uint8_t axis=0;axis<5;++axis) {
+        assert(Drv8711::factoryCurrent(axis)==10*(axis+1));
+        assert(Drv8711::maximumCurrent(axis)==100+10*axis);
+        assert(static_cast<uint8_t>(channelForAxis(axis))==axis+1);
+    }
     for (unsigned d=0;d<256;++d) {
         const auto channel = static_cast<Channel>(d);
         setChipSelect<true>(channel); if (d>=1 && d<=5) enable(d); check("enable");
@@ -155,7 +163,7 @@ int main() {
     motorWake.afterAsserted(0x1f,0);
     motorWake.service(27);
     assert(motorWake.readyFor(0x1f));
-    drv8711Init();
+    Drv8711::initialize();
     assert(motorWake.awakeMask()==0 && motorWake.readyMask()==0);
     writePin(DRV_RESET1,0); output(DRV_RESET1); configureBus(); configureSelects();
     for (int p=DRV_SDATO;p<=O1_STALL_PIN;++p) writePin(p,1);

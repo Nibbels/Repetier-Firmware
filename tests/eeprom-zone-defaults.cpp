@@ -487,7 +487,14 @@ static void integerRangeReplay() {
     n+=compareIntegerRange<int16_t>(-32768,32767,-995,995,rangeI16);
     n+=compareIntegerRange<int8_t>(-128,127,-100,101,rangeI8);
     const uint8_t maxima[]=MOTOR_CURRENT_MAX;
-    for(auto m:maxima)n+=compareIntegerRange<uint8_t>(0,255,MOTOR_CURRENT_MIN,m,rangeU8);
+    const uint8_t defaults[]=MOTOR_CURRENT_NORMAL;
+    static_assert(sizeof(maxima)==5 && sizeof(defaults)==5, "five physical channels");
+    assert(Drv8711::minimumCurrent==MOTOR_CURRENT_MIN);
+    for(uint8_t axis=0;axis<5;++axis) {
+        assert(Drv8711::maximumCurrent(axis)==maxima[axis]);
+        assert(Drv8711::factoryCurrent(axis)==defaults[axis]);
+        n+=compareIntegerRange<uint8_t>(0,255,MOTOR_CURRENT_MIN,maxima[axis],rangeU8);
+    }
     n+=compareIntegerRange<uint8_t>(0,255,1,2,rangeU8);
     n+=compareIntegerRange<uint8_t>(0,255,1,5,rangeU8);
     n+=compareIntegerRange<uint8_t>(0,255,1,3,rangeU8);
@@ -692,6 +699,7 @@ int main(){
     rejected(PartFan,Field::F_RF_PART_FAN_SPEED,8,1);
     rejected(System,Field::F_MAX_INACTIVE_TIME,0x80000000UL,4);
     assert(validPreheat(100,true)); // a preference, not heater permission
+    assert(validPreheat(33,true) && validPreheat(45,true) && !validPreheat(32,true));
     // Store can contain a CRC-correct but semantically invalid payload.
     // The higher-level policy must discover this before applying it.
     struct InvalidProvider {

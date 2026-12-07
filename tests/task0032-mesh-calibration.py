@@ -29,6 +29,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     source = source.replace('++drainCalls;', 'assert(panelExcluded); ++drainCalls;')
     source = source.replace('static void keepAlive(int state)', 'static bool flashScriptActive(){return false;} static void keepAlive(int state)')
     source += r'''
+    #include "Drv8711.h"
     namespace Drv8711 {
     uint8_t modes[5]={5,5,4,5,5};
     uint8_t microstepMode(uint8_t axis) { return modes[axis]; }
@@ -36,7 +37,6 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         assert(driveDisabled && panelExcluded && !cmpActive); modes[axis]=mode;
     }
     }
-    unsigned short drv8711ModeValue_2_MicroSteps(uint8_t mode) { return 1U << mode; }
     #include <algorithm>
     #include <cstdio>
     #include "MotionNumericDomain.h"

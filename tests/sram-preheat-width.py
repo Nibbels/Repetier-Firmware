@@ -5,7 +5,7 @@ import re, subprocess
 from tempfile import TemporaryDirectory
 fw=Path(__file__).resolve().parents[1]/"Repetier"
 config=(fw/"Configuration.h").read_text()
-defines="\n".join(re.findall(r"^#define (?:PREHEAT_\w+|UI_SET_(?:MIN|MAX)_\w+_TEMP)\s+[^\n]+",config,re.M))
+defines="\n".join(re.findall(r"^#define (?:MAX_ROOM_TEMPERATURE|PREHEAT_\w+|UI_SET_(?:MIN|MAX)_\w+_TEMP)\s+[^\n]+",config,re.M))
 owner=(fw/"PreheatProfiles.cpp").read_text()
 src=r'''
 #include <cassert>

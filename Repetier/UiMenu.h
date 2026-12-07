@@ -564,18 +564,30 @@ UI_MENU_CHANGEACTION(ui_menu_pid_choose_PIDmax,UI_TEXT_EXTR_PMAX,UI_ACTION_CHOOS
 UI_MENU_CHANGEACTION(ui_menu_pid_choose_sensor,UI_TEXT_EXTR_SENSOR_TYPE,UI_ACTION_CHOOSE_SENSOR)
 
 #define UI_MENU_PID_CHOOSE {&ui_menu_pid_choose_robust, &ui_menu_pid_choose_dynamic, &ui_menu_pid_choose_drivemin, &ui_menu_pid_choose_drivemax, &ui_menu_pid_choose_PIDmax, &ui_menu_pid_choose_sensor}
-UI_MENU(ui_menu_pid_choose, UI_MENU_PID_CHOOSE)
-UI_MENU_LINK(ui_menu_pid_ext0_cond,  UI_TEXT_EXTRUDER " 0", ui_menu_pid_choose)
+const UIMenuEntry* const ui_menu_pid_choose_entries[] PROGMEM = UI_MENU_PID_CHOOSE;
+
+// Distinct heater identities, one shared list of edit/confirmation entries.
+// The submenu id encodes heater index + 1; zero belongs to ordinary submenus.
+#define UI_PID_HEATER_MENU(name, heater) \
+    const UIMenu name PROGMEM = { 2, (heater) + 1, uiMenuEntryCount(ui_menu_pid_choose_entries), ui_menu_pid_choose_entries };
+UI_PID_HEATER_MENU(ui_menu_pid_ext0, 0)
+#if NUM_EXTRUDER > 1
+UI_PID_HEATER_MENU(ui_menu_pid_ext1, 1)
+#endif
+UI_PID_HEATER_MENU(ui_menu_pid_bed, NUM_EXTRUDER)
+#undef UI_PID_HEATER_MENU
+
+UI_MENU_LINK(ui_menu_pid_ext0_cond,  UI_TEXT_EXTRUDER " 0", ui_menu_pid_ext0)
 #define UI_MENU_PID_EXT0_COND   &ui_menu_pid_ext0_cond
 
 #if NUM_EXTRUDER>1
- UI_MENU_LINK(ui_menu_pid_ext1_cond,  UI_TEXT_EXTRUDER " 1", ui_menu_pid_choose)
+ UI_MENU_LINK(ui_menu_pid_ext1_cond,  UI_TEXT_EXTRUDER " 1", ui_menu_pid_ext1)
  #define UI_MENU_PID_EXT1_COND   ,&ui_menu_pid_ext1_cond
 #else
  #define UI_MENU_PID_EXT1_COND
 #endif //NUM_EXTRUDER>1
 
- UI_MENU_LINK(ui_menu_pid_bed_cond,  UI_TEXT_BED,            ui_menu_pid_choose)
+ UI_MENU_LINK(ui_menu_pid_bed_cond,  UI_TEXT_BED,            ui_menu_pid_bed)
  #define UI_MENU_PID_BED_COND   ,&ui_menu_pid_bed_cond
 
 #define UI_MENU_PID_COND   {UI_MENU_PID_EXT0_COND UI_MENU_PID_EXT1_COND UI_MENU_PID_BED_COND}

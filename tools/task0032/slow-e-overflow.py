@@ -62,7 +62,10 @@ PINS = {
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
     # Retire numeric macros without changing timer or owner semantics;
     # actual linked costs are recomputed for the new image.
-    "HAL.h": "6b181ebea9bb3e967a19da47f1288cffe6dfb743",
+    # HAL legacy retirement removes unused declarations/macros and replaces
+    # the four flag8_t fields with the identical uint8_t type. No motion,
+    # IRQ or timer semantics change; recompute all exact linked costs.
+    "HAL.h": "1422f1e664bb262e5cf66b2dd0a003f3794e80ea",
     "RMathBounds.h": "5442331a651267ba8019ea8b8bdcc96f5b2f6885",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",
@@ -75,7 +78,7 @@ PINS = {
     # is exclusive to armDirectStep. Maintenance transfers the stopped Z
     # offset before releasing its owner; neither path executes in this
     # queued-only epoch. The queue geometry and profile are unchanged.
-    "Motion.h": "06922de359757d2f42bc265041999915f9a4f961",
+    "Motion.h": "bfdac56d033a6b010e56c1cdf495659d8699645c",
     "ManualMotion.h": "6b92aca3bc257d81c05ab0cee40ec7b0621d6122",
     "MoveQueue.h": "5410b3becc652d323be38e1c417dcc178c48603e",
     "ZMotion.cpp": "66f6b1643be1272f5a653f62624acc8f9008b921",

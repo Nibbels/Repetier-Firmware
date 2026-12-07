@@ -17,6 +17,7 @@
 
 #include "Repetier.h"
 #include "Drv8711.h"
+#include "Drv8711Current.h"
 
 namespace {
 
@@ -31,13 +32,14 @@ uint8_t adjustableModeIndex(uint8_t axis) {
     return axis < Z_AXIS ? axis : axis - 1;
 }
 
-constexpr uint8_t drv8711MicroSteps_2_ModeValue(unsigned microsteps) {
-    return microsteps < 2 ? 0 : 1 + drv8711MicroSteps_2_ModeValue(microsteps >> 1);
-}
-constexpr uint8_t zMode = drv8711MicroSteps_2_ModeValue(fixedZMicrosteps);
+constexpr uint8_t zMode = Drv8711::modeFromMicrosteps(fixedZMicrosteps);
 
 enum class Channel : uint8_t { X = 1, Y, Z, E0, E1 };
-static_assert(static_cast<int>(Channel::E1) == Drv8711::channelCount &&
+static_assert(static_cast<int>(Channel::X) == X_AXIS + 1 &&
+              static_cast<int>(Channel::Y) == Y_AXIS + 1 &&
+              static_cast<int>(Channel::Z) == Z_AXIS + 1 &&
+              static_cast<int>(Channel::E0) == E_AXIS + 1 &&
+              static_cast<int>(Channel::E1) == E_AXIS + 2 &&
               E_AXIS + 2 == Drv8711::channelCount, "DRV8711 channel mapping");
 enum class Register : uint8_t {
     Control = 0,
@@ -51,10 +53,6 @@ enum class Register : uint8_t {
 
 constexpr uint16_t writeWord(Register address, uint16_t data) {
     return (static_cast<uint16_t>(address) << 12) | data;
-}
-
-constexpr uint8_t clampedMode(uint8_t mode) {
-    return mode > 8 ? 8 : mode;
 }
 
 Channel channelForAxis(uint8_t axis) {
@@ -159,7 +157,7 @@ void broadcastRegister(Register address, uint16_t data) {
 
 void adjustMicroSteps(Channel channel, uint8_t mode) {
     // MODE occupies bits 3–6. Keep the configured enable, gain and dead time.
-    writeRegister(channel, Register::Control, 0x0E01 | (clampedMode(mode) << 3));
+    writeRegister(channel, Register::Control, 0x0E01 | (Drv8711::clampedMode(mode) << 3));
 }
 
 void writeMotorCurrent(Channel channel, uint8_t level) {
@@ -168,10 +166,6 @@ void writeMotorCurrent(Channel channel, uint8_t level) {
 }
 
 } // namespace
-
-unsigned short drv8711ModeValue_2_MicroSteps(uint8_t modeValue) {
-    return 1U << clampedMode(modeValue);
-}
 
 namespace Drv8711 {
 
@@ -208,9 +202,7 @@ void setMicrostepMode(uint8_t axis, uint8_t mode) {
     adjustMicroSteps(channelForAxis(axis), mode);
 }
 
-} // namespace Drv8711
-
-void drv8711Init() {
+void initialize() {
     motorWake.reset(); // boot before motion timer setup
     extruderStandby = false;
     Gpio::Pin<DRV_RESET1>::low();
@@ -238,8 +230,8 @@ void drv8711Init() {
         if (axis == Z_AXIS) {
             adjustMicroSteps(Channel::Z, zMode);
         } else {
-            constexpr uint8_t xyMode = drv8711MicroSteps_2_ModeValue(RF_MICRO_STEPS_XY);
-            constexpr uint8_t eMode = drv8711MicroSteps_2_ModeValue(RF_MICRO_STEPS_E);
+            constexpr uint8_t xyMode = modeFromMicrosteps(RF_MICRO_STEPS_XY);
+            constexpr uint8_t eMode = modeFromMicrosteps(RF_MICRO_STEPS_E);
             Drv8711::setMicrostepMode(axis, axis < E_AXIS ? xyMode : eMode);
         }
     }
@@ -260,14 +252,12 @@ void drv8711Init() {
     broadcastRegister(Register::Status, 0x000);
 
     // Initialize the saved defaults for all channels, then program the fitted motors.
-    const unsigned short currents[] = MOTOR_CURRENT_NORMAL;
-    configuredCurrents[X_AXIS] = currents[X_AXIS];
-    configuredCurrents[Y_AXIS] = currents[Y_AXIS];
-    configuredCurrents[Z_AXIS] = currents[Z_AXIS];
-    configuredCurrents[E_AXIS] = currents[E_AXIS];
-    configuredCurrents[E_AXIS + 1] = currents[E_AXIS + 1];
+    for (uint8_t axis = 0; axis < channelCount; ++axis)
+        configuredCurrents[axis] = factoryCurrent(axis);
 
     for (uint8_t axis = 0; axis < 3 + NUM_EXTRUDER; axis++) {
         writeMotorCurrent(channelForAxis(axis), configuredCurrents[axis]);
     }
 }
+
+} // namespace Drv8711

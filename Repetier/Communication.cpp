@@ -417,10 +417,6 @@ void Com::printFloat(float number, uint8_t digits, bool komma_as_dot) {
         print(komma_as_dot ? ',' : '.');
 
     // Extract digits from the remainder one at a time
-    while (digits-- > 0) {
-        remainder *= 10.0;
-        int toPrint = int(remainder);
-        print(toPrint);
-        remainder -= toPrint;
-    }
+    while (digits-- > 0)
+        print(DecimalDigits::nextFractionDigit(remainder));
 } // printFloat
