@@ -137,12 +137,29 @@ int main() {
            restLimited+restUnchanged,restLimited,restUnchanged);
     // Compare the simplified domain to the original integer conversion
     // and binary32 Q18 expression, especially both adjacent float ranges.
-    const auto oldAcceleration=[](float a,float s) {
+    // Independent retired predicate (not a call to the new integer guard).
+    const auto oldPrimary=[](uint32_t steps) {
+        if (!steps || steps > uint32_t(INT32_MAX)) return false;
+        const float scaled = 262144.0f * float(steps) / 16000000.0f;
+        return scaled >= 1.0f && scaled < 16777216.0f;
+    };
+    for (uint32_t x=0;x<1000000;++x) assert(primaryAccelerationFits(x)==oldPrimary(x));
+    for (uint32_t x=1022999968u;x<1024999968u;++x) assert(primaryAccelerationFits(x)==oldPrimary(x));
+    std::mt19937 q18Rng(0x513138u);
+    for (unsigned i=0;i<2000000;++i) {
+        const uint32_t x=q18Rng();
+        assert(primaryAccelerationFits(x)==oldPrimary(x));
+    }
+    for (uint32_t x:{uint32_t(INT32_MAX),uint32_t(INT32_MAX)+1u,UINT32_MAX})
+        assert(primaryAccelerationFits(x)==oldPrimary(x));
+    assert(!primaryAccelerationFits(61) && primaryAccelerationFits(62));
+    assert(primaryAccelerationFits(1023999967u) && !primaryAccelerationFits(1023999968u));
+    puts("5000003 exact retired Q18 admission comparisons PASS");
+    const auto oldAcceleration=[&](float a,float s) {
         if (!(a>=FLT_MIN && a<=FLT_MAX && s>=FLT_MIN && s<=FLT_MAX)) return false;
         const float steps=a*s;
         if (!(steps>=1.0f && steps<2147483648.0f)) return false;
-        uint32_t q;
-        return scaledAcceleration(uint32_t(steps),q);
+        return oldPrimary(uint32_t(steps));
     };
     for(float center:{62.0f,1024000000.0f}) {
         for(int32_t d=-4096;d<=4096;++d) {
