@@ -1,5 +1,6 @@
 // Private implementation of the single working bed mesh.
 #pragma once
+#include "BedMeshProfileStore.h"
 
 namespace {
 
@@ -43,12 +44,27 @@ public:
     }
     // Canonical format-10 payload: measured X, measured Y, x-major shape.
     uint16_t profileWord(uint16_t index) const {
-        const uint8_t nx = lastIndex_[X_AXIS], ny = lastIndex_[Y_AXIS];
-        if (index < nx) return cells_[index + 1][0];
-        index -= nx;
-        if (index < ny) return cells_[0][index + 1];
-        index -= ny;
-        return cells_[index / ny + 1][index % ny + 1];
+        const auto cell = profileIndex(index);
+        return cells_[cell.x][cell.y];
+    }
+    uint16_t word(uint16_t index) const { return profileWord(index); }
+    // Store sink: geometry stays unpublished until verified load and
+    // the profile owner's offset/admission commit have both succeeded.
+    bool begin(const BedMeshProfile::Header& header);
+    bool word(uint16_t index, uint16_t value);
+    bool finish();
+    template<class IO>
+    BedMeshProfile::Result readVerifiedProfile(BedMeshProfile::Store<IO>& store, uint8_t slot,
+                                               BedMeshProfile::Verified& result) {
+        clearWorking();
+        const auto status = store.load(slot, *this, result);
+        if (status != BedMeshProfile::Result::Ok) clearWorking();
+        return status;
+    }
+    // Caller has verified the header and admitted its paired offset.
+    void publishVerifiedGeometry(uint8_t slot) {
+        slot_ = slot;
+        cells_[0][0] = slot ? BedMesh::Storage::formatVersion : 0;
     }
     long shapeCorrectionAt(long x, long y) const;
     long depthAt(long x, long y) const { return referenceZSteps_ + shapeCorrectionAt(x, y); }
@@ -68,6 +84,15 @@ public:
     bool saveScannedGrid();
 
 private:
+    struct ProfileCell { uint8_t x, y; };
+    ProfileCell profileIndex(uint16_t index) const {
+        const uint8_t nx = lastIndex_[X_AXIS], ny = lastIndex_[Y_AXIS];
+        if (index < nx) return {uint8_t(index + 1), 0};
+        index -= nx;
+        if (index < ny) return {0, uint8_t(index + 1)};
+        index -= ny;
+        return {uint8_t(index / ny + 1), uint8_t(index % ny + 1)};
+    }
     static int16_t signedWord(uint16_t bits) {
         return bits <= INT16_MAX ? int16_t(bits) : int16_t(-1 - int32_t(UINT16_MAX - bits));
     }

@@ -98,6 +98,7 @@ void WorkingBedMesh::clearWorking() {
 }
 
 #include "BedMeshGrid.h"
+#include "BedMeshProfileGrid.h"
 
 #include "BedMeshStorage.h"
 

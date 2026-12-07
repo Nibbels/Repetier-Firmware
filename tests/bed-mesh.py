@@ -19,7 +19,7 @@ def write_firmware(build, firmware):
         'namespace { WorkingBedMesh workingMesh; }\n'
         + '\n'.join(source[source.index(start):source.index(end, source.index(start))]
                     for start, end in sections)
-        + '\n#include "BedMeshGrid.h"\n#include "BedMeshStorage.h"\n'
+        + '\n#include "BedMeshGrid.h"\n#include "BedMeshProfileGrid.h"\n#include "BedMeshStorage.h"\n'
         + '#include "BedMeshDiagnostics.h"\n#include "BedMeshCommands.h"\n',
         encoding="utf-8")
 

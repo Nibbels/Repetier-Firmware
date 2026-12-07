@@ -29,7 +29,7 @@ static_assert(BedMesh::Storage::formatVersion == 9 && BedMesh::Storage::sectorSi
 
 constexpr unsigned int sector = BedMesh::Storage::sectorSize;
 constexpr unsigned int payload = sector + BedMesh::Storage::payloadOffset;
-uint8_t eeprom[(BedMesh::maxSlots+1)*BedMesh::Storage::sectorSize]{};
+uint8_t eeprom[ExternalEeprom::capacity]{};
 unsigned address = 0;
 int readFailure = -1;
 int writeFailure = -1;
@@ -356,6 +356,71 @@ static void clampedMeasuredGrid() {
     Printer::setAxisLengthMm(Y_AXIS,40);
     workingMesh.clearWorking();
     std::printf("%u legacy-padded vs measured-only integer interpolation comparisons\n",comparisons);
+}
+
+static void actualProfileGridRoundTrip() {
+    using namespace BedMeshProfile;
+    // Real page transport and real working-grid codec; no separate fake
+    // shape implementation. The fixture still retains format-9 tests.
+    struct PageIO {
+        bool read(uint16_t pos, uint8_t* bytes, uint8_t count) {
+            return ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, pos, bytes, count);
+        }
+        bool writePage(uint16_t pos, const uint8_t* bytes, uint8_t count) {
+            return ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM, pos, bytes, count);
+        }
+    } io;
+    Store<PageIO> store(io);
+    acquireGrid(3, 3);
+    assert(!workingMesh.prepareGrid());
+    const float zScale = Printer::stepsPerMm(Z_AXIS);
+    Header header{3, 3, 3, {0, 15}};
+    assert(stepsToFine(workingMesh.highestZSteps(), zScale, header.offset.referenceFine));
+    uint16_t shape[15];
+    for (uint16_t i=0; i<15; ++i) shape[i]=workingMesh.profileWord(i);
+    const auto initialRelief=workingMesh.reliefSteps();
+    const auto initialReference=workingMesh.highestZSteps();
+    const long depth=workingMesh.depthAt(1500, 1700);
+    Verified saved{}, loaded{};
+    assert(store.save(header, workingMesh, saved));
+    assert(store.select(header.slot));
+    const auto writesBefore=writes;
+    assert(workingMesh.readVerifiedProfile(store, header.slot, loaded)==Result::Ok);
+    assert(!workingMesh.available()); // CRC alone does not publish geometry.
+    ZOffset offset;
+    assert(offset.setPersistentOffset(loaded.header.offset,zScale));
+    workingMesh.publishVerifiedGeometry(header.slot);
+    assert(workingMesh.available() && workingMesh.activeSlot()==3);
+    assert(workingMesh.highestZSteps()==initialReference && workingMesh.reliefSteps()==initialRelief);
+    assert(workingMesh.depthAt(1500,1700)==depth);
+    for (uint16_t i=0; i<15; ++i) assert(workingMesh.profileWord(i)==shape[i]);
+
+    // Same-slot normalization must program the header once, not the shape,
+    // and leave the actual ZOffset owner's whole-step output unchanged.
+    auto next=offset.persistentOffset();
+    const auto target=offset.effectiveSteps();
+    assert(next.normalize());
+    assert(store.saveOffset(loaded,next,saved) && writes==writesBefore+1);
+    assert(offset.setPersistentOffset(saved.header.offset,zScale) && offset.effectiveSteps()==target);
+    assert(workingMesh.readVerifiedProfile(store,3,loaded)==Result::Ok);
+    assert(!workingMesh.available());
+    workingMesh.publishVerifiedGeometry(3);
+    for (uint16_t i=0; i<15; ++i) assert(workingMesh.profileWord(i)==shape[i]);
+    assert(workingMesh.reliefSteps()==initialRelief);
+
+    const uint16_t pos=slotAddress(3)+pageSize+7;
+    eeprom[pos]^=1;
+    assert(workingMesh.readVerifiedProfile(store,3,loaded)==Result::Invalid && !workingMesh.available());
+    eeprom[pos]^=1;
+    assert(workingMesh.readVerifiedProfile(store,3,loaded)==Result::Ok);
+    readFailure=pos;
+    assert(workingMesh.readVerifiedProfile(store,3,loaded)==Result::TransportFault && !workingMesh.available());
+    readFailure=-1;
+    // Restore legacy fixture selection and erase only the private test region.
+    assert(workingMesh.selectSlot(1));
+    workingMesh.clearWorking();
+    std::memset(eeprom+firstAddress,0xff,ExternalEeprom::capacity-firstAddress);
+    payloadReads=0;
 }
 
 static void wideGeometry() {
@@ -765,6 +830,7 @@ static void pageTransactions() {
 
 int main() {
     clampedMeasuredGrid();
+    actualProfileGridRoundTrip();
     externalEepromTransactions();
     pageTransactions();
     wideGeometry();
