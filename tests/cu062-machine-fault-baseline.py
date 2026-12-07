@@ -5,7 +5,11 @@ Compile actual current orchestration/predicates with mocked actuator, serial
 and EEPROM boundaries. The old broad retreat/reset permissions and delayed
 explicit heater revoke are witnessed, not prescribed. Replace these old
 expectations with the independent target contract before production integration.
-No physical STEP/GPIO, EEPROM timing, or linked IRQ latency claim.
+The second compiled variant inserts only a test-local call to the existing
+HAL::revokeAllHeaters() in the extracted mechanical entry. No firmware patch
+or new authorization mechanism is shipped. Its mocked HAL boundary is
+independently covered by heater-lease-integrated.py. No physical STEP/GPIO,
+EEPROM timing, or linked IRQ latency claim.
 """
 from pathlib import Path
 import re
@@ -23,8 +27,16 @@ def span(name, start, end):
 retreat=span("Motion.cpp","const auto cancelled = [emergencyRetreat] {",
              "\n    if (cancelled())")
 mechanical=span("RF.cpp","void doEmergencyStop(","} // doEmergencyStop")+"}\n"
+# Test-only candidate: no private Printer API and no synthesized thermal fault.
+# Preserve the existing motion/E fence and place the physical cut within
+# its existing IRQ transaction, before the pause/queue or any diagnostic work.
+anchor="        Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::Emergency);"
+assert mechanical.count(anchor)==1
+assert "HAL::revokeAllHeaters();" not in mechanical
+candidate=mechanical.replace(anchor,anchor+"\n        HAL::revokeAllHeaters();")
 settings=span("EepromZoneRuntime.cpp","void revokeOutputs()","bool persist(const Patch*")
 settings_ready=span("EepromZoneRuntime.cpp","bool EEPROM::settingsReady()","namespace EepromZones")
+heating_gate=span("Printer.h","    static bool heatingInhibited() {","\n    }\n")+"\n    }\n"
 reset=span("Commands.cpp","void Commands::emergencyStop()","} // emergencyStop")+"}\n"
 terminal=span("Printer.cpp","void Printer::stopTerminalMotionLocked()","void Printer::finishPrintStop()")
 job="void PrintJob::service("+(fw/"PrintJob.cpp").read_text().split("void PrintJob::service(",1)[1]
@@ -42,9 +54,9 @@ enum class Result {Ok,TransportFault};
 static bool irq,heaterDuty,thermalFlag,queued,direct,paused,idle,unlocked,inhibited;
 static bool loaded,outputsAdmitted,lastOk,settingsFaultLatched;
 static unsigned targets,showCalls,retreatRequests,retreatAccepted,shutdowns,resets,outputs;
-static unsigned settingMessages,revokes,discardCalls;
+static unsigned settingMessages,revokes,discardCalls,mechanicalCuts;
 static bool atFirstDiagnosticPowered;
-enum class Inject {None,BeforeRetreat,DuringRetreat};
+enum class Inject {None,BeforeThermal,DuringThermal,BeforeMotion,DuringMotion,BeforeTransport,DuringTransport};
 static Inject injection;
 static char ui_text_emergency_stop[]="stop";
 struct InterruptProtectedBlock {
@@ -53,8 +65,14 @@ struct InterruptProtectedBlock {
     ~InterruptProtectedBlock(){irq=saved;}
     void unprotect(){irq=saved;}
 };
+namespace EepromZones {bool machineSettingsReady();}
 namespace Printer {
     PrintJob printJob;
+    // The test's subject is the real machine fault/settings branch of
+    // heatingInhibited, not the independent thermal/legacy flag values.
+    static unsigned flag0=0;
+    constexpr unsigned tempSensorDefectMask=4,legacySimulationRejectedMask=8;
+    static bool heatingInhibited();
     volatile char blockAll=0;
     void lockMovement(){unlocked=false;}
     struct Pause {
@@ -111,7 +129,16 @@ static Temp controllers[NUM_TEMPERATURE_LOOPS],heatedBedController;
 static Temp* tempController[NUM_TEMPERATURE_LOOPS];
 struct EEPROM {static bool settingsReady();};
 struct Commands {static void emergencyStop();};
-namespace HAL {void resetHardwareLocked(){assert(!irq);++resets;}}
+namespace HAL {
+    void resetHardwareLocked(){assert(!irq);++resets;}
+    void revokeAllHeaters(){
+        // This is the boundary between the actual RF entry and the
+        // independently tested HAL lease/revoke implementation.
+        assert(!irq && Printer::blockAll && inhibited && !thermalFlag);
+        heaterDuty=false;
+        ++mechanicalCuts;
+    }
+}
 struct GCodeInput {static void readFromSerial(){}};
 struct Extruder {
     static void setHeatedBedTemperature(int v){assert(v==0);heaterDuty=false;}
@@ -128,10 +155,38 @@ static void promoteThermal() {
     {InterruptProtectedBlock lock;thermalFlag=true;Printer::revokeHeaterOutputsLocked();}
     Printer::stopForThermalFault();
 }
+static void promote(unsigned cause) {
+    if(cause==0)promoteThermal();
+    if(cause==1){
+        const bool oldSlot=direct;
+        const unsigned oldDiscards=discardCalls;
+        Printer::latchMotionFault();
+        assert(Printer::printJob.motionEmergencyPending() && !heaterDuty);
+        // The ISR-side latch must not destroy an in-flight publisher.
+        assert(direct==oldSlot && discardCalls==oldDiscards);
+        Printer::finishMotionFault();
+        assert(!Printer::printJob.motionEmergencyPending());
+    }
+    if(cause==2){
+        Printer::stopForTransportFault();
+        assert(Printer::printJob.transportEmergency());
+    }
+    assert(Printer::printJob.emergencyLocked() && !direct && !queued);
+}
+static bool beforeRetreat(Inject i){
+    return i==Inject::BeforeThermal || i==Inject::BeforeMotion || i==Inject::BeforeTransport;
+}
+static unsigned faultCause(Inject i){
+    return i==Inject::BeforeThermal || i==Inject::DuringThermal ? 0u :
+        i==Inject::BeforeMotion || i==Inject::DuringMotion ? 1u : 2u;
+}
 static void showError(void*) {
     assert(Printer::blockAll && !queued && !direct && !targets && !paused && !idle && inhibited);
     if(!showCalls++)atFirstDiagnosticPowered=heaterDuty;
-    if(injection==Inject::BeforeRetreat)promoteThermal();
+    // Actual production admission gate must already reject new heat;
+    // the old active grant is a distinct concern.
+    assert(Printer::heatingInhibited());
+    if(beforeRetreat(injection))promote(faultCause(injection));
 }
 namespace Calibration {
     bool moveZ(int32_t steps,bool emergencyRetreat){
@@ -139,8 +194,10 @@ namespace Calibration {
         ++retreatRequests;
         if(!retreatAllowed(true))return false;
         ++retreatAccepted;
-        if(injection==Inject::DuringRetreat){
-            promoteThermal();
+        if(injection!=Inject::None){
+            // A real direct retreat can be active when a later fault arrives.
+            direct=true;
+            promote(faultCause(injection));
             assert(!retreatAllowed(true));
             return false;
         }
@@ -148,7 +205,10 @@ namespace Calibration {
     }
 }
 '''
-harness+=terminal+mechanical+settings+settings_ready+reset+job
+harness+=terminal+"__CU062_MECHANICAL_BODY__"+settings+settings_ready
+harness+='\nnamespace EepromZones {bool machineSettingsReady(){return EEPROM::settingsReady();}}\n'
+harness+='\nnamespace Printer {\n'+heating_gate+'}\n'
+harness+=reset+job
 harness+=r'''
 static void prepare(unsigned phase,bool enabled){
     irq=enabled;
@@ -167,12 +227,12 @@ static void prepare(unsigned phase,bool enabled){
     heaterDuty=true;
     targets=15;
     showCalls=retreatRequests=retreatAccepted=shutdowns=resets=outputs=0;
-    settingMessages=revokes=discardCalls=0;
+    settingMessages=revokes=discardCalls=mechanicalCuts=0;
     atFirstDiagnosticPowered=false;
     injection=Inject::None;
 }
 static void checkClosedOutput(){
-    assert(!EEPROM::settingsReady());
+    assert(!EEPROM::settingsReady() && Printer::heatingInhibited());
     Printer::printJob.servicePendingOutput(10000);
     assert(!outputs);
 }
@@ -181,45 +241,55 @@ int main(){
     for(bool enabled:{false,true})
     for(unsigned phase=0;phase<5;++phase){
         prepare(phase,enabled);
-        assert(!retreatAllowed(true));
+        assert(!retreatAllowed(true) && !Printer::heatingInhibited());
         Commands::emergencyStop();
         assert(resets==1 && irq==enabled);
         ++count;
 
-        prepare(phase,enabled);
-        failSettings(Result::TransportFault);
-        assert(!heaterDuty && settingsFaultLatched && !loaded && !lastOk);
-        assert(!Printer::printJob.emergencyLocked() && Printer::blockAll);
-        // No actual settings retreat caller; the predicate alone accepts
-        // the indistinguishable bit.
-        assert(retreatAllowed(true));
-        assert(!retreatAllowed(false));
-        checkClosedOutput();
-        failSettings(Result::TransportFault);
-        assert(settingMessages==1 && !accept(Result::Ok));
-        Commands::emergencyStop();
-        assert(resets==1 && irq==enabled);
-        promoteThermal();
-        assert(settingsFaultLatched && !retreatAllowed(true));
-        Commands::emergencyStop();
-        assert(resets==1 && irq==enabled);
-        ++count;
+        for(unsigned cause=0;cause<3;++cause){
+            prepare(phase,enabled);
+            failSettings(Result::TransportFault);
+            assert(!heaterDuty && settingsFaultLatched && !loaded && !lastOk);
+            assert(!Printer::printJob.emergencyLocked() && Printer::blockAll);
+            // No actual settings retreat caller; the predicate alone accepts
+            // the indistinguishable bit.
+            assert(retreatAllowed(true));
+            assert(!retreatAllowed(false));
+            checkClosedOutput();
+            failSettings(Result::TransportFault);
+            assert(settingMessages==1 && !accept(Result::Ok));
+            Commands::emergencyStop();
+            assert(resets==1 && irq==enabled);
+            promote(cause);
+            assert(settingsFaultLatched && !retreatAllowed(true));
+            // A later terminal cause must not erase the existing settings
+            // failure's once-only reporting and failed-operation semantics.
+            failSettings(Result::TransportFault);
+            assert(settingMessages==1 && !accept(Result::Ok));
+            Commands::emergencyStop();
+            assert(resets==1 && irq==enabled);
+            ++count;
+        }
 
-        for(auto inject:{Inject::None,Inject::BeforeRetreat,Inject::DuringRetreat}){
+        for(auto inject:{Inject::None,Inject::BeforeThermal,Inject::DuringThermal,
+                         Inject::BeforeMotion,Inject::DuringMotion,
+                         Inject::BeforeTransport,Inject::DuringTransport}){
             prepare(phase,enabled);
             queued=direct=paused=idle=true;
             injection=inject;
             doEmergencyStop(StopReason::ZBlock);
-            // Old mechanical entry calls no synchronous heater revoke
-            // before the first diagnostic boundary.
-            assert(atFirstDiagnosticPowered);
+            // Negative control: old entry lacks the explicit cut. The
+            // candidate closes it before the very same diagnostic boundary.
+            assert(atFirstDiagnosticPowered==!CU062_CANDIDATE);
+            assert(mechanicalCuts==CU062_CANDIDATE);
             assert(showCalls==1 && retreatRequests==1 && !heaterDuty);
-            assert(retreatAccepted==unsigned(inject!=Inject::BeforeRetreat));
+            assert(retreatAccepted==unsigned(!beforeRetreat(inject)));
+            assert(Printer::printJob.emergencyLocked()==(inject!=Inject::None));
             assert(shutdowns==unsigned(inject==Inject::None));
             checkClosedOutput();
             assert(retreatAllowed(true)==(inject==Inject::None));
             doEmergencyStop(StopReason::ZBlock);
-            assert(showCalls==1 && retreatRequests==1);
+            assert(showCalls==1 && retreatRequests==1 && mechanicalCuts==CU062_CANDIDATE);
             Commands::emergencyStop();
             assert(resets==unsigned(inject==Inject::None) && irq==enabled);
             ++count;
@@ -241,18 +311,21 @@ int main(){
             ++count;
         }
     }
-    std::printf("%u predecessor cases PASS (%d heater channels)\n",count,NUM_TEMPERATURE_LOOPS);
+    std::printf("%u %s cases PASS (%d heater channels)\n",count,CU062_CANDIDATE?"test-only mechanical cut":"predecessor",NUM_TEMPERATURE_LOOPS);
 }
 '''
 with tempfile.TemporaryDirectory() as work:
     cpp=Path(work)/"cu062.cpp"
     binary=Path(work)/"cu062"
-    cpp.write_text(harness)
-    for channels in (2,3):
-        subprocess.run(["g++","-std=c++11","-O2","-Wall","-Wextra",
-                        "-DNUM_TEMPERATURE_LOOPS="+str(channels),
-                        "-I",str(fw),str(cpp),"-o",str(binary)],check=True)
-        subprocess.run([str(binary)],check=True)
+    assert harness.count("__CU062_MECHANICAL_BODY__")==1
+    for is_candidate,body in enumerate((mechanical,candidate)):
+        cpp.write_text(harness.replace("__CU062_MECHANICAL_BODY__",body))
+        for channels in (2,3):
+            subprocess.run(["g++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
+                            "-DNUM_TEMPERATURE_LOOPS="+str(channels),
+                            "-DCU062_CANDIDATE="+str(is_candidate),
+                            "-I",str(fw),str(cpp),"-o",str(binary)],check=True)
+            subprocess.run([str(binary)],check=True)
 
 # Whole tracked-tree lexical inventory; comments and fixture text are
 # candidates, not a proof of live use/dead code or board-specific execution.
