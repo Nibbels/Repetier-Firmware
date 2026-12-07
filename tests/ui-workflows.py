@@ -86,7 +86,7 @@ def main():
         section(fmt, "void UIDisplay::addInt(", "const float roundingTable")
         + section(fmt, "void UIDisplay::addStringP(", "FSTRINGVALUE(ui_text_on")
         + parser + "\n        default: assert(visibilityRendering); if (col < UI_COLS) printCols[col++]=\'?\'; break;\n    }\n}\n"
-        + section(ui, "void UIDisplay::printRow(", "void UIDisplay::ui_init_keys(")
+        + section(ui, "void UIDisplay::printRow(", "} // printRow") + "}\n"
         + section(ui, "bool UIMenuEntry::showEntry()", "} // showEntry") + "}\n"
         + resolver_source(fw)
         + ok

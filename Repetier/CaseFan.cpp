@@ -54,7 +54,7 @@ void turnOn() {
     requestOn();
 }
 
-bool requestOff(bool inhibitAutomatic) {
+void requestOff(bool inhibitAutomatic) {
     if (inhibitAutomatic)
         automaticOnInhibited = true;
     offPending = offDelayMs != 0;
@@ -63,11 +63,9 @@ bool requestOff(bool inhibitAutomatic) {
     } else {
         overrideOutput(false);
     }
-    return offPending;
 }
 
 void setOffDelay(uint32_t delayMs) { offDelayMs = delayMs; }
-uint32_t offDelay() { return offDelayMs; }
 
 void updateFromHotendTargets() {
     // An in-flight autotune may unwind after the emergency pass. Its
