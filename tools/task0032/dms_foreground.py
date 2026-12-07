@@ -222,7 +222,11 @@ class DmsForeground:
     def frame_hardware(self, frame):
         hardware=self.twi.transactions[frame['id']-1]
         assert hardware['id']==frame['id']
-        assert hardware['addressByte'] in (0x92,0x93)
+        if 'addressByte' not in hardware:
+            assert self.twi.fault=='start-stuck' and 'cancelledCycle' in hardware
+            assert not hardware['transmitted'] and not hardware['received']
+        else:
+            assert hardware['addressByte'] in (0x92,0x93)
         return hardware
 
     def complete_gauge_frame(self, data, now):
