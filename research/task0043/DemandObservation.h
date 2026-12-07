@@ -25,6 +25,12 @@ public:
     static constexpr uint16_t maximumBaseSteps = 16384;
 
     bool begin(int16_t pending, int16_t lead) {
+        // Combined publish/start events close the old window first.
+        // An overlapping begin must not silently overwrite its evidence.
+        if (state_ == State::Active) {
+            invalidate();
+            return false;
+        }
         state_ = State::Invalid;
         int16_t q;
         if (!balance(pending, lead, q)) return false;
