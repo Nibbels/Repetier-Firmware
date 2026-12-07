@@ -252,15 +252,21 @@ millis_t timeInMilliseconds() { return 5; }
 void delayMilliseconds(unsigned) { assert(false && "unexpected LCD clear in normal UI replay"); }
 uint8_t eprGetByte(unsigned p) { return eeprom.at(p); }
 void eprSetByte(unsigned p, uint8_t v) { writes.push_back(p); eeprom.at(p) = v; }
-int16_t eprGetInt16(unsigned p) { return int16_t(uint16_t(eeprom.at(p)) | uint16_t(eeprom.at(p+1))<<8); }
-int32_t eprGetInt32(unsigned p) {
-    uint32_t v=0; for(unsigned i=0;i<4;i++) v |= uint32_t(eeprom.at(p+i))<<(8*i); return int32_t(v);
 }
-void eprSetInt16(unsigned p, int16_t v) {
-    writes.push_back(p); for(unsigned i=0;i<2;i++) eeprom.at(p+i)=uint16_t(v)>>(8*i);
+// Logical field access for the UI's fake transaction boundary. The write
+// ledger records one field commit, not individual physical byte programs.
+namespace FixtureEeprom {
+int16_t readWord(unsigned p) {
+    return int16_t(uint16_t(HAL::eeprom.at(p)) | uint16_t(HAL::eeprom.at(p+1))<<8);
 }
-void eprSetInt32(unsigned p, int32_t v) {
-    writes.push_back(p); for(unsigned i=0;i<4;i++) eeprom.at(p+i)=uint32_t(v)>>(8*i);
+int32_t readDword(unsigned p) {
+    uint32_t v=0; for(unsigned i=0;i<4;i++) v |= uint32_t(HAL::eeprom.at(p+i))<<(8*i); return int32_t(v);
+}
+void storeWord(unsigned p, int16_t v) {
+    HAL::writes.push_back(p); for(unsigned i=0;i<2;i++) HAL::eeprom.at(p+i)=uint16_t(v)>>(8*i);
+}
+void storeDword(unsigned p, int32_t v) {
+    HAL::writes.push_back(p); for(unsigned i=0;i<4;i++) HAL::eeprom.at(p+i)=uint32_t(v)>>(8*i);
 }
 }
 enum { Processing };
@@ -382,10 +388,10 @@ static bool persist(Patch p) {
     if(p.width==1) {
         if(HAL::eprGetByte(p.pos)!=uint8_t(p.bits))HAL::eprSetByte(p.pos,uint8_t(p.bits));
     } else if(p.width==2) {
-        if(HAL::eprGetInt16(p.pos)!=int16_t(p.bits))HAL::eprSetInt16(p.pos,int16_t(p.bits));
+        if(FixtureEeprom::readWord(p.pos)!=int16_t(p.bits))FixtureEeprom::storeWord(p.pos,int16_t(p.bits));
     } else {
         assert(p.width==4);
-        if(HAL::eprGetInt32(p.pos)!=int32_t(p.bits))HAL::eprSetInt32(p.pos,int32_t(p.bits));
+        if(FixtureEeprom::readDword(p.pos)!=int32_t(p.bits))FixtureEeprom::storeDword(p.pos,int32_t(p.bits));
     }
     return true;
 }
@@ -399,8 +405,8 @@ static bool saveLive(uint32_t mask) {
         && persist(Patch::word(Field::F_RF_PREHEAT_B_HOTEND,b.hotend));
 }
 static bool reloadProfiles() {
-    const bool a=Printer::preheatProfiles.readStored(PreheatProfiles::Profile::A,{HAL::eprGetInt16(preheatPos),HAL::eprGetInt16(preheatPos+2)});
-    const bool b=Printer::preheatProfiles.readStored(PreheatProfiles::Profile::B,{HAL::eprGetInt16(preheatPos+4),HAL::eprGetInt16(preheatPos+6)});
+    const bool a=Printer::preheatProfiles.readStored(PreheatProfiles::Profile::A,{FixtureEeprom::readWord(preheatPos),FixtureEeprom::readWord(preheatPos+2)});
+    const bool b=Printer::preheatProfiles.readStored(PreheatProfiles::Profile::B,{FixtureEeprom::readWord(preheatPos+4),FixtureEeprom::readWord(preheatPos+6)});
     return a||b;
 }
 std::string status;
@@ -594,13 +600,13 @@ void temperatureKeys() {
 void preheat() {
     using P=PreheatProfiles::Profile;
     HAL::eeprom.fill(0xff);
-    HAL::eprSetInt16(sensePos,700); HAL::eprSetInt32(offsetPos,0);
+    FixtureEeprom::storeWord(sensePos,700); FixtureEeprom::storeDword(offsetPos,0);
     const auto before=HAL::eeprom;
     Printer::preheatProfiles.restoreDefaults();
     EEPROM::storePreheatProfiles();
     unchangedExcept(before,preheatPos,preheatPos+8);
-    assert(HAL::eprGetInt16(preheatPos)==60 && HAL::eprGetInt16(preheatPos+2)==180);
-    assert(HAL::eprGetInt16(preheatPos+4)==100 && HAL::eprGetInt16(preheatPos+6)==210);
+    assert(FixtureEeprom::readWord(preheatPos)==60 && FixtureEeprom::readWord(preheatPos+2)==180);
+    assert(FixtureEeprom::readWord(preheatPos+4)==100 && FixtureEeprom::readWord(preheatPos+6)==210);
     const unsigned addresses[]={preheatPos,preheatPos+2,preheatPos+4,preheatPos+6};
     const int changed[]={65,195,115,230};
     const int increments[]={5,15,15,20};
@@ -610,7 +616,7 @@ void preheat() {
         assert(entry->menuType==4 && entry->showEntry());
         HAL::writes.clear();
         uid.changeSwitchCase(entry->action,increments[i]);
-        assert(HAL::eprGetInt16(addresses[i])==changed[i]);
+        assert(FixtureEeprom::readWord(addresses[i])==changed[i]);
         unchangedExcept(old,addresses[i],addresses[i]+2);
         assert(HAL::writes.size()==1 && HAL::writes.back()==addresses[i]);
     }
@@ -636,15 +642,15 @@ void preheat() {
         bool bed=i%2==0;
         int max=bed?bedMax:UI_SET_MAX_EXTRUDER_TEMP;
         int min=bed?UI_SET_MIN_HEATED_BED_TEMP:UI_SET_MIN_EXTRUDER_TEMP;
-        uid.changeSwitchCase(action,127); assert(HAL::eprGetInt16(addresses[i])==max);
+        uid.changeSwitchCase(action,127); assert(FixtureEeprom::readWord(addresses[i])==max);
         HAL::writes.clear(); uid.changeSwitchCase(action,1); uid.changeSwitchCase(action,0); assert(HAL::writes.empty());
         uid.changeSwitchCase(action,-127); uid.changeSwitchCase(action,-127);
-        assert(HAL::eprGetInt16(addresses[i])==0);
+        assert(FixtureEeprom::readWord(addresses[i])==0);
         HAL::writes.clear(); uid.changeSwitchCase(action,-1); assert(HAL::writes.empty());
-        uid.changeSwitchCase(action,1); assert(HAL::eprGetInt16(addresses[i])==min);
+        uid.changeSwitchCase(action,1); assert(FixtureEeprom::readWord(addresses[i])==min);
         uid.changeSwitchCase(action,127);
-        assert(HAL::eprGetInt16(addresses[i])==std::min(max,min+127));
-        uid.changeSwitchCase(action,127); assert(HAL::eprGetInt16(addresses[i])==max);
+        assert(FixtureEeprom::readWord(addresses[i])==std::min(max,min+127));
+        uid.changeSwitchCase(action,127); assert(FixtureEeprom::readWord(addresses[i])==max);
     }
     show(&ui_menu_preheat,2); rowIs(0,' ',"A Bed 140 C"); rowIs(1,' ',"A Ext 270 C");
     rowIs(2,char(CHAR_SELECTOR),"B Bed 140 C"); rowIs(3,' ',"B Ext 270 C");
@@ -698,7 +704,7 @@ void offset() {
         const bool changed=extruder[1].offsetMM[axis]!=expected;
         turn(y,by);
         assert(extruder[1].offsetMM[axis]==expected && EEPROM::toolStores==calls+changed);
-        assert(uint32_t(HAL::eprGetInt32(pos))==Patch::real(field,expected).bits);
+        assert(uint32_t(FixtureEeprom::readDword(pos))==Patch::real(field,expected).bits);
         const auto travel=Printer::axisLengthMM_[axis]+std::fabs(expected);
         assert(Printer::maxSoftEndstopSteps_[axis]==int32_t(travel*Printer::stepsPerMm(axis)));
         unchangedExcept(saved,pos,pos+4);
@@ -779,7 +785,7 @@ void offset() {
         HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_DOWN);
         assert(z.manualMicrometers()==5*i && z.senseMicrometers()==205-5*i);
         assert(z.effectiveSteps()==int32_t(205*scale/1000.0f));
-        assert(HAL::eprGetInt32(offsetPos)==5*i && (HAL::writes==std::vector<unsigned>{offsetPos}));
+        assert(FixtureEeprom::readDword(offsetPos)==5*i && (HAL::writes==std::vector<unsigned>{offsetPos}));
         unchangedExcept(before,offsetPos,offsetPos+4);
         HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_UP);
         assert(z.manualMicrometers()==5*i && z.senseMicrometers()==200-5*i);
@@ -788,13 +794,13 @@ void offset() {
     // Simulated reboot/reload: only the manual part is durable.
     set(25,100); press(UI_ACTION_RF_HEAT_BED_DOWN); press(UI_ACTION_RF_HEAT_BED_UP);
     assert(z.manualMicrometers()==30 && z.senseMicrometers()==95);
-    z.clearSenseOffset(scale); z.setManualMicrometers(HAL::eprGetInt32(offsetPos),scale);
+    z.clearSenseOffset(scale); z.setManualMicrometers(FixtureEeprom::readDword(offsetPos),scale);
     assert(z.manualMicrometers()==30 && z.senseMicrometers()==0);
     // Insufficient dynamic offset: the remaining portion of UP reduces manual.
     set(20,2); auto initial=z.effectiveSteps();
     press(UI_ACTION_RF_HEAT_BED_DOWN); HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_UP);
     assert(z.manualMicrometers()==22 && z.senseMicrometers()==0 && z.effectiveSteps()==initial);
-    assert(HAL::eprGetInt32(offsetPos)==22 && (HAL::writes==std::vector<unsigned>{offsetPos}));
+    assert(FixtureEeprom::readDword(offsetPos)==22 && (HAL::writes==std::vector<unsigned>{offsetPos}));
     // Zero snapping and upper clamp are intentionally not an exact transfer.
     set(-2,20); press(UI_ACTION_RF_HEAT_BED_DOWN); assert(z.manualMicrometers()==0);
     press(UI_ACTION_RF_HEAT_BED_UP); assert(z.manualMicrometers()==0 && z.senseMicrometers()==15);
@@ -813,7 +819,7 @@ void offset() {
     press(UI_ACTION_RF_HEAT_BED_UP);
     assert(HAL::writes.empty() && HAL::eeprom==saved);
     assert(z.manualMicrometers()==50 && z.senseMicrometers()==25);
-    assert(HAL::eprGetInt16(sensePos)==700);
+    assert(FixtureEeprom::readWord(sensePos)==700);
 }
 void navigation() {
     // Real navigation path: wrap, hidden-entry skip, edit routing, page wrap.
@@ -830,11 +836,11 @@ void navigation() {
     Printer::activeModes=1; uid.nextPreviousAction(1); assert(uid.menuPos[1]==1);
     Printer::activeModes=0; uid.menuPos[1]=0;
     uid.activeAction=UI_ACTION_PREHEAT_A_BED;
-    const int old=HAL::eprGetInt16(preheatPos);
-    uid.nextPreviousAction(1); assert(uid.menuPos[1]==0 && HAL::eprGetInt16(preheatPos)==old-1);
+    const int old=FixtureEeprom::readWord(preheatPos);
+    uid.nextPreviousAction(1); assert(uid.menuPos[1]==0 && FixtureEeprom::readWord(preheatPos)==old-1);
     assert(uid.autoReturnTime_==5+120000u);
     Printer::uiError=true; uid.nextPreviousAction(1);
-    assert(!Printer::uiError && HAL::eprGetInt16(preheatPos)==old-1);
+    assert(!Printer::uiError && FixtureEeprom::readWord(preheatPos)==old-1);
     uid.activeAction=0; uid.menuLevel=0; uid.menuPos[0]=0;
     uid.nextPreviousAction(-1); assert(uid.menuPos[0]==panelPageCount-1);
     uid.nextPreviousAction(1); assert(uid.menuPos[0]==0);
