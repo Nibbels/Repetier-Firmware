@@ -235,11 +235,11 @@ void EEPROM::writeSettings() {
     // All report metadata is immutable and remains in near Flash.
     struct ReportField {uint16_t key;PGM_P label;uint8_t digits;};
     static const ReportField fields[] PROGMEM = {
-#define RF_ZONE_FIELD_END ,
-#define RF_ZONE_FIELD(type,start,label,digits,writable) {hostFieldKey(start,type),label,digits}
+#define EEPROM_HOST_FIELD_END ,
+#define EEPROM_HOST_FIELD(type,start,label,digits,writable) {hostFieldKey(start,type),label,digits}
 #include "EepromZoneHostFields.h"
-#undef RF_ZONE_FIELD
-#undef RF_ZONE_FIELD_END
+#undef EEPROM_HOST_FIELD
+#undef EEPROM_HOST_FIELD_END
     };
     Report report;
     for(const auto& field:fields) {

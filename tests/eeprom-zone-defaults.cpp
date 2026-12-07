@@ -722,7 +722,7 @@ int main(){
     uint8_t typeAt[4096]={};
     uint8_t accessAt[4096]={};
     unsigned fields=0;
-#define RF_ZONE_FIELD(type,start,label,digits,writable) do { \
+#define EEPROM_HOST_FIELD(type,start,label,digits,writable) do { \
         const uint16_t pos=(start);const uint8_t id=blockOf(pos); \
         const uint8_t width=(type)==0?1:(type)==1?2:4; \
         assert(id && id<=Last && pos>=address(id)+PayloadOffset); \
@@ -732,7 +732,7 @@ int main(){
         ++fields; \
     } while(false)
 #include "EepromZoneHostFields.h"
-#undef RF_ZONE_FIELD
+#undef EEPROM_HOST_FIELD
     for(int32_t pos=0;pos<4096;++pos)
         for(uint8_t wire=0;wire<5;++wire) {
             const auto expected=typeAt[pos]==wire+1
