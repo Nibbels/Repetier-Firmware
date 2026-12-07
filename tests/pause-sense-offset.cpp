@@ -1627,6 +1627,8 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
 }
 #endif
 
+#include "cu057-pause-witness.inc"
+
 void clippedReturn() {
     const long y = Printer::directCurrentSteps[Y_AXIS], z = Printer::directCurrentSteps[Z_AXIS];
     pollDuringMoves = false;
@@ -5171,6 +5173,8 @@ int main(int argc, char** argv) {
         clippedReturn();
     else if (!std::strcmp(argv[1], "jog"))
         overlappingJog();
+    else if (!std::strcmp(argv[1], "cu057-pause-target-lost"))
+        cu057PauseTargetLost();
     else if (!std::strcmp(argv[1], "cancel"))
         cancelAndCleanup();
     else if (!std::strcmp(argv[1], "queue"))
