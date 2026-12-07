@@ -74,7 +74,10 @@ static_assert(sizeof(int) == 2 && sizeof(long) == 4, "ATmega2560 ABI");
 #endif
 extern "C" {
     volatile float observedSpeed;
-    volatile uint8_t observedReports;
+    // The isolated image otherwise has no initialized data. Keep a real
+    // nonzero .data byte so avr-libc emits the startup copy symbols required
+    // by the unchanged firmware Image loader; probe() still clears it.
+    volatile uint8_t observedReports = 0xa5;
 }
 struct Com {
     static constexpr uint8_t tSpeedMultiply = 22;
@@ -180,7 +183,7 @@ def avr_probe(source, work, rows, cli):
     archive = work / "probe.zip"
     with zipfile.ZipFile(archive, "w") as z:
         z.writestr("RF1000/symbols.txt", subprocess.check_output(
-            [tool("avr-nm"), "-S", "-n", "-C", str(elf)]))
+            [tool("avr-nm"), "-a", "-S", "-n", "-C", str(elf)]))
         z.writestr("RF1000/disassembly.txt", subprocess.check_output(
             [tool("avr-objdump"), "-d", "-C", "-z", str(elf)]))
         z.write(ihex, "RF1000/build/Repetier.ino.hex")
@@ -190,6 +193,7 @@ def avr_probe(source, work, rows, cli):
     for case in rows:
         request, mode, initial = case
         cpu = CPU(img)
+        assert cpu.symget("observedReports") == 0xa5, "real linked .data initialization"
         # AVR GCC fixed-argument ABI: int32_t r22..25, uint8_t r20,
         # int16_t r18..19. A fresh CPU receives the exact same linked probe.
         cpu.r[22:26] = struct.pack("<i", request)
