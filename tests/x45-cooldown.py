@@ -32,13 +32,14 @@ parts = [
 #define DEVICE_TYPE_RF2000 13
 #define DEVICE_TYPE_RF2000v2 14
 #define MOTHERBOARD DEVICE_TYPE_RF2000
-#define CASE_FAN_PIN 58
+#define X45_PIN 58
+#define X45_IS_CASE_FAN 1
 #define PSTR(x) x
 using millis_t = uint32_t;
 enum { LOW, HIGH };
 bool pin = false;
-void SET_OUTPUT(int p) { assert(p == CASE_FAN_PIN); }
-void WRITE(int p, bool value) { assert(p == CASE_FAN_PIN); pin = value; }
+void SET_OUTPUT(int p) { assert(p == X45_PIN); }
+void WRITE(int p, bool value) { assert(p == X45_PIN); pin = value; }
 namespace HAL { millis_t now=0; millis_t timeInMilliseconds(){ return now; } }
 namespace ThermalEmergency {
     struct Fault { bool active() const { return false; } };

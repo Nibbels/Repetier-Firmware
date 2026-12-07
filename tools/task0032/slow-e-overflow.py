@@ -53,7 +53,9 @@ PINS = {
     # 2026-12-06 time cleanup widens only the 100/150 ms typed age
     # constants; comparisons still use unsigned 32-bit elapsed time and
     # exactly the same inclusive limits. No service grant is changed.
-    "HAL.cpp": "ea7714996404d87c26e77cb8934a384f2f083287",
+    # Canonical pin identity: same GPIO operations and thermal grants.
+    # The fresh linked analysis remains mandatory.
+    "HAL.cpp": "73dbced659ecaf2adad5a889ae3d05f64e6e9ef4",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
     # Retire numeric macros without changing timer or owner semantics;

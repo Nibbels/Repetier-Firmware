@@ -2,10 +2,10 @@
 #include <cstdint>
 
 using millis_t = uint32_t;
-enum { CASE_FAN_PIN = 58, CASE_FAN_OFF_DELAY = 60000, CASE_FAN_ON_TEMPERATURE = 50, NUM_EXTRUDER = 2 };
+enum { X45_PIN = 58, CASE_FAN_OFF_DELAY = 60000, CASE_FAN_ON_TEMPERATURE = 50, NUM_EXTRUDER = 2 };
 bool pinConfigured = false, fanOn = false;
-void SET_OUTPUT(int pin) { assert(pin == CASE_FAN_PIN); pinConfigured = true; }
-void WRITE(int pin, bool on) { assert(pin == CASE_FAN_PIN && pinConfigured); fanOn = on; }
+void SET_OUTPUT(int pin) { assert(pin == X45_PIN); pinConfigured = true; }
+void WRITE(int pin, bool on) { assert(pin == X45_PIN && pinConfigured); fanOn = on; }
 enum { HIGH = true, LOW = false };
 #define PSTR(text) text
 

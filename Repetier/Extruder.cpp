@@ -245,9 +245,9 @@ void Extruder::setTemperatureForExtruder(float temperatureInCelsius, uint8_t ext
     Com::printF(Com::tTargetExtr, extr, 0);
     Com::printFLN(Com::tColon, temperatureInCelsius, 0);
 
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
     CaseFan::updateFromHotendTargets();
-#endif // (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
+#endif // RF2000 family with X45 case fan
 
 } // setTemperatureForExtruder
 

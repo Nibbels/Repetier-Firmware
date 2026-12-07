@@ -19,7 +19,7 @@
 #include "Extruder.h"
 #include "CaseFan.h"
 
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
 namespace CaseFan {
 
 namespace {
@@ -30,23 +30,23 @@ bool automaticOnInhibited = false;
 
 void requestOn() {
     offPending = false;
-    WRITE(CASE_FAN_PIN, HIGH);
+    WRITE(X45_PIN, HIGH);
 }
 }
 
 void initialize() {
-    SET_OUTPUT(CASE_FAN_PIN);
-    WRITE(CASE_FAN_PIN, LOW);
+    SET_OUTPUT(X45_PIN);
+    WRITE(X45_PIN, LOW);
 }
 
 // M3300 P3 changes only this output. Pending automatic transitions keep their deadline.
 void overrideOutput(bool on) {
-    WRITE(CASE_FAN_PIN, on || ThermalEmergency::faultLedger().active());
+    WRITE(X45_PIN, on || ThermalEmergency::faultLedger().active());
 }
 
 void cutForReset() {
     // The terminal reset owner has stopped the PWM and motion timers.
-    WRITE(CASE_FAN_PIN, LOW);
+    WRITE(X45_PIN, LOW);
 }
 
 void turnOn() {

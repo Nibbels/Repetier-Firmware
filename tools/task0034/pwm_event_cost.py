@@ -31,6 +31,11 @@ def phase_and_rearm(z, prefix, hal, graph, root, ins, cost, markers):
         "1383299696374d42bf2998a26455e850e64e2c9ef5881cc4d706d0b76f5f7dc3",
         "955c805eaed0b97e3b80fa554e89ddcfa2cc5355f8e6898300911721c22ce08e",
         "3b550669233403ca9fe0e4ffefb9664dc86a3dd2e175da6e1d9bb06dbf263413",
+        # #159: only four fixed heater/part-fan connector names change.
+        # All four exact #2071 vector source spans independently normalize
+        # byte-identically to the previous reviewed vector. Check the actual
+        # linked dominance, counter and OCR0B chronology below as before.
+        "9b5c54692d0e3a752adf8e846cef384b221d20539f661a19d07ddf7cd10c42b7",
     }, (prefix, digest)
     # Both cooler branches moved out of the vector. They receive only the
     # cooler phase, never the heater counter whose correlation is proved here.

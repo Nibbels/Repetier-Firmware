@@ -63,7 +63,7 @@ namespace HAL {
     #include "part-fan.inc"
     bool fanPinHigh = false;
     void partFanTick() {
-        #define WRITE(pin, value) do { assert(pin == FAN_PIN); fanPinHigh = (value); } while (0)
+        #define WRITE(pin, value) do { assert(pin == X24_PIN); fanPinHigh = (value); } while (0)
         #include "part-fan-tick.inc"
         #undef WRITE
     }
