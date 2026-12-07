@@ -194,3 +194,29 @@ All 8 paired runs, 21,008 compared windows, have identical counts and both in th
 The conditional actual E-owner comparison above motivates an additional private replay mode 4. The overlay modifies a scratch MotionPlanner.cpp, retains the existing numeric checks and forces the prepared gain to zero only on queued moves while M3912 is active. Each published prime slot is independently checked to have zero gain. The configured T1 advanceL remains 100 and physical writer remains enabled throughout, including first model G1. The entry wait in the scratch StartLine uses the existing AllOutputs contract before entering prime; exit retains existing QueueAndZ because no output-mode restoration is needed. No new runtime mode switch, persistent field, or production mutation. The fixture's original prehistory already drains: do not claim new old-debt/terminal-path proof from that prehistory.
 
 Reuse the canonical start-line-motion fixture for complete, Play and full pause/held-resume/Play mode-4 cases; retain all older A100/A0 cases. Independent prime XY/E/debt/fractional carry/first model G1 assertions remain, the new complete/Play additionally require zero lead changes/reverse edges; pause intentionally retracts, so do not forbid direct reverse edges there. Compare actual zero-gain ideal trace through the same gauge consumer at 125 initial activation delays; report same first/any groups and distinct offsets. Do not select this mode until its actual replay is qualified and entry debt, admission rechecks, interruptions and fault/terminal behavior have appropriate witnesses. The candidate is prepared, not executed or shipped. Existing gain/debt behavior outside prime unchanged by construction in the overlay; exact linked proof still separate. This may eliminate the need for any temporary global Advance setting or restoration transaction.
+
+
+## Bounded Andruck allowance versus outlet resistance (synthetic feasibility)
+
+Reuse the previously pinned [operator envelope input](research/adaptive-sense-offset-envelope.json), Git blob 1bafc08ed817b90a2dd979f43638ad09f1c07ec6, its invented Flex/PLA/PETG-like coefficients, manual gap 70um, pitch .4mm, area .04mm2, thin-gap exponent 2 and ideal obround closure formula. [New diagnostic](research/adaptive-sense-offset-andruck.mjs) and [complete column-labelled data](research/adaptive-sense-offset-andruck.json). Pure JS function evaluated twice with identical results, independent Flex infeasibility, hidden slip and equal-reference/different-outlet controls pass. This is **static feasibility**, not measured material laws, a dynamic controller result, protection timing or a settings recommendation.
+
+Reference F_ref(q)=Ffree*q+K*q^.7*(.1/.35)^2 at illustrative prime gap .35mm; print force F(h)=Ffree*q_actual+clog+K*q_actual^.7*outlet*(.1/h)^2. Same q can have a different outlet scale independent of prime. Compare absolute P, min(P,F_ref+500), min(P,1.5*F_ref) and min(P,F_ref*(1+500/F_ref(1))) (matched at nominal q=1 to additive). If F_ref>=P, no reference at this rate; use P fallback for every candidate. A reference below P is only analytically eligible, not proof of safe dynamic acquisition. For q=.5/1/1.5/2, area multiplier 1/1.25, outlet .5/1/2, actual delivery 1/.6, added clog 0/500 digits, each model/policy solves ideal minimum nonnegative lift from manual gap. No finite solution when free+clog>=limit; otherwise compare required gap to ideal closure maximum. No approach allowed, no arbitrary 100um target. Model values deliberately not selected machine defaults. 1152 rows (288 distinct plant combinations x four policies).
+
+Full-delivery, unclogged subset (24 equally weighted synthetic cases per material/policy):
+
+| Model | Limit | Compatible | Closure conflict | No finite lift | No-reference fallback |
+|---|---|---:|---:|---:|---:|
+| Flex | absolute | 12/24 | 0 | 12 | 12 |
+| Flex | add500 | 12/24 | 0 | 12 | 12 |
+| Flex | relative150 | 12/24 | 0 | 12 | 12 |
+| Flex | relativeMatched | 12/24 | 0 | 12 | 12 |
+| PLA | absolute | 14/24 | 4 | 6 | 6 |
+| PLA | add500 | 13/24 | 5 | 6 | 6 |
+| PLA | relative150 | 12/24 | 6 | 6 | 6 |
+| PLA | relativeMatched | 12/24 | 6 | 6 | 6 |
+| PETG | absolute | 12/24 | 0 | 12 | 12 |
+| PETG | add500 | 9/24 | 3 | 12 | 12 |
+| PETG | relative150 | 12/24 | 0 | 12 | 12 |
+| PETG | relativeMatched | 8/24 | 4 | 12 | 12 |
+
+The independently checked paired PETG-like q=1 cases with the same prime reference and additive allowance but outlet scale .5 vs 2 require different opening; the same Andruck allowance is not a universal geometric setpoint. Flex-like q=1.5: reference alone already exceeds the synthetic absolute ceiling; no reference and no finite clearance solution under that force limit. Flex-like hidden delivery .6 may report low force yet lack bead closure already at manual gap. Preserve absolute ceiling, no-reference fallback and no permission to approach. Neither policy can be declared preferable simply from the counts: tighter allowance trades force reduction against closure, and the unknown actual material/outlet coefficient is central. Next compare time-domain overload responses only after choosing the simplest supported rate witness. No production modification or selected pressure/relative setting.
