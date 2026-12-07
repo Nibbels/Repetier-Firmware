@@ -57,7 +57,9 @@ PINS = {
     # exactly the same inclusive limits. No service grant is changed.
     # Canonical pin identity: same GPIO operations and thermal grants.
     # The fresh linked analysis remains mandatory.
-    "HAL.cpp": "925143c304f6fdae5b2f20a70bed79878818026b",
+    # CU-025 removes only the unused RAM-gap diagnostic and its local weak
+    # declarations; no clock, IRQ, timer or service grant changes.
+    "HAL.cpp": "567920473290235fcf4aea2cbc92f12cb91b47a8",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
     # Q18 removal changes no queued field semantics or ISR owner.
@@ -67,7 +69,9 @@ PINS = {
     # HAL legacy retirement removes unused declarations/macros and replaces
     # the four flag8_t fields with the identical uint8_t type. No motion,
     # IRQ or timer semantics change; recompute all exact linked costs.
-    "HAL.h": "643efdbed35efa094a39059cc0f573788fce59f2",
+    # CU-025 removes only the uncalled micros/flush/free-RAM wrappers.
+    # Both Q18 and CU-025 source changes retained; recompute linked costs.
+    "HAL.h": "5de69d72b0d848d82bd9afbe83b35661ca71f642",
     "RMathBounds.h": "5442331a651267ba8019ea8b8bdcc96f5b2f6885",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",

@@ -32,7 +32,8 @@ harness = r'''
 #define DEVICE_TYPE_RF2000 2
 #define DEVICE_TYPE_RF2000v2 3
 using PGM_P = const char*;
-uint8_t pgm_read_byte(const char* p) { return uint8_t(*p); }
+unsigned flashReads=0;
+uint8_t pgm_read_byte(const char* p) { ++flashReads; return uint8_t(*p); }
 namespace Printer {
 bool error = false;
 bool isUIErrorMessage() { return error; }
@@ -47,15 +48,15 @@ struct UIDisplay {
     uint8_t right = 0x5a;
     uint8_t col = 0;
     char printCols[UI_COLS+1] = {};
-    const void* messageLine1 = nullptr;
-    const void* messageLine2 = nullptr;
-    const void* messageLine3 = nullptr;
-    const void* messageLine4 = nullptr;
+    const char* messageLine1 = nullptr;
+    const char* messageLine2 = nullptr;
+    const char* messageLine3 = nullptr;
+    const char* messageLine4 = nullptr;
     char confirmation_ = 0;
     void parse(const char*, bool = true);
     void renderField(char, char, bool);
     void setStatusP(PGM_P, bool = false);
-    void setStatus(char*, bool = false);
+    void setStatus(const char*, bool = false);
     void checkGuards() const {
         assert(left == 0xa5 && right == 0x5a);
     }
@@ -95,18 +96,20 @@ int main() {
         for (bool flash : {false,true}) {
             Printer::error = false;
             std::memset(ui.statusMsg, 0x7e, sizeof(ui.statusMsg));
+            const unsigned readsBefore=flashReads;
             if (flash) ui.setStatusP(input.c_str());
-            else ui.setStatus(&input[0]);
+            else ui.setStatus(input.c_str());
+            assert(flash ? flashReads>readsBefore : flashReads==readsBefore);
             assert(std::string(ui.statusMsg) == clipped);
             assert(ui.rendered() == clipped);
             // An error freezes ordinary updates, regardless of source type.
             ui.setStatusP("FAULT", true);
             assert(Printer::error);
             ui.setStatusP(input.c_str());
-            ui.setStatus(&input[0]);
+            ui.setStatus(input.c_str());
             assert(ui.rendered() == "FAULT");
             // Another explicit error may replace it.
-            ui.setStatus(&input[0], true);
+            ui.setStatus(input.c_str(), true);
             assert(ui.rendered() == clipped);
             ui.checkGuards();
             ++cases;
@@ -123,6 +126,11 @@ int main() {
         check(std::string(prefix,'X') + "%o");
     }
     check("%%%foo%osbar%%%baz");
+    // Every nonzero normal CGRAM slot is a literal status byte, including
+    // when it is the first byte or falls at the display clipping boundary.
+    const std::string glyphs("\001\002\003\004\005\006\007");
+    for (unsigned prefix = 0; prefix <= UI_COLS + 2; ++prefix)
+        check(std::string(prefix, 'X') + glyphs + "Y");
     // Flash templates retain percent escaping and printable incomplete tails.
     for (unsigned prefix = 0; prefix <= UI_COLS + 2; ++prefix) {
         for (const char* ending : {"%%%", "%", "%o"}) {
@@ -155,11 +163,24 @@ int main() {
     ui.col = 0;
     ui.parse("%m1");
     assert(std::string(ui.printCols) == "%m1 %os %%%");
-    ui.messageLine1 = nullptr;
-    ui.col = 0;
-    ui.parse("x%m1y");
-    assert(std::string(ui.printCols) == "xy");
-    ui.checkGuards();
+    // Null skips expansion; an empty *flash* line is a real replacement
+    // and resets column indentation. Exercise both for every row.
+    const char* UIDisplay::* lines[]={
+        &UIDisplay::messageLine1,&UIDisplay::messageLine2,
+        &UIDisplay::messageLine3,&UIDisplay::messageLine4
+    };
+    const char* fields[]={"x%m1y","x%m2y","x%m3y","x%m4y"};
+    for (unsigned i=0;i<4;++i) {
+        ui.*lines[i]=nullptr;
+        ui.col=0;ui.parse(fields[i]);
+        assert(std::string(ui.printCols)=="xy");ui.checkGuards();++cases;
+        ui.*lines[i]="";
+        ui.col=0;ui.parse(fields[i]);
+        assert(std::string(ui.printCols)=="y");ui.checkGuards();++cases;
+        ui.*lines[i]="Z";
+        ui.col=0;ui.parse(fields[i]);
+        assert(std::string(ui.printCols)=="Zy");ui.checkGuards();++cases;
+    }
     std::cout << "UI status: " << UI_COLS << " cols, " << cases
               << " storage/render/error cases PASS\n";
 }

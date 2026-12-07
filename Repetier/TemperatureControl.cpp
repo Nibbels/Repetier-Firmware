@@ -715,7 +715,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     stopAllHeaters();
     Printer::idleStatus.cancel();
     UI_STATUS_UPD(UI_TEXT_PID);
-    Com::printInfoFLN(Com::tPIDAutotuneStart);
+    Com::printInfoFLN(PSTR("PID autotune started"));
     Com::printFLN(PSTR("Profile J: "), method);
     autotuneAbortRequested = false;
     autotuneTemperatureLimit = cutoff;
@@ -792,20 +792,20 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
             finishAutotune(*this);
             if(ThermalEmergency::faultLedger().active())return;
             Com::printErrorFLN(PSTR("PID autotune aborted: sensor, settings, fault or cancellation"));
-            showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+            showError(ui_text_autodetect_pid, ui_text_temperature_wrong);
             break;
         }
         if (measured > cutoff) {
             finishAutotune(*this);
-            Com::printErrorFLN(Com::tAPIDFailedHigh);
-            showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+            Com::printErrorFLN(PSTR("PID autotune failed: temperature too high"));
+            showError(ui_text_autodetect_pid, ui_text_temperature_wrong);
             break;
         }
         if (now - started > (bed ? 3600000UL : 1200000UL)
             || now - phaseStart > (bed ? 600000UL : 180000UL)) {
             finishAutotune(*this);
-            Com::printErrorFLN(Com::tAPIDFailedTimeout);
-            showError((void*)ui_text_autodetect_pid, (void*)ui_text_timeout);
+            Com::printErrorFLN(PSTR("PID autotune failed: timeout"));
+            showError(ui_text_autodetect_pid, ui_text_timeout);
             break;
         }
         // An excessively late sample invalidates timing/identification, even
@@ -898,11 +898,11 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
                         Com::printErrorFLN(PSTR("PID autotune: invalid gains"));
                         break;
                     }
-                    Com::printF(Com::tAPIDKu, ku);
-                    Com::printFLN(Com::tAPIDTu, tu);
-                    Com::printFLN(Com::tAPIDKp, kp);
-                    Com::printFLN(Com::tAPIDKi, ki);
-                    Com::printFLN(Com::tAPIDKd, kd);
+                    Com::printF(PSTR(" Ku: "), ku);
+                    Com::printFLN(PSTR(" Tu: "), tu);
+                    Com::printFLN(PSTR(" Kp: "), kp);
+                    Com::printFLN(PSTR(" Ki: "), ki);
+                    Com::printFLN(PSTR(" Kd: "), kd);
                     if (storeValues) {
                         pidPGain = kp;
                         pidIGain = ki;
@@ -929,7 +929,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
                         Com::printInfoFLN(PSTR("PID autotune finished; saved"));
                         UI_STATUS_UPD("PID saved");
                     } else {
-                        Com::printInfoFLN(Com::tAPIDFinished);
+                        Com::printInfoFLN(PSTR("PID autotune finished; values not saved"));
                         UI_STATUS_UPD(UI_TEXT_AUTODETECT_PID_DONE);
                     }
                     Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 30000);

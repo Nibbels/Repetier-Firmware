@@ -336,7 +336,7 @@ void ZOffsetScan::commitMeshCorrection() {
     Printer::enableCMPnow();
     ZScrewAdjustment::calculate();
 
-    showMyPage((void*)ui_text_heat_bed_zoffset_search_status, (void*)ui_text_heat_bed_zoffset_fix_z1, (void*)ui_text_heat_bed_zoffset_fix_z2, (void*)ui_text_statusmsg);
+    showMyPage(ui_text_heat_bed_zoffset_search_status, ui_text_heat_bed_zoffset_fix_z1, ui_text_heat_bed_zoffset_fix_z2, ui_text_statusmsg);
     uid.scheduleMessageReturn(HAL::timeInMilliseconds() + 30000);
     Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 30000);
 

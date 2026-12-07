@@ -140,10 +140,15 @@ variants=[
 ]
 with tempfile.TemporaryDirectory() as d:
     (Path(d)/"lcd-reset.inc").write_text(reset_source(source))
+    start=source.index("void UIDisplay::serviceDisplay()")
+    end=source.index("__attribute__((noinline)) void UIDisplay::renderEmergencyRow",start)
+    (Path(d)/"lcd-display.inc").write_text(source[start:end])
     reset=Path(d)/"lcd-reset"
-    subprocess.run([os.environ.get("CXX","c++"),"-std=c++11","-O2","-Wall","-Wextra","-Werror",
-                    "-I",d,str(fw.parent/"tests/lcd-runtime-service.cpp"),"-o",str(reset)],check=True)
-    subprocess.run([str(reset)],check=True,timeout=10)
+    for width in (16,20):
+        subprocess.run([os.environ.get("CXX","c++"),"-std=c++11","-O2","-Wall","-Wextra","-Werror",
+                        f"-DUI_COLS={width}","-I",d,str(fw.parent/"tests/lcd-runtime-service.cpp"),"-o",str(reset)],check=True)
+        subprocess.run([str(reset)],check=True,timeout=10)
+        print(f"LCD {width}x4: terminal boot abort, seven independent bitmaps, no DDRAM before restoration PASS")
     print("LCD reset timing, per-visit bound, rollover, glyph order and restart polling PASS")
     p=Path(d)/"lcd.cpp";exe=Path(d)/"lcd"
     p.write_text(stub+transport+checks)

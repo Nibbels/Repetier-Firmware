@@ -28,8 +28,8 @@ static unsigned messages;
 static const char* head;
 static const char* line1;
 static const char* line2;
-void showError(const void* a,const void* b=nullptr,const void* c=nullptr){
-    ++messages;head=(const char*)a;line1=(const char*)b;line2=(const char*)c;
+void showError(const char* a,const char* b=nullptr,const char* c=nullptr){
+    ++messages;head=a;line1=b;line2=c;
 }
 """+render+r"""
 enum {UI_ACTION_HOME_ALL=23,UI_ACTION_HOME_X=97,UI_ACTION_HOME_Y=54,UI_ACTION_HOME_Z=18};

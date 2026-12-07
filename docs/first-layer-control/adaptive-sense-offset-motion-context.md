@@ -216,3 +216,23 @@ Extend the same task-private motion-context generator, preserving its original f
 Report whole same-stage ideal Timer1-aligned 125..200ms windows, number after an illustrative 250ms of uninterrupted motion, both base and signed rate band (675..825 low/anchor, 1350..1650 high um/s), longest contiguous run, conservative q span and completed/armed rate and period range. These are comparison probes, not selected firmware thresholds. All scoped observations must still equal independent base and signed pin counts and q extrema bounds. The unchanged-F two-line trace is a negative comparator for the low bands. Report zero yield rather than assume any positive batch count. The schedule and classifier are existing research helpers, not new production behavior.
 
 Prepared with unique anchors verified against exact source blobs at c8a99e8e9db26ff75dff3a74b577e9fcb7a22e27; the complete shared host fixture is not locally available, so **not yet compiled or executed**. Next qualify together with the existing branch gates, then connect actual StrainGauge service events to the same motion chronology. No ADC weighting, force/thermal settling, pressure reference seal, AVR ISR timing, hardware authorization, production edits, history reduction or retry policy inferred from these windows.
+
+
+## Qualified two-line stage yield: #2568/#1004/#1524
+
+Research HEAD [335dba28](https://github.com/Nibbels/Repetier-Firmware/commit/335dba285e6fa88ce150fd0408d1e21b19fb2333), base `b785e27575cc0b5acb7b8b2cbb310232b40456bb`, exact tested merge `6792ee92f22a0a0fe47e704a3cbdaf1373bc112a`. [Canonical #2568](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47921590019), [native #1004](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47921590032), [supplemental #1524](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47921589888) completed success. Canonical [artifact 16107407313](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47921590019/artifacts/16107407313) independently downloaded SHA256 `c8e965c40f2e62a8fc037a1e727b0affaf3551ae440fd5581b8886eb18d9239d`; native [artifact 16107975869](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47921590032/artifacts/16107975869) SHA256 `e27838c52c7b83ecc54ba16b28cff2561ff6b0e11ad70b945e7fd9364b127cad`. Both summary.json identify that tested SHA and empty failures. Native build-comparison.json SHA256 `d4f0f663ff4c8f33dc515c140c41fe88572741975b36954cae4054ffd2d560bf` binds canonical archive digest and tested merge; all four image differences resolved, six negative checks, not literal native/Arduino equality. Exact canonical host/task0043-motion-context.txt 101769 bytes SHA256 `f09717f9439e45fb33bbf42f043034b15ade79a2acf172ed71d55807121c06ed`. Permanent original/selected-member retention is the separately assigned archive/ci-evidence worker's obligation; do not duplicate large artifacts on this branch or treat a run URL alone as permanent preservation.
+
+| Scenario | Stage | Whole | Settled | Both rate bands | Longest contiguous | Max per-window q span (steps) | Ideal period (clocks) |
+|---|---|---:|---:|---:|---:|---:|---|
+| Unchanged feed | Low | 7 | 5 | 0 | 0 | — | — |
+| Unchanged feed | High | 13 | 11 | 9 | 6 | 10 | 6676..6677 |
+| Unchanged feed | Anchor | 6 | 4 | 0 | 0 | — | — |
+| Staged complete | Low | 14 | 12 | 4 | 4 | 6 | 13356..13362 |
+| Staged complete | High | 13 | 11 | 9 | 5 | 10 | 6676..6677 |
+| Staged complete | Anchor | 13 | 11 | 8 | 8 | 6 | 13356..13362 |
+| Staged Play | Low | 14 | 12 | 4 | 4 | 6 | 13356..13362 |
+| Staged Play | High / Anchor | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | — | — |
+| Staged pause + Play | Low | 4 | 2 | 0 | 0 | — | — |
+| Staged pause + Play | High / Anchor | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | — | — |
+
+Actual stage plan 51/99/51 segments, cold geometry endpoints (19360,5040)..(10838,4638); fixed T1 origin and all original independent motion/debt/first-G1/skip/pause checks passed. Low/anchor completed and armed rates 1197..1198, high 2396..2397. Illustrative elapsed 250ms and E bands 675..825 / 1350..1650 um/s, ideal Timer1 boundaries, not measured AVR service or physical force. The maximum q spans describe individual windows, not the extrema over a complete four-window group. In the complete trace a four-window group exists at each stage, but low has just one eligible contiguous group, so phase alignment matters. The unchanged-feed comparator has no low/anchor group, and neither interruption has the three required stages. No reference can be sealed solely from this evidence. Next execute the ADC trace bridge on synchronized Main; quantify actual conversion-window group yield and then phase sensitivity without selecting thresholds, resetting absolute deadlines, or assuming physical stationarity.

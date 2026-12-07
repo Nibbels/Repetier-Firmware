@@ -101,10 +101,10 @@ List of placeholder:
 %%% : The % char
 %x0 : X position
 %x1 : Y position
-%x2 : Z position
+%x2 : Nominal Z position
 %x3 : X offset position
 %x4 : Y offset position
-%x5 : Z offset position
+%x5 : Z motor deviation (motor minus nominal)
 %hx : X homed = *
 %hy : Y homed = *
 %hz : Z homed = *
@@ -172,7 +172,6 @@ List of placeholder:
 %ol : FET1 output on/off
 %on : FET2 output on/off
 %z0 : Z Offset
-%zm : Z Scale
 %zs : Z-Schraube korrektur mm
 %zS : Z-Schraube korrektur Umdrehungen
 %zF : Z-Schraube falsch
@@ -194,12 +193,9 @@ List of placeholder:
 
 %wx : current wobblefix offset in x [um] (Bauchtanz)
 %wy : current wobblefix offset in y [um] (Bauchtanz)
-%wz : current wobblefix offset in z [um] (Hub)
 %wa : current wobblefix amplitude for X
 %wb : current wobblefix amplitude for Y(x_0)
 %wc : current wobblefix amplitude for Y(x_245)
-%wd : current wobblefix amplitude for Z-lift
-%wp : current wobblefix phase for Z-lift (Hub)
 %wP : current wobblefix phase for YX-wobble (Bauchtanz)
 
 %MX : Motorcurrent X
@@ -328,7 +324,6 @@ UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_home_z,UI_TEXT_HOME_Z,UI_ACTION_HOME_Z, 0, 
 
 #define UI_MENU_POSITIONS {UI_HOME_COND &ui_menu_go_maintenance}
 UI_MENU(ui_menu_positions, UI_MENU_POSITIONS)
-UI_MENU_ACTIONCOMMAND(ui_menu_z_mode,UI_TEXT_Z_MODE,UI_ACTION_ZMODE)
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_heat_bed_scan,UI_TEXT_DO_HEAT_BED_SCAN,UI_ACTION_RF_SCAN_HEAT_BED,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_mhier_z_scan,UI_TEXT_DO_MHIER_BED_SCAN,UI_ACTION_RF_DO_MHIER_BED_SCAN,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
@@ -343,7 +338,7 @@ UI_MENU_CHANGEACTION_FILTER(ui_menu_set_z_scan_start_lift,UI_TEXT_SCAN_START_HEI
 /** \brief Z calibration menu */
 
 #define UI_MENU_Z {&ui_menu_heat_bed_scan, &ui_menu_mhier_z_scan, &ui_menu_zoffset_z, \
-    &ui_menu_z_mode, &ui_menu_set_z_mesh_heat_bed, &ui_menu_set_z_scan_start_lift}
+    &ui_menu_set_z_mesh_heat_bed, &ui_menu_set_z_scan_start_lift}
 UI_MENU(ui_menu_z,UI_MENU_Z)
 /** \brief Extruder menu */
 UI_MENU_CHANGEACTION(ui_menu_quick_flowmultiply,UI_TEXT_FLOW_MULTIPLY,UI_ACTION_FLOWRATE_MULTIPLY)
@@ -404,14 +399,14 @@ UI_MENU_ACTIONCOMMAND(ui_menu_toggle_230V_output, UI_TEXT_230V_OUTPUT, UI_ACTION
 UI_MENU_ACTIONCOMMAND(ui_menu_light_mode, UI_TEXT_LIGHTS_ONOFF, UI_ACTION_LIGHTS_ONOFF)
 #define OUTPUT_X19_ENTRY , &ui_menu_light_mode
 
-#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+#if FET1_IS_ACCESSORY
 UI_MENU_ACTIONCOMMAND(ui_menu_toggle_FET1_output, UI_TEXT_FET1_OUTPUT, UI_ACTION_FET1_OUTPUT)
 #define OUTPUT_FET1_ENTRY , &ui_menu_toggle_FET1_output
 #else
 #define OUTPUT_FET1_ENTRY
 #endif // FET1 accessory output
 
-#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+#if FET2_IS_ACCESSORY
 UI_MENU_ACTIONCOMMAND(ui_menu_toggle_FET2_output, UI_TEXT_FET2_OUTPUT, UI_ACTION_FET2_OUTPUT)
 #define OUTPUT_FET2_ENTRY , &ui_menu_toggle_FET2_output
 #else

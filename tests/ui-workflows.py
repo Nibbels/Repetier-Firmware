@@ -33,7 +33,7 @@ def main():
     defs = "\n".join(read(n) for n in
         ("Configuration.h", "HAL.h", "Ui.h", "UiLang.h"))
     macros = "\n".join(re.findall(
-        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|MAX_ROOM_TEMPERATURE|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU))\s+[^\n]+",
+        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|MAX_ROOM_TEMPERATURE|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU))\s+[^\n]+",
         defs, re.M))
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
@@ -163,6 +163,10 @@ def main():
                         "-DEXT0_EXTRUDER_COOLER_PIN=" + ("32" if x44 else "-1"),
                         "-DEXT1_EXTRUDER_COOLER_PIN=-1",
                         "-DHOTEND_COOLER_USES_PIN(pin)=(EXT0_EXTRUDER_COOLER_PIN==(pin)||(NUM_EXTRUDER>1&&EXT1_EXTRUDER_COOLER_PIN==(pin)))"]
+            # Use the actual role expressions rather than an undefined macro or a second catalogue.
+            for role in ("FET1_IS_ACCESSORY", "FET2_IS_ACCESSORY"):
+                expression = re.search(r"^#define " + role + r" (.*)$", read("Pins.h"), re.M).group(1)
+                features.append(f"-D{role}={expression}")
             if board != "RF1000":
                 features.append("-DX43_R_PIN=6")
             exe = build / "test"
@@ -454,8 +458,8 @@ public:
     millis_t lastSwitch=0,autoReturnTime_=0;
     char confirmation_=0;
     uint8_t bedCutoffCandidate_=0;
-    const void* messageLine1=nullptr; const void* messageLine2=nullptr;
-    const void* messageLine3=nullptr; const void* messageLine4=nullptr;
+    const char* messageLine1=nullptr; const char* messageLine2=nullptr;
+    const char* messageLine3=nullptr; const char* messageLine4=nullptr;
     const UIMenu* menu[6]={};
     char printCols[UI_COLS+1]={};
     uint8_t rowGuard=0xa5;
@@ -507,7 +511,7 @@ public:
     void showConfirmation();
     void invalidatePage();
     bool rowNeedsFormatting_=false;
-    void showMessage(const void*,const void*,const void*,const void*);
+    void showMessage(const char*,const char*,const char*,const char*);
     void serviceLcdReset(){assert(false);}
     void serviceDisplay();
     void renderNormalRow(uint8_t);
