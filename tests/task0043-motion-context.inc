@@ -3,6 +3,25 @@
 // motors, T1, 280 E steps/mm, zero ECMP and no simulated DMS/thermal plant.
 uint32_t task0043LeadChanges = 0;
 int64_t task0043AddedSteps = 0, task0043DiscardedSteps = 0;
+uint32_t task0043BaseForward = 0, task0043BaseReverse = 0;
+uint32_t task0043OwnerRevocations = 0;
+SenseOffsetResearch::DemandObservation task0043Demand;
+
+namespace {
+// Test-only exact oracle. The candidate itself never samples the E compare.
+struct DemandAudit {
+    bool active = false, uninterrupted = true;
+    uint32_t baseForward = 0, baseReverse = 0, revocations = 0, slots = 0;
+    int32_t minimumQ = 0, maximumQ = 0;
+} demandAudit;
+}
+
+void task0043ObserveQ(int16_t pending, int16_t lead) {
+    if (!demandAudit.active) return;
+    const int32_t q = int32_t(pending) - lead;
+    demandAudit.minimumQ = std::min(demandAudit.minimumQ,q);
+    demandAudit.maximumQ = std::max(demandAudit.maximumQ,q);
+}
 
 namespace {
 constexpr uint64_t minimumWindowTicks = F_CPU / 8; // illustrative 125ms
@@ -89,8 +108,71 @@ struct ContextTotals {
     unsigned netWithoutMotion = 0, netAfterInterruption = 0, maxReverse = 0;
     uint64_t observedForward = 0, observedReverse = 0;
     unsigned intervalCount = 0, noPrimaryPulse = 0, changingLead = 0;
+    unsigned demandChecked = 0, demandRejected = 0, demandNet = 0;
+    unsigned demandNetMaxSpan = 0;
 } totals;
 ContextWindow window;
+
+bool fixedToolContext() {
+    return Extruder::current == extruder+1 && extruder[1].id == 1
+        && Printer::extrusionOutput.advanceEnabled();
+}
+
+void beginDemandWindow(const ContextBefore& before) {
+    if (!before.active || !nextTimer1 || demandAudit.active) return;
+    auto& output = Printer::extrusionOutput;
+    demandAudit = DemandAudit{};
+    demandAudit.active = true;
+    demandAudit.uninterrupted = fixedToolContext();
+    demandAudit.baseForward = task0043BaseForward;
+    demandAudit.baseReverse = task0043BaseReverse;
+    demandAudit.revocations = task0043OwnerRevocations;
+    demandAudit.minimumQ = demandAudit.maximumQ =
+        int32_t(output.pendingSteps()) - output.leadSteps_;
+    // Test the independent scoped begin/finish contract; a numerical
+    // begin failure is not silently removed from expected eligible cases.
+    task0043Demand.begin(output.pendingSteps(),output.leadSteps_);
+}
+
+void closeDemandWindow() {
+    assert(demandAudit.active);
+    auto& output = Printer::extrusionOutput;
+    const uint32_t f = task0043BaseForward - demandAudit.baseForward;
+    const uint32_t r = task0043BaseReverse - demandAudit.baseReverse;
+    // The test observes each real ideal Timer1 dispatch. For a qualified
+    // window these are individual queued slots, at most two base/ECMP
+    // additions per slot. This is NOT a linked AVR timing bound.
+    const bool bounded = demandAudit.slots <= 8192;
+    const uint16_t bound = bounded ? uint16_t(2U*demandAudit.slots) : uint16_t(16385);
+    const bool scoped = window.continuous && window.cleanSession
+        && window.ticks <= maximumWindowTicks && bounded && !r
+        && demandAudit.uninterrupted && fixedToolContext()
+        && demandAudit.revocations == task0043OwnerRevocations;
+    SenseOffsetResearch::DemandInterval evidence{};
+    const bool accepted = task0043Demand.finish(output.pendingSteps(),output.leadSteps_,
+                                                  bound,scoped,evidence);
+    assert(accepted == scoped);
+    if (accepted) {
+        ++totals.demandChecked;
+        assert(f <= bound && evidence.baseSteps == f);
+        assert(evidence.signedPulses == int64_t(window.forward)-window.reverse);
+        assert(evidence.maximumQ == demandAudit.maximumQ
+            && evidence.minimumQ <= demandAudit.minimumQ
+            && demandAudit.minimumQ-evidence.minimumQ <= 1);
+        if (window.netMotion()) {
+            ++totals.demandNet;
+            const unsigned span = unsigned(int32_t(evidence.maximumQ)-evidence.minimumQ);
+            totals.demandNetMaxSpan = std::max(totals.demandNetMaxSpan,span);
+            std::printf("Task0043 actual demand window: index=%u ticks=%llu base=%u f=%u r=%u "
+                        "qMin=%d qMax=%d oracleMin=%ld oracleMax=%ld PASS\n",
+                        totals.windows,static_cast<unsigned long long>(window.ticks),
+                        unsigned(evidence.baseSteps),unsigned(window.forward),unsigned(window.reverse),
+                        int(evidence.minimumQ),int(evidence.maximumQ),
+                        long(demandAudit.minimumQ),long(demandAudit.maximumQ));
+        }
+    } else ++totals.demandRejected;
+    demandAudit.active = false;
+}
 
 bool sessionClean() {
     // Fixture-only oracle of accepted pause/park/resume and Skip.
@@ -143,9 +225,13 @@ void observePrimeInterval(const ContextBefore& before) {
     totals.observedReverse += rev;
     if (!duration) {
         assert(!fwd && !rev);
+        if (demandAudit.active) demandAudit.uninterrupted = false;
         return;
     }
-    assert(duration <= UINT32_MAX);
+    assert(duration <= UINT32_MAX && demandAudit.active);
+    ++demandAudit.slots;
+    demandAudit.uninterrupted = demandAudit.uninterrupted && fixedToolContext();
+    task0043ObserveQ(after.pending,Printer::extrusionOutput.leadSteps_);
     // At the end of the actual Timer1 dispatch, require the physical
     // primary edge, not just a planned step or equal endpoint metadata.
     // A re-arm, retry, queue gap, direct move or clipped step cannot hide
@@ -187,6 +273,7 @@ void observePrimeInterval(const ContextBefore& before) {
     totals.netWithoutMotion += window.netInBand() && !window.continuous;
     totals.netAfterInterruption += window.netInBand() && !window.cleanSession;
     totals.maxReverse = std::max(totals.maxReverse, unsigned(window.reverse));
+    closeDemandWindow();
     window = ContextWindow{};
 }
 
@@ -235,6 +322,14 @@ void reportPrimeContext(bool skip, unsigned pauseMode) {
         && totals.netFixedLead <= totals.netCruise && totals.netCruise <= totals.netMotion
         && totals.netMotion <= totals.netBand && totals.continuous <= totals.netMotion
         && totals.netSameSlot <= totals.netMotion);
+    assert(totals.demandChecked + totals.demandRejected == totals.windows
+        && totals.demandNet <= totals.netMotion && totals.demandNet <= totals.demandChecked);
+    // Partial last interval is not a full research aperture. A subsequent
+    // model G1 cannot continue its prime observation.
+    task0043Demand.invalidate();
+    demandAudit.active = false;
+    std::printf("Task0043 actual demand yield: checked=%u rejected=%u net=%u maxNetQSpan=%u PASS\n",
+        totals.demandChecked,totals.demandRejected,totals.demandNet,totals.demandNetMaxSpan);
     const auto end = captureOutput();
     checkOutputBalance(sessionStart, end);
     // #2531 disproved the old positive strict-window assumption. Require
