@@ -308,6 +308,9 @@ def proven_parser_tables(instructions):
                 entry_branches=[]
                 for x in instructions:
                     if x[4]!=ins[4] or x[0]>=seq[0][0] or x[2]!="rjmp" or len(x[1])!=2:continue
+                    # Earlier proven table words may decode as RJMP too.
+                    # They cannot witness an independent executable entry.
+                    if any(lo<=x[0]<hi for lo,hi in tables):continue
                     encoded=word(x)
                     assert encoded&0xf000==0xc000,x
                     disp=encoded&0xfff
