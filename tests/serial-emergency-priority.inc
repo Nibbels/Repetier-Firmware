@@ -100,7 +100,9 @@ void emergencyPriority(const std::string& mode) {
         assert(false && "scan blocked a complete serial M112");
     }
 
-    if (mode=="prior-g1" || mode=="prior-panel" || mode=="prior-binary" || mode=="prior-extensions" || mode=="bare-extension" || mode=="prior-v1"
+    if (mode=="prior-g-alias" || mode=="prior-t-alias" || mode=="prior-t-param-alias"
+        || mode=="prior-panel-domain-text" || mode=="prior-ignored-primary"
+        || mode=="prior-g1" || mode=="prior-panel" || mode=="prior-binary" || mode=="prior-extensions" || mode=="bare-extension" || mode=="prior-v1"
         || mode=="prior-unchecked-binary-switch" || mode=="prior-checked-binary-switch"
         || mode=="prior-repeat-n" || mode=="prior-mixed-untagged" || mode=="prior-m206" || mode=="prior-m3009" || mode=="prior-m3902" || mode=="prior-m3904"
         || mode=="prior-m206-alias" || mode=="prior-m112-alias" || mode=="reset-line-mode" || mode=="reset-alias-mode" || mode=="negative-reset-alias-mode" || mode=="duplicate-mode" || mode=="gap-before-stop"
@@ -111,6 +113,8 @@ void emergencyPriority(const std::string& mode) {
         std::string packet;
         if (mode=="prior-g1") packet=numbered("N3 G1 X3")+numbered("N4 M112");
         else if (mode=="prior-panel") packet=m117+numbered("N4 M112");
+        else if (mode=="prior-panel-domain-text") packet=numbered("N3 M117 T256 G65537 M65648")+numbered("N4 M112");
+        else if (mode=="prior-ignored-primary") packet=numbered("N3 G1 M65536")+numbered("N4 M112");
         else if (mode=="prior-binary") packet=binaryG1+numbered("N4 M112");
         else if (mode=="prior-extensions")
             // J's float bytes intentionally spell M112; only the real
@@ -125,7 +129,10 @@ void emergencyPriority(const std::string& mode) {
         else if (mode=="ordinary-m112-text-prefix") packet=m117+binaryG1+numbered("N4 M112");
         else {
             wanted=false;
-            if (mode=="prior-repeat-n") packet=numbered("N3 T0 N7")+numbered("N4 M112");
+            if (mode=="prior-g-alias") packet=numbered("N3 G65537")+numbered("N4 M112");
+            else if (mode=="prior-t-alias") packet=numbered("N3 T256")+numbered("N4 M112");
+            else if (mode=="prior-t-param-alias") packet=numbered("N3 M104 S180 T256")+numbered("N4 M112");
+            else if (mode=="prior-repeat-n") packet=numbered("N3 T0 N7")+numbered("N4 M112");
             else if (mode=="prior-mixed-untagged") packet=numbered("N3 F200 M206 Z1")+numbered("N4 M112");
             else if (mode=="prior-m206" || mode=="prior-m206-alias" || mode=="prior-m3009" || mode=="prior-m3902" || mode=="prior-m3904" || mode=="prior-m112-alias") {
                 const std::string m = mode=="prior-m206" ? "206" : mode=="prior-m3009" ? "3009" :

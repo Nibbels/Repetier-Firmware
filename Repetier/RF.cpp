@@ -50,15 +50,15 @@ void apply(Output output) {
     switch (output) {
     case Output::CaseLight: Lighting::set(state(output) ? Lighting::White : Lighting::Black); break;
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-    case Output::Mains: WRITE(OUTPUT_230V_PIN, state(output)); break;
+    case Output::Mains: Gpio::Pin<OUTPUT_230V_PIN>::write(state(output)); break;
 #if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
-    case Output::Fet1: WRITE(X42_PIN, state(output)); break;
+    case Output::Fet1: Gpio::Pin<X42_PIN>::write(state(output)); break;
 #endif
 #if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
-    case Output::Fet2: WRITE(X44_PIN, state(output)); break;
+    case Output::Fet2: Gpio::Pin<X44_PIN>::write(state(output)); break;
 #endif
 #if FET3_IS_ACCESSORY
-    case Output::Fet3: WRITE(X45_PIN, state(output)); break;
+    case Output::Fet3: Gpio::Pin<X45_PIN>::write(state(output)); break;
 #endif
 #endif
     default: break;
@@ -78,17 +78,17 @@ void toggle(Output output) {
 void cutForReset() {
     Lighting::cutForReset();
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-    WRITE(OUTPUT_230V_PIN, LOW);
+    Gpio::Pin<OUTPUT_230V_PIN>::low();
 #if X42_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X42_PIN)
-    WRITE(X42_PIN, LOW);
+    Gpio::Pin<X42_PIN>::low();
 #endif
 #if X44_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X44_PIN)
-    WRITE(X44_PIN, LOW);
+    Gpio::Pin<X44_PIN>::low();
 #endif
 #if X45_IS_CASE_FAN
     CaseFan::cutForReset();
 #elif FET3_IS_ACCESSORY
-    WRITE(X45_PIN, LOW);
+    Gpio::Pin<X45_PIN>::low();
 #endif
 #endif
 }
@@ -96,18 +96,18 @@ void cutForReset() {
 void initializeBoardOutputs() {
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     stage(Output::Mains, 0);
-    SET_OUTPUT(OUTPUT_230V_PIN);
+    Gpio::Pin<OUTPUT_230V_PIN>::setOutput();
     apply(Output::Mains);
 #if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
-    SET_OUTPUT(X42_PIN);
+    Gpio::Pin<X42_PIN>::setOutput();
     apply(Output::Fet1);
 #endif
 #if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
-    SET_OUTPUT(X44_PIN);
+    Gpio::Pin<X44_PIN>::setOutput();
     apply(Output::Fet2);
 #endif
 #if FET3_IS_ACCESSORY
-    SET_OUTPUT(X45_PIN);
+    Gpio::Pin<X45_PIN>::setOutput();
     apply(Output::Fet3);
 #endif
 #endif
@@ -190,7 +190,9 @@ void handleStartStandby(millis_t uTime) {
 #endif
 
     if (!Printer::pause.isPaused() && !Printer::startLine.active()) {
-        const auto idleTransition = Printer::idleStatus.poll(uTime, MINIMAL_IDLE_TIME);
+        const auto idleTransition = Printer::idleStatus.poll(uTime);
+        // Preserve the existing coupling: a future status start also skips
+        // this visit's inactivity processing. Changing it needs a separate policy review.
         if (idleTransition == IdleStatus::Transition::Deferred)
             return;
         if (idleTransition == IdleStatus::Transition::Ready && !PrintLine::hasLines() && !PrintLine::directMoveActive()) {

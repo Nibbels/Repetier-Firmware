@@ -52,7 +52,7 @@ Dies sind analytische Softwaregrenzen für die überprüften Images unter den do
 
 ## Build und Prüfung
 
-Die maßgeblichen [GitHub Actions Firmware-Prüfungen](https://github.com/Nibbels/Repetier-Firmware/actions/workflows/firmware-check.yml) verwenden derzeit Arduino CLI 1.2.2, AVR Boards 1.8.6 und AVR-GCC 7.3.0. Alle vier Varianten werden mit der überprüften Recovery-Linkerbelegung gebaut. Arduino-Sketch und CMake-Quellen bleiben verfügbar; ein gewöhnlicher Arduino-IDE-Link ohne Recovery-Skript ist jedoch kein unterstützter Qualifikationsbuild.
+Die maßgeblichen [GitHub Actions Firmware-Prüfungen](https://github.com/Nibbels/Repetier-Firmware/actions/workflows/firmware-check.yml) verwenden derzeit Arduino CLI 1.2.2, AVR Boards 1.8.6 und AVR-GCC 7.3.0. Alle vier Varianten werden mit der überprüften Recovery-Linkerbelegung gebaut. Der Arduino-Sketch bleibt verfügbar. Die [Anleitung für den nativen Build und CMake](docs/native-avr.md) beschreibt den geprüften alternativen Build mit derselben Recovery-Verifikation. Ein gewöhnlicher Arduino-IDE-Link ohne Recovery-Skript ist jedoch kein unterstützter Qualifikationsbuild.
 
 Die CI-Archive enthalten technische Nachweise (ELF, HEX, Map, Disassembly, Ressourcen- und Replay-Ergebnisse), keine freigegebenen Firmwarepakete. Artefakte sind sieben Tage verfügbar. Quellstand und exakte Image-Prüfsummen sind in den jeweiligen Taskdokumentationen hinterlegt. Grüne CI ist notwendig, aber keine ausreichende Freigabe.
 

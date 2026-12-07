@@ -14,8 +14,14 @@ constexpr uint8_t X_AXIS=0, Y_AXIS=1, Z_AXIS=2, E_AXIS=3;
 #define DEVICE_TYPE_RF2000v2 2002
 constexpr int LOW=0,HIGH=1,Z_MIN_PIN=0,Z_MAX_PIN=1,Z_STEP_PIN=2,Z_DIR_PIN=3;
 int pins[4]={1,1,0,0};
-#define READ(pin) pins[pin]
-#define WRITE(pin,value) (pins[pin]=(value))
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { pins[Number]=value; }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static bool read() { return pins[Number]; }
+};
+}
 bool irqEnabled=true;
 struct InterruptProtectedBlock {
     bool saved=irqEnabled;

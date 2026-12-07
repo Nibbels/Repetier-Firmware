@@ -1,10 +1,32 @@
 #pragma once
 
+#include "Constants.h"
 #include <math.h>
 #include <stdint.h>
 
 class WobbleCorrection {
 public:
+    // Persisted values include the two historical transition endpoints.
+    // The ordinary edited ring is -99..100; do not normalize a loaded profile.
+    static constexpr int8_t minimumStoredPhase = -100;
+    static constexpr int8_t maximumStoredPhase = 101;
+    static constexpr int8_t phaseStep = 1;
+    static constexpr int16_t minimumAmplitudeMicrometers = -995;
+    static constexpr int16_t maximumAmplitudeMicrometers = 995;
+    static constexpr uint16_t amplitudeStepMicrometers = 5;
+
+    // Retain the legacy clamp-then-wrap edit, including loaded endpoints.
+    // The panel produces +/-1; larger increments intentionally remain
+    // saturating at the transition endpoints, not modulo arithmetic.
+    static int8_t phaseAfterIncrement(int8_t phase, int8_t increment) {
+        const int16_t requested = int16_t(phase) + int16_t(increment) * phaseStep;
+        if (requested >= maximumStoredPhase)
+            return minimumStoredPhase + phaseStep;
+        if (requested <= minimumStoredPhase)
+            return maximumStoredPhase - phaseStep;
+        return int8_t(requested);
+    }
+
     struct Profile {
         int8_t phase; // +100 = +pi, -100 = -pi.
         int16_t xMicrometers;

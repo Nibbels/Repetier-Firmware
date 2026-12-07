@@ -61,20 +61,27 @@ void queueLinearMove(GCode* com) {
 void dwellMilliseconds(uint32_t duration) {
     if (!Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))
         return;
-    const uint32_t codenum = duration + HAL::timeInMilliseconds();
+    const uint32_t started = HAL::timeInMilliseconds();
 
-    while ((uint32_t)(codenum - HAL::timeInMilliseconds()) < 2000000000) {
+    // Preserve the inclusive final clock tick (also for G4 without P/S).
+    // Elapsed unsigned time is independent of the clock wrapping at zero.
+    while (uint32_t(HAL::timeInMilliseconds() - started) <= duration) {
         Commands::checkForPeriodicalActions(Processing);
-        if(Printer::printJob.emergencyLocked())return;
+        if (Printer::printJob.emergencyLocked()) return;
     }
 }
 
 void dwell(GCode* com) {
-    uint32_t duration = 0;
-    if (com->hasP())
-        duration = com->P;
-    if (com->hasS())
-        duration = uint32_t(com->S) * 1000UL;
+    // The former deadline comparison admitted durations below 2000000000 ms.
+    // Keep that domain, including S overriding P, and reject before conversion.
+    constexpr int32_t maxDurationMs = 1999999999L;
+    const bool seconds = com->hasS();
+    const int32_t value = seconds ? com->S : (com->hasP() ? com->P : 0);
+    if (value < 0 || value > (seconds ? maxDurationMs / 1000 : maxDurationMs)) {
+        Com::printErrorFLN(PSTR("G4: invalid dwell duration"));
+        return;
+    }
+    const uint32_t duration = seconds ? uint32_t(value) * 1000UL : uint32_t(value);
     dwellMilliseconds(duration);
 }
 
@@ -157,7 +164,8 @@ void selectRelativeExtrusion() {
 void configureStepperShutdown(GCode* com) {
     if (scanOwnsCoordinates()) return;
     if (com->hasS()) {
-        Printer::inactivity.setStepperTimeout(com->S * 1000);
+        if (!Printer::inactivity.setStepperTimeoutSeconds(com->S))
+            showInvalidSyntax(com->M);
     } else {
         if (Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume) && !scanOwnsCoordinates())
             Printer::disableAllSteppersNow();
