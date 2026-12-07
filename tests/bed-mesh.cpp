@@ -159,8 +159,8 @@ bool TwiTransfer::probe(uint8_t device, uint32_t now) {
     return true;
 }
 
-bool TwiTransfer::write(uint8_t device, const uint8_t* bytes, uint8_t length, uint32_t now) {
-    assert(device == I2C_ADDRESS_EXTERNAL_EEPROM && (length == 2 || length == 3));
+bool TwiTransfer::writeBuffer(uint8_t device, uint8_t* bytes, uint8_t length, uint32_t now) {
+    assert(device == I2C_ADDRESS_EXTERNAL_EEPROM && length >= 2 && length <= 66);
     if (!addressAcknowledged(now)) {
         state_ = State::AddressNack;
         return true;
@@ -168,21 +168,28 @@ bool TwiTransfer::write(uint8_t device, const uint8_t* bytes, uint8_t length, ui
     address = (unsigned(bytes[0]) << 8) | bytes[1];
     assert(address < sizeof(eeprom));
     state_ = State::Done;
-    if (length == 3) {
+    if (length > 2) {
+        assert((address % 64) + length - 2 <= 64 && address + length - 2 <= sizeof(eeprom));
         ++writes;
-        if (int(address) == writeFailure)
-            state_ = State::Error;
-        else if (!writeProtected) {
-            // The busy interval survives the simulated MCU-only reboot.
-            busyPolls = writeBusyPolls;
-            writePhysicalByte(eeprom[address],bytes[2],false,address);
+        for (uint8_t i = 2; i < length; ++i) {
+            const unsigned pos = address + i - 2;
+            if (int(pos) == writeFailure) {
+                state_ = State::Error;
+                break;
+            }
+            if (!writeProtected) {
+                // A reset may occur at any byte, and a busy program may
+                // outlive the simulated MCU reset.
+                busyPolls = writeBusyPolls;
+                writePhysicalByte(eeprom[pos], bytes[i], false, pos);
+            }
         }
     }
     return true;
 }
 
-bool TwiTransfer::read(uint8_t device, uint8_t length, uint32_t now) {
-    assert(device == I2C_ADDRESS_EXTERNAL_EEPROM && length == 2 && address + length <= sizeof(eeprom));
+bool TwiTransfer::readBuffer(uint8_t device, uint8_t* data, uint8_t length, uint32_t now) {
+    assert(device == I2C_ADDRESS_EXTERNAL_EEPROM && length && length <= 64 && address + length <= sizeof(eeprom));
     assert(now == busClock && !busyPolls && !missingChip);
     ++busClock;
     ++readTransfers;
@@ -194,12 +201,12 @@ bool TwiTransfer::read(uint8_t device, uint8_t length, uint32_t now) {
             state_ = State::Error;
             break;
         }
-        bytes_[i] = eeprom[address + i];
+        data[i] = eeprom[address + i];
     }
     return true;
 }
 
-bool TwiTransfer::wait() { return succeeded(); }
+bool TwiTransfer::waitBounded(uint32_t, uint8_t, bool (*)()) { return succeeded(); }
 
 float scanStartLiftMm() { return 5.0f; }
 
@@ -637,8 +644,38 @@ static void externalEepromTransactions() {
     eeprom[at] = eeprom[at+1] = 0xff;
 }
 
+static void pageTransactions() {
+    constexpr unsigned at = 64;
+    uint8_t data[64], result[64];
+    for (uint8_t i = 0; i < sizeof(data); ++i) data[i] = i ^ 0xa7;
+    const unsigned before = writes;
+    assert(!ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM, at+1, data, 64));
+    assert(!ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM, at, data, 0));
+    assert(!ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM, 32767, data, 2));
+    assert(!ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, 32767, result, 2));
+    assert(writes == before);
+    assert(ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM, at, data, 64));
+    assert(writes == before+1 && !busyPolls);
+    assert(ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, at, result, 64));
+    assert(!std::memcmp(data, result, 64));
+    assert(ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, at+63, result, 2));
+    assert(result[0] == data[63]);
+    writeFailure = at+31;
+    const unsigned beforeFault = writes;
+    assert(!ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM, at, data, 64));
+    assert(writes == beforeFault+1);
+    writeFailure = -1;
+    assert(ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, at, result, 64));
+    assert(!std::memcmp(data, result, 64));
+    readFailure = at+31;
+    assert(!ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, at, result, 64));
+    readFailure = -1;
+    std::memset(eeprom+at, 0xff, 64);
+}
+
 int main() {
     externalEepromTransactions();
+    pageTransactions();
     wideGeometry();
 #ifdef MESH_ZONE_CUTS
     interruptedInternalFold();
