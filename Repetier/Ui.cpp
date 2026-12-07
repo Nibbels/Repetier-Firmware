@@ -801,6 +801,22 @@ void UIDisplay::leaveMaintenanceForHost() {
     exitmenu();
 }
 
+uint8_t UIDisplay::pidMenuHeater() const {
+    // Resolve only the live path: popped pages retain stale stack entries.
+    // Action pages have action IDs, not heater IDs.
+    for (uint8_t level = menuLevel; level > 0; --level) {
+        UIMenu* current = static_cast<UIMenu*>(menu[level]);
+        if (!current)
+            break;
+        if (pgm_read_byte(&current->menuType) != UI_MENU_TYPE_SUBMENU)
+            continue;
+        const uint16_t id = pgm_read_word(&current->id);
+        if (id)
+            return id <= NUM_TEMPERATURE_LOOPS ? uint8_t(id - 1) : NUM_TEMPERATURE_LOOPS;
+    }
+    return NUM_TEMPERATURE_LOOPS;
+}
+
 void UIDisplay::pushMenu(void* men) {
     if (men == menu[menuLevel]) {
         invalidatePage(); // the active message can receive new text

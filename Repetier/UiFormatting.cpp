@@ -531,10 +531,10 @@ void UIDisplay::renderExtruderField(char c1, char c2) {
         case 'X': // Extruder related
         {
             if (c2 == 'm' || c2 == 'M' || c2 == 'D' || c2 == 'S') {
-                const bool menuHeater = menuLevel == 4
-                    && menuPos[menuLevel - 1] < NUM_TEMPERATURE_LOOPS;
+                const uint8_t heater = pidMenuHeater();
+                const bool menuHeater = heater < NUM_TEMPERATURE_LOOPS;
                 const TemperatureController* controller = menuHeater
-                    ? tempController[menuPos[menuLevel - 1]] : &Extruder::current->tempControl;
+                    ? tempController[heater] : &Extruder::current->tempControl;
                 if (c2 == 'm') {
                     const int minimum = controller->pidDriveMin;
                     // The selected-heater menu intentionally displays a signed limit.

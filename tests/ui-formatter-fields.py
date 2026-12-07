@@ -11,6 +11,9 @@ from pathlib import Path
 import re
 import subprocess
 from tempfile import TemporaryDirectory
+import sys
+sys.dont_write_bytecode = True  # Preserve the exact CI checkout.
+from fixtures.pid_menu_context import fixture_records, resolver_source
 
 
 def section(source, first, last):
@@ -33,6 +36,7 @@ def main():
     menus += section(menu, "#define UI_STRING(", "#define UI_MENU_ACTION2(")
     menus += re.search(r"^constexpr int UI_ACTION_DUMMY = \d+;", header, re.M)[0] + "\n"
     menus += section(menu, "UI_TEXT4(ui_menu_maintenance", "UI_MENU_LINK(ui_menu_go_maintenance")
+    menus += fixture_records(fw, include_layout=False)
     # Keep whole production functions and selected complete switch branches.
     # Unrelated hardware fields are excluded rather than reimplemented.
     selected = "".join(section(source, first, last) for first, last in (
@@ -64,6 +68,7 @@ def main():
     generated += section(calibration, "            if (c2 == '1')", "            break;")
     generated += "break; }\n"
     generated += calibration[calibration.index("        case 'p':"):]
+    generated += resolver_source(fw)
     with TemporaryDirectory(prefix="rfx-ui-fields-") as temporary:
         build = Path(temporary)
         (build / "defs.inc").write_text(macros)
@@ -104,6 +109,8 @@ HARNESS = r'''
 static_assert(UI_COLS == EXPECTED_COLS, "physical panel width");
 float pgm_read_float(const float* p) { return *p; }
 uint8_t pgm_read_byte(const char* p) { return uint8_t(*p); }
+uint8_t pgm_read_byte(const uint8_t* p) { return *p; }
+uint16_t pgm_read_word(const int* p) { return uint16_t(*p); }
 namespace HAL { uint32_t now = 0; uint32_t timeInMilliseconds() { return now; }
 uint8_t readFlashByte(const char* p) { return uint8_t(*p); }
 uint8_t duties[NUM_TEMPERATURE_LOOPS] = {};
@@ -193,6 +200,8 @@ struct UIDisplay {
     float travel[3] = {0,0,0};
     float maintenanceMM(uint8_t axis) const {return travel[axis];}
     uint8_t col = 0, menuLevel = 0, menuPos[6] = {};
+    UIMenu* menu[6] = {};
+    uint8_t pidMenuHeater() const;
     uint8_t left = 0xa5;
     char printCols[UI_COLS + 1] = {};
     uint8_t right = 0x5a;
@@ -317,9 +326,15 @@ int main() {
     }
     for (unsigned current = 0; current < NUM_EXTRUDER; ++current) {
         Extruder::current = &extruder[current];
-        for (unsigned level : {0,3,4,5}) for (unsigned selection = 0; selection < NUM_TEMPERATURE_LOOPS+2; ++selection) {
-            ui.menuLevel = level; ui.menuPos[3] = selection;
-            const bool selectedHeater = level == 4 && selection < NUM_TEMPERATURE_LOOPS;
+        for (unsigned level=0; level<6; ++level) for (unsigned selection = 0; selection < NUM_TEMPERATURE_LOOPS+2; ++selection) {
+            ui.menuLevel = level;
+            for (auto& item:ui.menu) item=&fixtureUnrelatedMenu;
+            for (auto& pos:ui.menuPos) pos=255;
+            if (level && selection<=NUM_TEMPERATURE_LOOPS)
+                ui.menu[(level+1)/2]=fixturePidMenu(selection);
+            if (level>1) ui.menu[level]=&fixturePidActionMenu;
+            if (level<5) ui.menu[level+1]=fixturePidMenu(0); // stale
+            const bool selectedHeater = level && selection < NUM_TEMPERATURE_LOOPS;
             const unsigned heater = selectedHeater ? selection : current;
             check("%Xm", integer((selectedHeater ? -1 : 1) * (13 + 14*int(heater)), 3));
             check("%XM", integer(137 + 30*heater, 3));
@@ -337,7 +352,9 @@ int main() {
     };
     for (unsigned sensor = 0; sensor < sizeof(sensors)/sizeof(sensors[0]); ++sensor) {
         for (unsigned heater = 0; heater < NUM_TEMPERATURE_LOOPS; ++heater) {
-            ui.menuLevel = 4; ui.menuPos[3] = heater;
+            ui.menuLevel = 1+heater;
+            for (auto& item:ui.menu) item=&fixtureUnrelatedMenu;
+            ui.menu[ui.menuLevel]=fixturePidMenu(heater);
             tempController[heater]->sensorType = sensors[sensor];
             check("%XS", sensorText[sensor]);
             // Leave one column for the menu selection marker, and check the
@@ -347,6 +364,8 @@ int main() {
             check(std::string(" ") + UI_TEXT_EXTR_SENSOR_TYPE, menuText);
         }
         ui.menuLevel = 3;
+        for (auto& item:ui.menu) item=&fixtureUnrelatedMenu;
+        ui.menu[4]=fixturePidMenu(0);
         check("%XS", integer(sensors[sensor], 3));
     }
     Extruder::current->tempControl.fresh = false;

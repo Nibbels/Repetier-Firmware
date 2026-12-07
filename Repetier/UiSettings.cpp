@@ -90,7 +90,7 @@ void UIDisplay::finishAction(int action) {
             // continue only in case the user has chosen "Yes"
             break;
         }
-        const uint8_t heater = menuPos[menuLevel - 2];
+        const uint8_t heater = pidMenuHeater();
         if (heater >= NUM_TEMPERATURE_LOOPS)
             break;
         const bool bed = heater == NUM_EXTRUDER;
@@ -713,58 +713,43 @@ __attribute__((noinline)) void UIDisplay::changePressureSetting(int action, int8
 }
 
 __attribute__((noinline)) void UIDisplay::changeHeaterSetting(int action, int8_t increment) {
-    if(TemperatureController::autotuneActive())return;
+    if (TemperatureController::autotuneActive())
+        return;
+    const uint8_t heater = pidMenuHeater();
+    if (heater >= NUM_TEMPERATURE_LOOPS)
+        return;
+
     switch (action) {
     case UI_ACTION_CHOOSE_DMIN: {
-        if (menuLevel == 4) {                        // Identifikation des temperaturzyklus anhand der position im menü. Das ist nicht 100% sauber, aber funktioniert.
-            uint8_t heater = menuPos[menuLevel - 1]; // The bed follows the hotends in the PID menu.
-            if (heater < NUM_TEMPERATURE_LOOPS) {
-                int drive = tempController[heater]->pidDriveMin;
-                drive = UiSettingIncrement::integer(drive, increment, 1, 1, 255);
-                tempController[heater]->pidDriveMin = drive;
-                tempController[heater]->updateTempControlVars();
-                EEPROM::storeDriveLimit(heater,false,uint8_t(drive));
-            }
-        }
+        int drive = tempController[heater]->pidDriveMin;
+        drive = UiSettingIncrement::integer(drive, increment, 1, 1, 255);
+        tempController[heater]->pidDriveMin = drive;
+        tempController[heater]->updateTempControlVars();
+        EEPROM::storeDriveLimit(heater,false,uint8_t(drive));
         break;
     }
     case UI_ACTION_CHOOSE_DMAX: {
-        if (menuLevel == 4) {                        // Identifikation des temperaturzyklus anhand der position im menü. Das ist nicht 100% sauber, aber funktioniert.
-            uint8_t heater = menuPos[menuLevel - 1]; // The bed follows the hotends in the PID menu.
-            if (heater < NUM_TEMPERATURE_LOOPS) {
-                int drive = tempController[heater]->pidDriveMax;
-                drive = UiSettingIncrement::integer(drive, increment, 1, 1, 255);
-                tempController[heater]->pidDriveMax = drive;
-                tempController[heater]->updateTempControlVars();
-                EEPROM::storeDriveLimit(heater,true,uint8_t(drive));
-            }
-        }
+        int drive = tempController[heater]->pidDriveMax;
+        drive = UiSettingIncrement::integer(drive, increment, 1, 1, 255);
+        tempController[heater]->pidDriveMax = drive;
+        tempController[heater]->updateTempControlVars();
+        EEPROM::storeDriveLimit(heater,true,uint8_t(drive));
         break;
     }
     case UI_ACTION_CHOOSE_PIDMAX: {
-        if (menuLevel == 4) {                        // Identifikation des temperaturzyklus anhand der position im menü. Das ist nicht 100% sauber, aber funktioniert.
-            uint8_t heater = menuPos[menuLevel - 1]; // The bed follows the hotends in the PID menu.
-            if (heater < NUM_TEMPERATURE_LOOPS && tempController[heater]->adjustPidPowerLimit(increment))
-                EEPROM::storePidCalibration(heater);
-        }
+        if (tempController[heater]->adjustPidPowerLimit(increment))
+            EEPROM::storePidCalibration(heater);
         break;
     }
     case UI_ACTION_CHOOSE_SENSOR: {
-        if (menuLevel == 4) {                        // Identifikation des temperaturzyklus anhand der position im menü. Das ist nicht 100% sauber, aber funktioniert.
-            uint8_t heater = menuPos[menuLevel - 1]; // The bed follows the hotends in the PID menu.
-            if (heater < NUM_TEMPERATURE_LOOPS) {
-                const uint8_t drive = TemperatureSensors::nextPanelType(
-                    tempController[heater]->sensorType, heater == NUM_EXTRUDER, increment);
-                if (tempController[heater]->sensorType == drive)
-                    break;
-                tempController[heater]->configureSensor(drive);
-                EEPROM::storePidCalibration(heater);
-            }
-        }
+        const uint8_t drive = TemperatureSensors::nextPanelType(
+            tempController[heater]->sensorType, heater == NUM_EXTRUDER, increment);
+        if (tempController[heater]->sensorType == drive)
+            break;
+        tempController[heater]->configureSensor(drive);
+        EEPROM::storePidCalibration(heater);
         break;
     }
     }
 }
-
-
 
