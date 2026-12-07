@@ -1,5 +1,7 @@
 # RFx000 parallel refactoring tasks
 
+**Owner-authorized cleanup pass queue (2026-12-07):** [CLEANUP_TASKS.md](CLEANUP_TASKS.md) contains individually claimable CU passes, their scope/dependencies, and the guarded documentation-only Main claim/status protocol. The owner's short cleanup-pass command authorizes one eligible pass; actual production integration remains with the sole combined Task0032/0039 owner. This does not open a second main production writer or override active task scopes.
+
 Baseline audit: 2026-11-24, `3a27bd83dfc4711fa2694d18b311b67426f91936` on `ai-firmware-review`; original comparison: `community_development` (read-only).
 This index and the per-task files are the durable coordination state, following the Gamemation Manager/Worker pattern with **worker self-merge**. [The task index below](#task-index) identifies current assignments and required follow-up. Earlier work and its exact original records are in the [task history](tasks/README.md#historical-task-records). [Full pre-consolidation coordination history](https://github.com/Nibbels/Repetier-Firmware/blob/3388732da6b5ab592c3d23c5fe2c0161bdeedd82/coordination/TASKS.md). Superseded schedules in older task records are evidence, not instructions.
 
