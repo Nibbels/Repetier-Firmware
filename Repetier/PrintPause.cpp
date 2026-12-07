@@ -194,7 +194,7 @@ void PrintPause::serviceStandby(uint32_t now) {
         auto& heater = extruder[i].tempControl;
         if (!heater.paused) {
             const float target = heater.targetTemperatureC;
-            const uint8_t drop = static_cast<uint8_t>(constrain(target, 0.0f, standbyDropC));
+            const uint8_t drop = static_cast<uint8_t>(RMath::clamp(target, 0.0f, standbyDropC));
             Extruder::setTemperatureForExtruder(target - drop, i);
             heater.paused = drop;
         }
@@ -276,7 +276,7 @@ void PrintPause::retract(Destination destination) {
     if (!finishExtrusion(Phase::SettlingExtrusion))
         return;
     phase_ = Phase::Retracting;
-    if (!moveWhile(Phase::Retracting, 0, 0, 0, -abs(parkSteps_[E_AXIS])))
+    if (!moveWhile(Phase::Retracting, 0, 0, 0, -RMath::absolute(parkSteps_[E_AXIS])))
         return;
 
     if (destination == Destination::Park) {
@@ -294,7 +294,7 @@ void PrintPause::park() {
         UI_STATUS_UPD(UI_TEXT_PAUSING);
         uid.exitmenu();
     }
-    if (!moveWhile(Phase::Parking, 0, 0, abs(parkSteps_[Z_AXIS]), 0))
+    if (!moveWhile(Phase::Parking, 0, 0, RMath::absolute(parkSteps_[Z_AXIS]), 0))
         return;
     if (!moveWhile(Phase::Parking, parkSteps_[X_AXIS], parkSteps_[Y_AXIS], 0, 0))
         return;

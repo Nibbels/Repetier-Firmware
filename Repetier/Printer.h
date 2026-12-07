@@ -25,7 +25,8 @@
 #include "Commands.h"
 #include "Extruder.h"
 #include "Ui.h"
-#include "RF.h"
+#include "BedMesh.h"
+#include "CalibrationScan.h"
 
 #include "ManualMotion.h"
 #include "GCodeModes.h"

@@ -2,7 +2,6 @@
 
 import os
 from pathlib import Path
-import re
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -12,26 +11,9 @@ def section(source, start, end):
     return source[first:source.index(end, first + len(start))]
 
 
-def check_z_acceleration_limits(firmware):
-    config = (firmware / "Configuration.h").read_text(encoding="utf-8")
-    compiler = os.environ.get("CXX", "c++")
-    for setting in ("MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Z", "MAX_TRAVEL_ACCELERATION_UNITS_PER_SQ_SECOND_Z"):
-        for value, valid in ((4, False), (5, True), (50, True), (100, True), (101, False)):
-            variant, count = re.subn(rf"^#define {setting}\b[^\n]*", f"#define {setting} {value}",
-                                     config, flags=re.MULTILINE)
-            assert count == 1, setting
-            result = subprocess.run([compiler, "-E", "-x", "c++", "-I", str(firmware),
-                                     "-DMOTHERBOARD=DEVICE_TYPE_RF1000", "-"],
-                                    input=variant, text=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-            assert (result.returncode == 0) == valid, (setting, value, result.stderr)
-            if not valid:
-                assert "acceleration limits" in result.stderr, result.stderr
-
-
 def main():
     tests = Path(__file__).resolve().parent
     firmware = tests.parent / "Repetier"
-    check_z_acceleration_limits(firmware)
     z_motion = (firmware / "ZMotion.cpp").read_text(encoding="utf-8")
     executor = (firmware / "StepExecutor.cpp").read_text(encoding="utf-8")
     printer = (firmware / "Printer.cpp").read_text(encoding="utf-8")

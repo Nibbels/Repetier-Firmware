@@ -21,7 +21,7 @@
 
 char GCode::extensionLetter(uint8_t index) {
     static const char letters[] PROGMEM = "IJRDCHABKLO";
-    static_assert(sizeof(letters) == extensionCount + 1, "extended G-code letters");
+    static_assert(sizeof(letters) == GCodeFields::extensionCount + 1, "extended G-code letters");
     return HAL::readFlashByte(letters + index);
 }
 
@@ -73,7 +73,10 @@ void GCode::printCommand() {
         if (mask & 1) {
             Com::print(' ');
             Com::print(extensionLetter(index));
-            Com::printFloat(extension[index], 3);
+            if (index == GCodeFields::IIndex)
+                Com::printFloat(i_, 3);
+            else
+                Com::printF(PSTR("[ignored]"));
         }
     }
     if (hasString()) {

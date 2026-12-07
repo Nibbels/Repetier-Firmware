@@ -37,20 +37,10 @@
 #error The PID system has changed. Please use the new float number options!
 #endif // EXT0_PID_PGAIN
 
-// ####################################################################################
-// ##   No configuration below this line - just some errorchecking
-// ####################################################################################
-#if X_STEP_PIN < 0 || Y_STEP_PIN < 0 || Z_STEP_PIN < 0
-#error One of the following pins is not assigned: X_STEP_PIN,Y_STEP_PIN,Z_STEP_PIN
-#endif // X_STEP_PIN<0 || Y_STEP_PIN<0 || Z_STEP_PIN<0
-
-#if EXT0_STEP_PIN < 0
-#error EXT0_STEP_PIN not set to a pin number.
-#endif // EXT0_STEP_PIN<0 && NUM_EXTRUDER>0
-
-#if EXT0_DIR_PIN < 0
-#error EXT0_DIR_PIN not set to a pin number.
-#endif // EXT0_DIR_PIN<0 && NUM_EXTRUDER>0
+static_assert(X_STEP_PIN >= 0 && Y_STEP_PIN >= 0 && Z_STEP_PIN >= 0,
+              "X_STEP_PIN, Y_STEP_PIN and Z_STEP_PIN must be assigned");
+static_assert(EXT0_STEP_PIN >= 0, "EXT0_STEP_PIN must be assigned");
+static_assert(EXT0_DIR_PIN >= 0, "EXT0_DIR_PIN must be assigned");
 
 
 

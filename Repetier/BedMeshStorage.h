@@ -33,14 +33,14 @@ static __attribute__((noinline)) bool writeVerifiedMeshWord(unsigned int address
 // Address zero selects the staging image in the unused part of sector zero.
 // Its metadata must never overwrite the global format, legacy word or selector.
 static unsigned int meshFormatAddress(unsigned int base) { return base ? base : 10; }
-static unsigned int meshDimensionAddress(unsigned int base) { return base ? base + EEPROM_OFFSET_DIMENSION_X : 6; }
+static unsigned int meshDimensionAddress(unsigned int base) { return base ? base + BedMesh::Storage::dimensionXOffset : 6; }
 static constexpr unsigned int foldIntentAddress = 12, foldTargetAddress = 14;
 static constexpr unsigned short foldIntent = 0xa95e;
 
 static bool readMeshMetadata(unsigned int base, unsigned short& x, unsigned short& y) {
     unsigned short word;
-    if (!readMeshWord(EEPROM_OFFSET_HEADER_FORMAT, word) || word != EEPROM_FORMAT
-        || !readMeshWord(meshFormatAddress(base), word) || word != EEPROM_FORMAT
+    if (!readMeshWord(BedMesh::Storage::globalFormatAddress, word) || word != BedMesh::Storage::formatVersion
+        || !readMeshWord(meshFormatAddress(base), word) || word != BedMesh::Storage::formatVersion
         || !readMeshWord(meshDimensionAddress(base), x) || x < 2 || x >= COMPENSATION_MESH_MAX_X
         || !readMeshWord(meshDimensionAddress(base) + 2, y) || y < 2 || y >= COMPENSATION_MESH_MAX_Y)
         return false;
@@ -56,8 +56,8 @@ static bool readFoldTarget(uint8_t& target) {
         return true;
     // The fixed marker is written after verifying the separate target and
     // complete image. An interrupted marker byte cannot alias a different slot.
-    if (!readMeshWord(foldTargetAddress, slot) || !slot || slot > EEPROM_MAX_HEAT_BED_SECTORS
-        || !readMeshMetadata(0, x, y) || !readMeshWord(EEPROM_OFFSET_MESH_START, marker) || marker != EEPROM_FORMAT)
+    if (!readMeshWord(foldTargetAddress, slot) || !slot || slot > BedMesh::maxSlots
+        || !readMeshMetadata(0, x, y) || !readMeshWord(BedMesh::Storage::payloadOffset, marker) || marker != BedMesh::Storage::formatVersion)
         return false;
     target=uint8_t(slot);
     return true;
@@ -76,11 +76,11 @@ bool WorkingBedMesh::saveSector(unsigned int base) {
         return false;
     const unsigned int format = meshFormatAddress(base);
     if (!writeVerifiedMeshWord(format, 0)
-        || !writeVerifiedMeshWord(EEPROM_OFFSET_HEADER_FORMAT, EEPROM_FORMAT)
+        || !writeVerifiedMeshWord(BedMesh::Storage::globalFormatAddress, BedMesh::Storage::formatVersion)
         || !writeVerifiedMeshWord(meshDimensionAddress(base), lastIndex_[X_AXIS])
         || !writeVerifiedMeshWord(meshDimensionAddress(base) + 2, lastIndex_[Y_AXIS]))
         return false;
-    unsigned int pos = base + EEPROM_OFFSET_MESH_START;
+    unsigned int pos = base + BedMesh::Storage::payloadOffset;
     for (uint8_t x = 0; x <= lastIndex_[X_AXIS]; ++x) {
         for (uint8_t y = 0; y <= lastIndex_[Y_AXIS]; ++y, pos += 2) {
             if (!writeVerifiedMeshWord(pos, cells_[x][y]))
@@ -88,7 +88,7 @@ bool WorkingBedMesh::saveSector(unsigned int base) {
         }
         GCodeInput::keepAlive(Processing);
     }
-    return writeVerifiedMeshWord(format, EEPROM_FORMAT);
+    return writeVerifiedMeshWord(format, BedMesh::Storage::formatVersion);
 }
 
 bool WorkingBedMesh::loadSector(unsigned int base, void (*progress)()) {
@@ -96,14 +96,14 @@ bool WorkingBedMesh::loadSector(unsigned int base, void (*progress)()) {
     unsigned short lastX, lastY;
     if (!readMeshMetadata(base, lastX, lastY))
         return false;
-    unsigned int pos = base + EEPROM_OFFSET_MESH_START;
+    unsigned int pos = base + BedMesh::Storage::payloadOffset;
     for (uint8_t x = 0; x <= lastX; ++x) {
         for (uint8_t y = 0; y <= lastY; ++y, pos += 2) {
             unsigned short word;
             if (!readMeshWord(pos, word))
                 return false;
             if (x == 0 && y == 0) {
-                if (word != EEPROM_FORMAT)
+                if (word != BedMesh::Storage::formatVersion)
                     return false;
             } else {
                 cells_[x][y] = int16_t(word);
@@ -120,7 +120,7 @@ bool WorkingBedMesh::loadSector(unsigned int base, void (*progress)()) {
     lastIndex_[X_AXIS] = lastX;
     lastIndex_[Y_AXIS] = lastY;
     updateExtents();
-    cells_[0][0] = EEPROM_FORMAT;
+    cells_[0][0] = BedMesh::Storage::formatVersion;
     return true;
 }
 
@@ -134,8 +134,8 @@ bool WorkingBedMesh::saveScannedGrid() {
 
 bool WorkingBedMesh::writeSlotSelection(uint8_t selector) {
     unsigned short stored;
-    return (readMeshWord(EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH, stored) && stored == selector)
-        || writeVerifiedMeshWord(EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH, selector);
+    return (readMeshWord(BedMesh::Storage::activeSlotAddress, stored) && stored == selector)
+        || writeVerifiedMeshWord(BedMesh::Storage::activeSlotAddress, selector);
 }
 
 bool WorkingBedMesh::finishFold(uint8_t target) {
@@ -148,7 +148,7 @@ bool WorkingBedMesh::finishFold(uint8_t target) {
 }
 
 bool WorkingBedMesh::foldManualOffset(uint8_t target) {
-    if (!meshEditAllowed() || !slot_ || !target || target > EEPROM_MAX_HEAT_BED_SECTORS || !available())
+    if (!meshEditAllowed() || !slot_ || !target || target > BedMesh::maxSlots || !available())
         return false;
     const float stepsPerMm = Printer::stepsPerMm(Z_AXIS);
     const long delta = Printer::zOffset.manualSteps(stepsPerMm);
@@ -181,7 +181,7 @@ bool WorkingBedMesh::foldManualOffset(uint8_t target) {
 }
 
 bool WorkingBedMesh::selectSlot(char slot) {
-    if (slot < 0 || slot > EEPROM_MAX_HEAT_BED_SECTORS || !meshEditAllowed())
+    if (slot < 0 || slot > BedMesh::maxSlots || !meshEditAllowed())
         return false;
     if (slot_ == slot)
         return true;
@@ -207,7 +207,7 @@ bool WorkingBedMesh::reload(void (*progress)()) {
 }
 
 void WorkingBedMesh::prepareForUse(void (*progress)()) {
-    static_assert(COMPENSATION_MESH_SIZE <= EEPROM_SECTOR_SIZE, "Mesh exceeds EEPROM sector");
+    static_assert(sizeof(cells_) + BedMesh::Storage::payloadOffset <= BedMesh::Storage::sectorSize, "Mesh exceeds EEPROM sector");
     reload(progress);
 }
 
@@ -227,11 +227,11 @@ void WorkingBedMesh::restoreAtStartup(void (*progress)()) {
         return;
     }
     unsigned short selector;
-    if (!readMeshWord(EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH, selector)) {
+    if (!readMeshWord(BedMesh::Storage::activeSlotAddress, selector)) {
         EEPROM::meshTransferFault();
         return;
     }
-    if (selector <= EEPROM_MAX_HEAT_BED_SECTORS)
+    if (selector <= BedMesh::maxSlots)
         slot_ = selector;
     else if (selector == 0xffff) // first startup on a blank device
         slot_ = 1;
@@ -246,10 +246,10 @@ bool WorkingBedMesh::invalidateStoredMarkers(void (*progress)()) {
     unsigned short marker;
     if (!readMeshWord(foldIntentAddress, marker) || (marker == foldIntent && !writeVerifiedMeshWord(foldIntentAddress, 0)))
         return false;
-    for (uint8_t slot = 0; slot <= EEPROM_MAX_HEAT_BED_SECTORS; ++slot) {
+    for (uint8_t slot = 0; slot <= BedMesh::maxSlots; ++slot) {
         const unsigned int pos = meshFormatAddress(slotAddress(slot));
         unsigned short marker;
-        if (!readMeshWord(pos, marker) || (marker == EEPROM_FORMAT && !writeVerifiedMeshWord(pos, 0)))
+        if (!readMeshWord(pos, marker) || (marker == BedMesh::Storage::formatVersion && !writeVerifiedMeshWord(pos, 0)))
             return false;
         if (progress)
             progress();

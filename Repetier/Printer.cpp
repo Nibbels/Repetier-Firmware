@@ -69,7 +69,7 @@ MachineInactivity Printer::inactivity(STEPPER_INACTIVE_TIME * 1000UL, MAX_INACTI
 IdleStatus Printer::idleStatus;
 PrintLayers Printer::layers{ZAXIS_STEPS_PER_MM};
 DigitCompensation Printer::digitCompensation{
-    short(abs(EMERGENCY_PAUSE_DIGITS_MAX) * 0.7), short(abs(EMERGENCY_PAUSE_DIGITS_MAX))
+    short(RMath::absolute(EMERGENCY_PAUSE_DIGITS_MAX) * 0.7), short(RMath::absolute(EMERGENCY_PAUSE_DIGITS_MAX))
 };
 PressureProtection Printer::pressureProtection;
 StrainGauge Printer::strainGauge;

@@ -50,6 +50,12 @@ constexpr float zStepsPerMm = 1280.0f;
 constexpr int16_t initialClearance = 20;
 constexpr int16_t printingForce = 6000;
 constexpr int16_t senseThreshold = 3000;
+// Independent expectations, not aliases of the production timing policy.
+constexpr int expectedPauseIntervalMs = 100;
+constexpr int expectedPauseSamples = 10;
+constexpr int expectedStopIntervalMs = 10;
+constexpr int expectedStopSamples = 3;
+constexpr int expectedSenseIntervalMs = 50;
 constexpr long parkY = 200 * 160L, parkZ = 30 * static_cast<long>(zStepsPerMm), parkE = 280;
 
 millis_t clockMs = 0;
@@ -61,13 +67,7 @@ bool bedMeshAvailable() { return meshAvailable; }
 long bedMeshHighestZSteps() { return g_offsetZCompensationSteps; }
 short bedMeshLowestZSteps() { return g_ZCompensationMax; }
 short forceDigits = 0;
-ScanSettings scanSettings = [] {
-    ScanSettings settings(1.0f);
-    settings.pressureReadCount = 4;
-    settings.pressureReadDelayMs = 3;
-    settings.pressureTolerance = 10;
-    return settings;
-}();
+ScanSettings scanSettings(1.0f);
 bool pollDuringMoves = true;
 bool clipReturn[4] = {};
 int incompleteReturns = 0;
@@ -102,13 +102,17 @@ uint16_t integerSqrt(int32_t energy) {
 }
 uint32_t U16SquaredToU32(uint16_t value) { return uint32_t(value) * value; }
 void delayMilliseconds(unsigned delay) { clockMs += delay; }
-int16_t eepromWords[4096] = {};
-int32_t eepromDWords[4096] = {};
-unsigned eepromReads = 0;
-int16_t eprGetInt16(unsigned address) { ++eepromReads; return eepromWords[address]; }
-void eprSetInt16(unsigned address, int16_t value) { eepromWords[address] = value; }
-int32_t eprGetInt32(unsigned address) { ++eepromReads; return eepromDWords[address]; }
-void eprSetInt32(unsigned address, int32_t value) { eepromDWords[address] = value; }
+}
+
+// This fixture models logical zoned fields, not the AVR EEPROM HAL.
+// Preserve the read observer and committed-field assertions independently.
+namespace FixtureEeprom {
+int16_t words[4096] = {};
+int32_t dwords[4096] = {};
+unsigned reads = 0;
+int16_t readWord(unsigned address) { ++reads; return words[address]; }
+int32_t readDword(unsigned address) { ++reads; return dwords[address]; }
+void seedWord(unsigned address, int16_t value) { words[address] = value; }
 }
 
 #include "EepromZonePatch.h"
@@ -418,10 +422,7 @@ bool READ(int pin) {
     return motor < 200000;
 }
 
-template<class T, class A, class B>
-T constrain(T value, A low, B high) {
-    return value < low ? low : value > high ? high : value;
-}
+#include "RMathBounds.h"
 
 namespace RMath {
 float sqr(float value) { return value * value; }
@@ -758,12 +759,12 @@ bool persist(const Patch* edits, uint8_t count) {
     for (uint8_t i = 0; i < count; ++i) {
         const auto& p = edits[i];
         if (p.width == 2) {
-            changed |= HAL::eepromWords[p.pos] != int16_t(p.bits);
-            HAL::eepromWords[p.pos] = int16_t(p.bits);
+            changed |= FixtureEeprom::words[p.pos] != int16_t(p.bits);
+            FixtureEeprom::words[p.pos] = int16_t(p.bits);
         } else {
             assert(p.width == 4);
-            changed |= HAL::eepromDWords[p.pos] != int32_t(p.bits);
-            HAL::eepromDWords[p.pos] = int32_t(p.bits);
+            changed |= FixtureEeprom::dwords[p.pos] != int32_t(p.bits);
+            FixtureEeprom::dwords[p.pos] = int32_t(p.bits);
         }
     }
     if (changed) ++persistenceCommits;
@@ -773,10 +774,10 @@ struct Session {
     Result read(uint8_t id, uint8_t* data, uint8_t n, uint32_t& alerts) {
         assert(interruptsEnabled && id == Pressure);
         BlockEncoder enc(id, data, n);
-        enc.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMIN, HAL::eprGetInt32(EPR_RF_EMERGENCYPAUSEDIGITSMIN));
-        enc.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMAX, HAL::eprGetInt32(EPR_RF_EMERGENCYPAUSEDIGITSMAX));
-        enc.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMIN, HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMIN));
-        enc.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMAX, HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMAX));
+        enc.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMIN, FixtureEeprom::readDword(EPR_RF_EMERGENCYPAUSEDIGITSMIN));
+        enc.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMAX, FixtureEeprom::readDword(EPR_RF_EMERGENCYPAUSEDIGITSMAX));
+        enc.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMIN, FixtureEeprom::readWord(EPR_RF_EMERGENCYZSTOPDIGITSMIN));
+        enc.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMAX, FixtureEeprom::readWord(EPR_RF_EMERGENCYZSTOPDIGITSMAX));
         assert(enc.complete());
         alerts = 0;
         return Result::Ok;
@@ -789,8 +790,8 @@ Session session() { return {}; }
 void publishSenseOffsetSettings() {
     // Fixture for reload; actual LiveSettings decoder covered by EEPROM replay.
     Printer::senseOffsetControl.publishStoredLimits(
-        HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS),
-        HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX));
+        FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS),
+        FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX));
 }
 }
 
@@ -887,7 +888,7 @@ void withStartLine(const std::function<void()>& action) {
 }
 
 void poll() {
-    clockMs += EMERGENCY_PAUSE_INTERVAL + 1;
+    clockMs += expectedPauseIntervalMs + 1;
     handleStrainGaugeFeatures(clockMs);
     recalculateZCompensation();
 }
@@ -915,7 +916,17 @@ void digitZero() {
     forceDigits = 1000;
     homeWithConversions();
     assert(gauge.zeroOffset() == 1000);
-    assert(dmsInput.published.sequence == 5 && clockMs == 625);
+    // The first conversion started before the requested measurement window.
+    // The stock policy consumes the next three, the separate stress build four.
+    constexpr bool stock = ScanSettings::pressureReadCount == 3 &&
+                           ScanSettings::pressureReadDelayMs == 15 &&
+                           ScanSettings::pressureTolerance == 15;
+    static_assert(stock || (ScanSettings::pressureReadCount == 4 &&
+                            ScanSettings::pressureReadDelayMs == 3 &&
+                            ScanSettings::pressureTolerance == 10),
+                  "digit-zero replay policy");
+    assert(dmsInput.published.sequence == (stock ? 4 : 5) &&
+           clockMs == (stock ? 500 : 625));
     assert(readCurrentDigits() == 0);
 
     forceDigits = -1200;
@@ -987,40 +998,56 @@ void pressureMeasurement() {
 }
 
 void pressurePause() {
+    // Exact boundaries and rollover on the actual independent controllers.
+    {
+        PressureProtection protection;
+        SenseOffsetControl sense(180);
+        const uint32_t t = UINT32_MAX - 5;
+        int16_t average = 0;
+        assert(!protection.checkPause(t, 0, true, average));
+        assert(protection.sampleStop(t, 0) == PressureProtection::StopDecision::Sampling);
+        assert(sense.takeSampleSlot(t));
+        assert(!protection.pauseSampleDue(t + expectedPauseIntervalMs));
+        assert(protection.pauseSampleDue(t + expectedPauseIntervalMs + 1));
+        assert(!protection.stopSampleDue(t + expectedStopIntervalMs));
+        assert(protection.stopSampleDue(t + expectedStopIntervalMs + 1));
+        assert(!sense.takeSampleSlot(t + expectedSenseIntervalMs));
+        assert(sense.takeSampleSlot(t + expectedSenseIntervalMs + 1));
+    }
     GCode command;
     command.S = -99999;
     command.P = 99999;
-    HAL::eepromDWords[EPR_RF_EMERGENCYPAUSEDIGITSMIN] = -6000;
-    HAL::eepromDWords[EPR_RF_EMERGENCYPAUSEDIGITSMAX] = 6000;
+    FixtureEeprom::dwords[EPR_RF_EMERGENCYPAUSEDIGITSMIN] = -6000;
+    FixtureEeprom::dwords[EPR_RF_EMERGENCYPAUSEDIGITSMAX] = 6000;
     const unsigned saves=EEPROM::persistenceCommits;
     configurePressure(3075, &command);
     assert(Printer::pressureProtection.pauseLimits().minimum==EMERGENCY_PAUSE_DIGITS_MIN);
     assert(Printer::pressureProtection.pauseLimits().maximum==EMERGENCY_PAUSE_DIGITS_MAX);
-    assert(HAL::eepromDWords[EPR_RF_EMERGENCYPAUSEDIGITSMIN] == -6000);
-    assert(HAL::eepromDWords[EPR_RF_EMERGENCYPAUSEDIGITSMAX] == 6000);
+    assert(FixtureEeprom::dwords[EPR_RF_EMERGENCYPAUSEDIGITSMIN] == -6000);
+    assert(FixtureEeprom::dwords[EPR_RF_EMERGENCYPAUSEDIGITSMAX] == 6000);
     assert(EEPROM::persistenceCommits==saves);
     configurePressure(3075,&command);
     assert(EEPROM::persistenceCommits==saves);
-    sample(EMERGENCY_PAUSE_DIGITS_MAX, EMERGENCY_PAUSE_CHECKS);
+    sample(EMERGENCY_PAUSE_DIGITS_MAX, expectedPauseSamples);
     assert(!Printer::pause.isPaused());
 
     command.explicitS = command.explicitP = true;
     command.S = command.P = 0;
     configurePressure(3075, &command);
-    assert(HAL::eepromDWords[EPR_RF_EMERGENCYPAUSEDIGITSMIN]==-6000 && HAL::eepromDWords[EPR_RF_EMERGENCYPAUSEDIGITSMAX]==6000);
+    assert(FixtureEeprom::dwords[EPR_RF_EMERGENCYPAUSEDIGITSMIN]==-6000 && FixtureEeprom::dwords[EPR_RF_EMERGENCYPAUSEDIGITSMAX]==6000);
     assert(EEPROM::persistenceCommits==saves);
-    sample(EMERGENCY_PAUSE_DIGITS_MAX + 1, EMERGENCY_PAUSE_CHECKS);
+    sample(EMERGENCY_PAUSE_DIGITS_MAX + 1, expectedPauseSamples);
     assert(!Printer::pause.isPaused());
 
     command.S = -7000;
     command.P = 7000;
     configurePressure(3075, &command);
-    sample(-7500, EMERGENCY_PAUSE_CHECKS - 1);
+    sample(-7500, expectedPauseSamples - 1);
     assert(!Printer::pause.isPaused());
     Printer::axesHomed = false;
     sample(-7500);
     Printer::axesHomed = true;
-    sample(-7500, EMERGENCY_PAUSE_CHECKS - 1);
+    sample(-7500, expectedPauseSamples - 1);
     assert(!Printer::pause.isPaused());
     sample(-7500);
     assert(Printer::pause.isPaused() && !Printer::pause.isSettled());
@@ -1031,14 +1058,14 @@ void pressureStop() {
     // menu settings, not a removed serial interface.
     Printer::pressureProtection.setStopLimits({-12000,11500});
     EEPROM::storePressureLimits(true,-12000,11500,true,true);
-    assert(HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMIN) == -12000);
-    assert(HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMAX) == 11500);
+    assert(FixtureEeprom::readWord(EPR_RF_EMERGENCYZSTOPDIGITSMIN) == -12000);
+    assert(FixtureEeprom::readWord(EPR_RF_EMERGENCYZSTOPDIGITSMAX) == 11500);
     const unsigned saves=EEPROM::persistenceCommits;
     EEPROM::storePressureLimits(true,-12000,11500,true,true);
     assert(EEPROM::persistenceCommits==saves);
     // A one-sided menu save does not capture an unrelated temporary limit.
     EEPROM::storePressureLimits(true,-11900,0,true,false);
-    assert(HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMAX)==11500 && EEPROM::persistenceCommits==saves+1);
+    assert(FixtureEeprom::readWord(EPR_RF_EMERGENCYZSTOPDIGITSMAX)==11500 && EEPROM::persistenceCommits==saves+1);
     EEPROM::storePressureLimits(true,-12000,0,true,false);
 
     PrintLine::direct.task = DIRECT_RUNNING;
@@ -1054,14 +1081,14 @@ void pressureStop() {
         clockMs += elapsed;
         handleStrainGaugeFeatures(clockMs);
     };
-    advance(EMERGENCY_STOP_INTERVAL);
+    advance(expectedStopIntervalMs);
     assert(strainGaugeReads == 0);
     advance(1);
-    advance(EMERGENCY_STOP_INTERVAL);
+    advance(expectedStopIntervalMs);
     assert(strainGaugeReads == 1);
     advance(1);
     assert(!output.blocked() && output.pendingSteps() == 5);
-    advance(EMERGENCY_STOP_INTERVAL + 1);
+    advance(expectedStopIntervalMs + 1);
     assert(output.blocked() && !output.pendingSteps() && !pressureStops);
 
     PrintLine extrusion;
@@ -1077,7 +1104,7 @@ void pressureStop() {
     injectAdvanceTestSteps(&testStep);
     assert(output.pendingSteps() == 0 && Extruder::stepPulses == 0);
 
-    sample(11500, EMERGENCY_STOP_CHECKS);
+    sample(11500, expectedStopSamples);
     assert(!output.blocked() && !output.pendingSteps());
     {
         InterruptProtectedBlock lock;
@@ -1087,7 +1114,7 @@ void pressureStop() {
     assert(output.pendingSteps() == 0 && Extruder::stepPulses == 0);
     PrintLine::direct.setMoveOfAxisFinished(E_AXIS);
     Extruder::current->stepperDirection = 1; // A cached direction cannot hide a Z move.
-    sample(-12001, EMERGENCY_STOP_CHECKS - 1);
+    sample(-12001, expectedStopSamples - 1);
     assert(!Printer::extrusionOutput.blocked());
     expectPressureStop = true;
     sample(-12001);
@@ -1096,12 +1123,12 @@ void pressureStop() {
     PrintLine::direct.task = DIRECT_IDLE;
     PrintLine::direct.stepsRemaining = 0;
     Printer::pressureProtection.setStopLimits({0,0});
-    assert(HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMIN) == -12000);
-    assert(HAL::eprGetInt16(EPR_RF_EMERGENCYZSTOPDIGITSMAX) == 11500);
-    sample(0, EMERGENCY_STOP_CHECKS);
+    assert(FixtureEeprom::readWord(EPR_RF_EMERGENCYZSTOPDIGITSMIN) == -12000);
+    assert(FixtureEeprom::readWord(EPR_RF_EMERGENCYZSTOPDIGITSMAX) == 11500);
+    sample(0, expectedStopSamples);
     assert(!Printer::extrusionOutput.blocked());
     // The temporary zero band still rejects any nonzero average.
-    sample(1, EMERGENCY_STOP_CHECKS);
+    sample(1, expectedStopSamples);
     assert(Printer::extrusionOutput.blocked());
 }
 
@@ -1169,7 +1196,7 @@ void pressureWithFrozenZ() {
     const auto move = PrintLine::activeMove();
     assert(move.source == PrintLine::ActiveMove::Source::Direct);
     assert(move.usesAxis(E_AXIS) && !move.usesAxis(Z_AXIS));
-    sample(EMERGENCY_STOP_DIGITS_MAX + 1, EMERGENCY_STOP_CHECKS);
+    sample(EMERGENCY_STOP_DIGITS_MAX + 1, expectedStopSamples);
     assert(!pressureStops && Printer::extrusionOutput.blocked());
 }
 
@@ -1274,7 +1301,7 @@ void parkAndResume() {
     Printer::offsetRelativeStepsCoordinates(0,0,Printer::pause.limitZJog(-int32_t(zStepsPerMm)),0);
     assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ - static_cast<long>(zStepsPerMm));
 
-    sample(EMERGENCY_STOP_DIGITS_MAX + 1, 2 * EMERGENCY_STOP_CHECKS);
+    sample(EMERGENCY_STOP_DIGITS_MAX + 1, 2 * expectedStopSamples);
     assert(Printer::extrusionOutput.blocked());
     sample(printingForce, 50);
     assert(!Printer::extrusionOutput.blocked() && Printer::pause.isWarmPause());
@@ -1336,7 +1363,7 @@ void senseOffsetWindow() {
     const auto& offset = Printer::zOffset;
     const auto& controller = Printer::senseOffsetControl;
     forceDigits = printingForce;
-    clockMs += SENSIBLE_PRESSURE_INTERVAL;
+    clockMs += expectedSenseIntervalMs;
     handleStrainGaugeFeatures(clockMs);
     assert(!controller.inLearningRange());
 
@@ -1402,24 +1429,24 @@ void senseOffsetSettings() {
     assert(EEPROM::persistenceCommits == beforeCommit + 1);
     assert(queuedSenseOffsetEnables == 1 && controller.limits().thresholdDigits == senseThreshold);
     assert(controller.limits().maxMicrometers == 55);
-    assert(HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
-    assert(HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX) == 55);
-    const unsigned beforeQueue = HAL::eepromReads;
+    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
+    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX) == 55);
+    const unsigned beforeQueue = FixtureEeprom::reads;
     Printer::enableSenseOffsetnow();
-    assert(HAL::eepromReads == beforeQueue);
+    assert(FixtureEeprom::reads == beforeQueue);
     assert(controller.limits().thresholdDigits == 3200);
 
     // The queue accepts only stored thresholds strictly inside its bounds.
-    HAL::eprSetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS, EMERGENCY_PAUSE_DIGITS_MAX);
-    HAL::eprSetInt16(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX, 300);
+    FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_DIGITS, EMERGENCY_PAUSE_DIGITS_MAX);
+    FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX, 300);
     EEPROM::publishSenseOffsetSettings();
-    const unsigned beforeInvalidQueue = HAL::eepromReads;
+    const unsigned beforeInvalidQueue = FixtureEeprom::reads;
     Printer::enableSenseOffsetnow();
-    assert(HAL::eepromReads == beforeInvalidQueue);
+    assert(FixtureEeprom::reads == beforeInvalidQueue);
     const auto limits = controller.limits();
     assert(limits.thresholdDigits == 3200 && limits.maxMicrometers == 55);
-    HAL::eprSetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS, 3200);
-    HAL::eprSetInt16(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX, 55);
+    FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_DIGITS, 3200);
+    FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX, 55);
     EEPROM::publishSenseOffsetSettings();
 
     command.explicitP = true;
@@ -1427,7 +1454,7 @@ void senseOffsetSettings() {
     command.S = 0;
     configureSenseOffset(&command);
     assert(queuedSenseOffsetEnables == 1 && !controller.limits().thresholdDigits);
-    assert(HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
+    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
     sample(printingForce, 10);
     assert(Printer::zOffset.senseMicrometers() == initialClearance);
 
@@ -1440,28 +1467,28 @@ void senseOffsetSettings() {
     assert(controller.limits().thresholdDigits == EMERGENCY_PAUSE_DIGITS_MAX * 0.8);
     uid.senseOffsetUpAction();
     assert(controller.limits().thresholdDigits == 0);
-    assert(HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
+    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
     for (int i = 0; i < 10; ++i)
         uid.senseOffsetUpAction();
     assert(controller.limits().thresholdDigits == 500);
-    assert(HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 500);
+    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 500);
     uid.senseOffsetDownAction();
     assert(controller.limits().thresholdDigits == 400);
-    assert(HAL::eprGetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 500);
+    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 500);
 }
 
 void senseOffsetLimitInterrupt() {
     sample(printingForce, 9);
     // Activate a tighter cap from the step queue just before the increment write.
-    HAL::eprSetInt16(EPR_RF_MOD_SENSEOFFSET_DIGITS, 4500);
-    HAL::eprSetInt16(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX, 21);
+    FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_DIGITS, 4500);
+    FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX, 21);
     EEPROM::publishSenseOffsetSettings();
-    const unsigned beforeInterrupt = HAL::eepromReads;
+    const unsigned beforeInterrupt = FixtureEeprom::reads;
     onInterrupt = Printer::enableSenseOffsetnow;
     interruptBeforeLock = 5;
     sample(printingForce);
     assert(!interruptBeforeLock && Printer::senseOffsetControl.limits().maxMicrometers == 21);
-    assert(HAL::eepromReads == beforeInterrupt);
+    assert(FixtureEeprom::reads == beforeInterrupt);
     assert(Printer::zOffset.senseMicrometers() == initialClearance);
     sample(printingForce, 5);
     assert(Printer::zOffset.senseMicrometers() == 21);
@@ -3555,16 +3582,16 @@ void manualExtrusionDuringPause(bool advance) {
         duringMove = [](long, long, long, long e) {
             if (e == Printer::manualExtrusionSteps()) {
                 // Timer1 admitted the jog. DMS trips before COMPA emits it.
-                sample(EMERGENCY_STOP_DIGITS_MAX + 1, 2 * EMERGENCY_STOP_CHECKS);
+                sample(EMERGENCY_STOP_DIGITS_MAX + 1, 2 * expectedStopSamples);
             }
         };
     } else {
-        sample(EMERGENCY_STOP_DIGITS_MAX + 1, 2 * EMERGENCY_STOP_CHECKS);
+        sample(EMERGENCY_STOP_DIGITS_MAX + 1, 2 * expectedStopSamples);
     }
     extrudeFromPanel();
     duringMove = nullptr;
     assert(output.blocked() && !output.pendingSteps() && motor() == preparedFilament - parkE);
-    sample(0, 2 * EMERGENCY_STOP_CHECKS);
+    sample(0, 2 * expectedStopSamples);
     assert(Printer::pause.resume() && Printer::pause.allowsQueueAdvance());
     assert(motor() == preparedFilament);
 
@@ -3626,25 +3653,25 @@ void advancePauseWithPressureLimit() {
         for (int pulse = 0; pulse < 3; ++pulse)
             tickAdvanceInterrupt();
         assert(Extruder::current->deliveredSteps == -1);
-        sample(EMERGENCY_STOP_DIGITS_MAX + 1, EMERGENCY_STOP_CHECKS);
+        sample(EMERGENCY_STOP_DIGITS_MAX + 1, expectedStopSamples);
         assert(Printer::extrusionOutput.blocked() && !Printer::extrusionOutput.pendingSteps());
     };
     Printer::pause.request(PrintPause::Destination::InPlace);
     Printer::pause.serviceMotion();
     assert(Printer::pause.isSettled() && Extruder::current->deliveredSteps == -1);
 
-    sample(0, EMERGENCY_STOP_CHECKS);
+    sample(0, expectedStopSamples);
     assert(!output.blocked());
     duringMove = [](long, long, long, long e) {
         assert(e == 3); // Only three physical retract steps remain to return.
         tickAdvanceInterrupt(); // DIR changes first.
         tickAdvanceInterrupt();
         assert(Extruder::current->deliveredSteps == 0);
-        sample(EMERGENCY_STOP_DIGITS_MAX + 1, EMERGENCY_STOP_CHECKS);
+        sample(EMERGENCY_STOP_DIGITS_MAX + 1, expectedStopSamples);
     };
     assert(Printer::pause.resume() && Printer::pause.isSettled() && incompleteReturns == 1);
 
-    sample(0, EMERGENCY_STOP_CHECKS);
+    sample(0, expectedStopSamples);
     duringMove = [](long, long, long, long e) { assert(e == 2); };
     assert(Printer::pause.resume() && Printer::pause.allowsQueueAdvance());
     duringMove = nullptr;

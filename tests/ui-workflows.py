@@ -28,13 +28,13 @@ def main():
     fmt, act, settings, epr = (read(n) for n in
         ("UiFormatting.cpp", "UiActions.cpp", "UiSettings.cpp", "EepromZoneRuntime.cpp"))
     defs = "\n".join(read(n) for n in
-        ("Configuration.h", "HAL.h", "RF.h", "Ui.h", "UiLang.h"))
+        ("Configuration.h", "HAL.h", "Ui.h", "UiLang.h"))
     macros = "\n".join(re.findall(
-        r"^#define (?:EEPROM_MAX_HEAT_BED_SECTORS|PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
+        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
         defs, re.M))
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
-    macros += "\n" + "\n".join(re.findall(r"^constexpr int (?:UI_ACTION_\w+|UI_MENU_TYPE_\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;", header + "\n" + read("RF.h"), re.M))
+    macros += "\n" + "\n".join(re.findall(r"^constexpr int (?:UI_ACTION_\w+|UI_MENU_TYPE_\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;", header, re.M))
     macros += "\n#include \"DisplayModes.h\"\n#include \"PartFanControl.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n"
     macros += "\n" + section(read("Extruder.h"), "class ToolOffsets {", "class Extruder;")
     geometry = section(header, "#define UI_ROWS 4", "//mtype usw.")
@@ -60,9 +60,9 @@ def main():
         match = re.search(r"^#define " + name + r" \{(?:\\\n|[^\n])+", menu, re.M)[0]
         for entry in entries:
             assert entry in match.replace("\\\n", ""), (name, entry)
-    assert re.search(r"UI_MENU_SUBMENU\(ui_menu_conf_preheat,\s*UI_TEXT_PREHEAT_PROFILES,\s*ui_menu_preheat\)", menu)
-    assert re.search(r"UI_MENU_SUBMENU\(ui_menu_main3,\s*UI_TEXT_EXTRUDER,\s*ui_menu_extruder\)", menu)
-    assert re.search(r"UI_MENU_SUBMENU\(ui_menu_main5,\s*UI_TEXT_CONFIGURATION,\s*ui_menu_configuration\)", menu)
+    assert re.search(r"UI_MENU_LINK\(ui_menu_conf_preheat,\s*UI_TEXT_PREHEAT_PROFILES,\s*ui_menu_preheat\)", menu)
+    assert re.search(r"UI_MENU_LINK\(ui_menu_main3,\s*UI_TEXT_EXTRUDER,\s*ui_menu_extruder\)", menu)
+    assert re.search(r"UI_MENU_LINK\(ui_menu_main5,\s*UI_TEXT_CONFIGURATION,\s*ui_menu_configuration\)", menu)
     assert "#define UI_PAGES {&ui_page1 UI_MOD_PAGES," in menu
     assert "#define UI_MOD_PAGES , &ui_page_mod" in menu
     for key, action in (("E1", "UP"), ("E2", "DOWN")):
@@ -127,12 +127,28 @@ def main():
     # Compile the complete real tree, not synthetic copies of the filtered lists.
     menu_defs = menu.replace("(unsigned int)&entries", "(uintptr_t)&entries")
     menu_defs += "\n#define QUICK_WINDOW {&ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b}\nUI_MENU(quick_window, QUICK_WINDOW)\n"
+    # Compile the actual count helper at the inclusive limit and reject 256.
+    count_helper = section(menu, "template<typename Entry, size_t Count>", "#define UI_TEXT4(")
+    count_source = "#include <stdint.h>\n#include <stddef.h>\n" + count_helper
+    count_cmd = [os.environ.get("CXX", "c++"), "-std=c++11", "-x", "c++", "-fsyntax-only", "-"]
+    subprocess.run(count_cmd, input=count_source +
+                   "\nconstexpr uint8_t entries[255] = {};\n"
+                   "static_assert(uiMenuEntryCount(entries) == 255, \"inclusive limit\");\n",
+                   text=True, check=True)
+    oversized = subprocess.run(count_cmd, input=count_source +
+                               "\nconstexpr uint8_t entries[256] = {};\n"
+                               "constexpr auto count = uiMenuEntryCount(entries);\n",
+                               text=True, capture_output=True)
+    assert oversized.returncode != 0 and "Menu entry count must be 1..255" in oversized.stderr
+    # Use the actual production record layout, not a duplicate host count field.
+    menu_data = section(header, "typedef struct UIMenuData", "} const UIMenu;") + "} const UIMenu;\n"
     with TemporaryDirectory(prefix="rfx-ui-workflows-") as d:
         build = Path(d)
         guard = section(header, "    class ScopedActionExclusion {", "    void slowAction();")
         delay = section(header, "    static constexpr millis_t menuAutoReturnDelayMs", "    millis_t autoReturnTime_")
         for name, text in (("panel-guard.inc", guard), ("menu-delay.inc", delay),
-                           ("defs.inc", macros), ("firmware.inc", generated), ("menus.inc", menu_defs)):
+                           ("defs.inc", macros), ("firmware.inc", generated), ("menus.inc", menu_defs),
+                           ("menu-data.inc", menu_data)):
             (build / name).write_text(text, encoding="utf-8")
         (build / "test.cpp").write_text(HARNESS, encoding="utf-8")
         # Match stock extruder counts and the X44 retrofit from the AVR build.
@@ -174,6 +190,7 @@ using std::fabs;
 #include "Constants.h"
 using millis_t = uint32_t;
 #include "defs.inc"
+#include "BedMesh.h"
 #include "PreheatProfiles.h"
 #include "ZOffset.h"
 #include "BedTemperatureLimit.h"
@@ -235,20 +252,26 @@ millis_t timeInMilliseconds() { return 5; }
 void delayMilliseconds(unsigned) { assert(false && "unexpected LCD clear in normal UI replay"); }
 uint8_t eprGetByte(unsigned p) { return eeprom.at(p); }
 void eprSetByte(unsigned p, uint8_t v) { writes.push_back(p); eeprom.at(p) = v; }
-int16_t eprGetInt16(unsigned p) { return int16_t(uint16_t(eeprom.at(p)) | uint16_t(eeprom.at(p+1))<<8); }
-int32_t eprGetInt32(unsigned p) {
-    uint32_t v=0; for(unsigned i=0;i<4;i++) v |= uint32_t(eeprom.at(p+i))<<(8*i); return int32_t(v);
 }
-void eprSetInt16(unsigned p, int16_t v) {
-    writes.push_back(p); for(unsigned i=0;i<2;i++) eeprom.at(p+i)=uint16_t(v)>>(8*i);
+// Logical field access for the UI's fake transaction boundary. The write
+// ledger records one field commit, not individual physical byte programs.
+namespace FixtureEeprom {
+int16_t readWord(unsigned p) {
+    return int16_t(uint16_t(HAL::eeprom.at(p)) | uint16_t(HAL::eeprom.at(p+1))<<8);
 }
-void eprSetInt32(unsigned p, int32_t v) {
-    writes.push_back(p); for(unsigned i=0;i<4;i++) eeprom.at(p+i)=uint32_t(v)>>(8*i);
+int32_t readDword(unsigned p) {
+    uint32_t v=0; for(unsigned i=0;i<4;i++) v |= uint32_t(HAL::eeprom.at(p+i))<<(8*i); return int32_t(v);
+}
+void storeWord(unsigned p, int16_t v) {
+    HAL::writes.push_back(p); for(unsigned i=0;i<2;i++) HAL::eeprom.at(p+i)=uint16_t(v)>>(8*i);
+}
+void storeDword(unsigned p, int32_t v) {
+    HAL::writes.push_back(p); for(unsigned i=0;i<4;i++) HAL::eeprom.at(p+i)=uint32_t(v)>>(8*i);
 }
 }
 enum { Processing };
 namespace Commands { void checkForPeriodicalActions(int) {} void printCurrentPosition() {} void setFanSpeed(uint8_t v){HAL::fanSpeed=v;} }
-template<class T, class L, class H> T constrain(T v, L low, H high) { return v < low ? low : v > high ? high : v; }
+#include "RMathBounds.h"
 bool panelExcluded();
 namespace PrintLine {
 bool queued=false, direct=false;
@@ -365,10 +388,10 @@ static bool persist(Patch p) {
     if(p.width==1) {
         if(HAL::eprGetByte(p.pos)!=uint8_t(p.bits))HAL::eprSetByte(p.pos,uint8_t(p.bits));
     } else if(p.width==2) {
-        if(HAL::eprGetInt16(p.pos)!=int16_t(p.bits))HAL::eprSetInt16(p.pos,int16_t(p.bits));
+        if(FixtureEeprom::readWord(p.pos)!=int16_t(p.bits))FixtureEeprom::storeWord(p.pos,int16_t(p.bits));
     } else {
         assert(p.width==4);
-        if(HAL::eprGetInt32(p.pos)!=int32_t(p.bits))HAL::eprSetInt32(p.pos,int32_t(p.bits));
+        if(FixtureEeprom::readDword(p.pos)!=int32_t(p.bits))FixtureEeprom::storeDword(p.pos,int32_t(p.bits));
     }
     return true;
 }
@@ -382,15 +405,16 @@ static bool saveLive(uint32_t mask) {
         && persist(Patch::word(Field::F_RF_PREHEAT_B_HOTEND,b.hotend));
 }
 static bool reloadProfiles() {
-    const bool a=Printer::preheatProfiles.readStored(PreheatProfiles::Profile::A,{HAL::eprGetInt16(preheatPos),HAL::eprGetInt16(preheatPos+2)});
-    const bool b=Printer::preheatProfiles.readStored(PreheatProfiles::Profile::B,{HAL::eprGetInt16(preheatPos+4),HAL::eprGetInt16(preheatPos+6)});
+    const bool a=Printer::preheatProfiles.readStored(PreheatProfiles::Profile::A,{FixtureEeprom::readWord(preheatPos),FixtureEeprom::readWord(preheatPos+2)});
+    const bool b=Printer::preheatProfiles.readStored(PreheatProfiles::Profile::B,{FixtureEeprom::readWord(preheatPos+4),FixtureEeprom::readWord(preheatPos+6)});
     return a||b;
 }
 std::string status;
 #define UI_STATUS_UPD(x) status=x
 typedef struct { const char* text; uint8_t menuType; uintptr_t action;
     uint8_t filter,nofilter; bool showEntry() const; } const UIMenuEntry;
-typedef struct { uint8_t menuType; int id,numEntries; const void* entries; } const UIMenu;
+#include "menu-data.inc"
+static_assert(sizeof(((UIMenu*)nullptr)->numEntries) == 1, "one-byte menu count");
 #include "menus.inc"
 const UIMenuEntry* menuEntry(UIMenu* menu, unsigned index) {
     assert(menu->menuType==UI_MENU_TYPE_SUBMENU && index<unsigned(menu->numEntries));
@@ -522,12 +546,12 @@ void meshSelection(){
     assert(selectedSlot==0 && shown()=="Off");
     turn(-1);
     assert(slotAttempts==1);
-    for(int i=1;i<=EEPROM_MAX_HEAT_BED_SECTORS;++i){
+    for(int i=1;i<=BedMesh::maxSlots;++i){
         turn(1);
         assert(selectedSlot==i && shown()==std::to_string(i));
     }
     turn(1);
-    assert(slotAttempts==1+EEPROM_MAX_HEAT_BED_SECTORS);
+    assert(slotAttempts==1+BedMesh::maxSlots);
     slotBusy=true;
     turn(-1);
     assert(selectedSlot==9 && deniedEdits==1);
@@ -576,13 +600,13 @@ void temperatureKeys() {
 void preheat() {
     using P=PreheatProfiles::Profile;
     HAL::eeprom.fill(0xff);
-    HAL::eprSetInt16(sensePos,700); HAL::eprSetInt32(offsetPos,0);
+    FixtureEeprom::storeWord(sensePos,700); FixtureEeprom::storeDword(offsetPos,0);
     const auto before=HAL::eeprom;
     Printer::preheatProfiles.restoreDefaults();
     EEPROM::storePreheatProfiles();
     unchangedExcept(before,preheatPos,preheatPos+8);
-    assert(HAL::eprGetInt16(preheatPos)==60 && HAL::eprGetInt16(preheatPos+2)==180);
-    assert(HAL::eprGetInt16(preheatPos+4)==100 && HAL::eprGetInt16(preheatPos+6)==210);
+    assert(FixtureEeprom::readWord(preheatPos)==60 && FixtureEeprom::readWord(preheatPos+2)==180);
+    assert(FixtureEeprom::readWord(preheatPos+4)==100 && FixtureEeprom::readWord(preheatPos+6)==210);
     const unsigned addresses[]={preheatPos,preheatPos+2,preheatPos+4,preheatPos+6};
     const int changed[]={65,195,115,230};
     const int increments[]={5,15,15,20};
@@ -592,7 +616,7 @@ void preheat() {
         assert(entry->menuType==4 && entry->showEntry());
         HAL::writes.clear();
         uid.changeSwitchCase(entry->action,increments[i]);
-        assert(HAL::eprGetInt16(addresses[i])==changed[i]);
+        assert(FixtureEeprom::readWord(addresses[i])==changed[i]);
         unchangedExcept(old,addresses[i],addresses[i]+2);
         assert(HAL::writes.size()==1 && HAL::writes.back()==addresses[i]);
     }
@@ -618,15 +642,15 @@ void preheat() {
         bool bed=i%2==0;
         int max=bed?bedMax:UI_SET_MAX_EXTRUDER_TEMP;
         int min=bed?UI_SET_MIN_HEATED_BED_TEMP:UI_SET_MIN_EXTRUDER_TEMP;
-        uid.changeSwitchCase(action,127); assert(HAL::eprGetInt16(addresses[i])==max);
+        uid.changeSwitchCase(action,127); assert(FixtureEeprom::readWord(addresses[i])==max);
         HAL::writes.clear(); uid.changeSwitchCase(action,1); uid.changeSwitchCase(action,0); assert(HAL::writes.empty());
         uid.changeSwitchCase(action,-127); uid.changeSwitchCase(action,-127);
-        assert(HAL::eprGetInt16(addresses[i])==0);
+        assert(FixtureEeprom::readWord(addresses[i])==0);
         HAL::writes.clear(); uid.changeSwitchCase(action,-1); assert(HAL::writes.empty());
-        uid.changeSwitchCase(action,1); assert(HAL::eprGetInt16(addresses[i])==min);
+        uid.changeSwitchCase(action,1); assert(FixtureEeprom::readWord(addresses[i])==min);
         uid.changeSwitchCase(action,127);
-        assert(HAL::eprGetInt16(addresses[i])==std::min(max,min+127));
-        uid.changeSwitchCase(action,127); assert(HAL::eprGetInt16(addresses[i])==max);
+        assert(FixtureEeprom::readWord(addresses[i])==std::min(max,min+127));
+        uid.changeSwitchCase(action,127); assert(FixtureEeprom::readWord(addresses[i])==max);
     }
     show(&ui_menu_preheat,2); rowIs(0,' ',"A Bed 140 C"); rowIs(1,' ',"A Ext 270 C");
     rowIs(2,char(CHAR_SELECTOR),"B Bed 140 C"); rowIs(3,' ',"B Ext 270 C");
@@ -680,7 +704,7 @@ void offset() {
         const bool changed=extruder[1].offsetMM[axis]!=expected;
         turn(y,by);
         assert(extruder[1].offsetMM[axis]==expected && EEPROM::toolStores==calls+changed);
-        assert(uint32_t(HAL::eprGetInt32(pos))==Patch::real(field,expected).bits);
+        assert(uint32_t(FixtureEeprom::readDword(pos))==Patch::real(field,expected).bits);
         const auto travel=Printer::axisLengthMM_[axis]+std::fabs(expected);
         assert(Printer::maxSoftEndstopSteps_[axis]==int32_t(travel*Printer::stepsPerMm(axis)));
         unchangedExcept(saved,pos,pos+4);
@@ -761,7 +785,7 @@ void offset() {
         HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_DOWN);
         assert(z.manualMicrometers()==5*i && z.senseMicrometers()==205-5*i);
         assert(z.effectiveSteps()==int32_t(205*scale/1000.0f));
-        assert(HAL::eprGetInt32(offsetPos)==5*i && (HAL::writes==std::vector<unsigned>{offsetPos}));
+        assert(FixtureEeprom::readDword(offsetPos)==5*i && (HAL::writes==std::vector<unsigned>{offsetPos}));
         unchangedExcept(before,offsetPos,offsetPos+4);
         HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_UP);
         assert(z.manualMicrometers()==5*i && z.senseMicrometers()==200-5*i);
@@ -770,13 +794,13 @@ void offset() {
     // Simulated reboot/reload: only the manual part is durable.
     set(25,100); press(UI_ACTION_RF_HEAT_BED_DOWN); press(UI_ACTION_RF_HEAT_BED_UP);
     assert(z.manualMicrometers()==30 && z.senseMicrometers()==95);
-    z.clearSenseOffset(scale); z.setManualMicrometers(HAL::eprGetInt32(offsetPos),scale);
+    z.clearSenseOffset(scale); z.setManualMicrometers(FixtureEeprom::readDword(offsetPos),scale);
     assert(z.manualMicrometers()==30 && z.senseMicrometers()==0);
     // Insufficient dynamic offset: the remaining portion of UP reduces manual.
     set(20,2); auto initial=z.effectiveSteps();
     press(UI_ACTION_RF_HEAT_BED_DOWN); HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_UP);
     assert(z.manualMicrometers()==22 && z.senseMicrometers()==0 && z.effectiveSteps()==initial);
-    assert(HAL::eprGetInt32(offsetPos)==22 && (HAL::writes==std::vector<unsigned>{offsetPos}));
+    assert(FixtureEeprom::readDword(offsetPos)==22 && (HAL::writes==std::vector<unsigned>{offsetPos}));
     // Zero snapping and upper clamp are intentionally not an exact transfer.
     set(-2,20); press(UI_ACTION_RF_HEAT_BED_DOWN); assert(z.manualMicrometers()==0);
     press(UI_ACTION_RF_HEAT_BED_UP); assert(z.manualMicrometers()==0 && z.senseMicrometers()==15);
@@ -795,7 +819,7 @@ void offset() {
     press(UI_ACTION_RF_HEAT_BED_UP);
     assert(HAL::writes.empty() && HAL::eeprom==saved);
     assert(z.manualMicrometers()==50 && z.senseMicrometers()==25);
-    assert(HAL::eprGetInt16(sensePos)==700);
+    assert(FixtureEeprom::readWord(sensePos)==700);
 }
 void navigation() {
     // Real navigation path: wrap, hidden-entry skip, edit routing, page wrap.
@@ -812,11 +836,11 @@ void navigation() {
     Printer::activeModes=1; uid.nextPreviousAction(1); assert(uid.menuPos[1]==1);
     Printer::activeModes=0; uid.menuPos[1]=0;
     uid.activeAction=UI_ACTION_PREHEAT_A_BED;
-    const int old=HAL::eprGetInt16(preheatPos);
-    uid.nextPreviousAction(1); assert(uid.menuPos[1]==0 && HAL::eprGetInt16(preheatPos)==old-1);
+    const int old=FixtureEeprom::readWord(preheatPos);
+    uid.nextPreviousAction(1); assert(uid.menuPos[1]==0 && FixtureEeprom::readWord(preheatPos)==old-1);
     assert(uid.autoReturnTime_==5+120000u);
     Printer::uiError=true; uid.nextPreviousAction(1);
-    assert(!Printer::uiError && HAL::eprGetInt16(preheatPos)==old-1);
+    assert(!Printer::uiError && FixtureEeprom::readWord(preheatPos)==old-1);
     uid.activeAction=0; uid.menuLevel=0; uid.menuPos[0]=0;
     uid.nextPreviousAction(-1); assert(uid.menuPos[0]==panelPageCount-1);
     uid.nextPreviousAction(1); assert(uid.menuPos[0]==0);
@@ -829,7 +853,7 @@ void navigation() {
 void auditMenus(UIMenu* menu, std::set<UIMenu*>& seen) {
     if (!seen.insert(menu).second) return;
     if (menu->menuType != UI_MENU_TYPE_SUBMENU) return;
-    assert(menu->numEntries>0 && menu->numEntries<=255);
+    assert(menu->numEntries>0); // Upper bound is enforced by uiMenuEntryCount.
     bool unconditional=false;
     for(int i=0;i<menu->numEntries;++i) {
         auto e=menuEntry(menu,i);

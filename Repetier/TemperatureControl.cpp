@@ -423,7 +423,7 @@ void Extruder::manageTemperatures() {
 
         millis_t time = HAL::timeInMilliseconds(); // compare time for decouple tests
         // Run test if heater and sensor are decoupled
-        bool decoupleTestRequired = !errorDetected && act->decoupleTestPeriod > 0 && (time - act->lastDecoupleTest) > act->decoupleTestPeriod; // time enough for temperature change?
+        bool decoupleTestRequired = !errorDetected && (time - act->lastDecoupleTest) > TemperatureController::decoupleTestPeriod; // time enough for temperature change?
         if (decoupleTestRequired) {
             using ThermalEmergency::Cause;
             Cause cause=Cause::None;
@@ -440,7 +440,7 @@ void Extruder::manageTemperatures() {
                 delta=act->currentTemperatureC-act->targetTemperatureC;
                 threshold=DECOUPLING_TEST_MAX_HOLD_VARIANCE;
                 if (fabs(delta)>threshold) cause=Cause::HoldFailure;
-                else act->lastDecoupleTest=time-act->decoupleTestPeriod+1000;
+                else act->lastDecoupleTest=time-TemperatureController::decoupleTestPeriod+1000;
             }
             if (cause!=Cause::None) {
                 errorDetected=1;
@@ -479,14 +479,14 @@ void Extruder::manageTemperatures() {
             act->tempIState = 0;
         } else {
             const float pd = act->pidPGain * error - act->pidDGain * act->filteredSlope;
-            const float candidate = constrain(act->tempIState + act->pidIGain * error * dt,
+            const float candidate = RMath::clamp(act->tempIState + act->pidIGain * error * dt,
                                               act->tempIStateLimitMin, act->tempIStateLimitMax);
             // Integrate only when unsaturated or when unwinding saturation.
             if ((pd + candidate <= act->pidMax || error < 0)
                 && (pd + candidate >= 0 || error > 0))
                 act->tempIState = candidate;
             // Clamp in float before converting to the AVR's narrow integer type.
-            const float duty = constrain(pd + act->tempIState, 0.0f, float(act->pidMax));
+            const float duty = RMath::clamp(pd + act->tempIState, 0.0f, float(act->pidMax));
             output = static_cast<uint8_t>(duty);
             if (!act->isDecoupleHold() && error > DECOUPLING_TEST_MAX_HOLD_VARIANCE && output > 0)
                 act->startFullDecoupleTest(time);
@@ -535,7 +535,7 @@ void Extruder::manageTemperatures() {
 void TemperatureController::updateTempControlVars() {
     tempIStateLimitMax = RMath::min(int(pidDriveMax), int(pidMax));
     tempIStateLimitMin = -float(RMath::min(int(pidDriveMin), int(pidMax)));
-    tempIState = constrain(tempIState, tempIStateLimitMin, tempIStateLimitMax);
+    tempIState = RMath::clamp(tempIState, tempIStateLimitMin, tempIStateLimitMax);
 }
 
 bool TemperatureController::adjustPidPowerLimit(int8_t increment) {
@@ -543,7 +543,7 @@ bool TemperatureController::adjustPidPowerLimit(int8_t increment) {
     // explicit increase selects the first usable cap and requires a tune.
     const uint8_t next = pidMax == 0
         ? (increment > 0 ? PidPower::MinimumActive : 0)
-        : constrain(int(pidMax) + increment, PidPower::MinimumActive, 255);
+        : RMath::clamp(int(pidMax) + increment, PidPower::MinimumActive, 255);
     if (next == pidMax) return false;
     invalidatePidCalibration();
     pidMax = next;
@@ -720,7 +720,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     float kuSum = 0, tuSum = 0, prevKu = 0, prevTu = 0;
     millis_t onTime = 0;
     unsigned cycles = 0, stable = 0;
-    const unsigned limit = constrain(maxCycles, 5, 20);
+    const unsigned limit = RMath::clamp(maxCycles, 5, 20);
     bool heating = currentTemperatureC < temp - hysteresis;
     bool completeCycle = heating;
     HAL::setHeaterDuty(pwmIndex, heating ? autotunePowerLimit : 0, &firstSample);

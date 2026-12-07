@@ -46,129 +46,47 @@ constexpr uint16_t address(uint8_t id) { return Base + (uint16_t(id) << 5); }
 constexpr uint8_t blockOf(uint16_t pos) { return pos >= Base && pos < End ? uint8_t((pos-Base)>>5) : 255; }
 
 inline uint8_t length(uint8_t id) {
+    static const uint8_t lengths[]
 #ifdef __AVR__
-    static const uint8_t lengths[] PROGMEM = {0,29,24,8,26,5,29,29,20,20,19,1,8,4,7,12,6,7,6,4,3,8};
+        PROGMEM
+#endif
+        = {0,29,24,8,26,5,29,29,20,20,19,1,8,4,7,12,6,7,6,4,3,8};
+#ifdef __AVR__
     return id <= Last ? pgm_read_byte(lengths + id) : 0;
 #else
-    static const uint8_t lengths[] = {0,29,24,8,26,5,29,29,20,20,19,1,8,4,7,12,6,7,6,4,3,8};
     return id <= Last ? lengths[id] : 0;
 #endif
 }
 
 // Physical addresses, not public M206 IDs until host compatibility is tested.
 // Grouped arrays (motor currents, PID identity) start at their first byte.
+// A PID identity is one indivisible three-byte internal patch, not a host field.
+struct PidIdentityBytes { uint8_t bytes[3]; };
+static_assert(sizeof(PidIdentityBytes)==3, "PID identity storage width");
+static_assert(sizeof(float)==4, "settings float is binary32");
+
 enum class Field : uint16_t {
-    F_XAXIS_STEPS_PER_MM = 0x0823,
-    F_YAXIS_STEPS_PER_MM = 0x0827,
-    F_ZAXIS_STEPS_PER_MM = 0x082B,
-    F_X_LENGTH = 0x082F,
-    F_Y_LENGTH = 0x0833,
-    F_Z_LENGTH = 0x0837,
-    F_RF_MICRO_STEPS_X = 0x083B,
-    F_RF_MICRO_STEPS_Y = 0x083C,
-    ReservedGeometry = 0x083D, // padding before the public Z jog word
-    ReservedZJogSteps = 0x083E, // schema 4: retired word
-    F_X_MAX_FEEDRATE = 0x0843,
-    F_Y_MAX_FEEDRATE = 0x0847,
-    F_Z_MAX_FEEDRATE = 0x084B,
-    F_X_HOMING_FEEDRATE_PRINT = 0x084F,
-    F_Y_HOMING_FEEDRATE_PRINT = 0x0853,
-    F_Z_HOMING_FEEDRATE_PRINT = 0x0857,
-    F_MAX_XYJERK = 0x0863,
-    F_MAX_ZJERK = 0x0867,
-    F_X_MAX_ACCEL = 0x0883,
-    F_Y_MAX_ACCEL = 0x0887,
-    F_Z_MAX_ACCEL = 0x088B,
-    F_X_MAX_TRAVEL_ACCEL = 0x088F,
-    F_Y_MAX_TRAVEL_ACCEL = 0x0893,
-    F_Z_MAX_TRAVEL_ACCEL = 0x0897,
-    ReservedPacking = 0x089B, // schema 4: retired word; not an internal patch/host field
-    F_RF_MOTOR_CURRENT = 0x08A3,
-    F_E0_STEPS_PER_MM = 0x08C3,
-    F_E0_MAX_FEEDRATE = 0x08C7,
-    F_E0_MAX_START_FEEDRATE = 0x08CB,
-    F_E0_MAX_ACCELERATION = 0x08CF,
-    F_E0_ADVANCE_L = 0x08D3,
-    F_E0_X_OFFSET = 0x08D7,
-    F_E0_Y_OFFSET = 0x08DB,
-    F_RF_MICRO_STEPS_E0 = 0x08DF,
-    F_E1_STEPS_PER_MM = 0x08E3,
-    F_E1_MAX_FEEDRATE = 0x08E7,
-    F_E1_MAX_START_FEEDRATE = 0x08EB,
-    F_E1_MAX_ACCELERATION = 0x08EF,
-    F_E1_ADVANCE_L = 0x08F3,
-    F_E1_X_OFFSET = 0x08F7,
-    F_E1_Y_OFFSET = 0x08FB,
-    F_RF_MICRO_STEPS_E1 = 0x08FF,
-    F_E0_PID_PGAIN = 0x0903,
-    F_E0_PID_IGAIN = 0x0907,
-    F_E0_PID_DGAIN = 0x090B,
-    F_E0_DRIVE_MIN = 0x090F,
-    F_E0_DRIVE_MAX = 0x0910,
-    F_E0_PID_MAX = 0x0911,
-    F_E0_SENSOR_TYPE = 0x0912,
-    F_PID_CALIBRATION_SLOT_0 = 0x0913,
-    F_E0_COOLER_SPEED = 0x0916,
-    F_E1_PID_PGAIN = 0x0923,
-    F_E1_PID_IGAIN = 0x0927,
-    F_E1_PID_DGAIN = 0x092B,
-    F_E1_DRIVE_MIN = 0x092F,
-    F_E1_DRIVE_MAX = 0x0930,
-    F_E1_PID_MAX = 0x0931,
-    F_E1_SENSOR_TYPE = 0x0932,
-    F_PID_CALIBRATION_SLOT_1 = 0x0933,
-    F_E1_COOLER_SPEED = 0x0936,
-    F_BED_PID_PGAIN = 0x0943,
-    F_BED_PID_IGAIN = 0x0947,
-    F_BED_PID_DGAIN = 0x094B,
-    F_BED_DRIVE_MIN = 0x094F,
-    F_BED_DRIVE_MAX = 0x0950,
-    F_BED_PID_MAX = 0x0951,
-    F_RF_HEATED_BED_SENSOR_TYPE = 0x0952,
-    F_PID_CALIBRATION_SLOT_2 = 0x0953,
-    F_NEW_BED_EMERGENCY_C = 0x0963,
-    F_RF_PREHEAT_A_BED = 0x0983,
-    F_RF_PREHEAT_A_HOTEND = 0x0985,
-    F_RF_PREHEAT_B_BED = 0x0987,
-    F_RF_PREHEAT_B_HOTEND = 0x0989,
-    F_RF_Z_OFFSET = 0x09A3,
-    F_RF_MOD_SENSEOFFSET_OFFSET_MAX = 0x09C3,
-    F_RF_MOD_SENSEOFFSET_DIGITS = 0x09C5,
-    F_RF_MOD_SENSEOFFSET_AUTOSTART = 0x09C7,
-    F_RF_ZERO_DIGIT_STATE = 0x09C8,
-    F_RF_DIGIT_CMP_STATE = 0x09C9,
-    F_RF_EMERGENCYPAUSEDIGITSMIN = 0x09E3,
-    F_RF_EMERGENCYPAUSEDIGITSMAX = 0x09E7,
-    F_RF_EMERGENCYZSTOPDIGITSMIN = 0x09EB,
-    F_RF_EMERGENCYZSTOPDIGITSMAX = 0x09ED,
-    F_RF_MOD_ZOS_SCAN_POINT_X = 0x0A03,
-    F_RF_MOD_ZOS_SCAN_POINT_Y = 0x0A04,
-    F_ZSCAN_START_MM = 0x0A05,
-    F_RF_MOD_WOBBLE_FIX_PHASEXY = 0x0A23,
-    F_RF_MOD_WOBBLE_FIX_AMPX = 0x0A24,
-    F_RF_MOD_WOBBLE_FIX_AMPY1 = 0x0A26,
-    F_RF_MOD_WOBBLE_FIX_AMPY2 = 0x0A28,
-    ReservedPanelModes = 0x0A43, // three retired mode bytes
-    F_RF_Z_MODE = 0x0A46,
-    ReservedPanelOptions = 0x0A47, // two retired option bytes
-    F_RF_CASE_LIGHT_MODE = 0x0A63,
-    F_RF_FET1_MODE = 0x0A64,
-    F_RF_FET2_MODE = 0x0A65,
-    F_RF_FET3_MODE = 0x0A66,
-    // 0x0A67..0x0A76: free former RGB payload. Remaining slots unchanged.
-    F_RF_PART_FAN_SPEED = 0x0A83, // 0 = PDM, otherwise PWM divider
-    F_RF_PART_FAN_PWM_MIN = 0x0A84,
-    F_RF_PART_FAN_PWM_MAX = 0x0A85,
-    F_MAX_INACTIVE_TIME = 0x0AA3,
-    F_STEPPER_INACTIVE_TIME = 0x0AA7,
-    // 0x0AAB..0x0AAE: free former baud payload.
-    // 0x0AC0..0x0ADF: retired slot 22; do not write or reuse.
+#define EEPROM_SCHEMA_FIELD(name, pos, type) name = pos,
+#define EEPROM_SCHEMA_SPECIAL(name, pos, type) EEPROM_SCHEMA_FIELD(name, pos, type)
+#include "EepromZoneFieldDefinitions.h"
+#undef EEPROM_SCHEMA_SPECIAL
+#undef EEPROM_SCHEMA_FIELD
 };
+
+// Compile-time type only: no runtime descriptor, pointer, or RAM mirror.
+template<Field F> struct FieldStorage;
+#define EEPROM_SCHEMA_FIELD(name, pos, type) \
+    template<> struct FieldStorage<Field::name> { using Type = type; };
+#define EEPROM_SCHEMA_SPECIAL(name, pos, type) EEPROM_SCHEMA_FIELD(name, pos, type)
+#include "EepromZoneFieldDefinitions.h"
+#undef EEPROM_SCHEMA_SPECIAL
+#undef EEPROM_SCHEMA_FIELD
+template<Field F> using StoredType = typename FieldStorage<F>::Type;
 constexpr uint16_t address(Field f) { return static_cast<uint16_t>(f); }
 
 
 // Exact internal field boundaries. Array-valued groups are not arbitrary
-// byte ranges: motor current allows a single channel or the full group;
+// byte ranges: motor-current patches address one channel at a time;
 // PID identity is written as a single three-byte value by its owner.
 // Store exact immutable field starts and widths in Flash, rather than a
 // compiler-generated dense switch table in SRAM. Each entry packs a
@@ -182,111 +100,25 @@ constexpr bool widthEntriesSorted(const uint16_t* entries,uint8_t n) {
     return n<2 || (widthEntryOffset(entries[0])<widthEntryOffset(entries[1])
         && widthEntriesSorted(entries+1,uint8_t(n-1)));
 }
+// The motor-current group is the sole address range with independent
+// same-width byte fields rather than one declared start per field.
+constexpr bool motorCurrentChannel(uint16_t pos) {
+    return pos>=address(Field::F_RF_MOTOR_CURRENT) && pos<address(Field::F_RF_MOTOR_CURRENT)+5;
+}
 inline uint8_t fieldWidth(uint16_t pos) {
-    if(pos>=address(Field::F_RF_MOTOR_CURRENT) && pos<address(Field::F_RF_MOTOR_CURRENT)+5)
-        return 1;
+    if(motorCurrentChannel(pos))
+        return sizeof(StoredType<Field::F_RF_MOTOR_CURRENT>);
     if(pos<Base || pos>=End)return 0;
     static constexpr uint16_t entries[]
 #ifdef __AVR__
         PROGMEM
 #endif
         = {
-        widthEntry(Field::F_XAXIS_STEPS_PER_MM,4),
-        widthEntry(Field::F_YAXIS_STEPS_PER_MM,4),
-        widthEntry(Field::F_ZAXIS_STEPS_PER_MM,4),
-        widthEntry(Field::F_X_LENGTH,4),
-        widthEntry(Field::F_Y_LENGTH,4),
-        widthEntry(Field::F_Z_LENGTH,4),
-        widthEntry(Field::F_RF_MICRO_STEPS_X,1),
-        widthEntry(Field::F_RF_MICRO_STEPS_Y,1),
-        widthEntry(Field::F_X_MAX_FEEDRATE,4),
-        widthEntry(Field::F_Y_MAX_FEEDRATE,4),
-        widthEntry(Field::F_Z_MAX_FEEDRATE,4),
-        widthEntry(Field::F_X_HOMING_FEEDRATE_PRINT,4),
-        widthEntry(Field::F_Y_HOMING_FEEDRATE_PRINT,4),
-        widthEntry(Field::F_Z_HOMING_FEEDRATE_PRINT,4),
-        widthEntry(Field::F_MAX_XYJERK,4),
-        widthEntry(Field::F_MAX_ZJERK,4),
-        widthEntry(Field::F_X_MAX_ACCEL,4),
-        widthEntry(Field::F_Y_MAX_ACCEL,4),
-        widthEntry(Field::F_Z_MAX_ACCEL,4),
-        widthEntry(Field::F_X_MAX_TRAVEL_ACCEL,4),
-        widthEntry(Field::F_Y_MAX_TRAVEL_ACCEL,4),
-        widthEntry(Field::F_Z_MAX_TRAVEL_ACCEL,4),
-        widthEntry(Field::F_E0_STEPS_PER_MM,4),
-        widthEntry(Field::F_E0_MAX_FEEDRATE,4),
-        widthEntry(Field::F_E0_MAX_START_FEEDRATE,4),
-        widthEntry(Field::F_E0_MAX_ACCELERATION,4),
-        widthEntry(Field::F_E0_ADVANCE_L,4),
-        widthEntry(Field::F_E0_X_OFFSET,4),
-        widthEntry(Field::F_E0_Y_OFFSET,4),
-        widthEntry(Field::F_RF_MICRO_STEPS_E0,1),
-        widthEntry(Field::F_E1_STEPS_PER_MM,4),
-        widthEntry(Field::F_E1_MAX_FEEDRATE,4),
-        widthEntry(Field::F_E1_MAX_START_FEEDRATE,4),
-        widthEntry(Field::F_E1_MAX_ACCELERATION,4),
-        widthEntry(Field::F_E1_ADVANCE_L,4),
-        widthEntry(Field::F_E1_X_OFFSET,4),
-        widthEntry(Field::F_E1_Y_OFFSET,4),
-        widthEntry(Field::F_RF_MICRO_STEPS_E1,1),
-        widthEntry(Field::F_E0_PID_PGAIN,4),
-        widthEntry(Field::F_E0_PID_IGAIN,4),
-        widthEntry(Field::F_E0_PID_DGAIN,4),
-        widthEntry(Field::F_E0_DRIVE_MIN,1),
-        widthEntry(Field::F_E0_DRIVE_MAX,1),
-        widthEntry(Field::F_E0_PID_MAX,1),
-        widthEntry(Field::F_E0_SENSOR_TYPE,1),
-        widthEntry(Field::F_PID_CALIBRATION_SLOT_0,3),
-        widthEntry(Field::F_E0_COOLER_SPEED,1),
-        widthEntry(Field::F_E1_PID_PGAIN,4),
-        widthEntry(Field::F_E1_PID_IGAIN,4),
-        widthEntry(Field::F_E1_PID_DGAIN,4),
-        widthEntry(Field::F_E1_DRIVE_MIN,1),
-        widthEntry(Field::F_E1_DRIVE_MAX,1),
-        widthEntry(Field::F_E1_PID_MAX,1),
-        widthEntry(Field::F_E1_SENSOR_TYPE,1),
-        widthEntry(Field::F_PID_CALIBRATION_SLOT_1,3),
-        widthEntry(Field::F_E1_COOLER_SPEED,1),
-        widthEntry(Field::F_BED_PID_PGAIN,4),
-        widthEntry(Field::F_BED_PID_IGAIN,4),
-        widthEntry(Field::F_BED_PID_DGAIN,4),
-        widthEntry(Field::F_BED_DRIVE_MIN,1),
-        widthEntry(Field::F_BED_DRIVE_MAX,1),
-        widthEntry(Field::F_BED_PID_MAX,1),
-        widthEntry(Field::F_RF_HEATED_BED_SENSOR_TYPE,1),
-        widthEntry(Field::F_PID_CALIBRATION_SLOT_2,3),
-        widthEntry(Field::F_NEW_BED_EMERGENCY_C,1),
-        widthEntry(Field::F_RF_PREHEAT_A_BED,2),
-        widthEntry(Field::F_RF_PREHEAT_A_HOTEND,2),
-        widthEntry(Field::F_RF_PREHEAT_B_BED,2),
-        widthEntry(Field::F_RF_PREHEAT_B_HOTEND,2),
-        widthEntry(Field::F_RF_Z_OFFSET,4),
-        widthEntry(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX,2),
-        widthEntry(Field::F_RF_MOD_SENSEOFFSET_DIGITS,2),
-        widthEntry(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART,1),
-        widthEntry(Field::F_RF_ZERO_DIGIT_STATE,1),
-        widthEntry(Field::F_RF_DIGIT_CMP_STATE,1),
-        widthEntry(Field::F_RF_EMERGENCYPAUSEDIGITSMIN,4),
-        widthEntry(Field::F_RF_EMERGENCYPAUSEDIGITSMAX,4),
-        widthEntry(Field::F_RF_EMERGENCYZSTOPDIGITSMIN,2),
-        widthEntry(Field::F_RF_EMERGENCYZSTOPDIGITSMAX,2),
-        widthEntry(Field::F_RF_MOD_ZOS_SCAN_POINT_X,1),
-        widthEntry(Field::F_RF_MOD_ZOS_SCAN_POINT_Y,1),
-        widthEntry(Field::F_ZSCAN_START_MM,4),
-        widthEntry(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY,1),
-        widthEntry(Field::F_RF_MOD_WOBBLE_FIX_AMPX,2),
-        widthEntry(Field::F_RF_MOD_WOBBLE_FIX_AMPY1,2),
-        widthEntry(Field::F_RF_MOD_WOBBLE_FIX_AMPY2,2),
-        widthEntry(Field::F_RF_Z_MODE,1),
-        widthEntry(Field::F_RF_CASE_LIGHT_MODE,1),
-        widthEntry(Field::F_RF_FET1_MODE,1),
-        widthEntry(Field::F_RF_FET2_MODE,1),
-        widthEntry(Field::F_RF_FET3_MODE,1),
-        widthEntry(Field::F_RF_PART_FAN_SPEED,1),
-        widthEntry(Field::F_RF_PART_FAN_PWM_MIN,1),
-        widthEntry(Field::F_RF_PART_FAN_PWM_MAX,1),
-        widthEntry(Field::F_MAX_INACTIVE_TIME,4),
-        widthEntry(Field::F_STEPPER_INACTIVE_TIME,4),
+#define EEPROM_SCHEMA_FIELD(name, pos, type) widthEntry(Field::name, sizeof(StoredType<Field::name>)),
+#define EEPROM_SCHEMA_SPECIAL(name, pos, type)
+#include "EepromZoneFieldDefinitions.h"
+#undef EEPROM_SCHEMA_SPECIAL
+#undef EEPROM_SCHEMA_FIELD
     };
     constexpr unsigned count=sizeof(entries)/sizeof(entries[0]);
     static_assert(count<=127,"field width search budget");

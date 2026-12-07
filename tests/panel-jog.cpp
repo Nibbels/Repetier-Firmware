@@ -25,6 +25,7 @@ struct InterruptProtectedBlock {
 };
 namespace HAL { void allowInterrupts(){} void forbidInterrupts(){} unsigned timeInMilliseconds(){return 10;} }
 namespace RMath { using std::min; }
+#include "RMathBounds.h"
 #include "XYMotion.h"
 #include "ZMotion.h"
 #include "MoveTarget.h"

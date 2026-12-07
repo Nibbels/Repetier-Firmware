@@ -24,7 +24,7 @@ void TwiTransfer::beginBus() {
 }
 
 bool TwiTransfer::start(uint8_t addressByte, uint8_t length, uint32_t now) {
-    if (active_ || !length || length > sizeof(bytes_))
+    if (active_ || length > sizeof(bytes_))
         return false;
     active_ = this;
     addressByte_ = addressByte;
@@ -37,7 +37,7 @@ bool TwiTransfer::start(uint8_t addressByte, uint8_t length, uint32_t now) {
 }
 
 bool TwiTransfer::write(uint8_t address, const uint8_t* bytes, uint8_t length, uint32_t now) {
-    if (!start(address << 1, length, now))
+    if (!length || !start(address << 1, length, now))
         return false;
     for (uint8_t i = 0; i < length; ++i)
         bytes_[i] = bytes[i];
@@ -45,16 +45,20 @@ bool TwiTransfer::write(uint8_t address, const uint8_t* bytes, uint8_t length, u
 }
 
 bool TwiTransfer::read(uint8_t address, uint8_t length, uint32_t now) {
-    return start((address << 1) | 1, length, now);
+    return length && start((address << 1) | 1, length, now);
 }
 
-void TwiTransfer::stop(bool success) {
-    state_ = success ? State::Stop : State::StopAfterError;
+bool TwiTransfer::probe(uint8_t address, uint32_t now) {
+    return start(address << 1, 0, now);
+}
+
+void TwiTransfer::stop(State pending) {
+    state_ = pending;
     TWCR = twiProceed | _BV(TWSTO);
 }
 
-void TwiTransfer::finish(bool success) {
-    state_ = success ? State::Done : State::Error;
+void TwiTransfer::finish(State result) {
+    state_ = result;
     active_ = nullptr;
 }
 
@@ -70,7 +74,8 @@ void TwiTransfer::service(uint32_t now) {
     const uint8_t control = TWCR;
     if (state_ != State::Moving) {
         if (!(control & _BV(TWSTO))) {
-            finish(state_ == State::Stop);
+            finish(state_ == State::Stop ? State::Done :
+                   state_ == State::StopAfterAddressNack ? State::AddressNack : State::Error);
             return;
         }
     } else if (control & _BV(TWINT)) {
@@ -87,8 +92,11 @@ void TwiTransfer::service(uint32_t now) {
                 TWDR = bytes_[position_++];
                 TWCR = twiProceed;
             } else {
-                stop(true);
+                stop(State::Stop);
             }
+            break;
+        case TW_MT_SLA_NACK:
+            stop(State::StopAfterAddressNack);
             break;
         case TW_MR_SLA_ACK:
             receiveByte();
@@ -99,14 +107,14 @@ void TwiTransfer::service(uint32_t now) {
             break;
         case TW_MR_DATA_NACK:
             bytes_[position_++] = TWDR;
-            stop(position_ == length_);
+            stop(position_ == length_ ? State::Stop : State::StopAfterError);
             break;
         case TW_MT_ARB_LOST:
             TWCR = twiProceed;
-            finish(false);
+            finish(State::Error);
             break;
         default:
-            stop(false);
+            stop(State::StopAfterError);
             break;
         }
         return;
@@ -117,7 +125,7 @@ void TwiTransfer::service(uint32_t now) {
     if (now - lastEventAt_ >= twiTimeoutMs) {
         TWCR = 0;
         TWCR = _BV(TWEN);
-        finish(false);
+        finish(State::Error);
     }
 }
 

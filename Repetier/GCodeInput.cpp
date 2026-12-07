@@ -69,12 +69,12 @@ struct ReceiveFrame {
     // One wire framer serves canonical parsing and read-only emergency preview.
     bool append(uint8_t byte, bool asciiOnly) {
         if (!length && !comment) {
-            binary = !asciiOnly && (byte & 0x80);
+            binary = !asciiOnly && (byte & GCodeFields::lowByteMask(GCodeFields::binaryMarker));
             expectedLength = 0;
         }
         bytes[length++] = byte;
         if (binary) {
-            if (!expectedLength && length >= 4 && (length >= 5 || (bytes[1] & 0x90) != 0x90))
+            if (!expectedLength && length >= 4 && (length >= 5 || (bytes[1] & GCodeFields::highByteMask(GCodeFields::version2 | GCodeFields::textField)) != GCodeFields::highByteMask(GCodeFields::version2 | GCodeFields::textField)))
                 expectedLength = BinaryFrame::size(bytes);
             return length == expectedLength;
         }
@@ -319,24 +319,31 @@ WireCommand PreviewSession::classify(const ReceiveFrame& packet) {
     bool numbered;
     bool fullNumber = false;
     if (packet.binary) {
-        const bool v2 = b[1] & 0x10;
-        const bool text = b[1] & 0x80;
-        if ((b[1] & 0x60) || !(b[0] & 6 || b[1] & 3)
-            || (b[0] & 6) == 6 || (v2 && ((b[3] & 0xf8) || (text && b[4] >= BinaryFrame::textCapacity)))
+        const bool v2 = b[1] & GCodeFields::highByteMask(GCodeFields::version2);
+        const bool text = b[1] & GCodeFields::highByteMask(GCodeFields::textField);
+        if ((b[1] & GCodeFields::highByteMask(GCodeFields::reservedPrimaryFields))
+            || !(b[0] & GCodeFields::lowByteMask(GCodeFields::commandFields)
+                 || b[1] & GCodeFields::highByteMask(GCodeFields::commandFields))
+            || (b[0] & GCodeFields::lowByteMask(GCodeFields::MField | GCodeFields::GField))
+                == GCodeFields::lowByteMask(GCodeFields::MField | GCodeFields::GField)
+            || (v2 && ((b[3] & GCodeFields::highByteMask(GCodeFields::reservedExtensionFields))
+                       || (text && b[4] >= BinaryFrame::textCapacity)))
             || !BinaryFrame::validChecksum(b, packet.length))
             return WireCommand::Invalid;
-        numbered = b[0] & 1;
+        numbered = b[0] & GCodeFields::lowByteMask(GCodeFields::NField);
         uint8_t at = v2 ? 4 + text : 2;
         if (numbered) {
             currentLine = b[at] | (uint16_t(b[at + 1]) << 8);
             at += 2;
         }
-        if (b[0] & 2) {
+        if (b[0] & GCodeFields::lowByteMask(GCodeFields::MField)) {
             m = b[at];
             if (v2)
                 m |= uint16_t(b[at + 1]) << 8;
         }
-        bare = (b[0] & 0xfe) == 0x82 && b[1] == (v2 ? 0x10 : 0)
+        bare = (b[0] & ~GCodeFields::lowByteMask(GCodeFields::NField))
+                == GCodeFields::lowByteMask(GCodeFields::binaryMarker | GCodeFields::MField)
+            && b[1] == (v2 ? GCodeFields::highByteMask(GCodeFields::version2) : 0)
             && (!v2 || !(b[2] | b[3]));
     } else {
         const char* line = reinterpret_cast<const char*>(b);
@@ -483,39 +490,7 @@ all implemented features.
 
 */
 
-/* Wire layout used by BinaryFrame::size and parseBinary.
-
-Gcode Letter to Bit and Datatype:
-
-- N : Bit 0 : 16-Bit Integer
-- M : Bit 1 :  8-Bit unsigned uint8_t
-- G : Bit 2 :  8-Bit unsigned uint8_t
-- X : Bit 3 :  32-Bit Float
-- Y : Bit 4 :  32-Bit Float
-- Z : Bit 5 :  32-Bit Float
-- E : Bit 6 :  32-Bit Float
--  : Bit 7 :  always set to distinguish binary from ASCII line.
-- F : Bit 8 :  32-Bit Float
-- T : Bit 9 :  8 Bit Integer
-- S : Bit 10 : 32 Bit Value
-- P : Bit 11 : 32 Bit Integer
-- V2 : Bit 12 : Version 2 command for additional commands/sizes
-- Ext : Bit 13 : There are 2 more uint8_ts following with Bits, only for future versions
-- Int : Bit 14 : Marks it as internal command,
-- Text : Bit 15 : 16 Byte ASCII String terminated with 0
-Second word if V2:
-- I : Bit 0 : 32-Bit float
-- J : Bit 1 : 32-Bit float
-- R : Bit 2 : 32-Bit float
-- D : Bit 3 : 32-Bit float
-- C : Bit 4 : 32-Bit float
-- H : Bit 5 : 32-Bit float
-- A : Bit 6 : 32-Bit float
-- B : Bit 7 : 32-Bit float
-- K : Bit 8 : 32-Bit float
-- L : Bit 9 : 32-Bit float
-- O : Bit 10 : 32-Bit float
-*/
+// Wire field definitions are shared in GCodeFields.h.
 void GCodeInput::keepAlive(enum FirmwareState state) {
     if(pendingAck.pending || recovery.phase()!=ReplayPhase::Healthy)return;
     if(Printer::printJob.emergencyLocked())return;
@@ -998,7 +973,7 @@ bool GCodeInput::parseBinary(GCode& command, uint8_t* buffer, int8_t length) {
     if (command.isV2()) {
         command.params2 = *(uint16_t*)p;
         p += 2;
-        if (command.params2 & 0xF800u)
+        if (command.params2 & GCodeFields::reservedExtensionFields)
             return false;
         if (command.hasString()) {
             textlen = *p++;
@@ -1010,7 +985,7 @@ bool GCodeInput::parseBinary(GCode& command, uint8_t* buffer, int8_t length) {
     } else
         command.params2 = 0;
 
-    if (command.params & 1) {
+    if (command.hasN()) {
         serialReceive.currentLineNumber = command.N = *(uint16_t*)p;
         p += 2;
     }
@@ -1078,11 +1053,14 @@ bool GCodeInput::parseBinary(GCode& command, uint8_t* buffer, int8_t length) {
     }
     if (command.params2) {
         uint16_t mask = command.extensionMask();
-        for (uint8_t index = 0; mask; ++index, mask >>= 1) {
-            if (mask & 1) {
-                memcpy(&command.extension[index], p, sizeof(float));
-                p += sizeof(float);
-            }
+        // I is the first extension field on the wire. The other values
+        // are not consumed by commands, but each still occupies four
+        // bytes and must be skipped before a following text payload.
+        if (mask & GCodeFields::IField)
+            memcpy(&command.i_, p, sizeof(float));
+        while (mask) {
+            p += sizeof(float);
+            mask &= mask - 1;
         }
     }
     if (command.hasString()) // set text pointer to string
@@ -1121,7 +1099,7 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
             if (command.hasG() || command.hasM())
                 break;
             serialReceive.currentLineNumber = parseLongValue(pos);
-            command.params |= 1;
+            command.params |= GCodeFields::NField;
             command.N = serialReceive.currentLineNumber;
             break;
         }
@@ -1131,7 +1109,7 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
             if (command.hasG() || command.hasM())
                 break;
             command.G = parseLongValue(pos) & 0xffff;
-            command.params |= 4;
+            command.params |= GCodeFields::GField;
             break;
         }
         case 'M':
@@ -1139,7 +1117,7 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
             if (command.hasG() || command.hasM())
                 break;
             command.M = parseLongValue(pos) & 0xffff;
-            command.params |= 2;
+            command.params |= GCodeFields::MField;
             // handle non standard text arguments that some M codes have
             if (GCodeCommands::takesPanelText(command.M)) {
                 char digit;
@@ -1159,56 +1137,56 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
                     pos++;
                 *pos = 0;
                 frame.borrowedText = true; // don't risk string be deleted
-                command.params |= 32768;
+                command.params |= GCodeFields::textField;
             }
             break;
         }
         case 'X':
         case 'x': {
             command.X = parseFloatValue(pos);
-            command.params |= 8;
+            command.params |= GCodeFields::XField;
             break;
         }
         case 'Y':
         case 'y': {
             command.Y = parseFloatValue(pos);
-            command.params |= 16;
+            command.params |= GCodeFields::YField;
             break;
         }
         case 'Z':
         case 'z': {
             command.Z = parseFloatValue(pos);
-            command.params |= 32;
+            command.params |= GCodeFields::ZField;
             break;
         }
         case 'E':
         case 'e': {
             command.E = parseFloatValue(pos);
-            command.params |= 64;
+            command.params |= GCodeFields::EField;
             break;
         }
         case 'F':
         case 'f': {
             command.F = parseFloatValue(pos);
-            command.params |= 256;
+            command.params |= GCodeFields::FField;
             break;
         }
         case 'T':
         case 't': {
             command.T = parseLongValue(pos) & 0xff;
-            command.params |= 512;
+            command.params |= GCodeFields::TField;
             break;
         }
         case 'S':
         case 's': {
             command.S = parseLongValue(pos);
-            command.params |= 1024;
+            command.params |= GCodeFields::SField;
             break;
         }
         case 'P':
         case 'p': {
             command.P = parseLongValue(pos);
-            command.params |= 2048;
+            command.params |= GCodeFields::PField;
             break;
         }
         case 'I': case 'i':
@@ -1222,9 +1200,10 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
         case 'K': case 'k':
         case 'L': case 'l':
         case 'O': case 'o':
-            for (uint8_t index = 0; index < GCode::extensionCount; ++index) {
+            for (uint8_t index = 0; index < GCodeFields::extensionCount; ++index) {
                 if (GCode::extensionLetter(index) == (c & ~0x20)) {
-                    command.extension[index] = parseFloatValue(pos);
+                    if (index == GCodeFields::IIndex)
+                        command.i_ = parseFloatValue(pos);
                     command.params2 |= uint16_t(1) << index;
                     break;
                 }
@@ -1260,7 +1239,7 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
         Com::printErrorFLN(PSTR("Checksum required when switching back to ASCII protocol."));
         return false;
     }
-    if (command.hasFormatError() /*|| (params & 518) == 0*/) // Must contain G, M or T command and parameter need to have variables!
+    if (command.hasFormatError())
     {
         serialReceive.formatErrors++;
         if(!Printer::printJob.emergencyLocked() && recovery.phase()==ReplayPhase::Healthy)

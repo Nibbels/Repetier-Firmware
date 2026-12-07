@@ -21,10 +21,8 @@
 
 namespace {
 using millis_t = uint32_t;
-enum { EEPROM_FORMAT = 42, COMPENSATION_MESH_MAX_X = 10, COMPENSATION_MESH_MAX_Y = 10 };
-enum { EEPROM_SECTOR_SIZE = 4096 };
-template<class T>
-T constrain(T value, T minimum, T maximum) { return std::min(std::max(value, minimum), maximum); }
+enum { COMPENSATION_MESH_MAX_X = 10, COMPENSATION_MESH_MAX_Y = 10 };
+#include "RMathBounds.h"
 
 int heatBedScanXStartMm = 15; // The settings replay also exercises a grid starting at X=0.
 constexpr int heatBedScanYStartMm = 30, heatBedScanXEndMm = 5, heatBedScanYEndMm = 5;
@@ -43,13 +41,6 @@ ScanSettings scanSettings = [] {
     settings.slowRetreatSteps = 2;
     settings.fastRetreatSteps = 20;
     settings.maxTravelSteps = 600;
-    settings.idlePressureMin = -7500;
-    settings.idlePressureMax = 7500;
-    settings.pressureReadCount = 2;
-    settings.pressureReadDelayMs = 15;
-    settings.pressureTolerance = 15;
-    settings.slowStepDelayMs = 100;
-    settings.fastStepDelayMs = 1;
     return settings;
 }();
 uint8_t fixtureLast = 9;
@@ -311,11 +302,11 @@ long getZMeshDepth_CurrentXY() {
 bool WorkingBedMesh::selectSlot(char slot) { slot_ = slot; return true; }
 uint8_t activeBedMeshSlot() { return workingMesh.activeSlot(); }
 bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
-    assert(address == EEPROM_SECTOR_SIZE);
+    assert(address == BedMesh::Storage::sectorSize);
     ++loaded;
     if (!meshAvailable) return false;
     if (storedMesh.available()) { *this = storedMesh; return true; }
-    cells_[0][0] = EEPROM_FORMAT;
+    cells_[0][0] = BedMesh::Storage::formatVersion;
     for (unsigned x = 1; x <= fixtureLast; ++x) {
         recordScanColumn(x, x == 1 ? 0 : x == fixtureLast ? 100 : tinyFixture ? 40 : x * 10);
         for (unsigned y = 1; y <= fixtureLast; ++y)
@@ -326,7 +317,7 @@ bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
     return true;
 }
 bool WorkingBedMesh::saveSector(unsigned int address) {
-    assert(address == EEPROM_SECTOR_SIZE && homedXY == 1 && Printer::zMotion.scanSteps() == 0);
+    assert(address == BedMesh::Storage::sectorSize && homedXY == 1 && Printer::zMotion.scanSteps() == 0);
     ++saveAttempts;
     if (thermalDuringSave) {
         Printer::printJob.locked = Printer::printJob.blocked = true;
@@ -412,7 +403,6 @@ namespace Commands {
 void executeGCode(GCode* command);
 void checkForPeriodicalActions(int) { assert(false); }
 }
-void startZOScan(bool fromHost = false);
 #include "zos-command-firmware.inc"
 
 namespace GCodeCommands {
@@ -786,6 +776,7 @@ int main(int argc, char** argv) {
     const bool preloadNegative = !std::strcmp(argv[1],"budget-preload-negative");
     const bool softer = !std::strcmp(argv[1],"budget-soft");
     const bool longSettle = !std::strcmp(argv[1],"budget-long-settle");
+    assert(ScanSettings::slowStepDelayMs == (longSettle ? 180 : 100));
     budgetPhysical = !std::strcmp(argv[1],"budget-physical") || !std::strcmp(argv[1],"budget-physical-reference")
                   || preloadPositive || preloadNegative || softer || longSettle;
     if (softer) budgetSlope=65536;
@@ -800,7 +791,6 @@ int main(int argc, char** argv) {
         scanSettings.slowRetreatSteps=5;
         scanSettings.fastRetreatSteps=256;
         scanSettings.maxTravelSteps=7680;
-        if (longSettle) scanSettings.slowStepDelayMs=180;
     }
     const bool synchronized = !std::strcmp(argv[1], "timing-sync") || budgetPhysical;
     const bool retry = !std::strcmp(argv[1], "retry");

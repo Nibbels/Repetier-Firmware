@@ -14,7 +14,7 @@ using millis_t = uint32_t;
 
 #define PSTR(x) x
 #define I2C_ADDRESS_STRAIN_GAUGE 0x49
-#define constrain(x,a,b) std::max(int(a),std::min(int(b),int(x)))
+#include "RMathBounds.h"
 struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };
 namespace Com {
 template<typename... T> void printF(T...) {}

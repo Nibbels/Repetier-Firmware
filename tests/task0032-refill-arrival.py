@@ -89,14 +89,18 @@ UNIT = 1 << 23
 # queued executor or E publication change. Recompute linked costs.
 # These changes preserve only the arrival lemma.
 # Header-guard-only migration: unchanged source bodies; use fresh linked costs.
-# Retire the unused Q18 field and preserve the exact integer admission interval.
-# The arrival manifest semantics are unchanged; recompute linked timing for the new layout.
+# Motion.cpp now asserts the same required pin assignments at compile time.
+# The rest of the file is byte-identical to the reviewed arrival source.
+# Numeric helper migration preserves the defined arithmetic and adds the actual helper dependency.
+# Retire the unused Q18 field with identical admitted integer domain;
+# recompute linked timing for the changed slot layout.
 PINS = {
-    'Repetier/Printer.cpp': '40f6f5cc7cb0b0b79215822ec4057afeba9918367dc499256ad07e39a734568a',
-    'Repetier/ZMotion.cpp': 'a8302dc69d778a7281c1db4db6c5f129e5db8101871fe9b558fce4a9eada0ccf',
+    'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
+    'Repetier/Printer.cpp': '9866e3ee0f18e8bc5b86eb0e9c820322c93c721a012d230fed5fffd4b9bb794f',
+    'Repetier/ZMotion.cpp': '2e630410d87742846ac2093dc389facd336e4f0617b36ba649942032d1cd928e',
     'Repetier/Motion.h': 'afba5bd9bab5ee27d0c9121ae79fd6721bbb8351c2c2da1f0f0e9e94ba151814',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
-    'Repetier/Motion.cpp': 'aa1dc893b7cbd7b0ae356485f7952f6ba7dcdffeeebfd3c869a30d179e324def',
+    'Repetier/Motion.cpp': 'b35fb5c1d82b9f47c3c48b59d6a6601f5c3107cd682534e02c9dab8ecdc513bf',
     'Repetier/MotionPlanner.cpp': 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
     'Repetier/MoveQueue.h': '48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',

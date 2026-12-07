@@ -1,6 +1,7 @@
-"""Replay the M201/M202 dispatch and owner against independent expected settings."""
+"""Check factory acceleration bounds and replay M201/M202 against expected settings."""
 import os
 from pathlib import Path
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -9,7 +10,28 @@ motion = (fw / "GCodeMotion.cpp").read_text()
 handler = motion[motion.index("void Printer::setAccelerationFromGCode("):].split("\n}", 1)[0] + "\n}"
 dispatch = (fw / "GCodeCommands.cpp").read_text()
 cases = dispatch[dispatch.index("    case 201:"):dispatch.index("    case 220:")]
-clamp = next(line for line in (fw / "HAL.h").read_text().splitlines() if line.startswith("#define constrain("))
+compile_flags = [os.environ.get("CXX", "c++"), "-std=c++11", "-Wall", "-Wextra", "-Werror",
+                 "-DMOTHERBOARD=DEVICE_TYPE_RF1000", "-I", str(fw)]
+
+
+def check_factory_acceleration_limits(build):
+    config = (fw / "Configuration.h").read_text()
+    command = [*compile_flags, "-iquote", str(build), "-fsyntax-only", "-x", "c++", "-"]
+    for axis, minimum, interior, maximum in (("X", 100, 1500, 6000), ("Y", 100, 1500, 6000), ("Z", 5, 50, 100)):
+        for move, prefix in (("print", "MAX"), ("travel", "MAX_TRAVEL")):
+            setting = f"{prefix}_ACCELERATION_UNITS_PER_SQ_SECOND_{axis}"
+            for value in (minimum - 1, minimum, interior, maximum, maximum + 1):
+                variant, count = re.subn(rf"^constexpr int {setting}\b[^\n]*",
+                                         f"constexpr int {setting}{{{value}}};", config, flags=re.MULTILINE)
+                assert count == 1, setting
+                (build / "Configuration.h").write_text(variant)
+                result = subprocess.run(command, input='#include "Configuration.h"\n',
+                                        text=True, capture_output=True)
+                valid = minimum <= value <= maximum
+                assert (result.returncode == 0) == valid, (setting, value, result.stderr)
+                if not valid:
+                    assert f"{axis} {move} acceleration must be within" in result.stderr, result.stderr
+
 
 fixture = r'''
 #include <algorithm>
@@ -21,6 +43,7 @@ fixture = r'''
 #include "Constants.h"
 #include "Configuration.h"
 #include "MotionNumericDomain.h"
+#include "RMathBounds.h"
 #define PSTR(s) s
 
 class GCodeInput {
@@ -87,10 +110,10 @@ int main() {
 
 with TemporaryDirectory(prefix="rfx-gcode-acceleration-") as directory:
     build = Path(directory)
-    (build / "owner.inc").write_text(clamp + "\n" + handler)
+    (build / "owner.inc").write_text(handler)
     (build / "dispatch.inc").write_text(cases)
     (build / "replay.cpp").write_text(fixture)
     executable = build / "replay"
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-                    "-DMOTHERBOARD=DEVICE_TYPE_RF1000", "-I", str(fw), str(build / "replay.cpp"), "-o", str(executable)], check=True)
+    subprocess.run([*compile_flags, "-O2", str(build / "replay.cpp"), "-o", str(executable)], check=True)
     subprocess.run([str(executable)], check=True)
+    check_factory_acceleration_limits(build)

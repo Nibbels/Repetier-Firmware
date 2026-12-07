@@ -10,6 +10,8 @@ import re
 from functools import lru_cache
 from pathlib import Path
 from peripheral_fixture import ram_symbol
+from command_foreground import GCODE_SLOT_BYTES
+from thermal_layout import TEMPERATURE_CONTROLLER, EXTRUDER, HEATER_SIZE, HEATER, TUNE_START, TUNE_END
 
 
 # ATmega2560 layout, independently checked against each linked image below.
@@ -57,14 +59,10 @@ def required_layout(board):
         'TwiTransfer':(11,{'lastEventAt_':0,'bytes_':4,'addressByte_':7,'length_':8,'position_':9,'state_':10}),
         'IdleStatus':(5,{'startAt_':0,'pending_':4}),
         'PrintJob':(6,{'phase_':0,'phaseSince_':1,'terminal_':5}),
-        'TemperatureController':(71,{'sensorType':1,'sensorPin':2,'currentTemperature':5,
-            'currentTemperatureC':7,'targetTemperatureC':11,'lastTemperatureUpdate':15,
-            'tempIState':19,'pidPGain':25,'pidIGain':29,'pidDGain':33,'pidMax':37,
-            'pidHistoryValid':46,'flags':55,'tunedSensorType':69,'tunedPowerLimit':70}),
+        'TemperatureController':TEMPERATURE_CONTROLLER,
         'ControllerReading':(5,{'publishedAt':0,'state':4}),
         'DigitCompensation':(24,{'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
-        'Extruder':(100,{'stepsPerMM':9,'maxFeedrate':13,'maxAcceleration':17,
-            'maxEJerk':21,'advanceL':25,'tempControl':29}),
+        'Extruder':EXTRUDER,
         'PanelJogKeys':PANEL_JOG_KEY_LAYOUT,
         'UIDisplay':ui_layout(board)}
 
@@ -86,7 +84,7 @@ def main_entry(img):
     head=min(pc for pc,ins in code.items()
              if ins[1]=='call' and '<serviceTransportFailure()' in ins[3])
     queue=ram_symbol(img,'commandQueue')
-    stride=86
+    stride=GCODE_SLOT_BYTES
     assert img.sizes[queue]==2*stride+3
     read_index=img.addr(queue)+2*stride
     last=code[head-2][:3]
@@ -94,7 +92,9 @@ def main_entry(img):
         prelude,reg=head-2,last[2][0]
         assert int(reg[1:])>=16,last
     else:
-        assert last[:2]==(2,'mov') and code[head-4][:3]==(2,'ldi',(last[2][1],hex(stride))),last
+        assert last[:2]==(2,'mov'),last
+        init=code[head-4][:3]
+        assert init[:2]==(2,'ldi') and init[2][0]==last[2][1] and int(init[2][1],0)==stride,(init,last)
         assert int(last[2][1][1:])>=16,last
         prelude,reg=head-4,last[2][0]
     # The stride crosses calls in the main loop, so it must live in an
@@ -239,7 +239,7 @@ def prepare_image(mod,img):
     constructor_cycles=c.cy
     controllers=[c.get(img.addr('tempController')+2*i,2)
                  for i in range(img.sizes['tempController']//2)]
-    assert img.sizes['heatedBedController']==71
+    assert img.sizes['heatedBedController']==HEATER_SIZE
     init=img.find('TemperatureController::updateTempControlVars()')
     init_cycles=[]
     for controller in controllers:
@@ -332,8 +332,8 @@ class Foreground:
         self.thermal=c.img.find('Extruder::manageTemperatures()')
         self.feed=c.img.find('tryThermalWatchdogFeed(')
         self.init_rx_observer()
-        self.initial_tune=[tuple(c.mem[c.get(c.img.addr('tempController')+2*i,2)+69:
-                                       c.get(c.img.addr('tempController')+2*i,2)+71])
+        self.initial_tune=[tuple(c.mem[c.get(c.img.addr('tempController')+2*i,2)+TUNE_START:
+                                       c.get(c.img.addr('tempController')+2*i,2)+TUNE_END])
                            for i in range(c.img.sizes['tempController']//2)]
         if planner_initial is not None and 'appendExtrusion' in planner_initial:
             assert self.initial_tune==[(row['sensor'],row['power']) for row in
@@ -389,7 +389,7 @@ class Foreground:
         # These observations belong to the instruction that will really run.
         # A boundary suspended by a pending IRQ is not counted twice.
         if pc==self.head or pc in self.stride_uses:
-            assert c.r[c.reg(self.stride_reg)]==86
+            assert c.r[c.reg(self.stride_reg)]==GCODE_SLOT_BYTES
         if len(self.stride_uses)==4 and pc==self.stride_uses[2]:
             assert c.r[c.reg(c.img.code[pc][2][1])]==0,('nonzero high byte of copied FIFO index',hex(pc))
         if pc==self.head:self.rounds+=1
@@ -504,7 +504,8 @@ class Foreground:
             ptr=c.get(c.img.addr('tempController')+2*i,2)
             control_state=2  # ReadingState::Control
             assert c.mem[ptr+1] and c.symget(readings,1,5*i+4)==control_state, 'expected a control-valid converted reading'
-            channel=self.peripherals.channels[c.mem[ptr+2]]
+            assert c.mem[ptr+HEATER['pwmIndex']]==i, 'heater ADC/PWM slot identity'
+            channel=self.peripherals.channels[c.mem[ptr+HEATER['pwmIndex']]]
             source=[(end,stamp) for pin,end,stamp in batches if pin==channel and end<=thermal_call['end']]
             prior=[item for item in source if item[0]<thermal_call['start']]
             assert prior
@@ -512,10 +513,12 @@ class Foreground:
             published=c.symget(readings,4,5*i)
             assert published in possible, ('cached temperature lost its ADC publication time',i,published,possible)
             value=lambda off:struct.unpack('<f',bytes(c.mem[ptr+off:ptr+off+4]))[0]
-            row=dict(index=i,raw=c.get(ptr+5,2),currentC=value(7),targetC=value(11),
-                integral=value(19),adcPublishedAtMs=published,
-                lastUpdateMs=c.get(ptr+15,4),pidHistoryValid=c.mem[ptr+46],flags=c.mem[ptr+55],
-                tunedSensor=c.mem[ptr+69],tunedPower=c.mem[ptr+70])
+            row=dict(index=i,raw=c.get(ptr+HEATER['currentTemperature'],2),
+                currentC=value(HEATER['currentTemperatureC']),targetC=value(HEATER['targetTemperatureC']),
+                integral=value(HEATER['tempIState']),adcPublishedAtMs=published,
+                lastUpdateMs=c.get(ptr+HEATER['lastTemperatureUpdate'],4),
+                pidHistoryValid=c.mem[ptr+HEATER['pidHistoryValid']],flags=c.mem[ptr+HEATER['flags']],
+                tunedSensor=c.mem[ptr+HEATER['tunedSensorType']],tunedPower=c.mem[ptr+HEATER['tunedPowerLimit']])
             assert row['raw']==2048 and 100<row['currentC']<120 and row['targetC']==row['integral']==0
             assert row['pidHistoryValid']==1 and row['flags']==0
             assert 0<row['lastUpdateMs']<=self.peripherals.get('elapsedMs',4)<self.scope_ms

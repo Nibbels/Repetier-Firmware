@@ -269,12 +269,13 @@ void Commands::printTemperatures(bool showRaw) {
         // Duty remains meaningful even when the channel has no current measurement.
         Com::printF(Com::tSpaceAtColon, HAL::outputDuty(current.pwmIndex));
 
+        // Preserve the host's historical inverted raw diagnostic scale (4092 - ADC).
         if (heatedBedController.displayReadingFresh(now)) {
             Com::printF(Com::tSpaceBColon, heatedBedController.currentTemperatureC, 1);
             Com::printF(Com::tSpaceSlash, heatedBedController.targetTemperatureC, 0);
             if (showRaw) {
                 Com::printF(Com::tSpaceRaw, (int)NUM_EXTRUDER);
-                Com::printF(Com::tColon, (1023 << (2 - ANALOG_REDUCE_BITS)) - heatedBedController.currentTemperature);
+                Com::printF(Com::tColon, 4092 - heatedBedController.currentTemperature);
             }
         }
         Com::printF(Com::tSpaceBAtColon, HAL::outputDuty(heatedBedController.pwmIndex));
@@ -293,7 +294,7 @@ void Commands::printTemperatures(bool showRaw) {
 
             if (showRaw && fresh) {
                 Com::printF(Com::tSpaceRaw, (int)i);
-                Com::printF(Com::tColon, (1023 << (2 - ANALOG_REDUCE_BITS)) - tool.currentTemperature);
+                Com::printF(Com::tColon, 4092 - tool.currentTemperature);
             }
         }
 #endif // NUM_EXTRUDER > 1
@@ -321,7 +322,7 @@ void Commands::printTemperatures(bool showRaw) {
 } // printTemperatures
 
 void Commands::changeFeedrateMultiply(int factor) {
-    factor = constrain(factor, 25, 500);
+    factor = RMath::clamp(factor, 25, 500);
     Printer::setFeedrateMultiplier(factor);
 
     Com::printFLN(Com::tSpeedMultiply, factor);
@@ -330,7 +331,7 @@ void Commands::changeFeedrateMultiply(int factor) {
 void Commands::changeFlowrateMultiply(int32_t percent) {
     // M221 and the panel share one integer-percent ingress. Clamp before
     // narrowing and report the published value, not the rejected request.
-    const int admitted = constrain(percent, 33, 300);
+    const int admitted = RMath::clamp(percent, 33, 300);
     Printer::setFlowMultiplier(admitted / 100.0f);
     Com::printFLN(Com::tFlowMultiply, admitted);
 } // changeFlowrateMultiply

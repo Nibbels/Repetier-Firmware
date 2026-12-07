@@ -11,8 +11,21 @@ from pathlib import Path
 from zipfile import ZipFile
 
 BOARDS = ('RF1000', 'RF2000', 'RF2000v2', 'RF2000-X44')
-GROUPS = {'jointPlannerCases': 2, 'jointPlannerExtrusionCases': 4,
-          'jointSustainedRxCases': 2}
+# The producer runs each named logical case once, or twice if (and only
+# if) a real empty-buffer TX completion/store tie requires both orders.
+MODES = ('ascii', 'binary-v2')
+E_ORDERS = ('cancel-old-match', 'retain-old-match')
+TX_ORDERS = {'complete-before-store', 'store-before-complete'}
+GROUPS = {
+    'jointPlannerCases': {mode+'-checked-g1-queue-refill-physical-steps': (mode, None)
+                          for mode in MODES},
+    'jointPlannerExtrusionCases': {
+        mode+'-checked-g1-e-admission-refill-physical-steps-'+order: (mode, order)
+        for mode in MODES for order in E_ORDERS},
+    'jointSustainedRxCases': {
+        'binary-v2-checked-g1-e-admission-refill-physical-steps-'+order+'-sustained-rx-20k':
+            ('binary-v2', order) for order in E_ORDERS},
+}
 COST_CALLS = ('stageModalCoordinate(', 'Printer::prepareDestinationSteps(',
               'ExtrusionPlanner::prepareSteps(', 'PrintLine::setSegmentGeometry(')
 
@@ -85,11 +98,48 @@ def partition_case(row, *, detailed=False):
         scope='Finite admitted one-G1 witness; excludes earlier receive visits, IRQs, motion and other service work. Hypothetical rate assumes repeated identical charge, not a workload bound.')
 
 
+def verify_case_coverage(name, rows):
+    """Require every frozen case and both TX orders when an actual tie exists.
+
+    Do not infer the case count from whatever rows happen to be returned.
+    Exact case names and semantic axes remain independent expected inputs.
+    """
+    expected = GROUPS[name]
+    cases = {case: [] for case in expected}
+    for row in rows:
+        case = row['commandCase']
+        assert case in expected, (name, case)
+        mode, e_order = expected[case]
+        assert row['actualCommands']['mode'] == mode, (name, case)
+        sensitivity = row.get('oldOcrEqualitySensitivity')
+        if e_order is None:
+            assert sensitivity is None, (name, case, sensitivity)
+        else:
+            assert sensitivity and sensitivity['mode'] == e_order, (name, case, sensitivity)
+        tx = row['actualTx']
+        tie = tx.get('emptyCompletionStore')
+        cases[case].append(tie)
+    for case, ties in cases.items():
+        assert len(ties) in (1, 2), (name, case, ties)
+        if len(ties) == 1:
+            assert ties[0] is None, (name, case, 'missing second TX order', ties)
+        else:
+            assert all(t is not None for t in ties), (name, case, ties)
+            assert {t['order'] for t in ties} == TX_ORDERS, (name, case, ties)
+            assert {k:v for k,v in ties[0].items() if k != 'order'} == {
+                k:v for k,v in ties[1].items() if k != 'order'}, (name, case, ties)
+    return True
+
+
 def partition_board(board, *, detailed=False):
     out = {}
-    for name, count in GROUPS.items():
-        assert len(board[name]) == count
-        out[name] = [dict(case=r['commandCase'], **partition_case(r, detailed=detailed)) for r in board[name]]
+    for name in GROUPS:
+        rows = board[name]
+        assert verify_case_coverage(name, rows)
+        out[name] = [
+            dict(case=r['commandCase'],
+                 txStoreOrder=(r['actualTx'].get('emptyCompletionStore') or {}).get('order'),
+                 **partition_case(r, detailed=detailed)) for r in rows]
     return out
 
 

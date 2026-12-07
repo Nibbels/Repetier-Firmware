@@ -163,6 +163,33 @@ constexpr int UI_ACTION_FET2_OUTPUT = 2002;
 
 
 
+// RF panel action IDs (repeatable and single-action ranges).
+constexpr int UI_ACTION_RF_MIN_REPEATABLE = 500;
+
+constexpr int UI_ACTION_RF_HEAT_BED_UP = 514;
+constexpr int UI_ACTION_RF_HEAT_BED_DOWN = 515;
+constexpr int UI_ACTION_RF_EXTRUDER_OUTPUT = 516;
+constexpr int UI_ACTION_RF_EXTRUDER_RETRACT = 517;
+constexpr int UI_ACTION_RF_SET_Z_MESH_HEAT_BED = 518;
+constexpr int UI_ACTION_RF_SET_SCAN_DELTA_X = 520;
+constexpr int UI_ACTION_RF_SET_SCAN_DELTA_Y = 521;
+constexpr int UI_ACTION_RF_SCAN_START_HEIGHT = 530;
+
+constexpr int UI_ACTION_RF_MAX_REPEATABLE = 600;
+
+constexpr int UI_ACTION_RF_MIN_SINGLE = 1500;
+
+constexpr int UI_ACTION_RF_PAUSE = 1518;
+constexpr int UI_ACTION_RF_CONTINUE = 1519;
+constexpr int UI_ACTION_RF_SCAN_HEAT_BED = 1520;
+constexpr int UI_ACTION_RF_RESET = 1524;
+constexpr int UI_ACTION_RF_RESET_ACK = 1525;
+constexpr int UI_ACTION_RF_OUTPUT_OBJECT = 1526;
+constexpr int UI_ACTION_RF_SET_SCAN_XY_START = 1529;
+constexpr int UI_ACTION_RF_SET_SCAN_XY_END = 1530;
+
+constexpr int UI_ACTION_RF_MAX_SINGLE = 1600;
+
 // Load basic language definition to make sure all values are defined
 #include "UiLang.h"
 
@@ -201,7 +228,7 @@ typedef struct UIMenuData
     // 3 = modification menu
     unsigned char menuType;
     int id; // Type of modification
-    int numEntries;
+    uint8_t numEntries;
 
     // Info/action pages store Flash text pointers; submenus store entry pointers.
     // menuType selects the representation without per-row action/filter wrappers.
@@ -400,4 +427,37 @@ extern UIDisplay uid;
         uid.refreshPage(); \
     }
 
+// PanelMessages.cpp: shared flash-resident labels and message pages.
+extern const char ui_text_error[] PROGMEM;
+extern const char ui_text_warning[] PROGMEM;
+extern const char ui_text_set_origin[] PROGMEM;
+extern const char ui_text_information[] PROGMEM;
+extern const char ui_text_heat_bed_scan[] PROGMEM;
+extern const char ui_text_output_object[] PROGMEM;
+extern const char ui_text_pause[] PROGMEM;
+extern const char ui_text_home[] PROGMEM;
+extern const char ui_text_z_compensation[] PROGMEM;
+extern const char ui_text_x_axis[] PROGMEM;
+extern const char ui_text_y_axis[] PROGMEM;
+extern const char ui_text_z_axis[] PROGMEM;
+extern const char ui_text_extruder[] PROGMEM;
+extern const char ui_text_autodetect_pid[] PROGMEM;
+extern const char ui_text_temperature_manager[] PROGMEM;
+extern const char ui_text_home_unknown[] PROGMEM;
+extern const char ui_text_operation_denied[] PROGMEM;
+extern const char ui_text_emergency_pause[] PROGMEM;
+extern const char ui_text_emergency_stop[] PROGMEM;
+extern const char ui_text_invalid_mesh[] PROGMEM;
+extern const char ui_text_mesh_save_failed[] PROGMEM;
+extern const char ui_text_min_reached[] PROGMEM;
+extern const char ui_text_max_reached[] PROGMEM;
+extern const char ui_text_temperature_wrong[] PROGMEM;
+extern const char ui_text_timeout[] PROGMEM;
+extern const char ui_text_manual[] PROGMEM;
+extern const char ui_text_saving_success[] PROGMEM;
 
+extern void showIdle(void);
+extern void showError(const void* line2, const void* line3 = NULL, const void* line4 = NULL);
+extern void showWarning(const void* line2, const void* line3 = NULL, const void* line4 = NULL);
+extern void showInformation(const void* line2, const void* line3 = NULL, const void* line4 = NULL);
+extern void showMyPage(const void* line1, const void* line2 = NULL, const void* line3 = NULL, const void* line4 = NULL);

@@ -5,6 +5,12 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
+import sys
+
+# CI verifies that the source checkout is unchanged after host replay.
+sys.dont_write_bytecode = True
+from scan_settings_variant import variant_headers
+
 
 def section(source, start, end):
     first = source.index(start)
@@ -18,7 +24,8 @@ def main():
     probe = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
     pressure = (firmware / "PressureFeatures.cpp").read_text(encoding="utf-8")
     mesh = (firmware / "BedMesh.cpp").read_text(encoding="utf-8")
-    rf_header = (firmware / "RF.h").read_text(encoding="utf-8")
+    motion_safety = (firmware / "MotionSafety.h").read_text(encoding="utf-8")
+    ui_header = (firmware / "Ui.h").read_text(encoding="utf-8")
     ui_actions = (firmware / "UiActions.cpp").read_text(encoding="utf-8")
     motion = (firmware / "Motion.h").read_text(encoding="utf-8")
     move_queue = (firmware / "MoveQueue.h").read_text(encoding="utf-8")
@@ -88,7 +95,7 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
     fragments = [root, reference_root,
         "namespace Printer {\n" + section(printer_header, "static inline void disableCMPnow() {",
             "\n    static void disableCMPnow(bool wait);").replace("static inline", "inline", 1) + "\n}",
-        section(rf_header, "constexpr int UI_ACTION_RF_HEAT_BED_UP", "constexpr int UI_ACTION_RF_PAUSE"),
+        section(ui_header, "constexpr int UI_ACTION_RF_HEAT_BED_UP", "constexpr int UI_ACTION_RF_PAUSE"),
         section(motion, "    static bool hasStoppableDirectMove()", "\n\n")
         .replace("    static bool hasStoppableDirectMove()", "bool PrintLine::hasStoppableDirectMove()", 1),
         dms[dms.index("int16_t StrainGauge::correctedDigits("):],
@@ -219,7 +226,7 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
             section(motion, "constexpr int FLAG_WARMUP", "class MoveTarget;"), encoding="utf-8",
         )
         (build / "stop-reason-firmware.inc").write_text(
-            section(rf_header, "enum class StopReason", "void doEmergencyStop("), encoding="utf-8",
+            section(motion_safety, "enum class StopReason", "void doEmergencyStop("), encoding="utf-8",
         )
         (build / "direct-control-firmware.inc").write_text(
             section(motion, "    QueueTask queueTaskId() const", "\n\npublic:") + "\n"
@@ -253,6 +260,15 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
             "step-clock", "lookahead", "fast-root-composition", "acceleration-limits", "host-step-domain", "short-move-pacing", "direct-ramp", "xy-limits",
         ):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
+        # The old alternate digit-zero policy remains an isolated host stress
+        # build; the complete normal suite above uses the real production values.
+        alternate = variant_headers(firmware, build / "digit-zero-variant",
+                                    pressureReadCount=4, pressureReadDelayMs=3,
+                                    pressureTolerance=10)
+        variant_compile = [str(alternate) if arg == str(firmware) else arg
+                           for arg in compile_replay]
+        subprocess.run([*variant_compile, "-o", str(executable)], check=True)
+        subprocess.run([str(executable), "digit-zero"], check=True, timeout=10)
         subprocess.run([*compile_replay, "-DNUM_EXTRUDER=2", "-o", str(executable)], check=True)
         for scenario in ("prime-coordinate-staging", "dual-pause-off-hot", "dual-pause-both-hot", "dual-pause-heat-abort", "queued-transaction", "queued-panel-jog", "advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause"):
             subprocess.run([str(executable), scenario], check=True, timeout=10)

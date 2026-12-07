@@ -18,8 +18,7 @@ program = r"""
 #include <initializer_list>
 #include "BedMesh.h"
 enum { X_AXIS, Y_AXIS };
-enum { EEPROM_FORMAT = 9, EEPROM_SECTOR_SIZE = 4096,
-       COMPENSATION_MESH_MAX_X = 32, COMPENSATION_MESH_MAX_Y = 32 };
+enum { COMPENSATION_MESH_MAX_X = 32, COMPENSATION_MESH_MAX_Y = 32 };
 #include "BedMeshState.h"
 """ + helpers + src[start:end] + r"""
 int main() {
@@ -31,7 +30,7 @@ int main() {
                 for (int x=1;x<=nx;++x)
                     for (int y=1;y<=ny;++y)
                         mesh.recordScanPoint(x,y,y,int16_t((x*313+y*127)%65536-32768));
-                mesh.recordScanPoint(0,0,EEPROM_FORMAT,EEPROM_FORMAT);
+                mesh.recordScanPoint(0,0,BedMesh::Storage::formatVersion,BedMesh::Storage::formatVersion);
                 mesh.updateExtents();
                 const auto result=mesh.applyZOffset(dz,-100);
                 bool overflow=false, above=false, high=false;

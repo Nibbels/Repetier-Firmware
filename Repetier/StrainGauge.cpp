@@ -1,15 +1,16 @@
 #include "HAL.h"
 #include "StrainGauge.h"
+#include "RMathBounds.h"
 
 namespace {
 constexpr uint8_t singleShot16BitGain1 = 0x1c;
 constexpr uint8_t startOrBusy = 0x80;
 constexpr uint8_t startConversion = singleShot16BitGain1 | startOrBusy;
-constexpr uint16_t firstStatusCheckMs = 120;
-constexpr uint16_t statusPollMs = 5;
-constexpr uint16_t maximumProbeTriggerDelayMs = 20;
-constexpr uint16_t conversionTimeoutMs = 200;
-constexpr uint16_t retryDelayMs = 100;
+constexpr uint32_t firstStatusCheckMs = 120;
+constexpr uint32_t statusPollMs = 5;
+constexpr uint32_t maximumProbeTriggerDelayMs = 20;
+constexpr uint32_t conversionTimeoutMs = 200;
+constexpr uint32_t retryDelayMs = 100;
 }
 
 void StrainGauge::begin(uint32_t now) {
@@ -21,7 +22,7 @@ void StrainGauge::begin(uint32_t now) {
 }
 
 void StrainGauge::setSampleRateHz(uint8_t hz) {
-    hz = constrain(hz, 1, 8);
+    hz = RMath::clamp(hz, 1, 8);
     const uint16_t interval = (1000U + hz - 1) / hz;
     InterruptProtectedBlock lock;
     sampleIntervalMs_ = interval;
@@ -58,13 +59,17 @@ void StrainGauge::service(uint32_t now, TriggerMode trigger) {
 
 void StrainGauge::startTransfer(uint32_t now) {
     switch (phase_) {
-    case Phase::Configure:
-        awaitingTransfer_ = transfer_.write(I2C_ADDRESS_STRAIN_GAUGE, &singleShot16BitGain1, 1, now);
+    case Phase::Configure: {
+        const uint8_t command = singleShot16BitGain1;
+        awaitingTransfer_ = transfer_.write(I2C_ADDRESS_STRAIN_GAUGE, &command, 1, now);
         break;
-    case Phase::Trigger:
+    }
+    case Phase::Trigger: {
         if (triggered_ && now - startedAt_ < sampleIntervalMs_)
             break;
-        awaitingTransfer_ = transfer_.write(I2C_ADDRESS_STRAIN_GAUGE, &startConversion, 1, now);
+        // TwiTransfer copies the byte before returning; no permanent SRAM object.
+        const uint8_t command = startConversion;
+        awaitingTransfer_ = transfer_.write(I2C_ADDRESS_STRAIN_GAUGE, &command, 1, now);
         if (awaitingTransfer_) {
             // The ADC cannot start before this timestamp. A probe can use it
             // to exclude conversions that might include a preceding move.
@@ -72,6 +77,7 @@ void StrainGauge::startTransfer(uint32_t now) {
             triggered_ = true;
         }
         break;
+    }
     case Phase::WaitForIdle:
     case Phase::CheckConversion:
     case Phase::ReadResult:
@@ -165,7 +171,9 @@ StrainGauge::Availability StrainGauge::latest(uint32_t now, Sample& sample) cons
         return status;
     if (!history(0, sample))
         return Availability::Fault;
-    const uint16_t maxAgeMs = sampleIntervalMs_ + conversionTimeoutMs;
+    // The stored interval is bounded to 125..1000 ms. Compare and add in
+    // the same unsigned 32-bit time domain as the sample timestamp.
+    const uint32_t maxAgeMs = uint32_t(sampleIntervalMs_) + conversionTimeoutMs;
     return now - sample.startedAtMs <= maxAgeMs
         ? Availability::Ready : Availability::Fault;
 }

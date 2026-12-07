@@ -1,0 +1,406 @@
+{
+  "scope": "geometry and hypothetical normalized thin-gap scaling; not measured hotend force, material law, control or hardware qualification",
+  "geometries": [
+    {
+      "d_mm": 0.25,
+      "h_um": 25,
+      "nozzle_area_mm2": 0.049087,
+      "ring_area_mm2": 0.019635,
+      "ring_to_nozzle": 0.4,
+      "equal_area_gap_um": 62.5
+    },
+    {
+      "d_mm": 0.25,
+      "h_um": 50,
+      "nozzle_area_mm2": 0.049087,
+      "ring_area_mm2": 0.03927,
+      "ring_to_nozzle": 0.8,
+      "equal_area_gap_um": 62.5
+    },
+    {
+      "d_mm": 0.25,
+      "h_um": 75,
+      "nozzle_area_mm2": 0.049087,
+      "ring_area_mm2": 0.058905,
+      "ring_to_nozzle": 1.2,
+      "equal_area_gap_um": 62.5
+    },
+    {
+      "d_mm": 0.25,
+      "h_um": 100,
+      "nozzle_area_mm2": 0.049087,
+      "ring_area_mm2": 0.07854,
+      "ring_to_nozzle": 1.6,
+      "equal_area_gap_um": 62.5
+    },
+    {
+      "d_mm": 0.25,
+      "h_um": 150,
+      "nozzle_area_mm2": 0.049087,
+      "ring_area_mm2": 0.11781,
+      "ring_to_nozzle": 2.4,
+      "equal_area_gap_um": 62.5
+    },
+    {
+      "d_mm": 0.25,
+      "h_um": 200,
+      "nozzle_area_mm2": 0.049087,
+      "ring_area_mm2": 0.15708,
+      "ring_to_nozzle": 3.2,
+      "equal_area_gap_um": 62.5
+    },
+    {
+      "d_mm": 0.25,
+      "h_um": 350,
+      "nozzle_area_mm2": 0.049087,
+      "ring_area_mm2": 0.274889,
+      "ring_to_nozzle": 5.6,
+      "equal_area_gap_um": 62.5
+    },
+    {
+      "d_mm": 0.4,
+      "h_um": 25,
+      "nozzle_area_mm2": 0.125664,
+      "ring_area_mm2": 0.031416,
+      "ring_to_nozzle": 0.25,
+      "equal_area_gap_um": 100
+    },
+    {
+      "d_mm": 0.4,
+      "h_um": 50,
+      "nozzle_area_mm2": 0.125664,
+      "ring_area_mm2": 0.062832,
+      "ring_to_nozzle": 0.5,
+      "equal_area_gap_um": 100
+    },
+    {
+      "d_mm": 0.4,
+      "h_um": 75,
+      "nozzle_area_mm2": 0.125664,
+      "ring_area_mm2": 0.094248,
+      "ring_to_nozzle": 0.75,
+      "equal_area_gap_um": 100
+    },
+    {
+      "d_mm": 0.4,
+      "h_um": 100,
+      "nozzle_area_mm2": 0.125664,
+      "ring_area_mm2": 0.125664,
+      "ring_to_nozzle": 1,
+      "equal_area_gap_um": 100
+    },
+    {
+      "d_mm": 0.4,
+      "h_um": 150,
+      "nozzle_area_mm2": 0.125664,
+      "ring_area_mm2": 0.188496,
+      "ring_to_nozzle": 1.5,
+      "equal_area_gap_um": 100
+    },
+    {
+      "d_mm": 0.4,
+      "h_um": 200,
+      "nozzle_area_mm2": 0.125664,
+      "ring_area_mm2": 0.251327,
+      "ring_to_nozzle": 2,
+      "equal_area_gap_um": 100
+    },
+    {
+      "d_mm": 0.4,
+      "h_um": 350,
+      "nozzle_area_mm2": 0.125664,
+      "ring_area_mm2": 0.439823,
+      "ring_to_nozzle": 3.5,
+      "equal_area_gap_um": 100
+    },
+    {
+      "d_mm": 0.6,
+      "h_um": 25,
+      "nozzle_area_mm2": 0.282743,
+      "ring_area_mm2": 0.047124,
+      "ring_to_nozzle": 0.166667,
+      "equal_area_gap_um": 150
+    },
+    {
+      "d_mm": 0.6,
+      "h_um": 50,
+      "nozzle_area_mm2": 0.282743,
+      "ring_area_mm2": 0.094248,
+      "ring_to_nozzle": 0.333333,
+      "equal_area_gap_um": 150
+    },
+    {
+      "d_mm": 0.6,
+      "h_um": 75,
+      "nozzle_area_mm2": 0.282743,
+      "ring_area_mm2": 0.141372,
+      "ring_to_nozzle": 0.5,
+      "equal_area_gap_um": 150
+    },
+    {
+      "d_mm": 0.6,
+      "h_um": 100,
+      "nozzle_area_mm2": 0.282743,
+      "ring_area_mm2": 0.188496,
+      "ring_to_nozzle": 0.666667,
+      "equal_area_gap_um": 150
+    },
+    {
+      "d_mm": 0.6,
+      "h_um": 150,
+      "nozzle_area_mm2": 0.282743,
+      "ring_area_mm2": 0.282743,
+      "ring_to_nozzle": 1,
+      "equal_area_gap_um": 150
+    },
+    {
+      "d_mm": 0.6,
+      "h_um": 200,
+      "nozzle_area_mm2": 0.282743,
+      "ring_area_mm2": 0.376991,
+      "ring_to_nozzle": 1.333333,
+      "equal_area_gap_um": 150
+    },
+    {
+      "d_mm": 0.6,
+      "h_um": 350,
+      "nozzle_area_mm2": 0.282743,
+      "ring_area_mm2": 0.659734,
+      "ring_to_nozzle": 2.333333,
+      "equal_area_gap_um": 150
+    },
+    {
+      "d_mm": 0.8,
+      "h_um": 25,
+      "nozzle_area_mm2": 0.502655,
+      "ring_area_mm2": 0.062832,
+      "ring_to_nozzle": 0.125,
+      "equal_area_gap_um": 200
+    },
+    {
+      "d_mm": 0.8,
+      "h_um": 50,
+      "nozzle_area_mm2": 0.502655,
+      "ring_area_mm2": 0.125664,
+      "ring_to_nozzle": 0.25,
+      "equal_area_gap_um": 200
+    },
+    {
+      "d_mm": 0.8,
+      "h_um": 75,
+      "nozzle_area_mm2": 0.502655,
+      "ring_area_mm2": 0.188496,
+      "ring_to_nozzle": 0.375,
+      "equal_area_gap_um": 200
+    },
+    {
+      "d_mm": 0.8,
+      "h_um": 100,
+      "nozzle_area_mm2": 0.502655,
+      "ring_area_mm2": 0.251327,
+      "ring_to_nozzle": 0.5,
+      "equal_area_gap_um": 200
+    },
+    {
+      "d_mm": 0.8,
+      "h_um": 150,
+      "nozzle_area_mm2": 0.502655,
+      "ring_area_mm2": 0.376991,
+      "ring_to_nozzle": 0.75,
+      "equal_area_gap_um": 200
+    },
+    {
+      "d_mm": 0.8,
+      "h_um": 200,
+      "nozzle_area_mm2": 0.502655,
+      "ring_area_mm2": 0.502655,
+      "ring_to_nozzle": 1,
+      "equal_area_gap_um": 200
+    },
+    {
+      "d_mm": 0.8,
+      "h_um": 350,
+      "nozzle_area_mm2": 0.502655,
+      "ring_area_mm2": 0.879646,
+      "ring_to_nozzle": 1.75,
+      "equal_area_gap_um": 200
+    }
+  ],
+  "sensitivity": [
+    {
+      "exponent": 1.6,
+      "gap_um": 100,
+      "relative_spalt_load": 1,
+      "five_um_closer_relative_increase_pct": 8.553,
+      "local_normalized_slope_per_um": 0.016
+    },
+    {
+      "exponent": 1.6,
+      "gap_um": 90,
+      "relative_spalt_load": 1.183619,
+      "five_um_closer_relative_increase_pct": 9.577,
+      "local_normalized_slope_per_um": 0.021042
+    },
+    {
+      "exponent": 1.6,
+      "gap_um": 75,
+      "relative_spalt_load": 1.584536,
+      "five_um_closer_relative_increase_pct": 11.671,
+      "local_normalized_slope_per_um": 0.033803
+    },
+    {
+      "exponent": 1.6,
+      "gap_um": 50,
+      "relative_spalt_load": 3.031433,
+      "five_um_closer_relative_increase_pct": 18.362,
+      "local_normalized_slope_per_um": 0.097006
+    },
+    {
+      "exponent": 1.6,
+      "gap_um": 40,
+      "relative_spalt_load": 4.332155,
+      "five_um_closer_relative_increase_pct": 23.819,
+      "local_normalized_slope_per_um": 0.173286
+    },
+    {
+      "exponent": 1.6,
+      "gap_um": 25,
+      "relative_spalt_load": 9.189587,
+      "five_um_closer_relative_increase_pct": 42.908,
+      "local_normalized_slope_per_um": 0.588134
+    },
+    {
+      "exponent": 2,
+      "gap_um": 100,
+      "relative_spalt_load": 1,
+      "five_um_closer_relative_increase_pct": 10.803,
+      "local_normalized_slope_per_um": 0.02
+    },
+    {
+      "exponent": 2,
+      "gap_um": 90,
+      "relative_spalt_load": 1.234568,
+      "five_um_closer_relative_increase_pct": 12.111,
+      "local_normalized_slope_per_um": 0.027435
+    },
+    {
+      "exponent": 2,
+      "gap_um": 75,
+      "relative_spalt_load": 1.777778,
+      "five_um_closer_relative_increase_pct": 14.796,
+      "local_normalized_slope_per_um": 0.047407
+    },
+    {
+      "exponent": 2,
+      "gap_um": 50,
+      "relative_spalt_load": 4,
+      "five_um_closer_relative_increase_pct": 23.457,
+      "local_normalized_slope_per_um": 0.16
+    },
+    {
+      "exponent": 2,
+      "gap_um": 40,
+      "relative_spalt_load": 6.25,
+      "five_um_closer_relative_increase_pct": 30.612,
+      "local_normalized_slope_per_um": 0.3125
+    },
+    {
+      "exponent": 2,
+      "gap_um": 25,
+      "relative_spalt_load": 16,
+      "five_um_closer_relative_increase_pct": 56.25,
+      "local_normalized_slope_per_um": 1.28
+    },
+    {
+      "exponent": 3,
+      "gap_um": 100,
+      "relative_spalt_load": 1,
+      "five_um_closer_relative_increase_pct": 16.635,
+      "local_normalized_slope_per_um": 0.03
+    },
+    {
+      "exponent": 3,
+      "gap_um": 90,
+      "relative_spalt_load": 1.371742,
+      "five_um_closer_relative_increase_pct": 18.705,
+      "local_normalized_slope_per_um": 0.045725
+    },
+    {
+      "exponent": 3,
+      "gap_um": 75,
+      "relative_spalt_load": 2.37037,
+      "five_um_closer_relative_increase_pct": 22.996,
+      "local_normalized_slope_per_um": 0.094815
+    },
+    {
+      "exponent": 3,
+      "gap_um": 50,
+      "relative_spalt_load": 8,
+      "five_um_closer_relative_increase_pct": 37.174,
+      "local_normalized_slope_per_um": 0.48
+    },
+    {
+      "exponent": 3,
+      "gap_um": 40,
+      "relative_spalt_load": 15.625,
+      "five_um_closer_relative_increase_pct": 49.271,
+      "local_normalized_slope_per_um": 1.171875
+    },
+    {
+      "exponent": 3,
+      "gap_um": 25,
+      "relative_spalt_load": 64,
+      "five_um_closer_relative_increase_pct": 95.313,
+      "local_normalized_slope_per_um": 7.68
+    }
+  ],
+  "prime_assumptions": {
+    "filament_diameter_mm": 1.75,
+    "nominal_speed_mm_s": 15,
+    "M3912_E": 20,
+    "diagonal_tool_path_ignored": true,
+    "ECMP_and_advance_and_user_overrides_ignored": true
+  },
+  "prime": [
+    {
+      "speed_factor": 1,
+      "e_amount_factor": 1,
+      "xy_mm_s": 15,
+      "e_volume_per_path_mm2": 0.240528,
+      "volume_mm3_s": 3.607923,
+      "relative_throughput": 1
+    },
+    {
+      "speed_factor": 0.5,
+      "e_amount_factor": 1,
+      "xy_mm_s": 7.5,
+      "e_volume_per_path_mm2": 0.240528,
+      "volume_mm3_s": 1.803961,
+      "relative_throughput": 0.5
+    },
+    {
+      "speed_factor": 0.17,
+      "e_amount_factor": 1,
+      "xy_mm_s": 2.55,
+      "e_volume_per_path_mm2": 0.240528,
+      "volume_mm3_s": 0.613347,
+      "relative_throughput": 0.17
+    },
+    {
+      "speed_factor": 0.17,
+      "e_amount_factor": 0.3,
+      "xy_mm_s": 2.55,
+      "e_volume_per_path_mm2": 0.072158,
+      "volume_mm3_s": 0.184004,
+      "relative_throughput": 0.051
+    },
+    {
+      "speed_factor": 0.051,
+      "e_amount_factor": 1,
+      "xy_mm_s": 0.765,
+      "e_volume_per_path_mm2": 0.240528,
+      "volume_mm3_s": 0.184004,
+      "relative_throughput": 0.051
+    }
+  ]
+}

@@ -33,7 +33,7 @@ def preprocessing():
              "fastApproachMm", "fastRetreatMm", "slowRetreatMm",
              "channelCount", "defaultLiftMm", "defaultIndex", "maxManualMicrometers",
              "guardedCalibrationNominalRate", "menuAutoReturnDelayMs", "heatBedScanStepMm"}
-    for header in ("Ui.h", "RF.h", "Extruder.h"):
+    for header in ("Ui.h", "Extruder.h"):
         names.update(re.findall(
             r"^constexpr int ((?:UI_ACTION_|UI_MENU_TYPE_|TEMPERATURE_CONTROLLER_FLAG_)\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;",
             read(header), re.M))
@@ -51,7 +51,20 @@ def preprocessing():
                "PRINTER_FLAG3_X_HOMED", "PRINTER_FLAG3_Y_HOMED",
                "PRINTER_FLAG0_MANUAL_MOVE_MODE", "PRINTER_FLAG0_LARGE_MACHINE", "PRINTER_FLAG1_ANIMATION",
                "isLargeMachine", "setLargeMachine", "isAnimation", "setAnimation", "toggleAnimation",
-               "isManualMoveMode", "setManualMoveMode"}
+               "isManualMoveMode", "setManualMoveMode", "EEPROM_DELAY",
+               "EEPROM_OFFSET_SECTOR_FORMAT", "EEPROM_OFFSET_DIMENSION_X", "EEPROM_OFFSET_DIMENSION_Y",
+               "EEPROM_OFFSET_MESH_START", "EEPROM_SECTOR_SIZE", "EEPROM_MAX_HEAT_BED_SECTORS",
+               "EEPROM_OFFSET_HEADER_FORMAT", "EEPROM_OFFSET_ACTIVE_HEAT_BED_Z_MESH", "EEPROM_FORMAT",
+               "COMPENSATION_MESH_SIZE", "TYPE_EEPROM_OFFSET_HEADER_FORMAT",
+               "TYPE_EEPROM_OFFSET_BOARD_TYPE", "TYPE_EEPROM_FORMAT"}
+    # Owner-private UI and DMS sampling constants must not become macros again.
+    names.update({"statusPageRedrawMs", "keyDebounceMs", "keyFirstRepeatMs",
+                  "keyRepeatReductionMs", "keyMinRepeatMs", "sampleIntervalMs",
+                  "pauseSampleIntervalMs", "pauseSampleCount", "stopSampleIntervalMs", "stopSampleCount"})
+    retired.update({"UI_PAGES_DURATION", "UI_KEY_BOUNCETIME", "UI_KEY_FIRST_REPEAT",
+                    "UI_KEY_REDUCE_REPEAT", "UI_KEY_MIN_REPEAT", "SENSIBLE_PRESSURE_INTERVAL",
+                    "EMERGENCY_PAUSE_INTERVAL", "EMERGENCY_PAUSE_CHECKS",
+                    "EMERGENCY_STOP_INTERVAL", "EMERGENCY_STOP_CHECKS"})
     for path in sorted(FW.rglob("*")):
         if path.suffix not in (".h", ".hpp", ".cpp", ".c", ".S", ".ino", ".inc"):
             continue
@@ -73,6 +86,7 @@ def preprocessing():
                 conditionals.append((path, line, tokens(line)))
             for call in re.finditer(r"\b(?:xstr|str)\s*\(([^()]*)\)", line):
                 stringized.append((path, line, tokens(call[1])))
+    names.update(re.findall(r"^constexpr int (\w+)\{", read("Configuration.h"), re.M))
     # A conditional/stringizing consumer of an alias is just as unsafe as a
     # direct consumer of the migrated numeric macro.
     dependent = set(names)

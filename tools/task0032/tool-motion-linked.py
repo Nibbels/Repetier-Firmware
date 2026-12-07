@@ -9,6 +9,7 @@ logical step, not moving deceleration or a wall-time stop-latency certificate.
 The Z withdrawal check observes the four 5 mm arguments at Calibration::moveZ entry.
 """
 import printline_layout as pl
+from thermal_layout import EXTRUDER
 import argparse
 import hashlib
 import importlib.util
@@ -28,8 +29,7 @@ LAYOUT = {
     'PrintLine': pl.PRINT_LINE,
     'StepProfile': pl.STEP_PROFILE,
     'StepClock': (11, {'ticks':0, 'steps':4, 'peak':8, 'epochs':10}),
-    'Extruder': (100, {'stepsPerMM':9, 'maxFeedrate':13, 'maxAcceleration':17,
-        'maxEJerk':21, 'advanceL':25}),
+    'Extruder': EXTRUDER,
     'DirectPosition': (8, {'steps_':0, 'target_':4}),
 }
 
