@@ -711,7 +711,8 @@ def replay_rx_controls(mod,img,transport):
 def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0,
           initial_phase=0,phase_probe=False,*,rx=None,rx_bounds=None,peripheral_options=None,foreground=False,dms=False,
           tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii',planner_move=False,planner_e_steps=0,
-          rx_witness_window=None):
+          rx_witness_window=None, final_state_witnesses=None):
+    assert final_state_witnesses is None or foreground
     if rx_witness_window is not None:
         assert rx is not None and peripheral_options is not None
         assert not foreground and tx is None
@@ -1098,6 +1099,8 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     if peripherals is not None:
         result.update(actualPeripherals=peripherals.report(now),
                       nestedPeripheralInvocations=clock.nested_peripherals)
+        if final_state_witnesses is not None:
+            final_state_witnesses.append(capture_final_cpu_sram(c, result['actualPeripherals']))
     if fg is not None:result['actualForeground']=fg.report()
     if planner_move:result['actualPlanner']=fg.planner.report(result['actualForeground'])
     if planner_move:
@@ -1568,6 +1571,31 @@ def normalize_adc_order(p):
     for event in adc['starts']+adc['completions']:event.pop('cycle')
 
 
+def first_order_mismatch(expected, actual, path='$'):
+    """Locate a difference for failure reporting only; never normalize it."""
+    if expected == actual:
+        return None
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        for key in expected:
+            here = f'{path}[{key!r}]'
+            if key not in actual:
+                return here, repr(expected[key])[:160], '<missing>'
+            diff = first_order_mismatch(expected[key], actual[key], here)
+            if diff is not None:
+                return diff
+        for key in actual:
+            if key not in expected:
+                return f'{path}[{key!r}]', '<missing>', repr(actual[key])[:160]
+    elif isinstance(expected, (list, tuple)) and isinstance(actual, type(expected)):
+        for index, (left, right) in enumerate(zip(expected, actual)):
+            diff = first_order_mismatch(left, right, f'{path}[{index}]')
+            if diff is not None:
+                return diff
+        if len(expected) != len(actual):
+            return f'{path}.length', len(expected), len(actual)
+    return path, repr(expected)[:160], repr(actual)[:160]
+
+
 def hardware_order_differences(reference, candidate, path=()):
     """Yield differing values, preserving type/length/missing-key distinctions."""
     if reference == candidate:
@@ -1591,8 +1619,42 @@ def hardware_order_differences(reference, candidate, path=()):
         yield dict(path=list(path), reference=reference, candidate=candidate)
 
 
-def save_hardware_order_disagreement(path, board, raw_cases, comparable):
-    """Preserve the failing raw trace, not just its normalized comparison."""
+def capture_final_cpu_sram(c, report):
+    """Read-only witness of exactly the state used by the existing hash."""
+    import hashlib
+    sram = bytes(c.mem[0x200:])
+    registers = bytes(c.r)
+    tail = bytes([c.sreg]) + c.sp.to_bytes(2, 'little')
+    digest = hashlib.sha256(sram + registers + tail).hexdigest()
+    assert digest == report['finalCpuAndSramSha256'], 'diagnostic state differs from compared digest'
+    return dict(sramStart=0x200, sramHex=sram.hex(), registersHex=registers.hex(),
+                sreg=c.sreg, stackPointer=c.sp, sha256=digest)
+
+
+def final_cpu_sram_differences(states):
+    """Keep every differing byte, including dead stack and CPU registers."""
+    if not states:
+        return []
+    ref = states[0]
+    differences = []
+    for index, row in enumerate(states[1:], 1):
+        assert ref['sramStart'] == row['sramStart']
+        changed = []
+        for field, region, start in (('sramHex', 'SRAM', ref['sramStart']),
+                                     ('registersHex', 'register', 0)):
+            left, right = bytes.fromhex(ref[field]), bytes.fromhex(row[field])
+            assert len(left) == len(right)
+            changed.extend(dict(region=region, address=start+i, reference=a, candidate=b)
+                           for i, (a, b) in enumerate(zip(left, right)) if a != b)
+        for field in ('sreg', 'stackPointer'):
+            if ref[field] != row[field]:
+                changed.append(dict(region=field, reference=ref[field], candidate=row[field]))
+        differences.append(dict(case=index, differences=changed))
+    return differences
+
+
+def save_hardware_order_disagreement(path, board, raw_cases, comparable, final_states):
+    """Export the raw cases and exact byte differences without changing the comparison."""
     import itertools
     import json
     summary = [
@@ -1600,14 +1662,22 @@ def save_hardware_order_disagreement(path, board, raw_cases, comparable):
             hardware_order_differences(comparable[0], row), 12)))
         for index, row in enumerate(comparable[1:], 1) if row != comparable[0]
     ]
+    if final_states is not None:
+        assert len(final_states) == len(raw_cases)
+        assert all(state['sha256'] == case['actualPeripherals']['finalCpuAndSramSha256']
+                   for state, case in zip(final_states, raw_cases))
     report = dict(board=board, releaseProof=False, differingCases=summary,
-                  rawCases=raw_cases, comparedCases=comparable)
+                  rawCases=raw_cases, comparedCases=comparable,
+                  finalStates=final_states,
+                  finalStateDifferences=final_cpu_sram_differences(final_states))
     path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print("Hardware-order disagreement", board, path.name,
           json.dumps(summary, separators=(",", ":")), flush=True)
+    print("Exact CPU/SRAM byte differences",
+          json.dumps(report['finalStateDifferences'], separators=(",", ":")), flush=True)
 
 
-def assert_hardware_order_agreement(cases, img, *, failure_path=None):
+def assert_hardware_order_agreement(cases, img, *, failure_path=None, final_states=None):
     """Retain raw observations and validate each allowed order-sensitive value."""
     import copy
     adc_by_order = {}
@@ -1639,10 +1709,13 @@ def assert_hardware_order_agreement(cases, img, *, failure_path=None):
         for event in p['timer16ReadCoincidences']:
             for key in ('selected','logicalAccessBoundary','clockOrder'):event.pop(key)
         normalize_adc_order(p)
-    agreement = all(case == comparable[0] for case in comparable[1:])
-    if not agreement and failure_path is not None:
-        save_hardware_order_disagreement(failure_path, img.board, cases, comparable)
-    assert agreement, 'declared hardware-order sensitivity changed reported execution'
+    if failure_path is not None and any(case != comparable[0] for case in comparable[1:]):
+        save_hardware_order_disagreement(failure_path, getattr(img, 'board', '<synthetic>'),
+                                         cases, comparable, final_states)
+    for index, case in enumerate(comparable[1:], 1):
+        assert case == comparable[0], (
+            'declared hardware-order sensitivity changed reported execution',
+            getattr(img, 'board', '<synthetic>'), index, first_order_mismatch(comparable[0], case))
 
 
 def replay_joint_peripherals(mod,img,irq,transport):
@@ -1763,6 +1836,7 @@ def replay_joint_foreground(mod,img,irq,transport,*,failure_path=None):
     payload=b';xxxxxx\n'*12
     rows=[]
     for timer_phase,adc_phase,counter in ((0,0,0),(63,37,0xfc00)):
+        final_states = [] if failure_path is not None else None
         for order,read_order in product(('write-before-edge','edge-before-write'),
                                        ('early-before-clock','late-after-clock')):
             frames=[(49152+i*640,49152+i*640+616,value) for i,value in enumerate(payload)]
@@ -1770,7 +1844,8 @@ def replay_joint_foreground(mod,img,irq,transport,*,failure_path=None):
                 rx=UsartRx(frames,peripheral_first=True),rx_bounds=receiver_bounds(transport),
                 peripheral_options=dict(timer_phase=timer_phase,adc_phase=adc_phase,
                     timer3_counter=counter,adc_start_tie=order,foreground=True,
-                    timer_read_order=read_order),foreground=True)
+                    timer_read_order=read_order),foreground=True,
+                final_state_witnesses=final_states)
             row['receiveSchedule']=dict(firstDetectedStart=49152,framePeriod=640,
                 completionAfterStart=616,frames=len(payload),payloadHex=payload.hex(),
                 analogSamplingValidated=False)
@@ -1780,7 +1855,8 @@ def replay_joint_foreground(mod,img,irq,transport,*,failure_path=None):
             fg=row['actualForeground']
             assert fg['completedMainRounds']==len(fg['completedCalls']['GCodeInput::readFromSerial()'])
             rows.append(row)
-        assert_hardware_order_agreement(rows[-4:], img, failure_path=failure_path)
+        assert_hardware_order_agreement(rows[-4:], img, failure_path=failure_path,
+                                        final_states=final_states)
     return rows
 
 

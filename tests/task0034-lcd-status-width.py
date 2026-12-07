@@ -53,7 +53,7 @@ struct UIDisplay {
     const void* messageLine4 = nullptr;
     char confirmation_ = 0;
     void parse(const char*, bool = true);
-    void renderField(char, char, bool, int&, float&);
+    void renderField(char, char, bool);
     void setStatusP(PGM_P, bool = false);
     void setStatus(char*, bool = false);
     void checkGuards() const {
@@ -165,8 +165,8 @@ int main() {
 }
 '''
 
-render = """void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion, int& ivalue, float& fvalue) {
-    (void)allowMessageExpansion; (void)ivalue; (void)fvalue;
+render = """void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
+    (void)allowMessageExpansion;
     switch(c1) {
 """ + percent + messages + status + """
             break;

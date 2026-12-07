@@ -58,41 +58,6 @@ void stopPartFan() {
     Commands::setFanSpeed(0);
 }
 
-// A stale conversion can still contain a plausible number. Only a fresh
-// reading can establish direction, release a temperature wait or justify
-// the room-temperature shortcut. Faults and the hotend timeout remain live.
-static void waitForHeater(TemperatureController& heater) {
-    const bool bed = heater.pwmIndex == NUM_EXTRUDER;
-    const millis_t started = HAL::timeInMilliseconds();
-    float previousTarget = -1;
-    bool heating = true;
-    while (heater.sensorType && !Printer::heatingInhibited()) {
-        if (heater.readingFresh()) {
-            const float target = heater.targetTemperatureC;
-            const float measured = heater.currentTemperatureC;
-            const float error = fabs(target - measured);
-            if (bed ? error <= TEMP_TOLERANCE : error < TEMP_TOLERANCE)
-                break;
-            if (target != previousTarget) {
-                previousTarget = target;
-                heating = target > measured;
-                if (!heating) {
-                    UI_STATUS_UPD(UI_TEXT_COOLING_DOWN);
-                } else if (bed) {
-                    UI_STATUS_UPD(UI_TEXT_HEATING_BED);
-                } else {
-                    UI_STATUS_UPD(UI_TEXT_HEATING_EXTRUDER);
-                }
-            } else if (!heating && measured <= MAX_ROOM_TEMPERATURE) {
-                break;
-            }
-        }
-        if (!bed && HAL::timeInMilliseconds() - started > 300000UL)
-            break;
-        Commands::checkForPeriodicalActions(WaitHeater);
-    }
-}
-
 void waitForHotendWithParameters(bool hasTarget, int32_t target, bool hasTool, uint8_t tool) {
     Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
     if (Printer::isAnyTempsensorDefect()) {
@@ -115,7 +80,7 @@ void waitForHotendWithParameters(bool hasTarget, int32_t target, bool hasTool, u
         }
     }
 
-    waitForHeater(actExtruder->tempControl);
+    actExtruder->tempControl.waitForTargetTemperature(TemperatureController::WaitMode::GCode);
     Printer::idleStatus.schedule(HAL::timeInMilliseconds());
 }
 
@@ -126,14 +91,15 @@ void waitForHotend(GCode* com) {
 
 void waitForTemperatures() {
     bool allReached = false;
-    while (!allReached && !Printer::heatingInhibited()) {
+    while (!allReached && !Printer::heatingInhibited() && !Printer::printJob.commandsBlocked()) {
         allReached = true;
         Commands::checkForPeriodicalActions(WaitHeater);
+        if (Printer::heatingInhibited() || Printer::printJob.commandsBlocked())
+            return;
         for (uint8_t h = 0; h < NUM_TEMPERATURE_LOOPS; h++) {
             const auto& heater = *tempController[h];
-            if (heater.targetTemperatureC > MAX_ROOM_TEMPERATURE &&
-                (!heater.readingFresh() ||
-                 fabs(heater.targetTemperatureC - heater.currentTemperatureC) > TEMP_TOLERANCE)) {
+            if (heater.heatingRequested() &&
+                (!heater.readingFresh() || !heater.withinTargetTolerance(TEMP_TOLERANCE))) {
                 allReached = false;
                 break;
             }
@@ -168,7 +134,7 @@ void waitForBed(GCode* com) {
         }
     }
 
-    waitForHeater(heatedBedController);
+    heatedBedController.waitForTargetTemperature(TemperatureController::WaitMode::GCode);
     Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 5000);
 }
 
@@ -186,7 +152,7 @@ void setCaseLight(GCode* com) {
     Com::printFLN(PSTR("M355: light "),int(on));
 }
 
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && CASE_FAN_PIN > -1
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
 void turnOnCaseFan() {
     CaseFan::turnOn();
 }
@@ -219,14 +185,14 @@ static __attribute__((noinline)) void setFetAndReport(AccessoryOutputs::Output o
 
 void setAccessoryFet(GCode* pCommand) {
     if (pCommand->hasP()) {
-        if ((pCommand->P == 1 && FET1 > -1 && HOTEND_COOLER_USES_PIN(FET1))
-            || (pCommand->P == 2 && FET2 > -1 && HOTEND_COOLER_USES_PIN(FET2))
-            || (pCommand->P == 3 && FET3 > -1 && HOTEND_COOLER_USES_PIN(FET3))) {
+        if ((pCommand->P == 1 && X42_PIN > -1 && HOTEND_COOLER_USES_PIN(X42_PIN))
+            || (pCommand->P == 2 && X44_PIN > -1 && HOTEND_COOLER_USES_PIN(X44_PIN))
+            || (pCommand->P == 3 && X45_PIN > -1 && HOTEND_COOLER_USES_PIN(X45_PIN))) {
             Com::printErrorFLN(PSTR("M3300: output used by hotend cooler"));
             return;
         }
         switch (pCommand->P) {
-#if FET1 > -1 && !HOTEND_COOLER_USES_PIN(FET1)
+#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
         case 1: {
             if (pCommand->hasS()) {
                 setFetAndReport(AccessoryOutputs::Output::Fet1, 1, pCommand->S != 0, PSTR("24V X42 FET1"));
@@ -234,7 +200,7 @@ void setAccessoryFet(GCode* pCommand) {
             break;
         }
 #endif // FET1 accessory output
-#if FET2 > -1 && !HOTEND_COOLER_USES_PIN(FET2)
+#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
         case 2: {
             if (pCommand->hasS()) {
                 setFetAndReport(AccessoryOutputs::Output::Fet2, 2, pCommand->S != 0, PSTR("24V X44 FET2"));
@@ -242,7 +208,7 @@ void setAccessoryFet(GCode* pCommand) {
             break;
         }
 #endif // FET2 accessory output
-#if FET3 >= 0 && !HOTEND_COOLER_USES_PIN(FET3)
+#if X45_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X45_PIN)
         case 3: {
             if (pCommand->hasS()) {
                 const bool on = pCommand->S != 0;

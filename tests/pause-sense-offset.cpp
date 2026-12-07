@@ -45,7 +45,6 @@ using speed_t = uint16_t;
 using ticks_t = uint32_t;
 using fast8_t = int8_t;
 constexpr uint32_t F_CPU = 16000000UL;
-constexpr int32_t LIMIT_INTERVAL = (F_CPU / 40000) + 1;
 constexpr float zStepsPerMm = 1280.0f;
 constexpr int16_t initialClearance = 20;
 constexpr int16_t printingForce = 6000;
@@ -442,7 +441,8 @@ struct TemperatureController {
     uint8_t sensorType = 1;
     uint8_t paused = 0;
     bool readingFresh() const { return true; } // Simulated fresh converted temperature.
-    void waitForTargetTemperature(uint8_t = 0, bool resumingPause = false);
+    uint8_t pwmIndex = 0; // Every heater in this pause fixture is a hotend.
+    #include "thermal-wait-contract.inc"
 };
 
 struct Extruder {
@@ -720,7 +720,7 @@ void queueTask(QueueTask task) {
 
 void outputObject(bool showerrors);
 void showIdle() {}
-#define CASE_FAN_PIN -1
+#define X45_IS_CASE_FAN 0
 #define MINIMAL_IDLE_TIME 500
 namespace Printer {
 void switchEverythingOff() { assert(false); }
@@ -801,11 +801,11 @@ const Ledger& faultLedger(){static Ledger l;return l;}
 }
 // Heater GPIO and Timer3 register model for the actual Advance expiry
 // check. No heater time advances during the ordinary motion replays.
-// RF2000.h aliases EXT0/EXT1/BED to HEATER_0/1/2; the host
-// fixture deliberately does not include the AVR pin-register header.
-#define HEATER_0_PIN 100
-#define HEATER_1_PIN 101
-#define HEATER_2_PIN 102
+// The host fixture deliberately does not include the AVR pin-register
+// header. Distinct test pins retain the same three heater owners.
+#define X4_PIN 100
+#define X8_PIN 101
+#define X10_PIN 102
 constexpr uint8_t OCIE3A=1, OCIE3B=2, OCIE3C=3;
 static uint8_t TIFR3=0, TIMSK3=0;
 static bool heaterLeaseFailed=false;
@@ -815,12 +815,12 @@ static volatile uint8_t requestedDuty[NUM_EXTRUDER+1]={};
 static bool leaseReplayPins[NUM_EXTRUDER+1]={};
 static void leaseReplayWrite(int pin, bool level) {
     assert(!interruptsEnabled && !level);
-    if(pin==EXT0_HEATER_PIN) leaseReplayPins[0]=level;
+    if(pin==X4_PIN) leaseReplayPins[0]=level;
 #if NUM_EXTRUDER > 1
-    else if(pin==EXT1_HEATER_PIN) leaseReplayPins[1]=level;
+    else if(pin==X8_PIN) leaseReplayPins[1]=level;
 #endif
     else {
-        assert(pin==HEATED_BED_HEATER_PIN);
+        assert(pin==X10_PIN);
         leaseReplayPins[NUM_EXTRUDER]=level;
     }
 }

@@ -11,7 +11,6 @@ namespace RMath { using std::min; }
 #include "RMathBounds.h"
 
 #define INLINE inline
-using flag8_t = uint8_t;
 using fast8_t = uint8_t;
 using speed_t = uint16_t;
 enum { Z_MIN_PIN, Z_MAX_PIN, Z_DIR_PIN, Z_STEP_PIN };

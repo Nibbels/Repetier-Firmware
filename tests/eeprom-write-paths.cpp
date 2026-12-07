@@ -56,7 +56,6 @@ namespace Drv8711 {
     uint8_t microstepMode(uint8_t i) { assert(i<5); return modes[i]; }
     void setMicrostepMode(uint8_t i,uint8_t v) { assert(!masked && driveDisabled && panelExcluded && i<5 && i!=Z_AXIS); modes[i]=v; }
 }
-unsigned short drv8711ModeValue_2_MicroSteps(uint8_t m) { return 1U << std::min<int>(m,8); }
 struct Extruder { uint8_t id; float stepsPerMM; float maxAcceleration; static Extruder* current; static void applyCurrentSettings() { reportJerk(); } };
 std::array<Extruder, NUM_EXTRUDER> extruder{};
 Extruder* Extruder::current=&extruder.at(0);
@@ -94,7 +93,7 @@ enum class MotionWait { AllOutputs };
 enum class PauseWait { Cancel };
 bool waitForMotion(MotionWait,PauseWait){assert(!masked && panelExcluded); ++drains; return drainOk;}
 }
-#define INCREMENT_MIN_MAX(a, steps, lo, hi) a = std::min<int>(hi,std::max<int>(lo,(a + increment * steps)))
+#include "UiSettingIncrement.h"
 #include "EepromZonePatch.h"
 using namespace EepromZones;
 // Exercise actual runtime's typed field selection and durable block intent.
@@ -131,8 +130,6 @@ void EEPROM::storeAxisFeedrate(uint8_t axis,bool home,float v){
     assert(v==(home?Printer::homeRates[axis]:Printer::maxRates[axis]));
     ++feedrateWrites;
 }
-#undef INCREMENT_MIN_MAX
-#define INCREMENT_MIN_MAX(a, steps, lo, hi) a = std::min<float>(hi,std::max<float>(lo,(a + increment * steps)))
 static void editFeedrate(int action,int8_t increment){
     switch(action) {
 #include "feedrate-ui.inc"

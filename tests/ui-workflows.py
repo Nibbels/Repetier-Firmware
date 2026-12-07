@@ -12,6 +12,9 @@ from pathlib import Path
 import re
 import subprocess
 from tempfile import TemporaryDirectory
+import sys
+sys.dont_write_bytecode = True  # Preserve the exact CI checkout.
+from fixtures.pid_menu_context import resolver_source
 
 
 def section(source, first, last):
@@ -30,12 +33,12 @@ def main():
     defs = "\n".join(read(n) for n in
         ("Configuration.h", "HAL.h", "Ui.h", "UiLang.h"))
     macros = "\n".join(re.findall(
-        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU)|SPEED_(?:MIN_MILLIS|MAX_MILLIS|MAGNIFICATION))\s+[^\n]+",
+        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|MAX_ROOM_TEMPERATURE|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU))\s+[^\n]+",
         defs, re.M))
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
     macros += "\n" + "\n".join(re.findall(r"^constexpr int (?:UI_ACTION_\w+|UI_MENU_TYPE_\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;", header, re.M))
-    macros += "\n#include \"DisplayModes.h\"\n#include \"PartFanControl.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n"
+    macros += "\n#include \"DisplayModes.h\"\n#include \"PartFanControl.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER + 1)\n"
     macros += "\n" + section(read("Extruder.h"), "class ToolOffsets {", "class Extruder;")
     geometry = section(header, "#define UI_ROWS 4", "//mtype usw.")
     # Both character ROMs (only the cursor glyphs are relevant).
@@ -73,7 +76,7 @@ def main():
               + section(fmt, "void UIDisplay::renderField(", "        case 'a':")
               + section(fmt, "        case 'H':", "        case 'e':")
               + section(fmt, "        case 'm':", "        case 'M':"))
-    parser = parser.replace("    switch (c1) {", "    (void)allowMessageExpansion; (void)ivalue; (void)fvalue;\n    switch (c1) {")
+    parser = parser.replace("    switch (c1) {", "    (void)allowMessageExpansion;\n    switch (c1) {")
     # AVR stores menu pointers in an unsigned int. The non-PIE host executable
     # has static menu addresses below INT_MAX; adapt only the pointer casts.
     ok = section(ui, "void UIDisplay::pushMenu(", "} // okAction") + "}\n"
@@ -85,6 +88,7 @@ def main():
         + parser + "\n        default: assert(visibilityRendering); if (col < UI_COLS) printCols[col++]=\'?\'; break;\n    }\n}\n"
         + section(ui, "void UIDisplay::printRow(", "void UIDisplay::ui_init_keys(")
         + section(ui, "bool UIMenuEntry::showEntry()", "} // showEntry") + "}\n"
+        + resolver_source(fw)
         + ok
         + section(ui, "void UIDisplay::showMessage(", "void UIDisplay::scheduleMessageReturn(")
         + section(ui, "void UIDisplay::exitmenu()", "} // unlock") + "}\n"
@@ -101,7 +105,6 @@ def main():
         + section(act, "    case UI_ACTION_PREHEAT_A:\n", "    case UI_ACTION_COOLDOWN:")
         + section(act, "    case UI_ACTION_RF_SCAN_HEAT_BED:", "    case UI_ACTION_RF_OUTPUT_OBJECT:")
         + "default: assert(false); } }\n"
-        + section(settings, "\n#define INCREMENT_MIN_MAX(", "\n#define INCREMENT_MAX(")
         + "\n" + section(settings, "void UIDisplay::changeSwitchCase(", "// Actual setting changes")
         + "void UIDisplay::changeSetting(int action, int8_t increment) { switch(action) {\n"
         + section(settings, "    case UI_ACTION_RF_SET_Z_MESH_HEAT_BED:", "    case UI_ACTION_EMERGENCY_PAUSE_MIN:")
@@ -155,13 +158,13 @@ def main():
         for board, columns, extruders, x44 in (("RF1000", 16, 1, False), ("RF2000", 20, 2, False),
                                               ("RF2000v2", 20, 2, False), ("RF2000", 20, 1, True)):
             # Only these pin feature conditions affect the menu table.
-            features = ["-DCASE_LIGHT_PIN=25", "-DFET1=" + ("-1" if board == "RF1000" else "33"),
-                        "-DFET2=" + ("-1" if board == "RF1000" else "32"),
+            features = ["-DX19_PIN=25", "-DX42_PIN=" + ("-1" if board == "RF1000" else "33"),
+                        "-DX44_PIN=" + ("-1" if board == "RF1000" else "32"),
                         "-DEXT0_EXTRUDER_COOLER_PIN=" + ("32" if x44 else "-1"),
                         "-DEXT1_EXTRUDER_COOLER_PIN=-1",
                         "-DHOTEND_COOLER_USES_PIN(pin)=(EXT0_EXTRUDER_COOLER_PIN==(pin)||(NUM_EXTRUDER>1&&EXT1_EXTRUDER_COOLER_PIN==(pin)))"]
             if board != "RF1000":
-                features.append("-DRGB_LIGHT_R_PIN=1")
+                features.append("-DX43_R_PIN=6")
             exe = build / "test"
             subprocess.run([
                 os.environ.get("CXX", "c++"), "-std=c++11", "-O1", "-Wall", "-Wextra", "-Werror",
@@ -188,6 +191,7 @@ using std::fabs;
 #include <set>
 #include <limits>
 #include "Constants.h"
+#include "DecimalDigits.h"
 using millis_t = uint32_t;
 #include "defs.inc"
 #include "BedMesh.h"
@@ -203,7 +207,6 @@ struct TemperatureController {
 };
 #define PROGMEM
 #define PSTR(x) x
-using prog_char = char;
 constexpr float scale = 80.0f * fixedZMicrosteps;
 static_assert(UI_COLS == EXPECTED_COLS && UI_ROWS == 4, "panel geometry");
 static_assert(Z_OFFSET_BUTTON_STEPS == 5, "transfer increment");
@@ -272,6 +275,7 @@ void storeDword(unsigned p, int32_t v) {
 enum { Processing };
 namespace Commands { void checkForPeriodicalActions(int) {} void printCurrentPosition() {} void setFanSpeed(uint8_t v){HAL::fanSpeed=v;} }
 #include "RMathBounds.h"
+#include "UiSettingIncrement.h"
 bool panelExcluded();
 namespace PrintLine {
 bool queued=false, direct=false;
@@ -473,12 +477,12 @@ public:
         }
     }
     void parse(const char*,bool allowMessageExpansion=true);
-    void renderField(char,char,bool,int&,float&);
+    void renderField(char,char,bool);
     void navigateMenuItems(UIMenuEntry**,uint8_t,int8_t);
     void nextPreviousAction(int8_t);
     void changeSetting(int,int8_t);
     void addInt(int16_t,uint8_t,char=' ');
-    void addLong(int32_t,char);
+    void addLong(int32_t,char,char=' ');
     void addStringP(const char*);
     void printRow(uint8_t,const char*);
     void adjustMenuPos();
@@ -489,6 +493,7 @@ public:
         if(action==UI_ACTION_RF_SCAN_HEAT_BED)mainSwitchCase(action);
     }
     void finishAction(int action) { finished=action; }
+    uint8_t pidMenuHeater() const;
     void pushMenu(void*);
     void menuEsc(); void okAction(); void acknowledgeRecoveryDialog(); void exitmenu();
     bool normalCharacters_=true;
@@ -1064,6 +1069,48 @@ static void rowBoundaries() {
         }
     }
 }
+// Exercise the real PID links under reordered entries and different parent depths.
+static void pidMenuContext() {
+    UIMenu* expected[] = {&ui_menu_pid_ext0,
+#if NUM_EXTRUDER > 1
+                          &ui_menu_pid_ext1,
+#endif
+                          &ui_menu_pid_bed};
+    const UIMenuEntry* links[] = {&ui_menu_pid_ext0_cond,
+#if NUM_EXTRUDER > 1
+                                &ui_menu_pid_ext1_cond,
+#endif
+                                &ui_menu_pid_bed_cond};
+    const UIMenuEntry* reversed[NUM_TEMPERATURE_LOOPS];
+    for (unsigned heater=0;heater<NUM_TEMPERATURE_LOOPS;++heater) {
+        assert(menuEntry(&ui_menu_pid,heater)==links[heater]);
+        assert(reinterpret_cast<UIMenu*>(links[heater]->action)==expected[heater]);
+        assert(expected[heater]->entries==ui_menu_pid_choose_entries);
+        reversed[NUM_TEMPERATURE_LOOPS-1-heater]=links[heater];
+    }
+    UIMenu reordered = {2,0,NUM_TEMPERATURE_LOOPS,reversed};
+    UIMenu* prefixes[]={&ui_menu_main,&ui_menu_configuration,&ui_menu_general};
+    for (unsigned heater=0;heater<NUM_TEMPERATURE_LOOPS;++heater)
+        for (unsigned prefix=0;prefix<3;++prefix)
+            for (unsigned method=0;method<2;++method) {
+                UIDisplay panel;
+                for (unsigned i=0;i<prefix;++i) panel.pushMenu((void*)prefixes[i]);
+                panel.pushMenu((void*)&reordered);
+                panel.menuPos[panel.menuLevel]=NUM_TEMPERATURE_LOOPS-1-heater;
+                panel.okAction();
+                assert(panel.menu[panel.menuLevel]==expected[heater] && panel.pidMenuHeater()==heater);
+                panel.menuPos[panel.menuLevel]=method;
+                panel.okAction();
+                assert(panel.menu[panel.menuLevel]==(method?&ui_menu_pid_choose_dynamic_ack:&ui_menu_pid_choose_robust_ack));
+                assert(panel.pidMenuHeater()==heater);
+                panel.menuEsc();
+                assert(panel.pidMenuHeater()==heater);
+                panel.menuEsc();
+                assert(panel.pidMenuHeater()==NUM_TEMPERATURE_LOOPS);
+                panel.exitmenu();
+                assert(panel.pidMenuHeater()==NUM_TEMPERATURE_LOOPS);
+            }
+}
 // Plain rows must not be interpreted as executable/filterable UIMenuEntry data.
 // Exercise both macro layouts, action indentation, PID row alignment and OK.
 static void compactPages() {
@@ -1266,7 +1313,7 @@ static void displayServiceOrder() {
         assert(panel.lcd[row]==expected);
     }
 }
-int main() { temperatureKeys(); meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); compactPages(); recoveryDialog(); physicalConfirmation(); partialPageChanges(); displayServiceOrder(); }
+int main() { temperatureKeys(); meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); pidMenuContext(); compactPages(); recoveryDialog(); physicalConfirmation(); partialPageChanges(); displayServiceOrder(); }
 '''
 
 

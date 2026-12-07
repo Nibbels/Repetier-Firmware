@@ -53,6 +53,26 @@ static void expect(const char* label, const std::string& wanted) {
     }
     output.clear();
 }
+// Reference the old host float arithmetic (including its rounding loop)
+// independently of the shared production digit extraction.
+static std::string legacyFloat(float number, uint8_t digits, bool comma) {
+    std::string result;
+    if (number < 0) { result += '-'; number = -number; }
+    float rounding = 0.5;
+    for (uint8_t i = 0; i < digits; ++i) rounding *= 0.1;
+    number += rounding;
+    const unsigned long integer = (unsigned long)number;
+    result += std::to_string(integer);
+    float remainder = number - float(integer);
+    if (digits) result += comma ? ',' : '.';
+    while (digits--) {
+        remainder *= 10.0;
+        const int digit = int(remainder);
+        result += std::to_string(digit);
+        remainder -= digit;
+    }
+    return result;
+}
 int main() {
     Com::print(int32_t(0)); expect("zero", "0");
     Com::print(int32_t(-17)); expect("negative", "-17");
@@ -70,6 +90,14 @@ int main() {
         expect("32-bit decimal", std::to_string(value));
     }
     Com::printNumber(1000000000u); expect("powers of ten", "1000000000");
+    for (unsigned i = 0; i < 20000; ++i) {
+        value = value * 1664525u + 1013904223u;
+        float number = (int32_t(value % 2000001u) - 1000000) / 10000.0f;
+        const uint8_t digits = i % 9;
+        const bool comma = i & 1;
+        Com::printFloat(number, digits, comma);
+        expect("legacy fractional output", legacyFloat(number, digits, comma));
+    }
     Com::printFloat(1.999f, 2); expect("rounding carry", "2.00");
     Com::printFloat(-1.25f, 2); expect("negative float", "-1.25");
     // Preserve observed legacy host rounding; AVR float evaluation must be checked separately.

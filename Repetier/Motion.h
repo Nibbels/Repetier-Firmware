@@ -81,8 +81,8 @@ class PrintLine {
     friend class StepExecutor;
 
 private:
-    flag8_t joinFlags;
-    volatile flag8_t flags;
+    uint8_t joinFlags;
+    volatile uint8_t flags;
 
     static MoveQueue queue;
     static PrintLine direct;
@@ -109,8 +109,8 @@ private:
         return phase >= DIRECT_PREPARING && phase <= DIRECT_PREPARING_STOPPED;
     }
 
-    flag8_t primaryAxis;
-    flag8_t dir;                 ///< Direction of movement. 1 = X+, 2 = Y+, 4= Z+, values can be combined.
+    uint8_t primaryAxis;
+    uint8_t dir;                 ///< Direction of movement. 1 = X+, 2 = Y+, 4= Z+, values can be combined.
     int32_t delta[4];            ///< Steps we want to move.
     float fullSpeed; ///< Segment feed in mm/s, also published to the status display.
 

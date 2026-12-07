@@ -194,7 +194,7 @@ void UIDisplay::executeCommandAction(int action) {
         break;
     }
 
-#if FET1 > -1 && !HOTEND_COOLER_USES_PIN(FET1)
+#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
     case UI_ACTION_FET1_OUTPUT: {
         AccessoryOutputs::toggle(AccessoryOutputs::Output::Fet1);
 
@@ -202,7 +202,7 @@ void UIDisplay::executeCommandAction(int action) {
         break;
     }
 #endif // FET1 accessory output
-#if FET2 > -1 && !HOTEND_COOLER_USES_PIN(FET2)
+#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
     case UI_ACTION_FET2_OUTPUT: {
         AccessoryOutputs::toggle(AccessoryOutputs::Output::Fet2);
 

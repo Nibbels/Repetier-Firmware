@@ -192,7 +192,8 @@ def end_function(first, end):
 
 jog_bodies = (
     end_function("int16_t UIDisplay::ui_check_keys(", "} // ui_check_keys")
-    + section(ui, "void UIDisplay::captureJogOrigin()", "// The durable acknowledgment")
+    + section(ui, "void UIDisplay::captureJogOrigin()", "uint8_t UIDisplay::pidMenuHeater() const")
+    + section(ui, "void UIDisplay::pushMenu(", "// The durable acknowledgment")
     + end_function("void UIDisplay::exitmenu()", "} // unlock")
     + section(ui, "static bool isPanelExtrusionKey(", "// Actions are events")
     + end_function("void UIDisplay::executeAction(", "} // executeAction")

@@ -80,7 +80,7 @@ def generated(src):
                         body(th, "uint16_t effectiveCutoffC()"),
                         body(th, "uint16_t maximumTargetC()")))
     lighting = ("namespace Lighting { namespace {\n" + line(light, "constexpr bool hasWhite") +
-                "\n#ifdef RGB_LIGHT_R_PIN\nconstexpr bool hasRgb = true;\n#else\n"
+                "\n#ifdef X43_R_PIN\nconstexpr bool hasRgb = true;\n#else\n"
                 "constexpr bool hasRgb = false;\n#endif\n}\n" +
                 body(light, "bool available()") + "\n}\n")
     assert "constexpr bool hasRgb = true;" in light and "constexpr bool hasRgb = false;" in light

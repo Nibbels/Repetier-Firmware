@@ -32,11 +32,10 @@ namespace Drv8711 {
 ui=(ROOT/"Repetier/UiSettings.cpp").read_text()
 motorCases=ui[ui.index("    case UI_ACTION_CHOOSE_MOTOR_X:"):ui.index("    case UI_ACTION_FLOW_MIN:")]
 ids=[line for line in (ROOT/"Repetier/Ui.h").read_text().splitlines() if line.startswith("constexpr int UI_ACTION_CHOOSE_MOTOR_")]
-step=next(line for line in ui.splitlines() if line.startswith("#define INCREMENT_MIN_MAX("))
 runtime=(ROOT/"Repetier/EepromZoneRuntime.cpp").read_text()
 store=runtime[runtime.index("bool EEPROM::storeMotorCurrent("):runtime.index("\n}", runtime.index("bool EEPROM::storeMotorCurrent("))+2]
-panel="\n".join(ids+[step])+r'''
-#include "Drv8711.h"
+panel="\n".join(ids+['#include "UiSettingIncrement.h"'])+r'''
+#include "Drv8711Current.h"
 namespace EEPROM {
 using namespace EepromZones;
 static uint8_t committedAxis;
@@ -51,10 +50,8 @@ bool storeMotorCurrent(uint8_t,uint8_t);
 using namespace EEPROM;
 '''+store+r'''
 void panelCurrent(int action,int8_t increment) {
-#define PROGMEM
-#define pgm_read_byte(p) (*(p))
     switch(action) {
-'''+motorCases+"}\n}\n#undef pgm_read_byte\n#undef PROGMEM\n"
+'''+motorCases+"}\n}\n"
 scenario=r'''
 void motorCurrentLifecycle() {
     pollDuringMoves=false;

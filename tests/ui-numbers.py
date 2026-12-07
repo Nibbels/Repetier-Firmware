@@ -16,7 +16,6 @@ def main():
     parse_prefix = (section("void UIDisplay::parse(", "// Format a complete placeholder")
                     + section("void UIDisplay::renderField(", "        case 'j':")
                     + section("        case '%':", "        case 'V':"))
-    parse_prefix = parse_prefix.replace("    switch (c1) {", "    (void)ivalue; (void)fvalue;\n    switch (c1) {")
     finish_parse = "            break;\n        }\n    }\n}\n"
     formatting = (
         section("void UIDisplay::addInt(", "void UIDisplay::addStringP(")
@@ -35,7 +34,7 @@ def main():
             subprocess.run([
                 os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
                 "-fsanitize=address,undefined,float-cast-overflow", "-fno-pie", "-no-pie", "-fno-sanitize-recover=all",
-                "-I", str(build), f"-DUI_COLS={columns}", str(tests / "ui-numbers.cpp"),
+                "-I", str(build), "-I", str(tests.parent / "Repetier"), f"-DUI_COLS={columns}", str(tests / "ui-numbers.cpp"),
                 "-o", str(executable),
             ], check=True)
             subprocess.run([str(executable)], check=True, timeout=10,

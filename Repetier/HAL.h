@@ -27,7 +27,6 @@
 #include <avr/pgmspace.h>
 #include <avr/io.h>
 #include "UsbSerial.h"
-#define prog_char char
 
 #define INLINE __attribute__((always_inline))
 
@@ -105,12 +104,6 @@ public:
 };
 
 #define EEPROM_OFFSET 0
-#define SECONDS_TO_TICKS(s) (unsigned long)(s * (float)F_CPU)
-
-#define MAX_RAM 8192
-
-#define LIMIT_INTERVAL ((F_CPU / 40000) + 1)
-
 #ifndef cbi
 #define cbi(sfr, bit) (_SFR_BYTE(sfr) &= ~_BV(bit))
 #endif
@@ -121,9 +114,7 @@ public:
 typedef uint16_t speed_t;
 typedef uint32_t ticks_t;
 typedef uint32_t millis_t;
-typedef uint8_t flag8_t;
 typedef int8_t fast8_t;
-typedef uint8_t ufast8_t;
 
 // Implement serial communication for one stream only!
 /*
@@ -148,25 +139,6 @@ typedef uint8_t ufast8_t;
 
   Modified to use only 1 queue with fixed length by Repetier
 */
-
-#define OUT_P_I(p, i) Com::printF(PSTR(p), (int)(i))
-#define OUT_P_I_LN(p, i) Com::printFLN(PSTR(p), (int)(i))
-#define OUT_P_L(p, i) Com::printF(PSTR(p), (long)(i))
-#define OUT_P_L_LN(p, i) Com::printFLN(PSTR(p), (long)(i))
-#define OUT_P_F(p, i) Com::printF(PSTR(p), (float)(i))
-#define OUT_P_F_LN(p, i) Com::printFLN(PSTR(p), (float)(i))
-#define OUT_P_FX(p, i, x) Com::printF(PSTR(p), (float)(i), x)
-#define OUT_P_FX_LN(p, i, x) Com::printFLN(PSTR(p), (float)(i), x)
-#define OUT_P(p) Com::printF(PSTR(p))
-#define OUT_P_LN(p) Com::printFLN(PSTR(p))
-#define OUT_ERROR_P(p) Com::printErrorF(PSTR(p))
-#define OUT_ERROR_P_LN(p) \
-    { \
-        Com::printErrorF(PSTR(p)); \
-        Com::println(); \
-    }
-#define OUT(v) Com::print(v)
-#define OUT_LN Com::println()
 
 class HAL {
 public:

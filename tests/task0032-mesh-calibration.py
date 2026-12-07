@@ -29,6 +29,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     source = source.replace('++drainCalls;', 'assert(panelExcluded); ++drainCalls;')
     source = source.replace('static void keepAlive(int state)', 'static bool flashScriptActive(){return false;} static void keepAlive(int state)')
     source += r'''
+    #include "Drv8711.h"
     namespace Drv8711 {
     uint8_t modes[5]={5,5,4,5,5};
     uint8_t microstepMode(uint8_t axis) { return modes[axis]; }
@@ -36,7 +37,6 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         assert(driveDisabled && panelExcluded && !cmpActive); modes[axis]=mode;
     }
     }
-    unsigned short drv8711ModeValue_2_MicroSteps(uint8_t mode) { return 1U << mode; }
     #include <algorithm>
     #include <cstdio>
     #include "MotionNumericDomain.h"
@@ -79,7 +79,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     ui = (FW / 'UiSettings.cpp').read_text()
     micro = section(ui, 'void UIDisplay::changeMicrostepSetting(', '\n__attribute__((noinline)) void UIDisplay::changeMotionSetting')
     source += '''
-    #define INCREMENT_MIN_MAX(a,steps,lo,hi) a=std::min<int>(hi,std::max<int>(lo,a+increment*steps))
+    #include "UiSettingIncrement.h"
     struct MicrostepPanel {
         struct ScopedActionExclusion {
             explicit ScopedActionExclusion(MicrostepPanel&) {assert(!panelExcluded);panelExcluded=true;}

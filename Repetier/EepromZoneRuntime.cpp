@@ -376,8 +376,8 @@ void EEPROM::storeCaseLight(bool on){persist(Patch::byte(Field::F_RF_CASE_LIGHT_
 void EEPROM::storeFet(uint8_t channel,bool on) {
     if(channel<1 || channel>3)return;
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-    if((channel==1 && HOTEND_COOLER_USES_PIN(FET1)) ||
-       (channel==2 && HOTEND_COOLER_USES_PIN(FET2)) ||
+    if((channel==1 && HOTEND_COOLER_USES_PIN(X42_PIN)) ||
+       (channel==2 && HOTEND_COOLER_USES_PIN(X44_PIN)) ||
        (channel==3 && !FET3_IS_ACCESSORY))return;
     persist(Patch::byte(at(Field::F_RF_FET1_MODE,channel-1),on));
 #else

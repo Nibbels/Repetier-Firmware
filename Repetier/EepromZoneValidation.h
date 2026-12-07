@@ -11,6 +11,7 @@
 #include "TemperatureSensorCatalog.h"
 #include "MotionNumericDomain.h"
 #include "PartFanControl.h"
+#include "Drv8711Current.h"
 #include <math.h>
 #include <float.h>
 
@@ -83,10 +84,9 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
                 a%3==2?ACCELERATION_MAX_Z:ACCELERATION_MAX_XY);
         break;
     case MotorCurrent: {
-        const uint8_t maxima[]=MOTOR_CURRENT_MAX;
         ok=true;
-        for(uint8_t a=0;a<5;++a)
-            ok &= rangeU8(d.u8(shifted(Field::F_RF_MOTOR_CURRENT,a)),MOTOR_CURRENT_MIN,maxima[a]);
+        for(uint8_t a=0;a<Drv8711::channelCount;++a)
+            ok &= rangeU8(d.u8(shifted(Field::F_RF_MOTOR_CURRENT,a)),Drv8711::minimumCurrent,Drv8711::maximumCurrent(a));
         break;
     }
     case Extruder0Motion: case Extruder1Motion: {
@@ -179,8 +179,8 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
     case Lighting:
         ok=d.u8(Field::F_RF_CASE_LIGHT_MODE)<=1;
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-        ok &= d.u8(Field::F_RF_FET1_MODE)<=((FET1>=0 && !HOTEND_COOLER_USES_PIN(FET1))?1:0)
-            && d.u8(Field::F_RF_FET2_MODE)<=((FET2>=0 && !HOTEND_COOLER_USES_PIN(FET2))?1:0)
+        ok &= d.u8(Field::F_RF_FET1_MODE)<=((X42_PIN>=0 && !HOTEND_COOLER_USES_PIN(X42_PIN))?1:0)
+            && d.u8(Field::F_RF_FET2_MODE)<=((X44_PIN>=0 && !HOTEND_COOLER_USES_PIN(X44_PIN))?1:0)
             && d.u8(Field::F_RF_FET3_MODE)<=(FET3_IS_ACCESSORY?1:0);
 #else
         ok &= !d.u8(Field::F_RF_FET1_MODE) && !d.u8(Field::F_RF_FET2_MODE) && !d.u8(Field::F_RF_FET3_MODE);

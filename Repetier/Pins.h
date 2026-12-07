@@ -31,7 +31,9 @@
 #define I2C_ADDRESS_TYPE_EEPROM             0x51
 
 // Physical connector signals shared by the RF boards. Digital numbers are
-// those used by fastio. Temperature inputs use ADC channels.
+// those used by FastIO. Temperature inputs use ADC channels.
+// Each physical signal has one name. Connector aliases are documented, not
+// defined as additional GPIO names. Configurable cooler roles select a pin.
 #define X4_PIN 10            // PB4 / HZ1 / hotend 0 heater
 #define X8_PIN 9             // PH6 / HZ2 / hotend 1 heater
 #define X19_PIN 25           // PA3 / OUT1 / switched accessory output
@@ -40,6 +42,12 @@
 #define X6_ADC_CHANNEL 14    // PK6 / TH2
 #define X9_ADC_CHANNEL 15    // PK7 / TH3
 
+// Peripheral GPIO reservations; TWI initialization uses the same identities.
+#define USART0_RX_PIN 0      // PE0
+#define USART0_TX_PIN 1      // PE1
+#define TWI_SDA_PIN 20       // PD1
+#define TWI_SCL_PIN 21       // PD0
+
 // ##########################################################################################
 // ##   RF1000 pin assignment
 // ##########################################################################################
@@ -47,84 +55,63 @@
 #define THERMAL_ALARM_PIN 23 // historical BEEPER_PIN, PA1
 
 // digital pin mappings
-#define ORIG_X_STEP_PIN 54
+#define X_STEP_PIN 54
 // PINF.0, 97, STP_DRV1
-#define ORIG_X_DIR_PIN 55
+#define X_DIR_PIN 55
 // PINF.1, 96, DIR_DRV1
-#define ORIG_X_ENABLE_PIN 38
+#define X_ENABLE_PIN 38
 // PIND.7, 50, ENA_DRV1
-#define ORIG_X_MIN_PIN 3
+#define X_MIN_PIN 3
 // PINE.5,  7, ES1
 
-#define ORIG_Y_STEP_PIN 60
+#define Y_STEP_PIN 60
 // PINF.6, 91, STP_DRV2
-#define ORIG_Y_DIR_PIN 61
+#define Y_DIR_PIN 61
 // PINF.7, 90, DIR_DRV2
-#define ORIG_Y_ENABLE_PIN 56
+#define Y_ENABLE_PIN 56
 // PINF.2, 95, ENA_DRV2
-#define ORIG_Y_MIN_PIN 2
+#define Y_MIN_PIN 2
 // PINE.4,  6, ES2
 
-#define ORIG_Z_STEP_PIN 46
+#define Z_STEP_PIN 46
 // PINL.3, 38, STP_DRV3
-#define ORIG_Z_DIR_PIN 48
+#define Z_DIR_PIN 48
 // PINL.1, 36, DIR_DRV3
-#define ORIG_Z_ENABLE_PIN 62
+#define Z_ENABLE_PIN 62
 // PINK.0, 89, ENA_DRV3
 
-#define ORIG_Z_MIN_PIN 31
+#define Z_MIN_PIN 31
 // PINC.6, 59, ES3
 
-#define ORIG_E0_STEP_PIN 26
+#define EXT0_STEP_PIN 26
 // PINA.4, 74, STP_DRV4
-#define ORIG_E0_DIR_PIN 28
+#define EXT0_DIR_PIN 28
 // PINA.6, 72, DIR_DRV4
-#define ORIG_E0_ENABLE_PIN 24
+#define EXT0_ENABLE_PIN 24
 // PINA.2, 76, ENA_DRV4
 
 #if NUM_EXTRUDER == 2
-#define ORIG_E1_STEP_PIN 36
+#define EXT1_STEP_PIN 36
 // PINC.1, 54, STP_DRV5
-#define ORIG_E1_DIR_PIN 34
+#define EXT1_DIR_PIN 34
 // PINC.3, 56, DIR_DRV5
-#define ORIG_E1_ENABLE_PIN 30
+#define EXT1_ENABLE_PIN 30
 // PINC.7, 60, ENA_DRV5
 #else
-#define ORIG_E1_STEP_PIN -1
-#define ORIG_E1_DIR_PIN -1
-#define ORIG_E1_ENABLE_PIN -1
+#define EXT1_STEP_PIN -1
+#define EXT1_DIR_PIN -1
+#define EXT1_ENABLE_PIN -1
 #endif // NUM_EXTRUDER == 2
 
 #define LED_PIN 13
 // PINB.7, 26, LED13
 
-#define ORIG_FAN_PIN X24_PIN
-// PINA.5, 73, OUT2
-
 #define WATCHDOG_PIN 37
 // PINC.0
 
-#define HEATER_0_PIN X4_PIN
-// PINB.4, 23, HZ1  left X4
-
-#if NUM_EXTRUDER == 2
-#define HEATER_1_PIN X8_PIN
-// PINH.6, 18, HZ2  right X8
-#else
-#define HEATER_1_PIN -1
-#endif // NUM_EXTRUDER == 2
-
 #define X10_PIN 8            // PH5 / HZ3 / optional output sharing the bed heater signal
-#define X20_PIN X24_PIN      // Optional OUT2 terminal, shares the part fan signal
-#define HEATER_2_PIN X10_PIN
-
-// analog pin mappings
-#define TEMP_0_PIN X5_ADC_CHANNEL
-// PINK.5, 84, TH1  X5
-#define TEMP_1_PIN X6_ADC_CHANNEL
-// PINK.6, 83, TH2  X6
-#define TEMP_2_PIN X9_ADC_CHANNEL
-// PINK.7, 82, TH3
+// X20 and X24 are two connector designators for the same OUT2 signal.
+// Use X24_PIN for this GPIO.
 
 // motor driver pin mappings
 #define X_SCS_PIN 49
@@ -187,13 +174,8 @@
 #define ENABLE_KEY_5 42
 // PINL.7, 42, TAST5
 
-// case light pin mapping
-#define CASE_LIGHT_PIN X19_PIN
-// PINA.3, 75, OUT1
-
-// case fan pin mapping
-#define CASE_FAN_PIN 9
-// PINH.6, 18, HZ2
+// No active case fan on RF1000; X8 is the second heater connector.
+#define X45_IS_CASE_FAN 0
 
 // display pin mapping
 #define UI_DISPLAY_RS_PIN 63
@@ -214,9 +196,9 @@
 // PINK.4, 85, D_D7
 
 #define OUTPUT_230V_PIN -1
-#define FET1 -1
-#define FET2 -1
-#define FET3 -1
+#define X42_PIN -1
+#define X44_PIN -1
+#define X45_PIN -1
 
 //http://www.rf1000.de/viewtopic.php?f=24&t=1119 :
 // X25.12 on RF1000 / X33.3 on the RF2000 family (RX3)
@@ -254,75 +236,60 @@
 #define THERMAL_ALARM_PIN 5 // historical BEEPER_PIN, PE3
 
 // digital pin mappings
-#define ORIG_X_STEP_PIN 54
+#define X_STEP_PIN 54
 // PINF.0, 97, STP_DRV1
-#define ORIG_X_DIR_PIN 55
+#define X_DIR_PIN 55
 // PINF.1, 96, DIR_DRV1
-#define ORIG_X_ENABLE_PIN 38
+#define X_ENABLE_PIN 38
 // PIND.7, 50, ENA_DRV1
-#define ORIG_X_MIN_PIN 35
+#define X_MIN_PIN 35
 // PINC.2, 55, ES1
 
-#define ORIG_Y_STEP_PIN 60
+#define Y_STEP_PIN 60
 // PINF.6, 91, STP_DRV2
-#define ORIG_Y_DIR_PIN 61
+#define Y_DIR_PIN 61
 // PINF.7, 90, DIR_DRV2
-#define ORIG_Y_ENABLE_PIN 56
+#define Y_ENABLE_PIN 56
 // PINF.2, 95, ENA_DRV2
-#define ORIG_Y_MIN_PIN 37
+#define Y_MIN_PIN 37
 // PINC.0, 53, ES2
 
-#define ORIG_Z_STEP_PIN 57
+#define Z_STEP_PIN 57
 // PINF.3, 94, STP_DRV3
-#define ORIG_Z_DIR_PIN 48
+#define Z_DIR_PIN 48
 // PINL.1, 36, DIR_DRV3
-#define ORIG_Z_ENABLE_PIN 62
+#define Z_ENABLE_PIN 62
 // PINK.0, 89, ENA_DRV3
 
 // Z-min and Z-max have separate inputs.
-#define ORIG_Z_MIN_PIN 31
+#define Z_MIN_PIN 31
 // PINC.6, 59, ES3
 #define Z_MAX_PIN 16
 // PINH.1, 13, ES4
 
-#define ORIG_E0_STEP_PIN 26
+#define EXT0_STEP_PIN 26
 // PINA.4, 74, STP_DRV4
-#define ORIG_E0_DIR_PIN 28
+#define EXT0_DIR_PIN 28
 // PINA.6, 72, DIR_DRV4
-#define ORIG_E0_ENABLE_PIN 24
+#define EXT0_ENABLE_PIN 24
 // PINA.2, 76, ENA_DRV4
 
-#define ORIG_E1_STEP_PIN 36
+#define EXT1_STEP_PIN 36
 // PINC.1, 54, STP_DRV5
-#define ORIG_E1_DIR_PIN 34
+#define EXT1_DIR_PIN 34
 // PINC.3, 56, DIR_DRV5
-#define ORIG_E1_ENABLE_PIN 30
+#define EXT1_ENABLE_PIN 30
 // PINC.7, 60, ENA_DRV5
 
 #define LED_PIN -1
 
-#define ORIG_FAN_PIN X24_PIN
-// PINA.5, 73, OUT2
-
 #define WATCHDOG_PIN 29
 // PINA.7, 71, WDI
 
-#define HEATER_0_PIN X4_PIN
-// PINB.4, 23, HZ1
-#define HEATER_1_PIN X8_PIN
-// PINH.6, 18, HZ2
 #define X10_PIN 91           // PE2 / HZ3, also drives the bed heater circuit
-#define HEATER_2_PIN X10_PIN
 
 // analog pin mappings
-#define TEMP_0_PIN X5_ADC_CHANNEL
-// PINK.5, 84, TH1
-#define TEMP_1_PIN X6_ADC_CHANNEL
-// PINK.6, 83, TH2
-#define TEMP_2_PIN X9_ADC_CHANNEL
-// PINK.7, 82, TH3
 #define X35_ADC_CHANNEL 12   // PK4 / TH4 / optional chamber temperature input
-#define TEMP_3_PIN X35_ADC_CHANNEL
 
 // motor driver pin mappings
 #define X_SCS_PIN 49
@@ -393,24 +360,14 @@
 #define X42_PIN 33           // PC4 / OUT3
 #define X44_PIN 32           // PC5 / OUT4
 #define X45_PIN 58           // PF4 / OUT5
-#define FET1 X42_PIN
-#define FET2 X44_PIN
-#define FET3 X45_PIN
 
 // X43 RGB channels.
 #define X43_R_PIN 6          // PH3 / L_RT
 #define X43_G_PIN 7          // PH4 / L_GN
 #define X43_B_PIN 8          // PH5 / L_BL
-#define RGB_LIGHT_R_PIN X43_R_PIN
-#define RGB_LIGHT_G_PIN X43_G_PIN
-#define RGB_LIGHT_B_PIN X43_B_PIN
 
-// case light pin mapping
-#define CASE_LIGHT_PIN X19_PIN
-// PINA.3, 75, OUT1
-
-// case fan pin mapping
-#define CASE_FAN_PIN X45_PIN
+// X45 is owned by CaseFan, including manual M3300 P3 overrides.
+#define X45_IS_CASE_FAN 1
 
 // display pin mapping
 #define UI_DISPLAY_RS_PIN 63
@@ -430,10 +387,6 @@
 #define UI_DISPLAY_D7_PIN 98
 // PINJ.3, 66, D_D7
 
-// debug pin mapping (added with RF1.39)
-// PINJ.0, 63, PJ0
-#define DEBUG_TEST_J0_PIN 15
-
 // RF spare pins:
 // X25.12 on RF1000 / X33.3 on the RF2000 family (RX3)
 #define RESERVE_DIGITAL_PIN_PJ0 15
@@ -450,32 +403,6 @@
 #define FAN_BOARD_PIN -1
 #endif
 
-// Original pin assignmats to be used in configuration tool
-#define X_STEP_PIN ORIG_X_STEP_PIN
-#define X_DIR_PIN ORIG_X_DIR_PIN
-#define X_ENABLE_PIN ORIG_X_ENABLE_PIN
-#define X_MIN_PIN ORIG_X_MIN_PIN
-
-#define Y_STEP_PIN ORIG_Y_STEP_PIN
-#define Y_DIR_PIN ORIG_Y_DIR_PIN
-#define Y_ENABLE_PIN ORIG_Y_ENABLE_PIN
-#define Y_MIN_PIN ORIG_Y_MIN_PIN
-
-#define Z_STEP_PIN ORIG_Z_STEP_PIN
-#define Z_DIR_PIN ORIG_Z_DIR_PIN
-#define Z_ENABLE_PIN ORIG_Z_ENABLE_PIN
-#define Z_MIN_PIN ORIG_Z_MIN_PIN
-
-#define E0_STEP_PIN ORIG_E0_STEP_PIN
-#define E0_DIR_PIN ORIG_E0_DIR_PIN
-#define E0_ENABLE_PIN ORIG_E0_ENABLE_PIN
-
-#define E1_STEP_PIN ORIG_E1_STEP_PIN
-#define E1_DIR_PIN ORIG_E1_DIR_PIN
-#define E1_ENABLE_PIN ORIG_E1_ENABLE_PIN
-
-#define FAN_PIN ORIG_FAN_PIN
-
 // Optional automatic heatsink fans, including E3D V6 and Volcano retrofits.
 // A configured cooler owns its pin and takes precedence over accessory commands.
 #ifndef EXT0_EXTRUDER_COOLER_PIN
@@ -487,7 +414,7 @@
 #define HOTEND_COOLER_USES_PIN(pin) \
     (EXT0_EXTRUDER_COOLER_PIN == (pin) || (NUM_EXTRUDER > 1 && EXT1_EXTRUDER_COOLER_PIN == (pin)))
 
-#define FET3_IS_ACCESSORY (FET3 >= 0 && CASE_FAN_PIN < 0 && !HOTEND_COOLER_USES_PIN(FET3))
+#define FET3_IS_ACCESSORY (X45_PIN >= 0 && !X45_IS_CASE_FAN && !HOTEND_COOLER_USES_PIN(X45_PIN))
 
 // Optional PWM fans must not acquire pins already owned by another active
 // peripheral. Test digital pin identities, not port numbers or ADC channels.
@@ -497,8 +424,8 @@
     (pin) == X_STEP_PIN || (pin) == X_DIR_PIN || (pin) == X_ENABLE_PIN || (pin) == X_MIN_PIN || \
     (pin) == Y_STEP_PIN || (pin) == Y_DIR_PIN || (pin) == Y_ENABLE_PIN || (pin) == Y_MIN_PIN || \
     (pin) == Z_STEP_PIN || (pin) == Z_DIR_PIN || (pin) == Z_ENABLE_PIN || (pin) == Z_MIN_PIN || \
-    (pin) == E0_STEP_PIN || (pin) == E0_DIR_PIN || (pin) == E0_ENABLE_PIN || \
-    (NUM_EXTRUDER > 1 && ((pin) == E1_STEP_PIN || (pin) == E1_DIR_PIN || (pin) == E1_ENABLE_PIN)) || \
+    (pin) == EXT0_STEP_PIN || (pin) == EXT0_DIR_PIN || (pin) == EXT0_ENABLE_PIN || \
+    (NUM_EXTRUDER > 1 && ((pin) == EXT1_STEP_PIN || (pin) == EXT1_DIR_PIN || (pin) == EXT1_ENABLE_PIN)) || \
     (pin) == X_SCS_PIN || (pin) == Y_SCS_PIN || (pin) == Z_SCS_PIN || (pin) == O0_SCS_PIN || (pin) == O1_SCS_PIN || \
     (pin) == X_STALL_PIN || (pin) == Y_STALL_PIN || (pin) == Z_STALL_PIN || (pin) == O0_STALL_PIN || (pin) == O1_STALL_PIN || \
     (pin) == DRV_FAULT || (pin) == DRV_RESET1 || (pin) == DRV_SCLK || (pin) == DRV_SDATO || (pin) == DRV_SDATI || \
@@ -508,11 +435,11 @@
     (pin) == ENABLE_KEY_E4 || (pin) == ENABLE_KEY_E5 || (pin) == ENABLE_KEY_E6 || \
     (pin) == ENABLE_KEY_1 || (pin) == ENABLE_KEY_2 || (pin) == ENABLE_KEY_3 || (pin) == ENABLE_KEY_4 || (pin) == ENABLE_KEY_5 || \
     (pin) == WATCHDOG_PIN || (pin) == LED_PIN || (pin) == OUTPUT_230V_PIN || \
-    (pin) == 0 || (pin) == 1 || (pin) == 20 || (pin) == 21 || /* USART0, TWI */ \
-    (pin) == 67 || (pin) == 68 || (pin) == 69 /* PK5..7, temperature ADC inputs */ )
+    (pin) == USART0_RX_PIN || (pin) == USART0_TX_PIN || (pin) == TWI_SDA_PIN || (pin) == TWI_SCL_PIN || \
+    (pin) == 54 + X5_ADC_CHANNEL || (pin) == 54 + X6_ADC_CHANNEL || (pin) == 54 + X9_ADC_CHANNEL /* PK5..7, temperature ADC inputs */ )
 #if defined(Z_MAX_PIN)
-#define FAN_CONFLICTS_BOARD_PIN(pin) ((pin) == Z_MAX_PIN || (pin) == 66 || \
-    (pin) == RGB_LIGHT_R_PIN || (pin) == RGB_LIGHT_G_PIN || (pin) == RGB_LIGHT_B_PIN)
+#define FAN_CONFLICTS_BOARD_PIN(pin) ((pin) == Z_MAX_PIN || (pin) == 54 + X35_ADC_CHANNEL || \
+    (pin) == X43_R_PIN || (pin) == X43_G_PIN || (pin) == X43_B_PIN)
 #else
 #define FAN_CONFLICTS_BOARD_PIN(pin) false
 #endif
@@ -527,20 +454,20 @@ static_assert(!(FAN_CONFLICTS_RESERVED_PIN(EXT0_EXTRUDER_COOLER_PIN) ||
                 (NUM_EXTRUDER > 1 && FAN_CONFLICTS_RESERVED_PIN(EXT1_EXTRUDER_COOLER_PIN))),
               "A hotend cooler cannot share a dedicated GPIO with another peripheral");
 static_assert(!(FAN_CONFLICTS_RESERVED_PIN(FAN_BOARD_PIN) || (FAN_BOARD_PIN >= 0 && (
-                  FAN_BOARD_PIN == FAN_PIN || FAN_BOARD_PIN == HEATER_0_PIN || FAN_BOARD_PIN == HEATER_2_PIN ||
-                  (NUM_EXTRUDER > 1 && FAN_BOARD_PIN == HEATER_1_PIN) || FAN_BOARD_PIN == CASE_LIGHT_PIN ||
-                  FAN_BOARD_PIN == FET1 || FAN_BOARD_PIN == FET2 || FAN_BOARD_PIN == FET3))),
+                  FAN_BOARD_PIN == X24_PIN || FAN_BOARD_PIN == X4_PIN || FAN_BOARD_PIN == X10_PIN ||
+                  (NUM_EXTRUDER > 1 && FAN_BOARD_PIN == X8_PIN) || FAN_BOARD_PIN == X19_PIN ||
+                  FAN_BOARD_PIN == X42_PIN || FAN_BOARD_PIN == X44_PIN || FAN_BOARD_PIN == X45_PIN))),
               "The stepper board fan cannot share a dedicated GPIO with another peripheral");
 #undef FAN_CONFLICTS_RESERVED_PIN
 #undef FAN_CONFLICTS_ALARM_PIN
 #undef FAN_CONFLICTS_BOARD_PIN
 #undef FAN_CONFLICTS_FIXED_PIN
 
-static_assert(!(HOTEND_COOLER_USES_PIN(FAN_PIN) || HOTEND_COOLER_USES_PIN(HEATER_0_PIN) ||
-                HOTEND_COOLER_USES_PIN(HEATER_2_PIN) || (NUM_EXTRUDER > 1 && HOTEND_COOLER_USES_PIN(HEATER_1_PIN))),
+static_assert(!(HOTEND_COOLER_USES_PIN(X24_PIN) || HOTEND_COOLER_USES_PIN(X4_PIN) ||
+                HOTEND_COOLER_USES_PIN(X10_PIN) || (NUM_EXTRUDER > 1 && HOTEND_COOLER_USES_PIN(X8_PIN))),
               "A hotend cooler must use an output separate from the part fan and active heaters");
 static_assert(!((MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) &&
-                HOTEND_COOLER_USES_PIN(CASE_FAN_PIN)),
+                HOTEND_COOLER_USES_PIN(X45_PIN)),
               "X45 is assigned to the RF2000 case fan. Use a different output for the hotend cooler");
 static_assert(!(FAN_BOARD_PIN >= 0 && HOTEND_COOLER_USES_PIN(FAN_BOARD_PIN)),
               "The hotend cooler and the stepper board fan need separate outputs");
