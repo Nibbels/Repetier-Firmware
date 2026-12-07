@@ -10,7 +10,7 @@ src = (ROOT / "Repetier/BedMesh.cpp").read_text()
 start = src.index("BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset(")
 end = src.index('#include "BedMeshCommands.h"', start)
 grid = (ROOT / "Repetier/BedMeshGrid.h").read_text()
-helpers = grid[grid.index("void WorkingBedMesh::updateExtents()"):]
+helpers = grid[grid.index("void WorkingBedMesh::normalizeRawGrid()"):]
 program = r"""
 #include <cassert>
 #include <cstdint>
@@ -30,9 +30,14 @@ int main() {
                 for (int x=1;x<=nx;++x)
                     for (int y=1;y<=ny;++y)
                         mesh.recordScanPoint(x,y,y,int16_t((x*313+y*127)%65536-32768));
-                mesh.recordScanPoint(0,0,BedMesh::Storage::formatVersion,BedMesh::Storage::formatVersion);
-                mesh.updateExtents();
+                mesh.normalizeRawGrid();
+                uint16_t shape[31*31+31+31];
+                const unsigned words=nx+ny+nx*ny;
+                for (unsigned i=0;i<words;++i) shape[i]=mesh.profileWord(i);
+                const uint16_t relief=mesh.reliefSteps();
                 const auto result=mesh.applyZOffset(dz,-100);
+                assert(mesh.reliefSteps()==relief);
+                for (unsigned i=0;i<words;++i) assert(mesh.profileWord(i)==shape[i]);
                 bool overflow=false, above=false, high=false;
                 for (int x=1;x<=nx;++x)
                     for (int y=1;y<=ny;++y) {
