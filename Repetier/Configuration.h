@@ -344,9 +344,6 @@ Overridden if EEPROM activated. */
 /** \brief Longer-lasting operations shall call our periodical actions at least each defined time interval */
 #define PERIODICAL_ACTIONS_CALL_INTERVAL    10                                                  // [ms]
 
-/** \brief The display shows that the device is idle after no new commands were processed for longer than the minimal idle time */
-#define MINIMAL_IDLE_TIME                   500                                                 // [ms]
-
 /**
  * \brief Prevent extrusions longer then x mm for one command. This is especially important if you abort a print. Then the
  * extrusion position might be at any value like 23344. If you then have an G1 E-2 it will roll back 23 meter!
