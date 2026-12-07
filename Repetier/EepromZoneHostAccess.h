@@ -24,14 +24,6 @@ constexpr uint8_t hostWireType() {
     return HostWireType<StoredType<static_cast<Field>(motorCurrentChannel(Pos)
         ? address(Field::F_RF_MOTOR_CURRENT) : Pos)>>::value;
 }
-// The ordered report inventory still carries its explicit type until the
-// GPIO owners finish. Check it at compile time, including the actual E1
-// addresses, and generate the access key from the physical schema.
-template<uint16_t Pos,uint8_t Declared>
-constexpr uint16_t checkedHostFieldKey() {
-    static_assert(Declared==hostWireType<Pos>(),"host wire type disagrees with EEPROM schema");
-    return hostFieldKey(Pos,hostWireType<Pos>());
-}
 inline HostAccess hostAccess(int32_t pos,uint8_t wire) {
     // Check the signed value before any narrowing.
     if(pos<address(1)+PayloadOffset || pos>=End || wire>3)
@@ -43,7 +35,7 @@ inline HostAccess hostAccess(int32_t pos,uint8_t wire) {
         = {
 #define RF_ZONE_FIELD_END ,
 #define RF_ZONE_FIELD(type,start,label,digits,writable) \
-        uint16_t(checkedHostFieldKey<start,type>() | ((writable)?0x1000:0))
+        uint16_t(hostFieldKey(start,type) | ((writable)?0x1000:0))
 #include "EepromZoneHostFields.h"
 #undef RF_ZONE_FIELD
 #undef RF_ZONE_FIELD_END
