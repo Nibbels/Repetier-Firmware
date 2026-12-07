@@ -46,7 +46,7 @@ def candidate(header, step, owner):
                         """static INLINE void timedStep(volatile int16_t& pending, int16_t remaining,
                                      volatile uint16_t& observedPulseCount,
                                      volatile bool& observationInvalidated) {
-        (void)observationInvalidated;""")
+        (void)&observationInvalidated;""")
     step, count = re.subn(
         r"^([ \t]*)STEP_WITH_COUNT\((EXT[01]_STEP_PIN), pending, remaining\);$",
         lambda m: m[0] + "\n" + m[1] + "++observedPulseCount;",
