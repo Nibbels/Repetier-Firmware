@@ -51,7 +51,8 @@ struct HAL {
     };
 };
 struct TemperatureController {
-    uint8_t sensorType, sensorPin;
+    uint8_t sensorType, sampleIndex;
+    uint8_t adcIndex() const { return sampleIndex; }
     int16_t currentTemperature;
     float currentTemperatureC;
     bool updateCurrentTemperature(HAL::HeaterSample* = nullptr, ThermalEmergency::SensorObservation* = nullptr);
