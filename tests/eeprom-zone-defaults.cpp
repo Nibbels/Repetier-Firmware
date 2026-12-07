@@ -626,11 +626,14 @@ static void stepperTimeoutSessionReplay(FactoryDefaults& defaults) {
     }
     puts("Stepper timeout: legacy schema-5 records, unrelated System edit and strict new host/internal writes PASS");
 }
+#include "cu061-recovery-witness.inc"
+
 int main(){
     codecReplay();
     factoryImageReplay();
     integerRangeReplay();
     FactoryDefaults defaults(1.0f,5);
+    cu061IndependentRecovery(defaults);
     sessionReplay(defaults);
     stepperTimeoutSessionReplay(defaults);
     menuRuntimeReplay(defaults);
