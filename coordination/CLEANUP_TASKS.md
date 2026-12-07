@@ -70,7 +70,7 @@ Status: `OPEN` = frei; `WAITING` = frei, aber Abhängigkeit prüfen/abwarten; `I
 
 ## CU-007 – Neun obsolete UI-Aktionsnummern
 
-- [ ] **WAITING** | Worker: — | Branch: — | Übernommen (UTC): — | Basis: — | PR/Commit: — | Prüfung/Blocker: Freigabe von Ui.h und Menüs nach #181/#182 sowie eventuell überlappenden #185-/UI-Typisierungsarbeiten.
+- [ ] **IN_PROGRESS** | Worker: CU007-20261207-1059-ui-action-audit | Branch: `cleanup/CU-007-obsolete-ui-action-ids` | Übernommen (UTC): 2026-12-07 10:59 | Basis: `c9a1720e1b4ab4e8d7cfc919fe4dc5dceacd61bd` | PR/Commit: — | Prüfung/Blocker: #181/#182/#185 integriert; #160 Ui.h-Hunk nur Tastenmakros, #176 nur andere UI-Funktionen; CU-021 ausschließlich Textinventar. Eng begrenzte neun IDs, vollständiger Verbrauchernachweis; keine Änderung lebender IDs oder Dispatchpfade.
 - **Priorität:** hoch; klein.
 - **Fund:** Ui.h enthält noch `UI_ACTION_RF_MIN_REPEATABLE`, `UI_ACTION_RF_MAX_REPEATABLE`, `UI_ACTION_RF_MIN_SINGLE`, `UI_ACTION_RF_MAX_SINGLE`, `UI_ACTION_RF_SET_SCAN_DELTA_X`, `UI_ACTION_RF_SET_SCAN_DELTA_Y`, `UI_ACTION_RF_SET_SCAN_XY_START`, `UI_ACTION_RF_SET_SCAN_XY_END`, `UI_ACTION_RF_RESET`. Sie waren zuvor in RF.h, bei dessen Auflösung aber lediglich verschoben worden; kein Verbraucher in den bislang untersuchten UI-/Dispatch-Modulen.
 - **Auftrag:** vollständiger Token-/Verbrauchernachweis aller Boards/bedingten Menüs, Tasten, Tests, Tools, Präprozessor- und generierten Verwendungen. Wirklich tote Einträge löschen und passende historische Kommentare bereinigen. Keine Neunummerierung lebender Aktionen; insbesondere UI_ACTION_RF_RESET_ACK, TOPMENU, DUMMY, reale Tasten- und Abbruchlogik erhalten.
