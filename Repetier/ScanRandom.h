@@ -80,7 +80,8 @@ Neighborhood nearSupport(uint8_t sample, uint8_t requested, uint8_t last,
     }
     if (!first) return {0, 0, false};
 
-    const uint8_t anchor = requested < first ? first : requested > end ? end : requested;
+    const uint8_t anchor = !requested ? uint8_t(inRange(sample, first, int16_t(end) + 1))
+        : requested < first ? first : requested > end ? end : requested;
     uint8_t a = anchor, b = anchor;
     const int16_t center = coordinate(anchor);
     // Prefer the next real support; at the far edge or across an unusually
@@ -100,7 +101,7 @@ Neighborhood nearSupport(uint8_t sample, uint8_t requested, uint8_t last,
     const int16_t hiB = upper-cb < jitter ? upper : cb+jitter;
     const uint8_t countA = uint8_t(hiA-loA+1);
     // If the tiny neighborhoods overlap, count their union only once.
-    const int16_t secondStart = loB <= hiA ? hiA+1 : loB;
+    const int32_t secondStart = loB <= hiA ? int32_t(hiA)+1 : loB;
     const uint8_t countB = a == b || secondStart > hiB ? 0 : uint8_t(hiB-secondStart+1);
     const int16_t bin = inRange(sample, 0, countA+countB);
     return {anchor, int16_t(bin < countA ? loA+bin : secondStart+bin-countA), true};

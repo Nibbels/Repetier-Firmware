@@ -57,15 +57,12 @@ def main():
             ("void clearWorking()", "bool invalidateAllStored("),
             ("bool reloadActive()", "void beginScanGrid()"),
             ("uint8_t maxIndex(", "char prepareWorking()"),
-            ("bool saveScannedGrid()", "ZOffsetResult applyZOffset("),
-            ("ZOffsetResult applyZOffset(", "} // namespace BedMesh"),
+            ("ZOffsetResult applyZOffset(", "bool setManualOffset("),
         )
         (build / "bed-mesh-scan-firmware.inc").write_text(
             mesh[mesh.index("void WorkingBedMesh::clearWorking()"):mesh.index('#include "BedMeshGrid.h"')]
-            + storage[storage.index("bool WorkingBedMesh::reload("):storage.index("void WorkingBedMesh::prepareForUse(")]
             + grid[grid.index("void WorkingBedMesh::normalizeRawGrid()"):]
-            + storage[storage.index("bool WorkingBedMesh::saveScannedGrid("):storage.index("bool WorkingBedMesh::writeSlotSelection(")]
-            + mesh[mesh.index("BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset("):mesh.index('#include "BedMeshCommands.h"')]
+            + storage[storage.index("BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset("):storage.index("bool WorkingBedMesh::selectSlot(")]
             + mesh[mesh.index("bool bedMeshAvailable()"):mesh.index("\n", mesh.index("bool bedMeshAvailable()"))]
             + "\n"
             + "namespace BedMesh {\n"

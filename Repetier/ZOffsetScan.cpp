@@ -166,7 +166,7 @@ void ZOffsetScan::initialize() {
         Calibration::scanSession.aborting())
         return;
     // Probe only a measured, readable sector belonging to the selected bed.
-    const bool loaded = BedMesh::reloadActive();
+    const bool loaded = activeBedMeshSlot() && BedMesh::reloadActive() && bedMeshAvailable();
     if (Printer::printJob.emergencyLocked())
         return;
     if (!loaded) {
@@ -416,13 +416,11 @@ static __attribute__((noinline)) bool validIndex(float value) {
     return raw < MotionNumericDomain::bits(256.0f) || raw == MotionNumericDomain::bits(-0.0f);
 }
 
-// A zero byte selects a clock-derived measured support index.
-static __attribute__((noinline)) uint8_t selectIndex(float value, uint8_t sample, uint8_t first, uint8_t end) {
-    uint8_t index = static_cast<uint8_t>(value);
-    if (index == 0) index = ScanPointSpread::inRange(sample, first, end);
-    if (index < first) index = first;
-    if (index >= end) index = end - 1;
-    return index;
+// A zero byte selects a clock-derived mechanically admissible support.
+// Use the same support admission for settings and physical probing.
+static __attribute__((noinline)) uint8_t selectIndex(uint8_t axis, float value, uint8_t sample) {
+    const auto selected = scanNeighborhood(axis, sample, static_cast<uint8_t>(value));
+    return selected.valid ? selected.anchor : 0;
 }
 
 void configureZOffsetScan(GCode* pCommand) {
@@ -445,9 +443,13 @@ void configureZOffsetScan(GCode* pCommand) {
             auto settings = zOffsetScan.settings();
             const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
             if (hasX)
-                settings.point.x = selectIndex(pCommand->X, spread.x, 1, BedMesh::maxIndex(X_AXIS) + 1);
+                settings.point.x = selectIndex(X_AXIS, pCommand->X, spread.x);
             if (hasY)
-                settings.point.y = selectIndex(pCommand->Y, spread.y, 1, BedMesh::maxIndex(Y_AXIS) + 1);
+                settings.point.y = selectIndex(Y_AXIS, pCommand->Y, spread.y);
+            if ((hasX && !settings.point.x) || (hasY && !settings.point.y)) {
+                Com::printFLN(PSTR("M3900/M3901: no safe support"));
+                return;
+            }
 
             if (pCommand->hasS()) {
                 if (invalidRate)
