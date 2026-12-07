@@ -119,6 +119,13 @@ class WarmPeripherals:
             options = dict(twi_options)
             sensor = SingleShotAds(**options.pop('sensor', {}))
             self.twi = WarmTwi(sensor=sensor, **options)
+            if self.twi.control_read_order!='reject':
+                assert panel_bed_down is not None
+                # Exact linked LDS, shared unchanged across #2561 boards.
+                entry=c.img.symbols['TwiTransfer::service(unsigned long)']
+                self.twi_control_site=entry+0x10
+                size,op,args,_=c.img.code[self.twi_control_site]
+                assert size==4 and op=='lds' and args[0]=='r25' and int(args[1],0)==0xbc
         self.timer_read_order = timer_read_order
         self.timer_read_ties = []
         self.watchdog_resets = []
@@ -352,7 +359,15 @@ class WarmPeripherals:
         self.advance(now)
         if self.twi is not None and addr in (0xb8, 0xb9, 0xbb, 0xbc):
             assert self.foreground_active and self.current is None, 'TWI read outside actual foreground'
-            return self.twi.read(addr, now, end)
+            allow=False
+            if addr==0xbc and self.twi.control_read_order!='reject' and pc==self.twi_control_site:
+                # A stack-owned EEPROM transfer, not the independent ADS
+                # gauge object. No other MMIO access gains an exemption.
+                owner=self.c.symget('TwiTransfer::active_',2)
+                allow=(self.c.sp<owner<=0x21ff-11
+                       and self.c.mem[owner+7] in self.twi.eeprom.addresses)
+                if allow:assert operation=='lds' and end==now+1
+            return self.twi.read(addr, now, end, allow_control_tie=True) if allow else self.twi.read(addr, now, end)
         if addr in PIN:
             assert not (self.twi is not None and addr == 0x29), 'TWI line sampling outside byte model'
             direction = self.c.mem[addr + 1]

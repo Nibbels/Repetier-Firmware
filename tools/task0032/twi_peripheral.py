@@ -192,11 +192,15 @@ class WarmTwi:
     Faults are external injected bus events, never firmware-state edits.
     """
     def __init__(self, *, sensor=None, start_cycles=160, stop_cycles=160,
-                 fault=None, eeprom=None):
+                 fault=None, eeprom=None, control_read_order='reject'):
         assert start_cycles > 0 and stop_cycles > 0
         assert fault in (None, 'start-stuck', 'address-nack', 'stop-stuck')
         self.sensor = sensor if sensor is not None else SingleShotAds()
         assert eeprom is None or isinstance(eeprom, PageEeprom)
+        assert control_read_order in ('reject','early','late')
+        assert control_read_order=='reject' or eeprom is not None
+        self.control_read_order=control_read_order
+        self.control_read_ties=[]
         self.eeprom = eeprom
         self.discarded_status_data = None
         self.start_cycles, self.stop_cycles = start_cycles, stop_cycles
@@ -277,13 +281,38 @@ class WarmTwi:
         assert not any(start <= at <= end for at in changes), (
             'TWI event overlaps MMIO access', hex(addr), start, end)
 
-    def read(self, addr, now, end):
+    def _control_tie(self, now, end):
+        # Only a single event changing TWINT or TWSTO may intersect this
+        # two-clock LDS. At entry the bus has already advanced through
+        # now. Infer the other endpoint without advancing the live bus.
+        assert end==now+1
+        hits=[r for r in self.events if r['kind']!='status' and now<=r['cycle']<=end]
+        if self.pending and now<=self.pending['cycle']<=end:hits.append(self.pending)
+        if not hits:return None
+        event,=hits
+        bit=0x10 if event['kind']=='stop' else 0x80
+        if event['cycle']<=now:
+            after=self.control;before=after^bit
+        else:
+            before=self.control;after=before^bit
+        assert (bool(before&bit),bool(after&bit))==((True,False) if bit==0x10 else (False,True))
+        selected=before if self.control_read_order=='early' else after
+        row=dict(firstCycle=now,lastCycle=end,eventCycle=event['cycle'],event=event['kind'],
+                 before=before,after=after,selected=selected,order=self.control_read_order)
+        self.control_read_ties.append(row)
+        return selected
+
+    def read(self, addr, now, end, *, allow_control_tie=False):
         assert addr in (TWBR, TWSR, TWDR, TWCR)
         self.advance(now)
-        self._guard(addr, now, end)
+        selected=None
+        if allow_control_tie:
+            assert self.eeprom is not None and addr==TWCR and self.control_read_order!='reject'
+            selected=self._control_tie(now,end)
+        if selected is None:self._guard(addr, now, end)
         if addr == TWDR:
             assert self.control & 0x80 and self.phase == 'receive', 'TWDR read without received byte'
-        value = {TWBR:72, TWSR:self.status, TWDR:self.data, TWCR:self.control}[addr]
+        value = {TWBR:72, TWSR:self.status, TWDR:self.data, TWCR:self.control}[addr] if selected is None else selected
         self.reads.append(dict(cycle=now, lastCycle=end, register=hex(addr), value=value))
         return value
 
@@ -401,4 +430,7 @@ class WarmTwi:
                     scope='Restricted single-master byte chronology; declared START/STOP and conversion times, strict ambiguous accesses; no electrical/silicon bound')
         if self.eeprom is not None:
             result['eeprom'] = self.eeprom.report()
+        if self.control_read_order!='reject':
+            result['controlReadOrder']=self.control_read_order
+            result['controlReadTies']=self.control_read_ties
         return result

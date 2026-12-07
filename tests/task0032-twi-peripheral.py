@@ -347,7 +347,37 @@ def eeprom_boundaries_and_negative_controls():
     rejects('EEPROM read STOP without final NACK',lambda:m.write(TWCR,0x94,at))
 
 
+def eeprom_control_read_endpoints():
+    # The same frozen event at either LDS boundary, both recognition
+    # endpoints. Do not advance to the late boundary during the read.
+    for first_cycle in (169,170):
+        for order,expected in (('early',0x24),('late',0xa4)):
+            m=WarmTwi(eeprom=PageEeprom(bytes(PageEeprom.size)),control_read_order=order)
+            m.write(TWCR,0xa4,10)
+            rejects('overlaps MMIO',lambda:m.read(TWCR,first_cycle,first_cycle+1))
+            assert m.read(TWCR,first_cycle,first_cycle+1,allow_control_tie=True)==expected
+            assert m.now==first_cycle
+            row,=m.control_read_ties
+            assert (row['eventCycle'],row['before'],row['after'],row['selected'])==(170,0x24,0xa4,expected)
+            m.advance(171)
+            assert m.control==0xa4 and m.status==8
+    for order,expected in (('early',0x14),('late',4)):
+        m=WarmTwi(eeprom=PageEeprom(bytes(PageEeprom.size)),control_read_order=order)
+        at=start(m,10,address=0xa0,expected=0x18)
+        m.write(TWCR,0x94,at)
+        rejects('overlaps MMIO',lambda:m.read(TWCR,at+159,at+160))
+        assert m.read(TWCR,at+159,at+160,allow_control_tie=True)==expected
+        assert m.phase=='stop-moving'
+        m.advance(at+160)
+        assert m.phase=='idle' and m.control==4
+    m=WarmTwi(eeprom=PageEeprom(bytes(PageEeprom.size)),control_read_order='early')
+    m.write(TWCR,0xa4,10)
+    rejects('overlaps MMIO',lambda:m.read(TWDR,169,170))
+    rejects('',lambda:m.read(TWSR,171,172,allow_control_tie=True))
+    rejects('',lambda:WarmTwi(control_read_order='late'))
+
+
 if __name__ == '__main__':
-    for test in (ordinary_and_held, status_frame_race, data_discard_requires_status_read, status_bit_boundaries, faults_and_cancellation, boundaries_and_partition, eeprom_header_write_and_poll, eeprom_boundaries_and_negative_controls):
+    for test in (eeprom_control_read_endpoints,ordinary_and_held, status_frame_race, data_discard_requires_status_read, status_bit_boundaries, faults_and_cancellation, boundaries_and_partition, eeprom_header_write_and_poll, eeprom_boundaries_and_negative_controls):
         test()
     print('PASS: TWI W1C/held bytes, status chronology, separate result provenance, STOP, injected faults, cancellation and strict event guards; optional EEPROM page programming, busy ACK polling and readback; no hardware timing proof')

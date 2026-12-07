@@ -693,6 +693,8 @@ def main():
         assert transport['candidate_sha']==result['candidate_sha']
         tasks=[(a.evidence,archive,board,result["metadata"][board],
                 irq["boards"][board],transport["boards"][board]) for board in boards]
+        from mesh_live_diagnostic import bundle
+        bundle(a.evidence,result['candidate_sha'])
         completed=run_board_jobs(replay_board,tasks,jobs)
         assert [board for board,_ in completed]==list(boards)
         result["boards"].update(completed)

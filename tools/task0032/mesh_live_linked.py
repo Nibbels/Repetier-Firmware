@@ -7,6 +7,7 @@ response bound. Existing independent DMS, UART and motion oracles still run.
 """
 import bisect
 import hashlib
+import json
 import math
 import struct
 import zlib
@@ -61,8 +62,9 @@ class ReadyAtAddressStart(PageEeprom):
 
 
 class MeshLiveWitness:
-    def __init__(self, eeprom, frames, wire):
+    def __init__(self, eeprom, frames, wire, host=None):
         self.eeprom, self.frames, self.wire = eeprom, frames, wire
+        self.host=host
         self.stores = []
         self.queue_at_start = None
 
@@ -82,6 +84,50 @@ class MeshLiveWitness:
 
     def attach(self, fg):
         self.fg = fg
+        c=fg.c
+        # Capture the actual rejected instruction before any call unwinds.
+        # This is deliberately not a relaxation of the shared MMIO model.
+        for method in ('read','write'):
+            original=getattr(c,method)
+            def observe(*args,_original=original,_method=method):
+                try:return _original(*args)
+                except AssertionError as error:
+                    self.diagnose(error,operation=_method,operands=args)
+                    raise
+            setattr(c,method,observe)
+
+    def diagnose(self,error,**extra):
+        if not hasattr(self,'fg') or getattr(self,'diagnosed',False):return
+        self.diagnosed=True
+        fg=self.fg;c=fg.c;clock=fg.clock;bus=fg.dms.twi
+        # Pin the first failure and live state, not just its generic assertion.
+        funcs=sorted((a,a+c.img.sizes[n],n) for n,a in c.img.symbols.items()
+                     if a<0x40000 and c.img.sizes.get(n))
+        def location(pc):
+            matches=[(a,b,n) for a,b,n in funcs if a<=pc<b]
+            return dict(pc=hex(pc),owners=[n for _,_,n in matches])
+        sram={n:c.symget(n) for n in ('Printer::blockAll','Printer::flag0','UsbSerial::lossFlags_') if n in c.img.symbols}
+        tx=clock.tx;rx=clock.rx
+        row=dict(board=c.img.board,cycle=clock.now(),instruction=location(clock.instruction_pc),
+            stack=[location(a) for a in c.return_stack],vector=clock.vector,error=repr(error),
+            irqEnabled=bool(c.flag(7)),timer0Mask=c.mem[0x6e],timer1Mask=c.mem[0x6f],
+            printJobTerminal=c.symget('Printer::printJob',1,5),state=sram,
+            extrusionState=bytes(c.mem[clock.debt:clock.debt+17]).hex(),
+            ringHead=c.mem[fg.rx_base+128],ringTail=c.mem[fg.rx_base+129],
+            rxWireFrames=len(rx.frames),rxUdrReads=len(rx.reads),rxDropped=rx.dropped,
+            rxLastReads=rx.reads[-12:],ordinaryRxRetired=len(fg.rx_reads),
+            ackWireBytes=bytes(r['value'] for r in tx.completed).hex(),
+            queueAtStart=self.queue_at_start,ramOffsetStores=self.stores,
+            thermalCalls=fg.calls[fg.thermal]['completed'],twiControl=bus.control,
+            twiPhase=bus.phase,twiTransactions=bus.transactions,
+            controlReadTies=bus.control_read_ties,**extra)
+        print('Mesh live first failure '+json.dumps(row,default=str),flush=True)
+
+    def observe_wire(self, now, tx):
+        if self.host is not None:self.host.observe(now,tx)
+
+    def can_finish(self):
+        return self.host is None or len(self.host.received)==len(self.frames)
 
     def queue_snapshot(self):
         c = self.fg.c
@@ -141,6 +187,13 @@ class MeshLiveWitness:
         # Charge complete numbered frames at first detected start and return
         # credit only when the matching real ACK has left the UART.
         ack = result['actualCommands']['ackTimeline']
+        limit=127
+        closed_loop=None
+        if self.host is not None:
+            limit=self.host.credit
+            closed_loop=self.host.report()
+            self.wire=[(r['start'],r['complete'],r['value']) for r in self.host.rx.frames]
+            assert [r['wireComplete'] for r in closed_loop['acknowledgements']]==[r['wireComplete'] for r in ack]
         events = []
         pos = 0
         for line, (frame, a) in enumerate(zip(self.frames,ack),1):
@@ -154,7 +207,7 @@ class MeshLiveWitness:
         ledger=[]
         for cycle,kind,delta,line in sorted(events):
             outstanding+=delta
-            assert 0<=outstanding<=127, ('host byte credit', cycle, outstanding)
+            assert 0<=outstanding<=limit, ('host byte credit', cycle, outstanding)
             peak=max(peak,outstanding)
             ledger.append(dict(cycle=cycle,kind='send' if kind==0 else 'wireAck',line=line,
                                byteDelta=delta,outstanding=outstanding))
@@ -168,7 +221,7 @@ class MeshLiveWitness:
         occupancy=peak_ring=0
         for _,_,delta in sorted([(t,0,1) for t in read_cycles]+[(t,1,-1) for t in consume]):
             occupancy+=delta
-            assert 0<=occupancy<=127
+            assert 0<=occupancy<=limit
             peak_ring=max(peak_ring,occupancy)
         assert occupancy==0
         assert any(begin<t<publish for t in read_cycles), 'no actual ingress during live storage'
@@ -188,7 +241,10 @@ class MeshLiveWitness:
             releaseProof=False,program=program,readback=read,externalTransactionIds=[f['id'] for f in external],
             readinessTies=self.eeprom.readiness_ties,ramStores=self.stores,firstStartCycle=begin,
             lastPublicationCycle=publish,observedServiceCycles=publish-begin,
-            hostCredit=dict(limit=127,peak=peak,ledger=ledger,observedRingUpper=peak_ring,
+            hostCredit=dict(limit=limit,peak=peak,ledger=ledger,observedRingUpper=peak_ring,
+                            closedLoop=closed_loop,
+                            priorAckWireCompletionDuringService=[a for a in ack
+                                if a['publicationCycle']<begin<a['wireComplete']<publish],
                             dorEvents=rx['dorEvents'],firmwareLossFlags=rx['firmwareLossFlags']),
             movement=dict(queueAtStart=self.queue_at_start,xRisesDuring=x_after-x_before,
                 eRisesDuring=len(e_during),remainingSlotTimeLowerCycles=reserve,
@@ -197,34 +253,63 @@ class MeshLiveWitness:
 
 
 def replay_mesh_live(mod,img,irq,transport):
-    lines=tuple(range(1,25))
+    # First retain the frozen initial diagnostic. Each additional case
+    # actually gates future RX frames by the real TX ACK completion.
+    rows=[];failures=[]
+    # Distinct fixed-window and genuine closed-loop cases. Continue the
+    # independent diagnostics even if one fails, but never accept a red
+    # case or remove the old linked checks from canonical qualification.
+    for credit in (None,63,127):
+        try:
+            early=replay_mesh_case(mod,img,irq,transport,credit,'early')
+            rows.extend(early)
+            if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in early):
+                rows.extend(replay_mesh_case(mod,img,irq,transport,credit,'late'))
+        except AssertionError as error:
+            failures.append((credit,repr(error)))
+    assert not failures,(img.board,'live cases failed',failures)
+    return rows
+
+
+def replay_mesh_case(mod,img,irq,transport,credit,control_order):
+    lines=tuple(range(1,25 if credit is None else 33))
     frames=checked_frames(lines,'binary-v2')
     assert all(len(f)==10 for f in frames)
     wire=[]
     # Two predeclared 120-byte credit windows. The real wire ACK chronology
     # must demonstrate that the second window is actually funded.
-    for at, burst in ((96*16000,frames[:12]),(1936000,frames[12:])):
-        payload=b''.join(burst)
-        wire.extend((at+i*640,at+i*640+616,v) for i,v in enumerate(payload))
+    if credit is None:
+        for at, burst in ((96*16000,frames[:12]),(1936000,frames[12:])):
+            payload=b''.join(burst)
+            wire.extend((at+i*640,at+i*640+616,v) for i,v in enumerate(payload))
     def run(tx):
         ee=ReadyAtAddressStart(initial_image())
-        witness=MeshLiveWitness(ee,frames,wire)
-        return trial(mod,img,MotionPathCharge(irq),((144,144,1,1310),)*3,MAXIMUM_RATE,0,True,
-            40 if img.board=='RF2000v2' else 36,False,
-            rx=UsartRx(wire,peripheral_first=True),rx_bounds=receiver_bounds(transport),
-            peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
-                timer_read_order='early-before-clock',panel_bed_down=PRESS,
-                twi_options=dict(eeprom=ee,sensor=dict(ready_cycle=2080000))),
-            foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),
-            commands=lines,command_mode='binary-v2',mesh_service=witness)
+        rx=UsartRx(wire,peripheral_first=True)
+        host=None
+        if credit is not None:
+            from mesh_host_credit import CreditHost
+            host=CreditHost(rx,frames,credit=credit,start=92*16000)
+        witness=MeshLiveWitness(ee,frames,wire,host)
+        try:
+            return trial(mod,img,MotionPathCharge(irq),((144,144,1,1310),)*3,MAXIMUM_RATE,0,True,
+                40 if img.board=='RF2000v2' else 36,False,
+                rx=rx,rx_bounds=receiver_bounds(transport),
+                peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
+                    timer_read_order='early-before-clock',panel_bed_down=PRESS,
+                    twi_options=dict(eeprom=ee,sensor=dict(ready_cycle=2080000),control_read_order=control_order)),
+                foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),
+                commands=lines,command_mode='binary-v2',mesh_service=witness)
+        except AssertionError as error:
+            witness.diagnose(error)
+            raise
     try:
         rows = replay_store_orders(run)
     except AssertionError as error:
-        print('Mesh live replay failure',img.board,repr(error),flush=True)
+        print('Mesh live replay failure',img.board,'credit',credit,'control order',control_order,repr(error),flush=True)
         raise
     for row in rows:
         mesh=row['actualMeshLiveService']
-        print('Mesh live replay',img.board,'service clocks',mesh['observedServiceCycles'],
+        print('Mesh live replay',img.board,'credit',credit,'control order',control_order,'service clocks',mesh['observedServiceCycles'],
               'DOR',mesh['hostCredit']['dorEvents'],'ring upper',mesh['hostCredit']['observedRingUpper'],
               'remaining reserve clocks',mesh['movement']['remainingReserveLowerAfterObservedService'],flush=True)
     return rows

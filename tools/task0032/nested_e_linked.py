@@ -561,6 +561,8 @@ class NestedE:
         if self.peripherals is not None:self.peripherals.advance(self.now())
         if self.rx is not None:self.rx.advance(self.now())
         if self.tx is not None:self.tx.advance(self.now())
+        mesh=getattr(self.foreground,'mesh_service',None)
+        if mesh is not None:mesh.observe_wire(self.now(),self.tx)
         if self.foreground is not None:self.foreground.observe_mask(self.now(),c.flag(7))
         if self.vector is None and self.foreground is not None:
             self.foreground.boundary(pc)
@@ -886,6 +888,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                     and (tx is None or (not tx.unfinished and not c.mem[0xc1]&0x20))
                     and len(peripherals.services[22])>=400 and peripherals.select() is None
                     and (not commands or fg.commands.can_finish())
+                    and (mesh_service is None or mesh_service.can_finish())
                     and t1_due>clock.now() and (not dms or fg.dms.can_finish()))
             number,now=fg.run_until_interrupt(now,t1_due,may_finish)
             if number is None:break
