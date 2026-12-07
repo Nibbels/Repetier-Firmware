@@ -542,12 +542,97 @@ static void codecReplay() {
     }
     puts("EEPROM codec: 4325376 address/width checks and 65536 payload checks; PASS");
 }
+// The previously accepted on-media domain remains readable, but new edits
+// cannot introduce another obsolete timeout. Exercise the real transaction
+// and recovery engine, including a different field in the same System zone.
+static void stepperTimeoutSessionReplay(FactoryDefaults& defaults) {
+    bool busy=false;
+    BusyDevice dev(busy);
+    Session<BusyDevice> session(dev,busy,configuredProfile());
+    Inspection state;
+    assert(session.restore(defaults,state)==Result::Ok);
+    assert(session.acknowledge(AllAlerts)==Result::Ok);
+    assert(session.commission(90)==Result::Ok);
+    for(uint32_t oldValue : {3600001UL,10080000UL,0x7FFFFFFFUL}) {
+        struct OldSystem {
+            uint32_t value;
+            bool operator()(uint8_t id,uint8_t* d,uint8_t n) {
+                assert(id==System && n==8);
+                BlockEncoder e(id,d,n);
+                e.u32(Field::F_MAX_INACTIVE_TIME,7200000UL);
+                e.u32(Field::F_STEPPER_INACTIVE_TIME,value);
+                return e.complete();
+            }
+        } old{oldValue};
+        {
+            ReadyByteIO<BusyDevice> io(dev);
+            Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
+            SessionGuard guard(busy);
+            assert(guard.entered() && raw.commit(blockBit(System),old));
+        }
+        const auto image=dev.bytes;
+        const unsigned writes=dev.programs;
+        assert(session.restore(defaults,state)==Result::Ok);
+        assert(!state.alerts && dev.bytes==image && dev.programs==writes && !busy);
+        uint8_t seen=0;
+        auto consume=[&](uint8_t id,const uint8_t* data,uint8_t n,uint32_t alerts){
+            assert(!alerts);
+            if(id==System) {
+                BlockDecoder d(id,data,n);
+                assert(d.u32(Field::F_MAX_INACTIVE_TIME)==7200000UL);
+                assert(d.u32(Field::F_STEPPER_INACTIVE_TIME)==oldValue);
+                ++seen;
+            }
+            return true;
+        };
+        assert(session.load(consume,state)==Result::Ok && seen==1);
+        auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
+        auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
+        for(uint32_t invalid : {3600001UL,0x7FFFFFFFUL,0x80000000UL,0xFFFFFFFFUL}) {
+            const Patch edit=Patch::dword(Field::F_STEPPER_INACTIVE_TIME,invalid);
+            assert(session.patch(&edit,1)==Result::Invalid);
+        }
+        // Even a host echo of the old, unchanged value must be rejected.
+        for(int32_t invalid : {INT32_MIN,int32_t(-1),int32_t(3600001),int32_t(oldValue),INT32_MAX})
+            assert(session.hostEdit(0x0AA7,2,invalid,0,noAdmission,noPublish)==Result::Invalid);
+        assert(dev.bytes==image && dev.programs==writes && !busy);
+        const Patch unrelated=Patch::dword(Field::F_MAX_INACTIVE_TIME,9000000UL);
+        assert(session.patch(&unrelated,1)==Result::Ok);
+        uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
+        assert(session.read(System,data,length(System),alerts)==Result::Ok && !alerts);
+        BlockDecoder retained(System,data,length(System));
+        assert(retained.u32(Field::F_MAX_INACTIVE_TIME)==9000000UL);
+        assert(retained.u32(Field::F_STEPPER_INACTIVE_TIME)==oldValue);
+        unsigned publications=0;
+        auto admit=[](uint8_t id,uint32_t alerts,const Patch* p,uint8_t count){
+            return id==System && !alerts && count==1 && p->pos==0x0AA7;
+        };
+        uint32_t expected=0;
+        auto publish=[&](uint8_t id,const uint8_t* d,uint8_t n,uint32_t alerts,const Patch*,uint8_t){
+            assert(id==System && !alerts);
+            BlockDecoder decoded(id,d,n);
+            assert(decoded.u32(Field::F_MAX_INACTIVE_TIME)==9000000UL);
+            assert(decoded.u32(Field::F_STEPPER_INACTIVE_TIME)==expected);
+            ++publications;return true;
+        };
+        for(int32_t valid : {0,1,3600000}) {
+            expected=uint32_t(valid);
+            assert(session.hostEdit(0x0AA7,2,valid,0,admit,publish)==Result::Ok);
+            const unsigned written=dev.programs;
+            assert(session.hostEdit(0x0AA7,2,valid,0,noAdmission,noPublish)==Result::Ok);
+            assert(dev.programs==written);
+        }
+        assert(publications==3 && !busy);
+    }
+    puts("Stepper timeout: legacy schema-5 records, unrelated System edit and strict new host/internal writes PASS");
+}
 int main(){
     codecReplay();
     factoryImageReplay();
     integerRangeReplay();
     FactoryDefaults defaults(1.0f,5);
     sessionReplay(defaults);
+    stepperTimeoutSessionReplay(defaults);
     menuRuntimeReplay(defaults);
     Memory io;Storage<Memory> store(io,configuredProfile());
     assert(store.initialize(defaults));
