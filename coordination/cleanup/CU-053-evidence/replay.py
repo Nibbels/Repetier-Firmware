@@ -24,7 +24,7 @@ def main():
     assert blob(rf)=="26baae3ddcb43990c27e0415461de56cb35b8dc1"
     standby=rf[rf.index(b"void handleStartStandby("):rf.index(b"\nvoid outputObject(")]
     assert hashlib.sha256(standby).hexdigest()=="290223df27164a7376cdfc9c1a0c6ad1c8d460bcd5dc27ee3d4c16a59913a9b8"
-    assert blob((HERE/"standby-heat.inc").read_bytes())=="d4830e7dd2275954ef5637a520f16aae87ffbcb6"
+    assert blob((HERE/"standby-heat.inc").read_bytes())=="066f1aea58b1253a80c1c38c802d770b33b439b7"
     with TemporaryDirectory(prefix="cu053-heat-") as tmp:
         d=Path(tmp)
         (d/"MachineInactivity-old.h").write_bytes(old)

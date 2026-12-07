@@ -2,6 +2,8 @@ void handleStartStandby(millis_t uTime) {
 #if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
     CaseFan::service();
 #endif
+    if (Printer::printJob.emergencyLocked())
+        return;
 
     if (!Printer::pause.isPaused() && !Printer::startLine.active()) {
         const auto idleTransition = Printer::idleStatus.poll(uTime);
@@ -28,8 +30,10 @@ void handleStartStandby(millis_t uTime) {
             // Normal idle expiry never disables motion or auxiliary outputs.
             if (!Printer::heatingInhibited() && !TemperatureController::autotuneActive()) {
                 for (uint8_t tool = 0; tool < NUM_EXTRUDER; ++tool) {
-                    if (tempController[tool]->targetTemperatureC != 0 || HAL::outputDuty(tool))
+                    if (tempController[tool]->targetTemperatureC != 0 || HAL::outputDuty(tool)) {
                         Extruder::setTemperatureForExtruder(0, tool);
+                        if (Printer::printJob.emergencyLocked()) return;
+                    }
                 }
                 if (heatedBedController.targetTemperatureC != 0 || HAL::outputDuty(NUM_EXTRUDER))
                     Extruder::setHeatedBedTemperature(0);
@@ -39,6 +43,7 @@ void handleStartStandby(millis_t uTime) {
             Printer::setAllSwitchedOff(false);
         }
 
+        if (Printer::printJob.emergencyLocked()) return;
         if (Printer::inactivity.stepperTimeoutExpired(inactivityTime) && !Printer::areAllSteppersDisabled()) {
             Printer::disableAllSteppersNow();
             Commands::setFanSpeed((uint8_t)0);
