@@ -100,11 +100,15 @@ class WarmPeripherals:
     _masked_start_shadow = None
 
     def __init__(self, c, *, timer_phase=0, adc_phase=0, timer3_counter=0, adc_start_tie='reject',
-                 foreground=False, timer_read_order='reject', twi_options=None, e_old_equality='reject'):
+                 foreground=False, timer_read_order='reject', twi_options=None, e_old_equality='reject',
+                 panel_bed_down=None):
         assert 0 <= timer_phase < 256 and 0 <= timer3_counter <= 65535
         assert timer_read_order in ('reject','early-before-clock','late-after-clock')
         self.c = c
         self.foreground = foreground
+        self.panel_bed_down = panel_bed_down
+        if panel_bed_down is not None:
+            assert foreground and 0 < panel_bed_down[0] < panel_bed_down[1]
         self.foreground_active = False
         self.twi = None
         if twi_options is not None:
@@ -346,7 +350,13 @@ class WarmPeripherals:
         if addr in PIN:
             assert not (self.twi is not None and addr == 0x29), 'TWI line sampling outside byte model'
             direction = self.c.mem[addr + 1]
-            return (self.c.mem[addr] & ~direction) | (self.c.mem[addr + 2] & direction)
+            inputs = self.c.mem[addr]
+            if addr == 0x103 and self.panel_bed_down is not None:
+                start, release = self.panel_bed_down
+                assert not direction & 0x10
+                inputs = (inputs & ~0x10) if start <= now < release else (inputs | 0x10)
+                assert not (now < start <= end or now < release <= end), 'panel edge overlaps read'
+            return (inputs & ~direction) | (self.c.mem[addr + 2] & direction)
         if addr in (0x35, 0x38, 0x3a):
             assert addr != 0x35 or self._masked_start_shadow is None, (
                 'read of possibly differing Timer0 flags before convergence', now, pc)

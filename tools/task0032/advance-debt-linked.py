@@ -573,6 +573,9 @@ def replay_board(task):
     # Decide this small phase-sensitive startup proof before the expensive
     # chain/peripheral matrix. A changed binary can alter the arm phase.
     reset_start_cases = replay_reset_start(mod, img) if board == 'RF2000v2' else None
+    # Fail early on the new live storage case, without removing existing gates.
+    from mesh_live_linked import replay_mesh_live
+    mesh_live=replay_mesh_live(mod,img,board_irq,rx_transport)
     rows=[trial(mod,el,img,*args) for args in itertools.product(
         (False,True),(0,2500,16383),(False,True),(False,True),(False,True))]
     physical=[physical_trial(mod,el,img,*args) for args in itertools.product(
@@ -598,7 +601,7 @@ def replay_board(task):
     stable_rows=replay_nested(mod,img,board_irq,stable_cmp=True)
     hardware_order_failure = evidence/'task0032'/f'hardware-order-failure-{board}.json'
     hardware_order_failure.unlink(missing_ok=True)
-    result=dict(debtBoundaryCases=rows,physicalCases=physical,
+    result=dict(meshLiveServiceCases=mesh_live,debtBoundaryCases=rows,physicalCases=physical,
         jointSerialCases=joint,nonzeroLeadJointSerialCases=lead_joint,
         continuousChainCases=replay_chains(mod,img,board_irq),
         nestedChainCases=replay_nested(mod,img,board_irq),

@@ -344,6 +344,8 @@ class NestedE:
             self.foreground.commands.store(addr,value)
         if self.foreground is not None and self.foreground.planner is not None:
             self.foreground.planner.store(addr,value)
+        mesh=getattr(self.foreground,'mesh_service',None)
+        if mesh is not None:mesh.store(addr,value)
         if len(self.partial)==2:
             delta=c.get(self.debt,2,signed=True)-self.before
             if delta:
@@ -791,7 +793,8 @@ def replay_rx_controls(mod,img,transport):
 def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0,
           initial_phase=0,phase_probe=False,*,rx=None,rx_bounds=None,peripheral_options=None,foreground=False,dms=False,
           tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii',planner_move=False,planner_e_steps=0,
-          rx_witness_window=None, final_state_witnesses=None):
+          rx_witness_window=None, final_state_witnesses=None, mesh_service=None):
+    assert mesh_service is None or (foreground and dms and commands and not planner_move)
     assert final_state_witnesses is None or foreground
     if rx_witness_window is not None:
         assert rx is not None and peripheral_options is not None
@@ -842,11 +845,15 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         from peripheral_fixture import WarmPeripherals
         assert rx is not None and not initial_phase
         peripherals=WarmPeripherals(c,**peripheral_options)
+    if mesh_service is not None:mesh_service.prepare(c)
     tx_initial=(initialize_tx(c,(),tail=0,enabled=False) if commands else initialize_tx(c,tx_payload)) if tx is not None else None
     if commands:tx_initial.update(scope='empty conditional warm TX; no seeded publication; all new bytes must come from actual foreground',udreInitiallyEnabled=False)
     clock=NestedE(c,defer_sreg,charge.cmp_gate,cmp_pre_gate=charge.cmp_pre_gate,rx=rx,rx_bounds=rx_bounds,peripherals=peripherals,
                   tx=tx,tx_bounds=tx_bounds)
     fg=Foreground(c,clock,dms=dms,commands=commands,command_mode=command_mode,planner_initial=planner_initial) if foreground else None
+    if mesh_service is not None:
+        fg.mesh_service=mesh_service
+        mesh_service.attach(fg)
     if final_state_witnesses is not None:clock.stamp_witness=StampAccessWitness(clock)
     units=1<<23;ratio_units=round(ratio*units)
     remainder=net_base=net_e=0
@@ -1278,6 +1285,8 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
             assert any(r['txFrameIds'] and r['udreStarts'] for r in overlaps)
             result['actualCommands']['twiOverlap']=dict(transactions=overlaps,
                 scope='TWI transaction lifetime includes firmware-held waits; actual received-byte/USART-frame intersections are separately listed, not inferred')
+    if mesh_service is not None:
+        result['actualMeshLiveService']=mesh_service.report(result,primary_rises,rises)
     return result
 
 
