@@ -121,7 +121,7 @@ void initializeCaseLight() {
 
 static void setupForPrinting() {
     uid.beginBootEye();
-    BedMesh::restoreAtStartup([]() { uid.serviceBootEye(); });
+    BedMesh::restoreAtStartup(true);
     uid.finishBootEye();
     EEPROM::reportRecovery();
 

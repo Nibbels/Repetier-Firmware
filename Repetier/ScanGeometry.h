@@ -9,6 +9,7 @@ constexpr int heatBedScanYStartMm = 30;
 constexpr int heatBedScanYEndMm = 5;
 // Fixed XY spacing for both scan traversal and working-mesh capacity.
 constexpr int heatBedScanStepMm = 20;
-// Factory scan span plus coordinate headers and both edge-padding cells.
-#define COMPENSATION_MESH_MAX_X long((X_MAX_LENGTH_PRINT - heatBedScanXStartMm - heatBedScanXEndMm) / heatBedScanStepMm + 4)
-#define COMPENSATION_MESH_MAX_Y long((Y_MAX_LENGTH - heatBedScanYStartMm - heatBedScanYEndMm) / heatBedScanStepMm + 4)
+// Measured supports plus the coordinate header. Dual-tool X has zero
+// margins; retain the additional real support admitted by the old domain.
+#define COMPENSATION_MESH_MAX_X long((X_MAX_LENGTH_PRINT - heatBedScanXStartMm - heatBedScanXEndMm) / heatBedScanStepMm + 2 + (NUM_EXTRUDER == 2))
+#define COMPENSATION_MESH_MAX_Y long((Y_MAX_LENGTH - heatBedScanYStartMm - heatBedScanYEndMm) / heatBedScanStepMm + 2)
