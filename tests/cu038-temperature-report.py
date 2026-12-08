@@ -97,7 +97,7 @@ def make_fragments():
         "ack.inc": between(ingress, "struct PendingAck {", "using ReplayMode="),
         "terminal.inc": "namespace ThermalEmergency {\n" +
                         function(control, "bool liveTemperatureValid(") +
-                        function(control, "void requestLiveReport(").split("\n")[0] + "\n" +
+                        re.search(r"(?m)^void requestLiveReport\([^\n]*$", control)[0] + "\n" +
                         function(control, "static void serviceReport(") + "}\n" +
                         function(ingress, "static void emergencyReply(") +
                         function(ingress, "static void emergencyOk(") +
@@ -110,6 +110,7 @@ HARNESS = r'''
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <algorithm>
@@ -336,13 +337,13 @@ static void timing(){
 }
 static void wrap(){
     const auto normal=golden(allFresh(),false),raw=golden(allFresh(),true);
-    at(UINT32_MAX-500);periodic(WaitHeater,true);expect(normal);
-    at(499);explicitReport(true);expect("");
-    at(500);explicitReport(true);expect(raw);
-    at(1500);periodic(WaitHeater,true);expect("");
-    at(1501);periodic(WaitHeater,true);expect(normal);
-    // Display validity from a conversion before wrap.
-    at(2502);publication(0,151);explicitReport(true);expect(golden(allFresh()&~1u,true));
+    at(UINT32_MAX-980);periodic(WaitHeater,true);expect(normal);
+    at(19);explicitReport(true);expect("");
+    // At 20 ms, age 150 means the ADC publication preceded the wrap.
+    at(20);publication(0,150);explicitReport(true);expect(raw);
+    at(1020);periodic(WaitHeater,true);expect("");
+    at(1021);periodic(WaitHeater,true);expect(normal);
+    at(2022);publication(0,151);explicitReport(true);expect(golden(allFresh()&~1u,true));
 }
 static void matrix(){
     const int ages[]={-1,0,100,101,150,151};
