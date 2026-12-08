@@ -12,7 +12,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import sys
 sys.dont_write_bytecode = True
-from fixtures.pid_menu_context import fixture_records, resolver_source
+from fixtures.pid_menu_context import fixture_records, resolver_source, autotune_style_fragments
 
 fw = Path(__file__).resolve().parents[1] / "Repetier"
 src = (fw / "UiSettings.cpp").read_text()
@@ -49,7 +49,8 @@ bool commissionOK, motionOK, restoreOK, recovery, locked;
 uint8_t passedCutoff;
 std::string status, error;
 unsigned chosenHeater;
-int chosenTemp, chosenCycles, chosenMethod;
+float chosenTemp;
+int chosenCycles, chosenMethod;
 bool chosenStore;
 namespace EEPROM {
 bool commissionBedCutoff(uint8_t v) { events.push_back(Commission); passedCutoff=v; return commissionOK; }
@@ -76,14 +77,20 @@ namespace Printer {
 struct { bool emergencyLocked() { events.push_back(ThermalCheck); return locked; } } printJob;
 void stopPrint() { events.push_back(Stop); }
 }
-struct Controller {
-    void autotunePID(int temp, unsigned heater, int cycles, bool store, int method) {
-        events.push_back(Tune); chosenTemp=temp; chosenHeater=heater;
-        chosenCycles=cycles; chosenStore=store; chosenMethod=method;
-    }
+struct TemperatureController {
+    uint8_t pwmIndex=0;
+    #include "autotune-types.inc"
+    void autotunePID(AutotuneStyle);
+    void autotunePID(float temp, int cycles, bool store, AutotuneProfile profile);
 };
-Controller controllers[NUM_TEMPERATURE_LOOPS];
-Controller* tempController[NUM_TEMPERATURE_LOOPS];
+TemperatureController controllers[NUM_TEMPERATURE_LOOPS];
+TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
+void TemperatureController::autotunePID(float temp, int cycles, bool store, AutotuneProfile profile) {
+    assert(pwmIndex<NUM_TEMPERATURE_LOOPS && this==tempController[pwmIndex]);
+    events.push_back(Tune); chosenTemp=temp; chosenHeater=pwmIndex;
+    chosenCycles=cycles; chosenStore=store; chosenMethod=int(profile);
+}
+#include "autotune-style.inc"
 struct UIDisplay {
     char confirmation_=0;
     uint8_t bedCutoffCandidate_=0, menuLevel=5, menuPos[6]={};
@@ -107,7 +114,9 @@ void expect(std::initializer_list<Event> expected) {
 int main() {
     UIDisplay ui;
     unsigned n=0;
-    for (unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i) tempController[i]=&controllers[i];
+    for (unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i) {
+        controllers[i].pwmIndex=i; tempController[i]=&controllers[i];
+    }
     for (int action : { UI_ACTION_RF_RESET_ACK, UI_ACTION_STOP_ACK,
             UI_ACTION_RESTORE_DEFAULTS, UI_ACTION_CHOOSE_PID_ROBUST, UI_ACTION_CHOOSE_PID_DYNAMIC }) {
         ui.confirmation_=0; ui.finishAction(action); expect({}); ++n;
@@ -170,6 +179,9 @@ with TemporaryDirectory(prefix="rfx-ui-finish-") as tmp:
     (p/"body.inc").write_text(body)
     (p/"pid-menu-records.inc").write_text(fixture_records(fw))
     (p/"pid-menu-context.inc").write_text(resolver_source(fw))
+    types, style = autotune_style_fragments(fw)
+    (p/"autotune-types.inc").write_text(types)
+    (p/"autotune-style.inc").write_text(style)
     (p/"test.cpp").write_text(harness)
     for board, extruders in (("RF1000",1),("RF2000",2),("RF2000v2",2),("RF2000-X44",1)):
         exe=p/"test"

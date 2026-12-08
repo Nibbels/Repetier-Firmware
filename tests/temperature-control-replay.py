@@ -424,7 +424,7 @@ namespace GCodeInput {
         }
         if (injection == Injection::Reentrant && visits == 1) {
             const auto oldDuty = HAL::outputDuty(tuned->pwmIndex);
-            tuned->autotunePID(100, tuned->pwmIndex, 5, false, 0);
+            tuned->autotunePID(100, 5, false, TemperatureController::AutotuneProfile::HotendDynamic);
             assert(autotuneIndex == tuned->pwmIndex && HAL::outputDuty(tuned->pwmIndex) == oldDuty);
             tuned->setTargetTemperature(0); // terminate original tune after checking guard
         }
@@ -797,7 +797,7 @@ int main(int argc, char** argv) {
         tuned = &t1;
         inspectT1Tune = true;
         publishAdc(); // A fresh conversion authorizes the initial heater lease.
-        t1.autotunePID(100, 1, 5, false, 0);
+        t1.autotunePID(100, 5, false, TemperatureController::AutotuneProfile::HotendDynamic);
         assert(visits && !TemperatureController::autotuneActive());
         assertCoolerFrame(false, false);
 #endif
@@ -1634,7 +1634,7 @@ int main(int argc, char** argv) {
             publishAdc();
             injection = Injection::OtherFault;
         } else assert(false);
-        const uint8_t id = !std::strcmp(name, "autotune-entry-controller") ? NUM_TEMPERATURE_LOOPS : t.pwmIndex;
+        const bool invalidController = !std::strcmp(name, "autotune-entry-controller");
         const char* methodSuffix = std::strstr(name, "-j");
         const int method = methodSuffix ? methodSuffix[2] - '0' : (useBed ? 3 : 1);
         const char* limitSuffix = std::strstr(name, "-limit");
@@ -1644,7 +1644,8 @@ int main(int argc, char** argv) {
             t.pidMax = uint8_t(limit);
         }
         const bool lowMax = t.pidMax < 40;
-        const bool wrongProfile = !TemperatureController::autotuneProfileAllowed(t.pwmIndex, method);
+        // Independent expected J domain; do not use the admission predicate as its own oracle.
+        const bool wrongProfile = useBed ? method != 2 && method != 3 : method != 0 && method != 1;
         const bool busy = Printer::printJob.busy || Printer::pause.owned || scanActive || GCodeInput::scriptActive;
         const bool expectSuccess = std::strstr(name, "-success") && !lowMax && !wrongProfile;
         float high = 0, low = 0;
@@ -1660,7 +1661,15 @@ int main(int argc, char** argv) {
         }
         if (wrongProfile || busy) t.setTargetTemperature(0);
         const unsigned feedsBefore=watchdogFeeds;
-        t.autotunePID(target, id, 5, store, method);
+        // The numeric caller ID no longer exists. In the actual-source replay
+        // invalidate the registry entry for the real receiver instead, retaining
+        // the invalid-heater/clear-target witness. Restore it before normal service.
+        if (invalidController) tempController[t.pwmIndex] = nullptr;
+        t.autotunePID(target, 5, store, static_cast<TemperatureController::AutotuneProfile>(method));
+        if (invalidController) {
+            tempController[t.pwmIndex] = &t;
+            assert(Com::lastError && !std::strcmp(Com::lastError, "PID autotune: invalid heater"));
+        }
         assert(autotuneIndex == 255 && HAL::outputDuty(t.pwmIndex) == 0 && t.targetTemperatureC == 0);
         if (entry || lowMax || wrongProfile || busy) assert(visits == 0);
         else assert(visits > 0);

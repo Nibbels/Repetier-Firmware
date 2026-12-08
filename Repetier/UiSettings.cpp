@@ -94,15 +94,12 @@ void UIDisplay::finishAction(int action) {
         const uint8_t heater = pidMenuHeater();
         if (heater >= NUM_TEMPERATURE_LOOPS)
             break;
-        const bool bed = heater == NUM_EXTRUDER;
-        const int method = (bed ? 2 : 0) + (action == UI_ACTION_CHOOSE_PID_ROBUST ? 1 : 0);
-        const int tuningTargetC = bed ? 60 : 210;
-        const int cycles = bed ? 16 : 10;
-        bool writeeeprom = true;
         // Show menu and message to user: He cant do anything until autotune is over.
         exitmenu();
         menuPos[0] = 3; // Show temps
-        tempController[heater]->autotunePID(tuningTargetC, heater, cycles, writeeeprom, method);
+        tempController[heater]->autotunePID(action == UI_ACTION_CHOOSE_PID_ROBUST
+            ? TemperatureController::AutotuneStyle::Robust
+            : TemperatureController::AutotuneStyle::Dynamic);
         break;
     }
     }

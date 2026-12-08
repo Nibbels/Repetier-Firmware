@@ -52,7 +52,8 @@ def main():
     assert pid_menu.count('ui_menu_pid_choose_dynamic') == 1
     for obsolete in ('lesserintegral', 'classicpid', 'tyreus_lyben', 'someovershoot'):
         assert obsolete not in pid_menu.lower()
-    assert '(bed ? 2 : 0) + (action == UI_ACTION_CHOOSE_PID_ROBUST ? 1 : 0)' in settings
+    # The independent cu022-autotune-contract.py replay tests the actual menu
+    # confirmation-to-controller request, including all J mappings and action IDs.
     # Check the real parent menu links and Mod Menu page/key mapping (not a key electrical test).
     for name, entries in (
         ("UI_MENU_PREHEAT", ("&ui_menu_preheat_a_bed", "&ui_menu_preheat_a_hotend",

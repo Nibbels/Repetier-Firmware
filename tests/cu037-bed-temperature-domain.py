@@ -41,7 +41,7 @@ target = section(control, "BedTemperatureLimit TemperatureController::bedLimit_"
 # Execute the actual admission body, stopping immediately before experiment
 # setup. Only transform the return type and early returns for observation.
 tune = section(control, "__attribute__((noinline)) void TemperatureController::autotunePIDPrepared(", "    // No other heater may perturb the experiment.")
-tune = "bool TemperatureController::probeTune(float temp,uint8_t controllerId) {" + tune[tune.index("{")+1:]
+tune = "bool TemperatureController::probeTune(float temp) {" + tune[tune.index("{")+1:]
 tune = re.sub(r"\breturn\s*;", "return false;", tune) + "\n    return true;\n}\n"
 bed = section(source("Extruder.cpp"), "void Extruder::setHeatedBedTemperature(", "} // setHeatedBedTemperature") + "}\n"
 panel = section(source("UiSettings.cpp"), "    case UI_ACTION_HEATED_BED_TEMP:", "#if NUM_EXTRUDER > 1\n    case UI_ACTION_EXTRUDER_OFFSET_X:")
@@ -96,7 +96,7 @@ public:
     bool setBedEmergencyCutoff(uint8_t);
     void clearTargetTemperature();
     void setTargetTemperature(float);
-    bool probeTune(float,uint8_t);
+    bool probeTune(float);
 """
 suffix = r"""
 };
@@ -180,7 +180,7 @@ int main(){
                 resetFixture(raw);
                 Printer::inhibit=flags==1; b.defect=flags==2; b.decoupled=flags==3; b.pidMax=flags==4?0:255;
                 const bool expectedPid=expectedTune(request,maxTarget,180,flags);
-                assert(b.probeTune(request,NUM_EXTRUDER)==expectedPid);
+                assert(b.probeTune(request)==expectedPid);
                 assert(expectedPid==expectedTune(request,maxTarget,150,flags));
                 if(expectedPid!=expectedTune(request,maxTarget,80,flags))++lowerTuneDiff;
                 ++tuneCases;
