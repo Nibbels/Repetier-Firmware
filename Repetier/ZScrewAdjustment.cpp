@@ -38,12 +38,16 @@ constexpr int64_t fixedUnit = INT64_C(1) << 30;
 constexpr int64_t numeratorPerUm = 20 * fixedUnit;
 struct FixedBounds { int64_t lo, hi; };
 
-FixedBounds fixedTemperature(float celsius) {
-    const float scaled = celsius * float(fixedUnit);
-    const int64_t truncated = int64_t(scaled);
-    // Fractional scaled binary32 values are <2^24 in magnitude, so the
-    // integer round trip is exact (large scaled values are integers).
-    const float back = float(truncated);
+FixedBounds fixedBounds(float value) {
+    // The admitted values fit in int32_t before scaling. Subtracting
+    // their exactly representable integral part gives the exact binary32
+    // fraction (zero integral part or Sterbenz's lemma). Scale only that
+    // fraction, keeping both float-to-integer conversions within int32_t.
+    const int32_t whole = int32_t(value);
+    const float scaled = (value - float(whole)) * float(fixedUnit);
+    const int32_t fraction = int32_t(scaled);
+    const int64_t truncated = int64_t(whole) * fixedUnit + fraction;
+    const float back = float(fraction);
     return {truncated - (back > scaled), truncated + (back < scaled)};
 }
 
@@ -52,9 +56,16 @@ int64_t positivePart(int64_t value) {
 }
 
 int32_t wholeMicrometres(int64_t numerator, bool up) {
-    const int64_t remainder = numerator % numeratorPerUm;
-    return int32_t(numerator / numeratorPerUm
-        + (up && remainder > 0) - (!up && remainder < 0));
+    // 20 * 2^30 = 5 * 2^32. Divide the high word of the magnitude
+    // by five; the low word contributes only to the nonzero remainder.
+    // This avoids general 64-bit division/modulo in the linked image.
+    const bool negative = numerator < 0;
+    const uint64_t magnitude = negative ? uint64_t(-numerator) : uint64_t(numerator);
+    const uint32_t high = uint32_t(magnitude >> 32);
+    const uint32_t quotient = high / 5U;
+    const bool fraction = high != quotient * 5U || uint32_t(magnitude) != 0;
+    const int32_t rounded = int32_t(quotient + (fraction && (up != negative)));
+    return negative ? -rounded : rounded;
 }
 } // namespace
 
@@ -104,8 +115,8 @@ void capture(long topSteps, long reliefSteps, uint16_t probeTravelSteps) {
     // twentieths of Q30 um before a single directed integer conversion.
     constexpr int64_t soak = 150 * numeratorPerUm;
     constexpr int64_t clearance = 50 * numeratorPerUm;
-    const auto hotendFixed = fixedTemperature(hotendC);
-    const auto bedFixed = fixedTemperature(bedC);
+    const auto hotendFixed = fixedBounds(hotendC);
+    const auto bedFixed = fixedBounds(bedC);
     const int64_t expansion = 19 * positivePart(hotend.heaterCutoffC * fixedUnit - hotendFixed.lo)
         + 30 * positivePart(referenceBedC - bedFixed.lo) + soak;
     const int64_t contraction = 19 * positivePart(hotendFixed.hi - roomC)
@@ -128,7 +139,7 @@ void capture(long topSteps, long reliefSteps, uint16_t probeTravelSteps) {
     // empty discrete window into a one-point estimate. The guarded
     // |geometry| <= 98303 steps and scale <= 1000 um/step give a total
     // numerator magnitude < 2^61, including the thermal terms.
-    const int64_t scaledStep = int64_t(umPerStep * float(fixedUnit));
+    const int64_t scaledStep = fixedBounds(umPerStep).lo;
     const int64_t lower = int64_t(topSteps) * scaledStep * 20 + expansion + clearance;
     const int64_t upper = (int64_t(topSteps) - reliefSteps + reach) * scaledStep * 20 - contraction;
     estimate.micrometres = wholeMicrometres(lower, true);

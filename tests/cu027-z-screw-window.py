@@ -54,10 +54,11 @@ def main():
             ("probeLimit - 1U", "probeLimit"),
             ("int64_t(topSteps) * scaledStep * 20", "int64_t(topSteps + 1) * scaledStep * 20"),
             ("wholeMicrometres(lower, true)", "int32_t(ceilf(float(lower) / float(numeratorPerUm)))"),
+            ("high != quotient * 5U || uint32_t(magnitude) != 0", "high != quotient * 5U"),
         ):
             assert screw.count(anchor) == 1
             run(screw.replace(anchor, bad), 1, 1024, mutation=True)
-        print("CU-027: all three negative geometry controls rejected")
+        print("CU-027: all four negative geometry controls rejected")
 
 
 PRELUDE = r'''
@@ -157,6 +158,45 @@ void publish() {
 }
 
 int main() {
+    // Actual narrow helper vs independent host-only wide division.
+    // The low word is significant even if the high word is a multiple of 5.
+    const int64_t D = INT64_C(5) * (INT64_C(1) << 32);
+    unsigned roundedCases = 0;
+    auto checkRound = [&](int64_t n) {
+        for (bool up : {false,true}) {
+            const auto expected = n / D + (up && n % D > 0) - (!up && n % D < 0);
+            assert(ZScrewAdjustment::wholeMicrometres(n, up) == expected);
+            ++roundedCases;
+        }
+    };
+    for (uint32_t q : {0u,1u,2u,65535u,0x123456u,100000000u,107374181u})
+        for (uint32_t highRemainder=0;highRemainder<5;++highRemainder)
+            for (uint32_t lo : {0u,1u,0x7fffffffu,0x80000000u,UINT32_MAX}) {
+                const int64_t n = int64_t((uint64_t(q*5u+highRemainder)<<32) | lo);
+                checkRound(n); checkRound(-n);
+            }
+    checkRound((INT64_C(1)<<61)-1);
+    checkRound(-((INT64_C(1)<<61)-1));
+    // One representative mantissa at every edge and a deterministic
+    // random mantissa per exponent/sign, including subnormal inputs.
+    unsigned conversionCases = 0;
+    uint32_t mantissaRng=12345678;
+    for (uint32_t exponent=0;exponent<=143;++exponent)
+        for (unsigned sign=0;sign<2;++sign) {
+            mantissaRng=mantissaRng*1664525u+1013904223u;
+            for (uint32_t mantissa : {0u,1u,0x3fffffu,0x400000u,0x7ffffeu,0x7fffffu,mantissaRng&0x7fffffu}) {
+                const uint32_t bits=(uint32_t(sign)<<31)|(exponent<<23)|mantissa;
+                const float v=MotionNumericDomain::floatFromBits(bits);
+                if (v < -65536.f || v > 65536.f) continue;
+                const auto bound=ZScrewAdjustment::fixedBounds(v);
+                const double exact=std::ldexp(double(v),30);
+                assert(bound.lo==int64_t(std::floor(exact)) && bound.hi==int64_t(std::ceil(exact)));
+                ++conversionCases;
+            }
+        }
+    std::printf("CU-027: %u quotient/remainder and %u binary32-to-Q30 cases PASS\n",
+                roundedCases,conversionCases);
+
     unsigned cases = 0, feasible = 0, impossible = 0;
     assert(current().status == Status::Unmeasured);
     const int tops[] = {-2000,-750,-251,-250,-249,-201,-200,-199,-161,-160,-159,-1,0,1,100,500,2000};
