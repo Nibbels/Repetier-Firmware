@@ -128,7 +128,8 @@ def replay_stage_adc(root, temp, traces):
                 "stage-4-0-0.txt", "stage-4-1-0.txt", "stage-4-1-1.txt"}
     expected_rates = {"rate-2.txt", "rate-3.txt", "rate-4.txt"}
     actual = {p.name for p in traces.iterdir()}
-    expected_model = {"model-0.txt", "model-1.txt"}
+    expected_model = {"model-0.txt", "model-1.txt",
+                      "model-irregular-0.txt", "model-irregular-1.txt"}
     if actual != expected | expected_rates | expected_model:
         raise ValueError(f"trace mismatch: {actual} vs {expected | expected_rates | expected_model}")
     for path in sorted(traces.glob("stage-*.txt")):

@@ -163,6 +163,30 @@ def report(rows):
                   f'windowMs={ms} stage={stage} rejected={lost[ms,stage]} {stats(values)} PASS')
 
 
+def gate_loss(rows, missing):
+    # Compare sampled held validity to independent completed-slot
+    # context across the *whole* trace, including rejected intervals.
+    # This is not a new gate; quantify what a sampled-only gate misses.
+    assert len(missing)==len(rows)+1
+    false_ticks=missed_ticks=longest=run=0
+    previous_end=None
+    for i,w in enumerate(rows):
+        if previous_end!=w.start:
+            run=0
+        valid=missing[i+1]==missing[i]
+        if valid and not w.stage:
+            false_ticks+=w.duration
+            run+=w.duration
+            longest=max(longest,run)
+        else:
+            run=0
+        if w.stage and not valid:
+            missed_ticks+=w.duration
+        previous_end=w.end
+    assert longest<=false_ticks
+    return false_ticks,missed_ticks,longest
+
+
 def report_model(rows):
     # Existing rate arithmetic and sample-hold diagnostic, plus coverage
     # of mean rate inside the illustrative previously learned interval.
@@ -186,8 +210,10 @@ def report_model(rows):
         phases = [0] if not cadence else [i*cadence//16 for i in range(16)]
         pool = {target: [] for target in targets}
         counts = {target: [0]*5 for target in targets}
+        gates=[]
         for phase in phases:
             sums,missing = prefix(rows,cadence,phase)
+            gates.append(gate_loss(rows,missing))
             for target,wins in targets.items():
                 for a,b,stage,true in wins:
                     assert stage==1
@@ -204,6 +230,13 @@ def report_model(rows):
                     c[3]+=predicted_support and not actual_support
                     c[4]+=actual_support and not predicted_support
                     pool[target].append(abs(estimate-true)/true*100)
+        # A maximum over phase trials, not a continuous bound for an AVR.
+        assert all(f<=total-actual and m<=actual for f,m,_ in gates)
+        print(f'Task0043 held gate: sampleMs={ms} phases={len(phases)} '
+              f'falsePhases={sum(f>0 for f,_,_ in gates)} '
+              f'maxFalseTicks={max(f for f,_,_ in gates)} '
+              f'maxMissedTicks={max(m for _,m,_ in gates)} '
+              f'maxFalseRunTicks={max(run for _,_,run in gates)} PASS')
         for target,values in pool.items():
             n=len(targets[target])*len(phases)
             supported,rejected,predicted,fp,fn=counts[target]
@@ -253,6 +286,12 @@ def self_test():
     assert all(not a<=800<b for a,b,_,_ in wins)
     raw = prefix(rows)
     assert raw[1][801]-raw[1][800]==1
+    # Directed independent gate control: two contiguous invalid slots
+    # between observations are falsely credited by a held positive sample.
+    gate=[Interval(i*100,100,s,s,1,1,100,s,0)
+          for i,s in enumerate((1,0,0,1,0))]
+    assert gate_loss(gate,prefix(gate)[1])==(0,0,0)
+    assert gate_loss(gate,prefix(gate,400,0)[1])==(200,0,200)
     print('Task0043 rate snapshot controls: dense exact; sparse periodic alias 80%; gap/missing invalid PASS')
 
 

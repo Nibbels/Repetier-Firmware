@@ -93,7 +93,14 @@ void task0043RunMixedModel() {
     const char* dir=std::getenv("TASK0043_STAGE_TRACE_DIR");
     if(!dir||task0043StageMode!=4||primeSkip||pauseQueueMode||task0043EntryDebt)return;
     constexpr int64_t units=8388608;
-    for(unsigned mode=0;mode<2;++mode) {
+    // Retain the original two complete paths first, including their
+    // raw traces. Add a deliberately noncommensurate speed schedule
+    // with identical commanded geometry and net/signed E totals.
+    constexpr int feeds[20]={570,660,540,690,615,555,645,585,705,600,
+                             525,675,630,570,690,555,600,645,585,660};
+    for(unsigned scenario=0;scenario<4;++scenario) {
+        const unsigned mode=scenario%2;
+        const bool irregular=scenario>=2;
         assert(modelContext()&&!PrintLine::queue.count()&&!Printer::extrusionOutput.pendingSteps());
         expectPosition(12800,9600,0,160);
         const float carry=Printer::extrusionPlanner.stepRemainder();
@@ -113,7 +120,7 @@ void task0043RunMixedModel() {
         const auto rises=xyPulseRise[X_AXIS];
         const int delivered=extruder[1].deliveredSteps;
         char path[1024];
-        const int n=std::snprintf(path,sizeof(path),"%s/model-%u.txt",dir,mode);
+        const int n=std::snprintf(path,sizeof(path),"%s/model-%s%u.txt",dir,irregular?"irregular-":"",mode);
         assert(n>0&&unsigned(n)<sizeof(path)&&!task0043ModelTrace);
         task0043ModelTrace=std::fopen(path,"w");assert(task0043ModelTrace);
         int x=320,e=8,nominal=0;unsigned xSteps=0;
@@ -128,7 +135,8 @@ void task0043RunMixedModel() {
         // (nominal 1 and 2mm/s E at 10mm/s XY). Deliberate excursions
         // above the previous two-knot reference's supported upper rate.
         queue(400,8,1200,true,true);
-        for(unsigned i=0;i<20;++i)queue(x-5,i%2?2:1,600,true,true);
+        for(unsigned i=0;i<20;++i)
+            queue(x-5,i%2?2:1,irregular?feeds[i]:600,true,true);
         // No adaptive deposition credit for travel or pure E moves.
         queue(320,0,2400,true,false);
         queue(x,-2,120,false,true);queue(x,2,120,false,true);
@@ -163,8 +171,8 @@ void task0043RunMixedModel() {
         assert(!Printer::extrusionOutput.leadSteps_&&!Printer::extrusionOutput.pendingSteps());
         assert(xyPulseRise[X_AXIS]-rises==xSteps);
         expectPosition(12800,9600,0,160);
-        std::printf("Task0043 mixed model: ratioQ23=%ld nominal=%d extra=%ld signed=%ld Xsteps=%u reverseBase=%lu PASS\n",
-            static_cast<long>(ratio),nominal,static_cast<long>(extra),static_cast<long>(expected),xSteps,
+        std::printf("Task0043 %s model: ratioQ23=%ld nominal=%d extra=%ld signed=%ld Xsteps=%u reverseBase=%lu PASS\n",
+            irregular?"irregular":"mixed",static_cast<long>(ratio),nominal,static_cast<long>(extra),static_cast<long>(expected),xSteps,
             static_cast<unsigned long>(task0043BaseReverse-rev));
         {
             InterruptProtectedBlock lock;
