@@ -66,7 +66,8 @@ def extracted():
     runtime += section("EepromZoneRuntime.cpp", "void EEPROM::meshTransferFault()", "bool EEPROM::serviceMeshIO()")
     host = section("GCodeSystem.cpp", "void restoreConfigurationDefaults()", "} // namespace GCodeCommands")
     boot = section("RF.cpp", "static void setupForPrinting()", "bool isAnyScanRunning()")
-    # Extract the real pre-dispatch admission, including CU051 completion.\n    panel = section("UiSettings.cpp", "void UIDisplay::finishAction(int action)", "    case UI_ACTION_RF_RESET_ACK:")
+    # Extract the real pre-dispatch admission, including CU051 completion.
+    panel = section("UiSettings.cpp", "void UIDisplay::finishAction(int action)", "    case UI_ACTION_RF_RESET_ACK:")
     panel += section("UiSettings.cpp", "    case UI_ACTION_RESTORE_DEFAULTS:", "    case UI_ACTION_BED_CUTOFF:")
     panel += "default: assert(false); } }\n"
     panel += "void UIDisplay::mainSwitchCase(int action) { switch(action) {\n"
