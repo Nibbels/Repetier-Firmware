@@ -139,3 +139,53 @@ FastIO #160/#185 merged, prior initial disjoint PR check recorded. Main advanced
 **Separate 0032 preflight finding (not CU-013 production responsibility):** both prior detached 4c4570a1 and latest 10d0706a Commands.cpp contain 3 literal DiagnosticHistory::service() calls; their unchanged tests/task0034-event-log-integrated.py still asserts exact count 2. Thus that assertion will fail on that detached tree before its replay; inspect/adjust the independent fixture for each intended outer-loop service path in CU-051, do not blindly weaken count. This is source-level deterministic assertion witness, no CI launched. No foreign file changed.
 
 Required release: new header, three HAL functions, one sensor predicate, two signed RAW expressions, direct includes, four fixture adapters and exact HAL/header pin hunk in slow-e-overflow.py. No ISR/lease-state, timer, EEPROM, PID, UI, unrelated source or tool changes. Release and synchronize exact current inputs before production. Run existing standard qualification once after coherent candidate; actual full integrated setHeaterDuty test, full thermal/communication replay and four-board linked comparison remain. No guessed cycle equivalence or final release/flash claim.
+
+## Follow-up: complete tool inventory and PWM event anchor (2026-12-08)
+
+**Acceptance question:** can the prepared typed ADC change pass all source identity / event-premise guards without weakening them or losing historical artifact reproducibility? The production release remains blocked; this is a read-only source-level preflight.
+
+### Inventory closure and Main drift
+
+- At exact pre-Mesh Main `4fbfce4d0c10df300ddf4a6ba1248a07390e8fb8`, all 256 tracked non-Markdown/non-JSON files under tools/ were fetched in consecutive sorted-tree ranges [0,19), [19,38), ..., [247,256). Each returned Git blob matched its exact tree identity; no missing fetch. Scanned ADC register and publication names, 4092/32736, HAL.cpp/Commands.cpp/TemperatureSensors.cpp references and their exact current blob prefixes. Documentation/JSON outputs are not executable source inputs for the investigated anchors.
+- Main moved to `63ca0e6d2be1d40fec968f0d4e604f328125a330` (Mesh #176 integrated, exact production push d2a217df; push qualification remains 0032's responsibility). Read the complete compare and every nonremoved production/test/tool delta: 83 paths, all fetched with matching current tree blob IDs in ranges [0,18), [18,36), [36,54), [54,72), [72,83). Relevant hits limited to existing linked `peripheral_fixture.py` ADC state/32-sample independent checks and recovery-link comments. Retain all these independent 32, 512, 2048 expectations; do not derive them from candidate. Current tree counts: 196 Repetier files, 209 tests files, 266 non-Markdown/non-JSON tool files. Together with preceding full production/test scans and changed-path checks, the source-token inventory is complete for those scopes. Three actual workflow files inspected; unchanged. No additional direct rail predicate or source extraction adapter found. Historical research inputs outside these scopes remain pinned, not rewritten.
+- Exact production core blobs remain HAL.cpp 567920473290235fcf4aea2cbc92f12cb91b47a8; TemperatureSensors.cpp 02b41a5bf08b6255cc3f178df784104aefe3c8aa; Commands.cpp 4749f5be77c158ac3dd710752c5bba03995d75c4. `slow-e-overflow.py` unchanged 129569a3725dda95ebc88bedfc4e189acae1e47c. Prepared candidate blob IDs above remain applicable to these unchanged base files.
+- Other matched active tools: `advance_service.py` and `joint-chain-window.py` pin narrow E and Timer1 spans; both exact scratch variants leave E bookkeeping through next conditional, Timer1 setTimer through PWM comment, ExtrusionOutput::serviceTimerCompare through next comment, and PWM vector through closing marker byte-identical. `pwm_sample_state.py` and `foreground-irq-masks.py` use synchronizeHeaterSamples before heaterAgeLive, outside the edited region; retain all sample-shape/linked proofs. `timer1_own_budget.py` records actual source hashes and checks independent anchors; `task0032-refill-arrival.py` full source pins do not include CU-013 files. `contextual-stack-diagnostic.py` whole-source fingerprint will change; do not simply add a new reviewed hash or reuse ownership/lifetime exclusions. Current A73 without --reviewed-owners reports unreviewed ownership conservatively and recomputes linked results. Preserve historical hashes; fresh exact image review only if needed. No pin changes merely because code appears equivalent.
+
+### Second mandatory CI source gate
+
+`tools/task0034/pwm_event_cost.py` blob 03fec8fa1d7715ade05c4bd90c9110df7729e192, event_costs() L135–142 contains nine literal HAL anchors including `if (count >= 32)`. It independently fixes candidate event spacing at (128,62,32,2), so dropping this anchor or deriving the oracle from the candidate would weaken the current event-rate premise. `irq-mask-cfg.py` L662–663 calls it for vector 22 with constant_pwm and no timer3_wrap; both active canonical paths execute it: global-a73-evidence.py L96 via inventory(z, board, True), and firmware-check.yml L77 --constant-pwm --timer1-own-budget --pwm-sample-state initial inventory. Consequently the original check would fail for either prepared typed HAL even before any linked comparison. This is separate from the already identified exact HAL/header pin in slow-e-overflow.py.
+
+**Minimal proposed tool hunk, review only, not applied.** Immediately after event_costs reads HAL, select the exact old or typed anchor. Preserve the independent fixed value and the historical source path. Replace only the seventh anchor (literal old condition) with adc_batch_anchor. All eight other anchors, linked markers/dominance/counter proofs, fixed spacing, unrestricted CFG/IRQ envelope and historical PWM-vector digests remain unchanged. Candidate header is independently pinned in slow-e-overflow.py. No blanket pin reset.
+
+```python
+    adc_batch_anchor = "if (count >= 32)"
+    if '#include "TemperatureAdcDomain.h"' in hal.splitlines():
+        domain = z.read(prefix+"build/sketch/TemperatureAdcDomain.h").decode()
+        assert "constexpr uint8_t SamplesPerBatch = 32;" in domain.splitlines(), (
+            prefix, "changed ADC batch contract")
+        adc_batch_anchor = "if (count >= TemperatureAdcDomain::SamplesPerBatch)"
+    # In the existing for anchor in (...) tuple, replace only
+    # "if (count >= 32)" with adc_batch_anchor.
+```
+
+Actual source-string preflight: fetched current HAL and current tool; extracted the nine real anchors directly from the Python tuple. Reconstructed both review-only HAL variants by unique text replacements of the exact current source; extracted proposed header from prior task record. Evaluated old check and proposed equivalent string-check logic in JavaScript (not Python linked-analysis execution). Nine cases:
+
+| Source case | Original guard | Proposed guard |
+|---|---|---|
+| Original HAL | accept | accept |
+| Typed, shared raw | reject | accept |
+| Typed, two scale calls | reject | accept |
+| Typed, 31 samples | reject | reject |
+| Typed, 33 samples | reject | reject |
+| Typed, missing header | reject | reject |
+| Typed, strict > instead of >= | reject | reject |
+| Typed, all count resets changed to 1 | reject | reject |
+| Historical HAL, threshold 31 | reject | reject |
+
+All expected results matched; source-level witness only. After release apply the tiny adapter with the real header and run the canonical Python linked analysis unchanged otherwise. A changed binary shape can still fail actual linked guards, which must be reviewed rather than relaxed. Four verified source spans exact equality is not cycle equality.
+
+### Updated narrow coordination
+
+Live open PRs #238/#237/#232/#230/#229/#227/#226/#224/#221/#220/#216/#189 actual file lists: only #224 and #227 share `tests/temperature-control-replay.py`; the actual #227 patch adds scenario include after L1407 and scenario list after L1826; neither touches CU-013 proposed header include near L43. Latest CU-051 detached `32a043210d2bebccf943fa36bd472ed443665eca`: Commands.cpp changes admission/outer loop/periodic service, not RAW expressions/include hunk; thermal fixture changes job admission mock/scenarios, not proposed header include. No open PR/detached overlap with HAL, TemperatureSensors, new header, either tool hunk, or other CU-013 tests. Current detached Commands.cpp blob 35487e442d5f5506d27cd997a3330adc7b399fd1: recompute its composed candidate blob if this is the chosen integration base, not the older detached identity above.
+
+**Release request amendment:** add only the exact `tools/task0034/pwm_event_cost.py::event_costs` guard hunk to the earlier scope. Preserve actual prior qualifications; no edit to foreign production or tool files before explicit 0032 release. The source-consumer and source-pin investigation is finished on this pinned tree. Further work needs approved actual candidate, full integrated regressions and four linked images. Recheck deltas immediately before implementation, not entire unchanged inventories. No separate firmware CI, PR, or production mutation performed.
