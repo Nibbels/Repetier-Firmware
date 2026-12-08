@@ -143,6 +143,8 @@ static void verify(unsigned f,bool registered,unsigned h,int j,float t,int n,boo
     assert(autotuneIndex==(f&1?0:255));
 }
 int main(){
+    static_assert(UI_ACTION_CHOOSE_PID_ROBUST == 1674, "existing menu action ID");
+    static_assert(UI_ACTION_CHOOSE_PID_DYNAMIC == 1675, "existing menu action ID");
     uint32_t profileCases=0, admissionCases=0, menuCases=0, styleCases=0;
     for(unsigned h=0;h<256;++h)
         for(int j=-32768;j<=32767;++j){assert(actualAllowed(h,j)==allowed(h,j));++profileCases;}
@@ -160,6 +162,18 @@ int main(){
         TemperatureController foreign{uint8_t(h)};
         for(unsigned f:{0u,1u,2u,127u}){
             reset(f);attempt(foreign,h,0,100,5,false);verify(f,false,h,0,100,5,false);++admissionCases;
+        }
+    }
+    // A real registered object must also be refused if its channel slot no
+    // longer identifies it. Do not silently drop the pointer-identity check
+    // when removing the redundant caller-supplied ID.
+    for(unsigned h=0;h<NUM_TEMPERATURE_LOOPS;++h){
+        TemperatureController* const saved=tempController[h];
+        for(unsigned f=0;f<128;++f){
+            reset(f);tempController[h]=nullptr;
+            attempt(*saved,h,expectedJ[h][0],100,5,false);
+            verify(f,false,h,expectedJ[h][0],100,5,false);
+            tempController[h]=saved;++admissionCases;
         }
     }
 #if !TYPED
@@ -210,6 +224,7 @@ def main():
         cpp.write_text('#include <initializer_list>\n' + source(args.fw))
         for tools in (1, 2):
             subprocess.run([os.environ.get('CXX', 'g++'), '-std=c++11', '-O2', '-Wall', '-Wextra', '-Werror',
+                            '-fsanitize=undefined', '-fno-sanitize-recover=all',
                             f'-DNUM_EXTRUDER={tools}', str(cpp), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
