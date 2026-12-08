@@ -78,22 +78,22 @@ class Printer {
     static constexpr int allSwitchedOffMask = 8;
     static constexpr int uiErrorMessageMask = 16;
 
-    // XY homing status (flag3); ZMotion owns the Z reference.
+    // XY homing status (xyReferenceFlags); ZMotion owns the Z reference.
     static constexpr int xHomedMask = 1;
     static constexpr int yHomedMask = 2;
 
-    static uint8_t flag0, flag1, flag3;
+    static uint8_t flag0, flag1, xyReferenceFlags;
     // Low two bits are the verified XY references. The next two record
     // which references a failed tool correction must recover by homing.
     static constexpr uint8_t toolHomingShift = 2;
     static void setXYHomed(uint8_t axisBit, bool homed) {
         if (homed) {
-            flag3 |= axisBit;
+            xyReferenceFlags |= axisBit;
 #if NUM_EXTRUDER > 1
-            flag3 &= ~(axisBit << toolHomingShift);
+            xyReferenceFlags &= ~(axisBit << toolHomingShift);
 #endif
         } else {
-            flag3 &= ~axisBit;
+            xyReferenceFlags &= ~axisBit;
         }
     }
     static float feedrate; // Last requested feedrate (mm/s, including multiplier).
@@ -173,14 +173,14 @@ public:
 
     static bool toolHomingRequired() {
 #if NUM_EXTRUDER > 1
-        return (flag3 >> toolHomingShift) != 0;
+        return (xyReferenceFlags >> toolHomingShift) != 0;
 #else
         return false;
 #endif
     }
 #if NUM_EXTRUDER > 1
     static void requireToolHoming(uint8_t axes) {
-        flag3 |= axes << toolHomingShift;
+        xyReferenceFlags |= axes << toolHomingShift;
         setHomed(axes & xHomedMask ? 0 : -1,
                  axes & yHomedMask ? 0 : -1, -1);
     }
@@ -351,10 +351,10 @@ public:
     {
         switch (b) {
         case X_AXIS: {
-            return (flag3 & xHomedMask);
+            return (xyReferenceFlags & xHomedMask);
         }
         case Y_AXIS: {
-            return (flag3 & yHomedMask);
+            return (xyReferenceFlags & yHomedMask);
         }
         case Z_AXIS: {
             return zMotion.isHomed();

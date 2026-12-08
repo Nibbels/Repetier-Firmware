@@ -49,7 +49,7 @@ uint32_t Printer::maxTravelAccelerationStepsPerSquareSecond_[4];
 
 uint8_t Printer::flag0 = 0;
 uint8_t Printer::flag1 = 0;
-uint8_t Printer::flag3 = 0;
+uint8_t Printer::xyReferenceFlags = 0;
 
 
 long Printer::maxSoftEndstopSteps_[2] = { 0 };
