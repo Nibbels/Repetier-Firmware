@@ -7,16 +7,21 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "BedTemperatureLimit.h"
 
 #define PSTR(x) x
 #define pgm_read_byte(p) (*(p))
 #define pgm_read_word(p) (*(p))
-#define UI_TEXT_CONFIGURATION "configuration"
-#define UI_TEXT_RESTORE_DEFAULTS "defaults"
-#define UI_TEXT_OK "ok"
+#define UI_TEXT_CONFIGURATION "Configuration"
+#if UI_COLS == 16
+#define UI_TEXT_RESTORE_DEFAULTS "RestoreDefault"
+#else
+#define UI_TEXT_RESTORE_DEFAULTS "Restore Defaults"
+#endif
+#define UI_TEXT_OK "Ok"
 #define UI_PRINTER_NAME "printer"
 constexpr uint8_t UI_ROWS=4, MAX_MENU_LEVELS=6;
-constexpr int UI_ACTION_RESTORE_DEFAULTS=1126, UI_ACTION_EEPROM_RECOVERY=1677;
+constexpr int UI_ACTION_OK=1001, UI_ACTION_RESTORE_DEFAULTS=1126, UI_ACTION_EEPROM_RECOVERY=1677;
 constexpr int ENABLE_KEY_1=1, ENABLE_KEY_4=4, ENABLE_KEY_E5=5, LCD_CLEAR=1;
 using PGM_P=const char*;
 using millis_t=uint32_t;
@@ -137,14 +142,13 @@ struct UIDisplay {
     void showMessage(const char*,const char*,const char*,const char*);
     void pushMenu(void*);void menuEsc();void exitmenu();void okAction();void acknowledgeRecoveryDialog();
     void beginBootEye();void serviceBootEye();void finishBootEye();
-    void finishAction(int);void executeMenuCommand(int);void executeCommandAction(int);
+    void finishAction(int);void executeMenuCommand(int);void executeCommandAction(int);void mainSwitchCase(int);
 #if PROPOSAL
     void dismissRecoveryDialog();
 #endif
     bool recoveryDialog() const {return menuLevel&&menu[menuLevel]==&ui_menu_message&&messageLine2==EEPROM::recoveryDialogTag();}
 } uid;
 namespace Printer {bool canStartPanelJog(){return false;}}
-namespace TemperatureControllerDummy {}
 // The real panel pushMenu includes a branch not entered by this replay.
 struct InterruptProtectedBlock {InterruptProtectedBlock(){} ~InterruptProtectedBlock(){}};
 #define UI_STATUS(x) uid.setStatusP(PSTR(x));
@@ -233,7 +237,7 @@ static void appendWarning(std::vector<std::string>& v,uint32_t mask){
 static void factory(unsigned level){
     assert(level>0&&level<MAX_MENU_LEVELS);
     uid.menuLevel=level;uid.menu[level]=&factoryPage;uid.confirmation_=1;
-    uid.okAction();
+    uid.mainSwitchCase(UI_ACTION_OK);
 }
 static void expectWarningState(uint32_t mask){
     assert(lastOk&&loaded&&!settingsFaultLatched);
@@ -268,8 +272,11 @@ int main(){
             uid.menuEsc();uid.executeMenuCommand(UI_ACTION_EEPROM_RECOVERY);
             if(!PROPOSAL)appendWarning(expected,mask);
             assert(host==expected&&uid.recoveryDialog()&&uid.confirmationRows_==UI_ROWS);
-            // Model the display having actually completed all four rows.
-            uid.confirmationRows_=0;uid.okAction();
+            // The real OK dispatch must reject a key until all rows have
+            // completed. Model renderer progress only after this check.
+            uid.mainSwitchCase(UI_ACTION_OK);
+            assert(acks==0&&reads==0&&host==expected&&uid.recoveryDialog());
+            uid.confirmationRows_=0;uid.mainSwitchCase(UI_ACTION_OK);
             const auto bed=mask&blockBit(BedSafety);appendWarning(expected,bed);
             assert(host==expected&&acks==1&&reads==1&&!uid.recoveryDialog());
             assert(!EEPROM::recoveryPending()&&EEPROM::settingsReady());
@@ -310,11 +317,11 @@ int main(){
         reset(0,true);forceCleanReset=true;
         if(panel)factory(1);else restoreConfigurationDefaults();
         assert(EEPROM::settingsReady()&&lastOk&&host.empty());
-        assert(!std::strcmp(uid.statusMsg,"defaults"));++n;
+        assert(!std::strcmp(uid.statusMsg,UI_TEXT_RESTORE_DEFAULTS));++n;
     }
     // A negative local confirmation never drains or touches settings.
     reset(0,true);uid.menuLevel=1;uid.menu[1]=&factoryPage;uid.confirmation_=0;
-    uid.okAction();
+    uid.mainSwitchCase(UI_ACTION_OK);
     assert(!restores&&!loads&&outputsAdmitted&&host.empty()&&!uid.recoveryDialog());++n;
     // Wait refusal vs load admission: no restore, no revoke, no success.
     for(bool panel:{false,true}){
@@ -346,7 +353,7 @@ int main(){
             if(panel)factory(1);else restoreConfigurationDefaults();
             assert(!EEPROM::settingsReady()&&!lastOk&&!outputsAdmitted&&!loaded);
             assert(!uid.recoveryDialog()&&heatedBedController.cutoff==0);
-            assert(std::strcmp(uid.statusMsg,"defaults")!=0);
+            assert(std::strcmp(uid.statusMsg,UI_TEXT_RESTORE_DEFAULTS)!=0);
             for(const auto& s:host)assert(s!=ordinaryText&&s!=bedText);
             ++n;
         }
@@ -370,13 +377,34 @@ int main(){
         assert(host==e);
         assert(uid.recoveryDialog()==(!PROPOSAL&&bool(mask&~blockBit(BedSafety))));
         if(PROPOSAL)assert(!std::strcmp(uid.statusMsg,"EEPROM fault"));
+        // Public direct-menu ingress is already blocked after a latched fault.
+        const auto oldHost=host;const auto oldStatus=std::string(uid.statusMsg);
+        uid.executeMenuCommand(UI_ACTION_EEPROM_RECOVERY);
+        assert(host==oldHost&&uid.statusMsg==oldStatus);
         ++n;
+    }
+    // A terminal service event DURING external mesh boot must not reissue
+    // ordinary recovery diagnostics. The emergency renderer is independently
+    // tested; this replay checks only its precedence at the recovery owner.
+    for(auto mask:{blockBit(BedSafety),blockBit(Geometry)|blockBit(BedSafety)}){
+        reset(mask);EEPROM::init();injection=MeshBoot;faultThermal=true;initRF();
+        assert(terminal&&Printer::blockAll&&!EEPROM::settingsReady());
+        e=warning(mask);if(!PROPOSAL)appendWarning(e,mask);
+        assert(host==e);++n;
     }
     // Durable ordinary acknowledgement is not reauthorization after service
     // fault. Neither acknowledgement nor UI redisplay may clear BedSafety.
+    // Bed commissioning failure is a distinct event, not generic ACK.
+    for(bool thermal:{false,true})for(Point p:{Commission,Read}){
+        reset(blockBit(BedSafety));EEPROM::init();
+        injection=p;faultThermal=thermal;
+        assert(!EEPROM::commissionBedCutoff(100));
+        assert(!EEPROM::settingsReady()&&heatedBedController.cutoff==0);
+        assert(!uid.recoveryDialog());++n;
+    }
     for(bool thermal:{false,true})for(Point p:{Ack,Read}){
         reset(AllAlerts);EEPROM::init();injection=p;faultThermal=thermal;
-        uid.confirmationRows_=0;uid.okAction();
+        uid.confirmationRows_=0;uid.mainSwitchCase(UI_ACTION_OK);
         assert(!EEPROM::settingsReady()&&!outputsAdmitted);
         assert(durableAlerts&blockBit(BedSafety));assert(heatedBedController.cutoff==0);
         assert(uid.recoveryDialog()==(thermal||!PROPOSAL));

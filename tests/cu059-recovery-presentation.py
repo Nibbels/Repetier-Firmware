@@ -8,6 +8,7 @@ and real EEPROM storage tests remain independent, unchanged integration gates.
 """
 import argparse
 import os
+import re
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -26,6 +27,38 @@ def change(s, before, after):
         raise AssertionError("proposal anchor changed: " + before)
     return s.replace(before, after, 1)
 
+SYMBOLS = (
+    "loadFull", "lastOk", "lastOperationSucceeded", "reportRecovery",
+    "showRecovery", "recoveryPending", "recoveryDialogTag",
+    "acknowledgeRecovery", "restoreEEPROMSettingsFromConfiguration",
+    "storePidCalibration", "settingsFaultLatched", "settingsReady",
+    "commissionBedCutoff", "UI_ACTION_EEPROM_RECOVERY",
+    "UI_ACTION_RESTORE_DEFAULTS",
+)
+def inventory():
+    # Complete tracked source and fixture inventory, with immutable checkout
+    # identity. A literal/comment/fixture match is not automatically a caller.
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    print("CU059 inventory checkout", sha, flush=True)
+    paths = subprocess.check_output(
+        ["git", "ls-files", "-z", "--", "Repetier", "tests", "tools"], cwd=ROOT
+    ).decode().split("\0")
+    regex = re.compile(r"\b(?:" + "|".join(SYMBOLS) + r")\b")
+    suffixes = {".cpp", ".cc", ".c", ".h", ".hpp", ".ino", ".py", ".sh", ".cmake"}
+    counts = {}
+    for name in paths:
+        path = ROOT / name
+        if not name or path.suffix not in suffixes:
+            continue
+        hits = 0
+        for line_no, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if regex.search(line):
+                hits += 1
+                print(f"{name}:{line_no}: {line.strip()}")
+        if hits:
+            counts[name] = hits
+    print("CU059 inventory matching files", len(counts), "lines", sum(counts.values()), flush=True)
+
 def extracted():
     runtime = section("EepromZoneRuntime.cpp", "bool idle() {", "bool persist(const Patch*")
     runtime += section("EepromZoneRuntime.cpp", "bool invalidateMeshes()", "bool readBlockChecked(")
@@ -35,6 +68,9 @@ def extracted():
     boot = section("RF.cpp", "static void setupForPrinting()", "bool isAnyScanRunning()")
     panel = "void UIDisplay::finishAction(int action) { switch(action) {\n"
     panel += section("UiSettings.cpp", "    case UI_ACTION_RESTORE_DEFAULTS:", "    case UI_ACTION_BED_CUTOFF:")
+    panel += "default: assert(false); } }\n"
+    panel += "void UIDisplay::mainSwitchCase(int action) { switch(action) {\n"
+    panel += section("UiActions.cpp", "    case UI_ACTION_OK:", "    case UI_ACTION_BACK:")
     panel += "default: assert(false); } }\n"
     panel += "void UIDisplay::executeCommandAction(int action) { switch(action) {\n"
     panel += section("UiActions.cpp", "    case UI_ACTION_EEPROM_RECOVERY:", "    case UI_ACTION_RF_HEAT_BED_UP:")
@@ -112,8 +148,13 @@ static void reportRecovery() {
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("baseline", "proposal", "both"), default="both")
-    parser.add_argument("--negative-controls", action="store_true")
+    parser.add_argument("--negative-controls", dest="negative_controls", action="store_true", default=True)
+    parser.add_argument("--no-negative-controls", dest="negative_controls", action="store_false")
+    parser.add_argument("--inventory-only", action="store_true")
     args = parser.parse_args()
+    inventory()
+    if args.inventory_only:
+        return
     base = extracted()
     jobs = []
     if args.mode in ("baseline", "both"):
@@ -126,6 +167,8 @@ def main():
             jobs.append(("duplicate-boot-diagnostic", (r,h,change(b,"EEPROM::showRecovery();","reportRecovery();"),p),True,True))
             jobs.append(("lost-factory-redisplay", (r,h,b,change(p,"            EEPROM::showRecovery();","            /* deliberately omitted */")),True,True))
             jobs.append(("stale-recovery-dialog", (change(r,"    uid.dismissRecoveryDialog();","    /* deliberately omitted */"),h,b,p),True,True))
+            jobs.append(("premature-confirmation", (r,h,b,change(p,"        if (confirmationRows_) break;","        /* deliberately omitted */")),True,True))
+            jobs.append(("bed-only-false-ok", (change(r,"} else if (pending & blockBit(BedSafety)) {","} else if (!explicitCheck && (pending & blockBit(BedSafety))) {"),h,b,p),True,True))
     with TemporaryDirectory(prefix="cu059-") as tmp:
         tmp = Path(tmp)
         for label, parts, is_candidate, should_fail in jobs:
@@ -135,7 +178,7 @@ def main():
                 subprocess.run([os.environ.get("CXX","c++"), "-std=c++11","-O1","-Wall","-Wextra","-Werror",
                                 "-fsanitize=undefined","-fno-sanitize-recover=all",
                                 "-DPROPOSAL="+str(int(is_candidate)), "-DNUM_EXTRUDER="+str(tools),
-                                "-DUI_COLS="+str(cols), "-I"+str(tmp), str(TEST), "-o", str(exe)],check=True)
+                                "-DUI_COLS="+str(cols), "-I"+str(tmp), "-I"+str(FW), str(TEST), "-o", str(exe)],check=True)
                 result = subprocess.run([str(exe)],cwd=tmp,timeout=10,capture_output=True,text=True)
                 if should_fail:
                     assert result.returncode != 0 and "Assertion" in result.stderr, (label,board,result)
