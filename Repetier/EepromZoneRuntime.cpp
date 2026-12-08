@@ -245,7 +245,12 @@ void EEPROM::init() {
     const bool reset=Gpio::Pin<ENABLE_KEY_1>::read()==0 && Gpio::Pin<ENABLE_KEY_4>::read()==0 && Gpio::Pin<ENABLE_KEY_E5>::read()==0;
     loadFull(reset,true);
 }
-void EEPROM::restoreEEPROMSettingsFromConfiguration(){loadFull(true,false);}
+void EEPROM::restoreEEPROMSettingsFromConfiguration() {
+    // A verified reset, not an ordinary settings Apply. Recheck admission
+    // after reportRecovery(), whose output may service a terminal transition.
+    if (loadFull(true,false) && lastOk && idle() && !Printer::pause.blocksCalibration())
+        Printer::pause.restoreDefaultParking();
+}
 void EEPROM::writeSettings() {
     // All report metadata is immutable and remains in near Flash.
     struct ReportField {uint16_t key;PGM_P label;uint8_t digits;};

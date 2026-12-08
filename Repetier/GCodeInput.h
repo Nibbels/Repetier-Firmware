@@ -32,11 +32,8 @@ public:
     static GCode* peekCurrentCommand();
     static void popCurrentCommand();
     static void keepAlive(FirmwareState state);
-    static bool executeOutputProgram();
-    static bool flashScriptActive();
 
 private:
-    static bool runOutputProgram();
     static bool parseAscii(GCode& command, char* line);
     static bool parseBinary(GCode& command, uint8_t* buffer, int8_t length);
     static void requestResend(bool replayable=false);

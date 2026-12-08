@@ -608,13 +608,8 @@ def replay_board(task):
             rows.extend(early)
             if any(row['controlReadTies'] for row in early):
                 rows.extend(replay_fault_case(mod,img,board_irq,rx_transport,mode,'late',powered=powered))
-    from mesh_short_reserve import replay_short_reserve
-    mesh_short=[]
-    for short_count in (4,6,7):
-        early=replay_short_reserve(mod,img,board_irq,rx_transport,short_count,'early')
-        mesh_short.extend(early)
-        if any(row['controlReadTies'] for row in early):
-            mesh_short.extend(replay_short_reserve(mod,img,board_irq,rx_transport,short_count,'late'))
+    from mesh_short_reserve import replay_short_reserve_matrix
+    mesh_short=replay_short_reserve_matrix(mod,img,board_irq,rx_transport)
     rows=[trial(mod,el,img,*args) for args in itertools.product(
         (False,True),(0,2500,16383),(False,True),(False,True),(False,True))]
     physical=[physical_trial(mod,el,img,*args) for args in itertools.product(

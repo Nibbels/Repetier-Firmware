@@ -52,7 +52,8 @@ def main():
     assert pid_menu.count('ui_menu_pid_choose_dynamic') == 1
     for obsolete in ('lesserintegral', 'classicpid', 'tyreus_lyben', 'someovershoot'):
         assert obsolete not in pid_menu.lower()
-    assert '(bed ? 2 : 0) + (action == UI_ACTION_CHOOSE_PID_ROBUST ? 1 : 0)' in settings
+    # The independent cu022-autotune-contract.py replay tests the actual menu
+    # confirmation-to-controller request, including all J mappings and action IDs.
     # Check the real parent menu links and Mod Menu page/key mapping (not a key electrical test).
     for name, entries in (
         ("UI_MENU_PREHEAT", ("&ui_menu_preheat_a_bed", "&ui_menu_preheat_a_hotend",
@@ -289,10 +290,6 @@ bool queued=false, direct=false;
 bool hasLines(){return queued;}
 bool directMoveActive(){return direct;}
 }
-namespace GCodeInput {
-bool script=false;
-bool flashScriptActive(){return script;}
-}
 namespace Printer {
 bool locked=false;
 bool toolHomingRequired(){return locked;}
@@ -301,8 +298,9 @@ void disableAllSteppersNow(){ ++disables; }
 void setEPositionMM(float value){assert(value==0); ++eOrigins;}
 PreheatProfiles preheatProfiles;
 struct {
-    bool idle=true, blocked=false, terminal=false;
-    bool isIdle()const{return idle && !blocked;}
+    bool idle=true, blocked=false, terminal=false, completion=false;
+    bool isIdle()const{return idle && !blocked && !completion && !terminal;}
+    bool externalChangesBlocked()const{return blocked || terminal || completion;}
     bool emergencyLocked()const{return terminal;}
     bool nonThermalEmergency()const{return false;}
     bool transportEmergency()const{return false;}
@@ -774,7 +772,7 @@ void offset() {
     // Prior work is refused immediately, even if the foreground panel owner is free.
     const auto toolSaved=HAL::eeprom;
     for (auto* busy : {&PrintLine::direct, &PrintLine::queued, &Printer::pause.blocked,
-                       &GCodeInput::script, &Printer::printJob.blocked, &scanActive}) {
+                       &Printer::printJob.completion, &Printer::printJob.blocked, &scanActive}) {
         *busy=true; turn(false,1); *busy=false;
     }
     Printer::printJob.idle=false; turn(false,1); Printer::printJob.idle=true;

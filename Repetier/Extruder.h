@@ -130,9 +130,16 @@ public:
     }
     bool adjustPidPowerLimit(int8_t increment);
     void invalidatePidCalibration();
-    static bool autotuneProfileAllowed(uint8_t controller, int method) {
+    enum class AutotuneStyle : uint8_t { Dynamic, Robust };
+    enum class AutotuneProfile : int {
+        Invalid = -1, HotendDynamic = 0, HotendRobust = 1,
+        BedDynamic = 2, BedRobust = 3
+    };
+    static bool autotuneProfileAllowed(uint8_t controller, AutotuneProfile profile) {
         return controller <= NUM_EXTRUDER
-            && (controller == NUM_EXTRUDER ? method == 2 || method == 3 : method == 0 || method == 1);
+            && (controller == NUM_EXTRUDER
+                ? profile == AutotuneProfile::BedDynamic || profile == AutotuneProfile::BedRobust
+                : profile == AutotuneProfile::HotendDynamic || profile == AutotuneProfile::HotendRobust);
     }
 
     void clearTargetTemperature();
@@ -156,11 +163,12 @@ public:
     }
     enum class WaitMode : uint8_t { GCode, PauseResume };
     void waitForTargetTemperature(WaitMode mode);
-    void autotunePID(float temp, uint8_t controllerId, int maxCycles, bool storeResult, int method);
+    void autotunePID(AutotuneStyle style);
+    void autotunePID(float temp, int maxCycles, bool storeResult, AutotuneProfile profile);
 private:
     bool cachedReadingFresh(uint32_t now, bool forDisplay) const;
     bool updateCurrentTemperature(HAL::HeaterSample* sample, ThermalEmergency::SensorObservation* observation);
-    void autotunePIDPrepared(float temp, uint8_t controllerId, int maxCycles, bool storeResult, int method);
+    void autotunePIDPrepared(float temp, int maxCycles, bool storeResult, AutotuneProfile profile);
 public:
     static bool autotuneActive();
 
