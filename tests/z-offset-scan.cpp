@@ -191,7 +191,7 @@ template<class... Args> void printErrorFLN(Args...) {}
 }
 
 void showAbortScanReason(const char*, ScanAbort reason) { abortedWith = reason; }
-void showMyPage(void*, void*, void*, void*) {}
+void showMyPage(const char*, const char*, const char*, const char*) {}
 constexpr char ui_text_mesh_save_failed[] = "Mesh save failed";
 void showError(const char*, const char* message) { assert(message == ui_text_mesh_save_failed); ++saveErrors; }
 static bool eMotorPowered = true, oldOutputsDrained = false;
@@ -366,8 +366,8 @@ bool WorkingBedMesh::saveProfileOffset(const BedMeshProfile::Offset& offset,int1
 const ScanSettings& Calibration::probeSettings() { return scanSettings; }
 void Calibration::refreshScanGeometry() {}
 bool Calibration::moveZ(int32_t steps, bool) { return ::moveZ(steps); }
-void Calibration::showAbortScanReason(const void* text, ScanAbort reason) {
-    ::showAbortScanReason(static_cast<const char*>(text), reason);
+void Calibration::showAbortScanReason(const char* text, ScanAbort reason) {
+    ::showAbortScanReason(text, reason);
 }
 
 bool isAnyScanRunning();

@@ -100,7 +100,7 @@ Session session(){return {};}
 bool invalidateMeshes(){++meshInvalidations;faultPoint();return true;}
 struct EEPROM{
     static bool settingsReady();static bool recoveryPending();static bool lastOperationSucceeded();
-    static const void* recoveryDialogTag();static void restoreEEPROMSettingsFromConfiguration();
+    static const char* recoveryDialogTag();static void restoreEEPROMSettingsFromConfiguration();
     static void reportRecovery(){assert(!terminal);++diagnostics;}
 };
 namespace Commands {

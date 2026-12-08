@@ -25,7 +25,7 @@ xyBits="\n".join(line for line in printerHeader.splitlines()
                                      "    static constexpr int yHomedMask = ")))
 assert len(xyBits.splitlines()) == 2
 xyState=printerHeader[printerHeader.index("    static constexpr uint8_t toolHomingShift"):printerHeader.index("    static float feedrate;")]
-permission=printerHeader[printerHeader.index("    static bool toolHomingRequired()"):printerHeader.index("    static INLINE void setMenuMode(")]
+permission=printerHeader[printerHeader.index("    static bool toolHomingRequired()"):printerHeader.index("    static INLINE uint8_t activeMenuModes()")]
 rf=(root/"Repetier/RF.cpp").read_text()
 admit=rf[rf.index("unsigned char isMovingAllowed("):rf.index("unsigned char isHomingAllowed(")]
 toolMove=extruder[extruder.index("__attribute__((noinline)) int32_t ToolOffsets::steps("):extruder.index("void ToolOffsets::adjustSecondary(")]

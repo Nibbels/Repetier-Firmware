@@ -17,17 +17,6 @@
 
 #pragma once
 
-//Symbolic character values for specific symbols.
-//May be overridden for different controllers, character sets, etc.
-#define cUP "\001"
-#define cDEG "\002"
-#define cSEL "\003"
-#define cUNSEL "\004"
-#define cTEMP "\005"
-#define cFOLD "\006"
-#define bFOLD 6
-#define cARROW "\176"
-
 #if MOTHERBOARD == DEVICE_TYPE_RF1000 // RF1000 LCD character ROM
 #define CHAR_RIGHT 0x7e
 #define CHAR_SELECTOR '>'
@@ -52,11 +41,8 @@
 #define UI_TEXT_OFF "Off"
 #define UI_TEXT_0 "0"
 #define UI_TEXT_1 "1"
-#define UI_TEXT_UNKNOWN "?"
 #define UI_TEXT_OK "Ok"
 #define UI_TEXT_FAIL "Fail"
-#define UI_TEXT_UPDATE "Update"
-#define UI_TEXT_UPDATE_MESH "Rescan bed mesh"
 #define UI_TEXT_O_SCAN_NEEDFIX "Z-Screw too low"
 #define UI_TEXT_UP "Up"
 #define UI_TEXT_DOWN "Down"
@@ -126,7 +112,6 @@
 #define UI_TEXT_HEATING_BED "Heating Bed"
 #define UI_TEXT_BED "Heated Bed"
 #define UI_TEXT_HEATING_UP "Heating up..."
-#define UI_TEXT_HEATING "Heating..."
 #define UI_TEXT_COOLING_DOWN "Cooling down..."
 #define UI_TEXT_OUTPUTTING_OBJECT "Outputting..."
 #define UI_TEXT_PAUSING "Pausing..."
@@ -153,12 +138,8 @@
 #define UI_TEXT_RESET_ACK "Restart now?"
 #define UI_TEXT_SCAN_ABORTED "Scan aborted"
 #define UI_TEXT_HEAT_BED_SCAN_DONE "Scan completed"
-#define UI_TEXT_Z_MODE "Z Scale: %zm"
-#define UI_TEXT_Z_MODE_MIN "Z Min"
 #define UI_TEXT_Z_COMPENSATION_ACTIVE "Cmp"
 #define UI_TEXT_SET_Z_MESH_HEAT_BED "Mesh Slot %HB"
-#define UI_TEXT_WHITE "White"
-#define UI_TEXT_COLOR "Auto"
 #define UI_TEXT_MANUAL "Manual"
 #define UI_TEXT_LCD_CIRCUIT "Circuit"
 #define UI_TEXT_WRONG_FIRMWARE "Wrong Firmware"
@@ -239,7 +220,6 @@
     #define UI_TEXT_WOBBLE_FIX_AMPX "Amplit.X: %wa[um]"
     #define UI_TEXT_WOBBLE_FIX_AMPY1 "Amp. Y-l: %wb[um]"
     #define UI_TEXT_WOBBLE_FIX_AMPY2 "Amp. Y-r: %wc[um]"
-    #define UI_TEXT_WOBBLE_FIX_AMPZ "Amplit.Z: %wd[um]"
     #define UI_TEXT_EMERGENCY_PAUSE_MIN "Min:%pl digits"
     #define UI_TEXT_EMERGENCY_PAUSE_MAX "Max:%ph digits"
     #define UI_TEXT_EMERGENCY_ZSTOP_MIN "Min:%pL digits"
@@ -253,7 +233,6 @@
     #define UI_TEXT_SENSE_OFFSET_MENU "SenseOffset"
     #define UI_TEXT_STRAIN_GAUGE "P: %s1 L: %Fs%%%"
     #define UI_TEXT_STRAIN_GAUGE_SPEED "P: %s1     V: %om%%%"
-    #define UI_TEXT_MIN_REACHED_UNHOMED "Min reached unhomed"
     #define UI_TEXT_230V_OUTPUT "230V Output: %ou"
     #define UI_TEXT_FET1_OUTPUT "X42 Mosfet1: %ol"
     #define UI_TEXT_FET2_OUTPUT "X44 Mosfet2: %on"
@@ -267,7 +246,6 @@
     #define UI_TEXT_SPEED_MULTIPLY "Speed Multiply:%om%%%"
     #define UI_TEXT_FLOW_MULTIPLY "Flow Multiply :%of%%%"
     #define UI_TEXT_RESTORE_DEFAULTS "Restore Defaults"
-    #define UI_TEXT_Z_MODE_GCODE "GCode"
     #define UI_TEXT_BED_TEMP   "Temp. Bed:%Eb\002C\005%eb"
     #define UI_TEXT_EXTR0_TEMP "Temp. E0 :%E0\002C\005%e0"
     #define UI_TEXT_EXTR1_TEMP "Temp. E1 :%E1\002C\005%e1"
@@ -287,7 +265,6 @@
     #define UI_TEXT_WOBBLE_FIX_AMPX "Ampli.X:%waum"
     #define UI_TEXT_WOBBLE_FIX_AMPY1 "Amp.Y-l:%wbum"
     #define UI_TEXT_WOBBLE_FIX_AMPY2 "Amp.Y-r:%wcum"
-    #define UI_TEXT_WOBBLE_FIX_AMPZ "Ampli.Z:%wdum"
     #define UI_TEXT_EMERGENCY_PAUSE_MIN "Min:%pl digi"
     #define UI_TEXT_EMERGENCY_PAUSE_MAX "Max:%ph digi"
     #define UI_TEXT_EMERGENCY_ZSTOP_MIN "Min:%pL digi"
@@ -301,7 +278,6 @@
     #define UI_TEXT_SENSE_OFFSET_MENU "SenseOffset"
     #define UI_TEXT_STRAIN_GAUGE "P:%s1 L:%Fs%%%"
     #define UI_TEXT_STRAIN_GAUGE_SPEED "P: %s1  V:%om%%%"
-    #define UI_TEXT_MIN_REACHED_UNHOMED "Min reached uho."
     #define UI_TEXT_ACTION_FANSPEED "FanSpeed:%Fs%%%"
     #define UI_TEXT_PAGE_EXTRUDER1 "E0:%e0/%E0\002C\176%o0"
     #define UI_TEXT_PAGE_EXTRUDER2 "E1:%e1/%E1\002C\176%o1"
@@ -312,7 +288,6 @@
     #define UI_TEXT_SPEED_MULTIPLY "Speed Mul.:%om%%%"
     #define UI_TEXT_FLOW_MULTIPLY "Flow Mul. :%of%%%"
     #define UI_TEXT_RESTORE_DEFAULTS "RestoreDefault"
-    #define UI_TEXT_Z_MODE_GCODE "GCode"
     #define UI_TEXT_BED_TEMP   "Temp. Bed:%Eb\002C"
     #define UI_TEXT_EXTR0_TEMP "Temp. E0 :%E0\002C"
     #define UI_TEXT_EXTR1_TEMP "Temp. E1 :%E1\002C"

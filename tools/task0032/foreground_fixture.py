@@ -25,10 +25,10 @@ def ui_layout(board):
     columns = 16 if board == 'RF1000' else 20
     header = (Path(__file__).resolve().parents[2] / 'Repetier/Ui.h').read_text()
     levels = int(re.search(r'^#define MAX_MENU_LEVELS (\d+)$', header, re.M)[1])
-    widths = {'bool': 1, 'char': 1, 'uint8_t': 1, 'int': 2, 'void*': 2, 'const void*': 2, 'millis_t': 4,
+    widths = {'bool': 1, 'char': 1, 'uint8_t': 1, 'int': 2, 'void*': 2, 'const void*': 2, 'const char*': 2, 'millis_t': 4,
               'int32_t': 4, 'PanelJogKeys': PANEL_JOG_KEY_LAYOUT[0]}
     sizes = {None: 1, '3': 3, 'MAX_MENU_LEVELS': levels, 'UI_COLS + 1': columns + 1}
-    declaration = re.compile(r'    (?:volatile )?(const void\*|void\*|\w+) (\w+)(?:\[([^\]]+)\])?(?: = \w+)?;')
+    declaration = re.compile(r'    (?:volatile )?(const void\*|const char\*|void\*|\w+) (\w+)(?:\[([^\]]+)\])?(?: = \w+)?;')
     body = header.split('class UIDisplay {', 1)[1].split('\n};', 1)[0]
     offset, fields = 0, {}
     for raw in body.splitlines():
@@ -46,7 +46,8 @@ def ui_layout(board):
         assert ctype in widths and count in sizes and name not in fields, line
         fields[name] = offset
         offset += widths[ctype] * sizes[count]
-    assert {'flags', 'lastSwitch', 'lastRefresh', 'normalCharacters_', 'menuPos', 'printCols', 'statusMsg'} <= fields.keys()
+    assert {'flags', 'lastSwitch', 'lastRefresh', 'normalCharacters_', 'menuPos', 'printCols', 'statusMsg',
+            'messageLine1', 'messageLine2', 'messageLine3', 'messageLine4'} <= fields.keys()
     return offset, fields
 
 

@@ -237,13 +237,11 @@ bool Commands::waitForMotion(MotionWait motion, PauseWait pause) {
 }
 
 void Commands::printCurrentPosition() {
-    // Wir zeigen dem Repetier-Host wo wir gerade stehen.
-    // Hier ist die reine GCode-Position interessant, sonst würde das Einrechnen des GCode-Origin auch keinen Sinn machen.
+    // Report executed nominal coordinates in the G-code work coordinate system.
     const auto xy = Printer::xyMotion.nominalSnapshot();
     float x = xy.x * Printer::mmPerStep(X_AXIS);
     float y = xy.y * Printer::mmPerStep(Y_AXIS);
-    // Z bleibt ein Sonderfall. Normalerweise auch hier GCode-Position
-    float z = Printer::currentZPositionMM();
+    float z = Printer::zMotion.nominalSteps() * Printer::mmPerStep(Z_AXIS);
 
     x += Printer::moveTarget.workOffsetMM(X_AXIS);
     y += Printer::moveTarget.workOffsetMM(Y_AXIS);

@@ -101,6 +101,14 @@ UNIT = 1 << 23
 # recompute linked costs for the actual template-generated code.
 # Retire the unused Q18 field with identical admitted integer domain;
 # recompute linked timing for the changed slot layout.
+# CU-015: Printer::setOrigin only removes redundant void* casts at its
+# existing error-dialog call; no geometry, rate, queue or E-store change.
+# Retain the Q18 source pins and recompute linked costs for the candidate.
+# CU-006 removes only the unused stored menu-pause byte in Printer.cpp.
+# Pause menu visibility is derived from the entered phase; no geometry,
+# queued publication, nominal E stores or arrival envelope change.
+# Retiring the display-only mode removes one static byte definition in Printer.cpp;
+# no queued geometry, publication, period or stop behavior changes in this delta.
 # Format-10 admission adds a rejection before prepareQueueMove and a profile
 # gate at CMP enable. Accepted queue manifests, vMax, Bresenham, E publication
 # and executor periods are unchanged. Recheck linked costs.
@@ -109,9 +117,10 @@ UNIT = 1 << 23
 # Original candidate source-pin evidence: #2197 artifact 16023838185;
 # reconstruct Git source by stripping Arduino's first #line. No predicate relaxed.
 # FastIO setup hunks and format-10 admission hunks combined exactly; fresh linked costs required.
+# Combined exact source pin: preserve both reviewed deltas; rerun linked costs.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '28a2e13aef04cbdbaf8ff2dfb2adcab11bcac6572dd4975a15820edf84c81eb5',
+    'Repetier/Printer.cpp': '2072399b2154656f886c09f344546e3f9122698c66f5267478a1a47797abeebe',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': 'fff508e667ef23a69ee94745258d36b865b893e4a4c0d4779eb0b30f079a0627',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',

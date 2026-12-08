@@ -51,11 +51,11 @@
 #include "WobbleCorrection.h"
 #include "CartesianPlanner.h"
 #include "XYMotion.h"
+#include "MotionNumericDomain.h"
 
 namespace EepromZones { bool machineSettingsReady(); }
 
 class Printer {
-    static uint8_t menuMode_;
     static float axisStepsPerMM_[4];
     static float axisMMPerSteps_[4];
     static float maxFeedrate_[4];
@@ -99,7 +99,6 @@ class Printer {
     static float feedrate; // Last requested feedrate (mm/s, including multiplier).
     static int feedrateMultiply;
     static float menuExtrusionFactor;
-    static char ZMode; // Display scale, independent of physical Z correction.
 
 public:
     static ExtrusionOutput extrusionOutput;
@@ -149,9 +148,6 @@ public:
         feedrateMultiply = factor;
     }
     static void setFlowMultiplier(float factor) { menuExtrusionFactor = factor; }
-    static char zDisplayMode() { return ZMode; }
-    static void restoreZDisplayMode(char mode) { ZMode = mode; }
-    static void toggleZDisplayMode() { ZMode = ZMode == 1 ? 2 : 1; }
 
     static ZOffset zOffset;
     static SenseOffsetControl senseOffsetControl;
@@ -199,15 +195,9 @@ public:
     }
     static void lockMovement() { movementUnlocked_ = false; }
 
-    static INLINE void setMenuMode(uint8_t mode, bool on) {
-        if (on)
-            menuMode_ |= mode;
-        else
-            menuMode_ &= ~mode;
-    } // setMenuMode
-
     static INLINE uint8_t activeMenuModes() {
-        return menuMode_ | (printJob.isBusy() ? MENU_MODE_PRINTING : 0);
+        return (pause.menuPauseActive() ? MENU_MODE_PAUSED : 0)
+             | (printJob.isBusy() ? MENU_MODE_PRINTING : 0);
     }
 
     static INLINE bool isMenuMode(uint8_t mode) {
@@ -379,8 +369,18 @@ public:
         bool requiresClearance = false;
         if (bedMeshHighestZSteps() > 0)
             requiresClearance = true;
-        if (isAxisHomed(Y_AXIS) && Printer::xyMotion.motorSteps(Y_AXIS) <= 5 * YAXIS_STEPS_PER_MM)
-            requiresClearance = false; // Bed moved away from the nozzle.
+        if (isAxisHomed(Y_AXIS) && EepromZones::machineSettingsReady()) {
+            const float scale = stepsPerMm(Y_AXIS);
+            if (MotionNumericDomain::axisResolution(scale, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY)
+                && MotionNumericDomain::cartesianGeometry(scale, axisLengthMm(Y_AXIS), 0)) {
+                // In the admitted XY domain the motor count near 5*scale is
+                // exact in binary32. 4*scale and the subtraction near that
+                // boundary are exact too; a rounded 5*scale could admit a step
+                // beyond 5 mm (e.g. scale=152.2f, motor=761).
+                if (float(Printer::xyMotion.motorSteps(Y_AXIS)) - 4.0f * scale <= scale)
+                    requiresClearance = false; // Bed moved away from the nozzle.
+            }
+        }
         if (heatBedScanRunning())
             requiresClearance = false; // Scan homes Z at its designated clearance position.
         if (requiresClearance)
@@ -516,17 +516,6 @@ public:
         if(!EepromZones::machineSettingsReady())return true;
         return flag0 & (tempSensorDefectMask | legacySimulationRejectedMask);
     }
-
-    static inline float currentZPositionMM() {
-        if (Printer::ZMode == Z_VALUE_MODE_Z_MIN) {
-            // show the Enstop distance
-            return zMotion.motorSteps() * Printer::mmPerStep(Z_AXIS);
-        }
-
-        // Z_VALUE_MODE_LAYER:
-        // show the G-Code Commanded Z
-        return zMotion.nominalSteps() * Printer::mmPerStep(Z_AXIS);
-    } // currentZPositionMM
 
 #if NUM_EXTRUDER > 1
     static INLINE float getMaxExtruderOffsetMM(uint8_t axis) {

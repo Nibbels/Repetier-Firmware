@@ -119,7 +119,7 @@ void HeatBedScan::startOrCancel() {
 
     if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive()) {
         Com::printFLN(Com::tPrintingIsInProcessError);
-        showError((void*)ui_text_heat_bed_scan, (void*)ui_text_operation_denied);
+        showError(ui_text_heat_bed_scan, ui_text_operation_denied);
         return;
     }
 
@@ -201,7 +201,7 @@ void HeatBedScan::abort() {
     phase_ = Phase::Aborting;
     const auto reason = Calibration::scanSession.takeAbort();
     DiagnosticHistory::recordScan(reason,DiagnosticHistory::ScanKind::HeatBed);
-    Calibration::showAbortScanReason((void*)ui_text_heat_bed_scan, reason);
+    Calibration::showAbortScanReason(ui_text_heat_bed_scan, reason);
 
     const bool retreated = Calibration::moveZ(int32_t(Printer::stepsPerMm(Z_AXIS) * 5));
     if (retreated && !ScanSession::retreatOnly(reason))
@@ -583,7 +583,7 @@ void HeatBedScan::saveMesh() {
         return;
     }
 
-    showInformation(PSTR(UI_TEXT_HEAT_BED_SCAN_DONE), (void*)ui_text_saving_success, PSTR(UI_TEXT_OK)); // Tell user the scan was a success
+    showInformation(PSTR(UI_TEXT_HEAT_BED_SCAN_DONE), ui_text_saving_success, PSTR(UI_TEXT_OK)); // Tell user the scan was a success
 
     finish();
 }

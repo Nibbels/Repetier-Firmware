@@ -437,22 +437,6 @@ void HAL::showStartReason() {
     MCUSR = 0;
 } // showStartReason
 
-// AVR linker symbol: first byte beyond static storage. The weak allocator
-// frontier is optional, so diagnostics alone do not pull malloc into the image.
-extern "C" {
-extern char __heap_start;
-extern char* __brkval __attribute__((weak));
-}
-
-int HAL::getFreeRam() {
-    InterruptProtectedBlock lock;
-    uintptr_t heapEnd = reinterpret_cast<uintptr_t>(&__heap_start);
-    if (&__brkval && __brkval)
-        heapEnd = reinterpret_cast<uintptr_t>(__brkval);
-    // Contiguous stack-to-heap gap, not total free blocks or an ISR watermark.
-    return static_cast<int>(SP) - static_cast<int>(heapEnd);
-} // getFreeRam
-
 void (*resetFunc)(void) = 0; // declare reset function @ address 0
 
 namespace {

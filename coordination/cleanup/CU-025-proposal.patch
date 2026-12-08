@@ -1,0 +1,85 @@
+diff --git a/Repetier/HAL.h b/Repetier/HAL.h
+--- a/Repetier/HAL.h
++++ b/Repetier/HAL.h
+@@ -372,10 +372,6 @@
+         return millis();
+     } // timeInMilliseconds
+ 
+-    static inline unsigned long timeInMicroseconds() {
+-        return micros();
+-    } // timeInMicroseconds
+-
+     static inline char readFlashByte(PGM_P ptr) {
+         return pgm_read_byte(ptr);
+ 
+@@ -400,11 +396,6 @@
+ 
+     } // serialWriteByte
+ 
+-    static inline void serialFlush() {
+-        UsbSerial::flush();
+-
+-    } // serialFlush
+-
+     static void setupTimer();
+     // Foreground terminal/stop discard only, with both motion owners retired
+     // and interrupts excluded. Leave the currently programmed TOP intact.
+@@ -442,7 +433,6 @@
+     static uint8_t partFanMaxDuty();
+     static void setPartFanDutyRange(uint8_t minimum, uint8_t maximum);
+     static void showStartReason();
+-    static int getFreeRam();
+     static void resetHardwareLocked() __attribute__((noreturn));
+ 
+     // Nibbels: Use watchdog to trigger external watchdog with constant time function according to command loop.
+diff --git a/Repetier/HAL.cpp b/Repetier/HAL.cpp
+--- a/Repetier/HAL.cpp
++++ b/Repetier/HAL.cpp
+@@ -437,22 +437,6 @@
+     MCUSR = 0;
+ } // showStartReason
+ 
+-// AVR linker symbol: first byte beyond static storage. The weak allocator
+-// frontier is optional, so diagnostics alone do not pull malloc into the image.
+-extern "C" {
+-extern char __heap_start;
+-extern char* __brkval __attribute__((weak));
+-}
+-
+-int HAL::getFreeRam() {
+-    InterruptProtectedBlock lock;
+-    uintptr_t heapEnd = reinterpret_cast<uintptr_t>(&__heap_start);
+-    if (&__brkval && __brkval)
+-        heapEnd = reinterpret_cast<uintptr_t>(__brkval);
+-    // Contiguous stack-to-heap gap, not total free blocks or an ISR watermark.
+-    return static_cast<int>(SP) - static_cast<int>(heapEnd);
+-} // getFreeRam
+-
+ void (*resetFunc)(void) = 0; // declare reset function @ address 0
+ 
+ namespace {
+diff --git a/Repetier/Configuration.h b/Repetier/Configuration.h
+--- a/Repetier/Configuration.h
++++ b/Repetier/Configuration.h
+@@ -341,9 +341,6 @@
+  * t_d in datasheet is delay time: how long reset is triggered after timeout: 15...25...37ms for TPS3820.
+  */
+ 
+-/** \brief Longer-lasting operations shall call our periodical actions at least each defined time interval */
+-#define PERIODICAL_ACTIONS_CALL_INTERVAL    10                                                  // [ms]
+-
+ /**
+  * \brief Prevent extrusions longer then x mm for one command. This is especially important if you abort a print. Then the
+  * extrusion position might be at any value like 23344. If you then have an G1 E-2 it will roll back 23 meter!
+diff --git a/tests/ui-workflows.py b/tests/ui-workflows.py
+--- a/tests/ui-workflows.py
++++ b/tests/ui-workflows.py
+@@ -33,7 +33,7 @@
+     defs = "\n".join(read(n) for n in
+         ("Configuration.h", "HAL.h", "Ui.h", "UiLang.h"))
+     macros = "\n".join(re.findall(
+-        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|MAX_ROOM_TEMPERATURE|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU))\s+[^\n]+",
++        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|MAX_ROOM_TEMPERATURE|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU))\s+[^\n]+",
+         defs, re.M))
+     # The full menu table needs all action IDs (the original focused replay
+     # extracted only the IDs it invoked). Preserve the actual masks and labels.

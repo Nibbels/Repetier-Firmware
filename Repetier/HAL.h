@@ -327,10 +327,6 @@ public:
         return millis();
     } // timeInMilliseconds
 
-    static inline unsigned long timeInMicroseconds() {
-        return micros();
-    } // timeInMicroseconds
-
     static inline char readFlashByte(PGM_P ptr) {
         return pgm_read_byte(ptr);
 
@@ -354,11 +350,6 @@ public:
         UsbSerial::write(b);
 
     } // serialWriteByte
-
-    static inline void serialFlush() {
-        UsbSerial::flush();
-
-    } // serialFlush
 
     static void setupTimer();
     // Foreground terminal/stop discard only, with both motion owners retired
@@ -397,7 +388,6 @@ public:
     static uint8_t partFanMaxDuty();
     static void setPartFanDutyRange(uint8_t minimum, uint8_t maximum);
     static void showStartReason();
-    static int getFreeRam();
     static void resetHardwareLocked() __attribute__((noreturn));
 
     // Nibbels: Use watchdog to trigger external watchdog with constant time function according to command loop.
