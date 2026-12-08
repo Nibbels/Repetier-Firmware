@@ -18,6 +18,12 @@ public:
         return emergencyLocked() || phase_ >= Phase::Braking;
     }
 
+    // Post-Stop presentation owns motion, but the old host stream must
+    // remain in drain mode until that physical owner has left.
+    bool hostCommandsBlocked() const {
+        return commandsBlocked() || phase_ == Phase::PresentingStopped;
+    }
+
     // Common actuator/admission guard, not a thermal diagnostic predicate.
     bool emergencyLocked() const { return terminal_ != Terminal::None; }
     bool thermalEmergency() const { return terminal_ == Terminal::Thermal; }

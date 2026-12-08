@@ -74,7 +74,7 @@ namespace Com {
 // reentry and failure injections. All phase decisions below are real.
 void PrintJob::runCompletion(bool showerrors){
     assert(showerrors && irq && finishing() && completionActive() && isBusy());
-    assert(isPrinting()==expectedPrinting && !isIdle() && !commandsBlocked());
+    assert(isPrinting()==expectedPrinting && !isIdle() && !commandsBlocked() && !hostCommandsBlocked());
     ++tails;
     assert(!beginCompletion() && !requestPresentation());
     finishPrintMotion(); admitPrintMotion();
@@ -105,11 +105,13 @@ void PrintJob::presentObject(bool showerrors){
     assert(irq && presenting() && completionActive() && isBusy() && !commandsBlocked());
     assert(!isIdle() && !isPrinting() && !beginPresentation() && !beginCompletion());
     assert(showerrors!=stoppedPresentation);
+    // No false actuator block: only the post-Stop owner drains host input.
+    assert(hostCommandsBlocked()==stoppedPresentation);
     ++presentations;
     if(action==4){
         // Already-started output must not turn into a second automatic park.
         assert(beginStop());
-        assert(commandsBlocked() && !presenting() && !beginStop());
+        assert(commandsBlocked() && hostCommandsBlocked() && !presenting() && !beginStop());
         assert(stopBraking()!=stoppedPresentation);
         leaveCompletion(); // physical owner has now settled and unwound
         assert(isIdle()==stoppedPresentation);
@@ -129,7 +131,7 @@ void PrintJob::presentObject(bool showerrors){
         return;
     }
     leaveCompletion();
-    assert(isIdle() && !completionActive());
+    assert(isIdle() && !completionActive() && !hostCommandsBlocked());
 }
 """
 checks = r"""
@@ -148,14 +150,14 @@ static void pending(uint32_t t){
 }
 static void stopDrain(uint32_t finish,bool restart,bool cancelStopped,unsigned mode){
     auto& j=Printer::printJob;
-    assert(j.stopBraking() && j.commandsBlocked());
+    assert(j.stopBraking() && j.commandsBlocked() && j.hostCommandsBlocked());
     const unsigned before=presentations;
     for(uint32_t delta:{0u,1u,2000u,2001u,0x7fffffffu,0xffffffffu}){
         service(finish+delta);pending(finish+delta);
         assert(j.stopBraking()&&!reports&&presentations==before);
     }
     settled=true;service(finish);settled=false;
-    assert(j.isBusy() && j.commandsBlocked() && !j.stopBraking());
+    assert(j.isBusy() && j.commandsBlocked() && j.hostCommandsBlocked() && !j.stopBraking());
     for(uint32_t delta:{0u,1999u,2000u}){
         service(finish+delta);pending(finish+delta);
         assert(j.isBusy()&&!reports&&presentations==before);
@@ -168,14 +170,14 @@ static void stopDrain(uint32_t finish,bool restart,bool cancelStopped,unsigned m
         assert(j.isBusy()&&!reports);reportTime+=2001u;
     }
     service(reportTime);
-    assert(!j.isBusy()&&j.commandsBlocked()&&reports==1&&scans==1);
+    assert(!j.isBusy()&&j.commandsBlocked()&&j.hostCommandsBlocked()&&reports==1&&scans==1);
     service(reportTime+1001u);pending(reportTime+1000u);
     assert(!allowances&&presentations==before);
     Printer::blockAll=true;pending(reportTime+1001u);
     assert(!allowances&&presentations==before);
     Printer::blockAll=false;action=cancelStopped?4:0;stoppedPresentation=true;
     pending(reportTime+1001u);pending(reportTime+1002u);
-    assert(j.isIdle()&&allowances==1&&reports==1);
+    assert(j.isIdle()&&!j.hostCommandsBlocked()&&allowances==1&&reports==1);
     assert(presentations==before+unsigned(restart));
     assert(!j.completionActive());
 }
@@ -254,7 +256,7 @@ int main(){
             j.leaveCompletion();j.finishPrintMotion();j.admitPrintMotion();
             assert(!j.beginCompletion()&&!j.beginPresentation()&&!j.beginStop()&&!j.requestPresentation());
             j.finishAndPresent();service(5000+i);pending(5000+i);
-            assert(j.emergencyLocked()&&j.commandsBlocked()&&!j.isIdle()&&!j.isBusy());
+            assert(j.emergencyLocked()&&j.commandsBlocked()&&j.hostCommandsBlocked()&&!j.isIdle()&&!j.isBusy());
             assert(reads==oldReads&&reports==oldReports&&allowances==oldAllow&&tails==oldTails&&presentations==oldParks);
         }
         ++count;

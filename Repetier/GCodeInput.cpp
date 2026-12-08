@@ -604,7 +604,7 @@ void GCodeInput::checkAndPushCommand(GCode& command,const ResendEnvelope& eviden
         if(!evidence.mayAdmit(checkedStream,recovery.expected()) ||
            !command.hasN() || command.hasFormatError() ||
            serialReceive.currentLineNumber!=evidence.line ||
-           Printer::printJob.commandsBlocked() ||
+           Printer::printJob.hostCommandsBlocked() ||
            (command.hasM() && (command.M==GCodeCommands::ResetLineNumber ||
                               command.M==GCodeCommands::EmergencyReset)))return;
         if(GCodeCommands::rejectLegacySimulation(&command)){
@@ -658,7 +658,7 @@ void GCodeInput::checkAndPushCommand(GCode& command,const ResendEnvelope& eviden
         }
     }
     const bool admitted=!GCodeCommands::rejectLegacySimulation(&command) &&
-        !Printer::printJob.commandsBlocked();
+        !Printer::printJob.hostCommandsBlocked();
     if(transportFailed())return;
     if(command.hasN())serialReceive.lastLineNumber=serialReceive.currentLineNumber;
     if(admitted)commandQueue.publish();

@@ -141,11 +141,11 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
         return;
     }
     GCodeInput::serviceEmergencyInput();
-    // The prime producer keeps the current command frame on the FIFO.
-    // Admit/ACK following frames without dispatching them, including in
-    // nested pause and final queue/Z waits. The normal receiver owns
-    // capacity, borrowed-text and replay/backpressure checks.
-    if (Printer::startLine.active())
+    // Prime and completion retain their outer owner during nested waits.
+    // Service the normal receiver without dispatching its FIFO: ordinary
+    // completion preserves subsequent commands; post-Stop output drains.
+    // Capacity, borrowed-text and replay/backpressure stay receiver-owned.
+    if (Printer::startLine.active() || Printer::printJob.completionActive())
         GCodeInput::readFromSerial();
     // Timer0 COMPB publishes the periodic flags. Only completed thermal
     // control/autotune decisions can renew the watchdog progress permission.
