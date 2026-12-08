@@ -136,8 +136,9 @@ public:
             phase_ = Phase::Braking; // stopped tail can still be presented once
             return true;
         case Phase::FinishingIdle:
+        case Phase::OutputRequested:
         case Phase::Presenting:
-            phase_ = Phase::BrakingOutput; // do not start a second presentation
+            phase_ = Phase::BrakingOutput; // cancel output without starting another presentation
             return true;
         case Phase::PresentingStopped:
             // Already notified the host and drained its old FIFO. Cancel

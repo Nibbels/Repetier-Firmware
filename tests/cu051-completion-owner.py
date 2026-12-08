@@ -262,6 +262,19 @@ int main(){
         else assert(j.isIdle());
         ++count;
     }
+    // Stop can be confirmed after a panel request but before outer-loop
+    // arbitration. It must cancel that reservation rather than ignore it
+    // and subsequently start the very output move that was stopped.
+    for(uint32_t finish:{0u,1u,2000u,0x7fffffffu,0x80000000u,0xfffff800u,0xffffffffu})
+        for(unsigned mode=0;mode<3;++mode){
+            reset();assert(j.requestPresentation()&&j.outputRequested());
+            {InterruptProtectedBlock lock;assert(j.beginStop());}
+            assert(!j.outputRequested()&&j.stopBraking()&&j.hostCommandsBlocked());
+            assert(!j.beginStop()&&!j.requestPresentation());
+            pending(finish);assert(!tails&&!presentations);
+            stopDrain(finish,false,false,mode);
+            assert(!tails&&!presentations&&j.isIdle());++count;
+        }
     // Retain every original delay, queue/direct reset and terminal boundary
     // through wrap; compare first Stop, Stop in tail and Stop in presentation.
     for(uint32_t finish:{0u,1u,2000u,0x7fffffffu,0x80000000u,0xfffff800u,0xffffffffu})
