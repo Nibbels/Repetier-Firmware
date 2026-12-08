@@ -11,7 +11,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import sys
 sys.dont_write_bytecode = True  # Preserve the exact CI checkout.
-from fixtures.pid_menu_context import fixture_records, resolver_source, section
+from fixtures.pid_menu_context import fixture_records, resolver_source, section, autotune_style_fragments
 
 fw = Path(__file__).resolve().parents[1] / "Repetier"
 source = (fw / "UiSettings.cpp").read_text()
@@ -52,25 +52,30 @@ bool tuning;
 unsigned storedHeater;
 uint8_t storedType, storedPower, storedDrive;
 bool storedMax;
-int tuneTarget, tuneCycles, tuneMethod;
+float tuneTarget;
+int tuneCycles, tuneMethod;
 unsigned tuneHeater;
 struct TemperatureController {
+    uint8_t pwmIndex=0;
+    #include "autotune-types.inc"
     uint8_t sensorType=0,pidDriveMin=0,pidDriveMax=0,pidMax=0;
     static bool autotuneActive() { return tuning; }
     void invalidatePidCalibration() { events.push_back(Invalidate); }
     void configureSensor(uint8_t type) { invalidatePidCalibration(); sensorType=type; }
     void updateTempControlVars() { events.push_back(Refresh); }
     bool adjustPidPowerLimit(int8_t increment);
-    void autotunePID(int target,uint8_t heater,int cycles,bool write,int method);
+    void autotunePID(AutotuneStyle);
+    void autotunePID(float target,int cycles,bool write,AutotuneProfile profile);
 };
 #include "power.inc"
 TemperatureController controllers[NUM_TEMPERATURE_LOOPS];
 TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
-void TemperatureController::autotunePID(int target,uint8_t heater,int cycles,bool write,int method) {
-    assert(write && heater<NUM_TEMPERATURE_LOOPS && this==tempController[heater]);
-    tuneTarget=target; tuneHeater=heater; tuneCycles=cycles; tuneMethod=method;
+void TemperatureController::autotunePID(float target,int cycles,bool write,AutotuneProfile profile) {
+    assert(write && pwmIndex<NUM_TEMPERATURE_LOOPS && this==tempController[pwmIndex]);
+    tuneTarget=target; tuneHeater=pwmIndex; tuneCycles=cycles; tuneMethod=int(profile);
     events.push_back(Tune);
 }
+#include "autotune-style.inc"
 namespace EEPROM {
 void storeDriveLimit(uint8_t heater,bool maximum,uint8_t value) {
     events.push_back(Store); storedHeater=heater; storedMax=maximum; storedDrive=value;
@@ -110,7 +115,9 @@ uint8_t expected(uint8_t current,bool bed,int increment) {
     return 3;
 }
 int main() {
-    for(unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i)tempController[i]=&controllers[i];
+    for(unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i) {
+        controllers[i].pwmIndex=i; tempController[i]=&controllers[i];
+    }
     UIDisplay ui;
     unsigned count=0;
     for(unsigned heater=0;heater<NUM_TEMPERATURE_LOOPS;++heater) {
@@ -209,6 +216,9 @@ with TemporaryDirectory(prefix="rfx-ui-sensor-") as temporary:
     (path / "body.inc").write_text(body)
     (path / "pid-menu-records.inc").write_text(fixture_records(fw))
     (path / "pid-menu-context.inc").write_text(resolver_source(fw))
+    types, style = autotune_style_fragments(fw)
+    (path / "autotune-types.inc").write_text(types)
+    (path / "autotune-style.inc").write_text(style)
     (path / "pid-finish.inc").write_text(
         "void UIDisplay::finishAction(int action){switch(action){\n"
         + section(source, "    case UI_ACTION_CHOOSE_PID_ROBUST:", "\n    }\n} // finishAction")

@@ -41,6 +41,7 @@ def main():
     pause = (firmware / "PrintPause.cpp").read_text(encoding="utf-8")
     idle = (firmware / "IdleStatus.cpp").read_text(encoding="utf-8")
     stop = (firmware / "PrintJob.cpp").read_text(encoding="utf-8")
+    z_motion = (firmware / "ZMotion.cpp").read_text(encoding="utf-8")
     dms = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
     start_line = (firmware / "StartLine.cpp").read_text(encoding="utf-8")
     # Keep lifecycle-only recording separate from the real motion replay.
@@ -110,8 +111,8 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         pressure[pressure.index("static void serviceSenseOffset("):],
         section(commands, "bool Commands::panelJogEntryAllowed()", "\nstatic bool deferHostForPanel("),
         section((firmware / "PanelMotion.cpp").read_text(), "bool Printer::canStartPanelJog()", "\nbool Printer::startPanelJog("),
-        section(rf, "void handleStartStandby(", "\nvoid outputObject("),
-        section(rf, "void outputObject(bool showerrors)", "} // outputObject") + "}",
+        section(rf, "void handleStartStandby(", "\nstatic __attribute__((noinline)) void servicePrintFeatures("),
+        section(z_motion, "void ZMotion::configureTravel(", "\nbool ZMotion::correctionLimited("),
         section(thermal, "void TemperatureController::waitForTargetTemperature(", "\n// Fixed duty levels"),
         pause.removeprefix('#include "Repetier.h"\n#include "StepExecutor.h"\n').replace("MoveQueue::capacity", "fixtureQueueCapacity"),
         idle[idle.index("void IdleStatus::schedule("):],

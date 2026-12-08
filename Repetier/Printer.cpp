@@ -49,7 +49,7 @@ uint32_t Printer::maxTravelAccelerationStepsPerSquareSecond_[4];
 
 uint8_t Printer::flag0 = 0;
 uint8_t Printer::flag1 = 0;
-uint8_t Printer::flag3 = 0;
+uint8_t Printer::xyReferenceFlags = 0;
 
 
 long Printer::maxSoftEndstopSteps_[2] = { 0 };
@@ -345,30 +345,6 @@ bool Printer::queueGCodeCoordinates(GCode* com) {
     return result == QueueMoveResult::Published;
 } // queueGCodeCoordinates
 
-bool Printer::queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin) {
-    float proposedFeedrate;
-    if (axis > E_AXIS || !isfinite(value) || !MotionNumericDomain::scaleFeedrate(
-            feedrateMmMin,feedrateMultiply,Printer::feedrate,proposedFeedrate)) return false;
-    const bool xyz = axis != E_AXIS;
-    if (!xyz && !gcodeExtrusionCalibrated()) return false;
-    if (!xyz && !isExtrusionAllowed(value)) {
-        if (feedrateMmMin>0) Printer::feedrate=proposedFeedrate;
-        return false;
-    }
-    if (!PrintLine::waitForXFreeLines(1)) return false;
-    if (!xyz && !gcodeExtrusionCalibrated()) return false;
-    if (!MotionNumericDomain::scaleFeedrate(feedrateMmMin,feedrateMultiply,
-                                             Printer::feedrate,proposedFeedrate)) return false;
-    MoveTarget draft=moveTarget;
-    const bool e = !xyz && isExtrusionAllowed(value);
-    if ((xyz || e) && !stageModalCoordinate(draft,axis,value,
-                     xyz?gcodeModes.relativeXYZ():gcodeModes.relativeE())) return false;
-    const auto result=publishGCodeMove(draft,xyz,e,true,proposedFeedrate);
-    if (result==QueueMoveResult::Rejected) return false;
-    Printer::feedrate=proposedFeedrate;
-    return result==QueueMoveResult::Published;
-}
-
 /** \brief Move printer the given number of steps. Puts the move into the queue. Used by e.g. homing commands. */
 bool Printer::queueRelativeStepsCoordinates(long dx, long dy, long dz, long de, float feedrate, bool waitEnd, QueueMoveMode mode) {
     return queueRelativeMMCoordinates(dx * axisMMPerSteps_[X_AXIS], dy * axisMMPerSteps_[Y_AXIS],
@@ -453,7 +429,7 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     }
 
     PrintLine::prepareDirectMove(steps, false);
-    if (configuration == DirectMoveMode::PauseExtrusion)
+    if (configuration == DirectMoveMode::DeferredExtrusion)
         return;
 
     while (PrintLine::directMoveActive()) {
@@ -769,6 +745,11 @@ void Printer::stopPrint() {
     if (PrintLine::directMoveActive())
         PrintLine::stopDirectMove();
     noInts.unprotect();
+    // Cut every fitted output before target reports can wait for UART TX.
+    // Unlike the terminal cut, this does not inhibit the admitted E tail.
+    HAL::revokeAllHeaters();
+    Extruder::setHeatedBedTemperature(0);
+    Extruder::setTemperatureForAllExtruders(0);
     pause.cancel();
     // Common stationary fast path. The regular foreground service retries
     // until both motion owners and the Advance balance have settled.

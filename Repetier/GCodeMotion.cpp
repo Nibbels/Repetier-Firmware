@@ -86,7 +86,7 @@ void dwell(GCode* com) {
 }
 
 void homeAxes(GCode* com) {
-    if (!isHomingAllowed(com)) {
+    if (!isHomingAllowed()) {
         return;
     }
     uint8_t home_all_axis = (com->hasNoXYZ() && !com->hasE());
@@ -223,7 +223,7 @@ void setManualZOffset(GCode* pCommand) {
 
 void testHomingRepeatability(GCode* pCommand) {
     // Suspend the automatic correction for this guarded physical diagnostic.
-    if (!isHomingAllowed(pCommand))
+    if (!isHomingAllowed())
         return;
     if (Printer::blockAll || !Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
         PrintLine::hasLines() || PrintLine::directMoveActive()) {
@@ -248,47 +248,35 @@ void requestPrintPause(GCode* pCommand) {
 }
 
 void setPauseParkingOffsets(GCode* pCommand) {
-    using namespace MotionNumericDomain;
     if (pCommand->hasNoXYZ() && !pCommand->hasE()) {
         showInvalidSyntax(pCommand->M);
         return;
     }
-    // Stage every supplied offset before publishing any. Never read an
-    // absent parameter; keep the original integer truncation and clamps.
-    int32_t target[4], eMM;
-    uint8_t mask=0;
-    for (uint8_t axis=0;axis<4;++axis) {
-        float request;
-        switch(axis) {
-        case X_AXIS: if(!pCommand->hasX()) continue; request=pCommand->X; break;
-        case Y_AXIS: if(!pCommand->hasY()) continue; request=pCommand->Y; break;
-        case Z_AXIS: if(!pCommand->hasZ()) continue; request=pCommand->Z; break;
-        default: if(!pCommand->hasE()) continue; request=pCommand->E; break;
+    // Read only supplied parameters. The owner admits the whole command
+    // before diagnostics can pump services; absent values remain untouched.
+    float target[4];
+    uint8_t mask = 0;
+    for (uint8_t axis = 0; axis < 4; ++axis) {
+        switch (axis) {
+        case X_AXIS: if (!pCommand->hasX()) continue; target[axis] = pCommand->X; break;
+        case Y_AXIS: if (!pCommand->hasY()) continue; target[axis] = pCommand->Y; break;
+        case Z_AXIS: if (!pCommand->hasZ()) continue; target[axis] = pCommand->Z; break;
+        default: if (!pCommand->hasE()) continue; target[axis] = pCommand->E; break;
         }
-        bool valid;
-        if(axis==E_AXIS) {
-            valid=clampTruncated(request,0,5,eMM) &&
-                timerTicks(eMM * Extruder::current->stepsPerMM,target[axis]);
-        } else {
-            const int32_t max=Printer::softwareEndstopSteps(axis);
-            valid=clampTruncated(request*Printer::stepsPerMm(axis),
-                                 axis==Z_AXIS?0:-max,max,target[axis]);
-        }
-        if(!valid) {
-            Com::printErrorFLN(PSTR("M3105: invalid pause offset"));
-            return;
-        }
-        mask|=1U<<axis;
+        mask |= 1U << axis;
     }
-    for(uint8_t axis=0;axis<4;++axis) {
-        if(!(mask&(1U<<axis))) continue;
-        Printer::pause.setParkSteps(axis,target[axis]);
+    if (!Printer::pause.configureParking(target, mask)) {
+        Com::printErrorFLN(PSTR("M3105: invalid pause offset"));
+        return;
+    }
+    for (uint8_t axis = 0; axis < 4; ++axis) {
+        if (!(mask & (1U << axis))) continue;
         Com::printF(PSTR("M3105: new "));
-        if(axis==E_AXIS)
-            Com::printF(PSTR("extruder pause offset: "),eMM);
+        if (axis == E_AXIS)
+            Com::printF(PSTR("extruder pause offset: "), target[axis], 4);
         else {
-            Com::print(char('x'+axis));
-            Com::printF(PSTR(" pause offset: "),target[axis]*Printer::mmPerStep(axis));
+            Com::print(char('x' + axis));
+            Com::printF(PSTR(" pause offset: "), target[axis], 4);
         }
         Com::printFLN(PSTR(" [mm]"));
     }

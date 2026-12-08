@@ -34,12 +34,15 @@ public:
 
 private:
     // Preserve the existing DMS state ordinals in the linked replay.
-    enum class State : uint8_t { Error, Moving, Stop, StopAfterError, Done, StopAfterAddressNack, AddressNack };
+    enum class State : uint8_t {
+        Error, StartPending, Stop, StopAfterError, Done, StopAfterAddressNack, AddressNack,
+        WriteAddress, ReadAddress, Transmit, Receive
+    };
     static TwiTransfer* active_;
     static uint8_t* activeBuffer_; // one borrowed/owned buffer for the whole bus
     static constexpr uint8_t maxBufferLength = 66;
 
-    bool start(uint8_t addressByte, uint8_t* bytes, uint8_t length, uint32_t now);
+    bool start(uint16_t addressByte, uint8_t* bytes, uint8_t length, uint32_t now);
     void stop(State pending);
     void finish(State result);
     void resetBus();

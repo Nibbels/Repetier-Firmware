@@ -100,8 +100,8 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
  # PR #138 checks this at actual G0/G1 ingress (after the queue wait).
  # Seed only the homing state of that prehistory, not the admission result.
  # The shared linked layout check pins ZMotion::homed_ at byte 41.
- assert img.sizes['Printer::flag3']==1 and img.sizes['Printer::zMotion']==43
- c.symput('Printer::flag3',c.symget('Printer::flag3')|3)
+ assert img.sizes['Printer::xyReferenceFlags']==1 and img.sizes['Printer::zMotion']==43
+ c.symput('Printer::xyReferenceFlags',c.symget('Printer::xyReferenceFlags')|3)
  c.symput('Printer::zMotion',1,1,41)
  steps=floats(c,'Printer::axisStepsPerMM_',4)
  endpoint=[initial_xyz[0]+prefix_x_steps,initial_xyz[1],initial_xyz[2]]
@@ -195,7 +195,45 @@ class PlannerForeground:
                    'MotionPlanner::prepareCheckedMove(',
                    'MotionPlanner::updateLookahead(')
     CALIBRATION_CALLS = ('gcodeExtrusionCalibrated(',)
+    INLINE_CALIBRATION = 'Extruder::allHeatersCalibrated('
+    CALIBRATION_WAIT = 'PrintLine::waitForXFreeLines('
     from g1_cost_partition import COST_CALLS
+
+    @classmethod
+    def calibration_observation(cls, img):
+        def symbols(token):
+            return [(name, addr) for name, addr in img.symbols.items()
+                    if addr < 0x40000 and img.sizes[name] and token in name and '::__c' not in name]
+        if symbols(cls.CALIBRATION_CALLS[0]):
+            # Preserve the original separate-wrapper witness unchanged.
+            assert len(symbols(cls.CALIBRATION_CALLS[0])) == 1
+            return cls.CALIBRATION_CALLS, {}
+        # LTO may inline the reporting wrapper into the G1 handler. Require
+        # both actual callee sites in the same recognized motion owner, with
+        # the real queue wait between them. Other all-heater checks (M-code,
+        # completion, etc.) cannot substitute for either G1 guard.
+        guard, = symbols(cls.INLINE_CALIBRATION)
+        wait, = symbols(cls.CALIBRATION_WAIT)
+        candidates = []
+        for name, start in img.symbols.items():
+            if not any(t in name for t in (cls.EXTRA_CALLS[0], '::dispatchMotion(', 'Commands::executeGCode(')):
+                continue
+            end = start + img.sizes[name]
+            calls = {guard[1]: [], wait[1]: []}
+            for pc, (size, op, args, _) in img.code.items():
+                if not start <= pc < end or op not in ('call', 'rcall'):
+                    continue
+                target = int(args[0], 0) if op == 'call' else pc + size + int(args[0][1:])
+                if target in calls:
+                    calls[target].append(pc + size)
+            sites = sorted(calls[guard[1]])
+            if len(sites) != 2:
+                continue
+            waits = [pc for pc in calls[wait[1]] if sites[0] < pc < sites[1]]
+            assert len(waits) == 1, (name, sites, waits)
+            candidates.append({cls.INLINE_CALIBRATION: tuple(sites), cls.CALIBRATION_WAIT: tuple(waits)})
+        sites, = candidates
+        return (cls.INLINE_CALIBRATION, cls.CALIBRATION_WAIT), sites
 
     def __init__(self, foreground, initial):
         self.fg = foreground
@@ -216,11 +254,13 @@ class PlannerForeground:
         self.retirements = []
         self.slot_stores = []
         self.steps = []
-        tokens = self.EXTRA_CALLS + self.COST_CALLS + (self.CALIBRATION_CALLS if 'appendExtrusion' in initial else ())
+        self.calibration_calls, self.calibration_sites = (self.calibration_observation(self.c.img)
+            if 'appendExtrusion' in initial else ((), {}))
+        tokens = self.EXTRA_CALLS + self.COST_CALLS + self.calibration_calls
         self.kinds = {pc: next((token for token in tokens if token in item['name']), None)
                       for pc, item in foreground.calls.items()}
         self.kinds = {pc: kind for pc, kind in self.kinds.items() if kind is not None}
-        for token in self.EXTRA_CALLS[1:3] + self.COST_CALLS + (self.CALIBRATION_CALLS if 'appendExtrusion' in initial else ()):
+        for token in self.EXTRA_CALLS[1:3] + self.COST_CALLS + self.calibration_calls:
             assert sum(kind == token for kind in self.kinds.values()) == 1, token
         self.initial_e = self.bytes('Printer::extrusionPlanner')
         self.append_e=initial.get('appendExtrusion')
@@ -247,10 +287,14 @@ class PlannerForeground:
         if kind is None:
             return
         c = self.c
+        if kind in self.calibration_sites and row['returnPc'] not in self.calibration_sites[kind]:
+            return
         row['_plannerContext'] = (c.return_stack[:-1], c.sp+3)
         row['planner'] = dict(kind=kind, countAtEntry=c.get(self.queue+4),
             activeAtEntry=hex(c.get(self.queue,2)), readAtEntry=c.get(self.queue+2),
             writeAtEntry=c.get(self.queue+3))
+        if kind in self.calibration_sites:
+            row['planner']['returnPc'] = row['returnPc']
 
     def returned(self, row):
         if '_plannerContext' not in row:
@@ -259,7 +303,7 @@ class PlannerForeground:
         assert self.c.return_stack == frames and self.c.sp == sp
         item = row['planner']
         kind = item['kind']
-        if kind in self.EXTRA_CALLS[:3] + self.CALIBRATION_CALLS:
+        if kind in self.EXTRA_CALLS[:3] + self.calibration_calls:
             expected = 2 if kind == self.EXTRA_CALLS[1] else 1
             assert self.c.r[24] == expected, (kind, self.c.r[24])
             item['returnValue'] = self.c.r[24]
@@ -349,10 +393,15 @@ class PlannerForeground:
         for token in self.EXTRA_CALLS[1:3]:
             assert sum(row['kind'] == token for row in self.calls) == 1, token
         if self.append_e is not None:
-            guards = [row for row in self.calls if row['kind'] in self.CALIBRATION_CALLS]
+            guards = [row for row in self.calls if row['kind'] == self.calibration_calls[0]]
             assert len(guards) == 2 and all(row['returnValue'] == 1 for row in guards)
             prepare, = [row for row in self.calls if row['kind'] == self.EXTRA_CALLS[1]]
             assert guards[0]['end'] <= guards[1]['start'] < guards[1]['end'] <= prepare['start']
+            if self.calibration_sites:
+                assert tuple(row['returnPc'] for row in guards) == self.calibration_sites[self.INLINE_CALIBRATION]
+                wait, = [row for row in self.calls if row['kind'] == self.CALIBRATION_WAIT]
+                assert wait['returnValue'] == 1 and wait['returnPc'] == self.calibration_sites[self.CALIBRATION_WAIT][0]
+                assert guards[0]['end'] <= wait['start'] < wait['end'] <= guards[1]['start']
         for row in self.calls:
             row['ownBodyCycles'] = sum(max(0,min(end,row['end'])-max(start,row['start']))
                 for start,end in foreground['foregroundSlices'])

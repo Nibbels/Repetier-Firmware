@@ -45,9 +45,9 @@ public:
             extruderReturnSteps_ += steps;
     }
 
-    int32_t parkSteps(uint8_t axis) const { return parkSteps_[axis]; }
-    void setParkSteps(uint8_t axis, int32_t steps) { parkSteps_[axis] = steps; }
-    void scaleParkSteps(uint8_t axis, float ratio) { parkSteps_[axis] *= ratio; }
+    // Foreground only. Validate all supplied values before publishing any.
+    // On success the staged array contains the accepted physical offsets.
+    bool configureParking(float (&mm)[4], uint8_t mask);
     void restoreDefaultParking();
 
     struct SenseOffsetSample {
@@ -96,13 +96,14 @@ private:
     void finishManualExtrusion();
     bool moveWhile(Phase phase, int32_t x, int32_t y, int32_t z, int32_t e);
     int32_t stepsToReturn(uint8_t axis) const;
+    static bool deriveParkingSteps(uint8_t axis, float mm, int32_t& steps);
 
     volatile Phase phase_ = Phase::Running;
     volatile bool pauseSinceSenseSample_ = false;
     bool parked_ = false;
     bool servicingMotion_ = false; // foreground owner; cancel does not release
     uint32_t standbyAt_ = 0;
-    int32_t parkSteps_[4] = {};
+    float parkMm_[4] = {}; // desired relative distances, not executed positions
     int32_t returnPosition_[3] = {};
     volatile int32_t extruderReturnSteps_ = 0;
     int32_t returnBeforeJog_ = 0;

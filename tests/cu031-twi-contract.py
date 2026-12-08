@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Independent CU-031 protocol oracle; compile the actual firmware source.
 
-The strict oracle is expected to expose baseline failures until a candidate is
-approved. Run separately from canonical CI until the known-red baseline has
-been reconciled. The sanitizer build is diagnostic, not linked AVR timing proof.
+The strict oracle preserves baseline counterexamples as permanent regressions.
+The sanitizer build is diagnostic, not linked AVR timing proof.
 """
 import os
 from pathlib import Path
