@@ -2,6 +2,8 @@
 // assertions. These are fixture observations, not a shipping rate owner.
 namespace {
 std::FILE* task0043ModelTrace=nullptr;
+std::FILE* task0043ContextTrace=nullptr;
+uint8_t modelBoundaryEvents=0;
 unsigned modelCompleted=0;
 bool modelDeposition=false;
 uint8_t modelAxis=E_AXIS;
@@ -75,8 +77,19 @@ void task0043ObserveModel(const ModelBefore& b) {
         unsigned(b.eligible),unsigned(actual),static_cast<long>(b.e),static_cast<long>(b.primary),
         static_cast<unsigned long>(b.period),static_cast<unsigned long>(forward),
         static_cast<unsigned long>(reverse),static_cast<unsigned long>(b.ratio))>0);
+    assert(task0043ContextTrace);
+    assert(std::fprintf(task0043ContextTrace,"G %llu %lu %u\n",
+        static_cast<unsigned long long>(b.at),static_cast<unsigned long>(duration),
+        unsigned(modelBoundaryEvents))>0);
+    modelBoundaryEvents=0;
 }
 } // namespace
+
+// Called only at the separately selected event branches. The trace is
+// deliberately independent of modelCompleted/modelDeposition/edge counts.
+void task0043ModelBreak(uint8_t reason) {
+    if(task0043ContextTrace)modelBoundaryEvents|=reason;
+}
 
 // Called only by test instrumentation at the actual completed-slot effect
 // site, after the physical XYZ steps. No candidate estimator reads this.
@@ -123,6 +136,10 @@ void task0043RunMixedModel() {
         const int n=std::snprintf(path,sizeof(path),"%s/model-%s%u.txt",dir,irregular?"irregular-":"",mode);
         assert(n>0&&unsigned(n)<sizeof(path)&&!task0043ModelTrace);
         task0043ModelTrace=std::fopen(path,"w");assert(task0043ModelTrace);
+        const int gateN=std::snprintf(path,sizeof(path),"%s/context-%s%u.txt",dir,irregular?"irregular-":"",mode);
+        assert(gateN>0&&unsigned(gateN)<sizeof(path)&&!task0043ContextTrace);
+        modelBoundaryEvents=0;
+        task0043ContextTrace=std::fopen(path,"w");assert(task0043ContextTrace);
         int x=320,e=8,nominal=0;unsigned xSteps=0;
         const auto queue=[&](int nextX,int de,int feed,bool xy,bool extrusion) {
             GCode cmd;
@@ -143,6 +160,7 @@ void task0043RunMixedModel() {
         queue(400,8,1200,true,true);queue(320,4,2400,true,true);
         drainAll();
         assert(std::fclose(task0043ModelTrace)==0);task0043ModelTrace=nullptr;
+        assert(std::fclose(task0043ContextTrace)==0);task0043ContextTrace=nullptr;
         const auto after=captureOutput();checkOutputBalance(before,after);
         // Independent rational trajectory total: no sum of planner slots.
         // ECMP's normalized carry makes signed net extra equal floor
