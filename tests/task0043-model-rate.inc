@@ -145,7 +145,19 @@ void task0043RunMixedModel() {
         const int64_t expected=nominal+extra;
         assert(after.discarded==before.discarded);
         assert(int64_t(task0043BaseForward-fwd)-int64_t(task0043BaseReverse-rev)==expected);
-        assert(task0043BaseReverse>rev&&extruder[1].deliveredSteps-delivered==expected);
+        // Net alone could conceal matching missing or surplus retract/reprime
+        // steps. Independently derive signed demand from the rational
+        // commands before, during and after the single retract, not the
+        // observed queue/edge count. For negative ECMP use Euclidean floor
+        // via a nonnegative numerator (C++ division truncates toward zero).
+        constexpr int64_t preRetractNominal=35*(8+10+20);
+        constexpr int64_t retractNominal=2*35;
+        const int64_t preRetractCarry=(int64_t(initialRemainder)+int64_t(ratio)*preRetractNominal)%units;
+        const int64_t extraReverse=(int64_t(ratio)*retractNominal+units-1-preRetractCarry)/units;
+        const int64_t expectedReverse=retractNominal+extraReverse;
+        assert(int64_t(task0043BaseReverse-rev)==expectedReverse);
+        assert(int64_t(task0043BaseForward-fwd)==expected+expectedReverse);
+        assert(extruder[1].deliveredSteps-delivered==expected);
         assert(Printer::extrusionCompensation.remainderUnits()==combined%units);
         assert(Printer::extrusionPlanner.stepRemainder()==carry);
         assert(!Printer::extrusionOutput.leadSteps_&&!Printer::extrusionOutput.pendingSteps());
