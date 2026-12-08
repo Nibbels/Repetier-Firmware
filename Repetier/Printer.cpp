@@ -449,7 +449,7 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     }
 
     PrintLine::prepareDirectMove(steps, false);
-    if (configuration == DirectMoveMode::PauseExtrusion)
+    if (configuration == DirectMoveMode::DeferredExtrusion)
         return;
 
     while (PrintLine::directMoveActive()) {

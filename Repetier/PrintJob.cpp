@@ -102,6 +102,58 @@ void PrintJob::finishAndPresent() {
 
 // Physical presentation: the same body is reached from host, panel and
 // the post-Stop outer loop. Do not construct G-code or change feed/work modes.
+namespace {
+// The optional firmware retract is not a request to heat. The factory PLA
+// preheat value is a conservative floor, not a material melt guarantee.
+// For a hotter selected target also require its lower tolerance boundary.
+bool retractAdmitted(uint32_t now) {
+    auto& heater = Extruder::current->tempControl;
+    int16_t digits;
+    return Printer::printJob.presenting() && completionAdmitted() &&
+           !Printer::pause.blocksCalibration() && Printer::areAxisHomed() &&
+           Printer::movementUnlocked() && !Printer::areAllSteppersDisabled() &&
+           !Printer::extrusionOutput.blocked() && !HAL::heaterLeaseFault() &&
+           heater.sensorType && !heater.isSensorDefect() && !heater.isSensorDecoupled() &&
+           heater.readingFresh(now) && heater.pidCalibrationValid() &&
+           heater.currentTemperatureC >= PREHEAT_A_HOTEND_C &&
+           heater.currentTemperatureC >= heater.targetTemperatureC - TEMP_TOLERANCE &&
+           heater.currentTemperatureC < heater.effectiveCutoffC() &&
+           Printer::strainGauge.readDigits(now, digits) &&
+           !Printer::pressureProtection.stopLimits().exceededBy(digits);
+}
+
+void retractForPresentation() {
+    const uint32_t started = HAL::timeInMilliseconds();
+    const float steps = Printer::stepsPerMm(E_AXIS) * float(SCRIPT_RETRACT_MM);
+    if (!(steps >= 0.5f && steps < 65535.5f) ||
+        PrintLine::hasLines() || PrintLine::directMoveActive() ||
+        !retractAdmitted(started) || !Extruder::allHeatersCalibrated())
+        return;
+    // Use the existing direct owner without changing modal E or flow.
+    // The deferred mode also lets a normal Stop supersede the retract.
+    Printer::offsetRelativeStepsCoordinates(0, 0, 0, -lroundf(steps),
+                                            DirectMoveMode::DeferredExtrusion);
+    // Bound the optional heated wait at cooperative service boundaries.
+    // On loss of admission or time budget, request the ordinary brake;
+    // the common presenter cuts heat before settling the remaining tail.
+    constexpr uint32_t retractBudgetMs = 250;
+    while (true) {
+        const uint32_t now = HAL::timeInMilliseconds();
+        if (now - started >= retractBudgetMs || !retractAdmitted(now))
+            break;
+        {
+            InterruptProtectedBlock lock;
+            if (!PrintLine::directMoveActive() && Printer::extrusionOutput.drain())
+                return;
+        }
+        Commands::checkForPeriodicalActions(Processing);
+    }
+    InterruptProtectedBlock lock;
+    if (Printer::printJob.presenting() && PrintLine::directMoveActive())
+        PrintLine::stopDirectMove();
+}
+}
+
 void PrintJob::runCompletion(bool showerrors) {
     if (!finishing() || !completionAdmitted()) {
         leaveCompletion();
@@ -117,8 +169,10 @@ void PrintJob::runCompletion(bool showerrors) {
         leaveCompletion();
         return;
     }
-    if (beginPresentation())
+    if (beginPresentation()) {
+        retractForPresentation(); // no retract in already-notified Stop output
         presentObject(showerrors);
+    }
 }
 
 namespace {
