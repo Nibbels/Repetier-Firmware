@@ -168,7 +168,7 @@ void UIDisplay::executeCommandAction(int action) {
             showError(ui_text_home, ui_text_operation_denied);
             break;
         }
-        if (!isHomingAllowed(NULL, 1))
+        if (!isHomingAllowed())
             break;
         exitmenu();
         Printer::homeAxesAndEnableCompensation(all || action == UI_ACTION_HOME_X,

@@ -86,7 +86,7 @@ void dwell(GCode* com) {
 }
 
 void homeAxes(GCode* com) {
-    if (!isHomingAllowed(com)) {
+    if (!isHomingAllowed()) {
         return;
     }
     uint8_t home_all_axis = (com->hasNoXYZ() && !com->hasE());
@@ -223,7 +223,7 @@ void setManualZOffset(GCode* pCommand) {
 
 void testHomingRepeatability(GCode* pCommand) {
     // Suspend the automatic correction for this guarded physical diagnostic.
-    if (!isHomingAllowed(pCommand))
+    if (!isHomingAllowed())
         return;
     if (Printer::blockAll || !Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
         PrintLine::hasLines() || PrintLine::directMoveActive()) {
