@@ -1,0 +1,82 @@
+# CU-027 independent investigation and evidence
+
+## Scope and pins
+
+Owner: CU-027 in CLEANUP_TASKS.md, including the minimum sufficient safe distance objective, both adjustment directions, unknown deeper locations, scan failure, time benefit separately, and no new protective limits. Basis 485720bf6abea2ecd42e1e19aab5feabe1345b26 after #176. Claim 62ef1ce992911e8fd9eaf7b3238d5e79891cddd4. Source inspected: BedMeshProfile.h, BedMeshState.h, BedMeshStorage.h, ZOffsetScan.cpp, ZScrewAdjustment.h/.cpp, HeatBedScan.cpp, ScanSettings.cpp, ScanProbe.cpp, ScanApproachBudget.h, ZMotion.cpp, Homing.cpp, UiFormatting.cpp, UiLang.h, Communication.cpp, DecimalDigits.h, RF1000.h, RF2000.h, RFx000Defaults.h. Exact formatter/assistant blob pins recorded in replay.
+
+No production modifications, no hardware action, no proposed increase of travel or pressure limits. Synthetic oracle inputs are not operating settings.
+
+## 1. Physical reference versus printing reference
+
+Format 10 stores unsigned normalized relative depths and a fine signed reference (1/128 um) plus manual offset; SenseOffset is not serialized. BedMeshProfile::Offset::normalize folds manual into reference; learn(pct) is a no-op at 0, replaces reference at 100, learns from the combined reference at intermediate rates. M3902 therefore changes the reference even without a new physical measurement. The rounded highestZSteps() is the stored reference, not a certificate of a contact measured at the current switch/temperature/tool. lowestZSteps() = referenceZSteps_ - relief. The relative shape is invariant under a uniform reference edit. HBS saveScannedGrid stores a measured top and resets manual offset; after later edits that fact is not persistent provenance.
+
+The fresh ZOS fit in measureSurface produces a local contact coordinate and adds highestZSteps() - getZMeshDepth_CurrentXY() (local depth). This is a fresh *estimated* top conditional on validity of the loaded shape. The stored reference cancels algebraically. It is not a measurement of every point. commitMeshCorrection currently calls ZScrewAdjustment::calculate() after persistence/enable, but calculate reads the stored top instead of that fresh estimate. With S0, applyZOffset returns before updating reference, so the assistant can ignore the new measurement altogether. At intermediate rates and after M3902 the same physical-reference ambiguity exists. S0 persistence/no-op semantics must remain unchanged, including existing result contract; the advisory itself must independently reject inadequate observation. No new EEPROM field is justified.
+
+Use explicit current measurement context from a successful fit, not a profile-derived absolute coordinate alone. Temperature must be captured at the relevant measurement (valid readings, known temporal relationship), not blindly resampled after a later operation and treated as the earlier temperature. Completed HBS provides fresh raw top/bottom before normalization, but ZOS presently requires a loaded measured profile; no pre-mesh ZOS path exists. No extra measurement/travel is authorized. A first incomplete mesh or a MaxCompensation abort cannot certify any unknown deeper location; report missing evidence / exhausted reach, not a successful full measurement. Do not silently use older persisted geometry after a failure.
+
+Profile header does not encode measurement temperature, tool provenance or time. HBS requires T0 on dual-tool machines; ZOS need not. A current fit cannot establish the height of another nozzle or verify that the old relative profile still describes a thermally warped or changed bed. Bilinear interpolation/clamping is bounded by the stored nodes, not by unsampled physical terrain. A full grid alone is not a bound on real peaks/valleys between or outside sampled nodes.
+
+## 2. Independent geometry
+
+Use positive motor coordinates away from the bed. The released/retested switch is zero (Homing). Let s be a positive mechanical shift that increases nozzle clearance at that zero, screw out/CCW, earlier trigger, bed down (verify hardware pitch separately). Negative s means screw in/CW, later trigger, bed up. At each point and relevant tool, let h_i be the signed contact motor coordinate before adjustment. Gap after shift is g_i = s - h_i. Let [lo_i, hi_i] enclose the contact positions over the whole selected physical domain including thermal/geometry/reference uncertainty. Let c be required noncontact clearance, p_i be additional approach needed to obtain a valid probe sample, k_i be additional required compensation reach, R_p the actual admissible loaded sample reach, R_k the actual correction reach. These are bounded-domain inputs, not invented new firmware constants.
+
+All points must satisfy:
+
+    s - hi_i >= c
+    s - lo_i + p_i <= R_p
+    s - lo_i + k_i <= R_k
+
+Hence L = max_i(hi_i+c), U = min_i(lo_i+R_p-p_i, lo_i+R_k-k_i). No window if L>U. Minimum model-sufficient shift s=L otherwise (not midpoint, not maximum). At actionable quantization q, choose ceil(L/q)*q and check <=U. For current s=0 distinguish too close (0<L), too far (0>U), current within conditional model; within does not imply it is minimal. If required bounds are unknown, distinguish unknown from proven empty. No unconditional OK or positive safety guarantee from assumed inputs. Zero direction is neutral. One canonical signed displacement can derive mm, turns and angle consistently; avoiding the duplicate float has nominal 4 B static saving, not linked measurement.
+
+At a fixed temperature/domain, write H = estimated highest contact, D_i >= 0 relative depth. h_i=H-D_i. If a valid uniform top reference and bounded shape hold, the deepest contact is H-max(D_i); in general use individual interval endpoints. Explicitly include both extremes: top-only advice cannot determine reach. Any unknown point/tool or missing uncertainty bound prevents certifying full physical sufficiency. Use conservative directional rounding on the actionable recommendation, not an independently rounded turns string. No change to generic formatter or unrelated motion constraints.
+
+## 3. Actual limits (unchanged)
+
+ScanSettings::maxTravelSteps and ZMotion::minOvertravel are derived from Z_ENDSTOP_DRIVE_OVER and actual steps/mm; never hard-code stock steps for a changed calibration. ScanProbe approachLimit rejects at currentZ <= max(-maxTravelSteps,-32768), before successful contact recognition. The last permissible loaded sample is one whole step short of that boundary. ZMotion stops further negative correction pulses at the configured physical boundary, so probe and correction reach are distinct. Signed mesh domain and the reserved 32767 missing sentinel, initial lift, release/fit, maximumHeight for ZOS persistence (lift + fastApproach), previous-point, guarded execution and DMS constraints remain separate conditions.
+
+Stock scale 1280 steps/mm:
+| Board | Configured overtravel | Loaded-sample max steps | Physical max steps |
+|---|---:|---:|---:|
+| RF1000 | 0.8 mm | 1023 | 1024 |
+| RF2000 | 1.3 mm | 1663 | 1664 |
+| RF2000v2 | 3.0 mm | 3839 | 3840 |
+| X44 | 1.3 mm | 1663 | 1664 |
+
+p_i is not derivable as a guaranteed travel from the 512-digit pressure reserve. Existing approach budget relative 8000, absolute 10000, reserve 512, historical 131072 digits/mm and fast approach cap remain force/motion guards. Actual pressure slope, compression, overshoot, fit and homing uncertainty need bounded evidence. k_i likewise must cover the selected operational compensation domain; arbitrary manual offset, SenseOffset, Digit-Z and nominal Z cannot be certified from bed shape alone. Geometry feasibility is necessary, not sufficient for successful probe/print.
+
+## 4. Thermal model and uncertainty
+
+Historic ZScrewAdjustment computes using 0.95 um/K hotend, 1.5 um/K bed, 150 um extra through-heating, 50 um clearance. It is not an empirically validated bound over all machines, tools, warmup trajectories or locations. Heater cutoff is not an operating temperature; bed reference 120 C is not a universal commissioned maximum. Subtracting a negative expansion term when actual exceeds reference is not safe evidence for maximum expansion over a domain that includes the current state. Bound maximum approach to bed and maximum separation separately, include cold contraction and nonuniform shape changes. Fresh sensor data does not prove steady state. No new numerical mechanical/thermal threshold is selected here. The old 0.5 mm/turn conversion and RF2000-family -0.5 turn/40 um presentation thresholds must be characterized separately from physical protection or absolute screw position; RF2000v2 physical pitch remains unverified.
+
+Illustrative legacy arithmetic only: 20 C initial, 260 C hotend and 120 C bed reference; 228 + 150 + 150 = 528 um assumed expansion; plus old 50 um clearance -> 578 um cold gap at highest point. Optimistic loaded reach left before relief/probe reserve/other uncertainty: RF1000 221.21875 um, RF2000/X44 721.21875 um, RF2000v2 2421.21875 um. These are not recommended settings or a proof of safety, even for known nodes.
+
+## 5. Status / formatting characterization
+
+baseline-status-replay.js extracts actual pinned ZScrewAdjustment, UI fields and numeric/serial formatting from the base; uses stubs for hardware/temp/motion and generated C++ unit. Generated source Git blob e8edb5bc44719e28aae353fd122769d8598ce9a0, local copy hash verified. Compiled and executed C++11 -O1 -Wall -Wextra -Werror with UBSan for board/tool/columns (1/1/16, 2/2/20, 3/2/20, 2/1/20), all PASS (characterization, not corrected behavior). No AVR linked timing/resources measured.
+
+| Model correction | LCD status | LCD mm | LCD turns | LCD direction | Host observation |
+|---:|---|---|---|---|---|
+| -251 um | Ok | -0.251 | -0.5 | Down | RF2000-family lacks both explicit OK and high warning |
+| -250/-249 um | Ok | -0.250/-0.249 | -0.5 | Down | RF2000-family explicit OK |
+| 0 um | Ok | 0.000 | 0.0 | Down | (- in/CW, bed up) even though zero |
+| 39 um | Ok | 0.039 | 0.1 | Up | RF2000-family OK |
+| 40/41 um | Z-Screw too low | 0.040/0.041 | 0.1 | Up | too high warning |
+| stock one step near zero | Ok | -0.001/0.001 | -0.0/0.0 | Down/Up | nonzero direction with rounded zero turns |
+
+RF1000 does not emit explicit host OK even in the acceptable old range. Nonstock 1000 steps/mm yields raw 39.9999847 um at one constructed case, displayed 0.040 while internal status is Ok; do not infer a comparison from rounded decimal output. Missing fresh nozzle/bed reading resets advice Unmeasured, LCD Fail and ? fields. Replay exercises each missing flag; add independently reseeded prior-valid cases with candidate. Historical LCD Up/Down refers to screw direction while host mentions bed motion; make the object of direction explicit. Preserve existing status and numeric placeholders until coordinated CU-065 change; preserve live printSharpLine. Keep one result/status owner, distinguish unavailable, no feasible window, outside and within model, and distinguish zero from nonzero displacement. Do not attach stale numeric recommendation to abort/failure. Test zero, both directions, near-step quantization, boundary -0.5 turns/40 um, invalid provenance, tool change and thermal stale transitions on 16x4 and 20x4.
+
+## 6. Independent oracle and existing coverage
+
+geometry-oracle.js was executed as its exact run function. PASS 592704 exhaustive two-point interval and reserve combinations against a separate pointwise integer enumerator, 576 reference learning/fold variants, 1230 rounding cases, plus directed cases. Covers single/flat and multiple points, impossible interval, exact endpoints, unknown geometry/temperature/tool/measurement, deeper unseen point, thermal interval and translation invariance, signed-domain limits and all stock overtravel values. All test distances and uncertainties except existing configured limits are synthetic test inputs. Not a physical or linked proof.
+
+Existing tests/z-offset-scan.cpp stubs calculate(), checks ledger zero and has zero-learning cases; tests/ui-formatter-fields.py stubs Advice and tests unavailable numeric display. Existing heat-bed-scan, bed-mesh, z-motion, scan-beta-dynamics/probe, scan-motion-policy and mesh-calibration linked tests remain required as applicable. CU-029 replay covers wrapper equivalence, not new status behavior. Future patch must exercise actual ZOS S0 and intermediate learning with deliberately differing stored/manual/physical references, unchanged persistence result, invalid/stale context, abort, success and all board/UI variants; demonstrate no changes to motion, protection and public profile contracts. Actual-source integrated scan replay has not yet been executed for CU-027.
+
+## 7. Time benefit separately
+
+Smaller s reduces the gap to a contact at fixed absolute approach lift by the same amount. At 1280 steps/mm, fastApproach = trunc(-0.02*1280) = -25 steps and -3*fastApproach permits at most 75 steps (58.59375 um) per requested fast approach, further bounded by live pressure. In an ideal fixed-cap approach the count depends on ceil(distance / step cap); reduced distance may save approach iterations and post-settle conversion windows. Relative lifts from previous measured contact can cancel a uniform shift; no guaranteed all-points saving or timing in seconds, no linked runtime measured. Collision/force/reach constraints take precedence over this secondary objective. No scan cadence change proposed.
+
+## 8. Proposed isolated implementation after explicit 0032 permission
+
+ZScrewAdjustment.h/.cpp result/calculation and one canonical displacement; ZOffsetScan::measureSurface and commitMeshCorrection fresh context handoff, only advisory and without changes to applyZOffset, scan admission, pressure/approach/fit, homing, EEPROM, CMP, or success/abort contracts; UI z-assistant formatting fields only, shared UiLang strings with CU-065 consent; own new tests and minimal existing ZOS/UI test adaptation. HBS advice/capture integration if subsequently required needs separate review/permission; do not add a new measurement path. Task0043 no DMS algorithm or SenseOffset changes; CU-056 no thermal cutoff changes. Need owner-supported decision if new physical inputs/bounds are needed. A mathematical conditional result may be displayed as such; if bounds insufficient, no claimed safe recommendation.
+
+Remaining acceptance: explicit hunk release, review live shared changes, select representation/conditional diagnostics against owner policy, actual-source candidate replay with negative controls and existing regression preservation; four-board link/resources, ISR/CPU/stack/recovery/native/UART and any required motion/service checks under CI contract; sole 0032 integration, exact postmerge qualification. No production qualification currently claimed.
