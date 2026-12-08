@@ -86,11 +86,20 @@ int main() {
         const uint8_t last = grid==regular || grid==irregular ? 6 : grid==one ? 3 : 4;
         for (unsigned anchor=0; anchor<=last+1u; ++anchor) {
             bool positions[101] = {};
+            unsigned anchorCounts[256]={};
             int min=101, max=-1;
             for (unsigned b=0;b<256;++b) {
                 auto p=ScanPointSpread::nearSupport(b,anchor,last,1,99,[&](uint8_t i){return grid[i];});
                 if(grid==invalid){assert(!p.valid);continue;}
                 assert(p.valid && p.anchor>=2 && p.anchor<last);
+                ++anchorCounts[p.anchor];
+                if (!anchor) {
+                    // Zero selects an admissible anchor over the whole bed;
+                    // a subsequent probe uses a fixed anchor's bounded neighborhood.
+                    assert(p.anchor == 2 + b*(last-2)/256);
+                    const auto fixed=ScanPointSpread::nearSupport(b,p.anchor,last,1,99,[&](uint8_t i){return grid[i];});
+                    assert(fixed.valid && fixed.position==p.position);
+                }
                 assert(p.position>=grid[2] && p.position<=grid[last-1]);
                 bool near=false;
                 for(unsigned i=2;i<last;++i)
@@ -101,20 +110,24 @@ int main() {
                 if(p.position>max)max=p.position;
             }
             if(grid==invalid)continue;
-            assert(max-min<=40);
+            if (anchor) assert(max-min<=40);
+            else for (unsigned i=2;i<last;++i) {
+                const unsigned span=last-2;
+                assert(anchorCounts[i]>=256/span && anchorCounts[i]<=(256+span-1)/span);
+            }
             if(grid==regular && anchor==3) {
                 unsigned n=0;
                 for(bool used:positions)n+=used;
                 assert(n==10 && min==38 && max==62);
             }
             if(grid==one)assert(min==50 && max==50);
-            if(grid==sparse)assert(max-min<=4);
+            if(grid==sparse && anchor)assert(max-min<=4);
         }
     }
-    // The final header may be a copied edge from a previous travel
-    // length, even when it now lies inside the safe coordinate interval.
+    // Format 10 contains only measured points. The end support becomes
+    // admissible when the current mechanical limits allow it.
     auto changedLength=ScanPointSpread::nearSupport(255,6,6,1,199,[&](uint8_t i){return regular[i];});
-    assert(changedLength.valid && changedLength.anchor==5 && changedLength.position<=80);
+    assert(changedLength.valid && changedLength.anchor==6 && changedLength.position==100);
     auto none=ScanPointSpread::nearSupport(0,2,6,101,110,[&](uint8_t i){return regular[i];});
     assert(!none.valid);
     // Float-to-int narrowing must remain defined across valid retrofit
@@ -137,7 +150,7 @@ int main() {
         auto p=ScanPointSpread::nearSupport(b,2,4,1,
             ScanPointSpread::safeUpperMm(65536.0f,5),
             [&](uint8_t i){return highGrid[i];});
-        assert(p.valid && p.position>=32740 && p.position<=32760);
+        assert(p.valid && p.anchor==2 && p.position>=32740 && p.position<=32762);
     }
 
     // Exhaust the *actual* two-axis neighborhood mapping for regular and

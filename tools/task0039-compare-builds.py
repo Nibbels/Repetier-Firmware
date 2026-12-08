@@ -87,6 +87,34 @@ def ldi(image, pc, reg):
     return ((op >> 4) & 0xf0) | (op & 15)
 
 
+def cold_zero_watchdog_branch(image, read, target, pc):
+    """Follow only the proven BSS-zero outcome, validating encoded destinations."""
+    w, op, _ = read(pc)
+    assert w == 2 and op in ('brne', 'breq')
+    opcode = word(image, pc)
+    assert opcode & 0xfc07 == (0xf001 if op == 'breq' else 0xf401)
+    displacement = (opcode >> 3) & 0x7f
+    if displacement & 0x40:
+        displacement -= 0x80
+    destination = pc + 2 + 2 * displacement
+    assert target(pc) == destination
+    if op == 'breq':
+        return destination, 2  # taken conditional branch
+    # The nonzero outcome must skip exactly one relative jump.
+    assert destination == pc + 4
+    pc += 2
+    w, op, _ = read(pc)
+    assert w == 2 and op == 'rjmp'
+    opcode = word(image, pc)
+    assert opcode & 0xf000 == 0xc000
+    displacement = opcode & 0xfff
+    if displacement & 0x800:
+        displacement -= 0x1000
+    destination = pc + 2 + 2 * displacement
+    assert target(pc) == destination
+    return destination, 3  # non-taken BRNE plus RJMP
+
+
 def cold_startup(board, image, dump, symbols, ins, crt, recovery):
     """Cold reset/verified recovery only, not arbitrary inherited peripherals.
 
@@ -215,9 +243,9 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
     # Proven BSS-zero branch: watchdogStarted cannot be true on this path.
     w,op,arg=read(pc);assert (op,arg)==("lds",f"r24, 0x{started:04X}");pc+=w;cycles+=2
     w,op,arg=read(pc);assert (op,arg)==("and","r24, r24");pc+=w;cycles+=1
-    w,op,arg=read(pc);assert op=="brne";pc+=w;cycles+=1
-    assert fg.target(ins[pc-w][2])==pc+ins[pc][0]
-    w,op,arg=read(pc);assert op=="rjmp";pc=fg.target(ins[pc][2]);cycles+=2
+    pc, branch_cycles = cold_zero_watchdog_branch(image, read, lambda site: fg.target(ins[site][2]), pc)
+    assert main <= pc < main + symbol("main")[1]
+    cycles += branch_cycles
     w,op,arg=read(pc);assert (op,arg)==("sts",f"0x{active:04X}, r1");pc+=w;cycles+=2
     gpio=("0x08, 0","0x07, 0") if board=="RF1000" else ("0x02, 7","0x01, 7")
     for args in gpio:

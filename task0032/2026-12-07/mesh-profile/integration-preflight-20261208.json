@@ -1,0 +1,208 @@
+{
+  "scope": "Detached integration preflight, exact tree union, not built or CI-qualified. No branch or Main update. All original local linked evidence remains limited to #2567.",
+  "base": "cb2e6cc9270ed8e9b0696a82fbbd459fdb98dbe9",
+  "main": "2e892efa7362826d8872de77e901f6226aca998c",
+  "mesh": "074c665b9bc775f82a3e336ebbc7423e699ce3d1",
+  "mainTree": "7d2767cb7e9c6f9caf954fa4eee55c62734737ad",
+  "combinedTree": "3976c0cee93ed11444a662f0dcaba82639ac003e",
+  "mainOnly": 102,
+  "meshOnly": 81,
+  "shared": [
+    {
+      "path": "Repetier/Eeprom.h",
+      "base": "91066abc9cf7ca66697fa050bce9045772125877",
+      "main": "944ce3d5aba0bef17518bb6dca0244ef9f6ced90",
+      "mesh": "924b3b6edbb3d8a6b550f295ca7b62dff82f1a35",
+      "combined": "2ec546fda8fdfc076c3204d9b6f41b23e747e0e0",
+      "mainEditGroups": 2,
+      "meshEditGroups": 2,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "Repetier/EepromZoneLive.cpp",
+      "base": "8cd92ff60a659129546cd00931566266bce5028f",
+      "main": "cdafe92f493ab25c2b917a9824fa24644ad84555",
+      "mesh": "8a48a2171099ba0ecf35cf569b540f321f89a4e3",
+      "combined": "7ddff152b812186380ada073f5ba95c5b5bd8ae8",
+      "mainEditGroups": 4,
+      "meshEditGroups": 2,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "Repetier/EepromZoneRuntime.cpp",
+      "base": "751a2d46c9273fe5cad779f5164078b8b6bdd2c2",
+      "main": "0a404ebbc19188c715c5f9ae0584a2a6280461bd",
+      "mesh": "c8b7597a6f3529ceb2bb1ae1b2f9432157a1f002",
+      "combined": "48caf7314f1141e30c2f9f02d8b2d2edba49a7d2",
+      "mainEditGroups": 3,
+      "meshEditGroups": 6,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "Repetier/HeatBedScan.cpp",
+      "base": "92dabc6b8f79c8f88ae1b8872d32ce4f27f54b55",
+      "main": "d49f74e8e31d07227e3fbfc2320d20bafd15e8f4",
+      "mesh": "866f6758de1ee5f571df2d9a2ded05f13678ab14",
+      "combined": "b9ec46d99471b7b4e0b5f3eb2456e9b376e156fb",
+      "mainEditGroups": 3,
+      "meshEditGroups": 4,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "Repetier/Printer.cpp",
+      "base": "184cacb75d651501c7c52fa5535619983fe72860",
+      "main": "4902a69f0a37f6ffc5ef01149ff268c8f39483a9",
+      "mesh": "a83dc845f58e72c9b207cffbf42457f8688229f8",
+      "combined": "8438cf4b3fafd397236bc6e2e8d0c06699608ad1",
+      "mainEditGroups": 3,
+      "meshEditGroups": 2,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "Repetier/RF.cpp",
+      "base": "0d9a7521bb095ee83327b8a7b60fe5784553dba7",
+      "main": "69f94d523a2d71451eb0e7e94507549ace4dffb1",
+      "mesh": "a68cc7a3d218b0c51ff2f1aa5e86e23eb69455ad",
+      "combined": "aeaf8d8a8a14f2ac1f0ca3dd8879916c52a23151",
+      "mainEditGroups": 11,
+      "meshEditGroups": 1,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "Repetier/UiActions.cpp",
+      "base": "72cfba0985155ca15f636cbae47c7648755e162f",
+      "main": "fc893a03ab6a915e5f5fec2cade0e2e1c062ef7e",
+      "mesh": "086349b502d1c1a68ca2ffcd9139614a16d35ecd",
+      "combined": "01feaaa87dbfb2fdf8043308d9959d36748fd1d5",
+      "mainEditGroups": 4,
+      "meshEditGroups": 2,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "Repetier/ZOffsetScan.cpp",
+      "base": "47b8aee1b84f4b49822b63dce822984e1e426c57",
+      "main": "0f52de56564b8579843e6b525299842811f632ba",
+      "mesh": "28cc07ea5afa7491f5db8f62085aa4ba98d23e8b",
+      "combined": "d5def84e0eeaf1eff6762ff6cf16d57a1955c57f",
+      "mainEditGroups": 1,
+      "meshEditGroups": 9,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "tests/eeprom-protocol.py",
+      "base": "5532e5d70bb63d390f0e5fbc118279944cab4363",
+      "main": "7b800911b8c1dc58c99167a585a4e5997e1a7b3f",
+      "mesh": "4a8cfb9797d56f6ac25020f0ea17d5750b985762",
+      "combined": "28c0a9ed7ec1f497057be4c07422b224827b7c03",
+      "mainEditGroups": 3,
+      "meshEditGroups": 6,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "tests/heat-bed-scan.cpp",
+      "base": "de73270289a91a2c67d55b55e55fe269105effaa",
+      "main": "f32a9821ebe6ab9332d89ec1b35e98db14bc115a",
+      "mesh": "504f217ea4ec76f427278eeb4f44aa455b3a23d5",
+      "combined": "84eff09872e2b83d8c4d143c3a15d84651b936d4",
+      "mainEditGroups": 3,
+      "meshEditGroups": 16,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "tests/pause-sense-offset.cpp",
+      "base": "e6247d1a71f8f2e3a573c8dd258a401c0778fdcb",
+      "main": "ed89e08014d0bc6e5815e25c071f646bc6295f1a",
+      "mesh": "9326b92cdfb0615d38945a08071f7eb22db0950a",
+      "combined": "fd7382452888b99690dfef1c79601fb3c79234f7",
+      "mainEditGroups": 19,
+      "meshEditGroups": 12,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "tests/pid-autotune-eeprom-fixture.h",
+      "base": "ad6c636f623d85d620f85f9a3f7cb7535dfee41c",
+      "main": "a7bd68859bbd3f46713d715b7173f69003c10de9",
+      "mesh": "7817c5e803de9cf037bff3d8dfc6fd2ca9bc24bb",
+      "combined": "95fbe10bdac00d11ea01492fbce18fb97bc0bc42",
+      "mainEditGroups": 2,
+      "meshEditGroups": 4,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "tests/task0032-refill-arrival.py",
+      "base": "bf609bea011e4c97ecf361c7ab638222f0870279",
+      "main": "3a370210324c0832efcf0e8526e54f13aab5910e",
+      "mesh": "88826ea44b6af684115e0ee7a7890b29a1c7479e",
+      "combined": "4c3d035c435b249f17d15bafe6f79f2f48660d8c",
+      "mainEditGroups": 2,
+      "meshEditGroups": 2,
+      "resolution": "retain both comment groups and recompute combined exact source hash"
+    },
+    {
+      "path": "tests/task0034-g28.py",
+      "base": "bf5ae6b7e6e5bd88a7f6e1abc87c081d8fd7e185",
+      "main": "66ff4e2327fd2291871dcbaf5bca8ff00e0743ad",
+      "mesh": "2dcb730bd0a6df0329a50a533ecfc51e7141d00d",
+      "combined": "51fba5774756bcd5a90d6af241b7b2c20fa8fe95",
+      "mainEditGroups": 1,
+      "meshEditGroups": 1,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "tests/thermal-emergency-eeprom.py",
+      "base": "730ec0a33ecf874b6298ffc00bbfb1c828a5d54c",
+      "main": "ad24ecaa2ff3464603609338f4d1c4cdead9d24c",
+      "mesh": "09b6e4296ec8b2be5b5eed4c6e613d8cd31ddd5d",
+      "combined": "a6279504427f2cbe417836040e332a4da64b5a58",
+      "mainEditGroups": 1,
+      "meshEditGroups": 2,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "tests/ui-workflows.py",
+      "base": "5627228c0e81fade13c2a5a47a2b5c254248a541",
+      "main": "43565f40357452476b92dea7d551acb7f5658908",
+      "mesh": "8239cfa46be7b86cc3f368be8e3d1b7d55dbcd54",
+      "combined": "c96c67df0e5337c256d1b014d2942c2f024104e7",
+      "mainEditGroups": 27,
+      "meshEditGroups": 14,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "tests/z-offset-scan.cpp",
+      "base": "623df2fd493d188049892be758770c13212cf798",
+      "main": "3b5fd628851b849325a28ce003ae589cd9b6c45f",
+      "mesh": "bd7dce60e1f81431ac12840bbab8a768912e6eee",
+      "combined": "59673eb840be701976c341a52b0375d9441fe5ac",
+      "mainEditGroups": 2,
+      "meshEditGroups": 12,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    },
+    {
+      "path": "tools/task0032/foreground_fixture.py",
+      "base": "46d37a8c4a0ab8496c9d77b2b452dd497bbcc6cd",
+      "main": "ef6c422472303ab1f8d06ec52385b27c48ee5af1",
+      "mesh": "5ce5c3f93c416be0fe2cde1e067819bb8505c191",
+      "combined": "514c6b5f44bbe5e1c0424d0da6ef840bf348d330",
+      "mainEditGroups": 3,
+      "meshEditGroups": 14,
+      "resolution": "disjoint exact base-coordinate edits; reconstructed parent Git blob hashes checked"
+    }
+  ],
+  "leafCounts": {
+    "base": 1133,
+    "main": 1159,
+    "mesh": 1165,
+    "combined": 1191
+  },
+  "meshDeltaPaths": 99,
+  "changedPathVerification": "All leaf modes/types/SHAs exactly match expected union. Each of 17 disjoint shared files reconstructed both complete parent Git blob identities from their actual base hunks; merged bytes checked against created Git blob. Source-pin conflict alone explicitly reconciled.",
+  "printerSourceSHA256": "2072399b2154656f886c09f344546e3f9122698c66f5267478a1a47797abeebe",
+  "remaining": [
+    "actual full CI on combined tree",
+    "check newly linked MMIO/PC/stack and layout witnesses against rebuilt images",
+    "disposition of demonstrated insufficient ready motion reserve",
+    "preserve current production integration ownership and check any newer Main changes"
+  ],
+  "releaseProof": false
+}

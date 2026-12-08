@@ -116,6 +116,7 @@ struct ExtrusionOutput {
     void setAdvanceEnabled(bool) {}
 };
 Extruder* Extruder::current=&extruder[0];
+bool bedCalibrationReady(){return true;} // calibrated profile for the homing trace
 namespace Printer {
 bool blockAll, movementUnlocked_;
 uint8_t flag3;

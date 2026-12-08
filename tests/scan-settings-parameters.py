@@ -76,23 +76,19 @@ int main() {
     static_assert(sizeof(short) == 2 &&
                   sizeof(short[COMPENSATION_MESH_MAX_X][COMPENSATION_MESH_MAX_Y]) == EXPECTED_MESH_BYTES,
                   "working mesh payload");
-    static_assert(sizeof(short[COMPENSATION_MESH_MAX_X][COMPENSATION_MESH_MAX_Y]) +
-                  BedMesh::Storage::payloadOffset == EXPECTED_MESH_BYTES + 28 &&
-                  EXPECTED_MESH_BYTES + BedMesh::Storage::payloadOffset <= BedMesh::Storage::sectorSize,
-                  "fixed EEPROM sector fits");
-    static_assert(BedMesh::Storage::sectorSize == 1536 && BedMesh::Storage::payloadOffset == 28,
-                  "unchanged EEPROM layout");
+    static_assert(EXPECTED_MESH_BYTES - 2 + BedMeshProfile::pageSize <= BedMeshProfile::sectorSize,
+                  "actual coordinates and measured depths fit the profile sector");
+    static_assert(BedMeshProfile::sectorSize == 1536 && BedMeshProfile::pageSize == 64 &&
+                  BedMeshProfile::firstAddress == 0x4000 && BedMeshProfile::selectorAddress == 0x7c00,
+                  "format 10 page-isolated layout");
     const auto checkAxis = [](const ScanSettings::Axis& axis, float steps, float length, long capacity) {
         assert(axis.strideSteps > 0 && axis.maxPositionSteps >= axis.startSteps);
         const long intervals = (axis.maxPositionSteps - axis.startSteps) / axis.strideSteps;
-        const long rawLastIndex = 2 + intervals;
+        const long rawLastIndex = 1 + intervals;
         const long lastPosition = axis.startSteps + intervals * axis.strideSteps;
-        // Scan headers round positive millimetres; prepareGrid shifts away
-        // the unused left/front cell or adds a copy at each outer edge.
-        const bool padStart = short(float(axis.startSteps) / steps + 0.5f) > 0;
-        const bool padEnd = short(float(lastPosition) / steps + 0.5f) < short(length);
-        const long paddedLastIndex = rawLastIndex - !padStart + padEnd;
-        assert(rawLastIndex < capacity && paddedLastIndex < capacity);
+        assert(rawLastIndex < capacity);
+        assert(short(float(axis.startSteps) / steps + 0.5f) >= 0);
+        assert(short(float(lastPosition) / steps + 0.5f) <= short(length));
     };
     for (float scale : {0.5f, 1.0f, 2.0f, 1.001f, 0.999f}) {
         Printer::axisSteps[X_AXIS] = xy * scale;
@@ -153,10 +149,10 @@ def main():
     capacities = "\n".join(re.findall(r"^#define COMPENSATION_MESH_MAX_[XY] .+$", geometry, flags=re.M))
     assert len(capacities.splitlines()) == 2
     variants = (
-        ("RF1000", 1, 245, 245, "0.8f", "0.2f", 15, 14, 420),
-        ("RF2000", 2, 180, 245, "1.3f", "0.1f", 13, 14, 364),
-        ("RF2000v2", 2, 170, 290, "3.0f", "0.2f", 12, 16, 384),
-        ("RF2000-X44", 1, 230, 245, "1.3f", "0.1f", 14, 14, 392),
+        ("RF1000", 1, 245, 245, "0.8f", "0.2f", 13, 12, 312),
+        ("RF2000", 2, 180, 245, "1.3f", "0.1f", 12, 12, 288),
+        ("RF2000v2", 2, 170, 290, "3.0f", "0.2f", 11, 14, 308),
+        ("RF2000-X44", 1, 230, 245, "1.3f", "0.1f", 12, 12, 288),
     )
     with TemporaryDirectory(prefix="rfx-scan-settings-") as temp:
         build = Path(temp)
