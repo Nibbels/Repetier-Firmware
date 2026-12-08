@@ -19,7 +19,13 @@ constexpr uint32_t F_CPU=16000000;
 constexpr uint8_t TWI_SDA_PIN=20,TWI_SCL_PIN=21;
 constexpr int DEVICE_TYPE_RF1000=1,DEVICE_TYPE_RF2000=2,DEVICE_TYPE_RF2000v2=3;
 constexpr uint8_t I2C_ADDRESS_EXTERNAL_EEPROM=0x50,I2C_ADDRESS_TYPE_EEPROM=0x51;
-namespace Gpio {template<int> struct Pin{static void setInput(){}static void high(){}};}
+static unsigned outputInit,alarmLow,serialInit,wrongFirmware,resetPwm,watchdogStop,irqAllow;
+constexpr int THERMAL_ALARM_PIN=7;
+namespace Gpio {template<int> struct Pin{
+    static void setInput(){}static void high(){}
+    static void low(){assert(N==THERMAL_ALARM_PIN);++alarmLow;}
+    static void setOutput(){assert(N==THERMAL_ALARM_PIN&&alarmLow==1);++outputInit;}
+};}
 enum Mode {Ack,Nack,BusyThenAck,ArbitrationLost,BusError,StuckAddress,StuckStopAck,StuckStopNack};
 enum Phase {Idle,Address,Reply,NoAddressProgress};
 static Phase phase=Idle;
@@ -68,15 +74,28 @@ static void hardwareStep(){
     }
 }
 uint32_t millis(){hardwareStep();return clockBase+ticks++/16;}
-namespace HAL {uint32_t timeInMilliseconds(){return millis();}}
+namespace HAL {
+uint32_t timeInMilliseconds(){return millis();}
+void stopWatchdog(){++watchdogStop;}
+void resetPwmOutputs(){assert(watchdogStop==1);++resetPwm;}
+void allowInterrupts(){assert(resetPwm==1);++irqAllow;}
+void initializeSerial(){assert(!outputInit);++serialInit;}
+}
+namespace Com {void printErrorFLN(const char*){assert(serialInit==1&&!outputInit);++wrongFirmware;}}
+#define PSTR(x) x
+#define UI_TEXT_WRONG_FIRMWARE "wrong firmware"
+struct StartupHalted {};
+struct Printer {static void setup();};
 bool EEPROM::serviceMeshIO(){assert(false);return false;}
 #include "twi.inc"
 #include "board.inc"
+#include "startup.inc"
 
 static void reset(Mode common,Mode identity,uint32_t base=0,bool noStart=false){
     phase=Idle;holdStop=false;mode[0]=common;mode[1]=identity;
     busyLeft[0]=busyLeft[1]=4;addressed[0]=addressed[1]=stops=dataBytes=ticks=0;
     clockBase=base;stuckStart=noStart;
+    outputInit=alarmLow=serialInit=wrongFirmware=resetPwm=watchdogStop=irqAllow=0;
     TwiTransfer::beginBus();
 }
 static ExternalEeprom::Result expected(Mode m){
@@ -109,11 +128,18 @@ int main(){
             const bool second=rf1000&&identity==Nack;
             assert(bool(addressed[0])==second);
             ++cases;
+            reset(common,identity,base);
+            bool halted=false;
+            try {Printer::setup();}catch(const StartupHalted&){halted=true;}
+            assert(halted==!want&&outputInit==unsigned(want)&&alarmLow==unsigned(want));
+            assert(serialInit==unsigned(!want)&&wrongFirmware==unsigned(!want));
+            assert(watchdogStop==1&&resetPwm==1&&irqAllow==1&&!dataBytes);
+            ++cases;
         }
         reset(Ack,Ack,base,true);
         assert(!hardwareTypeMatches()&&!addressed[0]&&!addressed[1]&&ticks<100);++cases;
         reset(Ack,Ack,base);
         assert(ExternalEeprom::probe(0x80)==ExternalEeprom::Result::TransportFault&&!addressed[0]&&!addressed[1]);++cases;
     }
-    std::printf("%u actual TWI/board-probe cases, zero data bytes PASS\n",cases);
+    std::printf("%u actual TWI/board-probe/startup-prefix cases, zero data bytes PASS\n",cases);
 }

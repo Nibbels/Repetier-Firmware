@@ -150,56 +150,57 @@ void UIDisplay::exitmenu() {""")
     ch("UiActions.cpp",'        if(EEPROM::recoveryPending())EEPROM::reportRecovery();\n        else UI_STATUS_UPD("EEPROM OK");',
        "        EEPROM::showRecovery(true);")
     ch("RF.cpp","    EEPROM::reportRecovery();","    EEPROM::showRecovery();")
-    # Expose the SAME existing bounded ACK-poll owner as an explicit result.
-    # No new TWI state or transfer, no special synchronous poll loop.
-    x="ExternalEeprom.cpp"
-    ch("ExternalEeprom.h","enum class Service : uint8_t { None, Mesh };",
-       """enum class Service : uint8_t { None, Mesh };
-// AddressNack means only completed address NACKs through the ready deadline.
-// It is not proof of physical absence of a failed device.
-enum class Result : uint8_t { Ok, AddressNack, TransportFault };
-Result probe(uint8_t device);""")
-    old=section(f[x],"bool writeWhenReady(","bool writeFrame(")
-    updated=replace(old,"bool writeWhenReady(","Result writeWhenReady(")
-    updated=replace(updated,"            return false;\n        if (waitBounded", "            return Result::TransportFault;\n        if (waitBounded")
-    updated=replace(updated,"            return true;\n        if (!transfer.addressNacked())\n            return false;",
-                    "            return Result::Ok;\n        if (!transfer.addressNacked())\n            return Result::TransportFault;")
-    updated=replace(updated,"if (now - started >= writeReadyTimeoutMs)\n            return false;",
-                    "if (now - started >= writeReadyTimeoutMs)\n            return Result::AddressNack;")
-    updated=replace(updated,"if (!EEPROM::serviceMeshIO())\n                return false;",
-                    "if (!EEPROM::serviceMeshIO())\n                return Result::TransportFault;")
-    updated=replace(updated,"    return false;\n}","    return Result::AddressNack;\n}")
-    ch(x,old,updated)
-    ch(x,"return writeWhenReady(transfer, device, bytes, length, service)\n        && writeWhenReady(transfer, device, nullptr, 0, service);",
-       "return writeWhenReady(transfer, device, bytes, length, service)==Result::Ok\n        && writeWhenReady(transfer, device, nullptr, 0, service)==Result::Ok;")
-    ch(x,"if (!writeWhenReady(transfer, device, bytes, sizeof(bytes), service))",
-       "if (writeWhenReady(transfer, device, bytes, sizeof(bytes), service)!=Result::Ok)")
-    ch(x,"bool writeByte(int addressI2C","""Result probe(uint8_t device) {
-    if(device>0x7f)return Result::TransportFault;
-    TwiTransfer transfer;
-    return writeWhenReady(transfer,device,nullptr,0,Service::None);
-}
-
-bool writeByte(int addressI2C""")
-    rf="RF.cpp"
-    old=section(f[rf],"bool hardwareTypeMatches()","} // hardwareTypeMatches")+"} // hardwareTypeMatches"
-    ch(rf,old,"""bool hardwareTypeMatches() {
-    const auto identity=ExternalEeprom::probe(I2C_ADDRESS_TYPE_EEPROM);
-    if (MOTHERBOARD==DEVICE_TYPE_RF1000) {
-        // Absence is credible only while the common mesh EEPROM answers.
-        return identity==ExternalEeprom::Result::AddressNack
-            && ExternalEeprom::probe(I2C_ADDRESS_EXTERNAL_EEPROM)==ExternalEeprom::Result::Ok;
+    if "Result probe(uint8_t device);" not in f["ExternalEeprom.h"]:
+        # Expose the SAME existing bounded ACK-poll owner as an explicit result.
+        # No new TWI state or transfer, no special synchronous poll loop.
+        x="ExternalEeprom.cpp"
+        ch("ExternalEeprom.h","enum class Service : uint8_t { None, Mesh };",
+           """enum class Service : uint8_t { None, Mesh };
+    // AddressNack means only completed address NACKs through the ready deadline.
+    // It is not proof of physical absence of a failed device.
+    enum class Result : uint8_t { Ok, AddressNack, TransportFault };
+    Result probe(uint8_t device);""")
+        old=section(f[x],"bool writeWhenReady(","bool writeFrame(")
+        updated=replace(old,"bool writeWhenReady(","Result writeWhenReady(")
+        updated=replace(updated,"            return false;\n        if (waitBounded", "            return Result::TransportFault;\n        if (waitBounded")
+        updated=replace(updated,"            return true;\n        if (!transfer.addressNacked())\n            return false;",
+                        "            return Result::Ok;\n        if (!transfer.addressNacked())\n            return Result::TransportFault;")
+        updated=replace(updated,"if (now - started >= writeReadyTimeoutMs)\n            return false;",
+                        "if (now - started >= writeReadyTimeoutMs)\n            return Result::AddressNack;")
+        updated=replace(updated,"if (!EEPROM::serviceMeshIO())\n                return false;",
+                        "if (!EEPROM::serviceMeshIO())\n                return Result::TransportFault;")
+        updated=replace(updated,"    return false;\n}","    return Result::AddressNack;\n}")
+        ch(x,old,updated)
+        ch(x,"return writeWhenReady(transfer, device, bytes, length, service)\n        && writeWhenReady(transfer, device, nullptr, 0, service);",
+           "return writeWhenReady(transfer, device, bytes, length, service)==Result::Ok\n        && writeWhenReady(transfer, device, nullptr, 0, service)==Result::Ok;")
+        ch(x,"if (!writeWhenReady(transfer, device, bytes, sizeof(bytes), service))",
+           "if (writeWhenReady(transfer, device, bytes, sizeof(bytes), service)!=Result::Ok)")
+        ch(x,"bool writeByte(int addressI2C","""Result probe(uint8_t device) {
+        if(device>0x7f)return Result::TransportFault;
+        TwiTransfer transfer;
+        return writeWhenReady(transfer,device,nullptr,0,Service::None);
     }
-    return identity==ExternalEeprom::Result::Ok;
-} // hardwareTypeMatches""")
-    # Retire word convenience paths only after a full tracked-source check.
-    # Existing shared tests of those historical APIs will need migration.
-    old=section(f[x],"bool writeByte(int addressI2C","bool writePage(")
-    ch(x,old,"")
-    old=section(f[x],"bool readWord(int addressI2C","} // namespace ExternalEeprom")
-    ch(x,old,"")
-    old=section(f["ExternalEeprom.h"],"bool writeByte(int device","} // namespace ExternalEeprom")
-    ch("ExternalEeprom.h",old,"")
+
+    bool writeByte(int addressI2C""")
+        rf="RF.cpp"
+        old=section(f[rf],"bool hardwareTypeMatches()","} // hardwareTypeMatches")+"} // hardwareTypeMatches"
+        ch(rf,old,"""bool hardwareTypeMatches() {
+        const auto identity=ExternalEeprom::probe(I2C_ADDRESS_TYPE_EEPROM);
+        if (MOTHERBOARD==DEVICE_TYPE_RF1000) {
+            // Absence is credible only while the common mesh EEPROM answers.
+            return identity==ExternalEeprom::Result::AddressNack
+                && ExternalEeprom::probe(I2C_ADDRESS_EXTERNAL_EEPROM)==ExternalEeprom::Result::Ok;
+        }
+        return identity==ExternalEeprom::Result::Ok;
+    } // hardwareTypeMatches""")
+        # Retire word convenience paths only after a full tracked-source check.
+        # Existing shared tests of those historical APIs will need migration.
+        old=section(f[x],"bool writeByte(int addressI2C","bool writePage(")
+        ch(x,old,"")
+        old=section(f[x],"bool readWord(int addressI2C","} // namespace ExternalEeprom")
+        ch(x,old,"")
+        old=section(f["ExternalEeprom.h"],"bool writeByte(int device","} // namespace ExternalEeprom")
+        ch("ExternalEeprom.h",old,"")
     assert not re.search(r"\b(?:lastOk|lastOperationSucceeded)\b",f[e])
     return f
 
@@ -283,15 +284,6 @@ def main():
             (tmp/"direct-result.inc").write_text(dd)
             for board,tools,cols in (("RF1000",1,16),("RF2000",2,20),("RF2000v2",2,20),("X44",1,20)):
                 print(label,board,run_cpp(tmp,selected,TEST,["-DPROPOSAL=2",f"-DNUM_EXTRUDER={tools}",f"-DUI_COLS={cols}",f"-DCU050_FACTORY={int(park_owner)}"],negative),flush=True)
-        board=section(selected["RF.cpp"],"bool hardwareTypeMatches()","} // hardwareTypeMatches")+"}\n"
-        (tmp/"board.inc").write_text(board)
-        twi=(FW/"TwiTransfer.cpp").read_text()
-        (tmp/"twi.inc").write_text(twi[twi.index("namespace {"):])
-        external=tmp/"external.cpp"
-        external.write_text('#include "TwiTransfer.h"\n#include "ExternalEeprom.h"\n#include "Eeprom.h"\n'
-                           'namespace HAL { uint32_t timeInMilliseconds(); }\n'
-                           +selected["ExternalEeprom.cpp"][selected["ExternalEeprom.cpp"].index("namespace ExternalEeprom {"):])
-        for name,model in (("RF1000",1),("RF2000",2),("RF2000v2",3),("X44",2)):
-            print("read-only board",name,run_cpp(tmp,selected,Path(__file__).with_name("cu059-board-probe.cpp"),[f"-DMOTHERBOARD={model}"],extra=(external,)),flush=True)
+        # Production board probe now has its independent actual-source gate.
 if __name__=="__main__":
     main()
