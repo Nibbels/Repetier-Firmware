@@ -454,7 +454,37 @@ static void checkPreWatchdogReset(){
       }
     std::puts("runtime terminal reset: all active/flag/saved-I states PASS");
 }
+
+static void checkFullAdcRailDomain() {
+    // Include impossible hardware outputs: they must remain rejected.
+    for(uint32_t value=0; value<=UINT16_MAX; ++value) {
+        const uint16_t raw=uint16_t(value);
+        const bool interior=value>=1 && value<=4091;
+        resetFixture(0); publish(0,raw);
+        {
+            HAL::HeaterSample ticket; uint16_t observed;
+            assert(ticket.read(0,observed) && observed==raw);
+            assert(bool(heaterSampleState[0]&SampleReserved)==interior);
+            HAL::setHeaterDuty(0,255,&ticket);
+            assert(requestedDuty[0]==(interior?255:0));
+        }
+        // A rail must revoke an old ticket even if a plausible value follows.
+        resetFixture(0); publish(0);
+        {
+            HAL::HeaterSample old; uint16_t observed;
+            assert(old.read(0,observed) && observed==1234);
+            publish(0,raw);
+            assert(bool(heaterSampleState[0]&SampleReserved)==interior);
+            publish(0);
+            HAL::setHeaterDuty(0,255,&old);
+            assert(requestedDuty[0]==(interior?255:0));
+        }
+    }
+    std::puts("PASS ADC all 65536 uint16_t values: new grant and intervening publication");
+}
+
 int main(){
+    checkFullAdcRailDomain();
     checkFeedMaskEquivalence();
     checkZeroRevocation();
     checkAllHeaterRevocation();

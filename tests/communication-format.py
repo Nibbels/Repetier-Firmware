@@ -149,6 +149,16 @@ def main():
     source = (firmware / 'Communication.cpp').read_text(encoding='utf-8')
     header = (firmware / 'Communication.h').read_text(encoding='utf-8')
     communication_inventory(firmware, header)
+    # Take the two adjacent RAW field calls from the actual report.
+    # The byte oracle is independent of the production ADC constants.
+    commands = (firmware / 'Commands.cpp').read_text(encoding='utf-8')
+    raw_fields = re.findall(
+        r"(?m)^[ \t]*(Com::printF\(Com::tSpaceRaw, \(int\)(?:NUM_EXTRUDER|i)\);)\n"
+        r"[ \t]*(Com::printF\(Com::tColon, [^;\n]+(?:heatedBedController|tool)\.currentTemperature\);)",
+        commands)
+    assert len(raw_fields) == 2, raw_fields
+    assert "NUM_EXTRUDER" in raw_fields[0][0] and "heatedBedController." in raw_fields[0][1]
+    assert "(int)i" in raw_fields[1][0] and "tool." in raw_fields[1][1]
     # Keep the AVR int overloads distinct on a host where int32_t is int.
     header = header.replace('#include "HAL.h"\n', '').replace('int value)', 'int16_t value)')
     methods = source[source.index('void Com::cap('):].replace('int value)', 'int16_t value)')
@@ -204,6 +214,20 @@ static std::string legacyFloat(float number, uint8_t digits, bool comma) {
     return result;
 }
 int main() {
+
+    // Actual report calls and formatter, independent signed byte oracle.
+    // Includes non-publishable 4093..4095: no accidental unsigned inversion.
+    struct { int16_t currentTemperature; } heatedBedController, tool;
+    for (int raw=0; raw<4096; ++raw) {
+        heatedBedController.currentTemperature=int16_t(raw);
+        tool.currentTemperature=int16_t(raw);
+        #include "adc-raw-bed.inc"
+        expect("bed RAW", " RAW2:"+std::to_string(4092-raw));
+        for (int i=0; i<NUM_EXTRUDER; ++i) {
+            #include "adc-raw-tool.inc"
+            expect("tool RAW", " RAW"+std::to_string(i)+":"+std::to_string(4092-raw));
+        }
+    }
     Com::print(int32_t(0)); expect("zero", "0");
     Com::print(int32_t(-17)); expect("negative", "-17");
     Com::print(std::numeric_limits<int32_t>::max()); expect("signed max", "2147483647");
@@ -261,6 +285,8 @@ int main() {
         build = Path(directory)
         (build / 'communication-host.h').write_text(header, encoding='utf-8')
         (build / 'communication-methods.inc').write_text(constants + '\n' + methods, encoding='utf-8')
+        (build / 'adc-raw-bed.inc').write_text('\n'.join(raw_fields[0]), encoding='utf-8')
+        (build / 'adc-raw-tool.inc').write_text('\n'.join(raw_fields[1]), encoding='utf-8')
         (build / 'replay.cpp').write_text(harness, encoding='utf-8')
         executable = build / 'replay'
         flags = ['-fsanitize=undefined', '-fno-sanitize-recover=undefined'] if args.ubsan else []
