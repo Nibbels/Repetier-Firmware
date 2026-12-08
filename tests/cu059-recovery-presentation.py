@@ -66,7 +66,7 @@ def extracted():
     runtime += section("EepromZoneRuntime.cpp", "void EEPROM::meshTransferFault()", "bool EEPROM::serviceMeshIO()")
     host = section("GCodeSystem.cpp", "void restoreConfigurationDefaults()", "} // namespace GCodeCommands")
     boot = section("RF.cpp", "static void setupForPrinting()", "bool isAnyScanRunning()")
-    panel = "void UIDisplay::finishAction(int action) { switch(action) {\n"
+    # Extract the real pre-dispatch admission, including CU051 completion.\n    panel = section("UiSettings.cpp", "void UIDisplay::finishAction(int action)", "    case UI_ACTION_RF_RESET_ACK:")
     panel += section("UiSettings.cpp", "    case UI_ACTION_RESTORE_DEFAULTS:", "    case UI_ACTION_BED_CUTOFF:")
     panel += "default: assert(false); } }\n"
     panel += "void UIDisplay::mainSwitchCase(int action) { switch(action) {\n"
@@ -133,8 +133,22 @@ static void reportRecovery() {
     runtime = change(runtime, "bool loadFull(bool reset,bool startup) {",
                      "static void reportRecovery();\nbool loadFull(bool reset,bool startup) {")
     runtime = change(runtime, "    EEPROM::reportRecovery();", "    reportRecovery();")
-    runtime = change(runtime, "void EEPROM::restoreEEPROMSettingsFromConfiguration(){loadFull(true,false);}",
-                     "bool EEPROM::restoreEEPROMSettingsFromConfiguration(){return loadFull(true,false);}")
+    # Historical A remains a comparison only. Preserve the now-integrated
+    # CU050 parking guard and its late terminal/paused-frame recheck.
+    start = runtime.index("void EEPROM::restoreEEPROMSettingsFromConfiguration()")
+    end = runtime.index("}", start) + 1
+    original = runtime[start:end]
+    if original == "void EEPROM::restoreEEPROMSettingsFromConfiguration(){loadFull(true,false);}":
+        restored = "bool EEPROM::restoreEEPROMSettingsFromConfiguration(){return loadFull(true,false);}"
+    else:
+        assert original.count("loadFull(true,false) && lastOk && idle() && !Printer::pause.blocksCalibration()") == 1
+        restored = """bool EEPROM::restoreEEPROMSettingsFromConfiguration() {
+    const bool restored=loadFull(true,false);
+    if (restored && lastOk && idle() && !Printer::pause.blocksCalibration())
+        Printer::pause.restoreDefaultParking();
+    return restored;
+}"""
+    runtime = change(runtime, original, restored)
     host = change(host, "    EEPROM::restoreEEPROMSettingsFromConfiguration();\n    if(!EEPROM::lastOperationSucceeded() || EEPROM::recoveryPending())return;",
                   "    if(!EEPROM::restoreEEPROMSettingsFromConfiguration() || EEPROM::recoveryPending())return;")
     boot = change(boot, "EEPROM::reportRecovery();", "EEPROM::showRecovery();")

@@ -22,6 +22,7 @@
 #define UI_PRINTER_NAME "printer"
 constexpr uint8_t UI_ROWS=4, MAX_MENU_LEVELS=6;
 constexpr int UI_ACTION_OK=1001, UI_ACTION_RESTORE_DEFAULTS=1126, UI_ACTION_EEPROM_RECOVERY=1677;
+constexpr int UI_ACTION_STOP_ACK=1109, UI_ACTION_RF_RESET_ACK=1525;
 constexpr int ENABLE_KEY_1=1, ENABLE_KEY_4=4, ENABLE_KEY_E5=5, LCD_CLEAR=1;
 using PGM_P=const char*;
 using millis_t=uint32_t;
@@ -55,7 +56,7 @@ static bool offsetOK;
 static int32_t savedOffset;
 #endif
 static uint32_t pending, durableAlerts;
-static bool terminal, busy, commandBlocked, paused, lines, direct, cmp, scan, tune, errorLatch;
+static bool terminal, busy, commandBlocked, completionBlocked, paused, lines, direct, cmp, scan, tune, errorLatch;
 static bool keysPressed, waitOK, forceCleanReset, faultThermal;
 static int injection;
 static unsigned restores, loads, invalidations, acks, reads, finishes, initOutputs, parking;
@@ -63,7 +64,8 @@ static std::vector<std::string> host;
 namespace Printer {
 bool blockAll;
 struct Job {bool isBusy(){return busy;}bool commandsBlocked(){return commandBlocked||terminal;}
-    bool emergencyLocked(){return terminal;}} printJob;
+    bool emergencyLocked(){return terminal;}
+    bool externalChangesBlocked(){return terminal||commandBlocked||completionBlocked;}} printJob;
 struct Pause {bool isPaused(){return paused;}bool isSettled(){return paused;}
     bool parkBlocked=false;bool blocksCalibration(){return paused||parkBlocked;}
     void restoreDefaultParking(){++parking;}} pause;
@@ -255,7 +257,7 @@ static void reset(uint32_t alerts,bool runtime=false){
     pidSaves=pidSuccess=offsetCalls=savedMask=0;offsetOK=true;savedOffset=0;
 #endif
     pending=runtime?alerts:AllAlerts;durableAlerts=alerts;
-    terminal=busy=commandBlocked=paused=lines=direct=cmp=scan=tune=errorLatch=false;
+    terminal=busy=commandBlocked=completionBlocked=paused=lines=direct=cmp=scan=tune=errorLatch=false;
     Printer::pause.parkBlocked=false;
     Printer::blockAll=false;keysPressed=forceCleanReset=faultThermal=false;waitOK=true;
     injection=None;restores=loads=invalidations=acks=reads=finishes=initOutputs=parking=0;
@@ -468,6 +470,18 @@ int main(){
         if(!thermal&&PROPOSAL)assert(!std::strcmp(uid.statusMsg,"EEPROM fault"));
         ++n;
     }
+    // CU051: completion forbids machine-changing confirmation and direct
+    // menu action even before a terminal latch. Keep all prior cases.
+    reset(0,true);completionBlocked=true;
+    factory(1);
+    assert(!restores&&!loads&&!parking&&outputsAdmitted&&host.empty());++n;
+    reset(AllAlerts);EEPROM::init();completionBlocked=true;
+    const auto completionHost=host;uid.confirmationRows_=0;
+    uid.mainSwitchCase(UI_ACTION_OK);
+    assert(!acks&&!reads&&uid.recoveryDialog()&&host==completionHost);
+    assert(!EEPROM::settingsReady()&&durableAlerts==AllAlerts);++n;
+    uid.menuEsc();uid.executeMenuCommand(UI_ACTION_EEPROM_RECOVERY);
+    assert(!uid.recoveryDialog()&&host==completionHost);++n;
     // Existing error latch remains authoritative over normal status writes.
     reset(blockBit(BedSafety));EEPROM::init();
     uid.setStatusP("prior error",true);initRF();
