@@ -11,13 +11,13 @@ from fixtures.lcd_reset import reset_source
 
 fw=Path(__file__).resolve().parents[1]/"Repetier"
 source=(fw/"Ui.cpp").read_text()
-assert not re.search(r"\bWRITE\(UI_DISPLAY_",source), "LCD write bypasses the shared-port helper"
-start=source.index("#define LCD_WRITE(pin, value)")
+assert not re.search(r"\bGpio::Pin<UI_DISPLAY_\w+>::(?:write|high|low)\(",source), "LCD write bypasses the shared-port helper"
+start=source.index("// LCD GPIO shares PORTK")
 end=source.index("void UIDisplay::loadStartupCharacters()",start)
 transport=source[start:end]
-init=source[source.index("static __attribute__((noinline)) void lcdStartController()"):source.index("#undef LCD_WRITE")]
-assert init.count("LCD_WRITE(UI_DISPLAY_RS_PIN, LOW)")==2
-assert init.count("LCD_WRITE(UI_DISPLAY_ENABLE_PIN, LOW)")==1
+init=source[source.index("static __attribute__((noinline)) void lcdStartController()"):source.index("// ----------- end direct LCD driver")]
+assert init.count("lcdWrite<UI_DISPLAY_RS_PIN>(LOW)")==2
+assert init.count("lcdWrite<UI_DISPLAY_ENABLE_PIN>(LOW)")==1
 
 stub=r'''
 #include <cassert>
@@ -61,7 +61,11 @@ void fakeWrite(int pin,bool value){
     pending[g]=true;servicePending();
     latch[g]=value?uint8_t(old|mask):uint8_t(old&~mask); // AVR store
 }
-#define WRITE(pin,value) fakeWrite(pin,bool(value))
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { fakeWrite(Number,value); }
+};
+}
 namespace HAL {
 void delayMicroseconds(unsigned us){assert(us==320 && depth==0);++delayCount;}
 }
@@ -71,16 +75,16 @@ void reset(bool enabled,uint8_t initial){
 }
 '''
 checks=r'''
-// Exercise the real macro on each LCD output, preserving entry interrupt state.
+// Exercise the real template on each LCD output, preserving entry interrupt state.
 void one(int pin,bool value,bool enabled,uint8_t initial){
     reset(enabled,initial);
     switch(pin){
-    case UI_DISPLAY_RS_PIN: LCD_WRITE(UI_DISPLAY_RS_PIN,value);break;
-    case UI_DISPLAY_D4_PIN: LCD_WRITE(UI_DISPLAY_D4_PIN,value);break;
-    case UI_DISPLAY_D5_PIN: LCD_WRITE(UI_DISPLAY_D5_PIN,value);break;
-    case UI_DISPLAY_D6_PIN: LCD_WRITE(UI_DISPLAY_D6_PIN,value);break;
-    case UI_DISPLAY_D7_PIN: LCD_WRITE(UI_DISPLAY_D7_PIN,value);break;
-    case UI_DISPLAY_ENABLE_PIN: LCD_WRITE(UI_DISPLAY_ENABLE_PIN,value);break;
+    case UI_DISPLAY_RS_PIN: lcdWrite<UI_DISPLAY_RS_PIN>(value);break;
+    case UI_DISPLAY_D4_PIN: lcdWrite<UI_DISPLAY_D4_PIN>(value);break;
+    case UI_DISPLAY_D5_PIN: lcdWrite<UI_DISPLAY_D5_PIN>(value);break;
+    case UI_DISPLAY_D6_PIN: lcdWrite<UI_DISPLAY_D6_PIN>(value);break;
+    case UI_DISPLAY_D7_PIN: lcdWrite<UI_DISPLAY_D7_PIN>(value);break;
+    case UI_DISPLAY_ENABLE_PIN: lcdWrite<UI_DISPLAY_ENABLE_PIN>(value);break;
     default:assert(false);
     }
     assert(irq==enabled && depth==0 && writes.size()==1);
@@ -136,10 +140,15 @@ variants=[
 ]
 with tempfile.TemporaryDirectory() as d:
     (Path(d)/"lcd-reset.inc").write_text(reset_source(source))
+    start=source.index("void UIDisplay::serviceDisplay()")
+    end=source.index("__attribute__((noinline)) void UIDisplay::renderEmergencyRow",start)
+    (Path(d)/"lcd-display.inc").write_text(source[start:end])
     reset=Path(d)/"lcd-reset"
-    subprocess.run([os.environ.get("CXX","c++"),"-std=c++11","-O2","-Wall","-Wextra","-Werror",
-                    "-I",d,str(fw.parent/"tests/lcd-runtime-service.cpp"),"-o",str(reset)],check=True)
-    subprocess.run([str(reset)],check=True,timeout=10)
+    for width in (16,20):
+        subprocess.run([os.environ.get("CXX","c++"),"-std=c++11","-O2","-Wall","-Wextra","-Werror",
+                        f"-DUI_COLS={width}","-I",d,str(fw.parent/"tests/lcd-runtime-service.cpp"),"-o",str(reset)],check=True)
+        subprocess.run([str(reset)],check=True,timeout=10)
+        print(f"LCD {width}x4: terminal boot abort, seven independent bitmaps, no DDRAM before restoration PASS")
     print("LCD reset timing, per-visit bound, rollover, glyph order and restart polling PASS")
     p=Path(d)/"lcd.cpp";exe=Path(d)/"lcd"
     p.write_text(stub+transport+checks)

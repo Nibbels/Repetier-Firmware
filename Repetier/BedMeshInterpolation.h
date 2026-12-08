@@ -15,7 +15,7 @@ struct MeshSpan {
 // Share the actual binary32 coordinate calculation between admission and
 // interpolation. Never validate a host long (which can be wider than AVR).
 inline float WorkingBedMesh::coordinateSteps(uint8_t axis, uint8_t index, float stepsPerMm) const {
-    const int16_t mm = axis == X_AXIS ? cells_[index][0] : cells_[0][index];
+    const int16_t mm = signedWord(axis == X_AXIS ? cells_[index][0] : cells_[0][index]);
     return float(mm) * stepsPerMm;
 }
 
@@ -58,11 +58,13 @@ MeshSpan WorkingBedMesh::span(uint8_t axis, long position) const {
     return {low, low, 0, 0};
 }
 
-long WorkingBedMesh::depthAt(long x, long y) const {
+long WorkingBedMesh::shapeCorrectionAt(long x, long y) const {
     const auto column = span(X_AXIS, x);
     const auto row = span(Y_AXIS, y);
-    const long front = column.depth(cells_[column.low][row.low], cells_[column.high][row.low]);
-    const long back = column.depth(cells_[column.low][row.high], cells_[column.high][row.high]);
+    // Convert before subtracting: unsigned relief can span 65535 steps,
+    // and AVR int is only 16 bits. X-then-Y truncation stays unchanged.
+    const long front = column.depth(-long(cells_[column.low][row.low]), -long(cells_[column.high][row.low]));
+    const long back = column.depth(-long(cells_[column.low][row.high]), -long(cells_[column.high][row.high]));
     return row.depth(front, back);
 }
 

@@ -6,14 +6,23 @@
 |---|---|
 | [Task0032](Task0032.md) and [Task0039](Task0039.md) | Combined print core, transport and native AVR status for #117 |
 | [Task0034](Task0034.md) | Integrated heater-safety baseline, limits of its proof and final-image obligations |
-| [Task0041](Task0041.md) | Serialized typed constants and consistency cleanup after Task0032/0039 |
-| [Task0042](Task0042.md) | Deferred XY homing and tool-reference recovery ownership review |
 | [Task0043](Task0043.md) | Active independent research: adaptive SenseOffset and DMS history disposition; production deferred |
-| [Task0038](Task0038.md), [Task0040](Task0040.md) and [Task0036](Task0036.md) | Subsequent compiler comparison, optional guidance restoration and mandatory final qualification |
-| [Task0035](Task0035.md) and [Task0037](Task0037.md) | Deferred work requiring owner activation |
+| [Task0038](Task0038.md) and [Task0036](Task0036.md) | Subsequent compiler comparison and mandatory final qualification |
 | [Audit reports](../audits/) and [device plan](../audits/Task0016-device-plan.md) | Verification results and remaining physical checks |
 
 Keep the task file current by updating the checkpoint in place. Record the owner, open decisions and checks, and exact evidence references. Before retiring a log or moving a task to history, verify that its original revision is reachable and that every open obligation has a current home. Link exact source and binary evidence from the checkpoint. Details needed only on demand belong in mechanism notes, audit/evidence reports or pinned history. Use the [versioned CI archive](https://github.com/Nibbels/Repetier-Firmware/blob/a7ba9166ba21636fea7918e264852055367a2eec/README.md) for selected external artifacts and the [CI rules](../../docs/ci-regression-map.md#retaining-ci-evidence) for preserving new ones.
+
+## Retired / transferred tasks (2026-12-07)
+
+The original task files remain reachable by immutable links and short redirect records; there is no separate active TASK assignment or outstanding duplicate gate.
+
+| Original task | Current disposition |
+|---|---|
+| [Task0035](https://github.com/Nibbels/Repetier-Firmware/blob/967e4ed3a330f684d50349f5302e16e435d5817e/coordination/tasks/Task0035.md) | CLOSED, owner explicitly rejects replacement PrintUsage; original removal c383a671 retained. |
+| [Task0037](https://github.com/Nibbels/Repetier-Firmware/blob/967e4ed3a330f684d50349f5302e16e435d5817e/coordination/tasks/Task0037.md) | CLOSED, owner explicitly rejects replacement M3029; original removal a4294bda retained. |
+| [Task0041](https://github.com/Nibbels/Repetier-Firmware/blob/967e4ed3a330f684d50349f5302e16e435d5817e/coordination/tasks/Task0041.md) | DONE / archived as [CU-063](../cleanup/COMPLETED.md#cu-063--abschluss-task0041-konstanten-header-owner-und-kleine-konsistenzkorrekturen); #148 and follow-ups qualified; specific remaining homing/text issues transferred. |
+| [Task0042](https://github.com/Nibbels/Repetier-Firmware/blob/967e4ed3a330f684d50349f5302e16e435d5817e/coordination/tasks/Task0042.md) | Transferred to [CU-064](../CLEANUP_TASKS.md#cu-064--xy-referenz-und-tool-recovery-task0042-abschließender-ownership-cleanup), including independent reference/safety review; #153 remains tracking. |
+| [Task0040](https://github.com/Nibbels/Repetier-Firmware/blob/967e4ed3a330f684d50349f5302e16e435d5817e/coordination/tasks/Task0040.md) | Transferred to [CU-065](../CLEANUP_TASKS.md#cu-065--bedienhinweise-und-diagnose-texte-task0040-auf-heutige-firmware-konsolidieren), current consistent operator guidance, no legacy restoration. |
 
 ## Historical task records
 

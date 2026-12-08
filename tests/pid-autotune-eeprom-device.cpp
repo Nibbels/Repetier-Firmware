@@ -59,9 +59,9 @@ uint8_t save(uint32_t mask,void* context,bool(*provide)(void*,uint8_t,uint8_t*,u
     auto p=[&](uint8_t id,uint8_t* d,uint8_t n){return provide(context,id,d,n);};
     return uint8_t(session().save(mask,p));
 }
-uint8_t restore(Inspection& state,bool reset,bool fold){
+uint8_t restore(Inspection& state,bool reset){
     FactoryDefaults defaults(1.0f,5);
-    return uint8_t(session().restore(defaults,state,reset,fold));
+    return uint8_t(session().restore(defaults,state,reset));
 }
 uint8_t load(Inspection& state,void* context,bool(*consume)(void*,uint8_t,const uint8_t*,uint8_t,uint32_t)){
     auto c=[&](uint8_t id,const uint8_t* d,uint8_t n,uint32_t alerts){return consume(context,id,d,n,alerts);};

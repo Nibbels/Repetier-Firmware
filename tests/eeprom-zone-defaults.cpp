@@ -163,10 +163,39 @@ static void sessionReplay(FactoryDefaults& defaults) {
     auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
     assert(session.hostEdit(address(Field::F_ZAXIS_STEPS_PER_MM),3,0,2.0f,noAdmission,noPublish)==Result::Invalid);
     assert(dev.programs==writes&&!busy);
+    // A valid older schema-5 record must not cause recommissioning or
+    // writes merely because its former preference is no longer live.
+    for(uint8_t oldValue : {uint8_t(1),uint8_t(2),uint8_t(3),uint8_t(255)}) {
+        struct OldRecord {
+            uint8_t value;
+            bool operator()(uint8_t id,uint8_t* data,uint8_t n) {
+                assert(id==Reserved18 && n==6);
+                const uint8_t oldBytes[]={1,1,1,value,0,1};
+                memcpy(data,oldBytes,sizeof(oldBytes));return true;
+            }
+        } old{oldValue};
+        {
+            ReadyByteIO<BusyDevice> io(dev);
+            Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
+            SessionGuard guard(busy);
+            assert(raw.commit(blockBit(Reserved18),old));
+        }
+        const auto image=dev.bytes;
+        writes=dev.programs;
+        assert(session.restore(defaults,state)==Result::Ok);
+        assert(state.alerts==AllAlerts && dev.bytes==image && dev.programs==writes);
+        count=0;
+        assert(session.load(consumer,state)==Result::Ok && count==Last);
+        const Patch retired=Patch::byte(static_cast<Field>(0x0A46),oldValue);
+        assert(session.patch(&retired,1)==Result::Invalid && dev.bytes==image && dev.programs==writes);
+        assert(session.hostEdit(0x0A46,0,oldValue,0.0f,noAdmission,noPublish)==Result::Invalid);
+        assert(dev.bytes==image && dev.programs==writes && !busy);
+    }
     // Construct an old CRC-correct geometry with resolution too small
     // for the full advertised acceleration range. Repair only Geometry;
     // a previously saved independent preference survives.
-    const Patch preference=Patch::byte(Field::F_RF_Z_MODE,Z_VALUE_MODE_Z_MIN);
+    const uint8_t preferenceValue=CASE_LIGHTS_DEFAULT_ON?0:1;
+    const Patch preference=Patch::byte(Field::F_RF_CASE_LIGHT_MODE,preferenceValue);
     assert(session.patch(&preference,1)==Result::Ok);
     {
         ReadyByteIO<BusyDevice> io(dev);
@@ -178,21 +207,21 @@ static void sessionReplay(FactoryDefaults& defaults) {
         assert(!before.invalid && semanticInvalid(raw,before)==blockBit(Geometry));
         auto plan=recoveryPlan(before,blockBit(Geometry));
         assert(plan.kind==RecoveryKind::Repair && plan.mask==blockBit(Geometry));
-        plan=recoveryPlan(before,blockBit(Geometry)|blockBit(Panel));
+        plan=recoveryPlan(before,blockBit(Geometry)|blockBit(Lighting));
         assert(plan.kind==RecoveryKind::Reset);
     }
     count=0;
     assert(session.load(consumer,state)==Result::NeedsRecovery && !count);
     assert(session.restore(defaults,state)==Result::Ok);
     {
-        uint8_t panel[MaxPayload];uint32_t alerts=0;
-        assert(session.read(Panel,panel,length(Panel),alerts)==Result::Ok);
-        assert(BlockDecoder(Panel,panel,length(Panel)).u8(Field::F_RF_Z_MODE)==Z_VALUE_MODE_Z_MIN);
+        uint8_t lighting[MaxPayload];uint32_t alerts=0;
+        assert(session.read(Lighting,lighting,length(Lighting),alerts)==Result::Ok);
+        assert(BlockDecoder(Lighting,lighting,length(Lighting)).u8(Field::F_RF_CASE_LIGHT_MODE)==preferenceValue);
     }
     // Restore exact factory preference for the existing replay below.
-    uint8_t panelDefault[MaxPayload];assert(defaults(Panel,panelDefault,length(Panel)));
-    const Patch resetPreference=Patch::byte(Field::F_RF_Z_MODE,
-        BlockDecoder(Panel,panelDefault,length(Panel)).u8(Field::F_RF_Z_MODE));
+    uint8_t lightingDefault[MaxPayload];assert(defaults(Lighting,lightingDefault,length(Lighting)));
+    const Patch resetPreference=Patch::byte(Field::F_RF_CASE_LIGHT_MODE,
+        BlockDecoder(Lighting,lightingDefault,length(Lighting)).u8(Field::F_RF_CASE_LIGHT_MODE));
     assert(session.patch(&resetPreference,1)==Result::Ok);
     writes=dev.programs;
 #if NUM_EXTRUDER > 1
@@ -238,13 +267,13 @@ static void sessionReplay(FactoryDefaults& defaults) {
     edit.threshold=500;
     assert(session.save(blockBit(SenseOffset),edit)==Result::Ok && dev.programs>writes);
     // A field edit starts from the committed payload, including unrelated
-    // live settings in the same block and the active Z display preference.
-    const Patch patches[]={Patch::byte(Field::F_RF_Z_MODE,Z_VALUE_MODE_Z_MIN),
+    // live settings in the same block and the independent lighting preference.
+    const Patch patches[]={Patch::byte(Field::F_RF_CASE_LIGHT_MODE,preferenceValue),
                            Patch::word(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX,120)};
     assert(session.patch(patches,2)==Result::Ok);
     auto patched=[&](uint8_t id,const uint8_t* data,uint8_t n,uint32_t){
         BlockDecoder d(id,data,n);
-        if(id==Panel) assert(d.u8(Field::F_RF_Z_MODE)==Z_VALUE_MODE_Z_MIN);
+        if(id==Lighting) assert(d.u8(Field::F_RF_CASE_LIGHT_MODE)==preferenceValue);
         if(id==SenseOffset) {
             assert(d.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS)==500);
             assert(d.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX)==120);
@@ -254,10 +283,10 @@ static void sessionReplay(FactoryDefaults& defaults) {
     assert(session.load(patched,state)==Result::Ok);
     writes=dev.programs;
     assert(session.patch(patches,2)==Result::Ok && dev.programs==writes);
-    const Patch wrong[]={Patch::word(Field::F_RF_Z_MODE,1)};
+    const Patch wrong[]={Patch::word(Field::F_RF_CASE_LIGHT_MODE,1)};
     const Patch duplicate[]={patches[0],patches[0]};
     const Patch bed[]={Patch::byte(Field::F_NEW_BED_EMERGENCY_C,120)};
-    const Patch bad[]={Patch::byte(Field::F_RF_Z_MODE,0)};
+    const Patch bad[]={Patch::byte(Field::F_RF_CASE_LIGHT_MODE,2)};
     assert(session.patch(wrong,1)==Result::Invalid);
     assert(session.patch(duplicate,2)==Result::Invalid);
     assert(session.patch(bed,1)==Result::Invalid);
@@ -442,12 +471,18 @@ static void factoryImageReplay() {
                             payload[at+1]=uint8_t(oldZJog>>8);
                             assert(validBlock(id,payload,n));
                         }
-                        if(id==Panel) {
-                            assert(n==6 && !payload[0] && !payload[1] && !payload[2]
-                                   && !payload[4] && !payload[5]);
+                        if(id==Reserved18) {
+                            assert(n==6);
+                            for(uint8_t i=0;i<n;++i)assert(!payload[i]);
                             payload[0]=payload[1]=payload[2]=1;
                             payload[4]=xy;payload[5]=fr;
-                            assert(validBlock(id,payload,n));
+                            for(unsigned oldValue=0;oldValue<256;++oldValue) {
+                                payload[3]=uint8_t(oldValue);
+                                assert(validBlock(id,payload,n));
+                            }
+                            // Reconstruct only the retired default for the
+                            // independent historical digest, not production.
+                            payload[3]=3;
                         }
                         for(uint8_t i=1;i<=n;++i) {
                             digest=(digest^guard[i])*16777619UL;
@@ -774,7 +809,6 @@ int main(){
     rejected(Pressure,Field::F_RF_EMERGENCYPAUSEDIGITSMIN,32767,4);
     rejected(Scan,Field::F_RF_MOD_ZOS_SCAN_POINT_Y,255,1);
     rejected(Wobble,Field::F_RF_MOD_WOBBLE_FIX_AMPX,1000,2);
-    rejected(Panel,Field::F_RF_Z_MODE,0,1);
     rejected(Lighting,Field::F_RF_CASE_LIGHT_MODE,2,1);
     rejected(PartFan,Field::F_RF_PART_FAN_PWM_MIN,255,1);
     rejected(PartFan,Field::F_RF_PART_FAN_PWM_MIN,0,1);
@@ -794,7 +828,7 @@ int main(){
                         Field::F_RF_PREHEAT_A_HOTEND,Field::F_RF_PREHEAT_B_HOTEND}) {
         const bool bed=field==Field::F_RF_PREHEAT_A_BED || field==Field::F_RF_PREHEAT_B_BED;
         const int32_t minimum=bed?UI_SET_MIN_HEATED_BED_TEMP:UI_SET_MIN_EXTRUDER_TEMP;
-        const int32_t maximum=bed?(UI_SET_MAX_HEATED_BED_TEMP<140?UI_SET_MAX_HEATED_BED_TEMP:140)
+        const int32_t maximum=bed?140
             :UI_SET_MAX_EXTRUDER_TEMP;
         uint8_t data[MaxPayload];
         const uint8_t n=length(Preheat);
@@ -859,6 +893,14 @@ int main(){
     assert(hostAccess(-1,0)==HostAccess::Unknown);
     assert(hostAccess(65536L+address(Field::F_NEW_BED_EMERGENCY_C),0)==HostAccess::Unknown);
     assert(hostAccess(address(Field::F_NEW_BED_EMERGENCY_C),0)==HostAccess::ReadOnly);
+    // Reserved slot 18 has no patchable/public field, despite retaining
+    // its original record length and CRC coverage in schema 5.
+    assert(address(Reserved18)==0x0A40 && length(Reserved18)==6);
+    for(uint16_t pos=0x0A40;pos<0x0A60;++pos) {
+        assert(!fieldWidth(pos));
+        for(uint8_t wire=0;wire<5;++wire)
+            assert(hostAccess(pos,wire)==HostAccess::Unknown);
+    }
     // Removed slot stays outside the host and internal field inventories.
     for (uint16_t pos=0x0AC0;pos<0x0AE0;++pos) {
         assert(!fieldWidth(pos));

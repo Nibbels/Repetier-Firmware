@@ -91,6 +91,18 @@ struct Job{bool emergencyLocked(){return terminal;}}printJob;
 void disableAllSteppersNow(){assert(idleAllowed&&cold);++admissions;}
 void setHomed(bool x,bool y,bool z){assert(!x&&!y&&!z);}
 }
+static bool profileReady=true;
+static unsigned externalCommits=0;
+static int32_t durableManual=0;
+bool bedCalibrationReady(){return profileReady;}
+namespace BedMesh {
+bool setManualOffset(int32_t value){
+    assert(idleAllowed&&cold&&!terminal&&!autotune&&!Printer::blockAll);
+    if(!profileReady || !Printer::zOffset.setManualMicrometers(value,100.0f))return false;
+    if(durableManual!=value){durableManual=value;++externalCommits;}
+    return true;
+}
+}
 struct TemperatureController{
     static bool autotuneActive(){return autotune;}
     void invalidatePidCalibration(){++revocations;}
@@ -157,7 +169,7 @@ static void verifyReport(FactoryDefaults& defaults) {
         expected<<"EPR:"<<unsigned(f.wire)<<" "<<f.pos<<" ";
         if(f.wire==0)expected<<unsigned(*p);
         else if(f.wire==1){int16_t v;memcpy(&v,p,2);expected<<v;}
-        else if(f.wire==2){int32_t v;memcpy(&v,p,4);expected<<v;}
+        else if(f.wire==2){int32_t v;memcpy(&v,p,4);expected<<(f.pos==address(Field::F_RF_Z_OFFSET)?durableManual:v);}
         else {float v;memcpy(&v,p,4);expected<<std::fixed<<std::setprecision(f.digits)<<v;}
         expected<<" ";
         if(id==Extruder0Motion||id==Extruder1Motion||id==Hotend0||id==Hotend1)
@@ -167,6 +179,7 @@ static void verifyReport(FactoryDefaults& defaults) {
     }
     auto before=dev.bytes;
     unsigned writes=dev.programs;
+    output.clear();progressCalls=0;
     EEPROM::writeSettings();
     if(output!=expected.str()){
         fprintf(stderr,"M205 expected:\n%s\nactual:\n%s",expected.str().c_str(),output.c_str());abort();
@@ -189,6 +202,10 @@ int main(){
     const auto retiredZButton=address(Field::ReservedZJogSteps);
     assert(hostAccess(retiredZButton,1)==HostAccess::Unknown);
     c.P=retiredZButton;c.T=1;c.S=100;rejected(c);
+    // All formerly accepted values at the retired address must now fail
+    // before admission, writes or live publication.
+    c.P=0x0A46;c.T=0;
+    for(int32_t oldValue : {1,2,3}) {c.S=oldValue;rejected(c);}
     unsigned denied=0;
     for(int32_t pos=0;pos<4096;++pos)for(uint8_t wire=0;wire<5;++wire){
         if(hostAccess(pos,wire)!=HostAccess::Unknown)continue;
@@ -226,14 +243,23 @@ int main(){
     c.T=0;c.P=address(Field::F_RF_MOTOR_CURRENT);c.S=1;rejected(c);
     c.P=address(Field::F_NEW_BED_EMERGENCY_C);c.S=100;rejected(c);
     c.T=2;c.P=address(Field::F_RF_Z_OFFSET);c.S=50;
-    Printer::zOffset.setManualMicrometers(100, 100.0f);
+    durableManual=100;
+    assert(Printer::zOffset.setManualMicrometers(100, 100.0f));
     terminal=true;rejected(c);terminal=false;
     idleAllowed=false;rejected(c);idleAllowed=true;
-    EEPROM::update(&c);assert(lastOk);
-    assert(session().read(EepromZones::ZOffset,data,length(EepromZones::ZOffset),alerts)==Result::Ok);
-    assert(BlockDecoder(EepromZones::ZOffset,data,length(EepromZones::ZOffset)).u32(Field::F_RF_Z_OFFSET)==50);
+    cold=false;rejected(c);cold=true;
+    profileReady=false;rejected(c);profileReady=true;
+    c.S=10001;rejected(c);c.S=50;
+    const auto internalBefore=dev.bytes;
     const auto offsetWrites=dev.programs;
-    EEPROM::update(&c);assert(lastOk && dev.programs==offsetWrites);
+    EEPROM::update(&c);assert(lastOk && externalCommits==1 && durableManual==50);
+    assert(Printer::zOffset.manualMicrometers()==50 && dev.bytes==internalBefore && dev.programs==offsetWrites);
+    EEPROM::update(&c);assert(lastOk && externalCommits==1 && dev.programs==offsetWrites);
+    // M205 reports the external live value, not the reserved MCU block.
+    output.clear();
+    EEPROM::writeSettings();
+    const auto row=std::string("EPR:2 ")+std::to_string(c.P)+" 50 ";
+    assert(output.find(row)!=std::string::npos);
     c.T=0;
     c.P=address(Field::F_E0_PID_MAX);c.S=83;c.s=false;rejected(c);
     assert(!settingsFaultLatched);
@@ -295,7 +321,7 @@ with tempfile.TemporaryDirectory() as d:
     fixture = root / "tests" / "fixtures" / "eeprom-host-schema5.tsv"
     rows = [line.split("\t") for line in fixture.read_text(encoding="utf-8").splitlines()
             if line and not line.startswith("#")]
-    assert len(rows) == 86
+    assert len(rows) == 85
     for model, extra, profile in profiles:
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror","-I",str(fw),
                         "-DMOTHERBOARD=DEVICE_TYPE_"+model,*extra,str(p),"-o",str(exe)],check=True)
@@ -309,7 +335,7 @@ with tempfile.TemporaryDirectory() as d:
         expected = ["\t".join((pos, wire, digits, str(int(bool(int(writable, 16) & profile))), label))
                     for present, writable, pos, wire, digits, label in rows
                     if int(present, 16) & profile]
-        assert len(expected) == {1: 67, 2: 86, 4: 86, 8: 70}[profile]
+        assert len(expected) == {1: 66, 2: 85, 4: 85, 8: 69}[profile]
         if actual != expected:
             raise AssertionError("".join(difflib.unified_diff(
                 [line + "\n" for line in expected], [line + "\n" for line in actual],

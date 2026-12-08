@@ -86,7 +86,7 @@ void dwell(GCode* com) {
 }
 
 void homeAxes(GCode* com) {
-    if (!isHomingAllowed(com)) {
+    if (!isHomingAllowed()) {
         return;
     }
     uint8_t home_all_axis = (com->hasNoXYZ() && !com->hasE());
@@ -204,6 +204,10 @@ void setManualZOffset(GCode* pCommand) {
     const bool inMillimeters = pCommand->hasZ();
     if (inMillimeters) {
         constexpr float maxOffsetMm = ZOffset::maxManualMicrometers / 1000.0f;
+        if (!isfinite(pCommand->Z)) {
+            showInvalidSyntax(pCommand->M);
+            return;
+        }
         pCommand->Z = RMath::clamp(pCommand->Z, -maxOffsetMm, maxOffsetMm);
         nTemp = long(pCommand->Z * 1000);
     } else if (pCommand->hasS()) {
@@ -213,13 +217,13 @@ void setManualZOffset(GCode* pCommand) {
         return;
     }
 
-    Printer::zOffset.setManualMicrometers(nTemp, Printer::stepsPerMm(Z_AXIS));
-    EEPROM::storeManualZOffset();
+    if (!BedMesh::setManualOffset(nTemp))
+        Com::printErrorFLN(PSTR("Z-offset edit rejected"));
 }
 
 void testHomingRepeatability(GCode* pCommand) {
     // Suspend the automatic correction for this guarded physical diagnostic.
-    if (!isHomingAllowed(pCommand))
+    if (!isHomingAllowed())
         return;
     if (Printer::blockAll || !Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
         PrintLine::hasLines() || PrintLine::directMoveActive()) {

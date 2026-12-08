@@ -6,7 +6,6 @@
 #include "Eeprom.h"
 #include "EepromZoneCodec.h"
 #include "EepromZoneStorage.h"
-#include "DisplayModes.h"
 #include "PreheatProfiles.h"
 #include "PidPower.h"
 #include "TemperatureSensorCatalog.h"
@@ -173,14 +172,14 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
             && rangeI16(int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2)),
                 WobbleCorrection::minimumAmplitudeMicrometers,WobbleCorrection::maximumAmplitudeMicrometers);
         break;
-    case Panel:
-        ok=rangeU8(d.u8(Field::F_RF_Z_MODE),1,3);
-        break;
+    case Reserved18:
+        // Only record integrity/length matter; no semantic values remain.
+        return true;
     case Lighting:
         ok=d.u8(Field::F_RF_CASE_LIGHT_MODE)<=1;
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-        ok &= d.u8(Field::F_RF_FET1_MODE)<=((X42_PIN>=0 && !HOTEND_COOLER_USES_PIN(X42_PIN))?1:0)
-            && d.u8(Field::F_RF_FET2_MODE)<=((X44_PIN>=0 && !HOTEND_COOLER_USES_PIN(X44_PIN))?1:0)
+        ok &= d.u8(Field::F_RF_FET1_MODE)<=(FET1_IS_ACCESSORY?1:0)
+            && d.u8(Field::F_RF_FET2_MODE)<=(FET2_IS_ACCESSORY?1:0)
             && d.u8(Field::F_RF_FET3_MODE)<=(FET3_IS_ACCESSORY?1:0);
 #else
         ok &= !d.u8(Field::F_RF_FET1_MODE) && !d.u8(Field::F_RF_FET2_MODE) && !d.u8(Field::F_RF_FET3_MODE);

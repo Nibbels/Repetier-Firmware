@@ -25,8 +25,30 @@ def check_retired_hal_accessors():
     print("Retired typed HAL EEPROM accessors: no maintained source references", flush=True)
 
 
+def check_retired_z_scale():
+    # A full maintained-tree token audit, not a grep over selected callers.
+    # Historical detached evidence is outside these directories.
+    retired = re.compile(
+        r"\b(?:ZMode|[zZ]DisplayMode|restoreZDisplayMode|toggleZDisplayMode|storeZDisplayMode|"
+        r"Z_VALUE_MODE_\w+|DEFAULT_Z_SCALE_MODE|UI_ACTION_ZMODE|UI_TEXT_Z_MODE\w*|"
+        r"ui_menu_z_mode|ui_text_z_mode_\w+|currentZPositionMM|tEPRZMode|F_RF_Z_MODE|"
+        r"ReservedPanelModes|ReservedPanelOptions)\b|%zm"
+    )
+    matches = []
+    for directory in (FW, ROOT / "tests", ROOT / "tools"):
+        for path in sorted(directory.rglob("*")):
+            if path == pathlib.Path(__file__).resolve() or path.suffix not in (".h", ".hpp", ".c", ".cpp", ".ino", ".inc", ".py", ".S", ".js", ".cjs"):
+                continue
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if retired.search(line):
+                    matches.append(f"{path.relative_to(ROOT)}:{number}: {line.strip()}")
+    assert not matches, "Retired Z-scale references:\n" + "\n".join(matches)
+    print("Retired Z scale: no maintained source references", flush=True)
+
+
 def main():
     check_retired_hal_accessors()
+    check_retired_z_scale()
     preheat = (FW / "PreheatProfiles.cpp").read_text(encoding="utf-8")
     hal = (FW / "HAL.h").read_text(encoding="utf-8")
     ui = (FW / "UiSettings.cpp").read_text(encoding="utf-8")
@@ -35,7 +57,7 @@ def main():
         extruder = (FW / "Extruder.h").read_text(encoding="utf-8")
         (work / "tool-offsets.inc").write_text(
             extruder[extruder.index("class ToolOffsets {"):extruder.index("class Extruder;")], encoding="utf-8")
-        owner = preheat[preheat.index("namespace {"):]
+        owner = preheat[preheat.index("bool PreheatProfiles::readStored("):]
         (work / "preheat-owner.inc").write_text(owner, encoding="utf-8")
         fan = (FW / "HAL.cpp").read_text(encoding="utf-8")
         settings = fan[fan.index("static uint8_t scaledPartFanDuty("):fan.index("/**\nThis timer is called")]
@@ -46,7 +68,7 @@ def main():
         command = commands[commands.index("void Commands::setFanSpeed("):commands.index("void Commands::emergencyStop()")]
         (work / "part-fan-command.inc").write_text(command.replace("void Commands::", "void "), encoding="utf-8")
         thermal = (FW / "GCodeThermal.cpp").read_text(encoding="utf-8")
-        (work / "part-fan-gcode.inc").write_text(thermal[thermal.index("void startPartFan("):thermal.index("void waitForHotendWithParameters(")], encoding="utf-8")
+        (work / "part-fan-gcode.inc").write_text(thermal[thermal.index("void startPartFan("):thermal.index("void waitForHotend(")], encoding="utf-8")
         live = (FW / "EepromZoneLive.cpp").read_text(encoding="utf-8")
         (work / "live-settings.inc").write_text(live.replace('#include "Repetier.h"\n', "", 1).replace('#include "StepExecutor.h"\n', "", 1), encoding="utf-8")
         runtime = (FW / "EepromZoneRuntime.cpp").read_text(encoding="utf-8")

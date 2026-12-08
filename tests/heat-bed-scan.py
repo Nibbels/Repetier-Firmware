@@ -14,6 +14,7 @@ def main():
     probe = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
     mesh = (firmware / "BedMesh.cpp").read_text(encoding="utf-8")
     storage = (firmware / "BedMeshStorage.h").read_text(encoding="utf-8")
+    grid = (firmware / "BedMeshGrid.h").read_text(encoding="utf-8")
     start = source.rindex("namespace {", 0, source.index("class HeatBedScan"))
     with TemporaryDirectory(prefix="rfx-bed-scan-") as temp:
         build = Path(temp)
@@ -36,8 +37,8 @@ def main():
         )
         (build / "bed-mesh-scan-firmware.inc").write_text(
             mesh[mesh.index("void WorkingBedMesh::clearWorking()"):mesh.index('#include "BedMeshGrid.h"')]
-            + storage[storage.index("bool WorkingBedMesh::reload("):storage.index("void WorkingBedMesh::prepareForUse(")]
-            + storage[storage.index("bool WorkingBedMesh::saveScannedGrid("):storage.index("bool WorkingBedMesh::writeSlotSelection(")]
+            + grid[grid.index("void WorkingBedMesh::normalizeRawGrid()"):grid.index("bool WorkingBedMesh::referenceFits(")]
+            + storage[storage.index("bool WorkingBedMesh::saveScannedGrid("):storage.index("bool WorkingBedMesh::saveProfileOffset(")]
             + "namespace BedMesh {\n"
             + "\n".join(mesh[mesh.index(first):mesh.index(last, mesh.index(first))]
                         for first, last in mesh_sections)

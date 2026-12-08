@@ -3,11 +3,19 @@
 from pathlib import Path
 import subprocess
 import tempfile
+import re
 
 root=Path(__file__).resolve().parents[1]
 firmware=root/"Repetier"
 probe=(firmware/"ScanProbe.cpp").read_text()
 ui=(firmware/"UiActions.cpp").read_text()
+rf=(firmware/"RF.cpp").read_text()
+admit=rf[rf.index("bool isHomingAllowed("):rf.index("bool hardwareTypeMatches(")]
+# Whole production tree: only the declaration, definition, and the three
+# current host/panel call sites may use this narrow admission API.
+uses={str(p.relative_to(firmware)): len(re.findall(r"\bisHomingAllowed\s*\(",p.read_text()))
+      for p in firmware.rglob("*") if p.is_file() and p.suffix in (".h",".hpp",".cpp",".c",".ino",".inc")}
+assert {p:n for p,n in uses.items() if n}=={"MotionSafety.h":1,"RF.cpp":1,"GCodeMotion.cpp":2,"UiActions.cpp":1}, uses
 render=probe[probe.index("void showAbortScanReason("):probe.index("\nbool moveZ(",probe.index("void showAbortScanReason("))]
 home=ui[ui.index("    case UI_ACTION_HOME_ALL:"):ui.index("    case UI_ACTION_LIGHTS_ONOFF:")]
 assert render.count("showError(")==1
@@ -16,9 +24,11 @@ assert home.count("showError(")==1 and home.count("Printer::homeAxesAndEnableCom
 # golden texts for old cases to detect unintended presentation drift.
 source=r"""
 #include "CalibrationScan.h"
+#include "MotionSafety.h"
 #include <cassert>
 #include <cstring>
 #include <cstdio>
+#include <initializer_list>
 #define PSTR(x) (x)
 #define PROGMEM
 #define pgm_read_word(p) (*(p))
@@ -28,15 +38,15 @@ static unsigned messages;
 static const char* head;
 static const char* line1;
 static const char* line2;
-void showError(const void* a,const void* b=nullptr,const void* c=nullptr){
-    ++messages;head=(const char*)a;line1=(const char*)b;line2=(const char*)c;
+void showError(const char* a,const char* b=nullptr,const char* c=nullptr){
+    ++messages;head=a;line1=b;line2=c;
 }
 """+render+r"""
 enum {UI_ACTION_HOME_ALL=23,UI_ACTION_HOME_X=97,UI_ACTION_HOME_Y=54,UI_ACTION_HOME_Z=18};
 const char* ui_text_home="Home";
 const char* ui_text_operation_denied="Operation denied";
-bool busy,debug,allowed;
-unsigned serial,admission,exits,homes,axes;
+bool busy,debug,allowed,scan;
+unsigned serial,scanSerial,admission,scanChecks,exits,homes,axes;
 struct PrintLine { static bool hasLines(){return busy;} };
 struct Printer {
     static bool debugErrors(){return debug;}
@@ -45,8 +55,11 @@ struct Printer {
 struct Com {
     static constexpr int tPrintingIsInProcessError=1;
     static void printFLN(int n){assert(n==1);++serial;}
+    static void printFLN(const char* msg){assert(std::strcmp(msg,"G28: homing blocked during bed scan")==0);++scanSerial;}
 };
-bool isHomingAllowed(void* p,int mode){assert(!p&&mode==1);++admission;return allowed;}
+namespace EEPROM { bool settingsReady(){++admission;return allowed;} }
+bool isAnyScanRunning(){++scanChecks;return scan;}
+"""+admit+r"""
 void exitmenu(){++exits;}
 void dispatch(int action){switch(action){
 """+home+r"""
@@ -87,19 +100,32 @@ int main(){
     const int actions[]={UI_ACTION_HOME_ALL,UI_ACTION_HOME_X,UI_ACTION_HOME_Y,UI_ACTION_HOME_Z};
     const unsigned masks[]={7,1,2,4};
     unsigned cases=0;
+    // Direct API truth table includes the silent serial variant; LCD remains
+    // independent of that flag and settings rejection precedes scan lookup.
+    for(bool ready:{false,true})for(bool scanning:{false,true})for(bool log:{false,true}) {
+        allowed=ready;scan=scanning;
+        messages=scanSerial=admission=scanChecks=0;
+        assert(isHomingAllowed(log)==(ready&&!scanning));
+        assert(admission==1&&scanChecks==unsigned(ready));
+        assert(messages==unsigned(ready&&scanning));
+        assert(scanSerial==unsigned(ready&&scanning&&log));
+        if(messages)assert(std::strcmp(head,"Home")==0&&std::strcmp(line1,"Operation denied")==0&&!line2);
+    }
     for(unsigned a=0;a<4;++a)
-        for(unsigned b=0;b<2;++b)for(unsigned d=0;d<2;++d)for(unsigned h=0;h<2;++h){
-            busy=b;debug=d;allowed=h;
-            messages=serial=admission=exits=homes=axes=0;
+        for(unsigned b=0;b<2;++b)for(unsigned d=0;d<2;++d)for(unsigned h=0;h<2;++h)for(unsigned s=0;s<2;++s){
+            busy=b;debug=d;allowed=h;scan=s;
+            messages=serial=scanSerial=admission=scanChecks=exits=homes=axes=0;
             dispatch(actions[a]);
-            assert(messages==b&&serial==b);
-            assert(admission==unsigned(!b));
-            assert(exits==unsigned(!b&&h)&&homes==exits);
-            assert(axes==(!b&&h?masks[a]:0));
-            if(b)assert(std::strcmp(head,"Home")==0&&std::strcmp(line1,"Operation denied")==0);
+            assert(messages==unsigned(b||(!b&&h&&s))&&serial==b);
+            assert(scanSerial==unsigned(!b&&h&&s));
+            assert(admission==unsigned(!b)&&scanChecks==unsigned(!b&&h));
+            assert(exits==unsigned(!b&&h&&!s)&&homes==exits);
+            assert(axes==(!b&&h&&!s?masks[a]:0));
+            if(messages)assert(std::strcmp(head,"Home")==0&&std::strcmp(line1,"Operation denied")==0&&!line2);
             ++cases;
         }
-    std::printf("Error consolidation: 23 exact scan displays, %u homing admission/axis cases PASS\n",cases);
+    assert(cases==64);
+    std::printf("Error consolidation: 23 exact scan displays, 8 admission truth-table cases, %u panel homing admission/axis cases PASS\n",cases);
 }
 """
 with tempfile.TemporaryDirectory() as d:

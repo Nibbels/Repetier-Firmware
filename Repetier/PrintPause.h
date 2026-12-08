@@ -9,6 +9,9 @@ public:
     // The step timer reads one byte to decide whether the print queue may run.
     bool allowsQueueAdvance() const { return phase_ == Phase::Running; }
     bool isPaused() const { return !allowsQueueAdvance(); }
+    // A queued pause request already stops queue advance, but the menu
+    // becomes paused only when the foreground begins the retract.
+    bool menuPauseActive() const { return phase_ >= Phase::SettlingExtrusion; }
     // Foreground only: cancel can clear the phase before the owner unwinds.
     bool blocksCalibration() const { return isPaused() || servicingMotion_; }
     bool isSettled() const {
@@ -61,6 +64,8 @@ private:
         Running,
         RetractRequested,
         RetractAndParkRequested,
+        // All phases from here through FinishingManualExtrusion belong
+        // to an entered pause, until cancelLocked publishes Running.
         SettlingExtrusion,
         ParkRequested,
         Parking,

@@ -57,6 +57,14 @@ void WRITE(int pin, bool high) {
 }
 }
 
+namespace Gpio {
+template<int Number> struct Pin {
+    static void write(bool value) { WRITE(Number,value); }
+    static void high() { write(true); }
+    static void low() { write(false); }
+    static bool read() { return READ(Number); }
+};
+}
 namespace GCodeInput {
 unsigned emergencyVisits = 0;
 void serviceEmergencyInput() { assert(interruptsEnabled); ++emergencyVisits; }
@@ -139,21 +147,23 @@ struct PrintLine {
 static bool moveZ(int32_t nSteps, bool emergencyRetreat = false);
 
 bool bedMeshAvailable() { return Printer::meshAvailable; }
+static bool profileReady=true;
+bool bedCalibrationReady() { return profileReady; }
 int32_t bedMeshHighestZSteps() { return 100; }
 int16_t bedMeshLowestZSteps() { return 0; }
 bool disableDuringMeshRead = false;
-static int32_t getZMeshDepth(int32_t, int32_t);
+static int32_t getZMeshShape(int32_t, int32_t);
 
 #include "z-motion-firmware.inc"
 
-static int32_t getZMeshDepth(int32_t, int32_t) {
+static int32_t getZMeshShape(int32_t, int32_t) {
     if (disableDuringMeshRead) {
         assert(interruptsEnabled);
         InterruptProtectedBlock queuedTask;
         Printer::disableCMPnow();
         assert(!interruptsEnabled);
     }
-    return 0;
+    return -100; // relative to the calibrated top at +100 steps
 }
 
 namespace {
@@ -187,7 +197,8 @@ void reset(int32_t position, bool homed = true) {
     maxContact = 1000;
     pulseCount = waitedMs = lastServicePulse = cancelAtPulses = 0;
     Printer::blockAll = Printer::printJob.blocked = false;
-    Printer::zOffset.steps=0;
+    profileReady=true;
+    Printer::zOffset.steps=100;
     Printer::allAxesHomed = Printer::meshAvailable = true;
     Printer::scanRunning = false;
     Printer::unlocked = true;
@@ -376,6 +387,11 @@ void compensationAdmission() {
         assert(bool(zMotion.compensationEnabled()) == bool((flags & 1) && !(flags & 60)));
         assert(zMotion.correctionCleared());
     }
+    reset(500);
+    Printer::disableCMPnow();
+    profileReady=false;
+    Printer::enableCMPnow();
+    assert(!zMotion.compensationEnabled());
     reset(500, false);
     Printer::disableCMPnow();
     Printer::enableCMPnow();
@@ -581,6 +597,7 @@ int main() {
     for (int32_t z : {-1, 0, 1, 100, 500, 3000}) {
         reset(z);
         Printer::meshAvailable = false;
+        Printer::zOffset.steps=0; // verified Off slot
         Printer::extrusionCompensation.publishRatio(ExtrusionCompensation::prepareRatio(0.5f));
         recalculateZCompensation();
         assert(zMotion.correctionTarget() == 0 && Printer::extrusionCompensation.ratio() == 0);

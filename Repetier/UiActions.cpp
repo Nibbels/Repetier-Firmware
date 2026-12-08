@@ -60,14 +60,14 @@ void UIDisplay::senseOffsetDownAction() {
 
 void UIDisplay::zOffsetPlusAction() {
     if (isAnyScanRunning()) return;
-    Printer::zOffset.adjustWithBedButton(Z_OFFSET_BUTTON_STEPS, ZOffset::maxManualMicrometers, Printer::stepsPerMm(Z_AXIS));
-    EEPROM::storeManualZOffset();
+    if (!BedMesh::adjustManualOffset(Z_OFFSET_BUTTON_STEPS))
+        Com::printErrorFLN(PSTR("Z-offset edit rejected"));
 }
 
 void UIDisplay::zOffsetMinusAction() {
     if (isAnyScanRunning()) return;
-    Printer::zOffset.adjustWithBedButton(-Z_OFFSET_BUTTON_STEPS, ZOffset::maxManualMicrometers, Printer::stepsPerMm(Z_AXIS));
-    EEPROM::storeManualZOffset();
+    if (!BedMesh::adjustManualOffset(-Z_OFFSET_BUTTON_STEPS))
+        Com::printErrorFLN(PSTR("Z-offset edit rejected"));
 }
 
 void UIDisplay::pressPlay() {
@@ -165,10 +165,10 @@ void UIDisplay::executeCommandAction(int action) {
         const bool all = action == UI_ACTION_HOME_ALL;
         if (PrintLine::hasLines()) {
             Com::printFLN(Com::tPrintingIsInProcessError);
-            showError((void*)ui_text_home, (void*)ui_text_operation_denied);
+            showError(ui_text_home, ui_text_operation_denied);
             break;
         }
-        if (!isHomingAllowed(NULL, 1))
+        if (!isHomingAllowed())
             break;
         exitmenu();
         Printer::homeAxesAndEnableCompensation(all || action == UI_ACTION_HOME_X,
@@ -194,7 +194,7 @@ void UIDisplay::executeCommandAction(int action) {
         break;
     }
 
-#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+#if FET1_IS_ACCESSORY
     case UI_ACTION_FET1_OUTPUT: {
         AccessoryOutputs::toggle(AccessoryOutputs::Output::Fet1);
 
@@ -202,7 +202,7 @@ void UIDisplay::executeCommandAction(int action) {
         break;
     }
 #endif // FET1 accessory output
-#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+#if FET2_IS_ACCESSORY
     case UI_ACTION_FET2_OUTPUT: {
         AccessoryOutputs::toggle(AccessoryOutputs::Output::Fet2);
 
@@ -211,13 +211,6 @@ void UIDisplay::executeCommandAction(int action) {
     }
 #endif // FET2 accessory output
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-
-    case UI_ACTION_ZMODE: {
-        Printer::toggleZDisplayMode();
-
-        EEPROM::storeZDisplayMode(Printer::zDisplayMode());
-        break;
-    }
 
 
     case UI_ACTION_PREHEAT_A:

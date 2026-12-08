@@ -16,6 +16,7 @@
 #include "CalibrationScan.h"
 #include "BedCompensation.h"
 #include "BedMesh.h"
+#include "ZOffset.h"
 #include "PressureMeasurement.h"
 #include "scan-strain-gauge.h"
 
@@ -87,6 +88,7 @@ bool expectFirstLift = false;
 unsigned firstLifts = 0;
 
 namespace Printer {
+ZOffset zOffset;
 struct {
     int32_t steps[2]={};
     int32_t lastQueuedSteps(uint8_t axis) const { return steps[axis]; }
@@ -189,7 +191,7 @@ template<class... Args> void printErrorFLN(Args...) {}
 }
 
 void showAbortScanReason(const char*, ScanAbort reason) { abortedWith = reason; }
-void showMyPage(void*, void*, void*, void*) {}
+void showMyPage(const char*, const char*, const char*, const char*) {}
 constexpr char ui_text_mesh_save_failed[] = "Mesh save failed";
 void showError(const char*, const char* message) { assert(message == ui_text_mesh_save_failed); ++saveErrors; }
 static bool eMotorPowered = true, oldOutputsDrained = false;
@@ -301,35 +303,62 @@ long getZMeshDepth_CurrentXY() {
 
 bool WorkingBedMesh::selectSlot(char slot) { slot_ = slot; return true; }
 uint8_t activeBedMeshSlot() { return workingMesh.activeSlot(); }
-bool WorkingBedMesh::loadSector(unsigned int address, void (*)()) {
-    assert(address == BedMesh::Storage::sectorSize);
+long bedMeshHighestZSteps() { return workingMesh.highestZSteps(); }
+bool WorkingBedMesh::loadSector(unsigned int address, bool) {
+    assert(address == BedMeshProfile::slotAddress(1));
     ++loaded;
     if (!meshAvailable) return false;
-    if (storedMesh.available()) { *this = storedMesh; return true; }
-    cells_[0][0] = BedMesh::Storage::formatVersion;
+    if (storedMesh.available()) {
+        *this = storedMesh;
+        int32_t fine;
+        assert(BedMeshProfile::stepsToFine(highestZSteps(),Printer::stepsPerMm(Z_AXIS),fine));
+        assert(Printer::zOffset.setPersistentOffset({fine,0},0,Printer::stepsPerMm(Z_AXIS)));
+        return true;
+    }
+    beginScanGrid();
     for (unsigned x = 1; x <= fixtureLast; ++x) {
         recordScanColumn(x, x == 1 ? 0 : x == fixtureLast ? 100 : tinyFixture ? 40 : x * 10);
         for (unsigned y = 1; y <= fixtureLast; ++y)
             recordScanPoint(x, y, y == 1 ? 0 : y == fixtureLast ? 100 : tinyFixture ? 50 : y * 10 + 10, x == 1 && y == 1 ? seedDepth - 75 : seedDepth);
     }
-    updateExtents();
+    normalizeRawGrid();
+    publishVerifiedGeometry(1);
+    int32_t fine;
+    assert(BedMeshProfile::stepsToFine(highestZSteps(),Printer::stepsPerMm(Z_AXIS),fine));
+    assert(Printer::zOffset.setPersistentOffset({fine,0},0,Printer::stepsPerMm(Z_AXIS)));
     storedMesh = *this;
     return true;
 }
-bool WorkingBedMesh::saveSector(unsigned int address) {
-    assert(address == BedMesh::Storage::sectorSize && homedXY == 1 && Printer::zMotion.scanSteps() == 0);
+bool WorkingBedMesh::reload() {
+    Printer::disableCMPnow(true);
+    if(slot_ && loadSector(activeAddress(),false)) return true;
+    clearWorking();
+    return false;
+}
+bool WorkingBedMesh::saveProfileOffset(const BedMeshProfile::Offset& offset,int16_t sense) {
+    assert(homedXY==1 && Printer::zMotion.scanSteps()==0);
+    const auto before=Printer::zOffset.persistentOffset();
+    if (before.referenceFine==offset.referenceFine && before.manualMicrometers==offset.manualMicrometers)
+        return Printer::zOffset.setPersistentOffset(offset,sense,Printer::stepsPerMm(Z_AXIS));
     ++saveAttempts;
     if (thermalDuringSave) {
         Printer::printJob.locked = Printer::printJob.blocked = true;
+        clearWorking();
         return false;
     }
-    if (failSave) return false;
+    if (failSave) {
+        Printer::blockAll=true;
+        clearWorking();
+        return false;
+    }
+    int32_t reference;
+    assert(referenceFits(offset.referenceFine,reference));
+    assert(Printer::zOffset.setPersistentOffset(offset,sense,Printer::stepsPerMm(Z_AXIS)));
+    referenceZSteps_=int16_t(reference);
     storedMesh = *this;
     ++corrected;
     return true;
 }
-
-void reportMeshWriteFailure() { assert(failSave || thermalDuringSave); }
 #include "bed-mesh-scan-firmware.inc"
 
 #include "scan-home-firmware.inc"
@@ -337,8 +366,8 @@ void reportMeshWriteFailure() { assert(failSave || thermalDuringSave); }
 const ScanSettings& Calibration::probeSettings() { return scanSettings; }
 void Calibration::refreshScanGeometry() {}
 bool Calibration::moveZ(int32_t steps, bool) { return ::moveZ(steps); }
-void Calibration::showAbortScanReason(const void* text, ScanAbort reason) {
-    ::showAbortScanReason(static_cast<const char*>(text), reason);
+void Calibration::showAbortScanReason(const char* text, ScanAbort reason) {
+    ::showAbortScanReason(text, reason);
 }
 
 bool isAnyScanRunning();
@@ -498,7 +527,7 @@ static void checkValidScanPoints() {
     check(code, 2, 8, 0.5f);
     heatBedScanXStartMm = 0;
     code.x = code.y = true; code.X = code.Y = 1;
-    check(code, 1, 2, 0.5f); // No leading dummy cell on X; Y still has one.
+    check(code, 2, 2, 0.5f); // Real X=0 is outside the 1mm probe safety margin.
     code.X = std::nextafter(256.0f, 0.0f); code.Y = 5.5f;
     code.M = 3900;
     check(code, 8, 5, 0.5f);
@@ -866,7 +895,7 @@ int main(int argc, char** argv) {
     }
     if (thermalDuringSave) {
         assert(saveAttempts == 1 && Printer::printJob.emergencyLocked() && !reported && !saveErrors && !cmpEnables);
-        assert(storedMesh.entry(4, 4) == seedDepth && workingMesh.entry(4, 4) == seedDepth);
+        assert(storedMesh.entry(4, 4) == seedDepth && !workingMesh.profileReady());
         return 0;
     }
     if (off || missing) {
@@ -878,8 +907,12 @@ int main(int argc, char** argv) {
     if (cancelFinish || motorOff || stopFinish || failSave) {
         assert(abortedWith == (cancelFinish ? ScanAbort::Canceled : motorOff ? ScanAbort::EndstopProtection : ScanAbort::None));
         assert(saveAttempts == (failSave ? 1u : 0u) && saveErrors == saveAttempts);
-        assert(!corrected && !reported && !cmpEnables && workingMesh.entry(4, 4) == seedDepth);
-        assert(storedMesh.entry(4, 4) == seedDepth && loaded == (failSave ? 2u : 1u));
+        assert(!corrected && !reported && !cmpEnables);
+        assert(storedMesh.entry(4, 4) == seedDepth && loaded == 1);
+        if (failSave)
+            assert(Printer::blockAll && !workingMesh.profileReady());
+        else
+            assert(workingMesh.entry(4, 4)==seedDepth);
         return 0;
     }
     if (unchanged || zeroLearning) {

@@ -3,7 +3,6 @@
 // Caller includes the resolved BoardConfiguration first. No hardware writes.
 #pragma once
 #include "EepromZoneCodec.h"
-#include "DisplayModes.h"
 #include "Drv8711Current.h"
 #include "MachineInactivity.h"
 #include <math.h>
@@ -232,13 +231,14 @@ public:
             X(F_RF_MOD_WOBBLE_FIX_AMPY2,0)
         EEPROM_FACTORY_RECORD(Wobble,EEPROM_FACTORY_Wobble)
 #undef EEPROM_FACTORY_Wobble
-        case Panel:
-            w.panel(DEFAULT_Z_SCALE_MODE);break;
+        case Reserved18:
+            // No settings remain; retain the physical schema-5 record.
+            memset(data,0,n);return true;
         case Lighting: {
             w.u8(Field::F_RF_CASE_LIGHT_MODE,CASE_LIGHTS_DEFAULT_ON);
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-            w.u8(Field::F_RF_FET1_MODE,HOTEND_COOLER_USES_PIN(X42_PIN)?0:FET1_DEFAULT_ON);
-            w.u8(Field::F_RF_FET2_MODE,HOTEND_COOLER_USES_PIN(X44_PIN)?0:FET2_DEFAULT_ON);
+            w.u8(Field::F_RF_FET1_MODE,FET1_IS_ACCESSORY?FET1_DEFAULT_ON:0);
+            w.u8(Field::F_RF_FET2_MODE,FET2_IS_ACCESSORY?FET2_DEFAULT_ON:0);
             w.u8(Field::F_RF_FET3_MODE,FET3_IS_ACCESSORY?FET3_DEFAULT_ON:0);
 #else
             w.u8(Field::F_RF_FET1_MODE,0);w.u8(Field::F_RF_FET2_MODE,0);w.u8(Field::F_RF_FET3_MODE,0);

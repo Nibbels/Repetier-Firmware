@@ -32,7 +32,8 @@ public:
     static bool commissionBedCutoff(uint8_t cutoff);
     static bool lastOperationSucceeded();
     static void reportRecovery();
-    static const void* recoveryDialogTag();
+    // Static near-flash text; dialog admission compares pointer identity.
+    static const char* recoveryDialogTag();
     // Persist selected pressure limits, preserving the unselected saved
     // value (not necessarily the temporary live stop band).
     static bool storePressureLimits(bool stop, int32_t minimum, int32_t maximum, bool saveMinimum, bool saveMaximum);
@@ -40,7 +41,6 @@ public:
     // Semantic persistence entrypoints. Callers never choose addresses.
     static void storeCaseLight(bool on);
     static void storeFet(uint8_t channel,bool on);
-    static void storeZDisplayMode(uint8_t mode);
     static void storeDigitZeroing(bool enabled);
     static void storeDigitCompensation(bool enabled);
     static void storeSenseAutoStart(bool enabled);
@@ -63,10 +63,8 @@ public:
     // Caller drains AllOutputs and excludes reentrant panel actions.
     // Validate and commit the complete stored block before field-only live publication.
     static bool storeToolMotion(uint8_t tool,ToolMotionSetting setting,float value);
-    static bool storeManualZOffset();
-    static bool clearManualZOffset();
     static void meshTransferFault();
-    static void serviceMeshIO();
+    static bool serviceMeshIO();
     static void storeSenseOffsetSettings(int16_t digits, int16_t micrometers, bool saveDigits, bool saveMaximum);
     static void storeMicrostepConfiguration(uint8_t changedMask);
     static void storePreheatProfiles();

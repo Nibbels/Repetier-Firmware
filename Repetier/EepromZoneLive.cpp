@@ -94,7 +94,7 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         w.u16(Field::F_RF_PREHEAT_A_BED,a.bed);w.u16(Field::F_RF_PREHEAT_A_HOTEND,a.hotend);
         w.u16(Field::F_RF_PREHEAT_B_BED,b.bed);w.u16(Field::F_RF_PREHEAT_B_HOTEND,b.hotend);break;
     }
-    case ZOffset:w.u32(Field::F_RF_Z_OFFSET,Printer::zOffset.manualMicrometers());break;
+    case ZOffset:w.u32(Field::F_RF_Z_OFFSET,0);break; // reserved schema-5 record
     case SenseOffset: {
         const auto saved=Printer::senseOffsetControl.storedLimits();
         w.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX,saved.maxMicrometers);
@@ -117,13 +117,11 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPX,p.xMicrometers);w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY1,p.yAtXMinMicrometers);
         w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2,p.yAtXMaxMicrometers);break;
     }
-    case Panel:
-        w.panel(Printer::zDisplayMode());break;
     case Lighting: {
         w.u8(Field::F_RF_CASE_LIGHT_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::CaseLight));
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-        w.u8(Field::F_RF_FET1_MODE,HOTEND_COOLER_USES_PIN(X42_PIN)?0:AccessoryOutputs::state(AccessoryOutputs::Output::Fet1));
-        w.u8(Field::F_RF_FET2_MODE,HOTEND_COOLER_USES_PIN(X44_PIN)?0:AccessoryOutputs::state(AccessoryOutputs::Output::Fet2));
+        w.u8(Field::F_RF_FET1_MODE,FET1_IS_ACCESSORY?AccessoryOutputs::state(AccessoryOutputs::Output::Fet1):0);
+        w.u8(Field::F_RF_FET2_MODE,FET2_IS_ACCESSORY?AccessoryOutputs::state(AccessoryOutputs::Output::Fet2):0);
 #if FET3_IS_ACCESSORY
         w.u8(Field::F_RF_FET3_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::Fet3));
 #else
@@ -208,7 +206,7 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
     case Preheat:
         Printer::preheatProfiles.readStored(PreheatProfiles::Profile::A,{int16_t(d.u16(Field::F_RF_PREHEAT_A_BED)),int16_t(d.u16(Field::F_RF_PREHEAT_A_HOTEND))});
         Printer::preheatProfiles.readStored(PreheatProfiles::Profile::B,{int16_t(d.u16(Field::F_RF_PREHEAT_B_BED)),int16_t(d.u16(Field::F_RF_PREHEAT_B_HOTEND))});break;
-    case ZOffset:Printer::zOffset.setManualMicrometers(int32_t(d.u32(Field::F_RF_Z_OFFSET)),Printer::stepsPerMm(Z_AXIS));break;
+    case ZOffset:break; // the selected external profile owns the live value
     case SenseOffset: {
         const int16_t digits=d.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS),limit=d.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX);
         Printer::senseOffsetControl.publishStoredLimits(digits,limit);
@@ -230,13 +228,12 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
         Printer::wobbleCorrection.setProfile({int8_t(d.u8(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY)),
             int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPX)),int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY1)),
             int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2))});break;
-    case Panel:
-        Printer::restoreZDisplayMode(d.u8(Field::F_RF_Z_MODE));break;
+    case Reserved18:break; // Schema-5 record has no live owner.
     case Lighting:
         AccessoryOutputs::stage(AccessoryOutputs::Output::CaseLight,d.u8(Field::F_RF_CASE_LIGHT_MODE));
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-        if(!HOTEND_COOLER_USES_PIN(X42_PIN))AccessoryOutputs::stage(AccessoryOutputs::Output::Fet1,d.u8(Field::F_RF_FET1_MODE));
-        if(!HOTEND_COOLER_USES_PIN(X44_PIN))AccessoryOutputs::stage(AccessoryOutputs::Output::Fet2,d.u8(Field::F_RF_FET2_MODE));
+        if(FET1_IS_ACCESSORY)AccessoryOutputs::stage(AccessoryOutputs::Output::Fet1,d.u8(Field::F_RF_FET1_MODE));
+        if(FET2_IS_ACCESSORY)AccessoryOutputs::stage(AccessoryOutputs::Output::Fet2,d.u8(Field::F_RF_FET2_MODE));
 #if FET3_IS_ACCESSORY
         AccessoryOutputs::stage(AccessoryOutputs::Output::Fet3,d.u8(Field::F_RF_FET3_MODE));
 #endif

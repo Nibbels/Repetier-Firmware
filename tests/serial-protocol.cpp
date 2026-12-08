@@ -566,31 +566,38 @@ void integerWire() {
         {"-2147483649",INT32_MIN},{"00000000000000123",123},
         {"99999999999999999999",INT32_MAX},
         {"-99999999999999999999",INT32_MIN},
-        {"65536",65536},{"-65536",-65536},{"256",256},{"-256",-256},
+        {"65535",65535},{"65536",65536},{"-65536",-65536},
+        {"255",255},{"256",256},{"-256",-256},
         {"12.5",12},{"0x12",0},{"- 42",0}
     };
     for(const auto& item:cases) {
         const std::string token=item.token;
         feed("N0 M110\n");readReply("ok\r\n");
-        const auto packet=numbered("M105 S"+token+" P"+token+" T"+token);
+        // S/P retain every original signed-long spelling oracle. Only the
+        // admitted G/M/T domain changes; invalid IDs have dedicated tests.
+        const bool toolFits=item.expected>=0 && uint32_t(item.expected)<=UINT8_MAX;
+        const auto packet=numbered("M105 S"+token+" P"+token+(toolFits?" T"+token:""));
         assert(packet.size()<=96);
         feed(packet);
         readReply("ok 0\r\n");
         auto* c=GCodeInput::peekCurrentCommand();
         assert(c&&c->hasM()&&c->M==105&&c->hasS()&&c->S==item.expected&&
-               c->hasP()&&c->P==item.expected&&c->hasT()&&c->T==uint8_t(item.expected));
+               c->hasP()&&c->P==item.expected&&c->hasT()==toolFits);
+        if(toolFits)assert(c->T==uint8_t(item.expected));
         GCodeInput::popCurrentCommand();
-        // G values are narrowed to 16-bit. No downstream dispatch.
-        feed(numbered("G"+token));
-        readReply("ok 0\r\n");
-        c=GCodeInput::peekCurrentCommand();
-        assert(c&&c->hasG()&&c->G==uint16_t(item.expected));
-        GCodeInput::popCurrentCommand();
-        feed(numbered("M"+token));
-        readReply("ok 0\r\n");
-        c=GCodeInput::peekCurrentCommand();
-        assert(c&&c->hasM()&&c->M==uint16_t(item.expected));
-        GCodeInput::popCurrentCommand();
+        if(item.expected>=0 && uint32_t(item.expected)<=UINT16_MAX) {
+            // Known and unknown in-range IDs are decoded, not dispatched here.
+            feed(numbered("G"+token));
+            readReply("ok 0\r\n");
+            c=GCodeInput::peekCurrentCommand();
+            assert(c&&c->hasG()&&c->G==uint16_t(item.expected));
+            GCodeInput::popCurrentCommand();
+            feed(numbered("M"+token));
+            readReply("ok 0\r\n");
+            c=GCodeInput::peekCurrentCommand();
+            assert(c&&c->hasM()&&c->M==uint16_t(item.expected));
+            GCodeInput::popCurrentCommand();
+        }
         // N with M110 is parsed as full 32-bit and admitted as a line
         // reset, not a queued machine command. Check following numbered ACK.
         feed("N"+token+" M110\n"); // numeric parsing, not checked-envelope policy
@@ -607,7 +614,7 @@ void integerWire() {
     readReply("");
     assert(GCodeInput::transportFailed() && incoming.empty() && !GCodeInput::peekCurrentCommand());
     canonicalLoop();assert(transportStops==1);
-    puts("decimal32 wire: 84 actual field/reset cases plus strict checksum rejection PASS");
+    puts("decimal32 wire: signed S/P/N, valid G/M/T and strict checksum rejection PASS");
 }
 
 
@@ -776,6 +783,14 @@ void rejectCandidate(const std::string& data) {
 }
 void replayAscii(bool gap) {
     startResend(false,gap);
+    // More than three correctly checksummed expected frames must not
+    // publish an aliased ID, reset N, borrow text, or clear recovery.
+    for(const char* body : {"G65536", "G65537", "G-65535", "G-1",
+            "M65536", "M65646", "M-65426", "M65648", "M65653 alias text",
+            "M2147483648", "G-2147483649", "T256", "T-256",
+            "M104 S180 T256", "M206 T256 P2307 S80", "G1 T256 T0",
+            "T9999999999999999999999999999999999999999999999999999999999999999"})
+        rejectCandidate(numbered(std::string("N2 ")+body));
     rejectCandidate(numbered("N3 G1 X3"));
     rejectCandidate(numbered("N65538 G1 X9"));
     rejectCandidate(numbered("N2 M110"));
@@ -794,6 +809,24 @@ void replayAscii(bool gap) {
     expectN(2);GCodeInput::readFromSerial();
     assert(txDrain()=="ok 3\r\n");expectN(3);
     assert(!GCodeInput::peekCurrentCommand() && !transportStops);
+}
+void asciiIdRejectHealthy(const std::string& scenario) {
+    const std::string body=scenario=="id-g-alias"?"G65537":
+        scenario=="id-m110-alias"?"M65646":
+        scenario=="id-negative-reset-alias"?"M-65426":
+        scenario=="id-m117-alias"?"M65653 borrowed text":
+        scenario=="id-t-alias"?"T256":
+        scenario=="id-t-param-alias"?"M104 S180 T256":
+        scenario=="id-m206-t-alias"?"M206 T256 P2307 S80":
+        scenario=="id-m112-alias"?"M65648":"G99999999999999999999999999999";
+    startChecked();
+    rxFeed(numbered("N2 "+body));
+    canonicalRead();
+    assert(GCodeInput::transportFailed() && !GCodeInput::peekCurrentCommand());
+    assert(!frame.borrowedText && !pendingAck.pending && serialReceive.lastLineNumber==1);
+    assert(replies.empty() && txDrain().empty());
+    canonicalLoop();
+    assert(transportStops==1 && !dispatchedCommands && !heaterRequests && !extrusionRequests);
 }
 void replayBinary() {
     startResend(true);
@@ -1009,12 +1042,20 @@ void displayText() {
     feed("M117 Cooling down\nM115\n");
     readReply("ok 0\r\n");
     readReply("");
-    const auto* display = GCodeInput::peekCurrentCommand();
+    auto* display = GCodeInput::peekCurrentCommand();
     assert(display && display->text == std::string("Cooling down"));
     popM(117);
     readReply("ok 0\r\n");
     popM(115);
     assert(replies.empty());
+
+    // M117 is opaque panel text, including the normal CGRAM slot codes.
+    const std::string glyphs("\001\002\003\004\005\006\007");
+    feed("M117 " + glyphs + "\n");
+    readReply("ok 0\r\n");
+    display = GCodeInput::peekCurrentCommand();
+    assert(display && display->hasString() && display->text == glyphs);
+    popM(117);
 }
 
 void idleAndPartialLine() {
@@ -1124,7 +1165,7 @@ void binaryText() {
     const auto waiting = incoming.size();
     readReply("");
     assert(incoming.size() == waiting);
-    const auto* display = GCodeInput::peekCurrentCommand();
+    auto* display = GCodeInput::peekCurrentCommand();
     assert(display && display->text == std::string(79, 'Q'));
     popM(117);
     readReply("ok 0\r\n");
@@ -1134,6 +1175,14 @@ void binaryText() {
     feed(panelPacket(0, 0));
     readReply("ok 0\r\n");
     assert(GCodeInput::peekCurrentCommand()->text == std::string());
+    popM(117);
+
+    // V2 text carries the same nonzero CGRAM codes as ASCII M117.
+    feed(binary({0x82, 0x90, 0, 0, 7, 0x75, 0, 1, 2, 3, 4, 5, 6, 7}));
+    readReply("ok 0\r\n");
+    display = GCodeInput::peekCurrentCommand();
+    assert(display && display->hasString() &&
+           display->text == std::string("\001\002\003\004\005\006\007"));
     popM(117);
 }
 
@@ -1331,7 +1380,10 @@ void strictEepromSyntax() {
         assert(!validEepromAscii(invalid));
     // Ordinary unnumbered commands use the existing numbered-style ACK (current N=0).
     feed("M206 T0 P2307 S80\n");readReply("ok 0\r\n");popM(206);
-    feed("M206 T256 P2307 S80\n");
+    // In-range but invalid EEPROM type reaches the strict settings syntax
+    // check. Out-of-width T256 is rejected earlier by the ID-domain guard;
+    // the separate id-m206-t-alias scenario proves terminal non-admission.
+    feed("M206 T4 P2307 S80\n");
     for(unsigned i=0;i<8;++i)canonicalRead();
     assert(!GCodeInput::peekCurrentCommand());
     assert(replies.find("Invalid M206 syntax")!=std::string::npos);
@@ -1360,6 +1412,14 @@ void thermalEmergency() {
     assert(liveRequests==1);
     feed(numbered("N4 M105"));readReply("\r\nResend:3\r\nok\r\n");
     feed("N3 M105*0\n");readReply("\r\nResend:3\r\nok\r\n");
+    // Terminal diagnostics still work, but narrowed aliases must not request
+    // telemetry, reset the line number, or get admitted as machine commands.
+    for(const char* body : {"M65641", "M65651", "M65646", "M65648", "M105 T256"}) {
+        feed(numbered(std::string("N3 ")+body));readReply("\r\nResend:3\r\nok\r\n");
+        assert(thermalLocked && serialReceive.lastLineNumber==2);
+        assert(liveRequests==1 && !replayRequests && !historyRequests);
+        assert(!frame.borrowedText && !GCodeInput::peekCurrentCommand() && !dispatchedCommands);
+    }
     feed(numbered("N3 M112"));readReply("Error: THERMAL EMERGENCY\r\nok 3\r\n");
     feed(numbered("N4 M999"));readReply("Error: THERMAL EMERGENCY\r\nok 4\r\n");
     feed(numbered("N5 M115"));readReply("ok 5\r\n");
@@ -1601,6 +1661,7 @@ int main(int argc, char** argv) {
     else if(scenario=="stage-text"||scenario=="stage-full")stageBorrowed(scenario=="stage-full");
     else if(scenario=="stage-tx")stageTx();
     else if(scenario=="stage-thermal-first")stageThermalFirst();
+    else if(scenario.compare(0,3,"id-")==0)asciiIdRejectHealthy(scenario);
     else if(scenario=="replay-ascii"||scenario=="replay-gap")replayAscii(scenario=="replay-gap");
     else if(scenario=="replay-binary")replayBinary();
     else if(scenario=="replay-extensions-ascii"||scenario=="replay-extensions-binary")

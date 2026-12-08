@@ -86,7 +86,6 @@ constexpr int UI_ACTION_RESTORE_DEFAULTS = 1126;
 constexpr int UI_ACTION_ACTIVE_EXTRUDER = 1127;
 constexpr int UI_ACTION_ZOFFSET = 1128;
 constexpr int UI_ACTION_RIGHT = 1129;
-constexpr int UI_ACTION_ZMODE = 1130;
 
 constexpr int UI_ACTION_EXTR_ACCELERATION_E0 = 1137;
 constexpr int UI_ACTION_EXTR_MAX_FEEDRATE_E0 = 1138;
@@ -188,15 +187,24 @@ constexpr int UI_ACTION_RF_OUTPUT_OBJECT = 1526;
 #define UI_SPACER "    "
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
-//mtype usw.
-constexpr int UI_MENU_TYPE_SUBMENU = 2;
-constexpr int UI_MENU_TYPE_MODIFICATION_MENU = 3;
+// Menu record kinds: distinct byte domains in immutable near Flash.
+enum class MenuPageKind : uint8_t {
+    Information = 0,
+    Submenu = 2,
+    Modification = 3
+};
+
+enum class MenuEntryKind : uint8_t {
+    Link = 2,
+    DirectAction = 3,
+    EditAction = 4
+};
 
 typedef struct
 {
     const char* text;    // Menu text
-    uint8_t menuType;    // 0 = info, 2 = submenu, 3 = direct action, 4 = modify action
-    unsigned int action; // must be int so it gets 32 bit on arm!
+    MenuEntryKind entryKind;
+    unsigned int action; // Action number, or near-Flash menu address for Link.
     uint8_t filter;      // allows dynamic menu filtering based on active menu mode bits set.
     uint8_t nofilter;    // Hide if one of these bits are set
 
@@ -206,29 +214,21 @@ typedef struct
 
 typedef struct UIMenuData
 {
-    // 0 = info page
-    // 2 = submenu
-    // 3 = modification menu
-    unsigned char menuType;
+    MenuPageKind pageKind;
     int id; // Modification action; submenu: 0 or PID heater index + 1.
     uint8_t numEntries;
 
     // Info/action pages store Flash text pointers; submenus store entry pointers.
-    // menuType selects the representation without per-row action/filter wrappers.
+    // pageKind selects the representation without per-row action/filter wrappers.
     const void* entries;
 
 } const UIMenu;
 
-
-// Key codes
-#define UI_KEYS_INIT_BUTTON_LOW(pin) \
-    SET_INPUT(pin); \
-    PULLUP(pin, HIGH);
-
-#define UI_KEYS_BUTTON_LOW(pin, action_) \
-    if (READ(pin) == 0) \
-        action = action_;
-
+#ifdef __AVR__
+static_assert(sizeof(UIMenuEntry) == 7, "Menu entry Flash record must remain 7 bytes");
+static_assert(sizeof(UIMenu) == 6, "Menu page Flash record must remain 6 bytes");
+static_assert(sizeof(unsigned int) == sizeof(UIMenu*), "Menu links use one near-Flash word");
+#endif
 
 constexpr int UI_FLAG_SLOW_ACTION_RUNNING = 4;
 
@@ -287,10 +287,12 @@ public:
 
 
     void fastAction();
-    void showMessage(const void* line1, const void* line2, const void* line3, const void* line4);
+    // Message rows refer to static near-flash (PROGMEM/PSTR) text, or null.
+    // const char* (the AVR PGM_P type) does not by itself distinguish RAM.
+    void showMessage(const char* line1, const char* line2, const char* line3, const char* line4);
     void scheduleMessageReturn(millis_t deadline);
     void setStatusP(PGM_P txt, bool error = false);
-    void setStatus(char* txt, bool error = false);
+    void setStatus(const char* txt, bool error = false); // RAM text: copied literally
     void exitmenu();
 
 private:
@@ -375,10 +377,10 @@ private:
     bool normalCharacters_ = false;
     // Both status setters clip at the physical display width.
     char statusMsg[UI_COLS + 1];
-    const void* messageLine1;
-    const void* messageLine2;
-    const void* messageLine3;
-    const void* messageLine4;
+    const char* messageLine1;
+    const char* messageLine2;
+    const char* messageLine3;
+    const char* messageLine4;
     static constexpr millis_t menuAutoReturnDelayMs = 120000;
     millis_t autoReturnTime_ = 0;
     bool autoReturnMessage_ = false;
@@ -441,7 +443,7 @@ extern const char ui_text_manual[] PROGMEM;
 extern const char ui_text_saving_success[] PROGMEM;
 
 extern void showIdle(void);
-extern void showError(const void* line2, const void* line3 = NULL, const void* line4 = NULL);
-extern void showWarning(const void* line2, const void* line3 = NULL, const void* line4 = NULL);
-extern void showInformation(const void* line2, const void* line3 = NULL, const void* line4 = NULL);
-extern void showMyPage(const void* line1, const void* line2 = NULL, const void* line3 = NULL, const void* line4 = NULL);
+extern void showError(const char* line2, const char* line3 = NULL, const char* line4 = NULL);
+extern void showWarning(const char* line2, const char* line3 = NULL, const char* line4 = NULL);
+extern void showInformation(const char* line2, const char* line3 = NULL, const char* line4 = NULL);
+extern void showMyPage(const char* line1, const char* line2 = NULL, const char* line3 = NULL, const char* line4 = NULL);

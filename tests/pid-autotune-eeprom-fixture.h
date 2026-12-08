@@ -16,7 +16,7 @@ void arm(unsigned);
 bool faultFired();
 void reboot();
 uint8_t save(uint32_t,void*,bool(*)(void*,uint8_t,uint8_t*,uint8_t));
-uint8_t restore(EepromZones::Inspection&,bool,bool);
+uint8_t restore(EepromZones::Inspection&,bool);
 uint8_t load(EepromZones::Inspection&,void*,bool(*)(void*,uint8_t,const uint8_t*,uint8_t,uint32_t));
 bool valid(uint8_t,const uint8_t*,uint8_t);
 void defaultGains(float*);
@@ -25,6 +25,7 @@ using PGM_P=const char*;
 static uint8_t pgm_read_byte(PGM_P p){return *p;}
 static uint16_t pgm_read_word(const int* p){return uint16_t(*p);}
 #include "pid-menu-records.inc"
+static uint8_t pgm_read_byte(const MenuPageKind* p){return static_cast<uint8_t>(*p);}
 struct UIDisplay {
     uint8_t menuLevel=0,menuPos[6]{},confirmationRows_=0,confirmation_=0;
     UIMenu* menu[6]{};
@@ -43,11 +44,10 @@ static UIDisplay pidPanel;
 static void recordStatus(const char* msg){pidPanel.setStatusP(msg);}
 #include "pid-menu.inc"
 static const char* dialogTag=nullptr;
-static void showInformation(const void* tag,const char* line1,const char* line2){
-    dialogTag=static_cast<const char*>(tag);
+static void showInformation(const char* tag,const char* line1,const char* line2){
+    dialogTag=tag;
     assert(!std::strcmp(line1,"Verify defaults") && !std::strcmp(line2,"OK to confirm"));
 }
-namespace BedMesh { bool readFoldIntent(bool& pending){pending=false;return true;} }
 namespace AccessoryOutputs {
 void initializeBoardOutputs(){assert(false);}
 void initializeCaseLight(){assert(false);}
@@ -76,9 +76,9 @@ struct ReplaySession {
         }));
         return lastSaveResult;
     }
-    template<class D> Result restore(D&,Inspection& state,bool reset,bool fold){
+    template<class D> Result restore(D&,Inspection& state,bool reset){
         assert(menuReplay);
-        return Result(PidEepromReplay::restore(state,reset,fold));
+        return Result(PidEepromReplay::restore(state,reset));
     }
     template<class C> Result load(C& consumer,Inspection& state){
         assert(menuReplay);

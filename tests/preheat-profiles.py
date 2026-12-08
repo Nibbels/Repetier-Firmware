@@ -29,8 +29,8 @@ def main():
         owner = (firmware / "PreheatProfiles.cpp").read_text(encoding="utf-8")
         runtime = (firmware / "EepromZoneRuntime.cpp").read_text(encoding="utf-8")
         (build / "preheat-firmware.inc").write_text(
-            owner[owner.index("namespace {"):]
-            + section(runtime, "void EEPROM::storePreheatProfiles()", "bool EEPROM::storeManualZOffset("),
+            owner[owner.index("bool PreheatProfiles::readStored("):]
+            + section(runtime, "void EEPROM::storePreheatProfiles()", "void EEPROM::meshTransferFault("),
             encoding="utf-8")
         (build / "preheat-panel.inc").write_text(
             "void edit(int action, int8_t increment) { switch (action) {\n"

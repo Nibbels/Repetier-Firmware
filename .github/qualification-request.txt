@@ -1,0 +1,4 @@
+Explicit full firmware qualification request
+
+2026-12-07: Initialize with owner-authorized CI trigger policy update.
+Update this file with the reason for a fresh exact-SHA qualification on ai-firmware-review. It must remain outside all paths-ignore patterns; the canonical, native and active supplemental workflows must all run.
