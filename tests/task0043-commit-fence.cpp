@@ -44,24 +44,13 @@ PrintJob printJob;
 StartLine startLine;
 ExtrusionOutput extrusionOutput;
 bool blockAll=false;
-struct { bool enabled=true; bool compensationEnabled() const{return enabled;}
-         int32_t nominalSteps() const{return 256;} } zMotion;
+struct { bool enabled=true; int32_t nominal=256; bool compensationEnabled() const{return enabled;}
+         int32_t nominalSteps() const{return nominal;} } zMotion;
 struct { int32_t fadeStartSteps() const{return 256;} } layers;
 float stepsPerMm(uint8_t axis){assert(axis==Z_AXIS);return 1280.0f;}
 }
 
-// A single block owns the sticky state until discard or commit. Every
-// operation uses the same IRQ exclusion as the effect/observation owner.
-// This is a test-only protocol, NOT installed in any production owner.
-class Fence {
-    enum class Phase : uint8_t { Idle, Collecting, Prepared, Revoked };
-    volatile Phase phase_=Phase::Idle;
-public:
-    bool beginLocked(){assert(!interruptsEnabled);if(phase_!=Phase::Idle)return false;phase_=Phase::Collecting;return true;}
-    bool prepareLocked(){assert(!interruptsEnabled);if(phase_!=Phase::Collecting)return false;phase_=Phase::Prepared;return true;}
-    void revokeLocked(){assert(!interruptsEnabled);if(phase_!=Phase::Idle)phase_=Phase::Revoked;}
-    bool takeLocked(){assert(!interruptsEnabled);bool valid=phase_==Phase::Prepared;phase_=Phase::Idle;return valid;}
-};
+#include "task0043-observation-fence.inc"
 static Fence fence;
 #include "commit-pause-firmware.inc"
 namespace legacy {
@@ -102,7 +91,7 @@ static void beforeCommit() {
 static void reset() {
     using namespace Printer;
     assert(interruptsEnabled && !injectAt && !inject);
-    zMotion.enabled=true;blockAll=false;printJob=PrintJob{};printJob.admitPrintMotion();
+    zMotion.enabled=true;zMotion.nominal=256;blockAll=false;printJob=PrintJob{};printJob.admitPrintMotion();
     extrusionOutput=ExtrusionOutput{}; EXTRUDER_TIMSK=0;
     {InterruptProtectedBlock lock;pause.cancelLocked();fence.takeLocked();}
     pause.beginSenseOffsetSample();
@@ -157,6 +146,34 @@ static unsigned lifecycleControls() {
     return n;
 }
 
+// Actual early exits: the caller must retire a prepared decision even
+// when the shipping arithmetic does not reach its final commit lock.
+// This fixture does not install a new controller or retain a stale block.
+static void retirementControls() {
+    using namespace Printer;
+    for(unsigned scenario=0;scenario<6;++scenario) {
+        reset();
+        if(scenario==1)senseOffsetControl.setThresholdDigits(0);
+        if(scenario==2)zMotion.enabled=false;
+        if(scenario==3)pause.request(PrintPause::Destination::InPlace);
+        if(scenario==4)zMotion.nominal=257;
+        const auto sample=pause.beginSenseOffsetSample();
+        {InterruptProtectedBlock lock;assert(fence.beginLocked()&&fence.prepareLocked());}
+        // No sample, zero threshold, disabled CMP, pause, outside layer,
+        // or an insufficient first observation, respectively.
+        proposed::serviceSenseOffset(scenario!=0,3000,sample);
+        assert(!zOffset.senseMicrometers()&&!zOffset.effectiveSteps());
+        {
+            InterruptProtectedBlock lock;
+            assert(!fence.beginLocked()); // still outstanding, not consumed
+            fence.discardLocked();        // caller's unconditional retirement
+            assert(!fence.takeLocked());
+            assert(fence.beginLocked()&&fence.prepareLocked()&&fence.takeLocked());
+        }
+    }
+    std::puts("Task0043 commit retirement: six actual early returns, discard and explicit rearm PASS");
+}
+
 int main(){
     const unsigned controls=lifecycleControls();
     unsigned legacyFalse=0,candidateFalse=0,oldReject=0;
@@ -168,4 +185,5 @@ int main(){
     }
     assert(controls==256&&legacyFalse==8&&candidateFalse==0&&oldReject==4);
     std::printf("Task0043 commit fence: protocol=%u directed=13 legacyUnwitnessed=%u candidateUnwitnessed=%u oldGuards=%u PASS\n",controls,legacyFalse,candidateFalse,oldReject);
+    retirementControls();
 }

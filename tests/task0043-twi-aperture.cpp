@@ -7,7 +7,13 @@
 #include "RMathBounds.h"
 #include "StrainGauge.h"
 constexpr uint8_t I2C_ADDRESS_STRAIN_GAUGE=0x49;
-struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };
+static bool interruptsEnabled=true;
+struct InterruptProtectedBlock {
+    bool previous=interruptsEnabled;
+    InterruptProtectedBlock(){interruptsEnabled=false;}
+    ~InterruptProtectedBlock(){interruptsEnabled=previous;}
+};
+#include "task0043-observation-fence.inc"
 unsigned oracleStarts=0,oraclePublications=0,oracleRetries=0;
 #include "strain-gauge-firmware.inc"
 #include "../research/task0043/PrimeAperture.h"
@@ -29,6 +35,37 @@ uint16_t context=0;
 bool contextBroken=false;
 unsigned qualified=0,unqualified=0,apertureFaults=0;
 const SenseOffsetResearch::RateBand band{900,1100,400.0f};
+
+// The same one-byte fence as the actual commit comparator, driven here
+// by real gauge/TWI returned events. One conversion per diagnostic block;
+// this is not yet a multi-sample force accumulator or a real ISR witness.
+Fence handoff;
+enum class Disposition { Commit, Discard, WaitFault, NoDecision };
+unsigned handoffOpened=0,handoffPrepared=0,handoffBusyStarts=0;
+unsigned handoffCommitted=0,handoffDiscarded=0,handoffFaultRejected=0,handoffInvalid=0;
+
+void observeHandoff(uint8_t event,Result result) {
+    InterruptProtectedBlock lock;
+    if(contextBroken || (event&Event::Failed))handoff.revokeLocked();
+    if(event&Event::Failed)return;
+    if(event&Event::Published) {
+        if(result==Result::Qualified) {
+            assert(handoff.prepareLocked());
+            ++handoffPrepared;
+        } else {
+            assert(result==Result::Unqualified);
+            handoff.discardLocked();
+            ++handoffInvalid;
+        }
+    }
+    // Never rearm a prepared or revoked outstanding block. A conversion
+    // started while it is outstanding is intentionally not acquired.
+    if(event&Event::Started) {
+        if(handoff.beginLocked())++handoffOpened;
+        else ++handoffBusyStarts;
+    }
+}
+
 
 // Abstract motor effect stream for the signed-accounting experiment only.
 // Real gauge/bus service above is unchanged; this is not Timer1/Timer0.
@@ -181,6 +218,7 @@ uint8_t visit(StrainGauge& gauge) {
     else if(event&Event::Published)
         want=(!contextBroken&&now-submitted<200)?Result::Qualified:Result::Unqualified;
     assert(admission==want);
+    observeHandoff(event,admission);
     demand.observe(event,admission);
     qualified+=admission==Result::Qualified;
     unqualified+=admission==Result::Unqualified;
@@ -296,8 +334,9 @@ uint8_t readFrame(StrainGauge& gauge,uint8_t high,uint8_t low,uint8_t cfg,bool e
     return deliver(gauge,{0,0,true});
 }
 
-void scenario(bool finishTrigger,bool finishRead,unsigned delayedMs,bool transientContext=false,
+void scenario(Disposition disposition,bool finishTrigger,bool finishRead,unsigned delayedMs,bool transientContext=false,
               bool borrowedAtResult=false) {
+    {InterruptProtectedBlock lock;handoff.discardLocked();}
     const auto start0=starts,pub0=published,fail0=failed,phys0=physicalTriggers,late0=late;
     now=UINT32_MAX-100;origin=now;tracking=false;triggerAccepted=false;
     apertureConsumer.reset();context=0;contextBroken=false;demand.initialize(now);
@@ -332,11 +371,30 @@ void scenario(bool finishTrigger,bool finishRead,unsigned delayedMs,bool transie
     else assert(event==(Event::Published|Event::Started));
     assert(starts==start0+2&&published==pub0+1&&physicalTriggers==phys0+1);
     assert(late==late0+unsigned(delayedMs!=0));
+    const bool expectQualified=!delayedMs&&!transientContext;
+    assert(expectQualified==(disposition!=Disposition::NoDecision));
+    {
+        InterruptProtectedBlock lock;
+        if(disposition==Disposition::Commit) {
+            assert(handoff.takeLocked());++handoffCommitted;
+            assert(!handoff.takeLocked());
+        } else if(disposition==Disposition::Discard) {
+            handoff.discardLocked();++handoffDiscarded;
+            assert(!handoff.takeLocked());
+        } else if(disposition==Disposition::WaitFault) {
+            assert(!handoff.beginLocked()); // old prepared block remains
+        }
+    }
     // The following trigger is submitted but stuck before START completes.
     // Existing TWI timeout and gauge retry must invalidate its observation.
     now+=3;assert(visit(gauge)==Event::Failed&&!tracking&&!triggerAccepted&&failed==fail0+1);
     StrainGauge::Sample old{};assert(gauge.history(0,old)&&old.rawDigits==-1234);
     assert(gauge.latest(now,old)==StrainGauge::Availability::Fault);
+    {
+        InterruptProtectedBlock lock;
+        assert(!handoff.takeLocked()); // never commit after real retry
+        if(disposition==Disposition::WaitFault)++handoffFaultRejected;
+    }
 }
 }
 
@@ -346,11 +404,11 @@ uint32_t millis() {
 
 int main() {
     timeAndRateControls();
-    scenario(false,false,0);
-    scenario(true,false,0);
-    scenario(true,true,0);
-    scenario(true,true,85);
-    scenario(true,true,0,true);
+    scenario(Disposition::Commit,false,false,0);
+    scenario(Disposition::Discard,true,false,0);
+    scenario(Disposition::WaitFault,true,true,0);
+    scenario(Disposition::NoDecision,true,true,85);
+    scenario(Disposition::NoDecision,true,true,0,true);
     assert(starts==10&&published==5&&failed==5&&combined==5&&physicalTriggers==5);
     assert(normal==4&&late==1);
     assert(qualified==3&&unqualified==2&&apertureFaults==5);
@@ -363,10 +421,14 @@ int main() {
                 starts,physicalTriggers,published,failed,combined,normal,late,maxAperture);
     // Preserve all five original directed scenarios and output. A sixth
     // tests separate publication/start while a mesh-style buffer is owned.
-    scenario(true,true,0,false,true);
+    scenario(Disposition::WaitFault,true,true,0,false,true);
     assert(starts==12&&published==6&&failed==6&&combined==5&&physicalTriggers==6);
     assert(normal==5&&late==1);
     assert(qualified==4&&unqualified==2&&apertureFaults==6);
     assert(demand.both==4&&demand.rejected==2&&demand.faults==6&&demand.reverseWindows==4);
     std::puts("Task0043 borrowed TWI: split publication/start, 6 interleaved visits, exact buffer and fault retention PASS");
+    assert(handoffOpened==8&&handoffPrepared==4&&handoffBusyStarts==4);
+    assert(handoffCommitted==1&&handoffDiscarded==1&&handoffFaultRejected==2&&handoffInvalid==2);
+    std::printf("Task0043 actual TWI handoff: opened=%u prepared=%u busyStarts=%u committed=%u discarded=%u faultRejected=%u invalid=%u PASS\n",
+        handoffOpened,handoffPrepared,handoffBusyStarts,handoffCommitted,handoffDiscarded,handoffFaultRejected,handoffInvalid);
 }
