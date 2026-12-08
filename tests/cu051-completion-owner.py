@@ -326,16 +326,16 @@ int main(){
     // Actual outer command loop: a key reserves during the periodic frame,
     // then a newly received command remains queued behind local output.
     reset();panelPress=true;Commands::commandLoop();
-    assert(panelAccepted&&j.outputRequested()&&!tails&&!presentations&&!dispatched);
+    assert(panelAccepted&&j.outputRequested()&&!tails&&!presentations&&!dispatched&&history==1);
     incoming=true;Commands::commandLoop();
-    assert(j.isIdle()&&tails==1&&presentations==1&&hostQueued&&!dispatched&&!popped);
-    Commands::commandLoop();assert(dispatched==1&&popped==1&&!hostQueued);++count;
+    assert(j.isIdle()&&tails==1&&presentations==1&&hostQueued&&!dispatched&&!popped&&history==2);
+    Commands::commandLoop();assert(dispatched==1&&popped==1&&!hostQueued&&history==3);++count;
     // Recovery/host scan deferral remains authoritative before outer output.
     for(bool* blocker:{&hostDeferred,&hostScan}){
         reset();assert(j.requestPresentation());*blocker=true;incoming=true;
-        Commands::commandLoop();assert(j.outputRequested()&&hostQueued&&!tails&&!dispatched);
-        *blocker=false;Commands::commandLoop();assert(j.isIdle()&&hostQueued&&presentations==1&&!dispatched);
-        Commands::commandLoop();assert(dispatched==1&&!hostQueued);++count;
+        Commands::commandLoop();assert(j.outputRequested()&&hostQueued&&!tails&&!dispatched&&history==0);
+        *blocker=false;Commands::commandLoop();assert(j.isIdle()&&hostQueued&&presentations==1&&!dispatched&&history==1);
+        Commands::commandLoop();assert(dispatched==1&&!hostQueued&&history==2);++count;
     }
     // A key inside a deferred host frame cannot cut ahead of that frame.
     reset();hostQueued=deferPanel=panelPress=true;Commands::commandLoop();
@@ -347,7 +347,7 @@ int main(){
     // Terminal admission before or during the outer receiver pump dominates.
     for(bool* fault:{&transportFault,&emergencyInput}){
         reset();assert(j.requestPresentation());hostQueued=true;*fault=true;
-        Commands::commandLoop();assert(j.emergencyLocked()&&!tails&&!presentations&&!dispatched&&!hostQueued);++count;
+        Commands::commandLoop();assert(j.emergencyLocked()&&!tails&&!presentations&&!dispatched&&!hostQueued&&history==1);++count;
     }
     // Ordinary Stop still waits for the canceled FIFO to retire.
     reset();j.admitPrintMotion();assert(j.beginStop()&&j.finishStop(0));service(2001);

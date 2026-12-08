@@ -241,6 +241,7 @@ namespace Printer {
     static struct {
         bool busy = false;
         bool completion = false;
+        bool completionActive() const { return completion && !emergencyLocked(); }
         bool isBusy() const { return busy || completion; }
         bool stopped = false;
         bool commandsBlocked() const { return stopped || emergencyLocked(); }

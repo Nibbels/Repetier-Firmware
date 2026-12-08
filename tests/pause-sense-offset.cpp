@@ -566,8 +566,6 @@ struct PrintLine {
     static QueueTask queuedTask;
     static int stopRequests;
     static bool hasLines() { return linesCount; }
-    static GuardedMoveResult runGuardedMoveTo(uint8_t axis, int32_t target, uint16_t rate,
-                                               GuardedStop stop, GuardedMoveOwner owner);
     static bool directMoveActive() { return direct.task != DIRECT_IDLE; }
 #include "active-move-firmware.inc"
     static int queuedMoveCount() { return linesCount; }
