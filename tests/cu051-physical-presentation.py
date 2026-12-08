@@ -24,8 +24,13 @@ fixture=r"""
 #include <limits>
 #include <initializer_list>
 #include "PrintJob.h"
+#include "ManualMotion.h"
 using std::isfinite;
-constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2;
+constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2,E_AXIS=3;
+constexpr int Processing=1;
+#define PREHEAT_A_HOTEND_C 180
+#define TEMP_TOLERANCE 2.f
+#define SCRIPT_RETRACT_MM 1
 static bool irq, queued, direct, hot, fan, homed, unlocked, disabled, cmp, residual, badSettings, scan, autotune, prime, jog, paused;
 static int32_t motor[3], maximum[3];
 static float scale[3], rateLimit[3];
@@ -41,7 +46,21 @@ struct InterruptProtectedBlock{
 const char* ui_text_output_object="output";
 const char* ui_text_operation_denied="denied";
 void showError(const char*,const char*){++errors;}
-struct TemperatureController{static bool autotuneActive(){return autotune;}};
+// This fixture deliberately denies optional E work; the independent
+// cu051-hot-retract replay exercises the actual admission and debt wait.
+struct TemperatureController{
+    static bool autotuneActive(){return autotune;}
+    uint8_t sensorType=1;
+    float currentTemperatureC=20,targetTemperatureC=0;
+    bool isSensorDefect(){return false;}
+    bool isSensorDecoupled(){return false;}
+    bool readingFresh(uint32_t){return true;}
+    bool pidCalibrationValid(){return true;}
+    uint16_t effectiveCutoffC(){return 275;}
+    uint16_t maximumTargetC(){return 270;}
+};
+struct Tool{TemperatureController tempControl;};
+static Tool tool;
 static bool isAnyScanRunning(){return scan;}
 void discardScans(){}
 namespace Com{
@@ -50,9 +69,12 @@ namespace Com{
 }
 namespace HAL{
     uint32_t timeInMilliseconds(){return 0;}
+    bool heaterLeaseFault(){return false;}
     void revokeAllHeaters(){assert(irq);++cuts;hot=false;}
 }
 namespace Extruder{
+    Tool* current=&tool;
+    bool allHeatersCalibrated(){return true;}
     void setHeatedBedTemperature(int t){assert(irq&&!hot&&t==0&&cuts);++bedOff;}
     void setTemperatureForAllExtruders(int t){assert(irq&&!hot&&t==0&&cuts);++hotendOff;}
 }
@@ -64,6 +86,8 @@ namespace GCodeInput{
 struct ExtrusionOutput{
     enum class Inhibit{PrintStop};
     void allow(Inhibit){assert(!irq);++allowances;}
+    bool blocked(){return false;}
+    bool drain(){assert(false);return false;}
 };
 namespace Printer{
     extern PrintJob printJob;
@@ -84,7 +108,10 @@ namespace Printer{
     }zMotion;
     struct XY{int32_t motorSteps(uint8_t a)const{return motor[a];}}xyMotion;
     int32_t softwareEndstopSteps(uint8_t axis){return maximum[axis];}
-    float stepsPerMm(uint8_t axis){return scale[axis];}
+    float stepsPerMm(uint8_t axis){return axis==E_AXIS?280.f:scale[axis];}
+    struct Gauge{bool readDigits(uint32_t,int16_t&){assert(false);return false;}}strainGauge;
+    struct Pressure{struct Limits{bool exceededBy(int16_t){return false;}};Limits stopLimits(){return {};}}pressureProtection;
+    void offsetRelativeStepsCoordinates(int32_t,int32_t,int32_t,int32_t,DirectMoveMode){assert(false);}
     float axisMaxFeedrate(uint8_t axis){return rateLimit[axis];}
     void disableCMPnow(){assert(irq);cmp=false;}
     void disableAllSteppersNow(){
@@ -114,11 +141,13 @@ namespace Commands{
         }
         return true;
     }
+    void checkForPeriodicalActions(int){assert(false);}
     void setFanSpeed(uint8_t speed){assert(irq&&speed==0&&!hot);fan=false;++fanOff;}
 }
 struct PrintLine{
     static bool hasLines(){return queued;}
     static bool directMoveActive(){return direct;}
+    static void stopDirectMove(){assert(false);}
     static GuardedMoveResult runGuardedMoveTo(uint8_t axis,int32_t target,uint16_t rate,
                                                GuardedStop stop,GuardedMoveOwner owner){
         assert(irq&&Printer::printJob.presenting()&&homed&&!cmp&&!residual&&!hot&&!fan);

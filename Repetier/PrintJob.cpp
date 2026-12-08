@@ -115,6 +115,7 @@ bool retractAdmitted(uint32_t now) {
            !Printer::extrusionOutput.blocked() && !HAL::heaterLeaseFault() &&
            heater.sensorType && !heater.isSensorDefect() && !heater.isSensorDecoupled() &&
            heater.readingFresh(now) && heater.pidCalibrationValid() &&
+           heater.targetTemperatureC >= 0 && heater.targetTemperatureC <= heater.maximumTargetC() &&
            heater.currentTemperatureC >= PREHEAT_A_HOTEND_C &&
            heater.currentTemperatureC >= heater.targetTemperatureC - TEMP_TOLERANCE &&
            heater.currentTemperatureC < heater.effectiveCutoffC() &&
