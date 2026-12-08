@@ -55,7 +55,6 @@ private:
 };
 
 CommandQueue commandQueue;
-bool flashScriptRunning = false; // foreground-only script owner
 
 constexpr uint8_t maxCommandSize = 96;
 
@@ -687,57 +686,6 @@ void GCodeInput::popCurrentCommand() {
     if (!command)
         return;
     commandQueue.retireFront();
-}
-
-bool GCodeInput::flashScriptActive() {
-    return flashScriptRunning;
-}
-
-namespace {
-// Recheck between every original command, including after any wait
-// that pumps thermal service and receives new serial data.
-bool internalProgramAdmitted() {
-    return !Printer::printJob.commandsBlocked() && !Printer::heatingInhibited();
-}
-
-bool finishInternalStep(bool motionCommand) {
-    if (motionCommand)
-        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
-    Commands::checkForPeriodicalActions(Processing);
-    return internalProgramAdmitted();
-}
-
-void internalAxisMove(uint8_t axis, float value, float feedrateMmMin) {
-    if (isMovingAllowed(PSTR("G0/1")))
-        Printer::queueInternalAxisMove(axis, value, feedrateMmMin);
-}
-} // namespace
-
-__attribute__((noinline)) bool GCodeInput::executeOutputProgram() {
-    if (flashScriptRunning || !internalProgramAdmitted())
-        return false;
-    flashScriptRunning = true;
-    const bool finished = runOutputProgram();
-    flashScriptRunning = false;
-    return finished;
-}
-
-__attribute__((noinline)) bool GCodeInput::runOutputProgram() {
-    if (!finishInternalStep(true)) return false; // G21
-    Printer::setEPositionMM(0);
-    if (!finishInternalStep(true)) return false; // G92 E0
-    internalAxisMove(E_AXIS, -float(SCRIPT_RETRACT_MM), 0);
-    if (!finishInternalStep(true)) return false; // G1 E-1, retain F
-    GCodeCommands::dwellMilliseconds(100);
-    if (!finishInternalStep(true)) return false; // G4 P100
-    Printer::setEPositionMM(0);
-    if (!finishInternalStep(true)) return false; // G92 E0
-    GCodeCommands::selectAbsolutePositioningWithSource(true);
-    if (!finishInternalStep(true)) return false; // G90
-    internalAxisMove(Z_AXIS, 200, 540);
-    if (!finishInternalStep(true)) return false; // G1 Z200 F540
-    internalAxisMove(Y_AXIS, 245, 4800);
-    return finishInternalStep(true);            // G1 Y245 F4800
 }
 
 // Receive one complete command from the USB serial port per call.

@@ -175,7 +175,7 @@ __attribute__((noinline)) void handleScanWorkTasks(bool tickDue) {
         discardScans();
         return;
     }
-    if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive())
+    if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration())
         return;
 
     Calibration::scanSession.beginDispatch();
@@ -221,47 +221,6 @@ void handleStartStandby(millis_t uTime) {
         }
     }
 }
-
-void outputObject(bool showerrors) {
-    const auto admitted = [] {
-        return !GCodeInput::flashScriptActive() && !isAnyScanRunning() &&
-               (Printer::printJob.isIdle() || Printer::printJob.isPrinting());
-    };
-    // A wait can pump the panel. Never enter an output script after a
-    // calibration or filament operation has acquired the machine.
-    if (!admitted() || PrintLine::hasLines() ||
-        !Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel) ||
-        !admitted()) {
-        if (showerrors)
-            showError(ui_text_output_object, ui_text_operation_denied);
-        return;
-    }
-    if (!Printer::areAxisHomed()) {
-        if (showerrors)
-            showError(ui_text_output_object, ui_text_home_unknown);
-        return;
-    }
-
-    Printer::idleStatus.cancel();
-    UI_STATUS_UPD(UI_TEXT_OUTPUTTING_OBJECT);
-    Com::printFLN(PSTR("Presenting printed object"));
-    Commands::printCurrentPosition();
-
-    // disable the fan
-    Commands::setFanSpeed((uint8_t)0);
-
-    // A canceled/refused output program must not reach motor shutdown.
-    if (!GCodeInput::executeOutputProgram())
-        return;
-
-    if (!Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel))
-        return;
-
-    // disable all steppers
-    Printer::disableAllSteppersNow();
-
-    Printer::idleStatus.schedule(HAL::timeInMilliseconds());
-} // outputObject
 
 static __attribute__((noinline)) void servicePrintFeatures() {
     millis_t uTime = HAL::timeInMilliseconds();

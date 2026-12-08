@@ -112,7 +112,7 @@ void ZOffsetScan::startOrCancel(bool fromHost) {
 
     // Like a mesh scan, Z-offset calibration must not begin inside a
     // print, filament program or the pending post-stop output phase.
-    if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive()) {
+    if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration()) {
         Com::printFLN(PSTR("Z-offset scan requires idle printer"));
         return;
     }

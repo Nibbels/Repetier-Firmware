@@ -685,7 +685,7 @@ void TemperatureController::autotunePID(float temp, uint8_t controllerId, int ma
     }
     if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
         PrintLine::hasLines() || PrintLine::directMoveActive() ||
-        isAnyScanRunning() || GCodeInput::flashScriptActive()) {
+        isAnyScanRunning()) {
         Com::printErrorFLN(PSTR("PID autotune requires idle printer"));
         return;
     }

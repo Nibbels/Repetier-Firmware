@@ -341,30 +341,6 @@ bool Printer::queueGCodeCoordinates(GCode* com) {
     return result == QueueMoveResult::Published;
 } // queueGCodeCoordinates
 
-bool Printer::queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin) {
-    float proposedFeedrate;
-    if (axis > E_AXIS || !isfinite(value) || !MotionNumericDomain::scaleFeedrate(
-            feedrateMmMin,feedrateMultiply,Printer::feedrate,proposedFeedrate)) return false;
-    const bool xyz = axis != E_AXIS;
-    if (!xyz && !gcodeExtrusionCalibrated()) return false;
-    if (!xyz && !isExtrusionAllowed(value)) {
-        if (feedrateMmMin>0) Printer::feedrate=proposedFeedrate;
-        return false;
-    }
-    if (!PrintLine::waitForXFreeLines(1)) return false;
-    if (!xyz && !gcodeExtrusionCalibrated()) return false;
-    if (!MotionNumericDomain::scaleFeedrate(feedrateMmMin,feedrateMultiply,
-                                             Printer::feedrate,proposedFeedrate)) return false;
-    MoveTarget draft=moveTarget;
-    const bool e = !xyz && isExtrusionAllowed(value);
-    if ((xyz || e) && !stageModalCoordinate(draft,axis,value,
-                     xyz?gcodeModes.relativeXYZ():gcodeModes.relativeE())) return false;
-    const auto result=publishGCodeMove(draft,xyz,e,true,proposedFeedrate);
-    if (result==QueueMoveResult::Rejected) return false;
-    Printer::feedrate=proposedFeedrate;
-    return result==QueueMoveResult::Published;
-}
-
 /** \brief Move printer the given number of steps. Puts the move into the queue. Used by e.g. homing commands. */
 bool Printer::queueRelativeStepsCoordinates(long dx, long dy, long dz, long de, float feedrate, bool waitEnd, QueueMoveMode mode) {
     return queueRelativeMMCoordinates(dx * axisMMPerSteps_[X_AXIS], dy * axisMMPerSteps_[Y_AXIS],

@@ -72,8 +72,7 @@ static bool moveToolOffset(int32_t dx, int32_t dy, bool toolAlreadySelected) {
 
 void ToolOffsets::adjustSecondary(bool yAxis, int8_t increment) {
     if (!EEPROM::settingsReady() || Printer::toolHomingRequired() || !Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
-        PrintLine::hasLines() || PrintLine::directMoveActive() || isAnyScanRunning() ||
-        GCodeInput::flashScriptActive()) return;
+        PrintLine::hasLines() || PrintLine::directMoveActive() || isAnyScanRunning()) return;
 
     const uint8_t axis = yAxis ? Y_AXIS : X_AXIS;
     float& value = extruder[1].offsetMM.mm_[axis];

@@ -117,7 +117,7 @@ void HeatBedScan::startOrCancel() {
         return;
     }
 
-    if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive()) {
+    if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration()) {
         Com::printFLN(Com::tPrintingIsInProcessError);
         showError(ui_text_heat_bed_scan, ui_text_operation_denied);
         return;

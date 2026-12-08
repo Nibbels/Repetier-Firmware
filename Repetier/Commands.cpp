@@ -25,7 +25,7 @@
 // A host command retains its FIFO slot for the full execution, including
 // nested heater, queue and homing waits that also service the panel.
 bool Commands::panelJogEntryAllowed() {
-    return !GCodeInput::flashScriptActive() &&
+    return !Printer::printJob.externalChangesBlocked() &&
            (Printer::pause.isSettled() || !GCodeInput::peekCurrentCommand());
 }
 
