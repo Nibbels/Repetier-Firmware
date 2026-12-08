@@ -272,7 +272,7 @@ def main():
         (work / "adc.inc").write_text(adc)
         (work / "ticket.inc").write_text(section((FW / "HAL.h").read_text(), "    class HeaterSample {", "    static bool heaterLeaseFault();"))
         (work / "replay.cpp").write_text(HARNESS)
-        for extruders, chamber in ((1, 0), (2, 1), (1, 1)):
+        for extruders, chamber in ((1, 0), (2, 1), (1, 1), (2, 0)):
             exe = work / "replay"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
                             f"-DNUM_EXTRUDER={extruders}", f"-DCHAMBER={chamber}", "-I", str(FW),
