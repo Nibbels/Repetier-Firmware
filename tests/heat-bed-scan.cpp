@@ -214,8 +214,15 @@ inline void setTemperatureForAllExtruders(int target) {
 }
 namespace Com {
 const char* tPrintingIsInProcessError = "Busy";
+unsigned unloadHints = 0;
 template<typename... T> void printF(T...) {}
 template<typename... T> void printFLN(T...) {}
+void printFLN(const char* text) {
+    if (!std::strcmp(text, "Scan: Keep the hotend unloaded. Relieve filament tension; allow DMS readings to settle.")) {
+        assert(oldOutputsDrained && !eMotorPowered);
+        ++unloadHints;
+    }
+}
 template<typename... T> void printErrorFLN(T...) {}
 }
 enum { Calibrating };
@@ -453,6 +460,7 @@ int main(int argc, char** argv) {
         startHeatBedScan();
         assert(!heatBedScanRunning() && aborted == ScanAbort::MissingMesh);
         assert(!homedZ && !loaded && !saveAttempts && !cmpDisables);
+        assert(!Com::unloadHints);
         return 0;
     }
     const bool cold = !std::strcmp(argv[1], "cold");
@@ -472,6 +480,7 @@ int main(int argc, char** argv) {
         assert(workingMesh.format() == BedMesh::scanGridMarker && workingMesh.entry(2, 2) == -47);
         assert(!oldOutputsDrained && eMotorPowered && !homedZ && !xyMoveCount && !negativeMoves);
         assert(!loaded && !meshSaved && !completed);
+        assert(!Com::unloadHints);
         checkHeaterTargets();
         return 0;
     }
@@ -514,6 +523,7 @@ int main(int argc, char** argv) {
         Printer::printJob.busy=true;
         startHeatBedScan();
         assert(Calibration::scanSession.aborting()); // cancel remains allowed
+        assert(!Com::unloadHints);
         checkHeaterTargets();
         return 0;
     }
@@ -632,6 +642,7 @@ int main(int argc, char** argv) {
         HAL::now += 10;
     }
     checkHeaterTargets();
+    assert(Com::unloadHints == 1);
     assert(externalTargetChange == changeTargets);
     if (thermalDuringSave) {
         assert(saveAttempts == 1 && Printer::printJob.emergencyLocked() && !completed && !errors);

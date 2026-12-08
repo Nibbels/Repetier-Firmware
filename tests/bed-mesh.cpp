@@ -107,7 +107,8 @@ namespace Com {
 constexpr const char* tError = "error";
 constexpr const char* tSemiColon = ";";
 std::string line, lastLine;
-void println() { lastLine = line; line.clear(); }
+unsigned completeLines = 0;
+void println() { lastLine = line; line.clear(); ++completeLines; }
 void printF(const char* text) { line += text; }
 void printFLN(const char* text) { printF(text); println(); }
 template<typename... T> void printF(T...) {}
@@ -474,16 +475,24 @@ static void profileLifecycle() {
     eeprom[0]=0; eeprom[1]=9; eeprom[4]=0; eeprom[5]=7;
     uint8_t legacy[firstAddress];
     std::memcpy(legacy,eeprom,sizeof(legacy));
+    unsigned lines = Com::completeLines;
     bootMesh();
+    assert(Com::completeLines == lines + 1 &&
+           Com::lastLine == "Bed mesh has no valid slot selection. Select Off or scan a new mesh.");
     assert(!workingMesh.profileReady() && !workingMesh.available() && !Printer::compensation);
     assert(workingMesh.activeSlot()==1 && !Printer::zOffset.manualMicrometers());
     assert(!workingMesh.setManualOffset(50)); // cannot commission a missing measured grid
     assert(workingMesh.selectSlot(0) && workingMesh.profileReady() && !workingMesh.available());
     assert(workingMesh.setManualOffset(50));
+    lines = Com::completeLines;
     bootMesh();
+    assert(Com::completeLines == lines);
     assert(!workingMesh.activeSlot() && workingMesh.profileReady() && !workingMesh.available());
     assert(Printer::zOffset.manualMicrometers()==50 && Printer::zOffset.effectiveSteps()==5);
+    lines = Com::completeLines;
     saveMeasured(1);
+    assert(Com::completeLines == lines + 1 &&
+           Com::lastLine == "Bed mesh profile unavailable. Select a valid profile or scan a new mesh.");
     assert(!Printer::zOffset.manualMicrometers());
     assert(workingMesh.highestZSteps()==-1 && workingMesh.reliefSteps()==20);
     const auto shapeStart=slotAddress(1)+pageSize;
@@ -552,7 +561,9 @@ static void profileLifecycle() {
     std::memcpy(source,eeprom+slotAddress(1),sizeof(source));
     const auto combined=Printer::zOffset.effectiveSteps();
     GCode copy=GCodeInput::command(3902,32|1024,2);
+    lines = Com::completeLines;
     adjustBedMesh(&copy);
+    assert(Com::completeLines == lines + 1);
     assert(Com::lastLine=="M3902: OK" && workingMesh.activeSlot()==2 && !Printer::zOffset.manualMicrometers());
     assert(Printer::zOffset.effectiveSteps()==combined);
     assert(!std::memcmp(source,eeprom+slotAddress(1),sizeof(source)));
@@ -564,7 +575,9 @@ static void profileLifecycle() {
          GCodeInput::command(3902,32|1024,2,0,4)}) {
         const auto errors=GCodeCommands::syntaxErrors;
         previous=writes;
+        lines = Com::completeLines;
         adjustBedMesh(&bad);
+        assert(Com::completeLines == lines); // syntax reporter is a separate stub
         assert(GCodeCommands::syntaxErrors==errors+1 && writes==previous);
     }
     previous=writes;
@@ -590,7 +603,9 @@ static void profileLifecycle() {
     assert(!nestedHomes && !panelActionsExcluded);
     attemptPanelHome=printing=false;
     queueBusy=true;
+    lines = Com::completeLines;
     adjustBedMesh(&transfer);
+    assert(Com::completeLines == lines + 2 && Com::lastLine == "M3902: ERROR");
     assert(writes==previous && Printer::zOffset.manualMicrometers()==-150);
     queueBusy=false;scanning=true;
     assert(!workingMesh.foldManualOffset(2) && !workingMesh.selectSlot(2));
@@ -602,17 +617,40 @@ static void profileLifecycle() {
     // Bad CRC is not a flat profile. The operator can select Off or rescan.
     eeprom[shapeStart+7]^=1;
     previous=writes;
+    lines = Com::completeLines;
     assert(!workingMesh.reload());
+    assert(Com::completeLines == lines + 1 &&
+           Com::lastLine == "Bed mesh profile unavailable. Select a valid profile or scan a new mesh.");
     assert(!workingMesh.profileReady() && !Printer::compensation && !Printer::zOffset.manualMicrometers());
     assert(writes==previous);
+    lines = Com::completeLines;
     bootMesh();
+    assert(Com::completeLines == lines + 1 &&
+           Com::lastLine == "Bed mesh profile unavailable. Select a valid profile or scan a new mesh.");
     assert(!workingMesh.profileReady() && !Printer::compensation);
     eeprom[shapeStart+7]^=1;bootMesh();
     assert(workingMesh.available() && Printer::zOffset.manualMicrometers()==-150);
+    lines = Com::completeLines;
     eeprom[selectorAddress+7]^=1;bootMesh();
+    assert(Com::completeLines == lines + 1 &&
+           Com::lastLine == "Bed mesh has no valid slot selection. Select Off or scan a new mesh.");
     assert(!workingMesh.profileReady() && !Printer::compensation);
     eeprom[selectorAddress+7]^=1;bootMesh();
     assert(workingMesh.available());
+
+    // A transport failure takes the modeled terminal fault path, never
+    // the human missing/invalid-profile recommissioning message.
+    for (unsigned failure : {selectorAddress, slotAddress(1)}) {
+        lines = Com::completeLines;
+        readFailure = int(failure);
+        bootMesh();
+        assert(Printer::blockAll && !workingMesh.profileReady() && !Printer::compensation);
+        assert(Com::completeLines == lines);
+        readFailure = -1;
+        bootMesh();
+        assert(workingMesh.available() && Printer::zOffset.manualMicrometers()==-150);
+        assert(Com::completeLines == lines);
+    }
     writeProtected=true;
     assert(!workingMesh.setManualOffset(80) && Printer::blockAll && !workingMesh.profileReady());
     writeProtected=false;bootMesh();

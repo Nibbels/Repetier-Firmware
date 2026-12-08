@@ -179,7 +179,7 @@ void ZOffsetScan::initialize() {
     Extruder::disableAllExtruders();
     Printer::idleStatus.cancel();
     Calibration::scanProbe.reset();
-    Com::printFLN(PSTR("Scan: free hotend; release filament or wait"));
+    Com::printFLN(PSTR("Scan: Keep the hotend unloaded. Relieve filament tension; allow DMS readings to settle."));
     phase_ = Phase::HomeForProbe;
 }
 
@@ -308,21 +308,21 @@ void ZOffsetScan::commitMeshCorrection() {
 
     // fail if overflow occurred
     if (result.overflow) {
-        Com::printFLN(PSTR("Bed mesh shift out of range"));
+        Com::printFLN(PSTR("Z-offset scan: Invalid or out-of-range bed reference."));
         Calibration::scanSession.requestAbort(ScanAbort::MeshOverflow);
         abort();
         return;
     }
     // fail if z>(Starthöhe - ein bisschen) occurred
     if (result.tooHigh) {
-        Com::printFLN(PSTR("Bed mesh too high for probe start"));
+        Com::printFLN(PSTR("Z-offset scan: Proposed bed reference exceeds probe start limit."));
         Calibration::scanSession.requestAbort(ScanAbort::MeshHeight);
         abort();
         return;
     }
     // fail if z>0 occurred
     if (result.aboveZero) {
-        Com::printFLN(PSTR("Warning: clean nozzle and check Z screw"));
+        Com::printFLN(PSTR("Warning: Proposed bed reference above Z=0; clean the nozzle and check the Z screw."));
     }
     const bool saved = !result.writeFailed;
     if (Printer::printJob.emergencyLocked())
@@ -428,7 +428,7 @@ void configureZOffsetScan(GCode* pCommand) {
     const bool hasY = pCommand->hasY();
     if (pCommand->hasR() || pCommand->hasP() ||
         (hasX && !validIndex(pCommand->X)) || (hasY && !validIndex(pCommand->Y))) {
-        Com::printFLN(PSTR("M3900/M3901: invalid settings"));
+        Com::printFLN(PSTR("M3900/M3901: Invalid settings; use X/Y mesh indices and S (0..100%)."));
         return;
     }
     if (isAnyScanRunning()) {
@@ -447,13 +447,13 @@ void configureZOffsetScan(GCode* pCommand) {
             if (hasY)
                 settings.point.y = selectIndex(Y_AXIS, pCommand->Y, spread.y);
             if ((hasX && !settings.point.x) || (hasY && !settings.point.y)) {
-                Com::printFLN(PSTR("M3900/M3901: no safe support"));
+                Com::printFLN(PSTR("M3900/M3901: No admissible probe point in the measured area."));
                 return;
             }
 
             if (pCommand->hasS()) {
                 if (invalidRate)
-                    Com::printFLN(PSTR("M3900/M3901: S outside 0..100"));
+                    Com::printFLN(PSTR("M3900/M3901: S must be 0..100%; previous rate retained."));
                 else
                     settings.learningRate = (float)pCommand->S * 0.01f;
             }
@@ -477,7 +477,7 @@ void configureZOffsetScan(GCode* pCommand) {
             startZOScan(true);
         }
     } else {
-        Com::printErrorFLN(PSTR(" Run a bed scan first"));
+        Com::printErrorFLN(PSTR(" Select a valid measured bed mesh or run a bed mesh scan."));
     }
 }
 
