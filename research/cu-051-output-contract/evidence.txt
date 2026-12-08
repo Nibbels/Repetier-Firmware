@@ -1,0 +1,157 @@
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/Commands.cpp:28:    return !GCodeInput::flashScriptActive() &&
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/Configuration.h:233:// Automatic object output is a typed sequence in GCodeInput::runOutputProgram.
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/Extruder.cpp:76:        GCodeInput::flashScriptActive()) return;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCode.h:64:    bool internalCommand;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeCommands.cpp:55:    case 3079: return outputObject();
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeCommands.h:21:void selectAbsolutePositioningWithSource(bool internal);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:58:bool flashScriptRunning = false; // foreground-only script owner
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:684:bool GCodeInput::flashScriptActive() {
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:685:    return flashScriptRunning;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:695:bool finishInternalStep(bool motionCommand) {
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:702:void internalAxisMove(uint8_t axis, float value, float feedrateMmMin) {
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:704:        Printer::queueInternalAxisMove(axis, value, feedrateMmMin);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:708:__attribute__((noinline)) bool GCodeInput::executeOutputProgram() {
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:709:    if (flashScriptRunning || !internalProgramAdmitted())
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:711:    flashScriptRunning = true;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:712:    const bool finished = runOutputProgram();
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:713:    flashScriptRunning = false;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:717:__attribute__((noinline)) bool GCodeInput::runOutputProgram() {
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:718:    if (!finishInternalStep(true)) return false; // G21
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:720:    if (!finishInternalStep(true)) return false; // G92 E0
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:721:    internalAxisMove(E_AXIS, -float(SCRIPT_RETRACT_MM), 0);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:722:    if (!finishInternalStep(true)) return false; // G1 E-1, retain F
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:724:    if (!finishInternalStep(true)) return false; // G4 P100
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:726:    if (!finishInternalStep(true)) return false; // G92 E0
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:727:    GCodeCommands::selectAbsolutePositioningWithSource(true);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:728:    if (!finishInternalStep(true)) return false; // G90
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:729:    internalAxisMove(Z_AXIS, 200, 540);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:730:    if (!finishInternalStep(true)) return false; // G1 Z200 F540
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:731:    internalAxisMove(Y_AXIS, 245, 4800);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:732:    return finishInternalStep(true);            // G1 Y245 F4800
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:962:    command.internalCommand = false;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.cpp:1090:    command.internalCommand = false;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.h:35:    static bool executeOutputProgram();
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.h:36:    static bool flashScriptActive();
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeInput.h:39:    static bool runOutputProgram();
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeMotion.cpp:102:void selectAbsolutePositioningWithSource(bool internal) {
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeMotion.cpp:109:    selectAbsolutePositioningWithSource(com->internalCommand);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/GCodeMotion.cpp:114:    if (com->internalCommand)
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/HeatBedScan.cpp:120:    if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive()) {
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/PrintJob.cpp:52:    outputObject(false);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/Printer.cpp:339:    const auto result = publishGCodeMove(draft,xyz,e,com->internalCommand,proposedFeedrate);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/Printer.cpp:348:bool Printer::queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin) {
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/Printer.h:619:    static bool queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin = 0);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/RF.cpp:178:    if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive())
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/RF.cpp:225:void outputObject(bool showerrors) {
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/RF.cpp:227:        return !GCodeInput::flashScriptActive() && !isAnyScanRunning() &&
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/RF.cpp:254:    if (!GCodeInput::executeOutputProgram())
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/RF.h:27:extern void outputObject(bool showerrors = true);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/TemperatureControl.cpp:685:        isAnyScanRunning() || GCodeInput::flashScriptActive()) {
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/UiActions.cpp:306:        outputObject(); // Als UI_ACTION_RF_OUTPUT_OBJECT
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/UiSettings.cpp:417:               !GCodeInput::flashScriptActive();
+3e7c28898e0a89d08491dbeac97176ad3906f34d:Repetier/ZOffsetScan.cpp:115:    if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive()) {
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/eeprom-write-paths.cpp:90:namespace GCodeInput { bool flashScriptActive(){return script;} }
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/heat-bed-scan.cpp:224:bool flashScriptActive(){return scriptActive;}
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/idle-status.py:33:    standby = rf[rf.index("void handleStartStandby("):rf.index("\nvoid outputObject(", rf.index("void handleStartStandby("))]
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:397:bool queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin = 0);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:680:    bool internalCommand = false;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:704:    static bool flashScriptActive() { return false; }
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:705:    static bool executeOutputProgram() {
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:721:void outputObject(bool showerrors);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:2306:    command.internalCommand = true;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:2309:    command.internalCommand = false;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:2378:    assert(Printer::queueInternalAxisMove(E_AXIS, -0.5f));
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:2381:    assert(Printer::queueInternalAxisMove(Y_AXIS, 37, 4800));
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:2385:    assert(!Printer::queueInternalAxisMove(E_AXIS, 1, 100));
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:2388:    assert(!Printer::queueInternalAxisMove(E_AXIS + 1, 1, 100));
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:2427:    assert(!Printer::queueInternalAxisMove(Y_AXIS, huge, 600));
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:2450:    slow.internalCommand=true;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:2454:    assert(Printer::queueInternalAxisMove(Y_AXIS, 1, 60));
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:2456:    slow.X=0;slow.internalCommand=false;slow.F=1;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:2635:            else if(source==1) published=Printer::queueInternalAxisMove(X_AXIS,1,1200);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:3611:        outputObject(false);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.cpp:3634:    outputObject(true);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.py:113:        section(rf, "void handleStartStandby(", "\nvoid outputObject("),
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/pause-sense-offset.py:114:        section(rf, "void outputObject(bool showerrors)", "} // outputObject") + "}",
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/print-job-stop-timing.py:98:void outputObject(bool errors) { assert(!errors && irq); ++outputs; }
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:119:bool queueInternalAxisMove(uint8_t axis,float value,float feedrate){
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:187:    if (GCodeInput::flashScriptActive()) internalEvents.push_back(3);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:191:        assert(GCodeInput::flashScriptActive());
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:192:        assert(!GCodeInput::executeOutputProgram());
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:249:void dwellMilliseconds(uint32_t duration){assert(GCodeInput::flashScriptActive());internalEvents.push_back(int(duration));}
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:250:void selectAbsolutePositioningWithSource(bool internal){assert(internal && GCodeInput::flashScriptActive());internalEvents.push_back(90);}
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:258:    assert(!code->internalCommand);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:1295:    assert(!GCodeInput::executeOutputProgram() && internalEvents.empty());
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:1373:    assert(!GCodeInput::executeOutputProgram() && internalEvents.empty());
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:1556:    assert(GCodeInput::executeOutputProgram());
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:1557:    assert(periodicVisits==8 && !dispatchedCommands && !GCodeInput::flashScriptActive());
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:1559:    assert(!GCodeInput::executeOutputProgram());
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:1560:    assert(stopped && periodicVisits==9 && !GCodeInput::flashScriptActive());
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:1561:    assert(!GCodeInput::executeOutputProgram() && periodicVisits==9);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:1563:    assert(GCodeInput::executeOutputProgram() && periodicVisits==17);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:1575:    assert(GCodeInput::executeOutputProgram());
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:1576:    assert(internalEvents==expected && periodicVisits==8 && !GCodeInput::flashScriptActive());
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:1582:        assert(!GCodeInput::executeOutputProgram());
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:1583:        assert(stopped && periodicVisits==n && !GCodeInput::flashScriptActive());
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:1588:    legacyRejected=true;assert(!GCodeInput::executeOutputProgram());legacyRejected=false;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:1589:    settingsBlocked=true;assert(!GCodeInput::executeOutputProgram());settingsBlocked=false;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/serial-protocol.cpp:1590:    thermalLocked=true;assert(!GCodeInput::executeOutputProgram());thermalLocked=false;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0032-mesh-calibration.py:30:    source = source.replace('static void keepAlive(int state)', 'static bool flashScriptActive(){return false;} static void keepAlive(int state)')
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0032-tool-motion.cpp:229:namespace GCodeInput {bool flashScriptActive(){return scriptActive;}}
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0034-dispatch-reentry.py:23:namespace GCodeInput { bool flashScriptActive(){return scriptActive;} }
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0034-filament-admission.py:33:assert "bool executeOutputProgram()" in (root/"GCodeInput.h").read_text()
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0034-flash-scripts.py:10:assert "if (flashScriptRunning || !internalProgramAdmitted())" in source
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0034-flash-scripts.py:11:assert "flashScriptRunning = true;" in source
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0034-flash-scripts.py:12:assert "const bool finished = runOutputProgram();" in source
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0034-flash-scripts.py:13:assert "flashScriptRunning = false;" in source
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0034-flash-scripts.py:14:assert "internalAxisMove(E_AXIS, -float(SCRIPT_RETRACT_MM), 0);" in source
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0034-flash-scripts.py:15:assert "GCodeInput::runOutputProgram()" in source
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0034-flash-scripts.py:16:assert "GCodeInput::executeOutputProgram()" in source
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0034-g28.py:17:g28=motion[motion.index("void homeAxes("):motion.index("void selectAbsolutePositioningWithSource(")]
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0034-phase-diagnostic.py:27:    ("GCodeInput::runOutputProgram()", "GCodeInput::executeOutputProgram()"),
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0034-typed-axis-move.py:28:    unsigned mask; float X,Y,Z,E,F; bool internalCommand;
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0034-typed-axis-move.py:43:    bool oldQueueGCodeCoordinates(GCode*);bool queueInternalAxisMove(uint8_t,float,float=0);
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0034-typed-axis-move.py:92:    if (published && !com->internalCommand)
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/task0034-typed-axis-move.py:141:            reset(rel,eRel,mult);equal(old,capture(Printer::queueInternalAxisMove(axis,val,f)));
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/temperature-control-replay.py:357:namespace GCodeInput { bool flashScriptActive(); }
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/temperature-control-replay.py:380:    bool flashScriptActive() { return scriptActive; }
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/thermal-emergency-job.py:36:static void outputObject(bool){++effects;}
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/ui-workflows.py:288:bool flashScriptActive(){return script;}
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tests/z-offset-scan.cpp:174:bool flashScriptActive(){return scriptActive;}
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tools/task0032/command_foreground.py:22:                                  'i_':38,'text':42,'T':44,'internalCommand':GCODE_INTERNAL_OFFSET}),
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tools/task0032/transport-terminal-preflight.py:166:static void outputObject(bool){effects.push_back(NormalEffect);}
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tools/task0034/contextual-stack-diagnostic.py:31:    "GCodeInput::runOutputProgram(": ("GCodeInput::executeOutputProgram(",),
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tools/task0034/contextual-stack-diagnostic.py:84:    "RF.cpp": ("if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive())",
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tools/task0034/contextual-stack-diagnostic.py:85:               "!GCodeInput::flashScriptActive() && !isAnyScanRunning()",
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tools/task0034/contextual-stack-diagnostic.py:90:    "HeatBedScan.cpp": ("!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive()",),
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tools/task0034/contextual-stack-diagnostic.py:91:    "ZOffsetScan.cpp": ("!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive()",),
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tools/task0034/contextual-stack-diagnostic.py:96:                               "isAnyScanRunning() || GCodeInput::flashScriptActive()",
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tools/task0034/contextual-stack-diagnostic.py:107:    "GCodeInput.cpp": ("if (flashScriptRunning || !internalProgramAdmitted())",
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tools/task0034/contextual-stack-diagnostic.py:108:                       "flashScriptRunning = true;", "runOutputProgram();", "flashScriptRunning = false;"),
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tools/task0034/contextual-stack-diagnostic.py:327:    g28 = motion.split("void homeAxes(GCode* com)", 1)[1].split("void selectAbsolutePositioningWithSource(", 1)[0]
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tools/task0034/reviewed-image-ownership.py:26:                   "GCodeInput::executeOutputProgram()",
+3e7c28898e0a89d08491dbeac97176ad3906f34d:tools/task0034/script-dispatch-context.py:156:        forbidden=("UIDisplay::executeAction(", "outputObject(", "StartLine::run(",
+WITNESS: M3079 with a queued tail refuses before the actual wait; targets/fan stay on
+WITNESS: accepted idle output drains nonqueue tail but leaves heater targets unchanged
+WITNESS: all 27 combinations of injected Rejected/NoMotion/Published (E/Z/Y) proceed to motor-off
+WITNESS: actual internal queue wrapper returns false for both Rejected and NoMotion
+WITNESS: real modal/scale code applies G92 offsets and speed override, resets E and G90
+CONTROL: denied E is skipped, unhomed/paused/scan entry does not move
+CONTROL: 32 ordinary-stop/thermal/transport/motion cancellation injections at eight script boundaries prevent motor-off
+WITNESS/CONTROL: real Stop phase waits >2000 ms for target-off, >1000 ms for output; wrap and duplicate output control
+CONTROL: terminal latch prevents pending Stop output
+PASS: exact 20 mm reserve against rational oracle, 400150 binary32 scales; short-limit controls
+RF1000: nominal Y length 245, tool allowance 0, physical limit 37333 steps, target 34285 steps (224.99671 mm), reserve 20.00262 mm
+RF2000 dual: nominal Y length 245, tool allowance 0.1, physical limit 37348 steps, target 34300 steps (225.09515 mm), reserve 20.00262 mm
+RF2000v2: nominal Y length 290, tool allowance 0, physical limit 44190 steps, target 41142 steps (269.99605 mm), reserve 20.00262 mm
+RF2000-X44 (single): nominal Y length 245, tool allowance 0, physical limit 37333 steps, target 34285 steps (224.99671 mm), reserve 20.00262 mm
+PASS: invalid calibration/short limits; oracle only, not a physical endpoint test
+/tmp/tmp.4wyRvxZalj/server.deb: OK
+./usr/local/Repetier-Server/firmware/repetier.xml:262:    <response type="requestPause" string="true">RequestPause:(.*)</response>
+./usr/local/Repetier-Server/firmware/repetier.xml:263:    <response type="continuePause">RequestContinue:</response>
+./usr/local/Repetier-Server/firmware/repetier.xml:264:    <response type="stopPrint">RequestStop:</response>
+./usr/local/Repetier-Server/firmware/repetier.xml:265:    <response type="stopPrint">//\s*action:cancel</response>
+./usr/local/Repetier-Server/firmware/repetier.xml:267:    <response type="requestPauseNoScript" string="true">//\s*action:paused\b\s*(.*)</response>
+./usr/local/Repetier-Server/firmware/repetier.xml:286:    <response type="outOfFilament">RequestPause:Extruder Jam Detected</response>
+SHA256 digest of uploaded artifact is b2245cee0fc39df7a4282e342f84dce5c973d30184af5939b2fe945641ab5782
+Artifact download URL: https://github.com/Nibbels/Repetier-Firmware/actions/runs/47856016256/artifacts/16074258957

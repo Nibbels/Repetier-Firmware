@@ -81,6 +81,33 @@ bad=deepcopy(frame);bad["calls"][0]["sites"][0]["physicalCaller"]=d.HOST_MACHINE
 reject(bad,"unreviewed host dispatch owner")
 print("Task0034 phase diagnostic: 896 directional masks + 11 callsite/tail fixtures PASS")
 
+# The completion replacement must NOT acquire a new stack-pruning privilege.
+# Keep the historical script fixture above for exact historical archives.
+completion=deepcopy(frame)
+completion["frames"].pop()
+completion["calls"].pop()
+completion["frames"].append({"address":"completion","name":"PrintJob::presentObject(bool)","localPeakBytes":30})
+completion["calls"].append({"caller":"main","callee":"completion",
+    "sites":[{"pc":"completion","callerBytes":8,"physicalCaller":"PrintJob::runCompletion(bool)"}]})
+result=d.diagnostic(completion,completion_owner=True)
+assert result["diagnosticBytes"]==38 and result["completionOwnerWithoutExtraPruning"]
+assert "internal program owner" not in result["guardCallers"]
+recursive=deepcopy(completion)
+recursive["calls"].append({"caller":"completion","callee":"completion",
+    "sites":[{"pc":"recursive","callerBytes":10,"physicalCaller":"PrintJob::presentObject(bool)"}]})
+for candidate,options,reason in (
+    (recursive,{},"unresolved recursion"),
+    (completion,{"phase":True},"completion owner not reviewed"),
+    (completion,{"reviewed_owners":True},"completion owner not reviewed"),
+):
+    try:
+        d.diagnostic(candidate,completion_owner=True,**options)
+    except ValueError as exc:
+        assert reason in str(exc), exc
+    else:
+        raise AssertionError("unreviewed completion pruning accepted")
+print("Task0034 completion stack diagnostic: no new pruning, 3 negative controls PASS")
+
 # The two reviewed lifetime rules require exact prepared-worker callers,
 # even when the broad experimental phase model is disabled.
 life=deepcopy(frame)

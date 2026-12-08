@@ -270,8 +270,8 @@ public:
     // refresh do not use this flag. No interrupt mask is held by the scope.
     class ScopedActionExclusion {
     public:
-        explicit ScopedActionExclusion(UIDisplay& display)
-            : display_(display), owns_(!(display.flags & UI_FLAG_SLOW_ACTION_RUNNING)) {
+        explicit ScopedActionExclusion(UIDisplay& display, bool exclude = true)
+            : display_(display), owns_(exclude && !(display.flags & UI_FLAG_SLOW_ACTION_RUNNING)) {
             if (owns_) display_.flags |= UI_FLAG_SLOW_ACTION_RUNNING;
         }
         ~ScopedActionExclusion() {

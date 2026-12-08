@@ -28,11 +28,12 @@ harness = r'''
 #define DEVICE_TYPE_RF2000v2 3
 #define CASE_FAN_PIN -1
 struct GCode { unsigned M; };
-static unsigned calls = 0;
+static unsigned calls = 0, presentations = 0;
 constexpr unsigned PanelMessage = 117;
 namespace DiagnosticHistory { constexpr unsigned ReadCommand = 3950; }
 namespace Printer {
     struct StartLine { void run(GCode&) { ++calls; } } startLine;
+    struct Job { void finishAndPresent() { ++presentations; } } printJob;
 }
 '''
 main = r'''
@@ -48,7 +49,10 @@ int main() {
     assert(calls == 1);
     com.M = 115;
     dispatchMachine(&com);
-    assert(calls == 2);
+    assert(calls == 2 && presentations == 0);
+    com.M = 3079;
+    dispatchMachine(&com);
+    assert(calls == 2 && presentations == 1);
 }
 '''
 with TemporaryDirectory() as tmp:

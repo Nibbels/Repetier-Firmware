@@ -47,7 +47,7 @@ def main():
     p.add_argument('--active-cmp',choices=('down','partial-up'),help='one explicitly declared active CMP case')
     p.add_argument('--cmp-pair',action='store_true',help='one continuous DOWN/UP active CMP pair')
     p.add_argument('--powered',action='store_true',help='one explicitly declared positive heater case')
-    p.add_argument('--short-reserve',type=int,choices=(4,6,7),help='one explicitly declared short queue tail case')
+    p.add_argument('--short-reserve',type=int,choices=(4,6,7,8),help='one explicitly declared short queue tail case')
     p.add_argument('--powered-fault',choices=('M112','sticky-FE'),help='terminal admission with actual positive heater')
     p.add_argument('--fault',choices=('M112','sticky-FE'),help='one explicitly declared terminal admission case')
     p.add_argument('--control-order',choices=('early','late'),default='early')
@@ -67,7 +67,7 @@ def main():
     from mesh_active_cmp import replay_active_cmp
     from mesh_cmp_pair import replay_cmp_pair
     from mesh_powered import replay_powered
-    from mesh_short_reserve import replay_short_reserve
+    from mesh_short_reserve import replay_short_reserve, replay_short_reserve_matrix
     evidence=a.evidence.resolve();board=a.board
     with tempfile.TemporaryDirectory() as d:
         archive=Path(d)/'firmware.zip'
@@ -142,12 +142,7 @@ def main():
                 results.extend(early)
                 if any(row['controlReadTies'] for row in early):
                     results.extend(replay_fault_case(mod,img,bi,bt,mode,'late',powered=powered_flag))
-        short=[]
-        for short_count in (4,6,7):
-            early=replay_short_reserve(mod,img,bi,bt,short_count,'early')
-            short.extend(early)
-            if any(row['controlReadTies'] for row in early):
-                short.extend(replay_short_reserve(mod,img,bi,bt,short_count,'late'))
+        short=replay_short_reserve_matrix(mod,img,bi,bt)
     debt.write_report(a.out,dict(scope=__doc__,candidate_sha=sha,board=board,
         metadata=meta[board],meshLiveServiceCases=rows,meshOvercreditCases=negative,meshMeasuredProfileCases=measured,meshActiveCmpCases=active,meshContinuousPairCases=pair,meshPoweredCases=powered,meshFaultAdmissionCases=faults,meshPoweredFaultCases=powered_faults,meshShortReserveCases=short,releaseProof=False))
 
