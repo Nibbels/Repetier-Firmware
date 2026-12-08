@@ -71,7 +71,7 @@ Extruder* Extruder::current=&extruder[0];
 float Extruder::motionJerk_=0;
 struct MotorWake { bool readyFor(uint8_t) const{return true;} } motorWake;
 bool scan=false, drainOk=true, toolOffsetOk=true, homing=false, loadOk=true;
-bool lastOk=true, terminalAfterLoad=false, busyAfterLoad=false, resetBusy=false;
+bool terminalAfterLoad=false, busyAfterLoad=false, resetBusy=false;
 bool isAnyScanRunning(){return scan;}
 bool moveToolOffset(int32_t,int32_t,bool){return toolOffsetOk;}
 namespace Commands {
@@ -142,14 +142,13 @@ struct LiveSettings {void finishMotion();};
 bool idle(){return !Printer::blockAll && !Printer::pause.isPaused() && !resetBusy;}
 bool loadFull(bool reset,bool startup){
     assert(reset&&!startup);
-    lastOk=loadOk;
     if(!loadOk||!idle())return false;
     LiveSettings{}.finishMotion();
     if(terminalAfterLoad)Printer::blockAll=true;
     if(busyAfterLoad)resetBusy=true;
     return true;
 }
-struct EEPROM {static void restoreEEPROMSettingsFromConfiguration();};
+struct EEPROM {static bool restoreEEPROMSettingsFromConfiguration();};
 #include "factory.inc"
 bool PrintPause::finishExtrusion(Phase phase){return drainOk && phase_==phase && !Printer::blockAll;}
 void PrintPause::settle(uint32_t,uint32_t){phase_=Phase::Paused;}
@@ -202,7 +201,7 @@ void reset(){
     for(int a=0;a<3;++a){Printer::positions[a]=0;Printer::travel[a]=a==Z_AXIS?200:250;}
     Printer::calibration[X_AXIS]=Printer::calibration[Y_AXIS]=160;
     Printer::calibration[Z_AXIS]=1280;Printer::updateDerivedParameter();
-    drainOk=loadOk=lastOk=toolOffsetOk=true;scan=homing=terminalAfterLoad=busyAfterLoad=resetBusy=false;
+    drainOk=loadOk=toolOffsetOk=true;scan=homing=terminalAfterLoad=busyAfterLoad=resetBusy=false;
     Extruder::current=&extruder[0];
     for(uint8_t i=0;i<NUM_EXTRUDER;++i){
         extruder[i]=Extruder{};
@@ -323,11 +322,11 @@ int main(){
     Printer::calibration[Y_AXIS]=0;Printer::moves.clear();p.park();
     assert(Printer::faults==1&&Printer::moves.empty()&&!p.parked_);
     reset();command(1.25f,15,5,6,7);const auto configured=wish();
-    loadOk=false;EEPROM::restoreEEPROMSettingsFromConfiguration();assert(wish()==configured);
-    loadOk=true;terminalAfterLoad=true;EEPROM::restoreEEPROMSettingsFromConfiguration();assert(wish()==configured);
-    Printer::blockAll=terminalAfterLoad=false;busyAfterLoad=true;EEPROM::restoreEEPROMSettingsFromConfiguration();assert(wish()==configured);
-    resetBusy=busyAfterLoad=false;p.servicingMotion_=true;EEPROM::restoreEEPROMSettingsFromConfiguration();assert(wish()==configured);
-    p.servicingMotion_=false;EEPROM::restoreEEPROMSettingsFromConfiguration();assert(wish()==defaults());
+    loadOk=false;assert(!EEPROM::restoreEEPROMSettingsFromConfiguration());assert(wish()==configured);
+    loadOk=true;terminalAfterLoad=true;assert(EEPROM::restoreEEPROMSettingsFromConfiguration());assert(wish()==configured);
+    Printer::blockAll=terminalAfterLoad=false;busyAfterLoad=true;assert(EEPROM::restoreEEPROMSettingsFromConfiguration());assert(wish()==configured);
+    resetBusy=busyAfterLoad=false;p.servicingMotion_=true;assert(EEPROM::restoreEEPROMSettingsFromConfiguration());assert(wish()==configured);
+    p.servicingMotion_=false;assert(EEPROM::restoreEEPROMSettingsFromConfiguration());assert(wish()==defaults());
     cycle(eSteps(SCRIPT_RETRACT_MM));
     std::printf("CU-050 tools=%d default=%.2f ingress=%u lifetime=%u geometry=%u ledger=%u reset and invalid-motion PASS\n",
         NUM_EXTRUDER,double(SCRIPT_RETRACT_MM),ingress,lifetime,geometry,ledger);

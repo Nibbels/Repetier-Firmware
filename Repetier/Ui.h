@@ -293,6 +293,7 @@ public:
     void scheduleMessageReturn(millis_t deadline);
     void setStatusP(PGM_P txt, bool error = false);
     void setStatus(const char* txt, bool error = false); // RAM text: copied literally
+    void dismissRecoveryDialog();
     void exitmenu();
 
 private:

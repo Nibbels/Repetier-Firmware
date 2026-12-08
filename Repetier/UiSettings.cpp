@@ -70,11 +70,10 @@ void UIDisplay::finishAction(int action) {
             // continue only in case the user has chosen "Yes"
             break;
         }
-        EEPROM::restoreEEPROMSettingsFromConfiguration();
-        if(!EEPROM::lastOperationSucceeded())return;
+        if(!EEPROM::restoreEEPROMSettingsFromConfiguration())return;
         if(EEPROM::recoveryPending()) {
             exitmenu();
-            EEPROM::reportRecovery();
+            EEPROM::showRecovery();
             return;
         }
 

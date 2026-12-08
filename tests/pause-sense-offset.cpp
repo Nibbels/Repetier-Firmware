@@ -794,10 +794,9 @@ struct Timer0Flags {
 namespace EEPROM {
 using namespace EepromZones;
 bool loaded = true;
-bool lastOk = false;
 bool allowCommit = true;
 enum class Result { Ok, Failed };
-bool accept(Result result) { return lastOk = result == Result::Ok; }
+bool accept(Result result) { return result == Result::Ok; }
 bool persist(const Patch* edits, uint8_t count) {
     assert(interruptsEnabled);
     assert(patchMask(edits, count));

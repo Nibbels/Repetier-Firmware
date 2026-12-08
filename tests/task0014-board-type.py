@@ -1,63 +1,57 @@
 #!/usr/bin/env python3
-"""Replay the actual boot-board check, including writes to the type EEPROM."""
-import pathlib
-import subprocess
-import tempfile
+"""Actual-source board detection: address-only, bounded result, startup hard-stop.
 
-src = (pathlib.Path(__file__).resolve().parents[1]/"Repetier"/"RF.cpp").read_text()
-body = src[src.index("bool hardwareTypeMatches()"):src.index("} // hardwareTypeMatches")+len("} // hardwareTypeMatches")]
-prefix = r"""
-#include <cassert>
-#include <vector>
-#include <utility>
-#define DEVICE_TYPE_RF1000 1
-#define DEVICE_TYPE_RF2000 2
-#define DEVICE_TYPE_RF2000v2 3
-#define I2C_ADDRESS_TYPE_EEPROM 42
-using Event=std::pair<int,int>;
-std::vector<Event> trace;
-bool present;
-unsigned short header, type;
-namespace ExternalEeprom {
-unsigned short readWord(int addr,int offset) {
-    assert(addr==42); trace.emplace_back(offset,-1);
-    return present ? (offset==0 ? header : type) : 0xffff;
-}
-void writeWord(int addr,int offset,unsigned short data) {
-    assert(addr==42); trace.emplace_back(offset,data);
-    if(present) (offset==0?header:type)=data;
-}
-}
+Historical type-word read/write traces intentionally retired by owner decision
+08.12.2026 (CU-059). Model register events; never claim physical bus proof.
 """
-test = r"""
-int main() {
-    const bool rf1000 = MOTHERBOARD==DEVICE_TYPE_RF1000;
-    present=false; header=0; type=0;
-    assert(hardwareTypeMatches()==rf1000);
-    assert((trace==std::vector<Event>{{0,-1},{0,1},{2,MOTHERBOARD},{0,-1}}));
-    trace.clear();
-    present=true;
-    assert(hardwareTypeMatches()==!rf1000);
-    assert((trace==std::vector<Event>{{0,-1},{0,1},{2,MOTHERBOARD},{0,-1}}));
-    assert(header==1 && type==MOTHERBOARD);
-    trace.clear();
-    assert(hardwareTypeMatches()==!rf1000);
-    std::vector<Event> expected{{0,-1}};
-    if(!rf1000) expected.emplace_back(2,-1);
-    assert(trace==expected);
-    trace.clear();
-    type=99;
-    assert(hardwareTypeMatches()==!rf1000);
-    if(!rf1000) expected.emplace_back(2,MOTHERBOARD);
-    assert(trace==expected);
-    assert(type==(rf1000?99:MOTHERBOARD));
-}
-"""
-with tempfile.TemporaryDirectory() as tmp:
-    p=pathlib.Path(tmp)/"test.cpp"
-    p.write_text(prefix+body+test)
-    for model in ("RF1000","RF2000","RF2000v2"):
-        exe=pathlib.Path(tmp)/model
-        subprocess.run(["g++","-std=c++11","-DMOTHERBOARD=DEVICE_TYPE_"+model,str(p),"-o",str(exe)],check=True)
-        subprocess.run([str(exe)],check=True)
-        print(model+": board identity read/write trace passed")
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+FW=Path(__file__).resolve().parents[1]/"Repetier"
+TEST=Path(__file__).with_name("cu059-board-probe.cpp")
+
+def section(s,a,b):
+    i=s.index(a)
+    return s[i:s.index(b,i+len(a))]
+
+def replace(s,a,b):
+    assert s.count(a)==1,a
+    return s.replace(a,b)
+
+rf=(FW/"RF.cpp").read_text()
+board=section(rf,"bool hardwareTypeMatches()","} // hardwareTypeMatches")+"}\n"
+twi=(FW/"TwiTransfer.cpp").read_text()
+external=(FW/"ExternalEeprom.cpp").read_text()
+startup=section((FW/"Printer.cpp").read_text(),"void Printer::setup()","    // Initialize Step Pins")+"}\n"
+# Test-only escape from the real hard-stop loop; no alteration to admission.
+startup=replace(startup,"while (1) {\n        }","throw StartupHalted{};")
+with TemporaryDirectory(prefix="cu059-board-") as directory:
+    tmp=Path(directory)
+    (tmp/"twi.inc").write_text(twi[twi.index("namespace {"):])
+    (tmp/"startup.inc").write_text(startup)
+    ext=tmp/"external.cpp"
+    ext.write_text('#include "TwiTransfer.h"\n#include "ExternalEeprom.h"\n#include "Eeprom.h"\n'
+                   'namespace HAL { uint32_t timeInMilliseconds(); }\n'
+                   +external[external.index("namespace ExternalEeprom {"):])
+    cases=[(name,model,board,False) for name,model in
+           (("RF1000",1),("RF2000",2),("RF2000v2",3),("X44",2))]
+    cases.extend([
+        ("no-common-chip-witness",1,replace(board,"&& ExternalEeprom::probe(I2C_ADDRESS_EXTERNAL_EEPROM)==ExternalEeprom::Result::Ok",""),True),
+        ("fault-means-absence",1,replace(board,"identity==ExternalEeprom::Result::AddressNack","identity!=ExternalEeprom::Result::Ok"),True),
+        ("ignore-family",2,replace(board,"return identity==ExternalEeprom::Result::Ok;","return true;"),True),
+        ("data-byte-in-board-probe",2,replace(board,"    const auto identity=","    uint8_t byte=0;\n    ExternalEeprom::readBlock(I2C_ADDRESS_TYPE_EEPROM,0,&byte,1);\n    const auto identity="),True)])
+    for name,model,body,negative in cases:
+        (tmp/"board.inc").write_text(body)
+        exe=tmp/"probe"
+        subprocess.run([os.environ.get("CXX","c++"),"-std=c++11","-O1","-Wall","-Wextra","-Werror",
+                        "-fsanitize=undefined","-fno-sanitize-recover=all",f"-DMOTHERBOARD={model}",
+                        "-I"+str(tmp),"-I"+str(FW),str(TEST),str(ext),"-o",str(exe)],check=True)
+        res=subprocess.run([str(exe)],cwd=tmp,capture_output=True,text=True,timeout=10)
+        if negative:
+            assert res.returncode and "Assertion" in res.stderr,res
+            print(name,"negative control rejected",flush=True)
+        else:
+            assert res.returncode==0,(res.stdout,res.stderr)
+            print(name,res.stdout.strip(),flush=True)

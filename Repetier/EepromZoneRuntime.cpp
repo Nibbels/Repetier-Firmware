@@ -13,7 +13,6 @@ namespace {
 AvrDevice device;
 bool loaded=false;
 volatile bool outputsAdmitted=false;
-bool lastOk=false;
 bool settingsFaultLatched=false;
 uint32_t pending=AllAlerts;
 constexpr uint32_t OrdinaryAlerts=AllAlerts&~blockBit(BedSafety);
@@ -41,7 +40,6 @@ void revokeOutputs() {
     Printer::lockMovement();
 }
 void failSettings(Result result) {
-    lastOk=false;
     if(settingsFaultLatched)return;
     // Latch admission before any cleanup or diagnostic output. A failed
     // statistics-page read must not recursively render the same page.
@@ -51,21 +49,22 @@ void failSettings(Result result) {
     // Not a sensor fault: separate settings failure, terminal this boot.
     Com::printErrorFLN(PSTR("EEPROM settings fault"));
     Com::printFLN(PSTR("EEPROM result: "),int(result));
+    uid.dismissRecoveryDialog();
     UI_STATUS("EEPROM fault"); // deferred render, never re-enter EEPROM here
 }
 bool accept(Result result) {
-    if(settingsFaultLatched){lastOk=false;return false;}
-    if(result==Result::Ok){lastOk=true;return true;}
+    if(settingsFaultLatched)return false;
+    if(result==Result::Ok)return true;
     failSettings(result);return false;
 }
 bool persist(const Patch* edits,uint8_t count) {
-    if(!loaded){lastOk=false;return false;}
+    if(!loaded)return false;
     auto s=session();
     return accept(s.patch(edits,count));
 }
 bool persist(Patch p){return persist(&p,1);}
 bool saveLive(uint32_t mask) {
-    if(!loaded){lastOk=false;return false;}
+    if(!loaded)return false;
     LiveSettings provider;
     auto s=session();
     return accept(s.save(mask,provider));
@@ -77,8 +76,17 @@ bool invalidateMeshes() {
     }
     return true;
 }
+void reportRecovery() {
+    if (!loaded || Printer::blockAll || Printer::printJob.emergencyLocked()) return;
+    if (pending & OrdinaryAlerts) {
+        Com::printErrorFLN(PSTR("EEPROM recovery: verify defaults; acknowledge settings"));
+        Com::printFLN(PSTR("EEPROM alert mask: "),pending);
+    }
+    if (pending & blockBit(BedSafety))
+        Com::printFLN(PSTR("Bed cutoff unset; Configuration > Bed cutoff"));
+    EEPROM::showRecovery();
+}
 bool loadFull(bool reset,bool startup) {
-    lastOk=false;
     if(!startup && (!idle() || !heatersOff())) {
         Com::printErrorFLN(PSTR("EEPROM load requires idle cold targets"));
         return false;
@@ -102,9 +110,9 @@ bool loadFull(bool reset,bool startup) {
         return live.applyBlock(id,data,n,alerts);
     };
     if(!accept(s.load(consumer,state)))return false;
-    if(Printer::printJob.emergencyLocked()){lastOk=false;return false;}
+    if(Printer::printJob.emergencyLocked())return false;
     live.finishMotion();
-    if(Printer::printJob.emergencyLocked()){lastOk=false;return false;}
+    if(Printer::printJob.emergencyLocked())return false;
     pending=state.alerts;
     const uint8_t cutoff=live.bedCutoff();
     if(cutoff && !heatedBedController.setBedEmergencyCutoff(cutoff)){
@@ -116,9 +124,9 @@ bool loadFull(bool reset,bool startup) {
         AccessoryOutputs::initializeBoardOutputs();
         AccessoryOutputs::initializeCaseLight();
     }
-    loaded=true;lastOk=true;
+    loaded=true;
     outputsAdmitted=!(pending&OrdinaryAlerts) && !Printer::blockAll;
-    EEPROM::reportRecovery();
+    reportRecovery();
     return true;
 }
 bool readBlockChecked(uint8_t id,uint8_t* data,uint32_t& alerts) {
@@ -191,18 +199,21 @@ struct Report {
 bool EEPROM::settingsReady(){return outputsAdmitted && !Printer::blockAll;}
 namespace EepromZones {bool machineSettingsReady(){return EEPROM::settingsReady();}}
 bool EEPROM::recoveryPending(){return loaded && (pending&OrdinaryAlerts);}
-bool EEPROM::lastOperationSucceeded(){return lastOk;}
 const char* EEPROM::recoveryDialogTag(){return PSTR("EEPROM recovery");}
-void EEPROM::reportRecovery() {
-    if(pending&OrdinaryAlerts) {
-        Com::printErrorFLN(PSTR("EEPROM recovery: verify defaults; acknowledge settings"));
-        Com::printFLN(PSTR("EEPROM alert mask: "),pending);
-        UI_STATUS_UPD("EEPROM check/OK");
-        showInformation(recoveryDialogTag(),PSTR("Verify defaults"),PSTR("OK to confirm"));
+void EEPROM::showRecovery(bool explicitCheck) {
+    if (Printer::printJob.emergencyLocked()) return;
+    if (settingsFaultLatched) {
+        UI_STATUS_UPD("EEPROM fault");
+        return;
     }
-    if(pending&blockBit(BedSafety)) {
-        Com::printFLN(PSTR("Bed cutoff unset; Configuration > Bed cutoff"));
-        if(!(pending&OrdinaryAlerts))UI_STATUS_UPD("Bed cutoff unset");
+    if (!loaded || Printer::blockAll) return;
+    if (pending & OrdinaryAlerts) {
+        UI_STATUS_UPD("EEPROM check/OK");
+        showInformation(recoveryDialogTag(), PSTR("Verify defaults"), PSTR("OK to confirm"));
+    } else if (pending & blockBit(BedSafety)) {
+        UI_STATUS_UPD("Bed cutoff unset");
+    } else if (explicitCheck) {
+        UI_STATUS_UPD("EEPROM OK");
     }
 }
 bool EEPROM::acknowledgeRecovery() {
@@ -216,7 +227,7 @@ bool EEPROM::acknowledgeRecovery() {
     // The byte transport can service a terminal thermal fault while
     // committing the operator's acknowledgment. Never reopen admission.
     if(!idle() || !heatersOff()) {
-        lastOk=false;outputsAdmitted=false;return false;
+        outputsAdmitted=false;return false;
     }
     outputsAdmitted=loaded && !(pending&OrdinaryAlerts) && !Printer::blockAll;
     reportRecovery();
@@ -234,7 +245,7 @@ bool EEPROM::commissionBedCutoff(uint8_t cutoff) {
     // A durable write is not authorization to re-arm after a terminal
     // thermal fault during the EEPROM wait/readback.
     if(!idle() || !heatersOff()) {
-        lastOk=false;outputsAdmitted=false;return false;
+        outputsAdmitted=false;return false;
     }
     if(actual!=cutoff || (alerts&AllAlerts) || !heatedBedController.setBedEmergencyCutoff(actual)) {
         failSettings(Result::NeedsRecovery);return false;
@@ -245,11 +256,12 @@ void EEPROM::init() {
     const bool reset=Gpio::Pin<ENABLE_KEY_1>::read()==0 && Gpio::Pin<ENABLE_KEY_4>::read()==0 && Gpio::Pin<ENABLE_KEY_E5>::read()==0;
     loadFull(reset,true);
 }
-void EEPROM::restoreEEPROMSettingsFromConfiguration() {
-    // A verified reset, not an ordinary settings Apply. Recheck admission
-    // after reportRecovery(), whose output may service a terminal transition.
-    if (loadFull(true,false) && lastOk && idle() && !Printer::pause.blocksCalibration())
+bool EEPROM::restoreEEPROMSettingsFromConfiguration() {
+    // Successful application is distinct from ordinary recovery admission.
+    const bool restored=loadFull(true,false);
+    if (restored && idle() && !Printer::pause.blocksCalibration())
         Printer::pause.restoreDefaultParking();
+    return restored;
 }
 void EEPROM::writeSettings() {
     // All report metadata is immutable and remains in near Flash.
@@ -269,18 +281,16 @@ void EEPROM::writeSettings() {
         if(!report.ok)break;
     }
 }
-void EEPROM::update(GCode* com) {
-    lastOk=false;
-    if(!loaded || !com->hasP() || !com->hasT() || !(com->T==3?com->hasX():com->hasS()))return;
+bool EEPROM::update(GCode* com) {
+    if(!loaded || !com->hasP() || !com->hasT() || !(com->T==3?com->hasX():com->hasS()))return false;
     // The old physical field is reserved; M206 remains a virtual
     // external-profile edit with the existing cold/idle admission.
     if(com->P==address(Field::F_RF_Z_OFFSET)) {
-        if(com->T==2 && com->hasS() && !settingsFaultLatched && !Printer::blockAll
+        const bool saved=com->T==2 && com->hasS() && !settingsFaultLatched && !Printer::blockAll
            && !Printer::printJob.emergencyLocked() && !TemperatureController::autotuneActive()
-           && idle() && heatersOff())
-            lastOk=BedMesh::setManualOffset(com->S);
-        if(!lastOk)Com::printErrorFLN(PSTR("EEPROM Z-offset edit rejected"));
-        return;
+           && idle() && heatersOff() && BedMesh::setManualOffset(com->S);
+        if(!saved)Com::printErrorFLN(PSTR("EEPROM Z-offset edit rejected"));
+        return saved;
     }
     LiveSettings live;
     auto admit=[&](uint8_t id,uint32_t,const Patch* edits,uint8_t count){
@@ -308,17 +318,20 @@ void EEPROM::update(GCode* com) {
     };
     auto s=session();
     const auto result=s.hostEdit(com->P,com->T,com->hasS()?com->S:0,com->hasX()?com->X:0,admit,publish);
-    if(result==Result::Ok){lastOk=!settingsFaultLatched;return;}
+    if(result==Result::Ok)return !settingsFaultLatched;
     if(result==Result::Invalid || result==Result::ReadOnly || result==Result::AdmissionRejected || result==Result::Busy) {
         Com::printErrorFLN(PSTR("EEPROM edit rejected"));
-        Com::printFLN(PSTR("EEPROM result: "),int(result));return;
+        Com::printFLN(PSTR("EEPROM result: "),int(result));return false;
     }
     failSettings(result);
+    return false;
 }
 
-void EEPROM::storePidCalibration(uint8_t heater) {
-    if(heater>=NUM_TEMPERATURE_LOOPS)return;
-    if(!saveLive(blockBit(thermalBlock(heater))))tempController[heater]->invalidatePidCalibration();
+bool EEPROM::storePidCalibration(uint8_t heater) {
+    if(heater>=NUM_TEMPERATURE_LOOPS)return false;
+    if(saveLive(blockBit(thermalBlock(heater))))return true;
+    tempController[heater]->invalidatePidCalibration();
+    return false;
 }
 void EEPROM::storeDriveLimit(uint8_t heater,bool maximum,uint8_t value) {
     if(heater>=NUM_TEMPERATURE_LOOPS)return;
@@ -344,9 +357,8 @@ void EEPROM::storeSenseOffsetSettings(int16_t digits,int16_t micrometers,bool sa
     Printer::senseOffsetControl.publishStoredLimits(saveDigits?digits:old.thresholdDigits,saveMaximum?micrometers:old.maxMicrometers);
 }
 bool EEPROM::storePressureLimits(bool stop,int32_t min,int32_t max,bool saveMin,bool saveMax) {
-    lastOk=false;
     if(!loaded || Printer::blockAll || Printer::printJob.emergencyLocked())return false;
-    if(!saveMin && !saveMax){lastOk=true;return true;}
+    if(!saveMin && !saveMax)return true;
     // The other live pause endpoint can be a temporary M3075 override.
     // Validate the proposed DURABLE pair before publishing a menu change.
     uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
@@ -357,7 +369,6 @@ bool EEPROM::storePressureLimits(bool stop,int32_t min,int32_t max,bool saveMin,
     const int32_t hi=saveMax?max:(stop?int32_t(int16_t(d.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMAX))):int32_t(d.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMAX)));
     if(lo>hi || (stop?(lo<EMERGENCY_STOP_DIGITS_MIN || hi>EMERGENCY_STOP_DIGITS_MAX || !lo || !hi):
                           (lo<EMERGENCY_PAUSE_DIGITS_MIN || hi>EMERGENCY_PAUSE_DIGITS_MAX))) {
-        lastOk=false;
         Com::printErrorFLN(PSTR("EEPROM pressure band rejected"));
         UI_STATUS_UPD("Invalid digit band");
         return false;
@@ -371,7 +382,7 @@ bool EEPROM::storePressureLimits(bool stop,int32_t min,int32_t max,bool saveMin,
         if(saveMax)p[n++]=Patch::dword(Field::F_RF_EMERGENCYPAUSEDIGITSMAX,uint32_t(hi));
     }
     if(!accept(s.patch(p,n)))return false;
-    if(Printer::printJob.emergencyLocked()){lastOk=false;return false;}
+    if(Printer::printJob.emergencyLocked())return false;
     return true;
 }
 void EEPROM::storeMicrostepConfiguration(uint8_t mask) {
@@ -456,7 +467,6 @@ void EEPROM::storeAxisAcceleration(uint8_t axis,bool travel,float v){if(axis<3)p
 void EEPROM::storeAxisJerk(bool z,float v){persist(Patch::real(z?Field::F_MAX_ZJERK:Field::F_MAX_XYJERK,v));}
 void EEPROM::storeAxisFeedrate(uint8_t axis,bool homing,float v){if(axis<3)persist(Patch::real(at(homing?Field::F_X_HOMING_FEEDRATE_PRINT:Field::F_X_MAX_FEEDRATE,4*axis),v));}
 bool EEPROM::storeToolMotion(uint8_t tool,ToolMotionSetting setting,float v) {
-    lastOk=false;
     auto admitted=[](){return loaded && !settingsFaultLatched && !Printer::blockAll
         && !Printer::printJob.emergencyLocked();};
     if(tool>=NUM_EXTRUDER || !admitted())return false;
