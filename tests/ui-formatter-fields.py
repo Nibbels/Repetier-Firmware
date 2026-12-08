@@ -13,7 +13,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import sys
 sys.dont_write_bytecode = True  # Preserve the exact CI checkout.
-from fixtures.pid_menu_context import fixture_records, resolver_source
+from fixtures.pid_menu_context import fixture_records, resolver_source, menu_records
 
 
 def section(source, first, last):
@@ -31,8 +31,8 @@ def main():
     macros = "\n".join(re.findall(
         r"^constexpr int [XYZE]_AXIS = \d+;",
         definitions, re.M))
-    macros += "\n" + section(header, "#define UI_ROWS 4", "//mtype usw.")
-    menus = section(header, "typedef struct UIMenuData", "} const UIMenu;") + "} const UIMenu;\n"
+    macros += "\n" + section(header, "#define UI_ROWS 4", "// Menu record kinds")
+    menus = menu_records(fw)
     menus += section(menu, "#define UI_STRING(", "#define UI_MENU_ACTION2(")
     menus += re.search(r"^constexpr int UI_ACTION_DUMMY = \d+;", header, re.M)[0] + "\n"
     menus += section(menu, "UI_TEXT4(ui_menu_maintenance", "UI_MENU_LINK(ui_menu_go_maintenance")
@@ -110,6 +110,7 @@ static_assert(UI_COLS == EXPECTED_COLS, "physical panel width");
 float pgm_read_float(const float* p) { return *p; }
 uint8_t pgm_read_byte(const char* p) { return uint8_t(*p); }
 uint8_t pgm_read_byte(const uint8_t* p) { return *p; }
+uint8_t pgm_read_byte(const MenuPageKind* p) { return static_cast<uint8_t>(*p); }
 uint16_t pgm_read_word(const int* p) { return uint16_t(*p); }
 namespace HAL { uint32_t now = 0; uint32_t timeInMilliseconds() { return now; }
 uint8_t readFlashByte(const char* p) { return uint8_t(*p); }
