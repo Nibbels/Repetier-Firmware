@@ -36,7 +36,24 @@ struct Inspection{uint32_t alerts=0;};
 struct FactoryDefaults{FactoryDefaults(float,int){}};
 namespace ScanSettings {constexpr float defaultLiftMm=5;}
 namespace ZOffsetScanPoint {constexpr int defaultIndex=0;}
-static bool loaded, outputsAdmitted, lastOk, settingsFaultLatched;
+static bool loaded, outputsAdmitted, settingsFaultLatched;
+#if PROPOSAL < 2
+static bool lastOk;
+#endif
+#if PROPOSAL == 2
+constexpr uint8_t Hotend0=8, BedPid=10;
+enum class Field { F_RF_Z_OFFSET };
+constexpr int32_t address(Field){return 123;}
+struct GCode {
+    int32_t P=123,T=2,S=50;
+    bool p=true,t=true,s=true,x=false;
+    bool hasP(){return p;} bool hasT(){return t;} bool hasS(){return s;} bool hasX(){return x;}
+};
+static unsigned pidSaves,pidSuccess,offsetCalls;
+static uint32_t savedMask;
+static bool offsetOK;
+static int32_t savedOffset;
+#endif
 static uint32_t pending, durableAlerts;
 static bool terminal, busy, commandBlocked, paused, lines, direct, cmp, scan, tune, errorLatch;
 static bool keysPressed, waitOK, forceCleanReset, faultThermal;
@@ -47,7 +64,9 @@ namespace Printer {
 bool blockAll;
 struct Job {bool isBusy(){return busy;}bool commandsBlocked(){return commandBlocked||terminal;}
     bool emergencyLocked(){return terminal;}} printJob;
-struct Pause {bool isPaused(){return paused;}bool isSettled(){return paused;}void restoreDefaultParking(){++parking;}} pause;
+struct Pause {bool isPaused(){return paused;}bool isSettled(){return paused;}
+    bool parkBlocked=false;bool blocksCalibration(){return paused||parkBlocked;}
+    void restoreDefaultParking(){++parking;}} pause;
 struct Gauge{void begin(millis_t){}} strainGauge;
 bool needsCMPwait(){return cmp;}
 void lockMovement(){}
@@ -72,6 +91,10 @@ struct TemperatureController {
     }
     static bool autotuneActive(){return tune;}
     static uint8_t commissionedBedCutoff(){return 0;}
+#if PROPOSAL == 2
+    unsigned invalidations=0;
+    void invalidatePidCalibration(){++invalidations;targetTemperatureC=0;duty=0;}
+#endif
 };
 TemperatureController controllers[NUM_TEMPERATURE_LOOPS];
 TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
@@ -100,7 +123,13 @@ void initializeCaseLight(){assert(!terminal&&!outputsAdmitted);++initOutputs;}
 }
 struct EEPROM {
     static bool settingsReady();static bool recoveryPending();static bool acknowledgeRecovery();
-    static bool lastOperationSucceeded();static const char* recoveryDialogTag();
+#if PROPOSAL < 2
+    static bool lastOperationSucceeded();
+#else
+    static bool storePidCalibration(uint8_t heater);
+    static bool update(GCode* com);
+#endif
+    static const char* recoveryDialogTag();
     static bool commissionBedCutoff(uint8_t);static void init();static void meshTransferFault();
 #if PROPOSAL
     static bool restoreEEPROMSettingsFromConfiguration();
@@ -155,7 +184,7 @@ struct InterruptProtectedBlock {InterruptProtectedBlock(){} ~InterruptProtectedB
 #define UI_STATUS_UPD(x) {uid.setStatusP(PSTR(x));uid.refreshPage();}
 void showInformation(const char*,const char*,const char*);
 
-enum Point {None, Restore, Invalidate, LoadBefore, LoadAfter, Finish, Ack, Read, MeshBoot, Commission};
+enum Point {None, Restore, Invalidate, LoadBefore, LoadAfter, Finish, Ack, Read, MeshBoot, Commission, PidSave};
 // A terminal continuation is injected at the same abstract service boundary;
 // actual M112 reset non-return and thermal/ISR semantics are external oracles.
 Result point(Point p){
@@ -171,6 +200,9 @@ struct LiveSettings {
     uint8_t bedCutoff(){return durableAlerts&blockBit(BedSafety)?0:100;}
 };
 struct Session {
+#if PROPOSAL == 2
+    Result save(uint32_t mask,LiveSettings&){++pidSaves;savedMask=mask;return point(PidSave);}
+#endif
     Result restore(FactoryDefaults&,Inspection& s,bool reset){
         ++restores;assert(!outputsAdmitted&&!loaded);
         if(reset) durableAlerts=forceCleanReset?0:AllAlerts;
@@ -199,6 +231,9 @@ struct Session {
 };
 Session session(){return {};}
 namespace BedMesh {
+#if PROPOSAL == 2
+bool setManualOffset(int32_t value){++offsetCalls;if(!offsetOK)return false;savedOffset=value;return true;}
+#endif
 bool invalidateAllStored(){++invalidations;return point(Invalidate)==Result::Ok&&!terminal;}
 void restoreAtStartup(bool bootEye){
     assert(bootEye);
@@ -208,11 +243,20 @@ void restoreAtStartup(bool bootEye){
     if(!terminal)uid.serviceBootEye();
 }}
 #include "actual.inc"
+#if PROPOSAL == 2
+#include "direct-result.inc"
+#endif
 
 static void reset(uint32_t alerts,bool runtime=false){
-    loaded=lastOk=outputsAdmitted=runtime;settingsFaultLatched=false;
+    loaded=outputsAdmitted=runtime;settingsFaultLatched=false;
+#if PROPOSAL < 2
+    lastOk=runtime;
+#else
+    pidSaves=pidSuccess=offsetCalls=savedMask=0;offsetOK=true;savedOffset=0;
+#endif
     pending=runtime?alerts:AllAlerts;durableAlerts=alerts;
     terminal=busy=commandBlocked=paused=lines=direct=cmp=scan=tune=errorLatch=false;
+    Printer::pause.parkBlocked=false;
     Printer::blockAll=false;keysPressed=forceCleanReset=faultThermal=false;waitOK=true;
     injection=None;restores=loads=invalidations=acks=reads=finishes=initOutputs=parking=0;
     for(unsigned h=0;h<NUM_TEMPERATURE_LOOPS;++h){
@@ -240,7 +284,10 @@ static void factory(unsigned level){
     uid.mainSwitchCase(UI_ACTION_OK);
 }
 static void expectWarningState(uint32_t mask){
-    assert(lastOk&&loaded&&!settingsFaultLatched);
+    assert(loaded&&!settingsFaultLatched);
+#if PROPOSAL < 2
+    assert(lastOk);
+#endif
     assert(EEPROM::recoveryPending()==bool(mask&~blockBit(BedSafety)));
     assert(EEPROM::settingsReady()==!(mask&~blockBit(BedSafety)));
     assert(heatedBedController.cutoff==(mask&blockBit(BedSafety)?0:100));
@@ -316,7 +363,10 @@ int main(){
     for(bool panel:{false,true}){
         reset(0,true);forceCleanReset=true;
         if(panel)factory(1);else restoreConfigurationDefaults();
-        assert(EEPROM::settingsReady()&&lastOk&&host.empty());
+        assert(EEPROM::settingsReady()&&host.empty());
+#if PROPOSAL < 2
+        assert(lastOk);
+#endif
         assert(!std::strcmp(uid.statusMsg,UI_TEXT_RESTORE_DEFAULTS));++n;
     }
     // A negative local confirmation never drains or touches settings.
@@ -340,7 +390,11 @@ int main(){
             }
             if(panel)factory(1);else restoreConfigurationDefaults();
             assert(!restores&&!loads&&outputsAdmitted&&loaded&&!invalidations&&!uid.recoveryDialog());
-            assert(host.size()==unsigned(condition!=0));assert(lastOk==(condition==0));++n;
+            assert(host.size()==unsigned(condition!=0));
+#if PROPOSAL < 2
+            assert(lastOk==(condition==0));
+#endif
+            ++n;
         }
     }
     // Runtime I/O errors and service-boundary terminal continuation: no
@@ -351,7 +405,10 @@ int main(){
             if(!thermal&&p==Finish)continue; // finishMotion has no I/O result
             reset(0,true);injection=p;faultThermal=thermal;
             if(panel)factory(1);else restoreConfigurationDefaults();
-            assert(!EEPROM::settingsReady()&&!lastOk&&!outputsAdmitted&&!loaded);
+            assert(!EEPROM::settingsReady()&&!outputsAdmitted&&!loaded);
+#if PROPOSAL < 2
+            assert(!lastOk);
+#endif
             assert(!uid.recoveryDialog()&&heatedBedController.cutoff==0);
             assert(std::strcmp(uid.statusMsg,UI_TEXT_RESTORE_DEFAULTS)!=0);
             for(const auto& s:host)assert(s!=ordinaryText&&s!=bedText);
@@ -416,4 +473,63 @@ int main(){
     uid.setStatusP("prior error",true);initRF();
     assert(errorLatch&&!std::strcmp(uid.statusMsg,"prior error"));++n;
     std::printf("%u independent event/state cases PASS\n",n);
+#if PROPOSAL == 2
+    unsigned directCases=0;
+    // Return true for verified defaults even if ordinary alerts inhibit use.
+    reset(0,true);
+    assert(EEPROM::restoreEEPROMSettingsFromConfiguration());
+    assert(EEPROM::recoveryPending()&&!EEPROM::settingsReady()&&parking==CU050_FACTORY);++directCases;
+    reset(0,true);Printer::pause.parkBlocked=true;
+    assert(EEPROM::restoreEEPROMSettingsFromConfiguration()&&!parking);++directCases;
+    reset(0,true);busy=true;
+    assert(!EEPROM::restoreEEPROMSettingsFromConfiguration()&&!restores&&!parking);++directCases;
+    reset(0,true);injection=Restore;
+    assert(!EEPROM::restoreEEPROMSettingsFromConfiguration()&&settingsFaultLatched&&!parking);++directCases;
+    for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h){
+        // Compare mapping to independent board geometry, not thermalBlock().
+        const auto mask=blockBit(h==NUM_EXTRUDER?BedPid:Hotend0+h);
+        reset(0,true);
+        assert(EEPROM::storePidCalibration(h));
+        assert(pidSaves==1&&savedMask==mask&&!controllers[h].invalidations);
+        // A prior success may never be returned for an unrelated invalid ID.
+        for(unsigned id=NUM_TEMPERATURE_LOOPS;id<=255;++id){
+            assert(!EEPROM::storePidCalibration(uint8_t(id))&&pidSaves==1);
+            ++directCases;
+        }
+        reset(0,true);finishPidSave(h);
+        assert(pidSuccess==1&&pidSaves==1&&savedMask==mask&&host.empty());++directCases;
+        reset(0);finishPidSave(h);
+        assert(!pidSuccess&&!pidSaves&&controllers[h].invalidations==1);
+        assert(host.size()==1&&host[0]=="PID determined; EEPROM save failed");
+        assert(!std::strcmp(uid.statusMsg,"PID not saved"));++directCases;
+        reset(0,true);injection=PidSave;finishPidSave(h);
+        assert(!pidSuccess&&pidSaves==1&&controllers[h].invalidations==1&&settingsFaultLatched);
+        assert(host.size()==3&&host.back()=="PID determined; EEPROM save failed");++directCases;
+        reset(0,true);injection=PidSave;faultThermal=true;finishPidSave(h);
+        assert(terminal&&!pidSuccess&&pidSaves==1&&host.empty());++directCases;
+        reset(0,true);settingsFaultLatched=true;finishPidSave(h);
+        assert(!pidSuccess&&controllers[h].invalidations==1);++directCases;
+    }
+    // Virtual M206 uses the operation's own return. No prior status may
+    // leak into rejection. The full actual host/session replay is separate.
+    for(unsigned flags=0;flags<256;++flags){
+        reset(0,true);GCode c;
+        c.p=!(flags&1);c.t=!(flags&2);c.s=!(flags&4);
+        busy=flags&8;controllers[0].targetTemperatureC=flags&16?1:0;
+        terminal=flags&32;tune=flags&64;offsetOK=!(flags&128);
+        const bool admitted=(flags&127)==0;
+        const bool expected=flags==0;
+        assert(EEPROM::update(&c)==expected);
+        assert(offsetCalls==unsigned(admitted));
+        assert(savedOffset==(expected?50:0));
+        if((flags&7)==0)assert(host.size()==unsigned(!expected));
+        ++directCases;
+    }
+    reset(0,true);GCode c;c.T=3;c.x=true;
+    assert(!EEPROM::update(&c)&&!offsetCalls&&host.size()==1);++directCases;
+    reset(0,true);c.T=2;
+    assert(EEPROM::update(&c));offsetOK=false;
+    assert(!EEPROM::update(&c)&&offsetCalls==2);++directCases;
+    std::printf("%u independent direct factory/PID/M206 cases PASS\n",directCases);
+#endif
 }
