@@ -25,13 +25,12 @@ void TwiTransfer::beginBus() {
     TWCR = _BV(TWEN);
 }
 
-bool TwiTransfer::start(uint16_t addressByte, uint8_t* bytes, uint8_t length, uint32_t now) {
-    // Reject a non-7-bit public address before narrowing the shifted byte.
-    if (active_ || !bytes || length > maxBufferLength || addressByte > UINT8_MAX)
+bool TwiTransfer::startWire(uint8_t addressByte, uint8_t* bytes, uint8_t length, uint32_t now) {
+    if (active_ || !bytes || length > maxBufferLength)
         return false;
     activeBuffer_ = bytes;
     active_ = this;
-    addressByte_ = static_cast<uint8_t>(addressByte);
+    addressByte_ = addressByte;
     length_ = length;
     position_ = 0;
     lastEventAt_ = now;
@@ -101,67 +100,71 @@ void TwiTransfer::service(uint32_t now) {
     } else if (control & _BV(TWINT)) {
         lastEventAt_ = now;
         const uint8_t status = TW_STATUS;
-        switch (phase) {
-        case State::StartPending:
-            if (status == TW_START || status == TW_REP_START) {
-                const uint8_t address = addressByte_;
-                state_ = address & 1 ? State::ReadAddress : State::WriteAddress;
-                TWDR = address;
-                TWCR = twiProceed;
-                return;
-            }
-            break;
-        case State::WriteAddress:
-        case State::Transmit:
-            if (status == static_cast<uint8_t>(phase)) {
-                if (position_ < length_) {
-                    state_ = State::Transmit;
-                    TWDR = activeBuffer_[position_++];
-                    TWCR = twiProceed;
-                } else {
+        // The normal hardware status is encoded directly in the moving phase.
+        // Handle the exceptional statuses once, before normal dispatch.
+        if (status != static_cast<uint8_t>(phase)) {
+            if (status == TW_MR_DATA_NACK && phase == State::Receive) {
+                const uint8_t pos = position_;
+                if (pos < length_ && uint8_t(pos + 1) == length_) {
+                    position_ = pos + 1;
+                    activeBuffer_[pos] = TWDR;
                     stop(State::Stop);
+                    return;
                 }
-                return;
-            }
-            if (phase == State::WriteAddress && status == TW_MT_SLA_NACK) {
+            } else if (status == TW_MT_SLA_NACK && phase == State::WriteAddress) {
                 stop(State::StopAfterAddressNack);
                 return;
-            }
-            break;
-        case State::ReadAddress:
-            if (status == TW_MR_SLA_ACK) {
-                state_ = State::Receive;
-                receiveByte();
+            } else if (status == TW_MT_ARB_LOST) {
+                TWCR = twiProceed;
+                finish(State::Error);
                 return;
             }
-            break;
+            if (status != TW_REP_START || phase != State::StartPending) {
+                stop(State::StopAfterError);
+                return;
+            }
+        }
+
+        switch (phase) {
+        case State::StartPending: {
+            const uint8_t address = addressByte_;
+            state_ = address & 1 ? State::ReadAddress : State::WriteAddress;
+            TWDR = address;
+            TWCR = twiProceed;
+            return;
+        }
+        case State::WriteAddress:
+        case State::Transmit:
+            if (position_ < length_) {
+                state_ = State::Transmit;
+                TWDR = activeBuffer_[position_++];
+                TWCR = twiProceed;
+            } else {
+                stop(State::Stop);
+            }
+            return;
+        case State::ReadAddress:
+            state_ = State::Receive;
+            // Admission initializes position to zero. No data has arrived yet.
+            TWCR = length_ > 1 ? twiProceed | _BV(TWEA) : twiProceed;
+            return;
         case State::Receive: {
             const uint8_t pos = position_;
             const uint8_t length = length_;
             if (pos >= length)
                 break;
-            // pos < length <= 66: the increment is an exact byte-domain value.
             const uint8_t next = pos + 1;
-            const bool last = next == length;
-            if (status != (last ? TW_MR_DATA_NACK : TW_MR_DATA_ACK))
+            if (next >= length)
                 break;
             position_ = next;
             activeBuffer_[pos] = TWDR;
-            if (last)
-                stop(State::Stop);
-            else
-                receiveByte();
+            receiveByte();
             return;
         }
         default:
             break;
         }
-        if (status == TW_MT_ARB_LOST) {
-            TWCR = twiProceed;
-            finish(State::Error);
-        } else {
-            stop(State::StopAfterError);
-        }
+        stop(State::StopAfterError);
         return;
     }
 

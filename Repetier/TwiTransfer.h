@@ -44,7 +44,13 @@ private:
     static uint8_t* activeBuffer_; // one borrowed/owned buffer for the whole bus
     static constexpr uint8_t maxBufferLength = 66;
 
-    bool start(uint16_t addressByte, uint8_t* bytes, uint8_t length, uint32_t now);
+    // Validate before narrowing. A constant valid device address needs no
+    // runtime address check in the shared wire-admission routine.
+    bool start(uint16_t addressByte, uint8_t* bytes, uint8_t length, uint32_t now) {
+        return addressByte <= UINT8_MAX
+            && startWire(static_cast<uint8_t>(addressByte), bytes, length, now);
+    }
+    bool startWire(uint8_t addressByte, uint8_t* bytes, uint8_t length, uint32_t now);
     void stop(State pending);
     void finish(State result);
     void resetBus();
