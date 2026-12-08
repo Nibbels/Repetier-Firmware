@@ -139,29 +139,13 @@ public:
         return patchAndPublishOwned(io,store,edits,count,publish);
     }
 
-    template<class Defaults> Result restore(Defaults& defaults,Inspection& state,bool fullReset=false,bool foldPending=false) {
+    template<class Defaults> Result restore(Defaults& defaults,Inspection& state,bool fullReset=false) {
         SessionGuard guard(busy_);
         if(!guard.entered()) return Result::Busy;
         IO io(device_);Store store(io,profile_);
         CheckedProvider<Defaults> checked{defaults};
         state=store.inspect();
         if(!io.good()) return Result::TransportFault;
-        if(!fullReset && foldPending && state.headerValid && state.alertsValid
-           && !(state.alerts&blockBit(Geometry)) && !(state.invalid&~blockBit(ZOffset))
-           && (!state.uncertain || state.uncertain==blockBit(ZOffset) || state.uncertain==Active)
-           && (!state.clean || !state.masterValid || state.invalid)) {
-            // A power cut between either of the internal state/complement bytes
-            // normally makes every block uncertain. The external fold marker
-            // identifies the single writer. Check each independent payload
-            // against its own CRC and semantic domain before closing its commit.
-            auto independent=state;
-            independent.uncertain=blockBit(ZOffset);
-            if(!semanticInvalid(store,independent)) {
-                if(!io.good()) return Result::TransportFault;
-                if(!store.completeMeshOffsetFold()) return Result::TransportFault;
-                state=store.inspect();
-            }
-        }
         const uint32_t invalid=semanticInvalid(store,state);
         if(!io.good()) return Result::TransportFault;
         const bool ok=fullReset?store.initialize(checked,AllAlerts):recover(store,checked,invalid);

@@ -289,6 +289,8 @@ void UIDisplay::loadStartupCharacters() {
     normalCharacters_ = false;
 }
 
+// M117 is literal panel text: bytes 1..7 can address all these slots.
+// Keep their normal bitmaps stable across boot and LCD reinitialization.
 static const uint8_t* const normalGlyphs[] PROGMEM = {
     character_back, character_degree, character_selected, character_unselected,
     character_temperature, c8, character_ready
@@ -715,7 +717,7 @@ __attribute__((noinline)) void UIDisplay::renderNormalRow(uint8_t row) {
     const uint8_t first = menuLevel == 0 ? 0 : menuTop[menuLevel];
     col = 0;
     printCols[0] = 0;
-    if (pgm_read_byte(&men->menuType) != UI_MENU_TYPE_SUBMENU) {
+    if (static_cast<MenuPageKind>(pgm_read_byte(&men->pageKind)) != MenuPageKind::Submenu) {
         const char* const* rows = (const char* const*)pgm_read_word(&men->entries);
         if (first + row < count)
             parse((const char*)pgm_read_word(&rows[first + row]));
@@ -730,16 +732,16 @@ __attribute__((noinline)) void UIDisplay::renderNormalRow(uint8_t row) {
                 --skip;
                 continue;
             }
-            const uint8_t type = pgm_read_byte(&ent->menuType);
+            const MenuEntryKind type = static_cast<MenuEntryKind>(pgm_read_byte(&ent->entryKind));
             const int action = (int)pgm_read_word(&ent->action);
             printCols[col++] = ' ';
             parse((const char*)pgm_read_word(&ent->text));
-            if (type >= 2 && type <= 4) {
+            if (type >= MenuEntryKind::Link && type <= MenuEntryKind::EditAction) {
                 if (activeAction == action)
                     printCols[0] = CHAR_SELECTED;
                 else if (pos == menuPos[menuLevel])
                     printCols[0] = CHAR_SELECTOR;
-                if (type == 2) {
+                if (type == MenuEntryKind::Link) {
                     while (col < UI_COLS - 1)
                         printCols[col++] = ' ';
                     printCols[UI_COLS - 1] = CHAR_RIGHT;
@@ -751,7 +753,7 @@ __attribute__((noinline)) void UIDisplay::renderNormalRow(uint8_t row) {
     }
 } // renderNormalRow
 
-void UIDisplay::showMessage(const void* line1, const void* line2, const void* line3, const void* line4) {
+void UIDisplay::showMessage(const char* line1, const char* line2, const char* line3, const char* line4) {
     messageLine1 = line1;
     messageLine2 = line2;
     messageLine3 = line3;
@@ -809,7 +811,7 @@ uint8_t UIDisplay::pidMenuHeater() const {
         UIMenu* current = static_cast<UIMenu*>(menu[level]);
         if (!current)
             break;
-        if (pgm_read_byte(&current->menuType) != UI_MENU_TYPE_SUBMENU)
+        if (static_cast<MenuPageKind>(pgm_read_byte(&current->pageKind)) != MenuPageKind::Submenu)
             continue;
         const uint16_t id = pgm_read_word(&current->id);
         if (id)
@@ -897,8 +899,8 @@ void UIDisplay::okAction() {
         return;
 
     UIMenu* men = (UIMenu*)menu[menuLevel];
-    uint8_t mtype = pgm_read_byte(&(men->menuType));
-    if (mtype == UI_MENU_TYPE_MODIFICATION_MENU) {
+    const MenuPageKind mtype = static_cast<MenuPageKind>(pgm_read_byte(&men->pageKind));
+    if (mtype == MenuPageKind::Modification) {
         const int action = pgm_read_word(&(men->id));
         finishAction(action);
         // Reset may have opened a new recovery dialog. Do not pop it
@@ -910,14 +912,15 @@ void UIDisplay::okAction() {
 
     UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
     UIMenuEntry* ent = (UIMenuEntry*)pgm_read_word(&(entries[menuPos[menuLevel]]));
-    if (mtype == UI_MENU_TYPE_SUBMENU && !ent->showEntry()) {
+    if (mtype == MenuPageKind::Submenu && !ent->showEntry()) {
         adjustMenuPos();
         return;
     }
-    unsigned char entType = pgm_read_byte(&(ent->menuType));
-    int action = pgm_read_word(&(ent->action));
+    const MenuEntryKind entType = static_cast<MenuEntryKind>(pgm_read_byte(&ent->entryKind));
+    const auto payload = pgm_read_word(&ent->action);
+    const int action = static_cast<int>(payload);
 
-    if (mtype == UI_MENU_TYPE_SUBMENU && entType == 4) // Modify action
+    if (mtype == MenuPageKind::Submenu && entType == MenuEntryKind::EditAction) // Modify action
     {
         if (activeAction) // finish action
         {
@@ -929,11 +932,12 @@ void UIDisplay::okAction() {
     }
 
 
-    if (entType == 2) { // Enter submenu
-        pushMenu((void*)action);
+    if (entType == MenuEntryKind::Link) { // Enter linked page
+        // The payload is a near-Flash pointer, not a numeric action.
+        pushMenu(const_cast<UIMenuData*>(reinterpret_cast<UIMenu*>(payload)));
         return;
     }
-    if (entType == 3) {
+    if (entType == MenuEntryKind::DirectAction) {
         executeMenuCommand(action);
         return;
     }
@@ -963,7 +967,7 @@ void UIDisplay::backAction() {
 void UIDisplay::adjustMenuPos() {
     while (menuLevel > 0) {
         UIMenu* men = (UIMenu*)menu[menuLevel];
-        if (HAL::readFlashByte((const char*)&(men->menuType)) != UI_MENU_TYPE_SUBMENU)
+        if (static_cast<MenuPageKind>(HAL::readFlashByte((const char*)&men->pageKind)) != MenuPageKind::Submenu)
             return;
 
         UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
@@ -1061,20 +1065,20 @@ void UIDisplay::nextPreviousAction(int8_t next) {
 
     UIMenu* men = (UIMenu*)menu[menuLevel];
     uint8_t nr = pgm_read_byte(&(men->numEntries));
-    uint8_t mtype = HAL::readFlashByte((const char*)&(men->menuType));
+    const MenuPageKind mtype = static_cast<MenuPageKind>(HAL::readFlashByte((const char*)&men->pageKind));
     UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&(men->entries));
-    if (mtype == UI_MENU_TYPE_SUBMENU && activeAction == 0) {
+    if (mtype == MenuPageKind::Submenu && activeAction == 0) {
         navigateMenuItems(entries, nr, next);
         adjustMenuPos();
         return;
     }
 
-    if (mtype == UI_MENU_TYPE_SUBMENU &&
+    if (mtype == MenuPageKind::Submenu &&
         !((UIMenuEntry*)pgm_read_word(&(entries[menuPos[menuLevel]])))->showEntry()) {
         adjustMenuPos();
         return;
     }
-    const int action = mtype == UI_MENU_TYPE_MODIFICATION_MENU ? pgm_read_word(&(men->id)) : activeAction;
+    const int action = mtype == MenuPageKind::Modification ? pgm_read_word(&(men->id)) : activeAction;
     changeSwitchCase(action, -next);
 
     autoReturnTime_ = HAL::timeInMilliseconds() + menuAutoReturnDelayMs;
@@ -1269,9 +1273,6 @@ void UIDisplay::slowAction() {
         } else if (time - lastRefresh >= 1000)
             refresh = 1;
     } else if (time - lastRefresh >= (maintenanceOpen() ? 100U : 800U)) {
-        //UIMenu *men = (UIMenu*)menu[menuLevel];
-        //uint8_t mtype = pgm_read_byte((void*)&(men->menuType));
-        //(void)mtype; //ignore unused error Nibbels -> ignore all by repetier  https://github.com/repetier/Repetier-Firmware/commit/57c21814d8f8946852fa27af2a7c31831b493ec1
         refresh = 1;
     }
 

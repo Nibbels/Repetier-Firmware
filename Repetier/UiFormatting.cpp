@@ -114,8 +114,6 @@ FSTRINGVALUE(ui_fail, UI_TEXT_FAIL)
 FSTRINGVALUE(ui_neetfix, UI_TEXT_O_SCAN_NEEDFIX)
 FSTRINGVALUE(ui_up, UI_TEXT_UP)
 FSTRINGVALUE(ui_down, UI_TEXT_DOWN)
-FSTRINGVALUE(ui_text_z_mode_min, UI_TEXT_Z_MODE_MIN)
-FSTRINGVALUE(ui_text_z_mode_gcode, UI_TEXT_Z_MODE_GCODE)
 FSTRINGVALUE(ui_text_z_compensation_active, UI_TEXT_Z_COMPENSATION_ACTIVE)
 
 
@@ -304,7 +302,7 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
             } else if (c2 == 'N' && col < UI_COLS) {
                 printCols[col++] = confirmation_ ? ' ' : CHAR_SELECTED;
             } else if (allowMessageExpansion) {
-                const void* message;
+                const char* message;
                 switch (c2) {
                 case '1': message = messageLine1; break;
                 case '2': message = messageLine2; break;
@@ -314,7 +312,7 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
                 }
                 if (message) {
                     col = 0; // Message rows replace the ordinary menu indentation.
-                    parse(static_cast<const char*>(message), false);
+                    parse(message, false);
                 }
             }
             break;
@@ -469,7 +467,7 @@ void UIDisplay::renderPositionField(char c1, char c2) {
                 const uint8_t axis = c2 - '0';
                 position = Printer::xyMotion.nominalSteps(axis) * Printer::mmPerStep(axis);
             } else if (c2 == '2') {
-                position = Printer::currentZPositionMM();
+                position = Printer::zMotion.nominalSteps() * Printer::mmPerStep(Z_AXIS);
             } else if (c2 == '3' || c2 == '4') {
                 const uint8_t axis = c2 - '3';
                 // Keep constant addresses inside the getter's IRQ lock. A
@@ -478,12 +476,7 @@ void UIDisplay::renderPositionField(char c1, char c2) {
                                                      : Printer::directSteps(Y_AXIS);
                 position = steps * Printer::mmPerStep(axis);
             } else {
-                // Z-min shows the unit after the main value; other modes show
-                // the motor offset with its separate leading space.
-                if (Printer::zDisplayMode() == Z_VALUE_MODE_Z_MIN) {
-                    addStringP(PSTR("mm"));
-                    break;
-                }
+                // Show the physical motor deviation separately from nominal Z.
                 position = Printer::zMotion.motorOffsetSteps() * Printer::mmPerStep(Z_AXIS);
                 if (col < UI_COLS)
                     printCols[col++] = ' ';
@@ -497,9 +490,6 @@ void UIDisplay::renderPositionField(char c1, char c2) {
         {
             if (c2 == '0') {
                 addInt(Printer::zOffset.manualMicrometers(), 4);
-            } else if (c2 == 'm') // %zm : Z Scale
-            {
-                addStringP(Printer::zDisplayMode() == Z_VALUE_MODE_Z_MIN ? ui_text_z_mode_min : ui_text_z_mode_gcode);
             } else if (ZScrewAdjustment::current().status == ZScrewAdjustment::Status::Unmeasured &&
                        (c2 == 's' || c2 == 'S' || c2 == 'D')) {
                 addStringP(PSTR("?"));
@@ -795,7 +785,7 @@ void UIDisplay::setStatusP(PGM_P txt, bool error) {
 
 } // setStatusP
 
-void UIDisplay::setStatus(char* txt, bool error) {
+void UIDisplay::setStatus(const char* txt, bool error) {
     if (!error && Printer::isUIErrorMessage())
         return;
 

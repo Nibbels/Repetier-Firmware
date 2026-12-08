@@ -50,22 +50,22 @@ void showIdle(void) {
     UI_STATUS(UI_TEXT_PRINTER_READY);
 } // showIdle
 
-void showError(const void* line2, const void* line3, const void* line4) {
-    uid.showMessage((const void*)ui_text_error, line2, line3, line4);
+void showError(const char* line2, const char* line3, const char* line4) {
+    uid.showMessage(ui_text_error, line2, line3, line4);
 
 } // showError
 
-void showWarning(const void* line2, const void* line3, const void* line4) {
-    uid.showMessage((const void*)ui_text_warning, line2, line3, line4);
+void showWarning(const char* line2, const char* line3, const char* line4) {
+    uid.showMessage(ui_text_warning, line2, line3, line4);
 
 } // showWarning
 
-void showInformation(const void* line2, const void* line3, const void* line4) {
-    uid.showMessage((const void*)ui_text_information, line2, line3, line4);
+void showInformation(const char* line2, const char* line3, const char* line4) {
+    uid.showMessage(ui_text_information, line2, line3, line4);
 
 } // showInformation
 
-void showMyPage(const void* line1, const void* line2, const void* line3, const void* line4) {
+void showMyPage(const char* line1, const char* line2, const char* line3, const char* line4) {
     uid.showMessage(line1, line2, line3, line4);
 
 } // showMyPage

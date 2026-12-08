@@ -72,8 +72,13 @@ public:
     }
 };
 #include "firmware.inc"
+#include "lcd-normal-glyphs.h"
 
 uint8_t pixel(unsigned row,unsigned x) { return ddram[LCDLineOffsets[row]+x]; }
+void expectNormalGlyphs() {
+    for (unsigned slot=1;slot<=7;++slot)
+        assert(memcmp(cgram+8*slot,expectedNormalGlyphs[slot-1],8)==0);
+}
 void expectPupil(unsigned x, bool blink=false) {
     if (blink) {
         assert(pixel(1,x)=='-' && pixel(1,x+1)=='-');
@@ -113,20 +118,20 @@ int main() {
     HAL::now=start+2850; u.serviceBootEye(); expectPupil(UI_COLS/2-3,true);
     HAL::now=start+3000; u.serviceBootEye(); expectPupil(UI_COLS/2-1);
     HAL::now=start+3900; u.serviceBootEye(); assert(u.normalCharacters_);
-    assert(memcmp(cgram+8,character_back,8)==0);
-    assert(memcmp(cgram+40,character_temperature,8)==0);
-    assert(memcmp(cgram+48,c8,8)==0);
-    assert(memcmp(cgram+56,character_ready,8)==0);
+    expectNormalGlyphs();
     for (unsigned i=0; i<strlen(UI_VERSION_STRING); ++i)
         assert(pixel(3,i)==UI_VERSION_STRING[i]);
     n=transfers; u.serviceBootEye(); u.finishBootEye(); assert(transfers==n);
     UIDisplay fast; fast.beginBootEye(); fast.finishBootEye(); assert(fast.normalCharacters_);
+    expectNormalGlyphs();
     n=transfers; fast.serviceBootEye(); assert(transfers==n);
     UIDisplay fault; fault.beginBootEye(); Printer::error=true;
     fault.serviceBootEye(); assert(fault.normalCharacters_ && refreshes==1);
+    expectNormalGlyphs();
     n=transfers; fault.serviceBootEye(); fault.finishBootEye(); assert(transfers==n);
     UIDisplay preexisting; preexisting.beginBootEye(); assert(transfers==n);
     preexisting.finishBootEye(); assert(preexisting.normalCharacters_ && refreshes==2);
+    expectNormalGlyphs();
     std::printf("Boot eye %d columns PASS\n", UI_COLS);
 }
 '''
@@ -148,7 +153,8 @@ def main():
             exe = p / "test"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++14", "-O2",
                             "-Wall", "-Wextra", "-Werror", f"-DUI_COLS={width}",
-                            "-I", str(firmware), str(p / "test.cpp"), "-o", str(exe)], check=True)
+                            "-I", str(firmware), "-I", str(firmware.parent / "tests"),
+                            str(p / "test.cpp"), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True, timeout=10)
 
 if __name__ == "__main__":

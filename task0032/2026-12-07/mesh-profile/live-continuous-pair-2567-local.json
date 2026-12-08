@@ -1,0 +1,215 @@
+{
+  "scope": "Actual local linked continuous DOWN/UP pair on settled active measured CMP, one complete EEPROM header program then no additional EEPROM transaction at UP. Actual distinct input edges in one CPU execution. Zero heater demand, Digit-Z disabled, neutral ECMP, constant clamped nonzero mesh shape; no arbitrary-load timing or physical hardware claim.",
+  "testedMerge": "8bf788b7ceb66ad0f376aef7c84398a11bc2a6ad",
+  "artifact": {
+    "id": 16105632537,
+    "sha256": "84b69446d7dd7b333f27285f4f298b13e82ce9e176975bce9bb2f001a584c9be",
+    "durableArchiveCommit": "14214cef1199f5ffb59c1910cdb40ac9ec3b469b",
+    "manifest": "maintenance/2026-12-07/cu-research-late/artifacts/16105632537/manifest.json",
+    "retentionScope": "selected exact members, not complete original ZIP; manifest contains four ELFs, disassembly, symbols, HEX, source bundle, required sketch headers, summary/A73/IRQ/transport reports"
+  },
+  "sourceBlobs": {
+    "tools/task0032/mesh_live_linked.py": "1ca959007550e0beab2b7bba47977cb02039723c",
+    "tools/task0032/mesh_active_cmp.py": "c11896cc5927d4751a23ba9abb99edaa7c84cfc3",
+    "tools/task0032/peripheral_fixture.py": "0e99f3bf5e5b7385a5756b8d02150f287bd71f18",
+    "tools/task0032/advance-debt-linked.py": "50006c359e126f6bbc4a28815e0890f4452358b9",
+    "tools/task0032/mesh_live_diagnostic.py": "b8aa0856260bf17d7fdb660b7d571d7d9c61deda",
+    "tools/task0032/mesh_cmp_pair.py": "e81ad9fff3087364ea2a467e6ae0afb373886037"
+  },
+  "input": {
+    "slot": 2,
+    "x": [
+      40,
+      57,
+      73
+    ],
+    "y": [
+      30,
+      51
+    ],
+    "depths": [
+      19,
+      0,
+      37,
+      5,
+      21,
+      33
+    ],
+    "referenceFine": 16000,
+    "manual": 10,
+    "sense": 15,
+    "downPressMs": [
+      78,
+      115
+    ],
+    "upPressMs": [
+      132,
+      168
+    ],
+    "credit": 127,
+    "segments": 3,
+    "slotsPerSegment": 240,
+    "hostStartMs": 85,
+    "framePeriodCycles": 16000,
+    "scopeMs": 250
+  },
+  "expected": {
+    "initialOffsetHex": "803e00000a0000000f00c0000000",
+    "downOffsetHex": "803e00000f0000000f00c6000000",
+    "finalOffsetHex": "803e00000f0000000a00c0000000",
+    "targetSteps": [
+      173,
+      179,
+      173
+    ],
+    "signedPhysicalZPulses": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ],
+    "eepromPrograms": 1,
+    "additionalUpPrograms": 0,
+    "payloadSha256": "8f4c93544be5c21e99a191f8fbfe0bacf02701c422fbd46683ca1a24b3b4b390",
+    "finalImageSha256": "0855b25c007e78997f48593de3fa0ebfeb94f375730ffc3664c8a68ac9de4a34"
+  },
+  "cases": [
+    {
+      "board": "RF1000",
+      "controlReadOrder": "early",
+      "controlReadTies": 0,
+      "txOrder": null,
+      "txTie": null,
+      "observedServiceCycles": 233366,
+      "firstStartCycle": 1595883,
+      "lastPublicationCycle": 1829249,
+      "downTargetCycle": 1834016,
+      "upTargetCycle": 2349332,
+      "upFirstOffsetStore": 2344137,
+      "upLastOffsetStore": 2344208,
+      "lastPositiveRise": 2076565,
+      "lastNegativeRise": 2594797,
+      "ringPeak": 100,
+      "thermalPasses": 2,
+      "dor": 0,
+      "loss": 0,
+      "reportSha256": "ea54621ce69eb7a381a4373277deb2d5d1c9a796ba578dfee0635ed51ad6f955"
+    },
+    {
+      "board": "RF2000",
+      "controlReadOrder": "early",
+      "controlReadTies": 0,
+      "txOrder": null,
+      "txTie": null,
+      "observedServiceCycles": 255705,
+      "firstStartCycle": 1586064,
+      "lastPublicationCycle": 1841769,
+      "downTargetCycle": 1846588,
+      "upTargetCycle": 2362437,
+      "upFirstOffsetStore": 2356498,
+      "upLastOffsetStore": 2356569,
+      "lastPositiveRise": 2090546,
+      "lastNegativeRise": 2606901,
+      "ringPeak": 110,
+      "thermalPasses": 2,
+      "dor": 0,
+      "loss": 0,
+      "reportSha256": "91eaabed872c720c7fddc8eef8cec12ef0f0a833f9681866c2211749da5b1493"
+    },
+    {
+      "board": "RF2000v2",
+      "controlReadOrder": "early",
+      "controlReadTies": 0,
+      "txOrder": null,
+      "txTie": null,
+      "observedServiceCycles": 246043,
+      "firstStartCycle": 1584352,
+      "lastPublicationCycle": 1830395,
+      "downTargetCycle": 1834958,
+      "upTargetCycle": 2354056,
+      "upFirstOffsetStore": 2351123,
+      "upLastOffsetStore": 2351536,
+      "lastPositiveRise": 2076978,
+      "lastNegativeRise": 2595708,
+      "ringPeak": 100,
+      "thermalPasses": 2,
+      "dor": 0,
+      "loss": 0,
+      "reportSha256": "ca7eab70fca7f1e638be4f86ff07027c0044b79e02e88f9153cedb1b5524f739"
+    },
+    {
+      "board": "RF2000-X44",
+      "controlReadOrder": "early",
+      "controlReadTies": 0,
+      "txOrder": "complete-before-store",
+      "txTie": {
+        "cycle": 1430656,
+        "value": 13,
+        "order": "complete-before-store",
+        "completedFrameId": 21,
+        "priorTxc": true
+      },
+      "observedServiceCycles": 240939,
+      "firstStartCycle": 1576197,
+      "lastPublicationCycle": 1817136,
+      "downTargetCycle": 1821925,
+      "upTargetCycle": 2344408,
+      "upFirstOffsetStore": 2338330,
+      "upLastOffsetStore": 2338401,
+      "lastPositiveRise": 2064540,
+      "lastNegativeRise": 2588199,
+      "ringPeak": 110,
+      "thermalPasses": 2,
+      "dor": 0,
+      "loss": 0,
+      "reportSha256": "86fe1c53f57b540ec410ad0d01f5d3cb524d2cd0f43f0d447e5f42b0466ddbd0"
+    },
+    {
+      "board": "RF2000-X44",
+      "controlReadOrder": "early",
+      "controlReadTies": 0,
+      "txOrder": "store-before-complete",
+      "txTie": {
+        "cycle": 1430656,
+        "value": 13,
+        "order": "store-before-complete",
+        "completedFrameId": 21,
+        "priorTxc": true
+      },
+      "observedServiceCycles": 240939,
+      "firstStartCycle": 1576197,
+      "lastPublicationCycle": 1817136,
+      "downTargetCycle": 1821925,
+      "upTargetCycle": 2344408,
+      "upFirstOffsetStore": 2338330,
+      "upLastOffsetStore": 2338401,
+      "lastPositiveRise": 2064540,
+      "lastNegativeRise": 2588199,
+      "ringPeak": 110,
+      "thermalPasses": 2,
+      "dor": 0,
+      "loss": 0,
+      "reportSha256": "9b1e9322c93eaac24abb1aa79e27ac1bc2c69cf4a6d2a278beecaa405c706280"
+    }
+  ],
+  "reproduction": {
+    "driver": "tools/task0032/mesh_live_diagnostic.py",
+    "arguments": "--evidence <extracted or restored #2567 evidence> --board <board> --cmp-pair --control-order early --out <result.json>",
+    "serialization": "json.dumps(rows); Python 3.13.5",
+    "note": "Three ordinary cases through diagnostic; X44 automatic two-order attempt reached tool time limit after actual EmptyCompletionStore at cycle1430656/value13. Both orders then executed independently by invoking same replay with UsartTx(tied_store=(1430656,13,order)); each exact store_order_record checked by UsartTx.report. Report hashes are for each singleton list, not combined X44 output. Canonical existing replay_store_orders retains both on automatic tie."
+  },
+  "rechecks": {
+    "RF1000Off63": "c6bbaa746b83c664704516b9bdaafe7cbed4394f6432e2fa43d3e3faf5831e7a",
+    "RF1000ActiveDown": "78fec770f05b7577551a792876da49eeda3d0d1bbe39edc6a32751f4c8fb0e9d",
+    "scope": "both repeated through final diagnostic after adding pair hooks; raw report SHA256 identical"
+  },
+  "releaseProof": false
+}

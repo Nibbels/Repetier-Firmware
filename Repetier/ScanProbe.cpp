@@ -634,7 +634,7 @@ bool moveXYSteps(int32_t dx, int32_t dy, float feedrate) {
     return moveXY(dx * Printer::mmPerStep(X_AXIS), dy * Printer::mmPerStep(Y_AXIS), feedrate);
 }
 
-void showAbortScanReason(const void* scanName, ScanAbort reason) {
+void showAbortScanReason(const char* scanName, ScanAbort reason) {
     // Explicit flash tables: GCC's automatic switch conversion placed two
     // pointer tables (80 bytes) in AVR .data. Never spend SRAM on these
     // immutable diagnostics. All near-flash pointers are audited in CI.
@@ -653,14 +653,14 @@ void showAbortScanReason(const void* scanName, ScanAbort reason) {
     constexpr uint8_t count=sizeof(descriptions)/sizeof(descriptions[0]);
     static_assert(count==uint8_t(ScanAbort::Drift)-firstReason+1,
                   "scan reason catalogue must cover contiguous enum values");
-    const void* first = PSTR(UI_TEXT_FAIL);
-    const void* second = nullptr;
+    const char* first = PSTR(UI_TEXT_FAIL);
+    const char* second = nullptr;
     if(reason==ScanAbort::Canceled)first=PSTR(UI_TEXT_SCAN_ABORTED);
     else {
         const uint8_t index=uint8_t(uint8_t(reason)-firstReason);
         if(index<count){
-            first=reinterpret_cast<const void*>(pgm_read_word(&descriptions[index][0]));
-            second=reinterpret_cast<const void*>(pgm_read_word(&descriptions[index][1]));
+            first=reinterpret_cast<const char*>(pgm_read_word(&descriptions[index][0]));
+            second=reinterpret_cast<const char*>(pgm_read_word(&descriptions[index][1]));
         }
     }
     showError(scanName, first, second);

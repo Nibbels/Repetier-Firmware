@@ -25,10 +25,10 @@ def ui_layout(board):
     columns = 16 if board == 'RF1000' else 20
     header = (Path(__file__).resolve().parents[2] / 'Repetier/Ui.h').read_text()
     levels = int(re.search(r'^#define MAX_MENU_LEVELS (\d+)$', header, re.M)[1])
-    widths = {'bool': 1, 'char': 1, 'uint8_t': 1, 'int': 2, 'void*': 2, 'const void*': 2, 'millis_t': 4,
+    widths = {'bool': 1, 'char': 1, 'uint8_t': 1, 'int': 2, 'void*': 2, 'const void*': 2, 'const char*': 2, 'millis_t': 4,
               'int32_t': 4, 'PanelJogKeys': PANEL_JOG_KEY_LAYOUT[0]}
     sizes = {None: 1, '3': 3, 'MAX_MENU_LEVELS': levels, 'UI_COLS + 1': columns + 1}
-    declaration = re.compile(r'    (?:volatile )?(const void\*|void\*|\w+) (\w+)(?:\[([^\]]+)\])?(?: = \w+)?;')
+    declaration = re.compile(r'    (?:volatile )?(const void\*|const char\*|void\*|\w+) (\w+)(?:\[([^\]]+)\])?(?: = \w+)?;')
     body = header.split('class UIDisplay {', 1)[1].split('\n};', 1)[0]
     offset, fields = 0, {}
     for raw in body.splitlines():
@@ -46,12 +46,27 @@ def ui_layout(board):
         assert ctype in widths and count in sizes and name not in fields, line
         fields[name] = offset
         offset += widths[ctype] * sizes[count]
-    assert {'flags', 'lastSwitch', 'lastRefresh', 'normalCharacters_', 'menuPos', 'printCols', 'statusMsg'} <= fields.keys()
+    assert {'flags', 'lastSwitch', 'lastRefresh', 'normalCharacters_', 'menuPos', 'printCols', 'statusMsg',
+            'messageLine1', 'messageLine2', 'messageLine3', 'messageLine4'} <= fields.keys()
     return offset, fields
+
+
+def mesh_layout(board):
+    # Independent reviewed format-10 AVR array dimensions, with one
+    # coordinate header and the permitted extra dual-X support. Check
+    # every member location against the exact linked DWARF.
+    nx,ny={'RF1000':(13,12),'RF2000':(12,12),'RF2000v2':(11,14),
+           'RF2000-X44':(12,12)}[board]
+    cells=2*nx*ny
+    return cells+11,{'cells_':0,'lastIndex_':cells,
+        'referenceZSteps_':cells+2,'reliefSteps_':cells+4,
+        'payloadCrc_':cells+6,'slot_':cells+10}
 
 
 def required_layout(board):
     return {
+        'WorkingBedMesh':mesh_layout(board),
+        'ZOffset':(14,{'saved_':0,'senseMicrometers_':8,'effectiveSteps_':10}),
         'StrainGauge':(144,{'transfer_':0,'history_':11,'nextAt_':119,'startedAt_':123,
             'busyUntil_':127,'sequence_':131,'sampleIntervalMs_':133,'zeroOffset_':135,
             'historyNext_':137,'historySize_':138,'availability_':139,'zeroingEnabled_':140,
@@ -61,7 +76,8 @@ def required_layout(board):
         'PrintJob':(6,{'phase_':0,'phaseSince_':1,'terminal_':5}),
         'TemperatureController':TEMPERATURE_CONTROLLER,
         'ControllerReading':(5,{'publishedAt':0,'state':4}),
-        'DigitCompensation':(24,{'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
+        'DigitCompensation':(24,{'forceSum_':6,'filteredDigits_':10,'sampleCount_':12,'digitZEnabled_':13,
+            'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
         'Extruder':EXTRUDER,
         'PanelJogKeys':PANEL_JOG_KEY_LAYOUT,
         'UIDisplay':ui_layout(board)}
@@ -255,6 +271,22 @@ def prepare_image(mod,img):
     assert len(pending)==1
     c.symput(pending[0],0,4);c.symput('Printer::blockAll',0)
     c.symput(ram_symbol(img,'runtimeServicesReady'),1)
+    # This warm-motion fixture assumes an already admitted configuration.
+    # It must likewise assume an explicitly commissioned flat profile;
+    # format zero is now an invalid calibration, NOT the Off profile.
+    # Do not bypass the production guard or synthesize a loaded measured
+    # mesh. The actual storage/reboot and invalid-profile admission are
+    # separate host gates. The linked shape is verified by required_layout.
+    mesh_name=ram_symbol(img,'workingMesh')
+    mesh_size,mesh_fields=mesh_layout(img.board)
+    assert img.sizes[mesh_name]==mesh_size
+    mesh=img.addr(mesh_name)
+    assert not any(c.mem[mesh:mesh+mesh_size])
+    assert img.sizes['Printer::zOffset']==14
+    offset=img.addr('Printer::zOffset')
+    assert not any(c.mem[offset:offset+14])
+    c.put(mesh+mesh_fields['cells_'],10,2)  # admitted format-10 marker
+    c.put(mesh+mesh_fields['payloadCrc_'],0xffffffff,4)  # empty payload
     c.symput('Printer::idleStatus',0,4);c.symput('Printer::idleStatus',1,1,4)
     c.symput('Printer::printJob',1);c.symput('Printer::printJob',0,4,1)
     c.symput('Printer::printJob',0,1,5)
@@ -269,6 +301,7 @@ def prepare_image(mod,img):
     c.put(gauge+131,0,2);c.put(gauge+137,0);c.put(gauge+138,0)
     c.put(gauge+139,0);c.put(gauge+141,4);c.put(gauge+142,0);c.put(gauge+143,1)
     c.symput('TwiTransfer::active_',0,2)
+    assert not c.symget('TwiTransfer::activeBuffer_',2)
     ui_size,ui_fields=ui_layout(img.board)
     assert img.sizes['uid']==ui_size
     c.symput('uid',0,4,ui_fields['lastSwitch'])
@@ -280,6 +313,7 @@ def prepare_image(mod,img):
     seeded.foreground_initial=dict(constructorEntry=hex(constructor),
         constructorCycles=constructor_cycles,controllerInitializationCycles=init_cycles,
         settings='conditional admitted compiled-profile snapshot; no executed EEPROM load or boot',
+        calibration='conditional verified Off profile (format 10, empty shape, reference/user/SenseOffset zero); no executed EEPROM load',
         motion='Printing/unlocked with explicitly prepared queue; no host-ingress or PID-tune admission proof',
         dms='single-shot trigger transfer completed at time zero; Waiting with no history, first status at120ms',
         dmsBytes=bytes(c.mem[gauge:gauge+144]).hex(),
@@ -298,6 +332,7 @@ class Foreground:
     commands = None
     planner = None
     scope_ms = 120
+    expected_thermal_passes = 1
 
     def __init__(self,c,clock,*,dms=False,commands=(),command_mode='ascii',planner_initial=None):
         self.c=c;self.clock=clock;self.peripherals=clock.peripherals
@@ -332,10 +367,21 @@ class Foreground:
         self.thermal=c.img.find('Extruder::manageTemperatures()')
         self.feed=c.img.find('tryThermalWatchdogFeed(')
         self.init_rx_observer()
+        power=getattr(self.peripherals,'power',None)
+        if power is not None:
+            ptr=c.get(c.img.addr('tempController'),2)
+            assert c.mem[ptr+HEATER['pwmIndex']]==0 and c.mem[ptr+HEATER['pidMax']]==255
+            assert not any(c.mem[ptr+TUNE_START:ptr+TUNE_END])
+            assert struct.unpack('<f',bytes(c.mem[ptr+HEATER['pidPGain']:ptr+HEATER['pidPGain']+4]))[0]*80>255
+            c.mem[ptr+HEATER['targetTemperatureC']:ptr+HEATER['targetTemperatureC']+4]=struct.pack('<f',200)
+            c.mem[ptr+TUNE_START:ptr+TUNE_END]=bytes([c.mem[ptr+HEATER['sensorType']],255])
+            c.img.foreground_initial=dict(c.img.foreground_initial,power='conditional legal calibrated hotend0 200C target, initial duty off')
         self.initial_tune=[tuple(c.mem[c.get(c.img.addr('tempController')+2*i,2)+TUNE_START:
                                        c.get(c.img.addr('tempController')+2*i,2)+TUNE_END])
                            for i in range(c.img.sizes['tempController']//2)]
-        if planner_initial is not None and 'appendExtrusion' in planner_initial:
+        if power is not None:
+            assert self.initial_tune[0][0]>0 and self.initial_tune[0][1]==255 and all(stamp==(0,0) for stamp in self.initial_tune[1:])
+        elif planner_initial is not None and 'appendExtrusion' in planner_initial:
             assert self.initial_tune==[(row['sensor'],row['power']) for row in
                 planner_initial['appendExtrusion']['calibratedHeaterOffControllers']]
         else:
@@ -393,12 +439,14 @@ class Foreground:
         if len(self.stride_uses)==4 and pc==self.stride_uses[2]:
             assert c.r[c.reg(c.img.code[pc][2][1])]==0,('nonzero high byte of copied FIFO index',hex(pc))
         if pc==self.head:self.rounds+=1
+        lcd=getattr(self.peripherals,'lcd',None)
+        if lcd is not None:lcd.boundary(pc,now)
         if self.dms is not None and pc==self.dms.gauge_clock_return:
             self.dms.observe_gauge_time()
         if pc in self.calls:
             assert c.return_stack
             if pc==self.feed:
-                assert (c.r[24],c.r[22])==(0,1), 'expected a completed regular zero-demand thermal decision'
+                assert (c.r[24],c.r[22])==(int(getattr(self.peripherals,'power',None) is not None),1), 'expected completed regular thermal decision'
             self.active.append(dict(function=pc,start=now,returnPc=c.return_stack[-1],
                                     depth=len(c.return_stack)-1))
             if self.dms is not None:self.dms.enter(self.active[-1])
@@ -475,7 +523,8 @@ class Foreground:
         assert c.symget(ram_symbol(c.img,'outputsAdmitted'))==1
         assert c.symget(ram_symbol(c.img,'heaterGrantProgress'))==0
         cookie=ram_symbol(c.img,'heaterResetCookie')
-        assert c.img.sizes[cookie]==4 and c.symget(cookie,4)==0
+        power=getattr(self.peripherals,'power',None)
+        assert c.img.sizes[cookie]==4 and c.symget(cookie,4)==(0xd39a6c51 if power is not None else 0)
         tx=c.img.addr('UsbSerial::tx_')
         assert c.mem[tx+64]==c.mem[tx+65] and c.mem[0xc1]==0x98
         if self.clock.tx is None:assert c.mem[tx+64]==0
@@ -485,12 +534,11 @@ class Foreground:
         assert self.mask_start is None
         thermal=len(self.calls[self.thermal]['completed'])
         assert thermal==len(self.calls[self.feed]['completed'])==len(self.peripherals.watchdog_resets)
-        assert thermal==len(self.peripherals.deadline_writes)==1
-        thermal_call,=self.calls[self.thermal]['completed']
-        feed_call,=self.calls[self.feed]['completed']
-        deadline,=self.peripherals.deadline_writes
-        reset,=self.peripherals.watchdog_resets
-        assert thermal_call['start']<feed_call['start']<deadline['cycle']<reset['cycle']<feed_call['end']<thermal_call['end']
+        assert thermal==len(self.peripherals.deadline_writes)==self.expected_thermal_passes
+        for thermal_call,feed_call,deadline,reset in zip(self.calls[self.thermal]['completed'],self.calls[self.feed]['completed'],self.peripherals.deadline_writes,self.peripherals.watchdog_resets):
+            assert thermal_call['start']<feed_call['start']<deadline['cycle']<reset['cycle']<feed_call['end']<thermal_call['end']
+        # The final controller state must match its last completed pass.
+        thermal_call=self.calls[self.thermal]['completed'][-1]
         controllers=[]
         readings=ram_symbol(c.img,'controllerReadings')
         assert c.img.sizes[readings]==5*(c.img.sizes['tempController']//2)
@@ -519,8 +567,12 @@ class Foreground:
                 lastUpdateMs=c.get(ptr+HEATER['lastTemperatureUpdate'],4),
                 pidHistoryValid=c.mem[ptr+HEATER['pidHistoryValid']],flags=c.mem[ptr+HEATER['flags']],
                 tunedSensor=c.mem[ptr+HEATER['tunedSensorType']],tunedPower=c.mem[ptr+HEATER['tunedPowerLimit']])
-            assert row['raw']==2048 and 100<row['currentC']<120 and row['targetC']==row['integral']==0
-            assert row['pidHistoryValid']==1 and row['flags']==0
+            assert row['raw']==2048 and 100<row['currentC']<120 and row['integral']==0
+            if power is not None and i==0:
+                assert row['targetC']==200 and row['flags']==2
+            else:
+                assert row['targetC']==0 and row['flags']==0
+            assert row['pidHistoryValid']==1
             assert 0<row['lastUpdateMs']<=self.peripherals.get('elapsedMs',4)<self.scope_ms
             assert (row['tunedSensor'],row['tunedPower'])==self.initial_tune[i]
             controllers.append(row)

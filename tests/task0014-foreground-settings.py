@@ -16,13 +16,11 @@ source=r"""
 class Printer {
     static float feedrate, menuExtrusionFactor;
     static int feedrateMultiply;
-    static char ZMode;
 public:
 """+owner+r"""
 };
 float Printer::feedrate=10, Printer::menuExtrusionFactor=1;
 int Printer::feedrateMultiply=100;
-char Printer::ZMode=1;
 int main() {
     float expected=10;
     int previous=100;
@@ -37,12 +35,6 @@ int main() {
         Printer::setFlowMultiplier(v);
         assert(Printer::flowMultiplier()==v);
     }
-    for(int i=0;i<256;++i) {
-        Printer::restoreZDisplayMode(static_cast<char>(i));
-        assert(static_cast<uint8_t>(Printer::zDisplayMode())==i);
-        Printer::toggleZDisplayMode();
-        assert(Printer::zDisplayMode()==(i==1?2:1));
-    }
 }
 """
 source=source.replace("#include <cmath>","#include <cmath>\n#include <initializer_list>")
@@ -52,4 +44,4 @@ with tempfile.TemporaryDirectory() as tmp:
     exe=pathlib.Path(tmp)/"test"
     subprocess.run(["g++","-std=c++11","-Wall","-Wextra","-Werror",str(p),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
-print("Coupled feedrate, flow, all 256 Z display bytes passed.")
+print("Coupled feedrate and flow passed; nominal position and retired setting are covered by host-messages and eeprom-storage.")

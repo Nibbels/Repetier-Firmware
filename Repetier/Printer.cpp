@@ -52,9 +52,6 @@ uint8_t Printer::flag1 = 0;
 uint8_t Printer::flag3 = 0;
 
 
-uint8_t Printer::menuMode_ = 0;
-
-
 long Printer::maxSoftEndstopSteps_[2] = { 0 };
 float Printer::axisLengthMM_[3] = { 0 };       // Länge des überfahrbaren Bereichs im positiven Homing. (=Schienen-Fahrweg - Homing-Offset - 2x ExtruderOffset)
 float Printer::feedrate = 10;                 // Last requested feedrate.
@@ -79,7 +76,6 @@ MoveTarget Printer::moveTarget;
 WobbleCorrection Printer::wobbleCorrection;
 CartesianPlanner Printer::cartesianPlanner;
 XYMotion Printer::xyMotion;
-char Printer::ZMode = DEFAULT_Z_SCALE_MODE;                       // Z-min distance or nominal layer height
 
 volatile char Printer::blockAll = 0;
 
@@ -315,6 +311,10 @@ bool Printer::queueGCodeCoordinates(GCode* com) {
         return false;
     }
     if (!PrintLine::waitForXFreeLines(1) || isAnyScanRunning()) return false;
+    if (!bedCalibrationReady()) {
+        Com::printErrorFLN(PSTR("G0/1: select Off or scan bed"));
+        return false;
+    }
     // The panel can jog an unknown axis locally. A host motion needs a
     // full machine reference, still valid after any foreground queue wait.
     if (!areAxisHomed()) {
@@ -491,7 +491,7 @@ void Printer::setOrigin(float xOff, float yOff, float zOff) {
     if (someFailed) {
         // we can not set the origin when we do not know the home position
         Com::printFLN(PSTR("Warning: home axes before setting nonzero offsets"));
-        showError((void*)ui_text_set_origin, (void*)ui_text_home_unknown);
+        showError(ui_text_set_origin, ui_text_home_unknown);
     }
 } // setOrigin
 
@@ -665,7 +665,8 @@ void Printer::enableSenseOffsetnow(void) {
 
 void Printer::enableCMPnow(void) {
     InterruptProtectedBlock lock;
-    if (areAxisHomed() && movementUnlocked() && !isAnyScanRunning() && !blockAll && !printJob.commandsBlocked())
+    if (bedCalibrationReady() && areAxisHomed() && movementUnlocked() && !isAnyScanRunning()
+        && !blockAll && !printJob.commandsBlocked())
         zMotion.enableCompensation();
 }
 

@@ -1,6 +1,8 @@
 #include <cassert>
 #include <cstdint>
 #include "TwiTransfer.h"
+#include "ExternalEeprom.h"
+#include "Eeprom.h"
 
 constexpr uint8_t TWINT = 7, TWEA = 6, TWSTA = 5, TWSTO = 4, TWEN = 2, TWIE = 0;
 constexpr uint8_t TW_START = 0x08, TW_REP_START = 0x10, TW_MT_SLA_ACK = 0x18, TW_MT_SLA_NACK = 0x20;
@@ -40,7 +42,9 @@ template<int Number> struct Pin {
     static void setInput() { ::setInput(Number); }
 };
 }
-uint32_t millis() { return 0; }
+uint32_t testClock = 0;
+bool clockRuns = false;
+uint32_t millis() { return clockRuns ? testClock++ : testClock; }
 
 #include "twi-transfer-firmware.inc"
 
@@ -58,7 +62,94 @@ void stopComplete(TwiTransfer& transfer) {
     assert(!transfer.busy());
 }
 
+static unsigned serviceVisits = 0;
+static bool abortWait = false;
+namespace HAL { uint32_t timeInMilliseconds() { return millis(); } }
+bool EEPROM::serviceMeshIO() {
+    ++serviceVisits;
+    if (abortWait) return false;
+    TWSR = serviceVisits == 1 ? TW_START : serviceVisits == 2 ? TW_MT_SLA_ACK : TW_MT_DATA_ACK;
+    TWCR.value = _BV(TWEN) | _BV(TWINT);
+    return true;
+}
+
+// Actual synchronous owner is linked from a separate translation unit,
+// as in production. Expose only its otherwise-private deadline for replay.
+namespace ExternalEeprom {
+bool replayWaitBounded(TwiTransfer&, uint32_t, Service);
+}
+
+static void blockTransfers() {
+    TwiTransfer block, small;
+    uint8_t bytes[66];
+    for (uint8_t i = 0; i < sizeof(bytes); ++i) bytes[i] = uint8_t(i ^ 0x5a);
+    assert(!block.writeBuffer(0x50, nullptr, 1, 0));
+    assert(!block.readBuffer(0x50, bytes, 0, 0));
+    assert(!block.writeBuffer(0x50, bytes, 67, 0));
+    assert(!small.write(0x50, bytes, 4, 0) && !small.read(0x50, 4, 0));
+    assert(block.writeBuffer(0x50, bytes, sizeof(bytes), 0));
+    assert(!small.read(0x49, 3, 0) && !small.probe(0x50, 0));
+    event(block, TW_START);
+    assert(TWDR == 0xa0);
+    event(block, TW_MT_SLA_ACK);
+    for (uint8_t i = 0; i < sizeof(bytes); ++i) {
+        assert(TWDR == bytes[i] && block.busy());
+        event(block, TW_MT_DATA_ACK);
+    }
+    stopComplete(block);
+    assert(block.succeeded());
+
+    uint8_t received[66] = {};
+    received[64] = 0xa5;
+    received[65] = 0x5a;
+    assert(block.readBuffer(0x50, received, 64, 0));
+    event(block, TW_START);
+    assert(TWDR == 0xa1);
+    event(block, TW_MR_SLA_ACK);
+    for (uint8_t i = 0; i < 64; ++i) {
+        assert(bool(TWCR & _BV(TWEA)) == (i != 63));
+        event(block, i == 63 ? TW_MR_DATA_NACK : TW_MR_DATA_ACK, bytes[i]);
+    }
+    stopComplete(block);
+    assert(block.succeeded() && received[64] == 0xa5 && received[65] == 0x5a);
+    for (uint8_t i = 0; i < 64; ++i) assert(received[i] == bytes[i]);
+
+    // Unexpected ACK of the last requested byte cannot overrun the buffer.
+    assert(block.readBuffer(0x50, received, 1, 0));
+    event(block, TW_START);
+    event(block, TW_MR_SLA_ACK);
+    event(block, TW_MR_DATA_ACK, 0xff);
+    stopComplete(block);
+    assert(!block.succeeded());
+
+    // Absolute timeout even while bus events keep arriving, including wrap.
+    serviceVisits = 0;
+    testClock = UINT32_MAX - 2;
+    clockRuns = true;
+    assert(block.writeBuffer(0x50, bytes, sizeof(bytes), testClock));
+    assert(!ExternalEeprom::replayWaitBounded(block, testClock, ExternalEeprom::Service::Mesh));
+    assert(serviceVisits >= 2 && !block.busy() && TWCR == _BV(TWEN));
+    serviceVisits = 0;
+    assert(block.readBuffer(0x50, received, 64, testClock));
+    abortWait = true;
+    assert(!ExternalEeprom::replayWaitBounded(block, testClock, ExternalEeprom::Service::Mesh));
+    assert(serviceVisits == 1 && !block.busy() && TWCR == _BV(TWEN));
+    serviceVisits = 0;
+    assert(block.readBuffer(0x50, received, 64, testClock));
+    assert(!ExternalEeprom::replayWaitBounded(block, testClock, ExternalEeprom::Service::None));
+    assert(!serviceVisits && !block.busy() && TWCR == _BV(TWEN));
+    abortWait = clockRuns = false;
+    // A following short, owned asynchronous operation is still independent.
+    assert(small.read(0x49, 1, 0));
+    event(small, TW_START);
+    event(small, TW_MR_SLA_ACK);
+    event(small, TW_MR_DATA_NACK, 0x6a);
+    stopComplete(small);
+    assert(small.succeeded() && small.byteAt(0) == 0x6a);
+}
+
 int main() {
+    blockTransfers();
     // Exhaust every initial DDR/latch combination; never touch other pins.
     for (unsigned ddr = 0; ddr < 256; ++ddr) {
         for (unsigned port = 0; port < 256; ++port) {

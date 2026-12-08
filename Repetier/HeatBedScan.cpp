@@ -119,7 +119,7 @@ void HeatBedScan::startOrCancel() {
 
     if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive()) {
         Com::printFLN(Com::tPrintingIsInProcessError);
-        showError((void*)ui_text_heat_bed_scan, (void*)ui_text_operation_denied);
+        showError(ui_text_heat_bed_scan, ui_text_operation_denied);
         return;
     }
 
@@ -201,7 +201,7 @@ void HeatBedScan::abort() {
     phase_ = Phase::Aborting;
     const auto reason = Calibration::scanSession.takeAbort();
     DiagnosticHistory::recordScan(reason,DiagnosticHistory::ScanKind::HeatBed);
-    Calibration::showAbortScanReason((void*)ui_text_heat_bed_scan, reason);
+    Calibration::showAbortScanReason(ui_text_heat_bed_scan, reason);
 
     const bool retreated = Calibration::moveZ(int32_t(Printer::stepsPerMm(Z_AXIS) * 5));
     if (retreated && !ScanSession::retreatOnly(reason))
@@ -289,10 +289,10 @@ void HeatBedScan::initializeGrid() {
     ySteps_ = Calibration::probeSettings().y.startSteps;
     yStrideSteps_ = Calibration::probeSettings().y.strideSteps; // we start to move the heat bed from the back to the front
     yIndexDirection_ = 1;
-    xIndex_ = 2;
-    yIndex_ = 2;
+    xIndex_ = 1;
+    yIndex_ = 1;
 
-    // store also the version of this heat bed compensation mesh
+    // Index zero is the coordinate header; every other cell is measured.
     BedMesh::beginScanGrid();
 
     phase_ = Phase::StartColumn;
@@ -471,12 +471,12 @@ bool HeatBedScan::liftForRevisit() {
 
 void HeatBedScan::revisitMissing() {
     const auto& settings = Calibration::probeSettings();
-    for (uint8_t x = 2; x <= BedMesh::maxIndex(X_AXIS); ++x) {
-        for (uint8_t y = 2; y <= BedMesh::maxIndex(Y_AXIS); ++y) {
+    for (uint8_t x = 1; x <= BedMesh::maxIndex(X_AXIS); ++x) {
+        for (uint8_t y = 1; y <= BedMesh::maxIndex(Y_AXIS); ++y) {
             if (BedMesh::entry(x, y) != BedMesh::missingScanPoint)
                 continue;
-            const long nextX = settings.x.startSteps + long(x - 2) * settings.x.strideSteps;
-            const long nextY = settings.y.startSteps + long(y - 2) * settings.y.strideSteps;
+            const long nextX = settings.x.startSteps + long(x - 1) * settings.x.strideSteps;
+            const long nextY = settings.y.startSteps + long(y - 1) * settings.y.strideSteps;
             if (!liftForRevisit())
                 return;
             if (!Calibration::moveXYSteps(nextX - xSteps_, nextY - ySteps_,
@@ -583,7 +583,7 @@ void HeatBedScan::saveMesh() {
         return;
     }
 
-    showInformation(PSTR(UI_TEXT_HEAT_BED_SCAN_DONE), (void*)ui_text_saving_success, PSTR(UI_TEXT_OK)); // Tell user the scan was a success
+    showInformation(PSTR(UI_TEXT_HEAT_BED_SCAN_DONE), ui_text_saving_success, PSTR(UI_TEXT_OK)); // Tell user the scan was a success
 
     finish();
 }

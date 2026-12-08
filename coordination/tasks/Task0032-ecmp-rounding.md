@@ -97,8 +97,13 @@ offsets: `__floatsisf` at unsigned32+0x04, `__divsf3x` at division+0x28,
 `__mulsf3x` at multiplication+0x26, `__fp_splitA` at split+0x10,
 `__fp_zero` at split+0x44 and `__fp_szero` at split+0x46. A changed label
 position cannot silently retain a symbol-normalized proof identity.
-Blocks use explicit semantic start/end symbols, not potentially
-overlapping assembler `.size` metadata.
+The multi-entry blocks use explicit semantic start/end symbols, not potentially
+overlapping assembler `.size` metadata. The standalone `lround` block is
+bounded by its independently reviewed 102-byte length, with an additional
+exact ELF symbol-size assertion. This retains the original full instruction
+fingerprint when an unrelated helper (such as `round`) is linked after it.
+The regression `tests/task0032-ecmp-rounding-boundary.py` preserves the actual
+RF1000 #2450 boundary and mutation controls.
 
 The canonical report retains the separate existing integer/rational linked
 helper oracle as `ecmpFloatHelperCases`; it is not replaced or weakened.

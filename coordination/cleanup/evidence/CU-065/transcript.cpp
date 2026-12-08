@@ -129,7 +129,11 @@ void startZOScan(bool fromHost){assert(fromHost);++starts;}
 const char UI_TEXT_DO_MHIER_BED_SCAN[]="scan", ui_text_mesh_save_failed[]="save failed";
 const char ui_text_heat_bed_zoffset_search_status[]="status", ui_text_heat_bed_zoffset_fix_z1[]="z1", ui_text_heat_bed_zoffset_fix_z2[]="z2", ui_text_statusmsg[]="message";
 void showError(const char*,const char* t){assert(t==ui_text_mesh_save_failed);++errors;}
-void showMyPage(void*,void*,void*,void*){++pages;}
+void showMyPage(const char* a,const char* b,const char* c,const char* d){
+    assert(a==ui_text_heat_bed_zoffset_search_status && b==ui_text_heat_bed_zoffset_fix_z1);
+    assert(c==ui_text_heat_bed_zoffset_fix_z2 && d==ui_text_statusmsg);
+    ++pages;
+}
 struct { void scheduleMessageReturn(uint32_t){} } uid;
 struct ZOffsetScan {
     struct Settings{struct {uint8_t x,y;} point{5,5};float learningRate=.5f;};
@@ -176,11 +180,16 @@ int main(){
     assert(!workingMesh.selectSlot(2)&&EEPROM::faults==faults+1);expect({});selectOk=true;
     selector=ProfileResult::Ok;loaded=ProfileResult::Invalid;workingMesh.restoreAtStartup(false);expect({unavailable});
     loaded=ProfileResult::TransportFault;faults=EEPROM::faults;workingMesh.restoreAtStartup(false);assert(EEPROM::faults==faults+1);expect({});
+    Printer::blockAll=true; workingMesh.restoreAtStartup(false); assert(!workingMesh.ready); expect({}); Printer::blockAll=false;
+    Printer::printJob.locked=true; workingMesh.restoreAtStartup(false); assert(!workingMesh.ready); expect({}); Printer::printJob.locked=false;
+    loaded=ProfileResult::Ok; workingMesh.ready=true; auto beforeSelect=selects;
+    assert(workingMesh.selectSlot(char(workingMesh.slot_)) && selects==beforeSelect); expect({});
+    editAllowed=false; assert(!workingMesh.selectSlot(2) && selects==beforeSelect); expect({}); editAllowed=true;
     GCode c;c.M=3902;c.z=true;
     adjustBedMesh(&c);expect({"M3902: OK"});workingMesh.foldOk=false;
     adjustBedMesh(&c);expect({"M3902: ERROR"});c.Z=1;adjustBedMesh(&c);assert(invalidSyntax==1&&workingMesh.folds==2);expect({});
     const char* bad=choice("M3900/M3901: invalid settings","M3900/M3901: Invalid settings; use X/Y mesh indices and S (0..100%).");
-    const char* noSupport=choice("M3900/M3901: no safe support","M3900/M3901: No safe probe point for the selected mesh index.");
+    const char* noSupport=choice("M3900/M3901: no safe support","M3900/M3901: No admissible probe point in the measured area.");
     const char* badS=choice("M3900/M3901: S outside 0..100","M3900/M3901: S must be 0..100%; previous rate retained.");
     const char* missing=choice("Error: Run a bed scan first","Error: Select a valid measured bed mesh or run a bed mesh scan.");
     for(int m:{3900,3901}) {
@@ -209,13 +218,16 @@ int main(){
     Commands::drain=false;zOffsetScan.initialize();expect({});Commands::drain=true;
     mesh=false;zOffsetScan.initialize();assert(Calibration::scanSession.reason==ScanAbort::MissingMesh);expect({});mesh=true;
     Calibration::scanSession.reason=ScanAbort::None;Printer::printJob.locked=true;zOffsetScan.initialize();expect({});Printer::printJob.locked=false;
-    zOffsetScan.initialize();expect({choice("Scan: free hotend; release filament or wait","Scan: Keep the hotend free of load; relieve filament tension or wait for DMS to settle.")});assert(Extruder::off==1);
+    zOffsetScan.initialize();expect({choice("Scan: free hotend; release filament or wait","Scan: Keep the hotend unloaded. Relieve filament tension; allow DMS readings to settle.")});assert(Extruder::off==1);
     zOffsetScan.settings_.learningRate=.5f;Printer::homed=false;zOffsetScan.commitMeshCorrection();assert(Calibration::scanSession.reason==ScanAbort::EndstopProtection&&!BedMesh::applies);expect({});Printer::homed=true;
-    BedMesh::result.overflow=true;zOffsetScan.commitMeshCorrection();expect({choice("Bed mesh shift out of range","Z-offset scan: Bed reference is out of range."),"Z-offset scan aborted"});assert(Calibration::scanSession.reason==ScanAbort::MeshOverflow);
-    BedMesh::result={};BedMesh::result.tooHigh=true;zOffsetScan.commitMeshCorrection();expect({choice("Bed mesh too high for probe start","Z-offset scan: Bed reference exceeds probe start limit."),"Z-offset scan aborted"});assert(Calibration::scanSession.reason==ScanAbort::MeshHeight);
-    const char* warning=choice("Warning: clean nozzle and check Z screw","Warning: Bed reference above Z=0; clean the nozzle and check the Z screw.");
+    BedMesh::result.overflow=true;zOffsetScan.commitMeshCorrection();expect({choice("Bed mesh shift out of range","Z-offset scan: Invalid or out-of-range bed reference."),"Z-offset scan aborted"});assert(Calibration::scanSession.reason==ScanAbort::MeshOverflow);
+    BedMesh::result={};BedMesh::result.tooHigh=true;zOffsetScan.commitMeshCorrection();expect({choice("Bed mesh too high for probe start","Z-offset scan: Proposed bed reference exceeds probe start limit."),"Z-offset scan aborted"});assert(Calibration::scanSession.reason==ScanAbort::MeshHeight);
+    const char* warning=choice("Warning: clean nozzle and check Z screw","Warning: Proposed bed reference above Z=0; clean the nozzle and check the Z screw.");
     BedMesh::result={};BedMesh::result.aboveZero=true;BedMesh::result.writeFailed=true;zOffsetScan.commitMeshCorrection();expect({warning});assert(errors==1&&!pages&&!ZScrewAdjustment::calls);
     BedMesh::result={};BedMesh::emergencyDuringApply=true;zOffsetScan.commitMeshCorrection();expect({});assert(!pages&&!ZScrewAdjustment::calls);BedMesh::emergencyDuringApply=false;Printer::printJob.locked=false;
+    BedMesh::result={}; BedMesh::result.writeFailed=true; zOffsetScan.commitMeshCorrection(); expect({}); assert(errors==2&&!pages&&!ZScrewAdjustment::calls);
+    BedMesh::result.aboveZero=true; BedMesh::emergencyDuringApply=true; zOffsetScan.commitMeshCorrection(); expect({warning});
+    assert(errors==2&&!pages&&!ZScrewAdjustment::calls); BedMesh::emergencyDuringApply=false; Printer::printJob.locked=false; BedMesh::result={};
     BedMesh::result.deltaSteps=-25;zOffsetScan.commitMeshCorrection();expect({"Z correction [mm]: -0.2500","Z-offset scan complete"});
     BedMesh::result.deltaSteps=0;zOffsetScan.commitMeshCorrection();expect({"Z correction [mm]: 0.0000","Z-offset scan complete"});
     BedMesh::result.aboveZero=true;BedMesh::result.deltaSteps=25;zOffsetScan.commitMeshCorrection();expect({warning,"Z correction [mm]: 0.2500","Z-offset scan complete"});
