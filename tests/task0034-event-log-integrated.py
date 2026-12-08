@@ -17,7 +17,7 @@ loop=commands[commands.index("void Commands::commandLoop() {"):commands.index("}
 assert commands.count("DiagnosticHistory::service();")==loop.count("DiagnosticHistory::service();")==3
 assert loop.count("DiagnosticHistory::service();\n        return;")==2
 assert "if (!blocked && Printer::printJob.outputRequested()) {\n        Printer::printJob.servicePendingOutput(HAL::timeInMilliseconds());\n        DiagnosticHistory::service();\n        return;" in loop
-assert loop.rstrip().endswith("DiagnosticHistory::service();\n}")
+assert loop.rstrip().endswith("DiagnosticHistory::service();")
 assert "case DiagnosticHistory::ReadCommand: return DiagnosticHistory::request();" in (fw/"GCodeCommands.cpp").read_text()
 receiver=(fw/"GCodeInput.cpp").read_text()
 assert "command.M==DiagnosticHistory::ReadCommand" in receiver
