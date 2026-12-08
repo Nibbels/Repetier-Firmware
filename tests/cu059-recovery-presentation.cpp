@@ -138,6 +138,9 @@ struct UIDisplay {
     void pushMenu(void*);void menuEsc();void exitmenu();void okAction();void acknowledgeRecoveryDialog();
     void beginBootEye();void serviceBootEye();void finishBootEye();
     void finishAction(int);void executeMenuCommand(int);void executeCommandAction(int);
+#if PROPOSAL
+    void dismissRecoveryDialog();
+#endif
     bool recoveryDialog() const {return menuLevel&&menu[menuLevel]==&ui_menu_message&&messageLine2==EEPROM::recoveryDialogTag();}
 } uid;
 namespace Printer {bool canStartPanelJog(){return false;}}
@@ -309,6 +312,10 @@ int main(){
         assert(EEPROM::settingsReady()&&lastOk&&host.empty());
         assert(!std::strcmp(uid.statusMsg,"defaults"));++n;
     }
+    // A negative local confirmation never drains or touches settings.
+    reset(0,true);uid.menuLevel=1;uid.menu[1]=&factoryPage;uid.confirmation_=0;
+    uid.okAction();
+    assert(!restores&&!loads&&outputsAdmitted&&host.empty()&&!uid.recoveryDialog());++n;
     // Wait refusal vs load admission: no restore, no revoke, no success.
     for(bool panel:{false,true}){
         for(int condition=0;condition<9;++condition){
@@ -372,7 +379,9 @@ int main(){
         uid.confirmationRows_=0;uid.okAction();
         assert(!EEPROM::settingsReady()&&!outputsAdmitted);
         assert(durableAlerts&blockBit(BedSafety));assert(heatedBedController.cutoff==0);
-        assert(uid.recoveryDialog());++n;
+        assert(uid.recoveryDialog()==(thermal||!PROPOSAL));
+        if(!thermal&&PROPOSAL)assert(!std::strcmp(uid.statusMsg,"EEPROM fault"));
+        ++n;
     }
     // Existing error latch remains authoritative over normal status writes.
     reset(blockBit(BedSafety));EEPROM::init();

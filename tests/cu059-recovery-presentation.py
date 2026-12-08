@@ -60,8 +60,7 @@ def proposal(parts):
     new = """void EEPROM::showRecovery(bool explicitCheck) {
     if (Printer::printJob.emergencyLocked()) return;
     if (settingsFaultLatched) {
-        // At boot a previously opened ordinary dialog is no longer actionable.
-        uid.exitmenu();
+        // Refresh the already latched settings fault after the boot screen.
         UI_STATUS_UPD("EEPROM fault");
         return;
     }
@@ -87,6 +86,14 @@ static void reportRecovery() {
 }
 """
     runtime = change(runtime, old, new)
+    runtime = change(runtime, '    UI_STATUS("EEPROM fault"); // deferred render, never re-enter EEPROM here',
+                     '    uid.dismissRecoveryDialog();\n    UI_STATUS("EEPROM fault"); // deferred render, never re-enter EEPROM here')
+    panel += """void UIDisplay::dismissRecoveryDialog() {
+    if (menuLevel && menu[menuLevel] == &ui_menu_message &&
+        messageLine2 == EEPROM::recoveryDialogTag())
+        exitmenu();
+}
+"""
     runtime = change(runtime, "bool loadFull(bool reset,bool startup) {",
                      "static void reportRecovery();\nbool loadFull(bool reset,bool startup) {")
     runtime = change(runtime, "    EEPROM::reportRecovery();", "    reportRecovery();")
@@ -118,7 +125,7 @@ def main():
             r, h, b, p = candidate
             jobs.append(("duplicate-boot-diagnostic", (r,h,change(b,"EEPROM::showRecovery();","reportRecovery();"),p),True,True))
             jobs.append(("lost-factory-redisplay", (r,h,b,change(p,"            EEPROM::showRecovery();","            /* deliberately omitted */")),True,True))
-            jobs.append(("stale-recovery-dialog", (change(r,"        uid.exitmenu();","        /* deliberately omitted */"),h,b,p),True,True))
+            jobs.append(("stale-recovery-dialog", (change(r,"    uid.dismissRecoveryDialog();","    /* deliberately omitted */"),h,b,p),True,True))
     with TemporaryDirectory(prefix="cu059-") as tmp:
         tmp = Path(tmp)
         for label, parts, is_candidate, should_fail in jobs:
