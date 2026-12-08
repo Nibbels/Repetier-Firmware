@@ -41,12 +41,28 @@ def main():
             if source.name not in ("z-motion.cpp", "z-motion.py"):
                 (ts / source.name).symlink_to(source, target_is_directory=source.is_dir())
         case = (tests / "z-motion.cpp").read_text(encoding="utf-8")
+        # Use the actual profile sink/interpolation in the added moving-mesh case.
+        clear = mesh.index("void WorkingBedMesh::clearWorking() {")
+        clear_end = mesh.index('\n#include "BedMeshGrid.h"', clear)
+        (ts / "mesh-clear.inc").write_text(mesh[clear:clear_end], encoding="utf-8")
+        case = replace_once(case, "struct { int32_t nominalStepsLocked(int) const { return 0; } } xyMotion;",
+            "struct { int32_t x=0,y=0; int32_t nominalStepsLocked(int axis) const { return axis==X_AXIS?x:y; } } xyMotion;")
+        case = replace_once(case, "bool bedMeshAvailable() { return Printer::meshAvailable; }",
+            "#include \"task0043-mesh-lineage.inc\"\nstatic bool useLineageMesh=false;\nbool bedMeshAvailable() { return useLineageMesh?lineageMesh.available():Printer::meshAvailable; }")
+        case = replace_once(case, "bool bedCalibrationReady() { return profileReady; }",
+            "bool bedCalibrationReady() { return profileReady&&(!useLineageMesh||lineageMesh.profileReady()); }")
+        case = replace_once(case, "int32_t bedMeshHighestZSteps() { return 100; }",
+            "long bedMeshHighestZSteps() { return useLineageMesh?lineageMesh.highestZSteps():100; }")
+        case = replace_once(case, "int16_t bedMeshLowestZSteps() { return 0; }",
+            "int16_t bedMeshLowestZSteps() { return useLineageMesh?lineageMesh.lowestZSteps():0; }")
+        case = replace_once(case, "static int32_t getZMeshShape(int32_t, int32_t) {",
+            "static int32_t getZMeshShape(int32_t x, int32_t y) {\n    if(useLineageMesh)return lineageMesh.shapeCorrectionAt(x,y);")
         case = replace_once(case, '#include "z-motion-firmware.inc"',
             'void task0043CmpPublication(int32_t offset);\n#include "z-motion-firmware.inc"')
         case = replace_once(case, "int main() {",
-            '#include "task0043-z-settle.inc"\n\nint main() {')
+            '#include "task0043-z-settle.inc"\n#include "task0043-mesh-case.inc"\n\nint main() {')
         case = replace_once(case, "    correctionWaits();\n    scanTravel();\n}",
-            "    correctionWaits();\n    scanTravel();\n    task0043Settlement();\n}")
+            "    correctionWaits();\n    scanTravel();\n    task0043Settlement();\n    task0043MeshLineage();\n}")
         (ts / "z-motion.cpp").write_text(case, encoding="utf-8")
         (ts / "z-motion.py").write_text(
             (tests / "z-motion.py").read_text(encoding="utf-8"), encoding="utf-8")

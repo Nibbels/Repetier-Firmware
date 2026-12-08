@@ -305,6 +305,45 @@ void referenceLifetime() {
     }
     std::puts("Task0043 reference lifetime: 6 job-owner transitions, stale-ready negative controls, explicit revoke PASS");
 }
+
+#include "task0043-completion-lifetime.inc"
+void completionReferenceLifetime() {
+    unsigned retained=0,revoked=0;
+    for(unsigned scenario=0;scenario<7;++scenario) {
+        PrintJob job;job.admitPrintMotion();
+        PrimeReference ref;
+        begin(ref);
+        plateau(ref,500,600);
+        plateau(ref,1000,1000);
+        plateau(ref,500,610,State::Ready);
+        StrainGauge::Sample before{},after{};
+        assert(gauge.latest(now,before)==Availability::Ready);
+        task0043CompletionTransition(job,scenario);
+        assert(gauge.latest(now,after)==Availability::Ready);
+        assert(after.sequence==before.sequence&&after.startedAtMs==before.startedAtMs
+            &&after.readAtMs==before.readAtMs&&after.rawDigits==before.rawDigits);
+        int16_t estimate=-17;
+        // Numerical readiness alone cannot witness the job transition.
+        assert(ref.poll(gauge,now,context,false,false)==State::Ready);
+        assert(ref.estimate(750,estimate)&&estimate==800);
+        // Supplied owner notification, not a shipping hook. Preserve
+        // the sealed curve for the admitted tail or failed completion
+        // only; motion/aperture admission remains a separate requirement.
+        const bool keep=scenario<2;
+        if(!keep)ref.invalidate();
+        estimate=-17;
+        assert(ref.estimate(750,estimate)==keep);
+        assert(estimate==(keep?800:-17));
+        assert(ref.knotCount()==(keep?2:0));
+        pump(ref,600,500);
+        estimate=-17;
+        assert(ref.estimate(750,estimate)==keep);
+        assert(estimate==(keep?800:-17));
+        retained+=keep;revoked+=!keep;
+    }
+    assert(retained==2&&revoked==5);
+    std::puts("Task0043 CU051 completion reference: 7 owner transitions, retained tail=2 revoked=5 PASS");
+}
 } // namespace
 
 int main() {
@@ -321,4 +360,5 @@ int main() {
     std::printf("Task0043 FWS1 actual StrainGauge and PressureMeasurement PASS; host sizes cursor=%zu reference=%zu\n",
                 sizeof(FreshCursor), sizeof(PrimeReference));
     referenceLifetime();
+    completionReferenceLifetime();
 }
