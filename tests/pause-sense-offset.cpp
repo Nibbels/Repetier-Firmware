@@ -3612,8 +3612,17 @@ void advanceCancel() {
     move.delta[E_AXIS] = 1;
     move.stepProfile.advanceL = 16384;
 
-    executeExtrusionStep(&move, false); // A paused jog can still have an XYZ tail.
-    StepExecutor::updateAdvanceSteps(move, 16);
+    // A paused jog can still have an XYZ tail. This extracted E slot
+    // deliberately ends with IRQs closed; the blocked lead path returns
+    // without reopening them. Model Timer1 entry/RETI before foreground.
+    assert(interruptsEnabled);
+    {
+        InterruptProtectedBlock simulatedISR;
+        executeExtrusionStep(&move, false);
+        StepExecutor::updateAdvanceSteps(move, 16);
+        assert(!interruptsEnabled);
+    }
+    assert(interruptsEnabled);
     GCode testStep;
     testStep.S = 5;
     injectAdvanceTestSteps(&testStep);
