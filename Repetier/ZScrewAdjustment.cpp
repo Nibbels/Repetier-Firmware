@@ -104,8 +104,9 @@ void capture(long topSteps, long reliefSteps, uint16_t probeTravelSteps) {
 }
 
 void report() {
-    published = true;
-    const Advice result = current();
+    published = !Calibration::zOffsetScanRunning() && !Printer::printJob.emergencyLocked()
+        && matchingProfileAndTool();
+    const Advice result = published ? estimate : Advice{};
 
     Com::printFLN(PSTR(" "));
     Com::printFLN(PSTR("Z screw:"));

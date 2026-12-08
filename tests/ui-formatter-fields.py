@@ -292,7 +292,7 @@ int main() {
     ZScrewAdjustment::result.status = ZScrewAdjustment::Status::Unmeasured;
     for (const char* field : {"%zs", "%zS", "%zD"}) check(field, "?");
     check("%zF", "No scan estimate");
-    ZScrewAdjustment::result = {40, 100, ZScrewAdjustment::Status::NoWindow};
+    ZScrewAdjustment::result = {40, 39, ZScrewAdjustment::Status::NoWindow};
     for (const char* field : {"%zs", "%zS", "%zD"}) check(field, "?");
     check("%zF", "Last: no window");
     ZScrewAdjustment::result.status = ZScrewAdjustment::Status::Estimate;
@@ -305,12 +305,12 @@ int main() {
             return std::string(negative ? "-" : "") + std::to_string(milli / 1000)
                 + "." + std::string(3 - fraction.size(), '0') + fraction;
         };
-        check("%zF", "Last: model min");
+        check("%zF", "Last: est. only");
         check("%zs", fixed(um));
         check("%zS", fixed(2 * um));
-        check("%zD", um > 0 ? "Out/CCW" : um < 0 ? "In/CW" : "None");
+        check("%zD", um > 0 ? "Out" : um < 0 ? "In" : "None");
         check(UI_TEXT_HEAT_BED_ZOFFSET_FIX_Z1, "Screw:" + fixed(um) + "mm");
-        const auto turnRow = fixed(2 * um) + "rev " + (um > 0 ? "Out/CCW" : um < 0 ? "In/CW" : "None");
+        const auto turnRow = fixed(2 * um) + "rev " + (um > 0 ? "Out" : um < 0 ? "In" : "None");
         check(UI_TEXT_HEAT_BED_ZOFFSET_FIX_Z2, turnRow);
     }
     check("%z0", "  42");

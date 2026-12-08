@@ -510,9 +510,9 @@ void UIDisplay::renderPositionField(char c1, char c2) {
                 addFloat(result.turns(), 1, 3);
             } else {
                 if (result.micrometres > 0)
-                    addStringP(PSTR("Out/CCW"));
+                    addStringP(PSTR("Out"));
                 else if (result.micrometres < 0)
-                    addStringP(PSTR("In/CW"));
+                    addStringP(PSTR("In"));
                 else
                     addStringP(PSTR("None"));
             }

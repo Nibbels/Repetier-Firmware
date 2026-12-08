@@ -858,15 +858,16 @@ int main(int argc, char** argv) {
     const bool off = !std::strcmp(argv[1], "slot-off");
     const bool unchanged = !std::strcmp(argv[1], "unchanged");
     const bool zeroLearning = !std::strcmp(argv[1], "zero-learning");
+    const bool halfLearning = !std::strcmp(argv[1], "half-learning");
     const bool cancelFinish = !std::strcmp(argv[1], "cancel-final");
     const bool stopFinish = !std::strcmp(argv[1], "stop-final");
     const bool motorOff = !std::strcmp(argv[1], "motor-off-final");
     failSave = !std::strcmp(argv[1], "save-failed");
     if (off) workingMesh.selectSlot(0);
     if (unchanged) seedDepth = -123;
-    if (zeroLearning) {
+    if (zeroLearning || halfLearning) {
         auto settings = zOffsetScan.settings();
-        settings.learningRate = 0;
+        settings.learningRate = halfLearning ? 0.5f : 0.0f;
         zOffsetScan.configure(settings);
     }
     meshAvailable = !missing;
@@ -925,6 +926,14 @@ int main(int argc, char** argv) {
     if (unchanged || zeroLearning) {
         assert(!saveAttempts && reported == 1 && cmpEnables == 1 && homedXY == 1);
         assert(workingMesh.entry(4, 4) == seedDepth && storedMesh.entry(4, 4) == seedDepth);
+        return 0;
+    }
+    if (halfLearning) {
+        // From -100 to -123 at 50%, the stored reference rounds to -112.
+        // The advisory's fresh observation remains -123, checked by report().
+        assert(saveAttempts == 1 && reported == 1 && cmpEnables == 1);
+        assert(workingMesh.entry(4, 4) == -112 && storedMesh.entry(4, 4) == -112);
+        assert(ZScrewAdjustment::measuredTop == -123);
         return 0;
     }
     if (clearanceOverload) {
