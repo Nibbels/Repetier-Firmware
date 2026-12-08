@@ -1,0 +1,28 @@
+# CU-027 + integrated CU-065: detached combination preflight
+
+Exact independent PR #243 head 2154405b1eaeb6f5a61969290add7a30fd62994e, tested merge 6b0df2533e51040a0522879955466c220a330df2. Do not move this head before inspecting its complete canonical/native result. #2653 Verify event candidate, A73 linked diagnostic, independent IRQ/CPU inventory, queue/direct-energy replay all SUCCESS; linked motion/transport still running at inspection. #1089 four Native and CMake builds SUCCESS, pair still running; #1609 SUCCESS. Prior red Q30 helper issues in A73 and dependent Advance are repaired at linked-gate level; final ECMP/pair/resource/service acceptance still open.
+
+CU-065 #232 is integrated by 0032, exact Main commit 9054ad9b8410ab3686f28a266ba2d02e60108ffd, #2654/#1090 running and #1610 SUCCESS. Its independent #2647/#1083/#1603 were fully green; not a substitute for Main exact push qualification. Base f84540c2e68ba7af040afe6c7f62c5b95bc56812, later Main ea0ebd479339bd18118b306ebba2d83464c62589 differs only in CLEANUP_TASKS.md. This preparation commit 32e8f3473e0ea8cf45265d8f9e529553330a629c is detached with parents 2154405b and f84540c2. No branch push, no redundant CI or Main integration.
+
+## Exact union
+
+Recursively compared base 9fdcabcb, Main and independent CU-027 tree. Of 20 CU-027 paths, only Repetier/ZOffsetScan.cpp and tests/z-offset-scan.cpp have independent Main edits. For both, reconstructed complete CU-027 source from the original base and the exact unified diff (2 and 4 hunks respectively), then applied uniquely on the live Main text and reversed to its exact full bytes before the separately reviewed S50 assertion adapter. All other paths copied by actual blob and mode; no overwriting other worker's state. Open PR #244/#239/#242/#189 file lists had zero overlap with the 20 CU-027 paths at inspection. The documentation change is confined to the CU-027 screw paragraph in the integrated CU-065 guide, replacing the obsolete calculate/stored-reference description; no other documentation or production contract changed.
+
+Combined independent transcript expectedSteps expression: unchanged/zeroLearning 0L; halfLearning -12L; otherwise physical or normal measured reference minus seedDepth. The S50 scenario remains independent: old stored -100, fresh fitted top -123, learned stored -112, correction -12 steps, not -23. Keep CU-027 fresh/relief/learned assertions and CU-065 correction precision, ordering, human message, error and cancellation assertions. This is the adapter already coordinated in #232 comment 7533263628; no test relaxation.
+
+## Actual-source local seam replay
+
+Original canonical Q30 archive 16226701191 SHA256 98bc979f31f6586cf2f2c045e58869257d1c628d6694a6cb5a05ef45579dfa2e. Reconstructed five full source files from archived RF1000 sketch copies (remove generated #line prefix; apply exactly the 8 CU-065 ZOS and 3 BedMeshStorage literal replacements). Every resulting Git blob independently verified against the detached combination:
+- ZOffsetScan.cpp bc0b15fe8a578826e6701d0c1f9b4f9af5c539cd
+- BedMeshStorage.h 8a6bcdfe3e8829dba25cc8198aa378ed62cb8868
+- BedMeshProfile.h 2eadd0f623f2ae85ebb9869161742523024d6252
+- BedMeshGrid.h 83467a4272bb54eab1babca377a592a52d1db15e
+- BedMesh.h 3578bcfab3350afc4654ade14a820a652ac2eb13
+
+Extracted actual measureSurface, commitMeshCorrection, applyZOffset, referenceFits, profile offset/learn arithmetic and result type. Copied actual Com transcript capture and combined transcript assertion fragments from tests/z-offset-scan.cpp blob 552f22c31dd29d4d8f1acfe13dc9c948d88cf9a0; the entire fixture was not compiled here. The test-specific services model scan/fit input, EEPROM save seam, advice observer, UI, and initial hint emission; no real physical motion or persistence timing. Compiled self-contained witness C++11 -O1 -Wall -Wextra -Werror -fsanitize=undefined,float-cast-overflow -fno-sanitize-recover=all.
+
+24 successful/aborted cases PASS: relative local depths 0/37/75 at relief 75; S0/S50/S100, unchanged and physical-budget cases; each of lost homing, failed save and terminal lock during save. Verified actual fresh capture independently of stored reference, no report on failure, successful ordering of correction and completion, and combined transcript numerical/precision assertion. Negative mutation removing the halfLearning -12L branch (mark parameter unused for Werror only) compiled, then aborted at the expected correction precision/value assertion. This is a targeted combined seam witness, not the full actual-source ZOS replay or new AVR qualification.
+
+Full generated local source retained as [combined-s50-replay.cpp.gz](combined-s50-replay.cpp.gz), compressed Git blob 352873e61b214454d5b95de6b48abba13cd18705, gzip SHA256 0245f1c23b13f524747e987d14f95ab0b8a12ab500a0484fa5a6831054b90f78, decompressed SHA256 f7c497d089166fc6c624d3539cf88eda42b3975656999abfe4e5e64facf1dfe8. For reproduction decompress and compile with the above host flags; compare exact output "Combined ZOS actual-source seam: 24 successful/aborted S0/S50/S100, unchanged and physical cases PASS". The old-transcript mutation must fail the output.precision/output.millimeters assertion. This evidence is not a new shipping implementation or a replacement for the existing maintained full replay.
+
+Next: inspect full independent #2653/#1089, retrieve exact artifacts and linked comparison; verify CU-065 Main push gates, latest Main build/test inputs, then move the assigned branch only to the reconciled combined candidate and run exact combined CI. No audit relaxation, altered protections, hardware test or flash. 0032 alone integrates.
