@@ -296,7 +296,10 @@ void UIDisplay::executeCommandAction(int action) {
     }
 
     case UI_ACTION_RF_OUTPUT_OBJECT: {
-        outputObject(); // Als UI_ACTION_RF_OUTPUT_OBJECT
+        if (Printer::printJob.requestPresentation())
+            exitmenu();
+        else
+            showError(ui_text_output_object, ui_text_operation_denied);
         break;
     }
     }

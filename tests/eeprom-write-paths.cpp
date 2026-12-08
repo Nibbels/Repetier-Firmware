@@ -8,6 +8,7 @@
 #include <cstring>
 #include <cmath>
 #include "MotionNumericDomain.h"
+#include "PrintJob.h"
 #define DEFAULT_MANUAL_MM_E 0.25f
 #define SCRIPT_RETRACT_MM 1.0f
 #define ACCELERATION_MIN_XY 100
@@ -25,7 +26,7 @@ enum { UI_ACTION_MICROSTEPS_XY, UI_ACTION_MICROSTEPS_E,
 #define MAX_FEEDRATE_Y 150
 #define MAX_FEEDRATE_Z 15
 static bool masked = false, driveDisabled = false, panelExcluded = false;
-static bool queued = false, direct = false, scanning = false, script = false, drainOk = true;
+static bool queued = false, direct = false, scanning = false, drainOk = true, completionDuringDrain = false;
 static unsigned drains = 0, reports = 0;
 static void reportJerk() { assert(!masked && driveDisabled && panelExcluded); ++reports; }
 static std::array<uint8_t, 4096> image{};
@@ -60,7 +61,7 @@ struct Extruder { uint8_t id; float stepsPerMM; float maxAcceleration; static Ex
 std::array<Extruder, NUM_EXTRUDER> extruder{};
 Extruder* Extruder::current=&extruder.at(0);
 namespace Printer {
-    struct Job { bool busy=false; bool isIdle(){return !busy;} } printJob;
+    PrintJob printJob;
     bool blockAll = false;
     struct Pause {
         bool allowed=true;
@@ -85,11 +86,14 @@ namespace Printer {
 }
 struct PrintLine { static bool hasLines(){return queued;} static bool directMoveActive(){return direct;} };
 static bool isAnyScanRunning(){return scanning;}
-namespace GCodeInput { bool flashScriptActive(){return script;} }
 namespace Commands {
 enum class MotionWait { AllOutputs };
 enum class PauseWait { Cancel };
-bool waitForMotion(MotionWait,PauseWait){assert(!masked && panelExcluded); ++drains; return drainOk;}
+bool waitForMotion(MotionWait,PauseWait){
+    assert(!masked && panelExcluded); ++drains;
+    if(completionDuringDrain) assert(Printer::printJob.beginCompletion());
+    return drainOk;
+}
 }
 #include "UiSettingIncrement.h"
 #include "EepromZonePatch.h"
@@ -161,8 +165,8 @@ static void setup() {
     Printer::accel[0]=Printer::accel[1]=1500;Printer::accel[2]=100;
     Printer::pause.parked[0]=0;Printer::pause.parked[1]=100.25f;Printer::pause.parked[2]=1.125f;
     Printer::layers.start=100;Printer::layers.resets=0;
-    Printer::printJob.busy=false; Printer::pause.allowed=true;
-    Printer::blockAll=false; driveDisabled=panelExcluded=queued=direct=scanning=script=false;
+    Printer::printJob=PrintJob(); Printer::pause.allowed=true;
+    Printer::blockAll=false; driveDisabled=panelExcluded=queued=direct=scanning=completionDuringDrain=false;
     drainOk=true; drains=reports=0;
 }
 int main() {
@@ -206,16 +210,37 @@ int main() {
     // Even an absent E1 tool has a physical DRV channel and persistent mode.
     assert(saves==3 && meshInvalidations==2 && savedMask==(blockBit(Extruder0Motion)|blockBit(Extruder1Motion)));
     unsigned before=saves; writes=0;
-    Printer::printJob.busy=true; edit(UI_ACTION_MICROSTEPS_E,-1);
+    Printer::printJob.admitPrintMotion(); edit(UI_ACTION_MICROSTEPS_E,-1);
     assert(writes==0 && saves==before);
-    Printer::printJob.busy=false; Printer::pause.allowed=false; edit(UI_ACTION_MICROSTEPS_E,-1);
+    Printer::printJob.finishPrintMotion(); Printer::pause.allowed=false; edit(UI_ACTION_MICROSTEPS_E,-1);
     assert(writes==0 && saves==before);
     // Exercise every denied owner, and an unsuccessful drain. Neither
     // driver programming nor a blocking report may run in those cases.
-    for (bool* denied : {&queued,&direct,&scanning,&script,&Printer::blockAll}) {
+    for (bool* denied : {&queued,&direct,&scanning,&Printer::blockAll}) {
         setup(); *denied=true; edit(UI_ACTION_MICROSTEPS_XY,1);
         assert(!masked && !panelExcluded && !driveDisabled && !drains && !reports && !writes && !saves);
     }
+    // The retired script flag is now represented by actual PrintJob owners.
+    // Admission must refuse configuration before any physical or durable change.
+    for (unsigned state=0; state<5; ++state) {
+        setup();
+        if(state==1) Printer::printJob.admitPrintMotion();
+        if(state==4) {
+            assert(Printer::printJob.beginThermalEmergency());
+        } else {
+            assert(Printer::printJob.beginCompletion());
+            if(state>=2) assert(Printer::printJob.beginPresentation());
+            if(state==3) assert(Printer::printJob.beginStop());
+        }
+        edit(UI_ACTION_MICROSTEPS_XY,1);
+        assert(!masked && !panelExcluded && !driveDisabled && !drains && !reports && !writes && !saves);
+        assert(Drv8711::modes[X_AXIS]==5 && Drv8711::modes[Y_AXIS]==5);
+    }
+    // A changed owner during a cooperative wait must also refuse the edit.
+    setup(); completionDuringDrain=true; edit(UI_ACTION_MICROSTEPS_XY,1);
+    assert(Printer::printJob.finishing() && drains==1);
+    assert(!masked && !panelExcluded && !driveDisabled && !reports && !writes && !saves);
+    assert(Drv8711::modes[X_AXIS]==5 && Drv8711::modes[Y_AXIS]==5);
     // Failure in the second member must not change the first driver,
     // settings, parking, reporting or persistence.
     setup();Printer::steps[1]=400000;

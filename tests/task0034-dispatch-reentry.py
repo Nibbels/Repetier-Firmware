@@ -19,8 +19,7 @@ harness = r"""
 using millis_t = uint32_t;
 std::vector<int> events;
 bool scanRunning = true, bed = true, stop = false, paused = false;
-bool ready = false, nested = false, cancelDuring = false, busy = false, scriptActive = false, pauseOwner = false;
-namespace GCodeInput { bool flashScriptActive(){return scriptActive;} }
+bool ready = false, nested = false, cancelDuring = false, busy = false, completion = false, pauseOwner = false;
 void handleScanWorkTasks(bool);
 void loopFeatures();
 namespace HAL { millis_t timeInMilliseconds() { return 123; } }
@@ -44,7 +43,7 @@ namespace Printer {
 bool blockAll = false;
 struct Job {
     bool commandsBlocked() { return stop; }
-    bool isIdle() { return !stop && !busy; }
+    bool isIdle() { return !stop && !busy && !completion; }
     void service(millis_t t) {
         assert(t == 123);
         events.push_back(5);
@@ -81,7 +80,7 @@ int main() {
     paused = false;
     busy = true; handleScanWorkTasks(true); assert(events.empty()); busy = false;
     pauseOwner = true; handleScanWorkTasks(true); assert(events.empty()); pauseOwner = false;
-    scriptActive = true; handleScanWorkTasks(true); assert(events.empty()); scriptActive = false;
+    completion = true; handleScanWorkTasks(true); assert(events.empty()); completion = false;
     stop = true;
     handleScanWorkTasks(true); assert((events == std::vector<int>{4}));
     events.clear(); stop = false; scanRunning = false;

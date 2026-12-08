@@ -205,8 +205,10 @@ int main(){
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--fw', type=Path, default=Path(__file__).resolve().parents[1] / 'Repetier')
-    p.add_argument('--completion-owner', action='store_true',
-                   help='preflight combined CU-051 contract: expect script retirement and outer menu guard')
+    # Current production contract includes CU-051. The old explicit preflight
+    # option remains accepted for reproducing the same combined expectation.
+    p.add_argument('--completion-owner', action='store_true', default=True,
+                   help='expect the integrated script retirement and outer menu guard (default)')
     args = p.parse_args()
     with TemporaryDirectory(prefix='cu022-') as directory:
         cpp = Path(directory) / 'contract.cpp'

@@ -171,8 +171,6 @@ int main(int argc, char** argv) {
         primeMotionCase(true,!std::strcmp(argv[1],"prime-motion-pause-full") ? 1 : 2);
         return 0;
     }''')
-    # The full Z owner below already includes configureTravel.
-    py = replace(py, "        section((firmware / \"ZMotion.cpp\").read_text(encoding=\"utf-8\"), \"void ZMotion::configureTravel(\", \"\\n\\nbool ZMotion::correctionLimited(\"),\n", '')
     # The common replay extracts just individual executor functions for its
     # lifecycle unit tests. Use the complete live executor in this binary.
     # Keep the independent lifecycle fixture's E-slot entry; the two
@@ -186,6 +184,10 @@ int main(int argc, char** argv) {
         '        section(executor, "inline void StepExecutor::updateAdvanceSteps(", "\\nvoid StepExecutor::stepSlowedZCompensation("),', '')
     py = replace(py,
         '        section(executor, "template <int8_t limitDirection>", "\\n/**\\n  Processes the one-and-only direct move"),', '')
+    # The complete ZMotion.cpp below already provides configureTravel.
+    # Retain the common fixture's real travel setup, but only one definition.
+    py = replace(py,
+        '        section(z_motion, "void ZMotion::configureTravel(", "\\nbool ZMotion::correctionLimited("),', '')
     # Avoid a duplicate free-standing E-slot helper referring to stale fake
     # ownership variables in the old cases. They are never called here;
     # the fixture still compiles their original extracted body.
