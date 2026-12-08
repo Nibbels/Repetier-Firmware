@@ -30,7 +30,7 @@ def main():
     idle = (FW / "IdleStatus.cpp").read_text()
     idle = idle[idle.index("void IdleStatus::schedule("):]
     rf = (FW / "RF.cpp").read_text()
-    standby = rf[rf.index("void handleStartStandby("):rf.index("\nvoid outputObject(", rf.index("void handleStartStandby("))]
+    standby = rf[rf.index("void handleStartStandby("):rf.index("\nstatic __attribute__((noinline)) void servicePrintFeatures(", rf.index("void handleStartStandby("))]
     fixture = r'''
 #include <cassert>
 #include <cstdint>
