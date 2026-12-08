@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <vector>
 #include "strain-gauge-device.h"
+#include "PrintJob.h"
 #include "../research/task0043/PrimeReference.h"
 
 using SenseOffsetResearch::FreshCursor;
@@ -239,6 +240,71 @@ void wrapWitness() {
     }
     std::puts("actual gauge uint32 time and uint16 sequence wrap PASS");
 }
+
+// A sealed numerical reference does not own job or command admission.
+// Exercise actual PrintJob transitions with no intervening ADC service.
+// The raw collector results are negative controls, not proposed behavior.
+void referenceLifetime() {
+    for (unsigned scenario = 0; scenario < 6; ++scenario) {
+        PrintJob job;
+        job.admitPrintMotion();
+        assert(job.isPrinting() && !job.commandsBlocked());
+        PrimeReference ref;
+        begin(ref);
+        plateau(ref, 500, 600);
+        plateau(ref, 1000, 1000);
+        plateau(ref, 500, 610, State::Ready);
+        StrainGauge::Sample before{}, after{};
+        assert(gauge.latest(now, before) == Availability::Ready);
+        int16_t estimate = -17;
+        assert(ref.estimate(750, estimate) && estimate == 800);
+        // No service or epoch update between the lifecycle events and
+        // the attempted consumer read. PrintJob owns the real phase/latch.
+        switch (scenario) {
+        case 0:
+            assert(job.beginStop() && job.stopBraking());
+            assert(job.finishStop(now));
+            break;
+        case 1:
+            assert(job.beginMotionEmergency() && job.motionEmergencyPending());
+            break;
+        case 2:
+            assert(job.beginMotionEmergency() && job.finishMotionEmergency());
+            assert(!job.motionEmergencyPending() && job.emergencyLocked());
+            break;
+        case 3:
+            assert(job.beginTransportEmergency() && job.transportEmergency());
+            break;
+        case 4:
+            assert(job.beginThermalEmergency() && job.thermalEmergency());
+            break;
+        case 5:
+            job.finishPrintMotion();
+            assert(job.isIdle());
+            job.admitPrintMotion();
+            break;
+        default: assert(false);
+        }
+        assert(job.isPrinting() == (scenario == 5));
+        assert(job.commandsBlocked() == (scenario != 5));
+        assert(gauge.latest(now, after) == Availability::Ready);
+        assert(after.sequence == before.sequence && after.readAtMs == before.readAtMs);
+        // The Ready state has no job identity. A false plateau-admission
+        // flag is intentionally not an invalidation of an already sealed
+        // curve. Neither calling poll nor checking only isPrinting can
+        // stand in for the lifecycle owner.
+        assert(ref.poll(gauge, now, context, false, false) == State::Ready);
+        assert(ref.estimate(750, estimate) && estimate == 800);
+        ref.invalidate(); // explicit owner notification, simulated here
+        estimate = -17;
+        assert(ref.state() == State::Rejected && ref.knotCount() == 0);
+        assert(!ref.estimate(750, estimate) && estimate == -17);
+        pump(ref, 600, 500);
+        assert(ref.state() == State::Rejected);
+        assert(!ref.estimate(750, estimate) && estimate == -17);
+    }
+    std::puts("Task0043 reference lifetime: 6 job-owner transitions, stale-ready negative controls, explicit revoke PASS");
+}
 } // namespace
 
 int main() {
@@ -254,4 +320,5 @@ int main() {
     wrapWitness();
     std::printf("Task0043 FWS1 actual StrainGauge and PressureMeasurement PASS; host sizes cursor=%zu reference=%zu\n",
                 sizeof(FreshCursor), sizeof(PrimeReference));
+    referenceLifetime();
 }
