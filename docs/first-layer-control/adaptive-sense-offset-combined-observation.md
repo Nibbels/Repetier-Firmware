@@ -349,3 +349,22 @@ Three new independent owner-entry cases pass: pending +5/+7/-5 with old lead six
 ### Dynamic model disposition
 
 The saved model has identical closed-loop rows and common-input counts for additive and clipped-additive variants across its tested support/plant values. This does not invalidate the explicit clipping-order counterexample outside these conditions. Prefer one simple additive time-window comparison next, not both clipping implementations. Across all 162 synthetic cases per 500ms policy: P-only/additive/150% mean over-P distance 4.084/3.324/3.006%, mean lift 1.724/8.011/8.059um, ideal unclosed 5.556% in each (hidden slip remains); summed additional lift during the 18 clog cases 224/332/354um, respectively. Tighter residual policy raises even when internal restriction is the hidden cause. Do not select the +500 or 150% examples as defaults or equate reduced over-P exposure with correct gap. Use exact old source and shared streams next; retain all unique controls.
+
+
+## Actual legacy arithmetic versus fresh-window diagnostic
+
+Question: separate the effect of repeated cached ADC values from the choice of absolute or reference-conditioned threshold. [Host replay](../../tests/task0043-fresh-window.py), exact locally executed C++ blob `c422ce0dbcb51b7cbd77a76e1d7ac994941b1a78`. Actual SenseOffsetControl.h blob `53c9e366f242649b7b1499a6c8e415a3bde703d5` extracted from verified #2584 RF1000 build sketch, verified identical to synchronized HEAD. GCC host C++11/O2/Wall/Wextra/Werror/UBSan/no-recover; full stdout 162061 bytes SHA256 `377223ca3761bdfde93d536c4a428718aaf7a07a5ff03b3c4798562cd049547d`, reproducible from these exact inputs. The CI runner is prepared, not yet executed in CI.
+
+Four paths see identical synthetic open-loop digits: actual legacy takeSampleSlot()/observe() at its cached >50ms polling; actual observe() once per fresh publication (diagnostic isolation of repetition, not a complete new controller); 500ms nonoverlapping fresh blocks at absolute P; same blocks with min(P,F_ref+allowance) if all constituent reference support valid. For the latter compare weighted sums exactly. Shared cap30um, illustrative P1500/allowance500/reference600, fresh proposal +4um. No actual ZOffset owner or actuator: cap is a fixture stub, no force feedback, actual settle, pressure-protection or real gauge execution. PressureFeatures eligibility is modeled as otherwise enabled/first-layer, old travel does not get a separate deposition gate; fresh candidate receives externally witnessed eligible aperture. Distinct conversions ideal 125ms, 125 phases, 7 streams = 875 rows. Local controls pass duplicate invariance, uint16 sequence and uint32 clock wrap, gap/interruption/revoke, whole-block unsupported fallback and exact unequal-duration weighted equality. Conflicting same-sequence, stale/ADC faults, wrong polarity, actual aperture admission and context validity belong to previously qualified collector/oracles or future runtime tests, not supplied by this small diagnostic.
+
+| Stream | Cached legacy: phases requesting lift | Fresh legacy | Fresh absolute | Fresh additive |
+|---|---:|---:|---:|---:|
+| sustained 2000 | 125 | 125 | 125 | 125 |
+| sustained 1400 | 0 | 0 | 0 | 125 |
+| one 3000 sample among 1000 | 67 | 0 | 0 | 125 |
+| only travel, 2000 | 125 | 125 | 0 | 0 |
+| travel interruption | 125 | 125 | 125 | 125 |
+| one dropped publication | 125 | 125 | 125 | 125 |
+| unsupported rate every fourth group | 125 | 125 | 125 | 125 |
+
+First request on sustained 2000: actual cached 612..714ms; same legacy arithmetic only fresh 1250..1374ms; new blocks 500..624ms. Mean capped final proposal 30/14/20.032/20.032um, respectively. Single transient: absolute fresh mean equals P in the containing block (no request), additive limit1100 generates a 4um request in every phase. This isolates an important tradeoff: fresh observations alone can avoid a cache-phase-dependent transient response, while tightening the force limit may intentionally restore it. Do not select an adaptive target from reduced over-P exposure alone. Need a sustained-excess/actuator-settle contract, actual rate/context and independent absolute protection, not more complicated pressure extrapolation. Retain the negative fixture and compare next against paired sustained/transient and lag-mismatch cases with identical force limits. No production settings, threshold or actuator behavior selected.
