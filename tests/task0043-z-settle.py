@@ -60,9 +60,9 @@ def main():
         case = replace_once(case, '#include "z-motion-firmware.inc"',
             'void task0043CmpPublication(int32_t offset);\n#include "z-motion-firmware.inc"')
         case = replace_once(case, "int main() {",
-            '#include "task0043-z-settle.inc"\n#include "task0043-mesh-case.inc"\n\nint main() {')
+            '#include "task0043-z-settle.inc"\n#include "task0043-mesh-case.inc"\n#include "task0043-mesh-tracking.inc"\n\nint main() {')
         case = replace_once(case, "    correctionWaits();\n    scanTravel();\n}",
-            "    correctionWaits();\n    scanTravel();\n    task0043Settlement();\n    task0043MeshLineage();\n}")
+            "    correctionWaits();\n    scanTravel();\n    task0043Settlement();\n    task0043MeshLineage();\n    task0043TrackingEnvelope();\n}")
         (ts / "z-motion.cpp").write_text(case, encoding="utf-8")
         (ts / "z-motion.py").write_text(
             (tests / "z-motion.py").read_text(encoding="utf-8"), encoding="utf-8")
