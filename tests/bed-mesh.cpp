@@ -1,7 +1,9 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <cstdio>
 #include "TwiTransfer.h"
+#include "ExternalEeprom.h"
 #include "GCode.h"
 #include "BedCompensation.h"
 #include "BedMesh.h"
@@ -18,22 +20,19 @@ using byte = uint8_t;
 #include "Constants.h"
 enum { COMPENSATION_MESH_MAX_X = 6, COMPENSATION_MESH_MAX_Y = 5 };
 enum { I2C_ADDRESS_EXTERNAL_EEPROM = 0x50 };
-// Independently pin the actual on-chip storage layout; do not mock addresses.
-static_assert(BedMesh::Storage::formatVersion == 9 && BedMesh::Storage::sectorSize == 1536 &&
-              BedMesh::Storage::globalFormatAddress == 0 && BedMesh::Storage::activeSlotAddress == 4 &&
-              BedMesh::Storage::dimensionXOffset == 2 && BedMesh::Storage::payloadOffset == 28 &&
-              BedMesh::maxSlots == 9, "external EEPROM format");
+// Pin physical format-10 layout independently of the working grid.
+static_assert(BedMeshProfile::formatVersion==10 && BedMeshProfile::firstAddress==16384
+    && BedMeshProfile::sectorSize==1536 && BedMeshProfile::pageSize==64
+    && BedMeshProfile::selectorAddress==31744 && BedMeshProfile::maxSlots==9, "profile format");
 #define PSTR(text) text
 
-constexpr unsigned int sector = BedMesh::Storage::sectorSize;
-constexpr unsigned int payload = sector + BedMesh::Storage::payloadOffset;
-uint8_t eeprom[(BedMesh::maxSlots+1)*BedMesh::Storage::sectorSize]{};
+constexpr unsigned int sector = BedMeshProfile::sectorSize;
+constexpr unsigned int payload = BedMeshProfile::firstAddress + BedMeshProfile::pageSize;
+uint8_t eeprom[ExternalEeprom::capacity]{};
 unsigned address = 0;
 int readFailure = -1;
 int writeFailure = -1;
 unsigned payloadReads = 0;
-unsigned progressCalls = 0;
-void meshProgress() { ++progressCalls; assert(payloadReads == progressCalls * 2); }
 unsigned writes = 0;
 uint32_t busClock = 0;
 unsigned busyPolls = 0, addressAttempts = 0, probes = 0, readTransfers = 0;
@@ -59,8 +58,9 @@ void writePhysicalByte(uint8_t& byte, uint8_t value, bool internal, unsigned loc
 }
 bool queueBusy = false, printing = false, scanDuringDrain = false, cancelDrain = false;
 bool attemptPanelHome=false, panelActionsExcluded=false;
-unsigned nestedHomes=0;
+unsigned nestedHomes=0, bootEyeVisits=0;
 struct UIDisplay {
+    void serviceBootEye() { ++bootEyeVisits; }
     struct ScopedActionExclusion {
         bool previous;
         explicit ScopedActionExclusion(UIDisplay&):previous(panelActionsExcluded) { panelActionsExcluded=true; }
@@ -82,21 +82,6 @@ bool waitForMotion(MotionWait, PauseWait) {
 }
 namespace PrintLine { bool hasLines() { return queueBusy; } bool directMoveActive() { return false; } }
 namespace TemperatureController { bool autotuneActive() { return false; } }
-int32_t savedManualOffset = 0;
-unsigned offsetSaveAttempts = 0;
-bool offsetSaveFails = false;
-#ifdef MESH_ZONE_CUTS
-namespace InternalFoldTest {
-bool set(int32_t offset);
-void initialize(int32_t offset);
-int32_t restore(bool pending,bool& geometryInvalid);
-void corruptIndependentGeometry();
-void checkpoint();
-void resetToCheckpoint();
-}
-bool realInternalStore=false;
-#endif
-
 namespace HAL {
 uint32_t timeInMilliseconds() { return busClock; }
 void delayMilliseconds(unsigned int) { assert(false && "no fixed EEPROM delay"); }
@@ -139,6 +124,7 @@ public:
 };
 bool isAnyScanRunning() { return scanning; }
 
+TwiTransfer* TwiTransfer::active_ = nullptr;
 void TwiTransfer::finishActive() {}
 
 static bool addressAcknowledged(uint32_t now) {
@@ -159,8 +145,8 @@ bool TwiTransfer::probe(uint8_t device, uint32_t now) {
     return true;
 }
 
-bool TwiTransfer::write(uint8_t device, const uint8_t* bytes, uint8_t length, uint32_t now) {
-    assert(device == I2C_ADDRESS_EXTERNAL_EEPROM && (length == 2 || length == 3));
+bool TwiTransfer::writeBuffer(uint8_t device, uint8_t* bytes, uint8_t length, uint32_t now) {
+    assert(device == I2C_ADDRESS_EXTERNAL_EEPROM && length >= 2 && length <= 66);
     if (!addressAcknowledged(now)) {
         state_ = State::AddressNack;
         return true;
@@ -168,21 +154,28 @@ bool TwiTransfer::write(uint8_t device, const uint8_t* bytes, uint8_t length, ui
     address = (unsigned(bytes[0]) << 8) | bytes[1];
     assert(address < sizeof(eeprom));
     state_ = State::Done;
-    if (length == 3) {
+    if (length > 2) {
+        assert((address % 64) + length - 2 <= 64 && address + length - 2 <= sizeof(eeprom));
         ++writes;
-        if (int(address) == writeFailure)
-            state_ = State::Error;
-        else if (!writeProtected) {
-            // The busy interval survives the simulated MCU-only reboot.
-            busyPolls = writeBusyPolls;
-            writePhysicalByte(eeprom[address],bytes[2],false,address);
+        for (uint8_t i = 2; i < length; ++i) {
+            const unsigned pos = address + i - 2;
+            if (int(pos) == writeFailure) {
+                state_ = State::Error;
+                break;
+            }
+            if (!writeProtected) {
+                // A reset may occur at any byte, and a busy program may
+                // outlive the simulated MCU reset.
+                busyPolls = writeBusyPolls;
+                writePhysicalByte(eeprom[pos], bytes[i], false, pos);
+            }
         }
     }
     return true;
 }
 
-bool TwiTransfer::read(uint8_t device, uint8_t length, uint32_t now) {
-    assert(device == I2C_ADDRESS_EXTERNAL_EEPROM && length == 2 && address + length <= sizeof(eeprom));
+bool TwiTransfer::readBuffer(uint8_t device, uint8_t* data, uint8_t length, uint32_t now) {
+    assert(device == I2C_ADDRESS_EXTERNAL_EEPROM && length && length <= 64 && address + length <= sizeof(eeprom));
     assert(now == busClock && !busyPolls && !missingChip);
     ++busClock;
     ++readTransfers;
@@ -194,12 +187,15 @@ bool TwiTransfer::read(uint8_t device, uint8_t length, uint32_t now) {
             state_ = State::Error;
             break;
         }
-        bytes_[i] = eeprom[address + i];
+        data[i] = eeprom[address + i];
     }
     return true;
 }
 
-bool TwiTransfer::wait() { return succeeded(); }
+// This bus adapter completes each transaction synchronously. The actual
+// bounded-wait loop is separately exercised by the TWI register fixture.
+void TwiTransfer::service(uint32_t) { assert(false && "synchronous bus adapter"); }
+void TwiTransfer::cancel() { assert(false && "synchronous bus adapter"); }
 
 float scanStartLiftMm() { return 5.0f; }
 
@@ -216,55 +212,159 @@ short fastApproachStepsAt(float stepsPerMm) { return short(stepsPerMm * -0.02f);
 }
 
 void EEPROM::meshTransferFault() { Printer::blockAll=true; }
-void EEPROM::serviceMeshIO() {
+bool EEPROM::serviceMeshIO() {
     ++serviceCalls;
     if (faultOnMeshService)
         Printer::blockAll = true;
+    return !Printer::blockAll && !Printer::printJob.emergencyLocked();
 }
-bool EEPROM::clearManualZOffset() {
-    ++offsetSaveAttempts;
-    if (offsetSaveFails)
-        return false;
-#ifdef MESH_ZONE_CUTS
-    if (realInternalStore) {
-        if (!InternalFoldTest::set(0))
-            return false;
-    } else
-#endif
-        persistedByte();
-    savedManualOffset = 0;
-    return true;
-}
-
 #include "bed-mesh-firmware.inc"
 
-void storeWord(unsigned offset, uint16_t value) {
-    eeprom[offset] = value >> 8;
-    eeprom[offset + 1] = value;
+static void acquireGrid(uint8_t nx, uint8_t ny, int16_t firstX=10, int16_t firstY=10) {
+    workingMesh.beginScanGrid();
+    for (uint8_t x=1; x<=nx; ++x) {
+        workingMesh.recordScanColumn(x, firstX+10*(x-1));
+        for (uint8_t y=1; y<=ny; ++y)
+            workingMesh.recordScanPoint(x,y,firstY+10*(y-1),int16_t(9-6*int(x)-4*int(y)));
+    }
 }
 
-void storeMesh(unsigned lastX, unsigned lastY) {
-    storeWord(BedMesh::Storage::globalFormatAddress, BedMesh::Storage::formatVersion);
-    storeWord(sector, BedMesh::Storage::formatVersion);
-    storeWord(sector + BedMesh::Storage::dimensionXOffset, lastX);
-    storeWord(sector + 4, lastY);
-    unsigned offset = payload;
-    for (unsigned x = 0; x <= lastX; ++x) {
-        for (unsigned y = 0; y <= lastY; ++y) {
-            int16_t value;
-            if (!x && !y)
-                value = BedMesh::Storage::formatVersion;
-            else if (!y)
-                value = 10 * x;
-            else if (!x)
-                value = 10 * y;
-            else
-                value = 9 - 6 * int(x) - 4 * int(y);
-            storeWord(offset, value);
-            offset += 2;
+// Independent legacy-padded oracle: materialize the old constant boundary
+// copies in the TEST ONLY, then evaluate by wide integer interpolation.
+// Same X-then-Y truncation as the pinned format-9 geometry at 53b407cc.
+static void clampedMeasuredGrid() {
+    struct Axis {
+        int32_t mm[5];
+        uint8_t source[5];
+        uint8_t count;
+    };
+    const auto padded=[](int16_t first, int16_t length, int16_t stride, uint8_t count) {
+        Axis a{};
+        if(first>0) {a.mm[a.count]=0; a.source[a.count++]=1;}
+        for(uint8_t i=1;i<=count;++i) {
+            a.mm[a.count]=(first+stride*(i-1))*100;
+            a.source[a.count++]=i;
         }
-    }
-    payloadReads = 0;
+        if(a.mm[a.count-1]<length*100) {
+            a.mm[a.count]=length*100; a.source[a.count++]=count;
+        }
+        return a;
+    };
+    const auto interpolate=[](const Axis& a,int32_t at,const int32_t* v) {
+        if(at<=a.mm[0])return v[0];
+        for(uint8_t i=1;i<a.count;++i) if(at<=a.mm[i])
+            return v[i-1]+int32_t(int64_t(v[i]-v[i-1])*(int64_t(at)-a.mm[i-1])/
+                                 (a.mm[i]-a.mm[i-1]));
+        return v[a.count-1];
+    };
+    const int16_t shape[3][3]={{-32768,123,-321},{32766,-17,441},{-111,2731,-1234}};
+    unsigned comparisons=0;
+    for(int16_t firstX:{0,10}) for(int16_t firstY:{0,10})
+        for(bool trailingX:{false,true}) for(bool trailingY:{false,true}) {
+            const int16_t lenX=firstX+20+(trailingX?7:0);
+            const int16_t lenY=firstY+20+(trailingY?9:0);
+            Printer::setAxisLengthMm(X_AXIS,lenX);
+            Printer::setAxisLengthMm(Y_AXIS,lenY);
+            workingMesh.beginScanGrid();
+            for(uint8_t x=1;x<=3;++x) {
+                workingMesh.recordScanColumn(x,firstX+10*(x-1));
+                for(uint8_t y=1;y<=3;++y)
+                    workingMesh.recordScanPoint(x,y,firstY+10*(y-1),shape[x-1][y-1]);
+            }
+            assert(workingMesh.prepareGrid()==0);
+            assert(workingMesh.maxIndex(X_AXIS)==3 && workingMesh.maxIndex(Y_AXIS)==3);
+            assert(workingMesh.highestZSteps()==32766 && workingMesh.lowestZSteps()==-32768);
+            for(uint8_t x=1;x<=3;++x) for(uint8_t y=1;y<=3;++y)
+                assert(workingMesh.entry(x,y)==shape[x-1][y-1]);
+            const Axis ax=padded(firstX,lenX,10,3), ay=padded(firstY,lenY,10,3);
+            for(int32_t x=-1;x<=lenX*100+100;x+=37)
+                for(int32_t y=-1;y<=lenY*100+100;y+=41) {
+                    int32_t rows[5];
+                    for(uint8_t j=0;j<ay.count;++j) {
+                        int32_t values[5];
+                        for(uint8_t i=0;i<ax.count;++i)
+                            values[i]=shape[ax.source[i]-1][ay.source[j]-1];
+                        rows[j]=interpolate(ax,x,values);
+                    }
+                    assert(workingMesh.depthAt(x,y)==interpolate(ay,y,rows));
+                    ++comparisons;
+                }
+            for(uint8_t x=1;x<=3;++x) for(uint8_t y=1;y<=3;++y)
+                assert(workingMesh.depthAt((firstX+10*(x-1))*100,(firstY+10*(y-1))*100)==shape[x-1][y-1]);
+            assert(workingMesh.depthAt(INT32_MIN,INT32_MIN)==shape[0][0]);
+            assert(workingMesh.depthAt(INT32_MAX,INT32_MAX)==shape[2][2]);
+            assert(workingMesh.depthAt(INT32_MIN,INT32_MAX)==shape[0][2]);
+            assert(workingMesh.depthAt(INT32_MAX,INT32_MIN)==shape[2][0]);
+        }
+    Printer::setAxisLengthMm(X_AXIS,50);
+    Printer::setAxisLengthMm(Y_AXIS,40);
+    workingMesh.clearWorking();
+    std::printf("%u legacy-padded vs measured-only integer interpolation comparisons\n",comparisons);
+}
+
+static void actualProfileGridRoundTrip() {
+    using namespace BedMeshProfile;
+    // Real page transport and real working-grid codec; no separate fake
+    // shape implementation. The old format-9 evidence is pinned in the task record.
+    struct PageIO {
+        bool read(uint16_t pos, uint8_t* bytes, uint8_t count) {
+            return ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, pos, bytes, count);
+        }
+        bool writePage(uint16_t pos, const uint8_t* bytes, uint8_t count) {
+            return ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM, pos, bytes, count);
+        }
+    } io;
+    Store<PageIO> store(io);
+    acquireGrid(3, 3);
+    assert(!workingMesh.prepareGrid());
+    const float zScale = Printer::stepsPerMm(Z_AXIS);
+    Header header{3, 3, 3, {0, 15}};
+    assert(stepsToFine(workingMesh.highestZSteps(), zScale, header.offset.referenceFine));
+    uint16_t shape[15];
+    for (uint16_t i=0; i<15; ++i) shape[i]=workingMesh.profileWord(i);
+    const auto initialRelief=workingMesh.reliefSteps();
+    const auto initialReference=workingMesh.highestZSteps();
+    const long depth=workingMesh.depthAt(1500, 1700);
+    Verified saved{}, loaded{};
+    assert(store.save(header, workingMesh, saved));
+    assert(store.select(header.slot));
+    const auto writesBefore=writes;
+    assert(workingMesh.readVerifiedProfile(store, header.slot, loaded)==Result::Ok);
+    assert(!workingMesh.available()); // CRC alone does not publish geometry.
+    ZOffset offset;
+    assert(offset.setPersistentOffset(loaded.header.offset,zScale));
+    workingMesh.publishVerifiedGeometry(header.slot);
+    assert(workingMesh.available() && workingMesh.activeSlot()==3);
+    assert(workingMesh.highestZSteps()==initialReference && workingMesh.reliefSteps()==initialRelief);
+    assert(workingMesh.depthAt(1500,1700)==depth);
+    for (uint16_t i=0; i<15; ++i) assert(workingMesh.profileWord(i)==shape[i]);
+
+    // Same-slot normalization must program the header once, not the shape,
+    // and leave the actual ZOffset owner's whole-step output unchanged.
+    auto next=offset.persistentOffset();
+    const auto target=offset.effectiveSteps();
+    assert(next.normalize());
+    assert(store.saveOffset(loaded,next,saved) && writes==writesBefore+1);
+    assert(offset.setPersistentOffset(saved.header.offset,zScale) && offset.effectiveSteps()==target);
+    assert(workingMesh.readVerifiedProfile(store,3,loaded)==Result::Ok);
+    assert(!workingMesh.available());
+    workingMesh.publishVerifiedGeometry(3);
+    for (uint16_t i=0; i<15; ++i) assert(workingMesh.profileWord(i)==shape[i]);
+    assert(workingMesh.reliefSteps()==initialRelief);
+
+    const uint16_t pos=slotAddress(3)+pageSize+7;
+    eeprom[pos]^=1;
+    assert(workingMesh.readVerifiedProfile(store,3,loaded)==Result::Invalid && !workingMesh.available());
+    eeprom[pos]^=1;
+    assert(workingMesh.readVerifiedProfile(store,3,loaded)==Result::Ok);
+    readFailure=pos;
+    assert(workingMesh.readVerifiedProfile(store,3,loaded)==Result::TransportFault && !workingMesh.available());
+    readFailure=-1;
+    // Restore fixture selection and erase only the private test region.
+    assert(workingMesh.selectSlot(1));
+    workingMesh.clearWorking();
+    std::memset(eeprom+firstAddress,0xff,ExternalEeprom::capacity-firstAddress);
+    payloadReads=0;
 }
 
 static void wideGeometry() {
@@ -304,6 +404,12 @@ static void wideGeometry() {
     workingMesh.recordScanPoint(2, 1, 10, 32767);
     workingMesh.recordScanPoint(1, 2, 20, 32767);
     workingMesh.recordScanPoint(2, 2, 20, -32768);
+    // Format-9 loads admit INT16_MAX as data (not as a raw scan point).
+    // Normalization must preserve the complete 65535-step unsigned relief.
+    workingMesh.normalizeRawGrid();
+    assert(workingMesh.reliefSteps() == UINT16_MAX);
+    assert(workingMesh.profileWord(4) == UINT16_MAX && workingMesh.profileWord(5) == 0
+        && workingMesh.profileWord(6) == 0 && workingMesh.profileWord(7) == UINT16_MAX);
     assert(workingMesh.depthAt(375000000,1000)==-1);
     assert(workingMesh.depthAt(375000000,2000)==0);
     assert(workingMesh.depthAt(375000000,1500)==-1);
@@ -346,243 +452,280 @@ static void wideGeometry() {
 
 static void bootMesh() {
     Printer::blockAll = false;
-#ifdef MESH_ZONE_CUTS
-    if (realInternalStore) {
-        bool pending=false, geometryInvalid=false;
-        assert(BedMesh::readFoldIntent(pending));
-        savedManualOffset=InternalFoldTest::restore(pending,geometryInvalid);
-        if (geometryInvalid) assert(workingMesh.invalidateAllStored(nullptr));
-    }
-#endif
-    Printer::zOffset.setManualMicrometers(savedManualOffset, Printer::stepsPerMm(Z_AXIS));
-    workingMesh.restoreAtStartup(nullptr);
+    Printer::compensation = false;
+    Printer::zOffset.setPersistentOffset({0,0},0,Printer::stepsPerMm(Z_AXIS));
+    workingMesh.restoreAtStartup(false);
 }
 
-#ifdef MESH_ZONE_CUTS
-static void interruptedInternalFold() {
-    realInternalStore=true;
-    // Both EEPROM adapters now cut after each physical byte. Reboot runs the
-    // real internal recovery, its geometry alert invalidation, then the mesh
-    // owner's normal selector/staging replay using the restored manual value.
-    for(int target : {1,2}) {
-        bool finished=false, repeated=false;
-        for(int cut=0; cut<200 && !finished; ++cut) {
-            std::memset(eeprom,0xff,sizeof(eeprom));
-            storeMesh(2,2);
-            storeWord(BedMesh::Storage::activeSlotAddress,1);
-            InternalFoldTest::initialize(-150);
-            bootMesh();
-            const short original=workingMesh.entry(2,2);
-            cutAfter=cut;
-            try { assert(workingMesh.foldManualOffset(target)); finished=true; }
-            catch(const SimulatedPowerCut&) {}
-            cutAfter=-1;
-            if (!finished && cutWasInternal && !repeated) {
-                uint8_t interrupted[sizeof(eeprom)];
-                std::memcpy(interrupted,eeprom,sizeof(eeprom));
-                InternalFoldTest::checkpoint();
-                bool restored=false;
-                for(int bootCut=0; bootCut<200 && !restored; ++bootCut) {
-                    std::memcpy(eeprom,interrupted,sizeof(eeprom));
-                    InternalFoldTest::resetToCheckpoint();
-                    cutAfter=bootCut;
-                    try { bootMesh(); restored=true; } catch (const SimulatedPowerCut&) {}
-                    cutAfter=-1;
-                    bootMesh();
-                    assert(workingMesh.available() && workingMesh.activeSlot()==target && !savedManualOffset);
-                    assert(workingMesh.entry(2,2)==original-15);
-                }
-                assert(restored);
-                repeated=true;
-            }
-            bootMesh();
-            assert(!Printer::blockAll && workingMesh.available());
-            assert(workingMesh.entry(2,2)+Printer::zOffset.manualSteps(100)==original-15);
-            if(savedManualOffset) assert(savedManualOffset==-150 && workingMesh.activeSlot()==1);
-            else assert(workingMesh.activeSlot()==target && workingMesh.entry(2,2)==original-15);
-            if(target==2) assert(int16_t(uint16_t(eeprom[payload+16])<<8|eeprom[payload+17])==original);
-        }
-        assert(finished && repeated);
-    }
-    // A genuine independent geometry fault must still revoke every slot even
-    // with an otherwise valid, verified pending fold.
-    assert(workingMesh.selectSlot(1));
-    assert(InternalFoldTest::set(-150));
-    bootMesh();
-    offsetSaveFails=true;
-    assert(!workingMesh.foldManualOffset(2) && Printer::blockAll);
-    offsetSaveFails=false;
-    InternalFoldTest::corruptIndependentGeometry();
-    bootMesh();
-    assert(!workingMesh.available() && eeprom[sector+1]==0 && eeprom[2*sector+1]==0);
-    realInternalStore=false;
-}
-#endif
-
-static void tornFoldControlBytes(const uint8_t* baseline,short before) {
-    // A physical EEPROM programming failure may leave *any* byte, not only
-    // its old or new value. Exhaust the control bytes that select/commit an
-    // image, both when the fixed intent is published and when it is cleared.
-    for(int cut=0; cut<200; ++cut) {
-        bool control=false;
-        for(int torn=-1; torn<256; ++torn) {
-            std::memcpy(eeprom,baseline,sizeof(eeprom));
-            savedManualOffset=-150;
-            bootMesh();
-            cutAfter=cut; tornByte=torn;
-            bool completed=false;
-            try { assert(workingMesh.foldManualOffset(2)); completed=true; }
-            catch(const SimulatedPowerCut&) {}
-            cutAfter=tornByte=-1;
-            if(completed) return;
-            if(torn<0) control=!cutWasInternal &&
-                (cutAddress==4 || cutAddress==5 || (cutAddress>=12 && cutAddress<=15));
-            bootMesh();
-            assert(workingMesh.available() && !Printer::blockAll);
-            assert(workingMesh.entry(2,2)+Printer::zOffset.manualSteps(100)==before-15);
-            assert(workingMesh.activeSlot()==(savedManualOffset ? 1 : 2));
-            assert(!std::memcmp(eeprom+sector,baseline+sector,sector));
-            if(!control) break;
-        }
-    }
-    assert(false);
+static void saveMeasured(uint8_t slot, uint8_t nx=3, uint8_t ny=3) {
+    assert(workingMesh.selectSlot(slot));
+    acquireGrid(nx,ny);
+    assert(!workingMesh.prepareGrid());
+    assert(!workingMesh.profileReady() && workingMesh.normalized());
+    assert(workingMesh.saveScannedGrid());
+    assert(workingMesh.profileReady() && workingMesh.available());
 }
 
-static void saveMeshOffsetTransfer() {
-    std::memset(eeprom, 0xff, sizeof(eeprom));
-    storeMesh(2, 2);
-    storeWord(BedMesh::Storage::activeSlotAddress, 1);
-    savedManualOffset = -150;
-    bootMesh();
-    const short before = workingMesh.entry(2, 2);
-    std::memcpy(eeprom+2*sector, eeprom+sector, sector);
-    storeWord(2*sector+BedMesh::Storage::payloadOffset+2*(2*3+2), uint16_t(-1024));
-    uint8_t baseline[sizeof(eeprom)];
-    std::memcpy(baseline, eeprom, sizeof(eeprom));
-    tornFoldControlBytes(baseline,before);
-    std::memcpy(eeprom,baseline,sizeof(eeprom));
-    savedManualOffset=-150; bootMesh();
+static void profileLifecycle() {
+    using namespace BedMeshProfile;
     using namespace GCodeCommands::Calibration;
-
-    for (GCode bad : {GCodeInput::command(3902, 0), GCodeInput::command(3902, 32, 0, -0.1f),
-            GCodeInput::command(3902, 32|1024, 0), GCodeInput::command(3902, 1024, 10), GCodeInput::command(3902, 1024, 2),
-            GCodeInput::command(3902, 32|1024|64, 2), GCodeInput::command(3902, 32|1024, 2, 0, 4)}) {
-        const unsigned errors = GCodeCommands::syntaxErrors, previous = writes;
-        adjustBedMesh(&bad);
-        assert(errors + 1 == GCodeCommands::syntaxErrors && previous == writes);
-        assert(workingMesh.entry(2, 2) == before && savedManualOffset == -150);
-    }
-    for (int target : {1, 2}) {
-        // Interrupt every individual external EEPROM byte and the internal
-        // atomic zone commit, for both in-place and foreign-slot transfer.
-        bool finished = false;
-        for (int cut = 0; cut < 200 && !finished; ++cut) {
-            std::memcpy(eeprom, baseline, sizeof(eeprom));
-            savedManualOffset = -150;
-            bootMesh();
-            cutAfter = cut;
-            GCode cmd = GCodeInput::command(3902, target==1 ? 32 : 32|1024, target);
-            try {
-                adjustBedMesh(&cmd);
-                finished = true;
-                assert(Com::lastLine == "M3902: OK");
-            } catch (const SimulatedPowerCut&) {}
-            cutAfter = -1;
-            const unsigned selector = eeprom[BedMesh::Storage::activeSlotAddress+1];
-            bootMesh();
-            assert(workingMesh.available() && !Printer::blockAll);
-            assert(workingMesh.entry(2, 2) + Printer::zOffset.manualSteps(100) == before - 15);
-            if (savedManualOffset == 0)
-                assert(workingMesh.activeSlot()==target && workingMesh.entry(2, 2)==before-15);
-            else
-                assert(savedManualOffset==-150 && workingMesh.activeSlot()==1 && workingMesh.entry(2,2)==before && selector==1);
-            if (target == 2) {
-                assert(!std::memcmp(eeprom+sector, baseline+sector, sector));
-                if (savedManualOffset)
-                    assert(!std::memcmp(eeprom+2*sector, baseline+2*sector, sector));
-            }
-        }
-        assert(finished);
-        const unsigned alreadyDone = writes, cleared = offsetSaveAttempts;
-        assert(workingMesh.foldManualOffset(target) && writes == alreadyDone && cleared == offsetSaveAttempts);
-    }
-
-    std::memcpy(eeprom,baseline,sizeof(eeprom));
-    savedManualOffset = -150;
+    std::memset(eeprom,0xff,sizeof(eeprom));
+    // Preserve all legacy bytes, including an old format and selector.
+    eeprom[0]=0; eeprom[1]=9; eeprom[4]=0; eeprom[5]=7;
+    uint8_t legacy[firstAddress];
+    std::memcpy(legacy,eeprom,sizeof(legacy));
     bootMesh();
-    // A zero manual offset makes Z0 S<n> an exact copy and selects its destination.
-    savedManualOffset=0;
+    assert(!workingMesh.profileReady() && !workingMesh.available() && !Printer::compensation);
+    assert(workingMesh.activeSlot()==1 && !Printer::zOffset.manualMicrometers());
+    assert(!workingMesh.setManualOffset(50)); // cannot commission a missing measured grid
+    assert(workingMesh.selectSlot(0) && workingMesh.profileReady() && !workingMesh.available());
+    assert(workingMesh.setManualOffset(50));
     bootMesh();
+    assert(!workingMesh.activeSlot() && workingMesh.profileReady() && !workingMesh.available());
+    assert(Printer::zOffset.manualMicrometers()==50 && Printer::zOffset.effectiveSteps()==5);
+    saveMeasured(1);
+    assert(!Printer::zOffset.manualMicrometers());
+    assert(workingMesh.highestZSteps()==-1 && workingMesh.reliefSteps()==20);
+    const auto shapeStart=slotAddress(1)+pageSize;
+    uint8_t shape[payloadCapacity];
+    std::memcpy(shape,eeprom+shapeStart,sizeof(shape));
+    assert(workingMesh.setManualOffset(15));
+    const auto oldTarget=Printer::zOffset.effectiveSteps();
+    unsigned previous=writes;
+    assert(workingMesh.foldManualOffset(1) && writes==previous+1);
+    assert(!Printer::zOffset.manualMicrometers() && Printer::zOffset.effectiveSteps()==oldTarget);
+    assert(!std::memcmp(shape,eeprom+shapeStart,sizeof(shape)));
+    previous=writes;
+    assert(workingMesh.foldManualOffset(1) && writes==previous);
+    bootMesh();
+    assert(workingMesh.available() && Printer::zOffset.effectiveSteps()==oldTarget);
+    // Exercise the runtime reload entrypoint as well as startup: it must
+    // verify the selector and full payload without writing another page.
+    previous=writes;
+    assert(workingMesh.reload() && workingMesh.available());
+    assert(writes==previous && Printer::zOffset.effectiveSteps()==oldTarget);
+    const auto eyes=bootEyeVisits;
+    workingMesh.restoreAtStartup(true);
+    assert(workingMesh.available() && bootEyeVisits>eyes && writes==previous);
+    assert(Printer::zOffset.effectiveSteps()==oldTarget);
+    assert(workingMesh.selectSlot(0) && Printer::zOffset.manualMicrometers()==50);
+    assert(workingMesh.selectSlot(1) && !Printer::zOffset.manualMicrometers());
+
+    // The full reference and user offset are one quantization. No
+    // uncommitted target is exposed, and the 5um transfer is exact.
+    Printer::zOffset.applySenseIncrement(Printer::zOffset.prepareSenseIncrement(200,300,100));
+    const int32_t live=Printer::zOffset.effectiveSteps();
+    assert(workingMesh.adjustManualOffset(5));
+    assert(workingMesh.adjustManualOffset(-5));
+    assert(Printer::zOffset.manualMicrometers()==5 && Printer::zOffset.senseMicrometers()==195);
+    assert(Printer::zOffset.effectiveSteps()==live);
+    assert(workingMesh.setManualOffset(150));
+    const auto staticBefore=Printer::zOffset.persistentOffset();
+    int32_t oldStatic;
+    assert(staticBefore.effectiveSteps(0,100,oldStatic));
+    previous=writes;
+    auto result=workingMesh.applyZOffset(-20,0,500);
+    assert(!result.overflow && !result.tooHigh && !result.writeFailed && !result.deltaSteps && writes==previous);
+    assert(Printer::zOffset.manualMicrometers()==150);
+    result=workingMesh.applyZOffset(-20,50,500);
+    Offset expected=staticBefore;
+    int32_t measuredFine, expectedSteps;
+    assert(stepsToFine(-20,100,measuredFine) && expected.learn(measuredFine,50)
+        && expected.effectiveSteps(0,100,expectedSteps));
+    assert(!result.overflow && !result.tooHigh && !result.writeFailed && writes==previous+1);
+    assert(workingMesh.highestZSteps()==expectedSteps && result.deltaSteps==expectedSteps-oldStatic);
+    assert(!Printer::zOffset.manualMicrometers() && !Printer::zOffset.senseMicrometers());
+    previous=writes;
+    result=workingMesh.applyZOffset(-30,100,500);
+    assert(!result.overflow && !result.tooHigh && !result.writeFailed && writes==previous+1
+        && workingMesh.highestZSteps()==-30);
+    assert(!std::memcmp(shape,eeprom+shapeStart,sizeof(shape)));
+
+    // Invalid edits and measured reference overflow do not mutate a profile.
+    previous=writes;
+    assert(!workingMesh.setManualOffset(10001));
+    assert(workingMesh.applyZOffset(500,100,100).tooHigh);
+    assert(workingMesh.applyZOffset(INT32_MAX,100,500).overflow);
+    assert(writes==previous && workingMesh.highestZSteps()==-30);
+    assert(workingMesh.setManualOffset(-150));
+    uint8_t source[sector];
+    std::memcpy(source,eeprom+slotAddress(1),sizeof(source));
+    const auto combined=Printer::zOffset.effectiveSteps();
     GCode copy=GCodeInput::command(3902,32|1024,2);
     adjustBedMesh(&copy);
-    assert(Com::lastLine=="M3902: OK" && workingMesh.activeSlot()==2 && !savedManualOffset);
-    assert(workingMesh.entry(2,2)==before && !std::memcmp(eeprom+sector,baseline+sector,sector));
-    assert(workingMesh.selectSlot(1));
-    savedManualOffset=-150;
-    bootMesh();
-    Printer::compensation = true;
-    const unsigned copied = writes;
-    const unsigned readsBeforeReport = payloadReads;
-    const unsigned servicesBeforeReport = serviceCalls;
-    const unsigned rows = workingMesh.maxIndex(Y_AXIS) + 1;
-    assert(workingMesh.reportSlot(workingMesh.activeSlot(), true));
-    assert(serviceCalls == servicesBeforeReport + rows);
-    faultOnMeshService = true;
-    assert(!workingMesh.reportSlot(workingMesh.activeSlot(), false));
-    assert(Printer::blockAll && serviceCalls == servicesBeforeReport + rows + 1);
-    assert(payloadReads == readsBeforeReport && writes == copied);
-    faultOnMeshService = Printer::blockAll = false;
-    GCode report=GCodeInput::command(3904,1024,2);
-    reportBedMesh(&report);
-    assert(writes==copied && Printer::compensation && workingMesh.entry(2,2)==before && workingMesh.activeSlot()==1);
-    for (int requested : {0,1,2}) {
-        GCode cmd=GCodeInput::command(3904,requested?1024:0,requested);
-        scanning=true;
-        workingMesh.beginScanGrid();
-        workingMesh.recordScanPoint(2,2,22,777);
-        const unsigned reads=payloadReads;
-        reportBedMesh(&cmd);
-        assert(payloadReads==reads && writes==copied && workingMesh.entry(2,2)==777 && !workingMesh.available());
-        scanning=false;
+    assert(Com::lastLine=="M3902: OK" && workingMesh.activeSlot()==2 && !Printer::zOffset.manualMicrometers());
+    assert(Printer::zOffset.effectiveSteps()==combined);
+    assert(!std::memcmp(source,eeprom+slotAddress(1),sizeof(source)));
+    assert(workingMesh.selectSlot(1) && Printer::zOffset.manualMicrometers()==-150);
+
+    for (GCode bad : {GCodeInput::command(3902,0),GCodeInput::command(3902,32,0,-0.1f),
+         GCodeInput::command(3902,32|1024,0),GCodeInput::command(3902,1024,10),
+         GCodeInput::command(3902,1024,2),GCodeInput::command(3902,32|1024|64,2),
+         GCodeInput::command(3902,32|1024,2,0,4)}) {
+        const auto errors=GCodeCommands::syntaxErrors;
+        previous=writes;
+        adjustBedMesh(&bad);
+        assert(GCodeCommands::syntaxErrors==errors+1 && writes==previous);
     }
-    assert(workingMesh.reload());
+    previous=writes;
+    const auto target=Printer::zOffset.effectiveSteps();
+    assert(workingMesh.reportSlot(1,true) && workingMesh.reportSlot(2,false));
+    assert(writes==previous && workingMesh.activeSlot()==1 && Printer::zOffset.effectiveSteps()==target);
+    faultOnMeshService=true;
+    assert(!workingMesh.reportSlot(1,false) && Printer::blockAll && writes==previous);
+    faultOnMeshService=Printer::blockAll=false;
+    GCode report=GCodeInput::command(3904,1024,2);
     GCode transfer=GCodeInput::command(3902,32|1024,2);
-    const unsigned count=writes;
-    printing=true;
-    queueBusy=true;
-    const unsigned readAtBusy=payloadReads, drainsBefore=drainCalls;
-    attemptPanelHome=true;
-    cancelDrain=true;
+    printing=queueBusy=true;
+    attemptPanelHome=cancelDrain=true;
+    const unsigned reads=readTransfers, drains=drainCalls;
     reportBedMesh(&report);
-    assert(payloadReads==readAtBusy && queueBusy && drainCalls==drainsBefore+1);
-    cancelDrain=false;
-    scanDuringDrain=true;
+    assert(readTransfers==reads && queueBusy && drainCalls==drains+1);
+    cancelDrain=false;scanDuringDrain=true;
     reportBedMesh(&report);
-    assert(scanning && !queueBusy && payloadReads==readAtBusy);
+    assert(scanning && !queueBusy && readTransfers==reads);
     scanDuringDrain=scanning=false;
     reportBedMesh(&report);
-    assert(payloadReads>readAtBusy && writes==count && workingMesh.activeSlot()==1);
+    assert(readTransfers>reads && writes==previous && workingMesh.activeSlot()==1);
     assert(!nestedHomes && !panelActionsExcluded);
-    attemptPanelHome=false;
-    printing=false;
+    attemptPanelHome=printing=false;
     queueBusy=true;
     adjustBedMesh(&transfer);
-    assert(writes==count && savedManualOffset==-150);
-    queueBusy=false;
-    offsetSaveFails=true;
-    adjustBedMesh(&transfer);
-    assert(Com::lastLine=="M3902: ERROR" && Printer::blockAll && !workingMesh.available());
-    offsetSaveFails=false;
+    assert(writes==previous && Printer::zOffset.manualMicrometers()==-150);
+    queueBusy=false;scanning=true;
+    assert(!workingMesh.foldManualOffset(2) && !workingMesh.selectSlot(2));
+    assert(!workingMesh.setManualOffset(0) && !workingMesh.adjustManualOffset(5));
+    reportBedMesh(&report);
+    assert(writes==previous && workingMesh.activeSlot()==1);
+    scanning=false;
+
+    // Bad CRC is not a flat profile. The operator can select Off or rescan.
+    eeprom[shapeStart+7]^=1;
+    previous=writes;
+    assert(!workingMesh.reload());
+    assert(!workingMesh.profileReady() && !Printer::compensation && !Printer::zOffset.manualMicrometers());
+    assert(writes==previous);
     bootMesh();
-    assert(workingMesh.activeSlot()==2 && workingMesh.entry(2,2)==before-15 && !savedManualOffset);
-    assert(workingMesh.selectSlot(0) && !workingMesh.available());
+    assert(!workingMesh.profileReady() && !Printer::compensation);
+    eeprom[shapeStart+7]^=1;bootMesh();
+    assert(workingMesh.available() && Printer::zOffset.manualMicrometers()==-150);
+    eeprom[selectorAddress+7]^=1;bootMesh();
+    assert(!workingMesh.profileReady() && !Printer::compensation);
+    eeprom[selectorAddress+7]^=1;bootMesh();
+    assert(workingMesh.available());
+    writeProtected=true;
+    assert(!workingMesh.setManualOffset(80) && Printer::blockAll && !workingMesh.profileReady());
+    writeProtected=false;bootMesh();
+    assert(workingMesh.available() && Printer::zOffset.manualMicrometers()==-150);
+
+    // Every external profile, including flat, is revoked by geometry reset.
+    readFailure=slotAddress(2);
+    assert(!workingMesh.invalidateAllStored());
+    assert(!workingMesh.profileReady());
+    readFailure=-1;
+    assert(workingMesh.invalidateAllStored());
+    previous=writes;
+    assert(workingMesh.invalidateAllStored() && writes==previous);
     bootMesh();
-    assert(!workingMesh.activeSlot() && !workingMesh.available());
-    assert(!workingMesh.foldManualOffset(1));
-    assert(workingMesh.reportSlot(1,false) && !workingMesh.activeSlot());
-    assert(workingMesh.selectSlot(1));
-    assert(serviceCalls>0);
+    assert(!workingMesh.profileReady());
+    assert(!std::memcmp(legacy,eeprom,sizeof(legacy)));
 }
+
+static void interruptedProfileWrites() {
+    using namespace BedMeshProfile;
+    std::memset(eeprom,0xff,sizeof(eeprom));
+    bootMesh();
+    saveMeasured(1,2,2);
+    assert(workingMesh.setManualOffset(-150));
+    const int32_t expected=Printer::zOffset.effectiveSteps();
+    uint8_t baseline[sizeof(eeprom)];
+    std::memcpy(baseline,eeprom,sizeof(eeprom));
+    unsigned cases=0;
+    for (uint8_t target:{1,2}) {
+        for (int torn:{-1,0,90,255}) {
+            bool complete=false;
+            for (int cut=0;cut<200 && !complete;++cut) {
+                std::memcpy(eeprom,baseline,sizeof(eeprom));
+                bootMesh();
+                assert(workingMesh.available() && Printer::zOffset.effectiveSteps()==expected);
+                tornByte=torn;cutAfter=cut;
+                try {
+                    assert(workingMesh.foldManualOffset(target));
+                    complete=true;
+                } catch (const SimulatedPowerCut&) {}
+                cutAfter=tornByte=-1;
+                bootMesh();
+                if (workingMesh.profileReady()) {
+                    assert(workingMesh.available() && Printer::zOffset.effectiveSteps()==expected);
+                    assert(workingMesh.activeSlot()==1 || workingMesh.activeSlot()==target);
+                } else {
+                    assert(!Printer::compensation && !Printer::zOffset.manualMicrometers());
+                }
+                if (target==2)
+                    assert(!std::memcmp(baseline+slotAddress(1),eeprom+slotAddress(1),sector));
+                assert(!std::memcmp(baseline,eeprom,firstAddress));
+                ++cases;
+            }
+            assert(complete);
+        }
+    }
+    std::printf("%u actual profile-owner interrupted fold programs passed\n",cases);
+}
+
+static void rawGridAdmission() {
+    using namespace BedMeshProfile;
+    acquireGrid(1,3);
+    assert(workingMesh.prepareGrid()!=0 && !workingMesh.profileReady());
+    acquireGrid(3,1);
+    assert(workingMesh.prepareGrid()!=0 && !workingMesh.profileReady());
+    acquireGrid(2,2);
+    workingMesh.recordScanPoint(1,1,10,BedMesh::missingScanPoint);
+    assert(workingMesh.prepareGrid()!=0);
+    workingMesh.recordScanPoint(1,1,10,0);
+    assert(!workingMesh.prepareGrid() && !workingMesh.profileReady() && workingMesh.entry(1,1)==0);
+    acquireGrid(2,2);
+    workingMesh.recordScanColumn(2,10);
+    assert(workingMesh.prepareGrid()!=0);
+    acquireGrid(2,2);
+    Printer::axisStepsPerMM[X_AXIS]=0.01f;
+    assert(workingMesh.prepareGrid()!=0);
+    Printer::axisStepsPerMM[X_AXIS]=100;
+    acquireGrid(2,2);
+    workingMesh.recordScanColumn(2,16384);
+    Printer::axisStepsPerMM[X_AXIS]=131072.0f;
+    assert(workingMesh.prepareGrid()!=0);
+    Printer::axisStepsPerMM[X_AXIS]=100;
+    acquireGrid(COMPENSATION_MESH_MAX_X-1,COMPENSATION_MESH_MAX_Y-1);
+    assert(!workingMesh.prepareGrid());
+    std::memset(eeprom,0xff,sizeof(eeprom));
+    bootMesh();saveMeasured(1,2,2);
+    acquireGrid(3,3);
+    assert(!workingMesh.prepareGrid());
+    Printer::blockAll=true;
+    const auto previous=writes;
+    assert(!workingMesh.saveScannedGrid() && writes==previous && !workingMesh.profileReady());
+    bootMesh();
+    assert(workingMesh.available() && workingMesh.maxIndex(X_AXIS)==2 && workingMesh.maxIndex(Y_AXIS)==2);
+    ProfileIO io{false}; ProfileStore store(io); Verified saved{};
+    struct Source { uint16_t data[8]; uint16_t word(uint16_t i)const{return data[i];} } bad{{10,10,10,20,0,1,2,3}};
+    assert(store.save({2,2,2,{0,0}},bad,saved) && store.select(2));
+    bootMesh();
+    assert(!workingMesh.profileReady() && workingMesh.activeSlot()==2);
+    bad.data[1]=20;bad.data[4]=1;
+    assert(store.save({2,2,2,{0,0}},bad,saved));
+    bootMesh();
+    assert(!workingMesh.profileReady()); // CRC-valid shape without a top
+    bad.data[4]=0;
+    assert(store.save({2,2,2,{0,0}},bad,saved));
+    bootMesh();
+    assert(workingMesh.available());
+    readFailure=slotAddress(2)+pageSize+7;
+    bootMesh();
+    assert(Printer::blockAll && !workingMesh.profileReady());
+    readFailure=-1;bootMesh();
+    assert(workingMesh.available());
+}
+
 static void externalEepromTransactions() {
     constexpr unsigned at = 64;
     unsigned short value = 0xaaaa;
@@ -637,211 +780,43 @@ static void externalEepromTransactions() {
     eeprom[at] = eeprom[at+1] = 0xff;
 }
 
+static void pageTransactions() {
+    constexpr unsigned at = 64;
+    uint8_t data[64], result[64];
+    for (uint8_t i = 0; i < sizeof(data); ++i) data[i] = i ^ 0xa7;
+    const unsigned before = writes;
+    assert(!ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM, at+1, data, 64));
+    assert(!ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM, at, data, 0));
+    assert(!ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM, 32767, data, 2));
+    assert(!ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, 32767, result, 2));
+    assert(writes == before);
+    assert(ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM, at, data, 64));
+    assert(writes == before+1 && !busyPolls);
+    assert(ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, at, result, 64));
+    assert(!std::memcmp(data, result, 64));
+    assert(ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, at+63, result, 2));
+    assert(result[0] == data[63]);
+    writeFailure = at+31;
+    const unsigned beforeFault = writes;
+    assert(!ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM, at, data, 64));
+    assert(writes == beforeFault+1);
+    writeFailure = -1;
+    assert(ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, at, result, 64));
+    assert(!std::memcmp(data, result, 64));
+    readFailure = at+31;
+    assert(!ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, at, result, 64));
+    readFailure = -1;
+    std::memset(eeprom+at, 0xff, 64);
+}
+
 int main() {
     externalEepromTransactions();
+    pageTransactions();
+    clampedMeasuredGrid();
     wideGeometry();
-#ifdef MESH_ZONE_CUTS
-    interruptedInternalFold();
-#endif
-    saveMeshOffsetTransfer();
-
-    // Reject malformed EEPROM headers before publishing availability.
-    // In a 2x2 payload, index (x,y) is x*3+y; headers are signed16 mm.
-    storeMesh(2, 2);
-    storeWord(payload + 2 * (2 * 3), 10); // duplicate X
-    assert(!workingMesh.reload() && !workingMesh.entry(0, 0));
-    storeMesh(2, 2);
-    storeWord(payload + 2 * 2, 9); // descending Y
-    assert(!workingMesh.reload() && !workingMesh.entry(0, 0));
-
-    storeMesh(2, 2);
-    storeWord(payload + 2 * (2 * 3), 11);
-    Printer::axisStepsPerMM[X_AXIS] = 0.25f; // distinct mm, identical truncated steps
-    assert(!workingMesh.reload() && !workingMesh.entry(0, 0));
-    Printer::axisStepsPerMM[X_AXIS] = 100.0f;
-
-    // Force exactly +2^31 after binary32 scaling: host long would accept it.
-    storeMesh(2, 2);
-    storeWord(payload + 2 * (2 * 3), 16384);
-    Printer::axisStepsPerMM[X_AXIS] = 131072.0f;
-    assert(!workingMesh.reload() && !workingMesh.entry(0, 0));
-    // The negative signed endpoint itself is representable.
-    storeWord(payload + 2 * (1 * 3), uint16_t(-16384));
-    storeWord(payload + 2 * (2 * 3), 0);
-    assert(workingMesh.reload());
-    assert(workingMesh.depthAt(-2147483647L-1, 1000) == -1);
-    // Negative underflow must be rejected before the conversion.
-    storeWord(payload + 2 * (1 * 3), uint16_t(-16385));
-    assert(!workingMesh.reload() && !workingMesh.entry(0, 0));
-    Printer::axisStepsPerMM[X_AXIS] = 100.0f;
-
-    // Final padded-grid acceptance must repeat the same calibrated check.
-    storeMesh(2, 2);
-    assert(workingMesh.reload());
-    Printer::axisStepsPerMM[X_AXIS] = 0.01f;
-    workingMesh.beginScanGrid();
-    assert(workingMesh.prepareGrid() != 0 && !workingMesh.entry(0, 0));
-    Printer::axisStepsPerMM[X_AXIS] = 100.0f;
-
-    storeMesh(COMPENSATION_MESH_MAX_X - 1, COMPENSATION_MESH_MAX_Y - 1);
-    assert(workingMesh.reload(meshProgress));
-    assert(progressCalls == COMPENSATION_MESH_MAX_X * COMPENSATION_MESH_MAX_Y);
-    assert(workingMesh.entry(0, 0) == BedMesh::Storage::formatVersion && workingMesh.entry(1, 1) == -1);
-    assert(workingMesh.highestZSteps() == -1 && workingMesh.lowestZSteps() == -37);
-    assert(workingMesh.maxIndex(X_AXIS) == COMPENSATION_MESH_MAX_X - 1);
-    assert(workingMesh.maxIndex(Y_AXIS) == COMPENSATION_MESH_MAX_Y - 1);
-    assert(workingMesh.depthAt(0, 0) == -1);
-    assert(workingMesh.depthAt(1000, 1000) == -1);
-    assert(workingMesh.depthAt(1500, 1500) == -6);
-    assert(workingMesh.depthAt(2000, 0) == -7);
-    assert(workingMesh.depthAt(9999, 1500) == -27);
-    assert(workingMesh.depthAt(9999, 9999) == -37);
-
-    // An invalid point-scan correction leaves every coordinate and depth untouched.
-    for (long delta : {-32732L, 32768L, 2147483647L, -2147483647L - 1}) {
-        assert(workingMesh.applyZOffset(delta, 500).overflow);
-        assert(workingMesh.highestZSteps() == -1 && workingMesh.lowestZSteps() == -37);
-        for (uint8_t x = 1; x <= workingMesh.maxIndex(X_AXIS); ++x)
-            for (uint8_t y = 1; y <= workingMesh.maxIndex(Y_AXIS); ++y)
-                assert(workingMesh.entry(x, y) == -(1 + 6 * (x - 1) + 4 * (y - 1)));
-    }
-    assert(workingMesh.applyZOffset(502,500).tooHigh && workingMesh.entry(1,1)==-1);
-    assert(!workingMesh.applyZOffset(-32731,500).overflow && workingMesh.lowestZSteps()==INT16_MIN);
-    assert(!workingMesh.applyZOffset(33000,500).tooHigh && workingMesh.highestZSteps()==268);
-    assert(!workingMesh.applyZOffset(-269,500).overflow && workingMesh.highestZSteps()==-1);
-
-    storeMesh(COMPENSATION_MESH_MAX_X, 2);
-    assert(!workingMesh.reload() && payloadReads == 0 && !workingMesh.entry(0, 0));
-    storeMesh(2, COMPENSATION_MESH_MAX_Y);
-    assert(!workingMesh.reload() && payloadReads == 0 && !workingMesh.entry(0, 0));
-    storeMesh(2, 1);
-    assert(!workingMesh.reload() && payloadReads == 0);
-    // A new global header can coexist with old slots after another slot is saved.
-    for (uint16_t oldFormat : {7, 8}) {
-        storeMesh(2, 2);
-        storeWord(BedMesh::Storage::globalFormatAddress, oldFormat);
-        storeWord(sector, oldFormat);
-        storeWord(payload, oldFormat);
-        assert(!workingMesh.reload() && !workingMesh.available() && payloadReads == 0);
-        storeWord(BedMesh::Storage::globalFormatAddress, 9);
-        assert(!workingMesh.reload() && !workingMesh.available() && payloadReads == 0);
-    }
-    storeMesh(2, 2);
-    // Format 9 ignores reserved bytes, including the former resolution word.
-    storeWord(sector + 6, 32);
-    readFailure = sector + 7;
-    storeWord(payload + 2 * (1 * 3 + 1), INT16_MIN);
-    storeWord(payload + 2 * (2 * 3 + 2), INT16_MAX);
-    assert(workingMesh.reload());
-    assert(workingMesh.entry(1, 1) == INT16_MIN && workingMesh.entry(2, 2) == INT16_MAX);
-    readFailure = -1;
-    storeMesh(2, 2);
-    assert(workingMesh.reload());
-    readFailure = payload + 7;
-    assert(!workingMesh.reload() && !workingMesh.entry(0, 0));
-    readFailure = -1;
-    assert(workingMesh.reload());
-    storeWord(payload, BedMesh::Storage::formatVersion - 1);
-    assert(!workingMesh.reload() && !workingMesh.entry(0, 0));
-
-    storeMesh(COMPENSATION_MESH_MAX_X - 1, COMPENSATION_MESH_MAX_Y - 1);
-    assert(workingMesh.reload());
-    Printer::setAxisLengthMm(X_AXIS, 51);
-    workingMesh.beginScanGrid();
-    assert(workingMesh.prepareGrid() != 0 && workingMesh.entry(1, 0) == 10);
-    Printer::setAxisLengthMm(X_AXIS, 50);
-    Printer::setAxisLengthMm(Y_AXIS, 41);
-    assert(workingMesh.prepareGrid() != 0 && workingMesh.entry(0, 1) == 10);
-
-    storeMesh(COMPENSATION_MESH_MAX_X - 2, COMPENSATION_MESH_MAX_Y - 2);
-    assert(workingMesh.reload());
-    workingMesh.beginScanGrid();
-    const short validDepth = workingMesh.entry(2, 2);
-    workingMesh.recordScanPoint(2, 2, workingMesh.entry(0, 2), BedMesh::missingScanPoint);
-    assert(workingMesh.prepareGrid() != 0);
-    assert(workingMesh.entry(0, 0) == BedMesh::scanGridMarker && !workingMesh.available());
-    assert(workingMesh.entry(2, 2) == BedMesh::missingScanPoint);
-    workingMesh.recordScanPoint(2, 2, workingMesh.entry(0, 2), validDepth);
-    assert(workingMesh.prepareGrid() == 0);
-    assert(workingMesh.entry(0, 0) == BedMesh::Storage::formatVersion);
-    assert(workingMesh.maxIndex(X_AXIS) == COMPENSATION_MESH_MAX_X - 1);
-    assert(workingMesh.maxIndex(Y_AXIS) == COMPENSATION_MESH_MAX_Y - 1);
-    assert(workingMesh.entry(1, 0) == 0 && workingMesh.entry(0, 1) == 0);
-    assert(workingMesh.entry(5, 0) == 50 && workingMesh.entry(0, 4) == 41);
-    assert(workingMesh.entry(5, 4) == workingMesh.entry(4, 3));
-
-    Printer::blockAll=true;
-    const unsigned beforeTerminal=writes;
-    assert(!workingMesh.saveScannedGrid() && writes==beforeTerminal);
-    Printer::blockAll=false;
-    assert(workingMesh.reload() && workingMesh.available());
-    // Reconstruct the candidate after the terminal simulation cleared RAM.
-    workingMesh.beginScanGrid();
-    assert(workingMesh.prepareGrid()==0);
-    assert(workingMesh.saveScannedGrid());
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector) == BedMesh::Storage::formatVersion);
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + BedMesh::Storage::dimensionXOffset) == workingMesh.maxIndex(X_AXIS));
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + 4) == workingMesh.maxIndex(Y_AXIS));
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + 6) == 32);
-    unsigned offset = payload;
-    for (unsigned x = 0; x <= workingMesh.maxIndex(X_AXIS); ++x)
-        for (unsigned y = 0; y <= workingMesh.maxIndex(Y_AXIS); ++y) {
-            const uint16_t word = static_cast<uint16_t>(workingMesh.entry(x, y));
-            assert(eeprom[offset++] == (word >> 8));
-            assert(eeprom[offset++] == (word & 0xff));
-        }
-    assert(workingMesh.reload() && workingMesh.entry(0, 4) == 41);
-
-    const unsigned writesBefore = writes;
-    scanning = true;
-    assert(!workingMesh.foldManualOffset(1) && writes == writesBefore);
-    assert(Com::lastLine == "Finish or cancel scan first");
-    Com::lastLine.clear();
-    assert(!workingMesh.selectSlot(2) && workingMesh.activeSlot() == 1 && writes == writesBefore);
-    assert(Com::lastLine == "Finish or cancel scan first");
-    scanning = false;
-    workingMesh.clearWorking();
-    assert(!workingMesh.foldManualOffset(1) && writes == writesBefore);
-    assert(workingMesh.reload());
-    assert(workingMesh.saveScannedGrid());
-    writeFailure=payload+7;
-    assert(!workingMesh.saveScannedGrid() && !workingMesh.available());
-    writeFailure=-1;
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, sector + 6) == 32);
-
-    storeWord(BedMesh::Storage::activeSlotAddress, 1);
-    writeProtected = true;
-    assert(!workingMesh.selectSlot(2));
-    workingMesh.restoreAtStartup(nullptr);
-    assert(workingMesh.activeSlot() == 1);
-    writeProtected = false;
-    assert(workingMesh.selectSlot(2));
-    workingMesh.restoreAtStartup(nullptr);
-    assert(workingMesh.activeSlot() == 2);
-
-    // Every eligible old sector must be invalidated before settings
-    // acknowledgement, including inactive slots. Preserve unrelated words.
-    for(unsigned slot=1;slot<=BedMesh::maxSlots;++slot) {
-        storeWord(slot*BedMesh::Storage::sectorSize,BedMesh::Storage::formatVersion);
-        storeWord(slot*BedMesh::Storage::sectorSize+2,0x1234);
-    }
-    writeProtected=true;
-    assert(!workingMesh.invalidateAllStored(nullptr));
-    writeProtected=false;
-    writeFailure=3*BedMesh::Storage::sectorSize+1;
-    assert(!workingMesh.invalidateAllStored(nullptr));
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,BedMesh::Storage::sectorSize)==0);
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,4*BedMesh::Storage::sectorSize)==BedMesh::Storage::formatVersion);
-    writeFailure=-1;
-    readFailure=5*BedMesh::Storage::sectorSize;
-    assert(!workingMesh.invalidateAllStored(nullptr));
-    readFailure=-1;
-    assert(workingMesh.invalidateAllStored(nullptr));
-    const auto cleanWrites=writes;
-    assert(workingMesh.invalidateAllStored(nullptr) && writes==cleanWrites);
-    for(unsigned slot=1;slot<=BedMesh::maxSlots;++slot) {
-        assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,slot*BedMesh::Storage::sectorSize)==0);
-        assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,slot*BedMesh::Storage::sectorSize+2)==0x1234);
-    }
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM,BedMesh::Storage::activeSlotAddress)==2);
+    std::memset(eeprom,0xff,sizeof(eeprom));
+    actualProfileGridRoundTrip();
+    profileLifecycle();
+    interruptedProfileWrites();
+    rawGridAdmission();
 }

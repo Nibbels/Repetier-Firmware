@@ -111,18 +111,16 @@ ANCHORS = {
                          "for (const char* text = statusMsg; col < UI_COLS && *text; ++text)"),
     "Homing.cpp": ("__attribute__((noinline)) int8_t Printer::checkHome(",
                    "UIDisplay::ScopedActionExclusion panelExclusion(uid);"),
-    "GCodeMotion.cpp": ("void homeAxes(GCode* com)", "if (!isHomingAllowed(com))",
-                        "void testHomingRepeatability(GCode* pCommand)",
-                        "if (!isHomingAllowed(pCommand))"),
+    "GCodeMotion.cpp": ("void homeAxes(GCode* com)",
+                        "void testHomingRepeatability(GCode* pCommand)"),
     "GCodeCommands.cpp": ("__attribute__((noinline)) void Commands::executeGCode(",
                           "GCodeCommands::dispatchMotion(com);", "case 28: homeAxes(com); break;",
                           "GCodeCommands::dispatchMachine(com);", "case 3028: return testHomingRepeatability(com);"),
     "ZMotion.h": ("return correctionTarget_ == 0 && appliedCorrection_ == 0;",),
-    "UiActions.cpp": ("if (!isHomingAllowed(NULL, 1))",),
     "RF.cpp": ("Calibration::scanSession.dispatching()", "Calibration::scanSession.beginDispatch();",
                "dispatchScanWork(tickDue);", "Calibration::scanSession.finishDispatch()",
                "if (!nEntered)", "nEntered++;", "servicePrintFeatures();", "nEntered--;",
-               "unsigned char isHomingAllowed(", "if (isAnyScanRunning())"),
+               "if (isAnyScanRunning())"),
 }
 
 # Narrow lifetime rules are enabled only for a separately reviewed source
@@ -305,7 +303,45 @@ def validate_owner_snapshot(z, prefix):
     if owner_fingerprint(z, prefix) not in REVIEWED_SOURCE_SHA256:
         raise ValueError("source ownership changed; review before applying lifetime exclusions")
 
-def review_homing_source(z, sketch, motion, board):
+def homing_admission_guards(z, sketch, motion, board):
+    """Recognize the two reviewed source contracts, not arbitrary renamed guards."""
+    rf = z.read(sketch + "RF.cpp").decode()
+    menu = z.read(sketch + "UiActions.cpp").decode()
+    legacy = "unsigned char isHomingAllowed(" in rf
+    current = "bool isHomingAllowed(bool outputLog)" in rf
+    assert legacy != current, (board, "homing admission API")
+    if legacy:
+        guards = ("if (!isHomingAllowed(com))", "if (!isHomingAllowed(pCommand))",
+                  "if (!isHomingAllowed(NULL, 1))")
+    else:
+        header = z.read(sketch + "MotionSafety.h").decode()
+        assert "bool isHomingAllowed(bool outputLog = true);" in header, (board, "homing logging default")
+        # CU-044 removes only the unused command pointer. Refuse changes
+        # to Settings-first denial, scan denial or either diagnostic path.
+        definition = re.search(r"^bool isHomingAllowed\(bool outputLog\)\s*\{.*?^}", rf, re.M | re.S)
+        assert definition, (board, "homing admission definition")
+        normalized = "\n".join(line.strip() for line in definition.group().splitlines()
+                               if line.strip() and not line.lstrip().startswith("//"))
+        expected = """bool isHomingAllowed(bool outputLog) {
+if (!EEPROM::settingsReady()) return false;
+if (isAnyScanRunning()) {
+if (outputLog) {
+Com::printFLN(PSTR("G28: homing blocked during bed scan"));
+}
+showError(ui_text_home, ui_text_operation_denied);
+return false;
+}
+return true;
+}"""
+        assert normalized == expected, (board, "homing admission semantics")
+        guards = ("if (!isHomingAllowed())",) * 3
+    g28 = motion.split("void homeAxes(GCode* com)", 1)[1].split("void selectAbsolutePositioningWithSource(", 1)[0]
+    repeat = motion.split("void testHomingRepeatability(GCode* pCommand)", 1)[1].split("void requestPrintPause(", 1)[0]
+    assert guards[0] in g28 and guards[1] in repeat and guards[2] in menu, (board, "homing admission calls", guards)
+    return guards
+
+
+def review_homing_source(z, sketch, motion, board, guards):
     homing = z.read(sketch + "Homing.cpp").decode()
     panel_guard = "UIDisplay::ScopedActionExclusion panelExclusion(uid);"
     assert homing.count(panel_guard) == 2
@@ -334,7 +370,7 @@ def review_homing_source(z, sketch, motion, board):
     g28 = motion.split("void homeAxes(GCode* com)", 1)[1].split("void selectAbsolutePositioningWithSource(", 1)[0]
     menu = z.read(sketch + "UiActions.cpp").decode()
     menu_home = menu.split("case UI_ACTION_HOME_ALL:", 1)[1].split("case UI_ACTION_LIGHTS_ONOFF:", 1)[0]
-    for action, guard in ((g28, "if (!isHomingAllowed(com))"), (menu_home, "if (!isHomingAllowed(NULL, 1))")):
+    for action, guard in ((g28, guards[0]), (menu_home, guards[2])):
         assert action.count(HOME_ACTION) == 1 and action.index(guard) < action.index(HOME_ACTION), (board, "home action admission")
         assert "Printer::homeAxis(" not in action, (board, "operator homing bypassed the shared action")
     for filename in ("HeatBedScan.cpp", "ZOffsetScan.cpp", "ScanProbe.cpp"):
@@ -455,13 +491,14 @@ def inventory(z, board, phase=False, reviewed_owners=False):
         if filename == "UiFormatting.cpp":
             review_lcd_message_recursion(source, board)
     motion = z.read(sketch + "GCodeMotion.cpp").decode()
+    guards = homing_admission_guards(z, sketch, motion, board)
     repeat = motion[motion.index("void testHomingRepeatability("):motion.index("void requestPrintPause(")]
     # The legacy diagnostic required CMP to be already clear. Automatic CMP
     # suspends it, waits for real correction clearance, then tests only the
     # requested axes. The panel exclusion lives inside the linked checkHome.
     if "Printer::disableCMPnow(true);" in repeat:
         assert re.search(
-            r"if \(!isHomingAllowed\(pCommand\)\)\s*return;.*"
+            re.escape(guards[1]) + r"\s*return;.*"
             r"Printer::blockAll \|\| !Printer::printJob.isIdle\(\) \|\| Printer::pause.blocksCalibration\(\) \|\|\s*"
             r"PrintLine::hasLines\(\) \|\| PrintLine::directMoveActive\(\)\) \{[^}]*return;\s*}.*"
             r"Printer::disableCMPnow\(true\);\s*if \(Printer::zMotion.correctionCleared\(\)\) \{\s*"
@@ -498,7 +535,7 @@ def inventory(z, board, phase=False, reviewed_owners=False):
             assert not match, (board, path, "retired automatic filament program", match.group() if match else "")
     source = z.read(p + "build/sketch/GCodeInput.cpp").decode()
     assert "runFlashScript(" not in source and "executeFlashScript(" not in source
-    split_homing = review_homing_source(z, sketch, motion, board)
+    split_homing = review_homing_source(z, sketch, motion, board, guards)
     frame = fg.inventory(z, board, True, split_lcd_row_tail=True)
     assert not frame["errors"], frame["errors"]
     assert sum(homing_owner(f["name"]) for f in frame["frames"]) == 2, "missing or cloned homing ownership boundary"

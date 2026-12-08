@@ -70,7 +70,8 @@ print("Recovery switch WDR inventory: three bounded table sizes and five rejecti
 # words, bounds and branch encodings. Unrelated executable bodies are
 # represented by instruction-boundary stubs; the full artifact is retained
 # separately. The false CALL's second word is the real LDS r24 opcode.
-def call_boundary(*, entry=True, lds="8091", operand="3f0a", zero="8823", into_operand=False):
+def call_boundary(*, entry=True, lds="8091", operand="3f0a", zero="8823", into_operand=False,
+                  apparent_jump=False):
     owner="dispatchScanWork(bool)"
     rows=[]
     def row(pc, raw, op, args="", name=owner):
@@ -93,9 +94,12 @@ def call_boundary(*, entry=True, lds="8091", operand="3f0a", zero="8823", into_o
     words=[0x8f35,0x8f56,0x8f60,0x8fa2,0x8fcb,0x900f,0x90a5,0x9101,0x9106,
            0x910b,0x9138,0x913d,0x9146,0x9149,0x9156,0x8f0e,0x9253,0x9279,
            0x927d,0x947a,0x94bf]
+    if apparent_jump:
+        words[-1]=0x940c
     for i,w in enumerate(words[:-1]):
         row(0x11dde+2*i,w.to_bytes(2,"little").hex(),".word")
-    row(0x11e06,"bf94"+lds,"call","0x2f2300")
+    row(0x11e06,("0c94" if apparent_jump else "bf94")+lds,
+        "jmp" if apparent_jump else "call","0x12300" if apparent_jump else "0x2f2300")
     row(0x11e0a,operand,"sbc")
     row(0x11e0c,zero,"and","r24, r24")
     for w in set(words):
@@ -106,19 +110,20 @@ def call_boundary(*, entry=True, lds="8091", operand="3f0a", zero="8823", into_o
         row(0x10000,"0c94058f","jmp","0x11e0a",name="caller")
     return sorted(rows)
 
-rows=call_boundary()
-assert tables(rows)==[(0x11dde,0x11e08)]
-assert (0x11e08,bytes.fromhex("80913f0a"),"lds","r24, 0x0a3f","dispatchScanWork(bool)") in rows
-assert all(x[0]!=0x11e0a for x in rows)
-for fault in (dict(entry=False),dict(lds="1092"),dict(operand="0022"),
-              dict(zero="0000"),dict(into_operand=True)):
-    try:
-        tables(call_boundary(**fault))
-    except AssertionError:
-        pass
-    else:
-        raise AssertionError(("unproven CALL/table crossing accepted",fault))
-print("RF1000 recorded CALL/table boundary and five negative controls passed")
+for apparent_jump in (False,True):
+    rows=call_boundary(apparent_jump=apparent_jump)
+    assert tables(rows)==[(0x11dde,0x11e08)]
+    assert (0x11e08,bytes.fromhex("80913f0a"),"lds","r24, 0x0a3f","dispatchScanWork(bool)") in rows
+    assert all(x[0]!=0x11e0a for x in rows)
+    for fault in (dict(entry=False),dict(lds="1092"),dict(operand="0022"),
+                  dict(zero="0000"),dict(into_operand=True)):
+        try:
+            tables(call_boundary(apparent_jump=apparent_jump,**fault))
+        except AssertionError:
+            pass
+        else:
+            raise AssertionError(("unproven CALL/JMP table crossing accepted",apparent_jump,fault))
+print("Recorded CALL and analogous JMP/table boundaries and ten negative controls passed")
 
 # Two bounded switch tables sharing a dispatch owner and helper. The first
 # table must be revalidated after repairing the second table's boundary.

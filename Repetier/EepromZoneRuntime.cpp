@@ -72,7 +72,7 @@ bool saveLive(uint32_t mask) {
 }
 void progress(){device.service();GCodeInput::keepAlive(Processing);}
 bool invalidateMeshes() {
-    if(!BedMesh::invalidateAllStored(progress)) {
+    if(!BedMesh::invalidateAllStored()) {
         failSettings(Result::TransportFault);return false;
     }
     return true;
@@ -90,11 +90,9 @@ bool loadFull(bool reset,bool startup) {
     }
     FactoryDefaults defaults(ScanSettings::defaultLiftMm,ZOffsetScanPoint::defaultIndex);
     auto s=session();Inspection state;
-    bool foldPending=false;
-    if(startup && !reset && !BedMesh::readFoldIntent(foldPending)) {
-        failSettings(Result::TransportFault);return false;
-    }
-    if(!accept(s.restore(defaults,state,reset,foldPending)))return false;
+    // Format-10 profiles own the complete persistent Z calibration.
+    // No internal/external fold completion is admitted at startup.
+    if(!accept(s.restore(defaults,state,reset)))return false;
     // Keep recovery alerts durable until all external mesh markers have
     // been invalidated. A power cut here repeats this work on next boot.
     if((state.alerts&blockBit(Geometry)) && !invalidateMeshes())return false;
@@ -149,6 +147,19 @@ struct Report {
     bool ok=true;
     void field(uint8_t wire,uint16_t pos,PGM_P label,uint8_t digits) {
         if(!ok)return;
+        // Preserve the established M205 wire address as a virtual field.
+        // Never report an obsolete internal ZOffset record as live data.
+        if(pos==address(Field::F_RF_Z_OFFSET)) {
+            if(bedCalibrationReady()) {
+                Com::printF(Com::tEPR2,int(pos));Com::print(' ');
+                Com::print(Printer::zOffset.manualMicrometers());Com::print(' ');
+                Com::printFLN(label);
+            } else {
+                Com::printErrorFLN(PSTR("Z-offset profile unavailable"));
+            }
+            progress();
+            return;
+        }
         const uint8_t id=blockOf(pos);
         if(id!=cached) {
             uint32_t alerts;
@@ -256,6 +267,16 @@ void EEPROM::writeSettings() {
 void EEPROM::update(GCode* com) {
     lastOk=false;
     if(!loaded || !com->hasP() || !com->hasT() || !(com->T==3?com->hasX():com->hasS()))return;
+    // The old physical field is reserved; M206 remains a virtual
+    // external-profile edit with the existing cold/idle admission.
+    if(com->P==address(Field::F_RF_Z_OFFSET)) {
+        if(com->T==2 && com->hasS() && !settingsFaultLatched && !Printer::blockAll
+           && !Printer::printJob.emergencyLocked() && !TemperatureController::autotuneActive()
+           && idle() && heatersOff())
+            lastOk=BedMesh::setManualOffset(com->S);
+        if(!lastOk)Com::printErrorFLN(PSTR("EEPROM Z-offset edit rejected"));
+        return;
+    }
     LiveSettings live;
     auto admit=[&](uint8_t id,uint32_t,const Patch* edits,uint8_t count){
         if(Printer::blockAll || Printer::printJob.emergencyLocked() || TemperatureController::autotuneActive())return false;
@@ -301,15 +322,14 @@ void EEPROM::storeDriveLimit(uint8_t heater,bool maximum,uint8_t value) {
     persist(Patch::byte(f,value));
 }
 void EEPROM::storePreheatProfiles(){saveLive(blockBit(Preheat));}
-bool EEPROM::storeManualZOffset() {
-    return persist(Patch::dword(Field::F_RF_Z_OFFSET, Printer::zOffset.manualMicrometers()));
-}
-bool EEPROM::clearManualZOffset() { return persist(Patch::dword(Field::F_RF_Z_OFFSET, 0)); }
 void EEPROM::meshTransferFault() {
     if (!Printer::blockAll && !Printer::printJob.emergencyLocked())
         failSettings(Result::TransportFault);
 }
-void EEPROM::serviceMeshIO() { device.service(); }
+bool EEPROM::serviceMeshIO() {
+    device.service();
+    return !Printer::blockAll && !Printer::printJob.emergencyLocked();
+}
 void EEPROM::storeSenseOffsetSettings(int16_t digits,int16_t micrometers,bool saveDigits,bool saveMaximum) {
     Patch p[2];uint8_t n=0;
     if(saveDigits)p[n++]=Patch::word(Field::F_RF_MOD_SENSEOFFSET_DIGITS,digits);

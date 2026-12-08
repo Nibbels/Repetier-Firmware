@@ -311,6 +311,10 @@ bool Printer::queueGCodeCoordinates(GCode* com) {
         return false;
     }
     if (!PrintLine::waitForXFreeLines(1) || isAnyScanRunning()) return false;
+    if (!bedCalibrationReady()) {
+        Com::printErrorFLN(PSTR("G0/1: select Off or scan bed"));
+        return false;
+    }
     // The panel can jog an unknown axis locally. A host motion needs a
     // full machine reference, still valid after any foreground queue wait.
     if (!areAxisHomed()) {
@@ -637,7 +641,8 @@ void Printer::enableSenseOffsetnow(void) {
 
 void Printer::enableCMPnow(void) {
     InterruptProtectedBlock lock;
-    if (areAxisHomed() && movementUnlocked() && !isAnyScanRunning() && !blockAll && !printJob.commandsBlocked())
+    if (bedCalibrationReady() && areAxisHomed() && movementUnlocked() && !isAnyScanRunning()
+        && !blockAll && !printJob.commandsBlocked())
         zMotion.enableCompensation();
 }
 

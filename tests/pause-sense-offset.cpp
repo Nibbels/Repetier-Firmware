@@ -62,6 +62,8 @@ char g_nHeatBedScanStatus = 0, g_nZOSScanStatus = 0;
 int32_t g_offsetZCompensationSteps = 250;
 short g_ZCompensationMax = 200;
 bool meshAvailable = true;
+bool profileReady = true;
+bool bedCalibrationReady() { return profileReady; }
 bool bedMeshAvailable() { return meshAvailable; }
 long bedMeshHighestZSteps() { return g_offsetZCompensationSteps; }
 short bedMeshLowestZSteps() { return g_ZCompensationMax; }
@@ -125,7 +127,6 @@ constexpr uint16_t EPR_RF_EMERGENCYZSTOPDIGITSMAX = EepromZones::address(EepromZ
 namespace EEPROM {
 bool settingsReady() { return true; }
 unsigned persistenceCommits = 0;
-void storeManualZOffset(){++persistenceCommits;}
 void publishSenseOffsetSettings();
 void storeSenseOffsetSettings(int16_t, int16_t, bool, bool);
 bool storePressureLimits(bool,int32_t,int32_t,bool,bool);
@@ -764,6 +765,22 @@ long getZMeshDepth(long x, long y) {
     return 37 + x / 32 - y / 64;
 }
 
+long getZMeshShape(long x, long y) {
+    return getZMeshDepth(x,y) - g_offsetZCompensationSteps;
+}
+void fixtureReference(int32_t steps) {
+    auto offset=Printer::zOffset.persistentOffset();
+    assert(BedMeshProfile::stepsToFine(steps,Printer::stepsPerMm(Z_AXIS),offset.referenceFine));
+    assert(Printer::zOffset.setPersistentOffset(offset,Printer::stepsPerMm(Z_AXIS)));
+}
+namespace BedMesh {
+bool setManualOffset(int32_t micrometers) {
+    if (!profileReady) return false;
+    if (!Printer::zOffset.setManualMicrometers(micrometers,Printer::stepsPerMm(Z_AXIS))) return false;
+    ++EEPROM::persistenceCommits;return true;
+}
+}
+
 constexpr uint8_t OCF0A = 1;
 uint8_t EXTRUDER_OCR = 0, TCNT0 = 0;
 struct Timer0Flags {
@@ -1347,7 +1364,7 @@ void parkAndResume() {
     sample(0, 40);
     const long zeroForceTarget = Printer::zMotion.correctionTarget();
     const long printMesh = getZMeshDepth(Printer::xyMotion.nominalSteps(X_AXIS), Printer::xyMotion.nominalSteps(Y_AXIS));
-    assert(zeroForceTarget == printMesh + Printer::zOffset.effectiveSteps());
+    assert(zeroForceTarget == printMesh - g_offsetZCompensationSteps + Printer::zOffset.effectiveSteps());
 
     sample(printingForce, 40);
     assert(Printer::zMotion.correctionTarget() > zeroForceTarget);
@@ -1884,7 +1901,7 @@ void layerFadeAndZHop() {
     Printer::xyMotion.setNominalSteps(X_AXIS, 5280); // Interpolated bed depth of 202 steps.
     Printer::xyMotion.setNominalSteps(Y_AXIS, 0);
     Printer::digitCompensation.setDigitZEnabled(false);
-    const long offset = Printer::zOffset.effectiveSteps();
+    const long offset = Printer::zOffset.effectiveSteps() - g_offsetZCompensationSteps;
 
     withStartLine([&] {
         planMove(primeZ, true);
@@ -1919,7 +1936,7 @@ void compensationBoundaries() {
     Printer::xyMotion.setNominalSteps(X_AXIS, 5280); // Interpolated bed depth of 202 steps.
     Printer::xyMotion.setNominalSteps(Y_AXIS, 0);
     Printer::digitCompensation.setDigitZEnabled(false);
-    const long offset = Printer::zOffset.effectiveSteps();
+    const long offset = Printer::zOffset.effectiveSteps() - g_offsetZCompensationSteps;
     const long fadeStart = layers.fadeStartSteps();
     const long fadeEnd = bedMeshFadeEndSteps();
 
@@ -1970,7 +1987,9 @@ void compensationBoundaries() {
     Printer::setStepsPerMm(Z_AXIS, 2560.0f);
     layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     Printer::zOffset.refreshSteps(Printer::stepsPerMm(Z_AXIS));
-    const long scaledOffset = Printer::zOffset.effectiveSteps();
+    // New measured profile at the new scale, still 250 steps at its top.
+    fixtureReference(g_offsetZCompensationSteps);
+    const long scaledOffset = Printer::zOffset.effectiveSteps() - g_offsetZCompensationSteps;
     settleDigitZ(32767);
     expectCompensation(0, 215 + scaledOffset + 600, 0.0f, 1);
 
@@ -1988,10 +2007,12 @@ void compensationBoundaries() {
     expectCompensation(256, 250 + scaledOffset, 0.0f, 1);
     // No interpolation from an invalidated mesh or stale extrema.
     meshAvailable = false;
+    fixtureReference(0); // explicitly commissioned flat profile
     g_ZCompensationMax = 200;
     assert(bedMeshFadeEndSteps() == layers.fadeStartSteps());
     expectCompensation(256, scaledOffset, 0.0f, 0);
     meshAvailable = true;
+    fixtureReference(g_offsetZCompensationSteps);
     assert(bedMeshFadeEndSteps() == 1256);
     expectCompensation(256, 250 + scaledOffset, 0.0f, 1);
 }
@@ -2535,6 +2556,7 @@ void automaticCompensation() {
     auto& sense = Printer::senseOffsetControl;
     job.finishPrintMotion();
     meshAvailable=false;
+    fixtureReference(0);
     sense.publishStoredLimits(1250,70);
     sense.setAutoStart(true);
     sense.setThresholdDigits(0);
@@ -2579,6 +2601,12 @@ void automaticCompensation() {
     assert(motorShutdowns==before+1);
     GCode move;
     move.X=13;
+    profileReady=false;
+    const auto oldX=Printer::moveTarget.machineMM(X_AXIS);
+    const auto oldMoves=PrintLine::plannedMoves;
+    assert(!Printer::queueGCodeCoordinates(&move) && !job.isPrinting());
+    assert(Printer::moveTarget.machineMM(X_AXIS)==oldX && PrintLine::plannedMoves==oldMoves);
+    profileReady=true;
     assert(Printer::queueGCodeCoordinates(&move) && job.isPrinting());
     assert(sense.limits().thresholdDigits==1250 && sense.limits().maxMicrometers==70);
     sense.setThresholdDigits(640);
@@ -5228,6 +5256,7 @@ void initializeOffsets() {
 }
 
 int main(int argc, char** argv) {
+    fixtureReference(g_offsetZCompensationSteps);
     Printer::zMotion.enableCompensation();
     assert(argc == 2);
     Printer::extrusionOutput.setStepInterval(15); // settled calibration in lifecycle fixture

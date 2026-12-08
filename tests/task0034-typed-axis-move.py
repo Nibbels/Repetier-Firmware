@@ -51,6 +51,8 @@ namespace Com {void printFLN(const char*){++diagnostics;}void printErrorFLN(cons
 namespace Extruder {bool allHeatersCalibrated(){return calibrated;}}
 enum class QueueMoveResult : uint8_t { Rejected, NoMotion, Published };
 static bool scanAfterWait,scanActive,loseHomeDuringWait;
+static bool profileReady=true;
+bool bedCalibrationReady(){return profileReady;}
 bool isAnyScanRunning(){return scanActive;}
 namespace PrintLine {
     bool waitForXFreeLines(uint8_t){
@@ -147,6 +149,13 @@ int main(){
     scanAfterWait=true;
     assert(!Printer::queueGCodeCoordinates(&waiting) && !planned && !admitted);
     scanAfterWait=false;
+    profileReady=false;
+    const auto priorProfileLoss=capture(false);
+    assert(!Printer::queueGCodeCoordinates(&waiting) && !planned && !admitted);
+    assert(diagnostics==priorProfileLoss.d+1);
+    diagnostics=priorProfileLoss.d;
+    equal(priorProfileLoss,capture(false));
+    profileReady=true;
     loseHomeDuringWait=true;
     const Result beforeLoss=capture(false);
     assert(!Printer::queueGCodeCoordinates(&waiting) && !Printer::homed);

@@ -1,0 +1,240 @@
+{
+  "scope": "Local executed finite linked cases; archived exact #2567 ELF/IRQ/transport and updated test sources; not canonical qualification, general WCET or hardware proof.",
+  "candidateHead": "15c6788962b204323235b50224357bf14c5167b9",
+  "testedMerge": "8bf788b7ceb66ad0f376aef7c84398a11bc2a6ad",
+  "artifact": {
+    "id": 16105632537,
+    "sha256": "84b69446d7dd7b333f27285f4f298b13e82ce9e176975bce9bb2f001a584c9be",
+    "sourceBundleSha256": "603591a6ce8545642efb78f7ff6d26001cefeb76025e1ae14d83a05c636a29ff"
+  },
+  "testedSourceBlobs": {
+    "tools/task0032/mesh_host_credit.py": "184475c776f022c7767b894489fdb9d32ef8c198",
+    "tools/task0032/foreground_fixture.py": "08e278857024a99011ea1898116728e36e8621a3",
+    "tools/task0032/dms_foreground.py": "c9fd0015c258c53067de0dfba4d6162c729c6267",
+    "tools/task0032/nested_e_linked.py": "ff5ed24e631ff627d23c1204d3f30a5a8d175d92",
+    "tools/task0032/mesh_live_linked.py": "62e6d4f4e16b54f5e7b4666fcf5a9356f30a51be"
+  },
+  "driverBlob": "c3a525466896557403a01a3ee9393a9d35f9bd42",
+  "diagnosticBlob": "22e70871eec8d542c4470d55851462ae6bd13fe5",
+  "reproduction": {
+    "driver": "tools/task0032/mesh_live_diagnostic.py",
+    "arguments": "--evidence <extracted #2567 artifact> --board <board> --credit <63|127|overcredit> --control-order <early|late> --out <result.json>",
+    "rawJsonSerialization": "json.dumps(rows); Python 3.13.5",
+    "note": "RF1000/63 reproduced twice with exactly equal raw JSON SHA256. Canonical full matrix remains mandatory."
+  },
+  "positiveInput": {
+    "slotsPerSegment": 240,
+    "segments": 3,
+    "creditBytes": [
+      63,
+      127
+    ],
+    "numberedBinaryV2G21": 20,
+    "hostStartMs": 85,
+    "minimumFrameStartPeriodCycles": 16000,
+    "hostReceiveDelayCycles": 640,
+    "scopeMs": 250,
+    "expectedThermalPasses": 2
+  },
+  "positive": [
+    {
+      "board": "RF1000",
+      "credit": 63,
+      "controlOrder": "early",
+      "observedServiceCycles": 209223,
+      "ringPeak": 60,
+      "remainingReserveLowerAfterObservedService": 1150777,
+      "stopCycle": 3745390,
+      "rxReadCompletionsDuringTx": 31,
+      "dor": 0,
+      "loss": 0,
+      "reportSha256": "c6bbaa746b83c664704516b9bdaafe7cbed4394f6432e2fa43d3e3faf5831e7a"
+    },
+    {
+      "board": "RF1000",
+      "credit": 127,
+      "controlOrder": "early",
+      "observedServiceCycles": 227921,
+      "ringPeak": 100,
+      "remainingReserveLowerAfterObservedService": 1132079,
+      "stopCycle": 3743569,
+      "rxReadCompletionsDuringTx": 31,
+      "dor": 0,
+      "loss": 0,
+      "reportSha256": "98a4e8d743a017da1ef7af486768bf8ead1a8b705249655025f970b85a85fe07"
+    },
+    {
+      "board": "RF2000",
+      "credit": 63,
+      "controlOrder": "early",
+      "observedServiceCycles": 232750,
+      "ringPeak": 60,
+      "remainingReserveLowerAfterObservedService": 1117650,
+      "stopCycle": 3733948,
+      "rxReadCompletionsDuringTx": 22,
+      "dor": 0,
+      "loss": 0,
+      "reportSha256": "2791dc93afec40d089aa11289af29ad84d6312a7faeea606332bf2dbfa1d6088"
+    },
+    {
+      "board": "RF2000",
+      "credit": 127,
+      "controlOrder": "early",
+      "observedServiceCycles": 252123,
+      "ringPeak": 100,
+      "remainingReserveLowerAfterObservedService": 1098277,
+      "stopCycle": 3736700,
+      "rxReadCompletionsDuringTx": 22,
+      "dor": 0,
+      "loss": 0,
+      "reportSha256": "474d63d654d18683819dc3b8677db81069a495708a75a3ea866e0b1047421de8"
+    },
+    {
+      "board": "RF2000v2",
+      "credit": 63,
+      "controlOrder": "early",
+      "observedServiceCycles": 229137,
+      "ringPeak": 60,
+      "remainingReserveLowerAfterObservedService": 1137263,
+      "stopCycle": 3739488,
+      "rxReadCompletionsDuringTx": 26,
+      "dor": 0,
+      "loss": 0,
+      "reportSha256": "0bd4939d0f53dc72822d8436a66be5cf03a170b363bfbd9e288212a2229cb814"
+    },
+    {
+      "board": "RF2000v2",
+      "credit": 127,
+      "controlOrder": "early",
+      "observedServiceCycles": 245227,
+      "ringPeak": 110,
+      "remainingReserveLowerAfterObservedService": 1121173,
+      "stopCycle": 3738937,
+      "rxReadCompletionsDuringTx": 26,
+      "dor": 0,
+      "loss": 0,
+      "reportSha256": "decafe5026bde21214addbfa046c84453317e6dab032df5f26eeb010327b5941"
+    },
+    {
+      "board": "RF2000-X44",
+      "credit": 63,
+      "controlOrder": "early",
+      "observedServiceCycles": 218436,
+      "ringPeak": 60,
+      "remainingReserveLowerAfterObservedService": 1138364,
+      "stopCycle": 3745123,
+      "rxReadCompletionsDuringTx": 23,
+      "dor": 0,
+      "loss": 0,
+      "reportSha256": "fb593353697acd11d56550b0be27cab4f3a2b7b5891996a8bccd738057ddcc7a"
+    },
+    {
+      "board": "RF2000-X44",
+      "credit": 127,
+      "controlOrder": "early",
+      "observedServiceCycles": 229995,
+      "ringPeak": 100,
+      "remainingReserveLowerAfterObservedService": 1126805,
+      "stopCycle": 3742663,
+      "rxReadCompletionsDuringTx": 23,
+      "dor": 0,
+      "loss": 0,
+      "reportSha256": "a1eef5826c96259e0327bdba61f8b648ebd621cefab8a093be19a9728d462463"
+    }
+  ],
+  "negativeInput": {
+    "slotsPerSegment": 144,
+    "segments": 3,
+    "numberedBinaryV2G21": 24,
+    "frozenUnfundedWindows": [
+      1536000,
+      1936000
+    ],
+    "scopeMs": 200
+  },
+  "negative": [
+    {
+      "board": "RF1000",
+      "controlOrder": "early",
+      "stickyToTerminalCycles": 11391,
+      "stickyPc": "0x29fe8",
+      "terminalPc": "0x7ca8",
+      "stickyCycle": 1960352,
+      "terminalCycle": 1971743,
+      "derivedRevokeTail": 503,
+      "derivedDiscardTail": 694,
+      "conditionalStickyToRevokeReturnUpperForThisPrefix": 11894,
+      "conditionalStickyToDiscardReturnUpperForThisPrefix": 12085,
+      "reportSha256": "c56cf3f4ac274fead98db2fc6997fdc7c9b686b60e3c492d66a1f59eb6cf293f"
+    },
+    {
+      "board": "RF2000",
+      "controlOrder": "early",
+      "stickyToTerminalCycles": 7877,
+      "stickyPc": "0x196aa",
+      "terminalPc": "0x7524",
+      "stickyCycle": 1947620,
+      "terminalCycle": 1955497,
+      "derivedRevokeTail": 772,
+      "derivedDiscardTail": 963,
+      "conditionalStickyToRevokeReturnUpperForThisPrefix": 8649,
+      "conditionalStickyToDiscardReturnUpperForThisPrefix": 8840,
+      "reportSha256": "bbb0e0ebf7ef7aa029ad6357fa5b64ef2c6b64905ff60e169276a684ecf7ff2c"
+    },
+    {
+      "board": "RF2000v2",
+      "controlOrder": "early",
+      "stickyToTerminalCycles": 4655,
+      "stickyPc": "0x19288",
+      "terminalPc": "0x752a",
+      "stickyCycle": 1947551,
+      "terminalCycle": 1952206,
+      "derivedRevokeTail": 772,
+      "derivedDiscardTail": 963,
+      "conditionalStickyToRevokeReturnUpperForThisPrefix": 5427,
+      "conditionalStickyToDiscardReturnUpperForThisPrefix": 5618,
+      "reportSha256": "c7903d35ea3c62467459e785d037006766688d25328fcb2a364fcd6968ab7400"
+    },
+    {
+      "board": "RF2000-X44",
+      "controlOrder": "early",
+      "stickyToTerminalCycles": 7479,
+      "stickyPc": "0x2a0f4",
+      "terminalPc": "0x72d0",
+      "stickyCycle": 1960435,
+      "terminalCycle": 1967914,
+      "derivedRevokeTail": 487,
+      "derivedDiscardTail": 678,
+      "conditionalStickyToRevokeReturnUpperForThisPrefix": 7966,
+      "conditionalStickyToDiscardReturnUpperForThisPrefix": 8157,
+      "reportSha256": "aaf00249e42142fe41c50572409b64af3625ef76345b72a1bbb5d7fbfe2cc2a7"
+    },
+    {
+      "board": "RF2000-X44",
+      "controlOrder": "late",
+      "stickyToTerminalCycles": 7479,
+      "stickyPc": "0x2a0f4",
+      "terminalPc": "0x72d0",
+      "stickyCycle": 1960435,
+      "terminalCycle": 1967914,
+      "derivedRevokeTail": 487,
+      "derivedDiscardTail": 678,
+      "conditionalStickyToRevokeReturnUpperForThisPrefix": 7966,
+      "conditionalStickyToDiscardReturnUpperForThisPrefix": 8157,
+      "reportSha256": "d478f8d6676acc81393433ff2f20a75ef89840138b4495a76ae78cdd056d85d9"
+    }
+  ],
+  "suffixReuse": {
+    "sourceMerge": "ae79157c48bb8ccd73135821539289d34e896c81",
+    "sourceArtifact": 16102052347,
+    "comparison": "Actual downloaded #2561 and #2567, all four ELF SHA256 and complete A73 foregroundMask objects equal; endpoint PCs equal. Derived callee upper bounds from check-sticky-terminal-tail.py, not a measured physical cut."
+  },
+  "open": [
+    "positive heater load",
+    "measured slot/active CMP",
+    "minimum queue reserve",
+    "M112/sticky FE during actual EEPROM wait",
+    "current integration synchronization and exact combined canonical qualification"
+  ],
+  "releaseProof": false
+}

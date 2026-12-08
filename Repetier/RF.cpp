@@ -121,7 +121,7 @@ void initializeCaseLight() {
 
 static void setupForPrinting() {
     uid.beginBootEye();
-    BedMesh::restoreAtStartup([]() { uid.serviceBootEye(); });
+    BedMesh::restoreAtStartup(true);
     uid.finishBootEye();
     EEPROM::reportRecovery();
 
@@ -289,8 +289,8 @@ unsigned char isMovingAllowed(const char* pszCommand, char outputLog) {
 
 } // isMovingAllowed
 
-unsigned char isHomingAllowed(GCode* com, char outputLog) {
-    if(!EEPROM::settingsReady())return 0;
+bool isHomingAllowed(bool outputLog) {
+    if (!EEPROM::settingsReady()) return false;
 
     if (isAnyScanRunning()) {
         // do not allow homing while the heat bed scan is in progress
@@ -298,17 +298,9 @@ unsigned char isHomingAllowed(GCode* com, char outputLog) {
             Com::printFLN(PSTR("G28: homing blocked during bed scan"));
         }
         showError(ui_text_home, ui_text_operation_denied);
-
-        return 0;
+        return false;
     }
-
-    if (!com) {
-        // there is nothing more which we can check
-        return 1;
-    }
-
-    // we allow the homing at the moment
-    return 1;
+    return true;
 } // isHomingAllowed
 
 bool hardwareTypeMatches() {

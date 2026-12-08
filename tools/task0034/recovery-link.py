@@ -299,9 +299,9 @@ def proven_parser_tables(instructions):
             address=int.from_bytes(operand[1],"little")
             data=(end-2,tail[1][:2],".word","",ins[4])
             if tail[2]=="call" or (tail[2]=="jmp" and tail[1][2:]==bytes.fromhex("8091")):
-                # RF1000 #2106 and RF2000v2 #887: the last word may decode
-                # as CALL (0x94bf) or JMP (0x945d), consuming the first
-                # word of the real LDS r24. The preceding status path
+                # RF1000 #2106, RF2000v2 #2200 (Mesh) and #887 (Q18): the
+                # last word may decode as CALL (0x94bf) or JMP (0x940c/0x945d),
+                # consuming the first word of the real LDS r24. The status path
                 # jumps directly to this boundary, independently of the
                 # switch destinations. Require the encoded entry, SRAM
                 # operand and following zero test, not just a comment.

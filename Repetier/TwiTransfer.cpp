@@ -11,6 +11,7 @@ constexpr uint32_t twiTimeoutMs = 3;
 }
 
 TwiTransfer* TwiTransfer::active_ = nullptr;
+uint8_t* TwiTransfer::activeBuffer_ = nullptr;
 
 void TwiTransfer::beginBus() {
     // ATmega2560 hardware TWI: D20/PD1 (SDA), D21/PD0 (SCL).
@@ -24,9 +25,10 @@ void TwiTransfer::beginBus() {
     TWCR = _BV(TWEN);
 }
 
-bool TwiTransfer::start(uint8_t addressByte, uint8_t length, uint32_t now) {
-    if (active_ || length > sizeof(bytes_))
+bool TwiTransfer::start(uint8_t addressByte, uint8_t* bytes, uint8_t length, uint32_t now) {
+    if (active_ || !bytes || length > maxBufferLength)
         return false;
+    activeBuffer_ = bytes;
     active_ = this;
     addressByte_ = addressByte;
     length_ = length;
@@ -38,7 +40,7 @@ bool TwiTransfer::start(uint8_t addressByte, uint8_t length, uint32_t now) {
 }
 
 bool TwiTransfer::write(uint8_t address, const uint8_t* bytes, uint8_t length, uint32_t now) {
-    if (!length || !start(address << 1, length, now))
+    if (!bytes || !length || length > sizeof(bytes_) || !start(address << 1, bytes_, length, now))
         return false;
     for (uint8_t i = 0; i < length; ++i)
         bytes_[i] = bytes[i];
@@ -46,11 +48,19 @@ bool TwiTransfer::write(uint8_t address, const uint8_t* bytes, uint8_t length, u
 }
 
 bool TwiTransfer::read(uint8_t address, uint8_t length, uint32_t now) {
-    return length && start((address << 1) | 1, length, now);
+    return length && length <= sizeof(bytes_) && start((address << 1) | 1, bytes_, length, now);
+}
+
+bool TwiTransfer::writeBuffer(uint8_t address, uint8_t* bytes, uint8_t length, uint32_t now) {
+    return length && start(address << 1, bytes, length, now);
+}
+
+bool TwiTransfer::readBuffer(uint8_t address, uint8_t* bytes, uint8_t length, uint32_t now) {
+    return length && start((address << 1) | 1, bytes, length, now);
 }
 
 bool TwiTransfer::probe(uint8_t address, uint32_t now) {
-    return start(address << 1, 0, now);
+    return start(address << 1, bytes_, 0, now);
 }
 
 void TwiTransfer::stop(State pending) {
@@ -60,7 +70,14 @@ void TwiTransfer::stop(State pending) {
 
 void TwiTransfer::finish(State result) {
     state_ = result;
+    activeBuffer_ = nullptr;
     active_ = nullptr;
+}
+
+void TwiTransfer::resetBus() {
+    TWCR = 0;
+    TWCR = _BV(TWEN);
+    finish(State::Error);
 }
 
 void TwiTransfer::receiveByte() {
@@ -90,7 +107,7 @@ void TwiTransfer::service(uint32_t now) {
         case TW_MT_SLA_ACK:
         case TW_MT_DATA_ACK:
             if (position_ < length_) {
-                TWDR = bytes_[position_++];
+                TWDR = activeBuffer_[position_++];
                 TWCR = twiProceed;
             } else {
                 stop(State::Stop);
@@ -103,11 +120,20 @@ void TwiTransfer::service(uint32_t now) {
             receiveByte();
             break;
         case TW_MR_DATA_ACK:
-            bytes_[position_++] = TWDR;
+            if (position_ + 1 >= length_) {
+                stop(State::StopAfterError);
+                break;
+            }
+            activeBuffer_[position_++] = TWDR;
             receiveByte();
             break;
         case TW_MR_DATA_NACK:
-            bytes_[position_++] = TWDR;
+            if (position_ < length_)
+                activeBuffer_[position_++] = TWDR;
+            else {
+                stop(State::StopAfterError);
+                break;
+            }
             stop(position_ == length_ ? State::Stop : State::StopAfterError);
             break;
         case TW_MT_ARB_LOST:
@@ -123,17 +149,18 @@ void TwiTransfer::service(uint32_t now) {
 
     // Progress already signalled by the hardware takes precedence over time
     // spent elsewhere in the foreground. Reset only when the bus is stuck.
-    if (now - lastEventAt_ >= twiTimeoutMs) {
-        TWCR = 0;
-        TWCR = _BV(TWEN);
-        finish(State::Error);
-    }
+    if (now - lastEventAt_ >= twiTimeoutMs)
+        resetBus();
 }
 
 bool TwiTransfer::wait() {
     while (busy())
         service(millis());
     return succeeded();
+}
+
+void TwiTransfer::cancel() {
+    if (busy()) resetBus();
 }
 
 void TwiTransfer::finishActive() {

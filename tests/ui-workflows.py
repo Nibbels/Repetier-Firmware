@@ -70,7 +70,9 @@ def main():
     assert "#define UI_MOD_PAGES , &ui_page_mod" in menu
     for key, action in (("E1", "UP"), ("E2", "DOWN")):
         assert f"if (!Gpio::Pin<ENABLE_KEY_{key}>::read()) {{ ++pressed; action = UI_ACTION_RF_HEAT_BED_{action}; }}" in ui
-    assert "case ZOffset:Printer::zOffset.setManualMicrometers(int32_t(d.u32(Field::F_RF_Z_OFFSET)),Printer::stepsPerMm(Z_AXIS));" in read("EepromZoneLive.cpp")
+    assert "case ZOffset:break; // the selected external profile owns the live value" in read("EepromZoneLive.cpp")
+    assert "BedMesh::adjustManualOffset(" in act
+    assert "BedMesh::setManualOffset(" in settings
 
     parser = (section(fmt, "void UIDisplay::parse(", "// Format a complete placeholder")
               + section(fmt, "void UIDisplay::renderField(", "        case 'a':")
@@ -123,7 +125,7 @@ def main():
         + "\n" + section(epr, "void EEPROM::storeSecondaryToolOffset(", "\n#endif")
         + "\n#endif\n"
         + section(epr, "void EEPROM::storeFanDivisor(", "#if NUM_EXTRUDER > 1\nvoid EEPROM::storeSecondaryToolOffset(")
-        + section(epr, "void EEPROM::storePreheatProfiles()", "bool EEPROM::clearManualZOffset(")
+        + section(epr, "void EEPROM::storePreheatProfiles()", "void EEPROM::meshTransferFault(")
         + read("PreheatProfiles.cpp")[read("PreheatProfiles.cpp").index("bool PreheatProfiles::readStored("):]
     )
     # Compile the complete real tree, not synthetic copies of the filtered lists.
@@ -366,7 +368,7 @@ namespace EEPROM {
 void storeFanDivisor(uint8_t); void storeFanDuty(bool,uint8_t);
 unsigned liftStores=0;
 void storeScanLift(float value){assert(value==scanLift);++liftStores;}
-void storePreheatProfiles(); bool storeManualZOffset();
+void storePreheatProfiles();
 bool ready=true, failNext=false;
 bool settingsReady(){return ready;}
 unsigned toolStores=0;
@@ -376,6 +378,29 @@ bool pending=false, ackOK=false;
 unsigned ackCalls=0;
 bool recoveryPending(){return pending;}
 bool acknowledgeRecovery(){assert(pending);++ackCalls;return ackOK;}
+}
+// Profile transport boundary: only a changed persistent offset programs
+// a header; internal settings bytes and dynamic SenseOffset are not written.
+namespace BedMesh {
+BedMeshProfile::Offset durableOffset{0,0};
+unsigned headerWrites=0;
+bool commitOffset(const BedMeshProfile::Offset& next,int16_t sense){
+    auto& z=Printer::zOffset;
+    if(scanActive || !z.canSetPersistentOffset(next,sense,scale))return false;
+    if(next.referenceFine!=durableOffset.referenceFine || next.manualMicrometers!=durableOffset.manualMicrometers){
+        durableOffset=next;++headerWrites;
+    }
+    return z.setPersistentOffset(next,sense,scale);
+}
+bool setManualOffset(int32_t manual){
+    auto next=Printer::zOffset.persistentOffset();next.manualMicrometers=manual;
+    return commitOffset(next,Printer::zOffset.senseMicrometers());
+}
+bool adjustManualOffset(int16_t delta){
+    BedMeshProfile::Offset next;int16_t sense;
+    Printer::zOffset.prepareBedButton(delta,ZOffset::maxManualMicrometers,next,sense);
+    return commitOffset(next,sense);
+}
 }
 using EepromZones::Patch;
 using EepromZones::Field;
@@ -681,7 +706,7 @@ void offset() {
     auto set=[&](int32_t manual,uint8_t sense) {
         z.setManualMicrometers(manual,scale); z.clearSenseOffset(scale);
         z.applySenseIncrement(z.prepareSenseIncrement(sense,1000,scale));
-        EEPROM::storeManualZOffset(); HAL::writes.clear();
+        assert(BedMesh::setManualOffset(manual)); HAL::writes.clear(); BedMesh::headerWrites=0;
     };
     auto press=[&](int action) { uid.mainSwitchCase(action); };
     uid.menuLevel=0; uid.menuPos[0]=1;
@@ -700,7 +725,7 @@ void offset() {
     assert(!Printer::offsetMoves && !EEPROM::toolStores && extruder[1].offsetMM[0]==34 && extruder[1].offsetMM[1]==0);
 #endif
     assert(z.manualMicrometers()==0 && z.senseMicrometers()==200 && z.effectiveSteps()==total);
-    assert(HAL::writes.empty() && HAL::eeprom==before);
+    assert(HAL::writes.empty() && HAL::eeprom==before && !BedMesh::headerWrites);
     scanActive=false;
     press(UI_ACTION_DISABLE_STEPPER); press(UI_ACTION_SET_E_ORIGIN);
     assert(Printer::disables==1 && Printer::eOrigins==1);
@@ -799,30 +824,30 @@ void offset() {
     before=HAL::eeprom;
 #endif
     for(int i=1;i<=40;i++) {
-        HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_DOWN);
+        HAL::writes.clear(); BedMesh::headerWrites=0; press(UI_ACTION_RF_HEAT_BED_DOWN);
         assert(z.manualMicrometers()==5*i && z.senseMicrometers()==205-5*i);
-        assert(z.effectiveSteps()==int32_t(205*scale/1000.0f));
-        assert(FixtureEeprom::readDword(offsetPos)==5*i && (HAL::writes==std::vector<unsigned>{offsetPos}));
-        unchangedExcept(before,offsetPos,offsetPos+4);
-        HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_UP);
+        assert(z.effectiveSteps()==int32_t(std::round(205*scale/1000.0f)));
+        assert(BedMesh::durableOffset.manualMicrometers==5*i && BedMesh::headerWrites==1);
+        assert(HAL::writes.empty() && HAL::eeprom==before);
+        press(UI_ACTION_RF_HEAT_BED_UP);
         assert(z.manualMicrometers()==5*i && z.senseMicrometers()==200-5*i);
-        assert(z.effectiveSteps()==total && HAL::writes.empty());
+        assert(z.effectiveSteps()==total && HAL::writes.empty() && BedMesh::headerWrites==1);
     }
     // Simulated reboot/reload: only the manual part is durable.
     set(25,100); press(UI_ACTION_RF_HEAT_BED_DOWN); press(UI_ACTION_RF_HEAT_BED_UP);
     assert(z.manualMicrometers()==30 && z.senseMicrometers()==95);
-    z.clearSenseOffset(scale); z.setManualMicrometers(FixtureEeprom::readDword(offsetPos),scale);
+    assert(z.setPersistentOffset(BedMesh::durableOffset,0,scale));
     assert(z.manualMicrometers()==30 && z.senseMicrometers()==0);
     // Insufficient dynamic offset: the remaining portion of UP reduces manual.
     set(20,2); auto initial=z.effectiveSteps();
-    press(UI_ACTION_RF_HEAT_BED_DOWN); HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_UP);
+    press(UI_ACTION_RF_HEAT_BED_DOWN); HAL::writes.clear(); BedMesh::headerWrites=0; press(UI_ACTION_RF_HEAT_BED_UP);
     assert(z.manualMicrometers()==22 && z.senseMicrometers()==0 && z.effectiveSteps()==initial);
-    assert(FixtureEeprom::readDword(offsetPos)==22 && (HAL::writes==std::vector<unsigned>{offsetPos}));
+    assert(BedMesh::durableOffset.manualMicrometers==22 && BedMesh::headerWrites==1 && HAL::writes.empty());
     // Zero snapping and upper clamp are intentionally not an exact transfer.
     set(-2,20); press(UI_ACTION_RF_HEAT_BED_DOWN); assert(z.manualMicrometers()==0);
     press(UI_ACTION_RF_HEAT_BED_UP); assert(z.manualMicrometers()==0 && z.senseMicrometers()==15);
     set(ZOffset::maxManualMicrometers,20); press(UI_ACTION_RF_HEAT_BED_DOWN);
-    assert(HAL::writes.empty()); press(UI_ACTION_RF_HEAT_BED_UP);
+    assert(HAL::writes.empty() && !BedMesh::headerWrites); press(UI_ACTION_RF_HEAT_BED_UP);
     assert(z.manualMicrometers()==ZOffset::maxManualMicrometers && z.senseMicrometers()==15);
     // Outside the Mod and maintenance pages the bed keys do not alter offsets.
     set(50,25); const auto saved=HAL::eeprom;
@@ -834,7 +859,7 @@ void offset() {
     uid.menuLevel=1; uid.menuPos[0]=1;
     press(UI_ACTION_RF_HEAT_BED_DOWN);
     press(UI_ACTION_RF_HEAT_BED_UP);
-    assert(HAL::writes.empty() && HAL::eeprom==saved);
+    assert(HAL::writes.empty() && HAL::eeprom==saved && !BedMesh::headerWrites);
     assert(z.manualMicrometers()==50 && z.senseMicrometers()==25);
     assert(FixtureEeprom::readWord(sensePos)==700);
 }

@@ -94,7 +94,7 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         w.u16(Field::F_RF_PREHEAT_A_BED,a.bed);w.u16(Field::F_RF_PREHEAT_A_HOTEND,a.hotend);
         w.u16(Field::F_RF_PREHEAT_B_BED,b.bed);w.u16(Field::F_RF_PREHEAT_B_HOTEND,b.hotend);break;
     }
-    case ZOffset:w.u32(Field::F_RF_Z_OFFSET,Printer::zOffset.manualMicrometers());break;
+    case ZOffset:w.u32(Field::F_RF_Z_OFFSET,0);break; // reserved schema-5 record
     case SenseOffset: {
         const auto saved=Printer::senseOffsetControl.storedLimits();
         w.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX,saved.maxMicrometers);
@@ -206,7 +206,7 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
     case Preheat:
         Printer::preheatProfiles.readStored(PreheatProfiles::Profile::A,{int16_t(d.u16(Field::F_RF_PREHEAT_A_BED)),int16_t(d.u16(Field::F_RF_PREHEAT_A_HOTEND))});
         Printer::preheatProfiles.readStored(PreheatProfiles::Profile::B,{int16_t(d.u16(Field::F_RF_PREHEAT_B_BED)),int16_t(d.u16(Field::F_RF_PREHEAT_B_HOTEND))});break;
-    case ZOffset:Printer::zOffset.setManualMicrometers(int32_t(d.u32(Field::F_RF_Z_OFFSET)),Printer::stepsPerMm(Z_AXIS));break;
+    case ZOffset:break; // the selected external profile owns the live value
     case SenseOffset: {
         const int16_t digits=d.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS),limit=d.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX);
         Printer::senseOffsetControl.publishStoredLimits(digits,limit);
