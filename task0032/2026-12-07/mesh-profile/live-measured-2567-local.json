@@ -1,0 +1,217 @@
+{
+  "scope": "Actual local linked measured-slot header-only DOWN and UP with CMP disabled, zero SenseOffset, zero heater demand. Conditional verified warm profile premise, no claim of boot reachability, active CMP, continuous button pair, positive heat or global WCET.",
+  "testedMerge": "8bf788b7ceb66ad0f376aef7c84398a11bc2a6ad",
+  "artifact": {
+    "id": 16105632537,
+    "sha256": "84b69446d7dd7b333f27285f4f298b13e82ce9e176975bce9bb2f001a584c9be"
+  },
+  "sourceBlobs": {
+    "tools/task0032/mesh_live_linked.py": "89a0de5281c98375cd1eedc1fcf8d2b183d35555",
+    "tools/task0032/peripheral_fixture.py": "1328c562ca46268dcf15b6e2d8be138baaf56006",
+    "tools/task0032/advance-debt-linked.py": "f55f227967ed1589c175d13a9c26d1be5738d600",
+    "tools/task0032/mesh_live_diagnostic.py": "b823be97c631eb16695e09bde0808b3ab35ad806",
+    "tools/task0032/mesh_profile_seed.py": "f6335a3ac8d7bc15821994d6f02ba1a4695b0e88",
+    "tests/task0032-mesh-profile-seed.py": "233c41a4e1a788664946a6fe2bbfe4b138598a7a"
+  },
+  "input": {
+    "slot": 2,
+    "x": [
+      -4,
+      17,
+      33
+    ],
+    "y": [
+      3,
+      21
+    ],
+    "depths": [
+      0,
+      19,
+      37,
+      5,
+      21,
+      33
+    ],
+    "referenceFine": 16000,
+    "manualBeforeDown": 10,
+    "manualBeforeUp": 15,
+    "sense": 0,
+    "credit": 127,
+    "segments": 3,
+    "slotsPerSegment": 240,
+    "hostStartMs": 85,
+    "framePeriodCycles": 16000
+  },
+  "payload": {
+    "crcState": 2053252280,
+    "sha256": "93eb024942fd54519e428670f230328e70eeb91229f1294c205db2d889ac2e6d",
+    "manual10ImageSha256": "b8d83981916e49070f8236893a78721162abd58d047b7b9065bd2ab89f275a2a",
+    "manual15ImageSha256": "1dac074204e526bc750976bff2d488da02d56ffc243979c9265aa49de194b2e0",
+    "meshRamSha256": {
+      "RF1000": "994771db1847afe70566cc0d453d180eadf1244628d009fd520b46b5e5524f45",
+      "RF2000": "6dd3427045c71998e291c9805e6b4a5af309bc3c34e616e0bdc3e7b4635183e7",
+      "RF2000v2": "bc25e029652d61bee3caa7306268a88f1404034cbe38a488facef6cf20bebecd",
+      "RF2000-X44": "6dd3427045c71998e291c9805e6b4a5af309bc3c34e616e0bdc3e7b4635183e7"
+    }
+  },
+  "cases": [
+    {
+      "board": "RF1000",
+      "direction": "down",
+      "controlReadOrder": "early",
+      "controlReadTies": 0,
+      "observedServiceCycles": 222836,
+      "ringPeak": 100,
+      "remainingReserveLowerAfterObservedService": 1133964,
+      "reportSha256": "cc069dda0d5bcb6585b3422f4b775f60b6017b817dff3a231053eae7bb360d00",
+      "dor": 0,
+      "loss": 0,
+      "offsetBefore": "803e00000a0000000000ad000000",
+      "offsetAfter": "803e00000f0000000000b3000000",
+      "fullEepromEqualToIndependentExpected": true,
+      "meshRamUnchanged": true,
+      "readbackBeforeChangedOffsetPublication": true,
+      "thermalPasses": 2
+    },
+    {
+      "board": "RF1000",
+      "direction": "up",
+      "controlReadOrder": "early",
+      "controlReadTies": 0,
+      "observedServiceCycles": 222757,
+      "ringPeak": 100,
+      "remainingReserveLowerAfterObservedService": 1134043,
+      "reportSha256": "d4febf7179aa0c57daf1f100f73285444011cf01db5f1ba5fc538da7addc5444",
+      "dor": 0,
+      "loss": 0,
+      "offsetBefore": "803e00000f0000000000b3000000",
+      "offsetAfter": "803e00000a0000000000ad000000",
+      "fullEepromEqualToIndependentExpected": true,
+      "meshRamUnchanged": true,
+      "readbackBeforeChangedOffsetPublication": true,
+      "thermalPasses": 2
+    },
+    {
+      "board": "RF2000",
+      "direction": "down",
+      "controlReadOrder": "early",
+      "controlReadTies": 0,
+      "observedServiceCycles": 251612,
+      "ringPeak": 100,
+      "remainingReserveLowerAfterObservedService": 1098788,
+      "reportSha256": "18a6e94a208a8685146330fe0835517d37e3f434f3c9ba2bf2c7668794ba07c3",
+      "dor": 0,
+      "loss": 0,
+      "offsetBefore": "803e00000a0000000000ad000000",
+      "offsetAfter": "803e00000f0000000000b3000000",
+      "fullEepromEqualToIndependentExpected": true,
+      "meshRamUnchanged": true,
+      "readbackBeforeChangedOffsetPublication": true,
+      "thermalPasses": 2
+    },
+    {
+      "board": "RF2000",
+      "direction": "up",
+      "controlReadOrder": "early",
+      "controlReadTies": 0,
+      "observedServiceCycles": 251593,
+      "ringPeak": 100,
+      "remainingReserveLowerAfterObservedService": 1098807,
+      "reportSha256": "033229f78f50488c7c6ef1f5b8639f61280bec8b8a6f3f8ad6395990dfa5d7a5",
+      "dor": 0,
+      "loss": 0,
+      "offsetBefore": "803e00000f0000000000b3000000",
+      "offsetAfter": "803e00000a0000000000ad000000",
+      "fullEepromEqualToIndependentExpected": true,
+      "meshRamUnchanged": true,
+      "readbackBeforeChangedOffsetPublication": true,
+      "thermalPasses": 2
+    },
+    {
+      "board": "RF2000v2",
+      "direction": "down",
+      "controlReadOrder": "early",
+      "controlReadTies": 0,
+      "observedServiceCycles": 248902,
+      "ringPeak": 110,
+      "remainingReserveLowerAfterObservedService": 1117498,
+      "reportSha256": "ebcfe182dc000a1a593faa67da43ae96c43f367638dc36573df50388bc12e251",
+      "dor": 0,
+      "loss": 0,
+      "offsetBefore": "803e00000a0000000000ad000000",
+      "offsetAfter": "803e00000f0000000000b3000000",
+      "fullEepromEqualToIndependentExpected": true,
+      "meshRamUnchanged": true,
+      "readbackBeforeChangedOffsetPublication": true,
+      "thermalPasses": 2
+    },
+    {
+      "board": "RF2000v2",
+      "direction": "up",
+      "controlReadOrder": "early",
+      "controlReadTies": 0,
+      "observedServiceCycles": 249016,
+      "ringPeak": 110,
+      "remainingReserveLowerAfterObservedService": 1117384,
+      "reportSha256": "985e5e955f068ad82ba12eed7980c4df1b65e922e5c93ffa5f2920eb0442d10d",
+      "dor": 0,
+      "loss": 0,
+      "offsetBefore": "803e00000f0000000000b3000000",
+      "offsetAfter": "803e00000a0000000000ad000000",
+      "fullEepromEqualToIndependentExpected": true,
+      "meshRamUnchanged": true,
+      "readbackBeforeChangedOffsetPublication": true,
+      "thermalPasses": 2
+    },
+    {
+      "board": "RF2000-X44",
+      "direction": "down",
+      "controlReadOrder": "early",
+      "controlReadTies": 0,
+      "observedServiceCycles": 236416,
+      "ringPeak": 100,
+      "remainingReserveLowerAfterObservedService": 1120384,
+      "reportSha256": "3ad17640fb0b305285404a81881e92647b63179eb6cdfdc7b81aa50f7655b44a",
+      "dor": 0,
+      "loss": 0,
+      "offsetBefore": "803e00000a0000000000ad000000",
+      "offsetAfter": "803e00000f0000000000b3000000",
+      "fullEepromEqualToIndependentExpected": true,
+      "meshRamUnchanged": true,
+      "readbackBeforeChangedOffsetPublication": true,
+      "thermalPasses": 2
+    },
+    {
+      "board": "RF2000-X44",
+      "direction": "up",
+      "controlReadOrder": "early",
+      "controlReadTies": 0,
+      "observedServiceCycles": 233930,
+      "ringPeak": 100,
+      "remainingReserveLowerAfterObservedService": 1122870,
+      "reportSha256": "c4bc28698b46b84a43dd4e020a9186567609527f90ae2967d9f86aa66c8fa217",
+      "dor": 0,
+      "loss": 0,
+      "offsetBefore": "803e00000f0000000000b3000000",
+      "offsetAfter": "803e00000a0000000000ad000000",
+      "fullEepromEqualToIndependentExpected": true,
+      "meshRamUnchanged": true,
+      "readbackBeforeChangedOffsetPublication": true,
+      "thermalPasses": 2
+    }
+  ],
+  "rejectedFixture": {
+    "description": "Initial measured-slot seed with disabled CMP and nonzero SenseOffset is inconsistent with actual feature service. RF1000 first feature pass clears the live SenseOffset at cycle 809320 (DOWN) / 809317 (UP), before EEPROM start at 1582214 / 1582050. DOWN correctly writes manual 15 but retained sense assertion fails; UP correctly writes manual 10 rather than the seeded partial-transfer prediction 12. Preserved negative diagnosis, not a production defect or weakened assertion. Use separately qualified active CMP path for nonzero retained SenseOffset."
+  },
+  "regressionRechecks": {
+    "RF1000Off63": "c6bbaa746b83c664704516b9bdaafe7cbed4394f6432e2fa43d3e3faf5831e7a",
+    "RF1000M112": "4605fcdf9e788865d94d84adaef23d9ca394ece31cd229a20550354d05128c3b",
+    "note": "Both raw report SHA256 identical after profile-aware fixture change. RF1000 measured DOWN rerun via final diagnostic also hash-identical."
+  },
+  "reproduction": {
+    "driver": "tools/task0032/mesh_live_diagnostic.py",
+    "arguments": "--evidence <extracted #2567 archive> --board <board> --measured <down|up> --control-order early --out <result.json>",
+    "serialization": "json.dumps(rows); Python 3.13.5"
+  },
+  "releaseProof": false
+}

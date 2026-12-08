@@ -17,7 +17,9 @@ BLOCKS = {
     "multiplication": ("__mulsf3", "__ctype_isfalse"),
     "rounding": ("__fp_round", "__fp_split3"),
     "operand_split": ("__fp_split3", "eeprom_read_byte"),
-    "lround": ("lround", "sin"),
+    # Unlike the multi-entry assembler blocks above, lround is one
+    # reviewed 102-byte function. The next linked function need not be sin.
+    "lround": ("lround", 0x66),
 }
 REVIEWED_SHA256 = {
     "uint64_conversion": "a46540e02d3242c2bcd0625be91d2a5181420546f835226821d6455da0108dd0",
@@ -81,7 +83,14 @@ def exhaustive_rounding_abstractions():
 
 
 def reviewed_block(img, disassembly, name, first, after):
-    begin, end = img.symbols[first], img.symbols[after]
+    begin = img.symbols[first]
+    if isinstance(after, int):
+        # A standalone reviewed helper must retain its exact symbol size
+        # as well as every instruction and normalized destination below.
+        assert img.sizes[first] == after, (img.board, name, "reviewed helper size changed")
+        end = begin + after
+    else:
+        end = img.symbols[after]
     raw_instructions = {}
     for line in disassembly.splitlines():
         match = re.match(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2}\s+)+)", line)
