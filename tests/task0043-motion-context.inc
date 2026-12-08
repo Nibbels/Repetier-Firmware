@@ -481,3 +481,74 @@ void reportPrimeContext(bool skip, unsigned pauseMode) {
         static_cast<unsigned long long>(window.ticks));
 }
 } // namespace
+
+
+namespace {
+OutputSnapshot entryBefore{};
+int entryExpectedE=0,entryExpectedDrain=0;
+bool entryVerified=false;
+
+// Deliberately seed the actual physical output owner, NOT a new planner
+// implementation. The preceding real G1 already proves the fractional
+// carry. The separate old nominal steps belong to the incoming E epoch.
+int task0043SeedEntryDebt() {
+    const char* seed=std::getenv("TASK0043_ENTRY_DEBT");
+    if (!seed) return extruder[1].deliveredSteps;
+    assert(task0043StageMode==4 && !primeSkip && !pauseQueueMode);
+    assert(seed[0]>='1' && seed[0]<='3' && !seed[1]);
+    task0043EntryDebt=unsigned(seed[0]-'0');
+    auto& output=Printer::extrusionOutput;
+    assert(!output.pendingSteps() && !output.leadSteps_ && !PrintLine::queue.count());
+    const int origin=extruder[1].deliveredSteps;
+    const auto fwd=extruder[1].forwardPulses;
+    const auto rev=extruder[1].reversePulses;
+    {
+        InterruptProtectedBlock lock;
+        output.setLeadSteps(6);
+    }
+    // Real Timer0 compare service, no Timer1 callback or hidden drain.
+    serviceEUntil(F_CPU/100);
+    assert(!output.pendingSteps() && output.leadSteps_==6);
+    assert(extruder[1].forwardPulses-fwd==6 && extruder[1].reversePulses==rev);
+    const int nominal=task0043EntryDebt==1?5:task0043EntryDebt==2?7:-5;
+    {
+        InterruptProtectedBlock lock;
+        for(int i=0;i<std::abs(nominal);++i) {
+            assert(output.canAcceptBaseSteps(nominal>0,1));
+            output.addSteps(nominal>0?1:-1);
+        }
+    }
+    assert(output.pendingSteps()==nominal && output.leadSteps_==6);
+    assert(extruder[1].deliveredSteps==origin+6);
+    entryBefore=captureOutput();
+    entryExpectedE=origin+nominal;
+    entryExpectedDrain=nominal-6;
+    return entryExpectedE;
+}
+} // namespace
+
+// Called at the actual M3912 admission boundary, AFTER the mode-4
+// AllOutputs wait and all the original admission rechecks, BEFORE prime.
+void task0043EntryDrained() {
+    assert(task0043EntryDebt && !entryVerified && !Printer::startLine.active());
+    const auto& output=Printer::extrusionOutput;
+    const auto after=captureOutput();
+    checkOutputBalance(entryBefore,after);
+    assert(!output.pendingSteps() && !output.leadSteps_ && !output.draining_);
+    assert(!PrintLine::queue.count() && !PrintLine::directMoveActive());
+    assert(after.discarded==entryBefore.discarded);
+    assert(extruder[1].deliveredSteps==entryExpectedE);
+    assert(after.forward-entryBefore.forward==unsigned(std::max(0,entryExpectedDrain)));
+    assert(after.reverse-entryBefore.reverse==unsigned(std::max(0,-entryExpectedDrain)));
+    assert(Printer::moveTarget.machineMM(E_AXIS)==10.0f);
+    assert(Printer::extrusionPlanner.stepRemainder()==0.375f);
+    assert(fixedToolContext());
+    entryVerified=true;
+    std::printf("Task0043 zero-gain old-debt entry: case=%u pending=%d lead=6 releasedNet=%d delivered=%d PASS\n",
+        task0043EntryDebt,int(entryBefore.pending),entryExpectedDrain,entryExpectedE);
+    // New observer starts at the proven entry boundary, not before old
+    // debt release. Reset only the test oracle's per-prime lead count.
+    task0043LeadChanges=0;
+    peakLead=0;
+    startPrimeObservation();
+}

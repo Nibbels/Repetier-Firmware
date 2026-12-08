@@ -26,7 +26,7 @@ void task0043TraceQ(int16_t pending,int16_t lead) {
 }
 
 void task0043TraceOpen() {
-    if (!task0043StageMode) return;
+    if (!task0043StageMode || task0043EntryDebt) return;
     const char* dir=std::getenv("TASK0043_STAGE_TRACE_DIR");
     if (!dir) return;
     char path[1024];

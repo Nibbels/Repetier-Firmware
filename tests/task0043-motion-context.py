@@ -30,6 +30,9 @@ def staged_producer(source, tests):
     source = replace_once(source,
         "    if (!Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))",
         "    if (!Commands::waitForMotion(task0043StageMode==4?Commands::MotionWait::AllOutputs:Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))")
+    source = replace_once(source, "    Printer::admitPrintMotion();\\n    runPrepared(command);",
+                          "    if (task0043EntryDebt) task0043EntryDrained();\\n"
+                          "    Printer::admitPrintMotion();\\n    runPrepared(command);")
     return source
 
 
@@ -62,12 +65,20 @@ def staged_case(source):
     source = replace_once(source, "    const int32_t primeX = std::lround(2400.0 + 16960.0*segments/400.0);", "    const int32_t primeX = std::lround(task0043StageMode?19360.0-16960.0*segments/400.0:2400.0+16960.0*segments/400.0);")
     source = replace_once(source, "    const int32_t primeY = std::lround(3840.0 + 800.0*segments/400.0) + (skip?0:400);", "    const int32_t primeY = std::lround(task0043StageMode?5040.0-800.0*segments/400.0:3840.0+800.0*segments/400.0) + (skip?0:400);")
     source = replace_once(source, "    const int32_t primeExpectedE = std::lround(2968.0*segments/400.0+0.375);", "    const int32_t primeExpectedE = std::lround((task0043StageMode?2968.0:0.0)+2968.0*segments/400.0+0.375);")
+    source = replace_once(source, "    const int beforePrimeE = extruder[1].deliveredSteps;",
+                          "    const int beforePrimeE = task0043SeedEntryDebt();")
     return source
 
 
 def staged_runner(source):
     source = replace_once(source, "    if (!std::strcmp(argv[1],\"prime-motion-complete\")", "    if (!std::strcmp(argv[1],\"prime-motion-two-ordinary\") || !std::strcmp(argv[1],\"prime-motion-staged\")\n        || !std::strcmp(argv[1],\"prime-motion-staged-play\") || !std::strcmp(argv[1],\"prime-motion-staged-pause\")\n        || !std::strcmp(argv[1],\"prime-motion-staged-a0\")\n        || !std::strcmp(argv[1],\"prime-motion-zero-gain\")\n        || !std::strcmp(argv[1],\"prime-motion-zero-gain-play\") || !std::strcmp(argv[1],\"prime-motion-zero-gain-pause\")) {\n        const bool zeroGain=!std::strcmp(argv[1],\"prime-motion-zero-gain\") || !std::strcmp(argv[1],\"prime-motion-zero-gain-play\") || !std::strcmp(argv[1],\"prime-motion-zero-gain-pause\");\n        task0043StageMode=zeroGain?4:!std::strcmp(argv[1],\"prime-motion-two-ordinary\")?1:!std::strcmp(argv[1],\"prime-motion-staged-a0\")?3:2;\n        const bool paused=!std::strcmp(argv[1],\"prime-motion-staged-pause\") || !std::strcmp(argv[1],\"prime-motion-zero-gain-pause\");\n        primeMotionCase(paused || !std::strcmp(argv[1],\"prime-motion-staged-play\") || !std::strcmp(argv[1],\"prime-motion-zero-gain-play\"),paused?1:0);\n        return 0;\n    }\n    if (!std::strcmp(argv[1],\"prime-motion-complete\")")
     source = replace_once(source, "                         \"prime-motion-pause-full\", \"prime-motion-pause-low\"):", "                         \"prime-motion-pause-full\", \"prime-motion-pause-low\",\n                         \"prime-motion-two-ordinary\", \"prime-motion-staged\",\n                         \"prime-motion-staged-play\", \"prime-motion-staged-pause\",\n                         \"prime-motion-staged-a0\", \"prime-motion-zero-gain\",\n                         \"prime-motion-zero-gain-play\", \"prime-motion-zero-gain-pause\"):")
+    source = replace_once(source, "            subprocess.run([str(executable), scenario], check=True, timeout=30)\n",
+                          "            subprocess.run([str(executable), scenario], check=True, timeout=30)\n"
+                          "            if scenario == \"prime-motion-zero-gain\":\n"
+                          "                for debt in (\"1\", \"2\", \"3\"):\n"
+                          "                    subprocess.run([str(executable), scenario], check=True, timeout=30,\n"
+                          "                                   env=dict(os.environ, TASK0043_ENTRY_DEBT=debt))\n")
     return source
 
 
@@ -213,8 +224,9 @@ def main():
     case = replace_once(case,
         "    Printer::startLine.run(prime);\n    assert(!Printer::startLine.active()",
         "    contextCounterexamples();\n"
-        "    startPrimeObservation();\n"
+        "    if (!task0043EntryDebt) startPrimeObservation();\n"
         "    Printer::startLine.run(prime);\n"
+        "    assert(!task0043EntryDebt || entryVerified);\n"
         "    reportPrimeContext(skip, pauseMode);\n"
         "    assert(!Printer::startLine.active()")
     header = (root / "Repetier" / "ExtrusionOutput.h").read_text(encoding="utf-8")
