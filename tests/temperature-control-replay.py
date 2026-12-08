@@ -41,6 +41,7 @@ HARNESS = r'''
 #include <cstring>
 #include <algorithm>
 #include "ThermalEmergency.h"
+#include "TemperatureAdcDomain.h"
 #include "BedTemperatureLimit.h"
 #include "PidPower.h"
 // Test transport for actual report calls; no blocking dependency.
@@ -240,10 +241,13 @@ namespace Printer {
     static unsigned stops;
     static struct {
         bool busy = false;
-        bool isBusy() const { return busy; }
+        bool completion = false;
+        bool completionActive() const { return completion && !emergencyLocked(); }
+        bool isBusy() const { return busy || completion; }
         bool stopped = false;
         bool commandsBlocked() const { return stopped || emergencyLocked(); }
-        bool isIdle() const { return !busy; }
+        bool externalChangesBlocked() const { return completion || commandsBlocked(); }
+        bool isIdle() const { return !isBusy() && !commandsBlocked(); }
         bool emergencyLocked() const { return isAnyTempsensorDefect(); }
         bool transportEmergency() const { return false; } // thermal-only fixture
         bool nonThermalEmergency() const { return false; }
@@ -358,7 +362,6 @@ static void seedDuty(uint8_t channel,uint8_t duty) {
     requestedDuty[channel]=duty;
     TIMSK3|=leaseMask(channel);
 }
-namespace GCodeInput { bool flashScriptActive(); }
 #include "pid-autotune-eeprom-fixture.h"
 #include "control.inc"
 #include "bed-setter.inc"
@@ -380,8 +383,6 @@ namespace GCodeInput {
     void readFromSerial() { assert(false); }
     void serviceTransportTx() {}
     bool transportFailed() { return false; }
-    bool scriptActive = false;
-    bool flashScriptActive() { return scriptActive; }
     void keepAlive(FirmwareState) {
         ++visits;
         if (visits == resumeAdcAtVisit) stalledChannel = -1;
@@ -423,7 +424,7 @@ namespace GCodeInput {
         }
         if (injection == Injection::Reentrant && visits == 1) {
             const auto oldDuty = HAL::outputDuty(tuned->pwmIndex);
-            tuned->autotunePID(100, tuned->pwmIndex, 5, false, 0);
+            tuned->autotunePID(100, 5, false, TemperatureController::AutotuneProfile::HotendDynamic);
             assert(autotuneIndex == tuned->pwmIndex && HAL::outputDuty(tuned->pwmIndex) == oldDuty);
             tuned->setTargetTemperature(0); // terminate original tune after checking guard
         }
@@ -796,7 +797,7 @@ int main(int argc, char** argv) {
         tuned = &t1;
         inspectT1Tune = true;
         publishAdc(); // A fresh conversion authorizes the initial heater lease.
-        t1.autotunePID(100, 1, 5, false, 0);
+        t1.autotunePID(100, 5, false, TemperatureController::AutotuneProfile::HotendDynamic);
         assert(visits && !TemperatureController::autotuneActive());
         assertCoolerFrame(false, false);
 #endif
@@ -1341,6 +1342,25 @@ int main(int argc, char** argv) {
         assert(pins[WATCHDOG_PIN] == 1);
         HAL::completeThermalWatchdogPass(true);
         assert(watchdogFeeds == 1);
+    } else if (!std::strcmp(name, "stop-target-admission")) {
+        // Actual target setter and controller cleanup, with Stop phase
+        // publication supplied by the independent PrintJob timing replay.
+        for (auto* t : tempController) {
+            for (float requested : {0.0f, 10.0f, 33.0f, 100.0f}) {
+                Printer::printJob.stopped = false;
+                t->setTargetTemperature(100);
+                assert(t->targetTemperatureC == 100);
+                seedDuty(t->pwmIndex, 180);
+                t->paused = 10;
+                Printer::printJob.stopped = true;
+                t->setTargetTemperature(requested);
+                assert(t->targetTemperatureC == 0 && !HAL::outputDuty(t->pwmIndex));
+                assert(!t->paused && t->pidCalibrationValid());
+            }
+        }
+        Printer::printJob.stopped = false;
+        c.setTargetTemperature(100);
+        assert(c.targetTemperatureC == 100);
     } else if (!std::strcmp(name, "passive-target-policy")) {
         // Independent, exact boundary oracle (not derived from the production constant).
         static_assert(TemperatureController::minimumHeatingTargetC == 33.0f, "33 C policy");
@@ -1619,7 +1639,7 @@ int main(int argc, char** argv) {
         else if (std::strstr(name, "-entry-busy")) Printer::printJob.busy = true;
         else if (std::strstr(name, "-entry-pause")) Printer::pause.owned = true;
         else if (std::strstr(name, "-entry-scan")) scanActive = true;
-        else if (std::strstr(name, "-entry-script")) GCodeInput::scriptActive = true;
+        else if (std::strstr(name, "-entry-completion")) Printer::printJob.completion = true;
         else if (std::strstr(name, "-success")) {
             injection = Injection::ProfileCycles;
             stride = 1000;
@@ -1633,7 +1653,7 @@ int main(int argc, char** argv) {
             publishAdc();
             injection = Injection::OtherFault;
         } else assert(false);
-        const uint8_t id = !std::strcmp(name, "autotune-entry-controller") ? NUM_TEMPERATURE_LOOPS : t.pwmIndex;
+        const bool invalidController = !std::strcmp(name, "autotune-entry-controller");
         const char* methodSuffix = std::strstr(name, "-j");
         const int method = methodSuffix ? methodSuffix[2] - '0' : (useBed ? 3 : 1);
         const char* limitSuffix = std::strstr(name, "-limit");
@@ -1643,8 +1663,9 @@ int main(int argc, char** argv) {
             t.pidMax = uint8_t(limit);
         }
         const bool lowMax = t.pidMax < 40;
-        const bool wrongProfile = !TemperatureController::autotuneProfileAllowed(t.pwmIndex, method);
-        const bool busy = Printer::printJob.busy || Printer::pause.owned || scanActive || GCodeInput::scriptActive;
+        // Independent expected J domain; do not use the admission predicate as its own oracle.
+        const bool wrongProfile = useBed ? method != 2 && method != 3 : method != 0 && method != 1;
+        const bool busy = Printer::printJob.busy || Printer::pause.owned || scanActive || Printer::printJob.completion;
         const bool expectSuccess = std::strstr(name, "-success") && !lowMax && !wrongProfile;
         float high = 0, low = 0;
         if (expectSuccess) {
@@ -1659,7 +1680,15 @@ int main(int argc, char** argv) {
         }
         if (wrongProfile || busy) t.setTargetTemperature(0);
         const unsigned feedsBefore=watchdogFeeds;
-        t.autotunePID(target, id, 5, store, method);
+        // The numeric caller ID no longer exists. In the actual-source replay
+        // invalidate the registry entry for the real receiver instead, retaining
+        // the invalid-heater/clear-target witness. Restore it before normal service.
+        if (invalidController) tempController[t.pwmIndex] = nullptr;
+        t.autotunePID(target, 5, store, static_cast<TemperatureController::AutotuneProfile>(method));
+        if (invalidController) {
+            tempController[t.pwmIndex] = &t;
+            assert(Com::lastError && !std::strcmp(Com::lastError, "PID autotune: invalid heater"));
+        }
         assert(autotuneIndex == 255 && HAL::outputDuty(t.pwmIndex) == 0 && t.targetTemperatureC == 0);
         if (entry || lowMax || wrongProfile || busy) assert(visits == 0);
         else assert(visits > 0);
@@ -1824,7 +1853,7 @@ def main():
         "stale", "bed-stale", "unpublished", "autotune-entry-stale", "autotune-entry-admission-stale", "autotune-bed-entry-admission-stale", "autotune-stale", "autotune-bed-stale",
         "unsupported", "no-rise", "hold-drift", "pwm", "watchdog", "wait",
         "wait-stale-hotend", "wait-stale-bed", "wait-stale-all", "wait-stale-resume", "wait-stale-low",
-        "passive-target-policy", "passive-target-absolute",
+        "stop-target-admission", "passive-target-policy", "passive-target-absolute",
         "wait-policy-low", "wait-policy-cooling", "wait-policy-all-boundary", "wait-policy-active-floor",
         "wait-policy-tolerance", "wait-policy-retarget", "wait-policy-cancel", "wait-policy-stop",
         "wait-policy-pause-cancel", "wait-policy-pause-target", "wait-policy-timeout",
@@ -1840,7 +1869,7 @@ def main():
         "autotune-entry-busy", "autotune-bed-entry-busy",
         "autotune-entry-pause", "autotune-bed-entry-pause",
         "autotune-entry-scan", "autotune-bed-entry-scan",
-        "autotune-entry-script", "autotune-bed-entry-script",
+        "autotune-entry-completion", "autotune-bed-entry-completion",
         *(f"autotune-success-store-limit{n}" for n in (0, 10, 39, 40, 41, 255)),
         *(f"autotune-bed-success-store-limit{n}" for n in (0, 10, 39, 40, 41, 255)),
         *(f"autotune-success-store-j{j}" for j in range(6)),

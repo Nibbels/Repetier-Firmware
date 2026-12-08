@@ -59,7 +59,10 @@ PINS = {
     # The fresh linked analysis remains mandatory.
     # CU-025 removes only the unused RAM-gap diagnostic and its local weak
     # declarations; no clock, IRQ, timer or service grant changes.
-    "HAL.cpp": "567920473290235fcf4aea2cbc92f12cb91b47a8",
+    # CU-013: identical ADC batch/scale/rails and grant semantics; shared raw.
+    # No clock, IRQ owner or operating-epoch change. Remeasure linked costs.
+    "HAL.cpp": "eeb91bc6832adbbfd78f2cbeb6fc0b106facbdd1",
+    "TemperatureAdcDomain.h": "e6c1498c1249c751817b5c994aba365e408165a1",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
     # Q18 removal changes no queued field semantics or ISR owner.
@@ -84,8 +87,14 @@ PINS = {
     # is exclusive to armDirectStep. Maintenance transfers the stopped Z
     # offset before releasing its owner; neither path executes in this
     # queued-only epoch. The queue geometry and profile are unchanged.
-    "Motion.h": "ecba95f1c34c0681684f4a415d5bcd866f333494",
-    "ManualMotion.h": "6b92aca3bc257d81c05ab0cee40ec7b0621d6122",
+    # CU-051: exact header review, only new guarded Presentation owner
+    # parameter and identical-valued DeferredExtrusion enum rename. The
+    # settled ordinary queue epoch excludes completion, direct and Stop;
+    # the actual PrintJob phase/terminal predicates are also bound below.
+    # Recompute every linked cost on the current images.
+    "Motion.h": "8cac6244bb9ada3acff6512ac4084af66b569ba7",
+    "ManualMotion.h": "abe33a5e66e12e167eb8214beab1da6df9d7b2c7",
+    "PrintJob.h": "7d8ad68ec3f17acceedb95aa1817efa427336516",
     "MoveQueue.h": "5410b3becc652d323be38e1c417dcc178c48603e",
     "ZMotion.cpp": "66f6b1643be1272f5a653f62624acc8f9008b921",
     "ZMotion.h": "91f4c0de9b66f4ec79de14f6138c4014ca11b875",
