@@ -364,6 +364,7 @@ void stopPrint();
 void finishPrintStop();
 bool isAnyTempsensorDefect(){return false;} // terminal transition tested with actual source separately
 void stopForThermalFault(){assert(false);}
+void latchMotionFault(){assert(false && "valid fixture parking must be representable");}
 void applyAdvanceSettings();
 void homeZAxis();
 void homeDigits();
@@ -2349,7 +2350,8 @@ void printJob() {
     PrintLine::linesCount = 1;
     assert(Printer::queueGCodeCoordinates(&command) && job.isPrinting());
     Printer::pause.restoreDefaultParking();
-    Printer::pause.setParkSteps(E_AXIS, 0);
+    float noRetract[4] = {};
+    assert(Printer::pause.configureParking(noRetract, 1U << E_AXIS));
     Printer::pause.request(PrintPause::Destination::InPlace);
     Printer::pause.serviceMotion();
     PrintLine::linesCount = 0;
@@ -5160,6 +5162,7 @@ void initializeOffsets() {
 int main(int argc, char** argv) {
     fixtureReference(g_offsetZCompensationSteps);
     Printer::zMotion.enableCompensation();
+    Printer::zMotion.configureTravel(zStepsPerMm, Printer::axisLengthMm(Z_AXIS));
     assert(argc == 2);
     Printer::extrusionOutput.setStepInterval(15); // settled calibration in lifecycle fixture
     Printer::xyMotion.setNominalSteps(X_AXIS, 6400);
@@ -5168,7 +5171,6 @@ int main(int argc, char** argv) {
     if (!digitFlowReplay && std::strcmp(argv[1], "digit-zero") && std::strncmp(argv[1], "pressure-", 9))
         initializeOffsets();
     Printer::pause.restoreDefaultParking();
-    Printer::pause.setParkSteps(E_AXIS, parkE);
     if (std::strcmp(argv[1], "print-job"))
         Printer::printJob.admitPrintMotion();
 

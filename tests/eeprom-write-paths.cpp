@@ -64,10 +64,8 @@ namespace Printer {
     bool blockAll = false;
     struct Pause {
         bool allowed=true;
-        int32_t parked[3]={0,100,100};
+        float parked[3]={0,100.25f,1.125f};
         bool blocksCalibration(){return !allowed;}
-        int32_t parkSteps(int axis)const{return parked[axis];}
-        void scaleParkSteps(int axis,float f){assert(!masked && driveDisabled);parked[axis]*=f;}
     } pause;
     struct Layers {
         int32_t start=100;
@@ -161,7 +159,7 @@ static void setup() {
     for (auto& s:Printer::steps) s=100;
     for (uint8_t i=0;i<NUM_EXTRUDER;++i) extruder.at(i)={i,100.0f,1000.0f};
     Printer::accel[0]=Printer::accel[1]=1500;Printer::accel[2]=100;
-    Printer::pause.parked[0]=0;Printer::pause.parked[1]=Printer::pause.parked[2]=100;
+    Printer::pause.parked[0]=0;Printer::pause.parked[1]=100.25f;Printer::pause.parked[2]=1.125f;
     Printer::layers.start=100;Printer::layers.resets=0;
     Printer::printJob.busy=false; Printer::pause.allowed=true;
     Printer::blockAll=false; driveDisabled=panelExcluded=queued=direct=scanning=script=false;
@@ -224,9 +222,13 @@ int main() {
     edit(UI_ACTION_MICROSTEPS_XY,1);
     assert(!driveDisabled && !reports && !saves && Drv8711::modes[0]==5 && Drv8711::modes[1]==5);
     assert(Printer::steps[0]==100 && Printer::steps[1]==400000);
-    setup();Printer::pause.parked[1]=INT32_MAX;
+    // Physical wishes are not rescaled. The retired step-overflow guard
+    // must not reject an otherwise valid calibration; motion admission
+    // applies the new travel/representation bounds (CU-050 replay).
+    setup();Printer::pause.parked[1]=100.25f;
     edit(UI_ACTION_MICROSTEPS_XY,1);
-    assert(!driveDisabled && !reports && !saves && Drv8711::modes[0]==5 && Drv8711::modes[1]==5);
+    assert(driveDisabled && reports==1 && saves==1 && Drv8711::modes[0]==6 && Drv8711::modes[1]==6);
+    assert(Printer::pause.parked[0]==0 && Printer::pause.parked[1]==100.25f && Printer::pause.parked[2]==1.125f);
     setup();extruder.at(NUM_EXTRUDER-1).stepsPerMM=200000;
     edit(UI_ACTION_MICROSTEPS_E,2);
     assert(!driveDisabled && !reports && !saves && Drv8711::modes[3]==5 && Drv8711::modes[4]==5);

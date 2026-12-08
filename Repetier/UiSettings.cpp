@@ -431,8 +431,7 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                 const float steps=Printer::stepsPerMm(axis)*factor;
                 if(!cartesianGeometry(steps,Printer::axisLengthMm(axis),0) ||
                    !axisResolution(steps,ACCELERATION_MIN_XY,
-                        ACCELERATION_MAX_XY) ||
-                   !signedStepFits(Printer::pause.parkSteps(axis)*factor))
+                        ACCELERATION_MAX_XY))
                     return;
             } else if(axis-E_AXIS<NUM_EXTRUDER) {
                 const auto& tool=extruder[axis-E_AXIS];
@@ -444,7 +443,7 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
         // This established disable transaction clears CMP, inhibits E,
         // invalidates homing and sets all XYZ planner/motor references to
         // zero. These discarded references need no rescaling or overflow
-        // checks. Park offsets survive and retain their physical distances.
+        // checks. Park offsets already belong to PrintPause in physical mm.
         Printer::disableAllSteppersNow();
         if (!idle()) return;
         // No queued/direct/scan owner can consume the new calibration.
@@ -465,7 +464,6 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                 changedMask |= 1U << axis;
                 if (axis < E_AXIS) {
                     Printer::setStepsPerMm(axis, Printer::stepsPerMm(axis) * factor);
-                    Printer::pause.scaleParkSteps(axis, factor);
                     updatederived = true;
                 } else if (axis - E_AXIS < NUM_EXTRUDER) {
                     // Five physical driver channels exist even on a
