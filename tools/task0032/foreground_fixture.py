@@ -431,7 +431,7 @@ class Foreground:
             from planner_foreground import PlannerForeground
             tokens += PlannerForeground.EXTRA_CALLS + PlannerForeground.COST_CALLS
             if 'appendExtrusion' in planner_initial:
-                tokens += PlannerForeground.CALIBRATION_CALLS
+                tokens += PlannerForeground.calibration_observation(c.img)[0]
         for token in tokens:
             found=[name for name,addr in c.img.symbols.items()
                    if addr<0x40000 and c.img.sizes[name] and token in name and '::__c' not in name]
