@@ -213,13 +213,15 @@ int32_t PrintLine::guardedAxisPosition(uint8_t axis) {
 GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
                                              uint16_t stepsPerSecond, GuardedStop stop,
                                              GuardedMoveOwner owner) {
-    UIDisplay::ScopedActionExclusion panelExclusion(uid);
+    const bool output = owner == GuardedMoveOwner::Presentation;
+    // Presentation starts only from the outer foreground. Its restricted
+    // panel navigation must retain the ordinary Stop/Reset confirmation.
+    UIDisplay::ScopedActionExclusion panelExclusion(uid, !output);
     if (axis > Z_AXIS || !stepsPerSecond ||
         (stop != GuardedStop::Closed && stop != GuardedStop::Open && stop != GuardedStop::Distance))
         return {GuardedMoveStatus::Denied, 0};
 
     const int32_t origin = guardedAxisPosition(axis);
-    const bool output = owner == GuardedMoveOwner::Presentation;
     const auto admitted = [axis, stop, output] {
         const bool ownerAdmitted = output
             ? (Printer::printJob.presenting() && stop == GuardedStop::Distance &&

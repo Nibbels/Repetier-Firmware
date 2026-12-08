@@ -56,7 +56,11 @@ namespace Extruder{
     void setHeatedBedTemperature(int t){assert(irq&&!hot&&t==0&&cuts);++bedOff;}
     void setTemperatureForAllExtruders(int t){assert(irq&&!hot&&t==0&&cuts);++hotendOff;}
 }
-namespace GCodeInput{void readFromSerial(){}}
+namespace GCodeInput{
+    void readFromSerial(){}
+    bool peekCurrentCommand(){return false;}
+    bool dispatchDeferred(){return false;}
+}
 struct ExtrusionOutput{
     enum class Inhibit{PrintStop};
     void allow(Inhibit){assert(!irq);++allowances;}

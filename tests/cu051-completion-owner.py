@@ -110,6 +110,7 @@ namespace Commands {
 void PrintJob::runCompletion(bool showerrors){
     assert(showerrors && irq && finishing() && completionActive() && isBusy());
     assert(isPrinting()==expectedPrinting && !isIdle() && !commandsBlocked() && !hostCommandsBlocked());
+    assert(externalChangesBlocked()!=expectedPrinting);
     ++tails;
     assert(!beginCompletion() && !requestPresentation());
     finishPrintMotion(); admitPrintMotion();
@@ -141,7 +142,7 @@ void PrintJob::presentObject(bool showerrors){
     assert(!isIdle() && !isPrinting() && !beginPresentation() && !beginCompletion());
     assert(showerrors!=stoppedPresentation);
     // No false actuator block: only the post-Stop owner drains host input.
-    assert(hostCommandsBlocked()==stoppedPresentation);
+    assert(hostCommandsBlocked()==stoppedPresentation && externalChangesBlocked());
     ++presentations;
     if(action==4){
         // Already-started output must not turn into a second automatic park.
@@ -215,7 +216,7 @@ static void stopDrain(uint32_t finish,bool restart,bool cancelStopped,unsigned m
     assert(!allowances&&presentations==before);
     Printer::blockAll=false;action=cancelStopped?4:0;stoppedPresentation=true;
     pending(reportTime+1001u);pending(reportTime+1002u);
-    assert(j.isIdle()&&!j.hostCommandsBlocked()&&allowances==1&&reports==1);
+    assert(j.isIdle()&&!j.hostCommandsBlocked()&&!j.externalChangesBlocked()&&allowances==1&&reports==1);
     assert(presentations==before+unsigned(restart));
     assert(!j.completionActive());
 }
@@ -252,7 +253,7 @@ int main(){
     for(unsigned scenario=0;scenario<6;++scenario){
         reset();action=scenario;
         assert(j.requestPresentation()&&j.outputRequested()&&j.isBusy());
-        assert(!j.isIdle()&&!j.isPrinting()&&!j.beginCompletion()&&!j.requestPresentation());
+        assert(!j.isIdle()&&!j.isPrinting()&&j.externalChangesBlocked()&&!j.beginCompletion()&&!j.requestPresentation());
         service(0);assert(!tails&&!presentations&&j.outputRequested());
         Printer::blockAll=true;pending(0);assert(!tails&&j.outputRequested());
         Printer::blockAll=false;pending(0);assert(tails==1);

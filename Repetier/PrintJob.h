@@ -24,6 +24,13 @@ public:
         return commandsBlocked() || phase_ == Phase::PresentingStopped;
     }
 
+    // Non-tail completion and Stop own machine-changing panel actions and
+    // new heater targets. FinishingPrint still permits its pressure pause
+    // and temperature restoration. Transport and motion have separate gates.
+    bool externalChangesBlocked() const {
+        return emergencyLocked() || phase_ >= Phase::FinishingIdle;
+    }
+
     // Common actuator/admission guard, not a thermal diagnostic predicate.
     bool emergencyLocked() const { return terminal_ != Terminal::None; }
     bool thermalEmergency() const { return terminal_ == Terminal::Thermal; }

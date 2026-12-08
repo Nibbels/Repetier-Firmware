@@ -54,8 +54,9 @@ struct InterruptProtectedBlock {
     ~InterruptProtectedBlock(){irq=saved;}
 };
 struct UIDisplay {struct ScopedActionExclusion {
-    explicit ScopedActionExclusion(UIDisplay&){assert(irq);++exclusions;}
-    ~ScopedActionExclusion(){assert(irq);--exclusions;}
+    bool owns;
+    explicit ScopedActionExclusion(UIDisplay&,bool exclude=true):owns(exclude){assert(irq);if(owns)++exclusions;}
+    ~ScopedActionExclusion(){assert(irq);if(owns)--exclusions;}
 };}uid;
 namespace HAL {uint32_t timeInMilliseconds(){return 0;}}
 static bool isAnyScanRunning(){return scan;}
@@ -109,12 +110,13 @@ struct PrintLine{
     }
 };
 void Commands::checkForPeriodicalActions(int state){
-    assert(irq && active && state==Calibrating && exclusions==1);++serviceCalls;
+    assert(irq && active && state==Calibrating && exclusions==unsigned(!Printer::printJob.presenting()));++serviceCalls;
     for(uint8_t a=0;a<3;++a){
         int32_t d=requested[a];
         if(outcome==1) d/=2; // real target missed at travel limit
         if(outcome==2){d/=2;Printer::printJob.beginThermalEmergency();}
         if(outcome==3){d/=2;homed[a]=false;}
+        if(outcome==5){assert(!exclusions && Printer::printJob.beginStop());d/=2;}
         motor[a]+=d;
         int32_t origin=positions[a].steps();positions[a].restoreSettled(origin+d);
     }
@@ -170,12 +172,12 @@ int main(){
     reset();maximum[Y_AXIS]=100000000;scale[Y_AXIS]=160;reject(99999999,1);++denied;
     // Completion may use only the Y/Z physical distance path, never a
     // diagnostic switch search. The normal diagnostic owner stays idle-only.
-    for(uint8_t axis:{Y_AXIS,Z_AXIS})for(int kind=0;kind<5;++kind){
+    for(uint8_t axis:{Y_AXIS,Z_AXIS})for(int kind=0;kind<6;++kind){
         reset();assert(Printer::printJob.beginCompletion()&&Printer::printJob.beginPresentation());
         outcome=kind;
         const auto r=PrintLine::runGuardedMoveTo(axis,2000,5000,GuardedStop::Distance,GuardedMoveOwner::Presentation);
         const auto want=kind==0?GuardedMoveStatus::PositionReached:
-                        kind==2||kind==3?GuardedMoveStatus::Cancelled:GuardedMoveStatus::Limit;
+                        kind==2||kind==3||kind==5?GuardedMoveStatus::Cancelled:GuardedMoveStatus::Limit;
         assert(r.status==want&&r.positionSteps==motor[axis]&&reservations==1&&preparations==1);
         assert(irq&&!exclusions);
         ++completed;

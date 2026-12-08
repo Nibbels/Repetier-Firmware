@@ -582,10 +582,10 @@ void TemperatureController::clearTargetTemperature() {
 }
 
 void TemperatureController::setTargetTemperature(float target) {
-    // A normal Stop owns all targets until its blocked-command phase ends.
-    // In particular a panel edit cannot reheat during braking or host drain.
+    // A completion/Stop owns its setpoints until presentation and drain
+    // end. Preserve legitimate tail/pause restoration before presentation.
     if (!(target >= 0 && target <= maximumTargetC()) || Printer::heatingInhibited()
-        || Printer::printJob.commandsBlocked())
+        || Printer::printJob.externalChangesBlocked())
         target = 0;
     if (isHeatingTarget(target) && autotuneIndex != 255) {
         Com::printErrorFLN(PSTR("PID autotune active"));

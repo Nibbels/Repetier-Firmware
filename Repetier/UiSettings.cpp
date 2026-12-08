@@ -40,6 +40,9 @@ __attribute__((noinline)) void UIDisplay::finishBedCutoff() {
 }
 
 void UIDisplay::finishAction(int action) {
+    if (Printer::printJob.externalChangesBlocked() &&
+        action != UI_ACTION_STOP_ACK && action != UI_ACTION_RF_RESET_ACK)
+        return;
     switch (action) {
     case UI_ACTION_RF_RESET_ACK: {
         if (confirmation_ != 1) {
@@ -109,6 +112,9 @@ void UIDisplay::finishAction(int action) {
 } // finishAction
 
 void UIDisplay::changeSwitchCase(int action, int8_t increment) {
+    if (Printer::printJob.externalChangesBlocked() &&
+        action != UI_ACTION_STOP_ACK && action != UI_ACTION_RF_RESET_ACK)
+        return;
     switch (action) {
     case UI_ACTION_BED_CUTOFF: {
         const int candidate=int(bedCutoffCandidate_)+increment;
