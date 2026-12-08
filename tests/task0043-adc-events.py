@@ -4,6 +4,9 @@ Only generated host sources are changed. This is not a second shipping
 driver or a change to the acquisition/polling contract on AVR.
 """
 import hashlib
+import contextlib
+import io
+import runpy
 import os
 from pathlib import Path
 import subprocess
@@ -125,6 +128,19 @@ def main():
     print("Task0043 latest-only storage: 8/2/1 retained plus spare; "
           "60000 identical service visits each at initial sequence zero and forced wrap; "
           f"{len(published)} publications/variant; wrap trace sha256={hashlib.sha256(traces[4]).hexdigest()} PASS")
+
+    # Use the already generated exact event traces; no additional ADC run.
+    yield_oracle = runpy.run_path(str(tests.parent / "research/task0043/block-yield-oracle.py"))
+    yield_oracle["self_test"]()
+    reports = []
+    for trace in (traces[0], traces[4]):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            yield_oracle["report"](trace)
+        reports.append(output.getvalue())
+    assert reports[0] == reports[1], "block yield changed at sequence wrap"
+    print(reports[0], end="")
+    print("Task0043 block yield: initial sequence and forced wrap identical PASS")
 
 
 if __name__ == "__main__":
