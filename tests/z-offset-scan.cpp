@@ -255,8 +255,16 @@ int16_t probeDigits() {
         std::lround(std::max(0.0, -122.5 - Printer::zMotion.scanSteps()) * 1000));
 }
 namespace ZScrewAdjustment {
-void calculate() {
-    assert(Printer::zMotion.scanSteps() == 0);
+unsigned captures = 0;
+long measuredTop = 0;
+void capture(long top, long relief, uint16_t reach) {
+    assert(relief == 75 && reach == scanSettings.maxTravelSteps);
+    measuredTop = top;
+    ++captures;
+}
+void report() {
+    assert(Printer::zMotion.scanSteps() == 0 && captures == 1);
+    assert(measuredTop == (budgetPhysical ? -1600 : -123));
     ++reported;
 }
 }
@@ -302,6 +310,7 @@ long getZMeshDepth_CurrentXY() {
 bool WorkingBedMesh::selectSlot(char slot) { slot_ = slot; return true; }
 uint8_t activeBedMeshSlot() { return workingMesh.activeSlot(); }
 long bedMeshHighestZSteps() { return workingMesh.highestZSteps(); }
+short bedMeshLowestZSteps() { return workingMesh.lowestZSteps(); }
 bool WorkingBedMesh::loadSector(unsigned int address, bool) {
     assert(address == BedMeshProfile::slotAddress(1));
     ++loaded;

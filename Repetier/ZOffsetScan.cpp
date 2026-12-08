@@ -293,6 +293,8 @@ void ZOffsetScan::measureSurface() {
     // Recover the measured absolute reference at the sampled XY.
     // The local relative shape is independent of the current reference.
     probeZSteps_ += bedMeshHighestZSteps() - getZMeshDepth_CurrentXY();
+    ZScrewAdjustment::capture(probeZSteps_, bedMeshHighestZSteps() - bedMeshLowestZSteps(),
+                              Calibration::probeSettings().maxTravelSteps);
     phase_ = Phase::RetreatForFinish;
 }
 
@@ -335,7 +337,7 @@ void ZOffsetScan::commitMeshCorrection() {
     Com::printFLN(PSTR("Z correction [mm]: "), result.deltaSteps * Printer::mmPerStep(Z_AXIS), 4);
     discard();
     Printer::enableCMPnow();
-    ZScrewAdjustment::calculate();
+    ZScrewAdjustment::report();
 
     showMyPage(ui_text_heat_bed_zoffset_search_status, ui_text_heat_bed_zoffset_fix_z1, ui_text_heat_bed_zoffset_fix_z2, ui_text_statusmsg);
     uid.scheduleMessageReturn(HAL::timeInMilliseconds() + 30000);
