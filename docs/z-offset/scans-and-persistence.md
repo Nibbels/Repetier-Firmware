@@ -269,8 +269,9 @@ edge cells are stored; interpolation clamps to the measured hull. The RAM
 array and profile capacity still bound the admitted scan dimensions.
 Select the destination before scanning. The panel displays **Off** beside the
 nine measured slots. Off selects a flat profile with its own manual offset
-and preserves the measured slots. A valid empty Off slot can be initialized
-on deliberate selection; a corrupt profile is not silently reset.
+and preserves the measured slots. An empty Off slot can be initialized on deliberate selection; a corrupt
+profile is not silently reset. A deliberate manual Z-offset edit on a
+selected, unavailable Off profile can recommission that flat profile.
 The menu contains no separate **Save Bed Mesh** action or unsaved marker.
 
 New firmware installations require new calibration: format-9 data is not
@@ -288,7 +289,7 @@ A missing or invalid measured profile does not authorize printing as Off.
 | `M3902 Z0 S3` | Saves the normalized measured profile to slot 3 and selects it. If the destination differs from the source, its previous contents are replaced while the source profile remains intact. |
 | `M3009`, `M3009 S1` … `S9`, panel slot selection | Reports or selects the active slot. The selector itself is persistent. |
 | `M3009 S-1`, panel **Off** | Selects the separate flat profile and preserves the nine measured slots. Select a positive slot before either scan. |
-| `M3904 [S1…9] [P0\|1]` | Reports the active or named measured grid. Interior values reconstruct the signed reference minus relative relief in steps (P0/default) or millimetres (P1). X/Y headers are in millimetres; the first cell identifies the format. Reporting another slot leaves the active grid and selector untouched. The command drains motion before output and rechecks the scan guard. |
+| `M3904 [S1…9] [P0\|1]` | Reports the active or named measured grid. Interior values reconstruct the signed reference minus relative relief in steps (P0/default) or millimetres (P1). X/Y headers are in millimetres; the first cell identifies the format. Reporting another slot leaves the active grid and selector untouched. The command drains motion before output and rechecks the scan guard. A stationary active print can request it. |
 | `M3006`, Z-offset buttons, SenseOffset | Manual edits belong to the selected profile; SenseOffset is a separate live component, not stored in the profile. Neither changes the measured relative shape. |
 
 The old M3013 report moved to M3904. The former M3000/M3001 toggles,
