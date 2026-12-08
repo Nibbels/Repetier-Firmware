@@ -124,8 +124,17 @@ def checked_layout(elf):
             fields["compensationEnabled_"]=42
             sl.LAYOUT["ZMotion"]=(43,fields)
         if QUEUE_ENERGY:
+            # CU-050 changes only the four configured offsets, not the
+            # pause-phase or executed-return ledger used by these replays.
+            # Select from the archived header and still verify actual DWARF
+            # on every complete type; preserve pinned historical step images.
+            pause_source=(elf.parent/"sketch/PrintPause.h").read_text()
+            physical_mm="float parkMm_[4]" in pause_source
+            legacy_steps="int32_t parkSteps_[4]" in pause_source
+            assert physical_mm != legacy_steps, "unknown pause parking representation"
             pause_fields={"phase_":0,"pauseSinceSenseSample_":1,"parked_":2,
-                "servicingMotion_":3,"standbyAt_":4,"parkSteps_":8,
+                "servicingMotion_":3,"standbyAt_":4,
+                ("parkMm_" if physical_mm else "parkSteps_"):8,
                 "returnPosition_":24,"extruderReturnSteps_":36}
             pause_size=40
             if re.search(r"DW_AT_name\s*:.*\breturnBeforeJog_\s*$",raw,re.M):

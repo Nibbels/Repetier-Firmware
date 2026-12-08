@@ -80,7 +80,6 @@ void primePanelEvent();
 void assertXStepper() { assert(false); }
 void assertYStepper() { assert(false); }
 void assertZStepper() { assert(false); }
-void latchMotionFault() { assert(false && "production executor motion fault"); }
 ''' + between(printer_h, '    static INLINE void setXDirection(', '    static INLINE uint8_t isAxisHomed('))
     cpp = replace(cpp, '    int deliveredSteps = 0;',
                   '    int deliveredSteps = 0;\n    unsigned forwardPulses = 0, reversePulses = 0;')
@@ -172,6 +171,8 @@ int main(int argc, char** argv) {
         primeMotionCase(true,!std::strcmp(argv[1],"prime-motion-pause-full") ? 1 : 2);
         return 0;
     }''')
+    # The full Z owner below already includes configureTravel.
+    py = replace(py, "        section((firmware / \"ZMotion.cpp\").read_text(encoding=\"utf-8\"), \"void ZMotion::configureTravel(\", \"\\n\\nbool ZMotion::correctionLimited(\"),\n", '')
     # The common replay extracts just individual executor functions for its
     # lifecycle unit tests. Use the complete live executor in this binary.
     # Keep the independent lifecycle fixture's E-slot entry; the two
