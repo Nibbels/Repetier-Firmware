@@ -121,9 +121,9 @@ struct Printer {
     static uint32_t maxTravelAccelerationStepsPerSquareSecond_[4],maxPrintAccelerationStepsPerSquareSecond_[4];
     static bool blockAll,locked,motionFault,menuPaused;
     struct Job {
-        bool active=false,terminal=false;
-        bool isBusy()const{return active;}
-        bool isIdle()const{return !active;}
+        bool active=false,terminal=false,completion=false;
+        bool isBusy()const{return active || completion;}
+        bool isIdle()const{return !active && !completion && !terminal;}
         bool commandsBlocked()const{return terminal;}
         bool emergencyLocked()const{return terminal;}
     };
@@ -224,9 +224,8 @@ void Printer::disableAllSteppersNow(){
     driveDisabled=true;homed=false;locked=true;extrusionOutput.inhibited=true;
 }
 unsigned derivedCalls=0,driverWrites=0,meshInvalidations=0,workingMeshInvalidations=0;
-bool meshAccepts=true,scriptActive=false;
+bool meshAccepts=true;
 void Printer::updateDerivedParameter(){assert(driveDisabled && exclusionDepth && interruptsEnabled);++derivedCalls;}
-namespace GCodeInput {bool flashScriptActive(){return scriptActive;}}
 namespace Drv8711 {
     uint8_t modes[5]={5,5,4,5,5};
     uint8_t microstepMode(uint8_t a){assert(a<5);return modes[a];}
@@ -449,7 +448,7 @@ void runMicrostep(const std::string& name){
     else if(name=="micro-denied-queued"){PrintLine::queued=true;expectDenied=true;}
     else if(name=="micro-denied-direct"){PrintLine::direct=true;expectDenied=true;}
     else if(name=="micro-denied-scan"){scanActive=true;expectDenied=true;}
-    else if(name=="micro-denied-script"){scriptActive=true;expectDenied=true;}
+    else if(name=="micro-denied-completion"){Printer::printJob.completion=true;expectDenied=true;}
     else if(name=="micro-denied-blockall"){Printer::blockAll=true;expectDenied=true;}
     else if(name=="micro-denied-drain"){waitAccepted=false;expectDenied=true;}
     else if(name=="micro-e-second-calibration"){

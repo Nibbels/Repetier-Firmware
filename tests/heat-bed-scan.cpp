@@ -102,7 +102,7 @@ float axisStepsPerMM[3] = {100, 100, 100}, homingFeedrate[3] = {60, 60, 5};
 float stepsPerMm(uint8_t axis) { return axisStepsPerMM[axis]; }
 float mmPerStep(uint8_t axis) { return 1.0f / axisStepsPerMM[axis]; }
 float axisHomingFeedrate(uint8_t axis) { return homingFeedrate[axis]; }
-struct { bool busy=false, blocked=false; bool isIdle() const { return !busy && !blocked; } bool isBusy() const { return busy; } bool commandsBlocked() const { return blocked; } bool emergencyLocked()const{return locked;} bool locked=false; } printJob;
+struct { bool busy=false, blocked=false, completion=false; bool isIdle() const { return !busy && !blocked && !completion; } bool isBusy() const { return busy || completion; } bool commandsBlocked() const { return blocked; } bool emergencyLocked()const{return locked;} bool locked=false; } printJob;
 struct { bool paused=false, servicing=false; bool isPaused() const { return paused; } bool blocksCalibration() const { return paused || servicing; } } pause;
 struct { void recordActivity(millis_t) {} } inactivity;
 struct { void cancel() {} void schedule(millis_t) {} } idleStatus;
@@ -220,8 +220,6 @@ template<typename... T> void printErrorFLN(T...) {}
 }
 enum { Calibrating };
 namespace GCodeInput {
-bool scriptActive=false;
-bool flashScriptActive(){return scriptActive;}
 void keepAlive(int state) { assert(state == Calibrating); ++keepAlives; }
 }
 namespace RMath { using std::min; using std::max; }
@@ -490,10 +488,10 @@ int main(int argc, char** argv) {
         startHeatBedScan();
         assert(!heatBedScanRunning() && !homedZ && !homedXY);
         Printer::pause.servicing=false;
-        GCodeInput::scriptActive=true;
+        Printer::printJob.completion=true;
         startHeatBedScan();
         assert(!heatBedScanRunning() && !homedZ && !homedXY);
-        GCodeInput::scriptActive=false;
+        Printer::printJob.completion=false;
         injectPauseAtAdmission=true;
         startHeatBedScan();
         assert(!injectPauseAtAdmission && Printer::pause.paused);

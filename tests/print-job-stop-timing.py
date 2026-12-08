@@ -24,7 +24,7 @@ def main():
             assert re.search(r"\bbeginStop\s*\(\s*\)", line), line
 
     job = (FW / "PrintJob.cpp").read_text()
-    job = job[job.index("PrintJob Printer::printJob;"):]
+    job = job[job.index("PrintJob Printer::printJob;"):job.index("// Shared foreground admission:")]
     printer = (FW / "Printer.cpp").read_text()
     start = printer.index("void Printer::stopPrint()")
     admission = printer[start:printer.index("\nvoid Printer::finishPrintStop()", start)]
@@ -96,7 +96,12 @@ namespace Com {
         ++reports;
     }
 }
-void outputObject(bool errors) { assert(!errors && irq); ++outputs; }
+void PrintJob::runCompletion(bool) { assert(false); }
+void PrintJob::presentObject(bool errors) {
+    assert(!errors && irq && presenting() && hostCommandsBlocked());
+    ++outputs;
+    leaveCompletion();
+}
 '''
     checks = r'''
 static void reset() {

@@ -101,7 +101,7 @@ void disableCMPnow(bool wait) { assert(wait); }
 void enableCMPnow() { assert(areAxisHomed()); ++cmpEnables; }
 ScanStrainGauge strainGauge;
 bool blockAll = false;
-struct { bool busy=false, blocked=false; bool isIdle() const { return !busy && !blocked; } bool isBusy() const { return busy; } bool commandsBlocked() const { return blocked; } bool emergencyLocked()const{return locked;} bool locked=false; } printJob;
+struct { bool busy=false, blocked=false, completion=false; bool isIdle() const { return !busy && !blocked && !completion; } bool isBusy() const { return busy || completion; } bool commandsBlocked() const { return blocked; } bool emergencyLocked()const{return locked;} bool locked=false; } printJob;
 struct { bool paused=false, servicing=false; bool isPaused() const { return paused; } bool blocksCalibration() const { return paused || servicing; } } pause;
 struct { void cancel() {} void schedule(uint32_t) {} } idleStatus;
 struct { void recordActivity(uint32_t) {} } inactivity;
@@ -170,8 +170,6 @@ InterruptProtectedBlock::InterruptProtectedBlock() {
 
 constexpr int Calibrating = 1;
 namespace GCodeInput {
-bool scriptActive=false;
-bool flashScriptActive(){return scriptActive;}
 void keepAlive(int state) {
     assert(state == Calibrating);
     ++serviced;
@@ -756,10 +754,10 @@ int main(int argc, char** argv) {
         startZOScan();
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
         Printer::pause.servicing=false;
-        GCodeInput::scriptActive=true;
+        Printer::printJob.completion=true;
         startZOScan();
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
-        GCodeInput::scriptActive=false;
+        Printer::printJob.completion=false;
         injectPauseAtAdmission=true;
         startZOScan();
         assert(!injectPauseAtAdmission && Printer::pause.paused);

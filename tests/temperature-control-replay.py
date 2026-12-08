@@ -240,10 +240,12 @@ namespace Printer {
     static unsigned stops;
     static struct {
         bool busy = false;
-        bool isBusy() const { return busy; }
+        bool completion = false;
+        bool isBusy() const { return busy || completion; }
         bool stopped = false;
         bool commandsBlocked() const { return stopped || emergencyLocked(); }
-        bool isIdle() const { return !busy; }
+        bool externalChangesBlocked() const { return completion || commandsBlocked(); }
+        bool isIdle() const { return !isBusy() && !commandsBlocked(); }
         bool emergencyLocked() const { return isAnyTempsensorDefect(); }
         bool transportEmergency() const { return false; } // thermal-only fixture
         bool nonThermalEmergency() const { return false; }
@@ -358,7 +360,6 @@ static void seedDuty(uint8_t channel,uint8_t duty) {
     requestedDuty[channel]=duty;
     TIMSK3|=leaseMask(channel);
 }
-namespace GCodeInput { bool flashScriptActive(); }
 #include "pid-autotune-eeprom-fixture.h"
 #include "control.inc"
 #include "bed-setter.inc"
@@ -380,8 +381,6 @@ namespace GCodeInput {
     void readFromSerial() { assert(false); }
     void serviceTransportTx() {}
     bool transportFailed() { return false; }
-    bool scriptActive = false;
-    bool flashScriptActive() { return scriptActive; }
     void keepAlive(FirmwareState) {
         ++visits;
         if (visits == resumeAdcAtVisit) stalledChannel = -1;
@@ -1638,7 +1637,7 @@ int main(int argc, char** argv) {
         else if (std::strstr(name, "-entry-busy")) Printer::printJob.busy = true;
         else if (std::strstr(name, "-entry-pause")) Printer::pause.owned = true;
         else if (std::strstr(name, "-entry-scan")) scanActive = true;
-        else if (std::strstr(name, "-entry-script")) GCodeInput::scriptActive = true;
+        else if (std::strstr(name, "-entry-completion")) Printer::printJob.completion = true;
         else if (std::strstr(name, "-success")) {
             injection = Injection::ProfileCycles;
             stride = 1000;
@@ -1663,7 +1662,7 @@ int main(int argc, char** argv) {
         }
         const bool lowMax = t.pidMax < 40;
         const bool wrongProfile = !TemperatureController::autotuneProfileAllowed(t.pwmIndex, method);
-        const bool busy = Printer::printJob.busy || Printer::pause.owned || scanActive || GCodeInput::scriptActive;
+        const bool busy = Printer::printJob.busy || Printer::pause.owned || scanActive || Printer::printJob.completion;
         const bool expectSuccess = std::strstr(name, "-success") && !lowMax && !wrongProfile;
         float high = 0, low = 0;
         if (expectSuccess) {
@@ -1859,7 +1858,7 @@ def main():
         "autotune-entry-busy", "autotune-bed-entry-busy",
         "autotune-entry-pause", "autotune-bed-entry-pause",
         "autotune-entry-scan", "autotune-bed-entry-scan",
-        "autotune-entry-script", "autotune-bed-entry-script",
+        "autotune-entry-completion", "autotune-bed-entry-completion",
         *(f"autotune-success-store-limit{n}" for n in (0, 10, 39, 40, 41, 255)),
         *(f"autotune-bed-success-store-limit{n}" for n in (0, 10, 39, 40, 41, 255)),
         *(f"autotune-success-store-j{j}" for j in range(6)),

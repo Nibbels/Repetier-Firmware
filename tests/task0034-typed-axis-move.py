@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Compare typed G1 and host G1 against the pre-conversion motion contract."""
+"""Compare surviving host G1 against the independent pre-conversion motion contract.
+
+The removed single-axis script adapter's 32256 comparisons are preserved in
+this file at qualified Main 98c703ab. The common completion owner does not dispatch G1;
+its direct E/XYZ admission and unchanged modal state are replayed separately.
+"""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -40,7 +45,7 @@ namespace Printer {
     struct {void admitPrintMotion(){++admitted;}} printJob;
     void admitPrintMotion(){printJob.admitPrintMotion();}
     void setFeedrate(float);bool queueGCodeCoordinates(GCode*);
-    bool oldQueueGCodeCoordinates(GCode*);bool queueInternalAxisMove(uint8_t,float,float=0);
+    bool oldQueueGCodeCoordinates(GCode*);
 }
 namespace Com {void printFLN(const char*){++diagnostics;}void printErrorFLN(const char*){++diagnostics;}}
 namespace Extruder {bool allHeatersCalibrated(){return calibrated;}}
@@ -121,7 +126,7 @@ static void equal(Result a,Result b){
            a.d==b.d&&a.xyz==b.xyz&&a.ret==b.ret);
 }
 int main(){
-    unsigned hostCases=0,typedCases=0;
+    unsigned hostCases=0;
     for(bool rel:{false,true})for(bool eRel:{false,true})
     for(bool cal:{false,true})for(bool inhibit:{false,true})
     for(bool pub:{false,true})for(int mult:{30,100,170})
@@ -135,12 +140,7 @@ int main(){
             reset(rel,eRel,mult);equal(old,capture(Printer::queueGCodeCoordinates(&c)));
             ++hostCases;
         }
-        for(uint8_t axis=0;axis<4;++axis){
-            GCode c{(1u<<axis)|(f?16u:0u),val,val,val,val,f,true};
-            reset(rel,eRel,mult);auto old=capture(Printer::oldQueueGCodeCoordinates(&c));
-            reset(rel,eRel,mult);equal(old,capture(Printer::queueInternalAxisMove(axis,val,f)));
-            ++typedCases;
-        }
+
     }
     reset(false,false,100);
     GCode waiting{1,10,0,0,0,0,false};
@@ -153,8 +153,8 @@ int main(){
     assert(diagnostics==beforeLoss.d+1);
     diagnostics=beforeLoss.d;
     equal(beforeLoss,capture(false));
-    assert(hostCases==516096 && typedCases==32256);
-    std::printf("%u host + %u typed motion comparisons PASS\n",hostCases,typedCases);
+    assert(hostCases==516096);
+    std::printf("%u host motion comparisons PASS\n",hostCases);
 }
 '''
 with tempfile.TemporaryDirectory() as d:
