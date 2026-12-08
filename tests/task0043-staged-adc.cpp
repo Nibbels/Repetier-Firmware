@@ -13,6 +13,7 @@
 static unsigned oracleStarts=0,oraclePublications=0,oracleRetries=0;
 #include "strain-gauge-device.h"
 #include "../research/task0043/DemandApertureEvidence.h"
+#include "../research/task0043/PrimeReference.h"
 
 namespace {
 using namespace SenseOffsetResearch;
@@ -29,8 +30,11 @@ struct Counts {
     unsigned requiredStarts=0,firstFourGood=0;
     uint32_t firstRequiredUs=0;
 };
+#include "task0043-staged-reference.inc"
+
 class Replay {
     StrainGauge gauge;
+    StagedReference collector;
     DemandObservation observation;
     Snapshot previous{},start{};
     uint64_t originTicks=0,stageSince=0;
@@ -40,7 +44,8 @@ class Replay {
     bool initialized=false,gaugeBegun=false,opened=false,continuous=false,settled=false;
     const unsigned initialDelayMs;
 public:
-    explicit Replay(unsigned phaseMs=0):initialDelayMs(phaseMs) {}
+    explicit Replay(unsigned phaseMs=0,StagedReference::Profile profile=StagedReference::Profile::Off)
+        :collector(profile),initialDelayMs(phaseMs) {}
     Counts counts[4]{};
     unsigned visits=0,starts=0,published=0,faults=0,combined=0,described=0,rejected=0,crossed=0;
     void q(int16_t pending,int16_t lead) {
@@ -87,9 +92,10 @@ public:
             ++faults;observation.invalidate();opened=false;
             for(auto& c:counts)c.streak=0;
         }
+        StrainGauge::Sample sample{};
+        unsigned apertureStage=0;
         if(event&StrainGauge::Published) {
             assert(opened);++published;
-            StrainGauge::Sample sample{};
             assert(gauge.latest(now,sample)==StrainGauge::Availability::Ready
                 &&sample.startedAtMs==startedMs&&sample.readAtMs==now);
             const bool scope=continuous&&start.stage&&slots<=8192;
@@ -109,6 +115,7 @@ public:
                 assert(b<=bound&&result.motion.baseSteps==b&&result.motion.signedPulses==int64_t(f)-r);
                 assert(result.motion.maximumQ==high&&result.motion.minimumQ<=low
                     &&low-result.motion.minimumQ<=1);
+                if(result.baseInBand&&result.signedInBand)apertureStage=start.stage;
                 auto& c=counts[start.stage];++c.whole;
                 if(settled) {
                     ++c.settled;
@@ -124,7 +131,9 @@ public:
             for(unsigned i=1;i<=3;++i)if(i!=good)counts[i].streak=0;
             opened=false;
         }
+        collector.visit(gauge,now,label,s.owner,event,sample,apertureStage);
         if(event&StrainGauge::Started) {
+            if(collector.enabled())adc.nextResult=collector.digits(label);
             assert(!opened);++starts;combined+=bool(event&StrainGauge::Published);
             assert(!adc.triggers.empty()&&adc.triggers.back()==now);
             start=s;start.stage=label;startedMs=now;startedUs=us;slots=0;
@@ -152,6 +161,7 @@ public:
         if(verbose)std::printf("Task0043 staged ADC chronology: visits=%u starts=%u published=%u combined=%u faults=%u described=%u rejected=%u crossed=%u PASS\n",
                     visits,starts,published,combined,faults,described,rejected,crossed);
     }
+    void reportCollector() { collector.report(initialDelayMs); }
     void reportPhase() const {
         std::printf("Task0043 staged ADC phase: delayMs=%u first=%u,%u,%u longest=%u,%u,%u firstUs=%lu,%lu,%lu faults=%u PASS\n",
             initialDelayMs,counts[1].firstFourGood,counts[2].firstFourGood,counts[3].firstFourGood,
@@ -193,18 +203,27 @@ void selfTest(bool qualityMiss=false) {
 }
 }
 int main(int argc,char** argv) {
-    assert(argc==2||argc==3);
+    assert(argc>=2&&argc<=4);
     if(argc==2&&!std::strcmp(argv[1],"--self-test")){selfTest();return 0;}
     if(argc==2&&!std::strcmp(argv[1],"--first-group-control")){selfTest(true);return 0;}
     unsigned phase=0;
-    if(argc==3) {
+    if(argc>=3) {
         char* end=nullptr;
         const unsigned long value=std::strtoul(argv[2],&end,10);
         assert(end!=argv[2]&&!*end&&value<125);
         phase=unsigned(value);
     }
+    using Profile=StagedReference::Profile;
+    Profile profile=Profile::Off;
+    if(argc==4) {
+        if(!std::strcmp(argv[3],"--collect"))profile=Profile::Normal;
+        else if(!std::strcmp(argv[3],"--collect-anchor-miss"))profile=Profile::BadAnchor;
+        else if(!std::strcmp(argv[3],"--collect-overload"))profile=Profile::Overload;
+        else if(!std::strcmp(argv[3],"--collect-revoked"))profile=Profile::RevokeAfterSeal;
+        else assert(false);
+    }
     std::ifstream input(argv[1]);assert(input);
-    Replay replay(phase);char kind;
+    Replay replay(phase,profile);char kind;
     while(input>>kind) {
         if(kind=='S') {
             Snapshot s{};
@@ -217,5 +236,6 @@ int main(int argc,char** argv) {
         }
     }
     assert(input.eof());replay.report(argc==2);
-    if(argc==3)replay.reportPhase();
+    if(argc>=3)replay.reportPhase();
+    replay.reportCollector();
 }

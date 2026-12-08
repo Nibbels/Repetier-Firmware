@@ -97,6 +97,22 @@ def replay_stage_adc(root, temp, traces):
     subprocess.run([str(exe), "--first-group-control"], check=True, timeout=30)
     phase = runpy.run_path(str(root / "research/task0043/phase-oracle.py"))
     phase["verify"](exe, build)
+    import re
+    collector_pattern = re.compile(r"Task0043 staged collector: delayMs=(\d+) ready=(\d+) sealed=(\d+) accepted=(\d+),(\d+),(\d+) earlyOverload=(\d+) reason=([a-z-]+) PASS\n")
+
+    def collected(trace, delay_ms, profile="--collect"):
+        output = subprocess.check_output([str(exe), str(traces / trace), str(delay_ms), profile],
+                                         text=True, timeout=30)
+        rows = output.splitlines(keepends=True)
+        assert len(rows) == 2, output
+        match = collector_pattern.fullmatch(rows[1])
+        assert match, output
+        values = tuple(map(int, match.groups()[:-1]))
+        assert values[0] == delay_ms and values[1] <= values[2] <= 1
+        assert all(0 <= n <= 4 for n in values[3:6])
+        if values[1]:
+            assert values[3:6] == (4,4,4) and match.group(8) == "none"
+        return rows[0], rows[1], values, match.group(8)
     expected = {"stage-1-0-0.txt", "stage-2-0-0.txt", "stage-2-1-0.txt", "stage-2-1-1.txt", "stage-3-0-0.txt",
                 "stage-4-0-0.txt", "stage-4-1-0.txt", "stage-4-1-1.txt"}
     expected_rates = {"rate-2.txt", "rate-3.txt", "rate-4.txt"}
@@ -114,10 +130,14 @@ def replay_stage_adc(root, temp, traces):
         first = [0]*3
         any4 = [0]*3
         all_first = all_any = faults = 0
+        ready = sealed = 0
+        reasons = {}
         offsets = set()
         for delay_ms in range(125):
-            output = subprocess.check_output([str(exe), str(traces / trace), str(delay_ms)],
-                                             text=True, timeout=30)
+            output, collector_row, result, reason = collected(trace, delay_ms)
+            ready += result[1]
+            sealed += result[2]
+            reasons[reason] = reasons.get(reason, 0) + 1
             match = phase["pattern"].fullmatch(output)
             assert match, output
             values = tuple(map(int, match.groups()))
@@ -131,10 +151,31 @@ def replay_stage_adc(root, temp, traces):
                 any4 = [x+(y>=4) for x,y in zip(any4,b)]
                 all_first += all(y==4 for y in a)
                 all_any += all(y>=4 for y in b)
-            print(output,end="",flush=True)
+            print(output, collector_row, sep="", end="", flush=True)
         assert all_first <= all_any
         print(f"Task0043 A/B Advance={advance} phases=125 distinctOffsets={len(offsets)} "
               f"first={first} any={any4} allFirst={all_first} allAny={all_any} faults={faults} PASS",flush=True)
+        print(f"Task0043 collector Advance={advance} phases=125 ready={ready} sealed={sealed} reasons={reasons} PASS",flush=True)
+
+    # Actual interrupted and wrong-rate traces, plus explicit synthetic
+    # force and lifecycle negative controls on the identical complete trace.
+    for trace in ["stage-1-0-0.txt", "stage-2-1-0.txt", "stage-2-1-1.txt",
+                  "stage-4-1-0.txt", "stage-4-1-1.txt"]:
+        _, row, result, _ = collected(trace, 0)
+        assert result[1:3] == (0,0), (trace,row)
+        print(f"Task0043 collector negative {trace}: {row}",end="",flush=True)
+    for profile, reason in [("--collect-anchor-miss", "anchor"),
+                            ("--collect-overload", "overload"),
+                            ("--collect-revoked", "context")]:
+        _, row, result, why = collected("stage-4-0-0.txt", 0, profile)
+        assert not result[1] and why == reason, (profile,row)
+        if profile == "--collect-anchor-miss":
+            assert result[2:6] == (0,4,4,4), row
+        elif profile == "--collect-overload":
+            assert result[2:7] == (0,0,0,0,1), row
+        else:
+            assert result[2:6] == (1,4,4,4), row
+        print(f"Task0043 collector negative {profile}: {row}",end="",flush=True)
 
     # Separate compact diagnostics on the same captured chronology. Keep
     # the existing ADC trace schema and every old replay unchanged.
