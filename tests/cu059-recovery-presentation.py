@@ -170,6 +170,13 @@ def main():
     inventory()
     if args.inventory_only:
         return
+    # On integrated B the historical defective baseline and A's
+    # lastOk contract are intentionally absent. The B driver imports
+    # extracted() and executes ALL event cases and negative controls
+    # against actual firmware, rather than recreating the old defect.
+    if "lastOperationSucceeded" not in (FW / "Eeprom.h").read_text():
+        print("CU059 historical A superseded; actual B event oracle: cu059-direct-results.py", flush=True)
+        return
     base = extracted()
     jobs = []
     if args.mode in ("baseline", "both"):

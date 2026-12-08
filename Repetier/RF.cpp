@@ -123,7 +123,7 @@ static void setupForPrinting() {
     uid.beginBootEye();
     BedMesh::restoreAtStartup(true);
     uid.finishBootEye();
-    EEPROM::reportRecovery();
+    EEPROM::showRecovery();
 
     Printer::pause.restoreDefaultParking();
 

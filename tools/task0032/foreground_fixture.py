@@ -348,7 +348,7 @@ def prepare_image(mod,img):
         init_cycles.append(c.cy)
     # Compiled profiles admitted by assumption. No EEPROM validation is
     # invented, and zero targets do not require a fabricated PID tune stamp.
-    for name in ('outputsAdmitted','loaded','lastOk'):
+    for name in ('outputsAdmitted','loaded'):
         c.symput(ram_symbol(img,name),1)
     c.symput(ram_symbol(img,'settingsFaultLatched'),0)
     pending=[name for name,addr in img.symbols.items()
