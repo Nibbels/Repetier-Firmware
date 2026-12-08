@@ -391,3 +391,65 @@ Additional 3500 synthetic piecewise-constant 125ms boxcar pulse cases, 500 onset
 The shorter max delay among hits for the more selective predicate is not a faster worst-case response for all phases: it excludes missed cases. Compare both coverage and latency. A high aperture mean is a time-weighted sample predicate, not proof that instantaneous force exceeded its threshold throughout that conversion. No actual ADC weighting or clock guarantee.
 
 **Counterexample: a persistence gate alone cannot repair reference/force lag mismatch.** Synthetic first-order response to reference 1000->600, constant extra force300 (<500 allowance), force < P throughout. Compare current commanded reference averaged over the aperture versus the exactly lag-matched reference in this artificial plant (oracle, not production capability). 500 onset phases each at tau200ms/800ms. At tau200 no false requests in any variant; at tau800 the raw reference causes additive/two/majority requests in 500/500/425 phases, while exactly matched reference yields zero for all. No actual gap change. A simple conservative treatment of falling rate and/or lag-aligned slow reference is therefore needed before selecting adaptive use; exact matching is not promised. Preserve fallback and independent absolute force protection; do not fit an unverified universal lag. Next test a low-cost conservative reference response and quantify false positive suppression versus coverage of genuine sustained excess. Do not select either persistence predicate merely because it passed the discrete checks. Local diagnostic only; CI pending, no production or hardware changes.
+
+
+## Conservative falling-reference envelope: bounded synthetic comparison
+
+Question: can a single slow-decaying reference state suppress the previously observed falling-rate false adaptive requests, without delaying any absolute-mean request, and what is the detection cost? [Executable](research/falling-reference-envelope.mjs), [complete deterministic results](research/falling-reference-envelope.json). Two identical pure JS evaluations, 14000 exogenous cases, 196000 policy evaluations. Exact analytic integration of the illustrative first-order plant (piecewise-constant commanded reference 600/1000 digits, tau 200/800/1600/3200ms), ideal 125ms boxcar rounded force, independent constant/scheduled extra load and no physical plant/Advance/ADC/service/actuator claim. Seven scenarios: down, near-threshold down, rise then fall, alternating, falling then genuine extra load, steady genuine extra load, absolute overload. 500 onset phases per plant/scenario, 500ms closed blocks. Compare raw mean, aperture maximum, four one-state decay choices, matched plant oracle, each with and without prior majority gate. Only reference-conditioned requests are gated; absolute branch evaluated identically and independently checked against direct force sums in every case.
+
+A conservative candidate for this model only: store nonnegative magnitude R in Q8; let U be the **maximum supported reference throughout the aperture**, not merely its mean. Compare with max(R,U), then set R := max(R,U) - floor((max(R,U)-U)*dt/(tauFilter+dt)). Instant rise, slow fall, no new history ring. In the stipulated first-order plant, if initial R bounds the initial plant state, U bounds every input in the aperture and tauFilter >= tauPlant, the comparison bounds the whole aperture by the convex-combination solution; the next R also bounds end state because tauFilter/(tauFilter+dt) >= exp(-dt/tauPlant) and directed rounding is conservative. 3360000 independent modeled aperture/end-state checks pass. Derived integer bound: for reference <=32767 digits, dt<=200ms, Q8 difference times dt <=1,677,670,400 < INT32_MAX. Finite release rounding may retain a fractional residual: at dt125/tau4000 the stalled difference is <33 Q8 units (0.129 digits). This is a **conditional mathematical bound**, not an actual printer time constant, force response or runtime proof of U. The actual cheap rate snapshots do not yet establish a continuous maximum. No reference if unsupported/context lost; absolute path retained. No selected tau or majority.
+
+Near-threshold and true-extra cases with majority gate (additional-only requests; genuine-hit delay from synthetic onset, not a safety response bound):
+
+| Scenario | Plant tau ms | Reference | False phases | Genuine hit phases | Max delay ms |
+|---|---:|---|---:|---:|---:|
+| downNear | 200 | raw | 500/500 | 0/500 | — |
+| downNear | 200 | fall500 | 0/500 | 0/500 | — |
+| downNear | 200 | fall1000 | 0/500 | 0/500 | — |
+| downNear | 200 | fall2000 | 0/500 | 0/500 | — |
+| downNear | 200 | fall4000 | 0/500 | 0/500 | — |
+| downNear | 200 | matchedOracle | 0/500 | 0/500 | — |
+| downNear | 800 | raw | 500/500 | 0/500 | — |
+| downNear | 800 | fall500 | 500/500 | 0/500 | — |
+| downNear | 800 | fall1000 | 0/500 | 0/500 | — |
+| downNear | 800 | fall2000 | 0/500 | 0/500 | — |
+| downNear | 800 | fall4000 | 0/500 | 0/500 | — |
+| downNear | 800 | matchedOracle | 0/500 | 0/500 | — |
+| downNear | 1600 | raw | 500/500 | 0/500 | — |
+| downNear | 1600 | fall500 | 500/500 | 0/500 | — |
+| downNear | 1600 | fall1000 | 500/500 | 0/500 | — |
+| downNear | 1600 | fall2000 | 0/500 | 0/500 | — |
+| downNear | 1600 | fall4000 | 0/500 | 0/500 | — |
+| downNear | 1600 | matchedOracle | 0/500 | 0/500 | — |
+| downNear | 3200 | raw | 500/500 | 0/500 | — |
+| downNear | 3200 | fall500 | 500/500 | 0/500 | — |
+| downNear | 3200 | fall1000 | 500/500 | 0/500 | — |
+| downNear | 3200 | fall2000 | 500/500 | 0/500 | — |
+| downNear | 3200 | fall4000 | 0/500 | 0/500 | — |
+| downNear | 3200 | matchedOracle | 0/500 | 0/500 | — |
+| downThenExcess | 200 | raw | 0/500 | 500/500 | 833 |
+| downThenExcess | 200 | fall500 | 0/500 | 500/500 | 898 |
+| downThenExcess | 200 | fall1000 | 0/500 | 500/500 | 1124 |
+| downThenExcess | 200 | fall2000 | 0/500 | 500/500 | 2499 |
+| downThenExcess | 200 | fall4000 | 0/500 | 0/500 | — |
+| downThenExcess | 200 | matchedOracle | 0/500 | 500/500 | 833 |
+| downThenExcess | 800 | raw | 425/500 | 500/500 | 797 |
+| downThenExcess | 800 | fall500 | 0/500 | 500/500 | 821 |
+| downThenExcess | 800 | fall1000 | 0/500 | 500/500 | 912 |
+| downThenExcess | 800 | fall2000 | 0/500 | 500/500 | 2374 |
+| downThenExcess | 800 | fall4000 | 0/500 | 0/500 | — |
+| downThenExcess | 800 | matchedOracle | 0/500 | 500/500 | 833 |
+| downThenExcess | 1600 | raw | 500/500 | 500/500 | 500 |
+| downThenExcess | 1600 | fall500 | 0/500 | 500/500 | 777 |
+| downThenExcess | 1600 | fall1000 | 0/500 | 500/500 | 814 |
+| downThenExcess | 1600 | fall2000 | 0/500 | 500/500 | 910 |
+| downThenExcess | 1600 | fall4000 | 0/500 | 40/500 | 4250 |
+| downThenExcess | 1600 | matchedOracle | 0/500 | 500/500 | 833 |
+| downThenExcess | 3200 | raw | 500/500 | 500/500 | 500 |
+| downThenExcess | 3200 | fall500 | 62/500 | 500/500 | 500 |
+| downThenExcess | 3200 | fall1000 | 0/500 | 500/500 | 777 |
+| downThenExcess | 3200 | fall2000 | 0/500 | 500/500 | 817 |
+| downThenExcess | 3200 | fall4000 | 0/500 | 500/500 | 882 |
+| downThenExcess | 3200 | matchedOracle | 0/500 | 500/500 | 833 |
+
+Longer decay suppresses falling-rate false requests under its modeled premises but can conceal genuine extra load for longer. Even ideal arithmetic cannot make a wrong reference correct: independent -50-digit reference bias control gives 2 false-request blocks with fall2000 and majority; an unobserved high initial state after reset gives 2 false blocks when initialized to low rate versus 0 when initialized to a proven upper state. Actual initial state may not be bounded by a learned knot; do not silently seed a low value or claim universal material lag. This motivates a simpler alternative if credible max/initial/lag evidence is unavailable: suspend adaptive requests after a material rate/context transition and retain absolute-only behavior, then compare coverage on actual mixed model-deposition traces. Do not select or ship the filter now, and do not spend interrupt work on its behalf. Physical conditioning, terminal/context and actual E-rate/ECMP remain open; no new limits or DMS history change.
