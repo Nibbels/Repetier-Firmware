@@ -17,6 +17,7 @@
 
 #include "Repetier.h"
 #include "TemperatureReading.h"
+#include "TemperatureAdcDomain.h"
 #include "HotendCoolers.h"
 #include "ExtruderEnablePins.h"
 #include "PhysicalEClock.h"
@@ -191,7 +192,7 @@ void publishHeaterSample(uint8_t index, uint16_t raw) {
     // Preserve the exact old reservation, not its relation to the latest
     // publication. An observed ADC rail invalidates it immediately.
     heaterSampleState[index] &= SampleBusy|SampleReserved|ReservationPrevious;
-    if(raw==0 || raw>=4092) heaterSampleState[index] &= SampleBusy;
+    if(!TemperatureAdcDomain::isInterior(raw)) heaterSampleState[index] &= SampleBusy;
     if(clockValid && heaterLeaseReady && heaterBatchValid &&
        heaterAgeLive(now,heaterBatchStart,heaterBatchPrevious)) {
         heaterSampleStamp[index]=heaterBatchStart;
@@ -214,11 +215,12 @@ inline __attribute__((always_inline)) void serviceTemperatureAdc() {
 
     const uint16_t sum = temperatureAdcSum + ADCW;
     const uint8_t count = temperatureAdcCount + 1;
-    if (count >= 32) {
+    if (count >= TemperatureAdcDomain::SamplesPerBatch) {
         const uint8_t index = temperatureAdcPosition;
-        publishHeaterSample(index, sum >> 3);
+        const uint16_t raw = TemperatureAdcDomain::scale(sum);
+        publishHeaterSample(index, raw);
         // Scale 32 ten-bit samples to the sensor tables' 12-bit range.
-        temperatureAdcValues[index] = sum >> 3;
+        temperatureAdcValues[index] = raw;
         temperatureAdcPublishedAt[index] = HAL::timeInMilliseconds();
         temperatureAdcReady[index] = true;
         temperatureAdcSum = 0;
@@ -546,7 +548,7 @@ bool HAL::HeaterSample::read(uint8_t index,uint16_t& raw
     if(!HAL::temperatureAdcSample(index,raw
                                   ,publication
     )) return false;
-    if(raw>0 && raw<4092 && heaterSampleLive(index) &&
+    if(TemperatureAdcDomain::isInterior(raw) && heaterSampleLive(index) &&
        (heaterSampleState[index] & (SampleFresh|SampleBusy))==SampleFresh) {
         heaterSampleState[index] |= SampleBusy|SampleReserved|SampleMatch;
         if(heaterSampleState[index]&SamplePrevious) heaterSampleState[index] |= ReservationPrevious;

@@ -134,10 +134,18 @@ def phase_and_rearm(z, prefix, hal, graph, root, ins, cost, markers):
 
 def event_costs(z, prefix, graph, root, ins, labels, cost, target):
     hal = z.read(prefix+"build/sketch/HAL.cpp").decode()
+    # Keep the independent 32-conversion event-rate premise, including
+    # historical artifacts with the previous literal batch condition.
+    adc_batch_anchor = "if (count >= 32)"
+    if '#include "TemperatureAdcDomain.h"' in hal.splitlines():
+        domain = z.read(prefix+"build/sketch/TemperatureAdcDomain.h").decode()
+        assert "constexpr uint8_t SamplesPerBatch = 32;" in domain.splitlines(), (
+            prefix, "changed ADC batch contract")
+        adc_batch_anchor = "if (count >= TemperatureAdcDomain::SamplesPerBatch)"
     for anchor in ("constexpr uint8_t heaterPwmStep = 2;",
                    "if (pwm_count_heater == 0)", "pwm_count_heater += heaterPwmStep;",
                    "if(--compensationCountdown==0)", "compensationCountdown=longCompensationPeriod?63:62;",
-                   "const uint8_t count = temperatureAdcCount + 1;", "if (count >= 32)",
+                   "const uint8_t count = temperatureAdcCount + 1;", adc_batch_anchor,
                    "temperatureAdcCount = 0;", "if (pwm_count_heater & 4)"):
         assert anchor in hal, (prefix, "changed PWM event contract", anchor)
     assert nx.is_directed_acyclic_graph(graph), (prefix, "cyclic PWM graph")

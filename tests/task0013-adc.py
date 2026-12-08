@@ -23,6 +23,7 @@ HARNESS = r'''
 #include <cassert>
 #include <cstdint>
 #include "TemperatureReading.h"
+#include "TemperatureAdcDomain.h"
 #include <cstdio>
 #define PROGMEM
 #define _BV(n) (1U << (n))
@@ -129,6 +130,62 @@ static void batch(uint8_t index, uint16_t sample) {
     assert(HAL::temperatureAdcSample(index) == sample*4);
 }
 
+
+static void exhaustiveBatches() {
+    // Every integer sum is realizable by 32 inputs in [0,1023].
+    // Do not import candidate batch/scale/rail values into this oracle.
+    for (uint32_t sum=0; sum<=32736; ++sum) {
+        TCNT3=0; TIFR3.bits=0; now=100;
+        start();
+        batch(0,100); // establishes the next batch's lease clock
+        now=101;
+        const uint8_t index=1;
+        assert(temperatureAdcPosition==index);
+        const auto channel=temperatureAdcChannels[index];
+        assert((ADMUX&0x1f)==(channel&7));
+        assert(bool(ADCSRB&_BV(MUX5))==bool(channel&8));
+        uint32_t accumulated=0;
+        for (unsigned i=0; i<32; ++i) {
+            serviceTemperatureAdc(); // ADSC still set: must not double-count
+            assert(temperatureAdcCount==i && temperatureAdcSum==accumulated);
+            const uint16_t sample=uint16_t(sum/32 + (i<sum%32 ? 1u : 0u));
+            assert(sample<=1023);
+            accumulated+=sample;
+            ADCSRA.complete(sample);
+            serviceTemperatureAdc();
+            assert((ADCSRA.value&(_BV(ADSC)|_BV(ADIF)))==_BV(ADSC));
+            if (i<31) {
+                assert(temperatureAdcCount==i+1 && temperatureAdcSum==accumulated);
+                assert(temperatureAdcPosition==index && !temperatureAdcReady[index]);
+            }
+        }
+        assert(accumulated==sum);
+        const uint16_t expected=uint16_t(sum/8);
+        assert(temperatureAdcCount==0 && temperatureAdcSum==0);
+        assert(temperatureAdcPosition==(index+1)%TemperatureAdcCount);
+        assert(read(index,true)==expected && HAL::temperatureAdcSample(index)==expected);
+        {
+            HAL::HeaterSample ticket;
+            uint16_t raw=UINT16_MAX; uint32_t publication=UINT32_MAX;
+            assert(ticket.read(index,raw,&publication));
+            assert(raw==expected && publication==now);
+            // Diagnostic availability and permission to reserve are distinct.
+            assert(bool(heaterSampleState[index]&SampleReserved)==(expected>=1 && expected<=4091));
+        }
+        assert(!(heaterSampleState[index]&SampleBusy));
+        now+=101;
+        {
+            HAL::HeaterSample stale;
+            uint16_t raw=UINT16_MAX; uint32_t publication=UINT32_MAX;
+            assert(!stale.read(index,raw,&publication));
+            assert(raw==expected && publication==UINT32_MAX);
+            assert(!(heaterSampleState[index]&SampleReserved));
+        }
+        assert(read(index,false)==expected && !lockActive);
+    }
+    std::printf("PASS ADC %u channels: all 32737 physical sums, fresh/stale publication and rail reservation\n", TemperatureAdcCount);
+}
+
 int main() {
     start();
     // ADSC clear without completion, or ADEN disabled, is not a new sample.
@@ -200,6 +257,7 @@ int main() {
     }
     assert(!(heaterSampleState[1]&SampleBusy)&&!lockActive);
     std::printf("PASS ADC %u channels: startup, event flags, batches, mux, expiry and wrap\n", TemperatureAdcCount);
+    exhaustiveBatches();
 }
 '''
 
@@ -215,7 +273,7 @@ def main():
         (work / "adc.inc").write_text(adc)
         (work / "ticket.inc").write_text(section((FW / "HAL.h").read_text(), "    class HeaterSample {", "    static bool heaterLeaseFault();"))
         (work / "replay.cpp").write_text(HARNESS)
-        for extruders, chamber in ((1, 0), (2, 1), (1, 1)):
+        for extruders, chamber in ((1, 0), (2, 1), (1, 1), (2, 0)):
             exe = work / "replay"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
                             f"-DNUM_EXTRUDER={extruders}", f"-DCHAMBER={chamber}", "-I", str(FW),
