@@ -52,7 +52,7 @@ void dispatchMachine(GCode* com) {
     case 400: return finishMotion();
     case 3006: return setManualZOffset(com);
     case 3070: return requestPrintPause(com);
-    case 3079: return outputObject();
+    case 3079: return Printer::printJob.finishAndPresent();
     case 3105: return setPauseParkingOffsets(com);
     case 3912:
         Printer::startLine.run(*com);

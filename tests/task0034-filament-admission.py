@@ -14,7 +14,7 @@ for path in root.rglob("*"):
     for hit in pattern.finditer(path.read_text()):
         raise AssertionError((path,hit.group()))
 # Positive checks: manual E, editable preheat, M3912, normal thermal
-# commands, the surviving output program and terminal job admission.
+# commands, the common completion owner and terminal job admission.
 dispatch=(root/"GCodeCommands.cpp").read_text()
 for anchor in ("case 3912:", "case 3079:", "case 104:", "case 109:", "case 3075:"):
     assert anchor in dispatch
@@ -30,5 +30,5 @@ assert actions.count("Printer::pause.extrudeManually(")==1
 assert (root/"Ui.cpp").read_text().count("Printer::startPanelJog(")==1
 job=(root/"PrintJob.h").read_text()
 assert "bool beginThermalEmergency()" in job and "bool beginStop(" in job
-assert "bool executeOutputProgram()" in (root/"GCodeInput.h").read_text()
+assert "void finishAndPresent()" in job and "bool requestPresentation()" in job
 print("Automatic filament programs absent; retained print, preheat, jog and output entries present")

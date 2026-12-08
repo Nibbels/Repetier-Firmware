@@ -876,7 +876,8 @@ __attribute__((noinline)) void UIDisplay::acknowledgeRecoveryDialog() {
 void UIDisplay::okAction() {
     if(menuLevel && menu[menuLevel]==&ui_menu_message &&
        messageLine2==EEPROM::recoveryDialogTag() && EEPROM::recoveryPending()) {
-        acknowledgeRecoveryDialog();
+        if (!Printer::printJob.externalChangesBlocked())
+            acknowledgeRecoveryDialog();
         return;
     }
     if (Printer::isUIErrorMessage()) {
@@ -922,6 +923,7 @@ void UIDisplay::okAction() {
 
     if (mtype == MenuPageKind::Submenu && entType == MenuEntryKind::EditAction) // Modify action
     {
+        if (Printer::printJob.externalChangesBlocked()) return;
         if (activeAction) // finish action
         {
             finishAction(action);
@@ -1102,6 +1104,15 @@ void UIDisplay::executeAction(int action) {
         return;
     }
 
+    if (Printer::printJob.externalChangesBlocked()) {
+        // During presentation/Stop navigation is read-only except the
+        // existing Stop/Reset confirmations. Back on the status page
+        // changes SenseOffset or lighting; it is not navigation there.
+        activeAction = 0;
+        if (action != UI_ACTION_OK && action != UI_ACTION_NEXT && action != UI_ACTION_PREVIOUS &&
+            !(action == UI_ACTION_BACK && menuLevel))
+            return;
+    }
     if (maintenanceOpen()) {
         // Navigation, E and Pause/Play supersede buffered XYZ gestures.
         {
@@ -1135,7 +1146,7 @@ void UIDisplay::executeMenuCommand(int action) {
     if (Printer::printJob.emergencyLocked()) return;
     // Direct entries are compile-time checked in UiMenu.h: no navigation,
     // non-command sentinel or restart key. A fault after selection denies the command.
-    if (Printer::blockAll) return;
+    if (Printer::blockAll || Printer::printJob.externalChangesBlocked()) return;
     executeCommandAction(action);
     refreshPage();
     autoReturnTime_ = HAL::timeInMilliseconds() + menuAutoReturnDelayMs;
@@ -1229,8 +1240,10 @@ void UIDisplay::slowAction() {
             // Jog edges and post-exit held keys must never enter menu autorepeat.
             lastAction = 0;
         } else if (lastAction != buttonAction || (buttonAction && acceptedButtonStart_ != buttonStart)) {
-            // A local key acknowledges the panel. Host travel also requires homing.
-            Printer::allowMovement();
+            // A local key acknowledges the panel, but a presentation/Stop
+            // navigation key must never reopen a closed movement gate.
+            if (!Printer::printJob.externalChangesBlocked())
+                Printer::allowMovement();
             if (buttonAction == 0) {
                 lastAction = 0;
             } else if (HAL::timeInMilliseconds() - buttonStart > keyDebounceMs)

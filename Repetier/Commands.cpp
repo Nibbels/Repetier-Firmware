@@ -25,7 +25,7 @@
 // A host command retains its FIFO slot for the full execution, including
 // nested heater, queue and homing waits that also service the panel.
 bool Commands::panelJogEntryAllowed() {
-    return !GCodeInput::flashScriptActive() &&
+    return !Printer::printJob.externalChangesBlocked() &&
            (Printer::pause.isSettled() || !GCodeInput::peekCurrentCommand());
 }
 
@@ -79,6 +79,14 @@ void Commands::commandLoop() {
         Commands::checkForPeriodicalActions(hostScan ? Calibrating : Processing);
         return;
     }
+    // A panel output request was admitted only with an empty host FIFO.
+    // Its outer UI frame has now returned. Newly received commands stay
+    // queued behind this local operation, not discarded or run first.
+    if (!blocked && Printer::printJob.outputRequested()) {
+        Printer::printJob.servicePendingOutput(HAL::timeInMilliseconds());
+        DiagnosticHistory::service();
+        return;
+    }
     GCode* code = GCodeInput::peekCurrentCommand();
     if (code) {
         if (!blocked && deferHostForPanel(code)) {
@@ -103,8 +111,10 @@ void Commands::commandLoop() {
     }
     // A canceled command may still have been on the stack during periodic
     // service. Do not start stop-output until that frame and all old
-    // admitted commands have retired. A terminal thermal phase never outputs.
-    if (!Printer::printJob.emergencyLocked() && !GCodeInput::peekCurrentCommand())
+    // admitted commands have retired. Idle panel output starts at the
+    // next outer-loop arbitration above (including host recovery checks).
+    if (!Printer::printJob.emergencyLocked() && !Printer::printJob.outputRequested() &&
+        !GCodeInput::peekCurrentCommand())
         Printer::printJob.servicePendingOutput(HAL::timeInMilliseconds());
     DiagnosticHistory::service();
 } // commandLoop
@@ -141,11 +151,11 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
         return;
     }
     GCodeInput::serviceEmergencyInput();
-    // The prime producer keeps the current command frame on the FIFO.
-    // Admit/ACK following frames without dispatching them, including in
-    // nested pause and final queue/Z waits. The normal receiver owns
-    // capacity, borrowed-text and replay/backpressure checks.
-    if (Printer::startLine.active())
+    // Prime and completion retain their outer owner during nested waits.
+    // Service the normal receiver without dispatching its FIFO: ordinary
+    // completion preserves subsequent commands; post-Stop output drains.
+    // Capacity, borrowed-text and replay/backpressure stay receiver-owned.
+    if (Printer::startLine.active() || Printer::printJob.completionActive())
         GCodeInput::readFromSerial();
     // Timer0 COMPB publishes the periodic flags. Only completed thermal
     // control/autotune decisions can renew the watchdog progress permission.

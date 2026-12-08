@@ -582,7 +582,10 @@ void TemperatureController::clearTargetTemperature() {
 }
 
 void TemperatureController::setTargetTemperature(float target) {
-    if (!(target >= 0 && target <= maximumTargetC()) || Printer::heatingInhibited())
+    // A completion/Stop owns its setpoints until presentation and drain
+    // end. Preserve legitimate tail/pause restoration before presentation.
+    if (!(target >= 0 && target <= maximumTargetC()) || Printer::heatingInhibited()
+        || Printer::printJob.externalChangesBlocked())
         target = 0;
     if (isHeatingTarget(target) && autotuneIndex != 255) {
         Com::printErrorFLN(PSTR("PID autotune active"));
@@ -682,7 +685,7 @@ void TemperatureController::autotunePID(float temp, uint8_t controllerId, int ma
     }
     if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
         PrintLine::hasLines() || PrintLine::directMoveActive() ||
-        isAnyScanRunning() || GCodeInput::flashScriptActive()) {
+        isAnyScanRunning()) {
         Com::printErrorFLN(PSTR("PID autotune requires idle printer"));
         return;
     }

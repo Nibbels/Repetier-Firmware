@@ -289,10 +289,6 @@ bool queued=false, direct=false;
 bool hasLines(){return queued;}
 bool directMoveActive(){return direct;}
 }
-namespace GCodeInput {
-bool script=false;
-bool flashScriptActive(){return script;}
-}
 namespace Printer {
 bool locked=false;
 bool toolHomingRequired(){return locked;}
@@ -301,8 +297,9 @@ void disableAllSteppersNow(){ ++disables; }
 void setEPositionMM(float value){assert(value==0); ++eOrigins;}
 PreheatProfiles preheatProfiles;
 struct {
-    bool idle=true, blocked=false, terminal=false;
-    bool isIdle()const{return idle && !blocked;}
+    bool idle=true, blocked=false, terminal=false, completion=false;
+    bool isIdle()const{return idle && !blocked && !completion && !terminal;}
+    bool externalChangesBlocked()const{return blocked || terminal || completion;}
     bool emergencyLocked()const{return terminal;}
     bool nonThermalEmergency()const{return false;}
     bool transportEmergency()const{return false;}
@@ -774,7 +771,7 @@ void offset() {
     // Prior work is refused immediately, even if the foreground panel owner is free.
     const auto toolSaved=HAL::eeprom;
     for (auto* busy : {&PrintLine::direct, &PrintLine::queued, &Printer::pause.blocked,
-                       &GCodeInput::script, &Printer::printJob.blocked, &scanActive}) {
+                       &Printer::printJob.completion, &Printer::printJob.blocked, &scanActive}) {
         *busy=true; turn(false,1); *busy=false;
     }
     Printer::printJob.idle=false; turn(false,1); Printer::printJob.idle=true;

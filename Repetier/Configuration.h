@@ -70,7 +70,7 @@
 // ##    supported features
 // ##########################################################################################
 
-/** \brief Auto-Retract within hardcoded scripts: Pause / Output_Object / ... Vom Hotend abhängig! V2: 10mm, E3D: 1-2mm (?) */
+/** \brief Default physical E retract for pause and optional normal print completion, in mm. */
 #define SCRIPT_RETRACT_MM                   1                                                    //[mm] Firmwares E-Retract */
 
 // Default SenseOffset limit in µm.
@@ -230,7 +230,7 @@ Overridden if EEPROM activated. */
 // ##   configuration of the output object functionality
 // ##########################################################################################
 
-// Automatic object output is a typed sequence in GCodeInput::runOutputProgram.
+// Object output uses the calibrated physical endpoint in PrintJob; no G-code script.
 
 // ##########################################################################################
 // ##   configuration of the pause functionality

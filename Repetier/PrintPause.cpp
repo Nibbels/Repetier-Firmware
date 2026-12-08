@@ -228,7 +228,7 @@ void PrintPause::extrudeManually(int32_t steps) {
     // before handing this single, finite move to the direct slot.
     returnBeforeJog_ = extruderReturnSteps_;
     phase_ = isWarmPause() ? Phase::ManualExtrusion : Phase::StandbyManualExtrusion;
-    Printer::offsetRelativeStepsCoordinates(0, 0, 0, steps, DirectMoveMode::PauseExtrusion);
+    Printer::offsetRelativeStepsCoordinates(0, 0, 0, steps, DirectMoveMode::DeferredExtrusion);
 }
 
 void PrintPause::finishManualExtrusion() {

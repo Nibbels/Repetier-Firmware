@@ -132,7 +132,7 @@ def run(source, out, extract_only):
                      "micro-invalid-geometry", "micro-invalid-mode", "micro-invalid-mixed",
                      "micro-invalid-unknown", "micro-empty-mask", "micro-terminal-commit",
                      "micro-denied-busy", "micro-denied-paused", "micro-denied-queued",
-                     "micro-denied-direct", "micro-denied-scan", "micro-denied-script",
+                     "micro-denied-direct", "micro-denied-scan", "micro-denied-completion",
                      "micro-denied-blockall", "micro-denied-drain", "micro-e-second-calibration",
                      "micro-xy-second-calibration", "micro-invalid-z"]
         cases = [(name, 0, 0) for name in common + microstep]
