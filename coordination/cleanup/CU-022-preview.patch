@@ -1,0 +1,230 @@
+diff --git a/Repetier/Extruder.h b/Repetier/Extruder.h
+--- a/Repetier/Extruder.h
++++ b/Repetier/Extruder.h
+@@ -130,10 +130,17 @@
+     }
+     bool adjustPidPowerLimit(int8_t increment);
+     void invalidatePidCalibration();
+-    static bool autotuneProfileAllowed(uint8_t controller, int method) {
+-        return controller <= NUM_EXTRUDER
+-            && (controller == NUM_EXTRUDER ? method == 2 || method == 3 : method == 0 || method == 1);
+-    }
++    enum class AutotuneStyle : uint8_t { Dynamic, Robust };
++    enum class AutotuneProfile : int {
++        Invalid = -1, HotendDynamic = 0, HotendRobust = 1,
++        BedDynamic = 2, BedRobust = 3
++    };
++    static bool autotuneProfileAllowed(uint8_t controller, AutotuneProfile profile) {
++        return controller <= NUM_EXTRUDER
++            && (controller == NUM_EXTRUDER
++                ? profile == AutotuneProfile::BedDynamic || profile == AutotuneProfile::BedRobust
++                : profile == AutotuneProfile::HotendDynamic || profile == AutotuneProfile::HotendRobust);
++    }
+ 
+     void clearTargetTemperature();
+     void setTargetTemperature(float target);
+@@ -156,11 +163,12 @@
+     }
+     enum class WaitMode : uint8_t { GCode, PauseResume };
+     void waitForTargetTemperature(WaitMode mode);
+-    void autotunePID(float temp, uint8_t controllerId, int maxCycles, bool storeResult, int method);
++    void autotunePID(AutotuneStyle style);
++    void autotunePID(float temp, int maxCycles, bool storeResult, AutotuneProfile profile);
+ private:
+     bool cachedReadingFresh(uint32_t now, bool forDisplay) const;
+     bool updateCurrentTemperature(HAL::HeaterSample* sample, ThermalEmergency::SensorObservation* observation);
+-    void autotunePIDPrepared(float temp, uint8_t controllerId, int maxCycles, bool storeResult, int method);
++    void autotunePIDPrepared(float temp, int maxCycles, bool storeResult, AutotuneProfile profile);
+ public:
+     static bool autotuneActive();
+ 
+diff --git a/Repetier/TemperatureControl.cpp b/Repetier/TemperatureControl.cpp
+--- a/Repetier/TemperatureControl.cpp
++++ b/Repetier/TemperatureControl.cpp
+@@ -670,7 +670,22 @@
+ // relay fundamental accounts for unequal on/off times; span is peak-to-peak.
+ // J0/J1 hotend dynamic/robust, J2/J3 bed dynamic/robust. No legacy scaling.
+ // Keep the large autotune frame out of refused menu/G-code admission.
+-void TemperatureController::autotunePID(float temp, uint8_t controllerId, int maxCycles, bool storeValues, int method) {
++void TemperatureController::autotunePID(AutotuneStyle style) {
++    const bool bed = pwmIndex == NUM_EXTRUDER;
++    AutotuneProfile profile = AutotuneProfile::Invalid;
++    switch (style) {
++    case AutotuneStyle::Dynamic:
++        profile = bed ? AutotuneProfile::BedDynamic : AutotuneProfile::HotendDynamic;
++        break;
++    case AutotuneStyle::Robust:
++        profile = bed ? AutotuneProfile::BedRobust : AutotuneProfile::HotendRobust;
++        break;
++    }
++    autotunePID(bed ? 60.0f : 210.0f, bed ? 16 : 10, true, profile);
++}
++
++void TemperatureController::autotunePID(float temp, int maxCycles, bool storeValues, AutotuneProfile profile) {
++    const uint8_t controllerId = pwmIndex;
+     if (autotuneIndex != 255) {
+         Com::printErrorFLN(PSTR("PID autotune already active"));
+         return;
+@@ -686,14 +701,15 @@
+         Com::printErrorFLN(PSTR("PID autotune requires idle printer"));
+         return;
+     }
+-    if (!autotuneProfileAllowed(controllerId, method)) {
++    if (!autotuneProfileAllowed(controllerId, profile)) {
+         Com::printErrorFLN(PSTR("PID autotune: invalid profile for heater"));
+         return;
+     }
+-    autotunePIDPrepared(temp, controllerId, maxCycles, storeValues, method);
++    autotunePIDPrepared(temp, maxCycles, storeValues, profile);
+ }
+ 
+-__attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float temp, uint8_t controllerId, int maxCycles, bool storeValues, int method) {
++__attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float temp, int maxCycles, bool storeValues, AutotuneProfile profile) {
++    const uint8_t controllerId = pwmIndex;
+     clearTargetTemperature();
+     const bool bed = controllerId == NUM_EXTRUDER;
+     const float hysteresis = 0.375f;
+@@ -716,7 +732,8 @@
+     Printer::idleStatus.cancel();
+     UI_STATUS_UPD(UI_TEXT_PID);
+     Com::printInfoFLN(PSTR("PID autotune started"));
+-    Com::printFLN(PSTR("Profile J: "), method);
++    const int method = static_cast<int>(profile);
++    Com::printFLN(PSTR("Profile J: "), method);
+     autotuneAbortRequested = false;
+     autotuneTemperatureLimit = cutoff;
+     autotuneSensorType = sensorType;
+diff --git a/Repetier/UiSettings.cpp b/Repetier/UiSettings.cpp
+--- a/Repetier/UiSettings.cpp
++++ b/Repetier/UiSettings.cpp
+@@ -94,15 +94,12 @@
+         const uint8_t heater = pidMenuHeater();
+         if (heater >= NUM_TEMPERATURE_LOOPS)
+             break;
+-        const bool bed = heater == NUM_EXTRUDER;
+-        const int method = (bed ? 2 : 0) + (action == UI_ACTION_CHOOSE_PID_ROBUST ? 1 : 0);
+-        const int tuningTargetC = bed ? 60 : 210;
+-        const int cycles = bed ? 16 : 10;
+-        bool writeeeprom = true;
+         // Show menu and message to user: He cant do anything until autotune is over.
+         exitmenu();
+         menuPos[0] = 3; // Show temps
+-        tempController[heater]->autotunePID(tuningTargetC, heater, cycles, writeeeprom, method);
++        tempController[heater]->autotunePID(action == UI_ACTION_CHOOSE_PID_ROBUST
++            ? TemperatureController::AutotuneStyle::Robust
++            : TemperatureController::AutotuneStyle::Dynamic);
+         break;
+     }
+     }
+diff --git a/tests/temperature-control-replay.py b/tests/temperature-control-replay.py
+--- a/tests/temperature-control-replay.py
++++ b/tests/temperature-control-replay.py
+@@ -423,7 +423,7 @@
+         }
+         if (injection == Injection::Reentrant && visits == 1) {
+             const auto oldDuty = HAL::outputDuty(tuned->pwmIndex);
+-            tuned->autotunePID(100, tuned->pwmIndex, 5, false, 0);
++            tuned->autotunePID(100, 5, false, TemperatureController::AutotuneProfile::HotendDynamic);
+             assert(autotuneIndex == tuned->pwmIndex && HAL::outputDuty(tuned->pwmIndex) == oldDuty);
+             tuned->setTargetTemperature(0); // terminate original tune after checking guard
+         }
+@@ -796,7 +796,7 @@
+         tuned = &t1;
+         inspectT1Tune = true;
+         publishAdc(); // A fresh conversion authorizes the initial heater lease.
+-        t1.autotunePID(100, 1, 5, false, 0);
++        t1.autotunePID(100, 5, false, TemperatureController::AutotuneProfile::HotendDynamic);
+         assert(visits && !TemperatureController::autotuneActive());
+         assertCoolerFrame(false, false);
+ #endif
+@@ -1633,7 +1633,7 @@
+             publishAdc();
+             injection = Injection::OtherFault;
+         } else assert(false);
+-        const uint8_t id = !std::strcmp(name, "autotune-entry-controller") ? NUM_TEMPERATURE_LOOPS : t.pwmIndex;
++        const bool invalidController = !std::strcmp(name, "autotune-entry-controller");
+         const char* methodSuffix = std::strstr(name, "-j");
+         const int method = methodSuffix ? methodSuffix[2] - '0' : (useBed ? 3 : 1);
+         const char* limitSuffix = std::strstr(name, "-limit");
+@@ -1643,7 +1643,8 @@
+             t.pidMax = uint8_t(limit);
+         }
+         const bool lowMax = t.pidMax < 40;
+-        const bool wrongProfile = !TemperatureController::autotuneProfileAllowed(t.pwmIndex, method);
++        // Independent expected J domain; do not use the admission predicate as its own oracle.
++        const bool wrongProfile = useBed ? method != 2 && method != 3 : method != 0 && method != 1;
+         const bool busy = Printer::printJob.busy || Printer::pause.owned || scanActive || GCodeInput::scriptActive;
+         const bool expectSuccess = std::strstr(name, "-success") && !lowMax && !wrongProfile;
+         float high = 0, low = 0;
+@@ -1659,7 +1660,15 @@
+         }
+         if (wrongProfile || busy) t.setTargetTemperature(0);
+         const unsigned feedsBefore=watchdogFeeds;
+-        t.autotunePID(target, id, 5, store, method);
++        // The numeric caller ID no longer exists. In the actual-source replay
++        // invalidate the registry entry for the real receiver instead, retaining
++        // the invalid-heater/clear-target witness. Restore it before normal service.
++        if (invalidController) tempController[t.pwmIndex] = nullptr;
++        t.autotunePID(target, 5, store, static_cast<TemperatureController::AutotuneProfile>(method));
++        if (invalidController) {
++            tempController[t.pwmIndex] = &t;
++            assert(Com::lastError && !std::strcmp(Com::lastError, "PID autotune: invalid heater"));
++        }
+         assert(autotuneIndex == 255 && HAL::outputDuty(t.pwmIndex) == 0 && t.targetTemperatureC == 0);
+         if (entry || lowMax || wrongProfile || busy) assert(visits == 0);
+         else assert(visits > 0);
+diff --git a/tests/cu037-bed-temperature-domain.py b/tests/cu037-bed-temperature-domain.py
+--- a/tests/cu037-bed-temperature-domain.py
++++ b/tests/cu037-bed-temperature-domain.py
+@@ -41,7 +41,7 @@
+ # Execute the actual admission body, stopping immediately before experiment
+ # setup. Only transform the return type and early returns for observation.
+ tune = section(control, "__attribute__((noinline)) void TemperatureController::autotunePIDPrepared(", "    // No other heater may perturb the experiment.")
+-tune = "bool TemperatureController::probeTune(float temp,uint8_t controllerId) {" + tune[tune.index("{")+1:]
++tune = "bool TemperatureController::probeTune(float temp) {" + tune[tune.index("{")+1:]
+ tune = re.sub(r"\breturn\s*;", "return false;", tune) + "\n    return true;\n}\n"
+ bed = section(source("Extruder.cpp"), "void Extruder::setHeatedBedTemperature(", "} // setHeatedBedTemperature") + "}\n"
+ panel = section(source("UiSettings.cpp"), "    case UI_ACTION_HEATED_BED_TEMP:", "#if NUM_EXTRUDER > 1\n    case UI_ACTION_EXTRUDER_OFFSET_X:")
+@@ -96,7 +96,7 @@
+     bool setBedEmergencyCutoff(uint8_t);
+     void clearTargetTemperature();
+     void setTargetTemperature(float);
+-    bool probeTune(float,uint8_t);
++    bool probeTune(float);
+ """
+ suffix = r"""
+ };
+@@ -180,7 +180,7 @@
+                 resetFixture(raw);
+                 Printer::inhibit=flags==1; b.defect=flags==2; b.decoupled=flags==3; b.pidMax=flags==4?0:255;
+                 const bool expectedPid=expectedTune(request,maxTarget,180,flags);
+-                assert(b.probeTune(request,NUM_EXTRUDER)==expectedPid);
++                assert(b.probeTune(request)==expectedPid);
+                 assert(expectedPid==expectedTune(request,maxTarget,150,flags));
+                 if(expectedPid!=expectedTune(request,maxTarget,80,flags))++lowerTuneDiff;
+                 ++tuneCases;
+diff --git a/tests/ui-workflows.py b/tests/ui-workflows.py
+--- a/tests/ui-workflows.py
++++ b/tests/ui-workflows.py
+@@ -52,7 +52,8 @@
+     assert pid_menu.count('ui_menu_pid_choose_dynamic') == 1
+     for obsolete in ('lesserintegral', 'classicpid', 'tyreus_lyben', 'someovershoot'):
+         assert obsolete not in pid_menu.lower()
+-    assert '(bed ? 2 : 0) + (action == UI_ACTION_CHOOSE_PID_ROBUST ? 1 : 0)' in settings
++    # The independent cu022-autotune-contract.py replay tests the actual menu
++    # confirmation-to-controller request, including all J mappings and action IDs.
+     # Check the real parent menu links and Mod Menu page/key mapping (not a key electrical test).
+     for name, entries in (
+         ("UI_MENU_PREHEAT", ("&ui_menu_preheat_a_bed", "&ui_menu_preheat_a_hotend",
+diff --git a/tools/task0034/contextual-stack-diagnostic.py b/tools/task0034/contextual-stack-diagnostic.py
+--- a/tools/task0034/contextual-stack-diagnostic.py
++++ b/tools/task0034/contextual-stack-diagnostic.py
+@@ -94,7 +94,7 @@
+     "Printer.cpp": ("void Printer::admitPrintMotion()", "printJob.admitPrintMotion();"),
+     "TemperatureControl.cpp": ("!Printer::printJob.isIdle() || Printer::pause.blocksCalibration()",
+                                "isAnyScanRunning() || GCodeInput::flashScriptActive()",
+-                               "autotunePIDPrepared(temp, controllerId, maxCycles, storeValues, method);"),
++                               "autotunePIDPrepared(temp, maxCycles, storeValues, profile);"),
+ }
+ ANCHORS = {
+     "Ui.cpp": ("if ((flags & UI_FLAG_SLOW_ACTION_RUNNING) == 0)", "flags |= UI_FLAG_SLOW_ACTION_RUNNING;",
