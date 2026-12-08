@@ -36,7 +36,7 @@ def make_fragments():
              "GCodeInput.cpp", "GCode.h", "GCodeFields.h", "Extruder.h",
              "TemperatureControl.cpp", "TemperatureReading.h",
              "TemperatureAdcDomain.h", "Communication.cpp", "Communication.h",
-             "DecimalDigits.h", "ThermalEmergency.h", "ThermalEmergencyReport.h",
+             "DecimalDigits.h", "ThermalEmergency.h", "ThermalFaultCatalog.h", "ThermalEmergencyReport.h",
              "UsbSerial.cpp", "UsbSerial.h")
     s = {name: (FW / name).read_text() for name in names}
     for name in names:
@@ -46,8 +46,8 @@ def make_fragments():
     assert "static void printTemperatures(bool showRaw = false);" in s["Commands.h"]
     # Audit the receiver boundary independently of the direct dispatch fixture.
     ingress = s["GCodeInput.cpp"]
-    assert ingress.index("if(admitted)commandQueue.publish();") < ingress.index(
-        "stageAck(serialReceive.currentLineNumber);")
+    admitted = ingress.index("if(admitted)commandQueue.publish();")
+    assert admitted < ingress.index("stageAck(serialReceive.currentLineNumber);", admitted)
     assert "if(Printer::printJob.emergencyLocked() && UsbSerial::transmitFree()!=63)return;" in ingress
     com = s["Communication.cpp"]
     tokens = sorted(set(re.findall(r"Com::(t\w+)", report)) | {"tNAN", "tINF"})
