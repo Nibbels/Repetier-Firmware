@@ -82,6 +82,18 @@ def main():
     gauge = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
     gauge = gauge[gauge.index("namespace {"):]
     variants = [(header, gauge), candidate(header, gauge)]
+    # Compare only the storage capacity, using the same actual driver and
+    # the previously checked event candidate. Capacity one is one published
+    # slot plus its spare, not in-place overwrite of the latest sample.
+    event_header, event_source = variants[1]
+    for capacity in (2, 1):
+        variants.append((replace_once(event_header,
+            "    static constexpr uint8_t historyCapacity = 8;",
+            f"    static constexpr uint8_t historyCapacity = {capacity};"), event_source))
+    # Repeat all event/storage variants at a forced sequence wrap. This
+    # test-only initial condition does not alter any publication arithmetic.
+    variants += [(replace_once(h, "    uint16_t sequence_ = 0;",
+        "    uint16_t sequence_ = UINT16_MAX - 1;"), s) for h, s in variants[1:]]
     traces = []
     with TemporaryDirectory(prefix="rfx-task0043-events-") as directory:
         for index, (h, s) in enumerate(variants):
@@ -104,6 +116,15 @@ def main():
     print(f"Task0043 ADC event oracle: {len(traces[0].splitlines()) - 1} identical service visits; "
           f"trace sha256={hashlib.sha256(traces[0]).hexdigest()}")
     print(traces[0].splitlines()[-1].decode("ascii"))
+    assert all(t == traces[0] for t in traces[2:4]), "latest-only storage changed service trace"
+    assert all(t == traces[4] for t in traces[5:]), "storage changed sequence-wrap trace"
+    published = [int(fields[8]) for row in traces[4].splitlines()[:-1]
+                 for fields in [row.split(b",")] if int(fields[2]) & 2]
+    assert published[:2] == [65535, 0] and len(published) == 398
+    assert all((b-a) % 65536 == 1 for a, b in zip(published, published[1:]))
+    print("Task0043 latest-only storage: 8/2/1 retained plus spare; "
+          "60000 identical service visits each at initial sequence zero and forced wrap; "
+          f"{len(published)} publications/variant; wrap trace sha256={hashlib.sha256(traces[4]).hexdigest()} PASS")
 
 
 if __name__ == "__main__":
