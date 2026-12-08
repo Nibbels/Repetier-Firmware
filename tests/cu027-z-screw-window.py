@@ -39,7 +39,7 @@ def main():
                 str(cpp), "-o", str(exe)
             ], check=True)
             result = subprocess.run([str(exe)], timeout=25,
-                                    capture_output=mutation, text=True)
+                                    capture_output=mutation, text=True, cwd=build)
             if mutation:
                 assert result.returncode != 0 and "Assertion" in result.stderr, result
             else:
