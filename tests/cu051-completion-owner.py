@@ -13,6 +13,8 @@ from tempfile import TemporaryDirectory
 FW = Path(__file__).resolve().parents[1] / "Repetier"
 source = (FW / "PrintJob.cpp").read_text()
 body = source[source.index("PrintJob Printer::printJob;"):source.index("// Physical presentation:")]
+commands = (FW / "Commands.cpp").read_text()
+loop = commands[commands.index("void Commands::commandLoop() {"):commands.index("} // commandLoop") + len("} // commandLoop")]
 fixture = r"""
 #include <cassert>
 #include <cstdint>
@@ -26,6 +28,10 @@ static bool heatBlocked, scanActive, primeActive, tuneActive, panelActive, pause
 static uint32_t now;
 static unsigned reads, finishes, scans, reports, allowances, tails, presentations;
 static unsigned action;
+static bool incoming, panelPress, panelAccepted, transportFault, emergencyInput, hostScan, deferPanel;
+static unsigned dispatched, popped, periodic, history;
+struct GCode {};
+static GCode command;
 static bool expectedPrinting, stoppedPresentation;
 
 struct InterruptProtectedBlock {
@@ -34,9 +40,11 @@ struct InterruptProtectedBlock {
     ~InterruptProtectedBlock(){irq=saved;}
 };
 namespace GCodeInput {
-    void readFromSerial(){assert(irq);++reads;}
-    bool peekCurrentCommand(){return hostQueued;}
+    void readFromSerial(){assert(irq);++reads;if(incoming){assert(!hostQueued);hostQueued=true;incoming=false;}}
+    GCode* peekCurrentCommand(){return hostQueued?&command:nullptr;}
     bool dispatchDeferred(){return hostDeferred;}
+    void serviceEmergencyInput();
+    void popCurrentCommand(){if(hostQueued){hostQueued=false;++popped;}}
 }
 namespace PrintLine {
     bool hasLines(){return queued;}
@@ -52,7 +60,7 @@ namespace Printer {
     bool heatingInhibited(){return heatBlocked;}
     bool panelJogActive(){return panelActive;}
     struct Start{bool active()const{return primeActive;}}startLine;
-    struct Pause{bool blocksCalibration()const{return pauseActive;}}pause;
+    struct Pause{bool blocksCalibration()const{return pauseActive;} bool isPaused()const{return pauseActive;}}pause;
     ExtrusionOutput extrusionOutput;
     void finishPrintStop(){
         assert(irq && printJob.stopBraking());
@@ -72,6 +80,28 @@ void showError(const char*,const char*){}
 void discardScans(){assert(irq);++scans;}
 namespace Com {
     void printFLN(const char* msg){assert(irq && !std::strcmp(msg,"Stop complete"));++reports;}
+}
+
+// These seams record arbitration, not actual RX, motion or terminal timing.
+namespace GCodeInput {
+    void serviceEmergencyInput(){if(emergencyInput)Printer::printJob.beginThermalEmergency();}
+}
+static bool serviceTransportFailure(){
+    if(transportFault && !Printer::printJob.emergencyLocked())Printer::printJob.beginTransportEmergency();
+    return Printer::printJob.emergencyLocked();
+}
+static bool deferHostForPanel(GCode*){return deferPanel;}
+namespace Calibration {bool zOffsetHostCommandPending(){return hostScan;}}
+namespace HAL {uint32_t timeInMilliseconds(){return now;}}
+namespace DiagnosticHistory {void service(){++history;}}
+enum FirmwareState{NotBusy,Calibrating,Processing,Paused};
+namespace Commands {
+    void commandLoop();
+    void executeGCode(GCode* code){assert(code==&command&&!Printer::printJob.outputRequested());++dispatched;}
+    void checkForPeriodicalActions(FirmwareState){
+        ++periodic;
+        if(panelPress){panelPress=false;panelAccepted=Printer::printJob.requestPresentation();}
+    }
 }
 
 // No actual motion or heater behavior is substituted in the phase owner.
@@ -145,6 +175,8 @@ static void reset(){
     Printer::blockAll=false;
     irq=true;queued=direct=settled=hostQueued=hostDeferred=false;now=0;
     heatBlocked=scanActive=primeActive=tuneActive=panelActive=pauseActive=false;
+    incoming=panelPress=panelAccepted=transportFault=emergencyInput=hostScan=deferPanel=false;
+    dispatched=popped=periodic=history=0;
     reads=finishes=scans=reports=allowances=tails=presentations=0;
     action=0;expectedPrinting=stoppedPresentation=false;
 }
@@ -277,6 +309,36 @@ int main(){
         }
         ++count;
     }
+    // Actual outer command loop: a key reserves during the periodic frame,
+    // then a newly received command remains queued behind local output.
+    reset();panelPress=true;Commands::commandLoop();
+    assert(panelAccepted&&j.outputRequested()&&!tails&&!presentations&&!dispatched);
+    incoming=true;Commands::commandLoop();
+    assert(j.isIdle()&&tails==1&&presentations==1&&hostQueued&&!dispatched&&!popped);
+    Commands::commandLoop();assert(dispatched==1&&popped==1&&!hostQueued);++count;
+    // Recovery/host scan deferral remains authoritative before outer output.
+    for(bool* blocker:{&hostDeferred,&hostScan}){
+        reset();assert(j.requestPresentation());*blocker=true;incoming=true;
+        Commands::commandLoop();assert(j.outputRequested()&&hostQueued&&!tails&&!dispatched);
+        *blocker=false;Commands::commandLoop();assert(j.isIdle()&&hostQueued&&presentations==1&&!dispatched);
+        Commands::commandLoop();assert(dispatched==1&&!hostQueued);++count;
+    }
+    // A key inside a deferred host frame cannot cut ahead of that frame.
+    reset();hostQueued=deferPanel=panelPress=true;Commands::commandLoop();
+    assert(!panelAccepted&&j.isIdle()&&hostQueued&&!dispatched&&!tails);++count;
+    // Admission after an executed host frame retires is allowed, but deferred.
+    reset();hostQueued=panelPress=true;Commands::commandLoop();
+    assert(dispatched==1&&popped==1&&panelAccepted&&j.outputRequested()&&!tails);
+    Commands::commandLoop();assert(j.isIdle()&&presentations==1);++count;
+    // Terminal admission before or during the outer receiver pump dominates.
+    for(bool* fault:{&transportFault,&emergencyInput}){
+        reset();assert(j.requestPresentation());hostQueued=true;*fault=true;
+        Commands::commandLoop();assert(j.emergencyLocked()&&!tails&&!presentations&&!dispatched&&!hostQueued);++count;
+    }
+    // Ordinary Stop still waits for the canceled FIFO to retire.
+    reset();j.admitPrintMotion();assert(j.beginStop()&&j.finishStop(0));service(2001);
+    now=3002;hostQueued=true;stoppedPresentation=true;Commands::commandLoop();
+    assert(j.isIdle()&&presentations==1&&!dispatched&&popped==1&&!hostQueued);++count;
     std::printf("CU-051 actual completion phase owner: %u lifecycle/terminal cases PASS\n",count);
 }
 """
@@ -284,7 +346,7 @@ with TemporaryDirectory(prefix="rfx-completion-owner-") as directory:
     build=Path(directory)
     source=build/"test.cpp"
     executable=build/"test"
-    source.write_text(fixture+"\n"+body+"\n"+checks)
+    source.write_text(fixture+"\n"+body+"\n"+loop+"\n"+checks)
     subprocess.run([os.environ.get("CXX","c++"),"-std=c++11","-O2","-Wall","-Wextra","-Werror",
                     "-fsanitize=undefined","-fno-sanitize-recover=all","-I",str(FW),
                     str(source),"-o",str(executable)],check=True)
