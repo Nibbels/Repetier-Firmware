@@ -240,12 +240,50 @@ uint8_t writeFrame(StrainGauge& gauge,uint8_t command) {
     assert(!deliver(gauge,{TW_MT_DATA_ACK,0,false}));
     return deliver(gauge,{0,0,true});
 }
-uint8_t readFrame(StrainGauge& gauge,uint8_t high,uint8_t low,uint8_t cfg,bool external=false) {
-    assert(TWCR&_BV(TWSTA));
+uint8_t publishWithBorrowedBus(StrainGauge& gauge) {
+    // The old DMS result frame is complete, but not yet published. A
+    // different owner borrows a buffer before the next gauge service.
+    TwiTransfer eeprom;
+    uint8_t bytes[6]={0xa5,0,0,0,0,0x5a};
+    assert(eeprom.readBuffer(0x50,bytes+1,4,now));
+    const auto a=oracleStarts,p=oraclePublications,r=oracleRetries;
+    ++now;
+    const uint8_t event=visit(gauge);
+    assert(event==Event::Published&&eeprom.busy());
+    assert(oracleStarts==a&&oraclePublications==p+1&&oracleRetries==r);
+    StrainGauge::Sample sample{};
+    assert(gauge.latest(now,sample)==StrainGauge::Availability::Ready&&sample.rawDigits==-1234);
+    // Interleave the same immediate consumer with a competing borrowed
+    // read, without any DMS trigger or repeat publication during the frame.
+    const BusEvent events[]={{TW_START,0,false},{TW_MR_SLA_ACK,0,false},
+        {TW_MR_DATA_ACK,0x11,false},{TW_MR_DATA_ACK,0x22,false},
+        {TW_MR_DATA_ACK,0x33,false},{TW_MR_DATA_NACK,0x44,false}};
+    for(const auto& b:events) {
+        hardware(b);eeprom.service(now);assert(eeprom.busy());
+        const uint8_t control=TWCR,data=TWDR;
+        assert(!visit(gauge)&&eeprom.busy()&&uint8_t(TWCR)==control&&TWDR==data);
+        StrainGauge::Sample held{};
+        assert(gauge.latest(now,held)==StrainGauge::Availability::Ready
+            &&held.startedAtMs==sample.startedAtMs&&held.readAtMs==sample.readAtMs
+            &&held.sequence==sample.sequence&&held.rawDigits==sample.rawDigits);
+    }
+    hardware({0,0,true});eeprom.service(now);
+    assert(eeprom.succeeded()&&!eeprom.busy());
+    assert(bytes[0]==0xa5&&bytes[1]==0x11&&bytes[2]==0x22
+        &&bytes[3]==0x33&&bytes[4]==0x44&&bytes[5]==0x5a);
+    assert(visit(gauge)==Event::Started);
+    assert(oracleStarts==a+1&&oraclePublications==p+1&&oracleRetries==r);
+    return event;
+}
+
+uint8_t readFrame(StrainGauge& gauge,uint8_t high,uint8_t low,uint8_t cfg,bool external=false,
+                  bool borrowedAtResult=false) {
+    assert(TWCR&_BV(TWSTA));assert(!borrowedAtResult||external);
     if(external) {
         finishWith({{TW_START,0,false},{TW_MR_SLA_ACK,0,false},
                     {TW_MR_DATA_ACK,high,false},{TW_MR_DATA_ACK,low,false},
                     {TW_MR_DATA_NACK,cfg,false},{0,0,true}});
+        if(borrowedAtResult)return publishWithBorrowedBus(gauge);
         // The bus owner is complete; only the next gauge service can
         // publish the result, regardless of who finished the transfer.
         ++now;return visit(gauge);
@@ -258,7 +296,8 @@ uint8_t readFrame(StrainGauge& gauge,uint8_t high,uint8_t low,uint8_t cfg,bool e
     return deliver(gauge,{0,0,true});
 }
 
-void scenario(bool finishTrigger,bool finishRead,unsigned delayedMs,bool transientContext=false) {
+void scenario(bool finishTrigger,bool finishRead,unsigned delayedMs,bool transientContext=false,
+              bool borrowedAtResult=false) {
     const auto start0=starts,pub0=published,fail0=failed,phys0=physicalTriggers,late0=late;
     now=UINT32_MAX-100;origin=now;tracking=false;triggerAccepted=false;
     apertureConsumer.reset();context=0;contextBroken=false;demand.initialize(now);
@@ -288,8 +327,9 @@ void scenario(bool finishTrigger,bool finishRead,unsigned delayedMs,bool transie
     assert(!readFrame(gauge,0x7f,0xff,0x1c));
     // Actual gauge requires a distinct result frame after ready status.
     assert(published==pub0);
-    const auto event=readFrame(gauge,0xfb,0x2e,0x1c,finishRead);
-    assert(event==(Event::Published|Event::Started));
+    const auto event=readFrame(gauge,0xfb,0x2e,0x1c,finishRead,borrowedAtResult);
+    if(borrowedAtResult)assert(event==Event::Published);
+    else assert(event==(Event::Published|Event::Started));
     assert(starts==start0+2&&published==pub0+1&&physicalTriggers==phys0+1);
     assert(late==late0+unsigned(delayedMs!=0));
     // The following trigger is submitted but stuck before START completes.
@@ -321,4 +361,12 @@ int main() {
                 qualified,unqualified,apertureFaults);
     std::printf("Task0043 actual TWI chronology: starts=%u accepted=%u published=%u failed=%u combined=%u within200ms=%u lateSuccess=%u maxSubmissionToPublishMs=%u PASS\n",
                 starts,physicalTriggers,published,failed,combined,normal,late,maxAperture);
+    // Preserve all five original directed scenarios and output. A sixth
+    // tests separate publication/start while a mesh-style buffer is owned.
+    scenario(true,true,0,false,true);
+    assert(starts==12&&published==6&&failed==6&&combined==5&&physicalTriggers==6);
+    assert(normal==5&&late==1);
+    assert(qualified==4&&unqualified==2&&apertureFaults==6);
+    assert(demand.both==4&&demand.rejected==2&&demand.faults==6&&demand.reverseWindows==4);
+    std::puts("Task0043 borrowed TWI: split publication/start, 6 interleaved visits, exact buffer and fault retention PASS");
 }

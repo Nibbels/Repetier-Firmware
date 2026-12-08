@@ -34,17 +34,25 @@ def main():
         for name, value in {
             "twi-register-fixture.inc": fixture,
             "twi-transfer-firmware.inc": twi[twi.index("namespace {"):],
-            "StrainGauge.h": header,
             "strain-gauge-firmware.inc": adc["instrument"](source),
         }.items():
             (build / name).write_text(value, encoding="utf-8")
         exe = build / "twi-aperture"
-        subprocess.run([
-            os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-            "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(firmware),
-            str(tests / "task0043-twi-aperture.cpp"), "-o", str(exe),
-        ], check=True)
-        subprocess.run([str(exe)], check=True, timeout=10)
+        traces = []
+        for capacity in (8, 1):
+            selected = header if capacity == 8 else adc["replace_once"](header,
+                "    static constexpr uint8_t historyCapacity = 8;",
+                "    static constexpr uint8_t historyCapacity = 1;")
+            (build / "StrainGauge.h").write_text(selected, encoding="utf-8")
+            subprocess.run([
+                os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(firmware),
+                str(tests / "task0043-twi-aperture.cpp"), "-o", str(exe),
+            ], check=True)
+            traces.append(subprocess.check_output([str(exe)], timeout=10))
+        assert traces[0] == traces[1], "latest-only storage changed actual TWI chronology"
+        print(traces[0].decode("ascii"), end="")
+        print("Task0043 actual TWI chronology: 8/1 retained plus spare identical PASS")
 
 
 if __name__ == "__main__":
