@@ -112,14 +112,17 @@ HARNESS = r'''
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include "PrintJob.h"
 #define INLINE inline
 using PGM_P = const char*;
 static unsigned flashReads;
 static uint8_t pgm_read_byte(const char* p) { ++flashReads; return uint8_t(*p); }
 struct Printer {
+    static PrintJob printJob;
     static uint8_t flag1;
 #include "accessors.inc"
 };
+PrintJob Printer::printJob;
 uint8_t Printer::flag1=0;
 namespace EEPROM {
     static bool pending;
@@ -181,11 +184,24 @@ int main() {
             assert(std::string(u.statusMsg)==clipped);
             checkByte((raw|16)&~8u);
 
-            // Recovery OK has priority over the LCD latch, not vice versa.
+            // A blocked recovery OK must consume the key without acknowledging
+            // recovery or releasing the independent LCD latch. When idle, recovery
+            // OK retains priority over that latch.
             u.menuLevel=1;
             u.menu[1]=&ui_menu_message;
             u.messageLine2=EEPROM::recoveryDialogTag();
             EEPROM::pending=true;
+            assert(Printer::printJob.beginCompletion());
+            u.okAction();
+            assert(u.acknowledgements==0 && u.fallthrough==0);
+            checkByte((raw|16)&~8u);
+            Printer::printJob.leaveCompletion();
+            assert(Printer::printJob.isIdle());
+            assert(Printer::printJob.beginThermalEmergency());
+            u.okAction();
+            assert(u.acknowledgements==0 && u.fallthrough==0);
+            checkByte((raw|16)&~8u);
+            Printer::printJob=PrintJob{};
             u.okAction();
             assert(u.acknowledgements==1 && u.fallthrough==0);
             checkByte((raw|16)&~8u);
@@ -219,7 +235,7 @@ def main():
             subprocess.run([os.environ.get("CXX","c++"), "-std=c++11", "-O2",
                             "-Wall","-Wextra","-Werror",
                             "-fsanitize=undefined", f"-DUI_COLS={width}",
-                            str(p / "test.cpp"), "-o", str(exe)], check=True)
+                            "-I", str(FW), str(p / "test.cpp"), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True, timeout=10)
 
 

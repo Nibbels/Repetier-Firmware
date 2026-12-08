@@ -2010,14 +2010,19 @@ def replay_joint_dms(mod,img,irq,transport):
     interval=40 if img.board=='RF2000v2' else 36
     payload=b';xxxxxx\n'*12
     rows=[]
+    # X44's actual first DMS transfer can start after all 96 earlier
+    # bytes have been consumed. Move the frozen wire burst 1 ms later;
+    # keep its bytes, rate, all five sensor schedules and actual overlap
+    # assertion. No firmware-state-dependent sensor or RX injection.
+    rx_start=1952000 if img.board=='RF2000-X44' else 1936000
     def run(fault=None,ready=2080000):
-        frames=[(1936000+i*640,1936000+i*640+616,value) for i,value in enumerate(payload)]
+        frames=[(rx_start+i*640,rx_start+i*640+616,value) for i,value in enumerate(payload)]
         row=trial(mod,img,charge,((144,144,1,1310),)*3,5000,0,True,interval,False,
             rx=UsartRx(frames,peripheral_first=True),rx_bounds=receiver_bounds(transport),
             peripheral_options=dict(adc_start_tie='write-before-edge',foreground=True,
                 timer_read_order='early-before-clock',twi_options=dict(fault=fault,sensor=dict(ready_cycle=ready))),
             foreground=True,dms=True)
-        row['receiveSchedule']=dict(firstDetectedStart=1936000,framePeriod=640,
+        row['receiveSchedule']=dict(firstDetectedStart=rx_start,framePeriod=640,
             completionAfterStart=616,frames=len(payload),payloadHex=payload.hex(),analogSamplingValidated=False)
         assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==96
         assert row['actualRx']['fifo2Certificate']['sufficient']

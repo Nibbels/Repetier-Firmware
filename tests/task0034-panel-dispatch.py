@@ -48,7 +48,7 @@ namespace PrintLine {
     void stopDirectMove() { assert(false); }
 }
 namespace Printer {
-    struct { bool locked=false; bool emergencyLocked() { return locked; } } printJob;
+    struct { bool locked=false; bool emergencyLocked() { return locked; } bool externalChangesBlocked() const { return locked; } } printJob;
     void allowMovement() {}
 }
 static int ui_menu_message;

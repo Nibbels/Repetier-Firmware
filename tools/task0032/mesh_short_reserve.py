@@ -116,14 +116,24 @@ class ShortReserveWitness(MeshLiveWitness):
         assert x_rises[-1]-begin>=lower
         assert len([r for r in self.queue_rows if begin<r['cycle']<publish])>=3
         actual=x_rises[-1]-publish
-        if self.reserve_case=='sufficient':
+        reserve_case=self.reserve_case
+        if self.reserve_case=='boundary':
+            # Keep the seven-slot witness and its positive observed tail.
+            # A positive observed tail does NOT establish a sufficient
+            # conservative reserve. The matrix requires a strict sufficient
+            # witness independently, extending the fixture to eight slots
+            # if any boundary ordering lacks that proof.
+            assert actual>0,(lower-(publish-begin),actual,at,begin,publish)
+            reserve_case='sufficient' if lower>publish-begin else 'unproved'
+        if reserve_case=='sufficient':
             assert lower>publish-begin and actual>0,(lower-(publish-begin),actual,at,begin,publish)
-        elif self.reserve_case=='exhausted':
+        elif reserve_case=='exhausted':
             assert actual<0 and self.empty_cycle<publish,(lower-(publish-begin),actual,at,begin,publish)
         else:
-            assert self.reserve_case=='unproved' and lower<=publish-begin
+            assert reserve_case=='unproved' and lower<=publish-begin
         row=dict(scope=__doc__,releaseProof=False,board=c.img.board,segments=self.segments,
-            reserveCase=self.reserve_case,queueAtStart=at,completedAtStart=completed,
+            reserveCase=reserve_case,requestedReserveCase=self.reserve_case,
+            queueAtStart=at,completedAtStart=completed,
             remainingSlotsAtStart=remaining,firstStartCycle=begin,lastPublicationCycle=publish,
             observedServiceCycles=publish-begin,derivedRemainingSlotTimeLowerCycles=lower,
             derivedRemainingReserveLowerAfterObservedService=lower-(publish-begin),
@@ -141,7 +151,7 @@ class ShortReserveWitness(MeshLiveWitness):
 
 
 def replay_short_reserve(mod,img,irq,transport,short_count,control_order='early'):
-    reserve_case={4:'exhausted',6:'unproved',7:'sufficient'}[short_count]
+    reserve_case={4:'exhausted',6:'unproved',7:'boundary',8:'sufficient'}[short_count]
     segments=((128,128,1,1310),)*2+((1,1,1,1310),)*short_count+((4,4,1,1310),)
     lines=tuple(range(1,7));frames=checked_frames(lines,'binary-v2');payload=b''.join(frames)
     start=98*16000;wire=[(start+i*640,start+i*640+616,v) for i,v in enumerate(payload)]
@@ -162,5 +172,26 @@ def replay_short_reserve(mod,img,irq,transport,short_count,control_order='early'
             witness.diagnose(error);raise
         raise AssertionError('short reserve prefix endpoint not reached')
     rows=replay_store_orders(run)
-    for r in rows:print('Mesh short reserve',img.board,short_count,reserve_case,control_order,r['observedServiceCycles'],r['derivedRemainingReserveLowerAfterObservedService'],r['observedLastXMinusPublicationCycles'],flush=True)
+    for r in rows:print('Mesh short reserve',img.board,short_count,r['reserveCase'],control_order,r['observedServiceCycles'],r['derivedRemainingReserveLowerAfterObservedService'],r['observedLastXMinusPublicationCycles'],flush=True)
+    return rows
+
+
+def replay_short_reserve_matrix(mod,img,irq,transport):
+    """Retain 4/6/7-slot witnesses; require a strict sufficient case."""
+    def run(count):
+        rows=replay_short_reserve(mod,img,irq,transport,count,'early')
+        if any(row['controlReadTies'] for row in rows):
+            rows.extend(replay_short_reserve(mod,img,irq,transport,count,'late'))
+        return rows
+    rows=run(4)+run(6)
+    boundary=run(7)
+    rows.extend(boundary)
+    if not all(row['reserveCase']=='sufficient' for row in boundary):
+        sufficient=run(8)
+    else:
+        sufficient=boundary
+    assert sufficient and all(row['reserveCase']=='sufficient' and
+        row['derivedRemainingReserveLowerAfterObservedService']>0 and
+        row['observedLastXMinusPublicationCycles']>0 for row in sufficient)
+    if sufficient is not boundary:rows.extend(sufficient)
     return rows
