@@ -1,0 +1,44 @@
+{
+  "scope": "synthetic arithmetic of time-weighted two-knot reference; no motion/safety/physical calibration or selected controller",
+  "maxWindowMs": 2000,
+  "fixtureCases": 95256,
+  "generatedCases": 50000,
+  "steepControl": {
+    "meanRate": 2,
+    "estimate": 32767,
+    "exact": 16383.5,
+    "error": 16383.5,
+    "bound": 16384.5
+  },
+  "fixtureMaxErrorDigits": 1.1983967935871744,
+  "fixtureDerivedBoundDigits": 1.2666666666666666,
+  "domainMaxErrorDigits": 16383.5,
+  "domainMaxBoundDigits": 16384.5,
+  "unsupportedCounterexample": {
+    "rates": [
+      [
+        500,
+        125
+      ],
+      [
+        1750,
+        125
+      ]
+    ],
+    "meanRate": 1125,
+    "rejected": true
+  },
+  "piecewise": {
+    "meanRate": 1125,
+    "referenceAtMean": 700,
+    "meanReference": 1000
+  },
+  "threshold": {
+    "absolute": 1500,
+    "allowance": 500,
+    "actual": 1400,
+    "meanInstantaneousLimit": 1300,
+    "limitAtMean": 1500,
+    "meanResidual": 400
+  }
+}
