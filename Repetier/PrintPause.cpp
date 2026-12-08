@@ -238,11 +238,46 @@ void PrintPause::finishManualExtrusion() {
         extruderReturnSteps_ = 0;
 }
 
+bool PrintPause::deriveParkingSteps(uint8_t axis, float mm, int32_t& steps) {
+    const float scale = Printer::stepsPerMm(axis);
+    if (!MotionNumericDomain::positive(scale) || !MotionNumericDomain::finite(mm))
+        return false;
+    const float requested = mm * scale;
+    if (axis == E_AXIS)
+        return MotionNumericDomain::timerTicks(requested, steps);
+    const int32_t maximum = Printer::softwareEndstopSteps(axis);
+    if (maximum < 0)
+        return false;
+    return MotionNumericDomain::clampTruncated(requested, axis == Z_AXIS ? 0 : -maximum,
+                                               maximum, steps);
+}
+
+bool PrintPause::configureParking(float (&mm)[4], uint8_t mask) {
+    for (uint8_t axis = 0; axis < 4; ++axis) {
+        if (!(mask & (1U << axis))) continue;
+        if (!MotionNumericDomain::finite(mm[axis])) return false;
+        if (axis == E_AXIS)
+            mm[axis] = RMath::clamp(mm[axis], 0.0f, 5.0f);
+        // Keep the existing checked product and step-domain admission, but
+        // never quantize the stored physical wish to the current step grid.
+        int32_t checked;
+        if (!deriveParkingSteps(axis, mm[axis], checked)) return false;
+        if (axis != E_AXIS) {
+            const float maximum = float(Printer::softwareEndstopSteps(axis)) / Printer::stepsPerMm(axis);
+            if (!MotionNumericDomain::finite(maximum)) return false;
+            mm[axis] = RMath::clamp(mm[axis], axis == Z_AXIS ? 0.0f : -maximum, maximum);
+        }
+    }
+    for (uint8_t axis = 0; axis < 4; ++axis)
+        if (mask & (1U << axis)) parkMm_[axis] = mm[axis];
+    return true;
+}
+
 void PrintPause::restoreDefaultParking() {
-    // The selected extruder supplies the E retract.
-    setParkSteps(X_AXIS, 0);
-    setParkSteps(Y_AXIS, long(Printer::stepsPerMm(Y_AXIS) * 200));
-    setParkSteps(Z_AXIS, long(Printer::stepsPerMm(Z_AXIS) * DEFAULT_PAUSE_MM_Z_PRINT));
+    parkMm_[X_AXIS] = 0;
+    parkMm_[Y_AXIS] = 200;
+    parkMm_[Z_AXIS] = DEFAULT_PAUSE_MM_Z_PRINT;
+    parkMm_[E_AXIS] = SCRIPT_RETRACT_MM;
 }
 
 PrintPause::SenseOffsetSample PrintPause::beginSenseOffsetSample() {
@@ -273,8 +308,13 @@ void PrintPause::retract(Destination destination) {
     // before the pause retract starts keeping its own return distance.
     if (!finishExtrusion(Phase::SettlingExtrusion))
         return;
+    int32_t retractSteps;
+    if (!deriveParkingSteps(E_AXIS, parkMm_[E_AXIS], retractSteps)) {
+        Printer::latchMotionFault();
+        return;
+    }
     phase_ = Phase::Retracting;
-    if (!moveWhile(Phase::Retracting, 0, 0, 0, -RMath::absolute(parkSteps_[E_AXIS])))
+    if (!moveWhile(Phase::Retracting, 0, 0, 0, -retractSteps))
         return;
 
     if (destination == Destination::Park) {
@@ -292,9 +332,20 @@ void PrintPause::park() {
         UI_STATUS_UPD(UI_TEXT_PAUSING);
         uid.exitmenu();
     }
-    if (!moveWhile(Phase::Parking, 0, 0, RMath::absolute(parkSteps_[Z_AXIS]), 0))
+    if (phase_ != Phase::Parking || Printer::blockAll)
         return;
-    if (!moveWhile(Phase::Parking, parkSteps_[X_AXIS], parkSteps_[Y_AXIS], 0, 0))
+    // Snapshot one park transaction before its first wait. The current
+    // geometry bounds the effective steps without rewriting the mm wish.
+    int32_t steps[3];
+    for (uint8_t axis = X_AXIS; axis <= Z_AXIS; ++axis) {
+        if (!deriveParkingSteps(axis, parkMm_[axis], steps[axis])) {
+            Printer::latchMotionFault();
+            return;
+        }
+    }
+    if (!moveWhile(Phase::Parking, 0, 0, steps[Z_AXIS], 0))
+        return;
+    if (!moveWhile(Phase::Parking, steps[X_AXIS], steps[Y_AXIS], 0, 0))
         return;
 
     parked_ = true;
