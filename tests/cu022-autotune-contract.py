@@ -18,7 +18,7 @@ def section(text, first, last):
     return text[start:text.index(last, start + len(first))]
 
 
-def source(fw):
+def source(fw, completion_owner):
     header = (fw / 'Extruder.h').read_text()
     control = (fw / 'TemperatureControl.cpp').read_text()
     settings = (fw / 'UiSettings.cpp').read_text()
@@ -29,11 +29,18 @@ def source(fw):
         assert enums.count('enum class') == 2
     predicate = section(header, '    static bool autotuneProfileAllowed(', '\n    }') + '\n    }'
     wrapper = section(control, 'void TemperatureController::autotunePID(', '__attribute__((noinline)) void TemperatureController::autotunePIDPrepared(')
+    menu_entry = section(settings, 'void UIDisplay::finishAction(int action) {', '    case UI_ACTION_RF_RESET_ACK:')
+    # The caller selects the independently expected contract. Never derive
+    # the expected admission behavior from the guard that is under test.
+    assert ('GCodeInput::flashScriptActive()' in wrapper) != completion_owner
+    assert ('Printer::printJob.externalChangesBlocked()' in menu_entry) == completion_owner
     menu = section(settings, '    case UI_ACTION_CHOOSE_PID_ROBUST:', '\n    }\n} // finishAction')
     ids = '\n'.join(re.search(r'^constexpr int UI_ACTION_CHOOSE_PID_' + name + r' = \d+;', ui, re.M)[0] for name in ('DYNAMIC', 'ROBUST'))
+    ids += '\n' + '\n'.join(re.search(r'^constexpr int UI_ACTION_' + name + r' = \d+;', ui, re.M)[0] for name in ('RF_RESET_ACK', 'STOP_ACK'))
     rules = re.search(r'static const float rules\[4\]\[3\] PROGMEM\s*=\s*\{.*?\};', control, re.S)[0]
-    return '\n'.join((f'#define TYPED {int(typed)}', PREFIX, enums, predicate,
-                       DECLARATIONS, wrapper, ids, MENU_HEAD, menu, MENU_TAIL, rules, CHECKS))
+    return '\n'.join((f'#define TYPED {int(typed)}', f'#define COMPLETION_OWNER {int(completion_owner)}',
+                       PREFIX, enums, predicate, DECLARATIONS, wrapper, ids, MENU_HEAD,
+                       menu_entry, menu, MENU_TAIL, rules, CHECKS))
 
 
 PREFIX = r'''
@@ -52,7 +59,10 @@ static int requestedCycles, requestedJ, requestedHeater;
 static bool requestedStore;
 namespace Com { void printErrorFLN(const char* msg){error=msg;} }
 namespace Printer {
-struct Job {bool isIdle(){return !(flags&2);}} printJob;
+struct Job {
+    bool isIdle(){return !(flags&2);}
+    bool externalChangesBlocked(){return flags&128;}
+} printJob;
 struct Pause {bool blocksCalibration(){return flags&4;}} pause;
 }
 struct PrintLine {
@@ -93,11 +103,11 @@ struct UIDisplay {
     uint8_t confirmation_, heater, menuPos[1];
     uint8_t pidMenuHeater(){return heater;}
     void exitmenu(){++exits;menuPos[0]=0;}
-    void finishAction(int action){switch(action){
+    void finishAction(int action);
+};
 '''
 MENU_TAIL = r'''
     default:assert(false);}}
-};
 '''
 CHECKS = r'''
 // Literal oracle: rows identify the real configured heater, not enum ordinals
@@ -130,7 +140,8 @@ static void attempt(TemperatureController& t,unsigned id,int j,float target,int 
 }
 static void verify(unsigned f,bool registered,unsigned h,int j,float t,int n,bool store){
     const char* expected = f&1 ? "PID autotune already active" :
-        !registered ? "PID autotune: invalid heater" : f&126 ? "PID autotune requires idle printer" :
+        !registered ? "PID autotune: invalid heater" :
+        f&(COMPLETION_OWNER?62:126) ? "PID autotune requires idle printer" :
         !allowed(h,j) ? "PID autotune: invalid profile for heater" : nullptr;
     assert(bool(error)==bool(expected));
     if(expected)assert(!std::strcmp(error,expected));
@@ -185,15 +196,16 @@ int main(){
 #endif
     for(unsigned h=0;h<256;++h)
         for(unsigned confirmation=0;confirmation<256;++confirmation)
-            for(unsigned mode=0;mode<2;++mode){
-                reset(0);UIDisplay panel{uint8_t(confirmation),uint8_t(h),{99}};
-                panel.finishAction(mode?UI_ACTION_CHOOSE_PID_ROBUST:UI_ACTION_CHOOSE_PID_DYNAMIC);
-                bool accepted=h<NUM_TEMPERATURE_LOOPS&&confirmation==1;
-                assert(exits==unsigned(accepted)&&panel.menuPos[0]==(accepted?3:99));
-                if(accepted)verify(0,true,h,expectedJ[h][mode],expectedTarget[h],expectedCycles[h],true);
-                else assert(!calls&&!clears&&!error);
-                ++menuCases;
-            }
+            for(unsigned mode=0;mode<2;++mode)
+                for(unsigned blocked=0;blocked<=COMPLETION_OWNER;++blocked){
+                    reset(blocked*128);UIDisplay panel{uint8_t(confirmation),uint8_t(h),{99}};
+                    panel.finishAction(mode?UI_ACTION_CHOOSE_PID_ROBUST:UI_ACTION_CHOOSE_PID_DYNAMIC);
+                    bool accepted=h<NUM_TEMPERATURE_LOOPS&&confirmation==1&&!blocked;
+                    assert(exits==unsigned(accepted)&&panel.menuPos[0]==(accepted?3:99));
+                    if(accepted)verify(0,true,h,expectedJ[h][mode],expectedTarget[h],expectedCycles[h],true);
+                    else assert(!calls&&!clears&&!error);
+                    ++menuCases;
+                }
 #if TYPED
     // Even an explicitly forged enum value must not silently select a rule.
     for(unsigned h=0;h<NUM_TEMPERATURE_LOOPS;++h)
@@ -208,8 +220,8 @@ int main(){
         {0x3ee8ba2e,0x400ccccd,0x3e228a28},{0x3f266666,0x3fcccccd,0x3e23d70a},
         {0x3ee66666,0x40400000,0x3da3d70a}};
     for(unsigned j=0;j<4;++j)for(unsigned k=0;k<3;++k){uint32_t bits;std::memcpy(&bits,&rules[j][k],4);assert(bits==expectedBits[j][k]);}
-    std::printf("%s tools=%d profile=%lu admission=%lu menu=%lu invalid-style=%lu coefficients=12 PASS\n",
-        TYPED?"typed":"baseline",NUM_EXTRUDER,(unsigned long)profileCases,(unsigned long)admissionCases,(unsigned long)menuCases,(unsigned long)styleCases);
+    std::printf("%s completion-owner=%d tools=%d profile=%lu admission=%lu menu=%lu invalid-style=%lu coefficients=12 PASS\n",
+        TYPED?"typed":"baseline",COMPLETION_OWNER,NUM_EXTRUDER,(unsigned long)profileCases,(unsigned long)admissionCases,(unsigned long)menuCases,(unsigned long)styleCases);
 }
 '''
 
@@ -217,11 +229,13 @@ int main(){
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--fw', type=Path, default=Path(__file__).resolve().parents[1] / 'Repetier')
+    p.add_argument('--completion-owner', action='store_true',
+                   help='preparation only: explicitly expect CU-051 script retirement and outer menu guard')
     args = p.parse_args()
     with TemporaryDirectory(prefix='cu022-') as directory:
         cpp = Path(directory) / 'contract.cpp'
         exe = Path(directory) / 'contract'
-        cpp.write_text('#include <initializer_list>\n' + source(args.fw))
+        cpp.write_text('#include <initializer_list>\n' + source(args.fw, args.completion_owner))
         for tools in (1, 2):
             subprocess.run([os.environ.get('CXX', 'g++'), '-std=c++11', '-O2', '-Wall', '-Wextra', '-Werror',
                             '-fsanitize=undefined', '-fno-sanitize-recover=all',
