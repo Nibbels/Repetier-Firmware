@@ -18,7 +18,6 @@
 #include "Repetier.h"
 #include "ZScrewAdjustment.h"
 #include "ScanProbe.h"
-#include "MotionNumericDomain.h"
 
 namespace ZScrewAdjustment {
 
@@ -32,8 +31,30 @@ bool matchingProfileAndTool() {
         && Extruder::current->id == measuredTool;
 }
 
-float positivePart(float value) {
-    return value > 0.0f ? value : 0.0f;
+// The existing profile resolution domain is 1..65536 steps/mm.
+// A binary32 um/step in that domain is exactly representable in Q30.
+// Temperature inputs below that resolution are enclosed, not rounded inward.
+constexpr int64_t fixedUnit = INT64_C(1) << 30;
+constexpr int64_t numeratorPerUm = 20 * fixedUnit;
+struct FixedBounds { int64_t lo, hi; };
+
+FixedBounds fixedTemperature(float celsius) {
+    const float scaled = celsius * float(fixedUnit);
+    const int64_t truncated = int64_t(scaled);
+    // Fractional scaled binary32 values are <2^24 in magnitude, so the
+    // integer round trip is exact (large scaled values are integers).
+    const float back = float(truncated);
+    return {truncated - (back > scaled), truncated + (back < scaled)};
+}
+
+int64_t positivePart(int64_t value) {
+    return value > 0 ? value : 0;
+}
+
+int32_t wholeMicrometres(int64_t numerator, bool up) {
+    const int64_t remainder = numerator % numeratorPerUm;
+    return int32_t(numerator / numeratorPerUm
+        + (up && remainder > 0) - (!up && remainder < 0));
 }
 } // namespace
 
@@ -59,10 +80,17 @@ void capture(long topSteps, long reliefSteps, uint16_t probeTravelSteps) {
     const float hotendC = hotend.currentTemperatureC;
     const float bedC = bed.currentTemperatureC;
     const float umPerStep = Printer::mmPerStep(Z_AXIS) * 1000.0f;
-    if (!matchingProfileAndTool() || reliefSteps < 0 || !probeTravelSteps
-        || !hotend.readingFresh(now) || !bed.readingFresh(now)
-        || !MotionNumericDomain::finite(hotendC) || !MotionNumericDomain::finite(bedC)
-        || !MotionNumericDomain::positive(umPerStep))
+    // Representation only: the completed fit is signed16 and local
+    // relative depth is in [0, relief], with an unsigned16 profile relief.
+    // The existing profile scale domain bounds the fixed-point product.
+    // +/-65536 C is an arithmetic input bound, not a heater limit.
+    // Ordered comparisons reject nonfinite readings as well.
+    if (!matchingProfileAndTool() || reliefSteps < 0 || reliefSteps > UINT16_MAX
+        || topSteps < INT16_MIN || topSteps > long(INT16_MAX) + reliefSteps
+        || !probeTravelSteps || !hotend.readingFresh(now) || !bed.readingFresh(now)
+        || !(hotendC >= -65536.0f && hotendC <= 65536.0f)
+        || !(bedC >= -65536.0f && bedC <= 65536.0f)
+        || !(umPerStep >= 1000.0f / 65536.0f && umPerStep <= 1000.0f))
         return;
 
     // Legacy illustrative thermal model, not measured physical bounds.
@@ -70,14 +98,18 @@ void capture(long topSteps, long reliefSteps, uint16_t probeTravelSteps) {
     // a nominal 20 C room and the old reference temperatures. Unknown
     // soak at measurement and at the eventual state can differ by up to
     // the historical 150 um *in this model*, in either direction.
-    constexpr float roomC = 20.0f;
-    constexpr float referenceBedC = 120.0f;
-    constexpr float hotendUmPerC = 0.95f, bedUmPerC = 1.5f;
-    constexpr float soakUm = 150.0f, clearanceUm = 50.0f;
-    const float expansionUm = positivePart(float(hotend.heaterCutoffC) - hotendC) * hotendUmPerC
-        + positivePart(referenceBedC - bedC) * bedUmPerC + soakUm;
-    const float contractionUm = positivePart(hotendC - roomC) * hotendUmPerC
-        + positivePart(bedC - roomC) * bedUmPerC + soakUm;
+    constexpr int64_t roomC = 20 * fixedUnit;
+    constexpr int64_t referenceBedC = 120 * fixedUnit;
+    // Exact legacy decimal coefficients 19/20 and 30/20. Accumulate in
+    // twentieths of Q30 um before a single directed integer conversion.
+    constexpr int64_t soak = 150 * numeratorPerUm;
+    constexpr int64_t clearance = 50 * numeratorPerUm;
+    const auto hotendFixed = fixedTemperature(hotendC);
+    const auto bedFixed = fixedTemperature(bedC);
+    const int64_t expansion = 19 * positivePart(hotend.heaterCutoffC * fixedUnit - hotendFixed.lo)
+        + 30 * positivePart(referenceBedC - bedFixed.lo) + soak;
+    const int64_t contraction = 19 * positivePart(hotendFixed.hi - roomC)
+        + 30 * positivePart(bedFixed.hi - roomC) + soak;
 
     // ScanProbe rejects the boundary before evaluating loaded contact.
     // ZMotion has a separate physical correction bound. Neither bound
@@ -92,13 +124,15 @@ void capture(long topSteps, long reliefSteps, uint16_t probeTravelSteps) {
     // at switch zero is s-h. The smallest modeled gap is obtained at
     // the lower bound. Upper bound uses the deepest known profile node
     // and leaves DMS/CMP/unknown geometry reserves unallocated.
-    const float lower = ceilf(float(topSteps) * umPerStep + expansionUm + clearanceUm);
-    const float upper = floorf((float(topSteps) - float(reliefSteps) + float(reach)) * umPerStep - contractionUm);
-    if (!MotionNumericDomain::signedStepFits(lower) || !MotionNumericDomain::signedStepFits(upper))
-        return;
-
-    estimate.micrometres = int32_t(lower);
-    estimate.upperMicrometres = int32_t(upper);
+    // Roundoff at a whole-um boundary must not turn a mathematically
+    // empty discrete window into a one-point estimate. The guarded
+    // |geometry| <= 98303 steps and scale <= 1000 um/step give a total
+    // numerator magnitude < 2^61, including the thermal terms.
+    const int64_t scaledStep = int64_t(umPerStep * float(fixedUnit));
+    const int64_t lower = int64_t(topSteps) * scaledStep * 20 + expansion + clearance;
+    const int64_t upper = (int64_t(topSteps) - reliefSteps + reach) * scaledStep * 20 - contraction;
+    estimate.micrometres = wholeMicrometres(lower, true);
+    estimate.upperMicrometres = wholeMicrometres(upper, false);
     estimate.status = estimate.micrometres <= estimate.upperMicrometres
         ? Status::Estimate : Status::NoWindow;
 }

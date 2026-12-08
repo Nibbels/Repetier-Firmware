@@ -3,7 +3,9 @@
 
 No physical thermal/force/geometry bounds are inferred by this replay. The
 oracle checks the two gap inequalities pointwise in exact 1/32 um units,
-independently of the implementation's floating extrema and conversion.
+independently of the implementation's fixed-point extrema and conversion.
+Fractional-temperature regressions use exact binary64 products/sums in
+20-times-micrometre units, not the production Q30 representation.
 """
 import os
 from pathlib import Path
@@ -50,11 +52,12 @@ def main():
         # and a one-step reference error must each violate a gap oracle.
         for anchor, bad in (
             ("probeLimit - 1U", "probeLimit"),
-            ("float(topSteps) * umPerStep", "float(topSteps + 1) * umPerStep"),
+            ("int64_t(topSteps) * scaledStep * 20", "int64_t(topSteps + 1) * scaledStep * 20"),
+            ("wholeMicrometres(lower, true)", "int32_t(ceilf(float(lower) / float(numeratorPerUm)))"),
         ):
             assert screw.count(anchor) == 1
             run(screw.replace(anchor, bad), 1, 1024, mutation=True)
-        print("CU-027: both negative geometry controls rejected")
+        print("CU-027: all three negative geometry controls rejected")
 
 
 PRELUDE = r'''
@@ -212,6 +215,110 @@ int main() {
         ++cases;
     }
     assert(feasible && impossible);
+
+    // Actual old binary32 counterexamples at stock RF1000 resolution.
+    // A one-point false fit, an erroneously wide upper bound and a
+    // correction one um short of the exact lower bound.
+    struct FractionalCase { int top, relief; float e, b; int lo, hi; };
+    const FractionalCase boundaryCases[] = {
+        {-961,91,64.20958709716797f,93.47974395751953f,-324,-325},
+        {-237,72,30.620582580566406f,71.14864349365234f,307,320},
+        {-630,77,43.20658874511719f,21.844152450561523f,62,72},
+    };
+    stepMm = 1.f / 1280.f;
+    correctionReach = 1024;
+    for (const auto& c : boundaryCases) {
+        tool.tempControl.currentTemperatureC = c.e;
+        heatedBedController.currentTemperatureC = c.b;
+        capture(c.top,c.relief,1024); publish();
+        const auto a = current();
+        assert(a.micrometres == c.lo && a.upperMicrometres == c.hi);
+        assert(a.status == (c.lo <= c.hi ? Status::Estimate : Status::NoWindow));
+        assert(has("Correction: ") == (c.lo <= c.hi));
+    }
+
+    // Independent fractional oracle: all generated T values are binary32
+    // multiples of 2^-16, and all products/sums below are exact in
+    // binary64 (including the cached binary32 um/step conversion).
+    uint32_t rng = 12345678;
+    auto random = [&]() { rng = rng * UINT32_C(1664525) + UINT32_C(1013904223); return rng; };
+    unsigned fractional = 0;
+    for (int stepsPerMm : {640,1000,1280,1600,3200,12000,21000}) {
+        stepMm = 1.f / float(stepsPerMm);
+        const double um = double(stepMm * 1000.f);
+        for (unsigned i = 0; i < 8192; ++i) {
+            const int32_t top = -int32_t(random() % 32769u);
+            const int32_t relief = int32_t(random() % 65536u);
+            const uint16_t reach = uint16_t(1u + random() % 32768u);
+            correctionReach = uint16_t(random() % 65536u);
+            // 20..275.999 C / -20..139.999 C, exact binary fractions.
+            const float e = 20.f + float(random() % (256u * 32768u)) / 32768.f;
+            const float b = -20.f + float(random() % (160u * 32768u)) / 32768.f;
+            tool.tempControl.currentTemperatureC = e;
+            heatedBedController.currentTemperatureC = b;
+            capture(top,relief,reach); publish();
+            const auto a = current();
+            assert(a.status != Status::Unmeasured);
+            const int32_t travel = std::min<int32_t>(reach-1,correctionReach);
+            const double hot = 19.*std::max(0.,260.-double(e)) + 30.*std::max(0.,120.-double(b)) + 4000.;
+            const double cold = 19.*std::max(0.,double(e)-20.) + 30.*std::max(0.,double(b)-20.) + 3000.;
+            auto clear = [&](int32_t shift) {
+                for (int32_t h : {top,top-relief})
+                    if (20.*shift < 20.*h*um + hot) return false;
+                return true;
+            };
+            auto accessible = [&](int32_t shift) {
+                for (int32_t h : {top,top-relief})
+                    if (20.*shift > 20.*(h+travel)*um - cold) return false;
+                return true;
+            };
+            assert(clear(a.micrometres) && !clear(a.micrometres-1));
+            assert(accessible(a.upperMicrometres) && !accessible(a.upperMicrometres+1));
+            assert((a.status == Status::Estimate) == accessible(a.micrometres));
+            ++fractional;
+        }
+    }
+
+    // The extreme numeric domain is representation, not a physical
+    // recommendation. Exercise the signed16-fit + unsigned16-relief
+    // endpoints and the maximum uint16 heater reference without overflow.
+    tool.tempControl.heaterCutoffC = 65535;
+    stepMm = 1.f;
+    correctionReach = 32767;
+    for (int32_t top : {-32768,98302}) for (float e : {-65536.f,65536.f})
+    for (float b : {-65536.f,65536.f}) {
+        tool.tempControl.currentTemperatureC = e;
+        heatedBedController.currentTemperatureC = b;
+        capture(top,65535,32768); publish();
+        assert(current().status != Status::Unmeasured);
+    }
+    tool.tempControl.heaterCutoffC = 260;
+    stepMm = .001f;
+    correctionReach = 1024;
+    heatedBedController.currentTemperatureC = 20.f;
+    for (float e : {std::numeric_limits<float>::denorm_min(),-std::numeric_limits<float>::denorm_min()}) {
+        tool.tempControl.currentTemperatureC = e;
+        capture(-597,0,1024); publish();
+        assert(current().micrometres == (e < 0.f ? 1 : 0));
+    }
+    for (float e : {-65537.f,65537.f}) {
+        tool.tempControl.currentTemperatureC = e;
+        capture(-597,0,1024); publish();
+        assert(current().status == Status::Unmeasured);
+    }
+    tool.tempControl.currentTemperatureC = 20.f;
+    for (int32_t top : {-32769,32768}) {
+        capture(top,0,1024); publish();
+        assert(current().status == Status::Unmeasured);
+    }
+    capture(0,65536,1024); publish();
+    assert(current().status == Status::Unmeasured);
+    for (float badScale : {2.f,1.f/131072.f}) {
+        stepMm = badScale;
+        capture(0,0,1024); publish();
+        assert(current().status == Status::Unmeasured);
+    }
+    std::printf("CU-027: %u fractional windows, 3 old counterexamples, numeric extrema PASS\n", fractional);
     stepMm = .001f;
     correctionReach = STOCK_TRAVEL;
     tool.tempControl.currentTemperatureC = 260;
