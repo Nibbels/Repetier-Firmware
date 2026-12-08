@@ -21,6 +21,7 @@ class Interval:
     period: int    # already armed primary period, not measured duration
     base: int      # independent actual base+ECMP admission count
     reverse: int
+    ratio: int = 0  # exact Q23 ECMP ratio, zero for earlier traces
 
     @property
     def end(self):
@@ -30,7 +31,8 @@ class Interval:
     def rate(self):
         if not self.eligible or not (0 < self.e <= self.primary and self.period > 0):
             return None
-        return self.e / (self.primary * self.period)  # E steps per CPU clock
+        nominal = self.e / (self.primary * self.period)  # E steps per CPU clock
+        return nominal * (1 + self.ratio / 8388608) if self.ratio else nominal
 
 
 def verify(rows):
@@ -38,11 +40,13 @@ def verify(rows):
     for w in rows:
         assert w.start >= 0 and w.duration > 0 and w.eligible in (0, 1)
         assert w.stage in (0, 1, 2, 3) and 0 <= w.base <= 2 and 0 <= w.reverse <= 2
+        assert 0 <= w.ratio <= 8388608
         assert previous is None or w.start >= previous.end
         if w.stage:
             # A missing candidate is a coverage loss, not an oracle
-            # failure. This independent stage has fixed zero ECMP.
-            assert not w.reverse and w.base<=1
+            # failure. Old stages have fixed zero ECMP; model sidecars
+            # may admit a second physical-demand step through ECMP.
+            assert not w.reverse and w.base<=1+bool(w.ratio)
         previous = w
 
 
@@ -50,7 +54,7 @@ def read(path):
     rows = []
     for line in Path(path).read_text().splitlines():
         fields = line.split()
-        assert len(fields) == 10 and fields[0] == 'R', line
+        assert len(fields) in (10, 11) and fields[0] == 'R', line
         rows.append(Interval(*map(int, fields[1:])))
     assert rows
     verify(rows)
@@ -159,6 +163,57 @@ def report(rows):
                   f'windowMs={ms} stage={stage} rejected={lost[ms,stage]} {stats(values)} PASS')
 
 
+def report_model(rows):
+    # Existing rate arithmetic and sample-hold diagnostic, plus coverage
+    # of mean rate inside the illustrative previously learned interval.
+    # Neither a mean nor a sampled gate proves whole-aperture admission.
+    verify(rows)
+    assert all(w.stage in (0, 1) for w in rows)
+    assert len({w.ratio for w in rows}) == 1
+    total = sum(w.duration for w in rows)
+    actual = sum(w.duration for w in rows if w.stage)
+    candidate_only = sum(w.duration for w in rows if w.eligible and not w.stage)
+    actual_only = sum(w.duration for w in rows if w.stage and not w.eligible)
+    assert total >= actual > 0 and candidate_only <= total-actual and actual_only <= actual
+    print(f'Task0043 model coverage: ratioQ23={rows[0].ratio} intervals={len(rows)} '
+          f'totalTicks={total} actualDepositionTicks={actual} '
+          f'candidateOnlyTicks={candidate_only} actualOnlyTicks={actual_only} PASS')
+    # Mean-reference support is deliberately diagnostic, not authority to
+    # interpolate across an unsupported constituent rate.
+    targets = {ms: windows(rows, ms*CPU//1000) for ms in (125, 500, 1000)}
+    for ms in (0, 10, 25, 50, 125):
+        cadence = ms*CPU//1000
+        phases = [0] if not cadence else [i*cadence//16 for i in range(16)]
+        pool = {target: [] for target in targets}
+        counts = {target: [0]*5 for target in targets}
+        for phase in phases:
+            sums,missing = prefix(rows,cadence,phase)
+            for target,wins in targets.items():
+                for a,b,stage,true in wins:
+                    assert stage==1
+                    dt = rows[b-1].end-rows[a].start
+                    actual_support = 750*280*dt <= true*CPU*1000 <= 1500*280*dt
+                    c=counts[target]
+                    c[0] += actual_support
+                    if missing[b]!=missing[a]:
+                        c[1]+=1
+                        continue
+                    estimate=sums[b]-sums[a]
+                    predicted_support=750*280*dt <= estimate*CPU*1000 <= 1500*280*dt
+                    c[2]+=predicted_support
+                    c[3]+=predicted_support and not actual_support
+                    c[4]+=actual_support and not predicted_support
+                    pool[target].append(abs(estimate-true)/true*100)
+        for target,values in pool.items():
+            n=len(targets[target])*len(phases)
+            supported,rejected,predicted,fp,fn=counts[target]
+            assert len(values)+rejected==n and fp<=predicted and fn<=supported
+            print(f'Task0043 model rate: sampleMs={ms} phases={len(phases)} windowMs={target} '
+                  f'windows={n} actualMeanSupported={supported} rejected={rejected} '
+                  f'candidateMeanSupported={predicted} falseMeanSupport={fp} '
+                  f'missedMeanSupport={fn} {stats(values)} PASS')
+
+
 def control(alias=False):
     # Each 10-primary-slot segment has the declared integer E total.
     # Independent pulse schedule: low delivers one, high delivers nine.
@@ -173,6 +228,9 @@ def control(alias=False):
 
 
 def self_test():
+    # The independent exact value of 1/2 nominal E per 100 clocks,
+    # with a 1/4 Q23 correction, is 1/160 E steps per clock.
+    assert abs(Interval(0,100,1,1,1,2,100,1,0,2097152).rate-1/160)<1e-12
     for alias in (False, True):
         rows = control(alias)
         wins = windows(rows, 500*CPU//1000)

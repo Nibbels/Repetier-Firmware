@@ -128,8 +128,9 @@ def replay_stage_adc(root, temp, traces):
                 "stage-4-0-0.txt", "stage-4-1-0.txt", "stage-4-1-1.txt"}
     expected_rates = {"rate-2.txt", "rate-3.txt", "rate-4.txt"}
     actual = {p.name for p in traces.iterdir()}
-    if actual != expected | expected_rates:
-        raise ValueError(f"trace mismatch: {actual} vs {expected | expected_rates}")
+    expected_model = {"model-0.txt", "model-1.txt"}
+    if actual != expected | expected_rates | expected_model:
+        raise ValueError(f"trace mismatch: {actual} vs {expected | expected_rates | expected_model}")
     for path in sorted(traces.glob("stage-*.txt")):
         print(f"Task0043 ADC on actual ideal trace {path.name}", flush=True)
         subprocess.run([str(exe), str(path)], check=True, timeout=30)
@@ -197,6 +198,10 @@ def replay_stage_adc(root, temp, traces):
         print(f"Task0043 rate trace {path.name} sha256={hashlib.sha256(path.read_bytes()).hexdigest()}",
               flush=True)
         rate["report"](rate["read"](path))
+    for path in sorted(traces.glob("model-*.txt")):
+        print(f"Task0043 mixed model trace {path.name} sha256={hashlib.sha256(path.read_bytes()).hexdigest()}",
+              flush=True)
+        rate["report_model"](rate["read"](path))
 
 
 def main():
@@ -205,10 +210,11 @@ def main():
     case = staged_case((tests / "start-line-motion-case.inc").read_text(encoding="utf-8"))
     case = replace_once(case,
         "void primeTimerTick() {\n    assert(++timer1Calls < 500000);",
-        '#include "task0043-motion-context.inc"\n\n'
+        '#include "task0043-motion-context.inc"\n#include "task0043-model-rate.inc"\n\n'
         'void primeTimerTick() {\n    assert(++timer1Calls < 500000);')
     case = replace_once(case,
         "    serviceEUntil(nextTimer1);\n    HAL::forbidInterrupts();",
+        "    const auto modelBefore = task0043CaptureModel();\n"
         "    const auto contextBefore = capturePrimeContext();\n"
         "    beginDemandWindow(contextBefore);\n"
         "    serviceEUntil(nextTimer1);\n    HAL::forbidInterrupts();")
@@ -220,6 +226,7 @@ def main():
     case = replace_once(case,
         "    nextTimer1 = uint32_t(delay);\n    peakLead",
         "    observePrimeInterval(contextBefore);\n"
+        "    task0043ObserveModel(modelBefore);\n"
         "    nextTimer1 = uint32_t(delay);\n    peakLead")
     case = replace_once(case,
         "    Printer::startLine.run(prime);\n    assert(!Printer::startLine.active()",
@@ -229,6 +236,7 @@ def main():
         "    assert(!task0043EntryDebt || entryVerified);\n"
         "    reportPrimeContext(skip, pauseMode);\n"
         "    assert(!Printer::startLine.active()")
+    case = replace_once(case, "        modelEndBeforeDrain,debtBeforeDrain,modelDelivered,peakLead,gain,timer1Calls,timer0Calls);\n}", "        modelEndBeforeDrain,debtBeforeDrain,modelDelivered,peakLead,gain,timer1Calls,timer0Calls);\n    task0043RunMixedModel();\n}")
     header = (root / "Repetier" / "ExtrusionOutput.h").read_text(encoding="utf-8")
     header = replace_once(header, "#include <stdint.h>",
                           "#include <stdint.h>\nextern uint32_t task0043LeadChanges;"
@@ -238,6 +246,9 @@ def main():
                           "\nextern uint32_t task0043BaseForward, task0043BaseReverse, task0043OwnerRevocations;"
                           "\nvoid task0043ObserveQ(int16_t pending,int16_t lead);"
                           "\nvoid task0043TraceAddition(int16_t delta,int16_t pending,int16_t lead);")
+    header = replace_once(header, "void task0043TraceAddition(int16_t delta,int16_t pending,int16_t lead);",
+                          "void task0043TraceAddition(int16_t delta,int16_t pending,int16_t lead);\n"
+                          "void task0043ModelExecuted(bool deposition,uint8_t axis);")
     header = replace_once(header, "    INLINE void addSteps(int16_t steps) {\n",
                           "    INLINE void addSteps(int16_t steps) {\n"
                           "        task0043AddedSteps += steps;\n")
@@ -273,6 +284,12 @@ def main():
         raise ValueError("review Task0043 actual base/ECMP admission anchors")
     executor = executor.replace(anchor, anchor +
         " task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0;")
+    executor = replace_once(executor, "        ++completed;\n",
+        "        ++completed;\n"
+        "        task0043ModelExecuted(forQueue==FOR_QUEUE && move->primaryAxis<=Y_AXIS "
+        "&& move->isEMove() && move->isEPositiveMove() && !move->isZMove() "
+        "&& !move->isWarmUp() && !move->isAbortAtEndstops() "
+        "&& move->queueTaskId()==QueueTask::None, move->primaryAxis);\n")
     producer = staged_producer((root / "Repetier" / "StartLine.cpp").read_text(encoding="utf-8"), tests)
     planner = zero_gain_planner((root / "Repetier" / "MotionPlanner.cpp").read_text(encoding="utf-8"))
     with TemporaryDirectory(prefix="rfx-task0043-motion-context-") as directory:
