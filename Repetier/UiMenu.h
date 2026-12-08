@@ -35,42 +35,42 @@ constexpr uint8_t uiMenuEntryCount(const Entry (&)[Count]) {
     const UIMenu name PROGMEM = { type, action, uiMenuEntryCount(name##_entries), name##_entries };
 
 #define UI_PAGE4(name, row1, row2, row3, row4) \
-    UI_TEXT4(name, 0, 0, row1, row2, row3, row4)
+    UI_TEXT4(name, MenuPageKind::Information, 0, row1, row2, row3, row4)
 
 // Action pages retain their existing one-column indent in the text itself.
 // Message expansion may reset that column; plain rows need no menu metadata.
 #define UI_MENU_ACTION4(name, action, row1, row2, row3, row4) \
-    UI_TEXT4(name, 3, action, " " row1, " " row2, " " row3, " " row4)
+    UI_TEXT4(name, MenuPageKind::Modification, action, " " row1, " " row2, " " row3, " " row4)
 
 #define UI_MENU_ACTION2(name, action, row1, row2) \
     UI_STRING(name##_1txt, " " row1) \
     UI_STRING(name##_2txt, " " row2) \
     const char* const name##_entries[] PROGMEM = { name##_1txt, name##_2txt }; \
-    const UIMenu name PROGMEM = { 3, action, uiMenuEntryCount(name##_entries), name##_entries };
+    const UIMenu name PROGMEM = { MenuPageKind::Modification, action, uiMenuEntryCount(name##_entries), name##_entries };
 
 #define UI_MENU_CHANGEACTION_FILTER(name, row, action, filter, nofilter) \
     UI_STRING(name##_txt, row) \
-    UIMenuEntry name PROGMEM = { name##_txt, 4, action, filter, nofilter };
+    UIMenuEntry name PROGMEM = { name##_txt, MenuEntryKind::EditAction, action, filter, nofilter };
 #define UI_MENU_CHANGEACTION(name, row, action) \
     UI_MENU_CHANGEACTION_FILTER(name, row, action, 0, 0)
 
 #define UI_MENU_ACTIONCOMMAND_FILTER(name, row, action, filter, nofilter) \
     static_assert((action) > 0 && (action) < 3000 && (action) != UI_ACTION_OK && (action) != UI_ACTION_BACK && (action) != UI_ACTION_NEXT && (action) != UI_ACTION_PREVIOUS && (action) != UI_ACTION_RIGHT && (action) != UI_ACTION_RF_CONTINUE, "Direct menu entry must not dispatch navigation or restart"); \
     UI_STRING(name##_txt, row) \
-    UIMenuEntry name PROGMEM = { name##_txt, 3, action, filter, nofilter };
+    UIMenuEntry name PROGMEM = { name##_txt, MenuEntryKind::DirectAction, action, filter, nofilter };
 #define UI_MENU_ACTIONCOMMAND(name, row, action) \
     UI_MENU_ACTIONCOMMAND_FILTER(name, row, action, 0, 0)
 
-// Type 2 links to either a submenu or a modification/action page.
+// Links target either a submenu or a modification/action page.
 #define UI_MENU_LINK_FILTER(name, row, entries, filter, nofilter) \
     UI_STRING(name##_txt, row) \
-    UIMenuEntry name PROGMEM = { name##_txt, 2, (unsigned int)&entries, filter, nofilter };
+    UIMenuEntry name PROGMEM = { name##_txt, MenuEntryKind::Link, (unsigned int)&entries, filter, nofilter };
 #define UI_MENU_LINK(name, row, entries) \
     UI_MENU_LINK_FILTER(name, row, entries, 0, 0)
 
 #define UI_MENU(name, items) \
     const UIMenuEntry* const name##_entries[] PROGMEM = items; \
-    const UIMenu name PROGMEM = { 2, 0, uiMenuEntryCount(name##_entries), name##_entries };
+    const UIMenu name PROGMEM = { MenuPageKind::Submenu, 0, uiMenuEntryCount(name##_entries), name##_entries };
 
 /*
 The menu configuration uses dynamic strings. These dynamic strings can contain
@@ -309,7 +309,7 @@ ok sets the value if not already done and goes back to previous menu.
 UI_MENU_ACTION4(ui_menu_message,UI_ACTION_DUMMY,"%m1","%m2","%m3","%m4")
 
 // First symbol is negative travel, second is positive. Z uses the two bed keys.
-UI_TEXT4(ui_menu_maintenance,3,UI_ACTION_DUMMY,"X -< >+ %j0","Y ^- v+ %j1","Z -^ v+ %j2","mm Bett E+- OK:<")
+UI_TEXT4(ui_menu_maintenance,MenuPageKind::Modification,UI_ACTION_DUMMY,"X -< >+ %j0","Y ^- v+ %j1","Z -^ v+ %j2","mm Bett E+- OK:<")
 UI_MENU_LINK(ui_menu_go_maintenance, "Manuell fahren", ui_menu_maintenance)
 
 /* Next step is to define submenus leading to the action. */
@@ -549,9 +549,9 @@ UI_MENU_LINK(ui_menu_conf_dms, UI_TEXT_DMS, ui_menu_dms)
 
 //############################################################### PID MENU
 
-UI_TEXT4(ui_menu_pid_choose_robust_ack,3,UI_ACTION_CHOOSE_PID_ROBUST, " " UI_TEXT_AUTODETECT_PID "?", "Less overshoot", " " UI_ACTION_TEXT_YES, " " UI_ACTION_TEXT_NO)
+UI_TEXT4(ui_menu_pid_choose_robust_ack,MenuPageKind::Modification,UI_ACTION_CHOOSE_PID_ROBUST, " " UI_TEXT_AUTODETECT_PID "?", "Less overshoot", " " UI_ACTION_TEXT_YES, " " UI_ACTION_TEXT_NO)
 UI_MENU_LINK(ui_menu_pid_choose_robust,"PID Robust",ui_menu_pid_choose_robust_ack)
-UI_TEXT4(ui_menu_pid_choose_dynamic_ack,3,UI_ACTION_CHOOSE_PID_DYNAMIC, " " UI_TEXT_AUTODETECT_PID "?", "Faster response", " " UI_ACTION_TEXT_YES, " " UI_ACTION_TEXT_NO)
+UI_TEXT4(ui_menu_pid_choose_dynamic_ack,MenuPageKind::Modification,UI_ACTION_CHOOSE_PID_DYNAMIC, " " UI_TEXT_AUTODETECT_PID "?", "Faster response", " " UI_ACTION_TEXT_YES, " " UI_ACTION_TEXT_NO)
 UI_MENU_LINK(ui_menu_pid_choose_dynamic,"PID Dynamic",ui_menu_pid_choose_dynamic_ack)
 UI_MENU_CHANGEACTION(ui_menu_pid_choose_drivemin,UI_TEXT_EXTR_DMIN,UI_ACTION_CHOOSE_DMIN)
 UI_MENU_CHANGEACTION(ui_menu_pid_choose_drivemax,UI_TEXT_EXTR_DMAX,UI_ACTION_CHOOSE_DMAX)
@@ -564,7 +564,7 @@ const UIMenuEntry* const ui_menu_pid_choose_entries[] PROGMEM = UI_MENU_PID_CHOO
 // Distinct heater identities, one shared list of edit/confirmation entries.
 // The submenu id encodes heater index + 1; zero belongs to ordinary submenus.
 #define UI_PID_HEATER_MENU(name, heater) \
-    const UIMenu name PROGMEM = { 2, (heater) + 1, uiMenuEntryCount(ui_menu_pid_choose_entries), ui_menu_pid_choose_entries };
+    const UIMenu name PROGMEM = { MenuPageKind::Submenu, (heater) + 1, uiMenuEntryCount(ui_menu_pid_choose_entries), ui_menu_pid_choose_entries };
 UI_PID_HEATER_MENU(ui_menu_pid_ext0, 0)
 #if NUM_EXTRUDER > 1
 UI_PID_HEATER_MENU(ui_menu_pid_ext1, 1)
