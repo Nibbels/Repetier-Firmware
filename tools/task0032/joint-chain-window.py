@@ -44,8 +44,17 @@ def review_ack_only_source(root):
          "5b31575e30ed0ebcbefcb059945cd3f9b12e637b109710279a00cde87ed66c25"),
         ("ResendEnvelope.h","    static ResendEnvelope binary(","    void binaryParsed(",
          "ff7e352268a53a0cb9ef0579bb549a789e2b7848837a9f552db33aca37773203"),
+        # CU-051: both ordinary and recovery admission use the distinct
+        # host gate. It adds post-Stop presentation to the existing block;
+        # ACK construction, credit publication and ordinary healthy motion
+        # predicates are otherwise identical. This is NOT a completion
+        # workload proof; that requires independent linked evidence.
         ("GCodeInput.cpp","void GCodeInput::checkAndPushCommand","GCode* GCodeInput::peekCurrentCommand",
-         "6d68b39fe5675b53b8f28caed9dc043a758cf072238e737cb42e05e3d9ad66b8"),
+         "40dbec29b1e66312142279932a0b2537602f877735a202bfc81261e460254637"),
+        ("PrintJob.h","    bool commandsBlocked() const","    // Non-tail completion",
+         "354e2fcc4fae2553720c2a29b35d8c96c4eea919f5cfa135f78dfbaa5dd4e0dd"),
+        ("PrintJob.h","    enum class Phase : uint8_t","    enum class Terminal : uint8_t",
+         "56b94b0334ed667a91328e5f12282831f9aa0b82c23d021a281407591db4967f"),
         # A leading NUL consumes one visit-budget byte via the empty-ASCII
         # path. Only a complete, nonempty frame can reach processFrame.
         ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",

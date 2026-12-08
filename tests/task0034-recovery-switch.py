@@ -52,7 +52,7 @@ def rejected(**kwargs):
     raise AssertionError(f"unverified table accepted: {kwargs}")
 
 
-for count in (21, 40):
+for count in (10, 21, 40):
     rows = fixture(count)
     data = tables(rows)
     assert data == [(TABLE, TABLE + 2 * count)]
@@ -64,7 +64,7 @@ rejected(first_target=TABLE)
 rejected(guard_branch=0x1298c)
 rejected(external_target=TABLE + 8)
 rejected(external_target=0x1298c)
-print("Recovery switch WDR inventory: both bounded tables and five rejection controls passed")
+print("Recovery switch WDR inventory: three bounded table sizes and five rejection controls passed")
 
 # RF1000 exact #2106 scan-dispatch boundary, retaining actual table
 # words, bounds and branch encodings. Unrelated executable bodies are
@@ -234,3 +234,69 @@ for fault in (dict(entry=False),dict(lds="1092"),dict(operand="0022"),
     else:
         raise AssertionError(("unproven JMP/LDS table crossing accepted",fault))
 print("RF2000v2 recorded JMP/LDS table boundary and five negative controls passed")
+
+
+# RF2000 #2570/#1006, tested merge 1432bac12cb63d4fb43eccc7226034554eed210e.
+# Exact dispatch instructions and 21+10 table words from the retained failed
+# native/canonical disassemblies; unrelated case bodies use boundary stubs.
+# 0x19082 is NOT an RJMP into the first table: 0xc9f0 is a word address.
+def scan_pair(*, second_count=10, bad_word=False, external=False):
+    owner = "dispatchScanWork(bool)"
+    rows = {}
+    def row(pc, raw, op, args="", name=owner):
+        rows[pc] = (pc, bytes.fromhex(raw), op, args, name)
+    row(0x1839e, "0895", "ret")
+    for pc, raw, op, args in (
+        (0x18428,"e0913309","lds","r30, 0x0933"),
+        (0x1842c,"e150","subi","r30, 1"),
+        (0x1842e,"e531","cpi","r30, 21"),
+        (0x18430,"08f0","brcs","0x18434"),
+        (0x18432,"b5cf","rjmp","0x1839e"),
+        (0x18434,"f0e0","ldi","r31, 0"),
+        (0x18436,"8827","eor","r24, r24"),
+        (0x18438,"ef5d","subi","r30, 0xdf"),
+        (0x1843a,"fd43","sbci","r31, 0x3d"),
+        (0x1843c,"8f4f","sbci","r24, 0xff"),
+        (0x1843e,"0c940961","jmp","0xc212 <__tablejump2__>"),
+        (0x19058,"e091a503","lds","r30, 0x03a5"),
+        (0x1905c,"e150","subi","r30, 1"),
+        (0x1905e,(0x30e0 | second_count).to_bytes(2,"little").hex(),"cpi",f"r30, {second_count}"),
+        (0x19060,"08f0","brcs","0x19064"),
+        (0x19062,"9dc9","rjmp","0x1839e"),
+        (0x19064,"f0e0","ldi","r31, 0"),
+        (0x19066,"8827","eor","r24, r24"),
+        (0x19068,"e75c","subi","r30, 0xc7"),
+        (0x1906a,"f743","sbci","r31, 0x37"),
+        (0x1906c,"8f4f","sbci","r24, 0xff"),
+        (0x1906e,"0c940961","jmp","0xc212 <__tablejump2__>"),
+    ):
+        row(pc, raw, op, args)
+    first = [0xc267,0xc288,0xc292,0xc2d2,0xc2fb,0xc33f,0xc3d5,
+             0xc431,0xc436,0xc43b,0xc466,0xc46b,0xc474,0xc477,
+             0xc484,0xc240,0xc581,0xc5a7,0xc5ab,0xc7a8,0xc7ed]
+    second = [0xc843,0xc876,0xc89a,0xc8f6,0xc901,0xc929,0xc94f,
+              0xc973,0xc9f0,0xca2f]
+    for w in set(first+second):
+        row(2*w,"0895","ret")
+    for start, words in ((0x18442,first),(0x19072,second)):
+        for i,w in enumerate(words):
+            row(start+2*i,w.to_bytes(2,"little").hex(),".word")
+    row(0x19082,"f0c9","rjmp","0x18464")
+    if bad_word:
+        row(0x19082,(0x18464//2).to_bytes(2,"little").hex(),".word")
+    if external:
+        row(0x180d0,"0c943bc8","jmp","0x19076")
+    for i,raw in enumerate(("ee0f","ff1f","881f","8bbf","0790","f691","e02d","1994")):
+        row(0xc212+2*i,raw,".word",name="__tablejump2__")
+    return sorted(rows.values())
+
+
+assert tables(scan_pair()) == [(0x18442,0x1846c),(0x19072,0x19086)]
+for fault in (dict(second_count=11),dict(bad_word=True),dict(external=True)):
+    try:
+        tables(scan_pair(**fault))
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError(("unproved 10-entry scan table accepted",fault))
+print("RF2000 recorded 21+10 switch tables and three rejection controls passed")

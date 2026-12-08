@@ -143,6 +143,13 @@ def replay_fault_case(mod,img,irq,transport,mode,control_order='early',powered=F
     extra=binary_m112(2) if mode=='M112' else b'\x00'
     wire=[(start+i*640,start+i*640+616,v) for i,v in enumerate(payload)]
     fault_start=POWERED_FAULT_START if powered else FAULT_START
+    # RF1000 powered storage on the completion-owner image reaches an
+    # inter-transaction gap at the original 107 ms reset stimulus.
+    # Freeze the earlier wire input, not a synthetic reset or bus event.
+    # The actual active-bus/programming, heater-grant and motion assertions
+    # in finish() remain mandatory, including for the earlier schedule.
+    if powered and mode=='M112' and img.board=='RF1000':
+        fault_start=106*16000
     wire.extend((fault_start+i*640,fault_start+i*640+616,v) for i,v in enumerate(extra))
     assert len(wire)<=63
     def run(tx):

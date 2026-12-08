@@ -45,7 +45,7 @@ constexpr unsigned NUM_TEMPERATURE_LOOPS = NUM_EXTRUDER + 1;
 enum Event { Commission, Error, Status, Refresh, Wait, Restore, Success,
     RecoveryCheck, Report, ThermalCheck, Exit, Stop, ResetText, Delay, Reset, Tune };
 std::vector<Event> events;
-bool commissionOK, motionOK, restoreOK, recovery, locked;
+bool commissionOK, motionOK, restoreOK, recovery, locked, lockOnRestore, completion;
 uint8_t passedCutoff;
 std::string status, error;
 unsigned chosenHeater;
@@ -54,7 +54,7 @@ int chosenCycles, chosenMethod;
 bool chosenStore;
 namespace EEPROM {
 bool commissionBedCutoff(uint8_t v) { events.push_back(Commission); passedCutoff=v; return commissionOK; }
-void restoreEEPROMSettingsFromConfiguration() { events.push_back(Restore); }
+void restoreEEPROMSettingsFromConfiguration() { events.push_back(Restore); if(lockOnRestore)locked=true; }
 bool lastOperationSucceeded() { events.push_back(Success); return restoreOK; }
 bool recoveryPending() { events.push_back(RecoveryCheck); return recovery; }
 void reportRecovery() { events.push_back(Report); }
@@ -74,7 +74,10 @@ void printFLN(const char* s) { assert(std::string(s)=="Reset via Menu"); events.
 }
 
 namespace Printer {
-struct { bool emergencyLocked() { events.push_back(ThermalCheck); return locked; } } printJob;
+struct {
+    bool emergencyLocked() { events.push_back(ThermalCheck); return locked; }
+    bool externalChangesBlocked() const { return locked || completion; }
+} printJob;
 void stopPrint() { events.push_back(Stop); }
 }
 struct TemperatureController {
@@ -138,7 +141,7 @@ int main() {
         }
     }
     for (unsigned bits=0;bits<16;++bits) {
-        motionOK=bits&1; restoreOK=bits&2; recovery=bits&4; locked=bits&8;
+        motionOK=bits&1; restoreOK=bits&2; recovery=bits&4; locked=false; lockOnRestore=bits&8;
         ui.menuLevel=5; ui.finishAction(UI_ACTION_RESTORE_DEFAULTS);
         if (!motionOK) expect({Wait});
         else if (!restoreOK) expect({Wait,Restore,Success});
@@ -150,6 +153,9 @@ int main() {
         }
         ++n;
     }
+    // The existing restore cases inject a terminal transition during
+    // restore, not before entering the newly guarded confirmation action.
+    locked=lockOnRestore=false;
     for (int action : {UI_ACTION_CHOOSE_PID_ROBUST, UI_ACTION_CHOOSE_PID_DYNAMIC}) {
         for (unsigned heater=0;heater<=NUM_TEMPERATURE_LOOPS;++heater) {
             ui.menuLevel=5; ui.menuPos[3]=255;
@@ -170,6 +176,20 @@ int main() {
             ++n;
         }
     }
+    // Completion and an already-published terminal latch independently
+    // deny machine-changing confirmations before any side effect.
+    for (unsigned blocked=0;blocked<2;++blocked) {
+        completion=blocked==0; locked=blocked==1;
+        ui.confirmation_=1;
+        for (int action : {UI_ACTION_RESTORE_DEFAULTS,UI_ACTION_BED_CUTOFF,
+                           UI_ACTION_CHOOSE_PID_ROBUST,UI_ACTION_CHOOSE_PID_DYNAMIC}) {
+            ui.finishAction(action); expect({}); ++n;
+        }
+        // Preserve the established Stop/Reset confirmation paths.
+        ui.finishAction(UI_ACTION_STOP_ACK); expect({Exit,Stop}); ++n;
+        ui.finishAction(UI_ACTION_RF_RESET_ACK); expect({ResetText,Delay,Reset}); ++n;
+    }
+    completion=locked=false;
     std::cout << "UI confirmation/commissioning: " << n << " cases PASS\n";
 }
 '''

@@ -48,6 +48,23 @@ def main():
             expect_rejection(review.review_prepared_queue_source, root, fields.name)
             expect_rejection(review.review_ack_only_source, root, fields.name)
         fields.write_text(original)
+        # A partial receiver migration or loss of the post-Stop host fence
+        # must fail the exact ACK source review, independently of queue math.
+        receiver = root / "GCodeInput.cpp"
+        old_receiver = receiver.read_text()
+        assert old_receiver.count("Printer::printJob.hostCommandsBlocked()") == 2
+        receiver.write_text(old_receiver.replace("Printer::printJob.hostCommandsBlocked()",
+                                                  "Printer::printJob.commandsBlocked()", 1))
+        expect_rejection(review.review_ack_only_source, root, receiver.name)
+        receiver.write_text(old_receiver)
+        job = root / "PrintJob.h"
+        old_job = job.read_text()
+        assert old_job.count("return commandsBlocked() || phase_ == Phase::PresentingStopped;") == 1
+        job.write_text(old_job.replace("return commandsBlocked() || phase_ == Phase::PresentingStopped;",
+                                       "return commandsBlocked();", 1))
+        expect_rejection(review.review_ack_only_source, root, job.name)
+        job.write_text(old_job)
+        assert review.review_ack_only_source(root) > 0
         deadline = root / "CompareDeadline.h"
         old = deadline.read_text()
         assert old.endswith("\n\n")

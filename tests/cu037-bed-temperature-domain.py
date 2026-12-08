@@ -59,10 +59,12 @@ prefix = r"""
 #include "PidPower.h"
 #include "RMath.h"
 #include "PreheatProfiles.h"
+#include "PrintJob.h"
 #define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
 #define PSTR(x) x
 #define UI_STATUS_UPD(x) ((void)0)
 namespace Printer {
+PrintJob printJob;
 bool inhibit=false;
 bool heatingInhibited(){return inhibit;}
 }
