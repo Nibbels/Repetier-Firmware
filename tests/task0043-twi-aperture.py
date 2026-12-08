@@ -18,7 +18,13 @@ def main():
     end = '#include "twi-transfer-firmware.inc"\n'
     assert fixture.count(end) == 1
     fixture = fixture[:fixture.index(end)+len(end)]
-    fixture = adc["replace_once"](fixture, "uint32_t millis() { return 0; }", "uint32_t millis();")
+    # The shared block-transfer replay now owns a test clock and includes
+    # EEPROM-only headers. Keep its register fixture, but use this replay's
+    # own clock and omit the unused block-transfer dependencies.
+    fixture = adc["replace_once"](fixture, '#include "ExternalEeprom.h"\n#include "Eeprom.h"\n', "")
+    fixture = adc["replace_once"](fixture,
+        "uint32_t testClock = 0;\nbool clockRuns = false;\n"
+        "uint32_t millis() { return clockRuns ? testClock++ : testClock; }", "uint32_t millis();")
     gauge = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
     header, source = adc["candidate"](
         (firmware / "StrainGauge.h").read_text(encoding="utf-8"), gauge[gauge.index("namespace {"):])
