@@ -1368,5 +1368,4 @@ int main() { checkInfoPageBinding(); temperatureKeys(); meshSelection(); preheat
 
 if __name__ == "__main__":
     main()
-    subprocess.run([sys.executable, str(Path(__file__).with_name("cu036-status-page-roles.py"))], check=True)
 

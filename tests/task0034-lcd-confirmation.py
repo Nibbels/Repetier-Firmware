@@ -34,6 +34,7 @@ harness = r'''
 #include <vector>
 #include <iostream>
 #include <stddef.h>
+#include "UiInfoPages.h"
 #include "defs.inc"
 #define PROGMEM
 #define pgm_read_byte(p) (*(p))
@@ -207,7 +208,7 @@ with TemporaryDirectory(prefix="rfx-ui-finish-") as tmp:
         exe=p/"test"
         subprocess.run([os.environ.get("CXX","c++"), "-std=c++11","-O1","-Wall","-Wextra","-Werror",
                         "-fno-pie","-no-pie","-fsanitize=address,undefined","-fno-sanitize-recover=all",
-                        f"-DNUM_EXTRUDER={extruders}",str(p/"test.cpp"),"-o",str(exe)],check=True)
+                        f"-DNUM_EXTRUDER={extruders}","-I",str(fw),str(p/"test.cpp"),"-o",str(exe)],check=True)
         subprocess.run([str(exe)],check=True,timeout=10,
                        env={**os.environ,"ASAN_OPTIONS":"detect_leaks=0"})
         print(board,flush=True)
