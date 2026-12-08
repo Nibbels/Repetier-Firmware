@@ -1,0 +1,93 @@
+{
+  "testedMerge": "ae79157c48bb8ccd73135821539289d34e896c81",
+  "archiveSha256": "c18b13440d22e22fafc09db43d4d2360cc12d196bebb57e0fbfeb7e42cbc0d74",
+  "boards": {
+    "RF1000": {
+      "elfSha256": "897634355dcf5527be110d7a85b3b619b5ee530fbcc59e1ba971192a3ff2ace1",
+      "terminalStorePc": "0x7ca8",
+      "maskedCalleeUpperCycles": {
+        "Printer::revokeHeaterOutputsLocked()": 496,
+        "Printer::stopTerminalMotionLocked()": 110,
+        "Printer::discardTerminalMotionLocked()": 71
+      },
+      "conditionalTerminalStoreToReturnUpperCycles": {
+        "Printer::revokeHeaterOutputsLocked()": 503,
+        "Printer::stopTerminalMotionLocked()": 618,
+        "Printer::discardTerminalMotionLocked()": 694
+      },
+      "at16MHzUpperUs": {
+        "Printer::revokeHeaterOutputsLocked()": 31.4375,
+        "Printer::stopTerminalMotionLocked()": 38.625,
+        "Printer::discardTerminalMotionLocked()": 43.375
+      },
+      "releaseProof": false
+    },
+    "RF2000": {
+      "elfSha256": "73e8ba3f258a5387567f88f3088eb28656266164dea4d1764aab970ab6e6984c",
+      "terminalStorePc": "0x7524",
+      "maskedCalleeUpperCycles": {
+        "Printer::revokeHeaterOutputsLocked()": 765,
+        "Printer::stopTerminalMotionLocked()": 110,
+        "Printer::discardTerminalMotionLocked()": 71
+      },
+      "conditionalTerminalStoreToReturnUpperCycles": {
+        "Printer::revokeHeaterOutputsLocked()": 772,
+        "Printer::stopTerminalMotionLocked()": 887,
+        "Printer::discardTerminalMotionLocked()": 963
+      },
+      "at16MHzUpperUs": {
+        "Printer::revokeHeaterOutputsLocked()": 48.25,
+        "Printer::stopTerminalMotionLocked()": 55.4375,
+        "Printer::discardTerminalMotionLocked()": 60.1875
+      },
+      "releaseProof": false
+    },
+    "RF2000v2": {
+      "elfSha256": "60dd56487400adc891c4f1383e4bab6b8ac837c6fd3370a3fa23563d1b7abc7a",
+      "terminalStorePc": "0x752a",
+      "maskedCalleeUpperCycles": {
+        "Printer::revokeHeaterOutputsLocked()": 765,
+        "Printer::stopTerminalMotionLocked()": 110,
+        "Printer::discardTerminalMotionLocked()": 71
+      },
+      "conditionalTerminalStoreToReturnUpperCycles": {
+        "Printer::revokeHeaterOutputsLocked()": 772,
+        "Printer::stopTerminalMotionLocked()": 887,
+        "Printer::discardTerminalMotionLocked()": 963
+      },
+      "at16MHzUpperUs": {
+        "Printer::revokeHeaterOutputsLocked()": 48.25,
+        "Printer::stopTerminalMotionLocked()": 55.4375,
+        "Printer::discardTerminalMotionLocked()": 60.1875
+      },
+      "releaseProof": false
+    },
+    "RF2000-X44": {
+      "elfSha256": "81a4d206b51d7379da8bfa5544946b41458f9ec25c9591a33de9fcdc4abffc5b",
+      "terminalStorePc": "0x72d0",
+      "maskedCalleeUpperCycles": {
+        "Printer::revokeHeaterOutputsLocked()": 480,
+        "Printer::stopTerminalMotionLocked()": 110,
+        "Printer::discardTerminalMotionLocked()": 71
+      },
+      "conditionalTerminalStoreToReturnUpperCycles": {
+        "Printer::revokeHeaterOutputsLocked()": 487,
+        "Printer::stopTerminalMotionLocked()": 602,
+        "Printer::discardTerminalMotionLocked()": 678
+      },
+      "at16MHzUpperUs": {
+        "Printer::revokeHeaterOutputsLocked()": 30.4375,
+        "Printer::stopTerminalMotionLocked()": 37.625,
+        "Printer::discardTerminalMotionLocked()": 42.375
+      },
+      "releaseProof": false
+    }
+  },
+  "scope": "Compose the exact #2561 sticky terminal suffix from existing A73 bounds.\n\nThis is not a new global timing proof or a live loss-to-admission replay.\nPin ELF/disassembly identity and verify straight-line masked continuation.\nThe bound is to callee return, not an electrical cutoff measurement.\n",
+  "limitations": [
+    "conditional on actual admitted sticky terminal store with interrupts masked",
+    "A73 callee upper bounds reused; no independent recomputation of the full callee CFG",
+    "loss-to-terminal admission, powered lease service, physical hardware and arbitrary-arrival timing remain open"
+  ],
+  "releaseProof": false
+}

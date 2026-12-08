@@ -63,10 +63,8 @@ public:
     // Caller drains AllOutputs and excludes reentrant panel actions.
     // Validate and commit the complete stored block before field-only live publication.
     static bool storeToolMotion(uint8_t tool,ToolMotionSetting setting,float value);
-    static bool storeManualZOffset();
-    static bool clearManualZOffset();
     static void meshTransferFault();
-    static void serviceMeshIO();
+    static bool serviceMeshIO();
     static void storeSenseOffsetSettings(int16_t digits, int16_t micrometers, bool saveDigits, bool saveMaximum);
     static void storeMicrostepConfiguration(uint8_t changedMask);
     static void storePreheatProfiles();

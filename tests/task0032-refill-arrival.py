@@ -109,9 +109,18 @@ UNIT = 1 << 23
 # queued publication, nominal E stores or arrival envelope change.
 # Retiring the display-only mode removes one static byte definition in Printer.cpp;
 # no queued geometry, publication, period or stop behavior changes in this delta.
+# Format-10 admission adds a rejection before prepareQueueMove and a profile
+# gate at CMP enable. Accepted queue manifests, vMax, Bresenham, E publication
+# and executor periods are unchanged. Recheck linked costs.
+# Full Printer.cpp source delta reviewed against 189523e1, fb1a911a and
+# 1e5faddf: exact independent stop/boot and format-10 admission hunks retained.
+# Original candidate source-pin evidence: #2197 artifact 16023838185;
+# reconstruct Git source by stripping Arduino's first #line. No predicate relaxed.
+# FastIO setup hunks and format-10 admission hunks combined exactly; fresh linked costs required.
+# Combined exact source pin: preserve both reviewed deltas; rerun linked costs.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '2cae62ed505f8019f7142ac841372b762d94ec6f13081ca9be685a794f502969',
+    'Repetier/Printer.cpp': '2072399b2154656f886c09f344546e3f9122698c66f5267478a1a47797abeebe',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': 'fff508e667ef23a69ee94745258d36b865b893e4a4c0d4779eb0b30f079a0627',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',

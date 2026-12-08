@@ -1,0 +1,361 @@
+{
+  "scope": "Actual local linked active CMP, header-changing DOWN and partial SenseOffset UP with constant clamped measured shape, declared warm already settled target and retained SenseOffset, near-bed first layer. Digit-Z disabled explicitly, no ECMP, zero heater demand. Not a boot/learning or physical mechanical proof or arbitrary-arrival WCET.",
+  "testedMerge": "8bf788b7ceb66ad0f376aef7c84398a11bc2a6ad",
+  "artifact": {
+    "id": 16105632537,
+    "sha256": "84b69446d7dd7b333f27285f4f298b13e82ce9e176975bce9bb2f001a584c9be"
+  },
+  "sourceBlobs": {
+    "tools/task0032/mesh_active_cmp.py": "54f26459d811acc538237ade502219178168f66c",
+    "tools/task0032/nested_e_linked.py": "0f1fedb29c84c30650cc05acba194b427fafe105",
+    "tools/task0032/dms_foreground.py": "d8c6e8bc3430508ab5ecbcac790f20df6a8db4f6",
+    "tools/task0032/foreground_fixture.py": "35d930f5c1b2d0f247ad042aeebd6367445bcf87",
+    "tools/task0032/advance-debt-linked.py": "8fd92078890f9486479d168d92a427d6b7941781",
+    "tools/task0032/mesh_live_diagnostic.py": "25889d37ccbce7b4600386f1b90f6a04fc093dbb"
+  },
+  "input": {
+    "slot": 2,
+    "x": [
+      40,
+      57,
+      73
+    ],
+    "y": [
+      30,
+      51
+    ],
+    "depths": [
+      19,
+      0,
+      37,
+      5,
+      21,
+      33
+    ],
+    "referenceFine": 16000,
+    "nominalZ": 1000,
+    "constantShapeSteps": -19,
+    "digitZEnabled": false,
+    "credit": 127,
+    "segments": 3,
+    "slotsPerSegment": 240,
+    "hostStartMs": 85,
+    "framePeriodCycles": 16000,
+    "scopeMs": 250
+  },
+  "cases": [
+    {
+      "board": "RF1000",
+      "direction": "down",
+      "controlReadOrder": "early",
+      "txOrders": [
+        "strict"
+      ],
+      "observedServiceCycles": 233366,
+      "lastPublicationCycle": 1829249,
+      "observedPublishToTargetCycles": 4767,
+      "observedPublishToSettledCycles": 247316,
+      "remainingReserveLowerAfterObservedService": 1120234,
+      "ringPeak": 100,
+      "peakStackBytes": 722,
+      "minimumZRiseGap": 45563,
+      "physicalZRises": [
+        1836582,
+        1885145,
+        1930708,
+        1976410,
+        2025037,
+        2076565
+      ],
+      "initialTarget": 173,
+      "finalTarget": 179,
+      "manualBefore": 10,
+      "manualAfter": 15,
+      "senseBefore": 15,
+      "senseAfter": 15,
+      "reportSha256": "78fec770f05b7577551a792876da49eeda3d0d1bbe39edc6a32751f4c8fb0e9d",
+      "dor": 0,
+      "loss": 0,
+      "readbackBeforeOffsetBeforeTargetBeforePulse": true
+    },
+    {
+      "board": "RF1000",
+      "direction": "partial-up",
+      "controlReadOrder": "early",
+      "txOrders": [
+        "strict"
+      ],
+      "observedServiceCycles": 234750,
+      "lastPublicationCycle": 1830691,
+      "observedPublishToTargetCycles": 7242,
+      "observedPublishToSettledCycles": 292616,
+      "remainingReserveLowerAfterObservedService": 1118850,
+      "ringPeak": 100,
+      "peakStackBytes": 719,
+      "minimumZRiseGap": 42668,
+      "physicalZRises": [
+        1840508,
+        1889190,
+        1934907,
+        1977575,
+        2023080,
+        2071649,
+        2123307
+      ],
+      "initialTarget": 163,
+      "finalTarget": 156,
+      "manualBefore": 15,
+      "manualAfter": 12,
+      "senseBefore": 2,
+      "senseAfter": 0,
+      "reportSha256": "c9b0c1512c5600dc389988bed1f063d1f7a185ee17adb4be64e068e5ace2b506",
+      "dor": 0,
+      "loss": 0,
+      "readbackBeforeOffsetBeforeTargetBeforePulse": true
+    },
+    {
+      "board": "RF2000",
+      "direction": "down",
+      "controlReadOrder": "early",
+      "txOrders": [
+        "strict"
+      ],
+      "observedServiceCycles": 255705,
+      "lastPublicationCycle": 1841769,
+      "observedPublishToTargetCycles": 4819,
+      "observedPublishToSettledCycles": 248777,
+      "remainingReserveLowerAfterObservedService": 1101095,
+      "ringPeak": 110,
+      "peakStackBytes": 714,
+      "minimumZRiseGap": 45533,
+      "physicalZRises": [
+        1848956,
+        1898033,
+        1943566,
+        1989803,
+        2039065,
+        2090546
+      ],
+      "initialTarget": 173,
+      "finalTarget": 179,
+      "manualBefore": 10,
+      "manualAfter": 15,
+      "senseBefore": 15,
+      "senseAfter": 15,
+      "reportSha256": "b40a5f3bd0be230057fdd984f103c280d205315c9cf5dd8075f7e24fa68e7f42",
+      "dor": 0,
+      "loss": 0,
+      "readbackBeforeOffsetBeforeTargetBeforePulse": true
+    },
+    {
+      "board": "RF2000",
+      "direction": "partial-up",
+      "controlReadOrder": "early",
+      "txOrders": [
+        "strict"
+      ],
+      "observedServiceCycles": 263493,
+      "lastPublicationCycle": 1849615,
+      "observedPublishToTargetCycles": 4791,
+      "observedPublishToSettledCycles": 293923,
+      "remainingReserveLowerAfterObservedService": 1093307,
+      "ringPeak": 110,
+      "peakStackBytes": 714,
+      "minimumZRiseGap": 42626,
+      "physicalZRises": [
+        1857264,
+        1906491,
+        1953198,
+        1995824,
+        2041534,
+        2090100,
+        2143538
+      ],
+      "initialTarget": 163,
+      "finalTarget": 156,
+      "manualBefore": 15,
+      "manualAfter": 12,
+      "senseBefore": 2,
+      "senseAfter": 0,
+      "reportSha256": "7e067e1ec97e4d0b5e9cfb73776d423af91c0bd435f7440df6f5391582a34ba4",
+      "dor": 0,
+      "loss": 0,
+      "readbackBeforeOffsetBeforeTargetBeforePulse": true
+    },
+    {
+      "board": "RF2000v2",
+      "direction": "down",
+      "controlReadOrder": "early",
+      "txOrders": [
+        "strict"
+      ],
+      "observedServiceCycles": 246043,
+      "lastPublicationCycle": 1830395,
+      "observedPublishToTargetCycles": 4563,
+      "observedPublishToSettledCycles": 246583,
+      "remainingReserveLowerAfterObservedService": 1113957,
+      "ringPeak": 100,
+      "peakStackBytes": 724,
+      "minimumZRiseGap": 45564,
+      "physicalZRises": [
+        1836768,
+        1885331,
+        1931140,
+        1976704,
+        2025269,
+        2076978
+      ],
+      "initialTarget": 173,
+      "finalTarget": 179,
+      "manualBefore": 10,
+      "manualAfter": 15,
+      "senseBefore": 15,
+      "senseAfter": 15,
+      "reportSha256": "e7ecac15c9943e0a37cdddd084e9a00b6c99758023184bd88724339c327698f5",
+      "dor": 0,
+      "loss": 0,
+      "readbackBeforeOffsetBeforeTargetBeforePulse": true
+    },
+    {
+      "board": "RF2000v2",
+      "direction": "partial-up",
+      "controlReadOrder": "early",
+      "txOrders": [
+        "strict"
+      ],
+      "observedServiceCycles": 245971,
+      "lastPublicationCycle": 1830381,
+      "observedPublishToTargetCycles": 4563,
+      "observedPublishToSettledCycles": 289005,
+      "remainingReserveLowerAfterObservedService": 1114029,
+      "ringPeak": 100,
+      "peakStackBytes": 724,
+      "minimumZRiseGap": 42564,
+      "physicalZRises": [
+        1836775,
+        1885933,
+        1931190,
+        1973754,
+        2019319,
+        2067885,
+        2119386
+      ],
+      "initialTarget": 163,
+      "finalTarget": 156,
+      "manualBefore": 15,
+      "manualAfter": 12,
+      "senseBefore": 2,
+      "senseAfter": 0,
+      "reportSha256": "eeb301b68a82258d78f6fc2cef854dfea0ef72044eff25add2bc4bb8eb9fe052",
+      "dor": 0,
+      "loss": 0,
+      "readbackBeforeOffsetBeforeTargetBeforePulse": true
+    },
+    {
+      "board": "RF2000-X44",
+      "direction": "down",
+      "controlReadOrder": "early",
+      "txOrders": [
+        "complete-before-store",
+        "store-before-complete"
+      ],
+      "observedServiceCycles": 240939,
+      "lastPublicationCycle": 1817136,
+      "observedPublishToTargetCycles": 4789,
+      "observedPublishToSettledCycles": 247404,
+      "remainingReserveLowerAfterObservedService": 1128661,
+      "ringPeak": 110,
+      "peakStackBytes": 723,
+      "minimumZRiseGap": 45562,
+      "physicalZRises": [
+        1824309,
+        1872881,
+        1918593,
+        1964155,
+        2013271,
+        2064540
+      ],
+      "initialTarget": 173,
+      "finalTarget": 179,
+      "manualBefore": 10,
+      "manualAfter": 15,
+      "senseBefore": 15,
+      "senseAfter": 15,
+      "reportSha256": "e35aa0e485107729a711bfd8e9913cc7779213163391ac2001967dca0205f746",
+      "dor": 0,
+      "loss": 0,
+      "readbackBeforeOffsetBeforeTargetBeforePulse": true
+    },
+    {
+      "board": "RF2000-X44",
+      "direction": "partial-up",
+      "controlReadOrder": "early",
+      "txOrders": [
+        "complete-before-store",
+        "store-before-complete"
+      ],
+      "observedServiceCycles": 236782,
+      "lastPublicationCycle": 1813037,
+      "observedPublishToTargetCycles": 4780,
+      "observedPublishToSettledCycles": 290307,
+      "remainingReserveLowerAfterObservedService": 1132818,
+      "ringPeak": 110,
+      "peakStackBytes": 730,
+      "minimumZRiseGap": 42561,
+      "physicalZRises": [
+        1820149,
+        1868714,
+        1914362,
+        1956923,
+        2002548,
+        2051397,
+        2103344
+      ],
+      "initialTarget": 163,
+      "finalTarget": 156,
+      "manualBefore": 15,
+      "manualAfter": 12,
+      "senseBefore": 2,
+      "senseAfter": 0,
+      "reportSha256": "9db9e501abb97e3c777fa5aa91e5c2a8d692d4f06a55c16d2ee3853363d04c18",
+      "dor": 0,
+      "loss": 0,
+      "readbackBeforeOffsetBeforeTargetBeforePulse": true
+    }
+  ],
+  "dms": {
+    "forceSum": -1234,
+    "filteredDigits": -1234,
+    "count": 1,
+    "extrusionFactor": 1,
+    "feedrateFactor": 1,
+    "intervalScale": 0
+  },
+  "txTie": {
+    "board": "RF2000-X44",
+    "cycle": 1430656,
+    "value": 13,
+    "completedFrameId": 21,
+    "priorTxc": true,
+    "scope": "Both explicit store orders complete on each direction; identical measured Z/EEPROM timing in these two finite traces."
+  },
+  "rejectedInitialOracle": {
+    "board": "RF1000",
+    "cycle": 3338132,
+    "observedTarget": 191,
+    "expectedWithoutDigitZ": 179,
+    "explanation": "Default enabled Digit-Z adds 12 steps after actual -1234-digit sample at 1280 steps/mm. Prior assumption of zero Digit-Z contribution was false. Accepted targeted cases explicitly declare Digit-Z off; real active DMS filter still independently checked. No production modification."
+  },
+  "rechecks": {
+    "RF1000Off63": "c6bbaa746b83c664704516b9bdaafe7cbed4394f6432e2fa43d3e3faf5831e7a",
+    "RF1000M112": "4605fcdf9e788865d94d84adaef23d9ca394ece31cd229a20550354d05128c3b",
+    "RF1000ActiveDown": "78fec770f05b7577551a792876da49eeda3d0d1bbe39edc6a32751f4c8fb0e9d",
+    "scope": "Actual repeated raw result JSON through final diagnostic entry, hash identical."
+  },
+  "reproduction": {
+    "driver": "tools/task0032/mesh_live_diagnostic.py",
+    "arguments": "--evidence <extracted #2567 archive> --board <board> --active-cmp <down|partial-up> --control-order early --out <result.json>",
+    "serialization": "json.dumps(rows); Python 3.13.5"
+  },
+  "releaseProof": false
+}
