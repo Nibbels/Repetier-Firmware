@@ -42,7 +42,7 @@ const SenseOffsetResearch::RateBand band{900,1100,400.0f};
 Fence handoff;
 enum class Disposition { Commit, Discard, WaitFault, NoDecision };
 unsigned handoffOpened=0,handoffPrepared=0,handoffBusyStarts=0;
-unsigned handoffCommitted=0,handoffDiscarded=0,handoffFaultRejected=0,handoffInvalid=0;
+unsigned handoffCommitted=0,handoffDiscarded=0,handoffFaultRejected=0,handoffInvalid=0,handoffUntracked=0;
 
 void observeHandoff(uint8_t event,Result result) {
     InterruptProtectedBlock lock;
@@ -50,8 +50,12 @@ void observeHandoff(uint8_t event,Result result) {
     if(event&Event::Failed)return;
     if(event&Event::Published) {
         if(result==Result::Qualified) {
-            assert(handoff.prepareLocked());
-            ++handoffPrepared;
+            if(handoff.prepareLocked())++handoffPrepared;
+            else {
+                // No armed block owns this publication. Retire rather
+                // than resurrect an overlapping, skipped conversion.
+                handoff.discardLocked();++handoffUntracked;
+            }
         } else {
             assert(result==Result::Unqualified);
             handoff.discardLocked();
@@ -335,7 +339,7 @@ uint8_t readFrame(StrainGauge& gauge,uint8_t high,uint8_t low,uint8_t cfg,bool e
 }
 
 void scenario(Disposition disposition,bool finishTrigger,bool finishRead,unsigned delayedMs,bool transientContext=false,
-              bool borrowedAtResult=false) {
+              bool borrowedAtResult=false,bool successAfterBusy=false) {
     {InterruptProtectedBlock lock;handoff.discardLocked();}
     const auto start0=starts,pub0=published,fail0=failed,phys0=physicalTriggers,late0=late;
     now=UINT32_MAX-100;origin=now;tracking=false;triggerAccepted=false;
@@ -385,6 +389,21 @@ void scenario(Disposition disposition,bool finishTrigger,bool finishRead,unsigne
             assert(!handoff.beginLocked()); // old prepared block remains
         }
     }
+    if(successAfterBusy) {
+        assert(disposition==Disposition::Commit&&!borrowedAtResult);
+        const auto opened0=handoffOpened,prepared0=handoffPrepared,busy0=handoffBusyStarts,untracked0=handoffUntracked;
+        for(unsigned i=0;i<2;++i) {
+            assert(!writeFrame(gauge,0x9c));
+            now+=119;assert(!visit(gauge)&&!(TWCR&_BV(TWSTA)));
+            ++now;assert(!visit(gauge)&&(TWCR&_BV(TWSTA)));
+            assert(!readFrame(gauge,0x7f,0xff,0x1c));
+            assert(readFrame(gauge,0xfb,0x2e,0x1c)==(Event::Published|Event::Started));
+            assert(handoffUntracked==untracked0+1&&handoffOpened==opened0+1);
+            assert(handoffPrepared==prepared0+i&&handoffBusyStarts==busy0+i);
+        }
+        InterruptProtectedBlock lock;
+        assert(handoff.takeLocked());++handoffCommitted;
+    }
     // The following trigger is submitted but stuck before START completes.
     // Existing TWI timeout and gauge retry must invalidate its observation.
     now+=3;assert(visit(gauge)==Event::Failed&&!tracking&&!triggerAccepted&&failed==fail0+1);
@@ -431,4 +450,11 @@ int main() {
     assert(handoffCommitted==1&&handoffDiscarded==1&&handoffFaultRejected==2&&handoffInvalid==2);
     std::printf("Task0043 actual TWI handoff: opened=%u prepared=%u busyStarts=%u committed=%u discarded=%u faultRejected=%u invalid=%u PASS\n",
         handoffOpened,handoffPrepared,handoffBusyStarts,handoffCommitted,handoffDiscarded,handoffFaultRejected,handoffInvalid);
+    scenario(Disposition::Commit,false,false,0,false,false,true);
+    assert(starts==16&&published==9&&failed==7&&combined==8&&physicalTriggers==9);
+    assert(normal==8&&late==1&&qualified==7&&unqualified==2&&apertureFaults==7);
+    assert(demand.both==7&&demand.rejected==2&&demand.faults==7&&demand.reverseWindows==7);
+    assert(handoffOpened==10&&handoffPrepared==6&&handoffBusyStarts==6);
+    assert(handoffCommitted==3&&handoffDiscarded==1&&handoffFaultRejected==2&&handoffInvalid==2&&handoffUntracked==1);
+    std::puts("Task0043 actual TWI handoff: skipped successful conversion, next fresh admission and single-use commit PASS");
 }
