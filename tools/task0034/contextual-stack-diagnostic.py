@@ -312,12 +312,19 @@ def homing_admission_guards(z, sketch, motion, board):
         # to Settings-first denial, scan denial or either diagnostic path.
         definition = re.search(r"^bool isHomingAllowed\(bool outputLog\)\s*\{.*?^}", rf, re.M | re.S)
         assert definition, (board, "homing admission definition")
-        normalized = re.sub(r"\s+", "", re.sub(r"//[^\n]*", "", definition.group()))
-        expected = ('boolisHomingAllowed(booloutputLog){'
-                    'if(!EEPROM::settingsReady())returnfalse;'
-                    'if(isAnyScanRunning()){if(outputLog){'
-                    'Com::printFLN(PSTR("G28:homingblockedduringbedscan"));}'
-                    'showError(ui_text_home,ui_text_operation_denied);returnfalse;}returntrue;}')
+        normalized = "\n".join(line.strip() for line in definition.group().splitlines()
+                               if line.strip() and not line.lstrip().startswith("//"))
+        expected = """bool isHomingAllowed(bool outputLog) {
+if (!EEPROM::settingsReady()) return false;
+if (isAnyScanRunning()) {
+if (outputLog) {
+Com::printFLN(PSTR("G28: homing blocked during bed scan"));
+}
+showError(ui_text_home, ui_text_operation_denied);
+return false;
+}
+return true;
+}"""
         assert normalized == expected, (board, "homing admission semantics")
         guards = ("if (!isHomingAllowed())",) * 3
     g28 = motion.split("void homeAxes(GCode* com)", 1)[1].split("void selectAbsolutePositioningWithSource(", 1)[0]
