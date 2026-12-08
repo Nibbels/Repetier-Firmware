@@ -2,13 +2,23 @@
 #include <cstdint>
 #include <cstdio>
 #include <vector>
+#include <algorithm>
+#include <cstdlib>
 
 // The driver extraction increments these only at real trigger submission,
 // publication and retry. They are never used by the event implementation.
 static unsigned oracleStarts = 0, oraclePublications = 0, oracleRetries = 0;
 #include "strain-gauge-device.h"
 
-int main() {
+#ifdef EVENT_CANDIDATE
+#include "task0043-multisample.inc"
+#endif
+
+int main(int argc,char** argv) {
+#ifdef EVENT_CANDIDATE
+    if(argc==2)return multisample::run(unsigned(std::atoi(argv[1])));
+#endif
+    (void)argv;assert(argc==1);
     using Mode = StrainGauge::TriggerMode;
     using Availability = StrainGauge::Availability;
     StrainGauge gauge;

@@ -98,12 +98,18 @@ def main():
     variants += [(replace_once(h, "    uint16_t sequence_ = 0;",
         "    uint16_t sequence_ = UINT16_MAX - 1;"), s) for h, s in variants[1:]]
     traces = []
+    multi = []
+    fresh = (tests / "task0043-fresh-window.cpp").read_text(encoding="utf-8")
+    first = fresh.index("constexpr int cap=30, P=1500, allowance=500;")
+    last = fresh.index("void controls() {", first)
+    fresh = fresh[first:last].rstrip() + "\n"
     with TemporaryDirectory(prefix="rfx-task0043-events-") as directory:
         for index, (h, s) in enumerate(variants):
             build = Path(directory) / str(index)
             build.mkdir()
             (build / "StrainGauge.h").write_text(h, encoding="utf-8")
             (build / "strain-gauge-firmware.inc").write_text(instrument(s), encoding="utf-8")
+            (build / "fresh-block.inc").write_text(fresh, encoding="utf-8")
             executable = build / "event-replay"
             subprocess.run([
                 os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
@@ -115,6 +121,9 @@ def main():
             traces.append(subprocess.run(
                 [str(executable)], check=True, stdout=subprocess.PIPE, timeout=30
             ).stdout)
+            if index:
+                multi.append(b"".join(subprocess.check_output([str(executable), str(case)], timeout=10)
+                                      for case in range(10)))
     assert traces[0] == traces[1], "ADC candidate changed actual service trace"
     print(f"Task0043 ADC event oracle: {len(traces[0].splitlines()) - 1} identical service visits; "
           f"trace sha256={hashlib.sha256(traces[0]).hexdigest()}")
@@ -141,6 +150,9 @@ def main():
     assert reports[0] == reports[1], "block yield changed at sequence wrap"
     print(reports[0], end="")
     print("Task0043 block yield: initial sequence and forced wrap identical PASS")
+    assert len(multi)==6 and all(m==multi[0] for m in multi), "multisample changed with storage or sequence wrap"
+    print(multi[0].decode("ascii"), end="")
+    print("Task0043 multisample: 60 directed executions, 8/2/1 retained plus spare and wrap identical PASS")
 
 
 if __name__ == "__main__":
