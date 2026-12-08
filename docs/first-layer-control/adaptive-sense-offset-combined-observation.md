@@ -453,3 +453,65 @@ Near-threshold and true-extra cases with majority gate (additional-only requests
 | downThenExcess | 3200 | matchedOracle | 0/500 | 500/500 | 833 |
 
 Longer decay suppresses falling-rate false requests under its modeled premises but can conceal genuine extra load for longer. Even ideal arithmetic cannot make a wrong reference correct: independent -50-digit reference bias control gives 2 false-request blocks with fall2000 and majority; an unobserved high initial state after reset gives 2 false blocks when initialized to low rate versus 0 when initialized to a proven upper state. Actual initial state may not be bounded by a learned knot; do not silently seed a low value or claim universal material lag. This motivates a simpler alternative if credible max/initial/lag evidence is unavailable: suspend adaptive requests after a material rate/context transition and retain absolute-only behavior, then compare coverage on actual mixed model-deposition traces. Do not select or ship the filter now, and do not spend interrupt work on its behalf. Physical conditioning, terminal/context and actual E-rate/ECMP remain open; no new limits or DMS history change.
+
+
+## Adaptive-only transition hold versus slow reference
+
+Question: can an adaptive-only refractory period replace the conservative decay while retaining sufficient eligible blocks? Reuse exact [analytic first-order plant](research/falling-reference-envelope.mjs) and pinned [previous result](research/falling-reference-envelope.json) blob 3db0e343b7b225ca142d1ce509595b6778e88df6. Optional argument original result JSON enables the new study; original no-argument model/output contract retained. [Full new results](research/transition-hold-comparison.json). 16000 exogenous cases, 128000 policy evaluations; pure JS study executed twice identically, 112 aggregate rows of the four existing comparators independently matched pinned old result (absolute blocks, additional/false phases, post-onset hit counts and delays). New alternatingExcess control alternates the same 375ms command plateaus while adding real synthetic excess at 1500+phase. This is **ideal exact commanded transition chronology**, not actual print motion, rate estimate or physical material. No new runtime or protection code.
+
+Compare raw and fall1000/2000/4000 with hold500/1000/2000/4000ms. All use the previous 500ms closed-block mean plus majority gate for adaptive-only requests. The hold admits adaptive correction only if every contributing 125ms aperture begins after the most recent commanded reference transition plus the hold; transition at publication revokes that block too. Reset only adaptive eligibility, not the independent fresh absolute-mean calculation. Independent sum oracle checks identical absolute requests in all modes. Hold uses exact transitions in this model; real snapshots may miss them, and unsupported or invalid reference still requires fallback. Hand control for boundary transition, full hold, first admissible later block passed. No claimed safety response from these synthetic force sums.
+
+Selected cases (additional-only false before extra-load onset, post-onset hit phases, max delay among hits; eligible fraction counts all 12 blocks per trace, not just the pre-onset interval):
+
+| Scenario | Plant tau ms | Policy | False phases | Post-onset hit phases | Max delay ms | Eligible blocks |
+|---|---:|---|---:|---:|---:|---:|
+| downNear | 800 | raw | 500/500 | 0/500 | — | 100.0% |
+| downNear | 800 | fall1000 | 0/500 | 0/500 | — | 100.0% |
+| downNear | 800 | fall2000 | 0/500 | 0/500 | — | 100.0% |
+| downNear | 800 | fall4000 | 0/500 | 0/500 | — | 100.0% |
+| downNear | 800 | hold500 | 500/500 | 0/500 | — | 83.3% |
+| downNear | 800 | hold1000 | 500/500 | 0/500 | — | 75.0% |
+| downNear | 800 | hold2000 | 500/500 | 0/500 | — | 58.3% |
+| downNear | 800 | hold4000 | 0/500 | 0/500 | — | 25.0% |
+| downNear | 3200 | raw | 500/500 | 0/500 | — | 100.0% |
+| downNear | 3200 | fall1000 | 500/500 | 0/500 | — | 100.0% |
+| downNear | 3200 | fall2000 | 500/500 | 0/500 | — | 100.0% |
+| downNear | 3200 | fall4000 | 0/500 | 0/500 | — | 100.0% |
+| downNear | 3200 | hold500 | 500/500 | 0/500 | — | 83.3% |
+| downNear | 3200 | hold1000 | 500/500 | 0/500 | — | 75.0% |
+| downNear | 3200 | hold2000 | 500/500 | 0/500 | — | 58.3% |
+| downNear | 3200 | hold4000 | 500/500 | 0/500 | — | 25.0% |
+| downThenExcess | 800 | raw | 425/500 | 500/500 | 797 | 100.0% |
+| downThenExcess | 800 | fall1000 | 0/500 | 500/500 | 912 | 100.0% |
+| downThenExcess | 800 | fall2000 | 0/500 | 500/500 | 2374 | 100.0% |
+| downThenExcess | 800 | fall4000 | 0/500 | 0/500 | — | 100.0% |
+| downThenExcess | 800 | hold500 | 0/500 | 500/500 | 797 | 83.3% |
+| downThenExcess | 800 | hold1000 | 0/500 | 500/500 | 797 | 75.0% |
+| downThenExcess | 800 | hold2000 | 0/500 | 500/500 | 1749 | 58.3% |
+| downThenExcess | 800 | hold4000 | 0/500 | 500/500 | 3749 | 25.0% |
+| downThenExcess | 3200 | raw | 500/500 | 500/500 | 500 | 100.0% |
+| downThenExcess | 3200 | fall1000 | 0/500 | 500/500 | 777 | 100.0% |
+| downThenExcess | 3200 | fall2000 | 0/500 | 500/500 | 817 | 100.0% |
+| downThenExcess | 3200 | fall4000 | 0/500 | 500/500 | 882 | 100.0% |
+| downThenExcess | 3200 | hold500 | 251/500 | 500/500 | 500 | 83.3% |
+| downThenExcess | 3200 | hold1000 | 0/500 | 500/500 | 749 | 75.0% |
+| downThenExcess | 3200 | hold2000 | 0/500 | 500/500 | 1749 | 58.3% |
+| downThenExcess | 3200 | hold4000 | 0/500 | 500/500 | 3749 | 25.0% |
+| alternatingExcess | 800 | raw | 0/500 | 500/500 | 1406 | 100.0% |
+| alternatingExcess | 800 | fall1000 | 0/500 | 500/500 | 3624 | 100.0% |
+| alternatingExcess | 800 | fall2000 | 0/500 | 0/500 | — | 100.0% |
+| alternatingExcess | 800 | fall4000 | 0/500 | 0/500 | — | 100.0% |
+| alternatingExcess | 800 | hold500 | 0/500 | 500/500 | 3124 | 39.6% |
+| alternatingExcess | 800 | hold1000 | 0/500 | 500/500 | 3624 | 31.3% |
+| alternatingExcess | 800 | hold2000 | 0/500 | 376/500 | 4500 | 14.6% |
+| alternatingExcess | 800 | hold4000 | 0/500 | 0/500 | — | 8.3% |
+| alternatingExcess | 3200 | raw | 0/500 | 500/500 | 2185 | 100.0% |
+| alternatingExcess | 3200 | fall1000 | 0/500 | 500/500 | 3374 | 100.0% |
+| alternatingExcess | 3200 | fall2000 | 0/500 | 500/500 | 4374 | 100.0% |
+| alternatingExcess | 3200 | fall4000 | 0/500 | 0/500 | — | 100.0% |
+| alternatingExcess | 3200 | hold500 | 0/500 | 500/500 | 3124 | 39.6% |
+| alternatingExcess | 3200 | hold1000 | 0/500 | 500/500 | 3624 | 31.3% |
+| alternatingExcess | 3200 | hold2000 | 0/500 | 376/500 | 4500 | 14.6% |
+| alternatingExcess | 3200 | hold4000 | 0/500 | 0/500 | — | 8.3% |
+
+A short hold is not a robust substitute for knowing pressure lag. In the exact plant near-threshold counterexample (400-digit drop, extra490, allowance500, tau3200ms), even the ideal residual reaches the 10-digit margin only after 11804.4ms; this is a derived first-order bound for that invented case, not a printer time constant. Repeated 375ms transitions can suppress much of the adaptive window coverage; no threshold is selected from these results. Unknown initial pressure can also cause apparent residual without a new rate transition; initial hold reduces but cannot generally prove a bound. Preserve absolute-only fallback, no approach, no automatic speed/flow or new settings. Stop increasing synthetic policy variants. Next priority is actual variable-rate model-deposition/ECMP replay to establish useful reference coverage and rate estimator limits, plus prime terminal/context ownership. No hardware evidence.
