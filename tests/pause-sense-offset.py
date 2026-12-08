@@ -93,6 +93,7 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         "    move.timeInTicks = limitInterval != requestedInterval || floorHost"
         " ? double(limitInterval)*primarySteps : std::trunc(double(timeForMove));\n" + marker)
     fragments = [root, reference_root,
+        section((firmware / "ZMotion.cpp").read_text(encoding="utf-8"), "void ZMotion::configureTravel(", "\n\nbool ZMotion::correctionLimited("),
         "namespace Printer {\n" + section(printer_header, "static inline void disableCMPnow() {",
             "\n    static void disableCMPnow(bool wait);").replace("static inline", "inline", 1) + "\n}",
         section(ui_header, "constexpr int UI_ACTION_RF_HEAT_BED_UP", "constexpr int UI_ACTION_RF_PAUSE"),
