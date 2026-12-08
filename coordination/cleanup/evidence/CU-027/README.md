@@ -103,3 +103,7 @@ Successful fit only: admitRelease limits release Z to releaseStartZ+2*fastRetrea
 For a uniform thermal interval [d-,d+], measured shape relief D, and uniform additional reserves p,k, the conditional width reduces to min(Rp-p,Rk-k)-D-(d+-d-)-c. Uniform absolute reference error translates endpoints, not width (unless it expands the uncertainty interval). A negative width even with p=k=0 rules out that modeled domain; positive optimistic width is only an unallocated budget, not proof that the missing reserves fit. Report a known model contradiction separately from unavailable evidence. A conditional arithmetic estimate may aid diagnosis, but do not label it a proven safe setting. No new physical assumptions or numbers authorized; preserve current assistant and protections, defer new HBS path.
 
 Coordination: [exact hunk release requested](https://github.com/Nibbels/Repetier-Firmware/pull/176#issuecomment-7513962155), [CU-065 notified](https://github.com/Nibbels/Repetier-Firmware/pull/232#issuecomment-7513963121). Production work only on explicit release; no extra CI for these test-only preparations, no flash. 
+
+## 10. Mechanical commissioning and discrete adjustment evidence
+
+[Manufacturer manuals, historical threshold semantics, lattice oracle and minimal result lifecycle](mechanical-commissioning.md). 58560 lattice cases and 81 conversion cases PASS; original M3 and 0.25 mm half-turn granularity distinguished from actual protection. No firmware change. Source links are contextual evidence, not new limits.
