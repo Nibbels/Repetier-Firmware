@@ -80,8 +80,7 @@ struct LiveSettings{
     uint8_t bedCutoff(){return resetWithAlerts?0:100;}
 };
 struct Session{
-    Result restore(FactoryDefaults&,Inspection& s,bool reset,bool fold){
-        assert(!fold);
+    Result restore(FactoryDefaults&,Inspection& s,bool reset){
         ++restoreCalls;assert(!outputsAdmitted&&!loaded);
         s.alerts=reset&&resetWithAlerts?AllAlerts:0;
         for(unsigned i=0;i<5;++i)faultPoint();
@@ -98,7 +97,6 @@ struct Session{
     }
 };
 Session session(){return {};}
-namespace BedMesh { bool readFoldIntent(bool&){assert(false && "factory reset must skip fold replay");return false;} }
 bool invalidateMeshes(){++meshInvalidations;faultPoint();return true;}
 struct EEPROM{
     static bool settingsReady();static bool recoveryPending();static bool lastOperationSucceeded();
