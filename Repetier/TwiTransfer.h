@@ -33,10 +33,12 @@ public:
     uint8_t byteAt(uint8_t index) const { return bytes_[index]; }
 
 private:
-    // Preserve the existing DMS state ordinals in the linked replay.
+    // Moving phases use the expected normal hardware status. Terminal and
+    // pending STOP values stay below the first START status.
     enum class State : uint8_t {
-        Error, StartPending, Stop, StopAfterError, Done, StopAfterAddressNack, AddressNack,
-        WriteAddress, ReadAddress, Transmit, Receive
+        Error = 0, Stop = 2, StopAfterError, Done, StopAfterAddressNack, AddressNack,
+        StartPending = 0x08, WriteAddress = 0x18, Transmit = 0x28,
+        ReadAddress = 0x40, Receive = 0x50
     };
     static TwiTransfer* active_;
     static uint8_t* activeBuffer_; // one borrowed/owned buffer for the whole bus

@@ -91,69 +91,77 @@ void TwiTransfer::service(uint32_t now) {
         return;
 
     const uint8_t control = TWCR;
-    if (state_ != State::StartPending && state_ < State::WriteAddress) {
+    const State phase = state_;
+    if (phase < State::StartPending) {
         if (!(control & _BV(TWSTO))) {
-            finish(state_ == State::Stop ? State::Done :
-                   state_ == State::StopAfterAddressNack ? State::AddressNack : State::Error);
+            finish(phase == State::Stop ? State::Done :
+                   phase == State::StopAfterAddressNack ? State::AddressNack : State::Error);
             return;
         }
     } else if (control & _BV(TWINT)) {
         lastEventAt_ = now;
-        switch (TW_STATUS) {
-        case TW_START:
-        case TW_REP_START:
-            if (state_ != State::StartPending)
-                break;
-            TWDR = addressByte_;
-            state_ = addressByte_ & 1 ? State::ReadAddress : State::WriteAddress;
-            TWCR = twiProceed;
-            return;
-        case TW_MT_SLA_ACK:
-            if (state_ != State::WriteAddress)
-                break;
-            state_ = State::Transmit;
-            // fall through
-        case TW_MT_DATA_ACK:
-            if (state_ != State::Transmit)
-                break;
-            if (position_ < length_) {
-                TWDR = activeBuffer_[position_++];
+        const uint8_t status = TW_STATUS;
+        switch (phase) {
+        case State::StartPending:
+            if (status == TW_START || status == TW_REP_START) {
+                const uint8_t address = addressByte_;
+                state_ = address & 1 ? State::ReadAddress : State::WriteAddress;
+                TWDR = address;
                 TWCR = twiProceed;
-            } else {
-                stop(State::Stop);
+                return;
             }
-            return;
-        case TW_MT_SLA_NACK:
-            if (state_ != State::WriteAddress)
+            break;
+        case State::WriteAddress:
+        case State::Transmit:
+            if (status == static_cast<uint8_t>(phase)) {
+                if (position_ < length_) {
+                    state_ = State::Transmit;
+                    TWDR = activeBuffer_[position_++];
+                    TWCR = twiProceed;
+                } else {
+                    stop(State::Stop);
+                }
+                return;
+            }
+            if (phase == State::WriteAddress && status == TW_MT_SLA_NACK) {
+                stop(State::StopAfterAddressNack);
+                return;
+            }
+            break;
+        case State::ReadAddress:
+            if (status == TW_MR_SLA_ACK) {
+                state_ = State::Receive;
+                receiveByte();
+                return;
+            }
+            break;
+        case State::Receive: {
+            const uint8_t pos = position_;
+            const uint8_t length = length_;
+            if (pos >= length)
                 break;
-            stop(State::StopAfterAddressNack);
-            return;
-        case TW_MR_SLA_ACK:
-            if (state_ != State::ReadAddress)
+            // pos < length <= 66: the increment is an exact byte-domain value.
+            const uint8_t next = pos + 1;
+            const bool last = next == length;
+            if (status != (last ? TW_MR_DATA_NACK : TW_MR_DATA_ACK))
                 break;
-            state_ = State::Receive;
-            receiveByte();
+            position_ = next;
+            activeBuffer_[pos] = TWDR;
+            if (last)
+                stop(State::Stop);
+            else
+                receiveByte();
             return;
-        case TW_MR_DATA_ACK:
-            if (state_ != State::Receive || position_ + 1 >= length_)
-                break;
-            activeBuffer_[position_++] = TWDR;
-            receiveByte();
-            return;
-        case TW_MR_DATA_NACK:
-            if (state_ != State::Receive || position_ + 1 != length_)
-                break;
-            activeBuffer_[position_++] = TWDR;
-            stop(State::Stop);
-            return;
-        case TW_MT_ARB_LOST:
-            TWCR = twiProceed;
-            finish(State::Error);
-            return;
+        }
         default:
             break;
         }
-        stop(State::StopAfterError);
+        if (status == TW_MT_ARB_LOST) {
+            TWCR = twiProceed;
+            finish(State::Error);
+        } else {
+            stop(State::StopAfterError);
+        }
         return;
     }
 
