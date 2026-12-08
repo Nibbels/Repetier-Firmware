@@ -115,6 +115,16 @@ public:
                 assert(b<=bound&&result.motion.baseSteps==b&&result.motion.signedPulses==int64_t(f)-r);
                 assert(result.motion.maximumQ==high&&result.motion.minimumQ<=low
                     &&low-result.motion.minimumQ<=1);
+                // Independent integer oracle on actual counts and this
+                // fixture's exact time bracket; no candidate RateBand math.
+                const uint64_t lower=(highStage?1350ULL:675ULL)*280;
+                const uint64_t upper=(highStage?1650ULL:825ULL)*280;
+                const auto inBand=[&](uint64_t n) {
+                    const uint64_t scaled=n*1000000000ULL;
+                    return n&&scaled>=lower*(duration+4)&&scaled<=upper*(duration-4);
+                };
+                assert(result.baseInBand==inBand(b));
+                assert(result.signedInBand==(f>r&&inBand(uint64_t(f)-r)));
                 if(result.baseInBand&&result.signedInBand)apertureStage=start.stage;
                 auto& c=counts[start.stage];++c.whole;
                 if(settled) {
