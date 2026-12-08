@@ -111,12 +111,14 @@ struct PrintLine{
 };
 void Commands::checkForPeriodicalActions(int state){
     assert(irq && active && state==Calibrating && exclusions==unsigned(!Printer::printJob.presenting()));++serviceCalls;
+    // One foreground Stop confirmation, not one Stop request per motor.
+    if(outcome==5)assert(!exclusions && Printer::printJob.beginStop());
     for(uint8_t a=0;a<3;++a){
         int32_t d=requested[a];
         if(outcome==1) d/=2; // real target missed at travel limit
         if(outcome==2){d/=2;Printer::printJob.beginThermalEmergency();}
         if(outcome==3){d/=2;homed[a]=false;}
-        if(outcome==5){assert(!exclusions && Printer::printJob.beginStop());d/=2;}
+        if(outcome==5)d/=2;
         motor[a]+=d;
         int32_t origin=positions[a].steps();positions[a].restoreSettled(origin+d);
     }
