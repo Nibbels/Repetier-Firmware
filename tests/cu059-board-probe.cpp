@@ -21,7 +21,7 @@ constexpr int DEVICE_TYPE_RF1000=1,DEVICE_TYPE_RF2000=2,DEVICE_TYPE_RF2000v2=3;
 constexpr uint8_t I2C_ADDRESS_EXTERNAL_EEPROM=0x50,I2C_ADDRESS_TYPE_EEPROM=0x51;
 static unsigned outputInit,alarmLow,serialInit,wrongFirmware,resetPwm,watchdogStop,irqAllow;
 constexpr int THERMAL_ALARM_PIN=7;
-namespace Gpio {template<int> struct Pin{
+namespace Gpio {template<int N> struct Pin{
     static void setInput(){}static void high(){}
     static void low(){assert(N==THERMAL_ALARM_PIN);++alarmLow;}
     static void setOutput(){assert(N==THERMAL_ALARM_PIN&&alarmLow==1);++outputInit;}
