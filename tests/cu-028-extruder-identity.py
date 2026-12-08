@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """CU-028: actual source identities, GPIO routing and E wake admission.
 
-Default is the proposed single-identity contract. --baseline explicitly
-checks the former representation. No candidate-dependent expected results.
+Default is the unchanged baseline contract. --candidate explicitly
+checks the proposed single-identity representation. Switch the canonical
+default only in the approved production commit. No candidate-dependent expected results.
 GPIO/wake stubs observe calls, not physical pulse widths or linked timing;
 those remain the separate canonical four-image gates.
 """
@@ -202,10 +203,11 @@ int main() {
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=ROOT)
-    parser.add_argument("--baseline", action="store_true")
+    parser.add_argument("--candidate", action="store_true")
     args = parser.parse_args()
     fw = args.source.resolve() / "Repetier"
-    body = program(fw, args.baseline)
+    baseline = not args.candidate
+    body = program(fw, baseline)
     variants = [
         ("RF1000", 1, 0, []),
         ("RF1000", 2, 0, ["-DNUM_EXTRUDER=2"]),
@@ -226,7 +228,7 @@ def main():
                      "-DEXPECTED_COUNT=" + str(count), "-DEXPECT_CHAMBER=" + str(chamber),
                      *extra, "-x", "c++", "-", "-o", str(path)]
             subprocess.run(flags, input=body, text=True, check=True)
-            print(board, count, extra, "baseline" if args.baseline else "candidate", flush=True)
+            print(board, count, extra, "baseline" if baseline else "candidate", flush=True)
             subprocess.run([str(path)], check=True)
 
 
