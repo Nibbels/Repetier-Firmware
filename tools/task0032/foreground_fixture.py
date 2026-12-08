@@ -136,7 +136,8 @@ def review_outlined_fifo(img, code, reachable, queue):
     first,second=sites
     ins=code[first+4][:3]
     assert ins[:2]==(2,'movw') and ins[2][1]=='r24'
-    assert int(ins[2][0][1:])%2==0 and 2<=int(ins[2][0][1:])<=28
+    pair=int(ins[2][0][1:])
+    assert pair in (*range(2,18,2),28)
     assert code[first+6][:3]==code[second+4][:3]==(2,'or',('r24','r25'))
     return True
 
@@ -179,18 +180,27 @@ def main_entry(img):
         # AVR-GCC call-saved register even when allocation changes.
         assert 2<=int(reg[1:])<=17,(hex(prelude),reg)
 
+    terminal_boot=[]
     # Only a previous loop iteration may branch past the stride initializer.
     # A boot branch to the MOV would likewise bypass the LDI.
     for pc in set(code)-reachable:
         if pc in range(prelude,head) or code[pc][1] in ('ret','reti','ijmp','eijmp'): continue
         for dest in main_successors(code,pc):
-            if outlined and pc==boot and dest==head: continue
+            if outlined and dest==head:
+                if pc==boot: continue
+                # The terminal boot path skips ordinary setup and joins the
+                # same outer-loop head. It needs no initialized stride.
+                assert code[pc][1]=='rjmp' and code[pc-2][:3]==(2,'cpse',('r24','r1'))
+                n,op,args,_=code[pc-6]
+                assert (n,op,args[0])==(4,'lds','r24') and int(args[1],0)==img.addr('Printer::printJob')+5
+                terminal_boot.append(pc)
+                continue
             assert dest not in reachable and not prelude<dest<head,(hex(pc),hex(dest))
 
+    if outlined: assert len(terminal_boot)==1,terminal_boot
     uses=[]
     if not outlined:
         predecessors={pc:set() for pc in reachable}
-        uses=[]
         for pc in sorted(reachable):
             _,op,args,_=code[pc]
             for dest in main_successors(code,pc):
