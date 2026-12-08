@@ -613,8 +613,11 @@ void UIDisplay::printRowP(uint8_t r, PGM_P txt) {
 
 } // printRowP
 
-const UIMenu* const ui_pages[] PROGMEM = UI_PAGES;
-constexpr uint8_t panelPageCount = sizeof(ui_pages) / sizeof(ui_pages[0]);
+#define UI_INFO_PAGE_POINTER(name, record) &record,
+const UIMenu* const ui_pages[] PROGMEM = { UI_INFO_PAGES(UI_INFO_PAGE_POINTER) };
+#undef UI_INFO_PAGE_POINTER
+constexpr uint8_t panelPageCount = uiMenuEntryCount(ui_pages);
+static_assert(panelPageCount == UiInfoPage::Count, "Status-page binding must match index domain");
 
 
 // A request invalidates all rows. Keep the cycling cursor so repeated
@@ -800,7 +803,7 @@ void UIDisplay::closeMaintenance() {
 
 void UIDisplay::leaveMaintenanceForHost() {
     if (!maintenanceOpen()) return;
-    menuPos[0] = 0;
+    menuPos[0] = UiInfoPage::Main;
     exitmenu();
 }
 
@@ -857,9 +860,9 @@ void UIDisplay::pushMenu(void* men) {
 void UIDisplay::menuEsc() {
     closeMaintenance();
     confirmationRows_ = 0;
-    if (menuLevel == 1 && menuPos[0] == 1) {
-        // Der würde in das modmenü zurückgehen, da sind aber die rechtst links tasten anders belegt, daher nicht da rein! sonst evtl. verstellen von DigitLimit.
-        menuPos[0] = 0;
+    if (menuLevel == 1 && menuPos[0] == UiInfoPage::Adjustment) {
+        // Do not return into the special key mapping and accidentally edit the force limit.
+        menuPos[0] = UiInfoPage::Main;
     }
     if (menuLevel > 0) {
         menuLevel--;
@@ -947,11 +950,11 @@ void UIDisplay::okAction() {
 } // okAction
 
 void UIDisplay::rightAction() {
-    if (menuLevel == 0 && menuPos[0] == 1) senseOffsetUpAction();
+    if (menuLevel == 0 && menuPos[0] == UiInfoPage::Adjustment) senseOffsetUpAction();
 }
 
 void UIDisplay::backAction() {
-    if (menuLevel == 0 && menuPos[0] == 1) {
+    if (menuLevel == 0 && menuPos[0] == UiInfoPage::Adjustment) {
         // Wenn im Mod-Menü für Z-Offset/Mesh Sense-Offset/Limiter, dann anders!
         // We are in the Mod menu
         // Verkleinern des Digit-Limits
@@ -1325,8 +1328,8 @@ void UIDisplay::fastAction() {
 void UIDisplay::exitmenu() {
     closeMaintenance();
     confirmationRows_ = 0;
-    if (menuPos[0] == 1 || menuPos[0] > 3)
-        menuPos[0] = 0;
+    if (!UiInfoPage::keepOnExit(menuPos[0]))
+        menuPos[0] = UiInfoPage::Main;
     else if (!menuLevel)
         return;
     menuLevel = 0;

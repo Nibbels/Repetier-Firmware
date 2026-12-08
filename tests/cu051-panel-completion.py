@@ -35,6 +35,7 @@ fixture=r'''
 #include <cstdio>
 #include <algorithm>
 #include "PrintJob.h"
+#include "UiInfoPages.h"
 using millis_t=uint32_t;
 #define PSTR(x) x
 #define UI_STATUS(x) ((void)0)
