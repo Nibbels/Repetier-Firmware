@@ -122,7 +122,7 @@ Extruder* Extruder::current=&extruder[0];
 bool bedCalibrationReady(){return true;} // calibrated profile for the homing trace
 namespace Printer {
 bool blockAll, movementUnlocked_;
-uint8_t flag3;
+uint8_t xyReferenceFlags;
 void setHomed(int,int,int);
 #include "permissions.inc"
 ExtrusionOutput extrusionOutput;
@@ -285,7 +285,7 @@ void reset(int axis,Fault f) {
     }
     masked=panel=scan=scanAbort=false;drain=zSafe=settings=true;
     Printer::printJob.blocked=Printer::blockAll=false;
-    Printer::flag3=Printer::xHomedMask|Printer::yHomedMask;
+    Printer::xyReferenceFlags=Printer::xHomedMask|Printer::yHomedMask;
     Printer::lockMovement();
     toolDivisor[0]=toolDivisor[1]=1;
 }

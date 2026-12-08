@@ -129,7 +129,7 @@ UNIT = 1 << 23
 # only the arrival lemma on accepted manifests; fresh linked proof mandatory.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '355a5e188f5bb9f88a4b4d0f2e945ff8db93118c7fb3a7fa9ee82fdfe8bde6e0',
+    'Repetier/Printer.cpp': '176933461624a362a880d9f1a72f4b4f25578a4a58380aa6c4043d40621495dc',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': '3e9da0677825b01eef497c6b50a500a59280a6b05bb0513ef350d8dff54b30e5',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
