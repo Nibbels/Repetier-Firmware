@@ -165,6 +165,10 @@ def main():
     constants = '\n'.join(re.findall(r'^FSTRINGVALUE\(Com::t\w+, "(?:[^"\\]|\\.)*"\)', source, re.M))
     harness = r'''
 #include "DecimalDigits.h"
+#include "TemperatureAdcDomain.h"
+#include <type_traits>
+static_assert(std::is_same<decltype(TemperatureAdcDomain::RailMax), const int>::value,
+              "Preserve signed AVR int RAW inversion");
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>

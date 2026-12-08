@@ -18,6 +18,7 @@
 // Foreground command loop, periodic services and waits; GCodeCommands.cpp dispatches command handlers.
 
 #include "Repetier.h"
+#include "TemperatureAdcDomain.h"
 #include "GCodeInput.h"
 #include "DiagnosticHistory.h"
 #include "ScanProbe.h"
@@ -273,7 +274,7 @@ void Commands::printTemperatures(bool showRaw) {
             Com::printF(Com::tSpaceSlash, heatedBedController.targetTemperatureC, 0);
             if (showRaw) {
                 Com::printF(Com::tSpaceRaw, (int)NUM_EXTRUDER);
-                Com::printF(Com::tColon, 4092 - heatedBedController.currentTemperature);
+                Com::printF(Com::tColon, TemperatureAdcDomain::RailMax - heatedBedController.currentTemperature);
             }
         }
         Com::printF(Com::tSpaceBAtColon, HAL::outputDuty(heatedBedController.pwmIndex));
@@ -292,7 +293,7 @@ void Commands::printTemperatures(bool showRaw) {
 
             if (showRaw && fresh) {
                 Com::printF(Com::tSpaceRaw, (int)i);
-                Com::printF(Com::tColon, 4092 - tool.currentTemperature);
+                Com::printF(Com::tColon, TemperatureAdcDomain::RailMax - tool.currentTemperature);
             }
         }
 #endif // NUM_EXTRUDER > 1

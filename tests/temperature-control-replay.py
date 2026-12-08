@@ -41,6 +41,7 @@ HARNESS = r'''
 #include <cstring>
 #include <algorithm>
 #include "ThermalEmergency.h"
+#include "TemperatureAdcDomain.h"
 #include "BedTemperatureLimit.h"
 #include "PidPower.h"
 // Test transport for actual report calls; no blocking dependency.

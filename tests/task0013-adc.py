@@ -23,6 +23,7 @@ HARNESS = r'''
 #include <cassert>
 #include <cstdint>
 #include "TemperatureReading.h"
+#include "TemperatureAdcDomain.h"
 #include <cstdio>
 #define PROGMEM
 #define _BV(n) (1U << (n))

@@ -42,6 +42,7 @@ frame=hal[start:hal.index("    if (pwm_count_cooler == 0)",start)]
 prelude=r"""
 #include <cassert>
 #include <cstdint>
+#include "TemperatureAdcDomain.h"
 #include <cstdio>
 #include <initializer_list>
 #define F_CPU 16000000UL
@@ -762,5 +763,5 @@ with tempfile.TemporaryDirectory() as temp:
                    "\nstatic void startFrame(uint8_t pwm_count_heater){InterruptProtectedBlock lock;\n"+frame+"\n}\n"+main.replace("RESET_SOURCE",reset))
     for n in (1,2):
         subprocess.run(["g++","-std=c++11","-Wall","-Wextra","-Werror","-O2",
-                        f"-DNUM_EXTRUDER={n}",str(cpp),"-o",str(exe)],check=True)
+                        f"-DNUM_EXTRUDER={n}","-I",str(root/"Repetier"),str(cpp),"-o",str(exe)],check=True)
         subprocess.run([str(exe)],check=True)

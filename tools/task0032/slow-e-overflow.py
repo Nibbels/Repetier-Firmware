@@ -59,7 +59,10 @@ PINS = {
     # The fresh linked analysis remains mandatory.
     # CU-025 removes only the unused RAM-gap diagnostic and its local weak
     # declarations; no clock, IRQ, timer or service grant changes.
-    "HAL.cpp": "567920473290235fcf4aea2cbc92f12cb91b47a8",
+    # CU-013: identical ADC batch/scale/rails and grant semantics; shared raw.
+    # No clock, IRQ owner or operating-epoch change. Remeasure linked costs.
+    "HAL.cpp": "eeb91bc6832adbbfd78f2cbeb6fc0b106facbdd1",
+    "TemperatureAdcDomain.h": "e6c1498c1249c751817b5c994aba365e408165a1",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
     # Q18 removal changes no queued field semantics or ISR owner.
