@@ -77,7 +77,7 @@ age protections are unchanged.
 
 HBS publishes a raw cell only after successful full clearance and the fitted
 mark; incomplete cells remain missing until a complete revisit succeeds. ZOS
-applies a uniform mesh correction only after the same point completion.
+updates the saved absolute Z reference only after the same point completion, without changing the measured relative mesh shape.
 The previous-point travel reference is an actually observed free position,
 never the fitted mark or the raised endpoint. Final mesh-wide pressure checks
 retain finite retries at the same position; they may not wait away a drift
@@ -86,7 +86,7 @@ error already accumulated in the mesh.
 | Caller | Use of the measured point |
 | --- | --- |
 | HBS, started from the panel | Record each mesh cell under the conditions selected by the operator. |
-| ZOS, M3900 | Shift an existing mesh uniformly relative to the selected, slightly varied XY anchor. |
+| ZOS, M3900 | Measure the absolute Z reference using the selected, slightly varied XY anchor and the saved relative mesh shape. |
 
 Repeatability still depends on nozzle residue, surface compliance, filament,
 cable load, relaxation and temperature. A valid mathematical curve is not
@@ -147,7 +147,7 @@ The Z-min switch establishes physical motor Z zero during homing. Adjust the tri
 
 The screw adjustment minimizes unnecessary approach distance. An early trigger puts the bed farther from the nozzle at home. Extra travel on approaches from that reference costs additional moves, settling delays and DMS reads. Both scans use the same coarse approach and monotone unloading estimator. The scan uses `Z_ENDSTOP_DRIVE_OVER` to derive the mechanical approach limit. The time spent probing depends on the distance and the sampling delays at each increment. [Scan probe and limits](../../Repetier/ScanProbe.cpp)
 
-After ZOS updates the mesh, `ZScrewAdjustment::calculate()` uses its largest signed contact value, `bedMeshHighestZSteps()`, which represents the closest point to the nozzle at Z zero. It estimates further thermal expansion and aims for about 50 µm of clearance there under the projected warm conditions. It converts the suggested shift to screw turns assuming 0.5 mm per turn. Full-bed reach still depends on the most negative contact value and the switch assembly's configured overtravel. Both extrema matter when evaluating the adjustment. [Mesh extrema](../../Repetier/BedMesh.cpp) · [Screw-turn advice](../../Repetier/ZScrewAdjustment.cpp) · [Thermal assumptions](thermal-and-force.md#historical-values-found-in-source-advisory-only)
+After ZOS, `ZScrewAdjustment::calculate()` currently uses the stored signed bed reference, `bedMeshHighestZSteps()`. This reference is not necessarily a fresh physical contact height: partial learning, S0 or folding a manual offset can leave it different from the latest measurement. The existing model estimates further thermal expansion and aims for about 50 µm of clearance under its projected warm conditions, converting the suggested shift with its assumed 0.5 mm screw pitch. These are model-based estimates, not a guarantee of safe mechanical adjustment or complete scan reach. Full-bed reach depends on both extrema, thermal conditions and the configured switch overtravel. The mechanical recommendation and its status are being reviewed separately in CU-027. [Mesh extrema](../../Repetier/BedMesh.cpp) · [Screw-turn advice](../../Repetier/ZScrewAdjustment.cpp) · [Thermal assumptions](thermal-and-force.md#historical-values-found-in-source-advisory-only)
 
 ## Running the full bed scan
 
@@ -165,7 +165,8 @@ soak or second measurement after changing the nozzle temperature.
 
 For repeatability record bed and nozzle temperatures, heating duration,
 filament condition and mesh slot. The separate one-point Z-offset scan
-can shift an existing mesh when the operator requests it.
+can update the absolute reference of an existing measured profile without
+changing its relative shape.
 [Full bed scan](../../Repetier/HeatBedScan.cpp) ·
 [Temperature regulation and fault shutdown](../heater-safety.md).
 
@@ -175,31 +176,35 @@ Both commands share [one handler](../../Repetier/ZOffsetScan.cpp).
 M3901 reports the current settings and applies any supplied changes before
 reporting. It makes no probe move. M3900 processes the same settings and
 then starts the single-point scan. With no parameters, M3900 uses the current
-settings. M3901 with no parameters reads them back. Both use the selected measured grid loaded at boot or slot selection. A query on an empty slot leaves the flat print reference active.
+settings. M3901 with no parameters reads them back. Both require a valid measured profile. An empty or invalid measured slot
+is not a flat print reference; select a valid profile or perform a new full
+bed scan. M3901 does not start a probe or commission a missing profile.
 
 | Parameter | Meaning and lifetime |
 | --- | --- |
 | X | One-based mesh column. Factory default 5. Supplying zero selects a clock-derived column for this request. The resolved index is saved in the internal scan settings. |
 | Y | One-based mesh row. Factory default 5. Zero selects a clock-derived row independently of X. Only the supplied axes are written to the scan settings. |
-| S | Whole percent of the measured height difference to apply, from 0 to 100. Defaults to 100 at startup and persists in RAM between scans. Readback displays the fraction, e.g. 0.50 for 50 percent. |
+| S | Whole learning percentage from 0 to 100. Defaults to 100 at startup and persists in RAM between scans. Readback displays the fraction, e.g. 0.50 for 50 percent. S0 leaves the stored profile unchanged; S100 replaces its absolute reference. |
 | R or P | R formerly selected a seven-point scan. P formerly controlled distance weighting. Either parameter rejects the entire request before settings or motion, even when its value is zero. |
 
-The highest accepted index on each axis is its last mesh index minus one.
-The minimum requested X index is 1 with two configured extruders and 2
-with one. The minimum Y index is 2. Use whole indices. Both commands first check every supplied X and Y. A value must be finite,
-at least zero and less than 256. An invalid axis rejects the whole command
-before either axis or the learning rate changes, before any EEPROM write and
-before M3900 starts a scan. Valid fractions truncate toward zero before
-clamping to the selected mesh. A value between zero and one invokes the
-zero-index selection.
+Indices address actual measured supports, not synthetic edge cells or
+millimetres. Each axis uses the currently admissible measured interval and
+mechanical travel margins. Both commands first check every supplied X and Y.
+A value must be finite, at least zero and less than 256. An invalid axis
+rejects the whole command before settings, EEPROM writes or motion.
+Valid fractions truncate toward zero; zero selects an admissible anchor from
+clock bits. Positive indices are clamped to the admissible measured interval.
+If no admissible support exists the request is rejected.
 Other parsed fields such as Z, E and F have no scan option. With no scan
 running, an out-of-range S keeps the previous rate and suppresses M3900's
 start, while valid accompanying X/Y settings can still be stored.
 
-The scan measures near the selected anchor against the measured grid in the
-active EEPROM slot. A successful nonzero step correction is saved
-automatically. At zero percent, or when the result rounds to zero steps, the
-scan still qualifies the contact and final retreat and leaves the slot intact.
+The scan measures near the selected anchor against the saved profile.
+S0 still requires a successful probe and final retreat but makes no stored
+calibration change. A successful positive learning rate updates the profile
+reference and resets the stored manual offset. A change smaller than one
+motor step can still change the saved fine reference or manual offset, even
+when the reported correction is zero steps.
 
 While a host-started scan advances, the firmware services the UART and
 holds queued commands in order until the scan ends. A queued M3900 can start
@@ -215,7 +220,7 @@ M3901 require confirmation. A running bed scan rejects both commands.
 Starting also requires an idle print job and admission by the pause and
 script states.
 
-### Measurement and uniform shift
+### Measurement and absolute reference learning
 
 Both scanners suspend print compensation at admission, drain existing motor
 output and establish their own machine reference. Z homing includes the
@@ -224,9 +229,9 @@ nominal Z are set at that switch. The first deliberate clearance lift is
 counted from this reference. The shared reference operation suspends Z
 compensation before moving and reports success. G28 and panel homing use the
 same operation followed by a separate activation check. Activation requires
-all three references and uses the selected RAM mesh. A partial home can
-finish the last missing reference. Mesh Off keeps the geometric correction
-at zero. The scanners call the reference operation directly and keep
+all three references and a verified selected calibration profile. A partial
+home can finish the last missing reference. A valid Off profile has no
+measured shape; its manual Z offset remains available. The scanners call the reference operation directly and keep
 compensation suspended through positioning, contact, retries and retreat.
 G92, tool changes, manual Z edits,
 the panel start-lift setting and ordinary motor-off requests cannot change the
@@ -235,46 +240,56 @@ available.
 
 The full bed scan clears its acquisition grid before the first home. Only
 the scanner uses the growing grid. The one-point scan needs the previously
-measured grid to locate the requested XY and to compute the difference
-between the measured contact and the saved height. It reads this grid as
-a reference while the motion system sees zero correction. This uses one
+measured grid to locate the requested XY and infer an absolute reference
+from the measured contact and the relative shape at that position. It reads
+this grid as a reference while compensation is suspended. This uses one
 mesh buffer on both paths.
 
 For the one-point scan, clock bits choose a position within ±2 mm of the
 anchor support or a permitted adjacent support. The bounded neighborhood
 spans at most 40 mm per axis and respects the measured hull and travel
 limits. The scanner takes a fresh local DMS reference, qualifies the return
-curve and captures the difference at the measured XY. After the final
-return it applies the rounded fraction of that difference uniformly and
-commits the selected slot. An interrupted approach, release or return does
-not publish the measurement.
+curve and captures the inferred reference at the measured XY before
+returning. After the final return, positive learning blends the previous
+effective static reference (saved reference plus manual offset) toward the
+measured reference by S/100, rounded in profile fine units. It saves the new
+reference and clears the manual field without changing the relative mesh
+shape. S0 leaves the stored profile intact. An interrupted approach, release
+or return does not publish the measurement.
 
 [Scan motion](../../Repetier/ScanProbe.cpp) · [Full scan](../../Repetier/HeatBedScan.cpp) · [One-point scan](../../Repetier/ZOffsetScan.cpp)
 
 ## What changes a mesh or a slot
 
-One RAM grid serves nine external EEPROM slots. The RAM array is sized from
-the fixed 20 mm scan spacing and factory scan span, including coordinate
-headers and edge padding. Stored meshes that exceed its capacity are rejected
-before reading their payload; select a slot and scan again. The fixed EEPROM
-sector addresses and format are unchanged. A custom build with a larger bed
-must size its factory geometry accordingly; a live geometry that exceeds the
-array is refused by the existing scan dimension checks, not silently clipped.
-Select the destination before scanning. The panel displays **Off** beside the nine slot numbers.
-Off is stored across restarts and preserves every measured slot. The menu
-contains no separate **Save Bed Mesh** action or unsaved marker.
+One RAM grid serves nine measured external EEPROM profiles and a separate
+flat profile. Format 10 stores real measured X/Y supports and unsigned
+relative relief, an absolute reference in 1/128 µm units, and a manual Z
+offset in µm. Shape, reference and manual offset are separate. No synthetic
+edge cells are stored; interpolation clamps to the measured hull. The RAM
+array and profile capacity still bound the admitted scan dimensions.
+Select the destination before scanning. The panel displays **Off** beside the
+nine measured slots. Off selects a flat profile with its own manual offset
+and preserves the measured slots. A valid empty Off slot can be initialized
+on deliberate selection; a corrupt profile is not silently reset.
+The menu contains no separate **Save Bed Mesh** action or unsaved marker.
+
+New firmware installations require new calibration: format-9 data is not
+imported as a valid profile. Select a measured slot and perform a new scan,
+or deliberately select Off. Follow the separate settings/EEPROM recovery
+procedure if a transfer fault or settings confirmation prevents operation.
+A missing or invalid measured profile does not authorize printing as Off.
 
 | Control | Result |
 | --- | --- |
-| Panel **Scan Bed Mesh** | Measures a complete new grid at the operator's temperatures. Commits it once to the selected positive slot after the return and final force check. Can populate an empty slot. |
-| Panel **Z-Offset-Scan**, `M3900` | Requires an existing measured mesh. Commits a nonzero uniform height correction to that slot on successful completion. |
+| Panel **Scan Bed Mesh** | Measures a complete new grid at the operator's temperatures. Commits the shape and new absolute reference to the selected positive slot after the return and final force check; resets its manual offset. Can populate an empty slot. |
+| Panel **Z-Offset-Scan**, `M3900` | Requires a valid measured profile. On successful positive learning, updates its absolute reference and resets the manual offset; S0 leaves its stored calibration unchanged. |
 | `M3901` | Reports or configures the one-point scan. Explicit X/Y settings affect scan configuration. Grid heights stay unchanged. |
-| `M3902 Z0` | Adds the configured manual Z offset, converted to signed motor steps by truncating toward zero, to every height in the active mesh. Persists the result and zeroes the manual offset. Live SenseOffset remains separate. |
-| `M3902 Z0 S3` | Performs the same transfer into slot 3 and selects it. If slot 3 differs from the source, its previous contents are replaced and the source slot stays intact. With a zero manual offset this copies the measured mesh exactly. |
+| `M3902 Z0` | Folds the manual Z offset into the absolute reference in fine units, then clears the manual field without changing the relative mesh shape or the combined static offset. Live SenseOffset remains separate. A same-slot fold with zero manual offset is a no-op. |
+| `M3902 Z0 S3` | Saves the normalized measured profile to slot 3 and selects it. If the destination differs from the source, its previous contents are replaced while the source profile remains intact. |
 | `M3009`, `M3009 S1` … `S9`, panel slot selection | Reports or selects the active slot. The selector itself is persistent. |
-| `M3009 S-1`, panel **Off** | Selects a flat reference and preserves the nine slots. Select a positive slot before either scan. |
-| `M3904 [S1…9] [P0\|1]` | Reports the active or named measured grid in steps (P0/default) or millimetres (P1). Reporting a foreign slot leaves the active grid and selector untouched. The command drains motion before output and rechecks the scan guard. A stationary active print can request it. |
-| `M3006`, Z-offset buttons, SenseOffset | Affect their own offset components. Only the explicit fold changes the measured mesh. |
+| `M3009 S-1`, panel **Off** | Selects the separate flat profile and preserves the nine measured slots. Select a positive slot before either scan. |
+| `M3904 [S1…9] [P0\|1]` | Reports the active or named measured grid. Interior values reconstruct the signed reference minus relative relief in steps (P0/default) or millimetres (P1). X/Y headers are in millimetres; the first cell identifies the format. Reporting another slot leaves the active grid and selector untouched. The command drains motion before output and rechecks the scan guard. |
+| `M3006`, Z-offset buttons, SenseOffset | Manual edits belong to the selected profile; SenseOffset is a separate live component, not stored in the profile. Neither changes the measured relative shape. |
 
 The old M3013 report moved to M3904. The former M3000/M3001 toggles,
 standalone M3902 S, nonzero M3902 Z, hole repair and flatten commands have
@@ -282,38 +297,46 @@ no role in this interface. Off provides a reversible way to print flat.
 There is no operator command to erase one or all slots. Changing the
 reference geometry can still invalidate incompatible measured grids.
 
-M3904 services the heaters between rows of the active RAM grid. A report
-read from EEPROM services them while reading each grid word. If the
-service latches a machine fault, the grid report stops.
+M3904 services the heaters between rows of the active RAM grid and during
+external EEPROM access. If the service latches a machine fault, the grid
+report stops. The existing `offset =` line reports the signed reference in
+rounded motor steps and its mm equivalent, `Manual Z offset [um]:` reports
+the independent manual field, and `warpage =` reports negative relief, not
+physical nozzle clearance. Live SenseOffset is not part of this stored
+profile report.
 
 ### Flat reference after homing
 
-The selected measured surface becomes effective once all required axes are
-homed. With Off, a blank slot or invalid mesh format, the geometric Z
-contribution and geometric extrusion correction are zero. The geometric
-fade starts and ends at the same height. The manual offset, force controls
-and their first-layer eligibility have their own state. A synthetic flat
-surface supplies no calibration points for a one-point scan. Loss of an
-axis reference suspends print compensation until homing succeeds again.
+A valid selected measured profile becomes effective once all required axes
+are homed. Only the relative shape fades; the saved absolute reference,
+manual Z offset and live correction are independent of that shape. A valid
+Off profile has no measured shape and no associated geometric extrusion
+correction, but retains its own manual offset. Missing, invalid or unreadable
+profiles are not valid flat profiles. A flat profile supplies no measured
+points for a one-point scan. Loss of an axis reference suspends print
+compensation until homing succeeds again.
 
 ### Critical transfer operation: M3902 Z0
 
-The manual offset lives in the internal MCU EEPROM zone `F_RF_Z_OFFSET`.
-Mesh heights and the selected slot live in external I²C EEPROM at 0x50.
-The firmware stages the complete desired grid in the unused area of external
-sector zero. After verifying the image and the separate target slot, it sets
-a fixed commit marker. It writes the destination, clears the internal manual
-offset, publishes the selected slot and clears the commit marker last. Startup can finish an interrupted transfer from this
-absolute staged image. Repeating recovery cannot add the offset twice.
-If the transfer state cannot be read or completed, the settings fault
-blocks operation until it can be recovered.
+The format-10 profile contains both the saved absolute reference and the
+manual offset in external I²C EEPROM at 0x50. A same-slot fold computes the
+combined reference exactly in fine units and clears the manual field in a
+verified header update; it does not rewrite the mesh payload. A cross-slot
+fold saves the normalized header and unchanged shape in the destination,
+verifies the data and selects the destination last. The source slot remains
+intact. M3902 reports its existing OK/ERROR result; an ACK alone is not proof
+of success.
 
-Ordinary scan saves use a different boundary. The destination validity
-marker is cleared before the first payload write and published after the
-last verified word. A power loss during an ordinary overwrite can leave
-that slot empty. An exactly unchanged one-point correction needs no write.
-Format 9 stores signed 16-bit Z steps and validates dimensions and axis
-coordinates on load. The writer services the heaters between EEPROM words.
+Full profile writes revoke the previous header before changing payload pages,
+read back and compare the payload and commit the CRC-protected header last.
+Header-only updates reuse the verified payload CRC; an unchanged header needs
+no write. A power interruption can leave an invalid or empty profile, not a
+guaranteed recoverable staged copy. Only a verified profile is published.
+A selector or profile that is missing or invalid requires deliberate
+recommissioning; transport failures keep the existing independent settings
+fault and recovery behavior. The old format-9 area is not interpreted as new
+calibration. The writer services the foreground and safety services during
+EEPROM transfers.
 
 [Command handlers](../../Repetier/BedMeshCommands.h) · [Slot storage](../../Repetier/BedMeshStorage.h) · [Offset persistence](../../Repetier/EepromZoneRuntime.cpp)
 
