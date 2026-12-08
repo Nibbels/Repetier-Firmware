@@ -251,3 +251,34 @@ Research HEAD [7423d877](https://github.com/Nibbels/Repetier-Firmware/commit/742
 All 125 A0 rows independently parsed with delay 0..124, first=4/4/4 and longest at least four, zero faults. Longest ranges across A0 phases 11..12 / 10..11 / 11..12. Actual A0 initial ADC: 43684 visits, 138 starts, 137 published, 137 combined, zero faults, 39 described/98 rejected/3 crossed. Stage whole=13/13/13, elapsed-settled=11/11/11, all both-band, reverse=0, qSpan=2 each. Ideal motion-only stage whole 14/13/13, settled/both/longest 12/11/11, qSpan 2. A0 actual low/high primary cadence 1197..1198/2396..2397, ideal periods 13356..13362/6676..6677 CPU clocks. Complete prime independent total 803 published moves, motor XY=2400,4800 with fixed T1 origin, 5936 forward, no reverse/lead/debt. First model G1 A0 exact 283 base/forward, no reverse, gain=0, same geometry and final XY, fractional carry retained. Previous A100 and interruption/first-G1 oracles unchanged.
 
 **Decision:** the full A0 control removes the initial-phase yield failure in this fixture; pursue simple first required acquisition, defer quality-only partial restart and aggregate signed-rate policy, retain their historical witnesses. This is ideal actual-source motion/gauge-fixture evidence, not physical pressure stationarity, real ADC weighting, exact PressureMeasurement settle+spacing, real foreground/AVR timing, actual printed material or proof of a safe temporary production setting. The alternative prime-local zero prepared gain may preserve configured writer without a restoration transaction; its full replay and admission/terminal/old-debt proof remain open. No new firmware setting, pressure threshold or hardware authorization.
+
+
+## Qualified prime-local zero gain and rate trace: #2581/#1017/#1537
+
+Research HEAD [9708d6b4](https://github.com/Nibbels/Repetier-Firmware/commit/9708d6b47074f508f359997e88d02c0b5bd9cbbe), base `fa934a382184848449d227790cd115b367792a0a`, exact tested merge `0ee3be8d6357c532efb5842b11af799b716c7059`. [Canonical #2581](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47949218322), [native #1017](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47949218336), [supplemental #1537](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47949218308) success. Independently downloaded [16120627422](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47949218322/artifacts/16120627422) 64143923 bytes SHA256 `9fd4de9b88326ae55c0addfe730b3ef094936da37fafacf0a4dc6af83db9def8` and [16118489597](https://github.com/Nibbels/Repetier-Firmware/actions/runs/47949218336/artifacts/16118489597) 27488269 bytes SHA256 `715545b18daa8a4239c99edd40f8802e6fee54ea3696ebbbd60e6907e2994f91`; 1730/730 members CRC-good, exact summary SHA and empty failures. Native comparison SHA256 `81da2d4f589cc9580b26bd6d87ee711d8b44805abdd1021607c6eea516bc2f14` binds canonical archive and tested merge, all four board differences resolved (515/430/489/562 changed bytes, not literal equivalence), six negative checks. All 20/13 common .elf/.hex/.bin files byte-identical to #2579/#1015; eight other Task0043 host logs unchanged. Unique host/task0043-motion-context.txt 253715 bytes SHA256 `3392d82a9709d8866ccf7eb8dba8a5f076b9c65051d140c81b8d1f02fa43f74b`. Archive this member and provenance, not another full binary duplication.
+
+| Criterion | A100 | A0 | A100 writer, prime-local zero gain (mode 4) |
+|---|---:|---:|---:|
+| Initial activation delays | 125 | 125 | 125 |
+| Distinct offset triples | 35 | 42 | 35 |
+| First four in all stages | 0 | 125 | 125 |
+| Any four in all stages | 54 | 125 | 125 |
+| Fault phases | 0 | 0 | 0 |
+| Phase 0 both-band Low/High/Anchor | 3/11/7 | 11/11/11 | 11/11/11 |
+| Phase 0 longest Low/High/Anchor | 3/11/4 | 11/11/11 | 11/11/11 |
+
+125 newline-terminated phase rows per mode SHA256: A100 `e1d3d22a1f38bdf5ae26ab6f10b286b8ed66ced00264f29ec246f941c7003b49`, A0 `4e46a013771593e6fd30e3b75e99676d426fcdc060c449abb0008c08dfab0f7d`, mode 4 `9d75c399b0cd9599ba3ea9eec0386ff6ecb7a66eec09dbd4cae52f8e116410d7`. Mode-4 full: 43687 visits, 138 starts, 137 published/combined, 39 described/98 rejected/3 crossed; 13/13/13 whole, 11/11/11 elapsed-settled/both/longest, no reverse, qSpan2 each. Complete 803 published moves, 5936 expected/delivered E, debt0 lead0, first normal G1 gain177, 290 forward/7 reverse, net283, predrain284 debt -1. Play and pause/Play each 482 moves, 3562 E debt0 lead0, first G1 gain391, 297/14 net283; independent geometry and pause/return tests passed. Play low-only 11 both-band windows; pause low-only 1; neither can form the full three-stage reference. Entry old lead/debt not yet separately challenged: prehistory of this fixture is drained. No actual Z/force or hardware measurement. Prefer mode 4 for further prototype: only prepared gain zero in prime, configured writer remains enabled, AllOutputs at entry, ordinary QueueAndZ at exit, no restore transaction. Qualification of old-lead/debt/terminal and separate production ownership still open.
+
+### Actual sampled rate sensitivity
+
+Rate sidecar hashes: A100 and mode 4 identical `a8b9c8bf5311b0aec6be84c9a529658582e647d7608e35c7ec9fb3a2a6463398`; A0 `2e71955c90ebcd793ab56f496c82e189af912b85e4f67b63f60ddd290ac9f2e2`. Hashes and full diagnostic stdout preserved; scratch sidecars not themselves in artifact. Mode-4 observed mean absolute/max absolute error (%) in independently valid continuous, zero-ECMP staged motion windows:
+
+| Sampling cadence | 125 ms | 500 ms | 1000 ms |
+|---|---:|---:|---:|
+| Dense oracle visits | 1.0858 / 3.5314 | 0.2250 / 0.6708 | 0.2279 / 0.3873 |
+| 10 ms | 1.2998 / 4.9268 | 0.3704 / 1.1900 | 0.2470 / 0.6235 |
+| 25 ms | 1.8149 / 6.8811 | 1.1081 / 2.8288 | 1.1088 / 2.6727 |
+| 50 ms | 2.8725 / 10.7241 | 1.2704 / 3.4918 | 1.1199 / 2.3787 |
+| 125 ms | 5.2615 / 13.9068 | 3.5973 / 8.1203 | 2.8317 / 6.2105 |
+
+Dense 36/9/3 and sampled 576/144/48 windows per mode, sampled 16 initial phases, zero rejects within independently eligible windows. A0 at 500 ms, 25/50 ms cadence: 1.1203/1.2581% mean, 2.6170/3.4694% max. This is ideal fixture sampling of active-slot ratio and actual armed primary period; not measured foreground latency, ECMP, arbitrary short-slot alias, true melt throughput or force. Retain the synthetic alias negative control and eventually qualify mixed model-deposition paths, with no unconditional per-step writer or cadence choice now. First complete the real collector on the same captured ADC chronology. 
