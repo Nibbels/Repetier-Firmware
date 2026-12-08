@@ -30,9 +30,9 @@ def staged_producer(source, tests):
     source = replace_once(source,
         "    if (!Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))",
         "    if (!Commands::waitForMotion(task0043StageMode==4?Commands::MotionWait::AllOutputs:Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))")
-    source = replace_once(source, "    Printer::admitPrintMotion();\\n    runPrepared(command);",
-                          "    if (task0043EntryDebt) task0043EntryDrained();\\n"
-                          "    Printer::admitPrintMotion();\\n    runPrepared(command);")
+    source = replace_once(source, "    Printer::admitPrintMotion();\n    runPrepared(command);",
+                          "    if (task0043EntryDebt) task0043EntryDrained();\n"
+                          "    Printer::admitPrintMotion();\n    runPrepared(command);")
     return source
 
 
