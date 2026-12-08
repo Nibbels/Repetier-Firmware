@@ -368,3 +368,26 @@ Four paths see identical synthetic open-loop digits: actual legacy takeSampleSlo
 | unsupported rate every fourth group | 125 | 125 | 125 | 125 |
 
 First request on sustained 2000: actual cached 612..714ms; same legacy arithmetic only fresh 1250..1374ms; new blocks 500..624ms. Mean capped final proposal 30/14/20.032/20.032um, respectively. Single transient: absolute fresh mean equals P in the containing block (no request), additive limit1100 generates a 4um request in every phase. This isolates an important tradeoff: fresh observations alone can avoid a cache-phase-dependent transient response, while tightening the force limit may intentionally restore it. Do not select an adaptive target from reduced over-P exposure alone. Need a sustained-excess/actuator-settle contract, actual rate/context and independent absolute protection, not more complicated pressure extrapolation. Retain the negative fixture and compare next against paired sustained/transient and lag-mismatch cases with identical force limits. No production settings, threshold or actuator behavior selected.
+
+
+## Sustained additive excess: local exact block comparison
+
+Question: can a very small persistence check reject an isolated adaptive-only pressure peak without weakening the fresh absolute-mean path? Extend the existing host-only diagnostic (same actual legacy source header, original 875 rows **byte-identical**) with two alternative predicates on the same closed block. Only the extra reference-conditioned request is gated. In all modes absolute mean above P requests the same +4um proposal; no reference support means absolute-only fallback. Independent protection is not part of this test and is unchanged. For supported apertures count distinct samples with force > reference + allowance, or sum their eligible aperture duration; require at least two or strictly more than half of total block weight respectively, in addition to the weighted mean residual above allowance. This is per-aperture residual comparison, not equivalence to a threshold evaluated only once after averaging. No selected persistence policy or setting.
+
+Exact local source blob b91c3bad5a6c56a03e914cf76bbb7b3b7cb1c985, actual SenseOffsetControl.h blob 53c9e366f242649b7b1499a6c8e415a3bde703d5. C++11/O2/Wall/Wextra/Werror/UBSan/no-recover; full stdout SHA256 09636beffd6924a3c0c8f55154e94ce1161f0c27e407f98e20c000b3576bfb47. First 162061 bytes identical to prior result 9e34cfb9. Independent exhaustive **specified discrete domain**, 2,099,520 four-sample blocks: six forces, three references per sample, four duration patterns (100..200ms, total 500/600ms), all-supported or each one unsupported, time/sequence wrap and duplicate probes. Requests absolute=1020195, additive=1048388, two=1042322, majority=1032715. All equal their independent weighted-sum/count predicates. Both preserve every absolute request; 6066 single above-limit adaptive-only cases rejected by both; 9607 differences between two/majority. No claim of exhaustive full numeric or runtime domain.
+
+Additional 3500 synthetic piecewise-constant 125ms boxcar pulse cases, 500 onset phases in 1ms increments relative to a 500ms block; baseline1000, high1400, reference600, P1500, allowance500. Absolute never requests on these inputs. Hits and maximum first-request delay among hits (ms), additive/two/majority:
+
+| High duration ms | Hits of 500 | Max delay ms |
+|---:|---:|---:|
+|125|0/0/0|0/0/0|
+|250|499/437/124|624/593/468|
+|375|500/500/312|625/656/593|
+|500|500/500/437|625/656/718|
+|750|500/500/500|625/656/781|
+|1000|500/500/500|625/656/781|
+|2000|500/500/500|625/656/781|
+
+The shorter max delay among hits for the more selective predicate is not a faster worst-case response for all phases: it excludes missed cases. Compare both coverage and latency. A high aperture mean is a time-weighted sample predicate, not proof that instantaneous force exceeded its threshold throughout that conversion. No actual ADC weighting or clock guarantee.
+
+**Counterexample: a persistence gate alone cannot repair reference/force lag mismatch.** Synthetic first-order response to reference 1000->600, constant extra force300 (<500 allowance), force < P throughout. Compare current commanded reference averaged over the aperture versus the exactly lag-matched reference in this artificial plant (oracle, not production capability). 500 onset phases each at tau200ms/800ms. At tau200 no false requests in any variant; at tau800 the raw reference causes additive/two/majority requests in 500/500/425 phases, while exactly matched reference yields zero for all. No actual gap change. A simple conservative treatment of falling rate and/or lag-aligned slow reference is therefore needed before selecting adaptive use; exact matching is not promised. Preserve fallback and independent absolute force protection; do not fit an unverified universal lag. Next test a low-cost conservative reference response and quantify false positive suppression versus coverage of genuine sustained excess. Do not select either persistence predicate merely because it passed the discrete checks. Local diagnostic only; CI pending, no production or hardware changes.
