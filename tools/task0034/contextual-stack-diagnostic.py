@@ -94,7 +94,7 @@ PHASE_ANCHORS = {
     "Printer.cpp": ("void Printer::admitPrintMotion()", "printJob.admitPrintMotion();"),
     "TemperatureControl.cpp": ("!Printer::printJob.isIdle() || Printer::pause.blocksCalibration()",
                                "isAnyScanRunning() || GCodeInput::flashScriptActive()",
-                               "autotunePIDPrepared(temp, controllerId, maxCycles, storeValues, method);"),
+                               "autotunePIDPrepared(temp, maxCycles, storeValues, profile);"),
 }
 ANCHORS = {
     "Ui.cpp": ("if ((flags & UI_FLAG_SLOW_ACTION_RUNNING) == 0)", "flags |= UI_FLAG_SLOW_ACTION_RUNNING;",
