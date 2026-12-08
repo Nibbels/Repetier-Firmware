@@ -15,6 +15,15 @@ def resolver_source(fw):
                    "void UIDisplay::pushMenu(")
 
 
+def autotune_style_fragments(fw):
+    """Keep actual menu-to-profile policy in the two focused UI fixtures."""
+    header = (fw / "Extruder.h").read_text()
+    control = (fw / "TemperatureControl.cpp").read_text()
+    return (section(header, "    enum class AutotuneStyle :", "    static bool autotuneProfileAllowed("),
+            section(control, "void TemperatureController::autotunePID(AutotuneStyle style)",
+                    "void TemperatureController::autotunePID(float"))
+
+
 def menu_records(fw):
     header = (fw / "Ui.h").read_text()
     # Only the near-Flash link payload is widened on the native host.

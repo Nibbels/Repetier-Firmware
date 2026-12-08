@@ -51,8 +51,22 @@ def ui_layout(board):
     return offset, fields
 
 
+def mesh_layout(board):
+    # Independent reviewed format-10 AVR array dimensions, with one
+    # coordinate header and the permitted extra dual-X support. Check
+    # every member location against the exact linked DWARF.
+    nx,ny={'RF1000':(13,12),'RF2000':(12,12),'RF2000v2':(11,14),
+           'RF2000-X44':(12,12)}[board]
+    cells=2*nx*ny
+    return cells+11,{'cells_':0,'lastIndex_':cells,
+        'referenceZSteps_':cells+2,'reliefSteps_':cells+4,
+        'payloadCrc_':cells+6,'slot_':cells+10}
+
+
 def required_layout(board):
     return {
+        'WorkingBedMesh':mesh_layout(board),
+        'ZOffset':(14,{'saved_':0,'senseMicrometers_':8,'effectiveSteps_':10}),
         'StrainGauge':(144,{'transfer_':0,'history_':11,'nextAt_':119,'startedAt_':123,
             'busyUntil_':127,'sequence_':131,'sampleIntervalMs_':133,'zeroOffset_':135,
             'historyNext_':137,'historySize_':138,'availability_':139,'zeroingEnabled_':140,
@@ -62,7 +76,8 @@ def required_layout(board):
         'PrintJob':(6,{'phase_':0,'phaseSince_':1,'terminal_':5}),
         'TemperatureController':TEMPERATURE_CONTROLLER,
         'ControllerReading':(5,{'publishedAt':0,'state':4}),
-        'DigitCompensation':(24,{'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
+        'DigitCompensation':(24,{'forceSum_':6,'filteredDigits_':10,'sampleCount_':12,'digitZEnabled_':13,
+            'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
         'Extruder':EXTRUDER,
         'PanelJogKeys':PANEL_JOG_KEY_LAYOUT,
         'UIDisplay':ui_layout(board)}
@@ -79,6 +94,54 @@ def main_successors(code,pc):
     return (after,)
 
 
+def review_outlined_fifo(img, code, reachable, queue):
+    # LTO may keep the FIFO head computation as an ordinary function.
+    # Recognize its complete linked body, not merely the symbol name.
+    name='GCodeInput::peekCurrentCommand()'
+    sites=[pc for pc in sorted(reachable)
+           if code[pc][1]=='call' and '<'+name+'>' in code[pc][3]]
+    if not sites:
+        return False
+    assert len(sites)==2 and not any(code[pc][1]=='mul' for pc in reachable),sites
+    entry=img.symbols[name]
+    assert all(int(code[pc][2][0],0)==entry for pc in sites)
+    assert img.sizes[name]==32
+    base=img.addr(queue)
+    stride=GCODE_SLOT_BYTES
+    neg=(-base)&0xffff
+    expected=[
+        (0,4,'lds',('r24',base+2*stride+2)),
+        (4,2,'and',('r24','r24')),
+        (6,2,'breq',('.+18',)),
+        (8,4,'lds',('r24',base+2*stride)),
+        (12,2,'ldi',('r18',stride)),
+        (14,2,'mul',('r24','r18')),
+        (16,2,'movw',('r24','r0')),
+        (18,2,'eor',('r1','r1')),
+        (20,2,'subi',('r24',neg&255)),
+        (22,2,'sbci',('r25',neg>>8)),
+        (24,2,'ret',()),
+        (26,2,'ldi',('r25',0)),
+        (28,2,'ldi',('r24',0)),
+        (30,2,'ret',())]
+    assert {pc-entry for pc in img.code if entry<=pc<entry+32}=={row[0] for row in expected}
+    for offset,size,op,args in expected:
+        n,actual_op,actual_args,_=img.code[entry+offset]
+        assert (n,actual_op,len(actual_args))==(size,op,len(args)),(name,offset,actual_op,actual_args)
+        for actual,want in zip(actual_args,args):
+            assert (int(actual,0) if isinstance(want,int) else actual)==want,(name,offset,actual,want)
+    assert main_successors(img.code,entry+6)==(entry+8,entry+26)
+    # First peek's result lives in a call-saved pair until actual dispatch;
+    # the second peek is the final FIFO-empty gate before pending output.
+    first,second=sites
+    ins=code[first+4][:3]
+    assert ins[:2]==(2,'movw') and ins[2][1]=='r24'
+    pair=int(ins[2][0][1:])
+    assert pair in (*range(2,18,2),28)
+    assert code[first+6][:3]==code[second+4][:3]==(2,'or',('r24','r25'))
+    return True
+
+
 def main_entry(img):
     main=img.symbols['main'];end=main+img.sizes['main']
     code={pc:ins for pc,ins in img.code.items() if main<=pc<end}
@@ -88,20 +151,6 @@ def main_entry(img):
     stride=GCODE_SLOT_BYTES
     assert img.sizes[queue]==2*stride+3
     read_index=img.addr(queue)+2*stride
-    last=code[head-2][:3]
-    if last[:2]==(2,'ldi') and int(last[2][1],0)==stride:
-        prelude,reg=head-2,last[2][0]
-        assert int(reg[1:])>=16,last
-    else:
-        assert last[:2]==(2,'mov'),last
-        init=code[head-4][:3]
-        assert init[:2]==(2,'ldi') and init[2][0]==last[2][1] and int(init[2][1],0)==stride,(init,last)
-        assert int(last[2][1][1:])>=16,last
-        prelude,reg=head-4,last[2][0]
-    # The stride crosses calls in the main loop, so it must live in an
-    # AVR-GCC call-saved register even when allocation changes.
-    assert 2<=int(reg[1:])<=17,(hex(prelude),reg)
-
     reachable=set();todo=[head]
     while todo:
         pc=todo.pop()
@@ -109,78 +158,112 @@ def main_entry(img):
         assert head<=pc<end,(hex(pc),'unreviewed loop exit')
         reachable.add(pc)
         todo.extend(main_successors(code,pc))
+    outlined=review_outlined_fifo(img,code,reachable,queue)
+    if outlined:
+        # No synthesized stride register. Begin at the actual outer-loop
+        # transport check immediately after the final boot scheduling call.
+        prelude,reg=head,None
+        boot,=[pc for pc,ins in code.items() if pc+ins[0]==head]
+        assert code[boot][1]=='call' and '<IdleStatus::schedule(' in code[boot][3]
+    else:
+        last=code[head-2][:3]
+        if last[:2]==(2,'ldi') and int(last[2][1],0)==stride:
+            prelude,reg=head-2,last[2][0]
+            assert int(reg[1:])>=16,last
+        else:
+            assert last[:2]==(2,'mov'),last
+            init=code[head-4][:3]
+            assert init[:2]==(2,'ldi') and init[2][0]==last[2][1] and int(init[2][1],0)==stride,(init,last)
+            assert int(last[2][1][1:])>=16,last
+            prelude,reg=head-4,last[2][0]
+        # The stride crosses calls in the main loop, so it must live in an
+        # AVR-GCC call-saved register even when allocation changes.
+        assert 2<=int(reg[1:])<=17,(hex(prelude),reg)
+
+    terminal_boot=[]
     # Only a previous loop iteration may branch past the stride initializer.
     # A boot branch to the MOV would likewise bypass the LDI.
     for pc in set(code)-reachable:
         if pc in range(prelude,head) or code[pc][1] in ('ret','reti','ijmp','eijmp'): continue
         for dest in main_successors(code,pc):
+            if outlined and dest==head:
+                if pc==boot: continue
+                # The terminal boot path skips ordinary setup and joins the
+                # same outer-loop head. It needs no initialized stride.
+                assert code[pc][1]=='rjmp' and code[pc-2][:3]==(2,'cpse',('r24','r1'))
+                n,op,args,_=code[pc-6]
+                assert (n,op,args[0])==(4,'lds','r24') and int(args[1],0)==img.addr('Printer::printJob')+5
+                terminal_boot.append(pc)
+                continue
             assert dest not in reachable and not prelude<dest<head,(hex(pc),hex(dest))
 
-    predecessors={pc:set() for pc in reachable}
+    if outlined: assert len(terminal_boot)==1,terminal_boot
     uses=[]
-    for pc in sorted(reachable):
-        _,op,args,_=code[pc]
-        for dest in main_successors(code,pc):
-            predecessors[dest].add(pc)
-        if op=='movw':
-            assert int(args[0][1:])+1!=int(reg[1:]),(hex(pc),'overwritten stride pair')
-        if reg in args:
-            assert op=='mul' and args[0]!=args[1],(hex(pc),op,args)
-            uses.append(pc)
-
-    def linear(*pcs):
-        for src,dest in zip(pcs,pcs[1:]):
-            assert predecessors[dest]=={src} and src+code[src][0]==dest,(hex(src),hex(dest))
-
-    def read_at(pc,index):
-        size,op,args,_=code[pc]
-        assert (size,op)==(4,'lds') and args[0]==index and int(args[1],0)==read_index,(hex(pc),op,args)
-
-    def direct_mul(pc):
-        args=code[pc][2]
-        assert args[1]==reg,(hex(pc),args)
-        read_at(pc-4,args[0]);linear(pc-4,pc)
-
-    if len(uses)==2:
-        for pc in uses: direct_mul(pc)
-    else:
-        # The maintenance status-command dispatch can reuse the byte index
-        # as a zero-extended, call-saved pair. Check the actual low/high
-        # multiplies, the dominating read and both copies; no implicit new
-        # input is injected into the warm main loop.
-        assert len(uses)==4,uses
-        first,lo_mul,hi_mul,last=uses
-        index,stride_reg=code[first][2]
-        assert stride_reg==reg
-        read_at(first-8,index)
-        low=code[first-4][2][0];high=code[first-2][2][0]
-        assert code[first-4][:3]==(2,'mov',(low,index))
-        assert code[first-2][:3]==(2,'mov',(high,'r1'))
-        assert len({low,high,index,reg})==4
-        assert 2<=int(low[1:])<int(high[1:])<=17 and int(high[1:])==int(low[1:])+1
-        linear(first-8,first-4,first-2,first)
-        assert code[lo_mul][:3]==(2,'mul',(reg,low))
-        assert code[lo_mul+2][:3]==(2,'movw',('r30','r0'))
-        assert hi_mul==lo_mul+4 and code[hi_mul][:3]==(2,'mul',(reg,high))
-        assert code[hi_mul+2][:3]==(2,'add',('r31','r0'))
-        assert code[hi_mul+4][:3]==(2,'eor',('r1','r1'))
-        linear(lo_mul,lo_mul+2,hi_mul,hi_mul+2,hi_mul+4)
-        # On every path to the repeated index computation, the copied
-        # pair must come from the first MUL's predecessor sequence. No
-        # intervening instruction may access the pair (including MOVW's
-        # implicit high destination); calls preserve these ABI registers.
-        todo=list(predecessors[lo_mul]);seen=set()
-        while todo:
-            pc=todo.pop()
-            if pc==first or pc in seen: continue
-            assert pc!=head and predecessors[pc],(hex(pc),'copy does not dominate')
-            seen.add(pc)
+    if not outlined:
+        predecessors={pc:set() for pc in reachable}
+        for pc in sorted(reachable):
             _,op,args,_=code[pc]
-            assert low not in args and high not in args,(hex(pc),'copied index used or overwritten',op,args)
+            for dest in main_successors(code,pc):
+                predecessors[dest].add(pc)
             if op=='movw':
-                assert int(args[0][1:])+1 not in (int(low[1:]),int(high[1:])),(hex(pc),'copied pair overwritten')
-            todo.extend(predecessors[pc])
-        direct_mul(last)
+                assert int(args[0][1:])+1!=int(reg[1:]),(hex(pc),'overwritten stride pair')
+            if reg in args:
+                assert op=='mul' and args[0]!=args[1],(hex(pc),op,args)
+                uses.append(pc)
+
+        def linear(*pcs):
+            for src,dest in zip(pcs,pcs[1:]):
+                assert predecessors[dest]=={src} and src+code[src][0]==dest,(hex(src),hex(dest))
+
+        def read_at(pc,index):
+            size,op,args,_=code[pc]
+            assert (size,op)==(4,'lds') and args[0]==index and int(args[1],0)==read_index,(hex(pc),op,args)
+
+        def direct_mul(pc):
+            args=code[pc][2]
+            assert args[1]==reg,(hex(pc),args)
+            read_at(pc-4,args[0]);linear(pc-4,pc)
+
+        if len(uses)==2:
+            for pc in uses: direct_mul(pc)
+        else:
+            # The maintenance status-command dispatch can reuse the byte index
+            # as a zero-extended, call-saved pair. Check the actual low/high
+            # multiplies, the dominating read and both copies; no implicit new
+            # input is injected into the warm main loop.
+            assert len(uses)==4,uses
+            first,lo_mul,hi_mul,last=uses
+            index,stride_reg=code[first][2]
+            assert stride_reg==reg
+            read_at(first-8,index)
+            low=code[first-4][2][0];high=code[first-2][2][0]
+            assert code[first-4][:3]==(2,'mov',(low,index))
+            assert code[first-2][:3]==(2,'mov',(high,'r1'))
+            assert len({low,high,index,reg})==4
+            assert 2<=int(low[1:])<int(high[1:])<=17 and int(high[1:])==int(low[1:])+1
+            linear(first-8,first-4,first-2,first)
+            assert code[lo_mul][:3]==(2,'mul',(reg,low))
+            assert code[lo_mul+2][:3]==(2,'movw',('r30','r0'))
+            assert hi_mul==lo_mul+4 and code[hi_mul][:3]==(2,'mul',(reg,high))
+            assert code[hi_mul+2][:3]==(2,'add',('r31','r0'))
+            assert code[hi_mul+4][:3]==(2,'eor',('r1','r1'))
+            linear(lo_mul,lo_mul+2,hi_mul,hi_mul+2,hi_mul+4)
+            # On every path to the repeated index computation, the copied
+            # pair must come from the first MUL's predecessor sequence. No
+            # intervening instruction may access the pair (including MOVW's
+            # implicit high destination); calls preserve these ABI registers.
+            todo=list(predecessors[lo_mul]);seen=set()
+            while todo:
+                pc=todo.pop()
+                if pc==first or pc in seen: continue
+                assert pc!=head and predecessors[pc],(hex(pc),'copy does not dominate')
+                seen.add(pc)
+                _,op,args,_=code[pc]
+                assert low not in args and high not in args,(hex(pc),'copied index used or overwritten',op,args)
+                if op=='movw':
+                    assert int(args[0][1:])+1 not in (int(low[1:]),int(high[1:])),(hex(pc),'copied pair overwritten')
+                todo.extend(predecessors[pc])
+            direct_mul(last)
     # GCC's framed main saves Y then allocates three local bytes via RCALL .+0.
     # Reproduce these instructions; the warm fixture skips the remaining setup.
     framed=code[main][1]=='push'
@@ -256,6 +339,22 @@ def prepare_image(mod,img):
     assert len(pending)==1
     c.symput(pending[0],0,4);c.symput('Printer::blockAll',0)
     c.symput(ram_symbol(img,'runtimeServicesReady'),1)
+    # This warm-motion fixture assumes an already admitted configuration.
+    # It must likewise assume an explicitly commissioned flat profile;
+    # format zero is now an invalid calibration, NOT the Off profile.
+    # Do not bypass the production guard or synthesize a loaded measured
+    # mesh. The actual storage/reboot and invalid-profile admission are
+    # separate host gates. The linked shape is verified by required_layout.
+    mesh_name=ram_symbol(img,'workingMesh')
+    mesh_size,mesh_fields=mesh_layout(img.board)
+    assert img.sizes[mesh_name]==mesh_size
+    mesh=img.addr(mesh_name)
+    assert not any(c.mem[mesh:mesh+mesh_size])
+    assert img.sizes['Printer::zOffset']==14
+    offset=img.addr('Printer::zOffset')
+    assert not any(c.mem[offset:offset+14])
+    c.put(mesh+mesh_fields['cells_'],10,2)  # admitted format-10 marker
+    c.put(mesh+mesh_fields['payloadCrc_'],0xffffffff,4)  # empty payload
     c.symput('Printer::idleStatus',0,4);c.symput('Printer::idleStatus',1,1,4)
     c.symput('Printer::printJob',1);c.symput('Printer::printJob',0,4,1)
     c.symput('Printer::printJob',0,1,5)
@@ -270,6 +369,7 @@ def prepare_image(mod,img):
     c.put(gauge+131,0,2);c.put(gauge+137,0);c.put(gauge+138,0)
     c.put(gauge+139,0);c.put(gauge+141,4);c.put(gauge+142,0);c.put(gauge+143,1)
     c.symput('TwiTransfer::active_',0,2)
+    assert not c.symget('TwiTransfer::activeBuffer_',2)
     ui_size,ui_fields=ui_layout(img.board)
     assert img.sizes['uid']==ui_size
     c.symput('uid',0,4,ui_fields['lastSwitch'])
@@ -281,6 +381,7 @@ def prepare_image(mod,img):
     seeded.foreground_initial=dict(constructorEntry=hex(constructor),
         constructorCycles=constructor_cycles,controllerInitializationCycles=init_cycles,
         settings='conditional admitted compiled-profile snapshot; no executed EEPROM load or boot',
+        calibration='conditional verified Off profile (format 10, empty shape, reference/user/SenseOffset zero); no executed EEPROM load',
         motion='Printing/unlocked with explicitly prepared queue; no host-ingress or PID-tune admission proof',
         dms='single-shot trigger transfer completed at time zero; Waiting with no history, first status at120ms',
         dmsBytes=bytes(c.mem[gauge:gauge+144]).hex(),
@@ -299,6 +400,7 @@ class Foreground:
     commands = None
     planner = None
     scope_ms = 120
+    expected_thermal_passes = 1
 
     def __init__(self,c,clock,*,dms=False,commands=(),command_mode='ascii',planner_initial=None):
         self.c=c;self.clock=clock;self.peripherals=clock.peripherals
@@ -308,10 +410,16 @@ class Foreground:
         self.rounds=0;self.slices=[];self.interruptions=[];self.executed=0
         self.mask_start=None;self.masked_intervals=[]
         self.calls={};self.active=[]
+        self.fifo_peek=None
+        if self.stride_reg is None:
+            self.fifo_peek=c.img.symbols['GCodeInput::peekCurrentCommand()']
+            self.fifo_base=c.img.addr(ram_symbol(c.img,'commandQueue'))
         tokens=('GCodeInput::readFromSerial()', 'Extruder::manageTemperatures()',
                       'Commands::checkForPeriodicalActions(', 'Commands::serviceStrainGauge()',
                       'UIDisplay::slowAction(', 'DiagnosticHistory::service(',
                       'tryThermalWatchdogFeed(')
+        if self.fifo_peek is not None:
+            tokens += ('GCodeInput::peekCurrentCommand()',)
         if dms:
             from dms_foreground import DmsForeground
             tokens += DmsForeground.EXTRA_CALLS
@@ -323,7 +431,7 @@ class Foreground:
             from planner_foreground import PlannerForeground
             tokens += PlannerForeground.EXTRA_CALLS + PlannerForeground.COST_CALLS
             if 'appendExtrusion' in planner_initial:
-                tokens += PlannerForeground.CALIBRATION_CALLS
+                tokens += PlannerForeground.calibration_observation(c.img)[0]
         for token in tokens:
             found=[name for name,addr in c.img.symbols.items()
                    if addr<0x40000 and c.img.sizes[name] and token in name and '::__c' not in name]
@@ -333,10 +441,21 @@ class Foreground:
         self.thermal=c.img.find('Extruder::manageTemperatures()')
         self.feed=c.img.find('tryThermalWatchdogFeed(')
         self.init_rx_observer()
+        power=getattr(self.peripherals,'power',None)
+        if power is not None:
+            ptr=c.get(c.img.addr('tempController'),2)
+            assert c.mem[ptr+HEATER['pwmIndex']]==0 and c.mem[ptr+HEATER['pidMax']]==255
+            assert not any(c.mem[ptr+TUNE_START:ptr+TUNE_END])
+            assert struct.unpack('<f',bytes(c.mem[ptr+HEATER['pidPGain']:ptr+HEATER['pidPGain']+4]))[0]*80>255
+            c.mem[ptr+HEATER['targetTemperatureC']:ptr+HEATER['targetTemperatureC']+4]=struct.pack('<f',200)
+            c.mem[ptr+TUNE_START:ptr+TUNE_END]=bytes([c.mem[ptr+HEATER['sensorType']],255])
+            c.img.foreground_initial=dict(c.img.foreground_initial,power='conditional legal calibrated hotend0 200C target, initial duty off')
         self.initial_tune=[tuple(c.mem[c.get(c.img.addr('tempController')+2*i,2)+TUNE_START:
                                        c.get(c.img.addr('tempController')+2*i,2)+TUNE_END])
                            for i in range(c.img.sizes['tempController']//2)]
-        if planner_initial is not None and 'appendExtrusion' in planner_initial:
+        if power is not None:
+            assert self.initial_tune[0][0]>0 and self.initial_tune[0][1]==255 and all(stamp==(0,0) for stamp in self.initial_tune[1:])
+        elif planner_initial is not None and 'appendExtrusion' in planner_initial:
             assert self.initial_tune==[(row['sensor'],row['power']) for row in
                 planner_initial['appendExtrusion']['calibratedHeaterOffControllers']]
         else:
@@ -369,6 +488,15 @@ class Foreground:
         assert self.peripherals.get('elapsedMs',4)<self.scope_ms,'main fixture exceeds its declared firmware-time scope'
         while self.active and pc==self.active[-1]['returnPc'] and len(c.return_stack)==self.active[-1]['depth']:
             row=self.active.pop();row['end']=now
+            if row['function']==self.fifo_peek:
+                frames,sp=row.pop('_fifoContext')
+                assert c.return_stack==frames and c.sp==sp and c.r[1]==0
+                q=self.fifo_base;stride=GCODE_SLOT_BYTES
+                count,index=c.get(q+2*stride+2),c.get(q+2*stride)
+                assert 0<=count<=2 and 0<=index<2
+                ptr=c.pair(24)
+                assert ptr==(q+stride*index if count else 0),(count,index,ptr)
+                row['fifoPeek']=dict(count=count,readIndex=index,address=ptr,callerRestored=True)
             if self.dms is not None:self.dms.returned(row)
             if self.commands is not None:self.commands.returned(row)
             if self.planner is not None:self.planner.returned(row)
@@ -389,19 +517,23 @@ class Foreground:
                 raise InterruptReady(vector)
         # These observations belong to the instruction that will really run.
         # A boundary suspended by a pending IRQ is not counted twice.
-        if pc==self.head or pc in self.stride_uses:
+        if self.stride_reg is not None and (pc==self.head or pc in self.stride_uses):
             assert c.r[c.reg(self.stride_reg)]==GCODE_SLOT_BYTES
         if len(self.stride_uses)==4 and pc==self.stride_uses[2]:
             assert c.r[c.reg(c.img.code[pc][2][1])]==0,('nonzero high byte of copied FIFO index',hex(pc))
         if pc==self.head:self.rounds+=1
+        lcd=getattr(self.peripherals,'lcd',None)
+        if lcd is not None:lcd.boundary(pc,now)
         if self.dms is not None and pc==self.dms.gauge_clock_return:
             self.dms.observe_gauge_time()
         if pc in self.calls:
             assert c.return_stack
             if pc==self.feed:
-                assert (c.r[24],c.r[22])==(0,1), 'expected a completed regular zero-demand thermal decision'
+                assert (c.r[24],c.r[22])==(int(getattr(self.peripherals,'power',None) is not None),1), 'expected completed regular thermal decision'
             self.active.append(dict(function=pc,start=now,returnPc=c.return_stack[-1],
                                     depth=len(c.return_stack)-1))
+            if pc==self.fifo_peek:
+                self.active[-1]['_fifoContext']=(c.return_stack[:-1],c.sp+3)
             if self.dms is not None:self.dms.enter(self.active[-1])
             if self.commands is not None:self.commands.enter(self.active[-1])
             if self.planner is not None:self.planner.enter(self.active[-1])
@@ -476,7 +608,8 @@ class Foreground:
         assert c.symget(ram_symbol(c.img,'outputsAdmitted'))==1
         assert c.symget(ram_symbol(c.img,'heaterGrantProgress'))==0
         cookie=ram_symbol(c.img,'heaterResetCookie')
-        assert c.img.sizes[cookie]==4 and c.symget(cookie,4)==0
+        power=getattr(self.peripherals,'power',None)
+        assert c.img.sizes[cookie]==4 and c.symget(cookie,4)==(0xd39a6c51 if power is not None else 0)
         tx=c.img.addr('UsbSerial::tx_')
         assert c.mem[tx+64]==c.mem[tx+65] and c.mem[0xc1]==0x98
         if self.clock.tx is None:assert c.mem[tx+64]==0
@@ -486,12 +619,11 @@ class Foreground:
         assert self.mask_start is None
         thermal=len(self.calls[self.thermal]['completed'])
         assert thermal==len(self.calls[self.feed]['completed'])==len(self.peripherals.watchdog_resets)
-        assert thermal==len(self.peripherals.deadline_writes)==1
-        thermal_call,=self.calls[self.thermal]['completed']
-        feed_call,=self.calls[self.feed]['completed']
-        deadline,=self.peripherals.deadline_writes
-        reset,=self.peripherals.watchdog_resets
-        assert thermal_call['start']<feed_call['start']<deadline['cycle']<reset['cycle']<feed_call['end']<thermal_call['end']
+        assert thermal==len(self.peripherals.deadline_writes)==self.expected_thermal_passes
+        for thermal_call,feed_call,deadline,reset in zip(self.calls[self.thermal]['completed'],self.calls[self.feed]['completed'],self.peripherals.deadline_writes,self.peripherals.watchdog_resets):
+            assert thermal_call['start']<feed_call['start']<deadline['cycle']<reset['cycle']<feed_call['end']<thermal_call['end']
+        # The final controller state must match its last completed pass.
+        thermal_call=self.calls[self.thermal]['completed'][-1]
         controllers=[]
         readings=ram_symbol(c.img,'controllerReadings')
         assert c.img.sizes[readings]==5*(c.img.sizes['tempController']//2)
@@ -520,8 +652,12 @@ class Foreground:
                 lastUpdateMs=c.get(ptr+HEATER['lastTemperatureUpdate'],4),
                 pidHistoryValid=c.mem[ptr+HEATER['pidHistoryValid']],flags=c.mem[ptr+HEATER['flags']],
                 tunedSensor=c.mem[ptr+HEATER['tunedSensorType']],tunedPower=c.mem[ptr+HEATER['tunedPowerLimit']])
-            assert row['raw']==2048 and 100<row['currentC']<120 and row['targetC']==row['integral']==0
-            assert row['pidHistoryValid']==1 and row['flags']==0
+            assert row['raw']==2048 and 100<row['currentC']<120 and row['integral']==0
+            if power is not None and i==0:
+                assert row['targetC']==200 and row['flags']==2
+            else:
+                assert row['targetC']==0 and row['flags']==0
+            assert row['pidHistoryValid']==1
             assert 0<row['lastUpdateMs']<=self.peripherals.get('elapsedMs',4)<self.scope_ms
             assert (row['tunedSensor'],row['tunedPower'])==self.initial_tune[i]
             controllers.append(row)

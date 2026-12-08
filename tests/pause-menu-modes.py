@@ -85,7 +85,12 @@ int main() {
         P::FinishingManualExtrusion
     };
     using J = PrintJob::Phase;
-    const J jobs[] = {J::Idle, J::Printing, J::Braking, J::Draining, J::WaitingToOutput};
+    const J jobs[] = {
+        J::Idle, J::Printing, J::FinishingPrint, J::FinishingIdle,
+        J::OutputRequested, J::Presenting, J::PresentingStopped,
+        J::Braking, J::BrakingOutput, J::Draining, J::DrainingOutput,
+        J::CancellingStoppedOutput, J::WaitingToOutput, J::WaitingToIdle
+    };
     using T = PrintJob::Terminal;
     const T terminals[] = {T::None, T::MotionPending, T::MotionDisposed, T::Transport, T::Thermal};
     static_assert(MENU_MODE_PAUSED == 4 && MENU_MODE_PRINTING == 16, "historical menu masks");
@@ -99,8 +104,18 @@ int main() {
                 Printer::printJob.terminal_ = t;
                 const bool oldPaused = p != P::Running && p != P::RetractRequested &&
                                        p != P::RetractAndParkRequested;
-                const bool oldBusy = t == T::None && (j == J::Printing || j == J::Braking || j == J::Draining);
-                const uint8_t expected = (oldPaused ? 4 : 0) | (oldBusy ? 16 : 0);
+                // The completion owner occupies the machine from admission
+                // through tail settlement, presentation or cancellation.
+                // The existing post-drain delay itself is not a busy menu.
+                // Use named phases, never the implementation's range test.
+                const bool busyPhase = j == J::Printing || j == J::FinishingPrint ||
+                    j == J::FinishingIdle || j == J::OutputRequested ||
+                    j == J::Presenting || j == J::PresentingStopped ||
+                    j == J::Braking || j == J::BrakingOutput ||
+                    j == J::Draining || j == J::DrainingOutput ||
+                    j == J::CancellingStoppedOutput;
+                const bool expectedBusy = t == T::None && busyPhase;
+                const uint8_t expected = (oldPaused ? 4 : 0) | (expectedBusy ? 16 : 0);
                 assert(Printer::pause.menuPauseActive() == oldPaused);
                 assert(Printer::pause.isPaused() == (p != P::Running));
                 assert(Printer::activeMenuModes() == expected);

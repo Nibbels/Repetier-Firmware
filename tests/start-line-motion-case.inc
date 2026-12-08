@@ -227,15 +227,14 @@ void primeMotionCase(bool skip, unsigned pauseMode) {
     primeMotionFixture = true;
     primeSkip = skip;
     pauseQueueMode = pauseMode;
+    Printer::zMotion.configureTravel(zStepsPerMm, 200);
     if (pauseMode) {
-        Printer::pause.setParkSteps(X_AXIS,1120);
-        Printer::pause.setParkSteps(Y_AXIS,1280);
-        Printer::pause.setParkSteps(Z_AXIS,640);
-        Printer::pause.setParkSteps(E_AXIS,56);
+        // Independent physical wishes for the original 1120/1280/640/56-step case.
+        float offsets[4] = {7.0f, 8.0f, 0.5f, 0.2f};
+        assert(Printer::pause.configureParking(offsets, 0x0F));
     }
     PrintLine::linesCount = 0;
     PrintLine::replayQueuePublication = true;
-    Printer::zMotion.configureTravel(zStepsPerMm, 200);
     Printer::zMotion.setHomed(true);
     Printer::zMotion.enableCompensation();
     // Declare completed T0 homing prehistory. X home is backed off by the

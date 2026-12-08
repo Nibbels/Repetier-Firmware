@@ -121,18 +121,15 @@ struct Printer {
     static uint32_t maxTravelAccelerationStepsPerSquareSecond_[4],maxPrintAccelerationStepsPerSquareSecond_[4];
     static bool blockAll,locked,motionFault,menuPaused;
     struct Job {
-        bool active=false,terminal=false;
-        bool isBusy()const{return active;}
-        bool isIdle()const{return !active;}
+        bool active=false,terminal=false,completion=false;
+        bool isBusy()const{return active || completion;}
+        bool isIdle()const{return !active && !completion && !terminal;}
         bool commandsBlocked()const{return terminal;}
         bool emergencyLocked()const{return terminal;}
     };
     struct Pause {
-        int32_t values[4]={};bool blocked=false;
-        void setParkSteps(unsigned a,long v){assert(a<4);values[a]=int32_t(v);}
-        int32_t parkSteps(unsigned a)const{assert(a<4);return values[a];}
+        float values[4]={0,100.25f,16.125f,1.25f};bool blocked=false;
         bool blocksCalibration()const{return blocked;}
-        void scaleParkSteps(unsigned a,float factor){assert(a<3 && driveDisabled);values[a]=int32_t(values[a]*factor);}
     };
     struct Layers {int32_t start=0;unsigned resets=0;void resetTracking(int32_t value){assert(driveDisabled);start=value;++resets;}};
     struct Offset {unsigned refreshes=0;float steps=0;void refreshSteps(float v){assert(driveDisabled);steps=v;++refreshes;}};
@@ -224,9 +221,8 @@ void Printer::disableAllSteppersNow(){
     driveDisabled=true;homed=false;locked=true;extrusionOutput.inhibited=true;
 }
 unsigned derivedCalls=0,driverWrites=0,meshInvalidations=0,workingMeshInvalidations=0;
-bool meshAccepts=true,scriptActive=false;
+bool meshAccepts=true;
 void Printer::updateDerivedParameter(){assert(driveDisabled && exclusionDepth && interruptsEnabled);++derivedCalls;}
-namespace GCodeInput {bool flashScriptActive(){return scriptActive;}}
 namespace Drv8711 {
     uint8_t modes[5]={5,5,4,5,5};
     uint8_t microstepMode(uint8_t a){assert(a<5);return modes[a];}
@@ -340,7 +336,7 @@ void prepareMicrostep(){
         Printer::axisStepsPerMM_[a]=geometry.f32(microStepsField(a));
         Printer::lengths[a]=geometry.f32(shifted(Field::F_X_LENGTH,4*a));
         if(a!=Z_AXIS)Drv8711::modes[a]=geometry.u8(microModeField(a));
-        Printer::pause.values[a]=16*(a+1);
+        Printer::pause.values[a]=16.125f*(a+1);
     }
     for(uint8_t t=0;t<2;++t){
         assert(s.read(Extruder0Motion+t,data,length(Extruder0Motion+t),alerts)==Result::Ok);
@@ -449,7 +445,7 @@ void runMicrostep(const std::string& name){
     else if(name=="micro-denied-queued"){PrintLine::queued=true;expectDenied=true;}
     else if(name=="micro-denied-direct"){PrintLine::direct=true;expectDenied=true;}
     else if(name=="micro-denied-scan"){scanActive=true;expectDenied=true;}
-    else if(name=="micro-denied-script"){scriptActive=true;expectDenied=true;}
+    else if(name=="micro-denied-completion"){Printer::printJob.completion=true;expectDenied=true;}
     else if(name=="micro-denied-blockall"){Printer::blockAll=true;expectDenied=true;}
     else if(name=="micro-denied-drain"){waitAccepted=false;expectDenied=true;}
     else if(name=="micro-e-second-calibration"){
@@ -464,10 +460,10 @@ void runMicrostep(const std::string& name){
     const auto oldBytes=device.bytes;const unsigned oldPrograms=device.programs,oldReads=device.transactionReads;
     const auto oldLive=snapshot();const unsigned oldIntervals=Printer::extrusionOutput.intervalPublications;
     std::array<uint8_t,5> oldModes;std::array<float,5> oldSteps{};
-    std::array<int32_t,3> oldPark;
+    std::array<float,4> oldPark;
     std::array<float,NUM_EXTRUDER> oldAdvance;std::array<std::array<float,2>,NUM_EXTRUDER> oldOffsets;
     for(uint8_t a=0;a<5;++a){oldModes[a]=Drv8711::modes[a];if(a<3)oldSteps[a]=Printer::stepsPerMm(a);else if(a-E_AXIS<NUM_EXTRUDER)oldSteps[a]=extruder[a-E_AXIS].stepsPerMM;}
-    for(uint8_t a=0;a<3;++a)oldPark[a]=Printer::pause.parkSteps(a);
+    for(uint8_t a=0;a<4;++a)oldPark[a]=Printer::pause.values[a];
     for(uint8_t t=0;t<NUM_EXTRUDER;++t){oldAdvance[t]=extruder[t].advanceL;oldOffsets[t]={extruder[t].offsetMM[0],extruder[t].offsetMM[1]};}
     microOperation=true;
     if(directOwner){
@@ -517,9 +513,7 @@ void runMicrostep(const std::string& name){
                     assert(decoded.f32(microStepsField(a))==expected);
                     allowMicroField(allowed,microStepsField(a),4);
                 }
-                if(a<3){
-                    assert(Printer::pause.parkSteps(a)==int32_t(oldPark[a]*factor));
-                }else if(a-E_AXIS==Extruder::current->id)activeChanged=true;
+                if(a>=E_AXIS && a-E_AXIS==Extruder::current->id)activeChanged=true;
             }
             assert(Printer::manualExtrusionSteps()==lroundf(Extruder::current->stepsPerMM * DEFAULT_MANUAL_MM_E));
             assert(driverWrites==expectedDrivers);
@@ -527,7 +521,6 @@ void runMicrostep(const std::string& name){
             assert(meshInvalidations==unsigned(first<E_AXIS && expectedDrivers));
             assert(!workingMeshInvalidations && !Printer::layers.resets && !Printer::zOffset.refreshes);
             assert(Printer::stepsPerMm(Z_AXIS)==oldSteps[Z_AXIS] && Drv8711::modes[Z_AXIS]==4);
-            assert(Printer::pause.parkSteps(Z_AXIS)==oldPark[Z_AXIS]);
             assert(derivedCalls==unsigned(first<E_AXIS && expectedDrivers));
             if(expectNoChange){
                 assert(!expectedDrivers && !waitCalls && !completedDrain && !driveDisabled && homed);
@@ -544,6 +537,7 @@ void runMicrostep(const std::string& name){
         auto s=session();uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
         for(uint8_t id=1;id<=Last;++id)assert(s.read(id,data,length(id),alerts)==Result::Ok);
     }
+    for(uint8_t a=0;a<4;++a)assert(Printer::pause.values[a]==oldPark[a]);
     // No absent Extruder is accessed: its block keeps 28 canonical zero bytes.
 #if NUM_EXTRUDER==1
     if(!expectFault){for(uint8_t p=0;p<28;++p)assert(device.bytes[address(Extruder1Motion)+PayloadOffset+p]==0);}

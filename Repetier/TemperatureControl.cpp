@@ -582,7 +582,10 @@ void TemperatureController::clearTargetTemperature() {
 }
 
 void TemperatureController::setTargetTemperature(float target) {
-    if (!(target >= 0 && target <= maximumTargetC()) || Printer::heatingInhibited())
+    // A completion/Stop owns its setpoints until presentation and drain
+    // end. Preserve legitimate tail/pause restoration before presentation.
+    if (!(target >= 0 && target <= maximumTargetC()) || Printer::heatingInhibited()
+        || Printer::printJob.externalChangesBlocked())
         target = 0;
     if (isHeatingTarget(target) && autotuneIndex != 255) {
         Com::printErrorFLN(PSTR("PID autotune active"));
@@ -670,7 +673,22 @@ void TemperatureController::waitForTargetTemperature(WaitMode mode) {
 // relay fundamental accounts for unequal on/off times; span is peak-to-peak.
 // J0/J1 hotend dynamic/robust, J2/J3 bed dynamic/robust. No legacy scaling.
 // Keep the large autotune frame out of refused menu/G-code admission.
-void TemperatureController::autotunePID(float temp, uint8_t controllerId, int maxCycles, bool storeValues, int method) {
+void TemperatureController::autotunePID(AutotuneStyle style) {
+    const bool bed = pwmIndex == NUM_EXTRUDER;
+    AutotuneProfile profile = AutotuneProfile::Invalid;
+    switch (style) {
+    case AutotuneStyle::Dynamic:
+        profile = bed ? AutotuneProfile::BedDynamic : AutotuneProfile::HotendDynamic;
+        break;
+    case AutotuneStyle::Robust:
+        profile = bed ? AutotuneProfile::BedRobust : AutotuneProfile::HotendRobust;
+        break;
+    }
+    autotunePID(bed ? 60.0f : 210.0f, bed ? 16 : 10, true, profile);
+}
+
+void TemperatureController::autotunePID(float temp, int maxCycles, bool storeValues, AutotuneProfile profile) {
+    const uint8_t controllerId = pwmIndex;
     if (autotuneIndex != 255) {
         Com::printErrorFLN(PSTR("PID autotune already active"));
         return;
@@ -682,18 +700,19 @@ void TemperatureController::autotunePID(float temp, uint8_t controllerId, int ma
     }
     if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
         PrintLine::hasLines() || PrintLine::directMoveActive() ||
-        isAnyScanRunning() || GCodeInput::flashScriptActive()) {
+        isAnyScanRunning()) {
         Com::printErrorFLN(PSTR("PID autotune requires idle printer"));
         return;
     }
-    if (!autotuneProfileAllowed(controllerId, method)) {
+    if (!autotuneProfileAllowed(controllerId, profile)) {
         Com::printErrorFLN(PSTR("PID autotune: invalid profile for heater"));
         return;
     }
-    autotunePIDPrepared(temp, controllerId, maxCycles, storeValues, method);
+    autotunePIDPrepared(temp, maxCycles, storeValues, profile);
 }
 
-__attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float temp, uint8_t controllerId, int maxCycles, bool storeValues, int method) {
+__attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float temp, int maxCycles, bool storeValues, AutotuneProfile profile) {
+    const uint8_t controllerId = pwmIndex;
     clearTargetTemperature();
     const bool bed = controllerId == NUM_EXTRUDER;
     const float hysteresis = 0.375f;
@@ -716,6 +735,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     Printer::idleStatus.cancel();
     UI_STATUS_UPD(UI_TEXT_PID);
     Com::printInfoFLN(PSTR("PID autotune started"));
+    const int method = static_cast<int>(profile);
     Com::printFLN(PSTR("Profile J: "), method);
     autotuneAbortRequested = false;
     autotuneTemperatureLimit = cutoff;

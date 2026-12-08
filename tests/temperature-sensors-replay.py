@@ -131,7 +131,7 @@ int main() {
     for (unsigned type=1; type<256; ++type) {
         const bool ntc = (type >= 1 && type <= 4) || (type >= 8 && type <= 14);
         if (!ntc && type != 53 && type != 60 && type != 100) continue;
-        for (unsigned raw : {0u, 102u, 4092u, 4095u}) {
+        for (unsigned raw=0; raw<4096; ++raw) {
             sample=raw;
             for (unsigned route=0; route<2; ++route) {
                 TemperatureController c{uint8_t(type), 2, -123, -999.0f};

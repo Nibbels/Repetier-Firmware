@@ -27,7 +27,8 @@ pre=r'''
 #define UI_TEXT_CONFIGURATION "configuration"
 #define UI_TEXT_RESTORE_DEFAULTS "defaults"
 #define UI_TEXT_OK "ok"
-static bool terminal=false,block=false,resetWithAlerts=true;
+static bool terminal=false,block=false,resetWithAlerts=true,lateReportFault=false,transitionActive=false;
+static unsigned parkResets=0;
 static unsigned injection=0,steps=0,applied=0,motionFinished=0,diagnostics=0,normal=0,cleared=0,initOutputs=0,restoreCalls=0,loadCalls=0,meshInvalidations=0;
 static void faultPoint(){if(++steps==injection)terminal=true;}
 static void normalOutput(){assert(!terminal);++normal;}
@@ -45,7 +46,7 @@ static uint32_t pending;
 namespace Printer {
 bool& blockAll=block;
 struct Job {bool isBusy(){return false;}bool commandsBlocked(){return terminal;}bool emergencyLocked(){return terminal;}}printJob;
-struct Pause{bool isPaused(){return false;}}pause;
+struct Pause{bool isPaused(){return false;}bool blocksCalibration(){return transitionActive;}void restoreDefaultParking(){assert(!terminal&&!block&&!transitionActive);++parkResets;}}pause;
 bool needsCMPwait(){return false;}
 void lockMovement(){}
 void disableAllSteppersNow(){assert(!terminal);}
@@ -80,8 +81,7 @@ struct LiveSettings{
     uint8_t bedCutoff(){return resetWithAlerts?0:100;}
 };
 struct Session{
-    Result restore(FactoryDefaults&,Inspection& s,bool reset,bool fold){
-        assert(!fold);
+    Result restore(FactoryDefaults&,Inspection& s,bool reset){
         ++restoreCalls;assert(!outputsAdmitted&&!loaded);
         s.alerts=reset&&resetWithAlerts?AllAlerts:0;
         for(unsigned i=0;i<5;++i)faultPoint();
@@ -98,12 +98,11 @@ struct Session{
     }
 };
 Session session(){return {};}
-namespace BedMesh { bool readFoldIntent(bool&){assert(false && "factory reset must skip fold replay");return false;} }
 bool invalidateMeshes(){++meshInvalidations;faultPoint();return true;}
 struct EEPROM{
     static bool settingsReady();static bool recoveryPending();static bool lastOperationSucceeded();
     static const char* recoveryDialogTag();static void restoreEEPROMSettingsFromConfiguration();
-    static void reportRecovery(){assert(!terminal);++diagnostics;}
+    static void reportRecovery(){assert(!terminal);++diagnostics;if(lateReportFault)terminal=true;}
 };
 namespace Commands {
 enum class MotionWait{AllOutputs};enum class PauseWait{Resume};
@@ -120,27 +119,31 @@ main=r'''
 static void reset(unsigned at,bool alerts){
     terminal=block=false;loaded=outputsAdmitted=lastOk=true;settingsFaultLatched=false;
     pending=0;injection=at;steps=applied=motionFinished=diagnostics=normal=cleared=initOutputs=restoreCalls=loadCalls=meshInvalidations=0;
-    resetWithAlerts=alerts;heatedBedController.cutoff=100;
+    resetWithAlerts=alerts;heatedBedController.cutoff=100;parkResets=0;lateReportFault=transitionActive=false;
 }
 int main(){
     reset(0,false);restoreConfigurationDefaults();
-    assert(EEPROM::settingsReady()&&lastOk&&normal==2&&applied==Last&&motionFinished==1&&initOutputs==2);
+    assert(EEPROM::settingsReady()&&lastOk&&normal==2&&applied==Last&&motionFinished==1&&initOutputs==2&&parkResets==1);
     const unsigned noAlerts=steps;
     for(unsigned at=1;at<=noAlerts;++at){
         reset(at,false);restoreConfigurationDefaults();
-        assert(terminal&&!outputsAdmitted&&!loaded&&!lastOk&&!normal&&!initOutputs);
+        assert(terminal&&!outputsAdmitted&&!loaded&&!lastOk&&!normal&&!initOutputs&&!parkResets);
         assert(heatedBedController.cutoff==0);
     }
     reset(0,true);restoreConfigurationDefaults();
-    assert(!EEPROM::settingsReady()&&lastOk&&EEPROM::recoveryPending()&&!normal&&meshInvalidations==1);
+    assert(!EEPROM::settingsReady()&&lastOk&&EEPROM::recoveryPending()&&!normal&&meshInvalidations==1&&parkResets==1);
     const unsigned withAlerts=steps;
     for(unsigned at=1;at<=withAlerts;++at){
         reset(at,true);restoreConfigurationDefaults();
-        assert(terminal&&!outputsAdmitted&&!loaded&&!lastOk&&!normal&&!initOutputs);
+        assert(terminal&&!outputsAdmitted&&!loaded&&!lastOk&&!normal&&!initOutputs&&!parkResets);
         assert(heatedBedController.cutoff==0);
     }
     reset(0,false);terminal=true;restoreConfigurationDefaults();assert(!restoreCalls&&!normal);
     reset(0,false);terminal=true;EEPROM::restoreEEPROMSettingsFromConfiguration();assert(!restoreCalls&&!normal&&!lastOk);
+    reset(0,false);lateReportFault=true;restoreConfigurationDefaults();
+    assert(terminal&&!parkResets&&!normal);
+    reset(0,false);transitionActive=true;EEPROM::restoreEEPROMSettingsFromConfiguration();
+    assert(!parkResets); // A canceled pause frame may still be unwinding.
     printf("Standard EEPROM configuration unwind: %u fault injection points, recovery and success paths PASS\n",noAlerts+withAlerts);
 }
 '''

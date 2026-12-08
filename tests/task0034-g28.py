@@ -27,7 +27,7 @@ assert len(xyBits.splitlines()) == 2
 xyState=printerHeader[printerHeader.index("    static constexpr uint8_t toolHomingShift"):printerHeader.index("    static float feedrate;")]
 permission=printerHeader[printerHeader.index("    static bool toolHomingRequired()"):printerHeader.index("    static INLINE uint8_t activeMenuModes()")]
 rf=(root/"Repetier/RF.cpp").read_text()
-admit=rf[rf.index("unsigned char isMovingAllowed("):rf.index("unsigned char isHomingAllowed(")]
+admit=rf[rf.index("unsigned char isMovingAllowed("):rf.index("bool hardwareTypeMatches(")]
 toolMove=extruder[extruder.index("__attribute__((noinline)) int32_t ToolOffsets::steps("):extruder.index("void ToolOffsets::adjustSecondary(")]
 prelude=r"""
 #include <cassert>
@@ -40,6 +40,7 @@ prelude=r"""
 #include "Constants.h"
 #include "ManualMotion.h"
 #include "MotorWake.h"
+#include "MotionSafety.h"
 MotorWake motorWake;
 #define PSTR(x) x
 #define UI_STATUS_UPD(x) ((void)0)
@@ -83,6 +84,8 @@ void printF(const char*){assert(!masked);}
 void printFLN(const char*){assert(!masked);}
 void printErrorFLN(const char*){assert(!masked);}
 }
+constexpr const char* ui_text_home="Home";
+constexpr const char* ui_text_operation_denied="Operation denied";
 constexpr const char* ui_text_home_unknown="Home unknown";
 constexpr const char* ui_text_set_origin="Set origin";
 void showError(const char*,const char*){assert(!masked);}
@@ -116,9 +119,10 @@ struct ExtrusionOutput {
     void setAdvanceEnabled(bool) {}
 };
 Extruder* Extruder::current=&extruder[0];
+bool bedCalibrationReady(){return true;} // calibrated profile for the homing trace
 namespace Printer {
 bool blockAll, movementUnlocked_;
-uint8_t flag3;
+uint8_t xyReferenceFlags;
 void setHomed(int,int,int);
 #include "permissions.inc"
 ExtrusionOutput extrusionOutput;
@@ -265,7 +269,6 @@ struct GCode {
     bool hasZ() const { return fields&4; }
     bool hasE() const { return fields&8; }
 };
-bool isHomingAllowed(GCode*){return settings&&!isAnyScanRunning();}
 """
 main=r"""
 void reset(int axis,Fault f) {
@@ -282,7 +285,7 @@ void reset(int axis,Fault f) {
     }
     masked=panel=scan=scanAbort=false;drain=zSafe=settings=true;
     Printer::printJob.blocked=Printer::blockAll=false;
-    Printer::flag3=Printer::xHomedMask|Printer::yHomedMask;
+    Printer::xyReferenceFlags=Printer::xHomedMask|Printer::yHomedMask;
     Printer::lockMovement();
     toolDivisor[0]=toolDivisor[1]=1;
 }

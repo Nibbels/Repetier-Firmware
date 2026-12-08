@@ -197,13 +197,6 @@ public:
             && get32(Header::Master)==masterCrc() && readBlock(id,data,n);
     }
 
-    // Only the external, verified fold intent authorizes this absolute replay.
-    // Its owner excludes unrelated settings writes until both stores commit.
-    bool completeMeshOffsetFold() {
-        const uint8_t zero[4]={};
-        return length(ZOffset)==sizeof(zero) && writeBlock(ZOffset,zero,sizeof(zero)) && finish();
-    }
-
     Inspection inspect() {
         Inspection result;
         if(!headerValid()) return result;

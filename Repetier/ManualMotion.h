@@ -7,6 +7,6 @@
 enum class QueueMoveMode : uint8_t { Ordinary, StopAtEndstop, Homing, HomingToEndstop };
 
 // Foreground direct-move admission and feedrate selection, not a queued command.
-enum class DirectMoveMode : uint8_t { Configured = 0, Homing, PauseExtrusion };
+enum class DirectMoveMode : uint8_t { Configured = 0, Homing, DeferredExtrusion };
 
 

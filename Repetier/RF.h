@@ -24,6 +24,5 @@
 extern void initRF(void);
 bool hardwareTypeMatches();
 extern void loopFeatures(void);
-extern void outputObject(bool showerrors = true);
 extern void queueTask(QueueTask task);
 extern void cleanupEPositions(void);

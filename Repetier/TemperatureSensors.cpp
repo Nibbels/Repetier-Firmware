@@ -19,6 +19,7 @@
 
 #include "Repetier.h"
 #include "TemperatureSensorCatalog.h"
+#include "TemperatureAdcDomain.h"
 
 // Epcos B57560G0107F000
 const short temptable_1[][2] PROGMEM = {
@@ -244,7 +245,7 @@ bool updateSensorReading(Sensor& sensor, HAL::HeaterSample* sample,
     bool sampleFresh = sample ? sample->read(sensorPin, raw, publication) : HAL::temperatureAdcSample(sensorPin, raw, publication);
     if (observation) observation->observe(sampleFresh, raw);
     // Exact rails are saturation/open/short candidates, not heat authorization.
-    sampleFresh = sampleFresh && raw > 0 && raw < 4092;
+    sampleFresh = sampleFresh && TemperatureAdcDomain::isInterior(raw);
     currentTemperature = raw;
 
     switch (definition.conversion) {

@@ -60,14 +60,14 @@ void UIDisplay::senseOffsetDownAction() {
 
 void UIDisplay::zOffsetPlusAction() {
     if (isAnyScanRunning()) return;
-    Printer::zOffset.adjustWithBedButton(Z_OFFSET_BUTTON_STEPS, ZOffset::maxManualMicrometers, Printer::stepsPerMm(Z_AXIS));
-    EEPROM::storeManualZOffset();
+    if (!BedMesh::adjustManualOffset(Z_OFFSET_BUTTON_STEPS))
+        Com::printErrorFLN(PSTR("Z-offset edit rejected"));
 }
 
 void UIDisplay::zOffsetMinusAction() {
     if (isAnyScanRunning()) return;
-    Printer::zOffset.adjustWithBedButton(-Z_OFFSET_BUTTON_STEPS, ZOffset::maxManualMicrometers, Printer::stepsPerMm(Z_AXIS));
-    EEPROM::storeManualZOffset();
+    if (!BedMesh::adjustManualOffset(-Z_OFFSET_BUTTON_STEPS))
+        Com::printErrorFLN(PSTR("Z-offset edit rejected"));
 }
 
 void UIDisplay::pressPlay() {
@@ -168,7 +168,7 @@ void UIDisplay::executeCommandAction(int action) {
             showError(ui_text_home, ui_text_operation_denied);
             break;
         }
-        if (!isHomingAllowed(NULL, 1))
+        if (!isHomingAllowed())
             break;
         exitmenu();
         Printer::homeAxesAndEnableCompensation(all || action == UI_ACTION_HOME_X,
@@ -296,7 +296,10 @@ void UIDisplay::executeCommandAction(int action) {
     }
 
     case UI_ACTION_RF_OUTPUT_OBJECT: {
-        outputObject(); // Als UI_ACTION_RF_OUTPUT_OBJECT
+        if (Printer::printJob.requestPresentation())
+            exitmenu();
+        else
+            showError(ui_text_output_object, ui_text_operation_denied);
         break;
     }
     }

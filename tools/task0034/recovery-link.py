@@ -229,15 +229,16 @@ def proven_parser_tables(instructions):
             check,branch,default,inside=seq[1:5]
             count=imm(w[1])
         elif ins[4]=="dispatchScanWork(bool)":
-            # HeatBedScan::step() inlined into the dispatcher: load an
-            # 8-bit phase, subtract one, check the 21- or 40-entry table, zero extend,
+            # HeatBedScan::step() / ZOffsetScan::tick() inlined into the dispatcher:
+            # load an 8-bit phase, subtract one, check the bounded table
+            # (observed 10, 21 or 40 entries), zero extend,
             # then use the same far-flash word-table helper. Unlike the
             # parser the default path may precede the table.
             seq=instructions[i-10:i+1]
             if len(seq)!=11 or any(x[4]!=ins[4] for x in seq):continue
             w=[word(x) for x in seq]
             if len(seq[0][1])!=4 or int.from_bytes(seq[0][1][:2],"little")!=0x91e0:continue
-            if w[1]!=0x50e1 or w[2] not in (0x31e5,0x32e8) or w[3]!=0xf008 or (w[4]&0xf000)!=0xc000:continue
+            if w[1]!=0x50e1 or w[2] not in (0x30ea,0x31e5,0x32e8) or w[3]!=0xf008 or (w[4]&0xf000)!=0xc000:continue
             if w[5:7]!=[0xe0f0,0x2788]:continue
             check,branch,default,inside=seq[2:6]
             count=imm(w[2])
@@ -298,9 +299,9 @@ def proven_parser_tables(instructions):
             address=int.from_bytes(operand[1],"little")
             data=(end-2,tail[1][:2],".word","",ins[4])
             if tail[2]=="call" or (tail[2]=="jmp" and tail[1][2:]==bytes.fromhex("8091")):
-                # RF1000 #2106 and RF2000v2 #887: the last word may decode
-                # as CALL (0x94bf) or JMP (0x945d), consuming the first
-                # word of the real LDS r24. The preceding status path
+                # RF1000 #2106, RF2000v2 #2200 (Mesh) and #887 (Q18): the
+                # last word may decode as CALL (0x94bf) or JMP (0x940c/0x945d),
+                # consuming the first word of the real LDS r24. The status path
                 # jumps directly to this boundary, independently of the
                 # switch destinations. Require the encoded entry, SRAM
                 # operand and following zero test, not just a comment.

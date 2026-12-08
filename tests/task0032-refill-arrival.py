@@ -109,13 +109,31 @@ UNIT = 1 << 23
 # queued publication, nominal E stores or arrival envelope change.
 # Retiring the display-only mode removes one static byte definition in Printer.cpp;
 # no queued geometry, publication, period or stop behavior changes in this delta.
+# Format-10 admission adds a rejection before prepareQueueMove and a profile
+# gate at CMP enable. Accepted queue manifests, vMax, Bresenham, E publication
+# and executor periods are unchanged. Recheck linked costs.
+# Full Printer.cpp source delta reviewed against 189523e1, fb1a911a and
+# 1e5faddf: exact independent stop/boot and format-10 admission hunks retained.
+# Original candidate source-pin evidence: #2197 artifact 16023838185;
+# reconstruct Git source by stripping Arduino's first #line. No predicate relaxed.
+# FastIO setup hunks and format-10 admission hunks combined exactly; fresh linked costs required.
+# Combined exact source pin: preserve both reviewed deltas; rerun linked costs.
+# CU-051 A preserves the admitted stop-tail geometry and E stores while
+# revoking grants/targets immediately after the Stop admission lock.
+# CU-051 B removes only the exclusive typed modal output adapter in Printer.cpp,
+# renames the identical async direct E mode, and adds a guarded foreground
+# Y/Z presentation admission/return in Motion.cpp/.h. No queued planner,
+# nominal slot period, vMax, Bresenham, ordinary G1 publication or E geometry
+# change in these reviewed deltas. Mesh format-10 rejection is retained.
+# All 13 source blobs compared; exactly these three pins changed. This transfers
+# only the arrival lemma on accepted manifests; fresh linked proof mandatory.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '2cae62ed505f8019f7142ac841372b762d94ec6f13081ca9be685a794f502969',
+    'Repetier/Printer.cpp': '176933461624a362a880d9f1a72f4b4f25578a4a58380aa6c4043d40621495dc',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
-    'Repetier/Motion.h': 'fff508e667ef23a69ee94745258d36b865b893e4a4c0d4779eb0b30f079a0627',
+    'Repetier/Motion.h': '3e9da0677825b01eef497c6b50a500a59280a6b05bb0513ef350d8dff54b30e5',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
-    'Repetier/Motion.cpp': 'b35fb5c1d82b9f47c3c48b59d6a6601f5c3107cd682534e02c9dab8ecdc513bf',
+    'Repetier/Motion.cpp': '42eda8a19f71c4e4017809f441089ecd741382f1e2957ff08218edfb06f35685',
     'Repetier/MotionPlanner.cpp': 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
     'Repetier/MoveQueue.h': '48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',
