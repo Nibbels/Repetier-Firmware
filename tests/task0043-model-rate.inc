@@ -41,7 +41,7 @@ ModelBefore task0043CaptureModel() {
     b.ratio=ExtrusionCompensation::prepareRatio(Printer::extrusionCompensation.ratio());
     b.period=StepExecutor::stepIntervalTicks;
     b.guard=modelContext();
-    const auto* move=PrintLine::queue.active();
+    auto* move=PrintLine::queue.active(); // isBlocked() is a non-const read accessor
     if(move && move->primaryAxis<=Y_AXIS) {
         b.e=move->delta[E_AXIS];b.primary=move->delta[move->primaryAxis];
         b.eligible=b.guard && StepExecutor::queuedMotionMoving()
