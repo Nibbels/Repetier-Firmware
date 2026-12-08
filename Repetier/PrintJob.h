@@ -90,11 +90,8 @@ public:
         const Phase phase = phase_;
         return !emergencyLocked() && (phase == Phase::FinishingPrint || phase == Phase::FinishingIdle);
     }
-    bool requestPresentation() {
-        if (!isIdle()) return false;
-        phase_ = Phase::OutputRequested;
-        return true;
-    }
+    // Panel only: reserve an idle completion, then return to the outer loop.
+    bool requestPresentation();
     bool outputRequested() const { return !emergencyLocked() && phase_ == Phase::OutputRequested; }
     bool beginPresentation() {
         if (!finishing()) return false;
@@ -156,7 +153,8 @@ public:
     }
 
     void service(uint32_t now);
-    // Outer Commands::commandLoop only, after old queued commands retire.
+    // Outer Commands::commandLoop only. Stop waits for old FIFO retirement;
+    // an idle panel request precedes newly arriving host commands.
     void servicePendingOutput(uint32_t now);
 
 private:

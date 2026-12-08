@@ -79,6 +79,14 @@ void Commands::commandLoop() {
         Commands::checkForPeriodicalActions(hostScan ? Calibrating : Processing);
         return;
     }
+    // A panel output request was admitted only with an empty host FIFO.
+    // Its outer UI frame has now returned. Newly received commands stay
+    // queued behind this local operation, not discarded or run first.
+    if (!blocked && Printer::printJob.outputRequested()) {
+        Printer::printJob.servicePendingOutput(HAL::timeInMilliseconds());
+        DiagnosticHistory::service();
+        return;
+    }
     GCode* code = GCodeInput::peekCurrentCommand();
     if (code) {
         if (!blocked && deferHostForPanel(code)) {
@@ -103,8 +111,10 @@ void Commands::commandLoop() {
     }
     // A canceled command may still have been on the stack during periodic
     // service. Do not start stop-output until that frame and all old
-    // admitted commands have retired. A terminal thermal phase never outputs.
-    if (!Printer::printJob.emergencyLocked() && !GCodeInput::peekCurrentCommand())
+    // admitted commands have retired. Idle panel output starts at the
+    // next outer-loop arbitration above (including host recovery checks).
+    if (!Printer::printJob.emergencyLocked() && !Printer::printJob.outputRequested() &&
+        !GCodeInput::peekCurrentCommand())
         Printer::printJob.servicePendingOutput(HAL::timeInMilliseconds());
     DiagnosticHistory::service();
 } // commandLoop

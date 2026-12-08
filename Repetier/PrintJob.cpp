@@ -80,6 +80,18 @@ static bool completionAdmitted() {
            !TemperatureController::autotuneActive() && !Printer::panelJogActive();
 }
 
+bool PrintJob::requestPresentation() {
+    // A panel key may be handled by another command's nested service frame.
+    // Claim only a genuinely idle machine; never insert output ahead of an
+    // already admitted host command or interrupt a local motion owner.
+    if (!isIdle() || !completionAdmitted() || Printer::pause.blocksCalibration() ||
+        PrintLine::hasLines() || PrintLine::directMoveActive() ||
+        GCodeInput::peekCurrentCommand() || GCodeInput::dispatchDeferred())
+        return false;
+    phase_ = Phase::OutputRequested;
+    return true;
+}
+
 void PrintJob::finishAndPresent() {
     if (!completionAdmitted() || Printer::pause.blocksCalibration() || !beginCompletion()) {
         showError(ui_text_output_object, ui_text_operation_denied);

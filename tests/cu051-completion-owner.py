@@ -21,7 +21,8 @@ fixture = r"""
 #include <initializer_list>
 #include "PrintJob.h"
 
-static bool irq, queued, direct, settled;
+static bool irq, queued, direct, settled, hostQueued, hostDeferred;
+static bool heatBlocked, scanActive, primeActive, tuneActive, panelActive, pauseActive;
 static uint32_t now;
 static unsigned reads, finishes, scans, reports, allowances, tails, presentations;
 static unsigned action;
@@ -32,7 +33,11 @@ struct InterruptProtectedBlock {
     InterruptProtectedBlock(){irq=false;}
     ~InterruptProtectedBlock(){irq=saved;}
 };
-namespace GCodeInput { void readFromSerial(){assert(irq);++reads;} }
+namespace GCodeInput {
+    void readFromSerial(){assert(irq);++reads;}
+    bool peekCurrentCommand(){return hostQueued;}
+    bool dispatchDeferred(){return hostDeferred;}
+}
 namespace PrintLine {
     bool hasLines(){return queued;}
     bool directMoveActive(){return direct;}
@@ -44,10 +49,10 @@ struct ExtrusionOutput {
 namespace Printer {
     extern PrintJob printJob;
     bool blockAll;
-    bool heatingInhibited(){return false;}
-    bool panelJogActive(){return false;}
-    struct Start{bool active()const{return false;}}startLine;
-    struct Pause{bool blocksCalibration()const{return false;}}pause;
+    bool heatingInhibited(){return heatBlocked;}
+    bool panelJogActive(){return panelActive;}
+    struct Start{bool active()const{return primeActive;}}startLine;
+    struct Pause{bool blocksCalibration()const{return pauseActive;}}pause;
     ExtrusionOutput extrusionOutput;
     void finishPrintStop(){
         assert(irq && printJob.stopBraking());
@@ -59,8 +64,8 @@ namespace Printer {
     }
 }
 #define PSTR(x) x
-static bool isAnyScanRunning(){return false;}
-struct TemperatureController{static bool autotuneActive(){return false;}};
+static bool isAnyScanRunning(){return scanActive;}
+struct TemperatureController{static bool autotuneActive(){return tuneActive;}};
 const char* ui_text_output_object="output";
 const char* ui_text_operation_denied="denied";
 void showError(const char*,const char*){}
@@ -138,7 +143,8 @@ checks = r"""
 static void reset(){
     Printer::printJob=PrintJob{};
     Printer::blockAll=false;
-    irq=true;queued=direct=settled=false;now=0;
+    irq=true;queued=direct=settled=hostQueued=hostDeferred=false;now=0;
+    heatBlocked=scanActive=primeActive=tuneActive=panelActive=pauseActive=false;
     reads=finishes=scans=reports=allowances=tails=presentations=0;
     action=0;expectedPrinting=stoppedPresentation=false;
 }
@@ -197,6 +203,16 @@ int main(){
         case 4:assert(presentations==1&&j.stopBraking());stopDrain(0,false,false,0);break;
         case 5:assert(presentations==1&&j.transportEmergency());break;
         }
+        ++count;
+    }
+    // Every existing physical/host owner independently denies idle panel
+    // admission without changing the state or starting any output.
+    for(bool* blocker:{&Printer::blockAll,&queued,&direct,&hostQueued,&hostDeferred,
+                       &heatBlocked,&scanActive,&primeActive,&tuneActive,&panelActive,&pauseActive}){
+        reset();*blocker=true;
+        assert(!j.requestPresentation()&&j.isIdle()&&!tails&&!presentations);
+        *blocker=false;
+        assert(j.requestPresentation()&&j.outputRequested());
         ++count;
     }
     // Idle panel request has no print-tail/pressure ownership before the
