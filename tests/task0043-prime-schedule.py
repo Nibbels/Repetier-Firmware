@@ -24,6 +24,12 @@ def extract(source):
 
 
 def candidate(source):
+    source = replace_once(source,
+        "    if (PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,false,axes & (PrimeX | PrimeY))\n"
+        "        != QueueMoveResult::Rejected)",
+        "    const auto result=PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,false,axes & (PrimeX | PrimeY));\n"
+        "    task0043ObservePrimeResult(result);\n"
+        "    if (result != QueueMoveResult::Rejected)")
     source = replace_once(
         source,
         "        for (float progress = 0.0025f; progress <= 1.0f; progress += 0.0025f) {",

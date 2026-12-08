@@ -16,7 +16,7 @@ using Stage = PrimeSchedule::Stage;
 constexpr uint8_t X_AXIS = 0, Y_AXIS = 1, Z_AXIS = 2, E_AXIS = 3;
 constexpr int Processing = 1;
 enum class QueueMoveMode { Ordinary };
-enum class QueueMoveResult { Rejected, Published };
+enum class QueueMoveResult { Rejected, Published, NoMotion };
 
 namespace DigitCompensation {
 struct FlowProfile { int16_t minimum, maximum; int8_t e, speed; };
@@ -36,7 +36,7 @@ struct Record {
     bool accepted;
 };
 enum class Fault { None, SkipDuringService, StopDuringService, SkipDuringWait,
-                   StopDuringWait, RejectOneMove };
+                   StopDuringWait, RejectOneMove, NoMotionOneMove };
 struct Fixture {
     std::vector<Record> submitted;
     MoveTarget target;
@@ -45,6 +45,8 @@ struct Fixture {
     bool skip = false, blocked = false;
     Fault fault = Fault::None;
     unsigned faultAt = 0, services = 0, waits = 0, activities = 0;
+    bool rejected = false;
+    unsigned noMotionResults = 0;
 } f;
 struct Tool { float offsetMM[2]; } extruder[2]{};
 
@@ -93,10 +95,19 @@ struct PrintLine {
         f.submitted.push_back({draft, feed, xyMask, ok});
         if (!ok) return QueueMoveResult::Rejected;
         f.target = draft;
-        return QueueMoveResult::Published;
+        return f.fault == Fault::NoMotionOneMove && f.waits == f.faultAt
+            ? QueueMoveResult::NoMotion : QueueMoveResult::Published;
     }
 };
 struct HAL { static uint32_t timeInMilliseconds() { return f.services; } };
+
+// Called at the actual producer's returned admission result, not from
+// the independent fixture's submitted-command record. Sticky within
+// a research session; no shipping state or change to the producer.
+static void task0043ObservePrimeResult(QueueMoveResult result) {
+    if (result == QueueMoveResult::Rejected) f.rejected = true;
+    else if (result == QueueMoveResult::NoMotion) ++f.noMotionResults;
+}
 
 namespace original {
 #include "prime-original.inc"
@@ -110,6 +121,8 @@ struct Result {
     MoveTarget finalTarget;
     unsigned services, waits, activities;
     bool skipped, blocked;
+    bool rejected;
+    unsigned noMotionResults;
 };
 
 Result run(bool candidate, float length, float offset, uint8_t feed,
@@ -125,7 +138,8 @@ Result run(bool candidate, float length, float offset, uint8_t feed,
         scheduled::queueLines({{1500, 4500, -70, -83}, amount, feed, lines, 23.0f});
     else
         original::queueLines({{1500, 4500, -70, -83}, amount, feed, lines, 23.0f});
-    return {f.submitted, f.target, f.services, f.waits, f.activities, f.skip, f.blocked};
+    return {f.submitted, f.target, f.services, f.waits, f.activities, f.skip, f.blocked,
+            f.rejected, f.noMotionResults};
 }
 
 void sameTarget(const MoveTarget& a, const MoveTarget& b) {
@@ -194,6 +208,42 @@ void compare(float length, float offset, uint8_t feed, uint8_t amount, uint8_t l
     totals.changedFeeds += changed;
 }
 
+
+// All 803 calls of an actual two-line producer: independently inject
+// one failed admission or one valid zero-step return. Queue results
+// are fixture premises; NoMotion does not establish physical deposition.
+void admissionWitness() {
+    const auto baseline = run(false,170,33.6f,15,20,2,true,Fault::None,0);
+    assert(baseline.records.size()==803 && baseline.activities==803);
+    unsigned hidden=0;
+    for (unsigned at=1; at<=803; ++at) {
+        for (auto fault : {Fault::RejectOneMove, Fault::NoMotionOneMove}) {
+            const auto v=run(true,170,33.6f,15,20,2,true,fault,at);
+            const bool rejected=fault==Fault::RejectOneMove;
+            assert(v.records.size()==803 && v.waits==803 && v.services==800);
+            assert(!v.skipped && !v.blocked);
+            assert(v.rejected==rejected && v.noMotionResults==unsigned(!rejected));
+            assert(v.activities==803-unsigned(rejected));
+            for (unsigned i=0; i<803; ++i)
+                assert(v.records[i].accepted==!(rejected && i+1==at));
+            bool finalMatches=true;
+            for (unsigned axis=0; axis<4; ++axis)
+                finalMatches=finalMatches &&
+                    v.finalTarget.axes[axis]==baseline.finalTarget.axes[axis];
+            // Independent command geometry: approach alone sets Z;
+            // the penultimate command sets final X/E, final one sets Y.
+            // Every other rejected absolute target can be overwritten.
+            if (rejected) {
+                assert(finalMatches==(at>1 && at<802));
+                hidden+=finalMatches;
+            } else assert(finalMatches);
+        }
+    }
+    assert(hidden==800);
+    std::printf("Task0043 producer admission: tools=%d reject=803 noMotion=803 hiddenEndpointReject=800 PASS\n",
+                NUM_EXTRUDER);
+}
+
 void bounds() {
     assert(!PrimeSchedule::plan(106.4f, 50, 1726, true).active());
     assert(!PrimeSchedule::plan(106.4f, 15, 1726, false).active());
@@ -240,4 +290,5 @@ int main() {
                 NUM_EXTRUDER, totals.cases, totals.scheduledCases, totals.unchangedCases,
                 totals.faultCases, totals.records, totals.changedFeeds,
                 totals.minimumIdealDwell, totals.maximumAddedIdealSeconds);
+    admissionWitness();
 }
