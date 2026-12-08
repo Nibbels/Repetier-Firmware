@@ -1,0 +1,51 @@
+CU-031 diagnostic only; GCC 14.2.0 x86_64; C++11 -O1 ASan+UBSan non-recover.
+Baseline exact repository blobs:
+TwiTransfer.h defd2da9b1b1d24218942e46e49dde1185c014bd
+TwiTransfer.cpp ece2c2856ba52a190fff9f12c371bceae00b2ec8
+Oracle C++ acd4797837cee20cace06dadbda95ddcabd420f6
+Oracle Python c4b9e11b9a1cd89c6bc9ac1a3739415f7147ed8e
+Baseline stderr/stdout (exit 1, expected counterexamples):
+admission owned-write n=1 prefix/address=128 status=0
+admission owned-write n=2 prefix/address=128 status=0
+admission owned-write n=3 prefix/address=128 status=0
+admission owned-write n=1 prefix/address=129 status=0
+fault-termination owned-write n=1 prefix/address=0 status=24
+fault-termination owned-write n=1 prefix/address=0 status=32
+fault-termination owned-write n=1 prefix/address=0 status=40
+fault-termination owned-write n=1 prefix/address=0 status=64
+invalid-event-buffer borrowed-write n=1 prefix/address=0 status=88
+invalid-event-buffer borrowed-write n=1 prefix/address=1 status=88
+invalid-event-buffer borrowed-write n=2 prefix/address=0 status=80
+invalid-event-buffer borrowed-write n=2 prefix/address=0 status=88
+alias wire address=146
+concrete-witness probe n=0 prefix/address=0 status=0
+concrete-witness owned-read n=1 prefix/address=1 status=24
+concrete-witness borrowed-write n=1 prefix/address=1 status=64
+concrete-witness probe n=0 prefix/address=0 status=40
+admission checks=918016 failures=17792
+valid-wire checks=1808640 failures=0
+lease checks=355850 failures=0
+fault-termination checks=409884 failures=27992
+invalid-event-buffer checks=142989 failures=4749
+concrete-witness checks=7 failures=5
+timeout checks=23 failures=0
+busy-rejected-unchanged checks=53377 failures=0
+
+Detached proposal only (not applied to repository production source):
+TwiTransfer.h 877a9125d4c7e1543010ec7f623c51a930c16374
+TwiTransfer.cpp 82327698caec01885e8eb39a34a9500e29c30441
+admission checks=918016 failures=0
+valid-wire checks=1808640 failures=0
+lease checks=355850 failures=0
+fault-termination checks=433087 failures=0
+invalid-event-buffer checks=142989 failures=0
+concrete-witness checks=7 failures=0
+timeout checks=23 failures=0
+busy-rejected-unchanged checks=53377 failures=0
+exit=0
+
+No ASan/UBSan findings on either run. First local compile had a C++11
+aggregate-initialization error in the oracle's Check type; repaired with
+explicit constructor before the archived run. No production modification.
+Fault counts differ in total because STOP-completion checks are conditional
+on an observed STOP command; the same fault-prefix matrix was driven.

@@ -1,0 +1,129 @@
+--- a/Repetier/TwiTransfer.h
++++ b/Repetier/TwiTransfer.h
+@@ -34,12 +34,15 @@
+ 
+ private:
+     // Preserve the existing DMS state ordinals in the linked replay.
+-    enum class State : uint8_t { Error, Moving, Stop, StopAfterError, Done, StopAfterAddressNack, AddressNack };
++    enum class State : uint8_t {
++        Error, StartPending, Stop, StopAfterError, Done, StopAfterAddressNack, AddressNack,
++        WriteAddress, ReadAddress, Transmit, Receive
++    };
+     static TwiTransfer* active_;
+     static uint8_t* activeBuffer_; // one borrowed/owned buffer for the whole bus
+     static constexpr uint8_t maxBufferLength = 66;
+ 
+-    bool start(uint8_t addressByte, uint8_t* bytes, uint8_t length, uint32_t now);
++    bool start(uint16_t addressByte, uint8_t* bytes, uint8_t length, uint32_t now);
+     void stop(State pending);
+     void finish(State result);
+     void resetBus();
+--- a/Repetier/TwiTransfer.cpp
++++ b/Repetier/TwiTransfer.cpp
+@@ -25,16 +25,17 @@
+     TWCR = _BV(TWEN);
+ }
+ 
+-bool TwiTransfer::start(uint8_t addressByte, uint8_t* bytes, uint8_t length, uint32_t now) {
+-    if (active_ || !bytes || length > maxBufferLength)
++bool TwiTransfer::start(uint16_t addressByte, uint8_t* bytes, uint8_t length, uint32_t now) {
++    // Reject a non-7-bit public address before narrowing the shifted byte.
++    if (active_ || !bytes || length > maxBufferLength || addressByte > UINT8_MAX)
+         return false;
+     activeBuffer_ = bytes;
+     active_ = this;
+-    addressByte_ = addressByte;
++    addressByte_ = static_cast<uint8_t>(addressByte);
+     length_ = length;
+     position_ = 0;
+     lastEventAt_ = now;
+-    state_ = State::Moving;
++    state_ = State::StartPending;
+     TWCR = twiProceed | _BV(TWSTA);
+     return true;
+ }
+@@ -90,7 +91,7 @@
+         return;
+ 
+     const uint8_t control = TWCR;
+-    if (state_ != State::Moving) {
++    if (state_ != State::StartPending && state_ < State::WriteAddress) {
+         if (!(control & _BV(TWSTO))) {
+             finish(state_ == State::Stop ? State::Done :
+                    state_ == State::StopAfterAddressNack ? State::AddressNack : State::Error);
+@@ -101,49 +102,58 @@
+         switch (TW_STATUS) {
+         case TW_START:
+         case TW_REP_START:
++            if (state_ != State::StartPending)
++                break;
+             TWDR = addressByte_;
++            state_ = addressByte_ & 1 ? State::ReadAddress : State::WriteAddress;
+             TWCR = twiProceed;
+-            break;
++            return;
+         case TW_MT_SLA_ACK:
++            if (state_ != State::WriteAddress)
++                break;
++            state_ = State::Transmit;
++            // fall through
+         case TW_MT_DATA_ACK:
++            if (state_ != State::Transmit)
++                break;
+             if (position_ < length_) {
+                 TWDR = activeBuffer_[position_++];
+                 TWCR = twiProceed;
+             } else {
+                 stop(State::Stop);
+             }
+-            break;
++            return;
+         case TW_MT_SLA_NACK:
++            if (state_ != State::WriteAddress)
++                break;
+             stop(State::StopAfterAddressNack);
+-            break;
++            return;
+         case TW_MR_SLA_ACK:
++            if (state_ != State::ReadAddress)
++                break;
++            state_ = State::Receive;
+             receiveByte();
+-            break;
++            return;
+         case TW_MR_DATA_ACK:
+-            if (position_ + 1 >= length_) {
+-                stop(State::StopAfterError);
++            if (state_ != State::Receive || position_ + 1 >= length_)
+                 break;
+-            }
+             activeBuffer_[position_++] = TWDR;
+             receiveByte();
+-            break;
++            return;
+         case TW_MR_DATA_NACK:
+-            if (position_ < length_)
+-                activeBuffer_[position_++] = TWDR;
+-            else {
+-                stop(State::StopAfterError);
++            if (state_ != State::Receive || position_ + 1 != length_)
+                 break;
+-            }
+-            stop(position_ == length_ ? State::Stop : State::StopAfterError);
+-            break;
++            activeBuffer_[position_++] = TWDR;
++            stop(State::Stop);
++            return;
+         case TW_MT_ARB_LOST:
+             TWCR = twiProceed;
+             finish(State::Error);
+-            break;
++            return;
+         default:
+-            stop(State::StopAfterError);
+             break;
+         }
++        stop(State::StopAfterError);
+         return;
+     }
+ 
