@@ -300,39 +300,8 @@ def main():
         "&& move->isEMove() && move->isEPositiveMove() && !move->isZMove() "
         "&& !move->isWarmUp() && !move->isAbortAtEndstops() "
         "&& move->queueTaskId()==QueueTask::None, move->primaryAxis);\n")
-    # Research-only event marks at existing motion branches. The separate
-    # completed-slot/edge oracle above remains unchanged.
-    for old, new in (
-        ("    if (move == nullptr) {\n",
-         "    if (move == nullptr) {\n        task0043ModelBreak(1);\n"),
-        ("    if (move->stepsRemaining<=0 || move->isNoMove()) {\n",
-         "    if (move->stepsRemaining<=0 || move->isNoMove()) {\n        task0043ModelBreak(1);\n"),
-        ("    if (clock.epochs==2 || directionOwner!=DirectionOwner::Queued) {\n",
-         "    if (clock.epochs==2 || directionOwner!=DirectionOwner::Queued) {\n        task0043ModelBreak(1);\n"),
-        ("void StepExecutor::initializeQueuedPath(PrintLine& move) {\n",
-         "void StepExecutor::initializeQueuedPath(PrintLine& move) {\n    task0043ModelBreak(8);\n    if (move.primaryAxis>Y_AXIS || !move.isEMove() || !move.isEPositiveMove() || move.isZMove() || move.isAbortAtEndstops() || move.isWarmUp() || move.queueTaskId()!=QueueTask::None) task0043ModelBreak(2);\n"),
-        ("            if (!entry && queuedBrakeRequested()) {\n",
-         "            if (!entry && queuedBrakeRequested()) {\n                task0043ModelBreak(1);\n"),
-        ("        // Reservation loss is not a legal ordinary transition.",
-         "        task0043ModelBreak(4);\n        // Reservation loss is not a legal ordinary transition."),
-        ("    queuedRate=0;\n    queuedExitEnergy=0;\n    updateAdvanceSteps(move,0);\n",
-         "    task0043ModelBreak(1);\n    queuedRate=0;\n    queuedExitEnergy=0;\n    updateAdvanceSteps(move,0);\n"),
-        ("long StepExecutor::performDirectMove() {\n",
-         "long StepExecutor::performDirectMove() {\n    task0043ModelBreak(1);\n"),
-        ("    if (move->stepsRemaining <= 0 || move->isNoMove()) {\n        HAL::allowInterrupts();\n        finishMove(*move,forQueue);",
-         "    if (move->stepsRemaining <= 0 || move->isNoMove()) {\n        if (forQueue) task0043ModelBreak(1);\n        HAL::allowInterrupts();\n        finishMove(*move,forQueue);"),
-        ("            errors.value[E_AXIS] < move->delta[E_AXIS]) {\n            return minimumStepIntervalTicks;",
-         "            errors.value[E_AXIS] < move->delta[E_AXIS]) {\n            if (forQueue) task0043ModelBreak(4);\n            return minimumStepIntervalTicks;"),
-        ("                doESteps = false;\n",
-         "                if (forQueue) task0043ModelBreak(4);\n                doESteps = false;\n"),
-        ("    const bool towardLimit = limitDirection > 0 ? move->isPositiveMoveOfAxis(axis) : move->isNegativeMoveOfAxis(axis);\n",
-         "    if (forQueue) task0043ModelBreak(4);\n    const bool towardLimit = limitDirection > 0 ? move->isPositiveMoveOfAxis(axis) : move->isNegativeMoveOfAxis(axis);\n"),
-        ("    if (forQueue && xy.queuedOvertravel(axis)) {\n",
-         "    if (forQueue && xy.queuedOvertravel(axis)) {\n        task0043ModelBreak(4);\n"),
-        ("        if (!completedRate && queuedBrakeRequested()) {\n",
-         "        if (!completedRate && queuedBrakeRequested()) {\n            task0043ModelBreak(1);\n"),
-    ):
-        executor = replace_once(executor, old, new)
+    boundary_hooks = runpy.run_path(str(root / "research/task0043/motion-boundary-hooks.py"))
+    executor = boundary_hooks["mark_boundary_events"](executor)
     producer = staged_producer((root / "Repetier" / "StartLine.cpp").read_text(encoding="utf-8"), tests)
     planner = zero_gain_planner((root / "Repetier" / "MotionPlanner.cpp").read_text(encoding="utf-8"))
     with TemporaryDirectory(prefix="rfx-task0043-motion-context-") as directory:
