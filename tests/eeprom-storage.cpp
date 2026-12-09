@@ -117,13 +117,17 @@ Controller* tempController[NUM_TEMPERATURE_LOOPS] = {&extruder[0].tempControl,
 ZOffsetScanPoint point{}; float lift=ScanSettings::defaultLiftMm; void restoreZOffsetScanPoint(ZOffsetScanPoint p){point=p;} ZOffsetScanPoint zOffsetScanPoint(){return point;} float scanStartLiftMm(){return lift;} void setScanStartLiftMm(float v){lift=v;}
 namespace Drv8711 {
     uint8_t modes[5]={0,0,4,0,0}, currents[5]{};
-    uint8_t microstepMode(uint8_t i){return modes[i];}
-    void setMicrostepMode(uint8_t i,uint8_t v){assert(i!=Z_AXIS);modes[i]=v;}
+    MicrostepMode microstepMode(MicrostepGroup group){return static_cast<MicrostepMode>(modes[group==MicrostepGroup::XY?X_AXIS:E_AXIS]);}
+    void setMicrostepMode(MicrostepGroup group,MicrostepMode v){
+        assert(validMicrostepMode(modeValue(v)));
+        const uint8_t i=group==MicrostepGroup::XY?X_AXIS:E_AXIS;
+        modes[i]=modes[i+1]=modeValue(v);
+    }
     uint8_t configuredCurrent(uint8_t i){return currents[i];}
     void setConfiguredCurrent(uint8_t i,uint8_t v){currents[i]=v;}
 }
 namespace Printer {
-    PreheatProfiles preheatProfiles; MachineInactivity inactivity(0,0); ZOffset zOffset; WobbleCorrection wobbleCorrection; PressureProtection pressureProtection;
+    PreheatProfiles preheatProfiles; MachineInactivity inactivity; ZOffset zOffset; WobbleCorrection wobbleCorrection; PressureProtection pressureProtection;
     struct Sense {struct Limits{int16_t maxMicrometers;};Limits l{};bool a=false; void setMaxMicrometers(int16_t v){l.maxMicrometers=v;} int16_t savedDigits=0,savedMaximum=0; void publishStoredLimits(int16_t d,int16_t m){savedDigits=d;savedMaximum=m;} struct Stored{int16_t thresholdDigits,maxMicrometers;}; Stored storedLimits() const{return {savedDigits,savedMaximum};} Limits limits(){return l;} bool autoStart(){return a;} void setAutoStart(bool v){a=v;}} senseOffsetControl;
     struct Gauge {bool v=true;bool zeroingEnabled(){return v;}void setZeroingEnabled(bool x){v=x;}} strainGauge;
     struct Digit {struct Flow{int16_t minDigits,maxDigits;};Flow p{};bool v=true;Flow flowProfile(){return p;}void setFlowProfile(Flow x){p=x;}bool digitZEnabled(){return v;}void setDigitZEnabled(bool x){v=x;}} digitCompensation;
@@ -143,6 +147,40 @@ namespace AccessoryOutputs {
 #include "preheat-owner.inc"
 #include "EepromZoneDefaults.h"
 #include "live-settings.inc"
+static void verifyIdleLive(EepromZones::LiveSettings& live) {
+    using namespace EepromZones;
+    auto& owner=Printer::inactivity;
+    unsigned accepted=0,rejected=0;
+    assert(length(System)==2);
+    for(unsigned motor=0;motor<256;++motor)for(unsigned heat=0;heat<256;++heat) {
+        uint8_t input[2]={uint8_t(motor),uint8_t(heat)};
+        assert(owner.restorePreferences(7,13) && owner.setStepperTimeoutSeconds(123));
+        owner.recordActivity(1000);
+        const bool valid=motor<=72 && heat<=72;
+        assert(validBlock(System,input,2)==valid);
+        assert(live.applyBlock(System,input,2,0)==valid);
+        assert(owner.motorPreference()==(valid?motor:7));
+        assert(owner.heatPreference()==(valid?heat:13));
+        assert(owner.effectiveMotorSeconds()==(valid?motor*300:123));
+        assert(owner.stepperTimeoutExpired(1000)==false);
+        // Persisted motor preference must not follow the M84 override.
+        assert(owner.setStepperTimeoutSeconds(17));
+        uint8_t out[4]={0xa7,0,0,0xa7};
+        assert(live(System,out+1,2));
+        assert(out[0]==0xa7 && out[3]==0xa7);
+        assert(out[1]==(valid?motor:7) && out[2]==(valid?heat:13));
+        assert(owner.effectiveMotorSeconds()==17);
+        if(valid)++accepted;else ++rejected;
+    }
+    assert(accepted==5329 && rejected==60207);
+    // Old eight-byte record length is not a current System payload.
+    const uint8_t legacy[8]={0,0,0,0,0,0,0,0};
+    assert(owner.restorePreferences(6,7) && owner.setStepperTimeoutSeconds(17));
+    assert(!validBlock(System,legacy,8));
+    assert(!live.applyBlock(System,legacy,8,0));
+    assert(owner.motorPreference()==6 && owner.heatPreference()==7 && owner.effectiveMotorSeconds()==17);
+    printf("System actual live projection: %u accepted, %u refused payload pairs; 65536 persistent-vs-volatile checks PASS\n",accepted,rejected);
+}
 // The new binding must neither read nor write the unowned lower bank.
 static void zoneOwnerRoundTrip(){
     using namespace EepromZones;
@@ -173,33 +211,14 @@ static void zoneOwnerRoundTrip(){
             abort();
         }
     }
-    // The reserved schema record has no live setting or save provider.
-    assert(!(LiveSettings::BulkMask&blockBit(Reserved18)));
-    uint8_t oldRecord[6]={1,1,1,0,1,1};
-    for(uint8_t oldValue : {uint8_t(1),uint8_t(2),uint8_t(3),uint8_t(255)}) {
-        oldRecord[3]=oldValue;
-        assert(live.applyBlock(Reserved18,oldRecord,sizeof(oldRecord),0));
-        assert(!live(Reserved18,oldRecord,sizeof(oldRecord)));
-        assert(oldRecord[3]==oldValue);
-    }
-    // Replay the actual live owner with old but CRC/semantically admissible
-    // storage values; only the stepper preference is bounded on publication.
-    for(uint32_t duration : {0UL,1UL,3600000UL,3600001UL,10080000UL,0x7FFFFFFFUL}) {
-        uint8_t oldSystem[MaxPayload]={};
-        BlockEncoder system(System,oldSystem,length(System));
-        system.u32(Field::F_MAX_INACTIVE_TIME,9000000UL);
-        system.u32(Field::F_STEPPER_INACTIVE_TIME,duration);
-        assert(system.complete() && validBlock(System,oldSystem,length(System)));
-        assert(live.applyBlock(System,oldSystem,length(System),0));
-        const uint32_t bounded=duration>3600000UL?3600000UL:duration;
-        assert(Printer::inactivity.stepperTimeout()==bounded);
-        assert(Printer::inactivity.shutdownTimeout()==9000000UL);
-        uint8_t out[MaxPayload]={};
-        assert(live(System,out,length(System)));
-        BlockDecoder actual(System,out,length(System));
-        assert(actual.u32(Field::F_STEPPER_INACTIVE_TIME)==bounded);
-        assert(actual.u32(Field::F_MAX_INACTIVE_TIME)==9000000UL);
-    }
+    assert(LiveSettings::BulkMask&blockBit(Extruder1Motion));
+#if NUM_EXTRUDER == 1
+    uint8_t absent[20]={};
+    assert(live.applyBlock(Extruder1Motion,absent,sizeof(absent),0));
+    assert(live(Extruder1Motion,absent,sizeof(absent)));
+    for(uint8_t byte:absent)assert(byte==0);
+#endif
+    verifyIdleLive(live);
     assert(live.applyBlock(System,before[System],length(System),0));
     // A complete published profile is the only settings contract.
     auto applyFan = [&](uint8_t carrier,uint8_t minimum,uint8_t maximum) {
@@ -295,22 +314,21 @@ static void zoneOwnerRoundTrip(){
     // Load a current-schema geometry with a retired 127-step jog. Z16 and the calibrated Z resolution survive.
     BlockEncoder geometry(Geometry,before[Geometry],length(Geometry));
     geometry.f32(Field::F_ZAXIS_STEPS_PER_MM,1249.75f);
-    geometry.u16(Field::ReservedZJogSteps,127);
-    geometry.u8(Field::ReservedGeometry,0xa5);
+    geometry.u8(Field::F_RF_MICRO_STEPS_XY,6);
     assert(live.applyBlock(Geometry,before[Geometry],length(Geometry),0));
-    assert(Drv8711::microstepMode(Z_AXIS)==4 && Printer::stepsPerMm(Z_AXIS)==1249.75f);
+    assert(Drv8711::modes[Z_AXIS]==4 && Drv8711::modes[X_AXIS]==6 && Drv8711::modes[Y_AXIS]==6 && Printer::stepsPerMm(Z_AXIS)==1249.75f);
     assert(validBlock(Geometry,before[Geometry],length(Geometry)));
     uint8_t capturedGeometry[MaxPayload];
     assert(live(Geometry,capturedGeometry,length(Geometry)));
     BlockDecoder captured(Geometry,capturedGeometry,length(Geometry));
-    assert(captured.u8(Field::ReservedGeometry)==0);
-    assert(captured.f32(Field::F_ZAXIS_STEPS_PER_MM)==1249.75f && captured.u16(Field::ReservedZJogSteps)==0);
-    // The E menu ceiling is independent of the valid E128 storage calibration.
-    BlockEncoder tool(Extruder0Motion,before[Extruder0Motion],length(Extruder0Motion));
-    tool.u8(Field::F_RF_MICRO_STEPS_E0,7);
+    assert(captured.u8(Field::F_RF_MICRO_STEPS_XY)==6);
+    assert(captured.f32(Field::F_ZAXIS_STEPS_PER_MM)==1249.75f);
+    // One E mode applies to both physical outputs, with fitted calibration.
+    BlockEncoder tool(ECalibration,before[ECalibration],length(ECalibration));
+    tool.u8(Field::F_RF_MICRO_STEPS_E,6);
     tool.f32(Field::F_E0_STEPS_PER_MM,1055.5f);
-    assert(live.applyBlock(Extruder0Motion,before[Extruder0Motion],length(Extruder0Motion),0));
-    assert(Drv8711::microstepMode(E_AXIS)==7 && extruder[0].stepsPerMM==1055.5f);
+    assert(live.applyBlock(ECalibration,before[ECalibration],length(ECalibration),0));
+    assert(Drv8711::modes[E_AXIS]==6 && Drv8711::modes[E_AXIS+1]==6 && extruder[0].stepsPerMM==1055.5f);
     // Preserve a deliberately tuned drive pair including the historic
     // 40/40 combination. Calibration identity and coefficients are exact.
     auto& c=extruder[0].tempControl;

@@ -189,6 +189,8 @@ void handleStartStandby(millis_t uTime) {
     CaseFan::service();
 #endif
 
+    if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;
+
     if (!Printer::pause.isPaused() && !Printer::startLine.active()) {
         const auto idleTransition = Printer::idleStatus.poll(uTime);
         // Preserve the existing coupling: a future status start also skips
@@ -201,24 +203,37 @@ void handleStartStandby(millis_t uTime) {
         }
     }
 
-    /**
-     * Check if the Printer should turn off Steppers or Everything
-     */
+    const auto active = [] {
+        return PrintLine::hasLines() || PrintLine::directMoveActive()
+            || Printer::printJob.isBusy() || Printer::printJob.commandsBlocked()
+            || Printer::pause.blocksCalibration() || Printer::startLine.active()
+            || isAnyScanRunning() || TemperatureController::autotuneActive()
+            || Printer::inactivity.waitActive();
+    };
+    if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;
     // A preceding service may have recorded activity after the initial clock sample.
-    const millis_t inactivityTime = HAL::timeInMilliseconds();
-    if (PrintLine::hasLines() || PrintLine::directMoveActive() || Printer::printJob.isBusy() || Printer::pause.blocksCalibration()) {
-        Printer::inactivity.recordActivity(inactivityTime);
-    } else {
-        if (Printer::inactivity.shutdownTimeoutExpired(inactivityTime)) {
-            Printer::switchEverythingOff(); //kill not only steppers
-        } else {
-            Printer::setAllSwitchedOff(false); // reset if not time to kill: prevents repeated kills
+    millis_t now = HAL::timeInMilliseconds();
+    if (active()) {
+        Printer::inactivity.recordActivity(now);
+        return;
+    }
+    if (!Printer::heatingInhibited() && Printer::inactivity.heatTimeoutExpired(now)) {
+        for (uint8_t h = 0; h < NUM_TEMPERATURE_LOOPS; ++h) {
+            if (tempController[h]->targetTemperatureC == 0 && !HAL::outputDuty(h)) continue;
+            if (h == NUM_EXTRUDER) Extruder::setHeatedBedTemperature(0);
+            else Extruder::setTemperatureForExtruder(0, h);
+            if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;
+            now = HAL::timeInMilliseconds();
+            if (active()) {
+                Printer::inactivity.recordActivity(now);
+                return;
+            }
+            if (Printer::heatingInhibited() || !Printer::inactivity.heatTimeoutExpired(now)) break;
         }
-
-        if (Printer::inactivity.stepperTimeoutExpired(inactivityTime) && !Printer::areAllSteppersDisabled()) {
-            Printer::disableAllSteppersNow();
-            Commands::setFanSpeed((uint8_t)0);
-        }
+    }
+    if (Printer::inactivity.stepperTimeoutExpired(now) && !Printer::areAllSteppersDisabled()) {
+        Printer::disableAllSteppersNow();
+        Commands::setFanSpeed((uint8_t)0);
     }
 }
 
