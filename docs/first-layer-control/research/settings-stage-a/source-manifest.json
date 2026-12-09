@@ -1,0 +1,98 @@
+{
+  "base": "d5b4ae7e6c5cf88adac0a2a144c44dd0809f68d4",
+  "variant": "review-only A: inherited AutoStart, inclusive existing stored P/S domain, volatile immediate M3909, explicit epochs, no adaptive setter",
+  "status": "UNAPPROVED. Exact source/anchor and diff reconstruction only. No full candidate compile or linked qualification.",
+  "files": [
+    {
+      "hunks": 3,
+      "add": 33,
+      "del": 23,
+      "path": "Repetier/SenseOffsetControl.h",
+      "baseBlob": "53c9e366f242649b7b1499a6c8e415a3bde703d5"
+    },
+    {
+      "hunks": 2,
+      "add": 26,
+      "del": 37,
+      "path": "Repetier/GCodeMotion.cpp",
+      "baseBlob": "b6ab2d1e62c1ed6efec3af53575a597ae99c01f2"
+    },
+    {
+      "hunks": 3,
+      "add": 2,
+      "del": 8,
+      "path": "Repetier/Printer.cpp",
+      "baseBlob": "99cde2d74dcca1bbb5236233ba111a86eb48abb0"
+    },
+    {
+      "hunks": 2,
+      "add": 1,
+      "del": 1,
+      "path": "Repetier/Printer.h",
+      "baseBlob": "bd17cc5d969937fb7181e74b53c4b7c0116be22e"
+    },
+    {
+      "hunks": 2,
+      "add": 4,
+      "del": 2,
+      "path": "Repetier/Homing.cpp",
+      "baseBlob": "8ba89d8ce42ab288d028f11fdf8ad0094e7cd3dd"
+    },
+    {
+      "hunks": 3,
+      "add": 12,
+      "del": 5,
+      "path": "Repetier/PressureFeatures.cpp",
+      "baseBlob": "2e1a0ab9e314f224fbab51ed6f47ec416dd81137"
+    },
+    {
+      "hunks": 1,
+      "add": 0,
+      "del": 1,
+      "path": "Repetier/QueueTask.h",
+      "baseBlob": "ea63998862733353015004da6b4c1218944787f2"
+    },
+    {
+      "hunks": 1,
+      "add": 0,
+      "del": 7,
+      "path": "Repetier/StepExecutor.cpp",
+      "baseBlob": "d2dd1c6cae975f7d9a34a52d1660d198d8929f1d"
+    },
+    {
+      "hunks": 1,
+      "add": 1,
+      "del": 0,
+      "path": "Repetier/PrintJob.cpp",
+      "baseBlob": "535587ef95f1ab0113c179a021082b5955722a98"
+    },
+    {
+      "hunks": 1,
+      "add": 1,
+      "del": 1,
+      "path": "Repetier/EepromZoneLive.cpp",
+      "baseBlob": "7ddff152b812186380ada073f5ba95c5b5bd8ae8"
+    },
+    {
+      "hunks": 1,
+      "add": 1,
+      "del": 0,
+      "path": "Repetier/EepromZoneRuntime.cpp",
+      "baseBlob": "4738996201d9269a7bc017240ea8bd0d8dbc0371"
+    },
+    {
+      "hunks": 1,
+      "add": 7,
+      "del": 28,
+      "path": "Repetier/UiActions.cpp",
+      "baseBlob": "c554576c06bb9108190f2c3a3a18795b2fa97194"
+    },
+    {
+      "hunks": 1,
+      "add": 4,
+      "del": 2,
+      "path": "Repetier/UiFormatting.cpp",
+      "baseBlob": "dab140892ef61ec917fcee29954e33ed0aa64482"
+    }
+  ]
+}
