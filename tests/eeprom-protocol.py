@@ -262,53 +262,30 @@ int main(){
     c.T=0;
     c.P=address(Field::F_E0_PID_MAX);c.S=83;c.s=false;rejected(c);
     assert(!settingsFaultLatched);
-    // Seed a genuine CRC-valid legacy System record without using the
-    // now-restricted public write path. The report presents the bounded
-    // persisted preference, with no EEPROM mutation or unrelated clamp.
-    {
-        struct OldSystem {
-            bool operator()(uint8_t id,uint8_t* d,uint8_t n) {
-                assert(id==System && n==8);
-                BlockEncoder e(id,d,n);
-                e.u32(Field::F_MAX_INACTIVE_TIME,9000000UL);
-                e.u32(Field::F_STEPPER_INACTIVE_TIME,10080000UL);
-                return e.complete();
-            }
-        } old;
-        ReadyByteIO<Device> io(dev);
-        Storage<ReadyByteIO<Device>> raw(io,configuredProfile());
-        SessionGuard guard(busy);
-        assert(guard.entered() && raw.commit(blockBit(System),old));
-    }
-    const auto legacyImage=dev.bytes;
-    const unsigned legacyWrites=dev.programs;
-    assert(session().restore(defaults,state)==Result::Ok && dev.bytes==legacyImage);
-    assert(dev.programs==legacyWrites);
+    // Both persistent preferences are menu-only. The checked session may
+    // change them internally; no M205 row or M206 type/value alias is allowed.
+    const Patch preferences[]={Patch::byte(Field::F_MOTOR_IDLE_QUANTA,23),
+                               Patch::byte(Field::F_HEAT_IDLE_QUANTA,41)};
+    assert(session().patch(preferences,2)==Result::Ok);
+    const auto systemImage=dev.bytes;
+    const unsigned systemWrites=dev.programs,systemApplies=applies;
     output.clear();
     EEPROM::writeSettings();
-    assert(output.find("EPR:2 2727 3600000 Stepper idle timeout [ms 0=off]\r\n")!=std::string::npos);
-    assert(output.find("EPR:2 2723 9000000 Idle timeout [ms 0=off]\r\n")!=std::string::npos);
-    assert(output.find("EPR:2 2727 10080000 ")==std::string::npos);
-    assert(dev.bytes==legacyImage && dev.programs==legacyWrites);
-    GCode timeout;
-    timeout.P=0x0AA7;timeout.T=2;
-    for(int32_t invalid : {INT32_MIN,-1,3600001,10080000,INT32_MAX}) {
-        timeout.S=invalid;
-        const unsigned reads=dev.reads;
-        rejected(timeout);
-        assert(dev.reads==reads);
-    }
-    const unsigned timeoutApplies=applies;
-    for(int32_t valid : {0,1,3600000}) {
-        timeout.S=valid;
-        assert(EEPROM::update(&timeout));
-        assert(session().read(System,data,length(System),alerts)==Result::Ok);
-        BlockDecoder d(System,data,length(System));
-        assert(d.u32(Field::F_MAX_INACTIVE_TIME)==9000000UL);
-        assert(d.u32(Field::F_STEPPER_INACTIVE_TIME)==uint32_t(valid));
-    }
-    assert(applies==timeoutApplies+3 && !settingsFaultLatched);
-    puts("M205/M206 actual wrapper: bounded legacy timeout and strict new millisecond values PASS");
+    for(int32_t pos=0x0aa3;pos<=0x0aae;++pos)
+        for(uint8_t wire=0;wire<5;++wire) {
+            assert(hostAccess(pos,wire)==HostAccess::Unknown);
+            const auto row=std::string("EPR:")+std::to_string(wire)+" "+std::to_string(pos)+" ";
+            assert(output.find(row)==std::string::npos);
+            for(int32_t value:{INT32_MIN,int32_t(-1),int32_t(0),int32_t(1),int32_t(72),int32_t(73),int32_t(3600000),INT32_MAX}) {
+                GCode timeout;timeout.P=pos;timeout.T=wire;timeout.S=value;timeout.X=1;
+                const unsigned reads=dev.reads;
+                rejected(timeout);
+                assert(dev.reads==reads);
+            }
+        }
+    assert(dev.bytes==systemImage&&dev.programs==systemWrites&&applies==systemApplies&&!settingsFaultLatched);
+    assert(session().read(System,data,2,alerts)==Result::Ok && data[0]==23 && data[1]==41);
+    puts("M205/M206 actual wrapper: both System preferences menu-only, old address/type aliases denied before I/O PASS");
     printf("M206 standard wrapper: %u unknown/wrong-type address cases, idle/hot/terminal/read-only admission PASS\n",denied);
 }
 '''
