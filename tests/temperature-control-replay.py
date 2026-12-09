@@ -47,13 +47,12 @@ HARNESS = r'''
 // Test transport for actual report calls; no blocking dependency.
 static bool diagnosticTxBlocked=false;
 static unsigned diagnosticLines=0;
-struct UsbSerial {
-    static bool tryWriteSpan(const char*,uint8_t count) {
-        assert(count<=63);
-        if(diagnosticTxBlocked)return false;
-        ++diagnosticLines;return true;
-    }
-};
+#include "UsbSerial.h"
+bool UsbSerial::tryWriteSpan(const char*,uint8_t count) {
+    assert(count<=63);
+    if(diagnosticTxBlocked)return false;
+    ++diagnosticLines;return true;
+}
 using millis_t = uint32_t;
 #define PROGMEM
 #include "RMathBounds.h"
