@@ -99,6 +99,7 @@ class CommandForeground:
         self.admitted=[];self.staged=[];self.published=[];self.cleared=[];self.retired=[]
         self.executed=[];self.parsed=[];self.spans=[];self.frames=[]
         self.initial_modal=self.modal()
+        self.frame_rejection=None
 
     def modal(self):
         c=self.c
@@ -140,6 +141,11 @@ class CommandForeground:
 
     def check_frame_publication(self,d):
         d['decoded']=self.command(d['address'])
+        # Only the explicit overcredit negative witness may observe a
+        # complete frame that failed admission after an actual RX loss.
+        if self.frame_rejection is not None and len(self.admitted)==d['admissionsBefore']:
+            self.frame_rejection(d)
+            return
         assert len(self.admitted)==d['admissionsBefore']+1
         assert all(self.admitted[-1][k]==v for k,v in d['decoded'].items())
         assert self.c.get(self.ack+4)==1 and self.c.get(self.ack,4)==d['decoded']['line']

@@ -12,7 +12,7 @@ import math
 import struct
 import zlib
 
-from command_foreground import checked_frames
+from command_foreground import checked_frames, QUEUE_READ_OFFSET, QUEUE_COUNT_OFFSET
 from foreground_fixture import ui_layout, mesh_layout
 from peripheral_fixture import ram_symbol
 from mesh_profile_seed import ProfileSeed, off_seed, measured_seed
@@ -310,6 +310,46 @@ class OvercreditWitness(MeshLiveWitness):
         self.loss_addr=fg.c.img.addr('UsbSerial::lossFlags_')
         assert fg.c.img.sizes['Printer::printJob']==6
         self.terminal_addr=fg.c.img.addr('Printer::printJob')+5
+        self.rejected=[]
+        assert fg.commands.frame_rejection is None
+        fg.commands.frame_rejection=self.reject_frame_after_loss
+
+    def command_state(self):
+        cmd=self.fg.commands;c=cmd.c
+        return dict(admitted=len(cmd.admitted),staged=len(cmd.staged),
+            published=len(cmd.published),cleared=len(cmd.cleared),
+            executed=len(cmd.executed),retired=len(cmd.retired),
+            committedLine=c.get(cmd.session,4),ackLine=c.get(cmd.ack,4),
+            pendingAck=c.get(cmd.ack+4),recovery=c.get(cmd.recovery+12),
+            checked=c.get(cmd.checked),
+            queue=list(c.mem[cmd.queue+QUEUE_READ_OFFSET:cmd.queue+QUEUE_COUNT_OFFSET+1]))
+
+    def reject_frame_after_loss(self,d):
+        # The completed wire frame is decoded but its final admission
+        # check may observe an ISR loss before queue/ACK publication.
+        # This is not a successful frame or a new firmware transition.
+        fg=self.fg;c=fg.c;now=fg.clock.now()
+        assert self.loss is not None and not self.rejected
+        assert fg.clock.vector is None and self.loss['cycle']<now
+        assert c.mem[self.loss_addr]==1 and c.mem[self.terminal_addr]==0
+        state=self.command_state()
+        assert state==self.loss['commandState']
+        committed=state['committedLine']
+        assert state['admitted']==d['admissionsBefore']==state['staged']==state['published']==state['cleared']==committed
+        assert state['pendingAck']==state['recovery']==0
+        assert d['decoded']['line']==committed+1 and d['decoded']['g']==21
+        assert 0<=committed<len(self.frames) and bytes.fromhex(d['rawFrameHex'])==self.frames[committed]
+        d['rejectedAfterLoss']=True
+        self.rejected.append(dict(cycle=now,decoded=d['decoded'],rawFrameHex=d['rawFrameHex'],
+                                  commandState=state))
+
+    def verify_rejected_frames(self,actual):
+        if not self.rejected:return
+        # No later admission, ACK publication, execution, or FIFO mutation
+        # before the real terminal latch; previously published bytes may drain.
+        assert len(self.rejected)==1 and self.command_state()==self.rejected[0]['commandState']
+        allowed=b''.join(bytes.fromhex(p['payloadHex']) for p in self.fg.commands.published)
+        assert allowed.startswith(actual)
 
     def store(self,addr,value):
         super().store(addr,value)
@@ -322,7 +362,7 @@ class OvercreditWitness(MeshLiveWitness):
             assert (c.mem[fg.rx_base+128]-c.mem[fg.rx_base+129])&127==127
             assert len(rx.reads)==len(fg.rx_reads)+128
             self.loss=dict(cycle=clock.now(),pc=hex(clock.instruction_pc),byte=byte,
-                           ringCount=127,ordinaryRetired=len(fg.rx_reads))
+                           ringCount=127,ordinaryRetired=len(fg.rx_reads),commandState=self.command_state())
         if addr!=self.terminal_addr or not value:return
         assert value==3 and self.loss is not None and clock.vector is None and not c.flag(7)
         assert c.mem[addr]==3 and c.mem[self.loss_addr]==1 and not rx.dropped
@@ -334,6 +374,7 @@ class OvercreditWitness(MeshLiveWitness):
         expected=b''.join(f'ok {n}\r\n'.encode() for n in range(1,len(self.frames)+1))
         actual=bytes(b['value'] for b in tx.completed)
         assert expected.startswith(actual)
+        self.verify_rejected_frames(actual)
         events=[];pos=0
         for i,frame in enumerate(self.frames,1):
             at=self.wire[pos][0];pos+=len(frame)
@@ -357,7 +398,7 @@ class OvercreditWitness(MeshLiveWitness):
                  releaseProof=False,mode='software-ring-overcredit',board=c.img.board,
                  endpointPc=hex(clock.instruction_pc),endpointCycle=clock.now(),firstCreditViolation=violation,
                  creditLedger=ledger,stickyLoss=self.loss,stickyToTerminalCycles=clock.now()-self.loss['cycle'],
-                 terminalValue=value,actualRxReads=rx.reads,actualWireAckHex=actual.hex(),
+                 terminalValue=value,rejectedFrames=self.rejected,actualRxReads=rx.reads,actualWireAckHex=actual.hex(),
                  hardwareDOR=0,queueAtStart=self.queue_at_start,ramOffsetStores=self.stores,
                  twiTransactions=fg.dms.twi.transactions,controlReadTies=fg.dms.twi.control_read_ties)
         raise OvercreditTerminal(row)
