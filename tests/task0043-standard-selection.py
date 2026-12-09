@@ -231,9 +231,14 @@ static void editsAndFence(){
     writeOK=false;EEPROM::storeSenseOffsetSettings(999,99,true,true);eq(1600,200);saved(2400,200);assert(writes==2);
     senseOffsetControl.resetSelection();eq(2400,200);
     senseOffsetControl.setThresholdDigits(0);eq(0,200);senseOffsetControl.resetSelection();eq(2400,200);
-    // Inheritance sentinel is internal, not an accepted explicit P.
-    for(int p:{-32768,-1,11001,32767}){
-        senseOffsetControl.setThresholdDigits(p);eq(2400,200);
+    // Exercise invalid values with a genuine override, not just the
+    // inherited value: accepting -1 would otherwise be observationally
+    // indistinguishable. Reject without losing a prepared proposal.
+    for(int selected:{0,1600,11000})for(int p:{-32768,-1,11001,32767}){
+        reset(2400,200);senseOffsetControl.setThresholdDigits(selected);
+        assert(senseOffsetControl.beginPreset()&&senseOffsetControl.preparePreset());
+        senseOffsetControl.setThresholdDigits(p);eq(selected,200);
+        assert(finish(1700));eq(1700,200);saved(2400,200);assert(!writes);
     }
     // Same-value/ABA writes revoke both collecting and prepared proposals;
     // a pure read does not. Negative/out-of-domain automatic results fail.
