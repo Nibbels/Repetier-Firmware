@@ -10,14 +10,9 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 
-def main():
-    tests = Path(__file__).resolve().parent
-    fw = tests.parent / "Repetier"
-    shared = runpy.run_path(str(tests / "task0043-preset-writers.py"))
-    replace, section = shared["replace"], shared["section"]
-    def read(name):
-        return (fw / name).read_text(encoding="utf-8")
-    header = shared["candidate"](read("SenseOffsetControl.h"))
+def selection_header(header, shared):
+    replace = shared["replace"]
+    header = shared["candidate"](header)
     header = replace(header, "return {thresholdDigits_, maxMicrometers_};", "return selectedLocked();")
     header = replace(header, "return thresholdDigits_ == limits.thresholdDigits && maxMicrometers_ == limits.maxMicrometers;",
                      "const auto selected = selectedLocked();\n        return selected.thresholdDigits == limits.thresholdDigits && selected.maxMicrometers == limits.maxMicrometers;")
@@ -44,6 +39,17 @@ def main():
     }
     uint8_t selectionMask_ = 0;
     PresetPhase preset_ = PresetPhase::Idle;""")
+    return header
+
+
+def main():
+    tests = Path(__file__).resolve().parent
+    fw = tests.parent / "Repetier"
+    shared = runpy.run_path(str(tests / "task0043-preset-writers.py"))
+    replace, section = shared["replace"], shared["section"]
+    def read(name):
+        return (fw / name).read_text(encoding="utf-8")
+    header = selection_header(read("SenseOffsetControl.h"), shared)
     # The existing generic disable/legacy activation are deliberately not
     # selected by this experiment. Reclassify physical CMP/homing writers
     # separately before shipping; do not install this scratch header alone.
