@@ -34,10 +34,12 @@ static unsigned mutatedWaits;
 static std::string events;
 static bool motionOK, sensorFault, inhibited, switchOnWait;
 static unsigned postSet;
+static unsigned waitOutcome, waitCalls[3];
 static bool blockAll, completion, postInhibit;
 static int selected = -1, waited = -1, rejected = -1;
 struct TemperatureController {
-    enum class WaitMode { GCode };
+    enum class WaitMode : uint8_t { GCode, PauseResume };
+    enum class WaitResult : uint8_t { Reached, Cancelled, Unmet };
     int id;
     float targetTemperatureC;
     unsigned duty;
@@ -53,7 +55,11 @@ struct TemperatureController {
         completion = postSet == 2;
         postInhibit = postSet == 3;
     }
-    void waitForTargetTemperature(WaitMode) { events += 'W'; waited = id; }
+    WaitResult waitForTargetTemperature(WaitMode mode) {
+        assert(mode == WaitMode::GCode && waitOutcome < 3);
+        events += 'W'; waited = id; ++waitCalls[waitOutcome];
+        return static_cast<WaitResult>(waitOutcome);
+    }
 };
 struct Extruder {
     TemperatureController tempControl;
@@ -121,7 +127,10 @@ int main() {
     for (bool deny : {false,true})
     for (bool switchTool : {false,true})
     for (unsigned overwrite=0; overwrite<4; ++overwrite)
-    for (unsigned transition=0; transition<4; ++transition) {
+    for (unsigned transition=0; transition<4; ++transition)
+    // CU057 returns a typed result. Preserve the existing M109 host-handler
+    // contract for all outcomes; the PauseResume owner interprets the result.
+    for (waitOutcome=0; waitOutcome<(cmd==2 ? 3u : 1u); ++waitOutcome) {
         for (unsigned i=0; i<NUM_EXTRUDER; ++i)
             extruder[i] = {{int(i), float(80+i), unsigned(20+i)}, uint8_t(i)};
         Extruder::current = &extruder[0];
@@ -175,6 +184,8 @@ int main() {
         ++cases;
     }
     std::printf("%d hotend(s): %u/%u M104/M109 selection and snapshot cases PASS\n", NUM_EXTRUDER,cases-failures,cases);
+    assert(waitCalls[0] && waitCalls[0]==waitCalls[1] && waitCalls[1]==waitCalls[2]);
+    std::printf("M109 modeled WaitResult Reached/Cancelled/Unmet calls: %u/%u/%u\n",waitCalls[0],waitCalls[1],waitCalls[2]);
     return failures!=0;
 }
 '''
