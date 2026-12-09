@@ -60,11 +60,14 @@ prefix = r"""
 #include "RMath.h"
 #include "PreheatProfiles.h"
 #include "PrintJob.h"
+#include "MachineInactivity.h"
 #define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
 #define PSTR(x) x
 #define UI_STATUS_UPD(x) ((void)0)
 namespace Printer {
 PrintJob printJob;
+MachineInactivity inactivity;
+bool blockAll=false;
 bool inhibit=false;
 bool heatingInhibited(){return inhibit;}
 }
@@ -74,6 +77,7 @@ void printFLN(const char*,float,int) {}
 void printErrorFLN(const char*) {}
 }
 namespace HAL {
+uint32_t timeInMilliseconds(){return 10000U;}
 uint8_t duty[NUM_TEMPERATURE_LOOPS]={};
 void setHeaterDuty(uint8_t ch,uint8_t val){duty[ch]=val;}
 }
@@ -93,6 +97,7 @@ public:
     bool isSensorDefect()const{return defect;}
     bool isSensorDecoupled()const{return decoupled;}
     bool pidCalibrationValid()const{return calibrated && PidPower::usable(pidMax) && sensorType!=0;}
+    bool heatingRequested() const { return isHeatingTarget(targetTemperatureC); }
     void stopDecouple(){}
     bool sampleForControl(void*,ThermalEmergency::SensorObservation&){return sampleValid;}
     bool setBedEmergencyCutoff(uint8_t);
@@ -138,7 +143,9 @@ static bool expectedTune(float t,int maxTarget,int targetCap,int flags) {
 }
 static void resetFixture(int cutoff){
     auto& b=heatedBedController;
-    Printer::inhibit=false; b.defect=b.decoupled=false; b.calibrated=b.sampleValid=true;
+    Printer::inhibit=false; Printer::blockAll=false; b.defect=b.decoupled=false; b.calibrated=b.sampleValid=true;
+    assert(Printer::inactivity.setStepperTimeoutSeconds(1));
+    Printer::inactivity.recordActivity(0);
     b.sensorType=3; b.pidMax=255; b.currentTemperatureC=20;
     autotuneIndex=255; autotuneAbortRequested=false;
     b.clearTargetTemperature();
@@ -203,6 +210,7 @@ int main(){
             editCurrentTemp(UI_ACTION_HEATED_BED_TEMP,inc);
             const float expected=expectedTarget(float(next),maxTarget,180,false,true);
             assert(b.targetTemperatureC==expected);
+            assert(Printer::inactivity.stepperTimeoutExpired(10000U)==!(next!=before && expected>=33));
             assert(next==noLegacy);
             if(next!=(oldLowerUi<33?0:oldLowerUi))++lowerUiDiff;
             ++panelCases;
@@ -251,6 +259,7 @@ int main(){
             if(next<70)next=0;
             editCurrentTemp(ch?UI_ACTION_EXTRUDER1_TEMP:UI_ACTION_EXTRUDER0_TEMP,inc);
             assert(hot.targetTemperatureC==next);
+            assert(Printer::inactivity.stepperTimeoutExpired(10000U)==!(next!=before && next>=33));
         }
     }
     std::printf("CU-037 tools=%d transition=%lu target=%lu tune=%lu panel=%lu stored=%lu historical lower-cap diff(target,tune,ui,stored)=%lu,%lu,%lu,%lu\n",

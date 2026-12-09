@@ -185,8 +185,8 @@ int main() {
     {Field::F_RF_PART_FAN_SPEED, 1},
     {Field::F_RF_PART_FAN_PWM_MIN, 1},
     {Field::F_RF_PART_FAN_PWM_MAX, 1},
-    {Field::F_MAX_INACTIVE_TIME, 4},
-    {Field::F_STEPPER_INACTIVE_TIME, 4},
+    {Field::F_MOTOR_IDLE_QUANTA, 1},
+    {Field::F_HEAT_IDLE_QUANTA, 1},
     };
     bool occupied[1024]={};unsigned payload=0;
     for(const auto& f:fields) {
@@ -197,7 +197,8 @@ int main() {
             assert(!occupied[start+i-Base]);occupied[start+i-Base]=true;++payload;
         }
     }
-    assert(payload==264 && sizeof(fields)/sizeof(fields[0])==96);
+    // Timeout-only preview; CU061 updates the full independent inventory.
+    assert(payload==258 && sizeof(fields)/sizeof(fields[0])==96);
     assert(length(Geometry)==29 && address(Field::ReservedGeometry)==0x083D);
     assert(address(Field::ReservedZJogSteps)==0x083e);
     assert(address(Reserved18)==0x0a40 && length(Reserved18)==6);

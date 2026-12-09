@@ -107,7 +107,6 @@ bool Printer::startPanelJog(int8_t x, int8_t y, int8_t z, bool held) {
         else zMotion.requestDirectMove(distance);
         PrintLine::reserveDirectMove(true);
     }
-    inactivity.recordActivity(HAL::timeInMilliseconds());
     PrintLine::prepareDirectMove(steps,true,speed,GuardedStop::Normal,true);
     if (PrintLine::directMoveActive()) return true;
     // Preparation can refuse a calibrated rate/geometry. An already finished
