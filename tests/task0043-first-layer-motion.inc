@@ -65,10 +65,12 @@ void observeTagTick(){
 void task0043TagPublished(PrintLine& move,int32_t z,bool ordinaryHost,bool prime){
     if(!tagOn)return;
     auto& q=PrintLine::queue;
-    assert(tagNext.pending&&ordinaryHost&&!prime&&&q.writeSlot()==&move);
+    assert(tagNext.pending&&ordinaryHost&&!prime&& &q.writeSlot()==&move);
     assert(z==tagNext.z&&move.stepsRemaining==tagNext.total);
-    if(tagNext.close&&tagNext.total==200&&!move.isZMove()&&!move.isEMove())
-        assert(move.joinFlags&FLAG_JOIN_EXTRUDING); // rounded-zero positive intent
+    if(tagNext.close){
+        assert(!move.isZMove()&&!move.isEMove()&&(move.joinFlags&FLAG_JOIN_EXTRUDING));
+        // Independent expected rounded-zero later-layer positive E intent.
+    }
     const bool got=tagPolicy.publish(move,z,ordinaryHost,prime);
     assert(got==tagNext.tag);
     tagSlots[q.writeIndex()]=tagNext;tagSlots[q.writeIndex()].pending=false;
@@ -163,7 +165,9 @@ void task0043RunFirstLayerMotion(){
         assert(task0043BaseForward-fwd==210&&task0043BaseReverse-rev==70);
         assert(xyPulseRise[X_AXIS]-xRise==2000);
         assert(std::fabs(Printer::extrusionPlanner.stepRemainder()-carry)<.00001f);
-        assert(tagObserved&&tagEffects&&tagLegacyFalse);
+        // All actual slots must have completed, not only the two tagged
+        // moves. Independent sum: 1920 Z + 2000 X + 140 pure E slots.
+        assert(tagEffects==4060&&tagObserved&&tagLegacyFalse);
         if(depth==20)assert(tagAfterClosure>0);
         if(depth==1)assert(!tagAfterClosure);
         std::printf("Task0043 actual first-layer tag: depth=%u published=%u tags=%u effects=%u observed=%u older-after-close=%u height-only-false=%u PASS\n",
