@@ -205,10 +205,14 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         target = RMath::min(target, maximum);
         if (target < minimum)
             target = 0;
+        const bool changed = target != controller.targetTemperatureC;
         if (bed)
             Extruder::setHeatedBedTemperature(target);
         else
             Extruder::setTemperatureForExtruder(target, channel);
+        if (changed && TemperatureController::isHeatingTarget(target) && controller.heatingRequested()
+            && !Printer::heatingInhibited() && !Printer::blockAll && !Printer::printJob.externalChangesBlocked())
+            Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
         break;
     }
 
@@ -231,20 +235,12 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         Commands::changeFlowrateMultiply(percent);
         break;
     }
-    case UI_ACTION_STEPPER_INACTIVE: {
-        millis_t duration = Printer::inactivity.stepperTimeout();
-        duration -= duration % 1000;
-        duration = UiSettingIncrement::timeout(duration, increment, 60000UL, MachineInactivity::maximumStepperTimeoutMs);
-        Printer::inactivity.setStepperTimeout(duration);
-        EEPROM::storeInactivity(true,duration);
-        break;
-    }
-    case UI_ACTION_MAX_INACTIVE: {
-        millis_t duration = Printer::inactivity.shutdownTimeout();
-        duration -= duration % 1000;
-        duration = UiSettingIncrement::timeout(duration, increment, 60000UL, 10080000UL);
-        Printer::inactivity.setShutdownTimeout(duration);
-        EEPROM::storeInactivity(false,duration);
+    case UI_ACTION_MOTOR_IDLE:
+    case UI_ACTION_HEAT_IDLE: {
+        const bool motor = action == UI_ACTION_MOTOR_IDLE;
+        const uint8_t current = motor ? Printer::inactivity.motorPreference() : Printer::inactivity.heatPreference();
+        const uint8_t next = MachineInactivity::nextQuanta(current, increment);
+        if (next != current) EEPROM::storeInactivity(motor, next);
         break;
     }
     case UI_ACTION_PRINT_ACCEL_X:

@@ -625,11 +625,13 @@ void TemperatureController::waitForTargetTemperature(WaitMode mode) {
     const float tolerance = TEMP_TOLERANCE + (pauseResume ? ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE : 0);
     float previousTarget = targetTemperatureC;
     bool directionKnown = false;
+    MachineInactivity::WaitOwner activity(Printer::inactivity);
 
     if (pauseResume) {
         Printer::idleStatus.cancel();
         // Keep the pause's service-first ordering so an abort can unwind
         // before any motion/idle transition is requested.
+        activity.admit();
         Commands::checkForPeriodicalActions(WaitHeater);
     }
     while (true) {
@@ -664,6 +666,7 @@ void TemperatureController::waitForTargetTemperature(WaitMode mode) {
         // readings and millis rollover. No new implicit bed/pause timeout.
         if (!pauseResume && !bed && HAL::timeInMilliseconds() - started > 300000UL)
             return;
+        activity.admit();
         Commands::checkForPeriodicalActions(WaitHeater);
     }
     if (pauseResume) Printer::idleStatus.schedule(HAL::timeInMilliseconds());
