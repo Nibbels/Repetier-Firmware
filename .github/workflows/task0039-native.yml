@@ -33,7 +33,7 @@ jobs:
   native:
     # Qualifying PRs and pushes use the same path filters as canonical.
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -107,9 +107,9 @@ jobs:
           }
           id=""
           # Canonical includes linked replays and can be queued independently.
-          # Allow its 45-minute execution budget plus queue skew; still fail
-          # closed if no exact-SHA artifact arrives within 50 minutes.
-          for attempt in $(seq 1 300); do
+          # Allow its 60-minute execution budget plus queue skew; still fail
+          # closed if no exact-SHA artifact arrives within 70 minutes.
+          for attempt in $(seq 1 420); do
             fetch_artifact_api "$RUNNER_TEMP/pair-artifacts.json" -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
               -f "name=firmware-evidence-$GITHUB_SHA" -f per_page=100 \
               --jq '[.artifacts[] | select(.expired == false)]'
