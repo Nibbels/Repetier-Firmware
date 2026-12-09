@@ -1,4 +1,4 @@
-// Actual gauge-service chronology with supplied tagged-path/owner events.
+// Actual gauge-service chronology with supplied or captured tagged-path events.
 // This compares aperture admission only, not pressure, material or delivery.
 namespace LayerAperture {
 constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2,E_AXIS=3;
@@ -22,69 +22,37 @@ struct Totals {
         selective=0, allJoins=0, endpointFalse=0, legalJoins=0, hidden=0, unacked=0;
 };
 
-// The current ADC aperture begins at the real accepted trigger submission
-// and ends at actual publication. One event can close and open a window.
-// The independent truth counts every supplied bad interval (including a
-// transient wholly between two service visits), not the candidate's tag.
-int run(unsigned phase){
-    assert(phase<125&&interruptsEnabled&&!oracleStarts&&!oraclePublications&&!oracleRetries);
+// One consumer for both timelines. Input interval truth is independent of
+// the event mask; a good endpoint cannot heal an earlier invalid interval.
+// Close a Published aperture before opening a simultaneous Started one.
+class ApertureReplay {
     StrainGauge gauge;
-    FirstLayerTag tag;
-    PrintLine first,second,travel,retract,later,returned;
-    travel.dir=17;travel.joinFlags=0;
-    retract.dir=145;retract.joinFlags=FLAG_JOIN_RETRACTING;
-    for(auto* p:{&first,&second,&later,&returned})p->joinFlags=FLAG_JOIN_EXTRUDING;
-    assert(tag.publish(first,256,true,false));
-    assert(tag.publish(second,256,true,false));
-    assert(!tag.publish(travel,256,true,false));
-    assert(!tag.publish(retract,256,true,false));
-    assert(!tag.publish(later,512,true,false)); // lookahead closes the layer
-    assert(!tag.publish(returned,256,true,false));
     Fence selective,allJoins;
-    Totals out;
-    bool begun=false,open=false,startEligible=false,previousTruth=false,startAcknowledged=false;
+    const unsigned phase_;
+    const bool requireCompleteYield_;
+    bool begun=false,open=false,startEligible=false,startAcknowledged=false;
     uint32_t started=0;
     unsigned bad=0,startBad=0;
-    constexpr uint32_t origin=UINT32_MAX-400;
-    for(unsigned i=0;i<4200;++i){
-        const uint32_t now=origin+i;
-        // Independent, explicit path schedule: three continuous runs of
-        // short tagged segments, with travel/retract between them, then
-        // later-layer positive E and return to the original height.
-        const unsigned region=i<250?0:i<1450?1:i<1480?2:i<2800?3:i<2840?4:i<3300?5:i<3550?6:7;
-        const bool depositing=region==1||region==3||region==5;
-        const bool shortJoin=depositing&&i%25==0;
-        const bool entry=depositing&&!previousTruth;
-        const bool boundary=i==0||i==250||i==1450||i==1480||i==2800||i==2840||i==3300||i==3550||shortJoin;
-        // A rest/foreign-owner ABA wholly between service visits. Both
-        // sampled endpoints may be admissible. Event timing is supplied.
-        const bool hidden=i==917||i==2173;
-        PrintLine* p=depositing?((i/25)%2?&first:&second):region==4?&retract:region==6?&later:region==7?&returned:&travel;
-        const int32_t z=region==6?512:256;
-        p->stepsRemaining=(shortJoin||entry)?200:199;
-        const bool expectedEndpoint=depositing&&!shortJoin&&!entry;
-        assert(tag.eligible(p,z,true,true)==expectedEndpoint);
-        assert(tag.taggedPath(p,z)==depositing);
-        bad+=!depositing||hidden;
+public:
+    Totals out;
+    ApertureReplay(unsigned phase,bool requireCompleteYield)
+        :phase_(phase),requireCompleteYield_(requireCompleteYield){
+        assert(phase<125&&interruptsEnabled&&!oracleStarts&&!oraclePublications&&!oracleRetries);
+    }
+    void visit(uint32_t elapsedMs,bool endpoint,bool badInterval,uint8_t mask,bool disconnected){
+        assert(mask<=15);
+        const uint32_t now=UINT32_MAX-400+elapsedMs;
+        bad+=badInterval;
         {
             InterruptProtectedBlock lock;
-            if(boundary){
-                // A legal uninterrupted tagged-to-tagged initialization
-                // is not a break. At all other motion/owner boundaries,
-                // including entering from rest, revoke the old aperture.
-                if(!previousTruth||!tag.taggedPath(p,z))selective.revokeLocked();
-                allJoins.revokeLocked();
-                out.legalJoins+=shortJoin&&previousTruth;
-            }
-            if(hidden){selective.revokeLocked();allJoins.revokeLocked();++out.hidden;}
+            if(mask&7)selective.revokeLocked();
+            if(mask&15)allJoins.revokeLocked();
         }
-        previousTruth=depositing;
         if(!begun){
-            if(i<phase)continue;
+            if(elapsedMs<phase_)return;
             adc.readyAt=now;gauge.begin(now);begun=true;
         }
-        // Actual failure/retry path inside a nominally tagged run.
-        adc.disconnected=i>=1800&&i<2020;
+        adc.disconnected=disconnected;
         const auto os=oracleStarts,op=oraclePublications,of=oracleRetries;
         const auto triggerCount=adc.triggers.size();
         const uint8_t event=gauge.service(now);
@@ -101,42 +69,114 @@ int run(unsigned phase){
             StrainGauge::Sample sample{};
             assert(gauge.latest(now,sample)==StrainGauge::Availability::Ready);
             assert(sample.startedAtMs==started&&sample.readAtMs==now&&now-started>=125);
-            const bool endpoint=startEligible&&expectedEndpoint;
-            const bool truth=endpoint&&bad==startBad;
+            const bool endpoints=startEligible&&endpoint;
+            const bool truth=endpoints&&bad==startBad;
             const bool preparedSelective=selective.prepareLocked();
             const bool preparedAll=allJoins.prepareLocked();
-            if(!expectedEndpoint){selective.revokeLocked();allJoins.revokeLocked();}
+            if(!endpoint){selective.revokeLocked();allJoins.revokeLocked();}
             const bool admitted=selective.takeLocked();
             const bool every=allJoins.takeLocked();
             assert(!admitted||preparedSelective);
             assert(!every||preparedAll);
-            assert(admitted==truth&&(!every||admitted));
+            assert(!admitted||truth);
+            assert(!every||admitted);
+            if(requireCompleteYield_)assert(admitted==truth);
             assert(!selective.takeLocked()&&!allJoins.takeLocked());
-            ++out.publications;out.truth+=truth;out.endpoints+=endpoint;
+            ++out.publications;out.truth+=truth;out.endpoints+=endpoints;
             out.selective+=admitted;out.allJoins+=every;
-            out.endpointFalse+=endpoint&&!truth;
+            out.endpointFalse+=endpoints&&!truth;
             out.combined+=bool(event&StrainGauge::Started);
             open=false;
         }
         if(event&StrainGauge::Started){
             // Started is a submitted request, not a physical ADC ACK.
-            // The supplied device may reject it and report Failed later.
             assert(!open&&adc.triggers.size()==triggerCount+unsigned(!adc.disconnected));
             startAcknowledged=!adc.disconnected;
             if(startAcknowledged)assert(adc.triggers.back()==now);
             else ++out.unacked;
             assert(selective.beginLocked()&&allJoins.beginLocked());
-            started=now;startBad=bad;startEligible=expectedEndpoint;open=true;
-            if(!expectedEndpoint){selective.revokeLocked();allJoins.revokeLocked();}
+            started=now;startBad=bad;startEligible=endpoint;open=true;
+            if(!endpoint){selective.revokeLocked();allJoins.revokeLocked();}
         }
     }
-    assert(out.publications==oraclePublications&&out.faults==oracleRetries);
+    void report(const char* label)const{
+        assert(out.publications==oraclePublications&&out.faults==oracleRetries);
+        std::printf("Task0043 %s: phase=%u published=%u combined=%u faults=%u truth=%u endpoints=%u endpointFalse=%u selective=%u allJoins=%u joins=%u hidden=%u unacked=%u PASS\n",
+            label,phase_,out.publications,out.combined,out.faults,out.truth,out.endpoints,out.endpointFalse,out.selective,out.allJoins,out.legalJoins,out.hidden,out.unacked);
+    }
+};
+
+// Preserve the original independently specified phase/failure comparison.
+int run(unsigned phase){
+    ApertureReplay replay(phase,true);
+    FirstLayerTag tag;
+    PrintLine first,second,travel,retract,later,returned;
+    travel.dir=17;travel.joinFlags=0;
+    retract.dir=145;retract.joinFlags=FLAG_JOIN_RETRACTING;
+    for(auto* p:{&first,&second,&later,&returned})p->joinFlags=FLAG_JOIN_EXTRUDING;
+    assert(tag.publish(first,256,true,false));
+    assert(tag.publish(second,256,true,false));
+    assert(!tag.publish(travel,256,true,false));
+    assert(!tag.publish(retract,256,true,false));
+    assert(!tag.publish(later,512,true,false));
+    assert(!tag.publish(returned,256,true,false));
+    bool previousTruth=false;
+    for(unsigned i=0;i<4200;++i){
+        const unsigned region=i<250?0:i<1450?1:i<1480?2:i<2800?3:i<2840?4:i<3300?5:i<3550?6:7;
+        const bool depositing=region==1||region==3||region==5;
+        const bool shortJoin=depositing&&i%25==0;
+        const bool entry=depositing&&!previousTruth;
+        const bool boundary=i==0||i==250||i==1450||i==1480||i==2800||i==2840||i==3300||i==3550||shortJoin;
+        const bool hidden=i==917||i==2173;
+        PrintLine* p=depositing?((i/25)%2?&first:&second):region==4?&retract:region==6?&later:region==7?&returned:&travel;
+        const int32_t z=region==6?512:256;
+        p->stepsRemaining=(shortJoin||entry)?200:199;
+        const bool expectedEndpoint=depositing&&!shortJoin&&!entry;
+        assert(tag.eligible(p,z,true,true)==expectedEndpoint);
+        assert(tag.taggedPath(p,z)==depositing);
+        uint8_t mask=0;
+        if(boundary){
+            mask|=8;
+            if(!previousTruth||!tag.taggedPath(p,z))mask|=2;
+            replay.out.legalJoins+=shortJoin&&previousTruth;
+        }
+        if(hidden){mask|=1;++replay.out.hidden;}
+        previousTruth=depositing;
+        replay.visit(i,expectedEndpoint,!depositing||hidden,mask,i>=1800&&i<2020);
+    }
+    const auto& out=replay.out;
     assert(out.selective&&out.endpointFalse&&out.combined&&out.faults&&out.hidden==2&&out.legalJoins);
-    // Every eligible deposition segment is shorter than one conversion.
-    // Revoking every join therefore admits no full aperture in this path.
     assert(!out.allJoins&&out.selective==out.truth);
-    std::printf("Task0043 tagged aperture: phase=%u published=%u combined=%u faults=%u truth=%u endpoints=%u endpointFalse=%u selective=%u allJoins=%u joins=%u hidden=%u unacked=%u PASS\n",
-        phase,out.publications,out.combined,out.faults,out.truth,out.endpoints,out.endpointFalse,out.selective,out.allJoins,out.legalJoins,out.hidden,out.unacked);
+    replay.report("tagged aperture");
+    return 0;
+}
+
+// Captured ideal executor intervals. Service only at coherent snapshot
+// boundaries, including the final one; multiple visits in one ms are legal.
+// Do not fabricate intermediate ADC visits during long motion waits.
+// This is an ideal service schedule, not the linked foreground timing.
+int runTrace(const char* path,unsigned phase){
+    ApertureReplay replay(phase,false);
+    std::ifstream input(path);assert(input);
+    uint64_t origin=0,previousEnd=0,start;
+    uint32_t duration;
+    unsigned rows=0,eligible,actual,mask,endEligible,previousEligible=0;
+    char marker;
+    while(input>>marker){
+        assert(marker=='T'&&bool(input>>start>>duration>>eligible>>actual>>mask>>endEligible));
+        assert(duration&&eligible<=1&&actual<=1&&mask<=15&&endEligible<=1&&start<=UINT64_MAX-duration);
+        if(!rows){
+            origin=start;
+            replay.visit(0,eligible,false,0,false);
+        }else assert(start==previousEnd&&eligible==previousEligible);
+        previousEnd=start+duration;previousEligible=endEligible;
+        assert((previousEnd-origin)/16000<UINT32_MAX);
+        replay.out.legalJoins+=mask==8;
+        replay.visit(uint32_t((previousEnd-origin)/16000),endEligible,!actual,uint8_t(mask),false);
+        ++rows;
+    }
+    assert(input.eof()&&rows&&replay.out.publications);
+    replay.report("actual tagged aperture");
     return 0;
 }
 }

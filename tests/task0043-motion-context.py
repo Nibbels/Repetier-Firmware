@@ -174,6 +174,26 @@ def replay_stage_adc(root, temp, traces):
         f"{name}={value}" for name,value in zip(
             ("published","combined","faults","truth","endpoints","endpointFalse","selective","allJoins","joins","hidden","unacked"),totals)) +
         " PASS (motion events supplied)", flush=True)
+    # Consume the exact captured timed path with the same ADC event/fence
+    # consumer. Independent interval truth comes from physical slot effects,
+    # not from the sticky marks. Conservative rejection is permitted here;
+    # all original supplied-motion phase expectations above remain exact.
+    actual_pattern = re.compile(pattern.pattern.replace("Task0043 tagged aperture:", "Task0043 actual tagged aperture:"))
+    actual_totals = [0]*11
+    for offset in range(125):
+        output = subprocess.check_output([str(exe), "--tagged-trace",
+                                         str(traces / "tagged-short-joins.txt"), str(offset)], text=True, timeout=30)
+        match = actual_pattern.fullmatch(output)
+        assert match, output
+        values = tuple(map(int, match.groups()))
+        assert values[0] == offset and values[4] >= values[7] >= values[8]
+        assert values[5]-values[6] == values[4], output
+        actual_totals = [x+y for x,y in zip(actual_totals,values[1:])]
+    assert actual_totals[3] > 0 and actual_totals[6] > actual_totals[7]
+    print("Task0043 actual tagged aperture: phases=125 " + " ".join(
+        f"{name}={value}" for name,value in zip(
+            ("published","combined","faults","truth","endpoints","endpointFalse","selective","allJoins","joins","hidden","unacked"),actual_totals)) +
+        " PASS (captured ideal motion, simulated ADC)", flush=True)
     collector_pattern = re.compile(r"Task0043 staged collector: delayMs=(\d+) ready=(\d+) sealed=(\d+) accepted=(\d+),(\d+),(\d+) earlyOverload=(\d+) reason=([a-z-]+) PASS\n")
 
     preset_pattern = re.compile(r"Task0043 staged preset: ready=(\d+) exit=(\d+) ownerMatch=(\d+) fresh=(\d+) applied=(\d+) P=(\d+) PASS\n")

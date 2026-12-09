@@ -289,6 +289,12 @@ void selfTest(bool qualityMiss=false) {
 }
 int main(int argc,char** argv) {
     assert(argc>=2&&argc<=5);
+    if(argc==4&&!std::strcmp(argv[1],"--tagged-trace")) {
+        char* end=nullptr;
+        const unsigned long phase=std::strtoul(argv[3],&end,10);
+        assert(end!=argv[3]&&!*end&&phase<125);
+        return LayerAperture::runTrace(argv[2],unsigned(phase));
+    }
     if(argc==3&&!std::strcmp(argv[1],"--tagged-aperture")) {
         char* end=nullptr;
         const unsigned long phase=std::strtoul(argv[2],&end,10);
