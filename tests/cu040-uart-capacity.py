@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """CU-040: independent literal boundary oracles against actual UART/framer/report source.
 
-No production substitutions, no private access, no hardware timing claim.
+Actual baseline source is unmodified. Mutations run only in temporary test copies.
+No private access, no hardware timing claim.
 The canonical serial-protocol replay remains responsible for complete admission,
 ACK/retry/deadline/terminal/M112 integration, not the extracted framer alone.
 """
 from pathlib import Path
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 
@@ -60,6 +62,7 @@ static void rx() {
     }
 }
 static void tx() {
+    static_assert(UsbSerial::transmitCapacity==63, "fixed TX usable capacity");
     unsigned cases=0;
     char data[64];
     for(unsigned i=0;i<64;++i) data[i]=char(128+i);
@@ -146,6 +149,7 @@ static void frameCheck(const std::vector<uint8_t>& b,bool trusted) {
     assert(f.length==(b.size()<=96?b.size():96));
 }
 static void frames() {
+    static_assert(GCodeFields::maxReceiveFrameBytes==96,"fixed shared receive limit");
     static_assert(sizeof(frame.bytes)==96,"fixed shared physical frame");
     static_assert(BinaryFrame::textCapacity==80,"independent text field");
     // V2 text + two floats: 19 bytes fixed, text 76..78 -> 95..97.
@@ -347,8 +351,8 @@ int main() {
 }
 """
 
-with tempfile.TemporaryDirectory(prefix="cu040-") as tmp:
-    d = Path(tmp)
+def build_replay(src, d):
+    d.mkdir()
     uart = (src / "UsbSerial.cpp").read_text(encoding="utf-8")
     (d / "uart.inc").write_text(re.sub(r"^#include <avr/\w+\.h>\n", "", uart, flags=re.M), encoding="utf-8")
     receiver = (src / "GCodeInput.cpp").read_text(encoding="utf-8")
@@ -376,4 +380,87 @@ with tempfile.TemporaryDirectory(prefix="cu040-") as tmp:
     subprocess.run([os.environ.get("CXX","c++"), "-std=c++11","-O2","-Wall","-Wextra","-Werror",
                     "-fsanitize=undefined","-fno-sanitize-recover=all",
                     "-I",str(src),"-I",str(d),str(d/"test.cpp"),"-o",str(exe)],check=True)
-    subprocess.run([str(exe)],check=True,timeout=30)
+    return exe
+
+
+def mutate(source, relative, old, new):
+    p = source / relative
+    content = p.read_text(encoding="utf-8")
+    assert content.count(old) == 1, (relative, old)
+    p.write_text(content.replace(old, new), encoding="utf-8")
+
+
+# Deliberate off-by-one errors in the actual callees/callers must compile,
+# then fail an independent numeric/behavioral assertion. Never count a
+# compile failure as behavioral mutation detection.
+runtime_controls = (
+    ("resend-limit", "ResendEnvelope.h", "length>GCodeFields::maxReceiveFrameBytes",
+     "length>=GCodeFields::maxReceiveFrameBytes"),
+    ("receive-limit", "GCodeInput.cpp", "frame.length == GCodeFields::maxReceiveFrameBytes",
+     "frame.length == GCodeFields::maxReceiveFrameBytes-1"),
+    ("preview-limit", "GCodeInput.cpp", "packet.length >= GCodeFields::maxReceiveFrameBytes",
+     "packet.length >= GCodeFields::maxReceiveFrameBytes-1"),
+    ("terminal-empty", "GCodeInput.cpp",
+     "Printer::printJob.emergencyLocked() && UsbSerial::transmitFree()!=UsbSerial::transmitCapacity",
+     "Printer::printJob.emergencyLocked() && UsbSerial::transmitFree()<UsbSerial::transmitCapacity-1"),
+    ("idle-empty", "GCodeInput.cpp", "!pendingAck.pending && UsbSerial::transmitFree()==UsbSerial::transmitCapacity",
+     "!pendingAck.pending && UsbSerial::transmitFree()>=UsbSerial::transmitCapacity-1"),
+    ("deadline-nonempty", "GCodeInput.cpp",
+     "txDeadline.poll(UsbSerial::transmitRetired(),UsbSerial::transmitFree()!=UsbSerial::transmitCapacity,now)",
+     "txDeadline.poll(UsbSerial::transmitRetired(),UsbSerial::transmitFree()<UsbSerial::transmitCapacity-1,now)"),
+    ("report-budget", "ThermalEmergencyReport.h", "maxLineBytes = 63", "maxLineBytes = 62"),
+)
+
+# Compile the real header pair independently of the fixed-ring golden test.
+# A legal larger ring must not grow the independent report capacity.
+relation_probe = r"""
+#include "ThermalEmergencyReport.h"
+#include <cassert>
+int main() {
+    ThermalEmergency::ReportLine full;
+    for(unsigned i=0;i<61;++i) full.character('x');
+    assert(full.finish() && full.size()==63);
+    ThermalEmergency::ReportLine oversized;
+    for(unsigned i=0;i<62;++i) oversized.character('x');
+    assert(!oversized.finish() && oversized.size()==63);
+}
+"""
+compile_controls = (
+    ("non-power-of-two", "UsbSerial.h", "transmitBufferSize = 64",
+     "transmitBufferSize = 96", "UART ring size must be a power of two"),
+    ("one-slot-ring", "UsbSerial.h", "receiveBufferSize = 128",
+     "receiveBufferSize = 1", "UART ring size must be a power of two"),
+    ("oversized-report", "ThermalEmergencyReport.h", "maxLineBytes = 63",
+     "maxLineBytes = 64", "Emergency line must fit in one TX span"),
+    ("larger-ring", "UsbSerial.h", "transmitBufferSize = 64",
+     "transmitBufferSize = 128", None),
+)
+
+with tempfile.TemporaryDirectory(prefix="cu040-") as tmp:
+    d = Path(tmp)
+    exe = build_replay(src, d / "actual")
+    subprocess.run([str(exe)],check=True,timeout=30,cwd=d)
+    for name, file, old, new in runtime_controls:
+        mutant = d / name / "source"
+        shutil.copytree(src, mutant)
+        mutate(mutant, file, old, new)
+        exe = build_replay(mutant, mutant.parent / "build")
+        result = subprocess.run([str(exe)],capture_output=True,text=True,timeout=30,cwd=mutant.parent)
+        assert result.returncode != 0 and "Assertion" in result.stderr, (name,result.returncode,result.stderr)
+        print("CU-040 rejected behavioral mutant:", name)
+    probe = d / "relation.cpp"
+    probe.write_text(relation_probe, encoding="utf-8")
+    for name, file, old, new, diagnostic in compile_controls:
+        mutant = d / name / "source"
+        shutil.copytree(src, mutant)
+        mutate(mutant, file, old, new)
+        exe = mutant.parent / "probe"
+        result = subprocess.run([os.environ.get("CXX","c++"), "-std=c++11","-O2","-Wall","-Wextra","-Werror",
+                                 "-I",str(mutant),str(probe),"-o",str(exe)],capture_output=True,text=True)
+        if diagnostic:
+            assert result.returncode != 0 and diagnostic in result.stderr, (name,result.stderr)
+            print("CU-040 rejected compile-time mutant:", name)
+        else:
+            assert result.returncode == 0, result.stderr
+            subprocess.run([str(exe)],check=True,timeout=10,cwd=mutant.parent)
+            print("CU-040 independent report budget preserved with larger test ring")
