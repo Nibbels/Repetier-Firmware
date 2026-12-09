@@ -85,3 +85,21 @@ Original #2689/#1125 ZIPs also CRC clean, SHA256 match prior record. No removed 
     Task0043 actual thermal target owner: tools=2 cases=2316 revoked=1584 (no thermal/ADC timing claim) PASS
 
 Total 4500 actual-fragment cases, 48 pause and 2640 target revocations. No physical thermal or complete context composition claim. Predecessor staged phase summary: A100 0/125 ready/applied (all aperture rejection), A0 125/125 and prime-local-zero-gain 125/125 ready/applied, original negative controls all reject. Compare successor on the same fixtures, not a new selected policy. Stage A release still outstanding. Inspected Main feb4bcc6; three-dot research and Main path sets disjoint, last Main delta only two coordination documents, StartLine.cpp exact blob d44e4b336f829fc5ec11dd60c88fbd63e916841e matches a4f283d2. PR #189 current active head 5bc94a96; publish only guarded fast-forward of own prepared descendants; no Main write.
+
+## Pause and thermal owner composition
+
+Question: can an actual admitted pause or actual heater-target edit, including an A→B→A change and no intervening ADC service, defeat automatic publication of an otherwise valid numerical reference in the existing session-owned collector? A read-only/current-target action and a denied pause must not invalidate an otherwise eligible reference. Reuse the qualified independent owner-fragment generator and the existing numerical-context matrix, rather than a third controller or new recognition state.
+
+Prepared [04d55a8e](https://github.com/Nibbels/Repetier-Firmware/commit/04d55a8ebb097f5e335578e9c77b25d58e585ad6) on published 48320514. Only three private test files: task0043-prime-owned-context.py (blob 1a8dc83fd180788fe58e195d6199367cf056e29b), task0043-prime-owned-context.inc, new task0043-prime-owned-pause-thermal.inc (blob b190b05858bdb1f30e35aa337a42c9a35c885ec3). Generator reuses the already qualified task0043-pause-thermal-fence.py actual fragments, asserts exact identity of generated SenseOffsetControl.h fence, extracts existing fixture-only queue/PWM/controller setup and replaces duplicate time/Com declarations. Actual request, queued Pause/PauseAndPark dispatch, sample marker consumption/cancel and active/passive/clear target owner paths. Fresh fixture targets before each actual StartLine frame; no production hook or hardware control change. Existing writer/context matrix and independent owner preflight retained.
+
+Proposed acceptance matrix (NOT executed):
+
+| Tool count | events | timings | recognition | total | admitted | revoked | off |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 11 | 3 | on/off | 66 | 12 | 21 | 33 |
+| 2 | 13 | 3 | on/off | 78 | 15 | 24 | 39 |
+| Total | | | | 144 | 27 | 45 | 72 |
+
+Events are direct and queued admitted pause, denied scan/blocked pause, unchanged active target vs ABA on hotend and bed, clear/passive/invalid target then restore, and unchanged/ABA second hotend on dual. Timings use existing pre-acquisition (service 20), measuring (520), after proposal preparation (no further ADC service) points. Numerical state must still be Ready independently at preparation, so failure of owner fence cannot be hidden behind numerical invalidation. Existing selection and persistent storage assertions apply, no new pressure/thermal algorithm. These remain modeled timings, supplied stage/aperture/pressure/queue/wait/IRQ/PWM/temperature readings, not a physical or complete thermal reachability proof. Actual new composition has not been compiled or run; expected counts are acceptance criteria only. On publication run exact current canonical/native/supplemental gates and confirm all prior checks. Inspect first failure, not relax unrelated oracles. No production scope expansion.
+
+Active #189 HEAD 48320514 published; #2692 https://github.com/Nibbels/Repetier-Firmware/actions/runs/48311585697 and #1128 https://github.com/Nibbels/Repetier-Firmware/actions/runs/48311585685 in progress, #1648 https://github.com/Nibbels/Repetier-Firmware/actions/runs/48311585701 SUCCESS. Do not cancel. New prepared commit stays detached until formal predecessor qualification and evidence review. BedMesh/multiplier/flow owners still need this same numerical composition; the separate actual staged motion trace plus session-bound ADC evidence is the parallel integration prerequisite, not a replacement controller.
