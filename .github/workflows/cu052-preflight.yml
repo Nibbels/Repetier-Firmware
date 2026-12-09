@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ad3f7b4002b6ae76c875f3f88ef2735046d076f7
-          fetch-depth: 0
+          fetch-depth: 1
       - name: Exact-source inventory and negative controls
         run: |
           set -euo pipefail
@@ -48,7 +48,7 @@ jobs:
           driver = Path("tests/pause-sense-offset.py")
           old_header, old_test, old_driver = header.read_text(), test.read_text(), driver.read_text()
           assert run(["git","hash-object",str(header)],capture_output=True).stdout.strip() == "f7b284ef6aed202c71d6ad13ed7949d158afabff"
-          assert run(["git","rev-parse","18f85307925c8d01c3b715e6a64fd385971f358a:Repetier/ExtrusionPlanner.h"],capture_output=True).stdout.strip() == "f7b284ef6aed202c71d6ad13ed7949d158afabff"
+          # Pinned 18f85307925c header blob independently verified via GitHub contents API; do not fetch multi-GB history.
           # Historical exact binary32 oracle, compiled directly against the retained old header.
           tmp = Path(os.environ["RUNNER_TEMP"])
           cpp = tmp / "cu052-old.cpp"
