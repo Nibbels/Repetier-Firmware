@@ -36,6 +36,7 @@ settings = "\n".join("#define " + key + " " + macro(config, key) for key in (
 header = source("Extruder.h")
 methods = section(header, "    enum : uint16_t { BedAbsoluteCeilingC=", "    // Foreground settings owner only.")
 heating = section(header, "    static constexpr float minimumHeatingTargetC", "    bool heatingRequested()")
+target_request = section(header, "    enum class TargetRequest", "    bool setTargetTemperature(")
 control = source("TemperatureControl.cpp")
 target = section(control, "BedTemperatureLimit TemperatureController::bedLimit_", "// A fresh conversion is necessary")
 # Execute the actual admission body, stopping immediately before experiment
@@ -60,16 +61,23 @@ prefix = r"""
 #include "RMath.h"
 #include "PreheatProfiles.h"
 #include "PrintJob.h"
+#include "PrintPause.h"
 #include "MachineInactivity.h"
 #define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
 #define PSTR(x) x
 #define UI_STATUS_UPD(x) ((void)0)
 namespace Printer {
 PrintJob printJob;
+PrintPause pause;
 MachineInactivity inactivity;
 bool blockAll=false;
 bool inhibit=false;
 bool heatingInhibited(){return inhibit;}
+}
+// This fixture isolates the real bed-domain/target setter from the pause
+// owner. The actual private ledger is independently exercised by CU046.
+void PrintPause::hotendTargetChanged(uint8_t channel, HotendTargetChange) {
+    assert(channel < NUM_TEMPERATURE_LOOPS);
 }
 namespace Com {
 const char* tTargetBedColon="TargetBed";
@@ -90,7 +98,7 @@ public:
     const uint8_t pwmIndex;
     const uint16_t heaterCutoffC;
     float currentTemperatureC=20, targetTemperatureC=0, tempIState=0;
-    uint8_t sensorType=3, pidMax=255, paused=0;
+    uint8_t sensorType=3, pidMax=255;
     bool pidHistoryValid=false, defect=false, decoupled=false, calibrated=true, sampleValid=true;
     static BedTemperatureLimit bedLimit_;
     TemperatureController(uint8_t ch,uint16_t cutoff):pwmIndex(ch),heaterCutoffC(cutoff){}
@@ -102,7 +110,9 @@ public:
     bool sampleForControl(void*,ThermalEmergency::SensorObservation&){return sampleValid;}
     bool setBedEmergencyCutoff(uint8_t);
     void clearTargetTemperature();
-    void setTargetTemperature(float);
+    void clearTargetTemperatureState();
+""" + target_request + r"""
+    bool setTargetTemperature(float, TargetRequest = TargetRequest::Ordinary);
     bool probeTune(float);
 """
 suffix = r"""
