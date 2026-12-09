@@ -99,20 +99,12 @@ void homeAxes(GCode* com) {
                                               home_all_axis || com->hasZ());
 }
 
-void selectAbsolutePositioningWithSource(bool internal) {
+void selectAbsolutePositioning() {
     Printer::gcodeModes.setRelativeXYZ(false);
-    if (internal)
-        Com::printInfoFLN(PSTR("Absolute positioning"));
 }
 
-void selectAbsolutePositioning(GCode* com) {
-    selectAbsolutePositioningWithSource(com->internalCommand);
-}
-
-void selectRelativePositioning(GCode* com) {
+void selectRelativePositioning() {
     Printer::gcodeModes.setRelativeXYZ(true);
-    if (com->internalCommand)
-        Com::printInfoFLN(PSTR("Relative positioning"));
 }
 
 static bool scanOwnsCoordinates() {

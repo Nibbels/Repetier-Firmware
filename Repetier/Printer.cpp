@@ -258,8 +258,8 @@ void Printer::setFeedrate(float feedrate) {
         Printer::feedrate = next;
 }
 
-// Host and typed internal moves share the same modal coordinate and
-// extrusion rules. Prime-line machine-coordinate targets are separate.
+// Decoded host G0/G1 use modal coordinates and extrusion rules.
+// Typed internal moves have separate admission and coordinate contracts.
 static bool gcodeExtrusionCalibrated() {
     if (!Extruder::allHeatersCalibrated()) {
         Com::printFLN(PSTR("Error: PID tune required before printing"));
@@ -281,12 +281,12 @@ static __attribute__((noinline)) bool stageModalCoordinate(MoveTarget& draft, ui
 }
 
 static QueueMoveResult publishGCodeMove(MoveTarget& draft, bool isXYZMove,
-                                       bool isEMove, bool internal, float feedrate) {
+                                       bool isEMove, float feedrate) {
     if (!isXYZMove && !isEMove) return QueueMoveResult::NoMotion;
     // Only ordinary host G0/G1 requests are eligible for the nominal
     // step-domain floor, after actual physical geometry is prepared.
-    const auto result = PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,isXYZMove,0,!internal);
-    if (result == QueueMoveResult::Published && !internal)
+    const auto result = PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,isXYZMove,0,true);
+    if (result == QueueMoveResult::Published)
         Printer::admitPrintMotion();
     return result;
 }
@@ -336,7 +336,7 @@ bool Printer::queueGCodeCoordinates(GCode* com) {
         Com::printErrorFLN(PSTR("G0/1: invalid transformed position"));
         return false;
     }
-    const auto result = publishGCodeMove(draft,xyz,e,com->internalCommand,proposedFeedrate);
+    const auto result = publishGCodeMove(draft,xyz,e,proposedFeedrate);
     if (result == QueueMoveResult::Rejected) {
         Com::printErrorFLN(PSTR("G0/1: invalid prepared motion"));
         return false;

@@ -9,17 +9,16 @@ from peripheral_fixture import ram_symbol
 
 
 # Reviewed ATmega2560 decoded GCode layout; verify exact DWARF below.
-GCODE_SLOT_BYTES = 46
+GCODE_SLOT_BYTES = 45
 QUEUE_READ_OFFSET = 2 * GCODE_SLOT_BYTES
 QUEUE_WRITE_OFFSET = QUEUE_READ_OFFSET + 1
 QUEUE_COUNT_OFFSET = QUEUE_WRITE_OFFSET + 1
-GCODE_INTERNAL_OFFSET = 45
 
 
 def required_layout():
     return {
         'GCode':(GCODE_SLOT_BYTES,{'params':0,'params2':2,'N':4,'G':8,'X':10,'E':22,
-                                  'i_':38,'text':42,'T':44,'internalCommand':GCODE_INTERNAL_OFFSET}),
+                                  'i_':38,'text':42,'T':44}),
         'CommandQueue':(QUEUE_COUNT_OFFSET+1,{'slots_':0,'read_':QUEUE_READ_OFFSET,
                          'write_':QUEUE_WRITE_OFFSET,'count_':QUEUE_COUNT_OFFSET}),
         'ReceiveFrame':(101,{'bytes':0,'length':96,'expectedLength':97,'binary':98,'comment':99,'borrowedText':100}),
@@ -105,8 +104,12 @@ class CommandForeground:
     def command(self,ptr):
         c=self.c
         assert ptr in (self.queue,self.queue+GCODE_SLOT_BYTES)
-        row=dict(address=hex(ptr),params=c.get(ptr,2),params2=c.get(ptr+2,2),
-                 line=c.get(ptr+4,2),g=c.get(ptr+8,2),internal=bool(c.get(ptr+GCODE_INTERNAL_OFFSET)))
+        # The source witness is the actual admitted FIFO address, not a byte
+        # of GCode state (offset 45 now belongs to the next slot/read index).
+        row=dict(address=hex(ptr),origin='host-fifo',
+                 fifoSlot=(ptr-self.queue)//GCODE_SLOT_BYTES,
+                 params=c.get(ptr,2),params2=c.get(ptr+2,2),
+                 line=c.get(ptr+4,2),g=c.get(ptr+8,2))
         params=5 if self.mode=='ascii' else 0x1085
         move=self.motion_x is not None and row['line']==1
         if move:
@@ -117,7 +120,7 @@ class CommandForeground:
                 params|=64
                 row['e']=struct.unpack('<f',bytes(c.mem[ptr+22:ptr+26]))[0]
                 assert row['e']==self.motion_e,(row,self.motion_e)
-        assert (row['params'],row['params2'],row['g'],row['internal'])==(params,0,1 if move else 21,False),row
+        assert (row['params'],row['params2'],row['g'])==(params,0,1 if move else 21),row
         return row
 
     def capture_frame(self,ptr):
@@ -134,7 +137,7 @@ class CommandForeground:
     def check_frame_publication(self,d):
         d['decoded']=self.command(d['address'])
         assert len(self.admitted)==d['admissionsBefore']+1
-        assert self.admitted[-1]['line']==d['decoded']['line']
+        assert all(self.admitted[-1][k]==v for k,v in d['decoded'].items())
         assert self.c.get(self.ack+4)==1 and self.c.get(self.ack,4)==d['decoded']['line']
 
     def enter(self,row):
@@ -152,8 +155,10 @@ class CommandForeground:
             command=self.command(ptr);line=command['line']
             assert line==self.lines[len(self.executed)] and not c.get(self.ack+4)
             assert c.get(self.queue+QUEUE_COUNT_OFFSET)>0 and ptr==self.queue+GCODE_SLOT_BYTES*c.get(self.queue+QUEUE_READ_OFFSET)
+            admission,=[a for a in self.admitted if a['line']==line]
+            assert all(admission[k]==v for k,v in command.items())
             publication,=[p for p in self.published if p['line']==line]
-            assert publication['cycle']<row['start']
+            assert admission['cycle']<publication['cycle']<row['start']
             data.update(decoded=command,modal=self.modal(),
                         startMs=self.fg.peripherals.get('elapsedMs',4),activityStores=[])
         elif kind=='span':
