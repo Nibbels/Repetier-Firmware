@@ -276,19 +276,38 @@ int main() {
     assert(!scaleFeedrate(std::numeric_limits<float>::denorm_min(),1,10,rate)&&rate==42);
     assert(scaleFeedrate(0,100,10,rate)&&rate==10);
     assert(scaleFeedrate(1200,100,10,rate)&&rate==1200.f*100.f*.00016666666f);
-    ExtrusionPlanner old, staged;
+    ExtrusionPlanner staged;
+    // Freeze the original pre-CU052 RNG position and old planSteps results
+    // (ad3f7b4002b6, old header f7b284ef6). Each 10k-step block hashes
+    // ordered uint32 step counts and binary32 remainder bits.
+    std::mt19937 extrusionRng(3201490);
+    extrusionRng.discard(12526734);
+    constexpr uint64_t expectedDigests[] = {
+        UINT64_C(0xdcb2b3bfb1db46d6), UINT64_C(0xb512277f659318bc), UINT64_C(0x1115ca55cb6e99e7), UINT64_C(0xefd75d4530a85c89),
+        UINT64_C(0x4cb75658bd0c4bc2), UINT64_C(0x651b0c302e54d3ca), UINT64_C(0xcb3c8c5a3f162c5e), UINT64_C(0xc28e6c92c126608a),
+        UINT64_C(0x72f7a4b038b5a19d), UINT64_C(0x111985178badb84c), UINT64_C(0x51c9db541870b466), UINT64_C(0x81b84d8493e7377a),
+        UINT64_C(0xd2062d6088e8403b), UINT64_C(0xad8490c099322e36), UINT64_C(0x877dd51b08f4b3fb), UINT64_C(0x42a2b8560f75905a),
+        UINT64_C(0x25432a2f25eb5f78), UINT64_C(0xbd7119db8d1af9ce), UINT64_C(0x9fc19505401040fb), UINT64_C(0xfe271eaec421033b)
+    };
+    uint64_t digest=UINT64_C(14695981039346656037);
     float logical=0;
     ExtrusionPlanner::LogicalPosition previousTarget{0,0};
     for(unsigned i=0;i<200000;++i) {
-        logical+=(int32_t(rng()%20001)-10000)*0.00001f;
-        const float carry=float(int32_t(rng()%2001)-1000)*1e-8f;
-        const float flow=.1f+float(rng()%300)/100.f;
+        logical+=(int32_t(extrusionRng()%20001)-10000)*0.00001f;
+        const float carry=float(int32_t(extrusionRng()%2001)-1000)*1e-8f;
+        const float flow=.1f+float(extrusionRng()%300)/100.f;
         ExtrusionPlanner::Prepared next{};
         assert(staged.prepareSteps({logical,carry},flow,282.7f,next));
         const float requestedMM=(logical-previousTarget.mm)+(carry-previousTarget.remainderMM);
         assert(next.requestedSteps==requestedMM*flow*282.7f);
-        const int32_t expected=old.planSteps({logical,carry},flow,282.7f);
-        assert(next.steps==expected && next.remainder==old.stepRemainder());
+        uint32_t rawRemainder;
+        memcpy(&rawRemainder,&next.remainder,sizeof(rawRemainder));
+        digest=(digest^uint32_t(next.steps))*UINT64_C(1099511628211);
+        digest=(digest^rawRemainder)*UINT64_C(1099511628211);
+        if((i+1)%10000==0) {
+            assert(digest==expectedDigests[i/10000]);
+            digest=UINT64_C(14695981039346656037);
+        }
         const float previous=staged.stepRemainder();
         ExtrusionPlanner::Prepared invalid{{1,2},3,4,5};
         assert(!staged.prepareSteps({INFINITY,0},flow,282.7f,invalid));
@@ -296,7 +315,7 @@ int main() {
         assert(invalid.requestedSteps==5 && staged.stepRemainder()==previous);
         staged.commitPrepared(next);
         previousTarget=next.target;
-        assert(staged.stepRemainder()==old.stepRemainder());
+        assert(staged.stepRemainder()==next.remainder);
     }
     puts("1000000 conversion and 1000000 signed difference/direct endpoint cases PASS");
     puts("200000 extrusion previews and unchanged-state rejection cases PASS");

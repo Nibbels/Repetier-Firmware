@@ -132,12 +132,16 @@ UNIT = 1 << 23
 # on Published, with identical coordinate/rate transaction and queue inputs.
 # The typed relative wrapper and all twelve other pinned sources are unchanged.
 # This preserves the accepted-manifest arrival lemma, not linked CPU costs.
+# CU-052 removes only the unused unchecked planSteps method. Reviewed all
+# 13 source pins against qualified 9054ad9b: the other 12 and the remaining
+# ExtrusionPlanner.h body are byte-identical. No admitted manifest or
+# publication change. Keep the exact-source gate and fresh linked proof.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
     'Repetier/Printer.cpp': 'e093bf8598a1c0f9f12444d5f1c441d38d398e50b4aef19e576173c50de5fc35',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': '3e9da0677825b01eef497c6b50a500a59280a6b05bb0513ef350d8dff54b30e5',
-    'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',
+    'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
     'Repetier/Motion.cpp': '42eda8a19f71c4e4017809f441089ecd741382f1e2957ff08218edfb06f35685',
     'Repetier/MotionPlanner.cpp': 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',

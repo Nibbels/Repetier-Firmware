@@ -3687,7 +3687,6 @@ void manualExtrusionDuringPause(bool advance) {
     Printer::setEPositionMM(42.5f, 0.000125f);
     Printer::extrusionPlanner.restoreStepRemainder(0.25f);
     Printer::extrusionCompensation.restoreRemainderUnits(ExtrusionCompensation::prepareRatio(0.375f));
-    auto untouchedPlanner = Printer::extrusionPlanner;
     const auto motor = [&] {
         return advance ? long(Extruder::current->deliveredSteps) : Printer::directCurrentSteps[E_AXIS];
     };
@@ -3742,8 +3741,13 @@ void manualExtrusionDuringPause(bool advance) {
     GCode next;
     next.E = 43.0f;
     assert(Printer::queueGCodeCoordinates(&next));
-    const float flow = Printer::menuExtrusionFactor * Printer::digitCompensation.extrusionFactor();
-    assert(planExtrusionMove() == untouchedPlanner.planSteps({next.E, 0}, flow, Printer::stepsPerMm(E_AXIS)));
+    // Independent golden from the retired planSteps at 18f85307925c:
+    // E 42.5 + 0.000125 mm, carry 0.25 steps, target E 43, flow 1, 280 steps/mm.
+    assert(Printer::menuExtrusionFactor == 1.0f);
+    assert(Printer::digitCompensation.extrusionFactor() == 1.0f);
+    assert(Printer::stepsPerMm(E_AXIS) == 280.0f);
+    assert(planExtrusionMove() == 140);
+    assert(Printer::extrusionPlanner.stepRemainder() == 0.214996337890625f);
 }
 
 void finishAdvanceBeforeAndAfterOutput() {
