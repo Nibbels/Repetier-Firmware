@@ -142,7 +142,7 @@ bool driveOnly(uint8_t id,const Patch* edits,uint8_t count) {
     return offset==12 || offset==13;
 }
 bool motionBlock(uint8_t id) {
-    return id>=Geometry && id<=Extruder1Motion;
+    return (id>=Geometry && id<=ECalibration) || id==Extruder0Motion || id==Extruder1Motion;
 }
 const char zonePreheatABed[] PROGMEM="Preheat A bed [C]";
 const char zonePreheatAHotend[] PROGMEM="Preheat A hotend [C]";
@@ -185,8 +185,15 @@ struct Report {
         case 3:Com::printF(Com::tEPR3,int(pos));Com::print(' ');Com::printFloat(d.f32(f),digits);break;
         }
         Com::print(' ');
-        if(id==Extruder0Motion || id==Extruder1Motion || id==Hotend0 || id==Hotend1){
-            Com::printF(Com::tExtrDot,int(id>=Hotend0?id-Hotend0+1:id-Extruder0Motion+1));
+        uint8_t tool=0;
+        if(id==ECalibration)
+            tool=1+(pos-address(Field::F_E0_STEPS_PER_MM))/CalibrationStride;
+        else if(id==Extruder0Motion || id==Extruder1Motion)
+            tool=1+id-Extruder0Motion;
+        else if(id==Hotend0 || id==Hotend1)
+            tool=1+id-Hotend0;
+        if(tool){
+            Com::printF(Com::tExtrDot,int(tool));
             Com::print(' ');
         }
         Com::printFLN(label);
@@ -306,6 +313,25 @@ bool EEPROM::update(GCode* com) {
     auto publish=[&](uint8_t id,const uint8_t* data,uint8_t n,uint32_t alerts,const Patch* edits,uint8_t count){
         if(Printer::blockAll || Printer::printJob.emergencyLocked())return false;
         if(driveOnly(id,edits,count))return live.applyDriveLimits(id,data,n,edits,count);
+        if(id==ECalibration) {
+            // M206 edits one individual calibration field, not the group mode
+            // or unrelated tool's volatile settings.
+            if(count!=1 || edits[0].width!=4)return false;
+            BlockDecoder d(id,data,n);
+            for(uint8_t tool=0;tool<NUM_EXTRUDER;++tool) {
+                const Field steps=at(Field::F_E0_STEPS_PER_MM,tool*CalibrationStride);
+                const Field accel=at(Field::F_E0_MAX_ACCELERATION,tool*CalibrationStride);
+                const Field f=static_cast<Field>(edits[0].pos);
+                if(f!=steps && f!=accel)continue;
+                const float value=d.f32(f);
+                if(!d.good())return false;
+                if(f==steps)extruder[tool].stepsPerMM=value;
+                else extruder[tool].maxAcceleration=value;
+                if(&extruder[tool]==Extruder::current)Extruder::applyCurrentSettings();
+                return !Printer::blockAll && !Printer::printJob.emergencyLocked();
+            }
+            return false;
+        }
         if(!live.applyBlock(id,data,n,alerts))return false;
         if(motionBlock(id))live.finishMotion();
         if(id==EepromZones::Lighting) {
@@ -383,32 +409,76 @@ bool EEPROM::storePressureLimits(bool stop,int32_t min,int32_t max,bool saveMin,
     if(Printer::printJob.emergencyLocked())return false;
     return true;
 }
-void EEPROM::storeMicrostepConfiguration(uint8_t mask) {
-    if(!mask)return;
-    // The disabled/drained UI transaction changes either the XY or the E pair.
-    // Check that contract before using the bounded four-field proposal.
-    constexpr uint8_t xyMask=(1U<<X_AXIS)|(1U<<Y_AXIS);
-    constexpr uint8_t eMask=(1U<<E_AXIS)|(1U<<(E_AXIS+1));
-    if((mask&~xyMask) && (mask&~eMask)) {
-        failSettings(Result::Invalid);return;
-    }
-    if((mask&xyMask) && !invalidateMeshes())return;
-    // Preserve all unrelated committed fields, including Advance values
-    // temporarily overridden by M233. Patch validates each complete block.
-    Patch edits[4];uint8_t count=0;
-    for(uint8_t axis=X_AXIS;axis<=E_AXIS+1;++axis) {
-        if(!(mask&(1U<<axis)))continue;
-        if(axis<E_AXIS) {
-            edits[count++]=Patch::real(at(Field::F_XAXIS_STEPS_PER_MM,4*axis),Printer::stepsPerMm(axis));
-            edits[count++]=Patch::byte(at(Field::F_RF_MICRO_STEPS_X,axis),Drv8711::microstepMode(axis));
-        } else {
-            const uint8_t tool=axis-E_AXIS,delta=tool*SlotSize;
-            if(tool<NUM_EXTRUDER)edits[count++]=Patch::real(at(Field::F_E0_STEPS_PER_MM,delta),extruder[tool].stepsPerMM);
-            // The fifth physical driver exists on single-tool boards too.
-            edits[count++]=Patch::byte(at(Field::F_RF_MICRO_STEPS_E0,delta),Drv8711::microstepMode(axis));
+bool EEPROM::storeMicrostepConfiguration(Drv8711::MicrostepGroup group, Drv8711::MicrostepMode mode) {
+    using namespace Drv8711;
+    auto admitted=[](){
+        return loaded && !settingsFaultLatched && !Printer::blockAll &&
+            Printer::printJob.isIdle() && !Printer::printJob.emergencyLocked() &&
+            !PrintLine::hasLines() && !PrintLine::directMoveActive() &&
+            !Printer::pause.blocksCalibration() && !isAnyScanRunning();
+    };
+    if(!admitted() || !validMicrostepMode(modeValue(mode)))return false;
+    const auto previous=microstepMode(group);
+    if(previous==mode)return true;
+    const bool xy=group==MicrostepGroup::XY;
+    const float factor=float(microstepsFromMode(mode))/microstepsFromMode(previous);
+    const uint8_t id=xy?Geometry:ECalibration,n=length(id);
+    const Field modeField=xy?Field::F_RF_MICRO_STEPS_XY:Field::F_RF_MICRO_STEPS_E;
+    const uint8_t members=xy?2:NUM_EXTRUDER;
+    const Field firstSteps=xy?Field::F_XAXIS_STEPS_PER_MM:Field::F_E0_STEPS_PER_MM;
+    const uint8_t stride=xy?4:CalibrationStride;
+    Patch edits[3];
+    edits[0]=Patch::byte(modeField,modeValue(mode));
+    auto s=session();
+    {
+        uint8_t proposed[MaxPayload];uint32_t alerts=AllAlerts;
+        if(!accept(s.read(id,proposed,n,alerts)) || !admitted())return false;
+        BlockDecoder old(id,proposed,n);
+        if(old.u8(modeField)!=modeValue(previous)) {
+            failSettings(Result::NeedsRecovery);return false;
         }
+        BlockEncoder e(id,proposed,n);
+        e.u8(modeField,modeValue(mode));
+        for(uint8_t member=0;member<members;++member) {
+            const Field f=at(firstSteps,member*stride);
+            const float steps=(xy?Printer::stepsPerMm(member):extruder[member].stepsPerMM)*factor;
+            if(xy) {
+                if(!MotionNumericDomain::cartesianGeometry(steps,Printer::axisLengthMm(member),0) ||
+                   !MotionNumericDomain::axisResolution(steps,ACCELERATION_MIN_XY,ACCELERATION_MAX_XY))return false;
+            } else if(!MotionNumericDomain::toolCalibration(steps,extruder[member].maxAcceleration,
+                       DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM))return false;
+            e.f32(f,steps);
+            edits[1+member]=Patch::real(f,steps);
+        }
+        // Validate the complete committed proposal, including independently
+        // stored acceleration. A live override is not part of this patch.
+        if(!validBlock(id,proposed,n))return false;
     }
-    persist(edits,count);
+    Printer::disableAllSteppersNow();
+    if(!admitted())return false;
+    if(xy && !invalidateMeshes())return false;
+    if(!admitted())return false;
+    auto publish=[&](uint8_t block,const uint8_t* data,uint8_t size,uint32_t,const Patch*,uint8_t){
+        if(!admitted() || block!=id)return false;
+        BlockDecoder d(block,data,size);
+        if(d.u8(modeField)!=modeValue(mode))return false;
+        // Read the complete durable group before touching any driver.
+        float steps[2];
+        for(uint8_t member=0;member<members;++member)
+            steps[member]=d.f32(at(firstSteps,member*stride));
+        if(!d.good())return false;
+        setMicrostepMode(group,mode);
+        for(uint8_t member=0;member<members;++member) {
+            if(xy)Printer::setStepsPerMm(member,steps[member]);
+            else extruder[member].stepsPerMM=steps[member];
+        }
+        if(xy)Printer::updateDerivedParameter();
+        else Extruder::applyCurrentSettings();
+        return admitted();
+    };
+    // Session ownership spans verified durable commit and group publication.
+    // A publish rejection is not rollback: accept() makes it terminal.
+    return accept(s.patchAndPublish(edits,1+members,publish));
 }
 void EEPROM::storeCaseLight(bool on){persist(Patch::byte(Field::F_RF_CASE_LIGHT_MODE,on));}
 void EEPROM::storeFet(uint8_t channel,bool on) {
@@ -497,7 +567,7 @@ bool EEPROM::storeToolMotion(uint8_t tool,ToolMotionSetting setting,float v) {
     case ToolMotionSetting::Jerk:f=Field::F_E0_MAX_START_FEEDRATE;live=&extruder[tool].maxEJerk;break;
     default:return false;
     }
-    f=at(f,tool*SlotSize);
+    f=at(f,tool*((setting==ToolMotionSetting::Steps || setting==ToolMotionSetting::Acceleration)?CalibrationStride:SlotSize));
     const uint8_t id=blockOf(address(f)),n=length(id);
     auto s=session();
     {

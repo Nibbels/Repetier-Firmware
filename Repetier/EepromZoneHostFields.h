@@ -79,9 +79,9 @@
     // Expand the two possible fitted tools at compile time. The shared
     // inventory can now also initialize immutable tables in Flash.
 #define EEPROM_HOST_TOOL_FIELDS(i) \
-    EEPROM_HOST_ITEM(address(Field::F_E0_STEPS_PER_MM) + uint16_t(i)*SlotSize, Com::tEPRStepsPerMM, 3, true) \
+    EEPROM_HOST_ITEM(address(Field::F_E0_STEPS_PER_MM) + uint16_t(i)*CalibrationStride, Com::tEPRStepsPerMM, 3, true) \
     EEPROM_HOST_ITEM(address(Field::F_E0_MAX_FEEDRATE) + uint16_t(i)*SlotSize, Com::tEPRMaxFeedrate, 3, true) \
-    EEPROM_HOST_ITEM(address(Field::F_E0_MAX_ACCELERATION) + uint16_t(i)*SlotSize, Com::tEPRAcceleration, 3, true) \
+    EEPROM_HOST_ITEM(address(Field::F_E0_MAX_ACCELERATION) + uint16_t(i)*CalibrationStride, Com::tEPRAcceleration, 3, true) \
     EEPROM_HOST_ITEM(address(Field::F_E0_MAX_START_FEEDRATE) + uint16_t(i)*SlotSize, Com::tEPReJerk, 3, true) \
     EEPROM_HOST_ITEM(address(Field::F_E0_ADVANCE_L) + uint16_t(i)*SlotSize, Com::tEPRAdvanceL, 3, true) \
     EEPROM_HOST_ITEM(address(Field::F_E0_SENSOR_TYPE) + uint16_t(i)*SlotSize, Com::tEPRsensorType, 3, true) \

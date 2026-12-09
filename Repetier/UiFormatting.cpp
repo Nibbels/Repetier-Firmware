@@ -598,11 +598,11 @@ void UIDisplay::renderExtruderField(char c1, char c2) {
 
             else if (c2 == 'E') // %XE : Extruder Stepper Microsteps
             {
-                addInt(Drv8711::microstepsFromMode(Drv8711::microstepMode(E_AXIS)), 3);
+                addInt(Drv8711::microstepsFromMode(Drv8711::microstepMode(Drv8711::MicrostepGroup::E)), 3);
             }
             else if (c2 == 'x') // %Xx : XY Stepper Microsteps
             {
-                addInt(Drv8711::microstepsFromMode(Drv8711::microstepMode(X_AXIS)), 3);
+                addInt(Drv8711::microstepsFromMode(Drv8711::microstepMode(Drv8711::MicrostepGroup::XY)), 3);
             }
             break;
         }

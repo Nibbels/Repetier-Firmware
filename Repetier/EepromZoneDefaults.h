@@ -67,10 +67,7 @@ public:
             w.f32(Field::F_X_LENGTH,X_MAX_LENGTH_PRINT);
             w.f32(Field::F_Y_LENGTH,Y_MAX_LENGTH);
             w.f32(Field::F_Z_LENGTH,Z_MAX_LENGTH);
-            w.u8(Field::F_RF_MICRO_STEPS_X,Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_XY));
-            w.u8(Field::F_RF_MICRO_STEPS_Y,Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_XY));
-            w.u8(Field::ReservedGeometry,0);
-            w.u16(Field::ReservedZJogSteps,0);
+            w.u8(Field::F_RF_MICRO_STEPS_XY,Drv8711::modeValue(Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_XY)));
             break;
 #define EEPROM_FACTORY_Feedrates(X) \
             X(F_X_MAX_FEEDRATE,MAX_FEEDRATE_X) \
@@ -102,41 +99,35 @@ public:
                 current[axis] = Drv8711::factoryCurrent(axis);
             w.bytes(Field::F_RF_MOTOR_CURRENT,current,sizeof(current));break;
         }
+        case ECalibration:
+            w.u8(Field::F_RF_MICRO_STEPS_E,Drv8711::modeValue(Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_E)));
+            w.f32(Field::F_E0_STEPS_PER_MM,EXT0_STEPS_PER_MM);
+            w.f32(Field::F_E0_MAX_ACCELERATION,EXT0_MAX_ACCELERATION);
+#if NUM_EXTRUDER > 1
+            w.f32(Field::F_E1_STEPS_PER_MM,EXT1_STEPS_PER_MM);
+            w.f32(Field::F_E1_MAX_ACCELERATION,EXT1_MAX_ACCELERATION);
+#endif
+            break;
 #define EEPROM_FACTORY_Extruder0Motion(X) \
-            X(F_E0_STEPS_PER_MM,EXT0_STEPS_PER_MM) \
             X(F_E0_MAX_FEEDRATE,EXT0_MAX_FEEDRATE) \
             X(F_E0_MAX_START_FEEDRATE,EXT0_MAX_START_FEEDRATE) \
-            X(F_E0_MAX_ACCELERATION,EXT0_MAX_ACCELERATION) \
             X(F_E0_ADVANCE_L,EXT0_ADVANCE_L) \
             X(F_E0_X_OFFSET,EXT0_X_OFFSET_MM) \
-            X(F_E0_Y_OFFSET,EXT0_Y_OFFSET_MM) \
-            X(F_RF_MICRO_STEPS_E0,Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_E))
+            X(F_E0_Y_OFFSET,EXT0_Y_OFFSET_MM)
         EEPROM_FACTORY_RECORD(Extruder0Motion,EEPROM_FACTORY_Extruder0Motion)
 #undef EEPROM_FACTORY_Extruder0Motion
 #if NUM_EXTRUDER > 1
 #define EEPROM_FACTORY_Extruder1Motion(X) \
-            X(F_E1_STEPS_PER_MM,EXT1_STEPS_PER_MM) \
             X(F_E1_MAX_FEEDRATE,EXT1_MAX_FEEDRATE) \
             X(F_E1_MAX_START_FEEDRATE,EXT1_MAX_START_FEEDRATE) \
-            X(F_E1_MAX_ACCELERATION,EXT1_MAX_ACCELERATION) \
             X(F_E1_ADVANCE_L,EXT1_ADVANCE_L) \
             X(F_E1_X_OFFSET,EXT1_X_OFFSET_MM) \
-            X(F_E1_Y_OFFSET,EXT1_Y_OFFSET_MM) \
-            X(F_RF_MICRO_STEPS_E1,Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_E))
+            X(F_E1_Y_OFFSET,EXT1_Y_OFFSET_MM)
         EEPROM_FACTORY_RECORD(Extruder1Motion,EEPROM_FACTORY_Extruder1Motion)
 #undef EEPROM_FACTORY_Extruder1Motion
 #else
-#define EEPROM_FACTORY_Extruder1Motion(X) \
-            X(F_E1_STEPS_PER_MM,0) \
-            X(F_E1_MAX_FEEDRATE,0) \
-            X(F_E1_MAX_START_FEEDRATE,0) \
-            X(F_E1_MAX_ACCELERATION,0) \
-            X(F_E1_ADVANCE_L,0) \
-            X(F_E1_X_OFFSET,0) \
-            X(F_E1_Y_OFFSET,0) \
-            X(F_RF_MICRO_STEPS_E1,Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_E))
-        EEPROM_FACTORY_RECORD(Extruder1Motion,EEPROM_FACTORY_Extruder1Motion)
-#undef EEPROM_FACTORY_Extruder1Motion
+        case Extruder1Motion:
+            memset(data,0,n);return true;
 #endif
 #define EEPROM_FACTORY_Hotend0(X) \
             X(F_E0_PID_PGAIN,EXT0_HOTEND_PROFILE.pidPGain) \
@@ -229,9 +220,6 @@ public:
             X(F_RF_MOD_WOBBLE_FIX_AMPY2,0)
         EEPROM_FACTORY_RECORD(Wobble,EEPROM_FACTORY_Wobble)
 #undef EEPROM_FACTORY_Wobble
-        case Reserved18:
-            // No settings remain; retain the physical schema-5 record.
-            memset(data,0,n);return true;
         case Lighting: {
             w.u8(Field::F_RF_CASE_LIGHT_MODE,CASE_LIGHTS_DEFAULT_ON);
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
