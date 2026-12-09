@@ -164,31 +164,13 @@ static void sessionReplay(FactoryDefaults& defaults) {
     auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
     assert(session.hostEdit(address(Field::F_ZAXIS_STEPS_PER_MM),3,0,2.0f,noAdmission,noPublish)==Result::Invalid);
     assert(dev.programs==writes&&!busy);
-    // A valid older schema-5 record must not cause recommissioning or
-    // writes merely because its former preference is no longer live.
+    // Former panel-byte keys remain unaddressable even though slot 18 now
+    // stores tool motion. Recovery of a CRC-valid old schema is covered by
+    // the archived joint schema replay, not by accepting retired payloads.
     for(uint8_t oldValue : {uint8_t(1),uint8_t(2),uint8_t(3),uint8_t(255)}) {
-        struct OldRecord {
-            uint8_t value;
-            bool operator()(uint8_t id,uint8_t* data,uint8_t n) {
-                assert(id==Reserved18 && n==6);
-                const uint8_t oldBytes[]={1,1,1,value,0,1};
-                memcpy(data,oldBytes,sizeof(oldBytes));return true;
-            }
-        } old{oldValue};
-        {
-            ReadyByteIO<BusyDevice> io(dev);
-            Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
-            SessionGuard guard(busy);
-            assert(raw.commit(blockBit(Reserved18),old));
-        }
         const auto image=dev.bytes;
-        writes=dev.programs;
-        assert(session.restore(defaults,state)==Result::Ok);
-        assert(state.alerts==AllAlerts && dev.bytes==image && dev.programs==writes);
-        count=0;
-        assert(session.load(consumer,state)==Result::Ok && count==Last);
         const Patch retired=Patch::byte(static_cast<Field>(0x0A46),oldValue);
-        assert(session.patch(&retired,1)==Result::Invalid && dev.bytes==image && dev.programs==writes);
+        assert(session.patch(&retired,1)==Result::Invalid);
         assert(session.hostEdit(0x0A46,0,oldValue,0.0f,noAdmission,noPublish)==Result::Invalid);
         assert(dev.bytes==image && dev.programs==writes && !busy);
     }
@@ -453,39 +435,49 @@ static void factoryImageReplay() {
             for(bool xy:{false,true})
                 for(bool fr:{false,true}) {
                     FactoryDefaults defaults(lift,idx);
+                    uint8_t compact[Last+1][MaxPayload]={};
                     for(uint8_t id=1;id<=Last;++id) {
                         uint8_t guard[MaxPayload+2];
                         for(auto& b:guard)b=0xa7;
                         const uint8_t n=length(id);
                         assert(defaults(id,guard+1,n));
                         assert(guard[0]==0xa7 && guard[n+1]==0xa7);
-                        // Compare the surviving bytes to the pinned pre-jog image.
-                        // A new image writes zero in every retired slot. Old images
-                        // carrying each historical preference must still validate.
-                        uint8_t* const payload=guard+1;
-                        if(id==Geometry) {
-                            const unsigned at=address(Field::ReservedZJogSteps) - address(Geometry) - PayloadOffset;
-                            assert(!payload[at] && !payload[at+1]);
-                            const uint16_t oldZJog=uint16_t(lroundf(ZAXIS_STEPS_PER_MM*0.01f));
-                            payload[at]=uint8_t(oldZJog);
-                            payload[at+1]=uint8_t(oldZJog>>8);
-                            assert(validBlock(id,payload,n));
-                        }
-                        if(id==Reserved18) {
-                            assert(n==6);
-                            for(uint8_t i=0;i<n;++i)assert(!payload[i]);
-                            payload[0]=payload[1]=payload[2]=1;
-                            payload[4]=xy;payload[5]=fr;
-                            for(unsigned oldValue=0;oldValue<256;++oldValue) {
-                                payload[3]=uint8_t(oldValue);
-                                assert(validBlock(id,payload,n));
+                        assert(validBlock(id,guard+1,n));
+                        memcpy(compact[id],guard+1,n);
+                    }
+                    // Historical independent byte oracle: reconstruct the
+                    // old payload order explicitly, never accept it on-device.
+                    // Geometry duplicated XY mode, padding, retired Z jog.
+                    // Old tool blocks interleaved calibration and motion.
+                    // Old Wobble occupied slot 17; panel settings slot 18.
+                    for(uint8_t id=1;id<=Last;++id) {
+                        uint8_t payload[MaxPayload]={};
+                        uint8_t n=length(id);
+                        if(id==1) {
+                            n=29;memcpy(payload,compact[1],25);
+                            payload[25]=payload[24];
+                            const uint16_t jog=uint16_t(lroundf(ZAXIS_STEPS_PER_MM*0.01f));
+                            payload[27]=uint8_t(jog);payload[28]=uint8_t(jog>>8);
+                        } else if(id==6 || id==7) {
+                            const uint8_t t=id-6;
+                            n=29;
+                            if(t<NUM_EXTRUDER) {
+                                memcpy(payload,compact[6]+1+8*t,4);
+                                memcpy(payload+4,compact[17+t],8);
+                                memcpy(payload+12,compact[6]+5+8*t,4);
+                                memcpy(payload+16,compact[17+t]+8,12);
                             }
-                            // Reconstruct only the retired default for the
-                            // independent historical digest, not production.
-                            payload[3]=3;
+                            payload[28]=compact[6][0];
+                        } else if(id==17) {
+                            n=7;memcpy(payload,compact[7],n);
+                        } else if(id==18) {
+                            n=6;payload[0]=payload[1]=payload[2]=1;
+                            payload[3]=3;payload[4]=xy;payload[5]=fr;
+                        } else {
+                            memcpy(payload,compact[id],n);
                         }
-                        for(uint8_t i=1;i<=n;++i) {
-                            digest=(digest^guard[i])*16777619UL;
+                        for(uint8_t i=0;i<n;++i) {
+                            digest=(digest^payload[i])*16777619UL;
                             ++bytes;
                         }
                     }
@@ -673,7 +665,7 @@ int main(){
     BlockDecoder geom(Geometry,block,length(Geometry));
     assert(geom.f32(Field::F_XAXIS_STEPS_PER_MM)==float(XAXIS_STEPS_PER_MM));
     assert(geom.f32(Field::F_Z_LENGTH)==float(Z_MAX_LENGTH));
-    assert(geom.u16(Field::ReservedZJogSteps)==0);
+    assert(length(Geometry)==25 && !fieldWidth(0x083c) && !fieldWidth(0x083e));
     assert(geom.good());
     assert(store.readBlock(Hotend0,block,length(Hotend0)));
     BlockDecoder h0(Hotend0,block,length(Hotend0));
@@ -726,7 +718,15 @@ int main(){
     rejected(Geometry,Field::F_ZAXIS_STEPS_PER_MM,floatBits(65536.0f/Z_ENDSTOP_DRIVE_OVER+1.0f),4);
     rejected(Geometry,Field::F_YAXIS_STEPS_PER_MM,0x7FC00000UL,4);
     rejected(Geometry,Field::F_Z_LENGTH,0x7F800000UL,4);
-    rejected(Geometry,Field::F_RF_MICRO_STEPS_X,9,1);
+    for(unsigned mode=0;mode<256;++mode) {
+        for(uint8_t block : {uint8_t(Geometry),uint8_t(ECalibration)}) {
+            uint8_t data[MaxPayload];
+            const uint8_t n=length(block);
+            assert(defaults(block,data,n));
+            data[block==Geometry?24:0]=uint8_t(mode);
+            assert(validBlock(block,data,n)==(mode>=4 && mode<=6));
+        }
+    }
     rejected(Feedrates,Field::F_X_HOMING_FEEDRATE_PRINT,0x447A0000UL,4);
     rejected(Jerk,Field::F_MAX_ZJERK,0,4);
     rejected(Acceleration,Field::F_X_MAX_ACCEL,0,4);
@@ -749,21 +749,21 @@ int main(){
         }
     }
     rejected(MotorCurrent,Field::F_RF_MOTOR_CURRENT,255,1);
-    rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,0xBF800000UL,4);
-    rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,1,4);
-    rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,floatBits(0.25f),4);
-    rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,floatBits(65535.5f/DEFAULT_MANUAL_MM_E),4);
-    rejected(Extruder0Motion,Field::F_E0_MAX_ACCELERATION,1,4);
+    rejected(ECalibration,Field::F_E0_STEPS_PER_MM,0xBF800000UL,4);
+    rejected(ECalibration,Field::F_E0_STEPS_PER_MM,1,4);
+    rejected(ECalibration,Field::F_E0_STEPS_PER_MM,floatBits(0.25f),4);
+    rejected(ECalibration,Field::F_E0_STEPS_PER_MM,floatBits(65535.5f/DEFAULT_MANUAL_MM_E),4);
+    rejected(ECalibration,Field::F_E0_MAX_ACCELERATION,1,4);
     // 9999 steps/mm was already offered by the old UI. Verify that a
     // representable retrofit no longer conflicts with EEPROM policy.
     {
         uint8_t data[MaxPayload];
-        const uint8_t n=length(Extruder0Motion);
-        assert(defaults(Extruder0Motion,data,n));
+        const uint8_t n=length(ECalibration);
+        assert(defaults(ECalibration,data,n));
         const uint32_t raw=floatBits(9999.0f);
-        const uint8_t off=address(Field::F_E0_STEPS_PER_MM)-address(Extruder0Motion)-PayloadOffset;
+        const uint8_t off=address(Field::F_E0_STEPS_PER_MM)-address(ECalibration)-PayloadOffset;
         for(uint8_t i=0;i<4;++i)data[off+i]=uint8_t(raw>>(8*i));
-        assert(validBlock(Extruder0Motion,data,n));
+        assert(validBlock(ECalibration,data,n));
     }
     rejected(Extruder0Motion,Field::F_E0_ADVANCE_L,0x41200000UL,4);
     // Independent historical ID oracle against actual persisted-block validation.
@@ -879,13 +879,12 @@ int main(){
     assert(hostAccess(-1,0)==HostAccess::Unknown);
     assert(hostAccess(65536L+address(Field::F_NEW_BED_EMERGENCY_C),0)==HostAccess::Unknown);
     assert(hostAccess(address(Field::F_NEW_BED_EMERGENCY_C),0)==HostAccess::ReadOnly);
-    // Reserved slot 18 has no patchable/public field, despite retaining
-    // its original record length and CRC coverage in schema 5.
-    assert(address(Reserved18)==0x0A40 && length(Reserved18)==6);
+    // Former panel byte/wire keys must not alias new float fields.
+    assert(address(Extruder1Motion)==0x0A40 && length(Extruder1Motion)==20);
     for(uint16_t pos=0x0A40;pos<0x0A60;++pos) {
-        assert(!fieldWidth(pos));
-        for(uint8_t wire=0;wire<5;++wire)
+        for(uint8_t wire=0;wire<3;++wire)
             assert(hostAccess(pos,wire)==HostAccess::Unknown);
+        assert((fieldWidth(pos)==4)==(pos>=0x0A43 && pos<=0x0A53 && (pos-0x0A43)%4==0));
     }
     // Removed slot stays outside the host and internal field inventories.
     for (uint16_t pos=0x0AC0;pos<0x0AE0;++pos) {
@@ -900,7 +899,8 @@ int main(){
     }
     assert(hostAccess(address(Field::F_PID_CALIBRATION_SLOT_0),0)==HostAccess::Unknown);
 #if NUM_EXTRUDER == 1
-    assert(hostAccess(address(Field::F_E1_STEPS_PER_MM),3)==HostAccess::Unknown);
+    assert(!fieldWidth(0x08CC) && !fieldWidth(0x08D0));
+    assert(hostAccess(0x08CC,3)==HostAccess::Unknown && hostAccess(0x08D0,3)==HostAccess::Unknown);
 #endif
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     if(HOTEND_COOLER_USES_PIN(X44_PIN))

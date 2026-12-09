@@ -126,6 +126,8 @@ struct LiveSettings{
     }
     void finishMotion(){++finishes;}
 };
+struct Extruder { float stepsPerMM=100, maxAcceleration=1000; static Extruder* current; static void applyCurrentSettings(){++finishes;} } extruder[NUM_EXTRUDER];
+Extruder* Extruder::current=extruder;
 struct GCode{
     int32_t P=0,S=0;uint8_t T=0;float X=0;
     bool p=true,t=true,s=true,x=true;
@@ -149,7 +151,7 @@ static void verifyHostContract(){
         wireAt[f.pos]=f.wire+1;
         accessAt[f.pos]=uint8_t(f.writable?HostAccess::Writable:HostAccess::ReadOnly);
         // Python compares these ordered literal rows with the frozen independent
-        // four-profile schema-5 oracle (not the current production inventory).
+        // four-profile schema-6 oracle (not the current production inventory).
         printf("HOST_FIELD\t%04X\t%u\t%u\t%u\t%s\n",
                unsigned(f.pos),unsigned(f.wire),unsigned(f.digits),
                unsigned(f.writable),f.label);
@@ -172,8 +174,8 @@ static void verifyReport(FactoryDefaults& defaults) {
         else if(f.wire==2){int32_t v;memcpy(&v,p,4);expected<<(f.pos==address(Field::F_RF_Z_OFFSET)?durableManual:v);}
         else {float v;memcpy(&v,p,4);expected<<std::fixed<<std::setprecision(f.digits)<<v;}
         expected<<" ";
-        if(id==Extruder0Motion||id==Extruder1Motion||id==Hotend0||id==Hotend1)
-            expected<<"Extr."<<unsigned(id>=Hotend0?id-Hotend0+1:id-Extruder0Motion+1)<<" ";
+        const unsigned prefix=expectedPrefix(f.pos);
+        if(prefix)expected<<"Extr."<<prefix<<" ";
         expected<<f.label<<"\r\n";
         ++count;
     }
@@ -198,7 +200,7 @@ int main(){
     verifyReport(defaults);
     assert(session().acknowledge(AllAlerts&~blockBit(BedSafety))==Result::Ok);
     GCode c;
-    const auto retiredZButton=address(Field::ReservedZJogSteps);
+    const uint16_t retiredZButton=0x083e;
     assert(hostAccess(retiredZButton,1)==HostAccess::Unknown);
     c.P=retiredZButton;c.T=1;c.S=100;rejected(c);
     // All formerly accepted values at the retired address must now fail
@@ -291,14 +293,18 @@ int main(){
 '''
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"protocol.cpp";exe=Path(d)/"protocol"
-    p.write_text(pre.replace("LABELS",definitions)+owners+report+main)
     profiles = (("RF1000", [], 1), ("RF2000", [], 2), ("RF2000v2", [], 4),
                 ("RF2000", ["-DNUM_EXTRUDER=1", "-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"], 8))
-    fixture = root / "tests" / "fixtures" / "eeprom-host-schema5.tsv"
+    fixture = root / "tests" / "fixtures" / "eeprom-host-schema6.tsv"
     rows = [line.split("\t") for line in fixture.read_text(encoding="utf-8").splitlines()
             if line and not line.startswith("#")]
-    assert len(rows) == 85
+    assert len(rows) == 83
     for model, extra, profile in profiles:
+        prefix_cases = "".join(f"case 0x{pos}: return {prefix};"
+                               for present, writable, pos, wire, digits, label, prefix in rows
+                               if int(present, 16) & profile)
+        prefix_function = "unsigned expectedPrefix(uint16_t pos){switch(pos){" + prefix_cases + "default: assert(false);return 0;}}\n"
+        p.write_text(pre.replace("LABELS",definitions)+owners+report+prefix_function+main)
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror","-I",str(fw),
                         "-DMOTHERBOARD=DEVICE_TYPE_"+model,*extra,str(p),"-o",str(exe)],check=True)
         result = subprocess.run([str(exe)], check=True, timeout=20, text=True, stdout=subprocess.PIPE)
@@ -309,11 +315,11 @@ with tempfile.TemporaryDirectory() as d:
             else:
                 print(line, flush=True)
         expected = ["\t".join((pos, wire, digits, str(int(bool(int(writable, 16) & profile))), label))
-                    for present, writable, pos, wire, digits, label in rows
+                    for present, writable, pos, wire, digits, label, prefix in rows
                     if int(present, 16) & profile]
-        assert len(expected) == {1: 66, 2: 85, 4: 85, 8: 69}[profile]
+        assert len(expected) == {1: 64, 2: 83, 4: 83, 8: 67}[profile]
         if actual != expected:
             raise AssertionError("".join(difflib.unified_diff(
                 [line + "\n" for line in expected], [line + "\n" for line in actual],
-                fromfile="frozen schema 5", tofile=f"actual profile {profile}")))
+                fromfile="frozen schema 6", tofile=f"actual profile {profile}")))
         print(f"{model} profile {profile}: {len(actual)} ordered host fields, exact types, labels, digits and permissions PASS", flush=True)
