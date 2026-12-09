@@ -99,6 +99,57 @@ def staged_runner(source):
     return source
 
 
+def tagged_trace_controls(exe, build, pattern):
+    """Directed parser/continuity controls, not another executor."""
+    import hashlib
+    for dt in (16000, 8000):
+        def depositing(t):
+            return any(a*16000 <= t < b*16000 for a,b in ((250,1450),(1480,2800),(2840,3300)))
+        def endpoint(t):
+            return depositing(t) and t%(25*16000)!=0 and depositing(t-dt)
+        rows = []
+        for t in range(0,4200*16000,dt):
+            end = t+dt
+            hidden = end in (917*16000,2173*16000)
+            join = depositing(t) and depositing(end) and end%(25*16000)==0
+            transition = depositing(t)!=depositing(end)
+            mask = (8 if join else 0)|(2 if transition else 0)|(1 if hidden else 0)
+            rows.append(["T",10**12+t,dt,int(endpoint(t)),
+                         int(depositing(t) and depositing(end) and not hidden),mask,int(endpoint(end))])
+        path = build / f"tagged-control-{dt}.txt"
+        def write(rs):
+            path.write_text("".join(" ".join(map(str,row))+"\n" for row in rs), encoding="utf-8")
+        write(rows)
+        outputs = []
+        for phase in range(125):
+            output = subprocess.check_output([str(exe),"--tagged-trace",str(path),str(phase)],text=True,timeout=30)
+            m = pattern.fullmatch(output)
+            assert m, output
+            values = tuple(map(int,m.groups()))
+            assert values[0]==phase and values[4]==values[7] and not values[8]
+            outputs.append(output)
+        assert any(int(pattern.fullmatch(output).group(8)) for output in outputs)
+        assert any(int(pattern.fullmatch(output).group(7)) for output in outputs)
+        print(f"Task0043 tagged trace controls: dt={dt} phases=125 sha256="
+              f"{hashlib.sha256(''.join(outputs).encode()).hexdigest()} PASS (supplied trace)",flush=True)
+        if dt!=16000:
+            continue
+        for kind,phase,message in (("hidden",0,"!admitted||truth"),("travel",1,"!admitted||truth"),
+                                   ("gap",0,"start==previousEnd&&eligible==previousEligible"),
+                                   ("endpoint",0,"start==previousEnd&&eligible==previousEligible")):
+            changed = [row.copy() for row in rows]
+            for i,row in enumerate(changed):
+                if kind=="hidden":row[5]&=~1
+                if kind=="travel":row[5]&=~2
+                if i==400 and kind=="gap":row[1]+=1
+                if i==400 and kind=="endpoint":row[3]^=1
+            write(changed)
+            result = subprocess.run([str(exe),"--tagged-trace",str(path),str(phase)],cwd=build,
+                                    capture_output=True,text=True,timeout=30)
+            assert result.returncode!=0 and message in result.stderr,(kind,result.stderr)
+    print("Task0043 tagged trace controls: four malformed/missing-event traces rejected PASS",flush=True)
+
+
 def replay_stage_adc(root, temp, traces):
     # Reuse the already independently qualified event-return generator and
     # MCP342x model. The captured motion trace is the only motion input.
@@ -179,6 +230,7 @@ def replay_stage_adc(root, temp, traces):
     # not from the sticky marks. Conservative rejection is permitted here;
     # all original supplied-motion phase expectations above remain exact.
     actual_pattern = re.compile(pattern.pattern.replace("Task0043 tagged aperture:", "Task0043 actual tagged aperture:"))
+    tagged_trace_controls(exe, build, actual_pattern)
     actual_totals = [0]*11
     for offset in range(125):
         output = subprocess.check_output([str(exe), "--tagged-trace",
