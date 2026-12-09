@@ -302,6 +302,24 @@ bool EEPROM::update(GCode* com) {
         if(Printer::blockAll || Printer::printJob.emergencyLocked() || TemperatureController::autotuneActive())return false;
         if(driveOnly(id,edits,count))return true;
         if(!idle() || !heatersOff())return false;
+        if(id==ECalibration) {
+            // The durable pair is validated by Session; a field-only publish
+            // also has to fit the other, potentially volatile, live value.
+            if(count!=1 || edits[0].width!=4)return false;
+            const Field f=static_cast<Field>(edits[0].pos);
+            bool valid=false;
+            for(uint8_t tool=0;tool<NUM_EXTRUDER;++tool) {
+                const Field steps=at(Field::F_E0_STEPS_PER_MM,tool*CalibrationStride);
+                const Field accel=at(Field::F_E0_MAX_ACCELERATION,tool*CalibrationStride);
+                if(f!=steps && f!=accel)continue;
+                const float value=MotionNumericDomain::floatFromBits(edits[0].bits);
+                const auto& e=extruder[tool];
+                valid=MotionNumericDomain::toolCalibration(f==steps?value:e.stepsPerMM,
+                    f==accel?value:e.maxAcceleration,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM);
+                break;
+            }
+            if(!valid)return false;
+        }
         if(id==Geometry && !invalidateMeshes())return false;
         if(count==2 && (id==BedPid || id==Hotend0 || id==Hotend1))controller(id).invalidatePidCalibration();
         if(motionBlock(id)) {

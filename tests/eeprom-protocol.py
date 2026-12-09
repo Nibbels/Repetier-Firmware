@@ -48,6 +48,7 @@ pre=r'''
 #undef str
 #undef xstr
 using namespace EepromZones;
+static Field at(Field f,uint8_t delta){return shifted(f,delta);}
 #define PROGMEM
 #define PSTR(x) x
 using PGM_P=const char*;
@@ -288,6 +289,33 @@ int main(){
     assert(dev.bytes==systemImage&&dev.programs==systemWrites&&applies==systemApplies&&!settingsFaultLatched);
     assert(session().read(System,data,2,alerts)==Result::Ok && data[0]==23 && data[1]==41);
     puts("M205/M206 actual wrapper: both System preferences menu-only, old address/type aliases denied before I/O PASS");
+    // Field-only E calibration: keep the live counterpart and other tool
+    // intact, even when they differ from the committed payload.
+    for(uint8_t tool=0;tool<NUM_EXTRUDER;++tool) {
+        for(auto& e:extruder){e.stepsPerMM=111;e.maxAcceleration=777;}
+        GCode edit;edit.P=0x08c4+8*tool;edit.T=3;edit.X=400;
+        assert(EEPROM::update(&edit));
+        for(uint8_t i=0;i<NUM_EXTRUDER;++i){
+            assert(extruder[i].stepsPerMM==(i==tool?400:111));
+            assert(extruder[i].maxAcceleration==777);
+        }
+        edit.P=0x08c8+8*tool;edit.X=900;
+        assert(EEPROM::update(&edit));
+        for(uint8_t i=0;i<NUM_EXTRUDER;++i){
+            assert(extruder[i].stepsPerMM==(i==tool?400:111));
+            assert(extruder[i].maxAcceleration==(i==tool?900:777));
+        }
+        // The durable pair still fits; the live acceleration would overflow.
+        extruder[tool].maxAcceleration=10000000;
+        edit.P=0x08c4+8*tool;edit.X=500;
+        const auto before=dev.bytes;
+        const auto writes=dev.programs;
+        assert(!EEPROM::update(&edit));
+        assert(dev.bytes==before&&dev.programs==writes);
+        assert(extruder[tool].stepsPerMM==400&&extruder[tool].maxAcceleration==10000000);
+    }
+    puts("M206 E calibration field-only and volatile counterpart rejection PASS");
+
     printf("M206 standard wrapper: %u unknown/wrong-type address cases, idle/hot/terminal/read-only admission PASS\n",denied);
 }
 '''
