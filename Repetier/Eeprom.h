@@ -30,8 +30,7 @@ public:
     static bool recoveryPending();
     static bool acknowledgeRecovery();
     static bool commissionBedCutoff(uint8_t cutoff);
-    static bool lastOperationSucceeded();
-    static void reportRecovery();
+    static void showRecovery(bool explicitCheck=false);
     // Static near-flash text; dialog admission compares pointer identity.
     static const char* recoveryDialogTag();
     // Persist selected pressure limits, preserving the unselected saved
@@ -68,9 +67,9 @@ public:
     static void storeSenseOffsetSettings(int16_t digits, int16_t micrometers, bool saveDigits, bool saveMaximum);
     static void storeMicrostepConfiguration(uint8_t changedMask);
     static void storePreheatProfiles();
-    static void storePidCalibration(uint8_t heater);
-    static void restoreEEPROMSettingsFromConfiguration();
+    static bool storePidCalibration(uint8_t heater);
+    static bool restoreEEPROMSettingsFromConfiguration();
     static void writeSettings();
-    static void update(GCode* com);
+    static bool update(GCode* com);
 }; // EEPROM
 

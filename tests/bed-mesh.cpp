@@ -766,56 +766,58 @@ static void rawGridAdmission() {
 
 static void externalEepromTransactions() {
     constexpr unsigned at = 64;
-    unsigned short value = 0xaaaa;
+    uint8_t result[4] = {0xa5,0xaa,0xaa,0x5a};
     const unsigned beforeRead = readTransfers, beforeProbe = probes, beforeAddress = addressAttempts;
     eeprom[at] = 0x12;
     eeprom[at+1] = 0x34;
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, value) && value == 0x1234);
+    assert(ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, at, result+1, 2));
+    assert(result[1]==0x12 && result[2]==0x34);
     assert(readTransfers == beforeRead+1 && probes == beforeProbe && addressAttempts == beforeAddress+1);
-
-    // Reboot with a busy chip across millis() wrap: only address NACKs
-    // are retried, and the result is published only on complete success.
+    // Retain busy retry across wrap. Block reads may fill scratch partially;
+    // profile publication on error is independently denied by owner tests.
     busClock = UINT32_MAX-2;
     busyPolls = 4;
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, value) && value == 0x1234);
-    assert(busClock == 3 && !busyPolls);
-
-    for (unsigned byte = 0; byte < 2; ++byte) {
-        readFailure = at+byte;
-        const unsigned before = addressAttempts;
-        value = 0xabcd;
-        assert(!ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, value) && value == 0xabcd);
-        assert(addressAttempts == before+1);
+    assert(ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, at, result+1, 2));
+    assert(result[1]==0x12 && result[2]==0x34 && busClock==3 && !busyPolls);
+    for (unsigned byte=0; byte<2; ++byte) {
+        readFailure=at+byte;
+        const unsigned before=addressAttempts;
+        result[1]=0xab; result[2]=0xcd;
+        assert(!ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM,at,result+1,2));
+        assert(addressAttempts==before+1 && result[0]==0xa5 && result[3]==0x5a);
+        assert(result[1]==(byte?0x12:0xab) && result[2]==0xcd);
     }
-    readFailure = -1;
-    const unsigned beforeMissing = addressAttempts;
-    missingChip = true;
-    assert(!ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, value) && value == 0xabcd);
-    assert(addressAttempts == beforeMissing+10);
-    missingChip = false;
-
-    const unsigned beforeWrites = writes, beforePoll = probes;
-    assert(ExternalEeprom::writeWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, 0x4567));
-    assert(writes == beforeWrites+2 && probes == beforePoll+10 && !busyPolls);
-    assert(eeprom[at] == 0x45 && eeprom[at+1] == 0x67);
-
-    // Failed data writes may already be partly persistent: do not retry
-    // them and do not write the low byte after the high byte fails.
-    writeFailure = at;
-    const unsigned beforeFailure = writes, beforeFailureProbe = probes;
-    assert(!ExternalEeprom::writeWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, 0x89ab));
-    assert(writes == beforeFailure+1 && probes == beforeFailureProbe);
-    writeFailure = -1;
-
-    // A timed-out program may still finish later. Report failure without
-    // writing the low byte; the next independent access can recover.
-    writeBusyPolls = 12;
-    const unsigned beforeTimeout = writes;
-    assert(!ExternalEeprom::writeWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, 0x89ab));
-    assert(writes == beforeTimeout+1 && busyPolls == 2 && eeprom[at+1] == 0x67);
-    writeBusyPolls = 4;
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, value) && value == 0x8967);
-    eeprom[at] = eeprom[at+1] = 0xff;
+    readFailure=-1;
+    const unsigned beforeMissing=addressAttempts;
+    missingChip=true;
+    assert(!ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM,at,result+1,2));
+    assert(addressAttempts==beforeMissing+10);
+    missingChip=false;
+    const unsigned beforeWrites=writes,beforePoll=probes;
+    const uint8_t value[]={0x45,0x67};
+    assert(ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM,at,value,2));
+    assert(writes==beforeWrites+1 && probes==beforePoll+5 && !busyPolls);
+    assert(eeprom[at]==0x45 && eeprom[at+1]==0x67);
+    // A data NACK can leave a partly written page. Never replay it.
+    const uint8_t next[]={0x89,0xab};
+    writeFailure=at+1;
+    const unsigned beforeFailure=writes,beforeFailureProbe=probes;
+    assert(!ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM,at,next,2));
+    assert(writes==beforeFailure+1 && probes==beforeFailureProbe);
+    assert(eeprom[at]==0x89 && eeprom[at+1]==0x67);
+    writeFailure=-1;
+    assert(ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM,at,result+1,2));
+    assert(result[1]==0x89 && result[2]==0x67);
+    // A programming timeout can still leave both page bytes durable.
+    // Report failure, do not replay, and allow a later independent read.
+    writeBusyPolls=12;
+    const unsigned beforeTimeout=writes;
+    assert(!ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM,at,value,2));
+    assert(writes==beforeTimeout+1 && busyPolls==2);
+    writeBusyPolls=4;
+    assert(ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM,at,result+1,2));
+    assert(result[1]==0x45 && result[2]==0x67 && writes==beforeTimeout+1);
+    eeprom[at]=eeprom[at+1]=0xff;
 }
 
 static void pageTransactions() {

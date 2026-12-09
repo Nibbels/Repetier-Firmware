@@ -83,13 +83,14 @@ namespace Com {
 #define UI_STATUS(x) do{}while(0)
 void showInformation(const void*,const void*,const void*){}
 namespace {
-bool busyMenu=false,loaded=false,lastOk=false,settingsFaultLatched=false;
+bool busyMenu=false,loaded=false,settingsFaultLatched=false;
 volatile bool outputsAdmitted=false;
 uint32_t pending=AllAlerts;
 constexpr uint32_t OrdinaryAlerts=AllAlerts&~blockBit(BedSafety);
 BusyDevice menuDevice(busyMenu);
 Session<BusyDevice> session(){return Session<BusyDevice>(menuDevice,busyMenu,configuredProfile());}
 }
+static struct {void dismissRecoveryDialog(){assert(!outputsAdmitted&&Printer::blockAll);}} uid;
 #include "runtime-menu.inc"
 
 static void menuRuntimeReplay(FactoryDefaults& defaults) {

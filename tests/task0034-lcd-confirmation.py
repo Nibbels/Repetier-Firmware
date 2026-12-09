@@ -42,7 +42,7 @@ harness = r'''
 #define UI_TEXT_RESTORE_DEFAULTS "restore defaults"
 constexpr unsigned NUM_TEMPERATURE_LOOPS = NUM_EXTRUDER + 1;
 #include "pid-menu-records.inc"
-enum Event { Commission, Error, Status, Refresh, Wait, Restore, Success,
+enum Event { Commission, Error, Status, Refresh, Wait, Restore,
     RecoveryCheck, Report, ThermalCheck, Exit, Stop, ResetText, Delay, Reset, Tune };
 std::vector<Event> events;
 bool commissionOK, motionOK, restoreOK, recovery, locked, lockOnRestore, completion;
@@ -54,10 +54,9 @@ int chosenCycles, chosenMethod;
 bool chosenStore;
 namespace EEPROM {
 bool commissionBedCutoff(uint8_t v) { events.push_back(Commission); passedCutoff=v; return commissionOK; }
-void restoreEEPROMSettingsFromConfiguration() { events.push_back(Restore); if(lockOnRestore)locked=true; }
-bool lastOperationSucceeded() { events.push_back(Success); return restoreOK; }
+bool restoreEEPROMSettingsFromConfiguration() { events.push_back(Restore); if(lockOnRestore)locked=true; return restoreOK; }
 bool recoveryPending() { events.push_back(RecoveryCheck); return recovery; }
-void reportRecovery() { events.push_back(Report); }
+void showRecovery(bool explicitCheck=false) { assert(!explicitCheck); events.push_back(Report); }
 }
 namespace Commands {
 enum class MotionWait { AllOutputs };
@@ -144,11 +143,11 @@ int main() {
         motionOK=bits&1; restoreOK=bits&2; recovery=bits&4; locked=false; lockOnRestore=bits&8;
         ui.menuLevel=5; ui.finishAction(UI_ACTION_RESTORE_DEFAULTS);
         if (!motionOK) expect({Wait});
-        else if (!restoreOK) expect({Wait,Restore,Success});
-        else if (recovery) expect({Wait,Restore,Success,RecoveryCheck,Exit,Report});
-        else if (locked) expect({Wait,Restore,Success,RecoveryCheck,ThermalCheck});
+        else if (!restoreOK) expect({Wait,Restore});
+        else if (recovery) expect({Wait,Restore,RecoveryCheck,Exit,Report});
+        else if (locked) expect({Wait,Restore,RecoveryCheck,ThermalCheck});
         else {
-            expect({Wait,Restore,Success,RecoveryCheck,ThermalCheck,Exit,Status});
+            expect({Wait,Restore,RecoveryCheck,ThermalCheck,Exit,Status});
             assert(status=="restore defaults");
         }
         ++n;

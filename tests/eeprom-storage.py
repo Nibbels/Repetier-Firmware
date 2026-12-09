@@ -77,6 +77,7 @@ def main():
             return runtime[start:runtime.index(last, start)]
         (work / "runtime-menu.inc").write_text(
             section("bool idle() {", "bool persist(const Patch*")
+            + section("void reportRecovery()", "bool loadFull(")
             + section("bool EEPROM::settingsReady()", "void EEPROM::init()")
             + section("bool EEPROM::storePressureLimits(", "void EEPROM::storeMicrostepConfiguration("),
             encoding="utf-8")

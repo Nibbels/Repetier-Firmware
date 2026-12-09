@@ -73,9 +73,8 @@ namespace Commands {
 namespace EEPROM {
     const char* recoveryDialogTag(){return "EEPROM";}
     bool recoveryPending(){return recovery;}
-    void restoreEEPROMSettingsFromConfiguration(){++stores;}
-    bool lastOperationSucceeded(){return true;}
-    void reportRecovery(){}
+    bool restoreEEPROMSettingsFromConfiguration(){++stores;return true;}
+    void showRecovery(){}
 }
 namespace RMath {template<typename T>T clamp(T a,T lo,T hi){return std::max(lo,std::min(a,hi));}}
 namespace UiSettingIncrement {template<typename T>T integer(T a,int b,int,int lo,int hi){return T(RMath::clamp(int(a)+b,lo,hi));}}

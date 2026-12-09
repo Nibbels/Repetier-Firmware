@@ -15,8 +15,8 @@ def extract(file,a,b):
     return s[start:s.index(b,start)]
 actual=extract("EepromZoneRuntime.cpp","bool idle() {","bool persist(const Patch*")
 actual+=extract("EepromZoneRuntime.cpp","bool loadFull(","bool readBlockChecked(")
-actual+=extract("EepromZoneRuntime.cpp","bool EEPROM::settingsReady()","void EEPROM::reportRecovery()")
-actual+=extract("EepromZoneRuntime.cpp","void EEPROM::restoreEEPROMSettingsFromConfiguration()","void EEPROM::writeSettings()")
+actual+=extract("EepromZoneRuntime.cpp","bool EEPROM::settingsReady()","void EEPROM::showRecovery(")
+actual+=extract("EepromZoneRuntime.cpp","bool EEPROM::restoreEEPROMSettingsFromConfiguration()","void EEPROM::writeSettings()")
 actual+=extract("GCodeSystem.cpp","void restoreConfigurationDefaults()","} // namespace GCodeCommands")
 pre=r'''
 #include <cassert>
@@ -41,7 +41,8 @@ constexpr uint32_t AllAlerts=(blockBit(Last+1)-1),OrdinaryAlerts=AllAlerts&~bloc
 #include "CalibrationScan.h"
 struct Inspection{uint32_t alerts=0;};
 struct FactoryDefaults{FactoryDefaults(float,int){}};
-static bool loaded,outputsAdmitted,lastOk,settingsFaultLatched;
+static bool loaded,outputsAdmitted,settingsFaultLatched;
+static struct {void dismissRecoveryDialog(){assert(!outputsAdmitted);}} uid;
 static uint32_t pending;
 namespace Printer {
 bool& blockAll=block;
@@ -100,10 +101,11 @@ struct Session{
 Session session(){return {};}
 bool invalidateMeshes(){++meshInvalidations;faultPoint();return true;}
 struct EEPROM{
-    static bool settingsReady();static bool recoveryPending();static bool lastOperationSucceeded();
-    static const char* recoveryDialogTag();static void restoreEEPROMSettingsFromConfiguration();
-    static void reportRecovery(){assert(!terminal);++diagnostics;if(lateReportFault)terminal=true;}
+    static bool settingsReady();static bool recoveryPending();
+    static const char* recoveryDialogTag();static bool restoreEEPROMSettingsFromConfiguration();
 };
+// Keep CU050's late-report terminal injection at the same actual owner boundary.
+static void reportRecovery(){assert(!terminal);++diagnostics;if(lateReportFault)terminal=true;}
 namespace Commands {
 enum class MotionWait{AllOutputs};enum class PauseWait{Resume};
 bool waitForMotion(MotionWait,PauseWait){return !terminal;}
@@ -117,32 +119,32 @@ pre=pre.replace('#define UI_STATUS(x) do { if(!terminal) ++diagnostics; } while(
 #define UI_STATUS(x) do { if(!std::strcmp(x,UI_TEXT_RESTORE_DEFAULTS))normalOutput();else ++diagnostics; } while(0)''')
 main=r'''
 static void reset(unsigned at,bool alerts){
-    terminal=block=false;loaded=outputsAdmitted=lastOk=true;settingsFaultLatched=false;
+    terminal=block=false;loaded=outputsAdmitted=true;settingsFaultLatched=false;
     pending=0;injection=at;steps=applied=motionFinished=diagnostics=normal=cleared=initOutputs=restoreCalls=loadCalls=meshInvalidations=0;
     resetWithAlerts=alerts;heatedBedController.cutoff=100;parkResets=0;lateReportFault=transitionActive=false;
 }
 int main(){
     reset(0,false);restoreConfigurationDefaults();
-    assert(EEPROM::settingsReady()&&lastOk&&normal==2&&applied==Last&&motionFinished==1&&initOutputs==2&&parkResets==1);
+    assert(EEPROM::settingsReady()&&normal==2&&applied==Last&&motionFinished==1&&initOutputs==2&&parkResets==1);
     const unsigned noAlerts=steps;
     for(unsigned at=1;at<=noAlerts;++at){
         reset(at,false);restoreConfigurationDefaults();
-        assert(terminal&&!outputsAdmitted&&!loaded&&!lastOk&&!normal&&!initOutputs&&!parkResets);
+        assert(terminal&&!outputsAdmitted&&!loaded&&!normal&&!initOutputs&&!parkResets);
         assert(heatedBedController.cutoff==0);
     }
     reset(0,true);restoreConfigurationDefaults();
-    assert(!EEPROM::settingsReady()&&lastOk&&EEPROM::recoveryPending()&&!normal&&meshInvalidations==1&&parkResets==1);
+    assert(!EEPROM::settingsReady()&&EEPROM::recoveryPending()&&!normal&&meshInvalidations==1&&parkResets==1);
     const unsigned withAlerts=steps;
     for(unsigned at=1;at<=withAlerts;++at){
         reset(at,true);restoreConfigurationDefaults();
-        assert(terminal&&!outputsAdmitted&&!loaded&&!lastOk&&!normal&&!initOutputs&&!parkResets);
+        assert(terminal&&!outputsAdmitted&&!loaded&&!normal&&!initOutputs&&!parkResets);
         assert(heatedBedController.cutoff==0);
     }
     reset(0,false);terminal=true;restoreConfigurationDefaults();assert(!restoreCalls&&!normal);
-    reset(0,false);terminal=true;EEPROM::restoreEEPROMSettingsFromConfiguration();assert(!restoreCalls&&!normal&&!lastOk);
+    reset(0,false);terminal=true;assert(!EEPROM::restoreEEPROMSettingsFromConfiguration());assert(!restoreCalls&&!normal);
     reset(0,false);lateReportFault=true;restoreConfigurationDefaults();
     assert(terminal&&!parkResets&&!normal);
-    reset(0,false);transitionActive=true;EEPROM::restoreEEPROMSettingsFromConfiguration();
+    reset(0,false);transitionActive=true;assert(EEPROM::restoreEEPROMSettingsFromConfiguration());
     assert(!parkResets); // A canceled pause frame may still be unwinding.
     printf("Standard EEPROM configuration unwind: %u fault injection points, recovery and success paths PASS\n",noAlerts+withAlerts);
 }
