@@ -136,8 +136,8 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         w.u8(Field::F_RF_PART_FAN_SPEED,HAL::partFanDivisor());
         w.u8(Field::F_RF_PART_FAN_PWM_MIN,HAL::partFanMinDuty());w.u8(Field::F_RF_PART_FAN_PWM_MAX,HAL::partFanMaxDuty());break;
     case System:
-        w.u32(Field::F_MAX_INACTIVE_TIME,Printer::inactivity.shutdownTimeout());
-        w.u32(Field::F_STEPPER_INACTIVE_TIME,Printer::inactivity.stepperTimeout());break;
+        w.u8(Field::F_MOTOR_IDLE_QUANTA,Printer::inactivity.motorPreference());
+        w.u8(Field::F_HEAT_IDLE_QUANTA,Printer::inactivity.heatPreference());break;
     default:return false;
     }
     return w.complete();
@@ -243,8 +243,9 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
         HAL::setPartFanDutyRange(d.u8(Field::F_RF_PART_FAN_PWM_MIN),d.u8(Field::F_RF_PART_FAN_PWM_MAX));
         HAL::setPartFanDivisor(d.u8(Field::F_RF_PART_FAN_SPEED));break;
     case System:
-        Printer::inactivity.setShutdownTimeout(d.u32(Field::F_MAX_INACTIVE_TIME));
-        Printer::inactivity.setStepperTimeout(d.u32(Field::F_STEPPER_INACTIVE_TIME));break;
+        if(!Printer::inactivity.restorePreferences(d.u8(Field::F_MOTOR_IDLE_QUANTA),
+                                                  d.u8(Field::F_HEAT_IDLE_QUANTA)))return false;
+        break;
     default:return false;
     }
     return d.good();

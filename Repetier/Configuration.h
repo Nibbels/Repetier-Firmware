@@ -119,19 +119,6 @@ constexpr HotendProfile v3 = { 275, 120, 30, 17.11f,  2.05f, 35.75f, 255 };
 // ##   Feedrate and Movement settings
 // ##########################################################################################
 
-/** \brief After x seconds of inactivity, the stepper motors are disabled.
-Range 0..3600 seconds (MachineInactivity); 0 leaves them enabled.
-This helps cooling the Stepper motors between two print jobs.
-Overridden if EEPROM activated. */
-#define STEPPER_INACTIVE_TIME               600
-
-/** \brief After x seconds of inactivity, the system will go down as far it can.
-It will at least disable all stepper motors and heaters. If the board has
-a power pin, it will be disabled, too.
-Set value to 0 for disabled.
-Overridden if EEPROM activated. */
-#define MAX_INACTIVE_TIME                   0L
-
 /** \brief Maximum feedrate, the system allows. Higher feedrates are reduced to these values.
 The axis order in all axis related arrays is X, Y, Z
 Overridden if EEPROM activated. */

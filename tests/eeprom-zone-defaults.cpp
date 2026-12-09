@@ -25,12 +25,12 @@ struct BusyDevice {
     bool* injectedFault=nullptr;
     bool& owner;
     uint32_t clock=0xfffffff0UL, readyAt=clock;
-    unsigned programs=0, services=0, nestedRejected=0;
+    unsigned programs=0, services=0, nestedRejected=0, reads=0;
     explicit BusyDevice(bool& busy):owner(busy) {bytes.fill(0xff);}
     bool foreground() const {return irq;}
     bool ready() const {return !stuck && int32_t(clock-readyAt)>=0;}
     uint32_t now() const {return clock;}
-    uint8_t readReady(uint16_t pos){assert(ready() && irq);return bytes[pos];}
+    uint8_t readReady(uint16_t pos){assert(ready() && irq);++reads;return bytes[pos];}
     void updateReady(uint16_t pos,uint8_t v){
         assert(ready() && irq && owner && bytes[pos]!=v);
         bytes[pos]=v;++programs;readyAt=clock+4;
@@ -302,14 +302,13 @@ static void sessionReplay(FactoryDefaults& defaults) {
         return true;
     };
     assert(session.load(commissioned,state)==Result::Ok && !busy);
-    // Early UART selection is read-only and validates the complete system
-    // block and global commit state. An unrelated raw payload error is
-    // not silently blessed; full boot inspection still finds it.
+    // Read-only System access validates the committed payload and global
+    // state, and must not program any EEPROM byte.
     uint8_t readback[MaxPayload];uint32_t alerts=AllAlerts;
     writes=dev.programs;
     assert(session.read(System,readback,length(System),alerts)==Result::Ok && !alerts);
     BlockDecoder systemRead(System,readback,length(System));
-    assert(systemRead.u32(Field::F_MAX_INACTIVE_TIME)==uint32_t(MAX_INACTIVE_TIME)*1000 && dev.programs==writes);
+    assert(systemRead.u8(Field::F_MOTOR_IDLE_QUANTA)==6 && systemRead.u8(Field::F_HEAT_IDLE_QUANTA)==6 && dev.programs==writes);
     dev.bytes[address(System)+PayloadOffset]^=1;
     assert(session.read(System,readback,length(System),alerts)==Result::NeedsRecovery);
     dev.bytes[address(System)+PayloadOffset]^=1;
@@ -578,89 +577,74 @@ static void codecReplay() {
     }
     puts("EEPROM codec: 4325376 address/width checks and 65536 payload checks; PASS");
 }
-// The previously accepted on-media domain remains readable, but new edits
-// cannot introduce another obsolete timeout. Exercise the real transaction
-// and recovery engine, including a different field in the same System zone.
-static void stepperTimeoutSessionReplay(FactoryDefaults& defaults) {
-    bool busy=false;
-    BusyDevice dev(busy);
-    Session<BusyDevice> session(dev,busy,configuredProfile());
-    Inspection state;
+// Current System menu preferences use two independent bytes. Historical
+// schema-5 timeout tests remain pinned in Git; no old-format migration.
+static void idlePreferenceSessionReplay(FactoryDefaults& defaults) {
+    bool busy=false;BusyDevice dev(busy);Session<BusyDevice> session(dev,busy,configuredProfile());Inspection state;
     assert(session.restore(defaults,state)==Result::Ok);
     assert(session.acknowledge(AllAlerts)==Result::Ok);
     assert(session.commission(90)==Result::Ok);
-    for(uint32_t oldValue : {3600001UL,10080000UL,0x7FFFFFFFUL}) {
-        struct OldSystem {
-            uint32_t value;
-            bool operator()(uint8_t id,uint8_t* d,uint8_t n) {
-                assert(id==System && n==8);
-                BlockEncoder e(id,d,n);
-                e.u32(Field::F_MAX_INACTIVE_TIME,7200000UL);
-                e.u32(Field::F_STEPPER_INACTIVE_TIME,value);
-                return e.complete();
-            }
-        } old{oldValue};
-        {
-            ReadyByteIO<BusyDevice> io(dev);
-            Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
-            SessionGuard guard(busy);
-            assert(guard.entered() && raw.commit(blockBit(System),old));
+    auto readSystem=[&](unsigned m,unsigned h) {
+        uint8_t out[2]={0xff,0xff};uint32_t alerts=AllAlerts;
+        assert(session.read(System,out,2,alerts)==Result::Ok);
+        assert(out[0]==m && out[1]==h && !busy);
+    };
+    assert(length(System)==2);
+    readSystem(6,6);
+    const auto before=dev.bytes;const unsigned reads=dev.reads,writes=dev.programs;
+    auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t)->bool{assert(false);return false;};
+    auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool{assert(false);return false;};
+    unsigned denied=0;
+    for(int32_t pos=0x0aa3;pos<=0x0aae;++pos)for(int32_t wire=0;wire<5;++wire)
+        for(int32_t v:{INT32_MIN,int32_t(-1),int32_t(0),int32_t(1),int32_t(72),int32_t(73),int32_t(3600000),INT32_MAX}) {
+            assert(hostAccess(pos,uint8_t(wire))==HostAccess::Unknown);
+            assert(session.hostEdit(pos,wire,v,1.0f,noAdmission,noPublish)==Result::Invalid);++denied;
         }
-        const auto image=dev.bytes;
-        const unsigned writes=dev.programs;
-        assert(session.restore(defaults,state)==Result::Ok);
-        assert(!state.alerts && dev.bytes==image && dev.programs==writes && !busy);
-        uint8_t seen=0;
-        auto consume=[&](uint8_t id,const uint8_t* data,uint8_t n,uint32_t alerts){
-            assert(!alerts);
-            if(id==System) {
-                BlockDecoder d(id,data,n);
-                assert(d.u32(Field::F_MAX_INACTIVE_TIME)==7200000UL);
-                assert(d.u32(Field::F_STEPPER_INACTIVE_TIME)==oldValue);
-                ++seen;
-            }
-            return true;
-        };
-        assert(session.load(consume,state)==Result::Ok && seen==1);
-        auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
-        auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
-        for(uint32_t invalid : {3600001UL,0x7FFFFFFFUL,0x80000000UL,0xFFFFFFFFUL}) {
-            const Patch edit=Patch::dword(Field::F_STEPPER_INACTIVE_TIME,invalid);
-            assert(session.patch(&edit,1)==Result::Invalid);
+    assert(dev.bytes==before&&dev.reads==reads&&dev.programs==writes&&!busy);
+    unsigned invalid=0;
+    for(Field f:{Field::F_MOTOR_IDLE_QUANTA,Field::F_HEAT_IDLE_QUANTA}) {
+        for(uint32_t v:{73u,255u,256u,65536u,0x7fffffffu,0xffffffffu}) {
+            const Patch bad{address(f),1,v};
+            assert(session.patch(&bad,1)==Result::Invalid);++invalid;
         }
-        // Even a host echo of the old, unchanged value must be rejected.
-        for(int32_t invalid : {INT32_MIN,int32_t(-1),int32_t(3600001),int32_t(oldValue),INT32_MAX})
-            assert(session.hostEdit(0x0AA7,2,invalid,0,noAdmission,noPublish)==Result::Invalid);
-        assert(dev.bytes==image && dev.programs==writes && !busy);
-        const Patch unrelated=Patch::dword(Field::F_MAX_INACTIVE_TIME,9000000UL);
-        assert(session.patch(&unrelated,1)==Result::Ok);
-        uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
-        assert(session.read(System,data,length(System),alerts)==Result::Ok && !alerts);
-        BlockDecoder retained(System,data,length(System));
-        assert(retained.u32(Field::F_MAX_INACTIVE_TIME)==9000000UL);
-        assert(retained.u32(Field::F_STEPPER_INACTIVE_TIME)==oldValue);
-        unsigned publications=0;
-        auto admit=[](uint8_t id,uint32_t alerts,const Patch* p,uint8_t count){
-            return id==System && !alerts && count==1 && p->pos==0x0AA7;
-        };
-        uint32_t expected=0;
-        auto publish=[&](uint8_t id,const uint8_t* d,uint8_t n,uint32_t alerts,const Patch*,uint8_t){
-            assert(id==System && !alerts);
-            BlockDecoder decoded(id,d,n);
-            assert(decoded.u32(Field::F_MAX_INACTIVE_TIME)==9000000UL);
-            assert(decoded.u32(Field::F_STEPPER_INACTIVE_TIME)==expected);
-            ++publications;return true;
-        };
-        for(int32_t valid : {0,1,3600000}) {
-            expected=uint32_t(valid);
-            assert(session.hostEdit(0x0AA7,2,valid,0,admit,publish)==Result::Ok);
-            const unsigned written=dev.programs;
-            assert(session.hostEdit(0x0AA7,2,valid,0,noAdmission,noPublish)==Result::Ok);
-            assert(dev.programs==written);
+        for(uint8_t width:{uint8_t(0),uint8_t(2),uint8_t(4)}) {
+            const Patch bad{address(f),width,17};
+            assert(session.patch(&bad,1)==Result::Invalid);++invalid;
         }
-        assert(publications==3 && !busy);
     }
-    puts("Stepper timeout: legacy schema-5 records, unrelated System edit and strict new host/internal writes PASS");
+    assert(dev.bytes==before&&dev.reads==reads&&dev.programs==writes&&!busy);
+    // Real durable transaction, including no-op and isolation of the other preference.
+    unsigned writesValid=0,publications=0,expectM=6,expectH=6;
+    auto publish=[&](uint8_t id,const uint8_t* d,uint8_t n,uint32_t alerts,const Patch*,uint8_t count){
+        assert(busy&&id==System&&n==2&&!alerts&&count==1);
+        assert(d[0]==expectM&&d[1]==expectH&&dev.ready());++publications;return true;
+    };
+    for(bool motor:{true,false})for(unsigned v=0;v<=72;++v) {
+        if(motor)expectM=v;else expectH=v;
+        const Patch p=Patch::byte(motor?Field::F_MOTOR_IDLE_QUANTA:Field::F_HEAT_IDLE_QUANTA,uint8_t(v));
+        assert(session.patchAndPublish(&p,1,publish)==Result::Ok);++writesValid;
+        readSystem(expectM,expectH);
+        const auto image=dev.bytes;const auto written=dev.programs;
+        assert(session.patchAndPublish(&p,1,publish)==Result::Ok);
+        assert(dev.bytes==image && dev.programs==written && !busy);
+    }
+    assert(writesValid==146&&publications==292);
+    for(unsigned invalidField=0;invalidField<2;++invalidField) {
+        // Raw current-schema CRC-valid payload bypasses the menu validation.
+        struct BadSystem { unsigned field; bool operator()(uint8_t id,uint8_t* d,uint8_t n){assert(id==System&&n==2);d[0]=23;d[1]=41;d[field]=73;return true;} } bad{invalidField};
+        {
+            SessionGuard guard(busy);assert(guard.entered());ReadyByteIO<BusyDevice> io(dev);Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
+            assert(raw.commit(blockBit(System),bad));auto st=raw.inspect();assert(!st.invalid&&semanticInvalid(raw,st)==blockBit(System));
+        }
+        unsigned consumers=0;auto consume=[&](uint8_t,const uint8_t*,uint8_t,uint32_t){++consumers;return true;};
+        assert(session.load(consume,state)==Result::NeedsRecovery&&!consumers);
+        assert(session.restore(defaults,state)==Result::Ok);
+        assert(state.alerts==blockBit(System));readSystem(6,6);
+        uint8_t cutoff=0;uint32_t alerts=0;
+        assert(session.read(BedSafety,&cutoff,1,alerts)==Result::Ok&&cutoff==90);
+        assert(session.acknowledge(blockBit(System))==Result::Ok);
+    }
+    printf("System actual Session: %u host denials before I/O, %u invalid internal patches, %u valid edits + %u no-op replays, 2 semantic recoveries PASS\n",denied,invalid,writesValid,writesValid);
 }
 int main(){
     codecReplay();
@@ -668,7 +652,7 @@ int main(){
     integerRangeReplay();
     FactoryDefaults defaults(1.0f,5);
     sessionReplay(defaults);
-    stepperTimeoutSessionReplay(defaults);
+    idlePreferenceSessionReplay(defaults);
     menuRuntimeReplay(defaults);
     Memory io;Storage<Memory> store(io,configuredProfile());
     assert(store.initialize(defaults));
@@ -711,9 +695,9 @@ int main(){
     assert(preheat.u16(Field::F_RF_PREHEAT_B_BED)==PREHEAT_B_BED_C);
     assert(store.readBlock(System,block,length(System)));
     BlockDecoder system(System,block,length(System));
-    assert(length(System)==8 && system.u32(Field::F_MAX_INACTIVE_TIME)==uint32_t(MAX_INACTIVE_TIME)*1000);
-    for(uint16_t pos=0x0AAB;pos<=0x0AAE;++pos)assert(fieldWidth(pos)==0);
-    assert(system.u32(Field::F_STEPPER_INACTIVE_TIME)==uint32_t(STEPPER_INACTIVE_TIME)*1000);
+    assert(length(System)==2 && system.u8(Field::F_MOTOR_IDLE_QUANTA)==6);
+    assert(system.u8(Field::F_HEAT_IDLE_QUANTA)==6);
+    for(uint16_t pos=0x0AA5;pos<=0x0AAE;++pos)assert(fieldWidth(pos)==0);
     assert(store.readBlock(Lighting,block,length(Lighting)));
     BlockDecoder light(Lighting,block,length(Lighting));
     assert(length(Lighting)==4 && light.u8(Field::F_RF_CASE_LIGHT_MODE)==CASE_LIGHTS_DEFAULT_ON);
@@ -817,7 +801,8 @@ int main(){
     rejected(PartFan,Field::F_RF_PART_FAN_SPEED,5,1);
     rejected(PartFan,Field::F_RF_PART_FAN_SPEED,6,1);
     rejected(PartFan,Field::F_RF_PART_FAN_SPEED,8,1);
-    rejected(System,Field::F_MAX_INACTIVE_TIME,0x80000000UL,4);
+    rejected(System,Field::F_MOTOR_IDLE_QUANTA,73,1);
+    rejected(System,Field::F_HEAT_IDLE_QUANTA,73,1);
     using PreheatHeater = PreheatProfiles::Heater;
     assert(PreheatProfiles::validStoredTemperature(100,PreheatHeater::Bed)); // preference, not permission
     assert(PreheatProfiles::validStoredTemperature(33,PreheatHeater::Bed)

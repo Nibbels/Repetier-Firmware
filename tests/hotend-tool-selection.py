@@ -33,15 +33,25 @@ static unsigned mutation;
 static unsigned mutatedWaits;
 static std::string events;
 static bool motionOK, sensorFault, inhibited, switchOnWait;
+static unsigned postSet;
+static bool blockAll, completion, postInhibit;
 static int selected = -1, waited = -1, rejected = -1;
 struct TemperatureController {
     enum class WaitMode { GCode };
     int id;
     float targetTemperatureC;
     unsigned duty;
+    static constexpr bool isHeatingTarget(float target) { return target >= 33.0f; }
+    bool heatingRequested() const { return isHeatingTarget(targetTemperatureC); }
     void setTargetTemperature(float target) {
         events += 'S'; selected = id; targetTemperatureC = target;
         if (target == 0) duty = 0;
+        // Observe an owner transition before the outer setter returns. This
+        // fixture deliberately does not implement terminal output revocation;
+        // the activity publication must independently recheck admission.
+        blockAll = postSet == 1;
+        completion = postSet == 2;
+        postInhibit = postSet == 3;
     }
     void waitForTargetTemperature(WaitMode) { events += 'W'; waited = id; }
 };
@@ -63,8 +73,11 @@ void Extruder::setTemperatureForExtruder(float target, uint8_t tool) {
 struct HAL { static uint32_t timeInMilliseconds() { return 7; } };
 namespace Printer {
     bool isAnyTempsensorDefect() { return sensorFault; }
-    struct { void recordActivity(uint32_t) { events += 'A'; } } inactivity;
+    bool heatingInhibited() { return inhibited || postInhibit; }
+    struct Job { bool externalChangesBlocked() const { return completion; } } printJob;
+    struct { void recordActivity(uint32_t now) { assert(now==7); events += 'A'; } } inactivity;
     struct { void cancel() { events += 'C'; } void schedule(uint32_t) { events += 'R'; } } idleStatus;
+    using ::blockAll;
 }
 struct Commands {
     enum class MotionWait { QueueAndZ };
@@ -102,17 +115,19 @@ int main() {
     for (unsigned cmd = 0; cmd < 3; ++cmd)
     for (unsigned tool = 0; tool < 256; ++tool)
     for (bool explicitTool : {false,true})
-    for (int target : {-1,0,200}) // -1 represents absent S
+    for (int target : {-1,0,32,33,200}) // -1 represents absent S
     for (bool settled : {false,true})
     for (bool fault : {false,true})
     for (bool deny : {false,true})
     for (bool switchTool : {false,true})
-    for (unsigned overwrite=0; overwrite<4; ++overwrite) {
+    for (unsigned overwrite=0; overwrite<4; ++overwrite)
+    for (unsigned transition=0; transition<4; ++transition) {
         for (unsigned i=0; i<NUM_EXTRUDER; ++i)
             extruder[i] = {{int(i), float(80+i), unsigned(20+i)}, uint8_t(i)};
         Extruder::current = &extruder[0];
         events.clear(); selected=waited=rejected=-1;
         motionOK=settled; sensorFault=fault; inhibited=deny; switchOnWait=switchTool;
+        postSet=transition; blockAll=completion=postInhibit=false;
         GCode code{target, uint8_t(tool), target>=0, explicitTool, cmd==1};
         liveCommand = &code; mutation = overwrite; mutatedWaits = 0;
         if (cmd==2) GCodeCommands::waitForHotend(&code);
@@ -122,15 +137,17 @@ int main() {
         int expectedSelected=-1, expectedWaited=-1, expectedRejected=-1;
         bool invalid=explicitTool && tool>=NUM_EXTRUDER;
         if (invalid) { expected="I"; expectedRejected=tool; }
-        else if (fault) expected=cmd==2 ? "AF" : "F";
+        else if (fault) expected="F";
         else {
-            expected="A";
             if (cmd==2) expected+='C';
             bool motion=cmd!=0 || target==0;
             if (motion) expected+='M';
             if (!motion || settled || (cmd!=2 && target==0)) {
                 int resolved=explicitTool ? int(tool) : (motion && switchTool ? NUM_EXTRUDER-1 : 0);
-                if (target>=0) { expected+='S'; expectedSelected=resolved; }
+                if (target>=0) {
+                    expected+='S'; expectedSelected=resolved;
+                    if (target>=33 && !deny && transition==0) expected+='A';
+                }
                 if (cmd==2) {
                     if (!(target>0 && deny)) { expected+='W'; expectedWaited=resolved; }
                     expected+='R';

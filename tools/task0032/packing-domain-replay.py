@@ -17,7 +17,7 @@ motion=(source/'GCodeMotion.cpp').read_text()
 panel=(source/'UiSettings.cpp').read_text()
 m221=commands[commands.index('void Commands::changeFlowrateMultiply('):commands.index('} // changeFlowrateMultiply')+1]
 m221_host=motion[motion.index('void setFlowMultiplier('):motion.index('void configureAdvance(')]
-m221_panel=panel[panel.index('    case UI_ACTION_FLOWRATE_MULTIPLY:'):panel.index('    case UI_ACTION_STEPPER_INACTIVE:')]
+m221_panel=panel[panel.index('    case UI_ACTION_FLOWRATE_MULTIPLY:'):panel.index('    case UI_ACTION_MOTOR_IDLE:')]
 assert 'legacyPackingIntervalTicks' not in header+e
 assert 'const fast8_t max_loops = 1;' in e
 assert 'packingInterval_' not in header+e and 'setPackingInterval' not in header+e
