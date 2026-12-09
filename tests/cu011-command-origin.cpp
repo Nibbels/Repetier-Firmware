@@ -152,6 +152,7 @@ int main() {
             assert(Printer::gcodeModes.relativeE()==(g==91 || eOverride));
             assert(Com::info.empty() && Com::error.empty());
             assert(!observed.calls && Printer::printJob.isIdle() && !Printer::activations);
+            assert(Printer::inactivity.calls==0); // modal state is not machine activity
             ++cases;
         }
 
@@ -168,6 +169,7 @@ int main() {
             assert(observed.mode==QueueMoveMode::Ordinary && observed.clear==0 && observed.cap==0);
             assert(std::abs(observed.rate-20)<0.0001f);
             const bool published=disposition==QueueMoveResult::Published;
+            assert(Printer::inactivity.calls==unsigned(published));
             assert(Printer::printJob.isPrinting()==published);
             assert(Printer::activations==unsigned(published));
             assert(Printer::feedrate==(disposition==QueueMoveResult::Rejected ? 10 : 20));
@@ -176,6 +178,7 @@ int main() {
                 assert(Printer::moveTarget.machineMM(E_AXIS)==(relative ? 3 : 2));
                 dispatch(GCodeInput::host(g,0x0008,11));
                 assert(Printer::activations==1); // only first idle -> print transition
+                assert(Printer::inactivity.calls==2);
             }
             ++cases;
         }
@@ -185,7 +188,15 @@ int main() {
     assert(!observed.calls && Printer::printJob.isIdle() && Printer::feedrate==10);
     dispatch(GCodeInput::host(1,0x0100,0,0,1200));
     assert(!observed.calls && Printer::printJob.isIdle() && Printer::feedrate==20);
+    assert(Printer::inactivity.calls==0);
     ++cases;
+    for (uint16_t g : {21,12345,65535}) {
+        reset();
+        dispatch(GCodeInput::host(g));
+        assert(!observed.calls && Printer::printJob.isIdle() && !Printer::activations);
+        assert(Printer::inactivity.calls==0 && Com::info.empty() && Com::error.empty());
+        ++cases;
+    }
     for (unsigned deny=0; deny<6; ++deny) {
         reset();
         if (deny==0) scan=true;
@@ -197,6 +208,7 @@ int main() {
         dispatch(GCodeInput::host(1,0x0108,5,0,1200));
         assert(!observed.calls && !Printer::printJob.isPrinting() && !Printer::activations);
         assert(Printer::feedrate==10 && Printer::moveTarget.machineMM(X_AXIS)==0);
+        assert(Printer::inactivity.calls==0);
         ++cases;
     }
     reset();
@@ -224,7 +236,7 @@ int main() {
                 assert(observed.mode==mode && observed.optimize==uint8_t(!wait) && observed.cap==500);
                 assert(Printer::printJob.isIdle() && !Printer::activations && Printer::feedrate==10);
                 assert(Printer::moveTarget.machineMM(X_AXIS)==(disposition==QueueMoveResult::Published ? 6 : 4));
-                assert(Printer::inactivity.calls==unsigned(ok));
+                assert(Printer::inactivity.calls==unsigned(disposition==QueueMoveResult::Published));
                 ++cases;
             }
     // Actual typed prime segment has no implicit job admission. The separate

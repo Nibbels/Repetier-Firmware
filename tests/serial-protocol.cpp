@@ -21,6 +21,7 @@ using PGM_P = const char*;
 #include "GCodeInput.h"
 #include "UsbSerial.h"
 #include "DiagnosticHistory.h"
+#include "MachineInactivity.h"
 
 namespace {
 std::deque<uint8_t> incoming;
@@ -103,12 +104,15 @@ void serialFlush() {
 }
 }
 
+#include "serial-wait-owner.inc"
+
 enum { X_AXIS, Y_AXIS, Z_AXIS, E_AXIS };
 struct {
     bool maintenanceOpen() const { return ::maintenanceOpen; }
     void leaveMaintenanceForHost() { ::maintenanceOpen = false; ++hostTakeovers; }
 } uid;
 namespace Printer {
+MachineInactivity inactivity;
 bool panelJogActive() { return jogMoving; }
 bool debugErrors() { return true; }
 bool legacySimulationRejected() { return legacyRejected; }
@@ -162,6 +166,7 @@ void executeGCode(GCode* code);
 void checkForPeriodicalActions(FirmwareState state) {
     ++periodicVisits;
     if (replayBlockingWait && state == replayWaitState) {
+        assert(Printer::inactivity.waitActive());
         ++clockMs;
         assert(++blockingWaitVisits <= UsbSerial::receiveCapacity);
         if (!arrivingDuringWait.empty()) {
