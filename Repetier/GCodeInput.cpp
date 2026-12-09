@@ -56,10 +56,8 @@ private:
 
 CommandQueue commandQueue;
 
-constexpr uint8_t maxCommandSize = 96;
-
 struct ReceiveFrame {
-    uint8_t bytes[maxCommandSize];
+    uint8_t bytes[GCodeFields::maxReceiveFrameBytes];
     uint8_t length;
     uint8_t expectedLength;
     bool binary;
@@ -694,7 +692,7 @@ void GCodeInput::readFrame() {
        (GCodeInput::transportFailed()))return;
     // A reply fits in 63 bytes. No other foreground sender can run
     // during this bounded visit; RX/TX ISRs do not publish TX head.
-    if(Printer::printJob.emergencyLocked() && UsbSerial::transmitFree()!=63)return;
+    if(Printer::printJob.emergencyLocked() && UsbSerial::transmitFree()!=UsbSerial::transmitCapacity)return;
     if (commandQueue.full() || (frame.borrowedText && !commandQueue.empty())) {
         keepAlive(Processing);
         return;
@@ -726,7 +724,7 @@ void GCodeInput::readFrame() {
     // Consume at most one RX ring's usable capacity per foreground visit.
     // Comments, blank lines and binary resynchronization can otherwise keep
     // frame.length small indefinitely while the UART continues receiving.
-    if (frame.length >= maxCommandSize || !HAL::serialByteAvailable())
+    if (frame.length >= GCodeFields::maxReceiveFrameBytes || !HAL::serialByteAvailable())
         return;
     serialReceive.timeOfLastDataPacket = now;
     previewedHead = 0xff;
@@ -755,11 +753,11 @@ void GCodeInput::readFrame() {
             previewedHead = 0xff;
             return;
         }
-        if (frame.length == maxCommandSize) {
+        if (frame.length == GCodeFields::maxReceiveFrameBytes) {
             requestResend();
             if(Printer::printJob.emergencyLocked() || GCodeInput::transportFailed())return;
         }
-    } while (--budget && frame.length < maxCommandSize && HAL::serialByteAvailable());
+    } while (--budget && frame.length < GCodeFields::maxReceiveFrameBytes && HAL::serialByteAvailable());
 } // readFromSerial
 
 void GCodeInput::processFrame(GCode& command) {
@@ -831,14 +829,14 @@ void GCodeInput::serviceTransportTx() {
     if(transportFailed() || Printer::printJob.emergencyLocked())return;
     // The periodic scheduler calls this at several admission boundaries.
     // Avoid a timebase snapshot (and its IRQ mask) on the empty idle path.
-    if(!pendingAck.pending && UsbSerial::transmitFree()==63){
+    if(!pendingAck.pending && UsbSerial::transmitFree()==UsbSerial::transmitCapacity){
         txDeadline.poll(0,false,0);
         return;
     }
     const uint32_t now=HAL::timeInMilliseconds();
     pendingAck.service();
     if(ackDeadline.expired(pendingAck.pending,now) ||
-       txDeadline.poll(UsbSerial::transmitRetired(),UsbSerial::transmitFree()!=63,now))
+       txDeadline.poll(UsbSerial::transmitRetired(),UsbSerial::transmitFree()!=UsbSerial::transmitCapacity,now))
         recovery.failTx();
 }
 
@@ -859,7 +857,7 @@ __attribute__((noinline)) static bool pendingEmergency(UsbSerial::ReceiveSnapsho
                 return kind == WireCommand::Emergency;
             packet.length = 0;
         }
-        if (packet.length >= maxCommandSize)
+        if (packet.length >= GCodeFields::maxReceiveFrameBytes)
             break;
     }
     return false;

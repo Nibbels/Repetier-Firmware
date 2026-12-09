@@ -48,7 +48,7 @@ def make_fragments():
     ingress = s["GCodeInput.cpp"]
     admitted = ingress.index("if(admitted)commandQueue.publish();")
     assert admitted < ingress.index("stageAck(serialReceive.currentLineNumber);", admitted)
-    assert "if(Printer::printJob.emergencyLocked() && UsbSerial::transmitFree()!=63)return;" in ingress
+    assert "if(Printer::printJob.emergencyLocked() && UsbSerial::transmitFree()!=UsbSerial::transmitCapacity)return;" in ingress
     com = s["Communication.cpp"]
     tokens = sorted(set(re.findall(r"Com::(t\w+)", report)) | {"tNAN", "tINF"})
     defs = [re.search(r"(?m)^FSTRINGVALUE\(Com::" + token + r",.*$", com)[0]

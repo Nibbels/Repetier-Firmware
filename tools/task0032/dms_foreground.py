@@ -42,7 +42,31 @@ def discarded_data_path(c, pc, gauge, index):
         assert r[30] + 256*r[31] == gauge and r[1] == 0
         assert c.mem[gauge+8] == 3 and c.mem[gauge+9] == index+1
         after_add = pc + code[pc][0]
-        if code[after_add][1:3] == ('adc', ('r27', 'r19')):
+        if code[pc][1] == 'lds':
+            # Inlined borrowed-buffer service may load the base *after*
+            # TWDR. Authenticate both absolute SRAM operands, then the
+            # data-independent index/add/store and unconditional register kill.
+            addr = c.img.addr('TwiTransfer::activeBuffer_')
+            assert r[26] == index
+            loads = []
+            scan = pc
+            for reg, address in (('r18', addr), ('r19', addr+1)):
+                width, opcode, operands, _ = code[scan]
+                assert width == 4 and opcode == 'lds'
+                assert operands[0] == reg and int(operands[1], 0) == address
+                loads.append((opcode, operands))
+                scan += width
+            tail = (('add', ('r26', 'r18')), ('mov', ('r27', 'r19')),
+                    ('adc', ('r27', 'r1')), ('st', ('X', data)))
+            for opcode, operands in tail:
+                assert code[scan][:3] == (2, opcode, operands)
+                scan += 2
+            # ACK advances the receive policy; NACK prepares Stopping.
+            kill = code[scan][:3]
+            assert kill in ((2, 'ldd', (data, 'Z+9')),
+                            (2, 'ldi', (data, '0x02')))
+            sequence = (*loads, *tail, kill[1:])
+        elif code[after_add][1:3] == ('adc', ('r27', 'r19')):
             # ACK: X is the borrowed base, r19:r18 the zero-extended index.
             assert r[26] + 256*r[27] == base and r[18] == index and r[19] == 0
             sequence = (('add', ('r26', 'r18')), ('adc', ('r27', 'r19')),

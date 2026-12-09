@@ -253,7 +253,6 @@ more then one information page.
                         "sO:%sS um %sM",
                         "Z%hZ %x2%x5 %sC")
     #endif
-    #define UI_MOD_PAGES , &ui_page_mod
 
     #if UI_COLS<=16
         UI_PAGE4(ui_page_mod2,  "LayerHeight:%LH", /*12+LH(4)*/
@@ -269,8 +268,6 @@ more then one information page.
                                 )
     #endif
 
-    #define UI_MOD2_PAGES , &ui_page_mod2
-
     #if UI_COLS <= 16
         UI_PAGE4(ui_page_mod_wobble, "Off:X%wxY%wy",
                                     "X:A%waum ",
@@ -283,11 +280,7 @@ more then one information page.
                                     "PhaseXY:%wP\002")
     #endif
 
-    /* Merge pages together. Use the following pattern:
-    #define UI_PAGES {&name1,&name2,&name3} */
-    #define UI_PAGES {&ui_page1 UI_MOD_PAGES, &ui_page2, &ui_page3 UI_MOD2_PAGES, &ui_page_mod_wobble}
-
-    // How many pages do you want to have. Minimum is 1.
+    // UiInfoPages.h defines their order and identities.
 
 
 /* ============ MENU definition ================

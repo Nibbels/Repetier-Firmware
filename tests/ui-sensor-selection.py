@@ -44,6 +44,7 @@ harness = r'''
 #include "TemperatureSensorCatalog.h"
 #include "RMathBounds.h"
 #include "UiSettingIncrement.h"
+#include "UiInfoPages.h"
 constexpr uint8_t NUM_TEMPERATURE_LOOPS = NUM_EXTRUDER + 1;
 enum Event { Invalidate, Refresh, Store, Tune };
 #include "pid-menu-records.inc"
