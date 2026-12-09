@@ -135,7 +135,8 @@ struct SessionStub {
         auto* data=durable[slot(id)];
         for(uint8_t i=0;i<count;++i) {
             assert(blockOf(edits[i].pos)==id);
-            memcpy(data+edits[i].pos-address(id)-PayloadOffset,edits[i].bytes,edits[i].width);
+            for(uint8_t b=0;b<edits[i].width;++b)
+                data[edits[i].pos-address(id)-PayloadOffset+b]=uint8_t(edits[i].bits>>(8*b));
         }
         savedMask=patchMask(edits,count);assert(savedMask==blockBit(id));++saves;
         assert(publish(id,data,length(id),0,edits,count));return Result::Ok;
