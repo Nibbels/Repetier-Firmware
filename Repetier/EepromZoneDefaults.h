@@ -9,8 +9,6 @@
 #include <stddef.h>
 
 namespace EepromZones {
-static_assert(STEPPER_INACTIVE_TIME >= 0 && STEPPER_INACTIVE_TIME <= MachineInactivity::maximumStepperTimeoutSeconds,
-              "factory stepper inactivity timeout outside supported seconds");
 // Stable identity for the four supported board/retrofit builds. A change to
 // an unmodeled connector assignment needs an explicit profile review.
 constexpr uint16_t configuredProfile() {
@@ -252,8 +250,8 @@ public:
         EEPROM_FACTORY_RECORD(PartFan,EEPROM_FACTORY_PartFan)
 #undef EEPROM_FACTORY_PartFan
 #define EEPROM_FACTORY_System(X) \
-            X(F_MAX_INACTIVE_TIME,uint32_t(MAX_INACTIVE_TIME)*1000) \
-            X(F_STEPPER_INACTIVE_TIME,uint32_t(STEPPER_INACTIVE_TIME)*1000)
+            X(F_MOTOR_IDLE_QUANTA,MachineInactivity::defaultQuanta) \
+            X(F_HEAT_IDLE_QUANTA,MachineInactivity::defaultQuanta)
         EEPROM_FACTORY_RECORD(System,EEPROM_FACTORY_System)
 #undef EEPROM_FACTORY_System
         default:return false;

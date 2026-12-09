@@ -13,7 +13,7 @@ constexpr uint16_t End = 0x0C00; // exclusive
 constexpr uint8_t SlotSize = 32;
 constexpr uint8_t PayloadOffset = 3;
 constexpr uint8_t MaxPayload = 29;
-constexpr uint16_t Schema = 5; // pre-release: one X24 carrier field; no migration
+constexpr uint16_t Schema = 6; // LOCAL CU053 preview only; coordinated cutover pending
 enum Block : uint8_t {
     Admin = 0,
     Geometry = 1,
@@ -50,7 +50,7 @@ inline uint8_t length(uint8_t id) {
 #ifdef __AVR__
         PROGMEM
 #endif
-        = {0,29,24,8,26,5,29,29,20,20,19,1,8,4,7,12,6,7,6,4,3,8};
+        = {0,29,24,8,26,5,29,29,20,20,19,1,8,4,7,12,6,7,6,4,3,2};
 #ifdef __AVR__
     return id <= Last ? pgm_read_byte(lengths + id) : 0;
 #else
