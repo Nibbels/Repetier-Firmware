@@ -15,10 +15,7 @@ def replace(source, old, new):
     return source.replace(old, new, 1)
 
 
-def main():
-    tests = Path(__file__).resolve().parent
-    fw = tests.parent / "Repetier"
-    source = (fw / "StartLine.cpp").read_text(encoding="utf-8")
+def instrument(source):
     source = replace(source, '#include "Repetier.h"\n', '')
     source = replace(source, "        phase_ = Phase::Running;", "        phase_ = Phase::Running;\n        beginRecognition(command);")
     source = replace(source,
@@ -31,6 +28,13 @@ def main():
         "    observeAdmission(result);\n"
         "    if (result != QueueMoveResult::Rejected)")
     source = replace(source, "        phase_ = Phase::Idle;", "        finishRecognition(settled, skipRequested());\n        phase_ = Phase::Idle;")
+    return source
+
+
+def main():
+    tests = Path(__file__).resolve().parent
+    fw = tests.parent / "Repetier"
+    source = instrument((fw / "StartLine.cpp").read_text(encoding="utf-8"))
     with TemporaryDirectory(prefix="rfx-task0043-producer-exit-") as temp:
         build = Path(temp)
         (build / "prime.inc").write_text(source, encoding="utf-8")
