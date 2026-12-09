@@ -1,6 +1,7 @@
 #pragma once
 #include "DecimalDigits.h"
 #include "ThermalEmergency.h"
+#include "UsbSerial.h"
 #ifdef __AVR__
 #include <avr/pgmspace.h>
 #define RF_THERMAL_TEXT(s) PSTR(s)
@@ -17,7 +18,10 @@ namespace ThermalEmergency {
 // within a line. Each service attempts at most one <=63-byte line.
 // Host cancellation and command admission are separate emergency operations.
 class ReportLine {
-    char bytes_[63];
+    // Independent safety budget; do not grow with the UART ring.
+    static constexpr uint8_t maxLineBytes = 63;
+    static_assert(maxLineBytes <= UsbSerial::transmitCapacity, "Emergency line must fit in one TX span");
+    char bytes_[maxLineBytes];
     uint8_t size_=0;
     bool ok_=true;
 public:

@@ -21,6 +21,7 @@
 
 #include "HAL.h"
 #include "DisplayModes.h"
+#include "UiInfoPages.h"
 
 #include "GCode.h"
 

@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include "BedTemperatureLimit.h"
+#include "UiInfoPages.h"
 
 #define PSTR(x) x
 #define pgm_read_byte(p) (*(p))

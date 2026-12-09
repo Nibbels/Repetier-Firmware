@@ -29,6 +29,7 @@ def replay():
 #include <cstdint>
 #include <initializer_list>
 #include "PanelJogKeys.h"
+#include "UiInfoPages.h"
 using millis_t = uint32_t;
 #define PSTR(s) (s)
 ''' + ids + "\n" + r'''
