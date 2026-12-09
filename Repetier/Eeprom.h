@@ -49,7 +49,7 @@ public:
 #if NUM_EXTRUDER > 1
     static void storeSecondaryToolOffset(bool yAxis, float value);
 #endif
-    static void storeInactivity(bool stepper,uint32_t duration);
+    static bool storeInactivity(bool motor,uint8_t quanta);
     static void storeScanLift(float lift);
     static void storeWobblePhase(int8_t phase);
     static void storeWobbleAmplitude(uint8_t component,int16_t amplitude);

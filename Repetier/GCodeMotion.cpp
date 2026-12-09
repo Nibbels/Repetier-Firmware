@@ -52,15 +52,15 @@ void Printer::setAccelerationFromGCode(GCode* com) {
 namespace GCodeCommands {
 
 void queueLinearMove(GCode* com) {
-    if (isMovingAllowed(PSTR("G0/1"))) {
-        Printer::queueGCodeCoordinates(com); // For X Y Z E F
-    }
-
+    if (isMovingAllowed(PSTR("G0/1")) && Printer::queueGCodeCoordinates(com))
+        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
 }
 
 void dwellMilliseconds(uint32_t duration) {
     if (!Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))
         return;
+    MachineInactivity::WaitOwner activity(Printer::inactivity);
+    if (duration) activity.admit();
     const uint32_t started = HAL::timeInMilliseconds();
 
     // Preserve the inclusive final clock tick (also for G4 without P/S).
@@ -163,11 +163,21 @@ void selectRelativeExtrusion() {
 
 void configureStepperShutdown(GCode* com) {
     if (scanOwnsCoordinates()) return;
+    if (!com->hasOnlyMFields(GCodeFields::SField)) {
+        showInvalidSyntax(com->M);
+        return;
+    }
+    const auto admitted = [] {
+        return !Printer::blockAll && !Printer::printJob.commandsBlocked()
+            && !Printer::printJob.completionActive() && !Printer::pause.blocksCalibration();
+    };
+    if (!admitted()) return;
     if (com->hasS()) {
         if (!Printer::inactivity.setStepperTimeoutSeconds(com->S))
             showInvalidSyntax(com->M);
     } else {
-        if (Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume) && !scanOwnsCoordinates())
+        if (Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume)
+            && !scanOwnsCoordinates() && admitted())
             Printer::disableAllSteppersNow();
     }
 }

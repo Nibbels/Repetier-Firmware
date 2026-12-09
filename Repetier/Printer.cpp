@@ -62,7 +62,7 @@ float Printer::maxZJerk_;                                          // Maximum al
 ZOffset Printer::zOffset;
 SenseOffsetControl Printer::senseOffsetControl{SENSIBLE_PRESSURE_MAX_OFFSET};
 ZMotion Printer::zMotion{ZAXIS_STEPS_PER_MM};
-MachineInactivity Printer::inactivity(STEPPER_INACTIVE_TIME * 1000UL, MAX_INACTIVE_TIME * 1000UL);
+MachineInactivity Printer::inactivity;
 IdleStatus Printer::idleStatus;
 PrintLayers Printer::layers{ZAXIS_STEPS_PER_MM};
 DigitCompensation Printer::digitCompensation{
@@ -375,13 +375,13 @@ bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de,
     draft.addMM(Y_AXIS,dy);
     draft.addMM(Z_AXIS,dz);
     draft.addMM(E_AXIS,de);
-    if (PrintLine::prepareQueueMove(draft,mode,!waitEnd,feedrate,false,0,false,xyAccelerationLimit)
-        == QueueMoveResult::Rejected) return false;
+    const auto result = PrintLine::prepareQueueMove(draft,mode,!waitEnd,feedrate,false,0,false,xyAccelerationLimit);
+    if (result == QueueMoveResult::Rejected) return false;
+    if (result == QueueMoveResult::Published)
+        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
 
     if (waitEnd && !Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))
         return false;
-
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
     return true;
 } // queueRelativeMMCoordinates
 

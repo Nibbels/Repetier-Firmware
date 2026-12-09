@@ -244,10 +244,25 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
             break;
         }
         case 'i': {
-            if (c2 == 's')
-                addLong(Printer::inactivity.stepperTimeout() / 1000, 4); // %is : Stepper inactive time in seconds
-            else if (c2 == 'p')
-                addLong(Printer::inactivity.shutdownTimeout() / 1000, 4); // %ip : Max. inactive time in seconds
+            const auto& owner = Printer::inactivity;
+            if (c2 == 's' || c2 == 'h') {
+                const uint8_t q = c2 == 's' ? owner.motorPreference() : owner.heatPreference();
+                if (!q) addStringP(ui_text_off);
+                else {
+                    addLong(int(q) * 5, 0);
+                    addStringP(PSTR(" min"));
+                }
+            } else if (c2 == 'l') {
+                const uint16_t seconds = owner.effectiveMotorSeconds();
+                if (seconds != MachineInactivity::secondsFor(owner.motorPreference())) {
+                    addStringP(PSTR("M84: "));
+                    if (!seconds) addStringP(ui_text_off);
+                    else {
+                        addLong(seconds, 0);
+                        addStringP(PSTR(" s"));
+                    }
+                }
+            }
             break;
         }
         case 'O': // ops related stuff
