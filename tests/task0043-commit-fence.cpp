@@ -174,6 +174,8 @@ static void retirementControls() {
     std::puts("Task0043 commit retirement: six actual early returns, discard and explicit rearm PASS");
 }
 
+#include "task0043-first-layer-commit.inc"
+
 int main(){
     const unsigned controls=lifecycleControls();
     unsigned legacyFalse=0,candidateFalse=0,oldReject=0;
@@ -186,4 +188,5 @@ int main(){
     assert(controls==256&&legacyFalse==8&&candidateFalse==0&&oldReject==4);
     std::printf("Task0043 commit fence: protocol=%u directed=13 legacyUnwitnessed=%u candidateUnwitnessed=%u oldGuards=%u PASS\n",controls,legacyFalse,candidateFalse,oldReject);
     retirementControls();
+    layerCommitControls();
 }
