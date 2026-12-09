@@ -58,6 +58,18 @@ def compose(source, replace):
     return source
 
 
+def session_core(tests, replace, sequence_base):
+    """Reuse the independently checked event admission, not a second latch."""
+    session = (tests / "task0043-adc-session.inc").read_text(encoding="utf-8")
+    session = session[:session.index('static void pump(){')]
+    # Expose the result of the previously tested admission predicate. Do
+    # not use the independent serial oracle as a numerical admission input.
+    session = replace(session, 'void observe(uint32_t now,uint8_t events){', 'bool observe(uint32_t now,uint8_t events){\n    bool owned=false;')
+    session = replace(session, '        if(admitted){', '        if(admitted){\n            owned=true;')
+    session = replace(session, "uint32_t(UINT16_MAX)-1+oraclePublications", sequence_base + "+oraclePublications")
+    return session.rstrip()[:-1] + '    return owned;\n}\n} // namespace SessionDelivery\n'
+
+
 def fragments(tests, fw):
     shared = runpy.run_path(str(tests / "task0043-prime-collector-exit.py"))
     producer = runpy.run_path(str(tests / "task0043-prime-producer-exit.py"))
@@ -77,14 +89,7 @@ def fragments(tests, fw):
         '    Printer::strainGauge.service(now, Calibration::scanPressure.conversionMode(now));',
         '    const auto events = Printer::strainGauge.service(now, Calibration::scanPressure.conversionMode(now));\n'
         '    if (Printer::startLine.active() && recognition) deliver(now, events);')
-    session = (tests / "task0043-adc-session.inc").read_text(encoding="utf-8")
-    session = session[:session.index('static void pump(){')]
-    # Expose the result of the previously tested admission predicate. Do
-    # not use the independent serial oracle as a numerical admission input.
-    session = replace(session, 'void observe(uint32_t now,uint8_t events){', 'bool observe(uint32_t now,uint8_t events){\n    bool owned=false;')
-    session = replace(session, '        if(admitted){', '        if(admitted){\n            owned=true;')
-    session = replace(session, "uint32_t(UINT16_MAX)-1+oraclePublications", "uint32_t(UINT16_MAX)-15+oraclePublications")
-    files["session-core.inc"] = session.rstrip()[:-1] + '    return owned;\n}\n} // namespace SessionDelivery\n'
+    files["session-core.inc"] = session_core(tests, replace, "uint32_t(UINT16_MAX)-15")
     files["owned-collector.inc"] = compose((tests / "task0043-prime-collector-exit.inc").read_text(encoding="utf-8"), replace)
     return files
 

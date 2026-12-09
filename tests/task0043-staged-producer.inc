@@ -7,6 +7,7 @@ unsigned task0043StageMode = 0; // 0 original, 1 two ordinary lines, 2 staged A1
 // the ordinary G1/fractional-carry prehistory. Never change shipping state.
 unsigned task0043EntryDebt=0;
 void task0043EntryDrained();
+void task0043TraceEntry();
 void task0043CapturePrimeExit(bool settled,bool skipped);
 SenseOffsetResearch::PrimeSchedule task0043StagePlan{};
 SenseOffsetResearch::PrimeStageGeometry task0043StageGeometry{};

@@ -4,11 +4,12 @@
 #include "task0043-staged-exit.h"
 static PrimeTraceExit task0043Exit{};
 static std::FILE* task0043Trace = nullptr;
+static bool task0043EntryCaptured = false;
 static std::FILE* task0043RateTrace = nullptr;
 
 void task0043TraceBoundary(unsigned stage) {
     if (!task0043Trace) return;
-    assert(!task0043Exit.captured);
+    assert(!task0043Exit.captured && (task0043EntryCaptured || !stage));
     const auto& output=Printer::extrusionOutput;
     assert(std::fprintf(task0043Trace,"S %llu %u %d %d %lu %lu %lu %lu %lu\n",
         static_cast<unsigned long long>(elapsedCpu),stage,
@@ -42,6 +43,7 @@ void task0043TraceOpen() {
     assert(n>0&&unsigned(n)<sizeof(path));
     assert(!task0043Trace);
     task0043Exit=PrimeTraceExit{};
+    task0043EntryCaptured=false;
     task0043Trace=std::fopen(path,"w");
     assert(task0043Trace);
     if (task0043StageMode>=2 && !primeSkip && !pauseQueueMode) {
@@ -53,11 +55,23 @@ void task0043TraceOpen() {
     task0043TraceBoundary(0);
 }
 
+// The trace starts before StartLine::run(), not at recognition admission.
+// This ordered marker follows the real Running publication, before the
+// prime-owned flow/E setup. No ADC visit, file I/O under lock or new clock.
+void task0043TraceEntry() {
+    if (!task0043Trace) return;
+    assert(!task0043EntryCaptured && !task0043Exit.captured && interruptsEnabled && Printer::startLine.active());
+    task0043EntryCaptured=true;
+    assert(std::fprintf(task0043Trace,"B %llu %lu\n",
+        static_cast<unsigned long long>(elapsedCpu),
+        static_cast<unsigned long>(task0043OwnerRevocations))>0);
+}
+
 // Capture the actual final owner state while the original StartLine
 // frame still owns it. Do not write a file or sample the ADC under this lock.
 void task0043CapturePrimeExit(bool settled,bool skipped) {
     if(!task0043Trace)return;
-    assert(!interruptsEnabled && Printer::startLine.active() && !task0043Exit.captured);
+    assert(!interruptsEnabled && Printer::startLine.active() && task0043EntryCaptured && !task0043Exit.captured);
     task0043Exit.captured=true;
     task0043Exit.ticks=elapsedCpu;
     task0043Exit.owner=task0043OwnerRevocations;

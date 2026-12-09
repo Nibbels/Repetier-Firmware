@@ -33,6 +33,10 @@ def staged_producer(source, tests):
     source = replace_once(source, "    Printer::admitPrintMotion();\n    runPrepared(command);",
                           "    if (task0043EntryDebt) task0043EntryDrained();\n"
                           "    Printer::admitPrintMotion();\n    runPrepared(command);")
+    # Capture actual admitted Running entry before prime-owned setup; the
+    # host fixture does not schedule an interrupt between unlock and this hook.
+    source = replace_once(source, "    const auto settings = readSettings(command);",
+                          "    task0043TraceEntry();\n    const auto settings = readSettings(command);")
     source = replace_once(source, "        phase_ = Phase::Idle;",
                           "        task0043CapturePrimeExit(settled, skipRequested());\n"
                           "        phase_ = Phase::Idle;")
@@ -106,7 +110,18 @@ def replay_stage_adc(root, temp, traces):
     build = temp / "adc"
     build.mkdir()
     (build / "StrainGauge.h").write_text(header, encoding="utf-8")
-    (build / "strain-gauge-firmware.inc").write_text(adc["instrument"](source), encoding="utf-8")
+    driver = adc["instrument"](source)
+    anchor = "uint8_t StrainGauge::service(uint32_t now, TriggerMode trigger) {"
+    driver = replace_once(driver, anchor, anchor + "\n    ++oracleVisits;")
+    (build / "strain-gauge-firmware.inc").write_text(driver, encoding="utf-8")
+    # Exactly the same ownership observer used in the session-owned collector.
+    # Only the fixture gauge argument and initial sequence differ here.
+    owned = runpy.run_path(str(tests / "task0043-prime-owned-collector.py"))
+    session = owned["session_core"](tests, replace_once, "uint32_t(0)")
+    session = replace_once(session, "bool observe(uint32_t now,uint8_t events){",
+                           "bool observe(const StrainGauge& gauge,uint32_t now,uint8_t events){")
+    session = replace_once(session, "Printer::strainGauge.latest(now,sample)", "gauge.latest(now,sample)")
+    (build / "session-core.inc").write_text(session, encoding="utf-8")
     exe = build / "staged-adc"
     subprocess.run([
         os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
@@ -116,6 +131,8 @@ def replay_stage_adc(root, temp, traces):
     ], check=True)
     subprocess.run([str(exe), "--self-test"], check=True, timeout=30)
     subprocess.run([str(exe), "--first-group-control"], check=True, timeout=30)
+    for control in ("--entry-old", "--entry-owned", "--entry-context"):
+        subprocess.run([str(exe), control], check=True, timeout=30)
     phase = runpy.run_path(str(root / "research/task0043/phase-oracle.py"))
     phase["verify"](exe, build)
     import re

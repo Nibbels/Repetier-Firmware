@@ -10,7 +10,7 @@
 #include <fstream>
 #include <vector>
 
-static unsigned oracleStarts=0,oraclePublications=0,oracleRetries=0;
+static unsigned oracleStarts=0,oraclePublications=0,oracleRetries=0,oracleVisits=0;
 #include "strain-gauge-device.h"
 #include "../research/task0043/DemandApertureEvidence.h"
 #include "../research/task0043/PrimeReference.h"
@@ -22,6 +22,12 @@ namespace {
 using namespace SenseOffsetResearch;
 constexpr uint64_t ticksPerMs=16000;
 constexpr uint32_t originMs=UINT32_MAX-100,originUs=UINT32_MAX-100000;
+// These counters are the independent actual-driver effect oracle, not
+// additional recognition state. Reuse the exact session latch and checks.
+static uint32_t clockMs=originMs;
+static bool active=false;
+static unsigned beforeVisits=0,beforeStarts=0,beforePublications=0,beforeRetries=0;
+#include "session-core.inc"
 struct Snapshot {
     uint64_t ticks;
     unsigned stage;
@@ -40,11 +46,12 @@ class Replay {
     StagedReference collector;
     DemandObservation observation;
     Snapshot previous{},start{};
-    uint64_t originTicks=0,stageSince=0;
+    uint64_t originTicks=0,stageSince=0,entryTicks=0;
     uint32_t startedMs=0,startedUs=0,slots=0;
     unsigned stage=0;
     int32_t low=0,high=0;
     bool initialized=false,gaugeBegun=false,opened=false,continuous=false,settled=false;
+    bool entered=false,latestOwned=false;
     const unsigned initialDelayMs;
 public:
     explicit Replay(unsigned phaseMs=0,StagedReference::Profile profile=StagedReference::Profile::Off)
@@ -60,6 +67,17 @@ public:
         observation.noteAddition(delta,pending,lead);
         q(pending,lead);
     }
+    // An ordered B record is not a gauge.service() call. A conversion
+    // started at the same tick before B still belongs to the old session.
+    void enter(uint64_t ticks,uint32_t owner) {
+        assert(initialized&&!entered&&ticks>=previous.ticks);
+        entryTicks=ticks;entered=true;
+        clockMs=originMs+uint32_t((ticks-originTicks)/ticksPerMs);
+        if(collector.enabled()) {
+            SessionDelivery::begin();
+            collector.enter(owner);
+        }
+    }
     void visit(const Snapshot& s) {
         assert(s.stage<=3);
         if(!initialized) {
@@ -67,6 +85,7 @@ public:
             originTicks=stageSince=s.ticks;
             previous=s;initialized=true;
         }
+        assert(!entered||s.ticks>=entryTicks);
         assert(s.ticks>=previous.ticks && s.base>=previous.base && s.baseReverse>=previous.baseReverse
             && s.forward>=previous.forward && s.reverse>=previous.reverse);
         // A revocation or zero-time interval cannot acquire a valid label,
@@ -86,7 +105,16 @@ public:
             adc.readyAt=now;gauge.begin(now);gaugeBegun=true;
         }
         const auto os=oracleStarts,op=oraclePublications,of=oracleRetries;
+        const auto priorClock=clockMs;clockMs=now;
+        SessionDelivery::timeWrapSeen|=clockMs<priorClock;
+        beforeVisits=oracleVisits;beforeStarts=os;beforePublications=op;beforeRetries=of;
         const uint8_t event=gauge.service(now);
+        assert(oracleVisits==beforeVisits+1);
+        if(active) {
+            const bool owned=SessionDelivery::observe(gauge,now,event);
+            if(event&StrainGauge::Published)latestOwned=owned;
+            if(event&StrainGauge::Failed)latestOwned=false;
+        }
         const uint8_t expected=(oracleStarts!=os?StrainGauge::Started:0)
             |(oraclePublications!=op?StrainGauge::Published:0)|(oracleRetries!=of?StrainGauge::Failed:0);
         assert(event==expected);
@@ -144,7 +172,7 @@ public:
             for(unsigned i=1;i<=3;++i)if(i!=good)counts[i].streak=0;
             opened=false;
         }
-        collector.visit(gauge,now,label,s.owner,event,sample,apertureStage);
+        collector.visit(gauge,now,label,s.owner,event,sample,apertureStage,latestOwned);
         if(event&StrainGauge::Started) {
             if(collector.enabled())adc.nextResult=collector.digits(label);
             assert(!opened);++starts;combined+=bool(event&StrainGauge::Published);
@@ -176,7 +204,16 @@ public:
     }
     void reportCollector(const PrimeTraceExit& exit) {
         collector.report(initialDelayMs);
-        collector.reportPreset(gauge,exit,originTicks,previous.ticks,originMs);
+        if(collector.enabled())assert(entered&&active);
+        collector.reportPreset(gauge,exit,originTicks,previous.ticks,originMs,
+                               latestOwned&&SessionDelivery::phase!=SessionDelivery::Phase::Revoked);
+        if(collector.enabled())SessionDelivery::end();
+    }
+    void checkEntryControl(bool owned,bool changedOwner) {
+        assert(active&&SessionDelivery::old==1&&SessionDelivery::equalTimeOld==1);
+        assert(SessionDelivery::sessionAccepts==unsigned(owned));
+        collector.checkEntryControl(owned,changedOwner);
+        SessionDelivery::end();
     }
     void reportPhase() const {
         std::printf("Task0043 staged ADC phase: delayMs=%u first=%u,%u,%u longest=%u,%u,%u firstUs=%lu,%lu,%lu faults=%u PASS\n",
@@ -186,6 +223,28 @@ public:
             static_cast<unsigned long>(counts[3].firstRequiredUs),faults);
     }
 };
+
+// Actual driver, abstract service lattice: explicitly open the recognition
+// frame after the first real trigger at exactly the same timestamp. An
+// old publication must not arm the baseline. A subsequent owned one may;
+// a context change before the first plateau remains terminal to recognition.
+void entryControl(bool owned,bool changedOwner) {
+    Replay replay(0,StagedReference::Profile::Normal);
+    Snapshot s{};replay.visit(s);
+    for(unsigned n=0;!oracleStarts;++n) {
+        assert(n<4000);s.ticks+=ticksPerMs;replay.visit(s);
+    }
+    assert(oracleStarts==1&&!oraclePublications);
+    replay.enter(s.ticks,s.owner);
+    if(changedOwner)++s.owner;
+    for(unsigned n=0;oraclePublications<(owned?2U:1U);++n) {
+        assert(n<4000);s.ticks+=ticksPerMs;replay.visit(s);
+    }
+    s.stage=1;s.ticks+=ticksPerMs;replay.visit(s);
+    replay.checkEntryControl(owned,changedOwner);
+    std::printf("Task0043 staged entry: owned=%u contextChanged=%u same-tick-old=1 PASS\n",
+                unsigned(owned),unsigned(changedOwner));
+}
 
 // Abstract positive/negative controls exercise the consumer before using a
 // real-motion capture. This does not model actual Timer0 pulse spacing.
@@ -222,6 +281,9 @@ int main(int argc,char** argv) {
     assert(argc>=2&&argc<=4);
     if(argc==2&&!std::strcmp(argv[1],"--self-test")){selfTest();return 0;}
     if(argc==2&&!std::strcmp(argv[1],"--first-group-control")){selfTest(true);return 0;}
+    if(argc==2&&!std::strcmp(argv[1],"--entry-old")){entryControl(false,false);return 0;}
+    if(argc==2&&!std::strcmp(argv[1],"--entry-owned")){entryControl(true,false);return 0;}
+    if(argc==2&&!std::strcmp(argv[1],"--entry-context")){entryControl(true,true);return 0;}
     unsigned phase=0;
     if(argc>=3) {
         char* end=nullptr;
@@ -241,9 +303,15 @@ int main(int argc,char** argv) {
     std::ifstream input(argv[1]);assert(input);
     Replay replay(phase,profile);char kind;
     PrimeTraceExit exit{};
+    bool entrySeen=false;
     while(input>>kind) {
         assert(!exit.captured); // no owner effect or ADC visit after actual exit
-        if(kind=='X') {
+        if(kind=='B') {
+            uint64_t ticks;uint32_t owner;
+            assert(!entrySeen&&bool(input>>ticks>>owner));
+            entrySeen=true;replay.enter(ticks,owner);
+        } else if(kind=='X') {
+            assert(entrySeen);
             unsigned settled,skipped,printing,blocked,homed,compensating;
             assert(input>>exit.ticks>>exit.owner>>exit.published
                 >>settled>>skipped>>printing>>blocked>>homed>>compensating);
@@ -253,6 +321,7 @@ int main(int argc,char** argv) {
         } else if(kind=='S') {
             Snapshot s{};
             assert(input>>s.ticks>>s.stage>>s.pending>>s.lead>>s.base>>s.baseReverse>>s.forward>>s.reverse>>s.owner);
+            assert(entrySeen||!s.stage||profile==Profile::Off);
             replay.visit(s);
         } else if(kind=='A') {
             int16_t delta,pending,lead;assert(input>>delta>>pending>>lead);replay.addition(delta,pending,lead);

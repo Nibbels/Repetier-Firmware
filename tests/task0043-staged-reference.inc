@@ -14,18 +14,31 @@ public:
         return 600;
     }
 
+    // Bind context at actual Running admission, not at the first plateau.
+    void enter(uint32_t owner) {
+        assert(enabled()&&!entered_&&!began_);
+        entered_=true;owner_=owner;
+    }
+    void checkEntryControl(bool owned,bool changedOwner) const {
+        if(owned&&!changedOwner)assert(began_&&!stopped_&&reference_.state()==State::Measuring);
+        else assert(stopped_&&!std::strcmp(reason_,changedOwner?"context":"baseline"));
+    }
+
     // Visit immediately after actual gauge.service(), with the closed
     // aperture belonging to the old conversion in a combined event.
     // The full-width owner generation is checked before narrowing anything.
     void visit(const StrainGauge& gauge,uint32_t now,unsigned label,uint32_t owner,
-               uint8_t event,const StrainGauge::Sample& sample,unsigned apertureStage) {
-        if(!enabled()||stopped_)return;
+               uint8_t event,const StrainGauge::Sample& sample,unsigned apertureStage,bool latestOwned) {
+        if(!enabled()||stopped_||!entered_)return;
         if(event&StrainGauge::Failed){reject("adc-fault");return;}
+        if(owner!=owner_ || (profile_==Profile::RevokeAfterSeal && sealed_)) {
+            reject("context");return;
+        }
         if(!began_) {
             if(!label)return;
             if(label!=1){reject("missing-low");return;}
-            began_=true;owner_=owner;beganAt_=now;
-            if(!reference_.begin(gauge,now,1,{2500,350,250,3000,20000,30,40,1000})) {
+            began_=true;beganAt_=now;
+            if(!latestOwned||!reference_.begin(gauge,now,1,{2500,350,250,3000,20000,30,40,1000})) {
                 reject("baseline");return;
             }
             start(now,1);
@@ -33,10 +46,8 @@ public:
             // conversion that began after plateau admission.
             return;
         }
-        // External lifecycle contract, independently witnessed by trace.
-        if(owner!=owner_ || (profile_==Profile::RevokeAfterSeal && sealed_)) {
-            reject("context");return;
-        }
+        // Once armed, a later non-owned publication cannot be collected.
+        if(!latestOwned){reject("ownership");return;}
         if(label && label<plateau_) {reject("stage-order");return;}
         const State before=reference_.state();
         const bool published=event&StrainGauge::Published;
@@ -128,13 +139,13 @@ public:
     // target is a separate real controller instance for offline replay;
     // no production mutation or fictitious post-exit ADC service.
     void reportPreset(const StrainGauge& gauge,const PrimeTraceExit& exit,
-                      uint64_t originTicks,uint64_t lastTicks,uint32_t originMs) const {
+                      uint64_t originTicks,uint64_t lastTicks,uint32_t originMs,bool latestOwned) const {
         if(!enabled())return;
         assert(exit.captured);
         const bool ready=reference_.state()==State::Ready;
         const bool complete=completeTraceExit(exit,803); // actual two-line fixture
         const bool sameOwner=exit.owner==owner_;
-        const bool fresh=traceExitFresh(gauge,exit,originTicks,lastTicks,originMs,350,2500);
+        const bool fresh=latestOwned&&traceExitFresh(gauge,exit,originTicks,lastTicks,originMs,350,2500);
         SenseOffsetControl target{180};
         target.publishStoredLimits(1000,180);
         target.setThresholdDigits(1200);target.setMaxMicrometers(90);
@@ -160,6 +171,6 @@ private:
     PrimeReference reference_;
     unsigned plateau_=0,accepted_[4]{};
     uint32_t owner_=0,beganAt_=0,plateauAt_=0;
-    bool began_=false,stopped_=false,sealed_=false,earlyOverload_=false;
+    bool entered_=false,began_=false,stopped_=false,sealed_=false,earlyOverload_=false;
     const char* reason_="none";
 };
