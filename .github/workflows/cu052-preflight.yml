@@ -37,7 +37,7 @@ jobs:
               path = line.split(":", 2)[1]
               if path.startswith(("Repetier/", "tests/", "tools/", ".github/")) and not path.endswith(".md"):
                   actual.append(path)
-          assert sorted(actual) == ["Repetier/ExtrusionPlanner.h", "tests/pause-sense-offset.cpp"], actual
+          assert sorted(actual) == ["Repetier/ExtrusionPlanner.h", "tests/pause-sense-offset.cpp", "tools/task0032/motion-domain-replay.cpp"], actual
           p = subprocess.run(["git", "grep", "-I", "-n", "-E", r"plan[[:space:]]*##[[:space:]]*Steps", base], text=True, capture_output=True)
           assert p.returncode == 1, p.stdout + p.stderr
           p = run(["git","grep","-I","-n","-w","ExtrusionPlanner",base,"--","Repetier","tests","tools","research",".github"],capture_output=True)
@@ -70,6 +70,75 @@ jobs:
               run(["g++","-std=c++11",opt,"-ffp-contract=off","-fsanitize=undefined","-fno-sanitize-recover=all","-I","Repetier",str(cpp),"-o",str(exe)])
               run([str(exe)])
           
+          # Capture the additional maintained 200k oracle from the actual old replay.
+          # Preserve the old ordered RNG stream exactly and freeze its starting draw
+          # count so unrelated future test additions cannot change the E sequence.
+          domain = Path("tools/task0032/motion-domain-replay.cpp")
+          original_domain = domain.read_text()
+          assert run(["git","hash-object",str(domain)],capture_output=True).stdout.strip() == "094564bf4c53615bfcc5e8940e1007e41101a888"
+          old_decl = "    std::mt19937 rng(3201490);"
+          old_planner = "    ExtrusionPlanner old, staged;"
+          old_compare = "        const int32_t expected=old.planSteps({logical,carry},flow,282.7f);\n        assert(next.steps==expected && next.remainder==old.stepRemainder());"
+          old_commit = "        assert(staged.stepRemainder()==old.stepRemainder());"
+          for item in (old_decl,old_planner,old_compare,old_commit):
+              assert original_domain.count(item)==1, item
+          instrumented = original_domain.replace(old_decl,'''    std::mt19937 engine(3201490);
+              uint64_t rngDraws=0;
+              const auto rng=[&]() { ++rngDraws; return engine(); };''')
+          instrumented = instrumented.replace(old_planner,old_planner+'''
+              std::printf("CU052_DISCARD %llu\n", (unsigned long long)rngDraws);
+              uint64_t digest=UINT64_C(14695981039346656037);'''.replace('\\n','\\n'))
+          instrumented = instrumented.replace(old_compare,old_compare+'''
+                  uint32_t rawRemainder;
+                  const float expectedRemainder=old.stepRemainder();
+                  memcpy(&rawRemainder,&expectedRemainder,sizeof(rawRemainder));
+                  digest=(digest^uint32_t(expected))*UINT64_C(1099511628211);
+                  digest=(digest^rawRemainder)*UINT64_C(1099511628211);
+                  if((i+1)%10000==0) {
+                      std::printf("CU052_GOLDEN %u %016llx\n", i+1, (unsigned long long)digest);
+                      digest=UINT64_C(14695981039346656037);
+                  }'''.replace('\\n','\\n'))
+          # Escape literal newline inside C++ printf format strings in Python triple strings.
+          instrumented=instrumented.replace('CU052_DISCARD %llu\n"', 'CU052_DISCARD %llu\\n"').replace('CU052_GOLDEN %u %016llx\n"', 'CU052_GOLDEN %u %016llx\\n"')
+          domain.write_text(instrumented)
+          domain_exe = tmp / "cu052-domain"
+          def compile_domain():
+              run(["g++","-std=c++11","-O2","-Wall","-Wextra","-Werror","-fsanitize=undefined,float-cast-overflow","-fno-sanitize-recover=all",str(domain),"-o",str(domain_exe)])
+          compile_domain()
+          golden_run = run([str(domain_exe)],capture_output=True)
+          print(golden_run.stdout,flush=True)
+          discard = int(re.search(r"CU052_DISCARD (\d+)",golden_run.stdout)[1])
+          goldens = re.findall(r"CU052_GOLDEN (\d+) ([0-9a-f]{16})",golden_run.stdout)
+          assert [int(i) for i,_ in goldens] == list(range(10000,200001,10000))
+          # Independent golden values, not a second quantization implementation.
+          constants = ",\n        ".join(", ".join("UINT64_C(0x"+g+")" for _,g in goldens[i:i+4]) for i in range(0,len(goldens),4))
+          domain_decl = """    ExtrusionPlanner staged;
+              // Freeze the original pre-CU052 RNG position and old planSteps results
+              // (ad3f7b4002b6, old header f7b284ef6). Each 10k-step block hashes
+              // ordered uint32 step counts and binary32 remainder bits.
+              std::mt19937 extrusionRng(3201490);
+              extrusionRng.discard(%d);
+              constexpr uint64_t expectedDigests[] = {
+                  %s
+              };
+              uint64_t digest=UINT64_C(14695981039346656037);""" % (discard,constants)
+          domain_compare = """        uint32_t rawRemainder;
+                  memcpy(&rawRemainder,&next.remainder,sizeof(rawRemainder));
+                  digest=(digest^uint32_t(next.steps))*UINT64_C(1099511628211);
+                  digest=(digest^rawRemainder)*UINT64_C(1099511628211);
+                  if((i+1)%10000==0) {
+                      assert(digest==expectedDigests[i/10000]);
+                      digest=UINT64_C(14695981039346656037);
+                  }"""
+          domain_candidate=original_domain.replace(old_planner,domain_decl).replace(old_compare,domain_compare).replace(old_commit,"        assert(staged.stepRemainder()==next.remainder);")
+          domain_candidate=domain_candidate.replace("logical+=(int32_t(rng()%20001)","logical+=(int32_t(extrusionRng()%20001)").replace("const float carry=float(int32_t(rng()%2001)","const float carry=float(int32_t(extrusionRng()%2001)").replace("const float flow=.1f+float(rng()%300)","const float flow=.1f+float(extrusionRng()%300)")
+          assert "old.planSteps" not in domain_candidate
+          print("Historical RNG discard and ordered digests independently captured",flush=True)
+          # Check frozen research source is not a maintained workflow consumer.
+          p = subprocess.run(["git","grep","-I","-n","-F","layer-retraction-replay",base,"--",".github","tests","tools","research"],text=True,capture_output=True)
+          assert p.returncode in (0,1),p.stderr
+          print("Historical layer-retraction references:\n"+p.stdout,flush=True)
+          
           # Use the actual existing replay source extraction and compiler. In this
           # disposable checkout restrict the driver to the two target scenarios only.
           start = old_driver.index("        for scenario in (\n", old_driver.index("        compile_replay ="))
@@ -100,6 +169,11 @@ jobs:
           test.write_text(candidate)
           print("Candidate actual-source replay",flush=True)
           run(["python3",str(driver)])
+          domain.write_text(domain_candidate)
+          print("Candidate motion-domain replay (same 200k sequence)",flush=True)
+          compile_domain()
+          run([str(domain_exe)])
+          print("CU052 candidate blobs",run(["git","hash-object",str(header),str(test),str(domain)],capture_output=True).stdout,flush=True)
           needle = "    assert(planExtrusionMove() == 140);"
           assert candidate.count(needle) == 1
           for label,inject,expected in [
@@ -111,6 +185,6 @@ jobs:
               print("Mutation: "+label,flush=True)
               run(["python3",str(driver)],env=dict(os.environ,CU052_EXPECT_ASSERT=expected))
               print("Both actual-source modes rejected: "+label,flush=True)
-          print("CU052 full-tree inventory + historical golden + original/candidate 2+2 + mutations 6/6 PASS",flush=True)
+          print("CU052 full-tree inventory + historical goldens + old/new domain 200k + pause original/candidate 2+2 + mutations 6/6 PASS",flush=True)
           
           PY
