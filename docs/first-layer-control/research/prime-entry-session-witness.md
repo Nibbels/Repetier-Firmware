@@ -72,3 +72,16 @@ int main(int argc,char** argv){
 ## Publication gate
 
 At observation PR #189 head 5bc94a96, tested merge a4f283d2; #2691 and #1127 still running, #1647 success. Do not cancel or replace these runs. Detached candidate secured on GitHub; guard the subsequent branch update against actual head and qualify exact composition. No Stage A release observed. CU062 terminal DMS settlement remains outside Task0043 normal acquisition/history. Stage A approval and hardware authorization remain distinct.
+
+## Qualified predecessor #2691/#1127/#1647
+
+2026-12-09: exact PR HEAD 5bc94a960a5c3b37c6d792609d097590e3207a94, tested merge a4f283d212258333036799b8a756b9fe93176eb0. All three workflow conclusions SUCCESS. Independently downloaded original canonical [16283753981](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48299359511/artifacts/16283753981), 81187247 B, SHA256 11c884799172c7546fff49d6ee29cc9b76eff9715f041e81abd5f241a173ab9c; original native [16285273553](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48299359966/artifacts/16285273553), 28837116 B, SHA256 160a843de045986f12ee86c0700c209eb6a0a8d0603358c4e71b9c8c69bf8cdd. CRC all 1792/730 members clean, both summary.sha exact and failures empty. Native build-comparison.json 8339 B SHA256 1e6223b81a1272ea31d66912ecb11e66829bcfeef340335d1aef101a30066349, testedMerge/canonical digest exact, native input digest d925ff97a8ab71038b65a795134c18ccaa074d10c54c9855f8dddfdf0af245c8, four boards allDifferencesResolved. Supplemental official conclusion checked, bytes not separately downloaded.
+
+Original #2689/#1125 ZIPs also CRC clean, SHA256 match prior record. No removed canonical members, seven added (four UiInfoPages.h, CU036/040 and Task0043 host logs). All 30 old Task0043 host logs byte-identical; 40 of 772 common compiler-source members changed and 4 added. All 20 canonical and 12 of 13 native ELF/HEX/BIN differ; no binary equivalence claim. Flash/global SRAM 229226/4174,236232/4316,236236/4336,231812/4183; +2 Flash per board, unchanged SRAM vs preceding green, reflecting Main source changes, not a shipping Task0043 change. New host/task0043-pause-thermal-fence.txt exact rows:
+
+    Task0043 actual pause owner: tools=1 cases=320 revoked=24 (after sample consumption and cancel) PASS
+    Task0043 actual thermal target owner: tools=1 cases=1544 revoked=1056 (no thermal/ADC timing claim) PASS
+    Task0043 actual pause owner: tools=2 cases=320 revoked=24 (after sample consumption and cancel) PASS
+    Task0043 actual thermal target owner: tools=2 cases=2316 revoked=1584 (no thermal/ADC timing claim) PASS
+
+Total 4500 actual-fragment cases, 48 pause and 2640 target revocations. No physical thermal or complete context composition claim. Predecessor staged phase summary: A100 0/125 ready/applied (all aperture rejection), A0 125/125 and prime-local-zero-gain 125/125 ready/applied, original negative controls all reject. Compare successor on the same fixtures, not a new selected policy. Stage A release still outstanding. Inspected Main feb4bcc6; three-dot research and Main path sets disjoint, last Main delta only two coordination documents, StartLine.cpp exact blob d44e4b336f829fc5ec11dd60c88fbd63e916841e matches a4f283d2. PR #189 current active head 5bc94a96; publish only guarded fast-forward of own prepared descendants; no Main write.
