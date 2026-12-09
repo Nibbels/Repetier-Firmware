@@ -122,6 +122,15 @@ def replay_stage_adc(root, temp, traces):
                            "bool observe(const StrainGauge& gauge,uint32_t now,uint8_t events){")
     session = replace_once(session, "Printer::strainGauge.latest(now,sample)", "gauge.latest(now,sample)")
     (build / "session-core.inc").write_text(session, encoding="utf-8")
+    # Use the exact same actual settings-writer candidate as the numerical
+    # context replay; do not construct a fresh unfenced target at exit.
+    writers = runpy.run_path(str(tests / "task0043-preset-writers.py"))
+    (build / "SenseOffsetControl.h").write_text(
+        writers["candidate"]((firmware / "SenseOffsetControl.h").read_text(encoding="utf-8")),
+        encoding="utf-8")
+    device = (tests / "strain-gauge-device.h").read_text(encoding="utf-8")
+    device = replace_once(device, "struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };\n", "")
+    (build / "staged-gauge-device.inc").write_text(device, encoding="utf-8")
     exe = build / "staged-adc"
     subprocess.run([
         os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
@@ -140,9 +149,11 @@ def replay_stage_adc(root, temp, traces):
 
     preset_pattern = re.compile(r"Task0043 staged preset: ready=(\d+) exit=(\d+) ownerMatch=(\d+) fresh=(\d+) applied=(\d+) P=(\d+) PASS\n")
 
-    def collected(trace, delay_ms, profile="--collect"):
-        output = subprocess.check_output([str(exe), str(traces / trace), str(delay_ms), profile],
-                                         text=True, timeout=30)
+    def collected(trace, delay_ms, profile="--collect", edit=None):
+        args = [str(exe), str(traces / trace), str(delay_ms), profile]
+        if edit is not None:
+            args.append(edit)
+        output = subprocess.check_output(args, text=True, timeout=30)
         rows = output.splitlines(keepends=True)
         assert len(rows) == 3, output
         match = collector_pattern.fullmatch(rows[1])
@@ -159,8 +170,9 @@ def replay_stage_adc(root, temp, traces):
         # The independent fixture intent names the uninterrupted two-line
         # cases; actual completion itself comes only from the X record.
         assert complete == int(trace.endswith("-0-0.txt")), output
-        assert applied == int(bool(ready and complete and same_owner and fresh)), output
-        assert threshold == (1500 if applied else 1200), output
+        revoked = edit is not None and edit != "prepared-read"
+        assert applied == int(bool(ready and complete and same_owner and fresh and not revoked)), output
+        assert threshold == (1500 if applied else 1600 if edit == "prepared-manual" else 1200), output
         return rows[0], rows[1], values, match.group(8), applied
     expected = {"stage-1-0-0.txt", "stage-2-0-0.txt", "stage-2-1-0.txt", "stage-2-1-1.txt", "stage-3-0-0.txt",
                 "stage-4-0-0.txt", "stage-4-1-0.txt", "stage-4-1-1.txt"}
@@ -232,6 +244,25 @@ def replay_stage_adc(root, temp, traces):
         else:
             assert result[2:6] == (1,4,4,4), row
         print(f"Task0043 collector negative {profile}: {row}",end="",flush=True)
+
+    # Directed writer events on already eligible actual-motion traces.
+    # No new motion or ADC schedule; retain the old 375-phase comparison.
+    edits = ("entry-aba", "measuring-aba", "sealed-aba", "prepared-aba",
+             "prepared-manual", "prepared-read")
+    cases = allowed = 0
+    for trace in ("stage-3-0-0.txt", "stage-4-0-0.txt"):
+        for delay_ms in (0, 62, 124):
+            baseline = collected(trace, delay_ms)
+            assert baseline[2][1:6] == (1,1,4,4,4) and baseline[4]
+            for edit in edits:
+                result = collected(trace, delay_ms, edit=edit)
+                assert result[:4] == baseline[:4], (trace,delay_ms,edit,result)
+                assert result[4] == int(edit == "prepared-read")
+                cases += 1
+                allowed += result[4]
+    assert cases == 36 and allowed == 6
+    print(f"Task0043 staged writer fence: {cases} actual-trace cases, {allowed} admitted, "
+          f"{cases-allowed} revoked; unchanged numerical result PASS", flush=True)
 
     # Separate compact diagnostics on the same captured chronology. Keep
     # the existing ADC trace schema and every old replay unchanged.

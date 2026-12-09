@@ -5,7 +5,11 @@ class StagedReference {
     using State = PrimeReference::State;
 public:
     enum class Profile { Off, Normal, BadAnchor, Overload, RevokeAfterSeal };
-    explicit StagedReference(Profile profile):profile_(profile) {}
+    // Independent writer events on the same captured motion/ADC sequence.
+    // These are directed host-test interventions, not a claim of panel
+    // reachability or measured interrupt ordering during the physical prime.
+    enum class Edit { None, EntryABA, MeasuringABA, SealedABA, PreparedABA, PreparedManual, PreparedRead };
+    explicit StagedReference(Profile profile,Edit edit=Edit::None):profile_(profile),edit_(edit) {}
     bool enabled() const { return profile_!=Profile::Off; }
     int16_t digits(unsigned stage) const {
         if(profile_==Profile::Overload && stage==1)return 2800;
@@ -18,10 +22,17 @@ public:
     void enter(uint32_t owner) {
         assert(enabled()&&!entered_&&!began_);
         entered_=true;owner_=owner;
+        target_.publishStoredLimits(1000,180);
+        target_.setThresholdDigits(1200);target_.setMaxMicrometers(90);
+        assert(target_.beginPreset());
+        applyEdit(Edit::EntryABA);
     }
-    void checkEntryControl(bool owned,bool changedOwner) const {
+    void checkEntryControl(bool owned,bool changedOwner) {
         if(owned&&!changedOwner)assert(began_&&!stopped_&&reference_.state()==State::Measuring);
         else assert(stopped_&&!std::strcmp(reason_,changedOwner?"context":"baseline"));
+        InterruptProtectedBlock lock;
+        assert(!target_.finishPresetLocked(false,1500));
+        assert(target_.beginPreset()&&!target_.finishPresetLocked(true,1500));
     }
 
     // Visit immediately after actual gauge.service(), with the closed
@@ -100,7 +111,14 @@ public:
         if(actual==State::Rejected){reject(cause);return;}
         const unsigned expectedKnots=unsigned(accepted_[1]==4)+unsigned(accepted_[2]==4);
         assert(reference_.knotCount()==expectedKnots);
-        if(actual==State::Ready)sealed_=true;
+        // Inject a writer only after the actual numerical collector has
+        // accepted its first measurement, or just sealed the two knots.
+        if(actual==State::Measuring&&plateau_==1&&accepted_[1]==1&&!edited_)
+            applyEdit(Edit::MeasuringABA);
+        if(actual==State::Ready&&!sealed_){
+            sealed_=true;
+            applyEdit(Edit::SealedABA);
+        }
         // A stage change after a completed batch is allowed; a change
         // during measurement above is not. Start only once per stage,
         // never restart or search a later group.
@@ -135,30 +153,63 @@ public:
             unsigned(earlyOverload_),ready?"none":reason_);
     }
 
-    // Join the existing collector to actual captured exit facts. The
-    // target is a separate real controller instance for offline replay;
-    // no production mutation or fictitious post-exit ADC service.
+    // The target has been owned by this replay since actual Running entry.
+    // Compute a proposal outside the final lock, then retire exactly once.
+    // No production mutation or fictitious post-exit ADC service.
     void reportPreset(const StrainGauge& gauge,const PrimeTraceExit& exit,
-                      uint64_t originTicks,uint64_t lastTicks,uint32_t originMs,bool latestOwned) const {
+                      uint64_t originTicks,uint64_t lastTicks,uint32_t originMs,bool latestOwned) {
         if(!enabled())return;
         assert(exit.captured);
         const bool ready=reference_.state()==State::Ready;
         const bool complete=completeTraceExit(exit,803); // actual two-line fixture
         const bool sameOwner=exit.owner==owner_;
         const bool fresh=latestOwned&&traceExitFresh(gauge,exit,originTicks,lastTicks,originMs,350,2500);
-        SenseOffsetControl target{180};
-        target.publishStoredLimits(1000,180);
-        target.setThresholdDigits(1200);target.setMaxMicrometers(90);
-        const bool applied=publishTracePreset(reference_,target,exit,803,owner_,fresh,true,1500,10999);
-        const auto active=target.limits(),saved=target.storedLimits();
-        assert(applied==(ready&&complete&&sameOwner&&fresh));
-        assert(active.thresholdDigits==(applied?1500:1200)&&active.maxMicrometers==90);
+        PresetProposal proposal{};
+        const bool eligible=proposeTracePreset(reference_,exit,803,owner_,fresh,true,1500,10999,proposal);
+        const bool prepared=eligible&&target_.preparePreset();
+        if(edit_==Edit::PreparedABA||edit_==Edit::PreparedManual||edit_==Edit::PreparedRead){
+            assert(prepared&&ready);
+            applyEdit(edit_); // deliberately no ADC service before commit
+        }
+        // Every injected edit is evaluated with an otherwise eligible
+        // numerical result; a rejected reference cannot hide a missed veto.
+        if(edit_!=Edit::None)assert(edited_&&eligible&&ready&&complete&&sameOwner&&fresh);
+        const bool revoked=edit_!=Edit::None&&edit_!=Edit::PreparedRead;
+        const bool early=edit_==Edit::EntryABA||edit_==Edit::MeasuringABA||edit_==Edit::SealedABA;
+        assert(prepared==(eligible&&!early));
+        bool applied;
+        {
+            InterruptProtectedBlock lock;
+            assert(!interruptsEnabled);
+            applied=target_.finishPresetLocked(prepared&&eligible,proposal.digits);
+            assert(!target_.finishPresetLocked(true,1700)); // never apply twice
+        }
+        assert(interruptsEnabled);
+        const auto active=target_.limits(),saved=target_.storedLimits();
+        assert(applied==(ready&&complete&&sameOwner&&fresh&&!revoked));
+        assert(active.thresholdDigits==(applied?1500:edit_==Edit::PreparedManual?1600:1200)&&active.maxMicrometers==90);
+        assert(target_.beginPreset());
+        {InterruptProtectedBlock lock;assert(!target_.finishPresetLocked(true,1700));}
+        assert(target_.limitsMatch(active));
         assert(saved.thresholdDigits==1000&&saved.maxMicrometers==180);
         std::printf("Task0043 staged preset: ready=%u exit=%u ownerMatch=%u fresh=%u applied=%u P=%d PASS\n",
                     unsigned(ready),unsigned(complete),unsigned(sameOwner),unsigned(fresh),unsigned(applied),int(active.thresholdDigits));
     }
 
 private:
+    void applyEdit(Edit point) {
+        if(edit_==Edit::None||edit_!=point)return;
+        assert(!edited_&&interruptsEnabled);
+        edited_=true;
+        if(point==Edit::PreparedRead){
+            assert(target_.limitsMatch(target_.limits()));
+            assert(target_.storedLimits().thresholdDigits==1000);
+            return;
+        }
+        target_.setThresholdDigits(1600);
+        if(point!=Edit::PreparedManual)target_.setThresholdDigits(1200);
+        assert(target_.limits().thresholdDigits==(point==Edit::PreparedManual?1600:1200));
+    }
     void start(uint32_t now,unsigned stage) {
         assert(stage>=1&&stage<=3&&stage==plateau_+1);
         assert(reference_.startPlateau(now,stage==2?1500:750));
@@ -168,9 +219,11 @@ private:
         reference_.invalidate();stopped_=true;reason_=reason;
     }
     const Profile profile_;
+    const Edit edit_;
+    SenseOffsetControl target_{180};
     PrimeReference reference_;
     unsigned plateau_=0,accepted_[4]{};
     uint32_t owner_=0,beganAt_=0,plateauAt_=0;
-    bool entered_=false,began_=false,stopped_=false,sealed_=false,earlyOverload_=false;
+    bool entered_=false,began_=false,stopped_=false,sealed_=false,earlyOverload_=false,edited_=false;
     const char* reason_="none";
 };

@@ -11,7 +11,14 @@
 #include <vector>
 
 static unsigned oracleStarts=0,oraclePublications=0,oracleRetries=0,oracleVisits=0;
-#include "strain-gauge-device.h"
+// Same modeled exclusion as the existing numerical owner fixture.
+static bool interruptsEnabled=true;
+struct InterruptProtectedBlock {
+    bool previous=interruptsEnabled;
+    InterruptProtectedBlock(){interruptsEnabled=false;}
+    ~InterruptProtectedBlock(){interruptsEnabled=previous;}
+};
+#include "staged-gauge-device.inc"
 #include "../research/task0043/DemandApertureEvidence.h"
 #include "../research/task0043/PrimeReference.h"
 #define EMERGENCY_PAUSE_DIGITS_MAX 11000
@@ -54,8 +61,9 @@ class Replay {
     bool entered=false,latestOwned=false;
     const unsigned initialDelayMs;
 public:
-    explicit Replay(unsigned phaseMs=0,StagedReference::Profile profile=StagedReference::Profile::Off)
-        :collector(profile),initialDelayMs(phaseMs) {}
+    explicit Replay(unsigned phaseMs=0,StagedReference::Profile profile=StagedReference::Profile::Off,
+                    StagedReference::Edit edit=StagedReference::Edit::None)
+        :collector(profile,edit),initialDelayMs(phaseMs) {}
     Counts counts[4]{};
     unsigned visits=0,starts=0,published=0,faults=0,combined=0,described=0,rejected=0,crossed=0;
     void q(int16_t pending,int16_t lead) {
@@ -278,7 +286,7 @@ void selfTest(bool qualityMiss=false) {
 }
 }
 int main(int argc,char** argv) {
-    assert(argc>=2&&argc<=4);
+    assert(argc>=2&&argc<=5);
     if(argc==2&&!std::strcmp(argv[1],"--self-test")){selfTest();return 0;}
     if(argc==2&&!std::strcmp(argv[1],"--first-group-control")){selfTest(true);return 0;}
     if(argc==2&&!std::strcmp(argv[1],"--entry-old")){entryControl(false,false);return 0;}
@@ -293,15 +301,27 @@ int main(int argc,char** argv) {
     }
     using Profile=StagedReference::Profile;
     Profile profile=Profile::Off;
-    if(argc==4) {
+    if(argc>=4) {
         if(!std::strcmp(argv[3],"--collect"))profile=Profile::Normal;
         else if(!std::strcmp(argv[3],"--collect-anchor-miss"))profile=Profile::BadAnchor;
         else if(!std::strcmp(argv[3],"--collect-overload"))profile=Profile::Overload;
         else if(!std::strcmp(argv[3],"--collect-revoked"))profile=Profile::RevokeAfterSeal;
         else assert(false);
     }
+    using Edit=StagedReference::Edit;
+    Edit edit=Edit::None;
+    if(argc==5){
+        assert(profile==Profile::Normal);
+        if(!std::strcmp(argv[4],"entry-aba"))edit=Edit::EntryABA;
+        else if(!std::strcmp(argv[4],"measuring-aba"))edit=Edit::MeasuringABA;
+        else if(!std::strcmp(argv[4],"sealed-aba"))edit=Edit::SealedABA;
+        else if(!std::strcmp(argv[4],"prepared-aba"))edit=Edit::PreparedABA;
+        else if(!std::strcmp(argv[4],"prepared-manual"))edit=Edit::PreparedManual;
+        else if(!std::strcmp(argv[4],"prepared-read"))edit=Edit::PreparedRead;
+        else assert(false);
+    }
     std::ifstream input(argv[1]);assert(input);
-    Replay replay(phase,profile);char kind;
+    Replay replay(phase,profile,edit);char kind;
     PrimeTraceExit exit{};
     bool entrySeen=false;
     while(input>>kind) {

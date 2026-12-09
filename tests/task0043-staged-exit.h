@@ -43,18 +43,13 @@ bool traceExitFresh(const Gauge& gauge,const PrimeTraceExit& exit,uint64_t origi
         && digits<int32_t(limitDigits) && digits>-int32_t(limitDigits);
 }
 
-// This is an offline publication to an actual controller instance, not a
-// second production controller. Numerical proposal still uses the real
-// collector. The captured owner generation is only a trace premise.
-template<class Reference,class Target>
-bool publishTracePreset(const Reference& ref,Target& target,const PrimeTraceExit& exit,
+// Numerical proposal only. The session-owned target consumes it at the
+// final locked boundary; never bypass the same writer fence used elsewhere.
+template<class Reference>
+bool proposeTracePreset(const Reference& ref,const PrimeTraceExit& exit,
                         unsigned expectedPublished,uint32_t owner,bool fresh,bool enabled,
-                        uint16_t rate,uint16_t ceiling) {
+                        uint16_t rate,uint16_t ceiling,SenseOffsetResearch::PresetProposal& p) {
     if(!enabled || !fresh || !completeTraceExit(exit,expectedPublished) || exit.owner!=owner)
         return false;
-    SenseOffsetResearch::PresetProposal p{};
-    if(!SenseOffsetResearch::proposePresetAtRate(ref,rate,SenseOffsetResearch::Allowance::AddDigits,500,ceiling,p))
-        return false;
-    target.setThresholdDigits(p.digits);
-    return true;
+    return SenseOffsetResearch::proposePresetAtRate(ref,rate,SenseOffsetResearch::Allowance::AddDigits,500,ceiling,p);
 }
