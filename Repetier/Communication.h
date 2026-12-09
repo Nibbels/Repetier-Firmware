@@ -97,8 +97,6 @@ public:
     FSTRINGVAR(tEPR1)
     FSTRINGVAR(tEPR2)
     FSTRINGVAR(tEPR3)
-    FSTRINGVAR(tEPRMaxInactiveTime)
-    FSTRINGVAR(tEPRStopAfterInactivty)
     FSTRINGVAR(tEPRMaxXYJerk)
     FSTRINGVAR(tEPRXMaxLength)
     FSTRINGVAR(tEPRYMaxLength)

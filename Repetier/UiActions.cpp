@@ -137,7 +137,6 @@ void UIDisplay::executeCommandAction(int action) {
         break;
     case UI_ACTION_RF_EXTRUDER_OUTPUT:
     case UI_ACTION_RF_EXTRUDER_RETRACT: {
-        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
         const int8_t direction = action == UI_ACTION_RF_EXTRUDER_OUTPUT ? 1 : -1;
         if (uid.menuLevel == 0 && uid.menuPos[0] == UiInfoPage::Adjustment)
             Commands::changeFeedrateMultiply(Printer::feedrateMultiplier() + direction);
@@ -224,6 +223,15 @@ void UIDisplay::executeCommandAction(int action) {
         }
         Extruder::setTemperatureForAllExtruders(temperatures.hotend);
         Extruder::setHeatedBedTemperature(temperatures.bed);
+        if (!Printer::heatingInhibited() && !Printer::blockAll && !Printer::printJob.externalChangesBlocked()) {
+            for (uint8_t h = 0; h < NUM_TEMPERATURE_LOOPS; ++h) {
+                const auto requested = h == NUM_EXTRUDER ? temperatures.bed : temperatures.hotend;
+                if (TemperatureController::isHeatingTarget(requested) && tempController[h]->heatingRequested()) {
+                    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
+                    break;
+                }
+            }
+        }
         break;
     }
     case UI_ACTION_COOLDOWN: {

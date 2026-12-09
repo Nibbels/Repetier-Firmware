@@ -30,10 +30,13 @@ uint8_t EXTRUDER_TIMSK = otherTimer0Interrupts;
 #include "ExtrusionOutput.h"
 #include "PhysicalEClock.h"
 #include "MachineInactivity.h"
+#include "GCodeFields.h"
 #include "IdleStatus.h"
 #include "PrintLayers.h"
 #include "BedCompensation.h"
+#define private public // Fixture-only observation of the private restore ledger.
 #include "PrintPause.h"
+#undef private
 #include "PrintJob.h"
 #include "MotionPlanner.h"
 #include "PreparedStepCadence.h"
@@ -314,7 +317,7 @@ float menuExtrusionFactor = 1.0f;
 ExtrusionCompensation extrusionCompensation;
 bool blockAll = false;
 ExtrusionOutput extrusionOutput;
-MachineInactivity inactivity(STEPPER_INACTIVE_TIME * 1000UL, MAX_INACTIVE_TIME * 1000UL);
+MachineInactivity inactivity;
 IdleStatus idleStatus;
 bool jogOwnsDirect = false, jogReleased = false;
 bool panelJogActive() { return jogOwnsDirect; }
@@ -448,7 +451,6 @@ struct TemperatureController {
     float targetTemperatureC = 200.0f;
     float currentTemperatureC = 200.0f;
     uint8_t sensorType = 1;
-    uint8_t paused = 0;
     bool readingFresh(uint32_t = 0) const { return true; } // Simulated fresh converted temperature.
     bool isSensorDefect() const { return false; }
     bool isSensorDecoupled() const { return false; }
@@ -483,23 +485,53 @@ struct Extruder {
     }
     static bool selectExtruderById(uint8_t id, bool waitThroughPause = false);
     static void applyCurrentSettings() {}
-    static void setTemperatureForExtruder(float temperature, int tool);
+    static bool setTemperatureForExtruder(float temperature, int tool,
+        TemperatureController::TargetRequest request = TemperatureController::TargetRequest::Ordinary);
     static void setHeatedBedTemperature(float temperature) { bedTemperature = temperature; }
     static void setTemperatureForAllExtruders(float temperature) {
         for (uint8_t tool = 0; tool < NUM_EXTRUDER; ++tool)
             setTemperatureForExtruder(temperature, tool);
     }
-    static float bedTemperature;
+    static float& bedTemperature;
 };
 
 Extruder extruder[NUM_EXTRUDER];
 Extruder* Extruder::current = extruder;
 unsigned Extruder::stepPulses = 0, Extruder::trailingEdges = 0;
-float Extruder::bedTemperature = 60.0f;
+// Keep the pre-existing lifecycle bed-temperature assertions on the same
+// modeled actuator that the actual new standby owner observes.
+static TemperatureController fixtureBedController = [] {
+    TemperatureController controller;
+    controller.targetTemperatureC = 60.0f;
+    controller.currentTemperatureC = 60.0f;
+    controller.pwmIndex = NUM_EXTRUDER;
+    return controller;
+}();
+float& Extruder::bedTemperature = fixtureBedController.targetTemperatureC;
+constexpr uint8_t NUM_TEMPERATURE_LOOPS = NUM_EXTRUDER + 1;
+static TemperatureController* const tempController[NUM_TEMPERATURE_LOOPS] = {
+    &extruder[0].tempControl,
+#if NUM_EXTRUDER > 1
+    &extruder[1].tempControl,
+#endif
+    &fixtureBedController
+};
 
-void Extruder::setTemperatureForExtruder(float temperature, int tool) {
-    extruder[tool].tempControl.targetTemperatureC = temperature;
-    extruder[tool].tempControl.paused = 0;
+bool Extruder::setTemperatureForExtruder(float temperature, int tool,
+                                         TemperatureController::TargetRequest request) {
+    // This motion fixture models the setter boundary, not PID/admission.
+    // The real controller and wrapper contract is separately replayed.
+    using Request = TemperatureController::TargetRequest;
+    using Change = PrintPause::HotendTargetChange;
+    if (tool < 0 || tool >= NUM_EXTRUDER)
+        return false;
+    auto& heater = extruder[tool].tempControl;
+    heater.targetTemperatureC = request == Request::ForcedOff ? 0.0f : temperature;
+    const bool accepted = request == Request::Ordinary || request == Request::Pause;
+    if (request != Request::Pause || !accepted)
+        Printer::pause.hotendTargetChanged(uint8_t(tool), !accepted ? Change::Invalidated
+            : heater.heatingRequested() ? Change::AcceptedActive : Change::AcceptedPassive);
+    return accepted;
 }
 
 constexpr uint8_t fixtureQueueCapacity = 24;
@@ -730,7 +762,16 @@ struct GCode {
     bool hasY() const { return explicitY || Y != 0; }
     bool hasZ() const { return Z != 0; }
     bool hasNoXYZ() const { return !hasX() && !hasY() && !hasZ(); }
-
+    // This lifecycle fixture derives presence from its synthetic fields.
+    // The full decoded GCode masks are independently replayed by stepper-timeout.py.
+    bool hasOnlyMFields(uint16_t allowed) const {
+        using namespace GCodeFields;
+        const uint16_t params = MField | (hasS() ? SField : 0) | (hasP() ? PField : 0)
+            | (hasX() ? XField : 0) | (hasY() ? YField : 0) | (hasZ() ? ZField : 0)
+            | (hasE() ? EField : 0) | (hasF() ? FField : 0);
+        const uint16_t params2 = hasI() ? IField : 0;
+        return !(params & ~(mMetadataFields | allowed)) && !params2;
+    }
 };
 
 GCode* hostFrame = nullptr;
@@ -753,8 +794,6 @@ void showIdle() {}
 #define X45_IS_CASE_FAN 0
 constexpr uint32_t expectedIdleStatusDelayMs = 500;
 namespace Printer {
-void switchEverythingOff() { assert(false); }
-void setAllSwitchedOff(bool) {}
 bool areAllSteppersDisabled() { return false; }
 }
 
@@ -857,6 +896,7 @@ static bool heaterLeaseFailed=false;
 namespace HAL { bool heaterLeaseFault() { return heaterLeaseFailed; } }
 static uint8_t heaterGrantProgress=0;
 static volatile uint8_t requestedDuty[NUM_EXTRUDER+1]={};
+namespace HAL { uint8_t outputDuty(uint8_t heater) { assert(heater < NUM_TEMPERATURE_LOOPS); return requestedDuty[heater]; } }
 static bool leaseReplayPins[NUM_EXTRUDER+1]={};
 static void leaseReplayWrite(int pin, bool level) {
     assert(!interruptsEnabled && !level);
@@ -1624,9 +1664,9 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
     clockMs += EXTRUDER_CURRENT_PAUSE_DELAY + 1;
     Printer::pause.serviceStandby(clockMs);
     assert(Printer::pause.isSettled() && !Printer::pause.isWarmPause());
-    assert(t0.targetTemperatureC == 100.0f && t0.paused == 100);
+    assert(t0.targetTemperatureC == 100.0f && Printer::pause.temperatureRestore_[0] == 100);
     assert(t1.targetTemperatureC == (secondHeater ? 110.0f : 0.0f));
-    assert(t1.paused == (secondHeater ? 100 : 0));
+    assert(Printer::pause.temperatureRestore_[1] == (secondHeater ? 100 : 0));
     t0.currentTemperatureC = 100.0f;
     t1.currentTemperatureC = secondHeater ? 110.0f : 85.0f;
     unsigned ticks = 0;
@@ -1636,8 +1676,11 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
         assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
         assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
         assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
-        assert(t0.targetTemperatureC == 200.0f && t0.paused == 0);
-        assert(t1.targetTemperatureC == (secondHeater ? 210.0f : 0.0f) && t1.paused == 0);
+        // The accepted drops have been consumed; active participants retain
+        // a verification obligation until actual pause termination.
+        assert(t0.targetTemperatureC == 200.0f && Printer::pause.temperatureRestore_[0] == 101);
+        assert(t1.targetTemperatureC == (secondHeater ? 210.0f : 0.0f));
+        assert(Printer::pause.temperatureRestore_[1] == (secondHeater ? 101 : 0));
         ++ticks;
         if (abortDuringHeat && ticks == 2) {
             Printer::stopPrint();
@@ -1659,6 +1702,7 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
                  Printer::pause.isWarmPause(), Printer::pause.allowsQueueAdvance());
     if (abortDuringHeat) {
         assert(ticks == 2 && Printer::printJob.commandsBlocked());
+        assert(Printer::pause.temperatureRestore_[0] == 0 && Printer::pause.temperatureRestore_[1] == 0);
         assert(Printer::pause.allowsQueueAdvance() && !PrintLine::hasLines());
         assert(!Printer::pause.menuPauseActive());
         assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
@@ -1677,6 +1721,7 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
     assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
     uid.pressPlay();
     assert(Printer::pause.allowsQueueAdvance() && !Printer::pause.menuPauseActive());
+    assert(Printer::pause.temperatureRestore_[0] == 0 && Printer::pause.temperatureRestore_[1] == 0);
     assert(Printer::directCurrentSteps[Y_AXIS] == y);
     assert(Printer::directCurrentSteps[Z_AXIS] == z);
     assert(Printer::directCurrentSteps[E_AXIS] == 0);
@@ -2585,6 +2630,15 @@ void automaticCompensation() {
     GCode origin;
     origin.X=3; origin.Z=4; origin.E=5;
     GCode shutdown;
+    shutdown.M = 84;
+    shutdown.I = 0; // No extension arguments on this synthetic bare M84.
+    assert(shutdown.hasOnlyMFields(GCodeFields::SField));
+    GCode invalidShutdown = shutdown;
+    invalidShutdown.X = 1;
+    assert(!invalidShutdown.hasOnlyMFields(GCodeFields::SField));
+    invalidShutdown = shutdown;
+    invalidShutdown.I = 1;
+    assert(!invalidShutdown.hasOnlyMFields(GCodeFields::SField));
     for (char* scan : {&g_nHeatBedScanStatus, &g_nZOSScanStatus}) {
         const float oldX=Printer::moveTarget.workOffsetMM(X_AXIS);
         const float oldZ=Printer::moveTarget.workOffsetMM(Z_AXIS);

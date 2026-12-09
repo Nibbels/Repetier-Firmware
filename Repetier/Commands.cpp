@@ -201,6 +201,19 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
     serviceTransportFailure();
 } // checkForPeriodicalActions
 
+void MachineInactivity::WaitOwner::admit() {
+    if (owner_.waitActive_) return;
+    owner_.waitActive_ = true;
+    owns_ = true;
+    owner_.recordActivity(HAL::timeInMilliseconds());
+}
+
+MachineInactivity::WaitOwner::~WaitOwner() {
+    if (!owns_) return;
+    owner_.recordActivity(HAL::timeInMilliseconds());
+    owner_.waitActive_ = false;
+}
+
 bool Commands::waitForMotion(MotionWait motion, PauseWait pause) {
     const bool drainOutputs = motion == MotionWait::AllOutputs;
     // The periodic pump can run panel commands. Only one caller may drain Advance.
@@ -211,6 +224,7 @@ bool Commands::waitForMotion(MotionWait motion, PauseWait pause) {
         drainingOutputs = true;
     }
 
+    MachineInactivity::WaitOwner activity(Printer::inactivity);
     bool settled = false;
     auto& advance = Printer::extrusionOutput;
     while (!Printer::blockAll && !Printer::printJob.commandsBlocked()) {
@@ -234,6 +248,7 @@ bool Commands::waitForMotion(MotionWait motion, PauseWait pause) {
         }
         if (settled)
             break;
+        activity.admit();
         Commands::checkForPeriodicalActions(drainOutputs && paused ? Paused : Processing);
     }
 

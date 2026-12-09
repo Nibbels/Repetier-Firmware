@@ -127,22 +127,26 @@ UNIT = 1 << 23
 # change in these reviewed deltas. Mesh format-10 rejection is retained.
 # All 13 source blobs compared; exactly these three pins changed. This transfers
 # only the arrival lemma on accepted manifests; fresh linked proof mandatory.
-# CU-011: the decoded host origin field was always false. Only the reachable
-# host publication call is specialized: ordinaryHost=true and job admission
-# on Published, with identical coordinate/rate transaction and queue inputs.
-# The typed relative wrapper and all twelve other pinned sources are unchanged.
-# This preserves the accepted-manifest arrival lemma, not linked CPU costs.
-# CU-052 removes only the unused unchecked planSteps method. Reviewed all
-# 13 source pins against qualified 9054ad9b: the other 12 and the remaining
-# ExtrusionPlanner.h body are byte-identical. No admitted manifest or
-# publication change. Keep the exact-source gate and fresh linked proof.
+# CU011: decoded host origin was always false; host publication now uses
+# ordinaryHost=true and job admission on Published. The coordinate/rate
+# transaction and queue inputs are retained; typed internal moves remain separate.
+# These source pins bind the combined CU011/053/052 preview, not linked CPU costs.
+# CU053: only two of 13 checked source pins change on the B+053 preview.
+# Printer.cpp changes timeout initialization and admitted relative-motion activity.
+# Motion.cpp moves activity to actual displacement/direct publication outside the
+# publish lock; admission/phase assignments and nominal queued profile/geometry
+# unchanged. No added nominal E store or changed physical period in these hunks.
+# This transfers only the conservative accepted-manifest arrival lemma;
+# actual source replay and fresh linked IRQ/service costs remain mandatory.
+# CU052: the unused planSteps method is removed; only the header pin changes.
+# Retain the CU053 exact motion/publication pins and independent refill oracles.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': 'e093bf8598a1c0f9f12444d5f1c441d38d398e50b4aef19e576173c50de5fc35',
+    'Repetier/Printer.cpp': 'ae05b322e7e6bd15190cc237724abc86c61d5cac814b31fae1cc1cf0bfb806b9',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': '3e9da0677825b01eef497c6b50a500a59280a6b05bb0513ef350d8dff54b30e5',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
-    'Repetier/Motion.cpp': '42eda8a19f71c4e4017809f441089ecd741382f1e2957ff08218edfb06f35685',
+    'Repetier/Motion.cpp': 'a3c4f6c6d530477dfeea52f27f4e037d3f99b08e0992fedae22cfccfda47a7fe',
     'Repetier/MotionPlanner.cpp': 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
     'Repetier/MoveQueue.h': '48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',

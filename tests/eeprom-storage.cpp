@@ -123,7 +123,7 @@ namespace Drv8711 {
     void setConfiguredCurrent(uint8_t i,uint8_t v){currents[i]=v;}
 }
 namespace Printer {
-    PreheatProfiles preheatProfiles; MachineInactivity inactivity(0,0); ZOffset zOffset; WobbleCorrection wobbleCorrection; PressureProtection pressureProtection;
+    PreheatProfiles preheatProfiles; MachineInactivity inactivity; ZOffset zOffset; WobbleCorrection wobbleCorrection; PressureProtection pressureProtection;
     struct Sense {struct Limits{int16_t maxMicrometers;};Limits l{};bool a=false; void setMaxMicrometers(int16_t v){l.maxMicrometers=v;} int16_t savedDigits=0,savedMaximum=0; void publishStoredLimits(int16_t d,int16_t m){savedDigits=d;savedMaximum=m;} struct Stored{int16_t thresholdDigits,maxMicrometers;}; Stored storedLimits() const{return {savedDigits,savedMaximum};} Limits limits(){return l;} bool autoStart(){return a;} void setAutoStart(bool v){a=v;}} senseOffsetControl;
     struct Gauge {bool v=true;bool zeroingEnabled(){return v;}void setZeroingEnabled(bool x){v=x;}} strainGauge;
     struct Digit {struct Flow{int16_t minDigits,maxDigits;};Flow p{};bool v=true;Flow flowProfile(){return p;}void setFlowProfile(Flow x){p=x;}bool digitZEnabled(){return v;}void setDigitZEnabled(bool x){v=x;}} digitCompensation;
@@ -143,6 +143,40 @@ namespace AccessoryOutputs {
 #include "preheat-owner.inc"
 #include "EepromZoneDefaults.h"
 #include "live-settings.inc"
+static void verifyIdleLive(EepromZones::LiveSettings& live) {
+    using namespace EepromZones;
+    auto& owner=Printer::inactivity;
+    unsigned accepted=0,rejected=0;
+    assert(length(System)==2);
+    for(unsigned motor=0;motor<256;++motor)for(unsigned heat=0;heat<256;++heat) {
+        uint8_t input[2]={uint8_t(motor),uint8_t(heat)};
+        assert(owner.restorePreferences(7,13) && owner.setStepperTimeoutSeconds(123));
+        owner.recordActivity(1000);
+        const bool valid=motor<=72 && heat<=72;
+        assert(validBlock(System,input,2)==valid);
+        assert(live.applyBlock(System,input,2,0)==valid);
+        assert(owner.motorPreference()==(valid?motor:7));
+        assert(owner.heatPreference()==(valid?heat:13));
+        assert(owner.effectiveMotorSeconds()==(valid?motor*300:123));
+        assert(owner.stepperTimeoutExpired(1000)==false);
+        // Persisted motor preference must not follow the M84 override.
+        assert(owner.setStepperTimeoutSeconds(17));
+        uint8_t out[4]={0xa7,0,0,0xa7};
+        assert(live(System,out+1,2));
+        assert(out[0]==0xa7 && out[3]==0xa7);
+        assert(out[1]==(valid?motor:7) && out[2]==(valid?heat:13));
+        assert(owner.effectiveMotorSeconds()==17);
+        if(valid)++accepted;else ++rejected;
+    }
+    assert(accepted==5329 && rejected==60207);
+    // Old eight-byte record length is not a current System payload.
+    const uint8_t legacy[8]={0,0,0,0,0,0,0,0};
+    assert(owner.restorePreferences(6,7) && owner.setStepperTimeoutSeconds(17));
+    assert(!validBlock(System,legacy,8));
+    assert(!live.applyBlock(System,legacy,8,0));
+    assert(owner.motorPreference()==6 && owner.heatPreference()==7 && owner.effectiveMotorSeconds()==17);
+    printf("System actual live projection: %u accepted, %u refused payload pairs; 65536 persistent-vs-volatile checks PASS\n",accepted,rejected);
+}
 // The new binding must neither read nor write the unowned lower bank.
 static void zoneOwnerRoundTrip(){
     using namespace EepromZones;
@@ -182,24 +216,7 @@ static void zoneOwnerRoundTrip(){
         assert(!live(Reserved18,oldRecord,sizeof(oldRecord)));
         assert(oldRecord[3]==oldValue);
     }
-    // Replay the actual live owner with old but CRC/semantically admissible
-    // storage values; only the stepper preference is bounded on publication.
-    for(uint32_t duration : {0UL,1UL,3600000UL,3600001UL,10080000UL,0x7FFFFFFFUL}) {
-        uint8_t oldSystem[MaxPayload]={};
-        BlockEncoder system(System,oldSystem,length(System));
-        system.u32(Field::F_MAX_INACTIVE_TIME,9000000UL);
-        system.u32(Field::F_STEPPER_INACTIVE_TIME,duration);
-        assert(system.complete() && validBlock(System,oldSystem,length(System)));
-        assert(live.applyBlock(System,oldSystem,length(System),0));
-        const uint32_t bounded=duration>3600000UL?3600000UL:duration;
-        assert(Printer::inactivity.stepperTimeout()==bounded);
-        assert(Printer::inactivity.shutdownTimeout()==9000000UL);
-        uint8_t out[MaxPayload]={};
-        assert(live(System,out,length(System)));
-        BlockDecoder actual(System,out,length(System));
-        assert(actual.u32(Field::F_STEPPER_INACTIVE_TIME)==bounded);
-        assert(actual.u32(Field::F_MAX_INACTIVE_TIME)==9000000UL);
-    }
+    verifyIdleLive(live);
     assert(live.applyBlock(System,before[System],length(System),0));
     // A complete published profile is the only settings contract.
     auto applyFan = [&](uint8_t carrier,uint8_t minimum,uint8_t maximum) {

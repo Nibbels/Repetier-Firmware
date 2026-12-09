@@ -13,6 +13,9 @@ GCODE_SLOT_BYTES = 45
 QUEUE_READ_OFFSET = 2 * GCODE_SLOT_BYTES
 QUEUE_WRITE_OFFSET = QUEUE_READ_OFFSET + 1
 QUEUE_COUNT_OFFSET = QUEUE_WRITE_OFFSET + 1
+# Reviewed candidate AVR layout; required_layout must match actual DWARF.
+INACTIVITY_ACTIVITY_OFFSET = 0
+INACTIVITY_ACTIVITY_BYTES = 4
 
 
 def required_layout():
@@ -26,7 +29,8 @@ def required_layout():
             'lastBusySignal':12,'waitingForResend':16,'lastCommandWasBinary':17,'formatErrors':18}),
         'PendingAck':(5,{'line':0,'pending':4}),
         'ResendPolicy':(16,{'expected_':0,'last_':4,'elapsed_':8,'phase_':12,'cause_':13,'requests_':14,'wasReady_':15}),
-        'MachineInactivity':(12,{'stepperTimeout_':0,'shutdownTimeout_':4,'lastActivity_':8})}
+        'MachineInactivity':(9,{'lastActivity_':INACTIVITY_ACTIVITY_OFFSET,'motorSeconds_':4,
+                                 'motorQuanta_':6,'heatQuanta_':7,'waitActive_':8})}
 
 
 def checked_frames(lines,mode,motion_x=None,motion_e=None):
@@ -160,7 +164,9 @@ class CommandForeground:
             publication,=[p for p in self.published if p['line']==line]
             assert admission['cycle']<publication['cycle']<row['start']
             data.update(decoded=command,modal=self.modal(),
-                        startMs=self.fg.peripherals.get('elapsedMs',4),activityStores=[])
+                        startMs=self.fg.peripherals.get('elapsedMs',4),
+                        startActivityMs=c.get(self.inactivity+INACTIVITY_ACTIVITY_OFFSET,INACTIVITY_ACTIVITY_BYTES),
+                        activityStores=[])
         elif kind=='span':
             count=c.r[22];ptr=c.pair(24)
             assert c.get(self.ack+4)==1
@@ -194,9 +200,17 @@ class CommandForeground:
             self.spans.append(dict(start=row['start'],end=row['end'],**d))
         elif kind=='execute':
             assert self.modal()==d['modal']==self.initial_modal
-            d['lastActivityMs']=self.c.get(self.inactivity+8,4)
-            assert d['startMs']<=d['lastActivityMs']<=self.fg.peripherals.get('elapsedMs',4)
-            assert sorted(s['offset'] for s in d['activityStores'])==list(range(4))
+            d['lastActivityMs']=self.c.get(self.inactivity+INACTIVITY_ACTIVITY_OFFSET,INACTIVITY_ACTIVITY_BYTES)
+            # This finite replay admits the first G1 when a planner fixture
+            # exists (its actual append is proved independently). G21 is
+            # a modal compatibility no-op, not a machine heartbeat. A
+            # same-value four-byte write is also forbidden for G21.
+            if d['decoded']['g']==21:
+                assert not d['activityStores'] and d['lastActivityMs']==d['startActivityMs'], d
+            else:
+                assert d['decoded']['g']==1 and self.motion_x is not None and d['decoded']['line']==1
+                assert d['startMs']<=d['lastActivityMs']<=self.fg.peripherals.get('elapsedMs',4), d
+                assert sorted(s['offset'] for s in d['activityStores'])==list(range(INACTIVITY_ACTIVITY_BYTES)), d
             self.executed.append(dict(start=row['start'],end=row['end'],**d))
 
     def store(self,addr,value):
@@ -251,10 +265,10 @@ class CommandForeground:
             self.published.append(dict(cycle=now,line=line,headBefore=self.head,headAfter=value,
                 payloadHex=payload.hex(),totalPublished=total,tailAtPublication=c.get(self.tx+65)))
             self.head=value
-        elif self.inactivity+8<=addr<self.inactivity+12:
+        elif self.inactivity+INACTIVITY_ACTIVITY_OFFSET<=addr<self.inactivity+INACTIVITY_ACTIVITY_OFFSET+INACTIVITY_ACTIVITY_BYTES:
             for row in reversed(self.fg.active):
                 if self.kinds.get(row['function'])=='execute':
-                    row['command']['activityStores'].append(dict(cycle=now,offset=addr-self.inactivity-8,value=value))
+                    row['command']['activityStores'].append(dict(cycle=now,offset=addr-self.inactivity-INACTIVITY_ACTIVITY_OFFSET,value=value))
                     break
 
     def can_finish(self):
