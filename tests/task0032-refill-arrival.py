@@ -127,9 +127,14 @@ UNIT = 1 << 23
 # change in these reviewed deltas. Mesh format-10 rejection is retained.
 # All 13 source blobs compared; exactly these three pins changed. This transfers
 # only the arrival lemma on accepted manifests; fresh linked proof mandatory.
+# CU-011: the decoded host origin field was always false. Only the reachable
+# host publication call is specialized: ordinaryHost=true and job admission
+# on Published, with identical coordinate/rate transaction and queue inputs.
+# The typed relative wrapper and all twelve other pinned sources are unchanged.
+# This preserves the accepted-manifest arrival lemma, not linked CPU costs.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '176933461624a362a880d9f1a72f4b4f25578a4a58380aa6c4043d40621495dc',
+    'Repetier/Printer.cpp': 'e093bf8598a1c0f9f12444d5f1c441d38d398e50b4aef19e576173c50de5fc35',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': '3e9da0677825b01eef497c6b50a500a59280a6b05bb0513ef350d8dff54b30e5',
     'Repetier/ExtrusionPlanner.h': '1854742e6163ea017c7092b1983c6535704ad110f7a5f0f2018a9875c6242864',

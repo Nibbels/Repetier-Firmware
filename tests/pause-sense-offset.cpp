@@ -2785,11 +2785,13 @@ void queuedTransaction() {
     assert(PrintLine::prepareQueueMoveActual(draft,QueueMoveMode::Ordinary,true,20,true)==QueueMoveResult::Rejected);
     untouched();
     // Independently exercise rejection through the real typed wrapper too,
-    // with the actual planner (not the admission spy).
+    // with the actual planner (not the admission spy). Positive huge Y
+    // is clipped at the upper software endstop; negative huge Y reaches
+    // the existing checked step conversion and must reject atomically.
     const float priorInternalFeed=Printer::feedrate;
     const bool priorPrinting=Printer::printJob.isPrinting();
     PrintLine::replayQueuePublication=true;
-    assert(!Printer::queueRelativeMMCoordinatesActual(0,std::numeric_limits<float>::max(),0,0,20,false,QueueMoveMode::Ordinary,0));
+    assert(!Printer::queueRelativeMMCoordinatesActual(0,-std::numeric_limits<float>::max(),0,0,20,false,QueueMoveMode::Ordinary,0));
     PrintLine::replayQueuePublication=false;
     untouched();
     assert(Printer::feedrate==priorInternalFeed && Printer::printJob.isPrinting()==priorPrinting);
