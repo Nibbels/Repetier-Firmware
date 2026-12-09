@@ -82,6 +82,13 @@ def staged_runner(source):
                           "                for debt in (\"1\", \"2\", \"3\"):\n"
                           "                    subprocess.run([str(executable), scenario], check=True, timeout=30,\n"
                           "                                   env=dict(os.environ, TASK0043_ENTRY_DEBT=debt))\n")
+    # The shared runner copies only *.inc fixtures into its inner overlay.
+    # This task's exit header is also required there; leave the shared
+    # runner itself untouched.
+    anchor = '        (overlay / "pause-sense-offset.cpp").write_text(cpp, encoding="utf-8")'
+    source = replace_once(source, anchor,
+                          '        (overlay / "task0043-staged-exit.h").symlink_to(tests / "task0043-staged-exit.h")\n'
+                          + anchor)
     return source
 
 
