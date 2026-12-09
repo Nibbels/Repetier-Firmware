@@ -56,6 +56,8 @@ enum Block { SenseOffset, Pressure };
 struct Record {
     uint16_t p,s;uint8_t oldMode,zero,digit;
     unsigned modeReads=0,modeWrites=0;
+    Record(uint16_t p_,uint16_t s_,uint8_t mode_,uint8_t zero_,uint8_t digit_)
+        :p(p_),s(s_),oldMode(mode_),zero(zero_),digit(digit_){}
     uint16_t u16(Field f){assert(f==Field::F_RF_MOD_SENSEOFFSET_DIGITS||f==Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX);return f==Field::F_RF_MOD_SENSEOFFSET_DIGITS?p:s;}
     uint8_t u8(Field f){
         switch(f){
