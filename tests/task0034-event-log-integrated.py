@@ -10,6 +10,11 @@ root=Path(__file__).resolve().parents[1]
 fw=root/"Repetier"
 source=(fw/"EepromZoneAvr.cpp").read_text()
 binding=source[source.index("namespace DiagnosticHistory {"):]
+# Substitute only the modeled sink type in the extracted actual binding.
+# ReportLine now includes the real UART header for its compile-time budget.
+assert binding.count("UsbSerial")==2
+assert "UsbSerial sink;" in binding and "ThermalEmergency::Cause,UsbSerial> history(sink);" in binding
+binding=binding.replace("UsbSerial", "ModeledSerialSink")
 commands=(fw/"Commands.cpp").read_text()
 loop=commands[commands.index("void Commands::commandLoop() {"):commands.index("} // commandLoop")]
 # Three mutually exclusive outer-loop service sites: terminal, deferred
@@ -62,7 +67,7 @@ template<uint16_t Base,uint8_t Slots,class Owner> struct AvrStore {
     }
 };
 }
-struct UsbSerial {
+struct ModeledSerialSink {
     bool tryWriteSpan(const char* bytes,uint8_t size) {
         assert(size<=63);
         if(txBlocked)return false;
@@ -159,8 +164,8 @@ int main() {
     assert(tx.find("target_C:217.5")!=std::string::npos);
     assert(launches==w&&live.active());
     // Simulate fresh controller state after reset, retaining physical bytes.
-    UsbSerial newSink;
-    EventLog::Service<16,NUM_TEMPERATURE_LOOPS,ReportLine,Cause,UsbSerial> reboot(newSink);
+    ModeledSerialSink newSink;
+    EventLog::Service<16,NUM_TEMPERATURE_LOOPS,ReportLine,Cause,ModeledSerialSink> reboot(newSink);
     Ledger<NUM_TEMPERATURE_LOOPS> inactive;
     tx.clear();reboot.requestHistory();
     for(unsigned i=0;i<600;++i)reboot.service(store,inactive);
@@ -175,7 +180,7 @@ int main() {
     assert(reboot.ring().latestSequence()==5);
     assert(cells[0xe9f]==eventId(Channel::System,32));
     assert((cells[0xe9e]>>4)==5); // E0 + BED on both one- and two-hotend firmware.
-    EventLog::Service<16,NUM_TEMPERATURE_LOOPS,ReportLine,Cause,UsbSerial> nextBoot(newSink);
+    EventLog::Service<16,NUM_TEMPERATURE_LOOPS,ReportLine,Cause,ModeledSerialSink> nextBoot(newSink);
     Ledger<NUM_TEMPERATURE_LOOPS> fresh;
     tx.clear();nextBoot.requestHistory();
     for(unsigned i=0;i<700;++i)nextBoot.service(store,fresh);

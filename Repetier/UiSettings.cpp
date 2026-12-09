@@ -98,7 +98,7 @@ void UIDisplay::finishAction(int action) {
             break;
         // Show menu and message to user: He cant do anything until autotune is over.
         exitmenu();
-        menuPos[0] = 3; // Show temps
+        menuPos[0] = UiInfoPage::Temperatures;
         tempController[heater]->autotunePID(action == UI_ACTION_CHOOSE_PID_ROBUST
             ? TemperatureController::AutotuneStyle::Robust
             : TemperatureController::AutotuneStyle::Dynamic);

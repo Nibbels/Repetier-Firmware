@@ -213,11 +213,12 @@ def main():
     with TemporaryDirectory(prefix='cu022-') as directory:
         cpp = Path(directory) / 'contract.cpp'
         exe = Path(directory) / 'contract'
-        cpp.write_text('#include <initializer_list>\n' + source(args.fw, args.completion_owner))
+        page_types = '#include "UiInfoPages.h"\n' if (args.fw / 'UiInfoPages.h').is_file() else ''
+        cpp.write_text('#include <initializer_list>\n' + page_types + source(args.fw, args.completion_owner))
         for tools in (1, 2):
             subprocess.run([os.environ.get('CXX', 'g++'), '-std=c++11', '-O2', '-Wall', '-Wextra', '-Werror',
                             '-fsanitize=undefined', '-fno-sanitize-recover=all',
-                            f'-DNUM_EXTRUDER={tools}', str(cpp), '-o', str(exe)], check=True)
+                            f'-DNUM_EXTRUDER={tools}', '-I', str(args.fw), str(cpp), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
 
 

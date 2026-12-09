@@ -38,7 +38,7 @@ def main():
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
     macros += "\n" + "\n".join(re.findall(r"^constexpr int (?:UI_ACTION_\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;", header, re.M))
-    macros += "\n#include \"DisplayModes.h\"\n#include \"PartFanControl.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER + 1)\n"
+    macros += "\n#include \"UiInfoPages.h\"\n#include \"DisplayModes.h\"\n#include \"PartFanControl.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER + 1)\n"
     macros += "\n" + section(read("Extruder.h"), "class ToolOffsets {", "class Extruder;")
     geometry = section(header, "#define UI_ROWS 4", "// Menu record kinds")
     # Both character ROMs (only the cursor glyphs are relevant).
@@ -67,8 +67,6 @@ def main():
     assert re.search(r"UI_MENU_LINK\(ui_menu_conf_preheat,\s*UI_TEXT_PREHEAT_PROFILES,\s*ui_menu_preheat\)", menu)
     assert re.search(r"UI_MENU_LINK\(ui_menu_main3,\s*UI_TEXT_EXTRUDER,\s*ui_menu_extruder\)", menu)
     assert re.search(r"UI_MENU_LINK\(ui_menu_main5,\s*UI_TEXT_CONFIGURATION,\s*ui_menu_configuration\)", menu)
-    assert "#define UI_PAGES {&ui_page1 UI_MOD_PAGES," in menu
-    assert "#define UI_MOD_PAGES , &ui_page_mod" in menu
     for key, action in (("E1", "UP"), ("E2", "DOWN")):
         assert f"if (!Gpio::Pin<ENABLE_KEY_{key}>::read()) {{ ++pressed; action = UI_ACTION_RF_HEAT_BED_{action}; }}" in ui
     assert "case ZOffset:break; // the selected external profile owns the live value" in read("EepromZoneLive.cpp")
@@ -153,7 +151,8 @@ def main():
         delay = section(header, "    static constexpr millis_t menuAutoReturnDelayMs", "    millis_t autoReturnTime_")
         for name, text in (("panel-guard.inc", guard), ("menu-delay.inc", delay),
                            ("defs.inc", macros), ("firmware.inc", generated), ("menus.inc", menu_defs),
-                           ("menu-data.inc", menu_data)):
+                           ("menu-data.inc", menu_data),
+                           ("info-pages.inc", section(ui, "#define UI_INFO_PAGE_POINTER(", "// A request invalidates all rows."))):
             (build / name).write_text(text, encoding="utf-8")
         (build / "test.cpp").write_text(HARNESS, encoding="utf-8")
         # Match stock extruder counts and the X44 retrofit from the AVR build.
@@ -466,8 +465,12 @@ UI_PAGE4(compact_info_fixture,"Alpha","Beta","Gamma","Delta")
 UI_MENU_ACTION2(compact_edit_fixture,UI_ACTION_DUMMY,"First","Second")
 static_assert(sizeof(compact_info_fixture_entries)==4*sizeof(const char*),"direct info row pointers");
 static_assert(sizeof(compact_edit_fixture_entries)==2*sizeof(const char*),"direct action row pointers");
-const UIMenu* const ui_pages[] = UI_PAGES;
-constexpr uint8_t panelPageCount=sizeof(ui_pages)/sizeof(ui_pages[0]);
+#include "info-pages.inc"
+static_assert(panelPageCount==6, "six shipped status pages");
+static void checkInfoPageBinding() {
+    const UIMenu* const expected[] = {&ui_page1,&ui_page_mod,&ui_page2,&ui_page3,&ui_page_mod2,&ui_page_mod_wobble};
+    for (unsigned i=0; i<6; ++i) assert(ui_pages[i]==expected[i]);
+}
 bool visibilityRendering=false;
 const uint8_t LCDLineOffsets[] = UI_LINE_OFFSETS;
 #include "PanelJogKeys.h"
@@ -1359,7 +1362,7 @@ static void displayServiceOrder() {
         assert(panel.lcd[row]==expected);
     }
 }
-int main() { temperatureKeys(); meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); pidMenuContext(); compactPages(); recoveryDialog(); physicalConfirmation(); partialPageChanges(); displayServiceOrder(); }
+int main() { checkInfoPageBinding(); temperatureKeys(); meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); pidMenuContext(); compactPages(); recoveryDialog(); physicalConfirmation(); partialPageChanges(); displayServiceOrder(); }
 '''
 
 

@@ -136,6 +136,7 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         section(printer, "void Printer::enableSenseOffsetnow(", "\nvoid Printer::enableCMPnow("),
         section(eeprom_source, "void EEPROM::storeSenseOffsetSettings(", "\nvoid EEPROM::storeMicrostepConfiguration("),
         section(rf, "bool isAnyScanRunning()", "\nvoid discardScans(").replace("Calibration::", ""),
+        '#include "UiInfoPages.h"\n',
         section(ui_actions, "void UIDisplay::pressPlay()", "\nvoid UIDisplay::mainSwitchCase("),
         section(ui_actions, "namespace {\nconstexpr double modMenuSenseLimit", "\nvoid UIDisplay::zOffsetPlusAction()"),
         "void extrudeFromPanel(int action = UI_ACTION_RF_EXTRUDER_OUTPUT) { switch (action) {\n"
