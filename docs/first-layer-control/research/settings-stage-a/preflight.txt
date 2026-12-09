@@ -7,3 +7,5 @@ Task0043 CMP/physical home selection: 192 actual-owner cases PASS
 Task0043 CMP/learning eligibility: 320 supplied phase/context cases PASS
 Task0043 transient CMP off/on, stale publication and lowered cap PASS
 Task0043 actual decoder selection: 72 valid stored-domain/override cases PASS
+Stage A actual loadFull: 320 boundary cases, 64 successful reloads PASS
+Stage A actual selected/learning formatter: 960 logical display cases PASS (renderer sink fixture)

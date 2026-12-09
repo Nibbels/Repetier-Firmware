@@ -55,6 +55,8 @@ def extract(fw, out):
         'service.inc': section(read('PressureFeatures.cpp'), 'static void serviceSenseOffset(', '\nvoid handleStrainGaugeFeatures('),
         'decoder.inc': section(read('EepromZoneLive.cpp').split('bool LiveSettings::applyBlock(', 1)[1], '    case SenseOffset: {', '    case Pressure: {'),
     }
+    fragments['load.inc'] = section(read('EepromZoneRuntime.cpp'), 'bool loadFull(bool reset,bool startup) {', '\nbool readBlockChecked(')
+    fragments['format.inc'] = section(read('UiFormatting.cpp'), "            if (c2 == 'M') // %sM", "            if (c2 == '1') // %s1")
     for name, content in fragments.items():
         (out / name).write_text(content)
 
@@ -128,6 +130,11 @@ def main():
             exe = cpp.with_suffix('')
             subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++11', '-O2', '-Wall', '-Wextra', '-Werror', '-fsanitize=undefined', '-fno-sanitize-recover=all', '-I', str(out), '-I', str(fw), str(cpp), '-o', str(exe)], check=True)
             subprocess.run([str(exe)], check=True, timeout=30)
+        cpp = out / 'owner-edges.cpp'
+        shutil.copyfile(HERE / 'owner-edges.cpp', cpp)
+        exe = cpp.with_suffix('')
+        subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++11', '-O2', '-Wall', '-Wextra', '-Werror', '-fsanitize=undefined', '-fno-sanitize-recover=all', '-I', str(out), '-I', str(fw), str(cpp), '-o', str(exe)], check=True)
+        subprocess.run([str(exe)], check=True, timeout=30)
 
 
 if __name__ == '__main__':
