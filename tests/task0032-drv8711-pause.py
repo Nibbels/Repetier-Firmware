@@ -14,7 +14,7 @@ def once(text, old, new):
 
 cpp=(ROOT/"tests/pause-sense-offset.cpp").read_text()
 driver=(ROOT/"Repetier/Drv8711.cpp").read_text()
-owner=driver[driver.index("uint8_t configuredCurrent("):driver.index("uint8_t microstepMode(")]
+owner=driver[driver.index("uint8_t configuredCurrent("):driver.index("MicrostepMode microstepMode(")]
 cpp=once(cpp, "namespace Drv8711 { void setExtruderStandby(bool) {} }", r'''
 static uint8_t configuredCurrents[5]={110,110,105,90,95};
 static bool extruderStandby=false;

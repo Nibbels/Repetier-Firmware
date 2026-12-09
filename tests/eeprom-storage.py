@@ -79,13 +79,15 @@ def main():
             section("bool idle() {", "bool persist(const Patch*")
             + section("void reportRecovery()", "bool loadFull(")
             + section("bool EEPROM::settingsReady()", "void EEPROM::init()")
-            + section("bool EEPROM::storePressureLimits(", "void EEPROM::storeMicrostepConfiguration("),
+            + section("bool EEPROM::storePressureLimits(", "bool EEPROM::storeMicrostepConfiguration("),
             encoding="utf-8")
-        zone_exe = work / "zones"
-        subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-                        "-I", str(FW), str(ROOT / "tests" / "eeprom-zones.cpp"),
-                        "-o", str(zone_exe)], check=True)
-        subprocess.run([str(zone_exe)], check=True)
+        for tools in (1, 2):
+            zone_exe = work / "zones"
+            subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            f"-DNUM_EXTRUDER={tools}", "-I", str(FW),
+                            str(ROOT / "tests" / "eeprom-zones.cpp"),
+                            "-o", str(zone_exe)], check=True)
+            subprocess.run([str(zone_exe)], check=True)
         setters = hal[hal.index("    static inline void eprSetByte("):hal.index("    // Faster version of InterruptProtectedBlock.")]
         (work / "hal-eeprom.inc").write_text(setters, encoding="utf-8")
         # Replay the production helper itself after splitting its stack lifetime
@@ -99,7 +101,7 @@ def main():
         start = motion.index("    case UI_ACTION_HOMING_FEEDRATE_X:")
         end = motion.index("\n    }\n}", start)
         (work / "feedrate-ui.inc").write_text(motion[start:end], encoding="utf-8")
-        persist = section("void EEPROM::storeMicrostepConfiguration(", "void EEPROM::storeCaseLight(")
+        persist = section("bool EEPROM::storeMicrostepConfiguration(", "void EEPROM::storeCaseLight(")
         (work / "microstep-persist.inc").write_text(persist, encoding="utf-8")
         for tools in (1, 2):
             exe = work / "write-paths"
