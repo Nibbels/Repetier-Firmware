@@ -53,6 +53,7 @@ static void resetContext(){
     Extruder::current=&extruder[0];gauge.setZeroingEnabled(true);
     eeZero=true;zeroWrites=toolSettings=0;
     resetPauseThermal();
+    resetDeposition();
 }
 static void cmpABA(){
     using namespace Printer;

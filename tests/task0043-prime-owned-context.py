@@ -35,6 +35,22 @@ def fragments(tests, fw):
     owner_fixture = replace(owner_fixture, 'uint32_t timeInMilliseconds(){return 0;}\n', '')
     owner_fixture = replace(owner_fixture, 'struct Com {template<class... T> static void printErrorFLN(T...){}};\n', '')
     files['pause-thermal-owner.inc'] = owner_fixture
+    # Reuse the independently qualified deposition-context fragments and
+    # event matrix, but keep the actual numerical producer in this fixture.
+    dep = runpy.run_path(str(tests / 'task0043-deposition-context.py'))
+    deposition = dep['fragments'](tests, fw)
+    assert deposition.pop('SenseOffsetControl.h') == files['SenseOffsetControl.h']
+    for name in ('profile.inc','reference.inc','multipliers.inc','eposition.inc',
+                 'command.inc','ui-edits.inc'):
+        assert 'dep-'+name not in files
+        files['dep-'+name] = deposition[name]
+    dep_fixture = (tests / 'task0043-deposition-context.cpp').read_text(encoding='utf-8')
+    helpers = section(dep_fixture, 'static void revokeContext()', 'using namespace Printer;')
+    for name in ('profile.inc','reference.inc','command.inc','ui-edits.inc'):
+        helpers = replace(helpers, '#include "'+name+'"', '#include "dep-'+name+'"')
+    mesh = section(dep_fixture, 'static WorkingBedMesh mesh{};', 'static bool prepared=false')
+    events = section(dep_fixture, 'struct Event {', 'static const Event* event=nullptr;')
+    files['deposition-owners.inc'] = helpers + mesh + 'namespace DepositionEvents {\nusing namespace Printer;\n' + events + '}\n'
     printer_h = read('Printer.h')
     printer = read('Printer.cpp')
     disable = section(printer_h, '    static inline void disableCMPnow() {', '    static void disableCMPnow(bool wait);')
@@ -79,6 +95,17 @@ struct Extruder {
     static void applyCurrentSettings();
 };''')
     cpp = replace(cpp, 'struct ExtrusionCompensation {using Units=int32_t;Units rem=77;Units remainderUnits()const{return rem;}void restoreRemainderUnits(Units v){rem=v;}};', '#include "task0043-context-fixture.h"\n#include "ZMotion.h"\n#include "ExtrusionCompensation.h"\nnamespace EepromZones {bool machineSettingsReady(){return true;}}')
+    # Actual normalized FlowProfile and logical E owner. The queue result
+    # itself is still supplied by the existing producer fixture.
+    i = cpp.index('struct DigitCompensation {')
+    j = cpp.index('#include "task0043-context-fixture.h"', i)
+    cpp = cpp[:i] + '#include "DigitCompensation.h"\n#include "ExtrusionPlanner.h"\n' + cpp[j:]
+    cpp = replace(cpp, 'DigitCompensation digitCompensation;', 'DigitCompensation digitCompensation{2000,6100};')
+    cpp = replace(cpp, 'struct {float r=0.125f;float stepRemainder()const{return r;}void restoreStepRemainder(float v){r=v;}} extrusionPlanner;', 'ExtrusionPlanner extrusionPlanner;')
+    cpp = replace(cpp, 'void setEPositionMM(float e,float rem=0){moveTarget.setMachineMM(E_AXIS,e,rem);}', '#include "dep-eposition.inc"')
+    cpp = replace(cpp, 'Printer::moveTarget=draft;', 'Printer::moveTarget=draft;\n        Printer::extrusionPlanner.setLogicalPosition({draft.machineMM(E_AXIS),draft.remainderMM(E_AXIS)});')
+    cpp = replace(cpp, 'struct Com {template<class... T>', 'struct Com {static constexpr const char* tSpeedMultiply="speed";static constexpr const char* tFlowMultiply="flow";template<class... T>')
+    cpp = replace(cpp, 'ZOffset zOffset;', 'ZOffset zOffset;\nfloat feedrate=20,menuExtrusionFactor=1;\nint feedrateMultiply=100;\n#include "dep-multipliers.inc"')
     cpp = replace(cpp, 'struct {bool compensationEnabled()const{return true;}} zMotion;', 'ZMotion zMotion{1280};')
     cpp = replace(cpp, 'bool areAxisHomed(){return true;} void admitPrintMotion(){printJob.admitPrintMotion();}', '''bool areAxisHomed(); void admitPrintMotion(){printJob.admitPrintMotion();}
 void disableCMPnow();void disableCMPnow(bool wait);void enableCMPnow();
@@ -118,7 +145,7 @@ static UIDisplay& uid=ui;''')
     # only its event list with this independent context matrix.
     i = fixture.index('static const WriterEvent writerEvents[]={')
     j = fixture.index('static const WriterEvent* writerEvent',i)
-    fixture = fixture[:i] + '#include "task0043-prime-owned-pause-thermal.inc"\n#include "task0043-prime-owned-context.inc"\n' + fixture[j:]
+    fixture = fixture[:i] + '#include "task0043-prime-owned-pause-thermal.inc"\n#include "task0043-prime-owned-deposition.inc"\n#include "task0043-prime-owned-context.inc"\n' + fixture[j:]
     files['context-writers.inc'] = fixture
     source = files['owned-collector.inc']
     source = replace(source, '#include "task0043-prime-owned-writers.inc"', '#include "context-writers.inc"')
@@ -137,6 +164,26 @@ static UIDisplay& uid=ui;''')
     writerEvent=nullptr;
     assert(cases==6*pauseThermalCases&&accepted==3*pauseThermalControls);
     std::printf("Task0043 pause/thermal owned collector: tools=%d cases=%u accepted=%u revoked=%u recognition-off=%u PASS\\n",
+                NUM_EXTRUDER,cases,accepted,cases/2-accepted,cases/2);
+}''')
+    # Reuse the existing independent expected effects and verify the
+    # actual prime-owned setup and successful restoration. This does not
+    # change the simulated queue, ADC cadence or rate/aperture premises.
+    files['prime.inc'] = replace(files['prime.inc'], '    queueLines(settings);',
+        '    assertPrimeSetup(settings.flow);\n    queueLines(settings);')
+    source = replace(source, 'extrusionPlanner.r=0.125f;', 'extrusionPlanner.restoreStepRemainder(0.125f);')
+    source = replace(source, 'assert(zOffset.setPersistentOffset({0,-10},50,1280));', 'assert(mesh.publishProfile(original,50));')
+    source = replace(source, '    assert(digitCompensation.flowProfile().maxDigits==6100);',
+        '    assert(digitCompensation.flowProfile().maxDigits==6100);\n    assertDepositionRestored(goodProducer);')
+    anchor = 'NUM_EXTRUDER,cases,accepted,cases/2-accepted,cases/2);\n}'
+    source = replace(source, anchor, anchor[:-2] + '''
+    cases=accepted=0;
+    for(bool enabled:{true,false})for(writerWhen=0;writerWhen<3;++writerWhen)for(const auto& event:DepositionEvents::variants){
+        const WriterEvent adapted("deposition",event.act,event.revoke);
+        writerEvent=&adapted;run(Profile::Normal,Fault::None,0,enabled);writerEvent=nullptr;
+    }
+    assert(cases==102&&accepted==27);
+    std::printf("Task0043 deposition owned collector: tools=%d cases=%u accepted=%u revoked=%u recognition-off=%u PASS\\n",
                 NUM_EXTRUDER,cases,accepted,cases/2-accepted,cases/2);
 }''')
     files['owned-collector.inc'] = source
