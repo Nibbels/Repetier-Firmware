@@ -8,6 +8,7 @@ static std::FILE* task0043RateTrace = nullptr;
 
 void task0043TraceBoundary(unsigned stage) {
     if (!task0043Trace) return;
+    assert(!task0043Exit.captured);
     const auto& output=Printer::extrusionOutput;
     assert(std::fprintf(task0043Trace,"S %llu %u %d %d %lu %lu %lu %lu %lu\n",
         static_cast<unsigned long long>(elapsedCpu),stage,
@@ -18,13 +19,17 @@ void task0043TraceBoundary(unsigned stage) {
 }
 
 void task0043TraceAddition(int16_t delta,int16_t pending,int16_t lead) {
-    if (task0043Trace)
+    if (task0043Trace) {
+        assert(!task0043Exit.captured);
         assert(std::fprintf(task0043Trace,"A %d %d %d\n",int(delta),int(pending),int(lead))>0);
+    }
 }
 
 void task0043TraceQ(int16_t pending,int16_t lead) {
-    if (task0043Trace)
+    if (task0043Trace) {
+        assert(!task0043Exit.captured);
         assert(std::fprintf(task0043Trace,"Q %d %d\n",int(pending),int(lead))>0);
+    }
 }
 
 void task0043TraceOpen() {

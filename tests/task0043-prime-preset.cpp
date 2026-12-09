@@ -91,6 +91,12 @@ void exitControls(const PrimeReference& ref) {
     e=good;e.ticks+=1000ULL*16000;
     assert(!traceExitFresh(gauge,e,0,good.ticks,origin,350,2500));
     assert(!traceExitFresh(gauge,good,0,good.ticks,origin,350,500));
+    // A cached sample can still pass the driver's broader age check but
+    // exceed the collector's own allowed publication gap.
+    e=good;e.ticks+=16000;
+    StrainGauge::Sample sample{};
+    assert(gauge.latest(now+1,sample)==StrainGauge::Availability::Ready && now+1-sample.readAtMs>0);
+    assert(!traceExitFresh(gauge,e,0,good.ticks,origin,0,2500));
     assert(traceExitTime(good,0,good.ticks,UINT32_MAX-5,stamp)&&stamp==4);
     std::printf("Task0043 trace exit controls: %u gate cases plus unsupported, headroom, time/freshness and wrap PASS\n",cases);
 }
