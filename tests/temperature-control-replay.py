@@ -184,7 +184,8 @@ static_assert(TemperatureController::decoupleTestPeriod == expectedDecouplePerio
 struct Extruder {
     TemperatureController tempControl;
     uint8_t id;
-    static void setTemperatureForExtruder(float, uint8_t);
+    static bool setTemperatureForExtruder(float, uint8_t,
+        TemperatureController::TargetRequest = TemperatureController::TargetRequest::Ordinary);
     static Extruder* current;
     static bool allHeatersCalibrated();
     static void manageTemperatures();
@@ -197,8 +198,8 @@ static Extruder extruder[] = {
 #endif
 };
 Extruder* Extruder::current = &extruder[0];
-void Extruder::setTemperatureForExtruder(float target, uint8_t id) {
-    extruder[id].tempControl.setTargetTemperature(target);
+bool Extruder::setTemperatureForExtruder(float target, uint8_t id, TemperatureController::TargetRequest request) {
+    return extruder[id].tempControl.setTargetTemperature(target, request);
 }
 static TemperatureController bed{NUM_EXTRUDER, 13, TemperatureController::BedAbsoluteCeilingC,
                                  0, 0, 0, 0, 0, 0};
@@ -222,6 +223,24 @@ void ExtrusionOutput::stopTimer() { advanceTimerMask = 0; }
 
 namespace EepromZones { bool machineSettingsReady(); }
 #include "StartLine.h"
+// Observe the real setter's notification boundary. The independent
+// PrintPause replay owns the actual ledger and tool-isolation tests.
+struct PrintPause {
+    #include "hotend-target-change.inc"
+    bool owned = false;
+    bool reheating = true;
+    bool isReheating() { return reheating; }
+    bool blocksCalibration() const { return owned; }
+    bool isPaused() const { return owned; }
+    unsigned targetChanges = 0;
+    uint8_t lastChannel = 255;
+    HotendTargetChange lastChange = HotendTargetChange::Invalidated;
+    void hotendTargetChanged(uint8_t channel, HotendTargetChange change) {
+        ++targetChanges;
+        lastChannel = channel;
+        lastChange = change;
+    }
+};
 namespace Printer {
     #include "printer-flags.inc"
     StartLine startLine; // thermal fixture has no priming transaction
@@ -268,7 +287,7 @@ namespace Printer {
     static bool debugInfo() { return false; }
     struct { void cancel() {} void schedule(millis_t) {} } idleStatus;
     MachineInactivity inactivity;
-    struct { bool owned = false; bool reheating = true; bool isReheating() { return reheating; } bool blocksCalibration() const { return owned; } bool isPaused() const { return owned; } } pause;
+    PrintPause pause;
     struct {
         void service(millis_t now, unsigned mode) {
             assert(mode==0);
@@ -1369,11 +1388,14 @@ int main(int argc, char** argv) {
                 t->setTargetTemperature(100);
                 assert(t->targetTemperatureC == 100);
                 seedDuty(t->pwmIndex, 180);
-                t->paused = 10;
+                const auto before = Printer::pause.targetChanges;
                 Printer::printJob.stopped = true;
-                t->setTargetTemperature(requested);
+                assert(!t->setTargetTemperature(requested));
                 assert(t->targetTemperatureC == 0 && !HAL::outputDuty(t->pwmIndex));
-                assert(!t->paused && t->pidCalibrationValid());
+                assert(t->pidCalibrationValid());
+                assert(Printer::pause.targetChanges == before + 1);
+                assert(Printer::pause.lastChannel == t->pwmIndex);
+                assert(Printer::pause.lastChange == PrintPause::HotendTargetChange::Invalidated);
             }
         }
         Printer::printJob.stopped = false;
@@ -1391,11 +1413,14 @@ int main(int argc, char** argv) {
                 t->tempIState = 17;
                 t->pidHistoryValid = true;
                 t->setDecoupleHold();
-                t->paused = 10;
-                t->setTargetTemperature(passive);
+                const auto before = Printer::pause.targetChanges;
+                assert(t->setTargetTemperature(passive));
                 assert(t->targetTemperatureC == passive && !t->heatingRequested());
                 assert(!HAL::outputDuty(t->pwmIndex) && !t->tempIState && !t->pidHistoryValid);
-                assert(!t->isDecoupleHold() && !t->isDecoupleFull() && !t->paused);
+                assert(!t->isDecoupleHold() && !t->isDecoupleFull());
+                assert(Printer::pause.targetChanges == before + 1);
+                assert(Printer::pause.lastChannel == t->pwmIndex);
+                assert(Printer::pause.lastChange == PrintPause::HotendTargetChange::AcceptedPassive);
                 assert(t->pidCalibrationValid()); // turning off must not discard calibration
             }
             t->setTargetTemperature(10);
@@ -1873,6 +1898,8 @@ def main():
         "adc-state.inc": section(hal, "volatile uint16_t temperatureAdcValues", "inline __attribute__((always_inline)) void serviceTemperatureAdc"),
         "ticket-decl.inc": section((FW / "HAL.h").read_text(), "    class HeaterSample {", "    static bool heaterLeaseFault();"),
         "controller.inc": section(header, "constexpr int TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL", "}; // TemperatureController") + "};",
+        "hotend-target-change.inc": section((FW / "PrintPause.h").read_text(),
+            "    enum class HotendTargetChange", "    void hotendTargetChanged("),
         "conversion.inc": conversion.split(include, 1)[1],
         "control.inc": control.split(include, 1)[1].replace('#include "UsbSerial.h"', '').replace('#include "GCodeInput.h"', ''),
         "bed-setter.inc": section(extruder, "void Extruder::setHeatedBedTemperature(", "void Extruder::disableAllExtruders("),

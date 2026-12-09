@@ -570,7 +570,7 @@ bool TemperatureController::setBedEmergencyCutoff(uint8_t verifiedCutoff) {
 }
 
 // Unconditional shutdown must not enter PID admission or display callbacks.
-void TemperatureController::clearTargetTemperature() {
+void TemperatureController::clearTargetTemperatureState() {
     tempIState = 0;
     pidHistoryValid = false;
     if (autotuneIndex < NUM_TEMPERATURE_LOOPS && tempController[autotuneIndex] == this)
@@ -578,40 +578,56 @@ void TemperatureController::clearTargetTemperature() {
     HAL::setHeaterDuty(pwmIndex, 0);
     targetTemperatureC = 0;
     stopDecouple();
-    paused = 0;
 }
 
-void TemperatureController::setTargetTemperature(float target) {
+void TemperatureController::clearTargetTemperature() {
+    clearTargetTemperatureState();
+    Printer::pause.hotendTargetChanged(pwmIndex, PrintPause::HotendTargetChange::Invalidated);
+}
+
+bool TemperatureController::setTargetTemperature(float target, TargetRequest request) {
     // A completion/Stop owns its setpoints until presentation and drain
     // end. Preserve legitimate tail/pause restoration before presentation.
-    if (!(target >= 0 && target <= maximumTargetC()) || Printer::heatingInhibited()
-        || Printer::printJob.externalChangesBlocked())
+    bool accepted = request == TargetRequest::Ordinary || request == TargetRequest::Pause;
+    // An adjusted wrapper request still applies the existing clamped target;
+    // only a forced-off request (or an existing guard) replaces it with zero.
+    if (request == TargetRequest::ForcedOff || !(target >= 0 && target <= maximumTargetC()) || Printer::heatingInhibited()
+        || Printer::printJob.externalChangesBlocked()) {
         target = 0;
+        accepted = false;
+    }
     if (isHeatingTarget(target) && autotuneIndex != 255) {
         Com::printErrorFLN(PSTR("PID autotune active"));
         target = 0;
+        accepted = false;
     }
     if (isHeatingTarget(target) && !pidCalibrationValid()) {
         Com::printErrorFLN(PSTR("PID tune required; use menu"));
         UI_STATUS_UPD("PID tune needed");
         target = 0;
+        accepted = false;
     }
     if (!isHeatingTarget(target)) {
         // A low nonzero request is passive, not PID control. Revoke duty,
         // integral state and any tune on this channel just as for zero.
-        clearTargetTemperature();
+        clearTargetTemperatureState();
         targetTemperatureC = target;
         if (target > 0 && pwmIndex < NUM_EXTRUDER) HotendCoolers::refresh(autotuneIndex);
-        return;
+    } else {
+        if (target < targetTemperatureC)
+            HAL::setHeaterDuty(pwmIndex, 0);
+        targetTemperatureC = target;
+        if (pwmIndex < NUM_EXTRUDER) HotendCoolers::refresh(autotuneIndex);
+        stopDecouple();
     }
-    if (target < targetTemperatureC)
-        HAL::setHeaterDuty(pwmIndex, 0);
-    targetTemperatureC = target;
-    if (pwmIndex < NUM_EXTRUDER) HotendCoolers::refresh(autotuneIndex);
-    stopDecouple();
 
-    // Do not set back temperatures to "not idle temperatures" after pause, if they have been changed manually within the pause.
-    paused = 0;
+    // One semantic notification after the existing output/target update.
+    // An accepted pause-owned change is published by PrintPause itself.
+    if (request != TargetRequest::Pause || !accepted)
+        Printer::pause.hotendTargetChanged(pwmIndex, !accepted ? PrintPause::HotendTargetChange::Invalidated
+            : heatingRequested() ? PrintPause::HotendTargetChange::AcceptedActive
+                                 : PrintPause::HotendTargetChange::AcceptedPassive);
+    return accepted;
 } // setTargetTemperature
 
 // A fresh conversion is necessary to complete a wait. Cancellation and

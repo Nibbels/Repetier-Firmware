@@ -34,7 +34,9 @@ uint8_t EXTRUDER_TIMSK = otherTimer0Interrupts;
 #include "IdleStatus.h"
 #include "PrintLayers.h"
 #include "BedCompensation.h"
+#define private public // Fixture-only observation of the private restore ledger.
 #include "PrintPause.h"
+#undef private
 #include "PrintJob.h"
 #include "MotionPlanner.h"
 #include "PreparedStepCadence.h"
@@ -449,7 +451,6 @@ struct TemperatureController {
     float targetTemperatureC = 200.0f;
     float currentTemperatureC = 200.0f;
     uint8_t sensorType = 1;
-    uint8_t paused = 0;
     bool readingFresh(uint32_t = 0) const { return true; } // Simulated fresh converted temperature.
     bool isSensorDefect() const { return false; }
     bool isSensorDecoupled() const { return false; }
@@ -484,7 +485,8 @@ struct Extruder {
     }
     static bool selectExtruderById(uint8_t id, bool waitThroughPause = false);
     static void applyCurrentSettings() {}
-    static void setTemperatureForExtruder(float temperature, int tool);
+    static bool setTemperatureForExtruder(float temperature, int tool,
+        TemperatureController::TargetRequest request = TemperatureController::TargetRequest::Ordinary);
     static void setHeatedBedTemperature(float temperature) { bedTemperature = temperature; }
     static void setTemperatureForAllExtruders(float temperature) {
         for (uint8_t tool = 0; tool < NUM_EXTRUDER; ++tool)
@@ -515,9 +517,21 @@ static TemperatureController* const tempController[NUM_TEMPERATURE_LOOPS] = {
     &fixtureBedController
 };
 
-void Extruder::setTemperatureForExtruder(float temperature, int tool) {
-    extruder[tool].tempControl.targetTemperatureC = temperature;
-    extruder[tool].tempControl.paused = 0;
+bool Extruder::setTemperatureForExtruder(float temperature, int tool,
+                                         TemperatureController::TargetRequest request) {
+    // This motion fixture models the setter boundary, not PID/admission.
+    // The real controller and wrapper contract is separately replayed.
+    using Request = TemperatureController::TargetRequest;
+    using Change = PrintPause::HotendTargetChange;
+    if (tool < 0 || tool >= NUM_EXTRUDER)
+        return false;
+    auto& heater = extruder[tool].tempControl;
+    heater.targetTemperatureC = request == Request::ForcedOff ? 0.0f : temperature;
+    const bool accepted = request == Request::Ordinary || request == Request::Pause;
+    if (request != Request::Pause || !accepted)
+        Printer::pause.hotendTargetChanged(uint8_t(tool), !accepted ? Change::Invalidated
+            : heater.heatingRequested() ? Change::AcceptedActive : Change::AcceptedPassive);
+    return accepted;
 }
 
 constexpr uint8_t fixtureQueueCapacity = 24;
@@ -1651,9 +1665,9 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
     clockMs += EXTRUDER_CURRENT_PAUSE_DELAY + 1;
     Printer::pause.serviceStandby(clockMs);
     assert(Printer::pause.isSettled() && !Printer::pause.isWarmPause());
-    assert(t0.targetTemperatureC == 100.0f && t0.paused == 100);
+    assert(t0.targetTemperatureC == 100.0f && Printer::pause.temperatureRestore_[0] == 100);
     assert(t1.targetTemperatureC == (secondHeater ? 110.0f : 0.0f));
-    assert(t1.paused == (secondHeater ? 100 : 0));
+    assert(Printer::pause.temperatureRestore_[1] == (secondHeater ? 100 : 0));
     t0.currentTemperatureC = 100.0f;
     t1.currentTemperatureC = secondHeater ? 110.0f : 85.0f;
     unsigned ticks = 0;
@@ -1663,8 +1677,11 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
         assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
         assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
         assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
-        assert(t0.targetTemperatureC == 200.0f && t0.paused == 0);
-        assert(t1.targetTemperatureC == (secondHeater ? 210.0f : 0.0f) && t1.paused == 0);
+        // The accepted drops have been consumed; active participants retain
+        // a verification obligation until actual pause termination.
+        assert(t0.targetTemperatureC == 200.0f && Printer::pause.temperatureRestore_[0] == 101);
+        assert(t1.targetTemperatureC == (secondHeater ? 210.0f : 0.0f));
+        assert(Printer::pause.temperatureRestore_[1] == (secondHeater ? 101 : 0));
         ++ticks;
         if (abortDuringHeat && ticks == 2) {
             Printer::stopPrint();
@@ -1686,6 +1703,7 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
                  Printer::pause.isWarmPause(), Printer::pause.allowsQueueAdvance());
     if (abortDuringHeat) {
         assert(ticks == 2 && Printer::printJob.commandsBlocked());
+        assert(Printer::pause.temperatureRestore_[0] == 0 && Printer::pause.temperatureRestore_[1] == 0);
         assert(Printer::pause.allowsQueueAdvance() && !PrintLine::hasLines());
         assert(!Printer::pause.menuPauseActive());
         assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
@@ -1704,6 +1722,7 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
     assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
     uid.pressPlay();
     assert(Printer::pause.allowsQueueAdvance() && !Printer::pause.menuPauseActive());
+    assert(Printer::pause.temperatureRestore_[0] == 0 && Printer::pause.temperatureRestore_[1] == 0);
     assert(Printer::directCurrentSteps[Y_AXIS] == y);
     assert(Printer::directCurrentSteps[Z_AXIS] == z);
     assert(Printer::directCurrentSteps[E_AXIS] == 0);
