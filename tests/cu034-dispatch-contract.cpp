@@ -72,9 +72,7 @@ void printFLN(const char* text) { print(text); println(); }
 template<class T> void printFLN(const char* text, T value) { printF(text,value); println(); }
 void printErrorFLN(const char* text) { print(tError); printFLN(text); }
 }
-namespace UsbSerial {
-bool tryWriteSpan(const char* p, uint8_t n) { replies.append(p, n); return true; }
-}
+bool UsbSerial::tryWriteSpan(const char* p, uint8_t n) { replies.append(p, n); return true; }
 namespace ThermalEmergency {
 void requestLiveReport() { ++liveReports; }
 void requestDiagnosticReplay() { ++replayReports; }
