@@ -1,0 +1,116 @@
+name: CU-052 one-shot inventory and oracle proof
+on:
+  push:
+    branches: [cleanup/CU-052-retire-unchecked-plansteps]
+    paths: ['.github/workflows/cu052-preflight.yml']
+permissions:
+  contents: read
+jobs:
+  oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ad3f7b4002b6ae76c875f3f88ef2735046d076f7
+          fetch-depth: 0
+      - name: Exact-source inventory and negative controls
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, subprocess
+          from pathlib import Path
+          
+          def run(args, **kw):
+              return subprocess.run(args, check=True, text=True, **kw)
+          
+          base = "ad3f7b4002b6ae76c875f3f88ef2735046d076f7"
+          assert run(["git", "rev-parse", "HEAD"], capture_output=True).stdout.strip() == base
+          # Read all tracked text in the exact source tree, including conditionally compiled
+          # files, generators and fixtures. Markdown and archived evidence are classified
+          # by path, not mistaken for executable consumers.
+          p = subprocess.run(["git", "grep", "-I", "-n", "-w", "planSteps", base], text=True, capture_output=True)
+          assert p.returncode == 0, p.stderr
+          print("Whole-tree planSteps matches:\n" + p.stdout, flush=True)
+          actual = []
+          for line in p.stdout.splitlines():
+              path = line.split(":", 2)[1]
+              if path.startswith(("Repetier/", "tests/", "tools/", ".github/")) and not path.endswith(".md"):
+                  actual.append(path)
+          assert sorted(actual) == ["Repetier/ExtrusionPlanner.h", "tests/pause-sense-offset.cpp"], actual
+          p = subprocess.run(["git", "grep", "-I", "-n", "-E", r"plan[[:space:]]*##[[:space:]]*Steps", base], text=True, capture_output=True)
+          assert p.returncode == 1, p.stdout + p.stderr
+          p = run(["git","grep","-I","-n","-w","ExtrusionPlanner",base,"--","Repetier","tests","tools","research",".github"],capture_output=True)
+          print("Owner references:\n" + p.stdout, flush=True)
+          
+          header = Path("Repetier/ExtrusionPlanner.h")
+          test = Path("tests/pause-sense-offset.cpp")
+          driver = Path("tests/pause-sense-offset.py")
+          old_header, old_test, old_driver = header.read_text(), test.read_text(), driver.read_text()
+          assert run(["git","hash-object",str(header)],capture_output=True).stdout.strip() == "f7b284ef6aed202c71d6ad13ed7949d158afabff"
+          assert run(["git","rev-parse","18f85307925c8d01c3b715e6a64fd385971f358a:Repetier/ExtrusionPlanner.h"],capture_output=True).stdout.strip() == "f7b284ef6aed202c71d6ad13ed7949d158afabff"
+          # Historical exact binary32 oracle, compiled directly against the retained old header.
+          tmp = Path(os.environ["RUNNER_TEMP"])
+          cpp = tmp / "cu052-old.cpp"
+          cpp.write_text(r'''
+          #include <cassert>
+          #include <cstdio>
+          #include "ExtrusionPlanner.h"
+          int main() {
+              ExtrusionPlanner old;
+              old.setLogicalPosition({42.5f, 0.000125f});
+              old.restoreStepRemainder(0.25f);
+              assert(old.planSteps({43.0f, 0.0f}, 1.0f, 280.0f) == 140);
+              assert(old.stepRemainder() == 0.214996337890625f);
+              std::printf("Historical planSteps golden PASS: 140 / %.15f\n", old.stepRemainder());
+          }
+          ''')
+          for opt in ("-O0", "-O2"):
+              exe = tmp / "cu052-old"
+              run(["g++","-std=c++11",opt,"-ffp-contract=off","-fsanitize=undefined","-fno-sanitize-recover=all","-I","Repetier",str(cpp),"-o",str(exe)])
+              run([str(exe)])
+          
+          # Use the actual existing replay source extraction and compiler. In this
+          # disposable checkout restrict the driver to the two target scenarios only.
+          start = old_driver.index("        for scenario in (\n", old_driver.index("        compile_replay ="))
+          end = old_driver.index("        # The old alternate",start)
+          driver.write_text(old_driver[:start]+'''        for scenario in ("pause-manual-e", "pause-manual-e-advance"):
+                      r = subprocess.run([str(executable), scenario], text=True, capture_output=True, timeout=10)
+                      print(scenario, r.stdout, r.stderr, flush=True)
+                      expected = os.environ.get("CU052_EXPECT_ASSERT")
+                      if expected:
+                          assert r.returncode == -6, r.returncode
+                          assert expected in r.stderr, r.stderr
+                      else:
+                          r.check_returncode()
+                  return
+          '''+old_driver[end:])
+          print("Original actual-source replay",flush=True)
+          run(["python3",str(driver)])
+          start = old_header.index("    int32_t planSteps(")
+          end = old_header.index("    void setLogicalPosition(",start)
+          candidate_header = old_header[:start]+old_header[end:]
+          assert "planSteps" not in candidate_header
+          header.write_text(candidate_header)
+          copy = "    auto untouchedPlanner = Printer::extrusionPlanner;\n"
+          old = "    const float flow = Printer::menuExtrusionFactor * Printer::digitCompensation.extrusionFactor();\n    assert(planExtrusionMove() == untouchedPlanner.planSteps({next.E, 0}, flow, Printer::stepsPerMm(E_AXIS)));"
+          new = "    // Independent golden from the retired planSteps at 18f85307925c:\n    // E 42.5 + 0.000125 mm, carry 0.25 steps, target E 43, flow 1, 280 steps/mm.\n    assert(Printer::menuExtrusionFactor == 1.0f);\n    assert(Printer::digitCompensation.extrusionFactor() == 1.0f);\n    assert(Printer::stepsPerMm(E_AXIS) == 280.0f);\n    assert(planExtrusionMove() == 140);\n    assert(Printer::extrusionPlanner.stepRemainder() == 0.214996337890625f);"
+          assert old_test.count(copy) == old_test.count(old) == 1
+          candidate = old_test.replace(copy,"").replace(old,new)
+          test.write_text(candidate)
+          print("Candidate actual-source replay",flush=True)
+          run(["python3",str(driver)])
+          needle = "    assert(planExtrusionMove() == 140);"
+          assert candidate.count(needle) == 1
+          for label,inject,expected in [
+              ("lost fractional step","    Printer::extrusionPlanner.restoreStepRemainder(0.0f);","Printer::extrusionPlanner.stepRemainder() == 0.214996337890625f"),
+              ("lost logical mm remainder","    Printer::extrusionPlanner.setLogicalPosition({42.5f, 0.0f});","Printer::extrusionPlanner.stepRemainder() == 0.214996337890625f"),
+              ("wrong logical E origin","    Printer::extrusionPlanner.setLogicalPosition({42.75f, 0.000125f});","planExtrusionMove() == 140"),
+          ]:
+              test.write_text(candidate.replace(needle,inject+"\n"+needle))
+              print("Mutation: "+label,flush=True)
+              run(["python3",str(driver)],env=dict(os.environ,CU052_EXPECT_ASSERT=expected))
+              print("Both actual-source modes rejected: "+label,flush=True)
+          print("CU052 full-tree inventory + historical golden + original/candidate 2+2 + mutations 6/6 PASS",flush=True)
+          
+          PY
