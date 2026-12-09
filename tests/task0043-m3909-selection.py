@@ -42,9 +42,7 @@ def selection_header(header, shared):
     return header
 
 
-def main():
-    tests = Path(__file__).resolve().parent
-    fw = tests.parent / "Repetier"
+def fragments(tests, fw):
     shared = runpy.run_path(str(tests / "task0043-preset-writers.py"))
     replace, section = shared["replace"], shared["section"]
     def read(name):
@@ -98,12 +96,18 @@ def main():
     actions = section(read("UiActions.cpp"), "namespace {\nconstexpr double modMenuSenseLimit", "\nvoid UIDisplay::zOffsetPlusAction()")
     actions = replace(actions, "    // The Mod Menu remembers ordinary adjustments from 500 digits upwards.\n    if (digits >= 500)\n        EEPROM::storeSenseOffsetSettings(digits, 0, true, false);", "    // Live selection is never persistent.")
     persist = section(read("EepromZoneRuntime.cpp"), "void EEPROM::storeSenseOffsetSettings(", "\nbool EEPROM::storePressureLimits(")
-    fragments = {"SenseOffsetControl.h": header, "command.inc": command, "admission.inc": admission,
-                 "home.inc": home, "completion.inc": completion, "stop.inc": stop,
-                 "idle.inc": idle, "standby.inc": standby, "actions.inc": actions, "persist.inc": persist}
+    return {"SenseOffsetControl.h": header, "command.inc": command, "admission.inc": admission,
+            "home.inc": home, "completion.inc": completion, "stop.inc": stop,
+            "idle.inc": idle, "standby.inc": standby, "actions.inc": actions, "persist.inc": persist}
+
+
+def main():
+    tests = Path(__file__).resolve().parent
+    fw = tests.parent / "Repetier"
+    files = fragments(tests, fw)
     with TemporaryDirectory(prefix="rfx-task0043-m3909-selection-") as temp:
         build = Path(temp)
-        for name, content in fragments.items():
+        for name, content in files.items():
             (build / name).write_text(content, encoding="utf-8")
         exe = build / "selection"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(fw), str(tests / "task0043-m3909-selection.cpp"), "-o", str(exe)], check=True)
