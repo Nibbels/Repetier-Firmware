@@ -195,7 +195,10 @@ template<int Number> struct Pin {
 #include "RampArithmetic.h"
 
 #define PSTR(text) (text)
-#define UI_STATUS_UPD(text) ((void)0)
+// Observe the actual pause's Ready publication without modeling LCD rendering.
+const char* lastUiStatus = nullptr;
+unsigned cu057ReadyPublications = 0;
+#define UI_STATUS_UPD(text) do { lastUiStatus = #text; if (!std::strcmp(lastUiStatus, "UI_TEXT_CONTINUING_READY")) ++cu057ReadyPublications; } while (0)
 #define UI_TEXT_MANUAL ""
 #define UI_TEXT_LCD_CIRCUIT ""
 #define UI_TEXT_RESET ""
@@ -451,7 +454,8 @@ struct TemperatureController {
     float targetTemperatureC = 200.0f;
     float currentTemperatureC = 200.0f;
     uint8_t sensorType = 1;
-    bool readingFresh(uint32_t = 0) const { return true; } // Simulated fresh converted temperature.
+    bool fresh = true; // Independently controlled sample age at the actual wait boundary.
+    bool readingFresh(uint32_t = 0) const { return fresh; }
     bool isSensorDefect() const { return false; }
     bool isSensorDecoupled() const { return false; }
     uint16_t effectiveCutoffC() const { return 275; }
@@ -1726,6 +1730,117 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
     assert(Printer::directCurrentSteps[Y_AXIS] == y);
     assert(Printer::directCurrentSteps[Z_AXIS] == z);
     assert(Printer::directCurrentSteps[E_AXIS] == 0);
+}
+#endif
+
+// Actual PrintPause and typed Wait bodies; simulated ADC/PID and admission.
+// Predecessor ea1486ee reproduces the lost-target false-ready/return bug.
+void cu057PauseTargetLost(bool afterReady) {
+    auto& t0 = extruder[0].tempControl;
+    Extruder::setTemperatureForExtruder(200.0f, 0);
+#if NUM_EXTRUDER > 1
+    Extruder::setTemperatureForExtruder(0.0f, 1);
+#endif
+    const auto y = Printer::directCurrentSteps[Y_AXIS];
+    const auto z = Printer::directCurrentSteps[Z_AXIS];
+    Printer::pause.request(PrintPause::Destination::Park);
+    Printer::pause.serviceMotion();
+    assert(Printer::pause.isWarmPause());
+    const auto parkedY = Printer::directCurrentSteps[Y_AXIS];
+    const auto parkedZ = Printer::directCurrentSteps[Z_AXIS];
+    const auto parkedE = Printer::directCurrentSteps[E_AXIS];
+    clockMs += EXTRUDER_CURRENT_PAUSE_DELAY + 1;
+    Printer::pause.serviceStandby(clockMs);
+    assert(Printer::pause.isSettled() && !Printer::pause.isWarmPause());
+    assert(t0.targetTemperatureC == 100.0f && Printer::pause.temperatureRestore_[0] == 100);
+    t0.currentTemperatureC = 100.0f;
+    unsigned ticks = 0;
+    thermalWaitTick = [&] {
+        assert(++ticks == 1);
+        assert(Printer::pause.isReheating() && !Printer::pause.allowsQueueAdvance());
+        assert(t0.targetTemperatureC == 200.0f && Printer::pause.temperatureRestore_[0] == 101);
+        if (afterReady)
+            t0.currentTemperatureC = 200.0f;
+        else
+            Extruder::setTemperatureForExtruder(0.0f, 0);
+    };
+    uid.pressPlay();
+    thermalWaitTick = nullptr;
+    assert(ticks == 1);
+    assert(cu057ReadyPublications == (afterReady ? 1u : 0u));
+    if (afterReady)
+        Extruder::setTemperatureForExtruder(0.0f, 0);
+    assert(t0.targetTemperatureC == 0 && !Printer::printJob.commandsBlocked());
+    for (unsigned attempt = 0; attempt < 2; ++attempt) {
+        assert(Printer::pause.isWarmPause() && !Printer::pause.allowsQueueAdvance());
+        assert(Printer::pause.temperatureRestore_[0] == 102);
+        assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
+        assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+        assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
+        uid.pressPlay();
+        assert(cu057ReadyPublications == (afterReady ? 1u : 0u));
+    }
+    assert(!Printer::pause.allowsQueueAdvance());
+    assert(Printer::directCurrentSteps[Y_AXIS] == parkedY && Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+    // A deliberately accepted active replacement resolves the lost target
+    // but does not permit motion until the new target has a fresh observation.
+    Extruder::setTemperatureForExtruder(180.0f, 0);
+    t0.currentTemperatureC = 180.0f;
+    t0.fresh = false;
+    ticks = 0;
+    thermalWaitTick = [&] {
+        assert(++ticks == 1 && Printer::pause.isReheating());
+        assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
+        assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+        t0.fresh = true;
+    };
+    uid.pressPlay();
+    thermalWaitTick = nullptr;
+    assert(ticks == 1 && Printer::pause.allowsQueueAdvance());
+    assert(Printer::directCurrentSteps[Y_AXIS] == y && Printer::directCurrentSteps[Z_AXIS] == z);
+    assert(Printer::pause.temperatureRestore_[0] == 0);
+}
+
+#if NUM_EXTRUDER > 1
+void cu057PauseSimultaneous() {
+    auto& a = extruder[0].tempControl;
+    auto& b = extruder[1].tempControl;
+    Extruder::setTemperatureForExtruder(200.0f, 0);
+    Extruder::setTemperatureForExtruder(210.0f, 1);
+    const auto y = Printer::directCurrentSteps[Y_AXIS], z = Printer::directCurrentSteps[Z_AXIS];
+    Printer::pause.request(PrintPause::Destination::Park);
+    Printer::pause.serviceMotion();
+    const auto parkedY = Printer::directCurrentSteps[Y_AXIS], parkedZ = Printer::directCurrentSteps[Z_AXIS];
+    clockMs += EXTRUDER_CURRENT_PAUSE_DELAY + 1;
+    Printer::pause.serviceStandby(clockMs);
+    a.currentTemperatureC = 100;
+    b.currentTemperatureC = 110;
+    unsigned ticks = 0;
+    thermalWaitTick = [&] {
+        assert(Printer::pause.isReheating() && !Printer::pause.allowsQueueAdvance());
+        assert(cu057ReadyPublications == 0 && Printer::directCurrentSteps[Y_AXIS] == parkedY);
+        ++ticks;
+        if (ticks == 1) a.currentTemperatureC = 200; // T0 ready alone.
+        else if (ticks == 2) { a.currentTemperatureC = 190; b.currentTemperatureC = 210; }
+        else if (ticks == 3) a.currentTemperatureC = 196; // both ready, inclusive +/-4 C.
+        else assert(false);
+    };
+    uid.pressPlay();
+    thermalWaitTick = nullptr;
+    assert(ticks == 3 && cu057ReadyPublications == 1 && Printer::pause.isWarmPause());
+    assert(Printer::directCurrentSteps[Y_AXIS] == parkedY && Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+    // At the second Play a fresh reading of one heater is not enough.
+    b.fresh = false;
+    ticks = 0;
+    thermalWaitTick = [&] {
+        assert(++ticks == 1 && Printer::pause.isReheating());
+        assert(Printer::directCurrentSteps[Y_AXIS] == parkedY && cu057ReadyPublications == 1);
+        b.fresh = true;
+    };
+    uid.pressPlay();
+    thermalWaitTick = nullptr;
+    assert(ticks == 1 && Printer::pause.allowsQueueAdvance());
+    assert(Printer::directCurrentSteps[Y_AXIS] == y && Printer::directCurrentSteps[Z_AXIS] == z);
 }
 #endif
 
@@ -5364,6 +5479,14 @@ int main(int argc, char** argv) {
         panelSequence();
     else if (!std::strcmp(argv[1], "return"))
         clippedReturn();
+    else if (!std::strcmp(argv[1], "cu057-pause-target-lost"))
+        cu057PauseTargetLost(false);
+    else if (!std::strcmp(argv[1], "cu057-pause-after-ready-lost"))
+        cu057PauseTargetLost(true);
+#if NUM_EXTRUDER > 1
+    else if (!std::strcmp(argv[1], "cu057-pause-simultaneous"))
+        cu057PauseSimultaneous();
+#endif
     else if (!std::strcmp(argv[1], "jog"))
         overlappingJog();
     else if (!std::strcmp(argv[1], "cancel"))

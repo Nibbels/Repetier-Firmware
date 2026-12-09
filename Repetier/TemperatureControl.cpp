@@ -632,11 +632,13 @@ bool TemperatureController::setTargetTemperature(float target, TargetRequest req
 
 // A fresh conversion is necessary to complete a wait. Cancellation and
 // timeout do not assert that a temperature was reached.
-void TemperatureController::waitForTargetTemperature(WaitMode mode) {
+TemperatureController::WaitResult TemperatureController::waitForTargetTemperature(WaitMode mode) {
     const bool pauseResume = mode == WaitMode::PauseResume;
     const bool bed = pwmIndex == NUM_EXTRUDER;
-    if (Printer::heatingInhibited() || (pauseResume && (!heatingRequested() || !pidCalibrationValid())))
-        return;
+    if (Printer::heatingInhibited())
+        return WaitResult::Cancelled;
+    if (pauseResume && (!heatingRequested() || !pidCalibrationValid()))
+        return WaitResult::Unmet;
     const millis_t started = HAL::timeInMilliseconds();
     const float tolerance = TEMP_TOLERANCE + (pauseResume ? ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE : 0);
     float previousTarget = targetTemperatureC;
@@ -651,14 +653,18 @@ void TemperatureController::waitForTargetTemperature(WaitMode mode) {
         Commands::checkForPeriodicalActions(WaitHeater);
     }
     while (true) {
-        if (!sensorType || Printer::heatingInhibited() || Printer::printJob.commandsBlocked()
-            || (pauseResume && (!Printer::pause.isReheating() || !heatingRequested())))
-            return;
+        if (Printer::heatingInhibited() || Printer::printJob.commandsBlocked()
+            || (pauseResume && !Printer::pause.isReheating()))
+            return WaitResult::Cancelled;
+        if (!sensorType || (pauseResume && (Printer::pause.hasRestoreFailure() || !pidCalibrationValid())))
+            return WaitResult::Unmet;
+        if (pauseResume && !heatingRequested())
+            return WaitResult::Cancelled;
         const bool active = heatingRequested();
         // An operator changing the target to a passive value during a wait
         // cancels that wait; it must not become an unexpected cooling wait.
         if (!active && targetTemperatureC != previousTarget)
-            return;
+            return WaitResult::Cancelled;
         if (readingFresh()) {
             // Passive requests never wait for heating. Explicit G-code
             // cooling waits retain the existing room-temperature floor.
@@ -681,11 +687,12 @@ void TemperatureController::waitForTargetTemperature(WaitMode mode) {
         // Preserve the established hotend G-code timeout, including stale
         // readings and millis rollover. No new implicit bed/pause timeout.
         if (!pauseResume && !bed && HAL::timeInMilliseconds() - started > 300000UL)
-            return;
+            return WaitResult::Unmet;
         activity.admit();
         Commands::checkForPeriodicalActions(WaitHeater);
     }
     if (pauseResume) Printer::idleStatus.schedule(HAL::timeInMilliseconds());
+    return WaitResult::Reached;
 }
 
 // Fixed duty levels for every measured cycle. The asymmetric rectangular

@@ -166,7 +166,10 @@ public:
         return fabs(targetTemperatureC - currentTemperatureC) <= tolerance;
     }
     enum class WaitMode : uint8_t { GCode, PauseResume };
-    void waitForTargetTemperature(WaitMode mode);
+    // Reached requires a valid fresh reading in the existing wait band.
+    // Unmet is not a new thermal fault or host-stop policy.
+    enum class WaitResult : uint8_t { Reached, Cancelled, Unmet };
+    WaitResult waitForTargetTemperature(WaitMode mode);
     void autotunePID(AutotuneStyle style);
     void autotunePID(float temp, int maxCycles, bool storeResult, AutotuneProfile profile);
 private:
