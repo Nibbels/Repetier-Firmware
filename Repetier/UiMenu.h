@@ -150,8 +150,9 @@ List of placeholder:
 %S0 : Steps per mm extruder0
 %S1 : Steps per mm extruder1
 %Ss : active current value of defaultHeatBedScanLiftMm
-%is : Stepper inactive time in seconds
-%ip : Max. inactive time in seconds
+%is : Motor idle preference, minutes or Off
+%ih : Heat idle preference, minutes or Off
+%il : Temporary M84 motor override, if different
 %Xm : PID drive min
 %XM : PID drive max
 %XD : PID max
@@ -468,10 +469,10 @@ UI_MENU(ui_menu_feedrate, UI_MENU_FEEDRATE)
 /** \brief General configuration settings */
 /** \brief Configuration->General menu */
 
-UI_MENU_ACTION2(ui_menu_stepper2,UI_ACTION_STEPPER_INACTIVE, UI_TEXT_STEPPER_OFF2_a, UI_TEXT_STEPPER_OFF2_b)
-UI_MENU_ACTION2(ui_menu_maxinactive2,UI_ACTION_MAX_INACTIVE, UI_TEXT_ALL_OFF2_a, UI_TEXT_ALL_OFF2_b)
-UI_MENU_LINK(ui_menu_general_stepper_inactive,UI_TEXT_STEPPER_OFF,ui_menu_stepper2)
-UI_MENU_LINK(ui_menu_general_max_inactive,UI_TEXT_ALL_OFF,ui_menu_maxinactive2)
+UI_MENU_ACTION4(ui_menu_stepper2,UI_ACTION_MOTOR_IDLE, UI_TEXT_MOTOR_IDLE, "After: %is", "Heat unchanged", "%il")
+UI_MENU_ACTION4(ui_menu_maxinactive2,UI_ACTION_HEAT_IDLE, UI_TEXT_HEAT_IDLE, "After: %ih", "Hotend + bed", "Motors as set")
+UI_MENU_LINK(ui_menu_general_stepper_inactive,UI_TEXT_MOTOR_IDLE,ui_menu_stepper2)
+UI_MENU_LINK(ui_menu_general_max_inactive,UI_TEXT_HEAT_IDLE,ui_menu_maxinactive2)
 
 
 #if NUM_EXTRUDER>1

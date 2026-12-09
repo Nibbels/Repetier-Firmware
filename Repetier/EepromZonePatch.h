@@ -28,9 +28,8 @@ inline uint32_t patchMask(const Patch* edits,uint8_t count) {
         if(!id || id>Last || id==BedSafety || !p.width || p.width!=fieldWidth(p.pos)
             || p.pos<address(id)+PayloadOffset || p.pos+p.width>address(id)+PayloadOffset+length(id))
             return 0;
-        // New field edits use the current domain; checked legacy blocks may
-        // still contain an older, larger stepper timeout until explicitly edited.
-        if(p.pos==address(Field::F_STEPPER_INACTIVE_TIME) && p.bits>MachineInactivity::maximumStepperTimeoutMs)
+        // Check before narrowing the one-byte menu preference.
+        if(id==System && !MachineInactivity::validQuanta(p.bits))
             return 0;
         for(uint8_t j=0;j<i;++j)
             if(p.pos<edits[j].pos+edits[j].width && edits[j].pos<p.pos+p.width) return 0;

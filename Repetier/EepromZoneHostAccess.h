@@ -62,9 +62,6 @@ inline bool decodeHostEdit(int32_t pos,int32_t wire,int32_t value,float real,Pat
        (wire==1 && (value<-32768L || value>32767L)) ||
        (wire==3 && !isfinite(real))) return false;
     const auto f=static_cast<Field>(pos);
-    // Reject even an echo of an obsolete stored timeout, before any I/O.
-    if(f==Field::F_STEPPER_INACTIVE_TIME && uint32_t(value)>MachineInactivity::maximumStepperTimeoutMs)
-        return false;
     switch(wire) {
     case 0:patch=Patch::byte(f,uint8_t(value));break;
     case 1:patch=Patch::word(f,uint16_t(value));break;

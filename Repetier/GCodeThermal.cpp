@@ -30,6 +30,12 @@ static bool hotendToolAvailable(bool hasTool, uint8_t tool) {
     return false;
 }
 
+static void noteHeatRequest(const TemperatureController& heater, int32_t requested) {
+    if (TemperatureController::isHeatingTarget(requested) && heater.heatingRequested()
+        && !Printer::heatingInhibited() && !Printer::blockAll && !Printer::printJob.externalChangesBlocked())
+        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
+}
+
 void setHotendTemperature(GCode* com) {
     // Snapshot the command before the motion wait can reenter foreground service.
     const bool hasTarget = com->hasS(), hasTool = com->hasT();
@@ -42,7 +48,6 @@ void setHotendTemperature(GCode* com) {
         reportTempsensorAndHeaterErrors();
         return;
     }
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
 
     // Non-waiting positive temperature changes take effect immediately.
     // Explicit off requests and requested waits service the motion boundary.
@@ -50,8 +55,11 @@ void setHotendTemperature(GCode* com) {
     if ((waitRequested || heaterOff) && !Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume) && !heaterOff)
         return;
 
-    if (hasTarget)
-        Extruder::setTemperatureForExtruder(target, hasTool ? tool : Extruder::current->id);
+    if (hasTarget) {
+        const uint8_t selected = hasTool ? tool : Extruder::current->id;
+        Extruder::setTemperatureForExtruder(target, selected);
+        noteHeatRequest(extruder[selected].tempControl, target);
+    }
 }
 
 void reportTemperature(GCode* com) {
@@ -72,7 +80,6 @@ void waitForHotend(GCode* com) {
     const uint8_t tool = hasTool ? com->T : 0;
     if (!hotendToolAvailable(hasTool, tool))
         return;
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
     if (Printer::isAnyTempsensorDefect()) {
         reportTempsensorAndHeaterErrors();
         return;
@@ -85,6 +92,7 @@ void waitForHotend(GCode* com) {
     Extruder* actExtruder = hasTool ? &extruder[tool] : Extruder::current;
     if (hasTarget) {
         Extruder::setTemperatureForExtruder(target, actExtruder->id);
+        noteHeatRequest(actExtruder->tempControl, target);
         if (target > 0 && actExtruder->tempControl.targetTemperatureC == 0) {
             Printer::idleStatus.schedule(HAL::timeInMilliseconds());
             return;
@@ -96,21 +104,23 @@ void waitForHotend(GCode* com) {
 }
 
 void waitForTemperatures() {
-    bool allReached = false;
-    while (!allReached && !Printer::heatingInhibited() && !Printer::printJob.commandsBlocked()) {
-        allReached = true;
-        Commands::checkForPeriodicalActions(WaitHeater);
-        if (Printer::heatingInhibited() || Printer::printJob.commandsBlocked())
-            return;
-        for (uint8_t h = 0; h < NUM_TEMPERATURE_LOOPS; h++) {
+    const auto pending = [] {
+        for (uint8_t h = 0; h < NUM_TEMPERATURE_LOOPS; ++h) {
             const auto& heater = *tempController[h];
             if (heater.heatingRequested() &&
-                (!heater.readingFresh() || !heater.withinTargetTolerance(TEMP_TOLERANCE))) {
-                allReached = false;
-                break;
-            }
+                (!heater.readingFresh() || !heater.withinTargetTolerance(TEMP_TOLERANCE))) return true;
         }
-    }
+        return false;
+    };
+    if (Printer::heatingInhibited() || Printer::printJob.commandsBlocked()) return;
+    MachineInactivity::WaitOwner activity(Printer::inactivity);
+    bool waiting = pending();
+    do {
+        if (waiting) activity.admit();
+        Commands::checkForPeriodicalActions(WaitHeater);
+        if (Printer::heatingInhibited() || Printer::printJob.commandsBlocked()) return;
+        waiting = pending();
+    } while (waiting);
 }
 
 void setBedTemperature(GCode* com) {
@@ -118,13 +128,16 @@ void setBedTemperature(GCode* com) {
         reportTempsensorAndHeaterErrors();
         return;
     }
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
-    if (com->hasS())
-        Extruder::setHeatedBedTemperature(com->S);
+    if (com->hasS()) {
+        const int32_t target = com->S;
+        Extruder::setHeatedBedTemperature(target);
+        noteHeatRequest(heatedBedController, target);
+    }
 }
 
 void waitForBed(GCode* com) {
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
+    const bool hasTarget = com->hasS();
+    const int32_t target = hasTarget ? com->S : 0;
     if (Printer::isAnyTempsensorDefect()) {
         reportTempsensorAndHeaterErrors();
         return;
@@ -132,9 +145,10 @@ void waitForBed(GCode* com) {
     Printer::idleStatus.cancel();
     if (!Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))
         return;
-    if (com->hasS()) {
-        Extruder::setHeatedBedTemperature(com->S);
-        if (com->S > 0 && heatedBedController.targetTemperatureC == 0) {
+    if (hasTarget) {
+        Extruder::setHeatedBedTemperature(target);
+        noteHeatRequest(heatedBedController, target);
+        if (target > 0 && heatedBedController.targetTemperatureC == 0) {
             Printer::idleStatus.schedule(HAL::timeInMilliseconds());
             return;
         }

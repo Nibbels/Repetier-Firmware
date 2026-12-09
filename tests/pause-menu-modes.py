@@ -161,11 +161,14 @@ def main():
         src = work / "replay.cpp"
         src.write_text(CPP, encoding="utf-8")
         exe = work / "replay"
-        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
-                        "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",
-                        "-fno-sanitize-recover=all", "-I", str(FW),
-                        "-I", str(work), str(src), "-o", str(exe)], check=True)
-        subprocess.run([str(exe)], check=True)
+        # PrintPause owns exactly one restore byte per fitted hotend.
+        # Exercise the unchanged named phase/menu oracle in both profiles.
+        for tools in (1, 2):
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
+                            "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",
+                            "-fno-sanitize-recover=all", f"-DNUM_EXTRUDER={tools}", "-I", str(FW),
+                            "-I", str(work), str(src), "-o", str(exe)], check=True)
+            subprocess.run([str(exe)], check=True)
 
 
 if __name__ == "__main__":
