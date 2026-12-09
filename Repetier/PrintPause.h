@@ -90,11 +90,11 @@ private:
     void park();
     void returnToPrint();
     bool moveBackToPrintPosition();
-    bool restoreExtruderTemperatures();
-    // CU-057 owns the wait and final Play/return decision. This helper only
-    // publishes admitted targets and preserves the obligation across Plays.
+    // Intent is admission only; it is not evidence that a target was reached.
     enum class RestoreIntent : uint8_t { NotRequired, NewTargets, VerifyTargets, Cancelled, Failed };
+    enum class RestoreResult : uint8_t { NotRequired, Satisfied, Cancelled, Failed };
     RestoreIntent prepareTemperatureRestore();
+    RestoreResult restoreExtruderTemperatures(RestoreIntent intent);
     bool restoreCheckRequired(uint8_t tool) const { return temperatureRestore_[tool] == verifyTarget; }
     bool hasRestoreFailure() const;
     friend class TemperatureController;

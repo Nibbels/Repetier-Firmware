@@ -230,6 +230,8 @@ struct PrintPause {
     bool owned = false;
     bool reheating = true;
     bool isReheating() { return reheating; }
+    bool restoreFailure = false; // actual PrintPause ledger is replayed independently
+    bool hasRestoreFailure() const { return restoreFailure; }
     bool blocksCalibration() const { return owned; }
     bool isPaused() const { return owned; }
     unsigned targetChanges = 0;
@@ -1469,8 +1471,10 @@ int main(int argc, char** argv) {
         allOff();
         assert(ThermalEmergency::faultLedger().firstFire().cause == ThermalEmergency::Cause::OverTemperature);
         assert(ThermalEmergency::faultLedger().firstFire().evidence.targetC == 10);
+#include "cu057-heater-wait-witness.inc"
     } else if (!std::strncmp(name, "wait-policy-", 12)) {
         using Mode = TemperatureController::WaitMode;
+        using Result = TemperatureController::WaitResult;
         for (auto* t : tempController) t->setTargetTemperature(0);
         service();
         GCode current{};
@@ -1486,7 +1490,7 @@ int main(int argc, char** argv) {
             waitForBed(&higher);
             assert(!visits && bed.targetTemperatureC == 32 && !HAL::outputDuty(bed.pwmIndex));
             c.setTargetTemperature(10);
-            c.waitForTargetTemperature(Mode::PauseResume);
+            assert(c.waitForTargetTemperature(Mode::PauseResume) == Result::Unmet);
             assert(!visits);
             waitForTemperatures();
             assert(visits == 1); // service once, no passive target participates
@@ -1557,7 +1561,7 @@ int main(int argc, char** argv) {
                 assert(visits <= 2);
                 extruder[0].tempControl.currentTemperatureC = visits == 1 ? 95.875f : 96.0f;
             };
-            c.waitForTargetTemperature(Mode::PauseResume);
+            assert(c.waitForTargetTemperature(Mode::PauseResume) == Result::Reached);
             assert(visits == 2); // inclusive 4 C pause boundary, not 4.125 C
         } else if (!std::strcmp(name, "wait-policy-retarget")) {
             bed.setTargetTemperature(60);
@@ -1586,13 +1590,27 @@ int main(int argc, char** argv) {
         } else if (!std::strcmp(name, "wait-policy-pause-cancel")) {
             c.setTargetTemperature(100);
             duringWait = [] { Printer::pause.reheating = false; };
-            c.waitForTargetTemperature(Mode::PauseResume);
+            assert(c.waitForTargetTemperature(Mode::PauseResume) == Result::Cancelled);
             assert(visits == 1 && !Printer::pause.isReheating());
         } else if (!std::strcmp(name, "wait-policy-pause-target")) {
             c.setTargetTemperature(100);
             duringWait = [] { extruder[0].tempControl.setTargetTemperature(10); };
-            c.waitForTargetTemperature(Mode::PauseResume);
+            assert(c.waitForTargetTemperature(Mode::PauseResume) == Result::Cancelled);
             assert(visits == 1 && c.targetTemperatureC == 10 && !HAL::outputDuty(0));
+        } else if (!std::strcmp(name, "wait-policy-other-restore-failed")) {
+            c.setTargetTemperature(100);
+            duringWait = [] { Printer::pause.restoreFailure = true; };
+            assert(c.waitForTargetTemperature(Mode::PauseResume) == Result::Unmet);
+            assert(visits == 1 && c.targetTemperatureC == 100);
+        } else if (!std::strcmp(name, "wait-policy-result-timeout")) {
+            temperatureAdcValues[c.adcIndex()] = 410;
+            now = UINT32_MAX - 150000;
+            service();
+            assert(c.currentTemperatureC > 33 && c.readingFresh());
+            stride = 100000;
+            const auto start = now;
+            assert(c.waitForTargetTemperature(Mode::GCode) == Result::Unmet);
+            assert(visits == 4 && now - start == 400000 && !HAL::outputDuty(0));
         } else if (!std::strcmp(name, "wait-policy-timeout")) {
             temperatureAdcValues[c.adcIndex()] = 410;
             now = UINT32_MAX - 150000;
@@ -1927,9 +1945,12 @@ def main():
         "unsupported", "no-rise", "hold-drift", "pwm", "watchdog", "wait",
         "wait-stale-hotend", "wait-stale-bed", "wait-stale-all", "wait-stale-resume", "wait-stale-low",
         "stop-target-admission", "passive-target-policy", "passive-target-absolute",
+        "cu057-no-rise", "cu057-plateau-hotend", "cu057-plateau-wrap", "cu057-phase-gap",
+        "cu057-plateau-bed", "cu057-plateau-pause", "cu057-plateau-all", "cu057-slow-bed",
+        "cu057-cooling", "cu057-cooling-stalled",
         "wait-policy-low", "wait-policy-all-settled", "wait-policy-cooling", "wait-policy-all-boundary", "wait-policy-active-floor",
         "wait-policy-tolerance", "wait-policy-retarget", "wait-policy-cancel", "wait-policy-stop",
-        "wait-policy-pause-cancel", "wait-policy-pause-target", "wait-policy-timeout",
+        "wait-policy-pause-cancel", "wait-policy-pause-target", "wait-policy-other-restore-failed", "wait-policy-result-timeout", "wait-policy-timeout",
         "autotune-entry-unsupported", "autotune-entry-low", "autotune-entry-disabled",
         "autotune-entry-latched", "autotune-entry-decoupled", "autotune-entry-legacy-rejected", "autotune-entry-high",
         "autotune-entry-target", "autotune-bed-entry-target", "autotune-entry-controller", "autotune-late",

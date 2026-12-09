@@ -108,19 +108,29 @@ bool PrintPause::resume() {
     UI_STATUS_UPD(UI_TEXT_CONTINUING);
     uid.exitmenu();
 
-    const bool heated = restoreExtruderTemperatures();
-    if (!isReheating())
-        return true;
+    Drv8711::setExtruderStandby(false);
+    const auto intent = prepareTemperatureRestore();
+    const auto result = restoreExtruderTemperatures(intent);
+    if (!isReheating() || Printer::blockAll || Printer::printJob.externalChangesBlocked())
+        return true; // Stop/terminal owner may already have taken over.
 
-    if (heated) {
-        // A first Play restores the temperature. A second Play returns to print.
+    if (result == RestoreResult::Satisfied && intent == RestoreIntent::NewTargets) {
+        // A first Play restores the temperature. A second Play verifies it
+        // again before returning to print.
         const millis_t now = HAL::timeInMilliseconds();
         UI_STATUS_UPD(UI_TEXT_CONTINUING_READY);
         Printer::idleStatus.schedule(now + 30000);
         settle(now, reheatGraceMs);
-    } else {
+    } else if (result == RestoreResult::NotRequired || result == RestoreResult::Satisfied) {
         phase_ = Phase::ReturnRequested;
         waitUntilSettled();
+    } else {
+        // A previous individual wait may have scheduled idle Ready. Neither
+        // that nor the absence of a saved drop authorizes returning to print.
+        Printer::idleStatus.cancel();
+        UI_STATUS_UPD(UI_TEXT_PAUSED);
+        settle(HAL::timeInMilliseconds());
+        showWarning(ui_text_pause, ui_text_operation_denied);
     }
     return true;
 }
@@ -466,25 +476,48 @@ bool PrintPause::moveBackToPrintPosition() {
     return moveWhile(Phase::Returning, 0, 0, 0, extruderReturnSteps_) && !extruderReturnSteps_;
 }
 
-bool PrintPause::restoreExtruderTemperatures() {
-    Drv8711::setExtruderStandby(false);
-    bool waitForHeat = false;
-    for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
-        auto& heater = extruder[i].tempControl;
-        if (heater.paused) {
-            Extruder::setTemperatureForExtruder(heater.targetTemperatureC + heater.paused, i);
-            waitForHeat = true;
-        }
-    }
-    if (waitForHeat) {
-        UI_STATUS_UPD(UI_TEXT_HEATING_UP);
-        for (uint8_t i = 0; i < NUM_EXTRUDER && isReheating(); ++i) {
+PrintPause::RestoreResult PrintPause::restoreExtruderTemperatures(RestoreIntent intent) {
+    if (intent == RestoreIntent::Cancelled)
+        return RestoreResult::Cancelled;
+    if (intent == RestoreIntent::Failed)
+        return RestoreResult::Failed;
+
+    const float tolerance = TEMP_TOLERANCE + ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE;
+    // The first Play retains the old service-first wait for each active
+    // participant. Subsequent checks need service only if not all are ready.
+    bool firstPass = intent == RestoreIntent::NewTargets;
+    if (firstPass) UI_STATUS_UPD(UI_TEXT_HEATING_UP);
+    for (;;) {
+        if (!isReheating() || Printer::blockAll || Printer::heatingInhibited()
+            || Printer::printJob.externalChangesBlocked())
+            return RestoreResult::Cancelled;
+        if (hasRestoreFailure())
+            return RestoreResult::Failed;
+        if (intent == RestoreIntent::NotRequired)
+            return RestoreResult::NotRequired;
+
+        const millis_t now = HAL::timeInMilliseconds();
+        bool serviced = false;
+        for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
+            if (!restoreCheckRequired(i))
+                continue;
             auto& heater = extruder[i].tempControl;
-            if (heater.heatingRequested())
-                heater.waitForTargetTemperature(TemperatureController::WaitMode::PauseResume);
+            if (!heater.heatingRequested() || !heater.pidCalibrationValid() || !heater.sensorType)
+                return RestoreResult::Failed;
+            if (!firstPass && heater.readingFresh(now) && heater.withinTargetTolerance(tolerance))
+                continue;
+            const auto outcome = heater.waitForTargetTemperature(TemperatureController::WaitMode::PauseResume);
+            if (outcome != TemperatureController::WaitResult::Reached)
+                return outcome == TemperatureController::WaitResult::Cancelled
+                    ? RestoreResult::Cancelled : RestoreResult::Failed;
+            serviced = true;
+            if (!firstPass)
+                break; // After any service, all participants need a fresh common check.
         }
+        if (!serviced)
+            return RestoreResult::Satisfied; // One service-free pass, all current participants.
+        firstPass = false;
     }
-    return waitForHeat;
 }
 
 void PrintPause::settle(uint32_t now, uint32_t extraWarmTime) {

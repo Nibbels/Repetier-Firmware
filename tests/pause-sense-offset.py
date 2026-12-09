@@ -113,7 +113,7 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         section((firmware / "PanelMotion.cpp").read_text(), "bool Printer::canStartPanelJog()", "\nbool Printer::startPanelJog("),
         section(rf, "void handleStartStandby(", "\nstatic __attribute__((noinline)) void servicePrintFeatures("),
         section(z_motion, "void ZMotion::configureTravel(", "\nbool ZMotion::correctionLimited("),
-        section(thermal, "void TemperatureController::waitForTargetTemperature(", "\n// Fixed duty levels"),
+        section(thermal, "TemperatureController::WaitResult TemperatureController::waitForTargetTemperature(", "\n// Fixed duty levels"),
         pause.removeprefix('#include "Repetier.h"\n#include "StepExecutor.h"\n').replace("MoveQueue::capacity", "fixtureQueueCapacity"),
         idle[idle.index("void IdleStatus::schedule("):],
         stop.removeprefix('#include "Repetier.h"\n#include "GCodeInput.h"\n'),
@@ -253,6 +253,7 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         subprocess.run([*compile_replay, "-o", str(executable)], check=True)
         for scenario in (
             "park", "panel-e-ownership", "pause-manual-e", "pause-manual-e-advance", "short-pause", "interrupt", "panel", "return",
+            "cu057-pause-target-lost", "cu057-pause-after-ready-lost",
             "jog", "cancel", "queue", "home", "layer-fade",
             "layer-scale", "compensation-bounds", "pre-layer-fade",
             "digit-flow", "prime-complete", "prime-skip", "prime-abort", "prime-parameters", "prime-coordinate-staging",
@@ -275,7 +276,7 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         subprocess.run([*variant_compile, "-o", str(executable)], check=True)
         subprocess.run([str(executable), "digit-zero"], check=True, timeout=10)
         subprocess.run([*compile_replay, "-DNUM_EXTRUDER=2", "-o", str(executable)], check=True)
-        for scenario in ("prime-coordinate-staging", "dual-pause-off-hot", "dual-pause-both-hot", "dual-pause-heat-abort", "queued-transaction", "queued-panel-jog", "advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause"):
+        for scenario in ("cu057-pause-target-lost", "cu057-pause-after-ready-lost", "cu057-pause-simultaneous", "prime-coordinate-staging", "dual-pause-off-hot", "dual-pause-both-hot", "dual-pause-heat-abort", "queued-transaction", "queued-panel-jog", "advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause"):
             subprocess.run([str(executable), scenario], check=True, timeout=10)
 
 
