@@ -22,7 +22,8 @@ def replay():
     bodies = (section(ui, "// Panel input and status-page timing.", "bool UIMenuEntry::showEntry()")
               + section(ui, "void UIDisplay::closeMaintenance()", "uint8_t UIDisplay::pidMenuHeater() const")
               + section(ui, "static bool isPanelExtrusionKey(", "bool UIDisplay::needsFastKeyService(")
-              + section(ui, "void UIDisplay::fastAction()", "} // unlock") + "}\n")
+              + section(ui, "void UIDisplay::fastAction()", "void UIDisplay::dismissRecoveryDialog()")
+              + section(ui, "void UIDisplay::exitmenu()", "} // unlock") + "}\n")
     source = r'''
 #include <cassert>
 #include <cstdint>

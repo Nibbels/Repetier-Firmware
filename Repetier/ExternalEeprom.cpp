@@ -58,54 +58,46 @@ bool validRange(unsigned int address, uint8_t length) {
 
 // Retry only an address NACK followed by a completed STOP. Never replay
 // an uncertain data write, arbitration loss or timed-out transfer.
-bool writeWhenReady(TwiTransfer& transfer, uint8_t device, uint8_t* bytes, uint8_t length,
+Result writeWhenReady(TwiTransfer& transfer, uint8_t device, uint8_t* bytes, uint8_t length,
                     Service service) {
     TwiTransfer::finishActive();
     const uint32_t started = HAL::timeInMilliseconds();
     uint32_t now = started, servicedAt = started;
     do {
         if (!(length ? transfer.writeBuffer(device, bytes, length, now) : transfer.probe(device, now)))
-            return false;
+            return Result::TransportFault;
         if (waitBounded(transfer, now, service))
-            return true;
+            return Result::Ok;
         if (!transfer.addressNacked())
-            return false;
+            return Result::TransportFault;
         now = HAL::timeInMilliseconds();
         if (now - started >= writeReadyTimeoutMs)
-            return false;
+            return Result::AddressNack;
         if (service == Service::Mesh && now != servicedAt) {
             servicedAt = now;
             if (!EEPROM::serviceMeshIO())
-                return false;
+                return Result::TransportFault;
             // Restricted maintenance may have started a DMS transfer.
             TwiTransfer::finishActive();
             now = HAL::timeInMilliseconds();
         }
     } while (now - started < writeReadyTimeoutMs);
-    return false;
+    return Result::AddressNack;
 }
 
 bool writeFrame(int device, uint8_t* bytes, uint8_t length, Service service) {
     TwiTransfer transfer;
     // STOP starts internal programming. Require readiness before reporting
     // success; read-back verification remains the caller's responsibility.
-    return writeWhenReady(transfer, device, bytes, length, service)
-        && writeWhenReady(transfer, device, nullptr, 0, service);
+    return writeWhenReady(transfer, device, bytes, length, service)==Result::Ok
+        && writeWhenReady(transfer, device, nullptr, 0, service)==Result::Ok;
 }
 }
 
-bool writeByte(int addressI2C, unsigned int addressEEPROM, unsigned char data) {
-    if (!validRange(addressEEPROM, 1))
-        return false;
-    uint8_t bytes[] = {uint8_t(addressEEPROM >> 8), uint8_t(addressEEPROM), data};
-    return writeFrame(addressI2C, bytes, sizeof(bytes), Service::None);
-}
-
-bool writeWord(int addressI2C, unsigned int addressEEPROM, unsigned short data) {
-    // Preserve legacy byte-wise ordering until format-9 metadata retires.
-    return validRange(addressEEPROM, 2)
-        && writeByte(addressI2C, addressEEPROM, uint8_t(data >> 8))
-        && writeByte(addressI2C, addressEEPROM + 1, uint8_t(data));
+Result probe(uint8_t device) {
+    if(device>0x7f)return Result::TransportFault;
+    TwiTransfer transfer;
+    return writeWhenReady(transfer,device,nullptr,0,Service::None);
 }
 
 bool writePage(int device, unsigned int address, const uint8_t* data, uint8_t length, Service service) {
@@ -124,24 +116,11 @@ bool readBlock(int device, unsigned int address, uint8_t* data, uint8_t length, 
         return false;
     uint8_t bytes[] = {uint8_t(address >> 8), uint8_t(address)};
     TwiTransfer transfer;
-    if (!writeWhenReady(transfer, device, bytes, sizeof(bytes), service))
+    if (writeWhenReady(transfer, device, bytes, sizeof(bytes), service)!=Result::Ok)
         return false;
     const uint32_t now = HAL::timeInMilliseconds();
     return transfer.readBuffer(device, data, length, now)
         && waitBounded(transfer, now, service);
-}
-
-bool readWord(int addressI2C, unsigned int addressEEPROM, unsigned short& data) {
-    uint8_t bytes[2];
-    if (!readBlock(addressI2C, addressEEPROM, bytes, sizeof(bytes)))
-        return false;
-    data = (uint16_t(bytes[0]) << 8) | bytes[1];
-    return true;
-}
-
-unsigned short readWord(int addressI2C, unsigned int addressEEPROM) {
-    unsigned short data;
-    return readWord(addressI2C, addressEEPROM, data) ? data : 0xffff;
 }
 
 } // namespace ExternalEeprom

@@ -72,7 +72,7 @@ bool WorkingBedMesh::loadSector(unsigned int base, bool bootEye) {
     if (status == ProfileResult::TransportFault)
         EEPROM::meshTransferFault();
     else
-        printBedMeshMessage(PSTR("profile unavailable; select Off or scan"));
+        printBedMeshMessage(PSTR("profile unavailable. Select a valid profile or scan a new mesh."));
     return false;
 }
 
@@ -246,7 +246,7 @@ bool WorkingBedMesh::selectSlot(char slot) {
     slot_ = uint8_t(slot);
     if (status != ProfileResult::Ok || !publishProfile(profile, 0)) {
         abandonProfile();
-        printBedMeshMessage(PSTR("profile unavailable; select Off or scan"));
+        printBedMeshMessage(PSTR("profile unavailable. Select a valid profile or scan a new mesh."));
     } else {
         Printer::enableCMPnow();
     }
@@ -285,7 +285,7 @@ void WorkingBedMesh::restoreAtStartup(bool bootEye) {
         if (status == ProfileResult::TransportFault)
             EEPROM::meshTransferFault();
         else
-            printBedMeshMessage(PSTR("select Off or scan new mesh"));
+            printBedMeshMessage(PSTR("has no valid slot selection. Select Off or scan a new mesh."));
     }
 }
 

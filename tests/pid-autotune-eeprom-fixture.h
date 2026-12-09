@@ -36,6 +36,7 @@ struct UIDisplay {
     int lastButtonAction=0, pendingMaintenanceAction_=0;
     bool maintenanceOpen() const { return jogKeys_.active(); }
     void closeMaintenance();
+    void dismissRecoveryDialog();
     void exitmenu();
     void finishAction(int);
     void invalidatePage(){}
@@ -44,6 +45,7 @@ static UIDisplay pidPanel;
 static void recordStatus(const char* msg){pidPanel.setStatusP(msg);}
 #include "pid-menu.inc"
 static const char* dialogTag=nullptr;
+void UIDisplay::dismissRecoveryDialog(){assert(Printer::blockAll);dialogTag=nullptr;}
 static void showInformation(const char* tag,const char* line1,const char* line2){
     dialogTag=tag;
     assert(!std::strcmp(line1,"Verify defaults") && !std::strcmp(line2,"OK to confirm"));
@@ -58,7 +60,7 @@ namespace {
 bool menuReplay=false;
 bool loaded=true;
 volatile bool outputsAdmitted=true;
-bool lastOk=false,settingsFaultLatched=false;
+bool settingsFaultLatched=false;
 uint32_t pending=0;
 constexpr uint32_t OrdinaryAlerts=AllAlerts&~blockBit(BedSafety);
 Result lastSaveResult=Result::Ok;

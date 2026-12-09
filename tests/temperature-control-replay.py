@@ -589,8 +589,7 @@ int main(int argc, char** argv) {
         tuned=&c;
         c.pidPGain=77;c.pidIGain=7;c.pidDGain=111;
         c.updateTempControlVars();
-        EEPROM::storePidCalibration(0);
-        assert(EEPROM::lastOperationSucceeded() && stores==1);
+        assert(EEPROM::storePidCalibration(0) && stores==1);
         stores=0;
         PidEepromReplay::arm(mode);
         constexpr float factor=4096.f/1000.f;
@@ -614,7 +613,6 @@ int main(int argc, char** argv) {
         assert(newGains[0]!=77 && newGains[1]!=7 && newGains[2]!=111);
         assert(PidEepromReplay::faultFired()==bool(mode));
         assert(lastSaveResult==(mode==0?Result::Ok:mode==1?Result::TransportFault:Result::NeedsRecovery));
-        assert(EEPROM::lastOperationSucceeded()==!mode);
         assert(EEPROM::settingsReady()==!mode && c.pidCalibrationValid()==!mode);
         if(mode){
             assert(Printer::blockAll && Printer::movementLocked && Printer::heatingInhibited());
@@ -632,7 +630,7 @@ int main(int argc, char** argv) {
         // Recreate volatile startup state, retain the simulated EEPROM image.
         PidEepromReplay::reboot();
         Printer::blockAll=false;
-        loaded=outputsAdmitted=lastOk=settingsFaultLatched=false;
+        loaded=outputsAdmitted=settingsFaultLatched=false;
         pending=AllAlerts;
         pidPanel.statusMsg[0]=0;
         c.pidPGain=c.pidIGain=c.pidDGain=-1;
@@ -1806,11 +1804,11 @@ def main():
             + "default:break;}\nreturn true;}\nvoid LiveSettings::finishMotion(){}\n}\n",
         "pid-eeprom-runtime.inc": "namespace {\n"
             + section(runtime,"uint8_t thermalBlock(","TemperatureController& controller(")
-            + section(runtime,"bool idle() {","bool persist(const Patch*")
+            + section(runtime,"bool idle() {","bool persist(const Patch*").replace("uid.dismissRecoveryDialog();","pidPanel.dismissRecoveryDialog();")
             + section(runtime,"bool saveLive(","void progress()")
-            + section(runtime,"bool loadFull(","bool readBlockChecked(") + "}\n"
+            + section(runtime,"void reportRecovery()","bool readBlockChecked(") + "}\n"
             + section(runtime,"bool EEPROM::settingsReady()","bool EEPROM::acknowledgeRecovery()")
-            + section(runtime,"void EEPROM::storePidCalibration(","void EEPROM::storeDriveLimit("),
+            + section(runtime,"bool EEPROM::storePidCalibration(","void EEPROM::storeDriveLimit("),
         "lcd-reset.inc": reset_source(ui),
         "lcd-service.inc": section(ui, "void UIDisplay::serviceDisplay()", "} // serviceDisplay") + "}\n"
             + section(actions, "void UIDisplay::pressPlay()", "void UIDisplay::mainSwitchCase(")
