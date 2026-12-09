@@ -67,7 +67,16 @@ void exitControls(const PrimeReference& ref) {
                            uint16_t cap,bool expected) {
         SenseOffsetControl target{180};target.publishStoredLimits(1000,180);
         target.setThresholdDigits(1200);target.setMaxMicrometers(90);
-        assert(publishTracePreset(ref,target,e,803,31,fresh,enabled,rate,cap)==expected);
+        PresetProposal proposal{-17,true};
+        const bool admitted=proposeTracePreset(ref,e,803,31,fresh,enabled,rate,cap,proposal);
+        assert(admitted==expected);
+        // Keep the independent scalar and captured-exit oracle. The staged
+        // motion replay separately exercises the session-owned writer fence.
+        assert(target.limits().thresholdDigits==1200);
+        if(admitted) {
+            assert(proposal.digits==1500&&!proposal.clipped);
+            target.setThresholdDigits(proposal.digits);
+        } else assert(proposal.digits==-17&&proposal.clipped);
         const auto active=target.limits(),saved=target.storedLimits();
         assert(active.thresholdDigits==(expected?1500:1200)&&active.maxMicrometers==90);
         assert(saved.thresholdDigits==1000&&saved.maxMicrometers==180);
