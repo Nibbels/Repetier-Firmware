@@ -10,9 +10,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 
-def main():
-    tests = Path(__file__).resolve().parent
-    fw = tests.parent / "Repetier"
+def fragments(tests, fw):
     shared = runpy.run_path(str(tests / "task0043-prime-producer-exit.py"))
     replace = shared["replace"]
     prime = shared["instrument"]((fw / "StartLine.cpp").read_text(encoding="utf-8"))
@@ -27,11 +25,17 @@ def main():
     device = (tests / "strain-gauge-device.h").read_text(encoding="utf-8")
     device = replace(device, "struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };\n", "")
     gauge = (fw / "StrainGauge.cpp").read_text(encoding="utf-8")
+    return {"prime.inc": prime, "gauge-device.inc": device,
+            "strain-gauge-firmware.inc": gauge[gauge.index("namespace {"):],
+            "collector.cpp": fixture + '#include "task0043-prime-collector-exit.inc"\n'}
+
+
+def main():
+    tests = Path(__file__).resolve().parent
+    fw = tests.parent / "Repetier"
     with TemporaryDirectory(prefix="rfx-task0043-collector-exit-") as temp:
         build = Path(temp)
-        for name, content in (("prime.inc", prime), ("gauge-device.inc", device),
-                              ("strain-gauge-firmware.inc", gauge[gauge.index("namespace {"):]),
-                              ("collector.cpp", fixture + '#include "task0043-prime-collector-exit.inc"\n')):
+        for name, content in fragments(tests, fw).items():
             (build / name).write_text(content, encoding="utf-8")
         for tools in (1, 2):
             exe = build / f"collector-{tools}"
