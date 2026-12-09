@@ -266,7 +266,6 @@ GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
     steps[axis] = static_cast<int32_t>(delta);
     if (!Printer::directPosition(axis).canRequest(steps[axis]))
         return {GuardedMoveStatus::Denied, origin};
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
     {
         InterruptProtectedBlock lock;
         if (!admitted() || guardedAxisPosition(axis) != origin)
@@ -280,8 +279,8 @@ GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
     prepareDirectMove(steps, false, feedrate, stop);
     while (directMoveActive())
         Commands::checkForPeriodicalActions(Calibrating);
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
     const int32_t position = guardedAxisPosition(axis);
+    if (position != origin) Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
     if (Printer::blockAll || Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(axis) ||
         (output && (!Printer::printJob.presenting() || !Printer::areAxisHomed())))
         return {GuardedMoveStatus::Cancelled, position};
@@ -435,20 +434,25 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, float 
                                                         primaryAcceleration,panelJog);
     direct.markStepProfileReady();
 
-    InterruptProtectedBlock publish;
-    if (Printer::blockAll
-        || Printer::printJob.emergencyLocked() || !directMovePreparing(direct.task)
-    ) {
-        abortDirectMoveForEmergency();
-        // Fixed physical axes: no variable index/stride calculation under IRQ mask.
-        Printer::stopDirectAxis(X_AXIS);
-        Printer::stopDirectAxis(Y_AXIS);
-        Printer::stopDirectAxis(Z_AXIS);
-        Printer::stopDirectAxis(E_AXIS);
-        return;
+    bool cancelled;
+    {
+        InterruptProtectedBlock publish;
+        if (Printer::blockAll
+            || Printer::printJob.emergencyLocked() || !directMovePreparing(direct.task)
+        ) {
+            abortDirectMoveForEmergency();
+            // Fixed physical axes: no variable index/stride calculation under IRQ mask.
+            Printer::stopDirectAxis(X_AXIS);
+            Printer::stopDirectAxis(Y_AXIS);
+            Printer::stopDirectAxis(Z_AXIS);
+            Printer::stopDirectAxis(E_AXIS);
+            return;
+        }
+        cancelled = direct.task == DIRECT_PREPARING_STOPPED;
+        direct.task = cancelled ? DIRECT_PREPARED_CANCELLED :
+            (stoppable ? DIRECT_PREPARED_STOPPABLE : DIRECT_PREPARED);
     }
-    direct.task = direct.task == DIRECT_PREPARING_STOPPED ? DIRECT_PREPARED_CANCELLED :
-        (stoppable ? DIRECT_PREPARED_STOPPABLE : DIRECT_PREPARED);
+    if (!cancelled) Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
 }
 
 // Call with interrupts masked. During preparation only the phase is shared.

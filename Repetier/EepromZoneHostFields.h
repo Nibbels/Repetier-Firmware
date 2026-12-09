@@ -111,8 +111,6 @@
     EEPROM_HOST_ITEM(address(Field::F_RF_CASE_LIGHT_MODE), Com::tEPRCaseLightsMode, 3, true)
 
 
-    EEPROM_HOST_ITEM(address(Field::F_MAX_INACTIVE_TIME), Com::tEPRMaxInactiveTime, 3, true)
-    EEPROM_HOST_ITEM(address(Field::F_STEPPER_INACTIVE_TIME), Com::tEPRStopAfterInactivty, 3, true)
     EEPROM_HOST_ITEM(address(Field::F_RF_PREHEAT_A_BED), zonePreheatABed, 3, true)
     EEPROM_HOST_ITEM(address(Field::F_RF_PREHEAT_A_HOTEND), zonePreheatAHotend, 3, true)
     EEPROM_HOST_ITEM(address(Field::F_RF_PREHEAT_B_BED), zonePreheatBBed, 3, true)
