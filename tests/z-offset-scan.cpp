@@ -11,6 +11,8 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <initializer_list>
+#include <string>
 #include <utility>
 #include <vector>
 #include "CalibrationScan.h"
@@ -103,7 +105,7 @@ void disableCMPnow(bool wait) { assert(wait); }
 void enableCMPnow() { assert(areAxisHomed()); ++cmpEnables; }
 ScanStrainGauge strainGauge;
 bool blockAll = false;
-struct { bool busy=false, blocked=false; bool isIdle() const { return !busy && !blocked; } bool isBusy() const { return busy; } bool commandsBlocked() const { return blocked; } bool emergencyLocked()const{return locked;} bool locked=false; } printJob;
+struct { bool busy=false, blocked=false, completion=false; bool isIdle() const { return !busy && !blocked && !completion; } bool isBusy() const { return busy || completion; } bool commandsBlocked() const { return blocked; } bool emergencyLocked()const{return locked;} bool locked=false; } printJob;
 struct { bool paused=false, servicing=false; bool isPaused() const { return paused; } bool blocksCalibration() const { return paused || servicing; } } pause;
 struct { void cancel() {} void schedule(uint32_t) {} } idleStatus;
 struct { void recordActivity(uint32_t) {} } inactivity;
@@ -172,8 +174,6 @@ InterruptProtectedBlock::InterruptProtectedBlock() {
 
 constexpr int Calibrating = 1;
 namespace GCodeInput {
-bool scriptActive=false;
-bool flashScriptActive(){return scriptActive;}
 void keepAlive(int state) {
     assert(state == Calibrating);
     ++serviced;
@@ -185,13 +185,58 @@ using std::max;
 }
 namespace Com {
 constexpr char tUnknownCommand[] = "unknown command";
-template<class... Args> void printF(Args...) {}
-template<class... Args> void printFLN(Args...) {}
-template<class... Args> void printErrorFLN(Args...) {}
+// Host-only transcript capture; real AVR number/CRLF formatting is checked
+// by communication-format/host-messages, not by this modeled serial sink.
+std::string pending;
+std::vector<std::string> transcript;
+struct Correction { float millimeters; uint8_t precision; };
+std::vector<Correction> corrections;
+void printF(const char* text) { pending += text; }
+template<class T> void printF(const char* text, T value) {
+    pending += text;
+    pending += std::to_string(value);
+}
+void printF(const char* text, float value, uint8_t digits = 2) {
+    char buffer[64];
+    const int n = std::snprintf(buffer, sizeof(buffer), "%.*f", int(digits), double(value));
+    assert(n >= 0 && unsigned(n) < sizeof(buffer));
+    pending += text;
+    pending += buffer;
+}
+void printFLN(const char* text) {
+    printF(text);
+    transcript.push_back(pending);
+    pending.clear();
+}
+template<class T> void printFLN(const char* text, T value) {
+    printF(text, value);
+    printFLN("");
+}
+void printFLN(const char* text, float value, uint8_t digits = 2) {
+    if (!std::strcmp(text, "Z correction [mm]: "))
+        corrections.push_back({value, digits});
+    printF(text, value, digits);
+    printFLN("");
+}
+void printErrorFLN(const char* text) {
+    printF("Error:");
+    printFLN(text);
+}
+void expect(std::initializer_list<std::string> expected) {
+    assert(pending.empty());
+    assert(transcript == std::vector<std::string>(expected));
+    transcript.clear();
+}
+unsigned count(const char* text) {
+    return unsigned(std::count(transcript.begin(), transcript.end(), text));
+}
 }
 
 void showAbortScanReason(const char*, ScanAbort reason) { abortedWith = reason; }
-void showMyPage(const char*, const char*, const char*, const char*) {}
+void showMyPage(const char* first, const char* second, const char* third, const char* fourth) {
+    assert(first == ui_text_heat_bed_zoffset_search_status && second == ui_text_heat_bed_zoffset_fix_z1);
+    assert(third == ui_text_heat_bed_zoffset_fix_z2 && fourth == ui_text_statusmsg);
+}
 constexpr char ui_text_mesh_save_failed[] = "Mesh save failed";
 void showError(const char*, const char* message) { assert(message == ui_text_mesh_save_failed); ++saveErrors; }
 static bool eMotorPowered = true, oldOutputsDrained = false;
@@ -449,6 +494,7 @@ static void checkRejectedScanPoint(bool badX) {
     seed.Y = 6;
     seed.S = 75;
     Commands::executeGCode(&seed);
+    Com::expect({"M3900/M3901 X:4 Y:6 S:0.75"});
     const auto before = zOffsetScan.settings();
     assert(before.point.x == 4 && before.point.y == 6 && before.learningRate == 0.75f);
     assert(EEPROM::pointWrites == 1);
@@ -469,6 +515,7 @@ static void checkRejectedScanPoint(bool badX) {
                 code.Y = badX ? 3 : value;
                 code.S = 10;
                 Commands::executeGCode(&code);
+                Com::expect({"M3900/M3901: Invalid settings; use X/Y mesh indices and S (0..100%)."});
                 const auto after = zOffsetScan.settings();
                 assert(after.point.x == before.point.x && after.point.y == before.point.y);
                 assert(after.learningRate == before.learningRate);
@@ -490,6 +537,9 @@ static void checkValidScanPoints() {
         const auto writes = EEPROM::pointWrites;
         EEPROM::pointEdits.clear();
         Commands::executeGCode(&code);
+        assert(expectedRate == 0.25f || expectedRate == 0.5f);
+        Com::expect({"M3900/M3901 X:" + std::to_string(expectedX) + " Y:" +
+            std::to_string(expectedY) + (expectedRate == 0.25f ? " S:0.25" : " S:0.50")});
         const auto result = zOffsetScan.settings();
         assert(result.point.x == expectedX && result.point.y == expectedY);
         assert(result.learningRate == expectedRate);
@@ -693,6 +743,7 @@ int main(int argc, char** argv) {
                 code.r = flags & 1;
                 code.p = flags & 2;
                 GCodeCommands::Calibration::configureZOffsetScan(&code);
+                Com::expect({"M3900/M3901: Invalid settings; use X/Y mesh indices and S (0..100%)."});
                 const auto current = zOffsetScan.settings();
                 assert(current.point.x == initial.point.x && current.point.y == initial.point.y);
                 assert(current.learningRate == initial.learningRate);
@@ -702,21 +753,43 @@ int main(int argc, char** argv) {
         GCode code;
         code.M = 3901;
         GCodeCommands::Calibration::configureZOffsetScan(&code);
+        Com::expect({"Error: Select a valid measured bed mesh or run a bed mesh scan."});
         assert(loaded == 0 && EEPROM::pointWrites == 0 && !zOffsetScan.active());
         // Boot or an explicit slot change supplies the measured grid. A
         // settings query on an empty slot cannot change the motion owner.
         assert(BedMesh::reloadActive());
         GCodeCommands::Calibration::configureZOffsetScan(&code);
+        Com::expect({"M3900/M3901 X:2 Y:3 S:0.50"});
         const auto current = zOffsetScan.settings();
         assert(current.point.x == 2 && current.point.y == 3 && current.learningRate == 0.5f);
         assert(loaded == 1 && EEPROM::pointWrites == 1 && !zOffsetScan.active() && !homedZ && !negativeMoves);
+        // An invalid S retains the previous rate; only M3900 reports a
+        // skipped scan. The existing XY persistence policy is unchanged.
+        for (long rate : {-1L, 101L}) {
+            GCode invalid;
+            invalid.x = invalid.y = false;
+            invalid.S = rate;
+            invalid.M = 3901;
+            GCodeCommands::Calibration::configureZOffsetScan(&invalid);
+            Com::expect({"M3900/M3901: S must be 0..100%; previous rate retained.",
+                         "M3900/M3901 X:2 Y:3 S:0.50"});
+            invalid.M = 3900;
+            GCodeCommands::Calibration::configureZOffsetScan(&invalid);
+            Com::expect({"M3900/M3901: S must be 0..100%; previous rate retained.",
+                         "M3900/M3901 X:2 Y:3 S:0.50",
+                         "M3900: invalid settings; scan skipped"});
+            assert(zOffsetScan.settings().learningRate == 0.5f &&
+                   EEPROM::pointWrites == 1 && !zOffsetScan.active());
+        }
         startZOScan();
         assert(zOffsetScan.active() && !Calibration::scanSession.aborting());
         code.X = 4;
         GCodeCommands::Calibration::configureZOffsetScan(&code);
+        Com::expect({"M3900/M3901: scan in progress"});
         assert(zOffsetScan.settings().point.x == 2 && EEPROM::pointWrites == 1);
         code.M = 3900;
         GCodeCommands::Calibration::configureZOffsetScan(&code);
+        Com::expect({"M3900/M3901: scan in progress"});
         assert(zOffsetScan.active() && !Calibration::scanSession.aborting());
         assert(zOffsetScan.settings().point.x == 2 && EEPROM::pointWrites == 1);
         startZOScan();
@@ -785,10 +858,10 @@ int main(int argc, char** argv) {
         startZOScan();
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
         Printer::pause.servicing=false;
-        GCodeInput::scriptActive=true;
+        Printer::printJob.completion=true;
         startZOScan();
         assert(!zOffsetScan.active() && !homedZ && !homedXY);
-        GCodeInput::scriptActive=false;
+        Printer::printJob.completion=false;
         injectPauseAtAdmission=true;
         startZOScan();
         assert(!injectPauseAtAdmission && Printer::pause.paused);
@@ -887,6 +960,20 @@ int main(int argc, char** argv) {
             startZOScan();
         assert(serviced == tickCount);
         HAL::now += 10;
+    }
+    // The existing geometry and persistence assertions below remain
+    // authoritative. Check message selection for every complete caller case.
+    assert(Com::pending.empty());
+    assert(Com::count("Scan: Keep the hotend unloaded. Relieve filament tension; allow DMS readings to settle.") ==
+           unsigned(!(off || missing)));
+    assert(Com::count("Z-offset scan complete") == reported && Com::corrections.size() == reported);
+    if (reported) {
+        assert(reported == 1 && Com::transcript.size() >= 2);
+        assert(Com::transcript.back() == "Z-offset scan complete");
+        assert(Com::transcript[Com::transcript.size()-2].find("Z correction [mm]: ") == 0);
+        const auto& output = Com::corrections.front();
+        const long expectedSteps = unchanged || zeroLearning ? 0L : (budgetPhysical ? -1600L : -123L) - seedDepth;
+        assert(output.precision == 4 && output.millimeters == expectedSteps * Printer::mmPerStep(Z_AXIS));
     }
     if (*homeFault) {
         assert(abortedWith == ScanAbort::EndstopProtection);

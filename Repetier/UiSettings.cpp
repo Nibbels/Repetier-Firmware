@@ -40,6 +40,9 @@ __attribute__((noinline)) void UIDisplay::finishBedCutoff() {
 }
 
 void UIDisplay::finishAction(int action) {
+    if (Printer::printJob.externalChangesBlocked() &&
+        action != UI_ACTION_STOP_ACK && action != UI_ACTION_RF_RESET_ACK)
+        return;
     switch (action) {
     case UI_ACTION_RF_RESET_ACK: {
         if (confirmation_ != 1) {
@@ -67,11 +70,10 @@ void UIDisplay::finishAction(int action) {
             // continue only in case the user has chosen "Yes"
             break;
         }
-        EEPROM::restoreEEPROMSettingsFromConfiguration();
-        if(!EEPROM::lastOperationSucceeded())return;
+        if(!EEPROM::restoreEEPROMSettingsFromConfiguration())return;
         if(EEPROM::recoveryPending()) {
             exitmenu();
-            EEPROM::reportRecovery();
+            EEPROM::showRecovery();
             return;
         }
 
@@ -94,21 +96,21 @@ void UIDisplay::finishAction(int action) {
         const uint8_t heater = pidMenuHeater();
         if (heater >= NUM_TEMPERATURE_LOOPS)
             break;
-        const bool bed = heater == NUM_EXTRUDER;
-        const int method = (bed ? 2 : 0) + (action == UI_ACTION_CHOOSE_PID_ROBUST ? 1 : 0);
-        const int tuningTargetC = bed ? 60 : 210;
-        const int cycles = bed ? 16 : 10;
-        bool writeeeprom = true;
         // Show menu and message to user: He cant do anything until autotune is over.
         exitmenu();
         menuPos[0] = 3; // Show temps
-        tempController[heater]->autotunePID(tuningTargetC, heater, cycles, writeeeprom, method);
+        tempController[heater]->autotunePID(action == UI_ACTION_CHOOSE_PID_ROBUST
+            ? TemperatureController::AutotuneStyle::Robust
+            : TemperatureController::AutotuneStyle::Dynamic);
         break;
     }
     }
 } // finishAction
 
 void UIDisplay::changeSwitchCase(int action, int8_t increment) {
+    if (Printer::printJob.externalChangesBlocked() &&
+        action != UI_ACTION_STOP_ACK && action != UI_ACTION_RF_RESET_ACK)
+        return;
     switch (action) {
     case UI_ACTION_BED_CUTOFF: {
         const int candidate=int(bedCutoffCandidate_)+increment;
@@ -413,8 +415,7 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
     const auto idle = [] {
         return Printer::printJob.isIdle() && !Printer::blockAll &&
                !PrintLine::hasLines() && !PrintLine::directMoveActive() &&
-               !Printer::pause.blocksCalibration() && !isAnyScanRunning() &&
-               !GCodeInput::flashScriptActive();
+               !Printer::pause.blocksCalibration() && !isAnyScanRunning();
     };
     if (idle() &&
         Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel) &&
@@ -431,8 +432,7 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                 const float steps=Printer::stepsPerMm(axis)*factor;
                 if(!cartesianGeometry(steps,Printer::axisLengthMm(axis),0) ||
                    !axisResolution(steps,ACCELERATION_MIN_XY,
-                        ACCELERATION_MAX_XY) ||
-                   !signedStepFits(Printer::pause.parkSteps(axis)*factor))
+                        ACCELERATION_MAX_XY))
                     return;
             } else if(axis-E_AXIS<NUM_EXTRUDER) {
                 const auto& tool=extruder[axis-E_AXIS];
@@ -444,7 +444,7 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
         // This established disable transaction clears CMP, inhibits E,
         // invalidates homing and sets all XYZ planner/motor references to
         // zero. These discarded references need no rescaling or overflow
-        // checks. Park offsets survive and retain their physical distances.
+        // checks. Park offsets already belong to PrintPause in physical mm.
         Printer::disableAllSteppersNow();
         if (!idle()) return;
         // No queued/direct/scan owner can consume the new calibration.
@@ -465,7 +465,6 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
                 changedMask |= 1U << axis;
                 if (axis < E_AXIS) {
                     Printer::setStepsPerMm(axis, Printer::stepsPerMm(axis) * factor);
-                    Printer::pause.scaleParkSteps(axis, factor);
                     updatederived = true;
                 } else if (axis - E_AXIS < NUM_EXTRUDER) {
                     // Five physical driver channels exist even on a

@@ -107,7 +107,8 @@ namespace Com {
 constexpr const char* tError = "error";
 constexpr const char* tSemiColon = ";";
 std::string line, lastLine;
-void println() { lastLine = line; line.clear(); }
+unsigned completeLines = 0;
+void println() { lastLine = line; line.clear(); ++completeLines; }
 void printF(const char* text) { line += text; }
 void printFLN(const char* text) { printF(text); println(); }
 template<typename... T> void printF(T...) {}
@@ -474,16 +475,24 @@ static void profileLifecycle() {
     eeprom[0]=0; eeprom[1]=9; eeprom[4]=0; eeprom[5]=7;
     uint8_t legacy[firstAddress];
     std::memcpy(legacy,eeprom,sizeof(legacy));
+    unsigned lines = Com::completeLines;
     bootMesh();
+    assert(Com::completeLines == lines + 1 &&
+           Com::lastLine == "Bed mesh has no valid slot selection. Select Off or scan a new mesh.");
     assert(!workingMesh.profileReady() && !workingMesh.available() && !Printer::compensation);
     assert(workingMesh.activeSlot()==1 && !Printer::zOffset.manualMicrometers());
     assert(!workingMesh.setManualOffset(50)); // cannot commission a missing measured grid
     assert(workingMesh.selectSlot(0) && workingMesh.profileReady() && !workingMesh.available());
     assert(workingMesh.setManualOffset(50));
+    lines = Com::completeLines;
     bootMesh();
+    assert(Com::completeLines == lines);
     assert(!workingMesh.activeSlot() && workingMesh.profileReady() && !workingMesh.available());
     assert(Printer::zOffset.manualMicrometers()==50 && Printer::zOffset.effectiveSteps()==5);
+    lines = Com::completeLines;
     saveMeasured(1);
+    assert(Com::completeLines == lines + 1 &&
+           Com::lastLine == "Bed mesh profile unavailable. Select a valid profile or scan a new mesh.");
     assert(!Printer::zOffset.manualMicrometers());
     assert(workingMesh.highestZSteps()==-1 && workingMesh.reliefSteps()==20);
     const auto shapeStart=slotAddress(1)+pageSize;
@@ -552,7 +561,9 @@ static void profileLifecycle() {
     std::memcpy(source,eeprom+slotAddress(1),sizeof(source));
     const auto combined=Printer::zOffset.effectiveSteps();
     GCode copy=GCodeInput::command(3902,32|1024,2);
+    lines = Com::completeLines;
     adjustBedMesh(&copy);
+    assert(Com::completeLines == lines + 1);
     assert(Com::lastLine=="M3902: OK" && workingMesh.activeSlot()==2 && !Printer::zOffset.manualMicrometers());
     assert(Printer::zOffset.effectiveSteps()==combined);
     assert(!std::memcmp(source,eeprom+slotAddress(1),sizeof(source)));
@@ -564,7 +575,9 @@ static void profileLifecycle() {
          GCodeInput::command(3902,32|1024,2,0,4)}) {
         const auto errors=GCodeCommands::syntaxErrors;
         previous=writes;
+        lines = Com::completeLines;
         adjustBedMesh(&bad);
+        assert(Com::completeLines == lines); // syntax reporter is a separate stub
         assert(GCodeCommands::syntaxErrors==errors+1 && writes==previous);
     }
     previous=writes;
@@ -590,7 +603,9 @@ static void profileLifecycle() {
     assert(!nestedHomes && !panelActionsExcluded);
     attemptPanelHome=printing=false;
     queueBusy=true;
+    lines = Com::completeLines;
     adjustBedMesh(&transfer);
+    assert(Com::completeLines == lines + 2 && Com::lastLine == "M3902: ERROR");
     assert(writes==previous && Printer::zOffset.manualMicrometers()==-150);
     queueBusy=false;scanning=true;
     assert(!workingMesh.foldManualOffset(2) && !workingMesh.selectSlot(2));
@@ -602,17 +617,40 @@ static void profileLifecycle() {
     // Bad CRC is not a flat profile. The operator can select Off or rescan.
     eeprom[shapeStart+7]^=1;
     previous=writes;
+    lines = Com::completeLines;
     assert(!workingMesh.reload());
+    assert(Com::completeLines == lines + 1 &&
+           Com::lastLine == "Bed mesh profile unavailable. Select a valid profile or scan a new mesh.");
     assert(!workingMesh.profileReady() && !Printer::compensation && !Printer::zOffset.manualMicrometers());
     assert(writes==previous);
+    lines = Com::completeLines;
     bootMesh();
+    assert(Com::completeLines == lines + 1 &&
+           Com::lastLine == "Bed mesh profile unavailable. Select a valid profile or scan a new mesh.");
     assert(!workingMesh.profileReady() && !Printer::compensation);
     eeprom[shapeStart+7]^=1;bootMesh();
     assert(workingMesh.available() && Printer::zOffset.manualMicrometers()==-150);
+    lines = Com::completeLines;
     eeprom[selectorAddress+7]^=1;bootMesh();
+    assert(Com::completeLines == lines + 1 &&
+           Com::lastLine == "Bed mesh has no valid slot selection. Select Off or scan a new mesh.");
     assert(!workingMesh.profileReady() && !Printer::compensation);
     eeprom[selectorAddress+7]^=1;bootMesh();
     assert(workingMesh.available());
+
+    // A transport failure takes the modeled terminal fault path, never
+    // the human missing/invalid-profile recommissioning message.
+    for (unsigned failure : {selectorAddress, slotAddress(1)}) {
+        lines = Com::completeLines;
+        readFailure = int(failure);
+        bootMesh();
+        assert(Printer::blockAll && !workingMesh.profileReady() && !Printer::compensation);
+        assert(Com::completeLines == lines);
+        readFailure = -1;
+        bootMesh();
+        assert(workingMesh.available() && Printer::zOffset.manualMicrometers()==-150);
+        assert(Com::completeLines == lines);
+    }
     writeProtected=true;
     assert(!workingMesh.setManualOffset(80) && Printer::blockAll && !workingMesh.profileReady());
     writeProtected=false;bootMesh();
@@ -728,56 +766,58 @@ static void rawGridAdmission() {
 
 static void externalEepromTransactions() {
     constexpr unsigned at = 64;
-    unsigned short value = 0xaaaa;
+    uint8_t result[4] = {0xa5,0xaa,0xaa,0x5a};
     const unsigned beforeRead = readTransfers, beforeProbe = probes, beforeAddress = addressAttempts;
     eeprom[at] = 0x12;
     eeprom[at+1] = 0x34;
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, value) && value == 0x1234);
+    assert(ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, at, result+1, 2));
+    assert(result[1]==0x12 && result[2]==0x34);
     assert(readTransfers == beforeRead+1 && probes == beforeProbe && addressAttempts == beforeAddress+1);
-
-    // Reboot with a busy chip across millis() wrap: only address NACKs
-    // are retried, and the result is published only on complete success.
+    // Retain busy retry across wrap. Block reads may fill scratch partially;
+    // profile publication on error is independently denied by owner tests.
     busClock = UINT32_MAX-2;
     busyPolls = 4;
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, value) && value == 0x1234);
-    assert(busClock == 3 && !busyPolls);
-
-    for (unsigned byte = 0; byte < 2; ++byte) {
-        readFailure = at+byte;
-        const unsigned before = addressAttempts;
-        value = 0xabcd;
-        assert(!ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, value) && value == 0xabcd);
-        assert(addressAttempts == before+1);
+    assert(ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM, at, result+1, 2));
+    assert(result[1]==0x12 && result[2]==0x34 && busClock==3 && !busyPolls);
+    for (unsigned byte=0; byte<2; ++byte) {
+        readFailure=at+byte;
+        const unsigned before=addressAttempts;
+        result[1]=0xab; result[2]=0xcd;
+        assert(!ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM,at,result+1,2));
+        assert(addressAttempts==before+1 && result[0]==0xa5 && result[3]==0x5a);
+        assert(result[1]==(byte?0x12:0xab) && result[2]==0xcd);
     }
-    readFailure = -1;
-    const unsigned beforeMissing = addressAttempts;
-    missingChip = true;
-    assert(!ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, value) && value == 0xabcd);
-    assert(addressAttempts == beforeMissing+10);
-    missingChip = false;
-
-    const unsigned beforeWrites = writes, beforePoll = probes;
-    assert(ExternalEeprom::writeWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, 0x4567));
-    assert(writes == beforeWrites+2 && probes == beforePoll+10 && !busyPolls);
-    assert(eeprom[at] == 0x45 && eeprom[at+1] == 0x67);
-
-    // Failed data writes may already be partly persistent: do not retry
-    // them and do not write the low byte after the high byte fails.
-    writeFailure = at;
-    const unsigned beforeFailure = writes, beforeFailureProbe = probes;
-    assert(!ExternalEeprom::writeWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, 0x89ab));
-    assert(writes == beforeFailure+1 && probes == beforeFailureProbe);
-    writeFailure = -1;
-
-    // A timed-out program may still finish later. Report failure without
-    // writing the low byte; the next independent access can recover.
-    writeBusyPolls = 12;
-    const unsigned beforeTimeout = writes;
-    assert(!ExternalEeprom::writeWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, 0x89ab));
-    assert(writes == beforeTimeout+1 && busyPolls == 2 && eeprom[at+1] == 0x67);
-    writeBusyPolls = 4;
-    assert(ExternalEeprom::readWord(I2C_ADDRESS_EXTERNAL_EEPROM, at, value) && value == 0x8967);
-    eeprom[at] = eeprom[at+1] = 0xff;
+    readFailure=-1;
+    const unsigned beforeMissing=addressAttempts;
+    missingChip=true;
+    assert(!ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM,at,result+1,2));
+    assert(addressAttempts==beforeMissing+10);
+    missingChip=false;
+    const unsigned beforeWrites=writes,beforePoll=probes;
+    const uint8_t value[]={0x45,0x67};
+    assert(ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM,at,value,2));
+    assert(writes==beforeWrites+1 && probes==beforePoll+5 && !busyPolls);
+    assert(eeprom[at]==0x45 && eeprom[at+1]==0x67);
+    // A data NACK can leave a partly written page. Never replay it.
+    const uint8_t next[]={0x89,0xab};
+    writeFailure=at+1;
+    const unsigned beforeFailure=writes,beforeFailureProbe=probes;
+    assert(!ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM,at,next,2));
+    assert(writes==beforeFailure+1 && probes==beforeFailureProbe);
+    assert(eeprom[at]==0x89 && eeprom[at+1]==0x67);
+    writeFailure=-1;
+    assert(ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM,at,result+1,2));
+    assert(result[1]==0x89 && result[2]==0x67);
+    // A programming timeout can still leave both page bytes durable.
+    // Report failure, do not replay, and allow a later independent read.
+    writeBusyPolls=12;
+    const unsigned beforeTimeout=writes;
+    assert(!ExternalEeprom::writePage(I2C_ADDRESS_EXTERNAL_EEPROM,at,value,2));
+    assert(writes==beforeTimeout+1 && busyPolls==2);
+    writeBusyPolls=4;
+    assert(ExternalEeprom::readBlock(I2C_ADDRESS_EXTERNAL_EEPROM,at,result+1,2));
+    assert(result[1]==0x45 && result[2]==0x67 && writes==beforeTimeout+1);
+    eeprom[at]=eeprom[at+1]=0xff;
 }
 
 static void pageTransactions() {

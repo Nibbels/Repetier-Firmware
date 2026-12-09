@@ -72,8 +72,7 @@ static bool moveToolOffset(int32_t dx, int32_t dy, bool toolAlreadySelected) {
 
 void ToolOffsets::adjustSecondary(bool yAxis, int8_t increment) {
     if (!EEPROM::settingsReady() || Printer::toolHomingRequired() || !Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
-        PrintLine::hasLines() || PrintLine::directMoveActive() || isAnyScanRunning() ||
-        GCodeInput::flashScriptActive()) return;
+        PrintLine::hasLines() || PrintLine::directMoveActive() || isAnyScanRunning()) return;
 
     const uint8_t axis = yAxis ? Y_AXIS : X_AXIS;
     float& value = extruder[1].offsetMM.mm_[axis];
@@ -194,8 +193,6 @@ void Extruder::applyCurrentSettings() {
     motionJerk_ = effectiveJerk;
     if (effectiveJerk > current->maxEJerk && changed)
         Com::printFLN(PSTR("E jerk effective: "), effectiveJerk);
-
-    Printer::pause.setParkSteps(E_AXIS, long(Printer::stepsPerMm(E_AXIS) * SCRIPT_RETRACT_MM));
 
     const uint32_t stepInterval = PhysicalEClock::prepareInterval(
         Extruder::current->maxFeedrate, Extruder::current->stepsPerMM);

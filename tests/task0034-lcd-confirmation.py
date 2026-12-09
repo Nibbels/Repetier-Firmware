@@ -12,7 +12,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import sys
 sys.dont_write_bytecode = True
-from fixtures.pid_menu_context import fixture_records, resolver_source
+from fixtures.pid_menu_context import fixture_records, resolver_source, autotune_style_fragments
 
 fw = Path(__file__).resolve().parents[1] / "Repetier"
 src = (fw / "UiSettings.cpp").read_text()
@@ -42,21 +42,21 @@ harness = r'''
 #define UI_TEXT_RESTORE_DEFAULTS "restore defaults"
 constexpr unsigned NUM_TEMPERATURE_LOOPS = NUM_EXTRUDER + 1;
 #include "pid-menu-records.inc"
-enum Event { Commission, Error, Status, Refresh, Wait, Restore, Success,
+enum Event { Commission, Error, Status, Refresh, Wait, Restore,
     RecoveryCheck, Report, ThermalCheck, Exit, Stop, ResetText, Delay, Reset, Tune };
 std::vector<Event> events;
-bool commissionOK, motionOK, restoreOK, recovery, locked;
+bool commissionOK, motionOK, restoreOK, recovery, locked, lockOnRestore, completion;
 uint8_t passedCutoff;
 std::string status, error;
 unsigned chosenHeater;
-int chosenTemp, chosenCycles, chosenMethod;
+float chosenTemp;
+int chosenCycles, chosenMethod;
 bool chosenStore;
 namespace EEPROM {
 bool commissionBedCutoff(uint8_t v) { events.push_back(Commission); passedCutoff=v; return commissionOK; }
-void restoreEEPROMSettingsFromConfiguration() { events.push_back(Restore); }
-bool lastOperationSucceeded() { events.push_back(Success); return restoreOK; }
+bool restoreEEPROMSettingsFromConfiguration() { events.push_back(Restore); if(lockOnRestore)locked=true; return restoreOK; }
 bool recoveryPending() { events.push_back(RecoveryCheck); return recovery; }
-void reportRecovery() { events.push_back(Report); }
+void showRecovery(bool explicitCheck=false) { assert(!explicitCheck); events.push_back(Report); }
 }
 namespace Commands {
 enum class MotionWait { AllOutputs };
@@ -73,17 +73,26 @@ void printFLN(const char* s) { assert(std::string(s)=="Reset via Menu"); events.
 }
 
 namespace Printer {
-struct { bool emergencyLocked() { events.push_back(ThermalCheck); return locked; } } printJob;
+struct {
+    bool emergencyLocked() { events.push_back(ThermalCheck); return locked; }
+    bool externalChangesBlocked() const { return locked || completion; }
+} printJob;
 void stopPrint() { events.push_back(Stop); }
 }
-struct Controller {
-    void autotunePID(int temp, unsigned heater, int cycles, bool store, int method) {
-        events.push_back(Tune); chosenTemp=temp; chosenHeater=heater;
-        chosenCycles=cycles; chosenStore=store; chosenMethod=method;
-    }
+struct TemperatureController {
+    uint8_t pwmIndex=0;
+    #include "autotune-types.inc"
+    void autotunePID(AutotuneStyle);
+    void autotunePID(float temp, int cycles, bool store, AutotuneProfile profile);
 };
-Controller controllers[NUM_TEMPERATURE_LOOPS];
-Controller* tempController[NUM_TEMPERATURE_LOOPS];
+TemperatureController controllers[NUM_TEMPERATURE_LOOPS];
+TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
+void TemperatureController::autotunePID(float temp, int cycles, bool store, AutotuneProfile profile) {
+    assert(pwmIndex<NUM_TEMPERATURE_LOOPS && this==tempController[pwmIndex]);
+    events.push_back(Tune); chosenTemp=temp; chosenHeater=pwmIndex;
+    chosenCycles=cycles; chosenStore=store; chosenMethod=int(profile);
+}
+#include "autotune-style.inc"
 struct UIDisplay {
     char confirmation_=0;
     uint8_t bedCutoffCandidate_=0, menuLevel=5, menuPos[6]={};
@@ -107,7 +116,9 @@ void expect(std::initializer_list<Event> expected) {
 int main() {
     UIDisplay ui;
     unsigned n=0;
-    for (unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i) tempController[i]=&controllers[i];
+    for (unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i) {
+        controllers[i].pwmIndex=i; tempController[i]=&controllers[i];
+    }
     for (int action : { UI_ACTION_RF_RESET_ACK, UI_ACTION_STOP_ACK,
             UI_ACTION_RESTORE_DEFAULTS, UI_ACTION_CHOOSE_PID_ROBUST, UI_ACTION_CHOOSE_PID_DYNAMIC }) {
         ui.confirmation_=0; ui.finishAction(action); expect({}); ++n;
@@ -129,18 +140,21 @@ int main() {
         }
     }
     for (unsigned bits=0;bits<16;++bits) {
-        motionOK=bits&1; restoreOK=bits&2; recovery=bits&4; locked=bits&8;
+        motionOK=bits&1; restoreOK=bits&2; recovery=bits&4; locked=false; lockOnRestore=bits&8;
         ui.menuLevel=5; ui.finishAction(UI_ACTION_RESTORE_DEFAULTS);
         if (!motionOK) expect({Wait});
-        else if (!restoreOK) expect({Wait,Restore,Success});
-        else if (recovery) expect({Wait,Restore,Success,RecoveryCheck,Exit,Report});
-        else if (locked) expect({Wait,Restore,Success,RecoveryCheck,ThermalCheck});
+        else if (!restoreOK) expect({Wait,Restore});
+        else if (recovery) expect({Wait,Restore,RecoveryCheck,Exit,Report});
+        else if (locked) expect({Wait,Restore,RecoveryCheck,ThermalCheck});
         else {
-            expect({Wait,Restore,Success,RecoveryCheck,ThermalCheck,Exit,Status});
+            expect({Wait,Restore,RecoveryCheck,ThermalCheck,Exit,Status});
             assert(status=="restore defaults");
         }
         ++n;
     }
+    // The existing restore cases inject a terminal transition during
+    // restore, not before entering the newly guarded confirmation action.
+    locked=lockOnRestore=false;
     for (int action : {UI_ACTION_CHOOSE_PID_ROBUST, UI_ACTION_CHOOSE_PID_DYNAMIC}) {
         for (unsigned heater=0;heater<=NUM_TEMPERATURE_LOOPS;++heater) {
             ui.menuLevel=5; ui.menuPos[3]=255;
@@ -161,6 +175,20 @@ int main() {
             ++n;
         }
     }
+    // Completion and an already-published terminal latch independently
+    // deny machine-changing confirmations before any side effect.
+    for (unsigned blocked=0;blocked<2;++blocked) {
+        completion=blocked==0; locked=blocked==1;
+        ui.confirmation_=1;
+        for (int action : {UI_ACTION_RESTORE_DEFAULTS,UI_ACTION_BED_CUTOFF,
+                           UI_ACTION_CHOOSE_PID_ROBUST,UI_ACTION_CHOOSE_PID_DYNAMIC}) {
+            ui.finishAction(action); expect({}); ++n;
+        }
+        // Preserve the established Stop/Reset confirmation paths.
+        ui.finishAction(UI_ACTION_STOP_ACK); expect({Exit,Stop}); ++n;
+        ui.finishAction(UI_ACTION_RF_RESET_ACK); expect({ResetText,Delay,Reset}); ++n;
+    }
+    completion=locked=false;
     std::cout << "UI confirmation/commissioning: " << n << " cases PASS\n";
 }
 '''
@@ -170,6 +198,9 @@ with TemporaryDirectory(prefix="rfx-ui-finish-") as tmp:
     (p/"body.inc").write_text(body)
     (p/"pid-menu-records.inc").write_text(fixture_records(fw))
     (p/"pid-menu-context.inc").write_text(resolver_source(fw))
+    types, style = autotune_style_fragments(fw)
+    (p/"autotune-types.inc").write_text(types)
+    (p/"autotune-style.inc").write_text(style)
     (p/"test.cpp").write_text(harness)
     for board, extruders in (("RF1000",1),("RF2000",2),("RF2000v2",2),("RF2000-X44",1)):
         exe=p/"test"

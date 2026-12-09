@@ -199,14 +199,23 @@ def main():
     record('rx_tail_publication_separates_payload_peeks_and_retirements',rx_payload_retirement)
 
     def warm_main_contract():
-        # Minimal real AVR control flow for the two admitted code generations.
-        def image(framed):
+        # Synthetic control flow, with independently specified instruction
+        # words for all four authenticated prologue shapes. No ELF claim.
+        def image(frame):
+            framed=bool(frame)
             code={0x80:(4,'call',('0x100',),''),0x100:(2,'nop',(), '')}
+            flash=bytearray(0x200)
             pc=0x100
             if framed:
-                for op,reg in [('push',('r28',)),('push',('r29',)),('rcall',('.+0',)),
-                               ('in',('r28','0x3d')),('in',('r29','0x3e'))]:
-                    code[pc]=(2,op,reg,'');pc+=2
+                saved=[('push',('r28',),0x93cf),('push',('r29',),0x93df)]
+                rcall=('rcall',('.+0',),0xd000)
+                zero=('push',('r1',),0x921f)
+                reserve={4:[zero,zero],5:[rcall],13:[rcall]*3+[zero]*2}[frame]
+                for op,reg,word in saved+reserve+[
+                        ('in',('r28','0x3d'),0xb7cd),('in',('r29','0x3e'),0xb7de)]:
+                    code[pc]=(2,op,reg,'')
+                    flash[pc:pc+2]=word.to_bytes(2,'little')
+                    pc+=2
             else:
                 pc+=2
             init=pc
@@ -225,14 +234,18 @@ def main():
             back=pc;code[pc]=(2,'rjmp',(f'.{head-pc-2}',),'')
             img=TestImage(code);img.symbols['main']=0x100;img.sizes['main']=pc+2-0x100
             img.sizes['commandQueue']=95
+            img.flash=flash
+            # Static fixture SRAM ends above the command queue, below SP.
+            img.symbols['_end']=0x800600
             return img,init,prelude,head,back
         rejected=0
-        for framed in (False,True):
-            img,init,prelude,head,back=image(framed)
+        for frame in (0,4,5,13):
+            framed=bool(frame)
+            img,init,prelude,head,back=image(frame)
             expected=main_entry(img)
             _,_,crt,frame_end,reg,uses=expected
             c=mod.CPU(img)
-            assert enter_main_frame(c,frame_end,crt)==0x21fc-5*framed
+            assert enter_main_frame(c,frame_end,crt)==0x21fc-frame
             # Actual avr-objdump prints 0x2E (uppercase hex digits). The
             # proof must check the immediate's value, not its spelling.
             original=img.code[prelude]
@@ -250,13 +263,31 @@ def main():
                 bad.append((prelude,(2,'ldi',('r25','0x2E'),'')))
                 bad.append((init,(2,'rjmp',('.+2',),'')))
                 bad.append((0x104,(2,'rcall',('.+2',),'')))
+                bad.append((frame_end-2,(2,'in',('r29','0x3d'),'')))
+                if frame==13:
+                    bad.append((0x106,(2,'rcall',('.+2',),'')))
+                    bad.append((0x108,(2,'rcall',('.+2',),'')))
             for pc,instruction in bad:
                 original=img.code[pc];img.code[pc]=instruction
                 try: main_entry(img)
                 except AssertionError: rejected+=1
                 else: raise AssertionError(('accepted main mutation',hex(pc),instruction))
                 finally: img.code[pc]=original
-        return dict(reviewedFrames=[0,5],rejectedMutations=rejected)
+            if framed:
+                # Reject opcode/text disagreement and a static/stack collision
+                # even if the decoded CFG is otherwise unchanged.
+                img.flash[0x100]^=1
+                try: main_entry(img)
+                except AssertionError: rejected+=1
+                else: raise AssertionError('accepted mismatched frame opcode')
+                finally: img.flash[0x100]^=1
+                original_end=img.symbols['_end']
+                img.symbols['_end']=0x800000+0x21fc-frame+1
+                try: main_entry(img)
+                except AssertionError: rejected+=1
+                else: raise AssertionError('accepted static/stack collision')
+                finally: img.symbols['_end']=original_end
+        return dict(reviewedFrames=[0,4,5,13],rejectedMutations=rejected)
     record('warm_main_prologue_stride_definition_and_both_queue_uses',warm_main_contract)
 
     def caller_context():

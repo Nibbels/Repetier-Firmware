@@ -1,0 +1,81 @@
+--- a/Repetier/BedMeshStorage.h
++++ b/Repetier/BedMeshStorage.h
+@@ -73,5 +73,5 @@
+         EEPROM::meshTransferFault();
+     else
+-        printBedMeshMessage(PSTR("profile unavailable; select Off or scan"));
++        printBedMeshMessage(PSTR("profile unavailable. Select a valid profile or scan a new mesh."));
+     return false;
+ }
+@@ -247,5 +247,5 @@
+     if (status != ProfileResult::Ok || !publishProfile(profile, 0)) {
+         abandonProfile();
+-        printBedMeshMessage(PSTR("profile unavailable; select Off or scan"));
++        printBedMeshMessage(PSTR("profile unavailable. Select a valid profile or scan a new mesh."));
+     } else {
+         Printer::enableCMPnow();
+@@ -286,5 +286,5 @@
+             EEPROM::meshTransferFault();
+         else
+-            printBedMeshMessage(PSTR("select Off or scan new mesh"));
++            printBedMeshMessage(PSTR("has no valid slot selection. Select Off or scan a new mesh."));
+     }
+ }
+--- a/Repetier/ZOffsetScan.cpp
++++ b/Repetier/ZOffsetScan.cpp
+@@ -180,5 +180,5 @@
+     Printer::idleStatus.cancel();
+     Calibration::scanProbe.reset();
+-    Com::printFLN(PSTR("Scan: free hotend; release filament or wait"));
++    Com::printFLN(PSTR("Scan: Keep the hotend unloaded. Relieve filament tension; allow DMS readings to settle."));
+     phase_ = Phase::HomeForProbe;
+ }
+@@ -309,5 +309,5 @@
+     // fail if overflow occurred
+     if (result.overflow) {
+-        Com::printFLN(PSTR("Bed mesh shift out of range"));
++        Com::printFLN(PSTR("Z-offset scan: Invalid or out-of-range bed reference."));
+         Calibration::scanSession.requestAbort(ScanAbort::MeshOverflow);
+         abort();
+@@ -316,5 +316,5 @@
+     // fail if z>(Starthöhe - ein bisschen) occurred
+     if (result.tooHigh) {
+-        Com::printFLN(PSTR("Bed mesh too high for probe start"));
++        Com::printFLN(PSTR("Z-offset scan: Proposed bed reference exceeds probe start limit."));
+         Calibration::scanSession.requestAbort(ScanAbort::MeshHeight);
+         abort();
+@@ -323,5 +323,5 @@
+     // fail if z>0 occurred
+     if (result.aboveZero) {
+-        Com::printFLN(PSTR("Warning: clean nozzle and check Z screw"));
++        Com::printFLN(PSTR("Warning: Proposed bed reference above Z=0; clean the nozzle and check the Z screw."));
+     }
+     const bool saved = !result.writeFailed;
+@@ -429,5 +429,5 @@
+     if (pCommand->hasR() || pCommand->hasP() ||
+         (hasX && !validIndex(pCommand->X)) || (hasY && !validIndex(pCommand->Y))) {
+-        Com::printFLN(PSTR("M3900/M3901: invalid settings"));
++        Com::printFLN(PSTR("M3900/M3901: Invalid settings; use X/Y mesh indices and S (0..100%)."));
+         return;
+     }
+@@ -448,5 +448,5 @@
+                 settings.point.y = selectIndex(Y_AXIS, pCommand->Y, spread.y);
+             if ((hasX && !settings.point.x) || (hasY && !settings.point.y)) {
+-                Com::printFLN(PSTR("M3900/M3901: no safe support"));
++                Com::printFLN(PSTR("M3900/M3901: No admissible probe point in the measured area."));
+                 return;
+             }
+@@ -454,5 +454,5 @@
+             if (pCommand->hasS()) {
+                 if (invalidRate)
+-                    Com::printFLN(PSTR("M3900/M3901: S outside 0..100"));
++                    Com::printFLN(PSTR("M3900/M3901: S must be 0..100%; previous rate retained."));
+                 else
+                     settings.learningRate = (float)pCommand->S * 0.01f;
+@@ -478,5 +478,5 @@
+         }
+     } else {
+-        Com::printErrorFLN(PSTR(" Run a bed scan first"));
++        Com::printErrorFLN(PSTR(" Select a valid measured bed mesh or run a bed mesh scan."));
+     }
+ }

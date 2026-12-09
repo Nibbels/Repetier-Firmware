@@ -27,7 +27,6 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         'struct { bool blocksCalibration(){return false;} int32_t parkSteps(uint8_t){return 0;} '
         'void scaleParkSteps(uint8_t,float){ assert(driveDisabled && !cmpActive); } } pause;')
     source = source.replace('++drainCalls;', 'assert(panelExcluded); ++drainCalls;')
-    source = source.replace('static void keepAlive(int state)', 'static bool flashScriptActive(){return false;} static void keepAlive(int state)')
     source += r'''
     #include "Drv8711.h"
     namespace Drv8711 {
@@ -74,7 +73,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     }
     '''
     runtime = (FW / 'EepromZoneRuntime.cpp').read_text()
-    source += section(runtime, 'bool invalidateMeshes() {', 'bool loadFull(')
+    source += section(runtime, 'bool invalidateMeshes() {', 'void reportRecovery()')
     source += section(runtime, 'void EEPROM::storeMicrostepConfiguration(', 'void EEPROM::storeCaseLight(')
     ui = (FW / 'UiSettings.cpp').read_text()
     micro = section(ui, 'void UIDisplay::changeMicrostepSetting(', '\n__attribute__((noinline)) void UIDisplay::changeMotionSetting')

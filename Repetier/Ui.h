@@ -270,8 +270,8 @@ public:
     // refresh do not use this flag. No interrupt mask is held by the scope.
     class ScopedActionExclusion {
     public:
-        explicit ScopedActionExclusion(UIDisplay& display)
-            : display_(display), owns_(!(display.flags & UI_FLAG_SLOW_ACTION_RUNNING)) {
+        explicit ScopedActionExclusion(UIDisplay& display, bool exclude = true)
+            : display_(display), owns_(exclude && !(display.flags & UI_FLAG_SLOW_ACTION_RUNNING)) {
             if (owns_) display_.flags |= UI_FLAG_SLOW_ACTION_RUNNING;
         }
         ~ScopedActionExclusion() {
@@ -293,6 +293,7 @@ public:
     void scheduleMessageReturn(millis_t deadline);
     void setStatusP(PGM_P txt, bool error = false);
     void setStatus(const char* txt, bool error = false); // RAM text: copied literally
+    void dismissRecoveryDialog();
     void exitmenu();
 
 private:

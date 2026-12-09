@@ -6,7 +6,7 @@ import tempfile
 
 root=Path(__file__).resolve().parents[1]
 src=(root/"Repetier/PrintJob.cpp").read_text()
-body=src[src.index("void PrintJob::service("):]
+body=src[src.index("void PrintJob::service("):src.index("// Shared foreground admission:")]
 code=r"""
 #include <cassert>
 #include <cstdint>
@@ -33,23 +33,31 @@ struct ExtrusionOutput {
 struct Printer {static ExtrusionOutput extrusionOutput; static bool blockAll; static void finishPrintStop(){++effects;}};
 bool Printer::blockAll=false;
 ExtrusionOutput Printer::extrusionOutput;
-static void outputObject(bool){++effects;}
+// Physical output/tail are separately replayed; here any entry into
+// either owner is a forbidden side effect after terminal publication.
+void PrintJob::runCompletion(bool){++effects;}
+void PrintJob::presentObject(bool){++effects;}
 """
 end=r"""
 int main(){
     unsigned count=0;
-    for(unsigned phase=0;phase<5;++phase)
+    for(unsigned phase=0;phase<9;++phase)
     for(uint32_t start:{0u,0xfffffff0u}){
         PrintJob j;
-        if(phase>=1)j.admitPrintMotion();
-        if(phase>=2)assert(j.beginStop());
-        if(phase>=3)assert(j.finishStop(start));
+        if(phase>=1 && phase!=5)j.admitPrintMotion();
+        if(phase>=2 && phase<=4)assert(j.beginStop());
+        if(phase>=3 && phase<=4)assert(j.finishStop(start));
         if(phase==4)j.service(start+2001);
+        if(phase>=5)assert(j.beginCompletion());
+        if(phase>=7)assert(j.beginPresentation());
+        if(phase==8)assert(j.beginStop());
         assert(j.beginThermalEmergency());
         effects=0;
         for(unsigned n=0;n<100;++n){
             assert(j.emergencyLocked()&&j.commandsBlocked()&&!j.isPrinting());
             assert(!j.beginThermalEmergency()&&!j.beginStop());
+            assert(!j.beginCompletion()&&!j.beginPresentation());
+            j.leaveCompletion();
             j.admitPrintMotion();j.finishPrintMotion();
             j.service(start+n*1000);
             j.servicePendingOutput(start+n*1000);
@@ -58,7 +66,7 @@ int main(){
         ++count;
     }
     // A mechanical stop must not release the print-stop inhibit or start
-    // outputObject, even when the previous job is already waiting.
+    // physical presentation, even when the previous job is already waiting.
     PrintJob mechanical;
     mechanical.admitPrintMotion();
     assert(mechanical.beginStop());
@@ -68,7 +76,7 @@ int main(){
     effects=0;
     mechanical.servicePendingOutput(5000);
     assert(effects==0 && mechanical.commandsBlocked());
-    std::printf("Thermal job terminal: %u initial phase/time cases, 1000 attempted transitions; no output, no side effects\n",count);
+    std::printf("Thermal job terminal: %u initial phase/time cases, %u attempted transitions; no output, no side effects\n",count,count*100);
 }
 """
 with tempfile.TemporaryDirectory() as d:

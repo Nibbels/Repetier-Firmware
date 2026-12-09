@@ -37,7 +37,8 @@ namespace Printer {
     bool terminal=false, permitted=true;
     int brakes=0;
     int32_t motor[3]={}; std::vector<Move> moves;
-    struct {bool emergencyLocked(){return terminal;}bool isIdle(){return idle;}bool commandsBlocked(){return blocked;}} printJob;
+    struct {bool emergencyLocked(){return terminal;}bool isIdle(){return idle;}bool commandsBlocked(){return blocked;}
+        bool externalChangesBlocked() const {return terminal||blocked;} } printJob;
     struct {bool isSettled(){return paused;}bool manualExtrusionActive(){return extruding;}} pause;
     struct {int32_t motorSteps(int i){return motor[i];}int32_t motorStepsLocked(int i){assert(locked);return motor[i];}} xyMotion;
     struct {int32_t motorSteps(){return motor[2];}} zMotion;

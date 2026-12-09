@@ -187,7 +187,7 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
     # GCC may emit a frame before CLI. Authenticate the complete sequence;
     # only unused stack SRAM and SPL/SPH may be touched before the initializer.
     frame_bytes = 0
-    frame_rcall = None
+    frame_rcalls = set()
     if read(pc)[1] == "push":
         def frame_instruction(op, arg, cost):
             nonlocal pc, cycles
@@ -197,17 +197,22 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
             cycles += cost
         frame_instruction("push", "r28", 2)
         frame_instruction("push", "r29", 2)
-        if read(pc)[1] == "rcall":
-            # RCALL k=0 pushes the 3-byte next PC in four clocks and
-            # continues at that same PC. Any other destination is a call.
-            frame_rcall = pc
+        # Only known linked AVR-GCC allocation shapes: the historical
+        # two zero pushes / single RCALL, and three RCALL + two zero pushes.
+        # A true RCALL with a nonzero displacement is never a reservation.
+        calls = pushes = 0
+        while read(pc)[1] == "rcall":
+            assert calls < 3
+            frame_rcalls.add(pc)
             assert word(image, pc) == 0xd000 and fg.target(ins[pc][2]) == pc+2
             frame_instruction("rcall", ".+0", 4)
-            frame_bytes = 5
-        else:
+            calls += 1
+        while read(pc)[1] == "push":
+            assert pushes < 2
             frame_instruction("push", "r1", 2)
-            frame_instruction("push", "r1", 2)
-            frame_bytes = 4
+            pushes += 1
+        assert (calls, pushes) in ((0, 2), (1, 0), (3, 2)), (board, calls, pushes)
+        frame_bytes = 2 + 3*calls + pushes
         frame_instruction("in", "r28, 0x3d", 1)
         frame_instruction("in", "r29, 0x3e", 1)
         static_end = symbol("_end")[0] - 0x800000
@@ -235,7 +240,7 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
         if op not in ("call","rcall","jmp","rjmp") and not op.startswith("br"):
             continue
         m=re.search(r";\s*0x([0-9a-f]+)\s*<",arg)
-        if m and main<=int(m[1],16)<pc and site != frame_rcall:
+        if m and main<=int(m[1],16)<pc and site not in frame_rcalls:
             incoming.append((site,op,int(m[1],16)))
     ctor_walk=symbol("__do_global_ctors")[0]
     assert len(incoming)==1 and incoming[0][1:]==("call",main) and incoming[0][0]==ctor_walk+32,(board,incoming)

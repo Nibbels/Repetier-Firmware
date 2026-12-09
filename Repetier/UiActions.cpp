@@ -126,8 +126,7 @@ void UIDisplay::mainSwitchCase(int action) {
 void UIDisplay::executeCommandAction(int action) {
     switch (action) {
     case UI_ACTION_EEPROM_RECOVERY:
-        if(EEPROM::recoveryPending())EEPROM::reportRecovery();
-        else UI_STATUS_UPD("EEPROM OK");
+        EEPROM::showRecovery(true);
         break;
     case UI_ACTION_RF_HEAT_BED_UP:
     case UI_ACTION_RF_HEAT_BED_DOWN:
@@ -296,7 +295,10 @@ void UIDisplay::executeCommandAction(int action) {
     }
 
     case UI_ACTION_RF_OUTPUT_OBJECT: {
-        outputObject(); // Als UI_ACTION_RF_OUTPUT_OBJECT
+        if (Printer::printJob.requestPresentation())
+            exitmenu();
+        else
+            showError(ui_text_output_object, ui_text_operation_denied);
         break;
     }
     }
