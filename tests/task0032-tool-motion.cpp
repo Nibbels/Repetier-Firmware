@@ -489,8 +489,22 @@ void runMicrostep(const std::string& name){
         assert(!driveDisabled && driverWrites==0 && device.programs==oldPrograms && device.bytes==oldBytes && snapshot()==oldLive);
         assert(!settingsFaultLatched && meshInvalidations==0);
     }else if(expectFault){
-        assertTerminal();assert(Printer::locked && Printer::extrusionOutput.inhibited);
-        assert(driverWrites==0 && snapshot()==oldLive);
+        // A preflight SettingsFault revokes admission and latches blockAll
+        // before any driver disable. Timer0 start/compare and Timer1 motor
+        // admission also gate on blockAll; no MotorsDisabled bit is required
+        // until the regular drained disable transaction has actually run.
+        assertTerminal();
+        assert(settingsFaultLatched && Printer::blockAll && !loaded && !outputsAdmitted);
+        assert(Printer::locked && (Printer::extrusionOutput.inhibited || Printer::blockAll));
+        const bool disabledBeforeFault=name=="micro-mesh-fault" ||
+            name=="micro-write-fault" || name=="micro-second-write-fault";
+        assert(driveDisabled==disabledBeforeFault);
+        assert(Printer::extrusionOutput.inhibited==disabledBeforeFault);
+        assert(heatedBedController.cutoff==0);
+        for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h)assert(tempController[h]->targetTemperatureC==0);
+        assert(driverWrites==0 && derivedCalls==0 && snapshot()==oldLive);
+        for(uint8_t a=0;a<5;++a)assert(Drv8711::modes[a]==oldModes[a]);
+        for(uint8_t a=0;a<3;++a)assert(Printer::stepsPerMm(a)==oldSteps[a]);
         if(name=="micro-second-write-fault"){
             auto s=session();uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
             assert(s.read(ECalibration,data,length(ECalibration),alerts)!=Result::Ok);
@@ -612,7 +626,9 @@ int main(int argc,char** argv){
         assert(Printer::maxTravelAccelerationStepsPerSquareSecond_[E_AXIS]==(apply?uint32_t(extruder[0].maxAcceleration*extruder[0].stepsPerMM):4690));
         if(name=="ui-field")assert(waitCalls==1 && exclusionDepth==0);
     }else if(name=="ui-fault-field"){
-        device.bytes[address(shifted(schema[3],tool*SlotSize))]^=1;
+        // Inject corruption into the record actually being edited: steps
+        // and acceleration now live in ECalibration, not tool motion.
+        device.bytes[address(toolField(tool,field))]^=1;
         publicationExpectedOwned=true;
         editTool(actions[tool][field],field==1 || field==2?-1:1);
         publicationExpectedOwned=false;
