@@ -1,11 +1,13 @@
 // One retained geometric witness: positive=admitting first flat height,
 // negative=closed but retain that height for older queued tags, zero=unseen.
-// INT32_MIN closes an unsupported first deposition with no admitted height.
+// INT32_MIN retires the epoch, including all older tagged slots.
 // Foreground publication/explicit reset only. No new ISR or per-step work.
 class FirstLayerTag {
-    int32_t height_=0;
+    int32_t height_=INT32_MIN;
 public:
+    // Only at a verified new epoch with all previous slots retired.
     void reset(){height_=0;}
+    void retire(){height_=INT32_MIN;}
     bool publish(PrintLine& move,int32_t z,bool ordinaryHost,bool prime){
         move.joinFlags &= ~FLAG_JOIN_FIRST_LAYER;
         if(!ordinaryHost||prime||!move.isXOrYMove()||!(move.joinFlags&FLAG_JOIN_EXTRUDING)||height_<0)return false;

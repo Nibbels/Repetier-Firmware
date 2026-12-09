@@ -110,6 +110,7 @@ public:
 int run(unsigned phase){
     ApertureReplay replay(phase,true);
     FirstLayerTag tag;
+    tag.reset(); // supplied successful full-home prehistory
     PrintLine first,second,travel,retract,later,returned;
     travel.dir=17;travel.joinFlags=0;
     retract.dir=145;retract.joinFlags=FLAG_JOIN_RETRACTING;

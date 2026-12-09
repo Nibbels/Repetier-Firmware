@@ -142,6 +142,8 @@ static void runStream(unsigned lookahead){
     while(q.count()){p=q.activateFront();assert(p->isWarmUp()&&!(p->joinFlags&FLAG_JOIN_FIRST_LAYER));assert(!witness.eligible(p,256,true,true));q.retireFront();interruptsEnabled=true;}
     Printer::extrusionOutput.relaxed=false;
 }
+#include "task0043-first-layer-epoch.inc"
+
 int main(){
     for(unsigned repeat=0;repeat<3;++repeat)for(unsigned depth=1;depth<=20;++depth)runStream(depth);
     assert(tagged==180&&taskDenied==60&&admitted&&legacyFalse);
@@ -170,4 +172,5 @@ int main(){
     enqueue({256,16,0,3,3,true,false,false});retire();
     assert(tagged==182);
     std::printf("Task0043 first-layer tag: 60 streams plus boundary controls, tags=%u, admitted-prefix=%u, legacy-height-false=%u, visits=%u, task/warmup reuse PASS\n",tagged,admitted,legacyFalse,visits);
+    epochControls();
 }
