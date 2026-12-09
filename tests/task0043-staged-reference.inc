@@ -124,6 +124,29 @@ public:
             unsigned(earlyOverload_),ready?"none":reason_);
     }
 
+    // Join the existing collector to actual captured exit facts. The
+    // target is a separate real controller instance for offline replay;
+    // no production mutation or fictitious post-exit ADC service.
+    void reportPreset(const StrainGauge& gauge,const PrimeTraceExit& exit,
+                      uint64_t originTicks,uint64_t lastTicks,uint32_t originMs) const {
+        if(!enabled())return;
+        assert(exit.captured);
+        const bool ready=reference_.state()==State::Ready;
+        const bool complete=completeTraceExit(exit,803); // actual two-line fixture
+        const bool sameOwner=exit.owner==owner_;
+        const bool fresh=traceExitFresh(gauge,exit,originTicks,lastTicks,originMs,350,2500);
+        SenseOffsetControl target{180};
+        target.publishStoredLimits(1000,180);
+        target.setThresholdDigits(1200);target.setMaxMicrometers(90);
+        const bool applied=publishTracePreset(reference_,target,exit,803,owner_,fresh,true,1500,10999);
+        const auto active=target.limits(),saved=target.storedLimits();
+        assert(applied==(ready&&complete&&sameOwner&&fresh));
+        assert(active.thresholdDigits==(applied?1500:1200)&&active.maxMicrometers==90);
+        assert(saved.thresholdDigits==1000&&saved.maxMicrometers==180);
+        std::printf("Task0043 staged preset: ready=%u exit=%u ownerMatch=%u fresh=%u applied=%u P=%d PASS\n",
+                    unsigned(ready),unsigned(complete),unsigned(sameOwner),unsigned(fresh),unsigned(applied),int(active.thresholdDigits));
+    }
+
 private:
     void start(uint32_t now,unsigned stage) {
         assert(stage>=1&&stage<=3&&stage==plateau_+1);

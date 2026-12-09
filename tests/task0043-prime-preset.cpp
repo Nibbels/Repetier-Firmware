@@ -6,6 +6,9 @@
 #include "strain-gauge-device.h"
 #include "../research/task0043/PrimeReference.h"
 #include "../research/task0043/PrimePreset.h"
+#define EMERGENCY_PAUSE_DIGITS_MAX 11000
+#include "SenseOffsetControl.h"
+#include "task0043-staged-exit.h"
 
 using namespace SenseOffsetResearch;
 using State = PrimeReference::State;
@@ -51,6 +54,46 @@ void numeric() {
     assert(!proposePreset(1000,static_cast<Allowance>(255),500,10999,p) && p.digits==-17 && p.clipped);
     std::printf("Task0043 scalar preset domain: %lu cases, %lu accepted, %lu clipped PASS\n",cases,accepted,clipped);
 }
+// Independent directed exit-mask oracle; use the actual sealed collector
+// and actual controller, not a readiness stub. The capture chronology is
+// supplied here; the staged motion replay supplies actual exit records.
+void exitControls(const PrimeReference& ref) {
+    PrimeTraceExit good{};
+    good.captured=good.settled=good.printing=good.homed=good.compensating=true;
+    good.owner=31;good.published=803;good.ticks=160000;
+    const uint32_t origin=now-10;
+    assert(traceExitFresh(gauge,good,0,good.ticks,origin,350,2500));
+    const auto attempt=[&](const PrimeTraceExit& e,bool fresh,bool enabled,uint16_t rate,
+                           uint16_t cap,bool expected) {
+        SenseOffsetControl target{180};target.publishStoredLimits(1000,180);
+        target.setThresholdDigits(1200);target.setMaxMicrometers(90);
+        assert(publishTracePreset(ref,target,e,803,31,fresh,enabled,rate,cap)==expected);
+        const auto active=target.limits(),saved=target.storedLimits();
+        assert(active.thresholdDigits==(expected?1500:1200)&&active.maxMicrometers==90);
+        assert(saved.thresholdDigits==1000&&saved.maxMicrometers==180);
+    };
+    unsigned cases=0;
+    for(unsigned mask=0;mask<128;++mask)
+    for(bool owner:{false,true})for(bool count:{false,true})
+    for(bool fresh:{false,true})for(bool enabled:{false,true}) {
+        auto e=good;e.captured=mask&1;e.settled=mask&2;e.skipped=mask&4;
+        e.printing=mask&8;e.blocked=mask&16;e.homed=mask&32;e.compensating=mask&64;
+        e.owner=owner?31:32;e.published=count?803:802;
+        attempt(e,fresh,enabled,1000,10999,mask==107&&owner&&count&&fresh&&enabled);
+        ++cases;
+    }
+    attempt(good,true,true,1001,10999,false);attempt(good,true,true,1000,1000,false);
+    auto e=good;e.ticks-=1;uint32_t stamp=77;
+    assert(!traceExitTime(e,0,good.ticks,origin,stamp)&&stamp==77);
+    e=good;e.ticks=uint64_t(0x80000000UL)*16000;
+    assert(!traceExitTime(e,0,good.ticks,origin,stamp)&&stamp==77);
+    assert(!traceExitTime(good,good.ticks+1,good.ticks,origin,stamp)&&stamp==77);
+    e=good;e.ticks+=1000ULL*16000;
+    assert(!traceExitFresh(gauge,e,0,good.ticks,origin,350,2500));
+    assert(!traceExitFresh(gauge,good,0,good.ticks,origin,350,500));
+    assert(traceExitTime(good,0,good.ticks,UINT32_MAX-5,stamp)&&stamp==4);
+    std::printf("Task0043 trace exit controls: %u gate cases plus unsupported, headroom, time/freshness and wrap PASS\n",cases);
+}
 void collector() {
     unsigned cases=0;
     for(int sign:{1,-1}) {
@@ -72,6 +115,7 @@ void collector() {
                 ++cases;
             }
         }
+        exitControls(ref);
         // A ready numerical result must still have headroom; no extrapolation.
         p={-17,true};assert(!proposePresetAtRate(ref,1000,Allowance::AddDigits,500,1000,p));
         assert(proposePresetAtRate(ref,1000,Allowance::AddDigits,500,1200,p)&&p.digits==1200&&p.clipped);

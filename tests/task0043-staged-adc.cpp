@@ -14,6 +14,9 @@ static unsigned oracleStarts=0,oraclePublications=0,oracleRetries=0;
 #include "strain-gauge-device.h"
 #include "../research/task0043/DemandApertureEvidence.h"
 #include "../research/task0043/PrimeReference.h"
+#define EMERGENCY_PAUSE_DIGITS_MAX 11000
+#include "SenseOffsetControl.h"
+#include "task0043-staged-exit.h"
 
 namespace {
 using namespace SenseOffsetResearch;
@@ -171,7 +174,10 @@ public:
         if(verbose)std::printf("Task0043 staged ADC chronology: visits=%u starts=%u published=%u combined=%u faults=%u described=%u rejected=%u crossed=%u PASS\n",
                     visits,starts,published,combined,faults,described,rejected,crossed);
     }
-    void reportCollector() { collector.report(initialDelayMs); }
+    void reportCollector(const PrimeTraceExit& exit) {
+        collector.report(initialDelayMs);
+        collector.reportPreset(gauge,exit,originTicks,previous.ticks,originMs);
+    }
     void reportPhase() const {
         std::printf("Task0043 staged ADC phase: delayMs=%u first=%u,%u,%u longest=%u,%u,%u firstUs=%lu,%lu,%lu faults=%u PASS\n",
             initialDelayMs,counts[1].firstFourGood,counts[2].firstFourGood,counts[3].firstFourGood,
@@ -234,8 +240,17 @@ int main(int argc,char** argv) {
     }
     std::ifstream input(argv[1]);assert(input);
     Replay replay(phase,profile);char kind;
+    PrimeTraceExit exit{};
     while(input>>kind) {
-        if(kind=='S') {
+        assert(!exit.captured); // no owner effect or ADC visit after actual exit
+        if(kind=='X') {
+            unsigned settled,skipped,printing,blocked,homed,compensating;
+            assert(input>>exit.ticks>>exit.owner>>exit.published
+                >>settled>>skipped>>printing>>blocked>>homed>>compensating);
+            assert(settled<=1&&skipped<=1&&printing<=1&&blocked<=1&&homed<=1&&compensating<=1);
+            exit.captured=true;exit.settled=settled;exit.skipped=skipped;
+            exit.printing=printing;exit.blocked=blocked;exit.homed=homed;exit.compensating=compensating;
+        } else if(kind=='S') {
             Snapshot s{};
             assert(input>>s.ticks>>s.stage>>s.pending>>s.lead>>s.base>>s.baseReverse>>s.forward>>s.reverse>>s.owner);
             replay.visit(s);
@@ -247,5 +262,5 @@ int main(int argc,char** argv) {
     }
     assert(input.eof());replay.report(argc==2);
     if(argc>=3)replay.reportPhase();
-    replay.reportCollector();
+    replay.reportCollector(exit);
 }

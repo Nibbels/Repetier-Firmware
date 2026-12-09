@@ -33,6 +33,9 @@ def staged_producer(source, tests):
     source = replace_once(source, "    Printer::admitPrintMotion();\n    runPrepared(command);",
                           "    if (task0043EntryDebt) task0043EntryDrained();\n"
                           "    Printer::admitPrintMotion();\n    runPrepared(command);")
+    source = replace_once(source, "        phase_ = Phase::Idle;",
+                          "        task0043CapturePrimeExit(settled, skipRequested());\n"
+                          "        phase_ = Phase::Idle;")
     return source
 
 
@@ -111,11 +114,13 @@ def replay_stage_adc(root, temp, traces):
     import re
     collector_pattern = re.compile(r"Task0043 staged collector: delayMs=(\d+) ready=(\d+) sealed=(\d+) accepted=(\d+),(\d+),(\d+) earlyOverload=(\d+) reason=([a-z-]+) PASS\n")
 
+    preset_pattern = re.compile(r"Task0043 staged preset: ready=(\d+) exit=(\d+) ownerMatch=(\d+) fresh=(\d+) applied=(\d+) P=(\d+) PASS\n")
+
     def collected(trace, delay_ms, profile="--collect"):
         output = subprocess.check_output([str(exe), str(traces / trace), str(delay_ms), profile],
                                          text=True, timeout=30)
         rows = output.splitlines(keepends=True)
-        assert len(rows) == 2, output
+        assert len(rows) == 3, output
         match = collector_pattern.fullmatch(rows[1])
         assert match, output
         values = tuple(map(int, match.groups()[:-1]))
@@ -123,7 +128,16 @@ def replay_stage_adc(root, temp, traces):
         assert all(0 <= n <= 4 for n in values[3:6])
         if values[1]:
             assert values[3:6] == (4,4,4) and match.group(8) == "none"
-        return rows[0], rows[1], values, match.group(8)
+        preset = preset_pattern.fullmatch(rows[2])
+        assert preset, output
+        ready, complete, same_owner, fresh, applied, threshold = map(int, preset.groups())
+        assert ready == values[1] and all(x in (0,1) for x in (complete,same_owner,fresh,applied))
+        # The independent fixture intent names the uninterrupted two-line
+        # cases; actual completion itself comes only from the X record.
+        assert complete == int(trace.endswith("-0-0.txt")), output
+        assert applied == int(bool(ready and complete and same_owner and fresh)), output
+        assert threshold == (1500 if applied else 1200), output
+        return rows[0], rows[1], values, match.group(8), applied
     expected = {"stage-1-0-0.txt", "stage-2-0-0.txt", "stage-2-1-0.txt", "stage-2-1-1.txt", "stage-3-0-0.txt",
                 "stage-4-0-0.txt", "stage-4-1-0.txt", "stage-4-1-1.txt"}
     expected_rates = {"rate-2.txt", "rate-3.txt", "rate-4.txt"}
@@ -145,11 +159,12 @@ def replay_stage_adc(root, temp, traces):
         first = [0]*3
         any4 = [0]*3
         all_first = all_any = faults = 0
-        ready = sealed = 0
+        ready = sealed = applied_presets = 0
         reasons = {}
         offsets = set()
         for delay_ms in range(125):
-            output, collector_row, result, reason = collected(trace, delay_ms)
+            output, collector_row, result, reason, applied = collected(trace, delay_ms)
+            applied_presets += applied
             ready += result[1]
             sealed += result[2]
             reasons[reason] = reasons.get(reason, 0) + 1
@@ -171,19 +186,21 @@ def replay_stage_adc(root, temp, traces):
         print(f"Task0043 A/B Advance={advance} phases=125 distinctOffsets={len(offsets)} "
               f"first={first} any={any4} allFirst={all_first} allAny={all_any} faults={faults} PASS",flush=True)
         print(f"Task0043 collector Advance={advance} phases=125 ready={ready} sealed={sealed} reasons={reasons} PASS",flush=True)
+        assert applied_presets <= ready
+        print(f"Task0043 staged preset Advance={advance} phases=125 ready={ready} applied={applied_presets} PASS",flush=True)
 
     # Actual interrupted and wrong-rate traces, plus explicit synthetic
     # force and lifecycle negative controls on the identical complete trace.
     for trace in ["stage-1-0-0.txt", "stage-2-1-0.txt", "stage-2-1-1.txt",
                   "stage-4-1-0.txt", "stage-4-1-1.txt"]:
-        _, row, result, _ = collected(trace, 0)
-        assert result[1:3] == (0,0), (trace,row)
+        _, row, result, _, applied = collected(trace, 0)
+        assert result[1:3] == (0,0) and not applied, (trace,row)
         print(f"Task0043 collector negative {trace}: {row}",end="",flush=True)
     for profile, reason in [("--collect-anchor-miss", "anchor"),
                             ("--collect-overload", "overload"),
                             ("--collect-revoked", "context")]:
-        _, row, result, why = collected("stage-4-0-0.txt", 0, profile)
-        assert not result[1] and why == reason, (profile,row)
+        _, row, result, why, applied = collected("stage-4-0-0.txt", 0, profile)
+        assert not result[1] and not applied and why == reason, (profile,row)
         if profile == "--collect-anchor-miss":
             assert result[2:6] == (0,4,4,4), row
         elif profile == "--collect-overload":
