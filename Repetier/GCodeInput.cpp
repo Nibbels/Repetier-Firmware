@@ -913,7 +913,6 @@ void GCodeInput::readFromSerial() {
     Returns true if checksum was correct. */
 
 bool GCodeInput::parseBinary(GCode& command, uint8_t* buffer, int8_t length) {
-    command.internalCommand = false;
     if (!BinaryFrame::validChecksum(buffer, length)) {
         if(!Printer::printJob.emergencyLocked() && recovery.phase()==ReplayPhase::Healthy)
             Com::printErrorFLN(Com::tWrongChecksum);
@@ -1041,7 +1040,6 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
     char* pos = line;
     command.params = 0;
     command.params2 = 0;
-    command.internalCommand = false;
     bool hasChecksum = false;
     char c;
     while ((c = *(pos++))) {

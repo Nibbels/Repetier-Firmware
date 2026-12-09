@@ -232,7 +232,8 @@ void dispatchMotion(GCode* code) {
     }
     if (replayBlockingWait && code->G == 4) { BlockingWait::dwell(code); return; }
     ++dispatchedCommands;
-    assert(!code->internalCommand);
+    // Decoded motion always dispatches from the actual admitted host FIFO.
+    assert(code==GCodeInput::peekCurrentCommand());
     if (primeSerialProbe || completionSerialProbe) {
         assert(code->hasN() && code->G==1);
         assert(code->N==2 || code->N==3);

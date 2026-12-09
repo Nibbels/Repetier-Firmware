@@ -31,8 +31,8 @@ void dispatchMotion(GCode* com) {
     case 4: dwell(com); break;
     case 21: break; // Millimeters are the only supported unit.
     case 28: homeAxes(com); break;
-    case 90: selectAbsolutePositioning(com); break;
-    case 91: selectRelativePositioning(com); break;
+    case 90: selectAbsolutePositioning(); break;
+    case 91: selectRelativePositioning(); break;
     case 92: setLogicalPosition(com); break;
     }
     Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
