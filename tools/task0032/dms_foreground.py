@@ -309,11 +309,15 @@ class DmsForeground:
                 return
             reads=self.twi.reads[d['hardwareReadBegin']:d['hardwareReadEnd']]
             control,=[r['value'] for r in reads if r['register']=='0xbc']
-            progress=(d['before']['state']==1 and control&0x80) or (d['before']['state']!=1 and not control&0x10)
+            state=d['before']['state']
+            moving=state in (0x08,0x18,0x28,0x40,0x50)
+            stopping=state in (2,3)
+            assert moving or stopping, ('unexpected active DMS transfer state', state)
+            progress=(moving and control&0x80) or (stopping and not control&0x10)
             if progress and d['nowMs']-d['before']['lastEventAt']>=3:
                 writes=self.twi.writes[d['hardwareWriteBegin']:d['hardwareWriteEnd']]
                 assert not any(w['register']=='0xbc' and w['value']==0 for w in writes)
-                if d['before']['state']==1:assert d['after']['lastEventAt']==d['nowMs']
+                if moving:assert d['after']['lastEventAt']==d['nowMs']
                 else:assert d['after']['state']==(4 if d['before']['state']==2 else 0)
                 self.delayed_progress.append(dict(start=row['start'],end=now,serviceNowMs=d['nowMs'],
                     lastObservedEventMs=d['before']['lastEventAt'],control=control,
@@ -380,14 +384,14 @@ class DmsForeground:
             assert hardware['startWrite']==now
             if owner!=self.gauge:
                 self.external_owner(owner)
-                assert c.mem[owner+10]==1 and c.mem[owner+8]<=66
+                assert c.mem[owner+10]==0x08 and c.mem[owner+8]<=66
                 assert all('completion' in f for f in self.external_frames)
                 self.external_frames.append(dict(id=hardware['id'],owner=owner,startWrite=now,
                     addressByte=c.mem[owner+7],length=c.mem[owner+8]))
                 return
             g=self.current('gauge');state=self.gauge_state();transfer=self.transfer_state()
             assert transfer['active']==self.gauge
-            assert transfer['lastEventAt']==g['nowMs'] and transfer['state']==1
+            assert transfer['lastEventAt']==g['nowMs'] and transfer['state']==0x08
             assert not state['sequence'] or state['phase']==3
             if not self.frames:
                 assert state['phase']==4 and state['nextAt']==120 and g['nowMs']>=120
