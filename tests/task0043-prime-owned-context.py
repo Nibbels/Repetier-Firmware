@@ -21,6 +21,20 @@ def fragments(tests, fw):
     # context publication sites rather than an after-the-fact value check.
     files['SenseOffsetControl.h'] = replace(files['SenseOffsetControl.h'],
         '    bool beginPreset() {', '    void revokeContextLocked() { assert(!interruptsEnabled); revokePresetLocked(); }\n\n    bool beginPreset() {')
+    # Reuse the separately qualified actual pause/thermal owner fragments.
+    # Their generated fence must be identical to our existing fence.
+    pause_thermal = runpy.run_path(str(tests / 'task0043-pause-thermal-fence.py'))
+    owners = pause_thermal['fragments'](tests, fw)
+    assert owners.pop('SenseOffsetControl.h') == files['SenseOffsetControl.h']
+    assert not files.keys() & owners.keys()
+    files.update(owners)
+    owner_fixture = (tests / 'task0043-pause-thermal-fence.cpp').read_text(encoding='utf-8')
+    # Reuse fixture-only HAL/queue/thermal definitions as well. The
+    # collector already supplies the shared clock, IRQ lock and Com.
+    owner_fixture = section(owner_fixture, '#include "pause.inc"', '\nusing namespace Printer;')
+    owner_fixture = replace(owner_fixture, 'uint32_t timeInMilliseconds(){return 0;}\n', '')
+    owner_fixture = replace(owner_fixture, 'struct Com {template<class... T> static void printErrorFLN(T...){}};\n', '')
+    files['pause-thermal-owner.inc'] = owner_fixture
     printer_h = read('Printer.h')
     printer = read('Printer.cpp')
     disable = section(printer_h, '    static inline void disableCMPnow() {', '    static void disableCMPnow(bool wait);')
@@ -104,7 +118,7 @@ static UIDisplay& uid=ui;''')
     # only its event list with this independent context matrix.
     i = fixture.index('static const WriterEvent writerEvents[]={')
     j = fixture.index('static const WriterEvent* writerEvent',i)
-    fixture = fixture[:i] + '#include "task0043-prime-owned-context.inc"\n' + fixture[j:]
+    fixture = fixture[:i] + '#include "task0043-prime-owned-pause-thermal.inc"\n#include "task0043-prime-owned-context.inc"\n' + fixture[j:]
     files['context-writers.inc'] = fixture
     source = files['owned-collector.inc']
     source = replace(source, '#include "task0043-prime-owned-writers.inc"', '#include "context-writers.inc"')
@@ -112,6 +126,19 @@ static UIDisplay& uid=ui;''')
     source = replace(source, 'extrusionCompensation.rem=77;', 'extrusionCompensation.restoreRemainderUnits(77);')
     source = replace(source, 'assert(cases==78&&accepted==9);', 'assert(cases==6*contextCases&&accepted==3*contextControls);')
     source = replace(source, 'Task0043 actual writer/owned collector:', 'Task0043 actual context/owned collector:')
+    # Preserve the old context matrix, then exercise the newly composed
+    # owners at the same three timings in the same numerical session.
+    anchor = 'NUM_EXTRUDER,cases,accepted,SessionDelivery::old,SessionDelivery::equalTimeOld,SessionDelivery::revoked);\n}'
+    source = replace(source, anchor, anchor[:-2] + '''
+    cases=accepted=0;
+    for(bool enabled:{true,false})for(writerWhen=0;writerWhen<3;++writerWhen)for(const auto& event:pauseThermalEvents){
+        writerEvent=&event;run(Profile::Normal,Fault::None,0,enabled);
+    }
+    writerEvent=nullptr;
+    assert(cases==6*pauseThermalCases&&accepted==3*pauseThermalControls);
+    std::printf("Task0043 pause/thermal owned collector: tools=%d cases=%u accepted=%u revoked=%u recognition-off=%u PASS\\n",
+                NUM_EXTRUDER,cases,accepted,cases/2-accepted,cases/2);
+}''')
     files['owned-collector.inc'] = source
     return files
 

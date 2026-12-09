@@ -52,6 +52,7 @@ static void resetContext(){
     Printer::blockAll=false;scan=clipToolMove=false;Commands::toolWaitOK=true;
     Extruder::current=&extruder[0];gauge.setZeroingEnabled(true);
     eeZero=true;zeroWrites=toolSettings=0;
+    resetPauseThermal();
 }
 static void cmpABA(){
     using namespace Printer;
