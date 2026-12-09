@@ -24,7 +24,7 @@ strings=dict(re.findall(r'^FSTRINGVALUE\(Com::(t\w+), ("(?:[^"\\]|\\.)*")\)',com
 assert labels<=strings.keys(), labels-strings.keys()
 definitions="\n".join(f"const char {k}[]={strings[k]};" for k in sorted(labels))
 report=section(runtime,"const char zonePreheatABed","}\nbool EEPROM::settingsReady()")
-report+=section(runtime,"void EEPROM::writeSettings()","void EEPROM::storePidCalibration(")
+report+=section(runtime,"void EEPROM::writeSettings()","bool EEPROM::storePidCalibration(")
 report=report.replace("reinterpret_cast<PGM_P>(pgm_read_word(&field.label))","pgm_read_word(&field.label)")
 owners=section(runtime,"bool driveOnly(","const char zonePreheatABed")
 pre=r'''
@@ -64,9 +64,9 @@ struct Device {
     void updateReady(uint16_t pos,uint8_t v){assert(pos>=Base&&pos<End);assert(bytes[pos]!=v);++programs;bytes[pos]=v;}
     void service(){++clock;}
 } dev;
-bool busy=false,loaded=true,lastOk=false,settingsFaultLatched=false;
+bool busy=false,loaded=true,settingsFaultLatched=false;
 Session<Device> session(){return Session<Device>(dev,busy,configuredProfile());}
-bool accept(Result r){return lastOk=r==Result::Ok;}
+bool accept(Result r){return r==Result::Ok;}
 bool readBlockChecked(uint8_t id,uint8_t* data,uint32_t& alerts){
     return loaded&&!settingsFaultLatched&&accept(session().read(id,data,length(id),alerts));
 }
@@ -189,8 +189,7 @@ static void verifyReport(FactoryDefaults& defaults) {
 }
 static void rejected(GCode c){
     auto old=dev.bytes;unsigned w=dev.programs,a=applies,d=driveApplies,r=revocations;
-    EEPROM::update(&c);
-    assert(!lastOk&&dev.bytes==old&&dev.programs==w&&applies==a&&driveApplies==d&&revocations==r);
+    assert(!EEPROM::update(&c)&&dev.bytes==old&&dev.programs==w&&applies==a&&driveApplies==d&&revocations==r);
 }
 int main(){
     dev.bytes.fill(0xff);FactoryDefaults defaults(1.0f,5);
@@ -222,9 +221,9 @@ int main(){
     }
     c.P=address(Field::F_E0_DRIVE_MAX);c.S=73;
     idleAllowed=false;cold=false;
-    EEPROM::update(&c);assert(lastOk&&driveApplies==1&&applies==0&&revocations==0);
+    assert(EEPROM::update(&c)&&driveApplies==1&&applies==0&&revocations==0);
     auto writes=dev.programs;
-    EEPROM::update(&c);assert(lastOk&&driveApplies==1&&dev.programs==writes);
+    assert(EEPROM::update(&c)&&driveApplies==1&&dev.programs==writes);
     // Pick a different value even if a future factory profile changes.
     uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
     assert(session().read(Hotend0,data,length(Hotend0),alerts)==Result::Ok);
@@ -233,7 +232,7 @@ int main(){
     rejected(c);
     idleAllowed=cold=true;
     // Test actual M206 wrapper's sensor/cap calibration revocation path.
-    EEPROM::update(&c);assert(lastOk&&applies==1&&revocations==1);
+    assert(EEPROM::update(&c)&&applies==1&&revocations==1);
     c.S=82;terminal=true;rejected(c);terminal=false;
     autotune=true;rejected(c);autotune=false;
     c.T=3;c.P=address(Field::F_E0_PID_PGAIN);
@@ -252,9 +251,9 @@ int main(){
     c.S=10001;rejected(c);c.S=50;
     const auto internalBefore=dev.bytes;
     const auto offsetWrites=dev.programs;
-    EEPROM::update(&c);assert(lastOk && externalCommits==1 && durableManual==50);
+    assert(EEPROM::update(&c) && externalCommits==1 && durableManual==50);
     assert(Printer::zOffset.manualMicrometers()==50 && dev.bytes==internalBefore && dev.programs==offsetWrites);
-    EEPROM::update(&c);assert(lastOk && externalCommits==1 && dev.programs==offsetWrites);
+    assert(EEPROM::update(&c) && externalCommits==1 && dev.programs==offsetWrites);
     // M205 reports the external live value, not the reserved MCU block.
     output.clear();
     EEPROM::writeSettings();
@@ -302,7 +301,7 @@ int main(){
     const unsigned timeoutApplies=applies;
     for(int32_t valid : {0,1,3600000}) {
         timeout.S=valid;
-        EEPROM::update(&timeout);assert(lastOk);
+        assert(EEPROM::update(&timeout));
         assert(session().read(System,data,length(System),alerts)==Result::Ok);
         BlockDecoder d(System,data,length(System));
         assert(d.u32(Field::F_MAX_INACTIVE_TIME)==9000000UL);

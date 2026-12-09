@@ -1322,6 +1322,11 @@ void UIDisplay::fastAction() {
         PrintLine::stopDirectMove();
 } // fastAction
 
+void UIDisplay::dismissRecoveryDialog() {
+    if (menuLevel && menu[menuLevel] == &ui_menu_message &&
+        messageLine2 == EEPROM::recoveryDialogTag())
+        exitmenu();
+}
 void UIDisplay::exitmenu() {
     closeMaintenance();
     confirmationRows_ = 0;

@@ -73,7 +73,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     }
     '''
     runtime = (FW / 'EepromZoneRuntime.cpp').read_text()
-    source += section(runtime, 'bool invalidateMeshes() {', 'bool loadFull(')
+    source += section(runtime, 'bool invalidateMeshes() {', 'void reportRecovery()')
     source += section(runtime, 'void EEPROM::storeMicrostepConfiguration(', 'void EEPROM::storeCaseLight(')
     ui = (FW / 'UiSettings.cpp').read_text()
     micro = section(ui, 'void UIDisplay::changeMicrostepSetting(', '\n__attribute__((noinline)) void UIDisplay::changeMotionSetting')

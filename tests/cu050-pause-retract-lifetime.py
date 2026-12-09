@@ -38,7 +38,7 @@ def extract(fw, out):
         "m3105.inc": function(g, "void setPauseParkingOffsets("),
         "apply.inc": function(e, "void Extruder::applyCurrentSettings("),
         "select.inc": function(e, "bool Extruder::selectExtruderById("),
-        "factory.inc": function(r, "void EEPROM::restoreEEPROMSettingsFromConfiguration("),
+        "factory.inc": function(r, "bool EEPROM::restoreEEPROMSettingsFromConfiguration("),
         "live.inc": function(live, "void LiveSettings::finishMotion("),
         "pause.inc": "\n".join(function(p, sig) for sig in (
             "bool PrintPause::deriveParkingSteps(", "bool PrintPause::configureParking(",

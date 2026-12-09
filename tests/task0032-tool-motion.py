@@ -43,6 +43,8 @@ def extract(source, out):
     runtime = texts["EepromZoneRuntime.cpp"]
     extruder_header = texts["Extruder.h"]
     tool_offsets = extruder_header[extruder_header.index("class ToolOffsets {"):extruder_header.index("class Extruder;")]
+    ui_tool = function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeExtruderSetting(")
+    assert ui_tool.count("EEPROM::storeToolMotion(") == 5
     parts = {
         "apply-current.inc": function(texts["Extruder.cpp"], "void Extruder::applyCurrentSettings()"),
         "tool-offsets.inc": tool_offsets,
@@ -59,7 +61,7 @@ def extract(source, out):
         # Retain the former fixture precondition oracle while calling the real conversion.
         "ui-microstep.inc": function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeMicrostepSetting(").replace("Drv8711::microstepsFromMode(", "checkedMicrostepsFromMode("),
         "persist-owner.inc": runtime[runtime.index("void revokeOutputs() {"):runtime.index("bool saveLive(")],
-        "ui-tool.inc": function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeExtruderSetting("),
+        "ui-tool.inc": ui_tool.replace("EEPROM::storeToolMotion(", "observeToolStore("),
     }
     macros = []
     macros.append('#include "RMathBounds.h"')
