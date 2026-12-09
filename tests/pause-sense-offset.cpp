@@ -30,6 +30,7 @@ uint8_t EXTRUDER_TIMSK = otherTimer0Interrupts;
 #include "ExtrusionOutput.h"
 #include "PhysicalEClock.h"
 #include "MachineInactivity.h"
+#include "GCodeFields.h"
 #include "IdleStatus.h"
 #include "PrintLayers.h"
 #include "BedCompensation.h"
@@ -314,7 +315,7 @@ float menuExtrusionFactor = 1.0f;
 ExtrusionCompensation extrusionCompensation;
 bool blockAll = false;
 ExtrusionOutput extrusionOutput;
-MachineInactivity inactivity(STEPPER_INACTIVE_TIME * 1000UL, MAX_INACTIVE_TIME * 1000UL);
+MachineInactivity inactivity;
 IdleStatus idleStatus;
 bool jogOwnsDirect = false, jogReleased = false;
 bool panelJogActive() { return jogOwnsDirect; }
@@ -489,13 +490,30 @@ struct Extruder {
         for (uint8_t tool = 0; tool < NUM_EXTRUDER; ++tool)
             setTemperatureForExtruder(temperature, tool);
     }
-    static float bedTemperature;
+    static float& bedTemperature;
 };
 
 Extruder extruder[NUM_EXTRUDER];
 Extruder* Extruder::current = extruder;
 unsigned Extruder::stepPulses = 0, Extruder::trailingEdges = 0;
-float Extruder::bedTemperature = 60.0f;
+// Keep the pre-existing lifecycle bed-temperature assertions on the same
+// modeled actuator that the actual new standby owner observes.
+static TemperatureController fixtureBedController = [] {
+    TemperatureController controller;
+    controller.targetTemperatureC = 60.0f;
+    controller.currentTemperatureC = 60.0f;
+    controller.pwmIndex = NUM_EXTRUDER;
+    return controller;
+}();
+float& Extruder::bedTemperature = fixtureBedController.targetTemperatureC;
+constexpr uint8_t NUM_TEMPERATURE_LOOPS = NUM_EXTRUDER + 1;
+static TemperatureController* const tempController[NUM_TEMPERATURE_LOOPS] = {
+    &extruder[0].tempControl,
+#if NUM_EXTRUDER > 1
+    &extruder[1].tempControl,
+#endif
+    &fixtureBedController
+};
 
 void Extruder::setTemperatureForExtruder(float temperature, int tool) {
     extruder[tool].tempControl.targetTemperatureC = temperature;
@@ -731,7 +749,16 @@ struct GCode {
     bool hasY() const { return explicitY || Y != 0; }
     bool hasZ() const { return Z != 0; }
     bool hasNoXYZ() const { return !hasX() && !hasY() && !hasZ(); }
-
+    // This lifecycle fixture derives presence from its synthetic fields.
+    // The full decoded GCode masks are independently replayed by stepper-timeout.py.
+    bool hasOnlyMFields(uint16_t allowed) const {
+        using namespace GCodeFields;
+        const uint16_t params = MField | (hasS() ? SField : 0) | (hasP() ? PField : 0)
+            | (hasX() ? XField : 0) | (hasY() ? YField : 0) | (hasZ() ? ZField : 0)
+            | (hasE() ? EField : 0) | (hasF() ? FField : 0);
+        const uint16_t params2 = hasI() ? IField : 0;
+        return !(params & ~(mMetadataFields | allowed)) && !params2;
+    }
 };
 
 GCode* hostFrame = nullptr;
@@ -754,8 +781,6 @@ void showIdle() {}
 #define X45_IS_CASE_FAN 0
 constexpr uint32_t expectedIdleStatusDelayMs = 500;
 namespace Printer {
-void switchEverythingOff() { assert(false); }
-void setAllSwitchedOff(bool) {}
 bool areAllSteppersDisabled() { return false; }
 }
 
@@ -858,6 +883,7 @@ static bool heaterLeaseFailed=false;
 namespace HAL { bool heaterLeaseFault() { return heaterLeaseFailed; } }
 static uint8_t heaterGrantProgress=0;
 static volatile uint8_t requestedDuty[NUM_EXTRUDER+1]={};
+namespace HAL { uint8_t outputDuty(uint8_t heater) { assert(heater < NUM_TEMPERATURE_LOOPS); return requestedDuty[heater]; } }
 static bool leaseReplayPins[NUM_EXTRUDER+1]={};
 static void leaseReplayWrite(int pin, bool level) {
     assert(!interruptsEnabled && !level);
@@ -2575,6 +2601,15 @@ void automaticCompensation() {
     GCode origin;
     origin.X=3; origin.Z=4; origin.E=5;
     GCode shutdown;
+    shutdown.M = 84;
+    shutdown.I = 0; // No extension arguments on this synthetic bare M84.
+    assert(shutdown.hasOnlyMFields(GCodeFields::SField));
+    GCode invalidShutdown = shutdown;
+    invalidShutdown.X = 1;
+    assert(!invalidShutdown.hasOnlyMFields(GCodeFields::SField));
+    invalidShutdown = shutdown;
+    invalidShutdown.I = 1;
+    assert(!invalidShutdown.hasOnlyMFields(GCodeFields::SField));
     for (char* scan : {&g_nHeatBedScanStatus, &g_nZOSScanStatus}) {
         const float oldX=Printer::moveTarget.workOffsetMM(X_AXIS);
         const float oldZ=Printer::moveTarget.workOffsetMM(Z_AXIS);
