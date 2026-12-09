@@ -626,7 +626,9 @@ int main(int argc,char** argv){
         assert(Printer::maxTravelAccelerationStepsPerSquareSecond_[E_AXIS]==(apply?uint32_t(extruder[0].maxAcceleration*extruder[0].stepsPerMM):4690));
         if(name=="ui-field")assert(waitCalls==1 && exclusionDepth==0);
     }else if(name=="ui-fault-field"){
-        device.bytes[address(shifted(schema[3],tool*SlotSize))]^=1;
+        // Inject corruption into the record actually being edited: steps
+        // and acceleration now live in ECalibration, not tool motion.
+        device.bytes[address(toolField(tool,field))]^=1;
         publicationExpectedOwned=true;
         editTool(actions[tool][field],field==1 || field==2?-1:1);
         publicationExpectedOwned=false;
