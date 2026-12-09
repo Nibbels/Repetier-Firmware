@@ -58,9 +58,7 @@ def compose(source, replace):
     return source
 
 
-def main():
-    tests = Path(__file__).resolve().parent
-    fw = tests.parent / "Repetier"
+def fragments(tests, fw):
     shared = runpy.run_path(str(tests / "task0043-prime-collector-exit.py"))
     producer = runpy.run_path(str(tests / "task0043-prime-producer-exit.py"))
     adc = runpy.run_path(str(tests / "task0043-adc-events.py"))
@@ -88,6 +86,13 @@ def main():
     session = replace(session, "uint32_t(UINT16_MAX)-1+oraclePublications", "uint32_t(UINT16_MAX)-15+oraclePublications")
     files["session-core.inc"] = session.rstrip()[:-1] + '    return owned;\n}\n} // namespace SessionDelivery\n'
     files["owned-collector.inc"] = compose((tests / "task0043-prime-collector-exit.inc").read_text(encoding="utf-8"), replace)
+    return files
+
+
+def main():
+    tests = Path(__file__).resolve().parent
+    fw = tests.parent / "Repetier"
+    files = fragments(tests, fw)
     with TemporaryDirectory(prefix="rfx-task0043-owned-collector-") as temp:
         build = Path(temp)
         for name, content in files.items():
