@@ -200,8 +200,9 @@ int main(){
                 if(k==3){if(mod)want={SenseDown};else if(light)want={Light};}
                 if(k==5&&mod&&!scan)want={BedUp};
                 if(k==6&&mod&&!scan)want={BedDown};
-                if(k==7)want={Activity,mod?FeedDown:EIn};
-                if(k==8)want={Activity,mod?FeedUp:EOut};
+                // CU053: the raw E key does not reset idle timers; the admitted owner does.
+                if(k==7)want={mod?FeedDown:EIn};
+                if(k==8)want={mod?FeedUp:EOut};
                 if(k==9)want={Play};
                 if(k==10)want={Pause};
             }
@@ -221,12 +222,12 @@ int main(){
             reset(i,level);uid.rightAction();uid.executeCommandAction(UI_ACTION_RF_HEAT_BED_UP);
             uid.executeCommandAction(UI_ACTION_RF_HEAT_BED_DOWN);assert(events.empty());
             uid.executeCommandAction(UI_ACTION_RF_EXTRUDER_RETRACT);uid.executeCommandAction(UI_ACTION_RF_EXTRUDER_OUTPUT);
-            assert(events==std::vector<int>({Activity,EIn,Activity,EOut}));++otherCases;
+            assert(events==std::vector<int>({EIn,EOut}));++otherCases;
         }
         // E-key dispatch deliberately uses the global uid receiver, not this.
         reset(i);UIDisplay other;other.menuPos[0]=indexOf(&ui_page_mod);other.menuLevel=1;
         other.executeCommandAction(UI_ACTION_RF_EXTRUDER_OUTPUT);
-        assert(events==std::vector<int>({Activity,expected[i]==&ui_page_mod?FeedUp:EOut}));++otherCases;
+        assert(events==std::vector<int>({expected[i]==&ui_page_mod?FeedUp:EOut}));++otherCases;
         for(unsigned mode=0;mode<3;++mode){
             reset(i);error=true;uid.executeAction(keys[mode==0?0:mode==1?1:4]);
             assert(!error&&events.empty()&&uid.menuPos[0]==i&&uid.menuLevel==0);++otherCases;
@@ -307,8 +308,12 @@ def main():
                              ('uid.menuPos[0] == UiInfoPage::Adjustment','uid.menuPos[0] == UiInfoPage::Coordinates')):
             assert before in bodies
             compile_run(variants[1],1,13,1,16,bodies.replace(before,after),reject=True)
+        # Independently reject reintroduction of raw-key activity before admission.
+        raw_key = 'case UI_ACTION_RF_EXTRUDER_RETRACT: {'
+        assert bodies.count(raw_key) == 1
+        compile_run(variants[1],1,13,1,16,bodies.replace(raw_key, raw_key + '\n        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());'),reject=True)
         compile_run(replace_list(reordered[1:2]+reordered[:1]+reordered[2:]),1,13,1,16,compile_fail=True)
-        print('CU036 negative controls: four role mutations + moved main compile rejection PASS')
+        print('CU036/CU053 negative controls: four role mutations + raw-key activity + moved main compile rejection PASS')
 
 
 if __name__ == '__main__':
