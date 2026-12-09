@@ -7,6 +7,7 @@ in for executed services.
 """
 from avr_peripherals import NormalTimer, WarmAdc
 import hashlib
+import re
 
 PIN = (0x20, 0x23, 0x26, 0x29, 0x2c, 0x2f, 0x32, 0x100, 0x103, 0x106, 0x109)
 VECTOR_BIT = {21: 2, 22: 4, 23: 1}
@@ -127,11 +128,15 @@ class WarmPeripherals:
             self.twi = WarmTwi(sensor=sensor, **options)
             if self.twi.control_read_order!='reject':
                 assert panel is not None
-                # Exact linked LDS, shared unchanged across #2561 boards.
-                entry=c.img.symbols['TwiTransfer::service(unsigned long)']
-                self.twi_control_site=entry+0x10
-                size,op,args,_=c.img.code[self.twi_control_site]
-                assert size==4 and op=='lds' and args[0]=='r25' and int(args[1],0)==0xbc
+                # The single actual TWCR read in the linked service body;
+                # LTO may outline the body behind its caller's busy guard.
+                name, = [name for name in c.img.symbols
+                         if re.fullmatch(r'TwiTransfer::service\(unsigned long\)(?: \[clone \.part\.\d+\])?',name)
+                         and c.img.sizes[name]]
+                entry=c.img.symbols[name]
+                end=entry+c.img.sizes[name]
+                self.twi_control_site, = [pc for pc,(size,op,args,_) in c.img.code.items()
+                                          if entry<=pc<end and size==4 and op=='lds' and int(args[1],0)==0xbc]
         self.timer_read_order = timer_read_order
         self.timer_read_ties = []
         self.watchdog_resets = []
