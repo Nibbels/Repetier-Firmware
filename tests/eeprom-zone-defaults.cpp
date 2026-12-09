@@ -423,13 +423,57 @@ static void sessionReplay(FactoryDefaults& defaults) {
     assert(out.read(0)==0xff && !out.good()); // never access legacy region
     printf("EEPROM ready wait / checked session: %u services, recursion blocked; PASS\\n",dev.services);
 }
-// Byte-exact baseline captured from the pre-compaction factory provider,
-// including all constant blocks and varying runtime-provided defaults.
-// Retired jog bytes are independently checked and reconstructed for the oracle.
-// Schema 5 has one X24 carrier byte; compare against the pinned X24 factory image.
+// The six relocated/replaced records have an independent, literal schema-6
+// factory oracle. Do not derive their expected bytes from the provider, field
+// enum, current defaults macros or decoder. Supported targets use little-endian
+// IEEE binary32 (also required by the production factory provider).
+static bool exactFactory6(uint8_t id,const uint8_t* payload,uint8_t n) {
+    const uint16_t profile=configuredProfile();
+    const bool dual=profile==0x0e20 || profile==0x0f20;
+    const bool v2=profile==0x0f20;
+    const bool rf1000=profile==0x0d10;
+    assert(rf1000 || dual || profile==0x0e11);
+    assert(NUM_EXTRUDER==(dual?2:1));
+    switch(id) {
+    case 1: {
+        const float geometry[]={152.38f,152.38f,1280.0f,
+            rf1000?245.0f:v2?170.0f:dual?180.0f:230.0f,
+            v2?290.0f:245.0f,rf1000?195.0f:v2?185.0f:200.0f};
+        return n==25 && !memcmp(payload,geometry,24) && payload[24]==5;
+    }
+    case 6: {
+        const float steps=v2?256.0f:280.0f;
+        const float calibration[]={steps,6000.0f,steps,6000.0f};
+        return n==(dual?17:9) && payload[0]==5 && !memcmp(payload+1,calibration,n-1);
+    }
+    case 7: {
+        const uint8_t wobble[7]={};
+        return n==sizeof(wobble) && !memcmp(payload,wobble,n);
+    }
+    case 17: {
+        const float motion[]={25.0f,12.0f,0.0f,0.0f,0.0f};
+        return n==20 && !memcmp(payload,motion,n);
+    }
+    case 18: {
+        const float motion[]={dual?25.0f:0.0f,dual?12.0f:0.0f,0.0f,
+            dual?(v2?33.6f:33.9f):0.0f,dual&&!v2?0.1f:0.0f};
+        return n==20 && !memcmp(payload,motion,n);
+    }
+    case 21:
+        return n==2 && payload[0]==6 && payload[1]==6;
+    default:assert(false);return false;
+    }
+}
+
 static void factoryImageReplay() {
     uint32_t digest=2166136261UL;
-    unsigned bytes=0;
+    unsigned bytes=0,compactBytes=0,exactBytes=0,negative=0;
+    // Pin record sizes independently of length(): no silently dropped bytes,
+    // extra absent-tool calibration or surviving retired timeout records.
+    const uint8_t sizes[]={0,25,24,8,26,5,uint8_t(NUM_EXTRUDER==2?17:9),7,
+        20,20,19,1,8,4,7,12,6,20,20,4,3,2};
+    const uint8_t changed[]={1,6,7,17,18,21};
+    assert(Schema==6 && Last==21 && length(22)==0);
     for(float lift:{1.0f,0.3f,6.0f})
         for(unsigned idx:{0u,5u})
             for(bool xy:{false,true})
@@ -440,10 +484,26 @@ static void factoryImageReplay() {
                         uint8_t guard[MaxPayload+2];
                         for(auto& b:guard)b=0xa7;
                         const uint8_t n=length(id);
+                        assert(n==sizes[id]);
                         assert(defaults(id,guard+1,n));
-                        assert(guard[0]==0xa7 && guard[n+1]==0xa7);
+                        assert(guard[0]==0xa7);
+                        for(unsigned i=n+1;i<sizeof(guard);++i)assert(guard[i]==0xa7);
                         assert(validBlock(id,guard+1,n));
                         memcpy(compact[id],guard+1,n);
+                        compactBytes+=n;
+                    }
+                    for(uint8_t id:changed) {
+                        const uint8_t n=sizes[id];
+                        uint8_t* const payload=compact[id];
+                        assert(exactFactory6(id,payload,n));
+                        exactBytes+=n;
+                        // Every bit of each new/relocated payload is observed,
+                        // including the absent tool and the replaced System.
+                        for(uint8_t i=0;i<n;++i)for(uint8_t bit=0;bit<8;++bit) {
+                            payload[i]^=uint8_t(1U<<bit);
+                            assert(!exactFactory6(id,payload,n));
+                            payload[i]^=uint8_t(1U<<bit);++negative;
+                        }
                     }
                     // Historical independent byte oracle: reconstruct the
                     // old payload order explicitly, never accept it on-device.
@@ -456,8 +516,8 @@ static void factoryImageReplay() {
                         if(id==1) {
                             n=29;memcpy(payload,compact[1],25);
                             payload[25]=payload[24];
-                            const uint16_t jog=uint16_t(lroundf(ZAXIS_STEPS_PER_MM*0.01f));
-                            payload[27]=uint8_t(jog);payload[28]=uint8_t(jog>>8);
+                            // Historic 0.01 mm jog at factory 1280 steps/mm.
+                            payload[27]=13;
                         } else if(id==6 || id==7) {
                             const uint8_t t=id-6;
                             n=29;
@@ -467,12 +527,19 @@ static void factoryImageReplay() {
                                 memcpy(payload+12,compact[6]+5+8*t,4);
                                 memcpy(payload+16,compact[17+t]+8,12);
                             }
+                            // Legacy had a mode even for the absent tool.
                             payload[28]=compact[6][0];
                         } else if(id==17) {
                             n=7;memcpy(payload,compact[7],n);
                         } else if(id==18) {
                             n=6;payload[0]=payload[1]=payload[2]=1;
                             payload[3]=3;payload[4]=xy;payload[5]=fr;
+                        } else if(id==21) {
+                            // Pinned schema-5 configuration: MAX_INACTIVE_TIME
+                            // 0 s, STEPPER_INACTIVE_TIME 600 s. Little endian ms.
+                            // The schema-6 {6,6} bytes were checked above.
+                            const uint8_t legacySystem[]={0,0,0,0,0xc0,0x27,0x09,0};
+                            n=sizeof(legacySystem);memcpy(payload,legacySystem,n);
                         } else {
                             memcpy(payload,compact[id],n);
                         }
@@ -495,7 +562,10 @@ static void factoryImageReplay() {
     default:assert(false);
     }
     assert(bytes==6600 && digest==expected);
-    printf("Factory payload baseline: %u bytes match; PASS\n",bytes);
+    assert(compactBytes==24U*(NUM_EXTRUDER==2?258U:250U));
+    assert(exactBytes==24U*(NUM_EXTRUDER==2?91U:83U) && negative==8*exactBytes);
+    printf("Factory payload baseline: %u bytes match; schema 6: %u bytes, %u exact relocated/replaced bytes, %u rejected bit mutations; PASS\n",
+        bytes,compactBytes,exactBytes,negative);
 }
 template<class T,class L,class H> static unsigned compareIntegerRange(int first,int last,L lo,H hi,bool (*range)(T,T,T)) {
     assert(float(T(lo))==float(lo) && float(T(hi))==float(hi));
