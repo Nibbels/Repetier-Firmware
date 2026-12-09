@@ -17,7 +17,7 @@ constexpr MicrostepMode modeFromMicrosteps(unsigned steps) {
            steps == 64 ? MicrostepMode::Steps64 : static_cast<MicrostepMode>(0);
 }
 constexpr unsigned short microstepsFromMode(MicrostepMode mode) {
-    return 1U << modeValue(mode);
+    return validMicrostepMode(modeValue(mode)) ? (1U << modeValue(mode)) : 0U;
 }
 
 void initialize();

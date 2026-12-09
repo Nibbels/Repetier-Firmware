@@ -194,7 +194,7 @@ MicrostepMode microstepMode(MicrostepGroup group) {
 }
 
 void setMicrostepMode(MicrostepGroup group, MicrostepMode mode) {
-    if (!validMicrostepMode(modeValue(mode)))
+    if ((group != MicrostepGroup::XY && group != MicrostepGroup::E) || !validMicrostepMode(modeValue(mode)))
         return;
     if (group == MicrostepGroup::XY) {
         adjustMicroSteps(Channel::X, mode);

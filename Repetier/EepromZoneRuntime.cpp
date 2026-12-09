@@ -417,8 +417,9 @@ bool EEPROM::storeMicrostepConfiguration(Drv8711::MicrostepGroup group, Drv8711:
             !PrintLine::hasLines() && !PrintLine::directMoveActive() &&
             !Printer::pause.blocksCalibration() && !isAnyScanRunning();
     };
-    if(!admitted() || !validMicrostepMode(modeValue(mode)))return false;
+    if(!admitted() || (group!=MicrostepGroup::XY && group!=MicrostepGroup::E) || !validMicrostepMode(modeValue(mode)))return false;
     const auto previous=microstepMode(group);
+    if(!validMicrostepMode(modeValue(previous))) {failSettings(Result::NeedsRecovery);return false;}
     if(previous==mode)return true;
     const bool xy=group==MicrostepGroup::XY;
     const float factor=float(microstepsFromMode(mode))/microstepsFromMode(previous);
