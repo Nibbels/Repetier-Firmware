@@ -8,6 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 import sys
 import struct
+# Imported project modules must not dirty the canonical host-test checkout.
+sys.dont_write_bytecode = True
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/task0032'))
 from command_foreground import CommandForeground, checked_frames, acknowledgements
 from mesh_live_linked import OvercreditWitness
