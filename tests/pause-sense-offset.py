@@ -134,7 +134,7 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         section(homing, "void Printer::homeZAxis()", "\n__attribute__((noinline)) bool Printer::homeAxis("),
         section(printer, "void Printer::admitPrintMotion()", "\nbool Printer::needsCMPwait("),
         section(printer, "void Printer::enableSenseOffsetnow(", "\nvoid Printer::enableCMPnow("),
-        section(eeprom_source, "void EEPROM::storeSenseOffsetSettings(", "\nvoid EEPROM::storeMicrostepConfiguration("),
+        section(eeprom_source, "void EEPROM::storeSenseOffsetSettings(", "\nbool EEPROM::storeMicrostepConfiguration("),
         section(rf, "bool isAnyScanRunning()", "\nvoid discardScans(").replace("Calibration::", ""),
         '#include "UiInfoPages.h"\n',
         section(ui_actions, "void UIDisplay::pressPlay()", "\nvoid UIDisplay::mainSwitchCase("),

@@ -194,6 +194,6 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text(stub+binding+test)
     for n in (2,3):
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
-                        f"-DNUM_TEMPERATURE_LOOPS={n}","-I",str(fw),str(p),"-o",str(exe)],check=True)
+                        f"-DNUM_TEMPERATURE_LOOPS={n}",f"-DNUM_EXTRUDER={n-1}","-I",str(fw),str(p),"-o",str(exe)],check=True)
         subprocess.run([str(exe)],check=True,timeout=10)
 
