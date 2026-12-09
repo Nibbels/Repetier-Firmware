@@ -91,6 +91,9 @@ def staged_runner(source):
     # runner itself untouched.
     anchor = '        (overlay / "pause-sense-offset.cpp").write_text(cpp, encoding="utf-8")'
     source = replace_once(source, anchor,
+        '        cpp = replace(cpp, \'#include "pause-sense-offset-firmware.inc"\', '
+        '\'void task0043TagPublished(PrintLine&,int32_t,bool,bool);\\nvoid task0043TagEffect(PrintLine*,bool);\\n#include "pause-sense-offset-firmware.inc"\')\n' + anchor)
+    source = replace_once(source, anchor,
                           '        (overlay / "task0043-staged-exit.h").symlink_to(tests / "task0043-staged-exit.h")\n'
                           + anchor)
     return source
@@ -291,10 +294,11 @@ def main():
     case = staged_case((tests / "start-line-motion-case.inc").read_text(encoding="utf-8"))
     case = replace_once(case,
         "void primeTimerTick() {\n    assert(++timer1Calls < 500000);",
-        '#include "task0043-motion-context.inc"\n#include "task0043-model-rate.inc"\n\n'
+        '#include "task0043-motion-context.inc"\n#include "task0043-model-rate.inc"\n#include "task0043-first-layer-motion.inc"\n\n'
         'void primeTimerTick() {\n    assert(++timer1Calls < 500000);')
     case = replace_once(case,
         "    serviceEUntil(nextTimer1);\n    HAL::forbidInterrupts();",
+        "    captureTagTick();\n"
         "    const auto modelBefore = task0043CaptureModel();\n"
         "    const auto contextBefore = capturePrimeContext();\n"
         "    beginDemandWindow(contextBefore);\n"
@@ -308,6 +312,7 @@ def main():
         "    nextTimer1 = uint32_t(delay);\n    peakLead",
         "    observePrimeInterval(contextBefore);\n"
         "    task0043ObserveModel(modelBefore);\n"
+        "    observeTagTick();\n"
         "    nextTimer1 = uint32_t(delay);\n    peakLead")
     case = replace_once(case,
         "    Printer::startLine.run(prime);\n    assert(!Printer::startLine.active()",
@@ -317,7 +322,7 @@ def main():
         "    assert(!task0043EntryDebt || entryVerified);\n"
         "    reportPrimeContext(skip, pauseMode);\n"
         "    assert(!Printer::startLine.active()")
-    case = replace_once(case, "        modelEndBeforeDrain,debtBeforeDrain,modelDelivered,peakLead,gain,timer1Calls,timer0Calls);\n}", "        modelEndBeforeDrain,debtBeforeDrain,modelDelivered,peakLead,gain,timer1Calls,timer0Calls);\n    task0043RunMixedModel();\n}")
+    case = replace_once(case, "        modelEndBeforeDrain,debtBeforeDrain,modelDelivered,peakLead,gain,timer1Calls,timer0Calls);\n}", "        modelEndBeforeDrain,debtBeforeDrain,modelDelivered,peakLead,gain,timer1Calls,timer0Calls);\n    task0043RunMixedModel();\n    task0043RunFirstLayerMotion();\n}")
     header = (root / "Repetier" / "ExtrusionOutput.h").read_text(encoding="utf-8")
     header = replace_once(header, "#include <stdint.h>",
                           "#include <stdint.h>\nextern uint32_t task0043LeadChanges;"
@@ -368,6 +373,7 @@ def main():
         " task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0;")
     executor = replace_once(executor, "        ++completed;\n",
         "        ++completed;\n"
+        "        task0043TagEffect(move,forQueue==FOR_QUEUE);\n"
         "        task0043ModelExecuted(forQueue==FOR_QUEUE && move->primaryAxis<=Y_AXIS "
         "&& move->isEMove() && move->isEPositiveMove() && !move->isZMove() "
         "&& !move->isWarmUp() && !move->isAbortAtEndstops() "
@@ -376,17 +382,24 @@ def main():
     executor = boundary_hooks["mark_boundary_events"](executor)
     producer = staged_producer((root / "Repetier" / "StartLine.cpp").read_text(encoding="utf-8"), tests)
     planner = zero_gain_planner((root / "Repetier" / "MotionPlanner.cpp").read_text(encoding="utf-8"))
+    motion = (root / "Repetier" / "Motion.cpp").read_text(encoding="utf-8")
+    # After real warmup insertion, before the existing layer record and
+    # immutable publication; no hook in the shared synthetic trackPlannedLayer.
+    anchor = "    if (warmup) PrintLine::insertWaitMovesIfNeeded(pathOptimize, 0);"
+    motion = replace_once(motion, anchor, anchor +
+        "\n    task0043TagPublished(*p,Printer::cartesianPlanner.lastQueuedSteps(Z_AXIS),ordinaryHost,Printer::startLine.active());")
     with TemporaryDirectory(prefix="rfx-task0043-motion-context-") as directory:
         temp = Path(directory)
         fw = temp / "Repetier"
         fw.mkdir()
         for source in (root / "Repetier").iterdir():
-            if source.name not in ("ExtrusionOutput.h", "StepExecutor.cpp", "StartLine.cpp", "MotionPlanner.cpp"):
+            if source.name not in ("ExtrusionOutput.h", "StepExecutor.cpp", "StartLine.cpp", "MotionPlanner.cpp", "Motion.cpp"):
                 (fw / source.name).symlink_to(source, target_is_directory=source.is_dir())
         (fw / "ExtrusionOutput.h").write_text(header, encoding="utf-8")
         (fw / "StepExecutor.cpp").write_text(executor, encoding="utf-8")
         (fw / "StartLine.cpp").write_text(producer, encoding="utf-8")
         (fw / "MotionPlanner.cpp").write_text(planner, encoding="utf-8")
+        (fw / "Motion.cpp").write_text(motion, encoding="utf-8")
         (temp / "research").symlink_to(root / "research", target_is_directory=True)
         overlay = temp / "tests"
         overlay.mkdir()
