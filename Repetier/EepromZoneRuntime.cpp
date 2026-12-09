@@ -180,9 +180,7 @@ struct Report {
         case 0:Com::printF(Com::tEPR0,int(pos));Com::print(' ');Com::print(int(d.u8(f)));break;
         case 1:Com::printF(Com::tEPR1,int(pos));Com::print(' ');Com::print(int16_t(d.u16(f)));break;
         case 2: {
-            uint32_t value=d.u32(f);
-            if(f==Field::F_STEPPER_INACTIVE_TIME) value=MachineInactivity::boundedStepperTimeout(value);
-            Com::printF(Com::tEPR2,int(pos));Com::print(' ');Com::print(int32_t(value));break;
+            Com::printF(Com::tEPR2,int(pos));Com::print(' ');Com::print(int32_t(d.u32(f)));break;
         }
         case 3:Com::printF(Com::tEPR3,int(pos));Com::print(' ');Com::printFloat(d.f32(f),digits);break;
         }
@@ -451,7 +449,26 @@ void EEPROM::storeSecondaryToolOffset(bool yAxis, float value) {
     persist(Patch::real(yAxis ? Field::F_E1_Y_OFFSET : Field::F_E1_X_OFFSET, value));
 }
 #endif
-void EEPROM::storeInactivity(bool stepper,uint32_t duration){persist(Patch::dword(stepper?Field::F_STEPPER_INACTIVE_TIME:Field::F_MAX_INACTIVE_TIME,duration));}
+bool EEPROM::storeInactivity(bool motor,uint8_t quanta) {
+    auto admitted=[](){return EEPROM::settingsReady() && !settingsFaultLatched
+        && !Printer::printJob.externalChangesBlocked();};
+    if(!MachineInactivity::validQuanta(quanta) || !admitted())return false;
+    auto& owner=Printer::inactivity;
+    if(quanta==(motor?owner.motorPreference():owner.heatPreference()))return true;
+    const Field f=motor?Field::F_MOTOR_IDLE_QUANTA:Field::F_HEAT_IDLE_QUANTA;
+    const Patch patch=Patch::byte(f,quanta);
+    auto s=session();
+    auto publish=[&](uint8_t id,const uint8_t* data,uint8_t n,uint32_t,const Patch*,uint8_t){
+        if(!admitted() || id!=System)return false;
+        BlockDecoder d(id,data,n);
+        const uint8_t value=d.u8(f);
+        if(!d.good() || value!=quanta)return false;
+        return motor?owner.setMotorPreference(value):owner.setHeatPreference(value);
+    };
+    const auto result=s.patchAndPublish(&patch,1,publish);
+    if(result==Result::Busy)return false;
+    return accept(result);
+}
 void EEPROM::storeScanLift(float lift){persist(Patch::real(Field::F_ZSCAN_START_MM,lift));}
 void EEPROM::storeWobblePhase(int8_t phase){persist(Patch::byte(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY,phase));}
 void EEPROM::storeWobbleAmplitude(uint8_t component,int16_t amplitude){if(component<3)persist(Patch::word(at(Field::F_RF_MOD_WOBBLE_FIX_AMPX,2*component),amplitude));}
