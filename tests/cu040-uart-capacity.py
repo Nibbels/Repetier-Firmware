@@ -17,7 +17,9 @@ cpp = r"""
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <vector>
+#include "ResendPolicy.h"
 #include "ResendEnvelope.h"
 #include "ThermalEmergencyReport.h"
 
@@ -163,9 +165,185 @@ static void frames() {
         assert(f.length==(n<=96?n:96));
     }
 }
+
+// Exercise the actual caller guards as well as the actual framer. Machine
+// admission and emergency classification are explicit observation seams;
+// canonical serial-protocol.py tests their real implementations.
+using millis_t = uint32_t;
+#define PSTR(s) (s)
+#include "session.inc"
+#include "ack.inc"
+
+struct GCode {};
+struct ProbeQueue {
+    GCode slot;
+    bool full() const { return false; }
+    bool empty() const { return true; }
+    GCode& writeSlot() { return slot; }
+} commandQueue;
+namespace Printer {
+struct ProbeJob {
+    bool thermal=false;
+    bool nonThermalEmergency() const { return false; }
+    bool emergencyLocked() const { return thermal; }
+} printJob;
+}
+static uint32_t clockMs=0;
+static unsigned timeReads=0, offered=0, offerLen=0, overflows=0, classifications=0;
+namespace HAL {
+static bool serialByteAvailable() { return UsbSerial::available(); }
+static uint8_t serialReadByte() {
+    int b=UsbSerial::read();
+    assert(b>=0);
+    return uint8_t(b);
+}
+static millis_t timeInMilliseconds() { ++timeReads; return clockMs; }
+}
+namespace Com {
+static constexpr const char* tWait="wait";
+static void printFLN(const char*) { assert(false); }
+}
+static void emergencyReply(ThermalEmergency::ReportLine&) { assert(false); }
+class GCodeInput {
+public:
+    static void readFrame();
+    static bool transportFailed();
+    static void serviceTransportTx();
+private:
+    enum { Processing };
+    static void keepAlive(int) { assert(false); }
+    static void requestResend() { ++overflows; recovery.fault(1,false,clockMs); }
+    static void processFrame(GCode&) { ++offered; offerLen=frame.length; }
+};
+enum class WireCommand : uint8_t { Invalid, Ordinary, Emergency };
+struct ProbePreview {
+    WireCommand classify(const ReceiveFrame& p) {
+        ++classifications;
+        // A sentinel, NOT a protocol or M112 validity oracle.
+        if(p.length==5 && std::memcmp(p.bytes,"M112",4)==0) return WireCommand::Emergency;
+        return WireCommand::Ordinary;
+    }
+};
+static ProbePreview previewSession() { return {}; }
+#include "callers.inc"
+
+static void resetProbe() {
+    UsbSerial::begin();
+    frame=ReceiveFrame{};
+    serialReceive=ReceiveSession{};
+    previewedHead=0xff;
+    pendingAck=PendingAck{};
+    recovery=ResendPolicy{};
+    ackDeadline=AckPublicationDeadline{};
+    txDeadline=TxRetirementDeadline{};
+    checkedStream=ReplayMode::None;
+    binarySyncZeros=0;
+    Printer::printJob.thermal=false;
+    clockMs=0;
+    timeReads=offered=offerLen=overflows=classifications=0;
+}
+static std::vector<uint8_t> boundaryPacket(unsigned n,bool bin) {
+    if(bin)return v2(n-19,true);
+    std::vector<uint8_t> b(n,' ');
+    b[0]='M'; b[1]='1'; b[2]='0'; b[3]='5'; b[n-1]='\n';
+    return b;
+}
+static void callerBoundaries() {
+    unsigned reads=0, previews=0;
+    for(bool bin: {false,true}) for(unsigned n=95;n<=97;++n) {
+        const auto b=boundaryPacket(n,bin);
+        assert(b.size()==n);
+        for(unsigned cut=0;cut<=n;++cut) {
+            resetProbe();
+            for(unsigned i=0;i<cut;++i) put(b[i]);
+            GCodeInput::readFrame();
+            for(unsigned i=cut;i<n;++i) put(b[i]);
+            GCodeInput::readFrame();
+            assert(offered==(n<=96?1u:0u));
+            assert(offerLen==(n<=96?n:0u));
+            assert(overflows==(n==97?1u:0u));
+            assert(GCodeInput::transportFailed()==(n==97));
+            assert(UsbSerial::snapshotReceive().size==(n==97?1:0));
+            ++reads;
+        }
+        // Real pendingEmergency copies any canonical partial frame, then
+        // advances a private snapshot. It must not reach a later sentinel
+        // beyond an overlong prefix and must not consume live RX.
+        for(unsigned cut=0;cut<n && cut<96;++cut) {
+            resetProbe();
+            for(unsigned i=0;i<cut;++i) put(b[i]);
+            GCodeInput::readFrame();
+            assert(frame.length==cut && !offered && !overflows);
+            for(unsigned i=cut;i<n;++i) put(b[i]);
+            for(uint8_t c: {'M','1','1','2','\n'}) put(c);
+            const auto view=UsbSerial::snapshotReceive();
+            assert(pendingEmergency(view)==(n<=96));
+            assert(classifications==(n<=96?2u:0u));
+            const auto after=UsbSerial::snapshotReceive();
+            assert(after.tail==view.tail && after.size==view.size);
+            assert(frame.length==cut && !offered && !overflows);
+            ++previews;
+        }
+    }
+    assert(reads==582 && previews==574);
+}
+static void terminalAndDeadline() {
+    for(unsigned used=0;used<64;++used) {
+        resetProbe();
+        Printer::printJob.thermal=true;
+        for(unsigned i=0;i<used;++i) assert(UsbSerial::tryWrite(uint8_t(i)));
+        for(uint8_t c: {'M','1','0','5','\n'}) put(c);
+        GCodeInput::readFrame();
+        assert(offered==(used==0?1u:0u));
+        assert(timeReads==(used==0?1u:0u));
+        assert(UsbSerial::snapshotReceive().size==(used==0?0:5));
+        for(unsigned i=0;i<used;++i) take(uint8_t(i));
+        if(used) GCodeInput::readFrame();
+        assert(offered==1 && offerLen==5 && !overflows);
+
+        resetProbe();
+        for(unsigned i=0;i<used;++i) assert(UsbSerial::tryWrite(uint8_t(i)));
+        GCodeInput::serviceTransportTx();
+        clockMs=1999;
+        GCodeInput::serviceTransportTx();
+        assert(!GCodeInput::transportFailed());
+        clockMs=2000;
+        GCodeInput::serviceTransportTx();
+        assert(GCodeInput::transportFailed()==(used!=0));
+        assert(timeReads==(used==0?0u:3u));
+    }
+    // Empty observation must reset the previous retirement deadline,
+    // while an idle ACK intent still publishes before deadline polling.
+    resetProbe();
+    assert(UsbSerial::tryWrite(42));
+    GCodeInput::serviceTransportTx();
+    clockMs=1999;
+    take(42);
+    GCodeInput::serviceTransportTx();
+    assert(timeReads==1);
+    clockMs=2000;
+    assert(UsbSerial::tryWrite(43));
+    GCodeInput::serviceTransportTx();
+    clockMs=3999;
+    GCodeInput::serviceTransportTx();
+    assert(!GCodeInput::transportFailed());
+    clockMs=4000;
+    GCodeInput::serviceTransportTx();
+    assert(GCodeInput::transportFailed());
+
+    resetProbe();
+    assert(pendingAck.stage(UINT32_MAX));
+    ackDeadline.staged(0);
+    GCodeInput::serviceTransportTx();
+    assert(!pendingAck.pending && timeReads==1);
+    const char expected[]="ok 4294967295\r\n";
+    for(unsigned i=0;i<15;++i) take(uint8_t(expected[i]));
+    assert(UsbSerial::transmitFree()==63 && !GCodeInput::transportFailed());
+}
+
 int main() {
-    rx(); tx(); report(); frames();
-    std::puts("CU-040: 128 RX phases, 12288 TX span cases, 65540 retirements, report and V1/V2/ASCII frame boundaries PASS");
+    rx(); tx(); report(); frames(); callerBoundaries(); terminalAndDeadline();
+    std::puts("CU-040: 128 RX phases, 12288 TX span cases, 65540 retirements, report and V1/V2/ASCII frame boundaries, 582 read/574 preview splits, 64 terminal/deadline occupancies PASS");
 }
 """
 
@@ -175,11 +353,24 @@ with tempfile.TemporaryDirectory(prefix="cu040-") as tmp:
     (d / "uart.inc").write_text(re.sub(r"^#include <avr/\w+\.h>\n", "", uart, flags=re.M), encoding="utf-8")
     receiver = (src / "GCodeInput.cpp").read_text(encoding="utf-8")
     start = "CommandQueue commandQueue;"
-    end = "// Invalidate on every canonical read."
+    end = "// Embedded flash commands use the same parser state"
     assert receiver.count(start) == receiver.count(end) == 1
     fragment = receiver.split(start,1)[1].split(end,1)[0]
     assert "struct ReceiveFrame" in fragment and "} frame;" in fragment
     (d / "frame.inc").write_text(fragment, encoding="utf-8")
+    def between(a, b):
+        assert receiver.count(a) == receiver.count(b) == 1, (a, b)
+        i = receiver.index(a)
+        j = receiver.index(b, i + len(a))
+        return receiver[i:j]
+    (d / "session.inc").write_text(between("struct ReceiveSession {", "// Reuse the normal framing and checksum code"), encoding="utf-8")
+    (d / "ack.inc").write_text(between("struct PendingAck {", "enum class LineOrder"), encoding="utf-8")
+    (d / "callers.inc").write_text(
+        between("void GCodeInput::readFrame()", "void GCodeInput::processFrame(")
+        + between("bool GCodeInput::transportFailed()", "bool GCodeInput::dispatchDeferred()")
+        + between("void GCodeInput::serviceTransportTx()", "// Copy only the partial unretired frame.")
+        + between("__attribute__((noinline)) static bool pendingEmergency(", "void GCodeInput::serviceEmergencyInput()"),
+        encoding="utf-8")
     (d / "test.cpp").write_text(cpp, encoding="utf-8")
     exe = d / "cu040"
     subprocess.run([os.environ.get("CXX","c++"), "-std=c++11","-O2","-Wall","-Wextra","-Werror",
