@@ -351,10 +351,14 @@ int main() {
 }
 """
 
-def build_replay(src, d):
-    d.mkdir()
+def extract_uart(src, d):
     uart = (src / "UsbSerial.cpp").read_text(encoding="utf-8")
     (d / "uart.inc").write_text(re.sub(r"^#include <avr/\w+\.h>\n", "", uart, flags=re.M), encoding="utf-8")
+
+
+def build_replay(src, d):
+    d.mkdir()
+    extract_uart(src, d)
     receiver = (src / "GCodeInput.cpp").read_text(encoding="utf-8")
     start = "CommandQueue commandQueue;"
     end = "// Embedded flash commands use the same parser state"
@@ -411,11 +415,10 @@ runtime_controls = (
     ("report-budget", "ThermalEmergencyReport.h", "maxLineBytes = 63", "maxLineBytes = 62"),
 )
 
-# Compile the real header pair independently of the fixed-ring golden test.
-# A legal larger ring must not grow the independent report capacity.
-relation_probe = r"""
-#include "ThermalEmergencyReport.h"
-#include <cassert>
+# Compile actual UART definitions (static member declarations alone need
+# not instantiate a Ring specialization) and report independently of the
+# fixed-ring golden test. A legal larger ring must not grow the report.
+relation_probe = cpp.split('#include "frame.inc"', 1)[0] + r"""
 int main() {
     ThermalEmergency::ReportLine full;
     for(unsigned i=0;i<61;++i) full.character('x');
@@ -454,9 +457,10 @@ with tempfile.TemporaryDirectory(prefix="cu040-") as tmp:
         mutant = d / name / "source"
         shutil.copytree(src, mutant)
         mutate(mutant, file, old, new)
+        extract_uart(mutant, mutant.parent)
         exe = mutant.parent / "probe"
         result = subprocess.run([os.environ.get("CXX","c++"), "-std=c++11","-O2","-Wall","-Wextra","-Werror",
-                                 "-I",str(mutant),str(probe),"-o",str(exe)],capture_output=True,text=True)
+                                 "-I",str(mutant),"-I",str(mutant.parent),str(probe),"-o",str(exe)],capture_output=True,text=True)
         if diagnostic:
             assert result.returncode != 0 and diagnostic in result.stderr, (name,result.stderr)
             print("CU-040 rejected compile-time mutant:", name)
