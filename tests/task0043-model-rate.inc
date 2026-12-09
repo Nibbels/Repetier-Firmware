@@ -89,6 +89,7 @@ void task0043ObserveModel(const ModelBefore& b) {
 // deliberately independent of modelCompleted/modelDeposition/edge counts.
 void task0043ModelBreak(uint8_t reason) {
     if(task0043ContextTrace)modelBoundaryEvents|=reason;
+    task0043TagBreak(reason);
 }
 
 // Called only by test instrumentation at the actual completed-slot effect

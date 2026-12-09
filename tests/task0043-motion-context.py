@@ -92,7 +92,7 @@ def staged_runner(source):
     anchor = '        (overlay / "pause-sense-offset.cpp").write_text(cpp, encoding="utf-8")'
     source = replace_once(source, anchor,
         '        cpp = replace(cpp, \'#include "pause-sense-offset-firmware.inc"\', '
-        '\'void task0043TagPublished(PrintLine&,int32_t,bool,bool);\\nvoid task0043TagEffect(PrintLine*,bool);\\n#include "pause-sense-offset-firmware.inc"\')\n' + anchor)
+        '\'void task0043TagPublished(PrintLine&,int32_t,bool,bool);\\nvoid task0043TagEffect(PrintLine*,bool);\\nvoid task0043TagJoin(const PrintLine&,const PrintLine&,uint16_t);\\nvoid task0043TagGap();\\nvoid task0043TagBreak(uint8_t);\\n#include "pause-sense-offset-firmware.inc"\')\n' + anchor)
     source = replace_once(source, anchor,
                           '        (overlay / "task0043-staged-exit.h").symlink_to(tests / "task0043-staged-exit.h")\n'
                           + anchor)
@@ -210,7 +210,7 @@ def replay_stage_adc(root, temp, traces):
     expected_model = {"model-0.txt", "model-1.txt",
                       "model-irregular-0.txt", "model-irregular-1.txt"}
     expected_context = {name.replace("model-", "context-", 1) for name in expected_model}
-    expected_all = expected | expected_rates | expected_model | expected_context
+    expected_all = expected | expected_rates | expected_model | expected_context | {"tagged-short-joins.txt"}
     if actual != expected_all:
         raise ValueError(f"trace mismatch: {actual} vs {expected_all}")
     for path in sorted(traces.glob("stage-*.txt")):
@@ -312,8 +312,38 @@ def replay_stage_adc(root, temp, traces):
         sidecar = path.with_name(path.name.replace("model-", "context-", 1))
         print(f"Task0043 context trace {sidecar.name} sha256={hashlib.sha256(sidecar.read_bytes()).hexdigest()}", flush=True)
         boundary["report"](rows, sidecar)
+    # Same independent interval comparator, now with actual first-layer
+    # effect labels and the two scoped join/suffix marks. This is a timed
+    # motion comparison, not yet ADC admission or an actual force model.
+    from types import SimpleNamespace
+    path = traces / "tagged-short-joins.txt"
+    rows, masks = [], []
+    for line in path.read_text().splitlines():
+        marker, *fields = line.split()
+        assert marker == "T" and len(fields) == 6
+        start, duration, eligible, actual, mask, end_eligible = map(int, fields)
+        assert duration > 0 and eligible in (0,1) and actual in (0,1) and end_eligible in (0,1)
+        if rows:
+            assert rows[-1].end == start
+            # This path does not change motion owner or physical context
+            # at a foreground boundary without a timer visit.
+            assert previous_end == eligible
+        previous_end = end_eligible
+        rows.append(SimpleNamespace(start=start,end=start+duration,duration=duration,
+                                    stage=actual,rate=1 if eligible else None))
+        masks.append(mask)
+    for ms in (125,200):
+        total, actual, overshoot, counts = boundary["compare"](rows,masks,ms*16000)
+        assert total > 0 and actual > 0
+        assert counts[1][1] == 0 and counts[1][0] > 0
+        if ms == 125:
+            assert counts[1][0] > counts[2][0]
+        print(f"Task0043 tagged short joins: targetMs={ms} windows={total} actual={actual} "
+              f"maxOvershootTicks={overshoot} " + " ".join(
+              f"{name}Accepted={a} {name}False={f} {name}Missed={m}"
+              for name,(a,f,m) in zip(("endpoint","selective","allJoins"),counts)) + " PASS")
 
-
+ 
 def main():
     tests = Path(__file__).resolve().parent
     root = tests.parent
@@ -405,7 +435,7 @@ def main():
         "&& !move->isWarmUp() && !move->isAbortAtEndstops() "
         "&& move->queueTaskId()==QueueTask::None, move->primaryAxis);\n")
     boundary_hooks = runpy.run_path(str(root / "research/task0043/motion-boundary-hooks.py"))
-    executor = boundary_hooks["mark_boundary_events"](executor)
+    executor = boundary_hooks["mark_tagged_boundaries"](boundary_hooks["mark_boundary_events"](executor))
     producer = staged_producer((root / "Repetier" / "StartLine.cpp").read_text(encoding="utf-8"), tests)
     planner = zero_gain_planner((root / "Repetier" / "MotionPlanner.cpp").read_text(encoding="utf-8"))
     motion = (root / "Repetier" / "Motion.cpp").read_text(encoding="utf-8")

@@ -38,3 +38,28 @@ def mark_boundary_events(executor):
             raise ValueError(f"review Task0043 motion-boundary source anchor: {old!r}")
         executor = executor.replace(old, new, 1)
     return executor
+
+
+def mark_tagged_boundaries(executor):
+    """Reuse the scoped actual join and initial E-suffix witnesses.
+
+    The caller installs the existing general marks first. These extra
+    hooks observe only immutable slot tags and the actual transferred rate,
+    never the foreground-owned geometric height.
+    """
+    for first, last, old, new in (
+        ("uint32_t StepExecutor::finishQueuedSegment(", "\ntemplate<uint8_t forQueue>",
+         "            finishMove(move,true);",
+         "            task0043TagJoin(move,*next,entry);\n            finishMove(move,true);"),
+        ("        if (finished) {\n            queuedRate=completedRate;",
+         "        updateAdvanceSteps(*move,completedRate);",
+         "            if (pendingNominalExtrusion()) return 1000;",
+         "            if (pendingNominalExtrusion()) { task0043TagGap(); return 1000; }"),
+    ):
+        begin = executor.index(first)
+        end = executor.index(last, begin)
+        body = executor[begin:end]
+        if body.count(old) != 1:
+            raise ValueError(f"review Task0043 tagged-boundary source anchor: {old!r}")
+        executor = executor[:begin] + body.replace(old, new, 1) + executor[end:]
+    return executor

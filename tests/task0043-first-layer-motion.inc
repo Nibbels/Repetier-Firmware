@@ -9,7 +9,7 @@ constexpr int32_t oneMM=1280;
 FirstLayerTag tagPolicy;
 struct TagExpected {
     int32_t z=0,total=0,completed=0;
-    bool tag=false,close=false,pending=false;
+    bool tag=false,close=false,pending=false,rounded=false;
 };
 TagExpected tagSlots[MoveQueue::capacity]{};
 TagExpected tagNext;
@@ -18,6 +18,13 @@ unsigned tagPublications=0,taggedPublications=0,tagEffects=0,tagObserved=0,tagAf
 unsigned tagTickEffects=0,tagTickRises[2]{};
 uint8_t tagTickAxis=E_AXIS;
 bool tagTickTagged=false;
+std::FILE* tagTrace=nullptr;
+uint64_t tagTickAt=0;
+int32_t tagTickZ=0;
+uint32_t tagTickOwner=0;
+bool tagTickEligible=false,tagTickGuard=false;
+uint8_t tagBoundaryEvents=0;
+unsigned tagLegalJoins=0,tagDeniedJoins=0,tagSuffixes=0;
 bool tagContext(){
     return !Printer::startLine.active() && Printer::printJob.isPrinting()
         && Printer::pause.allowsQueueAdvance() && !PrintLine::directMoveActive()
@@ -31,6 +38,12 @@ void captureTagTick(){
     if(!tagOn)return;
     tagTickEffects=0;tagTickTagged=false;tagTickAxis=E_AXIS;
     tagTickRises[0]=xyPulseRise[X_AXIS];tagTickRises[1]=xyPulseRise[Y_AXIS];
+    if(tagTrace){
+        tagTickAt=elapsedCpu;tagTickZ=Printer::zMotion.nominalSteps();
+        tagTickOwner=task0043OwnerRevocations;tagTickGuard=tagContext();
+        tagTickEligible=tagPolicy.eligible(PrintLine::queue.active(),tagTickZ,
+                                            StepExecutor::queuedMotionMoving(),tagTickGuard);
+    }
 }
 void observeTagTick(){
     if(!tagOn)return;
@@ -43,19 +56,48 @@ void observeTagTick(){
     auto* p=q.active();
     const int32_t z=Printer::zMotion.nominalSteps();
     const bool moving=StepExecutor::queuedMotionMoving(), continuous=tagContext();
-    bool expected=false;
+    bool expected=false,endTagged=false;
     if(p&&!p->isWarmUp()&&p->queueTaskId()==QueueTask::None){
         const auto& e=tagSlots[q.readIndex()];
         assert(e.total>0&&e.completed<=e.total);
         assert(bool(p->joinFlags&FLAG_JOIN_FIRST_LAYER)==e.tag);
-        expected=e.tag&&moving&&continuous&&e.completed>0&&e.completed<e.total;
+        endTagged=e.tag;
+        expected=endTagged&&moving&&continuous&&e.completed>0&&e.completed<e.total;
         if(expected)assert(z==e.z&&p->primaryAxis<=Y_AXIS);
     }
     assert(tagPolicy.eligible(p,z,moving,continuous)==expected);
     assert(!tagPolicy.eligible(p,z,false,continuous)&&!tagPolicy.eligible(p,z,moving,false));
     if(expected)++tagObserved;
     tagLegacyFalse+=moving&&continuous&&z<=Printer::layers.fadeStartSteps()&&!expected;
+    if(tagTrace){
+        // Independent expected command membership at the actual completed
+        // physical primary edge, and at the actual following owner. Do
+        // not use the candidate's boundary mask to determine interval truth.
+        const bool actual=tagTickTagged&&tagTickEffects==1&&tagTickGuard&&continuous
+            &&endTagged&&moving&&tagTickZ==z&&tagTickOwner==task0043OwnerRevocations;
+        assert(elapsedCpu>tagTickAt&&elapsedCpu-tagTickAt<=UINT32_MAX);
+        assert(std::fprintf(tagTrace,"T %llu %lu %u %u %u %u\n",
+            static_cast<unsigned long long>(tagTickAt),static_cast<unsigned long>(elapsedCpu-tagTickAt),
+            unsigned(tagTickEligible),unsigned(actual),unsigned(tagBoundaryEvents),unsigned(expected))>0);
+        tagBoundaryEvents=0;
+    }
 }
+}
+
+// The actual join and initial E suffix hooks are shared with the scoped
+// join runner. Marks are sticky until the next coherent test snapshot.
+void task0043TagBreak(uint8_t reason){if(tagTrace)tagBoundaryEvents|=reason;}
+void task0043TagGap(){if(tagTrace){tagBoundaryEvents|=1;++tagSuffixes;}}
+void task0043TagJoin(const PrintLine& before,const PrintLine& after,uint16_t entry){
+    if(!tagTrace)return;
+    auto& q=PrintLine::queue;
+    uint8_t next=q.readIndex();MoveQueue::nextIndex(next);
+    assert(&before==q.active()&& &after==&q.slot(next));
+    assert(bool(before.joinFlags&FLAG_JOIN_FIRST_LAYER)==tagSlots[q.readIndex()].tag);
+    assert(bool(after.joinFlags&FLAG_JOIN_FIRST_LAYER)==tagSlots[next].tag);
+    if(entry&&(before.joinFlags&FLAG_JOIN_FIRST_LAYER)&&(after.joinFlags&FLAG_JOIN_FIRST_LAYER))
+        ++tagLegalJoins;
+    else {++tagDeniedJoins;tagBoundaryEvents|=2;}
 }
 
 // Hooks called by the existing private actual-source overlay only.
@@ -67,7 +109,7 @@ void task0043TagPublished(PrintLine& move,int32_t z,bool ordinaryHost,bool prime
     auto& q=PrintLine::queue;
     assert(tagNext.pending&&ordinaryHost&&!prime&& &q.writeSlot()==&move);
     assert(z==tagNext.z&&move.stepsRemaining==tagNext.total);
-    if(tagNext.close){
+    if(tagNext.rounded){
         assert(!move.isZMove()&&!move.isEMove()&&(move.joinFlags&FLAG_JOIN_EXTRUDING));
         // Independent expected rounded-zero later-layer positive E intent.
     }
@@ -103,7 +145,9 @@ void task0043RunFirstLayerMotion(){
     // E. Reset only the test's declared layer epoch after all old checks.
     // The explicit real homing/completion/Stop boundary is a separate test.
     auto& q=PrintLine::queue;
-    for(unsigned depth:{1U,8U,20U}){
+    for(unsigned scenario=0;scenario<4;++scenario){
+        const unsigned depth=scenario==0?1:scenario==1?8:20;
+        const bool shortJoins=scenario==3;
         assert(!q.count()&&!q.active()&&!Printer::extrusionOutput.pendingSteps());
         expectPosition(12800,9600,0,160);
         assert(Printer::zMotion.nominalSteps()==448);
@@ -119,12 +163,18 @@ void task0043RunFirstLayerMotion(){
         const int delivered=extruder[1].deliveredSteps;
         const unsigned fwd=task0043BaseForward,rev=task0043BaseReverse;
         const unsigned xRise=xyPulseRise[X_AXIS];
-        const auto queue=[&](float x,float z,float e,float feed,int32_t height,int32_t slots,bool tagged,bool closes=false){
+        if(shortJoins){
+            char path[1024];const int n=std::snprintf(path,sizeof(path),"%s/tagged-short-joins.txt",dir);
+            assert(n>0&&unsigned(n)<sizeof(path)&&!tagTrace);
+            tagTrace=std::fopen(path,"w");assert(tagTrace);
+            tagBoundaryEvents=0;tagLegalJoins=tagDeniedJoins=tagSuffixes=0;
+        }
+        const auto queue=[&](float x,float z,float e,float feed,int32_t height,int32_t slots,bool tagged,bool closes=false,bool rounded=false){
             while(q.count()>=depth)primeTimerTick();
             GCode cmd;
             cmd.F=feed;if(x)cmd.X=x;if(z)cmd.Z=z;if(e)cmd.E=e;
             tagNext.z=height;tagNext.total=slots;tagNext.completed=0;
-            tagNext.tag=tagged;tagNext.close=closes;tagNext.pending=true;
+            tagNext.tag=tagged;tagNext.close=closes;tagNext.pending=true;tagNext.rounded=rounded;
             const auto prior=tagPublications;
             assert(Printer::queueGCodeCoordinates(&cmd));
             assert(!tagNext.pending&&tagPublications==prior+1);
@@ -133,6 +183,38 @@ void task0043RunFirstLayerMotion(){
         {GCode bad;bad.X=NAN;bad.F=600;assert(!Printer::queueGCodeCoordinates(&bad));}
         {GCode zero;zero.X=80;zero.F=600;assert(!Printer::queueGCodeCoordinates(&zero));}
         assert(!tagPublications&&!q.count());
+        if(shortJoins){
+            // Two 10mm deposition runs, each forty short collinear G1s.
+            // The intervening travel and later-layer return are real
+            // queued motion, not supplied revocation events.
+            queue(0,.25f,0,120,320,128,false);
+            queue(81.25f,0,0,600,320,200,false);
+            for(unsigned i=1;i<=40;++i)
+                queue(81.25f+i*.25f,0,1+i*.015625f,600,320,40,true);
+            queue(91.5f,0,0,600,320,40,false);
+            for(unsigned i=1;i<=40;++i)
+                queue(91.5f-i*.25f,0,1.625f+i*.015625f,600,320,40,true);
+            queue(0,.5f,0,120,640,320,false);
+            queue(81.75f,0,2.375f,600,640,40,false,true);
+            queue(0,.25f,0,120,320,320,false);
+            queue(82,0,2.5f,600,320,40,false);
+            queue(0,.35f,0,120,448,128,false);
+            queue(80,0,0,600,448,320,false);
+            drainAll();
+            assert(!q.count()&&!q.active());
+            expectPosition(12800,9600,0,160);
+            assert(Printer::zMotion.nominalSteps()==448);
+            assert(tagPublications==89&&taggedPublications==80);
+            assert(extruder[1].deliveredSteps-delivered==420);
+            assert(task0043BaseForward-fwd==420&&task0043BaseReverse==rev);
+            assert(xyPulseRise[X_AXIS]-xRise==3840);
+            assert(std::fabs(Printer::extrusionPlanner.stepRemainder()-carry)<.00001f);
+            assert(tagEffects==4736&&tagLegalJoins&&tagDeniedJoins&&tagObserved);
+            assert(std::fclose(tagTrace)==0);tagTrace=nullptr;tagOn=false;
+            std::printf("Task0043 actual short tagged path: published=%u tags=%u effects=%u legalJoins=%u deniedJoins=%u E-suffix=%u PASS\n",
+                        tagPublications,taggedPublications,tagEffects,tagLegalJoins,tagDeniedJoins,tagSuffixes);
+            continue;
+        }
         queue(0,.25f,0,120,320,128,false);
         queue(81.25f,0,0,600,320,200,false);
         queue(82.5f,0,1.125f,600,320,200,true);
@@ -146,7 +228,7 @@ void task0043RunFirstLayerMotion(){
         // Positive E intent which rounds to zero on the later layer must
         // close the first-layer epoch even before a real later E pulse.
         assert(carry>=-.5f&&carry<.45f);
-        queue(86.25f,0,1.25f+1.0f/8192,600,640,200,false,true);
+        queue(86.25f,0,1.25f+1.0f/8192,600,640,200,false,true,true);
         queue(0,.25f,0,120,320,320,false);
         queue(85,0,1.375f,600,320,200,false);
         queue(0,.5f,0,120,640,320,false);

@@ -11,22 +11,10 @@ def section(s, first, last):
     return s[start:s.index(last, start)]
 
 
-def replace(s, old, new):
-    assert s.count(old) == 1, old
-    return s.replace(old, new, 1)
-
-
 def fragments(fw, hook):
-    src = hook((fw / "StepExecutor.cpp").read_text())
-    # The actual transfer, before retirement clears direction and before
-    # initialization of the next slot. Only immutable tags and attained
-    # entry rate are passed; no mutable foreground layer height read.
+    src = hook["mark_tagged_boundaries"](hook["mark_boundary_events"]((fw / "StepExecutor.cpp").read_text()))
     join = section(src, "uint32_t StepExecutor::finishQueuedSegment(", "\ntemplate<uint8_t forQueue>")
-    join = replace(join, "            finishMove(move,true);",
-                   "            task0043TagJoin(move,*next,entry);\n            finishMove(move,true);")
     tail = section(src, "        if (finished) {\n            queuedRate=completedRate;", "        updateAdvanceSteps(*move,completedRate);")
-    tail = replace(tail, "            if (pendingNominalExtrusion()) return 1000;",
-                   "            if (pendingNominalExtrusion()) { task0043TagGap(); return 1000; }")
     exhausted = section(src, "    if (move->stepsRemaining<=0 || move->isNoMove()) {", "    auto& clock=stepClocks[FOR_QUEUE];")
     line = (fw / "Motion.h").read_text()
     return {
@@ -50,7 +38,7 @@ def main():
     hook = runpy.run_path(str(tests.parent / "research/task0043/motion-boundary-hooks.py"))
     with TemporaryDirectory(prefix="rfx-task0043-tagged-join-") as temp:
         build = Path(temp)
-        for name, value in fragments(fw, hook["mark_boundary_events"]).items():
+        for name, value in fragments(fw, hook).items():
             (build / name).write_text(value)
         exe = build / "tagged-join"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
