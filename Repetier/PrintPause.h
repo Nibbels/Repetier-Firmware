@@ -91,6 +91,18 @@ private:
     void returnToPrint();
     bool moveBackToPrintPosition();
     bool restoreExtruderTemperatures();
+    // CU-057 owns the wait and final Play/return decision. This helper only
+    // publishes admitted targets and preserves the obligation across Plays.
+    enum class RestoreIntent : uint8_t { NotRequired, NewTargets, VerifyTargets, Cancelled, Failed };
+    RestoreIntent prepareTemperatureRestore();
+    bool restoreCheckRequired(uint8_t tool) const { return temperatureRestore_[tool] == verifyTarget; }
+    bool hasRestoreFailure() const;
+    friend class TemperatureController;
+    enum class HotendTargetChange : uint8_t { AcceptedPassive, AcceptedActive, Invalidated };
+    void hotendTargetChanged(uint8_t channel, HotendTargetChange change);
+    static constexpr uint8_t maxStandbyDropC = 100;
+    static constexpr uint8_t verifyTarget = maxStandbyDropC + 1;
+    static constexpr uint8_t restoreFailed = maxStandbyDropC + 2;
     void settle(uint32_t now, uint32_t extraWarmTime = 0);
     bool finishExtrusion(Phase phase);
     void finishManualExtrusion();
@@ -107,5 +119,9 @@ private:
     int32_t returnPosition_[3] = {};
     volatile int32_t extruderReturnSteps_ = 0;
     int32_t returnBeforeJog_ = 0;
+    // 0: no restore; 1..100: admitted reduction; the two named values
+    // preserve a required current target or an unresolved failed restore.
+    static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2, "fitted hotend restore channels");
+    uint8_t temperatureRestore_[NUM_EXTRUDER] = {};
 };
 

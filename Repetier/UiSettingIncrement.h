@@ -20,20 +20,4 @@ inline float real(float value, int8_t increment, float step,
     return RMath::clamp(value + increment * step, minimum, maximum);
 }
 
-// Inactivity durations have a zero lower bound. Keep subtraction and
-// addition in range even for a duration initially above the menu maximum.
-inline uint32_t timeout(uint32_t value, int8_t increment, uint16_t step,
-                        uint32_t maximum) {
-    const int32_t delta = int32_t(increment) * int32_t(step);
-    if (delta < 0) {
-        const uint32_t amount = uint32_t(-delta);
-        if (value <= amount) return 0;
-        value -= amount;
-    } else {
-        const uint32_t amount = uint32_t(delta);
-        if (value >= maximum || amount > maximum - value) return maximum;
-        value += amount;
-    }
-    return RMath::clamp(value, uint32_t(0), maximum);
-}
 } // namespace UiSettingIncrement
