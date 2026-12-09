@@ -206,7 +206,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (work / "menu-delay.inc").write_text(section(header, "    static constexpr millis_t menuAutoReturnDelayMs", "    millis_t autoReturnTime_"))
     defs = header
     labels = re.findall(r"^constexpr int (?:UI_ACTION_\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;", defs, re.M)
-    (work / "panel-jog-defs.inc").write_text(panel_timing + "\n".join(labels) + "\n")
+    (work / "panel-jog-defs.inc").write_text('#include "UiInfoPages.h"\n' + panel_timing + "\n".join(labels) + "\n")
     exe = work / "jog"
     subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
                     "-I", str(SRC), "-I", str(work), str(Path(__file__).with_name("panel-jog-keys.cpp")),

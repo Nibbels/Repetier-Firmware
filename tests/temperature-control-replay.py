@@ -44,6 +44,7 @@ HARNESS = r'''
 #include "TemperatureAdcDomain.h"
 #include "BedTemperatureLimit.h"
 #include "PidPower.h"
+#include "UiInfoPages.h"
 // Test transport for actual report calls; no blocking dependency.
 static bool diagnosticTxBlocked=false;
 static unsigned diagnosticLines=0;

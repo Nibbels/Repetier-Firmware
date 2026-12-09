@@ -130,7 +130,7 @@ void UIDisplay::executeCommandAction(int action) {
         break;
     case UI_ACTION_RF_HEAT_BED_UP:
     case UI_ACTION_RF_HEAT_BED_DOWN:
-        if (menuLevel == 0 && menuPos[0] == 1) {
+        if (menuLevel == 0 && menuPos[0] == UiInfoPage::Adjustment) {
             if (action == UI_ACTION_RF_HEAT_BED_UP) zOffsetMinusAction();
             else zOffsetPlusAction();
         }
@@ -139,7 +139,7 @@ void UIDisplay::executeCommandAction(int action) {
     case UI_ACTION_RF_EXTRUDER_RETRACT: {
         Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
         const int8_t direction = action == UI_ACTION_RF_EXTRUDER_OUTPUT ? 1 : -1;
-        if (uid.menuLevel == 0 && uid.menuPos[0] == 1)
+        if (uid.menuLevel == 0 && uid.menuPos[0] == UiInfoPage::Adjustment)
             Commands::changeFeedrateMultiply(Printer::feedrateMultiplier() + direction);
         else
             Printer::pause.extrudeManually(Printer::manualExtrusionSteps() * direction);
