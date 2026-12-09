@@ -171,10 +171,14 @@ static UIDisplay& uid=ui;''')
     # change the simulated queue, ADC cadence or rate/aperture premises.
     files['prime.inc'] = replace(files['prime.inc'], '    queueLines(settings);',
         '    assertPrimeSetup(settings.flow);\n    queueLines(settings);')
+    # Capture the actual final wait outcome and pre-cleanup state; do not
+    # infer settlement from the separate producer/reference acceptance.
+    files['prime.inc'] = replace(files['prime.inc'], '    lateRecognitionEvent();',
+        '    lateRecognitionEvent();\n    captureDepositionExit(settled);')
     source = replace(source, 'extrusionPlanner.r=0.125f;', 'extrusionPlanner.restoreStepRemainder(0.125f);')
     source = replace(source, 'assert(zOffset.setPersistentOffset({0,-10},50,1280));', 'assert(mesh.publishProfile(original,50));')
     source = replace(source, '    assert(digitCompensation.flowProfile().maxDigits==6100);',
-        '    assert(digitCompensation.flowProfile().maxDigits==6100);\n    assertDepositionRestored(goodProducer);')
+        '    assert(digitCompensation.flowProfile().maxDigits==6100);\n    assertDepositionRestored(f!=Fault::StopWait&&f!=Fault::StopService);')
     anchor = 'NUM_EXTRUDER,cases,accepted,cases/2-accepted,cases/2);\n}'
     source = replace(source, anchor, anchor[:-2] + '''
     cases=accepted=0;
