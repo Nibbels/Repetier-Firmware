@@ -34,7 +34,7 @@ menu = ui[ui.index("    case UI_ACTION_MAX_JERK: {"):ui.index("    case UI_ACTIO
 load_case = live[live.index("    case Jerk:", live.index("bool LiveSettings::applyBlock(")):]
 load_case = load_case[:load_case.index("    case Acceleration:")]
 assert "Printer::updateDerivedParameter();" in body(live, "void LiveSettings::finishMotion()")
-assert "if(motionBlock(id))live.finishMotion();" in body(runtime, "void EEPROM::update(")
+assert "if(motionBlock(id))live.finishMotion();" in body(runtime, "bool EEPROM::update(")
 assert "Printer::xyJerkLimit()" in menu and "Printer::zJerkLimit()" in menu
 assert "direct.stepProfile.vStart = direct.stepProfile.vEnd = direct.stepProfile.vMax = rate;" in read("Motion.cpp")
 prefix = r'''
@@ -67,9 +67,9 @@ struct Device {
     void updateReady(uint16_t pos,uint8_t v){assert(pos>=Base&&pos<End);bytes[pos]=v;}
     void service(){++clock;}
 } dev;
-bool busy=false,loaded=true,lastOk=false;
+bool busy=false,loaded=true,lastCommitSucceeded=false;
 Session<Device> session(){return Session<Device>(dev,busy,configuredProfile());}
-bool accept(Result r){return lastOk=r==Result::Ok;}
+bool accept(Result r){return lastCommitSucceeded=r==Result::Ok;}
 struct Printer {
     static float maxXYJerk_,maxZJerk_,axisStepsPerMM_[4],axisMMPerSteps_[4],
         maxAccelerationMMPerSquareSecond_[4],maxTravelAccelerationMMPerSquareSecond_[4],
@@ -161,7 +161,7 @@ int main() {
     loadJerk();show("factory-load");equalJerk(float(MAX_JERK),float(MAX_ZJERK));
     edit(UI_ACTION_MAX_ZJERK,-100);
     edit(UI_ACTION_MAX_JERK,-127);
-    show("menu-low");assert(lastOk);equalJerk(1.0f,.05f);
+    show("menu-low");assert(lastCommitSucceeded);equalJerk(1.0f,.05f);
     Printer::maxXYJerk_=MAX_JERK;Printer::maxZJerk_=MAX_ZJERK;
     loadJerk();show("reload-menu-low");equalJerk(1.0f,.05f);
     assert(host(Field::F_MAX_ZJERK,.1f)==Result::Ok);

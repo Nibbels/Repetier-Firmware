@@ -123,7 +123,7 @@ static void setupForPrinting() {
     uid.beginBootEye();
     BedMesh::restoreAtStartup(true);
     uid.finishBootEye();
-    EEPROM::reportRecovery();
+    EEPROM::showRecovery();
 
     Printer::pause.restoreDefaultParking();
 
@@ -304,53 +304,13 @@ bool isHomingAllowed(bool outputLog) {
 } // isHomingAllowed
 
 bool hardwareTypeMatches() {
-    // External board identity EEPROM: two words in its reserved header.
-    constexpr int typeFormatAddress = 0;
-    constexpr int typeBoardAddress = 2;
-    constexpr int typeFormatVersion = 1;
-    unsigned short uTemp;
-
-    // check the stored header format
-    uTemp = ExternalEeprom::readWord(I2C_ADDRESS_TYPE_EEPROM, typeFormatAddress);
-
-    if (uTemp != typeFormatVersion) {
-        // we could not read the header format or the header format is wrong
-        ExternalEeprom::writeWord(I2C_ADDRESS_TYPE_EEPROM, typeFormatAddress, typeFormatVersion);
-        ExternalEeprom::writeWord(I2C_ADDRESS_TYPE_EEPROM, typeBoardAddress, MOTHERBOARD);
-
-        uTemp = ExternalEeprom::readWord(I2C_ADDRESS_TYPE_EEPROM, typeFormatAddress);
-
-        if (uTemp != typeFormatVersion) {
-            if (MOTHERBOARD == DEVICE_TYPE_RF1000) {
-                // the RF1000 does not provide the type EEPROM, thus we should run at an RF1000 board when we end up here
-                return true;
-            }
-
-            // we end up here in case this firmware is for the RF2000, but the current board does not seem to be an RF2000 board
-            return false;
-        }
-
-        if (MOTHERBOARD == DEVICE_TYPE_RF1000) {
-            // we end up here in case this firmware is for the RF1000, but the current board seems to be an RF2000 board
-            return false;
-        }
-
-        // when we end up here this firmware is for the RF2000 and the current board seems to be an RF2000 board
-        return true;
+    const auto identity=ExternalEeprom::probe(I2C_ADDRESS_TYPE_EEPROM);
+    if (MOTHERBOARD==DEVICE_TYPE_RF1000) {
+        // Absence is credible only while the common mesh EEPROM answers.
+        return identity==ExternalEeprom::Result::AddressNack
+            && ExternalEeprom::probe(I2C_ADDRESS_EXTERNAL_EEPROM)==ExternalEeprom::Result::Ok;
     }
-
-    if (MOTHERBOARD == DEVICE_TYPE_RF1000) {
-        // we end up here in case this firmware is for the RF1000, but the current board seems to be an RF2000 board
-        return false;
-    }
-
-    // when we end up here this firmware is for the RF2000 and the current board seems to be an RF2000 board
-    if (ExternalEeprom::readWord(I2C_ADDRESS_TYPE_EEPROM, typeBoardAddress) != MOTHERBOARD) {
-        ExternalEeprom::writeWord(I2C_ADDRESS_TYPE_EEPROM, typeBoardAddress, MOTHERBOARD);
-    }
-
-    return true;
-
+    return identity==ExternalEeprom::Result::Ok;
 } // hardwareTypeMatches
 
 void doEmergencyStop(StopReason reason) {

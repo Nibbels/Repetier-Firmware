@@ -717,7 +717,6 @@ void setFanSpeed(uint8_t) {}
 void showInvalidSyntax(int){assert(false);}
 struct GCode {
     int M=3006;
-    bool internalCommand = false;
     long S = 0, P = 0;
     float E = 0, F = 0, I = 1, X = 0, Y = 0, Z = 0;
     bool explicitP = false, explicitS = false, explicitX = false, explicitY = false;
@@ -794,10 +793,9 @@ struct Timer0Flags {
 namespace EEPROM {
 using namespace EepromZones;
 bool loaded = true;
-bool lastOk = false;
 bool allowCommit = true;
 enum class Result { Ok, Failed };
-bool accept(Result result) { return lastOk = result == Result::Ok; }
+bool accept(Result result) { return result == Result::Ok; }
 bool persist(const Patch* edits, uint8_t count) {
     assert(interruptsEnabled);
     assert(patchMask(edits, count));
@@ -2380,12 +2378,14 @@ void printJob() {
     assert(Printer::moveTarget.machineMM(X_AXIS) == beforeX && Printer::moveTarget.machineMM(E_AXIS) == beforeE);
     Extruder::current->tempControl.calibrationValid = true;
 
+    // A real firmware-relative move does not start a host print job.
+    const float priorFeedrate = Printer::feedrate;
+    assert(Printer::queueRelativeMMCoordinatesActual(10-beforeX,0,0,0,20,false,QueueMoveMode::Ordinary,0));
+    assert(Printer::moveTarget.machineMM(X_AXIS)==10 && !job.isPrinting());
+    assert(!PrintLine::ordinaryHostMove && Printer::feedrate==priorFeedrate);
+
     GCode command;
     command.X = 10;
-    command.internalCommand = true;
-    assert(Printer::queueGCodeCoordinates(&command) && !job.isPrinting());
-
-    command.internalCommand = false;
     PrintLine::publishesMove = false;
     assert(!Printer::queueGCodeCoordinates(&command) && !job.isPrinting());
 
@@ -2455,22 +2455,28 @@ void gcodeTarget() {
 
     Printer::printJob.finishPrintMotion();
     const float priorFeedrate = Printer::feedrate;
-    // The remaining nonordinaryHost flag still shares host coordinate
-    // conversion. The retired adapter itself has a pinned historical oracle.
-    GCode internal;
-    internal.internalCommand=true;internal.E=-0.5f;
-    assert(Printer::queueGCodeCoordinates(&internal));
+    // Internal relative moves use explicit machine deltas/rates, not the
+    // host's absolute work offset, modal F, wobble update or job admission.
+    assert(Printer::queueRelativeMMCoordinatesActual(0,0,0,-0.5f,priorFeedrate,false,QueueMoveMode::Ordinary,0));
     assert(Printer::moveTarget.machineMM(E_AXIS) == 2.0f && !PrintLine::updatesWobble);
-    assert(Printer::feedrate == priorFeedrate && !Printer::printJob.isPrinting());
-    internal.E=0;internal.Y=37;internal.F=4800;
-    assert(Printer::queueGCodeCoordinates(&internal));
+    assert(!PrintLine::ordinaryHostMove && Printer::feedrate == priorFeedrate && !Printer::printJob.isPrinting());
+    assert(Printer::queueRelativeMMCoordinatesActual(0,0.75f,0,0,80,false,QueueMoveMode::Ordinary,0));
+    assert(Printer::moveTarget.machineMM(Y_AXIS)==41 && !PrintLine::updatesWobble);
+    assert(!PrintLine::ordinaryHostMove && PrintLine::plannedFeedrate==80);
+    assert(Printer::feedrate==priorFeedrate && !Printer::printJob.isPrinting());
+
+    // Retain the old modal Y/F golden as a reachable host command.
+    GCode nextHost;
+    nextHost.Y=37;nextHost.F=4800;
+    assert(Printer::queueGCodeCoordinates(&nextHost));
     assert(Printer::moveTarget.machineMM(Y_AXIS) == 40 && PrintLine::updatesWobble);
-    assert(std::abs(Printer::feedrate - 80) < 0.0001f && !Printer::printJob.isPrinting());
+    assert(PrintLine::ordinaryHostMove && std::abs(Printer::feedrate - 80) < 0.0001f && Printer::printJob.isPrinting());
+    Printer::printJob.finishPrintMotion();
     Extruder::current->tempControl.calibrationValid = false;
-    internal.Y=0;internal.E=1;internal.F=100;
-    assert(!Printer::queueGCodeCoordinates(&internal));
-    assert(Printer::moveTarget.machineMM(E_AXIS) == 2.0f);
-    assert(std::abs(Printer::feedrate - 80) < 0.0001f);
+    const unsigned beforeUntuned=PrintLine::plannedMoves;
+    assert(!Printer::queueRelativeMMCoordinatesActual(0,0,0,1,100,false,QueueMoveMode::Ordinary,0));
+    assert(Printer::moveTarget.machineMM(E_AXIS) == 2.0f && PrintLine::plannedMoves==beforeUntuned);
+    assert(std::abs(Printer::feedrate - 80) < 0.0001f && !Printer::printJob.isPrinting());
     Extruder::current->tempControl.calibrationValid = true;
     const unsigned planned = PrintLine::plannedMoves;
     const float priorX = Printer::moveTarget.machineMM(X_AXIS);
@@ -2509,9 +2515,12 @@ void gcodeTarget() {
            Printer::moveTarget.machineMM(Y_AXIS)==huge &&
            Printer::moveTarget.machineMM(E_AXIS)==priorE &&
            Printer::feedrate==priorF && PrintLine::plannedMoves==planned);
-    internal.E=0;internal.Y=huge;internal.F=600;
-    assert(!Printer::queueGCodeCoordinates(&internal));
+    // The isolated relative-axis overflow remains a host ingress check.
+    GCode overflowY;
+    overflowY.Y=huge;overflowY.F=600;
+    assert(!Printer::queueGCodeCoordinates(&overflowY));
     assert(Printer::moveTarget.machineMM(Y_AXIS)==huge && Printer::feedrate==priorF);
+    assert(PrintLine::plannedMoves==planned && !Printer::printJob.isPrinting());
     Printer::moveTarget.setMachineMM(Y_AXIS, priorY);
 
     // Check the actual host admission wrapper: preserve the modal feed
@@ -2533,14 +2542,14 @@ void gcodeTarget() {
     slow.F=240; // effective 1 mm/s, unchanged
     assert(Printer::queueGCodeCoordinates(&slow));
     assert(PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-1.0f)<0.000001f);
-    slow.internalCommand=true;
-    slow.F=60;
-    assert(Printer::queueGCodeCoordinates(&slow));
+    // Explicit internal rates already use mm/s, unaffected by host M220.
+    assert(Printer::queueRelativeMMCoordinatesActual(1,0,0,0,0.25f,false,QueueMoveMode::Ordinary,0));
     assert(!PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
-    internal.Y=1;internal.F=60;
-    assert(Printer::queueGCodeCoordinates(&internal));
+    assert(std::abs(Printer::feedrate-1.0f)<0.000001f);
+    assert(Printer::queueRelativeMMCoordinatesActual(0,1,0,0,0.25f,false,QueueMoveMode::Ordinary,0));
     assert(!PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
-    slow.X=0;slow.internalCommand=false;slow.F=1;
+    assert(std::abs(Printer::feedrate-1.0f)<0.000001f);
+    slow.X=0;slow.F=1;
     const unsigned beforeNoMotion=PrintLine::plannedMoves;
     assert(!Printer::queueGCodeCoordinates(&slow));
     assert(PrintLine::plannedMoves==beforeNoMotion);
@@ -2726,7 +2735,7 @@ void queuedTransaction() {
             duringQueueAdmission=[&] { ++waits; Printer::toolRehomeAxes=1; };
             bool published;
             if(source<2) {
-                hostMove.internalCommand=source==1;
+                // Both actual host paths: retained modal F or explicit F.
                 hostMove.F=source==1?1200:0;
                 published=Printer::queueGCodeCoordinates(&hostMove);
             }
@@ -2775,6 +2784,15 @@ void queuedTransaction() {
     draft.setMachineMM(Y_AXIS,-std::numeric_limits<float>::max());
     assert(PrintLine::prepareQueueMoveActual(draft,QueueMoveMode::Ordinary,true,20,true)==QueueMoveResult::Rejected);
     untouched();
+    // Independently exercise rejection through the real typed wrapper too,
+    // with the actual planner (not the admission spy).
+    const float priorInternalFeed=Printer::feedrate;
+    const bool priorPrinting=Printer::printJob.isPrinting();
+    PrintLine::replayQueuePublication=true;
+    assert(!Printer::queueRelativeMMCoordinatesActual(0,std::numeric_limits<float>::max(),0,0,20,false,QueueMoveMode::Ordinary,0));
+    PrintLine::replayQueuePublication=false;
+    untouched();
+    assert(Printer::feedrate==priorInternalFeed && Printer::printJob.isPrinting()==priorPrinting);
     draft=target;
     draft.setMachineMM(X_AXIS,1);
     draft.setMachineMM(E_AXIS,std::numeric_limits<float>::max());

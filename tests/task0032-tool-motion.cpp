@@ -27,7 +27,8 @@ std::vector<std::string> messages;
 #define UI_STATUS(x) do { messages.emplace_back(x); } while (0)
 #define UI_STATUS_UPD(x) UI_STATUS(x)
 void injectTerminal();
-extern bool lastOk;
+extern bool busy;
+bool resultObserved=false,observedResult=false;
 void assertMicroStorageContext();
 bool microOperation=false,driveDisabled=false,completedDrain=false;
 bool homed=false;
@@ -45,13 +46,13 @@ struct Device {
     uint32_t now() const {return 0;}
     uint8_t readReady(uint16_t p) {
         assertMicroStorageContext();++transactionReads;
-        assert(!resultPending || !lastOk);
+        assert(!resultPending || (busy && !resultObserved));
         if(terminalOnRead==p) {terminalOnRead=-1;injectedRead=p;injectTerminal();}
         return bytes[p];
     }
     void updateReady(uint16_t p,uint8_t v) {
         assertMicroStorageContext();
-        assert(!resultPending || !lastOk);
+        assert(!resultPending || (busy && !resultObserved));
         ++programs;
         if(dropNextWrite || dropAddress==p) {dropNextWrite=false;dropAddress=-1;return;}
         bytes[p]=v;
@@ -61,7 +62,7 @@ struct Device {
     }
     void service(){assert(false);}
 } device;
-bool busy=false,loaded=false,lastOk=false,settingsFaultLatched=false;
+bool busy=false,loaded=false,settingsFaultLatched=false;
 volatile bool outputsAdmitted=false;
 bool publicationExpectedOwned=false;
 Session<Device> session(){return Session<Device>(device,busy,configuredProfile());}
@@ -203,6 +204,7 @@ struct UIDisplay {
     void changeMicrostepSetting(int,int8_t);
     void setStatusP(const char* s){messages.emplace_back(s);}
     void refreshPage(){}
+    void dismissRecoveryDialog(){assert(!outputsAdmitted&&Printer::blockAll);}
 } uid;
 struct Commands {
     enum class MotionWait:uint8_t {AllOutputs};
@@ -246,6 +248,12 @@ static unsigned short checkedMicrostepsFromMode(uint8_t mode) {
 const char ui_text_home_unknown[]="home unknown",ui_text_set_origin[]="set origin";
 void showError(const char*,const char*){assert(false);}
 #include "select-tool.inc"
+bool observeToolStore(uint8_t tool,EEPROM::ToolMotionSetting setting,float proposed) {
+    assert(device.resultPending&&!resultObserved);
+    observedResult=EEPROM::storeToolMotion(tool,setting,proposed);
+    resultObserved=true;
+    return observedResult;
+}
 #include "ui-tool.inc"
 
 using Setting=EEPROM::ToolMotionSetting;
@@ -256,12 +264,14 @@ constexpr int actions[2][5]={
     {UI_ACTION_EXTR_STEPS_E1,UI_ACTION_ADVANCE_L_E1,UI_ACTION_EXTR_ACCELERATION_E1,UI_ACTION_EXTR_MAX_FEEDRATE_E1,UI_ACTION_EXTR_START_FEEDRATE_E1}};
 
 bool storeTool(uint8_t tool,Setting setting,float proposed){
+    resultObserved=observedResult=false;
     device.resultPending=true;
-    const bool result=EEPROM::storeToolMotion(tool,setting,proposed);
+    const bool result=observeToolStore(tool,setting,proposed);
     device.resultPending=false;
     return result;
 }
 void editTool(int action,int8_t increment){
+    resultObserved=observedResult=false;
     device.resultPending=true;
     uid.changeExtruderSetting(action,increment);
     device.resultPending=false;
@@ -301,13 +311,13 @@ void seed(float feed=1,float jerk=1,float step=2,float accel=10000){
         assert(s.patch(values,5)==Result::Ok);
         auto& e=extruder[t];e.id=t;e.stepsPerMM=step;e.maxAcceleration=accel;e.maxFeedrate=feed;e.maxEJerk=jerk;e.advanceL=10;
     }
-    loaded=lastOk=outputsAdmitted=true;
+    loaded=outputsAdmitted=true;
     Extruder::applyCurrentSettings();Printer::applyAdvanceSettings();
     assert(!Printer::motionFault && !settingsFaultLatched && !Printer::printJob.terminal);
     assertEffectiveJerk();
 }
 void assertHealthy(){assert(!busy && !settingsFaultLatched && !Printer::printJob.terminal && !Printer::blockAll && outputsAdmitted);}
-void assertTerminal(){assert(!busy && !lastOk && !outputsAdmitted && Printer::locked && (settingsFaultLatched || Printer::printJob.terminal));}
+void assertTerminal(){assert(!busy && !outputsAdmitted && Printer::locked && (settingsFaultLatched || Printer::printJob.terminal));}
 void assertOnlyField(uint8_t tool,unsigned field,float expected,const std::array<std::array<float,5>,NUM_EXTRUDER>& previous){
     for(unsigned t=0;t<NUM_EXTRUDER;++t)for(unsigned f=0;f<5;++f)
         assert(live(t,f)==((t==tool && f==field)?expected:previous[t][f]));
@@ -581,7 +591,7 @@ int main(int argc,char** argv){
         if(name=="store-field")result=storeTool(tool,fields[field],expected);
         else editTool(actions[tool][field],field==1 || field==2?-1:1);
         publicationExpectedOwned=false;
-        assert(result && lastOk);assertHealthy();assertOnlyField(tool,field,expected,prior);
+        assert(result && resultObserved && observedResult);assertHealthy();assertOnlyField(tool,field,expected,prior);
         assert(stored(tool,field)==expected && stored(tool,1)==0);
         if(field==1){assert(device.programs==before);assert(extruder[tool].advanceL==0);}
         else{assert(device.programs>before);assert(extruder[tool].advanceL==10);}
@@ -601,17 +611,18 @@ int main(int argc,char** argv){
         publicationExpectedOwned=true;
         editTool(actions[tool][field],field==1 || field==2?-1:1);
         publicationExpectedOwned=false;
+        assert(resultObserved && !observedResult);
         assertTerminal();assert(snapshot()==prior && device.programs==before && waitCalls==1 && exclusionDepth==0);
     }else if(name=="ui-c1-feed" || name=="ui-high-feed"){
         editTool(actions[0][3],1);
-        assertHealthy();assert(lastOk && extruder[0].maxFeedrate==(name=="ui-high-feed"?91:2));
+        assertHealthy();assert(resultObserved && observedResult && extruder[0].maxFeedrate==(name=="ui-high-feed"?91:2));
         assert(stored(0,3)==extruder[0].maxFeedrate && extruder[0].maxEJerk==prior[0][4]);
         assert(Extruder::motionJerk()==141);
     }else if(name=="ui-subunit-down" || name=="ui-subunit-up"){
         editTool(actions[0][4],name=="ui-subunit-down"?-1:1);
         assertHealthy();
-        if(name=="ui-subunit-down")assert(snapshot()==prior && device.programs==before);
-        else assert(lastOk && extruder[0].maxEJerk==.75f && stored(0,4)==.75f);
+        if(name=="ui-subunit-down")assert(!resultObserved && snapshot()==prior && device.programs==before);
+        else assert(resultObserved && observedResult && extruder[0].maxEJerk==.75f && stored(0,4)==.75f);
     }else if(name=="panel-e-calibration"){
         assert(storeTool(0,Setting::Steps,282));
         assert(Printer::manualExtrusionSteps()==71 && -Printer::manualExtrusionSteps()==-71);
@@ -636,7 +647,7 @@ int main(int argc,char** argv){
         assertEffectiveJerk();
     }else if(name=="reject-invalid"){
         const float invalid[]={0,10,0,.5f,2};
-        for(unsigned f=0;f<5;++f){assert(!storeTool(0,fields[f],invalid[f]));assert(!lastOk);assertHealthy();assert(snapshot()==prior && device.programs==before);}
+        for(unsigned f=0;f<5;++f){assert(!storeTool(0,fields[f],invalid[f]));assert(resultObserved&&!observedResult);assertHealthy();assert(snapshot()==prior && device.programs==before);}
     }else if(name=="corrupt-stored" || name=="transport-fault" || name=="write-fault" || name=="terminal-before-publish" || name=="preflight-terminal"){
         if(name=="corrupt-stored")device.bytes[address(schema[3])]^=1;
         if(name=="transport-fault")device.allowForeground=false;
@@ -656,16 +667,16 @@ int main(int argc,char** argv){
         if(name=="unrepresentable-period")assert(Printer::motionFault && !Printer::extrusionOutput.interval && Printer::axisMaxFeedrate(E_AXIS)==0 && Extruder::motionJerk()==0);
     }else if(name=="ui-wait-rejected"){
         waitAccepted=false;editTool(actions[0][3],1);
-        assert(waitCalls==1 && exclusionDepth==0 && snapshot()==prior && device.programs==before);assertHealthy();
+        assert(!resultObserved && waitCalls==1 && exclusionDepth==0 && snapshot()==prior && device.programs==before);assertHealthy();
     }else if(name=="ui-steps-busy" || name=="ui-feed-busy-warm"){
         Printer::printJob.active=true;tempController[0]->targetTemperatureC=180;
         editTool(actions[0][name=="ui-steps-busy"?0:3],1);
-        if(name=="ui-steps-busy")assert(snapshot()==prior && device.programs==before);
-        else assert(lastOk && extruder[0].maxFeedrate==2 && stored(0,3)==2);
+        if(name=="ui-steps-busy")assert(!resultObserved && snapshot()==prior && device.programs==before);
+        else assert(resultObserved && observedResult && extruder[0].maxFeedrate==2 && stored(0,3)==2);
         assertHealthy();assert(tempController[0]->targetTemperatureC==180);
     }else if(name=="preexisting-terminal"){
         injectTerminal();result=storeTool(0,Setting::Feedrate,2);
-        assert(!result && !lastOk && snapshot()==prior && device.programs==before && !outputsAdmitted);
+        assert(!result && resultObserved && !observedResult && snapshot()==prior && device.programs==before && !outputsAdmitted);
     }else if(name=="invalid-cache"){
         // An invalid configured value must not reuse a formerly valid active cache.
         extruder[0].maxEJerk=std::numeric_limits<float>::quiet_NaN();
@@ -703,6 +714,6 @@ int main(int argc,char** argv){
     std::ostringstream effectiveText,configuredText;
     if(std::isfinite(Extruder::motionJerk()))effectiveText<<Extruder::motionJerk();else effectiveText<<"null";
     if(std::isfinite(extruder[0].maxEJerk))configuredText<<extruder[0].maxEJerk;else configuredText<<"null";
-    printf("{\"name\":\"%s\",\"tool\":%u,\"field\":%u,\"result\":%s,\"eepromWrites\":%u,\"lastOk\":%s,\"settingsFault\":%s,\"terminal\":%s,\"outputsAdmitted\":%s,\"effectiveJerk\":%s,\"configuredJerk\":%s}\n",
-        name.c_str(),tool,field,result?"true":"false",device.programs-before,lastOk?"true":"false",settingsFaultLatched?"true":"false",Printer::printJob.terminal?"true":"false",outputsAdmitted?"true":"false",effectiveText.str().c_str(),configuredText.str().c_str());
+    printf("{\"name\":\"%s\",\"tool\":%u,\"field\":%u,\"result\":%s,\"eepromWrites\":%u,\"observedResult\":%s,\"settingsFault\":%s,\"terminal\":%s,\"outputsAdmitted\":%s,\"effectiveJerk\":%s,\"configuredJerk\":%s}\n",
+        name.c_str(),tool,field,result?"true":"false",device.programs-before,resultObserved?(observedResult?"true":"false"):"null",settingsFaultLatched?"true":"false",Printer::printJob.terminal?"true":"false",outputsAdmitted?"true":"false",effectiveText.str().c_str(),configuredText.str().c_str());
 }
