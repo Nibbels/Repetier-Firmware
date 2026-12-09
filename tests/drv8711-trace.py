@@ -101,13 +101,17 @@ void check(const char* name) {
     actual.clear(); expected.clear();
 }
 int main() {
-    unsigned mode=0;
+    using Drv8711::MicrostepGroup;
+    using Drv8711::MicrostepMode;
     for (unsigned n=0;n<=65535;++n) {
-        if (n>=2 && (n&(n-1))==0) ++mode;
-        assert(Drv8711::modeFromMicrosteps(n)==mode);
+        const unsigned expectedMode=n==16?4:n==32?5:n==64?6:0;
+        assert(Drv8711::modeValue(Drv8711::modeFromMicrosteps(n))==expectedMode);
     }
-    for (unsigned m=0;m<256;++m)
-        assert(Drv8711::microstepsFromMode(m)==(1u<<std::min(m,8u)));
+    for (unsigned m=0;m<256;++m) {
+        assert(Drv8711::validMicrostepMode(m)==(m>=4 && m<=6));
+        if(m>=4 && m<=6)
+            assert(Drv8711::microstepsFromMode(static_cast<MicrostepMode>(m))==(1u<<m));
+    }
     static_assert(fixedZMicrosteps==16, "physical Z resolution");
     static_assert(Drv8711::channelCount==5, "five physical channels");
     static_assert(Drv8711::minimumCurrent==32, "unchanged minimum");
@@ -125,18 +129,29 @@ int main() {
     setChipSelect<true, true>(Channel::E1); enableAll(); check("enable all");
     setChipSelect<false, true>(Channel::E1); disableAll(); check("disable all");
     for (unsigned w: {0u,1u,0x8000u,0xa55au,0xffffu}) { drv8711Transmit(w); tx(w); check("tx"); }
-    for (int d=1;d<=5;++d) {
-        for (int m=0;m<256;++m) {
-            Drv8711::setMicrostepMode(d-1,m);
-            if (d-1==Z_AXIS) {
-                check("Z resolution writes have no bus activity");
-                assert(Drv8711::microstepMode(Z_AXIS)==4);
-            } else {
-                adjust(d,m);
-                check("adjust XY/E microsteps");
-                assert(Drv8711::microstepMode(d-1)==m);
+    for (auto group : {MicrostepGroup::XY, MicrostepGroup::E}) {
+        const auto other=group==MicrostepGroup::XY?MicrostepGroup::E:MicrostepGroup::XY;
+        const int first=group==MicrostepGroup::XY?1:4;
+        for (int start=4;start<=6;++start) {
+            Drv8711::setMicrostepMode(group,static_cast<MicrostepMode>(start));
+            adjust(first,start); adjust(first+1,start); check("set initial group");
+            for (int m=0;m<256;++m) {
+                const auto before=Drv8711::microstepMode(group);
+                const auto unaffected=Drv8711::microstepMode(other);
+                const auto requested=static_cast<MicrostepMode>(m);
+                Drv8711::setMicrostepMode(group,requested);
+                if (m>=4 && m<=6) {
+                    adjust(first,m); adjust(first+1,m);
+                    assert(Drv8711::microstepMode(group)==requested);
+                } else assert(Drv8711::microstepMode(group)==before);
+                assert(Drv8711::microstepMode(other)==unaffected);
+                check("group writes only its two physical channels");
+                Drv8711::setMicrostepMode(group,static_cast<MicrostepMode>(start));
+                adjust(first,start); adjust(first+1,start); check("restore initial group");
             }
         }
+    }
+    for (int d=1;d<=5;++d) {
         for (int level=0;level<256;++level) {
             Drv8711::setConfiguredCurrent(d-1,level);
             assert(Drv8711::configuredCurrent(d-1)==level && Drv8711::effectiveCurrent(d-1)==level);
@@ -169,10 +184,9 @@ int main() {
     for (int p=DRV_SDATO;p<=O1_STALL_PIN;++p) writePin(p,1);
     writePin(DRV_RESET1,1); delay(5000); writePin(DRV_RESET1,0); delay(5000);
     const int modes[]={5,5,4,6,6};
-    for (int p=1;p<=5;++p) {
-        assert(Drv8711::microstepMode(p-1)==modes[p-1]);
-        adjust(p,modes[p-1]);
-    }
+    assert(Drv8711::microstepMode(MicrostepGroup::XY)==MicrostepMode::Steps32);
+    assert(Drv8711::microstepMode(MicrostepGroup::E)==MicrostepMode::Steps64);
+    for (int p=1;p<=5;++p) adjust(p,modes[p-1]);
     const unsigned words[]={0x2020,0x4504,0x583c,0x60f0,0x7000};
     for (unsigned w:words) { enableAll(); tx(w); disableAll(); }
     for (int p=1;p<=5;++p) {

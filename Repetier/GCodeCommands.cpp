@@ -35,7 +35,6 @@ void dispatchMotion(GCode* com) {
     case 91: selectRelativePositioning(); break;
     case 92: setLogicalPosition(com); break;
     }
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
 }
 
 void dispatchMachine(GCode* com) {

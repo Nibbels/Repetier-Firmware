@@ -211,24 +211,31 @@ void Extruder::applyCurrentSettings() {
     Extruder::current->tempControl.updateTempControlVars();
 }
 
-void Extruder::setTemperatureForExtruder(float temperatureInCelsius, uint8_t extr) {
+bool Extruder::setTemperatureForExtruder(float temperatureInCelsius, uint8_t extr,
+                                         TemperatureController::TargetRequest request) {
     if (extr >= NUM_EXTRUDER) {
         // do not set the temperature for an extruder which is not present - this attempt could heat up the extruder without any control and could significantly overheat the extruder
         if (temperatureInCelsius > 0)
             Com::printFLN(PSTR("Invalid temperature tool T"), extr);
-        return;
+        return false;
     }
 
     TemperatureController* tc = tempController[extr];
-    if (temperatureInCelsius > tc->heaterCutoffC)
+    if (temperatureInCelsius > tc->heaterCutoffC) {
         temperatureInCelsius = tc->heaterCutoffC;
-    if (temperatureInCelsius < 0)
+        if (request != TemperatureController::TargetRequest::ForcedOff)
+            request = TemperatureController::TargetRequest::Adjusted;
+    }
+    if (temperatureInCelsius < 0) {
         temperatureInCelsius = 0;
-    if (Printer::heatingInhibited() || tc->isSensorDefect() || tc->isSensorDecoupled())
+        if (request != TemperatureController::TargetRequest::ForcedOff)
+            request = TemperatureController::TargetRequest::Adjusted;
+    }
+    if (Printer::heatingInhibited() || tc->isSensorDefect() || tc->isSensorDecoupled() || tc->sensorType == 0) {
         temperatureInCelsius = 0;
-    if (tc->sensorType == 0)
-        temperatureInCelsius = 0;
-    tc->setTargetTemperature(temperatureInCelsius);
+        request = TemperatureController::TargetRequest::ForcedOff;
+    }
+    const bool accepted = tc->setTargetTemperature(temperatureInCelsius, request);
     temperatureInCelsius = tc->targetTemperatureC;
     tc->updateTempControlVars();
 
@@ -238,7 +245,7 @@ void Extruder::setTemperatureForExtruder(float temperatureInCelsius, uint8_t ext
 #if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
     CaseFan::updateFromHotendTargets();
 #endif // RF2000 family with X45 case fan
-
+    return accepted;
 } // setTemperatureForExtruder
 
 void Extruder::setTemperatureForAllExtruders(float temperatureInCelsius) {

@@ -205,10 +205,14 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         target = RMath::min(target, maximum);
         if (target < minimum)
             target = 0;
+        const bool changed = target != controller.targetTemperatureC;
         if (bed)
             Extruder::setHeatedBedTemperature(target);
         else
             Extruder::setTemperatureForExtruder(target, channel);
+        if (changed && TemperatureController::isHeatingTarget(target) && controller.heatingRequested()
+            && !Printer::heatingInhibited() && !Printer::blockAll && !Printer::printJob.externalChangesBlocked())
+            Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
         break;
     }
 
@@ -231,20 +235,12 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         Commands::changeFlowrateMultiply(percent);
         break;
     }
-    case UI_ACTION_STEPPER_INACTIVE: {
-        millis_t duration = Printer::inactivity.stepperTimeout();
-        duration -= duration % 1000;
-        duration = UiSettingIncrement::timeout(duration, increment, 60000UL, MachineInactivity::maximumStepperTimeoutMs);
-        Printer::inactivity.setStepperTimeout(duration);
-        EEPROM::storeInactivity(true,duration);
-        break;
-    }
-    case UI_ACTION_MAX_INACTIVE: {
-        millis_t duration = Printer::inactivity.shutdownTimeout();
-        duration -= duration % 1000;
-        duration = UiSettingIncrement::timeout(duration, increment, 60000UL, 10080000UL);
-        Printer::inactivity.setShutdownTimeout(duration);
-        EEPROM::storeInactivity(false,duration);
+    case UI_ACTION_MOTOR_IDLE:
+    case UI_ACTION_HEAT_IDLE: {
+        const bool motor = action == UI_ACTION_MOTOR_IDLE;
+        const uint8_t current = motor ? Printer::inactivity.motorPreference() : Printer::inactivity.heatPreference();
+        const uint8_t next = MachineInactivity::nextQuanta(current, increment);
+        if (next != current) EEPROM::storeInactivity(motor, next);
         break;
     }
     case UI_ACTION_PRINT_ACCEL_X:
@@ -397,94 +393,21 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
 
 // Keep the resolution transaction's large local lifetime out of ordinary menu edits.
 __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int8_t increment) {
-    // This is a foreground configuration transaction, not an ISR
-    // transaction. No queued/direct/scan owner may survive a change
-    // of physical resolution. Block reentrant panel actions while the
-    // drain pumps periodic services.
+    using namespace Drv8711;
     ScopedActionExclusion exclusion(*this);
-    const uint8_t firstAxis = action == UI_ACTION_MICROSTEPS_XY ? X_AXIS : E_AXIS;
-    const uint8_t lastAxis = firstAxis + 1;
-    const uint8_t firstMode = Drv8711::microstepMode(firstAxis);
-    uint8_t mode = firstMode;
-    mode = UiSettingIncrement::integer(mode, increment, 1, 4, 6); // 16, 32 or 64 physical microsteps
-    // A turn against the limit must preserve homing. Older stored pairs
-    // can differ, so an unchanged first channel alone is insufficient.
-    if (mode == firstMode && mode == Drv8711::microstepMode(lastAxis))
-        return;
-
-    const auto idle = [] {
+    const auto group=action==UI_ACTION_MICROSTEPS_XY?MicrostepGroup::XY:MicrostepGroup::E;
+    const auto previous=microstepMode(group);
+    const auto mode=static_cast<MicrostepMode>(UiSettingIncrement::integer(modeValue(previous),increment,1,4,6));
+    if(mode==previous)return;
+    const auto idle=[] {
         return Printer::printJob.isIdle() && !Printer::blockAll &&
                !PrintLine::hasLines() && !PrintLine::directMoveActive() &&
                !Printer::pause.blocksCalibration() && !isAnyScanRunning();
     };
-    if (idle() &&
-        Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel) &&
-        idle()) {
-        // Validate the entire affected pair before changing either
-        // physical driver. No temporary settings are published.
-        using namespace MotionNumericDomain;
-        for(uint8_t axis=firstAxis;axis<=lastAxis;++axis) {
-            const uint8_t previous=Drv8711::microstepMode(axis);
-            if(previous==mode) continue;
-            const float factor=float(Drv8711::microstepsFromMode(mode))
-                             /Drv8711::microstepsFromMode(previous);
-            if(axis<E_AXIS) {
-                const float steps=Printer::stepsPerMm(axis)*factor;
-                if(!cartesianGeometry(steps,Printer::axisLengthMm(axis),0) ||
-                   !axisResolution(steps,ACCELERATION_MIN_XY,
-                        ACCELERATION_MAX_XY))
-                    return;
-            } else if(axis-E_AXIS<NUM_EXTRUDER) {
-                const auto& tool=extruder[axis-E_AXIS];
-                if(!toolCalibration(tool.stepsPerMM*factor,tool.maxAcceleration,
-                        DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM)) return;
-            }
-        }
-
-        // This established disable transaction clears CMP, inhibits E,
-        // invalidates homing and sets all XYZ planner/motor references to
-        // zero. These discarded references need no rescaling or overflow
-        // checks. Park offsets already belong to PrintPause in physical mm.
-        Printer::disableAllSteppersNow();
-        if (!idle()) return;
-        // No queued/direct/scan owner can consume the new calibration.
-        uint8_t changedMask = 0;
-        {
-            bool updatederived = false;
-            bool updateextruder = false;
-            for (uint8_t axis = firstAxis; axis <= lastAxis; ++axis) {
-                const uint8_t previous = Drv8711::microstepMode(axis);
-                if (previous == mode)
-                    continue;
-
-                // Rescale each actual driver change, including previously
-                // mismatched pairs and a clamped/multi-step menu increment.
-                const float factor = float(Drv8711::microstepsFromMode(mode))
-                                   / Drv8711::microstepsFromMode(previous);
-                Drv8711::setMicrostepMode(axis, mode);
-                changedMask |= 1U << axis;
-                if (axis < E_AXIS) {
-                    Printer::setStepsPerMm(axis, Printer::stepsPerMm(axis) * factor);
-                    updatederived = true;
-                } else if (axis - E_AXIS < NUM_EXTRUDER) {
-                    // Five physical driver channels exist even on a
-                    // single-extruder build. Never index the absent tool.
-                    const uint8_t tool = axis - E_AXIS;
-                    extruder[tool].stepsPerMM *= factor;
-                    if (tool == Extruder::current->id)
-                        updateextruder = true;
-                }
-            }
-            if (updatederived)
-                Printer::updateDerivedParameter();
-            if (updateextruder)
-                Extruder::applyCurrentSettings();
-        }
-
-        // Persistence and diagnostic output remain outside IRQ masks.
-        // A subsequent foreground motion may observe only the completed configuration.
-        EEPROM::storeMicrostepConfiguration(changedMask);
-    }
+    if(idle() &&
+       Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel) &&
+       idle())
+        EEPROM::storeMicrostepConfiguration(group,mode);
 }
 
 __attribute__((noinline)) void UIDisplay::changeMotionSetting(int action, int8_t increment) {

@@ -13,7 +13,9 @@ constexpr uint16_t End = 0x0C00; // exclusive
 constexpr uint8_t SlotSize = 32;
 constexpr uint8_t PayloadOffset = 3;
 constexpr uint8_t MaxPayload = 29;
-constexpr uint16_t Schema = 5; // pre-release: one X24 carrier field; no migration
+constexpr uint16_t Schema = 6; // LOCAL shared CU053/CU061 preview; coordinated cutover pending
+static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2, "explicit fitted-tool profile");
+constexpr uint8_t CalibrationStride = 8;
 enum Block : uint8_t {
     Admin = 0,
     Geometry = 1,
@@ -21,8 +23,8 @@ enum Block : uint8_t {
     Jerk = 3,
     Acceleration = 4,
     MotorCurrent = 5,
-    Extruder0Motion = 6,
-    Extruder1Motion = 7,
+    ECalibration = 6,
+    Wobble = 7,
     Hotend0 = 8,
     Hotend1 = 9,
     BedPid = 10,
@@ -32,8 +34,8 @@ enum Block : uint8_t {
     SenseOffset = 14,
     Pressure = 15,
     Scan = 16,
-    Wobble = 17,
-    Reserved18 = 18, // Schema-5 integrity record; no live settings.
+    Extruder0Motion = 17,
+    Extruder1Motion = 18,
     Lighting = 19,
     PartFan = 20,
     System = 21,
@@ -50,7 +52,7 @@ inline uint8_t length(uint8_t id) {
 #ifdef __AVR__
         PROGMEM
 #endif
-        = {0,29,24,8,26,5,29,29,20,20,19,1,8,4,7,12,6,7,6,4,3,8};
+        = {0,25,24,8,26,5,1+CalibrationStride*NUM_EXTRUDER,7,20,20,19,1,8,4,7,12,6,20,20,4,3,2};
 #ifdef __AVR__
     return id <= Last ? pgm_read_byte(lengths + id) : 0;
 #else

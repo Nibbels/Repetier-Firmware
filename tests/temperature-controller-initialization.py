@@ -43,8 +43,9 @@ struct HAL {
 '''
 
 CHECK = r'''
-// All non-static fields in the baseline are covered, including the two
+// All retained non-static controller fields are covered, including the two
 // calibration bytes that formerly relied on omitted aggregate members.
+// CU046 moves the independent pause lifetime state out of this object.
 constexpr bool matches(const TemperatureController& c, uint8_t channel,
                        uint8_t sensor, uint16_t cutoff, uint8_t maxDrive,
                        uint8_t minDrive, float p, float i, float d, uint8_t cap) {
@@ -56,7 +57,7 @@ constexpr bool matches(const TemperatureController& c, uint8_t channel,
         && c.tempIStateLimitMax == 0 && c.tempIStateLimitMin == 0
         && !c.pidHistoryValid && c.previousTemperature == 0 && c.filteredSlope == 0
         && c.flags == 0 && c.lastDecoupleTest == 0 && c.lastDecoupleTemp == 0
-        && c.paused == 0 && c.tunedSensorType == 0 && c.tunedPowerLimit == 0;
+        && c.tunedSensorType == 0 && c.tunedPowerLimit == 0;
 }
 static_assert(std::is_standard_layout<TemperatureController>::value, "controller layout");
 static_assert(std::is_trivially_copyable<TemperatureController>::value, "controller copy/layout");
