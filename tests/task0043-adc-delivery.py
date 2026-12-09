@@ -54,6 +54,7 @@ def main():
         assert off == on == inactive, "recognition changed actual ADC trace"
         print(f"Task0043 shared ADC delivery: {len(on.splitlines()) - 1} identical route attempts/profile (off/on/inactive); trace sha256={hashlib.sha256(on).hexdigest()}")
         print(on.splitlines()[-1].decode("ascii"))
+        print(subprocess.check_output([str(exe), "entry"], text=True, timeout=30), end="")
 
 
 if __name__ == "__main__":

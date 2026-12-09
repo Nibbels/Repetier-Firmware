@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 // Real driver effect sites, independently instrumented by the prior replay.
@@ -66,7 +67,10 @@ static bool opened=false,seen=false,sawFault=false;
 static uint32_t openedAt=0;
 static uint16_t lastSequence=0;
 static unsigned deliveredStarts=0,deliveredPublications=0,deliveredFaults=0;
+static bool entryMode=false;
+namespace SessionDelivery {void observe(uint32_t,uint8_t);}
 static void deliver(uint32_t now,uint8_t events){
+    if(entryMode){SessionDelivery::observe(now,events);return;}
     assert(recognitionRequested&&active&&now==clockMs);
     assert(oracleVisits==beforeVisits+1);++deliveredVisits;
     const uint8_t want=(oracleStarts!=beforeStarts?StrainGauge::Started:0)
@@ -100,8 +104,11 @@ static void visit(){
     else if(route==1)EepromZones::AvrDevice{}.service();
     else {waitSlots=1;Printer::disableCMPnow(true);assert(!waitSlots);}
 }
+#include "task0043-adc-session.inc"
 int main(int argc,char** argv){
-    assert(argc==2);const int profile=std::atoi(argv[1]);assert(profile>=0&&profile<=2);
+    assert(argc==2);
+    if(!std::strcmp(argv[1],"entry"))return SessionDelivery::run();
+    const int profile=std::atoi(argv[1]);assert(profile>=0&&profile<=2);
     recognitionRequested=profile!=0;active=profile!=2;
     auto& gauge=Printer::strainGauge;adc.readyAt=clockMs+39;gauge.begin(clockMs);
     unsigned counts[3][8]{},missedOutsideFeature[3]{},denied=0;
