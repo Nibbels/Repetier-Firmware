@@ -134,6 +134,14 @@ def replay_stage_adc(root, temp, traces):
     device = (tests / "strain-gauge-device.h").read_text(encoding="utf-8")
     device = replace_once(device, "struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };\n", "")
     (build / "staged-gauge-device.inc").write_text(device, encoding="utf-8")
+    # Same actual axis/flag definitions used by the earlier tag tests.
+    motion = (firmware / "Motion.h").read_text(encoding="utf-8")
+    a = motion.index("constexpr int FLAG_WARMUP")
+    (build / "layer-aperture-flags.inc").write_text(
+        motion[a:motion.index("enum DirectMovePhase", a)], encoding="utf-8")
+    a = motion.index("    inline bool isXPositiveMove()")
+    (build / "layer-aperture-axis.inc").write_text(
+        motion[a:motion.index("    static const MoveQueue& queuedMoves()", a)], encoding="utf-8")
     exe = build / "staged-adc"
     subprocess.run([
         os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
@@ -148,6 +156,24 @@ def replay_stage_adc(root, temp, traces):
     phase = runpy.run_path(str(root / "research/task0043/phase-oracle.py"))
     phase["verify"](exe, build)
     import re
+    # Same real driver/device and one-byte fence, supplied short-segment
+    # motion events. Keep this distinct from captured actual-motion traces.
+    pattern = re.compile(r"Task0043 tagged aperture: phase=(\d+) published=(\d+) combined=(\d+) faults=(\d+) truth=(\d+) endpoints=(\d+) endpointFalse=(\d+) selective=(\d+) allJoins=(\d+) joins=(\d+) hidden=(\d+) unacked=(\d+) PASS\n")
+    totals = [0]*11
+    for offset in range(125):
+        output = subprocess.check_output([str(exe), "--tagged-aperture", str(offset)], text=True, timeout=30)
+        match = pattern.fullmatch(output)
+        assert match, output
+        values = tuple(map(int, match.groups()))
+        assert values[0] == offset and values[4] == values[7] and not values[8]
+        assert values[5]-values[6] == values[4], output
+        totals = [x+y for x,y in zip(totals,values[1:])]
+    assert totals[0] == totals[1] and totals[2] and totals[3] and totals[6]
+    assert totals[9] == 250 and totals[10] > 0
+    print("Task0043 tagged aperture: phases=125 " + " ".join(
+        f"{name}={value}" for name,value in zip(
+            ("published","combined","faults","truth","endpoints","endpointFalse","selective","allJoins","joins","hidden","unacked"),totals)) +
+        " PASS (motion events supplied)", flush=True)
     collector_pattern = re.compile(r"Task0043 staged collector: delayMs=(\d+) ready=(\d+) sealed=(\d+) accepted=(\d+),(\d+),(\d+) earlyOverload=(\d+) reason=([a-z-]+) PASS\n")
 
     preset_pattern = re.compile(r"Task0043 staged preset: ready=(\d+) exit=(\d+) ownerMatch=(\d+) fresh=(\d+) applied=(\d+) P=(\d+) PASS\n")

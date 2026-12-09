@@ -18,11 +18,16 @@ public:
         move.joinFlags|=FLAG_JOIN_FIRST_LAYER;
         return true;
     }
-    bool eligible(PrintLine* move,int32_t executedZ,bool moving,bool continuous)const{
-        if(!move||!moving||!continuous||move->queueTaskId()!=QueueTask::None||move->isWarmUp()
+    // Path membership is valid even before the next tagged segment's
+    // first completed slot. It is not, on its own, permission to sample.
+    bool taggedPath(PrintLine* move,int32_t executedZ)const{
+        if(!move||move->queueTaskId()!=QueueTask::None||move->isWarmUp()
            ||!(move->joinFlags&FLAG_JOIN_FIRST_LAYER)||!move->isEPositiveMove()||!move->isXOrYMove()||move->isZMove()
-           ||move->primaryAxis>Y_AXIS||move->stepsRemaining<=0||move->stepsRemaining>=move->delta[move->primaryAxis]
-           ||executedZ<=0)return false;
+           ||move->primaryAxis>Y_AXIS||executedZ<=0)return false;
         return height_==executedZ||height_==-executedZ;
+    }
+    bool eligible(PrintLine* move,int32_t executedZ,bool moving,bool continuous)const{
+        return moving&&continuous&&taggedPath(move,executedZ)
+            &&move->stepsRemaining>0&&move->stepsRemaining<move->delta[move->primaryAxis];
     }
 };

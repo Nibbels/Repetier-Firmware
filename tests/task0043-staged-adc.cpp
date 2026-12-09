@@ -24,6 +24,8 @@ struct InterruptProtectedBlock {
 #define EMERGENCY_PAUSE_DIGITS_MAX 11000
 #include "SenseOffsetControl.h"
 #include "task0043-staged-exit.h"
+#include "QueueTask.h"
+#include "task0043-first-layer-aperture.inc"
 
 namespace {
 using namespace SenseOffsetResearch;
@@ -287,6 +289,12 @@ void selfTest(bool qualityMiss=false) {
 }
 int main(int argc,char** argv) {
     assert(argc>=2&&argc<=5);
+    if(argc==3&&!std::strcmp(argv[1],"--tagged-aperture")) {
+        char* end=nullptr;
+        const unsigned long phase=std::strtoul(argv[2],&end,10);
+        assert(end!=argv[2]&&!*end&&phase<125);
+        return LayerAperture::run(unsigned(phase));
+    }
     if(argc==2&&!std::strcmp(argv[1],"--self-test")){selfTest();return 0;}
     if(argc==2&&!std::strcmp(argv[1],"--first-group-control")){selfTest(true);return 0;}
     if(argc==2&&!std::strcmp(argv[1],"--entry-old")){entryControl(false,false);return 0;}
