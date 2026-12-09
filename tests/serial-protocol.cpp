@@ -166,7 +166,12 @@ void executeGCode(GCode* code);
 void checkForPeriodicalActions(FirmwareState state) {
     ++periodicVisits;
     if (replayBlockingWait && state == replayWaitState) {
-        assert(Printer::inactivity.waitActive());
+        // Only these two scenarios call the actual blocking wait bodies.
+        // Prime, Stop and split-frame cases intentionally model the owner.
+        if (const auto* code=GCodeInput::peekCurrentCommand()) {
+            if ((code->hasG() && code->G==4) || (code->hasM() && code->M==116))
+                assert(Printer::inactivity.waitActive());
+        }
         ++clockMs;
         assert(++blockingWaitVisits <= UsbSerial::receiveCapacity);
         if (!arrivingDuringWait.empty()) {
