@@ -128,61 +128,6 @@ const uint8_t character_temperature[8] PROGMEM = { 4, 10, 10, 10, 14, 31, 31, 14
 // *...* 17
 const uint8_t character_ready[8] PROGMEM = { 17, 10, 4, 17, 4, 10, 17, 17 };
 
-const uint8_t c1[8] PROGMEM = {
-    0b00000,
-    0b00000,
-    0b00000,
-    0b00000,
-    0b00001,
-    0b00010,
-    0b00011,
-    0b00011
-};
-
-const uint8_t c2[8] PROGMEM = {
-    0b00000,
-    0b00000,
-    0b00101,
-    0b01011,
-    0b01111,
-    0b10111,
-    0b11111,
-    0b11110
-};
-
-const uint8_t c3[8] PROGMEM = {
-    0b00000,
-    0b01001,
-    0b10110,
-    0b01111,
-    0b11111,
-    0b11111,
-    0b00111,
-    0b00011
-};
-
-const uint8_t c4[8] PROGMEM = {
-    0b01111,
-    0b01011,
-    0b01111,
-    0b01111,
-    0b10111,
-    0b10111,
-    0b01111,
-    0b10111
-};
-
-const uint8_t c7[8] PROGMEM = {
-    0b01111,
-    0b10111,
-    0b01011,
-    0b00111,
-    0b00001,
-    0b00011,
-    0b00000,
-    0b00000
-};
-
 const uint8_t c8[8] PROGMEM = {
     0b00000,
     0b11000,
@@ -192,17 +137,6 @@ const uint8_t c8[8] PROGMEM = {
     0b11111,
     0b11111,
     0b00111
-};
-
-const uint8_t c9[8] PROGMEM = {
-    0b00000,
-    0b00000,
-    0b00001,
-    0b00011,
-    0b10111,
-    0b11111,
-    0b11111,
-    0b11110
 };
 
 
@@ -278,17 +212,6 @@ void lcdWriteByte(uint8_t c, uint8_t rs) {
     lcdWriteNibble(c & 0x0f);
 } // lcdWriteByte
 
-void UIDisplay::loadStartupCharacters() {
-    createChar(1, c1);
-    createChar(2, c2);
-    createChar(3, c3);
-    createChar(4, c4);
-    createChar(5, c7);
-    createChar(6, c8);
-    createChar(7, c9);
-    normalCharacters_ = false;
-}
-
 // M117 is literal panel text: bytes 1..7 can address all these slots.
 // Keep their normal bitmaps stable across boot and LCD reinitialization.
 static const uint8_t* const normalGlyphs[] PROGMEM = {
@@ -346,6 +269,7 @@ void UIDisplay::initializeLCD(bool normal) {
     Gpio::Pin<UI_DISPLAY_RS_PIN>::setInput();
     Gpio::Pin<UI_DISPLAY_ENABLE_PIN>::setInput();
     if (normal) {
+        bootEyeActive_ = false;
         resetPhase_ = 1;
         resetStartedAt_ = HAL::timeInMilliseconds();
         return;
@@ -452,11 +376,6 @@ int16_t UIDisplay::ui_check_keys() const {
     return action;
 } // ui_check_keys
 
-#define BIGC0 "\001\002\003    " UI_SPACER "Renkforce"
-#define BIGC1 "\004         " UI_SPACER UI_PRINTER_NAME
-#define BIGC2 "\005\006\007ommunity Mod"
-#define BIGC3 UI_SPACER REPETIER_VERSION
-
 void UIDisplay::initialize() {
     flags = 0;
     exitmenu();
@@ -474,31 +393,18 @@ void UIDisplay::initialize() {
 
 
     initializeLCD(false);
-    loadStartupCharacters();
-
-    printRowP(0, PSTR(BIGC0));
-    printRowP(1, PSTR(BIGC1));
-    printRowP(UI_ROWS - 2, PSTR(BIGC2));
-    printRowP(UI_ROWS - 1, PSTR(BIGC3));
-
+    beginBootEye();
 } // initialize
 
-#undef BIGC0
-#undef BIGC1
-#undef BIGC2
-#undef BIGC3
-
-// Boot-only animation. Cache codes 1..8 stand for CGRAM slots 1..7,0.
-// Slot zero is written directly, never passed through a C string.
-static const uint8_t bootEyeGlyphs[8][8] PROGMEM = {
+// Boot-only frame and compact pupil occupy the upper three rows. The last
+// row belongs to the central firmware version throughout the animation.
+static const uint8_t bootEyeGlyphs[6][8] PROGMEM = {
     { 0, 0, 0, 7, 4, 4, 4, 4 },
     { 0, 0, 0, 28, 4, 4, 4, 4 },
     { 4, 4, 4, 7, 0, 0, 0, 0 },
     { 4, 4, 4, 28, 0, 0, 0, 0 },
-    { 0, 1, 3, 6, 12, 25, 27, 27 },
-    { 0, 16, 24, 12, 6, 19, 27, 27 },
-    { 27, 27, 25, 12, 6, 3, 1, 0 },
-    { 27, 27, 19, 6, 12, 24, 16, 0 }
+    { 0, 3, 12, 27, 27, 12, 3, 0 },
+    { 0, 24, 6, 27, 27, 6, 24, 0 }
 };
 static const int8_t bootEyePositions[] PROGMEM = { 0, 1, 2, 2, 1, 0, -1, -2, -2, -1 };
 
@@ -508,15 +414,15 @@ static const int8_t bootEyePositions[] PROGMEM = { 0, 1, 2, 2, 1, 0, -1, -2, -2,
 static char bootEyeCell(uint8_t row, uint8_t x, uint8_t pupil, bool blink) {
     constexpr uint8_t left = UI_COLS / 2 - 5;
     constexpr uint8_t right = left + 9;
-    if (row == 0 || row == 3) {
+    if (row == 0 || row == 2) {
         if (x == left) return row == 0 ? 1 : 3;
         if (x == right) return row == 0 ? 2 : 4;
         if (x > left && x < right) return '-';
     } else if (x == left || x == right) {
         return '|';
     } else if (x == pupil || x == pupil + 1) {
-        if (blink) return row == 1 ? '-' : ' ';
-        return 5 + (row - 1) * 2 + (x - pupil);
+        if (blink) return '-';
+        return 5 + (x - pupil);
     }
     return ' ';
 }
@@ -528,7 +434,7 @@ void UIDisplay::drawBootEye(uint16_t elapsed, uint16_t previous, bool first) {
         + static_cast<int8_t>(pgm_read_byte(&bootEyePositions[(previous / 50) % 10]));
     const bool blink = elapsed >= 2800 && elapsed < 3000;
     const bool oldBlink = previous >= 2800 && previous < 3000;
-    for (uint8_t row = 0; row < UI_ROWS; ++row) {
+    for (uint8_t row = 0; row < UI_ROWS - 1; ++row) {
         bool cursorSet = false;
         for (uint8_t x = 0; x < UI_COLS; ++x) {
             const char desired = bootEyeCell(row, x, pupil, blink);
@@ -541,55 +447,60 @@ void UIDisplay::drawBootEye(uint16_t elapsed, uint16_t previous, bool first) {
                 lcdCommand(128 + pgm_read_byte(&LCDLineOffsets[row]) + x);
                 cursorSet = true;
             }
-            lcdPutChar(desired == 8 ? 0 : desired);
+            lcdPutChar(desired);
         }
     }
 }
 
 void UIDisplay::beginBootEye() {
-    // Only the startup screen may be replaced; never cover an existing error/menu.
-    if (normalCharacters_ || Printer::isUIErrorMessage() || menuLevel != 0)
+    // Called after the initial LCD_CLEAR, with Timer0 already running. A
+    // repeated call must not restart the eye or cover an existing fault/menu.
+    if (bootEyeActive_ || normalCharacters_ || Printer::isUIErrorMessage() || menuLevel != 0
+        || Printer::blockAll || Printer::printJob.emergencyLocked() || EEPROM::recoveryPending())
         return;
-    lcdCommand(LCD_CLEAR);
-    HAL::delayMilliseconds(2); // existing LCD clear execution time
-    for (uint8_t i = 0; i < 8; ++i)
-        createChar((i + 1) & 7, bootEyeGlyphs[i]);
+    bootEyeActive_ = true;
+    for (uint8_t i = 0; i < 6; ++i)
+        createChar(i + 1, bootEyeGlyphs[i]);
     // These clocks are owned by the boot screen until normal rendering resumes.
     lastSwitch = lastRefresh = HAL::timeInMilliseconds();
     drawBootEye(0, 0, true);
+    printRowP(UI_ROWS - 1, versionString);
 }
 
 void UIDisplay::serviceBootEye() {
-    if (normalCharacters_)
+    if (!bootEyeActive_)
         return;
-    const millis_t now = HAL::timeInMilliseconds();
-    const millis_t elapsed = now - lastSwitch;
-    // Leave time for a final LCD transfer and the next EEPROM checkpoint.
-    if (elapsed >= 3900 || Printer::isUIErrorMessage() || menuLevel != 0) {
+    if (Printer::isUIErrorMessage() || menuLevel != 0 || Printer::blockAll
+        || Printer::printJob.emergencyLocked() || EEPROM::recoveryPending()) {
         finishBootEye();
         return;
     }
+    const millis_t now = HAL::timeInMilliseconds();
+    const millis_t elapsed = now - lastSwitch;
     if (elapsed / 50 == (lastRefresh - lastSwitch) / 50)
         return;
-    drawBootEye(static_cast<uint16_t>(elapsed), static_cast<uint16_t>(lastRefresh - lastSwitch), false);
+    // Slow restores repeat the animation; only completed startup may open
+    // the menu. Bound the phase before narrowing, including clock rollover.
+    drawBootEye(elapsed % 4000, (lastRefresh - lastSwitch) % 4000, false);
     lastRefresh = now;
 }
 
 void UIDisplay::finishBootEye() {
-    if (normalCharacters_)
+    if (!bootEyeActive_)
         return;
+    bootEyeActive_ = false;
     // Clear the boot tiles before changing their meanings.
     lcdCommand(LCD_CLEAR);
     HAL::delayMilliseconds(2);
     loadNormalCharacters();
-    if (Printer::isUIErrorMessage() || menuLevel != 0) {
+    if (Printer::isUIErrorMessage() || menuLevel != 0 || Printer::blockAll
+        || Printer::printJob.emergencyLocked() || EEPROM::recoveryPending()) {
         refreshPage();
     } else {
-        // Static fallback if the remaining boot work outlasts the animation.
-        printRowP(0, PSTR(UI_PRINTER_NAME));
-        printRowP(1, PSTR(""));
-        printRowP(2, PSTR("Community Mod"));
-        printRowP(3, versionString);
+        // Enter the ordinary menu without synthesizing a key event (which
+        // could also unlock movement). Back and timeout keep their owners.
+        pushMenu((void*)&ui_menu_main);
+        autoReturnTime_ = HAL::timeInMilliseconds() + menuAutoReturnDelayMs;
     }
     lastSwitch = lastRefresh = HAL::timeInMilliseconds();
 }
@@ -654,11 +565,19 @@ void UIDisplay::serviceDisplay() {
         serviceLcdReset();
         return;
     }
+    // Ordinary redraw requests cannot release the startup screen. Faults
+    // retain the existing bounded, one-glyph-per-visit restoration below.
+    if (bootEyeActive_ && !emergencyPage_ && !Printer::isUIErrorMessage()
+        && menuLevel == 0 && !Printer::blockAll && !EEPROM::recoveryPending()) {
+        serviceBootEye();
+        return;
+    }
     if (!transmitColumn_ && !rowsRemaining_)
         return;
     if (!normalCharacters_) {
         // A terminal startup can bypass finishBootEye(). Restore one glyph
         // per visit before writing regular DDRAM rows.
+        bootEyeActive_ = false;
         lcdCommand(LCD_CLEAR);
         HAL::delayMilliseconds(2);
         resetPhase_ = 3;

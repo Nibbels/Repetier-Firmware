@@ -614,9 +614,11 @@ void Printer::setup() {
 
     // configure all DRV8711
     Drv8711::initialize();
+    uid.serviceBootEye();
 
     // Read settings from eeprom if wanted [readDataFromEEPROM or destroy corrupted eeprom]
     EEPROM::init();
+    uid.serviceBootEye();
 
     AccessoryOutputs::initializeBoardOutputs();
 #if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN

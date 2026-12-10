@@ -179,12 +179,10 @@ constexpr int UI_ACTION_RF_OUTPUT_OBJECT = 1526;
 #define UI_ROWS 4
 #if MOTHERBOARD == DEVICE_TYPE_RF1000
 #define UI_COLS 16
-#define UI_SPACER ""
 #endif // MOTHERBOARD == DEVICE_TYPE_RF1000
 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 #define UI_COLS 20
-#define UI_SPACER "    "
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
 // Menu record kinds: distinct byte domains in immutable near Flash.
@@ -372,9 +370,9 @@ private:
     void navigateMenuItems(UIMenuEntry** entries, uint8_t count, int8_t next);
 
     void drawBootEye(uint16_t elapsed, uint16_t previous, bool first);
-    void loadStartupCharacters();
     void loadNormalCharacters();
 
+    bool bootEyeActive_ = false;
     bool normalCharacters_ = false;
     // Both status setters clip at the physical display width.
     char statusMsg[UI_COLS + 1];
