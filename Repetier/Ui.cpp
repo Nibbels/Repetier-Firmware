@@ -494,7 +494,10 @@ void UIDisplay::finishBootEye() {
     HAL::delayMilliseconds(2);
     loadNormalCharacters();
     if (Printer::isUIErrorMessage() || menuLevel != 0 || Printer::blockAll
-        || Printer::printJob.emergencyLocked() || EEPROM::recoveryPending()) {
+        || Printer::printJob.emergencyLocked() || EEPROM::recoveryPending()
+        || !TemperatureController::commissionedBedCutoff()) {
+        // BedSafety is intentionally outside the ordinary recovery dialog.
+        // Its existing "Bed cutoff unset" status must also remain visible.
         refreshPage();
     } else {
         // Enter the ordinary menu without synthesizing a key event (which

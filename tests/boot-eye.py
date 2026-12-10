@@ -46,10 +46,14 @@ bool pending = false;
 bool recoveryPending() { return pending; }
 void showRecovery();
 }
+static uint8_t commissionedBed = 100;
+struct TemperatureController {
+    static uint8_t commissionedBedCutoff() { return commissionedBed; }
+};
 struct UIMenuData {};
 using UIMenu = const UIMenuData;
 UIMenu ui_menu_main{}, otherMenu{};
-enum class Fault {None, Error, Block, Terminal, Recovery, Menu};
+enum class Fault {None, Error, Block, Terminal, Recovery, Menu, BedCutoff};
 static Fault lateFault = Fault::None;
 static void inject(Fault);
 struct Write { bool cgram; uint8_t address, value; };
@@ -123,6 +127,7 @@ static void inject(Fault fault) {
     case Fault::Terminal: Printer::printJob.locked=true; break;
     case Fault::Recovery: EEPROM::pending=true; break;
     case Fault::Menu: uid.menuLevel=1; uid.menu[1]=(void*)&otherMenu; break;
+    case Fault::BedCutoff: commissionedBed=0; break;
     case Fault::None: break;
     }
 }
@@ -132,6 +137,7 @@ static void reset() {
     controllerReady=false; cg=false; addr=0;
     transfers=clears=refreshes=mainEntries=0;
     HAL::delayMs=0; lateFault=Fault::None;
+    commissionedBed=100;
     memset(ddram, 0xee, sizeof ddram); memset(cgram, 0xee, sizeof cgram);
     writes.clear();
 }
@@ -255,7 +261,12 @@ namespace EepromZones { namespace AvrDevice {
 void enableRuntimeServices() {stages.push_back(Runtime);}
 }}
 namespace EEPROM {
-void showRecovery() { stages.push_back(Recovery); assert(!mainEntries); }
+void showRecovery() {
+    stages.push_back(Recovery); assert(!mainEntries);
+    // The full recovery replay executes this status publisher. Here only
+    // its externally visible result is supplied to the real boot completion.
+    if(!commissionedBed) std::strcpy(uid.statusMsg,"Bed cutoff unset");
+}
 }
 namespace BedMesh {
 void restoreAtStartup(bool boot) {
@@ -273,7 +284,7 @@ void restoreAtStartup(bool boot) {
 #include "rf-firmware.inc"
 static void startupCompletion() {
     for(unsigned duration:{0u,1u,49u,50u,3900u,4000u,7050u,70000u})
-        for(Fault f:{Fault::None,Fault::Error,Fault::Block,Fault::Terminal,Fault::Recovery,Fault::Menu}) {
+        for(Fault f:{Fault::None,Fault::Error,Fault::Block,Fault::Terminal,Fault::Recovery,Fault::Menu,Fault::BedCutoff}) {
             reset(); stages.clear(); HAL::now=0xfffffff0u;
             uid.initialize(); expectInitialEye(); meshMs=duration; meshFault=f;
             initRF();
@@ -282,16 +293,40 @@ static void startupCompletion() {
             expectNormalGlyphs();
             if(f==Fault::None) expectMain();
             else assert(mainEntries==0 && refreshes==1);
+            if(f==Fault::BedCutoff) {
+                assert(!std::strcmp(uid.statusMsg,"Bed cutoff unset"));
+                assert(!EEPROM::pending && uid.menuLevel==0 && !uid.autoReturnTime_);
+            }
         }
     reset(); stages.clear(); HAL::now=3; uid.initialize();
     Printer::printJob.locked=true; initRF();
     assert(stages.empty() && mainEntries==0); // terminal startup never begins normal RF setup
     uid.serviceBootEye(); assert(!uid.bootEyeActive_ && uid.normalCharacters_ && !mainEntries);
 }
+static void bedCutoffPublication() {
+    // A cold zero is not yet a recovery verdict: EEPROM has not published
+    // the commissioned value when the first LCD output is initialized.
+    reset(); commissionedBed=0; HAL::now=0; uid.initialize(); expectInitialEye();
+    HAL::now=50; uid.serviceBootEye(); expectEye(50);
+    commissionedBed=100; uid.finishBootEye(); expectMain();
+
+    // Only the final decision gates on the published cutoff. The bed-only
+    // status must remain on the normal status page, without a new dialog or
+    // confirmation; recoveryPending intentionally covers ordinary alerts only.
+    reset(); commissionedBed=0; HAL::now=0; uid.initialize();
+    EEPROM::showRecovery(); uid.finishBootEye();
+    assert(!uid.bootEyeActive_ && uid.normalCharacters_ && !mainEntries && refreshes==1);
+    assert(!std::strcmp(uid.statusMsg,"Bed cutoff unset") && uid.menuLevel==0);
+    assert(!EEPROM::pending && !uid.autoReturnTime_);
+
+    reset(); uid.initialize(); lateFault=Fault::BedCutoff; uid.finishBootEye();
+    assert(!uid.bootEyeActive_ && uid.normalCharacters_ && !mainEntries && refreshes==1);
+    expectNormalGlyphs();
+}
 int main() {
-    animation(); priorities(); startupCompletion();
+    animation(); priorities(); startupCompletion(); bedCutoffPublication();
     std::printf("Boot eye %dx4: first-visible image, version, 4800 phases, wrap/reentry, "
-                "48 startup/fault paths and late-fault precedence PASS\n", UI_COLS);
+                "56 startup/fault paths, bed-only recovery and late-fault precedence PASS\n", UI_COLS);
 }
 '''
 
@@ -328,6 +363,9 @@ def main():
     main_push = "        pushMenu((void*)&ui_menu_main);"
     assert actual.count(main_push) == 1
     no_main = actual.replace(main_push, "        refreshPage();", 1)
+    bed_guard = " || !TemperatureController::commissionedBedCutoff()"
+    assert actual.count(bed_guard) == 1
+    missing_bed_guard = actual.replace(bed_guard, "", 1)
     with TemporaryDirectory(prefix="rfx-boot-eye-") as tmp:
         p = Path(tmp)
         (p / "version-firmware.inc").write_text(version)
@@ -335,7 +373,8 @@ def main():
         (p / "test.cpp").write_text(HARNESS)
         for label, code, rejected in (("actual", actual, False),
                                       ("transient-old-logo", old_logo, True),
-                                      ("missing-main-entry", no_main, True)):
+                                      ("missing-main-entry", no_main, True),
+                                      ("bed-only-recovery-hidden", missing_bed_guard, True)):
             (p / "firmware.inc").write_text(code)
             for width in (16,20):
                 exe = p / "test"

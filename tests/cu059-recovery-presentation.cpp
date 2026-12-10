@@ -91,7 +91,7 @@ struct TemperatureController {
         cutoff=v;return true;
     }
     static bool autotuneActive(){return tune;}
-    static uint8_t commissionedBedCutoff(){return 0;}
+    static uint8_t commissionedBedCutoff();
 #if PROPOSAL == 2
     unsigned invalidations=0;
     void invalidatePidCalibration(){++invalidations;targetTemperatureC=0;duty=0;}
@@ -100,6 +100,7 @@ struct TemperatureController {
 TemperatureController controllers[NUM_TEMPERATURE_LOOPS];
 TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
 TemperatureController& heatedBedController=controllers[NUM_EXTRUDER];
+uint8_t TemperatureController::commissionedBedCutoff(){return heatedBedController.cutoff;}
 namespace HAL {
 millis_t timeInMilliseconds(){return 1;}
 void delayMilliseconds(unsigned){}
@@ -320,8 +321,11 @@ int main(){
         assert(uid.normalCharacters_&&parking==1&&restores==1&&loads==1);
         assert(invalidations==unsigned(bool(mask&blockBit(Geometry))));
         assert(!uid.bootEyeActive_&&uid.animations==1&&uid.versionRows==1);
-        if(mask&~blockBit(BedSafety)) {
+        if(mask) {
             assert(uid.menu[uid.menuLevel]!=&ui_menu_main&&uid.autoReturnTime_==0);
+            // BedSafety is deliberately excluded from ordinary recovery:
+            // preserve its status page without inventing a confirmation.
+            if(mask==blockBit(BedSafety))assert(uid.menuLevel==0);
         } else {
             assert(uid.menuLevel==1&&uid.menu[1]==&ui_menu_main);
             assert(uid.autoReturnTime_==HAL::timeInMilliseconds()+120000);
