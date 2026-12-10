@@ -14,8 +14,7 @@ def section(source, first, last):
     return source[start:source.index(last, start)]
 
 
-def main():
-    fw = Path(__file__).resolve().parents[1] / "Repetier"
+def fragments(fw):
     thermal = (fw / "TemperatureControl.cpp").read_text()
     controller = section((fw / "Extruder.h").read_text(),
                          "constexpr int TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL", "class ToolOffsets {")
@@ -144,12 +143,16 @@ static void controls(){
 }
 int main(){cadence();controls();}
 '''
+    return {"controller.inc": controller, "reading.inc": valid + metadata, "cadence.cpp": harness}
+
+
+def main():
+    fw = Path(__file__).resolve().parents[1] / "Repetier"
     with TemporaryDirectory(prefix="rfx-task0043-thermal-cadence-") as temp:
         build = Path(temp)
-        (build / "controller.inc").write_text(controller)
-        (build / "reading.inc").write_text(valid + metadata)
+        for name, value in fragments(fw).items():
+            (build / name).write_text(value)
         cpp = build / "cadence.cpp"
-        cpp.write_text(harness)
         exe = build / "cadence"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
                         "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(fw),
