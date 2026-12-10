@@ -77,7 +77,7 @@ def main():
             return runtime[start:runtime.index(last, start)]
         (work / "runtime-menu.inc").write_text(
             section("bool idle() {", "bool persist(const Patch*")
-            + section("void reportRecovery()", "bool loadFull(")
+            + section("void reportRecovery()", "bool readBlockChecked(")
             + section("bool EEPROM::settingsReady()", "void EEPROM::init()")
             + section("bool EEPROM::storePressureLimits(", "bool EEPROM::storeMicrostepConfiguration("),
             encoding="utf-8")
@@ -110,10 +110,32 @@ def main():
                             f"-DNUM_EXTRUDER={tools}", str(ROOT / "tests" / "eeprom-write-paths.cpp"),
                             "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
-        for model in ('RF1000','RF2000','RF2000v2','RF2000-X44'):
+        profile_header = work / "hotend-profile.inc"
+        profile_header.write_text(r'''#include "Configuration.h"
+#if MOTHERBOARD == DEVICE_TYPE_RF1000
+#include "RF1000.h"
+#else
+#include "RF2000.h"
+#endif
+constexpr HotendProfile withTestCutoff(HotendProfile p, uint16_t cutoff) {
+    return {cutoff,p.pidDriveMax,p.pidDriveMin,p.pidPGain,p.pidIGain,p.pidDGain,p.pidMax};
+}
+constexpr HotendProfile testHotend0=withTestCutoff(DEFAULT_HOTEND_PROFILE,TEST_CUTOFF_0);
+constexpr HotendProfile testHotend1=withTestCutoff(DEFAULT_HOTEND_PROFILE,TEST_CUTOFF_1);
+#define EXT0_HOTEND_PROFILE testHotend0
+#define EXT1_HOTEND_PROFILE testHotend1
+''', encoding="utf-8")
+        cases=[(model,None) for model in ('RF1000','RF2000','RF2000v2','RF2000-X44')]
+        cases += [('RF2000',(245,275,240)),('RF2000',(275,245,240)),
+                  ('RF2000-X44',(275,245,270)),('RF2000',(290,290,285))]
+        for model, cutoffs in cases:
             flags = ["-DMOTHERBOARD=DEVICE_TYPE_" + model.split("-")[0]]
             if model.endswith("-X44"):
                 flags += ["-DNUM_EXTRUDER=1", "-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"]
+            if cutoffs:
+                cutoff0,cutoff1,expected=cutoffs
+                flags += [f"-DTEST_CUTOFF_0={cutoff0}",f"-DTEST_CUTOFF_1={cutoff1}",
+                          f"-DEXPECTED_PREHEAT_MAX={expected}","-include",str(profile_header)]
             default_exe = work / "zone-defaults"
             subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
                             "-I", str(FW), "-I", str(work), *flags, str(ROOT / "tests" / "eeprom-zone-defaults.cpp"),
@@ -124,7 +146,7 @@ def main():
                             *flags, str(ROOT / "tests" / "eeprom-storage.cpp"),
                             "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)
-            print(f"{model}: zoned factory, session and actual owner roundtrip PASS",flush=True)
+            print(f"{model}, cutoffs {cutoffs or 'stock'}: zoned factory, session and actual owner roundtrip PASS",flush=True)
 
 
 if __name__ == "__main__":

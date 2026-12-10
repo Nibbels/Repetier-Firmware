@@ -23,6 +23,7 @@
 #include "ThermalEmergency.h"
 
 #include "BedTemperatureLimit.h"
+#include "HotendTemperatureLimit.h"
 #include "PidPower.h"
 #include <float.h>
 #include <string.h>
@@ -54,7 +55,7 @@ public:
             ? uint16_t(bedLimit_.monitor()) : heaterCutoffC;
     }
     uint16_t maximumTargetC() const {
-        if(pwmIndex!=NUM_EXTRUDER) return heaterCutoffC;
+        if(pwmIndex!=NUM_EXTRUDER) return HotendTemperatureLimit::maximumTargetC(heaterCutoffC);
         if(!bedLimit_.commissioned()) return 0;
         const uint16_t ceiling=effectiveCutoffC();
         return ceiling>BedTargetMarginC ? ceiling-BedTargetMarginC : 0;

@@ -25,6 +25,7 @@ uint8_t EXTRUDER_TIMSK = otherTimer0Interrupts;
 #endif
 #include "Configuration.h"
 #include "RF2000.h"
+#include "HotendTemperatureLimit.h"
 #include "ZOffset.h"
 #include "ExtrusionCompensation.h"
 #include "ExtrusionOutput.h"
@@ -458,8 +459,9 @@ struct TemperatureController {
     bool readingFresh(uint32_t = 0) const { return fresh; }
     bool isSensorDefect() const { return false; }
     bool isSensorDecoupled() const { return false; }
-    uint16_t effectiveCutoffC() const { return 275; }
-    uint16_t maximumTargetC() const { return 275; }
+    uint16_t heaterCutoffC = 275;
+    uint16_t effectiveCutoffC() const { return heaterCutoffC; }
+    uint16_t maximumTargetC() const { return HotendTemperatureLimit::maximumTargetC(heaterCutoffC); }
     uint8_t pwmIndex = 0; // Every heater in this pause fixture is a hotend.
     #include "thermal-wait-contract.inc"
 };
@@ -530,6 +532,10 @@ bool Extruder::setTemperatureForExtruder(float temperature, int tool,
     if (tool < 0 || tool >= NUM_EXTRUDER)
         return false;
     auto& heater = extruder[tool].tempControl;
+    if (temperature > heater.maximumTargetC() || temperature < 0) {
+        temperature = std::max(0.0f, std::min(temperature, float(heater.maximumTargetC())));
+        if (request != Request::ForcedOff) request = Request::Adjusted;
+    }
     heater.targetTemperatureC = request == Request::ForcedOff ? 0.0f : temperature;
     const bool accepted = request == Request::Ordinary || request == Request::Pause;
     if (request != Request::Pause || !accepted)
@@ -1731,6 +1737,67 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
     assert(Printer::directCurrentSteps[E_AXIS] == 0);
 }
 #endif
+
+// Actual pause ledger/restore/wait bodies with the admission boundary modeled
+// above. The full thermal replay independently executes the real wrapper,
+// setter, fresh ADC conversion and output lease at these same boundaries.
+void cu056PauseLimit(bool adjusted, bool mixed) {
+    const auto y = Printer::directCurrentSteps[Y_AXIS];
+    const auto z = Printer::directCurrentSteps[Z_AXIS];
+    for (uint8_t tool = 0; tool < NUM_EXTRUDER; ++tool) {
+        auto& heater = extruder[tool].tempControl;
+        heater.heaterCutoffC = mixed && tool == 0 ? 245 : 275;
+        const float maximum = mixed && tool == 0 ? 240 : 270;
+        assert(heater.maximumTargetC() == maximum);
+        assert(Extruder::setTemperatureForExtruder(maximum, tool));
+        heater.currentTemperatureC = maximum;
+    }
+    Printer::pause.request(PrintPause::Destination::Park);
+    Printer::pause.serviceMotion();
+    const auto parkedY = Printer::directCurrentSteps[Y_AXIS];
+    const auto parkedZ = Printer::directCurrentSteps[Z_AXIS];
+    const auto parkedE = Printer::directCurrentSteps[E_AXIS];
+    clockMs += EXTRUDER_CURRENT_PAUSE_DELAY + 1;
+    Printer::pause.serviceStandby(clockMs);
+    assert(Printer::pause.isSettled() && !Printer::pause.isWarmPause());
+    for (uint8_t tool = 0; tool < NUM_EXTRUDER; ++tool) {
+        auto& heater = extruder[tool].tempControl;
+        const float maximum = mixed && tool == 0 ? 240 : 270;
+        assert(heater.targetTemperatureC == maximum - 100);
+        assert(Printer::pause.temperatureRestore_[tool] == 100);
+        heater.currentTemperatureC = maximum - 100;
+    }
+    // Test-only corrupt restore input: the real wrapper clips the request but
+    // reports it as unaccepted. That must never grant Ready or motion return.
+    if (adjusted) extruder[NUM_EXTRUDER-1].tempControl.targetTemperatureC += 1;
+    unsigned ticks = 0;
+    thermalWaitTick = [&] {
+        ++ticks;
+        assert(Printer::pause.isReheating() && !Printer::pause.allowsQueueAdvance());
+        for (auto& tool : extruder) tool.tempControl.currentTemperatureC = tool.tempControl.targetTemperatureC;
+    };
+    uid.pressPlay();
+    assert(!Printer::pause.allowsQueueAdvance());
+    assert(Printer::directCurrentSteps[Y_AXIS] == parkedY && Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+    assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
+    for (uint8_t tool = 0; tool < NUM_EXTRUDER; ++tool)
+        assert(extruder[tool].tempControl.targetTemperatureC == (mixed && tool == 0 ? 240 : 270));
+    if (adjusted) {
+        assert(ticks == 0 && cu057ReadyPublications == 0 && Printer::pause.hasRestoreFailure());
+        uid.pressPlay();
+        assert(ticks == 0 && cu057ReadyPublications == 0 && !Printer::pause.allowsQueueAdvance());
+        assert(Printer::directCurrentSteps[Y_AXIS] == parkedY && Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+        const uint8_t tool = NUM_EXTRUDER - 1;
+        assert(Extruder::setTemperatureForExtruder(mixed && tool == 0 ? 240 : 270, tool));
+    } else {
+        assert(ticks > 0 && cu057ReadyPublications == 1 && !Printer::pause.hasRestoreFailure());
+    }
+    uid.pressPlay();
+    thermalWaitTick = nullptr;
+    assert(Printer::pause.allowsQueueAdvance());
+    assert(Printer::directCurrentSteps[Y_AXIS] == y && Printer::directCurrentSteps[Z_AXIS] == z);
+    for (uint8_t state : Printer::pause.temperatureRestore_) assert(state == 0);
+}
 
 // Actual PrintPause and typed Wait bodies; simulated ADC/PID and admission.
 // Predecessor ea1486ee reproduces the lost-target false-ready/return bug.
@@ -5500,6 +5567,14 @@ int main(int argc, char** argv) {
         panelSequence();
     else if (!std::strcmp(argv[1], "return"))
         clippedReturn();
+    else if (!std::strcmp(argv[1], "cu056-pause-maximum"))
+        cu056PauseLimit(false, false);
+    else if (!std::strcmp(argv[1], "cu056-pause-adjusted"))
+        cu056PauseLimit(true, false);
+    else if (!std::strcmp(argv[1], "cu056-pause-mixed"))
+        cu056PauseLimit(false, true);
+    else if (!std::strcmp(argv[1], "cu056-pause-mixed-adjusted"))
+        cu056PauseLimit(true, true);
     else if (!std::strcmp(argv[1], "cu057-pause-target-lost"))
         cu057PauseTargetLost(false);
     else if (!std::strcmp(argv[1], "cu057-pause-after-ready-lost"))

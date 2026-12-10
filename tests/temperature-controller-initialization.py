@@ -33,6 +33,7 @@ PREFIX = r'''
 #define __AVR_ATmega2560__ 1
 #include "BoardConfiguration.h"
 #include "BedTemperatureLimit.h"
+#include "HotendTemperatureLimit.h"
 #include "PidPower.h"
 #include "ThermalEmergency.h"
 using millis_t = uint32_t;

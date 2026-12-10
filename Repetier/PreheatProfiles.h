@@ -13,13 +13,13 @@ public:
         int16_t hotend;
     };
 
-    // Stored preferences are independent of the currently commissioned
-    // heater limit. Accept both signed live loads and unsigned EEPROM words
-    // without narrowing either before validation.
+    // Bed preferences are independent of the commissioned live bed limit.
+    // Hotend preferences use the common domain of the statically fitted tools.
+    // Validate signed live loads and unsigned EEPROM words before narrowing.
     static constexpr bool validStoredTemperature(int32_t temperature, Heater heater) {
         return temperature == 0 || (heater == Heater::Bed
             ? temperature >= UI_SET_MIN_HEATED_BED_TEMP && temperature <= BedTemperatureLimit::MaximumStoredTargetC
-            : temperature >= UI_SET_MIN_EXTRUDER_TEMP && temperature <= UI_SET_MAX_EXTRUDER_TEMP);
+            : temperature >= UI_SET_MIN_EXTRUDER_TEMP && temperature <= HotendProfiles::commonMaximumTargetC);
     }
 
     constexpr PreheatProfiles()
@@ -53,4 +53,9 @@ private:
     BedStorage beds_[2];
     int16_t hotends_[2];
 };
+
+static_assert(PreheatProfiles::validStoredTemperature(PREHEAT_A_HOTEND_C, PreheatProfiles::Heater::Hotend),
+              "Preheat A hotend factory target exceeds the fitted profile domain");
+static_assert(PreheatProfiles::validStoredTemperature(PREHEAT_B_HOTEND_C, PreheatProfiles::Heater::Hotend),
+              "Preheat B hotend factory target exceeds the fitted profile domain");
 

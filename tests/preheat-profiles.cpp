@@ -1,3 +1,4 @@
+#include "BoardConfiguration.h"
 #include "preheat-settings.inc"
 #include "PreheatProfiles.h"
 #include <cassert>
@@ -84,6 +85,35 @@ std::string render(const char* text) {
 }
 
 int main() {
+    // Cold validation must use selected static profiles, before live controller
+    // pointers exist. Full unsigned EEPROM words must never narrow to int16_t.
+    for (auto* controller : tempController) assert(!controller);
+    using Heater=PreheatProfiles::Heater;
+    for (int32_t raw=-1;raw<=65535;++raw) {
+        const bool valid=raw==0 || (raw>=70 && raw<=EXPECTED_PREHEAT_MAX);
+        assert(PreheatProfiles::validStoredTemperature(raw,Heater::Hotend)==valid);
+    }
+    assert(HotendProfiles::commonMaximumTargetC==EXPECTED_PREHEAT_MAX);
+    // Both stored profiles reject an above-bound word as a preference; they
+    // recover to the corresponding existing factory setting, never clamp it.
+    for (auto profile : {Profile::A,Profile::B}) {
+        PreheatProfiles owner;
+        const int factory=profile==Profile::A?180:210;
+        for (int requested : {0,69,70,EXPECTED_PREHEAT_MAX-1,EXPECTED_PREHEAT_MAX,EXPECTED_PREHEAT_MAX+1,32767}) {
+            const bool valid=requested==0 || (requested>=70 && requested<=EXPECTED_PREHEAT_MAX);
+            assert(owner.readStored(profile,{60,int16_t(requested)})==!valid);
+            assert(owner.get(profile).hotend==(valid?requested:factory));
+        }
+        assert(!owner.readStored(profile,{60,EXPECTED_PREHEAT_MAX}));
+        assert(!owner.adjust(profile,Heater::Hotend,1));
+        assert(owner.adjust(profile,Heater::Hotend,-1));
+        assert(owner.get(profile).hotend==EXPECTED_PREHEAT_MAX-1);
+        assert(owner.adjust(profile,Heater::Hotend,1));
+        assert(owner.get(profile).hotend==EXPECTED_PREHEAT_MAX);
+        assert(!owner.readStored(profile,{60,0}));
+        assert(owner.adjust(profile,Heater::Hotend,1) && owner.get(profile).hotend==70);
+        assert(owner.adjust(profile,Heater::Hotend,-1) && owner.get(profile).hotend==0);
+    }
     for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h)tempController[h]=&controllers[h];
     assert(Printer::inactivity.setStepperTimeoutSeconds(1));
     Printer::preheatProfiles.restoreDefaults();
@@ -128,7 +158,7 @@ int main() {
     assert(!loadProfiles() && Printer::preheatProfiles.get(Profile::A).bed==45);
     edit(UI_ACTION_PREHEAT_A_BED,-13);assert(saved[0].bed==0);
     edit(UI_ACTION_PREHEAT_A_BED,1);assert(saved[0].bed==UI_SET_MIN_HEATED_BED_TEMP);
-    edit(UI_ACTION_PREHEAT_A_HOTEND,127);assert(saved[0].hotend==UI_SET_MAX_EXTRUDER_TEMP);
+    edit(UI_ACTION_PREHEAT_A_HOTEND,127);assert(saved[0].hotend==EXPECTED_PREHEAT_MAX);
     saved[1].bed=150;assert(loadProfiles());
     assert(Printer::preheatProfiles.get(Profile::B).bed==100);
     edit(UI_ACTION_PREHEAT_B_BED,100);assert(saved[1].bed==110);

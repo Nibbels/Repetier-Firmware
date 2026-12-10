@@ -160,18 +160,10 @@ def main():
         # Match stock extruder counts and the X44 retrofit from the AVR build.
         for board, columns, extruders, x44 in (("RF1000", 16, 1, False), ("RF2000", 20, 2, False),
                                               ("RF2000v2", 20, 2, False), ("RF2000", 20, 1, True)):
-            # Only these pin feature conditions affect the menu table.
-            features = ["-DX19_PIN=25", "-DX42_PIN=" + ("-1" if board == "RF1000" else "33"),
-                        "-DX44_PIN=" + ("-1" if board == "RF1000" else "32"),
-                        "-DEXT0_EXTRUDER_COOLER_PIN=" + ("32" if x44 else "-1"),
-                        "-DEXT1_EXTRUDER_COOLER_PIN=-1",
-                        "-DHOTEND_COOLER_USES_PIN(pin)=(EXT0_EXTRUDER_COOLER_PIN==(pin)||(NUM_EXTRUDER>1&&EXT1_EXTRUDER_COOLER_PIN==(pin)))"]
-            # Use the actual role expressions rather than an undefined macro or a second catalogue.
-            for role in ("FET1_IS_ACCESSORY", "FET2_IS_ACCESSORY"):
-                expression = re.search(r"^#define " + role + r" (.*)$", read("Pins.h"), re.M).group(1)
-                features.append(f"-D{role}={expression}")
-            if board != "RF1000":
-                features.append("-DX43_R_PIN=6")
+            # BoardConfiguration resolves actual fitted profiles and pin-role
+            # expressions. Only the supported cooler retrofit is overridden.
+            features = ["-DEXT0_EXTRUDER_COOLER_PIN=" + ("32" if x44 else "-1"),
+                        "-DEXT1_EXTRUDER_COOLER_PIN=-1"]
             exe = build / "test"
             subprocess.run([
                 os.environ.get("CXX", "c++"), "-std=c++11", "-O1", "-Wall", "-Wextra", "-Werror",
@@ -199,6 +191,8 @@ using std::fabs;
 #include <set>
 #include <limits>
 #include "Constants.h"
+#define __AVR_ATmega2560__ 1
+#include "BoardConfiguration.h"
 #include "DecimalDigits.h"
 using millis_t = uint32_t;
 #include "defs.inc"
@@ -672,6 +666,20 @@ void temperatureKeys() {
             const int ceiling=control.ceiling;
             control.ceiling=0; up(); assert(control.targetTemperatureC==0);
             control.ceiling=ceiling;
+        } else {
+            // Direct edits follow this tool's published capability. The
+            // higher synthetic maximum detects a lingering fixed 270 C cap;
+            // the lower maximum must not inherit another fitted tool's limit.
+            const int ceiling=control.ceiling;
+            for (const int maximum : {240,270,285}) {
+                control.ceiling=maximum;
+                control.targetTemperatureC=maximum-1;
+                up(); assert(control.targetTemperatureC==maximum);
+                up(); assert(control.targetTemperatureC==maximum);
+                down(); assert(control.targetTemperatureC==maximum-1);
+            }
+            control.ceiling=ceiling;
+            control.targetTemperatureC=ceiling-1;
         }
     }
 }
@@ -790,7 +798,7 @@ void preheat() {
     for(int i=0;i<4;i++) {
         int action=menuEntry(&ui_menu_preheat,i)->action;
         bool bed=i%2==0;
-        int max=bed?bedMax:UI_SET_MAX_EXTRUDER_TEMP;
+        int max=bed?bedMax:HotendProfiles::commonMaximumTargetC;
         int min=bed?UI_SET_MIN_HEATED_BED_TEMP:UI_SET_MIN_EXTRUDER_TEMP;
         uid.changeSwitchCase(action,127); assert(FixtureEeprom::readWord(addresses[i])==max);
         HAL::writes.clear(); uid.changeSwitchCase(action,1); uid.changeSwitchCase(action,0); assert(HAL::writes.empty());

@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """Exhaustive stored/adjusted bed-profile ranges, using the actual owner."""
 from pathlib import Path
-import re, subprocess
+import subprocess
 from tempfile import TemporaryDirectory
 fw=Path(__file__).resolve().parents[1]/"Repetier"
-config=(fw/"Configuration.h").read_text()
-defines="\n".join(re.findall(r"^#define (?:MAX_ROOM_TEMPERATURE|PREHEAT_\w+|UI_SET_(?:MIN|MAX)_\w+_TEMP)\s+[^\n]+",config,re.M))
 owner=(fw/"PreheatProfiles.cpp").read_text()
 src=r'''
 #include <cassert>
+#include "BoardConfiguration.h"
 #include "PreheatProfiles.h"
 struct BedFixture {int16_t maximum=0; int16_t maximumTargetC()const{return maximum;}} heatedBedController;
 '''
@@ -35,7 +34,7 @@ int main(){
         // Freeze the old signed hotend loader independently of the common
         // domain predicate, including zero and all negative/overlong inputs.
         for(int raw=-32768;raw<=32767;++raw){
-            const int expected=raw==0||(raw>=UI_SET_MIN_EXTRUDER_TEMP&&raw<=UI_SET_MAX_EXTRUDER_TEMP)
+            const int expected=raw==0||(raw>=UI_SET_MIN_EXTRUDER_TEMP&&raw<=270)
                 ?raw:hot;
             assert(owner.readStored(profile,{int16_t(factory),int16_t(raw)})==(expected!=raw));
             const auto v=owner.get(profile);
@@ -76,8 +75,8 @@ int main(){
 '''
 with TemporaryDirectory() as d:
     p=Path(d)/"width.cpp"
-    p.write_text(defines+"\n"+src+owner[owner.index("bool PreheatProfiles::readStored("):]+checks)
+    p.write_text(src+owner[owner.index("bool PreheatProfiles::readStored("):]+checks)
     exe=Path(d)/"width"
-    subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror","-I",str(fw),str(p),"-o",str(exe)],check=True)
+    subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror","-D__AVR_ATmega2560__=1","-DMOTHERBOARD=DEVICE_TYPE_RF1000","-I",str(fw),str(p),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 print("Preheat compact bed storage: exhaustive int16 loads and all reachable start/cap/increment combinations PASS")
