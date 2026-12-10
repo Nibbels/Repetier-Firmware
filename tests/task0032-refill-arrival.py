@@ -145,9 +145,13 @@ UNIT = 1 << 23
 # diagnostic-storage admission reason; both cut/discard the same old epoch.
 # All 12 other pinned sources are byte-identical. No accepted-manifest arrival
 # or E publication/period change; actual linked costs must be requalified.
+# CU067: the complete Printer.cpp delta adds only two boot-eye services in
+# Printer::setup. All 12 other pins and the runtime queue/geometry/rate/E
+# publication paths are byte-identical to the reviewed source. Transfer only
+# the accepted-manifest arrival lemma; fresh linked IRQ/service costs required.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '68f370d2856d895aca2351ddf2b1166bfa5952aab63f0f34c2b1ee0065697a11',
+    'Repetier/Printer.cpp': '73dc6d66d3e0f7bdb39b37dbd59551e446dab01666420795a328cc7e5ad0b60c',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': '3e9da0677825b01eef497c6b50a500a59280a6b05bb0513ef350d8dff54b30e5',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
