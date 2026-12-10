@@ -325,4 +325,76 @@ static void readerFault(){
     assert(history.logFailed()&&!media.pending()&&!history.media().outstanding());
     visit();assert(in.terminal&&obs.storageStop==1);assert(!DiagnosticHistory::takeStorageFault());unsigned n=frames;drain();contains("LOG OUTPUT ERROR");pump(10);assert(frames==n&&programs==3&&obs.storageStop==1);unchangedUpper();
 }
-int main(){thermal();countAndQuery();readFault();fullRing();dispatchAndDeferral();readerDeferralWithWriter();knownGap();readerFault();reset();printf("heaters=%d active_visits=%lu outer_visits=%u full_ring_entries=256 wrap_appends=260\nPASS: actual Service/Writer/Reader/ReportLine + DiagnosticHistory/Commands + exact V3 TWI; mocked physical device and owner seams\n",NUM_TEMPERATURE_LOOPS,activeVisits,visits);}
+// Absolute media deadlines belong to the outer lease, not merely the
+// per-event TWI timeout. Drive exact modular timestamps through the real
+// Commands and DiagnosticHistory bindings, with queued host work and ticks.
+static void mediaDeadlineBoundaries(){
+    using namespace DiagnosticHistory;
+    using Fault=EventLog::DiagnosticMedia::Fault;
+    const auto at=[](uint32_t t){in.now=t;sub=0;in.tempTick=true;};
+    const auto failed=[](Fault reason,bool wasTerminal){
+        assert(media.fault()==reason&&!media.pending()&&!media.ownsFrame());
+        assert(history.logFailed()&&!history.media().outstanding()&&!programs);
+        assert(obs.storageStop==0&&obs.host==0);
+        const unsigned f=frames;
+        visit();assert(in.terminal&&!in.hostQueued&&obs.host==0&&obs.storageStop==unsigned(!wasTerminal));
+        pump(10);assert(frames==f&&!media.pending()&&obs.storageStop==unsigned(!wasTerminal));
+        unchangedUpper();
+    };
+    for(bool terminal:{false,true}){
+        // No hardware event for 3 ms: the lower TWI timeout settles the
+        // physical owner, then the outer owner observes exactly one fault.
+        reset();at(UINT32_MAX-1u);request();visit();
+        const uint32_t start=in.now;
+        assert(media.ownsFrame()&&media.excludesDispatch());
+        in.hostQueued=true;in.terminal=terminal;
+        at(start+2u);visit();assert(media.ownsFrame()&&media.excludesDispatch()&&!history.logFailed());
+        at(start+3u);visit();failed(Fault::Transport,terminal);
+
+        // Hardware progress every <3 ms does NOT extend the 12 ms frame
+        // deadline. The actual read still has more bytes due at the cutoff.
+        reset();at(UINT32_MAX-5u);request();visit();frame();
+        const uint32_t readStart=in.now;
+        assert(media.ownsFrame()&&media.excludesDispatch());
+        in.hostQueued=true;in.terminal=terminal;
+        at(readStart+1u);event(TW_START);assert(TWDR==0xa1);
+        at(readStart+2u);event(TW_MR_SLA_ACK);
+        for(unsigned t:{4u,6u,8u,10u,11u}){
+            at(readStart+t);event(TW_MR_DATA_ACK,0xff,true);
+            assert(media.ownsFrame()&&media.excludesDispatch()&&!history.logFailed());
+        }
+        at(readStart+12u);event(TW_MR_DATA_ACK,0xff,true);
+        failed(Fault::FrameDeadline,terminal);
+
+        // A physically completed NACK at the retry deadline is distinguished
+        // from expiry while waiting for permission to start another frame.
+        reset();at(UINT32_MAX-5u);request();visit();
+        const uint32_t setupStart=in.now;
+        in.hostQueued=true;in.terminal=terminal;
+        at(setupStart+8u);event(TW_START);assert(TWDR==0xa0);
+        at(setupStart+9u);event(TW_MT_SLA_NACK);
+        assert(media.ownsFrame()&&(TWCR&_BV(TWSTO)));
+        at(setupStart+10u);stop();
+        failed(Fault::AddressNack,terminal);
+    }
+
+    // A denied retry keeps the original window; expiry must never reset
+    // the foreign DMS transfer. Only the subsequent terminal pump owns that
+    // DMS settlement. Check both sides of the exact 10 ms retry boundary.
+    reset();at(UINT32_MAX-5u);request();visit();
+    const uint32_t start=in.now;
+    at(start+1u);event(TW_START);event(TW_MT_SLA_NACK);stop();
+    assert(media.excludesDispatch()&&!media.ownsFrame());
+    assert(Printer::strainGauge.frame.read(0x49,3,in.now));
+    in.hostQueued=true;
+    at(start+9u);visit();assert(media.excludesDispatch()&&!media.ownsFrame());
+    assert(Printer::strainGauge.frame.busy()&&obs.actualSettlements==0);
+    const uint8_t control=TWCR;
+    at(start+10u);visit();
+    assert(Printer::strainGauge.frame.busy()&&TWCR==control&&obs.actualSettlements==0);
+    assert(media.fault()==Fault::RetryWindowExpired);
+    failed(Fault::RetryWindowExpired,false);
+    assert(!Printer::strainGauge.frame.busy()&&obs.actualSettlements==1);
+    puts("PASS: actual outer media deadlines (7 cases, uint32 wrap, terminal priority, foreign DMS owner)");
+}
+int main(){mediaDeadlineBoundaries();thermal();countAndQuery();readFault();fullRing();dispatchAndDeferral();readerDeferralWithWriter();knownGap();readerFault();reset();printf("heaters=%d active_visits=%lu outer_visits=%u full_ring_entries=256 wrap_appends=260\nPASS: actual Service/Writer/Reader/ReportLine + DiagnosticHistory/Commands + exact V3 TWI; mocked physical device and owner seams\n",NUM_TEMPERATURE_LOOPS,activeVisits,visits);}
