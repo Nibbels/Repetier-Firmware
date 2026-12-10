@@ -40,7 +40,7 @@ def main():
         "StrainGauge.h": header,
         "strain-gauge-firmware.inc": driver,
         "delivery.inc": delivery,
-        "periodic.inc": section(commands, "void Commands::checkForPeriodicalActions(", "\nbool Commands::waitForMotion("),
+        "periodic.inc": section(commands, "void Commands::checkForPeriodicalActions(", "\n} // checkForPeriodicalActions") + "\n} // checkForPeriodicalActions\n",
         "eeprom.inc": section(read("EepromZoneAvr.cpp"), "void AvrDevice::service()", "\n}\n\n#include \"DiagnosticHistory.h\""),
         "cmp.inc": section(read("Printer.cpp"), "void Printer::disableCMPnow(bool wait)", "\n// The thermal caller"),
     }
