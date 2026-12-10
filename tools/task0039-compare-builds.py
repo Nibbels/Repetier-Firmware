@@ -144,21 +144,18 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
     elapsed,ne=bss(r"\(anonymous namespace\)::elapsedMs",4)
     fraction,_=bss(r"\(anonymous namespace\)::remainder",1)
     watched={started,active,fraction,*range(duty,duty+n),*range(elapsed,elapsed+ne)}
-    # The validated CRT clears BSS and executes exactly one straight-line
-    # constructor. Establish that this constructor cannot set watched state.
-    reg={"r1":0};pc=int(crt["constructor"],16)
-    while True:
-        w,op,arg=read(pc);pc+=w
-        if op=="ret":break
-        if op=="ldi":
-            r,v=arg.split(", ");reg[r]=int(v,16);continue
-        dst,src=arg.split(", ")
-        if op=="sts":a=int(dst,16)
-        else:
-            assert op in ("st","std")
-            m=re.fullmatch(r"Z(?:\+(\d+))?",dst);assert m
-            a=reg["r30"]+256*reg["r31"]+int(m[1] or 0)
-        if a in watched:assert reg[src]==0,(board,hex(a),reg[src])
+    # Reuse the same bounded, exact-byte constructor proof as A73.
+    # BSS starts zero. Reject every nonzero write to a watched byte, even
+    # if a later store would overwrite it with zero.
+    def check_store(address, value):
+        if address in watched:
+            assert value == 0, (board, hex(address), value)
+    count, depth = startup.verify_constructor(
+        board, read, lambda site: fg.target(ins[site][2]),
+        int(crt["constructor"],16), symbol("__data_start")[0]-0x800000,
+        be, symbol("_end")[0]-0x800000, symbol("__stack")[0], check_store)
+    assert count == crt["constructorInstructions"]
+    assert depth == crt["preMainStackBytes"]
 
     # The verified reset JMP, eight .init2 one-cycle instructions and
     # .init3 sequence put the second WDTCSR write 23 CPU cycles after

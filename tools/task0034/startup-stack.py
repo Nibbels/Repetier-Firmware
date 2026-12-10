@@ -30,7 +30,8 @@ def elf_text(data):
     return data[text[4]:text[4]+text[5]]
 
 
-def verify_constructor(board, read, branch_target, pc, ds, be, static_end, stack_top):
+def verify_constructor(board, read, branch_target, pc, ds, be, static_end, stack_top,
+                       observe_store=None):
     """Prove the reached LTO initialization without executing unknown code."""
     known = {'r1': 0}
     scratch = {'r%d' % n for n in range(18, 28)} | {'r30', 'r31'}
@@ -56,8 +57,10 @@ def verify_constructor(board, read, branch_target, pc, ds, be, static_end, stack
         known['r%d' % reg] = value & 255
         known['r%d' % (reg+1)] = value >> 8
 
-    def static_store(address):
+    def static_store(address, value):
         assert ds <= address < be, (board, hex(address), 'non-static store')
+        if observe_store is not None:
+            observe_store(address, value)
 
     while True:
         assert count < 1024
@@ -98,7 +101,7 @@ def verify_constructor(board, read, branch_target, pc, ds, be, static_end, stack
             iterations = known['r24']
             assert 0 < iterations <= 255 and count+3*iterations-1 <= 1024
             for _ in range(iterations):
-                static_store(pointer(28))
+                static_store(pointer(28), 0)
                 set_pointer(28, pointer(28)+1)
             known['r24'] = 0
             count += 3*iterations-1
@@ -121,7 +124,7 @@ def verify_constructor(board, read, branch_target, pc, ds, be, static_end, stack
             m = re.fullmatch(r'Z\+(\d+)', dst)
             assert m and 0 <= int(m[1]) <= 63
             address = pointer(30)+int(m[1])
-        static_store(address)
+        static_store(address, known[src])
     return count, depth
 
 

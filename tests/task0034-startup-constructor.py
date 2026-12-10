@@ -9,14 +9,14 @@ verify = runpy.run_path(str(Path(__file__).resolve().parents[1] /
                             'tools/task0034/startup-stack.py'))['verify_constructor']
 
 
-def check(rows, targets=None, end=0x240, static_end=0x245):
+def check(rows, targets=None, end=0x240, static_end=0x245, observe_store=None):
     code = {}
     pc = 0x100
     for row in rows:
         code[pc] = row
         pc += row[0]
     return verify('synthetic', code.__getitem__, (targets or {}).__getitem__,
-                  0x100, 0x200, end, static_end, 0x21ff)
+                  0x100, 0x200, end, static_end, 0x21ff, observe_store)
 
 
 def rejected(action):
@@ -54,4 +54,19 @@ rejected(lambda:check(new,{0x118:0x100}))
 rejected(lambda:check(new,targets,static_end=0x21fc))
 rejected(lambda:check(old[:2]+[(4,'sts','0x005F, r1'),old[-1]]))
 rejected(lambda:check(old[:2]+[(2,'ldi','r17, 0x00'),old[-1]]))
-print('Startup constructor: legacy and bounded borrowed-Y loop PASS; 16 invalid cases rejected')
+# Verify the store observer receives the actual ordered byte values, not
+# just addresses or final memory contents. The counted loop must report
+# all iterations, including the first and last byte.
+writes = []
+assert check(new,targets,observe_store=lambda a,v:writes.append((a,v))) == (31,5)
+assert writes == [(0x200,0),(0x202,0)] + [(a,0) for a in range(0x201,0x207)]
+def watched(address,value):
+    if address == 0x201:
+        assert value == 0
+assert check(old,observe_store=watched)==(4,3)
+# Nonzero followed by zero is still forbidden; both direct and indexed
+# writes must be observed.
+for dst,op in (('0x0201','sts'),('Z+1','std')):
+    bad=old[:2]+[(2,'ldi','r24, 0x01'),(4 if op=='sts' else 2,op,dst+', r24')]+old[2:]
+    rejected(lambda:check(bad,observe_store=watched))
+print('Startup constructor: legacy and bounded borrowed-Y loop PASS; 16 invalid cases rejected; ordered store observer and 2 nonzero watched-state mutants PASS')
