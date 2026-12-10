@@ -490,22 +490,30 @@ def replay_tagged_demand(exe, traces):
             "nonpositiveNet", "positiveWithoutNet", "reverse", "maxDebtDelta")
     pattern = re.compile(r"Task0043 tagged demand: phase=(\d+) " +
                          " ".join(key + r"=(\d+)" for key in keys) + r" PASS\n")
-    reports = {}
+    reports, bounds = {}, {}
+    bound_pattern = re.compile(r"Task0043 tagged net bound: phase=(\d+) exact=(\d+) bit=(\d+) byte=(\d+) PASS\n")
     for name, original in TAGGED_PATHS:
         path = traces / f"tagged-demand-{name}.txt"
         verify_tagged_sidecar(traces / original, path)
-        totals = [0]*len(keys)
+        totals, bound_totals = [0]*len(keys), [0]*3
         for phase in range(125):
             output = subprocess.check_output([str(exe), "--tagged-demand", str(path),
                                               str(phase)], text=True, timeout=30)
-            match = pattern.fullmatch(output)
-            assert match, output
+            lines = output.splitlines(keepends=True)
+            assert len(lines) == 2, output
+            match = pattern.fullmatch(lines[0])
+            bound = bound_pattern.fullmatch(lines[1])
+            assert match and bound, output
             values = tuple(map(int, match.groups()))
-            assert values[0] == phase
+            b = tuple(map(int, bound.groups()))
+            assert values[0] == phase == b[0]
             row = values[1:]
             assert 0 <= row[5] <= row[4] <= row[3]
+            assert 0 <= b[2] <= b[3] <= b[1] == row[4]-row[7]
             totals = [a+b for a,b in zip(totals[:-1],row[:-1])] + [max(totals[-1],row[-1])]
+            bound_totals = [x+y for x,y in zip(bound_totals,b[1:])]
         reports[name] = dict(zip(keys,totals))
+        bounds[name] = bound_totals
         print(f"Task0043 captured tagged demand: path={name} phases=125 " +
               " ".join(f"{key}={value}" for key,value in reports[name].items()) +
               " PASS (captured ideal motion, simulated ADC)", flush=True)
@@ -515,6 +523,13 @@ def replay_tagged_demand(exe, traces):
     assert normal["blocks"] == normal["positive"] == 250
     assert 0 <= sparse["positive"] < sparse["blocks"]
     assert 0 <= moderate["every"] < moderate["positive"] <= moderate["blocks"]
+    # Preserve the old reports, add the small-witness yield on the SAME
+    # actual captured force blocks. No new motion or ADC schedule.
+    subprocess.run([str(exe), "--tagged-demand-bound-control"], check=True, timeout=30)
+    for name, _ in TAGGED_PATHS:
+        exact, bit, byte = bounds[name]
+        print(f"Task0043 captured net bound: path={name} phases=125 exact={exact} bit={bit} byte={byte} PASS",
+              flush=True)
 
 
 def main():

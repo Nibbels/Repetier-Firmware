@@ -1,11 +1,13 @@
 // Research only: compare demand and pin-pulse evidence on the SAME
 // already-qualified scalar force blocks. No new controller or rate gate.
+#include "task0043-demand-bound.inc"
 struct TaggedDemandInterval {
     unsigned marked,base,reverse,forwardPulses,reversePulses;
     int32_t beforeQ,afterQ;
 };
 class TaggedDemandComparison {
     FreshBlock policy;
+    DemandLowerBound apertureDemand,blockDemand;
     bool open=false,dirty=true,marked=false,haveRow=false,ledgerContinuous=true;
     unsigned base=0,reverse=0,forwardPulses=0,reversePulses=0;
     int32_t beforeQ=0,afterQ=0;
@@ -16,11 +18,12 @@ class TaggedDemandComparison {
     uint32_t lastRead=0;
     void resetBlock(){
         policy.revoke();weight=blockBase=blockForward=blockReverse=0;
-        blockMarked=seen=false;every=true;
+        blockMarked=seen=false;every=true;blockDemand.clear();
     }
 public:
     unsigned publications=0,admitted=0,empty=0,blocks=0,positive=0,allPositive=0;
     unsigned nonpositiveNet=0,positiveWithoutNet=0,reverseBlocks=0,maxDebtChange=0;
+    unsigned boundExact=0,boundBit=0,boundByte=0;
     void interval(const TaggedDemandInterval& e,uint8_t mask){
         if(mask&7)dirty=true;
         if(!open)return;
@@ -28,18 +31,23 @@ public:
         if(!haveRow)beforeQ=e.beforeQ;
         else ledgerContinuous=ledgerContinuous&&afterQ==e.beforeQ;
         haveRow=true;afterQ=e.afterQ;marked|=bool(e.marked);
+        apertureDemand.note(e.marked!=0);
         base+=e.base;reverse+=e.reverse;
         forwardPulses+=e.forwardPulses;reversePulses+=e.reversePulses;
     }
     void fault(){open=false;dirty=true;resetBlock();}
     void start(){
         assert(!open);open=true;marked=haveRow=false;ledgerContinuous=true;
-        base=reverse=forwardPulses=reversePulses=0;
+        base=reverse=forwardPulses=reversePulses=0;apertureDemand.clear();
     }
     void publication(const StrainGauge::Sample& s,bool accepted,bool truth){
         assert(interruptsEnabled&&open);open=false;++publications;
         if(!accepted){dirty=true;resetBlock();return;}
         assert(truth&&haveRow&&ledgerContinuous&&!reverse&&marked==(base!=0));
+        // These particular captured paths have zero ECMP and at most one
+        // base addition per primary interval. A lower bound may undercount
+        // ECMP in a future path, but must never exceed actual demand.
+        assert(apertureDemand.count()==std::min(base,255U));
         const int64_t net=int64_t(forwardPulses)-reversePulses;
         assert(net==int64_t(base)-(int64_t(afterQ)-beforeQ));
         ++admitted;empty+=!base;
@@ -50,7 +58,7 @@ public:
         if(!weight)blockBefore=beforeQ;
         else assert(blockAfter==beforeQ);
         blockAfter=afterQ;weight+=dt;seen=true;lastSequence=s.sequence;lastRead=s.readAtMs;
-        blockMarked|=marked;every=every&&marked;
+        blockMarked|=marked;every=every&&marked;blockDemand.merge(apertureDemand);
         blockBase+=base;blockForward+=forwardPulses;blockReverse+=reversePulses;
         const auto prior=policy.decisions;
         const int request=policy.visit({s.sequence,s.startedAtMs,s.readAtMs,3000,0,true,false},false);
@@ -62,6 +70,13 @@ public:
         const int64_t blockNet=int64_t(blockForward)-blockReverse;
         const int64_t debt=int64_t(blockAfter)-blockBefore;
         assert(blockNet==int64_t(blockBase)-debt);
+        // The small candidate uses only a lower bound and Q endpoints.
+        // Independent pin effects and full base integral remain the oracle.
+        assert(blockDemand.count()==std::min(blockBase,255U));
+        const bool exact=blockMarked&&blockNet>0;
+        const bool bit=blockDemand.positiveNet(debt,true),byte=blockDemand.positiveNet(debt,false);
+        assert(!bit||byte);assert(!byte||exact);
+        boundExact+=exact;boundBit+=bit;boundByte+=byte;
         ++blocks;positive+=blockMarked;allPositive+=every;
         nonpositiveNet+=blockNet<=0;positiveWithoutNet+=blockMarked&&blockNet<=0;
         reverseBlocks+=blockReverse!=0;
@@ -75,6 +90,8 @@ public:
         assert(positiveWithoutNet<=nonpositiveNet&&nonpositiveNet<=blocks&&reverseBlocks<=blocks);
         std::printf("Task0043 tagged demand: phase=%u published=%u admitted=%u empty=%u blocks=%u positive=%u every=%u nonpositiveNet=%u positiveWithoutNet=%u reverse=%u maxDebtDelta=%u PASS\n",
             phase,publications,admitted,empty,blocks,positive,allPositive,nonpositiveNet,positiveWithoutNet,reverseBlocks,maxDebtChange);
+        assert(boundExact==positive-positiveWithoutNet&&boundBit<=boundByte&&boundByte<=boundExact);
+        std::printf("Task0043 tagged net bound: phase=%u exact=%u bit=%u byte=%u PASS\n",phase,boundExact,boundBit,boundByte);
     }
 };
 
@@ -104,6 +121,7 @@ static void taggedDemandControls(){
         assert(d.positiveWithoutNet==(scenario==3||scenario==4?2U:0U));
         assert(d.nonpositiveNet==(scenario==2||scenario==7?1U:scenario==3||scenario==4?2U:0U));
         assert(d.reverseBlocks==(scenario==4?2U:0U));
+        assert(d.boundBit==d.boundByte&&d.boundByte==d.positive-d.positiveWithoutNet);
         assert(d.maxDebtChange==(scenario==4?8U:scenario==2||scenario==3?4U:0U));
     }
     std::puts("Task0043 tagged demand controls: 16 supplied block/ledger/gap/wrap cases PASS");

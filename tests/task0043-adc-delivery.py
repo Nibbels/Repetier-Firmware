@@ -12,6 +12,29 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 
+def replay(exe):
+    """Retain complete per-visit traces, session and terminal results."""
+    outputs, summary = [], []
+    for first in (0, 3):
+        off, on, inactive = [subprocess.check_output([str(exe), str(profile)], timeout=30)
+                             for profile in range(first, first+3)]
+        assert off == on == inactive, "recognition changed actual ADC trace"
+        outputs.extend((off, on, inactive))
+        label = "shared" if first == 0 else "diagnostic"
+        summary.append(f"Task0043 {label} ADC delivery: {len(on.splitlines()) - 1} identical route attempts/profile (off/on/inactive); trace sha256={hashlib.sha256(on).hexdigest()}\n")
+        summary.append(on.splitlines()[-1].decode("ascii") + "\n")
+        entry = "entry" if first == 0 else "diagnostic-entry"
+        result = subprocess.check_output([str(exe), entry], timeout=30)
+        outputs.append(result)
+        summary.append(result.decode("ascii"))
+    for route in range(4):
+        for cut in range(4):
+            result = subprocess.check_output([str(exe), "terminal", str(route), str(cut)], timeout=10)
+            outputs.append(result)
+            summary.append(result.decode("ascii"))
+    return outputs, "".join(summary)
+
+
 def main():
     tests = Path(__file__).resolve().parent
     fw = tests.parent / "Repetier"
@@ -52,20 +75,23 @@ def main():
         for name, content in fragments.items():
             (build / name).write_text(content, encoding="utf-8")
         exe = build / "delivery"
-        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(fw), str(tests / "task0043-adc-delivery.cpp"), "-o", str(exe)], check=True)
-        off, on, inactive = [subprocess.check_output([str(exe), str(profile)], timeout=30) for profile in (0, 1, 2)]
-        assert off == on == inactive, "recognition changed actual ADC trace"
-        print(f"Task0043 shared ADC delivery: {len(on.splitlines()) - 1} identical route attempts/profile (off/on/inactive); trace sha256={hashlib.sha256(on).hexdigest()}")
-        print(on.splitlines()[-1].decode("ascii"))
-        print(subprocess.check_output([str(exe), "entry"], text=True, timeout=30), end="")
-        off, on, inactive = [subprocess.check_output([str(exe), str(profile)], timeout=30) for profile in (3, 4, 5)]
-        assert off == on == inactive, "recognition changed diagnostic-unit ADC trace"
-        print(f"Task0043 diagnostic ADC delivery: {len(on.splitlines()) - 1} identical route attempts/profile (off/on/inactive); trace sha256={hashlib.sha256(on).hexdigest()}")
-        print(on.splitlines()[-1].decode("ascii"))
-        print(subprocess.check_output([str(exe), "diagnostic-entry"], text=True, timeout=30), end="")
-        for route in range(4):
-            for cut in range(4):
-                print(subprocess.check_output([str(exe), "terminal", str(route), str(cut)], text=True, timeout=10), end="")
+        original, original_summary = None, None
+        for capacity in (8, 2, 1):
+            # This is the same actual driver, same four production caller
+            # bodies and the same session/terminal fixture. Do not recover
+            # missed samples from history or change independent polling.
+            (build / "StrainGauge.h").write_text(replace(header,
+                "    static constexpr uint8_t historyCapacity = 8;",
+                f"    static constexpr uint8_t historyCapacity = {capacity};"), encoding="utf-8")
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(fw), str(tests / "task0043-adc-delivery.cpp"), "-o", str(exe)], check=True)
+            traces, summary = replay(exe)
+            assert len(traces) == 24
+            if original is None:
+                original, original_summary = traces, summary
+                print(summary, end="", flush=True)
+            else:
+                assert traces == original and summary == original_summary, f"history capacity {capacity} changed foreground delivery"
+        print("Task0043 delivery storage: 8/2/1+spare, 432000 route attempts, 1620 session cases and 16 terminal cases per capacity byte-identical PASS")
 
 
 if __name__ == "__main__":

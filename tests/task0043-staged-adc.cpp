@@ -299,6 +299,7 @@ int main(int argc,char** argv) {
         return LayerAperture::runTrace(argv[2],unsigned(phase),unsigned(profile));
     }
     if(argc==2&&!std::strcmp(argv[1],"--tagged-demand-control")){LayerAperture::taggedDemandControls();return 0;}
+    if(argc==2&&!std::strcmp(argv[1],"--tagged-demand-bound-control")){LayerAperture::demandBoundControls();return 0;}
     if(argc==4&&!std::strcmp(argv[1],"--tagged-demand")){
         char* end=nullptr;
         const unsigned long phase=std::strtoul(argv[3],&end,10);
