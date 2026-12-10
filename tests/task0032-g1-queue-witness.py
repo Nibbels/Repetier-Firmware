@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""Synthetic observer rejection controls; not firmware or throughput evidence."""
+from pathlib import Path
+import struct
+import sys
+from types import SimpleNamespace
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools' / 'task0032'))
+import printline_layout as pl
+from g1_manifest import G1Manifest
+from g1_queue_witness import ManifestPlannerForeground
+from g1_stream_linked import check_e_publication, attribute_window
+
+
+class Image:
+    board = 'RF1000'
+    symbols = {'PrintLine::queue': 0x300, 'StepExecutor::directionOwner': 0xb00,
+               'StepExecutor::initializeQueuedPath(PrintLine&)': 0x10000,
+               'Printer::xyMotion': 0xb20, 'Printer::zMotion': 0xb50,
+               'Printer::extrusionPlanner': 0xb90, 'Printer::cartesianPlanner': 0xba0,
+               'tempController': 0xbb0, 'Printer::moveTarget': 0xe00}
+    sizes = {'PrintLine::queue': pl.QUEUE_SIZE, 'StepExecutor::directionOwner': 1,
+             'StepExecutor::initializeQueuedPath(PrintLine&)': 100,
+             'Printer::xyMotion': 36, 'Printer::zMotion': 43,
+             'Printer::extrusionPlanner': 12, 'Printer::cartesianPlanner': 12,
+             'tempController': 2, 'Printer::moveTarget': 48}
+    step_pins = {(0x31, 0): 'X', (0x31, 6): 'Y', (0x10b, 3): 'Z'}
+
+    def addr(self, name):
+        return self.symbols[name]
+
+
+class Memory:
+    def __init__(self):
+        self.img, self.mem, self.r = Image(), bytearray(0x2200), bytearray(32)
+        self.return_stack, self.sp = [], 0x2000
+        self.edges = []
+
+    def get(self, address, size=1, signed=False):
+        return int.from_bytes(self.mem[address:address + size], 'little', signed=signed)
+
+    def put(self, address, value, size=1):
+        self.mem[address:address + size] = (value & ((1 << (size*8))-1)).to_bytes(size, 'little')
+
+    def symget(self, name, size=1, offset=0, signed=False):
+        return self.get(self.img.addr(name)+offset, size, signed)
+
+    def flag(self, flag):
+        return 0
+
+
+def fill_slot(c, slot, primary, end=0):
+    p = c.img.addr('PrintLine::queue') + slot*pl.SLOT_SIZE
+    c.put(p, 1); c.put(p+2, 0); c.put(p+3, 0x1f)
+    c.put(p+4, primary, 4); c.put(p+pl.REMAINING, primary, 4)
+    c.put(p+pl.V_MAX, 5000, 2); c.put(p+pl.V_END, end, 2)
+    c.put(p+pl.ACCELERATION, 1000, 4)
+
+
+def fixture(e_primary=False):
+    c = Memory(); base = c.img.addr('PrintLine::queue'); q = base+pl.QUEUE_METADATA
+    c.put(c.img.addr('tempController'), 0xc00, 2)
+    c.put(q+2, 22); c.put(q+3, 1); c.put(q+4, 3)
+    prefixes = []
+    for i, slot in enumerate((22, 23, 0)):
+        fill_slot(c, slot, 2)
+        if e_primary:
+            p = base+slot*pl.SLOT_SIZE
+            c.put(p+2, 3); c.put(p+3, 0x8f); c.put(p+4, 0, 4); c.put(p+16, 2, 4)
+        prefixes.append(dict(generation=i-3, slot=slot, deltaSigned=[0, 0, 0, 2] if e_primary else [2, 0, 0, 0],
+                             primarySteps=2, primaryAxis=3 if e_primary else 0, leadGain=0, maximumRateUpper=5000))
+    manifest = G1Manifest((dict(line=1, fields={'x': 1.0}), dict(line=2, fields={'x': 1.0})))
+    expected = [dict(line=1, deltaSigned=[1, 0, 0, 0], endpointXYZ=[7, 0, 0],
+                     primarySteps=1, primaryAxis=0, leadGain=0, maximumRateUpper=5000,
+                     requestedESteps=0.0, ePlannerHex='00'*12),
+                dict(line=2, deltaSigned=[0, 0, 0, 0], endpointXYZ=[7, 0, 0],
+                     primarySteps=0, primaryAxis=3, leadGain=0, maximumRateUpper=5000,
+                     requestedESteps=0.0, ePlannerHex='00'*12)]
+    for row in expected:
+        row['moveTargetHex'] = (struct.pack('<f', 1.) + bytes(44)).hex()
+    clock = SimpleNamespace(vector=None, instruction_pc=0x10000, cycle=1)
+    clock.now = lambda: clock.cycle
+    tokens = ManifestPlannerForeground.EXTRA_CALLS + ManifestPlannerForeground.COST_CALLS
+    calls = {0x20000+i*100: dict(name=token, completed=[]) for i, token in enumerate(tokens)}
+    active = [dict(command=dict(kind='execute', decoded=dict(g=1, line=1))),
+              dict(planner=dict(kind=ManifestPlannerForeground.EXTRA_CALLS[1])),
+              dict(planner=dict(kind=ManifestPlannerForeground.EXTRA_CALLS[3]))]
+    fg = SimpleNamespace(c=c, clock=clock, commands=SimpleNamespace(manifest=manifest), calls=calls, active=active)
+    observer = ManifestPlannerForeground(fg, {}, expected, prefixes)
+    def write(address, value, vector=None):
+        clock.vector = vector; clock.cycle += 1
+        old = c.get(address)
+        c.put(address, value)
+        for (port, bit), axis in c.img.step_pins.items():
+            if port == address and (old ^ value) & (1 << bit):
+                c.edges.append((axis, (value >> bit) & 1, clock.cycle))
+        observer.store(address, value)
+    return observer, c, clock, write
+
+
+def rejects(action):
+    try:
+        action()
+    except AssertionError:
+        return
+    raise AssertionError('observer accepted an invalid lifecycle trace')
+
+
+def select_front(observer, c, clock, write, expected=-3):
+    pointer = observer.base + observer.read_index*pl.SLOT_SIZE
+    write(observer.queue, pointer & 255, 17)
+    write(observer.queue+1, pointer >> 8, 17)
+    write(observer.direction_owner, 1, 17)
+    assert observer.active_generation == expected
+
+
+def drain_front(observer, c, clock, write):
+    """Two actual synthetic X edges, then a distinct retirement vector."""
+    p = observer.base + observer.read_index * pl.SLOT_SIZE
+    while c.get(p+pl.REMAINING, 4):
+        c.edges = []
+        before = observer.before_vector()
+        write(p+pl.REMAINING, c.get(p+pl.REMAINING, 4)-1, 17)
+        write(0x31, 1, 17); write(0x31, 0, 17)
+        xy = c.img.addr('Printer::xyMotion')
+        c.put(xy, c.get(xy, 4)+1, 4); c.put(xy+8, c.get(xy+8, 4)+1, 4)
+        observer.after_vector(before, 0, clock)
+    c.edges = []
+    before = observer.before_vector()
+    write(observer.queue+2, (observer.read_index+1) % 24, 17)
+    write(observer.queue, 0, 17); write(observer.queue+1, 0, 17)
+    write(observer.queue+4, observer.count-1, 17)
+    observer.after_vector(before, 0, clock)
+
+
+def main():
+    passed = 0
+    for slot in (22, 23):
+        o, c, clock, write = fixture()
+        select_front(o, c, clock, write)
+        rejects(lambda: write(o.base+slot*pl.SLOT_SIZE+4, 3))
+        passed += 1
+    o, c, clock, write = fixture()
+    rejects(lambda: write(o.base+4, 3))  # Published tail before its block transaction.
+    passed += 1
+    o, c, clock, write = fixture()
+    write(o.base+1, 128)
+    rejects(lambda: write(o.base+pl.V_MAX, 7))
+    passed += 1
+    o, c, clock, write = fixture()
+    write(o.base+1, 128)
+    write(o.base+pl.V_END, 30); write(o.base+pl.V_END+1, 0)
+    write(o.base, 3); write(o.base+1, 0)
+    assert not o.blocked and len(o.tail_transactions) == 1
+    assert o.generations[-1]['latest']['endRate'] == 30
+    # RF2000 linked regression: a tail blocked with count3 becomes following
+    # while its foreground junction calculation is still running. Blocking
+    # remains owned until its endpoint is complete, even after count falls1.
+    o, c, clock, write = fixture()
+    select_front(o, c, clock, write)
+    write(o.base+1, 128)
+    drain_front(o, c, clock, write)
+    select_front(o, c, clock, write, -2)
+    assert o.count == 2
+    write(o.base+pl.V_END, 30)
+    drain_front(o, c, clock, write)
+    assert o.count == 1 and o.generations[-1]['activationCycle'] is None
+    write(o.base+pl.V_END+1, 0); write(o.base, 3); write(o.base+1, 0)
+    transaction, = o.tail_transactions
+    assert transaction['countAtAcquire'] == 3 and transaction['countAtRelease'] == 1
+    assert transaction['becameFollowing'] and not o.blocked
+    # Acquiring at count2, losing the held block, changing its owner or
+    # activating before release remain forbidden.
+    o, c, clock, write = fixture()
+    select_front(o, c, clock, write); drain_front(o, c, clock, write)
+    select_front(o, c, clock, write, -2)
+    rejects(lambda: write(o.base+1, 128)); passed += 1
+    o, c, clock, write = fixture()
+    write(o.base+1, 128); c.put(o.base+1, 0)
+    rejects(lambda: write(o.base+pl.V_END, 30)); passed += 1
+    o, c, clock, write = fixture()
+    write(o.base+1, 128); o.fg.active[0]['command']['decoded']['line'] = 2
+    rejects(lambda: write(o.base+pl.V_END, 30)); passed += 1
+    o, c, clock, write = fixture()
+    write(o.base+1, 128); o.generations[-1]['activationCycle'] = clock.cycle
+    rejects(lambda: write(o.base+pl.V_END, 30)); passed += 1
+    # An already activated generation cannot be counted a second time.
+    o, c, clock, write = fixture()
+    select_front(o, c, clock, write)
+    rejects(lambda: write(o.direction_owner, 1, 17))
+    passed += 1
+    o, c, clock, write = fixture()
+    select_front(o, c, clock, write)
+    write(o.queue+2, 23, 17)
+    write(o.queue, 0, 17); write(o.queue+1, 0, 17)
+    rejects(lambda: write(o.queue+4, 2, 17))  # Nonzero remaining work.
+    passed += 1
+    o, c, clock, write = fixture()
+    fill_slot(c, 1, 1)
+    write(o.queue+3, 2); write(o.queue+4, 4)
+    assert o.slots[1] == 1 and [r['generation'] for r in o.publications] == [1]
+    assert list(o.fifo) == [-3, -2, -1, 1]
+    # A new physical slot cannot publish the same logical generation twice.
+    fill_slot(c, 2, 1)
+    write(o.queue+3, 3)
+    rejects(lambda: write(o.queue+4, 5))
+    passed += 1
+    o, c, clock, write = fixture()
+    o.fg.active[0]['command']['decoded']['line'] = 2
+    fill_slot(c, 1, 1)
+    write(o.queue+3, 2)
+    rejects(lambda: write(o.queue+4, 4))  # Declared NoMotion must not publish.
+    passed += 1
+    # A valid NoMotion return still has to publish the complete logical state.
+    o, c, clock, write = fixture()
+    c.put(c.img.addr('Printer::cartesianPlanner'), 7, 4)
+    target = c.img.addr('Printer::moveTarget')
+    c.mem[target:target+48] = bytes.fromhex(o.expected[2]['moveTargetHex'])
+    c.r[24] = 1
+    row = dict(start=10, end=20, _plannerContext=([], c.sp),
+               planner=dict(kind=o.EXTRA_CALLS[1], line=2, publicationsBefore=0))
+    o.returned(row)
+    assert o.logical_commits == [dict(line=2, cycle=20, endpointXYZ=[7, 0, 0],
+                                     extrusionPlannerHex='00'*12,
+                                     moveTargetHex=o.expected[2]['moveTargetHex'], published=False)]
+    c.r[24] = 0
+    row = dict(start=9, end=21, _plannerContext=([], c.sp),
+               planner=dict(kind=o.EXTRA_CALLS[0], line=2))
+    o.returned(row)
+    assert o.calls[-1]['returnValue'] == 0
+    c.r[24] = 1
+    bad = dict(start=9, end=21, _plannerContext=([], c.sp),
+               planner=dict(kind=o.EXTRA_CALLS[0], line=2))
+    rejects(lambda: o.returned(bad))
+    passed += 1
+    # Cartesian integer endpoints alone miss a dropped substep modal write.
+    # Retained target, remainder, offsets and jog flags must all match.
+    for offset in range(48):
+        o, c, clock, write = fixture()
+        c.put(c.img.addr('Printer::cartesianPlanner'), 7, 4)
+        target = c.img.addr('Printer::moveTarget')
+        c.mem[target:target+48] = bytes.fromhex(o.expected[2]['moveTargetHex'])
+        c.mem[target+offset] ^= 1
+        c.r[24] = 1
+        bad = dict(start=10, end=20, _plannerContext=([], c.sp),
+                   planner=dict(kind=o.EXTRA_CALLS[1], line=2, publicationsBefore=0))
+        rejects(lambda: o.returned(bad))
+        passed += 1
+    for e_primary in (False, True):
+        o, c, clock, write = fixture(e_primary=e_primary)
+        select_front(o, c, clock, write)
+        before = o.before_vector()
+        write(o.base+22*pl.SLOT_SIZE+pl.REMAINING, 1, 17)
+        if not e_primary:
+            write(0x31, 1, 17); write(0x31, 0, 17)
+            c.put(c.img.addr('Printer::xyMotion'), 1, 4)
+            c.put(c.img.addr('Printer::xyMotion')+8, 1, 4)
+        observed = o.after_vector(before, 0, clock)
+        assert observed['primarySlots'] == 1 and observed['nominalEDelta'] == int(e_primary)
+        assert observed['physicalXYZ'] == ([0, 0, 0] if e_primary else [1, 0, 0])
+    o, c, clock, write = fixture()
+    select_front(o, c, clock, write)
+    before = o.before_vector()
+    write(o.base+22*pl.SLOT_SIZE+pl.REMAINING, 1, 17)
+    c.put(c.img.addr('Printer::xyMotion'), 1, 4)
+    c.put(c.img.addr('Printer::xyMotion')+8, 1, 4)
+    rejects(lambda: o.after_vector(before, 0, clock))  # Numerical ledgers cannot substitute for a STEP pulse.
+    passed += 1
+    check_e_publication(17, 1, True, 8192, 1000, 0, 125, [1, 125])
+    check_e_publication(17, -1, False, 8192, 1000, 125, 0, [-1, -125])
+    check_e_publication(21, 0, True, 8192, 1000, 125, 125, [])
+    # Wrong lead and matching debt stores conserve balance, but violate the
+    # independent profile target. Non-Timer1 vectors never own additions.
+    rejects(lambda: check_e_publication(17, 1, True, 8192, 1000, 0, 126, [1, 126]))
+    rejects(lambda: check_e_publication(17, 0, False, 8192, 1000, 0, 125, [125]))
+    rejects(lambda: check_e_publication(21, 0, True, 8192, 1000, 0, 125, [125]))
+    rejects(lambda: check_e_publication(21, 1, True, 8192, 1000, 125, 125, [1]))
+    passed += 4
+    # IRQ holes and nested services must not inflate a fixed-window total.
+    f = dict(foregroundSlices=[(0, 10), (20, 40)], completedCalls={
+        'UIDisplay::serviceDisplay()': [dict(start=30, end=39)],
+        'GCodeInput::serviceEmergencyInput()': [dict(start=2, end=5), dict(start=31, end=35)]})
+    commands = dict(executions=[dict(start=20, end=30)],
+                    frameCalls=[dict(start=1, end=8)], spanCalls=[])
+    irqs = [dict(start=10, end=20, nested=False)]
+    partition = attribute_window(f, commands, irqs, 0, 40)
+    assert partition['exclusiveObservedCycles'] == dict(
+        foregroundResidual=4, frameProcessing=7, irq=10, g1Execution=10, lcd=5, emergencyPreview=4)
+    rejects(lambda: attribute_window(f, commands, [], 0, 40))
+    f['foregroundSlices'].append((0, 1))
+    rejects(lambda: attribute_window(f, commands, irqs, 0, 40))
+    passed += 2
+    assert passed == 68
+    print('G1 queue witness: legal draining-tail/publication/NoMotion/X-primary/E-primary controls and 68 invalid ownership/lifecycle/retained-target/lead/accounting traces rejected; synthetic observer test only')
+
+
+if __name__ == '__main__':
+    main()
