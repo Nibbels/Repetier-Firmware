@@ -12,7 +12,7 @@ import struct
 sys.dont_write_bytecode = True
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/task0032'))
 from command_foreground import CommandForeground, checked_frames, acknowledgements
-from mesh_live_linked import OvercreditWitness
+from mesh_live_linked import OvercreditWitness, transport_terminal_owner
 
 class CPU:
     def __init__(self):self.mem=bytearray(0x2200)
@@ -58,7 +58,30 @@ def reject(action):
     except AssertionError:return
     raise AssertionError('invalid observer state accepted')
 
+def owner_controls():
+    name='serviceTransportFailure() [clone .lto_priv.1]'
+    owner='Printer::stopForForegroundFault(bool)'
+    img=SimpleNamespace(symbols={name:0x100,owner:0x200},sizes={name:0x40,owner:0x60},
+                        code={0x110:(4,'call',('0x200',),'')})
+    c=SimpleNamespace(img=img,return_stack=[0x114])
+    assert transport_terminal_owner(c,0x108)==name
+    assert transport_terminal_owner(c,0x210)==owner
+    img.code={0x112:(2,'rcall',('.+236',),'')}
+    assert transport_terminal_owner(c,0x210)==owner
+    img.code={0x110:(4,'call',('0x300',),'')}
+    reject(lambda:transport_terminal_owner(c,0x210))
+    img.code={0x110:(4,'call',('0x200',),'')}
+    for stack in ([],[0x300],[0x116],[0x140]):
+        c.return_stack=stack
+        reject(lambda:transport_terminal_owner(c,0x210))
+    c.return_stack=[0x114]
+    reject(lambda:transport_terminal_owner(c,0x260))
+    reject(lambda:transport_terminal_owner(c,0x300))
+    print('Transport terminal owner: inlined/direct/relative call PASS; 7 invalid owners rejected')
+
+
 def main():
+    owner_controls()
     c,clock,cmd,w,d=fixture()
     # Ordinary admission retains the original strict oracle.
     cmd.admitted.append(cmd.command(d['address']))

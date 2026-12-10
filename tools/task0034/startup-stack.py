@@ -30,6 +30,101 @@ def elf_text(data):
     return data[text[4]:text[4]+text[5]]
 
 
+def verify_constructor(board, read, branch_target, pc, ds, be, static_end, stack_top):
+    """Prove the reached LTO initialization without executing unknown code."""
+    known = {'r1': 0}
+    scratch = {'r%d' % n for n in range(18, 28)} | {'r30', 'r31'}
+    # The walker holds its loop index in Y. Only this matched save/restore
+    # pair permits the constructor to borrow Y; all other preserved registers
+    # and I/O, including SREG and SP, remain untouched.
+    saved_y = read(pc) == (2, 'push', 'r28')
+    depth = 3  # return PC of the CRT table walker
+    count = 0
+    if saved_y:
+        assert read(pc+2) == (2, 'push', 'r29')
+        pc += 4
+        count += 2
+        depth += 2
+    assert ds < be <= static_end <= stack_top+1-depth
+
+    def pointer(reg):
+        return known['r%d' % reg] + 256*known['r%d' % (reg+1)]
+
+    def set_pointer(reg, value):
+        assert 0 <= value <= 0xffff
+        assert reg in (26, 30) or (reg == 28 and saved_y)
+        known['r%d' % reg] = value & 255
+        known['r%d' % (reg+1)] = value >> 8
+
+    def static_store(address):
+        assert ds <= address < be, (board, hex(address), 'non-static store')
+
+    while True:
+        assert count < 1024
+        w, op, arg = read(pc)
+        site = pc
+        pc += w
+        count += 1
+        if op == 'ret':
+            assert arg == '' and w == 2 and not saved_y
+            break
+        if op == 'pop':
+            assert saved_y and (w, op, arg) == (2, 'pop', 'r29')
+            assert read(pc) == (2, 'pop', 'r28')
+            assert read(pc+2) == (2, 'ret', '')
+            count += 2
+            break
+        if op == 'ldi':
+            reg, value = arg.split(', ')
+            assert reg in scratch and 0 <= int(value, 16) <= 255
+            known[reg] = int(value, 16)
+            continue
+        if op in ('adiw', 'sbiw'):
+            reg, value = arg.split(', ')
+            assert reg in ('r26', 'r30') and 0 <= int(value, 16) <= 63
+            reg = int(reg[1:])
+            set_pointer(reg, pointer(reg) + (1 if op == 'adiw' else -1)*int(value, 16))
+            continue
+        if op == 'movw':
+            assert saved_y and arg == 'r28, r26'
+            set_pointer(28, pointer(26))
+            continue
+        # Sole admitted loop form: exact ST Y+, DEC r24, BRNE back to ST.
+        # Counter and pointer must be known, each byte is checked; no wrap,
+        # unknown branch, indirect transfer or unconstrained loop is accepted.
+        if (op, arg) == ('st', 'Y+, r1'):
+            assert saved_y and w == 2 and read(pc) == (2, 'dec', 'r24')
+            assert read(pc+2)[:2] == (2, 'brne') and branch_target(pc+2) == site
+            iterations = known['r24']
+            assert 0 < iterations <= 255 and count+3*iterations-1 <= 1024
+            for _ in range(iterations):
+                static_store(pointer(28))
+                set_pointer(28, pointer(28)+1)
+            known['r24'] = 0
+            count += 3*iterations-1
+            pc += 4
+            continue
+        assert op in ('sts','st','std'), (board, hex(site), op, arg)
+        dst, src = arg.split(', ')
+        assert src in known
+        if op == 'sts':
+            address = int(dst, 16)
+        elif op == 'st':
+            assert dst in ('X', 'X+', '-X', 'Z')
+            reg = 30 if dst == 'Z' else 26
+            if dst == '-X':
+                set_pointer(reg, pointer(reg)-1)
+            address = pointer(reg)
+            if dst == 'X+':
+                set_pointer(reg, address+1)
+        else:
+            m = re.fullmatch(r'Z\+(\d+)', dst)
+            assert m and 0 <= int(m[1]) <= 63
+            address = pointer(30)+int(m[1])
+        static_store(address)
+    return count, depth
+
+
 def verify(board, flash, dump, symbols, fg):
     ins, _, labels = fg.decode_linked(dump, board, flash=flash)
     # Compare every decoded instruction used here against actual ELF bytes.
@@ -110,37 +205,13 @@ def verify(board, flash, dump, symbols, fg):
         pc = fg.target(ins[pc][2])
     constructor = pc
     assert labels[pc].startswith('global constructors keyed to ')
-    # This pinned LTO constructor is straight-line initialization only.
-    # Check every store's SRAM address; no stack, call, branch, I/O or
-    # callee-saved register mutation (the walker keeps its index there).
-    known = {'r1': 0}
-    count = 0
-    while True:
-        assert count < 1024
-        w, op, arg = read(pc)
-        pc += w
-        count += 1
-        if op == 'ret':
-            assert arg == '' and w == 2
-            break
-        if op == 'ldi':
-            reg, value = arg.split(', ')
-            assert reg in ('r24','r25','r30','r31')
-            known[reg] = int(value, 16)
-            continue
-        assert op in ('sts','st','std'), (board, hex(pc-w), op, arg)
-        dst, src = arg.split(', ')
-        assert src in known
-        if op == 'sts':
-            address = int(dst, 16)
-        else:
-            m = re.fullmatch(r'Z(?:\+(\d+))?', dst)
-            assert m and 'r30' in known and 'r31' in known
-            address = known['r30']+256*known['r31']+int(m[1] or 0)
-        assert ds <= address < be, (board, hex(address), 'non-static store')
+    static_end = sym('_end')-0x800000
+    assert cause < static_end
+    count, depth = verify_constructor(board, read, lambda pc: fg.target(ins[pc][2]),
+                                      constructor, ds, be, static_end, sym('__stack'))
     return {'constructorTable': [hex(start),hex(end)], 'constructorEntry':hex(entry),
             'constructor':hex(constructor), 'constructorInstructions':count,
-            'preMainStackBytes':3, 'interruptsEnabledBeforeMain':False,
+            'preMainStackBytes':depth, 'interruptsEnabledBeforeMain':False,
             'mainReturnPcAlreadyCounted':True}
 
 

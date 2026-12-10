@@ -302,6 +302,37 @@ class OvercreditTerminal(Exception):
     def __init__(self,row):self.row=row
 
 
+def transport_terminal_owner(c, pc):
+    """Require the actual receiver owner, including the outlined terminal call."""
+    img = c.img
+    name, = (n for n in img.symbols if n.startswith('serviceTransportFailure()'))
+
+    def inside(symbol, address):
+        entry = img.symbols[symbol]
+        return entry <= address < entry + img.sizes[symbol]
+
+    if inside(name, pc):
+        return name  # historical inlined store
+    owner = 'Printer::stopForForegroundFault(bool)'
+    assert owner in img.symbols and inside(owner, pc)
+    assert c.return_stack
+    resume = c.return_stack[-1]
+    assert inside(name, resume)
+    # Authenticate the actual saved return address against a direct CALL
+    # from serviceTransportFailure, not just any address in that function.
+    calls = []
+    for width, op in ((4, 'call'), (2, 'rcall')):
+        site = resume-width
+        ins = img.code.get(site)
+        if inside(name, site) and ins and ins[:2] == (width, op):
+            arg, = ins[2]
+            target = int(arg, 0) if op == 'call' else resume + int(arg[1:])
+            if target == img.symbols[owner]:
+                calls.append(site)
+    assert len(calls) == 1, (name, owner, hex(resume), calls)
+    return owner
+
+
 class OvercreditWitness(MeshLiveWitness):
     """Frozen #2567 rejected schedule; stop at real transport admission."""
     def attach(self,fg):
@@ -366,9 +397,7 @@ class OvercreditWitness(MeshLiveWitness):
         if addr!=self.terminal_addr or not value:return
         assert value==3 and self.loss is not None and clock.vector is None and not c.flag(7)
         assert c.mem[addr]==3 and c.mem[self.loss_addr]==1 and not rx.dropped
-        names=[n for n,a in c.img.symbols.items() if n.startswith('serviceTransportFailure()')]
-        name,=names;entry=c.img.symbols[name]
-        assert entry<=clock.instruction_pc<entry+c.img.sizes[name]
+        terminal_owner=transport_terminal_owner(c,clock.instruction_pc)
         # Independently charge entire host frames at their offered start;
         # do not confuse ACK publication with actual wire completion.
         expected=b''.join(f'ok {n}\r\n'.encode() for n in range(1,len(self.frames)+1))
@@ -398,7 +427,7 @@ class OvercreditWitness(MeshLiveWitness):
                  releaseProof=False,mode='software-ring-overcredit',board=c.img.board,
                  endpointPc=hex(clock.instruction_pc),endpointCycle=clock.now(),firstCreditViolation=violation,
                  creditLedger=ledger,stickyLoss=self.loss,stickyToTerminalCycles=clock.now()-self.loss['cycle'],
-                 terminalValue=value,rejectedFrames=self.rejected,actualRxReads=rx.reads,actualWireAckHex=actual.hex(),
+                 terminalValue=value,terminalOwner=terminal_owner,rejectedFrames=self.rejected,actualRxReads=rx.reads,actualWireAckHex=actual.hex(),
                  hardwareDOR=0,queueAtStart=self.queue_at_start,ramOffsetStores=self.stores,
                  twiTransactions=fg.dms.twi.transactions,controlReadTies=fg.dms.twi.control_read_ties)
         raise OvercreditTerminal(row)
