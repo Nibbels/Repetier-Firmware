@@ -17,6 +17,30 @@ The RFx000 minimum active target is 33 C; it is an operating policy, not a measu
 
 M109 and M190 share the single-heater wait with pause resume. Active target completion uses a fresh reading within inclusive 2 C (4 C on pause resume); M116 requires all active targets within the same 2 C band on one service pass. A target below 33 C cannot require warming. Explicit G-code passive cooling still waits for a fresh reading at or below 33 C; in an environment above this floor the bed wait may remain pending. A target change to a passive request during a wait, normal print stop, thermal/transport inhibit or cancelled pause unwinds the wait, rather than claiming the original target was reached. The historical five-minute hotend G-code timeout is not a thermal safety cutoff. No new automatic timeout for bed or pause. Bed panel and stored preheat choices start at 33 C, bounded by the commissioned bed ceiling.
 
+## Hotend target and measured cutoff
+
+Each fitted hotend profile supplies one absolute measured-temperature cutoff.
+`HotendTemperatureLimit` derives the allowed target by subtracting a fixed 5 C
+reserve without unsigned underflow. Stock profiles retain a 275 C cutoff and
+allow a 270 C maximum target through host, panel and initial autotune admission.
+`M360` reports that allowed per-tool target as `MaxTemp`, preserving the field
+names and formatting. The reserve preserves the former panel ceiling; it is
+not a measured overshoot guarantee or hardware qualification.
+
+Shared A/B preheat preferences use the minimum derived maximum of the actually
+fitted tools, computed before live controllers or EEPROM initialization. For
+245/275 C profiles the individual maxima are 240/270 C and the shared maximum
+is 240 C. Configuration rejects fitted cutoffs outside the current sensor
+plausibility domain, an unusable selectable target domain, or incompatible
+factory hotend preferences. A CRC-valid but semantically invalid stored
+preference uses the existing block recovery and output admission procedure;
+there is no special migration or silent stored-value clamp.
+
+Absolute measured faults still use the strict measured `> cutoff` predicate,
+including while idle or tuning. Sensor validity, relay hysteresis, dynamic
+autotune cutoff, final PID cutoff, heater leases and watchdog remain independent.
+The Z-screw expansion reference continues to use the absolute cutoff.
+
 ## Manual M112 reset
 
 An accepted M112 uses the same deliberate restart as the panel reset. With interrupts disabled, the firmware cancels the heater leases and drives all heater outputs low. It stops the step timers, clears STEP, disables the axis and extruder drivers, and turns off the controlled accessories and part/board fans. Configured hotend heatsink fans are driven high during the wait for reset. The controller stops feeding the watchdog. The printer power supply stays on.

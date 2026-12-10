@@ -8,19 +8,8 @@
 #include <algorithm>
 #include <array>
 #include <string>
-#include "Constants.h"
-#include "Configuration.h"
-#if MOTHERBOARD == DEVICE_TYPE_RF1000
-#include "RF1000.h"
-#else
-#include "RF2000.h"
-#endif
-#define EXT0_HOTEND_PROFILE DEFAULT_HOTEND_PROFILE
-#define EXT1_HOTEND_PROFILE DEFAULT_HOTEND_PROFILE
-#define EXT0_TEMPSENSOR_TYPE DEFAULT_HOTEND_SENSOR_TYPE
-#define EXT1_TEMPSENSOR_TYPE DEFAULT_HOTEND_SENSOR_TYPE
 #define __AVR_ATmega2560__ 1
-#include "Pins.h"
+#include "BoardConfiguration.h"
 #include "PrintLayers.h"
 #include "MachineInactivity.h"
 #include "PreheatProfiles.h"

@@ -198,8 +198,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         const uint8_t channel = bed ? NUM_EXTRUDER : (action == UI_ACTION_EXTRUDER1_TEMP);
         const TemperatureController& controller = *tempController[channel];
         const int minimum = bed ? UI_SET_MIN_HEATED_BED_TEMP : UI_SET_MIN_EXTRUDER_TEMP;
-        const int maximum = bed ? int(controller.maximumTargetC())
-                                : RMath::min(int(controller.maximumTargetC()), UI_SET_MAX_EXTRUDER_TEMP);
+        const int maximum = int(controller.maximumTargetC());
         int target = int(controller.targetTemperatureC);
         target = target < minimum ? (increment > 0 ? minimum : 0) : target + increment;
         target = RMath::min(target, maximum);

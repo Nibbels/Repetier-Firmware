@@ -112,6 +112,21 @@ def generated(src, position_test=True):
 #include <iostream>
 #include <string>
 #define __AVR_ATmega2560__ 1
+#ifdef TEST_HOTEND0_CUTOFF
+#include "Configuration.h"
+#if MOTHERBOARD == DEVICE_TYPE_RF1000
+#include "RF1000.h"
+#else
+#include "RF2000.h"
+#endif
+constexpr HotendProfile withTestCutoff(HotendProfile p, uint16_t cutoff) {
+    return {cutoff,p.pidDriveMax,p.pidDriveMin,p.pidPGain,p.pidIGain,p.pidDGain,p.pidMax};
+}
+constexpr HotendProfile testHotend0=withTestCutoff(DEFAULT_HOTEND_PROFILE,TEST_HOTEND0_CUTOFF);
+constexpr HotendProfile testHotend1=withTestCutoff(DEFAULT_HOTEND_PROFILE,TEST_HOTEND1_CUTOFF);
+#define EXT0_HOTEND_PROFILE testHotend0
+#define EXT1_HOTEND_PROFILE testHotend1
+#endif
 #include "BoardConfiguration.h"
 #include "PrintJob.h"
 #include "MachineInactivity.h"
@@ -345,7 +360,7 @@ int main() {
         body(system,"void reportPosition()") if position_test else "",
         body(system,"void reportEndstops()"),"}",main))
 
-def expected(board, count, geometry, lights, cutoff, live, baseline):
+def expected(board, count, geometry, lights, cutoff, live, baseline, hotend_targets):
     x,y,z = geometry
     if live:
         z = 123
@@ -369,7 +384,7 @@ def expected(board, count, geometry, lights, cutoff, live, baseline):
     ]
     for i in range(1,count+1):
         for key,value in (("Jerk","12.00"),("MaxSpeed","31.00" if live and i==1 else "25.00"),
-                          ("Acceleration","6000.00"),("MaxTemp","275")):
+                          ("Acceleration","6000.00"),("MaxTemp",str(275 if baseline else hotend_targets[i-1]))):
             pairs.append((f"Extr.{i}:{key}",value))
     return "ok 1\r\n" + "".join(f"Config:{key}:{value}\r\n" for key,value in pairs)
 
@@ -383,7 +398,18 @@ def main():
         build=Path(directory)
         cpp=build/"replay.cpp"
         cpp.write_text(generated(args.source,position_test=not args.baseline),encoding="utf-8")
-        for board,flags,count,geometry,lights in BOARDS:
+        cases = [(board,flags,count,geometry,lights,(270,)*count)
+                 for board,flags,count,geometry,lights in BOARDS]
+        if not args.baseline:
+            # Independent expected capability values. Keep every other byte
+            # of the full M360 transcript, and the M119/M114 assertions.
+            for name,c0,c1,targets in (("mixed-low-E0",245,275,(240,270)),
+                                       ("mixed-low-E1",275,245,(270,240)),
+                                       ("higher-profile",290,290,(285,285))):
+                board,flags,count,geometry,lights=BOARDS[1]
+                cases.append((board+"-"+name,flags+[f"-DTEST_HOTEND0_CUTOFF={c0}",
+                              f"-DTEST_HOTEND1_CUTOFF={c1}"],count,geometry,lights,targets))
+        for board,flags,count,geometry,lights,hotend_targets in cases:
             exe=build/board
             subprocess.run([os.environ.get("CXX","c++"),"-std=c++11","-O2","-Wall","-Wextra","-Werror",
                             "-I",str(args.source),*flags,str(cpp),"-o",str(exe)],check=True)
@@ -392,7 +418,7 @@ def main():
             assert len(sections)==6,repr(data)
             for label,cutoff,live in (("M360-uncommissioned",0,False),("M360-120",120,False),
                                      ("M360-150",150,False),("M360-live",150,True)):
-                want=expected(board,count,geometry,lights,cutoff,live,args.baseline)
+                want=expected(board,count,geometry,lights,cutoff,live,args.baseline,hotend_targets)
                 assert sections[label]==want,(board,label,repr(sections[label]),repr(want))
             line360="ok 1\r\n"
             endstop="x_min:H soft_x_max:L y_min:L soft_y_max:H z_min:L "

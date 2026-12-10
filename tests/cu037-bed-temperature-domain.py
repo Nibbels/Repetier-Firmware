@@ -29,10 +29,6 @@ def macro(text, name):
 config = source("Configuration.h")
 room = int(macro(config, "MAX_ROOM_TEMPERATURE"))
 assert room == 33, "review changed factory active target floor"
-settings = "\n".join("#define " + key + " " + macro(config, key) for key in (
-    "MAX_ROOM_TEMPERATURE", "UI_SET_MIN_HEATED_BED_TEMP",
-    "UI_SET_MIN_EXTRUDER_TEMP", "UI_SET_MAX_EXTRUDER_TEMP",
-    "PREHEAT_A_BED_C", "PREHEAT_A_HOTEND_C", "PREHEAT_B_BED_C", "PREHEAT_B_HOTEND_C"))
 header = source("Extruder.h")
 methods = section(header, "    enum : uint16_t { BedAbsoluteCeilingC=", "    // Foreground settings owner only.")
 heating = section(header, "    static constexpr float minimumHeatingTargetC", "    bool heatingRequested()")
@@ -56,7 +52,10 @@ prefix = r"""
 #include <cstdio>
 #include <limits>
 #include <initializer_list>
+#define __AVR_ATmega2560__ 1
+#include "BoardConfiguration.h"
 #include "BedTemperatureLimit.h"
+#include "HotendTemperatureLimit.h"
 #include "PidPower.h"
 #include "RMath.h"
 #include "PreheatProfiles.h"
@@ -183,7 +182,7 @@ int main(){
     for(int raw=0;raw<256;++raw){
         resetFixture(raw);
         const int maxTarget=targetMax(raw);
-        assert(b.maximumTargetC()==maxTarget && hot0.maximumTargetC()==275);
+        assert(b.maximumTargetC()==maxTarget && hot0.maximumTargetC()==270);
         for(int k=-8;k<=400+int(sizeof(special)/sizeof(*special));++k){
             const float request=k<=400?k*.5f:special[k-401];
             for(int flags=0;flags<5;++flags){
@@ -265,7 +264,7 @@ int main(){
             hot.setTargetTemperature(float(start));
             const int before=int(hot.targetTemperatureC);
             int next=before<70?(inc>0?70:0):before+inc;
-            next=lesser(next,270);
+            next=lesser(next,ch ? 265 : 270);
             if(next<70)next=0;
             editCurrentTemp(ch?UI_ACTION_EXTRUDER1_TEMP:UI_ACTION_EXTRUDER0_TEMP,inc);
             assert(hot.targetTemperatureC==next);
@@ -283,7 +282,7 @@ def main():
         path = Path(directory)
         cpp = path / "domain.cpp"
         exe = path / "domain"
-        cpp.write_text(settings + "\n" + prefix + methods + heating + suffix
+        cpp.write_text(prefix + methods + heating + suffix
                        + target + tune + bed + preheat
                        + "\nvoid editCurrentTemp(int action,int increment){switch(action){\n"
                        + panel + "\n}}\n" + checks, encoding="utf-8")
@@ -291,7 +290,7 @@ def main():
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
                             "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",
                             "-fno-sanitize-recover=all", "-I", str(FW),
-                            f"-DNUM_EXTRUDER={tools}", str(cpp), "-o", str(exe)], check=True)
+                            "-DMOTHERBOARD=DEVICE_TYPE_RF2000", f"-DNUM_EXTRUDER={tools}", str(cpp), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True, timeout=30)
     # Full maintained-source candidate inventory for the integrator, including
     # raw source extractions. Do not mistake lexical hits for runtime calls.
