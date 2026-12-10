@@ -5,7 +5,35 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import os
 import re
+import resource
 import subprocess
+
+
+def prefix_mutations(receiver):
+    """Independent faulty receivers must fail at the intended wire behavior."""
+    def once(old, new):
+        assert receiver.count(old) == 1, old
+        return receiver.replace(old, new)
+
+    missed = "completed emergency must be detected at this service visit"
+    untrusted = "untrusted preceding frame must prevent emergency admission"
+    return (
+        ("no-decrement", once("        if (markerFreePrefix)\n            --markerFreePrefix;\n", ""),
+         (("prefix-consume-refill", missed), ("prefix-aba", missed))),
+        ("no-discard-reset", once("    markerFreePrefix = 0;\n", ""),
+         (("prefix-resync", missed),)),
+        ("semantic-false", once("    if (prefixReplayEmergency)\n        resetFromSerial();",
+                                "    if (prefixReplayEmergency)\n        resetFromSerial();\n"
+                                "    else\n        markerFreePrefix = rx.size;"),
+         (("prefix-preview-partial", missed),)),
+        ("suffix-only", once("pendingEmergency(rx)",
+                             "pendingEmergency(UsbSerial::ReceiveSnapshot{"
+                             "uint8_t((rx.tail + markerFreePrefix) & UsbSerial::receiveCapacity), "
+                             "uint8_t(rx.size - markerFreePrefix)})"),
+         (("prefix-hostile-prefix", untrusted),
+          ("priority-prior-unchecked-binary-switch",
+           "wanted && !dispatchedCommands && replies==initialReplies && commandQueue.full()"))),
+    )
 
 
 def main():
@@ -24,6 +52,9 @@ def main():
     inject("        commandQueue.publish();","        commandQueue.publish();\n        researchAfterCommit();")
     inject("    if(admitted)commandQueue.publish();",
            "    if(admitted){commandQueue.publish();researchAfterCommit();}")
+    # Test-only deterministic RX-append and final-loss-fence probes.
+    inject('    const auto rx = UsbSerial::snapshotReceive();', '    const auto rx = UsbSerial::snapshotReceive();\n    prefixReplayAfterSnapshot();')
+    inject('    if (pendingEmergency(rx))\n        resetFromSerial();', '    const bool prefixReplayEmergency = pendingEmergency(rx);\n    prefixReplayAfterClassification();\n    if (prefixReplayEmergency)\n        resetFromSerial();')
     command_loop = (firmware / "Commands.cpp").read_text(encoding="utf-8")
     wait_owner = command_loop[command_loop.index("void MachineInactivity::WaitOwner::admit()"):
                               command_loop.index("bool Commands::waitForMotion(")]
@@ -64,9 +95,12 @@ def main():
         (build / "serial-heater-policy.inc").write_text(heater_policy, encoding="utf-8")
         (build / "legacy-dispatch.inc").write_text("namespace GCodeCommands {\n" + legacy + "}\n" + entry, encoding="utf-8")
         (build / "gcode-settings.inc").write_text(f"#define GCODE_BUFFER_SIZE {capacity}\n#define SCRIPT_RETRACT_MM {retract}\n{heater_config}\n", encoding="utf-8")
-        (build / "gcode-receiver.inc").write_text(
-            (commands + "\n" + receiver + "\n" + command_loop).replace('#include "Repetier.h"\n', ""), encoding="utf-8",
-        )
+        def write_receiver(source):
+            (build / "gcode-receiver.inc").write_text(
+                (commands + "\n" + source + "\n" + command_loop).replace('#include "Repetier.h"\n', ""),
+                encoding="utf-8",
+            )
+        write_receiver(receiver)
         (build / "usb-serial-firmware.inc").write_text(
             re.sub(r"^#include <avr/\w+\.h>\n", "", uart, flags=re.M), encoding="utf-8",
         )
@@ -84,6 +118,8 @@ def main():
         subprocess.run([str(replay), "panel-motion-handoff"], check=True, timeout=10)
         for scenario in ("prime-serial-processing", "prime-serial-paused", "completion-serial-processing", "completion-serial-paused"):
             subprocess.run([str(replay), scenario], check=True, timeout=10)
+        for case in ('prefix-preview-partial', 'prefix-consume-refill', 'prefix-aba', 'prefix-resync', 'prefix-append', 'prefix-loss', 'prefix-no-read', 'prefix-hostile-prefix'):
+            subprocess.run([replay, case], check=True, timeout=10)
         for case in ("prior-g-alias","prior-t-alias","prior-t-param-alias","prior-panel-domain-text","prior-ignored-primary","prior-repeat-n","prior-mixed-untagged","prior-m206","prior-m3009","prior-m3902","prior-m3904","prior-m206-alias","prior-m112-alias","reset-line-mode","reset-alias-mode","negative-reset-alias-mode","duplicate-mode","gap-before-stop","marked-bad-prior","binary-high-ext","alias-free","mixed-free","panel-free","false-xor-free","prior-g1", "prior-panel", "prior-binary", "prior-extensions", "bare-extension", "prior-v1", "prior-checked-binary-switch","prior-unchecked-binary-switch", "ordinary-m112-text-prefix", "alias-full","mixed-full", "scan-ascii", "scan-v2", "dwell", "heater", "borrowed", "partial",
                      "wrong-xor", "wrong-fletcher", "ascii-text", "binary-text", "comment",
                      "corrupt-prefix", "normal", "resend", "terminal"):
@@ -105,6 +141,21 @@ def main():
         uart_replay=build/"uart-replay"
         subprocess.run(compiler+[str(tests/"usb-serial.cpp"),"-o",str(uart_replay)],check=True)
         subprocess.run([str(uart_replay)],check=True,timeout=10)
+
+        # Compile each actual-source fault separately. A timeout, compiler
+        # failure or unrelated assertion cannot count as a rejected mutant.
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        rejected = 0
+        for name, changed, cases in prefix_mutations(receiver):
+            write_receiver(changed)
+            mutant = build / ("prefix-mutant-" + name)
+            subprocess.run(compiler + [str(tests / "serial-protocol.cpp"), "-o", str(mutant)], check=True)
+            for case, assertion in cases:
+                result = subprocess.run([str(mutant), case], capture_output=True, text=True, timeout=10)
+                assert result.returncode and assertion in result.stderr, (name, case, result.stdout, result.stderr)
+                rejected += 1
+        assert rejected == 6
+        print("Emergency prefix: 8 behavior cases and 6 compiled behavioral mutant rejections PASS")
 
 
 if __name__ == "__main__":
