@@ -193,6 +193,12 @@ def replay_stage_adc(root, temp, traces):
     a = motion.index("    inline bool isXPositiveMove()")
     (build / "layer-aperture-axis.inc").write_text(
         motion[a:motion.index("    static const MoveQueue& queuedMoves()", a)], encoding="utf-8")
+    # Reuse the exact existing time-weighted comparator, not another
+    # numerical implementation. It runs only in the new tagged-window mode.
+    fresh = (tests / "task0043-fresh-window.cpp").read_text(encoding="utf-8")
+    first = fresh.index("constexpr int cap=30, P=1500, allowance=500;")
+    last = fresh.index("void controls() {", first)
+    (build / "tagged-window-block.inc").write_text(fresh[first:last].rstrip() + "\n", encoding="utf-8")
     exe = build / "staged-adc"
     subprocess.run([
         os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
@@ -414,8 +420,39 @@ def replay_stage_adc(root, temp, traces):
               f"maxOvershootTicks={overshoot} " + " ".join(
               f"{name}Accepted={a} {name}False={f} {name}Missed={m}"
               for name,(a,f,m) in zip(("endpoint","selective","allJoins"),counts)) + " PASS")
+    replay_tagged_windows(exe, path)
 
- 
+
+
+def replay_tagged_windows(exe, path):
+    """Same captured ideal motion; supplied constant high/equality and late veto."""
+    import re
+    pattern = re.compile(r"Task0043 tagged window: phase=(\d+) profile=(\d+) publications=(\d+) decisions=(\d+) requests=(\d+) commits=(\d+) denied=(\d+) held=(\d+) PASS\n")
+    totals = [[0]*6 for _ in range(3)]
+    for phase in range(125):
+        rows = []
+        for profile in (1, 2, 3):
+            output = subprocess.check_output([str(exe), "--tagged-window", str(path),
+                                             str(phase), str(profile)], text=True, timeout=30)
+            match = pattern.fullmatch(output)
+            assert match, output
+            values = tuple(map(int, match.groups()))
+            assert values[:2] == (phase, profile)
+            rows.append(values[2:])
+            totals[profile-1] = [a+b for a,b in zip(totals[profile-1],values[2:])]
+        hi, eq, late = rows
+        assert hi[0] == eq[0] == late[0] and hi[0] > 0
+        assert hi[2] == hi[3] <= 1 and hi[4] == 0
+        assert eq[1] >= hi[1] and eq[2:] == (0,0,0,0)
+        assert late[4] == hi[2] and late[3] <= hi[3]
+    assert totals[0][3] > 0 and totals[2][4] == totals[0][3]
+    for name, row in zip(("high", "equality", "late-veto"), totals):
+        print(f"Task0043 captured tagged weighted window: profile={name} phases=125 " +
+              " ".join(f"{key}={value}" for key,value in zip(
+                  ("publications","decisions","requests","commits","denied","held"),row)) +
+              " PASS (supplied force/settle, captured ideal motion)", flush=True)
+
+
 def main():
     tests = Path(__file__).resolve().parent
     root = tests.parent

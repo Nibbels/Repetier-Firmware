@@ -23,6 +23,7 @@ struct InterruptProtectedBlock {
 #include "../research/task0043/PrimeReference.h"
 #define EMERGENCY_PAUSE_DIGITS_MAX 11000
 #include "SenseOffsetControl.h"
+#include "ZOffset.h"
 #include "task0043-staged-exit.h"
 #include "QueueTask.h"
 #include "task0043-first-layer-aperture.inc"
@@ -289,6 +290,14 @@ void selfTest(bool qualityMiss=false) {
 }
 int main(int argc,char** argv) {
     assert(argc>=2&&argc<=5);
+    if(argc==5&&!std::strcmp(argv[1],"--tagged-window")) {
+        char* end=nullptr;
+        const unsigned long phase=std::strtoul(argv[3],&end,10);
+        assert(end!=argv[3]&&!*end&&phase<125);
+        const unsigned long profile=std::strtoul(argv[4],&end,10);
+        assert(end!=argv[4]&&!*end&&profile>=1&&profile<=3);
+        return LayerAperture::runTrace(argv[2],unsigned(phase),unsigned(profile));
+    }
     if(argc==4&&!std::strcmp(argv[1],"--tagged-trace")) {
         char* end=nullptr;
         const unsigned long phase=std::strtoul(argv[3],&end,10);

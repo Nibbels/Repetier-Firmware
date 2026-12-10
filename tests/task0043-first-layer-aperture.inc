@@ -1,5 +1,6 @@
 // Actual gauge-service chronology with supplied or captured tagged-path events.
-// This compares aperture admission only, not pressure, material or delivery.
+// Compare aperture admission; optional weighted-window experiment uses
+// supplied force, not measured material or delivery.
 namespace LayerAperture {
 constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2,E_AXIS=3;
 #include "layer-aperture-flags.inc"
@@ -16,6 +17,8 @@ struct PrintLine {
 };
 #include "task0043-first-layer-policy.inc"
 #include "task0043-observation-fence.inc"
+#include "tagged-window-block.inc"
+#include "task0043-tagged-window.inc"
 
 struct Totals {
     unsigned publications=0, combined=0, faults=0, truth=0, endpoints=0,
@@ -30,19 +33,21 @@ class ApertureReplay {
     Fence selective,allJoins;
     const unsigned phase_;
     const bool requireCompleteYield_;
+    TaggedWindow* const window_;
     bool begun=false,open=false,startEligible=false,startAcknowledged=false;
     uint32_t started=0;
     unsigned bad=0,startBad=0;
 public:
     Totals out;
-    ApertureReplay(unsigned phase,bool requireCompleteYield)
-        :phase_(phase),requireCompleteYield_(requireCompleteYield){
+    ApertureReplay(unsigned phase,bool requireCompleteYield,TaggedWindow* window=nullptr)
+        :phase_(phase),requireCompleteYield_(requireCompleteYield),window_(window){
         assert(phase<125&&interruptsEnabled&&!oracleStarts&&!oraclePublications&&!oracleRetries);
     }
     void visit(uint32_t elapsedMs,bool endpoint,bool badInterval,uint8_t mask,bool disconnected){
         assert(mask<=15);
         const uint32_t now=UINT32_MAX-400+elapsedMs;
         bad+=badInterval;
+        if(window_)window_->boundary(mask,badInterval);
         {
             InterruptProtectedBlock lock;
             if(mask&7)selective.revokeLocked();
@@ -60,21 +65,23 @@ public:
             |(oraclePublications!=op?StrainGauge::Published:0)
             |(oracleRetries!=of?StrainGauge::Failed:0);
         assert(event==expected);
+        StrainGauge::Sample sample{};
+        bool admitted=false,truth=false;
+        {
         InterruptProtectedBlock lock;
         if(event&StrainGauge::Failed){
             ++out.faults;selective.discardLocked();allJoins.discardLocked();open=false;
         }
         if(event&StrainGauge::Published){
             assert(open&&startAcknowledged);
-            StrainGauge::Sample sample{};
             assert(gauge.latest(now,sample)==StrainGauge::Availability::Ready);
             assert(sample.startedAtMs==started&&sample.readAtMs==now&&now-started>=125);
             const bool endpoints=startEligible&&endpoint;
-            const bool truth=endpoints&&bad==startBad;
+            truth=endpoints&&bad==startBad;
             const bool preparedSelective=selective.prepareLocked();
             const bool preparedAll=allJoins.prepareLocked();
             if(!endpoint){selective.revokeLocked();allJoins.revokeLocked();}
-            const bool admitted=selective.takeLocked();
+            admitted=selective.takeLocked();
             const bool every=allJoins.takeLocked();
             assert(!admitted||preparedSelective);
             assert(!every||preparedAll);
@@ -92,11 +99,22 @@ public:
             // Started is a submitted request, not a physical ADC ACK.
             assert(!open&&adc.triggers.size()==triggerCount+unsigned(!adc.disconnected));
             startAcknowledged=!adc.disconnected;
-            if(startAcknowledged)assert(adc.triggers.back()==now);
-            else ++out.unacked;
+            if(startAcknowledged){
+                assert(adc.triggers.back()==now);
+                if(window_)adc.nextResult=window_->input();
+            }else ++out.unacked;
             assert(selective.beginLocked()&&allJoins.beginLocked());
             started=now;startBad=bad;startEligible=endpoint;open=true;
             if(!endpoint){selective.revokeLocked();allJoins.revokeLocked();}
+        }
+        }
+        // Numerical work is unmasked. A supplied late veto also retires
+        // the next already-open conversion and the independent truth epoch.
+        if(window_){
+            if(event&StrainGauge::Failed)window_->fault();
+            if((event&StrainGauge::Published)&&window_->publication(sample,gauge.correctedDigits(sample),admitted,truth,endpoint)){
+                InterruptProtectedBlock lock;selective.revokeLocked();allJoins.revokeLocked();++bad;
+            }
         }
     }
     void report(const char* label)const{
@@ -156,8 +174,9 @@ int run(unsigned phase){
 // boundaries, including the final one; multiple visits in one ms are legal.
 // Do not fabricate intermediate ADC visits during long motion waits.
 // This is an ideal service schedule, not the linked foreground timing.
-int runTrace(const char* path,unsigned phase){
-    ApertureReplay replay(phase,false);
+int runTrace(const char* path,unsigned phase,unsigned profile=0){
+    TaggedWindow window(profile);
+    ApertureReplay replay(phase,false,profile?&window:nullptr);
     std::ifstream input(path);assert(input);
     uint64_t origin=0,previousEnd=0,start;
     uint32_t duration;
@@ -177,7 +196,8 @@ int runTrace(const char* path,unsigned phase){
         ++rows;
     }
     assert(input.eof()&&rows&&replay.out.publications);
-    replay.report("actual tagged aperture");
+    if(profile)window.report(phase);
+    else replay.report("actual tagged aperture");
     return 0;
 }
 }
