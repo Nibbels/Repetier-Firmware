@@ -131,11 +131,11 @@ int main() {
         for (bool ok : {false,true}) {
             commissionOK=ok; ui.bedCutoffCandidate_=v;
             ui.finishAction(UI_ACTION_BED_CUTOFF);
-            if (ok) { expect({Commission,Status,Refresh}); assert(status=="Cutoff saved"); }
+            if (ok) { expect({Commission,Status,Refresh}); assert(status=="Bed max saved"); }
             else {
                 expect({Commission,Error,Status,Refresh});
-                assert(status=="Cutoff rejected");
-                assert(error=="Bed cutoff rejected; idle cold targets required");
+                assert(status=="Bed max rejected");
+                assert(error=="Bed max. Temp. rejected; idle cold targets required");
             }
             assert(passedCutoff==v); ++n;
         }

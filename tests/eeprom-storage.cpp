@@ -118,7 +118,6 @@ namespace Drv8711 {
 namespace Printer {
     PreheatProfiles preheatProfiles; MachineInactivity inactivity; ZOffset zOffset; WobbleCorrection wobbleCorrection; PressureProtection pressureProtection;
     struct Sense {struct Limits{int16_t maxMicrometers;};Limits l{};bool a=false; void setMaxMicrometers(int16_t v){l.maxMicrometers=v;} int16_t savedDigits=0,savedMaximum=0; void publishStoredLimits(int16_t d,int16_t m){savedDigits=d;savedMaximum=m;} struct Stored{int16_t thresholdDigits,maxMicrometers;}; Stored storedLimits() const{return {savedDigits,savedMaximum};} Limits limits(){return l;} bool autoStart(){return a;} void setAutoStart(bool v){a=v;}} senseOffsetControl;
-    struct Gauge {bool v=true;bool zeroingEnabled(){return v;}void setZeroingEnabled(bool x){v=x;}} strainGauge;
     struct Digit {struct Flow{int16_t minDigits,maxDigits;};Flow p{};bool v=true;Flow flowProfile(){return p;}void setFlowProfile(Flow x){p=x;}bool digitZEnabled(){return v;}void setDigitZEnabled(bool x){v=x;}} digitCompensation;
     struct Pause {void restoreDefaultParking(){}} pause; PrintLayers layers{ZAXIS_STEPS_PER_MM};
     float xy=0,z=0;
@@ -350,6 +349,24 @@ static void zoneOwnerRoundTrip(){
     Printer::senseOffsetControl.publishStoredLimits(0,25);
     assert(live.applyBlock(SenseOffset,out,length(SenseOffset),0));
     assert(Printer::senseOffsetControl.savedDigits==3200 && Printer::senseOffsetControl.savedMaximum==120);
+    // The retired Digit Homing byte has no interpretation. In particular,
+    // a formerly stored Off value cannot disable zeroing after a new home.
+    // Keep every remaining field and the payload/CRC span at its old address.
+    constexpr uint8_t retiredDigitSwitch=0x09C8-address(SenseOffset)-PayloadOffset;
+    static_assert(retiredDigitSwitch==5,"retired Digit Homing byte");
+    const bool digitZ=Printer::digitCompensation.digitZEnabled();
+    for(unsigned raw=0;raw<256;++raw) {
+        out[retiredDigitSwitch]=uint8_t(raw);
+        assert(validBlock(SenseOffset,out,length(SenseOffset)));
+        assert(live.applyBlock(SenseOffset,out,length(SenseOffset),0));
+        assert(Printer::senseOffsetControl.savedDigits==3200 && Printer::senseOffsetControl.savedMaximum==120);
+        assert(Printer::digitCompensation.digitZEnabled()==digitZ);
+        uint8_t canonical[MaxPayload]={};
+        assert(live(SenseOffset,canonical,length(SenseOffset)));
+        assert(canonical[retiredDigitSwitch]==0);
+        canonical[retiredDigitSwitch]=uint8_t(raw);
+        assert(!memcmp(out,canonical,length(SenseOffset)));
+    }
     const uint8_t cutoff=90;
     assert(live.applyBlock(BedSafety,&cutoff,1,blockBit(BedSafety)) && live.bedCutoff()==0);
     assert(live.applyBlock(BedSafety,&cutoff,1,0) && live.bedCutoff()==90);

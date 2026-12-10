@@ -35,7 +35,7 @@ def main():
     menus = menu_records(fw)
     menus += section(menu, "#define UI_STRING(", "#define UI_MENU_ACTION2(")
     menus += re.search(r"^constexpr int UI_ACTION_DUMMY = \d+;", header, re.M)[0] + "\n"
-    menus += section(menu, "UI_TEXT4(ui_menu_maintenance", "UI_MENU_LINK(ui_menu_go_maintenance")
+    menus += section(menu, "#if UI_COLS <= 16\nUI_TEXT4(ui_menu_maintenance", "UI_MENU_LINK(ui_menu_go_maintenance")
     menus += fixture_records(fw, include_layout=False)
     # Keep whole production functions and selected complete switch branches.
     # Unrelated hardware fields are excluded rather than reimplemented.
@@ -92,6 +92,7 @@ HARNESS = r'''
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <limits>
 #include <string>
 #define DEVICE_TYPE_RF1000 1
 #define DEVICE_TYPE_RF2000 2
@@ -198,7 +199,7 @@ struct {
 }
 
 struct UIDisplay {
-    float travel[3] = {0,0,0};
+    float travel[4] = {0,0,0,0};
     float maintenanceMM(uint8_t axis) const {return travel[axis];}
     uint8_t col = 0, menuLevel = 0, menuPos[6] = {};
     UIMenu* menu[6] = {};
@@ -215,6 +216,7 @@ struct UIDisplay {
     void addInt(int16_t, uint8_t, char = ' ');
     void addLong(int32_t, char, char = ' ');
     void addFloat(float, char, uint8_t);
+    void addMovePosition(uint8_t);
     void addStringP(const char*);
     std::string rendered(const std::string& text) {
         col = 0;
@@ -359,11 +361,33 @@ int main() {
     check("%pl", "-12345"); check("%ph", " 23456");
     check("%pL", "-30000"); check("%pH", " 30000");
     const auto* travelRows = static_cast<const char* const*>(ui_menu_maintenance.entries);
-    ui.travel[0]=-123.45f;ui.travel[1]=7.0f;ui.travel[2]=-0.15f;
-    check(travelRows[0], "X -< >+ -123.45");
-    check(travelRows[1], "Y ^- v+ 7.00");
-    check(travelRows[2], "Z -^ v+ -0.15");
-    check(travelRows[3], "mm Bett E+- OK:<");
+    ui.travel[0]=-123.45f;ui.travel[1]=7.0f;ui.travel[2]=-0.15f;ui.travel[3]=12.5f;
+    check(travelRows[0], UI_COLS==16?"   \001   X:-123.45":"     \001     X:-123.45");
+    check(travelRows[1], UI_COLS==16?"\004 OK  \006Y:   7.00":"  \004 OK  \006  Y:   7.00");
+    check(travelRows[2], UI_COLS==16?"   \003   Z:  -0.15":"     \003     Z:  -0.15");
+    check(travelRows[3], UI_COLS==16?"       E:  12.50":"           E:  12.50");
+    const struct {float value;const char* text;} travelCases[]={
+        {0.0f,"   0.00"},{-0.0f,"   0.00"},{0.004f,"   0.00"},{-0.004f,"   0.00"},
+        {0.005f,"   0.01"},{-0.005f,"  -0.01"},{.25f,"   0.25"},{-.25f,"  -0.25"},
+        {999.5f," 999.50"},{-999.5f,"-999.50"},{9999.5f,"9999.50"},
+        {10000,"-------"},{-1000,"-------"},
+        {std::numeric_limits<float>::infinity(),"-------"},
+        {-std::numeric_limits<float>::infinity(),"-------"},
+        {std::numeric_limits<float>::quiet_NaN(),"-------"}
+    };
+    for(unsigned axis=0;axis<4;++axis) for(const auto& item:travelCases) {
+        ui.travel[axis]=item.value;
+        const std::string field=std::string("%j")+char('0'+axis);
+        check(field,item.text);
+        for(unsigned prefix=0;prefix<=UI_COLS;++prefix) {
+            const std::string lead(prefix,'x');
+            // Deliberately clipped suffixes exercise the row-buffer bounds.
+            const auto rendered=ui.rendered(lead+field);
+            assert(rendered.size()<=UI_COLS);
+            assert(rendered.substr(0,prefix)==lead);
+            if(prefix+7<=UI_COLS) assert(rendered==lead+item.text);
+        }
+    }
     for (unsigned i = 0; i < NUM_TEMPERATURE_LOOPS; ++i) {
         tempController[i]->pidDriveMin = 13 + 14*i;
         tempController[i]->pidDriveMax = 137 + 30*i;

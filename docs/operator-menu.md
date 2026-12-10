@@ -1,0 +1,101 @@
+# Operator menu
+
+This is the approved CU-069 menu contract. The stock RF1000 LCD has 16×4 cells;
+RF2000, RF2000v2 and RF2000-X44 have 20×4 cells. The shorter RF1000 labels retain
+the same actions. Hardware appearance and key feel remain part of the later
+printer test; software qualification is tracked in [CU-069](../coordination/cleanup/CU-069.md).
+
+## Main menu
+
+| Order | Entry | Availability / behavior |
+| --- | --- | --- |
+| 1 | Stop Print | Active print, including pause; existing confirmation |
+| 2 | Speed Multiply | Existing speed override |
+| 3 | Fan Speed | Existing part-fan setting |
+| 4 | Position | Idle or pause only |
+| 5–6 | Bed … Ext … | Apply the two stored preheat profiles directly |
+| 7 | Cooldown | Set Bed and every fitted hotend target to zero |
+| 8 | Extruder | Flow, temperatures, tool selection and E-key entry |
+| 9 | Bed | Temp. Bed, Bed Off |
+| 10 | Configuration | Settings below |
+| 11 | Restart | Existing restart confirmation |
+
+Preheat temperatures use three character cells, right-aligned and padded with
+spaces, including zero. With the selector, each profile row occupies exactly
+16 cells on RF1000 or 20 cells on RF2000, RF2000v2 and RF2000-X44. The wide
+display adds the existing one-cell degree character and C after each value.
+Only links have a right-edge submenu arrow; the two profile rows execute an
+action and reserve no cell for a submenu arrow. The rows display the stored
+preferences and do not hardcode the example temperatures used in the design. Applying a profile limits the Bed target to
+its admitted maximum without overwriting the preference. Cooldown has no new
+motor, fan or accessory-output effect.
+
+## Position and Move
+
+At idle, Position contains Home all, Move, Home X, Home Y, Home Z, Disable
+Stepper and Output Object, in that order. In a pause, Position opens Move
+directly. During an unpaused print Position is hidden. Existing motion
+admission still decides whether a key may actually start travel.
+
+Move displays a direction pad at the left and aligned X/Y/Z/E values at the
+right. E uses the fourth row without another key legend. Values are signed
+executed travel since entry, in millimetres with two decimals; reentry sets
+the displayed origins again. A number beyond the seven-cell field becomes
+seven dashes. The E value observes manual filament travel, including the
+emitted prefix of a move, rather than the host's logical E coordinate or its
+requested distance. It excludes canceled pending pulses. A terminal stop or
+resume closes that observation with the existing page lifecycle.
+
+Left/right controls X, up/down controls Y, and the Bed keys control Z. E keys,
+holding, release braking, limits, unreferenced-axis behavior and pause return
+remain the established [panel-motion contract](firmware-worker-reference.md#first-layer-coordinate-frames-and-extrusion).
+OK exits Move.
+
+The normal selector is a filled triangle with its fifth pixel column empty.
+It uses CGRAM slot 0 through a non-NUL text alias. Move temporarily installs
+its arrows in slots 1/3/4/6; the normal glyph bank returns before another page,
+including an emergency page, is rendered. M117's established slots 1–7 retain
+their meanings outside Move. Glyph restoration advances one glyph per display
+service call and does not add another step-interrupt counter.
+
+## Extruder and Configuration
+
+Extruder contains Flow Multiply, Temp. E0, optional Temp. E1, Extruder 0 off,
+optional Extruder 1 off and Active Extruder, then the existing E-Tasten entry.
+The E-Tasten entry retains its previous idle-only filter. Bed controls have
+their own main-menu group.
+
+Configuration order is Calibration, DMS Force Sensor, Temperatures, Stepper,
+Acceleration, Feedrate, Part Fan, Ports, Standby and Maintenance. RF1000 uses
+the shorter DMS Sensor label. Wobblefix is the last Calibration item, after
+the existing geometrical offsets on dual-tool machines. Ports retains the
+board-specific output and reserved-hotend-cooler rules.
+
+Temperatures contains Extruder 0, optional Extruder 1, Bed and Preheat Profiles
+(RF1000: Preheat Prof.). The parent and profile editor remain reachable during
+printing. The PID child links retain the idle-only filter. Bed max. Temp. is
+last in the Bed PID submenu.
+
+Standby contains the unchanged independent motor and heater idle settings.
+Maintenance is idle-only and contains Restore Defaults followed by EEPROM
+check. EEPROM check remains the existing recovery/status action, not a new
+memory test.
+
+## Bed maximum and DMS zero
+
+Bed max. Temp. displays the maximum allowed target. Internally the established
+Cutoff value and its 10 °C reserve remain: a displayed maximum of 110 °C has
+the existing 120 °C cutoff. The editor range is 30–140 °C. OK commits under the
+existing idle and heaters-off conditions; Back discards the staged edit.
+Factory values and stored profile preferences are unchanged.
+
+M140, M190, panel temperatures and preheat use the same admitted Bed target.
+M190 waits for that accepted target, with the established fresh-sample and
+wait-tolerance contract. The passive/33 °C policy and hotend limits are not
+changed by this menu work.
+
+Digit Homing has no switch. Successful complete XYZ homing performs the
+existing DMS-zero measurement with its freshness and plausibility guards.
+The old persisted Off byte is reserved and ignored. Digit CMP remains a
+separate setting. The Speed status page no longer displays the constant
+single-step debug marker.

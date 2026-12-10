@@ -48,7 +48,7 @@ Outside `M3912`, Digit Flow uses `currentZ > g_min` and SenseOffset uses `curren
 
 ## Manual start lines
 
-Place `M3909` with a positive `P` threshold after the final priming move and before the model starts. The enable task runs in motion-queue order. Turn off AutoStart in **Configuration → DMS Features → SenseOffset** to keep print admission from enabling it before the line. To override AutoStart from G-code, put `M400` and then `M3909 P0` after `M3001` and before the manual prime.
+Place `M3909` with a positive `P` threshold after the final priming move and before the model starts. The enable task runs in motion-queue order. Turn off AutoStart in **Configuration → DMS Force Sensor → SenseOffset** to keep print admission from enabling it before the line. To override AutoStart from G-code, put `M400` and then `M3909 P0` after `M3001` and before the manual prime.
 
 The layer detector sees manual priming as regular extrusion. A manual line above the model's first layer lets the descent to that layer establish the new compensation boundary.
 

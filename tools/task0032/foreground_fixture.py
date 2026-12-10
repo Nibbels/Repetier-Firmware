@@ -27,7 +27,7 @@ def ui_layout(board):
     levels = int(re.search(r'^#define MAX_MENU_LEVELS (\d+)$', header, re.M)[1])
     widths = {'bool': 1, 'char': 1, 'uint8_t': 1, 'int': 2, 'void*': 2, 'const void*': 2, 'const char*': 2, 'millis_t': 4,
               'int32_t': 4, 'PanelJogKeys': PANEL_JOG_KEY_LAYOUT[0]}
-    sizes = {None: 1, '3': 3, 'MAX_MENU_LEVELS': levels, 'UI_COLS + 1': columns + 1}
+    sizes = {None: 1, '3': 3, '4': 4, 'MAX_MENU_LEVELS': levels, 'UI_COLS + 1': columns + 1}
     declaration = re.compile(r'    (?:volatile )?(const void\*|const char\*|void\*|\w+) (\w+)(?:\[([^\]]+)\])?(?: = \w+)?;')
     body = header.split('class UIDisplay {', 1)[1].split('\n};', 1)[0]
     offset, fields = 0, {}
@@ -67,19 +67,20 @@ def required_layout(board):
     return {
         'WorkingBedMesh':mesh_layout(board),
         'ZOffset':(14,{'saved_':0,'senseMicrometers_':8,'effectiveSteps_':10}),
-        'StrainGauge':(144,{'transfer_':0,'history_':11,'nextAt_':119,'startedAt_':123,
+        'StrainGauge':(143,{'transfer_':0,'history_':11,'nextAt_':119,'startedAt_':123,
             'busyUntil_':127,'sequence_':131,'sampleIntervalMs_':133,'zeroOffset_':135,
-            'historyNext_':137,'historySize_':138,'availability_':139,'zeroingEnabled_':140,
-            'phase_':141,'awaitingTransfer_':142,'triggered_':143}),
+            'historyNext_':137,'historySize_':138,'availability_':139,
+            'phase_':140,'awaitingTransfer_':141,'triggered_':142}),
         'TwiTransfer':(11,{'lastEventAt_':0,'bytes_':4,'addressByte_':7,'length_':8,'position_':9,'state_':10}),
         'IdleStatus':(5,{'startAt_':0,'pending_':4}),
         'PrintJob':(6,{'phase_':0,'phaseSince_':1,'terminal_':5}),
         # One private byte per physically fitted hotend. Board counts and
         # offsets are independent expectations, checked against linked DWARF.
-        'PrintPause':(45 if board in ('RF1000','RF2000-X44') else 46,
+        'PrintPause':(52 if board in ('RF1000','RF2000-X44') else 53,
             {'phase_':0,'pauseSinceSenseSample_':1,'parked_':2,'servicingMotion_':3,
              'standbyAt_':4,'parkMm_':8,'returnPosition_':24,'extruderReturnSteps_':36,
-             'returnBeforeJog_':40,'temperatureRestore_':44}),
+             'returnBeforeJog_':40,'manualTravelSteps_':44,'manualPendingBefore_':48,
+             'manualTravelActive_':50,'temperatureRestore_':51}),
         'TemperatureController':TEMPERATURE_CONTROLLER,
         'ControllerReading':(5,{'publishedAt':0,'state':4}),
         'DigitCompensation':(24,{'forceSum_':6,'filteredDigits_':10,'sampleCount_':12,'digitZEnabled_':13,
@@ -385,12 +386,12 @@ def prepare_image(mod,img):
     # A real trigger transfer has just completed, but its first ADC status
     # poll is due at 120ms. This is active Waiting, never a fabricated sample
     # or the Off state. Its wire transaction is declared prehistory.
-    assert img.sizes['Printer::strainGauge']==144
+    assert img.sizes['Printer::strainGauge']==143
     gauge=img.addr('Printer::strainGauge')
     c.mem[gauge:gauge+11]=bytes([0,0,0,0,0x9c,0,0,0x92,1,1,4])
     c.put(gauge+119,120,4);c.put(gauge+123,0,4);c.put(gauge+127,200,4)
     c.put(gauge+131,0,2);c.put(gauge+137,0);c.put(gauge+138,0)
-    c.put(gauge+139,0);c.put(gauge+141,4);c.put(gauge+142,0);c.put(gauge+143,1)
+    c.put(gauge+139,0);c.put(gauge+140,4);c.put(gauge+141,0);c.put(gauge+142,1)
     c.symput('TwiTransfer::active_',0,2)
     assert not c.symget('TwiTransfer::activeBuffer_',2)
     ui_size,ui_fields=ui_layout(img.board)
@@ -407,7 +408,7 @@ def prepare_image(mod,img):
         calibration='conditional verified Off profile (format 10, empty shape, reference/user/SenseOffset zero); no executed EEPROM load',
         motion='Printing/unlocked with explicitly prepared queue; no host-ingress or PID-tune admission proof',
         dms='single-shot trigger transfer completed at time zero; Waiting with no history, first status at120ms',
-        dmsBytes=bytes(c.mem[gauge:gauge+144]).hex(),
+        dmsBytes=bytes(c.mem[gauge:gauge+143]).hex(),
         ui='released keys; normal character set and last display refresh at time zero',
         initializedDataSha256=hashlib.sha256(bytes(seeded.initial[0x200:last])).hexdigest())
     return seeded

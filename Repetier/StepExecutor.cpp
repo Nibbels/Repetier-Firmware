@@ -39,9 +39,6 @@ uint32_t StepExecutor::queuedExitEnergy = 0;
 uint16_t StepExecutor::queuedCadencePeriod = 0;
 uint16_t StepExecutor::queuedCadenceScale = 0;
 
-uint8_t StepExecutor::stepsPerInterrupt() {
-    return 1;
-}
 volatile int32_t StepExecutor::queuedPrimarySteps;
 int32_t StepExecutor::directPrimarySteps;
 volatile float StepExecutor::nominalFeedrate_ = 0;

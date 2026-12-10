@@ -180,7 +180,7 @@ public:
         EEPROM_FACTORY_RECORD(BedPid,EEPROM_FACTORY_BedPid)
 #undef EEPROM_FACTORY_BedPid
         case BedSafety:
-            // UI may offer 120 C for explicit commissioning; no permission
+            // UI offers a 110 C target maximum (120 C cutoff); no permission
             // to heat is stored on first install or automatic repair.
             w.u8(Field::F_NEW_BED_EMERGENCY_C,0);break;
 #define EEPROM_FACTORY_Preheat(X) \
@@ -198,7 +198,7 @@ public:
             X(F_RF_MOD_SENSEOFFSET_OFFSET_MAX,SENSIBLE_PRESSURE_MAX_OFFSET) \
             X(F_RF_MOD_SENSEOFFSET_DIGITS,0) \
             X(F_RF_MOD_SENSEOFFSET_AUTOSTART,0) \
-            X(F_RF_ZERO_DIGIT_STATE,1) \
+            X(ReservedDigitHoming,0) \
             X(F_RF_DIGIT_CMP_STATE,1)
         EEPROM_FACTORY_RECORD(SenseOffset,EEPROM_FACTORY_SenseOffset)
 #undef EEPROM_FACTORY_SenseOffset

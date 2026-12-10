@@ -142,7 +142,6 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
         ok=rangeU16(d.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX),1,300)
             && d.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS)<=EMERGENCY_PAUSE_DIGITS_MAX
             && d.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART)<=1
-            && rangeU8(d.u8(Field::F_RF_ZERO_DIGIT_STATE),1,2)
             && rangeU8(d.u8(Field::F_RF_DIGIT_CMP_STATE),1,2);
         break;
     case Pressure: {

@@ -541,7 +541,7 @@ static void sessionReplay(FactoryDefaults& defaults) {
     assert(out.read(0)==0xff && !out.good()); // never access legacy region
     printf("EEPROM ready wait / checked session: %u services, recursion blocked; PASS\\n",dev.services);
 }
-// The six relocated/replaced records have an independent, literal schema-6
+// The relocated/replaced records have an independent, literal schema-6
 // factory oracle. Do not derive their expected bytes from the provider, field
 // enum, current defaults macros or decoder. Supported targets use little-endian
 // IEEE binary32 (also required by the production factory provider).
@@ -568,6 +568,11 @@ static bool exactFactory6(uint8_t id,const uint8_t* payload,uint8_t n) {
         const uint8_t wobble[7]={};
         return n==sizeof(wobble) && !memcmp(payload,wobble,n);
     }
+    case 14: {
+        // The retired Digit Homing byte is zero-filled, never a setting.
+        const uint8_t sense[]={180,0,0,0,0,0,1};
+        return n==sizeof(sense) && !memcmp(payload,sense,n);
+    }
     case 17: {
         const float motion[]={25.0f,12.0f,0.0f,0.0f,0.0f};
         return n==20 && !memcmp(payload,motion,n);
@@ -590,7 +595,7 @@ static void factoryImageReplay() {
     // extra absent-tool calibration or surviving retired timeout records.
     const uint8_t sizes[]={0,25,24,8,26,5,uint8_t(NUM_EXTRUDER==2?17:9),7,
         20,20,19,1,8,4,7,12,6,20,20,4,3,2};
-    const uint8_t changed[]={1,6,7,17,18,21};
+    const uint8_t changed[]={1,6,7,14,17,18,21};
     assert(Schema==6 && Last==21 && length(22)==0);
     for(float lift:{1.0f,0.3f,6.0f})
         for(unsigned idx:{0u,5u})
@@ -647,6 +652,11 @@ static void factoryImageReplay() {
                             }
                             // Legacy had a mode even for the absent tool.
                             payload[28]=compact[6][0];
+                        } else if(id==14) {
+                            memcpy(payload,compact[id],n);
+                            // Historical On byte existed in this frozen
+                            // oracle; current reserved zero was checked above.
+                            payload[5]=1;
                         } else if(id==17) {
                             n=7;memcpy(payload,compact[7],n);
                         } else if(id==18) {
@@ -681,7 +691,7 @@ static void factoryImageReplay() {
     }
     assert(bytes==6600 && digest==expected);
     assert(compactBytes==24U*(NUM_EXTRUDER==2?258U:250U));
-    assert(exactBytes==24U*(NUM_EXTRUDER==2?91U:83U) && negative==8*exactBytes);
+    assert(exactBytes==24U*(NUM_EXTRUDER==2?98U:90U) && negative==8*exactBytes);
     printf("Factory payload baseline: %u bytes match; schema 6: %u bytes, %u exact relocated/replaced bytes, %u rejected bit mutations; PASS\n",
         bytes,compactBytes,exactBytes,negative);
 }

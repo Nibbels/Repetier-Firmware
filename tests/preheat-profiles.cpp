@@ -65,7 +65,11 @@ void setHeatedBedTemperature(int value) { bed=value;controllers[NUM_EXTRUDER].ta
 std::string status, label;
 #define UI_STATUS_UPD(text) status = text
 uint8_t bedCutoffCandidate_=0;
-void addInt(int value, uint8_t) { label += std::to_string(value); }
+void addInt(int value, uint8_t width) {
+    const auto number=std::to_string(value);
+    if(number.size()<width)label.append(width-number.size(),' ');
+    label+=number;
+}
 
 #include "preheat-panel.inc"
 
@@ -73,8 +77,8 @@ std::string render(const char* text) {
     label.clear();
     while (*text) {
         if (*text == '%') {
-            assert(text[1] == 'V' && text[2]);
-            renderField(text[2]);
+            assert((text[1] == 'V' || text[1] == 'v') && text[2]);
+            renderField(text[1],text[2]);
             text += 3;
         } else {
             label += *text++;
@@ -148,8 +152,9 @@ int main() {
     assert(Extruder::bed==90 && Extruder::hotend==235 && status=="Preheat B");
     activate(UI_ACTION_PREHEAT_A);
     assert(Extruder::bed==55 && Extruder::hotend==200);
-    assert(render(ui_menu_quick_preheat_a)==(UI_COLS==16?"A B55 E200":"A Bed 55 Ext 200"));
-    assert(render(ui_menu_quick_preheat_b)==(UI_COLS==16?"B B90 E235":"B Bed 90 Ext 235"));
+    assert(render(ui_menu_quick_preheat_a)==(UI_COLS==16?"Bed  55 Ext 200":"Bed  55\002C Ext 200\002C"));
+    assert(render(ui_menu_quick_preheat_b)==(UI_COLS==16?"Bed  90 Ext 235":"Bed  90\002C Ext 235\002C"));
+    assert(render("A Bed %Vb C")=="A Bed 55 C"); // Profile editing retains its compact fields.
     saved[1].hotend=300;
     assert(loadProfiles());
     assert(Printer::preheatProfiles.get(Profile::B).hotend==210);
@@ -182,4 +187,10 @@ int main() {
     assert(saved[1].bed==139);
     edit(UI_ACTION_PREHEAT_B_BED,1);
     assert(saved[1].bed==140 && !loadProfiles());
+    // Independent row goldens include off and a three-digit bed preference.
+    // These are display samples, not changes to the factory profile defaults.
+    assert(!Printer::preheatProfiles.readStored(Profile::A,{0,0}));
+    assert(!Printer::preheatProfiles.readStored(Profile::B,{100,210}));
+    assert(render(ui_menu_quick_preheat_a)==(UI_COLS==16?"Bed   0 Ext   0":"Bed   0\002C Ext   0\002C"));
+    assert(render(ui_menu_quick_preheat_b)==(UI_COLS==16?"Bed 100 Ext 210":"Bed 100\002C Ext 210\002C"));
 }

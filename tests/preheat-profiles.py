@@ -37,8 +37,8 @@ def main():
             + section(settings, "    case UI_ACTION_PREHEAT_A_BED:", "    case UI_ACTION_FANSPEED:")
             + "} }\nvoid activate(int action) { switch (action) {\n"
             + section(actions, "    case UI_ACTION_PREHEAT_A:\n", "    case UI_ACTION_COOLDOWN:")
-            + "} }\nvoid renderField(char c2) { switch ('V') {\n"
-            + section(formatting, "        case 'V':", "        case 'a':")
+            + "} }\nvoid renderField(char c1, char c2) { switch (c1) {\n"
+            + section(formatting, "        case 'v':", "        case 'a':")
             + "} }\n#define UI_MENU_ACTIONCOMMAND(name, text, action) constexpr char name[] = text;\n"
             + section(menu, '#if UI_COLS <= 16\nUI_MENU_ACTIONCOMMAND(ui_menu_quick_preheat_a', "UI_MENU_ACTIONCOMMAND(ui_menu_quick_cooldown"),
             encoding="utf-8")
