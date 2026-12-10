@@ -20,7 +20,9 @@ struct InterruptProtectedBlock {
 };
 #include "SenseOffsetControl.h"
 #include "PrintJob.h"
+#define private public
 #include "PrintPause.h"
+#undef private
 #include "QueueTask.h"
 #include "BedTemperatureLimit.h"
 #include "PidPower.h"
@@ -130,10 +132,13 @@ static void thermalCases(){
         for(bool prepared:{false,true})for(float old:{0.0f,20.0f,base})
         for(float requested:{0.0f,20.0f,base,base-10,base+10,-1.0f,ceiling+1,std::numeric_limits<float>::quiet_NaN()})
         for(bool denied:{false,true})for(bool calibrated:{false,true})for(bool tuning:{false,true})for(bool terminal:{false,true}){
-            resetJob();autotuneIndex=255;autotuneAbortRequested=false;
+            resetJob();pause=PrintPause{};autotuneIndex=255;autotuneAbortRequested=false;
             t.tunedSensorType=1;t.tunedPowerLimit=100;
             t.setTargetTemperature(old);assert(t.targetTemperatureC==old);
-            t.tempIState=3;t.pidHistoryValid=true;t.paused=1;
+            t.tempIState=3;t.pidHistoryValid=true;
+            // CU057 moved the old per-heater pause drop into PrintPause.
+            // Supply a saved reduction and verify the actual notification.
+            if(!bed)pause.temperatureRestore_[channel]=1;
             if(!calibrated)t.tunedPowerLimit=0;
             if(tuning)autotuneIndex=channel;
             inhibited=denied;if(terminal)assert(printJob.beginThermalEmergency());
@@ -141,13 +146,15 @@ static void thermalCases(){
             begin(prepared);
             // Independent directed input-domain oracle: the existing owner
             // maps invalid/blocked/untuned active requests to off.
-            float finalTarget=requested;
-            if(!(requested>=0&&requested<=ceiling)||denied||terminal||
-               (requested>=33&&(!calibrated||tuning)))finalTarget=0;
+            const bool accepted=requested>=0&&requested<=ceiling&&!denied&&!terminal&&
+                (requested<33||(calibrated&&!tuning));
+            const float finalTarget=accepted?requested:0;
             const bool passive=finalTarget<33;
             const bool revoke=passive?(old!=0||finalTarget!=0):old!=finalTarget;
-            t.setTargetTemperature(requested);
-            assert(t.targetTemperatureC==finalTarget&&t.paused==0);
+            assert(t.setTargetTemperature(requested)==accepted);
+            assert(t.targetTemperatureC==finalTarget);
+            for(uint8_t i=0;i<NUM_EXTRUDER;++i)
+                assert(pause.temperatureRestore_[i]==(i==channel&&!accepted?PrintPause::restoreFailed:0));
             assert(HAL::dutyClears==unsigned(passive||finalTarget<old));
             if(HAL::dutyClears)assert(HAL::lastChannel==channel);
             if(passive){assert(!t.pidHistoryValid&&t.tempIState==0);assert(autotuneAbortRequested==tuning);}
@@ -156,7 +163,7 @@ static void thermalCases(){
         // Same endpoint after two accepted target changes must not grant an
         // old numerical proposal, even with no intervening ADC service.
         for(bool prepared:{false,true}){
-            resetJob();autotuneIndex=255;t.tunedSensorType=1;t.tunedPowerLimit=100;
+            resetJob();pause=PrintPause{};autotuneIndex=255;t.tunedSensorType=1;t.tunedPowerLimit=100;
             t.setTargetTemperature(base);begin(prepared);
             t.setTargetTemperature(base+10);t.setTargetTemperature(base);
             assert(t.targetTemperatureC==base);finish(prepared,true);++n;++revocations;

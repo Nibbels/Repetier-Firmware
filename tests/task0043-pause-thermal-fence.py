@@ -23,18 +23,19 @@ def fragments(tests, fw):
     request = replace(request, '    pauseSinceSenseSample_ = true;',
         '    Printer::senseOffsetControl.revokeContextLocked();\n    pauseSinceSenseSample_ = true;')
     thermal = read('TemperatureControl.cpp')
-    targets = section(thermal, 'void TemperatureController::clearTargetTemperature()', '} // setTargetTemperature') + '}\n'
-    for old, new in (
-        ('    targetTemperatureC = 0;', '    noteTargetChange(targetTemperatureC, 0);\n    targetTemperatureC = 0;'),
-        ('        targetTemperatureC = target;', '        noteTargetChange(targetTemperatureC, target);\n        targetTemperatureC = target;'),
-    ):
-        targets = replace(targets, old, new)
-    targets = replace(targets, '    if (target < targetTemperatureC)\n        HAL::setHeaterDuty(pwmIndex, 0);\n    targetTemperatureC = target;',
-        '    if (target < targetTemperatureC)\n        HAL::setHeaterDuty(pwmIndex, 0);\n    noteTargetChange(targetTemperatureC, target);\n    targetTemperatureC = target;')
+    # CU057 owns restore obligations in PrintPause. Observe the actual
+    # target assignments (including passive clear), keep its real notification.
+    targets = section(thermal, 'void TemperatureController::clearTargetTemperatureState()', '} // setTargetTemperature') + '}\n'
+    targets = replace(targets, '    targetTemperatureC = 0;',
+        '    noteTargetChange(targetTemperatureC, 0);\n    targetTemperatureC = 0;')
+    assert targets.count('        targetTemperatureC = target;') == 2
+    targets = targets.replace('        targetTemperatureC = target;',
+        '        noteTargetChange(targetTemperatureC, target);\n        targetTemperatureC = target;')
     return {
         'SenseOffsetControl.h': header,
         'pause.inc': request + section(pause, 'void PrintPause::cancelLocked()', '\nvoid PrintPause::serviceMotion(')
-            + section(pause, 'PrintPause::SenseOffsetSample PrintPause::beginSenseOffsetSample()', '\nvoid PrintPause::waitUntilSettled('),
+            + section(pause, 'PrintPause::SenseOffsetSample PrintPause::beginSenseOffsetSample()', '\nvoid PrintPause::waitUntilSettled(')
+            + section(pause, 'void PrintPause::hotendTargetChanged(', '\nbool PrintPause::hasRestoreFailure()'),
         'pause-dispatch.inc': section(read('StepExecutor.cpp'), '        case QueueTask::Pause: {', '        case QueueTask::EnableSenseOffset:'),
         'controller.inc': section(read('Extruder.h'), 'constexpr int TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL', 'class ToolOffsets {'),
         'bed-limit.inc': section(thermal, 'BedTemperatureLimit TemperatureController::bedLimit_', '// Unconditional shutdown'),
