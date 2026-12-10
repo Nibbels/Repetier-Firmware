@@ -4,6 +4,8 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 
+# Keep the qualification checkout unchanged when importing maintained tools.
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools/task0032'))
 from g1_helper_profile import DirectHelpers, direct_target, instruction_rows, observe_helpers, own
 
