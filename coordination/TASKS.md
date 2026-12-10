@@ -104,6 +104,7 @@ Use the [final integration audit](audits/Task0016-report.md), [cleanup baseline]
 | [Task0043](tasks/Task0043.md) | Research now / deferred production | Adaptive SenseOffset temporal, path and spatial load learning; DMS history decision prerequisite | RESEARCH ACTIVE; production serialized after qualified 0032/0039, preferably after 0038 if selected; no flash |
 | [Task0038](tasks/Task0038.md) | 20d | AVR toolchain comparison and qualified compiler selection | WAITING; after full combined 0032/0039 qualification and required preceding CU closure, before 0036 |
 | [Task0036](tasks/Task0036.md) | 21 | Global interrupt-mask minimization and bounded real-time response | WAITING; mandatory after 0034, 0032, 0039 and 0038 |
+| [Task0044](tasks/Task0044.md) | Far future / after initial stable release | Bounded multi-segment lookahead and short-G1 speed continuity | DEFERRED / UNASSIGNED; explicit later owner release only; not a current release gate |
 
 Keep progress in each task's own checkpoint. The [task and evidence map](tasks/README.md) links to the records.
 
