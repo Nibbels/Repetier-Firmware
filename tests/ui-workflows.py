@@ -1093,6 +1093,8 @@ void reorganizedMenus() {
     assert(ui_menu_restart.action==uintptr_t(&ui_menu_restart_ack));
     assert(ui_menu_stop_print_ack.id==UI_ACTION_STOP_ACK && ui_menu_restart_ack.id==UI_ACTION_RF_RESET_ACK);
     assert(std::string(ui_menu_conf_idle.text)=="Idle" && std::string(ui_menu_conf_calibration.text)=="Calibration");
+    // The existing Z-offset scan still publishes its own status text.
+    assert(std::string(UI_TEXT_ZCALIB)=="Z Calibration");
     assert(std::string(ui_menu_main_ports.text)=="Ports");
     assert(ui_menu_disable_stepper.action==UI_ACTION_DISABLE_STEPPER);
     assert(ui_menu_output_object.action==UI_ACTION_RF_OUTPUT_OBJECT);

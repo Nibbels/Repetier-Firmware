@@ -115,6 +115,8 @@
 #define UI_TEXT_SWITCHED_OFF "Everything off"
 #define UI_TEXT_STEPPER_DISABLED "Stepper disabled"
 #define UI_TEXT_CALIBRATION "Calibration"
+// Z-offset scan progress, independent of the encompassing Calibration menu.
+#define UI_TEXT_ZCALIB "Z Calibration"
 #define UI_TEXT_Z_OFFSET "Z Offset"
 #define UI_TEXT_PID "PID Autotune"
 #define UI_TEXT_TEMPERATURES "Temperatures"

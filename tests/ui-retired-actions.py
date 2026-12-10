@@ -22,7 +22,6 @@ RETIRED = (
     "UI_MENU_QUICK_SETTINGS_ENTRY",
     "UI_TEXT_QUICK_SETTINGS",
     "UI_TEXT_GENERAL",
-    "UI_TEXT_ZCALIB",
 )
 SCOPES = (
     "Repetier", "tests", "tools", ".github", "flash_arduino.sh",
