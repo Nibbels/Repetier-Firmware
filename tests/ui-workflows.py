@@ -310,6 +310,9 @@ struct {
     bool emergencyLocked()const{return terminal;}
     bool nonThermalEmergency()const{return false;}
     bool transportEmergency()const{return false;}
+    // This renderer fixture models thermal terminal state only; the actual
+    // non-thermal reason/label contract is covered by CU062 output-terminal.
+    bool diagnosticStorageEmergency()const{return false;}
     bool commandsBlocked()const{return blocked;}
 } printJob;
 struct {bool blocked=false; bool blocksCalibration()const{return blocked;} bool isSettled()const{return blocked;}} pause;
