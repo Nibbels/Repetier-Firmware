@@ -43,14 +43,16 @@ def main():
             + section(menu, '#if UI_COLS <= 16\nUI_MENU_ACTIONCOMMAND(ui_menu_quick_preheat_a', "UI_MENU_ACTIONCOMMAND(ui_menu_quick_cooldown"),
             encoding="utf-8")
         for columns in (16,20):
-            executable = build / "preheat"
-            subprocess.run([
-                os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-                "-I", str(build), "-I", str(firmware), f"-DUI_COLS={columns}", str(tests / "preheat-profiles.cpp"),
-                "-o", str(executable),
-            ], check=True)
-            subprocess.run([str(executable)], check=True, timeout=10)
-            print(f"Preheat profile replay passed at {columns} columns", flush=True)
+            for extruders in (1,2):
+                executable = build / "preheat"
+                subprocess.run([
+                    os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                    "-I", str(build), "-I", str(firmware), f"-DUI_COLS={columns}",
+                    f"-DNUM_EXTRUDER={extruders}", str(tests / "preheat-profiles.cpp"),
+                    "-o", str(executable),
+                ], check=True)
+                subprocess.run([str(executable)], check=True, timeout=10)
+                print(f"Preheat profile replay passed at {columns} columns, {extruders} tools", flush=True)
 
 
 if __name__ == "__main__":

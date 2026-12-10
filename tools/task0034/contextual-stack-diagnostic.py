@@ -335,7 +335,7 @@ return true;
 }"""
         assert normalized == expected, (board, "homing admission semantics")
         guards = ("if (!isHomingAllowed())",) * 3
-    g28 = motion.split("void homeAxes(GCode* com)", 1)[1].split("void selectAbsolutePositioningWithSource(", 1)[0]
+    g28 = motion.split("void homeAxes(GCode* com)", 1)[1].split("void selectAbsolutePositioning", 1)[0]
     repeat = motion.split("void testHomingRepeatability(GCode* pCommand)", 1)[1].split("void requestPrintPause(", 1)[0]
     assert guards[0] in g28 and guards[1] in repeat and guards[2] in menu, (board, "homing admission calls", guards)
     return guards
@@ -367,7 +367,7 @@ def review_homing_source(z, sketch, motion, board, guards):
     assert "enableCMPnow(" not in body and HOME_ACTION not in body, (board, "reference must leave compensation off")
     assert re.search(r"void Printer::homeAxesAndEnableCompensation\(bool (\w+), bool (\w+), bool (\w+)\)\s*\{\s*"
                      r"if \(homeAxis\(\1, \2, \3\)\)\s*enableCMPnow\(\);\s*\}", homing), (board, "shared home action")
-    g28 = motion.split("void homeAxes(GCode* com)", 1)[1].split("void selectAbsolutePositioningWithSource(", 1)[0]
+    g28 = motion.split("void homeAxes(GCode* com)", 1)[1].split("void selectAbsolutePositioning", 1)[0]
     menu = z.read(sketch + "UiActions.cpp").decode()
     menu_home = menu.split("case UI_ACTION_HOME_ALL:", 1)[1].split("case UI_ACTION_LIGHTS_ONOFF:", 1)[0]
     for action, guard in ((g28, guards[0]), (menu_home, guards[2])):

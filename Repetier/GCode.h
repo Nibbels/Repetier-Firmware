@@ -59,10 +59,6 @@ public:
     // Otherwise, the compiler adds padding, wasted space.
     uint8_t T; // This may not matter on any of these controllers, but it can't hurt
 
-    // True if origin did not come from serial console. That way we can send status messages to
-    // a host only if he would normally not know about the mode switch.
-    bool internalCommand;
-
     bool hasOnlyMFields(uint16_t allowed) const {
         // N, M and the two binary framing bits carry no command arguments.
         return !(params & ~(GCodeFields::mMetadataFields | allowed)) && !params2;

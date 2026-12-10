@@ -25,14 +25,12 @@ namespace {
 // Only foreground setup, persistence and panel settings access these bytes.
 uint8_t configuredCurrents[Drv8711::channelCount] = { 0 };
 bool extruderStandby = false;
-// X, Y, E0 and E1 have configurable modes. Z has no RAM slot.
-uint8_t adjustableModes[Drv8711::channelCount - 1] = { 0 };
-
-uint8_t adjustableModeIndex(uint8_t axis) {
-    return axis < Z_AXIS ? axis : axis - 1;
-}
-
-constexpr uint8_t zMode = Drv8711::modeFromMicrosteps(fixedZMicrosteps);
+// Exactly one configurable shadow per adjustable group.
+Drv8711::MicrostepMode xyMode = Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_XY);
+Drv8711::MicrostepMode eMode = Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_E);
+static_assert(Drv8711::validMicrostepMode(Drv8711::modeValue(Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_XY))), "XY microsteps");
+static_assert(Drv8711::validMicrostepMode(Drv8711::modeValue(Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_E))), "E microsteps");
+static_assert(fixedZMicrosteps == 16, "fixed Z microsteps");
 
 enum class Channel : uint8_t { X = 1, Y, Z, E0, E1 };
 static_assert(static_cast<int>(Channel::X) == X_AXIS + 1 &&
@@ -155,9 +153,9 @@ void broadcastRegister(Register address, uint16_t data) {
     writeRegister<true>(Channel::E1, address, data);
 }
 
-void adjustMicroSteps(Channel channel, uint8_t mode) {
+void adjustMicroSteps(Channel channel, Drv8711::MicrostepMode mode) {
     // MODE occupies bits 3–6. Keep the configured enable, gain and dead time.
-    writeRegister(channel, Register::Control, 0x0E01 | (Drv8711::clampedMode(mode) << 3));
+    writeRegister(channel, Register::Control, 0x0E01 | (Drv8711::modeValue(mode) << 3));
 }
 
 void writeMotorCurrent(Channel channel, uint8_t level) {
@@ -191,15 +189,22 @@ void setExtruderStandby(bool standby) {
         writeMotorCurrent(channelForAxis(axis), effectiveCurrent(axis));
 }
 
-uint8_t microstepMode(uint8_t axis) {
-    return axis == Z_AXIS ? zMode : adjustableModes[adjustableModeIndex(axis)];
+MicrostepMode microstepMode(MicrostepGroup group) {
+    return group == MicrostepGroup::XY ? xyMode : eMode;
 }
 
-void setMicrostepMode(uint8_t axis, uint8_t mode) {
-    if (axis == Z_AXIS)
+void setMicrostepMode(MicrostepGroup group, MicrostepMode mode) {
+    if ((group != MicrostepGroup::XY && group != MicrostepGroup::E) || !validMicrostepMode(modeValue(mode)))
         return;
-    adjustableModes[adjustableModeIndex(axis)] = mode;
-    adjustMicroSteps(channelForAxis(axis), mode);
+    if (group == MicrostepGroup::XY) {
+        adjustMicroSteps(Channel::X, mode);
+        adjustMicroSteps(Channel::Y, mode);
+        xyMode = mode;
+    } else {
+        adjustMicroSteps(Channel::E0, mode);
+        adjustMicroSteps(Channel::E1, mode);
+        eMode = mode;
+    }
 }
 
 void initialize() {
@@ -226,15 +231,9 @@ void initialize() {
     HAL::delayMicroseconds(5000);
 
     // Program all five channels in connector order, before motion is enabled.
-    for (uint8_t axis = 0; axis < Drv8711::channelCount; ++axis) {
-        if (axis == Z_AXIS) {
-            adjustMicroSteps(Channel::Z, zMode);
-        } else {
-            constexpr uint8_t xyMode = modeFromMicrosteps(RF_MICRO_STEPS_XY);
-            constexpr uint8_t eMode = modeFromMicrosteps(RF_MICRO_STEPS_E);
-            Drv8711::setMicrostepMode(axis, axis < E_AXIS ? xyMode : eMode);
-        }
-    }
+    setMicrostepMode(MicrostepGroup::XY, modeFromMicrosteps(RF_MICRO_STEPS_XY));
+    adjustMicroSteps(Channel::Z, MicrostepMode::Steps16);
+    setMicrostepMode(MicrostepGroup::E, modeFromMicrosteps(RF_MICRO_STEPS_E));
 
     // TOFF = 0x20 (16 us) suppresses audible chirping. PWMMODE = 0 uses the indexer.
     broadcastRegister(Register::OffTime, 0x020);

@@ -2,57 +2,54 @@
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
-
 #include "../Repetier/MachineInactivity.h"
 
 int main() {
-    MachineInactivity inactivity(6000, 15000);
-    assert(inactivity.stepperTimeout() == 6000 && inactivity.shutdownTimeout() == 15000);
-
-    inactivity.recordActivity(1000);
-    assert(!inactivity.stepperTimeoutExpired(7000));
-    assert(inactivity.stepperTimeoutExpired(7001));
-    assert(!inactivity.shutdownTimeoutExpired(16000));
-    assert(inactivity.shutdownTimeoutExpired(16001));
-
-    inactivity.recordActivity(16001);
-    assert(!inactivity.stepperTimeoutExpired(16001) && !inactivity.shutdownTimeoutExpired(16001));
-
-    inactivity.setStepperTimeout(0);
-    inactivity.setShutdownTimeout(0);
-    assert(!inactivity.stepperTimeoutExpired(600000) && !inactivity.shutdownTimeoutExpired(600000));
-
-    inactivity.setStepperTimeout(20);
-    inactivity.setShutdownTimeout(50);
-    inactivity.recordActivity(UINT32_MAX - 20);
-    assert(!inactivity.stepperTimeoutExpired(UINT32_MAX));
-    assert(inactivity.stepperTimeoutExpired(0));
-    assert(!inactivity.shutdownTimeoutExpired(29));
-    assert(inactivity.shutdownTimeoutExpired(30));
-    // The limit belongs to the live owner, not to the wire format or EEPROM.
-    static_assert(MachineInactivity::maximumStepperTimeoutSeconds == 3600, "owner-approved maximum");
-    static_assert(MachineInactivity::maximumStepperTimeoutMs == 3600000UL, "milliseconds");
-    MachineInactivity legacy(UINT32_MAX, 7200000UL);
-    assert(legacy.stepperTimeout() == 3600000UL && legacy.shutdownTimeout() == 7200000UL);
-    legacy.setStepperTimeout(3600001UL);
-    assert(legacy.stepperTimeout() == 3600000UL);
-    legacy.setStepperTimeout(1);
-    assert(legacy.stepperTimeout() == 1);
-    for (int32_t invalid : {INT32_MIN, int32_t(-1), int32_t(3601),
-                            int32_t(2147484), int32_t(4294967), int32_t(4294968), INT32_MAX}) {
-        assert(!legacy.setStepperTimeoutSeconds(invalid));
-        assert(legacy.stepperTimeout() == 1 && legacy.shutdownTimeout() == 7200000UL);
+    // These are owner policy constants, independent of production conversion helpers.
+    MachineInactivity a;
+    static_assert(MachineInactivity::maximumStepperTimeoutSeconds==21600,"M84 range");
+    assert(a.motorPreference()==6 && a.heatPreference()==6 && a.effectiveMotorSeconds()==1800);
+    unsigned deadlineCases=0,invalid=0,edits=0;
+    for (unsigned heat=0;heat<=72;++heat) {
+        assert(a.restorePreferences(6,heat));
+        for (int32_t sec=0;sec<=21600;++sec) {
+            assert(a.setStepperTimeoutSeconds(sec));
+            assert(a.motorPreference()==6 && a.heatPreference()==heat && a.effectiveMotorSeconds()==sec);
+            for (uint32_t t : {uint32_t(50),UINT32_MAX-1000u}) {
+                a.recordActivity(t);
+                const uint32_t motor=uint32_t(sec)*1000u,heater=heat*300000u;
+                for (uint32_t elapsed : {0u,motor,motor+1,heater,heater+1,21600001u}) {
+                    assert(a.stepperTimeoutExpired(t+elapsed)==(sec!=0 && elapsed>motor));
+                    assert(a.heatTimeoutExpired(t+elapsed)==(heat!=0 && elapsed>heater));
+                    ++deadlineCases;
+                }
+            }
+        }
     }
-    const uint32_t activity = UINT32_MAX - 1000;
-    for (int32_t seconds = 0; seconds <= 3600; ++seconds) {
-        assert(legacy.setStepperTimeoutSeconds(seconds));
-        const uint32_t duration = uint32_t(seconds) * 1000UL;
-        assert(legacy.stepperTimeout() == duration);
-        legacy.recordActivity(activity);
-        assert(!legacy.stepperTimeoutExpired(activity));
-        assert(!legacy.stepperTimeoutExpired(activity + duration));
-        assert(legacy.stepperTimeoutExpired(activity + duration + 1) == (seconds != 0));
-        assert(!legacy.shutdownTimeoutExpired(activity + duration + 1));
+    for (int32_t sec : {INT32_MIN,int32_t(-2147484),int32_t(-1),int32_t(21601),int32_t(2147483),int32_t(2147484),int32_t(4294967),int32_t(4294968),INT32_MAX}) {
+        assert(a.restorePreferences(7,13) && a.setStepperTimeoutSeconds(123));
+        a.recordActivity(1000);
+        assert(!a.setStepperTimeoutSeconds(sec));
+        assert(a.motorPreference()==7 && a.heatPreference()==13 && a.effectiveMotorSeconds()==123);
+        assert(a.stepperTimeoutExpired(124001) && !a.heatTimeoutExpired(124001));++invalid;
     }
-    std::puts("Machine inactivity replay passed (all 3601 seconds, legacy clamp, invalid inputs, rollover)");
+    for (uint32_t q : {73u,255u,256u,65536u,UINT32_MAX}) {
+        assert(a.restorePreferences(7,13) && a.setStepperTimeoutSeconds(123));
+        assert(!a.restorePreferences(q,13) && !a.restorePreferences(7,q));
+        assert(!a.setMotorPreference(q) && !a.setHeatPreference(q));
+        assert(a.motorPreference()==7 && a.heatPreference()==13 && a.effectiveMotorSeconds()==123);invalid+=4;
+    }
+    for (unsigned m=0;m<=72;++m) for (unsigned h=0;h<=72;++h) {
+        assert(a.restorePreferences(m,h) && a.setStepperTimeoutSeconds(123));
+        assert(a.setMotorPreference(m) && a.effectiveMotorSeconds()==123); // no-op preserves M84
+        assert(a.setHeatPreference((h+1)%73) && a.motorPreference()==m && a.effectiveMotorSeconds()==123);
+        assert(a.setMotorPreference((m+1)%73) && a.effectiveMotorSeconds()==((m+1)%73)*300);
+        assert(a.heatPreference()==(h+1)%73);
+        assert(a.setStepperTimeoutSeconds(1));assert(a.restorePreferences(m,h));
+        assert(a.effectiveMotorSeconds()==m*300 && a.heatPreference()==h);++edits;
+    }
+    a.recordActivity(UINT32_MAX-1000);assert(a.restorePreferences(1,2));
+    assert(a.stepperTimeoutExpired(299000) && !a.heatTimeoutExpired(299000));
+    a.recordActivity(299000);assert(!a.stepperTimeoutExpired(299000) && !a.heatTimeoutExpired(299000));
+    std::printf("Machine inactivity: %u dual-deadline boundary/rollover, %u invalid, %u preference/override cases PASS\n",deadlineCases,invalid,edits);
 }

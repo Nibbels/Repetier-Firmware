@@ -42,18 +42,19 @@ HARNESS = r'''
 #include <algorithm>
 #include "ThermalEmergency.h"
 #include "TemperatureAdcDomain.h"
+#include "MachineInactivity.h"
 #include "BedTemperatureLimit.h"
 #include "PidPower.h"
+#include "UiInfoPages.h"
 // Test transport for actual report calls; no blocking dependency.
 static bool diagnosticTxBlocked=false;
 static unsigned diagnosticLines=0;
-struct UsbSerial {
-    static bool tryWriteSpan(const char*,uint8_t count) {
-        assert(count<=63);
-        if(diagnosticTxBlocked)return false;
-        ++diagnosticLines;return true;
-    }
-};
+#include "UsbSerial.h"
+bool UsbSerial::tryWriteSpan(const char*,uint8_t count) {
+    assert(count<=63);
+    if(diagnosticTxBlocked)return false;
+    ++diagnosticLines;return true;
+}
 using millis_t = uint32_t;
 #define PROGMEM
 #include "RMathBounds.h"
@@ -183,7 +184,8 @@ static_assert(TemperatureController::decoupleTestPeriod == expectedDecouplePerio
 struct Extruder {
     TemperatureController tempControl;
     uint8_t id;
-    static void setTemperatureForExtruder(float, uint8_t);
+    static bool setTemperatureForExtruder(float, uint8_t,
+        TemperatureController::TargetRequest = TemperatureController::TargetRequest::Ordinary);
     static Extruder* current;
     static bool allHeatersCalibrated();
     static void manageTemperatures();
@@ -196,8 +198,8 @@ static Extruder extruder[] = {
 #endif
 };
 Extruder* Extruder::current = &extruder[0];
-void Extruder::setTemperatureForExtruder(float target, uint8_t id) {
-    extruder[id].tempControl.setTargetTemperature(target);
+bool Extruder::setTemperatureForExtruder(float target, uint8_t id, TemperatureController::TargetRequest request) {
+    return extruder[id].tempControl.setTargetTemperature(target, request);
 }
 static TemperatureController bed{NUM_EXTRUDER, 13, TemperatureController::BedAbsoluteCeilingC,
                                  0, 0, 0, 0, 0, 0};
@@ -221,6 +223,26 @@ void ExtrusionOutput::stopTimer() { advanceTimerMask = 0; }
 
 namespace EepromZones { bool machineSettingsReady(); }
 #include "StartLine.h"
+// Observe the real setter's notification boundary. The independent
+// PrintPause replay owns the actual ledger and tool-isolation tests.
+struct PrintPause {
+    #include "hotend-target-change.inc"
+    bool owned = false;
+    bool reheating = true;
+    bool isReheating() { return reheating; }
+    bool restoreFailure = false; // actual PrintPause ledger is replayed independently
+    bool hasRestoreFailure() const { return restoreFailure; }
+    bool blocksCalibration() const { return owned; }
+    bool isPaused() const { return owned; }
+    unsigned targetChanges = 0;
+    uint8_t lastChannel = 255;
+    HotendTargetChange lastChange = HotendTargetChange::Invalidated;
+    void hotendTargetChanged(uint8_t channel, HotendTargetChange change) {
+        ++targetChanges;
+        lastChannel = channel;
+        lastChange = change;
+    }
+};
 namespace Printer {
     #include "printer-flags.inc"
     StartLine startLine; // thermal fixture has no priming transaction
@@ -266,8 +288,8 @@ namespace Printer {
     }
     static bool debugInfo() { return false; }
     struct { void cancel() {} void schedule(millis_t) {} } idleStatus;
-    struct { void recordActivity(millis_t) {} } inactivity;
-    struct { bool owned = false; bool reheating = true; bool isReheating() { return reheating; } bool blocksCalibration() const { return owned; } bool isPaused() const { return owned; } } pause;
+    MachineInactivity inactivity;
+    PrintPause pause;
     struct {
         void service(millis_t now, unsigned mode) {
             assert(mode==0);
@@ -366,6 +388,23 @@ static void seedDuty(uint8_t channel,uint8_t duty) {
 #include "control.inc"
 #include "bed-setter.inc"
 static unsigned visits;
+// Independent observer of the actual nested wait owner in the periodic pump.
+static int expectedWaitOwner = -1; // -1 unrelated scenario; 0 unowned; 1 owned
+static millis_t seededIdleStamp;
+static void seedWaitActivity(int expectedOwner) {
+    assert(!Printer::inactivity.waitActive());
+    expectedWaitOwner = expectedOwner;
+    assert(Printer::inactivity.setStepperTimeoutSeconds(1));
+    seededIdleStamp = now - 5000U;
+    Printer::inactivity.recordActivity(seededIdleStamp);
+}
+static void checkWaitActivity(bool refreshed) {
+    assert(!Printer::inactivity.waitActive());
+    const millis_t stamp = refreshed ? now : seededIdleStamp;
+    assert(!Printer::inactivity.stepperTimeoutExpired(stamp + 1000U));
+    assert(Printer::inactivity.stepperTimeoutExpired(stamp + 1001U));
+    expectedWaitOwner = -1;
+}
 static unsigned diagnosticRefreshes, ordinaryServices;
 static unsigned observedPeakDuty;
 static millis_t stride = 10;
@@ -384,6 +423,8 @@ namespace GCodeInput {
     void serviceTransportTx() {}
     bool transportFailed() { return false; }
     void keepAlive(FirmwareState) {
+        if (expectedWaitOwner >= 0)
+            assert(Printer::inactivity.waitActive() == bool(expectedWaitOwner));
         ++visits;
         if (visits == resumeAdcAtVisit) stalledChannel = -1;
         if (inspectT1Tune) {
@@ -588,8 +629,7 @@ int main(int argc, char** argv) {
         tuned=&c;
         c.pidPGain=77;c.pidIGain=7;c.pidDGain=111;
         c.updateTempControlVars();
-        EEPROM::storePidCalibration(0);
-        assert(EEPROM::lastOperationSucceeded() && stores==1);
+        assert(EEPROM::storePidCalibration(0) && stores==1);
         stores=0;
         PidEepromReplay::arm(mode);
         constexpr float factor=4096.f/1000.f;
@@ -613,7 +653,6 @@ int main(int argc, char** argv) {
         assert(newGains[0]!=77 && newGains[1]!=7 && newGains[2]!=111);
         assert(PidEepromReplay::faultFired()==bool(mode));
         assert(lastSaveResult==(mode==0?Result::Ok:mode==1?Result::TransportFault:Result::NeedsRecovery));
-        assert(EEPROM::lastOperationSucceeded()==!mode);
         assert(EEPROM::settingsReady()==!mode && c.pidCalibrationValid()==!mode);
         if(mode){
             assert(Printer::blockAll && Printer::movementLocked && Printer::heatingInhibited());
@@ -631,7 +670,7 @@ int main(int argc, char** argv) {
         // Recreate volatile startup state, retain the simulated EEPROM image.
         PidEepromReplay::reboot();
         Printer::blockAll=false;
-        loaded=outputsAdmitted=lastOk=settingsFaultLatched=false;
+        loaded=outputsAdmitted=settingsFaultLatched=false;
         pending=AllAlerts;
         pidPanel.statusMsg[0]=0;
         c.pidPGain=c.pidIGain=c.pidDGain=-1;
@@ -1351,11 +1390,14 @@ int main(int argc, char** argv) {
                 t->setTargetTemperature(100);
                 assert(t->targetTemperatureC == 100);
                 seedDuty(t->pwmIndex, 180);
-                t->paused = 10;
+                const auto before = Printer::pause.targetChanges;
                 Printer::printJob.stopped = true;
-                t->setTargetTemperature(requested);
+                assert(!t->setTargetTemperature(requested));
                 assert(t->targetTemperatureC == 0 && !HAL::outputDuty(t->pwmIndex));
-                assert(!t->paused && t->pidCalibrationValid());
+                assert(t->pidCalibrationValid());
+                assert(Printer::pause.targetChanges == before + 1);
+                assert(Printer::pause.lastChannel == t->pwmIndex);
+                assert(Printer::pause.lastChange == PrintPause::HotendTargetChange::Invalidated);
             }
         }
         Printer::printJob.stopped = false;
@@ -1373,11 +1415,14 @@ int main(int argc, char** argv) {
                 t->tempIState = 17;
                 t->pidHistoryValid = true;
                 t->setDecoupleHold();
-                t->paused = 10;
-                t->setTargetTemperature(passive);
+                const auto before = Printer::pause.targetChanges;
+                assert(t->setTargetTemperature(passive));
                 assert(t->targetTemperatureC == passive && !t->heatingRequested());
                 assert(!HAL::outputDuty(t->pwmIndex) && !t->tempIState && !t->pidHistoryValid);
-                assert(!t->isDecoupleHold() && !t->isDecoupleFull() && !t->paused);
+                assert(!t->isDecoupleHold() && !t->isDecoupleFull());
+                assert(Printer::pause.targetChanges == before + 1);
+                assert(Printer::pause.lastChannel == t->pwmIndex);
+                assert(Printer::pause.lastChange == PrintPause::HotendTargetChange::AcceptedPassive);
                 assert(t->pidCalibrationValid()); // turning off must not discard calibration
             }
             t->setTargetTemperature(10);
@@ -1426,11 +1471,16 @@ int main(int argc, char** argv) {
         allOff();
         assert(ThermalEmergency::faultLedger().firstFire().cause == ThermalEmergency::Cause::OverTemperature);
         assert(ThermalEmergency::faultLedger().firstFire().evidence.targetC == 10);
+#include "cu057-heater-wait-witness.inc"
     } else if (!std::strncmp(name, "wait-policy-", 12)) {
         using Mode = TemperatureController::WaitMode;
+        using Result = TemperatureController::WaitResult;
         for (auto* t : tempController) t->setTargetTemperature(0);
         service();
         GCode current{};
+        const bool immediatelySatisfied = !std::strcmp(name, "wait-policy-low") ||
+            !std::strcmp(name, "wait-policy-tolerance") || !std::strcmp(name, "wait-policy-all-settled");
+        seedWaitActivity(immediatelySatisfied ? 0 : 1);
         if (!std::strcmp(name, "wait-policy-low")) {
             assert(bed.readingFresh() && bed.currentTemperatureC < 32);
             GCode low{10,true,0};
@@ -1440,10 +1490,27 @@ int main(int argc, char** argv) {
             waitForBed(&higher);
             assert(!visits && bed.targetTemperatureC == 32 && !HAL::outputDuty(bed.pwmIndex));
             c.setTargetTemperature(10);
-            c.waitForTargetTemperature(Mode::PauseResume);
+            assert(c.waitForTargetTemperature(Mode::PauseResume) == Result::Unmet);
             assert(!visits);
             waitForTemperatures();
             assert(visits == 1); // service once, no passive target participates
+            checkWaitActivity(false);
+        } else if (!std::strcmp(name, "wait-policy-all-settled")) {
+            for (auto* t : tempController) {
+                t->setTargetTemperature(80);
+                t->currentTemperatureC = 80;
+                assert(t->readingFresh() && t->heatingRequested());
+            }
+            // The one mandatory service pass must not spuriously refresh the
+            // timestamp. Keep all converted temperatures in tolerance after
+            // the actual control pass, not by replacing the production wait.
+            afterTemperature = [] {
+                assert(visits == 1);
+                for (auto* t : tempController) t->currentTemperatureC = 80;
+            };
+            waitForTemperatures();
+            assert(visits == 1);
+            checkWaitActivity(false);
         } else if (!std::strcmp(name, "wait-policy-cooling")) {
             bed.setTargetTemperature(10);
             temperatureAdcValues[bed.adcIndex()] = 410;
@@ -1488,11 +1555,13 @@ int main(int argc, char** argv) {
             bed.currentTemperatureC = 62;
             waitForBed(&current);
             assert(!visits); // inclusive 2 C bed boundary
+            checkWaitActivity(false);
+            seedWaitActivity(1);
             afterTemperature = [] {
                 assert(visits <= 2);
                 extruder[0].tempControl.currentTemperatureC = visits == 1 ? 95.875f : 96.0f;
             };
-            c.waitForTargetTemperature(Mode::PauseResume);
+            assert(c.waitForTargetTemperature(Mode::PauseResume) == Result::Reached);
             assert(visits == 2); // inclusive 4 C pause boundary, not 4.125 C
         } else if (!std::strcmp(name, "wait-policy-retarget")) {
             bed.setTargetTemperature(60);
@@ -1521,13 +1590,27 @@ int main(int argc, char** argv) {
         } else if (!std::strcmp(name, "wait-policy-pause-cancel")) {
             c.setTargetTemperature(100);
             duringWait = [] { Printer::pause.reheating = false; };
-            c.waitForTargetTemperature(Mode::PauseResume);
+            assert(c.waitForTargetTemperature(Mode::PauseResume) == Result::Cancelled);
             assert(visits == 1 && !Printer::pause.isReheating());
         } else if (!std::strcmp(name, "wait-policy-pause-target")) {
             c.setTargetTemperature(100);
             duringWait = [] { extruder[0].tempControl.setTargetTemperature(10); };
-            c.waitForTargetTemperature(Mode::PauseResume);
+            assert(c.waitForTargetTemperature(Mode::PauseResume) == Result::Cancelled);
             assert(visits == 1 && c.targetTemperatureC == 10 && !HAL::outputDuty(0));
+        } else if (!std::strcmp(name, "wait-policy-other-restore-failed")) {
+            c.setTargetTemperature(100);
+            duringWait = [] { Printer::pause.restoreFailure = true; };
+            assert(c.waitForTargetTemperature(Mode::PauseResume) == Result::Unmet);
+            assert(visits == 1 && c.targetTemperatureC == 100);
+        } else if (!std::strcmp(name, "wait-policy-result-timeout")) {
+            temperatureAdcValues[c.adcIndex()] = 410;
+            now = UINT32_MAX - 150000;
+            service();
+            assert(c.currentTemperatureC > 33 && c.readingFresh());
+            stride = 100000;
+            const auto start = now;
+            assert(c.waitForTargetTemperature(Mode::GCode) == Result::Unmet);
+            assert(visits == 4 && now - start == 400000 && !HAL::outputDuty(0));
         } else if (!std::strcmp(name, "wait-policy-timeout")) {
             temperatureAdcValues[c.adcIndex()] = 410;
             now = UINT32_MAX - 150000;
@@ -1540,6 +1623,7 @@ int main(int argc, char** argv) {
             // Strict > 300 s, including wrap; no invented bed or pause timeout.
             assert(visits == 4 && now - start == 400000 && !HAL::outputDuty(0));
         } else assert(false);
+        if (expectedWaitOwner >= 0) checkWaitActivity(true);
     } else if (!std::strncmp(name, "wait-stale-", 11)) {
         const bool low = !std::strcmp(name, "wait-stale-low");
         const bool bedWait = low || !std::strcmp(name, "wait-stale-bed");
@@ -1556,6 +1640,7 @@ int main(int argc, char** argv) {
         if (low) assert(heater.currentTemperatureC <= 33);
         else assert(std::fabs(heater.currentTemperatureC - heater.targetTemperatureC) < TEMP_TOLERANCE);
         resumeAdcAtVisit = 3;
+        seedWaitActivity(1);
         if (bedWait) {
             GCode cmd{};
             waitForBed(&cmd);
@@ -1568,6 +1653,7 @@ int main(int argc, char** argv) {
             waitForHotend(&cmd);
         }
         assert(visits == resumeAdcAtVisit && heater.readingFresh());
+        checkWaitActivity(true);
     } else if (!std::strcmp(name, "wait")) {
         // A passive request cannot complete from an invalid or stale reading.
         // Restore the valid room-temperature conversion on the third visit.
@@ -1575,9 +1661,11 @@ int main(int argc, char** argv) {
         c.currentTemperatureC = 0;
         c.setTargetTemperature(25);
         injection = Injection::Reach;
+        seedWaitActivity(1);
         c.waitForTargetTemperature(TemperatureController::WaitMode::GCode);
         assert(visits == 3 && watchdogFeeds && lastWatchdogFeed == now);
         assert(c.readingFresh() && std::fabs(c.currentTemperatureC - 25) <= TEMP_TOLERANCE && HAL::outputDuty(0) == 0);
+        checkWaitActivity(true);
     } else if (!std::strncmp(name, "autotune-", 9)) {
         const bool useBed = std::strstr(name, "-bed-") != nullptr;
         tuned = useBed ? &bed : &c;
@@ -1745,6 +1833,7 @@ int main(int argc, char** argv) {
     } else {
         assert(false);
     }
+    assert(!Printer::inactivity.waitActive());
     std::printf("%s: passed\n", name);
 }
 '''
@@ -1805,11 +1894,11 @@ def main():
             + "default:break;}\nreturn true;}\nvoid LiveSettings::finishMotion(){}\n}\n",
         "pid-eeprom-runtime.inc": "namespace {\n"
             + section(runtime,"uint8_t thermalBlock(","TemperatureController& controller(")
-            + section(runtime,"bool idle() {","bool persist(const Patch*")
+            + section(runtime,"bool idle() {","bool persist(const Patch*").replace("uid.dismissRecoveryDialog();","pidPanel.dismissRecoveryDialog();")
             + section(runtime,"bool saveLive(","void progress()")
-            + section(runtime,"bool loadFull(","bool readBlockChecked(") + "}\n"
+            + section(runtime,"void reportRecovery()","bool readBlockChecked(") + "}\n"
             + section(runtime,"bool EEPROM::settingsReady()","bool EEPROM::acknowledgeRecovery()")
-            + section(runtime,"void EEPROM::storePidCalibration(","void EEPROM::storeDriveLimit("),
+            + section(runtime,"bool EEPROM::storePidCalibration(","void EEPROM::storeDriveLimit("),
         "lcd-reset.inc": reset_source(ui),
         "lcd-service.inc": section(ui, "void UIDisplay::serviceDisplay()", "} // serviceDisplay") + "}\n"
             + section(actions, "void UIDisplay::pressPlay()", "void UIDisplay::mainSwitchCase(")
@@ -1827,6 +1916,8 @@ def main():
         "adc-state.inc": section(hal, "volatile uint16_t temperatureAdcValues", "inline __attribute__((always_inline)) void serviceTemperatureAdc"),
         "ticket-decl.inc": section((FW / "HAL.h").read_text(), "    class HeaterSample {", "    static bool heaterLeaseFault();"),
         "controller.inc": section(header, "constexpr int TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL", "}; // TemperatureController") + "};",
+        "hotend-target-change.inc": section((FW / "PrintPause.h").read_text(),
+            "    enum class HotendTargetChange", "    void hotendTargetChanged("),
         "conversion.inc": conversion.split(include, 1)[1],
         "control.inc": control.split(include, 1)[1].replace('#include "UsbSerial.h"', '').replace('#include "GCodeInput.h"', ''),
         "bed-setter.inc": section(extruder, "void Extruder::setHeatedBedTemperature(", "void Extruder::disableAllExtruders("),
@@ -1854,9 +1945,12 @@ def main():
         "unsupported", "no-rise", "hold-drift", "pwm", "watchdog", "wait",
         "wait-stale-hotend", "wait-stale-bed", "wait-stale-all", "wait-stale-resume", "wait-stale-low",
         "stop-target-admission", "passive-target-policy", "passive-target-absolute",
-        "wait-policy-low", "wait-policy-cooling", "wait-policy-all-boundary", "wait-policy-active-floor",
+        "cu057-no-rise", "cu057-plateau-hotend", "cu057-plateau-wrap", "cu057-phase-gap",
+        "cu057-plateau-bed", "cu057-plateau-pause", "cu057-plateau-all", "cu057-slow-bed",
+        "cu057-cooling", "cu057-cooling-stalled",
+        "wait-policy-low", "wait-policy-all-settled", "wait-policy-cooling", "wait-policy-all-boundary", "wait-policy-active-floor",
         "wait-policy-tolerance", "wait-policy-retarget", "wait-policy-cancel", "wait-policy-stop",
-        "wait-policy-pause-cancel", "wait-policy-pause-target", "wait-policy-timeout",
+        "wait-policy-pause-cancel", "wait-policy-pause-target", "wait-policy-other-restore-failed", "wait-policy-result-timeout", "wait-policy-timeout",
         "autotune-entry-unsupported", "autotune-entry-low", "autotune-entry-disabled",
         "autotune-entry-latched", "autotune-entry-decoupled", "autotune-entry-legacy-rejected", "autotune-entry-high",
         "autotune-entry-target", "autotune-bed-entry-target", "autotune-entry-controller", "autotune-late",

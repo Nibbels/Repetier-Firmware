@@ -112,8 +112,7 @@ void reportConfiguration() {
 void restoreConfigurationDefaults() {
     if (!Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Resume))
         return;
-    EEPROM::restoreEEPROMSettingsFromConfiguration();
-    if(!EEPROM::lastOperationSucceeded() || EEPROM::recoveryPending())return;
+    if(!EEPROM::restoreEEPROMSettingsFromConfiguration() || EEPROM::recoveryPending())return;
     if(Printer::printJob.emergencyLocked())return;
 
     UI_STATUS(UI_TEXT_RESTORE_DEFAULTS);

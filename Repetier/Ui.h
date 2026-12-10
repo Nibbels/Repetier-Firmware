@@ -21,6 +21,7 @@
 
 #include "HAL.h"
 #include "DisplayModes.h"
+#include "UiInfoPages.h"
 
 #include "GCode.h"
 
@@ -56,7 +57,7 @@ constexpr int UI_ACTION_MAX_FEEDRATE_X = 1044;
 constexpr int UI_ACTION_MAX_FEEDRATE_Y = 1045;
 constexpr int UI_ACTION_MAX_FEEDRATE_Z = 1046;
 constexpr int UI_ACTION_FEEDRATE_MULTIPLY = 1055;
-constexpr int UI_ACTION_STEPPER_INACTIVE = 1056;
+constexpr int UI_ACTION_MOTOR_IDLE = 1056;
 constexpr int UI_ACTION_PREHEAT_A = 1079;
 constexpr int UI_ACTION_COOLDOWN = 1080;
 constexpr int UI_ACTION_HEATED_BED_OFF = 1081;
@@ -77,7 +78,7 @@ constexpr int UI_ACTION_LIGHTS_ONOFF = 1107;
 constexpr int UI_ACTION_STOP_ACK = 1109;
 
 
-constexpr int UI_ACTION_MAX_INACTIVE = 1114;
+constexpr int UI_ACTION_HEAT_IDLE = 1114;
 
 constexpr int UI_ACTION_230V_OUTPUT = 1122;
 constexpr int UI_ACTION_EXTRUDER_OFFSET_X = 1124;
@@ -293,6 +294,7 @@ public:
     void scheduleMessageReturn(millis_t deadline);
     void setStatusP(PGM_P txt, bool error = false);
     void setStatus(const char* txt, bool error = false); // RAM text: copied literally
+    void dismissRecoveryDialog();
     void exitmenu();
 
 private:

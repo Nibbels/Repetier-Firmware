@@ -126,21 +126,19 @@ void UIDisplay::mainSwitchCase(int action) {
 void UIDisplay::executeCommandAction(int action) {
     switch (action) {
     case UI_ACTION_EEPROM_RECOVERY:
-        if(EEPROM::recoveryPending())EEPROM::reportRecovery();
-        else UI_STATUS_UPD("EEPROM OK");
+        EEPROM::showRecovery(true);
         break;
     case UI_ACTION_RF_HEAT_BED_UP:
     case UI_ACTION_RF_HEAT_BED_DOWN:
-        if (menuLevel == 0 && menuPos[0] == 1) {
+        if (menuLevel == 0 && menuPos[0] == UiInfoPage::Adjustment) {
             if (action == UI_ACTION_RF_HEAT_BED_UP) zOffsetMinusAction();
             else zOffsetPlusAction();
         }
         break;
     case UI_ACTION_RF_EXTRUDER_OUTPUT:
     case UI_ACTION_RF_EXTRUDER_RETRACT: {
-        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
         const int8_t direction = action == UI_ACTION_RF_EXTRUDER_OUTPUT ? 1 : -1;
-        if (uid.menuLevel == 0 && uid.menuPos[0] == 1)
+        if (uid.menuLevel == 0 && uid.menuPos[0] == UiInfoPage::Adjustment)
             Commands::changeFeedrateMultiply(Printer::feedrateMultiplier() + direction);
         else
             Printer::pause.extrudeManually(Printer::manualExtrusionSteps() * direction);
@@ -225,6 +223,15 @@ void UIDisplay::executeCommandAction(int action) {
         }
         Extruder::setTemperatureForAllExtruders(temperatures.hotend);
         Extruder::setHeatedBedTemperature(temperatures.bed);
+        if (!Printer::heatingInhibited() && !Printer::blockAll && !Printer::printJob.externalChangesBlocked()) {
+            for (uint8_t h = 0; h < NUM_TEMPERATURE_LOOPS; ++h) {
+                const auto requested = h == NUM_EXTRUDER ? temperatures.bed : temperatures.hotend;
+                if (TemperatureController::isHeatingTarget(requested) && tempController[h]->heatingRequested()) {
+                    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
+                    break;
+                }
+            }
+        }
         break;
     }
     case UI_ACTION_COOLDOWN: {

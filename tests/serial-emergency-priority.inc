@@ -58,6 +58,7 @@ void emergencyPriority(const std::string& mode) {
             canonicalLoop();
         } catch (const EmergencyReached&) {
             assert(blockingWaitVisits && !dispatchedCommands && commandQueue.full());
+            assert(!Printer::inactivity.waitActive()); // actual RAII wait unwound
             return;
         }
         assert(false && "M112 returned to outer dispatch from a blocking wait");

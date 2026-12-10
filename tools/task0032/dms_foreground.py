@@ -42,7 +42,31 @@ def discarded_data_path(c, pc, gauge, index):
         assert r[30] + 256*r[31] == gauge and r[1] == 0
         assert c.mem[gauge+8] == 3 and c.mem[gauge+9] == index+1
         after_add = pc + code[pc][0]
-        if code[after_add][1:3] == ('adc', ('r27', 'r19')):
+        if code[pc][1] == 'lds':
+            # Inlined borrowed-buffer service may load the base *after*
+            # TWDR. Authenticate both absolute SRAM operands, then the
+            # data-independent index/add/store and unconditional register kill.
+            addr = c.img.addr('TwiTransfer::activeBuffer_')
+            assert r[26] == index
+            loads = []
+            scan = pc
+            for reg, address in (('r18', addr), ('r19', addr+1)):
+                width, opcode, operands, _ = code[scan]
+                assert width == 4 and opcode == 'lds'
+                assert operands[0] == reg and int(operands[1], 0) == address
+                loads.append((opcode, operands))
+                scan += width
+            tail = (('add', ('r26', 'r18')), ('mov', ('r27', 'r19')),
+                    ('adc', ('r27', 'r1')), ('st', ('X', data)))
+            for opcode, operands in tail:
+                assert code[scan][:3] == (2, opcode, operands)
+                scan += 2
+            # ACK advances the receive policy; NACK prepares Stopping.
+            kill = code[scan][:3]
+            assert kill in ((2, 'ldd', (data, 'Z+9')),
+                            (2, 'ldi', (data, '0x02')))
+            sequence = (*loads, *tail, kill[1:])
+        elif code[after_add][1:3] == ('adc', ('r27', 'r19')):
             # ACK: X is the borrowed base, r19:r18 the zero-extended index.
             assert r[26] + 256*r[27] == base and r[18] == index and r[19] == 0
             sequence = (('add', ('r26', 'r18')), ('adc', ('r27', 'r19')),
@@ -309,11 +333,15 @@ class DmsForeground:
                 return
             reads=self.twi.reads[d['hardwareReadBegin']:d['hardwareReadEnd']]
             control,=[r['value'] for r in reads if r['register']=='0xbc']
-            progress=(d['before']['state']==1 and control&0x80) or (d['before']['state']!=1 and not control&0x10)
+            state=d['before']['state']
+            moving=state in (0x08,0x18,0x28,0x40,0x50)
+            stopping=state in (2,3)
+            assert moving or stopping, ('unexpected active DMS transfer state', state)
+            progress=(moving and control&0x80) or (stopping and not control&0x10)
             if progress and d['nowMs']-d['before']['lastEventAt']>=3:
                 writes=self.twi.writes[d['hardwareWriteBegin']:d['hardwareWriteEnd']]
                 assert not any(w['register']=='0xbc' and w['value']==0 for w in writes)
-                if d['before']['state']==1:assert d['after']['lastEventAt']==d['nowMs']
+                if moving:assert d['after']['lastEventAt']==d['nowMs']
                 else:assert d['after']['state']==(4 if d['before']['state']==2 else 0)
                 self.delayed_progress.append(dict(start=row['start'],end=now,serviceNowMs=d['nowMs'],
                     lastObservedEventMs=d['before']['lastEventAt'],control=control,
@@ -380,14 +408,14 @@ class DmsForeground:
             assert hardware['startWrite']==now
             if owner!=self.gauge:
                 self.external_owner(owner)
-                assert c.mem[owner+10]==1 and c.mem[owner+8]<=66
+                assert c.mem[owner+10]==0x08 and c.mem[owner+8]<=66
                 assert all('completion' in f for f in self.external_frames)
                 self.external_frames.append(dict(id=hardware['id'],owner=owner,startWrite=now,
                     addressByte=c.mem[owner+7],length=c.mem[owner+8]))
                 return
             g=self.current('gauge');state=self.gauge_state();transfer=self.transfer_state()
             assert transfer['active']==self.gauge
-            assert transfer['lastEventAt']==g['nowMs'] and transfer['state']==1
+            assert transfer['lastEventAt']==g['nowMs'] and transfer['state']==0x08
             assert not state['sequence'] or state['phase']==3
             if not self.frames:
                 assert state['phase']==4 and state['nextAt']==120 and g['nowMs']>=120

@@ -150,8 +150,9 @@ List of placeholder:
 %S0 : Steps per mm extruder0
 %S1 : Steps per mm extruder1
 %Ss : active current value of defaultHeatBedScanLiftMm
-%is : Stepper inactive time in seconds
-%ip : Max. inactive time in seconds
+%is : Motor idle preference, minutes or Off
+%ih : Heat idle preference, minutes or Off
+%il : Temporary M84 motor override, if different
 %Xm : PID drive min
 %XM : PID drive max
 %XD : PID max
@@ -253,7 +254,6 @@ more then one information page.
                         "sO:%sS um %sM",
                         "Z%hZ %x2%x5 %sC")
     #endif
-    #define UI_MOD_PAGES , &ui_page_mod
 
     #if UI_COLS<=16
         UI_PAGE4(ui_page_mod2,  "LayerHeight:%LH", /*12+LH(4)*/
@@ -269,8 +269,6 @@ more then one information page.
                                 )
     #endif
 
-    #define UI_MOD2_PAGES , &ui_page_mod2
-
     #if UI_COLS <= 16
         UI_PAGE4(ui_page_mod_wobble, "Off:X%wxY%wy",
                                     "X:A%waum ",
@@ -283,11 +281,7 @@ more then one information page.
                                     "PhaseXY:%wP\002")
     #endif
 
-    /* Merge pages together. Use the following pattern:
-    #define UI_PAGES {&name1,&name2,&name3} */
-    #define UI_PAGES {&ui_page1 UI_MOD_PAGES, &ui_page2, &ui_page3 UI_MOD2_PAGES, &ui_page_mod_wobble}
-
-    // How many pages do you want to have. Minimum is 1.
+    // UiInfoPages.h defines their order and identities.
 
 
 /* ============ MENU definition ================
@@ -475,10 +469,10 @@ UI_MENU(ui_menu_feedrate, UI_MENU_FEEDRATE)
 /** \brief General configuration settings */
 /** \brief Configuration->General menu */
 
-UI_MENU_ACTION2(ui_menu_stepper2,UI_ACTION_STEPPER_INACTIVE, UI_TEXT_STEPPER_OFF2_a, UI_TEXT_STEPPER_OFF2_b)
-UI_MENU_ACTION2(ui_menu_maxinactive2,UI_ACTION_MAX_INACTIVE, UI_TEXT_ALL_OFF2_a, UI_TEXT_ALL_OFF2_b)
-UI_MENU_LINK(ui_menu_general_stepper_inactive,UI_TEXT_STEPPER_OFF,ui_menu_stepper2)
-UI_MENU_LINK(ui_menu_general_max_inactive,UI_TEXT_ALL_OFF,ui_menu_maxinactive2)
+UI_MENU_ACTION4(ui_menu_stepper2,UI_ACTION_MOTOR_IDLE, UI_TEXT_MOTOR_IDLE, "After: %is", "Heat unchanged", "%il")
+UI_MENU_ACTION4(ui_menu_maxinactive2,UI_ACTION_HEAT_IDLE, UI_TEXT_HEAT_IDLE, "After: %ih", "Hotend + bed", "Motors as set")
+UI_MENU_LINK(ui_menu_general_stepper_inactive,UI_TEXT_MOTOR_IDLE,ui_menu_stepper2)
+UI_MENU_LINK(ui_menu_general_max_inactive,UI_TEXT_HEAT_IDLE,ui_menu_maxinactive2)
 
 
 #if NUM_EXTRUDER>1

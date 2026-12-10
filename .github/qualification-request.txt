@@ -2,3 +2,5 @@ Explicit full firmware qualification request
 
 2026-12-07: Initialize with owner-authorized CI trigger policy update.
 Update this file with the reason for a fresh exact-SHA qualification on ai-firmware-review. It must remain outside all paths-ignore patterns; the canonical, native and active supplemental workflows must all run.
+
+2026-12-09: Requalify unchanged CU059 firmware inputs after canonical #2671 attempts 1 and 2 exceeded the 45-minute CI job budget (47m52s / 47m11s, all steps successful, final status cancelled). Extend only CI execution/pair wait budgets; retain every existing check, failure, artifact identity and exact-SHA requirement.

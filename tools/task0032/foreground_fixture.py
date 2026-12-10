@@ -74,6 +74,12 @@ def required_layout(board):
         'TwiTransfer':(11,{'lastEventAt_':0,'bytes_':4,'addressByte_':7,'length_':8,'position_':9,'state_':10}),
         'IdleStatus':(5,{'startAt_':0,'pending_':4}),
         'PrintJob':(6,{'phase_':0,'phaseSince_':1,'terminal_':5}),
+        # One private byte per physically fitted hotend. Board counts and
+        # offsets are independent expectations, checked against linked DWARF.
+        'PrintPause':(45 if board in ('RF1000','RF2000-X44') else 46,
+            {'phase_':0,'pauseSinceSenseSample_':1,'parked_':2,'servicingMotion_':3,
+             'standbyAt_':4,'parkMm_':8,'returnPosition_':24,'extruderReturnSteps_':36,
+             'returnBeforeJog_':40,'temperatureRestore_':44}),
         'TemperatureController':TEMPERATURE_CONTROLLER,
         'ControllerReading':(5,{'publishedAt':0,'state':4}),
         'DigitCompensation':(24,{'forceSum_':6,'filteredDigits_':10,'sampleCount_':12,'digitZEnabled_':13,
@@ -264,16 +270,30 @@ def main_entry(img):
                     assert int(args[0][1:])+1 not in (int(low[1:]),int(high[1:])),(hex(pc),'copied pair overwritten')
                 todo.extend(predecessors[pc])
             direct_mul(last)
-    # GCC's framed main saves Y then allocates three local bytes via RCALL .+0.
-    # Reproduce these instructions; the warm fixture skips the remaining setup.
-    framed=code[main][1]=='push'
+    # Accept only the reviewed AVR-GCC prologues, authenticated against
+    # the linked opcodes. RCALL .+0 reserves three bytes on ATmega2560.
     frame_end=main
-    if framed:
-        expected=[('push',('r28',)),('push',('r29',)),('rcall',('.+0',)),
-                  ('in',('r28','0x3d')),('in',('r29','0x3e'))]
-        for i,pattern in enumerate(expected):
-            assert code.get(main+2*i,())[1:3]==pattern,(hex(main+2*i),pattern)
-        frame_end+=10
+    if code[main][1]=='push':
+        def expect(pc, op, args, raw):
+            assert code[pc][:3]==(2,op,args),(hex(pc),op,args)
+            assert bytes(img.flash[pc:pc+2])==raw,(hex(pc),raw)
+        expect(main,'push',('r28',),b"\xcf\x93")
+        expect(main+2,'push',('r29',),b"\xdf\x93")
+        frame_end=main+4
+        calls=pushes=0
+        while code[frame_end][1]=='rcall':
+            assert calls<3
+            expect(frame_end,'rcall',('.+0',),b"\x00\xd0")
+            frame_end+=2;calls+=1
+        while code[frame_end][1]=='push':
+            assert pushes<2
+            expect(frame_end,'push',('r1',),b"\x1f\x92")
+            frame_end+=2;pushes+=1
+        assert (calls,pushes) in ((0,2),(1,0),(3,2)),(calls,pushes)
+        expect(frame_end,'in',('r28','0x3d'),b"\xcd\xb7")
+        expect(frame_end+2,'in',('r29','0x3e'),b"\xde\xb7")
+        frame_end+=4
+        assert (img.symbols['_end']&0xffff)<=0x21fc-2-3*calls-pushes
     for pc,(_,op,args,_) in code.items():
         if pc<frame_end: continue
         assert op not in ('push','pop') and not (op=='rcall' and args==('.+0',))
@@ -298,14 +318,17 @@ def enter_main_frame(c,end,crt,stack_read=None):
     c.boundary=stop
     c.read=read_sp
     try:
-        c.run(main,limit=6,return_pc=crt)
+        c.run(main,limit=(end-main)//2+1,return_pc=crt)
         raise AssertionError('main prologue did not reach its reviewed boundary')
     except FrameEntered:
         pass
     finally:
         c.boundary=previous
         c.read=original_read
-    expected=0x21fc-(5 if end!=main else 0)
+    # The entry parser authenticated each instruction; derive actual stack
+    # reservation from this prefix, not a historical five-byte constant.
+    frame_ops=[c.img.code[pc][1] for pc in range(main,end,2)]
+    expected=0x21fc-frame_ops.count('push')-3*frame_ops.count('rcall')
     assert c.sp==expected and c.return_stack==[crt]
     if end!=main: assert c.pair(28)==expected
     return expected
@@ -331,7 +354,7 @@ def prepare_image(mod,img):
         init_cycles.append(c.cy)
     # Compiled profiles admitted by assumption. No EEPROM validation is
     # invented, and zero targets do not require a fabricated PID tune stamp.
-    for name in ('outputsAdmitted','loaded','lastOk'):
+    for name in ('outputsAdmitted','loaded'):
         c.symput(ram_symbol(img,name),1)
     c.symput(ram_symbol(img,'settingsFaultLatched'),0)
     pending=[name for name,addr in img.symbols.items()

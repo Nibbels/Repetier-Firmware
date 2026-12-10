@@ -4,6 +4,9 @@
 The removed single-axis script adapter's 32256 comparisons are preserved in
 this file at qualified Main 98c703ab. The common completion owner does not dispatch G1;
 its direct E/XYZ admission and unchanged modal state are replayed separately.
+The historical synthetic internal-GCode cases remain pinned at a4334c38;
+recheck that reference's origin difference separately, not via a live GCode flag.
+Live internal motion is covered by cu011-command-origin and the lifecycle replays.
 """
 from pathlib import Path
 import subprocess
@@ -30,7 +33,7 @@ static bool calibrated,inhibited,publishes,xyzPublished;
 static unsigned planned,admitted,diagnostics;
 static float plannedFeed,flow,digit;
 struct GCode {
-    unsigned mask; float X,Y,Z,E,F; bool internalCommand;
+    unsigned mask; float X,Y,Z,E,F;
     bool hasX(){return mask&1;}bool hasY(){return mask&2;}
     bool hasZ(){return mask&4;}bool hasE(){return mask&8;}
     bool hasF(){return mask&16;}bool hasNoXYZ(){return !(mask&7);}
@@ -45,7 +48,7 @@ namespace Printer {
     struct {void admitPrintMotion(){++admitted;}} printJob;
     void admitPrintMotion(){printJob.admitPrintMotion();}
     void setFeedrate(float);bool queueGCodeCoordinates(GCode*);
-    bool oldQueueGCodeCoordinates(GCode*);
+    bool oldQueueGCodeCoordinates(GCode*, bool historicalInternal);
 }
 namespace Com {void printFLN(const char*){++diagnostics;}void printErrorFLN(const char*){++diagnostics;}}
 namespace Extruder {bool allHeatersCalibrated(){return calibrated;}}
@@ -71,7 +74,7 @@ namespace PrintLine {
 }
 ''' + body + r'''
 // Independent reference: old host implementation, before factoring.
-bool Printer::oldQueueGCodeCoordinates(GCode* com) {
+bool Printer::oldQueueGCodeCoordinates(GCode* com, bool historicalInternal) {
     if (com->hasE() && !Extruder::allHeatersCalibrated()) {
         Com::printFLN(PSTR("Error: PID tune required before printing"));
         return false;
@@ -96,7 +99,7 @@ bool Printer::oldQueueGCodeCoordinates(GCode* com) {
     if (!isXYZMove && !isEMove)
         return false;
     const bool published = PrintLine::prepareQueueMove(false, true, Printer::feedrate, isXYZMove);
-    if (published && !com->internalCommand)
+    if (published && !historicalInternal)
         printJob.admitPrintMotion();
     return published;
 }
@@ -128,7 +131,7 @@ static void equal(Result a,Result b){
            a.d==b.d&&a.xyz==b.xyz&&a.ret==b.ret);
 }
 int main(){
-    unsigned hostCases=0;
+    unsigned hostCases=0, historicalCases=0;
     for(bool rel:{false,true})for(bool eRel:{false,true})
     for(bool cal:{false,true})for(bool inhibit:{false,true})
     for(bool pub:{false,true})for(int mult:{30,100,170})
@@ -136,16 +139,23 @@ int main(){
     for(float val:{-120.f,-90.f,-.5f,0.f,.008f,90.f,245.f})
     for(float f:{0.f,100.f,500.f,4800.f}){
         calibrated=cal;inhibited=inhibit;publishes=pub;flow=scale;digit=.9f;
-        for(unsigned mask=0;mask<32;++mask)for(bool internal:{false,true}){
-            GCode c{mask,val,val,val,val,f,internal};
-            reset(rel,eRel,mult);auto old=capture(Printer::oldQueueGCodeCoordinates(&c));
+        for(unsigned mask=0;mask<32;++mask){
+            GCode c{mask,val,val,val,val,f};
+            reset(rel,eRel,mult);auto old=capture(Printer::oldQueueGCodeCoordinates(&c,false));
+            // Preserve the historical synthetic internal reference's independent
+            // modal/coordinate result and lack of job admission.
+            reset(rel,eRel,mult);auto historical=capture(Printer::oldQueueGCodeCoordinates(&c,true));
+            assert(old.a==unsigned(old.ret));
+            auto expectedHistorical=old;expectedHistorical.a=0;
+            equal(expectedHistorical,historical);
+            ++historicalCases;
             reset(rel,eRel,mult);equal(old,capture(Printer::queueGCodeCoordinates(&c)));
             ++hostCases;
         }
 
     }
     reset(false,false,100);
-    GCode waiting{1,10,0,0,0,0,false};
+    GCode waiting{1,10,0,0,0,0};
     scanAfterWait=true;
     assert(!Printer::queueGCodeCoordinates(&waiting) && !planned && !admitted);
     scanAfterWait=false;
@@ -162,8 +172,8 @@ int main(){
     assert(diagnostics==beforeLoss.d+1);
     diagnostics=beforeLoss.d;
     equal(beforeLoss,capture(false));
-    assert(hostCases==516096);
-    std::printf("%u host motion comparisons PASS\n",hostCases);
+    assert(hostCases==258048 && historicalCases==258048);
+    std::printf("%u actual host motion comparisons, %u historical origin comparisons PASS\n",hostCases,historicalCases);
 }
 '''
 with tempfile.TemporaryDirectory() as d:

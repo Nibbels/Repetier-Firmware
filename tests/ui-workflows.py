@@ -38,7 +38,7 @@ def main():
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
     macros += "\n" + "\n".join(re.findall(r"^constexpr int (?:UI_ACTION_\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;", header, re.M))
-    macros += "\n#include \"DisplayModes.h\"\n#include \"PartFanControl.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER + 1)\n"
+    macros += "\n#include \"UiInfoPages.h\"\n#include \"DisplayModes.h\"\n#include \"PartFanControl.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER + 1)\n"
     macros += "\n" + section(read("Extruder.h"), "class ToolOffsets {", "class Extruder;")
     geometry = section(header, "#define UI_ROWS 4", "// Menu record kinds")
     # Both character ROMs (only the cursor glyphs are relevant).
@@ -67,8 +67,6 @@ def main():
     assert re.search(r"UI_MENU_LINK\(ui_menu_conf_preheat,\s*UI_TEXT_PREHEAT_PROFILES,\s*ui_menu_preheat\)", menu)
     assert re.search(r"UI_MENU_LINK\(ui_menu_main3,\s*UI_TEXT_EXTRUDER,\s*ui_menu_extruder\)", menu)
     assert re.search(r"UI_MENU_LINK\(ui_menu_main5,\s*UI_TEXT_CONFIGURATION,\s*ui_menu_configuration\)", menu)
-    assert "#define UI_PAGES {&ui_page1 UI_MOD_PAGES," in menu
-    assert "#define UI_MOD_PAGES , &ui_page_mod" in menu
     for key, action in (("E1", "UP"), ("E2", "DOWN")):
         assert f"if (!Gpio::Pin<ENABLE_KEY_{key}>::read()) {{ ++pressed; action = UI_ACTION_RF_HEAT_BED_{action}; }}" in ui
     assert "case ZOffset:break; // the selected external profile owns the live value" in read("EepromZoneLive.cpp")
@@ -78,7 +76,8 @@ def main():
     parser = (section(fmt, "void UIDisplay::parse(", "// Format a complete placeholder")
               + section(fmt, "void UIDisplay::renderField(", "        case 'a':")
               + section(fmt, "        case 'H':", "        case 'e':")
-              + section(fmt, "        case 'm':", "        case 'M':"))
+              + section(fmt, "        case 'm':", "        case 'M':")
+              + section(fmt, "        case 'i': {", "        case 'O':"))
     parser = parser.replace("    switch (c1) {", "    (void)allowMessageExpansion;\n    switch (c1) {")
     # AVR stores menu pointers in an unsigned int. The non-PIE host executable
     # has static menu addresses below INT_MAX; adapt only the pointer casts.
@@ -116,6 +115,7 @@ def main():
         + section(settings, "    case UI_ACTION_ZOFFSET:", "    case UI_ACTION_HEATED_BED_TEMP:")
         + section(settings, "    case UI_ACTION_HEATED_BED_TEMP:", "#if NUM_EXTRUDER > 1\n    case UI_ACTION_EXTRUDER_OFFSET_X:")
         + section(settings, "    case UI_ACTION_PREHEAT_A_BED:", "    case UI_ACTION_ZOFFSET:")
+        + section(settings, "    case UI_ACTION_MOTOR_IDLE:", "    case UI_ACTION_PRINT_ACCEL_X:")
         + "default: assert(false); } }\n"
         + "#if NUM_EXTRUDER > 1\nnamespace Printer {\n"
         + section(read("Printer.h"), "    static INLINE float getMaxExtruderOffsetMM(", "\n#endif")
@@ -153,7 +153,8 @@ def main():
         delay = section(header, "    static constexpr millis_t menuAutoReturnDelayMs", "    millis_t autoReturnTime_")
         for name, text in (("panel-guard.inc", guard), ("menu-delay.inc", delay),
                            ("defs.inc", macros), ("firmware.inc", generated), ("menus.inc", menu_defs),
-                           ("menu-data.inc", menu_data)):
+                           ("menu-data.inc", menu_data),
+                           ("info-pages.inc", section(ui, "#define UI_INFO_PAGE_POINTER(", "// A request invalidates all rows."))):
             (build / name).write_text(text, encoding="utf-8")
         (build / "test.cpp").write_text(HARNESS, encoding="utf-8")
         # Match stock extruder counts and the X44 retrofit from the AVR build.
@@ -203,6 +204,7 @@ using millis_t = uint32_t;
 #include "defs.inc"
 #include "BedMesh.h"
 #include "PreheatProfiles.h"
+#include "MachineInactivity.h"
 #include "ZOffset.h"
 #include "BedTemperatureLimit.h"
 #include "ThermalEmergencyPanel.h"
@@ -211,6 +213,10 @@ struct TemperatureController {
     int ceiling, targetTemperatureC;
     float currentTemperatureC;
     int maximumTargetC() const { return ceiling; }
+    // Fixture models setter publication; actual controller admission is
+    // covered separately by the thermal, target-domain and fault replays.
+    static constexpr bool isHeatingTarget(float target){return target>=MAX_ROOM_TEMPERATURE;}
+    bool heatingRequested() const{return isHeatingTarget(targetTemperatureC);}
 };
 #define PROGMEM
 #define PSTR(x) x
@@ -342,7 +348,9 @@ uint8_t activeMenuModes() { return activeModes; }
 bool uiError=false;
 bool isUIErrorMessage() { return uiError; }
 void setUIErrorMessage(bool v) { uiError=v; }
-struct { unsigned calls=0; void recordActivity(millis_t t) { assert(t==5); ++calls; } } inactivity;
+MachineInactivity inactivity;
+bool fixtureHeatInhibited=false;
+bool heatingInhibited(){return fixtureHeatInhibited || printJob.terminal;}
 struct { void schedule(millis_t t) { assert(t==10005); } } idleStatus;
 }
 struct TestTool {unsigned id; ToolOffsets offsetMM;};
@@ -356,10 +364,22 @@ void manageTemperatures(){
     ++thermalPasses;
     if(latchThermalFault) Printer::printJob.terminal=true;
 }
-void setTemperatureForAllExtruders(int v) { hotend=v; }
-void setHeatedBedTemperature(int v) { heatedBedController.targetTemperatureC=bed=v; }
+// Modeled actuator boundary: either publish the target or report a refused
+// target as zero. A terminal transition can occur during the setter.
+bool rejectFixtureTarget=false, terminalOnTarget=false;
+int fixtureTarget(int v){
+    const int accepted = rejectFixtureTarget || Printer::heatingInhibited() ||
+        Printer::printJob.externalChangesBlocked() ? 0 : v;
+    if(terminalOnTarget) Printer::printJob.terminal=true;
+    return accepted;
+}
+void setTemperatureForAllExtruders(int v) {
+    hotend=v;
+    for(int h=0;h<NUM_EXTRUDER;++h) hotends[h].targetTemperatureC=fixtureTarget(v);
+}
+void setHeatedBedTemperature(int v) { heatedBedController.targetTemperatureC=bed=fixtureTarget(v); }
 void setTemperatureForExtruder(int v, int channel) {
-    assert(channel>=0 && channel<NUM_EXTRUDER); hotends[channel].targetTemperatureC=v;
+    assert(channel>=0 && channel<NUM_EXTRUDER); hotends[channel].targetTemperatureC=fixtureTarget(v);
 }
 }
 static float scanLift=1.0f;
@@ -372,6 +392,15 @@ void storeScanLift(float value){assert(value==scanLift);++liftStores;}
 void storePreheatProfiles();
 bool ready=true, failNext=false;
 bool settingsReady(){return ready;}
+// Modeled persistence edge, with the actual MachineInactivity publication.
+// Real Session/CRC/byte tears and storage-failure effects have separate tests.
+unsigned idleStores=0;
+bool idleStoreOK=true;
+bool storeInactivity(bool motor,uint8_t q){
+    ++idleStores;
+    if(!idleStoreOK)return false;
+    return motor?Printer::inactivity.setMotorPreference(q):Printer::inactivity.setHeatPreference(q);
+}
 unsigned toolStores=0;
 void storeSecondaryToolOffset(bool, float);
 const char* recoveryDialogTag(){return "EEPROM recovery";}
@@ -466,8 +495,12 @@ UI_PAGE4(compact_info_fixture,"Alpha","Beta","Gamma","Delta")
 UI_MENU_ACTION2(compact_edit_fixture,UI_ACTION_DUMMY,"First","Second")
 static_assert(sizeof(compact_info_fixture_entries)==4*sizeof(const char*),"direct info row pointers");
 static_assert(sizeof(compact_edit_fixture_entries)==2*sizeof(const char*),"direct action row pointers");
-const UIMenu* const ui_pages[] = UI_PAGES;
-constexpr uint8_t panelPageCount=sizeof(ui_pages)/sizeof(ui_pages[0]);
+#include "info-pages.inc"
+static_assert(panelPageCount==6, "six shipped status pages");
+static void checkInfoPageBinding() {
+    const UIMenu* const expected[] = {&ui_page1,&ui_page_mod,&ui_page2,&ui_page3,&ui_page_mod2,&ui_page_mod_wobble};
+    for (unsigned i=0; i<6; ++i) assert(ui_pages[i]==expected[i]);
+}
 bool visibilityRendering=false;
 const uint8_t LCDLineOffsets[] = UI_LINE_OFFSETS;
 #include "PanelJogKeys.h"
@@ -640,6 +673,71 @@ void temperatureKeys() {
         }
     }
 }
+// Actual renderer and setting/action fragments, independent literal UI and
+// elapsed-time oracles. Only storage and heater publication are modeled.
+void idlePanelContract(){
+    auto& owner=Printer::inactivity;
+    const auto savedOwner=owner;
+    const auto savedA=Printer::preheatProfiles.get(PreheatProfiles::Profile::A);
+    const int savedBed=Extruder::bed, savedHotend=Extruder::hotend;
+    const std::string savedStatus=status;
+    const int savedTargets[]={hotends[0].targetTemperatureC,hotends[1].targetTemperatureC,heatedBedController.targetTemperatureC};
+    const auto savedEeprom=HAL::eeprom;
+    const auto savedWrites=HAL::writes;
+    auto field=[](const char* format){uid.col=0;uid.parse(format);return std::string(uid.printCols);};
+    for(unsigned q=0;q<=72;++q){
+        assert(owner.restorePreferences(q,72-q));
+        const auto text=[](unsigned n){return n?std::to_string(n*5)+" min":std::string("Off");};
+        assert(field("%is")==text(q) && field("%ih")==text(72-q) && field("%il").empty());
+    }
+    assert(owner.restorePreferences(6,0) && owner.setStepperTimeoutSeconds(17));
+    assert(field("%is")=="30 min" && field("%ih")=="Off" && field("%il")=="M84: 17 s");
+    assert(owner.setStepperTimeoutSeconds(0) && field("%il")=="M84: Off");
+    assert(owner.setStepperTimeoutSeconds(21600) && field("%il")=="M84: 21600 s");
+    assert(owner.setStepperTimeoutSeconds(17));
+    unsigned writes=EEPROM::idleStores;
+    uid.changeSwitchCase(UI_ACTION_HEAT_IDLE,1);
+    assert(++writes==EEPROM::idleStores && field("%ih")=="5 min" && field("%il")=="M84: 17 s");
+    uid.changeSwitchCase(UI_ACTION_MOTOR_IDLE,0);
+    assert(writes==EEPROM::idleStores && owner.effectiveMotorSeconds()==17);
+    EEPROM::idleStoreOK=false;
+    uid.changeSwitchCase(UI_ACTION_MOTOR_IDLE,1);
+    assert(++writes==EEPROM::idleStores && field("%is")=="30 min" && field("%il")=="M84: 17 s");
+    EEPROM::idleStoreOK=true;
+    uid.changeSwitchCase(UI_ACTION_MOTOR_IDLE,1);
+    assert(++writes==EEPROM::idleStores && field("%is")=="35 min" && field("%il").empty());
+    // HAL's fixture clock is exactly 5 ms, including wrapped old timestamps.
+    auto seed=[&]{assert(owner.restorePreferences(6,1) && owner.setStepperTimeoutSeconds(1));owner.recordActivity(5u-300001u);};
+    auto expired=[&]{return owner.stepperTimeoutExpired(5) && owner.heatTimeoutExpired(5);};
+    auto refreshed=[&]{assert(!owner.stepperTimeoutExpired(1005) && owner.stepperTimeoutExpired(1006));
+                        assert(!owner.heatTimeoutExpired(300005) && owner.heatTimeoutExpired(300006));};
+    using P=PreheatProfiles::Profile;
+    assert(!Printer::preheatProfiles.readStored(P::A,{65,195}));
+    seed(); assert(expired()); uid.mainSwitchCase(UI_ACTION_PREHEAT_A); refreshed();
+    assert(!Printer::preheatProfiles.readStored(P::A,{0,0}));
+    seed(); uid.mainSwitchCase(UI_ACTION_PREHEAT_A); assert(expired());
+    assert(!Printer::preheatProfiles.readStored(P::A,{65,195}));
+    Extruder::rejectFixtureTarget=true;
+    seed(); uid.mainSwitchCase(UI_ACTION_PREHEAT_A); assert(expired());
+    Extruder::rejectFixtureTarget=false;
+    Extruder::terminalOnTarget=true;
+    seed(); uid.mainSwitchCase(UI_ACTION_PREHEAT_A); assert(Printer::printJob.terminal && expired());
+    Extruder::terminalOnTarget=false; Printer::printJob.terminal=false;
+    // A changed active single-heater target starts a fresh interval; an
+    // unchanged or passive target, and a refused publication, do not.
+    heatedBedController.targetTemperatureC=0;
+    seed();uid.changeSwitchCase(UI_ACTION_HEATED_BED_TEMP,1);refreshed();
+    assert(heatedBedController.targetTemperatureC>=33);
+    seed();uid.changeSwitchCase(UI_ACTION_HEATED_BED_TEMP,0);assert(expired());
+    seed();uid.changeSwitchCase(UI_ACTION_HEATED_BED_TEMP,-127);assert(expired() && heatedBedController.targetTemperatureC==0);
+    Extruder::rejectFixtureTarget=true;
+    seed();uid.changeSwitchCase(UI_ACTION_HEATED_BED_TEMP,1);assert(expired() && heatedBedController.targetTemperatureC==0);
+    Extruder::rejectFixtureTarget=false;
+    assert(HAL::eeprom==savedEeprom && HAL::writes==savedWrites);
+    assert(!Printer::preheatProfiles.readStored(P::A,savedA));
+    hotends[0].targetTemperatureC=savedTargets[0];hotends[1].targetTemperatureC=savedTargets[1];heatedBedController.targetTemperatureC=savedTargets[2];
+    Extruder::bed=savedBed;Extruder::hotend=savedHotend;status=savedStatus;owner=savedOwner;
+}
 void preheat() {
     using P=PreheatProfiles::Profile;
     HAL::eeprom.fill(0xff);
@@ -701,6 +799,7 @@ void preheat() {
     rowIs(1,char(CHAR_SELECTOR),UI_COLS==16?"B B140 E270":"B Bed 140 Ext 270");
     // All four values survived the panel changes independently, including boundaries.
     assert(Printer::preheatProfiles.get(P::A).hotend==270 && Printer::preheatProfiles.get(P::B).bed==140);
+    idlePanelContract();
 }
 void offset() {
     auto& z=Printer::zOffset;
@@ -1359,7 +1458,7 @@ static void displayServiceOrder() {
         assert(panel.lcd[row]==expected);
     }
 }
-int main() { temperatureKeys(); meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); pidMenuContext(); compactPages(); recoveryDialog(); physicalConfirmation(); partialPageChanges(); displayServiceOrder(); }
+int main() { checkInfoPageBinding(); temperatureKeys(); meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); pidMenuContext(); compactPages(); recoveryDialog(); physicalConfirmation(); partialPageChanges(); displayServiceOrder(); }
 '''
 
 

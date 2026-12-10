@@ -6,8 +6,8 @@
 namespace EepromZones {
 class LiveSettings {
 public:
-    // Bed safety is commissioned separately; slot 18 has no live settings.
-    static constexpr uint32_t BulkMask=Active & ~(blockBit(BedSafety) | blockBit(Reserved18));
+    // Bed safety is commissioned separately.
+    static constexpr uint32_t BulkMask=Active & ~blockBit(BedSafety);
     bool operator()(uint8_t id,uint8_t* data,uint8_t n) const;
     // BedSafety is staged separately and may only be published after a
     // successful complete session.

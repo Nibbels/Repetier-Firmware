@@ -33,7 +33,7 @@ def main():
     assert queue["reviewed"] and not queue["releaseProof"]
     assert review.review_ack_only_source(firmware) > 0
     assert queue["sourceSpanSha256"]["GCodeFields.h:namespace GCodeFields {"] == (
-        "ee58b17694c34277579710b3258c4338b35e4c28a0846bfd374183ed84cfdd05")
+        "303908a246730739bfadfe1abaabd041213b55b634be9ddd97f9762a5c1e33db")
     with tempfile.TemporaryDirectory(prefix="rfx-source-spans-") as directory:
         root = Path(directory) / "Repetier"
         shutil.copytree(firmware, root)
@@ -42,7 +42,8 @@ def main():
         assert original.endswith("} // namespace GCodeFields\n")
         # A second newline must not be silently trimmed as in the old
         # CompareDeadline exception. Also reject a real definition change.
-        for changed in (original + "\n", original.replace("IIndex, JIndex", "JIndex, IIndex", 1)):
+        for changed in (original + "\n", original.replace("IIndex, JIndex", "JIndex, IIndex", 1),
+                        original.replace("maxReceiveFrameBytes = 96", "maxReceiveFrameBytes = 97", 1)):
             assert changed != original
             fields.write_text(changed)
             expect_rejection(review.review_prepared_queue_source, root, fields.name)

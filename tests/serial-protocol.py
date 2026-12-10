@@ -25,6 +25,8 @@ def main():
     inject("    if(admitted)commandQueue.publish();",
            "    if(admitted){commandQueue.publish();researchAfterCommit();}")
     command_loop = (firmware / "Commands.cpp").read_text(encoding="utf-8")
+    wait_owner = command_loop[command_loop.index("void MachineInactivity::WaitOwner::admit()"):
+                              command_loop.index("bool Commands::waitForMotion(")]
     periodic = command_loop.split("void Commands::checkForPeriodicalActions(enum FirmwareState state) {", 1)[1]
     periodic = periodic.split("    const bool scanTickDue", 1)[0]
     motion = (firmware / "GCodeMotion.cpp").read_text(encoding="utf-8")
@@ -57,6 +59,7 @@ def main():
     with TemporaryDirectory(prefix="rfx-serial-replay-") as directory:
         build = Path(directory)
         (build / "serial-periodic-prefix.inc").write_text(periodic, encoding="utf-8")
+        (build / "serial-wait-owner.inc").write_text(wait_owner, encoding="utf-8")
         (build / "serial-blocking-waits.inc").write_text(dwell + wait_heaters, encoding="utf-8")
         (build / "serial-heater-policy.inc").write_text(heater_policy, encoding="utf-8")
         (build / "legacy-dispatch.inc").write_text("namespace GCodeCommands {\n" + legacy + "}\n" + entry, encoding="utf-8")

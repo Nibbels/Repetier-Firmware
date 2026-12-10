@@ -114,6 +114,7 @@ def generated(src, position_test=True):
 #define __AVR_ATmega2560__ 1
 #include "BoardConfiguration.h"
 #include "PrintJob.h"
+#include "MachineInactivity.h"
 #include "BedTemperatureLimit.h"
 #include "DecimalDigits.h"
 using std::isnan;
@@ -121,6 +122,7 @@ using std::isinf;
 using fast8_t = uint8_t;
 static std::string output;
 struct HAL {
+    static uint32_t timeInMilliseconds() { return 100; }
     static char readFlashByte(const char* p) { return *p; }
     static void serialWriteByte(char c) { output += c; }
 };
@@ -201,6 +203,7 @@ struct Printer {
     static void updateXYTravelLimits() {}
     static bool blockAll, cmpPending;
     static PrintJob printJob;
+    static MachineInactivity inactivity;
     static Advance extrusionOutput;
     static Pause pause;
     static XYMotion xyMotion;
@@ -229,6 +232,7 @@ CartesianPlanner Printer::cartesianPlanner;
 float Printer::maxXYJerk_=MAX_JERK, Printer::maxZJerk_=MAX_ZJERK;
 bool Printer::blockAll=false, Printer::cmpPending=false;
 PrintJob Printer::printJob;
+MachineInactivity Printer::inactivity;
 Advance Printer::extrusionOutput;
 Pause Printer::pause;
 XYMotion Printer::xyMotion;
@@ -248,6 +252,7 @@ static bool abortWait=false;
 static unsigned pumps=0;
 void Commands::checkForPeriodicalActions(FirmwareState state) {
     assert(state==Processing);
+    assert(Printer::inactivity.waitActive());
     ++pumps;
     if (abortWait) {
         assert(Printer::printJob.beginStop());
@@ -295,7 +300,7 @@ int main() {
         abortWait=abort; pumps=0; reads=0;
         sendAck();
         GCodeCommands::reportEndstops();
-        assert(pumps==1);
+        assert(pumps==1 && !Printer::inactivity.waitActive());
         assert(Printer::printJob.commandsBlocked()==abort);
         assert(PrintLine::queued==abort && Printer::cmpPending==abort);
         // The output comparison below proves no report after canceled wait.
@@ -333,6 +338,8 @@ int main() {
         body(tc,"bool TemperatureController::setBedEmergencyCutoff("),
         lighting,model2,zpred,model3,getters,endstops,model5,derived,
         command_prefix,line(ch,"enum class MotionWait"),line(ch,"enum class PauseWait"),model6,
+        body(commands,"void MachineInactivity::WaitOwner::admit()"),
+        body(commands,"MachineInactivity::WaitOwner::~WaitOwner()"),
         body(commands,"bool Commands::waitForMotion("),report,position,
         "namespace GCodeCommands {",body(system,"void reportConfiguration()"),
         body(system,"void reportPosition()") if position_test else "",

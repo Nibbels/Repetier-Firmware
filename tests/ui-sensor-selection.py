@@ -44,6 +44,7 @@ harness = r'''
 #include "TemperatureSensorCatalog.h"
 #include "RMathBounds.h"
 #include "UiSettingIncrement.h"
+#include "UiInfoPages.h"
 constexpr uint8_t NUM_TEMPERATURE_LOOPS = NUM_EXTRUDER + 1;
 enum Event { Invalidate, Refresh, Store, Tune };
 #include "pid-menu-records.inc"
@@ -81,10 +82,11 @@ void storeDriveLimit(uint8_t heater,bool maximum,uint8_t value) {
     events.push_back(Store); storedHeater=heater; storedMax=maximum; storedDrive=value;
     assert(value==(maximum?controllers[heater].pidDriveMax:controllers[heater].pidDriveMin));
 }
-void storePidCalibration(uint8_t heater) {
+bool storePidCalibration(uint8_t heater) {
     events.push_back(Store); storedHeater=heater;
     storedType=controllers[heater].sensorType;
     storedPower=controllers[heater].pidMax;
+    return true;
 }
 }
 struct UIDisplay {

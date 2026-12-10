@@ -39,11 +39,26 @@ def partition_case(row, *, detailed=False):
     def own(a, b):
         return sum(max(0, min(y,b)-max(x,a)) for x,y in slices)
     execute, = [v for v in c['executions'] if v['decoded']['g'] == 1]
-    line = execute['decoded']['line']
-    assert line == 1 and not execute['decoded']['internal']
+    decoded = execute['decoded']
+    line = decoded['line']
+    assert line == 1
     frame, = [v for v in c['frameCalls'] if v['decoded']['line'] == line]
     ack, = [v for v in c['spanCalls'] if v['line'] == line]
-    assert frame['decoded'] == execute['decoded']
+    assert frame['decoded'] == decoded
+    if 'internal' in decoded:
+        # Original linked archives retain the actual decoded byte witness.
+        assert decoded['internal'] is False
+        assert 'origin' not in decoded and 'fifoSlot' not in decoded
+    else:
+        # New linked witness: exact address/slot and admission derived from
+        # the live FIFO stores, not an invented false internal flag.
+        assert decoded['origin'] == 'host-fifo'
+        assert type(decoded['fifoSlot']) is int and decoded['fifoSlot'] in (0, 1)
+        admitted, = [v for v in c['admissions'] if v['line'] == line]
+        assert set(admitted) == set(decoded) | {'cycle','count'}
+        assert all(admitted[k] == v for k,v in decoded.items())
+        assert admitted['count'] in (1, 2)
+        assert frame['start'] <= admitted['cycle'] <= frame['end']
     assert frame['end'] <= ack['start'] < ack['end'] <= execute['start'] < execute['end']
     assert len(p['publications']) == len(p['activations']) == len(p['retirements']) == 1
     publication = p['publications'][0]

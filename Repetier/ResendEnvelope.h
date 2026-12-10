@@ -83,7 +83,7 @@ struct ResendEnvelope {
     // already performs it. Call binaryParsed() with that actual result.
     static ResendEnvelope binary(const uint8_t* bytes,uint8_t length) {
         ResendEnvelope out;
-        if(length<6 || length>96)return out;
+        if(length<6 || length>GCodeFields::maxReceiveFrameBytes)return out;
         const uint16_t flags=uint16_t(bytes[0])|(uint16_t(bytes[1])<<8);
         if((flags & (GCodeFields::binaryMarker | GCodeFields::NField)) != (GCodeFields::binaryMarker | GCodeFields::NField)
             || (flags & GCodeFields::reservedPrimaryFields) || !(flags & GCodeFields::commandFields))return out;

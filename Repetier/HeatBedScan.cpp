@@ -243,7 +243,7 @@ void HeatBedScan::initialize() {
     Printer::idleStatus.cancel();
     Calibration::scanProbe.reset();
     stabilityRequired_ = false;
-    Com::printFLN(PSTR("Scan: free hotend; release filament or wait"));
+    Com::printFLN(PSTR("Scan: Keep the hotend unloaded. Relieve filament tension; allow DMS readings to settle."));
 
     BedMesh::clearWorking();
 

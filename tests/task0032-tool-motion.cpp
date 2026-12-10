@@ -27,7 +27,8 @@ std::vector<std::string> messages;
 #define UI_STATUS(x) do { messages.emplace_back(x); } while (0)
 #define UI_STATUS_UPD(x) UI_STATUS(x)
 void injectTerminal();
-extern bool lastOk;
+extern bool busy;
+bool resultObserved=false,observedResult=false;
 void assertMicroStorageContext();
 bool microOperation=false,driveDisabled=false,completedDrain=false;
 bool homed=false;
@@ -45,13 +46,14 @@ struct Device {
     uint32_t now() const {return 0;}
     uint8_t readReady(uint16_t p) {
         assertMicroStorageContext();++transactionReads;
-        assert(!resultPending || !lastOk);
+        assert(!resultPending || (busy && !resultObserved));
         if(terminalOnRead==p) {terminalOnRead=-1;injectedRead=p;injectTerminal();}
         return bytes[p];
     }
     void updateReady(uint16_t p,uint8_t v) {
         assertMicroStorageContext();
-        assert(!resultPending || !lastOk);
+        if(microOperation)assert(driveDisabled);
+        assert(!resultPending || (busy && !resultObserved));
         ++programs;
         if(dropNextWrite || dropAddress==p) {dropNextWrite=false;dropAddress=-1;return;}
         bytes[p]=v;
@@ -61,7 +63,7 @@ struct Device {
     }
     void service(){assert(false);}
 } device;
-bool busy=false,loaded=false,lastOk=false,settingsFaultLatched=false;
+bool busy=false,loaded=false,settingsFaultLatched=false;
 volatile bool outputsAdmitted=false;
 bool publicationExpectedOwned=false;
 Session<Device> session(){return Session<Device>(device,busy,configuredProfile());}
@@ -203,6 +205,7 @@ struct UIDisplay {
     void changeMicrostepSetting(int,int8_t);
     void setStatusP(const char* s){messages.emplace_back(s);}
     void refreshPage(){}
+    void dismissRecoveryDialog(){assert(!outputsAdmitted&&Printer::blockAll);}
 } uid;
 struct Commands {
     enum class MotionWait:uint8_t {AllOutputs};
@@ -214,7 +217,7 @@ struct {uint8_t mask=0xff;bool readyFor(uint8_t channels){return (mask&channels)
 // Hardware/XYZ maintenance adapters are explicit fixture boundaries. The
 // production UI, EEPROM owner, storage, field validation and E Apply are real.
 void assertMicroStorageContext(){
-    if(microOperation)assert(busy && driveDisabled && completedDrain && exclusionDepth && interruptsEnabled);
+    if(microOperation)assert(busy && completedDrain && exclusionDepth && interruptsEnabled);
 }
 void Printer::disableAllSteppersNow(){
     assert(exclusionDepth && interruptsEnabled && completedDrain && !PrintLine::queued && !PrintLine::direct && !scanActive);
@@ -225,8 +228,14 @@ bool meshAccepts=true;
 void Printer::updateDerivedParameter(){assert(driveDisabled && exclusionDepth && interruptsEnabled);++derivedCalls;}
 namespace Drv8711 {
     uint8_t modes[5]={5,5,4,5,5};
-    uint8_t microstepMode(uint8_t a){assert(a<5);return modes[a];}
-    void setMicrostepMode(uint8_t a,uint8_t value){assert(a<5 && a!=Z_AXIS && driveDisabled && exclusionDepth && completedDrain && interruptsEnabled);modes[a]=value;++driverWrites;}
+    MicrostepMode microstepMode(MicrostepGroup group){return static_cast<MicrostepMode>(modes[group==MicrostepGroup::XY?X_AXIS:E_AXIS]);}
+    void setMicrostepMode(MicrostepGroup group,MicrostepMode value){
+        assert(busy && driveDisabled && exclusionDepth && completedDrain && interruptsEnabled);
+        const uint8_t a=group==MicrostepGroup::XY?X_AXIS:E_AXIS;
+        assert(device.bytes[group==MicrostepGroup::XY?0x083b:0x08c3]==modeValue(value));
+        assert(device.bytes[Header::State]==Header::Clean && device.bytes[Header::StateInverse]==uint8_t(~Header::Clean));
+        modes[a]=modes[a+1]=modeValue(value);driverWrites+=2;
+    }
 }
 void invalidateBedMeshForReload(){assert(driveDisabled && exclusionDepth && interruptsEnabled);++workingMeshInvalidations;}
 #include "persist-owner.inc"
@@ -235,10 +244,6 @@ bool invalidateMeshes(){
     if(!meshAccepts){failSettings(Result::TransportFault);return false;}return true;
 }
 #include "store-microstep.inc"
-static unsigned short checkedMicrostepsFromMode(uint8_t mode) {
-    assert(mode <= 8); // Preserve the original UI fixture precondition oracle.
-    return Drv8711::microstepsFromMode(mode);
-}
 #include "ui-microstep.inc"
 #include "store-tool.inc"
 #include "apply-current.inc"
@@ -246,6 +251,12 @@ static unsigned short checkedMicrostepsFromMode(uint8_t mode) {
 const char ui_text_home_unknown[]="home unknown",ui_text_set_origin[]="set origin";
 void showError(const char*,const char*){assert(false);}
 #include "select-tool.inc"
+bool observeToolStore(uint8_t tool,EEPROM::ToolMotionSetting setting,float proposed) {
+    assert(device.resultPending&&!resultObserved);
+    observedResult=EEPROM::storeToolMotion(tool,setting,proposed);
+    resultObserved=true;
+    return observedResult;
+}
 #include "ui-tool.inc"
 
 using Setting=EEPROM::ToolMotionSetting;
@@ -256,12 +267,14 @@ constexpr int actions[2][5]={
     {UI_ACTION_EXTR_STEPS_E1,UI_ACTION_ADVANCE_L_E1,UI_ACTION_EXTR_ACCELERATION_E1,UI_ACTION_EXTR_MAX_FEEDRATE_E1,UI_ACTION_EXTR_START_FEEDRATE_E1}};
 
 bool storeTool(uint8_t tool,Setting setting,float proposed){
+    resultObserved=observedResult=false;
     device.resultPending=true;
-    const bool result=EEPROM::storeToolMotion(tool,setting,proposed);
+    const bool result=observeToolStore(tool,setting,proposed);
     device.resultPending=false;
     return result;
 }
 void editTool(int action,int8_t increment){
+    resultObserved=observedResult=false;
     device.resultPending=true;
     uid.changeExtruderSetting(action,increment);
     device.resultPending=false;
@@ -285,29 +298,32 @@ float live(uint8_t t,unsigned field){
     }
     assert(false);return 0;
 }
+Field toolField(uint8_t tool,unsigned field){return shifted(schema[field],tool*((field==0 || field==2)?8:32));}
 float stored(uint8_t tool,unsigned field){
     auto s=session();uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
-    assert(s.read(Extruder0Motion+tool,data,length(Extruder0Motion+tool),alerts)==Result::Ok);
-    BlockDecoder d(Extruder0Motion+tool,data,length(Extruder0Motion+tool));
-    return d.f32(shifted(schema[field],tool*SlotSize));
+    const uint8_t id=(field==0 || field==2)?uint8_t(ECalibration):uint8_t(Extruder0Motion+tool);
+    assert(s.read(id,data,length(id),alerts)==Result::Ok);
+    BlockDecoder d(id,data,length(id));
+    return d.f32(toolField(tool,field));
 }
 void seed(float feed=1,float jerk=1,float step=2,float accel=10000){
     for(unsigned h=0;h<NUM_TEMPERATURE_LOOPS;++h)tempController[h]=&heaters[h];
     FactoryDefaults defaults(1.0f,5);auto s=session();Inspection state;
     assert(s.restore(defaults,state)==Result::Ok);
     for(uint8_t t=0;t<NUM_EXTRUDER;++t){
-        const auto f=[&](Field field){return shifted(field,t*SlotSize);};
-        const Patch values[]={Patch::real(f(schema[0]),step),Patch::real(f(schema[1]),0),Patch::real(f(schema[2]),accel),Patch::real(f(schema[3]),feed),Patch::real(f(schema[4]),jerk)};
-        assert(s.patch(values,5)==Result::Ok);
+        const Patch calibration[]={Patch::real(toolField(t,0),step),Patch::real(toolField(t,2),accel)};
+        const Patch motion[]={Patch::real(toolField(t,1),0),Patch::real(toolField(t,3),feed),Patch::real(toolField(t,4),jerk)};
+        assert(s.patch(calibration,2)==Result::Ok);
+        assert(s.patch(motion,3)==Result::Ok);
         auto& e=extruder[t];e.id=t;e.stepsPerMM=step;e.maxAcceleration=accel;e.maxFeedrate=feed;e.maxEJerk=jerk;e.advanceL=10;
     }
-    loaded=lastOk=outputsAdmitted=true;
+    loaded=outputsAdmitted=true;
     Extruder::applyCurrentSettings();Printer::applyAdvanceSettings();
     assert(!Printer::motionFault && !settingsFaultLatched && !Printer::printJob.terminal);
     assertEffectiveJerk();
 }
 void assertHealthy(){assert(!busy && !settingsFaultLatched && !Printer::printJob.terminal && !Printer::blockAll && outputsAdmitted);}
-void assertTerminal(){assert(!busy && !lastOk && !outputsAdmitted && Printer::locked && (settingsFaultLatched || Printer::printJob.terminal));}
+void assertTerminal(){assert(!busy && !outputsAdmitted && Printer::locked && (settingsFaultLatched || Printer::printJob.terminal));}
 void assertOnlyField(uint8_t tool,unsigned field,float expected,const std::array<std::array<float,5>,NUM_EXTRUDER>& previous){
     for(unsigned t=0;t<NUM_EXTRUDER;++t)for(unsigned f=0;f<5;++f)
         assert(live(t,f)==((t==tool && f==field)?expected:previous[t][f]));
@@ -322,10 +338,10 @@ std::array<std::array<float,5>,NUM_EXTRUDER> snapshot(){
 // XYZ derived refresh and the external mesh store are explicit adapters.
 Field microModeField(uint8_t axis){
     assert(axis!=Z_AXIS);
-    return axis<E_AXIS?shifted(Field::F_RF_MICRO_STEPS_X,axis):shifted(Field::F_RF_MICRO_STEPS_E0,(axis-E_AXIS)*SlotSize);
+    return axis<E_AXIS?Field::F_RF_MICRO_STEPS_XY:Field::F_RF_MICRO_STEPS_E;
 }
 Field microStepsField(uint8_t axis){
-    return axis<E_AXIS?shifted(Field::F_XAXIS_STEPS_PER_MM,4*axis):shifted(Field::F_E0_STEPS_PER_MM,(axis-E_AXIS)*SlotSize);
+    return axis<E_AXIS?shifted(Field::F_XAXIS_STEPS_PER_MM,4*axis):shifted(Field::F_E0_STEPS_PER_MM,(axis-E_AXIS)*8);
 }
 void prepareMicrostep(){
     seed(25,1,280,1000);
@@ -338,11 +354,9 @@ void prepareMicrostep(){
         if(a!=Z_AXIS)Drv8711::modes[a]=geometry.u8(microModeField(a));
         Printer::pause.values[a]=16.125f*(a+1);
     }
-    for(uint8_t t=0;t<2;++t){
-        assert(s.read(Extruder0Motion+t,data,length(Extruder0Motion+t),alerts)==Result::Ok);
-        BlockDecoder decoder(Extruder0Motion+t,data,length(Extruder0Motion+t));
-        Drv8711::modes[E_AXIS+t]=decoder.u8(microModeField(E_AXIS+t));
-    }
+    assert(s.read(ECalibration,data,length(ECalibration),alerts)==Result::Ok);
+    BlockDecoder calibration(ECalibration,data,length(ECalibration));
+    Drv8711::modes[E_AXIS]=Drv8711::modes[E_AXIS+1]=calibration.u8(Field::F_RF_MICRO_STEPS_E);
     // Deliberately different, independently valid live settings must not be
     // captured by a resolution save. The committed bytes are the oracle.
     for(uint8_t t=0;t<NUM_EXTRUDER;++t){
@@ -355,7 +369,9 @@ void prepareMicrostep(){
 }
 void setMicroMode(uint8_t axis,uint8_t mode){
     auto s=session();const Patch patch=Patch::byte(microModeField(axis),mode);
-    assert(s.patch(&patch,1)==Result::Ok);Drv8711::modes[axis]=mode;
+    assert(s.patch(&patch,1)==Result::Ok);
+    const uint8_t first=axis<E_AXIS?X_AXIS:E_AXIS;
+    Drv8711::modes[first]=Drv8711::modes[first+1]=mode;
 }
 void setCustomZCalibration(){
     const float steps=1249.75f;
@@ -382,7 +398,8 @@ void runMicrostep(const std::string& name){
     prepareMicrostep();
     int action=UI_ACTION_MICROSTEPS_E;int8_t increment=1;
     bool directOwner=false,expectFault=false,expectDenied=false,expectNoChange=false;
-    uint8_t ownerMask=0;
+    auto ownerGroup=Drv8711::MicrostepGroup::E;
+    auto ownerMode=Drv8711::MicrostepMode::Steps64;
     if(name=="micro-e-high-low"){
         extruder[0].advanceL=30;
 #if NUM_EXTRUDER>1
@@ -393,29 +410,28 @@ void runMicrostep(const std::string& name){
         Extruder::current=extruder+1;Extruder::applyCurrentSettings();Printer::applyAdvanceSettings();
 #endif
     }else if(name=="micro-e-down")increment=-1;
-    else if(name=="micro-e-multistep"){setMicroMode(E_AXIS,4);setMicroMode(E_AXIS+1,4);increment=2;}
-    else if(name=="micro-e-first-only"){setMicroMode(E_AXIS,4);setMicroMode(E_AXIS+1,5);}
-    else if(name=="micro-e-second-only"){setMicroMode(E_AXIS,5);setMicroMode(E_AXIS+1,4);increment=0;}
-    else if(name=="micro-e-max-second-only"){setMicroMode(E_AXIS,6);setMicroMode(E_AXIS+1,4);}
-    else if(name=="micro-e-legacy128"){setMicroMode(E_AXIS,7);setMicroMode(E_AXIS+1,7);increment=-1;}
+    else if(name=="micro-e-multistep"){setMicroMode(E_AXIS,4);increment=2;}
+    else if(name=="micro-e-unequal-steps"){
+        extruder[0].stepsPerMM=220;
+#if NUM_EXTRUDER>1
+        extruder[1].stepsPerMM=310;
+#endif
+    }
     else if(name=="micro-e-max-noop" || name=="micro-e-min-noop" ||
             name=="micro-xy-max-noop" || name=="micro-xy-min-noop"){
         const bool xy=name.compare(0,8,"micro-xy")==0;
         const bool maximum=name.find("-max-")!=std::string::npos;
         const unsigned first=xy?X_AXIS:E_AXIS;
         action=xy?UI_ACTION_MICROSTEPS_XY:UI_ACTION_MICROSTEPS_E;
-        setMicroMode(first,maximum?6:4);setMicroMode(first+1,maximum?6:4);
+        setMicroMode(first,maximum?6:4);
         increment=maximum?1:-1;homed=true;expectNoChange=true;
     }
-    else if(name=="micro-xy-second-only"){
-        action=UI_ACTION_MICROSTEPS_XY;setMicroMode(X_AXIS,4);setMicroMode(Y_AXIS,6);increment=-1;
+    else if(name=="micro-xy-multistep"){
+        action=UI_ACTION_MICROSTEPS_XY;setMicroMode(X_AXIS,4);increment=2;
     }
-    else if(name=="micro-e-durable-noop"){
-        // Coherent live lower-resolution calibration; this requested edit
-        // returns to already committed mode/steps, without any EEPROM write.
+    else if(name=="micro-live-mode-mismatch"){
         Drv8711::modes[E_AXIS]=Drv8711::modes[E_AXIS+1]=4;
-        for(uint8_t t=0;t<NUM_EXTRUDER;++t)extruder[t].stepsPerMM=140;
-        Extruder::applyCurrentSettings();
+        expectFault=true;
     }else if(name=="micro-xy" || name=="micro-mesh-fault"){
         action=UI_ACTION_MICROSTEPS_XY;
         // An independent Z calibration survives edits to XY.
@@ -423,22 +439,18 @@ void runMicrostep(const std::string& name){
         if(name=="micro-mesh-fault"){meshAccepts=false;expectFault=true;}
     }
     else if(name=="micro-corrupt-first" || name=="micro-corrupt-second"){
-        const uint8_t t=name=="micro-corrupt-first"?0:1;
-        device.bytes[address(shifted(Field::F_E0_MAX_FEEDRATE,t*SlotSize))]^=1;expectFault=true;
+        const uint8_t t=name=="micro-corrupt-first"?0:NUM_EXTRUDER-1;
+        device.bytes[address(microStepsField(E_AXIS+t))]^=1;expectFault=true;
     }else if(name=="micro-write-fault"){device.dropNextWrite=true;expectFault=true;}
     else if(name=="micro-second-write-fault"){
-        device.dropAddress=NUM_EXTRUDER>1?address(microStepsField(E_AXIS+1))+2:address(microModeField(E_AXIS+1));expectFault=true;
+        device.dropAddress=address(microStepsField(E_AXIS+NUM_EXTRUDER-1))+2;expectFault=true;
     }else if(name=="micro-read-fault"){device.allowForeground=false;expectFault=true;}
     else if(name=="micro-invalid-geometry"){
-        Printer::axisStepsPerMM_[X_AXIS]=std::numeric_limits<float>::quiet_NaN();directOwner=true;ownerMask=1U<<X_AXIS;expectFault=true;
+        action=UI_ACTION_MICROSTEPS_XY;Printer::axisStepsPerMM_[X_AXIS]=std::numeric_limits<float>::quiet_NaN();expectDenied=true;
     }else if(name=="micro-invalid-mode"){
-        Drv8711::modes[E_AXIS]=9;directOwner=true;ownerMask=1U<<E_AXIS;expectFault=true;
-    }else if(name=="micro-invalid-mixed"){
-        directOwner=true;ownerMask=(1U<<X_AXIS)|(1U<<E_AXIS);expectFault=true;
+        directOwner=true;ownerMode=static_cast<Drv8711::MicrostepMode>(7);expectDenied=true;
     }else if(name=="micro-invalid-unknown"){
-        directOwner=true;ownerMask=1U<<5;expectFault=true;
-    }else if(name=="micro-empty-mask"){
-        directOwner=true;expectNoChange=true;
+        directOwner=true;ownerGroup=static_cast<Drv8711::MicrostepGroup>(255);expectDenied=true;
     }else if(name=="micro-terminal-commit")device.terminalAtClean=true;
     else if(name=="micro-denied-busy"){Printer::printJob.active=true;expectDenied=true;}
     else if(name=="micro-denied-paused"){Printer::pause.blocked=true;expectDenied=true;}
@@ -454,8 +466,6 @@ void runMicrostep(const std::string& name){
 #endif
     }else if(name=="micro-xy-second-calibration"){
         action=UI_ACTION_MICROSTEPS_XY;Printer::axisStepsPerMM_[Y_AXIS]=400000;expectDenied=true;
-    }else if(name=="micro-invalid-z"){
-        directOwner=true;ownerMask=1U<<Z_AXIS;expectFault=true;
     }else assert(name=="micro-e-low-high");
     const auto oldBytes=device.bytes;const unsigned oldPrograms=device.programs,oldReads=device.transactionReads;
     const auto oldLive=snapshot();const unsigned oldIntervals=Printer::extrusionOutput.intervalPublications;
@@ -469,8 +479,8 @@ void runMicrostep(const std::string& name){
     if(directOwner){
         // Impossible-group/invalid-payload owner controls deliberately bypass
         // the UI, after explicitly arranging its disabled caller contract.
-        driveDisabled=completedDrain=true;Printer::locked=true;Printer::extrusionOutput.inhibited=true;
-        UIDisplay::ScopedActionExclusion guard(uid);EEPROM::storeMicrostepConfiguration(ownerMask);
+        completedDrain=true;
+        UIDisplay::ScopedActionExclusion guard(uid);assert(!EEPROM::storeMicrostepConfiguration(ownerGroup,ownerMode));
     }else uid.changeMicrostepSetting(action,increment);
     microOperation=false;
     const unsigned ownerReads=device.transactionReads-oldReads;
@@ -479,18 +489,37 @@ void runMicrostep(const std::string& name){
         assert(!driveDisabled && driverWrites==0 && device.programs==oldPrograms && device.bytes==oldBytes && snapshot()==oldLive);
         assert(!settingsFaultLatched && meshInvalidations==0);
     }else if(expectFault){
-        assertTerminal();assert(driveDisabled && Printer::locked && Printer::extrusionOutput.inhibited);
+        // A preflight SettingsFault revokes admission and latches blockAll
+        // before any driver disable. Timer0 start/compare and Timer1 motor
+        // admission also gate on blockAll; no MotorsDisabled bit is required
+        // until the regular drained disable transaction has actually run.
+        assertTerminal();
+        assert(settingsFaultLatched && Printer::blockAll && !loaded && !outputsAdmitted);
+        assert(Printer::locked && (Printer::extrusionOutput.inhibited || Printer::blockAll));
+        const bool disabledBeforeFault=name=="micro-mesh-fault" ||
+            name=="micro-write-fault" || name=="micro-second-write-fault";
+        assert(driveDisabled==disabledBeforeFault);
+        assert(Printer::extrusionOutput.inhibited==disabledBeforeFault);
+        assert(heatedBedController.cutoff==0);
+        for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h)assert(tempController[h]->targetTemperatureC==0);
+        assert(driverWrites==0 && derivedCalls==0 && snapshot()==oldLive);
+        for(uint8_t a=0;a<5;++a)assert(Drv8711::modes[a]==oldModes[a]);
+        for(uint8_t a=0;a<3;++a)assert(Printer::stepsPerMm(a)==oldSteps[a]);
         if(name=="micro-second-write-fault"){
             auto s=session();uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
-            assert(s.read(Extruder0Motion,data,length(Extruder0Motion),alerts)!=Result::Ok);
+            assert(s.read(ECalibration,data,length(ECalibration),alerts)!=Result::Ok);
             using IO=ReadyByteIO<Device>;IO io(device);Storage<IO> store(io,configuredProfile());
             const auto state=store.inspect();
-            assert(!state.clean && (state.uncertain&(blockBit(Extruder0Motion)|blockBit(Extruder1Motion)))==(blockBit(Extruder0Motion)|blockBit(Extruder1Motion)));
+            assert(!state.clean && (state.uncertain&blockBit(ECalibration))==blockBit(ECalibration));
         }else if(name!="micro-write-fault")assert(device.programs==oldPrograms && device.bytes==oldBytes);
+    }else if(name=="micro-terminal-commit"){
+        assertTerminal();assert(Printer::printJob.emergencyLocked() && Printer::locked && !outputsAdmitted && Printer::extrusionOutput.inhibited);
+        assert(driverWrites==0 && snapshot()==oldLive);
+        auto reader=session();uint8_t committed[MaxPayload];uint32_t alerts=AllAlerts;
+        assert(reader.read(ECalibration,committed,length(ECalibration),alerts)==Result::Ok);
+        assert(committed[0]==6);
     }else{
-        if(name=="micro-terminal-commit"){
-            assert(Printer::printJob.emergencyLocked() && Printer::locked && !outputsAdmitted && Printer::extrusionOutput.inhibited);
-        }else assertHealthy();
+        assertHealthy();
         std::array<bool,4096> allowed{};
         if(!directOwner){
             const uint8_t first=action==UI_ACTION_MICROSTEPS_XY?X_AXIS:E_AXIS;
@@ -533,14 +562,14 @@ void runMicrostep(const std::string& name){
             for(unsigned f=1;f<5;++f)assert(live(t,f)==oldLive[t][f]);
             assert(stored(t,1)==0);
         }
-        if(expectNoChange || name=="micro-e-durable-noop")assert(device.programs==oldPrograms && device.bytes==oldBytes);
+        if(expectNoChange)assert(device.programs==oldPrograms && device.bytes==oldBytes);
         auto s=session();uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
         for(uint8_t id=1;id<=Last;++id)assert(s.read(id,data,length(id),alerts)==Result::Ok);
     }
     for(uint8_t a=0;a<4;++a)assert(Printer::pause.values[a]==oldPark[a]);
     // No absent Extruder is accessed: its block keeps 28 canonical zero bytes.
 #if NUM_EXTRUDER==1
-    if(!expectFault){for(uint8_t p=0;p<28;++p)assert(device.bytes[address(Extruder1Motion)+PayloadOffset+p]==0);}
+    if(!expectFault){for(uint8_t p=0;p<20;++p)assert(device.bytes[address(Extruder1Motion)+PayloadOffset+p]==0);}
 #endif
     printf("{\"name\":\"%s\",\"eepromWrites\":%u,\"eepromReads\":%u,\"driverWrites\":%u,\"settingsFault\":%s,\"terminal\":%s,\"directOwnerControl\":%s}\n",name.c_str(),device.programs-oldPrograms,ownerReads,driverWrites,settingsFaultLatched?"true":"false",Printer::printJob.terminal?"true":"false",directOwner?"true":"false");
 }
@@ -581,7 +610,7 @@ int main(int argc,char** argv){
         if(name=="store-field")result=storeTool(tool,fields[field],expected);
         else editTool(actions[tool][field],field==1 || field==2?-1:1);
         publicationExpectedOwned=false;
-        assert(result && lastOk);assertHealthy();assertOnlyField(tool,field,expected,prior);
+        assert(result && resultObserved && observedResult);assertHealthy();assertOnlyField(tool,field,expected,prior);
         assert(stored(tool,field)==expected && stored(tool,1)==0);
         if(field==1){assert(device.programs==before);assert(extruder[tool].advanceL==0);}
         else{assert(device.programs>before);assert(extruder[tool].advanceL==10);}
@@ -597,21 +626,24 @@ int main(int argc,char** argv){
         assert(Printer::maxTravelAccelerationStepsPerSquareSecond_[E_AXIS]==(apply?uint32_t(extruder[0].maxAcceleration*extruder[0].stepsPerMM):4690));
         if(name=="ui-field")assert(waitCalls==1 && exclusionDepth==0);
     }else if(name=="ui-fault-field"){
-        device.bytes[address(shifted(schema[3],tool*SlotSize))]^=1;
+        // Inject corruption into the record actually being edited: steps
+        // and acceleration now live in ECalibration, not tool motion.
+        device.bytes[address(toolField(tool,field))]^=1;
         publicationExpectedOwned=true;
         editTool(actions[tool][field],field==1 || field==2?-1:1);
         publicationExpectedOwned=false;
+        assert(resultObserved && !observedResult);
         assertTerminal();assert(snapshot()==prior && device.programs==before && waitCalls==1 && exclusionDepth==0);
     }else if(name=="ui-c1-feed" || name=="ui-high-feed"){
         editTool(actions[0][3],1);
-        assertHealthy();assert(lastOk && extruder[0].maxFeedrate==(name=="ui-high-feed"?91:2));
+        assertHealthy();assert(resultObserved && observedResult && extruder[0].maxFeedrate==(name=="ui-high-feed"?91:2));
         assert(stored(0,3)==extruder[0].maxFeedrate && extruder[0].maxEJerk==prior[0][4]);
         assert(Extruder::motionJerk()==141);
     }else if(name=="ui-subunit-down" || name=="ui-subunit-up"){
         editTool(actions[0][4],name=="ui-subunit-down"?-1:1);
         assertHealthy();
-        if(name=="ui-subunit-down")assert(snapshot()==prior && device.programs==before);
-        else assert(lastOk && extruder[0].maxEJerk==.75f && stored(0,4)==.75f);
+        if(name=="ui-subunit-down")assert(!resultObserved && snapshot()==prior && device.programs==before);
+        else assert(resultObserved && observedResult && extruder[0].maxEJerk==.75f && stored(0,4)==.75f);
     }else if(name=="panel-e-calibration"){
         assert(storeTool(0,Setting::Steps,282));
         assert(Printer::manualExtrusionSteps()==71 && -Printer::manualExtrusionSteps()==-71);
@@ -636,7 +668,7 @@ int main(int argc,char** argv){
         assertEffectiveJerk();
     }else if(name=="reject-invalid"){
         const float invalid[]={0,10,0,.5f,2};
-        for(unsigned f=0;f<5;++f){assert(!storeTool(0,fields[f],invalid[f]));assert(!lastOk);assertHealthy();assert(snapshot()==prior && device.programs==before);}
+        for(unsigned f=0;f<5;++f){assert(!storeTool(0,fields[f],invalid[f]));assert(resultObserved&&!observedResult);assertHealthy();assert(snapshot()==prior && device.programs==before);}
     }else if(name=="corrupt-stored" || name=="transport-fault" || name=="write-fault" || name=="terminal-before-publish" || name=="preflight-terminal"){
         if(name=="corrupt-stored")device.bytes[address(schema[3])]^=1;
         if(name=="transport-fault")device.allowForeground=false;
@@ -656,16 +688,16 @@ int main(int argc,char** argv){
         if(name=="unrepresentable-period")assert(Printer::motionFault && !Printer::extrusionOutput.interval && Printer::axisMaxFeedrate(E_AXIS)==0 && Extruder::motionJerk()==0);
     }else if(name=="ui-wait-rejected"){
         waitAccepted=false;editTool(actions[0][3],1);
-        assert(waitCalls==1 && exclusionDepth==0 && snapshot()==prior && device.programs==before);assertHealthy();
+        assert(!resultObserved && waitCalls==1 && exclusionDepth==0 && snapshot()==prior && device.programs==before);assertHealthy();
     }else if(name=="ui-steps-busy" || name=="ui-feed-busy-warm"){
         Printer::printJob.active=true;tempController[0]->targetTemperatureC=180;
         editTool(actions[0][name=="ui-steps-busy"?0:3],1);
-        if(name=="ui-steps-busy")assert(snapshot()==prior && device.programs==before);
-        else assert(lastOk && extruder[0].maxFeedrate==2 && stored(0,3)==2);
+        if(name=="ui-steps-busy")assert(!resultObserved && snapshot()==prior && device.programs==before);
+        else assert(resultObserved && observedResult && extruder[0].maxFeedrate==2 && stored(0,3)==2);
         assertHealthy();assert(tempController[0]->targetTemperatureC==180);
     }else if(name=="preexisting-terminal"){
         injectTerminal();result=storeTool(0,Setting::Feedrate,2);
-        assert(!result && !lastOk && snapshot()==prior && device.programs==before && !outputsAdmitted);
+        assert(!result && resultObserved && !observedResult && snapshot()==prior && device.programs==before && !outputsAdmitted);
     }else if(name=="invalid-cache"){
         // An invalid configured value must not reuse a formerly valid active cache.
         extruder[0].maxEJerk=std::numeric_limits<float>::quiet_NaN();
@@ -703,6 +735,6 @@ int main(int argc,char** argv){
     std::ostringstream effectiveText,configuredText;
     if(std::isfinite(Extruder::motionJerk()))effectiveText<<Extruder::motionJerk();else effectiveText<<"null";
     if(std::isfinite(extruder[0].maxEJerk))configuredText<<extruder[0].maxEJerk;else configuredText<<"null";
-    printf("{\"name\":\"%s\",\"tool\":%u,\"field\":%u,\"result\":%s,\"eepromWrites\":%u,\"lastOk\":%s,\"settingsFault\":%s,\"terminal\":%s,\"outputsAdmitted\":%s,\"effectiveJerk\":%s,\"configuredJerk\":%s}\n",
-        name.c_str(),tool,field,result?"true":"false",device.programs-before,lastOk?"true":"false",settingsFaultLatched?"true":"false",Printer::printJob.terminal?"true":"false",outputsAdmitted?"true":"false",effectiveText.str().c_str(),configuredText.str().c_str());
+    printf("{\"name\":\"%s\",\"tool\":%u,\"field\":%u,\"result\":%s,\"eepromWrites\":%u,\"observedResult\":%s,\"settingsFault\":%s,\"terminal\":%s,\"outputsAdmitted\":%s,\"effectiveJerk\":%s,\"configuredJerk\":%s}\n",
+        name.c_str(),tool,field,result?"true":"false",device.programs-before,resultObserved?(observedResult?"true":"false"):"null",settingsFaultLatched?"true":"false",Printer::printJob.terminal?"true":"false",outputsAdmitted?"true":"false",effectiveText.str().c_str(),configuredText.str().c_str());
 }

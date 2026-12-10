@@ -21,6 +21,7 @@ using PGM_P = const char*;
 #include "GCodeInput.h"
 #include "UsbSerial.h"
 #include "DiagnosticHistory.h"
+#include "MachineInactivity.h"
 
 namespace {
 std::deque<uint8_t> incoming;
@@ -103,12 +104,15 @@ void serialFlush() {
 }
 }
 
+#include "serial-wait-owner.inc"
+
 enum { X_AXIS, Y_AXIS, Z_AXIS, E_AXIS };
 struct {
     bool maintenanceOpen() const { return ::maintenanceOpen; }
     void leaveMaintenanceForHost() { ::maintenanceOpen = false; ++hostTakeovers; }
 } uid;
 namespace Printer {
+MachineInactivity inactivity;
 bool panelJogActive() { return jogMoving; }
 bool debugErrors() { return true; }
 bool legacySimulationRejected() { return legacyRejected; }
@@ -162,6 +166,12 @@ void executeGCode(GCode* code);
 void checkForPeriodicalActions(FirmwareState state) {
     ++periodicVisits;
     if (replayBlockingWait && state == replayWaitState) {
+        // Only these two scenarios call the actual blocking wait bodies.
+        // Prime, Stop and split-frame cases intentionally model the owner.
+        if (auto* code=GCodeInput::peekCurrentCommand()) {
+            if ((code->hasG() && code->G==4) || (code->hasM() && code->M==116))
+                assert(Printer::inactivity.waitActive());
+        }
         ++clockMs;
         assert(++blockingWaitVisits <= UsbSerial::receiveCapacity);
         if (!arrivingDuringWait.empty()) {
@@ -232,7 +242,8 @@ void dispatchMotion(GCode* code) {
     }
     if (replayBlockingWait && code->G == 4) { BlockingWait::dwell(code); return; }
     ++dispatchedCommands;
-    assert(!code->internalCommand);
+    // Decoded motion always dispatches from the actual admitted host FIFO.
+    assert(code==GCodeInput::peekCurrentCommand());
     if (primeSerialProbe || completionSerialProbe) {
         assert(code->hasN() && code->G==1);
         assert(code->N==2 || code->N==3);

@@ -130,9 +130,15 @@ public:
         if(access!=HostAccess::Writable) return Result::ReadOnly;
         uint8_t count=1;
         if(calibrationRevocation(edits[0],edits[1])) {
+            // The PID identity occupies payload bytes 16..18 in every
+            // fitted heater record. Bound the exact patch before touching data.
+            constexpr uint8_t tag=16;
+            static_assert(tag+sizeof(PidIdentityBytes)<=MaxPayload,"PID identity fits payload");
+            if(edits[1].pos!=address(id)+PayloadOffset+tag ||
+               edits[1].width!=sizeof(PidIdentityBytes) || n<tag+sizeof(PidIdentityBytes))
+                return Result::Invalid;
+            memset(data+tag,0,sizeof(PidIdentityBytes));
             ++count;
-            const uint8_t tag=edits[1].pos-address(id)-PayloadOffset;
-            for(uint8_t b=0;b<3;++b)data[tag+b]=0;
         }
         if(!patchMask(edits,count) || !validBlock(id,data,n)) return Result::Invalid;
         if(!admit(id,alerts,edits,count)) return Result::AdmissionRejected;

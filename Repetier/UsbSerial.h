@@ -26,6 +26,7 @@ class UsbSerial {
 
 public:
     static constexpr uint8_t receiveCapacity = receiveBufferSize - 1;
+    static constexpr uint8_t transmitCapacity = transmitBufferSize - 1;
 
     static void begin();
     static uint8_t lossFlags() { return lossFlags_ & 0x7f; }
@@ -66,6 +67,7 @@ public:
 private:
     template <uint8_t Size>
     struct Ring {
+        static_assert(Size >= 2 && (Size & (Size - 1)) == 0, "UART ring size must be a power of two >= 2");
         uint8_t bytes[Size];
         volatile uint8_t head;
         volatile uint8_t tail;

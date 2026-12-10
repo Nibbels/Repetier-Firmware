@@ -81,7 +81,6 @@ namespace Printer {
         int32_t limitZJog(int32_t s)const{return stable?std::max(back,s):s;}
     } pause;
     struct { bool active_=false;bool active(){return active_;} } startLine;
-    struct { void recordActivity(unsigned) {} } inactivity;
     bool blockAll=false,needsHome=false,xyHomed[2]={true,true},minHit[2]={false,false};
     const float calibration[3]={80,100,1280};
     float stepsPerMm(uint8_t a){return calibration[a];}

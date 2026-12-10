@@ -9,17 +9,19 @@ from peripheral_fixture import ram_symbol
 
 
 # Reviewed ATmega2560 decoded GCode layout; verify exact DWARF below.
-GCODE_SLOT_BYTES = 46
+GCODE_SLOT_BYTES = 45
 QUEUE_READ_OFFSET = 2 * GCODE_SLOT_BYTES
 QUEUE_WRITE_OFFSET = QUEUE_READ_OFFSET + 1
 QUEUE_COUNT_OFFSET = QUEUE_WRITE_OFFSET + 1
-GCODE_INTERNAL_OFFSET = 45
+# Reviewed candidate AVR layout; required_layout must match actual DWARF.
+INACTIVITY_ACTIVITY_OFFSET = 0
+INACTIVITY_ACTIVITY_BYTES = 4
 
 
 def required_layout():
     return {
         'GCode':(GCODE_SLOT_BYTES,{'params':0,'params2':2,'N':4,'G':8,'X':10,'E':22,
-                                  'i_':38,'text':42,'T':44,'internalCommand':GCODE_INTERNAL_OFFSET}),
+                                  'i_':38,'text':42,'T':44}),
         'CommandQueue':(QUEUE_COUNT_OFFSET+1,{'slots_':0,'read_':QUEUE_READ_OFFSET,
                          'write_':QUEUE_WRITE_OFFSET,'count_':QUEUE_COUNT_OFFSET}),
         'ReceiveFrame':(101,{'bytes':0,'length':96,'expectedLength':97,'binary':98,'comment':99,'borrowedText':100}),
@@ -27,7 +29,8 @@ def required_layout():
             'lastBusySignal':12,'waitingForResend':16,'lastCommandWasBinary':17,'formatErrors':18}),
         'PendingAck':(5,{'line':0,'pending':4}),
         'ResendPolicy':(16,{'expected_':0,'last_':4,'elapsed_':8,'phase_':12,'cause_':13,'requests_':14,'wasReady_':15}),
-        'MachineInactivity':(12,{'stepperTimeout_':0,'shutdownTimeout_':4,'lastActivity_':8})}
+        'MachineInactivity':(9,{'lastActivity_':INACTIVITY_ACTIVITY_OFFSET,'motorSeconds_':4,
+                                 'motorQuanta_':6,'heatQuanta_':7,'waitActive_':8})}
 
 
 def checked_frames(lines,mode,motion_x=None,motion_e=None):
@@ -96,6 +99,7 @@ class CommandForeground:
         self.admitted=[];self.staged=[];self.published=[];self.cleared=[];self.retired=[]
         self.executed=[];self.parsed=[];self.spans=[];self.frames=[]
         self.initial_modal=self.modal()
+        self.frame_rejection=None
 
     def modal(self):
         c=self.c
@@ -105,8 +109,12 @@ class CommandForeground:
     def command(self,ptr):
         c=self.c
         assert ptr in (self.queue,self.queue+GCODE_SLOT_BYTES)
-        row=dict(address=hex(ptr),params=c.get(ptr,2),params2=c.get(ptr+2,2),
-                 line=c.get(ptr+4,2),g=c.get(ptr+8,2),internal=bool(c.get(ptr+GCODE_INTERNAL_OFFSET)))
+        # The source witness is the actual admitted FIFO address, not a byte
+        # of GCode state (offset 45 now belongs to the next slot/read index).
+        row=dict(address=hex(ptr),origin='host-fifo',
+                 fifoSlot=(ptr-self.queue)//GCODE_SLOT_BYTES,
+                 params=c.get(ptr,2),params2=c.get(ptr+2,2),
+                 line=c.get(ptr+4,2),g=c.get(ptr+8,2))
         params=5 if self.mode=='ascii' else 0x1085
         move=self.motion_x is not None and row['line']==1
         if move:
@@ -117,7 +125,7 @@ class CommandForeground:
                 params|=64
                 row['e']=struct.unpack('<f',bytes(c.mem[ptr+22:ptr+26]))[0]
                 assert row['e']==self.motion_e,(row,self.motion_e)
-        assert (row['params'],row['params2'],row['g'],row['internal'])==(params,0,1 if move else 21,False),row
+        assert (row['params'],row['params2'],row['g'])==(params,0,1 if move else 21),row
         return row
 
     def capture_frame(self,ptr):
@@ -133,8 +141,13 @@ class CommandForeground:
 
     def check_frame_publication(self,d):
         d['decoded']=self.command(d['address'])
+        # Only the explicit overcredit negative witness may observe a
+        # complete frame that failed admission after an actual RX loss.
+        if self.frame_rejection is not None and len(self.admitted)==d['admissionsBefore']:
+            self.frame_rejection(d)
+            return
         assert len(self.admitted)==d['admissionsBefore']+1
-        assert self.admitted[-1]['line']==d['decoded']['line']
+        assert all(self.admitted[-1][k]==v for k,v in d['decoded'].items())
         assert self.c.get(self.ack+4)==1 and self.c.get(self.ack,4)==d['decoded']['line']
 
     def enter(self,row):
@@ -152,10 +165,14 @@ class CommandForeground:
             command=self.command(ptr);line=command['line']
             assert line==self.lines[len(self.executed)] and not c.get(self.ack+4)
             assert c.get(self.queue+QUEUE_COUNT_OFFSET)>0 and ptr==self.queue+GCODE_SLOT_BYTES*c.get(self.queue+QUEUE_READ_OFFSET)
+            admission,=[a for a in self.admitted if a['line']==line]
+            assert all(admission[k]==v for k,v in command.items())
             publication,=[p for p in self.published if p['line']==line]
-            assert publication['cycle']<row['start']
+            assert admission['cycle']<publication['cycle']<row['start']
             data.update(decoded=command,modal=self.modal(),
-                        startMs=self.fg.peripherals.get('elapsedMs',4),activityStores=[])
+                        startMs=self.fg.peripherals.get('elapsedMs',4),
+                        startActivityMs=c.get(self.inactivity+INACTIVITY_ACTIVITY_OFFSET,INACTIVITY_ACTIVITY_BYTES),
+                        activityStores=[])
         elif kind=='span':
             count=c.r[22];ptr=c.pair(24)
             assert c.get(self.ack+4)==1
@@ -189,9 +206,17 @@ class CommandForeground:
             self.spans.append(dict(start=row['start'],end=row['end'],**d))
         elif kind=='execute':
             assert self.modal()==d['modal']==self.initial_modal
-            d['lastActivityMs']=self.c.get(self.inactivity+8,4)
-            assert d['startMs']<=d['lastActivityMs']<=self.fg.peripherals.get('elapsedMs',4)
-            assert sorted(s['offset'] for s in d['activityStores'])==list(range(4))
+            d['lastActivityMs']=self.c.get(self.inactivity+INACTIVITY_ACTIVITY_OFFSET,INACTIVITY_ACTIVITY_BYTES)
+            # This finite replay admits the first G1 when a planner fixture
+            # exists (its actual append is proved independently). G21 is
+            # a modal compatibility no-op, not a machine heartbeat. A
+            # same-value four-byte write is also forbidden for G21.
+            if d['decoded']['g']==21:
+                assert not d['activityStores'] and d['lastActivityMs']==d['startActivityMs'], d
+            else:
+                assert d['decoded']['g']==1 and self.motion_x is not None and d['decoded']['line']==1
+                assert d['startMs']<=d['lastActivityMs']<=self.fg.peripherals.get('elapsedMs',4), d
+                assert sorted(s['offset'] for s in d['activityStores'])==list(range(INACTIVITY_ACTIVITY_BYTES)), d
             self.executed.append(dict(start=row['start'],end=row['end'],**d))
 
     def store(self,addr,value):
@@ -246,10 +271,10 @@ class CommandForeground:
             self.published.append(dict(cycle=now,line=line,headBefore=self.head,headAfter=value,
                 payloadHex=payload.hex(),totalPublished=total,tailAtPublication=c.get(self.tx+65)))
             self.head=value
-        elif self.inactivity+8<=addr<self.inactivity+12:
+        elif self.inactivity+INACTIVITY_ACTIVITY_OFFSET<=addr<self.inactivity+INACTIVITY_ACTIVITY_OFFSET+INACTIVITY_ACTIVITY_BYTES:
             for row in reversed(self.fg.active):
                 if self.kinds.get(row['function'])=='execute':
-                    row['command']['activityStores'].append(dict(cycle=now,offset=addr-self.inactivity-8,value=value))
+                    row['command']['activityStores'].append(dict(cycle=now,offset=addr-self.inactivity-INACTIVITY_ACTIVITY_OFFSET,value=value))
                     break
 
     def can_finish(self):

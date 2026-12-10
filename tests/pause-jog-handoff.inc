@@ -88,9 +88,15 @@ void assertIdlePanelEOwnership() {
     assert(!PrintLine::directMoveActive() && Printer::pause.blocksCalibration());
     assert(!Printer::canStartPanelJog());
     clockMs += 5;
+    // The heat preference now has a five-minute minimum and M84 uses
+    // seconds. Age the activity timestamp, not the simulated plant clock,
+    // so both real deadlines have expired before this active-owner visit.
+    auto& inactivity = Printer::inactivity;
+    inactivity.recordActivity(clockMs - uint32_t(300001));
+    assert(inactivity.heatTimeoutExpired(clockMs) && inactivity.stepperTimeoutExpired(clockMs));
     handleStartStandby(clockMs);
-    assert(!Printer::inactivity.shutdownTimeoutExpired(clockMs));
-    assert(!Printer::inactivity.stepperTimeoutExpired(clockMs) && motorShutdowns == 0);
+    assert(!inactivity.heatTimeoutExpired(clockMs));
+    assert(!inactivity.stepperTimeoutExpired(clockMs) && motorShutdowns == 0);
 }
 
 void panelExtrusionOwnership() {
@@ -118,8 +124,8 @@ void panelExtrusionOwnership() {
     hostFrame = nullptr;
 
     output.setAdvanceEnabled(true);
-    timeout.setShutdownTimeout(2);
-    timeout.setStepperTimeout(1);
+    assert(timeout.setHeatPreference(1)); // 300 s
+    assert(timeout.setStepperTimeoutSeconds(1)); // volatile M84 seconds
     bool lastPulse = false;
     duringMove = [](long, long, long, long steps) {
         assert(steps == Printer::manualExtrusionSteps() && Printer::extrusionOutput.pendingSteps() == steps);
@@ -142,8 +148,9 @@ void panelExtrusionOwnership() {
     assert(!Printer::canStartPanelJog());
     hostFrame = nullptr;
     assert(Printer::canStartPanelJog());
-    timeout.setShutdownTimeout(0);
-    clockMs += 5;
+    assert(timeout.setHeatPreference(0));
+    clockMs += 1001; // strict > 1 s after the last active visit
+    assert(timeout.stepperTimeoutExpired(clockMs));
     handleStartStandby(clockMs);
     assert(motorShutdowns == 1);
 }
