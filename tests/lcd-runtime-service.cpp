@@ -11,10 +11,16 @@ using std::strlen;
 #define UI_ROWS 4
 static const uint8_t LCDLineOffsets[] = {0, 0x40, UI_COLS, 0x40 + UI_COLS};
 namespace Printer {
+bool blockAll=false,error=false;
+bool isUIErrorMessage(){return error;}
 struct {
     bool locked = false;
     bool emergencyLocked() const { return locked; }
 } printJob;
+}
+namespace EEPROM {
+bool pending=false;
+bool recoveryPending(){return pending;}
 }
 #include "lcd-display.inc"
 
@@ -47,11 +53,12 @@ static void terminalBootRestore() {
     // Fault before finishBootEye: serviceDisplay itself must clear the boot
     // tiles and restore CGRAM before attempting any normal/emergency DDRAM.
     UIDisplay panel;
+    panel.bootEyeActive_=true;
     bus.clear();
     now=123457;
     Printer::printJob.locked=true;
     panel.serviceDisplay();
-    assert(panel.emergencyPage_ && !panel.normalCharacters_ && panel.resetPhase_==3);
+    assert(panel.emergencyPage_ && !panel.normalCharacters_ && !panel.bootEyeActive_ && panel.resetPhase_==3);
     assert(bus.size()==1 && bus[0].action==Command+1);
     assert(panel.nextRow_==0 && panel.transmitColumn_==0 && panel.redraws==1);
     for(unsigned slot=1;slot<=7;++slot) {
@@ -70,6 +77,40 @@ static void terminalBootRestore() {
     Printer::printJob.locked=false;
 }
 
+static void bootDisplayPriority() {
+    UIDisplay healthy;
+    healthy.bootEyeActive_=true;
+    healthy.nextRow_=healthy.transmitColumn_=0;
+    healthy.refreshPage();
+    bus.clear();
+    // A routine refresh during startup must neither emit a normal row nor
+    // restore normal glyphs. The real animation itself is replayed by boot-eye.
+    healthy.serviceDisplay();
+    assert(healthy.bootEyeActive_&&!healthy.normalCharacters_&&!healthy.resetPhase_);
+    assert(healthy.eyeServices==1 && bus.empty() && healthy.rowsRemaining_==UI_ROWS);
+    for(unsigned cause=0;cause<4;++cause) {
+        UIDisplay panel;
+        panel.bootEyeActive_=true;
+        panel.nextRow_=panel.transmitColumn_=0;
+        panel.refreshPage();bus.clear();
+        Printer::error=cause==0;
+        Printer::blockAll=cause==1;
+        EEPROM::pending=cause==2;
+        panel.menuLevel=cause==3;
+        panel.serviceDisplay();
+        assert(!panel.bootEyeActive_&&!panel.normalCharacters_&&panel.resetPhase_==3);
+        assert(!panel.eyeServices&&bus.size()==1&&bus[0].action==Command+1);
+        for(unsigned slot=1;slot<=7;++slot) {
+            const auto before=now;
+            panel.serviceDisplay();
+            assert(now-before<4000);
+            assert(panel.normalCharacters_==(slot==7));
+        }
+        checkGlyphs(1); // No DDRAM row is emitted before all seven glyphs.
+        Printer::error=Printer::blockAll=EEPROM::pending=false;
+    }
+}
+
 int main() {
     UIDisplay boot;
     boot.initializeLCD(false);
@@ -79,9 +120,10 @@ int main() {
     for(unsigned tick: {1u,997u,7411u}) {
         for(uint64_t start: {123457ULL, 0xfffffff0ULL*1000+999}) {
             UIDisplay panel;
+            panel.bootEyeActive_=true;
             bus.clear();now=start;
             panel.initializeLCD(true);
-            assert(now==start && bus.size()==6);
+            assert(now==start && bus.size()==6 && !panel.bootEyeActive_);
             unsigned visits=0;
             while(panel.resetPhase_) {
                 const auto before=now;
@@ -96,6 +138,7 @@ int main() {
         }
     }
     terminalBootRestore();
+    bootDisplayPriority();
     for(stopAt=1;stopAt<=10;++stopAt) {
         polls=0;now=0;
         try {UIDisplay::waitWithEmergencyInput(10);assert(false);} catch(const Stop&) {
