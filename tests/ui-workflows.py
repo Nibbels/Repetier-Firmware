@@ -299,9 +299,8 @@ bool directMoveActive(){return direct;}
 namespace Printer {
 bool locked=false;
 bool toolHomingRequired(){return locked;}
-unsigned disables=0, eOrigins=0;
+unsigned disables=0;
 void disableAllSteppersNow(){ ++disables; }
-void setEPositionMM(float value){assert(value==0); ++eOrigins;}
 PreheatProfiles preheatProfiles;
 struct {
     bool idle=true, blocked=false, terminal=false, completion=false;
@@ -822,8 +821,8 @@ void offset() {
     scanActive=true;
     press(UI_ACTION_RF_HEAT_BED_DOWN); press(UI_ACTION_RF_HEAT_BED_UP);
     uid.changeSwitchCase(UI_ACTION_ZOFFSET,1);
-    press(UI_ACTION_DISABLE_STEPPER); press(UI_ACTION_SET_E_ORIGIN);
-    assert(!Printer::disables && !Printer::eOrigins);
+    press(UI_ACTION_DISABLE_STEPPER);
+    assert(!Printer::disables);
     uid.changeSwitchCase(UI_ACTION_RF_SCAN_START_HEIGHT,1);
     assert(scanLift==1.0f && !EEPROM::liftStores);
 #if NUM_EXTRUDER>1
@@ -834,8 +833,8 @@ void offset() {
     assert(z.manualMicrometers()==0 && z.senseMicrometers()==200 && z.effectiveSteps()==total);
     assert(HAL::writes.empty() && HAL::eeprom==before && !BedMesh::headerWrites);
     scanActive=false;
-    press(UI_ACTION_DISABLE_STEPPER); press(UI_ACTION_SET_E_ORIGIN);
-    assert(Printer::disables==1 && Printer::eOrigins==1);
+    press(UI_ACTION_DISABLE_STEPPER);
+    assert(Printer::disables==1);
     uid.changeSwitchCase(UI_ACTION_RF_SCAN_START_HEIGHT,1);
     assert(scanLift>1.09f && scanLift<1.11f && EEPROM::liftStores==1);
 #if NUM_EXTRUDER>1

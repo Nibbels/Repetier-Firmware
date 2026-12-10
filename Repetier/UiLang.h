@@ -65,7 +65,6 @@
 #define UI_TEXT_EXTR0_OFF "Extruder 0 off"
 #define UI_TEXT_EXTR1_OFF "Extruder 1 off"
 #define UI_TEXT_BED_OFF "Heated Bed off"
-#define UI_TEXT_SET_E_ORIGIN "Set E Origin"
 #define UI_TEXT_ACCELERATION "Acceleration"
 #define UI_TEXT_FEEDRATE "Feedrate"
 

@@ -369,8 +369,6 @@ UI_MENU_ACTIONCOMMAND(ui_menu_ext_off0,UI_TEXT_EXTR0_OFF,UI_ACTION_EXTRUDER0_OFF
 UI_MENU_ACTIONCOMMAND(ui_menu_ext_off1,UI_TEXT_EXTR1_OFF,UI_ACTION_EXTRUDER1_OFF)
 UI_MENU_ACTIONCOMMAND(ui_menu_bed_off, UI_TEXT_BED_OFF  ,UI_ACTION_HEATED_BED_OFF)
 
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_ext_origin,UI_TEXT_SET_E_ORIGIN,UI_ACTION_SET_E_ORIGIN,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED )
-
 #if NUM_EXTRUDER>1
 #define UI_MENU_EXTCOND &ui_menu_ext_temp0,&ui_menu_ext_temp1,&ui_menu_ext_off0,&ui_menu_ext_off1,&ui_menu_bed_off,&ui_menu_active_extruder,
 #else
@@ -380,7 +378,7 @@ UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_ext_origin,UI_TEXT_SET_E_ORIGIN,UI_ACTION_S
 #define UI_MENU_BEDCOND &ui_menu_bed_temp,
 
 UI_MENU_LINK_FILTER(ui_menu_ext_maintenance, "E-Tasten 0,25mm", ui_menu_maintenance, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-#define UI_MENU_EXTRUDER {UI_MENU_BEDCOND UI_MENU_EXTCOND &ui_menu_ext_maintenance, &ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b, &ui_menu_quick_cooldown, &ui_menu_quick_flowmultiply, &ui_menu_ext_origin}
+#define UI_MENU_EXTRUDER {UI_MENU_BEDCOND UI_MENU_EXTCOND &ui_menu_ext_maintenance, &ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b, &ui_menu_quick_cooldown, &ui_menu_quick_flowmultiply}
 UI_MENU(ui_menu_extruder,UI_MENU_EXTRUDER)
 /** \brief Main menu actions and accessory ports */
 

@@ -123,6 +123,12 @@ void panelExtrusionOwnership() {
     assert(Printer::directCurrentSteps[E_AXIS] == e && Extruder::stepPulses == pulses);
     hostFrame = nullptr;
 
+    // CU-068: manual E at idle is not a logical-coordinate operation.
+    Printer::setEPositionMM(42.5f, 0.000125f);
+    Printer::extrusionPlanner.restoreStepRemainder(0.25f);
+    const auto ecmpCarry = ExtrusionCompensation::prepareRatio(0.375f);
+    Printer::extrusionCompensation.restoreRemainderUnits(ecmpCarry);
+    const auto eMode = Printer::gcodeModes.relativeE();
     output.setAdvanceEnabled(true);
     assert(timeout.setHeatPreference(1)); // 300 s
     assert(timeout.setStepperTimeoutSeconds(1)); // volatile M84 seconds
@@ -145,6 +151,18 @@ void panelExtrusionOwnership() {
     duringPeriodicActions = nullptr;
     assert(lastPulse && !output.pendingSteps() && !Printer::pause.blocksCalibration());
     assert(Extruder::stepPulses == pulses + Printer::manualExtrusionSteps());
+    assert(Printer::moveTarget.machineMM(E_AXIS) == 42.5f);
+    assert(Printer::moveTarget.remainderMM(E_AXIS) == 0.000125f);
+    assert(Printer::extrusionPlanner.stepRemainder() == 0.25f);
+    assert(Printer::extrusionCompensation.remainderUnits() == ecmpCarry);
+    assert(Printer::gcodeModes.relativeE() == eMode);
+    // Pure preview of the next nominal E motion: same absolute target as
+    // the existing independent pause oracle, and a quarter-mm relative move.
+    ExtrusionPlanner::Prepared next{};
+    assert(Printer::extrusionPlanner.prepareSteps({43.0f,0.0f},1.0f,280.0f,next));
+    assert(next.steps==140 && next.remainder==0.214996337890625f);
+    assert(Printer::extrusionPlanner.prepareSteps({42.75f,0.000125f},1.0f,280.0f,next));
+    assert(next.steps==70 && next.remainder==0.25f);
     assert(!Printer::canStartPanelJog());
     hostFrame = nullptr;
     assert(Printer::canStartPanelJog());
