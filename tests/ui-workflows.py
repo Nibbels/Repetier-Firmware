@@ -1115,6 +1115,50 @@ void reorganizedMenus() {
     }
     Printer::activeModes=savedModes;
 }
+// CU-068: check every disappearing entry on the reorganized pages,
+// not just the two Main/Stop Print examples below. A stale OK may
+// reposition the cursor but must never trigger the replacement action.
+void cu068ModeTransitions() {
+    const auto savedModes=Printer::activeModes;
+    const uint8_t masks[]={0,MENU_MODE_PAUSED,MENU_MODE_PRINTING,MENU_MODE_PAUSED|MENU_MODE_PRINTING};
+    UIMenu* pages[]={&ui_menu_main,&ui_menu_positions,&ui_menu_extruder,&ui_menu_ports,
+        &ui_menu_configuration,&ui_menu_idle,&ui_menu_calibration};
+    unsigned checked=0;
+    for (auto* page : pages) for (uint8_t from : masks) {
+        Printer::activeModes=from;
+        std::vector<unsigned> before;
+        for (unsigned i=0;i<page->numEntries;++i)
+            if (menuEntry(page,i)->showEntry()) before.push_back(i);
+        for (uint8_t to : masks) {
+            Printer::activeModes=to;
+            std::vector<unsigned> after;
+            for (unsigned i=0;i<page->numEntries;++i)
+                if (menuEntry(page,i)->showEntry()) after.push_back(i);
+            assert(!before.empty() && !after.empty());
+            for (unsigned selected : before) {
+                if (std::find(after.begin(),after.end(),selected)!=after.end()) continue;
+                auto following=std::upper_bound(after.begin(),after.end(),selected);
+                const unsigned expected=following==after.begin()?after.front():*--following;
+                UIDisplay panel;
+                panel.menuLevel=1; panel.menu[1]=page;
+                panel.menuPos[1]=panel.menuTop[1]=selected;
+                panel.activeAction=123; panel.confirmation_=1;
+                panel.okAction();
+                assert(panel.menuLevel==1 && panel.menu[1]==page && panel.menuPos[1]==expected);
+                assert(!panel.executed && !panel.finished && !panel.activeAction && !panel.confirmation_);
+                unsigned selectors=0;
+                for (uint8_t row=0;row<UI_ROWS;++row) {
+                    panel.renderNormalRow(row);
+                    selectors+=panel.printCols[0]==char(CHAR_SELECTOR);
+                }
+                assert(selectors==1);
+                ++checked;
+            }
+        }
+    }
+    assert(checked==56); // all four board profiles; distinct mask transitions
+    Printer::activeModes=savedModes;
+}
 void visibility() {
     reorganizedMenus();
     std::set<UIMenu*> seen;
@@ -1125,6 +1169,7 @@ void visibility() {
     }
     assert(seen.count(&ui_menu_extruder));
     visibilityRendering=true;
+    cu068ModeTransitions();
     Printer::activeModes=0;
     // Position and Extruder each have a single working route to the same
     // maintenance page. Enter and leave through the actual menu records.
