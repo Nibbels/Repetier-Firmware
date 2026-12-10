@@ -237,7 +237,6 @@ void Commands::checkForPeriodicalActions(int state) {
     }
     assert(pulses-before<=1 && !high[Z_AXIS] && !high[X_AXIS] && !high[Y_AXIS]);
     assert(Printer::zMotion.motorSteps()==physical[Z_AXIS]);
-    if (PrintLine::directMoveActive()) assert(StepExecutor::stepsPerInterrupt()==1);
 }
 
 int32_t motor(uint8_t a) {
@@ -318,7 +317,6 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
             if (reason == 2) Printer::homed = false;
         }
         const unsigned previous = pulses;
-        const unsigned group=StepExecutor::stepsPerInterrupt();
         const auto& clock=StepExecutor::stepClocks[FOR_DIRECT];
         const uint32_t from=tick?clock.ticks:uint32_t(endpoint)*endpoint;
         const uint16_t fromRoot=uint16_t(sqrt(double(from)));
@@ -356,13 +354,14 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
             if (guarded) assert(StepExecutor::guardedIntervalTicks==period);
             ++energyWitnesses;
         }
-        assert(pulses-previous <= (guarded?1:group));
+        // Prove the single-slot contract from observed physical pulses,
+        // independent of the retired constant display/debug getter.
+        assert(pulses-previous <= 1);
         assert(!pulseBoundaryPending && completedPulseSlots==openPulseBoundaries);
         assert(!high[0] && !high[1] && !high[2]);
         assert(motor(axis) == physical[axis]);
         assert(nominal(axis) == oldNominal);
         assert(ledger(axis).steps() - oldLedger == motor(axis) - origin);
-        if (guarded || PrintLine::directMoveActive()) assert(StepExecutor::stepsPerInterrupt() == 1);
         assert(suspended.ticks==123456 && suspended.steps==789 &&
                suspended.peak==351 && suspended.epochs==2);
         assert(StepExecutor::queuedCadencePeriod==77 && StepExecutor::queuedCadenceScale==2048);

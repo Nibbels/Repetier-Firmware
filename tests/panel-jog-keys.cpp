@@ -7,7 +7,7 @@
 #include "panel-jog-defs.inc"
 
 using millis_t = uint32_t;
-enum { X_AXIS, Y_AXIS, Z_AXIS, MAX_MENU_LEVELS=6 };
+enum { X_AXIS, Y_AXIS, Z_AXIS, E_AXIS, MAX_MENU_LEVELS=6 };
 enum { ENABLE_KEY_1, ENABLE_KEY_2, ENABLE_KEY_3, ENABLE_KEY_4, ENABLE_KEY_5,
        ENABLE_KEY_E1, ENABLE_KEY_E2, ENABLE_KEY_E3, ENABLE_KEY_E4, ENABLE_KEY_E5, ENABLE_KEY_E6 };
 static uint16_t contacts;
@@ -36,13 +36,14 @@ namespace Printer {
     bool moving=false, blocked=false, blockAll=false, idle=true, paused=false, extruding=false;
     bool terminal=false, permitted=true;
     int brakes=0;
-    int32_t motor[3]={}; std::vector<Move> moves;
+    int32_t motor[3]={}, manualTravel=100; std::vector<Move> moves;
     struct {bool emergencyLocked(){return terminal;}bool isIdle(){return idle;}bool commandsBlocked(){return blocked;}
         bool externalChangesBlocked() const {return terminal||blocked;} } printJob;
-    struct {bool isSettled(){return paused;}bool manualExtrusionActive(){return extruding;}} pause;
+    struct {bool isSettled(){return paused;}bool manualExtrusionActive(){return extruding;}
+        int32_t manualTravelStepsLocked(){assert(locked);return manualTravel;}} pause;
     struct {int32_t motorSteps(int i){return motor[i];}int32_t motorStepsLocked(int i){assert(locked);return motor[i];}} xyMotion;
     struct {int32_t motorSteps(){return motor[2];}} zMotion;
-    float mmPerStep(int axis){return axis==0?.25f:axis==1?.5f:.125f;}
+    float mmPerStep(int axis){return axis==0?.25f:axis==1?.5f:axis==2?.125f:.01f;}
     bool panelJogActive(){return moving;}
     bool canStartPanelJog(){return permitted && !moving;}
     bool startPanelJog(int8_t x,int8_t y,int8_t z,bool held){
@@ -57,7 +58,7 @@ namespace PrintLine {
 }
 struct UIDisplay {
     PanelJogKeys jogKeys_;
-    int32_t jogOrigin_[3]={}; int pendingMaintenanceAction_=0;
+    int32_t jogOrigin_[4]={}; int pendingMaintenanceAction_=0;
     bool maintenanceFromPause_=false;
     int lastButtonAction=0,lastAction=0,repeatDuration=0,activeAction=0;
     uint8_t flags=0,menuLevel=0,menuTop[MAX_MENU_LEVELS]={},menuPos[MAX_MENU_LEVELS]={},confirmationRows_=0,bedCutoffCandidate_=0;
@@ -98,7 +99,9 @@ int main(){
     UIDisplay u; HAL::now=UINT32_MAX-40; // timestamps cross rollover in these traces
     page(u);
     motor[0]=4;motor[1]=-4;motor[2]=6;
+    manualTravel += 75;
     assert(u.maintenanceMM(0)==1 && u.maintenanceMM(1)==-2 && u.maintenanceMM(2)==.75f);
+    assert(u.maintenanceMM(E_AXIS)==.75f);
 
     // From physical GPIOs (NEXT = down = bed toward user = Y+, PREVIOUS = Y-).
     const int keys[]={ENABLE_KEY_4,ENABLE_KEY_3,ENABLE_KEY_2,ENABLE_KEY_5,ENABLE_KEY_E1,ENABLE_KEY_E2};
@@ -135,6 +138,7 @@ int main(){
     tap(u,ENABLE_KEY_3);tap(u,ENABLE_KEY_5);
     u.leaveMaintenanceForHost();assert(!u.maintenanceOpen() && !u.menuLevel);
     moving=false;page(u);sample(u,0);assert(moves.size()==quiet+3 && u.maintenanceMM(0)==0);
+    assert(u.maintenanceMM(E_AXIS)==0); // Reentry captures the current emitted E origin.
     // OK exits to the previous level only after a currently running step train settles.
     tap(u,ENABLE_KEY_3);sample(u,pin(ENABLE_KEY_1));sample(u,pin(ENABLE_KEY_1),20);assert(u.maintenanceOpen());
     moving=false;sample(u,pin(ENABLE_KEY_1));assert(!u.maintenanceOpen() && !u.menuLevel);

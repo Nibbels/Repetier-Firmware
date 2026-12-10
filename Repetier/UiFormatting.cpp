@@ -95,6 +95,33 @@ void UIDisplay::addFloat(float number, char fixdigits, uint8_t digits) {
 
 } // addFloat
 
+// Move has a fixed seven-cell number column. Pad the whole signed value,
+// including its sign, and never clip an out-of-range travel into another value.
+void UIDisplay::addMovePosition(uint8_t axis) {
+    const float value = maintenanceMM(axis);
+    bool negative = value < 0;
+    const float magnitude = negative ? -value : value;
+    // Test the domain before converting NaN/infinity or a large value.
+    if (!(magnitude < 10000.0f)) {
+        addStringP(PSTR("-------"));
+        return;
+    }
+    const uint32_t hundredths = uint32_t(magnitude * 100.0f + 0.5f);
+    if (hundredths > (negative ? 99999UL : 999999UL)) {
+        addStringP(PSTR("-------"));
+        return;
+    }
+    if (!hundredths) negative = false;
+    const uint8_t length = 4 + negative + (hundredths >= 1000) +
+                           (hundredths >= 10000) + (hundredths >= 100000);
+    for (uint8_t width = length; width < 7 && col < UI_COLS; ++width)
+        printCols[col++] = ' ';
+    if (negative && col < UI_COLS) printCols[col++] = '-';
+    addLong(hundredths / 100, 0);
+    if (col < UI_COLS) printCols[col++] = '.';
+    addInt(hundredths % 100, 2, '0');
+}
+
 void UIDisplay::addStringP(FSTRINGPARAM(text)) {
     while (col < UI_COLS) {
         uint8_t c = HAL::readFlashByte(text++);
@@ -149,20 +176,21 @@ void UIDisplay::parse(const char* txt, bool allowMessageExpansion) {
 void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
     switch (c1) {
         case 'j':
-            if (c2 >= '0' && c2 <= '2') addFloat(maintenanceMM(c2 - '0'), 1, 2);
+            if (c2 >= '0' && c2 <= '3') addMovePosition(c2 - '0');
             break;
         case '%': {
             if (c2 == '%' && col < UI_COLS)
                 printCols[col++] = '%'; // %%% : The % char
             break;
         }
+        case 'v': // Fixed-width temperatures in direct Preheat actions.
         case 'V': {
-            if(c2=='c') {addInt(bedCutoffCandidate_,0);break;}
+            if(c1=='V' && c2=='c') {addInt(bedCutoffCandidate_ - BedTemperatureLimit::MarginC,0);break;}
             using Profile = PreheatProfiles::Profile;
             const bool profileA = c2 == 'b' || c2 == 'e';
             if (profileA || c2 == 'B' || c2 == 'E') {
                 const auto temperatures = Printer::preheatProfiles.get(profileA ? Profile::A : Profile::B);
-                addInt(c2 == 'b' || c2 == 'B' ? temperatures.bed : temperatures.hotend, 0);
+                addInt(c2 == 'b' || c2 == 'B' ? temperatures.bed : temperatures.hotend, c1 == 'v' ? 3 : 0);
             }
             break;
         }
@@ -384,14 +412,6 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
                 addFloat(StepExecutor::nominalFeedrate() * Printer::digitCompensation.feedrateFactor(), 3, 1);
                 break;
             }
-            if (c2 == 'p') // %op : Is single double or quadstepping?
-            {
-                addInt(StepExecutor::stepsPerInterrupt(), 1);
-                addStringP(PSTR("ST"));
-
-                break;
-            }
-
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
             if (c2 == 'u') {
                 addStringP(AccessoryOutputs::state(AccessoryOutputs::Output::Mains) ? ui_text_on : ui_text_off); // %ou : 230V output on/off

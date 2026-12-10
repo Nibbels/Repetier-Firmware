@@ -27,7 +27,7 @@ def ui_layout(board):
     levels = int(re.search(r'^#define MAX_MENU_LEVELS (\d+)$', header, re.M)[1])
     widths = {'bool': 1, 'char': 1, 'uint8_t': 1, 'int': 2, 'void*': 2, 'const void*': 2, 'const char*': 2, 'millis_t': 4,
               'int32_t': 4, 'PanelJogKeys': PANEL_JOG_KEY_LAYOUT[0]}
-    sizes = {None: 1, '3': 3, 'MAX_MENU_LEVELS': levels, 'UI_COLS + 1': columns + 1}
+    sizes = {None: 1, '3': 3, '4': 4, 'MAX_MENU_LEVELS': levels, 'UI_COLS + 1': columns + 1}
     declaration = re.compile(r'    (?:volatile )?(const void\*|const char\*|void\*|\w+) (\w+)(?:\[([^\]]+)\])?(?: = \w+)?;')
     body = header.split('class UIDisplay {', 1)[1].split('\n};', 1)[0]
     offset, fields = 0, {}
@@ -76,10 +76,11 @@ def required_layout(board):
         'PrintJob':(6,{'phase_':0,'phaseSince_':1,'terminal_':5}),
         # One private byte per physically fitted hotend. Board counts and
         # offsets are independent expectations, checked against linked DWARF.
-        'PrintPause':(45 if board in ('RF1000','RF2000-X44') else 46,
+        'PrintPause':(52 if board in ('RF1000','RF2000-X44') else 53,
             {'phase_':0,'pauseSinceSenseSample_':1,'parked_':2,'servicingMotion_':3,
              'standbyAt_':4,'parkMm_':8,'returnPosition_':24,'extruderReturnSteps_':36,
-             'returnBeforeJog_':40,'temperatureRestore_':44}),
+             'returnBeforeJog_':40,'manualTravelSteps_':44,'manualPendingBefore_':48,
+             'manualTravelActive_':50,'temperatureRestore_':51}),
         'TemperatureController':TEMPERATURE_CONTROLLER,
         'ControllerReading':(5,{'publishedAt':0,'state':4}),
         'DigitCompensation':(24,{'forceSum_':6,'filteredDigits_':10,'sampleCount_':12,'digitZEnabled_':13,

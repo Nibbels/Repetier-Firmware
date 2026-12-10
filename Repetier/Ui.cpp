@@ -60,6 +60,10 @@ UIDisplay uid;
 // ..... 0
 const uint8_t character_back[8] PROGMEM = { 4, 14, 21, 4, 28, 0, 0, 0 };
 
+// Normal selection marker: leave the fifth pixel column empty as approved.
+// Text uses the non-NUL alias 0x08; only DDRAM writes translate it to slot 0.
+const uint8_t character_selector[8] PROGMEM = { 16, 24, 28, 30, 28, 24, 16, 0 };
+
 // Degrees sign - code 2
 // ..*.. 4
 // .*.*. 10
@@ -127,6 +131,13 @@ const uint8_t character_temperature[8] PROGMEM = { 4, 10, 10, 10, 14, 31, 31, 14
 // *...* 17
 // *...* 17
 const uint8_t character_ready[8] PROGMEM = { 17, 10, 4, 17, 4, 10, 17, 17 };
+
+// Move is a four-row canvas without status text. Its arrow bank temporarily
+// uses slots 1/3/4/6; all normal M117 meanings are restored before other pages.
+const uint8_t character_move_up[8] PROGMEM = { 4, 14, 31, 4, 4, 4, 4, 0 };
+const uint8_t character_move_down[8] PROGMEM = { 4, 4, 4, 4, 31, 14, 4, 0 };
+const uint8_t character_move_left[8] PROGMEM = { 4, 8, 16, 31, 16, 8, 4, 0 };
+const uint8_t character_move_right[8] PROGMEM = { 4, 2, 1, 31, 1, 2, 4, 0 };
 
 const uint8_t c1[8] PROGMEM = {
     0b00000,
@@ -289,19 +300,25 @@ void UIDisplay::loadStartupCharacters() {
     normalCharacters_ = false;
 }
 
-// M117 is literal panel text: bytes 1..7 can address all these slots.
-// Keep their normal bitmaps stable across boot and LCD reinitialization.
+// M117 is literal panel text: bytes 1..7 keep their established normal bitmaps.
+// Slot 0 is the selection triangle; 0x08 can traverse the text buffers safely.
 static const uint8_t* const normalGlyphs[] PROGMEM = {
-    character_back, character_degree, character_selected, character_unselected,
+    character_selector, character_back, character_degree, character_selected, character_unselected,
     character_temperature, c8, character_ready
+};
+static const uint8_t* const moveGlyphs[] PROGMEM = {
+    character_selector, character_move_up, character_degree, character_move_down,
+    character_move_left, character_temperature, character_move_right, character_ready
 };
 
 void UIDisplay::loadNormalCharacter(uint8_t slot) {
-    createChar(slot, (const uint8_t*)pgm_read_word(&normalGlyphs[slot - 1]));
+    const uint8_t* const* bank = moveCharacters_ ? moveGlyphs : normalGlyphs;
+    createChar(slot, (const uint8_t*)pgm_read_word(&bank[slot]));
 }
 
 void UIDisplay::loadNormalCharacters() {
-    for (uint8_t slot = 1; slot <= 7; ++slot)
+    moveCharacters_ = false;
+    for (uint8_t slot = 0; slot <= 7; ++slot)
         loadNormalCharacter(slot);
     normalCharacters_ = true;
 }
@@ -371,7 +388,7 @@ void UIDisplay::serviceLcdReset() {
             lcdFinishController();
         }
     } else {
-        const uint8_t slot = resetPhase_ - 2;
+        const uint8_t slot = resetPhase_ - 3;
         loadNormalCharacter(slot);
         if (slot == 7) {
             normalCharacters_ = true;
@@ -401,7 +418,8 @@ void UIDisplay::printRow(uint8_t r, const char* txt) {
     lcdWriteByte(128 + HAL::readFlashByte((const char*)&LCDLineOffsets[r]), 0);
     uint8_t col = 0;
     while (*txt && col < UI_COLS) {
-        lcdPutChar(*txt++);
+        const uint8_t value = *txt++;
+        lcdPutChar(value == 8 ? 0 : value);
         ++col;
     }
     while (col < UI_COLS) {
@@ -650,17 +668,28 @@ void UIDisplay::serviceDisplay() {
         nextRow_ = transmitColumn_ = 0; // discard an unfinished normal row
         refreshPage();
     }
+    const bool movePage = !emergencyPage_ && menuLevel && menu[menuLevel] == &ui_menu_maintenance;
     if (resetPhase_) {
+        if (moveCharacters_ != movePage) {
+            moveCharacters_ = movePage;
+            // A navigation/fault during a bank upload restarts the bounded
+            // glyph phase, never the controller's timed reset phases.
+            if (resetPhase_ >= 3) resetPhase_ = 3;
+        }
         serviceLcdReset();
         return;
     }
     if (!transmitColumn_ && !rowsRemaining_)
         return;
-    if (!normalCharacters_) {
-        // A terminal startup can bypass finishBootEye(). Restore one glyph
-        // per visit before writing regular DDRAM rows.
+    if (!normalCharacters_ || moveCharacters_ != movePage) {
+        // A terminal startup can bypass finishBootEye(). Page changes also
+        // restore their complete glyph bank before any new DDRAM text.
+        // One glyph per visit preserves the existing cooperative service.
+        moveCharacters_ = movePage;
         lcdCommand(LCD_CLEAR);
         HAL::delayMilliseconds(2);
+        nextRow_ = transmitColumn_ = 0;
+        rowNeedsFormatting_ = true;
         resetPhase_ = 3;
         return;
     }
@@ -683,7 +712,8 @@ void UIDisplay::serviceDisplay() {
     // The full redraw also replaces the old prefix on the next pass. Four
     // characters plus at most one address keep the LCD waits at <= 1.6 ms.
     for (uint8_t n = 0; n < 4; ++n) {
-        lcdPutChar(printCols[transmitColumn_++]);
+        const uint8_t value = printCols[transmitColumn_++];
+        lcdPutChar(value == 8 ? 0 : value);
         if (transmitColumn_ == UI_COLS) {
             transmitColumn_ = 0;
             if (confirmationRows_) --confirmationRows_;
@@ -778,16 +808,23 @@ void UIDisplay::scheduleMessageReturn(millis_t deadline) {
 }
 
 // These are executed motor coordinates, including direct displacement. Capture all
-// three before dispatching the first jog and render only the current physical row.
+// four before dispatching the first jog and render only the current physical row.
 void UIDisplay::captureJogOrigin() {
     InterruptProtectedBlock lock;
     jogOrigin_[X_AXIS] = Printer::xyMotion.motorStepsLocked(X_AXIS);
     jogOrigin_[Y_AXIS] = Printer::xyMotion.motorStepsLocked(Y_AXIS);
     jogOrigin_[Z_AXIS] = Printer::zMotion.motorSteps();
+    jogOrigin_[E_AXIS] = Printer::pause.manualTravelStepsLocked();
 }
 
 float UIDisplay::maintenanceMM(uint8_t axis) const {
-    const int32_t now = axis == Z_AXIS ? Printer::zMotion.motorSteps() : Printer::xyMotion.motorSteps(axis);
+    int32_t now;
+    if (axis == E_AXIS) {
+        InterruptProtectedBlock lock;
+        now = Printer::pause.manualTravelStepsLocked();
+    } else {
+        now = axis == Z_AXIS ? Printer::zMotion.motorSteps() : Printer::xyMotion.motorSteps(axis);
+    }
     const int32_t steps = int32_t(uint32_t(now) - uint32_t(jogOrigin_[axis]));
     return steps * Printer::mmPerStep(axis);
 }

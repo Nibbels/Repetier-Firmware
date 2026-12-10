@@ -15,8 +15,9 @@ def reset_source(source):
         line for line in source.splitlines()
         if line.startswith(("#define lcdCommand(", "#define lcdPutChar("))
     ]
-    names = ("character_back", "character_degree", "character_selected",
-             "character_unselected", "character_temperature", "c8", "character_ready")
+    names = ("character_selector", "character_back", "character_degree", "character_selected",
+             "character_unselected", "character_temperature", "c8", "character_ready",
+             "character_move_up", "character_move_down", "character_move_left", "character_move_right")
     glyphs = []
     for name in names:
         glyph = re.search(r"const uint8_t " + name + r"\[8\] PROGMEM = \{[^}]+\};", source)[0]

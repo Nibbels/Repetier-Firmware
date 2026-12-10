@@ -54,7 +54,7 @@ void lcdPutChar(uint8_t value) {
 }
 class UIDisplay {
 public:
-    bool normalCharacters_=false;
+    bool normalCharacters_=false, moveCharacters_=false;
     uint8_t menuLevel=0;
     millis_t lastSwitch=0,lastRefresh=0;
     void beginBootEye(); void serviceBootEye(); void finishBootEye();
@@ -76,6 +76,7 @@ public:
 
 uint8_t pixel(unsigned row,unsigned x) { return ddram[LCDLineOffsets[row]+x]; }
 void expectNormalGlyphs() {
+    assert(memcmp(cgram,expectedSelectorGlyph,8)==0);
     for (unsigned slot=1;slot<=7;++slot)
         assert(memcmp(cgram+8*slot,expectedNormalGlyphs[slot-1],8)==0);
 }
@@ -140,7 +141,7 @@ def main():
     firmware = Path(__file__).resolve().parents[1] / "Repetier"
     source = (firmware / "Ui.cpp").read_text()
     version = re.search(r"^static const char versionString\[\] PROGMEM = UI_VERSION_STRING;", source, re.M)[0]
-    glyphs = source[source.index("const uint8_t character_back"):source.index("// LCD command bytes")]
+    glyphs = source[source.index("const uint8_t character_selector"):source.index("// LCD command bytes")]
     glyphs = re.sub(r"\bB([01]{5})\b", r"0b\1", glyphs)
     normal = source[source.index("static const uint8_t* const normalGlyphs"):source.index("// The same setup sequence")]
     boot = source[source.index("static const uint8_t bootEyeGlyphs"):source.index("void UIDisplay::printRowP")]

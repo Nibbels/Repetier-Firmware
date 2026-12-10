@@ -148,6 +148,10 @@ void PrintPause::cancel() {
 void PrintPause::cancelLocked() {
     // A pause that ended between samples still invalidates the old DMS window.
     parked_ = false;
+    // The terminal/stop page closes Move. Invalidate its observation before
+    // the return ledger is cleared, including a reentrant idle-E wait frame.
+    manualTravelActive_ = false;
+    manualTravelSteps_ = 0;
     extruderReturnSteps_ = 0;
     for (auto& state : temperatureRestore_)
         state = 0;
@@ -305,18 +309,39 @@ void PrintPause::extrudeManually(int32_t steps) {
     if (!steps || !Printer::canStartPanelJog())
         return;
 
+    {
+        InterruptProtectedBlock lock;
+        returnBeforeJog_ = extruderReturnSteps_;
+        // The last queued boundary has released its Advance lead; direct
+        // profiles have no lead. A signed pending suffix may still remain
+        // (including a lone reversal). Its actual output belongs to the
+        // physical displacement observed during this panel gesture too.
+        manualPendingBefore_ = Printer::extrusionOutput.pendingSteps();
+        manualTravelActive_ = true;
+    }
     if (!isSettled()) {
         // Keep the idle machine through Timer1 completion and the final COMPA pulse.
         servicingMotion_ = true;
         Printer::offsetRelativeStepsCoordinates(0, 0, 0, steps);
-        finishExtrusion(Phase::Running);
+        const bool finished = finishExtrusion(Phase::Running);
+        {
+            InterruptProtectedBlock lock;
+            // Cancel may already have invalidated this observation and its
+            // return ledger. Never republish the old frame after that handoff.
+            if (manualTravelActive_) {
+                if (finished)
+                    manualTravelSteps_ += uint32_t(returnBeforeJog_) - uint32_t(extruderReturnSteps_)
+                                          + uint32_t(int32_t(manualPendingBefore_));
+                extruderReturnSteps_ = returnBeforeJog_;
+                manualTravelActive_ = false;
+            }
+        }
         servicingMotion_ = false;
         return;
     }
 
     // Both timer writers are drained in a settled pause. Publish ownership
     // before handing this single, finite move to the direct slot.
-    returnBeforeJog_ = extruderReturnSteps_;
     phase_ = isWarmPause() ? Phase::ManualExtrusion : Phase::StandbyManualExtrusion;
     Printer::offsetRelativeStepsCoordinates(0, 0, 0, steps, DirectMoveMode::DeferredExtrusion);
 }
@@ -324,8 +349,23 @@ void PrintPause::extrudeManually(int32_t steps) {
 void PrintPause::finishManualExtrusion() {
     // Both the direct slot and the E timer have settled. Honor the actual
     // filament position if a pulse was delivered; preserve a fully blocked retract.
+    if (manualTravelActive_) {
+        manualTravelSteps_ += uint32_t(returnBeforeJog_) - uint32_t(extruderReturnSteps_)
+                              + uint32_t(int32_t(manualPendingBefore_));
+        manualTravelActive_ = false;
+    }
     if (extruderReturnSteps_ != returnBeforeJog_)
         extruderReturnSteps_ = 0;
+}
+
+int32_t PrintPause::manualTravelStepsLocked() const {
+    uint32_t steps = manualTravelSteps_;
+    if (manualTravelActive_) {
+        steps += uint32_t(returnBeforeJog_) - uint32_t(extruderReturnSteps_);
+        steps += uint32_t(int32_t(manualPendingBefore_));
+        steps -= uint32_t(int32_t(Printer::extrusionOutput.pendingSteps()));
+    }
+    return int32_t(steps);
 }
 
 bool PrintPause::deriveParkingSteps(uint8_t axis, float mm, int32_t& steps) {
