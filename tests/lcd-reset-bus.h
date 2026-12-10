@@ -34,9 +34,13 @@ static void lcdWriteByte(unsigned value,unsigned data){
     HAL::delayMicroseconds(320);
     emit((data?Data:Command)+value);
 }
+static unsigned ui_menu_maintenance;
 struct UIDisplay {
+    uint8_t menuLevel=0;
+    const void* menu[6]{};
+    bool moveCharacters_=false;
     millis_t resetStartedAt_=0,lastSwitch=0,lastRefresh=0;
-    uint8_t resetPhase_=0,nextRow_=2,transmitColumn_=4,rowsRemaining_=0,confirmationRows_=0,menuLevel=0;
+    uint8_t resetPhase_=0,nextRow_=2,transmitColumn_=4,rowsRemaining_=0,confirmationRows_=0;
     bool normalCharacters_=false,bootEyeActive_=false,emergencyPage_=false,rowNeedsFormatting_=false;
     char printCols[21]{};
     unsigned redraws=0,eyeServices=0;
@@ -45,7 +49,8 @@ struct UIDisplay {
     void serviceBootEye(){assert(bootEyeActive_&&!normalCharacters_);++eyeServices;}
     void executeCommandAction(int);
     void pressPlay();
-    void renderNormalRow(uint8_t){printCols[0]=0;}
+    const char* rowText="";
+    void renderNormalRow(uint8_t){std::strcpy(printCols,rowText);}
     void renderEmergencyRow(uint8_t){assert(false);}
     void initializeLCD(bool normal=true);
     void serviceLcdReset();

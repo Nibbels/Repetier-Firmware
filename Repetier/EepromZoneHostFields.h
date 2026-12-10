@@ -52,7 +52,6 @@
     EEPROM_HOST_ITEM(address(Field::F_RF_Z_OFFSET), Com::tEPRZOffset, 3, true)
 
 
-    EEPROM_HOST_ITEM(address(Field::F_RF_ZERO_DIGIT_STATE), Com::tEPRZERO_DIGIT_STATE, 3, true)
     EEPROM_HOST_ITEM(address(Field::F_RF_DIGIT_CMP_STATE), Com::tEPRZDIGIT_CMP_STATE, 3, true)
 
     EEPROM_HOST_ITEM(address(Field::F_RF_MOD_SENSEOFFSET_DIGITS), Com::tEPRPrinterEPR_RF_MOD_SENSEOFFSET_DIGITS, 3, true)

@@ -871,6 +871,6 @@ void Printer::showConfiguration() {
         Com::printFLN(PSTR("Acceleration:"), extruder[i].maxAcceleration);
         //START_EXTRUDER_CONFIG(i)
         START_EXTRUDER_CONFIG(i)
-        Com::printFLN(PSTR("MaxTemp:"), static_cast<uint32_t>(extruder[i].tempControl.heaterCutoffC));
+        Com::printFLN(PSTR("MaxTemp:"), static_cast<uint32_t>(extruder[i].tempControl.maximumTargetC()));
     }
 }

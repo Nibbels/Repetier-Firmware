@@ -34,10 +34,10 @@ public:
     int16_t correctedDigits(const Sample& sample) const;
     bool readDigits(uint32_t now, int16_t& digits) const;
 
-    bool zeroingEnabled() const { return zeroingEnabled_; }
-    void setZeroingEnabled(bool enabled) { zeroingEnabled_ = enabled; }
+    // A successful complete homing establishes the reference. Until then,
+    // the zero-initialized offset leaves raw digits unchanged.
     int16_t zeroOffset() const { return zeroOffset_; }
-    int16_t effectiveZeroOffset() const { return zeroingEnabled_ ? zeroOffset_ : 0; }
+    int16_t effectiveZeroOffset() const { return zeroOffset_; }
 
     void clearZeroOffset();
     bool setZeroFromAverage(int16_t digits);
@@ -65,7 +65,6 @@ private:
     volatile uint8_t historyNext_ = 0;
     volatile uint8_t historySize_ = 0;
     volatile Availability availability_ = Availability::Fault;
-    volatile bool zeroingEnabled_ = true;
     Phase phase_ = Phase::Off;
     bool awaitingTransfer_ = false;
     bool triggered_ = false;

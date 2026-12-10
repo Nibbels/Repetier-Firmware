@@ -83,7 +83,7 @@ void lcdPutChar(uint8_t value) {
 }
 class UIDisplay {
 public:
-    bool normalCharacters_=false, bootEyeActive_=false;
+    bool normalCharacters_=false, moveCharacters_=false, bootEyeActive_=false;
     uint8_t menuLevel=0, flags=0;
     void* menu[6]{};
     millis_t lastSwitch=0,lastRefresh=0,autoReturnTime_=0;
@@ -169,6 +169,7 @@ static void expectEye(unsigned elapsed) {
             assert(pixel(row,col)==expectedCell(row,col,elapsed));
 }
 static void expectNormalGlyphs() {
+    assert(memcmp(cgram,expectedSelectorGlyph,8)==0);
     for(unsigned slot=1;slot<=7;++slot)
         assert(memcmp(cgram+8*slot,expectedNormalGlyphs[slot-1],8)==0);
 }

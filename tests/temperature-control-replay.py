@@ -44,6 +44,7 @@ HARNESS = r'''
 #include "TemperatureAdcDomain.h"
 #include "MachineInactivity.h"
 #include "BedTemperatureLimit.h"
+#include "HotendTemperatureLimit.h"
 #include "PidPower.h"
 #include "UiInfoPages.h"
 // Test transport for actual report calls; no blocking dependency.
@@ -192,15 +193,12 @@ struct Extruder {
     static void setHeatedBedTemperature(float);
 };
 static Extruder extruder[] = {
-    {{0, 13, 280, 0, 0, 0, 0, 0, 0}, 0},
+    {{0, 13, TEST_HOTEND0_CUTOFF, 0, 0, 0, 0, 0, 0}, 0},
 #if NUM_EXTRUDER > 1
-    {{1, 13, 280, 0, 0, 0, 0, 0, 0}, 1},
+    {{1, 13, TEST_HOTEND1_CUTOFF, 0, 0, 0, 0, 0, 0}, 1},
 #endif
 };
 Extruder* Extruder::current = &extruder[0];
-bool Extruder::setTemperatureForExtruder(float target, uint8_t id, TemperatureController::TargetRequest request) {
-    return extruder[id].tempControl.setTargetTemperature(target, request);
-}
 static TemperatureController bed{NUM_EXTRUDER, 13, TemperatureController::BedAbsoluteCeilingC,
                                  0, 0, 0, 0, 0, 0};
 static TemperatureController& heatedBedController = bed;
@@ -388,6 +386,7 @@ static void seedDuty(uint8_t channel,uint8_t duty) {
 }
 #include "pid-autotune-eeprom-fixture.h"
 #include "control.inc"
+#include "hotend-setter.inc"
 #include "bed-setter.inc"
 static unsigned visits;
 // Independent observer of the actual nested wait owner in the periodic pump.
@@ -508,7 +507,12 @@ void handleScanWorkTasks(bool) {++ordinaryServices;}
 namespace Lighting { void serviceAlarm(uint32_t) {} }
 #include "scheduler.inc"
 #include "temperature-report.inc"
-struct GCode { int32_t S; bool withTarget; uint8_t T; bool hasS() const { return withTarget; } bool hasT() const { return false; } };
+struct GCode {
+    int32_t S; bool withTarget; uint8_t T; bool withTool; bool withWait;
+    bool hasS() const { return withTarget; }
+    bool hasT() const { return withTool; }
+    bool hasP() const { return withWait; }
+};
 #include "thermal-waits.inc"
 
 // Nominal 16-us hardware timer ticks, independent ADC batches and 100-ms thermal
@@ -595,6 +599,25 @@ static void allOff() {
     for (auto* c : tempController)
         assert(c->targetTemperatureC == 0 && HAL::outputDuty(c->pwmIndex) == 0);
 }
+static uint16_t hotendLimitOracle(uint8_t tool) {
+    // Independent literals for this fixture, not the production helper.
+    const uint16_t cutoff = tool ? TEST_HOTEND1_CUTOFF : TEST_HOTEND0_CUTOFF;
+    return cutoff - 5;
+}
+static void setMeasuredTemperature(uint8_t tool, float degrees) {
+    // Choose a raw fixture input close to the requested observation through
+    // the actual converter, including calibration below its final knot.
+    // All admission/limit expectations remain independent literals.
+    assert(tempController[tool]->sensorType == 60);
+    float best = FLT_MAX;
+    uint16_t selected = 0;
+    for (uint16_t raw = 1; raw < 4095; ++raw) {
+        const float error = std::fabs(calibratedSensorTemperature(raw * 1000.0f / 4096.0f) - degrees);
+        if (error < best) { best = error; selected = raw; }
+    }
+    assert(selected && best < .25f);
+    temperatureAdcValues[tool] = selected;
+}
 int main(int argc, char** argv) {
     assert(argc == 2);
     const char* name = argv[1];
@@ -622,7 +645,125 @@ int main(int argc, char** argv) {
         t->updateTempControlVars();
     }
     publishAdc();
-    if (!std::strncmp(name,"pid-menu-eeprom-",16)) {
+    if (!std::strcmp(name,"hotend-limit-targets")) {
+        using Request = TemperatureController::TargetRequest;
+        using Change = PrintPause::HotendTargetChange;
+        for (auto* t : tempController) t->setTargetTemperature(0);
+        for (uint8_t tool = 0; tool < NUM_EXTRUDER; ++tool) {
+            auto& t = extruder[tool].tempControl;
+            const float maximum = hotendLimitOracle(tool);
+            assert(t.maximumTargetC() == maximum);
+            assert(t.heaterCutoffC == maximum + 5 && t.effectiveCutoffC() == maximum + 5);
+            for (Request mode : {Request::Ordinary, Request::Pause}) {
+                for (float request : {-1.0f, 0.0f, 10.0f, 32.875f, 33.0f,
+                        maximum-.125f, maximum, maximum+.125f, maximum+5,
+                        NAN, INFINITY}) {
+                    assert(t.setTargetTemperature(100));
+                    seedDuty(tool, 127);
+                    const unsigned before = Printer::pause.targetChanges;
+                    const bool accepted = request >= 0 && request <= maximum;
+                    assert(t.setTargetTemperature(request, mode) == accepted);
+                    const float expected = accepted ? request : 0;
+                    assert(t.targetTemperatureC == expected);
+                    if (expected < 33) assert(!HAL::outputDuty(tool));
+                    const bool notified = mode != Request::Pause || !accepted;
+                    assert(Printer::pause.targetChanges == before + unsigned(notified));
+                    if (notified) {
+                        assert(Printer::pause.lastChannel == tool);
+                        assert(Printer::pause.lastChange == (!accepted ? Change::Invalidated
+                            : expected >= 33 ? Change::AcceptedActive : Change::AcceptedPassive));
+                    }
+                    assert(t.setTargetTemperature(100));
+                    seedDuty(tool, 127);
+                    const unsigned wrapperBefore = Printer::pause.targetChanges;
+                    const float clamped = request > maximum ? maximum : request < 0 ? 0 : request;
+                    const float wrapperExpected = std::isnan(clamped) ? 0 : clamped;
+                    assert(Extruder::setTemperatureForExtruder(request, tool, mode) == accepted);
+                    assert(t.targetTemperatureC == wrapperExpected);
+                    if (wrapperExpected < 33) assert(!HAL::outputDuty(tool));
+                    assert(Printer::pause.targetChanges == wrapperBefore + unsigned(notified));
+                    if (notified) assert(Printer::pause.lastChange == (!accepted ? Change::Invalidated
+                        : wrapperExpected >= 33 ? Change::AcceptedActive : Change::AcceptedPassive));
+                }
+            }
+            // A corrupt internal target cannot bypass the foreground guard.
+            t.targetTemperatureC = maximum + .125f;
+            seedDuty(tool, 127);
+            service();
+            assert(t.targetTemperatureC == 0 && !HAL::outputDuty(tool));
+            assert(!Printer::heatingInhibited());
+            assert(!Extruder::setTemperatureForExtruder(maximum + 10, tool, Request::ForcedOff));
+            assert(t.targetTemperatureC == 0 && !HAL::outputDuty(tool));
+        }
+        assert(!Extruder::setTemperatureForExtruder(100, NUM_EXTRUDER));
+    } else if (!std::strcmp(name,"hotend-limit-host")) {
+        for (auto* t : tempController) t->setTargetTemperature(0);
+        for (uint8_t tool = 0; tool < NUM_EXTRUDER; ++tool) {
+            auto& t = extruder[tool].tempControl;
+            const int maximum = hotendLimitOracle(tool);
+            for (int request : {0, 10, 32, 33, maximum-1, maximum, maximum+1, maximum+5, 500}) {
+                const int expected = std::min(request, maximum);
+                for (unsigned command = 0; command < 2; ++command) {
+                    t.setTargetTemperature(0);
+                    setMeasuredTemperature(tool, expected >= 33 ? float(expected) : 20.0f);
+                    service();
+                    GCode code{request, true, tool, true, false};
+                    if (command) waitForHotend(&code); else setHotendTemperature(&code);
+                    assert(t.targetTemperatureC == expected);
+                    assert(!Printer::heatingInhibited());
+                    for (uint8_t other = 0; other < NUM_EXTRUDER; ++other)
+                        if (other != tool) assert(extruder[other].tempControl.targetTemperatureC == 0);
+                    // M116 observes the admitted target through the real converter.
+                    waitForTemperatures();
+                    assert(t.targetTemperatureC == expected && !Printer::heatingInhibited());
+                }
+            }
+            t.setTargetTemperature(0);
+        }
+    } else if (!std::strcmp(name,"hotend-limit-autotune")) {
+        for (auto* t : tempController) t->setTargetTemperature(0);
+        for (uint8_t tool = 0; tool < NUM_EXTRUDER; ++tool) {
+            auto& t = extruder[tool].tempControl;
+            const float maximum = hotendLimitOracle(tool);
+            for (float request : {maximum-.125f, maximum, maximum+.125f}) {
+                tuned = &t;
+                visits = observedPeakDuty = 0;
+                injection = Injection::Cancel;
+                setMeasuredTemperature(tool, 20);
+                publishAdc();
+                const float p = t.pidPGain, i = t.pidIGain, d = t.pidDGain;
+                t.autotunePID(request, 5, false, TemperatureController::AutotuneProfile::HotendDynamic);
+                const bool admitted = request <= maximum;
+                assert(bool(visits) == admitted && bool(observedPeakDuty) == admitted);
+                assert(t.targetTemperatureC == 0 && !HAL::outputDuty(tool) && autotuneIndex == 255);
+                assert(t.pidPGain == p && t.pidIGain == i && t.pidDGain == d && stores == 0);
+                if (admitted) assert(autotuneTemperatureLimit == t.heaterCutoffC);
+                assert(!Printer::heatingInhibited());
+            }
+        }
+    } else if (!std::strncmp(name,"hotend-limit-absolute-",22)) {
+        const uint8_t tool = std::strstr(name,"-t1-") ? 1 : 0;
+        assert(tool < NUM_EXTRUDER);
+        const bool idle = std::strstr(name,"-idle") != nullptr;
+        for (auto* t : tempController) t->setTargetTemperature(0);
+        auto& t = extruder[tool].tempControl;
+        assert(t.setTargetTemperature(idle ? 0 : hotendLimitOracle(tool)));
+        service();
+        ThermalEmergency::SensorObservation sample;
+        sample.observe(true, temperatureAdcValues[tool]);
+        t.currentTemperatureC = float(t.heaterCutoffC);
+        assert(!ThermalEmergency::checkAbsoluteCutoff(tool,t,true,sample));
+        const float target = t.targetTemperatureC;
+        const unsigned duty = HAL::outputDuty(tool);
+        setMeasuredTemperature(tool, float(t.heaterCutoffC) + 1);
+        service();
+        allOff();
+        const auto& fire = ThermalEmergency::faultLedger().firstFire();
+        assert(fire.cause == ThermalEmergency::Cause::OverTemperature && fire.channel == tool);
+        assert(fire.evidence.threshold == float(hotendLimitOracle(tool) + 5));
+        assert(fire.evidence.measuredC > t.heaterCutoffC && fire.evidence.measuredC <= 300);
+        assert(fire.evidence.targetC == target && fire.evidence.admittedDuty == duty);
+    } else if (!std::strncmp(name,"pid-menu-eeprom-",16)) {
         const unsigned mode=!std::strcmp(name,"pid-menu-eeprom-ok")?0:
             !std::strcmp(name,"pid-menu-eeprom-write-fault")?1:2;
         menuReplay=true;
@@ -1565,6 +1706,24 @@ int main(int argc, char** argv) {
             };
             assert(c.waitForTargetTemperature(Mode::PauseResume) == Result::Reached);
             assert(visits == 2); // inclusive 4 C pause boundary, not 4.125 C
+        } else if (!std::strcmp(name, "wait-policy-bed-clamped")) {
+            // A user-facing maximum of 80 C retains the existing 90 C
+            // independent cutoff. M140 and M190 admit the same target.
+            assert(bed.setBedEmergencyCutoff(90) && bed.maximumTargetC()==80);
+            GCode aboveLimit{200,true,0};
+            setBedTemperature(&aboveLimit);
+            assert(bed.targetTemperatureC==80);
+            bed.setTargetTemperature(0);
+            seedWaitActivity(1);
+            afterTemperature = [] {
+                assert(visits<=2 && bed.targetTemperatureC==80);
+                // Exact converted readings after fresh ADC/service passes.
+                // The original 200 C request is deliberately never reached.
+                bed.currentTemperatureC=visits==1?77:78;
+            };
+            waitForBed(&aboveLimit);
+            assert(visits==2 && bed.readingFresh() && bed.currentTemperatureC==78);
+            assert(bed.targetTemperatureC==80 && bed.effectiveCutoffC()==90);
         } else if (!std::strcmp(name, "wait-policy-retarget")) {
             bed.setTargetTemperature(60);
             duringWait = [] {
@@ -1855,7 +2014,9 @@ def main():
     printer = (FW / "Printer.h").read_text()
     handlers = (FW / "GCodeThermal.cpp").read_text()
     report = section(commands, "void Commands::printTemperatures(", "void Commands::changeFeedrateMultiply(")
-    field_names = sorted(set(re.findall(r"Com::(t[A-Z]\w*)", control + report)))
+    hotend_setter = section(extruder, "bool Extruder::setTemperatureForExtruder(",
+                            "void Extruder::setTemperatureForAllExtruders(")
+    field_names = sorted(set(re.findall(r"Com::(t[A-Z]\w*)", control + report + hotend_setter)))
     ui = (FW / "Ui.cpp").read_text()
     actions = (FW / "UiActions.cpp").read_text()
     continue_action = section(actions, "    case UI_ACTION_RF_CONTINUE:", "\n    }") + "\n    }"
@@ -1909,10 +2070,10 @@ def main():
             + continue_action + "\ndefault:assert(false); } }\n",
         "strain-gauge-firmware.inc": (FW / "StrainGauge.cpp").read_text().split('#include "StrainGauge.h"', 1)[1],
         "temperature-report.inc": report,
-        "thermal-waits.inc": section(handlers, "static bool hotendToolAvailable(", "void setHotendTemperature(")
+        "thermal-waits.inc": section(handlers, "static bool hotendToolAvailable(", "void reportTemperature(")
             + section(handlers, "void waitForHotend(GCode*", "void waitForTemperatures(")
             + section(handlers, "void waitForTemperatures()", "void setBedTemperature(")
-            + section(handlers, "void waitForBed(GCode*", "void setCaseLight("),
+            + section(handlers, "void setBedTemperature(GCode*", "void setCaseLight("),
         "printer-flags.inc": "\n".join(re.findall(r"^    static constexpr int (?:legacySimulationRejectedMask|tempSensorDefectMask) = \d+;", printer, re.M)),
         "printer-safety.inc": section(printer, "    static void latchOutputInhibit(", "\n#if NUM_EXTRUDER > 1\n    static INLINE float getMaxExtruderOffsetMM("),
         "adc-state.inc": section(hal, "volatile uint16_t temperatureAdcValues", "inline __attribute__((always_inline)) void serviceTemperatureAdc"),
@@ -1922,6 +2083,7 @@ def main():
             "    enum class HotendTargetChange", "    void hotendTargetChanged("),
         "conversion.inc": conversion.split(include, 1)[1],
         "control.inc": control.split(include, 1)[1].replace('#include "UsbSerial.h"', '').replace('#include "GCodeInput.h"', ''),
+        "hotend-setter.inc": hotend_setter,
         "bed-setter.inc": section(extruder, "void Extruder::setHeatedBedTemperature(", "void Extruder::disableAllExtruders("),
         "scheduler.inc": section(commands, "static bool serviceTransportFailure()", "static void serviceThermalEmergency();")
             + section(commands, "bool Commands::serviceTemperatureTick()", "bool Commands::waitForMotion("),
@@ -1940,7 +2102,11 @@ def main():
             + "    pwm_count_cooler += coolerPwmStep;\n}\n"
         ),
     }
-    scenarios = (
+    hotend_limits = ("hotend-limit-targets", "hotend-limit-host", "hotend-limit-autotune")
+    def absolute_limits(tools):
+        return tuple(f"hotend-limit-absolute-t{tool}-{mode}" for tool in range(tools)
+                     for mode in ("idle", "active"))
+    scenarios = hotend_limits + (
         "pid-menu-eeprom-ok", "pid-menu-eeprom-write-fault", "pid-menu-eeprom-verify-fault",
         "lcd-reset-sensors", "temperature-report-freshness", "reading-freshness", "display-service-phase", "cooler-invalid-cold", "cooler-fault-publication", "unconditional-clear", "rail", "invalid-low", "invalid-high", "bed-invalid", "recovery", "disabled", "latched-fault-wait", "legacy-output-inhibit",
         "stale", "bed-stale", "unpublished", "autotune-entry-stale", "autotune-entry-admission-stale", "autotune-bed-entry-admission-stale", "autotune-stale", "autotune-bed-stale",
@@ -1951,7 +2117,7 @@ def main():
         "cu057-plateau-bed", "cu057-plateau-pause", "cu057-plateau-all", "cu057-slow-bed",
         "cu057-cooling", "cu057-cooling-stalled",
         "wait-policy-low", "wait-policy-all-settled", "wait-policy-cooling", "wait-policy-all-boundary", "wait-policy-active-floor",
-        "wait-policy-tolerance", "wait-policy-retarget", "wait-policy-cancel", "wait-policy-stop",
+        "wait-policy-tolerance", "wait-policy-bed-clamped", "wait-policy-retarget", "wait-policy-cancel", "wait-policy-stop",
         "wait-policy-pause-cancel", "wait-policy-pause-target", "wait-policy-other-restore-failed", "wait-policy-result-timeout", "wait-policy-timeout",
         "autotune-entry-unsupported", "autotune-entry-low", "autotune-entry-disabled",
         "autotune-entry-latched", "autotune-entry-decoupled", "autotune-entry-legacy-rejected", "autotune-entry-high",
@@ -1992,6 +2158,8 @@ def main():
                 "MAX_ROOM_TEMPERATURE",
                 "TEMP_TOLERANCE", "ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE")})
             defines["NUM_EXTRUDER"] = str(tools)
+            defines["TEST_HOTEND0_CUTOFF"] = "275"
+            defines["TEST_HOTEND1_CUTOFF"] = "275"
             defines["UI_COLS"] = 16 if board=="RF1000" else 20
             device = work / "pid-eeprom-device.o"
             board_flags = ["-DMOTHERBOARD=DEVICE_TYPE_" + board, "-DNUM_EXTRUDER=" + str(tools)]
@@ -2005,7 +2173,7 @@ def main():
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
                             *[f"-D{k}={v}" for k, v in defines.items()],
                             "-I", str(FW), "-I", str(work), "-I", str(FW.parent / "tests"), *source_files, "-o", str(exe)], check=True)
-            selected = scenarios + (("dual-invalid","cooler-t1-target-tune") if tools > 1 else ()) + tuple(
+            selected = scenarios + absolute_limits(tools) + (("dual-invalid","cooler-t1-target-tune") if tools > 1 else ()) + tuple(
                 f"hold-window-{channel}{suffix}" for channel in range(tools + 1) for suffix in ("", "-wrap"))
             for scenario in selected:
                 subprocess.run([str(exe), scenario], check=True, timeout=10)
@@ -2016,6 +2184,19 @@ def main():
                                 "-I", str(FW), "-I", str(work), "-I", str(FW.parent / "tests"), *source_files, "-o", str(exe)], check=True)
                 for case in ("cooler-t1-target-tune", "cooler-fault-publication"):
                     subprocess.run([str(exe), case], check=True, timeout=10)
+                # Mixed profile seams execute the actual setter, controller,
+                # host waits, autotune and absolute cutoff. Other thermal/safety
+                # scenarios above remain on the supported stock 275 C profiles.
+                for cutoffs in ((245, 275), (290, 275)):
+                    mixed = dict(defines, TEST_HOTEND0_CUTOFF=str(cutoffs[0]),
+                                 TEST_HOTEND1_CUTOFF=str(cutoffs[1]))
+                    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
+                                    *[f"-D{k}={v}" for k, v in mixed.items()],
+                                    "-I", str(FW), "-I", str(work), "-I", str(FW.parent / "tests"),
+                                    *source_files, "-o", str(exe)], check=True)
+                    for case in hotend_limits + absolute_limits(tools):
+                        subprocess.run([str(exe), case], check=True, timeout=10)
+                    print(f"CU056 mixed cutoffs {cutoffs}: actual thermal boundaries PASS", flush=True)
 
 
 

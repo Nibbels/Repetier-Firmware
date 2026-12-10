@@ -27,7 +27,6 @@ public:
     static constexpr uint16_t minimumStepIntervalTicks = 512;
 
     static float nominalFeedrate();
-    static uint8_t stepsPerInterrupt();
     static void stepSlowedZCompensation();
     static bool needCmpWait();
 #ifdef __AVR__

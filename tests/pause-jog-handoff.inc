@@ -48,6 +48,7 @@ void tickAdvanceInterrupt();
 
 void stopManualExtrusionAtPlay(bool advance) {
     auto& pause = Printer::pause;
+    const int32_t travelBefore = pause.manualTravelStepsLocked();
     const auto motor = [&] {
         return advance ? long(Extruder::current->deliveredSteps) : Printer::directCurrentSteps[E_AXIS];
     };
@@ -65,6 +66,7 @@ void stopManualExtrusionAtPlay(bool advance) {
     duringMove = nullptr;
     clipReturn[E_AXIS] = false;
     assert(PrintLine::directMoveActive() && motor() == parkedE);
+    assert(pause.manualTravelStepsLocked() == travelBefore);
 
     bool braked = false;
     duringPeriodicActions = [&] {
@@ -77,11 +79,15 @@ void stopManualExtrusionAtPlay(bool advance) {
         }
         if (advance)
             tickAdvanceInterrupt();
+        assert(pause.manualTravelStepsLocked() - travelBefore == motor() - parkedE);
     };
     assert(pause.resume() && pause.allowsQueueAdvance());
     duringPeriodicActions = nullptr;
     assert(braked && !pause.manualExtrusionActive() && !Printer::extrusionOutput.pendingSteps());
     assert(motor() == parkedE + 3);
+    // The prefix above was observed before Play closed Move. Successful
+    // return also cancels the pause context and resets its display origin.
+    assert(pause.manualTravelStepsLocked() == 0);
 }
 
 void assertIdlePanelEOwnership() {
@@ -129,12 +135,16 @@ void panelExtrusionOwnership() {
     const auto ecmpCarry = ExtrusionCompensation::prepareRatio(0.375f);
     Printer::extrusionCompensation.restoreRemainderUnits(ecmpCarry);
     const auto eMode = Printer::gcodeModes.relativeE();
+    const auto travelBefore = Printer::pause.manualTravelStepsLocked();
+    assert(travelBefore == 0);
+    const auto motorBefore = Extruder::current->deliveredSteps;
     output.setAdvanceEnabled(true);
     assert(timeout.setHeatPreference(1)); // 300 s
     assert(timeout.setStepperTimeoutSeconds(1)); // volatile M84 seconds
     bool lastPulse = false;
     duringMove = [](long, long, long, long steps) {
         assert(steps == Printer::manualExtrusionSteps() && Printer::extrusionOutput.pendingSteps() == steps);
+        assert(Printer::pause.manualTravelStepsLocked() == 0);
         assertIdlePanelEOwnership(); // Before the first foreground drain().
     };
     duringPeriodicActions = [&] {
@@ -145,12 +155,15 @@ void panelExtrusionOwnership() {
             lastPulse = true;
         }
         fireAdvanceCompare();
+        assert(Printer::pause.manualTravelStepsLocked() - travelBefore ==
+               Extruder::current->deliveredSteps - motorBefore);
     };
     extrudeFromPanel();
     duringMove = nullptr;
     duringPeriodicActions = nullptr;
     assert(lastPulse && !output.pendingSteps() && !Printer::pause.blocksCalibration());
     assert(Extruder::stepPulses == pulses + Printer::manualExtrusionSteps());
+    assert(Printer::pause.manualTravelStepsLocked() == travelBefore + Printer::manualExtrusionSteps());
     assert(Printer::moveTarget.machineMM(E_AXIS) == 42.5f);
     assert(Printer::moveTarget.remainderMM(E_AXIS) == 0.000125f);
     assert(Printer::extrusionPlanner.stepRemainder() == 0.25f);
@@ -179,6 +192,68 @@ void panelExtrusionOwnership() {
     assert(!Printer::canStartPanelJog());
     hostFrame = nullptr;
     assert(Printer::canStartPanelJog());
+
+    // The same observer follows negative filament pulses and does not count
+    // debt canceled by a DMS inhibit. The physical pulse ledger is the oracle.
+    const auto exercise = [&](int action, unsigned stopAfter) {
+        const auto origin = Printer::pause.manualTravelStepsLocked();
+        const auto physical = Extruder::current->deliveredSteps;
+        duringPeriodicActions = [&] {
+            fireAdvanceCompare();
+            const auto displacement = Extruder::current->deliveredSteps - physical;
+            assert(Printer::pause.manualTravelStepsLocked() - origin == displacement);
+            if (stopAfter && static_cast<unsigned>(std::abs(displacement)) >= stopAfter) {
+                const int16_t discarded = output.inhibit(ExtrusionOutput::Inhibit::Pressure);
+                Printer::pause.discardPendingExtrusion(discarded);
+                assert(Printer::pause.manualTravelStepsLocked() - origin == displacement);
+            }
+        };
+        extrudeFromPanel(action);
+        duringPeriodicActions = nullptr;
+        assert(Printer::pause.manualTravelStepsLocked() - origin ==
+               Extruder::current->deliveredSteps - physical);
+        output.allow(ExtrusionOutput::Inhibit::Pressure);
+    };
+    exercise(UI_ACTION_RF_EXTRUDER_RETRACT, 0);
+    exercise(UI_ACTION_RF_EXTRUDER_OUTPUT, 3);
+    // Idle admission can inherit an Advance suffix after the previous
+    // queued path released its lead. Both signs, including cancellation
+    // against the new gesture, must match emitted pulses rather than the
+    // freshly requested nominal distance.
+    for (int16_t suffix : {int16_t(3), int16_t(-3)}) {
+        const auto origin = Printer::pause.manualTravelStepsLocked();
+        output.addSteps(suffix);
+        exercise(UI_ACTION_RF_EXTRUDER_OUTPUT, 0);
+        assert(Printer::pause.manualTravelStepsLocked() - origin == Printer::manualExtrusionSteps() + suffix);
+        output.addSteps(suffix);
+        exercise(UI_ACTION_RF_EXTRUDER_OUTPUT, 2);
+    }
+    const auto blockedTravel = Printer::pause.manualTravelStepsLocked();
+    sample(EMERGENCY_STOP_DIGITS_MAX + 1, 2 * expectedStopSamples);
+    exercise(UI_ACTION_RF_EXTRUDER_OUTPUT, 0);
+    assert(Printer::pause.manualTravelStepsLocked() == blockedTravel);
+    sample(0, 2 * expectedStopSamples);
+
+    // A terminal transaction may discard its pending debt before cancel.
+    // Move closes then; cancellation invalidates the observer instead of
+    // interpreting discarded debt as emitted pulses or reviving an old frame.
+    bool canceled = false;
+    duringPeriodicActions = [&] {
+        fireAdvanceCompare();
+        output.inhibit(ExtrusionOutput::Inhibit::Emergency);
+        Printer::pause.cancelLocked();
+        Printer::blockAll = true;
+        canceled = true;
+    };
+    extrudeFromPanel();
+    duringPeriodicActions = nullptr;
+    assert(canceled && Printer::pause.manualTravelStepsLocked() == 0);
+    assert(!Printer::pause.blocksCalibration());
+    Printer::blockAll = false;
+    output.allow(ExtrusionOutput::Inhibit::Emergency);
+    assert(Printer::moveTarget.machineMM(E_AXIS)==42.5f);
+    assert(Printer::moveTarget.remainderMM(E_AXIS)==0.000125f);
+    assert(Printer::extrusionPlanner.stepRemainder()==0.25f);
     assert(timeout.setHeatPreference(0));
     clockMs += 1001; // strict > 1 s after the last active visit
     assert(timeout.stepperTimeoutExpired(clockMs));

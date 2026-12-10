@@ -148,7 +148,7 @@ with tempfile.TemporaryDirectory() as d:
         subprocess.run([os.environ.get("CXX","c++"),"-std=c++11","-O2","-Wall","-Wextra","-Werror",
                         f"-DUI_COLS={width}","-I",d,str(fw.parent/"tests/lcd-runtime-service.cpp"),"-o",str(reset)],check=True)
         subprocess.run([str(reset)],check=True,timeout=10)
-        print(f"LCD {width}x4: terminal boot abort, seven independent bitmaps, no DDRAM before restoration PASS")
+        print(f"LCD {width}x4: terminal boot abort, eight independent bitmaps, no DDRAM before restoration PASS")
     print("LCD reset timing, per-visit bound, rollover, glyph order and restart polling PASS")
     p=Path(d)/"lcd.cpp";exe=Path(d)/"lcd"
     p.write_text(stub+transport+checks)

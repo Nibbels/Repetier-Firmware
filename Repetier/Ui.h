@@ -124,7 +124,6 @@ constexpr int UI_ACTION_ADVANCE_L_E1 = 1690;
 
 constexpr int UI_ACTION_FAN_CARRIER = 1692;
 
-constexpr int UI_ACTION_DIGIT_HOMING = 1699;
 constexpr int UI_ACTION_DIGIT_COMPENSATION = 1700;
 //1701 oben
 constexpr int UI_ACTION_FLOW_MIN = 1702;
@@ -298,7 +297,7 @@ private:
     static void waitWithEmergencyInput(uint8_t tenMsIntervals);
     int lastAction;
     PanelJogKeys jogKeys_;
-    int32_t jogOrigin_[3];
+    int32_t jogOrigin_[4];
     int pendingMaintenanceAction_ = 0;
     bool maintenanceFromPause_ = false;
     bool serviceMaintenanceKeys(int raw, millis_t started);
@@ -311,6 +310,7 @@ private:
     void addInt(int16_t value, uint8_t digits, char fillChar = ' '); // Print int into printCols
     void addLong(int32_t value, char digits, char fillChar = ' ');
     void addFloat(float number, char fixdigits, uint8_t digits);
+    void addMovePosition(uint8_t axis);
     void addStringP(FSTRINGPARAM(text));
     void ui_init_keys();
     void menuEsc();
@@ -374,6 +374,7 @@ private:
 
     bool bootEyeActive_ = false;
     bool normalCharacters_ = false;
+    bool moveCharacters_ = false;
     // Both status setters clip at the physical display width.
     char statusMsg[UI_COLS + 1];
     const char* messageLine1;

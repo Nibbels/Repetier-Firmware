@@ -21,7 +21,7 @@ bool PreheatProfiles::adjust(Profile profile, Heater heater, int8_t increment) {
     const bool bed = heater == Heater::Bed;
     const int16_t current = bed ? beds_[i] : hotends_[i];
     const int16_t minimum = bed ? UI_SET_MIN_HEATED_BED_TEMP : UI_SET_MIN_EXTRUDER_TEMP;
-    const int16_t maximum = bed ? int16_t(heatedBedController.maximumTargetC()) : UI_SET_MAX_EXTRUDER_TEMP;
+    const int16_t maximum = bed ? int16_t(heatedBedController.maximumTargetC()) : HotendProfiles::commonMaximumTargetC;
     if(maximum<minimum)
         return false; // disabled heater: retain preference, do not persist zero
     if (!increment)

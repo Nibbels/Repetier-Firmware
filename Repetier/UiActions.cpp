@@ -267,12 +267,6 @@ void UIDisplay::executeCommandAction(int action) {
     }
 
 
-    case UI_ACTION_DIGIT_HOMING: {
-        const bool enabled = !Printer::strainGauge.zeroingEnabled();
-        Printer::strainGauge.setZeroingEnabled(enabled);
-        EEPROM::storeDigitZeroing(enabled);
-        break;
-    }
     case UI_ACTION_DIGIT_COMPENSATION: {
         const bool enabled = !Printer::digitCompensation.digitZEnabled();
         Printer::digitCompensation.setDigitZEnabled(enabled);

@@ -274,7 +274,10 @@ static void reset(uint32_t alerts,bool runtime=false){
     }
 }
 static const char* ordinaryText="EEPROM recovery: verify defaults; acknowledge settings";
-static const char* bedText="Bed cutoff unset; Configuration > Bed cutoff";
+static const char* bedText=PROPOSAL==2
+    ? "Bed max. Temp. unset; Configuration > Temperatures > Bed"
+    : "Bed cutoff unset; Configuration > Bed cutoff";
+static const char* bedStatus=PROPOSAL==2?"Bed max unset":"Bed cutoff unset";
 static std::vector<std::string> warning(uint32_t mask){
     std::vector<std::string> v;
     if(mask&~blockBit(BedSafety)){
@@ -304,7 +307,7 @@ static void expectWarningState(uint32_t mask){
         assert(!std::strcmp(uid.messageLine3,"Verify defaults")&&!std::strcmp(uid.messageLine4,"OK to confirm"));
         assert(!std::strcmp(uid.statusMsg,"EEPROM check/OK"));
     } else if(mask&blockBit(BedSafety)) {
-        assert(!uid.recoveryDialog()&&!std::strcmp(uid.statusMsg,"Bed cutoff unset"));
+        assert(!uid.recoveryDialog()&&!std::strcmp(uid.statusMsg,bedStatus));
     }
 }
 int main(){
@@ -349,7 +352,7 @@ int main(){
             if(bed){
                 uid.executeMenuCommand(UI_ACTION_EEPROM_RECOVERY);
                 assert(host==expected);
-                assert(!std::strcmp(uid.statusMsg,PROPOSAL?"Bed cutoff unset":"EEPROM OK"));
+                assert(!std::strcmp(uid.statusMsg,PROPOSAL?bedStatus:"EEPROM OK"));
                 ++n;
                 assert(EEPROM::commissionBedCutoff(100));
                 assert(durableAlerts==0&&heatedBedController.cutoff==100);++n;
@@ -357,7 +360,7 @@ int main(){
         } else {
             uid.executeMenuCommand(UI_ACTION_EEPROM_RECOVERY);
             assert(host==expected);
-            assert(!std::strcmp(uid.statusMsg,PROPOSAL&&mask?"Bed cutoff unset":"EEPROM OK"));++n;
+            assert(!std::strcmp(uid.statusMsg,PROPOSAL&&mask?bedStatus:"EEPROM OK"));++n;
         }
     }
     // Real full-reset session always initializes AllAlerts. M502 must not

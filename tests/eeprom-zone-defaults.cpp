@@ -6,6 +6,8 @@
 #include <initializer_list>
 #define __AVR_ATmega2560__ 1
 #include "BoardConfiguration.h"
+#include "ScanSettings.h"
+#include "CalibrationScan.h"
 #include "Eeprom.h"
 #include "EepromZoneDefaults.h"
 #include "EepromZoneStorage.h"
@@ -13,6 +15,9 @@
 #include "EepromZoneValidation.h"
 #include "EepromZoneSession.h"
 using namespace EepromZones;
+#ifndef EXPECTED_PREHEAT_MAX
+#define EXPECTED_PREHEAT_MAX 270
+#endif
 struct Memory {
     std::array<uint8_t,4096> bytes;
     Memory(){bytes.fill(0xff);}
@@ -56,6 +61,8 @@ struct Job {
 struct Pause {bool isPaused()const{return false;}} pause;
 bool needsCMPwait(){return false;}
 void lockMovement(){locked=true;}
+void disableAllSteppersNow(){}
+void setHomed(bool,bool,bool){}
 }
 namespace PrintLine {
 bool hasLines(){return false;}
@@ -91,8 +98,119 @@ BusyDevice menuDevice(busyMenu);
 Session<BusyDevice> session(){return Session<BusyDevice>(menuDevice,busyMenu,configuredProfile());}
 }
 static struct {void dismissRecoveryDialog(){assert(!outputsAdmitted&&Printer::blockAll);}} uid;
+// The production load/recovery/session/admission functions execute below.
+// Live publication and physical board outputs are modeled here; the separate
+// eeprom-storage replay exercises actual LiveSettings owner methods.
+static uint16_t publishedPreheat[4]={};
+namespace EepromZones {
+struct LiveSettings {
+    uint8_t cutoff=0;
+    bool applyBlock(uint8_t id,const uint8_t* d,uint8_t n,uint32_t alerts) {
+        assert(!outputsAdmitted && validBlock(id,d,n));
+        BlockDecoder decoder(id,d,n);
+        if(id==Preheat) {
+            publishedPreheat[0]=decoder.u16(Field::F_RF_PREHEAT_A_BED);
+            publishedPreheat[1]=decoder.u16(Field::F_RF_PREHEAT_A_HOTEND);
+            publishedPreheat[2]=decoder.u16(Field::F_RF_PREHEAT_B_BED);
+            publishedPreheat[3]=decoder.u16(Field::F_RF_PREHEAT_B_HOTEND);
+        }
+        if(id==BedSafety && !(alerts&blockBit(BedSafety)))cutoff=d[0];
+        return true;
+    }
+    void finishMotion(){}
+    uint8_t bedCutoff()const{return cutoff;}
+};
+}
+bool invalidateMeshes(){assert(!outputsAdmitted);return true;}
+namespace AccessoryOutputs {
+void initializeBoardOutputs(){assert(!outputsAdmitted);}
+void initializeCaseLight(){assert(!outputsAdmitted);}
+}
 #include "runtime-menu.inc"
 
+// A lower fitted profile makes old CRC-valid shared preferences semantic
+// errors. Exercise the real loadFull/recovery/admission sequence, not a local
+// clamp, while preserving factory bytes and independent commissioned state.
+static void preheatRecoveryReplay(FactoryDefaults& defaults) {
+    for(auto* c:tempController)assert(!c); // cold static profile validation
+    assert(HotendProfiles::commonMaximumTargetC==EXPECTED_PREHEAT_MAX);
+    uint8_t factory[MaxPayload];
+    assert(defaults(Preheat,factory,length(Preheat)) && validBlock(Preheat,factory,length(Preheat)));
+    auto s=session();Inspection state;
+    assert(s.restore(defaults,state)==Result::Ok);
+    assert(s.acknowledge(AllAlerts)==Result::Ok && s.commission(90)==Result::Ok);
+    unsigned admitted=0,published=0;
+    auto admit=[&](uint8_t id,uint32_t alerts,const Patch*,uint8_t count){
+        assert(id==Preheat && !alerts && count==1);++admitted;return true;
+    };
+    auto publish=[&](uint8_t id,const uint8_t* d,uint8_t n,uint32_t alerts,const Patch*,uint8_t count){
+        assert(id==Preheat && !alerts && count==1 && validBlock(id,d,n));++published;return true;
+    };
+    for(Field field:{Field::F_RF_PREHEAT_A_HOTEND,Field::F_RF_PREHEAT_B_HOTEND}) {
+        for(int32_t value:{0,69,70,EXPECTED_PREHEAT_MAX-1,EXPECTED_PREHEAT_MAX,
+                           EXPECTED_PREHEAT_MAX+1,32767,32768,65535}) {
+            const bool valid=value==0 || (value>=70 && value<=EXPECTED_PREHEAT_MAX);
+            const auto before=menuDevice.bytes;const auto writes=menuDevice.programs;
+            const auto admissions=admitted,publications=published;
+            const auto result=s.hostEdit(address(field),1,value,0,admit,publish);
+            assert(result==(valid?Result::Ok:Result::Invalid));
+            if(valid)assert(admitted==admissions+1 && published==publications+1);
+            else assert(menuDevice.bytes==before && menuDevice.programs==writes
+                        && admitted==admissions && published==publications);
+        }
+    }
+    assert(s.save(blockBit(Preheat),defaults)==Result::Ok);
+    const uint8_t retainedLight=CASE_LIGHTS_DEFAULT_ON?0:1;
+    const Patch preferences[]={Patch::byte(Field::F_RF_CASE_LIGHT_MODE,retainedLight),
+                               Patch::word(Field::F_RF_PREHEAT_B_BED,90)};
+    assert(s.patch(preferences,2)==Result::Ok);
+    // In the 245/275 and 275/245 runs this is the formerly accepted 270 C.
+    const uint16_t obsolete=EXPECTED_PREHEAT_MAX<270?270:EXPECTED_PREHEAT_MAX+1;
+    const Patch bad[]={Patch::word(Field::F_RF_PREHEAT_A_HOTEND,obsolete),
+                       Patch::byte(Field::F_RF_CASE_LIGHT_MODE,2)};
+    for(unsigned failures:{1u,2u}) {
+        {
+            SessionGuard guard(busyMenu);assert(guard.entered());
+            ReadyByteIO<BusyDevice> io(menuDevice);
+            Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
+            PatchProvider<decltype(raw)> provider{raw,bad,uint8_t(failures)};
+            const uint32_t mask=blockBit(Preheat)|(failures==2?blockBit(Lighting):0);
+            assert(raw.commit(mask,provider));
+            const auto before=raw.inspect();
+            assert(before.headerValid && before.masterValid && before.clean && !before.invalid);
+            assert(semanticInvalid(raw,before)==mask);
+            const auto plan=recoveryPlan(before,mask);
+            assert(plan.kind==(failures==1?RecoveryKind::Repair:RecoveryKind::Reset));
+            assert(plan.mask==(failures==1?blockBit(Preheat):Active));
+        }
+        unsigned consumers=0;
+        auto consume=[&](uint8_t,const uint8_t*,uint8_t,uint32_t){++consumers;return true;};
+        assert(s.load(consume,state)==Result::NeedsRecovery && !consumers);
+        for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h) {
+            tempController[h]=&simulatedHeaters[h];
+            simulatedHeaters[h].targetTemperatureC=180;
+        }
+        loaded=outputsAdmitted=true;pending=0;
+        assert(loadFull(false,true));
+        assert(loaded && !outputsAdmitted && EEPROM::recoveryPending() && !EEPROM::settingsReady());
+        assert(pending==(failures==1?blockBit(Preheat):AllAlerts));
+        for(const auto& heater:simulatedHeaters)assert(heater.targetTemperatureC==0);
+        assert(publishedPreheat[0]==60 && publishedPreheat[1]==180
+               && publishedPreheat[2]==100 && publishedPreheat[3]==210);
+        assert(heatedBedController.cutoff==(failures==1?90:0));
+        uint8_t light[MaxPayload];uint32_t alerts=0;
+        assert(s.read(Lighting,light,length(Lighting),alerts)==Result::Ok);
+        assert(BlockDecoder(Lighting,light,length(Lighting)).u8(Field::F_RF_CASE_LIGHT_MODE)
+               ==(failures==1?retainedLight:CASE_LIGHTS_DEFAULT_ON));
+        assert(EEPROM::acknowledgeRecovery() && EEPROM::settingsReady());
+        assert(pending==(failures==1?0:blockBit(BedSafety)));
+        for(const auto& heater:simulatedHeaters)assert(heater.targetTemperatureC==0);
+        assert(heatedBedController.cutoff==(failures==1?90:0));
+    }
+    // Restore the existing menu fault replay's independent cold start.
+    menuDevice.bytes.fill(0xff);loaded=outputsAdmitted=false;pending=AllAlerts;
+    puts("Hotend preheat: cold profile bounds, M206 rejection, CRC-valid block repair/reset, explicit output acknowledgment PASS");
+}
 static void menuRuntimeReplay(FactoryDefaults& defaults) {
     for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h)tempController[h]=&simulatedHeaters[h];
     auto s=session();Inspection state;
@@ -423,7 +541,7 @@ static void sessionReplay(FactoryDefaults& defaults) {
     assert(out.read(0)==0xff && !out.good()); // never access legacy region
     printf("EEPROM ready wait / checked session: %u services, recursion blocked; PASS\\n",dev.services);
 }
-// The six relocated/replaced records have an independent, literal schema-6
+// The relocated/replaced records have an independent, literal schema-6
 // factory oracle. Do not derive their expected bytes from the provider, field
 // enum, current defaults macros or decoder. Supported targets use little-endian
 // IEEE binary32 (also required by the production factory provider).
@@ -450,6 +568,11 @@ static bool exactFactory6(uint8_t id,const uint8_t* payload,uint8_t n) {
         const uint8_t wobble[7]={};
         return n==sizeof(wobble) && !memcmp(payload,wobble,n);
     }
+    case 14: {
+        // The retired Digit Homing byte is zero-filled, never a setting.
+        const uint8_t sense[]={180,0,0,0,0,0,1};
+        return n==sizeof(sense) && !memcmp(payload,sense,n);
+    }
     case 17: {
         const float motion[]={25.0f,12.0f,0.0f,0.0f,0.0f};
         return n==20 && !memcmp(payload,motion,n);
@@ -472,7 +595,7 @@ static void factoryImageReplay() {
     // extra absent-tool calibration or surviving retired timeout records.
     const uint8_t sizes[]={0,25,24,8,26,5,uint8_t(NUM_EXTRUDER==2?17:9),7,
         20,20,19,1,8,4,7,12,6,20,20,4,3,2};
-    const uint8_t changed[]={1,6,7,17,18,21};
+    const uint8_t changed[]={1,6,7,14,17,18,21};
     assert(Schema==6 && Last==21 && length(22)==0);
     for(float lift:{1.0f,0.3f,6.0f})
         for(unsigned idx:{0u,5u})
@@ -529,6 +652,11 @@ static void factoryImageReplay() {
                             }
                             // Legacy had a mode even for the absent tool.
                             payload[28]=compact[6][0];
+                        } else if(id==14) {
+                            memcpy(payload,compact[id],n);
+                            // Historical On byte existed in this frozen
+                            // oracle; current reserved zero was checked above.
+                            payload[5]=1;
                         } else if(id==17) {
                             n=7;memcpy(payload,compact[7],n);
                         } else if(id==18) {
@@ -563,7 +691,7 @@ static void factoryImageReplay() {
     }
     assert(bytes==6600 && digest==expected);
     assert(compactBytes==24U*(NUM_EXTRUDER==2?258U:250U));
-    assert(exactBytes==24U*(NUM_EXTRUDER==2?91U:83U) && negative==8*exactBytes);
+    assert(exactBytes==24U*(NUM_EXTRUDER==2?98U:90U) && negative==8*exactBytes);
     printf("Factory payload baseline: %u bytes match; schema 6: %u bytes, %u exact relocated/replaced bytes, %u rejected bit mutations; PASS\n",
         bytes,compactBytes,exactBytes,negative);
 }
@@ -715,6 +843,7 @@ int main(){
     FactoryDefaults defaults(1.0f,5);
     sessionReplay(defaults);
     idlePreferenceSessionReplay(defaults);
+    preheatRecoveryReplay(defaults);
     menuRuntimeReplay(defaults);
     Memory io;Storage<Memory> store(io,configuredProfile());
     assert(store.initialize(defaults));
@@ -885,7 +1014,7 @@ int main(){
         const bool bed=field==Field::F_RF_PREHEAT_A_BED || field==Field::F_RF_PREHEAT_B_BED;
         const int32_t minimum=bed?UI_SET_MIN_HEATED_BED_TEMP:UI_SET_MIN_EXTRUDER_TEMP;
         const int32_t maximum=bed?140
-            :UI_SET_MAX_EXTRUDER_TEMP;
+            :EXPECTED_PREHEAT_MAX;
         uint8_t data[MaxPayload];
         const uint8_t n=length(Preheat);
         assert(defaults(Preheat,data,n));

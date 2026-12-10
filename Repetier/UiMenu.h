@@ -94,7 +94,6 @@ List of placeholder:
 %om : Speed multiplier 
 %oM : Printer::feedrate
 %ov : active Speed
-%op : Is double or quadstepping?
 %of : flow multiplier
 %o0..9 : Output level extruder 0..9 is % including %sign
 %ob : Output level heated bed
@@ -210,7 +209,6 @@ List of placeholder:
 %CF : digit flow flowrate
 %CE : digit flow feedrate
 
-%FH : Digit Homing to Zero ON/OFF
 %FC : Digits force-bend-hotend-down Compensation Z ON/OFF
 
 %LC : Current Layer (Queue)
@@ -263,7 +261,7 @@ more then one information page.
                                 )
     #else
         UI_PAGE4(ui_page_mod2,  "Layer Height: %LHmm",
-                                "Speed: %op %ovmm/s",
+                                "Speed: %ovmm/s",
                                 "zCMP: %Lm..%LM mm",   /*7+5+4*/
                                 "eCMP: %LP%%%@Z:%LC" /*6+LP%5+"@Z:"3+6:*/
                                 )
@@ -302,9 +300,15 @@ ok sets the value if not already done and goes back to previous menu.
 // error/warning/information message
 UI_MENU_ACTION4(ui_menu_message,UI_ACTION_DUMMY,"%m1","%m2","%m3","%m4")
 
-// First symbol is negative travel, second is positive. Z uses the two bed keys.
-UI_TEXT4(ui_menu_maintenance,MenuPageKind::Modification,UI_ACTION_DUMMY,"X -< >+ %j0","Y ^- v+ %j1","Z -^ v+ %j2","mm Bett E+- OK:<")
-UI_MENU_LINK(ui_menu_go_maintenance, "Manuell fahren", ui_menu_maintenance)
+// Move owns the arrow glyphs on the left; executed travel stays aligned at right.
+#if UI_COLS <= 16
+UI_TEXT4(ui_menu_maintenance, MenuPageKind::Modification, UI_ACTION_DUMMY,
+    "   \001   X:%j0", "\004 OK  \006Y:%j1", "   \003   Z:%j2", "       E:%j3")
+#else
+UI_TEXT4(ui_menu_maintenance, MenuPageKind::Modification, UI_ACTION_DUMMY,
+    "     \001     X:%j0", "  \004 OK  \006  Y:%j1", "     \003     Z:%j2", "           E:%j3")
+#endif
+UI_MENU_LINK(ui_menu_go_maintenance, "Move", ui_menu_maintenance)
 
 /* Next step is to define submenus leading to the action. */
 
@@ -314,12 +318,11 @@ UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_home_all,UI_TEXT_HOME_ALL,UI_ACTION_HOME_AL
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_home_x,UI_TEXT_HOME_X,UI_ACTION_HOME_X, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_home_y,UI_TEXT_HOME_Y,UI_ACTION_HOME_Y, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_home_z,UI_TEXT_HOME_Z,UI_ACTION_HOME_Z, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-#define UI_HOME_COND &ui_menu_home_all, &ui_menu_home_x, &ui_menu_home_y, &ui_menu_home_z,
 
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_disable_stepper,UI_TEXT_DISABLE_STEPPER,UI_ACTION_DISABLE_STEPPER,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_output_object,UI_TEXT_OUTPUT_OBJECT,UI_ACTION_RF_OUTPUT_OBJECT,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
-#define UI_MENU_POSITIONS {UI_HOME_COND &ui_menu_go_maintenance, &ui_menu_disable_stepper, &ui_menu_output_object}
+#define UI_MENU_POSITIONS {&ui_menu_home_all, &ui_menu_go_maintenance, &ui_menu_home_x, &ui_menu_home_y, &ui_menu_home_z, &ui_menu_disable_stepper, &ui_menu_output_object}
 UI_MENU(ui_menu_positions, UI_MENU_POSITIONS)
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_heat_bed_scan,UI_TEXT_DO_HEAT_BED_SCAN,UI_ACTION_RF_SCAN_HEAT_BED,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
@@ -342,20 +345,15 @@ UI_MENU_LINK(ui_menu_extruder_offset_y,UI_TEXT_EXTRUDER_OFFSET_Y,ui_menu_extrude
 #define EXTRUDER_OFFSET_TYPE_ENTRY_XY
 #endif // NUM_EXTRUDER>1
 
-/** \brief Geometry calibration menu */
-
-#define UI_MENU_CALIBRATION {&ui_menu_heat_bed_scan, &ui_menu_mhier_z_scan, &ui_menu_zoffset_z, \
-    &ui_menu_set_z_mesh_heat_bed, &ui_menu_set_z_scan_start_lift EXTRUDER_OFFSET_TYPE_ENTRY_XY}
-UI_MENU(ui_menu_calibration,UI_MENU_CALIBRATION)
 /** \brief Extruder menu */
 UI_MENU_CHANGEACTION(ui_menu_quick_flowmultiply,UI_TEXT_FLOW_MULTIPLY,UI_ACTION_FLOWRATE_MULTIPLY)
 
 #if UI_COLS <= 16
-UI_MENU_ACTIONCOMMAND(ui_menu_quick_preheat_a, "A B%Vb E%Ve", UI_ACTION_PREHEAT_A)
-UI_MENU_ACTIONCOMMAND(ui_menu_quick_preheat_b, "B B%VB E%VE", UI_ACTION_PREHEAT_B)
+UI_MENU_ACTIONCOMMAND(ui_menu_quick_preheat_a, "Bed %vb Ext %ve", UI_ACTION_PREHEAT_A)
+UI_MENU_ACTIONCOMMAND(ui_menu_quick_preheat_b, "Bed %vB Ext %vE", UI_ACTION_PREHEAT_B)
 #else
-UI_MENU_ACTIONCOMMAND(ui_menu_quick_preheat_a, "A Bed %Vb Ext %Ve", UI_ACTION_PREHEAT_A)
-UI_MENU_ACTIONCOMMAND(ui_menu_quick_preheat_b, "B Bed %VB Ext %VE", UI_ACTION_PREHEAT_B)
+UI_MENU_ACTIONCOMMAND(ui_menu_quick_preheat_a, "Bed %vb\002C Ext %ve\002C", UI_ACTION_PREHEAT_A)
+UI_MENU_ACTIONCOMMAND(ui_menu_quick_preheat_b, "Bed %vB\002C Ext %vE\002C", UI_ACTION_PREHEAT_B)
 #endif
 UI_MENU_ACTIONCOMMAND(ui_menu_quick_cooldown,UI_TEXT_COOLDOWN,UI_ACTION_COOLDOWN)
 
@@ -370,16 +368,20 @@ UI_MENU_ACTIONCOMMAND(ui_menu_ext_off1,UI_TEXT_EXTR1_OFF,UI_ACTION_EXTRUDER1_OFF
 UI_MENU_ACTIONCOMMAND(ui_menu_bed_off, UI_TEXT_BED_OFF  ,UI_ACTION_HEATED_BED_OFF)
 
 #if NUM_EXTRUDER>1
-#define UI_MENU_EXTCOND &ui_menu_ext_temp0,&ui_menu_ext_temp1,&ui_menu_ext_off0,&ui_menu_ext_off1,&ui_menu_bed_off,&ui_menu_active_extruder,
+#define UI_MENU_EXTCOND &ui_menu_ext_temp0,&ui_menu_ext_temp1,&ui_menu_ext_off0,&ui_menu_ext_off1,&ui_menu_active_extruder,
 #else
-#define UI_MENU_EXTCOND &ui_menu_ext_temp0,&ui_menu_ext_off0,&ui_menu_bed_off,
+#define UI_MENU_EXTCOND &ui_menu_ext_temp0,&ui_menu_ext_off0,
 #endif // NUM_EXTRUDER>1
 
-#define UI_MENU_BEDCOND &ui_menu_bed_temp,
-
+#if UI_COLS <= 16
+UI_MENU_LINK_FILTER(ui_menu_ext_maintenance, "E-Tast. 0,25mm", ui_menu_maintenance, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+#else
 UI_MENU_LINK_FILTER(ui_menu_ext_maintenance, "E-Tasten 0,25mm", ui_menu_maintenance, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-#define UI_MENU_EXTRUDER {UI_MENU_BEDCOND UI_MENU_EXTCOND &ui_menu_ext_maintenance, &ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b, &ui_menu_quick_cooldown, &ui_menu_quick_flowmultiply}
+#endif
+#define UI_MENU_EXTRUDER {&ui_menu_quick_flowmultiply, UI_MENU_EXTCOND &ui_menu_ext_maintenance}
 UI_MENU(ui_menu_extruder,UI_MENU_EXTRUDER)
+#define UI_MENU_BED {&ui_menu_bed_temp, &ui_menu_bed_off}
+UI_MENU(ui_menu_bed,UI_MENU_BED)
 /** \brief Main menu actions and accessory ports */
 
 UI_MENU_ACTION4(ui_menu_stop_print_ack, UI_ACTION_STOP_ACK, UI_TEXT_STOP_PRINT_ACK, "", UI_ACTION_TEXT_YES, UI_ACTION_TEXT_NO)
@@ -484,6 +486,11 @@ UI_MENU_CHANGEACTION(ui_menu_wobble_fix_ay2, UI_TEXT_WOBBLE_FIX_AMPY2, UI_ACTION
 UI_MENU(ui_menu_wobble_fix, UI_MENU_WOBBLE)
 UI_MENU_LINK(ui_menu_conf_wobble, UI_TEXT_WOBBLE, ui_menu_wobble_fix)
 
+/** \brief Geometry calibration menu */
+#define UI_MENU_CALIBRATION {&ui_menu_heat_bed_scan, &ui_menu_mhier_z_scan, &ui_menu_zoffset_z, \
+    &ui_menu_set_z_mesh_heat_bed, &ui_menu_set_z_scan_start_lift EXTRUDER_OFFSET_TYPE_ENTRY_XY, &ui_menu_conf_wobble}
+UI_MENU(ui_menu_calibration,UI_MENU_CALIBRATION)
+
 /** \brief Configuration->DMS-Features->SenseOffset */
 UI_MENU_CHANGEACTION( ui_menu_senseoffset_digits, UI_TEXT_SENSEOFFSET_DIGITS,    UI_ACTION_SENSEOFFSET_DIGITS )
 UI_MENU_CHANGEACTION( ui_menu_senseoffset_max,    UI_TEXT_SENSEOFFSET_MAX,       UI_ACTION_SENSEOFFSET_MAX )
@@ -509,9 +516,6 @@ UI_MENU_CHANGEACTION( ui_menu_emergency_zstop_max, UI_TEXT_EMERGENCY_ZSTOP_MAX, 
 UI_MENU(ui_menu_settings_emerg_zstop,UI_MENU_CONF_EMERGENCY_ZSTOP)
 UI_MENU_LINK(ui_menu_conf_emerg_zstop, UI_TEXT_EMERGENCY_ZSTOP_MENU, ui_menu_settings_emerg_zstop)
 
-/** \brief Configuration->DMS-Features->Zero Digits ON OFF */
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_zero_digits_homing,UI_TEXT_DIGIT_HOMING,UI_ACTION_DIGIT_HOMING,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-
 /** \brief Configuration->DMS-Features->DIGIT COMPENSATION ON OFF */
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_digits_cmp,UI_TEXT_DO_DIGIT_COMPENSATION,UI_ACTION_DIGIT_COMPENSATION,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
@@ -526,12 +530,17 @@ UI_MENU(ui_menu_settings_flow,UI_MENU_CONF_FLOW_COMPENSATION)
 UI_MENU_LINK(ui_menu_conf_flow, UI_TEXT_FLOW_MENU, ui_menu_settings_flow)
 
 #define UI_MENU_DMS {&ui_menu_conf_senseoffset, &ui_menu_conf_emerg_pause, &ui_menu_conf_emerg_zstop, \
-    &ui_menu_conf_flow, &ui_menu_zero_digits_homing, &ui_menu_digits_cmp}
+    &ui_menu_conf_flow, &ui_menu_digits_cmp}
 UI_MENU(ui_menu_dms,UI_MENU_DMS)
 /** \brief Configuration->DMS Features menu */
 UI_MENU_LINK(ui_menu_conf_dms, UI_TEXT_DMS, ui_menu_dms)
 
 //############################################################### PID MENU
+
+// Store the existing cutoff, displaying its accepted target maximum.
+UI_MENU_ACTION4(ui_menu_bed_cutoff_edit, UI_ACTION_BED_CUTOFF,
+    UI_TEXT_BED_MAX_TEMP, UI_TEXT_BED_CUTOFF_VALUE, "OK: save / BACK", "")
+UI_MENU_LINK_FILTER(ui_menu_bed_cutoff, UI_TEXT_BED_MAX_TEMP, ui_menu_bed_cutoff_edit, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
 UI_TEXT4(ui_menu_pid_choose_robust_ack,MenuPageKind::Modification,UI_ACTION_CHOOSE_PID_ROBUST, " " UI_TEXT_AUTODETECT_PID "?", "Less overshoot", " " UI_ACTION_TEXT_YES, " " UI_ACTION_TEXT_NO)
 UI_MENU_LINK(ui_menu_pid_choose_robust,"PID Robust",ui_menu_pid_choose_robust_ack)
@@ -542,7 +551,8 @@ UI_MENU_CHANGEACTION(ui_menu_pid_choose_drivemax,UI_TEXT_EXTR_DMAX,UI_ACTION_CHO
 UI_MENU_CHANGEACTION(ui_menu_pid_choose_PIDmax,UI_TEXT_EXTR_PMAX,UI_ACTION_CHOOSE_PIDMAX)
 UI_MENU_CHANGEACTION(ui_menu_pid_choose_sensor,UI_TEXT_EXTR_SENSOR_TYPE,UI_ACTION_CHOOSE_SENSOR)
 
-#define UI_MENU_PID_CHOOSE {&ui_menu_pid_choose_robust, &ui_menu_pid_choose_dynamic, &ui_menu_pid_choose_drivemin, &ui_menu_pid_choose_drivemax, &ui_menu_pid_choose_PIDmax, &ui_menu_pid_choose_sensor}
+#define UI_MENU_PID_CHOOSE_ENTRIES &ui_menu_pid_choose_robust, &ui_menu_pid_choose_dynamic, &ui_menu_pid_choose_drivemin, &ui_menu_pid_choose_drivemax, &ui_menu_pid_choose_PIDmax, &ui_menu_pid_choose_sensor
+#define UI_MENU_PID_CHOOSE {UI_MENU_PID_CHOOSE_ENTRIES}
 const UIMenuEntry* const ui_menu_pid_choose_entries[] PROGMEM = UI_MENU_PID_CHOOSE;
 
 // Distinct heater identities, one shared list of edit/confirmation entries.
@@ -553,24 +563,24 @@ UI_PID_HEATER_MENU(ui_menu_pid_ext0, 0)
 #if NUM_EXTRUDER > 1
 UI_PID_HEATER_MENU(ui_menu_pid_ext1, 1)
 #endif
-UI_PID_HEATER_MENU(ui_menu_pid_bed, NUM_EXTRUDER)
+const UIMenuEntry* const ui_menu_pid_bed_entries[] PROGMEM = {UI_MENU_PID_CHOOSE_ENTRIES, &ui_menu_bed_cutoff};
+const UIMenu ui_menu_pid_bed PROGMEM = {MenuPageKind::Submenu, NUM_EXTRUDER + 1,
+    uiMenuEntryCount(ui_menu_pid_bed_entries), ui_menu_pid_bed_entries};
 #undef UI_PID_HEATER_MENU
 
-UI_MENU_LINK(ui_menu_pid_ext0_cond,  UI_TEXT_EXTRUDER " 0", ui_menu_pid_ext0)
+UI_MENU_LINK_FILTER(ui_menu_pid_ext0_cond, UI_TEXT_EXTRUDER " 0", ui_menu_pid_ext0, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 #define UI_MENU_PID_EXT0_COND   &ui_menu_pid_ext0_cond
 
 #if NUM_EXTRUDER>1
- UI_MENU_LINK(ui_menu_pid_ext1_cond,  UI_TEXT_EXTRUDER " 1", ui_menu_pid_ext1)
+ UI_MENU_LINK_FILTER(ui_menu_pid_ext1_cond, UI_TEXT_EXTRUDER " 1", ui_menu_pid_ext1, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
  #define UI_MENU_PID_EXT1_COND   ,&ui_menu_pid_ext1_cond
 #else
  #define UI_MENU_PID_EXT1_COND
 #endif //NUM_EXTRUDER>1
 
- UI_MENU_LINK(ui_menu_pid_bed_cond,  UI_TEXT_BED,            ui_menu_pid_bed)
+ UI_MENU_LINK_FILTER(ui_menu_pid_bed_cond, UI_TEXT_BED, ui_menu_pid_bed, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
  #define UI_MENU_PID_BED_COND   ,&ui_menu_pid_bed_cond
 
-#define UI_MENU_PID_COND   {UI_MENU_PID_EXT0_COND UI_MENU_PID_EXT1_COND UI_MENU_PID_BED_COND}
-UI_MENU(ui_menu_pid,UI_MENU_PID_COND)
 //############################################################### PID MENU
 
 //############################################################### MOTOR MENU
@@ -610,10 +620,14 @@ UI_MENU_CHANGEACTION(ui_menu_preheat_b_hotend, "B Ext %VE C", UI_ACTION_PREHEAT_
 UI_MENU(ui_menu_preheat, UI_MENU_PREHEAT)
 UI_MENU_LINK(ui_menu_conf_preheat, UI_TEXT_PREHEAT_PROFILES, ui_menu_preheat)
 
+#define UI_MENU_PID_COND {UI_MENU_PID_EXT0_COND UI_MENU_PID_EXT1_COND UI_MENU_PID_BED_COND, &ui_menu_conf_preheat}
+UI_MENU(ui_menu_pid,UI_MENU_PID_COND)
+
 UI_MENU_LINK(ui_menu_conf_idle, UI_TEXT_IDLE, ui_menu_idle)
 UI_MENU_LINK(ui_menu_conf_accel,    UI_TEXT_ACCELERATION,   ui_menu_accel)
 UI_MENU_LINK(ui_menu_conf_feed,     UI_TEXT_FEEDRATE,       ui_menu_feedrate)
-UI_MENU_LINK_FILTER(ui_menu_conf_pid, UI_TEXT_TEMPERATURES, ui_menu_pid, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+// Profile editing stays available during printing; PID children retain idle-only guards.
+UI_MENU_LINK(ui_menu_conf_pid, UI_TEXT_TEMPERATURES, ui_menu_pid)
 //#else
 UI_MENU_LINK(ui_menu_conf_motor, UI_TEXT_STEPPER,      ui_menu_motor)
 UI_MENU_LINK(ui_menu_conf_calibration, UI_TEXT_CALIBRATION, ui_menu_calibration)
@@ -621,30 +635,32 @@ UI_MENU_LINK(ui_menu_conf_calibration, UI_TEXT_CALIBRATION, ui_menu_calibration)
 UI_MENU_ACTION4(ui_menu_restore_defaults_ack,UI_ACTION_RESTORE_DEFAULTS, UI_TEXT_RESTORE_DEFAULTS, UI_TEXT_CONFIGURATION "?", UI_ACTION_TEXT_YES, UI_ACTION_TEXT_NO)
 UI_MENU_LINK_FILTER(ui_menu_restore_defaults,UI_TEXT_RESTORE_DEFAULTS,ui_menu_restore_defaults_ack, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
-// Edit a staged value only; OK commits, BACK discards.
-UI_MENU_ACTION2(ui_menu_bed_cutoff_edit, UI_ACTION_BED_CUTOFF, UI_TEXT_BED_CUTOFF_VALUE, "OK: save / BACK")
-UI_MENU_LINK_FILTER(ui_menu_bed_cutoff, "Bed cutoff", ui_menu_bed_cutoff_edit, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_eeprom_recovery, "EEPROM check", UI_ACTION_EEPROM_RECOVERY, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-#define UI_MENU_CONFIGURATION {&ui_menu_conf_idle, &ui_menu_conf_calibration, &ui_menu_conf_dms, \
-    &ui_menu_conf_wobble, UI_MENU_CONFIGURATION_FAN_COND &ui_menu_conf_pid, &ui_menu_conf_preheat, &ui_menu_conf_motor, \
-    &ui_menu_conf_accel, &ui_menu_conf_feed, &ui_menu_bed_cutoff, &ui_menu_eeprom_recovery, &ui_menu_restore_defaults}
+#define UI_MENU_MAINTENANCE_SETTINGS {&ui_menu_restore_defaults, &ui_menu_eeprom_recovery}
+UI_MENU(ui_menu_maintenance_settings, UI_MENU_MAINTENANCE_SETTINGS)
+UI_MENU_LINK_FILTER(ui_menu_conf_maintenance, "Maintenance", ui_menu_maintenance_settings, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+UI_MENU_LINK(ui_menu_main_ports, UI_TEXT_PORTS, ui_menu_ports)
+
+#define UI_MENU_CONFIGURATION {&ui_menu_conf_calibration, &ui_menu_conf_dms, &ui_menu_conf_pid, \
+    &ui_menu_conf_motor, &ui_menu_conf_accel, &ui_menu_conf_feed, UI_MENU_CONFIGURATION_FAN_COND \
+    &ui_menu_main_ports, &ui_menu_conf_idle, &ui_menu_conf_maintenance}
 UI_MENU(ui_menu_configuration,UI_MENU_CONFIGURATION)
 /** \brief Main menu */
 UI_MENU_LINK_FILTER(ui_menu_main2, UI_TEXT_POSITION, ui_menu_positions, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 #define UI_MENU_POSITION_ENTRY    &ui_menu_main2,
 
-UI_MENU_LINK_FILTER(ui_menu_pause_maintenance, "Manuell fahren", ui_menu_maintenance, MENU_MODE_PAUSED, 0)
+UI_MENU_LINK_FILTER(ui_menu_pause_maintenance, UI_TEXT_POSITION, ui_menu_maintenance, MENU_MODE_PAUSED, 0)
 #define UI_MENU_PAUSE_POSITION_ENTRY &ui_menu_pause_maintenance,
 
 UI_MENU_LINK(ui_menu_main3, UI_TEXT_EXTRUDER, ui_menu_extruder)
 #define UI_MENU_EXTRUDER_ENTRY    &ui_menu_main3,
+UI_MENU_LINK(ui_menu_main_bed, UI_TEXT_BED, ui_menu_bed)
 
 UI_MENU_LINK(ui_menu_main5, UI_TEXT_CONFIGURATION,  ui_menu_configuration)
 #define UI_MENU_CONFIGURATION_ENTRY    &ui_menu_main5
 
-UI_MENU_LINK(ui_menu_main_ports, UI_TEXT_PORTS, ui_menu_ports)
-
-#define UI_MENU_MAIN {&ui_menu_stop_print, UI_MENU_POSITION_ENTRY UI_MENU_PAUSE_POSITION_ENTRY UI_MENU_EXTRUDER_ENTRY \
-    &ui_menu_fan_fanspeed, &ui_menu_speedmultiply, &ui_menu_main_ports, UI_MENU_CONFIGURATION_ENTRY, &ui_menu_restart}
+#define UI_MENU_MAIN {&ui_menu_stop_print, &ui_menu_speedmultiply, &ui_menu_fan_fanspeed, \
+    UI_MENU_POSITION_ENTRY UI_MENU_PAUSE_POSITION_ENTRY &ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b, \
+    &ui_menu_quick_cooldown, UI_MENU_EXTRUDER_ENTRY &ui_menu_main_bed, UI_MENU_CONFIGURATION_ENTRY, &ui_menu_restart}
 UI_MENU(ui_menu_main,UI_MENU_MAIN)
 

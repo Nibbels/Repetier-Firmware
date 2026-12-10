@@ -1,3 +1,4 @@
+#include "BoardConfiguration.h"
 #include "preheat-settings.inc"
 #include "PreheatProfiles.h"
 #include <cassert>
@@ -64,7 +65,11 @@ void setHeatedBedTemperature(int value) { bed=value;controllers[NUM_EXTRUDER].ta
 std::string status, label;
 #define UI_STATUS_UPD(text) status = text
 uint8_t bedCutoffCandidate_=0;
-void addInt(int value, uint8_t) { label += std::to_string(value); }
+void addInt(int value, uint8_t width) {
+    const auto number=std::to_string(value);
+    if(number.size()<width)label.append(width-number.size(),' ');
+    label+=number;
+}
 
 #include "preheat-panel.inc"
 
@@ -72,8 +77,8 @@ std::string render(const char* text) {
     label.clear();
     while (*text) {
         if (*text == '%') {
-            assert(text[1] == 'V' && text[2]);
-            renderField(text[2]);
+            assert((text[1] == 'V' || text[1] == 'v') && text[2]);
+            renderField(text[1],text[2]);
             text += 3;
         } else {
             label += *text++;
@@ -84,6 +89,35 @@ std::string render(const char* text) {
 }
 
 int main() {
+    // Cold validation must use selected static profiles, before live controller
+    // pointers exist. Full unsigned EEPROM words must never narrow to int16_t.
+    for (auto* controller : tempController) assert(!controller);
+    using Heater=PreheatProfiles::Heater;
+    for (int32_t raw=-1;raw<=65535;++raw) {
+        const bool valid=raw==0 || (raw>=70 && raw<=EXPECTED_PREHEAT_MAX);
+        assert(PreheatProfiles::validStoredTemperature(raw,Heater::Hotend)==valid);
+    }
+    assert(HotendProfiles::commonMaximumTargetC==EXPECTED_PREHEAT_MAX);
+    // Both stored profiles reject an above-bound word as a preference; they
+    // recover to the corresponding existing factory setting, never clamp it.
+    for (auto profile : {Profile::A,Profile::B}) {
+        PreheatProfiles owner;
+        const int factory=profile==Profile::A?180:210;
+        for (int requested : {0,69,70,EXPECTED_PREHEAT_MAX-1,EXPECTED_PREHEAT_MAX,EXPECTED_PREHEAT_MAX+1,32767}) {
+            const bool valid=requested==0 || (requested>=70 && requested<=EXPECTED_PREHEAT_MAX);
+            assert(owner.readStored(profile,{60,int16_t(requested)})==!valid);
+            assert(owner.get(profile).hotend==(valid?requested:factory));
+        }
+        assert(!owner.readStored(profile,{60,EXPECTED_PREHEAT_MAX}));
+        assert(!owner.adjust(profile,Heater::Hotend,1));
+        assert(owner.adjust(profile,Heater::Hotend,-1));
+        assert(owner.get(profile).hotend==EXPECTED_PREHEAT_MAX-1);
+        assert(owner.adjust(profile,Heater::Hotend,1));
+        assert(owner.get(profile).hotend==EXPECTED_PREHEAT_MAX);
+        assert(!owner.readStored(profile,{60,0}));
+        assert(owner.adjust(profile,Heater::Hotend,1) && owner.get(profile).hotend==70);
+        assert(owner.adjust(profile,Heater::Hotend,-1) && owner.get(profile).hotend==0);
+    }
     for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h)tempController[h]=&controllers[h];
     assert(Printer::inactivity.setStepperTimeoutSeconds(1));
     Printer::preheatProfiles.restoreDefaults();
@@ -118,8 +152,9 @@ int main() {
     assert(Extruder::bed==90 && Extruder::hotend==235 && status=="Preheat B");
     activate(UI_ACTION_PREHEAT_A);
     assert(Extruder::bed==55 && Extruder::hotend==200);
-    assert(render(ui_menu_quick_preheat_a)==(UI_COLS==16?"A B55 E200":"A Bed 55 Ext 200"));
-    assert(render(ui_menu_quick_preheat_b)==(UI_COLS==16?"B B90 E235":"B Bed 90 Ext 235"));
+    assert(render(ui_menu_quick_preheat_a)==(UI_COLS==16?"Bed  55 Ext 200":"Bed  55\002C Ext 200\002C"));
+    assert(render(ui_menu_quick_preheat_b)==(UI_COLS==16?"Bed  90 Ext 235":"Bed  90\002C Ext 235\002C"));
+    assert(render("A Bed %Vb C")=="A Bed 55 C"); // Profile editing retains its compact fields.
     saved[1].hotend=300;
     assert(loadProfiles());
     assert(Printer::preheatProfiles.get(Profile::B).hotend==210);
@@ -128,7 +163,7 @@ int main() {
     assert(!loadProfiles() && Printer::preheatProfiles.get(Profile::A).bed==45);
     edit(UI_ACTION_PREHEAT_A_BED,-13);assert(saved[0].bed==0);
     edit(UI_ACTION_PREHEAT_A_BED,1);assert(saved[0].bed==UI_SET_MIN_HEATED_BED_TEMP);
-    edit(UI_ACTION_PREHEAT_A_HOTEND,127);assert(saved[0].hotend==UI_SET_MAX_EXTRUDER_TEMP);
+    edit(UI_ACTION_PREHEAT_A_HOTEND,127);assert(saved[0].hotend==EXPECTED_PREHEAT_MAX);
     saved[1].bed=150;assert(loadProfiles());
     assert(Printer::preheatProfiles.get(Profile::B).bed==100);
     edit(UI_ACTION_PREHEAT_B_BED,100);assert(saved[1].bed==110);
@@ -152,4 +187,10 @@ int main() {
     assert(saved[1].bed==139);
     edit(UI_ACTION_PREHEAT_B_BED,1);
     assert(saved[1].bed==140 && !loadProfiles());
+    // Independent row goldens include off and a three-digit bed preference.
+    // These are display samples, not changes to the factory profile defaults.
+    assert(!Printer::preheatProfiles.readStored(Profile::A,{0,0}));
+    assert(!Printer::preheatProfiles.readStored(Profile::B,{100,210}));
+    assert(render(ui_menu_quick_preheat_a)==(UI_COLS==16?"Bed   0 Ext   0":"Bed   0\002C Ext   0\002C"));
+    assert(render(ui_menu_quick_preheat_b)==(UI_COLS==16?"Bed 100 Ext 210":"Bed 100\002C Ext 210\002C"));
 }

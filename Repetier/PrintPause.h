@@ -33,6 +33,9 @@ public:
     bool manualExtrusionActive() const { return phase_ >= Phase::ManualExtrusion; }
     int32_t limitZJog(int32_t steps) const;
     void extrudeManually(int32_t steps);
+    // Display-only signed travel of panel E, including its emitted in-flight
+    // prefix. The caller excludes interrupts for the return-ledger/debt pair.
+    int32_t manualTravelStepsLocked() const;
 
     // Track accepted direct E steps, then remove any canceled before output.
     void recordDirectExtrusion(int8_t direction) {
@@ -80,7 +83,8 @@ private:
 
     bool tracksDirectExtrusion() const {
         const Phase phase = phase_;
-        return phase == Phase::Retracting || phase == Phase::Returning || phase >= Phase::ManualExtrusion;
+        return phase == Phase::Retracting || phase == Phase::Returning ||
+               phase >= Phase::ManualExtrusion || manualTravelActive_;
     }
 
     void dispatchPendingMotion();
@@ -119,6 +123,12 @@ private:
     int32_t returnPosition_[3] = {};
     volatile int32_t extruderReturnSteps_ = 0;
     int32_t returnBeforeJog_ = 0;
+    // Observe idle manual E through the same accepted/canceled ledger used
+    // in pause. Only settled foreground completion accumulates this counter;
+    // the physical E ISR and its pulse writer do not gain another counter.
+    uint32_t manualTravelSteps_ = 0;
+    int16_t manualPendingBefore_ = 0;
+    volatile bool manualTravelActive_ = false;
     // 0: no restore; 1..100: admitted reduction; the two named values
     // preserve a required current target or an unresolved failed restore.
     static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2, "fitted hotend restore channels");

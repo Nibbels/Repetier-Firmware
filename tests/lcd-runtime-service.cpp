@@ -24,11 +24,15 @@ bool recoveryPending(){return pending;}
 }
 #include "lcd-display.inc"
 
-static void checkGlyphs(std::size_t i) {
+static void checkGlyphs(std::size_t i, bool move=false) {
     const auto expect=[&](unsigned action){assert(i<bus.size() && bus[i++].action==action);};
+    expect(Command+0x40);
+    for(unsigned row=0;row<8;++row)expect(Data+expectedSelectorGlyph[row]);
     for(unsigned glyph=0;glyph<7;++glyph){
         expect(Command+0x40+(glyph+1)*8);
-        for(unsigned row=0;row<8;++row)expect(Data+expectedNormalGlyphs[glyph][row]);
+        const int arrow = glyph==0 ? 0 : glyph==2 ? 1 : glyph==3 ? 2 : glyph==5 ? 3 : -1;
+        for(unsigned row=0;row<8;++row)
+            expect(Data+(move && arrow>=0 ? expectedMoveArrowGlyphs[arrow][row] : expectedNormalGlyphs[glyph][row]));
     }
     assert(i==bus.size());
 }
@@ -61,13 +65,13 @@ static void terminalBootRestore() {
     assert(panel.emergencyPage_ && !panel.normalCharacters_ && !panel.bootEyeActive_ && panel.resetPhase_==3);
     assert(bus.size()==1 && bus[0].action==Command+1);
     assert(panel.nextRow_==0 && panel.transmitColumn_==0 && panel.redraws==1);
-    for(unsigned slot=1;slot<=7;++slot) {
+    for(unsigned slot=0;slot<=7;++slot) {
         const auto before=now;
         const auto transfers=bus.size();
         panel.serviceDisplay();
         assert(now-before<4000 && bus.size()==transfers+9);
         assert(panel.normalCharacters_==(slot==7));
-        assert(panel.resetPhase_==(slot==7?0:3+slot));
+        assert(panel.resetPhase_==(slot==7?0:4+slot));
     }
     checkGlyphs(1);
     assert(panel.redraws==2 && panel.rowsRemaining_==UI_ROWS);
@@ -75,6 +79,61 @@ static void terminalBootRestore() {
     // The existing fixture traps emergency row formatting; stopping here
     // verifies restoration ordering without claiming emergency text coverage.
     Printer::printJob.locked=false;
+}
+
+static void moveBanks() {
+    // Mode changes alter the actual visible page, not an unrelated input flag.
+    UIDisplay panel;
+    panel.normalCharacters_=true;
+    panel.menuLevel=1; panel.menu[1]=&ui_menu_maintenance;
+    panel.rowText="\010\001\002\003\004\005\006\007";
+    panel.refreshPage();
+    bus.clear(); now=500000;
+    panel.serviceDisplay();
+    assert(bus.size()==1 && bus[0].action==Command+1);
+    assert(panel.resetPhase_==3 && panel.moveCharacters_);
+    for(unsigned slot=0;slot<8;++slot) {
+        const auto start=now; const auto transfers=bus.size();
+        panel.serviceDisplay();
+        assert(now-start<4000 && bus.size()==transfers+9);
+    }
+    checkGlyphs(1,true);
+    assert(panel.normalCharacters_ && !panel.resetPhase_ && panel.rowsRemaining_==4);
+    auto start=bus.size();
+    panel.serviceDisplay(); panel.serviceDisplay();
+    assert(bus.size()==start+9 && bus[start].action==Command+128);
+    // Text alias0x08 becomes DDRAM0 without truncating the row. CGRAM pixels
+    // (including raw8) were compared independently during the bank upload.
+    for(unsigned ch=0;ch<8;++ch) assert(bus[start+1+ch].action==Data+ch);
+    panel.menuLevel=0;
+    panel.refreshPage();
+    bus.clear();
+    panel.serviceDisplay();
+    assert(bus.size()==1 && bus[0].action==Command+1 && !panel.transmitColumn_);
+    for(unsigned slot=0;slot<8;++slot) panel.serviceDisplay();
+    checkGlyphs(1,false);
+    assert(!panel.moveCharacters_ && !panel.resetPhase_);
+
+    // A terminal transition at every boundary of an incomplete Move bank
+    // must restart its glyph phase and restore the complete normal bank.
+    for(unsigned completed=0;completed<8;++completed) {
+        UIDisplay interrupted;
+        interrupted.normalCharacters_=true;
+        interrupted.menuLevel=1; interrupted.menu[1]=&ui_menu_maintenance;
+        interrupted.refreshPage(); bus.clear();
+        interrupted.serviceDisplay();
+        for(unsigned slot=0;slot<completed;++slot) interrupted.serviceDisplay();
+        const auto firstNormal=bus.size();
+        Printer::printJob.locked=true;
+        for(unsigned slot=0;slot<8;++slot) {
+            const auto transfers=bus.size(); const auto before=now;
+            interrupted.serviceDisplay();
+            assert(now-before<4000 && bus.size()==transfers+9);
+        }
+        assert(interrupted.emergencyPage_ && !interrupted.moveCharacters_ && !interrupted.resetPhase_);
+        checkGlyphs(firstNormal,false);
+        Printer::printJob.locked=false;
+    }
 }
 
 static void bootDisplayPriority() {
@@ -100,13 +159,13 @@ static void bootDisplayPriority() {
         panel.serviceDisplay();
         assert(!panel.bootEyeActive_&&!panel.normalCharacters_&&panel.resetPhase_==3);
         assert(!panel.eyeServices&&bus.size()==1&&bus[0].action==Command+1);
-        for(unsigned slot=1;slot<=7;++slot) {
+        for(unsigned slot=0;slot<=7;++slot) {
             const auto before=now;
             panel.serviceDisplay();
             assert(now-before<4000);
             assert(panel.normalCharacters_==(slot==7));
         }
-        checkGlyphs(1); // No DDRAM row is emitted before all seven glyphs.
+        checkGlyphs(1); // No DDRAM row is emitted before all eight glyphs.
         Printer::error=Printer::blockAll=EEPROM::pending=false;
     }
 }
@@ -138,6 +197,7 @@ int main() {
         }
     }
     terminalBootRestore();
+    moveBanks();
     bootDisplayPriority();
     for(stopAt=1;stopAt<=10;++stopAt) {
         polls=0;now=0;

@@ -8,6 +8,7 @@
 | [Task0034](Task0034.md) | Integrated heater-safety baseline, limits of its proof and final-image obligations |
 | [Task0043](Task0043.md) | Active independent research: adaptive SenseOffset and DMS history disposition; production deferred |
 | [Task0038](Task0038.md) and [Task0036](Task0036.md) | Subsequent compiler comparison and mandatory final qualification |
+| [Task0044](Task0044.md) | Far-future multi-segment lookahead; deferred until after initial stable release and explicit owner authorization |
 | [Audit reports](../audits/) and [device plan](../audits/Task0016-device-plan.md) | Verification results and remaining physical checks |
 
 Keep the task file current by updating the checkpoint in place. Record the owner, open decisions and checks, and exact evidence references. Before retiring a log or moving a task to history, verify that its original revision is reachable and that every open obligation has a current home. Link exact source and binary evidence from the checkpoint. Details needed only on demand belong in mechanism notes, audit/evidence reports or pinned history. Use the [versioned CI archive](https://github.com/Nibbels/Repetier-Firmware/blob/a7ba9166ba21636fea7918e264852055367a2eec/README.md) for selected external artifacts and the [CI rules](../../docs/ci-regression-map.md#retaining-ci-evidence) for preserving new ones.

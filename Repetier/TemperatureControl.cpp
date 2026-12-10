@@ -751,7 +751,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     if (Printer::heatingInhibited() || isSensorDefect() || isSensorDecoupled()
         || sensorType == 0 || !PidPower::usable(pidMax)
         || !(temp > minimumHeatingTargetC + hysteresis && temp + hysteresis < cutoff)
-        || (bed && temp > maximumTargetC())
+        || temp > maximumTargetC()
         || !initialSampleValid
         || currentTemperatureC > cutoff) {
         Com::printErrorFLN(PSTR("PID autotune: heater, target, sensor or PWM limit invalid"));
