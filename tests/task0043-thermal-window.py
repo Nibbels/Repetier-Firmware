@@ -82,7 +82,7 @@ def main():
         for label, name, old, new in mutations:
             (build / name).write_text(replace(files[name], old, new))
             subprocess.run(compile_command, check=True)
-            failed = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
+            failed = subprocess.run([str(exe)], cwd=build, capture_output=True, text=True, timeout=30)
             assert failed.returncode != 0 and "Assertion" in failed.stderr, (label, failed.returncode, failed.stderr)
             (build / name).write_text(files[name])
         print(f"Task0043 thermal demand mutations: {len(mutations)} compiled reset/retirement/late-veto/old-debt mutants rejected PASS", flush=True)

@@ -32,6 +32,7 @@ static bool queued=false,direct=false,moving=false,debt=false,rxPending=false,de
 static bool waitOK=true,completionWait=false,admitAfter=true,pauseAfter=false;
 static unsigned cutInWait=0,homes=0,cmpEnables=0,eResets=0,primes=0,commits=0;
 static unsigned presentations=0,heatCuts=0,waits=0,readyMessages=0;
+static int16_t presentationSelection=2400;
 namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
 PrintJob printJob;
@@ -107,8 +108,8 @@ bool waitForMotion(MotionWait w,PauseWait){
     return waitOK;
 }
 }
-static void retractForPresentation(){assert(printJob.presenting());eq(2400);}
-void PrintJob::presentObject(bool){assert(presenting());eq(2400);++presentations;leaveCompletion();}
+static void retractForPresentation(){assert(printJob.presenting());eq(presentationSelection);}
+void PrintJob::presentObject(bool){assert(presenting());eq(presentationSelection);++presentations;leaveCompletion();}
 #include "admission.inc"
 #include "home.inc"
 #include "g28.inc"
@@ -134,6 +135,7 @@ static void reset(bool wrap=false){
     homeBoundary=false;homeOK=homeAllowed=waitOK=admitAfter=calibrated=true;
     scanning=heatingDenied=panelJog=tuning=queued=direct=moving=debt=rxPending=deferred=blockAll=completionWait=pauseAfter=false;
     cutInWait=homes=cmpEnables=eResets=primes=commits=presentations=heatCuts=waits=readyMessages=0;
+    presentationSelection=2400;
     senseOffsetControl.publishStoredLimits(2400,180);senseOffsetControl.resetSelection();
     {InterruptProtectedBlock lock;assert(!senseOffsetControl.finishPresetLocked(false,0));}
     eq(2400);prime();assert(primes==1&&commits==1);eq(1500);
@@ -152,8 +154,14 @@ static void homesAndGaps(){
         for(unsigned n=0;n<gaps;++n)gap();
         homeAllowed=allowed;homeOK=success;
         const bool axes=mask==0||bool(mask&7);
+#ifdef TASK0043_SELECTED_JOB_BOUNDARY
+        // Full, partial, denied and failed G28 all preserve the selection.
+        // Geometry/physical learning invalidation is a separate owner.
+        const bool resetP=false;
+#else
         const bool full=mask==0||(mask&7)==7;
         const bool resetP=useHome&&allowed&&success&&full;
+#endif
         GCode command;command.mask=mask;homeAxes(&command);
         assert(homes==unsigned(allowed&&axes)&&cmpEnables==unsigned(allowed&&axes&&success));
         assert(eResets==unsigned(allowed&&bool(mask&8)));
@@ -161,8 +169,13 @@ static void homesAndGaps(){
         prime();assert(commits==1+unsigned(resetP));eq(resetP?1500:1600);
         assert(printJob.isPrinting());++cases;homeResets+=resetP;
     }
+#ifdef TASK0043_SELECTED_JOB_BOUNDARY
+    assert(cases==384&&!homeResets);
+    std::printf("Task0043 selected job/home boundary: %u G28/idle cases, no selection reset or one-shot rearm PASS\n",cases);
+#else
     assert(cases==384&&homeResets==9);
     std::printf("Task0043 actual job/home boundary: %u G28/idle cases, %u full-home rearm comparisons PASS\n",cases,homeResets);
+#endif
 }
 static void completions(){
     unsigned cases=0,ended=0;
@@ -210,13 +223,31 @@ static void panel(){
     unsigned cases=0;
     for(bool busy:{false,true})for(bool pending:{false,true})for(bool ready:{false,true}){
         reset();gap(false);rxPending=pending;queued=busy;waitOK=ready;completionWait=true;
+#ifdef TASK0043_SELECTED_JOB_BOUNDARY
+        // The actual panel owner accepts Idle only. Pure object output is
+        // not an explicit print-end notification, even when it succeeds.
+        presentationSelection=1600;
+#endif
         const bool admitted=!busy&&!pending;
         assert(printJob.requestPresentation()==admitted);eq(1600);
         printJob.servicePendingOutput(clockNow);
         const bool presented=admitted&&ready;
-        assert(printJob.isIdle()&&presentations==unsigned(presented));eq(presented?2400:1600);
+        assert(printJob.isIdle()&&presentations==unsigned(presented));
+#ifdef TASK0043_SELECTED_JOB_BOUNDARY
+        eq(1600);
+        queued=rxPending=false;waitOK=true;completionWait=false;
+        prime();assert(commits==1);eq(1600); // successful output cannot rearm
+#else
+        eq(presented?2400:1600);
+#endif
         ++cases;
     }
-    assert(cases==8);std::printf("Task0043 actual panel presentation: %u idle owner/queue/wait cases PASS\n",cases);
+    assert(cases==8);
+#ifdef TASK0043_SELECTED_JOB_BOUNDARY
+    std::printf("Task0043 selected idle panel: %u owner/queue/wait cases, P and consumed recognition preserved PASS\n",cases);
+#else
+    std::printf("Task0043 actual panel presentation: %u idle owner/queue/wait cases PASS\n",cases);
+#endif
 }
 int main(){homesAndGaps();completions();stops();panel();}
+

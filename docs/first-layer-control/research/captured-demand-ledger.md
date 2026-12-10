@@ -1,5 +1,23 @@
 # Captured tagged-path E demand and physical-ledger comparison — Task0043 (2026-12-10)
 
+## Captured motion, confirmed demand and actual Z settlement — local composition
+
+The next finite composition reuses the same three D sidecars and all 125 ADC phases per path, without generating a second motion trace. `task0043-z-settle.py` exposes its existing source-overlay setup; its original three-board replay and stdout remain unchanged. The joint runner combines the existing FreshBlock and byte bound with the actual StrainGauge successful-trigger completion branch, ZOffset writer, BedMesh correction publication, StepExecutor correction step and ZMotion/SettleFence. Every D interval is credited under its start-boundary admission before end-boundary confirmation or Z work. No straddling interval is retroactively counted. Independent cumulative base and signed pin effects check full outer Q endpoint balance, including effects excluded from the bounded inner count; a separate source-mark sum checks the count after confirmed return.
+
+Local C++11/O2/Wall/Wextra/Werror/UBSan/no-recover: 375 phase/path cases plus three directed scenarios PASS. These are completed **scalar force-block** decisions, not per-aperture decisions:
+
+| Captured path, 125 phases | Published / admitted apertures | Completed blocks | Exact positive demand/net | Bit | Byte | Actual logical Z writes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Short ordinary | 2780 / 1437 | 244 | 244 | 204 | 244 | 244 |
+| Sparse 1/6400 | 8281 / 7672 | 1750 | 0 | 0 | 0 | 0 |
+| Sparse 12/6400 | 8281 / 7422 | 1750 | 1750 | 1747 | 1750 | 250 |
+
+The byte retains all 1994 exact-positive blocks in this finite composition; the bit drops 40 ordinary and three sparse blocks. The earlier ordinary 250-block comparison becomes 244 after confirmed-return cuts and actual settlement/reacquisition; this conservative six-block difference is not a byte-witness failure. Short path: 119 phases permit two writes and six only one; sparse12 permits two in all 125 phases. Later valid blocks at the supplied 15um cap cause no more writes. The second increment rounds to the same whole Z step in 244 cases but still requires a new target publication and fresh post-settle conversion. A prior publication or an already-open conversion cannot certify the new correction.
+
+Directed sparse12 phase0 cases retain the exact captured input: delayed target publication permits two writes but delays the second to1655ms; travel-clipped correction permits only the first write, with 61 subsequent publications rejected for unsettled state; a late actual manual-offset ABA vetoes the first prepared request, then permits two writes from fresh evidence at 1402/2035 ms. The restored manual endpoint does not erase the supplied sticky owner break. Manual 5um is retained throughout. Original motion stdout 3104 lines / 400887 bytes remains byte-identical (SHA256 `7276d9fa95d0661b9ced0cbce050a4f658743c51dae550cfcfdc61b27f265098`); only three aggregate and three directed result rows are appended. All 25 original trace filenames and row-by-row D/T identity remain required. Full hosted qualification is pending.
+
+Scope: captured ideal XY/E execution is combined with an independent fixed-Off-profile Z actuator fixture (100 steps/mm versus the captured executor's 1280 Z steps/mm), supplied constant force 3000 and scheduled correction opportunities. This is not a same-scale physical printer simulation or material-delivery proof. The actual driver confirms through its existing immediate-completion device fixture; delayed physical ACK/STOP ordering remains independently covered by the real-TWI replay. The actual thermal metadata/writer composition remains the separate [thermal replay](thermal-window-commit.md); this joint test uses an actual manual writer with supplied owner notification, not another thermal scaffold. Full production hook coverage, moving mesh lineage, linked counter costs and hardware force response remain outside this finite comparison. No production modification or unconditional core release gate.
+
 ## Qualified bounded witness #2739 and research selection
 
 Research head `bddc22e36dcf7ca504aedfa4ecd1a406824beeb7`, exact tested merge `99ab0d16bde5294a1e27bfd1b0d9c617084e6ef9`: canonical [#2739](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48636978935), native/CMake/pair [#1175](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48636978938) and supplemental [#1695](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48636978945) SUCCESS. Independent original-ZIP verification:

@@ -532,6 +532,96 @@ def replay_tagged_demand(exe, traces):
               flush=True)
 
 
+
+def replay_captured_z(root, temp, traces):
+    """Reuse actual Z/ADC overlay and the SAME already-generated D sidecars."""
+    import hashlib
+    tests = root / "tests"
+    z = runpy.run_path(str(tests / "task0043-z-settle.py"))
+    build = temp / "captured-z"
+    build.mkdir()
+    fw, ts = z["prepare_overlay"](tests, root / "Repetier", build)
+    driver = ts / "strain-gauge-firmware.inc"
+    driver.write_text(replace_once(driver.read_text(),
+        "    case Phase::Trigger:\n        phase_ = Phase::CheckConversion;",
+        "    case Phase::Trigger:\n        task0043CaptureTriggerConfirmed();\n        phase_ = Phase::CheckConversion;"))
+    device = ts / "z-adc-device.inc"
+    device.write_text("static void task0043CaptureTriggerConfirmed();\n" + device.read_text())
+    bound = (tests / "task0043-demand-bound.inc").read_text()
+    (ts / "captured-demand-bound.inc").write_text(bound[:bound.index("static void demandBoundControls()")])
+    source = ts / "z-motion.cpp"
+    source.write_text(replace_once(source.read_text(), "int main() {",
+        '#include "task0043-z-captured.inc"\n\nint main(int argc,char** argv) {\n'
+        '    if(argc>1)return task0043CapturedMain(argc,argv);'))
+
+    def captured(exe):
+        import re
+        keys = ("published", "admitted", "decisions", "exact", "bit", "byte",
+                "writes", "rounded", "veto", "settleSkips", "targets", "capped")
+        expected = {
+            "short": (2780, 1437, 244, 244, 204, 244, 244, 119, 0, 244, 244, 0),
+            "sparse1": (8281, 7672, 1750, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            "sparse12": (8281, 7422, 1750, 1750, 1747, 1750, 250, 125, 0, 250, 250, 1500),
+        }
+        baseline = None
+
+        def run(path, phase, scenario):
+            output = subprocess.check_output([str(exe), "--captured-z", str(path),
+                                              str(phase), str(scenario)], text=True, timeout=30)
+            assert output.startswith("Task0043 captured Z: ") and output.endswith(" PASS\n"), output
+            values = {key: int(value) for key, value in re.findall(r"(\w+)=(\d+)", output)}
+            assert values["phase"] == phase and values["scenario"] == scenario
+            return output, values
+
+        for name, original in TAGGED_PATHS:
+            path = traces / f"tagged-demand-{name}.txt"
+            verify_tagged_sidecar(traces / original, path)
+            totals = [0] * len(keys)
+            outputs = []
+            for phase in range(125):
+                output, values = run(path, phase, 0)
+                outputs.append(output)
+                totals = [total + values[key] for total, key in zip(totals, keys)]
+                if name == "sparse12" and phase == 0:
+                    baseline = values
+            assert tuple(totals) == expected[name], (name, totals)
+            counts = " ".join(f"{key}={value}" for key, value in zip(keys, totals))
+            print(f"Task0043 captured Z aggregate: path={name} phases=125 {counts} "
+                  f"sha256={hashlib.sha256(''.join(outputs).encode()).hexdigest()} PASS", flush=True)
+        assert baseline is not None and baseline["writes"] == 2
+        path = traces / "tagged-demand-sparse12.txt"
+        for scenario in (1, 2, 3):
+            output, values = run(path, 0, scenario)
+            assert values["rows"] == baseline["rows"] and values["published"] == baseline["published"]
+            if scenario == 1:
+                assert values["writes"] == 2 and values["firstMs"] == baseline["firstMs"]
+                assert values["secondMs"] > baseline["secondMs"] and values["settleSkips"] > baseline["settleSkips"]
+            elif scenario == 2:
+                assert values["writes"] == 1 and values["firstMs"] == baseline["firstMs"]
+                assert values["settleSkips"] > 10 and not values["secondMs"]
+            else:
+                assert values["writes"] == 2 and values["veto"] == 1
+                assert values["firstMs"] > baseline["firstMs"] and values["secondMs"] > baseline["secondMs"]
+            print(output, end="", flush=True)
+
+    # Reuse the unchanged shared source-extraction/compile recipe. Only its
+    # scratch copy selects one common-code board and invokes the new cases;
+    # task0043-z-settle still runs its original three-board suite separately.
+    runner = (ts / "z-motion.py").read_text()
+    runner = replace_once(runner, 'for model in ("RF1000", "RF2000", "RF2000v2"):',
+                          'for model in ("RF1000",):')
+    runner = replace_once(runner, '"-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",',
+                          '"-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",\n'
+                          '                "-fsanitize=undefined", "-fno-sanitize-recover=all",')
+    runner = replace_once(runner,
+        '            subprocess.run([str(executable)], check=True)\n'
+        '            print(model + " Z motion replay passed", flush=True)',
+        '            task0043_captured(executable)')
+    namespace = {"__file__": str(ts / "z-motion.py"), "__name__": "task0043_captured_z",
+                 "task0043_captured": captured}
+    exec(compile(runner, str(ts / "z-motion.py"), "exec"), namespace)
+    namespace["main"]()
+
 def main():
     tests = Path(__file__).resolve().parent
     root = tests.parent
@@ -663,7 +753,9 @@ def main():
         env = dict(os.environ, TASK0043_STAGE_TRACE_DIR=str(traces))
         subprocess.run([sys.executable, str(runner)], check=True, env=env)
         replay_stage_adc(root, temp, traces)
+        replay_captured_z(root, temp, traces)
 
 
 if __name__ == "__main__":
     main()
+

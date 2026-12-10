@@ -29,6 +29,29 @@ def owner_fragments(fw, replace, section):
             "prime-entry.inc": section(read("StartLine.cpp"), "void StartLine::run(", "// Only the admitted print phase")}
 
 
+def selected_fragments(files, fw, replace):
+    # Owner 2026-12-10: G28 never resets P or rearms recognition. Preserve
+    # the historical two-policy comparison above as an independent oracle.
+    files = dict(files)
+    files["home.inc"] = replace(files["home.inc"],
+        "        if (homeBoundary && xaxis && yaxis && zaxis) senseOffsetControl.resetSelection();\n", "")
+    # The actual idle panel admission and explicit completion entry already
+    # have distinct callers. Carry only that stack-local distinction through
+    # their existing common tail wait; do not infer a job from Ready/Idle or
+    # introduce persistent job state. Accepted Stop remains its own boundary.
+    files["PrintJob.h"] = replace((fw / "PrintJob.h").read_text(),
+        "    void runCompletion(bool showerrors);",
+        "    void runCompletion(bool showerrors, bool selectionBoundary);")
+    job = replace(files["job.inc"], "if (requested) runCompletion(true);",
+                  "if (requested) runCompletion(true, false);")
+    job = replace(job, "    runCompletion(true);", "    runCompletion(true, true);")
+    job = replace(job, "void PrintJob::runCompletion(bool showerrors) {",
+                  "void PrintJob::runCompletion(bool showerrors, bool selectionBoundary) {")
+    files["job.inc"] = replace(job, "        Printer::senseOffsetControl.resetSelection();",
+                              "        if (selectionBoundary) Printer::senseOffsetControl.resetSelection();")
+    return files
+
+
 def main():
     tests = Path(__file__).resolve().parent
     fw = tests.parent / "Repetier"
@@ -40,14 +63,28 @@ def main():
     files["SenseOffsetControl.h"] = candidate
     with TemporaryDirectory(prefix="rfx-task0043-job-boundary-") as temp:
         build = Path(temp)
-        for name, content in files.items():
-            (build / name).write_text(content)
-        exe = build / "job-boundary"
-        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-                        "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(fw),
-                        str(tests / "task0043-job-boundary.cpp"), "-o", str(exe)], check=True)
-        subprocess.run([str(exe)], check=True, timeout=30)
+        for selected in (False, True):
+            inputs = selected_fragments(files, fw, shared["replace"]) if selected else files
+            for name, content in inputs.items():
+                (build / name).write_text(content)
+            exe = build / ("selected" if selected else "job-boundary")
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(fw),
+                            *(["-DTASK0043_SELECTED_JOB_BOUNDARY"] if selected else []),
+                            str(tests / "task0043-job-boundary.cpp"), "-o", str(exe)], check=True)
+            output = subprocess.check_output([str(exe)], timeout=30)
+            if not selected:
+                previous = output
+                print(output.decode("ascii"), end="")
+            else:
+                rows, old = output.splitlines(keepends=True), previous.splitlines(keepends=True)
+                assert len(rows) == len(old) == 4
+                assert rows[1:3] == old[1:3], "selected G28 policy changed completion/Stop outcomes"
+                assert rows[0] == b"Task0043 selected job/home boundary: 384 G28/idle cases, no selection reset or one-shot rearm PASS\n"
+                assert rows[3] == b"Task0043 selected idle panel: 8 owner/queue/wait cases, P and consumed recognition preserved PASS\n"
+                print("Task0043 selected completion/Stop epoch: 496 actual-owner cases; all G28 and idle-panel output preserve P/one-shot, only admitted completion or accepted Stop rearms PASS")
 
 
 if __name__ == "__main__":
     main()
+
