@@ -1024,7 +1024,7 @@ void digitZero() {
         Printer::homeDigits();
         dmsInput.timed = false;
     };
-    assert(gauge.zeroingEnabled());
+    assert(gauge.zeroOffset() == 0 && gauge.effectiveZeroOffset() == 0);
     forceDigits = 1000;
     homeWithConversions();
     assert(gauge.zeroOffset() == 1000);
@@ -1054,16 +1054,14 @@ void digitZero() {
     forceDigits = 27767;
     assert(readCurrentDigits() == 27767);
 
-    gauge.setZeroingEnabled(false);
     forceDigits = 2400;
     const unsigned readsBeforeZero = strainGaugeReads;
-    Printer::homeDigits();
-    assert(strainGaugeReads == readsBeforeZero && gauge.zeroOffset() == -1200);
-    assert(gauge.effectiveZeroOffset() == 0);
-    assert(readCurrentDigits() == 2400);
-    gauge.setZeroingEnabled(true);
-    assert(gauge.effectiveZeroOffset() == -1200);
-    assert(readCurrentDigits() == 3600);
+    homeWithConversions();
+    // Every complete homing refreshes the zero; no persistent/menu Off
+    // state may bypass acquisition or the established plausibility guards.
+    assert(strainGaugeReads > readsBeforeZero && gauge.zeroOffset() == 2400);
+    assert(gauge.effectiveZeroOffset() == 2400);
+    assert(readCurrentDigits() == 0);
 
     forceDigits = 5000;
     homeWithConversions();

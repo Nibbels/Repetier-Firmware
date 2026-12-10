@@ -67,10 +67,10 @@ def required_layout(board):
     return {
         'WorkingBedMesh':mesh_layout(board),
         'ZOffset':(14,{'saved_':0,'senseMicrometers_':8,'effectiveSteps_':10}),
-        'StrainGauge':(144,{'transfer_':0,'history_':11,'nextAt_':119,'startedAt_':123,
+        'StrainGauge':(143,{'transfer_':0,'history_':11,'nextAt_':119,'startedAt_':123,
             'busyUntil_':127,'sequence_':131,'sampleIntervalMs_':133,'zeroOffset_':135,
-            'historyNext_':137,'historySize_':138,'availability_':139,'zeroingEnabled_':140,
-            'phase_':141,'awaitingTransfer_':142,'triggered_':143}),
+            'historyNext_':137,'historySize_':138,'availability_':139,
+            'phase_':140,'awaitingTransfer_':141,'triggered_':142}),
         'TwiTransfer':(11,{'lastEventAt_':0,'bytes_':4,'addressByte_':7,'length_':8,'position_':9,'state_':10}),
         'IdleStatus':(5,{'startAt_':0,'pending_':4}),
         'PrintJob':(6,{'phase_':0,'phaseSince_':1,'terminal_':5}),

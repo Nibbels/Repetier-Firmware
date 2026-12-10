@@ -1565,6 +1565,24 @@ int main(int argc, char** argv) {
             };
             assert(c.waitForTargetTemperature(Mode::PauseResume) == Result::Reached);
             assert(visits == 2); // inclusive 4 C pause boundary, not 4.125 C
+        } else if (!std::strcmp(name, "wait-policy-bed-clamped")) {
+            // A user-facing maximum of 80 C retains the existing 90 C
+            // independent cutoff. M140 and M190 admit the same target.
+            assert(bed.setBedEmergencyCutoff(90) && bed.maximumTargetC()==80);
+            GCode aboveLimit{200,true,0};
+            setBedTemperature(&aboveLimit);
+            assert(bed.targetTemperatureC==80);
+            bed.setTargetTemperature(0);
+            seedWaitActivity(1);
+            afterTemperature = [] {
+                assert(visits<=2 && bed.targetTemperatureC==80);
+                // Exact converted readings after fresh ADC/service passes.
+                // The original 200 C request is deliberately never reached.
+                bed.currentTemperatureC=visits==1?77:78;
+            };
+            waitForBed(&aboveLimit);
+            assert(visits==2 && bed.readingFresh() && bed.currentTemperatureC==78);
+            assert(bed.targetTemperatureC==80 && bed.effectiveCutoffC()==90);
         } else if (!std::strcmp(name, "wait-policy-retarget")) {
             bed.setTargetTemperature(60);
             duringWait = [] {
@@ -1912,7 +1930,7 @@ def main():
         "thermal-waits.inc": section(handlers, "static bool hotendToolAvailable(", "void setHotendTemperature(")
             + section(handlers, "void waitForHotend(GCode*", "void waitForTemperatures(")
             + section(handlers, "void waitForTemperatures()", "void setBedTemperature(")
-            + section(handlers, "void waitForBed(GCode*", "void setCaseLight("),
+            + section(handlers, "void setBedTemperature(GCode*", "void setCaseLight("),
         "printer-flags.inc": "\n".join(re.findall(r"^    static constexpr int (?:legacySimulationRejectedMask|tempSensorDefectMask) = \d+;", printer, re.M)),
         "printer-safety.inc": section(printer, "    static void latchOutputInhibit(", "\n#if NUM_EXTRUDER > 1\n    static INLINE float getMaxExtruderOffsetMM("),
         "adc-state.inc": section(hal, "volatile uint16_t temperatureAdcValues", "inline __attribute__((always_inline)) void serviceTemperatureAdc"),
@@ -1951,7 +1969,7 @@ def main():
         "cu057-plateau-bed", "cu057-plateau-pause", "cu057-plateau-all", "cu057-slow-bed",
         "cu057-cooling", "cu057-cooling-stalled",
         "wait-policy-low", "wait-policy-all-settled", "wait-policy-cooling", "wait-policy-all-boundary", "wait-policy-active-floor",
-        "wait-policy-tolerance", "wait-policy-retarget", "wait-policy-cancel", "wait-policy-stop",
+        "wait-policy-tolerance", "wait-policy-bed-clamped", "wait-policy-retarget", "wait-policy-cancel", "wait-policy-stop",
         "wait-policy-pause-cancel", "wait-policy-pause-target", "wait-policy-other-restore-failed", "wait-policy-result-timeout", "wait-policy-timeout",
         "autotune-entry-unsupported", "autotune-entry-low", "autotune-entry-disabled",
         "autotune-entry-latched", "autotune-entry-decoupled", "autotune-entry-legacy-rejected", "autotune-entry-high",

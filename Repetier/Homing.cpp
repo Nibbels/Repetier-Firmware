@@ -233,9 +233,6 @@ void Printer::homeZAxis() {
 } // homeZAxis
 
 void Printer::homeDigits() {
-    if (!strainGauge.zeroingEnabled())
-        return;
-
     // Base the new zero on uncorrected readings.
     strainGauge.clearZeroOffset();
     short average = 0;

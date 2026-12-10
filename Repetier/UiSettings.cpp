@@ -32,10 +32,10 @@
 // Keep it off unrelated confirmation/autotune paths, including with LTO.
 __attribute__((noinline)) void UIDisplay::finishBedCutoff() {
     if(!EEPROM::commissionBedCutoff(bedCutoffCandidate_)) {
-        Com::printErrorFLN(PSTR("Bed cutoff rejected; idle cold targets required"));
-        UI_STATUS_UPD("Cutoff rejected");
+        Com::printErrorFLN(PSTR("Bed max. Temp. rejected; idle cold targets required"));
+        UI_STATUS_UPD("Bed max rejected");
     } else {
-        UI_STATUS_UPD("Cutoff saved");
+        UI_STATUS_UPD("Bed max saved");
     }
 }
 

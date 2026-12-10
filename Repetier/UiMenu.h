@@ -210,7 +210,6 @@ List of placeholder:
 %CF : digit flow flowrate
 %CE : digit flow feedrate
 
-%FH : Digit Homing to Zero ON/OFF
 %FC : Digits force-bend-hotend-down Compensation Z ON/OFF
 
 %LC : Current Layer (Queue)
@@ -509,9 +508,6 @@ UI_MENU_CHANGEACTION( ui_menu_emergency_zstop_max, UI_TEXT_EMERGENCY_ZSTOP_MAX, 
 UI_MENU(ui_menu_settings_emerg_zstop,UI_MENU_CONF_EMERGENCY_ZSTOP)
 UI_MENU_LINK(ui_menu_conf_emerg_zstop, UI_TEXT_EMERGENCY_ZSTOP_MENU, ui_menu_settings_emerg_zstop)
 
-/** \brief Configuration->DMS-Features->Zero Digits ON OFF */
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_zero_digits_homing,UI_TEXT_DIGIT_HOMING,UI_ACTION_DIGIT_HOMING,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-
 /** \brief Configuration->DMS-Features->DIGIT COMPENSATION ON OFF */
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_digits_cmp,UI_TEXT_DO_DIGIT_COMPENSATION,UI_ACTION_DIGIT_COMPENSATION,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
@@ -526,7 +522,7 @@ UI_MENU(ui_menu_settings_flow,UI_MENU_CONF_FLOW_COMPENSATION)
 UI_MENU_LINK(ui_menu_conf_flow, UI_TEXT_FLOW_MENU, ui_menu_settings_flow)
 
 #define UI_MENU_DMS {&ui_menu_conf_senseoffset, &ui_menu_conf_emerg_pause, &ui_menu_conf_emerg_zstop, \
-    &ui_menu_conf_flow, &ui_menu_zero_digits_homing, &ui_menu_digits_cmp}
+    &ui_menu_conf_flow, &ui_menu_digits_cmp}
 UI_MENU(ui_menu_dms,UI_MENU_DMS)
 /** \brief Configuration->DMS Features menu */
 UI_MENU_LINK(ui_menu_conf_dms, UI_TEXT_DMS, ui_menu_dms)
