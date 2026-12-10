@@ -47,14 +47,13 @@ static_assert(EXT1_HOTEND_PROFILE.maxTemperatureC < MAX_DEFECT_TEMPERATURE &&
 
 namespace HotendProfiles {
 // A/B preferences are shared by all fitted tools; absent E1 cannot constrain E0.
-constexpr uint16_t commonMaximumTargetC = HotendTemperatureLimit::maximumTargetC(
+constexpr uint16_t commonMaximumTargetC =
 #if NUM_EXTRUDER > 1
-    EXT0_HOTEND_PROFILE.maxTemperatureC < EXT1_HOTEND_PROFILE.maxTemperatureC
-        ? EXT0_HOTEND_PROFILE.maxTemperatureC : EXT1_HOTEND_PROFILE.maxTemperatureC
+    HotendTemperatureLimit::commonMaximumTargetC(EXT0_HOTEND_PROFILE.maxTemperatureC,
+                                               EXT1_HOTEND_PROFILE.maxTemperatureC);
 #else
-    EXT0_HOTEND_PROFILE.maxTemperatureC
+    HotendTemperatureLimit::maximumTargetC(EXT0_HOTEND_PROFILE.maxTemperatureC);
 #endif
-);
 }
 
 #include "Pins.h"
