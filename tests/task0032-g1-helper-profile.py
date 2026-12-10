@@ -2,6 +2,7 @@
 """Independent controls for passive G1 call attribution, not an AVR replay."""
 from pathlib import Path
 import sys
+sys.dont_write_bytecode = True
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools/task0032'))
