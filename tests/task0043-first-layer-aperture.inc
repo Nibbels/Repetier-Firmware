@@ -19,6 +19,7 @@ struct PrintLine {
 #include "task0043-observation-fence.inc"
 #include "tagged-window-block.inc"
 #include "task0043-tagged-window.inc"
+#include "task0043-tagged-demand.inc"
 
 struct Totals {
     unsigned publications=0, combined=0, faults=0, truth=0, endpoints=0,
@@ -34,13 +35,14 @@ class ApertureReplay {
     const unsigned phase_;
     const bool requireCompleteYield_;
     TaggedWindow* const window_;
+    TaggedDemandComparison* const demand_;
     bool begun=false,open=false,startEligible=false,startAcknowledged=false;
     uint32_t started=0;
     unsigned bad=0,startBad=0;
 public:
     Totals out;
-    ApertureReplay(unsigned phase,bool requireCompleteYield,TaggedWindow* window=nullptr)
-        :phase_(phase),requireCompleteYield_(requireCompleteYield),window_(window){
+    ApertureReplay(unsigned phase,bool requireCompleteYield,TaggedWindow* window=nullptr,TaggedDemandComparison* demand=nullptr)
+        :phase_(phase),requireCompleteYield_(requireCompleteYield),window_(window),demand_(demand){
         assert(phase<125&&interruptsEnabled&&!oracleStarts&&!oraclePublications&&!oracleRetries);
     }
     void visit(uint32_t elapsedMs,bool endpoint,bool badInterval,uint8_t mask,bool disconnected){
@@ -108,6 +110,13 @@ public:
             if(!endpoint){selective.revokeLocked();allJoins.revokeLocked();}
         }
         }
+        // Diagnostic comparison uses coherent captured interval effects;
+        // it consumes the old aperture before the simultaneous next start.
+        if(demand_){
+            if(event&StrainGauge::Failed)demand_->fault();
+            if(event&StrainGauge::Published)demand_->publication(sample,admitted,truth);
+            if(event&StrainGauge::Started)demand_->start();
+        }
         // Numerical work is unmasked. A supplied late veto also retires
         // the next already-open conversion and the independent truth epoch.
         if(window_){
@@ -174,16 +183,17 @@ int run(unsigned phase){
 // boundaries, including the final one; multiple visits in one ms are legal.
 // Do not fabricate intermediate ADC visits during long motion waits.
 // This is an ideal service schedule, not the linked foreground timing.
-int runTrace(const char* path,unsigned phase,unsigned profile=0){
-    TaggedWindow window(profile);
-    ApertureReplay replay(phase,false,profile?&window:nullptr);
+int runTrace(const char* path,unsigned phase,unsigned profile=0,bool withDemand=false){
+    assert(!profile||!withDemand);
+    TaggedWindow window(profile);TaggedDemandComparison demand;
+    ApertureReplay replay(phase,false,profile?&window:nullptr,withDemand?&demand:nullptr);
     std::ifstream input(path);assert(input);
     uint64_t origin=0,previousEnd=0,start;
     uint32_t duration;
     unsigned rows=0,eligible,actual,mask,endEligible,previousEligible=0;
     char marker;
     while(input>>marker){
-        assert(marker=='T'&&bool(input>>start>>duration>>eligible>>actual>>mask>>endEligible));
+        assert(marker==(withDemand?'D':'T')&&bool(input>>start>>duration>>eligible>>actual>>mask>>endEligible));
         assert(duration&&eligible<=1&&actual<=1&&mask<=15&&endEligible<=1&&start<=UINT64_MAX-duration);
         if(!rows){
             origin=start;
@@ -192,11 +202,19 @@ int runTrace(const char* path,unsigned phase,unsigned profile=0){
         previousEnd=start+duration;previousEligible=endEligible;
         assert((previousEnd-origin)/16000<UINT32_MAX);
         replay.out.legalJoins+=mask==8;
+        if(withDemand){
+            TaggedDemandInterval e{};
+            assert(bool(input>>e.marked>>e.base>>e.reverse>>e.forwardPulses>>e.reversePulses>>e.beforeQ>>e.afterQ));
+            assert(e.marked<=1);
+            if(actual)assert(!e.reverse&&e.marked==unsigned(e.base!=0));
+            demand.interval(e,uint8_t(mask));
+        }
         replay.visit(uint32_t((previousEnd-origin)/16000),endEligible,!actual,uint8_t(mask),false);
         ++rows;
     }
     assert(input.eof()&&rows&&replay.out.publications);
-    if(profile)window.report(phase);
+    if(withDemand){assert(demand.admitted==replay.out.selective);demand.report(phase);}
+    else if(profile)window.report(phase);
     else replay.report("actual tagged aperture");
     return 0;
 }

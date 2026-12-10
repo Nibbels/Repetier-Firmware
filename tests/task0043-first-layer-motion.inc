@@ -19,6 +19,11 @@ unsigned tagTickEffects=0,tagTickRises[2]{};
 uint8_t tagTickAxis=E_AXIS;
 bool tagTickTagged=false;
 std::FILE* tagTrace=nullptr;
+std::FILE* tagDemandTrace=nullptr;
+OutputSnapshot tagTickOutput{};
+uint32_t tagTickBaseForward=0,tagTickBaseReverse=0;
+int16_t tagTickLead=0;
+bool tagTickPositive=false;
 uint64_t tagTickAt=0;
 int32_t tagTickZ=0;
 uint32_t tagTickOwner=0;
@@ -39,7 +44,12 @@ void captureTagTick(){
     tagTickEffects=0;tagTickTagged=false;tagTickAxis=E_AXIS;
     tagTickRises[0]=xyPulseRise[X_AXIS];tagTickRises[1]=xyPulseRise[Y_AXIS];
     if(tagTrace){
-        tagTickAt=elapsedCpu;tagTickZ=Printer::zMotion.nominalSteps();
+        tagTickAt=elapsedCpu;
+        if(tagDemandTrace){
+            tagTickOutput=captureOutput();tagTickLead=Printer::extrusionOutput.leadSteps_;
+            tagTickBaseForward=task0043BaseForward;tagTickBaseReverse=task0043BaseReverse;
+            tagTickPositive=false;
+        }tagTickZ=Printer::zMotion.nominalSteps();
         tagTickOwner=task0043OwnerRevocations;tagTickGuard=tagContext();
         tagTickEligible=tagPolicy.eligible(PrintLine::queue.active(),tagTickZ,
                                             StepExecutor::queuedMotionMoving(),tagTickGuard);
@@ -79,6 +89,26 @@ void observeTagTick(){
         assert(std::fprintf(tagTrace,"T %llu %lu %u %u %u %u\n",
             static_cast<unsigned long long>(tagTickAt),static_cast<unsigned long>(elapsedCpu-tagTickAt),
             unsigned(tagTickEligible),unsigned(actual),unsigned(tagBoundaryEvents),unsigned(expected))>0);
+        if(tagDemandTrace){
+            const auto after=captureOutput();
+            checkOutputBalance(tagTickOutput,after);
+            assert(task0043BaseForward>=tagTickBaseForward&&task0043BaseReverse>=tagTickBaseReverse);
+            const auto base=task0043BaseForward-tagTickBaseForward,reverse=task0043BaseReverse-tagTickBaseReverse;
+            const auto forwardPulses=after.forward-tagTickOutput.forward,reversePulses=after.reverse-tagTickOutput.reverse;
+            const int32_t beforeQ=int32_t(tagTickOutput.pending)-tagTickLead;
+            const int32_t afterQ=int32_t(after.pending)-Printer::extrusionOutput.leadSteps_;
+            if(actual){
+                assert(!reverse&&base<=1&&tagTickPositive==(base!=0));
+                assert(after.discarded==tagTickOutput.discarded);
+                assert(int64_t(forwardPulses)-reversePulses==int64_t(base)-(int64_t(afterQ)-beforeQ));
+            }
+            assert(std::fprintf(tagDemandTrace,"D %llu %lu %u %u %u %u %u %lu %lu %lu %lu %ld %ld\n",
+                static_cast<unsigned long long>(tagTickAt),static_cast<unsigned long>(elapsedCpu-tagTickAt),
+                unsigned(tagTickEligible),unsigned(actual),unsigned(tagBoundaryEvents),unsigned(expected),
+                unsigned(tagTickPositive),static_cast<unsigned long>(base),static_cast<unsigned long>(reverse),
+                static_cast<unsigned long>(forwardPulses),static_cast<unsigned long>(reversePulses),
+                static_cast<long>(beforeQ),static_cast<long>(afterQ))>0);
+        }
         tagBoundaryEvents=0;
     }
 }
@@ -87,6 +117,11 @@ void observeTagTick(){
 // The actual join and initial E suffix hooks are shared with the scoped
 // join runner. Marks are sticky until the next coherent test snapshot.
 void task0043TagBreak(uint8_t reason){if(tagTrace)tagBoundaryEvents|=reason;}
+// Separate witness at the first successful queued base-add effect;
+// the independent counters below also count ECMP and direct additions.
+void task0043TagDemand(bool queued,bool forward){
+    if(tagDemandTrace&&queued&&forward)tagTickPositive=true;
+}
 void task0043TagGap(){if(tagTrace){tagBoundaryEvents|=1;++tagSuffixes;}}
 void task0043TagJoin(const PrintLine& before,const PrintLine& after,uint16_t entry){
     if(!tagTrace)return;
@@ -145,9 +180,9 @@ void task0043RunFirstLayerMotion(){
     // E. Reset only the test's declared layer epoch after all old checks.
     // The explicit real homing/completion/Stop boundary is a separate test.
     auto& q=PrintLine::queue;
-    for(unsigned scenario=0;scenario<4;++scenario){
+    for(unsigned scenario=0;scenario<6;++scenario){
         const unsigned depth=scenario==0?1:scenario==1?8:20;
-        const bool shortJoins=scenario==3;
+        const bool shortJoins=scenario==3,sparse=scenario>=4;
         assert(!q.count()&&!q.active()&&!Printer::extrusionOutput.pendingSteps());
         expectPosition(12800,9600,0,160);
         assert(Printer::zMotion.nominalSteps()==448);
@@ -159,14 +194,21 @@ void task0043RunFirstLayerMotion(){
         tagOn=true;tagClosed=false;
         tagPublications=taggedPublications=tagEffects=tagObserved=tagAfterClosure=tagLegacyFalse=0;
         Printer::setEPositionMM(1.0f);
+        if(sparse)Printer::extrusionPlanner.restoreStepRemainder(0); // independent sparse-path initial fixture
         const float carry=Printer::extrusionPlanner.stepRemainder();
         const int delivered=extruder[1].deliveredSteps;
         const unsigned fwd=task0043BaseForward,rev=task0043BaseReverse;
         const unsigned xRise=xyPulseRise[X_AXIS];
-        if(shortJoins){
-            char path[1024];const int n=std::snprintf(path,sizeof(path),"%s/tagged-short-joins.txt",dir);
-            assert(n>0&&unsigned(n)<sizeof(path)&&!tagTrace);
+        if(shortJoins||sparse){
+            const char* name=shortJoins?"short":scenario==4?"sparse1":"sparse12";
+            char path[1024];const int n=shortJoins
+                ?std::snprintf(path,sizeof(path),"%s/tagged-short-joins.txt",dir)
+                :std::snprintf(path,sizeof(path),"%s/tagged-%s.txt",dir,name);
+            assert(n>0&&unsigned(n)<sizeof(path)&&!tagTrace&&!tagDemandTrace);
             tagTrace=std::fopen(path,"w");assert(tagTrace);
+            const int d=std::snprintf(path,sizeof(path),"%s/tagged-demand-%s.txt",dir,name);
+            assert(d>0&&unsigned(d)<sizeof(path));
+            tagDemandTrace=std::fopen(path,"w");assert(tagDemandTrace);
             tagBoundaryEvents=0;tagLegalJoins=tagDeniedJoins=tagSuffixes=0;
         }
         const auto queue=[&](float x,float z,float e,float feed,int32_t height,int32_t slots,bool tagged,bool closes=false,bool rounded=false){
@@ -213,9 +255,35 @@ void task0043RunFirstLayerMotion(){
             // incompatible successor. Require positive tagged joins; the
             // scoped transfer test separately forces rare denied/suffix paths.
             assert(tagEffects==4736&&tagLegalJoins&&tagObserved);
-            assert(std::fclose(tagTrace)==0);tagTrace=nullptr;tagOn=false;
+            assert(std::fclose(tagTrace)==0&&std::fclose(tagDemandTrace)==0);tagTrace=tagDemandTrace=nullptr;tagOn=false;
             std::printf("Task0043 actual short tagged path: published=%u tags=%u effects=%u legalJoins=%u deniedJoins=%u E-suffix=%u PASS\n",
                         tagPublications,taggedPublications,tagEffects,tagLegalJoins,tagDeniedJoins,tagSuffixes);
+            continue;
+        }
+        if(sparse){
+            // Deliberately sparse positive E intent over actual 40mm flat
+            // moves. Same tool/Advance and real queue/step executor.
+            const unsigned steps=scenario==4?1:12;
+            queue(0,.25f,0,120,320,128,false);
+            queue(81.25f,0,0,600,320,200,false);
+            queue(121.25f,0,1.0f+steps/280.0f,600,320,6400,true);
+            queue(121.5f,0,0,600,320,40,false);
+            queue(81.5f,0,1.0f+2*steps/280.0f,600,320,6400,true);
+            queue(0,.35f,0,120,448,128,false);
+            queue(80,0,0,600,448,240,false);
+            drainAll();
+            assert(!q.count()&&!q.active()&&!Printer::extrusionOutput.pendingSteps());
+            expectPosition(12800,9600,0,160);
+            assert(Printer::zMotion.nominalSteps()==448);
+            assert(tagPublications==7&&taggedPublications==2&&tagEffects==13536&&tagObserved);
+            assert(extruder[1].deliveredSteps-delivered==int(2*steps));
+            assert(task0043BaseForward-fwd==2*steps&&task0043BaseReverse==rev);
+            assert(xyPulseRise[X_AXIS]-xRise==13280);
+            assert(std::fabs(Printer::extrusionPlanner.stepRemainder()-carry)<.0001f);
+            assert(std::fclose(tagTrace)==0&&std::fclose(tagDemandTrace)==0);
+            tagTrace=tagDemandTrace=nullptr;tagOn=false;
+            std::printf("Task0043 actual sparse tagged path: E=%u/6400 primary, publications=%u tags=%u effects=%u PASS\n",
+                        steps,tagPublications,taggedPublications,tagEffects);
             continue;
         }
         queue(0,.25f,0,120,320,128,false);

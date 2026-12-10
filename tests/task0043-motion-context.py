@@ -92,7 +92,7 @@ def staged_runner(source):
     anchor = '        (overlay / "pause-sense-offset.cpp").write_text(cpp, encoding="utf-8")'
     source = replace_once(source, anchor,
         '        cpp = replace(cpp, \'#include "pause-sense-offset-firmware.inc"\', '
-        '\'void task0043TagPublished(PrintLine&,int32_t,bool,bool);\\nvoid task0043TagEffect(PrintLine*,bool);\\nvoid task0043TagJoin(const PrintLine&,const PrintLine&,uint16_t);\\nvoid task0043TagGap();\\nvoid task0043TagBreak(uint8_t);\\n#include "pause-sense-offset-firmware.inc"\')\n' + anchor)
+        '\'void task0043TagPublished(PrintLine&,int32_t,bool,bool);\\nvoid task0043TagEffect(PrintLine*,bool);\\nvoid task0043TagJoin(const PrintLine&,const PrintLine&,uint16_t);\\nvoid task0043TagGap();\\nvoid task0043TagDemand(bool,bool);\\nvoid task0043TagBreak(uint8_t);\\n#include "pause-sense-offset-firmware.inc"\')\n' + anchor)
     source = replace_once(source, anchor,
                           '        (overlay / "task0043-staged-exit.h").symlink_to(tests / "task0043-staged-exit.h")\n'
                           + anchor)
@@ -421,6 +421,7 @@ def replay_stage_adc(root, temp, traces):
               f"{name}Accepted={a} {name}False={f} {name}Missed={m}"
               for name,(a,f,m) in zip(("endpoint","selective","allJoins"),counts)) + " PASS")
     replay_tagged_windows(exe, path)
+    replay_tagged_demand(exe, traces)
 
 
 
@@ -451,6 +452,40 @@ def replay_tagged_windows(exe, path):
               " ".join(f"{key}={value}" for key,value in zip(
                   ("publications","decisions","requests","commits","denied","held"),row)) +
               " PASS (supplied force/settle, captured ideal motion)", flush=True)
+
+
+def replay_tagged_demand(exe, traces):
+    """Same ADC consumer, now independently captured E ledger sidecar."""
+    import re
+    subprocess.run([str(exe), "--tagged-demand-control"], check=True, timeout=30)
+    keys = ("published", "admitted", "empty", "blocks", "positive", "every",
+            "nonpositiveNet", "positiveWithoutNet", "reverse", "maxDebtDelta")
+    pattern = re.compile(r"Task0043 tagged demand: phase=(\d+) " +
+                         " ".join(key + r"=(\d+)" for key in keys) + r" PASS\n")
+    reports = {}
+    for name in ("short", "sparse1", "sparse12"):
+        path = traces / f"tagged-demand-{name}.txt"
+        totals = [0]*len(keys)
+        for phase in range(125):
+            output = subprocess.check_output([str(exe), "--tagged-demand", str(path),
+                                              str(phase)], text=True, timeout=30)
+            match = pattern.fullmatch(output)
+            assert match, output
+            values = tuple(map(int, match.groups()))
+            assert values[0] == phase
+            row = values[1:]
+            assert 0 <= row[5] <= row[4] <= row[3]
+            totals = [a+b for a,b in zip(totals[:-1],row[:-1])] + [max(totals[-1],row[-1])]
+        reports[name] = dict(zip(keys,totals))
+        print(f"Task0043 captured tagged demand: path={name} phases=125 " +
+              " ".join(f"{key}={value}" for key,value in reports[name].items()) +
+              " PASS (captured ideal motion, simulated ADC)", flush=True)
+    normal, sparse, moderate = (reports[k] for k in ("short", "sparse1", "sparse12"))
+    # The normal path must retain the already qualified complete-block
+    # yield. Sparse paths are independent negative/coverage controls.
+    assert normal["blocks"] == normal["positive"] == 250
+    assert 0 <= sparse["positive"] < sparse["blocks"]
+    assert 0 <= moderate["every"] < moderate["positive"] <= moderate["blocks"]
 
 
 def main():
@@ -536,6 +571,9 @@ def main():
         raise ValueError("review Task0043 actual base/ECMP admission anchors")
     executor = executor.replace(anchor, anchor +
         " task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0;")
+    executor = replace_once(executor, "                Printer::extrusionOutput.addSteps(dir); task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0;\n                if (!forQueue)",
+        "                Printer::extrusionOutput.addSteps(dir); task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0;\n"
+        "                task0043TagDemand(forQueue==FOR_QUEUE,forward);\n                if (!forQueue)")
     executor = replace_once(executor, "        ++completed;\n",
         "        ++completed;\n"
         "        task0043TagEffect(move,forQueue==FOR_QUEUE);\n"
