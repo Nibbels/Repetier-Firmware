@@ -5,11 +5,17 @@
 #include <string>
 
 #include "EepromZoneLayout.h"
+#include "MachineInactivity.h"
+#include "PrintJob.h"
 using namespace EepromZones;
 namespace HAL { uint32_t timeInMilliseconds() { return 5; } }
 
 namespace Printer {
 PreheatProfiles preheatProfiles;
+MachineInactivity inactivity;
+PrintJob printJob;
+bool blockAll=false, inhibited=false;
+bool heatingInhibited(){return inhibited;}
 struct {
     void schedule(uint32_t delay) { assert(delay == 10005); }
 } idleStatus;
@@ -35,10 +41,24 @@ static bool loadProfiles() {
     return a||b;
 }
 
+constexpr uint8_t NUM_TEMPERATURE_LOOPS=NUM_EXTRUDER+1;
+struct TemperatureController {
+    float target=0;
+    static bool isHeatingTarget(float value){return value>=MAX_ROOM_TEMPERATURE;}
+    bool heatingRequested() const{return isHeatingTarget(target);}
+};
+static TemperatureController controllers[NUM_TEMPERATURE_LOOPS];
+static TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
+static bool acceptHeat=true;
 namespace Extruder {
 int bed = 0, hotend = 0;
-void setTemperatureForAllExtruders(int value) { hotend = value; }
-void setHeatedBedTemperature(int value) { bed = value; }
+static bool admitted(){return acceptHeat && !Printer::heatingInhibited() && !Printer::blockAll &&
+    !Printer::printJob.externalChangesBlocked();}
+void setTemperatureForAllExtruders(int value) {
+    hotend=value;
+    for(uint8_t h=0;h<NUM_EXTRUDER;++h)controllers[h].target=admitted()?value:0;
+}
+void setHeatedBedTemperature(int value) { bed=value;controllers[NUM_EXTRUDER].target=admitted()?value:0; }
 }
 
 std::string status, label;
@@ -64,12 +84,29 @@ std::string render(const char* text) {
 }
 
 int main() {
+    for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h)tempController[h]=&controllers[h];
+    assert(Printer::inactivity.setStepperTimeoutSeconds(1));
     Printer::preheatProfiles.restoreDefaults();
     EEPROM::storePreheatProfiles();
     assert(!loadProfiles());
     saves=0;
     activate(UI_ACTION_PREHEAT_A);
     assert(Extruder::bed==60 && Extruder::hotend==180 && status=="Preheat A");
+    // Literal clock/timeout boundary distinguishes an accepted heat request
+    // (timestamp 5) from no refresh (timestamp 0).
+    assert(!Printer::inactivity.stepperTimeoutExpired(1005));
+    assert(Printer::inactivity.stepperTimeoutExpired(1006));
+    for(unsigned denial=0;denial<4;++denial){
+        Printer::inactivity.recordActivity(0);
+        Printer::blockAll=denial==0;
+        Printer::inhibited=denial==1;
+        acceptHeat=denial!=2;
+        if(denial==3)assert(Printer::printJob.beginCompletion());
+        activate(UI_ACTION_PREHEAT_A);
+        assert(Printer::inactivity.stepperTimeoutExpired(1001));
+        Printer::blockAll=Printer::inhibited=false;acceptHeat=true;
+        Printer::printJob=PrintJob{};
+    }
     edit(UI_ACTION_PREHEAT_A_BED,-5);
     edit(UI_ACTION_PREHEAT_A_HOTEND,20);
     edit(UI_ACTION_PREHEAT_B_BED,-10);

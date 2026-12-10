@@ -25,12 +25,12 @@ struct BusyDevice {
     bool* injectedFault=nullptr;
     bool& owner;
     uint32_t clock=0xfffffff0UL, readyAt=clock;
-    unsigned programs=0, services=0, nestedRejected=0;
+    unsigned programs=0, services=0, nestedRejected=0, reads=0;
     explicit BusyDevice(bool& busy):owner(busy) {bytes.fill(0xff);}
     bool foreground() const {return irq;}
     bool ready() const {return !stuck && int32_t(clock-readyAt)>=0;}
     uint32_t now() const {return clock;}
-    uint8_t readReady(uint16_t pos){assert(ready() && irq);return bytes[pos];}
+    uint8_t readReady(uint16_t pos){assert(ready() && irq);++reads;return bytes[pos];}
     void updateReady(uint16_t pos,uint8_t v){
         assert(ready() && irq && owner && bytes[pos]!=v);
         bytes[pos]=v;++programs;readyAt=clock+4;
@@ -164,31 +164,13 @@ static void sessionReplay(FactoryDefaults& defaults) {
     auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
     assert(session.hostEdit(address(Field::F_ZAXIS_STEPS_PER_MM),3,0,2.0f,noAdmission,noPublish)==Result::Invalid);
     assert(dev.programs==writes&&!busy);
-    // A valid older schema-5 record must not cause recommissioning or
-    // writes merely because its former preference is no longer live.
+    // Former panel-byte keys remain unaddressable even though slot 18 now
+    // stores tool motion. Recovery of a CRC-valid old schema is covered by
+    // the archived joint schema replay, not by accepting retired payloads.
     for(uint8_t oldValue : {uint8_t(1),uint8_t(2),uint8_t(3),uint8_t(255)}) {
-        struct OldRecord {
-            uint8_t value;
-            bool operator()(uint8_t id,uint8_t* data,uint8_t n) {
-                assert(id==Reserved18 && n==6);
-                const uint8_t oldBytes[]={1,1,1,value,0,1};
-                memcpy(data,oldBytes,sizeof(oldBytes));return true;
-            }
-        } old{oldValue};
-        {
-            ReadyByteIO<BusyDevice> io(dev);
-            Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
-            SessionGuard guard(busy);
-            assert(raw.commit(blockBit(Reserved18),old));
-        }
         const auto image=dev.bytes;
-        writes=dev.programs;
-        assert(session.restore(defaults,state)==Result::Ok);
-        assert(state.alerts==AllAlerts && dev.bytes==image && dev.programs==writes);
-        count=0;
-        assert(session.load(consumer,state)==Result::Ok && count==Last);
         const Patch retired=Patch::byte(static_cast<Field>(0x0A46),oldValue);
-        assert(session.patch(&retired,1)==Result::Invalid && dev.bytes==image && dev.programs==writes);
+        assert(session.patch(&retired,1)==Result::Invalid);
         assert(session.hostEdit(0x0A46,0,oldValue,0.0f,noAdmission,noPublish)==Result::Invalid);
         assert(dev.bytes==image && dev.programs==writes && !busy);
     }
@@ -302,14 +284,13 @@ static void sessionReplay(FactoryDefaults& defaults) {
         return true;
     };
     assert(session.load(commissioned,state)==Result::Ok && !busy);
-    // Early UART selection is read-only and validates the complete system
-    // block and global commit state. An unrelated raw payload error is
-    // not silently blessed; full boot inspection still finds it.
+    // Read-only System access validates the committed payload and global
+    // state, and must not program any EEPROM byte.
     uint8_t readback[MaxPayload];uint32_t alerts=AllAlerts;
     writes=dev.programs;
     assert(session.read(System,readback,length(System),alerts)==Result::Ok && !alerts);
     BlockDecoder systemRead(System,readback,length(System));
-    assert(systemRead.u32(Field::F_MAX_INACTIVE_TIME)==uint32_t(MAX_INACTIVE_TIME)*1000 && dev.programs==writes);
+    assert(systemRead.u8(Field::F_MOTOR_IDLE_QUANTA)==6 && systemRead.u8(Field::F_HEAT_IDLE_QUANTA)==6 && dev.programs==writes);
     dev.bytes[address(System)+PayloadOffset]^=1;
     assert(session.read(System,readback,length(System),alerts)==Result::NeedsRecovery);
     dev.bytes[address(System)+PayloadOffset]^=1;
@@ -442,51 +423,128 @@ static void sessionReplay(FactoryDefaults& defaults) {
     assert(out.read(0)==0xff && !out.good()); // never access legacy region
     printf("EEPROM ready wait / checked session: %u services, recursion blocked; PASS\\n",dev.services);
 }
-// Byte-exact baseline captured from the pre-compaction factory provider,
-// including all constant blocks and varying runtime-provided defaults.
-// Retired jog bytes are independently checked and reconstructed for the oracle.
-// Schema 5 has one X24 carrier byte; compare against the pinned X24 factory image.
+// The six relocated/replaced records have an independent, literal schema-6
+// factory oracle. Do not derive their expected bytes from the provider, field
+// enum, current defaults macros or decoder. Supported targets use little-endian
+// IEEE binary32 (also required by the production factory provider).
+static bool exactFactory6(uint8_t id,const uint8_t* payload,uint8_t n) {
+    const uint16_t profile=configuredProfile();
+    const bool dual=profile==0x0e20 || profile==0x0f20;
+    const bool v2=profile==0x0f20;
+    const bool rf1000=profile==0x0d10;
+    assert(rf1000 || dual || profile==0x0e11);
+    assert(NUM_EXTRUDER==(dual?2:1));
+    switch(id) {
+    case 1: {
+        const float geometry[]={152.38f,152.38f,1280.0f,
+            rf1000?245.0f:v2?170.0f:dual?180.0f:230.0f,
+            v2?290.0f:245.0f,rf1000?195.0f:v2?185.0f:200.0f};
+        return n==25 && !memcmp(payload,geometry,24) && payload[24]==5;
+    }
+    case 6: {
+        const float steps=v2?256.0f:280.0f;
+        const float calibration[]={steps,6000.0f,steps,6000.0f};
+        return n==(dual?17:9) && payload[0]==5 && !memcmp(payload+1,calibration,n-1);
+    }
+    case 7: {
+        const uint8_t wobble[7]={};
+        return n==sizeof(wobble) && !memcmp(payload,wobble,n);
+    }
+    case 17: {
+        const float motion[]={25.0f,12.0f,0.0f,0.0f,0.0f};
+        return n==20 && !memcmp(payload,motion,n);
+    }
+    case 18: {
+        const float motion[]={dual?25.0f:0.0f,dual?12.0f:0.0f,0.0f,
+            dual?(v2?33.6f:33.9f):0.0f,dual&&!v2?0.1f:0.0f};
+        return n==20 && !memcmp(payload,motion,n);
+    }
+    case 21:
+        return n==2 && payload[0]==6 && payload[1]==6;
+    default:assert(false);return false;
+    }
+}
+
 static void factoryImageReplay() {
     uint32_t digest=2166136261UL;
-    unsigned bytes=0;
+    unsigned bytes=0,compactBytes=0,exactBytes=0,negative=0;
+    // Pin record sizes independently of length(): no silently dropped bytes,
+    // extra absent-tool calibration or surviving retired timeout records.
+    const uint8_t sizes[]={0,25,24,8,26,5,uint8_t(NUM_EXTRUDER==2?17:9),7,
+        20,20,19,1,8,4,7,12,6,20,20,4,3,2};
+    const uint8_t changed[]={1,6,7,17,18,21};
+    assert(Schema==6 && Last==21 && length(22)==0);
     for(float lift:{1.0f,0.3f,6.0f})
         for(unsigned idx:{0u,5u})
             for(bool xy:{false,true})
                 for(bool fr:{false,true}) {
                     FactoryDefaults defaults(lift,idx);
+                    uint8_t compact[Last+1][MaxPayload]={};
                     for(uint8_t id=1;id<=Last;++id) {
                         uint8_t guard[MaxPayload+2];
                         for(auto& b:guard)b=0xa7;
                         const uint8_t n=length(id);
+                        assert(n==sizes[id]);
                         assert(defaults(id,guard+1,n));
-                        assert(guard[0]==0xa7 && guard[n+1]==0xa7);
-                        // Compare the surviving bytes to the pinned pre-jog image.
-                        // A new image writes zero in every retired slot. Old images
-                        // carrying each historical preference must still validate.
-                        uint8_t* const payload=guard+1;
-                        if(id==Geometry) {
-                            const unsigned at=address(Field::ReservedZJogSteps) - address(Geometry) - PayloadOffset;
-                            assert(!payload[at] && !payload[at+1]);
-                            const uint16_t oldZJog=uint16_t(lroundf(ZAXIS_STEPS_PER_MM*0.01f));
-                            payload[at]=uint8_t(oldZJog);
-                            payload[at+1]=uint8_t(oldZJog>>8);
-                            assert(validBlock(id,payload,n));
+                        assert(guard[0]==0xa7);
+                        for(unsigned i=n+1;i<sizeof(guard);++i)assert(guard[i]==0xa7);
+                        assert(validBlock(id,guard+1,n));
+                        memcpy(compact[id],guard+1,n);
+                        compactBytes+=n;
+                    }
+                    for(uint8_t id:changed) {
+                        const uint8_t n=sizes[id];
+                        uint8_t* const payload=compact[id];
+                        assert(exactFactory6(id,payload,n));
+                        exactBytes+=n;
+                        // Every bit of each new/relocated payload is observed,
+                        // including the absent tool and the replaced System.
+                        for(uint8_t i=0;i<n;++i)for(uint8_t bit=0;bit<8;++bit) {
+                            payload[i]^=uint8_t(1U<<bit);
+                            assert(!exactFactory6(id,payload,n));
+                            payload[i]^=uint8_t(1U<<bit);++negative;
                         }
-                        if(id==Reserved18) {
-                            assert(n==6);
-                            for(uint8_t i=0;i<n;++i)assert(!payload[i]);
-                            payload[0]=payload[1]=payload[2]=1;
-                            payload[4]=xy;payload[5]=fr;
-                            for(unsigned oldValue=0;oldValue<256;++oldValue) {
-                                payload[3]=uint8_t(oldValue);
-                                assert(validBlock(id,payload,n));
+                    }
+                    // Historical independent byte oracle: reconstruct the
+                    // old payload order explicitly, never accept it on-device.
+                    // Geometry duplicated XY mode, padding, retired Z jog.
+                    // Old tool blocks interleaved calibration and motion.
+                    // Old Wobble occupied slot 17; panel settings slot 18.
+                    for(uint8_t id=1;id<=Last;++id) {
+                        uint8_t payload[MaxPayload]={};
+                        uint8_t n=length(id);
+                        if(id==1) {
+                            n=29;memcpy(payload,compact[1],25);
+                            payload[25]=payload[24];
+                            // Historic 0.01 mm jog at factory 1280 steps/mm.
+                            payload[27]=13;
+                        } else if(id==6 || id==7) {
+                            const uint8_t t=id-6;
+                            n=29;
+                            if(t<NUM_EXTRUDER) {
+                                memcpy(payload,compact[6]+1+8*t,4);
+                                memcpy(payload+4,compact[17+t],8);
+                                memcpy(payload+12,compact[6]+5+8*t,4);
+                                memcpy(payload+16,compact[17+t]+8,12);
                             }
-                            // Reconstruct only the retired default for the
-                            // independent historical digest, not production.
-                            payload[3]=3;
+                            // Legacy had a mode even for the absent tool.
+                            payload[28]=compact[6][0];
+                        } else if(id==17) {
+                            n=7;memcpy(payload,compact[7],n);
+                        } else if(id==18) {
+                            n=6;payload[0]=payload[1]=payload[2]=1;
+                            payload[3]=3;payload[4]=xy;payload[5]=fr;
+                        } else if(id==21) {
+                            // Pinned schema-5 configuration: MAX_INACTIVE_TIME
+                            // 0 s, STEPPER_INACTIVE_TIME 600 s. Little endian ms.
+                            // The schema-6 {6,6} bytes were checked above.
+                            const uint8_t legacySystem[]={0,0,0,0,0xc0,0x27,0x09,0};
+                            n=sizeof(legacySystem);memcpy(payload,legacySystem,n);
+                        } else {
+                            memcpy(payload,compact[id],n);
                         }
-                        for(uint8_t i=1;i<=n;++i) {
-                            digest=(digest^guard[i])*16777619UL;
+                        for(uint8_t i=0;i<n;++i) {
+                            digest=(digest^payload[i])*16777619UL;
                             ++bytes;
                         }
                     }
@@ -504,7 +562,10 @@ static void factoryImageReplay() {
     default:assert(false);
     }
     assert(bytes==6600 && digest==expected);
-    printf("Factory payload baseline: %u bytes match; PASS\n",bytes);
+    assert(compactBytes==24U*(NUM_EXTRUDER==2?258U:250U));
+    assert(exactBytes==24U*(NUM_EXTRUDER==2?91U:83U) && negative==8*exactBytes);
+    printf("Factory payload baseline: %u bytes match; schema 6: %u bytes, %u exact relocated/replaced bytes, %u rejected bit mutations; PASS\n",
+        bytes,compactBytes,exactBytes,negative);
 }
 template<class T,class L,class H> static unsigned compareIntegerRange(int first,int last,L lo,H hi,bool (*range)(T,T,T)) {
     assert(float(T(lo))==float(lo) && float(T(hi))==float(hi));
@@ -578,89 +639,74 @@ static void codecReplay() {
     }
     puts("EEPROM codec: 4325376 address/width checks and 65536 payload checks; PASS");
 }
-// The previously accepted on-media domain remains readable, but new edits
-// cannot introduce another obsolete timeout. Exercise the real transaction
-// and recovery engine, including a different field in the same System zone.
-static void stepperTimeoutSessionReplay(FactoryDefaults& defaults) {
-    bool busy=false;
-    BusyDevice dev(busy);
-    Session<BusyDevice> session(dev,busy,configuredProfile());
-    Inspection state;
+// Current System menu preferences use two independent bytes. Historical
+// schema-5 timeout tests remain pinned in Git; no old-format migration.
+static void idlePreferenceSessionReplay(FactoryDefaults& defaults) {
+    bool busy=false;BusyDevice dev(busy);Session<BusyDevice> session(dev,busy,configuredProfile());Inspection state;
     assert(session.restore(defaults,state)==Result::Ok);
     assert(session.acknowledge(AllAlerts)==Result::Ok);
     assert(session.commission(90)==Result::Ok);
-    for(uint32_t oldValue : {3600001UL,10080000UL,0x7FFFFFFFUL}) {
-        struct OldSystem {
-            uint32_t value;
-            bool operator()(uint8_t id,uint8_t* d,uint8_t n) {
-                assert(id==System && n==8);
-                BlockEncoder e(id,d,n);
-                e.u32(Field::F_MAX_INACTIVE_TIME,7200000UL);
-                e.u32(Field::F_STEPPER_INACTIVE_TIME,value);
-                return e.complete();
-            }
-        } old{oldValue};
-        {
-            ReadyByteIO<BusyDevice> io(dev);
-            Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
-            SessionGuard guard(busy);
-            assert(guard.entered() && raw.commit(blockBit(System),old));
+    auto readSystem=[&](unsigned m,unsigned h) {
+        uint8_t out[2]={0xff,0xff};uint32_t alerts=AllAlerts;
+        assert(session.read(System,out,2,alerts)==Result::Ok);
+        assert(out[0]==m && out[1]==h && !busy);
+    };
+    assert(length(System)==2);
+    readSystem(6,6);
+    const auto before=dev.bytes;const unsigned reads=dev.reads,writes=dev.programs;
+    auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t)->bool{assert(false);return false;};
+    auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool{assert(false);return false;};
+    unsigned denied=0;
+    for(int32_t pos=0x0aa3;pos<=0x0aae;++pos)for(int32_t wire=0;wire<5;++wire)
+        for(int32_t v:{INT32_MIN,int32_t(-1),int32_t(0),int32_t(1),int32_t(72),int32_t(73),int32_t(3600000),INT32_MAX}) {
+            assert(hostAccess(pos,uint8_t(wire))==HostAccess::Unknown);
+            assert(session.hostEdit(pos,wire,v,1.0f,noAdmission,noPublish)==Result::Invalid);++denied;
         }
-        const auto image=dev.bytes;
-        const unsigned writes=dev.programs;
-        assert(session.restore(defaults,state)==Result::Ok);
-        assert(!state.alerts && dev.bytes==image && dev.programs==writes && !busy);
-        uint8_t seen=0;
-        auto consume=[&](uint8_t id,const uint8_t* data,uint8_t n,uint32_t alerts){
-            assert(!alerts);
-            if(id==System) {
-                BlockDecoder d(id,data,n);
-                assert(d.u32(Field::F_MAX_INACTIVE_TIME)==7200000UL);
-                assert(d.u32(Field::F_STEPPER_INACTIVE_TIME)==oldValue);
-                ++seen;
-            }
-            return true;
-        };
-        assert(session.load(consume,state)==Result::Ok && seen==1);
-        auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
-        auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool {assert(false);return false;};
-        for(uint32_t invalid : {3600001UL,0x7FFFFFFFUL,0x80000000UL,0xFFFFFFFFUL}) {
-            const Patch edit=Patch::dword(Field::F_STEPPER_INACTIVE_TIME,invalid);
-            assert(session.patch(&edit,1)==Result::Invalid);
+    assert(dev.bytes==before&&dev.reads==reads&&dev.programs==writes&&!busy);
+    unsigned invalid=0;
+    for(Field f:{Field::F_MOTOR_IDLE_QUANTA,Field::F_HEAT_IDLE_QUANTA}) {
+        for(uint32_t v:{73u,255u,256u,65536u,0x7fffffffu,0xffffffffu}) {
+            const Patch bad{address(f),1,v};
+            assert(session.patch(&bad,1)==Result::Invalid);++invalid;
         }
-        // Even a host echo of the old, unchanged value must be rejected.
-        for(int32_t invalid : {INT32_MIN,int32_t(-1),int32_t(3600001),int32_t(oldValue),INT32_MAX})
-            assert(session.hostEdit(0x0AA7,2,invalid,0,noAdmission,noPublish)==Result::Invalid);
-        assert(dev.bytes==image && dev.programs==writes && !busy);
-        const Patch unrelated=Patch::dword(Field::F_MAX_INACTIVE_TIME,9000000UL);
-        assert(session.patch(&unrelated,1)==Result::Ok);
-        uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
-        assert(session.read(System,data,length(System),alerts)==Result::Ok && !alerts);
-        BlockDecoder retained(System,data,length(System));
-        assert(retained.u32(Field::F_MAX_INACTIVE_TIME)==9000000UL);
-        assert(retained.u32(Field::F_STEPPER_INACTIVE_TIME)==oldValue);
-        unsigned publications=0;
-        auto admit=[](uint8_t id,uint32_t alerts,const Patch* p,uint8_t count){
-            return id==System && !alerts && count==1 && p->pos==0x0AA7;
-        };
-        uint32_t expected=0;
-        auto publish=[&](uint8_t id,const uint8_t* d,uint8_t n,uint32_t alerts,const Patch*,uint8_t){
-            assert(id==System && !alerts);
-            BlockDecoder decoded(id,d,n);
-            assert(decoded.u32(Field::F_MAX_INACTIVE_TIME)==9000000UL);
-            assert(decoded.u32(Field::F_STEPPER_INACTIVE_TIME)==expected);
-            ++publications;return true;
-        };
-        for(int32_t valid : {0,1,3600000}) {
-            expected=uint32_t(valid);
-            assert(session.hostEdit(0x0AA7,2,valid,0,admit,publish)==Result::Ok);
-            const unsigned written=dev.programs;
-            assert(session.hostEdit(0x0AA7,2,valid,0,noAdmission,noPublish)==Result::Ok);
-            assert(dev.programs==written);
+        for(uint8_t width:{uint8_t(0),uint8_t(2),uint8_t(4)}) {
+            const Patch bad{address(f),width,17};
+            assert(session.patch(&bad,1)==Result::Invalid);++invalid;
         }
-        assert(publications==3 && !busy);
     }
-    puts("Stepper timeout: legacy schema-5 records, unrelated System edit and strict new host/internal writes PASS");
+    assert(dev.bytes==before&&dev.reads==reads&&dev.programs==writes&&!busy);
+    // Real durable transaction, including no-op and isolation of the other preference.
+    unsigned writesValid=0,publications=0,expectM=6,expectH=6;
+    auto publish=[&](uint8_t id,const uint8_t* d,uint8_t n,uint32_t alerts,const Patch*,uint8_t count){
+        assert(busy&&id==System&&n==2&&!alerts&&count==1);
+        assert(d[0]==expectM&&d[1]==expectH&&dev.ready());++publications;return true;
+    };
+    for(bool motor:{true,false})for(unsigned v=0;v<=72;++v) {
+        if(motor)expectM=v;else expectH=v;
+        const Patch p=Patch::byte(motor?Field::F_MOTOR_IDLE_QUANTA:Field::F_HEAT_IDLE_QUANTA,uint8_t(v));
+        assert(session.patchAndPublish(&p,1,publish)==Result::Ok);++writesValid;
+        readSystem(expectM,expectH);
+        const auto image=dev.bytes;const auto written=dev.programs;
+        assert(session.patchAndPublish(&p,1,publish)==Result::Ok);
+        assert(dev.bytes==image && dev.programs==written && !busy);
+    }
+    assert(writesValid==146&&publications==292);
+    for(unsigned invalidField=0;invalidField<2;++invalidField) {
+        // Raw current-schema CRC-valid payload bypasses the menu validation.
+        struct BadSystem { unsigned field; bool operator()(uint8_t id,uint8_t* d,uint8_t n){assert(id==System&&n==2);d[0]=23;d[1]=41;d[field]=73;return true;} } bad{invalidField};
+        {
+            SessionGuard guard(busy);assert(guard.entered());ReadyByteIO<BusyDevice> io(dev);Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
+            assert(raw.commit(blockBit(System),bad));auto st=raw.inspect();assert(!st.invalid&&semanticInvalid(raw,st)==blockBit(System));
+        }
+        unsigned consumers=0;auto consume=[&](uint8_t,const uint8_t*,uint8_t,uint32_t){++consumers;return true;};
+        assert(session.load(consume,state)==Result::NeedsRecovery&&!consumers);
+        assert(session.restore(defaults,state)==Result::Ok);
+        assert(state.alerts==blockBit(System));readSystem(6,6);
+        uint8_t cutoff=0;uint32_t alerts=0;
+        assert(session.read(BedSafety,&cutoff,1,alerts)==Result::Ok&&cutoff==90);
+        assert(session.acknowledge(blockBit(System))==Result::Ok);
+    }
+    printf("System actual Session: %u host denials before I/O, %u invalid internal patches, %u valid edits + %u no-op replays, 2 semantic recoveries PASS\n",denied,invalid,writesValid,writesValid);
 }
 int main(){
     codecReplay();
@@ -668,7 +714,7 @@ int main(){
     integerRangeReplay();
     FactoryDefaults defaults(1.0f,5);
     sessionReplay(defaults);
-    stepperTimeoutSessionReplay(defaults);
+    idlePreferenceSessionReplay(defaults);
     menuRuntimeReplay(defaults);
     Memory io;Storage<Memory> store(io,configuredProfile());
     assert(store.initialize(defaults));
@@ -689,7 +735,7 @@ int main(){
     BlockDecoder geom(Geometry,block,length(Geometry));
     assert(geom.f32(Field::F_XAXIS_STEPS_PER_MM)==float(XAXIS_STEPS_PER_MM));
     assert(geom.f32(Field::F_Z_LENGTH)==float(Z_MAX_LENGTH));
-    assert(geom.u16(Field::ReservedZJogSteps)==0);
+    assert(length(Geometry)==25 && !fieldWidth(0x083c) && !fieldWidth(0x083e));
     assert(geom.good());
     assert(store.readBlock(Hotend0,block,length(Hotend0)));
     BlockDecoder h0(Hotend0,block,length(Hotend0));
@@ -711,9 +757,9 @@ int main(){
     assert(preheat.u16(Field::F_RF_PREHEAT_B_BED)==PREHEAT_B_BED_C);
     assert(store.readBlock(System,block,length(System)));
     BlockDecoder system(System,block,length(System));
-    assert(length(System)==8 && system.u32(Field::F_MAX_INACTIVE_TIME)==uint32_t(MAX_INACTIVE_TIME)*1000);
-    for(uint16_t pos=0x0AAB;pos<=0x0AAE;++pos)assert(fieldWidth(pos)==0);
-    assert(system.u32(Field::F_STEPPER_INACTIVE_TIME)==uint32_t(STEPPER_INACTIVE_TIME)*1000);
+    assert(length(System)==2 && system.u8(Field::F_MOTOR_IDLE_QUANTA)==6);
+    assert(system.u8(Field::F_HEAT_IDLE_QUANTA)==6);
+    for(uint16_t pos=0x0AA5;pos<=0x0AAE;++pos)assert(fieldWidth(pos)==0);
     assert(store.readBlock(Lighting,block,length(Lighting)));
     BlockDecoder light(Lighting,block,length(Lighting));
     assert(length(Lighting)==4 && light.u8(Field::F_RF_CASE_LIGHT_MODE)==CASE_LIGHTS_DEFAULT_ON);
@@ -742,7 +788,15 @@ int main(){
     rejected(Geometry,Field::F_ZAXIS_STEPS_PER_MM,floatBits(65536.0f/Z_ENDSTOP_DRIVE_OVER+1.0f),4);
     rejected(Geometry,Field::F_YAXIS_STEPS_PER_MM,0x7FC00000UL,4);
     rejected(Geometry,Field::F_Z_LENGTH,0x7F800000UL,4);
-    rejected(Geometry,Field::F_RF_MICRO_STEPS_X,9,1);
+    for(unsigned mode=0;mode<256;++mode) {
+        for(uint8_t block : {uint8_t(Geometry),uint8_t(ECalibration)}) {
+            uint8_t data[MaxPayload];
+            const uint8_t n=length(block);
+            assert(defaults(block,data,n));
+            data[block==Geometry?24:0]=uint8_t(mode);
+            assert(validBlock(block,data,n)==(mode>=4 && mode<=6));
+        }
+    }
     rejected(Feedrates,Field::F_X_HOMING_FEEDRATE_PRINT,0x447A0000UL,4);
     rejected(Jerk,Field::F_MAX_ZJERK,0,4);
     rejected(Acceleration,Field::F_X_MAX_ACCEL,0,4);
@@ -765,21 +819,21 @@ int main(){
         }
     }
     rejected(MotorCurrent,Field::F_RF_MOTOR_CURRENT,255,1);
-    rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,0xBF800000UL,4);
-    rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,1,4);
-    rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,floatBits(0.25f),4);
-    rejected(Extruder0Motion,Field::F_E0_STEPS_PER_MM,floatBits(65535.5f/DEFAULT_MANUAL_MM_E),4);
-    rejected(Extruder0Motion,Field::F_E0_MAX_ACCELERATION,1,4);
+    rejected(ECalibration,Field::F_E0_STEPS_PER_MM,0xBF800000UL,4);
+    rejected(ECalibration,Field::F_E0_STEPS_PER_MM,1,4);
+    rejected(ECalibration,Field::F_E0_STEPS_PER_MM,floatBits(0.25f),4);
+    rejected(ECalibration,Field::F_E0_STEPS_PER_MM,floatBits(65535.5f/DEFAULT_MANUAL_MM_E),4);
+    rejected(ECalibration,Field::F_E0_MAX_ACCELERATION,1,4);
     // 9999 steps/mm was already offered by the old UI. Verify that a
     // representable retrofit no longer conflicts with EEPROM policy.
     {
         uint8_t data[MaxPayload];
-        const uint8_t n=length(Extruder0Motion);
-        assert(defaults(Extruder0Motion,data,n));
+        const uint8_t n=length(ECalibration);
+        assert(defaults(ECalibration,data,n));
         const uint32_t raw=floatBits(9999.0f);
-        const uint8_t off=address(Field::F_E0_STEPS_PER_MM)-address(Extruder0Motion)-PayloadOffset;
+        const uint8_t off=address(Field::F_E0_STEPS_PER_MM)-address(ECalibration)-PayloadOffset;
         for(uint8_t i=0;i<4;++i)data[off+i]=uint8_t(raw>>(8*i));
-        assert(validBlock(Extruder0Motion,data,n));
+        assert(validBlock(ECalibration,data,n));
     }
     rejected(Extruder0Motion,Field::F_E0_ADVANCE_L,0x41200000UL,4);
     // Independent historical ID oracle against actual persisted-block validation.
@@ -817,7 +871,8 @@ int main(){
     rejected(PartFan,Field::F_RF_PART_FAN_SPEED,5,1);
     rejected(PartFan,Field::F_RF_PART_FAN_SPEED,6,1);
     rejected(PartFan,Field::F_RF_PART_FAN_SPEED,8,1);
-    rejected(System,Field::F_MAX_INACTIVE_TIME,0x80000000UL,4);
+    rejected(System,Field::F_MOTOR_IDLE_QUANTA,73,1);
+    rejected(System,Field::F_HEAT_IDLE_QUANTA,73,1);
     using PreheatHeater = PreheatProfiles::Heater;
     assert(PreheatProfiles::validStoredTemperature(100,PreheatHeater::Bed)); // preference, not permission
     assert(PreheatProfiles::validStoredTemperature(33,PreheatHeater::Bed)
@@ -894,13 +949,12 @@ int main(){
     assert(hostAccess(-1,0)==HostAccess::Unknown);
     assert(hostAccess(65536L+address(Field::F_NEW_BED_EMERGENCY_C),0)==HostAccess::Unknown);
     assert(hostAccess(address(Field::F_NEW_BED_EMERGENCY_C),0)==HostAccess::ReadOnly);
-    // Reserved slot 18 has no patchable/public field, despite retaining
-    // its original record length and CRC coverage in schema 5.
-    assert(address(Reserved18)==0x0A40 && length(Reserved18)==6);
+    // Former panel byte/wire keys must not alias new float fields.
+    assert(address(Extruder1Motion)==0x0A40 && length(Extruder1Motion)==20);
     for(uint16_t pos=0x0A40;pos<0x0A60;++pos) {
-        assert(!fieldWidth(pos));
-        for(uint8_t wire=0;wire<5;++wire)
+        for(uint8_t wire=0;wire<3;++wire)
             assert(hostAccess(pos,wire)==HostAccess::Unknown);
+        assert((fieldWidth(pos)==4)==(pos>=0x0A43 && pos<=0x0A53 && (pos-0x0A43)%4==0));
     }
     // Removed slot stays outside the host and internal field inventories.
     for (uint16_t pos=0x0AC0;pos<0x0AE0;++pos) {
@@ -915,7 +969,8 @@ int main(){
     }
     assert(hostAccess(address(Field::F_PID_CALIBRATION_SLOT_0),0)==HostAccess::Unknown);
 #if NUM_EXTRUDER == 1
-    assert(hostAccess(address(Field::F_E1_STEPS_PER_MM),3)==HostAccess::Unknown);
+    assert(!fieldWidth(0x08CC) && !fieldWidth(0x08D0));
+    assert(hostAccess(0x08CC,3)==HostAccess::Unknown && hostAccess(0x08D0,3)==HostAccess::Unknown);
 #endif
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     if(HOTEND_COOLER_USES_PIN(X44_PIN))

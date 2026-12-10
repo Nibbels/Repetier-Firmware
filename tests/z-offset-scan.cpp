@@ -1,3 +1,5 @@
+// Standalone single-hotend fixture; settings layout now depends on fitted tools.
+#define NUM_EXTRUDER 1
 #include "Constants.h"
 #include "ManualMotion.h"
 #include "ScanSettings.h"

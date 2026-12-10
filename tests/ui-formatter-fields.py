@@ -142,7 +142,11 @@ uint8_t currents[3 + NUM_EXTRUDER] = {};
 bool standby = false;
 uint8_t configuredCurrent(uint8_t motor) { return currents[motor]; }
 uint8_t effectiveCurrent(uint8_t motor) { return motor >= 3 && standby ? 32 : currents[motor]; }
-uint8_t microstepMode(uint8_t) { return 4; }
+MicrostepMode xyMode = MicrostepMode::Steps16;
+MicrostepMode eMode = MicrostepMode::Steps16;
+MicrostepMode microstepMode(MicrostepGroup group) {
+    return group == MicrostepGroup::XY ? xyMode : eMode;
+}
 }
 namespace ZScrewAdjustment {
 enum class Status { Unmeasured, Ok, BedTooHigh };
@@ -287,6 +291,19 @@ int main() {
                     + (hundredths % 100 < 10 ? "0" : "") + std::to_string(hundredths % 100) + "A ";
                 check(motorFields[motor], amps + (effective != current ? "P" : "") + integer(current,3));
             }
+        }
+    }
+    // Independent literal display goldens: distinct groups in all nine pairs.
+    const Drv8711::MicrostepMode modes[] = {Drv8711::MicrostepMode::Steps16,
+        Drv8711::MicrostepMode::Steps32, Drv8711::MicrostepMode::Steps64};
+    const char* const microstepText[] = {" 16", " 32", " 64"};
+    for (unsigned xy = 0; xy < 3; ++xy) {
+        for (unsigned e = 0; e < 3; ++e) {
+            Drv8711::xyMode = modes[xy];
+            Drv8711::eMode = modes[e];
+            check("%Xx", microstepText[xy]);
+            check("%XE", microstepText[e]);
+            check("%XE|%Xx", std::string(microstepText[e]) + "|" + microstepText[xy]);
         }
     }
     ZScrewAdjustment::result.status = ZScrewAdjustment::Status::Unmeasured;

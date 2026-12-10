@@ -48,6 +48,7 @@ pre=r'''
 #undef str
 #undef xstr
 using namespace EepromZones;
+static Field at(Field f,uint8_t delta){return shifted(f,delta);}
 #define PROGMEM
 #define PSTR(x) x
 using PGM_P=const char*;
@@ -126,6 +127,8 @@ struct LiveSettings{
     }
     void finishMotion(){++finishes;}
 };
+struct Extruder { float stepsPerMM=100, maxAcceleration=1000; static Extruder* current; static void applyCurrentSettings(){++finishes;} } extruder[NUM_EXTRUDER];
+Extruder* Extruder::current=extruder;
 struct GCode{
     int32_t P=0,S=0;uint8_t T=0;float X=0;
     bool p=true,t=true,s=true,x=true;
@@ -149,7 +152,7 @@ static void verifyHostContract(){
         wireAt[f.pos]=f.wire+1;
         accessAt[f.pos]=uint8_t(f.writable?HostAccess::Writable:HostAccess::ReadOnly);
         // Python compares these ordered literal rows with the frozen independent
-        // four-profile schema-5 oracle (not the current production inventory).
+        // four-profile schema-6 oracle (not the current production inventory).
         printf("HOST_FIELD\t%04X\t%u\t%u\t%u\t%s\n",
                unsigned(f.pos),unsigned(f.wire),unsigned(f.digits),
                unsigned(f.writable),f.label);
@@ -172,8 +175,8 @@ static void verifyReport(FactoryDefaults& defaults) {
         else if(f.wire==2){int32_t v;memcpy(&v,p,4);expected<<(f.pos==address(Field::F_RF_Z_OFFSET)?durableManual:v);}
         else {float v;memcpy(&v,p,4);expected<<std::fixed<<std::setprecision(f.digits)<<v;}
         expected<<" ";
-        if(id==Extruder0Motion||id==Extruder1Motion||id==Hotend0||id==Hotend1)
-            expected<<"Extr."<<unsigned(id>=Hotend0?id-Hotend0+1:id-Extruder0Motion+1)<<" ";
+        const unsigned prefix=expectedPrefix(f.pos);
+        if(prefix)expected<<"Extr."<<prefix<<" ";
         expected<<f.label<<"\r\n";
         ++count;
     }
@@ -198,7 +201,7 @@ int main(){
     verifyReport(defaults);
     assert(session().acknowledge(AllAlerts&~blockBit(BedSafety))==Result::Ok);
     GCode c;
-    const auto retiredZButton=address(Field::ReservedZJogSteps);
+    const uint16_t retiredZButton=0x083e;
     assert(hostAccess(retiredZButton,1)==HostAccess::Unknown);
     c.P=retiredZButton;c.T=1;c.S=100;rejected(c);
     // All formerly accepted values at the retired address must now fail
@@ -262,66 +265,74 @@ int main(){
     c.T=0;
     c.P=address(Field::F_E0_PID_MAX);c.S=83;c.s=false;rejected(c);
     assert(!settingsFaultLatched);
-    // Seed a genuine CRC-valid legacy System record without using the
-    // now-restricted public write path. The report presents the bounded
-    // persisted preference, with no EEPROM mutation or unrelated clamp.
-    {
-        struct OldSystem {
-            bool operator()(uint8_t id,uint8_t* d,uint8_t n) {
-                assert(id==System && n==8);
-                BlockEncoder e(id,d,n);
-                e.u32(Field::F_MAX_INACTIVE_TIME,9000000UL);
-                e.u32(Field::F_STEPPER_INACTIVE_TIME,10080000UL);
-                return e.complete();
-            }
-        } old;
-        ReadyByteIO<Device> io(dev);
-        Storage<ReadyByteIO<Device>> raw(io,configuredProfile());
-        SessionGuard guard(busy);
-        assert(guard.entered() && raw.commit(blockBit(System),old));
-    }
-    const auto legacyImage=dev.bytes;
-    const unsigned legacyWrites=dev.programs;
-    assert(session().restore(defaults,state)==Result::Ok && dev.bytes==legacyImage);
-    assert(dev.programs==legacyWrites);
+    // Both persistent preferences are menu-only. The checked session may
+    // change them internally; no M205 row or M206 type/value alias is allowed.
+    const Patch preferences[]={Patch::byte(Field::F_MOTOR_IDLE_QUANTA,23),
+                               Patch::byte(Field::F_HEAT_IDLE_QUANTA,41)};
+    assert(session().patch(preferences,2)==Result::Ok);
+    const auto systemImage=dev.bytes;
+    const unsigned systemWrites=dev.programs,systemApplies=applies;
     output.clear();
     EEPROM::writeSettings();
-    assert(output.find("EPR:2 2727 3600000 Stepper idle timeout [ms 0=off]\r\n")!=std::string::npos);
-    assert(output.find("EPR:2 2723 9000000 Idle timeout [ms 0=off]\r\n")!=std::string::npos);
-    assert(output.find("EPR:2 2727 10080000 ")==std::string::npos);
-    assert(dev.bytes==legacyImage && dev.programs==legacyWrites);
-    GCode timeout;
-    timeout.P=0x0AA7;timeout.T=2;
-    for(int32_t invalid : {INT32_MIN,-1,3600001,10080000,INT32_MAX}) {
-        timeout.S=invalid;
-        const unsigned reads=dev.reads;
-        rejected(timeout);
-        assert(dev.reads==reads);
+    for(int32_t pos=0x0aa3;pos<=0x0aae;++pos)
+        for(uint8_t wire=0;wire<5;++wire) {
+            assert(hostAccess(pos,wire)==HostAccess::Unknown);
+            const auto row=std::string("EPR:")+std::to_string(wire)+" "+std::to_string(pos)+" ";
+            assert(output.find(row)==std::string::npos);
+            for(int32_t value:{INT32_MIN,int32_t(-1),int32_t(0),int32_t(1),int32_t(72),int32_t(73),int32_t(3600000),INT32_MAX}) {
+                GCode timeout;timeout.P=pos;timeout.T=wire;timeout.S=value;timeout.X=1;
+                const unsigned reads=dev.reads;
+                rejected(timeout);
+                assert(dev.reads==reads);
+            }
+        }
+    assert(dev.bytes==systemImage&&dev.programs==systemWrites&&applies==systemApplies&&!settingsFaultLatched);
+    assert(session().read(System,data,2,alerts)==Result::Ok && data[0]==23 && data[1]==41);
+    puts("M205/M206 actual wrapper: both System preferences menu-only, old address/type aliases denied before I/O PASS");
+    // Field-only E calibration: keep the live counterpart and other tool
+    // intact, even when they differ from the committed payload.
+    for(uint8_t tool=0;tool<NUM_EXTRUDER;++tool) {
+        for(auto& e:extruder){e.stepsPerMM=111;e.maxAcceleration=777;}
+        GCode edit;edit.P=0x08c4+8*tool;edit.T=3;edit.X=400;
+        assert(EEPROM::update(&edit));
+        for(uint8_t i=0;i<NUM_EXTRUDER;++i){
+            assert(extruder[i].stepsPerMM==(i==tool?400:111));
+            assert(extruder[i].maxAcceleration==777);
+        }
+        edit.P=0x08c8+8*tool;edit.X=900;
+        assert(EEPROM::update(&edit));
+        for(uint8_t i=0;i<NUM_EXTRUDER;++i){
+            assert(extruder[i].stepsPerMM==(i==tool?400:111));
+            assert(extruder[i].maxAcceleration==(i==tool?900:777));
+        }
+        // The durable pair still fits; the live acceleration would overflow.
+        extruder[tool].maxAcceleration=10000000;
+        edit.P=0x08c4+8*tool;edit.X=500;
+        const auto before=dev.bytes;
+        const auto writes=dev.programs;
+        assert(!EEPROM::update(&edit));
+        assert(dev.bytes==before&&dev.programs==writes);
+        assert(extruder[tool].stepsPerMM==400&&extruder[tool].maxAcceleration==10000000);
     }
-    const unsigned timeoutApplies=applies;
-    for(int32_t valid : {0,1,3600000}) {
-        timeout.S=valid;
-        assert(EEPROM::update(&timeout));
-        assert(session().read(System,data,length(System),alerts)==Result::Ok);
-        BlockDecoder d(System,data,length(System));
-        assert(d.u32(Field::F_MAX_INACTIVE_TIME)==9000000UL);
-        assert(d.u32(Field::F_STEPPER_INACTIVE_TIME)==uint32_t(valid));
-    }
-    assert(applies==timeoutApplies+3 && !settingsFaultLatched);
-    puts("M205/M206 actual wrapper: bounded legacy timeout and strict new millisecond values PASS");
+    puts("M206 E calibration field-only and volatile counterpart rejection PASS");
+
     printf("M206 standard wrapper: %u unknown/wrong-type address cases, idle/hot/terminal/read-only admission PASS\n",denied);
 }
 '''
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"protocol.cpp";exe=Path(d)/"protocol"
-    p.write_text(pre.replace("LABELS",definitions)+owners+report+main)
     profiles = (("RF1000", [], 1), ("RF2000", [], 2), ("RF2000v2", [], 4),
                 ("RF2000", ["-DNUM_EXTRUDER=1", "-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"], 8))
-    fixture = root / "tests" / "fixtures" / "eeprom-host-schema5.tsv"
+    fixture = root / "tests" / "fixtures" / "eeprom-host-schema6.tsv"
     rows = [line.split("\t") for line in fixture.read_text(encoding="utf-8").splitlines()
             if line and not line.startswith("#")]
-    assert len(rows) == 85
+    assert len(rows) == 83
     for model, extra, profile in profiles:
+        prefix_cases = "".join(f"case 0x{pos}: return {prefix};"
+                               for present, writable, pos, wire, digits, label, prefix in rows
+                               if int(present, 16) & profile)
+        prefix_function = "unsigned expectedPrefix(uint16_t pos){switch(pos){" + prefix_cases + "default: assert(false);return 0;}}\n"
+        p.write_text(pre.replace("LABELS",definitions)+owners+report+prefix_function+main)
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror","-I",str(fw),
                         "-DMOTHERBOARD=DEVICE_TYPE_"+model,*extra,str(p),"-o",str(exe)],check=True)
         result = subprocess.run([str(exe)], check=True, timeout=20, text=True, stdout=subprocess.PIPE)
@@ -332,11 +343,11 @@ with tempfile.TemporaryDirectory() as d:
             else:
                 print(line, flush=True)
         expected = ["\t".join((pos, wire, digits, str(int(bool(int(writable, 16) & profile))), label))
-                    for present, writable, pos, wire, digits, label in rows
+                    for present, writable, pos, wire, digits, label, prefix in rows
                     if int(present, 16) & profile]
-        assert len(expected) == {1: 66, 2: 85, 4: 85, 8: 69}[profile]
+        assert len(expected) == {1: 64, 2: 83, 4: 83, 8: 67}[profile]
         if actual != expected:
             raise AssertionError("".join(difflib.unified_diff(
                 [line + "\n" for line in expected], [line + "\n" for line in actual],
-                fromfile="frozen schema 5", tofile=f"actual profile {profile}")))
+                fromfile="frozen schema 6", tofile=f"actual profile {profile}")))
         print(f"{model} profile {profile}: {len(actual)} ordered host fields, exact types, labels, digits and permissions PASS", flush=True)

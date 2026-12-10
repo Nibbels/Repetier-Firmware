@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Directed regression for a completed binary frame rejected by real sticky RX loss.
+
+Synthetic observer states: the actual linked overcredit replay must still
+witness the ISR loss, terminal latch and all existing mesh/credit assertions.
+"""
+from pathlib import Path
+from types import SimpleNamespace
+import sys
+import struct
+# Imported project modules must not dirty the canonical host-test checkout.
+sys.dont_write_bytecode = True
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/task0032'))
+from command_foreground import CommandForeground, checked_frames, acknowledgements
+from mesh_live_linked import OvercreditWitness
+
+class CPU:
+    def __init__(self):self.mem=bytearray(0x2200)
+    def get(self,a,n=1):return int.from_bytes(self.mem[a:a+n],'little')
+    def put(self,a,v,n=1):self.mem[a:a+n]=v.to_bytes(n,'little')
+    def flag(self,n):return False
+
+def fixture():
+    c=CPU()
+    clock=SimpleNamespace(now=lambda:200,vector=None,instruction_pc=0x100,
+        rx_active={},rx=SimpleNamespace(pending_read=None,dropped=[],
+        reads=[dict(status=0)]*158),tx=None)
+    cmd=CommandForeground.__new__(CommandForeground)
+    fg=SimpleNamespace(c=c,clock=clock,commands=cmd,rx_reads=[None]*30,rx_base=0x300)
+    cmd.fg=fg;cmd.c=c;cmd.clock=clock
+    cmd.queue=0x500;cmd.session=0x600;cmd.ack=0x620;cmd.recovery=0x640;cmd.checked=0x660;cmd.frame=0x700
+    cmd.lines=(1,2,3,4);cmd.mode='binary-v2';cmd.motion_x=cmd.motion_e=None
+    cmd.input_frames=checked_frames(cmd.lines,cmd.mode)
+    cmd.admitted=[dict(line=1),dict(line=2)]
+    cmd.staged=list(cmd.admitted);cmd.cleared=list(cmd.admitted)
+    cmd.published=[dict(line=i,payloadHex=acknowledgements((i,)).hex()) for i in (1,2)]
+    cmd.executed=list(cmd.admitted);cmd.retired=list(cmd.admitted);cmd.frames=[{},{}]
+    cmd.frame_rejection=None
+    c.put(cmd.session,2,4);c.put(cmd.ack,2,4);c.put(cmd.checked,2)
+    c.mem[cmd.frame:cmd.frame+10]=cmd.input_frames[2];c.put(cmd.frame+96,10);c.put(cmd.frame+98,1)
+    ptr=cmd.queue
+    c.mem[ptr:ptr+10]=struct.pack('<HHHHH',0x1085,0,3,0,21)
+    w=OvercreditWitness.__new__(OvercreditWitness)
+    w.fg=fg;w.frames=cmd.input_frames;w.loss=None;w.rejected=[]
+    w.loss_addr=0x390;w.terminal_addr=0x391;w.offset=0x800
+    cmd.frame_rejection=w.reject_frame_after_loss
+    d=cmd.capture_frame(ptr)
+    return c,clock,cmd,w,d
+
+def lose(c,clock,w):
+    c.put(w.fg.rx_base+128,29);c.put(w.fg.rx_base+129,30)
+    c.put(w.loss_addr,1);clock.vector=25;clock.now=lambda:190
+    w.store(w.loss_addr,1)
+    clock.vector=None;clock.now=lambda:200
+
+def reject(action):
+    try:action()
+    except AssertionError:return
+    raise AssertionError('invalid observer state accepted')
+
+def main():
+    c,clock,cmd,w,d=fixture()
+    # Ordinary admission retains the original strict oracle.
+    cmd.admitted.append(cmd.command(d['address']))
+    c.put(cmd.ack,3,4);c.put(cmd.ack+4,1)
+    cmd.check_frame_publication(d)
+    assert not w.rejected
+
+    c,clock,cmd,w,d=fixture()
+    lose(c,clock,w)
+    cmd.check_frame_publication(d)
+    assert d['rejectedAfterLoss'] and len(w.rejected)==1
+    assert len(cmd.admitted)==2 and c.get(cmd.session,4)==2
+    w.verify_rejected_frames(acknowledgements((1,2)))
+    reject(lambda:w.verify_rejected_frames(acknowledgements((1,2,3))))
+    reject(lambda:cmd.check_frame_publication(d))
+
+    for mutation in ('no-hook','no-loss','cleared-loss','already-terminal',
+                     'no-full-ring','committed-line','staged-ack','published-ack',
+                     'execution','queue-index','wrong-frame'):
+        c,clock,cmd,w,d=fixture()
+        if mutation=='no-full-ring':
+            # Real first-loss hook must still prove full software ring.
+            c.put(w.loss_addr,1);clock.vector=25
+            reject(lambda:w.store(w.loss_addr,1))
+            continue
+        if mutation!='no-loss':lose(c,clock,w)
+        if mutation=='no-hook':cmd.frame_rejection=None
+        elif mutation=='cleared-loss':c.put(w.loss_addr,0)
+        elif mutation=='already-terminal':c.put(w.terminal_addr,3)
+        elif mutation=='committed-line':c.put(cmd.session,3,4)
+        elif mutation=='staged-ack':cmd.staged.append(dict(line=3))
+        elif mutation=='published-ack':cmd.published.append(dict(line=3,payloadHex=''))
+        elif mutation=='execution':cmd.executed.append(dict(line=3))
+        elif mutation=='queue-index':c.put(cmd.queue+91,1)
+        elif mutation=='wrong-frame':d['rawFrameHex']='00'
+        reject(lambda:cmd.check_frame_publication(d))
+    c,clock,cmd,w,d=fixture();lose(c,clock,w)
+    cmd.check_frame_publication(d)
+    cmd.executed.append(dict(line=3))
+    reject(lambda:w.verify_rejected_frames(acknowledgements((1,2))))
+    print('Overcredit frame rejection observer: ordinary admission and witnessed rejection PASS; 14 negative states rejected')
+
+if __name__=='__main__':main()

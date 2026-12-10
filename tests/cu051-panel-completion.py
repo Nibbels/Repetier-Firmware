@@ -28,7 +28,7 @@ bodies=(part(ui,"static bool isPanelExtrusionKey(","// Physical arrows select")+
         part(ui,"void UIDisplay::okAction() {","} // okAction")+"}\n"+
         part(settings,"void UIDisplay::finishAction(","} // finishAction")+"}\n"+
         part(settings,"void UIDisplay::changeSwitchCase(","} // changeSwitchCase")+"}\n"+
-        part(thermal,"void TemperatureController::setTargetTemperature(","} // setTargetTemperature")+"}\n")
+        part(thermal,"bool TemperatureController::setTargetTemperature(","} // setTargetTemperature")+"}\n")
 fixture=r'''
 #include <cassert>
 #include <cstdint>
@@ -52,12 +52,21 @@ struct InterruptProtectedBlock{
     ~InterruptProtectedBlock(){irq=saved;}
     void unprotect(){irq=saved;} void protect(){irq=false;}
 };
+struct PrintPause {
+    enum class HotendTargetChange : uint8_t { AcceptedPassive, AcceptedActive, Invalidated };
+    HotendTargetChange last=HotendTargetChange::Invalidated;
+    unsigned notifications=0;
+    bool manualExtrusionActive()const{return false;}
+    void hotendTargetChanged(uint8_t channel, HotendTargetChange c) {
+        assert(channel==0);last=c;++notifications;
+    }
+};
 namespace Printer {
     PrintJob printJob;
     bool blockAll;
     bool panelJogActive(){return false;}
     void releasePanelJog(){assert(false);}
-    struct Pause{bool manualExtrusionActive()const{return false;}}pause;
+    PrintPause pause;
     void allowMovement(){assert(irq);++unlocks;}
     bool isUIErrorMessage(){return uiError;}
     void setUIErrorMessage(bool b){uiError=b;}
@@ -83,14 +92,16 @@ struct BedTemperatureLimit{enum{MinimumC=60,AbsoluteC=160};};
 static uint8_t autotuneIndex=255;
 namespace HotendCoolers{void refresh(uint8_t){}}
 struct TemperatureController{
-    int pwmIndex=0,paused=0;
+    uint8_t pwmIndex=0;
     float targetTemperatureC=0;
     float maximumTargetC(){return 270;}
     bool pidCalibrationValid(){return true;}
     bool isHeatingTarget(float t){return t>=40;}
-    void clearTargetTemperature(){targetTemperatureC=0;}
+    bool heatingRequested(){return isHeatingTarget(targetTemperatureC);}
+    void clearTargetTemperatureState(){targetTemperatureC=0;}
     void stopDecouple(){}
-    void setTargetTemperature(float target);
+    enum class TargetRequest : uint8_t { Ordinary, Pause, Adjusted, ForcedOff };
+    bool setTargetTemperature(float target, TargetRequest request=TargetRequest::Ordinary);
     enum class AutotuneStyle : uint8_t { Dynamic, Robust };
     void autotunePID(AutotuneStyle style){assert(style==AutotuneStyle::Robust);++tunes;}
 };
@@ -185,8 +196,14 @@ int main(){
         state(s);UIDisplay p;p.menuLevel=1;p.menu[1]=&ui_menu_message;p.messageLine2=EEPROM::recoveryDialogTag();recovery=true;acks=0;
         p.okAction();assert(acks==unsigned(s<3));++n;
         state(s);for(float target:{0.f,20.f,200.f}){
-            controllers[0].targetTemperatureC=210;controllers[0].setTargetTemperature(target);
-            assert(controllers[0].targetTemperatureC==(s<3?target:0));++n;
+            controllers[0].targetTemperatureC=210;
+            Printer::pause.notifications=0;
+            assert(controllers[0].setTargetTemperature(target)==(s<3));
+            assert(controllers[0].targetTemperatureC==(s<3?target:0));
+            using Change=PrintPause::HotendTargetChange;
+            assert(Printer::pause.notifications==1);
+            assert(Printer::pause.last==(s>=3?Change::Invalidated:
+                target==200.f?Change::AcceptedActive:Change::AcceptedPassive));++n;
         }
     }
     // Ordinary diagnostic exclusion remains nested; output's outer-only

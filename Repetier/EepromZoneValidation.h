@@ -3,6 +3,7 @@
 // Bounds come from the established loader, panel, configured board and
 // representable motion state; they are not a physical retrofit qualification.
 #pragma once
+#include "MachineInactivity.h"
 #include "Eeprom.h"
 #include "EepromZoneCodec.h"
 #include "EepromZoneStorage.h"
@@ -45,7 +46,7 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
     bool ok=false;
     switch(id) {
     case Geometry: {
-        ok=d.u8(Field::F_RF_MICRO_STEPS_X)<=8 && d.u8(Field::F_RF_MICRO_STEPS_Y)<=8;
+        ok=Drv8711::validMicrostepMode(d.u8(Field::F_RF_MICRO_STEPS_XY));
         for(uint8_t a=0;a<3;++a) {
             const float steps=d.f32(shifted(Field::F_XAXIS_STEPS_PER_MM,4*a));
             const float travel=d.f32(shifted(Field::F_X_LENGTH,4*a));
@@ -84,25 +85,26 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
             ok &= rangeU8(d.u8(shifted(Field::F_RF_MOTOR_CURRENT,a)),Drv8711::minimumCurrent,Drv8711::maximumCurrent(a));
         break;
     }
+    case ECalibration:
+        ok=Drv8711::validMicrostepMode(d.u8(Field::F_RF_MICRO_STEPS_E));
+        for(uint8_t tool=0;tool<NUM_EXTRUDER;++tool) {
+            const uint8_t delta=tool*CalibrationStride;
+            const float steps=d.f32(shifted(Field::F_E0_STEPS_PER_MM,delta));
+            const float accel=d.f32(shifted(Field::F_E0_MAX_ACCELERATION,delta));
+            ok &= positive(accel,10000)
+                && MotionNumericDomain::toolCalibration(steps,accel,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM);
+        }
+        break;
     case Extruder0Motion: case Extruder1Motion: {
         const uint8_t delta=(id-Extruder0Motion)*SlotSize;
-        const uint8_t micro=d.u8(shifted(Field::F_RF_MICRO_STEPS_E0,delta));
         if(id==Extruder1Motion && NUM_EXTRUDER==1) {
-            ok=micro<=8;
-            for(uint8_t a=0;a<n-1;++a) ok &= data[a]==0;
+            ok=true;for(uint8_t a=0;a<n;++a) ok &= data[a]==0;
             break;
         }
         const float feed=d.f32(shifted(Field::F_E0_MAX_FEEDRATE,delta));
         const float advance=d.f32(shifted(Field::F_E0_ADVANCE_L,delta));
-        // Preserve the established speed and acceleration policy. The
-        // old steps/mm ceiling was not a representation constraint;
-        // validate the actual paired acceleration and jog/park products.
-        const float steps=d.f32(shifted(Field::F_E0_STEPS_PER_MM,delta));
-        const float accel=d.f32(shifted(Field::F_E0_MAX_ACCELERATION,delta));
-        ok=positive(accel,10000)
-            && MotionNumericDomain::toolCalibration(steps,accel,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM)
-            && positive(feed,EEPROM::MaxToolFeedrate) && positive(d.f32(shifted(Field::F_E0_MAX_START_FEEDRATE,delta)),feed)
-            && (advance==0 || inRange(advance,20,250)) && micro<=8
+        ok=positive(feed,EEPROM::MaxToolFeedrate) && positive(d.f32(shifted(Field::F_E0_MAX_START_FEEDRATE,delta)),feed)
+            && (advance==0 || inRange(advance,20,250))
             && MotionNumericDomain::xyToolOffset(d.f32(shifted(Field::F_E0_X_OFFSET,delta)),ACCELERATION_MAX_XY)
             && MotionNumericDomain::xyToolOffset(d.f32(shifted(Field::F_E0_Y_OFFSET,delta)),ACCELERATION_MAX_XY);
         break;
@@ -172,9 +174,6 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
             && rangeI16(int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2)),
                 WobbleCorrection::minimumAmplitudeMicrometers,WobbleCorrection::maximumAmplitudeMicrometers);
         break;
-    case Reserved18:
-        // Only record integrity/length matter; no semantic values remain.
-        return true;
     case Lighting:
         ok=d.u8(Field::F_RF_CASE_LIGHT_MODE)<=1;
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
@@ -194,8 +193,8 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
         // Keep the old CRC-valid storage domain to avoid resetting unrelated
         // settings on upgrade. Live stepper timeout is bounded by its owner;
         // new field edits use the narrower domain in patch/host admission.
-        ok=d.u32(Field::F_MAX_INACTIVE_TIME)<=0x7FFFFFFFUL
-            && d.u32(Field::F_STEPPER_INACTIVE_TIME)<=0x7FFFFFFFUL;break;
+        ok=MachineInactivity::validQuanta(d.u8(Field::F_MOTOR_IDLE_QUANTA))
+            && MachineInactivity::validQuanta(d.u8(Field::F_HEAT_IDLE_QUANTA));break;
     default:return false;
     }
     return ok && d.good();

@@ -74,6 +74,12 @@ def required_layout(board):
         'TwiTransfer':(11,{'lastEventAt_':0,'bytes_':4,'addressByte_':7,'length_':8,'position_':9,'state_':10}),
         'IdleStatus':(5,{'startAt_':0,'pending_':4}),
         'PrintJob':(6,{'phase_':0,'phaseSince_':1,'terminal_':5}),
+        # One private byte per physically fitted hotend. Board counts and
+        # offsets are independent expectations, checked against linked DWARF.
+        'PrintPause':(45 if board in ('RF1000','RF2000-X44') else 46,
+            {'phase_':0,'pauseSinceSenseSample_':1,'parked_':2,'servicingMotion_':3,
+             'standbyAt_':4,'parkMm_':8,'returnPosition_':24,'extruderReturnSteps_':36,
+             'returnBeforeJog_':40,'temperatureRestore_':44}),
         'TemperatureController':TEMPERATURE_CONTROLLER,
         'ControllerReading':(5,{'publishedAt':0,'state':4}),
         'DigitCompensation':(24,{'forceSum_':6,'filteredDigits_':10,'sampleCount_':12,'digitZEnabled_':13,

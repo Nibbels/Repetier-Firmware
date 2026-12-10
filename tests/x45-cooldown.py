@@ -18,6 +18,7 @@ root = (Path(sys.argv[1]) if len(sys.argv)>1 else Path(__file__).resolve().paren
 fan = (root / "CaseFan.cpp").read_text()
 commands = (root / "GCodeThermal.cpp").read_text()
 extruder = (root / "Extruder.cpp").read_text()
+header = (root / "Extruder.h").read_text()
 config = (root / "Configuration.h").read_text()
 defs = [line for line in config.splitlines() if line.startswith(("#define CASE_FAN_ON_TEMPERATURE ", "#define CASE_FAN_OFF_DELAY "))]
 assert len(defs) == 2
@@ -55,7 +56,14 @@ struct TemperatureController {
     float targetTemperatureC=0; int heaterCutoffC=260, sensorType=13;
     bool isSensorDefect() const { return false; }
     bool isSensorDecoupled() const { return false; }
-    void setTargetTemperature(float t){ targetTemperatureC=t; }
+    static bool isHeatingTarget(float t){ return t >= 33.0f; }
+    bool heatingRequested() const { return isHeatingTarget(targetTemperatureC); }
+""" + section(header, "    enum class TargetRequest", "    bool setTargetTemperature(") + """
+    // Healthy-fixture setter boundary; actual admission is tested separately.
+    bool setTargetTemperature(float t, TargetRequest request = TargetRequest::Ordinary){
+        targetTemperatureC = request == TargetRequest::ForcedOff ? 0.0f : t;
+        return request == TargetRequest::Ordinary || request == TargetRequest::Pause;
+    }
     void updateTempControlVars(){}
 };
 TemperatureController tools[2];
@@ -67,6 +75,8 @@ namespace Com {
 }
 namespace Printer {
     struct Activity { void recordActivity(millis_t){} } inactivity;
+    bool blockAll=false;
+    struct { bool externalChangesBlocked() const {return false;} } printJob;
     bool isAnyTempsensorDefect(){return false;}
     bool heatingInhibited(){return false;}
 }
@@ -74,8 +84,16 @@ namespace Commands {
     enum class MotionWait {QueueAndZ}; enum class PauseWait {Resume};
     bool waitForMotion(MotionWait,PauseWait){return true;}
 }
-struct Extruder { uint8_t id=0; static Extruder* current; static void setTemperatureForExtruder(float,uint8_t); };
-Extruder tool; Extruder* Extruder::current=&tool;
+struct Extruder {
+    uint8_t id;
+    TemperatureController& tempControl;
+    static Extruder* current;
+    static bool setTemperatureForExtruder(float,uint8_t,
+        TemperatureController::TargetRequest = TemperatureController::TargetRequest::Ordinary);
+};
+// The activity observer and the wrapper observe the same modeled heaters.
+Extruder extruder[]={{0,tools[0]},{1,tools[1]}};
+Extruder* Extruder::current=&extruder[0];
 struct GCode {
     int M=0, T=0, S=0; bool p=false;
     bool hasS() const { return M==104; } bool hasT() const { return M==104; } bool hasP() const { return p; }
@@ -84,11 +102,9 @@ void reportTempsensorAndHeaterErrors(){ assert(false); }
 void showInvalidSyntax(int){ assert(false); }
 """,
     section(fan, "namespace CaseFan {", "\n#endif"),
-    section(extruder, "void Extruder::setTemperatureForExtruder(", "void Extruder::setTemperatureForAllExtruders("),
-    # Include the actual tool-admission helper when present (CU-009).
-    # Keep the older source snapshots usable without inventing a stub.
-    section(commands, "static bool hotendToolAvailable(" if "static bool hotendToolAvailable(" in commands
-            else "void setHotendTemperatureWithParameters(", "void reportTemperature("),
+    section(extruder, "bool Extruder::setTemperatureForExtruder(", "void Extruder::setTemperatureForAllExtruders("),
+    # Compile the actual tool-admission helper and activity observer.
+    section(commands, "static bool hotendToolAvailable(", "void reportTemperature("),
     section(commands, "void turnOnCaseFan()", "\n#endif"),
     """
 void m104(uint32_t t, uint8_t nozzle, int target) {

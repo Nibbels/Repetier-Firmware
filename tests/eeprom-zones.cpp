@@ -97,8 +97,7 @@ int main() {
     {Field::F_X_LENGTH, 4},
     {Field::F_Y_LENGTH, 4},
     {Field::F_Z_LENGTH, 4},
-    {Field::F_RF_MICRO_STEPS_X, 1},
-    {Field::F_RF_MICRO_STEPS_Y, 1},
+    {Field::F_RF_MICRO_STEPS_XY, 1},
     {Field::F_X_MAX_FEEDRATE, 4},
     {Field::F_Y_MAX_FEEDRATE, 4},
     {Field::F_Z_MAX_FEEDRATE, 4},
@@ -121,15 +120,16 @@ int main() {
     {Field::F_E0_ADVANCE_L, 4},
     {Field::F_E0_X_OFFSET, 4},
     {Field::F_E0_Y_OFFSET, 4},
-    {Field::F_RF_MICRO_STEPS_E0, 1},
+    {Field::F_RF_MICRO_STEPS_E, 1},
+#if NUM_EXTRUDER > 1
     {Field::F_E1_STEPS_PER_MM, 4},
+    {Field::F_E1_MAX_ACCELERATION, 4},
+#endif
     {Field::F_E1_MAX_FEEDRATE, 4},
     {Field::F_E1_MAX_START_FEEDRATE, 4},
-    {Field::F_E1_MAX_ACCELERATION, 4},
     {Field::F_E1_ADVANCE_L, 4},
     {Field::F_E1_X_OFFSET, 4},
     {Field::F_E1_Y_OFFSET, 4},
-    {Field::F_RF_MICRO_STEPS_E1, 1},
     {Field::F_E0_PID_PGAIN, 4},
     {Field::F_E0_PID_IGAIN, 4},
     {Field::F_E0_PID_DGAIN, 4},
@@ -185,8 +185,8 @@ int main() {
     {Field::F_RF_PART_FAN_SPEED, 1},
     {Field::F_RF_PART_FAN_PWM_MIN, 1},
     {Field::F_RF_PART_FAN_PWM_MAX, 1},
-    {Field::F_MAX_INACTIVE_TIME, 4},
-    {Field::F_STEPPER_INACTIVE_TIME, 4},
+    {Field::F_MOTOR_IDLE_QUANTA, 1},
+    {Field::F_HEAT_IDLE_QUANTA, 1},
     };
     bool occupied[1024]={};unsigned payload=0;
     for(const auto& f:fields) {
@@ -197,10 +197,13 @@ int main() {
             assert(!occupied[start+i-Base]);occupied[start+i-Base]=true;++payload;
         }
     }
-    assert(payload==264 && sizeof(fields)/sizeof(fields[0])==96);
-    assert(length(Geometry)==29 && address(Field::ReservedGeometry)==0x083D);
-    assert(address(Field::ReservedZJogSteps)==0x083e);
-    assert(address(Reserved18)==0x0a40 && length(Reserved18)==6);
+    // Independent compact-layout inventory, with only fitted calibration fields.
+    assert(payload==(NUM_EXTRUDER==1?248:256) && sizeof(fields)/sizeof(fields[0])==(NUM_EXTRUDER==1?92:94));
+    assert(length(Geometry)==25 && address(Field::F_RF_MICRO_STEPS_XY)==0x083B);
+    assert(ECalibration==6 && length(ECalibration)==(NUM_EXTRUDER==1?9:17));
+    assert(Wobble==7 && length(Wobble)==7);
+    assert(Extruder0Motion==17 && Extruder1Motion==18);
+    assert(length(Extruder0Motion)==20 && length(Extruder1Motion)==20);
     assert(length(Acceleration)==26 && address(Field::ReservedPacking)==0x089B);
     // Independent inventory above defines the exact historical width map.
     // Motor current is one five-byte group in the layout, but individual
@@ -219,7 +222,7 @@ int main() {
         assert(actual==expected);
         widthDigest=(widthDigest^actual)*16777619UL;
     }
-    assert(widthDigest==0x9B651D81UL);
+    assert(widthDigest==(NUM_EXTRUDER==1?0xaafa8edUL:0xec8cfcadUL));
     puts("EEPROM internal field widths: all 65536 addresses match schema; PASS");
     uint16_t c16=0xffff;uint32_t c32=0xffffffff;
     for(char c:"123456789") if(c) {c16=crc16Byte(c16,c);c32=crc32Byte(c32,c);}
@@ -238,14 +241,14 @@ int main() {
     good.resetCounts();assert(g.commit(blockBit(Geometry)|blockBit(BedSafety),factory));assert(!good.writes);
     const unsigned noOpReads=good.reads;
     assert(noOpReads<300); // no 2048-byte scan
-    const uint32_t pairMask=blockBit(Geometry)|blockBit(Extruder0Motion)|blockBit(BedSafety);
+    const uint32_t pairMask=blockBit(Geometry)|blockBit(ECalibration)|blockBit(BedSafety);
     cuts(good,[&](Store& s){return s.commit(pairMask,changed);},[&](Memory& m,bool done){
         Store s(m,Profile);const auto i=s.inspect();const uint8_t c=cutoff(s);
         assert(i.headerValid);
         assert(c==0 || c==120 || c==90);
-        if(i.eligible(Geometry) && i.eligible(Extruder0Motion) && i.eligible(BedSafety)) {
-            const bool old=sameBlock(s,Geometry,factory) && sameBlock(s,Extruder0Motion,factory) && c==120;
-            const bool fresh=sameBlock(s,Geometry,changed) && sameBlock(s,Extruder0Motion,changed) && c==90;
+        if(i.eligible(Geometry) && i.eligible(ECalibration) && i.eligible(BedSafety)) {
+            const bool old=sameBlock(s,Geometry,factory) && sameBlock(s,ECalibration,factory) && c==120;
+            const bool fresh=sameBlock(s,Geometry,changed) && sameBlock(s,ECalibration,changed) && c==90;
             assert(old || fresh);
         }
         if(done) assert(c==90 && !i.invalid && !i.uncertain && i.clean);
