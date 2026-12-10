@@ -152,7 +152,7 @@ static void externalEdit(Flow p){
     // queue body, not a reconstruction of actual movement or pressure.
     assert(startLine.active()&&equal(digitCompensation.flowProfile(),p));
     assert(!gcodeModes.relativeEOverride()&&moveTarget.machineMM(E_AXIS)==0&&moveTarget.remainderMM(E_AXIS)==0);
-    // Actual menu predicate hides E-origin and Digit-Z in print context.
+    // Actual menu predicate hides Digit-Z in print context; CU068 retired E-origin.
     UIMenuEntry hidden{0,uint8_t(MENU_MODE_PRINTING|MENU_MODE_PAUSED)};
     assert(!hidden.showEntry()&&!canStartPanelJog());
     paused=true;assert(!canStartPanelJog());paused=false; // even a settled pause cannot admit a prime-local jog

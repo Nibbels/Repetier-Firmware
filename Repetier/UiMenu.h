@@ -316,7 +316,10 @@ UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_home_y,UI_TEXT_HOME_Y,UI_ACTION_HOME_Y, 0, 
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_home_z,UI_TEXT_HOME_Z,UI_ACTION_HOME_Z, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 #define UI_HOME_COND &ui_menu_home_all, &ui_menu_home_x, &ui_menu_home_y, &ui_menu_home_z,
 
-#define UI_MENU_POSITIONS {UI_HOME_COND &ui_menu_go_maintenance}
+UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_disable_stepper,UI_TEXT_DISABLE_STEPPER,UI_ACTION_DISABLE_STEPPER,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_output_object,UI_TEXT_OUTPUT_OBJECT,UI_ACTION_RF_OUTPUT_OBJECT,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
+
+#define UI_MENU_POSITIONS {UI_HOME_COND &ui_menu_go_maintenance, &ui_menu_disable_stepper, &ui_menu_output_object}
 UI_MENU(ui_menu_positions, UI_MENU_POSITIONS)
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_heat_bed_scan,UI_TEXT_DO_HEAT_BED_SCAN,UI_ACTION_RF_SCAN_HEAT_BED,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
@@ -329,11 +332,21 @@ UI_MENU_CHANGEACTION_FILTER(ui_menu_set_z_mesh_heat_bed,UI_TEXT_SET_Z_MESH_HEAT_
 
 UI_MENU_CHANGEACTION_FILTER(ui_menu_set_z_scan_start_lift,UI_TEXT_SCAN_START_HEIGHT,UI_ACTION_RF_SCAN_START_HEIGHT, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 
-/** \brief Z calibration menu */
+#if NUM_EXTRUDER>1
+UI_MENU_ACTION2(ui_menu_extruder_offsetx2,UI_ACTION_EXTRUDER_OFFSET_X, UI_TEXT_EXTRUDER_OFFSET_X2, "")
+UI_MENU_LINK(ui_menu_extruder_offset_x,UI_TEXT_EXTRUDER_OFFSET_X,ui_menu_extruder_offsetx2)
+UI_MENU_ACTION2(ui_menu_extruder_offsety2,UI_ACTION_EXTRUDER_OFFSET_Y, UI_TEXT_EXTRUDER_OFFSET_Y2, "")
+UI_MENU_LINK(ui_menu_extruder_offset_y,UI_TEXT_EXTRUDER_OFFSET_Y,ui_menu_extruder_offsety2)
+#define EXTRUDER_OFFSET_TYPE_ENTRY_XY ,&ui_menu_extruder_offset_x ,&ui_menu_extruder_offset_y
+#else
+#define EXTRUDER_OFFSET_TYPE_ENTRY_XY
+#endif // NUM_EXTRUDER>1
 
-#define UI_MENU_Z {&ui_menu_heat_bed_scan, &ui_menu_mhier_z_scan, &ui_menu_zoffset_z, \
-    &ui_menu_set_z_mesh_heat_bed, &ui_menu_set_z_scan_start_lift}
-UI_MENU(ui_menu_z,UI_MENU_Z)
+/** \brief Geometry calibration menu */
+
+#define UI_MENU_CALIBRATION {&ui_menu_heat_bed_scan, &ui_menu_mhier_z_scan, &ui_menu_zoffset_z, \
+    &ui_menu_set_z_mesh_heat_bed, &ui_menu_set_z_scan_start_lift EXTRUDER_OFFSET_TYPE_ENTRY_XY}
+UI_MENU(ui_menu_calibration,UI_MENU_CALIBRATION)
 /** \brief Extruder menu */
 UI_MENU_CHANGEACTION(ui_menu_quick_flowmultiply,UI_TEXT_FLOW_MULTIPLY,UI_ACTION_FLOWRATE_MULTIPLY)
 
@@ -356,8 +369,6 @@ UI_MENU_ACTIONCOMMAND(ui_menu_ext_off0,UI_TEXT_EXTR0_OFF,UI_ACTION_EXTRUDER0_OFF
 UI_MENU_ACTIONCOMMAND(ui_menu_ext_off1,UI_TEXT_EXTR1_OFF,UI_ACTION_EXTRUDER1_OFF)
 UI_MENU_ACTIONCOMMAND(ui_menu_bed_off, UI_TEXT_BED_OFF  ,UI_ACTION_HEATED_BED_OFF)
 
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_ext_origin,UI_TEXT_SET_E_ORIGIN,UI_ACTION_SET_E_ORIGIN,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED )
-
 #if NUM_EXTRUDER>1
 #define UI_MENU_EXTCOND &ui_menu_ext_temp0,&ui_menu_ext_temp1,&ui_menu_ext_off0,&ui_menu_ext_off1,&ui_menu_bed_off,&ui_menu_active_extruder,
 #else
@@ -367,31 +378,25 @@ UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_ext_origin,UI_TEXT_SET_E_ORIGIN,UI_ACTION_S
 #define UI_MENU_BEDCOND &ui_menu_bed_temp,
 
 UI_MENU_LINK_FILTER(ui_menu_ext_maintenance, "E-Tasten 0,25mm", ui_menu_maintenance, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-#define UI_MENU_EXTRUDER {UI_MENU_BEDCOND UI_MENU_EXTCOND &ui_menu_ext_maintenance, &ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b, &ui_menu_quick_cooldown, &ui_menu_quick_flowmultiply, &ui_menu_ext_origin}
+#define UI_MENU_EXTRUDER {UI_MENU_BEDCOND UI_MENU_EXTCOND &ui_menu_ext_maintenance, &ui_menu_quick_preheat_a, &ui_menu_quick_preheat_b, &ui_menu_quick_cooldown, &ui_menu_quick_flowmultiply}
 UI_MENU(ui_menu_extruder,UI_MENU_EXTRUDER)
-/** \brief Quick menu */
+/** \brief Main menu actions and accessory ports */
 
-UI_MENU_ACTION4(ui_menu_quick_stop_print_ack, UI_ACTION_STOP_ACK, UI_TEXT_STOP_PRINT_ACK, "", UI_ACTION_TEXT_YES, UI_ACTION_TEXT_NO)
+UI_MENU_ACTION4(ui_menu_stop_print_ack, UI_ACTION_STOP_ACK, UI_TEXT_STOP_PRINT_ACK, "", UI_ACTION_TEXT_YES, UI_ACTION_TEXT_NO)
 // Das stoppen kann auch über den repetierserver laufen, wenn man dem "RequestStop:" schickt, also parallel machen!! und für normale drucke das menü auch zulassen:
-UI_MENU_LINK_FILTER(ui_menu_quick_stop_print, UI_TEXT_STOP_PRINT, ui_menu_quick_stop_print_ack, MENU_MODE_PRINTING, 0)
+UI_MENU_LINK_FILTER(ui_menu_stop_print, UI_TEXT_STOP_PRINT, ui_menu_stop_print_ack, MENU_MODE_PRINTING, 0)
 
 
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_quick_stopstepper,UI_TEXT_DISABLE_STEPPER,UI_ACTION_DISABLE_STEPPER,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-
-UI_MENU_CHANGEACTION(ui_menu_quick_speedmultiply,UI_TEXT_SPEED_MULTIPLY,UI_ACTION_FEEDRATE_MULTIPLY)
-
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_quick_output_object,UI_TEXT_OUTPUT_OBJECT,UI_ACTION_RF_OUTPUT_OBJECT,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-#define OUTPUT_OBJECT_ENTRY , &ui_menu_quick_output_object
+UI_MENU_CHANGEACTION(ui_menu_speedmultiply,UI_TEXT_SPEED_MULTIPLY,UI_ACTION_FEEDRATE_MULTIPLY)
 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 UI_MENU_ACTIONCOMMAND(ui_menu_toggle_230V_output, UI_TEXT_230V_OUTPUT, UI_ACTION_230V_OUTPUT)
-#define OUTPUT_230V_ENTRY , &ui_menu_toggle_230V_output
+#define OUTPUT_230V_ENTRY &ui_menu_toggle_230V_output,
 #else
 #define OUTPUT_230V_ENTRY
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
 UI_MENU_ACTIONCOMMAND(ui_menu_light_mode, UI_TEXT_LIGHTS_ONOFF, UI_ACTION_LIGHTS_ONOFF)
-#define OUTPUT_X19_ENTRY , &ui_menu_light_mode
 
 #if FET1_IS_ACCESSORY
 UI_MENU_ACTIONCOMMAND(ui_menu_toggle_FET1_output, UI_TEXT_FET1_OUTPUT, UI_ACTION_FET1_OUTPUT)
@@ -407,14 +412,10 @@ UI_MENU_ACTIONCOMMAND(ui_menu_toggle_FET2_output, UI_TEXT_FET2_OUTPUT, UI_ACTION
 #define OUTPUT_FET2_ENTRY
 #endif // FET2 accessory output
 
-UI_MENU_ACTION4(ui_menu_quick_reset_ack, UI_ACTION_RF_RESET_ACK, UI_TEXT_RESET_ACK, "", UI_ACTION_TEXT_YES, UI_ACTION_TEXT_NO)
-UI_MENU_LINK(ui_menu_quick_reset,UI_TEXT_RESET,ui_menu_quick_reset_ack)
-#define RESET_VIA_MENU_ENTRY , &ui_menu_quick_reset
-
-#define UI_MENU_QUICK {&ui_menu_quick_stop_print, &ui_menu_home_all, &ui_menu_quick_stopstepper \
-    OUTPUT_OBJECT_ENTRY, &ui_menu_quick_speedmultiply, &ui_menu_quick_flowmultiply OUTPUT_230V_ENTRY \
-    OUTPUT_X19_ENTRY OUTPUT_FET1_ENTRY OUTPUT_FET2_ENTRY RESET_VIA_MENU_ENTRY}
-UI_MENU(ui_menu_quick,UI_MENU_QUICK)
+UI_MENU_ACTION4(ui_menu_restart_ack, UI_ACTION_RF_RESET_ACK, UI_TEXT_RESET_ACK, "", UI_ACTION_TEXT_YES, UI_ACTION_TEXT_NO)
+UI_MENU_LINK(ui_menu_restart,UI_TEXT_RESET,ui_menu_restart_ack)
+#define UI_MENU_PORTS {OUTPUT_230V_ENTRY &ui_menu_light_mode OUTPUT_FET1_ENTRY OUTPUT_FET2_ENTRY}
+UI_MENU(ui_menu_ports,UI_MENU_PORTS)
 /** \brief Fan menu */
 
 UI_MENU_CHANGEACTION(ui_menu_fan_fanspeed, UI_TEXT_ACTION_FANSPEED, UI_ACTION_FANSPEED)
@@ -466,24 +467,13 @@ UI_MENU_CHANGEACTION(ui_menu_feedrate_maxe1, UI_TEXT_FEED_MAX_E1, UI_ACTION_EXTR
 #endif //NUM_EXTRUDER>1
 #define UI_MENU_FEEDRATE {UI_MENU_FEEDRATE_COND}
 UI_MENU(ui_menu_feedrate, UI_MENU_FEEDRATE)
-/** \brief General configuration settings */
-/** \brief Configuration->General menu */
+/** \brief Configuration->Idle menu */
 
-UI_MENU_ACTION4(ui_menu_stepper2,UI_ACTION_MOTOR_IDLE, UI_TEXT_MOTOR_IDLE, "After: %is", "Heat unchanged", "%il")
-UI_MENU_ACTION4(ui_menu_maxinactive2,UI_ACTION_HEAT_IDLE, UI_TEXT_HEAT_IDLE, "After: %ih", "Hotend + bed", "Motors as set")
-UI_MENU_LINK(ui_menu_general_stepper_inactive,UI_TEXT_MOTOR_IDLE,ui_menu_stepper2)
-UI_MENU_LINK(ui_menu_general_max_inactive,UI_TEXT_HEAT_IDLE,ui_menu_maxinactive2)
+UI_MENU_ACTION4(ui_menu_stepper2,UI_ACTION_MOTOR_IDLE, UI_TEXT_MOTOR_IDLE, "After: %is", "", "%il")
+UI_MENU_ACTION4(ui_menu_maxinactive2,UI_ACTION_HEAT_IDLE, UI_TEXT_HEAT_IDLE, "After: %ih", "", "")
+UI_MENU_LINK(ui_menu_idle_motor,UI_TEXT_MOTOR_IDLE,ui_menu_stepper2)
+UI_MENU_LINK(ui_menu_idle_heat,UI_TEXT_HEAT_IDLE,ui_menu_maxinactive2)
 
-
-#if NUM_EXTRUDER>1
-UI_MENU_ACTION2(ui_menu_extruder_offsetx2,UI_ACTION_EXTRUDER_OFFSET_X, UI_TEXT_EXTRUDER_OFFSET_X2, "")
-UI_MENU_LINK(ui_menu_extruder_offset_x,UI_TEXT_EXTRUDER_OFFSET_X,ui_menu_extruder_offsetx2)
-UI_MENU_ACTION2(ui_menu_extruder_offsety2,UI_ACTION_EXTRUDER_OFFSET_Y, UI_TEXT_EXTRUDER_OFFSET_Y2, "")
-UI_MENU_LINK(ui_menu_extruder_offset_y,UI_TEXT_EXTRUDER_OFFSET_Y,ui_menu_extruder_offsety2)
-#define EXTRUDER_OFFSET_TYPE_ENTRY_XY ,&ui_menu_extruder_offset_x ,&ui_menu_extruder_offset_y
-#else
-#define EXTRUDER_OFFSET_TYPE_ENTRY_XY
-#endif // NUM_EXTRUDER>1
 
 /** \brief Configuration->WobbleFix */
 UI_MENU_CHANGEACTION(ui_menu_wobble_fix_pxy, UI_TEXT_WOBBLE_FIX_PHASEXY, UI_ACTION_WOBBLE_FIX_PHASEXY)
@@ -609,8 +599,8 @@ UI_MENU_CHANGEACTION_FILTER(ui_menu_microsteps_e,  UI_TEXT_MICRO_STEPS_E , UI_AC
 UI_MENU(ui_menu_motor,UI_MENU_MOTOR_COND)
 //############################################################### MOTOR MENU
 
-#define UI_MENU_GENERAL {&ui_menu_general_stepper_inactive,&ui_menu_general_max_inactive EXTRUDER_OFFSET_TYPE_ENTRY_XY}
-UI_MENU(ui_menu_general,UI_MENU_GENERAL)
+#define UI_MENU_IDLE {&ui_menu_idle_motor,&ui_menu_idle_heat}
+UI_MENU(ui_menu_idle,UI_MENU_IDLE)
 /** \brief Configuration menu */
 UI_MENU_CHANGEACTION(ui_menu_preheat_a_bed, "A Bed %Vb C", UI_ACTION_PREHEAT_A_BED)
 UI_MENU_CHANGEACTION(ui_menu_preheat_a_hotend, "A Ext %Ve C", UI_ACTION_PREHEAT_A_HOTEND)
@@ -620,13 +610,13 @@ UI_MENU_CHANGEACTION(ui_menu_preheat_b_hotend, "B Ext %VE C", UI_ACTION_PREHEAT_
 UI_MENU(ui_menu_preheat, UI_MENU_PREHEAT)
 UI_MENU_LINK(ui_menu_conf_preheat, UI_TEXT_PREHEAT_PROFILES, ui_menu_preheat)
 
-UI_MENU_LINK(ui_menu_conf_general,  UI_TEXT_GENERAL,        ui_menu_general)
+UI_MENU_LINK(ui_menu_conf_idle, UI_TEXT_IDLE, ui_menu_idle)
 UI_MENU_LINK(ui_menu_conf_accel,    UI_TEXT_ACCELERATION,   ui_menu_accel)
 UI_MENU_LINK(ui_menu_conf_feed,     UI_TEXT_FEEDRATE,       ui_menu_feedrate)
 UI_MENU_LINK_FILTER(ui_menu_conf_pid, UI_TEXT_TEMPERATURES, ui_menu_pid, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 //#else
 UI_MENU_LINK(ui_menu_conf_motor, UI_TEXT_STEPPER,      ui_menu_motor)
-UI_MENU_LINK(ui_menu_z_calibration, UI_TEXT_ZCALIB,         ui_menu_z)
+UI_MENU_LINK(ui_menu_conf_calibration, UI_TEXT_CALIBRATION, ui_menu_calibration)
 
 UI_MENU_ACTION4(ui_menu_restore_defaults_ack,UI_ACTION_RESTORE_DEFAULTS, UI_TEXT_RESTORE_DEFAULTS, UI_TEXT_CONFIGURATION "?", UI_ACTION_TEXT_YES, UI_ACTION_TEXT_NO)
 UI_MENU_LINK_FILTER(ui_menu_restore_defaults,UI_TEXT_RESTORE_DEFAULTS,ui_menu_restore_defaults_ack, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
@@ -635,14 +625,11 @@ UI_MENU_LINK_FILTER(ui_menu_restore_defaults,UI_TEXT_RESTORE_DEFAULTS,ui_menu_re
 UI_MENU_ACTION2(ui_menu_bed_cutoff_edit, UI_ACTION_BED_CUTOFF, UI_TEXT_BED_CUTOFF_VALUE, "OK: save / BACK")
 UI_MENU_LINK_FILTER(ui_menu_bed_cutoff, "Bed cutoff", ui_menu_bed_cutoff_edit, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_eeprom_recovery, "EEPROM check", UI_ACTION_EEPROM_RECOVERY, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-#define UI_MENU_BED_CUTOFF , &ui_menu_bed_cutoff, &ui_menu_eeprom_recovery
-#define UI_MENU_CONFIGURATION {&ui_menu_conf_general, &ui_menu_z_calibration, &ui_menu_conf_dms, \
+#define UI_MENU_CONFIGURATION {&ui_menu_conf_idle, &ui_menu_conf_calibration, &ui_menu_conf_dms, \
     &ui_menu_conf_wobble, UI_MENU_CONFIGURATION_FAN_COND &ui_menu_conf_pid, &ui_menu_conf_preheat, &ui_menu_conf_motor, \
-    &ui_menu_conf_accel, &ui_menu_conf_feed, &ui_menu_restore_defaults UI_MENU_BED_CUTOFF}
+    &ui_menu_conf_accel, &ui_menu_conf_feed, &ui_menu_bed_cutoff, &ui_menu_eeprom_recovery, &ui_menu_restore_defaults}
 UI_MENU(ui_menu_configuration,UI_MENU_CONFIGURATION)
 /** \brief Main menu */
-UI_MENU_LINK(ui_menu_main1, UI_TEXT_QUICK_SETTINGS,  ui_menu_quick)
-#define UI_MENU_QUICK_SETTINGS_ENTRY    &ui_menu_main1,
 UI_MENU_LINK_FILTER(ui_menu_main2, UI_TEXT_POSITION, ui_menu_positions, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
 #define UI_MENU_POSITION_ENTRY    &ui_menu_main2,
 
@@ -655,6 +642,9 @@ UI_MENU_LINK(ui_menu_main3, UI_TEXT_EXTRUDER, ui_menu_extruder)
 UI_MENU_LINK(ui_menu_main5, UI_TEXT_CONFIGURATION,  ui_menu_configuration)
 #define UI_MENU_CONFIGURATION_ENTRY    &ui_menu_main5
 
-#define UI_MENU_MAIN {UI_MENU_QUICK_SETTINGS_ENTRY UI_MENU_POSITION_ENTRY UI_MENU_PAUSE_POSITION_ENTRY UI_MENU_EXTRUDER_ENTRY &ui_menu_fan_fanspeed, UI_MENU_CONFIGURATION_ENTRY}
+UI_MENU_LINK(ui_menu_main_ports, UI_TEXT_PORTS, ui_menu_ports)
+
+#define UI_MENU_MAIN {&ui_menu_stop_print, UI_MENU_POSITION_ENTRY UI_MENU_PAUSE_POSITION_ENTRY UI_MENU_EXTRUDER_ENTRY \
+    &ui_menu_fan_fanspeed, &ui_menu_speedmultiply, &ui_menu_main_ports, UI_MENU_CONFIGURATION_ENTRY, &ui_menu_restart}
 UI_MENU(ui_menu_main,UI_MENU_MAIN)
 

@@ -34,9 +34,18 @@ def fragments(tests, fw):
         '    if (admitted / 100.0f != Printer::flowMultiplier()) revokeContext();\n    Printer::setFlowMultiplier(admitted / 100.0f);')
     # Pin the actual menu filtering contract rather than inventing masks.
     menus = read('UiMenu.h')
-    for entry in ('UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_ext_origin,UI_TEXT_SET_E_ORIGIN,UI_ACTION_SET_E_ORIGIN,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED )',
-                  'UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_digits_cmp,UI_TEXT_DO_DIGIT_COMPENSATION,UI_ACTION_DIGIT_COMPENSATION,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)'):
-        assert menus.count(entry) == 1, entry
+    # CU068 retired the panel E-origin command entirely. Preserve the
+    # context contract by proving absence, not by accepting an old entry.
+    for name in ('UiMenu.h', 'Ui.h', 'UiActions.cpp', 'UiMenus.h'):
+        source = read(name)
+        assert 'UI_ACTION_SET_E_ORIGIN' not in source and 'ui_menu_ext_origin' not in source, name
+    # Host G92 still owns its E-coordinate path; the actual StartLine
+    # logical E snapshot/restore and all existing event assertions remain.
+    assert read('GCodeCommands.cpp').count('case 92: setLogicalPosition(com);') == 1
+    logical = section(read('GCodeMotion.cpp'), 'void setLogicalPosition(', '\nvoid selectAbsoluteExtrusion(')
+    assert logical.count('Printer::setEPositionMM(com->E);') == 1
+    digit_entry = 'UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_digits_cmp,UI_TEXT_DO_DIGIT_COMPENSATION,UI_ACTION_DIGIT_COMPENSATION,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)'
+    assert menus.count(digit_entry) == 1, digit_entry
     ui = read('UiSettings.cpp')
     edits = section(ui, '    case UI_ACTION_FEEDRATE_MULTIPLY:', '    case UI_ACTION_MOTOR_IDLE:')
     profileEdits = section(ui, '    case UI_ACTION_FLOW_MIN:', '    case UI_ACTION_MICROSTEPS_XY:')
