@@ -27,6 +27,8 @@ using millis_t = uint32_t;
 
 static uint32_t now = 100;
 static bool stopped, thermal, transport, legacyRejected, settingsBlocked, loss;
+static bool diagnosticActive, diagnosticFault, storageTerminal;
+static unsigned diagnosticContinues, diagnosticServices, diagnosticTerminalServices, storageStops;
 static bool held, panelHeld, maintenance, scanHeld;
 static bool queueActive, directActive, jobBusy, motorsOn, heatersOn, allSwitchedOff;
 static bool startActive, scanActive, tuning, motionAllowed, queueAdmitted;
@@ -54,6 +56,7 @@ namespace HAL {
 uint32_t timeInMilliseconds() { return now; }
 uint8_t outputDuty(uint8_t h) { assert(h < NUM_TEMPERATURE_LOOPS); return duty[h]; }
 char readFlashByte(const char* p) { return *p; }
+bool takeCompensationTick() { return false; }
 }
 namespace Com {
 #include "strings.inc"
@@ -80,10 +83,10 @@ void requestDiagnosticReplay() { ++replayReports; }
 namespace Printer {
 MachineInactivity inactivity;
 bool blockAll = false;
-bool heatingInhibited() { return thermal || transport || blockAll; }
+bool heatingInhibited() { return thermal || transport || storageTerminal || blockAll; }
 struct Job {
-    bool emergencyLocked() const { return thermal || transport; }
-    bool nonThermalEmergency() const { return transport; }
+    bool emergencyLocked() const { return thermal || transport || storageTerminal; }
+    bool nonThermalEmergency() const { return transport || storageTerminal; }
     bool motionEmergencyPending() const { return false; }
     bool isBusy() const { return jobBusy; }
     bool commandsBlocked() const { return stopped || emergencyLocked(); }
@@ -107,6 +110,7 @@ void latchOutputInhibit(bool flag) { assert(!flag); legacyRejected = true; }
 void stopPrint() { ++stops; stopped = true; }
 void finishMotionFault() { assert(false); }
 void stopForTransportFault() { transport = true; }
+void stopForDiagnosticStorageFault() { assert(!printJob.emergencyLocked()); storageTerminal = true; ++storageStops; }
 bool panelJogActive() { return panelHeld; }
 void setAccelerationFromGCode(GCode*) { mark("acceleration"); }
 void setFeedrate(float f) { assert(f == 1200.0f); mark("feedrate"); }
@@ -148,13 +152,28 @@ namespace EEPROM { bool settingsReady() { return !settingsBlocked; } }
 namespace Calibration { bool zOffsetHostCommandPending() { return scanHeld; } }
 namespace DiagnosticHistory {
 void request() { mark("history"); }
-void service() {}
+// Instrumented diagnostic media boundary; the extracted command loop retains
+// admission, terminal selection and FIFO authority.
+bool activeUnit() { return diagnosticActive; }
+void continueActive() { assert(diagnosticActive); diagnosticActive = false; ++diagnosticContinues; }
+bool takeStorageFault() { const bool result = diagnosticFault; diagnosticFault = false; return result; }
+void service(bool terminalSettled) {
+    ++diagnosticServices;
+    if (terminalSettled) {
+        assert(Printer::printJob.emergencyLocked());
+        ++diagnosticTerminalServices;
+    }
 }
+}
+static void recalculateZCompensation() { assert(false); } // no due CMP tick in this dispatch fixture
+static void serviceThermalEmergency() { assert(Printer::printJob.emergencyLocked()); }
 namespace Commands {
 void executeGCode(GCode*);
 void commandLoop();
 bool panelJogEntryAllowed();
 void checkForPeriodicalActions(FirmwareState) {}
+bool serviceTemperatureTick() { return false; }
+void serviceStrainGauge() { assert(!Printer::printJob.emergencyLocked()); }
 void setFanSpeed(uint8_t speed) { assert(speed == 0); ++fanOffCalls; }
 }
 static bool isMovingAllowed(const char* label) {
@@ -239,6 +258,8 @@ static void reset() {
     queueActive = directActive = jobBusy = allSwitchedOff = false;
     motorsOn = heatersOn = true;
     stopped = thermal = transport = legacyRejected = settingsBlocked = loss = false;
+    diagnosticActive = diagnosticFault = storageTerminal = false;
+    diagnosticContinues = diagnosticServices = diagnosticTerminalServices = storageStops = 0;
     held = panelHeld = maintenance = scanHeld = false;
     stops = resets = requests = liveReports = replayReports = 0;
     commandQueue = CommandQueue{}; frame = ReceiveFrame{}; serialReceive = ReceiveSession{};
@@ -401,6 +422,44 @@ static void moveContract(unsigned format) {
     wire(format,true,2,2,true); received(2,false);
     assert(queueCalls == 1); // unknown with an axis must not reach planner
 }
+// The new outer diagnostic owner may defer command dispatch; it cannot
+// refresh inactivity or execute an already admitted command in terminal state.
+static void diagnosticContract(unsigned format) {
+    reset(); queueAdmitted = true;
+    wire(format,true,1,1,true);
+    auto* const admitted = GCodeInput::peekCurrentCommand();
+    assert(admitted && replies==ack(1) && !active());
+    diagnosticActive = true;
+    Commands::commandLoop();
+    assert(!diagnosticActive && diagnosticContinues==1 && diagnosticServices==0);
+    assert(GCodeInput::peekCurrentCommand()==admitted && replies==ack(1));
+    assert(!effect && queueCalls==0 && !active());
+    received(1,true,"queueLinearMove");
+    assert(queueCalls==1);
+
+    reset(); queueAdmitted = true;
+    wire(format,true,1,1,true);
+    assert(GCodeInput::peekCurrentCommand() && replies==ack(1));
+    diagnosticActive = true;
+    thermal = true;
+    Commands::commandLoop();
+    assert(!diagnosticActive && diagnosticContinues==1 && diagnosticServices==0);
+    assert(!GCodeInput::peekCurrentCommand() && replies==ack(1));
+    assert(!effect && queueCalls==0 && !active());
+
+    reset(); queueAdmitted = true;
+    wire(format,true,1,1,true);
+    assert(GCodeInput::peekCurrentCommand() && replies==ack(1));
+    diagnosticFault = true;
+    Commands::commandLoop();
+    assert(storageTerminal && !diagnosticFault && storageStops==1);
+    assert(!GCodeInput::peekCurrentCommand() && replies==ack(1));
+    assert(!effect && queueCalls==0 && !active());
+    assert(diagnosticContinues==0 && diagnosticServices==1 && diagnosticTerminalServices==1);
+    Commands::commandLoop();
+    assert(storageStops==1 && diagnosticServices==2 && diagnosticTerminalServices==2);
+    assert(!effect && queueCalls==0 && !active());
+}
 static void other() {
     reset();rawAscii("T1",false);assert(same(effect,"tool")&&!active());
     reset();rawAscii("F1200",false);assert(same(effect,"feedrate")&&!active());
@@ -535,6 +594,7 @@ int main() {
     for(unsigned format=0;format<3;++format) {
         wireContract(format);
         moveContract(format);
+        diagnosticContract(format);
         for (uint16_t motorSeconds : {4,600}) {
             onlineContract(format,1000,motorSeconds);
             onlineContract(format,UINT32_MAX-1000,motorSeconds);

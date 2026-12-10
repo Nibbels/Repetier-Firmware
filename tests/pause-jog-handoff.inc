@@ -123,6 +123,12 @@ void panelExtrusionOwnership() {
     assert(Printer::directCurrentSteps[E_AXIS] == e && Extruder::stepPulses == pulses);
     hostFrame = nullptr;
 
+    // CU-068: manual E at idle is not a logical-coordinate operation.
+    Printer::setEPositionMM(42.5f, 0.000125f);
+    Printer::extrusionPlanner.restoreStepRemainder(0.25f);
+    const auto ecmpCarry = ExtrusionCompensation::prepareRatio(0.375f);
+    Printer::extrusionCompensation.restoreRemainderUnits(ecmpCarry);
+    const auto eMode = Printer::gcodeModes.relativeE();
     output.setAdvanceEnabled(true);
     assert(timeout.setHeatPreference(1)); // 300 s
     assert(timeout.setStepperTimeoutSeconds(1)); // volatile M84 seconds
@@ -145,6 +151,31 @@ void panelExtrusionOwnership() {
     duringPeriodicActions = nullptr;
     assert(lastPulse && !output.pendingSteps() && !Printer::pause.blocksCalibration());
     assert(Extruder::stepPulses == pulses + Printer::manualExtrusionSteps());
+    assert(Printer::moveTarget.machineMM(E_AXIS) == 42.5f);
+    assert(Printer::moveTarget.remainderMM(E_AXIS) == 0.000125f);
+    assert(Printer::extrusionPlanner.stepRemainder() == 0.25f);
+    assert(Printer::extrusionCompensation.remainderUnits() == ecmpCarry);
+    assert(Printer::gcodeModes.relativeE() == eMode);
+    // Preview the next host E coordinate through the actual modal staging
+    // and quantizer, without publishing motion or resetting the idle timer.
+    // The widened sum is an independent oracle for this small exact domain.
+    auto preview = [&](float value, bool relative, int32_t steps, float carry) {
+        MoveTarget draft = Printer::moveTarget;
+        assert(stageModalCoordinate(draft,E_AXIS,value,relative));
+        const float mm = draft.machineMM(E_AXIS), remainder = draft.remainderMM(E_AXIS);
+        const double expected = relative ? double(42.5f)+double(0.000125f)+double(value) : double(value);
+        assert(double(mm)+double(remainder)==expected);
+        ExtrusionPlanner::Prepared next{};
+        assert(Printer::extrusionPlanner.prepareSteps({mm,remainder},1.0f,280.0f,next));
+        assert(next.steps==steps && next.remainder==carry);
+    };
+    preview(43.0f,false,140,0.214996337890625f);
+    preview(0.25f,true,70,0.25f);
+    preview(-0.25f,true,-70,0.25f);
+    preview(0.0f,true,0,0.25f);
+    assert(Printer::moveTarget.machineMM(E_AXIS)==42.5f);
+    assert(Printer::moveTarget.remainderMM(E_AXIS)==0.000125f);
+    assert(Printer::extrusionPlanner.stepRemainder()==0.25f);
     assert(!Printer::canStartPanelJog());
     hostFrame = nullptr;
     assert(Printer::canStartPanelJog());

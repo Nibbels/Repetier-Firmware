@@ -92,7 +92,7 @@ int main() {
         J::CancellingStoppedOutput, J::WaitingToOutput, J::WaitingToIdle
     };
     using T = PrintJob::Terminal;
-    const T terminals[] = {T::None, T::MotionPending, T::MotionDisposed, T::Transport, T::Thermal};
+    const T terminals[] = {T::None, T::MotionPending, T::MotionDisposed, T::Transport, T::Thermal, T::DiagnosticStorage};
     static_assert(MENU_MODE_PAUSED == 4 && MENU_MODE_PRINTING == 16, "historical menu masks");
     const uint8_t masks[] = {0, 4, 16, 20};
     unsigned states = 0, filters = 0, modeChecks = 0;

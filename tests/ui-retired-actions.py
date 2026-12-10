@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CU-007: retired RF panel actions must not regain production consumers."""
+"""Retired RF panel actions and menu definitions must not regain maintained consumers."""
 from pathlib import Path
 import subprocess
 
@@ -14,6 +14,15 @@ RETIRED = (
     "UI_ACTION_RF_SET_SCAN_XY_START",
     "UI_ACTION_RF_SET_SCAN_XY_END",
     "UI_ACTION_RF_RESET",
+    "UI_ACTION_SET_E_ORIGIN",
+    "UI_TEXT_SET_E_ORIGIN",
+    "ui_menu_ext_origin",
+    "ui_menu_quick",
+    "UI_MENU_QUICK",
+    "UI_MENU_QUICK_SETTINGS_ENTRY",
+    "UI_TEXT_QUICK_SETTINGS",
+    "UI_TEXT_GENERAL",
+    "UI_TEXT_ZCALIB",
 )
 SCOPES = (
     "Repetier", "tests", "tools", ".github", "flash_arduino.sh",
@@ -43,7 +52,7 @@ def main():
     pattern = "(" + "|".join(RETIRED) + ")"
     hits = grep(pattern, SCOPES, whole_word=True)
     if hits:
-        raise AssertionError("Retired panel action reference(s):\n" + hits)
+        raise AssertionError("Retired panel identifier reference(s):\n" + hits)
 
     # Report indirect name-generation candidates as review evidence; not every
     # token-paste or partial name is an action producer. Preserve historic
@@ -54,7 +63,7 @@ def main():
     historical = grep(pattern, ("research", "task0032"), whole_word=True)
     if historical:
         print("Historical/research token hits (review, not production):\n" + historical)
-    print(f"CU-007: {len(RETIRED)} retired identifiers absent from maintained source, tests and tools")
+    print(f"Retired UI: {len(RETIRED)} identifiers absent from maintained source, tests and tools")
 
 
 if __name__ == "__main__":

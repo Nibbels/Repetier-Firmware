@@ -72,8 +72,14 @@ template<class Line> void scanLine(Line& line,const EntryView& v,uint8_t row){
         line.text(EVENT_LOG_TEXT("uptime_ms:"));optionalNumber(line,v,Format::UptimeValid,v.uptime());break;
     }
 }
-inline uint8_t rows(const EntryView& v){return scanEntry(v)?3:v.reason()==sharedThermalFaultReason?2:v.reason()<=11?6:1;}
+inline uint8_t evidenceRows(const EntryView& v){return scanEntry(v)?3:v.reason()==sharedThermalFaultReason?2:v.reason()<=11?6:1;}
+inline uint8_t rows(const EntryView& v){return evidenceRows(v)+1;}
 template<class Line,class Cause> void entryLine(Line& line,const EntryView& v,uint8_t row) {
+    if(row==evidenceRows(v)){
+        line.text(EVENT_LOG_TEXT("count:"));line.number(v.count());
+        if(v.count()==UINT32_MAX)line.character('+');
+        return;
+    }
     if(scanEntry(v)){scanLine(line,v,row);return;}
     switch(row){
     case 0:
@@ -109,7 +115,7 @@ template<class Line,class Cause> void entryLine(Line& line,const EntryView& v,ui
 // Reset row cursor when starting/restarting a Reader after Changed.
 template<class Line,class Cause,class Sink> class TextSink {
     Sink& sink_;
-    // Valid rows are 0..5. Keep terminal formatting failure in the cursor.
+    // Valid rows are 0..6. Keep terminal formatting failure in the cursor.
     static constexpr uint8_t Failed=255;
     uint8_t row_=0;
 public:

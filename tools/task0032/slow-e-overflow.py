@@ -94,7 +94,11 @@ PINS = {
     # Recompute every linked cost on the current images.
     "Motion.h": "8cac6244bb9ada3acff6512ac4084af66b569ba7",
     "ManualMotion.h": "abe33a5e66e12e167eb8214beab1da6df9d7b2c7",
-    "PrintJob.h": "7d8ad68ec3f17acceedb95aa1817efa427336516",
+    # CU062: appended DiagnosticStorage terminal and common foreground admission.
+    # Healthy phase/terminal checks, motion admission and Timer0/Timer1 owners
+    # are unchanged. The settled pure-E epoch excludes terminal admission;
+    # all exact linked response costs must still be recomputed.
+    "PrintJob.h": "1087e68736d8c3c72d1149fe97dde2740880c397",
     "MoveQueue.h": "5410b3becc652d323be38e1c417dcc178c48603e",
     "ZMotion.cpp": "66f6b1643be1272f5a653f62624acc8f9008b921",
     "ZMotion.h": "91f4c0de9b66f4ec79de14f6138c4014ca11b875",

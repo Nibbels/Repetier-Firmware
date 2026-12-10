@@ -8,7 +8,6 @@ bool settingsOwned=false;
 bool runtimeServicesReady=false;
 }
 bool& AvrDevice::settingsBusy(){return settingsOwned;}
-bool AvrDevice::logMayAccess(){return !settingsOwned && (SREG & _BV(SREG_I))!=0;}
 void AvrDevice::enableRuntimeServices(){runtimeServicesReady=true;}
 bool AvrDevice::foreground() const {return (SREG & _BV(SREG_I))!=0;}
 bool AvrDevice::ready() const {return eeprom_is_ready() && !(SPMCSR & _BV(SPMEN));}
@@ -34,48 +33,79 @@ void AvrDevice::service() {
 }
 
 #include "DiagnosticHistory.h"
-#include "AvrEventStore.h"
 #include "EventLogService.h"
+#include "EventLogMedia.h"
 #include "ThermalEmergencyReport.h"
 #include "UsbSerial.h"
 
 namespace DiagnosticHistory {
 namespace {
-constexpr uint16_t logBase=0x0E00;
-constexpr uint8_t logSlots=16;
-static_assert(logBase>=EepromZones::End, "diagnostic history overlaps settings");
-static_assert(uint32_t(logBase)+EventLog::Ring<logSlots>::Bytes==uint32_t(E2END)+1,
-              "diagnostic history must end at the physical EEPROM boundary");
-EepromZones::AvrDevice logOwner;
-EventLog::AvrStore<logBase,logSlots,EepromZones::AvrDevice> store(logOwner);
+using History=EventLog::Service<NUM_TEMPERATURE_LOOPS,ThermalEmergency::ReportLine,
+                                ThermalEmergency::Cause,UsbSerial>;
+using WriterFault=EventLog::Writer<NUM_TEMPERATURE_LOOPS>::Fault;
+using MediaFault=EventLog::DiagnosticMedia::Fault;
 UsbSerial sink;
-EventLog::Service<logSlots,NUM_TEMPERATURE_LOOPS,ThermalEmergency::ReportLine,
-                  ThermalEmergency::Cause,UsbSerial> history(sink);
+History history(sink);
+EventLog::DiagnosticMedia media(history.media());
+bool failureReported=false; // diagnostic notification, not a safety latch
+
+// No new media admission during existing foreground owners. A physically
+// admitted unit is continued separately, never rechecked against this gate.
+bool mayStart() {
+    return !EepromZones::AvrDevice::settingsBusy() && (SREG & _BV(SREG_I))!=0;
+}
 }
 
 void request() { history.requestHistory(); }
 
 void recordScan(ScanAbort reason,ScanKind kind) {
-    // RAM-only admission at the confirmed abort. If occupied or failed, the
-    // existing local diagnosis remains available; never delay scan retreat.
-    history.submitScan(reason,kind==ScanKind::HeatBed ? EventLog::ScanContext::HeatBed :
-                       EventLog::ScanContext::ZOffset,HAL::timeInMilliseconds());
+    // RAM-only admission at confirmed abort. Never delay scan retreat.
+    history.submitScan(ThermalEmergency::faultLedger(),reason,
+        kind==ScanKind::HeatBed ? EventLog::ScanContext::HeatBed :
+        EventLog::ScanContext::ZOffset,HAL::timeInMilliseconds());
 }
 
-void service() {
-    // Called only at the top-level command-loop boundary, AFTER the thermal
-    // and protocol services. Never from settings progress, ISR or a wait.
+bool activeUnit() { return media.excludesDispatch(); }
+
+void continueActive() {
+    if(!media.excludesDispatch())return;
+    media.service(HAL::timeInMilliseconds(),false);
+    // Retire the verified result before the next dispatch; never admit
+    // another physical unit here. Logical service may prepare its next one.
+    if(!media.excludesDispatch())history.service(ThermalEmergency::faultLedger());
+}
+
+bool takeStorageFault() {
+    if(failureReported || media.pending() || !history.logFailed())return false;
+    failureReported=true;
+    // A disabled media path is not a diagnosis of a particular dead chip.
+    // Invalid/ambiguous record history and deliberate cancel/contract errors
+    // are distinct from an unsuccessful physical media operation.
+    return history.writer().fault()==WriterFault::Media &&
+           media.fault()!=MediaFault::Canceled && media.fault()!=MediaFault::Contract;
+}
+
+void service(bool terminalSettled) {
+    // Top-level boundary only; no ISR, waits or settings-owned callbacks.
+    if(media.excludesDispatch())return; // active continuation is outer-owned
+    // New terminal admission follows the existing terminal pump and the
+    // separately owned DMS settlement. A fault during ordinary work waits
+    // for the next outer visit. No normal DMS service in the terminal state.
+    if(Printer::printJob.emergencyLocked()&&!terminalSettled)return;
     const auto& ledger=ThermalEmergency::faultLedger();
-    if(!ledger.active()) {
-        if(!history.historyPending()&&!history.scanPending())return;
+    if(!ledger.active()&&!history.historyPending()&&!history.scanPending())return;
+    if(!Printer::printJob.emergencyLocked()) {
         if(Printer::printJob.isBusy() || Printer::pause.isPaused() ||
            PrintLine::hasLines() || PrintLine::directMoveActive() ||
            Printer::needsCMPwait() || isAnyScanRunning() ||
            TemperatureController::autotuneActive())return;
     }
-    if(!EepromZones::AvrDevice::logMayAccess())return;
-    // At most one byte launch or one bounded read/output step; EEPROM busy
-    // returns immediately. No WDT feed, no motion/heating permission change.
-    history.service(store,ledger);
+    if(!mayStart())return;
+    history.service(ledger);
+    media.service(HAL::timeInMilliseconds(),true);
+    // A failed initial admission (contract fault) is terminal for the
+    // backend, not a pending media unit. Publish its logical disposition.
+    if(!media.pending() && history.media().status()==EventLogPage::Status::Failed &&
+       !history.logFailed())history.service(ledger);
 }
 }

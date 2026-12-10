@@ -35,6 +35,7 @@ public:
     bool emergencyLocked() const { return terminal_ != Terminal::None; }
     bool thermalEmergency() const { return terminal_ == Terminal::Thermal; }
     bool transportEmergency() const { return terminal_ == Terminal::Transport; }
+    bool diagnosticStorageEmergency() const { return terminal_ == Terminal::DiagnosticStorage; }
     bool motionEmergencyPending() const { return terminal_ == Terminal::MotionPending; }
     bool nonThermalEmergency() const {
         const Terminal terminal = terminal_;
@@ -54,11 +55,8 @@ public:
         return true;
     }
     // Caller holds interrupt lock, publish terminal admission before power revoke.
-    bool beginTransportEmergency() {
-        if(emergencyLocked())return false;
-        terminal_=Terminal::Transport;
-        return true;
-    }
+    bool beginTransportEmergency() { return beginForegroundEmergency(Terminal::Transport); }
+    bool beginDiagnosticStorageEmergency() { return beginForegroundEmergency(Terminal::DiagnosticStorage); }
     // Caller holds the interrupt lock. Terminal for this boot, even if the
     // old job was idle or already waiting for its automatic output move.
     bool beginThermalEmergency() {
@@ -178,7 +176,12 @@ private:
         Braking, BrakingOutput, Draining, DrainingOutput, CancellingStoppedOutput,
         WaitingToOutput, WaitingToIdle
     };
-    enum class Terminal : uint8_t { None, MotionPending, MotionDisposed, Transport, Thermal };
+    enum class Terminal : uint8_t { None, MotionPending, MotionDisposed, Transport, Thermal, DiagnosticStorage };
+    bool beginForegroundEmergency(Terminal reason) {
+        if(emergencyLocked())return false;
+        terminal_=reason;
+        return true;
+    }
 
     void runCompletion(bool showerrors);
     void presentObject(bool showerrors);
