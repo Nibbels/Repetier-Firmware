@@ -386,12 +386,12 @@ def prepare_image(mod,img):
     # A real trigger transfer has just completed, but its first ADC status
     # poll is due at 120ms. This is active Waiting, never a fabricated sample
     # or the Off state. Its wire transaction is declared prehistory.
-    assert img.sizes['Printer::strainGauge']==144
+    assert img.sizes['Printer::strainGauge']==143
     gauge=img.addr('Printer::strainGauge')
     c.mem[gauge:gauge+11]=bytes([0,0,0,0,0x9c,0,0,0x92,1,1,4])
     c.put(gauge+119,120,4);c.put(gauge+123,0,4);c.put(gauge+127,200,4)
     c.put(gauge+131,0,2);c.put(gauge+137,0);c.put(gauge+138,0)
-    c.put(gauge+139,0);c.put(gauge+141,4);c.put(gauge+142,0);c.put(gauge+143,1)
+    c.put(gauge+139,0);c.put(gauge+140,4);c.put(gauge+141,0);c.put(gauge+142,1)
     c.symput('TwiTransfer::active_',0,2)
     assert not c.symget('TwiTransfer::activeBuffer_',2)
     ui_size,ui_fields=ui_layout(img.board)
@@ -408,7 +408,7 @@ def prepare_image(mod,img):
         calibration='conditional verified Off profile (format 10, empty shape, reference/user/SenseOffset zero); no executed EEPROM load',
         motion='Printing/unlocked with explicitly prepared queue; no host-ingress or PID-tune admission proof',
         dms='single-shot trigger transfer completed at time zero; Waiting with no history, first status at120ms',
-        dmsBytes=bytes(c.mem[gauge:gauge+144]).hex(),
+        dmsBytes=bytes(c.mem[gauge:gauge+143]).hex(),
         ui='released keys; normal character set and last display refresh at time zero',
         initializedDataSha256=hashlib.sha256(bytes(seeded.initial[0x200:last])).hexdigest())
     return seeded

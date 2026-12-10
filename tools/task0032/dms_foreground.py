@@ -205,7 +205,7 @@ class DmsForeground:
 
     def gauge_state(self):
         c=self.c;a=self.gauge
-        return dict(phase=c.mem[a+141],awaiting=bool(c.mem[a+142]),
+        return dict(phase=c.mem[a+140],awaiting=bool(c.mem[a+141]),
             nextAt=c.get(a+119,4),startedAt=c.get(a+123,4),busyUntil=c.get(a+127,4),
             sequence=c.get(a+131,2),historyNext=c.mem[a+137],historySize=c.mem[a+138],
             availability=c.mem[a+139])
