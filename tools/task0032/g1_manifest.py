@@ -14,6 +14,7 @@ from command_foreground import (
     CommandForeground, GCODE_SLOT_BYTES,
     INACTIVITY_ACTIVITY_OFFSET, INACTIVITY_ACTIVITY_BYTES,
 )
+from g1_activity_witness import G1ActivityWitness
 
 
 AXES = ('x', 'y', 'z', 'e')
@@ -167,6 +168,15 @@ class ManifestCommandForeground(CommandForeground):
         # All actual command decoding below uses the sealed per-line manifest.
         super().__init__(foreground, manifest.lines, 'binary-v2', motion_x=0.0)
         self.input_frames = manifest.frames
+        self.activity = G1ActivityWitness(self)
+
+    def enter(self, row):
+        super().enter(row)
+        self.activity.enter(row)
+
+    def store(self, addr, value):
+        super().store(addr, value)
+        self.activity.store(addr, value)
 
     def command(self, ptr):
         c = self.c
@@ -187,6 +197,7 @@ class ManifestCommandForeground(CommandForeground):
         return row
 
     def returned(self, row):
+        self.activity.returned(row)
         if '_commandContext' not in row or row['command']['kind'] != 'execute':
             return super().returned(row)
         # This is the base execute-return contract with the legacy line==1
@@ -202,6 +213,7 @@ class ManifestCommandForeground(CommandForeground):
         d['lastActivityMs'] = self.c.get(self.inactivity + INACTIVITY_ACTIVITY_OFFSET,
                                        INACTIVITY_ACTIVITY_BYTES)
         d['expectedMotionPublication'] = self.expected_motion[line]
+        direct, no_motion_activity = self.activity.finish(row)
         # GCodeMotion::queueLinearMove records activity only when
         # queueGCodeCoordinates returns Published. A valid NoMotion commits
         # modal/quantization state but returns false and records no activity.
@@ -210,9 +222,9 @@ class ManifestCommandForeground(CommandForeground):
         # separately by ManifestPlannerForeground.
         if self.expected_motion[line]:
             assert d['startMs'] <= d['lastActivityMs'] <= self.fg.peripherals.get('elapsedMs', 4), d
-            assert sorted(s['offset'] for s in d['activityStores']) == list(range(INACTIVITY_ACTIVITY_BYTES)), d
+            assert [s['offset'] for s in direct] == list(range(INACTIVITY_ACTIVITY_BYTES)), d
         else:
-            assert not d['activityStores'] and d['lastActivityMs'] == d['startActivityMs'], d
+            assert not direct and d['lastActivityMs'] == no_motion_activity, d
         self.executed.append(dict(start=row['start'], end=row['end'], **d))
 
     def report(self, tx_report):

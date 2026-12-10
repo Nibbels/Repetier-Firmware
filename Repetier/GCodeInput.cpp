@@ -92,6 +92,10 @@ struct ReceiveFrame {
 } frame;
 // Invalidate on every canonical read. The RX head cannot lap a stationary tail.
 uint8_t previewedHead = 0xff;
+// Number of unread leading RX bytes already proved free of M, m and byte 112.
+// Foreground reads shrink the prefix; discard clears it before any tail reset.
+// The RX ISR only appends, so it preserves this fact about unread bytes.
+uint8_t markerFreePrefix = 0;
 
 // Embedded flash commands use the same parser state as incoming serial commands.
 struct ReceiveSession {
@@ -450,6 +454,7 @@ static bool receiveReady() {
     return !commandQueue.full() && !(frame.borrowedText && !commandQueue.empty());
 }
 static void discardUnadmittedFrame() {
+    markerFreePrefix = 0;
     frame.length=frame.expectedLength=0;
     frame.comment=frame.borrowedText=false;
 }
@@ -733,6 +738,8 @@ void GCodeInput::readFrame() {
     do {
         if(GCodeInput::transportFailed())return;
         const uint8_t byte = HAL::serialReadByte();
+        if (markerFreePrefix)
+            --markerFreePrefix;
         if (!frame.length && !frame.comment) {
             if(recovery.phase()==ReplayPhase::Waiting && checkedStream==ReplayMode::Binary && binarySyncZeros<31){
                 if(byte)binarySyncZeros=0;else ++binarySyncZeros;
@@ -875,9 +882,10 @@ void GCodeInput::serviceEmergencyInput() {
     // Avoid the frame copy and checksums for normal G1 traffic. A partial
     // canonical prefix may already contain that byte before this snapshot.
     if (!frame.length) {
-        uint8_t i = 0;
+        uint8_t i = markerFreePrefix;
         while (i < rx.size && (rx[i] | 32) != 'm' && rx[i] != GCodeCommands::EmergencyReset)
             ++i;
+        markerFreePrefix = i;
         if (i == rx.size)
             return;
     }

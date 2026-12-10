@@ -60,7 +60,7 @@ def review_ack_only_source(root):
         # A leading NUL consumes one visit-budget byte via the empty-ASCII
         # path. Only a complete, nonempty frame can reach processFrame.
         ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
-         "e27ad03280f660b0f39f58ed1aa57a4b57406ecc915af41203b7a00618f11512"),
+         "36f8471849829a5a5132aa029518339965e5ef7c91dcacc21e4d268ab5a5d4e8"),
         # A uint32 has at most ten decimal digits. The ACK buffer reserves
         # three bytes for its prefix and two for CRLF before publishing once.
         ("DecimalDigits.h","namespace DecimalDigits {","\n}\n",
@@ -69,14 +69,29 @@ def review_ack_only_source(root):
         # Preview uses the same framer on a local copy with a read-only ring
         # snapshot. It can enter the terminal reset but cannot publish an ACK,
         # advance the receive tail, or admit ordinary motion.
-        ("GCodeInput.cpp","struct ReceiveFrame {","} frame;",
-         "0f2c5096985fc332bc650cf3e9c1e03ce9e0d058d667d3fbf6dec1184e89cdcf"),
+        # Include the preview state: the cached prefix starts empty and
+        # covers only unread bytes already proved free of emergency markers.
+        ("GCodeInput.cpp","struct ReceiveFrame {","// Embedded flash commands use",
+         "67416e208ba9fee143b7f018cdfef99414a627527ba5c521a6756a7f99fcb805"),
         ("GCodeInput.cpp","enum class LineOrder","static bool receiveReady()",
          "00d6aefa668b090869afc82da12188a94524294e32bfdc8db4bf913d2b08d5e1"),
+        # A bulk RX discard must invalidate the proof before resend publication.
+        ("GCodeInput.cpp","static void discardUnadmittedFrame()","} // namespace",
+         "1c7bb345b0df89961eb0e6143e411fff1cf434d7c09489d258984559a862d29b"),
         ("GCodeInput.cpp","__attribute__((noinline)) static bool pendingEmergency","void GCodeInput::readFromSerial()",
-         "19c7e0cb71769c9992c374f2fd62e7552c88df3225c471feabe3d16af71f4159"),
+         "8a9a2598114ddbebde583d548001b7c8c416d13732395518fe7a589c73afd176"),
         ("UsbSerial.h","struct ReceiveSnapshot {","static void write(uint8_t byte);",
          "8083a644baf5876fb52ef97463755f1060b9f745841eba1cbfd53fea8d38d1f7"),
+        # Bind the unchanged owners behind the prefix invariant: replay drops
+        # the ring, one successful read retires one byte, and RX only appends.
+        ("UsbSerial.cpp","bool UsbSerial::tryWriteResendSpan(","uint16_t UsbSerial::transmitRetired()",
+         "f449738330d69e8470cdd878621da78f64628d05fe36a89a7cf4f3e02e4b0f9c"),
+        ("UsbSerial.cpp","bool UsbSerial::available()","// Only the foreground publisher enables UDRE;",
+         "5d14f91d266772bd8c34765538fc20aa6691d6a83f24d5dc8ff2a9d25aa3bcc3"),
+        ("UsbSerial.cpp","inline void UsbSerial::receiveInterrupt()","inline void UsbSerial::transmitInterrupt()",
+         "04237f2ad6ca5b672854f21a1a122e9b069d4f02cf55be996f3f24e924f86c48"),
+        ("HAL.h","    static inline bool serialByteAvailable()","    static inline void serialWriteByte",
+         "9f27777bc62ac404c20052ce3cdcb8a11cdb312aca8a71c3b4dee83be3f55e8d"),
         ("UsbSerial.cpp","bool UsbSerial::tryWriteSpan","void UsbSerial::flush",
          "84ae3b05f5f315c579487fae1b72e26f777196e208d7f88171a31df0e918bf95"),
         ("UsbSerial.h","static constexpr uint8_t receiveBufferSize","static void begin()",
