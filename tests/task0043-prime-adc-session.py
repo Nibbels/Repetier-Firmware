@@ -46,10 +46,11 @@ def main():
     driver = replace(driver, anchor, anchor + "\n    ++oracleVisits;")
     header = replace(header, "    uint16_t sequence_ = 0;", "    uint16_t sequence_ = UINT16_MAX - 1;")
     commands = read("Commands.cpp")
-    delivery = commands[commands.index("void Commands::serviceStrainGauge()"):commands.index("\nstatic void serviceThermalEmergency()")]
+    first = commands.index("void Commands::serviceStrainGauge()")
+    delivery = commands[first:commands.index("\nstatic void serviceThermalEmergency() {", first)]
     delivery = replace(delivery,
-        "    Printer::strainGauge.service(now, Calibration::scanPressure.conversionMode(now));",
-        "    const auto events = Printer::strainGauge.service(now, Calibration::scanPressure.conversionMode(now));\n"
+        "    Printer::strainGauge.service(now, mode);",
+        "    const auto events = Printer::strainGauge.service(now, mode);\n"
         "    if (Printer::startLine.active() && recognitionRequested) deliver(now, events);")
     # Reuse the exact session latch and independent serial oracle. Only its
     # artificial entry/exit sweep is replaced by the actual StartLine owner.

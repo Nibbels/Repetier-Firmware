@@ -38,11 +38,13 @@ static void tick(int16_t digits){
     SessionDelivery::timeWrapSeen|=clockMs<previous;
     beforeVisits=oracleVisits;beforeStarts=oracleStarts;beforePublications=oraclePublications;beforeRetries=oracleRetries;
     const auto d=deliveries;
+    const bool admitted=!Printer::printJob.emergencyLocked();
     Commands::serviceStrainGauge();
-    assert(oracleVisits==beforeVisits+1);
-    assert(deliveries-d==unsigned(Printer::startLine.active()&&recognition));
+    assert(oracleVisits==beforeVisits+unsigned(admitted));
+    assert(deliveries-d==unsigned(admitted&&Printer::startLine.active()&&recognition));
     if(oracleStarts!=beforeStarts)adc.nextResult=digits;
 }
+#include "task0043-prime-terminal-retirement.inc"
 static void nextTrigger(){const auto n=oracleStarts;for(unsigned i=0;n==oracleStarts;++i){assert(i<4000);tick(600);}}
 static void nextPublication(){const auto n=oraclePublications;for(unsigned i=0;n==oraclePublications;++i){assert(i<4000);tick(600);}}
 static bool beginOwnedReference(){

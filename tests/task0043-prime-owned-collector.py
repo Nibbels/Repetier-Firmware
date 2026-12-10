@@ -36,6 +36,11 @@ def compose(source, replace):
     if(profile==Profile::LateContext)reference.invalidate();''')
     source = replace(source, 'if(recognition&&producerOK&&prepared&&reference.state()==State::Ready', 'if(recognition&&producerOK&&prepared&&latestOwned&&sessionValid()&&reference.state()==State::Ready')
     source = replace(source, '    prepared=false;reference.reset();recognition=false;producerOK=false;', '    if(recognition)SessionDelivery::end();\n    prepared=false;latestOwned=false;reference.reset();recognition=false;producerOK=false;')
+    # Each run resets PrintJob as an independent test case. A preceding
+    # terminal case has settled the gauge to Off; restart acquisition
+    # only in this simulated new boot, not during the old terminal job.
+    source = replace(source, '    adc.disconnected=false;gauge.clearZeroOffset();',
+                     '    adc.disconnected=false;gauge.clearZeroOffset();gauge.begin(now);')
     source = replace(source, '    const auto starts=adc.triggers.size();\n    GCode c(enabled);', '''    nextTrigger(); // old conversion begins at exactly the entry clock tick
     const auto starts=adc.triggers.size();
     const auto old=SessionDelivery::old,equal=SessionDelivery::equalTimeOld,owned=SessionDelivery::accepted;
@@ -47,7 +52,10 @@ def compose(source, replace):
     if(enabled&&(p==Profile::EarlyStage||p==Profile::EarlyFault))assert(!referenceBegins&&deniedBaselines==1);
     if(enabled&&(p==Profile::EarlyFault||p==Profile::LateRetry))assert(SessionDelivery::revoked>=revoked+2);
     // Normal ADC service after retirement cannot publish to the old collector.
-    adc.disconnected=false;const auto d=deliveries;nextPublication();assert(deliveries==d);
+    adc.disconnected=false;const auto d=deliveries;
+    if(printJob.emergencyLocked())verifyTerminalRetirement([]{tick(600);});
+    else nextPublication();
+    assert(deliveries==d);
     assert(senseOffsetControl.limitsMatch(active));''')
     # The local variable named active is the pre-existing limits snapshot.
     source = replace(source, 'State::Idle&&!active&&!latestOwned', 'State::Idle&&!::active&&!latestOwned')
@@ -55,6 +63,7 @@ def compose(source, replace):
     source = replace(source, 'assert(cases==64&&accepted==6);', 'assert(cases==74&&accepted==6&&SessionDelivery::sequenceWrapSeen&&SessionDelivery::timeWrapSeen);')
     source = replace(source, 'Task0043 collector-to-exit: tools=%d cases=%u accepted=%u; actual gauge, supported reference, producer failure and manual selection PASS', 'Task0043 session-owned collector-to-exit: tools=%d cases=%u accepted=%u; old=%u equal-time=%u revoked=%u PASS')
     source = replace(source, 'NUM_EXTRUDER,cases,accepted);', 'NUM_EXTRUDER,cases,accepted,SessionDelivery::old,SessionDelivery::equalTimeOld,SessionDelivery::revoked);')
+    source = replace(source, '    std::printf("Task0043 session-owned collector-to-exit:', '    assert(terminalRetirements==1);\n    std::printf("Task0043 prime collector terminal retirement: tools=%d cases=%u PASS\\n",NUM_EXTRUDER,terminalRetirements);\n    std::printf("Task0043 session-owned collector-to-exit:')
     return source
 
 

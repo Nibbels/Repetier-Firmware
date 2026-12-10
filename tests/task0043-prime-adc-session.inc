@@ -23,10 +23,12 @@ static void pump(){
     SessionDelivery::timeWrapSeen|=clockMs<previous;
     beforeVisits=oracleVisits;beforeStarts=oracleStarts;beforePublications=oraclePublications;beforeRetries=oracleRetries;
     const auto n=deliveries;
+    const bool admitted=!Printer::printJob.emergencyLocked();
     Commands::serviceStrainGauge();
-    assert(oracleVisits==beforeVisits+1);
-    assert(deliveries-n==unsigned(Printer::startLine.active()&&recognitionRequested));
+    assert(oracleVisits==beforeVisits+unsigned(admitted));
+    assert(deliveries-n==unsigned(admitted&&Printer::startLine.active()&&recognitionRequested));
 }
+#include "task0043-prime-terminal-retirement.inc"
 static void nextStart(){const auto n=oracleStarts;for(unsigned i=0;n==oracleStarts;++i){assert(i<4000);pump();}}
 static void nextPublication(){const auto n=oraclePublications;for(unsigned i=0;n==oraclePublications;++i){assert(i<4000);pump();}}
 
@@ -97,7 +99,9 @@ static unsigned cases=0,startedCases=0,goodCases=0;
 static void run(Profile p,bool enabled){
     using namespace Printer;
     assert(!startLine.active()&&!active&&!recognitionRequested);
-    printJob=PrintJob{};moveTarget=MoveTarget{};setEPositionMM(10,0.25f);
+    printJob=PrintJob{}; // independent simulated boot after any prior terminal case
+    strainGauge.begin(clockMs); // Off -> Configure only; preserve fixture serial oracle
+    moveTarget=MoveTarget{};setEPositionMM(10,0.25f);
     extrusionPlanner.r=0.125f;extrusionCompensation.rem=77;gcodeModes.relative=true;
     senseOffsetControl.publishStoredLimits(1000,180);senseOffsetControl.setThresholdDigits(1200);senseOffsetControl.setMaxMicrometers(90);
     assert(zOffset.setPersistentOffset({0,-10},50,1280));
@@ -137,7 +141,11 @@ static void run(Profile p,bool enabled){
     assert(zOffset.senseMicrometers()==50&&zOffset.manualMicrometers()==-10);
     assert(digitCompensation.flowProfile().maxDigits==6100);
     // Even an open ADC conversion at exit is never delivered after Idle.
-    const auto delivered=deliveries;nextPublication();assert(deliveries==delivered);
+    const auto delivered=deliveries;
+    if(printJob.emergencyLocked()) {
+        verifyTerminalRetirement([]{pump();});
+    } else nextPublication();
+    assert(deliveries==delivered);
     ++cases;startedCases+=started;goodCases+=eligibleExits;
 }
 int main(){
@@ -146,6 +154,8 @@ int main(){
         Profile::StopWait,Profile::StopService,Profile::ScanBefore,Profile::ScanAfterWait,Profile::NoHeater,Profile::NoBed,Profile::NoHome,
         Profile::NoCmp,Profile::EntryDenied,Profile::EntryTerminal,Profile::ExitAbort,Profile::SkipAtExit,Profile::LateTerminal,Profile::Retry,Profile::Reentry})run(p,enabled);
     assert(cases==40&&startedCases==24&&goodCases==3&&SessionDelivery::sequenceWrapSeen&&SessionDelivery::timeWrapSeen);
+    assert(terminalRetirements==4); // entry and late terminal, recognition on/off
     std::printf("Task0043 actual prime ADC lifetime: tools=%d cases=%u entered=%u delivery-only success=%u old=%u equal-time=%u revoked=%u PASS\n",
         NUM_EXTRUDER,cases,startedCases,goodCases,SessionDelivery::old,SessionDelivery::equalTimeOld,SessionDelivery::revoked);
+    std::printf("Task0043 prime lifetime terminal retirement: tools=%d cases=%u PASS\n",NUM_EXTRUDER,terminalRetirements);
 }
