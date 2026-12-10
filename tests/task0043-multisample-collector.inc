@@ -9,7 +9,7 @@ struct Collector {
         {Lock lock;fence.revokeLocked();fence.discardLocked();}
         armed=false;block.revoke();++breaks;
     }
-    int observe(const StrainGauge& gauge,uint32_t now,uint8_t event,bool nextSupported,bool nextAdmitted=true) {
+    int observe(const StrainGauge& gauge,uint32_t now,uint8_t event,bool nextSupported,bool nextAdmitted=true,bool adaptive=true) {
         if(event&Event::Failed){discard();return -1;}
         int result=-1;
         if(event&Event::Published) {
@@ -22,7 +22,7 @@ struct Collector {
                 if(!dt||dt>200){++late;discard();}
                 else {
                     const auto before=block.decisions;
-                    const int request=block.visit({sample.sequence,started,now,gauge.correctedDigits(sample),600,true,supported},true);
+                    const int request=block.visit({sample.sequence,started,now,gauge.correctedDigits(sample),600,true,supported},adaptive);
                     ++accepted;
                     if(block.decisions!=before) {
                         Lock lock;assert(fence.prepareLocked());result=request;

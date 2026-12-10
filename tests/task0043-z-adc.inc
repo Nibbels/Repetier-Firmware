@@ -136,5 +136,10 @@ static void run(unsigned scenario) {
     TwiTransfer::finishActive();
     useLineageMesh=false;Printer::xyMotion.x=Printer::xyMotion.y=0;
 }
+#include "task0043-z-rearm.inc"
 } // namespace zadc
-static void task0043ZAdc() {for(unsigned scenario=0;scenario<6;++scenario)zadc::run(scenario);}
+static void task0043ZAdc() {
+    for(unsigned scenario=0;scenario<6;++scenario)zadc::run(scenario);
+    for(unsigned scenario=0;scenario<4;++scenario)
+        for(bool wrap:{false,true})zadc::scalarRearm(scenario,wrap);
+}
