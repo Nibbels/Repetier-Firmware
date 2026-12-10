@@ -47,6 +47,8 @@ namespace Printer {
     void discardTerminalMotionLocked();
     void stopForThermalFault();
     void stopForTransportFault();
+    void stopForDiagnosticStorageFault();
+    void stopForForegroundFault(bool diagnosticStorage);
     void latchMotionFault();
     void finishMotionFault();
     void revokeHeaterOutputsLocked(){

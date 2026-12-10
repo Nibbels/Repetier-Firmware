@@ -21,6 +21,14 @@ void StrainGauge::begin(uint32_t now) {
     }
 }
 
+void StrainGauge::settleTerminalTransfer() {
+    availability_ = Availability::Fault;
+    transfer_.cancel(); // TwiTransfer checks the active owner; never cancel a foreign frame.
+    awaitingTransfer_ = false;
+    triggered_ = false;
+    phase_ = Phase::Off;
+}
+
 void StrainGauge::setSampleRateHz(uint8_t hz) {
     hz = RMath::clamp(hz, 1, 8);
     const uint16_t interval = (1000U + hz - 1) / hz;

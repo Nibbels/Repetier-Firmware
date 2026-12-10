@@ -56,14 +56,59 @@ static bool serviceTransportFailure() {
     return Printer::printJob.emergencyLocked();
 }
 
+static void serviceThermalEmergency();
+
+// Only the outer loop may hold a diagnostic media unit across visits. The
+// unrestricted periodic scheduler can dispatch UI/panel/scan work, including
+// another synchronous EEPROM owner. Never enter it with this lease active.
+static void serviceDiagnosticUnit(bool terminal) {
+    if (terminal) {
+        serviceThermalEmergency();
+        GCodeInput::readFromSerial();
+    } else {
+        GCodeInput::readFromSerial();
+        GCodeInput::serviceEmergencyInput();
+        terminal=serviceTransportFailure();
+        if (!terminal) {
+            Commands::serviceTemperatureTick();
+            terminal=serviceTransportFailure();
+        }
+        if (!terminal) {
+            if (!Printer::heatingInhibited() && !Printer::blockAll) {
+                if (HAL::takeCompensationTick()) recalculateZCompensation();
+                Commands::serviceStrainGauge();
+            }
+            terminal=serviceTransportFailure();
+        }
+        // Normal LCD output (including reset delays), UI, feature and scan
+        // dispatch are deferred only until the protected unit settles.
+        if(terminal)serviceThermalEmergency();
+    }
+    if (terminal) {
+        GCodeInput::popCurrentCommand(); // terminal queue, never execute
+    }
+    DiagnosticHistory::continueActive();
+}
+
 void Commands::commandLoop() {
-    if(serviceTransportFailure()) {
+    bool terminal=serviceTransportFailure();
+    if(DiagnosticHistory::activeUnit()) {
+        serviceDiagnosticUnit(terminal);
+        return; // even if the unit completed in this visit
+    }
+    // Backend is already disabled and its lease settled. Consume the one
+    // notification before invoking the separately owned CU062 stop entry.
+    if(DiagnosticHistory::takeStorageFault() && !terminal) {
+        Printer::stopForDiagnosticStorageFault(); // CU062 seam, not defined here
+        terminal=Printer::printJob.emergencyLocked();
+    }
+    if(terminal) {
         // Give retained fault output and the actual thermal pass priority
         // over even a continuous stream of incoming rejected commands.
         checkForPeriodicalActions(NotBusy);
         GCodeInput::readFromSerial();
         GCodeInput::popCurrentCommand(); // old admitted work, never execute
-        DiagnosticHistory::service();
+        DiagnosticHistory::service(true);
         return;
     }
     GCodeInput::readFromSerial();
@@ -130,7 +175,10 @@ bool Commands::serviceTemperatureTick() {
 
 void Commands::serviceStrainGauge() {
     const millis_t now = HAL::timeInMilliseconds();
-    Printer::strainGauge.service(now, Calibration::scanPressure.conversionMode(now));
+    const auto mode = Calibration::scanPressure.conversionMode(now);
+    // Timer1 may publish a terminal fault during the preceding foreground work.
+    if (Printer::printJob.emergencyLocked()) return;
+    Printer::strainGauge.service(now, mode);
 }
 
 static void serviceThermalEmergency() {
@@ -144,6 +192,7 @@ static void serviceThermalEmergency() {
         uid.refreshEmergencyPage();
     }
     uid.serviceDisplay();
+    Printer::strainGauge.settleTerminalTransfer(); // CU062 caller seam, pending review
 }
 
 void Commands::checkForPeriodicalActions(enum FirmwareState state) {

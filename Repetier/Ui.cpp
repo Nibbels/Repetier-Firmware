@@ -697,9 +697,10 @@ __attribute__((noinline)) void UIDisplay::renderEmergencyRow(uint8_t row) {
     if (Printer::printJob.nonThermalEmergency()) {
         ThermalEmergency::PanelLine<UI_COLS> out(printCols);
         switch (row) {
-        case 0: out.text(Printer::printJob.transportEmergency() ? PSTR("COMMUNICATION") : PSTR("MOTION FAULT")); break;
+        case 0: out.text(Printer::printJob.diagnosticStorageEmergency() ? PSTR("STORAGE FAULT") :
+                         Printer::printJob.transportEmergency() ? PSTR("COMMUNICATION") : PSTR("MOTION FAULT")); break;
         case 1: out.text(PSTR("PRINT STOPPED")); break;
-        case 2: out.text(PSTR("CHECK SERIAL")); break;
+        case 2: out.text(Printer::printJob.diagnosticStorageEmergency() ? PSTR("CHECK STORAGE") : PSTR("CHECK SERIAL")); break;
         case 3: out.text(PSTR("RESTART PRINTER")); break;
         }
     } else {

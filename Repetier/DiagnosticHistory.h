@@ -9,5 +9,10 @@ constexpr uint16_t ReadCommand=3950;
 enum class ScanKind : uint8_t { HeatBed, ZOffset };
 void request();
 void recordScan(ScanAbort reason,ScanKind kind);
-void service();
+// Outer loop only. A denied initial admission does not own the bus;
+// an admitted unit must be serviced before any dispatch-capable path.
+bool activeUnit();
+void continueActive();
+bool takeStorageFault();
+void service(bool terminalSettled=false);
 }
