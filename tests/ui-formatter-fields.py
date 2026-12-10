@@ -148,10 +148,10 @@ MicrostepMode microstepMode(MicrostepGroup group) {
     return group == MicrostepGroup::XY ? xyMode : eMode;
 }
 }
+#include "ZScrewAdjustment.h"
 namespace ZScrewAdjustment {
-enum class Status { Unmeasured, Ok, BedTooHigh };
-struct Result { float millimetres, turns; Status status; } result{0, 0, Status::Ok};
-const Result& current() { return result; }
+Advice result{};
+Advice current() { return result; }
 }
 namespace Printer {
 struct {
@@ -308,6 +308,29 @@ int main() {
     }
     ZScrewAdjustment::result.status = ZScrewAdjustment::Status::Unmeasured;
     for (const char* field : {"%zs", "%zS", "%zD"}) check(field, "?");
+    check("%zF", "No scan estimate");
+    ZScrewAdjustment::result = {40, 39, ZScrewAdjustment::Status::NoWindow};
+    for (const char* field : {"%zs", "%zS", "%zD"}) check(field, "?");
+    check("%zF", "Last: no window");
+    ZScrewAdjustment::result.status = ZScrewAdjustment::Status::Estimate;
+    for (int32_t um : {-251,-250,-249,-40,-1,0,1,39,40,41,249,250,251}) {
+        ZScrewAdjustment::result.micrometres = um;
+        auto fixed = [](int32_t milli) {
+            const bool negative = milli < 0;
+            if (negative) milli = -milli;
+            std::string fraction = std::to_string(milli % 1000);
+            return std::string(negative ? "-" : "") + std::to_string(milli / 1000)
+                + "." + std::string(3 - fraction.size(), '0') + fraction;
+        };
+        check("%zF", "Last: est. only");
+        check("%zs", fixed(um));
+        check("%zS", fixed(2 * um));
+        check("%zD", um > 0 ? "Out" : um < 0 ? "In" : "None");
+        check(UI_TEXT_HEAT_BED_ZOFFSET_FIX_Z1, "Screw:" + fixed(um) + "mm");
+        const auto turnRow = fixed(2 * um) + "rev " + (um > 0 ? "Out" : um < 0 ? "In" : "None");
+        check(UI_TEXT_HEAT_BED_ZOFFSET_FIX_Z2, turnRow);
+    }
+    check("%z0", "  42");
     const char* positions[] = {
 #if UI_COLS <= 16
         "1.00","4.00","-1.50","0.50","-2.00"," -0.50"

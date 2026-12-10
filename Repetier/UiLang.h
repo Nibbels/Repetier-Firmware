@@ -155,8 +155,11 @@
 #define UI_TEXT_TIMEOUT "Timeout"
 #define UI_TEXT_AUTODETECT_PID_DONE "PID determined"
 #define UI_TEXT_HEAT_BED_ZOFFSET_SEARCH_STATUS "%zF"
-#define UI_TEXT_HEAT_BED_ZOFFSET_FIX_Z1 "Screw: %zsmm"
-#define UI_TEXT_HEAT_BED_ZOFFSET_FIX_Z2 "%zS[U] (%zD)"
+#define UI_TEXT_HEAT_BED_ZOFFSET_FIX_Z1 "Screw:%zsmm"
+#define UI_TEXT_HEAT_BED_ZOFFSET_FIX_Z2 "%zSrev %zD"
+#define UI_TEXT_Z_SCREW_ESTIMATE "Last: est. only"
+#define UI_TEXT_Z_SCREW_NO_WINDOW "Last: no window"
+#define UI_TEXT_Z_SCREW_UNMEASURED "No scan estimate"
 #define UI_TEXT_STATUSMSG "%os"
 
 // Sensor menu reserves one selection column, "S:", and the unpadded ID.

@@ -17,99 +17,172 @@
 
 #include "Repetier.h"
 #include "ZScrewAdjustment.h"
+#include "ScanProbe.h"
 
 namespace ZScrewAdjustment {
 
-static Advice advice{};
-const Advice& current() { return advice; }
+namespace {
+Advice estimate{};
+uint8_t measuredSlot = 0, measuredTool = 0;
+bool published = false;
 
-void calculate() {
+bool matchingProfileAndTool() {
+    return bedMeshAvailable() && activeBedMeshSlot() == measuredSlot
+        && Extruder::current->id == measuredTool;
+}
+
+// The existing profile resolution domain is 1..65536 steps/mm.
+// A binary32 um/step in that domain is exactly representable in Q30.
+// Temperature inputs below that resolution are enclosed, not rounded inward.
+constexpr int64_t fixedUnit = INT64_C(1) << 30;
+constexpr int64_t numeratorPerUm = 20 * fixedUnit;
+struct FixedBounds { int64_t lo, hi; };
+
+FixedBounds fixedBounds(float value) {
+    // The admitted values fit in int32_t before scaling. Subtracting
+    // their exactly representable integral part gives the exact binary32
+    // fraction (zero integral part or Sterbenz's lemma). Scale only that
+    // fraction, keeping both float-to-integer conversions within int32_t.
+    const int32_t whole = int32_t(value);
+    const float scaled = (value - float(whole)) * float(fixedUnit);
+    const int32_t fraction = int32_t(scaled);
+    const int64_t truncated = int64_t(whole) * fixedUnit + fraction;
+    const float back = float(fraction);
+    return {truncated - (back > scaled), truncated + (back < scaled)};
+}
+
+int64_t positivePart(int64_t value) {
+    return value > 0 ? value : 0;
+}
+
+int32_t wholeMicrometres(int64_t numerator, bool up) {
+    // 20 * 2^30 = 5 * 2^32. Divide the high word of the magnitude
+    // by five; the low word contributes only to the nonzero remainder.
+    // This avoids general 64-bit division/modulo in the linked image.
+    const bool negative = numerator < 0;
+    const uint64_t magnitude = negative ? uint64_t(-numerator) : uint64_t(numerator);
+    const uint32_t high = uint32_t(magnitude >> 32);
+    const uint32_t quotient = high / 5U;
+    const bool fraction = high != quotient * 5U || uint32_t(magnitude) != 0;
+    const int32_t rounded = int32_t(quotient + (fraction && (up != negative)));
+    return negative ? -rounded : rounded;
+}
+} // namespace
+
+Advice current() {
+    // A snapshot, not continuously validated geometry. A slot/tool
+    // mismatch or active scan must not display an old setting as current.
+    if (!published || Calibration::zOffsetScanRunning()
+        || Printer::printJob.emergencyLocked() || !matchingProfileAndTool())
+        return {};
+    return estimate;
+}
+
+void capture(long topSteps, long reliefSteps, uint16_t probeTravelSteps) {
+    // Failed/cancelled/save-rejected scans never publish this pending result.
+    published = false;
+    estimate = {};
+    measuredSlot = activeBedMeshSlot();
+    measuredTool = Extruder::current->id;
+
+    const auto& hotend = Extruder::current->tempControl;
+    const auto& bed = heatedBedController;
+    const auto now = HAL::timeInMilliseconds();
+    const float hotendC = hotend.currentTemperatureC;
+    const float bedC = bed.currentTemperatureC;
+    const float umPerStep = Printer::mmPerStep(Z_AXIS) * 1000.0f;
+    // Representation only: the completed fit is signed16 and local
+    // relative depth is in [0, relief], with an unsigned16 profile relief.
+    // The existing profile scale domain bounds the fixed-point product.
+    // +/-65536 C is an arithmetic input bound, not a heater limit.
+    // Ordered comparisons reject nonfinite readings as well.
+    if (!matchingProfileAndTool() || reliefSteps < 0 || reliefSteps > UINT16_MAX
+        || topSteps < INT16_MIN || topSteps > long(INT16_MAX) + reliefSteps
+        || !probeTravelSteps || !hotend.readingFresh(now) || !bed.readingFresh(now)
+        || !(hotendC >= -65536.0f && hotendC <= 65536.0f)
+        || !(bedC >= -65536.0f && bedC <= 65536.0f)
+        || !(umPerStep >= 1000.0f / 65536.0f && umPerStep <= 1000.0f))
+        return;
+
+    // Legacy illustrative thermal model, not measured physical bounds.
+    // The considered temperature interval includes the measured state,
+    // a nominal 20 C room and the old reference temperatures. Unknown
+    // soak at measurement and at the eventual state can differ by up to
+    // the historical 150 um *in this model*, in either direction.
+    constexpr int64_t roomC = 20 * fixedUnit;
+    constexpr int64_t referenceBedC = 120 * fixedUnit;
+    // Exact legacy decimal coefficients 19/20 and 30/20. Accumulate in
+    // twentieths of Q30 um before a single directed integer conversion.
+    constexpr int64_t soak = 150 * numeratorPerUm;
+    constexpr int64_t clearance = 50 * numeratorPerUm;
+    const auto hotendFixed = fixedBounds(hotendC);
+    const auto bedFixed = fixedBounds(bedC);
+    const int64_t expansion = 19 * positivePart(hotend.heaterCutoffC * fixedUnit - hotendFixed.lo)
+        + 30 * positivePart(referenceBedC - bedFixed.lo) + soak;
+    const int64_t contraction = 19 * positivePart(hotendFixed.hi - roomC)
+        + 30 * positivePart(bedFixed.hi - roomC) + soak;
+
+    // ScanProbe rejects the boundary before evaluating loaded contact.
+    // ZMotion has a separate physical correction bound. Neither bound
+    // guarantees that there is enough approach left for a valid DMS fit
+    // or for every nominal/direct/dynamic compensation position.
+    const uint16_t probeLimit = probeTravelSteps < 32768U ? probeTravelSteps : 32768U;
+    const uint16_t loadedReach = probeLimit - 1U;
+    const uint16_t correctionReach = Printer::zMotion.minOvertravel();
+    const uint16_t reach = loadedReach < correctionReach ? loadedReach : correctionReach;
+
+    // h = signed contact height, s = mechanical screw shift.  The gap
+    // at switch zero is s-h. The smallest modeled gap is obtained at
+    // the lower bound. Upper bound uses the deepest known profile node
+    // and leaves DMS/CMP/unknown geometry reserves unallocated.
+    // Roundoff at a whole-um boundary must not turn a mathematically
+    // empty discrete window into a one-point estimate. The guarded
+    // |geometry| <= 98303 steps and scale <= 1000 um/step give a total
+    // numerator magnitude < 2^61, including the thermal terms.
+    const int64_t scaledStep = fixedBounds(umPerStep).lo;
+    const int64_t lower = int64_t(topSteps) * scaledStep * 20 + expansion + clearance;
+    const int64_t upper = (int64_t(topSteps) - reliefSteps + reach) * scaledStep * 20 - contraction;
+    estimate.micrometres = wholeMicrometres(lower, true);
+    estimate.upperMicrometres = wholeMicrometres(upper, false);
+    estimate.status = estimate.micrometres <= estimate.upperMicrometres
+        ? Status::Estimate : Status::NoWindow;
+}
+
+void report() {
+    published = !Calibration::zOffsetScanRunning() && !Printer::printJob.emergencyLocked()
+        && matchingProfileAndTool();
+    const Advice result = published ? estimate : Advice{};
+
     Com::printFLN(PSTR(" "));
     Com::printFLN(PSTR("Z screw:"));
-
-    if (!Extruder::current->tempControl.readingFresh() || !heatedBedController.readingFresh()) {
-        advice = {};
-        Com::printFLN(PSTR("Temperature unavailable"));
-        return;
-    }
-
-    // Start with a fresh Z scan on the same tool. Ideally the printer is
-    // initially cold and has just reached its target temperatures.
-    // Include a reserve for unknown subsequent heat soak as well as the
-    // desired nozzle clearance at the reference hotend and bed temperatures.
-    // Thermal model constants; preserve the existing reference assumptions.
-    const float maxExtruderTemperatureC = Extruder::current->tempControl.heaterCutoffC;
-    constexpr float referenceBedTemperatureC = 120.0f;
-    constexpr float bedExpansionUmPerC = 1.5f;
-    constexpr float extruderExpansionUmPerC = 0.95f;
-    constexpr float additionalExpansionUm = 150.0f;
-    constexpr float clearanceReserveUm = 50.0f;
-
-    // Highest signed mesh coordinate, not the physical clearance.
-    const float meshMaximumUm = (float)bedMeshHighestZSteps() * Printer::mmPerStep(Z_AXIS) * 1000.0f;
-
-    float extruderTemperatureC = Extruder::current->tempControl.currentTemperatureC;
-    if (extruderTemperatureC < 20.0f)
-        extruderTemperatureC = 20.0f; // Use room temperature as the minimum reference.
-
-    const float bedTemperatureC = heatedBedController.currentTemperatureC;
-
-    // Extrapolate the measured state to the reference temperatures.
-    const float coldMeshMaximumUm = meshMaximumUm
-        + (maxExtruderTemperatureC - extruderTemperatureC) * extruderExpansionUmPerC
-        + (referenceBedTemperatureC - bedTemperatureC) * bedExpansionUmPerC;
-    const float warmMeshMaximumUm = coldMeshMaximumUm + additionalExpansionUm;
-
-    Com::printFLN(PSTR("[um]:"));
-    Com::printFLN(PSTR("Mesh max: "), meshMaximumUm);
-    Com::printFLN(PSTR("Max E expansion: "), (maxExtruderTemperatureC - extruderTemperatureC) * extruderExpansionUmPerC);
-    Com::printFLN(PSTR("Max bed expansion: "), (referenceBedTemperatureC - bedTemperatureC) * bedExpansionUmPerC);
-    Com::printFLN(PSTR("Mesh max at Tmax (cold): "), coldMeshMaximumUm);
-    Com::printFLN(PSTR("Mesh max at Tmax (warm): "), warmMeshMaximumUm);
-
-    // A cold or partially soaked machine may still expand. Recommend the
-    // conservative correction; a fully soaked machine could use up to the
-    // additional expansion reserve less clearance (screw in / bed up).
-    const float correctionUm = warmMeshMaximumUm + clearanceReserveUm;
-
-    Com::println();
     Com::printSharpLine();
-    Com::printF(PSTR("Correction: "), correctionUm, 0);
-    Com::printF(PSTR(" [um] = "), correctionUm * 0.001f, 3);
-    Com::printFLN(PSTR(" [mm]"));
-
-    advice.millimetres = correctionUm * 0.001f;
-
-    const float screwTurns = correctionUm * 0.002f; // 0.5 mm per turn, input in um.
-    Com::printF(PSTR("Turns: "), screwTurns, 1);
-    Com::printF(PSTR(" turns = "), screwTurns * 360, 0);
-    Com::printF(PSTR(" deg"));
-
-    advice.turns = screwTurns;
-
-    if (screwTurns > 0)
-        Com::printFLN(PSTR(" (+ out/CCW, bed down)"));
-    else
-        Com::printFLN(PSTR(" (- in/CW, bed up)"));
-
-    Com::printFLN(PSTR("Start cold; adjust just heated."));
-    advice.status = Status::Ok;
-#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-    // The RF2000 mechanical minimum is half a turn (0.25 mm).
-    // Physical confirmation of the RF2000v2 limit remains open.
-    if (-0.5f <= screwTurns && correctionUm < 40.0f) {
-        Com::printFLN(PSTR(" (Z screw OK)"));
-    } else if (correctionUm >= 40.0f) {
-        Com::printFLN(PSTR(" (Bed too high: screw out!)"));
-        advice.status = Status::BedTooHigh;
-    }
-    Com::printFLN(PSTR(" (RF2000: min 0.5 turn=0.25 mm)"));
-#else
-    if (correctionUm >= 40.0f) {
-        Com::printFLN(PSTR(" (Bed too high: screw out!)"));
-        advice.status = Status::BedTooHigh;
-    }
+    if (result.status == Status::Unmeasured) {
+        Com::printFLN(PSTR("No scan estimate; check mesh, tool and temperature"));
+    } else {
+        Com::printFLN(PSTR("Last scan; legacy thermal model only"));
+        Com::printF(PSTR("Model window [um]: "), result.micrometres);
+        Com::printFLN(PSTR(" .. "), result.upperMicrometres);
+        if (result.status == Status::NoWindow) {
+            Com::printFLN(PSTR("No model fit; check bed relief and travel"));
+        } else {
+            Com::printF(PSTR("Correction: "), result.micrometres);
+            Com::printF(PSTR(" [um] = "), result.millimetres(), 3);
+            Com::printFLN(PSTR(" [mm]"));
+            Com::printF(PSTR("Turns: "), result.turns(), 3);
+            if (result.micrometres > 0)
+                Com::printFLN(PSTR(" (+ out/CCW, bed down)"));
+            else if (result.micrometres < 0)
+                Com::printFLN(PSTR(" (- in/CW, bed up)"));
+            else
+                Com::printFLN(PSTR(" (zero shift in model)"));
+            Com::printFLN(PSTR("Nominal 0.5 mm/turn; verify screw"));
+#if MOTHERBOARD == DEVICE_TYPE_RF2000
+            Com::printFLN(PSTR("RF2000: check half-turn setting"));
 #endif
+        }
+        Com::printFLN(PSTR("DMS/CMP, shape, tool and thermal reserves unverified"));
+        Com::printFLN(PSTR("Check clearance and reach; rescan after adjustment"));
+    }
     Com::printSharpLine();
 }
 

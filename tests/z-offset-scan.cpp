@@ -304,8 +304,16 @@ int16_t probeDigits() {
         std::lround(std::max(0.0, -122.5 - Printer::zMotion.scanSteps()) * 1000));
 }
 namespace ZScrewAdjustment {
-void calculate() {
-    assert(Printer::zMotion.scanSteps() == 0);
+unsigned captures = 0;
+long measuredTop = 0;
+void capture(long top, long relief, uint16_t reach) {
+    assert(relief == 75 && reach == scanSettings.maxTravelSteps);
+    measuredTop = top;
+    ++captures;
+}
+void report() {
+    assert(Printer::zMotion.scanSteps() == 0 && captures == 1);
+    assert(measuredTop == (budgetPhysical ? -1600 : -123));
     ++reported;
 }
 }
@@ -351,6 +359,7 @@ long getZMeshDepth_CurrentXY() {
 bool WorkingBedMesh::selectSlot(char slot) { slot_ = slot; return true; }
 uint8_t activeBedMeshSlot() { return workingMesh.activeSlot(); }
 long bedMeshHighestZSteps() { return workingMesh.highestZSteps(); }
+short bedMeshLowestZSteps() { return workingMesh.lowestZSteps(); }
 bool WorkingBedMesh::loadSector(unsigned int address, bool) {
     assert(address == BedMeshProfile::slotAddress(1));
     ++loaded;
@@ -926,15 +935,16 @@ int main(int argc, char** argv) {
     const bool off = !std::strcmp(argv[1], "slot-off");
     const bool unchanged = !std::strcmp(argv[1], "unchanged");
     const bool zeroLearning = !std::strcmp(argv[1], "zero-learning");
+    const bool halfLearning = !std::strcmp(argv[1], "half-learning");
     const bool cancelFinish = !std::strcmp(argv[1], "cancel-final");
     const bool stopFinish = !std::strcmp(argv[1], "stop-final");
     const bool motorOff = !std::strcmp(argv[1], "motor-off-final");
     failSave = !std::strcmp(argv[1], "save-failed");
     if (off) workingMesh.selectSlot(0);
     if (unchanged) seedDepth = -123;
-    if (zeroLearning) {
+    if (zeroLearning || halfLearning) {
         auto settings = zOffsetScan.settings();
-        settings.learningRate = 0;
+        settings.learningRate = halfLearning ? 0.5f : 0.0f;
         zOffsetScan.configure(settings);
     }
     meshAvailable = !missing;
@@ -974,7 +984,7 @@ int main(int argc, char** argv) {
         assert(Com::transcript.back() == "Z-offset scan complete");
         assert(Com::transcript[Com::transcript.size()-2].find("Z correction [mm]: ") == 0);
         const auto& output = Com::corrections.front();
-        const long expectedSteps = unchanged || zeroLearning ? 0L : (budgetPhysical ? -1600L : -123L) - seedDepth;
+        const long expectedSteps = unchanged || zeroLearning ? 0L : halfLearning ? -12L : (budgetPhysical ? -1600L : -123L) - seedDepth;
         assert(output.precision == 4 && output.millimeters == expectedSteps * Printer::mmPerStep(Z_AXIS));
     }
     if (*homeFault) {
@@ -1007,6 +1017,14 @@ int main(int argc, char** argv) {
     if (unchanged || zeroLearning) {
         assert(!saveAttempts && reported == 1 && cmpEnables == 1 && homedXY == 1);
         assert(workingMesh.entry(4, 4) == seedDepth && storedMesh.entry(4, 4) == seedDepth);
+        return 0;
+    }
+    if (halfLearning) {
+        // From -100 to -123 at 50%, the stored reference rounds to -112.
+        // The advisory's fresh observation remains -123, checked by report().
+        assert(saveAttempts == 1 && reported == 1 && cmpEnables == 1);
+        assert(workingMesh.entry(4, 4) == -112 && storedMesh.entry(4, 4) == -112);
+        assert(ZScrewAdjustment::measuredTop == -123);
         return 0;
     }
     if (clearanceOverload) {
