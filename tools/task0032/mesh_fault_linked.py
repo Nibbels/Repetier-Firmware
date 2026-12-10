@@ -6,7 +6,7 @@ then compose the independently verified exact-image masked cutoff suffix.
 """
 import struct
 from command_foreground import checked_frames
-from mesh_live_linked import MeshLiveWitness, ReadyAtAddressStart, initial_image, PRESS, MAXIMUM_RATE, SEGMENT_SLOTS, HEADER_ADDRESS, header
+from mesh_live_linked import MeshLiveWitness, ReadyAtAddressStart, initial_image, PRESS, MAXIMUM_RATE, SEGMENT_SLOTS, HEADER_ADDRESS, header, transport_terminal_owner
 from nested_e_linked import MotionPathCharge, receiver_bounds, transmitter_bounds, trial
 from printline_layout import QUEUE_METADATA
 from usart_rx import UsartRx
@@ -44,7 +44,7 @@ class FaultWitness(MeshLiveWitness):
         img=fg.c.img
         self.reset=img.symbols['Commands::emergencyStop()']
         self.storage_range=linked_range(img,'WorkingBedMesh::saveProfileOffset(')
-        self.failure_range=linked_range(img,'serviceTransportFailure()')
+        self.terminal_owner=None
         self.loss_addr=img.addr('UsbSerial::lossFlags_')
         self.terminal_addr=img.addr('Printer::printJob')+5
         assert img.sizes['Printer::printJob']==6
@@ -70,7 +70,7 @@ class FaultWitness(MeshLiveWitness):
         if addr==self.terminal_addr and value:
             assert self.mode=='sticky-FE' and value==3 and self.loss is not None
             assert clock.vector is None and not c.flag(7)
-            assert self.failure_range[0]<=clock.instruction_pc<self.failure_range[1]
+            self.terminal_owner=transport_terminal_owner(c,clock.instruction_pc)
             self.finish(clock.instruction_pc)
 
     def finish(self,pc):
@@ -124,7 +124,7 @@ class FaultWitness(MeshLiveWitness):
                 minimumObservedLeaseLeftTicks=power.min_left,
                 scope='actual finite nonexpired positive heater before terminal cutoff; suffix separate'))
         raise AdmissionReached(dict(mode=self.mode,endpoint=endpoint,endpointCycle=clock.now(),
-            endpointPc=hex(pc),stack=[hex(a) for a in stack],queueAtWrite=self.queue_at_start,
+            endpointPc=hex(pc),terminalOwner=self.terminal_owner,stack=[hex(a) for a in stack],queueAtWrite=self.queue_at_start,
             liveWriteFirstStart=begin,faultWireStart=offered[0]['start'],lastFaultWireComplete=last['complete'],
             lastFaultUdrReadComplete=last['readComplete'],wireCompleteToAdmissionCycles=clock.now()-last['complete'],
             udrToAdmissionCycles=clock.now()-last['readComplete'],stickyStore=self.loss,

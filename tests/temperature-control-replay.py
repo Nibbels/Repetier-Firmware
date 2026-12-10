@@ -272,6 +272,7 @@ namespace Printer {
         bool isIdle() const { return !isBusy() && !commandsBlocked(); }
         bool emergencyLocked() const { return isAnyTempsensorDefect(); }
         bool transportEmergency() const { return false; } // thermal-only fixture
+        bool diagnosticStorageEmergency() const { return false; }
         bool nonThermalEmergency() const { return false; }
         bool motionEmergencyPending() const { return false; }
     } printJob;
@@ -298,6 +299,7 @@ namespace Printer {
         bool fresh=false;
         bool readDigits(millis_t, int16_t& digits) const { digits=42; return fresh; }
         int16_t effectiveZeroOffset() const { return 0; }
+        void settleTerminalTransfer() { fresh=false; }
     } strainGauge;
 }
 namespace Calibration { struct { unsigned conversionMode(millis_t) const { return 0; } } scanPressure; }
@@ -1921,7 +1923,7 @@ def main():
         "conversion.inc": conversion.split(include, 1)[1],
         "control.inc": control.split(include, 1)[1].replace('#include "UsbSerial.h"', '').replace('#include "GCodeInput.h"', ''),
         "bed-setter.inc": section(extruder, "void Extruder::setHeatedBedTemperature(", "void Extruder::disableAllExtruders("),
-        "scheduler.inc": section(commands, "static bool serviceTransportFailure()", "void Commands::commandLoop()")
+        "scheduler.inc": section(commands, "static bool serviceTransportFailure()", "static void serviceThermalEmergency();")
             + section(commands, "bool Commands::serviceTemperatureTick()", "bool Commands::waitForMotion("),
         "com.inc": "\n".join(f"constexpr int {n}={i};" for i,n in enumerate(field_names + ["FieldCount"])),
         "coolers.inc": (FW / "HotendCoolers.cpp").read_text().split(include, 1)[1],

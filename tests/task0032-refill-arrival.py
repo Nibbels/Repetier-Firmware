@@ -140,9 +140,14 @@ UNIT = 1 << 23
 # actual source replay and fresh linked IRQ/service costs remain mandatory.
 # CU052: the unused planSteps method is removed; only the header pin changes.
 # Retain the CU053 exact motion/publication pins and independent refill oracles.
+# CU062: reviewed the only changed input (Printer.cpp). The transport stop
+# delegates to the common outer foreground terminal owner, with a second
+# diagnostic-storage admission reason; both cut/discard the same old epoch.
+# All 12 other pinned sources are byte-identical. No accepted-manifest arrival
+# or E publication/period change; actual linked costs must be requalified.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': 'ae05b322e7e6bd15190cc237724abc86c61d5cac814b31fae1cc1cf0bfb806b9',
+    'Repetier/Printer.cpp': '68f370d2856d895aca2351ddf2b1166bfa5952aab63f0f34c2b1ee0065697a11',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': '3e9da0677825b01eef497c6b50a500a59280a6b05bb0513ef350d8dff54b30e5',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',

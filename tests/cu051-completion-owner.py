@@ -30,6 +30,7 @@ static unsigned reads, finishes, scans, reports, allowances, tails, presentation
 static unsigned action;
 static bool incoming, panelPress, panelAccepted, transportFault, emergencyInput, hostScan, deferPanel;
 static unsigned dispatched, popped, periodic, history;
+static bool diagnosticFault;
 struct GCode {};
 static GCode command;
 static bool expectedPrinting, stoppedPresentation;
@@ -62,6 +63,12 @@ namespace Printer {
     struct Start{bool active()const{return primeActive;}}startLine;
     struct Pause{bool blocksCalibration()const{return pauseActive;} bool isPaused()const{return pauseActive;}}pause;
     ExtrusionOutput extrusionOutput;
+    // The full output-cut and active-media behavior has separate CU062/066 tests.
+    void stopForDiagnosticStorageFault(){
+        assert(irq);
+        InterruptProtectedBlock lock;
+        assert(printJob.beginDiagnosticStorageEmergency());
+    }
     void finishPrintStop(){
         assert(irq && printJob.stopBraking());
         ++finishes;
@@ -93,7 +100,16 @@ static bool serviceTransportFailure(){
 static bool deferHostForPanel(GCode*){return deferPanel;}
 namespace Calibration {bool zOffsetHostCommandPending(){return hostScan;}}
 namespace HAL {uint32_t timeInMilliseconds(){return now;}}
-namespace DiagnosticHistory {void service(){++history;}}
+namespace DiagnosticHistory {
+    // This completion-owner fixture never admits an active diagnostic media lease.
+    bool activeUnit(){return false;}
+    bool takeStorageFault(){const bool fault=diagnosticFault;diagnosticFault=false;return fault;}
+    void service(bool terminalSettled=false){
+        if(terminalSettled)assert(Printer::printJob.emergencyLocked());
+        ++history;
+    }
+}
+static void serviceDiagnosticUnit(bool){assert(false && "active media covered by CU062/066 replays");}
 enum FirmwareState{NotBusy,Calibrating,Processing,Paused};
 namespace Commands {
     void commandLoop();
@@ -177,6 +193,7 @@ static void reset(){
     irq=true;queued=direct=settled=hostQueued=hostDeferred=false;now=0;
     heatBlocked=scanActive=primeActive=tuneActive=panelActive=pauseActive=false;
     incoming=panelPress=panelAccepted=transportFault=emergencyInput=hostScan=deferPanel=false;
+    diagnosticFault=false;
     dispatched=popped=periodic=history=0;
     reads=finishes=scans=reports=allowances=tails=presentations=0;
     action=0;expectedPrinting=stoppedPresentation=false;
@@ -349,6 +366,12 @@ int main(){
         reset();assert(j.requestPresentation());hostQueued=true;*fault=true;
         Commands::commandLoop();assert(j.emergencyLocked()&&!tails&&!presentations&&!dispatched&&!hostQueued&&history==1);++count;
     }
+    // An outer storage-fault notification also supersedes reserved presentation.
+    reset();assert(j.requestPresentation());hostQueued=diagnosticFault=true;
+    Commands::commandLoop();
+    assert(j.diagnosticStorageEmergency()&&!diagnosticFault&&!tails&&!presentations&&!dispatched&&!hostQueued&&history==1);
+    Commands::commandLoop();
+    assert(j.diagnosticStorageEmergency()&&!tails&&!presentations&&!dispatched&&history==2);++count;
     // Ordinary Stop still waits for the canceled FIFO to retire.
     reset();j.admitPrintMotion();assert(j.beginStop()&&j.finishStop(0));service(2001);
     now=3002;hostQueued=true;stoppedPresentation=true;Commands::commandLoop();

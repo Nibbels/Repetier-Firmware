@@ -74,7 +74,7 @@ def make_fragments():
                             s["GCodeThermal.cpp"], "void reportTemperature(") + "}\n",
                         function(s["Commands.cpp"], "static bool serviceTransportFailure("),
                         function(s["Commands.cpp"], "bool Commands::serviceTemperatureTick("),
-                        function(s["Commands.cpp"], "static void serviceThermalEmergency("),
+                        function(s["Commands.cpp"], "static void serviceThermalEmergency() {"),
                         function(s["Commands.cpp"], "void Commands::checkForPeriodicalActions(")))
     # Execute the real M105 terminal branch after healthy terminal admission;
     # sequencing, replay/rejection and parser coverage remain in receiver tests.
@@ -180,12 +180,14 @@ namespace Printer {
         bool emergencyLocked() const{return locked;}
         bool nonThermalEmergency() const{return nonThermal;}
         bool transportEmergency() const{return nonThermal;}
+        bool diagnosticStorageEmergency() const{return false;}
         bool completionActive() const{return false;}
     } printJob;
     struct {bool active() const{return false;}} startLine;
     struct {
         bool readDigits(millis_t,int16_t& d) const{d=-42;return gaugeValid;}
         int16_t effectiveZeroOffset() const{return 7;}
+        void settleTerminalTransfer(){gaugeValid=false;}
     } strainGauge;
     bool panelJogActive(){return false;}
     void servicePanelJog(){}
