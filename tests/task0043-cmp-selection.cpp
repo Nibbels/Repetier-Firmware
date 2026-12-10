@@ -96,6 +96,14 @@ using namespace Printer;
 static void eq(int16_t p,int16_t s){const auto a=senseOffsetControl.limits();assert(a.thresholdDigits==p&&a.maxMicrometers==s&&senseOffsetControl.limitsMatch(a));}
 static void saved(int16_t p,int16_t s){const auto a=senseOffsetControl.storedLimits();assert(a.thresholdDigits==p&&a.maxMicrometers==s);}
 static bool finish(){InterruptProtectedBlock lock;return senseOffsetControl.finishPresetLocked(true,1500);}
+static void sample(unsigned n=1){while(n--)serviceSenseOffset(true,3000,{false,false});}
+static void assertPhysical(int16_t sense){
+    assert(zOffset.senseMicrometers()==sense&&zOffset.manualMicrometers()==-10);
+    assert(zOffset.persistentOffset().referenceFine==1280);
+}
+#ifdef TASK0043_SELECTED_CMP
+#include "task0043-cmp-selected.inc"
+#else
 static void reset(bool automatic=true){
     assert(interruptsEnabled&&!beforeLock);{InterruptProtectedBlock lock;assert(!senseOffsetControl.finishPresetLocked(false,0));}
     scan=prime=paused=blockAll=false;calibration=unlocked=true;printJob=PrintJob{};printJob.admitPrintMotion();
@@ -105,12 +113,7 @@ static void reset(bool automatic=true){
     assert(zOffset.setPersistentOffset({1280,-10},0,1280));
     extrusionCompensation.reset();
 }
-static void sample(unsigned n=1){while(n--)serviceSenseOffset(true,3000,{false,false});}
 static void select(int16_t p,int16_t s,uint8_t mask){InterruptProtectedBlock lock;senseOffsetControl.selectFieldsLocked({p,s},mask);}
-static void assertPhysical(int16_t sense){
-    assert(zOffset.senseMicrometers()==sense&&zOffset.manualMicrometers()==-10);
-    assert(zOffset.persistentOffset().referenceFine==1280);
-}
 static void physicalReset(){
     unsigned cases=0;
     for(bool automatic:{false,true})for(unsigned mask=0;mask<4;++mask)
@@ -178,3 +181,4 @@ static void decodedDefaults(){
     std::printf("Task0043 actual decoder selection: %u valid stored-domain/override cases PASS\n",cases);
 }
 int main(){physicalReset();eligibility();toggleAndCap();decodedDefaults();}
+#endif

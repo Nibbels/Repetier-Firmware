@@ -1,5 +1,27 @@
 # Captured tagged-path E demand and physical-ledger comparison — Task0043 (2026-12-10)
 
+## Selected CMP context and one-shot composition
+
+Question: do the actual CMP transaction, Z-home preparation and no-CMP service preserve the selected single P and an already consumed M3912 success, while invalidating physical/numerical evidence? This is a private source composition, not a shipping hook implementation. Reuse `once_per_epoch(single_threshold_header(...))` unchanged. One shared fragment builder supplies both the retained historical comparison and the selected comparison; no duplicate controller or compatibility API.
+
+Three private test files change: `task0043-cmp-selection.py`, `.cpp` and new `task0043-cmp-selected.inc`. All 35 historical assertions and the complete 287-byte historical stdout remain unchanged. The selected header differs from the already tested policy only by the existing scratch `suspendMeasurementLocked()` bridge. Both comparisons use byte-identical actual CMP disable/enable, home prefix and pressure-service fragments. Their original selection-clearing lines are removed only in scratch; all physical resets remain.
+
+| Added selected case | Independent acceptance |
+| --- | --- |
+| Six Collecting/Prepared/Applied × CMP/Z-home cases | Saved P2400/cap180; applied recognition P1500 then manual P1600. Context loss keeps P1600 and saved2400. Collecting/Prepared rejects the old proposal even with admitted=true/P2500, then permits a fresh previously unused attempt. Applied rejects another begin both before and after no-result cleanup. |
+| One no-sample service case | Seed physical offset50 and a nine-sample old window after CMP closure, isolating the service from the earlier transaction reset. A sampleDue=false visit clears physical/window state, retains P/consumption and requires ten fresh samples after re-enable. |
+| Four off/on/publication/cap controls | A short off/on with no service cannot reuse nine old samples; a context ABA at the publication lock vetoes the prepared increment under Prepared and Applied; lowering cap25 does not remove existing physical clearance50 or rearm recognition. |
+
+The physical oracle is separate from the selected P: CMP closure clears correction target and ECMP ratio but initially retains direct remaining7, ECMP remainder17 and physical SenseOffset50. The service clears physical SenseOffset. Z-home preparation also clears the homed bit, direct remainder, ECMP remainder and layer tracking. Manual -10um and persistent referenceFine1280 are retained; expected effective offsets are checked as fixed 64/0 steps under the fixture's existing 1280 steps/mm convention.
+
+Two deliberate negative builds compile successfully and then abort at their specific independent assertion: (1) only the context bridge changes Applied to Revoked, exposing a later false-cleanup rearm; (2) restore the actual unmodified Z-home prefix with its P-zero writer. Both require SIGABRT and the expected assertion text, not merely a nonzero process or compilation error. Every executable runs in the temporary build directory. No generated crash output enters the checkout.
+
+Local diagnostics and independent review PASS with the existing C++11/O2/Wall/Wextra/Werror/UBSan/no-recover flags. Four compiles succeed with empty stderr; positive executions return0, the two negatives return-6. Full output637 bytes, SHA256 `80c76a6441616d6eda185a86d7dff85e5054d99d2c69427637ab7857ac2ad31c`; historical prefix287 bytes, `452cd632c43ac741fcaf82ee061de3a1434cfa3120ba9e42087fc7c239690d45`, byte-identical to original #2759; selected positive rows272 bytes, `2379693d1fd114347881b4ba6d32df51c4b121c82a1cfd8ece341f5adfa7783f`.
+
+The additive successor retains all compatibility repairs from 0768986d on production basis Main ddeb69b1. It also synchronizes exact Main 06bbc41b0b4e19ba88d07487ab0d658d48eb33d3: only the two newer Task0032 coordination files differ from ddeb69b1, copied without alteration. Its full canonical/native/CMake/pair/supplemental qualification is still required. Intermediate #2765/#1201 on merge dc10fe94 are superseded rather than a new qualified reference; #1721 succeeded. The last fully qualified reference remains e7f99/713b1479 until the common successor passes. No production or shared fixture change.
+
+Limits: only the Z-home preparation prefix executes here. Full homeAxis/homeZAxis, actual reference queries/CMP waits and presentObject must still be composed; no physical endstop or hardware proof. The service retains the historical nominal/fade eligibility comparison and does not establish strict first-actual-model-layer admission. The historical epoch-reopen experiment explicitly permits full-home reopening while Printing; it is not the selected same-job layer rule. [Concrete next owner composition](../adaptive-sense-offset-settings.md#remaining-physical-and-first-layer-owner-composition).
+
 ## Main compatibility after the prose checkpoint
 
 ### Changed tested merge and exact failure
