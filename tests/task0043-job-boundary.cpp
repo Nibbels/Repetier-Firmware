@@ -171,7 +171,7 @@ static void homesAndGaps(){
     }
 #ifdef TASK0043_SELECTED_JOB_BOUNDARY
     assert(cases==384&&!homeResets);
-    std::printf("Task0043 selected job/home boundary: %u G28/idle cases, no selection reset or one-shot rearm PASS\n",cases);
+    std::printf("Task0043 selected job/home callers: %u G28/idle cases, wrapper preserves selection and one-shot PASS\n",cases);
 #else
     assert(cases==384&&homeResets==9);
     std::printf("Task0043 actual job/home boundary: %u G28/idle cases, %u full-home rearm comparisons PASS\n",cases,homeResets);

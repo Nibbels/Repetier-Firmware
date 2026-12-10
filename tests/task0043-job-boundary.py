@@ -80,9 +80,9 @@ def main():
                 rows, old = output.splitlines(keepends=True), previous.splitlines(keepends=True)
                 assert len(rows) == len(old) == 4
                 assert rows[1:3] == old[1:3], "selected G28 policy changed completion/Stop outcomes"
-                assert rows[0] == b"Task0043 selected job/home boundary: 384 G28/idle cases, no selection reset or one-shot rearm PASS\n"
+                assert rows[0] == b"Task0043 selected job/home callers: 384 G28/idle cases, wrapper preserves selection and one-shot PASS\n"
                 assert rows[3] == b"Task0043 selected idle panel: 8 owner/queue/wait cases, P and consumed recognition preserved PASS\n"
-                print("Task0043 selected completion/Stop epoch: 496 actual-owner cases; all G28 and idle-panel output preserve P/one-shot, only admitted completion or accepted Stop rearms PASS")
+                print("Task0043 selected completion/Stop epoch: 496 caller-lifecycle cases; G28 wrapper and idle-panel output preserve P/one-shot, completion/accepted Stop rearms; inner homing supplied PASS")
 
 
 if __name__ == "__main__":
