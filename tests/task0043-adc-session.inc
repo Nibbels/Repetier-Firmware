@@ -75,11 +75,11 @@ static void nextPublication(){
 static void firstTwo(){
     for(unsigned n=0;sessionAccepts<2;++n){assert(n<4000);pump();}
 }
-int run(){
+int run(bool diagnostic=false){
     entryMode=true;recognitionRequested=true;active=false;
     auto& gauge=Printer::strainGauge;adc.readyAt=clockMs+39;gauge.begin(clockMs);
     unsigned cases=0,restarters=0,faults=0;
-    for(route=0;route<3;++route)for(auto trigger:{Mode::Free,Mode::Ready,Mode::Hold}){
+    for(route=diagnostic?3:0;route<(diagnostic?4:3);++route)for(auto trigger:{Mode::Free,Mode::Ready,Mode::Hold}){
         mode=trigger;
         for(unsigned offset=0;offset<=132;++offset){
             // Sweep entry after every one of 133 consecutive visits
@@ -105,10 +105,11 @@ int run(){
         assert(sessionAccepts==prior&&revoked==ignored+2&&phase==Phase::Revoked);
         end();++faults;
     }
-    assert(cases==1197&&restarters==9&&faults==9&&sequenceWrapSeen&&timeWrapSeen);
+    const unsigned routes=diagnostic?1:3;
+    assert(cases==399*routes&&restarters==3*routes&&faults==3*routes&&sequenceWrapSeen&&timeWrapSeen);
     assert(accepted==2*(cases+restarters)&&old&&equalTimeOld&&combined&&revoked==2*faults);
-    std::printf("Task0043 ADC session entry: %u sweep, %u immediate restart, %u fault/recovery cases; accepted=%u pre-session=%u equal-time-old=%u revoked=%u combined=%u PASS\n",
-        cases,restarters,faults,accepted,old,equalTimeOld,revoked,combined);
+    std::printf("Task0043 %sADC session entry: %u sweep, %u immediate restart, %u fault/recovery cases; accepted=%u pre-session=%u equal-time-old=%u revoked=%u combined=%u PASS\n",
+        diagnostic?"diagnostic ":"",cases,restarters,faults,accepted,old,equalTimeOld,revoked,combined);
     return 0;
 }
 } // namespace SessionDelivery

@@ -33,13 +33,16 @@ def main():
     header = replace(header, "    uint16_t sequence_ = 0;", "    uint16_t sequence_ = UINT16_MAX - 1;")
     delivery = section(commands, "void Commands::serviceStrainGauge()", "\nstatic void serviceThermalEmergency()")
     delivery = replace(delivery,
-        "    Printer::strainGauge.service(now, Calibration::scanPressure.conversionMode(now));",
-        "    const auto events = Printer::strainGauge.service(now, Calibration::scanPressure.conversionMode(now));\n"
+        "    Printer::strainGauge.service(now, mode);",
+        "    const auto events = Printer::strainGauge.service(now, mode);\n"
         "    if (Printer::startLine.active() && recognitionRequested) deliver(now, events);")
     fragments = {
         "StrainGauge.h": header,
         "strain-gauge-firmware.inc": driver,
         "delivery.inc": delivery,
+        "diagnostic.inc": section(commands, "static void serviceDiagnosticUnit(bool terminal) {", "\nvoid Commands::commandLoop()"),
+        "terminal.inc": replace(section(commands, "static void serviceThermalEmergency() {", "\nvoid Commands::checkForPeriodicalActions("),
+                                "static void serviceThermalEmergency() {", "static void runTerminalService() {"),
         "periodic.inc": section(commands, "void Commands::checkForPeriodicalActions(", "\n} // checkForPeriodicalActions") + "\n} // checkForPeriodicalActions\n",
         "eeprom.inc": section(read("EepromZoneAvr.cpp"), "void AvrDevice::service()", "\n}\n\n#include \"DiagnosticHistory.h\""),
         "cmp.inc": section(read("Printer.cpp"), "void Printer::disableCMPnow(bool wait)", "\n// The thermal caller"),
@@ -55,6 +58,14 @@ def main():
         print(f"Task0043 shared ADC delivery: {len(on.splitlines()) - 1} identical route attempts/profile (off/on/inactive); trace sha256={hashlib.sha256(on).hexdigest()}")
         print(on.splitlines()[-1].decode("ascii"))
         print(subprocess.check_output([str(exe), "entry"], text=True, timeout=30), end="")
+        off, on, inactive = [subprocess.check_output([str(exe), str(profile)], timeout=30) for profile in (3, 4, 5)]
+        assert off == on == inactive, "recognition changed diagnostic-unit ADC trace"
+        print(f"Task0043 diagnostic ADC delivery: {len(on.splitlines()) - 1} identical route attempts/profile (off/on/inactive); trace sha256={hashlib.sha256(on).hexdigest()}")
+        print(on.splitlines()[-1].decode("ascii"))
+        print(subprocess.check_output([str(exe), "diagnostic-entry"], text=True, timeout=30), end="")
+        for route in range(4):
+            for cut in range(4):
+                print(subprocess.check_output([str(exe), "terminal", str(route), str(cut)], text=True, timeout=10), end="")
 
 
 if __name__ == "__main__":

@@ -84,10 +84,11 @@ def fragments(tests, fw):
     anchor = 'uint8_t StrainGauge::service(uint32_t now, TriggerMode trigger) {'
     files["strain-gauge-firmware.inc"] = replace(adc["instrument"](driver), anchor, anchor + '\n    ++oracleVisits;')
     commands = (fw / "Commands.cpp").read_text(encoding="utf-8")
-    delivery = commands[commands.index('void Commands::serviceStrainGauge()'):commands.index('\nstatic void serviceThermalEmergency()')]
+    first = commands.index('void Commands::serviceStrainGauge()')
+    delivery = commands[first:commands.index('\nstatic void serviceThermalEmergency() {', first)]
     files["delivery.inc"] = replace(delivery,
-        '    Printer::strainGauge.service(now, Calibration::scanPressure.conversionMode(now));',
-        '    const auto events = Printer::strainGauge.service(now, Calibration::scanPressure.conversionMode(now));\n'
+        '    Printer::strainGauge.service(now, mode);',
+        '    const auto events = Printer::strainGauge.service(now, mode);\n'
         '    if (Printer::startLine.active() && recognition) deliver(now, events);')
     files["session-core.inc"] = session_core(tests, replace, "uint32_t(UINT16_MAX)-15")
     files["owned-collector.inc"] = compose((tests / "task0043-prime-collector-exit.inc").read_text(encoding="utf-8"), replace)
