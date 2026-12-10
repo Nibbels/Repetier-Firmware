@@ -77,3 +77,28 @@ The tool CLI requires the evidence directory, retained canonical archive, exact 
 | g1_manifest.py | `5200ccf0a63d5709075095178f96d89fe1485aa56d426b4852d90ab355984372` |
 | g1_queue_witness.py | `db37d22c421f4a9802e349bf893e42b635b619c5e4d907783e14e9a9b14a8ab7` |
 | g1_helper_profile.py | `6804f25a93ad5a105c9eb6b558c0f67868366fab5c8e72f8b82119006fc0afdb` |
+
+## Qualified Main recovery and current integration
+
+Exact Main `1f369e2b5194a8a45aa5f0b06bcf0ac659d808ac` is fully development-qualified: [Canonical #2758](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48653882729), [Native #1194](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48653882680), [Supplemental #1714](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48653882632) SUCCESS. Actual four ZIP CRC/digests, 40 canonical/native member hashes, 137 maintained source hashes, 14 supplemental source hashes and four CMake identities checked. Independent native comparison passes four boards and all six negative controls; 733/560/423/633 differing bytes are fully resolved. Canonical artifact16460288817:81091257 B, SHA256 `ef6bfe607164c7ba857dbee3e37e96dbfadfd0ffc21a5cb5a5bf863a4e02cf31`; native16462353232:30014809 B, `b8e63a1f41f34b2a87c803bcf05e7e95900ad4409623c9b31c12e4fa3bfb7800`. Supplemental16459473771/16459293395 digests `f94a24e9019dd8312bc3949decb28dcec6f81af1eb3188d28add681fc5a83433` / `f8d480af2149ad7cff55a7819e7507c13e32eb00881f8bb4e944b0b26b78f75f`.
+
+All four full canonical ELFs and16 actual image members are byte-identical to retained #2736 (20/20). Maps are separately hash-verified, not claimed equal. Resources and 7704 A73 / 29962 IRQ numeric scalars are unchanged. Thus the existing finite72-case CU027 scope and eight G1 cases apply to that unchanged canonical program. No new global/hardware claim; RF1000 progress diagnostic and release flags retain their original non-closure. Prose successors through `360eaf48` change only excluded coordination Markdown.
+
+The next Main push is `fdabd0dea8ce62b93f41bfeba094cd97c2cf9628`: true CU056 merge `e5fbf17f`, witness `944f2521`, then true CU069 merge `fdabd0de`. Both PR226/255 are verified merged. Exact prepared source/mode identities were independently checked; CU056/069 have nine shared paths, eight merge cleanly. Arrival manually preserves the CU056 M360 Printer pin and both CU069 StepExecutor pins and their distinct source-review reasons; no oracle, numeric limit or guard changed. Nine targeted combined checks pass: hotend-limit contract, EEPROM storage, pause, preheat, thermal, UI, arrival, G1 manifest and G1 queue. No bytecode/untracked artifacts were produced. New Canonical #2762 / Native #1198 are running; Supplemental #1718 SUCCESS. Exact combined-image acceptance, all eight G1 cases and changed-image CU027 remain required, independently of individual worker green results.
+
+### Additional CU056 image checks before composition
+
+The unchanged G1 observer also passes all eight cases against actual worker testmerge `d8f3f68acf35a63740a4df698029438f804debfa`, Canonical #2752 artifact16459602352,80683640 B,SHA256 `30f1b8068ac220c08cc13940d59484ed15180a1c07dd613e1795cb1cebf2fad1`. All four observer source hashes remain those listed above. These images are retained by CU056's already verified bridge transfer; no duplicate transfer was made. Every case preserves96 commands/ACKs, exact physical counts, complete drain and all invariants. These are individual CU056 results, not the combined CU069 program.
+
+| Board | Case | Through last ACK, B/s | Result SHA256 |
+| --- | --- | ---: | --- |
+| RF1000 | x | 4699.169 | `497f76af3dea151161a9b3231afc0a4cec19f355ff6eba568a7020350a3fa84f` |
+| RF1000 | xe | 4104.552 | `e9bd55049fda9d367ef0b00e3561ce2461894b7e04e86ac636be57aecd518782` |
+| RF2000 | x | 4572.735 | `1880e6a951567b9d9952e97b87513684db1c9a4d677f42d3ccad1e13837c5b82` |
+| RF2000 | xe | 3997.409 | `f7a390b49d295d4cd94f94ebf0c0efadeeeb3c29ca68d51af5219cf8c633e7e0` |
+| RF2000v2 | x | 4570.558 | `cb3c76a911e5125bbcbd2be79fde9546fc6edac8c7f65138c3bf5bd2b5266c77` |
+| RF2000v2 | xe | 4888.094 | `085deab58f48aa412fe394e43371cc14189897867b005294c7ee53d6e9a83466` |
+| RF2000-X44 | x | 4584.465 | `30b3194e8d7e4c2dc0489b4425da8746fb222adacba85727c469d529ded130db` |
+| RF2000-X44 | xe | 4025.157 | `d9db7ec572581a46491d9ba304b92e8e5adaa84c4196a4fcf6c32a1f916db7d1` |
+
+The retained, unchanged CU027 `advice_linked.py` also passes72/72 on these CU056 images:24 captures +48 reports, six cold/hot/zero/negative/empty/unavailable cases per board, empty/full TX and800/640-cycle RX fixtures. Each report receives127/127 bytes, no loss, FIFO2 sufficient, RX prefix<=98 clocks; capture mask<=9 clocks, additional capture/report stack43/51 B. Max capture clocks10587/10568/10562/10568; report return279220/300336/279852/300336. Result SHA256 `d6fdc451915a09109e27a8f3bd6932f591d5e7402973a180827cca11414f269b`,69391 B. Driver17161 B SHA256 `f1e22837936cf02fa9250fa73554be23a21fe46defbdf541fb9a48efa6a57f4e`; its durable retained input/bridge receipt is already recorded in planner-refill. Dependencies come from the candidate's own137-member source bundle with all hashes checked. Scope remains seeded capture/report/USART, without physical scan or full scheduler/ADC/TWI/watchdog concurrency. Reuse on any later Main requires actual image equality; combined CU056/CU069 normally changes those images and must run this unchanged driver again.
