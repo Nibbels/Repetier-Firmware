@@ -49,10 +49,7 @@ uint32_t Printer::maxTravelAccelerationStepsPerSquareSecond_[4];
 
 uint8_t Printer::flag0 = 0;
 uint8_t Printer::flag1 = 0;
-uint8_t Printer::flag3 = 0;
-
-
-uint8_t Printer::menuMode_ = 0;
+uint8_t Printer::xyReferenceFlags = 0;
 
 
 long Printer::maxSoftEndstopSteps_[2] = { 0 };
@@ -65,7 +62,7 @@ float Printer::maxZJerk_;                                          // Maximum al
 ZOffset Printer::zOffset;
 SenseOffsetControl Printer::senseOffsetControl{SENSIBLE_PRESSURE_MAX_OFFSET};
 ZMotion Printer::zMotion{ZAXIS_STEPS_PER_MM};
-MachineInactivity Printer::inactivity(STEPPER_INACTIVE_TIME * 1000UL, MAX_INACTIVE_TIME * 1000UL);
+MachineInactivity Printer::inactivity;
 IdleStatus Printer::idleStatus;
 PrintLayers Printer::layers{ZAXIS_STEPS_PER_MM};
 DigitCompensation Printer::digitCompensation{
@@ -79,7 +76,6 @@ MoveTarget Printer::moveTarget;
 WobbleCorrection Printer::wobbleCorrection;
 CartesianPlanner Printer::cartesianPlanner;
 XYMotion Printer::xyMotion;
-char Printer::ZMode = DEFAULT_Z_SCALE_MODE;                       // Z-min distance or nominal layer height
 
 volatile char Printer::blockAll = 0;
 
@@ -262,8 +258,8 @@ void Printer::setFeedrate(float feedrate) {
         Printer::feedrate = next;
 }
 
-// Host and typed internal moves share the same modal coordinate and
-// extrusion rules. Prime-line machine-coordinate targets are separate.
+// Decoded host G0/G1 use modal coordinates and extrusion rules.
+// Typed internal moves have separate admission and coordinate contracts.
 static bool gcodeExtrusionCalibrated() {
     if (!Extruder::allHeatersCalibrated()) {
         Com::printFLN(PSTR("Error: PID tune required before printing"));
@@ -285,12 +281,12 @@ static __attribute__((noinline)) bool stageModalCoordinate(MoveTarget& draft, ui
 }
 
 static QueueMoveResult publishGCodeMove(MoveTarget& draft, bool isXYZMove,
-                                       bool isEMove, bool internal, float feedrate) {
+                                       bool isEMove, float feedrate) {
     if (!isXYZMove && !isEMove) return QueueMoveResult::NoMotion;
     // Only ordinary host G0/G1 requests are eligible for the nominal
     // step-domain floor, after actual physical geometry is prepared.
-    const auto result = PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,isXYZMove,0,!internal);
-    if (result == QueueMoveResult::Published && !internal)
+    const auto result = PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,isXYZMove,0,true);
+    if (result == QueueMoveResult::Published)
         Printer::admitPrintMotion();
     return result;
 }
@@ -315,6 +311,10 @@ bool Printer::queueGCodeCoordinates(GCode* com) {
         return false;
     }
     if (!PrintLine::waitForXFreeLines(1) || isAnyScanRunning()) return false;
+    if (!bedCalibrationReady()) {
+        Com::printErrorFLN(PSTR("G0/1: select Off or scan bed"));
+        return false;
+    }
     // The panel can jog an unknown axis locally. A host motion needs a
     // full machine reference, still valid after any foreground queue wait.
     if (!areAxisHomed()) {
@@ -336,7 +336,7 @@ bool Printer::queueGCodeCoordinates(GCode* com) {
         Com::printErrorFLN(PSTR("G0/1: invalid transformed position"));
         return false;
     }
-    const auto result = publishGCodeMove(draft,xyz,e,com->internalCommand,proposedFeedrate);
+    const auto result = publishGCodeMove(draft,xyz,e,proposedFeedrate);
     if (result == QueueMoveResult::Rejected) {
         Com::printErrorFLN(PSTR("G0/1: invalid prepared motion"));
         return false;
@@ -344,30 +344,6 @@ bool Printer::queueGCodeCoordinates(GCode* com) {
     Printer::feedrate=proposedFeedrate;
     return result == QueueMoveResult::Published;
 } // queueGCodeCoordinates
-
-bool Printer::queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin) {
-    float proposedFeedrate;
-    if (axis > E_AXIS || !isfinite(value) || !MotionNumericDomain::scaleFeedrate(
-            feedrateMmMin,feedrateMultiply,Printer::feedrate,proposedFeedrate)) return false;
-    const bool xyz = axis != E_AXIS;
-    if (!xyz && !gcodeExtrusionCalibrated()) return false;
-    if (!xyz && !isExtrusionAllowed(value)) {
-        if (feedrateMmMin>0) Printer::feedrate=proposedFeedrate;
-        return false;
-    }
-    if (!PrintLine::waitForXFreeLines(1)) return false;
-    if (!xyz && !gcodeExtrusionCalibrated()) return false;
-    if (!MotionNumericDomain::scaleFeedrate(feedrateMmMin,feedrateMultiply,
-                                             Printer::feedrate,proposedFeedrate)) return false;
-    MoveTarget draft=moveTarget;
-    const bool e = !xyz && isExtrusionAllowed(value);
-    if ((xyz || e) && !stageModalCoordinate(draft,axis,value,
-                     xyz?gcodeModes.relativeXYZ():gcodeModes.relativeE())) return false;
-    const auto result=publishGCodeMove(draft,xyz,e,true,proposedFeedrate);
-    if (result==QueueMoveResult::Rejected) return false;
-    Printer::feedrate=proposedFeedrate;
-    return result==QueueMoveResult::Published;
-}
 
 /** \brief Move printer the given number of steps. Puts the move into the queue. Used by e.g. homing commands. */
 bool Printer::queueRelativeStepsCoordinates(long dx, long dy, long dz, long de, float feedrate, bool waitEnd, QueueMoveMode mode) {
@@ -399,13 +375,13 @@ bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de,
     draft.addMM(Y_AXIS,dy);
     draft.addMM(Z_AXIS,dz);
     draft.addMM(E_AXIS,de);
-    if (PrintLine::prepareQueueMove(draft,mode,!waitEnd,feedrate,false,0,false,xyAccelerationLimit)
-        == QueueMoveResult::Rejected) return false;
+    const auto result = PrintLine::prepareQueueMove(draft,mode,!waitEnd,feedrate,false,0,false,xyAccelerationLimit);
+    if (result == QueueMoveResult::Rejected) return false;
+    if (result == QueueMoveResult::Published)
+        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
 
     if (waitEnd && !Commands::waitForMotion(Commands::MotionWait::QueueAndZ, Commands::PauseWait::Resume))
         return false;
-
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
     return true;
 } // queueRelativeMMCoordinates
 
@@ -453,7 +429,7 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     }
 
     PrintLine::prepareDirectMove(steps, false);
-    if (configuration == DirectMoveMode::PauseExtrusion)
+    if (configuration == DirectMoveMode::DeferredExtrusion)
         return;
 
     while (PrintLine::directMoveActive()) {
@@ -491,7 +467,7 @@ void Printer::setOrigin(float xOff, float yOff, float zOff) {
     if (someFailed) {
         // we can not set the origin when we do not know the home position
         Com::printFLN(PSTR("Warning: home axes before setting nonzero offsets"));
-        showError((void*)ui_text_set_origin, (void*)ui_text_home_unknown);
+        showError(ui_text_set_origin, ui_text_home_unknown);
     }
 } // setOrigin
 
@@ -665,7 +641,8 @@ void Printer::enableSenseOffsetnow(void) {
 
 void Printer::enableCMPnow(void) {
     InterruptProtectedBlock lock;
-    if (areAxisHomed() && movementUnlocked() && !isAnyScanRunning() && !blockAll && !printJob.commandsBlocked())
+    if (bedCalibrationReady() && areAxisHomed() && movementUnlocked() && !isAnyScanRunning()
+        && !blockAll && !printJob.commandsBlocked())
         zMotion.enableCompensation();
 }
 
@@ -717,8 +694,17 @@ void Printer::discardTerminalMotionLocked() {
     PrintLine::discardQueuedMoves();
 }
 void Printer::stopForTransportFault() {
+    stopForForegroundFault(false);
+}
+
+void Printer::stopForDiagnosticStorageFault() {
+    stopForForegroundFault(true);
+}
+
+// Safe outer foreground boundary only, outside suspended slot publication.
+void Printer::stopForForegroundFault(bool diagnosticStorage) {
     InterruptProtectedBlock noInts;
-    if(!printJob.beginTransportEmergency())return;
+    if(!(diagnosticStorage ? printJob.beginDiagnosticStorageEmergency() : printJob.beginTransportEmergency()))return;
     revokeHeaterOutputsLocked();
     stopTerminalMotionLocked();
     discardTerminalMotionLocked();
@@ -768,6 +754,11 @@ void Printer::stopPrint() {
     if (PrintLine::directMoveActive())
         PrintLine::stopDirectMove();
     noInts.unprotect();
+    // Cut every fitted output before target reports can wait for UART TX.
+    // Unlike the terminal cut, this does not inhibit the admitted E tail.
+    HAL::revokeAllHeaters();
+    Extruder::setHeatedBedTemperature(0);
+    Extruder::setTemperatureForAllExtruders(0);
     pause.cancel();
     // Common stationary fast path. The regular foreground service retries
     // until both motion owners and the Advance balance have settled.

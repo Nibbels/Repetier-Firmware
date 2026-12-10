@@ -62,6 +62,7 @@ enum DirectMovePhase : char {
 };
 
 enum class GuardedStop : uint8_t { Normal = 0, Closed = 32, Open = 64, Distance = 96 };
+enum class GuardedMoveOwner : uint8_t { Diagnostic, Presentation };
 enum class GuardedMoveStatus : uint8_t { Denied, Cancelled, Limit, SwitchReached, PositionReached };
 struct GuardedMoveResult {
     GuardedMoveStatus status;
@@ -127,7 +128,6 @@ private:
 
     // Common prepared fields read by Timer1.
     struct StepProfile {
-        uint32_t fAcceleration; ///< Scaled acceleration for HAL::ComputeV.
         speed_t vMax;
         speed_t vStart;
         speed_t vEnd;
@@ -135,7 +135,7 @@ private:
         uint16_t advanceL;
     };
 #ifdef __AVR__
-    static_assert(sizeof(StepProfile)==12, "Compact active step profile");
+    static_assert(sizeof(StepProfile)==8, "Compact active step profile");
 #endif
 
     // Queued moves retain lookahead. Direct moves publish distance-domain
@@ -360,7 +360,8 @@ public:
     // G-code coordinates. Executor owns every emitted pulse and its ledger.
     static int32_t guardedAxisPosition(uint8_t axis);
     static GuardedMoveResult runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
-                                              uint16_t stepsPerSecond, GuardedStop stop);
+                                              uint16_t stepsPerSecond, GuardedStop stop,
+                                              GuardedMoveOwner owner = GuardedMoveOwner::Diagnostic);
     // Bounded scan increment, using the common direct slot and timer.
     static GuardedMoveResult runScanMove(int32_t steps, bool emergencyRetreat = false);
     static void stopDirectMove();

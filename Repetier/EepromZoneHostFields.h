@@ -50,7 +50,6 @@
     EEPROM_HOST_ITEM(address(Field::F_Z_LENGTH), Com::tEPRZMaxLength, 3, true)
 
     EEPROM_HOST_ITEM(address(Field::F_RF_Z_OFFSET), Com::tEPRZOffset, 3, true)
-    EEPROM_HOST_ITEM(address(Field::F_RF_Z_MODE), Com::tEPRZMode, 3, true)
 
 
     EEPROM_HOST_ITEM(address(Field::F_RF_ZERO_DIGIT_STATE), Com::tEPRZERO_DIGIT_STATE, 3, true)
@@ -80,9 +79,9 @@
     // Expand the two possible fitted tools at compile time. The shared
     // inventory can now also initialize immutable tables in Flash.
 #define EEPROM_HOST_TOOL_FIELDS(i) \
-    EEPROM_HOST_ITEM(address(Field::F_E0_STEPS_PER_MM) + uint16_t(i)*SlotSize, Com::tEPRStepsPerMM, 3, true) \
+    EEPROM_HOST_ITEM(address(Field::F_E0_STEPS_PER_MM) + uint16_t(i)*CalibrationStride, Com::tEPRStepsPerMM, 3, true) \
     EEPROM_HOST_ITEM(address(Field::F_E0_MAX_FEEDRATE) + uint16_t(i)*SlotSize, Com::tEPRMaxFeedrate, 3, true) \
-    EEPROM_HOST_ITEM(address(Field::F_E0_MAX_ACCELERATION) + uint16_t(i)*SlotSize, Com::tEPRAcceleration, 3, true) \
+    EEPROM_HOST_ITEM(address(Field::F_E0_MAX_ACCELERATION) + uint16_t(i)*CalibrationStride, Com::tEPRAcceleration, 3, true) \
     EEPROM_HOST_ITEM(address(Field::F_E0_MAX_START_FEEDRATE) + uint16_t(i)*SlotSize, Com::tEPReJerk, 3, true) \
     EEPROM_HOST_ITEM(address(Field::F_E0_ADVANCE_L) + uint16_t(i)*SlotSize, Com::tEPRAdvanceL, 3, true) \
     EEPROM_HOST_ITEM(address(Field::F_E0_SENSOR_TYPE) + uint16_t(i)*SlotSize, Com::tEPRsensorType, 3, true) \
@@ -104,16 +103,14 @@
     // X24 carrier and duty endpoints are panel-only settings.
 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-    EEPROM_HOST_ITEM(address(Field::F_RF_FET1_MODE), Com::tEPRFET1Mode, 3, (X42_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X42_PIN)))
-    EEPROM_HOST_ITEM(address(Field::F_RF_FET2_MODE), Com::tEPRFET2Mode, 3, (X44_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X44_PIN)))
+    EEPROM_HOST_ITEM(address(Field::F_RF_FET1_MODE), Com::tEPRFET1Mode, 3, FET1_IS_ACCESSORY)
+    EEPROM_HOST_ITEM(address(Field::F_RF_FET2_MODE), Com::tEPRFET2Mode, 3, FET2_IS_ACCESSORY)
     EEPROM_HOST_ITEM(address(Field::F_RF_FET3_MODE), Com::tEPRFET3Mode, 3, FET3_IS_ACCESSORY)
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
     EEPROM_HOST_ITEM(address(Field::F_RF_CASE_LIGHT_MODE), Com::tEPRCaseLightsMode, 3, true)
 
 
-    EEPROM_HOST_ITEM(address(Field::F_MAX_INACTIVE_TIME), Com::tEPRMaxInactiveTime, 3, true)
-    EEPROM_HOST_ITEM(address(Field::F_STEPPER_INACTIVE_TIME), Com::tEPRStopAfterInactivty, 3, true)
     EEPROM_HOST_ITEM(address(Field::F_RF_PREHEAT_A_BED), zonePreheatABed, 3, true)
     EEPROM_HOST_ITEM(address(Field::F_RF_PREHEAT_A_HOTEND), zonePreheatAHotend, 3, true)
     EEPROM_HOST_ITEM(address(Field::F_RF_PREHEAT_B_BED), zonePreheatBBed, 3, true)

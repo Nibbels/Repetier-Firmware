@@ -21,6 +21,7 @@ using PGM_P = const char*;
 #include "GCodeInput.h"
 #include "UsbSerial.h"
 #include "DiagnosticHistory.h"
+#include "MachineInactivity.h"
 
 namespace {
 std::deque<uint8_t> incoming;
@@ -38,12 +39,9 @@ bool maintenanceOpen = false, jogMoving = false, printPaused = false, pauseSettl
 bool idlePanelExtruding = false, checkPanelDuringHost = false;
 unsigned hostTakeovers = 0;
 unsigned scanStarts = 0, calibratingVisits = 0;
-std::vector<int> internalEvents;
-unsigned stopAtPeriodicVisit=0;
-bool rejectInternalMotion=false;
+bool completing=false, postStopPresenting=false, completionSerialProbe=false;
 unsigned heaterRequests = 0, extrusionRequests = 0;
 unsigned periodicVisits = 0, pendingOutputVisits = 0;
-bool injectNestedScript = false, stopDuringScript = false;
 struct EmergencyReached {};
 bool replayBlockingWait = false;
 bool primeSerialProbe = false;
@@ -62,7 +60,12 @@ void requestDiagnosticReplay(){++replayRequests;}
 }
 namespace DiagnosticHistory {
 void request(){++historyRequests;}
-void service(){}
+// This receiver/ACK fixture does not admit a diagnostic media unit.
+// Actual media/terminal admission has its own CU062/CU066 and CU034 replays.
+bool activeUnit(){return false;}
+void continueActive(){assert(false);}
+bool takeStorageFault(){return false;}
+void service(bool) {}
 }
 
 #define F_CPU 16000000UL
@@ -91,6 +94,7 @@ void researchAfterCommit(){
 namespace HAL {
 char readFlashByte(const char* address) { return *address; }
 millis_t timeInMilliseconds() { return clockMs; }
+bool takeCompensationTick() { assert(false); return false; }
 bool serialByteAvailable() {
     if(!UsbSerial::available() && !incoming.empty()){
         UCSR0A=0;UDR0=incoming.front();incoming.pop_front();USART0_RX_vect();
@@ -106,27 +110,17 @@ void serialFlush() {
 }
 }
 
+#include "serial-wait-owner.inc"
+
 enum { X_AXIS, Y_AXIS, Z_AXIS, E_AXIS };
 struct {
     bool maintenanceOpen() const { return ::maintenanceOpen; }
     void leaveMaintenanceForHost() { ::maintenanceOpen = false; ++hostTakeovers; }
 } uid;
-static bool isMovingAllowed(const char*) { return !rejectInternalMotion; }
 namespace Printer {
+MachineInactivity inactivity;
+bool blockAll=false;
 bool panelJogActive() { return jogMoving; }
-struct { void recordActivity(millis_t){internalEvents.push_back(1);} } inactivity;
-void setEPositionMM(float e){assert(e==0);internalEvents.push_back(2);}
-bool queueInternalAxisMove(uint8_t axis,float value,float feedrate){
-    if(axis==E_AXIS)
-        internalEvents.push_back(int(value));
-    else {
-        assert(axis==Y_AXIS || axis==Z_AXIS);
-        internalEvents.push_back(1000+axis);
-        internalEvents.push_back(int(value));
-    }
-    internalEvents.push_back(int(feedrate));
-    return true;
-}
 bool debugErrors() { return true; }
 bool legacySimulationRejected() { return legacyRejected; }
 bool heatingInhibited() { return settingsBlocked || legacyRejected
@@ -136,6 +130,7 @@ void latchOutputInhibit(bool thermalFault) { assert(!thermalFault); legacyReject
 void stopPrint() { ++stopRequests; }
 void finishMotionFault(){assert(false);}
 void stopForTransportFault(){assert(!thermalLocked&&!transportLocked);transportLocked=true;++transportStops;}
+void stopForDiagnosticStorageFault(){assert(false);}
 void setFeedrate(float) { ++dispatchedCommands; }
 struct {
     void servicePendingOutput(millis_t) {
@@ -146,6 +141,12 @@ struct {
     bool commandsBlocked() const { return stopped
         ||thermalLocked || transportLocked
         ; }
+    // The real phase predicates are independently exercised in
+    // cu051-completion-owner; this is the UART-facing owner seam.
+    bool hostCommandsBlocked() const {return commandsBlocked()||postStopPresenting;}
+    bool externalChangesBlocked() const {return commandsBlocked()||completing||postStopPresenting;}
+    bool completionActive() const {return completing||postStopPresenting;}
+    bool outputRequested() const {return false;}
     bool emergencyLocked() const {return thermalLocked||transportLocked;}
     bool transportEmergency() const {return transportLocked;}
     bool nonThermalEmergency() const {return transportLocked;}
@@ -160,6 +161,7 @@ struct {
 struct { bool running=false; bool active() const { return running; } } startLine;
 }
 
+static void recalculateZCompensation() { assert(false); }
 static bool serviceTransportFailure();
 static void serviceThermalEmergency() { assert(Printer::printJob.emergencyLocked()); }
 namespace Commands {
@@ -167,12 +169,20 @@ enum class MotionWait { QueueAndZ };
 enum class PauseWait { Resume };
 bool waitForMotion(MotionWait, PauseWait) { return true; } // start dwell after a settled queue
 void commandLoop();
+bool serviceTemperatureTick() { assert(false); return false; }
+void serviceStrainGauge() { assert(false); }
 bool panelJogEntryAllowed();
 void emergencyStop() { throw EmergencyReached{}; }
 void executeGCode(GCode* code);
 void checkForPeriodicalActions(FirmwareState state) {
     ++periodicVisits;
     if (replayBlockingWait && state == replayWaitState) {
+        // Only these two scenarios call the actual blocking wait bodies.
+        // Prime, Stop and split-frame cases intentionally model the owner.
+        if (auto* code=GCodeInput::peekCurrentCommand()) {
+            if ((code->hasG() && code->G==4) || (code->hasM() && code->M==116))
+                assert(Printer::inactivity.waitActive());
+        }
         ++clockMs;
         assert(++blockingWaitVisits <= UsbSerial::receiveCapacity);
         if (!arrivingDuringWait.empty()) {
@@ -184,17 +194,7 @@ void checkForPeriodicalActions(FirmwareState state) {
 #include "serial-periodic-prefix.inc"
     }
     if (state == Calibrating) ++calibratingVisits;
-    if (GCodeInput::flashScriptActive()) internalEvents.push_back(3);
-    if (stopAtPeriodicVisit && periodicVisits==stopAtPeriodicVisit) stopped=true;
-    if (injectNestedScript) {
-        injectNestedScript = false;
-        assert(GCodeInput::flashScriptActive());
-        assert(!GCodeInput::executeOutputProgram());
-    }
-    if (stopDuringScript) {
-        stopDuringScript = false;
-        stopped = true;
-    }
+
 }
 }
 
@@ -246,8 +246,6 @@ TemperatureController* tempController[]={&coldHeater};
 constexpr unsigned NUM_TEMPERATURE_LOOPS=1;
 #include "serial-blocking-waits.inc"
 }
-void dwellMilliseconds(uint32_t duration){assert(GCodeInput::flashScriptActive());internalEvents.push_back(int(duration));}
-void selectAbsolutePositioningWithSource(bool internal){assert(internal && GCodeInput::flashScriptActive());internalEvents.push_back(90);}
 void dispatchMotion(GCode* code) {
     if (checkPanelDuringHost) {
         assert(GCodeInput::peekCurrentCommand() == code);
@@ -255,8 +253,9 @@ void dispatchMotion(GCode* code) {
     }
     if (replayBlockingWait && code->G == 4) { BlockingWait::dwell(code); return; }
     ++dispatchedCommands;
-    assert(!code->internalCommand);
-    if (primeSerialProbe) {
+    // Decoded motion always dispatches from the actual admitted host FIFO.
+    assert(code==GCodeInput::peekCurrentCommand());
+    if (primeSerialProbe || completionSerialProbe) {
         assert(code->hasN() && code->G==1);
         assert(code->N==2 || code->N==3);
         assert(code->X==(code->N==2?80.0f:90.0f));
@@ -267,7 +266,7 @@ void dispatchMotion(GCode* code) {
     if (code->hasE()) ++extrusionRequests;
 }
 void dispatchMachine(GCode* code) {
-    if (primeSerialProbe && code->M==3912) {
+    if ((primeSerialProbe && code->M==3912) || (completionSerialProbe && code->M==3079)) {
         primeReceiveWhileExecuting(code);
         return;
     }
@@ -1042,12 +1041,20 @@ void displayText() {
     feed("M117 Cooling down\nM115\n");
     readReply("ok 0\r\n");
     readReply("");
-    const auto* display = GCodeInput::peekCurrentCommand();
+    auto* display = GCodeInput::peekCurrentCommand();
     assert(display && display->text == std::string("Cooling down"));
     popM(117);
     readReply("ok 0\r\n");
     popM(115);
     assert(replies.empty());
+
+    // M117 is opaque panel text, including the normal CGRAM slot codes.
+    const std::string glyphs("\001\002\003\004\005\006\007");
+    feed("M117 " + glyphs + "\n");
+    readReply("ok 0\r\n");
+    display = GCodeInput::peekCurrentCommand();
+    assert(display && display->hasString() && display->text == glyphs);
+    popM(117);
 }
 
 void idleAndPartialLine() {
@@ -1157,7 +1164,7 @@ void binaryText() {
     const auto waiting = incoming.size();
     readReply("");
     assert(incoming.size() == waiting);
-    const auto* display = GCodeInput::peekCurrentCommand();
+    auto* display = GCodeInput::peekCurrentCommand();
     assert(display && display->text == std::string(79, 'Q'));
     popM(117);
     readReply("ok 0\r\n");
@@ -1167,6 +1174,14 @@ void binaryText() {
     feed(panelPacket(0, 0));
     readReply("ok 0\r\n");
     assert(GCodeInput::peekCurrentCommand()->text == std::string());
+    popM(117);
+
+    // V2 text carries the same nonzero CGRAM codes as ASCII M117.
+    feed(binary({0x82, 0x90, 0, 0, 7, 0x75, 0, 1, 2, 3, 4, 5, 6, 7}));
+    readReply("ok 0\r\n");
+    display = GCodeInput::peekCurrentCommand();
+    assert(display && display->hasString() &&
+           display->text == std::string("\001\002\003\004\005\006\007"));
     popM(117);
 }
 
@@ -1325,7 +1340,7 @@ void legacyStream(const std::string& scenario) {
     assert(legacyRejected && stopRequests == 1);
     assert(dispatchedCommands == normalDispatches && heaterRequests == 2 && extrusionRequests == 1);
     assert(statusCommands == 3 && replies.find("Job rejected;") != std::string::npos);
-    assert(!GCodeInput::executeOutputProgram() && internalEvents.empty());
+    feed("M3079\n");canonicalLoop(); // completion cannot bypass legacy rejection
     assert(dispatchedCommands == normalDispatches && heaterRequests == 2 && extrusionRequests == 1);
     feed("M111 S8\n");
     canonicalLoop();
@@ -1414,7 +1429,7 @@ void thermalEmergency() {
     feed(numbered("N8 M110"));readReply("ok\r\n");
     feed(numbered("N9 M3950"));readReply("ok 9\r\n");
     assert(historyRequests==1);
-    assert(!GCodeInput::executeOutputProgram() && internalEvents.empty());
+    feed(numbered("N10 M3079"));readReply("Error: THERMAL EMERGENCY\r\nok 10\r\n");
     assert(!GCodeInput::peekCurrentCommand()&&dispatchedCommands==0&&heaterRequests==0&&flushes==0);
 }
 
@@ -1547,7 +1562,11 @@ void zOffsetHostBarrier() {
 void primeReceiveWhileExecuting(GCode* code) {
     assert(code==GCodeInput::peekCurrentCommand() && code->hasN() && code->N==1);
     assert(!commandQueue.full() && !dispatchedCommands);
-    Printer::startLine.running=true;
+    const bool prime=code->M==3912;
+    assert(prime || code->M==3079);
+    const auto ownerCommand=code->M;
+    Printer::startLine.running=prime;
+    completing=!prime;
     replayBlockingWait=true;
     arrivingDuringWait=numbered("N2 G1 X80 Y60 E11.0078125 F1200")+
                        numbered("N3 G1 X90 Y60 E12");
@@ -1555,7 +1574,7 @@ void primeReceiveWhileExecuting(GCode* code) {
     drainCanonicalTx();
     assert(replies=="ok 1\r\nok 2\r\n");
     assert(commandQueue.full() && GCodeInput::peekCurrentCommand()==code);
-    assert(code->M==3912 && code->N==1 && serialReceive.lastLineNumber==2);
+    assert(code->M==ownerCommand && code->N==1 && serialReceive.lastLineNumber==2);
     assert(UsbSerial::available() && primeDispatched.empty());
     // Normal backpressure: N3 remains in the RX ring, no extra ACK,
     // no retirement of the active M3912 frame, no nested dispatch.
@@ -1564,22 +1583,24 @@ void primeReceiveWhileExecuting(GCode* code) {
         drainCanonicalTx();
         assert(replies=="ok 1\r\nok 2\r\n");
         assert(commandQueue.full() && UsbSerial::available());
-        assert(GCodeInput::peekCurrentCommand()==code && code->M==3912 && code->N==1);
+        assert(GCodeInput::peekCurrentCommand()==code && code->M==ownerCommand && code->N==1);
         assert(serialReceive.lastLineNumber==2 && !dispatchedCommands);
     }
     Printer::startLine.running=false;
+    completing=false;
     replayBlockingWait=false;
     primeDispatched.push_back(code->N);
     ++dispatchedCommands;
-    ++extrusionRequests;
+    extrusionRequests+=unsigned(prime);
 }
 
-void primeSerialBoundary(bool paused) {
-    primeSerialProbe=true;
+void primeSerialBoundary(bool paused,bool completion=false) {
+    primeSerialProbe=!completion;
+    completionSerialProbe=completion;
     replayWaitState=paused?Paused:Processing;
-    rxFeed(numbered("N1 M3912 I1"));
+    rxFeed(numbered(completion?"N1 M3079":"N1 M3912 I1"));
     canonicalLoop();
-    assert(!Printer::startLine.active() && !replayBlockingWait);
+    assert(!Printer::startLine.active() && !completing && !replayBlockingWait);
     assert(primeDispatched==std::vector<uint32_t>({1}) && dispatchedCommands==1);
     assert(GCodeInput::peekCurrentCommand()->N==2 && !commandQueue.full());
     assert(replies=="ok 1\r\nok 2\r\n");
@@ -1588,52 +1609,34 @@ void primeSerialBoundary(bool paused) {
     assert(primeDispatched==std::vector<uint32_t>({1,2}) && GCodeInput::peekCurrentCommand()->N==3);
     canonicalLoop();
     assert(primeDispatched==std::vector<uint32_t>({1,2,3}));
-    assert(dispatchedCommands==3 && extrusionRequests==3 && !GCodeInput::peekCurrentCommand());
+    assert(dispatchedCommands==3 && extrusionRequests==2+unsigned(!completion) && !GCodeInput::peekCurrentCommand());
     assert(!UsbSerial::available() && !GCodeInput::transportFailed());
     assert(blockingWaitVisits==6 && serialReceive.lastLineNumber==3);
-    std::printf("M3912 serial %s: ACK2 before return, full FIFO holds N3, dispatch 1/2/3, no nested dispatch PASS\n",
-                paused?"PAUSED":"PROCESSING");
+    std::printf("%s serial %s: ACK2 before return, full FIFO holds N3, dispatch 1/2/3, no nested dispatch PASS\n",
+                completion?"M3079":"M3912",paused?"PAUSED":"PROCESSING");
 }
 
-void internalProgramSerialBoundary() {
-    injectNestedScript = true;
-    assert(GCodeInput::executeOutputProgram());
-    assert(periodicVisits==8 && !dispatchedCommands && !GCodeInput::flashScriptActive());
-    stopDuringScript = true;
-    assert(!GCodeInput::executeOutputProgram());
-    assert(stopped && periodicVisits==9 && !GCodeInput::flashScriptActive());
-    assert(!GCodeInput::executeOutputProgram() && periodicVisits==9);
-    stopped = false;
-    assert(GCodeInput::executeOutputProgram() && periodicVisits==17);
-    assert(replies.empty() && !GCodeInput::peekCurrentCommand());
-    feed("N1 M105\n");
-    readReply("ok 1\r\n");
-    popM(105);
+void postStopPresentationSerial() {
+    // The post-Stop physical owner is allowed to move, but its old host
+    // stream must not publish work or reheat. Exercise real UART/parser/ACK.
+    postStopPresenting=true;
+    assert(!Printer::printJob.commandsBlocked() && Printer::printJob.hostCommandsBlocked());
+    assert(!Commands::panelJogEntryAllowed());
+    replayBlockingWait=true;replayWaitState=Processing;
+    arrivingDuringWait=numbered("N1 M104 S200")+numbered("N2 G1 X20 E1")+numbered("N3 M3079");
+    for(unsigned n=0;n<3;++n)Commands::checkForPeriodicalActions(Processing);
+    drainCanonicalTx();
+    assert(replies=="ok 1\r\nok 2\r\nok 3\r\n");
+    assert(serialReceive.lastLineNumber==3 && !GCodeInput::peekCurrentCommand() && !UsbSerial::available());
+    assert(!dispatchedCommands&&!heaterRequests&&!extrusionRequests&&!GCodeInput::transportFailed());
+    arrivingDuringWait=numbered("N4 M112");
+    bool reset=false;
+    try{Commands::checkForPeriodicalActions(Processing);}catch(const EmergencyReached&){reset=true;}
+    assert(reset&&!GCodeInput::peekCurrentCommand()&&!dispatchedCommands);
+    std::puts("Post-Stop physical presentation: healthy ACK/discard and M112 priority PASS");
 }
 
 } // namespace
-
-void outputProgram() {
-    const std::vector<int> expected={1,3,2,1,3,-SCRIPT_RETRACT_MM,0,1,3,100,1,3,2,1,3,90,1,3,
-                                     1000+Z_AXIS,200,540,1,3,1000+Y_AXIS,245,4800,1,3};
-    assert(GCodeInput::executeOutputProgram());
-    assert(internalEvents==expected && periodicVisits==8 && !GCodeInput::flashScriptActive());
-    assert(!dispatchedCommands);
-    unsigned boundary=0;
-    for(unsigned n=1;n<=8;++n){
-        while(expected[boundary++]!=3){}
-        internalEvents.clear();periodicVisits=0;stopAtPeriodicVisit=n;
-        assert(!GCodeInput::executeOutputProgram());
-        assert(stopped && periodicVisits==n && !GCodeInput::flashScriptActive());
-        assert(internalEvents==std::vector<int>(expected.begin(),expected.begin()+boundary));
-        stopped=false;stopAtPeriodicVisit=0;
-    }
-    internalEvents.clear();periodicVisits=0;
-    legacyRejected=true;assert(!GCodeInput::executeOutputProgram());legacyRejected=false;
-    settingsBlocked=true;assert(!GCodeInput::executeOutputProgram());settingsBlocked=false;
-    thermalLocked=true;assert(!GCodeInput::executeOutputProgram());thermalLocked=false;
-    assert(internalEvents.empty() && !periodicVisits);
-}
 
 int main(int argc, char** argv) {
     assert(argc == 2);
@@ -1680,10 +1683,11 @@ legacy:
     else if (scenario == "bounded-receive") boundedReceive();
     else if (scenario == "emergency") emergencyAdmission();
     else if (scenario == "stopping") stopDrainsInput();
-    else if (scenario == "internal-program-serial") internalProgramSerialBoundary();
+    else if (scenario == "completion-serial-processing" || scenario == "completion-serial-paused")
+        primeSerialBoundary(scenario == "completion-serial-paused",true);
     else if (scenario == "prime-serial-processing" || scenario == "prime-serial-paused")
         primeSerialBoundary(scenario == "prime-serial-paused");
-    else if (scenario == "output-program") outputProgram();
+    else if (scenario == "post-stop-presentation-serial") postStopPresentationSerial();
     else if (scenario == "post-stop-output") postStopOutputBoundary();
     else if (scenario == "thermal-emergency") thermalEmergency();
     else if (scenario == "m206-syntax") strictEepromSyntax();

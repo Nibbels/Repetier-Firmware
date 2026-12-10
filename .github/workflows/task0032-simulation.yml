@@ -2,12 +2,26 @@ name: Task0032 simulation checks
 on:
   push:
     branches: [ai-firmware-review]
+    paths-ignore:
+      - 'AGENTS.md'
+      - 'README.md'
+      - 'README.de_DE.md'
+      - 'coordination/*.md'
+      - 'coordination/tasks/*.md'
+      - 'coordination/cleanup/*.md'
+      - 'docs/*.md'
+      - 'docs/**/*.md'
   pull_request:
     branches: [ai-firmware-review]
     paths-ignore:
-      - 'coordination/**'
-      - 'docs/**'
-      - '**/*.md'
+      - 'AGENTS.md'
+      - 'README.md'
+      - 'README.de_DE.md'
+      - 'coordination/*.md'
+      - 'coordination/tasks/*.md'
+      - 'coordination/cleanup/*.md'
+      - 'docs/*.md'
+      - 'docs/**/*.md'
   workflow_dispatch:
     inputs:
       historical:
@@ -16,8 +30,8 @@ on:
         default: false
 permissions:
   contents: read
-# Superseded commits must not consume the whole runner pool. This group
-# belongs only to the Task0032 supplemental workflow, not canonical/P0 CI.
+# Superseded PR revisions must not consume the whole runner pool.
+# Retain exact-SHA qualifying pushes; do not cancel them for documentation drift.
 concurrency:
   group: task0032-simulation-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}-forward
   cancel-in-progress: true

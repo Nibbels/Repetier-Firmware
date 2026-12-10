@@ -57,15 +57,24 @@ PINS = {
     # exactly the same inclusive limits. No service grant is changed.
     # Canonical pin identity: same GPIO operations and thermal grants.
     # The fresh linked analysis remains mandatory.
-    "HAL.cpp": "925143c304f6fdae5b2f20a70bed79878818026b",
+    # CU-025 removes only the unused RAM-gap diagnostic and its local weak
+    # declarations; no clock, IRQ, timer or service grant changes.
+    # CU-013: identical ADC batch/scale/rails and grant semantics; shared raw.
+    # No clock, IRQ owner or operating-epoch change. Remeasure linked costs.
+    "HAL.cpp": "eeb91bc6832adbbfd78f2cbeb6fc0b106facbdd1",
+    "TemperatureAdcDomain.h": "e6c1498c1249c751817b5c994aba365e408165a1",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
+    # Q18 removal changes no queued field semantics or ISR owner.
+    # The linked address layout changes; remeasure all vector costs.
     # Retire numeric macros without changing timer or owner semantics;
     # actual linked costs are recomputed for the new image.
     # HAL legacy retirement removes unused declarations/macros and replaces
     # the four flag8_t fields with the identical uint8_t type. No motion,
     # IRQ or timer semantics change; recompute all exact linked costs.
-    "HAL.h": "1422f1e664bb262e5cf66b2dd0a003f3794e80ea",
+    # CU-025 removes only the uncalled micros/flush/free-RAM wrappers.
+    # Both Q18 and CU-025 source changes retained; recompute linked costs.
+    "HAL.h": "5de69d72b0d848d82bd9afbe83b35661ca71f642",
     "RMathBounds.h": "5442331a651267ba8019ea8b8bdcc96f5b2f6885",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",
@@ -78,8 +87,18 @@ PINS = {
     # is exclusive to armDirectStep. Maintenance transfers the stopped Z
     # offset before releasing its owner; neither path executes in this
     # queued-only epoch. The queue geometry and profile are unchanged.
-    "Motion.h": "bfdac56d033a6b010e56c1cdf495659d8699645c",
-    "ManualMotion.h": "6b92aca3bc257d81c05ab0cee40ec7b0621d6122",
+    # CU-051: exact header review, only new guarded Presentation owner
+    # parameter and identical-valued DeferredExtrusion enum rename. The
+    # settled ordinary queue epoch excludes completion, direct and Stop;
+    # the actual PrintJob phase/terminal predicates are also bound below.
+    # Recompute every linked cost on the current images.
+    "Motion.h": "8cac6244bb9ada3acff6512ac4084af66b569ba7",
+    "ManualMotion.h": "abe33a5e66e12e167eb8214beab1da6df9d7b2c7",
+    # CU062: appended DiagnosticStorage terminal and common foreground admission.
+    # Healthy phase/terminal checks, motion admission and Timer0/Timer1 owners
+    # are unchanged. The settled pure-E epoch excludes terminal admission;
+    # all exact linked response costs must still be recomputed.
+    "PrintJob.h": "1087e68736d8c3c72d1149fe97dde2740880c397",
     "MoveQueue.h": "5410b3becc652d323be38e1c417dcc178c48603e",
     "ZMotion.cpp": "66f6b1643be1272f5a653f62624acc8f9008b921",
     "ZMotion.h": "91f4c0de9b66f4ec79de14f6138c4014ca11b875",

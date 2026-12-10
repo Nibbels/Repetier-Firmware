@@ -11,6 +11,7 @@ def extract(file,start,end):
     return s[a:s.index(end,a)]
 
 motion=extract("GCodeMotion.cpp","void dwellMilliseconds(","void homeAxes(")
+wait_owner=extract("Commands.cpp","void MachineInactivity::WaitOwner::admit()","bool Commands::waitForMotion(")
 motors=extract("Printer.h","    static void disableAllSteppersNow() {","} // disableAllSteppersNow") + "}"
 bed=extract("HeatBedScan.cpp","void HeatBedScan::abort()","void HeatBedScan::discard()")
 offset=extract("ZOffsetScan.cpp","void ZOffsetScan::abort() {","} // namespace")
@@ -21,6 +22,7 @@ prelude=r"""
 #include <initializer_list>
 #include "Constants.h"
 #include "ManualMotion.h"
+#include "MachineInactivity.h"
 #define PSTR(x) x
 #define UI_TEXT_DO_MHIER_BED_SCAN "ZOS"
 #define UI_STATUS_UPD(status) ((void)0)
@@ -34,7 +36,6 @@ static bool jogInvalidated;
 static unsigned disabledAxisMask;
 static const char ui_text_heat_bed_scan[]="HBS";
 namespace Com {
-const char tscanHeatBed[]="HBS";
 void printErrorFLN(const char*){assert(false && "valid dwell rejected");}
 template<class... Args>void printFLN(Args...){assert(!locked);}
 template<class... Args>void printF(Args...){assert(!locked);}
@@ -50,6 +51,7 @@ void checkForPeriodicalActions(int=Processing){
 }
 }
 namespace Printer {
+MachineInactivity inactivity;
 struct Job{bool emergencyLocked()const{return locked;} bool isIdle()const{return !locked;}}printJob;
 struct Idle{void schedule(uint32_t){assert(!locked);++scheduled;}}idleStatus;
 bool debugInfo(){return true;}
@@ -125,6 +127,7 @@ struct GCode{
 main=r"""
 static void reset(unsigned injection,bool retreat=false,uint32_t clock=0){
     locked=false;retreatFails=false;retreatOnlyFlag=retreat;now=clock;
+    Printer::inactivity=MachineInactivity{};
     injectAt=injection;
     visits=disabled=enabled=discards=finished=reloads=scheduled=0;
     moveCalls=homeCalls=queueCalls=0;
@@ -135,9 +138,9 @@ int main(){
     HeatBedScan h;
     ZOffsetScan z;
     for(uint32_t clock:{0u,0xfffff000u}){
-        reset(0,false,clock);dwell(&c);assert(visits==11);
+        reset(0,false,clock);dwell(&c);assert(visits==11 && !Printer::inactivity.waitActive());
         for(unsigned n=1;n<=11;++n){
-            reset(n,false,clock);dwell(&c);assert(locked&&visits==n);
+            reset(n,false,clock);dwell(&c);assert(locked&&visits==n&&!Printer::inactivity.waitActive());
         }
     }
     reset(0);h.abort();assert(moveCalls==1&&homeCalls==1&&disabled==1&&finished==1&&reloads==1&&scheduled==1);
@@ -159,7 +162,7 @@ int main(){
 with tempfile.TemporaryDirectory() as d:
     p=Path(d)/"unwind.cpp"
     exe=Path(d)/"unwind"
-    p.write_text(prelude+"\nnamespace Printer {\n"+motors+"\n}\n"+motion+"\n"+bed+"\n"+offset+"\n"+main)
+    p.write_text(prelude+"\nnamespace Printer {\n"+motors+"\n}\n"+wait_owner+"\n"+motion+"\n"+bed+"\n"+offset+"\n"+main)
     for flags in ([],):
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
                         *flags,"-I",str(root/"Repetier"),str(p),"-o",str(exe)],check=True)

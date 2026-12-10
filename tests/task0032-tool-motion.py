@@ -43,6 +43,8 @@ def extract(source, out):
     runtime = texts["EepromZoneRuntime.cpp"]
     extruder_header = texts["Extruder.h"]
     tool_offsets = extruder_header[extruder_header.index("class ToolOffsets {"):extruder_header.index("class Extruder;")]
+    ui_tool = function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeExtruderSetting(")
+    assert ui_tool.count("EEPROM::storeToolMotion(") == 5
     parts = {
         "apply-current.inc": function(texts["Extruder.cpp"], "void Extruder::applyCurrentSettings()"),
         "tool-offsets.inc": tool_offsets,
@@ -55,11 +57,10 @@ def extract(source, out):
         "apply-tool.inc": function(texts["Printer.h"], "    static void applyToolMotionSettings("),
         "apply-advance.inc": function(texts["Printer.cpp"], "void Printer::applyAdvanceSettings()"),
         "store-tool.inc": function(runtime, "bool EEPROM::storeToolMotion("),
-        "store-microstep.inc": function(runtime, "void EEPROM::storeMicrostepConfiguration("),
-        # Retain the former fixture precondition oracle while calling the real conversion.
-        "ui-microstep.inc": function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeMicrostepSetting(").replace("Drv8711::microstepsFromMode(", "checkedMicrostepsFromMode("),
+        "store-microstep.inc": function(runtime, "bool EEPROM::storeMicrostepConfiguration("),
+        "ui-microstep.inc": function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeMicrostepSetting("),
         "persist-owner.inc": runtime[runtime.index("void revokeOutputs() {"):runtime.index("bool saveLive(")],
-        "ui-tool.inc": function(texts["UiSettings.cpp"], "__attribute__((noinline)) void UIDisplay::changeExtruderSetting("),
+        "ui-tool.inc": ui_tool.replace("EEPROM::storeToolMotion(", "observeToolStore("),
     }
     macros = []
     macros.append('#include "RMathBounds.h"')
@@ -124,17 +125,17 @@ def run(source, out, extract_only):
                    "-I", str(source / "Repetier"), "-I", str(out), *flags, str(harness), "-o", str(binary)]
         subprocess.run(command, check=True)
         microstep = ["micro-e-low-high", "micro-e-high-low", "micro-e-active1", "micro-e-down",
-                     "micro-e-multistep", "micro-e-first-only", "micro-e-second-only", "micro-e-max-second-only",
-                     "micro-e-max-noop", "micro-e-min-noop", "micro-e-durable-noop", "micro-e-legacy128",
-                     "micro-xy", "micro-xy-max-noop", "micro-xy-min-noop", "micro-xy-second-only",
+                     "micro-e-multistep", "micro-e-unequal-steps",
+                     "micro-e-max-noop", "micro-e-min-noop", "micro-live-mode-mismatch",
+                     "micro-xy", "micro-xy-max-noop", "micro-xy-min-noop", "micro-xy-multistep",
                      "micro-corrupt-first", "micro-corrupt-second", "micro-write-fault",
                      "micro-second-write-fault", "micro-read-fault", "micro-mesh-fault",
-                     "micro-invalid-geometry", "micro-invalid-mode", "micro-invalid-mixed",
-                     "micro-invalid-unknown", "micro-empty-mask", "micro-terminal-commit",
+                     "micro-invalid-geometry", "micro-invalid-mode",
+                     "micro-invalid-unknown", "micro-terminal-commit",
                      "micro-denied-busy", "micro-denied-paused", "micro-denied-queued",
-                     "micro-denied-direct", "micro-denied-scan", "micro-denied-script",
+                     "micro-denied-direct", "micro-denied-scan", "micro-denied-completion",
                      "micro-denied-blockall", "micro-denied-drain", "micro-e-second-calibration",
-                     "micro-xy-second-calibration", "micro-invalid-z"]
+                     "micro-xy-second-calibration"]
         cases = [(name, 0, 0) for name in common + microstep]
         for tool in (0, 1):
             for field in range(5):

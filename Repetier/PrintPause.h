@@ -9,6 +9,9 @@ public:
     // The step timer reads one byte to decide whether the print queue may run.
     bool allowsQueueAdvance() const { return phase_ == Phase::Running; }
     bool isPaused() const { return !allowsQueueAdvance(); }
+    // A queued pause request already stops queue advance, but the menu
+    // becomes paused only when the foreground begins the retract.
+    bool menuPauseActive() const { return phase_ >= Phase::SettlingExtrusion; }
     // Foreground only: cancel can clear the phase before the owner unwinds.
     bool blocksCalibration() const { return isPaused() || servicingMotion_; }
     bool isSettled() const {
@@ -42,9 +45,9 @@ public:
             extruderReturnSteps_ += steps;
     }
 
-    int32_t parkSteps(uint8_t axis) const { return parkSteps_[axis]; }
-    void setParkSteps(uint8_t axis, int32_t steps) { parkSteps_[axis] = steps; }
-    void scaleParkSteps(uint8_t axis, float ratio) { parkSteps_[axis] *= ratio; }
+    // Foreground only. Validate all supplied values before publishing any.
+    // On success the staged array contains the accepted physical offsets.
+    bool configureParking(float (&mm)[4], uint8_t mask);
     void restoreDefaultParking();
 
     struct SenseOffsetSample {
@@ -61,6 +64,8 @@ private:
         Running,
         RetractRequested,
         RetractAndParkRequested,
+        // All phases from here through FinishingManualExtrusion belong
+        // to an entered pause, until cancelLocked publishes Running.
         SettlingExtrusion,
         ParkRequested,
         Parking,
@@ -85,21 +90,38 @@ private:
     void park();
     void returnToPrint();
     bool moveBackToPrintPosition();
-    bool restoreExtruderTemperatures();
+    // Intent is admission only; it is not evidence that a target was reached.
+    enum class RestoreIntent : uint8_t { NotRequired, NewTargets, VerifyTargets, Cancelled, Failed };
+    enum class RestoreResult : uint8_t { NotRequired, Satisfied, Cancelled, Failed };
+    RestoreIntent prepareTemperatureRestore();
+    RestoreResult restoreExtruderTemperatures(RestoreIntent intent);
+    bool restoreCheckRequired(uint8_t tool) const { return temperatureRestore_[tool] == verifyTarget; }
+    bool hasRestoreFailure() const;
+    friend class TemperatureController;
+    enum class HotendTargetChange : uint8_t { AcceptedPassive, AcceptedActive, Invalidated };
+    void hotendTargetChanged(uint8_t channel, HotendTargetChange change);
+    static constexpr uint8_t maxStandbyDropC = 100;
+    static constexpr uint8_t verifyTarget = maxStandbyDropC + 1;
+    static constexpr uint8_t restoreFailed = maxStandbyDropC + 2;
     void settle(uint32_t now, uint32_t extraWarmTime = 0);
     bool finishExtrusion(Phase phase);
     void finishManualExtrusion();
     bool moveWhile(Phase phase, int32_t x, int32_t y, int32_t z, int32_t e);
     int32_t stepsToReturn(uint8_t axis) const;
+    static bool deriveParkingSteps(uint8_t axis, float mm, int32_t& steps);
 
     volatile Phase phase_ = Phase::Running;
     volatile bool pauseSinceSenseSample_ = false;
     bool parked_ = false;
     bool servicingMotion_ = false; // foreground owner; cancel does not release
     uint32_t standbyAt_ = 0;
-    int32_t parkSteps_[4] = {};
+    float parkMm_[4] = {}; // desired relative distances, not executed positions
     int32_t returnPosition_[3] = {};
     volatile int32_t extruderReturnSteps_ = 0;
     int32_t returnBeforeJog_ = 0;
+    // 0: no restore; 1..100: admitted reduction; the two named values
+    // preserve a required current target or an unresolved failed restore.
+    static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2, "fitted hotend restore channels");
+    uint8_t temperatureRestore_[NUM_EXTRUDER] = {};
 };
 

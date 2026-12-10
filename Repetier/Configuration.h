@@ -70,7 +70,7 @@
 // ##    supported features
 // ##########################################################################################
 
-/** \brief Auto-Retract within hardcoded scripts: Pause / Output_Object / ... Vom Hotend abhängig! V2: 10mm, E3D: 1-2mm (?) */
+/** \brief Default physical E retract for pause and optional normal print completion, in mm. */
 #define SCRIPT_RETRACT_MM                   1                                                    //[mm] Firmwares E-Retract */
 
 // Default SenseOffset limit in µm.
@@ -118,19 +118,6 @@ constexpr HotendProfile v3 = { 275, 120, 30, 17.11f,  2.05f, 35.75f, 255 };
 // ##########################################################################################
 // ##   Feedrate and Movement settings
 // ##########################################################################################
-
-/** \brief After x seconds of inactivity, the stepper motors are disabled.
-Range 0..3600 seconds (MachineInactivity); 0 leaves them enabled.
-This helps cooling the Stepper motors between two print jobs.
-Overridden if EEPROM activated. */
-#define STEPPER_INACTIVE_TIME               600
-
-/** \brief After x seconds of inactivity, the system will go down as far it can.
-It will at least disable all stepper motors and heaters. If the board has
-a power pin, it will be disabled, too.
-Set value to 0 for disabled.
-Overridden if EEPROM activated. */
-#define MAX_INACTIVE_TIME                   0L
 
 /** \brief Maximum feedrate, the system allows. Higher feedrates are reduced to these values.
 The axis order in all axis related arrays is X, Y, Z
@@ -230,7 +217,7 @@ Overridden if EEPROM activated. */
 // ##   configuration of the output object functionality
 // ##########################################################################################
 
-// Automatic object output is a typed sequence in GCodeInput::runOutputProgram.
+// Object output uses the calibrated physical endpoint in PrintJob; no G-code script.
 
 // ##########################################################################################
 // ##   configuration of the pause functionality
@@ -322,9 +309,6 @@ Overridden if EEPROM activated. */
 /** \brief Allows to change the amount of Z-Offset which is changed by a push of the Z-Up or Z-Down button ONLY within the Mod Menu Page 2 */
 #define Z_OFFSET_BUTTON_STEPS               5
 
-/** \brief Defines the default z scale */
-#define DEFAULT_Z_SCALE_MODE                Z_VALUE_MODE_LAYER
-
 /** \brief Lowest active heating target and passive cooling wait threshold.
  * Below this value the requested target is reported but the heater is off.
  * This is a fixed operating policy, not a measured ambient temperature.
@@ -339,9 +323,6 @@ Overridden if EEPROM activated. */
  * http://pdf1.alldatasheet.com/datasheet-pdf/view/29215/TI/TPS3820-50DBVT.html
  * t_d in datasheet is delay time: how long reset is triggered after timeout: 15...25...37ms for TPS3820.
  */
-
-/** \brief Longer-lasting operations shall call our periodical actions at least each defined time interval */
-#define PERIODICAL_ACTIONS_CALL_INTERVAL    10                                                  // [ms]
 
 /**
  * \brief Prevent extrusions longer then x mm for one command. This is especially important if you abort a print. Then the

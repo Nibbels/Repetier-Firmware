@@ -60,14 +60,14 @@ void UIDisplay::senseOffsetDownAction() {
 
 void UIDisplay::zOffsetPlusAction() {
     if (isAnyScanRunning()) return;
-    Printer::zOffset.adjustWithBedButton(Z_OFFSET_BUTTON_STEPS, ZOffset::maxManualMicrometers, Printer::stepsPerMm(Z_AXIS));
-    EEPROM::storeManualZOffset();
+    if (!BedMesh::adjustManualOffset(Z_OFFSET_BUTTON_STEPS))
+        Com::printErrorFLN(PSTR("Z-offset edit rejected"));
 }
 
 void UIDisplay::zOffsetMinusAction() {
     if (isAnyScanRunning()) return;
-    Printer::zOffset.adjustWithBedButton(-Z_OFFSET_BUTTON_STEPS, ZOffset::maxManualMicrometers, Printer::stepsPerMm(Z_AXIS));
-    EEPROM::storeManualZOffset();
+    if (!BedMesh::adjustManualOffset(-Z_OFFSET_BUTTON_STEPS))
+        Com::printErrorFLN(PSTR("Z-offset edit rejected"));
 }
 
 void UIDisplay::pressPlay() {
@@ -126,21 +126,19 @@ void UIDisplay::mainSwitchCase(int action) {
 void UIDisplay::executeCommandAction(int action) {
     switch (action) {
     case UI_ACTION_EEPROM_RECOVERY:
-        if(EEPROM::recoveryPending())EEPROM::reportRecovery();
-        else UI_STATUS_UPD("EEPROM OK");
+        EEPROM::showRecovery(true);
         break;
     case UI_ACTION_RF_HEAT_BED_UP:
     case UI_ACTION_RF_HEAT_BED_DOWN:
-        if (menuLevel == 0 && menuPos[0] == 1) {
+        if (menuLevel == 0 && menuPos[0] == UiInfoPage::Adjustment) {
             if (action == UI_ACTION_RF_HEAT_BED_UP) zOffsetMinusAction();
             else zOffsetPlusAction();
         }
         break;
     case UI_ACTION_RF_EXTRUDER_OUTPUT:
     case UI_ACTION_RF_EXTRUDER_RETRACT: {
-        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
         const int8_t direction = action == UI_ACTION_RF_EXTRUDER_OUTPUT ? 1 : -1;
-        if (uid.menuLevel == 0 && uid.menuPos[0] == 1)
+        if (uid.menuLevel == 0 && uid.menuPos[0] == UiInfoPage::Adjustment)
             Commands::changeFeedrateMultiply(Printer::feedrateMultiplier() + direction);
         else
             Printer::pause.extrudeManually(Printer::manualExtrusionSteps() * direction);
@@ -165,10 +163,10 @@ void UIDisplay::executeCommandAction(int action) {
         const bool all = action == UI_ACTION_HOME_ALL;
         if (PrintLine::hasLines()) {
             Com::printFLN(Com::tPrintingIsInProcessError);
-            showError((void*)ui_text_home, (void*)ui_text_operation_denied);
+            showError(ui_text_home, ui_text_operation_denied);
             break;
         }
-        if (!isHomingAllowed(NULL, 1))
+        if (!isHomingAllowed())
             break;
         exitmenu();
         Printer::homeAxesAndEnableCompensation(all || action == UI_ACTION_HOME_X,
@@ -194,7 +192,7 @@ void UIDisplay::executeCommandAction(int action) {
         break;
     }
 
-#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+#if FET1_IS_ACCESSORY
     case UI_ACTION_FET1_OUTPUT: {
         AccessoryOutputs::toggle(AccessoryOutputs::Output::Fet1);
 
@@ -202,7 +200,7 @@ void UIDisplay::executeCommandAction(int action) {
         break;
     }
 #endif // FET1 accessory output
-#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+#if FET2_IS_ACCESSORY
     case UI_ACTION_FET2_OUTPUT: {
         AccessoryOutputs::toggle(AccessoryOutputs::Output::Fet2);
 
@@ -211,13 +209,6 @@ void UIDisplay::executeCommandAction(int action) {
     }
 #endif // FET2 accessory output
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-
-    case UI_ACTION_ZMODE: {
-        Printer::toggleZDisplayMode();
-
-        EEPROM::storeZDisplayMode(Printer::zDisplayMode());
-        break;
-    }
 
 
     case UI_ACTION_PREHEAT_A:
@@ -232,6 +223,15 @@ void UIDisplay::executeCommandAction(int action) {
         }
         Extruder::setTemperatureForAllExtruders(temperatures.hotend);
         Extruder::setHeatedBedTemperature(temperatures.bed);
+        if (!Printer::heatingInhibited() && !Printer::blockAll && !Printer::printJob.externalChangesBlocked()) {
+            for (uint8_t h = 0; h < NUM_TEMPERATURE_LOOPS; ++h) {
+                const auto requested = h == NUM_EXTRUDER ? temperatures.bed : temperatures.hotend;
+                if (TemperatureController::isHeatingTarget(requested) && tempController[h]->heatingRequested()) {
+                    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
+                    break;
+                }
+            }
+        }
         break;
     }
     case UI_ACTION_COOLDOWN: {
@@ -256,10 +256,6 @@ void UIDisplay::executeCommandAction(int action) {
     }
     case UI_ACTION_DISABLE_STEPPER: {
         if (!isAnyScanRunning()) Printer::disableAllSteppersNow();
-        break;
-    }
-    case UI_ACTION_SET_E_ORIGIN: {
-        if (!isAnyScanRunning()) Printer::setEPositionMM(0); // G92 E0
         break;
     }
     case UI_ACTION_ACTIVE_EXTRUDER: {
@@ -303,7 +299,10 @@ void UIDisplay::executeCommandAction(int action) {
     }
 
     case UI_ACTION_RF_OUTPUT_OBJECT: {
-        outputObject(); // Als UI_ACTION_RF_OUTPUT_OBJECT
+        if (Printer::printJob.requestPresentation())
+            exitmenu();
+        else
+            showError(ui_text_output_object, ui_text_operation_denied);
         break;
     }
     }

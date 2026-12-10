@@ -18,6 +18,7 @@
 // Foreground command loop, periodic services and waits; GCodeCommands.cpp dispatches command handlers.
 
 #include "Repetier.h"
+#include "TemperatureAdcDomain.h"
 #include "GCodeInput.h"
 #include "DiagnosticHistory.h"
 #include "ScanProbe.h"
@@ -25,7 +26,7 @@
 // A host command retains its FIFO slot for the full execution, including
 // nested heater, queue and homing waits that also service the panel.
 bool Commands::panelJogEntryAllowed() {
-    return !GCodeInput::flashScriptActive() &&
+    return !Printer::printJob.externalChangesBlocked() &&
            (Printer::pause.isSettled() || !GCodeInput::peekCurrentCommand());
 }
 
@@ -55,14 +56,59 @@ static bool serviceTransportFailure() {
     return Printer::printJob.emergencyLocked();
 }
 
+static void serviceThermalEmergency();
+
+// Only the outer loop may hold a diagnostic media unit across visits. The
+// unrestricted periodic scheduler can dispatch UI/panel/scan work, including
+// another synchronous EEPROM owner. Never enter it with this lease active.
+static void serviceDiagnosticUnit(bool terminal) {
+    if (terminal) {
+        serviceThermalEmergency();
+        GCodeInput::readFromSerial();
+    } else {
+        GCodeInput::readFromSerial();
+        GCodeInput::serviceEmergencyInput();
+        terminal=serviceTransportFailure();
+        if (!terminal) {
+            Commands::serviceTemperatureTick();
+            terminal=serviceTransportFailure();
+        }
+        if (!terminal) {
+            if (!Printer::heatingInhibited() && !Printer::blockAll) {
+                if (HAL::takeCompensationTick()) recalculateZCompensation();
+                Commands::serviceStrainGauge();
+            }
+            terminal=serviceTransportFailure();
+        }
+        // Normal LCD output (including reset delays), UI, feature and scan
+        // dispatch are deferred only until the protected unit settles.
+        if(terminal)serviceThermalEmergency();
+    }
+    if (terminal) {
+        GCodeInput::popCurrentCommand(); // terminal queue, never execute
+    }
+    DiagnosticHistory::continueActive();
+}
+
 void Commands::commandLoop() {
-    if(serviceTransportFailure()) {
+    bool terminal=serviceTransportFailure();
+    if(DiagnosticHistory::activeUnit()) {
+        serviceDiagnosticUnit(terminal);
+        return; // even if the unit completed in this visit
+    }
+    // Backend is already disabled and its lease settled. Consume the one
+    // notification before invoking the separately owned CU062 stop entry.
+    if(DiagnosticHistory::takeStorageFault() && !terminal) {
+        Printer::stopForDiagnosticStorageFault(); // CU062 seam, not defined here
+        terminal=Printer::printJob.emergencyLocked();
+    }
+    if(terminal) {
         // Give retained fault output and the actual thermal pass priority
         // over even a continuous stream of incoming rejected commands.
         checkForPeriodicalActions(NotBusy);
         GCodeInput::readFromSerial();
         GCodeInput::popCurrentCommand(); // old admitted work, never execute
-        DiagnosticHistory::service();
+        DiagnosticHistory::service(true);
         return;
     }
     GCodeInput::readFromSerial();
@@ -77,6 +123,14 @@ void Commands::commandLoop() {
     // Keep queued commands in order until the host-started scan ends.
     if (!blocked && (hostScan || GCodeInput::dispatchDeferred())) {
         Commands::checkForPeriodicalActions(hostScan ? Calibrating : Processing);
+        return;
+    }
+    // A panel output request was admitted only with an empty host FIFO.
+    // Its outer UI frame has now returned. Newly received commands stay
+    // queued behind this local operation, not discarded or run first.
+    if (!blocked && Printer::printJob.outputRequested()) {
+        Printer::printJob.servicePendingOutput(HAL::timeInMilliseconds());
+        DiagnosticHistory::service();
         return;
     }
     GCode* code = GCodeInput::peekCurrentCommand();
@@ -103,8 +157,10 @@ void Commands::commandLoop() {
     }
     // A canceled command may still have been on the stack during periodic
     // service. Do not start stop-output until that frame and all old
-    // admitted commands have retired. A terminal thermal phase never outputs.
-    if (!Printer::printJob.emergencyLocked() && !GCodeInput::peekCurrentCommand())
+    // admitted commands have retired. Idle panel output starts at the
+    // next outer-loop arbitration above (including host recovery checks).
+    if (!Printer::printJob.emergencyLocked() && !Printer::printJob.outputRequested() &&
+        !GCodeInput::peekCurrentCommand())
         Printer::printJob.servicePendingOutput(HAL::timeInMilliseconds());
     DiagnosticHistory::service();
 } // commandLoop
@@ -119,7 +175,10 @@ bool Commands::serviceTemperatureTick() {
 
 void Commands::serviceStrainGauge() {
     const millis_t now = HAL::timeInMilliseconds();
-    Printer::strainGauge.service(now, Calibration::scanPressure.conversionMode(now));
+    const auto mode = Calibration::scanPressure.conversionMode(now);
+    // Timer1 may publish a terminal fault during the preceding foreground work.
+    if (Printer::printJob.emergencyLocked()) return;
+    Printer::strainGauge.service(now, mode);
 }
 
 static void serviceThermalEmergency() {
@@ -133,6 +192,7 @@ static void serviceThermalEmergency() {
         uid.refreshEmergencyPage();
     }
     uid.serviceDisplay();
+    Printer::strainGauge.settleTerminalTransfer(); // CU062 caller seam, pending review
 }
 
 void Commands::checkForPeriodicalActions(enum FirmwareState state) {
@@ -141,11 +201,11 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
         return;
     }
     GCodeInput::serviceEmergencyInput();
-    // The prime producer keeps the current command frame on the FIFO.
-    // Admit/ACK following frames without dispatching them, including in
-    // nested pause and final queue/Z waits. The normal receiver owns
-    // capacity, borrowed-text and replay/backpressure checks.
-    if (Printer::startLine.active())
+    // Prime and completion retain their outer owner during nested waits.
+    // Service the normal receiver without dispatching its FIFO: ordinary
+    // completion preserves subsequent commands; post-Stop output drains.
+    // Capacity, borrowed-text and replay/backpressure stay receiver-owned.
+    if (Printer::startLine.active() || Printer::printJob.completionActive())
         GCodeInput::readFromSerial();
     // Timer0 COMPB publishes the periodic flags. Only completed thermal
     // control/autotune decisions can renew the watchdog progress permission.
@@ -190,6 +250,19 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
     serviceTransportFailure();
 } // checkForPeriodicalActions
 
+void MachineInactivity::WaitOwner::admit() {
+    if (owner_.waitActive_) return;
+    owner_.waitActive_ = true;
+    owns_ = true;
+    owner_.recordActivity(HAL::timeInMilliseconds());
+}
+
+MachineInactivity::WaitOwner::~WaitOwner() {
+    if (!owns_) return;
+    owner_.recordActivity(HAL::timeInMilliseconds());
+    owner_.waitActive_ = false;
+}
+
 bool Commands::waitForMotion(MotionWait motion, PauseWait pause) {
     const bool drainOutputs = motion == MotionWait::AllOutputs;
     // The periodic pump can run panel commands. Only one caller may drain Advance.
@@ -200,6 +273,7 @@ bool Commands::waitForMotion(MotionWait motion, PauseWait pause) {
         drainingOutputs = true;
     }
 
+    MachineInactivity::WaitOwner activity(Printer::inactivity);
     bool settled = false;
     auto& advance = Printer::extrusionOutput;
     while (!Printer::blockAll && !Printer::printJob.commandsBlocked()) {
@@ -223,6 +297,7 @@ bool Commands::waitForMotion(MotionWait motion, PauseWait pause) {
         }
         if (settled)
             break;
+        activity.admit();
         Commands::checkForPeriodicalActions(drainOutputs && paused ? Paused : Processing);
     }
 
@@ -237,13 +312,11 @@ bool Commands::waitForMotion(MotionWait motion, PauseWait pause) {
 }
 
 void Commands::printCurrentPosition() {
-    // Wir zeigen dem Repetier-Host wo wir gerade stehen.
-    // Hier ist die reine GCode-Position interessant, sonst würde das Einrechnen des GCode-Origin auch keinen Sinn machen.
+    // Report executed nominal coordinates in the G-code work coordinate system.
     const auto xy = Printer::xyMotion.nominalSnapshot();
     float x = xy.x * Printer::mmPerStep(X_AXIS);
     float y = xy.y * Printer::mmPerStep(Y_AXIS);
-    // Z bleibt ein Sonderfall. Normalerweise auch hier GCode-Position
-    float z = Printer::currentZPositionMM();
+    float z = Printer::zMotion.nominalSteps() * Printer::mmPerStep(Z_AXIS);
 
     x += Printer::moveTarget.workOffsetMM(X_AXIS);
     y += Printer::moveTarget.workOffsetMM(Y_AXIS);
@@ -275,7 +348,7 @@ void Commands::printTemperatures(bool showRaw) {
             Com::printF(Com::tSpaceSlash, heatedBedController.targetTemperatureC, 0);
             if (showRaw) {
                 Com::printF(Com::tSpaceRaw, (int)NUM_EXTRUDER);
-                Com::printF(Com::tColon, 4092 - heatedBedController.currentTemperature);
+                Com::printF(Com::tColon, TemperatureAdcDomain::RailMax - heatedBedController.currentTemperature);
             }
         }
         Com::printF(Com::tSpaceBAtColon, HAL::outputDuty(heatedBedController.pwmIndex));
@@ -294,7 +367,7 @@ void Commands::printTemperatures(bool showRaw) {
 
             if (showRaw && fresh) {
                 Com::printF(Com::tSpaceRaw, (int)i);
-                Com::printF(Com::tColon, 4092 - tool.currentTemperature);
+                Com::printF(Com::tColon, TemperatureAdcDomain::RailMax - tool.currentTemperature);
             }
         }
 #endif // NUM_EXTRUDER > 1

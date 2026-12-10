@@ -89,7 +89,6 @@ public:
     millis_t lastDecoupleTest;   ///< Last time of decoupling sensor-heater test
     float lastDecoupleTemp;      ///< Temperature on last test
 
-    uint8_t paused;
     // A saved tune is tied to the actual sensor and power limit.
     uint8_t tunedSensorType;
     uint8_t tunedPowerLimit;
@@ -107,7 +106,7 @@ public:
           pidPGain(pGain), pidIGain(iGain), pidDGain(dGain), pidMax(powerLimit),
           tempIStateLimitMax(0), tempIStateLimitMin(0), pidHistoryValid(false),
           previousTemperature(0), filteredSlope(0), flags(0),
-          lastDecoupleTest(0), lastDecoupleTemp(0), paused(0),
+          lastDecoupleTest(0), lastDecoupleTemp(0),
           tunedSensorType(0), tunedPowerLimit(0) {}
 
     static bool validPidGains(float p, float i, float d) {
@@ -130,13 +129,25 @@ public:
     }
     bool adjustPidPowerLimit(int8_t increment);
     void invalidatePidCalibration();
-    static bool autotuneProfileAllowed(uint8_t controller, int method) {
+    enum class AutotuneStyle : uint8_t { Dynamic, Robust };
+    enum class AutotuneProfile : int {
+        Invalid = -1, HotendDynamic = 0, HotendRobust = 1,
+        BedDynamic = 2, BedRobust = 3
+    };
+    static bool autotuneProfileAllowed(uint8_t controller, AutotuneProfile profile) {
         return controller <= NUM_EXTRUDER
-            && (controller == NUM_EXTRUDER ? method == 2 || method == 3 : method == 0 || method == 1);
+            && (controller == NUM_EXTRUDER
+                ? profile == AutotuneProfile::BedDynamic || profile == AutotuneProfile::BedRobust
+                : profile == AutotuneProfile::HotendDynamic || profile == AutotuneProfile::HotendRobust);
     }
 
     void clearTargetTemperature();
-    void setTargetTemperature(float target);
+    // Exact setpoint acceptance, not heater permission or measured readiness.
+    // Pause marks the pause owner's own change. Adjusted preserves the
+    // clamped target without exact acceptance; ForcedOff preserves rejection
+    // by the existing hotend wrapper, even for an originally requested zero.
+    enum class TargetRequest : uint8_t { Ordinary, Pause, Adjusted, ForcedOff };
+    bool setTargetTemperature(float target, TargetRequest request = TargetRequest::Ordinary);
     void configureSensor(uint8_t type);
     bool readingFresh(uint32_t now = HAL::timeInMilliseconds()) const {
         return cachedReadingFresh(now, false);
@@ -155,12 +166,17 @@ public:
         return fabs(targetTemperatureC - currentTemperatureC) <= tolerance;
     }
     enum class WaitMode : uint8_t { GCode, PauseResume };
-    void waitForTargetTemperature(WaitMode mode);
-    void autotunePID(float temp, uint8_t controllerId, int maxCycles, bool storeResult, int method);
+    // Reached requires a valid fresh reading in the existing wait band.
+    // Unmet is not a new thermal fault or host-stop policy.
+    enum class WaitResult : uint8_t { Reached, Cancelled, Unmet };
+    WaitResult waitForTargetTemperature(WaitMode mode);
+    void autotunePID(AutotuneStyle style);
+    void autotunePID(float temp, int maxCycles, bool storeResult, AutotuneProfile profile);
 private:
+    void clearTargetTemperatureState();
     bool cachedReadingFresh(uint32_t now, bool forDisplay) const;
     bool updateCurrentTemperature(HAL::HeaterSample* sample, ThermalEmergency::SensorObservation* observation);
-    void autotunePIDPrepared(float temp, uint8_t controllerId, int maxCycles, bool storeResult, int method);
+    void autotunePIDPrepared(float temp, int maxCycles, bool storeResult, AutotuneProfile profile);
 public:
     static bool autotuneActive();
 
@@ -351,7 +367,8 @@ public:
     static void initExtruder();
     static void initHeatedBed();
     static void setHeatedBedTemperature(float temperatureInCelsius);
-    static void setTemperatureForExtruder(float temperatureInCelsius, uint8_t extr);
+    static bool setTemperatureForExtruder(float temperatureInCelsius, uint8_t extr,
+        TemperatureController::TargetRequest request = TemperatureController::TargetRequest::Ordinary);
     static void setTemperatureForAllExtruders(float temperatureInCelsius);
 }; // Extruder
 

@@ -20,19 +20,46 @@ HARNESS = r'''
 #include <cstring>
 #include <string>
 #define PSTR(x) x
+struct GCode {
+    int32_t S;
+    uint8_t T;
+    bool s, t, p;
+    bool hasS() const { return s; }
+    bool hasT() const { return t; }
+    bool hasP() const { return p; }
+};
+static GCode* liveCommand = nullptr;
+static unsigned mutation;
+static unsigned mutatedWaits;
 static std::string events;
 static bool motionOK, sensorFault, inhibited, switchOnWait;
+static unsigned postSet;
+static unsigned waitOutcome, waitCalls[3];
+static bool blockAll, completion, postInhibit;
 static int selected = -1, waited = -1, rejected = -1;
 struct TemperatureController {
-    enum class WaitMode { GCode };
+    enum class WaitMode : uint8_t { GCode, PauseResume };
+    enum class WaitResult : uint8_t { Reached, Cancelled, Unmet };
     int id;
     float targetTemperatureC;
     unsigned duty;
+    static constexpr bool isHeatingTarget(float target) { return target >= 33.0f; }
+    bool heatingRequested() const { return isHeatingTarget(targetTemperatureC); }
     void setTargetTemperature(float target) {
         events += 'S'; selected = id; targetTemperatureC = target;
         if (target == 0) duty = 0;
+        // Observe an owner transition before the outer setter returns. This
+        // fixture deliberately does not implement terminal output revocation;
+        // the activity publication must independently recheck admission.
+        blockAll = postSet == 1;
+        completion = postSet == 2;
+        postInhibit = postSet == 3;
     }
-    void waitForTargetTemperature(WaitMode) { events += 'W'; waited = id; }
+    WaitResult waitForTargetTemperature(WaitMode mode) {
+        assert(mode == WaitMode::GCode && waitOutcome < 3);
+        events += 'W'; waited = id; ++waitCalls[waitOutcome];
+        return static_cast<WaitResult>(waitOutcome);
+    }
 };
 struct Extruder {
     TemperatureController tempControl;
@@ -52,8 +79,11 @@ void Extruder::setTemperatureForExtruder(float target, uint8_t tool) {
 struct HAL { static uint32_t timeInMilliseconds() { return 7; } };
 namespace Printer {
     bool isAnyTempsensorDefect() { return sensorFault; }
-    struct { void recordActivity(uint32_t) { events += 'A'; } } inactivity;
+    bool heatingInhibited() { return inhibited || postInhibit; }
+    struct Job { bool externalChangesBlocked() const { return completion; } } printJob;
+    struct { void recordActivity(uint32_t now) { assert(now==7); events += 'A'; } } inactivity;
     struct { void cancel() { events += 'C'; } void schedule(uint32_t) { events += 'R'; } } idleStatus;
+    using ::blockAll;
 }
 struct Commands {
     enum class MotionWait { QueueAndZ };
@@ -61,6 +91,19 @@ struct Commands {
     static bool waitForMotion(MotionWait, PauseWait) {
         events += 'M';
         if (switchOnWait) Extruder::current = &extruder[NUM_EXTRUDER-1];
+        // Model reentrant service overwriting command storage. Values and
+        // presence bits are mutated separately so either kind of reread fails.
+        assert(liveCommand);
+        if (mutation & 1) {
+            liveCommand->S = liveCommand->S == 0 ? 200 : 0;
+            liveCommand->T = liveCommand->T == 0 ? 255 : 0;
+        }
+        if (mutation & 2) {
+            liveCommand->s = !liveCommand->s;
+            liveCommand->t = !liveCommand->t;
+            liveCommand->p = !liveCommand->p;
+        }
+        if (mutation) ++mutatedWaits;
         return motionOK;
     }
 };
@@ -71,14 +114,6 @@ namespace Com {
         events += 'I'; rejected = tool;
     }
 }
-struct GCode {
-    int32_t S;
-    uint8_t T;
-    bool s, t, p;
-    bool hasS() const { return s; }
-    bool hasT() const { return t; }
-    bool hasP() const { return p; }
-};
 #include "handlers.inc"
 int main() {
     unsigned cases = 0, failures = 0;
@@ -86,32 +121,42 @@ int main() {
     for (unsigned cmd = 0; cmd < 3; ++cmd)
     for (unsigned tool = 0; tool < 256; ++tool)
     for (bool explicitTool : {false,true})
-    for (int target : {-1,0,200}) // -1 represents absent S
+    for (int target : {-1,0,32,33,200}) // -1 represents absent S
     for (bool settled : {false,true})
     for (bool fault : {false,true})
     for (bool deny : {false,true})
-    for (bool switchTool : {false,true}) {
+    for (bool switchTool : {false,true})
+    for (unsigned overwrite=0; overwrite<4; ++overwrite)
+    for (unsigned transition=0; transition<4; ++transition)
+    // CU057 returns a typed result. Preserve the existing M109 host-handler
+    // contract for all outcomes; the PauseResume owner interprets the result.
+    for (waitOutcome=0; waitOutcome<(cmd==2 ? 3u : 1u); ++waitOutcome) {
         for (unsigned i=0; i<NUM_EXTRUDER; ++i)
             extruder[i] = {{int(i), float(80+i), unsigned(20+i)}, uint8_t(i)};
         Extruder::current = &extruder[0];
         events.clear(); selected=waited=rejected=-1;
         motionOK=settled; sensorFault=fault; inhibited=deny; switchOnWait=switchTool;
+        postSet=transition; blockAll=completion=postInhibit=false;
         GCode code{target, uint8_t(tool), target>=0, explicitTool, cmd==1};
+        liveCommand = &code; mutation = overwrite; mutatedWaits = 0;
         if (cmd==2) GCodeCommands::waitForHotend(&code);
         else GCodeCommands::setHotendTemperature(&code);
+        liveCommand = nullptr;
         std::string expected;
         int expectedSelected=-1, expectedWaited=-1, expectedRejected=-1;
         bool invalid=explicitTool && tool>=NUM_EXTRUDER;
         if (invalid) { expected="I"; expectedRejected=tool; }
-        else if (fault) expected=cmd==2 ? "AF" : "F";
+        else if (fault) expected="F";
         else {
-            expected="A";
             if (cmd==2) expected+='C';
             bool motion=cmd!=0 || target==0;
             if (motion) expected+='M';
             if (!motion || settled || (cmd!=2 && target==0)) {
                 int resolved=explicitTool ? int(tool) : (motion && switchTool ? NUM_EXTRUDER-1 : 0);
-                if (target>=0) { expected+='S'; expectedSelected=resolved; }
+                if (target>=0) {
+                    expected+='S'; expectedSelected=resolved;
+                    if (target>=33 && !deny && transition==0) expected+='A';
+                }
                 if (cmd==2) {
                     if (!(target>0 && deny)) { expected+='W'; expectedWaited=resolved; }
                     expected+='R';
@@ -126,6 +171,7 @@ int main() {
         }
         const auto expectedCurrent = (!invalid && !fault && (cmd!=0 || target==0) && switchTool) ? NUM_EXTRUDER-1 : 0;
         pass &= Extruder::current==&extruder[expectedCurrent];
+        pass &= mutatedWaits == unsigned(overwrite != 0 && !invalid && !fault && (cmd!=0 || target==0));
         if (!pass) {
             ++failures;
             if (!reported[cmd] && (target==200 && settled && !fault && !deny && !switchTool)) {
@@ -137,7 +183,9 @@ int main() {
         }
         ++cases;
     }
-    std::printf("%d hotend(s): %u/%u M104/M109 selection cases PASS\n", NUM_EXTRUDER,cases-failures,cases);
+    std::printf("%d hotend(s): %u/%u M104/M109 selection and snapshot cases PASS\n", NUM_EXTRUDER,cases-failures,cases);
+    assert(waitCalls[0] && waitCalls[0]==waitCalls[1] && waitCalls[1]==waitCalls[2]);
+    std::printf("M109 modeled WaitResult Reached/Cancelled/Unmet calls: %u/%u/%u\n",waitCalls[0],waitCalls[1],waitCalls[2]);
     return failures!=0;
 }
 '''
@@ -146,7 +194,7 @@ int main() {
 def main():
     source = (FW / "GCodeThermal.cpp").read_text()
     handlers = (section(source, "namespace GCodeCommands {", "void reportTemperature(")
-                + section(source, "void waitForHotendWithParameters(", "void waitForTemperatures(")
+                + section(source, "void waitForHotend(", "void waitForTemperatures(")
                 + "}\n")
     with TemporaryDirectory(prefix="rfx-hotend-tool-") as temp:
         work = Path(temp)

@@ -30,10 +30,13 @@ uint8_t EXTRUDER_TIMSK = otherTimer0Interrupts;
 #include "ExtrusionOutput.h"
 #include "PhysicalEClock.h"
 #include "MachineInactivity.h"
+#include "GCodeFields.h"
 #include "IdleStatus.h"
 #include "PrintLayers.h"
 #include "BedCompensation.h"
+#define private public // Fixture-only observation of the private restore ledger.
 #include "PrintPause.h"
+#undef private
 #include "PrintJob.h"
 #include "MotionPlanner.h"
 #include "PreparedStepCadence.h"
@@ -62,6 +65,8 @@ char g_nHeatBedScanStatus = 0, g_nZOSScanStatus = 0;
 int32_t g_offsetZCompensationSteps = 250;
 short g_ZCompensationMax = 200;
 bool meshAvailable = true;
+bool profileReady = true;
+bool bedCalibrationReady() { return profileReady; }
 bool bedMeshAvailable() { return meshAvailable; }
 long bedMeshHighestZSteps() { return g_offsetZCompensationSteps; }
 short bedMeshLowestZSteps() { return g_ZCompensationMax; }
@@ -78,7 +83,7 @@ void (*duringHeatWait)() = nullptr;
 std::function<void()> thermalWaitTick;
 std::function<void()> duringPeriodicActions;
 std::function<void()> duringQueueAdmission;
-std::function<void()> duringOutputScript;
+unsigned outputAxes = 0, outputDenials = 0, outputRetracts = 0;
 unsigned motorShutdowns = 0;
 unsigned primePolls = 0, primeMoves = 0, skipPrimeAt = 0, abortPrimeAt = 0;
 unsigned primeSpacingMoves = 0;
@@ -125,7 +130,6 @@ constexpr uint16_t EPR_RF_EMERGENCYZSTOPDIGITSMAX = EepromZones::address(EepromZ
 namespace EEPROM {
 bool settingsReady() { return true; }
 unsigned persistenceCommits = 0;
-void storeManualZOffset(){++persistenceCommits;}
 void publishSenseOffsetSettings();
 void storeSenseOffsetSettings(int16_t, int16_t, bool, bool);
 bool storePressureLimits(bool,int32_t,int32_t,bool,bool);
@@ -191,7 +195,10 @@ template<int Number> struct Pin {
 #include "RampArithmetic.h"
 
 #define PSTR(text) (text)
-#define UI_STATUS_UPD(text) ((void)0)
+// Observe the actual pause's Ready publication without modeling LCD rendering.
+const char* lastUiStatus = nullptr;
+unsigned cu057ReadyPublications = 0;
+#define UI_STATUS_UPD(text) do { lastUiStatus = #text; if (!std::strcmp(lastUiStatus, "UI_TEXT_CONTINUING_READY")) ++cu057ReadyPublications; } while (0)
 #define UI_TEXT_MANUAL ""
 #define UI_TEXT_LCD_CIRCUIT ""
 #define UI_TEXT_RESET ""
@@ -201,7 +208,6 @@ const char ui_text_emergency_pause[] = "";
 const char ui_text_output_object[] = "";
 
 struct Com {
-    static constexpr const char* tSlash = "/";
     static constexpr const char* tSenseOffsetDisabled = "SenseOffset disabled";
     static constexpr const char* tLinearLColon = "Linear L:";
     static const char* lastLine;
@@ -217,6 +223,11 @@ const char* Com::lastLine = nullptr;
 template<class... Args> void showWarning(Args...) { ++incompleteReturns; }
 unsigned toolReferenceErrors = 0;
 void showError(const char* operation, const char* cause) {
+    if (operation == ui_text_output_object) {
+        assert(cause == ui_text_operation_denied);
+        ++outputDenials;
+        return;
+    }
     assert(operation == ui_text_set_origin && cause == ui_text_home_unknown);
     ++toolReferenceErrors;
 }
@@ -309,7 +320,7 @@ float menuExtrusionFactor = 1.0f;
 ExtrusionCompensation extrusionCompensation;
 bool blockAll = false;
 ExtrusionOutput extrusionOutput;
-MachineInactivity inactivity(STEPPER_INACTIVE_TIME * 1000UL, MAX_INACTIVE_TIME * 1000UL);
+MachineInactivity inactivity;
 IdleStatus idleStatus;
 bool jogOwnsDirect = false, jogReleased = false;
 bool panelJogActive() { return jogOwnsDirect; }
@@ -326,7 +337,6 @@ long xyMaxSteps(uint8_t axis) { return maxSoftEndstopSteps_[axis]; }
 float xyJerkLimit() { return maxXYJerk; }
 float zJerkLimit() { return maxZJerk; }
 const uint32_t* accelerationSteps(bool printing) { return printing ? maxPrintAccelerationStepsPerSquareSecond : maxTravelAccelerationStepsPerSquareSecond; }
-bool menuPaused = false;
 bool axesHomed = true;
 int feedrateMultiply = 100;
 float requestedFeedrate() { return feedrate; }
@@ -343,6 +353,7 @@ bool areAxisHomed() { return axesHomed; }
 bool xyHomed[] = {true, true};
 uint8_t toolRehomeAxes = 0;
 bool toolHomingRequired() { return toolRehomeAxes != 0; }
+bool movementUnlocked() { return !blockAll && !toolHomingRequired(); }
 void requireToolHoming(uint8_t axes) {
     toolRehomeAxes |= axes;
     if(axes&1) xyHomed[X_AXIS]=false;
@@ -361,14 +372,11 @@ void disableAllSteppersNow() {
     assert(extrusionOutput.pendingSteps() == 0);
     ++motorShutdowns;
 }
-void setMenuMode(int mode, bool active) {
-    assert(mode == MENU_MODE_PAUSED);
-    menuPaused = active;
-}
 void stopPrint();
 void finishPrintStop();
 bool isAnyTempsensorDefect(){return false;} // terminal transition tested with actual source separately
 void stopForThermalFault(){assert(false);}
+void latchMotionFault(){assert(false && "valid fixture parking must be representable");}
 void applyAdvanceSettings();
 void homeZAxis();
 void homeDigits();
@@ -402,7 +410,6 @@ void setEPositionMM(float value, float remainder = 0.0f);
 void setOrigin(float,float,float);
 void setFeedrate(float value);
 bool queueGCodeCoordinates(GCode*);
-bool queueInternalAxisMove(uint8_t axis, float value, float feedrateMmMin = 0);
 bool queueRelativeMMCoordinatesActual(float, float, float, float, float, bool, QueueMoveMode, uint16_t);
 void offsetRelativeStepsCoordinatesActual(int32_t, int32_t, int32_t, int32_t, DirectMoveMode);
 void unmarkAllSteppersDisabled() {}
@@ -447,8 +454,12 @@ struct TemperatureController {
     float targetTemperatureC = 200.0f;
     float currentTemperatureC = 200.0f;
     uint8_t sensorType = 1;
-    uint8_t paused = 0;
-    bool readingFresh() const { return true; } // Simulated fresh converted temperature.
+    bool fresh = true; // Independently controlled sample age at the actual wait boundary.
+    bool readingFresh(uint32_t = 0) const { return fresh; }
+    bool isSensorDefect() const { return false; }
+    bool isSensorDecoupled() const { return false; }
+    uint16_t effectiveCutoffC() const { return 275; }
+    uint16_t maximumTargetC() const { return 275; }
     uint8_t pwmIndex = 0; // Every heater in this pause fixture is a hotend.
     #include "thermal-wait-contract.inc"
 };
@@ -478,20 +489,53 @@ struct Extruder {
     }
     static bool selectExtruderById(uint8_t id, bool waitThroughPause = false);
     static void applyCurrentSettings() {}
-    static void setTemperatureForExtruder(float temperature, int tool);
+    static bool setTemperatureForExtruder(float temperature, int tool,
+        TemperatureController::TargetRequest request = TemperatureController::TargetRequest::Ordinary);
     static void setHeatedBedTemperature(float temperature) { bedTemperature = temperature; }
-    static void setTemperatureForAllExtruders(float temperature) { setTemperatureForExtruder(temperature, 0); }
-    static float bedTemperature;
+    static void setTemperatureForAllExtruders(float temperature) {
+        for (uint8_t tool = 0; tool < NUM_EXTRUDER; ++tool)
+            setTemperatureForExtruder(temperature, tool);
+    }
+    static float& bedTemperature;
 };
 
 Extruder extruder[NUM_EXTRUDER];
 Extruder* Extruder::current = extruder;
 unsigned Extruder::stepPulses = 0, Extruder::trailingEdges = 0;
-float Extruder::bedTemperature = 60.0f;
+// Keep the pre-existing lifecycle bed-temperature assertions on the same
+// modeled actuator that the actual new standby owner observes.
+static TemperatureController fixtureBedController = [] {
+    TemperatureController controller;
+    controller.targetTemperatureC = 60.0f;
+    controller.currentTemperatureC = 60.0f;
+    controller.pwmIndex = NUM_EXTRUDER;
+    return controller;
+}();
+float& Extruder::bedTemperature = fixtureBedController.targetTemperatureC;
+constexpr uint8_t NUM_TEMPERATURE_LOOPS = NUM_EXTRUDER + 1;
+static TemperatureController* const tempController[NUM_TEMPERATURE_LOOPS] = {
+    &extruder[0].tempControl,
+#if NUM_EXTRUDER > 1
+    &extruder[1].tempControl,
+#endif
+    &fixtureBedController
+};
 
-void Extruder::setTemperatureForExtruder(float temperature, int tool) {
-    extruder[tool].tempControl.targetTemperatureC = temperature;
-    extruder[tool].tempControl.paused = 0;
+bool Extruder::setTemperatureForExtruder(float temperature, int tool,
+                                         TemperatureController::TargetRequest request) {
+    // This motion fixture models the setter boundary, not PID/admission.
+    // The real controller and wrapper contract is separately replayed.
+    using Request = TemperatureController::TargetRequest;
+    using Change = PrintPause::HotendTargetChange;
+    if (tool < 0 || tool >= NUM_EXTRUDER)
+        return false;
+    auto& heater = extruder[tool].tempControl;
+    heater.targetTemperatureC = request == Request::ForcedOff ? 0.0f : temperature;
+    const bool accepted = request == Request::Ordinary || request == Request::Pause;
+    if (request != Request::Pause || !accepted)
+        Printer::pause.hotendTargetChanged(uint8_t(tool), !accepted ? Change::Invalidated
+            : heater.heatingRequested() ? Change::AcceptedActive : Change::AcceptedPassive);
+    return accepted;
 }
 
 constexpr uint8_t fixtureQueueCapacity = 24;
@@ -604,6 +648,30 @@ struct PrintLine {
 PrintLine PrintLine::direct;
 bool PrintLine::publishesMove = true;
 
+// Hardware seam for the already separately replayed guarded XYZ executor.
+// Actual PrintJob, waitForMotion and physical E COMPA remain in this TU.
+GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis,int32_t target,uint16_t rate,
+                                              GuardedStop stop,GuardedMoveOwner owner) {
+    assert(interruptsEnabled && Printer::printJob.presenting());
+    assert(!hasLines() && !directMoveActive() && !Printer::extrusionOutput.pendingSteps());
+    assert(rate && stop==GuardedStop::Distance && owner==GuardedMoveOwner::Presentation);
+    assert(!Printer::zMotion.compensationEnabled() && Printer::zMotion.correctionCleared());
+    assert(Extruder::bedTemperature==0);
+    for(const auto& tool:extruder)assert(tool.tempControl.targetTemperatureC==0);
+    if(axis==Z_AXIS) {
+        assert(!(outputAxes%2) && target==Printer::softwareEndstopSteps(Z_AXIS));
+        ++objectOutputs;
+        Printer::zMotion.setMotorReference(target);
+    } else {
+        assert(axis==Y_AXIS && outputAxes%2);
+        assert(Printer::zMotion.motorSteps()==Printer::softwareEndstopSteps(Z_AXIS));
+        assert(target==Printer::softwareEndstopSteps(Y_AXIS)-int32_t(std::ceil(20.0*Printer::stepsPerMm(Y_AXIS))));
+        Printer::xyMotion.setMotorSteps(Y_AXIS,target);
+    }
+    ++outputAxes;
+    return {GuardedMoveStatus::PositionReached,target};
+}
+
 // Lifecycle-only fixture. The separate motion replay calls the real local helper.
 void recordPrimeCoordinates(uint8_t axes, float x, float y, float z, float e, float speed) {
     using namespace Printer;
@@ -685,7 +753,6 @@ void setFanSpeed(uint8_t) {}
 void showInvalidSyntax(int){assert(false);}
 struct GCode {
     int M=3006;
-    bool internalCommand = false;
     long S = 0, P = 0;
     float E = 0, F = 0, I = 1, X = 0, Y = 0, Z = 0;
     bool explicitP = false, explicitS = false, explicitX = false, explicitY = false;
@@ -699,25 +766,26 @@ struct GCode {
     bool hasY() const { return explicitY || Y != 0; }
     bool hasZ() const { return Z != 0; }
     bool hasNoXYZ() const { return !hasX() && !hasY() && !hasZ(); }
-
+    // This lifecycle fixture derives presence from its synthetic fields.
+    // The full decoded GCode masks are independently replayed by stepper-timeout.py.
+    bool hasOnlyMFields(uint16_t allowed) const {
+        using namespace GCodeFields;
+        const uint16_t params = MField | (hasS() ? SField : 0) | (hasP() ? PField : 0)
+            | (hasX() ? XField : 0) | (hasY() ? YField : 0) | (hasZ() ? ZField : 0)
+            | (hasE() ? EField : 0) | (hasF() ? FField : 0);
+        const uint16_t params2 = hasI() ? IField : 0;
+        return !(params & ~(mMetadataFields | allowed)) && !params2;
+    }
 };
 
 GCode* hostFrame = nullptr;
 struct GCodeInput {
     static GCode* peekCurrentCommand() { return hostFrame; }
     static void readFromSerial() {
-        assert(Printer::printJob.commandsBlocked());
+        assert(Printer::printJob.hostCommandsBlocked());
         ++incomingReads;
     }
-    static bool flashScriptActive() { return false; }
-    static bool executeOutputProgram() {
-        assert(!PrintLine::hasLines());
-        assert(!Printer::printJob.commandsBlocked());
-        ++objectOutputs;
-        if (duringOutputScript)
-            duringOutputScript();
-        return !Printer::printJob.commandsBlocked();
-    }
+    static bool dispatchDeferred() { return false; }
 };
 
 unsigned queuedSenseOffsetEnables = 0;
@@ -726,19 +794,32 @@ void queueTask(QueueTask task) {
     ++queuedSenseOffsetEnables;
 }
 
-void outputObject(bool showerrors);
 void showIdle() {}
 #define X45_IS_CASE_FAN 0
 constexpr uint32_t expectedIdleStatusDelayMs = 500;
 namespace Printer {
-void switchEverythingOff() { assert(false); }
-void setAllSwitchedOff(bool) {}
 bool areAllSteppersDisabled() { return false; }
 }
 
 long getZMeshDepth(long x, long y) {
     ++meshDepthReads;
     return 37 + x / 32 - y / 64;
+}
+
+long getZMeshShape(long x, long y) {
+    return getZMeshDepth(x,y) - g_offsetZCompensationSteps;
+}
+void fixtureReference(int32_t steps) {
+    auto offset=Printer::zOffset.persistentOffset();
+    assert(BedMeshProfile::stepsToFine(steps,Printer::stepsPerMm(Z_AXIS),offset.referenceFine));
+    assert(Printer::zOffset.setPersistentOffset(offset,Printer::stepsPerMm(Z_AXIS)));
+}
+namespace BedMesh {
+bool setManualOffset(int32_t micrometers) {
+    if (!profileReady) return false;
+    if (!Printer::zOffset.setManualMicrometers(micrometers,Printer::stepsPerMm(Z_AXIS))) return false;
+    ++EEPROM::persistenceCommits;return true;
+}
 }
 
 constexpr uint8_t OCF0A = 1;
@@ -755,10 +836,9 @@ struct Timer0Flags {
 namespace EEPROM {
 using namespace EepromZones;
 bool loaded = true;
-bool lastOk = false;
 bool allowCommit = true;
 enum class Result { Ok, Failed };
-bool accept(Result result) { return lastOk = result == Result::Ok; }
+bool accept(Result result) { return result == Result::Ok; }
 bool persist(const Patch* edits, uint8_t count) {
     assert(interruptsEnabled);
     assert(patchMask(edits, count));
@@ -820,6 +900,7 @@ static bool heaterLeaseFailed=false;
 namespace HAL { bool heaterLeaseFault() { return heaterLeaseFailed; } }
 static uint8_t heaterGrantProgress=0;
 static volatile uint8_t requestedDuty[NUM_EXTRUDER+1]={};
+namespace HAL { uint8_t outputDuty(uint8_t heater) { assert(heater < NUM_TEMPERATURE_LOOPS); return requestedDuty[heater]; } }
 static bool leaseReplayPins[NUM_EXTRUDER+1]={};
 static void leaseReplayWrite(int pin, bool level) {
     assert(!interruptsEnabled && !level);
@@ -841,6 +922,21 @@ template<int Number> struct Pin {
     static void high() { write(true); }
     static void low() { write(false); }
 };
+}
+// Independent actuator seam: actual all-channel grant invalidation is
+// exercised by heater-lease-integrated.py. This fixture observes the
+// Stop admission ordering while preserving the admitted physical E tail.
+namespace HAL {
+void revokeAllHeaters() {
+    assert(interruptsEnabled && (Printer::printJob.commandsBlocked() || Printer::printJob.presenting()));
+    InterruptProtectedBlock lock;
+    for (uint8_t h = 0; h <= NUM_EXTRUDER; ++h) {
+        requestedDuty[h] = 0;
+        leaseReplayPins[h] = false;
+    }
+    TIMSK3 = 0;
+    heaterGrantProgress = 0;
+}
 }
 #include "pause-sense-offset-firmware.inc"
 static_assert(MoveQueue::capacity == fixtureQueueCapacity, "production queue capacity");
@@ -1298,17 +1394,18 @@ void parkAndResume() {
 
     Printer::pause.request(PrintPause::Destination::Park);
     assert(Printer::pause.isPaused() && !Printer::pause.isSettled());
+    assert(!Printer::pause.menuPauseActive()); // Request is not a menu pause yet.
     sample(0);
     assert(Printer::zOffset.senseMicrometers() == initialClearance && !Printer::senseOffsetControl.inLearningRange());
     Printer::pause.serviceMotion();
-    assert(Printer::pause.isSettled());
+    assert(Printer::pause.isSettled() && Printer::pause.menuPauseActive());
     assert(Printer::directCurrentSteps[Y_AXIS] == originalY + parkY);
     assert(Printer::directCurrentSteps[Z_AXIS] == originalZ + parkZ);
 
     sample(0, 40);
     const long zeroForceTarget = Printer::zMotion.correctionTarget();
     const long printMesh = getZMeshDepth(Printer::xyMotion.nominalSteps(X_AXIS), Printer::xyMotion.nominalSteps(Y_AXIS));
-    assert(zeroForceTarget == printMesh + Printer::zOffset.effectiveSteps());
+    assert(zeroForceTarget == printMesh - g_offsetZCompensationSteps + Printer::zOffset.effectiveSteps());
 
     sample(printingForce, 40);
     assert(Printer::zMotion.correctionTarget() > zeroForceTarget);
@@ -1514,13 +1611,14 @@ void panelSequence() {
     const long y = Printer::directCurrentSteps[Y_AXIS], z = Printer::directCurrentSteps[Z_AXIS];
     duringMove = [](long, long, long, long) {
         assert(Printer::pause.isPaused() && !Printer::pause.isSettled());
+        assert(Printer::pause.menuPauseActive());
         assert(!Printer::pause.resume());
         Printer::pause.pressPause();
         Printer::pause.serviceMotion();
     };
 
     Printer::pause.pressPause();
-    assert(Printer::pause.isWarmPause() && Printer::menuPaused);
+    assert(Printer::pause.isWarmPause() && Printer::pause.menuPauseActive());
     assert(Printer::directCurrentSteps[Y_AXIS] == y && Printer::directCurrentSteps[Z_AXIS] == z);
     assert(Printer::directCurrentSteps[E_AXIS] == -parkE);
     Printer::pause.pressPause();
@@ -1540,7 +1638,7 @@ void panelSequence() {
     Printer::pause.serviceStandby(clockMs + EXTRUDER_CURRENT_PAUSE_DELAY + 1);
     assert(Printer::pause.isWarmPause());
     uid.pressPlay();
-    assert(Printer::pause.allowsQueueAdvance() && !Printer::menuPaused);
+    assert(Printer::pause.allowsQueueAdvance() && !Printer::pause.menuPauseActive());
     assert(Printer::directCurrentSteps[Y_AXIS] == y && Printer::directCurrentSteps[Z_AXIS] == z);
     assert(Printer::directCurrentSteps[E_AXIS] == 0);
 
@@ -1563,26 +1661,30 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
     Extruder::setTemperatureForExtruder(secondHeater ? 210.0f : 0.0f, 1);
     Printer::pause.request(PrintPause::Destination::Park);
     Printer::pause.serviceMotion();
-    assert(Printer::pause.isWarmPause() && Printer::menuPaused);
+    assert(Printer::pause.isWarmPause() && Printer::pause.menuPauseActive());
     const auto parkedY = Printer::directCurrentSteps[Y_AXIS];
     const auto parkedZ = Printer::directCurrentSteps[Z_AXIS];
     const auto parkedE = Printer::directCurrentSteps[E_AXIS];
     clockMs += EXTRUDER_CURRENT_PAUSE_DELAY + 1;
     Printer::pause.serviceStandby(clockMs);
     assert(Printer::pause.isSettled() && !Printer::pause.isWarmPause());
-    assert(t0.targetTemperatureC == 100.0f && t0.paused == 100);
+    assert(t0.targetTemperatureC == 100.0f && Printer::pause.temperatureRestore_[0] == 100);
     assert(t1.targetTemperatureC == (secondHeater ? 110.0f : 0.0f));
-    assert(t1.paused == (secondHeater ? 100 : 0));
+    assert(Printer::pause.temperatureRestore_[1] == (secondHeater ? 100 : 0));
     t0.currentTemperatureC = 100.0f;
     t1.currentTemperatureC = secondHeater ? 110.0f : 85.0f;
     unsigned ticks = 0;
     thermalWaitTick = [&] {
         assert(Printer::pause.isReheating() && !Printer::pause.allowsQueueAdvance());
+        assert(Printer::pause.menuPauseActive());
         assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
         assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
         assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
-        assert(t0.targetTemperatureC == 200.0f && t0.paused == 0);
-        assert(t1.targetTemperatureC == (secondHeater ? 210.0f : 0.0f) && t1.paused == 0);
+        // The accepted drops have been consumed; active participants retain
+        // a verification obligation until actual pause termination.
+        assert(t0.targetTemperatureC == 200.0f && Printer::pause.temperatureRestore_[0] == 101);
+        assert(t1.targetTemperatureC == (secondHeater ? 210.0f : 0.0f));
+        assert(Printer::pause.temperatureRestore_[1] == (secondHeater ? 101 : 0));
         ++ticks;
         if (abortDuringHeat && ticks == 2) {
             Printer::stopPrint();
@@ -1604,7 +1706,9 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
                  Printer::pause.isWarmPause(), Printer::pause.allowsQueueAdvance());
     if (abortDuringHeat) {
         assert(ticks == 2 && Printer::printJob.commandsBlocked());
+        assert(Printer::pause.temperatureRestore_[0] == 0 && Printer::pause.temperatureRestore_[1] == 0);
         assert(Printer::pause.allowsQueueAdvance() && !PrintLine::hasLines());
+        assert(!Printer::pause.menuPauseActive());
         assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
         assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
         assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
@@ -1615,15 +1719,127 @@ void dualPauseThermal(bool secondHeater, bool abortDuringHeat) {
     assert(t1.currentTemperatureC == (secondHeater ? 210.0f : 85.0f));
     // Preserve the explicit two-Play standby contract: first Play finishes
     // heating; only the second requests physical return to the print.
-    assert(Printer::pause.isWarmPause() && Printer::menuPaused);
+    assert(Printer::pause.isWarmPause() && Printer::pause.menuPauseActive());
     assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
     assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
     assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
     uid.pressPlay();
-    assert(Printer::pause.allowsQueueAdvance() && !Printer::menuPaused);
+    assert(Printer::pause.allowsQueueAdvance() && !Printer::pause.menuPauseActive());
+    assert(Printer::pause.temperatureRestore_[0] == 0 && Printer::pause.temperatureRestore_[1] == 0);
     assert(Printer::directCurrentSteps[Y_AXIS] == y);
     assert(Printer::directCurrentSteps[Z_AXIS] == z);
     assert(Printer::directCurrentSteps[E_AXIS] == 0);
+}
+#endif
+
+// Actual PrintPause and typed Wait bodies; simulated ADC/PID and admission.
+// Predecessor ea1486ee reproduces the lost-target false-ready/return bug.
+void cu057PauseTargetLost(bool afterReady) {
+    auto& t0 = extruder[0].tempControl;
+    Extruder::setTemperatureForExtruder(200.0f, 0);
+#if NUM_EXTRUDER > 1
+    Extruder::setTemperatureForExtruder(0.0f, 1);
+#endif
+    const auto y = Printer::directCurrentSteps[Y_AXIS];
+    const auto z = Printer::directCurrentSteps[Z_AXIS];
+    Printer::pause.request(PrintPause::Destination::Park);
+    Printer::pause.serviceMotion();
+    assert(Printer::pause.isWarmPause());
+    const auto parkedY = Printer::directCurrentSteps[Y_AXIS];
+    const auto parkedZ = Printer::directCurrentSteps[Z_AXIS];
+    const auto parkedE = Printer::directCurrentSteps[E_AXIS];
+    clockMs += EXTRUDER_CURRENT_PAUSE_DELAY + 1;
+    Printer::pause.serviceStandby(clockMs);
+    assert(Printer::pause.isSettled() && !Printer::pause.isWarmPause());
+    assert(t0.targetTemperatureC == 100.0f && Printer::pause.temperatureRestore_[0] == 100);
+    t0.currentTemperatureC = 100.0f;
+    unsigned ticks = 0;
+    thermalWaitTick = [&] {
+        assert(++ticks == 1);
+        assert(Printer::pause.isReheating() && !Printer::pause.allowsQueueAdvance());
+        assert(t0.targetTemperatureC == 200.0f && Printer::pause.temperatureRestore_[0] == 101);
+        if (afterReady)
+            t0.currentTemperatureC = 200.0f;
+        else
+            Extruder::setTemperatureForExtruder(0.0f, 0);
+    };
+    uid.pressPlay();
+    thermalWaitTick = nullptr;
+    assert(ticks == 1);
+    assert(cu057ReadyPublications == (afterReady ? 1u : 0u));
+    if (afterReady)
+        Extruder::setTemperatureForExtruder(0.0f, 0);
+    assert(t0.targetTemperatureC == 0 && !Printer::printJob.commandsBlocked());
+    for (unsigned attempt = 0; attempt < 2; ++attempt) {
+        assert(Printer::pause.isWarmPause() && !Printer::pause.allowsQueueAdvance());
+        assert(Printer::pause.temperatureRestore_[0] == 102);
+        assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
+        assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+        assert(Printer::directCurrentSteps[E_AXIS] == parkedE);
+        uid.pressPlay();
+        assert(cu057ReadyPublications == (afterReady ? 1u : 0u));
+    }
+    assert(!Printer::pause.allowsQueueAdvance());
+    assert(Printer::directCurrentSteps[Y_AXIS] == parkedY && Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+    // A deliberately accepted active replacement resolves the lost target
+    // but does not permit motion until the new target has a fresh observation.
+    Extruder::setTemperatureForExtruder(180.0f, 0);
+    t0.currentTemperatureC = 180.0f;
+    t0.fresh = false;
+    ticks = 0;
+    thermalWaitTick = [&] {
+        assert(++ticks == 1 && Printer::pause.isReheating());
+        assert(Printer::directCurrentSteps[Y_AXIS] == parkedY);
+        assert(Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+        t0.fresh = true;
+    };
+    uid.pressPlay();
+    thermalWaitTick = nullptr;
+    assert(ticks == 1 && Printer::pause.allowsQueueAdvance());
+    assert(Printer::directCurrentSteps[Y_AXIS] == y && Printer::directCurrentSteps[Z_AXIS] == z);
+    assert(Printer::pause.temperatureRestore_[0] == 0);
+}
+
+#if NUM_EXTRUDER > 1
+void cu057PauseSimultaneous() {
+    auto& a = extruder[0].tempControl;
+    auto& b = extruder[1].tempControl;
+    Extruder::setTemperatureForExtruder(200.0f, 0);
+    Extruder::setTemperatureForExtruder(210.0f, 1);
+    const auto y = Printer::directCurrentSteps[Y_AXIS], z = Printer::directCurrentSteps[Z_AXIS];
+    Printer::pause.request(PrintPause::Destination::Park);
+    Printer::pause.serviceMotion();
+    const auto parkedY = Printer::directCurrentSteps[Y_AXIS], parkedZ = Printer::directCurrentSteps[Z_AXIS];
+    clockMs += EXTRUDER_CURRENT_PAUSE_DELAY + 1;
+    Printer::pause.serviceStandby(clockMs);
+    a.currentTemperatureC = 100;
+    b.currentTemperatureC = 110;
+    unsigned ticks = 0;
+    thermalWaitTick = [&] {
+        assert(Printer::pause.isReheating() && !Printer::pause.allowsQueueAdvance());
+        assert(cu057ReadyPublications == 0 && Printer::directCurrentSteps[Y_AXIS] == parkedY);
+        ++ticks;
+        if (ticks == 1) a.currentTemperatureC = 200; // T0 ready alone.
+        else if (ticks == 2) { a.currentTemperatureC = 190; b.currentTemperatureC = 210; }
+        else if (ticks == 3) a.currentTemperatureC = 196; // both ready, inclusive +/-4 C.
+        else assert(false);
+    };
+    uid.pressPlay();
+    thermalWaitTick = nullptr;
+    assert(ticks == 3 && cu057ReadyPublications == 1 && Printer::pause.isWarmPause());
+    assert(Printer::directCurrentSteps[Y_AXIS] == parkedY && Printer::directCurrentSteps[Z_AXIS] == parkedZ);
+    // At the second Play a fresh reading of one heater is not enough.
+    b.fresh = false;
+    ticks = 0;
+    thermalWaitTick = [&] {
+        assert(++ticks == 1 && Printer::pause.isReheating());
+        assert(Printer::directCurrentSteps[Y_AXIS] == parkedY && cu057ReadyPublications == 1);
+        b.fresh = true;
+    };
+    uid.pressPlay();
+    thermalWaitTick = nullptr;
+    assert(ticks == 1 && Printer::pause.allowsQueueAdvance());
+    assert(Printer::directCurrentSteps[Y_AXIS] == y && Printer::directCurrentSteps[Z_AXIS] == z);
 }
 #endif
 
@@ -1691,7 +1907,7 @@ void cancelAndCleanup() {
     duringMove = nullptr;
     assert(Printer::directCurrentSteps[Y_AXIS] == y);
     assert(PrintLine::stopRequests == 1 && PrintLine::hasLines());
-    assert(Printer::printJob.stopBraking() && !Printer::menuPaused);
+    assert(Printer::printJob.stopBraking() && !Printer::pause.menuPauseActive());
     assert(Printer::pause.allowsQueueAdvance());
     Printer::pause.queueRequest(PrintPause::Destination::InPlace);
     Printer::pause.request(PrintPause::Destination::Park);
@@ -1717,9 +1933,10 @@ void cancelAndCleanup() {
     assert(!objectOutputs && Printer::printJob.commandsBlocked());
     Printer::printJob.servicePendingOutput(clockMs + 3001);
     assert(!objectOutputs && Printer::printJob.commandsBlocked());
+    Printer::zMotion.configureTravel(zStepsPerMm,200);
     Printer::printJob.servicePendingOutput(clockMs + 3002);
     Printer::printJob.servicePendingOutput(clockMs + 3999);
-    assert(objectOutputs == 1 && !Printer::printJob.commandsBlocked());
+    assert(objectOutputs == 1 && outputAxes==2 && !Printer::printJob.commandsBlocked());
 
     // A USB stop during a heater wait must also discard the pending return.
     clockMs = 0;
@@ -1841,7 +2058,7 @@ void layerFadeAndZHop() {
     Printer::xyMotion.setNominalSteps(X_AXIS, 5280); // Interpolated bed depth of 202 steps.
     Printer::xyMotion.setNominalSteps(Y_AXIS, 0);
     Printer::digitCompensation.setDigitZEnabled(false);
-    const long offset = Printer::zOffset.effectiveSteps();
+    const long offset = Printer::zOffset.effectiveSteps() - g_offsetZCompensationSteps;
 
     withStartLine([&] {
         planMove(primeZ, true);
@@ -1876,7 +2093,7 @@ void compensationBoundaries() {
     Printer::xyMotion.setNominalSteps(X_AXIS, 5280); // Interpolated bed depth of 202 steps.
     Printer::xyMotion.setNominalSteps(Y_AXIS, 0);
     Printer::digitCompensation.setDigitZEnabled(false);
-    const long offset = Printer::zOffset.effectiveSteps();
+    const long offset = Printer::zOffset.effectiveSteps() - g_offsetZCompensationSteps;
     const long fadeStart = layers.fadeStartSteps();
     const long fadeEnd = bedMeshFadeEndSteps();
 
@@ -1927,7 +2144,9 @@ void compensationBoundaries() {
     Printer::setStepsPerMm(Z_AXIS, 2560.0f);
     layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     Printer::zOffset.refreshSteps(Printer::stepsPerMm(Z_AXIS));
-    const long scaledOffset = Printer::zOffset.effectiveSteps();
+    // New measured profile at the new scale, still 250 steps at its top.
+    fixtureReference(g_offsetZCompensationSteps);
+    const long scaledOffset = Printer::zOffset.effectiveSteps() - g_offsetZCompensationSteps;
     settleDigitZ(32767);
     expectCompensation(0, 215 + scaledOffset + 600, 0.0f, 1);
 
@@ -1945,10 +2164,12 @@ void compensationBoundaries() {
     expectCompensation(256, 250 + scaledOffset, 0.0f, 1);
     // No interpolation from an invalidated mesh or stale extrema.
     meshAvailable = false;
+    fixtureReference(0); // explicitly commissioned flat profile
     g_ZCompensationMax = 200;
     assert(bedMeshFadeEndSteps() == layers.fadeStartSteps());
     expectCompensation(256, scaledOffset, 0.0f, 0);
     meshAvailable = true;
+    fixtureReference(g_offsetZCompensationSteps);
     assert(bedMeshFadeEndSteps() == 1256);
     expectCompensation(256, 250 + scaledOffset, 0.0f, 1);
 }
@@ -2317,12 +2538,14 @@ void printJob() {
     assert(Printer::moveTarget.machineMM(X_AXIS) == beforeX && Printer::moveTarget.machineMM(E_AXIS) == beforeE);
     Extruder::current->tempControl.calibrationValid = true;
 
+    // A real firmware-relative move does not start a host print job.
+    const float priorFeedrate = Printer::feedrate;
+    assert(Printer::queueRelativeMMCoordinatesActual(10-beforeX,0,0,0,20,false,QueueMoveMode::Ordinary,0));
+    assert(Printer::moveTarget.machineMM(X_AXIS)==10 && !job.isPrinting());
+    assert(!PrintLine::ordinaryHostMove && Printer::feedrate==priorFeedrate);
+
     GCode command;
     command.X = 10;
-    command.internalCommand = true;
-    assert(Printer::queueGCodeCoordinates(&command) && !job.isPrinting());
-
-    command.internalCommand = false;
     PrintLine::publishesMove = false;
     assert(!Printer::queueGCodeCoordinates(&command) && !job.isPrinting());
 
@@ -2330,7 +2553,8 @@ void printJob() {
     PrintLine::linesCount = 1;
     assert(Printer::queueGCodeCoordinates(&command) && job.isPrinting());
     Printer::pause.restoreDefaultParking();
-    Printer::pause.setParkSteps(E_AXIS, 0);
+    float noRetract[4] = {};
+    assert(Printer::pause.configureParking(noRetract, 1U << E_AXIS));
     Printer::pause.request(PrintPause::Destination::InPlace);
     Printer::pause.serviceMotion();
     PrintLine::linesCount = 0;
@@ -2391,17 +2615,28 @@ void gcodeTarget() {
 
     Printer::printJob.finishPrintMotion();
     const float priorFeedrate = Printer::feedrate;
-    assert(Printer::queueInternalAxisMove(E_AXIS, -0.5f));
+    // Internal relative moves use explicit machine deltas/rates, not the
+    // host's absolute work offset, modal F, wobble update or job admission.
+    assert(Printer::queueRelativeMMCoordinatesActual(0,0,0,-0.5f,priorFeedrate,false,QueueMoveMode::Ordinary,0));
     assert(Printer::moveTarget.machineMM(E_AXIS) == 2.0f && !PrintLine::updatesWobble);
-    assert(Printer::feedrate == priorFeedrate && !Printer::printJob.isPrinting());
-    assert(Printer::queueInternalAxisMove(Y_AXIS, 37, 4800));
+    assert(!PrintLine::ordinaryHostMove && Printer::feedrate == priorFeedrate && !Printer::printJob.isPrinting());
+    assert(Printer::queueRelativeMMCoordinatesActual(0,0.75f,0,0,80,false,QueueMoveMode::Ordinary,0));
+    assert(Printer::moveTarget.machineMM(Y_AXIS)==41 && !PrintLine::updatesWobble);
+    assert(!PrintLine::ordinaryHostMove && PrintLine::plannedFeedrate==80);
+    assert(Printer::feedrate==priorFeedrate && !Printer::printJob.isPrinting());
+
+    // Retain the old modal Y/F golden as a reachable host command.
+    GCode nextHost;
+    nextHost.Y=37;nextHost.F=4800;
+    assert(Printer::queueGCodeCoordinates(&nextHost));
     assert(Printer::moveTarget.machineMM(Y_AXIS) == 40 && PrintLine::updatesWobble);
-    assert(std::abs(Printer::feedrate - 80) < 0.0001f && !Printer::printJob.isPrinting());
+    assert(PrintLine::ordinaryHostMove && std::abs(Printer::feedrate - 80) < 0.0001f && Printer::printJob.isPrinting());
+    Printer::printJob.finishPrintMotion();
     Extruder::current->tempControl.calibrationValid = false;
-    assert(!Printer::queueInternalAxisMove(E_AXIS, 1, 100));
-    assert(Printer::moveTarget.machineMM(E_AXIS) == 2.0f);
-    assert(std::abs(Printer::feedrate - 80) < 0.0001f);
-    assert(!Printer::queueInternalAxisMove(E_AXIS + 1, 1, 100));
+    const unsigned beforeUntuned=PrintLine::plannedMoves;
+    assert(!Printer::queueRelativeMMCoordinatesActual(0,0,0,1,100,false,QueueMoveMode::Ordinary,0));
+    assert(Printer::moveTarget.machineMM(E_AXIS) == 2.0f && PrintLine::plannedMoves==beforeUntuned);
+    assert(std::abs(Printer::feedrate - 80) < 0.0001f && !Printer::printJob.isPrinting());
     Extruder::current->tempControl.calibrationValid = true;
     const unsigned planned = PrintLine::plannedMoves;
     const float priorX = Printer::moveTarget.machineMM(X_AXIS);
@@ -2440,8 +2675,12 @@ void gcodeTarget() {
            Printer::moveTarget.machineMM(Y_AXIS)==huge &&
            Printer::moveTarget.machineMM(E_AXIS)==priorE &&
            Printer::feedrate==priorF && PrintLine::plannedMoves==planned);
-    assert(!Printer::queueInternalAxisMove(Y_AXIS, huge, 600));
+    // The isolated relative-axis overflow remains a host ingress check.
+    GCode overflowY;
+    overflowY.Y=huge;overflowY.F=600;
+    assert(!Printer::queueGCodeCoordinates(&overflowY));
     assert(Printer::moveTarget.machineMM(Y_AXIS)==huge && Printer::feedrate==priorF);
+    assert(PrintLine::plannedMoves==planned && !Printer::printJob.isPrinting());
     Printer::moveTarget.setMachineMM(Y_AXIS, priorY);
 
     // Check the actual host admission wrapper: preserve the modal feed
@@ -2463,13 +2702,14 @@ void gcodeTarget() {
     slow.F=240; // effective 1 mm/s, unchanged
     assert(Printer::queueGCodeCoordinates(&slow));
     assert(PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-1.0f)<0.000001f);
-    slow.internalCommand=true;
-    slow.F=60;
-    assert(Printer::queueGCodeCoordinates(&slow));
+    // Explicit internal rates already use mm/s, unaffected by host M220.
+    assert(Printer::queueRelativeMMCoordinatesActual(1,0,0,0,0.25f,false,QueueMoveMode::Ordinary,0));
     assert(!PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
-    assert(Printer::queueInternalAxisMove(Y_AXIS, 1, 60));
+    assert(std::abs(Printer::feedrate-1.0f)<0.000001f);
+    assert(Printer::queueRelativeMMCoordinatesActual(0,1,0,0,0.25f,false,QueueMoveMode::Ordinary,0));
     assert(!PrintLine::ordinaryHostMove && std::abs(PrintLine::plannedFeedrate-0.25f)<0.000001f);
-    slow.X=0;slow.internalCommand=false;slow.F=1;
+    assert(std::abs(Printer::feedrate-1.0f)<0.000001f);
+    slow.X=0;slow.F=1;
     const unsigned beforeNoMotion=PrintLine::plannedMoves;
     assert(!Printer::queueGCodeCoordinates(&slow));
     assert(PrintLine::plannedMoves==beforeNoMotion);
@@ -2485,6 +2725,7 @@ void automaticCompensation() {
     auto& sense = Printer::senseOffsetControl;
     job.finishPrintMotion();
     meshAvailable=false;
+    fixtureReference(0);
     sense.publishStoredLimits(1250,70);
     sense.setAutoStart(true);
     sense.setThresholdDigits(0);
@@ -2504,6 +2745,15 @@ void automaticCompensation() {
     GCode origin;
     origin.X=3; origin.Z=4; origin.E=5;
     GCode shutdown;
+    shutdown.M = 84;
+    shutdown.I = 0; // No extension arguments on this synthetic bare M84.
+    assert(shutdown.hasOnlyMFields(GCodeFields::SField));
+    GCode invalidShutdown = shutdown;
+    invalidShutdown.X = 1;
+    assert(!invalidShutdown.hasOnlyMFields(GCodeFields::SField));
+    invalidShutdown = shutdown;
+    invalidShutdown.I = 1;
+    assert(!invalidShutdown.hasOnlyMFields(GCodeFields::SField));
     for (char* scan : {&g_nHeatBedScanStatus, &g_nZOSScanStatus}) {
         const float oldX=Printer::moveTarget.workOffsetMM(X_AXIS);
         const float oldZ=Printer::moveTarget.workOffsetMM(Z_AXIS);
@@ -2529,6 +2779,12 @@ void automaticCompensation() {
     assert(motorShutdowns==before+1);
     GCode move;
     move.X=13;
+    profileReady=false;
+    const auto oldX=Printer::moveTarget.machineMM(X_AXIS);
+    const auto oldMoves=PrintLine::plannedMoves;
+    assert(!Printer::queueGCodeCoordinates(&move) && !job.isPrinting());
+    assert(Printer::moveTarget.machineMM(X_AXIS)==oldX && PrintLine::plannedMoves==oldMoves);
+    profileReady=true;
     assert(Printer::queueGCodeCoordinates(&move) && job.isPrinting());
     assert(sense.limits().thresholdDigits==1250 && sense.limits().maxMicrometers==70);
     sense.setThresholdDigits(640);
@@ -2577,13 +2833,13 @@ void scanExtrusionAdmission() {
         }
     }
     for (char* scan : {&g_nHeatBedScanStatus, &g_nZOSScanStatus}) {
-        for (auto mode : {DirectMoveMode::Homing, DirectMoveMode::PauseExtrusion, DirectMoveMode::Configured}) {
+        for (auto mode : {DirectMoveMode::Homing, DirectMoveMode::DeferredExtrusion, DirectMoveMode::Configured}) {
             for (const bool afterWait : {false, true}) {
                 *scan = !afterWait;
                 PrintLine::direct.task = afterWait ? DIRECT_RUNNING : DIRECT_IDLE;
                 const auto oldTarget = Printer::zMotion.directPosition().target();
                 duringPeriodicActions = [&] { *scan = 1; PrintLine::direct.task = DIRECT_IDLE; };
-                const bool extruding = mode == DirectMoveMode::PauseExtrusion;
+                const bool extruding = mode == DirectMoveMode::DeferredExtrusion;
                 Printer::offsetRelativeStepsCoordinatesActual(0, 0, extruding ? 0 : 9, extruding ? 9 : 0, mode);
                 duringPeriodicActions = nullptr;
                 assert(Printer::zMotion.directPosition().target() == oldTarget);
@@ -2647,15 +2903,18 @@ void queuedTransaction() {
             const auto before=waits;
             duringQueueAdmission=[&] { ++waits; Printer::toolRehomeAxes=1; };
             bool published;
-            if(source==0) published=Printer::queueGCodeCoordinates(&hostMove);
-            else if(source==1) published=Printer::queueInternalAxisMove(X_AXIS,1,1200);
+            if(source<2) {
+                // Both actual host paths: retained modal F or explicit F.
+                hostMove.F=source==1?1200:0;
+                published=Printer::queueGCodeCoordinates(&hostMove);
+            }
             else published=Printer::queueRelativeMMCoordinatesActual(1,0,0,0,20,false,
                 source==2?QueueMoveMode::Ordinary:QueueMoveMode::StopAtEndstop,0);
             assert(!published && waits==before+1);
             untouched();
         }
         duringQueueAdmission=nullptr;
-        for(auto mode : {DirectMoveMode::PauseExtrusion,DirectMoveMode::Configured}) {
+        for(auto mode : {DirectMoveMode::DeferredExtrusion,DirectMoveMode::Configured}) {
             Printer::toolRehomeAxes=duringWait?0:1;
             PrintLine::direct.task=duringWait?DIRECT_RUNNING:DIRECT_IDLE;
             const auto previous=Printer::xyMotion.directPosition(X_AXIS).target();
@@ -2665,7 +2924,7 @@ void queuedTransaction() {
                 Printer::toolRehomeAxes=1;
                 PrintLine::direct.task=DIRECT_IDLE;
             };
-            const bool extruding = mode == DirectMoveMode::PauseExtrusion;
+            const bool extruding = mode == DirectMoveMode::DeferredExtrusion;
             Printer::offsetRelativeStepsCoordinatesActual(extruding ? 0 : 1,0,0,extruding ? 1 : 0,mode);
             duringPeriodicActions=nullptr;
             assert(waits==before+unsigned(duringWait) && !PrintLine::directMoveActive());
@@ -2694,6 +2953,17 @@ void queuedTransaction() {
     draft.setMachineMM(Y_AXIS,-std::numeric_limits<float>::max());
     assert(PrintLine::prepareQueueMoveActual(draft,QueueMoveMode::Ordinary,true,20,true)==QueueMoveResult::Rejected);
     untouched();
+    // Independently exercise rejection through the real typed wrapper too,
+    // with the actual planner (not the admission spy). Positive huge Y
+    // is clipped at the upper software endstop; negative huge Y reaches
+    // the existing checked step conversion and must reject atomically.
+    const float priorInternalFeed=Printer::feedrate;
+    const bool priorPrinting=Printer::printJob.isPrinting();
+    PrintLine::replayQueuePublication=true;
+    assert(!Printer::queueRelativeMMCoordinatesActual(0,-std::numeric_limits<float>::max(),0,0,20,false,QueueMoveMode::Ordinary,0));
+    PrintLine::replayQueuePublication=false;
+    untouched();
+    assert(Printer::feedrate==priorInternalFeed && Printer::printJob.isPrinting()==priorPrinting);
     draft=target;
     draft.setMachineMM(X_AXIS,1);
     draft.setMachineMM(E_AXIS,std::numeric_limits<float>::max());
@@ -2745,9 +3015,8 @@ void queuedTransaction() {
     const auto& capped=q.slot(tail);
     assert(capped.primaryAxis==Y_AXIS && capped.delta[X_AXIS]==800 && capped.delta[Y_AXIS]==960);
     assert(capped.lookahead.accelerationPrim==47998);
-    uint32_t scaledCap;
-    assert(MotionNumericDomain::scaledAcceleration(47998,scaledCap));
-    assert(capped.stepProfile.fAcceleration==scaledCap && capped.isStepProfileReady());
+    assert(MotionNumericDomain::primaryAccelerationFits(capped.lookahead.accelerationPrim));
+    assert(capped.isStepProfileReady());
 
     const auto capWrite=q.writeIndex();
     for(uint8_t misuse=0;misuse<3;++misuse) {
@@ -3364,8 +3633,19 @@ void controlledPrintStop() {
     StepExecutor::queueMoving=true;
     Printer::xyMotion.setNominalSteps(X_AXIS,100);
     Printer::cartesianPlanner.setAxisSteps(X_AXIS,999);
+    Extruder::bedTemperature = 60;
+    Extruder::setTemperatureForAllExtruders(200);
+    for (uint8_t h = 0; h <= NUM_EXTRUDER; ++h) {
+        requestedDuty[h] = 180;
+        leaseReplayPins[h] = true;
+    }
     Printer::stopPrint();
     assert(Printer::printJob.stopBraking() && Printer::printJob.commandsBlocked());
+    assert(Extruder::bedTemperature == 0);
+    for (uint8_t h = 0; h < NUM_EXTRUDER; ++h)
+        assert(extruder[h].tempControl.targetTemperatureC == 0);
+    for (uint8_t h = 0; h <= NUM_EXTRUDER; ++h)
+        assert(!requestedDuty[h] && !leaseReplayPins[h]);
     assert(PrintLine::linesCount==3 && !output.blocked() && output.pendingSteps()==5);
     assert(Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==999);
     Printer::printJob.service(clockMs+100);
@@ -3523,8 +3803,17 @@ void advanceCancel() {
     move.delta[E_AXIS] = 1;
     move.stepProfile.advanceL = 16384;
 
-    executeExtrusionStep(&move, false); // A paused jog can still have an XYZ tail.
-    StepExecutor::updateAdvanceSteps(move, 16);
+    // A paused jog can still have an XYZ tail. This extracted E slot
+    // deliberately ends with IRQs closed; the blocked lead path returns
+    // without reopening them. Model Timer1 entry/RETI before foreground.
+    assert(interruptsEnabled);
+    {
+        InterruptProtectedBlock simulatedISR;
+        executeExtrusionStep(&move, false);
+        StepExecutor::updateAdvanceSteps(move, 16);
+        assert(!interruptsEnabled);
+    }
+    assert(interruptsEnabled);
     GCode testStep;
     testStep.S = 5;
     injectAdvanceTestSteps(&testStep);
@@ -3540,8 +3829,9 @@ void advanceCancel() {
     Printer::printJob.service(clockMs + 2001);
     Printer::printJob.service(clockMs + 3002);
     assert(!objectOutputs && Printer::printJob.commandsBlocked() && output.blocked());
+    Printer::zMotion.configureTravel(zStepsPerMm,200);
     Printer::printJob.servicePendingOutput(clockMs + 3002);
-    assert(objectOutputs == 1 && !Printer::printJob.commandsBlocked() && output.blocked());
+    assert(objectOutputs == 1 && outputAxes==2 && !Printer::printJob.commandsBlocked() && output.blocked());
     output.allow(ExtrusionOutput::Inhibit::MotorsDisabled);
     assert(!output.blocked());
     {
@@ -3566,24 +3856,28 @@ void manualExtrusionDuringPause(bool advance) {
     Printer::setEPositionMM(42.5f, 0.000125f);
     Printer::extrusionPlanner.restoreStepRemainder(0.25f);
     Printer::extrusionCompensation.restoreRemainderUnits(ExtrusionCompensation::prepareRatio(0.375f));
-    auto untouchedPlanner = Printer::extrusionPlanner;
     const auto motor = [&] {
         return advance ? long(Extruder::current->deliveredSteps) : Printer::directCurrentSteps[E_AXIS];
     };
 
     Printer::pause.request(PrintPause::Destination::InPlace);
+    assert(!Printer::pause.menuPauseActive());
     Printer::pause.serviceMotion();
     assert(Printer::pause.isSettled() && motor() == -parkE);
+    assert(Printer::pause.menuPauseActive());
 
     extrudeFromPanel();
     assert(Printer::pause.manualExtrusionActive() && !Printer::canStartPanelJog());
+    assert(Printer::pause.menuPauseActive());
     while (Printer::pause.manualExtrusionActive())
         Commands::checkForPeriodicalActions(Paused);
     extrudeFromPanel(UI_ACTION_RF_EXTRUDER_RETRACT);
     // Play can arrive after Timer1 releases the slot, with the E timer
     // still emitting the last manual retract. Account those before return.
     assert(Printer::pause.manualExtrusionActive());
+    assert(Printer::pause.menuPauseActive());
     assert(Printer::pause.resume() && Printer::pause.allowsQueueAdvance());
+    assert(!Printer::pause.menuPauseActive());
     assert(motor() == -parkE && output.pendingSteps() == 0);
     const long preparedFilament = motor();
     assert(Printer::moveTarget.machineMM(E_AXIS) == 42.5f);
@@ -3616,19 +3910,34 @@ void manualExtrusionDuringPause(bool advance) {
     GCode next;
     next.E = 43.0f;
     assert(Printer::queueGCodeCoordinates(&next));
-    const float flow = Printer::menuExtrusionFactor * Printer::digitCompensation.extrusionFactor();
-    assert(planExtrusionMove() == untouchedPlanner.planSteps({next.E, 0}, flow, Printer::stepsPerMm(E_AXIS)));
+    // Independent golden from the retired planSteps at 18f85307925c:
+    // E 42.5 + 0.000125 mm, carry 0.25 steps, target E 43, flow 1, 280 steps/mm.
+    assert(Printer::menuExtrusionFactor == 1.0f);
+    assert(Printer::digitCompensation.extrusionFactor() == 1.0f);
+    assert(Printer::stepsPerMm(E_AXIS) == 280.0f);
+    assert(planExtrusionMove() == 140);
+    assert(Printer::extrusionPlanner.stepRemainder() == 0.214996337890625f);
 }
 
 void finishAdvanceBeforeAndAfterOutput() {
     PrintLine::linesCount=0;
     for (char* scan : {&g_nHeatBedScanStatus, &g_nZOSScanStatus}) {
         *scan=1;
-        outputObject(false);
+        Printer::printJob.finishAndPresent();
         assert(!objectOutputs && !motorShutdowns);
         *scan=0;
     }
+    assert(outputDenials==2);
     Printer::printJob.admitPrintMotion();
+    Printer::zMotion.configureTravel(zStepsPerMm,200);
+    Printer::setEPositionMM(42.5f,0.000125f);
+    Printer::moveTarget.setWorkOffsetMM(Y_AXIS,17);
+    Printer::gcodeModes.setRelativeXYZ(true);
+    Printer::gcodeModes.setRelativeEOverride(false);
+    Printer::feedrate=11.5f;
+    Printer::menuExtrusionFactor=.5f;
+    const auto savedTarget=Printer::moveTarget;
+    const auto savedFeed=Printer::feedrate;
 
     auto& output = Printer::extrusionOutput;
     output.setAdvanceEnabled(true);
@@ -3640,16 +3949,37 @@ void finishAdvanceBeforeAndAfterOutput() {
         tickAdvanceInterrupt();
     assert(Extruder::current->deliveredSteps == 3);
 
-    PrintLine::linesCount = 0;
-    duringPeriodicActions = tickAdvanceInterrupt;
-    duringOutputScript = [&] {
-        assert(Extruder::current->deliveredSteps == 2 && !output.pendingSteps());
-        assert(motorShutdowns == 0);
-        output.addSteps(-1);
+    // Normal completion owns the admitted queue and its final reversed
+    // Advance step, then the optional retract through the same COMPA owner.
+    PrintLine::linesCount = 2;
+    pollDuringMoves=false;
+    forceDigits=0;
+    duringPeriodicActions = settleECompare;
+    duringMove = [](long x,long y,long z,long e) {
+        assert(!x&&!y&&!z&&e==-parkE && Printer::printJob.presenting());
+        ++outputRetracts;
+        assert(!PrintLine::hasLines() && Extruder::current->deliveredSteps==2);
+        assert(Printer::extrusionOutput.pendingSteps()==-parkE && !motorShutdowns);
+        assert(Extruder::current->tempControl.targetTemperatureC==200);
     };
-    outputObject(true);
-    assert(objectOutputs == 1 && motorShutdowns == 1);
-    assert(Extruder::current->deliveredSteps == 1 && !output.pendingSteps());
+    Printer::printJob.finishAndPresent();
+    duringMove=nullptr;
+    duringPeriodicActions=nullptr;
+    // The real direct E displacement, exact Timer0 pulse balance and
+    // independent park boundary prove one retract, not the old script trace.
+    assert(outputRetracts==1 && Printer::directCurrentSteps[E_AXIS]==-parkE);
+    assert(objectOutputs==1 && outputAxes==2 && motorShutdowns==1);
+    assert(Extruder::current->deliveredSteps==2-parkE && !output.pendingSteps());
+    assert(Printer::printJob.isIdle() && !PrintLine::hasLines());
+    assert(Extruder::current->tempControl.targetTemperatureC==0 && Extruder::bedTemperature==0);
+    for(uint8_t axis=0;axis<4;++axis) {
+        assert(Printer::moveTarget.machineMM(axis)==savedTarget.machineMM(axis));
+        assert(Printer::moveTarget.remainderMM(axis)==savedTarget.remainderMM(axis));
+    }
+    assert(Printer::moveTarget.workOffsetMM(Y_AXIS)==17 && Printer::feedrate==savedFeed);
+    assert(Printer::gcodeModes.relativeXYZ() && Printer::gcodeModes.relativeE());
+    assert(!Printer::gcodeModes.relativeEOverride());
+    assert(Printer::menuExtrusionFactor==.5f);
 }
 
 void advancePauseWithPressureLimit() {
@@ -4079,7 +4409,6 @@ void lookaheadMoves() {
         move.lookahead.invFullSpeed = 1.0f / move.fullSpeed;
         move.stepsRemaining = 48;
         move.lookahead.accelerationPrim = 40000;
-        move.stepProfile.fAcceleration = 655;
         move.stepProfile.vMax = 4000;
         return move;
     };
@@ -4152,6 +4481,9 @@ void lookaheadMoves() {
             {
                 PrintLine actual=move;
                 auto p=actual.stepProfile;
+                // The original trace explicitly seeded this legacy Q18 value.
+                // It is a historical oracle input, no longer stored in PrintLine.
+                constexpr uint32_t historicalQ18 = 655;
                 struct { uint32_t accelSteps, decelSteps; } lengths;
                 {
                     const uint16_t join=uint16_t(4000*(junctionSpeed*(1.0f/32.0f)));
@@ -4181,13 +4513,13 @@ void lookaheadMoves() {
                     --actual.stepsRemaining; ++done; ticks+=interval;
                     uint16_t expected;
                     if(done<=accel) {
-                        peak=std::min<uint64_t>(p.vMax,uint64_t(p.vStart)+((ticks>>8)*p.fAcceleration>>10));
+                        peak=std::min<uint64_t>(p.vMax,uint64_t(p.vStart)+((ticks>>8)*historicalQ18>>10));
                         expected=peak;
                     } else if(uint32_t(actual.stepsRemaining)>decel) {
                         expected=accel?peak:p.vMax;
                     } else {
                         if(!braking){ticks=0;braking=true;}
-                        const uint64_t loss=(ticks>>8)*p.fAcceleration>>10;
+                        const uint64_t loss=(ticks>>8)*historicalQ18>>10;
                         expected=loss>=peak?p.vEnd:std::max<uint16_t>(p.vEnd,peak-loss);
                     }
                     assert(expected>0 && expected<=p.vMax);
@@ -4255,7 +4587,6 @@ void lookaheadMoves() {
                         assert(move.stepProfile.vEnd == e.stepProfile.vEnd);
                         assert(move.stepProfile.vMax == e.stepProfile.vMax);
                         assert(move.lookahead.accelerationPrim == e.lookahead.accelerationPrim);
-                        assert(move.stepProfile.fAcceleration == e.stepProfile.fAcceleration);
                         assert(move.stepProfile.advanceL == e.stepProfile.advanceL);
                     }
                     uint8_t next = index;
@@ -4512,7 +4843,6 @@ void fastRootComposition() {
         const bool ok1=MotionPlanner::prepareCheckedMove(alt,d1,f[0],depth);
         if(!ok0||!ok1) { ++rejected; continue; }
         assert(ref.lookahead.accelerationPrim==alt.lookahead.accelerationPrim);
-        assert(ref.stepProfile.fAcceleration==alt.stepProfile.fAcceleration);
         assert(ref.stepProfile.advanceL==alt.stepProfile.advanceL);
         // Independent axis interval ceilings, using the existing explicitly
         // truncated per-axis interval contract. Do not equate this with
@@ -5128,7 +5458,9 @@ void initializeOffsets() {
 }
 
 int main(int argc, char** argv) {
+    fixtureReference(g_offsetZCompensationSteps);
     Printer::zMotion.enableCompensation();
+    Printer::zMotion.configureTravel(zStepsPerMm, Printer::axisLengthMm(Z_AXIS));
     assert(argc == 2);
     Printer::extrusionOutput.setStepInterval(15); // settled calibration in lifecycle fixture
     Printer::xyMotion.setNominalSteps(X_AXIS, 6400);
@@ -5137,7 +5469,6 @@ int main(int argc, char** argv) {
     if (!digitFlowReplay && std::strcmp(argv[1], "digit-zero") && std::strncmp(argv[1], "pressure-", 9))
         initializeOffsets();
     Printer::pause.restoreDefaultParking();
-    Printer::pause.setParkSteps(E_AXIS, parkE);
     if (std::strcmp(argv[1], "print-job"))
         Printer::printJob.admitPrintMotion();
 
@@ -5169,6 +5500,14 @@ int main(int argc, char** argv) {
         panelSequence();
     else if (!std::strcmp(argv[1], "return"))
         clippedReturn();
+    else if (!std::strcmp(argv[1], "cu057-pause-target-lost"))
+        cu057PauseTargetLost(false);
+    else if (!std::strcmp(argv[1], "cu057-pause-after-ready-lost"))
+        cu057PauseTargetLost(true);
+#if NUM_EXTRUDER > 1
+    else if (!std::strcmp(argv[1], "cu057-pause-simultaneous"))
+        cu057PauseSimultaneous();
+#endif
     else if (!std::strcmp(argv[1], "jog"))
         overlappingJog();
     else if (!std::strcmp(argv[1], "cancel"))

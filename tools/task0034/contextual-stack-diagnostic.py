@@ -94,7 +94,7 @@ PHASE_ANCHORS = {
     "Printer.cpp": ("void Printer::admitPrintMotion()", "printJob.admitPrintMotion();"),
     "TemperatureControl.cpp": ("!Printer::printJob.isIdle() || Printer::pause.blocksCalibration()",
                                "isAnyScanRunning() || GCodeInput::flashScriptActive()",
-                               "autotunePIDPrepared(temp, controllerId, maxCycles, storeValues, method);"),
+                               "autotunePIDPrepared(temp, maxCycles, storeValues, profile);"),
 }
 ANCHORS = {
     "Ui.cpp": ("if ((flags & UI_FLAG_SLOW_ACTION_RUNNING) == 0)", "flags |= UI_FLAG_SLOW_ACTION_RUNNING;",
@@ -108,22 +108,19 @@ ANCHORS = {
                        "flashScriptRunning = true;", "runOutputProgram();", "flashScriptRunning = false;"),
     "UiFormatting.cpp": ("void UIDisplay::parse(const char* txt, bool allowMessageExpansion)",
                          "else if (allowMessageExpansion)",
-                         "parse(static_cast<const char*>(message), false);",
                          "for (const char* text = statusMsg; col < UI_COLS && *text; ++text)"),
     "Homing.cpp": ("__attribute__((noinline)) int8_t Printer::checkHome(",
                    "UIDisplay::ScopedActionExclusion panelExclusion(uid);"),
-    "GCodeMotion.cpp": ("void homeAxes(GCode* com)", "if (!isHomingAllowed(com))",
-                        "void testHomingRepeatability(GCode* pCommand)",
-                        "if (!isHomingAllowed(pCommand))"),
+    "GCodeMotion.cpp": ("void homeAxes(GCode* com)",
+                        "void testHomingRepeatability(GCode* pCommand)"),
     "GCodeCommands.cpp": ("__attribute__((noinline)) void Commands::executeGCode(",
                           "GCodeCommands::dispatchMotion(com);", "case 28: homeAxes(com); break;",
                           "GCodeCommands::dispatchMachine(com);", "case 3028: return testHomingRepeatability(com);"),
     "ZMotion.h": ("return correctionTarget_ == 0 && appliedCorrection_ == 0;",),
-    "UiActions.cpp": ("if (!isHomingAllowed(NULL, 1))",),
     "RF.cpp": ("Calibration::scanSession.dispatching()", "Calibration::scanSession.beginDispatch();",
                "dispatchScanWork(tickDue);", "Calibration::scanSession.finishDispatch()",
                "if (!nEntered)", "nEntered++;", "servicePrintFeatures();", "nEntered--;",
-               "unsigned char isHomingAllowed(", "if (isAnyScanRunning())"),
+               "if (isAnyScanRunning())"),
 }
 
 # Narrow lifetime rules are enabled only for a separately reviewed source
@@ -142,10 +139,17 @@ REVIEWED_SOURCE_SHA256 = {
     "ad96668dc2f1aba1d19a4f1cb99c128613eff92a802518f5e1d05a1daf7904b6",
 }
 
-def diagnostic(frame, phase=False, reviewed_owners=False, split_homing=False):
+def diagnostic(frame, phase=False, reviewed_owners=False, split_homing=False, completion_owner=False):
     autotune_panel_mask = 1 << 10
     priming_mask = 1 << 11
-    guards_spec = GUARDS + (PHASE_GUARDS if phase else ())
+    # The completion paths enter from the outer dispatcher only. Do not
+    # infer an extra lifetime pruning rule from the new PrintJob phase.
+    # Preserve the old guard index layout for exact historical archives.
+    if completion_owner and (phase or reviewed_owners):
+        raise ValueError("completion owner not reviewed for optional lifetime exclusions")
+    program_workers = {} if completion_owner else PROGRAM_WORKERS
+    guards_spec = GUARDS[:4] + (((), ()),) if completion_owner else GUARDS
+    guards_spec += PHASE_GUARDS if phase else ()
     names = {f["address"]: f["name"] for f in frame["frames"]}
     local = {f["address"]: f["localPeakBytes"] for f in frame["frames"]}
     edges = defaultdict(list)
@@ -204,13 +208,13 @@ def diagnostic(frame, phase=False, reviewed_owners=False, split_homing=False):
                 if names[b].startswith(prefix):
                     assert caller.startswith(allowed), ("unreviewed guard caller", names[a], caller, names[b], site["pc"])
                     if i == 4:
-                        worker = next(k for k in PROGRAM_WORKERS if names[b].startswith(k))
-                        assert caller.startswith(PROGRAM_WORKERS[worker]), (worker, caller)
+                        worker = next(k for k in program_workers if names[b].startswith(k))
+                        assert caller.startswith(program_workers[worker]), (worker, caller)
                         worker_callers[worker].add(caller)
                     guard_callers[i].add(caller)
             edges[a].append((b, site["pc"], site["callerBytes"]))
-    assert all(guard_callers[i] for i in range(len(guards_spec))), "missing reviewed linked guard"
-    assert set(worker_callers) == set(PROGRAM_WORKERS), "missing internal worker"
+    assert all(guard_callers[i] for i, (prefix, _) in enumerate(guards_spec) if prefix), "missing reviewed linked guard"
+    assert set(worker_callers) == set(program_workers), "missing internal worker"
     if reviewed_owners:
         assert set(reviewed_callers) == set(REVIEWED_ENTRY_CALLERS), "missing reviewed lifetime entry"
     active, path = set(), []
@@ -277,6 +281,7 @@ def diagnostic(frame, phase=False, reviewed_owners=False, split_homing=False):
 
     peak, witness = visit((frame["main"], 0, 0))
     return {"diagnosticBytes": peak, "phaseHypothesesApplied": phase,
+            "completionOwnerWithoutExtraPruning": completion_owner,
             "contextStates": visit.cache_info().currsize,
             "prunedContextEdges": dict(pruned),
             "guardCallers": {("internal program owner" if i == 4 else guards_spec[i][0]): sorted(v) for i, v in guard_callers.items()},
@@ -298,7 +303,45 @@ def validate_owner_snapshot(z, prefix):
     if owner_fingerprint(z, prefix) not in REVIEWED_SOURCE_SHA256:
         raise ValueError("source ownership changed; review before applying lifetime exclusions")
 
-def review_homing_source(z, sketch, motion, board):
+def homing_admission_guards(z, sketch, motion, board):
+    """Recognize the two reviewed source contracts, not arbitrary renamed guards."""
+    rf = z.read(sketch + "RF.cpp").decode()
+    menu = z.read(sketch + "UiActions.cpp").decode()
+    legacy = "unsigned char isHomingAllowed(" in rf
+    current = "bool isHomingAllowed(bool outputLog)" in rf
+    assert legacy != current, (board, "homing admission API")
+    if legacy:
+        guards = ("if (!isHomingAllowed(com))", "if (!isHomingAllowed(pCommand))",
+                  "if (!isHomingAllowed(NULL, 1))")
+    else:
+        header = z.read(sketch + "MotionSafety.h").decode()
+        assert "bool isHomingAllowed(bool outputLog = true);" in header, (board, "homing logging default")
+        # CU-044 removes only the unused command pointer. Refuse changes
+        # to Settings-first denial, scan denial or either diagnostic path.
+        definition = re.search(r"^bool isHomingAllowed\(bool outputLog\)\s*\{.*?^}", rf, re.M | re.S)
+        assert definition, (board, "homing admission definition")
+        normalized = "\n".join(line.strip() for line in definition.group().splitlines()
+                               if line.strip() and not line.lstrip().startswith("//"))
+        expected = """bool isHomingAllowed(bool outputLog) {
+if (!EEPROM::settingsReady()) return false;
+if (isAnyScanRunning()) {
+if (outputLog) {
+Com::printFLN(PSTR("G28: homing blocked during bed scan"));
+}
+showError(ui_text_home, ui_text_operation_denied);
+return false;
+}
+return true;
+}"""
+        assert normalized == expected, (board, "homing admission semantics")
+        guards = ("if (!isHomingAllowed())",) * 3
+    g28 = motion.split("void homeAxes(GCode* com)", 1)[1].split("void selectAbsolutePositioning", 1)[0]
+    repeat = motion.split("void testHomingRepeatability(GCode* pCommand)", 1)[1].split("void requestPrintPause(", 1)[0]
+    assert guards[0] in g28 and guards[1] in repeat and guards[2] in menu, (board, "homing admission calls", guards)
+    return guards
+
+
+def review_homing_source(z, sketch, motion, board, guards):
     homing = z.read(sketch + "Homing.cpp").decode()
     panel_guard = "UIDisplay::ScopedActionExclusion panelExclusion(uid);"
     assert homing.count(panel_guard) == 2
@@ -324,14 +367,103 @@ def review_homing_source(z, sketch, motion, board):
     assert "enableCMPnow(" not in body and HOME_ACTION not in body, (board, "reference must leave compensation off")
     assert re.search(r"void Printer::homeAxesAndEnableCompensation\(bool (\w+), bool (\w+), bool (\w+)\)\s*\{\s*"
                      r"if \(homeAxis\(\1, \2, \3\)\)\s*enableCMPnow\(\);\s*\}", homing), (board, "shared home action")
-    g28 = motion.split("void homeAxes(GCode* com)", 1)[1].split("void selectAbsolutePositioningWithSource(", 1)[0]
+    g28 = motion.split("void homeAxes(GCode* com)", 1)[1].split("void selectAbsolutePositioning", 1)[0]
     menu = z.read(sketch + "UiActions.cpp").decode()
     menu_home = menu.split("case UI_ACTION_HOME_ALL:", 1)[1].split("case UI_ACTION_LIGHTS_ONOFF:", 1)[0]
-    for action, guard in ((g28, "if (!isHomingAllowed(com))"), (menu_home, "if (!isHomingAllowed(NULL, 1))")):
+    for action, guard in ((g28, guards[0]), (menu_home, guards[2])):
         assert action.count(HOME_ACTION) == 1 and action.index(guard) < action.index(HOME_ACTION), (board, "home action admission")
         assert "Printer::homeAxis(" not in action, (board, "operator homing bypassed the shared action")
     for filename in ("HeatBedScan.cpp", "ZOffsetScan.cpp", "ScanProbe.cpp"):
         assert HOME_ACTION not in z.read(sketch + filename).decode(), (board, filename, "scan must keep compensation off")
+    return True
+
+
+def review_lcd_message_recursion(source, board):
+    # Historical archives used an untyped pointer and a cast; the typed
+    # source has the same guarded call without the cast. Keep both exact
+    # pairs, not a permissive search for an arbitrary parse call.
+    matches = re.findall(
+        r"else if \(allowMessageExpansion\) \{\s*const (void|char)\* message;\s*"
+        r"switch \(c2\) \{[^{}]*\}\s*if \(message\) \{\s*"
+        r"col = 0;[^\n]*\n\s*(parse\([^\n]*\);)\s*\}\s*\}", source)
+    assert matches in (
+        [("void", "parse(static_cast<const char*>(message), false);")],
+        [("char", "parse(message, false);")],
+    ), (board, "UiFormatting.cpp", "review guard", "message recursion", matches)
+
+
+def review_completion_source(z, sketch, board, ui_names, symbols):
+    """Recognize the replaced program, without granting new stack pruning."""
+    job = z.read(sketch + "PrintJob.cpp").decode()
+    header = z.read(sketch + "PrintJob.h").decode()
+    if "void PrintJob::finishAndPresent()" not in job:
+        assert "void finishAndPresent();" not in header, (board, "incomplete completion replacement")
+        return False
+
+    # These are source ownership checks, not an inferred stack bound.
+    # The linked traversal must still resolve every retained call edge.
+    retired = re.compile(r"\b(?:flashScriptRunning|flashScriptActive|executeOutputProgram|"
+                         r"runOutputProgram|finishInternalStep|internalAxisMove|internalProgramAdmitted|"
+                         r"queueInternalAxisMove|outputObject)\b")
+    assert not retired.search(symbols), (board, "retired output symbol")
+    callers = defaultdict(list)
+    for path in z.namelist():
+        if not path.startswith(sketch) or not path.endswith((".cpp", ".h", ".ino", ".c")):
+            continue
+        source = z.read(path).decode()
+        match = retired.search(source)
+        assert not match, (board, path, "retired output source", match.group() if match else "")
+        # All actual entry definitions, declarations and uses. Count the
+        # exact method name followed by its argument list, not comments.
+        source = re.sub(r"//[^\n]*|/\*.*?\*/", "", source, flags=re.S)
+        for name in ("finishAndPresent", "requestPresentation", "runCompletion",
+                     "presentObject", "servicePendingOutput"):
+            callers[name] += [path[len(sketch):]] * len(re.findall(r"\b" + name + r"\s*\(", source))
+    expected = {
+        "finishAndPresent": ["PrintJob.cpp", "PrintJob.h", "GCodeCommands.cpp"],
+        "requestPresentation": ["PrintJob.cpp", "PrintJob.h", "UiActions.cpp"],
+        "runCompletion": ["PrintJob.cpp"]*3 + ["PrintJob.h"],
+        "presentObject": ["PrintJob.cpp"]*3 + ["PrintJob.h"],
+        "servicePendingOutput": ["PrintJob.cpp", "PrintJob.h", "Commands.cpp", "Commands.cpp"],
+    }
+    assert {k: sorted(v) for k,v in callers.items()} == {k: sorted(v) for k,v in expected.items()}, (board, "completion entry inventory", dict(callers))
+
+    def need(source, *anchors):
+        for anchor in anchors:
+            assert anchor in source, (board, "completion ownership source guard", anchor)
+    commands = z.read(sketch + "Commands.cpp").decode()
+    dispatch = z.read(sketch + "GCodeCommands.cpp").decode()
+    actions = z.read(sketch + "UiActions.cpp").decode()
+    input_source = z.read(sketch + "GCodeInput.cpp").decode()
+    ui = z.read(sketch + ui_names["Ui.cpp"]).decode()
+    loop = commands.split("void Commands::commandLoop() {", 1)[1].split("} // commandLoop", 1)[0]
+    assert loop.count("Printer::printJob.servicePendingOutput(") == 2
+    need(loop, "if (!blocked && Printer::printJob.outputRequested())",
+         "!Printer::printJob.outputRequested() &&")
+    need(dispatch, "case 3079: return Printer::printJob.finishAndPresent();")
+    need(actions, "if (Printer::printJob.requestPresentation())")
+    need(job, "if (!isIdle() || !completionAdmitted() || Printer::pause.blocksCalibration() ||",
+         "phase_ = Phase::OutputRequested;", "if (requested) runCompletion(true);",
+         "else presentObject(false);", "if (beginPresentation()) {",
+         "presentObject(showerrors);")
+    need(header.split("private:", 1)[1], "void runCompletion(bool showerrors);",
+         "void presentObject(bool showerrors);")
+    need(header, "return commandsBlocked() || phase_ == Phase::PresentingStopped;",
+         "return emergencyLocked() || phase_ >= Phase::FinishingIdle;")
+    need(commands, "if (Printer::startLine.active() || Printer::printJob.completionActive())")
+    assert input_source.count("Printer::printJob.hostCommandsBlocked()") == 2
+    need(ui, "if (Printer::blockAll || Printer::printJob.externalChangesBlocked()) return;")
+    for filename in ("HeatBedScan.cpp", "ZOffsetScan.cpp", "RF.cpp"):
+        need(z.read(sketch + filename).decode(),
+             "if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration())")
+    need(z.read(sketch + "TemperatureControl.cpp").decode(),
+         "if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||",
+         "isAnyScanRunning()) {")
+    need(z.read(sketch + ui_names["Ui.h"]).decode(),
+         "owns_(exclude && !(display.flags & UI_FLAG_SLOW_ACTION_RUNNING))")
+    need(z.read(sketch + "Motion.cpp").decode(),
+         "const bool output = owner == GuardedMoveOwner::Presentation;",
+         "UIDisplay::ScopedActionExclusion panelExclusion(uid, !output);")
     return True
 
 
@@ -342,18 +474,31 @@ def inventory(z, board, phase=False, reviewed_owners=False):
     ui_names = {name: name if sketch + name in z.namelist() else name.lower()
                 for name in ("Ui.h", "Ui.cpp")}
     assert json.loads(z.read(p + "verification.json"))["status"] == "verified"
-    for filename, anchors in (list(ANCHORS.items()) + (list(PHASE_ANCHORS.items()) if phase else [])):
+    symbols = z.read(p + "symbols.txt").decode()
+    completion_owner = review_completion_source(z, sketch, board, ui_names, symbols)
+    if completion_owner and (phase or reviewed_owners):
+        raise ValueError("completion owner not reviewed for optional lifetime exclusions")
+    selected = list(ANCHORS.items()) + (list(PHASE_ANCHORS.items()) if phase else [])
+    for filename, anchors in selected:
+        if completion_owner and filename == "GCodeInput.cpp":
+            # The entire retired program must be absent, checked above.
+            continue
+        if completion_owner and filename == "Ui.h":
+            anchors = tuple(a for a in anchors if a != "owns_(!(display.flags & UI_FLAG_SLOW_ACTION_RUNNING))")
         source = z.read(sketch + ui_names.get(filename, filename)).decode()
         for anchor in anchors:
             assert anchor in source, (board, filename, "review guard", anchor)
+        if filename == "UiFormatting.cpp":
+            review_lcd_message_recursion(source, board)
     motion = z.read(sketch + "GCodeMotion.cpp").decode()
+    guards = homing_admission_guards(z, sketch, motion, board)
     repeat = motion[motion.index("void testHomingRepeatability("):motion.index("void requestPrintPause(")]
     # The legacy diagnostic required CMP to be already clear. Automatic CMP
     # suspends it, waits for real correction clearance, then tests only the
     # requested axes. The panel exclusion lives inside the linked checkHome.
     if "Printer::disableCMPnow(true);" in repeat:
         assert re.search(
-            r"if \(!isHomingAllowed\(pCommand\)\)\s*return;.*"
+            re.escape(guards[1]) + r"\s*return;.*"
             r"Printer::blockAll \|\| !Printer::printJob.isIdle\(\) \|\| Printer::pause.blocksCalibration\(\) \|\|\s*"
             r"PrintLine::hasLines\(\) \|\| PrintLine::directMoveActive\(\)\) \{[^}]*return;\s*}.*"
             r"Printer::disableCMPnow\(true\);\s*if \(Printer::zMotion.correctionCleared\(\)\) \{\s*"
@@ -390,13 +535,13 @@ def inventory(z, board, phase=False, reviewed_owners=False):
             assert not match, (board, path, "retired automatic filament program", match.group() if match else "")
     source = z.read(p + "build/sketch/GCodeInput.cpp").decode()
     assert "runFlashScript(" not in source and "executeFlashScript(" not in source
-    split_homing = review_homing_source(z, sketch, motion, board)
+    split_homing = review_homing_source(z, sketch, motion, board, guards)
     frame = fg.inventory(z, board, True, split_lcd_row_tail=True)
     assert not frame["errors"], frame["errors"]
     assert sum(homing_owner(f["name"]) for f in frame["frames"]) == 2, "missing or cloned homing ownership boundary"
     if reviewed_owners:
         validate_owner_snapshot(z, p)
-    return diagnostic(frame, phase, reviewed_owners, split_homing)
+    return diagnostic(frame, phase, reviewed_owners, split_homing, completion_owner)
 
 
 if __name__ == "__main__":

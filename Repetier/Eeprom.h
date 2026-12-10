@@ -20,6 +20,7 @@
 // Semantic internal EEPROM owner. Physical addresses and field widths
 // reside exclusively in EepromZoneLayout.h; the lower bank is unowned.
 #include <stdint.h>
+#include "Drv8711.h"
 struct GCode;
 
 class EEPROM {
@@ -30,9 +31,9 @@ public:
     static bool recoveryPending();
     static bool acknowledgeRecovery();
     static bool commissionBedCutoff(uint8_t cutoff);
-    static bool lastOperationSucceeded();
-    static void reportRecovery();
-    static const void* recoveryDialogTag();
+    static void showRecovery(bool explicitCheck=false);
+    // Static near-flash text; dialog admission compares pointer identity.
+    static const char* recoveryDialogTag();
     // Persist selected pressure limits, preserving the unselected saved
     // value (not necessarily the temporary live stop band).
     static bool storePressureLimits(bool stop, int32_t minimum, int32_t maximum, bool saveMinimum, bool saveMaximum);
@@ -40,7 +41,6 @@ public:
     // Semantic persistence entrypoints. Callers never choose addresses.
     static void storeCaseLight(bool on);
     static void storeFet(uint8_t channel,bool on);
-    static void storeZDisplayMode(uint8_t mode);
     static void storeDigitZeroing(bool enabled);
     static void storeDigitCompensation(bool enabled);
     static void storeSenseAutoStart(bool enabled);
@@ -50,7 +50,7 @@ public:
 #if NUM_EXTRUDER > 1
     static void storeSecondaryToolOffset(bool yAxis, float value);
 #endif
-    static void storeInactivity(bool stepper,uint32_t duration);
+    static bool storeInactivity(bool motor,uint8_t quanta);
     static void storeScanLift(float lift);
     static void storeWobblePhase(int8_t phase);
     static void storeWobbleAmplitude(uint8_t component,int16_t amplitude);
@@ -63,16 +63,14 @@ public:
     // Caller drains AllOutputs and excludes reentrant panel actions.
     // Validate and commit the complete stored block before field-only live publication.
     static bool storeToolMotion(uint8_t tool,ToolMotionSetting setting,float value);
-    static bool storeManualZOffset();
-    static bool clearManualZOffset();
     static void meshTransferFault();
-    static void serviceMeshIO();
+    static bool serviceMeshIO();
     static void storeSenseOffsetSettings(int16_t digits, int16_t micrometers, bool saveDigits, bool saveMaximum);
-    static void storeMicrostepConfiguration(uint8_t changedMask);
+    static bool storeMicrostepConfiguration(Drv8711::MicrostepGroup group, Drv8711::MicrostepMode mode);
     static void storePreheatProfiles();
-    static void storePidCalibration(uint8_t heater);
-    static void restoreEEPROMSettingsFromConfiguration();
+    static bool storePidCalibration(uint8_t heater);
+    static bool restoreEEPROMSettingsFromConfiguration();
     static void writeSettings();
-    static void update(GCode* com);
+    static bool update(GCode* com);
 }; // EEPROM
 

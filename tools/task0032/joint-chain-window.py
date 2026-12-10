@@ -33,9 +33,11 @@ def review_ack_only_source(root):
     """
     # Named field masks preserve the historical wire values and bytewise predicates.
     # Bind the newly shared definitions as well as their callers; fresh linked timing required.
+    # CU-040: exactly the released constant declarations/uses changed; all
+    # capacity values and the wire/admission predicates remain identical.
     spans=(
         ("GCodeFields.h","namespace GCodeFields {",None,
-         "ee58b17694c34277579710b3258c4338b35e4c28a0846bfd374183ed84cfdd05"),
+         "303908a246730739bfadfe1abaabd041213b55b634be9ddd97f9762a5c1e33db"),
         ("GCodeInput.cpp","struct PendingAck {","using ReplayMode",
          "2762f46e75c99c2d229f2bfa6df2ec1299bfb7bea0911c51348c5c0862c3359f"),
         ("GCodeInput.cpp","void GCodeInput::readFromSerial() {",r"/** \brief Converts a binary",
@@ -43,13 +45,22 @@ def review_ack_only_source(root):
         ("BinaryFrame.h","namespace BinaryFrame {",None,
          "5b31575e30ed0ebcbefcb059945cd3f9b12e637b109710279a00cde87ed66c25"),
         ("ResendEnvelope.h","    static ResendEnvelope binary(","    void binaryParsed(",
-         "ff7e352268a53a0cb9ef0579bb549a789e2b7848837a9f552db33aca37773203"),
+         "2b462d523d007102746d7198425450d52ba917ce740d8cb56006c87d2a3fc166"),
+        # CU-051: both ordinary and recovery admission use the distinct
+        # host gate. It adds post-Stop presentation to the existing block;
+        # ACK construction, credit publication and ordinary healthy motion
+        # predicates are otherwise identical. This is NOT a completion
+        # workload proof; that requires independent linked evidence.
         ("GCodeInput.cpp","void GCodeInput::checkAndPushCommand","GCode* GCodeInput::peekCurrentCommand",
-         "6d68b39fe5675b53b8f28caed9dc043a758cf072238e737cb42e05e3d9ad66b8"),
+         "40dbec29b1e66312142279932a0b2537602f877735a202bfc81261e460254637"),
+        ("PrintJob.h","    bool commandsBlocked() const","    // Non-tail completion",
+         "354e2fcc4fae2553720c2a29b35d8c96c4eea919f5cfa135f78dfbaa5dd4e0dd"),
+        ("PrintJob.h","    enum class Phase : uint8_t","    enum class Terminal : uint8_t",
+         "56b94b0334ed667a91328e5f12282831f9aa0b82c23d021a281407591db4967f"),
         # A leading NUL consumes one visit-budget byte via the empty-ASCII
         # path. Only a complete, nonempty frame can reach processFrame.
         ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
-         "77f95068b5a854abc42a20a1d659a33543355bcc9a7423c376d672bb0ab522ec"),
+         "e27ad03280f660b0f39f58ed1aa57a4b57406ecc915af41203b7a00618f11512"),
         # A uint32 has at most ten decimal digits. The ACK buffer reserves
         # three bytes for its prefix and two for CRLF before publishing once.
         ("DecimalDigits.h","namespace DecimalDigits {","\n}\n",
@@ -59,17 +70,17 @@ def review_ack_only_source(root):
         # snapshot. It can enter the terminal reset but cannot publish an ACK,
         # advance the receive tail, or admit ordinary motion.
         ("GCodeInput.cpp","struct ReceiveFrame {","} frame;",
-         "9f2d69a552beaebafa2b7687af17e8a86d52fa4324af11c3cb29c7646a62c51d"),
+         "0f2c5096985fc332bc650cf3e9c1e03ce9e0d058d667d3fbf6dec1184e89cdcf"),
         ("GCodeInput.cpp","enum class LineOrder","static bool receiveReady()",
          "00d6aefa668b090869afc82da12188a94524294e32bfdc8db4bf913d2b08d5e1"),
         ("GCodeInput.cpp","__attribute__((noinline)) static bool pendingEmergency","void GCodeInput::readFromSerial()",
-         "eed35b4cf627182d10aadbba9918a824669b54c9b89f2d22a5ce4bb46b331b21"),
+         "19c7e0cb71769c9992c374f2fd62e7552c88df3225c471feabe3d16af71f4159"),
         ("UsbSerial.h","struct ReceiveSnapshot {","static void write(uint8_t byte);",
          "8083a644baf5876fb52ef97463755f1060b9f745841eba1cbfd53fea8d38d1f7"),
         ("UsbSerial.cpp","bool UsbSerial::tryWriteSpan","void UsbSerial::flush",
          "84ae3b05f5f315c579487fae1b72e26f777196e208d7f88171a31df0e918bf95"),
         ("UsbSerial.h","static constexpr uint8_t receiveBufferSize","static void begin()",
-         "8791ac87fdb6273a741f1525049930327398487fb5c2929e04f7280fde2bd61e"),
+         "ccfc9ffdede9045fb3b12e88c30a1cf7508c0992cd661d699d51cc10b4bc78d1"),
     )
     for filename,start,end,expected in spans:
         source=re.sub(r"^#line .*\n","",(root/filename).read_text(),flags=re.M)
@@ -381,9 +392,11 @@ def review_prepared_queue_source(root):
     """
     # Named field masks preserve the historical wire values and bytewise predicates.
     # Bind the newly shared definitions as well as their callers; fresh linked timing required.
+    # CU-040: exactly the released constant declarations/uses changed; all
+    # capacity values and the wire/admission predicates remain identical.
     spans=(
         ("GCodeFields.h","namespace GCodeFields {",None,
-         "ee58b17694c34277579710b3258c4338b35e4c28a0846bfd374183ed84cfdd05"),
+         "303908a246730739bfadfe1abaabd041213b55b634be9ddd97f9762a5c1e33db"),
         # The signed lead publication and inhibit checks are unchanged. The
         # revised Q16 domain still yields lead <= 16383 for every admitted pair.
         ("StepExecutor.cpp","inline void StepExecutor::updateAdvanceSteps",

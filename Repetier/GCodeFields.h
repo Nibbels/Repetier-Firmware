@@ -5,6 +5,9 @@
 // Repetier Binary V1/V2 wire layout, also used by decoded ASCII commands.
 // Do not renumber: these bit positions are part of the host protocol.
 namespace GCodeFields {
+// Whole receive frame: ASCII delimiter or binary checksum included.
+constexpr uint8_t maxReceiveFrameBytes = 96;
+
 enum Primary : uint16_t {
     NField = 1u << 0, // uint16_t
     MField = 1u << 1, // V1 uint8_t, V2 uint16_t

@@ -112,7 +112,7 @@ void ZOffsetScan::startOrCancel(bool fromHost) {
 
     // Like a mesh scan, Z-offset calibration must not begin inside a
     // print, filament program or the pending post-stop output phase.
-    if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive()) {
+    if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration()) {
         Com::printFLN(PSTR("Z-offset scan requires idle printer"));
         return;
     }
@@ -166,7 +166,7 @@ void ZOffsetScan::initialize() {
         Calibration::scanSession.aborting())
         return;
     // Probe only a measured, readable sector belonging to the selected bed.
-    const bool loaded = BedMesh::reloadActive();
+    const bool loaded = activeBedMeshSlot() && BedMesh::reloadActive() && bedMeshAvailable();
     if (Printer::printJob.emergencyLocked())
         return;
     if (!loaded) {
@@ -179,7 +179,7 @@ void ZOffsetScan::initialize() {
     Extruder::disableAllExtruders();
     Printer::idleStatus.cancel();
     Calibration::scanProbe.reset();
-    Com::printFLN(PSTR("Scan: free hotend; release filament or wait"));
+    Com::printFLN(PSTR("Scan: Keep the hotend unloaded. Relieve filament tension; allow DMS readings to settle."));
     phase_ = Phase::HomeForProbe;
 }
 
@@ -202,9 +202,8 @@ static __attribute__((noinline, noclone)) ScanPointSpread::Neighborhood scanNeig
 void ZOffsetScan::positionProbe() {
     auto& point = settings_.point;
     const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
-    // A saved mesh has no real-vs-copied edge provenance bit. The
-    // helper excludes both outer headers, even if the current travel
-    // length differs from the saved one; respect current HBS margins.
+    // Format 10 contains only measured supports, including outer ones.
+    // The mechanical travel margins still constrain the chosen location.
     const auto x = scanNeighborhood(X_AXIS, spread.x, point.x);
     const auto y = scanNeighborhood(Y_AXIS, spread.y, point.y);
     if (!x.valid || !y.valid) {
@@ -291,8 +290,14 @@ void ZOffsetScan::measureSurface() {
     const long measuredZ = Calibration::scanProbe.measuredZ();
     if (measuredZ < probeZSteps_)
         probeZSteps_ = measuredZ;
-    // Capture the correction at the measured XY before homing moves away.
-    probeZSteps_ = long(float(probeZSteps_ - getZMeshDepth_CurrentXY()) * settings_.learningRate);
+    // Recover the measured absolute reference at the sampled XY.
+    // The local relative shape is independent of the current reference.
+    const long relativeDepth = bedMeshHighestZSteps() - getZMeshDepth_CurrentXY();
+    probeZSteps_ += relativeDepth;
+    // The existing persistence path caps its reference at the start lift.
+    // The advisory needs the actual fit even if that cap was used.
+    ZScrewAdjustment::capture(measuredZ + relativeDepth, bedMeshHighestZSteps() - bedMeshLowestZSteps(),
+                              Calibration::probeSettings().maxTravelSteps);
     phase_ = Phase::RetreatForFinish;
 }
 
@@ -303,27 +308,28 @@ void ZOffsetScan::commitMeshCorrection() {
     }
     const auto& settings = Calibration::probeSettings();
     const long maximumHeight = long(Printer::stepsPerMm(Z_AXIS) * settings.startLiftMm) + settings.fastApproachSteps;
-    const auto result = BedMesh::applyZOffset(probeZSteps_, maximumHeight);
+    const auto result = BedMesh::applyZOffset(probeZSteps_,
+        uint8_t(settings_.learningRate * 100.0f + 0.5f), maximumHeight);
 
     // fail if overflow occurred
     if (result.overflow) {
-        Com::printFLN(PSTR("Bed mesh shift out of range"));
+        Com::printFLN(PSTR("Z-offset scan: Invalid or out-of-range bed reference."));
         Calibration::scanSession.requestAbort(ScanAbort::MeshOverflow);
         abort();
         return;
     }
     // fail if z>(Starthöhe - ein bisschen) occurred
     if (result.tooHigh) {
-        Com::printFLN(PSTR("Bed mesh too high for probe start"));
+        Com::printFLN(PSTR("Z-offset scan: Proposed bed reference exceeds probe start limit."));
         Calibration::scanSession.requestAbort(ScanAbort::MeshHeight);
         abort();
         return;
     }
     // fail if z>0 occurred
     if (result.aboveZero) {
-        Com::printFLN(PSTR("Warning: clean nozzle and check Z screw"));
+        Com::printFLN(PSTR("Warning: Proposed bed reference above Z=0; clean the nozzle and check the Z screw."));
     }
-    const bool saved = !probeZSteps_ || BedMesh::saveScannedGrid();
+    const bool saved = !result.writeFailed;
     if (Printer::printJob.emergencyLocked())
         return;
     if (!saved) {
@@ -331,12 +337,12 @@ void ZOffsetScan::commitMeshCorrection() {
         discard();
         return;
     }
-    Com::printFLN(PSTR("Z correction [mm]: "), probeZSteps_ * Printer::mmPerStep(Z_AXIS), 4);
+    Com::printFLN(PSTR("Z correction [mm]: "), result.deltaSteps * Printer::mmPerStep(Z_AXIS), 4);
     discard();
     Printer::enableCMPnow();
-    ZScrewAdjustment::calculate();
+    ZScrewAdjustment::report();
 
-    showMyPage((void*)ui_text_heat_bed_zoffset_search_status, (void*)ui_text_heat_bed_zoffset_fix_z1, (void*)ui_text_heat_bed_zoffset_fix_z2, (void*)ui_text_statusmsg);
+    showMyPage(ui_text_heat_bed_zoffset_search_status, ui_text_heat_bed_zoffset_fix_z1, ui_text_heat_bed_zoffset_fix_z2, ui_text_statusmsg);
     uid.scheduleMessageReturn(HAL::timeInMilliseconds() + 30000);
     Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 30000);
 
@@ -415,14 +421,11 @@ static __attribute__((noinline)) bool validIndex(float value) {
     return raw < MotionNumericDomain::bits(256.0f) || raw == MotionNumericDomain::bits(-0.0f);
 }
 
-// A zero byte selects a clock-derived index. Keep extrapolated
-// boundary cells outside the selected range on both axes.
-static __attribute__((noinline)) uint8_t selectIndex(float value, uint8_t sample, uint8_t first, uint8_t end) {
-    uint8_t index = static_cast<uint8_t>(value);
-    if (index == 0) index = ScanPointSpread::inRange(sample, first, end);
-    if (index < first) index = first;
-    if (index >= end) index = end - 1;
-    return index;
+// A zero byte selects a clock-derived mechanically admissible support.
+// Use the same support admission for settings and physical probing.
+static __attribute__((noinline)) uint8_t selectIndex(uint8_t axis, float value, uint8_t sample) {
+    const auto selected = scanNeighborhood(axis, sample, static_cast<uint8_t>(value));
+    return selected.valid ? selected.anchor : 0;
 }
 
 void configureZOffsetScan(GCode* pCommand) {
@@ -430,7 +433,7 @@ void configureZOffsetScan(GCode* pCommand) {
     const bool hasY = pCommand->hasY();
     if (pCommand->hasR() || pCommand->hasP() ||
         (hasX && !validIndex(pCommand->X)) || (hasY && !validIndex(pCommand->Y))) {
-        Com::printFLN(PSTR("M3900/M3901: invalid settings"));
+        Com::printFLN(PSTR("M3900/M3901: Invalid settings; use X/Y mesh indices and S (0..100%)."));
         return;
     }
     if (isAnyScanRunning()) {
@@ -445,13 +448,17 @@ void configureZOffsetScan(GCode* pCommand) {
             auto settings = zOffsetScan.settings();
             const auto spread = ScanPointSpread::fromMillis(HAL::timeInMilliseconds());
             if (hasX)
-                settings.point.x = selectIndex(pCommand->X, spread.x, heatBedScanXStartMm == 0 ? 1 : 2, BedMesh::maxIndex(X_AXIS));
+                settings.point.x = selectIndex(X_AXIS, pCommand->X, spread.x);
             if (hasY)
-                settings.point.y = selectIndex(pCommand->Y, spread.y, heatBedScanYStartMm == 0 ? 1 : 2, BedMesh::maxIndex(Y_AXIS));
+                settings.point.y = selectIndex(Y_AXIS, pCommand->Y, spread.y);
+            if ((hasX && !settings.point.x) || (hasY && !settings.point.y)) {
+                Com::printFLN(PSTR("M3900/M3901: No admissible probe point in the measured area."));
+                return;
+            }
 
             if (pCommand->hasS()) {
                 if (invalidRate)
-                    Com::printFLN(PSTR("M3900/M3901: S outside 0..100"));
+                    Com::printFLN(PSTR("M3900/M3901: S must be 0..100%; previous rate retained."));
                 else
                     settings.learningRate = (float)pCommand->S * 0.01f;
             }
@@ -475,7 +482,7 @@ void configureZOffsetScan(GCode* pCommand) {
             startZOScan(true);
         }
     } else {
-        Com::printErrorFLN(PSTR(" Run a bed scan first"));
+        Com::printErrorFLN(PSTR(" Select a valid measured bed mesh or run a bed mesh scan."));
     }
 }
 

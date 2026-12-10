@@ -21,24 +21,17 @@
 
 class Com {
 public:
-    FSTRINGVAR(tDebug)
     FSTRINGVAR(tFirmware)
     FSTRINGVAR(tOk)
-    FSTRINGVAR(tNewline)
     FSTRINGVAR(tSemiColon)
     FSTRINGVAR(tNAN)
     FSTRINGVAR(tINF)
     FSTRINGVAR(tError)
-    FSTRINGVAR(tFatal)
     FSTRINGVAR(tInfo)
     FSTRINGVAR(tWarning)
     FSTRINGVAR(tSenseOffsetDisabled)
-    FSTRINGVAR(tResend)
-    FSTRINGVAR(tEcho)
-    FSTRINGVAR(tOkSpace)
     FSTRINGVAR(tWrongChecksum)
     FSTRINGVAR(tFormatError)
-    FSTRINGVAR(tMissingChecksum)
     FSTRINGVAR(tX)
     FSTRINGVAR(tY)
     FSTRINGVAR(tZ)
@@ -46,11 +39,6 @@ public:
     FSTRINGVAR(tF)
     FSTRINGVAR(tS)
     FSTRINGVAR(tP)
-    FSTRINGVAR(tI)
-    FSTRINGVAR(tJ)
-    FSTRINGVAR(tR)
-    FSTRINGVAR(tExpectedLine)
-    FSTRINGVAR(tGot)
     FSTRINGVAR(tSkip)
     FSTRINGVAR(tStart)
     FSTRINGVAR(tStartWatchdog)
@@ -61,11 +49,8 @@ public:
     FSTRINGVAR(tSoftwareReset)
     FSTRINGVAR(tUnknownReset)
     FSTRINGVAR(tUnknownCommand)
-    FSTRINGVAR(tFreeRAM)
     FSTRINGVAR(tXColon)
-    FSTRINGVAR(tSlash)
     FSTRINGVAR(tSpaceSlash)
-    FSTRINGVAR(tSpaceXColon)
     FSTRINGVAR(tSpaceYColon)
     FSTRINGVAR(tSpaceZColon)
     FSTRINGVAR(tSpaceEColon)
@@ -81,15 +66,7 @@ public:
     FSTRINGVAR(tFlowMultiply)
     FSTRINGVAR(tPrintingIsInProcessError)
     FSTRINGVAR(tFanspeed)
-    FSTRINGVAR(tComma)
     FSTRINGVAR(tSpace)
-    FSTRINGVAR(tYColon)
-    FSTRINGVAR(tZColon)
-    FSTRINGVAR(tE0Colon)
-    FSTRINGVAR(tE1Colon)
-    FSTRINGVAR(tMS1MS2Pins)
-    FSTRINGVAR(tSetOutputSpace)
-    FSTRINGVAR(tSpaceToSpace)
     FSTRINGVAR(tSpaceChamber)
     FSTRINGVAR(tSpaceCAtColon)
     FSTRINGVAR(tHSpace)
@@ -101,25 +78,11 @@ public:
     FSTRINGVAR(tYMaxColon)
     FSTRINGVAR(tZMinColon)
     FSTRINGVAR(tZMaxColon)
-    FSTRINGVAR(tXYJerkColon)
-    FSTRINGVAR(tZJerkColon)
     FSTRINGVAR(tLinearLColon)
-    FSTRINGVAR(tEEPROMUpdated)
-    FSTRINGVAR(tscanHeatBed)
 
 
     FSTRINGVAR(tTargetExtr)
     FSTRINGVAR(tTargetBedColon)
-    FSTRINGVAR(tPIDAutotuneStart)
-    FSTRINGVAR(tAPIDKu)
-    FSTRINGVAR(tAPIDTu)
-    FSTRINGVAR(tAPIDKp)
-    FSTRINGVAR(tAPIDKi)
-    FSTRINGVAR(tAPIDKd)
-    FSTRINGVAR(tAPIDFailedHigh)
-    FSTRINGVAR(tAPIDFailedTimeout)
-    FSTRINGVAR(tAPIDFinished)
-    FSTRINGVAR(tMTEMPColon)
     FSTRINGVAR(tHeatedBed)
     FSTRINGVAR(tExtruderSpace)
     FSTRINGVAR(tTempSensorDefect)
@@ -129,17 +92,11 @@ public:
 
     FSTRINGVAR(tWait)
 
-    FSTRINGVAR(tConfigStoredEEPROM)
-    FSTRINGVAR(tConfigLoadedEEPROM)
-    FSTRINGVAR(tEPRConfigResetDefaults)
-    FSTRINGVAR(tEPRProtocolChanged)
     FSTRINGVAR(tExtrDot)
     FSTRINGVAR(tEPR0)
     FSTRINGVAR(tEPR1)
     FSTRINGVAR(tEPR2)
     FSTRINGVAR(tEPR3)
-    FSTRINGVAR(tEPRMaxInactiveTime)
-    FSTRINGVAR(tEPRStopAfterInactivty)
     FSTRINGVAR(tEPRMaxXYJerk)
     FSTRINGVAR(tEPRXMaxLength)
     FSTRINGVAR(tEPRYMaxLength)
@@ -184,7 +141,6 @@ public:
     FSTRINGVAR(tEPRXOffset)
     FSTRINGVAR(tEPRYOffset)
     FSTRINGVAR(tEPRZOffset)
-    FSTRINGVAR(tEPRZMode)
     FSTRINGVAR(tEPRExtruderCoolerSpeed)
     FSTRINGVAR(tEPRAdvanceL)
     FSTRINGVAR(tEPRCaseLightsMode)
@@ -212,7 +168,6 @@ public:
 #endif //NUM_EXTRUDER > 1
 
 
-    FSTRINGVAR(tHeaterDecoupledWarning)
 
     FSTRINGVAR(tCap)
     FSTRINGVAR(tConfig)
@@ -243,8 +198,6 @@ public:
     static void printFLN(FSTRINGPARAM(text), uint32_t value);
     static void printFLN(FSTRINGPARAM(text), const char* msg);
     static void printFLN(FSTRINGPARAM(text), float value, uint8_t digits = 2, bool komma_as_dot = false);
-    static void printArrayFLN(FSTRINGPARAM(text), float* arr, uint8_t n = 4, uint8_t digits = 2);
-    static void printArrayFLN(FSTRINGPARAM(text), int32_t* arr, uint8_t n = 4);
     static void printSharpLine();
     static void print(int32_t value);
     static inline void print(uint32_t value) { printNumber(value); }

@@ -261,7 +261,8 @@ static void serviceReport() {
             case 1: line.text(PSTR("!! "));break;
             case 2: line.text(PSTR("Error: "));break;
             }
-            line.text(Printer::printJob.transportEmergency()?PSTR("COMMUNICATION LOST"):PSTR("MOTION FAULT"));
+            line.text(Printer::printJob.diagnosticStorageEmergency() ? PSTR("DIAGNOSTIC STORAGE FAULT") :
+                      Printer::printJob.transportEmergency() ? PSTR("COMMUNICATION LOST") : PSTR("MOTION FAULT"));
             if(line.finish()&&sink.tryWriteSpan(line.data(),line.size()))++cursor;
         }
         return;
@@ -570,7 +571,7 @@ bool TemperatureController::setBedEmergencyCutoff(uint8_t verifiedCutoff) {
 }
 
 // Unconditional shutdown must not enter PID admission or display callbacks.
-void TemperatureController::clearTargetTemperature() {
+void TemperatureController::clearTargetTemperatureState() {
     tempIState = 0;
     pidHistoryValid = false;
     if (autotuneIndex < NUM_TEMPERATURE_LOOPS && tempController[autotuneIndex] == this)
@@ -578,66 +579,93 @@ void TemperatureController::clearTargetTemperature() {
     HAL::setHeaterDuty(pwmIndex, 0);
     targetTemperatureC = 0;
     stopDecouple();
-    paused = 0;
 }
 
-void TemperatureController::setTargetTemperature(float target) {
-    if (!(target >= 0 && target <= maximumTargetC()) || Printer::heatingInhibited())
+void TemperatureController::clearTargetTemperature() {
+    clearTargetTemperatureState();
+    Printer::pause.hotendTargetChanged(pwmIndex, PrintPause::HotendTargetChange::Invalidated);
+}
+
+bool TemperatureController::setTargetTemperature(float target, TargetRequest request) {
+    // A completion/Stop owns its setpoints until presentation and drain
+    // end. Preserve legitimate tail/pause restoration before presentation.
+    bool accepted = request == TargetRequest::Ordinary || request == TargetRequest::Pause;
+    // An adjusted wrapper request still applies the existing clamped target;
+    // only a forced-off request (or an existing guard) replaces it with zero.
+    if (request == TargetRequest::ForcedOff || !(target >= 0 && target <= maximumTargetC()) || Printer::heatingInhibited()
+        || Printer::printJob.externalChangesBlocked()) {
         target = 0;
+        accepted = false;
+    }
     if (isHeatingTarget(target) && autotuneIndex != 255) {
         Com::printErrorFLN(PSTR("PID autotune active"));
         target = 0;
+        accepted = false;
     }
     if (isHeatingTarget(target) && !pidCalibrationValid()) {
         Com::printErrorFLN(PSTR("PID tune required; use menu"));
         UI_STATUS_UPD("PID tune needed");
         target = 0;
+        accepted = false;
     }
     if (!isHeatingTarget(target)) {
         // A low nonzero request is passive, not PID control. Revoke duty,
         // integral state and any tune on this channel just as for zero.
-        clearTargetTemperature();
+        clearTargetTemperatureState();
         targetTemperatureC = target;
         if (target > 0 && pwmIndex < NUM_EXTRUDER) HotendCoolers::refresh(autotuneIndex);
-        return;
+    } else {
+        if (target < targetTemperatureC)
+            HAL::setHeaterDuty(pwmIndex, 0);
+        targetTemperatureC = target;
+        if (pwmIndex < NUM_EXTRUDER) HotendCoolers::refresh(autotuneIndex);
+        stopDecouple();
     }
-    if (target < targetTemperatureC)
-        HAL::setHeaterDuty(pwmIndex, 0);
-    targetTemperatureC = target;
-    if (pwmIndex < NUM_EXTRUDER) HotendCoolers::refresh(autotuneIndex);
-    stopDecouple();
 
-    // Do not set back temperatures to "not idle temperatures" after pause, if they have been changed manually within the pause.
-    paused = 0;
+    // One semantic notification after the existing output/target update.
+    // An accepted pause-owned change is published by PrintPause itself.
+    if (request != TargetRequest::Pause || !accepted)
+        Printer::pause.hotendTargetChanged(pwmIndex, !accepted ? PrintPause::HotendTargetChange::Invalidated
+            : heatingRequested() ? PrintPause::HotendTargetChange::AcceptedActive
+                                 : PrintPause::HotendTargetChange::AcceptedPassive);
+    return accepted;
 } // setTargetTemperature
 
 // A fresh conversion is necessary to complete a wait. Cancellation and
 // timeout do not assert that a temperature was reached.
-void TemperatureController::waitForTargetTemperature(WaitMode mode) {
+TemperatureController::WaitResult TemperatureController::waitForTargetTemperature(WaitMode mode) {
     const bool pauseResume = mode == WaitMode::PauseResume;
     const bool bed = pwmIndex == NUM_EXTRUDER;
-    if (Printer::heatingInhibited() || (pauseResume && (!heatingRequested() || !pidCalibrationValid())))
-        return;
+    if (Printer::heatingInhibited())
+        return WaitResult::Cancelled;
+    if (pauseResume && (!heatingRequested() || !pidCalibrationValid()))
+        return WaitResult::Unmet;
     const millis_t started = HAL::timeInMilliseconds();
     const float tolerance = TEMP_TOLERANCE + (pauseResume ? ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE : 0);
     float previousTarget = targetTemperatureC;
     bool directionKnown = false;
+    MachineInactivity::WaitOwner activity(Printer::inactivity);
 
     if (pauseResume) {
         Printer::idleStatus.cancel();
         // Keep the pause's service-first ordering so an abort can unwind
         // before any motion/idle transition is requested.
+        activity.admit();
         Commands::checkForPeriodicalActions(WaitHeater);
     }
     while (true) {
-        if (!sensorType || Printer::heatingInhibited() || Printer::printJob.commandsBlocked()
-            || (pauseResume && (!Printer::pause.isReheating() || !heatingRequested())))
-            return;
+        if (Printer::heatingInhibited() || Printer::printJob.commandsBlocked()
+            || (pauseResume && !Printer::pause.isReheating()))
+            return WaitResult::Cancelled;
+        if (!sensorType || (pauseResume && (Printer::pause.hasRestoreFailure() || !pidCalibrationValid())))
+            return WaitResult::Unmet;
+        if (pauseResume && !heatingRequested())
+            return WaitResult::Cancelled;
         const bool active = heatingRequested();
         // An operator changing the target to a passive value during a wait
         // cancels that wait; it must not become an unexpected cooling wait.
         if (!active && targetTemperatureC != previousTarget)
-            return;
+            return WaitResult::Cancelled;
         if (readingFresh()) {
             // Passive requests never wait for heating. Explicit G-code
             // cooling waits retain the existing room-temperature floor.
@@ -660,17 +688,34 @@ void TemperatureController::waitForTargetTemperature(WaitMode mode) {
         // Preserve the established hotend G-code timeout, including stale
         // readings and millis rollover. No new implicit bed/pause timeout.
         if (!pauseResume && !bed && HAL::timeInMilliseconds() - started > 300000UL)
-            return;
+            return WaitResult::Unmet;
+        activity.admit();
         Commands::checkForPeriodicalActions(WaitHeater);
     }
     if (pauseResume) Printer::idleStatus.schedule(HAL::timeInMilliseconds());
+    return WaitResult::Reached;
 }
 
 // Fixed duty levels for every measured cycle. The asymmetric rectangular
 // relay fundamental accounts for unequal on/off times; span is peak-to-peak.
 // J0/J1 hotend dynamic/robust, J2/J3 bed dynamic/robust. No legacy scaling.
 // Keep the large autotune frame out of refused menu/G-code admission.
-void TemperatureController::autotunePID(float temp, uint8_t controllerId, int maxCycles, bool storeValues, int method) {
+void TemperatureController::autotunePID(AutotuneStyle style) {
+    const bool bed = pwmIndex == NUM_EXTRUDER;
+    AutotuneProfile profile = AutotuneProfile::Invalid;
+    switch (style) {
+    case AutotuneStyle::Dynamic:
+        profile = bed ? AutotuneProfile::BedDynamic : AutotuneProfile::HotendDynamic;
+        break;
+    case AutotuneStyle::Robust:
+        profile = bed ? AutotuneProfile::BedRobust : AutotuneProfile::HotendRobust;
+        break;
+    }
+    autotunePID(bed ? 60.0f : 210.0f, bed ? 16 : 10, true, profile);
+}
+
+void TemperatureController::autotunePID(float temp, int maxCycles, bool storeValues, AutotuneProfile profile) {
+    const uint8_t controllerId = pwmIndex;
     if (autotuneIndex != 255) {
         Com::printErrorFLN(PSTR("PID autotune already active"));
         return;
@@ -682,18 +727,19 @@ void TemperatureController::autotunePID(float temp, uint8_t controllerId, int ma
     }
     if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
         PrintLine::hasLines() || PrintLine::directMoveActive() ||
-        isAnyScanRunning() || GCodeInput::flashScriptActive()) {
+        isAnyScanRunning()) {
         Com::printErrorFLN(PSTR("PID autotune requires idle printer"));
         return;
     }
-    if (!autotuneProfileAllowed(controllerId, method)) {
+    if (!autotuneProfileAllowed(controllerId, profile)) {
         Com::printErrorFLN(PSTR("PID autotune: invalid profile for heater"));
         return;
     }
-    autotunePIDPrepared(temp, controllerId, maxCycles, storeValues, method);
+    autotunePIDPrepared(temp, maxCycles, storeValues, profile);
 }
 
-__attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float temp, uint8_t controllerId, int maxCycles, bool storeValues, int method) {
+__attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float temp, int maxCycles, bool storeValues, AutotuneProfile profile) {
+    const uint8_t controllerId = pwmIndex;
     clearTargetTemperature();
     const bool bed = controllerId == NUM_EXTRUDER;
     const float hysteresis = 0.375f;
@@ -715,7 +761,8 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     stopAllHeaters();
     Printer::idleStatus.cancel();
     UI_STATUS_UPD(UI_TEXT_PID);
-    Com::printInfoFLN(Com::tPIDAutotuneStart);
+    Com::printInfoFLN(PSTR("PID autotune started"));
+    const int method = static_cast<int>(profile);
     Com::printFLN(PSTR("Profile J: "), method);
     autotuneAbortRequested = false;
     autotuneTemperatureLimit = cutoff;
@@ -792,20 +839,20 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
             finishAutotune(*this);
             if(ThermalEmergency::faultLedger().active())return;
             Com::printErrorFLN(PSTR("PID autotune aborted: sensor, settings, fault or cancellation"));
-            showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+            showError(ui_text_autodetect_pid, ui_text_temperature_wrong);
             break;
         }
         if (measured > cutoff) {
             finishAutotune(*this);
-            Com::printErrorFLN(Com::tAPIDFailedHigh);
-            showError((void*)ui_text_autodetect_pid, (void*)ui_text_temperature_wrong);
+            Com::printErrorFLN(PSTR("PID autotune failed: temperature too high"));
+            showError(ui_text_autodetect_pid, ui_text_temperature_wrong);
             break;
         }
         if (now - started > (bed ? 3600000UL : 1200000UL)
             || now - phaseStart > (bed ? 600000UL : 180000UL)) {
             finishAutotune(*this);
-            Com::printErrorFLN(Com::tAPIDFailedTimeout);
-            showError((void*)ui_text_autodetect_pid, (void*)ui_text_timeout);
+            Com::printErrorFLN(PSTR("PID autotune failed: timeout"));
+            showError(ui_text_autodetect_pid, ui_text_timeout);
             break;
         }
         // An excessively late sample invalidates timing/identification, even
@@ -898,11 +945,11 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
                         Com::printErrorFLN(PSTR("PID autotune: invalid gains"));
                         break;
                     }
-                    Com::printF(Com::tAPIDKu, ku);
-                    Com::printFLN(Com::tAPIDTu, tu);
-                    Com::printFLN(Com::tAPIDKp, kp);
-                    Com::printFLN(Com::tAPIDKi, ki);
-                    Com::printFLN(Com::tAPIDKd, kd);
+                    Com::printF(PSTR(" Ku: "), ku);
+                    Com::printFLN(PSTR(" Tu: "), tu);
+                    Com::printFLN(PSTR(" Kp: "), kp);
+                    Com::printFLN(PSTR(" Ki: "), ki);
+                    Com::printFLN(PSTR(" Kd: "), kd);
                     if (storeValues) {
                         pidPGain = kp;
                         pidIGain = ki;
@@ -914,9 +961,9 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
                         tempIState = 0;
                         pidHistoryValid = false;
                         updateTempControlVars();
-                        EEPROM::storePidCalibration(controllerId);
+                        const bool saved=EEPROM::storePidCalibration(controllerId);
                         if(Printer::printJob.emergencyLocked())return;
-                        if(!EEPROM::lastOperationSucceeded()) {
+                        if(!saved) {
                             Com::printErrorFLN(PSTR("PID determined; EEPROM save failed"));
                             // The settings owner has already published a terminal EEPROM fault.
                             if(!Printer::blockAll) UI_STATUS_UPD("PID not saved");
@@ -929,7 +976,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
                         Com::printInfoFLN(PSTR("PID autotune finished; saved"));
                         UI_STATUS_UPD("PID saved");
                     } else {
-                        Com::printInfoFLN(Com::tAPIDFinished);
+                        Com::printInfoFLN(PSTR("PID autotune finished; values not saved"));
                         UI_STATUS_UPD(UI_TEXT_AUTODETECT_PID_DONE);
                     }
                     Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 30000);

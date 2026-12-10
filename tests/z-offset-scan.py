@@ -57,15 +57,12 @@ def main():
             ("void clearWorking()", "bool invalidateAllStored("),
             ("bool reloadActive()", "void beginScanGrid()"),
             ("uint8_t maxIndex(", "char prepareWorking()"),
-            ("bool saveScannedGrid()", "ZOffsetResult applyZOffset("),
-            ("ZOffsetResult applyZOffset(", "} // namespace BedMesh"),
+            ("ZOffsetResult applyZOffset(", "bool setManualOffset("),
         )
         (build / "bed-mesh-scan-firmware.inc").write_text(
             mesh[mesh.index("void WorkingBedMesh::clearWorking()"):mesh.index('#include "BedMeshGrid.h"')]
-            + storage[storage.index("bool WorkingBedMesh::reload("):storage.index("void WorkingBedMesh::prepareForUse(")]
-            + grid[grid.index("void WorkingBedMesh::updateExtents()"):]
-            + storage[storage.index("bool WorkingBedMesh::saveScannedGrid("):storage.index("bool WorkingBedMesh::writeSlotSelection(")]
-            + mesh[mesh.index("BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset("):mesh.index('#include "BedMeshCommands.h"')]
+            + grid[grid.index("void WorkingBedMesh::normalizeRawGrid()"):]
+            + storage[storage.index("BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset("):storage.index("bool WorkingBedMesh::selectSlot(")]
             + mesh[mesh.index("bool bedMeshAvailable()"):mesh.index("\n", mesh.index("bool bedMeshAvailable()"))]
             + "\n"
             + "namespace BedMesh {\n"
@@ -97,7 +94,7 @@ def main():
             "scan-point-valid", "budget-math",
             "budget-preload-positive", "budget-preload-negative", "budget-ceiling", "budget-ceiling-negative", "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "tiny-mesh", "cancel-during-home",
             *(f"bad-reference-{fault}" for fault in ("scan", "motor", "nominal", "switch", "cmp", "correction", "refused")),
-            "thermal-save", "slot-off", "unchanged", "zero-learning", "cancel-final", "stop-final", "motor-off-final", "save-failed",
+            "thermal-save", "slot-off", "unchanged", "zero-learning", "half-learning", "cancel-final", "stop-final", "motor-off-final", "save-failed",
             "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior",
             "drift-relaxes", "drift-timeout", "drift-cancel", "drift-raw-spike", "clearance-overload",
         )

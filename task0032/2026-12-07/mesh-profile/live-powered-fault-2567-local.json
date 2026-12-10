@@ -1,0 +1,135 @@
+{
+  "scope": "Actual local linked finite positive hotend0 heater and terminal admission while a real Off header is being persisted. Not full terminal tail execution, arbitrary arrival, expiry-interrupt, physical power/current response or global WCET.",
+  "testedMerge": "8bf788b7ceb66ad0f376aef7c84398a11bc2a6ad",
+  "artifact": {
+    "id": 16105632537,
+    "sha256": "84b69446d7dd7b333f27285f4f298b13e82ce9e176975bce9bb2f001a584c9be"
+  },
+  "sourceBlobs": {
+    "tools/task0032/mesh_fault_linked.py": "0b245fb407c7d9ccac56e60682723ac6ce11bf1f",
+    "tools/task0032/advance-debt-linked.py": "2d840e08ed7d1b7087e9d5904c3db062019e619f",
+    "tools/task0032/mesh_live_diagnostic.py": "abb1a4b464ee2a6e96478bada49cd5be57a2e421"
+  },
+  "input": {
+    "hotend": 0,
+    "targetC": 200,
+    "initialDuty": 0,
+    "pwmInitialPhase": 204,
+    "actualDuty": 255,
+    "ordinaryG21AtMs": 85,
+    "faultStartMs": 107,
+    "controlReadOrder": "early",
+    "slotsPerSegment": 240,
+    "segments": 3
+  },
+  "boards": [
+    {
+      "board": "RF1000",
+      "M112": {
+        "measuredWireCompleteToEntryCycles": 6944,
+        "minimumObservedLeaseLeftTicks": 12092,
+        "derivedEntryToAllHeaterLowCycles": 30,
+        "derivedEntryToAllOutputsSetCycles": 84,
+        "conditionalComposedWireCompleteToAllHeaterLowCycles": 6974,
+        "conditionalComposedWireCompleteToAllOutputsSetCycles": 7028,
+        "reportSha256": "2ca65ef4518aefa75e18e68f804aaf0a7cbf5501f3ac73b4a9012f563176b78a"
+      },
+      "stickyFE": {
+        "measuredWireCompleteToTerminalCycles": 79964,
+        "measuredStickyToTerminalCycles": 79923,
+        "minimumObservedLeaseLeftTicks": 11829,
+        "derivedTerminalToHeaterRevokeReturnUpperCycles": 503,
+        "derivedTerminalToDiscardQueueReturnUpperCycles": 694,
+        "conditionalComposedWireCompleteToHeaterRevokeReturnUpperCycles": 80467,
+        "conditionalComposedWireCompleteToDiscardQueueReturnUpperCycles": 80658,
+        "reportSha256": "6ead9abf61ee622f4c02c48d415d39596c0d4a46418fdf1dbe8c38d6e138db87"
+      },
+      "heaterPinHighAndLeaseArmedAtBothEndpoints": true,
+      "hardwareDOR": 0,
+      "controlReadTies": 0
+    },
+    {
+      "board": "RF2000",
+      "M112": {
+        "measuredWireCompleteToEntryCycles": 6854,
+        "minimumObservedLeaseLeftTicks": 12108,
+        "derivedEntryToAllHeaterLowCycles": 32,
+        "derivedEntryToAllOutputsSetCycles": 109,
+        "conditionalComposedWireCompleteToAllHeaterLowCycles": 6886,
+        "conditionalComposedWireCompleteToAllOutputsSetCycles": 6963,
+        "reportSha256": "c9a4b953a0ad5620e1c3161f867f4d43bbfde63d43c72a4e373d207e7a26cb09"
+      },
+      "stickyFE": {
+        "measuredWireCompleteToTerminalCycles": 95997,
+        "measuredStickyToTerminalCycles": 95744,
+        "minimumObservedLeaseLeftTicks": 11783,
+        "derivedTerminalToHeaterRevokeReturnUpperCycles": 772,
+        "derivedTerminalToDiscardQueueReturnUpperCycles": 963,
+        "conditionalComposedWireCompleteToHeaterRevokeReturnUpperCycles": 96769,
+        "conditionalComposedWireCompleteToDiscardQueueReturnUpperCycles": 96960,
+        "reportSha256": "951d84a47cdb29a716619264d86a34e8082f43e498cdb7153becc6a16d25a912"
+      },
+      "heaterPinHighAndLeaseArmedAtBothEndpoints": true,
+      "hardwareDOR": 0,
+      "controlReadTies": 0
+    },
+    {
+      "board": "RF2000v2",
+      "M112": {
+        "measuredWireCompleteToEntryCycles": 8628,
+        "minimumObservedLeaseLeftTicks": 12103,
+        "derivedEntryToAllHeaterLowCycles": 32,
+        "derivedEntryToAllOutputsSetCycles": 109,
+        "conditionalComposedWireCompleteToAllHeaterLowCycles": 8660,
+        "conditionalComposedWireCompleteToAllOutputsSetCycles": 8737,
+        "reportSha256": "f1e23908c0220b67ea0ccfe7c483287d777d3fdfc05615df7125bb5d957bdc1b"
+      },
+      "stickyFE": {
+        "measuredWireCompleteToTerminalCycles": 89562,
+        "measuredStickyToTerminalCycles": 89313,
+        "minimumObservedLeaseLeftTicks": 11810,
+        "derivedTerminalToHeaterRevokeReturnUpperCycles": 772,
+        "derivedTerminalToDiscardQueueReturnUpperCycles": 963,
+        "conditionalComposedWireCompleteToHeaterRevokeReturnUpperCycles": 90334,
+        "conditionalComposedWireCompleteToDiscardQueueReturnUpperCycles": 90525,
+        "reportSha256": "8f7cfed7e5a2d86f53b3759a9994c3f9b9d186783d9f273429ab08c7cf668646"
+      },
+      "heaterPinHighAndLeaseArmedAtBothEndpoints": true,
+      "hardwareDOR": 0,
+      "controlReadTies": 0
+    },
+    {
+      "board": "RF2000-X44",
+      "M112": {
+        "measuredWireCompleteToEntryCycles": 6962,
+        "minimumObservedLeaseLeftTicks": 12107,
+        "derivedEntryToAllHeaterLowCycles": 25,
+        "derivedEntryToAllOutputsSetCycles": 96,
+        "conditionalComposedWireCompleteToAllHeaterLowCycles": 6987,
+        "conditionalComposedWireCompleteToAllOutputsSetCycles": 7058,
+        "reportSha256": "8d5779eda69f3165b00619a99d2645ffbc88bb8934f89d9314455738c87af0b8"
+      },
+      "stickyFE": {
+        "measuredWireCompleteToTerminalCycles": 83629,
+        "measuredStickyToTerminalCycles": 83580,
+        "minimumObservedLeaseLeftTicks": 11830,
+        "derivedTerminalToHeaterRevokeReturnUpperCycles": 487,
+        "derivedTerminalToDiscardQueueReturnUpperCycles": 678,
+        "conditionalComposedWireCompleteToHeaterRevokeReturnUpperCycles": 84116,
+        "conditionalComposedWireCompleteToDiscardQueueReturnUpperCycles": 84307,
+        "reportSha256": "fdc1b78da5096c720f2a5c3cdd3b2fda71efa7419c43984b1c40fff90ea324d0"
+      },
+      "heaterPinHighAndLeaseArmedAtBothEndpoints": true,
+      "hardwareDOR": 0,
+      "controlReadTies": 0
+    }
+  ],
+  "suffixReuse": "M112 exact #2567 A73 terminalHeaterOffProof. Transport tail exact identical #2561/#2567 ELFs and foregroundMask; sticky-terminal-tail-2561.json. Measured admission prefixes and derived masked software suffixes are distinct. No physical cutoff or arbitrary arrival bound.",
+  "reproduction": {
+    "driver": "tools/task0032/mesh_live_diagnostic.py",
+    "arguments": "--evidence <extracted #2567 archive> --board <board> --powered-fault <M112|sticky-FE> --control-order early --out <result.json>",
+    "serialization": "json.dumps(rows); Python 3.13.5",
+    "note": "RF1000 powered M112 and previous zero-demand M112 repeated through final diagnostic, identical raw hashes (old 4605fcdf9e788865d94d84adaef23d9ca394ece31cd229a20550354d05128c3b)."
+  },
+  "releaseProof": false
+}

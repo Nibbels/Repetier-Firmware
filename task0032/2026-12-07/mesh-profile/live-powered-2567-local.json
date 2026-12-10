@@ -1,0 +1,192 @@
+{
+  "scope": "Actual local linked finite positive hotend0 duty and EEPROM write; explicit conditional calibrated warm target and heater PWM phase, actual fresh ADC tickets, real PID/watchdog and GPIO. All other heaters off, CMP off. Not a boot, physical current, expiry-interrupt, arbitrary arrival or global WCET proof.",
+  "testedMerge": "8bf788b7ceb66ad0f376aef7c84398a11bc2a6ad",
+  "artifact": {
+    "id": 16105632537,
+    "sha256": "84b69446d7dd7b333f27285f4f298b13e82ce9e176975bce9bb2f001a584c9be"
+  },
+  "sourceBlobs": {
+    "tools/task0032/mesh_powered.py": "7fc7833277b5e08b906e1c3aab1d93503f9ababf",
+    "tools/task0032/peripheral_fixture.py": "e18e2dff1b0bb4a033c53b9a355d11dc3e61ead5",
+    "tools/task0032/foreground_fixture.py": "5ce5c3f93c416be0fe2cde1e067819bb8505c191",
+    "tools/task0032/advance-debt-linked.py": "3a4a6ecd787a8455ca8d8d1ec722358c541d46bb",
+    "tools/task0032/mesh_live_diagnostic.py": "29ae953f1a3fdcf9f562ef0b1a937ee13dcf1042"
+  },
+  "input": {
+    "hotend": 0,
+    "targetC": 200,
+    "initialDuty": 0,
+    "conditionalCalibrated": true,
+    "heaterPwmInitialPhase": 204,
+    "adcInput10Bit": 512,
+    "expectedDuty": 255,
+    "leaseTicks": 12500,
+    "leaseTickCycles": 256,
+    "guardTicks": 4,
+    "credit": 127,
+    "segments": 3,
+    "slotsPerSegment": 240,
+    "hostStartMs": 85,
+    "framePeriodCycles": 16000,
+    "scopeMs": 250
+  },
+  "cases": [
+    {
+      "board": "RF1000",
+      "reportSha256": "b0fff2530c80b3a9f47b6c65442e037a07992942ee1969d3166cae66efebfbbb",
+      "observedServiceCycles": 232077,
+      "firstStartCycle": 1577863,
+      "lastPublicationCycle": 1809940,
+      "grantCycles": [
+        1621722,
+        3222584
+      ],
+      "deadlineTicks": [
+        18834,
+        25087
+      ],
+      "sampleStamps": [
+        5121,
+        11265
+      ],
+      "outputRiseCycle": 1683704,
+      "minimumObservedLeaseLeftTicks": 6247,
+      "remainingReserveLowerAfterObservedService": 1131123,
+      "watchdogResetCycles": [
+        1633072,
+        3235481
+      ],
+      "currentC": 110.13888549804688,
+      "stopCycle": 3733685,
+      "ringPeak": 110,
+      "dor": 0,
+      "loss": 0,
+      "controlReadTies": 0,
+      "actualFreshTicketGrants": 2,
+      "heaterDuty": 255,
+      "expiry": false
+    },
+    {
+      "board": "RF2000",
+      "reportSha256": "c096d97cd3a36f395f78c3c23dddbae5203aa5c878c831a30ab39cac084251b3",
+      "observedServiceCycles": 248880,
+      "firstStartCycle": 1577878,
+      "lastPublicationCycle": 1826758,
+      "grantCycles": [
+        1626078,
+        3227552
+      ],
+      "deadlineTicks": [
+        18851,
+        25107
+      ],
+      "sampleStamps": [
+        4098,
+        10242
+      ],
+      "outputRiseCycle": 1683713,
+      "minimumObservedLeaseLeftTicks": 6244,
+      "remainingReserveLowerAfterObservedService": 1120720,
+      "watchdogResetCycles": [
+        1657566,
+        3263625
+      ],
+      "currentC": 103.125,
+      "stopCycle": 3743743,
+      "ringPeak": 110,
+      "dor": 0,
+      "loss": 0,
+      "controlReadTies": 0,
+      "actualFreshTicketGrants": 2,
+      "heaterDuty": 255,
+      "expiry": false
+    },
+    {
+      "board": "RF2000v2",
+      "reportSha256": "0202464be3550bcb17669ec40f92fb0e9e3ebcd893290a93199c5020a6f670a4",
+      "observedServiceCycles": 257700,
+      "firstStartCycle": 1576106,
+      "lastPublicationCycle": 1833806,
+      "grantCycles": [
+        1628634,
+        3231460
+      ],
+      "deadlineTicks": [
+        18861,
+        25122
+      ],
+      "sampleStamps": [
+        4097,
+        10241
+      ],
+      "outputRiseCycle": 1683712,
+      "minimumObservedLeaseLeftTicks": 6239,
+      "remainingReserveLowerAfterObservedService": 1108700,
+      "watchdogResetCycles": [
+        1658747,
+        3268112
+      ],
+      "currentC": 103.5,
+      "stopCycle": 3741842,
+      "ringPeak": 110,
+      "dor": 0,
+      "loss": 0,
+      "controlReadTies": 0,
+      "actualFreshTicketGrants": 2,
+      "heaterDuty": 255,
+      "expiry": false
+    },
+    {
+      "board": "RF2000-X44",
+      "reportSha256": "4a419d5bdf0aadd414dceee16d6cbdaac5e31d5db1891ea18cb0f3e7dda577b0",
+      "observedServiceCycles": 236132,
+      "firstStartCycle": 1582003,
+      "lastPublicationCycle": 1818135,
+      "grantCycles": [
+        1625982,
+        3230488
+      ],
+      "deadlineTicks": [
+        18851,
+        25118
+      ],
+      "sampleStamps": [
+        4609,
+        10753
+      ],
+      "outputRiseCycle": 1683708,
+      "minimumObservedLeaseLeftTicks": 6233,
+      "remainingReserveLowerAfterObservedService": 1123868,
+      "watchdogResetCycles": [
+        1642139,
+        3247620
+      ],
+      "currentC": 103.125,
+      "stopCycle": 3735180,
+      "ringPeak": 110,
+      "dor": 0,
+      "loss": 0,
+      "controlReadTies": 0,
+      "actualFreshTicketGrants": 2,
+      "heaterDuty": 255,
+      "expiry": false
+    }
+  ],
+  "firstRejectedOracle": {
+    "board": "RF1000",
+    "cycle": 1621867,
+    "pc": "0x159de",
+    "gpio": "PORTB7",
+    "reason": "Actual stock temperature-demand indication LED_PIN=13, not the heater PB4. Retained strict GPIO mask; admit only that separate LED in linked temperature service with explicit output direction. Actual first positive grant already observed, no production defect."
+  },
+  "rechecks": {
+    "RF1000Off63": "c6bbaa746b83c664704516b9bdaafe7cbed4394f6432e2fa43d3e3faf5831e7a",
+    "scope": "Four powered cases rerun via final diagnostic with exact source blobs, previous zero-demand RF1000 case hash-identical; RF1000 powered initial GPIO direction report corrected before final run."
+  },
+  "reproduction": {
+    "driver": "tools/task0032/mesh_live_diagnostic.py",
+    "arguments": "--evidence <extracted #2567 archive> --board <board> --powered --control-order early --out <result.json>",
+    "serialization": "json.dumps(rows); Python 3.13.5"
+  },
+  "releaseProof": false
+}

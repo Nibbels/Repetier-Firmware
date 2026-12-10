@@ -51,10 +51,10 @@ void apply(Output output) {
     case Output::CaseLight: Lighting::set(state(output) ? Lighting::White : Lighting::Black); break;
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     case Output::Mains: Gpio::Pin<OUTPUT_230V_PIN>::write(state(output)); break;
-#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+#if FET1_IS_ACCESSORY
     case Output::Fet1: Gpio::Pin<X42_PIN>::write(state(output)); break;
 #endif
-#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+#if FET2_IS_ACCESSORY
     case Output::Fet2: Gpio::Pin<X44_PIN>::write(state(output)); break;
 #endif
 #if FET3_IS_ACCESSORY
@@ -79,10 +79,10 @@ void cutForReset() {
     Lighting::cutForReset();
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     Gpio::Pin<OUTPUT_230V_PIN>::low();
-#if X42_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+#if FET1_IS_ACCESSORY
     Gpio::Pin<X42_PIN>::low();
 #endif
-#if X44_PIN >= 0 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+#if FET2_IS_ACCESSORY
     Gpio::Pin<X44_PIN>::low();
 #endif
 #if X45_IS_CASE_FAN
@@ -98,11 +98,11 @@ void initializeBoardOutputs() {
     stage(Output::Mains, 0);
     Gpio::Pin<OUTPUT_230V_PIN>::setOutput();
     apply(Output::Mains);
-#if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
+#if FET1_IS_ACCESSORY
     Gpio::Pin<X42_PIN>::setOutput();
     apply(Output::Fet1);
 #endif
-#if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
+#if FET2_IS_ACCESSORY
     Gpio::Pin<X44_PIN>::setOutput();
     apply(Output::Fet2);
 #endif
@@ -121,9 +121,9 @@ void initializeCaseLight() {
 
 static void setupForPrinting() {
     uid.beginBootEye();
-    BedMesh::restoreAtStartup([]() { uid.serviceBootEye(); });
+    BedMesh::restoreAtStartup(true);
     uid.finishBootEye();
-    EEPROM::reportRecovery();
+    EEPROM::showRecovery();
 
     Printer::pause.restoreDefaultParking();
 
@@ -175,7 +175,7 @@ __attribute__((noinline)) void handleScanWorkTasks(bool tickDue) {
         discardScans();
         return;
     }
-    if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() || GCodeInput::flashScriptActive())
+    if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration())
         return;
 
     Calibration::scanSession.beginDispatch();
@@ -189,6 +189,8 @@ void handleStartStandby(millis_t uTime) {
     CaseFan::service();
 #endif
 
+    if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;
+
     if (!Printer::pause.isPaused() && !Printer::startLine.active()) {
         const auto idleTransition = Printer::idleStatus.poll(uTime);
         // Preserve the existing coupling: a future status start also skips
@@ -201,67 +203,39 @@ void handleStartStandby(millis_t uTime) {
         }
     }
 
-    /**
-     * Check if the Printer should turn off Steppers or Everything
-     */
+    const auto active = [] {
+        return PrintLine::hasLines() || PrintLine::directMoveActive()
+            || Printer::printJob.isBusy() || Printer::printJob.commandsBlocked()
+            || Printer::pause.blocksCalibration() || Printer::startLine.active()
+            || isAnyScanRunning() || TemperatureController::autotuneActive()
+            || Printer::inactivity.waitActive();
+    };
+    if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;
     // A preceding service may have recorded activity after the initial clock sample.
-    const millis_t inactivityTime = HAL::timeInMilliseconds();
-    if (PrintLine::hasLines() || PrintLine::directMoveActive() || Printer::printJob.isBusy() || Printer::pause.blocksCalibration()) {
-        Printer::inactivity.recordActivity(inactivityTime);
-    } else {
-        if (Printer::inactivity.shutdownTimeoutExpired(inactivityTime)) {
-            Printer::switchEverythingOff(); //kill not only steppers
-        } else {
-            Printer::setAllSwitchedOff(false); // reset if not time to kill: prevents repeated kills
+    millis_t now = HAL::timeInMilliseconds();
+    if (active()) {
+        Printer::inactivity.recordActivity(now);
+        return;
+    }
+    if (!Printer::heatingInhibited() && Printer::inactivity.heatTimeoutExpired(now)) {
+        for (uint8_t h = 0; h < NUM_TEMPERATURE_LOOPS; ++h) {
+            if (tempController[h]->targetTemperatureC == 0 && !HAL::outputDuty(h)) continue;
+            if (h == NUM_EXTRUDER) Extruder::setHeatedBedTemperature(0);
+            else Extruder::setTemperatureForExtruder(0, h);
+            if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;
+            now = HAL::timeInMilliseconds();
+            if (active()) {
+                Printer::inactivity.recordActivity(now);
+                return;
+            }
+            if (Printer::heatingInhibited() || !Printer::inactivity.heatTimeoutExpired(now)) break;
         }
-
-        if (Printer::inactivity.stepperTimeoutExpired(inactivityTime) && !Printer::areAllSteppersDisabled()) {
-            Printer::disableAllSteppersNow();
-            Commands::setFanSpeed((uint8_t)0);
-        }
+    }
+    if (Printer::inactivity.stepperTimeoutExpired(now) && !Printer::areAllSteppersDisabled()) {
+        Printer::disableAllSteppersNow();
+        Commands::setFanSpeed((uint8_t)0);
     }
 }
-
-void outputObject(bool showerrors) {
-    const auto admitted = [] {
-        return !GCodeInput::flashScriptActive() && !isAnyScanRunning() &&
-               (Printer::printJob.isIdle() || Printer::printJob.isPrinting());
-    };
-    // A wait can pump the panel. Never enter an output script after a
-    // calibration or filament operation has acquired the machine.
-    if (!admitted() || PrintLine::hasLines() ||
-        !Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel) ||
-        !admitted()) {
-        if (showerrors)
-            showError((void*)ui_text_output_object, (void*)ui_text_operation_denied);
-        return;
-    }
-    if (!Printer::areAxisHomed()) {
-        if (showerrors)
-            showError((void*)ui_text_output_object, (void*)ui_text_home_unknown);
-        return;
-    }
-
-    Printer::idleStatus.cancel();
-    UI_STATUS_UPD(UI_TEXT_OUTPUTTING_OBJECT);
-    Com::printFLN(PSTR("Presenting printed object"));
-    Commands::printCurrentPosition();
-
-    // disable the fan
-    Commands::setFanSpeed((uint8_t)0);
-
-    // A canceled/refused output program must not reach motor shutdown.
-    if (!GCodeInput::executeOutputProgram())
-        return;
-
-    if (!Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel))
-        return;
-
-    // disable all steppers
-    Printer::disableAllSteppersNow();
-
-    Printer::idleStatus.schedule(HAL::timeInMilliseconds());
-} // outputObject
 
 static __attribute__((noinline)) void servicePrintFeatures() {
     millis_t uTime = HAL::timeInMilliseconds();
@@ -330,76 +304,28 @@ unsigned char isMovingAllowed(const char* pszCommand, char outputLog) {
 
 } // isMovingAllowed
 
-unsigned char isHomingAllowed(GCode* com, char outputLog) {
-    if(!EEPROM::settingsReady())return 0;
+bool isHomingAllowed(bool outputLog) {
+    if (!EEPROM::settingsReady()) return false;
 
     if (isAnyScanRunning()) {
         // do not allow homing while the heat bed scan is in progress
         if (outputLog) {
             Com::printFLN(PSTR("G28: homing blocked during bed scan"));
         }
-        showError((void*)ui_text_home, (void*)ui_text_operation_denied);
-
-        return 0;
+        showError(ui_text_home, ui_text_operation_denied);
+        return false;
     }
-
-    if (!com) {
-        // there is nothing more which we can check
-        return 1;
-    }
-
-    // we allow the homing at the moment
-    return 1;
+    return true;
 } // isHomingAllowed
 
 bool hardwareTypeMatches() {
-    // External board identity EEPROM: two words in its reserved header.
-    constexpr int typeFormatAddress = 0;
-    constexpr int typeBoardAddress = 2;
-    constexpr int typeFormatVersion = 1;
-    unsigned short uTemp;
-
-    // check the stored header format
-    uTemp = ExternalEeprom::readWord(I2C_ADDRESS_TYPE_EEPROM, typeFormatAddress);
-
-    if (uTemp != typeFormatVersion) {
-        // we could not read the header format or the header format is wrong
-        ExternalEeprom::writeWord(I2C_ADDRESS_TYPE_EEPROM, typeFormatAddress, typeFormatVersion);
-        ExternalEeprom::writeWord(I2C_ADDRESS_TYPE_EEPROM, typeBoardAddress, MOTHERBOARD);
-
-        uTemp = ExternalEeprom::readWord(I2C_ADDRESS_TYPE_EEPROM, typeFormatAddress);
-
-        if (uTemp != typeFormatVersion) {
-            if (MOTHERBOARD == DEVICE_TYPE_RF1000) {
-                // the RF1000 does not provide the type EEPROM, thus we should run at an RF1000 board when we end up here
-                return true;
-            }
-
-            // we end up here in case this firmware is for the RF2000, but the current board does not seem to be an RF2000 board
-            return false;
-        }
-
-        if (MOTHERBOARD == DEVICE_TYPE_RF1000) {
-            // we end up here in case this firmware is for the RF1000, but the current board seems to be an RF2000 board
-            return false;
-        }
-
-        // when we end up here this firmware is for the RF2000 and the current board seems to be an RF2000 board
-        return true;
+    const auto identity=ExternalEeprom::probe(I2C_ADDRESS_TYPE_EEPROM);
+    if (MOTHERBOARD==DEVICE_TYPE_RF1000) {
+        // Absence is credible only while the common mesh EEPROM answers.
+        return identity==ExternalEeprom::Result::AddressNack
+            && ExternalEeprom::probe(I2C_ADDRESS_EXTERNAL_EEPROM)==ExternalEeprom::Result::Ok;
     }
-
-    if (MOTHERBOARD == DEVICE_TYPE_RF1000) {
-        // we end up here in case this firmware is for the RF1000, but the current board seems to be an RF2000 board
-        return false;
-    }
-
-    // when we end up here this firmware is for the RF2000 and the current board seems to be an RF2000 board
-    if (ExternalEeprom::readWord(I2C_ADDRESS_TYPE_EEPROM, typeBoardAddress) != MOTHERBOARD) {
-        ExternalEeprom::writeWord(I2C_ADDRESS_TYPE_EEPROM, typeBoardAddress, MOTHERBOARD);
-    }
-
-    return true;
-
+    return identity==ExternalEeprom::Result::Ok;
 } // hardwareTypeMatches
 
 void doEmergencyStop(StopReason reason) {
@@ -408,6 +334,8 @@ void doEmergencyStop(StopReason reason) {
         if (Printer::blockAll)
             return;
         Printer::blockAll = 1;
+        // Block new grants and revoke existing heater power before leaving this lock.
+        HAL::revokeAllHeaters();
         Printer::lockMovement();
         Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::Emergency);
         Printer::pause.cancelLocked();
@@ -421,7 +349,7 @@ void doEmergencyStop(StopReason reason) {
         Printer::stopDirectAxis(E_AXIS);
     }
 
-    showError((void*)ui_text_emergency_stop);
+    showError(ui_text_emergency_stop);
 
     Com::printF(PSTR("Emergency stop: motion locked"));
     if (reason == StopReason::ZMin) {

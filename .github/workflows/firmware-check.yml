@@ -2,12 +2,26 @@ name: RFx000 firmware
 on:
   push:
     branches: [ai-firmware-review]
+    paths-ignore:
+      - 'AGENTS.md'
+      - 'README.md'
+      - 'README.de_DE.md'
+      - 'coordination/*.md'
+      - 'coordination/tasks/*.md'
+      - 'coordination/cleanup/*.md'
+      - 'docs/*.md'
+      - 'docs/**/*.md'
   pull_request:
     branches: [ai-firmware-review]
     paths-ignore:
-      - 'coordination/**'
-      - 'docs/**'
-      - '**/*.md'
+      - 'AGENTS.md'
+      - 'README.md'
+      - 'README.de_DE.md'
+      - 'coordination/*.md'
+      - 'coordination/tasks/*.md'
+      - 'coordination/cleanup/*.md'
+      - 'docs/*.md'
+      - 'docs/**/*.md'
 permissions:
   contents: read
 concurrency:
@@ -18,7 +32,8 @@ jobs:
   verify:
     name: Host replays and four AVR builds
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Hosted exact-image replay now takes up to 48 minutes; retain all checks.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7.0.1
         with:

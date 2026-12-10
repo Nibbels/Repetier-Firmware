@@ -55,12 +55,9 @@ private:
 };
 
 CommandQueue commandQueue;
-bool flashScriptRunning = false; // foreground-only script owner
-
-constexpr uint8_t maxCommandSize = 96;
 
 struct ReceiveFrame {
-    uint8_t bytes[maxCommandSize];
+    uint8_t bytes[GCodeFields::maxReceiveFrameBytes];
     uint8_t length;
     uint8_t expectedLength;
     bool binary;
@@ -604,7 +601,7 @@ void GCodeInput::checkAndPushCommand(GCode& command,const ResendEnvelope& eviden
         if(!evidence.mayAdmit(checkedStream,recovery.expected()) ||
            !command.hasN() || command.hasFormatError() ||
            serialReceive.currentLineNumber!=evidence.line ||
-           Printer::printJob.commandsBlocked() ||
+           Printer::printJob.hostCommandsBlocked() ||
            (command.hasM() && (command.M==GCodeCommands::ResetLineNumber ||
                               command.M==GCodeCommands::EmergencyReset)))return;
         if(GCodeCommands::rejectLegacySimulation(&command)){
@@ -658,7 +655,7 @@ void GCodeInput::checkAndPushCommand(GCode& command,const ResendEnvelope& eviden
         }
     }
     const bool admitted=!GCodeCommands::rejectLegacySimulation(&command) &&
-        !Printer::printJob.commandsBlocked();
+        !Printer::printJob.hostCommandsBlocked();
     if(transportFailed())return;
     if(command.hasN())serialReceive.lastLineNumber=serialReceive.currentLineNumber;
     if(admitted)commandQueue.publish();
@@ -689,64 +686,13 @@ void GCodeInput::popCurrentCommand() {
     commandQueue.retireFront();
 }
 
-bool GCodeInput::flashScriptActive() {
-    return flashScriptRunning;
-}
-
-namespace {
-// Recheck between every original command, including after any wait
-// that pumps thermal service and receives new serial data.
-bool internalProgramAdmitted() {
-    return !Printer::printJob.commandsBlocked() && !Printer::heatingInhibited();
-}
-
-bool finishInternalStep(bool motionCommand) {
-    if (motionCommand)
-        Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
-    Commands::checkForPeriodicalActions(Processing);
-    return internalProgramAdmitted();
-}
-
-void internalAxisMove(uint8_t axis, float value, float feedrateMmMin) {
-    if (isMovingAllowed(PSTR("G0/1")))
-        Printer::queueInternalAxisMove(axis, value, feedrateMmMin);
-}
-} // namespace
-
-__attribute__((noinline)) bool GCodeInput::executeOutputProgram() {
-    if (flashScriptRunning || !internalProgramAdmitted())
-        return false;
-    flashScriptRunning = true;
-    const bool finished = runOutputProgram();
-    flashScriptRunning = false;
-    return finished;
-}
-
-__attribute__((noinline)) bool GCodeInput::runOutputProgram() {
-    if (!finishInternalStep(true)) return false; // G21
-    Printer::setEPositionMM(0);
-    if (!finishInternalStep(true)) return false; // G92 E0
-    internalAxisMove(E_AXIS, -float(SCRIPT_RETRACT_MM), 0);
-    if (!finishInternalStep(true)) return false; // G1 E-1, retain F
-    GCodeCommands::dwellMilliseconds(100);
-    if (!finishInternalStep(true)) return false; // G4 P100
-    Printer::setEPositionMM(0);
-    if (!finishInternalStep(true)) return false; // G92 E0
-    GCodeCommands::selectAbsolutePositioningWithSource(true);
-    if (!finishInternalStep(true)) return false; // G90
-    internalAxisMove(Z_AXIS, 200, 540);
-    if (!finishInternalStep(true)) return false; // G1 Z200 F540
-    internalAxisMove(Y_AXIS, 245, 4800);
-    return finishInternalStep(true);            // G1 Y245 F4800
-}
-
 // Receive one complete command from the USB serial port per call.
 void GCodeInput::readFrame() {
     if(Printer::printJob.nonThermalEmergency() ||
        (GCodeInput::transportFailed()))return;
     // A reply fits in 63 bytes. No other foreground sender can run
     // during this bounded visit; RX/TX ISRs do not publish TX head.
-    if(Printer::printJob.emergencyLocked() && UsbSerial::transmitFree()!=63)return;
+    if(Printer::printJob.emergencyLocked() && UsbSerial::transmitFree()!=UsbSerial::transmitCapacity)return;
     if (commandQueue.full() || (frame.borrowedText && !commandQueue.empty())) {
         keepAlive(Processing);
         return;
@@ -778,7 +724,7 @@ void GCodeInput::readFrame() {
     // Consume at most one RX ring's usable capacity per foreground visit.
     // Comments, blank lines and binary resynchronization can otherwise keep
     // frame.length small indefinitely while the UART continues receiving.
-    if (frame.length >= maxCommandSize || !HAL::serialByteAvailable())
+    if (frame.length >= GCodeFields::maxReceiveFrameBytes || !HAL::serialByteAvailable())
         return;
     serialReceive.timeOfLastDataPacket = now;
     previewedHead = 0xff;
@@ -807,11 +753,11 @@ void GCodeInput::readFrame() {
             previewedHead = 0xff;
             return;
         }
-        if (frame.length == maxCommandSize) {
+        if (frame.length == GCodeFields::maxReceiveFrameBytes) {
             requestResend();
             if(Printer::printJob.emergencyLocked() || GCodeInput::transportFailed())return;
         }
-    } while (--budget && frame.length < maxCommandSize && HAL::serialByteAvailable());
+    } while (--budget && frame.length < GCodeFields::maxReceiveFrameBytes && HAL::serialByteAvailable());
 } // readFromSerial
 
 void GCodeInput::processFrame(GCode& command) {
@@ -883,14 +829,14 @@ void GCodeInput::serviceTransportTx() {
     if(transportFailed() || Printer::printJob.emergencyLocked())return;
     // The periodic scheduler calls this at several admission boundaries.
     // Avoid a timebase snapshot (and its IRQ mask) on the empty idle path.
-    if(!pendingAck.pending && UsbSerial::transmitFree()==63){
+    if(!pendingAck.pending && UsbSerial::transmitFree()==UsbSerial::transmitCapacity){
         txDeadline.poll(0,false,0);
         return;
     }
     const uint32_t now=HAL::timeInMilliseconds();
     pendingAck.service();
     if(ackDeadline.expired(pendingAck.pending,now) ||
-       txDeadline.poll(UsbSerial::transmitRetired(),UsbSerial::transmitFree()!=63,now))
+       txDeadline.poll(UsbSerial::transmitRetired(),UsbSerial::transmitFree()!=UsbSerial::transmitCapacity,now))
         recovery.failTx();
 }
 
@@ -911,7 +857,7 @@ __attribute__((noinline)) static bool pendingEmergency(UsbSerial::ReceiveSnapsho
                 return kind == WireCommand::Emergency;
             packet.length = 0;
         }
-        if (packet.length >= maxCommandSize)
+        if (packet.length >= GCodeFields::maxReceiveFrameBytes)
             break;
     }
     return false;
@@ -967,7 +913,6 @@ void GCodeInput::readFromSerial() {
     Returns true if checksum was correct. */
 
 bool GCodeInput::parseBinary(GCode& command, uint8_t* buffer, int8_t length) {
-    command.internalCommand = false;
     if (!BinaryFrame::validChecksum(buffer, length)) {
         if(!Printer::printJob.emergencyLocked() && recovery.phase()==ReplayPhase::Healthy)
             Com::printErrorFLN(Com::tWrongChecksum);
@@ -1095,7 +1040,6 @@ bool GCodeInput::parseAscii(GCode& command, char* line) {
     char* pos = line;
     command.params = 0;
     command.params2 = 0;
-    command.internalCommand = false;
     bool hasChecksum = false;
     char c;
     while ((c = *(pos++))) {

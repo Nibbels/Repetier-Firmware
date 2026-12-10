@@ -12,6 +12,135 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 
+def communication_inventory(firmware, header):
+    """Report consumers in all tracked conditional board/profile code and maintained tests."""
+    root = firmware.parent
+    names = sorted(set(re.findall(r"FSTRINGVAR\((\w+)\)", header))
+                   | {"printSharpLine"})
+    maintained = ["Repetier", "tests", "tools", ".github", "flash_arduino.sh",
+                  ":(exclude)tests/communication-format.py"]
+    scopes = maintained + [":(exclude)Repetier/Communication.h",
+                           ":(exclude)Repetier/Communication.cpp"]
+    retired = (
+        "tDebug",
+        "tNewline",
+        "tResend",
+        "tEcho",
+        "tOkSpace",
+        "tMissingChecksum",
+        "tI",
+        "tJ",
+        "tR",
+        "tExpectedLine",
+        "tGot",
+        "tFreeRAM",
+        "tSlash",
+        "tSpaceXColon",
+        "tComma",
+        "tYColon",
+        "tZColon",
+        "tE0Colon",
+        "tE1Colon",
+        "tXYJerkColon",
+        "tZJerkColon",
+        "tEEPROMUpdated",
+        "tscanHeatBed",
+        "tConfigStoredEEPROM",
+        "tConfigLoadedEEPROM",
+        "tEPRConfigResetDefaults",
+        "tEPRProtocolChanged",
+        "tHeaterDecoupledWarning",
+        "tFatal",
+        "tMS1MS2Pins",
+        "tSetOutputSpace",
+        "tSpaceToSpace",
+        "tMTEMPColon",
+        "tPIDAutotuneStart",
+        "tAPIDKu",
+        "tAPIDTu",
+        "tAPIDKp",
+        "tAPIDKi",
+        "tAPIDKd",
+        "tAPIDFailedHigh",
+        "tAPIDFailedTimeout",
+        "tAPIDFinished",
+        "printArrayFLN",
+    )
+    for scope in ("Repetier", "tests", "tools", ".github"):
+        if not subprocess.check_output(["git", "ls-files", "--", scope], cwd=root):
+            raise RuntimeError("Missing maintained scope: " + scope)
+    def grep(pattern, whole_word=False, paths=scopes):
+        cmd = ["git", "grep", "-nI", "-E"]
+        if whole_word:
+            cmd.append("-w")
+        result = subprocess.run([*cmd, pattern, "--", *paths], cwd=root,
+                                text=True, encoding="utf-8", errors="replace",
+                                capture_output=True)
+        if result.returncode not in (0, 1):
+            raise RuntimeError(result.stderr)
+        return result.stdout.splitlines()
+    stale = grep("(" + "|".join(retired) + ")", True, maintained)
+    # Exact immutable historical research scripts, NOT current firmware
+    # consumers.  Two preflights enforce their own old source SHA; the old
+    # parser benchmark assumes synchronous ACK and is reproduced at its
+    # historical checkout (see CU-003 task record).  Check the worktree
+    # blob, not merely its pathname; any edit must be reclassified.
+    historical = {
+        "tools/task0032/parser-avr-bench.py": ("71597b0f756e33479bb09eabe858a115adf38c47", 1),
+        "tools/task0032/resend-stream-preflight.py": ("1d7d51d67d343250be4e3d32f32531f2f0037b25", 2),
+        "tools/task0032/small-cleanup-preflight.py": ("cb971458d2ffd9d7992d85f7ff6092b58114c090", 2),
+    }
+    historical_hits = {path: [] for path in historical}
+    unexpected = []
+    for line in stale:
+        path = line.split(":", 1)[0]
+        if path in historical:
+            historical_hits[path].append(line)
+        else:
+            unexpected.append(line)
+    for path, (blob, count) in historical.items():
+        matches = historical_hits[path]
+        if not matches:
+            continue
+        actual = subprocess.check_output(
+            ["git", "hash-object", "--no-filters", path], cwd=root,
+            text=True).strip()
+        if actual != blob or len(matches) != count:
+            unexpected.extend(matches)
+        else:
+            print("CU-003 immutable historical reference:", path, blob, count)
+    if unexpected:
+        raise AssertionError("Retired communication references:\n" + "\n".join(unexpected))
+    print("CU-003 retired identifiers absent from live sources:", len(retired))
+    # Independent byte/call oracle for PID messages moved to their only owner.
+    control = (firmware / "TemperatureControl.cpp").read_text(encoding="utf-8")
+    expected = (
+        "Com::printInfoFLN(PSTR(\"PID autotune started\"));",
+        "Com::printF(PSTR(\" Ku: \"), ku);",
+        "Com::printFLN(PSTR(\" Tu: \"), tu);",
+        "Com::printFLN(PSTR(\" Kp: \"), kp);",
+        "Com::printFLN(PSTR(\" Ki: \"), ki);",
+        "Com::printFLN(PSTR(\" Kd: \"), kd);",
+        "Com::printErrorFLN(PSTR(\"PID autotune failed: temperature too high\"));",
+        "Com::printErrorFLN(PSTR(\"PID autotune failed: timeout\"));",
+        "Com::printInfoFLN(PSTR(\"PID autotune finished; values not saved\"));",
+    )
+    for call in expected:
+        if control.count(call) != 1:
+            raise AssertionError("Changed PID output call: " + call)
+    print("CU-003 PID output calls unchanged:", len(expected))
+    hits = {name: set() for name in names}
+    pattern = r"\b(" + "|".join(names) + r")\b"
+    for line in grep("(" + "|".join(names) + ")", True):
+        for name in re.findall(pattern, line.split(":", 2)[-1]):
+            hits[name].add(line.split(":", 2)[0])
+    for name in names:
+        print("CU-003", name, " ".join(sorted(hits[name])) or "(no external tokens)")
+    for line in grep(r"Com[[:space:]]*::.*##|##.*Com[[:space:]]*::|FSTRING(VAR|VALUE).*##|##.*FSTRING(VAR|VALUE)"):
+        print("CU-003 generated-name review:", line)
+    print("CU-003 inventory:", len(names), "identifiers")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ubsan', action='store_true', help='detect signed overflow in the formatter')
@@ -19,12 +148,27 @@ def main():
     firmware = Path(__file__).resolve().parent.parent / 'Repetier'
     source = (firmware / 'Communication.cpp').read_text(encoding='utf-8')
     header = (firmware / 'Communication.h').read_text(encoding='utf-8')
+    communication_inventory(firmware, header)
+    # Take the two adjacent RAW field calls from the actual report.
+    # The byte oracle is independent of the production ADC constants.
+    commands = (firmware / 'Commands.cpp').read_text(encoding='utf-8')
+    raw_fields = re.findall(
+        r"(?m)^[ \t]*(Com::printF\(Com::tSpaceRaw, \(int\)(?:NUM_EXTRUDER|i)\);)\n"
+        r"[ \t]*(Com::printF\(Com::tColon, [^;\n]+(?:heatedBedController|tool)\.currentTemperature\);)",
+        commands)
+    assert len(raw_fields) == 2, raw_fields
+    assert "NUM_EXTRUDER" in raw_fields[0][0] and "heatedBedController." in raw_fields[0][1]
+    assert "(int)i" in raw_fields[1][0] and "tool." in raw_fields[1][1]
     # Keep the AVR int overloads distinct on a host where int32_t is int.
     header = header.replace('#include "HAL.h"\n', '').replace('int value)', 'int16_t value)')
     methods = source[source.index('void Com::cap('):].replace('int value)', 'int16_t value)')
     constants = '\n'.join(re.findall(r'^FSTRINGVALUE\(Com::t\w+, "(?:[^"\\]|\\.)*"\)', source, re.M))
     harness = r'''
 #include "DecimalDigits.h"
+#include "TemperatureAdcDomain.h"
+#include <type_traits>
+static_assert(std::is_same<decltype(TemperatureAdcDomain::RailMax), const int>::value,
+              "Preserve signed AVR int RAW inversion");
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -74,6 +218,20 @@ static std::string legacyFloat(float number, uint8_t digits, bool comma) {
     return result;
 }
 int main() {
+
+    // Actual report calls and formatter, independent signed byte oracle.
+    // Includes non-publishable 4093..4095: no accidental unsigned inversion.
+    struct { int16_t currentTemperature; } heatedBedController, tool;
+    for (int raw=0; raw<4096; ++raw) {
+        heatedBedController.currentTemperature=int16_t(raw);
+        tool.currentTemperature=int16_t(raw);
+        #include "adc-raw-bed.inc"
+        expect("bed RAW", " RAW2:"+std::to_string(4092-raw));
+        for (int i=0; i<NUM_EXTRUDER; ++i) {
+            #include "adc-raw-tool.inc"
+            expect("tool RAW", " RAW"+std::to_string(i)+":"+std::to_string(4092-raw));
+        }
+    }
     Com::print(int32_t(0)); expect("zero", "0");
     Com::print(int32_t(-17)); expect("negative", "-17");
     Com::print(std::numeric_limits<int32_t>::max()); expect("signed max", "2147483647");
@@ -123,10 +281,6 @@ int main() {
     Com::config("V:", uint32_t(17)); expect("config unsigned", "Config:V:17\r\n");
     Com::config("V:", 1.25f, 2); expect("config float", "Config:V:1.25\r\n");
     Com::config("V:", "abc"); expect("config text", "Config:V:abc\r\n");
-    int32_t integers[] = {-1, 0, 2};
-    Com::printArrayFLN("I:", integers, 3); expect("integer array", "I: -1 0 2\r\n");
-    float floats[] = {-1.25f, 0.0f, 2.5f};
-    Com::printArrayFLN("F:", floats, 3, 2); expect("float array", "F: -1.25 0.00 2.50\r\n");
     Com::printSharpLine(); expect("sharp line", std::string(70, '#') + "\r\n");
     std::cout << "communication golden output passed\n";
 }
@@ -135,6 +289,8 @@ int main() {
         build = Path(directory)
         (build / 'communication-host.h').write_text(header, encoding='utf-8')
         (build / 'communication-methods.inc').write_text(constants + '\n' + methods, encoding='utf-8')
+        (build / 'adc-raw-bed.inc').write_text('\n'.join(raw_fields[0]), encoding='utf-8')
+        (build / 'adc-raw-tool.inc').write_text('\n'.join(raw_fields[1]), encoding='utf-8')
         (build / 'replay.cpp').write_text(harness, encoding='utf-8')
         executable = build / 'replay'
         flags = ['-fsanitize=undefined', '-fno-sanitize-recover=undefined'] if args.ubsan else []

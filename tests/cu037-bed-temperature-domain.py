@@ -36,12 +36,13 @@ settings = "\n".join("#define " + key + " " + macro(config, key) for key in (
 header = source("Extruder.h")
 methods = section(header, "    enum : uint16_t { BedAbsoluteCeilingC=", "    // Foreground settings owner only.")
 heating = section(header, "    static constexpr float minimumHeatingTargetC", "    bool heatingRequested()")
+target_request = section(header, "    enum class TargetRequest", "    bool setTargetTemperature(")
 control = source("TemperatureControl.cpp")
 target = section(control, "BedTemperatureLimit TemperatureController::bedLimit_", "// A fresh conversion is necessary")
 # Execute the actual admission body, stopping immediately before experiment
 # setup. Only transform the return type and early returns for observation.
 tune = section(control, "__attribute__((noinline)) void TemperatureController::autotunePIDPrepared(", "    // No other heater may perturb the experiment.")
-tune = "bool TemperatureController::probeTune(float temp,uint8_t controllerId) {" + tune[tune.index("{")+1:]
+tune = "bool TemperatureController::probeTune(float temp) {" + tune[tune.index("{")+1:]
 tune = re.sub(r"\breturn\s*;", "return false;", tune) + "\n    return true;\n}\n"
 bed = section(source("Extruder.cpp"), "void Extruder::setHeatedBedTemperature(", "} // setHeatedBedTemperature") + "}\n"
 panel = section(source("UiSettings.cpp"), "    case UI_ACTION_HEATED_BED_TEMP:", "#if NUM_EXTRUDER > 1\n    case UI_ACTION_EXTRUDER_OFFSET_X:")
@@ -59,12 +60,24 @@ prefix = r"""
 #include "PidPower.h"
 #include "RMath.h"
 #include "PreheatProfiles.h"
+#include "PrintJob.h"
+#include "PrintPause.h"
+#include "MachineInactivity.h"
 #define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
 #define PSTR(x) x
 #define UI_STATUS_UPD(x) ((void)0)
 namespace Printer {
+PrintJob printJob;
+PrintPause pause;
+MachineInactivity inactivity;
+bool blockAll=false;
 bool inhibit=false;
 bool heatingInhibited(){return inhibit;}
+}
+// This fixture isolates the real bed-domain/target setter from the pause
+// owner. The actual private ledger is independently exercised by CU046.
+void PrintPause::hotendTargetChanged(uint8_t channel, HotendTargetChange) {
+    assert(channel < NUM_TEMPERATURE_LOOPS);
 }
 namespace Com {
 const char* tTargetBedColon="TargetBed";
@@ -72,6 +85,7 @@ void printFLN(const char*,float,int) {}
 void printErrorFLN(const char*) {}
 }
 namespace HAL {
+uint32_t timeInMilliseconds(){return 10000U;}
 uint8_t duty[NUM_TEMPERATURE_LOOPS]={};
 void setHeaterDuty(uint8_t ch,uint8_t val){duty[ch]=val;}
 }
@@ -84,19 +98,22 @@ public:
     const uint8_t pwmIndex;
     const uint16_t heaterCutoffC;
     float currentTemperatureC=20, targetTemperatureC=0, tempIState=0;
-    uint8_t sensorType=3, pidMax=255, paused=0;
+    uint8_t sensorType=3, pidMax=255;
     bool pidHistoryValid=false, defect=false, decoupled=false, calibrated=true, sampleValid=true;
     static BedTemperatureLimit bedLimit_;
     TemperatureController(uint8_t ch,uint16_t cutoff):pwmIndex(ch),heaterCutoffC(cutoff){}
     bool isSensorDefect()const{return defect;}
     bool isSensorDecoupled()const{return decoupled;}
     bool pidCalibrationValid()const{return calibrated && PidPower::usable(pidMax) && sensorType!=0;}
+    bool heatingRequested() const { return isHeatingTarget(targetTemperatureC); }
     void stopDecouple(){}
     bool sampleForControl(void*,ThermalEmergency::SensorObservation&){return sampleValid;}
     bool setBedEmergencyCutoff(uint8_t);
     void clearTargetTemperature();
-    void setTargetTemperature(float);
-    bool probeTune(float,uint8_t);
+    void clearTargetTemperatureState();
+""" + target_request + r"""
+    bool setTargetTemperature(float, TargetRequest = TargetRequest::Ordinary);
+    bool probeTune(float);
 """
 suffix = r"""
 };
@@ -136,7 +153,9 @@ static bool expectedTune(float t,int maxTarget,int targetCap,int flags) {
 }
 static void resetFixture(int cutoff){
     auto& b=heatedBedController;
-    Printer::inhibit=false; b.defect=b.decoupled=false; b.calibrated=b.sampleValid=true;
+    Printer::inhibit=false; Printer::blockAll=false; b.defect=b.decoupled=false; b.calibrated=b.sampleValid=true;
+    assert(Printer::inactivity.setStepperTimeoutSeconds(1));
+    Printer::inactivity.recordActivity(0);
     b.sensorType=3; b.pidMax=255; b.currentTemperatureC=20;
     autotuneIndex=255; autotuneAbortRequested=false;
     b.clearTargetTemperature();
@@ -180,7 +199,7 @@ int main(){
                 resetFixture(raw);
                 Printer::inhibit=flags==1; b.defect=flags==2; b.decoupled=flags==3; b.pidMax=flags==4?0:255;
                 const bool expectedPid=expectedTune(request,maxTarget,180,flags);
-                assert(b.probeTune(request,NUM_EXTRUDER)==expectedPid);
+                assert(b.probeTune(request)==expectedPid);
                 assert(expectedPid==expectedTune(request,maxTarget,150,flags));
                 if(expectedPid!=expectedTune(request,maxTarget,80,flags))++lowerTuneDiff;
                 ++tuneCases;
@@ -201,6 +220,7 @@ int main(){
             editCurrentTemp(UI_ACTION_HEATED_BED_TEMP,inc);
             const float expected=expectedTarget(float(next),maxTarget,180,false,true);
             assert(b.targetTemperatureC==expected);
+            assert(Printer::inactivity.stepperTimeoutExpired(10000U)==!(next!=before && expected>=33));
             assert(next==noLegacy);
             if(next!=(oldLowerUi<33?0:oldLowerUi))++lowerUiDiff;
             ++panelCases;
@@ -249,6 +269,7 @@ int main(){
             if(next<70)next=0;
             editCurrentTemp(ch?UI_ACTION_EXTRUDER1_TEMP:UI_ACTION_EXTRUDER0_TEMP,inc);
             assert(hot.targetTemperatureC==next);
+            assert(Printer::inactivity.stepperTimeoutExpired(10000U)==!(next!=before && next>=33));
         }
     }
     std::printf("CU-037 tools=%d transition=%lu target=%lu tune=%lu panel=%lu stored=%lu historical lower-cap diff(target,tune,ui,stored)=%lu,%lu,%lu,%lu\n",

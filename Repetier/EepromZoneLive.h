@@ -6,7 +6,7 @@
 namespace EepromZones {
 class LiveSettings {
 public:
-    // BedSafety is intentionally not part of M500; separate commissioning.
+    // Bed safety is commissioned separately.
     static constexpr uint32_t BulkMask=Active & ~blockBit(BedSafety);
     bool operator()(uint8_t id,uint8_t* data,uint8_t n) const;
     // BedSafety is staged separately and may only be published after a

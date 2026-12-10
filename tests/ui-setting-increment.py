@@ -14,6 +14,7 @@ SOURCE = r'''
 #include <initializer_list>
 #include <limits>
 #include "UiSettingIncrement.h"
+#include "MachineInactivity.h"
 
 static unsigned long cases = 0;
 
@@ -32,9 +33,11 @@ static void checkInteger(int32_t value, int increment, uint16_t step,
     ++cases;
 }
 
-static void checkTimeout(uint32_t value, int increment, uint16_t step, uint32_t maximum) {
-    assert(UiSettingIncrement::timeout(value, int8_t(increment), step, maximum)
-           == expected(value, increment, step, 0, maximum));
+static void checkTimeoutQuanta(uint8_t value, int increment) {
+    // Owner policy: Off, then 5-minute increments through 360 minutes.
+    // The independently fixed range is 0..72, not a production constant.
+    assert(MachineInactivity::nextQuanta(value, int8_t(increment))
+           == expected(value, increment, 1, 0, 72));
     ++cases;
 }
 
@@ -66,14 +69,9 @@ int main() {
                 checkInteger(value, increment, step, INT32_MIN, INT32_MAX);
                 checkInteger(value, increment, step, 3, -3); // Lower-first ordering.
             }
-        // Every integral-second duration in the menu's 168-minute range.
-        for (uint32_t value = 0; value <= 10080000UL; value += 1000)
-            checkTimeout(value, increment, 60000, 10080000UL);
-        for (uint32_t value : {uint32_t(1), uint32_t(59999), uint32_t(60000),
-                               uint32_t(10080001), uint32_t(0x7fffffff), UINT32_MAX - 1, UINT32_MAX}) {
-            checkTimeout(value, increment, 60000, 10080000UL);
-            checkTimeout(value, increment, 65535, UINT32_MAX);
-        }
+        // Exhaust the new persisted menu domain and every signed panel increment.
+        for (unsigned value = 0; value <= 72; ++value)
+            checkTimeoutQuanta(uint8_t(value), increment);
         for (float value : {-1.0f, -0.0f, 0.0f, 0.3f, 1.0f, 2.0f, 6.0f,
                             33.3f, 50.0f, 250.0f, 10000.0f,
                             std::numeric_limits<float>::infinity(),
@@ -86,10 +84,10 @@ int main() {
             checkReal(value, increment, 200, 200.0f, 10000.0f);
         }
     }
-    assert(UiSettingIncrement::timeout(UINT32_MAX, 127, 60000, 10080000UL) == 10080000UL);
-    assert(UiSettingIncrement::timeout(60000, -1, 60000, 10080000UL) == 0);
-    assert(UiSettingIncrement::timeout(61000, -1, 60000, 10080000UL) == 1000);
-    printf("%lu wide integer/timeout and legacy float menu cases PASS\n", cases);
+    assert(MachineInactivity::nextQuanta(72, 127) == 72);
+    assert(MachineInactivity::nextQuanta(1, -1) == 0);
+    assert(MachineInactivity::nextQuanta(0, 1) == 1);
+    printf("%lu wide integer/timeout-quanta and legacy float menu cases PASS\n", cases);
 }
 '''
 

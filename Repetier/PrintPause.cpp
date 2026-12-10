@@ -4,7 +4,6 @@
 namespace {
 constexpr millis_t standbyDelayMs = EXTRUDER_CURRENT_PAUSE_DELAY < 30000 ? 30000 : EXTRUDER_CURRENT_PAUSE_DELAY;
 constexpr millis_t reheatGraceMs = 240000;
-constexpr float standbyDropC = 100.0f;
 }
 
 PrintPause Printer::pause;
@@ -48,12 +47,12 @@ void PrintPause::pressPause() {
     if (allowsQueueAdvance()) {
         if (!PrintLine::hasLines()) {
             Com::printFLN(PSTR("Cannot pause: no queued motion"));
-            showError((void*)ui_text_pause, (void*)ui_text_operation_denied);
+            showError(ui_text_pause, ui_text_operation_denied);
             return;
         }
         if (!Printer::areAxisHomed()) {
             Com::printFLN(PSTR("Cannot pause: home axes first"));
-            showError((void*)ui_text_pause, (void*)ui_text_home_unknown);
+            showError(ui_text_pause, ui_text_home_unknown);
             return;
         }
 
@@ -109,19 +108,29 @@ bool PrintPause::resume() {
     UI_STATUS_UPD(UI_TEXT_CONTINUING);
     uid.exitmenu();
 
-    const bool heated = restoreExtruderTemperatures();
-    if (!isReheating())
-        return true;
+    Drv8711::setExtruderStandby(false);
+    const auto intent = prepareTemperatureRestore();
+    const auto result = restoreExtruderTemperatures(intent);
+    if (!isReheating() || Printer::blockAll || Printer::printJob.externalChangesBlocked())
+        return true; // Stop/terminal owner may already have taken over.
 
-    if (heated) {
-        // A first Play restores the temperature. A second Play returns to print.
+    if (result == RestoreResult::Satisfied && intent == RestoreIntent::NewTargets) {
+        // A first Play restores the temperature. A second Play verifies it
+        // again before returning to print.
         const millis_t now = HAL::timeInMilliseconds();
         UI_STATUS_UPD(UI_TEXT_CONTINUING_READY);
         Printer::idleStatus.schedule(now + 30000);
         settle(now, reheatGraceMs);
-    } else {
+    } else if (result == RestoreResult::NotRequired || result == RestoreResult::Satisfied) {
         phase_ = Phase::ReturnRequested;
         waitUntilSettled();
+    } else {
+        // A previous individual wait may have scheduled idle Ready. Neither
+        // that nor the absence of a saved drop authorizes returning to print.
+        Printer::idleStatus.cancel();
+        UI_STATUS_UPD(UI_TEXT_PAUSED);
+        settle(HAL::timeInMilliseconds());
+        showWarning(ui_text_pause, ui_text_operation_denied);
     }
     return true;
 }
@@ -140,8 +149,9 @@ void PrintPause::cancelLocked() {
     // A pause that ended between samples still invalidates the old DMS window.
     parked_ = false;
     extruderReturnSteps_ = 0;
+    for (auto& state : temperatureRestore_)
+        state = 0;
     phase_ = Phase::Running;
-    Printer::setMenuMode(MENU_MODE_PAUSED, false);
 }
 
 void PrintPause::serviceMotion() {
@@ -191,15 +201,94 @@ void PrintPause::serviceStandby(uint32_t now) {
     Drv8711::setExtruderStandby(true);
     Com::printFLN(PSTR("Pause: cooling down"));
     for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
-        auto& heater = extruder[i].tempControl;
-        if (!heater.paused) {
-            const float target = heater.targetTemperatureC;
-            const uint8_t drop = static_cast<uint8_t>(RMath::clamp(target, 0.0f, standbyDropC));
-            Extruder::setTemperatureForExtruder(target - drop, i);
-            heater.paused = drop;
-        }
+        auto& state = temperatureRestore_[i];
+        const uint8_t previous = state;
+        if (previous && previous <= maxStandbyDropC)
+            continue; // Already lowered in this pause (including repark).
+        const float target = extruder[i].tempControl.targetTemperatureC;
+        const uint8_t drop = static_cast<uint8_t>(RMath::clamp(target, 0.0f, float(maxStandbyDropC)));
+        const bool accepted = Extruder::setTemperatureForExtruder(target - drop, i,
+            TemperatureController::TargetRequest::Pause);
+        if (!isWarmPause())
+            return;
+        const bool cancelled = Printer::blockAll || Printer::printJob.externalChangesBlocked();
+        // Cooling a previously failed target must not recreate a restore right.
+        // An unused/off hotend with no obligation remains unused.
+        if (previous != restoreFailed && (drop || previous == verifyTarget))
+            state = accepted && drop && !cancelled && state != restoreFailed ? drop : restoreFailed;
+        if (cancelled)
+            return;
     }
     phase_ = Phase::Standby;
+}
+
+void PrintPause::hotendTargetChanged(uint8_t channel, HotendTargetChange change) {
+    if (channel >= NUM_EXTRUDER)
+        return;
+    auto& state = temperatureRestore_[channel];
+    if (!state)
+        return;
+    if (change == HotendTargetChange::Invalidated)
+        state = restoreFailed;
+    else if (state <= maxStandbyDropC)
+        state = 0; // Deliberate external override before restoration.
+    else
+        state = change == HotendTargetChange::AcceptedActive ? verifyTarget : restoreFailed;
+}
+
+bool PrintPause::hasRestoreFailure() const {
+    for (uint8_t state : temperatureRestore_)
+        if (state == restoreFailed)
+            return true;
+    return false;
+}
+
+PrintPause::RestoreIntent PrintPause::prepareTemperatureRestore() {
+    if (!isReheating() || Printer::blockAll || Printer::printJob.externalChangesBlocked())
+        return RestoreIntent::Cancelled;
+    // Do not start another automatic restore while a known failed obligation
+    // remains unresolved. A previously required active target must still exist.
+    for (uint8_t i = 0; i < NUM_EXTRUDER; ++i)
+        if (restoreCheckRequired(i) && !extruder[i].tempControl.heatingRequested())
+            temperatureRestore_[i] = restoreFailed;
+    if (hasRestoreFailure())
+        return RestoreIntent::Failed;
+
+    bool restored = false;
+    bool verify = false;
+    for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
+        auto& state = temperatureRestore_[i];
+        if (!state)
+            continue;
+        if (state == verifyTarget) {
+            verify = true;
+            continue;
+        }
+        if (state > maxStandbyDropC)
+            return RestoreIntent::Failed;
+        auto& heater = extruder[i].tempControl;
+        const float requested = heater.targetTemperatureC + state;
+        const bool accepted = Extruder::setTemperatureForExtruder(requested, i,
+            TemperatureController::TargetRequest::Pause);
+        if (!isReheating() || Printer::blockAll || Printer::printJob.externalChangesBlocked())
+            return RestoreIntent::Cancelled;
+        if (!accepted || state == restoreFailed) {
+            state = restoreFailed;
+            return RestoreIntent::Failed;
+        }
+        state = heater.heatingRequested() ? verifyTarget : 0;
+        restored = true;
+    }
+    if (hasRestoreFailure())
+        return RestoreIntent::Failed;
+    if (!restored && !verify)
+        return RestoreIntent::NotRequired;
+    // Preserve the old all-active-hotends wait contract, also across the
+    // second Play. Admission here is not a temperature-ready observation.
+    for (uint8_t i = 0; i < NUM_EXTRUDER; ++i)
+        if (extruder[i].tempControl.heatingRequested())
+            temperatureRestore_[i] = verifyTarget;
+    return restored ? RestoreIntent::NewTargets : RestoreIntent::VerifyTargets;
 }
 
 int32_t PrintPause::limitZJog(int32_t steps) const {
@@ -229,7 +318,7 @@ void PrintPause::extrudeManually(int32_t steps) {
     // before handing this single, finite move to the direct slot.
     returnBeforeJog_ = extruderReturnSteps_;
     phase_ = isWarmPause() ? Phase::ManualExtrusion : Phase::StandbyManualExtrusion;
-    Printer::offsetRelativeStepsCoordinates(0, 0, 0, steps, DirectMoveMode::PauseExtrusion);
+    Printer::offsetRelativeStepsCoordinates(0, 0, 0, steps, DirectMoveMode::DeferredExtrusion);
 }
 
 void PrintPause::finishManualExtrusion() {
@@ -239,11 +328,46 @@ void PrintPause::finishManualExtrusion() {
         extruderReturnSteps_ = 0;
 }
 
+bool PrintPause::deriveParkingSteps(uint8_t axis, float mm, int32_t& steps) {
+    const float scale = Printer::stepsPerMm(axis);
+    if (!MotionNumericDomain::positive(scale) || !MotionNumericDomain::finite(mm))
+        return false;
+    const float requested = mm * scale;
+    if (axis == E_AXIS)
+        return MotionNumericDomain::timerTicks(requested, steps);
+    const int32_t maximum = Printer::softwareEndstopSteps(axis);
+    if (maximum < 0)
+        return false;
+    return MotionNumericDomain::clampTruncated(requested, axis == Z_AXIS ? 0 : -maximum,
+                                               maximum, steps);
+}
+
+bool PrintPause::configureParking(float (&mm)[4], uint8_t mask) {
+    for (uint8_t axis = 0; axis < 4; ++axis) {
+        if (!(mask & (1U << axis))) continue;
+        if (!MotionNumericDomain::finite(mm[axis])) return false;
+        if (axis == E_AXIS)
+            mm[axis] = RMath::clamp(mm[axis], 0.0f, 5.0f);
+        // Keep the existing checked product and step-domain admission, but
+        // never quantize the stored physical wish to the current step grid.
+        int32_t checked;
+        if (!deriveParkingSteps(axis, mm[axis], checked)) return false;
+        if (axis != E_AXIS) {
+            const float maximum = float(Printer::softwareEndstopSteps(axis)) / Printer::stepsPerMm(axis);
+            if (!MotionNumericDomain::finite(maximum)) return false;
+            mm[axis] = RMath::clamp(mm[axis], axis == Z_AXIS ? 0.0f : -maximum, maximum);
+        }
+    }
+    for (uint8_t axis = 0; axis < 4; ++axis)
+        if (mask & (1U << axis)) parkMm_[axis] = mm[axis];
+    return true;
+}
+
 void PrintPause::restoreDefaultParking() {
-    // The selected extruder supplies the E retract.
-    setParkSteps(X_AXIS, 0);
-    setParkSteps(Y_AXIS, long(Printer::stepsPerMm(Y_AXIS) * 200));
-    setParkSteps(Z_AXIS, long(Printer::stepsPerMm(Z_AXIS) * DEFAULT_PAUSE_MM_Z_PRINT));
+    parkMm_[X_AXIS] = 0;
+    parkMm_[Y_AXIS] = 200;
+    parkMm_[Z_AXIS] = DEFAULT_PAUSE_MM_Z_PRINT;
+    parkMm_[E_AXIS] = SCRIPT_RETRACT_MM;
 }
 
 PrintPause::SenseOffsetSample PrintPause::beginSenseOffsetSample() {
@@ -266,7 +390,6 @@ void PrintPause::retract(Destination destination) {
         returnPosition_[axis] = Printer::directPosition(axis).steps();
     extruderReturnSteps_ = 0;
     Printer::idleStatus.cancel();
-    Printer::setMenuMode(MENU_MODE_PAUSED, true);
     UI_STATUS_UPD(UI_TEXT_PAUSING);
     uid.exitmenu();
     Com::printFLN(PSTR("RequestPause:"));
@@ -275,8 +398,13 @@ void PrintPause::retract(Destination destination) {
     // before the pause retract starts keeping its own return distance.
     if (!finishExtrusion(Phase::SettlingExtrusion))
         return;
+    int32_t retractSteps;
+    if (!deriveParkingSteps(E_AXIS, parkMm_[E_AXIS], retractSteps)) {
+        Printer::latchMotionFault();
+        return;
+    }
     phase_ = Phase::Retracting;
-    if (!moveWhile(Phase::Retracting, 0, 0, 0, -RMath::absolute(parkSteps_[E_AXIS])))
+    if (!moveWhile(Phase::Retracting, 0, 0, 0, -retractSteps))
         return;
 
     if (destination == Destination::Park) {
@@ -294,9 +422,20 @@ void PrintPause::park() {
         UI_STATUS_UPD(UI_TEXT_PAUSING);
         uid.exitmenu();
     }
-    if (!moveWhile(Phase::Parking, 0, 0, RMath::absolute(parkSteps_[Z_AXIS]), 0))
+    if (phase_ != Phase::Parking || Printer::blockAll)
         return;
-    if (!moveWhile(Phase::Parking, parkSteps_[X_AXIS], parkSteps_[Y_AXIS], 0, 0))
+    // Snapshot one park transaction before its first wait. The current
+    // geometry bounds the effective steps without rewriting the mm wish.
+    int32_t steps[3];
+    for (uint8_t axis = X_AXIS; axis <= Z_AXIS; ++axis) {
+        if (!deriveParkingSteps(axis, parkMm_[axis], steps[axis])) {
+            Printer::latchMotionFault();
+            return;
+        }
+    }
+    if (!moveWhile(Phase::Parking, 0, 0, steps[Z_AXIS], 0))
+        return;
+    if (!moveWhile(Phase::Parking, steps[X_AXIS], steps[Y_AXIS], 0, 0))
         return;
 
     parked_ = true;
@@ -337,25 +476,48 @@ bool PrintPause::moveBackToPrintPosition() {
     return moveWhile(Phase::Returning, 0, 0, 0, extruderReturnSteps_) && !extruderReturnSteps_;
 }
 
-bool PrintPause::restoreExtruderTemperatures() {
-    Drv8711::setExtruderStandby(false);
-    bool waitForHeat = false;
-    for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
-        auto& heater = extruder[i].tempControl;
-        if (heater.paused) {
-            Extruder::setTemperatureForExtruder(heater.targetTemperatureC + heater.paused, i);
-            waitForHeat = true;
-        }
-    }
-    if (waitForHeat) {
-        UI_STATUS_UPD(UI_TEXT_HEATING_UP);
-        for (uint8_t i = 0; i < NUM_EXTRUDER && isReheating(); ++i) {
+PrintPause::RestoreResult PrintPause::restoreExtruderTemperatures(RestoreIntent intent) {
+    if (intent == RestoreIntent::Cancelled)
+        return RestoreResult::Cancelled;
+    if (intent == RestoreIntent::Failed)
+        return RestoreResult::Failed;
+
+    const float tolerance = TEMP_TOLERANCE + ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE;
+    // The first Play retains the old service-first wait for each active
+    // participant. Subsequent checks need service only if not all are ready.
+    bool firstPass = intent == RestoreIntent::NewTargets;
+    if (firstPass) UI_STATUS_UPD(UI_TEXT_HEATING_UP);
+    for (;;) {
+        if (!isReheating() || Printer::blockAll || Printer::heatingInhibited()
+            || Printer::printJob.externalChangesBlocked())
+            return RestoreResult::Cancelled;
+        if (hasRestoreFailure())
+            return RestoreResult::Failed;
+        if (intent == RestoreIntent::NotRequired)
+            return RestoreResult::NotRequired;
+
+        const millis_t now = HAL::timeInMilliseconds();
+        bool serviced = false;
+        for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {
+            if (!restoreCheckRequired(i))
+                continue;
             auto& heater = extruder[i].tempControl;
-            if (heater.heatingRequested())
-                heater.waitForTargetTemperature(TemperatureController::WaitMode::PauseResume);
+            if (!heater.heatingRequested() || !heater.pidCalibrationValid() || !heater.sensorType)
+                return RestoreResult::Failed;
+            if (!firstPass && heater.readingFresh(now) && heater.withinTargetTolerance(tolerance))
+                continue;
+            const auto outcome = heater.waitForTargetTemperature(TemperatureController::WaitMode::PauseResume);
+            if (outcome != TemperatureController::WaitResult::Reached)
+                return outcome == TemperatureController::WaitResult::Cancelled
+                    ? RestoreResult::Cancelled : RestoreResult::Failed;
+            serviced = true;
+            if (!firstPass)
+                break; // After any service, all participants need a fresh common check.
         }
+        if (!serviced)
+            return RestoreResult::Satisfied; // One service-free pass, all current participants.
+        firstPass = false;
     }
-    return waitForHeat;
 }
 
 void PrintPause::settle(uint32_t now, uint32_t extraWarmTime) {

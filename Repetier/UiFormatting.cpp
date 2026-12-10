@@ -114,8 +114,6 @@ FSTRINGVALUE(ui_fail, UI_TEXT_FAIL)
 FSTRINGVALUE(ui_neetfix, UI_TEXT_O_SCAN_NEEDFIX)
 FSTRINGVALUE(ui_up, UI_TEXT_UP)
 FSTRINGVALUE(ui_down, UI_TEXT_DOWN)
-FSTRINGVALUE(ui_text_z_mode_min, UI_TEXT_Z_MODE_MIN)
-FSTRINGVALUE(ui_text_z_mode_gcode, UI_TEXT_Z_MODE_GCODE)
 FSTRINGVALUE(ui_text_z_compensation_active, UI_TEXT_Z_COMPENSATION_ACTIVE)
 
 
@@ -246,10 +244,25 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
             break;
         }
         case 'i': {
-            if (c2 == 's')
-                addLong(Printer::inactivity.stepperTimeout() / 1000, 4); // %is : Stepper inactive time in seconds
-            else if (c2 == 'p')
-                addLong(Printer::inactivity.shutdownTimeout() / 1000, 4); // %ip : Max. inactive time in seconds
+            const auto& owner = Printer::inactivity;
+            if (c2 == 's' || c2 == 'h') {
+                const uint8_t q = c2 == 's' ? owner.motorPreference() : owner.heatPreference();
+                if (!q) addStringP(ui_text_off);
+                else {
+                    addLong(int(q) * 5, 0);
+                    addStringP(PSTR(" min"));
+                }
+            } else if (c2 == 'l') {
+                const uint16_t seconds = owner.effectiveMotorSeconds();
+                if (seconds != MachineInactivity::secondsFor(owner.motorPreference())) {
+                    addStringP(PSTR("M84: "));
+                    if (!seconds) addStringP(ui_text_off);
+                    else {
+                        addLong(seconds, 0);
+                        addStringP(PSTR(" s"));
+                    }
+                }
+            }
             break;
         }
         case 'O': // ops related stuff
@@ -304,7 +317,7 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
             } else if (c2 == 'N' && col < UI_COLS) {
                 printCols[col++] = confirmation_ ? ' ' : CHAR_SELECTED;
             } else if (allowMessageExpansion) {
-                const void* message;
+                const char* message;
                 switch (c2) {
                 case '1': message = messageLine1; break;
                 case '2': message = messageLine2; break;
@@ -314,7 +327,7 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
                 }
                 if (message) {
                     col = 0; // Message rows replace the ordinary menu indentation.
-                    parse(static_cast<const char*>(message), false);
+                    parse(message, false);
                 }
             }
             break;
@@ -469,7 +482,7 @@ void UIDisplay::renderPositionField(char c1, char c2) {
                 const uint8_t axis = c2 - '0';
                 position = Printer::xyMotion.nominalSteps(axis) * Printer::mmPerStep(axis);
             } else if (c2 == '2') {
-                position = Printer::currentZPositionMM();
+                position = Printer::zMotion.nominalSteps() * Printer::mmPerStep(Z_AXIS);
             } else if (c2 == '3' || c2 == '4') {
                 const uint8_t axis = c2 - '3';
                 // Keep constant addresses inside the getter's IRQ lock. A
@@ -478,12 +491,7 @@ void UIDisplay::renderPositionField(char c1, char c2) {
                                                      : Printer::directSteps(Y_AXIS);
                 position = steps * Printer::mmPerStep(axis);
             } else {
-                // Z-min shows the unit after the main value; other modes show
-                // the motor offset with its separate leading space.
-                if (Printer::zDisplayMode() == Z_VALUE_MODE_Z_MIN) {
-                    addStringP(PSTR("mm"));
-                    break;
-                }
+                // Show the physical motor deviation separately from nominal Z.
                 position = Printer::zMotion.motorOffsetSteps() * Printer::mmPerStep(Z_AXIS);
                 if (col < UI_COLS)
                     printCols[col++] = ' ';
@@ -493,36 +501,35 @@ void UIDisplay::renderPositionField(char c1, char c2) {
             addFloat(position, UI_COLS <= 16 ? 1 : 3, 2);
             break;
         }
-        case 'z': // %z0 : Z Offset
+        case 'z': // %z0: manual Z offset, remaining fields: last screw estimate.
         {
             if (c2 == '0') {
                 addInt(Printer::zOffset.manualMicrometers(), 4);
-            } else if (c2 == 'm') // %zm : Z Scale
-            {
-                addStringP(Printer::zDisplayMode() == Z_VALUE_MODE_Z_MIN ? ui_text_z_mode_min : ui_text_z_mode_gcode);
-            } else if (ZScrewAdjustment::current().status == ZScrewAdjustment::Status::Unmeasured &&
-                       (c2 == 's' || c2 == 'S' || c2 == 'D')) {
+                break;
+            }
+            if (c2 != 's' && c2 != 'S' && c2 != 'D' && c2 != 'F')
+                break;
+            const auto result = ZScrewAdjustment::current();
+            if (c2 == 'F') {
+                if (result.status == ZScrewAdjustment::Status::Estimate)
+                    addStringP(PSTR(UI_TEXT_Z_SCREW_ESTIMATE));
+                else if (result.status == ZScrewAdjustment::Status::NoWindow)
+                    addStringP(PSTR(UI_TEXT_Z_SCREW_NO_WINDOW));
+                else
+                    addStringP(PSTR(UI_TEXT_Z_SCREW_UNMEASURED));
+            } else if (result.status != ZScrewAdjustment::Status::Estimate) {
                 addStringP(PSTR("?"));
-            } else if (c2 == 's') // %zs : Z-Schraube korrektur mm
-            {
-                addFloat(ZScrewAdjustment::current().millimetres, 1, 3);
-            } else if (c2 == 'S') // %zS : Z-Schraube korrektur Umdrehungen
-            {
-                addFloat(ZScrewAdjustment::current().turns, 1, 1);
-            } else if (c2 == 'F') // %zF : Z-Schraube falsch
-            {
-                if (ZScrewAdjustment::current().status == ZScrewAdjustment::Status::Ok)
-                    addStringP(ui_ok); //ok
-                else if (ZScrewAdjustment::current().status == ZScrewAdjustment::Status::BedTooHigh)
-                    addStringP(ui_neetfix); // Zu hohes bett
+            } else if (c2 == 's') {
+                addFloat(result.millimetres(), 1, 3);
+            } else if (c2 == 'S') {
+                addFloat(result.turns(), 1, 3);
+            } else {
+                if (result.micrometres > 0)
+                    addStringP(PSTR("Out"));
+                else if (result.micrometres < 0)
+                    addStringP(PSTR("In"));
                 else
-                    addStringP(ui_fail); //fail
-            } else if (c2 == 'D')        // %zD : Z-Schraube richtung
-            {
-                if (ZScrewAdjustment::current().millimetres > 0)
-                    addStringP(ui_up);
-                else
-                    addStringP(ui_down);
+                    addStringP(PSTR("None"));
             }
             break;
         }
@@ -593,11 +600,11 @@ void UIDisplay::renderExtruderField(char c1, char c2) {
 
             else if (c2 == 'E') // %XE : Extruder Stepper Microsteps
             {
-                addInt(Drv8711::microstepsFromMode(Drv8711::microstepMode(E_AXIS)), 3);
+                addInt(Drv8711::microstepsFromMode(Drv8711::microstepMode(Drv8711::MicrostepGroup::E)), 3);
             }
             else if (c2 == 'x') // %Xx : XY Stepper Microsteps
             {
-                addInt(Drv8711::microstepsFromMode(Drv8711::microstepMode(X_AXIS)), 3);
+                addInt(Drv8711::microstepsFromMode(Drv8711::microstepMode(Drv8711::MicrostepGroup::XY)), 3);
             }
             break;
         }
@@ -795,7 +802,7 @@ void UIDisplay::setStatusP(PGM_P txt, bool error) {
 
 } // setStatusP
 
-void UIDisplay::setStatus(char* txt, bool error) {
+void UIDisplay::setStatus(const char* txt, bool error) {
     if (!error && Printer::isUIErrorMessage())
         return;
 

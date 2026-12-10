@@ -31,12 +31,14 @@ WorkingBedMesh workingMesh{};
 
 uint8_t activeBedMeshSlot() { return workingMesh.activeSlot(); }
 bool bedMeshAvailable() { return workingMesh.available(); }
+bool bedCalibrationReady() { return workingMesh.profileReady(); }
 long bedMeshHighestZSteps() { return workingMesh.highestZSteps(); }
 short bedMeshLowestZSteps() { return workingMesh.lowestZSteps(); }
 
 #include "BedMeshInterpolation.h"
 
 static long getZMeshDepth(long x, long y) { return workingMesh.depthAt(x, y); }
+static long getZMeshShape(long x, long y) { return workingMesh.shapeCorrectionAt(x, y); }
 
 long getZMeshDepth_CurrentXY(void) {
     // We need the current queue steps here. No Direct, No Offsets.
@@ -54,7 +56,7 @@ long bedMeshFadeEndSteps() {
 }
 
 void recalculateZCompensation(void) {
-    if (!Printer::zMotion.compensationEnabled()) return;
+    if (!Printer::zMotion.compensationEnabled() || !bedCalibrationReady()) return;
     BedCompensation::Result result{0, 0.0f};
     // A flat fallback also bypasses the measured mesh's Z-zero clearance.
     if (bedMeshAvailable()) {
@@ -72,9 +74,9 @@ void recalculateZCompensation(void) {
             layers.fadeEndSteps(int32_t(bedMeshHighestZSteps()), bedMeshLowestZSteps()),
             layers.previousLayerSteps(),
             layers.currentLayerSteps(),
-            int32_t(bedMeshHighestZSteps()),
+            0, // only relative shape fades; reference is in ZOffset
         };
-        result = BedCompensation::calculate(geometry, [x,y] { return getZMeshDepth(x,y); });
+        result = BedCompensation::calculate(geometry, [x,y] { return getZMeshShape(x,y); });
     }
     result.zCorrectionSteps += Printer::zOffset.effectiveSteps();
     if (Printer::digitCompensation.digitZEnabled())
@@ -93,11 +95,13 @@ void recalculateZCompensation(void) {
 void WorkingBedMesh::clearWorking() {
     memset(cells_, 0, sizeof(cells_));
     lastIndex_[X_AXIS] = lastIndex_[Y_AXIS] = 0;
-    highestZSteps_ = 0;
-    lowestZSteps_ = 0;
+    referenceZSteps_ = 0;
+    reliefSteps_ = 0;
+    payloadCrc_ = BedMeshProfile::crcStart;
 }
 
 #include "BedMeshGrid.h"
+#include "BedMeshProfileGrid.h"
 
 #include "BedMeshStorage.h"
 
@@ -107,9 +111,9 @@ bool switchActiveHeatBed(char slot) { return workingMesh.selectSlot(slot); }
 
 namespace BedMesh {
 
-void restoreAtStartup(void (*progress)()) { workingMesh.restoreAtStartup(progress); }
+void restoreAtStartup(bool bootEye) { workingMesh.restoreAtStartup(bootEye); }
 void clearWorking() { workingMesh.clearWorking(); }
-bool invalidateAllStored(void (*progress)()) { return workingMesh.invalidateAllStored(progress); }
+bool invalidateAllStored() { return workingMesh.invalidateAllStored(); }
 bool reloadActive() { return workingMesh.reload(); }
 void beginScanGrid() { workingMesh.beginScanGrid(); }
 void recordScanColumn(uint8_t x, short positionMm) { workingMesh.recordScanColumn(x, positionMm); }
@@ -120,27 +124,12 @@ uint8_t maxIndex(uint8_t axis) { return workingMesh.maxIndex(axis); }
 short entry(uint8_t x, uint8_t y) { return workingMesh.entry(x, y); }
 char prepareWorking() { return workingMesh.prepareGrid(); }
 bool saveScannedGrid() { return workingMesh.saveScannedGrid(); }
-ZOffsetResult applyZOffset(long offset, long maximumHeight) {
-    return workingMesh.applyZOffset(offset, maximumHeight);
+ZOffsetResult applyZOffset(long measuredReference, uint8_t learningPercent, long maximumHeight) {
+    return workingMesh.applyZOffset(measuredReference, learningPercent, maximumHeight);
 }
+bool setManualOffset(int32_t micrometers) { return workingMesh.setManualOffset(micrometers); }
+bool adjustManualOffset(int16_t deltaMicrometers) { return workingMesh.adjustManualOffset(deltaMicrometers); }
 
 } // namespace BedMesh
-
-BedMesh::ZOffsetResult WorkingBedMesh::applyZOffset(long nZ, long maximumHeight) {
-    BedMesh::ZOffsetResult result{};
-    if (!available()) {
-        result.overflow = true;
-        return result;
-    }
-    result.overflow = !shiftFits(nZ);
-    if (result.overflow)
-        return result;
-    const long top = long(highestZSteps_) + nZ;
-    result.aboveZero = top > 0;
-    result.tooHigh = top > maximumHeight;
-    if (!result.tooHigh && nZ)
-        shiftDepths(nZ);
-    return result;
-}
 
 #include "BedMeshCommands.h"

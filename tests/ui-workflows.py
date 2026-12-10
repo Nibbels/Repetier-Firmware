@@ -14,7 +14,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import sys
 sys.dont_write_bytecode = True  # Preserve the exact CI checkout.
-from fixtures.pid_menu_context import resolver_source
+from fixtures.pid_menu_context import resolver_source, menu_records
 
 
 def section(source, first, last):
@@ -33,14 +33,14 @@ def main():
     defs = "\n".join(read(n) for n in
         ("Configuration.h", "HAL.h", "Ui.h", "UiLang.h"))
     macros = "\n".join(re.findall(
-        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|PERIODICAL_ACTIONS_CALL_INTERVAL|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|MAX_ROOM_TEMPERATURE|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC)|UI_MENU_TYPE_(?:SUBMENU|MODIFICATION_MENU))\s+[^\n]+",
+        r"^#define (?:PREHEAT_\w+|EEPROM_OFFSET|Z_OFFSET_(?:BUTTON|MENU)_STEPS|UI_ACTION_PREHEAT_\w+|UI_ACTION_RF_HEAT_BED_(?:UP|DOWN)|UI_SET_(?:MIN|MAX)_\w+_TEMP|MAX_ROOM_TEMPERATURE|UI_ACTION_ZOFFSET|UI_ACTION_(?:RF_RESET_ACK|STOP_ACK|RESTORE_DEFAULTS|CHOOSE_PID_ROBUST|CHOOSE_PID_DYNAMIC))\s+[^\n]+",
         defs, re.M))
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
-    macros += "\n" + "\n".join(re.findall(r"^constexpr int (?:UI_ACTION_\w+|UI_MENU_TYPE_\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;", header, re.M))
-    macros += "\n#include \"DisplayModes.h\"\n#include \"PartFanControl.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER + 1)\n"
+    macros += "\n" + "\n".join(re.findall(r"^constexpr int (?:UI_ACTION_\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;", header, re.M))
+    macros += "\n#include \"UiInfoPages.h\"\n#include \"DisplayModes.h\"\n#include \"PartFanControl.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER + 1)\n"
     macros += "\n" + section(read("Extruder.h"), "class ToolOffsets {", "class Extruder;")
-    geometry = section(header, "#define UI_ROWS 4", "//mtype usw.")
+    geometry = section(header, "#define UI_ROWS 4", "// Menu record kinds")
     # Both character ROMs (only the cursor glyphs are relevant).
     rom = re.search(r"#if MOTHERBOARD == DEVICE_TYPE_RF1000[^\n]*\n((?:#define CHAR_\w+[^\n]*\n)+)", read("UiLang.h"))[1] + "#else\n" + re.search(r"#else // RF2000 family LCD character ROM\n((?:#define CHAR_\w+[^\n]*\n)+)", read("UiLang.h"))[1]
     # Keep the actual source condition rather than assigning UI_COLS directly.
@@ -52,7 +52,8 @@ def main():
     assert pid_menu.count('ui_menu_pid_choose_dynamic') == 1
     for obsolete in ('lesserintegral', 'classicpid', 'tyreus_lyben', 'someovershoot'):
         assert obsolete not in pid_menu.lower()
-    assert '(bed ? 2 : 0) + (action == UI_ACTION_CHOOSE_PID_ROBUST ? 1 : 0)' in settings
+    # The independent cu022-autotune-contract.py replay tests the actual menu
+    # confirmation-to-controller request, including all J mappings and action IDs.
     # Check the real parent menu links and Mod Menu page/key mapping (not a key electrical test).
     for name, entries in (
         ("UI_MENU_PREHEAT", ("&ui_menu_preheat_a_bed", "&ui_menu_preheat_a_hotend",
@@ -66,22 +67,22 @@ def main():
     assert re.search(r"UI_MENU_LINK\(ui_menu_conf_preheat,\s*UI_TEXT_PREHEAT_PROFILES,\s*ui_menu_preheat\)", menu)
     assert re.search(r"UI_MENU_LINK\(ui_menu_main3,\s*UI_TEXT_EXTRUDER,\s*ui_menu_extruder\)", menu)
     assert re.search(r"UI_MENU_LINK\(ui_menu_main5,\s*UI_TEXT_CONFIGURATION,\s*ui_menu_configuration\)", menu)
-    assert "#define UI_PAGES {&ui_page1 UI_MOD_PAGES," in menu
-    assert "#define UI_MOD_PAGES , &ui_page_mod" in menu
     for key, action in (("E1", "UP"), ("E2", "DOWN")):
         assert f"if (!Gpio::Pin<ENABLE_KEY_{key}>::read()) {{ ++pressed; action = UI_ACTION_RF_HEAT_BED_{action}; }}" in ui
-    assert "case ZOffset:Printer::zOffset.setManualMicrometers(int32_t(d.u32(Field::F_RF_Z_OFFSET)),Printer::stepsPerMm(Z_AXIS));" in read("EepromZoneLive.cpp")
+    assert "case ZOffset:break; // the selected external profile owns the live value" in read("EepromZoneLive.cpp")
+    assert "BedMesh::adjustManualOffset(" in act
+    assert "BedMesh::setManualOffset(" in settings
 
     parser = (section(fmt, "void UIDisplay::parse(", "// Format a complete placeholder")
               + section(fmt, "void UIDisplay::renderField(", "        case 'a':")
               + section(fmt, "        case 'H':", "        case 'e':")
-              + section(fmt, "        case 'm':", "        case 'M':"))
+              + section(fmt, "        case 'm':", "        case 'M':")
+              + section(fmt, "        case 'i': {", "        case 'O':"))
     parser = parser.replace("    switch (c1) {", "    (void)allowMessageExpansion;\n    switch (c1) {")
     # AVR stores menu pointers in an unsigned int. The non-PIE host executable
     # has static menu addresses below INT_MAX; adapt only the pointer casts.
     ok = section(ui, "void UIDisplay::pushMenu(", "} // okAction") + "}\n"
     ok = ok.replace("menu[menuLevel] = men;", "menu[menuLevel] = static_cast<UIMenu*>(men);")
-    ok = ok.replace("(void*)action", "(void*)(intptr_t)action")
     generated = (
         section(fmt, "void UIDisplay::addInt(", "const float roundingTable")
         + section(fmt, "void UIDisplay::addStringP(", "FSTRINGVALUE(ui_text_on")
@@ -114,6 +115,7 @@ def main():
         + section(settings, "    case UI_ACTION_ZOFFSET:", "    case UI_ACTION_HEATED_BED_TEMP:")
         + section(settings, "    case UI_ACTION_HEATED_BED_TEMP:", "#if NUM_EXTRUDER > 1\n    case UI_ACTION_EXTRUDER_OFFSET_X:")
         + section(settings, "    case UI_ACTION_PREHEAT_A_BED:", "    case UI_ACTION_ZOFFSET:")
+        + section(settings, "    case UI_ACTION_MOTOR_IDLE:", "    case UI_ACTION_PRINT_ACCEL_X:")
         + "default: assert(false); } }\n"
         + "#if NUM_EXTRUDER > 1\nnamespace Printer {\n"
         + section(read("Printer.h"), "    static INLINE float getMaxExtruderOffsetMM(", "\n#endif")
@@ -124,7 +126,7 @@ def main():
         + "\n" + section(epr, "void EEPROM::storeSecondaryToolOffset(", "\n#endif")
         + "\n#endif\n"
         + section(epr, "void EEPROM::storeFanDivisor(", "#if NUM_EXTRUDER > 1\nvoid EEPROM::storeSecondaryToolOffset(")
-        + section(epr, "void EEPROM::storePreheatProfiles()", "bool EEPROM::clearManualZOffset(")
+        + section(epr, "void EEPROM::storePreheatProfiles()", "void EEPROM::meshTransferFault(")
         + read("PreheatProfiles.cpp")[read("PreheatProfiles.cpp").index("bool PreheatProfiles::readStored("):]
     )
     # Compile the complete real tree, not synthetic copies of the filtered lists.
@@ -144,14 +146,15 @@ def main():
                                text=True, capture_output=True)
     assert oversized.returncode != 0 and "Menu entry count must be 1..255" in oversized.stderr
     # Use the actual production record layout, not a duplicate host count field.
-    menu_data = section(header, "typedef struct UIMenuData", "} const UIMenu;") + "} const UIMenu;\n"
+    menu_data = menu_records(fw)
     with TemporaryDirectory(prefix="rfx-ui-workflows-") as d:
         build = Path(d)
         guard = section(header, "    class ScopedActionExclusion {", "    void slowAction();")
         delay = section(header, "    static constexpr millis_t menuAutoReturnDelayMs", "    millis_t autoReturnTime_")
         for name, text in (("panel-guard.inc", guard), ("menu-delay.inc", delay),
                            ("defs.inc", macros), ("firmware.inc", generated), ("menus.inc", menu_defs),
-                           ("menu-data.inc", menu_data)):
+                           ("menu-data.inc", menu_data),
+                           ("info-pages.inc", section(ui, "#define UI_INFO_PAGE_POINTER(", "// A request invalidates all rows."))):
             (build / name).write_text(text, encoding="utf-8")
         (build / "test.cpp").write_text(HARNESS, encoding="utf-8")
         # Match stock extruder counts and the X44 retrofit from the AVR build.
@@ -163,6 +166,10 @@ def main():
                         "-DEXT0_EXTRUDER_COOLER_PIN=" + ("32" if x44 else "-1"),
                         "-DEXT1_EXTRUDER_COOLER_PIN=-1",
                         "-DHOTEND_COOLER_USES_PIN(pin)=(EXT0_EXTRUDER_COOLER_PIN==(pin)||(NUM_EXTRUDER>1&&EXT1_EXTRUDER_COOLER_PIN==(pin)))"]
+            # Use the actual role expressions rather than an undefined macro or a second catalogue.
+            for role in ("FET1_IS_ACCESSORY", "FET2_IS_ACCESSORY"):
+                expression = re.search(r"^#define " + role + r" (.*)$", read("Pins.h"), re.M).group(1)
+                features.append(f"-D{role}={expression}")
             if board != "RF1000":
                 features.append("-DX43_R_PIN=6")
             exe = build / "test"
@@ -181,6 +188,7 @@ HARNESS = r'''
 #include <array>
 #include <cassert>
 #include <cstdint>
+#include <type_traits>
 #include <cmath>
 #include "DirectPosition.h"
 #define INLINE inline
@@ -196,6 +204,7 @@ using millis_t = uint32_t;
 #include "defs.inc"
 #include "BedMesh.h"
 #include "PreheatProfiles.h"
+#include "MachineInactivity.h"
 #include "ZOffset.h"
 #include "BedTemperatureLimit.h"
 #include "ThermalEmergencyPanel.h"
@@ -204,6 +213,10 @@ struct TemperatureController {
     int ceiling, targetTemperatureC;
     float currentTemperatureC;
     int maximumTargetC() const { return ceiling; }
+    // Fixture models setter publication; actual controller admission is
+    // covered separately by the thermal, target-domain and fault replays.
+    static constexpr bool isHeatingTarget(float target){return target>=MAX_ROOM_TEMPERATURE;}
+    bool heatingRequested() const{return isHeatingTarget(targetTemperatureC);}
 };
 #define PROGMEM
 #define PSTR(x) x
@@ -283,23 +296,22 @@ bool queued=false, direct=false;
 bool hasLines(){return queued;}
 bool directMoveActive(){return direct;}
 }
-namespace GCodeInput {
-bool script=false;
-bool flashScriptActive(){return script;}
-}
 namespace Printer {
 bool locked=false;
 bool toolHomingRequired(){return locked;}
-unsigned disables=0, eOrigins=0;
+unsigned disables=0;
 void disableAllSteppersNow(){ ++disables; }
-void setEPositionMM(float value){assert(value==0); ++eOrigins;}
 PreheatProfiles preheatProfiles;
 struct {
-    bool idle=true, blocked=false, terminal=false;
-    bool isIdle()const{return idle && !blocked;}
+    bool idle=true, blocked=false, terminal=false, completion=false;
+    bool isIdle()const{return idle && !blocked && !completion && !terminal;}
+    bool externalChangesBlocked()const{return blocked || terminal || completion;}
     bool emergencyLocked()const{return terminal;}
     bool nonThermalEmergency()const{return false;}
     bool transportEmergency()const{return false;}
+    // This renderer fixture models thermal terminal state only; the actual
+    // non-thermal reason/label contract is covered by CU062 output-terminal.
+    bool diagnosticStorageEmergency()const{return false;}
     bool commandsBlocked()const{return blocked;}
 } printJob;
 struct {bool blocked=false; bool blocksCalibration()const{return blocked;} bool isSettled()const{return blocked;}} pause;
@@ -338,7 +350,9 @@ uint8_t activeMenuModes() { return activeModes; }
 bool uiError=false;
 bool isUIErrorMessage() { return uiError; }
 void setUIErrorMessage(bool v) { uiError=v; }
-struct { unsigned calls=0; void recordActivity(millis_t t) { assert(t==5); ++calls; } } inactivity;
+MachineInactivity inactivity;
+bool fixtureHeatInhibited=false;
+bool heatingInhibited(){return fixtureHeatInhibited || printJob.terminal;}
 struct { void schedule(millis_t t) { assert(t==10005); } } idleStatus;
 }
 struct TestTool {unsigned id; ToolOffsets offsetMM;};
@@ -352,10 +366,22 @@ void manageTemperatures(){
     ++thermalPasses;
     if(latchThermalFault) Printer::printJob.terminal=true;
 }
-void setTemperatureForAllExtruders(int v) { hotend=v; }
-void setHeatedBedTemperature(int v) { heatedBedController.targetTemperatureC=bed=v; }
+// Modeled actuator boundary: either publish the target or report a refused
+// target as zero. A terminal transition can occur during the setter.
+bool rejectFixtureTarget=false, terminalOnTarget=false;
+int fixtureTarget(int v){
+    const int accepted = rejectFixtureTarget || Printer::heatingInhibited() ||
+        Printer::printJob.externalChangesBlocked() ? 0 : v;
+    if(terminalOnTarget) Printer::printJob.terminal=true;
+    return accepted;
+}
+void setTemperatureForAllExtruders(int v) {
+    hotend=v;
+    for(int h=0;h<NUM_EXTRUDER;++h) hotends[h].targetTemperatureC=fixtureTarget(v);
+}
+void setHeatedBedTemperature(int v) { heatedBedController.targetTemperatureC=bed=fixtureTarget(v); }
 void setTemperatureForExtruder(int v, int channel) {
-    assert(channel>=0 && channel<NUM_EXTRUDER); hotends[channel].targetTemperatureC=v;
+    assert(channel>=0 && channel<NUM_EXTRUDER); hotends[channel].targetTemperatureC=fixtureTarget(v);
 }
 }
 static float scanLift=1.0f;
@@ -365,9 +391,18 @@ namespace EEPROM {
 void storeFanDivisor(uint8_t); void storeFanDuty(bool,uint8_t);
 unsigned liftStores=0;
 void storeScanLift(float value){assert(value==scanLift);++liftStores;}
-void storePreheatProfiles(); bool storeManualZOffset();
+void storePreheatProfiles();
 bool ready=true, failNext=false;
 bool settingsReady(){return ready;}
+// Modeled persistence edge, with the actual MachineInactivity publication.
+// Real Session/CRC/byte tears and storage-failure effects have separate tests.
+unsigned idleStores=0;
+bool idleStoreOK=true;
+bool storeInactivity(bool motor,uint8_t q){
+    ++idleStores;
+    if(!idleStoreOK)return false;
+    return motor?Printer::inactivity.setMotorPreference(q):Printer::inactivity.setHeatPreference(q);
+}
 unsigned toolStores=0;
 void storeSecondaryToolOffset(bool, float);
 const char* recoveryDialogTag(){return "EEPROM recovery";}
@@ -375,6 +410,29 @@ bool pending=false, ackOK=false;
 unsigned ackCalls=0;
 bool recoveryPending(){return pending;}
 bool acknowledgeRecovery(){assert(pending);++ackCalls;return ackOK;}
+}
+// Profile transport boundary: only a changed persistent offset programs
+// a header; internal settings bytes and dynamic SenseOffset are not written.
+namespace BedMesh {
+BedMeshProfile::Offset durableOffset{0,0};
+unsigned headerWrites=0;
+bool commitOffset(const BedMeshProfile::Offset& next,int16_t sense){
+    auto& z=Printer::zOffset;
+    if(scanActive || !z.canSetPersistentOffset(next,sense,scale))return false;
+    if(next.referenceFine!=durableOffset.referenceFine || next.manualMicrometers!=durableOffset.manualMicrometers){
+        durableOffset=next;++headerWrites;
+    }
+    return z.setPersistentOffset(next,sense,scale);
+}
+bool setManualOffset(int32_t manual){
+    auto next=Printer::zOffset.persistentOffset();next.manualMicrometers=manual;
+    return commitOffset(next,Printer::zOffset.senseMicrometers());
+}
+bool adjustManualOffset(int16_t delta){
+    BedMeshProfile::Offset next;int16_t sense;
+    Printer::zOffset.prepareBedButton(delta,ZOffset::maxManualMicrometers,next,sense);
+    return commitOffset(next,sense);
+}
 }
 using EepromZones::Patch;
 using EepromZones::Field;
@@ -415,21 +473,36 @@ static bool reloadProfiles() {
 }
 std::string status;
 #define UI_STATUS_UPD(x) status=x
-typedef struct { const char* text; uint8_t menuType; uintptr_t action;
-    uint8_t filter,nofilter; bool showEntry() const; } const UIMenuEntry;
 #include "menu-data.inc"
 static_assert(sizeof(((UIMenu*)nullptr)->numEntries) == 1, "one-byte menu count");
+// Frozen independent wire/Flash tags: the two domains overlap numerically,
+// but cannot be assigned to each other or implicitly converted to integers.
+static_assert(sizeof(MenuPageKind)==1 && sizeof(MenuEntryKind)==1, "one-byte kinds");
+static_assert(static_cast<uint8_t>(MenuPageKind::Information)==0 &&
+              static_cast<uint8_t>(MenuPageKind::Submenu)==2 &&
+              static_cast<uint8_t>(MenuPageKind::Modification)==3, "page tags");
+static_assert(static_cast<uint8_t>(MenuEntryKind::Link)==2 &&
+              static_cast<uint8_t>(MenuEntryKind::DirectAction)==3 &&
+              static_cast<uint8_t>(MenuEntryKind::EditAction)==4, "entry tags");
+static_assert(!std::is_convertible<MenuPageKind,MenuEntryKind>::value &&
+              !std::is_convertible<MenuEntryKind,MenuPageKind>::value &&
+              !std::is_convertible<MenuPageKind,uint8_t>::value &&
+              !std::is_convertible<MenuEntryKind,uint8_t>::value, "distinct scoped tags");
 #include "menus.inc"
 const UIMenuEntry* menuEntry(UIMenu* menu, unsigned index) {
-    assert(menu->menuType==UI_MENU_TYPE_SUBMENU && index<unsigned(menu->numEntries));
+    assert(menu->pageKind==MenuPageKind::Submenu && index<unsigned(menu->numEntries));
     return static_cast<const UIMenuEntry* const*>(menu->entries)[index];
 }
 UI_PAGE4(compact_info_fixture,"Alpha","Beta","Gamma","Delta")
 UI_MENU_ACTION2(compact_edit_fixture,UI_ACTION_DUMMY,"First","Second")
 static_assert(sizeof(compact_info_fixture_entries)==4*sizeof(const char*),"direct info row pointers");
 static_assert(sizeof(compact_edit_fixture_entries)==2*sizeof(const char*),"direct action row pointers");
-const UIMenu* const ui_pages[] = UI_PAGES;
-constexpr uint8_t panelPageCount=sizeof(ui_pages)/sizeof(ui_pages[0]);
+#include "info-pages.inc"
+static_assert(panelPageCount==6, "six shipped status pages");
+static void checkInfoPageBinding() {
+    const UIMenu* const expected[] = {&ui_page1,&ui_page_mod,&ui_page2,&ui_page3,&ui_page_mod2,&ui_page_mod_wobble};
+    for (unsigned i=0; i<6; ++i) assert(ui_pages[i]==expected[i]);
+}
 bool visibilityRendering=false;
 const uint8_t LCDLineOffsets[] = UI_LINE_OFFSETS;
 #include "PanelJogKeys.h"
@@ -454,8 +527,8 @@ public:
     millis_t lastSwitch=0,autoReturnTime_=0;
     char confirmation_=0;
     uint8_t bedCutoffCandidate_=0;
-    const void* messageLine1=nullptr; const void* messageLine2=nullptr;
-    const void* messageLine3=nullptr; const void* messageLine4=nullptr;
+    const char* messageLine1=nullptr; const char* messageLine2=nullptr;
+    const char* messageLine3=nullptr; const char* messageLine4=nullptr;
     const UIMenu* menu[6]={};
     char printCols[UI_COLS+1]={};
     uint8_t rowGuard=0xa5;
@@ -507,7 +580,7 @@ public:
     void showConfirmation();
     void invalidatePage();
     bool rowNeedsFormatting_=false;
-    void showMessage(const void*,const void*,const void*,const void*);
+    void showMessage(const char*,const char*,const char*,const char*);
     void serviceLcdReset(){assert(false);}
     void serviceDisplay();
     void renderNormalRow(uint8_t);
@@ -602,6 +675,78 @@ void temperatureKeys() {
         }
     }
 }
+// Actual renderer and setting/action fragments, independent literal UI and
+// elapsed-time oracles. Only storage and heater publication are modeled.
+void idlePanelContract(){
+    auto& owner=Printer::inactivity;
+    const auto savedOwner=owner;
+    const auto savedA=Printer::preheatProfiles.get(PreheatProfiles::Profile::A);
+    const int savedBed=Extruder::bed, savedHotend=Extruder::hotend;
+    const std::string savedStatus=status;
+    const int savedTargets[]={hotends[0].targetTemperatureC,hotends[1].targetTemperatureC,heatedBedController.targetTemperatureC};
+    const auto savedEeprom=HAL::eeprom;
+    const auto savedWrites=HAL::writes;
+    auto field=[](const char* format){uid.col=0;uid.parse(format);return std::string(uid.printCols);};
+    for(unsigned q=0;q<=72;++q){
+        assert(owner.restorePreferences(q,72-q));
+        const auto text=[](unsigned n){return n?std::to_string(n*5)+" min":std::string("Off");};
+        assert(field("%is")==text(q) && field("%ih")==text(72-q) && field("%il").empty());
+    }
+    assert(owner.restorePreferences(6,0) && owner.setStepperTimeoutSeconds(17));
+    assert(field("%is")=="30 min" && field("%ih")=="Off" && field("%il")=="M84: 17 s");
+    // Literal row oracle: only the removed explanatory lines are empty.
+    show(&ui_menu_stepper2,0);
+    rowIs(0,' ',"Motor idle off"); rowIs(1,' ',"After: 30 min");
+    rowIs(2,' ',""); rowIs(3,' ',"M84: 17 s");
+    show(&ui_menu_maxinactive2,0);
+    rowIs(0,' ',"Heat idle off"); rowIs(1,' ',"After: Off");
+    rowIs(2,' ',""); rowIs(3,' ',"");
+    assert(owner.setStepperTimeoutSeconds(0) && field("%il")=="M84: Off");
+    assert(owner.setStepperTimeoutSeconds(21600) && field("%il")=="M84: 21600 s");
+    assert(owner.setStepperTimeoutSeconds(17));
+    unsigned writes=EEPROM::idleStores;
+    uid.changeSwitchCase(UI_ACTION_HEAT_IDLE,1);
+    assert(++writes==EEPROM::idleStores && field("%ih")=="5 min" && field("%il")=="M84: 17 s");
+    uid.changeSwitchCase(UI_ACTION_MOTOR_IDLE,0);
+    assert(writes==EEPROM::idleStores && owner.effectiveMotorSeconds()==17);
+    EEPROM::idleStoreOK=false;
+    uid.changeSwitchCase(UI_ACTION_MOTOR_IDLE,1);
+    assert(++writes==EEPROM::idleStores && field("%is")=="30 min" && field("%il")=="M84: 17 s");
+    EEPROM::idleStoreOK=true;
+    uid.changeSwitchCase(UI_ACTION_MOTOR_IDLE,1);
+    assert(++writes==EEPROM::idleStores && field("%is")=="35 min" && field("%il").empty());
+    // HAL's fixture clock is exactly 5 ms, including wrapped old timestamps.
+    auto seed=[&]{assert(owner.restorePreferences(6,1) && owner.setStepperTimeoutSeconds(1));owner.recordActivity(5u-300001u);};
+    auto expired=[&]{return owner.stepperTimeoutExpired(5) && owner.heatTimeoutExpired(5);};
+    auto refreshed=[&]{assert(!owner.stepperTimeoutExpired(1005) && owner.stepperTimeoutExpired(1006));
+                        assert(!owner.heatTimeoutExpired(300005) && owner.heatTimeoutExpired(300006));};
+    using P=PreheatProfiles::Profile;
+    assert(!Printer::preheatProfiles.readStored(P::A,{65,195}));
+    seed(); assert(expired()); uid.mainSwitchCase(UI_ACTION_PREHEAT_A); refreshed();
+    assert(!Printer::preheatProfiles.readStored(P::A,{0,0}));
+    seed(); uid.mainSwitchCase(UI_ACTION_PREHEAT_A); assert(expired());
+    assert(!Printer::preheatProfiles.readStored(P::A,{65,195}));
+    Extruder::rejectFixtureTarget=true;
+    seed(); uid.mainSwitchCase(UI_ACTION_PREHEAT_A); assert(expired());
+    Extruder::rejectFixtureTarget=false;
+    Extruder::terminalOnTarget=true;
+    seed(); uid.mainSwitchCase(UI_ACTION_PREHEAT_A); assert(Printer::printJob.terminal && expired());
+    Extruder::terminalOnTarget=false; Printer::printJob.terminal=false;
+    // A changed active single-heater target starts a fresh interval; an
+    // unchanged or passive target, and a refused publication, do not.
+    heatedBedController.targetTemperatureC=0;
+    seed();uid.changeSwitchCase(UI_ACTION_HEATED_BED_TEMP,1);refreshed();
+    assert(heatedBedController.targetTemperatureC>=33);
+    seed();uid.changeSwitchCase(UI_ACTION_HEATED_BED_TEMP,0);assert(expired());
+    seed();uid.changeSwitchCase(UI_ACTION_HEATED_BED_TEMP,-127);assert(expired() && heatedBedController.targetTemperatureC==0);
+    Extruder::rejectFixtureTarget=true;
+    seed();uid.changeSwitchCase(UI_ACTION_HEATED_BED_TEMP,1);assert(expired() && heatedBedController.targetTemperatureC==0);
+    Extruder::rejectFixtureTarget=false;
+    assert(HAL::eeprom==savedEeprom && HAL::writes==savedWrites);
+    assert(!Printer::preheatProfiles.readStored(P::A,savedA));
+    hotends[0].targetTemperatureC=savedTargets[0];hotends[1].targetTemperatureC=savedTargets[1];heatedBedController.targetTemperatureC=savedTargets[2];
+    Extruder::bed=savedBed;Extruder::hotend=savedHotend;status=savedStatus;owner=savedOwner;
+}
 void preheat() {
     using P=PreheatProfiles::Profile;
     HAL::eeprom.fill(0xff);
@@ -618,7 +763,7 @@ void preheat() {
     for(int i=0;i<4;i++) {
         auto old=HAL::eeprom;
         auto entry=menuEntry(&ui_menu_preheat,i);
-        assert(entry->menuType==4 && entry->showEntry());
+        assert(static_cast<uint8_t>(entry->entryKind)==4 && entry->showEntry());
         HAL::writes.clear();
         uid.changeSwitchCase(entry->action,increments[i]);
         assert(FixtureEeprom::readWord(addresses[i])==changed[i]);
@@ -663,13 +808,14 @@ void preheat() {
     rowIs(1,char(CHAR_SELECTOR),UI_COLS==16?"B B140 E270":"B Bed 140 Ext 270");
     // All four values survived the panel changes independently, including boundaries.
     assert(Printer::preheatProfiles.get(P::A).hotend==270 && Printer::preheatProfiles.get(P::B).bed==140);
+    idlePanelContract();
 }
 void offset() {
     auto& z=Printer::zOffset;
     auto set=[&](int32_t manual,uint8_t sense) {
         z.setManualMicrometers(manual,scale); z.clearSenseOffset(scale);
         z.applySenseIncrement(z.prepareSenseIncrement(sense,1000,scale));
-        EEPROM::storeManualZOffset(); HAL::writes.clear();
+        assert(BedMesh::setManualOffset(manual)); HAL::writes.clear(); BedMesh::headerWrites=0;
     };
     auto press=[&](int action) { uid.mainSwitchCase(action); };
     uid.menuLevel=0; uid.menuPos[0]=1;
@@ -678,8 +824,8 @@ void offset() {
     scanActive=true;
     press(UI_ACTION_RF_HEAT_BED_DOWN); press(UI_ACTION_RF_HEAT_BED_UP);
     uid.changeSwitchCase(UI_ACTION_ZOFFSET,1);
-    press(UI_ACTION_DISABLE_STEPPER); press(UI_ACTION_SET_E_ORIGIN);
-    assert(!Printer::disables && !Printer::eOrigins);
+    press(UI_ACTION_DISABLE_STEPPER);
+    assert(!Printer::disables);
     uid.changeSwitchCase(UI_ACTION_RF_SCAN_START_HEIGHT,1);
     assert(scanLift==1.0f && !EEPROM::liftStores);
 #if NUM_EXTRUDER>1
@@ -688,10 +834,10 @@ void offset() {
     assert(!Printer::offsetMoves && !EEPROM::toolStores && extruder[1].offsetMM[0]==34 && extruder[1].offsetMM[1]==0);
 #endif
     assert(z.manualMicrometers()==0 && z.senseMicrometers()==200 && z.effectiveSteps()==total);
-    assert(HAL::writes.empty() && HAL::eeprom==before);
+    assert(HAL::writes.empty() && HAL::eeprom==before && !BedMesh::headerWrites);
     scanActive=false;
-    press(UI_ACTION_DISABLE_STEPPER); press(UI_ACTION_SET_E_ORIGIN);
-    assert(Printer::disables==1 && Printer::eOrigins==1);
+    press(UI_ACTION_DISABLE_STEPPER);
+    assert(Printer::disables==1);
     uid.changeSwitchCase(UI_ACTION_RF_SCAN_START_HEIGHT,1);
     assert(scanLift>1.09f && scanLift<1.11f && EEPROM::liftStores==1);
 #if NUM_EXTRUDER>1
@@ -734,7 +880,7 @@ void offset() {
     // Prior work is refused immediately, even if the foreground panel owner is free.
     const auto toolSaved=HAL::eeprom;
     for (auto* busy : {&PrintLine::direct, &PrintLine::queued, &Printer::pause.blocked,
-                       &GCodeInput::script, &Printer::printJob.blocked, &scanActive}) {
+                       &Printer::printJob.completion, &Printer::printJob.blocked, &scanActive}) {
         *busy=true; turn(false,1); *busy=false;
     }
     Printer::printJob.idle=false; turn(false,1); Printer::printJob.idle=true;
@@ -787,30 +933,30 @@ void offset() {
     before=HAL::eeprom;
 #endif
     for(int i=1;i<=40;i++) {
-        HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_DOWN);
+        HAL::writes.clear(); BedMesh::headerWrites=0; press(UI_ACTION_RF_HEAT_BED_DOWN);
         assert(z.manualMicrometers()==5*i && z.senseMicrometers()==205-5*i);
-        assert(z.effectiveSteps()==int32_t(205*scale/1000.0f));
-        assert(FixtureEeprom::readDword(offsetPos)==5*i && (HAL::writes==std::vector<unsigned>{offsetPos}));
-        unchangedExcept(before,offsetPos,offsetPos+4);
-        HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_UP);
+        assert(z.effectiveSteps()==int32_t(std::round(205*scale/1000.0f)));
+        assert(BedMesh::durableOffset.manualMicrometers==5*i && BedMesh::headerWrites==1);
+        assert(HAL::writes.empty() && HAL::eeprom==before);
+        press(UI_ACTION_RF_HEAT_BED_UP);
         assert(z.manualMicrometers()==5*i && z.senseMicrometers()==200-5*i);
-        assert(z.effectiveSteps()==total && HAL::writes.empty());
+        assert(z.effectiveSteps()==total && HAL::writes.empty() && BedMesh::headerWrites==1);
     }
     // Simulated reboot/reload: only the manual part is durable.
     set(25,100); press(UI_ACTION_RF_HEAT_BED_DOWN); press(UI_ACTION_RF_HEAT_BED_UP);
     assert(z.manualMicrometers()==30 && z.senseMicrometers()==95);
-    z.clearSenseOffset(scale); z.setManualMicrometers(FixtureEeprom::readDword(offsetPos),scale);
+    assert(z.setPersistentOffset(BedMesh::durableOffset,0,scale));
     assert(z.manualMicrometers()==30 && z.senseMicrometers()==0);
     // Insufficient dynamic offset: the remaining portion of UP reduces manual.
     set(20,2); auto initial=z.effectiveSteps();
-    press(UI_ACTION_RF_HEAT_BED_DOWN); HAL::writes.clear(); press(UI_ACTION_RF_HEAT_BED_UP);
+    press(UI_ACTION_RF_HEAT_BED_DOWN); HAL::writes.clear(); BedMesh::headerWrites=0; press(UI_ACTION_RF_HEAT_BED_UP);
     assert(z.manualMicrometers()==22 && z.senseMicrometers()==0 && z.effectiveSteps()==initial);
-    assert(FixtureEeprom::readDword(offsetPos)==22 && (HAL::writes==std::vector<unsigned>{offsetPos}));
+    assert(BedMesh::durableOffset.manualMicrometers==22 && BedMesh::headerWrites==1 && HAL::writes.empty());
     // Zero snapping and upper clamp are intentionally not an exact transfer.
     set(-2,20); press(UI_ACTION_RF_HEAT_BED_DOWN); assert(z.manualMicrometers()==0);
     press(UI_ACTION_RF_HEAT_BED_UP); assert(z.manualMicrometers()==0 && z.senseMicrometers()==15);
     set(ZOffset::maxManualMicrometers,20); press(UI_ACTION_RF_HEAT_BED_DOWN);
-    assert(HAL::writes.empty()); press(UI_ACTION_RF_HEAT_BED_UP);
+    assert(HAL::writes.empty() && !BedMesh::headerWrites); press(UI_ACTION_RF_HEAT_BED_UP);
     assert(z.manualMicrometers()==ZOffset::maxManualMicrometers && z.senseMicrometers()==15);
     // Outside the Mod and maintenance pages the bed keys do not alter offsets.
     set(50,25); const auto saved=HAL::eeprom;
@@ -822,17 +968,17 @@ void offset() {
     uid.menuLevel=1; uid.menuPos[0]=1;
     press(UI_ACTION_RF_HEAT_BED_DOWN);
     press(UI_ACTION_RF_HEAT_BED_UP);
-    assert(HAL::writes.empty() && HAL::eeprom==saved);
+    assert(HAL::writes.empty() && HAL::eeprom==saved && !BedMesh::headerWrites);
     assert(z.manualMicrometers()==50 && z.senseMicrometers()==25);
     assert(FixtureEeprom::readWord(sensePos)==700);
 }
 void navigation() {
     // Real navigation path: wrap, hidden-entry skip, edit routing, page wrap.
-    const UIMenuEntry a={"A",4,UI_ACTION_PREHEAT_A_BED,0,0};
-    const UIMenuEntry hidden={"hidden",4,UI_ACTION_PREHEAT_B_BED,1,0};
-    const UIMenuEntry c={"C",4,UI_ACTION_PREHEAT_A_HOTEND,0,0};
+    const UIMenuEntry a={"A",MenuEntryKind::EditAction,UI_ACTION_PREHEAT_A_BED,0,0};
+    const UIMenuEntry hidden={"hidden",MenuEntryKind::EditAction,UI_ACTION_PREHEAT_B_BED,1,0};
+    const UIMenuEntry c={"C",MenuEntryKind::EditAction,UI_ACTION_PREHEAT_A_HOTEND,0,0};
     const UIMenuEntry* const entries[]={&a,&hidden,&c};
-    const UIMenu browse={UI_MENU_TYPE_SUBMENU,0,3,entries};
+    const UIMenu browse={MenuPageKind::Submenu,0,3,entries};
     uid.menuLevel=1; uid.menu[1]=&browse; uid.menuPos[1]=0; uid.menuTop[1]=0; uid.activeAction=0;
     uid.nextPreviousAction(1); assert(uid.menuPos[1]==2);
     uid.nextPreviousAction(1); assert(uid.menuPos[1]==0);
@@ -857,13 +1003,17 @@ void navigation() {
 // mode bits. An ancestor's current filter is not a lifetime guarantee.
 void auditMenus(UIMenu* menu, std::set<UIMenu*>& seen) {
     if (!seen.insert(menu).second) return;
-    if (menu->menuType != UI_MENU_TYPE_SUBMENU) return;
+    const auto pageTag = static_cast<uint8_t>(menu->pageKind);
+    assert(pageTag==0 || pageTag==2 || pageTag==3);
+    if (pageTag != 2) return;
     assert(menu->numEntries>0); // Upper bound is enforced by uiMenuEntryCount.
     bool unconditional=false;
     for(int i=0;i<menu->numEntries;++i) {
         auto e=menuEntry(menu,i);
+        const auto entryTag = static_cast<uint8_t>(e->entryKind);
+        assert(entryTag==2 || entryTag==3 || entryTag==4);
         unconditional |= !e->filter && !e->nofilter;
-        if(e->menuType==2) {
+        if(static_cast<uint8_t>(e->entryKind)==2) {
             assert(e->action <= uintptr_t(std::numeric_limits<int>::max()));
             auditMenus(reinterpret_cast<UIMenu*>(e->action),seen);
         }
@@ -883,11 +1033,148 @@ void cursorAt(unsigned row) {
         assert((uid.lcd[i][0]==char(CHAR_SELECTOR))==(i==row));
     }
 }
+// CU-068: independent ordered record lists, tested with the actual
+// compiled menus and UIMenuEntry::showEntry() on each board profile.
+template<size_t N>
+void orderedEntries(UIMenu* menu, const UIMenuEntry* const (&expected)[N], bool visibleOnly=false) {
+    size_t n=0;
+    for (unsigned i=0;i<menu->numEntries;++i) {
+        const auto* entry=menuEntry(menu,i);
+        if (visibleOnly && !entry->showEntry()) continue;
+        assert(n<N && entry==expected[n]);
+        ++n;
+    }
+    assert(n==N);
+}
+void reorganizedMenus() {
+    const auto savedModes=Printer::activeModes;
+    const UIMenuEntry* const idle[]={&ui_menu_main2,&ui_menu_main3,&ui_menu_fan_fanspeed,
+        &ui_menu_speedmultiply,&ui_menu_main_ports,&ui_menu_main5,&ui_menu_restart};
+    const UIMenuEntry* const printing[]={&ui_menu_stop_print,&ui_menu_main3,&ui_menu_fan_fanspeed,
+        &ui_menu_speedmultiply,&ui_menu_main_ports,&ui_menu_main5,&ui_menu_restart};
+    const UIMenuEntry* const paused[]={&ui_menu_stop_print,&ui_menu_pause_maintenance,&ui_menu_main3,
+        &ui_menu_fan_fanspeed,&ui_menu_speedmultiply,&ui_menu_main_ports,&ui_menu_main5,&ui_menu_restart};
+    const UIMenuEntry* const pauseOnly[]={&ui_menu_pause_maintenance,&ui_menu_main3,&ui_menu_fan_fanspeed,
+        &ui_menu_speedmultiply,&ui_menu_main_ports,&ui_menu_main5,&ui_menu_restart};
+    const UIMenuEntry* const positions[]={&ui_menu_home_all,&ui_menu_home_x,&ui_menu_home_y,&ui_menu_home_z,
+        &ui_menu_go_maintenance,&ui_menu_disable_stepper,&ui_menu_output_object};
+    const UIMenuEntry* const idleSettings[]={&ui_menu_idle_motor,&ui_menu_idle_heat};
+    const UIMenuEntry* const calibration[]={&ui_menu_heat_bed_scan,&ui_menu_mhier_z_scan,&ui_menu_zoffset_z,
+        &ui_menu_set_z_mesh_heat_bed,&ui_menu_set_z_scan_start_lift
+#if NUM_EXTRUDER > 1
+        ,&ui_menu_extruder_offset_x,&ui_menu_extruder_offset_y
+#endif
+    };
+    const UIMenuEntry* const ports[]={
+#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
+        &ui_menu_toggle_230V_output,
+#endif
+        &ui_menu_light_mode
+#if FET1_IS_ACCESSORY
+        ,&ui_menu_toggle_FET1_output
+#endif
+#if FET2_IS_ACCESSORY
+        ,&ui_menu_toggle_FET2_output
+#endif
+    };
+    const UIMenuEntry* const configuration[]={&ui_menu_conf_idle,&ui_menu_conf_calibration,
+        &ui_menu_conf_dms,&ui_menu_conf_wobble,&ui_menu_conf_fan,&ui_menu_conf_pid,
+        &ui_menu_conf_preheat,&ui_menu_conf_motor,&ui_menu_conf_accel,&ui_menu_conf_feed,
+        &ui_menu_bed_cutoff,&ui_menu_eeprom_recovery,&ui_menu_restore_defaults};
+    orderedEntries(&ui_menu_positions,positions);
+    orderedEntries(&ui_menu_idle,idleSettings);
+    orderedEntries(&ui_menu_calibration,calibration);
+    orderedEntries(&ui_menu_ports,ports);
+    orderedEntries(&ui_menu_configuration,configuration);
+    assert(ui_menu_conf_idle.action==uintptr_t(&ui_menu_idle));
+    assert(ui_menu_conf_calibration.action==uintptr_t(&ui_menu_calibration));
+    assert(ui_menu_main_ports.action==uintptr_t(&ui_menu_ports));
+    assert(ui_menu_stop_print.action==uintptr_t(&ui_menu_stop_print_ack));
+    assert(ui_menu_restart.action==uintptr_t(&ui_menu_restart_ack));
+    assert(ui_menu_stop_print_ack.id==UI_ACTION_STOP_ACK && ui_menu_restart_ack.id==UI_ACTION_RF_RESET_ACK);
+    assert(std::string(ui_menu_conf_idle.text)=="Idle" && std::string(ui_menu_conf_calibration.text)=="Calibration");
+    // The existing Z-offset scan still publishes its own status text.
+    assert(std::string(UI_TEXT_ZCALIB)=="Z Calibration");
+    assert(std::string(ui_menu_main_ports.text)=="Ports");
+    assert(ui_menu_disable_stepper.action==UI_ACTION_DISABLE_STEPPER);
+    assert(ui_menu_output_object.action==UI_ACTION_RF_OUTPUT_OBJECT);
+    assert(ui_menu_speedmultiply.action==UI_ACTION_FEEDRATE_MULTIPLY);
+    assert(ui_menu_quick_flowmultiply.action==UI_ACTION_FLOWRATE_MULTIPLY);
+    for (unsigned bits=0;bits<4;++bits) {
+        Printer::activeModes=(bits&1?MENU_MODE_PRINTING:0)|(bits&2?MENU_MODE_PAUSED:0);
+        if(bits==0) orderedEntries(&ui_menu_main,idle,true);
+        else if(bits==1) orderedEntries(&ui_menu_main,printing,true);
+        else if(bits==2) orderedEntries(&ui_menu_main,pauseOnly,true);
+        else orderedEntries(&ui_menu_main,paused,true);
+        unsigned flow=0;
+        for(unsigned i=0;i<ui_menu_extruder.numEntries;++i) {
+            const auto* e=menuEntry(&ui_menu_extruder,i);
+            if(e->entryKind==MenuEntryKind::EditAction && e->action==UI_ACTION_FLOWRATE_MULTIPLY) {
+                ++flow; assert(e->showEntry());
+            }
+        }
+        assert(flow==1);
+        assert(ui_menu_disable_stepper.showEntry()==(bits==0));
+        assert(ui_menu_output_object.showEntry()==(bits==0));
+        orderedEntries(&ui_menu_ports,ports,true);
+    }
+    Printer::activeModes=savedModes;
+}
+// CU-068: check every disappearing entry on the reorganized pages,
+// not just the two Main/Stop Print examples below. A stale OK may
+// reposition the cursor but must never trigger the replacement action.
+void cu068ModeTransitions() {
+    const auto savedModes=Printer::activeModes;
+    const uint8_t masks[]={0,MENU_MODE_PAUSED,MENU_MODE_PRINTING,MENU_MODE_PAUSED|MENU_MODE_PRINTING};
+    UIMenu* pages[]={&ui_menu_main,&ui_menu_positions,&ui_menu_extruder,&ui_menu_ports,
+        &ui_menu_configuration,&ui_menu_idle,&ui_menu_calibration};
+    unsigned checked=0;
+    for (auto* page : pages) for (uint8_t from : masks) {
+        Printer::activeModes=from;
+        std::vector<unsigned> before;
+        for (unsigned i=0;i<page->numEntries;++i)
+            if (menuEntry(page,i)->showEntry()) before.push_back(i);
+        for (uint8_t to : masks) {
+            Printer::activeModes=to;
+            std::vector<unsigned> after;
+            for (unsigned i=0;i<page->numEntries;++i)
+                if (menuEntry(page,i)->showEntry()) after.push_back(i);
+            assert(!before.empty() && !after.empty());
+            for (unsigned selected : before) {
+                if (std::find(after.begin(),after.end(),selected)!=after.end()) continue;
+                auto following=std::upper_bound(after.begin(),after.end(),selected);
+                const unsigned expected=following==after.begin()?after.front():*--following;
+                UIDisplay panel;
+                panel.menuLevel=1; panel.menu[1]=page;
+                panel.menuPos[1]=panel.menuTop[1]=selected;
+                panel.activeAction=123; panel.confirmation_=1;
+                panel.okAction();
+                assert(panel.menuLevel==1 && panel.menu[1]==page && panel.menuPos[1]==expected);
+                assert(!panel.executed && !panel.finished && !panel.activeAction && !panel.confirmation_);
+                unsigned selectors=0;
+                for (uint8_t row=0;row<UI_ROWS;++row) {
+                    panel.renderNormalRow(row);
+                    selectors+=panel.printCols[0]==char(CHAR_SELECTOR);
+                }
+                assert(selectors==1);
+                ++checked;
+            }
+        }
+    }
+    assert(checked==56); // all four board profiles; distinct mask transitions
+    Printer::activeModes=savedModes;
+}
 void visibility() {
+    reorganizedMenus();
     std::set<UIMenu*> seen;
     auditMenus(&ui_menu_main,seen);
+    for (auto page : ui_pages) {
+        assert(static_cast<uint8_t>(page->pageKind)==0 && page->numEntries==4);
+        auditMenus(page,seen);
+    }
     assert(seen.count(&ui_menu_extruder));
     visibilityRendering=true;
+    cu068ModeTransitions();
     Printer::activeModes=0;
     // Position and Extruder each have a single working route to the same
     // maintenance page. Enter and leave through the actual menu records.
@@ -895,7 +1182,7 @@ void visibility() {
         unsigned jogEntries=0;
         for (int i=0;i<parent->numEntries;++i) {
             const auto* entry=menuEntry(parent,i);
-            if (entry->menuType!=2 || entry->action!=uintptr_t(&ui_menu_maintenance)) continue;
+            if (static_cast<uint8_t>(entry->entryKind)!=2 || entry->action!=uintptr_t(&ui_menu_maintenance)) continue;
             ++jogEntries;
             assert(entry->showEntry());
             show(parent,i); uid.okAction();
@@ -910,15 +1197,15 @@ void visibility() {
         assert(!ui_menu_ext_maintenance.showEntry());
     }
     Printer::activeModes=0;
-    assert(menuEntry(&ui_menu_z,0)==&ui_menu_heat_bed_scan);
-    assert(menuEntry(&ui_menu_z,1)==&ui_menu_mhier_z_scan);
+    assert(menuEntry(&ui_menu_calibration,0)==&ui_menu_heat_bed_scan);
+    assert(menuEntry(&ui_menu_calibration,1)==&ui_menu_mhier_z_scan);
     const auto bed=Extruder::bed, hotend=Extruder::hotend;
-    show(&ui_menu_z,0);
+    show(&ui_menu_calibration,0);
     uid.okAction();
     assert(bedScanRequests==1 && uid.menuLevel==0);
     // Admission can open an error page; exiting the menu after launch would hide it.
     denyBedScan=true;
-    show(&ui_menu_z,0);
+    show(&ui_menu_calibration,0);
     uid.okAction();
     assert(bedScanRequests==2 && uid.menuLevel==1 && uid.menu[1]==&ui_menu_message);
     assert(Extruder::bed==bed && Extruder::hotend==hotend);
@@ -928,33 +1215,42 @@ void visibility() {
     }
     Printer::activeModes=0;
     uid.executed=uid.finished=0;
-    // Main: Position disappears before OK, which must not enter Quick Settings.
+    // Main: a stale Position selection must never open Stop Print on this OK.
     show(&ui_menu_main,1);
-    cursorAt(1);
+    cursorAt(0);
     Printer::activeModes=MENU_MODE_PRINTING;
     uid.okAction();
     assert(uid.menuLevel==1 && uid.menuPos[1]==0 && uid.menuTop[1]==0);
     assert(!uid.executed && !uid.finished);
     uid.redraw(); cursorAt(0);
     uid.okAction();
-    assert(uid.menuLevel==2 && uid.menu[2]==&ui_menu_quick);
+    assert(uid.menuLevel==2 && uid.menu[2]==&ui_menu_stop_print_ack);
+    assert(!uid.executed && !uid.finished);
+    // Conversely a stale Stop Print selection must not open Position.
+    show(&ui_menu_main,0); cursorAt(0);
+    Printer::activeModes=0;
+    uid.okAction();
+    assert(uid.menuLevel==1 && uid.menuPos[1]==1 && uid.menuTop[1]==0);
+    assert(!uid.executed && !uid.finished);
+    uid.redraw(); cursorAt(0);
+    uid.okAction(); assert(uid.menuLevel==2 && uid.menu[2]==&ui_menu_positions);
     // Main: Pause Position disappears on resume/idle.
     Printer::activeModes=MENU_MODE_PRINTING|MENU_MODE_PAUSED;
     show(&ui_menu_main,2); cursorAt(1);
     Printer::activeModes=0;
-    uid.redraw(); assert(uid.menuPos[1]==1 && uid.menuTop[1]==0); cursorAt(1);
+    uid.redraw(); assert(uid.menuPos[1]==1 && uid.menuTop[1]==0); cursorAt(0);
     uid.okAction(); assert(uid.menu[2]==&ui_menu_positions);
     // Generic renderer regression: no retained production menu becomes
     // empty now. A test-only parent/child still exercises the same filter
     // transition, including navigation before the next refresh.
     static const uint8_t busy=MENU_MODE_PRINTING|MENU_MODE_PAUSED;
-    static UIMenuEntry itemA={"Fixture A",ui_menu_quick_cooldown.menuType,UI_ACTION_COOLDOWN,0,busy};
-    static UIMenuEntry itemB={"Fixture B",ui_menu_quick_cooldown.menuType,UI_ACTION_COOLDOWN,0,busy};
+    static UIMenuEntry itemA={"Fixture A",ui_menu_quick_cooldown.entryKind,UI_ACTION_COOLDOWN,0,busy};
+    static UIMenuEntry itemB={"Fixture B",ui_menu_quick_cooldown.entryKind,UI_ACTION_COOLDOWN,0,busy};
     static const UIMenuEntry* const childEntries[]={&itemA,&itemB};
-    static UIMenu child={UI_MENU_TYPE_SUBMENU,0,2,childEntries};
-    static UIMenuEntry parentEntry={"Fixture menu",2,reinterpret_cast<uintptr_t>(&child),0,busy};
+    static UIMenu child={MenuPageKind::Submenu,0,2,childEntries};
+    static UIMenuEntry parentEntry={"Fixture menu",MenuEntryKind::Link,reinterpret_cast<uintptr_t>(&child),0,busy};
     static const UIMenuEntry* const parentEntries[]={&ui_menu_quick_cooldown,&parentEntry};
-    static UIMenu parent={UI_MENU_TYPE_SUBMENU,0,2,parentEntries};
+    static UIMenu parent={MenuPageKind::Submenu,0,2,parentEntries};
     for(uint8_t mode : {MENU_MODE_PRINTING,MENU_MODE_PAUSED,MENU_MODE_PRINTING|MENU_MODE_PAUSED}) {
         for(int event=0;event<4;++event) {
             Printer::activeModes=0; uid.executed=uid.finished=0;
@@ -1044,11 +1340,11 @@ static void directRows() {
 static void rowBoundaries() {
     for(unsigned n=0;n<=UI_COLS+8;++n) {
         const std::string text(n,'A');
-        const UIMenuEntry submenu={text.c_str(),2,UI_ACTION_DUMMY,0,0};
-        const UIMenuEntry edit={text.c_str(),4,UI_ACTION_PREHEAT_A_BED,0,0};
-        const UIMenuEntry action={text.c_str(),3,UI_ACTION_DUMMY,0,0};
+        const UIMenuEntry submenu={text.c_str(),MenuEntryKind::Link,UI_ACTION_DUMMY,0,0};
+        const UIMenuEntry edit={text.c_str(),MenuEntryKind::EditAction,UI_ACTION_PREHEAT_A_BED,0,0};
+        const UIMenuEntry action={text.c_str(),MenuEntryKind::DirectAction,UI_ACTION_DUMMY,0,0};
         const UIMenuEntry* const entries[]={&submenu,&edit,&action};
-        const UIMenu fixture={UI_MENU_TYPE_SUBMENU,0,3,entries};
+        const UIMenu fixture={MenuPageKind::Submenu,0,3,entries};
         for(unsigned selected=0;selected<3;++selected) {
             for(unsigned editing=0;editing<2;++editing) {
                 const int active=editing?UI_ACTION_PREHEAT_A_BED:0;
@@ -1088,8 +1384,8 @@ static void pidMenuContext() {
         assert(expected[heater]->entries==ui_menu_pid_choose_entries);
         reversed[NUM_TEMPERATURE_LOOPS-1-heater]=links[heater];
     }
-    UIMenu reordered = {2,0,NUM_TEMPERATURE_LOOPS,reversed};
-    UIMenu* prefixes[]={&ui_menu_main,&ui_menu_configuration,&ui_menu_general};
+    UIMenu reordered = {MenuPageKind::Submenu,0,NUM_TEMPERATURE_LOOPS,reversed};
+    UIMenu* prefixes[]={&ui_menu_main,&ui_menu_configuration,&ui_menu_idle};
     for (unsigned heater=0;heater<NUM_TEMPERATURE_LOOPS;++heater)
         for (unsigned prefix=0;prefix<3;++prefix)
             for (unsigned method=0;method<2;++method) {
@@ -1313,7 +1609,7 @@ static void displayServiceOrder() {
         assert(panel.lcd[row]==expected);
     }
 }
-int main() { temperatureKeys(); meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); pidMenuContext(); compactPages(); recoveryDialog(); physicalConfirmation(); partialPageChanges(); displayServiceOrder(); }
+int main() { checkInfoPageBinding(); temperatureKeys(); meshSelection(); preheat(); offset(); navigation(); visibility(); directRows(); rowBoundaries(); pidMenuContext(); compactPages(); recoveryDialog(); physicalConfirmation(); partialPageChanges(); displayServiceOrder(); }
 '''
 
 

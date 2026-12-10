@@ -21,6 +21,8 @@ public:
     // transaction or timeout. Other callers retain continuous acquisition.
     enum class TriggerMode : uint8_t { Free, Ready, Hold };
     void service(uint32_t now, TriggerMode trigger = TriggerMode::Free);
+    // Foreground terminal service only; release our own bus lease without publishing.
+    void settleTerminalTransfer();
     void setSampleRateHz(uint8_t hz);
 
     // Copy a published snapshot. Age zero selects the newest sample.

@@ -4,9 +4,6 @@ The complete delivered menu graph and real navigation are exercised separately
 by ui-workflows.py. These fixtures only replace the row-entry storage, which
 is never read by the resolver.
 """
-import re
-
-
 def section(source, first, last):
     start = source.index(first)
     return source[start:source.index(last, start + len(first))]
@@ -18,20 +15,33 @@ def resolver_source(fw):
                    "void UIDisplay::pushMenu(")
 
 
-def fixture_records(fw, include_layout=True):
+def autotune_style_fragments(fw):
+    """Keep actual menu-to-profile policy in the two focused UI fixtures."""
+    header = (fw / "Extruder.h").read_text()
+    control = (fw / "TemperatureControl.cpp").read_text()
+    return (section(header, "    enum class AutotuneStyle :", "    static bool autotuneProfileAllowed("),
+            section(control, "void TemperatureController::autotunePID(AutotuneStyle style)",
+                    "void TemperatureController::autotunePID(float"))
+
+
+def menu_records(fw):
     header = (fw / "Ui.h").read_text()
+    # Only the near-Flash link payload is widened on the native host.
+    return section(header, "enum class MenuPageKind", "constexpr int UI_FLAG_SLOW_ACTION_RUNNING").replace("unsigned int action;", "uintptr_t action;")
+
+
+def fixture_records(fw, include_layout=True):
     menu = (fw / "UiMenu.h").read_text()
     records = ""
     if include_layout:
-        records += section(header, "typedef struct UIMenuData", "} const UIMenu;") + "} const UIMenu;\n"
+        records += menu_records(fw)
         records += section(menu, "template<typename Entry, size_t Count>", "#define UI_TEXT4(")
-    records += re.search(r"^constexpr int UI_MENU_TYPE_SUBMENU = \d+;", header, re.M)[0] + "\n"
     records += "const uint8_t ui_menu_pid_choose_entries[] = {0};\n"
     records += section(menu, "#define UI_PID_HEATER_MENU(", "#undef UI_PID_HEATER_MENU") + "#undef UI_PID_HEATER_MENU\n"
     records += r"""
-static UIMenu fixtureUnrelatedMenu = {2, 0, 1, nullptr};
-static UIMenu fixtureInvalidPidMenu = {2, NUM_TEMPERATURE_LOOPS + 1, 1, nullptr};
-static UIMenu fixturePidActionMenu = {3, 1, 1, nullptr}; // Action ID deliberately overlaps heater ID.
+static UIMenu fixtureUnrelatedMenu = {MenuPageKind::Submenu, 0, 1, nullptr};
+static UIMenu fixtureInvalidPidMenu = {MenuPageKind::Submenu, NUM_TEMPERATURE_LOOPS + 1, 1, nullptr};
+static UIMenu fixturePidActionMenu = {MenuPageKind::Modification, 1, 1, nullptr}; // Action ID deliberately overlaps heater ID.
 inline UIMenu* fixturePidMenu(unsigned heater) {
     if (heater == 0) return &ui_menu_pid_ext0;
 #if NUM_EXTRUDER > 1

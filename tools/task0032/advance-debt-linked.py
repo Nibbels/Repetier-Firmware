@@ -573,6 +573,43 @@ def replay_board(task):
     # Decide this small phase-sensitive startup proof before the expensive
     # chain/peripheral matrix. A changed binary can alter the arm phase.
     reset_start_cases = replay_reset_start(mod, img) if board == 'RF2000v2' else None
+    # Fail early on the new live storage case, without removing existing gates.
+    from mesh_live_linked import replay_mesh_live, replay_mesh_overcredit
+    mesh_overcredit=replay_mesh_overcredit(mod,img,board_irq,rx_transport)
+    mesh_live=replay_mesh_live(mod,img,board_irq,rx_transport)
+    from mesh_live_linked import replay_mesh_case, measured_profile_case
+    mesh_measured=[]
+    for direction in ('down','up'):
+        profile=measured_profile_case(direction)
+        early=replay_mesh_case(mod,img,board_irq,rx_transport,127,'early',profile)
+        mesh_measured.extend(early)
+        if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in early):
+            mesh_measured.extend(replay_mesh_case(mod,img,board_irq,rx_transport,127,'late',profile))
+    from mesh_active_cmp import replay_active_cmp
+    mesh_active=[]
+    for direction in ('down','partial-up'):
+        early=replay_active_cmp(mod,img,board_irq,rx_transport,direction,'early')
+        mesh_active.extend(early)
+        if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in early):
+            mesh_active.extend(replay_active_cmp(mod,img,board_irq,rx_transport,direction,'late'))
+    from mesh_cmp_pair import replay_cmp_pair
+    mesh_pair=replay_cmp_pair(mod,img,board_irq,rx_transport,'early')
+    if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in mesh_pair):
+        mesh_pair.extend(replay_cmp_pair(mod,img,board_irq,rx_transport,'late'))
+    from mesh_powered import replay_powered
+    mesh_powered=replay_powered(mod,img,board_irq,rx_transport,'early')
+    if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in mesh_powered):
+        mesh_powered.extend(replay_powered(mod,img,board_irq,rx_transport,'late'))
+    from mesh_fault_linked import replay_fault_case
+    mesh_fault=[];mesh_powered_fault=[]
+    for powered,rows in ((False,mesh_fault),(True,mesh_powered_fault)):
+        for mode in ('M112','sticky-FE'):
+            early=replay_fault_case(mod,img,board_irq,rx_transport,mode,'early',powered=powered)
+            rows.extend(early)
+            if any(row['controlReadTies'] for row in early):
+                rows.extend(replay_fault_case(mod,img,board_irq,rx_transport,mode,'late',powered=powered))
+    from mesh_short_reserve import replay_short_reserve_matrix
+    mesh_short=replay_short_reserve_matrix(mod,img,board_irq,rx_transport)
     rows=[trial(mod,el,img,*args) for args in itertools.product(
         (False,True),(0,2500,16383),(False,True),(False,True),(False,True))]
     physical=[physical_trial(mod,el,img,*args) for args in itertools.product(
@@ -596,7 +633,14 @@ def replay_board(task):
             (5000,1,17000,23,301),
             (5000,1,0,100,16384))]
     stable_rows=replay_nested(mod,img,board_irq,stable_cmp=True)
-    result=dict(debtBoundaryCases=rows,physicalCases=physical,
+    hardware_order_failure = evidence/'task0032'/f'hardware-order-failure-{board}.json'
+    hardware_order_failure.unlink(missing_ok=True)
+    result=dict(meshLiveServiceCases=mesh_live,meshOvercreditCases=mesh_overcredit,
+        meshMeasuredProfileCases=mesh_measured,meshActiveCmpCases=mesh_active,meshContinuousPairCases=mesh_pair,
+        meshPoweredCases=mesh_powered,
+        meshFaultAdmissionCases=mesh_fault,meshPoweredFaultCases=mesh_powered_fault,
+        meshShortReserveCases=mesh_short,
+        debtBoundaryCases=rows,physicalCases=physical,
         jointSerialCases=joint,nonzeroLeadJointSerialCases=lead_joint,
         continuousChainCases=replay_chains(mod,img,board_irq),
         nestedChainCases=replay_nested(mod,img,board_irq),
@@ -604,7 +648,8 @@ def replay_board(task):
         initialTimer0PhaseCases=replay_initial_timer_phase(mod,img,board_irq,stable_rows),
         nestedRxCases=replay_nested_rx(mod,img,board_irq,rx_transport),
         jointPeripheralCases=replay_joint_peripherals(mod,img,board_irq,rx_transport),
-        jointForegroundCases=replay_joint_foreground(mod,img,board_irq,rx_transport),
+        jointForegroundCases=replay_joint_foreground(mod,img,board_irq,rx_transport,
+                                                      failure_path=hardware_order_failure),
         jointDmsCases=replay_joint_dms(mod,img,board_irq,rx_transport),
         jointTxCases=replay_joint_tx(mod,img,board_irq,rx_transport),
         jointCommandCases=replay_joint_commands(mod,img,board_irq,rx_transport),
@@ -687,6 +732,8 @@ def main():
         assert transport['candidate_sha']==result['candidate_sha']
         tasks=[(a.evidence,archive,board,result["metadata"][board],
                 irq["boards"][board],transport["boards"][board]) for board in boards]
+        from mesh_live_diagnostic import bundle
+        bundle(a.evidence,result['candidate_sha'])
         completed=run_board_jobs(replay_board,tasks,jobs)
         assert [board for board,_ in completed]==list(boards)
         result["boards"].update(completed)

@@ -87,6 +87,34 @@ def ldi(image, pc, reg):
     return ((op >> 4) & 0xf0) | (op & 15)
 
 
+def cold_zero_watchdog_branch(image, read, target, pc):
+    """Follow only the proven BSS-zero outcome, validating encoded destinations."""
+    w, op, _ = read(pc)
+    assert w == 2 and op in ('brne', 'breq')
+    opcode = word(image, pc)
+    assert opcode & 0xfc07 == (0xf001 if op == 'breq' else 0xf401)
+    displacement = (opcode >> 3) & 0x7f
+    if displacement & 0x40:
+        displacement -= 0x80
+    destination = pc + 2 + 2 * displacement
+    assert target(pc) == destination
+    if op == 'breq':
+        return destination, 2  # taken conditional branch
+    # The nonzero outcome must skip exactly one relative jump.
+    assert destination == pc + 4
+    pc += 2
+    w, op, _ = read(pc)
+    assert w == 2 and op == 'rjmp'
+    opcode = word(image, pc)
+    assert opcode & 0xf000 == 0xc000
+    displacement = opcode & 0xfff
+    if displacement & 0x800:
+        displacement -= 0x1000
+    destination = pc + 2 + 2 * displacement
+    assert target(pc) == destination
+    return destination, 3  # non-taken BRNE plus RJMP
+
+
 def cold_startup(board, image, dump, symbols, ins, crt, recovery):
     """Cold reset/verified recovery only, not arbitrary inherited peripherals.
 
@@ -116,21 +144,18 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
     elapsed,ne=bss(r"\(anonymous namespace\)::elapsedMs",4)
     fraction,_=bss(r"\(anonymous namespace\)::remainder",1)
     watched={started,active,fraction,*range(duty,duty+n),*range(elapsed,elapsed+ne)}
-    # The validated CRT clears BSS and executes exactly one straight-line
-    # constructor. Establish that this constructor cannot set watched state.
-    reg={"r1":0};pc=int(crt["constructor"],16)
-    while True:
-        w,op,arg=read(pc);pc+=w
-        if op=="ret":break
-        if op=="ldi":
-            r,v=arg.split(", ");reg[r]=int(v,16);continue
-        dst,src=arg.split(", ")
-        if op=="sts":a=int(dst,16)
-        else:
-            assert op in ("st","std")
-            m=re.fullmatch(r"Z(?:\+(\d+))?",dst);assert m
-            a=reg["r30"]+256*reg["r31"]+int(m[1] or 0)
-        if a in watched:assert reg[src]==0,(board,hex(a),reg[src])
+    # Reuse the same bounded, exact-byte constructor proof as A73.
+    # BSS starts zero. Reject every nonzero write to a watched byte, even
+    # if a later store would overwrite it with zero.
+    def check_store(address, value):
+        if address in watched:
+            assert value == 0, (board, hex(address), value)
+    count, depth = startup.verify_constructor(
+        board, read, lambda site: fg.target(ins[site][2]),
+        int(crt["constructor"],16), symbol("__data_start")[0]-0x800000,
+        be, symbol("_end")[0]-0x800000, symbol("__stack")[0], check_store)
+    assert count == crt["constructorInstructions"]
+    assert depth == crt["preMainStackBytes"]
 
     # The verified reset JMP, eight .init2 one-cycle instructions and
     # .init3 sequence put the second WDTCSR write 23 CPU cycles after
@@ -159,7 +184,7 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
     # GCC may emit a frame before CLI. Authenticate the complete sequence;
     # only unused stack SRAM and SPL/SPH may be touched before the initializer.
     frame_bytes = 0
-    frame_rcall = None
+    frame_rcalls = set()
     if read(pc)[1] == "push":
         def frame_instruction(op, arg, cost):
             nonlocal pc, cycles
@@ -169,17 +194,22 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
             cycles += cost
         frame_instruction("push", "r28", 2)
         frame_instruction("push", "r29", 2)
-        if read(pc)[1] == "rcall":
-            # RCALL k=0 pushes the 3-byte next PC in four clocks and
-            # continues at that same PC. Any other destination is a call.
-            frame_rcall = pc
+        # Only known linked AVR-GCC allocation shapes: the historical
+        # two zero pushes / single RCALL, and three RCALL + two zero pushes.
+        # A true RCALL with a nonzero displacement is never a reservation.
+        calls = pushes = 0
+        while read(pc)[1] == "rcall":
+            assert calls < 3
+            frame_rcalls.add(pc)
             assert word(image, pc) == 0xd000 and fg.target(ins[pc][2]) == pc+2
             frame_instruction("rcall", ".+0", 4)
-            frame_bytes = 5
-        else:
+            calls += 1
+        while read(pc)[1] == "push":
+            assert pushes < 2
             frame_instruction("push", "r1", 2)
-            frame_instruction("push", "r1", 2)
-            frame_bytes = 4
+            pushes += 1
+        assert (calls, pushes) in ((0, 2), (1, 0), (3, 2)), (board, calls, pushes)
+        frame_bytes = 2 + 3*calls + pushes
         frame_instruction("in", "r28, 0x3d", 1)
         frame_instruction("in", "r29, 0x3e", 1)
         static_end = symbol("_end")[0] - 0x800000
@@ -207,7 +237,7 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
         if op not in ("call","rcall","jmp","rjmp") and not op.startswith("br"):
             continue
         m=re.search(r";\s*0x([0-9a-f]+)\s*<",arg)
-        if m and main<=int(m[1],16)<pc and site != frame_rcall:
+        if m and main<=int(m[1],16)<pc and site not in frame_rcalls:
             incoming.append((site,op,int(m[1],16)))
     ctor_walk=symbol("__do_global_ctors")[0]
     assert len(incoming)==1 and incoming[0][1:]==("call",main) and incoming[0][0]==ctor_walk+32,(board,incoming)
@@ -215,9 +245,9 @@ def cold_startup(board, image, dump, symbols, ins, crt, recovery):
     # Proven BSS-zero branch: watchdogStarted cannot be true on this path.
     w,op,arg=read(pc);assert (op,arg)==("lds",f"r24, 0x{started:04X}");pc+=w;cycles+=2
     w,op,arg=read(pc);assert (op,arg)==("and","r24, r24");pc+=w;cycles+=1
-    w,op,arg=read(pc);assert op=="brne";pc+=w;cycles+=1
-    assert fg.target(ins[pc-w][2])==pc+ins[pc][0]
-    w,op,arg=read(pc);assert op=="rjmp";pc=fg.target(ins[pc][2]);cycles+=2
+    pc, branch_cycles = cold_zero_watchdog_branch(image, read, lambda site: fg.target(ins[site][2]), pc)
+    assert main <= pc < main + symbol("main")[1]
+    cycles += branch_cycles
     w,op,arg=read(pc);assert (op,arg)==("sts",f"0x{active:04X}, r1");pc+=w;cycles+=2
     gpio=("0x08, 0","0x07, 0") if board=="RF1000" else ("0x02, 7","0x01, 7")
     for args in gpio:

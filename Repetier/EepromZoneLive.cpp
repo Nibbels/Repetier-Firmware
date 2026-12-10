@@ -35,10 +35,8 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
             w.f32(at(Field::F_XAXIS_STEPS_PER_MM,4*a),Printer::stepsPerMm(a));
             w.f32(at(Field::F_X_LENGTH,4*a),Printer::axisLengthMm(a));
         }
-        for(uint8_t a=X_AXIS;a<=Y_AXIS;++a)
-            w.u8(at(Field::F_RF_MICRO_STEPS_X,a),Drv8711::microstepMode(a));
-        w.u8(Field::ReservedGeometry,0);
-        w.u16(Field::ReservedZJogSteps,0);break;
+        w.u8(Field::F_RF_MICRO_STEPS_XY,Drv8711::modeValue(Drv8711::microstepMode(Drv8711::MicrostepGroup::XY)));
+        break;
     case Feedrates:
         for(uint8_t a=0;a<3;++a) {
             w.f32(at(Field::F_X_MAX_FEEDRATE,4*a),Printer::axisMaxFeedrate(a));
@@ -56,21 +54,27 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
     case MotorCurrent:
         for(uint8_t a=0;a<5;++a)w.u8(at(Field::F_RF_MOTOR_CURRENT,a),Drv8711::configuredCurrent(a));
         break;
+    case ECalibration:
+        w.u8(Field::F_RF_MICRO_STEPS_E,Drv8711::modeValue(Drv8711::microstepMode(Drv8711::MicrostepGroup::E)));
+        for(uint8_t tool=0;tool<NUM_EXTRUDER;++tool) {
+            const uint8_t delta=tool*CalibrationStride;
+            w.f32(at(Field::F_E0_STEPS_PER_MM,delta),extruder[tool].stepsPerMM);
+            w.f32(at(Field::F_E0_MAX_ACCELERATION,delta),extruder[tool].maxAcceleration);
+        }
+        break;
     case Extruder0Motion: case Extruder1Motion: {
         const uint8_t tool=id-Extruder0Motion, delta=tool*SlotSize;
         if(tool<NUM_EXTRUDER) {
             const auto& e=extruder[tool];
-            w.f32(at(Field::F_E0_STEPS_PER_MM,delta),e.stepsPerMM);
             w.f32(at(Field::F_E0_MAX_FEEDRATE,delta),e.maxFeedrate);
             w.f32(at(Field::F_E0_MAX_START_FEEDRATE,delta),e.maxEJerk);
-            w.f32(at(Field::F_E0_MAX_ACCELERATION,delta),e.maxAcceleration);
             w.f32(at(Field::F_E0_ADVANCE_L,delta),e.advanceL);
             w.f32(at(Field::F_E0_X_OFFSET,delta),e.offsetMM[X_AXIS]);
             w.f32(at(Field::F_E0_Y_OFFSET,delta),e.offsetMM[Y_AXIS]);
         } else {
-            const uint8_t zeros[28]={};w.bytes(at(Field::F_E0_STEPS_PER_MM,delta),zeros,28);
+            const uint8_t zeros[20]={};w.bytes(at(Field::F_E0_MAX_FEEDRATE,delta),zeros,20);
         }
-        w.u8(at(Field::F_RF_MICRO_STEPS_E0,delta),Drv8711::microstepMode(E_AXIS+tool));break;
+        break;
     }
     case Hotend0: case Hotend1: {
         const uint8_t tool=id-Hotend0, delta=tool*SlotSize;
@@ -94,7 +98,7 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         w.u16(Field::F_RF_PREHEAT_A_BED,a.bed);w.u16(Field::F_RF_PREHEAT_A_HOTEND,a.hotend);
         w.u16(Field::F_RF_PREHEAT_B_BED,b.bed);w.u16(Field::F_RF_PREHEAT_B_HOTEND,b.hotend);break;
     }
-    case ZOffset:w.u32(Field::F_RF_Z_OFFSET,Printer::zOffset.manualMicrometers());break;
+    case ZOffset:w.u32(Field::F_RF_Z_OFFSET,0);break; // reserved schema-5 record
     case SenseOffset: {
         const auto saved=Printer::senseOffsetControl.storedLimits();
         w.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX,saved.maxMicrometers);
@@ -117,13 +121,11 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPX,p.xMicrometers);w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY1,p.yAtXMinMicrometers);
         w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2,p.yAtXMaxMicrometers);break;
     }
-    case Panel:
-        w.panel(Printer::zDisplayMode());break;
     case Lighting: {
         w.u8(Field::F_RF_CASE_LIGHT_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::CaseLight));
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-        w.u8(Field::F_RF_FET1_MODE,HOTEND_COOLER_USES_PIN(X42_PIN)?0:AccessoryOutputs::state(AccessoryOutputs::Output::Fet1));
-        w.u8(Field::F_RF_FET2_MODE,HOTEND_COOLER_USES_PIN(X44_PIN)?0:AccessoryOutputs::state(AccessoryOutputs::Output::Fet2));
+        w.u8(Field::F_RF_FET1_MODE,FET1_IS_ACCESSORY?AccessoryOutputs::state(AccessoryOutputs::Output::Fet1):0);
+        w.u8(Field::F_RF_FET2_MODE,FET2_IS_ACCESSORY?AccessoryOutputs::state(AccessoryOutputs::Output::Fet2):0);
 #if FET3_IS_ACCESSORY
         w.u8(Field::F_RF_FET3_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::Fet3));
 #else
@@ -138,8 +140,8 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         w.u8(Field::F_RF_PART_FAN_SPEED,HAL::partFanDivisor());
         w.u8(Field::F_RF_PART_FAN_PWM_MIN,HAL::partFanMinDuty());w.u8(Field::F_RF_PART_FAN_PWM_MAX,HAL::partFanMaxDuty());break;
     case System:
-        w.u32(Field::F_MAX_INACTIVE_TIME,Printer::inactivity.shutdownTimeout());
-        w.u32(Field::F_STEPPER_INACTIVE_TIME,Printer::inactivity.stepperTimeout());break;
+        w.u8(Field::F_MOTOR_IDLE_QUANTA,Printer::inactivity.motorPreference());
+        w.u8(Field::F_HEAT_IDLE_QUANTA,Printer::inactivity.heatPreference());break;
     default:return false;
     }
     return w.complete();
@@ -154,9 +156,10 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
             Printer::setStepsPerMm(a,d.f32(at(Field::F_XAXIS_STEPS_PER_MM,4*a)));
             Printer::setAxisLengthMm(a,d.f32(at(Field::F_X_LENGTH,4*a)));
         }
-        for(uint8_t a=X_AXIS;a<=Y_AXIS;++a) {
-            const uint8_t mode=d.u8(at(Field::F_RF_MICRO_STEPS_X,a));
-            if(Drv8711::microstepMode(a)!=mode)Drv8711::setMicrostepMode(a,mode);
+        {
+            const auto mode=static_cast<Drv8711::MicrostepMode>(d.u8(Field::F_RF_MICRO_STEPS_XY));
+            if(Drv8711::microstepMode(Drv8711::MicrostepGroup::XY)!=mode)
+                Drv8711::setMicrostepMode(Drv8711::MicrostepGroup::XY,mode);
         }
         break;
     case Feedrates:
@@ -177,14 +180,23 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
         for(uint8_t a=0;a<5;++a) {
             Drv8711::setConfiguredCurrent(a,d.u8(at(Field::F_RF_MOTOR_CURRENT,a)));
         }break;
+    case ECalibration: {
+        const auto mode=static_cast<Drv8711::MicrostepMode>(d.u8(Field::F_RF_MICRO_STEPS_E));
+        if(Drv8711::microstepMode(Drv8711::MicrostepGroup::E)!=mode)
+            Drv8711::setMicrostepMode(Drv8711::MicrostepGroup::E,mode);
+        for(uint8_t tool=0;tool<NUM_EXTRUDER;++tool) {
+            const uint8_t delta=tool*CalibrationStride;
+            extruder[tool].stepsPerMM=d.f32(at(Field::F_E0_STEPS_PER_MM,delta));
+            extruder[tool].maxAcceleration=d.f32(at(Field::F_E0_MAX_ACCELERATION,delta));
+        }
+        break;
+    }
     case Extruder0Motion: case Extruder1Motion: {
         const uint8_t tool=id-Extruder0Motion,delta=tool*SlotSize;
-        const uint8_t mode=d.u8(at(Field::F_RF_MICRO_STEPS_E0,delta));
-        if(Drv8711::microstepMode(E_AXIS+tool)!=mode)Drv8711::setMicrostepMode(E_AXIS+tool,mode);
         if(tool<NUM_EXTRUDER) {
             auto& e=extruder[tool];
-            e.stepsPerMM=d.f32(at(Field::F_E0_STEPS_PER_MM,delta));e.maxFeedrate=d.f32(at(Field::F_E0_MAX_FEEDRATE,delta));
-            e.maxEJerk=d.f32(at(Field::F_E0_MAX_START_FEEDRATE,delta));e.maxAcceleration=d.f32(at(Field::F_E0_MAX_ACCELERATION,delta));
+            e.maxFeedrate=d.f32(at(Field::F_E0_MAX_FEEDRATE,delta));
+            e.maxEJerk=d.f32(at(Field::F_E0_MAX_START_FEEDRATE,delta));
             e.advanceL=d.f32(at(Field::F_E0_ADVANCE_L,delta));
             e.offsetMM.restoreAxis(X_AXIS, d.f32(at(Field::F_E0_X_OFFSET,delta)));
             e.offsetMM.restoreAxis(Y_AXIS, d.f32(at(Field::F_E0_Y_OFFSET,delta)));
@@ -208,7 +220,7 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
     case Preheat:
         Printer::preheatProfiles.readStored(PreheatProfiles::Profile::A,{int16_t(d.u16(Field::F_RF_PREHEAT_A_BED)),int16_t(d.u16(Field::F_RF_PREHEAT_A_HOTEND))});
         Printer::preheatProfiles.readStored(PreheatProfiles::Profile::B,{int16_t(d.u16(Field::F_RF_PREHEAT_B_BED)),int16_t(d.u16(Field::F_RF_PREHEAT_B_HOTEND))});break;
-    case ZOffset:Printer::zOffset.setManualMicrometers(int32_t(d.u32(Field::F_RF_Z_OFFSET)),Printer::stepsPerMm(Z_AXIS));break;
+    case ZOffset:break; // the selected external profile owns the live value
     case SenseOffset: {
         const int16_t digits=d.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS),limit=d.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX);
         Printer::senseOffsetControl.publishStoredLimits(digits,limit);
@@ -230,13 +242,11 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
         Printer::wobbleCorrection.setProfile({int8_t(d.u8(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY)),
             int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPX)),int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY1)),
             int16_t(d.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2))});break;
-    case Panel:
-        Printer::restoreZDisplayMode(d.u8(Field::F_RF_Z_MODE));break;
     case Lighting:
         AccessoryOutputs::stage(AccessoryOutputs::Output::CaseLight,d.u8(Field::F_RF_CASE_LIGHT_MODE));
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-        if(!HOTEND_COOLER_USES_PIN(X42_PIN))AccessoryOutputs::stage(AccessoryOutputs::Output::Fet1,d.u8(Field::F_RF_FET1_MODE));
-        if(!HOTEND_COOLER_USES_PIN(X44_PIN))AccessoryOutputs::stage(AccessoryOutputs::Output::Fet2,d.u8(Field::F_RF_FET2_MODE));
+        if(FET1_IS_ACCESSORY)AccessoryOutputs::stage(AccessoryOutputs::Output::Fet1,d.u8(Field::F_RF_FET1_MODE));
+        if(FET2_IS_ACCESSORY)AccessoryOutputs::stage(AccessoryOutputs::Output::Fet2,d.u8(Field::F_RF_FET2_MODE));
 #if FET3_IS_ACCESSORY
         AccessoryOutputs::stage(AccessoryOutputs::Output::Fet3,d.u8(Field::F_RF_FET3_MODE));
 #endif
@@ -246,8 +256,9 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
         HAL::setPartFanDutyRange(d.u8(Field::F_RF_PART_FAN_PWM_MIN),d.u8(Field::F_RF_PART_FAN_PWM_MAX));
         HAL::setPartFanDivisor(d.u8(Field::F_RF_PART_FAN_SPEED));break;
     case System:
-        Printer::inactivity.setShutdownTimeout(d.u32(Field::F_MAX_INACTIVE_TIME));
-        Printer::inactivity.setStepperTimeout(d.u32(Field::F_STEPPER_INACTIVE_TIME));break;
+        if(!Printer::inactivity.restorePreferences(d.u8(Field::F_MOTOR_IDLE_QUANTA),
+                                                  d.u8(Field::F_HEAT_IDLE_QUANTA)))return false;
+        break;
     default:return false;
     }
     return d.good();

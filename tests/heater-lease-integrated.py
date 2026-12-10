@@ -42,6 +42,7 @@ frame=hal[start:hal.index("    if (pwm_count_cooler == 0)",start)]
 prelude=r"""
 #include <cassert>
 #include <cstdint>
+#include "TemperatureAdcDomain.h"
 #include <cstdio>
 #include <initializer_list>
 #define F_CPU 16000000UL
@@ -454,7 +455,37 @@ static void checkPreWatchdogReset(){
       }
     std::puts("runtime terminal reset: all active/flag/saved-I states PASS");
 }
+
+static void checkFullAdcRailDomain() {
+    // Include impossible hardware outputs: they must remain rejected.
+    for(uint32_t value=0; value<=UINT16_MAX; ++value) {
+        const uint16_t raw=uint16_t(value);
+        const bool interior=value>=1 && value<=4091;
+        resetFixture(0); publish(0,raw);
+        {
+            HAL::HeaterSample ticket; uint16_t observed;
+            assert(ticket.read(0,observed) && observed==raw);
+            assert(bool(heaterSampleState[0]&SampleReserved)==interior);
+            HAL::setHeaterDuty(0,255,&ticket);
+            assert(requestedDuty[0]==(interior?255:0));
+        }
+        // A rail must revoke an old ticket even if a plausible value follows.
+        resetFixture(0); publish(0);
+        {
+            HAL::HeaterSample old; uint16_t observed;
+            assert(old.read(0,observed) && observed==1234);
+            publish(0,raw);
+            assert(bool(heaterSampleState[0]&SampleReserved)==interior);
+            publish(0);
+            HAL::setHeaterDuty(0,255,&old);
+            assert(requestedDuty[0]==(interior?255:0));
+        }
+    }
+    std::puts("PASS ADC all 65536 uint16_t values: new grant and intervening publication");
+}
+
 int main(){
+    checkFullAdcRailDomain();
     checkFeedMaskEquivalence();
     checkZeroRevocation();
     checkAllHeaterRevocation();
@@ -732,5 +763,5 @@ with tempfile.TemporaryDirectory() as temp:
                    "\nstatic void startFrame(uint8_t pwm_count_heater){InterruptProtectedBlock lock;\n"+frame+"\n}\n"+main.replace("RESET_SOURCE",reset))
     for n in (1,2):
         subprocess.run(["g++","-std=c++11","-Wall","-Wextra","-Werror","-O2",
-                        f"-DNUM_EXTRUDER={n}",str(cpp),"-o",str(exe)],check=True)
+                        f"-DNUM_EXTRUDER={n}","-I",str(root/"Repetier"),str(cpp),"-o",str(exe)],check=True)
         subprocess.run([str(exe)],check=True)

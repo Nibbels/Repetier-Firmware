@@ -25,8 +25,30 @@ def check_retired_hal_accessors():
     print("Retired typed HAL EEPROM accessors: no maintained source references", flush=True)
 
 
+def check_retired_z_scale():
+    # A full maintained-tree token audit, not a grep over selected callers.
+    # Historical detached evidence is outside these directories.
+    retired = re.compile(
+        r"\b(?:ZMode|[zZ]DisplayMode|restoreZDisplayMode|toggleZDisplayMode|storeZDisplayMode|"
+        r"Z_VALUE_MODE_\w+|DEFAULT_Z_SCALE_MODE|UI_ACTION_ZMODE|UI_TEXT_Z_MODE\w*|"
+        r"ui_menu_z_mode|ui_text_z_mode_\w+|currentZPositionMM|tEPRZMode|F_RF_Z_MODE|"
+        r"ReservedPanelModes|ReservedPanelOptions)\b|%zm"
+    )
+    matches = []
+    for directory in (FW, ROOT / "tests", ROOT / "tools"):
+        for path in sorted(directory.rglob("*")):
+            if path == pathlib.Path(__file__).resolve() or path.suffix not in (".h", ".hpp", ".c", ".cpp", ".ino", ".inc", ".py", ".S", ".js", ".cjs"):
+                continue
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if retired.search(line):
+                    matches.append(f"{path.relative_to(ROOT)}:{number}: {line.strip()}")
+    assert not matches, "Retired Z-scale references:\n" + "\n".join(matches)
+    print("Retired Z scale: no maintained source references", flush=True)
+
+
 def main():
     check_retired_hal_accessors()
+    check_retired_z_scale()
     preheat = (FW / "PreheatProfiles.cpp").read_text(encoding="utf-8")
     hal = (FW / "HAL.h").read_text(encoding="utf-8")
     ui = (FW / "UiSettings.cpp").read_text(encoding="utf-8")
@@ -46,7 +68,7 @@ def main():
         command = commands[commands.index("void Commands::setFanSpeed("):commands.index("void Commands::emergencyStop()")]
         (work / "part-fan-command.inc").write_text(command.replace("void Commands::", "void "), encoding="utf-8")
         thermal = (FW / "GCodeThermal.cpp").read_text(encoding="utf-8")
-        (work / "part-fan-gcode.inc").write_text(thermal[thermal.index("void startPartFan("):thermal.index("void waitForHotendWithParameters(")], encoding="utf-8")
+        (work / "part-fan-gcode.inc").write_text(thermal[thermal.index("void startPartFan("):thermal.index("void waitForHotend(")], encoding="utf-8")
         live = (FW / "EepromZoneLive.cpp").read_text(encoding="utf-8")
         (work / "live-settings.inc").write_text(live.replace('#include "Repetier.h"\n', "", 1).replace('#include "StepExecutor.h"\n', "", 1), encoding="utf-8")
         runtime = (FW / "EepromZoneRuntime.cpp").read_text(encoding="utf-8")
@@ -55,14 +77,17 @@ def main():
             return runtime[start:runtime.index(last, start)]
         (work / "runtime-menu.inc").write_text(
             section("bool idle() {", "bool persist(const Patch*")
+            + section("void reportRecovery()", "bool loadFull(")
             + section("bool EEPROM::settingsReady()", "void EEPROM::init()")
-            + section("bool EEPROM::storePressureLimits(", "void EEPROM::storeMicrostepConfiguration("),
+            + section("bool EEPROM::storePressureLimits(", "bool EEPROM::storeMicrostepConfiguration("),
             encoding="utf-8")
-        zone_exe = work / "zones"
-        subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-                        "-I", str(FW), str(ROOT / "tests" / "eeprom-zones.cpp"),
-                        "-o", str(zone_exe)], check=True)
-        subprocess.run([str(zone_exe)], check=True)
+        for tools in (1, 2):
+            zone_exe = work / "zones"
+            subprocess.run(["c++", "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            f"-DNUM_EXTRUDER={tools}", "-I", str(FW),
+                            str(ROOT / "tests" / "eeprom-zones.cpp"),
+                            "-o", str(zone_exe)], check=True)
+            subprocess.run([str(zone_exe)], check=True)
         setters = hal[hal.index("    static inline void eprSetByte("):hal.index("    // Faster version of InterruptProtectedBlock.")]
         (work / "hal-eeprom.inc").write_text(setters, encoding="utf-8")
         # Replay the production helper itself after splitting its stack lifetime
@@ -76,7 +101,7 @@ def main():
         start = motion.index("    case UI_ACTION_HOMING_FEEDRATE_X:")
         end = motion.index("\n    }\n}", start)
         (work / "feedrate-ui.inc").write_text(motion[start:end], encoding="utf-8")
-        persist = section("void EEPROM::storeMicrostepConfiguration(", "void EEPROM::storeCaseLight(")
+        persist = section("bool EEPROM::storeMicrostepConfiguration(", "void EEPROM::storeCaseLight(")
         (work / "microstep-persist.inc").write_text(persist, encoding="utf-8")
         for tools in (1, 2):
             exe = work / "write-paths"

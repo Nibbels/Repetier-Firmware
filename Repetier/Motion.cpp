@@ -211,16 +211,24 @@ int32_t PrintLine::guardedAxisPosition(uint8_t axis) {
 }
 
 GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
-                                             uint16_t stepsPerSecond, GuardedStop stop) {
-    UIDisplay::ScopedActionExclusion panelExclusion(uid);
+                                             uint16_t stepsPerSecond, GuardedStop stop,
+                                             GuardedMoveOwner owner) {
+    const bool output = owner == GuardedMoveOwner::Presentation;
+    // Presentation starts only from the outer foreground. Its restricted
+    // panel navigation must retain the ordinary Stop/Reset confirmation.
+    UIDisplay::ScopedActionExclusion panelExclusion(uid, !output);
     if (axis > Z_AXIS || !stepsPerSecond ||
         (stop != GuardedStop::Closed && stop != GuardedStop::Open && stop != GuardedStop::Distance))
         return {GuardedMoveStatus::Denied, 0};
 
     const int32_t origin = guardedAxisPosition(axis);
-    const auto admitted = [axis] {
+    const auto admitted = [axis, stop, output] {
+        const bool ownerAdmitted = output
+            ? (Printer::printJob.presenting() && stop == GuardedStop::Distance &&
+               (axis == Y_AXIS || axis == Z_AXIS) && Printer::areAxisHomed())
+            : Printer::printJob.isIdle();
         return !Printer::blockAll && Printer::movementUnlocked() &&
-               Printer::printJob.isIdle() && !Printer::pause.blocksCalibration() &&
+               ownerAdmitted && !Printer::pause.blocksCalibration() &&
                !hasLines() && !directMoveActive() && !isAnyScanRunning() &&
                Printer::isAxisHomed(axis) && !Printer::zMotion.compensationEnabled() &&
                Printer::zMotion.correctionCleared();
@@ -258,7 +266,6 @@ GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
     steps[axis] = static_cast<int32_t>(delta);
     if (!Printer::directPosition(axis).canRequest(steps[axis]))
         return {GuardedMoveStatus::Denied, origin};
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
     {
         InterruptProtectedBlock lock;
         if (!admitted() || guardedAxisPosition(axis) != origin)
@@ -272,9 +279,10 @@ GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
     prepareDirectMove(steps, false, feedrate, stop);
     while (directMoveActive())
         Commands::checkForPeriodicalActions(Calibrating);
-    Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
     const int32_t position = guardedAxisPosition(axis);
-    if (Printer::blockAll || Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(axis))
+    if (position != origin) Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
+    if (Printer::blockAll || Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(axis) ||
+        (output && (!Printer::printJob.presenting() || !Printer::areAxisHomed())))
         return {GuardedMoveStatus::Cancelled, position};
     if (stop == GuardedStop::Distance)
         return {position == targetSteps ? GuardedMoveStatus::PositionReached : GuardedMoveStatus::Limit, position};
@@ -343,7 +351,7 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
         direct.stepsRemaining = direct.delta[Z_AXIS];
         // A fixed-rate scan consumes only this member of the direct profile.
         direct.directProfile.plateauTicks = scanPeriod;
-        direct.stepProfile.fAcceleration = direct.stepProfile.advanceL = 0;
+        direct.stepProfile.advanceL = 0;
         direct.stepProfile.vStart = direct.stepProfile.vEnd = direct.stepProfile.vMax = rate;
         direct.fullSpeed = feedrate;
         direct.task = DIRECT_PREPARED;
@@ -426,20 +434,25 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, float 
                                                         primaryAcceleration,panelJog);
     direct.markStepProfileReady();
 
-    InterruptProtectedBlock publish;
-    if (Printer::blockAll
-        || Printer::printJob.emergencyLocked() || !directMovePreparing(direct.task)
-    ) {
-        abortDirectMoveForEmergency();
-        // Fixed physical axes: no variable index/stride calculation under IRQ mask.
-        Printer::stopDirectAxis(X_AXIS);
-        Printer::stopDirectAxis(Y_AXIS);
-        Printer::stopDirectAxis(Z_AXIS);
-        Printer::stopDirectAxis(E_AXIS);
-        return;
+    bool cancelled;
+    {
+        InterruptProtectedBlock publish;
+        if (Printer::blockAll
+            || Printer::printJob.emergencyLocked() || !directMovePreparing(direct.task)
+        ) {
+            abortDirectMoveForEmergency();
+            // Fixed physical axes: no variable index/stride calculation under IRQ mask.
+            Printer::stopDirectAxis(X_AXIS);
+            Printer::stopDirectAxis(Y_AXIS);
+            Printer::stopDirectAxis(Z_AXIS);
+            Printer::stopDirectAxis(E_AXIS);
+            return;
+        }
+        cancelled = direct.task == DIRECT_PREPARING_STOPPED;
+        direct.task = cancelled ? DIRECT_PREPARED_CANCELLED :
+            (stoppable ? DIRECT_PREPARED_STOPPABLE : DIRECT_PREPARED);
     }
-    direct.task = direct.task == DIRECT_PREPARING_STOPPED ? DIRECT_PREPARED_CANCELLED :
-        (stoppable ? DIRECT_PREPARED_STOPPABLE : DIRECT_PREPARED);
+    if (!cancelled) Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
 }
 
 // Call with interrupts masked. During preparation only the phase is shared.

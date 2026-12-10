@@ -33,13 +33,13 @@ inline bool deciC(float v,int16_t& out) {
     out=int16_t(rounded);return true;
 }
 // Adapter for the immutable ThermalEmergency::Record. No extra permanent
-// payload. Conversion is solely for log display. Source remains alive and
-// unchanged until Ring::step reports commit/failure. Does not read sensors.
+// payload. Conversion is solely for log display; the caller copies the
+// immutable record into its transaction evidence buffer. Does not read sensors.
 template<class Record,uint8_t HeaterCount> class ThermalSource {
     static_assert(HeaterCount==2||HeaterCount==3,"RF heater count");
     const Record& r_;
     using E=decltype(r_.evidence);
-    // Version 1 copies the evidence mask, not a live safety decision.
+    // The payload copies the evidence mask, not a live safety decision.
     // Reject a changed evidence-bit assignment rather than silently
     // changing the stored diagnostic format.
     static_assert(uint16_t(E::Measured)==Format::MeasuredValid &&
@@ -54,7 +54,7 @@ template<class Record,uint8_t HeaterCount> class ThermalSource {
                   uint16_t(E::Window)==Format::WindowValid &&
                   uint16_t(E::SensorType)==Format::SensorTypeValid &&
                   uint16_t(E::PowerLimit)==Format::PowerLimitValid,
-                  "Thermal evidence must match the EventLog v1 validity bits");
+                  "Thermal evidence must match the EventLog validity bits");
     uint8_t id() const {
         if(r_.channel>HeaterCount)return 0;
         const auto channel=r_.channel==HeaterCount?Channel::System:
@@ -103,43 +103,6 @@ public:
         case Format::Id:return id();
         default:return 0;
         }
-    }
-};
-
-// First and first-fire records are immutable in the existing ledger.
-// Consume them in order even if escalation arrives during an EEPROM write.
-// Reconstruct the tiny reference adapter on each visit; no 32-byte buffer.
-// A fault present from the start as firstFire is written once, not twice.
-enum class Capture : uint8_t { First, Fire, Done };
-template<uint8_t HeaterCount> class ThermalCapture {
-    Capture phase_=Capture::First;
-public:
-    template<uint8_t Slots,class Store,class Ledger>
-    Progress service(Ring<Slots>& ring,Store& store,const Ledger& ledger) {
-        if(!ledger.active()||phase_==Capture::Done)return Progress::Idle;
-        if(ring.failed())return Progress::Failed;
-        if(!ring.initialized())return ring.scanStep(store);
-        const auto& first=ledger.first();
-        const auto& fire=ledger.firstFire();
-        // Deduce the unqualified record type from const references.
-        return serviceRecord(ring,store,ledger,first,fire);
-    }
-private:
-    template<uint8_t Slots,class Store,class Ledger,class Record>
-    Progress serviceRecord(Ring<Slots>& ring,Store& store,const Ledger& ledger,
-                           const Record& first,const Record& fire) {
-        (void)ledger;
-        if(phase_==Capture::Fire && thermalReason(fire.cause)==0)return Progress::Idle;
-        ThermalSource<Record,HeaterCount> source(phase_==Capture::First?first:fire);
-        if(!ring.pending()&&!ring.begin(source))return Progress::Failed;
-        const auto result=ring.step(store,source);
-        if(result==Progress::CommittedEntry){
-            if(phase_==Capture::Fire ||
-               (first.channel==fire.channel&&first.cause==fire.cause))
-                phase_=Capture::Done;
-            else phase_=Capture::Fire;
-        }
-        return result;
     }
 };
 }

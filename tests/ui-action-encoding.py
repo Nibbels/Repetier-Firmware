@@ -22,12 +22,14 @@ def replay():
     bodies = (section(ui, "// Panel input and status-page timing.", "bool UIMenuEntry::showEntry()")
               + section(ui, "void UIDisplay::closeMaintenance()", "uint8_t UIDisplay::pidMenuHeater() const")
               + section(ui, "static bool isPanelExtrusionKey(", "bool UIDisplay::needsFastKeyService(")
-              + section(ui, "void UIDisplay::fastAction()", "} // unlock") + "}\n")
+              + section(ui, "void UIDisplay::fastAction()", "void UIDisplay::dismissRecoveryDialog()")
+              + section(ui, "void UIDisplay::exitmenu()", "} // unlock") + "}\n")
     source = r'''
 #include <cassert>
 #include <cstdint>
 #include <initializer_list>
 #include "PanelJogKeys.h"
+#include "UiInfoPages.h"
 using millis_t = uint32_t;
 #define PSTR(s) (s)
 ''' + ids + "\n" + r'''
@@ -51,8 +53,9 @@ namespace PrintLine { bool hasStoppableDirectMove() { return false; } void stopD
 namespace Printer {
     bool blockAll = false, moving = false;
     unsigned unlocks, brakes, moves;
-    struct { bool locked = false; bool emergencyLocked() { return locked; }
-             bool commandsBlocked() { return locked; } bool isIdle() { return true; } } printJob;
+    struct { bool locked = false, completion = false; bool emergencyLocked() { return locked; }
+             bool commandsBlocked() { return locked; } bool isIdle() { return !completion; }
+             bool externalChangesBlocked() const { return locked || completion; } } printJob;
     struct { bool isSettled() { return true; } bool manualExtrusionActive() { return false; } } pause;
     bool panelJogActive() { return moving; }
     void releasePanelJog() { ++brakes; }
@@ -135,6 +138,17 @@ int main() {
     assert(u.menuLevel==1 && !u.actions && u.confirmationRows_==4);
     u.executeMenuCommand(UI_ACTION_HOME_X);
     assert(u.commands==1 && u.lastDispatched==UI_ACTION_HOME_X);
+    // Direct commands and movement unlocking remain forbidden in completion,
+    // but normal navigation must still be admitted by the key dispatcher.
+    Printer::printJob.completion=true;
+    u.activeAction=99;
+    u.executeAction(UI_ACTION_HOME_X);u.executeMenuCommand(UI_ACTION_HOME_X);
+    assert(u.commands==1 && !u.actions && !u.activeAction);
+    const auto unlocks=Printer::unlocks;
+    u.nextRaw=UI_ACTION_OK;u.fastAction();HAL::now+=20;u.slowAction();
+    assert(u.actions==1 && u.lastDispatched==UI_ACTION_OK && Printer::unlocks==unlocks);
+    u.actions=0;
+    Printer::printJob.completion=false;
     Printer::blockAll=true;
     u.executeAction(UI_ACTION_DUMMY);u.executeMenuCommand(UI_ACTION_HOME_X);
     assert(!Commands::resets && u.commands==1 && !u.actions);

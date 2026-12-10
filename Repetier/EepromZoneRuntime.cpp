@@ -13,7 +13,6 @@ namespace {
 AvrDevice device;
 bool loaded=false;
 volatile bool outputsAdmitted=false;
-bool lastOk=false;
 bool settingsFaultLatched=false;
 uint32_t pending=AllAlerts;
 constexpr uint32_t OrdinaryAlerts=AllAlerts&~blockBit(BedSafety);
@@ -41,7 +40,6 @@ void revokeOutputs() {
     Printer::lockMovement();
 }
 void failSettings(Result result) {
-    lastOk=false;
     if(settingsFaultLatched)return;
     // Latch admission before any cleanup or diagnostic output. A failed
     // statistics-page read must not recursively render the same page.
@@ -51,34 +49,44 @@ void failSettings(Result result) {
     // Not a sensor fault: separate settings failure, terminal this boot.
     Com::printErrorFLN(PSTR("EEPROM settings fault"));
     Com::printFLN(PSTR("EEPROM result: "),int(result));
+    uid.dismissRecoveryDialog();
     UI_STATUS("EEPROM fault"); // deferred render, never re-enter EEPROM here
 }
 bool accept(Result result) {
-    if(settingsFaultLatched){lastOk=false;return false;}
-    if(result==Result::Ok){lastOk=true;return true;}
+    if(settingsFaultLatched)return false;
+    if(result==Result::Ok)return true;
     failSettings(result);return false;
 }
 bool persist(const Patch* edits,uint8_t count) {
-    if(!loaded){lastOk=false;return false;}
+    if(!loaded)return false;
     auto s=session();
     return accept(s.patch(edits,count));
 }
 bool persist(Patch p){return persist(&p,1);}
 bool saveLive(uint32_t mask) {
-    if(!loaded){lastOk=false;return false;}
+    if(!loaded)return false;
     LiveSettings provider;
     auto s=session();
     return accept(s.save(mask,provider));
 }
 void progress(){device.service();GCodeInput::keepAlive(Processing);}
 bool invalidateMeshes() {
-    if(!BedMesh::invalidateAllStored(progress)) {
+    if(!BedMesh::invalidateAllStored()) {
         failSettings(Result::TransportFault);return false;
     }
     return true;
 }
+void reportRecovery() {
+    if (!loaded || Printer::blockAll || Printer::printJob.emergencyLocked()) return;
+    if (pending & OrdinaryAlerts) {
+        Com::printErrorFLN(PSTR("EEPROM recovery: verify defaults; acknowledge settings"));
+        Com::printFLN(PSTR("EEPROM alert mask: "),pending);
+    }
+    if (pending & blockBit(BedSafety))
+        Com::printFLN(PSTR("Bed cutoff unset; Configuration > Bed cutoff"));
+    EEPROM::showRecovery();
+}
 bool loadFull(bool reset,bool startup) {
-    lastOk=false;
     if(!startup && (!idle() || !heatersOff())) {
         Com::printErrorFLN(PSTR("EEPROM load requires idle cold targets"));
         return false;
@@ -90,11 +98,9 @@ bool loadFull(bool reset,bool startup) {
     }
     FactoryDefaults defaults(ScanSettings::defaultLiftMm,ZOffsetScanPoint::defaultIndex);
     auto s=session();Inspection state;
-    bool foldPending=false;
-    if(startup && !reset && !BedMesh::readFoldIntent(foldPending)) {
-        failSettings(Result::TransportFault);return false;
-    }
-    if(!accept(s.restore(defaults,state,reset,foldPending)))return false;
+    // Format-10 profiles own the complete persistent Z calibration.
+    // No internal/external fold completion is admitted at startup.
+    if(!accept(s.restore(defaults,state,reset)))return false;
     // Keep recovery alerts durable until all external mesh markers have
     // been invalidated. A power cut here repeats this work on next boot.
     if((state.alerts&blockBit(Geometry)) && !invalidateMeshes())return false;
@@ -104,9 +110,9 @@ bool loadFull(bool reset,bool startup) {
         return live.applyBlock(id,data,n,alerts);
     };
     if(!accept(s.load(consumer,state)))return false;
-    if(Printer::printJob.emergencyLocked()){lastOk=false;return false;}
+    if(Printer::printJob.emergencyLocked())return false;
     live.finishMotion();
-    if(Printer::printJob.emergencyLocked()){lastOk=false;return false;}
+    if(Printer::printJob.emergencyLocked())return false;
     pending=state.alerts;
     const uint8_t cutoff=live.bedCutoff();
     if(cutoff && !heatedBedController.setBedEmergencyCutoff(cutoff)){
@@ -118,9 +124,9 @@ bool loadFull(bool reset,bool startup) {
         AccessoryOutputs::initializeBoardOutputs();
         AccessoryOutputs::initializeCaseLight();
     }
-    loaded=true;lastOk=true;
+    loaded=true;
     outputsAdmitted=!(pending&OrdinaryAlerts) && !Printer::blockAll;
-    EEPROM::reportRecovery();
+    reportRecovery();
     return true;
 }
 bool readBlockChecked(uint8_t id,uint8_t* data,uint32_t& alerts) {
@@ -136,7 +142,7 @@ bool driveOnly(uint8_t id,const Patch* edits,uint8_t count) {
     return offset==12 || offset==13;
 }
 bool motionBlock(uint8_t id) {
-    return id>=Geometry && id<=Extruder1Motion;
+    return (id>=Geometry && id<=ECalibration) || id==Extruder0Motion || id==Extruder1Motion;
 }
 const char zonePreheatABed[] PROGMEM="Preheat A bed [C]";
 const char zonePreheatAHotend[] PROGMEM="Preheat A hotend [C]";
@@ -149,6 +155,19 @@ struct Report {
     bool ok=true;
     void field(uint8_t wire,uint16_t pos,PGM_P label,uint8_t digits) {
         if(!ok)return;
+        // Preserve the established M205 wire address as a virtual field.
+        // Never report an obsolete internal ZOffset record as live data.
+        if(pos==address(Field::F_RF_Z_OFFSET)) {
+            if(bedCalibrationReady()) {
+                Com::printF(Com::tEPR2,int(pos));Com::print(' ');
+                Com::print(Printer::zOffset.manualMicrometers());Com::print(' ');
+                Com::printFLN(label);
+            } else {
+                Com::printErrorFLN(PSTR("Z-offset profile unavailable"));
+            }
+            progress();
+            return;
+        }
         const uint8_t id=blockOf(pos);
         if(id!=cached) {
             uint32_t alerts;
@@ -161,15 +180,20 @@ struct Report {
         case 0:Com::printF(Com::tEPR0,int(pos));Com::print(' ');Com::print(int(d.u8(f)));break;
         case 1:Com::printF(Com::tEPR1,int(pos));Com::print(' ');Com::print(int16_t(d.u16(f)));break;
         case 2: {
-            uint32_t value=d.u32(f);
-            if(f==Field::F_STEPPER_INACTIVE_TIME) value=MachineInactivity::boundedStepperTimeout(value);
-            Com::printF(Com::tEPR2,int(pos));Com::print(' ');Com::print(int32_t(value));break;
+            Com::printF(Com::tEPR2,int(pos));Com::print(' ');Com::print(int32_t(d.u32(f)));break;
         }
         case 3:Com::printF(Com::tEPR3,int(pos));Com::print(' ');Com::printFloat(d.f32(f),digits);break;
         }
         Com::print(' ');
-        if(id==Extruder0Motion || id==Extruder1Motion || id==Hotend0 || id==Hotend1){
-            Com::printF(Com::tExtrDot,int(id>=Hotend0?id-Hotend0+1:id-Extruder0Motion+1));
+        uint8_t tool=0;
+        if(id==ECalibration)
+            tool=1+(pos-address(Field::F_E0_STEPS_PER_MM))/CalibrationStride;
+        else if(id==Extruder0Motion || id==Extruder1Motion)
+            tool=1+id-Extruder0Motion;
+        else if(id==Hotend0 || id==Hotend1)
+            tool=1+id-Hotend0;
+        if(tool){
+            Com::printF(Com::tExtrDot,int(tool));
             Com::print(' ');
         }
         Com::printFLN(label);
@@ -180,18 +204,21 @@ struct Report {
 bool EEPROM::settingsReady(){return outputsAdmitted && !Printer::blockAll;}
 namespace EepromZones {bool machineSettingsReady(){return EEPROM::settingsReady();}}
 bool EEPROM::recoveryPending(){return loaded && (pending&OrdinaryAlerts);}
-bool EEPROM::lastOperationSucceeded(){return lastOk;}
-const void* EEPROM::recoveryDialogTag(){return PSTR("EEPROM recovery");}
-void EEPROM::reportRecovery() {
-    if(pending&OrdinaryAlerts) {
-        Com::printErrorFLN(PSTR("EEPROM recovery: verify defaults; acknowledge settings"));
-        Com::printFLN(PSTR("EEPROM alert mask: "),pending);
-        UI_STATUS_UPD("EEPROM check/OK");
-        showInformation(recoveryDialogTag(),PSTR("Verify defaults"),PSTR("OK to confirm"));
+const char* EEPROM::recoveryDialogTag(){return PSTR("EEPROM recovery");}
+void EEPROM::showRecovery(bool explicitCheck) {
+    if (Printer::printJob.emergencyLocked()) return;
+    if (settingsFaultLatched) {
+        UI_STATUS_UPD("EEPROM fault");
+        return;
     }
-    if(pending&blockBit(BedSafety)) {
-        Com::printFLN(PSTR("Bed cutoff unset; Configuration > Bed cutoff"));
-        if(!(pending&OrdinaryAlerts))UI_STATUS_UPD("Bed cutoff unset");
+    if (!loaded || Printer::blockAll) return;
+    if (pending & OrdinaryAlerts) {
+        UI_STATUS_UPD("EEPROM check/OK");
+        showInformation(recoveryDialogTag(), PSTR("Verify defaults"), PSTR("OK to confirm"));
+    } else if (pending & blockBit(BedSafety)) {
+        UI_STATUS_UPD("Bed cutoff unset");
+    } else if (explicitCheck) {
+        UI_STATUS_UPD("EEPROM OK");
     }
 }
 bool EEPROM::acknowledgeRecovery() {
@@ -205,7 +232,7 @@ bool EEPROM::acknowledgeRecovery() {
     // The byte transport can service a terminal thermal fault while
     // committing the operator's acknowledgment. Never reopen admission.
     if(!idle() || !heatersOff()) {
-        lastOk=false;outputsAdmitted=false;return false;
+        outputsAdmitted=false;return false;
     }
     outputsAdmitted=loaded && !(pending&OrdinaryAlerts) && !Printer::blockAll;
     reportRecovery();
@@ -223,7 +250,7 @@ bool EEPROM::commissionBedCutoff(uint8_t cutoff) {
     // A durable write is not authorization to re-arm after a terminal
     // thermal fault during the EEPROM wait/readback.
     if(!idle() || !heatersOff()) {
-        lastOk=false;outputsAdmitted=false;return false;
+        outputsAdmitted=false;return false;
     }
     if(actual!=cutoff || (alerts&AllAlerts) || !heatedBedController.setBedEmergencyCutoff(actual)) {
         failSettings(Result::NeedsRecovery);return false;
@@ -234,7 +261,13 @@ void EEPROM::init() {
     const bool reset=Gpio::Pin<ENABLE_KEY_1>::read()==0 && Gpio::Pin<ENABLE_KEY_4>::read()==0 && Gpio::Pin<ENABLE_KEY_E5>::read()==0;
     loadFull(reset,true);
 }
-void EEPROM::restoreEEPROMSettingsFromConfiguration(){loadFull(true,false);}
+bool EEPROM::restoreEEPROMSettingsFromConfiguration() {
+    // Successful application is distinct from ordinary recovery admission.
+    const bool restored=loadFull(true,false);
+    if (restored && idle() && !Printer::pause.blocksCalibration())
+        Printer::pause.restoreDefaultParking();
+    return restored;
+}
 void EEPROM::writeSettings() {
     // All report metadata is immutable and remains in near Flash.
     struct ReportField {uint16_t key;PGM_P label;uint8_t digits;};
@@ -253,14 +286,40 @@ void EEPROM::writeSettings() {
         if(!report.ok)break;
     }
 }
-void EEPROM::update(GCode* com) {
-    lastOk=false;
-    if(!loaded || !com->hasP() || !com->hasT() || !(com->T==3?com->hasX():com->hasS()))return;
+bool EEPROM::update(GCode* com) {
+    if(!loaded || !com->hasP() || !com->hasT() || !(com->T==3?com->hasX():com->hasS()))return false;
+    // The old physical field is reserved; M206 remains a virtual
+    // external-profile edit with the existing cold/idle admission.
+    if(com->P==address(Field::F_RF_Z_OFFSET)) {
+        const bool saved=com->T==2 && com->hasS() && !settingsFaultLatched && !Printer::blockAll
+           && !Printer::printJob.emergencyLocked() && !TemperatureController::autotuneActive()
+           && idle() && heatersOff() && BedMesh::setManualOffset(com->S);
+        if(!saved)Com::printErrorFLN(PSTR("EEPROM Z-offset edit rejected"));
+        return saved;
+    }
     LiveSettings live;
     auto admit=[&](uint8_t id,uint32_t,const Patch* edits,uint8_t count){
         if(Printer::blockAll || Printer::printJob.emergencyLocked() || TemperatureController::autotuneActive())return false;
         if(driveOnly(id,edits,count))return true;
         if(!idle() || !heatersOff())return false;
+        if(id==ECalibration) {
+            // The durable pair is validated by Session; a field-only publish
+            // also has to fit the other, potentially volatile, live value.
+            if(count!=1 || edits[0].width!=4)return false;
+            const Field f=static_cast<Field>(edits[0].pos);
+            bool valid=false;
+            for(uint8_t tool=0;tool<NUM_EXTRUDER;++tool) {
+                const Field steps=at(Field::F_E0_STEPS_PER_MM,tool*CalibrationStride);
+                const Field accel=at(Field::F_E0_MAX_ACCELERATION,tool*CalibrationStride);
+                if(f!=steps && f!=accel)continue;
+                const float value=MotionNumericDomain::floatFromBits(edits[0].bits);
+                const auto& e=extruder[tool];
+                valid=MotionNumericDomain::toolCalibration(f==steps?value:e.stepsPerMM,
+                    f==accel?value:e.maxAcceleration,DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM);
+                break;
+            }
+            if(!valid)return false;
+        }
         if(id==Geometry && !invalidateMeshes())return false;
         if(count==2 && (id==BedPid || id==Hotend0 || id==Hotend1))controller(id).invalidatePidCalibration();
         if(motionBlock(id)) {
@@ -272,6 +331,25 @@ void EEPROM::update(GCode* com) {
     auto publish=[&](uint8_t id,const uint8_t* data,uint8_t n,uint32_t alerts,const Patch* edits,uint8_t count){
         if(Printer::blockAll || Printer::printJob.emergencyLocked())return false;
         if(driveOnly(id,edits,count))return live.applyDriveLimits(id,data,n,edits,count);
+        if(id==ECalibration) {
+            // M206 edits one individual calibration field, not the group mode
+            // or unrelated tool's volatile settings.
+            if(count!=1 || edits[0].width!=4)return false;
+            BlockDecoder d(id,data,n);
+            for(uint8_t tool=0;tool<NUM_EXTRUDER;++tool) {
+                const Field steps=at(Field::F_E0_STEPS_PER_MM,tool*CalibrationStride);
+                const Field accel=at(Field::F_E0_MAX_ACCELERATION,tool*CalibrationStride);
+                const Field f=static_cast<Field>(edits[0].pos);
+                if(f!=steps && f!=accel)continue;
+                const float value=d.f32(f);
+                if(!d.good())return false;
+                if(f==steps)extruder[tool].stepsPerMM=value;
+                else extruder[tool].maxAcceleration=value;
+                if(&extruder[tool]==Extruder::current)Extruder::applyCurrentSettings();
+                return !Printer::blockAll && !Printer::printJob.emergencyLocked();
+            }
+            return false;
+        }
         if(!live.applyBlock(id,data,n,alerts))return false;
         if(motionBlock(id))live.finishMotion();
         if(id==EepromZones::Lighting) {
@@ -282,17 +360,20 @@ void EEPROM::update(GCode* com) {
     };
     auto s=session();
     const auto result=s.hostEdit(com->P,com->T,com->hasS()?com->S:0,com->hasX()?com->X:0,admit,publish);
-    if(result==Result::Ok){lastOk=!settingsFaultLatched;return;}
+    if(result==Result::Ok)return !settingsFaultLatched;
     if(result==Result::Invalid || result==Result::ReadOnly || result==Result::AdmissionRejected || result==Result::Busy) {
         Com::printErrorFLN(PSTR("EEPROM edit rejected"));
-        Com::printFLN(PSTR("EEPROM result: "),int(result));return;
+        Com::printFLN(PSTR("EEPROM result: "),int(result));return false;
     }
     failSettings(result);
+    return false;
 }
 
-void EEPROM::storePidCalibration(uint8_t heater) {
-    if(heater>=NUM_TEMPERATURE_LOOPS)return;
-    if(!saveLive(blockBit(thermalBlock(heater))))tempController[heater]->invalidatePidCalibration();
+bool EEPROM::storePidCalibration(uint8_t heater) {
+    if(heater>=NUM_TEMPERATURE_LOOPS)return false;
+    if(saveLive(blockBit(thermalBlock(heater))))return true;
+    tempController[heater]->invalidatePidCalibration();
+    return false;
 }
 void EEPROM::storeDriveLimit(uint8_t heater,bool maximum,uint8_t value) {
     if(heater>=NUM_TEMPERATURE_LOOPS)return;
@@ -301,15 +382,14 @@ void EEPROM::storeDriveLimit(uint8_t heater,bool maximum,uint8_t value) {
     persist(Patch::byte(f,value));
 }
 void EEPROM::storePreheatProfiles(){saveLive(blockBit(Preheat));}
-bool EEPROM::storeManualZOffset() {
-    return persist(Patch::dword(Field::F_RF_Z_OFFSET, Printer::zOffset.manualMicrometers()));
-}
-bool EEPROM::clearManualZOffset() { return persist(Patch::dword(Field::F_RF_Z_OFFSET, 0)); }
 void EEPROM::meshTransferFault() {
     if (!Printer::blockAll && !Printer::printJob.emergencyLocked())
         failSettings(Result::TransportFault);
 }
-void EEPROM::serviceMeshIO() { device.service(); }
+bool EEPROM::serviceMeshIO() {
+    device.service();
+    return !Printer::blockAll && !Printer::printJob.emergencyLocked();
+}
 void EEPROM::storeSenseOffsetSettings(int16_t digits,int16_t micrometers,bool saveDigits,bool saveMaximum) {
     Patch p[2];uint8_t n=0;
     if(saveDigits)p[n++]=Patch::word(Field::F_RF_MOD_SENSEOFFSET_DIGITS,digits);
@@ -319,9 +399,8 @@ void EEPROM::storeSenseOffsetSettings(int16_t digits,int16_t micrometers,bool sa
     Printer::senseOffsetControl.publishStoredLimits(saveDigits?digits:old.thresholdDigits,saveMaximum?micrometers:old.maxMicrometers);
 }
 bool EEPROM::storePressureLimits(bool stop,int32_t min,int32_t max,bool saveMin,bool saveMax) {
-    lastOk=false;
     if(!loaded || Printer::blockAll || Printer::printJob.emergencyLocked())return false;
-    if(!saveMin && !saveMax){lastOk=true;return true;}
+    if(!saveMin && !saveMax)return true;
     // The other live pause endpoint can be a temporary M3075 override.
     // Validate the proposed DURABLE pair before publishing a menu change.
     uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
@@ -332,7 +411,6 @@ bool EEPROM::storePressureLimits(bool stop,int32_t min,int32_t max,bool saveMin,
     const int32_t hi=saveMax?max:(stop?int32_t(int16_t(d.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMAX))):int32_t(d.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMAX)));
     if(lo>hi || (stop?(lo<EMERGENCY_STOP_DIGITS_MIN || hi>EMERGENCY_STOP_DIGITS_MAX || !lo || !hi):
                           (lo<EMERGENCY_PAUSE_DIGITS_MIN || hi>EMERGENCY_PAUSE_DIGITS_MAX))) {
-        lastOk=false;
         Com::printErrorFLN(PSTR("EEPROM pressure band rejected"));
         UI_STATUS_UPD("Invalid digit band");
         return false;
@@ -346,49 +424,93 @@ bool EEPROM::storePressureLimits(bool stop,int32_t min,int32_t max,bool saveMin,
         if(saveMax)p[n++]=Patch::dword(Field::F_RF_EMERGENCYPAUSEDIGITSMAX,uint32_t(hi));
     }
     if(!accept(s.patch(p,n)))return false;
-    if(Printer::printJob.emergencyLocked()){lastOk=false;return false;}
+    if(Printer::printJob.emergencyLocked())return false;
     return true;
 }
-void EEPROM::storeMicrostepConfiguration(uint8_t mask) {
-    if(!mask)return;
-    // The disabled/drained UI transaction changes either the XY or the E pair.
-    // Check that contract before using the bounded four-field proposal.
-    constexpr uint8_t xyMask=(1U<<X_AXIS)|(1U<<Y_AXIS);
-    constexpr uint8_t eMask=(1U<<E_AXIS)|(1U<<(E_AXIS+1));
-    if((mask&~xyMask) && (mask&~eMask)) {
-        failSettings(Result::Invalid);return;
-    }
-    if((mask&xyMask) && !invalidateMeshes())return;
-    // Preserve all unrelated committed fields, including Advance values
-    // temporarily overridden by M233. Patch validates each complete block.
-    Patch edits[4];uint8_t count=0;
-    for(uint8_t axis=X_AXIS;axis<=E_AXIS+1;++axis) {
-        if(!(mask&(1U<<axis)))continue;
-        if(axis<E_AXIS) {
-            edits[count++]=Patch::real(at(Field::F_XAXIS_STEPS_PER_MM,4*axis),Printer::stepsPerMm(axis));
-            edits[count++]=Patch::byte(at(Field::F_RF_MICRO_STEPS_X,axis),Drv8711::microstepMode(axis));
-        } else {
-            const uint8_t tool=axis-E_AXIS,delta=tool*SlotSize;
-            if(tool<NUM_EXTRUDER)edits[count++]=Patch::real(at(Field::F_E0_STEPS_PER_MM,delta),extruder[tool].stepsPerMM);
-            // The fifth physical driver exists on single-tool boards too.
-            edits[count++]=Patch::byte(at(Field::F_RF_MICRO_STEPS_E0,delta),Drv8711::microstepMode(axis));
+bool EEPROM::storeMicrostepConfiguration(Drv8711::MicrostepGroup group, Drv8711::MicrostepMode mode) {
+    using namespace Drv8711;
+    auto admitted=[](){
+        return loaded && !settingsFaultLatched && !Printer::blockAll &&
+            Printer::printJob.isIdle() && !Printer::printJob.emergencyLocked() &&
+            !PrintLine::hasLines() && !PrintLine::directMoveActive() &&
+            !Printer::pause.blocksCalibration() && !isAnyScanRunning();
+    };
+    if(!admitted() || (group!=MicrostepGroup::XY && group!=MicrostepGroup::E) || !validMicrostepMode(modeValue(mode)))return false;
+    const auto previous=microstepMode(group);
+    if(!validMicrostepMode(modeValue(previous))) {failSettings(Result::NeedsRecovery);return false;}
+    if(previous==mode)return true;
+    const bool xy=group==MicrostepGroup::XY;
+    const float factor=float(microstepsFromMode(mode))/microstepsFromMode(previous);
+    const uint8_t id=xy?Geometry:ECalibration,n=length(id);
+    const Field modeField=xy?Field::F_RF_MICRO_STEPS_XY:Field::F_RF_MICRO_STEPS_E;
+    const uint8_t members=xy?2:NUM_EXTRUDER;
+    const Field firstSteps=xy?Field::F_XAXIS_STEPS_PER_MM:Field::F_E0_STEPS_PER_MM;
+    const uint8_t stride=xy?4:CalibrationStride;
+    Patch edits[3];
+    edits[0]=Patch::byte(modeField,modeValue(mode));
+    auto s=session();
+    {
+        uint8_t proposed[MaxPayload];uint32_t alerts=AllAlerts;
+        if(!accept(s.read(id,proposed,n,alerts)) || !admitted())return false;
+        BlockDecoder old(id,proposed,n);
+        if(old.u8(modeField)!=modeValue(previous)) {
+            failSettings(Result::NeedsRecovery);return false;
         }
+        BlockEncoder e(id,proposed,n);
+        e.u8(modeField,modeValue(mode));
+        for(uint8_t member=0;member<members;++member) {
+            const Field f=at(firstSteps,member*stride);
+            const float steps=(xy?Printer::stepsPerMm(member):extruder[member].stepsPerMM)*factor;
+            if(xy) {
+                if(!MotionNumericDomain::cartesianGeometry(steps,Printer::axisLengthMm(member),0) ||
+                   !MotionNumericDomain::axisResolution(steps,ACCELERATION_MIN_XY,ACCELERATION_MAX_XY))return false;
+            } else if(!MotionNumericDomain::toolCalibration(steps,extruder[member].maxAcceleration,
+                       DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM))return false;
+            e.f32(f,steps);
+            edits[1+member]=Patch::real(f,steps);
+        }
+        // Validate the complete committed proposal, including independently
+        // stored acceleration. A live override is not part of this patch.
+        if(!validBlock(id,proposed,n))return false;
     }
-    persist(edits,count);
+    Printer::disableAllSteppersNow();
+    if(!admitted())return false;
+    if(xy && !invalidateMeshes())return false;
+    if(!admitted())return false;
+    auto publish=[&](uint8_t block,const uint8_t* data,uint8_t size,uint32_t,const Patch*,uint8_t){
+        if(!admitted() || block!=id)return false;
+        BlockDecoder d(block,data,size);
+        if(d.u8(modeField)!=modeValue(mode))return false;
+        // Read the complete durable group before touching any driver.
+        float steps[2];
+        for(uint8_t member=0;member<members;++member)
+            steps[member]=d.f32(at(firstSteps,member*stride));
+        if(!d.good())return false;
+        setMicrostepMode(group,mode);
+        for(uint8_t member=0;member<members;++member) {
+            if(xy)Printer::setStepsPerMm(member,steps[member]);
+            else extruder[member].stepsPerMM=steps[member];
+        }
+        if(xy)Printer::updateDerivedParameter();
+        else Extruder::applyCurrentSettings();
+        return admitted();
+    };
+    // Session ownership spans verified durable commit and group publication.
+    // A publish rejection is not rollback: accept() makes it terminal.
+    return accept(s.patchAndPublish(edits,1+members,publish));
 }
 void EEPROM::storeCaseLight(bool on){persist(Patch::byte(Field::F_RF_CASE_LIGHT_MODE,on));}
 void EEPROM::storeFet(uint8_t channel,bool on) {
     if(channel<1 || channel>3)return;
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-    if((channel==1 && HOTEND_COOLER_USES_PIN(X42_PIN)) ||
-       (channel==2 && HOTEND_COOLER_USES_PIN(X44_PIN)) ||
+    if((channel==1 && !FET1_IS_ACCESSORY) ||
+       (channel==2 && !FET2_IS_ACCESSORY) ||
        (channel==3 && !FET3_IS_ACCESSORY))return;
     persist(Patch::byte(at(Field::F_RF_FET1_MODE,channel-1),on));
 #else
     (void)on;
 #endif
 }
-void EEPROM::storeZDisplayMode(uint8_t mode){persist(Patch::byte(Field::F_RF_Z_MODE,mode));}
 void EEPROM::storeDigitZeroing(bool on){persist(Patch::byte(Field::F_RF_ZERO_DIGIT_STATE,on?1:2));}
 void EEPROM::storeDigitCompensation(bool on){persist(Patch::byte(Field::F_RF_DIGIT_CMP_STATE,on?1:2));}
 void EEPROM::storeSenseAutoStart(bool on){persist(Patch::byte(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART,on));}
@@ -416,7 +538,26 @@ void EEPROM::storeSecondaryToolOffset(bool yAxis, float value) {
     persist(Patch::real(yAxis ? Field::F_E1_Y_OFFSET : Field::F_E1_X_OFFSET, value));
 }
 #endif
-void EEPROM::storeInactivity(bool stepper,uint32_t duration){persist(Patch::dword(stepper?Field::F_STEPPER_INACTIVE_TIME:Field::F_MAX_INACTIVE_TIME,duration));}
+bool EEPROM::storeInactivity(bool motor,uint8_t quanta) {
+    auto admitted=[](){return EEPROM::settingsReady() && !settingsFaultLatched
+        && !Printer::printJob.externalChangesBlocked();};
+    if(!MachineInactivity::validQuanta(quanta) || !admitted())return false;
+    auto& owner=Printer::inactivity;
+    if(quanta==(motor?owner.motorPreference():owner.heatPreference()))return true;
+    const Field f=motor?Field::F_MOTOR_IDLE_QUANTA:Field::F_HEAT_IDLE_QUANTA;
+    const Patch patch=Patch::byte(f,quanta);
+    auto s=session();
+    auto publish=[&](uint8_t id,const uint8_t* data,uint8_t n,uint32_t,const Patch*,uint8_t){
+        if(!admitted() || id!=System)return false;
+        BlockDecoder d(id,data,n);
+        const uint8_t value=d.u8(f);
+        if(!d.good() || value!=quanta)return false;
+        return motor?owner.setMotorPreference(value):owner.setHeatPreference(value);
+    };
+    const auto result=s.patchAndPublish(&patch,1,publish);
+    if(result==Result::Busy)return false;
+    return accept(result);
+}
 void EEPROM::storeScanLift(float lift){persist(Patch::real(Field::F_ZSCAN_START_MM,lift));}
 void EEPROM::storeWobblePhase(int8_t phase){persist(Patch::byte(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY,phase));}
 void EEPROM::storeWobbleAmplitude(uint8_t component,int16_t amplitude){if(component<3)persist(Patch::word(at(Field::F_RF_MOD_WOBBLE_FIX_AMPX,2*component),amplitude));}
@@ -432,7 +573,6 @@ void EEPROM::storeAxisAcceleration(uint8_t axis,bool travel,float v){if(axis<3)p
 void EEPROM::storeAxisJerk(bool z,float v){persist(Patch::real(z?Field::F_MAX_ZJERK:Field::F_MAX_XYJERK,v));}
 void EEPROM::storeAxisFeedrate(uint8_t axis,bool homing,float v){if(axis<3)persist(Patch::real(at(homing?Field::F_X_HOMING_FEEDRATE_PRINT:Field::F_X_MAX_FEEDRATE,4*axis),v));}
 bool EEPROM::storeToolMotion(uint8_t tool,ToolMotionSetting setting,float v) {
-    lastOk=false;
     auto admitted=[](){return loaded && !settingsFaultLatched && !Printer::blockAll
         && !Printer::printJob.emergencyLocked();};
     if(tool>=NUM_EXTRUDER || !admitted())return false;
@@ -446,7 +586,7 @@ bool EEPROM::storeToolMotion(uint8_t tool,ToolMotionSetting setting,float v) {
     case ToolMotionSetting::Jerk:f=Field::F_E0_MAX_START_FEEDRATE;live=&extruder[tool].maxEJerk;break;
     default:return false;
     }
-    f=at(f,tool*SlotSize);
+    f=at(f,tool*((setting==ToolMotionSetting::Steps || setting==ToolMotionSetting::Acceleration)?CalibrationStride:SlotSize));
     const uint8_t id=blockOf(address(f)),n=length(id);
     auto s=session();
     {

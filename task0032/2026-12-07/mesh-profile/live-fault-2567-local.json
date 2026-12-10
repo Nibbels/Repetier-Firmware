@@ -1,0 +1,141 @@
+{
+  "scope": "Actual local linked finite fault prefixes during real live Off header write, conditional warm zero heater demand, no injected firmware state. Derived masked tail counts separately reused on identical linked images; not general WCET or physical power-cut measurement.",
+  "testedMerge": "8bf788b7ceb66ad0f376aef7c84398a11bc2a6ad",
+  "artifact": {
+    "id": 16105632537,
+    "sha256": "84b69446d7dd7b333f27285f4f298b13e82ce9e176975bce9bb2f001a584c9be"
+  },
+  "sourceBlobs": {
+    "tools/task0032/mesh_fault_linked.py": "c93ed05afae0288ffba627b43277dc2fabbc7f00",
+    "tools/task0032/advance-debt-linked.py": "feaf921b6c8cac49ae113bf8b78c421263308b95",
+    "tools/task0032/mesh_live_diagnostic.py": "ea4b283764a3c1b7222c816b72149aca14376f68"
+  },
+  "input": {
+    "ordinaryFrame": "binary-v2 N1 G21 at 85ms",
+    "faultFrame": "binary-v2 N2 M112 with Fletcher checksum, or single zero byte with FE status",
+    "faultWireStart": 1616000,
+    "slotsPerSegment": 240,
+    "segments": 3,
+    "controlReadOrder": "early",
+    "offProfile": true,
+    "heaterDemand": 0
+  },
+  "reproduction": {
+    "driver": "tools/task0032/mesh_live_diagnostic.py",
+    "arguments": "--evidence <extracted #2567 archive> --board <board> --fault <M112|sticky-FE> --control-order early --out <result.json>",
+    "serialization": "json.dumps(rows); Python 3.13.5",
+    "note": "RF1000 M112 repeated through actual checked diagnostic entry and SHA256 identical; all 8 cases passed; no control-read tie on any of these eight cases."
+  },
+  "boards": [
+    {
+      "board": "RF1000",
+      "firstEepromStart": 1564298,
+      "M112": {
+        "measuredWireCompleteToEntryCycles": 10585,
+        "endpointPc": "0x7bfe",
+        "derivedEntryToAllHeaterLowCycles": 30,
+        "derivedEntryToAllOutputsSetCycles": 84,
+        "conditionalComposedWireCompleteToAllHeaterLowCycles": 10615,
+        "conditionalComposedWireCompleteToAllOutputsSetCycles": 10669,
+        "reportSha256": "4605fcdf9e788865d94d84adaef23d9ca394ece31cd229a20550354d05128c3b",
+        "publicationBeforeEntry": false
+      },
+      "stickyFE": {
+        "measuredWireCompleteToTerminalCycles": 167574,
+        "measuredStickyToTerminalCycles": 167507,
+        "endpointPc": "0x7ca8",
+        "derivedTerminalToHeaterRevokeReturnUpperCycles": 503,
+        "derivedTerminalToDiscardQueueReturnUpperCycles": 694,
+        "conditionalComposedWireCompleteToHeaterRevokeReturnUpperCycles": 168077,
+        "conditionalComposedWireCompleteToDiscardQueueReturnUpperCycles": 168268,
+        "reportSha256": "5eda41d77d4ae6a915ddef3f1065482eeabd9d7031886674c4c1103bf30e3cb0",
+        "readbackAndPublicationBeforeTerminal": true
+      },
+      "hardwareDOR": 0
+    },
+    {
+      "board": "RF2000",
+      "firstEepromStart": 1564373,
+      "M112": {
+        "measuredWireCompleteToEntryCycles": 31407,
+        "endpointPc": "0x747a",
+        "derivedEntryToAllHeaterLowCycles": 32,
+        "derivedEntryToAllOutputsSetCycles": 109,
+        "conditionalComposedWireCompleteToAllHeaterLowCycles": 31439,
+        "conditionalComposedWireCompleteToAllOutputsSetCycles": 31516,
+        "reportSha256": "a246d0dff6999974ab598dfcd30a77eec405f510f7a7e47433b475ed7706abad",
+        "publicationBeforeEntry": false
+      },
+      "stickyFE": {
+        "measuredWireCompleteToTerminalCycles": 181527,
+        "measuredStickyToTerminalCycles": 181486,
+        "endpointPc": "0x7524",
+        "derivedTerminalToHeaterRevokeReturnUpperCycles": 772,
+        "derivedTerminalToDiscardQueueReturnUpperCycles": 963,
+        "conditionalComposedWireCompleteToHeaterRevokeReturnUpperCycles": 182299,
+        "conditionalComposedWireCompleteToDiscardQueueReturnUpperCycles": 182490,
+        "reportSha256": "a8b3ea4be59b5972a2d39d4212a1be89250ff10c5ea9b4d65e4260f2fa39dc62",
+        "readbackAndPublicationBeforeTerminal": true
+      },
+      "hardwareDOR": 0
+    },
+    {
+      "board": "RF2000v2",
+      "firstEepromStart": 1567928,
+      "M112": {
+        "measuredWireCompleteToEntryCycles": 34354,
+        "endpointPc": "0x7480",
+        "derivedEntryToAllHeaterLowCycles": 32,
+        "derivedEntryToAllOutputsSetCycles": 109,
+        "conditionalComposedWireCompleteToAllHeaterLowCycles": 34386,
+        "conditionalComposedWireCompleteToAllOutputsSetCycles": 34463,
+        "reportSha256": "43098cb217dc2cce9d4fe6fda1d4157a0d5489e8585dc7f3ca7a7452c387268b",
+        "publicationBeforeEntry": false
+      },
+      "stickyFE": {
+        "measuredWireCompleteToTerminalCycles": 183426,
+        "measuredStickyToTerminalCycles": 183385,
+        "endpointPc": "0x752a",
+        "derivedTerminalToHeaterRevokeReturnUpperCycles": 772,
+        "derivedTerminalToDiscardQueueReturnUpperCycles": 963,
+        "conditionalComposedWireCompleteToHeaterRevokeReturnUpperCycles": 184198,
+        "conditionalComposedWireCompleteToDiscardQueueReturnUpperCycles": 184389,
+        "reportSha256": "b5242516700b317c298619309eabd2917949f7fe7a2cc162d0b9591d36cae4bc",
+        "readbackAndPublicationBeforeTerminal": true
+      },
+      "hardwareDOR": 0
+    },
+    {
+      "board": "RF2000-X44",
+      "firstEepromStart": 1564200,
+      "M112": {
+        "measuredWireCompleteToEntryCycles": 18845,
+        "endpointPc": "0x7226",
+        "derivedEntryToAllHeaterLowCycles": 25,
+        "derivedEntryToAllOutputsSetCycles": 96,
+        "conditionalComposedWireCompleteToAllHeaterLowCycles": 18870,
+        "conditionalComposedWireCompleteToAllOutputsSetCycles": 18941,
+        "reportSha256": "459e2cdb3ae217595e813c0ede048af9fd23e592cf014ff713fcc5522e5be05a",
+        "publicationBeforeEntry": false
+      },
+      "stickyFE": {
+        "measuredWireCompleteToTerminalCycles": 179948,
+        "measuredStickyToTerminalCycles": 179906,
+        "endpointPc": "0x72d0",
+        "derivedTerminalToHeaterRevokeReturnUpperCycles": 487,
+        "derivedTerminalToDiscardQueueReturnUpperCycles": 678,
+        "conditionalComposedWireCompleteToHeaterRevokeReturnUpperCycles": 180435,
+        "conditionalComposedWireCompleteToDiscardQueueReturnUpperCycles": 180626,
+        "reportSha256": "53849e4349efdc33213b84ec2ca2b4883107c258ec5ab987f3747addd9ca79d7",
+        "readbackAndPublicationBeforeTerminal": true
+      },
+      "hardwareDOR": 0
+    }
+  ],
+  "suffixReuse": {
+    "M112": "Exact #2567 A73 foregroundMask.terminalHeaterOffProof; accepted entry with I clear and terminal byte zero",
+    "stickyFE": "sticky-terminal-tail-2561.json, exact identical ELFs and full foregroundMask across #2561/#2567, same terminal store PCs",
+    "limitation": "Composition of one measured prefix with a derived conditional suffix; excludes arbitrary arrival, bus fault alternatives, positive heat, physical response. No proof of interrupted EEPROM programming outcome on M112."
+  },
+  "releaseProof": false
+}
