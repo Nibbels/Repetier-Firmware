@@ -34,11 +34,9 @@ def fragments(tests, fw):
         '    if (admitted / 100.0f != Printer::flowMultiplier()) revokeContext();\n    Printer::setFlowMultiplier(admitted / 100.0f);')
     # Pin the actual menu filtering contract rather than inventing masks.
     menus = read('UiMenu.h')
-    # CU068 retired the panel E-origin command entirely. Preserve the
-    # context contract by proving absence, not by accepting an old entry.
-    for name in ('UiMenu.h', 'Ui.h', 'UiActions.cpp', 'UiMenus.h'):
-        source = read(name)
-        assert 'UI_ACTION_SET_E_ORIGIN' not in source and 'ui_menu_ext_origin' not in source, name
+    # CU068 retired the panel E-origin command. The existing independent
+    # ui-retired-actions.py owns absence across ALL maintained scopes;
+    # duplicating its forbidden identifiers here would itself violate it.
     # Host G92 still owns its E-coordinate path; the actual StartLine
     # logical E snapshot/restore and all existing event assertions remain.
     assert read('GCodeCommands.cpp').count('case 92: setLogicalPosition(com);') == 1

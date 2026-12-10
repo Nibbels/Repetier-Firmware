@@ -13,6 +13,34 @@ import sys
 from tempfile import TemporaryDirectory
 
 
+# The capture's explicit file contract is shared with the ledger reader.
+# Keep the original tagged path and require every new sidecar; no glob
+# that could silently accept a missing or unexpected capture.
+TAGGED_PATHS = (("short", "tagged-short-joins.txt"),
+                ("sparse1", "tagged-sparse1.txt"),
+                ("sparse12", "tagged-sparse12.txt"))
+
+
+def tagged_trace_names():
+    return ({path for _, path in TAGGED_PATHS} |
+            {f"tagged-demand-{name}.txt" for name, _ in TAGGED_PATHS})
+
+
+def verify_tagged_sidecar(path, sidecar):
+    from itertools import zip_longest
+    # The first six numerical fields MUST describe precisely the same
+    # executor intervals, including endpoints, geometry and revocation.
+    count = 0
+    with path.open() as trace, sidecar.open() as ledger:
+        for t, d in zip_longest(trace, ledger):
+            assert t is not None and d is not None, (path, sidecar, count)
+            a, b = t.split(), d.split()
+            assert len(a) == 7 and len(b) == 14, (path, sidecar, count)
+            assert a[0] == "T" and b[0] == "D" and a[1:] == b[1:7], (path, sidecar, count)
+            count += 1
+    assert count, path
+
+
 def replace_once(source, old, new):
     if source.count(old) != 1:
         raise ValueError(f"review Task0043 motion-context source anchor: {old!r}")
@@ -288,7 +316,7 @@ def replay_stage_adc(root, temp, traces):
     expected_model = {"model-0.txt", "model-1.txt",
                       "model-irregular-0.txt", "model-irregular-1.txt"}
     expected_context = {name.replace("model-", "context-", 1) for name in expected_model}
-    expected_all = expected | expected_rates | expected_model | expected_context | {"tagged-short-joins.txt"}
+    expected_all = expected | expected_rates | expected_model | expected_context | tagged_trace_names()
     if actual != expected_all:
         raise ValueError(f"trace mismatch: {actual} vs {expected_all}")
     for path in sorted(traces.glob("stage-*.txt")):
@@ -463,8 +491,9 @@ def replay_tagged_demand(exe, traces):
     pattern = re.compile(r"Task0043 tagged demand: phase=(\d+) " +
                          " ".join(key + r"=(\d+)" for key in keys) + r" PASS\n")
     reports = {}
-    for name in ("short", "sparse1", "sparse12"):
+    for name, original in TAGGED_PATHS:
         path = traces / f"tagged-demand-{name}.txt"
+        verify_tagged_sidecar(traces / original, path)
         totals = [0]*len(keys)
         for phase in range(125):
             output = subprocess.check_output([str(exe), "--tagged-demand", str(path),
