@@ -17,6 +17,7 @@ namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
 PrintJob printJob;
 IdleStatus idleStatus;
+bool blockAll=false;
 struct Pause { bool on=false; bool isPaused() const{return on;} } pause;
 struct Prime { bool on=false; bool active() const{return on;} } startLine;
 struct ZMotion { bool compensationEnabled() const{return true;} } zMotion;
@@ -47,7 +48,7 @@ static void eq(int16_t p,int16_t s){
 }
 static void reset(int16_t p=1000,int16_t s=180){
     printJob=PrintJob{};idleStatus.cancel();queue.n=0;readyMessages=0;
-    pause.on=startLine.on=scanning=direct=false;
+    pause.on=startLine.on=scanning=direct=blockAll=false;
     senseOffsetControl.publishStoredLimits(p,s);
     senseOffsetControl.setAutoStart(true);
 #ifdef OVERLAY_CANDIDATE
@@ -88,6 +89,16 @@ static void idleGaps(){
 #endif
     std::printf("Task0043 actual idle gaps: cases=%u idleTransitions=%u lostJobSelection=%u PASS\n",cases,idle,lost);
 }
+static void blockedIdle(){
+    for(bool terminal:{false,true}){
+        reset();clockNow=100;admitPrintMotion();scheduleAfterMove();
+        senseOffsetControl.setThresholdDigits(1500);senseOffsetControl.setMaxMicrometers(90);
+        if(terminal)assert(printJob.beginMotionEmergency());else blockAll=true;
+        visitStandby(601);assert(!readyMessages);eq(1500,90);
+        if(terminal)assert(printJob.emergencyLocked());else assert(printJob.isPrinting());
+    }
+    std::puts("Task0043 idle terminal/block guards: two supplied states PASS");
+}
 #ifdef OVERLAY_CANDIDATE
 static void explicitBoundaries(){
     unsigned cases=0;
@@ -116,7 +127,7 @@ static void explicitBoundaries(){
     std::printf("Task0043 detached overlay: %u default/mask cases, prestart edits, manual override and supplied explicit boundaries PASS\n",cases);
 }
 #endif
-int main(){idleGaps();
+int main(){idleGaps();blockedIdle();
 #ifdef OVERLAY_CANDIDATE
     explicitBoundaries();
 #endif

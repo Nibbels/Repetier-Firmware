@@ -60,7 +60,7 @@ def main():
             (build / name).write_text(value, encoding="utf-8")
         exe = build / "commit-fence"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-                        "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(firmware),
+                        "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(firmware), "-DNUM_EXTRUDER=2",
                         str(tests / "task0043-commit-fence.cpp"), "-o", str(exe)], check=True)
         subprocess.run([str(exe)], check=True, timeout=10)
 

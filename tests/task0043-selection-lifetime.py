@@ -20,6 +20,13 @@ def replace(s, old, new):
     return s.replace(old, new, 1)
 
 
+def standby_fragment(source):
+    # CU034 added a terminal guard before the same idle transition and
+    # moved inactivity processing into a new owner. Keep both in scope.
+    return section(source, "    if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;\n\n    if (!Printer::pause.isPaused() && !Printer::startLine.active()) {",
+                   "\n\n    const auto active = [] {")
+
+
 def main():
     tests = Path(__file__).resolve().parent
     fw = tests.parent / "Repetier"
@@ -31,7 +38,7 @@ def main():
     activation = section(printer, "void Printer::enableSenseOffsetnow(", "\nvoid Printer::enableCMPnow(")
     idle = read("IdleStatus.cpp").replace('#include "HAL.h"\n', "")
     finish = section(read("StepExecutor.cpp"), "    if (queue.count() == 0 && !isAnyScanRunning()) {", "\n}\n\nvoid StepExecutor::initializeQueuedPath(")
-    standby = section(read("RF.cpp"), "    if (!Printer::pause.isPaused() && !Printer::startLine.active()) {", "\n\n    /**\n     * Check if the Printer should turn off")
+    standby = standby_fragment(read("RF.cpp"))
     # Detached experiment: one overlay bit per existing active field. The
     # explicit preset owner is independent of observed Idle/Printing status.
     candidate = replace(controller, "return {thresholdDigits_, maxMicrometers_};", "return selectedLocked();")

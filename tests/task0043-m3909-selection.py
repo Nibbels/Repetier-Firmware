@@ -92,7 +92,7 @@ def fragments(tests, fw):
     stop = section(printer, "void Printer::stopPrint()", "\nvoid Printer::finishPrintStop()")
     stop = replace(stop, "    if (!printJob.beginStop())\n        return;", "    if (!printJob.beginStop())\n        return;\n    senseOffsetControl.resetSelection();")
     idle = read("IdleStatus.cpp").replace('#include "HAL.h"\n', "")
-    standby = section(read("RF.cpp"), "    if (!Printer::pause.isPaused() && !Printer::startLine.active()) {", "\n\n    /**\n     * Check if the Printer should turn off")
+    standby = runpy.run_path(str(tests / "task0043-selection-lifetime.py"))["standby_fragment"](read("RF.cpp"))
     actions = section(read("UiActions.cpp"), "namespace {\nconstexpr double modMenuSenseLimit", "\nvoid UIDisplay::zOffsetPlusAction()")
     actions = replace(actions, "    // The Mod Menu remembers ordinary adjustments from 500 digits upwards.\n    if (digits >= 500)\n        EEPROM::storeSenseOffsetSettings(digits, 0, true, false);", "    // Live selection is never persistent.")
     persist = section(read("EepromZoneRuntime.cpp"), "void EEPROM::storeSenseOffsetSettings(", "\nbool EEPROM::storePressureLimits(")

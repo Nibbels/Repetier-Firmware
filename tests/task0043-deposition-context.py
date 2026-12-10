@@ -38,7 +38,7 @@ def fragments(tests, fw):
                   'UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_digits_cmp,UI_TEXT_DO_DIGIT_COMPENSATION,UI_ACTION_DIGIT_COMPENSATION,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)'):
         assert menus.count(entry) == 1, entry
     ui = read('UiSettings.cpp')
-    edits = section(ui, '    case UI_ACTION_FEEDRATE_MULTIPLY:', '    case UI_ACTION_STEPPER_INACTIVE:')
+    edits = section(ui, '    case UI_ACTION_FEEDRATE_MULTIPLY:', '    case UI_ACTION_MOTOR_IDLE:')
     profileEdits = section(ui, '    case UI_ACTION_FLOW_MIN:', '    case UI_ACTION_MICROSTEPS_XY:')
     assert profileEdits.count('Printer::digitCompensation.setFlowProfile(profile);') == 4
     profileEdits = profileEdits.replace('Printer::digitCompensation.setFlowProfile(profile);', 'externalFlowEdit(profile);')
