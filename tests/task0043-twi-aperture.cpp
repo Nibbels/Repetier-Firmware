@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <initializer_list>
 #include <vector>
+#include <algorithm>
+#include <cstdlib>
 #include "RMathBounds.h"
 #include "StrainGauge.h"
 constexpr uint8_t I2C_ADDRESS_STRAIN_GAUGE=0x49;
@@ -15,6 +17,7 @@ struct InterruptProtectedBlock {
 };
 #include "task0043-observation-fence.inc"
 unsigned oracleStarts=0,oraclePublications=0,oracleRetries=0;
+static void task0043TriggerConfirmed();
 #include "strain-gauge-firmware.inc"
 #include "../research/task0043/PrimeAperture.h"
 #include "../research/task0043/DemandApertureEvidence.h"
@@ -35,6 +38,124 @@ uint16_t context=0;
 bool contextBroken=false;
 unsigned qualified=0,unqualified=0,apertureFaults=0;
 const SenseOffsetResearch::RateBand band{900,1100,400.0f};
+
+// Small positive-demand witness only. The older rate experiment below
+// remains unchanged. Arm after real successful trigger-write completion
+// AND the unmasked service-end fence, never merely at Started submission.
+// Hardware ACK is an independent prescribed-register oracle; E marks and
+// pin effects are supplied, not actual motion or a material-output model.
+#include "ack-demand-bound.inc"
+struct AckDemand {
+    enum Place {BeforeAck,BeforeConfirmation,InConfirmation,AfterFence};
+    const unsigned profile;
+    bool open=false,acked=false,confirmed=false,armed=false,inService=false,dirty=false,callDirty=false;
+    bool oracleFenced=false,startContextClean=true;
+    unsigned breaks=0,callBreaks=0,startBreaks=0,confirmations=0,callConfirmations=0;
+    DemandLowerBound count;
+    int32_t pending=0,lead=0,startQ=0;
+    int64_t base=0,pulses=0,startBase=0,startPulses=0;
+    unsigned arms=0,closed=0,accepted=0,retries=0,preAck=0,preConfirm=0,inside=0,post=0;
+    explicit AckDemand(unsigned p):profile(p){assert(p<7);}
+    void reset(){
+        assert(!inService);open=acked=confirmed=armed=dirty=oracleFenced=false;count.clear();
+        pending=lead=startQ=0;base=pulses=startBase=startPulses=0;
+    }
+    void mark(Place place){
+        assert(interruptsEnabled);
+        if(!(profile==4||profile==unsigned(place)||(profile==5&&place==AfterFence)
+             ||(profile==6&&place==BeforeConfirmation)))return;
+        ++base;++pending;--pending;++pulses; // independent positive base and pin effects
+        const auto prior=count.count();
+        if(armed&&!inService)count.note(true);
+        if(place!=AfterFence||!oracleFenced)assert(count.count()==prior);
+        if(place==BeforeAck)++preAck;
+        if(place==BeforeConfirmation)++preConfirm;
+        if(place==InConfirmation)++inside;
+        if(place==AfterFence)++post;
+    }
+    void beforeCall(){
+        assert(interruptsEnabled&&!inService);
+        if(open)mark(!acked?BeforeAck:!oracleFenced?BeforeConfirmation:AfterFence);
+        InterruptProtectedBlock lock;inService=true;callDirty=false;callBreaks=breaks;callConfirmations=confirmations;
+        if(contextBroken){dirty=true;armed=false;oracleFenced=false;count.clear();}
+    }
+    void hardwareAck(){assert(open&&!acked&&!inService);acked=true;}
+    void startedReturn(uint8_t event){
+        if(profile==6&&(event&Event::Started)){
+            // Supplied ABA after real submission, before Started dispatch.
+            // The new aperture must retain this call's sticky veto.
+            InterruptProtectedBlock lock;assert(inService);++breaks;callDirty=true;
+        }
+    }
+    void triggerConfirmed(){
+        assert(interruptsEnabled&&inService&&open&&acked&&!confirmed&&!armed);
+        confirmed=true;++confirmations;
+        mark(InConfirmation);
+        if(profile==5){
+            // Supplied context ABA in the unmasked completion-to-return
+            // enclosure. Equal endpoints cannot erase its sticky veto.
+            InterruptProtectedBlock lock;++breaks;callDirty=true;
+        }
+    }
+    void afterCall(uint8_t event,Result result){
+        assert(interruptsEnabled&&inService);
+        bool hadPublication=false,oldArmed=false,oldClean=false;
+        DemandLowerBound completedCount;
+        int32_t endPending=0,endLead=0;int64_t endBase=0,endPulses=0;
+        {
+            InterruptProtectedBlock lock;
+            const bool clean=!callDirty&&!contextBroken;
+            if(!clean){dirty=true;armed=false;oracleFenced=false;count.clear();}
+            if(event&Event::Failed){open=armed=acked=confirmed=oracleFenced=false;dirty=true;count.clear();++retries;}
+            if(event&Event::Published){
+                assert(open);hadPublication=true;oldArmed=armed;oldClean=!dirty;
+                completedCount=count;endPending=pending;endLead=lead;endBase=base;endPulses=pulses;
+                open=armed=acked=oracleFenced=false;count.clear();++closed;
+            }
+            if(event&Event::Started){
+                assert(!open);open=true;armed=acked=confirmed=oracleFenced=false;dirty=!clean;count.clear();
+                startBreaks=callBreaks;startContextClean=!contextBroken;
+            }
+            if(confirmed){
+                assert(open&&acked&&!(event&(Event::Started|Event::Published|Event::Failed)));
+                if(clean&&!dirty){
+                    armed=true;startQ=int32_t(pending)-lead;startBase=base;startPulses=pulses;count.clear();++arms;
+                }
+                confirmed=false;
+            }
+            if(confirmations!=callConfirmations){
+                // Independent monotonic break oracle spans the original
+                // submission call through confirmation; no candidate
+                // dirty bit participates in this expected result.
+                const bool expected=breaks==startBreaks&&startContextClean&&!contextBroken;
+                assert(armed==expected);oracleFenced=expected;
+            }
+            inService=false;
+        }
+        if(hadPublication){
+            // All arithmetic follows the short paired scalar snapshot.
+            const auto lower=completedCount.count();
+            const int64_t b=endBase-startBase,n=endPulses-startPulses,debt=int64_t(endPending)-endLead-startQ;
+            assert(!lower||oldArmed);
+            if(oldArmed){assert(n==b-debt&&int64_t(lower)<=b);}
+            const bool got=oldArmed&&oldClean&&result==Result::Qualified&&completedCount.positiveNet(debt,false);
+            if(got){assert(b>0&&n>0);++accepted;}
+            if(profile<3||profile>=5)assert(!got);
+        }
+    }
+    void report()const{
+        assert(closed==10&&retries==10&&confirmations==10);
+        assert(arms==(profile>=5?0U:10U));
+        assert(accepted==((profile==3||profile==4)?7U:0U));
+        if(profile==0||profile==4)assert(preAck);
+        if(profile==1||profile==4||profile==6)assert(preConfirm);
+        if(profile==2||profile==4)assert(inside);
+        if(profile==3||profile==4)assert(post);
+        std::printf("Task0043 ACK demand: profile=%u confirmed=%u armed=%u published=%u failed=%u accepted=%u preAck=%u preConfirm=%u inside=%u post=%u PASS\n",
+            profile,confirmations,arms,closed,retries,accepted,preAck,preConfirm,inside,post);
+    }
+};
+AckDemand* ackDemand=nullptr;
 
 // The same one-byte fence as the actual commit comparator, driven here
 // by real gauge/TWI returned events. One conversion per diagnostic block;
@@ -204,8 +325,10 @@ void timeAndRateControls() {
 
 uint8_t visit(StrainGauge& gauge) {
     demand.advance(now);
+    if(ackDemand)ackDemand->beforeCall();
     const auto a=oracleStarts,p=oraclePublications,r=oracleRetries;
     const auto event=gauge.service(now);
+    if(ackDemand)ackDemand->startedReturn(event);
     const uint8_t expected=(oracleStarts!=a?Event::Started:0)
         |(oraclePublications!=p?Event::Published:0)
         |(oracleRetries!=r?Event::Failed:0);
@@ -222,6 +345,7 @@ uint8_t visit(StrainGauge& gauge) {
     else if(event&Event::Published)
         want=(!contextBroken&&now-submitted<200)?Result::Qualified:Result::Unqualified;
     assert(admission==want);
+    if(ackDemand)ackDemand->afterCall(event,admission);
     observeHandoff(event,admission);
     demand.observe(event,admission);
     qualified+=admission==Result::Qualified;
@@ -259,6 +383,7 @@ void hardware(BusEvent e) {
     if(e.status==TW_MT_DATA_ACK&&TWDR==0x9c) {
         assert(tracking&&!triggerAccepted&&now-submitted>0);
         triggerAccepted=true;accepted=now;++physicalTriggers;
+        if(ackDemand)ackDemand->hardwareAck();
     }
     TWCR.value=_BV(TWEN)|_BV(TWINT);TWDR=e.data;TWSR=e.status;
 }
@@ -275,10 +400,11 @@ void finishWith(std::initializer_list<BusEvent> events) {
     waiting.clear();
 }
 
-uint8_t writeFrame(StrainGauge& gauge,uint8_t command) {
+uint8_t writeFrame(StrainGauge& gauge,uint8_t command,unsigned ackDelay=0) {
     assert(TWCR&_BV(TWSTA));
     assert(!deliver(gauge,{TW_START,0,false})&&TWDR==0x92);
     assert(!deliver(gauge,{TW_MT_SLA_ACK,0,false})&&TWDR==command);
+    now+=ackDelay;
     assert(!deliver(gauge,{TW_MT_DATA_ACK,0,false}));
     return deliver(gauge,{0,0,true});
 }
@@ -339,17 +465,19 @@ uint8_t readFrame(StrainGauge& gauge,uint8_t high,uint8_t low,uint8_t cfg,bool e
 }
 
 void scenario(Disposition disposition,bool finishTrigger,bool finishRead,unsigned delayedMs,bool transientContext=false,
-              bool borrowedAtResult=false,bool successAfterBusy=false) {
+              bool borrowedAtResult=false,bool successAfterBusy=false,unsigned ackDelay=0) {
     {InterruptProtectedBlock lock;handoff.discardLocked();}
     const auto start0=starts,pub0=published,fail0=failed,phys0=physicalTriggers,late0=late;
     now=UINT32_MAX-100;origin=now;tracking=false;triggerAccepted=false;
     apertureConsumer.reset();context=0;contextBroken=false;demand.initialize(now);
+    if(ackDemand)ackDemand->reset();
     TwiTransfer::beginBus();StrainGauge gauge;gauge.begin(now);
     assert(!visit(gauge));assert(!writeFrame(gauge,0x1c));
     // Initial status frame: deliberately different data from the actual
     // result. A ready status alone must not publish that data.
     assert(readFrame(gauge,0x7f,0xff,0x1c)==Event::Started);
     if(finishTrigger) {
+        assert(!ackDelay);
         finishWith({{TW_START,0,false},{TW_MT_SLA_ACK,0,false},
                     {TW_MT_DATA_ACK,0,false},{0,0,true}});
         assert(tracking&&triggerAccepted);
@@ -359,7 +487,7 @@ void scenario(Disposition disposition,bool finishTrigger,bool finishRead,unsigne
         finishWith({{TW_START,0,false},{TW_MT_SLA_ACK,0,false},{0,0,true}});
         assert(eeprom.succeeded());
         now+=delayedMs;assert(!visit(gauge));
-    } else assert(!writeFrame(gauge,0x9c));
+    } else assert(!writeFrame(gauge,0x9c,ackDelay));
     if(transientContext) {
         // An independently observed change and restoration is not a
         // license to admit the old conversion at equal endpoints.
@@ -374,8 +502,8 @@ void scenario(Disposition disposition,bool finishTrigger,bool finishRead,unsigne
     if(borrowedAtResult)assert(event==Event::Published);
     else assert(event==(Event::Published|Event::Started));
     assert(starts==start0+2&&published==pub0+1&&physicalTriggers==phys0+1);
-    assert(late==late0+unsigned(delayedMs!=0));
-    const bool expectQualified=!delayedMs&&!transientContext;
+    assert(late==late0+unsigned(delayedMs!=0||ackDelay!=0));
+    const bool expectQualified=!delayedMs&&!ackDelay&&!transientContext;
     assert(expectQualified==(disposition!=Disposition::NoDecision));
     {
         InterruptProtectedBlock lock;
@@ -415,13 +543,36 @@ void scenario(Disposition disposition,bool finishTrigger,bool finishRead,unsigne
         if(disposition==Disposition::WaitFault)++handoffFaultRejected;
     }
 }
+
+void rejectedTrigger(bool dataNack){
+    {InterruptProtectedBlock lock;handoff.discardLocked();}
+    now=UINT32_MAX-100;origin=now;tracking=false;triggerAccepted=false;
+    apertureConsumer.reset();context=0;contextBroken=false;demand.initialize(now);
+    assert(ackDemand);ackDemand->reset();
+    const auto confirms=ackDemand->confirmations,arms=ackDemand->arms;
+    TwiTransfer::beginBus();StrainGauge gauge;gauge.begin(now);
+    assert(!visit(gauge));assert(!writeFrame(gauge,0x1c));
+    assert(readFrame(gauge,0x7f,0xff,0x1c)==Event::Started);
+    assert(!deliver(gauge,{TW_START,0,false})&&TWDR==0x92);
+    if(dataNack){
+        assert(!deliver(gauge,{TW_MT_SLA_ACK,0,false})&&TWDR==0x9c);
+        assert(!deliver(gauge,{TW_MT_DATA_NACK,0,false}));
+    }else assert(!deliver(gauge,{TW_MT_SLA_NACK,0,false}));
+    assert(deliver(gauge,{0,0,true})==Event::Failed);
+    assert(!tracking&&!triggerAccepted&&!ackDemand->open&&!ackDemand->armed&&!ackDemand->count.count());
+    assert(ackDemand->confirmations==confirms&&ackDemand->arms==arms);
 }
+}
+
+static void task0043TriggerConfirmed(){if(ackDemand)ackDemand->triggerConfirmed();}
 
 uint32_t millis() {
     assert(waitIndex<waiting.size());hardware(waiting[waitIndex++]);return now;
 }
 
-int main() {
+int main(int argc,char** argv) {
+    assert(argc==1||argc==2);AckDemand witness(argc==2?unsigned(std::atoi(argv[1])):0);
+    if(argc==2)ackDemand=&witness;
     timeAndRateControls();
     scenario(Disposition::Commit,false,false,0);
     scenario(Disposition::Discard,true,false,0);
@@ -457,4 +608,11 @@ int main() {
     assert(handoffOpened==10&&handoffPrepared==6&&handoffBusyStarts==6);
     assert(handoffCommitted==3&&handoffDiscarded==1&&handoffFaultRejected==2&&handoffInvalid==2&&handoffUntracked==1);
     std::puts("Task0043 actual TWI handoff: skipped successful conversion, next fresh admission and single-use commit PASS");
+    if(ackDemand){
+        // Signalled real hardware progress wins over elapsed service time;
+        // delayed ACK is distinct from delayed foreground confirmation.
+        scenario(Disposition::NoDecision,false,false,0,false,false,false,85);
+        rejectedTrigger(false);rejectedTrigger(true);ackDemand->report();
+    }
 }
+

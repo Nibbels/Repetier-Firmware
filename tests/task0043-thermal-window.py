@@ -1,7 +1,8 @@
-"""Task0043: real thermal metadata/writers, supplied DMS chronology.
+"""Task0043: real thermal writers with supplied DMS/E chronology.
 
-Reuse the prior thermal fixture and scalar time-window comparator. No
-shipping hooks, physical response or changes to independent heater grants.
+Reuse the thermal fixture, scalar time-window comparator and bounded
+demand arithmetic. No shipping hooks, physical response/settlement proof
+or changes to independent heater grants.
 """
 import os
 from pathlib import Path
@@ -42,6 +43,10 @@ def fragments(tests, fw):
     first = fresh.index("constexpr int cap=30, P=1500, allowance=500;")
     last = fresh.index("void controls() {", first)
     files["thermal-block.inc"] = fresh[first:last].rstrip() + "\n"
+    # Reuse the existing arithmetic comparison verbatim. Its independent
+    # 480-case controls remain in the motion replay; do not print them again.
+    demand = (tests / "task0043-demand-bound.inc").read_text()
+    files["thermal-demand-bound.inc"] = demand[:demand.index("static void demandBoundControls()")].rstrip() + "\n"
     return files
 
 
@@ -50,14 +55,39 @@ def main():
     fw = tests.parent / "Repetier"
     with TemporaryDirectory(prefix="rfx-task0043-thermal-window-") as temp:
         build = Path(temp)
-        for name, value in fragments(tests, fw).items():
+        files = fragments(tests, fw)
+        files["task0043-thermal-window.inc"] = (tests / "task0043-thermal-window.inc").read_text()
+        for name, value in files.items():
             (build / name).write_text(value)
         exe = build / "thermal-window"
-        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-                        "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(fw), "-I", str(tests),
-                        str(build / "thermal-window.cpp"), "-o", str(exe)], check=True)
+        compile_command = [os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                           "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(fw), "-I", str(tests),
+                           str(build / "thermal-window.cpp"), "-o", str(exe)]
+        subprocess.run(compile_command, check=True)
         subprocess.run([str(exe)], check=True, timeout=30)
+        # These deliberately broken bindings must fail the independent
+        # ledger/schedule assertions. Keep each change isolated in scratch;
+        # never mutate the original arithmetic or fixture source on disk.
+        mutations = (
+            ("completed-count", "task0043-thermal-window.inc",
+             "bound.clear(); // retire every completed block", "/* stale count */ // retire every completed block"),
+            ("gap-count", "task0043-thermal-window.inc",
+             "policy.revoke();bound.clear(); // restart attribution", "policy.revoke(); // restart attribution"),
+            ("late-veto", "task0043-thermal-window.inc",
+             "if(!dirty&&!Printer::printJob.emergencyLocked()&&!leaseFault&& // final demand/thermal publication",
+             "if(!Printer::printJob.emergencyLocked()&&!leaseFault&& // final demand/thermal publication"),
+            ("old-debt-only", "thermal-demand-bound.inc",
+             "return count_&&int64_t(bitOnly?1:count_)>debt;", "return int64_t(bitOnly?1:count_)>debt;"),
+        )
+        for label, name, old, new in mutations:
+            (build / name).write_text(replace(files[name], old, new))
+            subprocess.run(compile_command, check=True)
+            failed = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
+            assert failed.returncode != 0 and "Assertion" in failed.stderr, (label, failed.returncode, failed.stderr)
+            (build / name).write_text(files[name])
+        print(f"Task0043 thermal demand mutations: {len(mutations)} compiled reset/retirement/late-veto/old-debt mutants rejected PASS", flush=True)
 
 
 if __name__ == "__main__":
     main()
+

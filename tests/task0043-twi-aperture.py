@@ -28,6 +28,13 @@ def main():
     gauge = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
     header, source = adc["candidate"](
         (firmware / "StrainGauge.h").read_text(encoding="utf-8"), gauge[gauge.index("namespace {"):])
+    # Private observation only: the real successful write completion is
+    # later than the independently prescribed TW_MT_DATA_ACK event.
+    source = adc["replace_once"](source,
+        "    case Phase::Trigger:\n        phase_ = Phase::CheckConversion;",
+        "    case Phase::Trigger:\n        task0043TriggerConfirmed();\n        phase_ = Phase::CheckConversion;")
+    bound = (tests / "task0043-demand-bound.inc").read_text(encoding="utf-8")
+    bound = bound[:bound.index("static void demandBoundControls()")]
     twi = (firmware / "TwiTransfer.cpp").read_text(encoding="utf-8")
     with TemporaryDirectory(prefix="rfx-task0043-twi-aperture-") as temp:
         build = Path(temp)
@@ -35,10 +42,11 @@ def main():
             "twi-register-fixture.inc": fixture,
             "twi-transfer-firmware.inc": twi[twi.index("namespace {"):],
             "strain-gauge-firmware.inc": adc["instrument"](source),
+            "ack-demand-bound.inc": bound,
         }.items():
             (build / name).write_text(value, encoding="utf-8")
         exe = build / "twi-aperture"
-        traces = []
+        traces, ack_traces = [], []
         for capacity in (8, 1):
             selected = header if capacity == 8 else adc["replace_once"](header,
                 "    static constexpr uint8_t historyCapacity = 8;",
@@ -50,10 +58,19 @@ def main():
                 str(tests / "task0043-twi-aperture.cpp"), "-o", str(exe),
             ], check=True)
             traces.append(subprocess.check_output([str(exe)], timeout=10))
+            rows = []
+            for profile in range(7):
+                output = subprocess.check_output([str(exe), str(profile)], timeout=10)
+                assert output.startswith(traces[-1]), "ACK diagnostic changed original chronology/assertions"
+                rows.append(output[len(traces[-1]):])
+            ack_traces.append(b"".join(rows))
         assert traces[0] == traces[1], "latest-only storage changed actual TWI chronology"
         print(traces[0].decode("ascii"), end="")
         print("Task0043 actual TWI chronology: 8/1 retained plus spare identical PASS")
+        assert ack_traces[0] == ack_traces[1], "history capacity changed ACK demand admission"
+        print("Task0043 ACK demand fence: 14 profile/storage runs; ordinary/external/borrowed completion, delayed ACK/confirmation, pre-ACK/return-cut/Started-ABA marks and both NACKs PASS")
 
 
 if __name__ == "__main__":
     main()
+

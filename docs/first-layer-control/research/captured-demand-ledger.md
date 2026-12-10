@@ -1,5 +1,26 @@
 # Captured tagged-path E demand and physical-ledger comparison — Task0043 (2026-12-10)
 
+## Qualified bounded witness #2739 and research selection
+
+Research head `bddc22e36dcf7ca504aedfa4ecd1a406824beeb7`, exact tested merge `99ab0d16bde5294a1e27bfd1b0d9c617084e6ef9`: canonical [#2739](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48636978935), native/CMake/pair [#1175](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48636978938) and supplemental [#1695](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48636978945) SUCCESS. Independent original-ZIP verification:
+
+| Original artifact | ID | Bytes / members | SHA256 |
+| --- | ---: | --- | --- |
+| Canonical | 16453569249 | 81133412 / 1834 | `0c67a6779bf11f1c93582e2ffccd9170571e1532cb5da53b118cd5b55c5b53d1` |
+| Native | 16454281389 | 30014832 / 730 | `4c1b73fd35b9474642498fd6f17c2e78b7f05917b9d7ce7fae91c18594aed184` |
+
+Both CRC-clean, exact summary SHA, empty failures, four actual CMake reports. Pair report SHA256 `bad9c569b33388357599711e4859e5dcce7a5de39f20760b89245982f9715921` binds the exact tested merge and canonical digest; native intermediate `e4fb7423ef3d260f7f6a41644029362de38eb6e93fe6e74da1f9f115d5a69057` agrees with its linked inventory. All four boards report allDifferencesResolved and six negative checks remain. Independently checked summary ELF/map/image/input-audit hashes, both linked inventories and overflow report identity. All 792 compiler sketch sources, 24 canonical images and 17 native images are byte-identical to qualified #2738/#1174, hence unchanged from its qualified CU068 reference. All 47 prior Task0043 host logs preserved: 45 identical, motion old 3100 lines exactly retained after removing four new result lines, delivery old 22 lines exactly retained after removing one new result line.
+
+| Same captured force blocks, 125 phases each | Exact positive demand and net | Presence bit | Saturating byte |
+| --- | ---: | ---: | ---: |
+| Short ordinary path | 250 | 204 | 250 |
+| Sparse 1/6400 | 0 | 0 | 0 |
+| Sparse 12/6400 | 1750 | 1750 | 1750 |
+
+Select the saturating byte as the **research candidate** for further composition: the bit discards 46/250 (18.4%) of eligible ordinary-path blocks, while the byte retains all 2000 eligible blocks across these captures. Neither admits a false positive; the independent 480 arithmetic cases retain conservative saturation loss (231 exact, 108 bit, 219 byte). This is not a universal yield or material-output guarantee, a shipping ISR selection, or linked cost qualification. Preserve strict `L>0 && L>deltaQ`, no-reverse/no-discard ownership and coherent Q endpoints. Actual-path yield with later confirmed-trigger and conservative service cuts remains open. No continuous rate estimator is selected.
+
+Motion log SHA256 `7276d9fa95d0661b9ced0cbce050a4f658743c51dae550cfcfdc61b27f265098`; delivery log SHA256 `efa9c6b77a4b9774e27e7bdbebc4a5c608a2edb3c36e8067d0fae427879f4697`. The complete actual four-route delivery differential also passes: 432000 route attempts, 1620 session cases and 16 terminal cases per capacity, byte-identical for 8/2/1 retained plus spare. This strengthens the latest+spare recommendation while the production/history hold and linked safety/resource gates remain. No generated evidence committed or redundant archive transfer made.
+
 ## Question and acceptance
 
 Can the low-cost positive queued base-add witness retain ordinary complete scalar force blocks while distinguishing sparse paths, independent signed E pulse displacement and nominal debt? Do not infer extruded material from either ledger. Reuse the current actual-motion and actual-driver replay; no new shipping controller or rate estimator.

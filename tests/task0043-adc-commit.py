@@ -35,11 +35,18 @@ def main():
     ):
         driver = replace(driver, old, new)
     device = replace((tests / "strain-gauge-device.h").read_text(), "struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };\n", "")
-    outputs, races = [], []
+    outputs, races, demand = [], [], []
+    fresh = (tests / "task0043-fresh-window.cpp").read_text()
+    first = fresh.index("constexpr int cap=30, P=1500, allowance=500;")
+    fresh = fresh[first:fresh.index("void controls() {", first)]
+    bound = (tests / "task0043-demand-bound.inc").read_text()
+    bound = bound[:bound.index("static void demandBoundControls()")]
     with TemporaryDirectory(prefix="rfx-task0043-adc-commit-") as temp:
         build = Path(temp)
         for name, value in (("commit.inc", pressure), ("strain-gauge-firmware.inc", driver), ("adc-device.inc", device)):
             (build / name).write_text(value)
+        (build / "demand-cut-block.inc").write_text(fresh)
+        (build / "demand-cut-bound.inc").write_text(bound)
         for capacity in (8, 1):
             for wrap in (False, True):
                 h = replace(header, "    static constexpr uint8_t historyCapacity = 8;", f"    static constexpr uint8_t historyCapacity = {capacity};")
@@ -56,13 +63,24 @@ def main():
                 rows = [subprocess.check_output([str(exe), str(mode), str(clock), str(case)], timeout=10)
                         for mode in (0, 1) for clock in (0, 1) for case in range(6, 15)]
                 races.append(b"".join(rows))
+                # The original candidate service-race cases provide actual
+                # driver cut sites and sticky ABA/late/fault invalidations.
+                # Six independent supplied ledgers compare conservative
+                # inner counts to the complete call-enclosure endpoints.
+                rows = [subprocess.check_output([str(exe), str(mode), str(clock), str(case), str(profile)], timeout=10)
+                        for mode in (0, 1) for clock in (0, 1)
+                        for case in range(13) for profile in range(6)]
+                demand.append(b"".join(rows))
     assert all(o == outputs[0] for o in outputs), "storage/sequence initial condition changed commit outcome"
     print(outputs[0].decode(), end="")
     print("Task0043 ADC commit: 96 actual-driver cases; 8/1 history+spare, sequence/clock wrap and trigger modes PASS")
     assert all(o == races[0] for o in races), "storage/sequence changed service-race result"
     print(races[0].decode(), end="")
     print("Task0043 ADC service bracket: 112 candidate cases, 32 unbracketed counterexamples; identical storage/wrap results PASS")
+    assert all(o == demand[0] for o in demand), "storage/sequence changed demand-cut result"
+    print("Task0043 ADC demand cuts: 1248 supplied-ledger cases on actual service hooks; stale/late/ABA/fault/gap/torn-Q controls, unchanged 8/1+spare and sequence/clock wrap PASS")
 
 
 if __name__ == "__main__":
     main()
+
