@@ -94,7 +94,7 @@ def main():
             "scan-point-valid", "budget-math",
             "budget-preload-positive", "budget-preload-negative", "budget-ceiling", "budget-ceiling-negative", "xy-refused", "xy-truncated", "normal", "retry", "missing-mesh", "tiny-mesh", "cancel-during-home",
             *(f"bad-reference-{fault}" for fault in ("scan", "motor", "nominal", "switch", "cmp", "correction", "refused")),
-            "thermal-save", "slot-off", "unchanged", "zero-learning", "cancel-final", "stop-final", "motor-off-final", "save-failed",
+            "thermal-save", "slot-off", "unchanged", "zero-learning", "half-learning", "cancel-final", "stop-final", "motor-off-final", "save-failed",
             "stop-during-home", "disconnected", "overload", "busy-admission", "no-interior",
             "drift-relaxes", "drift-timeout", "drift-cancel", "drift-raw-spike", "clearance-overload",
         )
