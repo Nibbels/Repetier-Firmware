@@ -122,7 +122,11 @@ decode = span("EepromZoneLive.cpp", "    case Lighting:\n", "    case PartFan:")
 factory = span("EepromZoneDefaults.h", "        case Lighting: {", "#define EEPROM_FACTORY_PartFan")
 store = span("EepromZoneRuntime.cpp", "void EEPROM::storeFet(", "\n}") + "\n}\n"
 store += span("EepromZoneRuntime.cpp", "void EEPROM::storeCaseLight(", "\n") + "\n"
-menu = span("UiMenu.h", "#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2\nUI_MENU_ACTIONCOMMAND(ui_menu_toggle_230V_output", "UI_MENU_ACTION4(ui_menu_quick_reset_ack")
+# CU-068: keep the actual accessory records and compile the actual Ports list.
+# Restart is a separate action page, not a member of this submenu.
+menu = span("UiMenu.h", "#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2\nUI_MENU_ACTIONCOMMAND(ui_menu_toggle_230V_output", "UI_MENU_ACTION4(ui_menu_restart_ack")
+menu_end = "UI_MENU(ui_menu_ports,UI_MENU_PORTS)"
+menu += span("UiMenu.h", "#define UI_MENU_PORTS ", menu_end) + menu_end + "\n"
 actions = span("UiActions.cpp", "    case UI_ACTION_LIGHTS_ONOFF: {", "#endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2") + "#endif\n"
 extra = r"""
 using EepromZones::Field;
@@ -157,9 +161,10 @@ static bool factoryLighting(uint8_t* data) {
 }
 enum { UI_ACTION_LIGHTS_ONOFF=1, UI_ACTION_230V_OUTPUT, UI_ACTION_FET1_OUTPUT, UI_ACTION_FET2_OUTPUT };
 #define UI_MENU_ACTIONCOMMAND(name,text,action) static const int name=action;
+#define UI_MENU(name,items) static const int* const name##_entries[]=items;
 """ + menu + r"""
+#undef UI_MENU
 #undef UI_MENU_ACTIONCOMMAND
-static const int* const menuEntries[]={nullptr OUTPUT_X19_ENTRY OUTPUT_230V_ENTRY OUTPUT_FET1_ENTRY OUTPUT_FET2_ENTRY};
 static bool panelAction(int action) {
     switch(action) {
 """ + actions + r"""
@@ -303,11 +308,12 @@ static void verifyPersistenceAndPanel() {
 #endif
     stage(Output::CaseLight,0);
     assert(formatAccessory('l','o')=="off");
-    std::vector<int> menu, expected={UI_ACTION_LIGHTS_ONOFF};
+    std::vector<int> menu, expected;
     if(EXPECT_MAINS)expected.push_back(UI_ACTION_230V_OUTPUT);
+    expected.push_back(UI_ACTION_LIGHTS_ONOFF);
     if(EXPECT_FET1)expected.push_back(UI_ACTION_FET1_OUTPUT);
     if(EXPECT_FET2)expected.push_back(UI_ACTION_FET2_OUTPUT);
-    for(auto entry:menuEntries)if(entry)menu.push_back(*entry);
+    for(auto entry:ui_menu_ports_entries){assert(entry);menu.push_back(*entry);}
     assert(menu==expected);
     stage(Output::CaseLight,0);
     assert(panelAction(UI_ACTION_LIGHTS_ONOFF)); // intentionally visible even with no light

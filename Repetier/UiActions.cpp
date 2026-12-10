@@ -258,10 +258,6 @@ void UIDisplay::executeCommandAction(int action) {
         if (!isAnyScanRunning()) Printer::disableAllSteppersNow();
         break;
     }
-    case UI_ACTION_SET_E_ORIGIN: {
-        if (!isAnyScanRunning()) Printer::setEPositionMM(0); // G92 E0
-        break;
-    }
     case UI_ACTION_ACTIVE_EXTRUDER: {
         if (Extruder::current->id == 0)
             Extruder::selectExtruderById(1);
