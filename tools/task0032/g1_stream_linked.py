@@ -53,6 +53,9 @@ SERVICE_CALLS = (
     'BinaryFrame::validChecksum(', 'BinaryFrame::size(',
 )
 CASES = {
+    'x-quarter-96-slow-prefix-1000': dict(count=96, xQuantum=.25, eQuantum=0.,
+        prefixSlots=144, prefixMaximumRate=1000, prefixJoinRate=1000,
+        start=65536, finishMs=820, scopeMs=890, thermalPasses=8),
     'x-quarter-96': dict(count=96, xQuantum=.25, eQuantum=0., prefixSlots=144,
                          start=65536, finishMs=520, scopeMs=590, thermalPasses=5),
     'xe-quarter-96': dict(count=96, xQuantum=.25, eQuantum=.125, prefixSlots=144,
@@ -246,9 +249,11 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     case = dict(CASES[name])
     image = prepare_image(mod, image)
     prefix_slots = case['prefixSlots']
+    prefix_rate = case.get('prefixMaximumRate', 5000)
+    prefix_join = case.get('prefixJoinRate', 1000)
     segments = ((prefix_slots, 0, 1, 0),)*3
     interval = 40 if image.board == 'RF2000v2' else 36
-    c, base, q = prepare_chain(mod, image, segments, 5000, 1000, 0, True, interval)
+    c, base, q = prepare_chain(mod, image, segments, prefix_rate, prefix_join, 0, True, interval)
     initial = initialize_planner(c, mod, prefix_x_steps=3*prefix_slots,
         prefix_e_steps=0, append_e_steps=4 if case['eQuantum'] else 0)
     # A fully planned carry-in prefix, with fixed endpoints, is an explicit
@@ -257,12 +262,16 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     for slot in range(3):
         address=base+slot*pl.SLOT_SIZE
         distance=f32(prefix_slots*initial['mmPerStep'][0])
-        speed=f32(distance*f32(5000/prefix_slots))
+        speed=f32(distance*f32(prefix_rate/prefix_slots))
         c.put(address,7)  # ready, both endpoints fixed; travel, no E request.
         values={20:speed,24:speed,28:0.,32:0.,36:0.,40:f32(1./speed),44:distance}
         for offset,value in values.items():
             c.mem[address+offset:address+offset+4]=struct.pack('<f',value)
-    initial['preparedPrefix']='Three X-only travel profiles, fixed endpoints 0/1000/1000/0, 144 primary slots each; declared warm prehistory, no measured host admission'
+    initial['preparedPrefix']=(f'Three X-only travel profiles, maximum {prefix_rate}, '
+        f'fixed endpoints 0/{prefix_join}/{prefix_join}/0, {prefix_slots} primary slots each; '
+        'declared warm prehistory, no measured host admission')
+    initial['preparedPrefixRates']=dict(maximum=prefix_rate, joins=[0,prefix_join,prefix_join,0],
+        segmentSlots=[prefix_slots]*3, acceleration=PREPARED_ACCELERATION)
     # A pending normal page is part of the declared carry-in work. Every
     # glyph/address is then formatted and transmitted by real instructions.
     # The unmodified base fixture has no refresh due in this sub-4s epoch.
@@ -272,7 +281,7 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     manifest, expected = make_manifest(initial, case)
     prefixes = [dict(generation=i-3, slot=i, deltaSigned=[prefix_slots,0,0,0],
                     primarySteps=prefix_slots, primaryAxis=0, leadGain=0,
-                    maximumRateUpper=5000) for i in range(3)]
+                    maximumRateUpper=prefix_rate) for i in range(3)]
     initialize_rx(c)
     initialize_tx(c, (), tail=0, enabled=False)
     rx = UsartRx([])
@@ -406,12 +415,12 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     assert nominal_e==sum(row['deltaSigned'][3] for row in expected)
     assert issued==nominal_e==physical_e and not c.symget(OUTPUT,2,signed=True)
     assert not c.symget(OUTPUT,2,2,signed=True)
-    prefix_expected = fixed_profile_slots((prefix_slots,)*3,5000,PREPARED_ACCELERATION,1000)[0]
+    prefix_expected = fixed_profile_slots((prefix_slots,)*3,prefix_rate,PREPARED_ACCELERATION,prefix_join)[0]
     assert [row['period'] for row in armed_periods if row['generation'] < 0] == prefix_expected
     x_cadence = None
     if not case['eQuantum']:
         x_rises = [row['cycle'] for row in fg.planner.physical_edges if row['axis']=='X' and row['value']==1]
-        x_cadence = primary_edge_timing([row['period'] for row in armed_periods],x_rises,5000)
+        x_cadence = primary_edge_timing([row['period'] for row in armed_periods],x_rises,prefix_rate)
     tx_report=tx.report()
     fg_report=fg.report()
     fg_report['scope']='Actual persistent main in the declared finite G1 stream; complete parser, planner, thermal, DMS and LCD instructions; no global deadline proof'
@@ -467,7 +476,8 @@ def main():
     args=ap.parse_args()
     args.out.unlink(missing_ok=True)
     source_paths=[Path(__file__).with_name(name) for name in
-                  ('g1_stream_linked.py','g1_manifest.py','g1_queue_witness.py','g1_helper_profile.py')]
+                  ('g1_stream_linked.py','g1_manifest.py','g1_queue_witness.py','g1_helper_profile.py',
+                   'g1_activity_witness.py','foreground_fixture.py')]
     source_hashes={p.name:file_digest(p) for p in source_paths}
     assert file_digest(args.archive)==args.archive_sha256
     mod,image,summary,irq,transport,provenance=load_inputs(args.evidence,args.archive,args.board)

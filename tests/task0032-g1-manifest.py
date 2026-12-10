@@ -156,6 +156,10 @@ def main():
     observer.initial_modal = {'mode': 'absolute', 'feed': 'declared'}
     observer.modal = lambda: dict(observer.initial_modal)
     observer.fg = SimpleNamespace(peripherals=SimpleNamespace(get=lambda name, size: 12))
+    # This test isolates the manifest return contract; the full passive
+    # activity ownership contract is exercised by task0032-g1-activity.py.
+    observer.activity = SimpleNamespace(returned=lambda row: None,
+        finish=lambda row: (row['command']['activityStores'], row['command']['startActivityMs']))
     c.return_stack = [1234]
     c.sp = 8000
     c.put(observer.inactivity, 11, 4)
