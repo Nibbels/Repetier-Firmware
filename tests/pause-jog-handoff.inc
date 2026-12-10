@@ -156,13 +156,26 @@ void panelExtrusionOwnership() {
     assert(Printer::extrusionPlanner.stepRemainder() == 0.25f);
     assert(Printer::extrusionCompensation.remainderUnits() == ecmpCarry);
     assert(Printer::gcodeModes.relativeE() == eMode);
-    // Pure preview of the next nominal E motion: same absolute target as
-    // the existing independent pause oracle, and a quarter-mm relative move.
-    ExtrusionPlanner::Prepared next{};
-    assert(Printer::extrusionPlanner.prepareSteps({43.0f,0.0f},1.0f,280.0f,next));
-    assert(next.steps==140 && next.remainder==0.214996337890625f);
-    assert(Printer::extrusionPlanner.prepareSteps({42.75f,0.000125f},1.0f,280.0f,next));
-    assert(next.steps==70 && next.remainder==0.25f);
+    // Preview the next host E coordinate through the actual modal staging
+    // and quantizer, without publishing motion or resetting the idle timer.
+    // The widened sum is an independent oracle for this small exact domain.
+    auto preview = [&](float value, bool relative, int32_t steps, float carry) {
+        MoveTarget draft = Printer::moveTarget;
+        assert(stageModalCoordinate(draft,E_AXIS,value,relative));
+        const float mm = draft.machineMM(E_AXIS), remainder = draft.remainderMM(E_AXIS);
+        const double expected = relative ? double(42.5f)+double(0.000125f)+double(value) : double(value);
+        assert(double(mm)+double(remainder)==expected);
+        ExtrusionPlanner::Prepared next{};
+        assert(Printer::extrusionPlanner.prepareSteps({mm,remainder},1.0f,280.0f,next));
+        assert(next.steps==steps && next.remainder==carry);
+    };
+    preview(43.0f,false,140,0.214996337890625f);
+    preview(0.25f,true,70,0.25f);
+    preview(-0.25f,true,-70,0.25f);
+    preview(0.0f,true,0,0.25f);
+    assert(Printer::moveTarget.machineMM(E_AXIS)==42.5f);
+    assert(Printer::moveTarget.remainderMM(E_AXIS)==0.000125f);
+    assert(Printer::extrusionPlanner.stepRemainder()==0.25f);
     assert(!Printer::canStartPanelJog());
     hostFrame = nullptr;
     assert(Printer::canStartPanelJog());
