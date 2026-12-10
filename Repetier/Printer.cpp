@@ -694,8 +694,17 @@ void Printer::discardTerminalMotionLocked() {
     PrintLine::discardQueuedMoves();
 }
 void Printer::stopForTransportFault() {
+    stopForForegroundFault(false);
+}
+
+void Printer::stopForDiagnosticStorageFault() {
+    stopForForegroundFault(true);
+}
+
+// Safe outer foreground boundary only, outside suspended slot publication.
+void Printer::stopForForegroundFault(bool diagnosticStorage) {
     InterruptProtectedBlock noInts;
-    if(!printJob.beginTransportEmergency())return;
+    if(!(diagnosticStorage ? printJob.beginDiagnosticStorageEmergency() : printJob.beginTransportEmergency()))return;
     revokeHeaterOutputsLocked();
     stopTerminalMotionLocked();
     discardTerminalMotionLocked();

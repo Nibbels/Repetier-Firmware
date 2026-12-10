@@ -60,7 +60,12 @@ void requestDiagnosticReplay(){++replayRequests;}
 }
 namespace DiagnosticHistory {
 void request(){++historyRequests;}
-void service(){}
+// This receiver/ACK fixture does not admit a diagnostic media unit.
+// Actual media/terminal admission has its own CU062/CU066 and CU034 replays.
+bool activeUnit(){return false;}
+void continueActive(){assert(false);}
+bool takeStorageFault(){return false;}
+void service(bool) {}
 }
 
 #define F_CPU 16000000UL
@@ -89,6 +94,7 @@ void researchAfterCommit(){
 namespace HAL {
 char readFlashByte(const char* address) { return *address; }
 millis_t timeInMilliseconds() { return clockMs; }
+bool takeCompensationTick() { assert(false); return false; }
 bool serialByteAvailable() {
     if(!UsbSerial::available() && !incoming.empty()){
         UCSR0A=0;UDR0=incoming.front();incoming.pop_front();USART0_RX_vect();
@@ -113,6 +119,7 @@ struct {
 } uid;
 namespace Printer {
 MachineInactivity inactivity;
+bool blockAll=false;
 bool panelJogActive() { return jogMoving; }
 bool debugErrors() { return true; }
 bool legacySimulationRejected() { return legacyRejected; }
@@ -123,6 +130,7 @@ void latchOutputInhibit(bool thermalFault) { assert(!thermalFault); legacyReject
 void stopPrint() { ++stopRequests; }
 void finishMotionFault(){assert(false);}
 void stopForTransportFault(){assert(!thermalLocked&&!transportLocked);transportLocked=true;++transportStops;}
+void stopForDiagnosticStorageFault(){assert(false);}
 void setFeedrate(float) { ++dispatchedCommands; }
 struct {
     void servicePendingOutput(millis_t) {
@@ -153,6 +161,7 @@ struct {
 struct { bool running=false; bool active() const { return running; } } startLine;
 }
 
+static void recalculateZCompensation() { assert(false); }
 static bool serviceTransportFailure();
 static void serviceThermalEmergency() { assert(Printer::printJob.emergencyLocked()); }
 namespace Commands {
@@ -160,6 +169,8 @@ enum class MotionWait { QueueAndZ };
 enum class PauseWait { Resume };
 bool waitForMotion(MotionWait, PauseWait) { return true; } // start dwell after a settled queue
 void commandLoop();
+bool serviceTemperatureTick() { assert(false); return false; }
+void serviceStrainGauge() { assert(false); }
 bool panelJogEntryAllowed();
 void emergencyStop() { throw EmergencyReached{}; }
 void executeGCode(GCode* code);

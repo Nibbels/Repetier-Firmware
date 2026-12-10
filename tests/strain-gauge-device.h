@@ -72,4 +72,11 @@ void TwiTransfer::service(uint32_t) {
         active_ = nullptr;
 }
 
+void TwiTransfer::cancel() {
+    if (busy()) {
+        state_ = State::Error;
+        active_ = nullptr;
+    }
+}
+
 #include "strain-gauge-firmware.inc"

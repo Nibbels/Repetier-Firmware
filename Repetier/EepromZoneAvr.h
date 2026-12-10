@@ -5,9 +5,8 @@
 namespace EepromZones {
 class AvrDevice {
 public:
-    // Single foreground gate for settings and the future event logger.
+    // Single foreground gate for settings.
     static bool& settingsBusy();
-    static bool logMayAccess();
     static void enableRuntimeServices();
     bool foreground() const;
     bool ready() const;

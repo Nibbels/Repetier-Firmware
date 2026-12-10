@@ -3,9 +3,9 @@
 #include "CalibrationScan.h"
 
 namespace EventLog {
-// No full Record/Payload staging for nonthermal failures. A scan abort
-// needs only the finalized reason, operation context and uptime. The
-// active record is immutable until the ring reports commit or failure.
+// Compact admission for nonthermal failures: only finalized reason,
+// operation context and uptime. The run owner retains the first event
+// while any accepted occurrence in that run remains uncommitted.
 // Channel System is used for operation-level events; no invented sensor
 // values. The code is diagnostic and never drives scan cleanup.
 enum class ScanContext : uint8_t { HeatBed=1, ZOffset=2 };
@@ -27,8 +27,8 @@ struct CompactEvent {
     uint8_t byte(uint8_t offset)const{
         if(offset<Format::Window)return byteOf(uptime,offset-Format::Uptime);
         if(offset==Format::Context+Format::ScanOperation)return context;
-        // Only uptime is valid. Its low validity byte is zero in v1.
-        static_assert((Format::UptimeValid&0xff)==0,"compact v1 validity");
+        // Only uptime is valid. Its low validity byte is zero.
+        static_assert((Format::UptimeValid&0xff)==0,"compact evidence validity");
         if(offset==Format::Valid+1)return uint8_t(Format::UptimeValid>>8);
         if(offset==Format::Id)return id;
         return 0;

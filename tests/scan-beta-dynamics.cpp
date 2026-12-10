@@ -99,6 +99,13 @@ bool TwiTransfer::read(uint8_t addr, uint8_t len, uint32_t) {
     return true;
 }
 void TwiTransfer::service(uint32_t) { if (busy()) active_ = nullptr; }
+// Mirror the active-owner rule of the real cancel() at this timed ADC seam.
+void TwiTransfer::cancel() {
+    if (busy()) {
+        state_ = State::Error;
+        active_ = nullptr;
+    }
+}
 #include "gauge.inc"
 
 void updateDigitCompensation(int16_t) {
