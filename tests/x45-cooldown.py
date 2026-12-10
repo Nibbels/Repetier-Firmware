@@ -27,7 +27,7 @@ def section(source, first, after):
     return source[source.index(first):source.index(after, source.index(first))]
 
 parts = [
-    "#include <cassert>\n#include <cstdint>\n#include <cstdio>\n#include <cstring>",
+    "#include <cassert>\n#include <cstdint>\n#include <cstdio>\n#include <cstring>\n#include \"HotendTemperatureLimit.h\"",
     "\n".join(defs),
     """
 #define DEVICE_TYPE_RF2000 13
@@ -54,6 +54,7 @@ namespace ThermalEmergency {
 }
 struct TemperatureController {
     float targetTemperatureC=0; int heaterCutoffC=260, sensorType=13;
+    uint16_t maximumTargetC() const { return HotendTemperatureLimit::maximumTargetC(heaterCutoffC); }
     bool isSensorDefect() const { return false; }
     bool isSensorDecoupled() const { return false; }
     static bool isHeatingTarget(float t){ return t >= 33.0f; }
@@ -160,7 +161,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for count in (1, 2):
         exe = tmp / f"probe-{count}"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-                        f"-DNUM_EXTRUDER={count}", str(source), "-o", str(exe)], check=True)
+                        f"-DNUM_EXTRUDER={count}", "-I", str(root), str(source), "-o", str(exe)], check=True)
         for scenario in ["single-off", "explicit-p1", "explicit-uninhibited", "reheat", "same-tool"] + (["other-tool"] if count == 2 else []):
             if subprocess.run([str(exe), scenario]).returncode != 0:
                 failed.append((count,scenario))

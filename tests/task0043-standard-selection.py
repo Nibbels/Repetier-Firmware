@@ -1,7 +1,7 @@
 """Task0043: single volatile P, persistent default P and one shared cap.
 
 Owner retired M3909; no volatile S or independent enable mode required.
-Private comparison only. Legacy panel zero/wrap and reserved codec byte
+Private comparison only. Legacy panel zero/wrap and reserved AutoStart byte
 are premises; schema, epoch and production integration remain gated.
 """
 import os
@@ -97,6 +97,7 @@ def fragments(tests, fw):
     # decoder. Keep the historical record width in this private comparison.
     # No schema/format migration is selected: the old byte is simply ignored
     # on load, and the fixture's proposed encoder writes reserved zero.
+    # CU069 already ignores/canonicalizes the separate Digit Homing byte.
     decode = section(live.split("bool LiveSettings::applyBlock(",1)[1], "    case SenseOffset: {", "    case Pressure: {")
     decode = replace(decode, "        Printer::senseOffsetControl.setMaxMicrometers(limit);Printer::senseOffsetControl.setAutoStart(d.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART));\n", "")
     encode = section(live, "    case SenseOffset: {", "    case Pressure: {")
@@ -110,25 +111,24 @@ def fixture(tests, replace):
     # Reuse the independent legacy comparison's actual owner matrix; do not
     # modify that original test or lower its expectations.
     s = (tests / "task0043-m3909-selection.cpp").read_text(encoding="utf-8")
-    s = replace(s, 'enum class Field {F_RF_MOD_SENSEOFFSET_DIGITS,F_RF_MOD_SENSEOFFSET_OFFSET_MAX};', '''enum class Field {
-    F_RF_MOD_SENSEOFFSET_DIGITS,F_RF_MOD_SENSEOFFSET_OFFSET_MAX,
-    F_RF_MOD_SENSEOFFSET_AUTOSTART,F_RF_ZERO_DIGIT_STATE,F_RF_DIGIT_CMP_STATE
-};
+    s = replace(s, 'enum class Field {F_RF_MOD_SENSEOFFSET_DIGITS,F_RF_MOD_SENSEOFFSET_OFFSET_MAX};', '''#define NUM_EXTRUDER 2
+#include "EepromZoneLayout.h"
+using EepromZones::Field;
+using EepromZones::SenseOffset;
+using EepromZones::Pressure;
 namespace Printer {
-struct Gauge {bool z=true;void setZeroingEnabled(bool b){z=b;}bool zeroingEnabled()const{return z;}} strainGauge;
 struct Digit {bool z=true;void setDigitZEnabled(bool b){z=b;}bool digitZEnabled()const{return z;}} digitCompensation;
 }
-enum Block { SenseOffset, Pressure };
 struct Record {
-    uint16_t p,s;uint8_t oldMode,zero,digit;
-    unsigned modeReads=0,modeWrites=0;
-    Record(uint16_t p_,uint16_t s_,uint8_t mode_,uint8_t zero_,uint8_t digit_)
-        :p(p_),s(s_),oldMode(mode_),zero(zero_),digit(digit_){}
+    uint16_t p,s;uint8_t oldMode,reserved,digit;
+    unsigned modeReads=0,modeWrites=0,reservedReads=0,reservedWrites=0;
+    Record(uint16_t p_,uint16_t s_,uint8_t mode_,uint8_t reserved_,uint8_t digit_)
+        :p(p_),s(s_),oldMode(mode_),reserved(reserved_),digit(digit_){}
     uint16_t u16(Field f){assert(f==Field::F_RF_MOD_SENSEOFFSET_DIGITS||f==Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX);return f==Field::F_RF_MOD_SENSEOFFSET_DIGITS?p:s;}
     uint8_t u8(Field f){
         switch(f){
         case Field::F_RF_MOD_SENSEOFFSET_AUTOSTART:++modeReads;return oldMode;
-        case Field::F_RF_ZERO_DIGIT_STATE:return zero;
+        case Field::ReservedDigitHoming:++reservedReads;return reserved;
         case Field::F_RF_DIGIT_CMP_STATE:return digit;
         default:assert(false);return 0;
         }
@@ -137,7 +137,7 @@ struct Record {
     void u8(Field f,uint8_t v){
         switch(f){
         case Field::F_RF_MOD_SENSEOFFSET_AUTOSTART:++modeWrites;oldMode=v;break;
-        case Field::F_RF_ZERO_DIGIT_STATE:zero=v;break;
+        case Field::ReservedDigitHoming:++reservedWrites;reserved=v;break;
         case Field::F_RF_DIGIT_CMP_STATE:digit=v;break;
         default:assert(false);
         }
@@ -160,7 +160,7 @@ default:assert(false);
     s = replace(s, "bool automatic=true", "bool oldMode=true")
     s = replace(s, "static void reset(int16_t p=1000", "static void reset(int16_t p=7500")
     s = replace(s, "eeP=p;eeS=s;senseOffsetControl.publishStoredLimits(p,s);senseOffsetControl.setAutoStart(automatic);",
-                "eeP=p;eeS=s;Record rec{uint16_t(p),uint16_t(s),uint8_t(oldMode),1,1};decodeDefault(rec);assert(!rec.modeReads);")
+                "eeP=p;eeS=s;Record rec{uint16_t(p),uint16_t(s),uint8_t(oldMode),1,1};decodeDefault(rec);assert(!rec.modeReads&&!rec.reservedReads);")
     s = replace(s, "eq(automatic?p:0,s);", "eq(p,s);")
     return s + '''
 static bool finish(int16_t p=1500,bool admitted=true){
@@ -205,18 +205,18 @@ static void standardDefaults(){
     for(uint8_t old:{uint8_t(0),uint8_t(1)})
     for(int p:{1,1000,7500,8800,10999,11000})
     for(int max:{1,180,300})
-    for(uint8_t zero:{uint8_t(1),uint8_t(2)})
+    for(uint8_t reserved:{uint8_t(1),uint8_t(2)})
     for(uint8_t digit:{uint8_t(1),uint8_t(2)})
     for(bool overridden:{false,true}){
         reset();if(overridden)automatic();
-        Record in{uint16_t(p),uint16_t(max),old,zero,digit};
-        decodeDefault(in);assert(!in.modeReads);eq(overridden?1500:p,max);
-        assert(strainGauge.zeroingEnabled()==(zero==1));
+        Record in{uint16_t(p),uint16_t(max),old,reserved,digit};
+        decodeDefault(in);assert(!in.modeReads&&!in.reservedReads);eq(overridden?1500:p,max);
         assert(digitCompensation.digitZEnabled()==(digit==1));
         const auto stored=senseOffsetControl.storedLimits();
         assert(stored.thresholdDigits==p&&stored.maxMicrometers==max);
-        Record out{0,0,255,0,0};encodeDefault(out);
-        assert(out.modeWrites==1&&out.oldMode==0&&out.p==p&&out.s==max&&out.zero==zero&&out.digit==digit);
+        Record out{0,0,255,255,0};encodeDefault(out);
+        assert(out.modeWrites==1&&out.oldMode==0&&out.p==p&&out.s==max&&out.digit==digit);
+        assert(out.reservedWrites==1&&out.reserved==0);
         admitPrintMotion();idleStatus.schedule(UINT32_MAX-200);visitStandby(300);
         assert(printJob.isIdle());admitPrintMotion();eq(overridden?1500:p,max);
         homeAxesAndEnableCompensation(true,true,true);eq(p,max);

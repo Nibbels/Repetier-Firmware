@@ -32,7 +32,8 @@ def main():
     commands = (FW / "Commands.cpp").read_text()
     # Read the actual owners and calls; no copied replacement implementations.
     code = (
-        span(fmt, "void UIDisplay::addInt(", "FSTRINGVALUE(ui_text_on,")
+        span(fmt, "void UIDisplay::addInt(", "// Move has a fixed")
+        + span(fmt, "void UIDisplay::addStringP(", "FSTRINGVALUE(ui_text_on,")
         + "\nvoid UIDisplay::renderField(char c1, char c2) { switch (c1) {\n"
         + span(fmt, "        case 'F': // FAN speed", "        case 'f': {")
         + "default: break; } }\n"
@@ -66,7 +67,6 @@ namespace HAL {
     uint8_t readFlashByte(const char* p) { return *p; }
 }
 namespace Printer {
-    struct Gauge { bool zeroingEnabled() { return true; } } strainGauge;
     struct Digit { bool digitZEnabled() { return false; } } digitCompensation;
 }
 static constexpr char ui_text_on[] = "ON", ui_text_off[] = "OFF";
@@ -139,7 +139,7 @@ int main() {
             checkField('h', "PWM " + decimal(tenths, 2) + "Hz");
         }
     }
-    checkField('H', "ON");
+    checkField('H', ""); // retired Digit Homing toggle formatter
     checkField('C', "OFF");
 
     // Every raw input and signed increment. Actual panel setter calls the

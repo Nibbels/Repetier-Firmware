@@ -30,6 +30,7 @@ def fragments(fw):
 #include <initializer_list>
 #include <algorithm>
 #include "BedTemperatureLimit.h"
+#include "HotendTemperatureLimit.h"
 #include "PidPower.h"
 #include "TemperatureReading.h"
 #include "TemperatureAdcDomain.h"

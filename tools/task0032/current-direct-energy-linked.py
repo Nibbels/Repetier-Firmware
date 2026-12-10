@@ -140,14 +140,24 @@ def checked_layout(elf):
             if re.search(r"DW_AT_name\s*:.*\breturnBeforeJog_\s*$",raw,re.M):
                 pause_fields["returnBeforeJog_"]=40
                 pause_size=44
+            # CU-069 adds a cold-completion display accumulator, the signed
+            # initial E debt and one observer flag. Preserve the old replay
+            # inputs and verify the selected concrete layout against DWARF.
+            if "uint32_t manualTravelSteps_" in pause_source:
+                assert physical_mm and pause_size == 44
+                assert "int16_t manualPendingBefore_" in pause_source
+                assert "volatile bool manualTravelActive_" in pause_source
+                pause_fields.update({"manualTravelSteps_":44,"manualPendingBefore_":48,
+                                     "manualTravelActive_":50})
+                pause_size = 51
             # CU-046/057 add one restore-state byte per fitted hotend.
             # Select the reviewed representation from the staged header and
             # independent board profile; still validate every complete DWARF body.
             if "uint8_t temperatureRestore_[NUM_EXTRUDER]" in pause_source:
-                assert physical_mm and pause_size == 44
+                assert physical_mm and pause_size in (44,51)
                 board = elf.parent.parent.name
                 assert board in sl.lt.BOARDS
-                pause_fields["temperatureRestore_"]=44
+                pause_fields["temperatureRestore_"]=pause_size
                 pause_size += 2 if board in ("RF2000", "RF2000v2") else 1
             sl.LAYOUT["PrintPause"]=(pause_size,pause_fields)
             sl.LAYOUT["DigitCompensation"]=(24,{"intervalScale_":22})

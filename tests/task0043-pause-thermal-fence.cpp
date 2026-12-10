@@ -25,6 +25,7 @@ struct InterruptProtectedBlock {
 #undef private
 #include "QueueTask.h"
 #include "BedTemperatureLimit.h"
+#include "HotendTemperatureLimit.h"
 #include "PidPower.h"
 using millis_t=uint32_t;
 static bool scan=false,inhibited=false;

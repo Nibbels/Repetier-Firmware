@@ -1,14 +1,7 @@
 // Actual context transitions share the existing scratch preset fence.
 // Direct carriage displacement and the settled-wait result are fixtures.
-static unsigned zeroWrites=0,toolSettings=0;
-static bool eeZero=true,clipToolMove=false;
-static bool persist(Patch p){assert(p.f==Field::F_RF_ZERO_DIGIT_STATE);++zeroWrites;eeZero=p.v==1;return true;}
-namespace EEPROM {void storeDigitZeroing(bool);}
-#include "zero-store.inc"
-enum { UI_ACTION_DIGIT_HOMING };
-static void toggleZero(){switch(UI_ACTION_DIGIT_HOMING){
-#include "zero-action.inc"
-}}
+static unsigned toolSettings=0;
+static bool clipToolMove=false;
 namespace GCodeInput {void serviceEmergencyInput(){}}
 namespace HAL {void delayMilliseconds(unsigned){assert(false);}}
 namespace Printer {
@@ -50,8 +43,8 @@ static void resetContext(){
     Printer::extrusionCompensation.publishRatio(0);
     Printer::directXY[0]=Printer::directXY[1]=0;
     Printer::blockAll=false;scan=clipToolMove=false;Commands::toolWaitOK=true;
-    Extruder::current=&extruder[0];gauge.setZeroingEnabled(true);
-    eeZero=true;zeroWrites=toolSettings=0;
+    Extruder::current=&extruder[0];gauge.clearZeroOffset();
+    toolSettings=0;
     resetPauseThermal();
     resetDeposition();
 }
@@ -86,13 +79,12 @@ static void toolABA(){
 #endif
 }
 static const WriterEvent writerEvents[]={
-    {"read-context",+[]{assert(Printer::areAxisHomed()&&Printer::zMotion.compensationEnabled()&&!Printer::toolHomingRequired());assert(gauge.zeroingEnabled()&&!gauge.effectiveZeroOffset());},false},
+    {"read-context",+[]{assert(Printer::areAxisHomed()&&Printer::zMotion.compensationEnabled()&&!Printer::toolHomingRequired());assert(!gauge.effectiveZeroOffset());},false},
     {"CMP-ABA",+[]{cmpABA();},true},
     {"home-X-ABA",+[]{homeABA(X_AXIS);},true},
     {"home-Y-ABA",+[]{homeABA(Y_AXIS);},true},
     {"home-Z-ABA",+[]{homeABA(Z_AXIS);},true},
     {"home-noop",+[]{Printer::setHomed(1,1,1);assert(Printer::areAxisHomed()&&Printer::zMotion.compensationEnabled());},false},
-    {"zero-toggle-ABA",+[]{toggleZero();assert(!gauge.zeroingEnabled()&&!eeZero&&zeroWrites==1);toggleZero();assert(gauge.zeroingEnabled()&&eeZero&&zeroWrites==2);},true},
     {"tool-ABA",+[]{toolABA();},NUM_EXTRUDER>1},
     {"tool-same",+[]{assert(Extruder::selectExtruderById(0,true));assert(!toolSettings);},false},
     {"tool-wait-denied",+[]{Commands::toolWaitOK=false;assert(!Extruder::selectExtruderById(1,true));Commands::toolWaitOK=true;assert(Extruder::current->id==0&&!toolSettings);},false},

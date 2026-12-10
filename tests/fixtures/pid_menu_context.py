@@ -37,7 +37,15 @@ def fixture_records(fw, include_layout=True):
         records += menu_records(fw)
         records += section(menu, "template<typename Entry, size_t Count>", "#define UI_TEXT4(")
     records += "const uint8_t ui_menu_pid_choose_entries[] = {0};\n"
-    records += section(menu, "#define UI_PID_HEATER_MENU(", "#undef UI_PID_HEATER_MENU") + "#undef UI_PID_HEATER_MENU\n"
+    records += "const uint8_t ui_menu_pid_bed_entries[] = {0};\n"
+    heaters = section(menu, "#define UI_PID_HEATER_MENU(", "#undef UI_PID_HEATER_MENU")
+    # The Bed page adds its limit edit to the common six PID records. This
+    # focused resolver never reads the row storage; preserve the real heater
+    # id/record while using the same dummy-row boundary as the hotends.
+    bed_rows = next(line for line in heaters.splitlines()
+                    if line.startswith("const UIMenuEntry* const ui_menu_pid_bed_entries[]"))
+    heaters = heaters.replace(bed_rows + "\n", "")
+    records += heaters + "#undef UI_PID_HEATER_MENU\n"
     records += r"""
 static UIMenu fixtureUnrelatedMenu = {MenuPageKind::Submenu, 0, 1, nullptr};
 static UIMenu fixtureInvalidPidMenu = {MenuPageKind::Submenu, NUM_TEMPERATURE_LOOPS + 1, 1, nullptr};

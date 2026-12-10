@@ -20,12 +20,11 @@ float stepsPerMm(uint8_t axis){assert(axis==Z_AXIS);return 1280;}
 void updateDerivedParameter(){}
 void applyAdvanceSettings(){}
 SenseOffsetControl senseOffsetControl{180};
-struct Gauge {bool enabled=false;void setZeroingEnabled(bool b){enabled=b;}} strainGauge;
-struct Digit {bool enabled=false;void setDigitZEnabled(bool b){enabled=b;}} digitCompensation;
+struct Digit {bool enabled=false;void setDigitZEnabled(bool b){enabled=b;}bool digitZEnabled()const{return enabled;}} digitCompensation;
 }
 static unsigned selectionResets=0,storageFailureAt=0,lateLoad=0;
 static int16_t recordP=2400,recordCap=90;
-static uint8_t recordMode=0,recordZero=1,recordDigit=2;
+static uint8_t recordMode=0,recordReserved=1,recordDigit=2;
 static bool finishSelection(bool admitted,int16_t p){
     InterruptProtectedBlock lock;return Printer::senseOffsetControl.finishPresetLocked(admitted,p);
 }
@@ -42,8 +41,8 @@ static void seedSelection(){
     auto& c=Printer::senseOffsetControl;
     finishSelection(false,0);c.resetSelection();finishSelection(false,0);
     c.publishStoredLimits(7500,180);assert(attemptSelection(1500));c.setThresholdDigits(1600);
-    selectionResets=storageFailureAt=lateLoad=0;recordP=2400;recordCap=90;recordMode=0;recordZero=1;recordDigit=2;
-    Printer::strainGauge.enabled=Printer::digitCompensation.enabled=false;
+    selectionResets=storageFailureAt=lateLoad=0;recordP=2400;recordCap=90;recordMode=0;recordReserved=1;recordDigit=2;
+    Printer::digitCompensation.enabled=false;
     assert(Printer::zOffset.setPersistentOffset({0,-5},25,1280));
     Printer::layers.resetTracking(1280);Printer::layers.recordPlannedMove({256,false,true,true},1280);
     assert(Printer::layers.currentLayerSteps()==256);
@@ -51,12 +50,27 @@ static void seedSelection(){
 }
 static uint8_t encodeSelection(uint8_t* data){
     using namespace EepromZones;
+    static_assert(address(Field::ReservedDigitHoming)==0x09C8,"reserved Digit Homing address");
+    static_assert(sizeof(StoredType<Field::ReservedDigitHoming>)==1,"reserved Digit Homing width");
     const uint8_t n=length(SenseOffset);BlockEncoder w(SenseOffset,data,n);
     w.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS,recordP);
     w.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX,recordCap);
     w.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART,recordMode);
-    w.u8(Field::F_RF_ZERO_DIGIT_STATE,recordZero);
+    w.u8(Field::ReservedDigitHoming,recordReserved);
     w.u8(Field::F_RF_DIGIT_CMP_STATE,recordDigit);
+    // Supplied storage may contain either historical switch value. Its
+    // seven-byte payload retains every live field at the original position.
+    const uint8_t expected[]={uint8_t(recordCap),uint8_t(recordCap>>8),
+        uint8_t(recordP),uint8_t(recordP>>8),recordMode,recordReserved,recordDigit};
+    assert(w.complete()&&n==sizeof(expected)&&!memcmp(data,expected,n));return n;
+}
+static uint8_t captureSelection(uint8_t* data){
+    using namespace EepromZones;
+    const uint8_t n=length(SenseOffset);BlockEncoder w(SenseOffset,data,n);
+    switch(SenseOffset){
+#include "selection-encode.inc"
+    default:assert(false);
+    }
     assert(w.complete());return n;
 }
 static bool decodeSelection(const uint8_t* data,uint8_t n){

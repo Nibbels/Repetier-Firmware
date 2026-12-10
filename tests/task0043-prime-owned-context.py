@@ -1,4 +1,4 @@
-"""Private composition of actual CMP, reference, tool and zeroing owners.
+"""Private composition of actual CMP, reference and tool owners.
 
 Reuse the prior numerical collector and writer fence. No production edits.
 Direct movement, tool calibration, waits, ADC and storage remain fixtures.
@@ -69,14 +69,11 @@ def fragments(tests, fw):
     handoff = section(extruder, 'bool Extruder::selectExtruderById(', '\nvoid Extruder::applyCurrentSettings()')
     files['tool-switch.inc'] = replace(handoff, '        current = &extruder[extruderId];', '        current = &extruder[extruderId];\n        Printer::senseOffsetControl.revokeContextLocked();')
     files['tool-move.inc'] = section(extruder, 'static bool moveToolOffset(', '\nvoid ToolOffsets::adjustSecondary(')
-    # The other shipping zeroing owner is the full SenseOffset decoder; its
-    # real stored-limit writes already revoke the same fence. Homing enters
-    # through disableCMPnow. Only the actual independent UI toggle is added.
-    zero = section(read('UiActions.cpp'), '    case UI_ACTION_DIGIT_HOMING: {', '    case UI_ACTION_DIGIT_COMPENSATION:')
-    files['zero-action.inc'] = replace(zero, '        Printer::strainGauge.setZeroingEnabled(enabled);',
-        '        {\n            InterruptProtectedBlock lock;\n            Printer::senseOffsetControl.revokeContextLocked();\n            Printer::strainGauge.setZeroingEnabled(enabled);\n        }')
-    files['zero-store.inc'] = section(read('EepromZoneRuntime.cpp'), 'void EEPROM::storeDigitZeroing(', '\nvoid EEPROM::storeDigitCompensation(')
+    # CU069 retired the independent zeroing switch and its stored setting.
+    # The remaining homing reference writer enters through disableCMPnow;
+    # retain the actual reference/CMP events instead of an obsolete UI case.
     cpp = files['collector.cpp']
+    cpp = '#include "HotendTemperatureLimit.h"\n' + cpp
     cpp = replace(cpp, '~InterruptProtectedBlock(){interruptsEnabled=previous;}', '~InterruptProtectedBlock(){unprotect();}\n    void unprotect(){interruptsEnabled=previous;}')
     cpp = replace(cpp, 'struct Com {static void printFLN(const char*){}};', 'struct Com {template<class... T> static void printFLN(T...){} template<class... T> static void printErrorFLN(T...){}};')
     cpp = replace(cpp, '''struct Tool {uint8_t id;float offsetMM[2];};
@@ -128,8 +125,6 @@ void serviceTemperatureTick(){}''')
     # Adapt only the private fixture's storage/UIDisplay doubles. Do not
     # alter the existing writer regression or copy a second controller.
     fixture = (tests / 'task0043-prime-owned-writers.inc').read_text(encoding='utf-8')
-    fixture = replace(fixture, 'F_RF_MOD_SENSEOFFSET_OFFSET_MAX};', 'F_RF_MOD_SENSEOFFSET_OFFSET_MAX,F_RF_ZERO_DIGIT_STATE};')
-    fixture = replace(fixture, 'static Patch word(Field f,int16_t v){return {f,v};}', 'static Patch word(Field f,int16_t v){return {f,v};}\n    static Patch byte(Field f,int16_t v){return {f,v};}')
     fixture = replace(fixture, 'struct UIDisplay {void senseOffsetUpAction();void senseOffsetDownAction();} ui;', '''struct UIDisplay {
     struct ScopedActionExclusion {explicit ScopedActionExclusion(UIDisplay&){} ~ScopedActionExclusion(){}};
     void senseOffsetUpAction();void senseOffsetDownAction();

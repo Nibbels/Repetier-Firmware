@@ -22,6 +22,9 @@ RETIRED = (
     "UI_MENU_QUICK_SETTINGS_ENTRY",
     "UI_TEXT_QUICK_SETTINGS",
     "UI_TEXT_GENERAL",
+    "UI_ACTION_DIGIT_HOMING",
+    "UI_TEXT_DIGIT_HOMING",
+    "ui_menu_zero_digits_homing",
 )
 SCOPES = (
     "Repetier", "tests", "tools", ".github", "flash_arduino.sh",

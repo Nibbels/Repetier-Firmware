@@ -85,7 +85,7 @@
 #define EXTRUDER_FAN_COOL_TEMP              50
 
 struct HotendProfile {
-    uint16_t maxTemperatureC; // Setpoint limit and heater cutoff
+    uint16_t maxTemperatureC; // Absolute measured-temperature cutoff; target limit is derived.
     // Bounds on the integral term's contribution to heater PWM.
     uint8_t pidDriveMax;
     uint8_t pidDriveMin;
@@ -297,7 +297,6 @@ Overridden if EEPROM activated. */
 /** \brief Extreme values */
 #define UI_SET_MIN_HEATED_BED_TEMP          MAX_ROOM_TEMPERATURE
 #define UI_SET_MIN_EXTRUDER_TEMP            70
-#define UI_SET_MAX_EXTRUDER_TEMP            270
 
 
 // ##########################################################################################

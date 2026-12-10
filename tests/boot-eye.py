@@ -54,7 +54,7 @@ void lcdPutChar(uint8_t value) {
 }
 class UIDisplay {
 public:
-    bool normalCharacters_=false;
+    bool normalCharacters_=false, moveCharacters_=false;
     uint8_t menuLevel=0;
     millis_t lastSwitch=0,lastRefresh=0;
     void beginBootEye(); void serviceBootEye(); void finishBootEye();
@@ -76,6 +76,7 @@ public:
 
 uint8_t pixel(unsigned row,unsigned x) { return ddram[LCDLineOffsets[row]+x]; }
 void expectNormalGlyphs() {
+    assert(memcmp(cgram,expectedSelectorGlyph,8)==0);
     for (unsigned slot=1;slot<=7;++slot)
         assert(memcmp(cgram+8*slot,expectedNormalGlyphs[slot-1],8)==0);
 }

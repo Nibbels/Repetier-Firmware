@@ -1,5 +1,52 @@
 # Captured tagged-path E demand and physical-ledger comparison — Task0043 (2026-12-10)
 
+## Main compatibility after the prose checkpoint
+
+### Changed tested merge and exact failure
+
+The four-Markdown successor fb2886c9 did not change its own executable inputs, but GitHub tested it against newly integrated production work. Exact merge `0860d1e0fb210657bacf8a5cf204e9731a2fd450` has parents Main `fdabd0dea8ce62b93f41bfeba094cd97c2cf9628` (CU056 hotend contract, CU069 menu V8) and fb2886c9. The earlier qualified merge 713b1479 instead used Main 1f369e2b. PR metadata still exposed base_sha 8ee68d5e; actual merge parents, checkout and archive identity are authoritative.
+
+Canonical [#2763](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48661739977) passed four AVR builds but failed eight host replays. Native [#1199](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48661740028) passed four native/four CMake builds and correctly rejected the failed canonical evidence. Supplemental [#1719](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48661739968) SUCCESS. Later A73/IRQ/linked canonical gates were skipped. This is a failed qualification; the old e7f99 result remains valid for its own exact inputs.
+
+Original canonical artifact 16463586742: 36432441 bytes, verified SHA256 `5c4a496c385829ef9786bcd451f88149156ee65584d5f185d637efb81ad08988`, CRC-clean. Compared with #2759, 120 common compiler-source copies change (30 files across four boards), four HotendTemperatureLimit.h copies are added, and 672 copies remain identical. Of 24 common image files, 20 change; only four EEPs remain identical. Therefore no old binary/timing proof is transferred to these changed images. The repaired G1 output remains the exact 124-byte f7528c7e result; bytecode dirtiness did not recur.
+
+| Failing replay | Actual incompatibility | Task-private repair |
+| --- | --- | --- |
+| epoch-reopen | Removed zeroing-disable branch was still expected | Current actual gauge clear/set methods and zero/nonzero success, read-failure, rejected-average oracles |
+| load-selection / standard-selection | Old exposed zeroing field or private field enum | Actual schema fields; ReservedDigitHoming ignored on decode and written zero on encode |
+| pause-thermal-fence / thermal-cadence / thermal-window | Extracted controller acquired a real HotendTemperatureLimit dependency | Include the actual header in the two reused fixtures |
+| prime-owned-context | Removed UI zeroing case/store still extracted | Retire that obsolete independent-toggle event and its exclusive fixture; retain real CMP/reference/tool owners |
+| ui-retired-actions | Correctly found the removed UI action in Task0043 sources | Remove those Task0043 consumers; keep the shared oracle unchanged |
+
+### Synchronized basis and local acceptance
+
+The repair candidate uses exact Main `ddeb69b11b4541669d6186d7da05097fec86b864`, a coordination successor of the integrated production work. A three-tree comparison finds 94 Main changes and 206 research changes since 8ee68d5e; the only overlapping path is tests/task0032-g1-helper-profile.py. Keep Main's exact blob `bb0929a3618ac0d0513f4f3b96b2a50345b78a23`, with one bytecode-suppression assignment. All other Main changes are copied exactly, not reimplemented. Eleven Task0043 test files change; no shipping source or shared retirement test is authored here.
+
+Local diagnostics use the original #2763 compiler sources: all 198 maintained source blobs match this Main exactly after removing compiler-added line directives; the generated sketch wrapper is identified separately. Existing C++11/O2/Wall/Wextra/Werror/UBSan/no-recover runners pass:
+
+| Replay | Preserved or explicitly migrated coverage | Bytes / SHA256 |
+| --- | --- | --- |
+| thermal-cadence | 576 cadence + 22 controls; full output unchanged | 231 / `828cf281a1b67bb7ab84531ecf7e4466117e17c6f64db2c86de360369810674f` |
+| thermal-window | 70 owner + 32 composed cases; four compiled negative variants reject; full output unchanged | 7095 / `0a0729049e0c263738d3a716728cd215cc9f49ed8c3cc9e7bb6afe3f182d579a` |
+| pause-thermal-fence | 320 pause cases per tool count, 1544/2316 thermal cases; full output unchanged | 412 / `6a635aba2e6fd545627f19cc56cf31e525fc9dbcb04919afc4c0591b75acb4df` |
+| standard-selection | 22002 panel + 70 wrapper + 288 selection cases; full output unchanged | 329 / `e145a6e2f7b438af59e23d4140fc0f987867ecaa09ee7a339e940190bfc37958` |
+| load-selection | 55 unwind + 288 load/codec + 103 late/report + 6 partial/pending cases; full output unchanged | 355 / `307629f23bd370b54904dd38d3d4359298001feb6f7c0fe018055006f316838b` |
+| cmp-selection | 192 physical + 320 eligibility + 72 decoder cases, off/on/commit/cap controls; full output unchanged | 287 / `452cd632c43ac741fcaf82ee061de3a1434cfa3120ba9e42087fc7c239690d45` |
+| epoch-reopen | Same 1588 matrix cases, four geometric reopens, scan/Printing controls; current zero policy below | 362 / `ec3a6dac050697ca10e51ce11e221488793490bd9a479796080508972535d0ad` |
+| prime-owned-context | Current context 60/66 cases, accepted 18/15; pause/thermal/deposition and terminal outputs unchanged | 796 / `088608d41bc7768064a8a63d55fac4a470898fb9d28c6ea184c53bd93e56c948` |
+
+The epoch comparison replaces the retired disabled option with successful literal zero. It executes the actual StrainGauge header and unmodified clear/set methods, with counter-only observation. Independently expect clear/read/set/success counts and final raw/effective offset for zero, 123, read failure and rejected 5000. Seed -321 to prove both clear-before-read and preservation when no attempt is admitted. Geometric reopens remain four; those independent of successful zero change from three to two because the disabled option no longer exists. This concerns geometric first-layer tracking, not a new selected-P epoch.
+
+The context replay removes exactly one retired UI-toggle event at its three timings with recognition on/off: six obsolete cases per tool configuration. No current replacement UI or setting is invented. All actual CMP/reference/tool events and their independent effects remain. The only two changed stdout rows are the context aggregates; their accepted counts and cumulative revocations remain unchanged. Current source has zero-reference writes only in homeDigits; its homing/CMP admission invalidation and the separate actual-gauge numerical reference checks remain covered within their existing fixture scopes.
+
+Settings replays now use real EepromZones fields. Preserve address 0x09C8 and one-byte width of ReservedDigitHoming, ignore incoming historical 1/2 values, and independently compare all seven encoded SenseOffset bytes including zero reserved bytes. The CMP fake zeroing API and its now-vacuous assertion are removed; seed live Digit-Z false before verifying the actual decoder sets it. No selection policy, EEPROM production layout or full-load disposition changes.
+
+These are local acceptance results. Complete exact successor workflow and original-artifact qualification is still required. Keep failed-run identities and reproducible maintained tests; no generated payload enters Git and no redundant external archive transfer is needed.
+
+### Next selected-policy composition
+
+Reuse the existing CMP fragment builder with once_per_epoch(single_threshold_header), retaining physical clears and short off/on invalidation. In a consumed Applied state, check beginPreset rejection both before and after no-result frame cleanup; an erroneous Applied-to-Revoked transition must not silently rearm later. Collecting/Prepared context loss instead revokes the old proposal without consuming a previously unused shot. Add the concrete no-CMP/sample-not-due case. This is the next scoped question, not implemented or qualified by the compatibility repair. Complete inner homing/presentation execution and linked costs remain separate open work.
+
 ## Qualified composition #2759 and G1 test repair
 
 Research head [`e7f99f2720a671d1993fb8214d942191c59547d3`](https://github.com/Nibbels/Repetier-Firmware/commit/e7f99f2720a671d1993fb8214d942191c59547d3), exact tested PR merge `713b1479e6d99186edf6f95a5959f0a5b3dffc38`: canonical [#2759](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48653942058), native/CMake/pair [#1195](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48653942065) and supplemental [#1715](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48653942064) all completed SUCCESS. Canonical includes clean checkout capture, all host replays/four AVR builds, A73, IRQ/CPU inventory/demand, queue-period/direct-energy and linked motion/transport gates. All four native and CMake builds and the exact binary pair pass. This supersedes the failed qualification status below while preserving its cause and evidence.

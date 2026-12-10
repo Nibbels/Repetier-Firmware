@@ -17,6 +17,8 @@ struct InterruptProtectedBlock {
     InterruptProtectedBlock(){irq=false;}
     ~InterruptProtectedBlock(){irq=previous;}
 };
+#include "StrainGauge.h"
+#include "gauge-zero.inc"
 static uint32_t now=0;
 namespace HAL {
 void forbidInterrupts(){irq=false;}
@@ -56,7 +58,13 @@ namespace Printer {IdleStatus idleStatus;}
 static MoveQueue queue;
 static FirstLayerTag layer;
 static bool direct,cmpPending,settings,scan,scanDispatch,prime,unlocked,calibrated;
-static unsigned waitMode,failAxis,late,zeroMode,opens,pumps,zeroAttempts,zeroResults,exclusions;
+static unsigned waitMode,failAxis,late,opens,pumps,zeroAttempts,zeroClears,zeroSets,zeroResults,exclusions;
+struct ZeroCase {short average;bool readFailed,expectedResult;};
+// Current policy always attempts zeroing. Literal zero is a successful
+// reference, replacing the retired zeroing-disabled fixture axis.
+static const ZeroCase zeroCases[]={{0,false,true},{123,false,true},{123,true,false},{5000,false,false}};
+static const ZeroCase* zeroInput=&zeroCases[1];
+constexpr int16_t previousZeroOffset=-321;
 static uint8_t refs;
 bool PrintLine::hasLines(){return queue.count()!=0;}
 bool PrintLine::directMoveActive(){return direct;}
@@ -69,17 +77,22 @@ struct UIDisplay {
     void leaveMaintenanceForHost(){}
 } uid;
 namespace Com {void printFLN(const char*){}void printFLN(const char*,short){}}
-static bool readAveragePressure(short* average){++zeroAttempts;*average=123;return zeroMode==2;}
+static bool readAveragePressure(short* average);
 namespace Printer {
 MachineInactivity inactivity;
 PrintJob printJob;
 ExtrusionOutput extrusionOutput;
 bool blockAll=false;
 struct Pause {bool paused=false;bool isPaused()const{return paused;}} pause;
-struct Gauge {
-    bool zeroingEnabled()const{return zeroMode!=0;}
-    void clearZeroOffset(){}
-    bool setZeroFromAverage(short a){assert(a==123);if(zeroMode==3)return false;++zeroResults;return true;}
+// Count calls/results without supplying the gauge's validity decision.
+// Both state-changing methods execute the unmodified production source.
+struct Gauge : StrainGauge {
+    void clearZeroOffset(){++zeroClears;StrainGauge::clearZeroOffset();}
+    bool setZeroFromAverage(int16_t digits){
+        ++zeroSets;
+        const bool result=StrainGauge::setZeroFromAverage(digits);
+        zeroResults+=result;return result;
+    }
 } strainGauge;
 struct ZMotion {bool enabled=false;void enableCompensation(){enabled=true;}} zMotion;
 bool areAxisHomed(){return refs==7;}
@@ -109,6 +122,19 @@ void reopenLearningIfSettled(){
         ||direct||needsCMPwait()||extrusionOutput.pendingSteps())return;
     layer.reset();++opens;
 }
+}
+static bool readAveragePressure(short* average){
+    assert(!Printer::strainGauge.zeroOffset()&&!Printer::strainGauge.effectiveZeroOffset());
+    ++zeroAttempts;*average=zeroInput->average;return zeroInput->readFailed;
+}
+static void checkZeroing(bool expectedAttempt){
+    const bool expectedSet=expectedAttempt&&!zeroInput->readFailed;
+    const bool expectedResult=expectedSet&&zeroInput->expectedResult;
+    assert(zeroClears==unsigned(expectedAttempt)&&zeroAttempts==unsigned(expectedAttempt));
+    assert(zeroSets==unsigned(expectedSet)&&zeroResults==unsigned(expectedResult));
+    const int16_t expectedOffset=expectedAttempt?(expectedResult?zeroInput->average:0):previousZeroOffset;
+    assert(Printer::strainGauge.zeroOffset()==expectedOffset);
+    assert(Printer::strainGauge.effectiveZeroOffset()==expectedOffset);
 }
 enum FirmwareState {Processing,Paused};
 namespace Commands {
@@ -159,7 +185,9 @@ static void reset(){
     assert(irq&&!exclusions);queue=MoveQueue{};layer.reset();
     printJob=PrintJob{};inactivity=MachineInactivity{};extrusionOutput=ExtrusionOutput{};EXTRUDER_TIMSK=0;
     refs=7;blockAll=scan=scanDispatch=prime=false;unlocked=calibrated=settings=true;pause.paused=false;
-    direct=cmpPending=true;zMotion.enabled=true;opens=pumps=zeroAttempts=zeroResults=0;
+    direct=cmpPending=true;zMotion.enabled=true;opens=pumps=zeroAttempts=zeroClears=zeroSets=zeroResults=0;
+    zeroInput=&zeroCases[1];
+    assert(strainGauge.StrainGauge::setZeroFromAverage(previousZeroOffset));
     // Advance lead already emitted, leaving a negative tail on drain().
     extrusionOutput.setAdvanceEnabled(true);extrusionOutput.setLeadSteps(2);extrusionOutput.addSteps(-2);
     // Wrap the actual ring and leave three old tagged slots reachable.
@@ -173,15 +201,18 @@ int main(){
     unsigned n=0,accepted=0,zeroIndependent=0;
     for(bool wrapper:{false,true})for(unsigned axes=0;axes<8;++axes)for(bool ready:{false,true})
     for(unsigned wait=0;wait<3;++wait)for(unsigned failure=0;failure<4;++failure)
-    for(unsigned zero=0;zero<4;++zero)for(unsigned after=0;after<14;++after){
+    for(const auto& zero:zeroCases)for(unsigned after=0;after<14;++after){
         // Late owner controls apply to otherwise healthy full home; other
         // combinations are independent primary admission controls.
         if(after&&(!wrapper||axes!=7||!ready||wait||failure))continue;
-        reset();settings=ready;waitMode=wait;failAxis=failure;zeroMode=zero;late=after;
+        reset();settings=ready;waitMode=wait;failAxis=failure;zeroInput=&zero;late=after;
         Printer::pause.paused=wait==1;
         if(wrapper)Printer::homeAxesAndEnableCompensation(axes&1,axes&2,axes&4);
         else Printer::homeAxis(axes&1,axes&2,axes&4);
         const bool want=wrapper&&axes==7&&ready&&!wait&&!failure&&!after;
+        // DMS zero runs after successful full physical homing, before the
+        // late context controls and independently of geometric reopening.
+        checkZeroing(axes==7&&ready&&!wait&&!failure);
         assert(irq&&!exclusions&&!Printer::inactivity.waitActive());
         assert(opens==unsigned(want));++n;accepted+=want;
         if(want){
@@ -189,8 +220,7 @@ int main(){
             assert(queue.slot(0).joinFlags&FLAG_JOIN_FIRST_LAYER);
             assert(!layer.taggedPath(&queue.slot(0),256));
             assert(pumps==7);
-            assert(zeroAttempts==unsigned(zero!=0)&&zeroResults==unsigned(zero==1));
-            zeroIndependent+=zero!=1;
+            zeroIndependent+=!zero.expectedResult;
             // No old tag reachable even when new motion uses the same Z.
             // Force a complete slot reuse including old tagged storage.
             for(unsigned i=0;i<MoveQueue::capacity+1U;++i){
@@ -200,17 +230,20 @@ int main(){
             }
         }
     }
-    assert(n==1588&&accepted==4&&zeroIndependent==3);
+    assert(n==1588&&accepted==4&&zeroIndependent==2);
     // Scan-owned internal home can succeed without opening a print epoch.
     for(bool dispatch:{false,true}){
-        reset();waitMode=failAxis=late=0;zeroMode=1;scan=true;scanDispatch=dispatch;
+        reset();waitMode=failAxis=late=0;scan=true;scanDispatch=dispatch;
         assert(Printer::homeAxis(true,true,true)==dispatch&&!opens);
+        checkZeroing(dispatch);
     }
     // Full explicit home can succeed during Printing: a geometric reset
     // is not evidence that the sender actually started a different job.
-    reset();waitMode=failAxis=late=0;zeroMode=1;Printer::printJob.admitPrintMotion();
+    reset();waitMode=failAxis=late=0;Printer::printJob.admitPrintMotion();
     Printer::homeAxesAndEnableCompensation(true,true,true);
     assert(opens==1&&Printer::printJob.isPrinting());
+    checkZeroing(true);
     std::puts("Task0043 epoch identity: internal scan/blocked scan and full home during Printing controls PASS");
+    std::puts("Task0043 DMS zero policy: zero/nonzero success, read failure and rejected average use actual clear/set methods PASS");
     std::printf("Task0043 settled home epoch: %u actual wait/queue/wrapper cases, %u reopened, %u independent of successful DMS zero PASS (physical outcomes supplied)\n",n,accepted,zeroIndependent);
 }

@@ -15,10 +15,10 @@ def main():
 
     parse_prefix = (section("void UIDisplay::parse(", "// Format a complete placeholder")
                     + section("void UIDisplay::renderField(", "        case 'j':")
-                    + section("        case '%':", "        case 'V':"))
+                    + section("        case '%':", "        case 'v':"))
     finish_parse = "            break;\n        }\n    }\n}\n"
     formatting = (
-        section("void UIDisplay::addInt(", "void UIDisplay::addStringP(")
+        section("void UIDisplay::addInt(", "// Move has a fixed")
         + parse_prefix
         + section("        case 'h':", "        case 'l':")
         + section("        case 'm':", "        case 'M':")

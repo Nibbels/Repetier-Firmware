@@ -104,7 +104,7 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         w.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX,saved.maxMicrometers);
         w.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS,saved.thresholdDigits);
         w.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART,Printer::senseOffsetControl.autoStart());
-        w.u8(Field::F_RF_ZERO_DIGIT_STATE,Printer::strainGauge.zeroingEnabled()?1:2);
+        w.u8(Field::ReservedDigitHoming,0);
         w.u8(Field::F_RF_DIGIT_CMP_STATE,Printer::digitCompensation.digitZEnabled()?1:2);break;
     }
     case Pressure: {
@@ -225,7 +225,6 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
         const int16_t digits=d.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS),limit=d.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX);
         Printer::senseOffsetControl.publishStoredLimits(digits,limit);
         Printer::senseOffsetControl.setMaxMicrometers(limit);Printer::senseOffsetControl.setAutoStart(d.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART));
-        Printer::strainGauge.setZeroingEnabled(d.u8(Field::F_RF_ZERO_DIGIT_STATE)==1);
         Printer::digitCompensation.setDigitZEnabled(d.u8(Field::F_RF_DIGIT_CMP_STATE)==1);break;
     }
     case Pressure: {

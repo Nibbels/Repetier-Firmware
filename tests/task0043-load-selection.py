@@ -30,6 +30,8 @@ def main():
     decode = section(live.split("bool LiveSettings::applyBlock(", 1)[1],
                      "    case SenseOffset: {", "    case Pressure: {")
     decode = replace(decode, "        Printer::senseOffsetControl.setMaxMicrometers(limit);Printer::senseOffsetControl.setAutoStart(d.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART));\n", "")
+    encode = section(live, "    case SenseOffset: {", "    case Pressure: {")
+    encode = replace(encode, "Printer::senseOffsetControl.autoStart()", "0")
     pre = replace(pre, "struct LiveSettings{", '#include "selection-fixture.inc"\nstruct LiveSettings{')
     pre = replace(pre, "++applied;return true;}", "++applied;return id!=EepromZones::SenseOffset || decodeSelection(data,n);}")
     pre = replace(pre, "bool applyBlock(uint8_t,const uint8_t*,uint8_t,uint32_t)", "bool applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t)")
@@ -60,6 +62,7 @@ def main():
         build = Path(temp)
         (build / "SenseOffsetControl.h").write_text(header, encoding="utf-8")
         (build / "selection-decode.inc").write_text(decode, encoding="utf-8")
+        (build / "selection-encode.inc").write_text(encode, encoding="utf-8")
         (build / "selection-fixture.inc").write_text((tests / "task0043-load-selection.inc").read_text(), encoding="utf-8")
         cpp = build / "load.cpp"
         cpp.write_text(pre + actual + original + '\n#include "' + str(tests / "task0043-load-selection-cases.inc") + '"\n', encoding="utf-8")

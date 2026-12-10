@@ -17,6 +17,7 @@ def main():
         return source[start:source.index(last, start)]
 
     motion, commands, homing = read("Motion.h"), read("Commands.cpp"), read("Homing.cpp")
+    gauge = read("StrainGauge.cpp")
     home = homing[homing.index("void Printer::homeDigits()") :]
     anchor = "    if (homeAxis(xaxis, yaxis, zaxis))\n        enableCMPnow();"
     assert home.count(anchor) == 1
@@ -31,6 +32,7 @@ def main():
         "queue.inc": section(read("MoveQueue.h"), "class MoveQueue {", "inline const MoveQueue&"),
         "wait.inc": section(commands, "void MachineInactivity::WaitOwner::admit()", "void Commands::printCurrentPosition()"),
         "home.inc": home,
+        "gauge-zero.inc": gauge[gauge.index("void StrainGauge::clearZeroOffset()") :],
         "cmp.inc": section(read("Printer.cpp"), "void Printer::enableCMPnow(", "void Printer::admitPrintMotion()"),
         "idle.inc": read("IdleStatus.cpp").replace('#include "HAL.h"\n', ""),
     }

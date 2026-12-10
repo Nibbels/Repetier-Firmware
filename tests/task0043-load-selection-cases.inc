@@ -2,14 +2,19 @@ static void completeLoads(){
     unsigned n=0;
     for(bool startup:{false,true})for(bool alerts:{false,true})
     for(int16_t p:{1,7500,11000})for(int16_t cap:{1,180,300})
-    for(uint8_t mode:{0,1})for(uint8_t zero:{1,2})for(uint8_t digit:{1,2}){
-        reset(0,alerts);recordP=p;recordCap=cap;recordMode=mode;recordZero=zero;recordDigit=digit;
+    for(uint8_t mode:{0,1})for(uint8_t reserved:{1,2})for(uint8_t digit:{1,2}){
+        reset(0,alerts);recordP=p;recordCap=cap;recordMode=mode;recordReserved=reserved;recordDigit=digit;
         assert(loadFull(true,startup));assert(loaded&&selectionResets==1);
         assert(EEPROM::settingsReady()==!alerts&&EEPROM::recoveryPending()==alerts);
         eqSelection(p,p,cap);
         assert(Printer::layers.currentLayerSteps()==0&&Printer::layers.fadeStartSteps()==1280);
         assert(Printer::zOffset.senseMicrometers()==25&&Printer::zOffset.manualMicrometers()==-5&&Printer::zOffset.effectiveSteps()==26);
-        assert(Printer::strainGauge.enabled==(zero==1)&&Printer::digitCompensation.enabled==(digit==1));
+        assert(Printer::digitCompensation.enabled==(digit==1));
+        // The actual encoder preserves the stored P/cap and live Digit-Z.
+        // Only the candidate AutoStart byte and CU069's retired byte are zero.
+        uint8_t canonical[EepromZones::MaxPayload]{};
+        const uint8_t expected[]={uint8_t(cap),uint8_t(cap>>8),uint8_t(p),uint8_t(p>>8),0,0,digit};
+        assert(captureSelection(canonical)==sizeof(expected)&&!memcmp(canonical,expected,sizeof(expected)));
         // This is selection admission only; actual learning must separately
         // check settingsReady, references, compensation and fresh ADC.
         if(!alerts){assert(attemptSelection(1700));eqSelection(1700,p,cap);}

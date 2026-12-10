@@ -83,7 +83,7 @@ void reportRecovery() {
         Com::printFLN(PSTR("EEPROM alert mask: "),pending);
     }
     if (pending & blockBit(BedSafety))
-        Com::printFLN(PSTR("Bed cutoff unset; Configuration > Bed cutoff"));
+        Com::printFLN(PSTR("Bed max. Temp. unset; Configuration > Temperatures > Bed"));
     EEPROM::showRecovery();
 }
 bool loadFull(bool reset,bool startup) {
@@ -216,7 +216,7 @@ void EEPROM::showRecovery(bool explicitCheck) {
         UI_STATUS_UPD("EEPROM check/OK");
         showInformation(recoveryDialogTag(), PSTR("Verify defaults"), PSTR("OK to confirm"));
     } else if (pending & blockBit(BedSafety)) {
-        UI_STATUS_UPD("Bed cutoff unset");
+        UI_STATUS_UPD("Bed max unset");
     } else if (explicitCheck) {
         UI_STATUS_UPD("EEPROM OK");
     }
@@ -511,7 +511,6 @@ void EEPROM::storeFet(uint8_t channel,bool on) {
     (void)on;
 #endif
 }
-void EEPROM::storeDigitZeroing(bool on){persist(Patch::byte(Field::F_RF_ZERO_DIGIT_STATE,on?1:2));}
 void EEPROM::storeDigitCompensation(bool on){persist(Patch::byte(Field::F_RF_DIGIT_CMP_STATE,on?1:2));}
 void EEPROM::storeSenseAutoStart(bool on){persist(Patch::byte(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART,on));}
 void EEPROM::storeScanPoint(uint8_t x,uint8_t y,bool saveX,bool saveY) {

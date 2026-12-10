@@ -41,6 +41,8 @@ struct InterruptProtectedBlock {
 #include "PrintLayers.h"
 #include "ZOffset.h"
 #include "ExtrusionCompensation.h"
+#define NUM_EXTRUDER 2
+#include "EepromZoneLayout.h"
 
 constexpr uint8_t Z_AXIS=2;
 static bool scan=false,prime=false,paused=false,calibration=true,unlocked=true;
@@ -57,7 +59,6 @@ ZOffset zOffset;
 ExtrusionCompensation extrusionCompensation;
 PrintPause pause;
 struct Prime {bool active()const{return prime;}} startLine;
-struct Gauge {void setZeroingEnabled(bool v){enabled=v;}bool enabled=false;} strainGauge;
 struct Digit {void setDigitZEnabled(bool v){enabled=v;}bool enabled=false;} digitCompensation;
 float axisStepsPerMM_[3]={160,160,1280};
 bool blockAll=false;
@@ -77,19 +78,19 @@ static bool isAnyScanRunning(){return scan;}
 namespace Printer {void beginZHome(){
 #include "home.inc"
 }}
-enum Zone {SenseOffset};
-enum class Field {F_RF_MOD_SENSEOFFSET_DIGITS,F_RF_MOD_SENSEOFFSET_OFFSET_MAX,F_RF_MOD_SENSEOFFSET_AUTOSTART,F_RF_ZERO_DIGIT_STATE,F_RF_DIGIT_CMP_STATE};
+using EepromZones::SenseOffset;
+using EepromZones::Field;
 struct Decoder {
-    int16_t p,s;bool automatic,zero,digitZ;
+    int16_t p,s;bool automatic,digitZ;
     uint16_t u16(Field f) const{assert(f==Field::F_RF_MOD_SENSEOFFSET_DIGITS||f==Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX);return f==Field::F_RF_MOD_SENSEOFFSET_DIGITS?p:s;}
     uint8_t u8(Field f) const{
         if(f==Field::F_RF_MOD_SENSEOFFSET_AUTOSTART)return automatic;
-        if(f==Field::F_RF_ZERO_DIGIT_STATE)return zero?1:2;
         assert(f==Field::F_RF_DIGIT_CMP_STATE);return digitZ?1:2;
     }
 };
 static void decode(const Decoder& d){switch(SenseOffset){
 #include "decoder.inc"
+default:assert(false);
 }}
 using namespace Printer;
 static void eq(int16_t p,int16_t s){const auto a=senseOffsetControl.limits();assert(a.thresholdDigits==p&&a.maxMicrometers==s&&senseOffsetControl.limitsMatch(a));}
@@ -98,7 +99,7 @@ static bool finish(){InterruptProtectedBlock lock;return senseOffsetControl.fini
 static void reset(bool automatic=true){
     assert(interruptsEnabled&&!beforeLock);{InterruptProtectedBlock lock;assert(!senseOffsetControl.finishPresetLocked(false,0));}
     scan=prime=paused=blockAll=false;calibration=unlocked=true;printJob=PrintJob{};printJob.admitPrintMotion();
-    senseOffsetControl.resetSelection();decode({1000,180,automatic,true,true});
+    senseOffsetControl.resetSelection();decode({1000,180,automatic,true});
     senseOffsetControl.resetWindow();zMotion.setHomed(true);zMotion.setNominalSteps(256);zMotion.resetDirectPosition();enableCMPnow();
     assert(zMotion.compensationEnabled());layers.resetTracking(1280);zMotion.clearScanAndCorrection();
     assert(zOffset.setPersistentOffset({1280,-10},0,1280));
@@ -170,9 +171,9 @@ static void decodedDefaults(){
     for(int16_t p:{0,500,11000})for(int16_t s:{1,180,300}){
         reset();select(1200,90,uint8_t(mask));
         assert(senseOffsetControl.beginPreset()&&senseOffsetControl.preparePreset());
-        decode({p,s,automatic,false,true});
+        digitCompensation.enabled=false;decode({p,s,automatic,true});
         assert(!finish());saved(p,s);eq(mask&1?1200:automatic?p:0,mask&2?90:s);
-        assert(!strainGauge.enabled&&digitCompensation.enabled);senseOffsetControl.resetSelection();eq(automatic?p:0,s);++cases;
+        assert(digitCompensation.enabled);senseOffsetControl.resetSelection();eq(automatic?p:0,s);++cases;
     }
     std::printf("Task0043 actual decoder selection: %u valid stored-domain/override cases PASS\n",cases);
 }

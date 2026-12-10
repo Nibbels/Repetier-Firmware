@@ -145,9 +145,19 @@ UNIT = 1 << 23
 # diagnostic-storage admission reason; both cut/discard the same old epoch.
 # All 12 other pinned sources are byte-identical. No accepted-manifest arrival
 # or E publication/period change; actual linked costs must be requalified.
+# CU056: only the M360 MaxTemp expression changes from absolute cutoff to
+# allowed target. Reversing that exact expression restores the prior Printer
+# byte hash; it does not change admitted geometry or E publication.
+# CU069: StepExecutor.cpp/.h remove only the display-only
+# stepsPerInterrupt(){return 1;} getter and its declaration, preserving actual
+# queued geometry/publication and nominal periods.
+# Combined CU056/CU069: retain these three current file pins; the other ten
+# pins are unchanged. This transfers only the arrival lemma, not timing;
+# fresh qualification of the actual integrated linked images is mandatory.
+
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '68f370d2856d895aca2351ddf2b1166bfa5952aab63f0f34c2b1ee0065697a11',
+    'Repetier/Printer.cpp': '2b2e5d485f32ce25ab4db516debb08442ca016d154764d4e01e8243a84a00370',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': '3e9da0677825b01eef497c6b50a500a59280a6b05bb0513ef350d8dff54b30e5',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
@@ -155,8 +165,8 @@ PINS = {
     'Repetier/MotionPlanner.cpp': 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
     'Repetier/MoveQueue.h': '48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',
-    'Repetier/StepExecutor.cpp': 'd70118dec52d0589936e0c7519627b201dc35368142dcc36378520e87d0196ac',
-    'Repetier/StepExecutor.h': '6b65563f359af8510faf2c824507bb28be7e3b5a56a29de6e190edd567d26e7a',
+    'Repetier/StepExecutor.cpp': 'e9b6065dd4c8fbc4cd0d6d0ca6ffe62fc03437b9001316cef363f40684bfcfb2',
+    'Repetier/StepExecutor.h': 'b6f26c0162e2b67a1acd10fbeee85cb2ad8ac5106f9efd58d9bd105fd3994973',
     'Repetier/PreparedQueuedProfile.h': '58799f60a4c5dda12936f6c420aee788101e555b8853db916576435730730b62',
     'Repetier/ExtrusionCompensation.h': 'dd380609e8b861922c4bd972582a1503c5f72cde3613ebbcf05442e9d3f1307b',
 }

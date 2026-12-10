@@ -27,7 +27,6 @@ F	F	082F	3	3	X max print [mm]	0
 F	F	0833	3	3	Y max length [mm]	0
 F	F	0837	3	3	Z max length [mm]	0
 F	F	09A3	2	3	Z-Offset [um]	0
-F	F	09C8	0	3	Digit homing [1=on 2=off]	0
 F	F	09C9	0	3	Digit compensation [1=ON 2=OFF]	0
 F	F	09C5	1	3	SenseOffset cap [Digits]	0
 F	F	09C3	1	3	SenseOffset peak offset [um]	0

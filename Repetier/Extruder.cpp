@@ -221,8 +221,8 @@ bool Extruder::setTemperatureForExtruder(float temperatureInCelsius, uint8_t ext
     }
 
     TemperatureController* tc = tempController[extr];
-    if (temperatureInCelsius > tc->heaterCutoffC) {
-        temperatureInCelsius = tc->heaterCutoffC;
+    if (temperatureInCelsius > tc->maximumTargetC()) {
+        temperatureInCelsius = tc->maximumTargetC();
         if (request != TemperatureController::TargetRequest::ForcedOff)
             request = TemperatureController::TargetRequest::Adjusted;
     }

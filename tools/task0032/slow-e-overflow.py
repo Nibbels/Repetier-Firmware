@@ -78,7 +78,12 @@ PINS = {
     "RMathBounds.h": "5442331a651267ba8019ea8b8bdcc96f5b2f6885",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",
-    "StepExecutor.cpp": "d2dd1c6cae975f7d9a34a52d1660d198d8929f1d",
+    # CU069: all 22 predecessor pins match 58707cd7; only the two executor
+    # files change at 744fb362. Restoring the constant display-only getter
+    # definition/declaration reconstructs both old blobs byte-for-byte.
+    # No queued state, store, period, IRQ or epoch owner changes in this delta.
+    # Keep every settled-epoch premise and recompute all linked image costs.
+    "StepExecutor.cpp": "04b0dd2d80161ee468549eb069c69b6a8dd146ae",
     "ExtrusionOutput.h": "5cba82402763782639e5650346aacc4126f6c80e",
     "CompareDeadline.h": "c4274bac4c853f3ac08bdb6ed691e1388e1f6ec5",
     "FirmwareMain.cpp": "4aefa0187f62d25069ed2a954da3446b06beb973",
@@ -108,7 +113,7 @@ PINS = {
     "ComparePhaseClock.h": "a8f6269d428eebe3012a20e744eabcf1a5d28152",
     "ExactQueuedPeriod.h": "60198c5c5dfe0792520af6942f5db4a1cbb8b4bc",
     "PreparedDirectProfile.h": "ca990a7e9e62358ca9b0cf2b6b0ec3c369f1c3d2",
-    "StepExecutor.h": "df24310352dec5d850a6b1b61b4be51a906ab03c",
+    "StepExecutor.h": "bdbe11d58ce17bb40d8798b252c90343185b40ae",
 }
 
 

@@ -19,13 +19,14 @@
 
 #if MOTHERBOARD == DEVICE_TYPE_RF1000 // RF1000 LCD character ROM
 #define CHAR_RIGHT 0x7e
-#define CHAR_SELECTOR '>'
 #define CHAR_SELECTED '*'
 #else // RF2000 family LCD character ROM
 #define CHAR_RIGHT 0xbc
-#define CHAR_SELECTOR 0xf6
 #define CHAR_SELECTED '*'
 #endif
+
+// Non-NUL text alias for the normal-menu triangle in CGRAM slot 0.
+#define CHAR_SELECTOR 0x08
 
 
 // ##########################################################################################
@@ -64,7 +65,7 @@
 #define UI_TEXT_DISABLE_STEPPER "Disable Stepper"
 #define UI_TEXT_EXTR0_OFF "Extruder 0 off"
 #define UI_TEXT_EXTR1_OFF "Extruder 1 off"
-#define UI_TEXT_BED_OFF "Heated Bed off"
+#define UI_TEXT_BED_OFF "Bed Off"
 #define UI_TEXT_ACCELERATION "Acceleration"
 #define UI_TEXT_FEEDRATE "Feedrate"
 
@@ -98,14 +99,13 @@
 #define UI_TEXT_STEPPER "Stepper"
 #define UI_TEXT_HEAT_IDLE "Heat idle off"
 #define UI_TEXT_LIGHTS_ONOFF "X19 Light: %lo"
-#define UI_TEXT_IDLE "Idle"
-#define UI_TEXT_DMS "DMS Features"
+#define UI_TEXT_IDLE "Standby"
 #define UI_TEXT_EXTR_STEPS1 "E1-Steps/mm:%S1"
 #define UI_TEXT_EXTR_DMAX "I-drive max:%XM"
 #define UI_TEXT_EXTR_PMAX "Power Max:%XD%%%"
 #define UI_TEXT_HEATING_EXTRUDER "Heating Extruder"
 #define UI_TEXT_HEATING_BED "Heating Bed"
-#define UI_TEXT_BED "Heated Bed"
+#define UI_TEXT_BED "Bed"
 #define UI_TEXT_HEATING_UP "Heating up..."
 #define UI_TEXT_COOLING_DOWN "Cooling down..."
 #define UI_TEXT_OUTPUTTING_OBJECT "Outputting..."
@@ -120,6 +120,8 @@
 #define UI_TEXT_Z_OFFSET "Z Offset"
 #define UI_TEXT_PID "PID Autotune"
 #define UI_TEXT_TEMPERATURES "Temperatures"
+#define UI_TEXT_BED_MAX_TEMP "Bed max. Temp."
+#define UI_TEXT_BED_CUTOFF_VALUE "Max: %Vc\002C"
 #define UI_TEXT_PRINTER_READY "Printer ready."
 #define UI_TEXT_DO_HEAT_BED_SCAN "Scan Bed Mesh"
 #define UI_TEXT_DO_MHIER_BED_SCAN "Z-Offset-Scan"
@@ -208,14 +210,13 @@
 #define UI_ACTION_TEXT_NO "%mNNo"
 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-    #define UI_TEXT_PREHEAT_PROFILES "Preheat profiles"
-    #define UI_TEXT_WOBBLE "Kurts Wobblefix"
+    #define UI_TEXT_PREHEAT_PROFILES "Preheat Profiles"
+    #define UI_TEXT_DMS "DMS Force Sensor"
+    #define UI_TEXT_WOBBLE "Wobblefix"
     #define UI_TEXT_EXTR_STEPS0 "E0-Steps/mm:%S0"
     #define UI_TEXT_EXTR_DMIN "I-drive min:%Xm"
-    #define UI_TEXT_DIGIT_HOMING "Digit Homing:%FH"
     #define UI_TEXT_DO_DIGIT_COMPENSATION "Digit CMP:   %FC"
     #define UI_TEXT_MOTOR_E0 "I_e0: %M0"
-    #define UI_TEXT_BED_CUTOFF_VALUE "Bed cutoff: %VcC"
     #define UI_TEXT_WOBBLE_FIX_PHASEXY "Phase XY: %wP\002"
     #define UI_TEXT_WOBBLE_FIX_AMPX "Amplit.X: %wa[um]"
     #define UI_TEXT_WOBBLE_FIX_AMPY1 "Amp. Y-l: %wb[um]"
@@ -253,14 +254,13 @@
     #define UI_TEXT_OPERATION_DENIED "Operation denied"
     #define UI_TEXT_TEMPERATURE_WRONG "Temperature wrong"
 #else
-    #define UI_TEXT_PREHEAT_PROFILES "Preheat prof."
+    #define UI_TEXT_PREHEAT_PROFILES "Preheat Prof."
+    #define UI_TEXT_DMS "DMS Sensor"
     #define UI_TEXT_WOBBLE "Wobblefix"
     #define UI_TEXT_EXTR_STEPS0 "E0 st/mm:%S0"
     #define UI_TEXT_EXTR_DMIN "I-min:%Xm"
-    #define UI_TEXT_DIGIT_HOMING "Digit Home:%FH"
     #define UI_TEXT_DO_DIGIT_COMPENSATION "Digit CMP: %FC"
     #define UI_TEXT_MOTOR_E0 "E0:%M0"
-    #define UI_TEXT_BED_CUTOFF_VALUE "Bed cutoff:%VcC"
     #define UI_TEXT_WOBBLE_FIX_PHASEXY "PhaseXY:%wP\002"
     #define UI_TEXT_WOBBLE_FIX_AMPX "Ampli.X:%waum"
     #define UI_TEXT_WOBBLE_FIX_AMPY1 "Amp.Y-l:%wbum"
