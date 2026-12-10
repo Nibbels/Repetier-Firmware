@@ -12,6 +12,7 @@ struct InterruptProtectedBlock {
     ~InterruptProtectedBlock(){interruptsEnabled=previous;}
 };
 static unsigned oracleStarts=0,oraclePublications=0,oracleRetries=0;
+static void serviceRaceHook(unsigned site);
 #include "adc-device.inc"
 #define EMERGENCY_PAUSE_DIGITS_MAX 11000
 #include "SenseOffsetControl.h"
@@ -34,11 +35,27 @@ static Fence aperture;
 // One sticky window invalidation survives gaps between ADC conversions
 // AND the numerical/commit interval. Only foreground consumes it.
 static volatile bool windowInvalid=true;
+// One candidate sticky bit for the bounded call-to-dispatch interval.
+// A break cannot be forgotten when the old aperture is Idle or consumed.
+static volatile bool callInterrupted=false;
 static bool endpointEligible=true;
 static unsigned broken=0,rejectedCommits=0,lateCalls=0,scenario=0;
 static void breakObservation(){
     InterruptProtectedBlock lock;
-    ++broken;aperture.revokeLocked();windowInvalid=true;
+    ++broken;aperture.revokeLocked();windowInvalid=true;callInterrupted=true;
+}
+static bool raceInjected=false;
+static void serviceRaceHook(unsigned site){
+    if(scenario<6||raceInjected)return;
+    const unsigned c=scenario==13?10:scenario==14?11:scenario;
+    const bool hit=(c==6&&site==3&&oracleStarts==0)
+        ||(c==7&&site==1&&oraclePublications==10)
+        ||(c==8&&site==2&&oraclePublications==10)
+        ||(c==9&&site==3&&oracleStarts==9)
+        ||(c==10&&site==4&&oracleStarts==10)
+        ||(c==11&&site==5&&oracleStarts==10)
+        ||(c==12&&site==6&&oracleStarts==10&&oraclePublications==9);
+    if(hit){assert(interruptsEnabled);raceInjected=true;breakObservation();}
 }
 static void beforeNumericCommit(){
     assert(interruptsEnabled);
@@ -52,12 +69,12 @@ static void beforeNumericCommit(){
 int main(int argc,char** argv){
     assert(argc==4);
     const bool ready=std::atoi(argv[1]);const bool clock=std::atoi(argv[2]);scenario=unsigned(std::atoi(argv[3]));
-    assert(scenario<6);
+    assert(scenario<15);const bool race=scenario>=6,legacy=scenario>=13;
     const auto mode=ready?StrainGauge::TriggerMode::Ready:StrainGauge::TriggerMode::Free;
     const uint32_t origin=clock?UINT32_MAX-400:1000;
     adc.readyAt=origin;StrainGauge gauge;gauge.begin(origin);
     Printer::senseOffsetControl.setThresholdDigits(1000);
-    unsigned admitted=0,combined=0,invalid=0;
+    unsigned admitted=0,combined=0,invalid=0,falseAdmissions=0;
     unsigned pubAt9=0;
     bool breakDone=false,truthOpen=false,truthAck=false,truthEligible=false;
     unsigned startBroken=0;
@@ -70,11 +87,21 @@ int main(int argc,char** argv){
         const uint32_t now=origin+ms;
         const unsigned os=oracleStarts,op=oraclePublications,of=oracleRetries;
         const auto triggerCount=adc.triggers.size();
+        // The independent oracle uses a monotonically counted supplied
+        // break event, not the candidate sticky bit or ADC millisecond time.
+        unsigned callStartBroken;
+        {
+            InterruptProtectedBlock lock;callStartBroken=broken;callInterrupted=false;
+        }
+        assert(interruptsEnabled);
         const uint8_t event=gauge.service(now,mode);
+        if(event&StrainGauge::Started)serviceRaceHook(5);
         assert(event==((oracleStarts!=os?StrainGauge::Started:0)|(oraclePublications!=op?StrainGauge::Published:0)|(oracleRetries!=of?StrainGauge::Failed:0)));
         bool accept=false,reset=false;int16_t pressure=0;
         {
             InterruptProtectedBlock lock;
+            const bool callClean=!callInterrupted&&endpointEligible;
+            if(!legacy&&!callClean)aperture.revokeLocked();
             if(event&StrainGauge::Failed){
                 aperture.discardLocked();windowInvalid=true;truthOpen=false;
             }
@@ -86,7 +113,11 @@ int main(int argc,char** argv){
                 const bool truth=truthEligible&&endpointEligible&&startBroken==broken;
                 if(!endpointEligible)aperture.revokeLocked();
                 aperture.prepareLocked();accept=aperture.takeLocked();
-                assert(accept==truth);
+                // For the two old-protocol comparisons a break after the
+                // actual trigger can be lost when Started is handled late.
+                if(accept&&!truth)++falseAdmissions;
+                else assert(accept==truth);
+                assert(legacy||!falseAdmissions);
                 truthOpen=false;
                 if(accept){reset=windowInvalid;windowInvalid=false;pressure=gauge.correctedDigits(s);assert(pressure==3000);++admitted;}
                 else{windowInvalid=true;++invalid;}
@@ -99,9 +130,9 @@ int main(int argc,char** argv){
                 assert(!truthOpen&&aperture.beginLocked());
                 truthOpen=true;truthAck=!adc.disconnected;truthEligible=endpointEligible;
                 assert(adc.triggers.size()==triggerCount+unsigned(truthAck));
-                start=now;startBroken=broken;
+                start=now;startBroken=callStartBroken;
                 if(truthAck){assert(adc.triggers.back()==now);adc.nextResult=3000;}
-                if(!endpointEligible)aperture.revokeLocked();
+                if(!endpointEligible||(!legacy&&!callClean))aperture.revokeLocked();
             }
         }
         if(accept){
@@ -110,7 +141,10 @@ int main(int argc,char** argv){
         }
         if(scenario==5&&oraclePublications==9&&!breakDone){breakDone=true;breakObservation();}
         if(Printer::zOffset.senseMicrometers()){
-            const unsigned expected=scenario==0?10:scenario==1?20:scenario==4?19:scenario==5?(ready?19:20):(ready?20:21);
+            const unsigned expected=scenario==0?10:scenario==1?20:scenario==4?19:scenario==5?(ready?19:20):
+                scenario<6?(ready?20:21):scenario==6?11:scenario<=8?(ready?20:21):scenario<=12?20:19;
+            assert(!race||raceInjected);
+            assert(falseAdmissions==unsigned(legacy));
             assert(oraclePublications==expected);
             assert(Printer::zOffset.senseMicrometers()==25&&Printer::zOffset.effectiveSteps()==32);
             assert(Printer::senseOffsetControl.limits().thresholdDigits==1000);
@@ -118,6 +152,7 @@ int main(int argc,char** argv){
             assert((oracleRetries>0)==(scenario==4));
             assert(ready?!combined:combined>0);
             assert(interruptsEnabled);
+            if(race)std::printf("service-race %s falseEnclosureAdmissions=%u ",legacy?"old":"bracket",falseAdmissions);
             std::printf("mode=%u clock=%u case=%u first=%u admitted=%u invalid=%u rejected=%u combined=%u PASS\n",
                         unsigned(ready),unsigned(clock),scenario,oraclePublications,admitted,invalid,rejectedCommits,combined);
             return 0;

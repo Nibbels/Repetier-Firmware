@@ -25,8 +25,17 @@ def main():
                        "    if (!windowInvalid && endpointEligible && Printer::pause.allowsSenseOffsetLearning() && Printer::zMotion.compensationEnabled() && controller.limitsMatch(limits))\n        offset.applySenseIncrement(increment);\n    else { controller.resetWindow(); ++rejectedCommits; }")
     header, driver = shared["candidate"]((fw / "StrainGauge.h").read_text(), (fw / "StrainGauge.cpp").read_text())
     driver = shared["instrument"](driver[driver.index("namespace {"):])
+    # Inject independently at the real effect sites, not in event dispatch.
+    for old, new in (
+        ("    ++oraclePublications;", "    ++oraclePublications;\n    serviceRaceHook(1);"),
+        ("            publish(now);", "            publish(now);\n            serviceRaceHook(2);"),
+        ("        const uint8_t command = startConversion;", "        serviceRaceHook(3);\n        const uint8_t command = startConversion;"),
+        ("            ++oracleStarts;", "            ++oracleStarts;\n            serviceRaceHook(4);"),
+        ("        transfer_.service(now);", "        transfer_.service(now);\n        serviceRaceHook(6);"),
+    ):
+        driver = replace(driver, old, new)
     device = replace((tests / "strain-gauge-device.h").read_text(), "struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };\n", "")
-    outputs = []
+    outputs, races = [], []
     with TemporaryDirectory(prefix="rfx-task0043-adc-commit-") as temp:
         build = Path(temp)
         for name, value in (("commit.inc", pressure), ("strain-gauge-firmware.inc", driver), ("adc-device.inc", device)):
@@ -44,9 +53,15 @@ def main():
                 rows = [subprocess.check_output([str(exe), str(mode), str(clock), str(case)], timeout=10)
                         for mode in (0, 1) for clock in (0, 1) for case in range(6)]
                 outputs.append(b"".join(rows))
+                rows = [subprocess.check_output([str(exe), str(mode), str(clock), str(case)], timeout=10)
+                        for mode in (0, 1) for clock in (0, 1) for case in range(6, 15)]
+                races.append(b"".join(rows))
     assert all(o == outputs[0] for o in outputs), "storage/sequence initial condition changed commit outcome"
     print(outputs[0].decode(), end="")
     print("Task0043 ADC commit: 96 actual-driver cases; 8/1 history+spare, sequence/clock wrap and trigger modes PASS")
+    assert all(o == races[0] for o in races), "storage/sequence changed service-race result"
+    print(races[0].decode(), end="")
+    print("Task0043 ADC service bracket: 112 candidate cases, 32 unbracketed counterexamples; identical storage/wrap results PASS")
 
 
 if __name__ == "__main__":
