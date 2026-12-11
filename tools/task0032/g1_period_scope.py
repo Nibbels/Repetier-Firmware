@@ -12,9 +12,11 @@ from collections import Counter
 from copy import deepcopy
 from fractions import Fraction
 import hashlib
+import importlib.util
 import json
 import math
 from pathlib import Path
+import re
 import struct
 import sys
 
@@ -92,14 +94,208 @@ def declared_oracle(root, board):
     e_periods,_,_,e_roots = fixed_profile_slots((1,),me,ae,0)
     assert periods == [47338,47338] and roots == [676,0]
     assert e_periods == ([25828] if board == 'RF2000v2' else [24692]) and e_roots == [0]
-    return dict(initial=initial, mm=mm, manifest=manifest, expected=expected,
+    oracle = dict(initial=initial, mm=mm, manifest=manifest, expected=expected,
         periods=periods, ePeriod=e_periods[0], eMaximum=me, eAcceleration=ae, edgeTiming=primary_edge_timing,
         derivation=dict(xIntervalTicks=intervals, xMaximum=MX, xAcceleration=AX,
             join=JOIN, joinFeasibilityBinary32Patterns=hi-lo+1,
             xPeriods=periods, xBoundaryRoots=roots, eMaximum=me,
             eAcceleration=ae, ePeriod=e_periods[0],
             geometryLower=float(lower), geometryUpper=float(upper)))
+    oracle['pacing'] = pacing_expectations(oracle)
+    return oracle
 
+
+
+def review_pacing_source(root):
+    """Bind the one-count caller and declared scalar policy, not linked timing.
+
+    The two queue-call fingerprints differ only in the reviewed zero-step
+    distance conditional after the unchanged scale guard. Actual-image caller
+    ordering/ABI review remains separate; these pins never infer register PCs.
+    """
+    spans = (
+        ('Motion.cpp', 'void PrintLine::setSegmentGeometry', '\n/**',
+         ('ce2c58a78dd31f26bc63e424f72296ed4b421186c15c38dc3fd8513428acb934',)),
+        ('Motion.cpp', '__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove',
+         '\nint32_t PrintLine::guardedAxisPosition',
+         ('2b4ee21fa49b688a2e110f38dc7061447bc90af05a48565f9df1ae426864bb83',
+          '69642a083b8e78edbac46575b0b06b11c727e74fa4b698cbee96538e3b37de58')),
+        ('MotionPlanner.cpp', None, None,
+         ('b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',)),
+        ('MoveQueue.h', None, None,
+         ('48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',)),
+        ('MotionNumericDomain.h', None, None,
+         ('b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',)),
+        ('FastRoot98.h', None, None,
+         ('13a652cc952e0a4de58bd4140bef064d69c7805d0c666875891af480debfffd9',)),
+    )
+    hashes = {}
+    for name, start, end, expected in spans:
+        source = re.sub(r'^#line .*\n', '', (root/'Repetier'/name).read_text(), flags=re.M)
+        if start is not None:
+            assert source.count(start) == 1, (name, start)
+            i = source.index(start)
+            source = source[i:source.index(end, i+len(start))]
+        actual = hashlib.sha256(source.encode()).hexdigest()
+        assert actual in expected, ('pacing source contract changed', name, start, actual)
+        hashes[name+':'+str(start)] = actual
+    defaults = (root/'Repetier/RFx000Defaults.h').read_text()
+    for name, value in (('MOVE_CACHE_LOW', 10), ('LOW_TICKS_PER_MOVE', 250000)):
+        lines = re.findall(r'^#define '+name+r'[^\n]*$', defaults, re.M)
+        assert lines == ['#define '+name+' '+str(value)], (name, lines)
+        hashes['RFx000Defaults.h:'+name] = hashlib.sha256(lines[0].encode()).hexdigest()
+    spec = importlib.util.spec_from_file_location('g1_prepared_source_owner',
+        Path(__file__).with_name('joint-chain-window.py'))
+    owner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(owner)
+    return dict(sourceSpanSha256=hashes,
+                preparedQueue=owner.review_prepared_queue_source(root/'Repetier'),
+                actualImageCallerReviewRequired=True)
+
+
+def pacing_expectations(oracle):
+    """Enumerate the declared geometry envelope, never observed profile values."""
+    from g1_stream_linked import f32
+    from advance_arrival import fixed_profile_slots
+    def ticks(distance, count):
+        value = f32(f32(16000000. * distance) / 10.)
+        if count < 10 and value < 250000.:
+            value = f32(value + f32(f32(f32(250000.-value)*3.) / float(count+1)))
+        # One primary step: the host floor and F_CPU cap are inactive.
+        assert 512 < value < 16000000
+        return int(value)
+    raw = lambda f: struct.unpack('<I', struct.pack('<f', f))[0]
+    d = oracle['derivation']
+    lo, hi = raw(d['geometryLower'])-1, raw(d['geometryUpper'])+1
+    geometry = [struct.unpack('<f', struct.pack('<I', b))[0] for b in range(lo, hi+1)]
+    assert 0 < min(geometry) <= max(geometry) < 10
+    x_axis_limit = int(f32(f32(oracle['mm'][0]*16000000.)/150.))
+    x, e = {}, {}
+    for count in range(25):
+        if count > 10:
+            x[count], e[count] = x[10], e[10]  # Pacing branch is identically absent.
+            continue
+        intervals = [ticks(distance, count) for distance in geometry]
+        assert min(intervals) > max(512, x_axis_limit)
+        rates = {16000000//t for t in intervals}
+        assert len(rates) == 1, ('ambiguous maximum from geometry', count, rates)
+        x[count] = dict(interval=[min(intervals), max(intervals)], maximum=rates.pop())
+        et = ticks(oracle['mm'][3], count)
+        maximum = 16000000//et
+        periods, _, _, roots = fixed_profile_slots((1,), maximum, oracle['eAcceleration'], 0)
+        assert len(periods) == 1 and roots == [0]
+        e[count] = dict(interval=[et, et], maximum=maximum, restPeriod=periods[0])
+    assert x[10]['maximum'] == MX and e[10]['maximum'] == oracle['eMaximum']
+    assert e[10]['restPeriod'] == oracle['ePeriod']
+    return dict(geometryBits=[lo, hi], geometryPatterns=hi-lo+1, x=x, e=e)
+
+
+def unique_generations(rows, order, label):
+    selected = [r for r in rows if r['generation'] > 0]
+    ids = [r['generation'] for r in selected]
+    assert ids == order and len(set(ids)) == len(ids), ('generation coverage', label, ids)
+    return {r['generation']:r for r in selected}
+
+
+def board_coverage(results):
+    boards = [r['board'] for r in results]
+    assert boards and len(boards) == len(set(boards)), ('duplicate/missing boards', boards)
+    assert set(boards) <= set(BOARDS), ('unsupported board', boards)
+    return dict(observedBoards=boards, allFourBoardsVerified=set(boards) == set(BOARDS))
+
+
+def verify_pacing_and_e_rest(row, oracle):
+    """One declared workload: 36 input-derived maxima and 12 E rest periods.
+
+    E-return to geometry-entry encloses the single earlier occupancy read.
+    A later planner count is never substituted. Reject an ambiguous window;
+    do not pick a favorable count or infer it from an observed maximum.
+    """
+    expected = {s['line']:s for s in oracle['expected'] if s['primarySteps']}
+    order = list(expected)
+    assert len(order) == 36
+    planner = row['actualPlanner']
+    states = unique_generations(planner['generations'], order, 'states')
+    publications = unique_generations(planner['publications'], order, 'publications')
+    activations = unique_generations(planner['activations'], order, 'activations')
+    periods = unique_generations(row['armedPrimaryPeriods'], order, 'consumed periods')
+    events = planner['countEvents']
+    stamps = [e['cycle'] for e in events]
+    assert stamps and stamps == sorted(set(stamps)) and stamps[0] == 0
+    assert all(type(e['count']) is int and 0 <= e['count'] <= 24 for e in events)
+    def count_range(start, end):
+        assert 0 <= start < end
+        before = events[bisect_right(stamps, start)-1]['count']
+        values = [before]+[e['count'] for e in events if start < e['cycle'] <= end]
+        return min(values), max(values)
+    def call(g, kind):
+        item = one(planner['completedCalls'], lambda c:c['line'] == g and c['kind'] == kind)
+        assert item['callerRestored'] is True, ('unrestored caller', g, kind)
+        return item
+    # Same positive numerator as feed10, larger divisor: E axis ticks cannot
+    # exceed the unpaced request, and pacing only lengthens it in this domain.
+    e_limit = row['initialPlanner']['maxFeedrate'][3]
+    assert math.isfinite(e_limit) and e_limit > 10
+    maxima, e_rest = [], []
+    for i, g in enumerate(order):
+        state, spec = states[g], expected[g]
+        assert state['expected'] == spec
+        axis = spec['primaryAxis']
+        delta = [0, 0, 0, 0]
+        delta[axis] = 1
+        assert axis in (0, 3) and spec['primarySteps'] == 1 and spec['deltaSigned'] == delta
+        prep = call(g, 'PrintLine::prepareQueueMove(')
+        extrusion = call(g, 'ExtrusionPlanner::prepareSteps(')
+        geometry = call(g, 'PrintLine::setSegmentGeometry(')
+        checked = call(g, 'MotionPlanner::prepareCheckedMove(')
+        xyz = [c for c in planner['completedCalls']
+               if c['line'] == g and c['kind'] == 'Printer::prepareDestinationSteps(']
+        assert len(xyz) == 3 and all(prep['start'] < c['start'] < c['end'] < extrusion['start'] for c in xyz)
+        assert prep['start'] < extrusion['start'] < extrusion['end'] < geometry['start']
+        assert geometry['start'] < geometry['end'] < checked['start'] < checked['end']
+        assert checked['end'] < state['publicationCycle'] < prep['end']
+        assert count_range(prep['start'], geometry['start'])[0] > 0, ('warmup not excluded', g)
+        assert events[bisect_right(stamps, prep['start'])-1]['count'] == prep['countAtEntry']
+        low, high = count_range(extrusion['end'], geometry['start'])
+        assert low == high and 0 < low < 24, ('ambiguous occupancy window', g, low, high)
+        selected = oracle['pacing']['x' if axis == 0 else 'e'][low]
+        maximum = selected['maximum']
+        snapshots = [state['publication'], state['latest'], publications[g], activations[g]]
+        assert all(s['maximumRate'] == maximum for s in snapshots), ('independent maximum', g, maximum)
+        assert publications[g]['cycle'] == state['publicationCycle'] < state['activationCycle'] == activations[g]['cycle']
+        maxima.append(dict(generation=g, axis=axis, occupancy=low,
+            countWindow=[extrusion['end'], geometry['start']],
+            independentMaximum=maximum, interval=selected['interval']))
+        if axis != 3:
+            continue
+        assert 0 < i < len(order)-1
+        for adjacent in (order[i-1], order[i+1]):
+            assert expected[adjacent]['deltaSigned'] == [1, 0, 0, 0], ('E rest barrier', g, adjacent)
+        for snapshot in snapshots:
+            assert snapshot['acceleration'] == oracle['eAcceleration']
+            assert snapshot['startRate'] == snapshot['endRate'] == 0
+            assert snapshot['leadGain'] == 0 and snapshot['remaining'] == 1
+            assert snapshot['deltaSigned'] == [0, 0, 0, 1]
+        latest = state['publication']
+        assert all(publications[g][k] == v for k, v in latest.items())
+        last_change = state['publicationCycle']
+        for transaction in [t for t in planner['oldTailTransactions'] if t['generation'] == g]:
+            assert last_change < transaction['start'] < transaction['end'] < state['activationCycle']
+            assert transaction['before'] == latest
+            after = transaction['after']
+            assert after['startRate'] == after['endRate'] == 0
+            assert all(after[k] == v for k, v in latest.items() if k not in ('endRate', 'joinFlags'))
+            latest, last_change = after, transaction['end']
+        assert latest == state['latest']
+        assert all(activations[g][k] == v for k, v in latest.items())
+        assert state['consumed'] == 1 and state['nominal'] == [0, 0, 0, 1]
+        assert periods[g]['period'] == selected['restPeriod'], ('E consumed rest period', g)
+        e_rest.append(dict(generation=g, maximum=maximum, acceleration=oracle['eAcceleration'],
+            nominalConsumedPeriod=selected['restPeriod'], entry=0, exit=0))
+    assert len(maxima) == 36 and len(e_rest) == 12
+    return dict(checkedMaxima=maxima, eOnlyRestPeriods=e_rest,
+                countSource='constant actual E-return to geometry-entry window; warmup excluded',
+                energyBoundaryCoverageUnchanged=True, fullCaseExactPeriodProof=False)
 
 
 def energy_expectations(oracle):
@@ -127,6 +323,7 @@ def energy_expectations(oracle):
 
 
 def verify(document, oracle, root):
+    source_review = review_pacing_source(root)
     assert len(document['rows']) == 1
     row = document['rows'][0]
     assert row['case'] == 'xe-quarter-96' and row['board'] in BOARDS
@@ -250,17 +447,26 @@ def verify(document, oracle, root):
             handoffIrq=handoff,xRiseCycles=rises,
             physicalGap=rises[1]-rises[0],physicalExcess=rises[1]-rises[0]-oracle['periods'][1],
             cadence=cadence))
+    pacing = verify_pacing_and_e_rest(row, oracle)
+    period_generations = sorted({g for block in BLOCKS for g in block[1:]} |
+                                {r['generation'] for r in pacing['eOnlyRestPeriods']})
+    assert len(period_generations) == 20
     result=dict(board=row['board'],testedMerge=document['testedMerge'],
         elfSha256=document['elfSha256'],archiveSha256=document['archiveSha256'],
         inputFrameSha256=row['inputFrameSha256'],observerSourceSha256=document['observerSourceSha256'],
-        consumedSlotPeriodComparison='PASS',checkedNewGenerations=12,totalNewGenerations=36,
+        consumedSlotPeriodComparison='PASS',checkedNewGenerations=20,totalNewGenerations=36,
+        fixedJunctionSubsetGenerations=12, checkedNominalPeriodGenerations=period_generations,
+        preparationScope=pacing, pacingSourceReview=source_review,
         actualPublicationToActivationEndpointChain='PASS',actualSameTimer1Handoff='PASS',
+        sameTimer1HandoffCheckedJoins=4,
         armToTimerDeadlineBoundaryObserved=False,fullCaseExactPeriodProof=False,blocks=results)
     result['energyBoundaryObserved']=False
+    result['energyBoundaryCheckedGenerations']=0
     if 'newGenerationEnergyBoundaries' in row:
         from g1_energy_witness import verify_boundaries
         result['energyBoundary']=verify_boundaries(row,energy_expectations(oracle))
         result['energyBoundaryObserved']=True
+        result['energyBoundaryCheckedGenerations']=len(result['energyBoundary']['selectedGenerations'])
     return result
 
 
@@ -281,6 +487,7 @@ def main():
         result=verify(document,oracles[document['rows'][0]['board']],args.root)
         result.update(reportPath=str(path.resolve()),reportSha256=digest(path))
         results.append(result)
+    coverage = board_coverage(results)
     # Targeted report controls, never CPU mutations. These preserve original
     # reports and demonstrate that comparison premises are not cosmetic.
     baseline=json.loads(args.reports[0].read_text())
@@ -317,8 +524,11 @@ def main():
         'Repetier/Motion.cpp','Repetier/MotionPlanner.cpp','Repetier/MotionNumericDomain.h',
         'Repetier/FastRoot98.h','Repetier/StepExecutor.cpp','Repetier/HAL.cpp','Repetier/CompareDeadline.h',
         'Repetier/RF1000.h','Repetier/RF2000.h','Repetier/RFx000Defaults.h','Repetier/Configuration.h',
-        'Repetier/StepExecutor.h','tools/task0032/current-direct-energy-linked.py']
-    output=dict(scope='Offline declared 12-of-36 consumed-slot and optional post-Timer1 energy boundary comparison; no firmware execution or arm/deadline observation',
+        'Repetier/StepExecutor.h','tools/task0032/current-direct-energy-linked.py',
+        'Repetier/MoveQueue.h','Repetier/PreparedQueuedProfile.h',
+        'tools/task0032/g1_period_scope.py','tools/task0032/joint-chain-window.py']
+    output=dict(scope='Offline 36 independent pacing maxima and 20-of-36 nominal consumed periods; optional original12 post-Timer1 energy scope when present. No firmware execution, physical E-gap or arm/deadline observation.',
+        **coverage,
         prerequisiteVerifierOriginSha256='ed2594d4d3a2783cab3af316332a10fe039541a105d70718e687a4833628436a',
         energyExpectationSource='energy_expectations in the file bound by verifierSha256',
         requireEnergyBoundaries=args.require_energy_boundaries,
@@ -326,7 +536,8 @@ def main():
         verifierSha256=digest(__file__),results=results,reportNegativeControls=controls)
     args.output.write_text(json.dumps(output,indent=2)+'\n')
     for r in results:
-        print(r['board'],r['consumedSlotPeriodComparison'],[(b['generations'],b['minimumPrepareCounts'],b['physicalExcess']) for b in r['blocks']])
+        print(r['board'],r['consumedSlotPeriodComparison'], 'maxima',len(r['preparationScope']['checkedMaxima']),
+              'nominal periods',r['checkedNewGenerations'],[(b['generations'],b['minimumPrepareCounts'],b['physicalExcess']) for b in r['blocks']])
     print('report controls:',len(controls),'rejected; energy boundaries:',
           [r['energyBoundaryObserved'] for r in results],'; arm/deadline and full-case proof remain false')
 
