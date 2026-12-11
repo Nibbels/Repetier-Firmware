@@ -128,7 +128,11 @@ struct PrintLine {
     static Active activeMove(){return {};}
     static void reserveDirectMove(bool);
     struct Queue {PrintLine* current=nullptr;PrintLine* active(){return current;}};
+private:
+    friend class FirstModelLayer;
     static Queue queue;
+public:
+    static void selectForFixture(PrintLine* move){queue.current=move;}
 #include "fresh-slot-methods.inc"
 };
 PrintLine::Queue PrintLine::queue;
@@ -241,7 +245,7 @@ static void activate(int32_t height=20,bool oneStep=false){
         InterruptProtectedBlock lock;
         Printer::zMotion.setNominalSteps(height);
         assert(Printer::senseOffsetMinimum.publish(segment,height,true,false,true,100));
-        PrintLine::queue.current=&segment;
+        PrintLine::selectForFixture(&segment);
     }
     StepExecutor::initializeQueuedPath(segment);
     if(!oneStep)segment.stepsRemaining=99;

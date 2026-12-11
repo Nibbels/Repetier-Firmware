@@ -181,7 +181,7 @@ PINS = {
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
     'Repetier/MoveQueue.h': '48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',
     'Repetier/StepExecutor.cpp': '29b8eebf68b43af3c411aaa8450d20fc92d0bd045e4de034ba795c3dea4c4590',
-    'Repetier/SenseOffsetMinimum.h': '54844284a5dcc19d3b1454f8733579401c58e85461817d6ee3c7b6324bf926a6',
+    'Repetier/SenseOffsetMinimum.h': 'f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047',
     'Repetier/SenseOffsetControl.h': 'b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4',
     'Repetier/StepExecutor.h': 'b6f26c0162e2b67a1acd10fbeee85cb2ad8ac5106f9efd58d9bd105fd3994973',
     'Repetier/PreparedQueuedProfile.h': '58799f60a4c5dda12936f6c420aee788101e555b8853db916576435730730b62',

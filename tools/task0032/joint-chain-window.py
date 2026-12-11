@@ -438,7 +438,7 @@ def review_prepared_queue_source(root):
         # These source lemmas do not transfer their new linked or mask costs.
         ("StepExecutor.cpp","void StepExecutor::initializeQueuedPath(PrintLine& move) {",
          "\nuint32_t StepExecutor::finishQueuedSegment","2b3a5780cd22bf3f5bbe01136d51062c06d5417f03a755abcd5d4c6915da62f6"),
-        ("SenseOffsetMinimum.h",None,None,"54844284a5dcc19d3b1454f8733579401c58e85461817d6ee3c7b6324bf926a6"),
+        ("SenseOffsetMinimum.h",None,None,"f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047"),
         ("SenseOffsetControl.h",None,None,"b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4"),
         ("Motion.h","constexpr int FLAG_JOIN_EXTRUDING","\nenum DirectMovePhase",
          "1b5b810d33eae3281e2a887c0d7e840ba37ad9df8ca24aa1e0a88ec543350cc0"),

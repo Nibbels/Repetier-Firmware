@@ -42,12 +42,11 @@ bool senseContextLocked(bool requireExecuted = false, uint8_t executedBase = 0) 
         && !Printer::extrusionOutput.blocked() && !Printer::toolHomingRequired()
         && !Printer::xyMotion.hasQueuedOvertravel() && !Printer::zMotion.hasQueuedOvertravel()
         && StepExecutor::queuedMotionMoving()
-        && Printer::senseOffsetMinimum.continuesAtMinimum(PrintLine::queue.active(), Printer::zMotion.nominalStepsLocked())
         // A chain of one-step seamless slots can always be observed at the
         // next slot's unstarted boundary. The current unrevoked observation's
         // real base steps prove its executed prefix without another epoch.
-        && (!requireExecuted || executedBase || Printer::senseOffsetMinimum.eligible(PrintLine::queue.active(),
-                Printer::zMotion.nominalStepsLocked(), true, true));
+        && Printer::senseOffsetMinimum.activeAtMinimum(Printer::zMotion.nominalStepsLocked(),
+                requireExecuted && !executedBase);
 }
 
 bool senseThermalReady(uint32_t now) {
@@ -57,6 +56,11 @@ bool senseThermalReady(uint32_t now) {
         && hotend.targetTemperatureC <= hotend.maximumTargetC() && hotend.currentTemperatureC < hotend.effectiveCutoffC()
         && hotend.displayReadingFresh(now) && hotend.withinTargetTolerance(TEMP_TOLERANCE);
 }
+}
+
+bool FirstModelLayer::activeAtMinimum(int32_t z,bool requireExecuted)const {
+    PrintLine* const move = PrintLine::queue.active();
+    return requireExecuted ? eligible(move,z,true,true) : continuesAtMinimum(move,z);
 }
 
 SenseOffsetService beginSenseOffsetService(uint32_t now) {

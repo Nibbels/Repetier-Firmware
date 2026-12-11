@@ -159,6 +159,25 @@ def checked_layout(elf):
                 assert board in sl.lt.BOARDS
                 pause_fields["temperatureRestore_"]=pause_size
                 pause_size += 2 if board in ("RF2000", "RF2000v2") else 1
+            if "pauseSinceSenseSample_" not in pause_source:
+                # The installed fresh owner carries the sticky interruption
+                # itself. This is the one reviewed replacement layout, not
+                # permission to infer arbitrary offsets from candidate DWARF.
+                assert physical_mm and pause_size in (52,53)
+                assert "int32_t returnBeforeJog_" in pause_source
+                assert "uint32_t manualTravelSteps_" in pause_source
+                assert "int16_t manualPendingBefore_" in pause_source
+                assert "volatile bool manualTravelActive_" in pause_source
+                assert "uint8_t temperatureRestore_[NUM_EXTRUDER]" in pause_source
+                sense_source=(elf.parent/"sketch/SenseOffsetControl.h").read_text()
+                assert "void revokeObservationLocked()" in sense_source
+                assert "volatile Observation observation_" in sense_source
+                pause_size=51 if board in ("RF1000","RF2000-X44") else 52
+                pause_fields={"phase_":0,"parked_":1,"servicingMotion_":2,
+                    "standbyAt_":3,"parkMm_":7,"returnPosition_":23,
+                    "extruderReturnSteps_":35,"returnBeforeJog_":39,
+                    "manualTravelSteps_":43,"manualPendingBefore_":47,
+                    "manualTravelActive_":49,"temperatureRestore_":50}
             sl.LAYOUT["PrintPause"]=(pause_size,pause_fields)
             sl.LAYOUT["DigitCompensation"]=(24,{"intervalScale_":22})
             # The multi-segment replay seeds the actual ring layout.

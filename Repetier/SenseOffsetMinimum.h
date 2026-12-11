@@ -66,4 +66,7 @@ public:
         return moving&&continuous&&continuesAtMinimum(move,z)&&move->stepsRemaining>0
             &&move->stepsRemaining<move->delta[move->primaryAxis];
     }
+    // Foreground callers hold the observation lock. The existing friend owns
+    // this query; callers never receive the mutable active queue slot.
+    bool activeAtMinimum(int32_t z,bool requireExecuted)const;
 };
