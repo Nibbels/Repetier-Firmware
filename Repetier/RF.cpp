@@ -327,7 +327,7 @@ bool hardwareTypeMatches() {
     return identity==ExternalEeprom::Result::Ok;
 } // hardwareTypeMatches
 
-void doEmergencyStop(StopReason reason) {
+void doEmergencyStop() {
     {
         InterruptProtectedBlock lock;
         if (Printer::blockAll)
@@ -351,11 +351,7 @@ void doEmergencyStop(StopReason reason) {
     showError(ui_text_emergency_stop);
 
     Com::printF(PSTR("Emergency stop: motion locked"));
-    if (reason == StopReason::ZMin) {
-        Com::printFLN(PSTR(" (Z-Min)"));
-    } else if (reason == StopReason::ZBlock) {
-        Com::printFLN(PSTR(" (Z-Block)"));
-    }
+    Com::printFLN(PSTR(" (Z-Block)"));
 
     Printer::stopPrint(); // And tell usb senders to stop
 

@@ -24,7 +24,6 @@ def main():
     probe = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
     pressure = (firmware / "PressureFeatures.cpp").read_text(encoding="utf-8")
     mesh = (firmware / "BedMesh.cpp").read_text(encoding="utf-8")
-    motion_safety = (firmware / "MotionSafety.h").read_text(encoding="utf-8")
     ui_header = (firmware / "Ui.h").read_text(encoding="utf-8")
     ui_actions = (firmware / "UiActions.cpp").read_text(encoding="utf-8")
     motion = (firmware / "Motion.h").read_text(encoding="utf-8")
@@ -229,9 +228,6 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         )
         (build / "direct-phase-firmware.inc").write_text(
             section(motion, "constexpr int FLAG_WARMUP", "class MoveTarget;"), encoding="utf-8",
-        )
-        (build / "stop-reason-firmware.inc").write_text(
-            section(motion_safety, "enum class StopReason", "void doEmergencyStop("), encoding="utf-8",
         )
         (build / "direct-control-firmware.inc").write_text(
             section(motion, "    QueueTask queueTaskId() const", "\n\npublic:") + "\n"

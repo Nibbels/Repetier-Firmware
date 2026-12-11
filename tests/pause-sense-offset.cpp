@@ -18,7 +18,7 @@ uint8_t EXTRUDER_TIMSK = otherTimer0Interrupts;
 
 #include "Constants.h"
 #include "QueueTask.h"
-#include "stop-reason-firmware.inc"
+#include "MotionSafety.h"
 #define MOTHERBOARD DEVICE_TYPE_RF2000
 #ifndef NUM_EXTRUDER
 #define NUM_EXTRUDER 1
@@ -236,8 +236,8 @@ template<class... Args> void showError(Args...) { assert(false); }
 template<class... Args> void showInformation(Args...) { assert(false); }
 unsigned pressureStops = 0;
 bool expectPressureStop = false;
-void doEmergencyStop(StopReason reason) {
-    assert(expectPressureStop && reason == StopReason::ZBlock);
+void doEmergencyStop() {
+    assert(expectPressureStop);
     ++pressureStops;
     expectPressureStop = false;
 }
