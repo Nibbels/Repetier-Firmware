@@ -6,9 +6,11 @@ Die Standardfunktion soll mit P7500 und dem eingestellten Offsetmaximum arbeiten
 
 Beobachtbare Abnahme: Nach 0,30 → 0,40 → 0,20 mm behält die höhere Bewegung S und pausiert Lernen; erst die tatsächliche niedrigere Segmentaktivierung setzt flüchtiges S zurück. P, verbrauchte Erkennung, Referenz, Mesh und manuelle 5-µm-Übernahme bleiben korrekt erhalten. CMP-Aus/Ein zwischen Vorbereitung und Commit kann kein altes Inkrement wieder gültig machen. Neues Lernen benötigt frische Konversionen nach tatsächlicher Z-Korrektur.
 
-## Ausgangspunkt und unmittelbare Konsolidierung
+## Integrierter Ausgangspunkt und neuer Fortsetzungsbranch
 
-Bei der Übernahme besaßen Main4d3 und Forschungshead35df denselben vollständigen Repetier-Baum `1cdf9254f12edad8eec28739f4b6572045080a42`; auch `.github` und `tools` sind identisch. PR189 enthält geprüfte private Source-Replays und Forschungsquellen, keine installierte neue Firmwarefunktion. Zunächst den qualifizierten Quell-/Teststand mit gezieltem CMP-Nachweis und bereinigter Rohdaten-Disposition konsolidieren; anschließend vom integrierten aktuellen Main weiterarbeiten. Das bestehende erfolgreiche Entwicklungscheckpoint ist keine Feature-Aktivierung.
+Der gepflegte Quell-/Teststand ist über PR #189 bei `7b8ddb5144220c13cfeeff3155acb191a4aacbfc` integriert und einschließlich aller drei exakten Main-Push-Gates sowie Originalartefakte abgenommen. Die Konsolidierung, der begrenzte CMP-Nachweis und die Rohdaten-Disposition sind abgeschlossen. Nachfolgende Dokumentation führt zu Main `8f9ec4ea05ab70c2d0b0190c426a0bcbff27a28d`; alle tatsächlichen Build-/Testeingaben und Dateimodi bleiben gegenüber Main7b8 identisch. Die neue Firmwarefunktion ist noch nicht installiert.
+
+Auf ausdrücklichen Owner-Wunsch wird Task0043 im nächsten Chat auf `task/Task0043-runtime-integration` fortgesetzt, neu von diesem Main angelegt. Der bisherige Branch war bei der Übergabe mit Main identisch; seine gesamte Arbeit bleibt erhalten. [Konkrete Übergabe und Branch-Disposition](Task0043-handover.md). Die abgeschlossene Quellqualifikation nicht erneut als offene Vorarbeit behandeln.
 
 ## Kleinster zusammenhängender erster Firmwarekandidat
 
@@ -29,7 +31,7 @@ P7500/AutoStart-Entfernung allein vorab zu aktivieren wäre kein geschlossener S
 | Minimum, Reset, Commit | `Motion.cpp/.h`, `StepExecutor.cpp`, bestehender Layer-/Z-Owner, `PressureFeatures.cpp`, `ZOffset.h`, `ZMotion.h`, `BedMesh.cpp` | `first-model`, `minimum-reset`, `commit-fence`, `z-settle`, neuer CMP-Fall in `motion-context` |
 | Messlieferung und Kontext | `StrainGauge.cpp/.h`, tatsächliche Service-Aufrufer sowie betroffene Tool-/Thermal-/Pause-Owner | `adc-events`, `adc-delivery`, `adc-commit`, `fresh-window`, `motion-context`, `thermal-window`, `pause-thermal-fence`, `positive-demand` |
 
-Die Replays sollen nach Integration den installierten Code prüfen. Alte private Overlays gezielt migrieren, ohne gegensätzliche historische Varianten als zusätzliche Laufzeitimplementierungen mitzunehmen. Motion/Printer/Homing/Thermal gemeinsam mit 0032/0039 serialisieren; Menüflächen mit aktivem Menü-Owner abstimmen. Keine parallelen Änderungen desselben Owners.
+Die Replays sollen nach Integration den installierten Code prüfen. Alte private Overlays gezielt migrieren, ohne gegensätzliche historische Varianten als zusätzliche Laufzeitimplementierungen mitzunehmen. Motion/Printer/Homing/Thermal gemeinsam mit 0032/0039 serialisieren; vor Menüänderungen aktuelle Zuständigkeit erneut prüfen. Menü-PR #256 ist integriert; bei Übergabe war keine PR offen. Das hebt die gemeinsame Produktionszuständigkeit nicht auf. Keine parallelen Änderungen desselben Owners.
 
 ## Festgelegte P-Untergrenze und konkrete Migration
 
