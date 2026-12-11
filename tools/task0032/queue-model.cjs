@@ -28,7 +28,7 @@ function run(rows,speed,policy,p,opts){
     }
     if(ackPoint==="admission"){
       // Actual normal commandLoop reads one command, then executes its front;
-      // waitForXFreeLines pumps periodic actions, NOT readFromSerial. Model
+      // waitForFreeLine pumps periodic actions, NOT readFromSerial. Model
       // one live foreground command (not independent parser/plan servers).
       if(!planner&&parsed&&occ()<slots){
         planner={job:parsed,remaining:(parsed.fore-parsed.receive)*(1-parseFraction)};

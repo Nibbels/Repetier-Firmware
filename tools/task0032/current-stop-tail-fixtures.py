@@ -45,7 +45,7 @@ def main():
         '#include "Constants.h"\n#include <algorithm>\nnamespace RMath { using std::min; }')
     replace_once(t/"task0034-guarded-drive.py",
         'motion[motion.index("GuardedMoveResult PrintLine::runScanMove("):motion.index("void PrintLine::prepareDirectMove(")],',
-        'motion[motion.index("GuardedMoveResult PrintLine::runScanMove("):motion.index("void PrintLine::prepareDirectMove(")] + "\\n" +\n        motion[motion.index("void PrintLine::applyRunningStopTail("):motion.index("/** \\\\brief Check if move is new.")],')
+        'motion[motion.index("GuardedMoveResult PrintLine::runScanMove("):motion.index("void PrintLine::prepareDirectMove(")] + "\\n" +\n        motion[motion.index("void PrintLine::applyRunningStopTail("):motion.index("void PrintLine::publishWarmup(")],')
     print("Canonical stop-tail fixtures migrated; preserved actual production extraction.")
 
 if __name__=="__main__":main()

@@ -263,7 +263,7 @@ __attribute__((noinline)) void loopFeatures() // Wird so aufgerufen, dass es ein
 } // loopFeatures
 
 void queueTask(QueueTask task) {
-    if (PrintLine::waitForXFreeLines(1))
+    if (PrintLine::waitForFreeLine())
         PrintLine::queueTask(task);
 } // queueTask
 

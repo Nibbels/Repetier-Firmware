@@ -163,10 +163,10 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         section(move_planner, "PrintLine::ActiveMove PrintLine::activeMove()", "\nvoid PrintLine::setAxisSteps("),
         section(executor, "static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d);", "\nstatic bool queuedBrakeRequested()"),
         section(executor, "static __attribute__((noinline,noclone)) uint32_t queuedEnergyPeriod(uint16_t d) {", "\nuint32_t StepExecutor::armQueuedEnergy("),
-        move_planner[move_planner.index("void PrintLine::prepareDirectMove("):move_planner.index("/** \\brief Check if move is new.")]
+        move_planner[move_planner.index("void PrintLine::prepareDirectMove("):move_planner.index("void PrintLine::publishWarmup(")]
         .replace("void PrintLine::stopDirectMove() {", "void PrintLine::applyDirectStop() {", 1),
         planner_body,
-        section(move_planner, "uint8_t PrintLine::insertWaitMovesIfNeeded(", "\nbool PrintLine::waitForXFreeLines("),
+        section(move_planner, "void PrintLine::publishWarmup(", "\nbool PrintLine::waitForFreeLine("),
         # Compile the actual cold heater-expiry branch used by Advance,
         # with the fixture's register and heater GPIO bindings.
         section(hal, "inline __attribute__((always_inline)) void cutExpiredHeaterLease()", "\n// Share the identical failure body.")

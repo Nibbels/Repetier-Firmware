@@ -70,7 +70,7 @@ struct QueueFixture {
     void retireFront(){assert(!slots.empty());slots.pop_front();}
 } queue;
 struct PrintLine {
-    static bool waitForXFreeLines(uint8_t n){assert(n==1);return !printJob.commandsBlocked();}
+    static bool waitForFreeLine(){return !printJob.commandsBlocked();}
     static void queueTask(QueueTask t){queue.slots.push_back(t);}
 };
 #include "queue.inc"

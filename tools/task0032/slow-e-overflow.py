@@ -100,7 +100,9 @@ PINS = {
     # settled ordinary queue epoch excludes completion, direct and Stop;
     # the actual PrintJob phase/terminal predicates are also bound below.
     # Recompute every linked cost on the current images.
-    "Motion.h": "8cac6244bb9ada3acff6512ac4084af66b569ba7",
+    # CU070: single-slot foreground wait, private warmup publisher and
+    # shared four-entry constant. No slot layout or settled E path change.
+    "Motion.h": "4337accdf1ea2a0139370b4729723671d0154bb5",
     "ManualMotion.h": "abe33a5e66e12e167eb8214beab1da6df9d7b2c7",
     # CU062: appended DiagnosticStorage terminal and common foreground admission.
     # Healthy phase/terminal checks, motion admission and Timer0/Timer1 owners
@@ -110,7 +112,7 @@ PINS = {
     # No member or phase change. The silent Stop route still calls
     # presentObject(false) directly, outside the settled queue epoch.
     "PrintJob.h": "a6cd9a7eb3b48009bd6570d2a410f21815e930bb",
-    "MoveQueue.h": "5410b3becc652d323be38e1c417dcc178c48603e",
+    "MoveQueue.h": "11e41bae06f4679ecf365f0ef05223e22972a5a8",
     "ZMotion.cpp": "66f6b1643be1272f5a653f62624acc8f9008b921",
     "ZMotion.h": "91f4c0de9b66f4ec79de14f6138c4014ca11b875",
     "PreparedQueuedProfile.h": "b558bce9d7d61f604720df7640426a052fcbbf1b",

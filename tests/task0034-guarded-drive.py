@@ -21,7 +21,7 @@ with TemporaryDirectory(prefix="rfx-guarded-") as directory:
         executor[executor.index("template <int8_t limitDirection>"):] + "\n" +
         motion[motion.index("void PrintLine::setAxisSteps("):motion.index("void PrintLine::setSegmentGeometry(")] + "\n" +
         motion[motion.index("GuardedMoveResult PrintLine::runScanMove("):motion.index("void PrintLine::prepareDirectMove(")] + "\n" +
-        motion[motion.index("void PrintLine::stopDirectMove("):motion.index("/** \\brief Check if move is new.")],
+        motion[motion.index("void PrintLine::stopDirectMove("):motion.index("void PrintLine::publishWarmup(")],
         encoding="utf-8")
     for model in ("RF1000", "RF2000", "RF2000v2", "RF2000-X44"):
         executable = build / model

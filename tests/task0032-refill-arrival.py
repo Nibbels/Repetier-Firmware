@@ -165,16 +165,20 @@ UNIT = 1 << 23
 # The other twelve pins remain exact. This retains only the accepted-manifest
 # arrival lemma: shorter foreground work may change the later queue-count
 # snapshot and pacing phase. Requalify all actual linked costs and profiles.
+# CU070: reservation, planner occupancy and publication still use four
+# warmup entries. Only the foreground can enqueue or postpone relaxation,
+# with no pump between reservation and commit. All waiters required one
+# slot. No linked timing, queue phase or profile transfers with this lemma.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': 'f73cfb81039443026055682d21531efce44ed717e27612c6cee1213f1d2f11ac',
+    'Repetier/Printer.cpp': '1d845f76c887c75559a76be33e3055da635a2a0f90c4c52918a685d255f5b3fa',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
-    'Repetier/Motion.h': '3e9da0677825b01eef497c6b50a500a59280a6b05bb0513ef350d8dff54b30e5',
+    'Repetier/Motion.h': '52a2a53288f6882a1d03c94dfb19dd58c4d4c59d4de07638f4af3963b83b0f33',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
-    'Repetier/Motion.cpp': 'ab2da97e0a0e8e78413e8642976de24a0c3ec4828bf5f7a102b6e248f59a8167',
+    'Repetier/Motion.cpp': 'd9a8de442f5a529d53736694fafb95e88d92eb1ec5c12172e20aa347e2f55b26',
     'Repetier/MotionPlanner.cpp': 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
-    'Repetier/MoveQueue.h': '48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',
+    'Repetier/MoveQueue.h': '76163e77d6f6282eb13efab2c6d936a424559757e1ff578082b2d62fe5074ce3',
     'Repetier/StepExecutor.cpp': 'e9b6065dd4c8fbc4cd0d6d0ca6ffe62fc03437b9001316cef363f40684bfcfb2',
     'Repetier/StepExecutor.h': 'b6f26c0162e2b67a1acd10fbeee85cb2ad8ac5106f9efd58d9bd105fd3994973',
     'Repetier/PreparedQueuedProfile.h': '58799f60a4c5dda12936f6c420aee788101e555b8853db916576435730730b62',

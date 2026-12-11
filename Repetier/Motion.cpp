@@ -123,11 +123,12 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
 
     // Reserve the future unpublished slot without exposing warmup entries.
     // Once an empty queue is observed, Timer1 cannot increase its count.
-    // The relax countdown only falls while foreground is not publishing.
+    // No foreground pump runs before publication. Only this producer can
+    // refill the queue or postpone relaxation, so a warmup stays due.
     const bool warmup = !queue.count() && Printer::extrusionOutput.relaxDelayElapsed() && pathOptimize;
     uint8_t slot = queue.writeIndex();
     if (warmup)
-        for (uint8_t w=0; w<4; ++w) MoveQueue::nextIndex(slot);
+        for (uint8_t w=0; w<MoveQueue::warmupLines; ++w) MoveQueue::nextIndex(slot);
     PrintLine* p = &queue.slot(slot);
     p->setQueueTaskId(QueueTask::None);
     p->flags = (mode == QueueMoveMode::StopAtEndstop || mode == QueueMoveMode::HomingToEndstop) ? FLAG_ABORT_AT_ENDSTOPS : 0;
@@ -170,7 +171,7 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
     if (xyAccelerationLimit && (ordinaryHost || p->isZMove() || p->isEMove()))
         return QueueMoveResult::Rejected;
     if (!noMotion) {
-        const uint8_t occupancy = warmup ? 4 : queue.count();
+        const uint8_t occupancy = warmup ? MoveQueue::warmupLines : queue.count();
         // Low queue depth still has a nonmonotone pacing term. Keep the
         // exact metric for it and all guarded/internal motion.
         p->setSegmentGeometry(axisDistanceMM, ordinaryHost && occupancy >= MOVE_CACHE_LOW);
@@ -191,7 +192,7 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
     if (noMotion) return QueueMoveResult::NoMotion;
 
     Printer::unmarkAllSteppersDisabled();
-    if (warmup) PrintLine::insertWaitMovesIfNeeded(pathOptimize, 0);
+    if (warmup) PrintLine::publishWarmup();
     if (!Printer::startLine.active()) {
         const PrintLayers::PlannedMove move{
             Printer::cartesianPlanner.lastQueuedSteps(Z_AXIS), p->isZMove(), p->isXOrYMove(), p->isEPositiveMove()};
@@ -472,35 +473,25 @@ void PrintLine::stopDirectMove() {
         direct.task=DIRECT_PREPARED_CANCELLED;
 }
 
-/** \brief Check if move is new. If it is insert some dummy moves to allow the path optimizer to work since it does
-not act on the first two moves in the queue. The stepper timer will spot these moves and leave some time for
-processing.
-*/
-uint8_t PrintLine::insertWaitMovesIfNeeded(uint8_t pathOptimize, uint8_t waitExtraLines) {
-    if (queue.count() == 0
-        && Printer::extrusionOutput.relaxDelayElapsed()
-        && pathOptimize) // First line after some time - warmup needed
-    {
-        uint8_t w = 4;
-        while (w--) {
-            PrintLine* p = &queue.writeSlot();
-            p->setQueueTaskId(QueueTask::None);
-            p->flags = FLAG_WARMUP;
-            p->joinFlags = FLAG_JOIN_STEP_PROFILE_READY | FLAG_JOIN_END_FIXED | FLAG_JOIN_START_FIXED;
-            p->dir = 0;
-            p->setWaitForXLinesFilled(w + waitExtraLines);
-            queue.publish(true);
-        }
-        return 1;
+void PrintLine::publishWarmup() {
+    // Publish the reserved entries in front of the prepared move.
+    uint8_t w = MoveQueue::warmupLines;
+    while (w--) {
+        PrintLine* p = &queue.writeSlot();
+        p->setQueueTaskId(QueueTask::None);
+        p->flags = FLAG_WARMUP;
+        p->joinFlags = FLAG_JOIN_STEP_PROFILE_READY | FLAG_JOIN_END_FIXED | FLAG_JOIN_START_FIXED;
+        p->dir = 0;
+        p->setWaitForXLinesFilled(w);
+        queue.publish(true);
     }
-    return 0;
-} // insertWaitMovesIfNeeded
+}
 
-bool PrintLine::waitForXFreeLines(uint8_t slots) {
+bool PrintLine::waitForFreeLine() {
     while (!Printer::blockAll && !Printer::printJob.commandsBlocked()) {
-        if (queue.count() + slots <= MoveQueue::capacity)
+        if (queue.count() < MoveQueue::capacity)
             return true;
         Commands::checkForPeriodicalActions(Processing);
     }
     return false;
-} // waitForXFreeLines
+} // waitForFreeLine

@@ -196,7 +196,7 @@ class PlannerForeground:
                    'MotionPlanner::updateLookahead(')
     CALIBRATION_CALLS = ('gcodeExtrusionCalibrated(',)
     INLINE_CALIBRATION = 'Extruder::allHeatersCalibrated('
-    CALIBRATION_WAIT = 'PrintLine::waitForXFreeLines('
+    CALIBRATION_WAIT = 'PrintLine::waitForFreeLine('
     from g1_cost_partition import COST_CALLS
 
     @classmethod

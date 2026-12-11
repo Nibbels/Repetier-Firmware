@@ -27,7 +27,7 @@ def main():
         start=e.index('static inline bool pendingNominalExtrusionLocked()')
         e_guards=e[start:e.index('/**',start)]+'\n'
     (out/'actual.inc').write_text(z.removeprefix('#include "Repetier.h"\n')+'\n'+e_guards+e[e.index('template <int8_t limitDirection>'):]+'\n'+
-        m[m.index('void PrintLine::stopDirectMove()'):m.index('/** \\brief Check if move is new.')])
+        m[m.index('void PrintLine::stopDirectMove()'):m.index('void PrintLine::publishWarmup(')])
     base=(HERE/'current-stop-tail-replay.cpp').read_text()
     base = base.replace('#include "motion.h"', f'#include "{motion_file.with_suffix(".h").name}"')
     base=base[:base.index('unsigned runStop(')]
