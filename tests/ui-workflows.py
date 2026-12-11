@@ -530,6 +530,7 @@ private:
 #include "menu-delay.inc"
     static_assert(menuAutoReturnDelayMs == 120000u, "unchanged menu return delay");
 public:
+    bool autoReturnMessage_=false;
     millis_t lastSwitch=0,autoReturnTime_=0;
     char confirmation_=0;
     uint8_t bedCutoffCandidate_=0;

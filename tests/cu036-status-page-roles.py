@@ -27,12 +27,17 @@ def fragments(fw):
     ids = '\n'.join(re.findall(r'^constexpr int (?:UI_ACTION_\w+|UI_FLAG_SLOW_ACTION_RUNNING) = \d+;', h, re.M))
     ids += '\n' + re.search(r'^#define Z_OFFSET_BUTTON_STEPS\s+\d+', (fw / 'Configuration.h').read_text(), re.M)[0]
     records = (section(h, '#define UI_ROWS 4', 'constexpr int UI_FLAG_SLOW_ACTION_RUNNING').replace('unsigned int action;', 'uintptr_t action;')
-               + section(m, '#define UI_STRING(', '// Action pages retain')
+               + section(m, '#define UI_STRING(', '#define UI_MENU_ACTION2(')
+               + re.search(r'^UI_MENU_ACTION4\(ui_menu_message,.*$', m, re.M)[0] + '\n'
                + section(m, '/* ============= PAGES DEFINITION', '/* ============ MENU definition'))
     binding = section(u, '#define UI_INFO_PAGE_POINTER(', '// A request invalidates all rows.')
     timing = section(u, '// Panel input and status-page timing.', 'bool UIMenuEntry::showEntry()')
     delay = re.search(r'static constexpr millis_t menuAutoReturnDelayMs = \d+;', h)[0]
+    finish = section(s, 'void UIDisplay::finishAction(', '} // finishAction')
+    assert 'case UI_ACTION_DUMMY:' not in finish and 'default:' not in finish
     bodies = (end_function(u, 'int16_t UIDisplay::ui_check_keys()', '} // ui_check_keys')
+              + section(u, 'void UIDisplay::showMessage(', '// These are executed motor coordinates')
+              + section(u, 'void UIDisplay::pushMenu(', 'void UIDisplay::menuEsc()')
               + section(u, 'void UIDisplay::closeMaintenance()', 'uint8_t UIDisplay::pidMenuHeater()')
               + end_function(u, 'void UIDisplay::menuEsc()', '} // backAction')
               + end_function(u, 'void UIDisplay::nextPreviousAction(', '} // nextPreviousAction')
@@ -47,7 +52,7 @@ def fragments(fw):
               + 'default: assert(false); }}\n'
               + section(s, 'void UIDisplay::finishAction(', '    case UI_ACTION_RF_RESET_ACK:')
               + section(s, '    case UI_ACTION_CHOOSE_PID_ROBUST:', '\n    }\n} // finishAction')
-              + 'default: assert(false); }}\n')
+              + 'default: assert(action==UI_ACTION_DUMMY); }}\n')
     # CU059 adds a recovery-dismiss caller next to exitmenu; test its actual
     # body when present, without pulling a different worker's implementation in.
     dismiss = 'void UIDisplay::dismissRecoveryDialog()' in u
@@ -64,6 +69,7 @@ PREFIX = r'''
 #include <vector>
 #include "UiInfoPages.h"
 #include "PanelJogKeys.h"
+#include "BedTemperatureLimit.h"
 using millis_t = uint32_t;
 #define PROGMEM
 #define PSTR(x) x
@@ -81,10 +87,11 @@ bool UIMenuEntry::showEntry() const { return true; }
 const UIMenuEntry item = {"test", MenuEntryKind::Link, 0, 0, 0};
 const UIMenuEntry* entries[] = {&item};
 const UIMenu ui_menu_main = {MenuPageKind::Submenu,0,1,entries};
-const UIMenu ui_menu_message = {MenuPageKind::Modification,0,0,nullptr};
+constexpr int MAX_MENU_LEVELS=6;
+const unsigned ui_menu_maintenance=0,ui_menu_bed_cutoff_edit=0;
 static std::vector<int> events;
 enum { SenseUp=1, SenseDown, BedUp, BedDown, FeedUp, FeedDown, EOut, EIn,
-       Play, Pause, Light, Activity, Push, Ack, Home, Reset, Rejected, Tune };
+       Play, Pause, Light, Activity, Ack, Home, Reset, Rejected, Tune };
 enum { ENABLE_KEY_1, ENABLE_KEY_2, ENABLE_KEY_3, ENABLE_KEY_4, ENABLE_KEY_5,
        ENABLE_KEY_E1, ENABLE_KEY_E2, ENABLE_KEY_E3, ENABLE_KEY_E4, ENABLE_KEY_E5, ENABLE_KEY_E6 };
 static unsigned contacts;
@@ -98,7 +105,8 @@ namespace Printer {
     bool blockAll, terminal, completion;
     struct Job {bool emergencyLocked(){return terminal;}bool externalChangesBlocked(){return completion||terminal;}} printJob;
     struct Inactivity {void recordActivity(millis_t t){assert(t==HAL::now);events.push_back(Activity);}} inactivity;
-    struct PauseOwner {bool manualExtrusionActive(){return false;}
+    bool canStartPanelJog(){return false;}
+    struct PauseOwner {bool isSettled(){return false;} bool manualExtrusionActive(){return false;}
         void extrudeManually(int steps){assert(steps==37||steps==-37);events.push_back(steps>0?EOut:EIn);}
         void pressPause(){events.push_back(Pause);} } pause;
     bool isUIErrorMessage(){return error;} void setUIErrorMessage(bool e){error=e;}
@@ -119,12 +127,15 @@ static const char* ui_text_home="home", *ui_text_operation_denied="denied";
 static void showError(const char*,const char*){events.push_back(Rejected);}
 static bool isHomingAllowed(){return homeAllowed;}
 static bool isAnyScanRunning(){return scan;}
-struct TemperatureController {enum class AutotuneStyle:uint8_t{Dynamic,Robust}; void autotunePID(AutotuneStyle);};
+struct TemperatureController {static int commissionedBedCutoff(){return 0;}
+    enum class AutotuneStyle:uint8_t{Dynamic,Robust}; void autotunePID(AutotuneStyle);};
 TemperatureController controllers[NUM_TEMPERATURE_LOOPS];
 TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
 struct UIDisplay {
     uint8_t menuPos[6]={},menuLevel=0,confirmationRows_=0,flags=0;
-    void* menu[6]={};const char* messageLine2=nullptr;
+    void* menu[6]={};uint8_t menuTop[6]={},bedCutoffCandidate_=0;
+    bool maintenanceFromPause_=false;
+    const char *messageLine1=nullptr,*messageLine2=nullptr,*messageLine3=nullptr,*messageLine4=nullptr;
     int activeAction=0,lastAction=0,lastButtonAction=0,repeatDuration=0,pendingMaintenanceAction_=0;
     int confirmation_=0; uint8_t heater=0;
     millis_t autoReturnTime_=0,lastSwitch=0,lastRefresh=0,lastButtonStart=0,acceptedButtonStart_=0,nextRepeat=0;
@@ -134,7 +145,9 @@ struct UIDisplay {
     bool maintenanceOpen()const{return jogKeys_.active();}
     bool serviceMaintenanceKeys(int,millis_t){return false;} // actual gestures have their own replay
     void invalidatePage(){++invalidations;} void refreshPage(){++refreshes;} void refreshEmergencyPage(){++emergency;}
-    void pushMenu(void* m){events.push_back(Push);menu[++menuLevel]=m;menuPos[menuLevel]=0;}
+    void pushMenu(void*); void showMessage(const char*,const char*,const char*,const char*);
+    void scheduleMessageReturn(millis_t);
+    void captureJogOrigin(){assert(false);} void showConfirmation(){assert(false);}
     void adjustMenuPos(){} void navigateMenuItems(UIMenuEntry**,uint8_t,int8_t){assert(false);}
     void changeSwitchCase(int,int8_t){assert(false);}
     void senseOffsetUpAction(){events.push_back(SenseUp);} void senseOffsetDownAction(){events.push_back(SenseDown);}
@@ -169,12 +182,53 @@ void TemperatureController::autotunePID(AutotuneStyle){assert(uid.menuLevel==0&&
 CHECKS = r'''
 static void reset(unsigned page,unsigned level=0){
     uid=UIDisplay{};uid.menuLevel=level;uid.menuPos[0]=page;
-    uid.menu[1]=const_cast<UIMenuData*>(&ui_menu_main);
+    if(level)uid.menu[1]=const_cast<UIMenuData*>(&ui_menu_main);
     uid.menu[2]=const_cast<UIMenuData*>(&ui_menu_main);
     events.clear();brakes=0;scan=error=recovery=lines=false;ackAllowed=homeAllowed=light=true;
     Printer::blockAll=Printer::terminal=Printer::completion=false;HAL::now=123;contacts=0;
 }
+// Inject a key edge and release at the ISR/foreground boundary.
+static void press(unsigned pin){
+    contacts=1u<<pin;uid.lastButtonStart=HAL::now;uid.lastButtonAction=uid.ui_check_keys();
+    HAL::now+=11;uid.slowAction();
+    contacts=0;uid.lastButtonStart=++HAL::now;uid.lastButtonAction=uid.ui_check_keys();
+    uid.slowAction();
+}
+static void messageLifetime(){
+    enum Path { Ordinary, Expired, Dismissed, Replaced };
+    auto visible=[](){return uid.menuLevel==1 && uid.menu[1]==&ui_menu_message;};
+    for(millis_t start:{123u,UINT32_MAX-15000u})
+    for(auto path:{Ordinary,Expired,Dismissed,Replaced})
+    for(bool right:{false,true}){
+        reset(0); HAL::now=start;
+        if(path!=Ordinary){
+            uid.showMessage("Z offset","Scan result",nullptr,nullptr);
+            uid.scheduleMessageReturn(HAL::now+30000u);
+            assert(visible());
+            if(path==Dismissed){
+                press(ENABLE_KEY_1); // OK
+                assert(!uid.menuLevel);
+            }else if(path==Expired){
+                HAL::now+=30000u;uid.slowAction();assert(visible());
+                ++HAL::now;uid.slowAction();assert(!uid.menuLevel);
+            }
+        }
+        // A subsequent warning must not inherit the scan's automatic return,
+        // even when Right (inert on messages) restarts the normal menu timer.
+        const char* warning="Pause denied";
+        uid.showMessage("Warning",warning,nullptr,nullptr);
+        assert(visible() && uid.messageLine2==warning);
+        if(right){
+            press(ENABLE_KEY_3);
+            assert(uid.autoReturnTime_==HAL::now+119999u);
+        }
+        HAL::now+=120000u-right; // release already advanced one millisecond
+        uid.slowAction();assert(visible() && uid.messageLine2==warning);
+        ++HAL::now;uid.slowAction();assert(visible() && uid.messageLine2==warning);
+    }
+}
 int main(){
+    messageLifetime();
     static_assert(UI_COLS==EXPECTED_COLS && UI_ROWS==4,"actual LCD geometry");
     static_assert(panelPageCount==n,"independent page count");
     for(unsigned i=0;i<n;++i){assert(ui_pages[i]==expected[i]);assert(ui_pages[i]->numEntries==4);
@@ -192,7 +246,7 @@ int main(){
         if(!Printer::terminal&&Printer::blockAll){
             if(k==0||k==9)want={Reset};
         }else if(!Printer::terminal){
-            if(k==0){want={Push};level=1;}
+            if(k==0){assert(uid.menu[1]==&ui_menu_main && uid.invalidations==1);level=1;}
             if(k==1)page=(i+1)%n;
             if(k==4)page=(i+n-1)%n;
             if(!Printer::completion){
@@ -263,7 +317,7 @@ int main(){
         uid.dismissRecoveryDialog();assert(!uid.menuLevel&&uid.menuPos[0]==(keep(i)?i:0));++otherCases;
         #endif
     }
-    std::printf("CU036 actual page roles: %u keys + %u returns + %u transitions PASS (%u pages, %d cols, variant %d)\n",keyCases,exitCases,otherCases,n,UI_COLS,VARIANT);
+    std::printf("CU036 actual page roles: %u keys + %u returns + %u transitions + 16 message lifetimes PASS (%u pages, %d cols, variant %d)\n",keyCases,exitCases,otherCases,n,UI_COLS,VARIANT);
 }
 '''
 

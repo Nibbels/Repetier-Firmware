@@ -728,6 +728,8 @@ void UIDisplay::showMessage(const char* line1, const char* line2, const char* li
         else
             confirmationRows_ = 0;
     }
+    // Only the owner of the new message may request an automatic return.
+    autoReturnMessage_ = false;
     autoReturnTime_ = 0;
 }
 
