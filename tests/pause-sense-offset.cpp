@@ -204,7 +204,6 @@ unsigned cu057ReadyPublications = 0;
 #define UI_TEXT_LCD_CIRCUIT ""
 #define UI_TEXT_RESET ""
 const char ui_text_set_origin[] = "", ui_text_pause[] = "", ui_text_operation_denied[] = "", ui_text_home_unknown[] = "";
-const char ui_text_z_axis[] = "", ui_text_max_reached[] = "", ui_text_min_reached[] = "";
 const char ui_text_emergency_pause[] = "";
 const char ui_text_output_object[] = "";
 

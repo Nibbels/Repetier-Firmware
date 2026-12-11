@@ -346,7 +346,7 @@ namespace Com {
 static unsigned stores;
 static TemperatureController* tuned;
 namespace RMath { using std::min; using std::max; }
-static int ui_text_temperature_manager, ui_text_sensor_error, ui_text_heater_error;
+static int ui_text_sensor_error, ui_text_heater_error;
 static const char ui_text_autodetect_pid[]="PID", ui_text_temperature_wrong[]="Temperature", ui_text_timeout[]="Timeout";
 static void showError(const char*, const char*) {
     if (tuned) assert(HAL::outputDuty(tuned->pwmIndex) == 0);
