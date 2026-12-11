@@ -16,15 +16,71 @@ review = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(review)
 
 
-def expect_rejection(check, root, filename):
+def expect_rejection(check, root, filename, start=None):
     try:
         check(root)
     except AssertionError as error:
         # The mutation must reach the exact source pin, not some unrelated
         # preliminary check. CompareDeadline's terminator is also a guard.
         assert filename in str(error) or (filename == "CompareDeadline.h" and not str(error)), error
+        if start is not None:
+            assert len(error.args) == 1 and isinstance(error.args[0], tuple), error
+            assert error.args[0][:2] == (filename, start), error
     else:
         raise AssertionError(("source mutation accepted", filename, check.__name__))
+
+
+def check_prefix_mutations(root):
+    """Every ownership fault must hit its own pin, not an earlier source check."""
+    decrement = "        if (markerFreePrefix)\n            --markerFreePrefix;\n"
+    raw_scan = "__attribute__((noinline)) static bool pendingEmergency"
+    cases = (
+        ("missing read decrement", "GCodeInput.cpp", "void GCodeInput::readFrame()",
+         ((decrement, ""),)),
+        ("decrement after binary sync continues", "GCodeInput.cpp", "void GCodeInput::readFrame()",
+         ((decrement, ""),
+          ("        if (frame.append(byte, asciiOnly)) {",
+           decrement + "        if (frame.append(byte, asciiOnly)) {"))),
+        ("missing discard reset", "GCodeInput.cpp", "static void discardUnadmittedFrame()",
+         (("    markerFreePrefix = 0;\n", ""),)),
+        ("nonempty initial prefix", "GCodeInput.cpp", "struct ReceiveFrame {",
+         (("uint8_t markerFreePrefix = 0;", "uint8_t markerFreePrefix = 1;"),)),
+        ("missing reset before replay", "GCodeInput.cpp", "static void discardUnadmittedFrame()",
+         (("    discardUnadmittedFrame();\n    binarySyncZeros=0;", "    binarySyncZeros=0;"),)),
+        ("cache semantic false", "GCodeInput.cpp", raw_scan,
+         (("    if (pendingEmergency(rx))\n        resetFromSerial();",
+           "    if (pendingEmergency(rx))\n        resetFromSerial();\n"
+           "    else\n        markerFreePrefix = rx.size;"),)),
+        ("classify suffix only", "GCodeInput.cpp", raw_scan,
+         (("pendingEmergency(rx)",
+           "pendingEmergency(UsbSerial::ReceiveSnapshot{"
+           "uint8_t((rx.tail + markerFreePrefix) & UsbSerial::receiveCapacity), "
+           "uint8_t(rx.size - markerFreePrefix)})"),)),
+        ("wrong replay tail", "UsbSerial.cpp", "bool UsbSerial::tryWriteResendSpan(",
+         (("    rx_.tail=rx_.head;", "    rx_.tail=rx_.next(rx_.head);"),)),
+        ("read skips byte", "UsbSerial.cpp", "bool UsbSerial::available()",
+         (("    rx_.tail=rx_.next(tail);", "    rx_.tail=rx_.next(rx_.next(tail));"),)),
+        ("overwrite unread RX", "UsbSerial.cpp", "inline void UsbSerial::receiveInterrupt()",
+         (("    if (next == rx_.tail) {", "    if (false && next == rx_.tail) {"),)),
+        ("HAL reads twice", "HAL.h", "    static inline bool serialByteAvailable()",
+         (("        return UsbSerial::read();", "        UsbSerial::read();\n        return UsbSerial::read();"),)),
+    )
+    assert len(cases) == 11
+    for name, filename, start, replacements in cases:
+        path = root / filename
+        original = path.read_text()
+        changed = original
+        for before, after in replacements:
+            assert changed.count(before) == 1, (name, before, changed.count(before))
+            changed = changed.replace(before, after, 1)
+        assert changed != original, name
+        try:
+            path.write_text(changed)
+            expect_rejection(review.review_ack_only_source, root, filename, start)
+        finally:
+            path.write_text(original)
+    assert review.review_ack_only_source(root) == 21
+    return len(cases)
 
 
 def main():
@@ -73,7 +129,9 @@ def main():
         expect_rejection(review.review_prepared_queue_source, root, deadline.name)
         deadline.write_text(old)
         assert review.review_prepared_queue_source(root) == queue
+        prefix_controls = check_prefix_mutations(root)
     print("Queue and ACK source spans, independent EOF/field mutation controls PASS")
+    print(f"Emergency-prefix source spans: 21 pins, {prefix_controls} targeted mutation controls PASS")
 
 
 if __name__ == "__main__":

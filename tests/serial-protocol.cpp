@@ -25,6 +25,10 @@ using PGM_P = const char*;
 
 namespace {
 std::deque<uint8_t> incoming;
+std::string prefixReplayAppend;
+bool prefixReplayLoss = false;
+void prefixReplayAfterSnapshot();
+void prefixReplayAfterClassification();
 std::string replies;
 millis_t clockMs = 0;
 bool stopped = false;
@@ -1554,6 +1558,7 @@ void zOffsetHostBarrier() {
 }
 
 #include "serial-emergency-priority.inc"
+#include "serial-emergency-prefix.inc"
 
 // Exercise the real outer dispatch/retirement, UART RX, parser, ACK,
 // FIFO and actual periodic receive prefix. The motion portion of M3912
@@ -1642,7 +1647,8 @@ int main(int argc, char** argv) {
     assert(argc == 2);
     const std::string scenario = argv[1];
     UsbSerial::begin();
-    if(scenario=="stage-ring"||scenario=="stage-fe"||scenario=="stage-dor"||scenario=="stage-upe")stageLoss(scenario);
+    if(scenario.compare(0,7,"prefix-")==0)emergencyPrefixReplay(scenario);
+    else if(scenario=="stage-ring"||scenario=="stage-fe"||scenario=="stage-dor"||scenario=="stage-upe")stageLoss(scenario);
     else if(scenario.compare(0,9,"priority-")==0) emergencyPriority(scenario.substr(9));
     else if(scenario=="stage-before"||scenario=="stage-after"||scenario=="stage-m110"||scenario=="stage-m112")stageBoundary(scenario);
     else if(scenario=="stage-text"||scenario=="stage-full")stageBorrowed(scenario=="stage-full");

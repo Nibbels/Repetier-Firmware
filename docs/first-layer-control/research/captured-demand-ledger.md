@@ -1,5 +1,58 @@
 # Captured tagged-path E demand and physical-ledger comparison — Task0043 (2026-12-10)
 
+## Complete Z-home owner composition
+
+**Acceptance question:** can the complete actual Z-home body preserve selected P and consumed M3912 while actual reference checks, physical correction unwinding and final publication guards still decide? The additive private `tests/task0043-cmp-full-home.py` / `.inc` reuse the unchanged selected CMP, single-P and once-per-selection helpers. No production or shared replay is edited. Canonical host discovery already covers the new Python runner.
+
+The full `homeZAxis`/`moveHomeAxis` bodies execute with only the previously selected P-zero writer removed. Actual XY/Z reference queries, `setHomed`, `setZAxisSteps`, `needsCMPwait`, `disableCMPnow(bool)` and ZMotion correction methods replace the old supplied reference/wait boundaries. Three actual correction steps unwind per case through the true CMP wait; its no-new-sample pressure visit clears physical SenseOffset/window state. Independent oracles retain P1600, saved P2400/cap180, consumed recognition both before and after no-result cleanup, manual -10um and the persistent fine reference. Direct-Z, ECMP, geometry and compensation state clear separately.
+
+| Directed case | Supplied move outcomes | Actual CMP-wait visits | Final Z reference |
+| --- | ---: | ---: | --- |
+| Contact, release, hysteresis, retest | 4 | 3 | Published with motor/nominal/planner/MoveTarget origin 0 |
+| Missing first contact | 1 | 3 | Not published |
+| Blocked release | 11 | 3 | Not published after ten bounded attempts |
+| Missing retest contact | 4 | 3 | Not published |
+| Injected Stop phase at final publication lock | 4 | 3 | Actual guard rejects publication |
+| Injected terminal phase at final publication lock | 4 | 3 | Actual guard rejects publication |
+
+The latter two are phase injections, **not complete accepted-user-Stop owners**. The selected accepted Stop resets P by contract; its existing 496 caller cases remain unchanged. Here the homing frame itself must not write or rearm selection. Missing references retain their previous nominal/planner/MoveTarget ledgers; supplied move outcomes never set the final homed bit.
+
+Local C++11/O2/Wall/Wextra/Werror/UBSan and independent source/fixture/execution review pass. Positive/negative compile/run exits are 0/0/0/-6; the restored original P-zero body aborts specifically at `selected P survives full Z home`. All generated files/executables stay in temporary directories. Complete output: **741 bytes**, SHA256 `04a1f971134e8212c8ff71af26328cf364fc80c30be547ba466e63bbdf0a2d00`. Runner SHA256 `6f1cfaea98599e492f8bc9dee250bf020679b323bf7872ceccad11e6e255458f`; include `936448a45139d9cb22a0d6c6ea8c0d140685a7bccc1630081fa37f661972d2de`. The prior three CMP files and their 637-byte output are unchanged. Hosted qualification of this successor remains open.
+
+**Finite premises:** RF1000 fixture context, Z1280steps/mm, 200mm travel and 0.5mm drive-over; actual RF1000 hysteresis/default backoff constants; supplied queue acceptance/motor/endstop/GPIO results; initialized driver readiness; counted emergency/thermal boundaries and scheduled correction-service opportunities. The physical queue/Stepper executor and ADC acquisition are not run here. This closes the full Z-home/reference/CMP-wait host composition only. Complete homeAxis/XY, actual presentation, strict FirstLayerTag, linked feature costs and hardware force response remain open.
+
+**Main compatibility:** synchronize exact 96238b654c737c81413cd7335719b334cd9109f4, preserving its 19 changed paths verbatim. The final guard observed one additional Task0032 coordination-only commit after the c9327d72 analysis; production, test and tool contents remain those of c9327d72883cda0bfee1d7591dc0a71fc95c4b03. Source comparison against 06bbc41b found no intersection with the 206 research paths. Its receiver change reaches only the Task0043 M3909 overlay through unchanged CU034 extraction: seven of eight spans are identical; the state span adds comments and the unused markerFreePrefix declaration. The targeted unchanged five-configuration replay passes on receiver blob `0e06c2ddbe9ec3a7b9150e09e4b9784d7f556aaa`; all **1725 output bytes** match the prior qualified reference (SHA256 `490695c635bef34dc7cf8956feb93d70e98571ba3655c1f25d02febe037634e7`), with empty stderr. This supports composition without a fixture repair; the changed receiver/shared G1 observers require fresh images and all exact linked gates. No earlier image/timing result transfers to this Main.
+
+## Qualified selected-CMP composition #2766
+
+**Full research qualification PASS, independently verified from both original artifacts.**
+
+Research [9d1a4a6e](https://github.com/Nibbels/Repetier-Firmware/commit/9d1a4a6ea38c3a6d9da1c90df2baec8b743f0a8d), tested PR merge `43d2f8818670294cd2ded6702fa942d433f1c09f`; actual parents Main `06bbc41b0b4e19ba88d07487ab0d658d48eb33d3` and the research head. Merge/head tree `039efdfe117edef7c9c8128bf9c7b951c241f0b5` is identical. Canonical [#2766](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48670746715), native/CMake/pair [#1202](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48670746693), supplemental [#1722](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48670746745).
+
+All three workflows and every required active step succeeded. Both original ZIPs were downloaded; published size/SHA256, unique member inventory and full CRC were verified:
+
+| Original archive | Artifact ID | Bytes | Members | SHA256 |
+| --- | ---: | ---: | ---: | --- |
+| Canonical | 16469268138 | 81191273 | 1842 | `66d383ca605ed5f823ef7f1089ddc09eacac2350ed0c9d4fdf6f5727114b7674` |
+| Native | 16468773433 | 30083404 | 730 | `19ae4dbffba83a1c1ac3d751782cb58edd9250dcf156191c15655beaeeef39c6` |
+
+Fresh host/four-AVR/recovery, A73, IRQ/CPU, source motion and later linked production motion/transport gates passed. Four native recovery builds, four actual CMake builds and both invalid-board CMake controls passed. All manifest/image hashes and 36 recovery-boot cases per board were checked. The exact native pair report SHA256 is `05cf24a06c709e41f0ab63a921c8c82b81283d852bf158243e7bf67f8ce179f6`; all four models resolve their differences with 51 firmware translation units, no extracted Arduino core and six rejecting negative controls. The pair references canonical's published digest and the native pre-report ZIP `d8b8faeed49d747f748aedab175f6821bc43361ae883447e98f972befac1e659`. Independent re-execution of the exact comparison, both linked inventories and overflow-readiness tools against the final original ZIPs reproduces the complete CI JSON; only the documented outer native ZIP digest changes after reports were added.
+
+Source audit: **796 compiler files**, including **198 maintained Git-verified production files per board** plus the generated wrapper. Native has **195 project / 219 total dependencies and 51 objects/.d files per board**, with exact dependency-file union and the actual HotendTemperatureLimit header. This is the fresh CU056/CU069 source, not a transfer of #2759's images. All **47 Task0043 logs** remain: **44 whole files identical** to #2759, only the declared epoch/context/CMP outputs changed. Eight expected full outputs, the unchanged G1 124-byte trace and the CMP **637-byte output with exact 287-byte historical prefix** passed. The validator checked required structures in **23 JSON reports**, **18 linked logs** and **188 current image-hash bindings**. Supplemental passed its 21+11 test groups, 1440 archived cost cases and 3200000 CTC operations.
+
+| Board | Linked Flash B | Global SRAM B | Delta to #2759 Flash / SRAM B | Upper recovery margin B |
+| --- | ---: | ---: | ---: | ---: |
+| RF1000 | 242236 | 4380 | +1230 / +12 | 11716 |
+| RF2000 | 249506 | 4521 | +1248 / +10 | 4446 |
+| RF2000v2 | 249470 | 4541 | +1248 / +10 | 4482 |
+| RF2000-X44 | 244564 | 4389 | +1226 / +12 | 9388 |
+
+The lower recovery padding remains 256 bytes on all boards. These resource deltas accompany the synchronized Main source; the private research additions do not install a runtime feature. Compared with #2759, 120 common compiler-source copies changed, four copies of the hotend-limit header were added, and 20 of 24 canonical image files changed. The failed #2763 compiler sources and 24 canonical images are byte-identical to this fresh pass; its failed qualification is not reused. A73/joint-window/overflow and the other diagnostic scopes retain their stated limitations: no release, continuous-workload or hardware acceptance follows. Only compact results/hashes and maintained sources are retained in Git; no generated payload was committed.
+
+
+This fixed qualification closes the private CU056/CU069 compatibility repair and selected CMP/home-prefix/no-sample comparison. The superseded #2765/#1201 were cancelled, not qualified; failed #2763/#1199 remain failed. Full physical home/presentation, strict first-model-layer ownership and production/hardware acceptance remain open. Later Main c9327d72 has real production/test/tool changes; this qualification does not cover it.
+
+
 ## Selected CMP context and one-shot composition
 
 Question: do the actual CMP transaction, Z-home preparation and no-CMP service preserve the selected single P and an already consumed M3912 success, while invalidating physical/numerical evidence? This is a private source composition, not a shipping hook implementation. Reuse `once_per_epoch(single_threshold_header(...))` unchanged. One shared fragment builder supplies both the retained historical comparison and the selected comparison; no duplicate controller or compatibility API.

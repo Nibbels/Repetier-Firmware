@@ -18,6 +18,13 @@ from thermal_layout import TEMPERATURE_CONTROLLER, EXTRUDER, HEATER_SIZE, HEATER
 PANEL_JOG_KEY_LAYOUT = (4, {'state_': 0, 'brake_': 1, 'tap_': 2})
 
 
+def same_observed_call(active, pc, returns):
+    """An entry backedge is still the same physical call; recursion is not."""
+    return bool(active and returns and active[-1]['function'] == pc
+                and active[-1]['returnPc'] == returns[-1]
+                and active[-1]['depth'] == len(returns) - 1)
+
+
 @lru_cache(maxsize=4)
 def ui_layout(board):
     """Derive reviewed AVR offsets from the source declarations; callers verify ELF DWARF."""
@@ -550,7 +557,7 @@ class Foreground:
         if lcd is not None:lcd.boundary(pc,now)
         if self.dms is not None and pc==self.dms.gauge_clock_return:
             self.dms.observe_gauge_time()
-        if pc in self.calls:
+        if pc in self.calls and not same_observed_call(self.active, pc, c.return_stack):
             assert c.return_stack
             if pc==self.feed:
                 assert (c.r[24],c.r[22])==(int(getattr(self.peripherals,'power',None) is not None),1), 'expected completed regular thermal decision'
