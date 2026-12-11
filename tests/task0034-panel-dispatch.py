@@ -28,7 +28,8 @@ source = r'''
 #include "PanelJogKeys.h"
 using millis_t = uint32_t;
 constexpr uint8_t UI_FLAG_SLOW_ACTION_RUNNING = 4;
-constexpr uint8_t OTHER_TEST_FLAG = 8;
+constexpr uint8_t UI_FLAG_HOMING = 8;
+constexpr uint8_t OTHER_TEST_FLAG = 16;
 ''' + panel_timing + r'''
 static_assert(statusPageRedrawMs == 4000 && keyDebounceMs == 10 &&
               keyFirstRepeatMs == 500 && keyRepeatReductionMs == 50 && keyMinRepeatMs == 50,
@@ -156,6 +157,30 @@ int main() {
                 assert(u.flags==((f^OTHER_TEST_FLAG)|UI_FLAG_SLOW_ACTION_RUNNING));
             }
             assert(u.flags==(f^OTHER_TEST_FLAG) && irq==enabled);
+            // Homing is a separate, idempotent scope-owned flag. Inner
+            // scopes preserve inherited ownership and unrelated updates.
+            for (bool exclude : {false,true}) {
+                u.flags=uint8_t(f);
+                {
+                    UIDisplay::ScopedActionExclusion outer(u,exclude);
+                    const unsigned actionFlags=f|(exclude?UI_FLAG_SLOW_ACTION_RUNNING:0);
+                    assert(u.flags==actionFlags);
+                    {
+                        UIDisplay::ScopedActionExclusion homing(u);
+                        homing.markHoming(); homing.markHoming();
+                        assert(u.flags==(actionFlags|UI_FLAG_SLOW_ACTION_RUNNING|UI_FLAG_HOMING));
+                        u.slowAction(); assert(u.calls==0 && irq==enabled);
+                        {
+                            UIDisplay::ScopedActionExclusion nested(u,false);
+                            nested.markHoming();
+                            u.flags^=OTHER_TEST_FLAG;
+                        }
+                        assert(u.flags==((actionFlags^OTHER_TEST_FLAG)|UI_FLAG_SLOW_ACTION_RUNNING|UI_FLAG_HOMING));
+                    }
+                    assert(u.flags==(actionFlags^OTHER_TEST_FLAG));
+                }
+                assert(u.flags==(f^OTHER_TEST_FLAG) && irq==enabled);
+            }
         }
         UIDisplay busy;
         busy.flags|=UI_FLAG_SLOW_ACTION_RUNNING;

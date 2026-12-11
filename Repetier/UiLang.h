@@ -98,7 +98,11 @@
 #define UI_TEXT_MOTOR_IDLE "Motor idle off"
 #define UI_TEXT_STEPPER "Stepper"
 #define UI_TEXT_HEAT_IDLE "Heat idle off"
+#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
+#define UI_TEXT_LIGHTS_ONOFF "X19 Light:   %lo"
+#else
 #define UI_TEXT_LIGHTS_ONOFF "X19 Light: %lo"
+#endif
 #define UI_TEXT_IDLE "Standby"
 #define UI_TEXT_EXTR_STEPS1 "E1-Steps/mm:%S1"
 #define UI_TEXT_EXTR_DMAX "I-drive max:%XM"
@@ -227,7 +231,6 @@
     #define UI_TEXT_EMERGENCY_ZSTOP_MAX "Max:%pH digits"
     #define UI_TEXT_SENSEOFFSET_DIGITS "Level: %sm digits"
     #define UI_TEXT_SENSEOFFSET_MAX "Max: %so um"
-    #define UI_TEXT_SENSEOFFSET_AUTOSTART "AutoStart: %sa"
     #define UI_TEXT_SCAN_START_HEIGHT "Scan Z-Lift: %Ss mm"
     #define UI_TEXT_EMERGENCY_PAUSE_MENU "Emergency Pause"
     #define UI_TEXT_EMERGENCY_ZSTOP_MENU "Z-Emergency Stop"
@@ -271,7 +274,6 @@
     #define UI_TEXT_EMERGENCY_ZSTOP_MAX "Max:%pH digi"
     #define UI_TEXT_SENSEOFFSET_DIGITS "Level:%smdigi"
     #define UI_TEXT_SENSEOFFSET_MAX "Max: %so um"
-    #define UI_TEXT_SENSEOFFSET_AUTOSTART "AutoStart: %sa"
     #define UI_TEXT_SCAN_START_HEIGHT "ScanZLift:%Ssmm"
     #define UI_TEXT_EMERGENCY_PAUSE_MENU "EmergencyPause"
     #define UI_TEXT_EMERGENCY_ZSTOP_MENU "ZEmergencyStop"

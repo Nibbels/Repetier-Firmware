@@ -123,6 +123,23 @@ ANCHORS = {
                "if (isAnyScanRunning())"),
 }
 
+# CU-069 keeps the original foreground exclusion lifetime while adding a
+# separately owned homing bit. Historical evidence retains its exact bool
+# ownership anchors; current evidence must match the complete bit ownership
+# form instead. This changes no stack or timing limit.
+HOMING_SCOPE_ANCHORS = (
+    "class ScopedActionExclusion",
+    "owns_(exclude && !(display.flags & UI_FLAG_SLOW_ACTION_RUNNING)",
+    "? UI_FLAG_SLOW_ACTION_RUNNING : 0)",
+    "if (owns_) display_.flags |= owns_;",
+    "void markHoming()",
+    "if (!(display_.flags & UI_FLAG_HOMING))",
+    "display_.flags |= UI_FLAG_HOMING;",
+    "owns_ |= UI_FLAG_HOMING;",
+    "if (owns_) display_.flags &= ~owns_;",
+    "uint8_t owns_;",
+)
+
 # Narrow lifetime rules are enabled only for a separately reviewed source
 # snapshot, and require the actual linked prepared-worker entry sites.
 # This is intentionally not the broad PHASE_BLOCKED hypothesis.
@@ -345,6 +362,18 @@ def review_homing_source(z, sketch, motion, board, guards):
     homing = z.read(sketch + "Homing.cpp").decode()
     panel_guard = "UIDisplay::ScopedActionExclusion panelExclusion(uid);"
     assert homing.count(panel_guard) == 2
+    # CU-069 adds only the separately owned menu-context bit immediately
+    # after each exclusion. Bind that exact source shape to the matching
+    # header API; do not allow arbitrary work before the host jog handoff.
+    ui_header = "Ui.h" if sketch + "Ui.h" in z.namelist() else "ui.h"
+    marked_scope = "void markHoming()" in z.read(sketch + ui_header).decode()
+    marker = "panelExclusion.markHoming();"
+    panel_scope = re.escape(panel_guard)
+    if marked_scope:
+        panel_scope += r"\s*" + re.escape(marker)
+        assert homing.count(marker) == len(re.findall(panel_scope, homing)) == 2, (board, "homing menu context")
+    else:
+        assert marker not in homing, (board, "unexpected homing menu context")
     core = re.search(r"^__attribute__\(\(noinline\)\) bool Printer::homeAxis\([^\n]*\n.*?^}", homing, re.M | re.S)
     if not core:
         assert re.search(r"^__attribute__\(\(noinline\)\) void Printer::homeAxis\(", homing, re.M), (board, "homing boundary")
@@ -358,7 +387,7 @@ def review_homing_source(z, sketch, motion, board, guards):
     has_jog = panel_source in z.namelist() and b"Printer::startPanelJog(" in z.read(panel_source)
     leave, settle = "uid.leaveMaintenanceForHost();", "servicePanelJog();"
     assert body.count(leave) == body.count(settle) == int(has_jog), (board, "homing jog ownership")
-    before_drain = re.escape(panel_guard) + (r"\s*" + re.escape(leave) if has_jog else "")
+    before_drain = panel_scope + (r"\s*" + re.escape(leave) if has_jog else "")
     after_drain = re.escape(settle) + r"\s*" if has_jog else ""
     assert re.search(before_drain + r".*Commands::waitForMotion\(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel\);\s*"
                      + after_drain +
@@ -459,8 +488,11 @@ def review_completion_source(z, sketch, board, ui_names, symbols):
     need(z.read(sketch + "TemperatureControl.cpp").decode(),
          "if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||",
          "isAnyScanRunning()) {")
-    need(z.read(sketch + ui_names["Ui.h"]).decode(),
-         "owns_(exclude && !(display.flags & UI_FLAG_SLOW_ACTION_RUNNING))")
+    panel_header = z.read(sketch + ui_names["Ui.h"]).decode()
+    if "uint8_t owns_;" in panel_header:
+        need(panel_header, *HOMING_SCOPE_ANCHORS)
+    else:
+        need(panel_header, "owns_(exclude && !(display.flags & UI_FLAG_SLOW_ACTION_RUNNING))")
     need(z.read(sketch + "Motion.cpp").decode(),
          "const bool output = owner == GuardedMoveOwner::Presentation;",
          "UIDisplay::ScopedActionExclusion panelExclusion(uid, !output);")
@@ -483,9 +515,11 @@ def inventory(z, board, phase=False, reviewed_owners=False):
         if completion_owner and filename == "GCodeInput.cpp":
             # The entire retired program must be absent, checked above.
             continue
-        if completion_owner and filename == "Ui.h":
-            anchors = tuple(a for a in anchors if a != "owns_(!(display.flags & UI_FLAG_SLOW_ACTION_RUNNING))")
         source = z.read(sketch + ui_names.get(filename, filename)).decode()
+        if filename == "Ui.h" and "uint8_t owns_;" in source:
+            anchors = HOMING_SCOPE_ANCHORS
+        elif completion_owner and filename == "Ui.h":
+            anchors = tuple(a for a in anchors if a != "owns_(!(display.flags & UI_FLAG_SLOW_ACTION_RUNNING))")
         for anchor in anchors:
             assert anchor in source, (board, filename, "review guard", anchor)
         if filename == "UiFormatting.cpp":

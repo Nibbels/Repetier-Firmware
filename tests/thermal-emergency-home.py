@@ -24,6 +24,7 @@ static int32_t position,initial,scale;
 static unsigned calls,failAt,axisExpected;
 static bool locked,pressed,homed;
 constexpr uint8_t UI_FLAG_SLOW_ACTION_RUNNING=4;
+constexpr uint8_t UI_FLAG_HOMING=8;
 struct UIDisplay {
     volatile uint8_t flags=0x80;
 """+scope+r"""
@@ -49,6 +50,7 @@ struct PrintLine {
     }
     static GuardedMoveResult runGuardedMoveTo(uint8_t axis,int32_t target,uint16_t rate,GuardedStop stop) {
         assert(axis==axisExpected && !locked && (uid.flags & UI_FLAG_SLOW_ACTION_RUNNING));
+        assert(uid.flags & UI_FLAG_HOMING);
         const GuardedStop modes[]={GuardedStop::Closed,GuardedStop::Open,GuardedStop::Closed,GuardedStop::Distance};
         const int32_t targets[]={initial-11000,scale,24-scale,initial};
         const uint16_t rates[]={5000,250,250,5000};
@@ -63,27 +65,27 @@ struct PrintLine {
 };
 """
 main=r"""
-static void reset(int axis,int steps,unsigned injection,bool panelOwned){
+static void reset(int axis,int steps,unsigned injection,bool panelOwned,bool homingOwned){
     axisExpected=axis;scale=steps;initial=scale+32;position=initial;
     calls=0;failAt=injection;locked=pressed=false;homed=true;Printer::blockAll=false;
-    uid.flags=panelOwned?0x84:0x80;
+    uid.flags=0x80|(panelOwned?UI_FLAG_SLOW_ACTION_RUNNING:0)|(homingOwned?UI_FLAG_HOMING:0);
 }
 int main(){
     unsigned count=0;
     for(int axis=X_AXIS;axis<=Z_AXIS;++axis)
         for(int steps:{128,1000})
-            for(bool panelOwned:{false,true}){
-                uint8_t expected=panelOwned?0x84:0x80;
-                reset(axis,steps,0,panelOwned);
+            for(bool panelOwned:{false,true}) for(bool homingOwned:{false,true}){
+                uint8_t expected=0x80|(panelOwned?UI_FLAG_SLOW_ACTION_RUNNING:0)|(homingOwned?UI_FLAG_HOMING:0);
+                reset(axis,steps,0,panelOwned,homingOwned);
                 assert(Printer::checkHome(axis)==1 && calls==4 && position==initial && uid.flags==expected);
                 ++count;
                 for(unsigned n=1;n<=4;++n){
-                    reset(axis,steps,n,panelOwned);
+                    reset(axis,steps,n,panelOwned,homingOwned);
                     assert(Printer::checkHome(axis)==-1 && calls==n && locked && uid.flags==expected);
                     ++count;
                 }
                 for(unsigned denied=0;denied<4;++denied){
-                    reset(axis,steps,0,panelOwned);
+                    reset(axis,steps,0,panelOwned,homingOwned);
                     if(denied==0)locked=true;
                     if(denied==1)pressed=true;
                     if(denied==2)homed=false;
@@ -92,7 +94,7 @@ int main(){
                     ++count;
                 }
             }
-    assert(count==108);
+    assert(count==216);
     std::printf("M3028 central-drive orchestration: %u cases PASS\\n",count);
 }
 """

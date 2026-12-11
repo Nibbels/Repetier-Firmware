@@ -8,7 +8,7 @@ Beobachtbare Abnahme: Nach 0,30 → 0,40 → 0,20 mm behält die höhere Bewegun
 
 ## Ausgangspunkt und unmittelbare Konsolidierung
 
-Live Main4d3 und Forschungshead35df besitzen denselben vollständigen Repetier-Baum `1cdf9254f12edad8eec28739f4b6572045080a42`; auch `.github` und `tools` sind identisch. PR189 enthält geprüfte private Source-Replays und Forschungsquellen, keine installierte neue Firmwarefunktion. Zunächst den qualifizierten Quell-/Teststand mit gezieltem CMP-Nachweis und bereinigter Rohdaten-Disposition konsolidieren; anschließend vom integrierten aktuellen Main weiterarbeiten. Das bestehende erfolgreiche Entwicklungscheckpoint ist keine Feature-Aktivierung.
+Bei der Übernahme besaßen Main4d3 und Forschungshead35df denselben vollständigen Repetier-Baum `1cdf9254f12edad8eec28739f4b6572045080a42`; auch `.github` und `tools` sind identisch. PR189 enthält geprüfte private Source-Replays und Forschungsquellen, keine installierte neue Firmwarefunktion. Zunächst den qualifizierten Quell-/Teststand mit gezieltem CMP-Nachweis und bereinigter Rohdaten-Disposition konsolidieren; anschließend vom integrierten aktuellen Main weiterarbeiten. Das bestehende erfolgreiche Entwicklungscheckpoint ist keine Feature-Aktivierung.
 
 ## Kleinster zusammenhängender erster Firmwarekandidat
 
@@ -47,3 +47,7 @@ Optionale erfolgreiche einmalige M3912-P-Erkennung mit Messkurve; DMS-Historienv
 ## Owner-Klarstellung zur CMP-Grenzfallprüfung
 
 Während eines normalen fortlaufenden Drucks bleibt die Bettkompensation aktiv. Der gezielte Aus/Ein-Test ist ein künstlich eingesetzter Widerrufsfall, kein beobachteter normaler Druckpfad und keine neue Bedienmöglichkeit. Abschalten an Abschluss/Objektausgabe, Homing, Scan- oder Referenzgrenzen bleibt davon getrennt. Dies begründet keine zusätzliche allgemeine Forschungsrunde vor der Firmwareintegration. Im ersten Firmwarekandidaten wird kein ungenutzter automatischer Erkennungszustand nur für den späteren M3912-Schritt eingebaut.
+
+## Aktuelle Quellbasis nach Menüübernahme
+
+Die Menü-PR #256 ist bei `dfbbf043afd114c5b9c88536eb66478917d84236` regulär in Main integriert; alle ihre Produktions-/Shared-Test-/Tool-Postimages werden unverändert übernommen. Die sechs nötigen Task0043-Testanpassungen sind lokal und unabhängig geprüft. Erst die frische kombinierte Qualifikation entscheidet über den Quellcheckpoint. Die neue Menüoberfläche entfernt AutoStart; sie installiert die Standard-SenseOffset-Laufzeit noch nicht.

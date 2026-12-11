@@ -39,8 +39,8 @@ def main():
             + section(actions, "    case UI_ACTION_PREHEAT_A:\n", "    case UI_ACTION_COOLDOWN:")
             + "} }\nvoid renderField(char c1, char c2) { switch (c1) {\n"
             + section(formatting, "        case 'v':", "        case 'a':")
-            + "} }\n#define UI_MENU_ACTIONCOMMAND(name, text, action) constexpr char name[] = text;\n"
-            + section(menu, '#if UI_COLS <= 16\nUI_MENU_ACTIONCOMMAND(ui_menu_quick_preheat_a', "UI_MENU_ACTIONCOMMAND(ui_menu_quick_cooldown"),
+            + "} }\n#define UI_MENU_ACTIONCOMMAND_FILTER(name, text, action, filter, nofilter) constexpr char name[] = text;\n"
+            + section(menu, '#if UI_COLS <= 16\nUI_MENU_ACTIONCOMMAND_FILTER(ui_menu_quick_preheat_a', "UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_quick_cooldown"),
             encoding="utf-8")
         # Change only profile cutoffs; preserve every actual board PID default.
         # The real BoardConfiguration resolves fitted profiles before PreheatProfiles.
