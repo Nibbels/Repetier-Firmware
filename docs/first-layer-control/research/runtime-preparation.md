@@ -51,11 +51,11 @@ All 53 expected outputs exist. Fifty-two are byte-identical to Main7b8. The only
 
 The shared minimum source preserves the first-model output and all ten negative controls, the 12 full/partial/failed/paused/tool homing cases and the minimum-reset suite on three Z board paths, including the notification-removal negative control. No actual runtime activation is inferred from these source-policy results.
 
-## Published DMS slice — owner release, qualification pending
+## Published DMS slice — owner release and qualification
 
 The owner replied “weiter” to the concrete request to publish the tested DMS package on the existing Task0043 branch. That releases the named two production files and 14 test files, including the shared pause fixture, for this candidate; it is not a broader Motion/settings/Main integration release. [Code commit fd29833a](https://github.com/Nibbels/Repetier-Firmware/commit/fd29833a6e9cf1c2168ce16410ca045efc53bc56), tree `5066975d28b11fe2d6dbba2d858e08ed9056b1dd`, has parents `6e4dc5ad965cc60a9f0a0766f9ee17316c7dac6e` and current Main `4b134fa487b91a573a19bdc4d84b9b2c13b38e96`. The exact local/remote tree and all 17 new blob IDs were checked before publication. Other changed coordination entries are carried from Main without worker edits.
 
-This publishes local drafts `a7c2ec7` / `ca646ed` plus a two-line comment correction in motion-context (actual driver instead of retired generator). The production/test package remains exactly 16 paths. Its full CI, original artifact and linked cost acceptance is now required; the older92cd passivity result is not relabeled as this candidate's result.
+This publishes local drafts `a7c2ec7` / `ca646ed` plus a two-line comment correction in motion-context (actual driver instead of retired generator). The production/test package remains exactly 16 paths. Its complete successor qualification is recorded below; the older92cd passivity result is not relabeled as this candidate's result.
 
 1. Promote the already proved Started/Published/Failed event result into the actual `StrainGauge::service` source. Started still means accepted TWI submission, **not** ADC acknowledgement. No acquisition phase, request/poll cadence, timeout, sample identity, published history capacity or protection condition is changed.
 2. Delete the private Python generator that previously synthesized this driver API. Maintained Task0043 replays read the actual driver directly and retain independent effect-site counters. Full 60000-visit traces are additionally pinned to the qualified predecessor: initial-sequence SHA-256 `5452e8db87c2783c7f7b56d0c12ea29eb9c2cf6ce3d56a7337a303c65b60e30f`, forced-wrap `4087c4e15f49b30fe49944cbeae9907a415bf466c028b70d20d83148fd5be2b0`.
@@ -139,10 +139,27 @@ All recovery margins remain valid; minimum bootloader gap4282 bytes onRF2000. Al
 Original ZIPs, the reproduced failure and full local diagnostics remain outside Git. Source/proof repairs are versioned; any later reference retention uses the existing selective archive process. No new full-controller, Main, hardware or release acceptance follows from this bounded DMS evidence.
 
 
+## Successful DMS repair qualification — exact merge a988c0d3
+
+Published head `2cfe8913c18bd335dfbf2f3ac448e5eab276afe9`, tested merge `a988c0d3bbae777e7769291fd529a361a10688bb`, tree `41bc7a0e6527436ddbbf983a27b2f524a96ff2e9`: all three attempt1 workflows succeeded and their original artifacts were downloaded and independently accepted. This qualifies the bounded DMS change and its repaired linked fixture. The coherent new SenseOffset controller remains local and needs its own actual-image qualification.
+
+| Gate / original | Run | Artifact / bytes | Verified SHA-256 |
+| --- | --- | --- | --- |
+| Canonical four AVR, host, recovery and linked | [#2806](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48858959001) | 16565335964 / 81938577 | `d12613f251ebcc653b8230ea06da6ea9ef5d2fadefcb1415fbb48cce8833c7a7` |
+| Native, CMake and paired images | [#1242](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48858959040) | 16563469169 / 30192796 | `56218527bd4c35a10c6c88d8e84454965b9da201c10d0091a8f2aeb1e5416676` |
+| Supplemental costs | [#1762](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48858959142) | 16561028193 / 43438 | `fd2fe2715199b00c467a538ed0c260a43b8bff6c6e96441d53d7e9565e1cb32d` |
+| Supplemental phase | Same run | 16562277749 / 10550 | `f8b5dd2907b56e2cbf82a8899ce3ab812df3e74743bfd410ee5f11966d537383` |
+
+Acceptance covers 1859 canonical, 730 native and 8 supplemental CRCs; 40 ELF/map/image manifest values, 204 native objects and 780 source dependencies; four CMake/pair results and all six pair negative controls; recovery bytes; and 22 linked reports with the exact tested merge, 156 image pins and 158 source pins. The 53 Task0043 outputs and shared pause output are unchanged. Both supplemental result payloads match their predecessors.
+
+All eight complete firmware ELFs and image dictionaries are byte-identical to the failed2f329 attempt. All twenty original CI DMS rows exactly match the repaired local rows, including the 8278 actual calls, maximum observed444 own cycles and11 masked cycles described above. This establishes the new fixture on fresh CI without changing firmware or relabeling #2805 as successful. The finite costs retain their stated load/path limits; they are not the cost of the forthcoming controller or a global response proof.
+
+The current canonical original is selected as the concrete reference for the forthcoming full-runtime linked/resource comparison. No duplicate failed images or unchanged supplemental payloads are selected for retention. The original from `Nibbels/Repetier-Firmware`, run48858959001/artifact16565335964, exact tested merge a988c0d3 and source tree41bc7a0e, was retained create-only at `Repetier-Firmware-Archive/new-evidence/Task0043/dms-2806-a988c0d3-artifact-16565335964.zip`. Bridge [run48866142426](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/48866142426), request commit4e87e80f, confirms upload and independent readback of81938577 bytes with the exact canonical SHA-256 above, statusPASS. The native pair was fully checked above; its raw payload is not an additional selected reference dependency.
+
 ## Cleanup disposition, ownership and retention
 
 [CU070 disposition](../../../coordination/tasks/Task0043-integration.md#cu070-disposition--2026-12-11) records deliberate retention of independently used Drift/Fit/ActiveMove observations and optional later scan-output/fixed-homing simplification. No new cleanup prerequisite was added.
 
 The incoming CU070 handover at84a0e997 retains the 0032 serialization boundary. The owner has now released the concrete DMS task-branch package in response to its explicit request. The earlier broader runtime request remains separate, and Main integration remains with 0032. Independent review proves our pause-fixture edits and CU070@e455db’s single obsolete text-declaration deletion commute exactly in both orders (combined blob `97717b59670a6d0ebffd2ceacb7e1364e8c0767a`); this candidate does not include that separate CU070 deletion.
 
-Original downloaded ZIPs and local diagnostic outputs stay outside Git. No new unique raw-image retention dependency is selected: preparation images are identical to the already qualified reference, current source/reproducers remain versioned, and the extra domain result is reproducible. Do not copy all intermediate artifacts into the external archive or any Git ref. No hardware, flash or release qualification is implied.
+Original downloaded ZIPs and local diagnostic outputs stay outside Git. The passive preparation still needs no duplicate raw reference; the changed and now qualified DMS image has the selected comparison dependency stated above. Preserve the exact current canonical reference only, not every intermediate attempt. No hardware, flash or release qualification is implied.
