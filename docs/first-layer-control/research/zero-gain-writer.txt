@@ -1,9 +1,0 @@
-zero-gain negative: enabled writer holds isolated reversal; drain delivers it PASS
-zero-gain writer: history=0 period=1190 pulses=630 firstDelayOff=78 firstDelayOn=1268 windows=2626 differing=0 maxDelta=0 allInBand=2626/2626 PASS
-zero-gain writer: history=0 period=595 pulses=1260 firstDelayOff=78 firstDelayOn=673 windows=2626 differing=0 maxDelta=0 allInBand=2626/2626 PASS
-zero-gain writer: history=1 period=1190 pulses=630 firstDelayOff=2 firstDelayOn=2 windows=2626 differing=0 maxDelta=0 allInBand=2626/2626 PASS
-zero-gain writer: history=1 period=595 pulses=1260 firstDelayOff=2 firstDelayOn=2 windows=2626 differing=0 maxDelta=0 allInBand=2626/2626 PASS
-zero-gain writer: history=2 period=1190 pulses=630 firstDelayOff=43 firstDelayOn=1233 windows=2626 differing=0 maxDelta=0 allInBand=2626/2626 PASS
-zero-gain writer: history=2 period=595 pulses=1260 firstDelayOff=43 firstDelayOn=638 windows=2626 differing=0 maxDelta=0 allInBand=2626/2626 PASS
-zero-gain writer: history=3 period=1190 pulses=630 firstDelayOff=43 firstDelayOn=1233 windows=2626 differing=0 maxDelta=0 allInBand=2626/2626 PASS
-zero-gain writer: history=3 period=595 pulses=1260 firstDelayOff=43 firstDelayOn=638 windows=2626 differing=0 maxDelta=0 allInBand=2626/2626 PASS

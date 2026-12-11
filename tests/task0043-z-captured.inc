@@ -5,6 +5,19 @@
 #include <fstream>
 #include <cstring>
 
+// Only the candidate notification changes the existing sticky block flag.
+// Invocation and disabled target are observed independently by this hook.
+static bool* task0043CapturedCmpWindow=nullptr;
+static unsigned task0043CapturedCmpCalls=0;
+static void task0043CapturedCmpDisabled(){
+    assert(!interruptsEnabled);
+    assert(!Printer::zMotion.compensationEnabled()&&Printer::zMotion.correctionTarget()==0);
+    if(task0043CapturedCmpWindow){
+        ++task0043CapturedCmpCalls;
+        *task0043CapturedCmpWindow=true; // CMP-owner notification
+    }
+}
+
 static bool* task0043CapturedConfirmation=nullptr;
 static void task0043CaptureTriggerConfirmed(){
     if(task0043CapturedConfirmation){
@@ -23,9 +36,10 @@ struct CapturedRow {
     int32_t beforeQ=0,afterQ=0;
 };
 static int capturedZ(const char* path,unsigned phase,unsigned scenario){
-    assert(phase<125&&scenario<4);
+    assert(phase<125&&scenario<5);
     std::ifstream input(path);assert(input);
     reset(50);Printer::meshAvailable=false;task0043Fence=SettleFence{};
+    assert(!task0043CapturedCmpWindow);task0043CapturedCmpCalls=0;
     ZOffset offset;assert(offset.setPersistentOffset({0,5},8,100.0f));
     Printer::zOffset.steps=offset.effectiveSteps();
     task0043Fence.arm(offset.effectiveSteps());recalculateZCompensation();settleCorrection();
@@ -182,8 +196,31 @@ static int capturedZ(const char* path,unsigned phase,unsigned scenario){
         const auto increment=offset.prepareSenseIncrement(uint8_t(request),15,100.0f);
         const auto oldSteps=offset.effectiveSteps();
         const unsigned preparedBreaks=breaks;
-        if(scenario==3&&!writes&&!vetoes){
-            // Actual manual writer, supplied common-owner notification.
+        const bool cmpInterruption=scenario==3&&!writes&&!vetoes;
+        const auto oldSense=offset.senseMicrometers();
+        if(cmpInterruption){
+            // Actual CMP owner between preparation and commit. There is no
+            // correction pulse before the same target/current endpoint is
+            // restored. Only the sticky owner notification can veto the old
+            // request; the break counter is an independent replay oracle.
+            const int oldMotor=motorPosition,oldPulses=pulseCount;
+            const auto priorPublications=task0043Publications;
+            assert(!windowDirty&&endpoint&&task0043Fence.fresh(sample.startedAtMs));
+            task0043CapturedCmpWindow=&windowDirty;
+            Printer::disableCMPnow();
+            task0043CapturedCmpWindow=nullptr;
+            ++breaks;
+            assert(task0043CapturedCmpCalls==1);
+            assert(!zMotion.compensationEnabled()&&zMotion.correctionTarget()==0);
+            assert(offset.senseMicrometers()==oldSense&&offset.manualMicrometers()==5);
+            Printer::enableCMPnow();recalculateZCompensation();++targetPublications;
+            assert(zMotion.compensationEnabled()&&zMotion.correctionTarget()==oldSteps);
+            assert(task0043Publications==priorPublications+1);
+            assert(motorPosition==oldMotor&&pulseCount==oldPulses&&zMotion.task0043CorrectionSettled());
+            assert(endpoint&&targetPublished&&applied&&task0043Fence.fresh(sample.startedAtMs));
+        }
+        if(scenario==4&&!writes&&!vetoes){
+            // Retain the prior actual-manual-writer counterexample.
             // Same restored endpoint is not authorization for the request.
             assert(offset.setManualMicrometers(6,100.0f));
             ++breaks;invalidate();task0043Fence.observe(now,false);
@@ -193,11 +230,15 @@ static int capturedZ(const char* path,unsigned phase,unsigned scenario){
         {
             InterruptProtectedBlock lock;
             if(!windowDirty&&endpoint&&task0043Fence.fresh(sample.startedAtMs)){
-                assert(preparedBreaks==breaks&&targetPublished&&applied);
+                assert((cmpInterruption||preparedBreaks==breaks)&&targetPublished&&applied);
                 assert(writes<2);writeAt[writes]=elapsed;settledAtWrite[writes]=appliedAt-origin;
                 offset.applySenseIncrement(increment);++writes;
                 rounded+=offset.effectiveSteps()==oldSteps;targetWrite(elapsed);
             }else{assert(preparedBreaks!=breaks);++vetoes;}
+        }
+        if(cmpInterruption){
+            assert(offset.senseMicrometers()==oldSense&&"prepared increment survived actual CMP-owner invalidation");
+            assert(vetoes==1&&!writes&&offset.effectiveSteps()==oldSteps);
         }
         // Every actual logical write (including equal rounded steps) or
         // late owner veto retires the next already-submitted conversion.
@@ -219,7 +260,8 @@ static int capturedZ(const char* path,unsigned phase,unsigned scenario){
         assert(targetPublished&&applied&&motorPosition==50+offset.effectiveSteps());
         assert(pulseCount==(writes?2:1));
     }
-    if(scenario==3)assert(vetoes==1&&writes==2);
+    assert(task0043CapturedCmpCalls==unsigned(scenario==3));
+    if(scenario==3||scenario==4)assert(vetoes==1&&writes==2);
     else assert(!vetoes);
     assert(interruptsEnabled);
     std::printf("Task0043 captured Z: phase=%u scenario=%u rows=%u published=%u confirmed=%u admitted=%u decisions=%u exact=%u bit=%u byte=%u writes=%u rounded=%u veto=%u settleSkips=%u unarmedMarks=%u targets=%u capped=%u firstMs=%lu secondMs=%lu PASS\n",

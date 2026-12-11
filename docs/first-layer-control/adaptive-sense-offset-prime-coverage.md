@@ -35,7 +35,7 @@ Further actual-header counterexample: condition filter with 140 observations of 
 
 ## 3. A small planned low/high/low observation within existing path
 
-[Reproducible model](research/adaptive-sense-offset-prime-coverage.mjs), [data](research/adaptive-sense-offset-prime-coverage.json): 108 geometric schedules, 36 pulse quantization configurations (589824 four-window phase comparisons), six imposed constant-force arithmetic traces. No new production selector, no planned firmware G-code change yet.
+[Reproducible model](research/adaptive-sense-offset-prime-coverage.mjs), [result identity and reproduction](research/checkpoint-integration.md#reproducible-offline-results): 108 geometric schedules, 36 pulse quantization configurations (589824 four-window phase comparisons), six imposed constant-force arithmetic traces. No new production selector, no planned firmware G-code change yet.
 
 Compare reserving first line for ordinary conditioning, then using only as much of the second line as necessary for two distinct supported rates and a repeat of the lower rate. Illustrative factors .5 / 1 / .5 of already requested speed, constant requested E per path, not intentionally throttling E volume per path in the test profile. Keep the existing pressure brake independent, which can still modify both actual rate and amount. No pressure-limit crossing, no raising requested F, no extra path or dwell with stationary extrusion. If the conditioning/rate/pressure/geometry/temperature witness fails, finish ordinary prime without a curve. Do not claim that normal prime was completed safely from these calculations. The first-line reservation is a budget scenario, not a decision to always purge one line.
 

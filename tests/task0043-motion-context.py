@@ -541,6 +541,15 @@ def replay_captured_z(root, temp, traces):
     build = temp / "captured-z"
     build.mkdir()
     fw, ts = z["prepare_overlay"](tests, root / "Repetier", build)
+    # The actual no-wait CMP owner closes Z/ECMP under one lock. Keep its
+    # operations intact and add only the private sticky-block notification.
+    printer = fw / "Printer.h"
+    printer_source = replace_once(printer.read_text(),
+        "        zMotion.disableCompensationLocked();\n        extrusionCompensation.publishRatio(0);",
+        "        zMotion.disableCompensationLocked();\n        extrusionCompensation.publishRatio(0);\n"
+        "        task0043CapturedCmpDisabled();")
+    printer.unlink()
+    printer.write_text(printer_source)
     driver = ts / "strain-gauge-firmware.inc"
     driver.write_text(replace_once(driver.read_text(),
         "    case Phase::Trigger:\n        phase_ = Phase::CheckConversion;",
@@ -550,6 +559,8 @@ def replay_captured_z(root, temp, traces):
     bound = (tests / "task0043-demand-bound.inc").read_text()
     (ts / "captured-demand-bound.inc").write_text(bound[:bound.index("static void demandBoundControls()")])
     source = ts / "z-motion.cpp"
+    source.write_text(replace_once(source.read_text(), '#include "z-motion-firmware.inc"',
+        'static void task0043CapturedCmpDisabled();\n#include "z-motion-firmware.inc"'))
     source.write_text(replace_once(source.read_text(), "int main() {",
         '#include "task0043-z-captured.inc"\n\nint main(int argc,char** argv) {\n'
         '    if(argc>1)return task0043CapturedMain(argc,argv);'))
@@ -590,7 +601,7 @@ def replay_captured_z(root, temp, traces):
                   f"sha256={hashlib.sha256(''.join(outputs).encode()).hexdigest()} PASS", flush=True)
         assert baseline is not None and baseline["writes"] == 2
         path = traces / "tagged-demand-sparse12.txt"
-        for scenario in (1, 2, 3):
+        for scenario in (1, 2, 3, 4):
             output, values = run(path, 0, scenario)
             assert values["rows"] == baseline["rows"] and values["published"] == baseline["published"]
             if scenario == 1:
@@ -620,6 +631,27 @@ def replay_captured_z(root, temp, traces):
     namespace = {"__file__": str(ts / "z-motion.py"), "__name__": "task0043_captured_z",
                  "task0043_captured": captured}
     exec(compile(runner, str(ts / "z-motion.py"), "exec"), namespace)
+    namespace["main"]()
+
+    # Missing only the CMP-owner notification must reach the stale-write
+    # assertion even though the actual dispatch and all endpoint checks pass.
+    case = ts / "task0043-z-captured.inc"
+    candidate = case.read_text()
+    case.unlink()
+    case.write_text(replace_once(candidate,
+        "        *task0043CapturedCmpWindow=true; // CMP-owner notification",
+        "        // mutation: CMP owner omitted its sticky notification"))
+
+    def missing_notification(exe):
+        path = traces / "tagged-demand-sparse12.txt"
+        result = subprocess.run([str(exe), "--captured-z", str(path), "0", "3"],
+                                capture_output=True, text=True, timeout=30)
+        assert result.returncode == -6, (result.returncode, result.stderr)
+        assert "prepared increment survived actual CMP-owner invalidation" in result.stderr, result.stderr
+        print("Task0043 captured CMP: actual disable/enable/republish; restored endpoint without a pulse; "
+              "one precise notification-removal control rejected PASS", flush=True)
+
+    namespace["task0043_captured"] = missing_notification
     namespace["main"]()
 
 def main():
