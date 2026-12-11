@@ -246,6 +246,7 @@ def load_inputs(evidence, archive, board):
 
 def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-old-match'):
     from g1_queue_witness import ManifestPlannerForeground
+    from g1_energy_witness import QueueEnergyBoundaries
     case = dict(CASES[name])
     image = prepare_image(mod, image)
     prefix_slots = case['prefixSlots']
@@ -309,6 +310,7 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
         register_calls(fg, PlannerForeground.calibration_observation(image)[0])
     fg.commands = ManifestCommandForeground(fg, manifest, expected)
     fg.planner = ManifestPlannerForeground(fg, initial, expected, prefixes)
+    energy_boundaries = QueueEnergyBoundaries(fg.planner) if name == 'xe-quarter-96' else None
     # Reuse the maintained external-wire scheduling hook. It changes only
     # the external host's future RX arrivals, never CPU/queue/ACK state.
     fg.mesh_service = SimpleNamespace(observe_wire=host.observe,store=lambda *args:None)
@@ -336,6 +338,8 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
             break
         before = fg.planner.before_vector()
         armed_period = c.symget('StepExecutor::stepIntervalTicks',4)
+        energy_before = (energy_boundaries.before_vector(before, now, armed_period)
+                         if vector == 17 and energy_boundaries is not None else None)
         before_pending = c.symget(OUTPUT,2,signed=True)
         before_lead = c.symget(OUTPUT,2,2,signed=True)
         entry = now
@@ -367,6 +371,8 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
             charge.classify(c.timeline,own)
             irq_spans.extend(dict(vector=r['vector'],start=r['start'],end=r['end'],nested=True) for r in nested)
         step = fg.planner.after_vector(before,entry,clock)
+        if energy_before is not None:
+            energy_boundaries.after_vector(energy_before, step, now)
         if step['primarySlots']:
             assert step['primarySlots'] == 1 and armed_period > 0
             armed_periods.append(dict(generation=step['generation'], period=armed_period))
@@ -443,7 +449,7 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     rate=len(wire)*CLOCK/(last-first)
     cost_partition=attribute_window(fg_report,commands,irq_spans,first,last)
     dispatch_end=max(r['end'] for r in commands['executions'])
-    return dict(case=name,board=image.board,inputs=case,initialPlanner=initial,
+    result = dict(case=name,board=image.board,inputs=case,initialPlanner=initial,
         inputFrameSha256=hashlib.sha256(wire).hexdigest(),inputBytes=len(wire),
         plannedOfferedBytesPerSecond=20000,actualCreditPacedBytesPerSecondThroughLastAck=rate,
         targetAttainedThroughLastAck=rate>=20000,hostCredit=host_report,
@@ -461,6 +467,9 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
         observedXPrimaryCadence=x_cadence,
         newGenerationExactPeriodProof=False,
         scope='Finite declared warm G1 workload; measured accepted/credit-paced throughput, exact motion ownership and service ledgers; no universal arrival, thermal, stack, hardware or release proof')
+    if energy_boundaries is not None:
+        result['newGenerationEnergyBoundaries'] = energy_boundaries.report()
+    return result
 
 
 def main():
@@ -477,7 +486,7 @@ def main():
     args.out.unlink(missing_ok=True)
     source_paths=[Path(__file__).with_name(name) for name in
                   ('g1_stream_linked.py','g1_manifest.py','g1_queue_witness.py','g1_helper_profile.py',
-                   'g1_activity_witness.py','foreground_fixture.py')]
+                   'g1_activity_witness.py','foreground_fixture.py','g1_energy_witness.py')]
     source_hashes={p.name:file_digest(p) for p in source_paths}
     assert file_digest(args.archive)==args.archive_sha256
     mod,image,summary,irq,transport,provenance=load_inputs(args.evidence,args.archive,args.board)
