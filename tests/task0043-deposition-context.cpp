@@ -91,7 +91,10 @@ bool panelJogEntryAllowed(){return true;}
 void changeFeedrateMultiply(int32_t);void changeFlowrateMultiply(int32_t);
 }
 namespace HAL {uint8_t readFlashByte(const char* p){return uint8_t(*p);}}
+// This deposition fixture supplies no homing trajectory.
+struct UIDisplay {bool menuHomingActive()const{return false;}} uid;
 struct UIMenuEntry {uint8_t filter,nofilter;bool showEntry()const;};
+#include "digit-menu.inc"
 #include "entry.inc"
 #include "jog.inc"
 static void revokeContext(){InterruptProtectedBlock lock;Printer::senseOffsetControl.revokeContextLocked();}
@@ -153,7 +156,7 @@ static void externalEdit(Flow p){
     assert(startLine.active()&&equal(digitCompensation.flowProfile(),p));
     assert(!gcodeModes.relativeEOverride()&&moveTarget.machineMM(E_AXIS)==0&&moveTarget.remainderMM(E_AXIS)==0);
     // Actual menu predicate hides Digit-Z in print context; CU068 retired E-origin.
-    UIMenuEntry hidden{0,uint8_t(MENU_MODE_PRINTING|MENU_MODE_PAUSED)};
+    const UIMenuEntry& hidden=ui_menu_digits_cmp;
     assert(!hidden.showEntry()&&!canStartPanelJog());
     paused=true;assert(!canStartPanelJog());paused=false; // even a settled pause cannot admit a prime-local jog
     if(!late)invoke();
@@ -171,7 +174,7 @@ int main(){
         digitCompensation.setFlowProfile({2000,6100,0,-30});const auto savedFlow=digitCompensation.flowProfile();
         feedrate=20;feedrateMultiply=100;menuExtrusionFactor=1;
         setEPositionMM(10,0.25f);extrusionPlanner.restoreStepRemainder(0.125f);extrusionCompensation.restoreRemainderUnits(77);gcodeModes.relative=true;
-        UIMenuEntry hidden{0,uint8_t(MENU_MODE_PRINTING|MENU_MODE_PAUSED)};
+        const UIMenuEntry& hidden=ui_menu_digits_cmp;
         assert(hidden.showEntry()&&canStartPanelJog());
         GCode command{enabled};startLine.run(command);
         // Independent expected result of the selected external writer.

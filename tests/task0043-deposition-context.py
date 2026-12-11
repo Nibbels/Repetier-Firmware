@@ -43,7 +43,12 @@ def fragments(tests, fw):
     logical = section(read('GCodeMotion.cpp'), 'void setLogicalPosition(', '\nvoid selectAbsoluteExtrusion(')
     assert logical.count('Printer::setEPositionMM(com->E);') == 1
     digit_entry = 'UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_digits_cmp,UI_TEXT_DO_DIGIT_COMPENSATION,UI_ACTION_DIGIT_COMPENSATION,0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)'
-    assert menus.count(digit_entry) == 1, digit_entry
+    busy_entry = digit_entry.replace('MENU_MODE_PRINTING | MENU_MODE_PAUSED', 'MENU_MODE_BUSY')
+    assert menus.count(digit_entry) + menus.count(busy_entry) == 1, 'review Digit-CMP menu owner'
+    if busy_entry in menus:
+        digit_entry = busy_entry
+    entry = section(read('Ui.cpp'), 'bool UIMenuEntry::showEntry() const {', '} // showEntry') + '}\n'
+    assert entry.count('uid.menuHomingActive()') == int(digit_entry == busy_entry), 'review derived homing menu state'
     ui = read('UiSettings.cpp')
     edits = section(ui, '    case UI_ACTION_FEEDRATE_MULTIPLY:', '    case UI_ACTION_MOTOR_IDLE:')
     profileEdits = section(ui, '    case UI_ACTION_FLOW_MIN:', '    case UI_ACTION_MICROSTEPS_XY:')
@@ -67,8 +72,11 @@ def fragments(tests, fw):
         'command.inc': commands,
         'ui-edits.inc': edits + profileEdits,
         'prime.inc': 'StartLine Printer::startLine;\n' + prefix + '\nvoid queueLines(const Settings& settings) { externalEdit(settings.flow); }\n' + suffix,
+        # Instantiate the real selected menu entry instead of restating its mask.
+        'digit-menu.inc': '#define UI_MENU_ACTIONCOMMAND_FILTER(id,text,action,filter,nofilter) static const UIMenuEntry id{filter,nofilter};\n'
+                          + digit_entry + '\n#undef UI_MENU_ACTIONCOMMAND_FILTER\n',
         'mode.inc': section(printer, '    static INLINE uint8_t activeMenuModes()', '\n    static INLINE bool isMenuMode('),
-        'entry.inc': section(read('Ui.cpp'), 'bool UIMenuEntry::showEntry() const {', '} // showEntry') + '}\n',
+        'entry.inc': entry,
         'jog.inc': section(read('PanelMotion.cpp'), 'bool Printer::canStartPanelJog()', '\nbool Printer::startPanelJog('),
     }
 

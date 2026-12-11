@@ -11,6 +11,7 @@ struct InterruptProtectedBlock {
     InterruptProtectedBlock(){interruptsEnabled=false;}
     ~InterruptProtectedBlock(){interruptsEnabled=previous;}
 };
+#include "writer-features.inc"
 #include "SenseOffsetControl.h"
 #include "PrintJob.h"
 #include "QueueTask.h"
@@ -54,9 +55,16 @@ bool persist(const Patch* p,uint8_t n){
     return true;
 }
 bool persist(Patch p){return persist(&p,1);}
-namespace EEPROM {void storeSenseOffsetSettings(int16_t,int16_t,bool,bool);void storeSenseAutoStart(bool);}
+namespace EEPROM {
+void storeSenseOffsetSettings(int16_t,int16_t,bool,bool);
+#if TASK0043_HAS_AUTO_MENU_WRITER
+void storeSenseAutoStart(bool);
+#endif
+}
 #include "persist.inc"
+#if TASK0043_HAS_AUTO_MENU_WRITER
 #include "persist-auto.inc"
+#endif
 struct QueueFixture {
     std::deque<QueueTask> slots;
     void retireFront(){assert(!slots.empty());slots.pop_front();}
@@ -76,12 +84,18 @@ int dispatch(){
     }
 }
 #include "command.inc"
-enum Action {UI_ACTION_SENSEOFFSET_DIGITS,UI_ACTION_SENSEOFFSET_MAX,UI_ACTION_SENSEOFFSET_AUTOSTART};
+enum Action {UI_ACTION_SENSEOFFSET_DIGITS,UI_ACTION_SENSEOFFSET_MAX
+#if TASK0043_HAS_AUTO_MENU_WRITER
+    ,UI_ACTION_SENSEOFFSET_AUTOSTART
+#endif
+};
 struct UIDisplay {void senseOffsetUpAction();void senseOffsetDownAction();} ui;
 #include "actions.inc"
 void menu(Action a,int8_t increment){switch(a){
 #include "menu.inc"
+#if TASK0043_HAS_AUTO_MENU_WRITER
 #include "auto.inc"
+#endif
 }}
 enum Zone {SenseOffset};
 struct Decoder {
@@ -117,7 +131,9 @@ const Event events[]={
     {"up-down",+[]{ui.senseOffsetUpAction();ui.senseOffsetDownAction();},true},
     {"menu-P",+[]{menu(UI_ACTION_SENSEOFFSET_DIGITS,1);},true},
     {"menu-S",+[]{menu(UI_ACTION_SENSEOFFSET_MAX,1);},true},
+#if TASK0043_HAS_AUTO_MENU_WRITER
     {"menu-auto",+[]{menu(UI_ACTION_SENSEOFFSET_AUTOSTART,1);},true},
+#endif
     {"menu-failed-write",+[]{writeOK=false;menu(UI_ACTION_SENSEOFFSET_DIGITS,1);},false},
     {"M3909-P0",+[]{command(0,0,true,false);},true},
     {"M3909-P",+[]{command(1600,0,true,false);},true},
@@ -128,6 +144,8 @@ const Event events[]={
     {"load",+[]{load();},true},
 };
 int main(){
+    static_assert(sizeof(events)/sizeof(events[0])==22+TASK0043_HAS_AUTO_MENU_WRITER,
+                  "all remaining actual setting writer events must be retained");
     unsigned cases=0,accepted=0,missedByEquality=0;
     for(int16_t p:{0,25,400,1000,1200,8800,10999})
     for(bool preparedBefore:{false,true})for(bool exitAdmitted:{false,true})
@@ -157,5 +175,8 @@ int main(){
     assert(senseOffsetControl.preparePreset()&&finish());
     assert(senseOffsetControl.limits().thresholdDigits==1500);
     assert(dispatch()==1000&&senseOffsetControl.limits().thresholdDigits==1000);
+#if !TASK0043_HAS_AUTO_MENU_WRITER
+    std::puts("Task0043 retired AutoStart menu writer: UI/persistence owners absent; 22 actual writer events retained PASS");
+#endif
     std::printf("Task0043 actual preset writers: %u cases, %u auto commits, %u invalidations missed by active equality; legacy delayed activation OPEN PASS\n",cases,accepted,missedByEquality);
 }

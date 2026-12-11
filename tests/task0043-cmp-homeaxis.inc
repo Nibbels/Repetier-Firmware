@@ -39,6 +39,8 @@ static void recordHomeUi(const char*);
 struct UIDisplay {
     struct ScopedActionExclusion {
         explicit ScopedActionExclusion(UIDisplay&){assert(!exclusions);++exclusions;}
+        // This UI projection verifies the held homing exclusion; menu flags have their own replay.
+        void markHoming(){assert(exclusions==1);}
         ~ScopedActionExclusion(){assert(exclusions==1);--exclusions;}
     };
     void leaveMaintenanceForHost(){assert(exclusions==1);++maintenanceLeaves;}

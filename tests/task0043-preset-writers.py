@@ -71,20 +71,30 @@ def main():
     def read(name):
         return (fw / name).read_text(encoding="utf-8")
     actions = read("UiActions.cpp")
+    runtime = read("EepromZoneRuntime.cpp")
+    auto_action = actions.count("    case UI_ACTION_SENSEOFFSET_AUTOSTART: {")
+    auto_store = runtime.count("void EEPROM::storeSenseAutoStart(")
+    # The retired UI writer is historical only when both real owners are
+    # absent. Partial retirement must fail instead of silently losing a test.
+    assert auto_action in (0, 1) and auto_store == auto_action, "review AutoStart UI/persistence owner pair"
+    assert ("UI_ACTION_SENSEOFFSET_AUTOSTART" in read("Ui.h")) == bool(auto_action)
+    assert ("storeSenseAutoStart(" in read("Eeprom.h")) == bool(auto_store)
     printer = read("Printer.cpp")
     fragments = {
         "SenseOffsetControl.h": candidate(read("SenseOffsetControl.h")),
         "actions.inc": section(actions, "namespace {\nconstexpr double modMenuSenseLimit", "\nvoid UIDisplay::zOffsetPlusAction()"),
-        "auto.inc": section(actions, "    case UI_ACTION_SENSEOFFSET_AUTOSTART: {", "    case UI_ACTION_RF_DO_MHIER_BED_SCAN:"),
         "menu.inc": section(read("UiSettings.cpp"), "    case UI_ACTION_SENSEOFFSET_DIGITS: {", "\n\n    }\n}"),
         "command.inc": section(read("GCodeMotion.cpp"), "void setSenseOffsetParameters(", "\nvoid setDigitFlowParameters("),
         "persist.inc": section(read("EepromZoneRuntime.cpp"), "void EEPROM::storeSenseOffsetSettings(", "\nbool EEPROM::storePressureLimits("),
-        "persist-auto.inc": section(read("EepromZoneRuntime.cpp"), "void EEPROM::storeSenseAutoStart(", "\nvoid EEPROM::storeScanPoint("),
         "activate.inc": section(printer, "void Printer::enableSenseOffsetnow(", "\nvoid Printer::enableCMPnow("),
         "queue.inc": section(read("RF.cpp"), "void queueTask(QueueTask task)", "\nvoid cleanupEPositions("),
         "dispatch.inc": section(read("StepExecutor.cpp"), "        case QueueTask::EnableSenseOffset:", "\n        default:"),
         "load.inc": section(read("EepromZoneLive.cpp").split("bool LiveSettings::applyBlock(", 1)[1], "    case SenseOffset: {", "    case Pressure: {"),
     }
+    fragments["writer-features.inc"] = f"#define TASK0043_HAS_AUTO_MENU_WRITER {auto_action}\n"
+    if auto_action:
+        fragments["auto.inc"] = section(actions, "    case UI_ACTION_SENSEOFFSET_AUTOSTART: {", "    case UI_ACTION_RF_DO_MHIER_BED_SCAN:")
+        fragments["persist-auto.inc"] = section(runtime, "void EEPROM::storeSenseAutoStart(", "\nvoid EEPROM::storeScanPoint(")
     with TemporaryDirectory(prefix="rfx-task0043-preset-writers-") as temp:
         build = Path(temp)
         for name, content in fragments.items():

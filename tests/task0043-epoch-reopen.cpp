@@ -73,7 +73,12 @@ static bool isAnyScanRunning(){return scan;}
 enum class ScanAbort {EndstopProtection};
 namespace Calibration {struct Session {bool dispatching()const{return scanDispatch;}void requestAbort(ScanAbort){assert(scan);}} scanSession;}
 struct UIDisplay {
-    struct ScopedActionExclusion {explicit ScopedActionExclusion(UIDisplay&){++exclusions;}~ScopedActionExclusion(){--exclusions;}};
+    struct ScopedActionExclusion {
+        explicit ScopedActionExclusion(UIDisplay&){++exclusions;}
+        // Menu flags are outside this epoch replay; the actual caller must own exclusion.
+        void markHoming(){assert(exclusions==1);}
+        ~ScopedActionExclusion(){--exclusions;}
+    };
     void leaveMaintenanceForHost(){}
 } uid;
 namespace Com {void printFLN(const char*){}void printFLN(const char*,short){}}
