@@ -1,5 +1,11 @@
 # Task0043 — SenseOffset settings, optional prime recognition and lifetime
 
+## Binding owner refinement — minimum force setting, 2026-12-11
+
+The owner explicitly fixed **500 digits as the minimum user-set SenseOffset force threshold**, **7500 digits as the factory standard**, and **no zero/off position**. The recalled Flex value near 800 digits is operating context, not an automatic material preset. This supersedes historical open P0/numeric-lower-bound questions below and the earlier statement that sensible settings were generally well above 500.
+
+The next coherent runtime candidate must enforce this lower bound consistently in live panel edits, persisted defaults/load validation, any retained setting command, and later optional prime selection. Retire public zero/wrap-to-off semantics. Keep actual context eligibility separate from configured P: do not merely clamp legacy internal physical-reset or disable writes to 500 and accidentally enable an otherwise ineligible controller. Existing private predecessor replays retain historical zero cases until deliberately migrated to installed-source boundary assertions; their current success does not claim that this new rule is already active in firmware. Independent pressure/pause protection and the offset cap are unchanged by this decision.
+
 ## Binding owner refinement — minimum print height, 2026-12-11
 
 The owner replaces the former first-flat-height/final-closure rule with a monotonically decreasing minimum of eligible ordinary printed heights. This is a geometric minimum, not a slicer object/layer label. The intended normal workflow is the firmware's dynamic force-sensing M3912 startline; its known internal prime remains excluded from the model-height detector and ordinary SenseOffset learning. Optional successful recognition may still set only the volatile P once under the existing contract.

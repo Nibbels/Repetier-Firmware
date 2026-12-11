@@ -12,7 +12,7 @@ Bei der Übernahme besaßen Main4d3 und Forschungshead35df denselben vollständi
 
 ## Kleinster zusammenhängender erster Firmwarekandidat
 
-1. **Auswahl und Einstellungen:** P7500 als gespeicherter Standard; ein gespeichertes P/S-Paar und flüchtiges P. AutoStart und M3909 samt Aktivierungstask vollständig entfernen. Live-Manipulation schreibt nicht automatisch EEPROM. Das Cap begrenzt neue Erhöhungen und darf bereits angewandtes S nicht absenken. Bestehende zulässige numerische Bedienung ohne neue Materialheuristik erhalten.
+1. **Auswahl und Einstellungen:** P7500 als gespeicherter Standard; ein gespeichertes P/S-Paar und flüchtiges P. Die vom Owner ausdrücklich festgelegte P-Untergrenze ist 500 Digits; keine öffentliche P0-/Aus-Stellung und kein Wrap auf 0. Der erinnerte Flex-Wert um 800 ist kein neues Materialpreset. AutoStart und M3909 samt Aktivierungstask vollständig entfernen. Live-Manipulation schreibt nicht automatisch EEPROM. Das Cap begrenzt neue Erhöhungen und darf bereits angewandtes S nicht absenken. Zulässige obere Endpunkte konsistent mit dem bestehenden gespeicherten P-Bereich und unabhängigem Druckschutz behandeln.
 2. **Lebensdauer:** G28, Idle-Lücken und CMP-Unterbrechung erhalten die Auswahl. Regulärer Abschluss und tatsächlich angenommener Stop beginnen die nächste Auswahl. Vollständiger Settings-Load veröffentlicht eine neue Auswahl nur nach erfolgreichem finalem Abschluss. Physische Referenz-/Offsetbereinigung bleibt davon getrennt.
 3. **Minimum und Reset:** vorhandene private Policy in den tatsächlichen Planner-/Segment-Owner übernehmen: Provenienz nach ablehnenden Preflights; Minimum erst bei Aktivierung; kurze Segmente verlieren keine Lower-Ereignisse. Im Step-Owner nur kleine Integer-/Ereignisarbeit und sofortiger Widerruf, Float-/ADC-/S-Arbeit im Vordergrund. Keine zusätzliche Layer-/Job-Heuristik.
 4. **Frische Entscheidung und Z-Commit:** eindeutige frische DMS-Konversionen, ausgeführter positiver Depositionskontext, zusammenhängende gültige Beobachtung und tatsächliche Z-Settlement-Bedingung. CMP-/Referenz-/Pause-/Stop-/Settings-/Tool-/Temperaturänderung widerruft auch vorbereitete Inkremente dauerhaft bis zu deren Verwerfung. Bestehende unabhängige Druck-/Heizungs-/Bewegungsschutzpfade behalten ihre Bedingungen und Latenz.
@@ -30,6 +30,14 @@ P7500/AutoStart-Entfernung allein vorab zu aktivieren wäre kein geschlossener S
 | Messlieferung und Kontext | `StrainGauge.cpp/.h`, tatsächliche Service-Aufrufer sowie betroffene Tool-/Thermal-/Pause-Owner | `adc-events`, `adc-delivery`, `adc-commit`, `fresh-window`, `motion-context`, `thermal-window`, `pause-thermal-fence`, `positive-demand` |
 
 Die Replays sollen nach Integration den installierten Code prüfen. Alte private Overlays gezielt migrieren, ohne gegensätzliche historische Varianten als zusätzliche Laufzeitimplementierungen mitzunehmen. Motion/Printer/Homing/Thermal gemeinsam mit 0032/0039 serialisieren; Menüflächen mit aktivem Menü-Owner abstimmen. Keine parallelen Änderungen desselben Owners.
+
+## Festgelegte P-Untergrenze und konkrete Migration
+
+Owner-Entscheidung 11.12.: **500 Digits Minimum, 7500 Standard, keine Abschaltstellung.** Das Einstellungsmenü verwendet bereits 500 als Untergrenze; Live-Tasten mit 0/Wrap, ungeprüfte Controller-Writer und EEPROM-Validierung ab 0 sind noch umzustellen. Ein gemeinsamer P-Domain-Vertrag am bestehenden Auswahl-Owner genügt; keine neue Controller-Abstraktion. Die spätere optionale Prime-Übernahme muss dieselbe Domäne einhalten.
+
+Öffentliche P-Eingaben getrennt von historischen internen Nullschreibungen behandeln: `homeZAxis()` und `serviceSenseOffset()/disable()` dürfen nicht pauschal auf P500 umgebogen werden. Nach dem gewählten Lebensdauervertrag erhalten sie die Auswahl und bereinigen am tatsächlichen Kontext-Owner Messfenster, alte Commit-Berechtigung und gegebenenfalls flüchtiges S. Positive Auswahl hebt keine CMP-/Homing-/Pause-/Temperatur-/Bewegungssperre auf. Factory-Datensatz und Load-Validierung im selben Schnitt umstellen; Werte unter 500 durch den bestehenden ungültigen Settings-/Recovery-Vertrag behandeln, ohne eine neue Altmigration einzuführen.
+
+Vorhandene `standard-selection`, `sense-limits`, `selection-epoch` und `load-selection` sowie die gemeinsamen EEPROM-/Pause-SenseOffset-Replays gezielt migrieren: öffentliche Werte 0/1/499 abweisen, 500 annehmen, Abwärtstaste bei 500 sättigen, Factory P7500 zulässig. Homing/CMP- und Job-Boundary-Replays erhalten die Trennung von P und Anwendungsberechtigung. Historische private Null-/Wrap-Vergleiche sind noch kein Nachweis dieser neuen Runtime-Regel.
 
 ## Qualifikation des echten Featurekandidaten
 
@@ -50,4 +58,4 @@ Während eines normalen fortlaufenden Drucks bleibt die Bettkompensation aktiv. 
 
 ## Aktuelle Quellbasis nach Menüübernahme
 
-Die Menü-PR #256 ist bei `dfbbf043afd114c5b9c88536eb66478917d84236` regulär in Main integriert; alle ihre Produktions-/Shared-Test-/Tool-Postimages werden unverändert übernommen. Die sechs nötigen Task0043-Testanpassungen sind lokal und unabhängig geprüft. Erst die frische kombinierte Qualifikation entscheidet über den Quellcheckpoint. Die neue Menüoberfläche entfernt AutoStart; sie installiert die Standard-SenseOffset-Laufzeit noch nicht.
+Die Menü-PR #256 ist bei `dfbbf043afd114c5b9c88536eb66478917d84236` regulär in Main integriert; alle ihre Produktions-/Shared-Test-/Tool-Postimages werden unverändert übernommen. Die sechs nötigen Task0043-Testanpassungen sind lokal und unabhängig geprüft. Die frische kombinierte Qualifikation #2794/#1230/#1750 samt vollständiger Originalabnahme ist bestanden. Der Quellcheckpoint ist über PR #189 bei `7b8ddb5144220c13cfeeff3155acb191a4aacbfc` integriert; die exakten Main-Push-Gates #2795/#1231/#1751 laufen. Anschließend beginnt die Fortsetzung vom integrierten Head. Die neue Menüoberfläche entfernt AutoStart; sie installiert die Standard-SenseOffset-Laufzeit noch nicht.
