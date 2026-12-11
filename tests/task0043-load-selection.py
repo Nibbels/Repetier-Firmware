@@ -30,7 +30,8 @@ def main():
     decode = section(live.split("bool LiveSettings::applyBlock(", 1)[1],
                      "    case SenseOffset: {", "    case Pressure: {")
     decode = replace(decode, "        Printer::senseOffsetControl.setMaxMicrometers(limit);Printer::senseOffsetControl.setAutoStart(d.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART));\n", "")
-    encode = section(live, "    case SenseOffset: {", "    case Pressure: {")
+    projection = (tests / "eeprom-storage.cpp").read_text(encoding="utf-8")
+    encode = section(projection, "    case SenseOffset: {", "    case Pressure: {")
     encode = replace(encode, "Printer::senseOffsetControl.autoStart()", "0")
     pre = replace(pre, "struct LiveSettings{", '#include "selection-fixture.inc"\nstruct LiveSettings{')
     pre = replace(pre, "++applied;return true;}", "++applied;return id!=EepromZones::SenseOffset || decodeSelection(data,n);}")
