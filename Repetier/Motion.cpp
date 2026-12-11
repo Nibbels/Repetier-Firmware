@@ -160,7 +160,7 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
         }
         const float scale = Printer::mmPerStep(axis);
         if (!MotionNumericDomain::positive(scale)) return QueueMoveResult::Rejected;
-        const float distanceMM = steps * scale;
+        const float distanceMM = steps == 0 ? 0.0f : steps * scale;
         if (!MotionNumericDomain::finite(distanceMM)) return QueueMoveResult::Rejected;
         axisDistanceMM[axis] = fabs(distanceMM);
         p->setAxisSteps(axis, steps);

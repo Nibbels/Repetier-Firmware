@@ -159,13 +159,19 @@ UNIT = 1 << 23
 # boot-eye service calls in setup. All 12 other pins and queued runtime
 # paths are unchanged. Preserve CU056's M360 target and CU069's executor
 # pins; transfer only the accepted-manifest arrival lemma, never linked costs.
+# Zero-step distance: the sole Motion.cpp expression selects +0 only after
+# the unchanged positive finite scale guard. For a fixed preflight state,
+# quantization, distances, E carry/commits and publication are unchanged.
+# The other twelve pins remain exact. This retains only the accepted-manifest
+# arrival lemma: shorter foreground work may change the later queue-count
+# snapshot and pacing phase. Requalify all actual linked costs and profiles.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
     'Repetier/Printer.cpp': 'f73cfb81039443026055682d21531efce44ed717e27612c6cee1213f1d2f11ac',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': '3e9da0677825b01eef497c6b50a500a59280a6b05bb0513ef350d8dff54b30e5',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
-    'Repetier/Motion.cpp': 'a3c4f6c6d530477dfeea52f27f4e037d3f99b08e0992fedae22cfccfda47a7fe',
+    'Repetier/Motion.cpp': 'ab2da97e0a0e8e78413e8642976de24a0c3ec4828bf5f7a102b6e248f59a8167',
     'Repetier/MotionPlanner.cpp': 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
     'Repetier/MoveQueue.h': '48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',

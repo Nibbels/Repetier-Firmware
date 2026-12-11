@@ -3014,6 +3014,42 @@ void queuedTransaction() {
     Printer::toolRehomeAxes=0;
     PrintLine::replayQueuePublication=false;
 #endif
+    // A zero-step request must still reject invalid inverse calibration.
+    // These states are injected independently of the valid steps/mm used by
+    // the target quantizers; a shortcut must not skip the scale guard.
+    const uint32_t finiteZeroScales[] = {
+        0x00000001U, 0x007fffffU, 0x00800000U, 0x3f7fffffU,
+        0x3f800000U, 0x3f800001U, 0x7f7fffffU
+    };
+    const uint32_t invalidZeroScales[] = {
+        0x00000000U, 0x80000000U, 0x80000001U, 0xbf800000U,
+        0xff7fffffU, 0x7f800000U, 0xff800000U, 0x7fc00000U,
+        0x7fa00001U, 0xffc00000U
+    };
+    for (uint8_t axis=0; axis<4; ++axis) {
+        const float savedScale=Printer::axisMMPerSteps_[axis];
+        for (bool admitted : {true,false}) {
+            const uint32_t* patterns=admitted?finiteZeroScales:invalidZeroScales;
+            const size_t count=admitted?sizeof(finiteZeroScales)/sizeof(uint32_t)
+                                       :sizeof(invalidZeroScales)/sizeof(uint32_t);
+            for (size_t index=0; index<count; ++index) {
+                std::memcpy(&Printer::axisMMPerSteps_[axis],&patterns[index],sizeof(float));
+                draft=target;
+                const auto result=PrintLine::prepareQueueMoveActual(
+                    draft,QueueMoveMode::Ordinary,true,20);
+                // XYZ also requires a finite physical endstop. FLT_MAX
+                // times each positive multi-step endstop necessarily
+                // overflows, even though the local distance scale is finite.
+                const bool accepted=admitted && !(axis<E_AXIS && patterns[index]==0x7f7fffffU);
+                if(result!=(accepted?QueueMoveResult::NoMotion:QueueMoveResult::Rejected))
+                    std::fprintf(stderr,"zero-scale axis=%u raw=%08x got=%d accepted=%d\n",unsigned(axis),unsigned(patterns[index]),int(result),int(accepted));
+                assert(result==(accepted?QueueMoveResult::NoMotion:QueueMoveResult::Rejected));
+                untouched();
+            }
+        }
+        Printer::axisMMPerSteps_[axis]=savedScale;
+    }
+    std::puts("Zero-step inverse calibration: 25 finite admissions, three XYZ endstop overflows and 40 invalid states preserved");
     draft.setMachineMM(X_AXIS,1);
     draft.setMachineMM(Y_AXIS,-std::numeric_limits<float>::max());
     assert(PrintLine::prepareQueueMoveActual(draft,QueueMoveMode::Ordinary,true,20,true)==QueueMoveResult::Rejected);

@@ -13,8 +13,7 @@ from tempfile import TemporaryDirectory
 sys.dont_write_bytecode = True
 
 
-def main():
-    tests = Path(__file__).resolve().parent
+def full_home_inputs(tests):
     fw = tests.parent / "Repetier"
     shared = runpy.run_path(str(tests / "task0043-preset-writers.py"))
     cmp = runpy.run_path(str(tests / "task0043-cmp-selection.py"))
@@ -91,6 +90,12 @@ void homeZAxis();
 """)
     fixture = replace(fixture, 'namespace Printer {void beginZHome(){\n#include "home.inc"\n}}\n', '')
     fixture += '\n#include "task0043-cmp-full-home.inc"\n'
+    return fw, fixture, pieces, full_home
+
+
+def main():
+    tests = Path(__file__).resolve().parent
+    fw, fixture, pieces, full_home = full_home_inputs(tests)
     with TemporaryDirectory(prefix="rfx-task0043-full-z-home-") as temp:
         build = Path(temp)
         (build / "full-home.cpp").write_text(fixture)

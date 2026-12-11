@@ -1,5 +1,70 @@
 # Captured tagged-path E demand and physical-ledger comparison — Task0043 (2026-12-10)
 
+## Actual homeAxis/XY and presentation composition
+
+**Acceptance question:** do the selected P/once-per-selection rules survive the actual outer homing and presenter bodies, while their real admission, reference, correction and shutdown guards still decide? Independent root source review and focused execution pass for twelve new directed cases. This checkpoint is based on thirteen unchanged Main `997bf7da6867ed36cd51f38ede4c229e6688141c` postimages plus the private research sources from `23e57d23`. Fresh hosted qualification is pending; the last fully qualified generation remains [#2771 below](#qualified-cu067-composition-2771).
+
+Exactly four new maintained files add `task0043-cmp-homeaxis` and `task0043-cmp-presentation` Python/include pairs. The only old test edit exports `full_home_inputs(tests)` from the existing FullHome runner and calls it from its otherwise unchanged main. No authored production/shared-test/workflow changes; Main's source and test changes are copied verbatim. Private source inventory becomes134; expected private outputs become50 with all48 previous outputs retained exactly.
+
+| Case | Actual owner path and fixed result |
+| --- | --- |
+| H1 full XYZ | Actual initial AllOutputs wait and X→Y→Z sequence; ten supplied home moves, eleven wait pumps, three CMP visits, one DMS zero123; all references published/CMP enabled |
+| H2 X-only | Three moves, eleven pumps/three CMP visits; X reference published, no Z body or DMS zero; prior Z geometry/ECMP remainder retained |
+| H3 Z requiring Y | Actual `isZHomeSafe` forces Y→Z; seven moves; no X or DMS zero; intended references published |
+| H4 failed Y retest | Three Y moves, no Z; actual Y motor differs from preserved nominal, Y unhomed, movement locked/CMP off |
+| H5 paused initial wait | Zero moves/pumps/CMP visits; queue/direct/Advance and physical correction remain pending, no reference publication; P/consumption still preserved |
+| H6 dual-tool shortfall | XY origin published before supplied319/320-step offset failure; X remains unhomed/tool-required and no Y/Z follows |
+| P1 idle-panel | Actual tail, Z-before-Y park and shutdown; P1600/consumed, zero selection resets |
+| P2 regular completion | Actual tail preserves P1600 until admission; park/shutdown follows one P2400 reset/new attempt |
+| P3 admission lost in tail | Tail finishes but renewed admission fails; Printing/P1600/consumed, no park or heat cut |
+| P4 invalid park target | Completion already admitted; actual Y maximum3199 fails reserve3200 before either axis moves; P2400/reset1 remains |
+| P5 contradictory Z motor | Guarded result claims arrival but actual motor ledger is target−1; actual additional check blocks Y/shutdown, P1600/consumed remains |
+| P6 accepted Stop | Complete actual Stop tail, Advance drain, inhibit/discard, planner/target/Wobble/E resynchronisation and outer park/shutdown; exactly one reset before and after presentation |
+
+All homing cases retain volatile P1600 after successful recognition1500 and a manual edit, saved P2400/cap180 and the consumed one-shot. Totals: **26 supplied homing moves, 55 AllOutputs pumps and 15 actual CMP visits**. Single-extruder H1–H5 and separately compiled dual-extruder H6 are finite diagnostic variants, not full board qualification. Actual reference setters, MoveQueue, WaitOwner, Advance drain/cancel, Z correction, XY/Z ledgers and StrainGauge zero-clear/set run. The no-CMP service occurs inside the actual `setHomed`→CMP-wait chain before a homing move; it is not a free-standing fixture call.
+
+Presenter P6 includes the actual source after queue discard, previously absent from the selected caller fixture: future planner8000/16000/6400 and targets50/100/5 resynchronise from executed nominal320/640/1280 to targets2/4/1. Wobble clears and E becomes0; work offsets remain. The monotone supplied HAL/service clock is1000→3000→3001→6000, with six SerialReads and no nested ordinary-service presentation before the explicit outer boundary. An initial local fixture clock error was repaired before this checkpoint; it was not a firmware defect.
+
+Physical oracles remain independent of selection. Manual−10µm/fine reference1280 persist. Presenter park targets are checked before actual stepper shutdown zeros ledgers and loses references. Actual ECMP ratio becomes0 while its remainder17 stays; ExtrusionPlanner remainder0.25 also stays. Early home abort does not falsely claim that pending correction cleared. The presenter uses explicit diagnostic XY160/Z1280/E380 calibration, Y244/Z200 travel, cold20°C under the180°C retract threshold; these are supplied premises, not factory-geometry claims.
+
+| Focused root runner | Complete stdout bytes | SHA256 | Compiled process returns |
+| --- | ---: | --- | --- |
+| Existing FullHome | 741 | `04a1f971134e8212c8ff71af26328cf364fc80c30be547ba466e63bbdf0a2d00` | 0 / −6 |
+| New HomeAxis | 896 | `9ea788203e0b69b6e3bc1caa338b39cef70e2a6bb93586502ac89987c8309393` | 0 / 0 / −6 / −6 |
+| New presentation | 767 | `2408aac1c34675f71079332d1083f9b3610a747cd8b3209a7e668f51dc02116e` | 0 / −6 / −6 |
+
+All nine builds succeed under C++11/O2/Wall/Wextra/Werror/UBSan/no-recover; runner stderr is empty. FullHome keeps its exact old direct-Z-writer rejection. The new HomeAxis control restores the actual original no-CMP block and old `disable()` method only in its negative build; a checked marker locates the P-clear in the first actual XY/CMP wait before any move/Z invocation, then the fixed P1600 assertion aborts. Presenter restores the historical P-zero effect in the visited no-CMP path. Separate context-rearm controls fail their fixed consumed-attempt assertions even with P intact. A generic crash or failed compilation cannot satisfy these controls.
+
+**Limits / next:** queue/endstop/guarded-motor results and service opportunities remain finite supplied inputs. E `addSteps(1)` supplies pending-balance progress after the real drain creates pending−2 from lead2; it is not an E electrical-pulse or Timer scheduler execution. The outer post-Stop dispatcher boundary is supplied, not a complete FIFO/old-frame proof. No FirstLayerTag opening hook, shipping feature or hardware measurement is added. The fresh canonical/native originals must preserve the48 prior outputs, contain both new exact outputs, bind Main997's changed Motion and current source bundle, and pass all existing image/recovery/linked/pair gates. Strict first-model permission and old-slot publication remain the next separate composition.
+
+## Qualified CU067 composition #2771
+
+**Full research qualification PASS; no experimental hook is installed in production.** Research [23e57d23](https://github.com/Nibbels/Repetier-Firmware/commit/23e57d238965c3cdbfb70a7d02b4185bf24efc74), tested merge `503439da633aacab80f59c1342a1581d41fdce8f`; actual parents Main `4eba9975849977a04383590d91618169dfbf1008` and that research head. Head/merge tree `e752e09131f46c303367f92267e190648c627077` is identical; production tree `d11ec8654810f934a12aeab7b48c29ce765dc647` equals fixed Main4eba. The 28 Main postimages are unchanged, three own prose files record the preceding qualification, all 1500 blob/mode entries were verified, and all 130 private Task0043 test sources remain identical.
+
+Canonical [#2771](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48685317850), native/CMake/pair [#1207](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48685317838) and supplemental [#1727](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48685317798) are SUCCESS, first attempt. Every required active job/step passed. Both complete original archives match published names, run/head bindings, sizes and SHA256, with unique members and full CRC:
+
+| Original | Artifact ID | Bytes | Members | SHA256 |
+| --- | ---: | ---: | ---: | --- |
+| Canonical | 16476910091 | 80976426 | 1844 | `70954d98f6b550b88c4f46c61c6fb2e76f1a1465e68ae06809a905724d69bb3e` |
+| Native | 16475279387 | 30163475 | 730 | `5a0f143232212d1e0b4f82f4e39f0ba5302465101b9479b900e045a2e73ba9ac` |
+
+Fresh host/four-AVR/recovery, A73, IRQ/CPU and linked production motion/transport pass. Four native and four actual CMake builds, both invalid-board rejections, all 51 translation units per board, no extracted Arduino-core member, all six Pair controls and 36 recovery-boot cases per board/build path pass. All 796 compiler files are bound to current sources; native has 195 project/219 total dependencies and 51 object/.d files per board, with the exact dependency union. A73 plus 22 JSON reports and 18 logs contain 188 verified fresh image-hash bindings. The unchanged original Pair, both inventory and overflow tools independently reproduce all complete CI results; only the documented final Native outer-ZIP digest differs from its pre-report form. Pair-report SHA256 `1f8dd8648d47f3e9e93ece251238325010f9a7b2c75449a66949922e94f42c7f`; native pre-report ZIP `320b91d56ef623611b964368c15d4b40ff05b7c06445bb1d0d570f592645763f`; canonical internal pre-audit ZIP `08af1152f5b0b6a8ea98a1f180615d7e122d5e64811001e3d0049810f6345efd`.
+
+All **48 Task0043 outputs remain byte-identical to #2769**, including FullHome741, CMP637 and its historical 287-byte prefix. No private output is added, removed or changed. Actual CU067 source contracts were reviewed before archive checks: six complete Boot/LCD/UI/Constants/CU059 outputs; only the three bounded thermal LCD metric lines may vary; 16 Foreground groups and all 13 Refill source pins; twenty fresh DMS/RX cases, each with 96 actual reads/consumptions and valid FIFO/overlap; current delay backend/seven-vector inventory and twelve Timer1/Delay unit tests. The complete Serial7463 and three current receiver/observer outputs remain unchanged, with 21 ACK spans and eleven rejecting source-span controls. The nested package has exactly 141 Git-verified sources plus its manifest. Supplemental preserves 21+11 groups, 1440 archived-cost cases and 3200000 CTC operations; its archived costs are not new firmware timing.
+
+| Board | Fresh Flash B | Static SRAM B | Upper recovery margin B |
+| --- | ---: | ---: | ---: |
+| RF1000 | 242136 | 4382 | 11816 |
+| RF2000 | 249390 | 4523 | 4562 |
+| RF2000v2 | 249350 | 4543 | 4602 |
+| RF2000-X44 | 244448 | 4391 | 9504 |
+
+Lower recovery padding remains 256 B. The resources belong to the CU067 production images, not a linked SenseOffset feature. Old images/timing are not transferred. A73/P0/overflow diagnostics, full Timer1 WCET, global workload/stack and Task0036/release/hardware obligations remain open. The separate Task0032 nine-G1 acceptance is neither rerun here nor relabelled as a result of these images.
+
+**Retention decision:** keep the already verified [selected #2769/#1205 reference pair](#selected-external-reference-retention). No extra external pair is selected for this unchanged-private-test synchronization. Only compact source/qualification identities and maintained tests enter Git.
+
+**Later input generation:** observed Main `997bf7da6867ed36cd51f38ede4c229e6688141c` adds a guarded zero-step distance shortcut in Motion.cpp and twelve other test/tool/coordination postimages. It is not covered by #2771. The next private actual-homeAxis/XY and presenter comparison is prepared on those unchanged Main postimages and requires fresh exact qualification; no Main, production-hook or hardware integration is claimed.
+
 ## Qualified full Z-home composition #2769
 
 **Full research qualification PASS, independently verified from both original archives and unchanged-tool rechecks.**
@@ -34,7 +99,7 @@ The separate nine-case linked-G1 performance comparison is not run by these stan
 
 Lower recovery padding remains 256 bytes on all boards. The resource delta belongs to the synchronized Main receiver change, not a shipping Task0043 feature. Compared with #2766, only the four GCodeInput compiler-source copies change among 796 files; 20 of 24 canonical image files change. Old image/timing results are not transferred. A73, overflow, P0 and joint-window retain their diagnostic limits; complete Timer1 WCET, stack/joint-load, release and physical acceptance remain open.
 
-**Later Main is separate:** live Main `4eba9975849977a04383590d91618169dfbf1008` incorporates CU067 and has real production/test/tool changes, with production tree `d11ec8654810f934a12aeab7b48c29ce765dc647`. The next research successor copies all 28 changed Main postimages verbatim and edits only three own prose files; none of the 208 research paths overlaps that Main delta. Private research tests stay unchanged, while actual production/test/tool inputs change. Its fresh exact composition must be qualified separately before it is an integration result; #2769 does not qualify those new images. The next functional research step remains actual homeAxis/XY and presentation composition; strict first-model-layer opening and production/hardware acceptance are not closed.
+**Later Main is separate:** live Main `4eba9975849977a04383590d91618169dfbf1008` incorporates CU067 and has real production/test/tool changes, with production tree `d11ec8654810f934a12aeab7b48c29ce765dc647`. The next research successor copies all 28 changed Main postimages verbatim and edits only three own prose files; none of the 208 research paths overlaps that Main delta. Private research tests stay unchanged, while actual production/test/tool inputs change. That separate fresh composition is now qualified as [#2771 above](#qualified-cu067-composition-2771); #2769 itself does not qualify those new images. The next functional research step remains actual homeAxis/XY and presentation composition; strict first-model-layer opening and production/hardware acceptance are not closed.
 
 ### Selected external reference retention
 
