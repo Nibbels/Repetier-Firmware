@@ -38,6 +38,12 @@ def main():
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
     macros += "\n" + "\n".join(re.findall(r"^constexpr int (?:UI_ACTION_\w+|UI_FLAG_SLOW_ACTION_RUNNING|UI_FLAG_HOMING) = \d+;", header, re.M))
+    # Match the compiled edit IDs against the actual confirmation switch.
+    finish = section(settings, "void UIDisplay::finishAction(", "} // finishAction")
+    cases = re.findall(r"^\s*case (UI_ACTION_\w+):", finish, re.M)
+    assert len(cases) == 6 and len(re.findall(r"^\s*case\s+", finish, re.M)) == len(cases)
+    assert "default:" not in finish
+    macros += "\nconst std::set<int> finishIds={" + ",".join(cases) + "};\n"
     macros += "\n#include \"UiInfoPages.h\"\n#include \"DisplayModes.h\"\n#include \"PartFanControl.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER + 1)\n"
     macros += "\n" + section(read("Extruder.h"), "class ToolOffsets {", "class Extruder;")
     geometry = section(header, "#define UI_ROWS 4", "// Menu record kinds")
@@ -1050,13 +1056,15 @@ void navigation() {
     uid.nextPreviousAction(-1); assert(uid.menuPos[1]==0);
     Printer::activeModes=1; uid.nextPreviousAction(1); assert(uid.menuPos[1]==1);
     Printer::activeModes=0; uid.menuPos[1]=0;
-    uid.activeAction=UI_ACTION_PREHEAT_A_BED;
+    uid.finished=0;
+    uid.okAction(); assert(uid.activeAction==UI_ACTION_PREHEAT_A_BED && !uid.finished);
     const int old=FixtureEeprom::readWord(preheatPos);
     uid.nextPreviousAction(1); assert(uid.menuPos[1]==0 && FixtureEeprom::readWord(preheatPos)==old-1);
     assert(uid.autoReturnTime_==5+120000u);
     Printer::uiError=true; uid.nextPreviousAction(1);
     assert(!Printer::uiError && FixtureEeprom::readWord(preheatPos)==old-1);
-    uid.activeAction=0; uid.menuLevel=0; uid.menuPos[0]=0;
+    uid.okAction(); assert(!uid.activeAction && !uid.finished && uid.menuLevel==1);
+    uid.menuLevel=0; uid.menuPos[0]=0;
     uid.nextPreviousAction(-1); assert(uid.menuPos[0]==panelPageCount-1);
     uid.nextPreviousAction(1); assert(uid.menuPos[0]==0);
     HAL::writes.clear(); uid.changeSwitchCase(UI_ACTION_STOP_ACK,1); assert(uid.confirmation_==1);
@@ -1089,6 +1097,7 @@ void auditMenus(UIMenu* menu, std::set<UIMenu*>& seen) {
         auto e=menuEntry(menu,i);
         const auto entryTag = static_cast<uint8_t>(e->entryKind);
         assert(entryTag==2 || entryTag==3 || entryTag==4);
+        if (e->entryKind==MenuEntryKind::EditAction) assert(!finishIds.count(e->action));
         unconditional |= !e->filter && !e->nofilter;
         if(static_cast<uint8_t>(e->entryKind)==2) {
             assert(e->action <= uintptr_t(std::numeric_limits<int>::max()));
@@ -1518,6 +1527,12 @@ void visibility() {
         auditMenus(page,seen);
     }
     assert(seen.count(&ui_menu_extruder));
+    assert(finishIds.size()==6);
+    for (int id : finishIds) {
+        assert(std::any_of(seen.begin(),seen.end(),[id](UIMenu* page){
+            return page->pageKind==MenuPageKind::Modification && page->id==id;
+        }));
+    }
     visibilityRendering=true;
     cu068ModeTransitions();
     linkedAncestorGuards();

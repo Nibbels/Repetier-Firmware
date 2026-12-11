@@ -444,7 +444,6 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
             break;
         }
         case 'x':
-        case 'y':
         case 'z':
             renderPositionField(c1, c2);
             break;

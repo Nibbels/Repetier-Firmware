@@ -19,7 +19,6 @@
 
 #include "Repetier.h"
 #include "GCodeInput.h"
-#include "UiMenus.h"
 #include "UiMenu.h"
 #include "ThermalEmergencyPanel.h"
 
@@ -896,12 +895,8 @@ void UIDisplay::okAction() {
     if (mtype == MenuPageKind::Submenu && entType == MenuEntryKind::EditAction) // Modify action
     {
         if (Printer::printJob.externalChangesBlocked()) return;
-        if (activeAction) // finish action
-        {
-            finishAction(action);
-            activeAction = 0;
-        } else
-            activeAction = action;
+        // Inline edits apply immediately. Only modification pages need finishAction.
+        activeAction = activeAction ? 0 : action;
         return;
     }
 
