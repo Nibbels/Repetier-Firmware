@@ -733,6 +733,7 @@ struct UIDisplay {
     // Panel owner model; production's scope is also exercised by UI tests.
     struct ScopedActionExclusion {
         explicit ScopedActionExclusion(UIDisplay&) {}
+        void markHoming() {}
     };
     void exitmenu() {}
     void initializeLCD() {}
@@ -3345,6 +3346,104 @@ void wobbleTarget() {
     Printer::wobbleCorrection.setProfile({});
     Printer::updateWobbleFixOffsets();
     assert(!Printer::wobbleCorrection.offsetMM(X_AXIS) && !Printer::wobbleCorrection.offsetMM(Y_AXIS));
+
+    // A settled pause may change the next planning profile. Replay the real
+    // pause owner and queue preparation, using the existing completed-direct-
+    // displacement seam; no queued trajectory is executed by this fixture.
+    auto& queue = PrintLine::queue;
+    auto& planner = Printer::cartesianPlanner;
+    auto& liveCorrection = Printer::wobbleCorrection;
+    queue.clear();
+    target = MoveTarget{};
+    for (auto& direct : Printer::directCurrentSteps) direct = 0;
+    {
+        InterruptProtectedBlock lock;
+        Printer::setXAxisSteps(1600, 10.0f);
+        Printer::setYAxisSteps(3200, 20.0f);
+        Printer::setZAxisSteps(0, 0.0f);
+        Printer::setEPositionMM(0);
+    }
+    Printer::xyMotion.setMotorSteps(X_AXIS, 1600);
+    Printer::xyMotion.setMotorSteps(Y_AXIS, 3200);
+    Printer::zMotion.setMotorReference(0);
+    liveCorrection.setProfile({0, 100, 0, 0});
+    PrintLine::replayQueuePublication = true;
+    pollDuringMoves = false;
+    const uint8_t first = queue.writeIndex();
+    for (uint8_t i = 0; i < MoveQueue::capacity; ++i) {
+        MoveTarget next = target;
+        next.addMM(Y_AXIS, 1);
+        assert(PrintLine::prepareQueueMoveActual(next, QueueMoveMode::Ordinary,
+                   false, 10, true, 0, true) == QueueMoveResult::Published);
+    }
+    assert(queue.count() == MoveQueue::capacity);
+    assert(planner.lastQueuedSteps(X_AXIS) == 1616);
+    PrintLine retained[MoveQueue::capacity];
+    uint8_t index = first;
+    for (auto& move : retained) {
+        move = queue.slot(index);
+        MoveQueue::nextIndex(index);
+    }
+    const auto unchanged = [&](uint8_t retired) {
+        uint8_t slot = first;
+        for (uint8_t i = 0; i < MoveQueue::capacity; ++i, MoveQueue::nextIndex(slot)) {
+            if (i < retired) continue;
+            const auto& move = queue.slot(slot);
+            assert(move.dir == retained[i].dir && move.stepsRemaining == retained[i].stepsRemaining);
+            for (uint8_t axis = 0; axis < 4; ++axis)
+                assert(move.delta[axis] == retained[i].delta[axis]);
+        }
+    };
+
+    // A quarter spindle turn makes park-Z differ from print-Z. The profile
+    // setter must neither move the return endpoint nor recalculate its offset.
+    float parking[4] = {0, 10, 1.25f, 1};
+    assert(Printer::pause.configureParking(parking, 15));
+    PrintLine::linesCount = queue.count();
+    Printer::pause.request(PrintPause::Destination::Park);
+    Printer::pause.serviceMotion();
+    assert(Printer::pause.isSettled() && Printer::zMotion.motorSteps() == 1600);
+    liveCorrection.setXAmplitude(300);
+    assert(liveCorrection.profile().xMicrometers == 300 && liveCorrection.offsetMM(X_AXIS) == 0.1f);
+    unchanged(0);
+    assert(Printer::pause.resume() && Printer::pause.allowsQueueAdvance());
+    for (const auto direct : Printer::directCurrentSteps) assert(direct == 0);
+    assert(Printer::zMotion.motorSteps() == 0 && queue.count() == MoveQueue::capacity);
+    assert(planner.lastQueuedSteps(X_AXIS) == 1616 && liveCorrection.offsetMM(X_AXIS) == 0.1f);
+    unchanged(0);
+
+    // Release existing slots through the queue's real owner interface. Old
+    // geometry stays fixed even when lookahead considers a new successor.
+    const auto retire = [&] {
+        InterruptProtectedBlock lock;
+        queue.activateFront();
+        queue.retireFront();
+        PrintLine::linesCount = queue.count();
+    };
+    const auto tail = [&]() -> const PrintLine& {
+        uint8_t slot = queue.writeIndex();
+        MoveQueue::previousIndex(slot);
+        return queue.slot(slot);
+    };
+    retire();
+    GCode eOnly;
+    eOnly.E = 1;
+    assert(Printer::queueGCodeCoordinates(&eOnly) && tail().isEOnlyMove());
+    assert(planner.lastQueuedSteps(X_AXIS) == 1616 && liveCorrection.offsetMM(X_AXIS) == 0.1f);
+    unchanged(1);
+
+    retire();
+    GCode zOnly;
+    zOnly.Z = 0.25f;
+    assert(Printer::queueGCodeCoordinates(&zOnly));
+    const auto& nextXYZ = tail();
+    assert(nextXYZ.isStepProfileReady() && nextXYZ.isXMove() && nextXYZ.isZMove() && !nextXYZ.isYMove());
+    assert(nextXYZ.delta[X_AXIS] == 32 && !nextXYZ.isXNegativeMove());
+    assert(nextXYZ.delta[Z_AXIS] == 320 && !nextXYZ.isZNegativeMove());
+    assert(planner.lastQueuedSteps(X_AXIS) == 1648 && liveCorrection.offsetMM(X_AXIS) == 0.3f);
+    assert(target.machineMM(X_AXIS) == 10.0f && queue.count() == MoveQueue::capacity);
+    unchanged(2);
+    std::puts("Wobble pause: retained queue and return unchanged; E-only retains offset; next XYZ applies checked 32-step correction");
 }
 
 void cartesianPlanning() {

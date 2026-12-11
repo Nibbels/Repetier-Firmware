@@ -123,6 +123,23 @@ ANCHORS = {
                "if (isAnyScanRunning())"),
 }
 
+# CU-069 keeps the original foreground exclusion lifetime while adding a
+# separately owned homing bit. Historical evidence retains its exact bool
+# ownership anchors; current evidence must match the complete bit ownership
+# form instead. This changes no stack or timing limit.
+HOMING_SCOPE_ANCHORS = (
+    "class ScopedActionExclusion",
+    "owns_(exclude && !(display.flags & UI_FLAG_SLOW_ACTION_RUNNING)",
+    "? UI_FLAG_SLOW_ACTION_RUNNING : 0)",
+    "if (owns_) display_.flags |= owns_;",
+    "void markHoming()",
+    "if (!(display_.flags & UI_FLAG_HOMING))",
+    "display_.flags |= UI_FLAG_HOMING;",
+    "owns_ |= UI_FLAG_HOMING;",
+    "if (owns_) display_.flags &= ~owns_;",
+    "uint8_t owns_;",
+)
+
 # Narrow lifetime rules are enabled only for a separately reviewed source
 # snapshot, and require the actual linked prepared-worker entry sites.
 # This is intentionally not the broad PHASE_BLOCKED hypothesis.
@@ -459,8 +476,11 @@ def review_completion_source(z, sketch, board, ui_names, symbols):
     need(z.read(sketch + "TemperatureControl.cpp").decode(),
          "if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||",
          "isAnyScanRunning()) {")
-    need(z.read(sketch + ui_names["Ui.h"]).decode(),
-         "owns_(exclude && !(display.flags & UI_FLAG_SLOW_ACTION_RUNNING))")
+    panel_header = z.read(sketch + ui_names["Ui.h"]).decode()
+    if "uint8_t owns_;" in panel_header:
+        need(panel_header, *HOMING_SCOPE_ANCHORS)
+    else:
+        need(panel_header, "owns_(exclude && !(display.flags & UI_FLAG_SLOW_ACTION_RUNNING))")
     need(z.read(sketch + "Motion.cpp").decode(),
          "const bool output = owner == GuardedMoveOwner::Presentation;",
          "UIDisplay::ScopedActionExclusion panelExclusion(uid, !output);")
@@ -483,9 +503,11 @@ def inventory(z, board, phase=False, reviewed_owners=False):
         if completion_owner and filename == "GCodeInput.cpp":
             # The entire retired program must be absent, checked above.
             continue
-        if completion_owner and filename == "Ui.h":
-            anchors = tuple(a for a in anchors if a != "owns_(!(display.flags & UI_FLAG_SLOW_ACTION_RUNNING))")
         source = z.read(sketch + ui_names.get(filename, filename)).decode()
+        if filename == "Ui.h" and "uint8_t owns_;" in source:
+            anchors = HOMING_SCOPE_ANCHORS
+        elif completion_owner and filename == "Ui.h":
+            anchors = tuple(a for a in anchors if a != "owns_(!(display.flags & UI_FLAG_SLOW_ACTION_RUNNING))")
         for anchor in anchors:
             assert anchor in source, (board, filename, "review guard", anchor)
         if filename == "UiFormatting.cpp":

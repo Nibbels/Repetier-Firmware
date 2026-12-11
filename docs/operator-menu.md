@@ -12,10 +12,10 @@ printer test; software qualification is tracked in [CU-069](../coordination/clea
 | 1 | Stop Print | Active print, including pause; existing confirmation |
 | 2 | Speed Multiply | Existing speed override |
 | 3 | Fan Speed | Existing part-fan setting |
-| 4 | Position | Idle or pause only |
-| 5–6 | Bed … Ext … | Apply the two stored preheat profiles directly |
-| 7 | Cooldown | Set Bed and every fitted hotend target to zero |
-| 8 | Extruder | Flow, temperatures, tool selection and E-key entry |
+| 4 | Position | Idle or pause only; hidden during homing |
+| 5–6 | Bed … Ext … | Idle or pause: apply the two stored preheat profiles directly |
+| 7 | Cooldown | Idle or pause: set Bed and every fitted hotend target to zero |
+| 8 | Extruder | Flow, temperatures and tool selection |
 | 9 | Bed | Temp. Bed, Bed Off |
 | 10 | Configuration | Settings below |
 | 11 | Restart | Existing restart confirmation |
@@ -30,11 +30,16 @@ preferences and do not hardcode the example temperatures used in the design. App
 its admitted maximum without overwriting the preference. Cooldown has no new
 motor, fan or accessory-output effect.
 
+Both profile actions and Cooldown are hidden during an unpaused print and
+throughout homing. Individual temperature controls remain in Extruder and Bed.
+Homing also uses the existing full panel-action exclusion; it does not turn an
+idle G28 into a print job or expose Stop Print without an actual print job.
+
 ## Position and Move
 
 At idle, Position contains Home all, Move, Home X, Home Y, Home Z, Disable
 Stepper and Output Object, in that order. In a pause, Position opens Move
-directly. During an unpaused print Position is hidden. Existing motion
+directly. During an unpaused print or homing Position is hidden. Existing motion
 admission still decides whether a key may actually start travel.
 
 Move displays a direction pad at the left and aligned X/Y/Z/E values at the
@@ -69,12 +74,36 @@ Configuration order is Calibration, DMS Force Sensor, Temperatures, Stepper,
 Acceleration, Feedrate, Part Fan, Ports, Standby and Maintenance. RF1000 uses
 the shorter DMS Sensor label. Wobblefix is the last Calibration item, after
 the existing geometrical offsets on dual-tool machines. Ports retains the
-board-specific output and reserved-hotend-cooler rules.
+board-specific output and reserved-hotend-cooler rules. On the RF2000 family,
+X19 Light has two additional spaces before On/Off, aligning every port state
+at LCD column 15. RF1000 keeps its compact, fully visible label.
 
 Temperatures contains Extruder 0, optional Extruder 1, Bed and Preheat Profiles
-(RF1000: Preheat Prof.). The parent and profile editor remain reachable during
-printing. The PID child links retain the idle-only filter. Bed max. Temp. is
-last in the Bed PID submenu.
+(RF1000: Preheat Prof.). The entire group, including stored profile editing,
+is available only at idle. It is hidden during printing, pause and homing.
+Bed max. Temp. is last in the Bed PID submenu.
+
+Stepper remains available for the existing live motor-current controls.
+E-Steps/mm and the shared XY/E microstep settings are idle-only. Acceleration
+(including jerk and Advance), Feedrate and geometric tool offsets are also
+idle-only. Their values and motion-setting owners are unchanged;
+this menu rule avoids changing planning or compensation configuration during
+a print, a pause or homing. The normal Speed/Flow Multiply controls and manual
+Z Offset keep their existing live contracts.
+
+Wobblefix remains available at idle and in a settled pause, for calibration on
+different sections of one printed part. It is hidden during an unpaused print,
+homing and pause transitions (parking, reheating, return or manual extrusion).
+Changing a profile leaves already prepared moves and the physical pause-return
+position intact. The next newly prepared XYZ move uses the new profile with the
+normal motion checks; an E-only move retains the last applied offset. The change
+therefore need not take effect exactly at Resume, and no blending between the
+old and new correction is added.
+
+When a state change hides a parent link, an already open descendant editor
+returns to the nearest available parent. The key that encountered that state
+change is consumed; it cannot edit or execute the replacement selection.
+An independently opened message or recovery dialog keeps its precedence.
 
 Standby contains the unchanged independent motor and heater idle settings.
 Maintenance is idle-only and contains Restore Defaults followed by EEPROM

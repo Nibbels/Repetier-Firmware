@@ -45,6 +45,7 @@ bool Printer::anyEndstop(uint8_t axis) {
 
 __attribute__((noinline)) int8_t Printer::checkHome(int8_t axis) {
     UIDisplay::ScopedActionExclusion panelExclusion(uid);
+    panelExclusion.markHoming();
     if (axis < X_AXIS || axis > Z_AXIS || Printer::blockAll ||
         Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(axis) ||
         Printer::anyEndstop(axis))
@@ -252,6 +253,7 @@ __attribute__((noinline)) bool Printer::homeAxis(bool xaxis, bool yaxis, bool za
     // Host and scan homing have the same menu exclusion as panel homing.
     // Periodic thermal service and raw key sampling remain available.
     UIDisplay::ScopedActionExclusion panelExclusion(uid);
+    panelExclusion.markHoming();
     uid.leaveMaintenanceForHost();
     Printer::idleStatus.cancel();
 

@@ -98,7 +98,11 @@
 #define UI_TEXT_MOTOR_IDLE "Motor idle off"
 #define UI_TEXT_STEPPER "Stepper"
 #define UI_TEXT_HEAT_IDLE "Heat idle off"
+#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
+#define UI_TEXT_LIGHTS_ONOFF "X19 Light:   %lo"
+#else
 #define UI_TEXT_LIGHTS_ONOFF "X19 Light: %lo"
+#endif
 #define UI_TEXT_IDLE "Standby"
 #define UI_TEXT_EXTR_STEPS1 "E1-Steps/mm:%S1"
 #define UI_TEXT_EXTR_DMAX "I-drive max:%XM"
