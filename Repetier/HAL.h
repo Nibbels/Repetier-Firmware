@@ -88,10 +88,8 @@ public:
         SREG = sreg;
     }
 
-    inline InterruptProtectedBlock(bool later = false) {
-        sreg = SREG;
-        if (!later)
-            cli();
+    inline InterruptProtectedBlock() : sreg(SREG) {
+        cli();
     }
 
     inline ~InterruptProtectedBlock() {

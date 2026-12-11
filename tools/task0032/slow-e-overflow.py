@@ -74,7 +74,10 @@ PINS = {
     # IRQ or timer semantics change; recompute all exact linked costs.
     # CU-025 removes only the uncalled micros/flush/free-RAM wrappers.
     # Both Q18 and CU-025 source changes retained; recompute linked costs.
-    "HAL.h": "5de69d72b0d848d82bd9afbe83b35661ca71f642",
+    # CU070: all call sites saved SREG and masked immediately. Only the
+    # unused deferred constructor mode is gone. Restore/relock and interrupt
+    # owners are unchanged. Recompute linked costs for the actual image.
+    "HAL.h": "45862e434b2c7dca06c58606996a681cd9c9c802",
     "RMathBounds.h": "5442331a651267ba8019ea8b8bdcc96f5b2f6885",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",
