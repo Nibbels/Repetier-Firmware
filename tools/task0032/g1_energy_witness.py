@@ -546,8 +546,30 @@ def verify_timer_commits(row, expected, blocks, layout):
         assert all(type(event[k]) is int for k in ('cycle','instructionStartCycle','relativeCycle'))
         assert event['cycle']==record['start']+event['relativeCycle']
         assert event['cycle']==event['instructionStartCycle']+(2 if operation=='write' else 1)
-        outer(event['instructionStartCycle'],record);outer(event['cycle'],record)
+        if operation=='write':
+            # STS is charged before its write callback. A nested IRQ selected
+            # at the next boundary may start exactly at this completed write.
+            start,end=event['instructionStartCycle'],event['cycle']
+            assert record['start']<start<end<record['end']
+            assert not any(i['start']<end and start<i['end'] for i in nested), (
+                'nested timer write execution',start,end)
+        else:
+            outer(event['instructionStartCycle'],record);outer(event['cycle'],record)
         assert {k:event[k] for k in ('generation','slot')}==actual_owner(event['cycle'])
+    def store_gap(previous,current,record):
+        # These linked STS instructions are adjacent; only actual nested IRQ
+        # execution may separate the previous completion and the next start.
+        assert current['pc']==previous['pc']+4, 'adjacent linked period stores'
+        start,end=previous['cycle'],current['instructionStartCycle']
+        assert start<=end, 'overlapping period store instructions'
+        spans=sorted((i['start'],i['end']) for i in nested if i['start']<end and start<i['end'])
+        covered=start
+        for a,b in spans:
+            assert record['start']<a<b<record['end'] and start<=a<b<=end, (
+                'nested period gap containment',start,end,a,b)
+            assert a<=covered, ('unexplained period store gap',covered,a)
+            covered=max(covered,b)
+        assert covered==end, ('unexplained period store gap',covered,end)
     epoch=previous_top=previous_index=None
     rest=0;active=None
     arms={};consumptions=[];transfers=[];roles={k:0 for k in ('start','transfer','wait','stationary')}
@@ -656,7 +678,7 @@ def verify_timer_commits(row, expected, blocks, layout):
                 for e in stores:
                     access(e,'write',record)
                     assert (e['generation'],e['slot'])==(g,states[g]['slot'])
-                assert all(b['cycle']==a['cycle']+2 for a,b in zip(stores,stores[1:]))
+                for a,b in zip(stores,stores[1:]):store_gap(a,b,record)
                 period=int.from_bytes(bytes(e['value'] for e in stores),'little')
                 assert 0<period<1<<24 and period==expected[g]['period']==publication['period']
                 assert publication['clockTicks']==expected[g]['clock']['ticks']
