@@ -93,12 +93,42 @@ template<uint8_t N> static void exercise(std::mt19937& rng) {
     }
 }
 
+// Cut producer input at every possible pulse boundary. Use only the
+// current ring and actual energy. Do not fetch a later, longer plan.
+struct BrakeAudit {
+    unsigned cases = 0, longest = 0;
+    template<uint8_t N>
+    void stop(const Ring<N>& q, uint32_t firstLeft, uint32_t e) {
+        ++cases;
+        unsigned touched = 0;
+        for (unsigned i = 0; i < q.size() && e; ++i) {
+            const Move& m = q.move(i);
+            if (i) assert(e <= q.entry(i));
+            ++touched;
+            auto lim = profile::prepare<false>(m.peak, 0, m.acceleration);
+            lim.exitEnergy = q.entry(i+1);
+            for (uint32_t left = i ? m.steps : firstLeft; left && e; --left) {
+                const auto g = profile::arm<false>(lim, e, root(e), left, 0, root);
+                assert(g.steps == 1 && g.ticks);
+                assert(g.energy == (e > lim.drop ? e-lim.drop : 0));
+                e = g.energy;
+            }
+            assert(e <= lim.exitEnergy);
+        }
+        assert(!e);
+        longest = std::max(longest, touched);
+    }
+};
+
 struct Result {
     uint64_t ticks = 0;
     uint32_t e = 0, top = 0;
     unsigned humps = 0;
     double variation = 0;
-    void play(const Move& m, uint32_t out, bool smooth) {
+    template<uint8_t N>
+    void play(const Ring<N>& q, bool smooth, BrakeAudit* audit = nullptr) {
+        const Move& m = q.move(0);
+        const uint32_t out = q.entry(1);
         const uint32_t in = e;
         auto lim = profile::prepare<false>(m.peak, 0, m.acceleration);
         lim.exitEnergy = out;
@@ -106,6 +136,7 @@ struct Result {
         assert(target >= std::max(in, out) && target <= lim.ceiling);
         uint32_t local = in;
         for (uint32_t left = m.steps; left; --left) {
+            if (audit) audit->stop(q, left, e);
             const auto g = profile::arm<false>(lim, e, root(e), left, target, root);
             assert(g.steps == 1 && g.ticks && g.energy <= target);
             assert(g.energy <= e+lim.drop && e <= g.energy+lim.drop);
@@ -122,30 +153,35 @@ struct Result {
 
 struct Pair {
     Result raw, smooth;
-    unsigned visits;
+    unsigned visits, brakeSpan;
 };
 
 template<uint8_t N> static Pair replay(const char* label, const Path& p) {
     Compare<N> q;
     Result raw, smooth;
+    BrakeAudit audit;
     unsigned k = 0;
     while (k < p.size() && k < N) q.append(p[k++], 0);
     while (q.fast.size()) {
         assert(raw.e == q.fast.entry(0) && smooth.e == raw.e);
-        const Move& m = q.fast.move(0);
-        raw.play(m, q.fast.entry(1), false);
-        smooth.play(m, q.fast.entry(1), true);
+        raw.play(q.fast, false);
+        smooth.play(q.fast, true, &audit);
         q.pop();
         if (k < p.size()) q.append(p[k++], std::min<unsigned>(2, q.fast.size()));
     }
+    audit.stop(q.fast, 0, smooth.e); // also after the final pulse
+    unsigned expected = 1;
+    for (const Move& m : p) expected += m.steps;
+    assert(audit.cases == expected && audit.longest <= N);
     assert(!raw.e && !smooth.e && smooth.humps <= raw.humps);
     assert(smooth.variation <= raw.variation+1e-6 && smooth.ticks >= raw.ticks);
     std::printf("%-8s N=%2u visits %5u/%5u worst %3u copies %3u peaks %2u/%2u "
-                "TV %6.2f/%6.2f top %6.2f ms %7.3f/%7.3f\n", label, N,
+                "TV %6.2f/%6.2f top %6.2f ms %7.3f/%7.3f stops %u span %u\n", label, N,
                 q.saved.visits, q.plain.visits, q.worst, q.saved.mirrors,
                 raw.humps, smooth.humps, raw.variation/152.38, smooth.variation/152.38,
-                std::sqrt(double(smooth.top))/152.38, raw.ticks/16000., smooth.ticks/16000.);
-    return {raw, smooth, q.saved.visits};
+                std::sqrt(double(smooth.top))/152.38, raw.ticks/16000., smooth.ticks/16000.,
+                audit.cases, audit.longest);
+    return {raw, smooth, q.saved.visits, audit.longest};
 }
 
 static void selection() {
@@ -179,6 +215,7 @@ int main() {
     replay<25>("X16", x);
     replay<28>("X16", x);
     const auto deep = replay<32>("X16", x);
+    assert(base.brakeSpan == 22 && deep.brakeSpan == 30);
     assert(deep.smooth.ticks < base.smooth.ticks && deep.visits > base.visits);
     replay<36>("X16", x);
     replay<40>("X16", x);
