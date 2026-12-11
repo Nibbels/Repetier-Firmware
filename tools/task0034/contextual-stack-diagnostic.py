@@ -362,6 +362,18 @@ def review_homing_source(z, sketch, motion, board, guards):
     homing = z.read(sketch + "Homing.cpp").decode()
     panel_guard = "UIDisplay::ScopedActionExclusion panelExclusion(uid);"
     assert homing.count(panel_guard) == 2
+    # CU-069 adds only the separately owned menu-context bit immediately
+    # after each exclusion. Bind that exact source shape to the matching
+    # header API; do not allow arbitrary work before the host jog handoff.
+    ui_header = "Ui.h" if sketch + "Ui.h" in z.namelist() else "ui.h"
+    marked_scope = "void markHoming()" in z.read(sketch + ui_header).decode()
+    marker = "panelExclusion.markHoming();"
+    panel_scope = re.escape(panel_guard)
+    if marked_scope:
+        panel_scope += r"\s*" + re.escape(marker)
+        assert homing.count(marker) == len(re.findall(panel_scope, homing)) == 2, (board, "homing menu context")
+    else:
+        assert marker not in homing, (board, "unexpected homing menu context")
     core = re.search(r"^__attribute__\(\(noinline\)\) bool Printer::homeAxis\([^\n]*\n.*?^}", homing, re.M | re.S)
     if not core:
         assert re.search(r"^__attribute__\(\(noinline\)\) void Printer::homeAxis\(", homing, re.M), (board, "homing boundary")
@@ -375,7 +387,7 @@ def review_homing_source(z, sketch, motion, board, guards):
     has_jog = panel_source in z.namelist() and b"Printer::startPanelJog(" in z.read(panel_source)
     leave, settle = "uid.leaveMaintenanceForHost();", "servicePanelJog();"
     assert body.count(leave) == body.count(settle) == int(has_jog), (board, "homing jog ownership")
-    before_drain = re.escape(panel_guard) + (r"\s*" + re.escape(leave) if has_jog else "")
+    before_drain = panel_scope + (r"\s*" + re.escape(leave) if has_jog else "")
     after_drain = re.escape(settle) + r"\s*" if has_jog else ""
     assert re.search(before_drain + r".*Commands::waitForMotion\(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel\);\s*"
                      + after_drain +

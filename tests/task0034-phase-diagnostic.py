@@ -138,3 +138,69 @@ else:
 sg_spec=importlib.util.spec_from_file_location('switch_guards',path.with_name('switch-table-guards.py'))
 sg=importlib.util.module_from_spec(sg_spec);sg_spec.loader.exec_module(sg)
 sg.self_test()
+
+
+# Exercise the homing source contract itself, so a harmless reviewed UI
+# context marker cannot break linked diagnostics after all host builds pass.
+# Other lifetime assumptions above and all admission/settlement guards stay.
+class HomingSourceArchive:
+    def __init__(self, sources):
+        self.sources=sources
+    def read(self, name):
+        return self.sources[name].encode()
+    def namelist(self):
+        return list(self.sources)
+
+firmware=path.parents[2]/"Repetier"
+names=("Homing.cpp", "Ui.h", "PanelMotion.cpp", "UiActions.cpp",
+       "HeatBedScan.cpp", "ZOffsetScan.cpp", "ScanProbe.cpp")
+current={name:(firmware/name).read_text() for name in names}
+motion=(firmware/"GCodeMotion.cpp").read_text()
+guards=("if (!isHomingAllowed())",)*3
+
+def homing_source_check(sources):
+    return d.review_homing_source(HomingSourceArchive(sources), "", motion,
+                                  "source-contract", guards)
+
+assert homing_source_check(current)
+# Preserve the marker-free admission shape from before CU-069. The header
+# projection models only the API queried by review_homing_source; the full
+# historical/current ownership anchors remain checked by inventory().
+legacy=dict(current)
+legacy["Homing.cpp"]=legacy["Homing.cpp"].replace("    panelExclusion.markHoming();\n", "")
+legacy["Ui.h"]="\n".join(d.ANCHORS["Ui.h"])
+assert homing_source_check(legacy)
+# The diagnostic also supports original lowercase evidence filenames.
+lowercase=dict(legacy);lowercase["ui.h"]=lowercase.pop("Ui.h")
+assert homing_source_check(lowercase)
+
+scope="UIDisplay::ScopedActionExclusion panelExclusion(uid);"
+marker="panelExclusion.markHoming();"
+mutations=(
+    (scope, "", "missing exclusion scope"),
+    (marker, "", "missing menu marker"),
+    (scope+"\n    "+marker, scope+"\n    unreviewed();\n    "+marker, "work before marker"),
+    ("uid.leaveMaintenanceForHost();", "unreviewed();\n    uid.leaveMaintenanceForHost();", "work before jog handoff"),
+    ("Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel);", "true;", "missing output drain"),
+    ("Commands::PauseWait::Cancel", "Commands::PauseWait::Wait", "changed pause cancellation"),
+    ("servicePanelJog();", "", "missing jog settlement"),
+    ("if (isAnyScanRunning() && !Calibration::scanSession.dispatching())", "if (false)", "missing scan denial"),
+)
+for old,new,label in mutations:
+    bad=dict(current)
+    assert old in bad["Homing.cpp"],label
+    bad["Homing.cpp"]=bad["Homing.cpp"].replace(old,new,1)
+    try:
+        homing_source_check(bad)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError("unreviewed homing source accepted: "+label)
+bad=dict(current);bad["Ui.h"]=legacy["Ui.h"]
+try:
+    homing_source_check(bad)
+except AssertionError:
+    pass
+else:
+    raise AssertionError("menu marker accepted without matching scope API")
+print("Task0034 homing source contract: current + historical/lowercase forms, 9 negative controls PASS")
