@@ -181,11 +181,11 @@ public:
     static void printF(FSTRINGPARAM(text), int value);
     static void printF(FSTRINGPARAM(text), int32_t value);
     static void printF(FSTRINGPARAM(text), uint32_t value);
-    static void printF(FSTRINGPARAM(text), float value, uint8_t digits = 2, bool komma_as_dot = false);
+    static void printF(FSTRINGPARAM(text), float value, uint8_t digits = 2);
     static void printFLN(FSTRINGPARAM(text), int value);
     static void printFLN(FSTRINGPARAM(text), int32_t value);
     static void printFLN(FSTRINGPARAM(text), uint32_t value);
-    static void printFLN(FSTRINGPARAM(text), float value, uint8_t digits = 2, bool komma_as_dot = false);
+    static void printFLN(FSTRINGPARAM(text), float value, uint8_t digits = 2);
     static void printSharpLine();
     static void print(int32_t value);
     static inline void print(int value) { print((int32_t)value); }
@@ -193,7 +193,7 @@ public:
     static inline void print(char c) {
         HAL::serialWriteByte(c);
     }
-    static void printFloat(float number, uint8_t digits, bool komma_as_dot = false);
+    static void printFloat(float number, uint8_t digits);
     static inline void println() {
         HAL::serialWriteByte('\r');
         HAL::serialWriteByte('\n');

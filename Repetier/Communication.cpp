@@ -239,14 +239,14 @@ void Com::printFLN(FSTRINGPARAM(text), uint32_t value) {
     println();
 } // printFLN
 
-void Com::printFLN(FSTRINGPARAM(text), float value, uint8_t digits, bool komma_as_dot) {
-    printF(text, value, digits, komma_as_dot);
+void Com::printFLN(FSTRINGPARAM(text), float value, uint8_t digits) {
+    printF(text, value, digits);
     println();
 } // printFLN
 
-void Com::printF(FSTRINGPARAM(text), float value, uint8_t digits, bool komma_as_dot) {
+void Com::printF(FSTRINGPARAM(text), float value, uint8_t digits) {
     printF(text);
-    printFloat(value, digits, komma_as_dot);
+    printFloat(value, digits);
 } // printF
 
 void Com::printSharpLine() {
@@ -277,7 +277,7 @@ void Com::printNumber(uint32_t n) {
     print(buffer);
 } // printNumber
 
-void Com::printFloat(float number, uint8_t digits, bool komma_as_dot) {
+void Com::printFloat(float number, uint8_t digits) {
     if (isnan(number)) {
         printF(tNAN);
         return;
@@ -310,7 +310,7 @@ void Com::printFloat(float number, uint8_t digits, bool komma_as_dot) {
 
     // Print the decimal point, but only if there are digits beyond
     if (digits > 0)
-        print(komma_as_dot ? ',' : '.');
+        print('.');
 
     // Extract digits from the remainder one at a time
     while (digits-- > 0)

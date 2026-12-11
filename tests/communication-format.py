@@ -199,7 +199,8 @@ static void expect(const char* label, const std::string& wanted) {
 }
 // Reference the old host float arithmetic (including its rounding loop)
 // independently of the shared production digit extraction.
-static std::string legacyFloat(float number, uint8_t digits, bool comma) {
+// The shipping decimal separator is always a point.
+static std::string legacyFloat(float number, uint8_t digits) {
     std::string result;
     if (number < 0) { result += '-'; number = -number; }
     float rounding = 0.5;
@@ -208,7 +209,7 @@ static std::string legacyFloat(float number, uint8_t digits, bool comma) {
     const unsigned long integer = (unsigned long)number;
     result += std::to_string(integer);
     float remainder = number - float(integer);
-    if (digits) result += comma ? ',' : '.';
+    if (digits) result += '.';
     while (digits--) {
         remainder *= 10.0;
         const int digit = int(remainder);
@@ -252,15 +253,14 @@ int main() {
         value = value * 1664525u + 1013904223u;
         float number = (int32_t(value % 2000001u) - 1000000) / 10000.0f;
         const uint8_t digits = i % 9;
-        const bool comma = i & 1;
-        Com::printFloat(number, digits, comma);
-        expect("legacy fractional output", legacyFloat(number, digits, comma));
+        Com::printFloat(number, digits);
+        expect("legacy fractional output", legacyFloat(number, digits));
     }
     Com::printFloat(1.999f, 2); expect("rounding carry", "2.00");
     Com::printFloat(-1.25f, 2); expect("negative float", "-1.25");
     // Preserve observed legacy host rounding; AVR float evaluation must be checked separately.
-    Com::printFloat(0.125f, 2, true); expect("legacy halfway rounding", "0,12");
-    Com::printFloat(1.5f, 0, true); expect("zero decimals", "2");
+    Com::printFloat(0.125f, 2); expect("legacy halfway rounding", "0.12");
+    Com::printFloat(1.5f, 0); expect("zero decimals", "2");
     Com::printFloat(-0.0f, 2); expect("negative zero", "0.00");
     Com::printFloat(std::numeric_limits<float>::quiet_NaN(), 2); expect("NaN", "NAN");
     Com::printFloat(std::numeric_limits<float>::infinity(), 2); expect("Inf", "INF");
@@ -270,7 +270,7 @@ int main() {
     Com::printFLN("N:", std::numeric_limits<int16_t>::max()); expect("16-bit signed line", "N:32767\r\n");
     Com::printFLN("N:", std::numeric_limits<int32_t>::min()); expect("32-bit signed line", "N:-2147483648\r\n");
     Com::printFLN("U:", std::numeric_limits<uint32_t>::max()); expect("unsigned line", "U:4294967295\r\n");
-    Com::printFLN("F:", 1.25f, 2, true); expect("float line", "F:1,25\r\n");
+    Com::printFLN("F:", 1.25f, 2); expect("float line", "F:1.25\r\n");
     Com::printErrorFLN("bad"); expect("error", "Error:bad\r\n");
     Com::printInfoFLN("ok"); expect("info", "Info:ok\r\n");
     Com::config("V:", int16_t(-17)); expect("config 16-bit signed", "Config:V:-17\r\n");
