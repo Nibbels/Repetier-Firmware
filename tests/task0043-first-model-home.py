@@ -16,7 +16,6 @@ sys.dont_write_bytecode = True
 
 
 MODEL = r'''
-constexpr uint8_t FLAG_JOIN_FIRST_LAYER=32;
 constexpr int32_t oneMM=1280;
 #include "task0043-first-model-policy.inc"
 #include "task0043-observation-fence.inc"
@@ -40,10 +39,10 @@ static void seedHomeModel(){
     homeOldModel=modelSeed();
     InterruptProtectedBlock lock;
     if(!homeWantUnused){
-        assert(homeModel.publish(homeOldModel,256,true,false,true));
+        assert(homeModel.publish(homeOldModel,256,true,false,true,oneMM));
         assert(homeModel.minimumHeight()==0);
-        assert(homeModel.activate(homeOldModel,256)==FirstModelLayer::Change::First);
-        auto later=modelSeed();assert(homeModel.publish(later,512,true,false,true));
+        assert(homeModel.activate(homeOldModel,256,oneMM)==FirstModelLayer::Change::First);
+        auto later=modelSeed();assert(homeModel.publish(later,512,true,false,true,oneMM));
         assert(homeModel.minimumHeight()==256);
         assert(homeModel.eligible(&homeOldModel,256,true,true));
     }
@@ -103,8 +102,8 @@ def inputs(tests):
         if(homeModelReferences)assert(!homeModel.eligible(&homeOldModel,256,true,true));
         if(areAxisHomed()&&zMotion.compensationEnabled()){
             auto next=modelSeed();
-            assert(homeModel.publish(next,256,true,false,true)==homeWantUnused);
-            assert(homeModel.activate(next,256)==(homeWantUnused?FirstModelLayer::Change::First:FirstModelLayer::Change::None));
+            assert(homeModel.publish(next,256,true,false,true,oneMM)==homeWantUnused);
+            assert(homeModel.activate(next,256,oneMM)==(homeWantUnused?FirstModelLayer::Change::First:FirstModelLayer::Change::None));
         }
     }
     ++homeModelCases;homeModelActive=false;
@@ -120,7 +119,7 @@ int main(){
 #endif
 '''
     pieces["task0043-cmp-homeaxis.inc"] = source
-    pieces["task0043-first-model-policy.inc"] = (tests / "task0043-first-model-policy.inc").read_text()
+    pieces["task0043-first-model-policy.inc"] = (tests.parent / "Repetier/SenseOffsetMinimum.h").read_text()
     return fw, fixture, pieces, replace
 
 
