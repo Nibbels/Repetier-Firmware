@@ -1,4 +1,4 @@
-"""Passive Timer1 boundary records for a fixed twelve-of-36 XE subset.
+"""Passive Timer1 boundary records for a declared XE generation selection.
 
 Reads only SRAM through the existing CPU and generation owner. No instruction,
 clock, interrupt, profile, queue or GPIO is supplied or changed here. The old
@@ -17,8 +17,11 @@ X_SELECTED = frozenset(g for _, a, b, _ in BLOCKS for g in (a, b))
 
 
 class QueueEnergyBoundaries:
-    def __init__(self, planner):
+    def __init__(self, planner, selected=SELECTED):
         self.planner, self.c = planner, planner.c
+        self.selected = tuple(selected)
+        assert self.selected and self.selected == tuple(sorted(set(self.selected)))
+        assert all(type(g) is int and g > 0 for g in self.selected)
         # load_inputs/checked_layout also checks this StepClock against DWARF.
         for name, size in (('stepClocks', 22), ('queuedRate', 2),
                            ('queuedExitEnergy', 4), ('queuedPrimarySteps', 4),
@@ -78,8 +81,8 @@ class QueueEnergyBoundaries:
         activations = self.planner.activations[pending['activationOffset']:]
         selections = self.planner.selections[pending['selectionOffset']:]
         retirements = self.planner.retirements[pending['retirementOffset']:]
-        if (old in SELECTED or after['generation'] in SELECTED or
-                any(a['generation'] in SELECTED for a in activations+selections)):
+        if (old in self.selected or after['generation'] in self.selected or
+                any(a['generation'] in self.selected for a in activations+selections)):
             self.records.append(dict(start=pending['start'], end=end, before=before,
                 after=after, consumedGeneration=old, consumedSlots=step['primarySlots'],
                 consumedPeriod=before['stepIntervalTicks'] if step['primarySlots'] else None,
@@ -89,13 +92,54 @@ class QueueEnergyBoundaries:
 
     def report(self):
         assert self.pending is None
-        assert all(g in self.planner.generations for g in SELECTED)
-        return dict(selectedGenerations=list(SELECTED), records=self.records,
+        assert all(g in self.planner.generations for g in self.selected)
+        return dict(selectedGenerations=list(self.selected), records=self.records,
             scope='Post-Timer1 SRAM and old pre-vector interval; fixed XE generation subset only',
             armToTimerDeadlineBoundaryObserved=False, fullCaseExactPeriodProof=False)
 
 
-def verify_boundaries(row, expected):
+def boundary_owner(planner):
+    owners = sorted([(e['cycle'], e['generation']) for e in planner['pointerSelections']] +
+                    [(e['cycle'], None) for e in planner['pointerReleases']])
+    assert all(a[0] < b[0] for a, b in zip(owners, owners[1:]))
+    stamps = [c for c, _ in owners]
+    def owner(t):
+        i = bisect_left(stamps, t)-1
+        return owners[i][1] if i >= 0 else None
+    return owner
+
+
+def boundary_events(rows, irq):
+    return [e for e in rows if irq['start'] <= e['cycle'] < irq['end']]
+
+
+def selected_boundary_irqs(row, selected, owner):
+    planner = row['actualPlanner']
+    irqs = [i for i in row['irqSpans'] if i['vector'] == 17 and not i['nested']]
+    return [i for i in irqs if owner(i['start']) in selected or owner(i['end']) in selected
+            or any(e['generation'] in selected for e in
+                   boundary_events(planner['activations'], i)+boundary_events(planner['pointerSelections'], i))]
+
+
+def project_boundaries(row, selected=SELECTED):
+    """Select an old scope by owner/IRQ identity, never by observed numbers.
+
+    The caller first validates the complete parent scope. No record is edited;
+    the historical twelve-field report remains an exact projection of it.
+    """
+    observations = row['newGenerationEnergyBoundaries']
+    assert set(selected) <= set(observations['selectedGenerations'])
+    records = observations['records']
+    by_irq = {(r['start'], r['end']): r for r in records}
+    assert len(by_irq) == len(records), 'duplicate energy boundary'
+    wanted = selected_boundary_irqs(row, selected, boundary_owner(row['actualPlanner']))
+    keys = [(i['start'], i['end']) for i in wanted]
+    assert all(k in by_irq for k in keys), 'missing projected boundary'
+    return dict(row, newGenerationEnergyBoundaries=dict(observations,
+        selectedGenerations=list(selected), records=[by_irq[k] for k in keys]))
+
+
+def verify_boundaries(row, expected, *, selected=SELECTED, x_selected=X_SELECTED, blocks=BLOCKS):
     """Check observations against independently supplied boundary expectations.
 
     The caller must first establish the existing manifest, complete caller-count,
@@ -103,24 +147,18 @@ def verify_boundaries(row, expected):
     never chooses expectations from observed maxima, roots or periods.
     """
     assert row['case'] == 'xe-quarter-96' and row['newGenerationExactPeriodProof'] is False
-    assert set(expected) == set(SELECTED)
+    selected = tuple(selected)
+    assert selected and selected == tuple(sorted(set(selected)))
+    assert set(expected) == set(selected) and set(x_selected) <= set(selected)
     observations = row['newGenerationEnergyBoundaries']
-    assert observations['selectedGenerations'] == list(SELECTED)
+    assert observations['selectedGenerations'] == list(selected)
     assert observations['armToTimerDeadlineBoundaryObserved'] is False
     assert observations['fullCaseExactPeriodProof'] is False
     planner = row['actualPlanner']
     generations = {g['generation']: g for g in planner['generations']}
-    owners = sorted([(e['cycle'], e['generation']) for e in planner['pointerSelections']] +
-                    [(e['cycle'], None) for e in planner['pointerReleases']])
-    assert all(a[0] < b[0] for a, b in zip(owners, owners[1:]))
-    stamps = [c for c, _ in owners]
+    owner = boundary_owner(planner)
+    events = boundary_events
     counts = planner['countEvents']; count_stamps = [e['cycle'] for e in counts]
-    irqs = [i for i in row['irqSpans'] if i['vector'] == 17 and not i['nested']]
-    def owner(t):
-        i = bisect_left(stamps, t)-1
-        return owners[i][1] if i >= 0 else None
-    def events(rows, irq):
-        return [e for e in rows if irq['start'] <= e['cycle'] < irq['end']]
     def one(rows):
         assert len(rows) == 1, ('expected one boundary', len(rows))
         return rows[0]
@@ -156,16 +194,14 @@ def verify_boundaries(row, expected):
         assert snapshot['clock'] == want['clock'], ('armed clock', g, snapshot['clock'], want['clock'])
         assert snapshot['stepIntervalTicks'] == want['period'], ('armed period', g)
 
-    relevant = [i for i in irqs if owner(i['start']) in SELECTED or owner(i['end']) in SELECTED
-                or any(e['generation'] in SELECTED for e in
-                       events(planner['activations'], i)+events(planner['pointerSelections'], i))]
+    relevant = selected_boundary_irqs(row, selected, owner)
     records = observations['records']
     assert [(r['start'], r['end']) for r in records] == [(i['start'], i['end']) for i in relevant], 'missing/extra/reordered Timer1 boundary'
     for record, irq in zip(records, relevant):
         state(record['before'], irq['start']); state(record['after'], irq['end'])
         assert record['activations'] == events(planner['activations'], irq)
         assert record['retirements'] == events(planner['retirements'], irq)
-        if record['after']['generation'] is None and any(r['generation'] in SELECTED for r in record['retirements']):
+        if record['after']['generation'] is None and any(r['generation'] in selected for r in record['retirements']):
             assert record['after']['queuedRate'] == 0, 'stationary retirement retained rate'
             assert record['after']['queuedExitEnergy'] == 0, 'stationary retirement retained exit reserve'
         old = record['before']['generation']
@@ -185,7 +221,7 @@ def verify_boundaries(row, expected):
             assert record['consumedPeriod'] is None
 
     starts, consumptions = {}, {}
-    for g in SELECTED:
+    for g in selected:
         starts[g] = one([r for r in records if any(a['generation'] == g for a in r['activations'])])
         first = starts[g]['after']
         assert first['generation'] == g and first['profile']['remaining'] == 1
@@ -196,7 +232,7 @@ def verify_boundaries(row, expected):
         assert consumed['consumedPeriod'] == observed['period'] == expected[g]['period']
         # Bind claimed consumption to the existing independent physical/base
         # event. E retirement need not be in that vector: a suffix may drain.
-        if g in X_SELECTED:
+        if g in x_selected:
             event = one([p for p in planner['physicalXYZEdges']
                          if p['generation'] == g and p['axis'] == 'X' and p['value'] == 1])
             assert event['sign'] == 1
@@ -206,13 +242,17 @@ def verify_boundaries(row, expected):
             assert event['delta'] == 1
         assert consumed['start'] <= event['cycle'] < consumed['end'], ('consumption event IRQ', g)
         assert starts[g]['end'] <= consumed['start']
-    for _, a, b, e in BLOCKS:
+    for _, a, b, e in blocks:
         handoff = consumptions[a]
         assert handoff is starts[b]
         assert handoff['before']['generation'] == a and handoff['after']['generation'] == b
-        assert handoff['after']['queuedRate'] == handoff['before']['clock']['peak']
+        # Independent entry expectations already apply the continuation ratio.
+        # An unequal integer pair must not inherit the old integer root verbatim.
+        assert handoff['after']['queuedRate'] == expected[b]['entryRate']
+        if expected[b]['entryRate'] == expected[a]['clock']['peak']:
+            assert handoff['after']['queuedRate'] == handoff['before']['clock']['peak']
         assert consumptions[b]['end'] <= starts[e]['start']
-    return dict(energyBoundaryObserved=True, selectedGenerations=list(SELECTED),
-        completeSelectedTimer1Boundaries=len(records), initialArmsChecked=12,
-        beforeConsumptionStatesChecked=12, actualSameVectorJoinsChecked=4,
+    return dict(energyBoundaryObserved=True, selectedGenerations=list(selected),
+        completeSelectedTimer1Boundaries=len(records), initialArmsChecked=len(selected),
+        beforeConsumptionStatesChecked=len(selected), actualSameVectorJoinsChecked=len(blocks),
         armToTimerDeadlineBoundaryObserved=False, fullCaseExactPeriodProof=False)
