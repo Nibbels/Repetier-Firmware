@@ -373,12 +373,7 @@ UI_MENU_ACTIONCOMMAND(ui_menu_bed_off, UI_TEXT_BED_OFF  ,UI_ACTION_HEATED_BED_OF
 #define UI_MENU_EXTCOND &ui_menu_ext_temp0,&ui_menu_ext_off0,
 #endif // NUM_EXTRUDER>1
 
-#if UI_COLS <= 16
-UI_MENU_LINK_FILTER(ui_menu_ext_maintenance, "E-Tast. 0,25mm", ui_menu_maintenance, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-#else
-UI_MENU_LINK_FILTER(ui_menu_ext_maintenance, "E-Tasten 0,25mm", ui_menu_maintenance, 0, MENU_MODE_PRINTING | MENU_MODE_PAUSED)
-#endif
-#define UI_MENU_EXTRUDER {&ui_menu_quick_flowmultiply, UI_MENU_EXTCOND &ui_menu_ext_maintenance}
+#define UI_MENU_EXTRUDER {&ui_menu_quick_flowmultiply, UI_MENU_EXTCOND}
 UI_MENU(ui_menu_extruder,UI_MENU_EXTRUDER)
 #define UI_MENU_BED {&ui_menu_bed_temp, &ui_menu_bed_off}
 UI_MENU(ui_menu_bed,UI_MENU_BED)

@@ -1118,7 +1118,7 @@ void reorganizedMenus() {
 #if NUM_EXTRUDER > 1
         &ui_menu_ext_off1,&ui_menu_active_extruder,
 #endif
-        &ui_menu_ext_maintenance};
+    };
     const UIMenuEntry* const bed[]={&ui_menu_bed_temp,&ui_menu_bed_off};
     const UIMenuEntry* const idleSettings[]={&ui_menu_idle_motor,&ui_menu_idle_heat};
     const UIMenuEntry* const calibration[]={&ui_menu_heat_bed_scan,&ui_menu_mhier_z_scan,&ui_menu_zoffset_z,
@@ -1259,7 +1259,9 @@ void cu068ModeTransitions() {
             }
         }
     }
-    assert(checked==53+3*NUM_EXTRUDER); // independent expected disappearing-entry transitions
+    // Removing the idle-only Extruder Move link removes exactly three transitions:
+    // Idle -> Printing, Idle -> Paused, and Idle -> Printing|Paused.
+    assert(checked==50+3*NUM_EXTRUDER); // independent expected disappearing-entry transitions
     Printer::activeModes=savedModes;
 }
 void visibility() {
@@ -1274,8 +1276,8 @@ void visibility() {
     visibilityRendering=true;
     cu068ModeTransitions();
     Printer::activeModes=0;
-    // Position and Extruder each have a single working route to the same
-    // maintenance page. Enter and leave through the actual menu records.
+    // Position retains its one Move route; Extruder has no redundant route.
+    // Enter and leave through the actual remaining menu record.
     for (UIMenu* parent : {&ui_menu_positions,&ui_menu_extruder}) {
         unsigned jogEntries=0;
         for (int i=0;i<parent->numEntries;++i) {
@@ -1288,11 +1290,7 @@ void visibility() {
             uid.menuEsc();
             assert(!uid.maintenanceOpen() && uid.menu[1]==parent);
         }
-        assert(jogEntries==1);
-    }
-    for (uint8_t mode : {MENU_MODE_PRINTING,MENU_MODE_PAUSED}) {
-        Printer::activeModes=mode;
-        assert(!ui_menu_ext_maintenance.showEntry());
+        assert(jogEntries==(parent==&ui_menu_positions?1U:0U));
     }
     Printer::activeModes=0;
     assert(menuEntry(&ui_menu_calibration,0)==&ui_menu_heat_bed_scan);

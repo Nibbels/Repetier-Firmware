@@ -61,9 +61,9 @@ service call and does not add another step-interrupt counter.
 ## Extruder and Configuration
 
 Extruder contains Flow Multiply, Temp. E0, optional Temp. E1, Extruder 0 off,
-optional Extruder 1 off and Active Extruder, then the existing E-Tasten entry.
-The E-Tasten entry retains its previous idle-only filter. Bed controls have
-their own main-menu group.
+optional Extruder 1 off and Active Extruder. Move is reached through Position;
+the redundant E-Tasten link in Extruder is removed. Bed controls have their
+own main-menu group.
 
 Configuration order is Calibration, DMS Force Sensor, Temperatures, Stepper,
 Acceleration, Feedrate, Part Fan, Ports, Standby and Maintenance. RF1000 uses
