@@ -15,7 +15,12 @@ def required_layout():
         'PressureProtection::Window':(9,{'sampledAt':0,'sum':4,'count':8}),
         'DigitCompensation':(24,{'profile_':0,'forceSum_':6,'filteredDigits_':10,'sampleCount_':12,
             'digitZEnabled_':13,'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
-        'SenseOffsetControl':(21,{'lastSampleAt_':10,'sum_':14,'previousAverage_':18,'count_':20})}
+        # Reviewed AVR byte layout of the installed fresh owner. The linked
+        # verifier must authenticate every offset against the candidate DWARF;
+        # the retired cached-sample timestamp is no longer an object member.
+        'SenseOffsetControl':(26,{'thresholdDigits_':0,'maxMicrometers_':2,'storedDigits_':4,
+            'observation_':6,'evidence_':7,'positiveSteps_':8,'inLearningRange_':9,'zStage_':10,
+            'expectedOffset_':11,'settledAt_':15,'sum_':19,'previousAverage_':23,'count_':25})}
 
 
 def discarded_data_path(c, pc, gauge, index):
@@ -241,6 +246,13 @@ class DmsForeground:
         c=self.c;a=self.pressure
         return {name:dict(sampledAt=c.get(a+off,4),sum=c.get(a+off+4,4,signed=True),count=c.mem[a+off+8])
                 for name,off in (('pause',8),('stop',17))}
+
+    def sense_state(self):
+        c=self.c;a=self.sense
+        return dict(observation=c.mem[a+6],evidence=c.mem[a+7],positiveSteps=c.mem[a+8],
+            inLearningRange=bool(c.mem[a+9]),zStage=c.mem[a+10],
+            expectedOffset=c.get(a+11,4,signed=True),settledAt=c.get(a+15,4),
+            sum=c.get(a+19,4,signed=True),previousAverage=c.get(a+23,2,signed=True),count=c.mem[a+25])
 
     def queue_state(self):
         return dict(active=self.c.get(self.queue,2),count=self.c.mem[self.queue+4])
@@ -539,7 +551,13 @@ class DmsForeground:
             assert neutral==dict(forceSum=raw,filteredDigits=raw,count=1,extrusionFactor=1.,feedrateFactor=1.,intervalScale=0)
         else:
             assert neutral==dict(forceSum=0,filteredDigits=0,count=0,extrusionFactor=1.,feedrateFactor=1.,intervalScale=0)
-        assert c.get(self.sense+14,4)==c.get(self.sense+18,2)==c.mem[self.sense+20]==0
+        # Zero heater targets make these original finite DMS schedules
+        # ineligible for fresh learning. Positive stored P is not an off gate.
+        # Check the installed observation/numeric owner, not the removed
+        # pause-sample marker or cached-service field addresses.
+        sense=self.sense_state()
+        assert sense['sum']==sense['previousAverage']==sense['count']==0
+        assert sense['observation']==sense['positiveSteps']==0 and not sense['inLearningRange']
         if self.twi.fault:
             assert len(self.frames)==len(self.faults)==1 and not self.publications and not self.digit_calls
             assert state['availability']==2 and state['sequence']==state['historySize']==state['historyNext']==0
@@ -600,6 +618,6 @@ class DmsForeground:
             latestCalls=self.latest,digitCalls=self.digit_calls,
             pressureFeatureCalls=self.feature_calls,stopWindowStores=self.window_stores,
             initialPressure=self.initial_pressure,finalPressure=self.pressure_state(),
-            finalGauge=state,finalTransfer=self.transfer_state(),neutralDigitControl=neutral,
+            finalGauge=state,finalTransfer=self.transfer_state(),neutralDigitControl=neutral,neutralSenseControl=sense,
             transactionMotionAndRxOverlap=overlap,finalPressureFeatureMotion=feature_motion,
             releaseProof=False,scope='Actual same-CPU polled DMS, publication and neutral pressure consumption; conditional warm state, no full protection window or global response bound')
