@@ -42,6 +42,33 @@ void emergencyPrefixReplay(const std::string& scenario) {
         assert(!frame.length && !GCodeInput::peekCurrentCommand() && replies.empty());
         rxFeed("12\n");
         prefixReplayExpectReset();
+    } else if (scenario == "prefix-binary-snapshot") {
+        // Independent V2 M112 wire oracle: Fletcher over the six payload
+        // bytes is 03/40. Canonical parsing already owns the known header.
+        const std::string emergency("\x82\x10\x00\x00\x70\x00\x03\x40", 8);
+        rxFeed(std::string(122, '\n'));
+        canonicalRead();
+        assert(!UsbSerial::available() && UsbSerial::snapshotReceive().tail == 122);
+        rxFeed(emergency.substr(0, 4));
+        canonicalRead();
+        assert(frame.length == 4 && frame.binary && frame.expectedLength == 8);
+        assert(std::memcmp(frame.bytes, emergency.data(), 4) == 0);
+        assert(!UsbSerial::available() && UsbSerial::snapshotReceive().tail == 126);
+        assert(!GCodeInput::peekCurrentCommand() && replies.empty() && !dispatchedCommands);
+
+        // These three bytes cross 126 -> 127 -> 0. The final checksum byte
+        // arrives at index 1 only after the production snapshot was taken.
+        rxFeed(emergency.substr(4, 3));
+        const auto before = UsbSerial::snapshotReceive();
+        assert(before.tail == 126 && before.size == 3);
+        prefixReplayAppend = emergency.substr(7);
+        prefixReplayExpectQuiet();
+        const auto after = UsbSerial::snapshotReceive();
+        assert(prefixReplayAppend.empty() && after.tail == 126 && after.size == 4);
+        assert(frame.length == 4 && frame.binary && frame.expectedLength == 8);
+        assert(std::memcmp(frame.bytes, emergency.data(), 4) == 0);
+        assert(!GCodeInput::peekCurrentCommand() && replies.empty() && !dispatchedCommands);
+        prefixReplayExpectReset(); // the next fixed snapshot includes byte eight
     } else if (scenario == "prefix-consume-refill") {
         rxFeed("G1 X1\nG1 X2\n");
         prefixReplayExpectQuiet();

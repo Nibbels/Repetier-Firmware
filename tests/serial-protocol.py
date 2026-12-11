@@ -118,7 +118,7 @@ def main():
         subprocess.run([str(replay), "panel-motion-handoff"], check=True, timeout=10)
         for scenario in ("prime-serial-processing", "prime-serial-paused", "completion-serial-processing", "completion-serial-paused"):
             subprocess.run([str(replay), scenario], check=True, timeout=10)
-        for case in ('prefix-preview-partial', 'prefix-consume-refill', 'prefix-aba', 'prefix-resync', 'prefix-append', 'prefix-loss', 'prefix-no-read', 'prefix-hostile-prefix'):
+        for case in ('prefix-preview-partial', 'prefix-binary-snapshot', 'prefix-consume-refill', 'prefix-aba', 'prefix-resync', 'prefix-append', 'prefix-loss', 'prefix-no-read', 'prefix-hostile-prefix'):
             subprocess.run([replay, case], check=True, timeout=10)
         for case in ("prior-g-alias","prior-t-alias","prior-t-param-alias","prior-panel-domain-text","prior-ignored-primary","prior-repeat-n","prior-mixed-untagged","prior-m206","prior-m3009","prior-m3902","prior-m3904","prior-m206-alias","prior-m112-alias","reset-line-mode","reset-alias-mode","negative-reset-alias-mode","duplicate-mode","gap-before-stop","marked-bad-prior","binary-high-ext","alias-free","mixed-free","panel-free","false-xor-free","prior-g1", "prior-panel", "prior-binary", "prior-extensions", "bare-extension", "prior-v1", "prior-checked-binary-switch","prior-unchecked-binary-switch", "ordinary-m112-text-prefix", "alias-full","mixed-full", "scan-ascii", "scan-v2", "dwell", "heater", "borrowed", "partial",
                      "wrong-xor", "wrong-fletcher", "ascii-text", "binary-text", "comment",
@@ -155,7 +155,7 @@ def main():
                 assert result.returncode and assertion in result.stderr, (name, case, result.stdout, result.stderr)
                 rejected += 1
         assert rejected == 6
-        print("Emergency prefix: 8 behavior cases and 6 compiled behavioral mutant rejections PASS")
+        print("Emergency prefix: 9 behavior cases and 6 compiled behavioral mutant rejections PASS")
 
 
 if __name__ == "__main__":
