@@ -3,9 +3,50 @@
 ## Wiedereinstieg
 
 1. **Ziel / offene Abnahmefrage:** Stimmen für alle 36 deklarierten Ein-Schritt-Generationen die unabhängig erwarteten nominalen Zielzeitpunkte mit den wirklichen Timer1-Commits, Restfortsetzungen und Verbräuchen überein? Zeitursprung und TOP müssen aus tatsächlichen Latch-/Storebytes folgen, nicht aus gespeicherten Zusammenfassungen.
-2. **Qualifizierte Grundlage:** Main `1418a5f907adb07aa5b5a83716f653d4d9579b04` ist mit Canonical #2778 / Native #1214 / Supplemental #1734, tatsächlichen Artefakten, frischen CU02772, neun G1-Fällen, Full36 und bewusstem KEEP vollständig abgenommen; [exakter Abschluss](Task0032-throughput-next.md#exakter-main-1418--abgenommen). Der einzige bisher gespeicherte Timerpilot stammt ausdrücklich vom älteren qualifizierten RF1000/43291-Image. Seine Zahlen werden nicht auf1418 übertragen.
-3. **Gesicherte Vorbereitung / Prüfstatus:** Quellenstand `603ee4dc82b00a94e014e585b92ebe2f87585f6c` ist separat gepusht und wird mit dieser reinen Testwerkzeugwelle auf Main übernommen. Gemeinsame statische Imagebindung, reiner Offline-Verbraucher und strikter CLI-Adapter sind unabhängig geprüft. Der unveränderte alte RF1000-Pilot besteht Komponenten- und vollständigen CLI-Pfad mit Nominal36/Energy36 und sieben Berichtskontrollen. Neue J11/J10-Hostketten, 30 Roh-/Layout- und zwei Hook-Gegenkontrollen PASS; drei bestehende Kompatibilitätslogs bytegleich. Noch keine neue Main-Timerabnahme oder vier neue Timer-Captures.
-4. **Nächster Schritt:** Drei vollständige Pflichtläufe auf dem exakten Main-Push und tatsächliche Artefaktprüfung einschließlich neuem automatisch erfasstem Hosttest. Danach vier frische XE-Captures und verpflichtende nominal36/energy36/timer-Prüfung mit tatsächlichem Archiv und Rootbeleg. Vier X- und ein Slow-Fall dürfen ausdrücklich als originale1418-Referenzen fortgelten, sofern tatsächliche Images/Produktionsquellen/Eingaben gleich und neue Hooks weiterhin ausschließlich XE sind. Keine neue Produktionsänderung, keine allgemeine Deadlinefreigabe.
+2. **Qualifizierte Grundlage:** Main `1418a5f907adb07aa5b5a83716f653d4d9579b04` ist mit Canonical #2778 / Native #1214 / Supplemental #1734, tatsächlichen Artefakten, frischen CU02772, neun G1-Fällen, Full36 und bewusstem KEEP vollständig abgenommen; [exakter Abschluss](Task0032-throughput-next.md#exakter-main-1418--abgenommen). Der ältere qualifizierte RF1000/43291-Pilot bleibt getrennt erhalten. Seitdem liegen vier echte d162-Timeraufzeichnungen vor, deren Gesamtvalidierung noch nicht bestanden ist.
+3. **Gesicherte Reparatur / Prüfstatus:** Die d162-Pflicht-CI und vier tatsächlichen XE-Ausführungen sind erfolgreich, der unveränderte Erstfehler der zusätzlichen Timer-CLI bleibt erhalten. Die gesicherte enge Reparatur `39e64802c1ef679e448808cb76902c3c61b1cb6c` auf `task/Task0032-g1-timer-irq-boundary` ändert ausschließlich den Offline-Verbraucher und seinen Regressionstest. Quellenhashes: Consumer `76ce323eeb9ee90d97b55a897dd30d41fbf894ab53213d2666fb2efaaea00ff5`, Test `fa3e96e1a5063ed8cde3a2eca2910890c456a4ebdccff6a54d71de956f3ae0da`. Gezielter Hosttest mit alten 30+2, realem G70-Grenzfall und fünf zusätzlichen Ablehnungen PASS; unabhängige Quellreview PASS. Der vollständige Offline-Vierlauf gegen die originalen d162-Berichte besteht mit 4×36 Nominal-/Energie-/Timerfällen und sieben Berichtskontrollen. Das ist Reparaturvorprüfung, keine neue exakte Main-Abnahme.
+4. **Nächster Schritt:** Reparatur sichern und auf dem aktuellen Main komponieren, anschließend reguläre exakte Push-CI und tatsächliche Artefakt-/Imagebindung sowie verpflichtenden Vier-Board-Timer-/Passivitätsnachweis abschließen. Keine Firmware- oder Observeränderung, keine freie Zeittoleranz. Alle älteren Fehlerbelege und die getrennte heterogene Vorbereitung bleiben erhalten. Letzter vollständig qualifizierter Main bleibt bis dahin 1418.
+
+## Reproduzierter Verbraucherfehler auf d162
+
+Die technische Teilabnahme ist eingefroren in `ci-audit/d1626aad/technical-artifact-gates.json`, 184282 B, SHA-256 `b5d178ba5d3cc2037a9c384f3c72953021026ec1bbbcd3933922b6c40affd0ba`. Canonical-Artefakt `16497258150`, 80960329 B, SHA-256 `0c900da101f035d9860730df411bc75cc338722637841faf6f88b0280e738499`; Native `16497704264`, 30175093 B, SHA-256 `82d0fae9721c96f1cd968952294b3aafba5f0ef8be2f862d7564f5628489094d`. Alle 20 Images einschließlich ELF und M115 sowie sämtliche verglichenen numerischen/booleschen IRQ-, Stack-, Lease- und Ressourcenwerte sind gleich 1418. Dies ist keine bestandene Timer-Gesamtannahme.
+
+Vier Ausführungen auf genau diesem Archiv mit unveränderten sieben Producerquellen: `diagnostics/main-d1626aad-g1-timer/matrix.json`, SHA-256 `b5187d0ecce6631bd1b134ed23591c7a5bbdd8957fa3c922e460686adc082cfa`. Die Originalberichte bleiben unverändert:
+
+| Board | SHA-256 des tatsächlichen XE-Berichts |
+|---|---|
+| RF1000 | `a108407b8f759d166e1a589aaf7545b8691e049c22f9ee5f26ffad63f73d4612` |
+| RF2000 | `0148fe4e2cbdbdf7e174fa1d1cbac59bb1621ecabfaa1858c55f8661d7a2c421` |
+| RF2000v2 | `6448056471347f9efa0b45298776a128c7d488dea99f9b96756a2b14e8cc4f75` |
+| RF2000-X44 | `b0f9169ffe1e5e5cf9ca3d551c065d1d24d6aaf62143427d1e9d8f54acda0de8` |
+
+Der Erstfehler bleibt in `timer-verification-first.log`, 1515 B, SHA-256 `b1c57b8b6292e5e73ffe8026156c534184495c2e967ef69527c3e84c60edfcea`. Er betrifft RF1000, Energy-Record 103, Generation 70, Slot 5: vier tatsächliche STS-PCs `0x24f00/0x24f04/0x24f08/0x24f0c` schreiben `ea b8 00 00`, vollständig 47338 Takte. Das zweite STS belegt `[5411880,5411882)`. Genau anschließend läuft RX25 in `[5411882,5411965)`; das dritte STS belegt `[5411965,5411967)`. Der Abschluss des zweiten Stores liegt daher nicht innerhalb des RX-Handlers. Die 85 Takte bis zum nächsten Abschluss sind vollständig durch 83 Takte RX und zwei Takte STS erklärt.
+
+Die ursprüngliche CPU schreibt STS nach beiden Instruktionstakten; die nächste Boundary entscheidet erst danach über die IRQ-Übernahme. Der passive Hook und die tatsächlichen Rohdaten sind korrekt. Die Reparatur muss halboffene tatsächliche STS-Ausführungsbereiche ohne IRQ-Überlappung prüfen und direkte aufeinanderfolgende STS-PCs positiv binden. Jede Lücke zwischen vorherigem Abschluss und nächstem Instruktionsbeginn muss vollständig und lückenlos durch wirkliche Nested-Intervalle gedeckt sein. Keine freie Toleranz, keine pauschale Änderung sämtlicher Ereignisgrenzen. Call-Entry/Resume-Punktprüfungen sowie maskierte TCNT-/OCR-Regeln bleiben unverändert. Die reine Sichtung findet diesen Fall einmal in den vier Aufzeichnungen; das ersetzt keine erfolgreiche vollständige Verbrauchervalidierung.
+
+
+## Enger Reparaturstand und vollständige Offline-Vorprüfung
+
+Die Reparatur betrachtet jede STS-Ausführung als halboffenes Intervall. Ein direkt nach ihrem Abschluss übernommener Interrupt ist zulässig, eine echte Überschneidung bleibt verboten. Zusätzlich müssen die vier gebundenen Periodenstore-PCs jeweils genau vier Bytes auseinanderliegen. Zeitlücken zwischen diesen Instruktionen sind nur bei vollständiger, lückenloser Abdeckung durch die tatsächlichen Nested-Intervalle zulässig. Call-Entry-/Resume-Punkte, TCNT-Lesezeitpunkte, OCR-Commit-/Maskenprüfungen und sämtliche nominalen Zielgleichungen bleiben unverändert.
+
+Die unabhängige Review bestätigt Observerklasse und statisches Timerlayout sowohl als identische ASTs als auch identische Quellbytes. Außerhalb des Consumers ist das gesamte Modul AST-identisch; auch im Consumer bleibt nach Abzug genau der beiden erklärten Prüfänderungen alles unverändert. Es wurde kein CPU-, Firmware-, Hook- oder Peripherieverhalten geändert.
+
+Separater Reviewrecord: `ci-audit/timer-boundary-review/review.json`, 7029 B, SHA-256 `bae48c190df161a3ae87b0773b71b925a772e1b91446fab001b0835401f03ab6`. Der Reviewer las Quellen, Original-G70-Daten und vorhandene Logs; keine zusätzliche Test-/CLI-/CPU-Ausführung.
+
+Der gezielte Hostlauf behält die bisherigen 30 Roh-/Layout- und zwei Hookkontrollen samt Resultaten exakt bei. Eine vollständige 36er-Kette trägt zusätzlich die echten RF1000/G70-PCs, Bytes, Zeitstempel, Slot 5 und das 83-Takte-RX-Intervall. Fünf neue Negativfälle weisen tatsächliche STS-/IRQ-Überlappung, einen unbelegten Takt, fehlenden IRQ, fehlendes Byte und nicht benachbarten Store-PC ab. Der erste neue Hostversuch scheiterte an der Wahl des asymmetrischen synthetischen 176/177-Paars; nur die neue Fixture wählt nun das bereits vorhandene unabhängige 676/676-Golden. Erstlog und Erstpatch bleiben erhalten. Erfolgreicher Hostlog: SHA-256 `63f7711f88297d03bc8849e0523072fe0665206303b14c65f8c90e5f650abb56`; kompakter privater Abschluss `multi-review/timer-irq-boundary-fix/completion.json`, SHA-256 `74c02dcbd6903f1ad8043fa2bae037483616d0f2e9d2f8bda0666917d41288dc`.
+
+Genau ein vollständiger Offline-Vierlauf verwendet die unveränderten Original-d162-Berichte mit ihrem ursprünglichen Producerquellbaum und den separat gepinnten reparierten Consumer. Kein Reporthash oder Produceridentitätsfeld wurde umgeschrieben; keine Firmware erneut ausgeführt. Alle übrigen gemeinsamen Funktions-/Klassen-ASTs und alle ursprünglichen Producerhashes werden vor dem Lauf geprüft. Der maintained vollständige CLI besteht 4×36 Maxima, nominale Perioden, Energie- und Timerbezüge sowie sieben Berichtskontrollen.
+
+| Board | tatsächliche Timer1-Ränder | Starts / Transfers | Restfortsetzungen | größter beobachteter Guardzuschlag |
+|---|---:|---:|---:|---:|
+| RF1000 | 143 | 25 / 11 | 82 | 710 Takte |
+| RF2000 | 162 | 26 / 10 | 100 | 724 Takte |
+| RF2000v2 | 121 | 25 / 11 | 60 | 883 Takte |
+| RF2000-X44 | 157 | 26 / 10 | 95 | 792 Takte |
+
+Je Board sind alle 36 Publikationen und Verbräuche gebunden. Größter beobachteter Guard-Lesezeitpunkt bis ISR-Rückkehr: 112 Takte; kleinster beobachteter Abstand von Rückkehr bis festgeschriebenem Compare: 38 Takte. Diese Werte stammen aus den endlichen tatsächlichen d162-Spuren; sie sind keine neue allgemeine Deadline-/Arrival-/WCET-Grenze.
+
+Vorprüfungsbericht `four-offline-preflight.json`, 245161 B, SHA-256 `36c282159471f1b69af8ca3cf0f4eff05a5a23503e3cbdc712955616294223ba`; getrennte Quellen-/Eingangsbindung `four-offline-preflight-binding.json`, SHA-256 `e5b930bb227d01c1749bae2ebd54ea6f2e47982ea4266847e403023da804d74c`; unveränderter Erstlauf-Log SHA-256 `934db8735cf458f90a16a41ff42f6b58ba0f7a58fdada915014fad13a57e29dc`. Die reguläre neue Main-Qualifikation und Gesamtpassivität folgen separat. Allgemeine Scopeflags bleiben false.
 
 ## Kleiner gepflegter Vertrag
 
