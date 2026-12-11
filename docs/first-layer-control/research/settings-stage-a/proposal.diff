@@ -1,0 +1,451 @@
+diff --git a/Repetier/SenseOffsetControl.h b/Repetier/SenseOffsetControl.h
+--- a/Repetier/SenseOffsetControl.h
++++ b/Repetier/SenseOffsetControl.h
+@@ -5,41 +5,57 @@
+ // First-layer pressure learning. ZOffset owns the resulting clearance.
+ class SenseOffsetControl {
+ public:
++    static constexpr int16_t maxThresholdDigits = EMERGENCY_PAUSE_DIGITS_MAX;
++    static constexpr int16_t maxOffsetMicrometers = 300;
++    enum Field : uint8_t { Threshold = 1, Maximum = 2 };
++
+     struct Limits {
+         int16_t thresholdDigits;
+         int16_t maxMicrometers;
+     };
+ 
+     constexpr explicit SenseOffsetControl(int16_t maxMicrometers)
+-        : maxMicrometers_(maxMicrometers) {}
++        : maxMicrometers_(maxMicrometers), storedMicrometers_(maxMicrometers) {}
+     SenseOffsetControl(const SenseOffsetControl&) = delete;
+     SenseOffsetControl& operator=(const SenseOffsetControl&) = delete;
+ 
+     Limits limits() const {
+         InterruptProtectedBlock lock;
+-        return {thresholdDigits_, maxMicrometers_};
++        return selectedLocked();
+     }
+ 
+     // The caller holds the step interrupt lock while committing the increment.
+     bool limitsMatch(const Limits& limits) const {
+-        return thresholdDigits_ == limits.thresholdDigits && maxMicrometers_ == limits.maxMicrometers;
++        const auto selected = selectedLocked();
++        return selected.thresholdDigits == limits.thresholdDigits && selected.maxMicrometers == limits.maxMicrometers;
+     }
+ 
++    // The caller has validated the requested fields and holds the lock.
++    void selectFieldsLocked(const Limits& pair, uint8_t fields) {
++        if (fields & Threshold) thresholdDigits_ = pair.thresholdDigits;
++        if (fields & Maximum) maxMicrometers_ = pair.maxMicrometers;
++        selectionMask_ |= fields;
++        resetWindow();
++    }
++
+     void setThresholdDigits(int16_t digits) {
+         InterruptProtectedBlock lock;
+-        thresholdDigits_ = digits;
++        selectFieldsLocked({digits, 0}, Threshold);
+     }
+ 
+-    void setMaxMicrometers(int16_t micrometers) {
++    // Only explicit selection boundaries retire the volatile overrides.
++    void resetSelection() {
+         InterruptProtectedBlock lock;
+-        maxMicrometers_ = micrometers;
++        selectionMask_ = 0;
++        resetWindow();
+     }
+ 
+-    // Publish a coherent saved pair in foreground; queue activation never reads EEPROM.
++    // Publish a coherent saved pair after successful persistent storage.
+     void publishStoredLimits(int16_t digits, int16_t micrometers) {
+         InterruptProtectedBlock lock;
+         storedDigits_ = digits;
+         storedMicrometers_ = micrometers;
++        resetWindow();
+     }
+ 
+     Limits storedLimits() const {
+@@ -47,23 +63,12 @@
+         return {storedDigits_, storedMicrometers_};
+     }
+ 
+-    void activateStoredLimits() {
+-        InterruptProtectedBlock lock;
+-        if (storedDigits_ > 0 && storedDigits_ < EMERGENCY_PAUSE_DIGITS_MAX)
+-            thresholdDigits_ = storedDigits_;
+-        if (storedMicrometers_ > 0 && storedMicrometers_ < 300)
+-            maxMicrometers_ = storedMicrometers_;
+-    }
+-
+-    bool disable() {
++    bool autoStart() const { return autoStart_; }
++    void setAutoStart(bool enabled) {
+         InterruptProtectedBlock lock;
+-        const bool wasEnabled = thresholdDigits_ != 0;
+-        thresholdDigits_ = 0;
+-        return wasEnabled;
++        autoStart_ = enabled;
++        resetWindow();
+     }
+-
+-    bool autoStart() const { return autoStart_; }
+-    void setAutoStart(bool enabled) { autoStart_ = enabled; }
+     bool inLearningRange() const { return inLearningRange_; }
+ 
+     bool takeSampleSlot(uint32_t now) {
+@@ -127,12 +132,17 @@
+     }
+ 
+ private:
++    Limits selectedLocked() const {
++        return {selectionMask_ & Threshold ? thresholdDigits_ : int16_t(autoStart_ ? storedDigits_ : 0),
++                selectionMask_ & Maximum ? maxMicrometers_ : storedMicrometers_};
++    }
++    uint8_t selectionMask_ = 0;
+     static constexpr uint32_t sampleIntervalMs = 50;
+ 
+     volatile int16_t thresholdDigits_ = 0;
+     volatile int16_t maxMicrometers_;
+     volatile int16_t storedDigits_ = 0;
+-    volatile int16_t storedMicrometers_ = 0;
++    volatile int16_t storedMicrometers_;
+     bool autoStart_ = false;
+     bool inLearningRange_ = false;
+     uint32_t lastSampleAt_ = 0;
+diff --git a/Repetier/GCodeMotion.cpp b/Repetier/GCodeMotion.cpp
+--- a/Repetier/GCodeMotion.cpp
++++ b/Repetier/GCodeMotion.cpp
+@@ -311,44 +311,35 @@
+ 
+ void setSenseOffsetParameters(GCode* pCommand) {
+     auto& controller = Printer::senseOffsetControl;
+-    const auto stored = controller.storedLimits();
+-    int16_t digits = stored.thresholdDigits, maximum = stored.maxMicrometers;
+-    bool saveDigits = false, saveMaximum = false;
+-    bool error = false;
+-    // Statusänderung P10000 ([digits])
+-    if (pCommand->hasP()) {
+-        if (pCommand->P > 32767)
+-            pCommand->P = 32767;
+-        if (pCommand->P >= 0 && pCommand->P < EMERGENCY_PAUSE_DIGITS_MAX) {
+-            if (pCommand->P) {
+-                Com::printFLN(PSTR("M3909 P [digits]: "), pCommand->P);
+-                digits = int16_t(pCommand->P);
+-                saveDigits = true;
+-            } else {
+-                controller.setThresholdDigits(0);
+-                error = true;
+-            }
+-        } else {
+-            Com::printFLN(PSTR("M3909: invalid P threshold"));
+-            error = true;
+-        }
++    const uint8_t fields = (pCommand->hasP() ? SenseOffsetControl::Threshold : 0)
++                         | (pCommand->hasS() ? SenseOffsetControl::Maximum : 0);
++    // Validate the entire volatile selection before narrowing or writing.
++    if ((fields & SenseOffsetControl::Threshold) &&
++        (pCommand->P < 0 || pCommand->P > SenseOffsetControl::maxThresholdDigits)) {
++        Com::printFLN(PSTR("M3909: invalid P threshold"));
++        return;
+     }
+-
+-    if (pCommand->hasS()) {
+-        if (pCommand->S > 0 && pCommand->S <= 300) {
+-            const int16_t maxMicrometers = pCommand->S;
+-            controller.setMaxMicrometers(maxMicrometers);
+-            Com::printFLN(PSTR("M3909 S:"), maxMicrometers);
+-            maximum = maxMicrometers;
+-            saveMaximum = true;
+-        } else {
+-            Com::printFLN(PSTR("M3909: S outside 1..300 um; calibrate first"));
+-            error = true;
++    if ((fields & SenseOffsetControl::Maximum) &&
++        (pCommand->S < 1 || pCommand->S > SenseOffsetControl::maxOffsetMicrometers)) {
++        Com::printFLN(PSTR("M3909: S outside 1..300 um; calibrate first"));
++        return;
++    }
++    {
++        InterruptProtectedBlock lock;
++        if (Printer::blockAll || Printer::printJob.externalChangesBlocked() ||
++            (fields && (Printer::startLine.active() || isAnyScanRunning()))) return;
++        if (fields) {
++            const SenseOffsetControl::Limits pair{
++                int16_t(fields & SenseOffsetControl::Threshold ? pCommand->P : 0),
++                int16_t(fields & SenseOffsetControl::Maximum ? pCommand->S : 0)};
++            controller.selectFieldsLocked(pair, fields);
+         }
+     }
+-
+-    if (saveDigits || saveMaximum)
+-        EEPROM::storeSenseOffsetSettings(digits, maximum, saveDigits, saveMaximum);
++    // Preserve the established acknowledgement strings for accepted values.
++    if ((fields & SenseOffsetControl::Threshold) && pCommand->P)
++        Com::printFLN(PSTR("M3909 P [digits]: "), pCommand->P);
++    if (fields & SenseOffsetControl::Maximum)
++        Com::printFLN(PSTR("M3909 S:"), int16_t(pCommand->S));
+     if (Printer::printJob.emergencyLocked()) return;
+ 
+     // Statusausgabe per M3909
+@@ -361,8 +352,6 @@
+         Com::printFLN(Com::tSenseOffsetDisabled);
+     }
+ 
+-    if (!error)
+-        queueTask(QueueTask::EnableSenseOffset);
+ }
+ 
+ void setDigitFlowParameters(GCode* pCommand) {
+diff --git a/Repetier/Printer.cpp b/Repetier/Printer.cpp
+--- a/Repetier/Printer.cpp
++++ b/Repetier/Printer.cpp
+@@ -635,10 +635,6 @@
+     HAL::startWatchdog();
+ } // setup()
+ 
+-void Printer::enableSenseOffsetnow(void) {
+-    senseOffsetControl.activateStoredLimits();
+-}
+-
+ void Printer::enableCMPnow(void) {
+     InterruptProtectedBlock lock;
+     if (bedCalibrationReady() && areAxisHomed() && movementUnlocked() && !isAnyScanRunning()
+@@ -647,11 +643,8 @@
+ }
+ 
+ void Printer::admitPrintMotion() {
+-    if (printJob.isIdle()) {
++    if (printJob.isIdle())
+         printJob.admitPrintMotion();
+-        if (zMotion.compensationEnabled() && senseOffsetControl.autoStart())
+-            enableSenseOffsetnow();
+-    }
+ }
+ 
+ bool Printer::needsCMPwait(void) {
+@@ -741,6 +734,7 @@
+     InterruptProtectedBlock noInts;
+     if (!printJob.beginStop())
+         return;
++    senseOffsetControl.resetSelection();
+     Printer::idleStatus.cancel();
+     if (PrintLine::directMoveActive())
+         PrintLine::stopDirectMove();
+diff --git a/Repetier/Printer.h b/Repetier/Printer.h
+--- a/Repetier/Printer.h
++++ b/Repetier/Printer.h
+@@ -633,7 +633,6 @@
+     } // getDirectMM
+ 
+ 
+-    static void enableSenseOffsetnow(void);
+     static bool needsCMPwait(void);
+     static void enableCMPnow(void);
+     static void admitPrintMotion();
+@@ -642,6 +641,7 @@
+         InterruptProtectedBlock lock;
+         zMotion.disableCompensationLocked();
+         extrusionCompensation.publishRatio(0);
++        senseOffsetControl.resetWindow();
+     }
+     static void disableCMPnow(bool wait);
+ 
+diff --git a/Repetier/Homing.cpp b/Repetier/Homing.cpp
+--- a/Repetier/Homing.cpp
++++ b/Repetier/Homing.cpp
+@@ -168,7 +168,6 @@
+         // Establish the unlearned first-layer state for the next print.
+         layers.resetTracking(int32_t(axisStepsPerMM_[Z_AXIS]));
+         zOffset.clearSenseOffset(axisStepsPerMM_[Z_AXIS]);
+-        senseOffsetControl.setThresholdDigits(0);
+         senseOffsetControl.resetWindow();
+ 
+         InterruptProtectedBlock noInts;
+@@ -302,6 +301,9 @@
+ }
+ 
+ void Printer::homeAxesAndEnableCompensation(bool xaxis, bool yaxis, bool zaxis) {
+-    if (homeAxis(xaxis, yaxis, zaxis))
++    if (homeAxis(xaxis, yaxis, zaxis)) {
++        if (xaxis && yaxis && zaxis)
++            senseOffsetControl.resetSelection();
+         enableCMPnow();
++    }
+ }
+diff --git a/Repetier/PressureFeatures.cpp b/Repetier/PressureFeatures.cpp
+--- a/Repetier/PressureFeatures.cpp
++++ b/Repetier/PressureFeatures.cpp
+@@ -29,15 +29,14 @@
+     auto& offset = Printer::zOffset;
+ 
+     if (!Printer::zMotion.compensationEnabled()) {
+-        const bool wasEnabled = controller.disable();
+         if (offset.senseMicrometers())
+             offset.clearSenseOffset(Printer::stepsPerMm(Z_AXIS));
+-        if (wasEnabled)
+-            Com::printFLN(Com::tSenseOffsetDisabled);
+     }
+ 
+     const auto limits = controller.limits();
+-    const bool canLearn = limits.thresholdDigits && Printer::zMotion.compensationEnabled()
++    const bool canLearn = limits.thresholdDigits > 0 && limits.maxMicrometers > 0
++        && Printer::printJob.isPrinting() && Printer::areAxisHomed() && !Printer::blockAll
++        && Printer::zMotion.compensationEnabled()
+         && !Printer::startLine.active() && !pauseSample.wasPaused && Printer::pause.allowsSenseOffsetLearning();
+     if (!canLearn || pauseSample.resetWindow)
+         controller.resetWindow();
+@@ -49,6 +48,11 @@
+         return;
+     }
+ 
++    if (offset.senseMicrometers() >= limits.maxMicrometers) {
++        controller.resetWindow();
++        return;
++    }
++
+     const uint8_t step = controller.observe(pressure, offset.senseMicrometers(), limits);
+     if (!step)
+         return;
+@@ -58,7 +62,10 @@
+     asm volatile("" : : "m"(increment));
+     InterruptProtectedBlock lock;
+     // A queued pause or settings change can arrive while calculating the increment.
+-    if (Printer::pause.allowsSenseOffsetLearning() && Printer::zMotion.compensationEnabled() && controller.limitsMatch(limits))
++    if (controller.inLearningRange() && Printer::printJob.isPrinting() && Printer::areAxisHomed()
++        && !Printer::blockAll && !Printer::startLine.active()
++        && Printer::pause.allowsSenseOffsetLearning() && Printer::zMotion.compensationEnabled()
++        && controller.limitsMatch(limits))
+         offset.applySenseIncrement(increment);
+ }
+ 
+diff --git a/Repetier/QueueTask.h b/Repetier/QueueTask.h
+--- a/Repetier/QueueTask.h
++++ b/Repetier/QueueTask.h
+@@ -7,7 +7,6 @@
+     None = 0,
+     Pause = 4,
+     PauseAndPark = 5,
+-    EnableSenseOffset = 100,
+ };
+ static_assert(sizeof(QueueTask) == 1, "Queue command must fit the shared move byte");
+ 
+diff --git a/Repetier/StepExecutor.cpp b/Repetier/StepExecutor.cpp
+--- a/Repetier/StepExecutor.cpp
++++ b/Repetier/StepExecutor.cpp
+@@ -225,13 +225,6 @@
+             return 1000;
+         }
+ 
+-        case QueueTask::EnableSenseOffset: // M3909
+-        {
+-            Printer::enableSenseOffsetnow();
+-            queue.retireFront();
+-            return 1000;
+-        }
+-
+         default: {
+             // this is an unknown task - we should never end up here
+             queue.retireFront();
+diff --git a/Repetier/PrintJob.cpp b/Repetier/PrintJob.cpp
+--- a/Repetier/PrintJob.cpp
++++ b/Repetier/PrintJob.cpp
+@@ -171,6 +171,7 @@
+         return;
+     }
+     if (beginPresentation()) {
++        Printer::senseOffsetControl.resetSelection();
+         retractForPresentation(); // no retract in already-notified Stop output
+         presentObject(showerrors);
+     }
+diff --git a/Repetier/EepromZoneLive.cpp b/Repetier/EepromZoneLive.cpp
+--- a/Repetier/EepromZoneLive.cpp
++++ b/Repetier/EepromZoneLive.cpp
+@@ -210,7 +210,7 @@
+     case SenseOffset: {
+         const int16_t digits=d.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS),limit=d.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX);
+         Printer::senseOffsetControl.publishStoredLimits(digits,limit);
+-        Printer::senseOffsetControl.setMaxMicrometers(limit);Printer::senseOffsetControl.setAutoStart(d.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART));
++        Printer::senseOffsetControl.setAutoStart(d.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART));
+         Printer::strainGauge.setZeroingEnabled(d.u8(Field::F_RF_ZERO_DIGIT_STATE)==1);
+         Printer::digitCompensation.setDigitZEnabled(d.u8(Field::F_RF_DIGIT_CMP_STATE)==1);break;
+     }
+diff --git a/Repetier/EepromZoneRuntime.cpp b/Repetier/EepromZoneRuntime.cpp
+--- a/Repetier/EepromZoneRuntime.cpp
++++ b/Repetier/EepromZoneRuntime.cpp
+@@ -124,6 +124,7 @@
+         AccessoryOutputs::initializeBoardOutputs();
+         AccessoryOutputs::initializeCaseLight();
+     }
++    Printer::senseOffsetControl.resetSelection();
+     loaded=true;
+     outputsAdmitted=!(pending&OrdinaryAlerts) && !Printer::blockAll;
+     reportRecovery();
+diff --git a/Repetier/UiActions.cpp b/Repetier/UiActions.cpp
+--- a/Repetier/UiActions.cpp
++++ b/Repetier/UiActions.cpp
+@@ -20,42 +20,21 @@
+ #include "Repetier.h"
+ #include "GCodeInput.h"
+ 
+-namespace {
+-constexpr double modMenuSenseLimit = EMERGENCY_PAUSE_DIGITS_MAX * 0.8;
+-constexpr int16_t modMenuSenseMax = modMenuSenseLimit < 32767 ? int16_t(modMenuSenseLimit) : 32767;
+-
+-void adjustModMenuSenseOffset(int16_t digits) {
+-    Printer::senseOffsetControl.setThresholdDigits(digits);
+-    // The Mod Menu remembers ordinary adjustments from 500 digits upwards.
+-    if (digits >= 500)
+-        EEPROM::storeSenseOffsetSettings(digits, 0, true, false);
+-}
+-}
+-
+ void UIDisplay::senseOffsetUpAction() {
+     auto& controller = Printer::senseOffsetControl;
+     const int16_t digits = controller.limits().thresholdDigits;
+-    if (digits == modMenuSenseLimit || digits == 32767) {
+-        controller.setThresholdDigits(0);
+-    } else if (digits > modMenuSenseLimit - 250 || digits > 32767 - 250) {
+-        controller.setThresholdDigits(modMenuSenseMax);
+-    } else {
+-        const int16_t step = digits >= 2000 ? 250 : digits >= 500 ? 100 : 50;
+-        adjustModMenuSenseOffset(digits + step);
+-    }
++    const int16_t maximum = SenseOffsetControl::maxThresholdDigits;
++    const int16_t step = digits >= 2000 ? 250 : digits >= 500 ? 100 : 50;
++    controller.setThresholdDigits(digits >= maximum ? 0
++        : int16_t(RMath::clamp(int32_t(digits) + step, 0, maximum)));
+ }
+ 
+ void UIDisplay::senseOffsetDownAction() {
+     auto& controller = Printer::senseOffsetControl;
+     const int16_t digits = controller.limits().thresholdDigits;
+-    if (digits == 0) {
+-        controller.setThresholdDigits(modMenuSenseMax);
+-    } else if (digits < 50) {
+-        controller.setThresholdDigits(0);
+-    } else {
+-        const int16_t step = digits >= 2000 ? 250 : digits >= 500 ? 100 : 50;
+-        adjustModMenuSenseOffset(digits - step);
+-    }
++    const int16_t step = digits >= 2000 ? 250 : digits >= 500 ? 100 : 50;
++    controller.setThresholdDigits(digits == 0 ? SenseOffsetControl::maxThresholdDigits
++        : int16_t(RMath::clamp(int32_t(digits) - step, 0, SenseOffsetControl::maxThresholdDigits)));
+ }
+ 
+ void UIDisplay::zOffsetPlusAction() {
+diff --git a/Repetier/UiFormatting.cpp b/Repetier/UiFormatting.cpp
+--- a/Repetier/UiFormatting.cpp
++++ b/Repetier/UiFormatting.cpp
+@@ -618,8 +618,10 @@
+             if (c2 == 'M') // %sM : State of the sensible offset
+             {
+                 const int16_t threshold = Printer::senseOffsetControl.limits().thresholdDigits;
+-                if (Printer::zMotion.compensationEnabled() && threshold > 0) {
+-                    if (Printer::senseOffsetControl.inLearningRange() && Printer::pause.allowsQueueAdvance())
++                if (threshold > 0) {
++                    if (Printer::zMotion.compensationEnabled() && Printer::printJob.isPrinting()
++                        && Printer::areAxisHomed() && !Printer::blockAll && !Printer::startLine.active()
++                        && Printer::senseOffsetControl.inLearningRange() && Printer::pause.allowsQueueAdvance())
+                         addStringP(PSTR("^"));
+                     else
+                         addStringP(PSTR("@"));
