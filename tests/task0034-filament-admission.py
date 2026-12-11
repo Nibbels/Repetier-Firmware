@@ -19,7 +19,7 @@ dispatch=(root/"GCodeCommands.cpp").read_text()
 for anchor in ("case 3912:", "case 3079:", "case 104:", "case 109:", "case 3075:"):
     assert anchor in dispatch
 menu=(root/"UiMenu.h").read_text()
-for anchor in ("&ui_menu_ext_maintenance","&ui_menu_quick_preheat_a","&ui_menu_quick_preheat_b","&ui_menu_quick_cooldown"):
+for anchor in ("&ui_menu_go_maintenance","&ui_menu_quick_preheat_a","&ui_menu_quick_preheat_b","&ui_menu_quick_cooldown"):
     assert anchor in menu
 # Panel keys go through the two owners. An edit field or shortcut must not
 # publish motion directly, including a move with a zero XYZ and nonzero E.

@@ -22,6 +22,7 @@ actions=re.findall(r'^constexpr int UI_ACTION_\w+ = \d+;',header,re.M)
 assert len(actions)>100
 action_names=[a.split()[2] for a in actions]
 constants="\n".join(actions)+"\nstatic const int allActions[]={"+",".join(action_names)+"};\n"
+constants+="\n".join(re.findall(r'^constexpr int UI_FLAG_(?:SLOW_ACTION_RUNNING|HOMING) = \d+;',header,re.M))+"\n"
 exclusion=part(header,"    class ScopedActionExclusion {","    void slowAction();")
 bodies=(part(ui,"static bool isPanelExtrusionKey(","// Physical arrows select")+
         part(ui,"void UIDisplay::slowAction() {","} // slowAction")+"}\n"+
@@ -40,7 +41,7 @@ using millis_t=uint32_t;
 #define PSTR(x) x
 #define UI_STATUS(x) ((void)0)
 #define UI_STATUS_UPD(x) ((void)0)
-constexpr int UI_FLAG_SLOW_ACTION_RUNNING=1, keyDebounceMs=10, keyFirstRepeatMs=500,
+constexpr int keyDebounceMs=10, keyFirstRepeatMs=500,
               keyRepeatReductionMs=50,keyMinRepeatMs=50,statusPageRedrawMs=4000,
               menuAutoReturnDelayMs=10000, NUM_EXTRUDER=1, NUM_TEMPERATURE_LOOPS=2;
 static unsigned keyCalls,directCalls,unlocks,stops,resets,stores,tunes,edits,acks,pushes;

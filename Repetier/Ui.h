@@ -136,7 +136,6 @@ constexpr int UI_ACTION_MICROSTEPS_E = 1709;
 
 constexpr int UI_ACTION_SENSEOFFSET_DIGITS = 1710;
 constexpr int UI_ACTION_SENSEOFFSET_MAX = 1711;
-constexpr int UI_ACTION_SENSEOFFSET_AUTOSTART = 1712;
 
 constexpr int UI_ACTION_WOBBLE_FIX_PHASEXY = 1713;
 constexpr int UI_ACTION_WOBBLE_FIX_AMPX = 1715;
@@ -228,13 +227,14 @@ static_assert(sizeof(unsigned int) == sizeof(UIMenu*), "Menu links use one near-
 #endif
 
 constexpr int UI_FLAG_SLOW_ACTION_RUNNING = 4;
+constexpr int UI_FLAG_HOMING = 8;
 
 #define MAX_MENU_LEVELS 6
 
 #include "PanelJogKeys.h"
 
 class UIDisplay {
-    volatile uint8_t flags; // foreground menu dispatch only
+    volatile uint8_t flags; // foreground menu dispatch and scoped panel context
     uint8_t col;                      // current col for buffer prefill
     uint8_t menuLevel;                // current menu level, 0 = info, 1 = group, 2 = groupdata select, 3 = value change
     uint8_t menuPos[MAX_MENU_LEVELS]; // Positions in menu
@@ -253,6 +253,7 @@ public:
     int16_t ui_check_keys() const;
     bool needsFastKeyService(millis_t now) const;
     bool maintenanceOpen() const { return jogKeys_.active(); }
+    bool menuHomingActive() const { return (flags & UI_FLAG_HOMING) != 0; }
     bool maintenanceHoldCurrentLocked() const { return jogKeys_.holding(lastButtonAction); }
     void leaveMaintenanceForHost();
     void initialize(); // Initialize display and keys
@@ -264,21 +265,29 @@ public:
     void serviceDisplay(); // bounded foreground LCD transfer
     // Foreground-only ownership; keep the outer panel owner set across
     // nested homing and diagnostic waits. Fast key sampling and display
-    // refresh do not use this flag. No interrupt mask is held by the scope.
+    // refresh remain available. No interrupt mask is held by the scope.
     class ScopedActionExclusion {
     public:
         explicit ScopedActionExclusion(UIDisplay& display, bool exclude = true)
-            : display_(display), owns_(exclude && !(display.flags & UI_FLAG_SLOW_ACTION_RUNNING)) {
-            if (owns_) display_.flags |= UI_FLAG_SLOW_ACTION_RUNNING;
+            : display_(display), owns_(exclude && !(display.flags & UI_FLAG_SLOW_ACTION_RUNNING)
+                  ? UI_FLAG_SLOW_ACTION_RUNNING : 0) {
+            if (owns_) display_.flags |= owns_;
+        }
+        // Only homing owners call this; ordinary action exclusion is not homing.
+        void markHoming() {
+            if (!(display_.flags & UI_FLAG_HOMING)) {
+                display_.flags |= UI_FLAG_HOMING;
+                owns_ |= UI_FLAG_HOMING;
+            }
         }
         ~ScopedActionExclusion() {
-            if (owns_) display_.flags &= ~UI_FLAG_SLOW_ACTION_RUNNING;
+            if (owns_) display_.flags &= ~owns_;
         }
         ScopedActionExclusion(const ScopedActionExclusion&) = delete;
         ScopedActionExclusion& operator=(const ScopedActionExclusion&) = delete;
     private:
         UIDisplay& display_;
-        const bool owns_;
+        uint8_t owns_;
     };
     void slowAction();
 

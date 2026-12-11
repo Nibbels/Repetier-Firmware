@@ -48,6 +48,7 @@ CPP = r'''
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#include <initializer_list>
 #define private public
 #include "PrintPause.h"
 #include "PrintJob.h"
@@ -71,6 +72,10 @@ struct UIMenuEntry {
     uint8_t filter, nofilter;
     bool showEntry() const;
 };
+struct UIDisplay {
+    uint8_t flags=0;
+#include "homing-owner.inc"
+} uid;
 #include "menu-filter.inc"
 
 int main() {
@@ -94,7 +99,11 @@ int main() {
     using T = PrintJob::Terminal;
     const T terminals[] = {T::None, T::MotionPending, T::MotionDisposed, T::Transport, T::Thermal, T::DiagnosticStorage};
     static_assert(MENU_MODE_PAUSED == 4 && MENU_MODE_PRINTING == 16, "historical menu masks");
+    static_assert(MENU_MODE_RUNNING == 32 && MENU_MODE_HOMING == 64 && MENU_MODE_BUSY == 84,
+                  "derived panel masks do not replace lifecycle state");
+    static_assert(MENU_MODE_PAUSE_TRANSITION == 128, "unsettled pause is a derived panel state");
     const uint8_t masks[] = {0, 4, 16, 20};
+    const uint8_t panelMasks[] = {0, 4, 16, 20, 32, 64, 84, 128, 160};
     unsigned states = 0, filters = 0, modeChecks = 0;
     for (P p : phases)
         for (J j : jobs)
@@ -104,6 +113,7 @@ int main() {
                 Printer::printJob.terminal_ = t;
                 const bool oldPaused = p != P::Running && p != P::RetractRequested &&
                                        p != P::RetractAndParkRequested;
+                const bool settled = p == P::Paused || p == P::Standby;
                 // The completion owner occupies the machine from admission
                 // through tail settlement, presentation or cancellation.
                 // The existing post-drain delay itself is not a busy menu.
@@ -118,15 +128,27 @@ int main() {
                 const uint8_t expected = (oldPaused ? 4 : 0) | (expectedBusy ? 16 : 0);
                 assert(Printer::pause.menuPauseActive() == oldPaused);
                 assert(Printer::pause.isPaused() == (p != P::Running));
+                assert(Printer::pause.isSettled() == settled);
                 assert(Printer::activeMenuModes() == expected);
                 ++states;
                 for (uint8_t f : masks) {
                     assert(Printer::isMenuMode(f) == ((expected & f) == f));
                     ++modeChecks;
-                    for (uint8_t nf : masks) {
+                }
+                for (bool homing : {false,true}) {
+                    uid.flags=homing?UI_FLAG_HOMING:0;
+                    // This independently named oracle includes simultaneous
+                    // print/pause/homing; homing always suppresses live heat
+                    // actions, even when the lifecycle still reports pause.
+                    const uint8_t shown=expected|(homing?64:0)|
+                        ((homing || (expectedBusy && !oldPaused))?32:0)|
+                        ((oldPaused && !settled)?128:0);
+                    assert(uid.menuHomingActive()==homing);
+                    assert(Printer::activeMenuModes()==expected);
+                    for (uint8_t f : panelMasks) for (uint8_t nf : panelMasks) {
                         UIMenuEntry entry{f, nf};
-                        const bool visible = (f == 0 || (f & expected) != 0) &&
-                                             (nf & expected) == 0;
+                        const bool visible = (f == 0 || (f & shown) != 0) &&
+                                             (nf & shown) == 0;
                         assert(entry.showEntry() == visible);
                         ++filters;
                     }
@@ -154,12 +176,16 @@ def main():
     ui = source("Ui.cpp")
     first = ui.index("bool UIMenuEntry::showEntry() const")
     last = ui.index("} // showEntry", first) + len("} // showEntry")
+    header = source("Ui.h")
+    homing_flag = re.search(r"^constexpr int UI_FLAG_HOMING = \d+;", header, re.M)[0]
+    homing_owner = next(line for line in header.splitlines() if "bool menuHomingActive() const" in line)
     with TemporaryDirectory(prefix="rfx-pause-menu-") as directory:
         work = Path(directory)
         (work / "menu-owner.inc").write_text(printer[start:end], encoding="utf-8")
+        (work / "homing-owner.inc").write_text(homing_owner, encoding="utf-8")
         (work / "menu-filter.inc").write_text(ui[first:last], encoding="utf-8")
         src = work / "replay.cpp"
-        src.write_text(CPP, encoding="utf-8")
+        src.write_text(CPP.replace('#include "DisplayModes.h"', '#include "DisplayModes.h"\n' + homing_flag), encoding="utf-8")
         exe = work / "replay"
         # PrintPause owns exactly one restore byte per fitted hotend.
         # Exercise the unchanged named phase/menu oracle in both profiles.

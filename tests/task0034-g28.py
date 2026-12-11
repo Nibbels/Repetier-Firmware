@@ -51,7 +51,7 @@ enum Fault { None, NoSeekContact, StuckClosed, NoRetestContact, QueueReject,
              DriverLost, MechanicalStop, JobBlocked, OffsetShort };
 static Fault fault;
 static int faultAxis, moves[3], refs[3], offsetMoves, digits, reports, eResets;
-static bool contacts[3], homed[3], masked, panel, drain, zSafe, scan, scanAbort, settings;
+static bool contacts[3], homed[3], masked, panel, homingMenu, drain, zSafe, scan, scanAbort, settings;
 static int32_t motor[3], nominal[3];
 static bool mode,modeDuringDrain,scanAdmittedDuringWait,externalScan,stopDuringDigits;
 enum class MaintenanceHandoff { None, Released, Waited };
@@ -66,15 +66,16 @@ struct InterruptProtectedBlock {
 };
 struct UIDisplay {
     void leaveMaintenanceForHost(){
-        assert(panel && !masked && maintenanceHandoff==MaintenanceHandoff::None);
+        assert(panel && homingMenu && !masked && maintenanceHandoff==MaintenanceHandoff::None);
         maintenanceHandoff=MaintenanceHandoff::Released;
     }
     void setStatusP(const char*){assert(!masked);}
     void refreshPage(){assert(!masked);}
     struct ScopedActionExclusion {
-        bool old=panel;
+        bool old=panel, oldHoming=homingMenu;
         explicit ScopedActionExclusion(UIDisplay&){panel=true;}
-        ~ScopedActionExclusion(){panel=old;}
+        void markHoming(){homingMenu=true;}
+        ~ScopedActionExclusion(){panel=old;homingMenu=oldHoming;}
     };
 };
 static UIDisplay uid;
@@ -148,7 +149,7 @@ bool isZHomeSafe(){return zSafe;}
 bool areAxisHomed(){return homed[0]&&homed[1]&&homed[2];}
 void enableCMPnow();
 void servicePanelJog(){
-    assert(panel && !masked && maintenanceHandoff==MaintenanceHandoff::Waited);
+    assert(panel && homingMenu && !masked && maintenanceHandoff==MaintenanceHandoff::Waited);
     maintenanceHandoff=MaintenanceHandoff::None;
 }
 void disableCMPnow(){assert(maintenanceHandoff==MaintenanceHandoff::None);mode=false;targetCmp=0;}
@@ -182,7 +183,7 @@ struct { void clearSenseOffset(float){} } zOffset;
 struct { void setThresholdDigits(int){} void resetWindow(){} } senseOffsetControl;
 struct { void reset(){assert(masked);} } extrusionCompensation;
 bool move(int axis,float distance,bool seek) {
-    assert(panel&&!masked&&!homed[axis]&&!mode&&!targetCmp);
+    assert(panel&&homingMenu&&!masked&&!homed[axis]&&!mode&&!targetCmp);
     ++moves[axis];
     const Fault f=axis==faultAxis?fault:None;
     if(f==QueueReject)return false;
@@ -254,7 +255,10 @@ enum class MotionWait { AllOutputs };
 enum class PauseWait { Cancel, Resume };
 bool waitForMotion(MotionWait,PauseWait){
     assert(panel&&!masked);
-    if(maintenanceHandoff==MaintenanceHandoff::Released)maintenanceHandoff=MaintenanceHandoff::Waited;
+    if(maintenanceHandoff==MaintenanceHandoff::Released){
+        assert(homingMenu);
+        maintenanceHandoff=MaintenanceHandoff::Waited;
+    }
     modeDuringDrain=mode;
     if(scanAdmittedDuringWait)externalScan=true;
     return drain;
@@ -283,7 +287,7 @@ void reset(int axis,Fault f) {
         moves[a]=refs[a]=0;contacts[a]=false;homed[a]=true;
         motor[a]=nominal[a]=100;
     }
-    masked=panel=scan=scanAbort=false;drain=zSafe=settings=true;
+    masked=panel=homingMenu=scan=scanAbort=false;drain=zSafe=settings=true;
     Printer::printJob.blocked=Printer::blockAll=false;
     Printer::xyReferenceFlags=Printer::xHomedMask|Printer::yHomedMask;
     Printer::lockMovement();
@@ -294,12 +298,12 @@ int main(){
     for(int a=0;a<3;++a) {
         reset(a,None);assert(Printer::homeAxis(a==0,a==1,a==2));
         assert(homed[a]&&refs[a]==1&&nominal[a]==0&&contacts[a]);
-        assert(Printer::movementUnlocked()&&!panel&&!masked&&reports==1&&modeDuringDrain&&!mode);
+        assert(Printer::movementUnlocked()&&!panel&&!homingMenu&&!masked&&reports==1&&modeDuringDrain&&!mode);
         assert(moves[a]==(a==Z_AXIS?4:3));
         ++count;
         for(Fault f:{NoSeekContact,StuckClosed,NoRetestContact,QueueReject,DriverLost,MechanicalStop,JobBlocked}) {
             reset(a,f);scan=true;assert(!Printer::homeAxis(a==0,a==1,a==2));
-            assert(!homed[a]&&refs[a]==0&&!Printer::movementUnlocked()&&scanAbort&&!masked&&!panel);
+            assert(!homed[a]&&refs[a]==0&&!Printer::movementUnlocked()&&scanAbort&&!masked&&!panel&&!homingMenu);
             if(f==NoSeekContact||f==QueueReject)assert(moves[a]==1);
             if(f==StuckClosed)assert(moves[a]==(a==Z_AXIS?11:2));
             ++count;

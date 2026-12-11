@@ -273,12 +273,6 @@ void UIDisplay::executeCommandAction(int action) {
         EEPROM::storeDigitCompensation(enabled);
         break;
     }
-    case UI_ACTION_SENSEOFFSET_AUTOSTART: {
-        const bool enabled = !Printer::senseOffsetControl.autoStart();
-        Printer::senseOffsetControl.setAutoStart(enabled);
-        EEPROM::storeSenseAutoStart(enabled);
-        break;
-    }
     case UI_ACTION_RF_DO_MHIER_BED_SCAN: {
         // Macht an, wenn an, macht aus:
         startZOScan();

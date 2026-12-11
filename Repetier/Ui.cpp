@@ -36,7 +36,14 @@ bool UIMenuEntry::showEntry() const {
     bool ret = true;
     uint8_t f, f2;
 
-    const uint8_t menuMode = Printer::activeMenuModes();
+    uint8_t menuMode = Printer::activeMenuModes();
+    if (uid.menuHomingActive())
+        menuMode |= MENU_MODE_HOMING;
+    if ((menuMode & MENU_MODE_HOMING) ||
+        ((menuMode & MENU_MODE_PRINTING) && !(menuMode & MENU_MODE_PAUSED)))
+        menuMode |= MENU_MODE_RUNNING;
+    if ((menuMode & MENU_MODE_PAUSED) && !Printer::pause.isSettled())
+        menuMode |= MENU_MODE_PAUSE_TRANSITION;
     f = HAL::readFlashByte((const char*)&filter);
     if (f != 0)
         ret = (f & menuMode) != 0;
@@ -931,6 +938,33 @@ void UIDisplay::backAction() {
 
 void UIDisplay::adjustMenuPos() {
     while (menuLevel > 0) {
+        // A linked ancestor can disappear while a child editor is open. Validate
+        // the live path before handling either submenu or modification pages.
+        // An unmatched edge belongs to an explicitly pushed page (e.g. a fault
+        // or recovery message); keep that modal page until its own owner exits.
+        bool unwound = false;
+        for (uint8_t child = menuLevel; child > 1; --child) {
+            UIMenu* parent = static_cast<UIMenu*>(menu[child - 1]);
+            if (static_cast<MenuPageKind>(pgm_read_byte(&parent->pageKind)) != MenuPageKind::Submenu)
+                break;
+            const uint8_t position = menuPos[child - 1];
+            if (position >= pgm_read_byte(&parent->numEntries))
+                break;
+            UIMenuEntry** entries = (UIMenuEntry**)pgm_read_word(&parent->entries);
+            UIMenuEntry* entry = (UIMenuEntry*)pgm_read_word(&entries[position]);
+            if (static_cast<MenuEntryKind>(pgm_read_byte(&entry->entryKind)) != MenuEntryKind::Link ||
+                reinterpret_cast<void*>(pgm_read_word(&entry->action)) != menu[child])
+                break;
+            if (!entry->showEntry()) {
+                do { menuEsc(); } while (menuLevel >= child);
+                activeAction = 0;
+                confirmation_ = 0;
+                unwound = true;
+                break;
+            }
+        }
+        if (unwound)
+            continue;
         UIMenu* men = (UIMenu*)menu[menuLevel];
         if (static_cast<MenuPageKind>(HAL::readFlashByte((const char*)&men->pageKind)) != MenuPageKind::Submenu)
             return;
