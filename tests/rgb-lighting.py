@@ -75,7 +75,7 @@ int main() {
 #else
     assert(available()==!HOTEND_COOLER_USES_PIN(X19_PIN));
 #endif
-    check(Black);check(White);check(Red);
+    check(Black);check(White);check({255,0,0});
     for(unsigned i=0;i<256;++i)check({uint8_t(i),uint8_t(255-i),uint8_t(i^0x55)});
     for(uint32_t now:{0u,511u,512u,1023u,1024u,0xffffffffu,0u}) {
         serviceAlarm(now);
