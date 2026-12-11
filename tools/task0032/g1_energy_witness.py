@@ -125,7 +125,7 @@ def project_boundaries(row, selected=SELECTED):
     """Select an old scope by owner/IRQ identity, never by observed numbers.
 
     The caller first validates the complete parent scope. No record is edited;
-    the historical twelve-field report remains an exact projection of it.
+    the historical twelve-generation report remains an exact projection of it.
     """
     observations = row['newGenerationEnergyBoundaries']
     assert set(selected) <= set(observations['selectedGenerations'])

@@ -21,6 +21,8 @@ import struct
 import sys
 
 sys.dont_write_bytecode = True
+import g1_energy_witness as energy_witness
+
 DEFAULT_ROOT = Path(__file__).resolve().parents[2]
 BOARDS = ('RF1000', 'RF2000', 'RF2000v2', 'RF2000-X44')
 # Fixed before observation; no searching for a favorable candidate subset.
@@ -523,6 +525,17 @@ def verify_x_junctions(row, oracle, pacing):
                 fullCaseExactPeriodProof=False, armToTimerDeadlineBoundaryObserved=False)
 
 
+def one_slot_energy_expectation(maximum, acceleration, entry, exit_rate, period):
+    """Exact terminal cap for one independently stoppable, already proved slot."""
+    assert 0 <= entry <= maximum and 0 <= exit_rate <= maximum
+    assert entry*entry <= 2*acceleration and exit_rate*exit_rate <= 2*acceleration
+    assert type(period) is int and period > 0
+    horizon = (maximum*maximum+2*acceleration-1)//(2*acceleration)
+    return dict(entryRate=entry, exitEnergy=exit_rate*exit_rate,
+        clock=dict(ticks=exit_rate*exit_rate, steps=horizon, peak=exit_rate, epochs=0), period=period,
+        profile=dict(startRate=entry, endRate=exit_rate, maximumRate=maximum, acceleration=acceleration))
+
+
 def energy_expectations(oracle):
     """Fixed one-slot boundaries from the retained independent derivation.
 
@@ -541,10 +554,72 @@ def energy_expectations(oracle):
             (e,0,0,0,0,oracle['eMaximum'],oracle['eAcceleration'],oracle['ePeriod'])):
             horizon=(mx*mx+2*acc-1)//(2*acc)
             assert horizon==(3 if g==e else 6)
-            result[g]=dict(entryRate=start,exitEnergy=end*end,
-                clock=dict(ticks=energy,steps=horizon,peak=root,epochs=0),period=period,
-                profile=dict(startRate=start,endRate=end,maximumRate=mx,acceleration=acc))
+            result[g]=one_slot_energy_expectation(mx,acc,start,end,period)
+            assert result[g]['clock']==dict(ticks=energy,steps=horizon,peak=root,epochs=0)
     return result
+
+
+def full_energy_expectations(oracle, nominal):
+    """Reuse independent nominal outputs, never observed profile/clock fields.
+
+    A full-rate one-step pair reaches the first terminal cap exactly. Its
+    independently derived successor entry follows the same continuation
+    fraction. The stored terminal root is distinct from a rest denominator.
+    """
+    order = [s['line'] for s in oracle['expected'] if s['primarySteps']]
+    assert nominal.get('checkedNewGenerations') == 36
+    assert nominal.get('checkedNominalPeriodGenerations') == order
+    assert 'geometryRootWitness' in nominal, 'all36 energy requires the explicit same-image root witness'
+    xscope = nominal['xJunctionScope']
+    assert xscope['checkedGenerations'] == list(X_GENERATIONS)
+    expected = {}
+    for x in xscope['chains']:
+        g = x['generation']
+        assert g in X_GENERATIONS and g not in expected
+        expected[g] = one_slot_energy_expectation(x['maximum'], AX, x['entry'], x['exit'], x['nominalConsumedPeriod'])
+    for e in nominal['preparationScope']['eOnlyRestPeriods']:
+        g = e['generation']
+        assert g not in expected and e['entry'] == e['exit'] == 0
+        expected[g] = one_slot_energy_expectation(e['maximum'], e['acceleration'], 0, 0, e['nominalConsumedPeriod'])
+    assert set(expected) == set(order) and len(order) == 36
+    blocks = []
+    for pair in xscope['joins']:
+        a,b = pair['generations']
+        previous,following = pair['stationaryBarriers']
+        assert order[order.index(a)-1:order.index(a)+3] == [previous,a,b,following]
+        assert expected[b]['entryRate'] == continuation_rate(expected[b]['profile']['startRate'],
+            expected[a]['profile']['endRate'], expected[a]['clock']['peak'])
+        blocks.append((previous,a,b,following))
+    assert len(blocks) == 11
+    legacy = energy_expectations(oracle)
+    assert {g:expected[g] for g in legacy} == legacy, 'legacy energy expectations changed'
+    return {g:expected[g] for g in order}, tuple(blocks)
+
+
+def verify_energy_scope(row, oracle, nominal):
+    """Dispatch known record scopes after nominal and root verification.
+
+    Legacy12 remains usable without a new root witness. A present full36
+    record set must have the complete independent premise; never downgrade it.
+    """
+    # Keep this verifier's module, loaded before declared_oracle adds the
+    # explicitly supplied historical producer root to sys.path.
+    SELECTED = energy_witness.SELECTED
+    verify_boundaries = energy_witness.verify_boundaries
+    selected = row['newGenerationEnergyBoundaries']['selectedGenerations']
+    if selected == list(SELECTED):
+        return verify_boundaries(row, energy_expectations(oracle))
+    order = [s['line'] for s in oracle['expected'] if s['primarySteps']]
+    assert selected == order and len(order) == 36, 'unknown or partial energy generation selection'
+    assert nominal.get('checkedNewGenerations') == 36 and 'geometryRootWitness' in nominal, (
+        'all36 energy requires explicit same-image root witness and complete independent36 nominal proof')
+    expected, blocks = full_energy_expectations(oracle, nominal)
+    checked = verify_boundaries(row, expected, selected=order, x_selected=X_GENERATIONS, blocks=blocks)
+    legacy_row = energy_witness.project_boundaries(row)
+    checked['legacySubset'] = verify_boundaries(legacy_row, energy_expectations(oracle))
+    checked['legacyProjectionSha256'] = hashlib.sha256(json.dumps(
+        legacy_row['newGenerationEnergyBoundaries'], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    return checked
 
 
 def verify(document, oracle, root, geometry_root_witness=None):
@@ -698,8 +773,7 @@ def verify(document, oracle, root, geometry_root_witness=None):
     result['energyBoundaryObserved']=False
     result['energyBoundaryCheckedGenerations']=0
     if 'newGenerationEnergyBoundaries' in row:
-        from g1_energy_witness import verify_boundaries
-        result['energyBoundary']=verify_boundaries(row,energy_expectations(oracle))
+        result['energyBoundary']=verify_energy_scope(row,oracle,result)
         result['energyBoundaryObserved']=True
         result['energyBoundaryCheckedGenerations']=len(result['energyBoundary']['selectedGenerations'])
     return result
@@ -767,10 +841,11 @@ def main():
         'Repetier/StepExecutor.h','tools/task0032/current-direct-energy-linked.py',
         'Repetier/MoveQueue.h','Repetier/PreparedQueuedProfile.h',
         'tools/task0032/g1_period_scope.py','tools/task0032/joint-chain-window.py']
-    output=dict(scope='Offline 36 independent pacing maxima and '+('36' if root_witness is not None else '20')+'-of-36 nominal consumed periods; optional original12 post-Timer1 energy scope when present. No firmware execution, physical E-gap or arm/deadline observation.',
+    output=dict(scope='Offline 36 independent pacing maxima and '+('36' if root_witness is not None else '20')+'-of-36 nominal consumed periods; observed post-Timer1 energy scope is validated as legacy12 or complete36 with its explicit root prerequisite. No firmware execution, physical E-gap or arm/deadline observation.',
         **coverage,
         prerequisiteVerifierOriginSha256='ed2594d4d3a2783cab3af316332a10fe039541a105d70718e687a4833628436a',
         energyExpectationSource='energy_expectations in the file bound by verifierSha256',
+        energyBoundaryVerifierSha256=digest(energy_witness.__file__),
         requireEnergyBoundaries=args.require_energy_boundaries,
         geometryRootWitness=(dict(path=str(args.geometry_root_witness.resolve()),sha256=digest(args.geometry_root_witness))
                              if args.geometry_root_witness is not None else None),
