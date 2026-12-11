@@ -287,6 +287,15 @@ def main():
     shared = runpy.run_path(str(tests / "task0043-preset-writers.py"))
     with TemporaryDirectory(prefix="rfx-task0043-standard-selection-") as temp:
         build = Path(temp)
+        # Exercise the actual production owner's positive-domain API before
+        # creating the historical comparison overlay in this directory.
+        domain = build / "selection-domain"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
+                        "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined",
+                        "-fno-sanitize-recover=all", "-I", str(fw),
+                        str(tests / "task0043-selection-domain.cpp"),
+                        "-o", str(domain)], check=True)
+        subprocess.run([str(domain)], check=True, timeout=30)
         for name, content in fragments(tests, fw).items():
             (build / name).write_text(content, encoding="utf-8")
         cpp = build / "standard.cpp"

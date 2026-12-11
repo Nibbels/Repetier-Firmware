@@ -10,6 +10,26 @@ public:
         int16_t maxMicrometers;
     };
 
+    // Selected positive force domain. Context eligibility is independent.
+    // These helpers become the shared writer contract at the coherent cutover;
+    // the historical internal disable/activation paths are not changed here.
+    static constexpr int16_t minimumThresholdDigits = 500;
+    static constexpr int16_t standardThresholdDigits = 7500;
+    static constexpr bool validSelectionDigits(int32_t value) {
+        return value >= minimumThresholdDigits && value <= EMERGENCY_PAUSE_DIGITS_MAX;
+    }
+
+    // One live panel key press, starting from a valid selected P.
+    static int16_t thresholdAfterPanelStep(int16_t digits, bool increase) {
+        const int16_t step = digits >= 2000 ? 250 : 100;
+        const int32_t next = int32_t(digits) + (increase ? step : -step);
+        if (next < minimumThresholdDigits)
+            return minimumThresholdDigits;
+        if (next > EMERGENCY_PAUSE_DIGITS_MAX)
+            return EMERGENCY_PAUSE_DIGITS_MAX;
+        return int16_t(next);
+    }
+
     constexpr explicit SenseOffsetControl(int16_t maxMicrometers)
         : maxMicrometers_(maxMicrometers) {}
     SenseOffsetControl(const SenseOffsetControl&) = delete;
