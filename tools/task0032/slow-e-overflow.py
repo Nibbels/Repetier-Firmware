@@ -76,8 +76,9 @@ PINS = {
     # Both Q18 and CU-025 source changes retained; recompute linked costs.
     # CU070: all call sites saved SREG and masked immediately. Only the
     # unused deferred constructor mode is gone. Restore/relock and interrupt
-    # owners are unchanged. Recompute linked costs for the actual image.
-    "HAL.h": "45862e434b2c7dca06c58606996a681cd9c9c802",
+    # owners are unchanged. Force the former in-place SREG save/CLI after
+    # the parameter removal. Recompute linked costs for the actual image.
+    "HAL.h": "e1d4d58e69104bea108f55603678a86c06dbf107",
     "RMathBounds.h": "5442331a651267ba8019ea8b8bdcc96f5b2f6885",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",
