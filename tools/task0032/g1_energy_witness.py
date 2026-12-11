@@ -371,152 +371,204 @@ def project_boundaries(row, selected=SELECTED):
         selectedGenerations=list(selected), records=[by_irq[k] for k in keys]))
 
 
-def verify_boundaries(row, expected, *, selected=SELECTED, x_selected=X_SELECTED, blocks=BLOCKS):
-    """Check observations against independently supplied boundary expectations.
+def _one_slot_contract(expected, selected, x_selected, joins):
+    return dict(case='xe-quarter-96', generations=tuple(selected),
+        xGenerations=tuple(sorted(x_selected)), joins=tuple(joins),
+        profiles={g:dict(primarySteps=1,profile=w['profile']) for g,w in expected.items()},
+        slots={g:(dict(w,ordinal=1,remainingBefore=1,periodStoreExpected=True),)
+               for g,w in expected.items()})
 
-    The caller must first establish the existing manifest, complete caller-count,
-    endpoint-chain, fixed-period and same-vector handoff premises. This checker
-    never chooses expectations from observed maxima, roots or periods.
-    """
-    assert row['case'] == 'xe-quarter-96' and row['newGenerationExactPeriodProof'] is False
-    selected = tuple(selected)
-    assert selected and selected == tuple(sorted(set(selected)))
-    assert set(expected) == set(selected) and set(x_selected) <= set(selected)
-    observations = row['newGenerationEnergyBoundaries']
-    assert observations['selectedGenerations'] == list(selected)
+
+def _checked_slot_contract(contract):
+    """Structural checks only; all numerical slot expectations come from the caller."""
+    selected=tuple(contract['generations']);xs=frozenset(contract['xGenerations'])
+    profiles,slots=contract['profiles'],contract['slots'];joins=list(contract['joins'])
+    assert selected and selected==tuple(sorted(set(selected)))
+    assert all(type(g) is int and g>0 for g in selected)
+    assert set(profiles)==set(slots)==set(selected) and xs<=set(selected)
+    pairs={(a,b) for a,b in zip(selected,selected[1:]) if a in xs and b in xs}
+    assert len(joins)==len(set(joins)) and set(joins)<=pairs
+    for g in selected:
+        n=profiles[g]['primarySteps'];profile=profiles[g]['profile']
+        assert type(n) is int and n>0 and len(slots[g])==n
+        assert set(profile)=={'startRate','endRate','maximumRate','acceleration'}
+        assert all(type(v) is int for v in profile.values())
+        assert profile['maximumRate']>0 and profile['acceleration']>0
+        for ordinal,want in enumerate(slots[g],1):
+            assert want['ordinal']==ordinal and type(want['ordinal']) is int, ('slot ordinal',g,ordinal)
+            assert want['remainingBefore']==n-ordinal+1, ('slot remaining contract',g,ordinal)
+            assert want['profile']==profile and want['exitEnergy']==profile['endRate']**2
+            assert type(want['periodStoreExpected']) is bool
+            assert type(want['period']) is int and 0<want['period']<1<<24
+            assert 0<=want['entryRate']<=profile['maximumRate']
+            assert set(want['clock'])=={'ticks','steps','peak','epochs'}
+            assert want['clock']['steps']>0 and want['clock']['epochs']==0
+            if ordinal==1:
+                assert want['periodStoreExpected'], ('initial slot must publish',g)
+            else:
+                previous=slots[g][ordinal-2]
+                assert want['entryRate']==previous['clock']['peak'], ('slot root continuity',g,ordinal)
+                if not want['periodStoreExpected']:
+                    maximum=profile['maximumRate']
+                    assert previous['entryRate']==previous['clock']['peak']==want['entryRate']==maximum
+                    assert previous['clock']['ticks']==maximum**2
+                    assert want['clock']==previous['clock'] and want['period']==previous['period']
+                    assert want['remainingBefore']>want['clock']['steps'], ('cruise outside horizon',g,ordinal)
+    return selected,xs,profiles,slots,joins
+
+
+def _slot_boundary_evidence(row, contract):
+    """One complete owner/IRQ/energy census for independently declared slots."""
+    selected,x_selected,profiles,slots,joins=_checked_slot_contract(contract)
+    assert row['case']==contract['case'] and row['newGenerationExactPeriodProof'] is False
+    observations=row['newGenerationEnergyBoundaries']
+    assert observations['selectedGenerations']==list(selected)
     assert observations['armToTimerDeadlineBoundaryObserved'] is False
     assert observations['fullCaseExactPeriodProof'] is False
-    planner = row['actualPlanner']
-    generations = {g['generation']: g for g in planner['generations']}
-    owner = boundary_owner(planner)
-    events = boundary_events
-    counts = planner['countEvents']; count_stamps = [e['cycle'] for e in counts]
+    planner=row['actualPlanner'];generations={g['generation']:g for g in planner['generations']}
+    owner=boundary_owner(planner);events=boundary_events
+    counts=planner['countEvents'];count_stamps=[e['cycle'] for e in counts]
+    completed={g:0 for g in selected}
     def one(rows):
-        assert len(rows) == 1, ('expected one boundary', len(rows))
+        assert len(rows)==1, ('expected one boundary',len(rows))
         return rows[0]
-    def profile(snapshot, g):
-        for field, value in expected[g]['profile'].items():
-            assert snapshot[field] == value, ('numerical endpoint/profile', g, field, snapshot[field], value)
-    def state(snapshot, t):
-        g = snapshot['generation']
-        assert g == owner(t), ('active generation owner', t, g, owner(t))
-        count = counts[bisect_left(count_stamps, t)-1]['count']
-        assert snapshot['count'] == count
+    def profile(snapshot,g):
+        for field,value in profiles[g]['profile'].items():
+            assert snapshot[field]==value, ('numerical endpoint/profile',g,field,snapshot[field],value)
+    def state(snapshot,t):
+        g=snapshot['generation']
+        assert g==owner(t), ('active generation owner',t,g,owner(t))
+        count=counts[bisect_left(count_stamps,t)-1]['count']
+        assert snapshot['count']==count
         if g is None:
-            assert snapshot['activePointer'] == '0x0' and snapshot['profile'] is None
+            assert snapshot['activePointer']=='0x0' and snapshot['profile'] is None
             assert snapshot['activationCycle'] is None
             return  # directionOwner and clock may legally retain stale values.
-        generation = generations[g]
-        assert snapshot['readIndex'] == generation['slot']
-        assert snapshot['activePointer'] == generation['latest']['address']
-        assert snapshot['profile']['slot'] == generation['slot']
-        activated = generation['activationCycle']
-        assert snapshot['activationCycle'] == (activated if activated < t else None)
-        if g not in expected or snapshot['activationCycle'] is None:
+        generation=generations[g]
+        assert snapshot['readIndex']==generation['slot']
+        assert snapshot['activePointer']==generation['latest']['address']
+        assert snapshot['profile']['slot']==generation['slot']
+        activated=generation['activationCycle']
+        assert snapshot['activationCycle']==(activated if activated<t else None)
+        if g not in slots or snapshot['activationCycle'] is None:
             return
-        want = expected[g]
-        profile(snapshot['profile'], g)
-        assert snapshot['directionOwner'] == 1 and snapshot['queuedPrimarySteps'] == 1
-        assert snapshot['profile']['remaining'] in (0, 1)
-        # queuedRate is the inherited/completed entry root, whereas clock.peak
-        # is the already armed end root. They deliberately differ at the join.
-        rate = want['entryRate'] if snapshot['profile']['remaining'] else want['clock']['peak']
-        assert snapshot['queuedRate'] == rate, ('queued entry/completed rate', g, snapshot['queuedRate'], rate)
-        assert snapshot['queuedExitEnergy'] == want['exitEnergy'], ('exit reserve', g)
-        assert snapshot['clock'] == want['clock'], ('armed clock', g, snapshot['clock'], want['clock'])
-        assert snapshot['stepIntervalTicks'] == want['period'], ('armed period', g)
+        n=profiles[g]['primarySteps'];left=n-completed[g]
+        assert 0<=left<=n
+        want=slots[g][min(completed[g],n-1)]
+        profile(snapshot['profile'],g)
+        assert snapshot['directionOwner']==1 and snapshot['queuedPrimarySteps']==n
+        assert snapshot['profile']['remaining']==left, ('logical slot remaining',g,completed[g],left)
+        # The entry root is retained through arming. Exhausted E owners may
+        # hold the completed final root while their physical suffix drains.
+        rate=want['entryRate'] if left else want['clock']['peak']
+        assert snapshot['queuedRate']==rate, ('queued entry/completed rate',g,snapshot['queuedRate'],rate)
+        assert snapshot['queuedExitEnergy']==want['exitEnergy'], ('exit reserve',g)
+        assert snapshot['clock']==want['clock'], ('armed clock',g,snapshot['clock'],want['clock'])
+        assert snapshot['stepIntervalTicks']==want['period'], ('armed period',g)
 
-    relevant = selected_boundary_irqs(row, selected, owner)
-    records = observations['records']
-    assert [(r['start'], r['end']) for r in records] == [(i['start'], i['end']) for i in relevant], 'missing/extra/reordered Timer1 boundary'
-    for record, irq in zip(records, relevant):
-        state(record['before'], irq['start']); state(record['after'], irq['end'])
-        assert record['activations'] == events(planner['activations'], irq)
-        assert record['retirements'] == events(planner['retirements'], irq)
-        if record['after']['generation'] is None and any(r['generation'] in selected for r in record['retirements']):
-            assert record['after']['queuedRate'] == 0, 'stationary retirement retained rate'
-            assert record['after']['queuedExitEnergy'] == 0, 'stationary retirement retained exit reserve'
-        old = record['before']['generation']
-        assert record['consumedGeneration'] == old and record['consumedSlots'] in (0, 1)
+    relevant=selected_boundary_irqs(row,selected,owner);records=observations['records']
+    assert [(r['start'],r['end']) for r in records]==[(i['start'],i['end']) for i in relevant], 'missing/extra/reordered Timer1 boundary'
+    for record,irq in zip(records,relevant):
+        state(record['before'],irq['start'])
+        assert record['activations']==events(planner['activations'],irq)
+        assert record['retirements']==events(planner['retirements'],irq)
+        old=record['before']['generation']
+        assert record['consumedGeneration']==old and record['consumedSlots'] in (0,1)
         if old is None:
-            assert record['oldSlotAfter'] is None and record['consumedSlots'] == 0
+            assert record['oldSlotAfter'] is None and record['consumedSlots']==0
         else:
-            old_after = record['oldSlotAfter']
-            assert old_after['slot'] == generations[old]['slot']
-            assert old_after['remaining'] == record['before']['profile']['remaining']-record['consumedSlots']
-            if record['after']['generation'] == old:
-                assert old_after == record['after']['profile'], 'same-owner post-vector slot mismatch'
-            if old in expected: profile(old_after, old)
+            old_after=record['oldSlotAfter']
+            assert old_after['slot']==generations[old]['slot']
+            assert old_after['remaining']==record['before']['profile']['remaining']-record['consumedSlots']
+            if record['after']['generation']==old:
+                assert old_after==record['after']['profile'], 'same-owner post-vector slot mismatch'
+            if old in slots:profile(old_after,old)
         if record['consumedSlots']:
-            assert record['consumedPeriod'] == record['before']['stepIntervalTicks']
+            assert record['consumedPeriod']==record['before']['stepIntervalTicks']
+            if old in completed:
+                assert completed[old]<profiles[old]['primarySteps'], ('extra logical consumption',old)
+                completed[old]+=1
         else:
             assert record['consumedPeriod'] is None
+        state(record['after'],irq['end'])
+        if record['after']['generation'] is None and any(r['generation'] in selected for r in record['retirements']):
+            assert record['after']['queuedRate']==0, 'stationary retirement retained rate'
+            assert record['after']['queuedExitEnergy']==0, 'stationary retirement retained exit reserve'
 
-    starts, consumptions = {}, {}
+    starts,consumptions={},{}
     for g in selected:
-        starts[g] = one([r for r in records if any(a['generation'] == g for a in r['activations'])])
-        first = starts[g]['after']
-        assert first['generation'] == g and first['profile']['remaining'] == 1
-        assert first['queuedRate'] == expected[g]['entryRate']
-        consumed = consumptions[g] = one([r for r in records if r['consumedGeneration'] == g and r['consumedSlots'] == 1])
-        assert consumed['before']['profile']['remaining'] == 1
-        observed = one([p for p in row['armedPrimaryPeriods'] if p['generation'] == g])
-        assert consumed['consumedPeriod'] == observed['period'] == expected[g]['period']
-        # Bind claimed consumption to the existing independent physical/base
-        # event. E retirement need not be in that vector: a suffix may drain.
+        n=profiles[g]['primarySteps']
+        assert completed[g]==n, ('complete logical consumptions',g,completed[g],n)
+        starts[g]=one([r for r in records if any(a['generation']==g for a in r['activations'])])
+        first=starts[g]['after']
+        assert first['generation']==g and first['profile']['remaining']==n
+        assert first['queuedRate']==slots[g][0]['entryRate']
+        consumed=consumptions[g]=[r for r in records if r['consumedGeneration']==g and r['consumedSlots']==1]
+        assert len(consumed)==n
+        observed=[p for p in row['armedPrimaryPeriods'] if p['generation']==g]
+        assert observed==[dict(generation=g,period=w['period']) for w in slots[g]], ('complete logical periods',g)
         if g in x_selected:
-            event = one([p for p in planner['physicalXYZEdges']
-                         if p['generation'] == g and p['axis'] == 'X' and p['value'] == 1])
-            assert event['sign'] == 1
+            physical=[p for p in planner['physicalXYZEdges'] if p['generation']==g and p['axis']=='X' and p['value']==1]
+            assert all(p['sign']==1 for p in physical)
         else:
-            event = one([p for p in row['extrusion']['publications']
-                         if p['kind'] == 'base' and owner(p['cycle']+1) == g])
-            assert event['delta'] == 1
-        assert consumed['start'] <= event['cycle'] < consumed['end'], ('consumption event IRQ', g)
-        assert starts[g]['end'] <= consumed['start']
-    for _, a, b, e in blocks:
-        handoff = consumptions[a]
+            physical=[p for p in row['extrusion']['publications'] if p['kind']=='base' and owner(p['cycle']+1)==g]
+            assert all(p['delta']==1 for p in physical)
+        assert len(physical)==n, ('complete physical/base consumptions',g,len(physical),n)
+        for ordinal,(record,want,event) in enumerate(zip(consumed,slots[g],physical),1):
+            assert record['before']['profile']['remaining']==want['remainingBefore']
+            assert record['consumedPeriod']==want['period']
+            assert record['start']<=event['cycle']<record['end'], ('consumption event IRQ',g,ordinal)
+        assert starts[g]['end']<=consumed[0]['start']
+    for a,b in joins:
+        handoff=consumptions[a][-1]
         assert handoff is starts[b]
-        assert handoff['before']['generation'] == a and handoff['after']['generation'] == b
-        # Independent entry expectations already apply the continuation ratio.
-        # An unequal integer pair must not inherit the old integer root verbatim.
-        assert handoff['after']['queuedRate'] == expected[b]['entryRate']
-        if expected[b]['entryRate'] == expected[a]['clock']['peak']:
-            assert handoff['after']['queuedRate'] == handoff['before']['clock']['peak']
-        assert consumptions[b]['end'] <= starts[e]['start']
-    return dict(energyBoundaryObserved=True, selectedGenerations=list(selected),
-        completeSelectedTimer1Boundaries=len(records), initialArmsChecked=len(selected),
-        beforeConsumptionStatesChecked=len(selected), actualSameVectorJoinsChecked=len(blocks),
-        armToTimerDeadlineBoundaryObserved=False, fullCaseExactPeriodProof=False)
+        assert handoff['before']['generation']==a and handoff['after']['generation']==b
+        assert handoff['after']['queuedRate']==slots[b][0]['entryRate']
+        if slots[b][0]['entryRate']==slots[a][-1]['clock']['peak']:
+            assert handoff['after']['queuedRate']==handoff['before']['clock']['peak']
+    result=dict(energyBoundaryObserved=True,selectedGenerations=list(selected),
+        completeSelectedTimer1Boundaries=len(records),initialArmsChecked=len(selected),
+        beforeConsumptionStatesChecked=sum(completed.values()),actualSameVectorJoinsChecked=len(joins),
+        armToTimerDeadlineBoundaryObserved=False,fullCaseExactPeriodProof=False)
+    return result,starts,consumptions
 
 
-def verify_timer_commits(row, expected, blocks, layout):
-    """Finite nominal36 arm/commit proof after the independent energy proof.
+def _verify_slot_boundaries(row, contract):
+    result,_,_=_slot_boundary_evidence(row,contract)
+    return dict(result,logicalArmsChecked=sum(p['primarySteps'] for p in contract['profiles'].values()))
 
-    Only the observed no-wrap, no-pending, zero-correction paths are admitted.
-    TCNT low/high bytes establish time; OCR bytes establish commits. Saved
-    epochs, TOPs and rests are counterchecks, never numerical expectations.
-    The caller authenticates layout, producer sources and nominal36 first.
+
+def verify_boundaries(row, expected, *, selected=SELECTED, x_selected=X_SELECTED, blocks=BLOCKS):
+    """Preserve the historical12/full36 one-slot domain and exact report shape."""
+    assert row['case']=='xe-quarter-96' and row['newGenerationExactPeriodProof'] is False
+    selected=tuple(selected)
+    assert selected and selected==tuple(sorted(set(selected))) and len(selected) in (12,36)
+    assert set(expected)==set(selected) and set(x_selected)<=set(selected)
+    contract=_one_slot_contract(expected,selected,x_selected,[(a,b) for _,a,b,_ in blocks])
+    result,starts,consumptions=_slot_boundary_evidence(row,contract)
+    for _,a,b,e in blocks:
+        assert consumptions[b][-1]['end']<=starts[e]['start']
+    return result
+
+
+def _verify_slot_timer_commits(row, contract, layout):
+    """One raw Timer1 proof for every independently declared logical slot.
+
+    The caller has already proved the manifest, immutable nominal profiles and
+    full energy ledger. Stores and logical arms are distinct: a declared cruise
+    arm can retain its period while still anchoring a new nominal target.
     """
-    selected=tuple(sorted(expected))
-    assert len(selected)==36 and row['case']=='xe-quarter-96'
+    selected,xs,profiles,slots,joins=_checked_slot_contract(contract)
+    assert row['case']==contract['case']
     observations=row['newGenerationEnergyBoundaries']
     assert observations['selectedGenerations']==list(selected)
     records=observations['records']
     assert records and all(isinstance(r.get('timerCommit'),dict) for r in records), 'complete timer observations'
     planner=row['actualPlanner'];owner=boundary_owner(planner)
     states={s['generation']:s for s in planner['generations']}
-    assert all(g in states and states[g]['expected']['primarySteps']==1 for g in selected)
-    xs={g for g in selected if states[g]['expected']['primaryAxis']==0}
-    assert len(xs)==24 and all(states[g]['expected']['primaryAxis']==3 for g in set(selected)-xs)
+    assert all(g in states and states[g]['expected']['primarySteps']==profiles[g]['primarySteps'] for g in selected)
+    assert all(states[g]['expected']['primaryAxis']==(0 if g in xs else 3) for g in selected)
     pairs={(a,b) for a,b in zip(selected,selected[1:]) if a in xs and b in xs}
-    joins=[(a,b) for previous,a,b,following in blocks]
-    assert len(pairs)==11 and len(joins)==len(set(joins)) and set(joins)<=pairs
-    for previous,a,b,following in blocks:
-        assert list(selected[selected.index(a)-1:selected.index(a)+3])==[previous,a,b,following]
-        assert expected[a]['profile']['endRate']>0 and expected[b]['entryRate']>0
-    for a,b in pairs-set(joins):
-        assert all(expected[g]['profile']['startRate']==expected[g]['profile']['endRate']==0 for g in (a,b))
     relevant=selected_boundary_irqs(row,selected,owner)
     assert [(r['start'],r['end']) for r in records]==[(i['start'],i['end']) for i in relevant], 'complete selected timer census'
     all_irqs=[i for i in row['irqSpans'] if i['vector']==17 and not i['nested']]
@@ -572,7 +624,15 @@ def verify_timer_commits(row, expected, blocks, layout):
         assert covered==end, ('unexplained period store gap',covered,end)
     epoch=previous_top=previous_index=None
     rest=0;active=None
-    arms={};consumptions=[];transfers=[];roles={k:0 for k in ('start','transfer','wait','stationary')}
+    arms={};consumptions=[];transfers=[];roles={k:0 for k in ('start','transfer','rearm','wait','stationary')}
+    completed={g:0 for g in selected};stored={g:0 for g in selected};last_store={}
+    physical={}
+    for g in selected:
+        if g in xs:
+            physical[g]=[e for e in planner['physicalXYZEdges'] if e['generation']==g and e['axis']=='X' and e['value']==1]
+        else:
+            physical[g]=[e for e in row['extrusion']['publications'] if e['kind']=='base' and owner(e['cycle']+1)==g]
+        assert len(physical[g])==profiles[g]['primarySteps'], ('complete physical/base consumptions',g)
     counters=queue_returns=correction_returns=0
     extensions=[];tails=[];headroom=[]
     for record in records:
@@ -638,23 +698,22 @@ def verify_timer_commits(row, expected, blocks, layout):
         assert record['consumedGeneration']==old and record['consumedSlots'] in (0,1)
         publications=timer['periodPublications']
         assert len(publications)<=1
-        anchor=None
+        anchor=None;completed_arm=None
         if record['consumedSlots']:
-            assert rest==0 and active is not None and old==active['generation']
+            assert rest==0 and active is not None and old==active['generation'], 'logical consumption requires ready arm'
+            ordinal=completed[old]+1
+            assert active['ordinal']==ordinal and ordinal<=profiles[old]['primarySteps']
+            want=slots[old][ordinal-1]
             assert epoch==active['nominalTarget'], ('nominal consumption compare shifted',old)
-            assert record['consumedPeriod']==expected[old]['period']==active['period']
+            assert record['consumedPeriod']==want['period']==active['period']
             anchor=one([s for s in samples if s['role']!='guard'],'one consumed-slot anchor')
             assert anchor['role']=='queue-anchor' and anchor['generation']==old
-            if old in xs:
-                edge=one([e for e in planner['physicalXYZEdges'] if e['generation']==old and e['axis']=='X' and e['value']==1], 'consumed X edge')
-            else:
-                edge=one([e for e in row['extrusion']['publications'] if e['kind']=='base' and
-                          record['start']<=e['cycle']<record['end'] and owner(e['cycle']+1)==old], 'consumed E base publication')
-                assert edge['delta']==1
+            edge=physical[old][ordinal-1]
+            if old not in xs:assert edge['delta']==1
             assert record['start']<edge['cycle']<anchor['cycle']<record['end']
             consumptions.append(dict(generation=old,compareEpoch=epoch,nominalTarget=active['nominalTarget'],
-                                     irqEntry=record['start'],anchorCycle=anchor['cycle']))
-            active=None
+                                     irqEntry=record['start'],anchorCycle=anchor['cycle'],ordinal=ordinal))
+            completed[old]=ordinal;completed_arm=active;active=None
         else:
             assert record['consumedPeriod'] is None
         if rest:
@@ -668,37 +727,66 @@ def verify_timer_commits(row, expected, blocks, layout):
             assert queue['entryOwner']['generation']==old and queue['returnOwner']['generation']==new
             if anchor:
                 assert queue['entryCycle']<anchor['cycle']<queue['resumeCycle']
-            if publications:
-                publication,=publications;stores=publication['stores'];g=publication['generation']
-                assert g==new and g in expected and g not in arms and publication['publicationNumber']==1
-                assert publication['slot']==states[g]['slot']
-                assert len(stores)==4
-                assert [e['address'] for e in stores]==list(range(binding['periodAddress'],binding['periodAddress']+4))
-                assert [e['pc'] for e in stores]==binding['periodStorePcs']
-                for e in stores:
-                    access(e,'write',record)
-                    assert (e['generation'],e['slot'])==(g,states[g]['slot'])
-                for a,b in zip(stores,stores[1:]):store_gap(a,b,record)
-                period=int.from_bytes(bytes(e['value'] for e in stores),'little')
-                assert 0<period<1<<24 and period==expected[g]['period']==publication['period']
-                assert publication['clockTicks']==expected[g]['clock']['ticks']
-                assert publication['clockPeak']==expected[g]['clock']['peak']
-                assert publication['cycle']==stores[-1]['cycle']
-                assert queue['entryCycle']<stores[0]['cycle']<=stores[-1]['cycle']<queue['resumeCycle']
-                assert states[g]['activationCycle']<stores[0]['cycle']
+            if new is not None:
+                g=new
+                assert g in slots
                 if record['consumedSlots']:
-                    assert (old,g) in joins and anchor['cycle']<stores[0]['cycle']
-                    nominal=period+anchor['phase'];role='transfer';transfers.append((old,g))
+                    assert completed_arm is not None
+                    if old==g:
+                        assert completed[old]<profiles[old]['primarySteps'], 'unsupported exhausted-owner retry'
+                        ordinal=completed[old]+1;role='rearm'
+                    else:
+                        assert completed[old]==profiles[old]['primarySteps'] and (old,g) in joins
+                        assert completed[g]==0
+                        ordinal=1;role='transfer';transfers.append((old,g))
                 else:
-                    assert old is None and g not in {b for a,b in joins}
-                    nominal=period;role='start'
-                active=dict(generation=g,period=period,publicationCycle=publication['cycle'],
-                            nominalTarget=epoch+nominal+1,predecessor=old)
+                    assert old is None and completed[g]==0 and g not in {b for a,b in joins}
+                    ordinal=1;role='start'
+                identity=(g,ordinal)
+                assert identity not in arms, ('duplicate logical arm',identity)
+                want=slots[g][ordinal-1];period=want['period'];publication_cycle=None
+                if want['periodStoreExpected']:
+                    publication=one(publications,'one required period publication')
+                    stores=publication['stores']
+                    assert publication['generation']==g and publication['slot']==states[g]['slot']
+                    assert publication['publicationNumber']==stored[g]+1, ('period publication ordinal',g)
+                    assert len(stores)==4
+                    assert [e['address'] for e in stores]==list(range(binding['periodAddress'],binding['periodAddress']+4))
+                    assert [e['pc'] for e in stores]==binding['periodStorePcs']
+                    for e in stores:
+                        access(e,'write',record)
+                        assert (e['generation'],e['slot'])==(g,states[g]['slot'])
+                    for a,b in zip(stores,stores[1:]):store_gap(a,b,record)
+                    actual_period=int.from_bytes(bytes(e['value'] for e in stores),'little')
+                    assert 0<actual_period<1<<24 and actual_period==period==publication['period']
+                    assert publication['clockTicks']==want['clock']['ticks']
+                    assert publication['clockPeak']==want['clock']['peak']
+                    assert publication['cycle']==stores[-1]['cycle']
+                    assert queue['entryCycle']<stores[0]['cycle']<=stores[-1]['cycle']<queue['resumeCycle']
+                    assert states[g]['activationCycle']<stores[0]['cycle']
+                    if anchor:assert anchor['cycle']<stores[0]['cycle']
+                    stored[g]+=1;publication_cycle=publication['cycle'];last_store[g]=publication_cycle
+                else:
+                    assert not publications, ('unexpected cruise period store',g,ordinal)
+                    assert role=='rearm' and old==g and ordinal>1 and g in last_store
+                    before,after=record['before'],record['after']
+                    assert before['clock']==after['clock']==want['clock'], ('cruise held clock',g,ordinal)
+                    assert before['stepIntervalTicks']==after['stepIntervalTicks']==period
+                    assert before['queuedRate']==after['queuedRate']==profiles[g]['profile']['maximumRate']
+                    assert before['profile']['remaining']==want['remainingBefore']+1
+                    assert after['profile']['remaining']==want['remainingBefore']
+                nominal=period+anchor['phase'] if anchor else period
+                active=dict(generation=g,period=period,publicationCycle=publication_cycle,
+                    nominalTarget=epoch+nominal+1,predecessor=old,ordinal=ordinal,
+                    remainingBefore=want['remainingBefore'],periodStoreExpected=want['periodStoreExpected'],
+                    retainedPublicationCycle=last_store[g])
                 if anchor:
                     assert active['nominalTarget']==anchor['cycle']+period+1
-                arms[g]=active
+                arms[identity]=active
             else:
-                assert record['consumedSlots']==1 and new is None and old not in {a for a,b in joins}, 'unsupported exhausted-owner retry'
+                assert not publications
+                assert record['consumedSlots']==1 and old not in {a for a,b in joins}, 'unsupported exhausted-owner retry'
+                assert completed[old]==profiles[old]['primarySteps'], ('premature stationary retirement',old)
                 assert any(r['generation']==old for r in record['retirements'])
                 nominal=1000;role='stationary'
             assert queue['returnValue']==nominal, ('independent queue request',old,new)
@@ -741,18 +829,65 @@ def verify_timer_commits(row, expected, blocks, layout):
         tails.append(record['end']-guard['cycle']);headroom.append(next_epoch-record['end'])
         epoch,rest,previous_top,previous_index=next_epoch,expected_rest,top,index
     assert active is None and rest==0
-    assert sorted(arms)==list(selected)==sorted(c['generation'] for c in consumptions)
+    identities=[(g,w['ordinal']) for g in selected for w in slots[g]]
+    assert sorted(arms)==identities==[(c['generation'],c['ordinal']) for c in consumptions], 'complete logical arm/consume identities'
     assert transfers==joins
-    assert roles['transfer']==len(joins) and roles['start']==roles['stationary']==36-len(joins)
-    assert queue_returns==72-len(joins)
-    return dict(scope='Complete nominal36 one-slot arm/Timer1-commit chain; finite no-wrap, no-pending, zero-correction trace only',
-        selectedGenerations=list(selected),timer1BoundariesChecked=len(records),initialPublicationsChecked=len(arms),
+    generation_count=len(selected);slot_count=len(identities)
+    assert roles['transfer']==len(joins) and roles['start']==roles['stationary']==generation_count-len(joins)
+    assert roles['rearm']==slot_count-generation_count
+    assert queue_returns==slot_count+generation_count-len(joins)
+    publications=sum(stored.values())
+    assert publications==sum(w['periodStoreExpected'] for g in selected for w in slots[g])
+    return dict(scope='Complete declared logical-slot arm/Timer1-commit chain; finite no-wrap, no-pending, zero-correction trace only',
+        selectedGenerations=list(selected),timer1BoundariesChecked=len(records),initialPublicationsChecked=generation_count,
         nominalConsumptionsChecked=len(consumptions),initialStartsChecked=roles['start'],
-        actualSameVectorTransfersChecked=len(transfers),stationaryPairsChecked=11-len(joins),
+        actualSameVectorTransfersChecked=len(transfers),stationaryPairsChecked=len(pairs)-len(joins),
         stationaryRetirementsChecked=roles['stationary'],continuationBoundariesChecked=roles['wait'],
         counterPairsChecked=counters,queueReturnsChecked=queue_returns,correctionReturnsChecked=correction_returns,
         nominalTargetsExact=True,allSummariesMatched=True,guardExtensionCount=sum(n>0 for n in extensions),
         maxGuardExtensionCycles=max(extensions),maxGuardReadToReturnCycles=max(tails),
         minCompareHeadroomCycles=min(headroom),arms=list(arms.values()),consumptions=consumptions,
-        unsupportedBranches=['positive correction','pending/sticky Timer1 compare','timer wrap','exhausted E retry','generic cruise store reuse'],
-        armToTimerDeadlineBoundaryObserved=False,fullCaseExactPeriodProof=False,releaseProof=False)
+        unsupportedBranches=['positive correction','pending/sticky Timer1 compare','timer wrap','exhausted E retry',
+                             'cruise outside the fixed declared profile/cache domain'],
+        armToTimerDeadlineBoundaryObserved=False,fullCaseExactPeriodProof=False,releaseProof=False,
+        logicalArmsChecked=slot_count,periodPublicationsChecked=publications,
+        sameOwnerRearmsChecked=roles['rearm'],reusedPeriodArmsChecked=slot_count-publications)
+
+
+def verify_timer_commits(row, expected, blocks, layout):
+    """Preserve the strict nominal36 one-slot interface and its report bytes."""
+    selected=tuple(sorted(expected))
+    assert len(selected)==36 and row['case']=='xe-quarter-96'
+    observations=row['newGenerationEnergyBoundaries']
+    assert observations['selectedGenerations']==list(selected)
+    records=observations['records']
+    assert records and all(isinstance(r.get('timerCommit'),dict) for r in records), 'complete timer observations'
+    states={s['generation']:s for s in row['actualPlanner']['generations']}
+    assert all(g in states and states[g]['expected']['primarySteps']==1 for g in selected)
+    xs={g for g in selected if states[g]['expected']['primaryAxis']==0}
+    assert len(xs)==24 and all(states[g]['expected']['primaryAxis']==3 for g in set(selected)-xs)
+    pairs={(a,b) for a,b in zip(selected,selected[1:]) if a in xs and b in xs}
+    joins=[(a,b) for previous,a,b,following in blocks]
+    assert len(pairs)==11 and len(joins)==len(set(joins)) and set(joins)<=pairs
+    for previous,a,b,following in blocks:
+        assert list(selected[selected.index(a)-1:selected.index(a)+3])==[previous,a,b,following]
+        assert expected[a]['profile']['endRate']>0 and expected[b]['entryRate']>0
+    for a,b in pairs-set(joins):
+        assert all(expected[g]['profile']['startRate']==expected[g]['profile']['endRate']==0 for g in (a,b))
+    # One-slot generation changes are restricted to the approved pairs before
+    # entering the common arithmetic, including the historical pair diagnostic.
+    for record in records:
+        if record['consumedSlots'] and record['timerCommit']['periodPublications']:
+            old,new=record['before']['generation'],record['after']['generation']
+            assert (old,new) in joins
+    contract=_one_slot_contract(expected,selected,xs,joins)
+    result=_verify_slot_timer_commits(row,contract,layout)
+    for key in ('logicalArmsChecked','periodPublicationsChecked','sameOwnerRearmsChecked','reusedPeriodArmsChecked'):
+        result.pop(key)
+    result['scope']='Complete nominal36 one-slot arm/Timer1-commit chain; finite no-wrap, no-pending, zero-correction trace only'
+    result['unsupportedBranches'][-1]='generic cruise store reuse'
+    result['arms']=[{k:arm[k] for k in ('generation','period','publicationCycle','nominalTarget','predecessor')}
+                    for arm in result['arms']]
+    result['consumptions']=[{k:c[k] for k in ('generation','compareEpoch','nominalTarget','irqEntry','anchorCycle')}
+                            for c in result['consumptions']]
+    return result

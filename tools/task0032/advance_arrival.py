@@ -337,6 +337,43 @@ class NominalChainEnvelope:
                     splitExtraStoresUpper=splits,releaseProof=False)
 
 
+def profile_slot_ledger(primary_steps, maximum, acceleration, entry_rate, exit_rate):
+    """Pure integer slots for one immutable, unreduced prepared profile.
+
+    The entry is the independently reached/handoff rate. The terminal cap
+    uses the nominal exit reserve. No observed root, period or timing enters
+    this calculation. The cache is invalid on activation; a later ordinary
+    cruise arm can reuse its period only strictly outside the stop horizon.
+    """
+    from math import isqrt
+    assert all(type(v) is int for v in
+               (primary_steps, maximum, acceleration, entry_rate, exit_rate))
+    assert primary_steps >= 0 and maximum > 0 and acceleration > 0
+    assert 0 <= entry_rate <= maximum and exit_rate >= 0
+    drop = 2*acceleration
+    ceiling = maximum**2
+    horizon = (ceiling+drop-1)//drop
+    before, previous_before = entry_rate**2, None
+    rows = []
+    for k in range(primary_steps):
+        remaining, left = primary_steps-k, primary_steps-k-1
+        cap = exit_rate**2+drop*left if left < horizon else ceiling
+        target = min(ceiling, cap)
+        end = before+max(-drop, min(drop, target-before))
+        assert 0 <= end <= min(ceiling, cap), 'unreachable immutable exit reserve'
+        r0, r1 = isqrt(before), isqrt(end)
+        denominator = r0+r1 or isqrt(min(ceiling, acceleration))
+        assert denominator
+        reuse = k > 0 and previous_before == before == ceiling and remaining > horizon
+        rows.append(dict(slotOrdinal=k+1, remainingBefore=remaining,
+            beforeEnergy=before, afterEnergy=end, startRoot=r0, endRoot=r1,
+            period=(32000000+denominator-1)//denominator,
+            periodStoreExpected=not reuse,
+            phase='acceleration' if end > before else 'braking' if end < before else 'constant-energy'))
+        previous_before, before = before, end
+    return tuple(rows)
+
+
 def fixed_profile_slots(segment_slots, maximum, acceleration, join_rate):
     """Independent integer oracle, only for the small immutable replay chains.
 
@@ -346,30 +383,17 @@ def fixed_profile_slots(segment_slots, maximum, acceleration, join_rate):
     Mark ordinary nonterminal slots and those whose next arm must
     recompute. Initialization/retirement are charged separately.
     """
-    from math import isqrt
-    drop=2*acceleration
-    ceiling=maximum**2
-    horizon=(ceiling+drop-1)//drop
     entry=0
     periods=[];plan=[];recompute=[];roots=[]
     for i,n in enumerate(segment_slots):
         exit_rate=join_rate if i+1<len(segment_slots) else 0
-        before=entry**2
-        for k in range(n):
-            left=n-k-1
-            cap=exit_rate**2+drop*left if left<horizon else ceiling
-            target=min(ceiling,cap)
-            end=before+max(-drop,min(drop,target-before))
-            assert 0<=end<=min(ceiling,cap)
-            r0,r1=isqrt(before),isqrt(end)
-            denom=r0+r1 or isqrt(min(ceiling,acceleration))
-            assert denom
-            periods.append((32000000+denom-1)//denom)
-            roots.append(r1)
-            plan.append(int(left>0))
-            recompute.append(int(left>0 and not (before==end==ceiling and left>horizon)))
-            before=end
-        entry=min(exit_rate,isqrt(before))
+        slots=profile_slot_ledger(n,maximum,acceleration,entry,exit_rate)
+        for k,slot in enumerate(slots):
+            periods.append(slot['period'])
+            roots.append(slot['endRoot'])
+            plan.append(int(k+1<n))
+            recompute.append(int(k+1<n and slots[k+1]['periodStoreExpected']))
+        entry=min(exit_rate,slots[-1]['endRoot'] if slots else entry)
     return periods,plan,recompute,roots
 
 

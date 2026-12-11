@@ -18,9 +18,10 @@ from g1_activity_witness import G1ActivityWitness
 
 
 AXES = ('x', 'y', 'z', 'e')
-FIELD_BITS = dict(zip(AXES, (8, 16, 32, 64)))
-FIELD_OFFSETS = dict(zip(AXES, (10, 14, 18, 22)))
-BASE_PARAMS = 0x1085  # Binary V2, N, G; the permitted axis bits are separate.
+WIRE_FIELDS = AXES + ('f',)
+FIELD_BITS = dict(zip(AXES, (8, 16, 32, 64)), f=0x0100)
+FIELD_OFFSETS = dict(zip(AXES, (10, 14, 18, 22)), f=26)
+BASE_PARAMS = 0x1085  # Binary V2, N, G; permitted axis/feed bits are separate.
 
 
 def _line_number(line):
@@ -30,33 +31,36 @@ def _line_number(line):
 
 
 def _fields(fields):
-    if not hasattr(fields, 'keys') or not fields or set(fields) - set(AXES):
-        raise ValueError('G1 fields must be a nonempty mapping of x/y/z/e only')
+    if (not hasattr(fields, 'keys') or not set(fields).intersection(AXES)
+            or set(fields) - set(WIRE_FIELDS)):
+        # A feed-only G1 returns before prepareQueueMove. The linked manifest
+        # deliberately retains its existing at-least-one-axis contract.
+        raise ValueError('G1 fields require x/y/z/e, with optional f')
     normalized = {}
-    for axis in AXES:
+    for axis in WIRE_FIELDS:
         if axis not in fields:
             continue
         value = fields[axis]
         if type(value) not in (int, float):
-            raise ValueError('G1 coordinate must be a finite binary32 number')
+            raise ValueError('G1 field must be a finite binary32 number')
         try:
             encoded = struct.pack('<f', value)
             decoded, = struct.unpack('<f', encoded)
         except (OverflowError, struct.error):
-            raise ValueError('G1 coordinate is outside binary32') from None
+            raise ValueError('G1 field is outside binary32') from None
         if not math.isfinite(decoded):
-            raise ValueError('G1 coordinate must be finite')
+            raise ValueError('G1 field must be finite')
         normalized[axis] = decoded
     return normalized
 
 
 def encode_binary_v2_g1(line, fields):
-    """Encode a declared numbered G1; coordinate values normalize to binary32."""
+    """Encode declared axes and optional F; every value normalizes to binary32."""
     line = _line_number(line)
     fields = _fields(fields)
     params = BASE_PARAMS | sum(FIELD_BITS[axis] for axis in fields)
     payload = struct.pack('<HHHH', params, 0, line, 1)
-    payload += b''.join(struct.pack('<f', fields[axis]) for axis in AXES if axis in fields)
+    payload += b''.join(struct.pack('<f', fields[axis]) for axis in WIRE_FIELDS if axis in fields)
     first = second = 0
     for byte in payload:
         first = (first + byte) % 255
@@ -75,17 +79,17 @@ def decode_binary_v2_g1(frame):
     if checksum != expected:
         raise ValueError('G1 frame checksum mismatch')
     params, params2, line, code = struct.unpack('<HHHH', payload[:8])
-    axes = tuple(axis for axis in AXES if params & FIELD_BITS[axis])
-    expected_params = BASE_PARAMS | sum(FIELD_BITS[axis] for axis in axes)
-    if params != expected_params or params2 != 0 or code != 1 or not axes:
-        raise ValueError('Frame is not the declared Binary V2 N/G1/axis domain')
+    present = tuple(field for field in WIRE_FIELDS if params & FIELD_BITS[field])
+    expected_params = BASE_PARAMS | sum(FIELD_BITS[field] for field in present)
+    if params != expected_params or params2 != 0 or code != 1 or not set(present).intersection(AXES):
+        raise ValueError('Frame is not the declared Binary V2 N/G1/axis/optional-F domain')
     _line_number(line)
-    if len(frame) != 10 + 4 * len(axes):
+    if len(frame) != 10 + 4 * len(present):
         raise ValueError('G1 frame length does not match its field mask')
-    values = struct.unpack('<' + 'f' * len(axes), payload[8:])
-    fields = dict(zip(axes, values))
+    values = struct.unpack('<' + 'f' * len(present), payload[8:])
+    fields = dict(zip(present, values))
     if not all(math.isfinite(value) for value in values):
-        raise ValueError('Decoded G1 coordinate must be finite')
+        raise ValueError('Decoded G1 field must be finite')
     return line, MappingProxyType(fields)
 
 
@@ -156,19 +160,68 @@ def expected_motion(lines, expected):
     return MappingProxyType({row['line']: row['primarySteps'] > 0 for row in expected})
 
 
+def expected_feed_sequence(manifest, expected):
+    """Seal external binary32 feed expectations before any execution.
+
+    Positive-F scaling belongs to the independent input oracle, never to this
+    observer or observed SRAM. Absent/nonpositive F must retain the prior feed.
+    No supplied feed fields and no F preserves the original constant-feed path.
+    """
+    expected = tuple(expected)
+    if tuple(row.get('line') for row in expected) != manifest.lines:
+        raise ValueError('Feed expectations must cover the exact manifest lines')
+    keys = ('feedrateBeforeHex', 'feedrateAfterHex')
+    if (not any('f' in entry.fields for entry in manifest.entries)
+            and not any(key in row for row in expected for key in keys)):
+        return None
+    result = {}
+    previous = None
+    for entry, row in zip(manifest.entries, expected):
+        values = []
+        for key in keys:
+            value = row.get(key)
+            if type(value) is not str or len(value) != 8:
+                raise ValueError('Feed expectation must be four canonical little-endian bytes')
+            raw = bytes.fromhex(value)
+            if raw.hex() != value:
+                raise ValueError('Feed expectation must use canonical lowercase hex')
+            number, = struct.unpack('<f', raw)
+            if not math.isfinite(number) or number <= 0:
+                raise ValueError('Expected modal feed must be positive finite binary32')
+            values.append(value)
+        before, after = values
+        if previous is not None and before != previous:
+            raise ValueError('Declared feed sequence is discontinuous')
+        if entry.fields.get('f', 0.0) <= 0 and before != after:
+            raise ValueError('Absent or nonpositive F must retain the declared feed')
+        result[entry.line] = (before, after)
+        previous = after
+    return MappingProxyType(result)
+
+
 class ManifestCommandForeground(CommandForeground):
     """Use the existing checked-command witness for a declared G1 sequence."""
 
+    expected_feeds = None
+
     def __init__(self, foreground, manifest, expected):
         assert isinstance(manifest, G1Manifest)
+        expected = tuple(expected)
         self.manifest = manifest
         self.expected_motion = expected_motion(manifest.lines, expected)
+        self.expected_feeds = expected_feed_sequence(manifest, expected)
         # The base constructor uses this sentinel only to label its legacy
         # payload. Replace that payload before any observation can run.
         # All actual command decoding below uses the sealed per-line manifest.
         super().__init__(foreground, manifest.lines, 'binary-v2', motion_x=0.0)
+        if self.expected_feeds is not None:
+            assert self.initial_modal == self._modal_expectation(manifest.lines[0], False), 'initial declared feed'
         self.input_frames = manifest.frames
         self.activity = G1ActivityWitness(self)
+
+    def _modal_expectation(self, line, after):
+        return dict(self.initial_modal,
+                    **{'Printer::feedrate': self.expected_feeds[line][int(after)]})
 
     def enter(self, row):
         super().enter(row)
@@ -206,10 +259,16 @@ class ManifestCommandForeground(CommandForeground):
         assert self.c.return_stack == frames and self.c.sp == sp, 'command call did not restore its actual caller'
         d = row['command']
         d['callerRestored'] = True
-        assert self.modal() == d['modal'] == self.initial_modal
         assert d['decoded']['g'] == 1
         line = d['decoded']['line']
         self.manifest.entry(line)
+        if self.expected_feeds is None:
+            assert self.modal() == d['modal'] == self.initial_modal
+        else:
+            assert d['modal'] == self._modal_expectation(line, False), ('declared entry feed/modes', line)
+            after = self.modal()
+            assert after == self._modal_expectation(line, True), ('declared returned feed/modes', line)
+            d['modalAfter'] = after
         d['lastActivityMs'] = self.c.get(self.inactivity + INACTIVITY_ACTIVITY_OFFSET,
                                        INACTIVITY_ACTIVITY_BYTES)
         d['expectedMotionPublication'] = self.expected_motion[line]
@@ -228,7 +287,9 @@ class ManifestCommandForeground(CommandForeground):
         self.executed.append(dict(start=row['start'], end=row['end'], **d))
 
     def report(self, tx_report):
-        report = super().report(tx_report)
+        final_modal = (self._modal_expectation(self.manifest.lines[-1], True)
+                       if self.expected_feeds is not None else None)
+        report = super().report(tx_report, expected_modal=final_modal)
         report['manifest'] = [dict(line=entry.line, fields=dict(entry.fields),
                                    frameHex=entry.frame.hex()) for entry in self.manifest.entries]
         report['scope'] = ('Actual finite declared Binary V2 G1 parse/FIFO/ACK/dispatch; '
@@ -236,4 +297,11 @@ class ManifestCommandForeground(CommandForeground):
                            'ACK publication is not execution, host receipt or host credit; '
                            'motion publications and physical output require the separate planner witness; '
                            'no global deadlines or release proof')
+        if self.expected_feeds is not None:
+            report['initialModalState'] = dict(self.initial_modal)
+            report['declaredFeedTransitions'] = [dict(line=line, feedrateBeforeHex=before,
+                                                     feedrateAfterHex=after)
+                for line, (before, after) in self.expected_feeds.items()]
+            report['scope'] = report['scope'].replace('constant modal/feed state, exact binary32 coordinates',
+                'constant modes/multiplier, independently declared binary32 feed transitions and coordinates')
         return report
