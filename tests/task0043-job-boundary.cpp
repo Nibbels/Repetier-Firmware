@@ -1,5 +1,5 @@
 // Actual job/idle/home/prime admission owners. Physical homing, wait and
-// presentation outcomes and recognition result are supplied. No host job ID.
+// presentation outcomes are supplied. Optional recognition is not installed.
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -14,27 +14,33 @@ struct InterruptProtectedBlock {
     void unprotect(){interruptsEnabled=previous;}
 };
 #include "SenseOffsetControl.h"
+#include "ZOffset.h"
 #include "PrintJob.h"
 #include "StartLine.h"
 #include "IdleStatus.h"
 #include "idle.inc"
 struct GCode {
-    unsigned mask=0;bool recognition=true,valid=true;
+    unsigned mask=0;
     bool hasX()const{return mask&1;}bool hasY()const{return mask&2;}
     bool hasZ()const{return mask&4;}bool hasE()const{return mask&8;}
     bool hasNoXYZ()const{return !(mask&7);}
 };
 static uint32_t clockNow=1000;
 using millis_t=uint32_t;
-static bool homeBoundary=false,homeOK=true,homeAllowed=true;
+static bool homeOK=true,homeAllowed=true;
 static bool scanning=false,heatingDenied=false,panelJog=false,tuning=false,calibrated=true;
 static bool queued=false,direct=false,moving=false,debt=false,rxPending=false,deferred=false;
 static bool waitOK=true,completionWait=false,admitAfter=true,pauseAfter=false;
-static unsigned cutInWait=0,homes=0,cmpEnables=0,eResets=0,primes=0,commits=0;
+static unsigned cutInWait=0,homes=0,cmpEnables=0,eResets=0,primes=0;
 static unsigned presentations=0,heatCuts=0,waits=0,readyMessages=0;
 static int16_t presentationSelection=2400;
 namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
+ZOffset zOffset;
+// Observe the actual grouped lifecycle call; minimum geometry itself is
+// exercised by minimum-runtime and the actual planner/executor replay.
+struct Minimum { unsigned selections=0; void beginSelection(){assert(!interruptsEnabled);++selections;} } senseOffsetMinimum;
+void beginSenseOffsetSelection();
 PrintJob printJob;
 StartLine startLine;
 IdleStatus idleStatus;
@@ -110,6 +116,7 @@ bool waitForMotion(MotionWait w,PauseWait){
 }
 static void retractForPresentation(){assert(printJob.presenting());eq(presentationSelection);}
 void PrintJob::presentObject(bool){assert(presenting());eq(presentationSelection);++presentations;leaveCompletion();}
+#include "selection.inc"
 #include "admission.inc"
 #include "home.inc"
 #include "g28.inc"
@@ -119,63 +126,49 @@ void PrintJob::presentObject(bool){assert(presenting());eq(presentationSelection
 static void visitStandby(uint32_t uTime){
 #include "standby.inc"
 }
-void StartLine::runPrepared(GCode& c){
-    // Real entry owner reached; the numerical and physical exit are premises.
+void StartLine::runPrepared(GCode&) {
+    // Actual startline entry admission only; optional P recognition is later.
     ++primes;assert(printJob.isPrinting()&&!printJob.commandsBlocked());
-    if(c.recognition&&senseOffsetControl.beginPreset()){
-        assert(senseOffsetControl.preparePreset());
-        InterruptProtectedBlock lock;
-        if(senseOffsetControl.finishPresetLocked(c.valid,1500))++commits;
-    }
 }
-static void prime(bool enabled=true,bool valid=true){GCode c;c.recognition=enabled;c.valid=valid;startLine.run(c);}
+static void prime(){GCode c;startLine.run(c);}
 static void reset(bool wrap=false){
     assert(interruptsEnabled&&!startLine.active());printJob=PrintJob{};idleStatus.cancel();pause=Printer::Pause{};extrusionOutput=ExtrusionOutput{};
     clockNow=wrap?UINT32_MAX-900:1000;
-    homeBoundary=false;homeOK=homeAllowed=waitOK=admitAfter=calibrated=true;
+    homeOK=homeAllowed=waitOK=admitAfter=calibrated=true;
     scanning=heatingDenied=panelJog=tuning=queued=direct=moving=debt=rxPending=deferred=blockAll=completionWait=pauseAfter=false;
-    cutInWait=homes=cmpEnables=eResets=primes=commits=presentations=heatCuts=waits=readyMessages=0;
+    cutInWait=homes=cmpEnables=eResets=primes=presentations=heatCuts=waits=readyMessages=0;
     presentationSelection=2400;
-    senseOffsetControl.publishStoredLimits(2400,180);senseOffsetControl.resetSelection();
-    {InterruptProtectedBlock lock;assert(!senseOffsetControl.finishPresetLocked(false,0));}
-    eq(2400);prime();assert(primes==1&&commits==1);eq(1500);
+    assert(senseOffsetControl.publishStoredLimits(2400,180));beginSenseOffsetSelection();
+    {InterruptProtectedBlock lock;senseOffsetControl.discardObservationLocked();}
+    senseOffsetMinimum.selections=0;
+    eq(2400);prime();assert(primes==1);eq(2400);
     senseOffsetControl.setThresholdDigits(1600);eq(1600);
 }
 static void gap(bool resume=true){
     idleStatus.schedule(clockNow);visitStandby(clockNow+500);assert(printJob.isPrinting());
     clockNow+=501;visitStandby(clockNow);assert(printJob.isIdle());
-    eq(1600);if(resume){prime();eq(1600);assert(commits==1);}
+    eq(1600);if(resume){prime();eq(1600);assert(!senseOffsetMinimum.selections);}
 }
 static void homesAndGaps(){
-    unsigned cases=0,homeResets=0;
-    for(bool useHome:{false,true})for(unsigned gaps:{0U,1U,4U})for(unsigned mask=0;mask<16;++mask)
+    unsigned cases=0;
+    for(unsigned gaps:{0U,1U,4U})for(unsigned mask=0;mask<16;++mask)
     for(bool allowed:{false,true})for(bool success:{false,true}){
-        reset();homeBoundary=useHome;
+        reset();
         for(unsigned n=0;n<gaps;++n)gap();
         homeAllowed=allowed;homeOK=success;
         const bool axes=mask==0||bool(mask&7);
-#ifdef TASK0043_SELECTED_JOB_BOUNDARY
         // Full, partial, denied and failed G28 all preserve the selection.
         // Geometry/physical learning invalidation is a separate owner.
-        const bool resetP=false;
-#else
-        const bool full=mask==0||(mask&7)==7;
-        const bool resetP=useHome&&allowed&&success&&full;
-#endif
+
         GCode command;command.mask=mask;homeAxes(&command);
         assert(homes==unsigned(allowed&&axes)&&cmpEnables==unsigned(allowed&&axes&&success));
         assert(eResets==unsigned(allowed&&bool(mask&8)));
-        eq(resetP?2400:1600);
-        prime();assert(commits==1+unsigned(resetP));eq(resetP?1500:1600);
-        assert(printJob.isPrinting());++cases;homeResets+=resetP;
+        eq(1600);prime();eq(1600);
+        assert(printJob.isPrinting()&&!senseOffsetMinimum.selections);++cases;
     }
-#ifdef TASK0043_SELECTED_JOB_BOUNDARY
-    assert(cases==384&&!homeResets);
-    std::printf("Task0043 selected job/home callers: %u G28/idle cases, wrapper preserves selection and one-shot PASS\n",cases);
-#else
-    assert(cases==384&&homeResets==9);
-    std::printf("Task0043 actual job/home boundary: %u G28/idle cases, %u full-home rearm comparisons PASS\n",cases,homeResets);
-#endif
+    assert(cases==192);
+    std::printf("Task0043 selected job/home callers: %u G28/idle cases, actual wrapper preserves P and selection lifetime PASS\n",cases);
+
 }
 static void completions(){
     unsigned cases=0,ended=0;
@@ -190,11 +183,12 @@ static void completions(){
         assert(waits==unsigned(entry)&&presentations==unsigned(presented)&&heatCuts==unsigned(stop));
         assert(printJob.emergencyLocked()==terminal);
         eq(stop||presented?2400:1600);
-        if(stop||terminal){const auto n=primes;prime();assert(primes==n&&commits==1);}
+        if(stop||terminal){const auto n=primes;prime();assert(primes==n);}
         else{
             heatingDenied=pause.paused=false;waitOK=true;completionWait=false;
-            prime();eq(presented?1500:1600);assert(commits==1+unsigned(presented));
+            prime();eq(presented?2400:1600);
         }
+        assert(senseOffsetMinimum.selections==unsigned(stop||presented));
         ++cases;ended+=stop||presented;
     }
     assert(cases==96&&ended==18);
@@ -205,16 +199,16 @@ static void stops(){
     for(bool wrap:{false,true})for(bool delayed:{false,true})for(bool idle:{false,true}){
         reset(wrap);if(idle)gap(false);
         moving=debt=queued=delayed;stopPrint();
-        if(idle){assert(printJob.isIdle()&&!heatCuts);eq(1600);++cases;continue;}
-        assert(printJob.commandsBlocked()&&heatCuts==1);eq(2400);
-        const auto n=primes;prime();assert(primes==n&&commits==1);
+        if(idle){assert(printJob.isIdle()&&!heatCuts&&!senseOffsetMinimum.selections);eq(1600);++cases;continue;}
+        assert(printJob.commandsBlocked()&&heatCuts==1&&senseOffsetMinimum.selections==1);eq(2400);
+        const auto n=primes;prime();assert(primes==n);
         if(delayed){assert(printJob.stopBraking());printJob.service(clockNow);assert(printJob.stopBraking());
             moving=false;printJob.service(clockNow);assert(printJob.stopBraking());debt=false;printJob.service(clockNow);}
         assert(!printJob.stopBraking()&&extrusionOutput.blocked()&&!queued);
         printJob.service(clockNow+2000);printJob.servicePendingOutput(clockNow+2000);assert(printJob.commandsBlocked());
         printJob.service(clockNow+2001);printJob.servicePendingOutput(clockNow+3001);assert(printJob.commandsBlocked());
         printJob.servicePendingOutput(clockNow+3002);assert(printJob.isIdle()&&presentations==1&&!extrusionOutput.blocked());
-        prime();assert(primes==n+1&&commits==2);eq(1500);++cases;
+        prime();assert(primes==n+1&&senseOffsetMinimum.selections==1);eq(2400);++cases;
     }
     assert(cases==8);
     std::printf("Task0043 actual Stop boundary: %u drain/outer-release/idle/wrap cases PASS\n",cases);
@@ -223,31 +217,24 @@ static void panel(){
     unsigned cases=0;
     for(bool busy:{false,true})for(bool pending:{false,true})for(bool ready:{false,true}){
         reset();gap(false);rxPending=pending;queued=busy;waitOK=ready;completionWait=true;
-#ifdef TASK0043_SELECTED_JOB_BOUNDARY
         // The actual panel owner accepts Idle only. Pure object output is
         // not an explicit print-end notification, even when it succeeds.
         presentationSelection=1600;
-#endif
+
         const bool admitted=!busy&&!pending;
         assert(printJob.requestPresentation()==admitted);eq(1600);
         printJob.servicePendingOutput(clockNow);
         const bool presented=admitted&&ready;
         assert(printJob.isIdle()&&presentations==unsigned(presented));
-#ifdef TASK0043_SELECTED_JOB_BOUNDARY
         eq(1600);
         queued=rxPending=false;waitOK=true;completionWait=false;
-        prime();assert(commits==1);eq(1600); // successful output cannot rearm
-#else
-        eq(presented?2400:1600);
-#endif
+        prime();assert(!senseOffsetMinimum.selections);eq(1600); // successful output is not a new selection
+
         ++cases;
     }
     assert(cases==8);
-#ifdef TASK0043_SELECTED_JOB_BOUNDARY
-    std::printf("Task0043 selected idle panel: %u owner/queue/wait cases, P and consumed recognition preserved PASS\n",cases);
-#else
-    std::printf("Task0043 actual panel presentation: %u idle owner/queue/wait cases PASS\n",cases);
-#endif
+    std::printf("Task0043 selected idle panel: %u owner/queue/wait cases, P and selection lifetime preserved PASS\n",cases);
+
 }
 int main(){homesAndGaps();completions();stops();panel();}
 

@@ -20,8 +20,9 @@ public:
     // A scan may briefly defer a new conversion, never an in-flight bus
     // transaction or timeout. Other callers retain continuous acquisition.
     enum class TriggerMode : uint8_t { Free, Ready, Hold };
-    // Started denotes accepted TWI trigger submission, not ADC acknowledgement.
-    enum ServiceEvent : uint8_t { None = 0, Started = 1, Published = 2, Failed = 4 };
+    // Started denotes submission. Confirmed follows successful trigger-write
+    // completion; a consumer may count only after its clean service return.
+    enum ServiceEvent : uint8_t { None = 0, Started = 1, Published = 2, Failed = 4, Confirmed = 8 };
     uint8_t service(uint32_t now, TriggerMode trigger = TriggerMode::Free);
     // Foreground terminal service only; release our own bus lease without publishing.
     void settleTerminalTransfer();

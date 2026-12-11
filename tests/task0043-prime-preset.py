@@ -14,7 +14,7 @@ def main():
         (build / "strain-gauge-firmware.inc").write_text(gauge[gauge.index("namespace {"):], encoding="utf-8")
         exe = build / "preset"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(firmware), str(tests / "task0043-prime-preset.cpp"), "-o", str(exe)], check=True)
-        subprocess.run([str(exe)], check=True, timeout=30)
+        subprocess.run([str(exe)], cwd=build, check=True, timeout=30)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,9 @@
 #include "ScanSettings.h"
 #include "CalibrationScan.h"
 #include "Eeprom.h"
+struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };
+#include "SenseOffsetControl.h"
+#include "ZOffset.h"
 #include "EepromZoneDefaults.h"
 #include "EepromZoneStorage.h"
 #include "EepromZoneHostAccess.h"
@@ -51,6 +54,12 @@ struct BusyDevice {
 // Exercise the actual foreground recovery/commission/pressure functions
 // with the production checked session and a deterministic EEPROM adapter.
 namespace Printer {
+SenseOffsetControl senseOffsetControl{180};
+// Geometry is supplied by the minimum replay; count the successful load
+// boundary while executing the actual Printer selection and offset owner.
+struct Minimum {unsigned selections=0;void beginSelection(){++selections;}} senseOffsetMinimum;
+::ZOffset zOffset;
+void beginSenseOffsetSelection();
 bool blockAll=false, locked=false;
 struct Job {
     bool fault=false,busy=false;
@@ -569,8 +578,8 @@ static bool exactFactory6(uint8_t id,const uint8_t* payload,uint8_t n) {
         return n==sizeof(wobble) && !memcmp(payload,wobble,n);
     }
     case 14: {
-        // The retired Digit Homing byte is zero-filled, never a setting.
-        const uint8_t sense[]={180,0,0,0,0,0,1};
+        // P7500 is literal little endian 0x1d4c; both retired bytes are zero.
+        const uint8_t sense[]={180,0,0x4c,0x1d,0,0,1};
         return n==sizeof(sense) && !memcmp(payload,sense,n);
     }
     case 17: {
@@ -656,6 +665,7 @@ static void factoryImageReplay() {
                             memcpy(payload,compact[id],n);
                             // Historical On byte existed in this frozen
                             // oracle; current reserved zero was checked above.
+                            payload[2]=payload[3]=0; // historical P0, not current factory
                             payload[5]=1;
                         } else if(id==17) {
                             n=7;memcpy(payload,compact[7],n);
@@ -758,7 +768,7 @@ static void codecReplay() {
     // word, covers all signed/unsigned bit patterns and fixed shifts.
     for(uint32_t value=0;value<65536UL;++value) {
         uint8_t data[4]={uint8_t(value),uint8_t(value>>8),uint8_t(~value),uint8_t((~value)>>8)};
-        BlockDecoder decoder(ZOffset,data,4);
+        BlockDecoder decoder(EepromZones::ZOffset,data,4);
         const auto f=Field::F_RF_Z_OFFSET;
         assert(decoder.u8(f)==uint8_t(value));
         assert(decoder.u16(f)==uint16_t(value));
@@ -987,8 +997,10 @@ int main(){
     rejected(BedPid,Field::F_BED_PID_MAX,39,1);
     rejected(BedSafety,Field::F_NEW_BED_EMERGENCY_C,151,1);
     rejected(Preheat,Field::F_RF_PREHEAT_A_BED,141,2);
-    rejected(ZOffset,Field::F_RF_Z_OFFSET,10001,4);
+    rejected(EepromZones::ZOffset,Field::F_RF_Z_OFFSET,10001,4);
     rejected(SenseOffset,Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX,301,2);
+    for(uint16_t p:{0,1,499,11001,65535})
+        rejected(SenseOffset,Field::F_RF_MOD_SENSEOFFSET_DIGITS,p,2);
     rejected(Pressure,Field::F_RF_EMERGENCYZSTOPDIGITSMAX,0,2);
     rejected(Pressure,Field::F_RF_EMERGENCYPAUSEDIGITSMIN,32767,4);
     rejected(Scan,Field::F_RF_MOD_ZOS_SCAN_POINT_Y,255,1);

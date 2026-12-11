@@ -115,9 +115,11 @@ namespace Drv8711 {
     uint8_t configuredCurrent(uint8_t i){return currents[i];}
     void setConfiguredCurrent(uint8_t i,uint8_t v){currents[i]=v;}
 }
+using InterruptProtectedBlock = HAL::InterruptProtectedBlock;
+#include "SenseOffsetControl.h"
 namespace Printer {
     PreheatProfiles preheatProfiles; MachineInactivity inactivity; ZOffset zOffset; WobbleCorrection wobbleCorrection; PressureProtection pressureProtection;
-    struct Sense {struct Limits{int16_t maxMicrometers;};Limits l{};bool a=false; void setMaxMicrometers(int16_t v){l.maxMicrometers=v;} int16_t savedDigits=0,savedMaximum=0; void publishStoredLimits(int16_t d,int16_t m){savedDigits=d;savedMaximum=m;} struct Stored{int16_t thresholdDigits,maxMicrometers;}; Stored storedLimits() const{return {savedDigits,savedMaximum};} Limits limits(){return l;} bool autoStart(){return a;} void setAutoStart(bool v){a=v;}} senseOffsetControl;
+    SenseOffsetControl senseOffsetControl{180};
     struct Digit {struct Flow{int16_t minDigits,maxDigits;};Flow p{};bool v=true;Flow flowProfile(){return p;}void setFlowProfile(Flow x){p=x;}bool digitZEnabled(){return v;}void setDigitZEnabled(bool x){v=x;}} digitCompensation;
     struct Pause {void restoreDefaultParking(){}} pause; PrintLayers layers{ZAXIS_STEPS_PER_MM};
     float xy=0,z=0;
@@ -346,9 +348,9 @@ static void zoneOwnerRoundTrip(){
     // live offset is introduced by this binding.
     Printer::senseOffsetControl.publishStoredLimits(3200,120);
     assert(live(SenseOffset,out,length(SenseOffset)));
-    Printer::senseOffsetControl.publishStoredLimits(0,25);
+    Printer::senseOffsetControl.publishStoredLimits(7500,25);
     assert(live.applyBlock(SenseOffset,out,length(SenseOffset),0));
-    assert(Printer::senseOffsetControl.savedDigits==3200 && Printer::senseOffsetControl.savedMaximum==120);
+    assert(Printer::senseOffsetControl.storedLimits().thresholdDigits==3200 && Printer::senseOffsetControl.storedLimits().maxMicrometers==120);
     // The retired Digit Homing byte has no interpretation. In particular,
     // a formerly stored Off value cannot disable zeroing after a new home.
     // Keep every remaining field and the payload/CRC span at its old address.
@@ -359,7 +361,7 @@ static void zoneOwnerRoundTrip(){
         out[retiredDigitSwitch]=uint8_t(raw);
         assert(validBlock(SenseOffset,out,length(SenseOffset)));
         assert(live.applyBlock(SenseOffset,out,length(SenseOffset),0));
-        assert(Printer::senseOffsetControl.savedDigits==3200 && Printer::senseOffsetControl.savedMaximum==120);
+        assert(Printer::senseOffsetControl.storedLimits().thresholdDigits==3200 && Printer::senseOffsetControl.storedLimits().maxMicrometers==120);
         assert(Printer::digitCompensation.digitZEnabled()==digitZ);
         uint8_t canonical[MaxPayload]={};
         assert(live(SenseOffset,canonical,length(SenseOffset)));

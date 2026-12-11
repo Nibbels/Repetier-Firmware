@@ -5,6 +5,7 @@
 #include "EepromZoneCodec.h"
 #include "Drv8711Current.h"
 #include "MachineInactivity.h"
+#include "SenseOffsetSettings.h"
 #include <math.h>
 #include <stddef.h>
 
@@ -196,8 +197,8 @@ public:
 #undef EEPROM_FACTORY_ZOffset
 #define EEPROM_FACTORY_SenseOffset(X) \
             X(F_RF_MOD_SENSEOFFSET_OFFSET_MAX,SENSIBLE_PRESSURE_MAX_OFFSET) \
-            X(F_RF_MOD_SENSEOFFSET_DIGITS,0) \
-            X(F_RF_MOD_SENSEOFFSET_AUTOSTART,0) \
+            X(F_RF_MOD_SENSEOFFSET_DIGITS,SenseOffsetSettings::standardThresholdDigits) \
+            X(ReservedSenseOffsetAutoStart,0) \
             X(ReservedDigitHoming,0) \
             X(F_RF_DIGIT_CMP_STATE,1)
         EEPROM_FACTORY_RECORD(SenseOffset,EEPROM_FACTORY_SenseOffset)

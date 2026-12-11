@@ -21,6 +21,13 @@ struct ZMotion {static void setDirection(bool){assert(false);}};
 constexpr int DIRECT_PREPARING=1,DIRECT_PREPARED=2,DIRECT_PREPARED_STOPPABLE=3,
               DIRECT_RUNNING=4,DIRECT_RUNNING_STOPPABLE=5,DIRECT_PREPARED_CANCELLED=10,FOR_DIRECT=0;
 static bool irq=false, timer1Masked=true;
+struct InterruptProtectedBlock {
+    bool previous=irq;
+    InterruptProtectedBlock(){irq=false;}
+    ~InterruptProtectedBlock(){irq=previous;}
+};
+constexpr int16_t EMERGENCY_PAUSE_DIGITS_MAX=11000;
+#include "SenseOffsetControl.h"
 static unsigned enabled=0, directions=0, advance=0, pulses=0, ticks=0;
 namespace HAL {
     void allowInterrupts() { assert(timer1Masked); irq=true; }
@@ -28,6 +35,7 @@ namespace HAL {
     uint32_t CPUDivU2(speed_t speed) { assert(speed); return 16000000UL/speed; }
 }
 struct Printer {
+    static SenseOffsetControl senseOffsetControl;
     static constexpr bool blockAll=false;
     struct Job {bool commandsBlocked() const {return false;}};
     static Job printJob;
@@ -37,6 +45,7 @@ struct Printer {
     static struct ZState {bool compensationEnabled() const {return false;} bool correctionCleared() const {return true;}} zMotion;
 };
 Printer::Job Printer::printJob;
+SenseOffsetControl Printer::senseOffsetControl{180};
 bool Printer::zReady=false;
 Printer::ZState Printer::zMotion;
 struct PrintLine {
@@ -146,6 +155,6 @@ int main() {
 with tempfile.TemporaryDirectory() as tmp:
     cpp=Path(tmp)/'test.cpp';exe=Path(tmp)/'test'
     cpp.write_text(source)
-    subprocess.run(['g++','-std=c++11','-Wall','-Wextra','-Werror',str(cpp),'-o',str(exe)],check=True)
+    subprocess.run(['g++','-std=c++11','-Wall','-Wextra','-Werror','-I',str(SRC),str(cpp),'-o',str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 print('Task0032 direct driver readiness: PASS (yield, prepared release and guarded single-step startup)')

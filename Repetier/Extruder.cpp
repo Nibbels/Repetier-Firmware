@@ -163,6 +163,7 @@ bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
     const uint8_t wakeChannel = extruderId == 0 ? 8U : 16U;
     {
         InterruptProtectedBlock lock;
+        Printer::senseOffsetControl.revokeObservationLocked();
         current = &extruder[extruderId];
         if (!motorWake.readyFor(wakeChannel))
             Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
@@ -283,6 +284,7 @@ void Extruder::disableAllExtruders() {
     {
         InterruptProtectedBlock lock;
         motorWake.beforeDisable(0x18);
+        Printer::senseOffsetControl.revokeObservationLocked();
         const int16_t discarded = Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
         Printer::pause.discardPendingExtrusion(discarded);
         for (uint8_t i = 0; i < NUM_EXTRUDER; ++i) {

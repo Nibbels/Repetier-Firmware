@@ -99,3 +99,9 @@ Read-only composition binds common base `4b134fa487b91a573a19bdc4d84b9b2c13b38e9
 | tests/temperature-control-replay.py | Clean, retain both exact changes | `b566bf435871343ec1f0366d3d6bc40c5719e416` |
 
 This is file-composition evidence, not a merged candidate or combined qualification. No source/ref was changed by that check. The serialized integrator must refresh both heads and qualify the combined actual images after composition; no additional production authority follows from these hashes.
+
+## Released coherent feature window — 11December2026
+
+The owner answered **“ja, mach das”** to the concrete request to publish the complete prepared candidate on the existing Task0043 branch and perform its full AVR/CI qualification. This releases the reviewed41 production paths (source treee7152bdb5dda96cef288163ee587de6b3cc67bd5), the maintained tests/reproducers and their retirement/documentation changes, plus necessary corrections found during qualification. Initial complete local81fa0a22 carries the246/246 host-tested source419f7c8 unchanged. The review patch SHA256 is12bc9023e4d0c1d3d8bffc6ed8855f4bbf04130a0dae74bad15d31dbeb2b39e0; its application reconstructs treebc7dbf57f4b594ff5b295a04d46ab0c7f277cfe2 exactly.
+
+This explicit release supersedes the earlier DMS-only publication boundary for the existing task branch. Continue autonomously through exact candidate CI, actual artifacts and changed linked cost acceptance. No second confirmation is required for this work or its necessary qualification fixes. Main production integration remains with0032/0039; hardware/flash and final release are separate.

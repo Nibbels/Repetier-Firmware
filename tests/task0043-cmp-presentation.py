@@ -20,29 +20,24 @@ sys.dont_write_bytecode = True
 def main():
     tests = Path(__file__).resolve().parent
     fw = tests.parent / "Repetier"
-    shared = runpy.run_path(str(tests / "task0043-preset-writers.py"))
-    standard = runpy.run_path(str(tests / "task0043-standard-selection.py"))
-    epoch = runpy.run_path(str(tests / "task0043-selection-epoch.py"))
-    cmp = runpy.run_path(str(tests / "task0043-cmp-selection.py"))
+    shared = runpy.run_path(str(tests / "task0043-cmp-full-home.py"))
     job = runpy.run_path(str(tests / "task0043-job-boundary.py"))
-    owners = runpy.run_path(str(tests / "task0043-epoch-owners.py"))
     replace, section = shared["replace"], shared["section"]
     def read(name):
         return (fw / name).read_text(encoding="utf-8")
-    header = epoch["once_per_epoch"](
-        standard["single_threshold_header"](read("SenseOffsetControl.h"), shared), replace)
-    pieces = cmp["fragments"](fw, header, shared, True)
+    pieces = shared["cmp_inputs"](fw)
     # Observe calls to the selected boundary without changing its decision.
     pieces["SenseOffsetControl.h"] = replace(pieces["SenseOffsetControl.h"],
-        "    void resetSelection() {\n", "    void resetSelection() {\n        ++selectionResets;\n")
+        "    void beginSelection() {\n", "    void beginSelection() {\n        ++selectionResets;\n")
     selected = job["selected_fragments"](
         job["owner_fragments"](fw, replace, section), fw, replace)
     pieces["PrintJob.h"] = selected["PrintJob.h"]
     pieces["job-owner.inc"] = selected["job.inc"]
     pieces["idle.inc"] = selected["idle.inc"]
     printer, printer_cpp, source_job = read("Printer.h"), read("Printer.cpp"), read("PrintJob.cpp")
-    reference = owners["fragments"](fw)
-    pieces["reference.inc"] = reference["xy-home.inc"] + reference["home-query.inc"]
+    pieces["reference.inc"] = section(printer, "    static void setXYHomed(", "    static float feedrate;")
+    pieces["reference.inc"] += section(printer, "    static INLINE uint8_t isAxisHomed(", "    } // isAxisHomed") + "    }\n"
+    pieces["reference.inc"] += section(printer, "    static INLINE bool areAxisHomed()", "    static inline void setHomed(")
     pieces["reference.inc"] += section(printer, "    static inline void setHomed(",
                                         "    static INLINE uint8_t isAllSwitchedOff()")
     pieces["reference.inc"] += section(printer, "    static INLINE void setXAxisSteps(",
@@ -115,7 +110,7 @@ static void recordStatus(const char*);
     fixture = replace(fixture, "    void unprotect(){interruptsEnabled=previous;}",
                       "    void unprotect(){interruptsEnabled=previous;}\n    void protect(){interruptsEnabled=false;}")
     fixture = replace(fixture, "#define NUM_EXTRUDER 2", "#define NUM_EXTRUDER 1")
-    fixture = replace(fixture, "constexpr uint8_t Z_AXIS=2;", """constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2,E_AXIS=3;
+    fixture = replace(fixture, "constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2,E_AXIS=3;", """constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2,E_AXIS=3;
 #include "XYMotion.h"
 #include "CartesianPlanner.h"
 #include "MoveTarget.h"
@@ -145,7 +140,7 @@ struct Extruder {
 };
 namespace HAL {bool heaterLeaseFault(){return false;}uint32_t timeInMilliseconds();}
 """)
-    fixture = replace(fixture, "    bool allowsSenseOffsetLearning() const{return !paused;}", """    bool allowsSenseOffsetLearning() const{return !paused;}
+    fixture = replace(fixture, "    bool allowsQueueAdvance() const{return !paused;}", """    bool allowsQueueAdvance() const{return !paused;}
     bool isPaused()const{return paused;}bool blocksCalibration()const{return paused;}
     void cancel(){assert(interruptsEnabled);paused=false;}
     void discardPendingExtrusion(int16_t discarded){assert(!interruptsEnabled&&!discarded);}""")
@@ -186,20 +181,20 @@ struct Protection {struct Limits {bool exceededBy(int16_t)const{return false;}};
         variants = [("selected", dict(pieces), None)]
         zero = dict(pieces)
         zero["service.inc"] = replace(zero["service.inc"],
-            "    if (!Printer::zMotion.compensationEnabled()) {\n",
-            "    if (!Printer::zMotion.compensationEnabled()) {\n        controller.setThresholdDigits(0);\n")
-        variants.append(("old-p-zero-effect", zero, "selected P survives actual presentation context"))
+            "    if (clearSense) {\n",
+            "    if (clearSense) {\n        controller.beginSelection();\n")
+        variants.append(("context-resets-selection", zero, "selected P survives actual presentation context"))
         rearm = dict(pieces)
-        rearm["SenseOffsetControl.h"] = replace(rearm["SenseOffsetControl.h"],
-            "    void suspendMeasurementLocked() {\n        revokePresetLocked();",
-            "    void suspendMeasurementLocked() {\n        if (preset_ == PresetPhase::Applied) preset_ = PresetPhase::Idle;\n        revokePresetLocked();")
-        variants.append(("context-rearm", rearm, "consumed presentation cleanup rearmed recognition"))
+        rearm["cmp-wait.inc"] = replace(rearm["cmp-wait.inc"],
+            "    senseOffsetControl.revokeObservationLocked();",
+            "    senseOffsetControl.discardObservationLocked();")
+        variants.append(("context-reopens-old", rearm, "presentation context cleanup reopened an old observation"))
         for name, inputs, assertion in variants:
             for path, content in inputs.items():
                 (build / path).write_text(content)
             exe = build / name
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-                            "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(tests),
+                            "-fsanitize=undefined", "-fno-sanitize-recover=all", "-DTASK0043_PRESENTATION_CMP", "-I", str(build), "-I", str(tests),
                             "-I", str(fw), str(build / "presentation.cpp"), "-o", str(exe)], check=True, cwd=build)
             result = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30, cwd=build)
             if assertion is None:
@@ -208,7 +203,7 @@ struct Protection {struct Limits {bool exceededBy(int16_t)const{return false;}};
             else:
                 assert result.returncode == -signal.SIGABRT, (name, result.returncode, result.stderr)
                 assert assertion in result.stderr, (name, result.stderr)
-        print("Task0043 actual presentation negative controls: 2 compiled P-zero/recognition-rearm regressions rejected PASS")
+        print("Task0043 actual presentation negative controls: 2 compiled selection/old-observation regressions rejected PASS")
 
 
 if __name__ == "__main__":

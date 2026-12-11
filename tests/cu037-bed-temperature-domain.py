@@ -65,7 +65,10 @@ prefix = r"""
 #define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
 #define PSTR(x) x
 #define UI_STATUS_UPD(x) ((void)0)
+struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };
+#include "SenseOffsetControl.h"
 namespace Printer {
+SenseOffsetControl senseOffsetControl{180};
 PrintJob printJob;
 PrintPause pause;
 MachineInactivity inactivity;

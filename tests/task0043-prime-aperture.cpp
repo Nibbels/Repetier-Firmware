@@ -61,11 +61,13 @@ void tick(bool suppressEvent = false) {
     const auto oldStarts = oracleStarts;
     const auto oldPublications = oraclePublications;
     const auto oldRetries = oracleRetries;
+    const auto oldConfirmations = oracleConfirmations;
     lastEvents = gauge.service(now);
     const uint8_t expected =
         (oldStarts != oracleStarts ? StrainGauge::Started : 0) |
         (oldPublications != oraclePublications ? StrainGauge::Published : 0) |
-        (oldRetries != oracleRetries ? StrainGauge::Failed : 0);
+        (oldRetries != oracleRetries ? StrainGauge::Failed : 0) |
+        (oldConfirmations != oracleConfirmations ? StrainGauge::Confirmed : 0);
     assert(lastEvents == expected);
     if (lastEvents & StrainGauge::Started)
         adc.nextResult = pressure;

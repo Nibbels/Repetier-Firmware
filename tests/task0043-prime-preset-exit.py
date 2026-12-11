@@ -1,7 +1,8 @@
-"""Actual StartLine runPrepared exit, detached scalar setter.
+"""Actual StartLine runPrepared exit and observation owner, supplied proposal.
 
 The producer, measurement readiness, context notifications and IRQ lock are
-fixture premises. The existing full prime-outcome replay remains separate.
+fixture premises, not installed recognition policy. The existing full
+prime-outcome replay remains separate. Logical E uses the actual owner.
 """
 import os
 from pathlib import Path
@@ -28,9 +29,12 @@ def main():
     with TemporaryDirectory(prefix="rfx-task0043-preset-exit-") as temp:
         build = Path(temp)
         (build / "exit.inc").write_text(source, encoding="utf-8")
+        printer = (fw / "Printer.h").read_text()
+        begin = printer.index("    static INLINE void setEPositionMM(")
+        (build / "e-position.inc").write_text(printer[begin:printer.index("    static INLINE void stopDirectAxis(", begin)])
         exe = build / "exit"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(fw), str(tests / "task0043-prime-preset-exit.cpp"), "-o", str(exe)], check=True)
-        subprocess.run([str(exe)], check=True, timeout=30)
+        subprocess.run([str(exe)], cwd=build, check=True, timeout=30)
 
 
 if __name__ == "__main__":

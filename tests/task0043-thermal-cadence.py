@@ -40,6 +40,16 @@ def fragments(fw):
 #define MIN_DEFECT_TEMPERATURE -10
 #define MAX_DEFECT_TEMPERATURE 300
 #define DECOUPLING_TEST_MAX_HOLD_VARIANCE 20
+#define EMERGENCY_PAUSE_DIGITS_MAX 11000
+#define TEMP_TOLERANCE 2.0f
+static bool interruptsEnabled=true;
+struct InterruptProtectedBlock {
+    bool previous=interruptsEnabled;
+    InterruptProtectedBlock(){interruptsEnabled=false;}
+    ~InterruptProtectedBlock(){interruptsEnabled=previous;}
+};
+#include "SenseOffsetControl.h"
+namespace Printer {SenseOffsetControl senseOffsetControl{180};}
 using millis_t=uint32_t;
 static uint32_t clockNow=0,rawAt=0;
 static bool rawValid=true,rawKnown=true;
@@ -47,6 +57,12 @@ static float measured=200;
 namespace HAL {struct HeaterSample {};uint32_t timeInMilliseconds(){return clockNow;}}
 namespace ThermalEmergency {struct SensorObservation {bool rawKnown=false;uint32_t publishedAt=0;};}
 #include "controller.inc"
+static TemperatureController heater{0,1,260,100,0,1.0f,1.0f,0.0f,100};
+// Supply the selected-hotend identity; conversion and reading metadata are
+// still the actual thermal owner and use the actual observation controller.
+struct Extruder {TemperatureController& tempControl;static Extruder* current;};
+static Extruder selected{heater};
+Extruder* Extruder::current=&selected;
 #include "reading.inc"
 BedTemperatureLimit TemperatureController::bedLimit_{BedTemperatureLimit::DefaultC};
 // Actual conversion and heater reservation tests remain in the canonical
@@ -56,7 +72,6 @@ bool TemperatureController::updateCurrentTemperature(HAL::HeaterSample*,ThermalE
     return rawValid;
 }
 void TemperatureController::invalidatePidCalibration(){tunedSensorType=tunedPowerLimit=0;}
-static TemperatureController heater{0,1,260,100,0,1.0f,1.0f,0.0f,100};
 static void publish(uint32_t now,uint32_t raw){
     clockNow=now;rawAt=raw;ThermalEmergency::SensorObservation o;
     assert(heater.sampleForControl(nullptr,o)==(rawValid&&measured>=-10&&measured<=300));

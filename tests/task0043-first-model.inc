@@ -1,16 +1,13 @@
 // Bounded minimum-layer composition. Actual planner, queue, initialization,
 // retirement, CMP and PrintJob owners; completed slots and hardware supplied.
-// The private once-per-segment activation hook publishes only integer state
-// and a sticky reset request. No linked ISR cost or physical reset is claimed.
+// Hooks observe the installed owners exactly once; they do not publish state.
+// No linked ISR cost or physical reset is claimed.
 constexpr int32_t oneMM=1280;
-#include "task0043-first-model-policy.inc"
-#include "task0043-observation-fence.inc"
-static FirstModelLayer strictLayer;
-static Fence strictFence;
+static auto& strictLayer=Printer::senseOffsetMinimum;
+static auto& strictFence=Printer::senseOffsetControl;
 static unsigned strictPublications=0,strictTags=0,strictBoundaries=0,strictReferences=0;
 static unsigned strictRetirements=0,strictDirectionCalls=0,strictTimerDiscards=0;
 static unsigned strictActivations=0,strictFirstMinimums=0,strictLowerMinimums=0;
-static volatile bool strictResetPending=false;
 static FirstModelLayer::Change strictLastChange=FirstModelLayer::Change::None;
 static bool strictExpectedTag=false,strictExpectedPublication=false;
 static bool strictPublicationFromIdle=false;
@@ -34,15 +31,13 @@ int strictQueueCount(){return PrintLine::queue.count();}
 
 void strictReferenceLoss(){
     if(!strictCase)return;
-    InterruptProtectedBlock lock;
-    strictLayer.loseReference();strictResetPending=false;
-    strictFence.revokeLocked();++strictReferences;
+    assert(!interruptsEnabled&&strictLayer.minimumHeight()==INT32_MIN);
+    ++strictReferences;
 }
 void strictBeginSelection(){
     if(!strictCase)return;
-    InterruptProtectedBlock lock;
-    strictLayer.beginSelection();strictResetPending=false;
-    strictFence.revokeLocked();++strictBoundaries;
+    assert(!interruptsEnabled&&strictLayer.unusedOpening());
+    ++strictBoundaries;
 }
 static int32_t strictMinimumHeight(){InterruptProtectedBlock lock;return strictLayer.minimumHeight();}
 static bool strictEligible(PrintLine* move,int32_t z,bool moving=true,bool continuous=true){
@@ -53,17 +48,17 @@ static bool strictEligible(PrintLine* move,int32_t z,bool moving=true,bool conti
 }
 static bool strictTakeReset(){
     InterruptProtectedBlock lock;
-    const bool pending=strictResetPending;strictResetPending=false;return pending;
+    return strictLayer.takeResetLocked();
 }
-void strictActivate(PrintLine& move){
+void strictActivate(PrintLine& move,uint8_t change){
     if(!strictCase)return;
     assert(PrintLine::queue.active()==&move&&!move.isWarmUp());
-    InterruptProtectedBlock lock;
-    strictLastChange=strictLayer.activate(move,Printer::zMotion.nominalStepsLocked(),oneMM);
+    assert(!interruptsEnabled);
+    strictLastChange=static_cast<FirstModelLayer::Change>(change);
     ++strictActivations;
     if(strictLastChange==FirstModelLayer::Change::First)++strictFirstMinimums;
     if(strictLastChange==FirstModelLayer::Change::Lower){
-        strictResetPending=true;strictFence.revokeLocked();++strictLowerMinimums;
+        assert(strictLayer.resetPending());++strictLowerMinimums;
     }
 }
 void strictPublish(PrintLine& move,int32_t z,bool ordinaryHost,bool prime){
@@ -72,13 +67,10 @@ void strictPublish(PrintLine& move,int32_t z,bool ordinaryHost,bool prime){
     assert(strictExpectedPublication&&q.writeIndex()==strictBeforeWrite&&q.count()==strictBeforeCount
            &&"first model decision must precede all warmup publications");
     assert(move.queueTaskId()==QueueTask::None&&!move.isWarmUp());
-    const bool supported=Printer::areAxisHomed()&&Printer::zMotion.compensationEnabled()
-        &&Printer::pause.allowsQueueAdvance()&&!Printer::blockAll
-        &&!Printer::printJob.commandsBlocked()&&!Printer::extrusionOutput.blocked()
-        &&!PrintLine::directMoveActive()&&!Printer::xyMotion.hasQueuedOvertravel()
-        &&!Printer::zMotion.hasQueuedOvertravel()&&!Printer::toolHomingRequired();
     InterruptProtectedBlock lock;
-    const bool tagged=strictLayer.publish(move,z,ordinaryHost,prime,supported,oneMM);
+    const bool tagged=move.joinFlags&FLAG_JOIN_FIRST_LAYER;
+    assert(z==Printer::cartesianPlanner.lastQueuedSteps(Z_AXIS));
+    if(!ordinaryHost||prime)assert(!tagged);
     assert((!strictExpectedTag||tagged)&&"eligible first model rejected after fresh prefix");
     assert(tagged==strictExpectedTag&&"strict first model membership differs from fixed command oracle");
     if(strictPublicationFromIdle)assert(Printer::printJob.isIdle());
@@ -154,7 +146,7 @@ void strictPeriodic(FirmwareState){
 static void strictBoot(){
     assert(interruptsEnabled);
     strictCase=true;strictLayer=FirstModelLayer{};
-    {InterruptProtectedBlock lock;strictFence.discardLocked();}
+    {InterruptProtectedBlock lock;strictFence.discardObservationLocked();}
     PrintLine::queue=MoveQueue{};PrintLine::direct=PrintLine{};PrintLine::replayQueuePublication=true;
     PrintLine::linesCount=0;PrintLine::stopRequests=0;StepExecutor::queueMoving=false;
     Printer::printJob=PrintJob{};Printer::pause=PrintPause{};Printer::pause.restoreDefaultParking();
@@ -180,7 +172,7 @@ static void strictBoot(){
     EXTRUDER_TIMSK=otherTimer0Interrupts;duringQueueAdmission=nullptr;duringPeriodicActions=nullptr;
     hostFrame=nullptr;commandQueue=CommandQueue{};clockMs=1000;
     strictExpectedPublication=false;strictPublicationFromIdle=false;
-    strictResetPending=false;strictLastChange=FirstModelLayer::Change::None;
+    strictLastChange=FirstModelLayer::Change::None;
     strictWaitRemainder=0;strictBoundaries=0;strictReferences=0;
     strictOldActive=strictStopNext=strictDebtExpected=false;strictExecuted=strictDebtVisits=0;
     objectOutputs=0;outputAxes=0;motorShutdowns=0;
@@ -218,12 +210,12 @@ static PrintLine* strictHost(int32_t dx,int32_t z,float eSteps,bool expected,boo
     return &q.slot(tail);
 }
 static void strictPreparedFence(){
-    InterruptProtectedBlock lock;strictFence.discardLocked();
-    assert(strictFence.beginLocked()&&strictFence.prepareLocked());
+    InterruptProtectedBlock lock;strictFence.discardObservationLocked();
+    assert(strictFence.beginObservationLocked()&&strictFence.prepareObservationLocked());
 }
 static void strictRevokedFence(){
     InterruptProtectedBlock lock;
-    assert(!strictFence.takeLocked()&&"old prepared observation survived the accepted lifecycle boundary");
+    assert(!strictFence.takeObservationLocked()&&"old prepared observation survived the accepted lifecycle boundary");
 }
 
 static void strictCompletion(bool validPark=true){
@@ -326,19 +318,20 @@ static void strictMinimumPaths(){
     auto* second=strictHost(160,512,28,true);
     strictHost(0,448,0,false);
     auto* intermediate=strictHost(160,448,28,true);
-    assert(strictMinimumHeight()==0&&!strictResetPending
+    assert(strictMinimumHeight()==0&&!strictLayer.resetPending()
            &&"lookahead changed the unexecuted minimum or reset request");
     strictStart(made);
-    assert(strictMinimumHeight()==384&&strictLastChange==FirstModelLayer::Change::First&&!strictResetPending);
+    assert(strictMinimumHeight()==384&&strictLastChange==FirstModelLayer::Change::First&&!strictLayer.resetPending());
     --made->stepsRemaining;assert(strictEligible(made,384));strictRetireOne();
     strictStart(brim);
     assert(strictMinimumHeight()==384&&strictLastChange==FirstModelLayer::Change::None
            &&"higher extrusion closed or raised the minimum");
-    --brim->stepsRemaining;assert(!strictEligible(brim,512)&&!strictResetPending);strictRetireOne();
+    --brim->stepsRemaining;assert(!strictEligible(brim,512)&&!strictLayer.resetPending());strictRetireOne();
     strictPreparedFence();strictStart(model);
-    assert(strictMinimumHeight()==256&&strictLastChange==FirstModelLayer::Change::Lower&&strictResetPending
+    assert(strictMinimumHeight()==256&&strictLastChange==FirstModelLayer::Change::Lower&&strictLayer.resetPending()
            &&"lower model did not replace the made-line minimum");
-    strictRevokedFence();--model->stepsRemaining;assert(strictEligible(model,256));strictRetireOne();
+    strictRevokedFence();--model->stepsRemaining;
+    assert(!strictEligible(model,256)&&"pending lower reset authorized learning before foreground take");strictRetireOne();
     strictStart(second);--second->stepsRemaining;
     assert(strictMinimumHeight()==256&&!strictEligible(second,512));strictRetireOne();
     strictStart(intermediate);--intermediate->stepsRemaining;
@@ -352,7 +345,7 @@ static void strictMinimumPaths(){
     strictHost(0,256,0,false);auto* returned=strictHost(160,256,28,true);
     strictStart(returned);--returned->stepsRemaining;
     assert(strictMinimumHeight()==256&&strictLastChange==FirstModelLayer::Change::None
-           &&strictEligible(returned,256)&&!strictResetPending
+           &&strictEligible(returned,256)&&!strictLayer.resetPending()
            &&"equal return after Z-hop did not resume minimum membership");
     strictRetireOne();
 
@@ -361,13 +354,13 @@ static void strictMinimumPaths(){
     auto* sameModel=strictHost(160,256,28,true);
     strictStart(samePurge);strictRetireOne();strictStart(sameModel);
     --sameModel->stepsRemaining;
-    assert(strictMinimumHeight()==256&&strictEligible(sameModel,256)&&!strictResetPending);
+    assert(strictMinimumHeight()==256&&strictEligible(sameModel,256)&&!strictLayer.resetPending());
     strictRetireOne();
     // A lower custom purge intentionally excludes a later higher model.
     strictBoot();strictHost(0,128,0,false);strictHost(160,128,28,true);
     strictHost(0,256,0,false);auto* higherModel=strictHost(160,256,28,true);
     strictStart(higherModel);--higherModel->stepsRemaining;
-    assert(strictMinimumHeight()==128&&!strictEligible(higherModel,256)&&!strictResetPending);
+    assert(strictMinimumHeight()==128&&!strictEligible(higherModel,256)&&!strictLayer.resetPending());
     strictRetireOne();
 
     // Height/XYZ geometry alone cannot permanently consume the useful plane.
@@ -391,19 +384,19 @@ static void strictShortMinimums(){
     strictHost(0,128,0,false);auto* duringForeground=strictHost(1,128,1,true);
     const unsigned before=strictLowerMinimums;
     strictPreparedFence();strictStart(first);
-    assert(first->delta[first->primaryAxis]==1&&strictMinimumHeight()==384&&strictResetPending
+    assert(first->delta[first->primaryAxis]==1&&strictMinimumHeight()==384&&strictLayer.resetPending()
            &&"one-step lower segment lost its minimum or sticky reset");
     assert(!strictEligible(first,384));strictRetireOne();
     strictStart(second);
-    assert(second->delta[second->primaryAxis]==1&&strictMinimumHeight()==256&&strictResetPending);
+    assert(second->delta[second->primaryAxis]==1&&strictMinimumHeight()==256&&strictLayer.resetPending());
     strictRetireOne();strictRevokedFence();
-    assert(strictLowerMinimums==before+2&&strictTakeReset()&&!strictResetPending);
+    assert(strictLowerMinimums==before+2&&strictTakeReset()&&!strictLayer.resetPending());
     // The supplied scheduling seam runs another actual short activation after
     // the foreground's atomic take, before its expensive reset work finishes.
     // Clearing pending at the end of that work would lose this second request.
     strictStart(duringForeground);
     assert(duringForeground->delta[duringForeground->primaryAxis]==1
-           &&strictMinimumHeight()==128&&strictResetPending
+           &&strictMinimumHeight()==128&&strictLayer.resetPending()
            &&"lower activation during foreground reset was lost");
     strictRetireOne();
     assert(strictLowerMinimums==before+3&&strictTakeReset()&&!strictTakeReset());
@@ -420,23 +413,23 @@ static void strictPrimeContext(){
         prime.stepsRemaining=19;prime.joinFlags=FLAG_JOIN_EXTRUDING|FLAG_JOIN_FIRST_LAYER;
         InterruptProtectedBlock lock;
         const auto before=strictLayer.minimumHeight();
-        const bool unused=strictLayer.unusedOpening(),pending=strictResetPending;
+        const bool unused=strictLayer.unusedOpening(),pending=strictLayer.resetPending();
         assert(!strictLayer.publish(prime,z,true,true,true,oneMM)
                &&"known prime entered ordinary minimum classification");
         assert(!(prime.joinFlags&FLAG_JOIN_FIRST_LAYER));
-        assert(strictLayer.activate(prime,z,oneMM)==FirstModelLayer::Change::None);
+        assert(strictLayer.activate(prime,z)==FirstModelLayer::Change::None);
         assert(strictLayer.minimumHeight()==before&&strictLayer.unusedOpening()==unused
-               &&strictResetPending==pending&&"known prime changed minimum, pending or opening");
+               &&strictLayer.resetPending()==pending&&"known prime changed minimum, pending or opening");
     };
     primeAt(128);
-    assert(strictLayer.unusedOpening()&&!strictResetPending);
+    assert(strictLayer.unusedOpening()&&!strictLayer.resetPending());
     strictHost(0,384,0,false);strictHost(160,384,28,true);strictRetireAll();
     primeAt(256);
-    assert(strictMinimumHeight()==384&&!strictLayer.unusedOpening()&&!strictResetPending);
+    assert(strictMinimumHeight()==384&&!strictLayer.unusedOpening()&&!strictLayer.resetPending());
     strictPreparedFence();
     strictHost(0,256,0,false);strictHost(160,256,28,true);strictRetireAll();
     primeAt(128);
-    assert(strictMinimumHeight()==256&&!strictLayer.unusedOpening()&&strictResetPending);
+    assert(strictMinimumHeight()==256&&!strictLayer.unusedOpening()&&strictLayer.resetPending());
     strictRevokedFence();
 }
 
@@ -464,11 +457,11 @@ void strictMain(){
     strictBoot();auto* fractional=strictHost(160,256,0.1f,false);
     assert(!fractional->isEPositiveMove()&&(fractional->joinFlags&FLAG_JOIN_EXTRUDING));
     assert(!strictLayer.unusedOpening());strictRetireAll();
-    assert(strictMinimumHeight()==0&&!strictResetPending);
+    assert(strictMinimumHeight()==0&&!strictLayer.resetPending());
     strictHost(160,256,28,true);strictRetireAll();
     strictBoot();strictHost(160,256,0.1f,false);strictHost(0,512,0,false);
     strictHost(160,512,28,true);strictRetireAll();
-    assert(strictMinimumHeight()==512&&!strictResetPending);
+    assert(strictMinimumHeight()==512&&!strictLayer.resetPending());
 
     // A real unsupported context remains a reference/lifecycle barrier.
     // Geometric XYZ/high prefixes are covered separately and do not close.

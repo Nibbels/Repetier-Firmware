@@ -157,6 +157,8 @@ static void assertFaultCooling();
 struct InterruptProtectedBlock {
     InterruptProtectedBlock() { if (sampleLatchedCoolers) assertFaultCooling(); }
 };
+#include "SenseOffsetControl.h"
+#include "PressureFeatures.h"
 static uint8_t pgm_read_byte(const uint8_t* p) { return *p; }
 static float pgm_read_float(const float* p) { return *p; }
 static int16_t pgm_read_word(const int16_t* p) { return *p; }
@@ -243,6 +245,10 @@ struct PrintPause {
 };
 namespace Printer {
     #include "printer-flags.inc"
+    SenseOffsetControl senseOffsetControl{180};
+    // The thermal-only EEPROM fixture supplies the successful full-load
+    // selection boundary; it has no model-height or physical Z context.
+    void beginSenseOffsetSelection(){senseOffsetControl.beginSelection();}
     StartLine startLine; // thermal fixture has no priming transaction
     bool panelJogActive(){return false;}
     void servicePanelJog(){assert(false);}
@@ -290,15 +296,22 @@ namespace Printer {
     MachineInactivity inactivity;
     PrintPause pause;
     struct {
-        void service(millis_t now, unsigned mode) {
+        uint8_t service(millis_t now, unsigned mode) {
             assert(mode==0);
             if(panelResetTest) LcdProgress::serviceGauge(now);
+            return 0;
         }
         bool fresh=false;
         bool readDigits(millis_t, int16_t& digits) const { digits=42; return fresh; }
         int16_t effectiveZeroOffset() const { return 0; }
         void settleTerminalTransfer() { fresh=false; }
     } strainGauge;
+}
+// No deposition or DMS publication is supplied by this thermal scheduler
+// replay. Keep the actual begin/finish service contract explicitly ineligible.
+SenseOffsetService beginSenseOffsetService(uint32_t){return {0,false};}
+void finishSenseOffsetService(const SenseOffsetService& before,uint32_t,uint8_t events){
+    assert(!before.positiveSteps&&!before.eligible&&!events);
 }
 namespace Calibration { struct { unsigned conversionMode(millis_t) const { return 0; } } scanPressure; }
 namespace PrintLine { bool hasLines() { return false; } bool directMoveActive() { return false; } }
@@ -2156,6 +2169,7 @@ def main():
                 "EXTRUDER_FAN_COOL_TEMP", "DECOUPLING_TEST_MAX_HOLD_VARIANCE",
                 "DECOUPLING_TEST_MIN_TEMP_RISE",
                 "MAX_ROOM_TEMPERATURE",
+                "EMERGENCY_PAUSE_DIGITS_MAX",
                 "TEMP_TOLERANCE", "ADD_CONTINUE_AFTER_PAUSE_TEMP_TOLERANCE")})
             defines["NUM_EXTRUDER"] = str(tools)
             defines["TEST_HOTEND0_CUTOFF"] = "275"

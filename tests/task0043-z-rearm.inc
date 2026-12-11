@@ -49,8 +49,9 @@ static void scalarRearm(unsigned scenario,bool wrap) {
         if(!eligible&&(observer.armed||observer.block.weight))observer.discard();
         if(!eligible)blockSamples=0;
         const auto a=oracleStarts,p=oraclePublications,r=oracleRetries;
+        const unsigned confirmationsBeforeService = oracleConfirmations;
         const auto event=gauge.service(now);
-        assert(event==((oracleStarts!=a?Event::Started:0)|(oraclePublications!=p?Event::Published:0)|(oracleRetries!=r?Event::Failed:0)));
+        assert(event==((oracleStarts!=a?Event::Started:0)|(oraclePublications!=p?Event::Published:0)|(oracleRetries!=r?Event::Failed:0)|(oracleConfirmations!=confirmationsBeforeService?StrainGauge::Confirmed:0)));
         assert(!(event&Event::Failed));
         bool decision=false;
         if(event&Event::Published) {

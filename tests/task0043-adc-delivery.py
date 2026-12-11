@@ -1,7 +1,7 @@
 """Task0043: actual foreground DMS service routes and one delivery point.
 
-Reuse the private ADC event-return candidate and driver effect oracle.
-No shipping source changes. Other scheduler work, wait progress, bus and
+Reuse the actual ADC event-return driver and independent effect oracle.
+Other scheduler work, observer admission, wait progress, bus and
 clock are fixtures; not physical timing or motion eligibility evidence.
 """
 import hashlib
@@ -56,9 +56,10 @@ def main():
     header = replace(header, "    uint16_t sequence_ = 0;", "    uint16_t sequence_ = UINT16_MAX - 1;")
     delivery = section(commands, "void Commands::serviceStrainGauge()", "\nstatic void serviceThermalEmergency()")
     delivery = replace(delivery,
-        "    Printer::strainGauge.service(now, mode);",
-        "    const auto events = Printer::strainGauge.service(now, mode);\n"
+        "    finishSenseOffsetService(before, now, events);",
+        "    finishSenseOffsetService(before, now, events);\n"
         "    if (Printer::startLine.active() && recognitionRequested) deliver(now, events);")
+    delivery = (tests / "task0043-delivery-boundary.h").read_text() + "\n" + delivery
     fragments = {
         "StrainGauge.h": header,
         "strain-gauge-firmware.inc": driver,

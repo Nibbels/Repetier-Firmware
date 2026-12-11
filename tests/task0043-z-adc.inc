@@ -77,8 +77,9 @@ static void run(unsigned scenario) {
             observer.discard();++staleDiscards;
         }
         const auto a=oracleStarts,p=oraclePublications,r=oracleRetries;
+        const unsigned confirmationsBeforeService = oracleConfirmations;
         const auto event=gauge.service(now);
-        assert(event==((oracleStarts!=a?Event::Started:0)|(oraclePublications!=p?Event::Published:0)|(oracleRetries!=r?Event::Failed:0)));
+        assert(event==((oracleStarts!=a?Event::Started:0)|(oraclePublications!=p?Event::Published:0)|(oracleRetries!=r?Event::Failed:0)|(oracleConfirmations!=confirmationsBeforeService?StrainGauge::Confirmed:0)));
         if(event&Event::Started)adc.nextResult=scenario==5?1000:2000;
         if((event&Event::Published)&&observer.armed) {
             assert(admitted&&task0043Fence.fresh(observer.started));

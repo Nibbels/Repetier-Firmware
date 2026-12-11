@@ -39,6 +39,9 @@ public:
     }
 
     int16_t pendingSteps() const { return pendingSteps_; }
+    // Caller excludes the Advance writer. Cast before subtraction: the
+    // signed nominal balance is wider than either stored component.
+    int32_t nominalBalanceLocked() const { return int32_t(pendingSteps_) - leadSteps_; }
 
     // Admission under the same interrupt lock as the slot transaction.
     // q = pending - lead is invariant under lead publication. Reserve the

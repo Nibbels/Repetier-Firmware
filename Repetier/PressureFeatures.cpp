@@ -16,6 +16,7 @@
 */
 
 #include "Repetier.h"
+#include "StepExecutor.h"
 
 void updateDigitCompensation(int16_t digits) {
     Printer::digitCompensation.observe(digits, Printer::zMotion.compensationEnabled(), [] {
@@ -24,64 +25,187 @@ void updateDigitCompensation(int16_t digits) {
     });
 }
 
-static void serviceSenseOffset(bool sampleDue, short pressure, const PrintPause::SenseOffsetSample& pauseSample) {
+namespace {
+// Foreground timestamps and one outer demand interval. Only the controller's
+// observation byte authorizes a decision; these values cannot restore it.
+int32_t demandStartBalance;
+uint32_t submittedAt;
+uint16_t lastSequence;
+bool sequenceKnown;
+uint32_t lastDigitSampleAt;
+
+bool senseContextLocked(bool requireExecuted = false, uint8_t executedBase = 0) {
+    return Printer::printJob.isPrinting() && !Printer::printJob.commandsBlocked()
+        && !Printer::blockAll && !Printer::heatingInhibited() && !HAL::heaterLeaseFault() && Printer::areAxisHomed()
+        && Printer::zMotion.compensationEnabled() && !Printer::startLine.active()
+        && Printer::pause.allowsQueueAdvance() && !PrintLine::directMoveActive()
+        && !Printer::extrusionOutput.blocked() && !Printer::toolHomingRequired()
+        && !Printer::xyMotion.hasQueuedOvertravel() && !Printer::zMotion.hasQueuedOvertravel()
+        && StepExecutor::queuedMotionMoving()
+        && Printer::senseOffsetMinimum.continuesAtMinimum(PrintLine::queue.active(), Printer::zMotion.nominalStepsLocked())
+        // A chain of one-step seamless slots can always be observed at the
+        // next slot's unstarted boundary. The current unrevoked observation's
+        // real base steps prove its executed prefix without another epoch.
+        && (!requireExecuted || executedBase || Printer::senseOffsetMinimum.eligible(PrintLine::queue.active(),
+                Printer::zMotion.nominalStepsLocked(), true, true));
+}
+
+bool senseThermalReady(uint32_t now) {
+    auto& hotend = Extruder::current->tempControl;
+    return hotend.sensorType && hotend.pidCalibrationValid() && hotend.heatingRequested()
+        && !hotend.isSensorDefect() && !hotend.isSensorDecoupled()
+        && hotend.targetTemperatureC <= hotend.maximumTargetC() && hotend.currentTemperatureC < hotend.effectiveCutoffC()
+        && hotend.displayReadingFresh(now) && hotend.withinTargetTolerance(TEMP_TOLERANCE);
+}
+}
+
+SenseOffsetService beginSenseOffsetService(uint32_t now) {
+    auto& controller = Printer::senseOffsetControl;
+    bool clearSense, reset;
+    bool betweenApertures;
+    {
+        InterruptProtectedBlock lock;
+        controller.beginServiceLocked();
+        betweenApertures = controller.hasNumericHistory() && !controller.confirmedLocked();
+    }
+    StrainGauge::Sample previous;
+    const bool conversionGap = betweenApertures
+        && Printer::strainGauge.latest(now, previous) == StrainGauge::Availability::Fault;
+    {
+        InterruptProtectedBlock lock;
+        if (conversionGap) controller.revokeObservationLocked();
+        // Take at the start. A later Lower is a separate pending obligation,
+        // even if it arrives during the unmasked reset/conversion below.
+        const bool lower = !controller.offsetEditingLocked() && Printer::senseOffsetMinimum.takeResetLocked();
+        if (lower) controller.revokeObservationLocked();
+        reset = controller.takeNumericResetLocked();
+        if (reset) {
+            controller.discardObservationLocked();
+            controller.closeApertureLocked();
+        }
+        clearSense = !controller.offsetEditingLocked() && (lower
+            || (!Printer::zMotion.compensationEnabled() && Printer::zOffset.senseMicrometers()));
+        if (clearSense) controller.suspendOffsetEditLocked();
+    }
+    if (reset) controller.resetWindow();
+    if (clearSense) {
+        Printer::zOffset.clearSenseOffset(Printer::stepsPerMm(Z_AXIS));
+        InterruptProtectedBlock lock;
+        controller.expectOffsetLocked(Printer::zOffset.effectiveSteps());
+    }
+    const bool thermal = senseThermalReady(HAL::timeInMilliseconds());
+    InterruptProtectedBlock lock;
+    const bool eligible = thermal && senseContextLocked();
+    if (eligible)
+        controller.observeSettlementLocked(now, Printer::zMotion.correctionSettledLocked());
+    else
+        controller.revokeObservationLocked();
+    return {controller.positiveStepsLocked(), eligible};
+}
+
+void finishSenseOffsetService(const SenseOffsetService& before, uint32_t now, uint8_t events) {
     auto& controller = Printer::senseOffsetControl;
     auto& offset = Printer::zOffset;
-
-    if (!Printer::zMotion.compensationEnabled()) {
-        const bool wasEnabled = controller.disable();
-        if (offset.senseMicrometers())
-            offset.clearSenseOffset(Printer::stepsPerMm(Z_AXIS));
-        if (wasEnabled)
-            Com::printFLN(Com::tSenseOffsetDisabled);
+    bool thermal = senseThermalReady(HAL::timeInMilliseconds());
+    int32_t endBalance;
+    {
+        InterruptProtectedBlock lock;
+        endBalance = Printer::extrusionOutput.nominalBalanceLocked();
+        if (!before.eligible || !thermal || !senseContextLocked() || (events & StrainGauge::Failed))
+            controller.revokeObservationLocked();
     }
 
-    const auto limits = controller.limits();
-    const bool canLearn = limits.thresholdDigits && Printer::zMotion.compensationEnabled()
-        && !Printer::startLine.active() && !pauseSample.wasPaused && Printer::pause.allowsSenseOffsetLearning();
-    if (!canLearn || pauseSample.resetWindow)
-        controller.resetWindow();
-    if (!sampleDue || !canLearn)
-        return;
-
-    if (Printer::zMotion.nominalSteps() > Printer::layers.fadeStartSteps()) {
-        controller.leaveLearningRange();
-        return;
+    // A service may publish the old conversion and submit the next trigger.
+    // Retire the old decision before processing that new submission.
+    if (events & StrainGauge::Published) {
+        StrainGauge::Sample sample;
+        bool valid = Printer::strainGauge.latest(HAL::timeInMilliseconds(), sample) == StrainGauge::Availability::Ready;
+        if (valid) {
+            valid = sample.startedAtMs == submittedAt
+                && (!sequenceKnown || sample.sequence == uint16_t(lastSequence + 1));
+            lastSequence = sample.sequence;
+            sequenceKnown = true;
+        }
+        {
+            InterruptProtectedBlock lock;
+            valid = valid && controller.serviceCleanLocked() && controller.confirmedLocked()
+                && controller.collectingLocked() && controller.offsetReadyLocked() && senseContextLocked(true, before.positiveSteps);
+            controller.closeApertureLocked();
+            // Retiring an old rejected aperture is not an interruption of
+            // this driver call. A clean Published|Started call must be able
+            // to submit its fresh successor after the old owner is retired.
+            // Real context/fault revocations keep their dirty/interrupted bits.
+            if (!valid) controller.discardObservationLocked();
+        }
+        if (!valid) controller.resetWindow();
+        if (valid) {
+            const auto limits = controller.limits();
+            const auto decision = controller.observe(Printer::strainGauge.correctedDigits(sample), offset.senseMicrometers(), limits);
+            if (decision.completed) {
+                const bool demand = before.positiveSteps && int32_t(before.positiveSteps) > endBalance - demandStartBalance;
+                {
+                    InterruptProtectedBlock lock;
+                    controller.prepareObservationLocked();
+                }
+                const auto increment = offset.prepareSenseIncrement(decision.increment, limits.maxMicrometers, Printer::stepsPerMm(Z_AXIS));
+                // Numeric gain and step conversion remain unmasked. A context
+                // notification during either leaves this transaction revoked.
+                asm volatile("" : : "m"(increment));
+                thermal = senseThermalReady(HAL::timeInMilliseconds());
+                StrainGauge::Sample latest;
+                InterruptProtectedBlock lock;
+                // This is a bounded cached metadata copy, never ADC/TWI work.
+                // Age, authorization and S publication share the final lock.
+                const uint32_t commitAt = HAL::timeInMilliseconds();
+                const bool fresh = Printer::strainGauge.latest(commitAt, latest) == StrainGauge::Availability::Ready
+                    && latest.sequence == sample.sequence && latest.startedAtMs == sample.startedAtMs;
+                const bool authorized = controller.takeObservationLocked();
+                if (authorized && demand && decision.increment && fresh && thermal
+                    && Extruder::current->tempControl.displayReadingFresh(commitAt)
+                    && controller.serviceCleanLocked() && controller.offsetReadyLocked()
+                    && controller.limitsMatch(limits) && senseContextLocked(true, before.positiveSteps)) {
+                    const int16_t previous = offset.senseMicrometers();
+                    offset.applySenseIncrement(increment);
+                    if (offset.senseMicrometers() != previous)
+                        controller.expectOffsetLocked(offset.effectiveSteps());
+                }
+            }
+        }
     }
 
-    const uint8_t step = controller.observe(pressure, offset.senseMicrometers(), limits);
-    if (!step)
-        return;
-
-    const auto increment = offset.prepareSenseIncrement(step, limits.maxMicrometers, Printer::stepsPerMm(Z_AXIS));
-    // Finish the conversion before masking step interrupts.
-    asm volatile("" : : "m"(increment));
     InterruptProtectedBlock lock;
-    // A queued pause or settings change can arrive while calculating the increment.
-    if (Printer::pause.allowsSenseOffsetLearning() && Printer::zMotion.compensationEnabled() && controller.limitsMatch(limits))
-        offset.applySenseIncrement(increment);
+    if (!senseContextLocked() || !thermal) controller.revokeObservationLocked();
+    if (events & StrainGauge::Started) {
+        submittedAt = now;
+        controller.submittedLocked();
+    }
+    if (events & StrainGauge::Confirmed) {
+        if (controller.confirmLocked() && controller.admitConversionLocked(submittedAt)) {
+            if (!controller.collectingLocked() && controller.beginObservationLocked())
+                demandStartBalance = Printer::extrusionOutput.nominalBalanceLocked();
+        } else {
+            controller.revokeObservationLocked();
+        }
+    }
+    controller.resumeCountingLocked();
 }
 
 void handleStrainGaugeFeatures(millis_t uTime) {
-    const auto pauseSample = Printer::pause.beginSenseOffsetSample();
     auto& protection = Printer::pressureProtection;
 
     // Share one cached DMS value among the checks due on this tick.
-    const bool senseOffsetDue = Printer::senseOffsetControl.takeSampleSlot(uTime);
+    const bool digitDue = uTime - lastDigitSampleAt > 50;
+    if (digitDue) lastDigitSampleAt = uTime;
     const bool pauseDue = protection.pauseSampleDue(uTime);
     const bool stopDue = protection.stopSampleDue(uTime);
     int16_t pressure = 0;
-    if (senseOffsetDue || pauseDue || stopDue) {
+    if (digitDue || pauseDue || stopDue) {
         if (!Printer::strainGauge.readDigits(HAL::timeInMilliseconds(), pressure)) {
             protection.readFailed(uTime, pauseDue, stopDue);
-            Printer::senseOffsetControl.resetWindow();
-            serviceSenseOffset(false, 0, pauseSample);
             return;
         }
         updateDigitCompensation(pressure);
     }
-
-    serviceSenseOffset(senseOffsetDue, pressure, pauseSample);
 
     if (pauseDue && protection.pauseEnabled()) {
         const bool printingHomed = !Printer::pause.isPaused() && Printer::printJob.isPrinting() && Printer::areAxisHomed();
@@ -105,6 +229,7 @@ void handleStrainGaugeFeatures(millis_t uTime) {
         InterruptProtectedBlock lock;
         auto& output = Printer::extrusionOutput;
         if (blocked) {
+            Printer::senseOffsetControl.revokeObservationLocked();
             const int16_t discarded = output.inhibit(ExtrusionOutput::Inhibit::Pressure);
             Printer::pause.discardPendingExtrusion(discarded);
             const auto move = PrintLine::activeMove();

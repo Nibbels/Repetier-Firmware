@@ -112,9 +112,9 @@ static unsigned cases=0,accepted=0;
 static void run(Profile p,Fault f,unsigned at,bool enabled){
     using namespace Printer;
     assert(!startLine.active());printJob=PrintJob{};moveTarget=MoveTarget{};
-    setEPositionMM(10,0.25f);extrusionPlanner.r=0.125f;extrusionCompensation.rem=77;
-    gcodeModes.relative=true;senseOffsetControl.publishStoredLimits(1000,180);
-    senseOffsetControl.setThresholdDigits(1200);senseOffsetControl.setMaxMicrometers(90);
+    setEPositionMM(10,0.25f);extrusionPlanner.restoreStepRemainder(0.125f);extrusionCompensation.rem=77;
+    gcodeModes.relative=true;senseOffsetControl.publishStoredLimits(1000,90);
+    senseOffsetControl.setThresholdDigits(1200);
     assert(zOffset.setPersistentOffset({0,-10},50,1280));
     activities=waits=published=zeroMoves=services=attempted=commits=0;fault=f;faultAt=at;profile=p;
     adc.disconnected=false;gauge.clearZeroOffset();
@@ -128,7 +128,7 @@ static void run(Profile p,Fault f,unsigned at,bool enabled){
     assert(commits==unsigned(expected)&&queries==unsigned(enabled&&goodProducer));
     const auto active=senseOffsetControl.limits(),saved=senseOffsetControl.storedLimits();
     assert(active.thresholdDigits==(expected?1500:1200)&&active.maxMicrometers==90);
-    assert(saved.thresholdDigits==1000&&saved.maxMicrometers==180);
+    assert(saved.thresholdDigits==1000&&saved.maxMicrometers==90);
     assert(zOffset.senseMicrometers()==50&&zOffset.manualMicrometers()==-10);
     assert(observedPublished==published&&observedZero==zeroMoves&&activities==published+zeroMoves);
     assert(digitCompensation.flowProfile().maxDigits==6100);

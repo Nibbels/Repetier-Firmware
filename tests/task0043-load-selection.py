@@ -1,6 +1,6 @@
 """Task0043: full-load selection boundary versus partial publication.
 
-Reuse the actual thermal EEPROM fixture and single-P selection comparison.
+Reuse the actual thermal EEPROM fixture and installed selection owner.
 Session transport, other blocks and late owner events remain supplied.
 """
 import os
@@ -14,11 +14,7 @@ def main():
     tests = Path(__file__).resolve().parent
     fw = tests.parent / "Repetier"
     shared = runpy.run_path(str(tests / "task0043-preset-writers.py"))
-    standard = runpy.run_path(str(tests / "task0043-standard-selection.py"))
-    once = runpy.run_path(str(tests / "task0043-selection-epoch.py"))
     replace, section = shared["replace"], shared["section"]
-    header = once["once_per_epoch"](standard["single_threshold_header"](
-        (fw / "SenseOffsetControl.h").read_text(), shared), replace)
     # Reuse the existing fixture builder without running its compiler again.
     source = tests / "thermal-emergency-eeprom.py"
     marker, script = "\nwith tempfile.TemporaryDirectory() as d:", source.read_text()
@@ -29,9 +25,7 @@ def main():
     live = (fw / "EepromZoneLive.cpp").read_text()
     decode = section(live.split("bool LiveSettings::applyBlock(", 1)[1],
                      "    case SenseOffset: {", "    case Pressure: {")
-    decode = replace(decode, "        Printer::senseOffsetControl.setMaxMicrometers(limit);Printer::senseOffsetControl.setAutoStart(d.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART));\n", "")
     encode = section(live, "    case SenseOffset: {", "    case Pressure: {")
-    encode = replace(encode, "Printer::senseOffsetControl.autoStart()", "0")
     pre = replace(pre, "struct LiveSettings{", '#include "selection-fixture.inc"\nstruct LiveSettings{')
     pre = replace(pre, "++applied;return true;}", "++applied;return id!=EepromZones::SenseOffset || decodeSelection(data,n);}")
     pre = replace(pre, "bool applyBlock(uint8_t,const uint8_t*,uint8_t,uint32_t)", "bool applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t)")
@@ -44,23 +38,17 @@ def main():
     motion = replace(motion, "void LiveSettings::finishMotion() {", "void finishMotion(){assert(!terminal&&!outputsAdmitted);")
     pre = replace(pre, "void finishMotion(){assert(!terminal&&!outputsAdmitted);++motionFinished;faultPoint();}",
                   motion + "\n        ++motionFinished;faultPoint();\n    }")
-    actual = replace(actual, "    loaded=true;\n    outputsAdmitted=!(pending&OrdinaryAlerts) && !Printer::blockAll;", """    {
-        InterruptProtectedBlock lock;
-        if (Printer::blockAll || Printer::printJob.emergencyLocked()) return false;
-        resetSelectionAtLoadLocked();
-        loaded=true;
-        outputsAdmitted=!(pending&OrdinaryAlerts) && !Printer::blockAll;
-    }""")
+    actual = replace(actual, "        Printer::beginSenseOffsetSelection();",
+                     "        resetSelectionAtLoadLocked();")
     # Supply a fault immediately before the final locked publication. This
     # is a defensive control, not a claim that the actual GPIO code pumps.
-    actual = replace(actual, "    {\n        InterruptProtectedBlock lock;\n        if (Printer::blockAll || Printer::printJob.emergencyLocked()) return false;",
-                     "    injectLateLoadBoundary();\n    {\n        InterruptProtectedBlock lock;\n        if (Printer::blockAll || Printer::printJob.emergencyLocked()) return false;")
+    boundary = "    {\n        InterruptProtectedBlock lock;\n        if(Printer::blockAll || Printer::printJob.emergencyLocked())return false;"
+    actual = replace(actual, boundary, "    injectLateLoadBoundary();\n" + boundary)
     original = replace(original, "    resetWithAlerts=alerts;heatedBedController.cutoff=100;parkResets=0;lateReportFault=transitionActive=false;",
                        "    resetWithAlerts=alerts;heatedBedController.cutoff=100;parkResets=0;lateReportFault=transitionActive=false;\n    seedSelection();")
     original = replace(original, "int main(){", "static void originalThermalUnwind(){")
     with TemporaryDirectory(prefix="rfx-task0043-load-selection-") as temp:
         build = Path(temp)
-        (build / "SenseOffsetControl.h").write_text(header, encoding="utf-8")
         (build / "selection-decode.inc").write_text(decode, encoding="utf-8")
         (build / "selection-encode.inc").write_text(encode, encoding="utf-8")
         (build / "selection-fixture.inc").write_text((tests / "task0043-load-selection.inc").read_text(), encoding="utf-8")

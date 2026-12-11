@@ -59,6 +59,17 @@ bool TemperatureController::sampleForControl(HAL::HeaterSample* sample,
     const bool supported = updateCurrentTemperature(sample, &observation);
     const bool valid = validTemperatureSample(supported, currentTemperatureC);
     ControllerReading& reading = controllerReadings[pwmIndex];
+    // Conversion work can outlive the OLD converted reading. Test its age
+    // before replacing its timestamp: a new result must not conceal a gap.
+    const uint32_t now = HAL::timeInMilliseconds();
+    if (this == &Extruder::current->tempControl
+        && (reading.state == ReadingState::Invalid || now - reading.publishedAt > TemperatureReading::displayMaxAgeMs
+            || !valid || !observation.rawKnown || now - observation.publishedAt > TemperatureReading::displayMaxAgeMs
+            || !sensorType || !pidCalibrationValid() || !heatingRequested() || !withinTargetTolerance(TEMP_TOLERANCE)
+            || isSensorDefect() || isSensorDecoupled() || targetTemperatureC > maximumTargetC() || currentTemperatureC >= effectiveCutoffC())) {
+        InterruptProtectedBlock lock;
+        Printer::senseOffsetControl.revokeObservationLocked();
+    }
     reading.state = valid && observation.rawKnown && sensorType ? ReadingState::Control : ReadingState::Invalid;
     reading.publishedAt = observation.publishedAt;
     return valid;
@@ -87,6 +98,7 @@ bool TemperatureController::cachedReadingFresh(uint32_t now, bool forDisplay) co
 void Printer::clearHeaterTargets() { stopAllHeaters(); }
 
 void Printer::revokeHeaterOutputsLocked() {
+        senseOffsetControl.revokeObservationLocked();
         extrusionOutput.inhibit(ExtrusionOutput::Inhibit::SafetyLock);
         // Revoke every physical heater output before releasing the safety lock.
         // Target and controller cleanup below may run with interrupts enabled.
@@ -556,6 +568,10 @@ bool TemperatureController::adjustPidPowerLimit(int8_t increment) {
 }
 
 void TemperatureController::invalidatePidCalibration() {
+    {
+        InterruptProtectedBlock lock;
+        Printer::senseOffsetControl.revokeObservationLocked();
+    }
     tunedSensorType = tunedPowerLimit = 0;
     clearTargetTemperature();
 }
@@ -572,6 +588,10 @@ bool TemperatureController::setBedEmergencyCutoff(uint8_t verifiedCutoff) {
 
 // Unconditional shutdown must not enter PID admission or display callbacks.
 void TemperatureController::clearTargetTemperatureState() {
+    if (targetTemperatureC != 0) {
+        InterruptProtectedBlock lock;
+        Printer::senseOffsetControl.revokeObservationLocked();
+    }
     tempIState = 0;
     pidHistoryValid = false;
     if (autotuneIndex < NUM_TEMPERATURE_LOOPS && tempController[autotuneIndex] == this)
@@ -607,6 +627,12 @@ bool TemperatureController::setTargetTemperature(float target, TargetRequest req
         UI_STATUS_UPD("PID tune needed");
         target = 0;
         accepted = false;
+    }
+    // Every fitted heater target participates in the thermal context, even
+    // when it is not the selected hotend. Equal accepted targets are inert.
+    if (target != targetTemperatureC) {
+        InterruptProtectedBlock lock;
+        Printer::senseOffsetControl.revokeObservationLocked();
     }
     if (!isHeatingTarget(target)) {
         // A low nonzero request is passive, not PID control. Revoke duty,

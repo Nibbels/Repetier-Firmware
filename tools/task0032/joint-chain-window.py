@@ -427,9 +427,21 @@ def review_prepared_queue_source(root):
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
          "\n// Isolate completion from step scheduling.","bd110ade9e50fd20971c28f187f726752361604afe7b4ef5bfaa845e0431300b"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
-         "\ntemplate<uint8_t forQueue>","1aaf79c4b219beffb4bdcbcd78aa8a0225a89ebc84c208e97a95d8ad046d1a88"),
+         "\ntemplate<uint8_t forQueue>","45874a661b14cfb15ece8316dafcbcc000b51dce52c38750228d6172fbfea086"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
-         "\n    // The remaining path is a fixed-rate scan","4e74e801b26f6528f66b1380cf4758929f3343d1e556c3e94106da076c4c8c78"),
+         "\n    // The remaining path is a fixed-rate scan","fc0019eeed80b32132bb48a02fb4da28b8ac3d8b6273fea740b525fbc4b6d9da"),
+        # Task0043 observes activation/base slots and revokes learning only.
+        # Its new bit32 is disjoint from the existing profile/intent flags;
+        # geometry, rate limits, base stores and queue retirement stay owned
+        # by the existing executor. Bind the previously uncovered activation
+        # and new callees: caller hashes alone cannot preserve this premise.
+        # These source lemmas do not transfer their new linked or mask costs.
+        ("StepExecutor.cpp","void StepExecutor::initializeQueuedPath(PrintLine& move) {",
+         "\nuint32_t StepExecutor::finishQueuedSegment","2b3a5780cd22bf3f5bbe01136d51062c06d5417f03a755abcd5d4c6915da62f6"),
+        ("SenseOffsetMinimum.h",None,None,"54844284a5dcc19d3b1454f8733579401c58e85461817d6ee3c7b6324bf926a6"),
+        ("SenseOffsetControl.h",None,None,"b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4"),
+        ("Motion.h","constexpr int FLAG_JOIN_EXTRUDING","\nenum DirectMovePhase",
+         "1b5b810d33eae3281e2a887c0d7e840ba37ad9df8ca24aa1e0a88ec543350cc0"),
         # Panel-jog adds a bounded pre-CMP IRQ admission window only on
         # the nonzero-remainder continuation, before the Z transaction.
         # Ordinary slot ownership and compare commits are unchanged;
@@ -453,8 +465,8 @@ def review_prepared_queue_source(root):
         # ticks. The fixed-sign prepared epoch below excludes reset, terminal
         # and interval changes. Ordinary debt admission and pulse service
         # have identical owners. Reset starts have separate linked cases.
-        ("ExtrusionOutput.h",None,None,("e182d6e1b0239c2c2f3135f1c92735e350262763f292cab8a80ba89090bc3919",
-                                        "e14764e937bb0d60731788b0226cea37d6ca2afc8c383bd20102f1c8ca3dd6f4")),
+        # Task0043 adds only a locked, widened read of pending minus lead.
+        ("ExtrusionOutput.h",None,None,"840b2c152fe7c1d4419dff56acdc0ddedf94ce2bcfe540157538924060f5d22f"),
         # Guard-only full-header fingerprint rebind; narrow spans above are
         # byte-identical. Recompute linked costs, not predecessor timings.
         ("CmpCadence.h",None,None,"51823c8c58c59af660986f6819344908060774538fabc29b93893484768e2aa0"),
@@ -469,7 +481,8 @@ def review_prepared_queue_source(root):
         # guard or of the global arrival envelope.
         # Typed GPIO keeps the same read/write and guardedRise operands;
         # full-image linked timing is re-evaluated, never transferred.
-        ("ZMotion.h",None,None,"c52e4c9351c34695fa57eae09c442054c780f80289c064fff17020744f4de2a0"),
+        # Task0043 adds only a locked read of correction settlement.
+        ("ZMotion.h",None,None,"bdc6e3751bd49aa716ea31020b3bd7e01e80e3b587d4639c93f218996a8aed4d"),
         # Same correction predicate, typed absolute with unchanged defined-domain
         # arithmetic; pin its new dependency and recompute linked costs.
         ("RMathBounds.h",None,None,"39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e"),

@@ -49,15 +49,8 @@ struct UIDisplay {
 } uid;
 #define UI_STATUS_UPD(text) recordHomeUi(text)
 namespace Com {
-static const char* tSenseOffsetDisabled="old no-CMP disable report";
 void printFLN(const char* text){
     assert(interruptsEnabled);
-    if(text==tSenseOffsetDisabled){
-        assert(servicePhase==2&&!cmpVisits&&!moves&&exclusions==1);
-        assert(axisCount==1&&axisOrder[0]==X_AXIS&&!axisMoves[Z_AXIS]);
-        std::fputs("Task0043 old no-CMP writer reached in actual XY wait\n",stderr);
-        return;
-    }
     assert(!std::strcmp(text,"Error: Homing switch sequence failed"));++errors;
 }
 void printFLN(const char* text,short value){assert(interruptsEnabled);assert(!std::strcmp(text,"DigitOffset = ")&&value==123);}
@@ -69,14 +62,8 @@ struct ToolOffset {
 struct Extruder {ToolOffset offsetMM;static Extruder* current;};
 static Extruder extruder[NUM_EXTRUDER];
 Extruder* Extruder::current=&extruder[0];
-struct PrintLine {
-    uint8_t flags=0;
-    QueueTask task=QueueTask::None;
-    void setQueueTaskId(QueueTask value){task=value;}
-    static bool hasLines();
-    static bool directMoveActive(){return direct;}
-    static int32_t guardedAxisPosition(uint8_t);
-};
+#include "home-model-slot.inc"
+bool PrintLine::directMoveActive(){return direct;}
 enum FirmwareState {Processing,Paused};
 namespace Commands {
 enum class MotionWait {AllOutputs,QueueAndZ};
@@ -130,16 +117,14 @@ void ExtrusionOutput::stopTimer(){EXTRUDER_TIMSK=0;}
 static MoveQueue queue;
 bool PrintLine::hasLines(){return queue.count()!=0;}
 #include "guarded-position.inc"
-static bool finishSelection(bool admitted,int16_t value){
-    InterruptProtectedBlock lock;return senseOffsetControl.finishPresetLocked(admitted,value);
-}
 static void checkSelection(){
     assert(senseOffsetControl.limits().thresholdDigits==1600&&"selected P survives outer homeAxis");
     eq(1600,180);saved(2400,180);
-    assert(!senseOffsetControl.beginPreset());
-    assert(!finishSelection(false,0));
-    assert(!senseOffsetControl.beginPreset()&&"outer homeAxis context cleanup rearmed recognition");
-    eq(1600,180);saved(2400,180);
+    InterruptProtectedBlock lock;
+    if(!observerRetired)
+        assert(!senseOffsetControl.beginObservationLocked()
+               &&"outer homeAxis context cleanup reopened an old observation");
+    assert(!senseOffsetControl.prepareObservationLocked());
 }
 namespace GCodeInput {
 void serviceEmergencyInput(){
@@ -155,7 +140,7 @@ void serviceStrainGauge(){
     assert(interruptsEnabled&&servicePhase==2&&!moves);
     assert(extrusionCompensation.remainderUnits()==17&&layers.currentLayerSteps()==100);
     if(!cmpVisits)assertPhysical(50);
-    checkSelection();serviceSenseOffset(false,0,{false,false});
+    checkSelection();beginSenseOffsetService(clockNow);
     assertPhysical(0);assert(zOffset.effectiveSteps()==0&&!senseOffsetControl.inLearningRange());
     checkSelection();++cmpVisits;servicePhase=3;
 }
@@ -251,10 +236,14 @@ bool Printer::queueRelativeMMCoordinates(float x,float y,float z,float e,float s
 }
 #include "full-home-source.inc"
 static void resetHome(HomeAxisCase value){
+    observerRetired=false;
     assert(interruptsEnabled&&!beforeLock&&!stepHigh&&!exclusions);
-    assert(!finishSelection(false,0));senseOffsetControl.resetSelection();decode({2400,180,false,true});
-    assert(senseOffsetControl.beginPreset()&&senseOffsetControl.preparePreset()&&finish());
-    senseOffsetControl.setThresholdDigits(1600);checkSelection();
+    {InterruptProtectedBlock lock;senseOffsetControl.discardObservationLocked();senseOffsetMinimum=FirstModelLayer{};}
+    assert(decode({2400,180,true}));beginSenseOffsetSelection();
+    assert(senseOffsetControl.setThresholdDigits(1600));
+    {InterruptProtectedBlock lock;
+     assert(senseOffsetControl.beginObservationLocked()&&senseOffsetControl.prepareObservationLocked());}
+    checkSelection();
     scan=prime=paused=blockAll=false;calibration=settings=true;scanDispatch=false;movementUnlocked_=true;
     printJob=PrintJob{};printJob.admitPrintMotion();inactivity=MachineInactivity{};idleStatus.cancel();
     xyMotion=XYMotion{};xyReferenceFlags=0;setXYHomed(xHomedMask,true);setXYHomed(yHomedMask,true);zMotion.setHomed(true);
@@ -265,7 +254,7 @@ static void resetHome(HomeAxisCase value){
     minSwitchClosed=xSwitchClosed=ySwitchClosed=directionPositive=false;stepRises=0;
     enableCMPnow();assert(zMotion.compensationEnabled());
     layers.resetTracking(1280);senseOffsetControl.resetWindow();
-    assert(zOffset.setPersistentOffset({1280,-10},0,1280));sample(9);
+    assert(zOffset.setPersistentOffset({1280,-10},0,1280));seedSenseWindow(9);
     assertPhysical(0);assert(senseOffsetControl.inLearningRange());
     assert(zOffset.setPersistentOffset({1280,-10},50,1280)&&zOffset.effectiveSteps()==64);
     extrusionCompensation.publishRatio(1);extrusionCompensation.restoreRemainderUnits(17);
@@ -357,6 +346,8 @@ static void runCase(HomeAxisCase value,const char* name){
     const unsigned zero=value==HomeAxisCase::Full?1:0;
     assert(zeroClears==zero&&zeroReads==zero&&zeroSets==zero&&zeroSuccess==zero);
     assert(strainGauge.effectiveZeroOffset()==(zero?123:-321));
+    {InterruptProtectedBlock lock;
+     assert(!senseOffsetControl.takeObservationLocked()&&"outer homeAxis revived a prepared old observation");}
     std::printf("Task0043 homeAxis %s: moves=%u wait-pumps=%u CMP-visits=%u zero=%u P=1600 consumed PASS\n",name,moves,pumps,cmpVisits,zero);
 }
 int main(){

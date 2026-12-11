@@ -123,9 +123,10 @@ static int capturedZ(const char* path,unsigned phase,unsigned scenario){
         const auto callBase=totalBase,callReverseBase=totalReverseBase,callForward=totalForward,callReverse=totalReverse;
         const auto oldStarts=oracleStarts,oldPublications=oraclePublications,oldRetries=oracleRetries;
         bool confirmation=false;task0043CapturedConfirmation=&confirmation;
+        const unsigned confirmationsBeforeService = oracleConfirmations;
         const auto event=gauge.service(now);task0043CapturedConfirmation=nullptr;
         assert(event==((oracleStarts!=oldStarts?Event::Started:0)|(oraclePublications!=oldPublications?Event::Published:0)
-            |(oracleRetries!=oldRetries?Event::Failed:0)));
+            |(oracleRetries!=oldRetries?Event::Failed:0)|(oracleConfirmations!=confirmationsBeforeService?StrainGauge::Confirmed:0)));
         assert(!(event&Event::Failed));
         StrainGauge::Sample sample{};
         bool accepted=false,truth=false;

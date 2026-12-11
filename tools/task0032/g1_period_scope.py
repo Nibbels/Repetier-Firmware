@@ -120,17 +120,18 @@ def declared_oracle(root, board):
 def review_pacing_source(root):
     """Bind the one-count caller and declared scalar policy, not linked timing.
 
-    The two queue-call fingerprints differ only in the reviewed zero-step
-    distance conditional after the unchanged scale guard. Actual-image caller
-    ordering/ABI review remains separate; these pins never infer register PCs.
+    Task0043 records selected executed-height provenance after geometry has
+    been admitted. The extra bit32 does not alias profile or E-intent flags;
+    the prepared-source review also binds the new minimum/controller callees.
+    The shared occupancy, scale guard, zero-step distance and E commit remain
+    unchanged. Actual-image caller/ABI costs still need fresh qualification.
     """
     spans = (
         ('Motion.cpp', 'void PrintLine::setSegmentGeometry', '\n/**',
          ('ce2c58a78dd31f26bc63e424f72296ed4b421186c15c38dc3fd8513428acb934',)),
         ('Motion.cpp', '__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove',
          '\nint32_t PrintLine::guardedAxisPosition',
-         ('2b4ee21fa49b688a2e110f38dc7061447bc90af05a48565f9df1ae426864bb83',
-          '69642a083b8e78edbac46575b0b06b11c727e74fa4b698cbee96538e3b37de58')),
+         ('0395bd6c7ab9961fdb802049890d67451e9b9566da267629a3c0ecd8809ed33b',)),
         ('MotionPlanner.cpp', None, None,
          ('b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',)),
         ('MoveQueue.h', None, None,

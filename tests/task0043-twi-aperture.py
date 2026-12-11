@@ -1,6 +1,6 @@
 """Task0043 actual gauge/TWI chronology with directed register events.
 
-Reuse the existing TWI register fixture and ADC event generator; no second
+Reuse the existing TWI register fixture and actual ADC driver; no second
 bus service or sensor driver. This is not a timed AVR/peripheral replay.
 """
 import os
@@ -28,8 +28,8 @@ def main():
     gauge = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
     header, source = (
         (firmware / "StrainGauge.h").read_text(encoding="utf-8"), gauge[gauge.index("namespace {"):])
-    # Private observation only: the real successful write completion is
-    # later than the independently prescribed TW_MT_DATA_ACK event.
+    # Independent observation/injected races validate public Confirmed:
+    # successful completion is later than the prescribed TW_MT_DATA_ACK.
     source = adc["replace_once"](source,
         "    case Phase::Trigger:\n        phase_ = Phase::CheckConversion;",
         "    case Phase::Trigger:\n        task0043TriggerConfirmed();\n        phase_ = Phase::CheckConversion;")
@@ -68,7 +68,7 @@ def main():
         print(traces[0].decode("ascii"), end="")
         print("Task0043 actual TWI chronology: 8/1 retained plus spare identical PASS")
         assert ack_traces[0] == ack_traces[1], "history capacity changed ACK demand admission"
-        print("Task0043 ACK demand fence: 14 profile/storage runs; ordinary/external/borrowed completion, delayed ACK/confirmation, pre-ACK/return-cut/Started-ABA marks and both NACKs PASS")
+        print("Task0043 ACK demand fence via public Confirmed: 14 profile/storage runs; ordinary/external/borrowed completion, delayed ACK/confirmation, pre-ACK/return-cut/Started-ABA marks and both NACKs PASS")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
 // Task0043: real ADC state machine on the captured ideal motion chronology.
 // A/Q records are completed E-owner effects, S is a coherent foreground
 // boundary after all preceding effects. Stage 0 is an inadmissible interval.
+// Optional numerical proposals use the installed observation transaction in
+// the test adapter; no extra production preset API or private cap is generated.
 #include <cassert>
 #include <algorithm>
 #include <cstdint>
@@ -37,6 +39,7 @@ constexpr uint32_t originMs=UINT32_MAX-100,originUs=UINT32_MAX-100000;
 static uint32_t clockMs=originMs;
 static bool active=false;
 static unsigned beforeVisits=0,beforeStarts=0,beforePublications=0,beforeRetries=0;
+static unsigned beforeConfirmations=0;
 #include "session-core.inc"
 struct Snapshot {
     uint64_t ticks;
@@ -119,6 +122,8 @@ public:
         const auto priorClock=clockMs;clockMs=now;
         SessionDelivery::timeWrapSeen|=clockMs<priorClock;
         beforeVisits=oracleVisits;beforeStarts=os;beforePublications=op;beforeRetries=of;
+        beforeConfirmations=oracleConfirmations;
+        const unsigned confirmationsBeforeService = oracleConfirmations;
         const uint8_t event=gauge.service(now);
         assert(oracleVisits==beforeVisits+1);
         if(active) {
@@ -127,7 +132,7 @@ public:
             if(event&StrainGauge::Failed)latestOwned=false;
         }
         const uint8_t expected=(oracleStarts!=os?StrainGauge::Started:0)
-            |(oraclePublications!=op?StrainGauge::Published:0)|(oracleRetries!=of?StrainGauge::Failed:0);
+            |(oraclePublications!=op?StrainGauge::Published:0)|(oracleRetries!=of?StrainGauge::Failed:0)|(oracleConfirmations!=confirmationsBeforeService?StrainGauge::Confirmed:0);
         assert(event==expected);
         ++visits;
         if(event&StrainGauge::Failed) {

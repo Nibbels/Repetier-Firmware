@@ -84,8 +84,11 @@ MotorWake motorWake;
 #include "BedCompensation.h"
 #include "ExtrusionCompensation.h"
 #include "PrintLayers.h"
+constexpr int16_t EMERGENCY_PAUSE_DIGITS_MAX = 11000;
+#include "SenseOffsetControl.h"
 
 namespace Printer {
+SenseOffsetControl senseOffsetControl{180};
 ZMotion zMotion(100.0f);
 ExtrusionCompensation extrusionCompensation;
 PrintLayers layers(100.0f);
@@ -112,6 +115,9 @@ struct { bool blocked=false; bool commandsBlocked() const { return blocked; } bo
 bool isAxisHomed(uint8_t axis) { assert(axis==Z_AXIS); return zMotion.isHomed(); }
 bool needsCMPwait();
 void disableCMPnow(bool wait);
+// Observer boundary only: this replay owns physical Z accounting. The joint
+// minimum-reset replay replaces this boundary with the actual lifecycle owner.
+void loseSenseOffsetReferenceLocked() { assert(!interruptsEnabled); }
 }
 
 struct StepExecutor {

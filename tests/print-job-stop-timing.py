@@ -60,6 +60,8 @@ namespace PrintLine {
 namespace ExtrusionOutput { enum class Inhibit { PrintStop }; }
 namespace Printer {
     extern PrintJob printJob;
+    // Settings/minimum reset is covered jointly by task0043-job-boundary.
+    void beginSenseOffsetSelection(){assert(!irq&&printJob.stopBraking());}
     bool blockAll;
     struct Idle {
         void cancel() { assert(!irq); ++idleCancels; }
@@ -96,7 +98,7 @@ namespace Com {
         ++reports;
     }
 }
-void PrintJob::runCompletion(bool) { assert(false); }
+void PrintJob::runCompletion(bool,bool) { assert(false); }
 void PrintJob::presentObject(bool errors) {
     assert(!errors && irq && presenting() && hostCommandsBlocked());
     ++outputs;

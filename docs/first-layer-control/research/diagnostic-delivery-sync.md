@@ -1,5 +1,7 @@
 # CU062/CU066 DMS delivery synchronization — Task0043 (2026-12-10)
 
+**Historical replay note (2026-12-11):** The generated cached/optional controller comparisons below are preserved at source79e4a98a. Their current-suite retirement and actual-source replacements are recorded in [the overlay disposition](../../../research/task0043/retired-overlays.md). Historical result counts and obligations below remain unchanged.
+
 ## Question and acceptance
 
 Preserve the three-route DMS event-delivery and recognition-session oracle after the new common terminal check and outer active diagnostic unit. Exercise actual serviceDiagnosticUnit with the same event-return comparison/session core and explicit terminal cuts before and during conversionMode. No production edits or new ADC driver.

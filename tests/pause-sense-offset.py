@@ -43,6 +43,16 @@ def main():
     stop = (firmware / "PrintJob.cpp").read_text(encoding="utf-8")
     z_motion = (firmware / "ZMotion.cpp").read_text(encoding="utf-8")
     dms = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
+    # Observe the actual fresh-controller consumption and final commit seam.
+    # Supplied ADC events remain a hardware fixture; no learning algorithm is
+    # duplicated here. task0043-fresh-runtime.py replays the installed TWI/ADC.
+    pressure = pressure.replace("            const auto decision = controller.observe(",
+                                "            ++acceptedSenseConversions;\n            const auto decision = controller.observe(", 1)
+    pressure = pressure.replace("            if (decision.completed) {",
+                                "            if (decision.completed) {\n                ++completedSenseDecisions;", 1)
+    pressure = pressure.replace("                thermal = senseThermalReady(HAL::timeInMilliseconds());",
+                                "                if (duringSenseCommit) duringSenseCommit();\n"
+                                "                thermal = senseThermalReady(HAL::timeInMilliseconds());", 1)
     start_line = (firmware / "StartLine.cpp").read_text(encoding="utf-8")
     # Keep lifecycle-only recording separate from the real motion replay.
     # The actual local helper is compiled unmodified; only the three producer
@@ -100,7 +110,7 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         section(motion, "    static bool hasStoppableDirectMove()", "\n\n")
         .replace("    static bool hasStoppableDirectMove()", "bool PrintLine::hasStoppableDirectMove()", 1),
         dms[dms.index("int16_t StrainGauge::correctedDigits("):],
-        section(pressure, "void updateDigitCompensation(", "static void serviceSenseOffset("),
+        section(pressure, "void updateDigitCompensation(", "namespace {"),
         'const ScanSettings& probeSettings() { return scanSettings; }',
         '#include "ScanApproachBudget.h"\n'
         'using Calibration::scanOverloadDigits;\n'
@@ -108,11 +118,12 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         section(probe, "static PressureMeasurement::Settings pressureMeasurementSettings() {", "PressureResult ScanPressure::average"),
         probe[probe.index("short readAveragePressure("):].replace("    using namespace Calibration;\n", ""),
         section(mesh, "long getZMeshDepth_CurrentXY(", "void WorkingBedMesh::clearWorking()"),
-        pressure[pressure.index("static void serviceSenseOffset("):],
         section(commands, "bool Commands::panelJogEntryAllowed()", "\nstatic bool deferHostForPanel("),
         section((firmware / "PanelMotion.cpp").read_text(), "bool Printer::canStartPanelJog()", "\nbool Printer::startPanelJog("),
         section(rf, "void handleStartStandby(", "\nstatic __attribute__((noinline)) void servicePrintFeatures("),
         section(z_motion, "void ZMotion::configureTravel(", "\nbool ZMotion::correctionLimited("),
+        section(z_motion, "bool ZMotion::correctionLimited(", "\nbool ZMotion::correctionCanMove("),
+        section(z_motion, "int32_t ZMotion::stepCorrection()", "\nbool ZMotion::balanceOpposingCorrection("),
         section(thermal, "TemperatureController::WaitResult TemperatureController::waitForTargetTemperature(", "\n// Fixed duty levels"),
         pause.removeprefix('#include "Repetier.h"\n#include "StepExecutor.h"\n').replace("MoveQueue::capacity", "fixtureQueueCapacity"),
         idle[idle.index("void IdleStatus::schedule("):],
@@ -133,12 +144,12 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         section(homing, "static __attribute__((noinline,noclone)) bool moveHomeAxis(", "\nstatic bool moveHomeXY("),
         section(homing, "void Printer::homeZAxis()", "\n__attribute__((noinline)) bool Printer::homeAxis("),
         section(printer, "void Printer::admitPrintMotion()", "\nbool Printer::needsCMPwait("),
-        section(printer, "void Printer::enableSenseOffsetnow(", "\nvoid Printer::enableCMPnow("),
+        section(printer, "void Printer::beginSenseOffsetSelection()", "void Printer::disableCMPnow(bool wait)"),
         section(eeprom_source, "void EEPROM::storeSenseOffsetSettings(", "\nbool EEPROM::storeMicrostepConfiguration("),
         section(rf, "bool isAnyScanRunning()", "\nvoid discardScans(").replace("Calibration::", ""),
         '#include "UiInfoPages.h"\n',
         section(ui_actions, "void UIDisplay::pressPlay()", "\nvoid UIDisplay::mainSwitchCase("),
-        section(ui_actions, "namespace {\nconstexpr double modMenuSenseLimit", "\nvoid UIDisplay::zOffsetPlusAction()"),
+        section(ui_actions, "void UIDisplay::senseOffsetUpAction()", "\nvoid UIDisplay::zOffsetPlusAction()"),
         "void extrudeFromPanel(int action = UI_ACTION_RF_EXTRUDER_OUTPUT) { switch (action) {\n"
         + section(ui_actions, "case UI_ACTION_RF_EXTRUDER_OUTPUT:", "case UI_ACTION_RF_PAUSE:")
         + "} }",
@@ -194,16 +205,21 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         + section(printer, "        const float mmPerStep = 1.0f / axisStepsPerMM_[axis];", "\n\n        /** Acceleration")
         + "\n}",
         "void executeExtrusionStep(PrintLine* move, bool forQueue) {\n"
+        # The extracted slot closes IRQs in production and its enclosing
+        # Timer1 owner restores them. Supply that caller boundary in the host.
+        + "    InterruptProtectedBlock simulatedISR;\n"
         + "    auto& errors = StepExecutor::stepErrors[forQueue];\n"
         + section(executor, "        if (move->isEMove()) {", "\n        if (move->isXMove()) {")
         + "\n}",
+        section(executor, "void StepExecutor::initializeQueuedPath(PrintLine& move) {", "    adjustDirections(move);")
+          .replace("StepExecutor::initializeQueuedPath", "activateLearningMinimum", 1) + "}\n",
         section(executor, "template <int8_t limitDirection>", "\n/**\n  Processes the one-and-only direct move"),
         start_line.removeprefix('#include "Repetier.h"\n'),
-        section(motion_commands, "void setSenseOffsetParameters(", "\nvoid setDigitFlowParameters("),
-        "void configureSenseOffset(GCode* command) { setSenseOffsetParameters(command); }",
-        section(motion_commands, "void setEmergencyPauseDigits(", "\nvoid setSenseOffsetParameters("),
+        section(motion_commands, "void setEmergencyPauseDigits(", "\nvoid setDigitFlowParameters("),
         "void configurePressure(int code, GCode* command) {"
         " assert(code == 3075); setEmergencyPauseDigits(command); }",
+        pressure[pressure.index("namespace {"):],
+        section(commands, "void Commands::serviceStrainGauge()", "static void serviceThermalEmergency()"),
     ]
     with TemporaryDirectory(prefix="rfx-pause-replay-") as directory:
         build = Path(directory)
@@ -266,7 +282,7 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
             "advance-heater-expiry", "advance-timer", "advance-mode", "advance-cancel", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause", "motion-wait", "pressure-advance-pause", "advance-output", "advance-profile", "substep-extrusion",
             "step-clock", "lookahead", "fast-root-composition", "acceleration-limits", "host-step-domain", "short-move-pacing", "direct-ramp", "xy-limits",
         ):
-            subprocess.run([str(executable), scenario], check=True, timeout=10)
+            subprocess.run([str(executable), scenario], check=True, timeout=10, cwd=build)
         # The old alternate digit-zero policy remains an isolated host stress
         # build; the complete normal suite above uses the real production values.
         alternate = variant_headers(firmware, build / "digit-zero-variant",
@@ -275,10 +291,10 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         variant_compile = [str(alternate) if arg == str(firmware) else arg
                            for arg in compile_replay]
         subprocess.run([*variant_compile, "-o", str(executable)], check=True)
-        subprocess.run([str(executable), "digit-zero"], check=True, timeout=10)
+        subprocess.run([str(executable), "digit-zero"], check=True, timeout=10, cwd=build)
         subprocess.run([*compile_replay, "-DNUM_EXTRUDER=2", "-o", str(executable)], check=True)
         for scenario in ("cu056-pause-maximum", "cu056-pause-adjusted", "cu056-pause-mixed", "cu056-pause-mixed-adjusted", "cu057-pause-target-lost", "cu057-pause-after-ready-lost", "cu057-pause-simultaneous", "prime-coordinate-staging", "dual-pause-off-hot", "dual-pause-both-hot", "dual-pause-heat-abort", "queued-transaction", "queued-panel-jog", "advance-tool", "advance-heater-expiry", "pressure-stop", "pressure-frozen-z", "controlled-stop", "direct-stop-positive", "direct-stop-negative", "direct-stop-terminal", "stop-drain-wait", "stop-drain-pause"):
-            subprocess.run([str(executable), scenario], check=True, timeout=10)
+            subprocess.run([str(executable), scenario], check=True, timeout=10, cwd=build)
 
 
 if __name__ == "__main__":

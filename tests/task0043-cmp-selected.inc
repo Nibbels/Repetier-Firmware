@@ -1,55 +1,47 @@
-// Selected single-P/one-shot composition with the same actual CMP, Z-home
-// prefix and pressure-service fragments as the historical comparison.
-// Full homeAxis/presentObject outcomes and first-actual-layer admission are
-// separate owner compositions; this replay retains the nominal/fade gate.
-enum class RecognitionState { Collecting, Prepared, Applied };
-static bool finishSelected(bool admitted,int16_t p){
-    InterruptProtectedBlock lock;return senseOffsetControl.finishPresetLocked(admitted,p);
-}
-static void resetSelected(RecognitionState state=RecognitionState::Applied){
+// Installed observation/selection owners with actual CMP and Z-home reset.
+// Seeded history is explicit prior state; this replay never claims ADC learning.
+#include "lifecycle.inc"
+enum class ObservationState { Collecting, Prepared };
+static void resetSelected(ObservationState state=ObservationState::Prepared,int16_t p=1600,int16_t cap=180){
     assert(interruptsEnabled&&!beforeLock);
-    assert(!finishSelected(false,0));
-    // Fresh test case only. No physical event below resets a selection epoch.
-    senseOffsetControl.resetSelection();decode({2400,180,false,true});
-    eq(2400,180);saved(2400,180);
-    if(state==RecognitionState::Applied){
-        assert(senseOffsetControl.beginPreset()&&senseOffsetControl.preparePreset()&&finish());
-        eq(1500,180);saved(2400,180);
-    }
-    senseOffsetControl.setThresholdDigits(1600);
-    if(state!=RecognitionState::Applied){
-        assert(senseOffsetControl.beginPreset());
-        if(state==RecognitionState::Prepared)assert(senseOffsetControl.preparePreset());
-    }
+    observerRetired=false;
+    {InterruptProtectedBlock lock;senseOffsetControl.discardObservationLocked();senseOffsetMinimum=FirstModelLayer{};}
     scan=prime=paused=blockAll=false;calibration=unlocked=true;
     printJob=PrintJob{};printJob.admitPrintMotion();
-    senseOffsetControl.resetWindow();zMotion.setHomed(true);zMotion.setNominalSteps(256);
-    zMotion.resetDirectPosition();enableCMPnow();assert(zMotion.compensationEnabled());
+    zMotion.setHomed(true);zMotion.setNominalSteps(256);zMotion.resetDirectPosition();
+    enableCMPnow();assert(zMotion.compensationEnabled());
     layers.resetTracking(1280);zMotion.clearScanAndCorrection();
     assert(zOffset.setPersistentOffset({1280,-10},0,1280));extrusionCompensation.reset();
-    eq(1600,180);saved(2400,180);
+    assert(decode({2400,cap,true}));beginSenseOffsetSelection();
+    assert(senseOffsetControl.setThresholdDigits(p));
+    {InterruptProtectedBlock lock;
+     senseOffsetControl.takeNumericResetLocked();
+     assert(senseOffsetControl.beginObservationLocked());
+     if(state==ObservationState::Prepared)assert(senseOffsetControl.prepareObservationLocked());}
+    eq(p,cap);saved(2400,cap);
 }
-static void consumedAfterCleanup(){
-    assert(!senseOffsetControl.beginPreset());
-    assert(!finishSelected(false,0));
-    assert(!senseOffsetControl.beginPreset()&&"consumed CMP cleanup rearmed recognition");
-    eq(1600,180);saved(2400,180);
+static void oldObservationUnavailable(){
+    InterruptProtectedBlock lock;
+    if(!observerRetired)
+        assert(!senseOffsetControl.beginObservationLocked()&&"CMP context cleanup reopened an old observation");
+    assert(!senseOffsetControl.prepareObservationLocked());
 }
 static void selectedContextLoss(){
     unsigned cases=0;
-    for(RecognitionState state:{RecognitionState::Collecting,RecognitionState::Prepared,RecognitionState::Applied})
-    for(bool home:{false,true}){
-        resetSelected(state);sample(9);assertPhysical(0);assert(senseOffsetControl.inLearningRange());
+    for(auto state:{ObservationState::Collecting,ObservationState::Prepared})
+    for(int16_t p:{500,1600,11000})for(int16_t cap:{1,180,300})for(bool home:{false,true}){
+        resetSelected(state,p,cap);seedSenseWindow(9);
+        assertPhysical(0);assert(senseOffsetControl.inLearningRange());
         assert(zOffset.setPersistentOffset({1280,-10},50,1280));assert(zOffset.effectiveSteps()==64);
         zMotion.requestCorrection(27);zMotion.requestDirectMove(7);
         extrusionCompensation.publishRatio(1);extrusionCompensation.restoreRemainderUnits(17);
         layers.recordPlannedMove({100,true,true,true},1280);
         assert(layers.currentLayerSteps()==100&&layers.fadeStartSteps()==100);
         if(home)beginZHome();else disableCMPnow();
-        assert(senseOffsetControl.limits().thresholdDigits==1600&&"selected P survives physical context loss");
-        eq(1600,180);saved(2400,180);
+        assert(senseOffsetControl.limits().thresholdDigits==p&&"selected P survives physical context loss");
+        eq(p,cap);saved(2400,cap);
         assert(!zMotion.compensationEnabled()&&!zMotion.correctionTarget()&&extrusionCompensation.ratio()==0);
-        assert(!senseOffsetControl.inLearningRange()&&!senseOffsetControl.beginPreset()&&!senseOffsetControl.preparePreset());
+        assert(!senseOffsetControl.inLearningRange());oldObservationUnavailable();
         if(home){
             assert(!zMotion.isHomed()&&!zMotion.directPosition().remaining()&&!extrusionCompensation.remainderUnits());
             assert(layers.currentLayerSteps()==0&&layers.previousLayerSteps()==0&&layers.fadeStartSteps()==1280);
@@ -59,62 +51,80 @@ static void selectedContextLoss(){
             assert(layers.currentLayerSteps()==100&&layers.fadeStartSteps()==100);
             assertPhysical(50);assert(zOffset.effectiveSteps()==64);
         }
-        // Even a visit with no ADC sample due owns the physical/window clear.
-        serviceSenseOffset(false,0,{false,false});
-        assert(senseOffsetControl.limits().thresholdDigits==1600&&"selected P survives no-CMP service");
-        eq(1600,180);saved(2400,180);assertPhysical(0);assert(zOffset.effectiveSteps()==0);
-        assert(!senseOffsetControl.inLearningRange());
-        if(state==RecognitionState::Applied)consumedAfterCleanup();
-        else{
-            assert(!finishSelected(true,2500));eq(1600,180);saved(2400,180);
-            assert(senseOffsetControl.beginPreset()&&senseOffsetControl.preparePreset());
-            assert(finishSelected(true,1700));eq(1700,180);saved(2400,180);
-            assert(!senseOffsetControl.beginPreset());
-        }
+        // Waiting ADC still reaches the installed foreground physical reset.
+        beginSenseOffsetService(1000);
+        assert(senseOffsetControl.limits().thresholdDigits==p&&"selected P survives no-CMP service");
+        eq(p,cap);saved(2400,cap);assertPhysical(0);assert(zOffset.effectiveSteps()==0);
+        assert(observerRetired&&!senseOffsetControl.inLearningRange()&&!senseOffsetControl.hasNumericHistory());
+        {InterruptProtectedBlock lock;
+         assert(!senseOffsetControl.takeObservationLocked()&&"CMP cleanup revived the old prepared result");}
         assert(interruptsEnabled);++cases;
     }
-    assert(cases==6);
-    std::printf("Task0043 selected CMP: %u collecting/prepared/applied physical context and cleanup cases PASS\n",cases);
+    assert(cases==36);
+    std::printf("Task0043 installed CMP: %u collecting/prepared, positive-domain and physical reset cases PASS\n",cases);
 }
 static void selectedNoSampleService(){
     resetSelected();disableCMPnow();
     assert(zOffset.setPersistentOffset({1280,-10},50,1280));
-    // Supply a stale window after CMP closure to isolate the service's own
-    // no-sample reset from the preceding CMP transaction's reset.
-    for(unsigned i=0;i<9;++i)
-        assert(!senseOffsetControl.observe(3000,0,senseOffsetControl.limits()));
-    assert(senseOffsetControl.inLearningRange());
-    serviceSenseOffset(false,0,{false,false});
+    // Deliberately seed late numeric history after the CMP transaction, so the
+    // no-sample service must close visibility and schedule its own retirement.
+    seedSenseWindow(9);assert(senseOffsetControl.inLearningRange());
+    beginSenseOffsetService(1000);
     assert(senseOffsetControl.limits().thresholdDigits==1600&&"selected P survives no-CMP service");
-    assertPhysical(0);assert(zOffset.effectiveSteps()==0&&!senseOffsetControl.inLearningRange());
-    consumedAfterCleanup();enableCMPnow();sample(9);assertPhysical(0);
-    sample();assert(zOffset.senseMicrometers()>0);consumedAfterCleanup();
-    std::puts("Task0043 selected CMP no-sample service: physical/window clear and consumed selection retained PASS");
+    assertPhysical(0);assert(!zOffset.effectiveSteps()&&!senseOffsetControl.inLearningRange());
+    oldObservationUnavailable();
+    beginSenseOffsetService(1001);
+    assert(observerRetired&&!senseOffsetControl.hasNumericHistory());
+    {InterruptProtectedBlock lock;assert(!senseOffsetControl.takeObservationLocked());}
+    eq(1600,180);saved(2400,180);
+    std::puts("Task0043 installed CMP no-sample service: physical/window clear, exact retirement and P preserved PASS");
 }
 static void selectedPublicationFences(){
-    unsigned cases=0;
-    resetSelected();sample(9);assertPhysical(0);assert(senseOffsetControl.inLearningRange());
-    disableCMPnow();enableCMPnow();sample();assertPhysical(0);sample(9);
-    assert(zOffset.senseMicrometers()>0);consumedAfterCleanup();++cases;
-    for(RecognitionState state:{RecognitionState::Prepared,RecognitionState::Applied}){
-        resetSelected(state);sample(9);assertPhysical(0);
-        // Same directed pre-commit lock boundary as the historical replay.
-        beforeLock=+[]{disableCMPnow();enableCMPnow();};locksUntilHook=3;
-        sample();assert(!beforeLock&&zMotion.compensationEnabled());assertPhysical(0);
-        eq(1600,180);saved(2400,180);
-        if(state==RecognitionState::Applied)consumedAfterCleanup();
-        else{
-            assert(!finishSelected(true,2500));eq(1600,180);
-            assert(senseOffsetControl.beginPreset()&&senseOffsetControl.preparePreset());
-            assert(finishSelected(true,1700));
-        }
-        ++cases;
+    for(auto state:{ObservationState::Collecting,ObservationState::Prepared}){
+        resetSelected(state);seedSenseWindow(9);
+        // Immediate off/on ABA cannot restore the old owner's authority.
+        disableCMPnow();enableCMPnow();assert(zMotion.compensationEnabled());
+        assert(!senseOffsetControl.inLearningRange());oldObservationUnavailable();
+        beginSenseOffsetService(1000);
+        assert(observerRetired&&!senseOffsetControl.hasNumericHistory());
+        {InterruptProtectedBlock lock;assert(!senseOffsetControl.takeObservationLocked());}
+        eq(1600,180);saved(2400,180);assertPhysical(0);
     }
     resetSelected();assert(zOffset.setPersistentOffset({1280,-10},50,1280));
-    senseOffsetControl.publishStoredLimits(2400,25);sample(20);
-    assertPhysical(50);assert(zOffset.effectiveSteps()==64);eq(1600,25);saved(2400,25);
-    assert(!senseOffsetControl.beginPreset()&&!finishSelected(false,0)&&!senseOffsetControl.beginPreset());++cases;
-    assert(cases==4);
-    std::printf("Task0043 selected CMP: %u off/on, publication ABA and lowered cap controls PASS\n",cases);
+    assert(senseOffsetControl.publishStoredLimits(2400,25));
+    const auto increment=zOffset.prepareSenseIncrement(25,senseOffsetControl.limits().maxMicrometers,1280);
+    {InterruptProtectedBlock lock;zOffset.applySenseIncrement(increment);}
+    assert(zOffset.senseMicrometers()==50&&"lowered cap withdrew existing clearance");
+    beginSenseOffsetService(1000);assertPhysical(50);assert(zOffset.effectiveSteps()==64);
+    eq(1600,25);saved(2400,25);
+    std::puts("Task0043 installed CMP off/on ABA, retired result and lowered-cap preservation PASS");
 }
-int main(){selectedContextLoss();selectedNoSampleService();selectedPublicationFences();}
+static void decodedDefaults(){
+    unsigned cases=0;
+    for(bool overrideP:{false,true})for(int16_t p:{500,7500,11000})
+    for(int16_t cap:{1,180,300})for(bool digitZ:{false,true}){
+        resetSelected();
+        if(!overrideP)beginSenseOffsetSelection();
+        {InterruptProtectedBlock lock;senseOffsetControl.discardObservationLocked();
+         senseOffsetControl.takeNumericResetLocked();
+         assert(senseOffsetControl.beginObservationLocked()&&senseOffsetControl.prepareObservationLocked());}
+        assert(decode({p,cap,digitZ}));
+        {InterruptProtectedBlock lock;assert(!senseOffsetControl.takeObservationLocked());}
+        eq(overrideP?1600:p,cap);saved(p,cap);assert(digitCompensation.enabled==digitZ);
+        beginSenseOffsetSelection();eq(p,cap);++cases;
+    }
+    for(const Decoder d: {Decoder{0,180,false},Decoder{499,180,false},Decoder{11001,180,false},
+                          Decoder{2400,0,false},Decoder{2400,301,false}}){
+        resetSelected();seedSenseWindow(9);
+        assert(!decode(d));eq(1600,180);saved(2400,180);
+        assert(digitCompensation.enabled&&senseOffsetControl.inLearningRange());
+        {InterruptProtectedBlock lock;assert(senseOffsetControl.takeObservationLocked());}
+        ++cases;
+    }
+    resetSelected();assert(printJob.beginCompletion());
+    assert(printJob.isPrinting()&&printJob.finishing()&&!printJob.commandsBlocked());
+    eq(1600,180);saved(2400,180);
+    {InterruptProtectedBlock lock;assert(senseOffsetControl.takeObservationLocked());}
+    std::printf("Task0043 installed decoder: %u valid/invalid stored pairs; FinishingPrint retains printing and selection PASS\n",cases);
+}
+int main(){selectedContextLoss();selectedNoSampleService();selectedPublicationFences();decodedDefaults();}

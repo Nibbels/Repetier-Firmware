@@ -18,6 +18,11 @@
 
 using byte = uint8_t;
 #include "Constants.h"
+// Storage runs in a foreground fixture; compile the actual observation owner
+// used by profile/offset transactions rather than a second controller model.
+struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };
+constexpr int16_t EMERGENCY_PAUSE_DIGITS_MAX = 11000;
+#include "SenseOffsetControl.h"
 enum { COMPENSATION_MESH_MAX_X = 6, COMPENSATION_MESH_MAX_Y = 5 };
 enum { I2C_ADDRESS_EXTERNAL_EEPROM = 0x50 };
 // Pin physical format-10 layout independently of the working grid.
@@ -88,6 +93,7 @@ void delayMilliseconds(unsigned int) { assert(false && "no fixed EEPROM delay");
 }
 namespace Printer {
 ZOffset zOffset;
+SenseOffsetControl senseOffsetControl{180};
 float axisLengthMM[3] = {50, 40, 200};
 float axisStepsPerMM[3] = {100, 100, 100};
 float stepsPerMm(uint8_t axis) { return axisStepsPerMM[axis]; }

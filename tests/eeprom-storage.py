@@ -75,8 +75,11 @@ def main():
         def section(first, last):
             start = runtime.index(first)
             return runtime[start:runtime.index(last, start)]
+        printer = (FW / "Printer.cpp").read_text(encoding="utf-8")
+        start = printer.index("void Printer::beginSenseOffsetSelection()")
+        selection = printer[start:printer.index("void Printer::loseSenseOffsetReferenceLocked()", start)]
         (work / "runtime-menu.inc").write_text(
-            section("bool idle() {", "bool persist(const Patch*")
+            selection + section("bool idle() {", "bool persist(const Patch*")
             + section("void reportRecovery()", "bool readBlockChecked(")
             + section("bool EEPROM::settingsReady()", "void EEPROM::init()")
             + section("bool EEPROM::storePressureLimits(", "bool EEPROM::storeMicrostepConfiguration("),

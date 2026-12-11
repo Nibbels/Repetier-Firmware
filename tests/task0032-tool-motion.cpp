@@ -87,6 +87,7 @@ struct InterruptProtectedBlock {
     InterruptProtectedBlock(){interruptsEnabled=false;}
     ~InterruptProtectedBlock(){interruptsEnabled=old;}
 };
+#include "SenseOffsetControl.h"
 struct TemperatureController {
     float targetTemperatureC=0;
     uint8_t cutoff=120;
@@ -118,6 +119,7 @@ Extruder* Extruder::current=extruder;
 
 unsigned toolOffsetMoves = 0;
 struct Printer {
+    static SenseOffsetControl senseOffsetControl;
     static float axisStepsPerMM_[4],axisMMPerSteps_[4],maxFeedrate_[4];
     static float maxTravelAccelerationMMPerSquareSecond_[4],maxAccelerationMMPerSquareSecond_[4];
     static uint32_t maxTravelAccelerationStepsPerSquareSecond_[4],maxPrintAccelerationStepsPerSquareSecond_[4];
@@ -170,6 +172,7 @@ struct Printer {
 #include "apply-tool.inc"
 };
 using ExtrusionOutput=Printer::Output;
+SenseOffsetControl Printer::senseOffsetControl{180};
 float Printer::axisStepsPerMM_[4]={},Printer::axisMMPerSteps_[4]={},Printer::maxFeedrate_[4]={};
 float Printer::maxTravelAccelerationMMPerSquareSecond_[4]={},Printer::maxAccelerationMMPerSquareSecond_[4]={};
 uint32_t Printer::maxTravelAccelerationStepsPerSquareSecond_[4]={},Printer::maxPrintAccelerationStepsPerSquareSecond_[4]={};

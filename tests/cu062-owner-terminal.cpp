@@ -13,7 +13,10 @@ static unsigned channels,reentry,clears,scans,revokes,normalSteps;
 static std::vector<unsigned> order;
 static bool thermalDuringClear;
 struct InterruptProtectedBlock{bool old=irq;InterruptProtectedBlock(){irq=false;}~InterruptProtectedBlock(){irq=old;}void unprotect(){irq=old;}};
+constexpr int16_t EMERGENCY_PAUSE_DIGITS_MAX=11000;
+#include "SenseOffsetControl.h"
 namespace Printer {
+SenseOffsetControl senseOffsetControl{180};
 PrintJob printJob;bool blockAll;
 void stopForTransportFault();void stopForDiagnosticStorageFault();void stopForForegroundFault(bool);
 void stopTerminalMotionLocked();void discardTerminalMotionLocked();void latchMotionFault();void finishMotionFault();void stopForThermalFault();

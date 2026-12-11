@@ -41,6 +41,7 @@ int main(int argc,char** argv) {
         const auto oldStarts = oracleStarts;
         const auto oldPublications = oraclePublications;
         const auto oldRetries = oracleRetries;
+        const auto oldConfirmations = oracleConfirmations;
         StrainGauge::Sample pre{};
         const auto before = gauge.latest(now, pre);
         const uint8_t events = gauge.service(now, mode);
@@ -50,8 +51,11 @@ int main(int argc,char** argv) {
         const uint8_t expected =
             (oracleStarts != oldStarts ? 1 : 0) |
             (oraclePublications != oldPublications ? 2 : 0) |
-            (oracleRetries != oldRetries ? 4 : 0);
+            (oracleRetries != oldRetries ? 4 : 0) |
+            (oracleConfirmations != oldConfirmations ? 8 : 0);
         assert(events == expected);
+        assert(oracleConfirmations - oldConfirmations <= 1);
+        assert(!(events & StrainGauge::Confirmed) || events == StrainGauge::Confirmed);
         // Fault injection must respect the bus model: set busy/config only
         // after the trigger has been accepted, never on an idle trigger slot.
         if ((expected & 1) && i >= 31000 && i < 32000 && !stuckInjected) {
@@ -62,7 +66,9 @@ int main(int argc,char** argv) {
             adc.continuous = true;
             wrongConfigInjected = true;
         }
-        ++classes[expected];
+        // Keep the entire pre-Confirmed acquisition trace comparable while
+        // the independent effect oracle above checks all four event bits.
+        ++classes[expected & 7];
         assert(!(expected & 2) || !(expected & 4));
         StrainGauge::Sample latest{}, history{};
         const auto status = gauge.latest(now, latest);
@@ -90,7 +96,7 @@ int main(int argc,char** argv) {
         }
         // All visits, exact output comparison, not only a summary hash.
         std::printf("%u,%lu,%u,%u,%u,%u,%lu,%lu,%u,%d,%u,%u,%u,%lu,%u,%u,%d,%d\n",
-            i, static_cast<unsigned long>(now), unsigned(expected), unsigned(status),
+            i, static_cast<unsigned long>(now), unsigned(expected & 7), unsigned(status),
             unsigned(gauge.latestForScan(now, latest)), unsigned(present),
             static_cast<unsigned long>(history.startedAtMs),
             static_cast<unsigned long>(history.readAtMs), unsigned(history.sequence),
@@ -99,6 +105,7 @@ int main(int argc,char** argv) {
             unsigned(adc.checkedReady), int(adc.result), int(adc.nextResult));
     }
     assert(classes[0] && classes[1] && classes[2] && classes[3] && classes[4]);
+    assert(oracleConfirmations > 0 && oracleConfirmations <= oracleStarts);
     assert(faultWhileFault && adjacentRecovery && stuckInjected && wrongConfigInjected);
     std::printf("ADC events PASS: start=%u publish=%u retry=%u combined=%u repeat-fault=%u adjacent-recovery=%u\n",
         oracleStarts, oraclePublications, oracleRetries, classes[3],

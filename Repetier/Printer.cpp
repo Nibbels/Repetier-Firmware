@@ -61,6 +61,7 @@ float Printer::maxXYJerk_;                                         // Maximum al
 float Printer::maxZJerk_;                                          // Maximum allowed jerk in z direction in mm/s
 ZOffset Printer::zOffset;
 SenseOffsetControl Printer::senseOffsetControl{SENSIBLE_PRESSURE_MAX_OFFSET};
+FirstModelLayer Printer::senseOffsetMinimum;
 ZMotion Printer::zMotion{ZAXIS_STEPS_PER_MM};
 MachineInactivity Printer::inactivity;
 IdleStatus Printer::idleStatus;
@@ -142,6 +143,7 @@ void Printer::applyAdvanceSettings() {
     // The physical owner is always ExtrusionOutput. Only the selected
     // tool's pressure lead determines the advance policy.
     InterruptProtectedBlock lock;
+    senseOffsetControl.revokeObservationLocked();
     extrusionOutput.setAdvanceEnabled(Extruder::current->advanceL != 0);
 }
 
@@ -637,10 +639,6 @@ void Printer::setup() {
     HAL::startWatchdog();
 } // setup()
 
-void Printer::enableSenseOffsetnow(void) {
-    senseOffsetControl.activateStoredLimits();
-}
-
 void Printer::enableCMPnow(void) {
     InterruptProtectedBlock lock;
     if (bedCalibrationReady() && areAxisHomed() && movementUnlocked() && !isAnyScanRunning()
@@ -651,8 +649,7 @@ void Printer::enableCMPnow(void) {
 void Printer::admitPrintMotion() {
     if (printJob.isIdle()) {
         printJob.admitPrintMotion();
-        if (zMotion.compensationEnabled() && senseOffsetControl.autoStart())
-            enableSenseOffsetnow();
+        // Ordinary idle gaps do not start a new selection.
     }
 }
 
@@ -660,6 +657,19 @@ bool Printer::needsCMPwait(void) {
     InterruptProtectedBlock noInts;
     return !blockAll && !zMotion.scanInProgress() &&
         (motorWake.readyFor(4) || zMotion.isHomed()) && zMotion.correctionCanMove();
+}
+
+void Printer::beginSenseOffsetSelection() {
+    InterruptProtectedBlock lock;
+    senseOffsetControl.beginSelection();
+    senseOffsetMinimum.beginSelection();
+    senseOffsetControl.expectOffsetLocked(zOffset.effectiveSteps());
+}
+
+void Printer::loseSenseOffsetReferenceLocked() {
+    senseOffsetMinimum.loseReference();
+    senseOffsetControl.revokeObservationLocked();
+    senseOffsetControl.requireOffsetPublicationLocked();
 }
 
 void Printer::disableCMPnow(bool wait) {
@@ -680,6 +690,7 @@ void Printer::disableCMPnow(bool wait) {
 // The thermal caller has already revoked heater duty and latched the
 // output inhibit. Keep terminal motion cleanup out of normal stop reporting.
 void Printer::stopTerminalMotionLocked() {
+    senseOffsetControl.revokeObservationLocked();
     blockAll=1;
     lockMovement();
     idleStatus.cancel();
@@ -752,6 +763,7 @@ void Printer::stopPrint() {
     InterruptProtectedBlock noInts;
     if (!printJob.beginStop())
         return;
+    beginSenseOffsetSelection();
     Printer::idleStatus.cancel();
     if (PrintLine::directMoveActive())
         PrintLine::stopDirectMove();
@@ -779,6 +791,7 @@ void Printer::finishPrintStop() {
         return;
     if (!printJob.finishStop(HAL::timeInMilliseconds()))
         return;
+    senseOffsetControl.revokeObservationLocked();
     extrusionOutput.inhibit(ExtrusionOutput::Inhibit::PrintStop);
     PrintLine::discardQueuedMoves();
 

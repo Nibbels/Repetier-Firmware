@@ -96,9 +96,10 @@ def fragments(tests, fw):
     first = commands.index('void Commands::serviceStrainGauge()')
     delivery = commands[first:commands.index('\nstatic void serviceThermalEmergency() {', first)]
     files["delivery.inc"] = replace(delivery,
-        '    Printer::strainGauge.service(now, mode);',
-        '    const auto events = Printer::strainGauge.service(now, mode);\n'
+        '    finishSenseOffsetService(before, now, events);',
+        '    finishSenseOffsetService(before, now, events);\n'
         '    if (Printer::startLine.active() && recognition) deliver(now, events);')
+    files["delivery.inc"] = (tests / "task0043-delivery-boundary.h").read_text() + "\n" + files["delivery.inc"]
     files["session-core.inc"] = session_core(tests, replace, "uint32_t(UINT16_MAX)-15")
     files["owned-collector.inc"] = compose((tests / "task0043-prime-collector-exit.inc").read_text(encoding="utf-8"), replace)
     return files
@@ -115,7 +116,7 @@ def main():
         for tools in (1, 2):
             exe = build / f"owned-{tools}"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(fw), "-I", str(tests), f"-DNUM_EXTRUDER={tools}", str(build / "collector.cpp"), "-o", str(exe)], check=True)
-            subprocess.run([str(exe)], check=True, timeout=30)
+            subprocess.run([str(exe)], cwd=build, check=True, timeout=30)
 
 
 if __name__ == "__main__":

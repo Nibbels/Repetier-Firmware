@@ -83,6 +83,37 @@ def check_prefix_mutations(root):
     return len(cases)
 
 
+def check_observer_dependencies(root):
+    """New learning callees must not escape the conditional queue proof."""
+    activation = "void StepExecutor::initializeQueuedPath(PrintLine& move) {"
+    cases = (
+        ("StepExecutor.cpp", activation, activation,
+         activation + "\n    move.delta[X_AXIS] = 0;"),
+        ("SenseOffsetMinimum.h", None, "move.joinFlags&=~FLAG_JOIN_FIRST_LAYER;",
+         "move.joinFlags=0;"),
+        ("SenseOffsetControl.h", None, "++positiveSteps_;", "--positiveSteps_;"),
+        ("Motion.h", "constexpr int FLAG_JOIN_EXTRUDING",
+         "FLAG_JOIN_STEP_PROFILE_READY = 1;", "FLAG_JOIN_STEP_PROFILE_READY = 32;"),
+    )
+    for filename, start, before, after in cases:
+        path = root / filename
+        original = path.read_text()
+        assert original.count(before) == 1, (filename, before)
+        try:
+            path.write_text(original.replace(before, after, 1))
+            try:
+                review.review_prepared_queue_source(root)
+            except AssertionError as error:
+                # Reject at the newly bound span, not an unrelated old pin.
+                assert len(error.args) == 1 and isinstance(error.args[0], tuple), error
+                assert error.args[0][1:3] == (filename, start), error
+            else:
+                raise AssertionError(("unbound learning dependency", filename, start))
+        finally:
+            path.write_text(original)
+    return len(cases)
+
+
 def main():
     firmware = ROOT / "Repetier"
     queue = review.review_prepared_queue_source(firmware)
@@ -130,8 +161,12 @@ def main():
         deadline.write_text(old)
         assert review.review_prepared_queue_source(root) == queue
         prefix_controls = check_prefix_mutations(root)
+        observer_controls = check_observer_dependencies(root)
+        assert review.review_prepared_queue_source(root) == queue
     print("Queue and ACK source spans, independent EOF/field mutation controls PASS")
     print(f"Emergency-prefix source spans: 21 pins, {prefix_controls} targeted mutation controls PASS")
+    print(f"Queue source dependencies: {len(queue['sourceSpanSha256'])} pins, "
+          f"{observer_controls} new activation/callee/flag mutation controls PASS; no linked-cost proof")
 
 
 if __name__ == "__main__":

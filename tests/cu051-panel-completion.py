@@ -53,6 +53,8 @@ struct InterruptProtectedBlock{
     ~InterruptProtectedBlock(){irq=saved;}
     void unprotect(){irq=saved;} void protect(){irq=false;}
 };
+constexpr int16_t EMERGENCY_PAUSE_DIGITS_MAX=11000;
+#include "SenseOffsetControl.h"
 struct PrintPause {
     enum class HotendTargetChange : uint8_t { AcceptedPassive, AcceptedActive, Invalidated };
     HotendTargetChange last=HotendTargetChange::Invalidated;
@@ -63,6 +65,7 @@ struct PrintPause {
     }
 };
 namespace Printer {
+    SenseOffsetControl senseOffsetControl{180};
     PrintJob printJob;
     bool blockAll;
     bool panelJogActive(){return false;}

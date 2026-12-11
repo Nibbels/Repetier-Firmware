@@ -65,8 +65,8 @@ void exitControls(const PrimeReference& ref) {
     assert(traceExitFresh(gauge,good,0,good.ticks,origin,350,2500));
     const auto attempt=[&](const PrimeTraceExit& e,bool fresh,bool enabled,uint16_t rate,
                            uint16_t cap,bool expected) {
-        SenseOffsetControl target{180};target.publishStoredLimits(1000,180);
-        target.setThresholdDigits(1200);target.setMaxMicrometers(90);
+        SenseOffsetControl target{180};assert(target.publishStoredLimits(1000,90));
+        assert(target.setThresholdDigits(1200));
         PresetProposal proposal{-17,true};
         const bool admitted=proposeTracePreset(ref,e,803,31,fresh,enabled,rate,cap,proposal);
         assert(admitted==expected);
@@ -75,11 +75,11 @@ void exitControls(const PrimeReference& ref) {
         assert(target.limits().thresholdDigits==1200);
         if(admitted) {
             assert(proposal.digits==1500&&!proposal.clipped);
-            target.setThresholdDigits(proposal.digits);
+            assert(target.setThresholdDigits(proposal.digits));
         } else assert(proposal.digits==-17&&proposal.clipped);
         const auto active=target.limits(),saved=target.storedLimits();
         assert(active.thresholdDigits==(expected?1500:1200)&&active.maxMicrometers==90);
-        assert(saved.thresholdDigits==1000&&saved.maxMicrometers==180);
+        assert(saved.thresholdDigits==1000&&saved.maxMicrometers==90);
     };
     unsigned cases=0;
     for(unsigned mask=0;mask<128;++mask)

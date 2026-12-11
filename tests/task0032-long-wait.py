@@ -90,6 +90,14 @@ static uint64_t tempAt=0,scanAt=0,featureAt=0,cmpAt=0;
 static uint32_t correction=0;
 static bool pumpVectors=false;
 class InterruptProtectedBlock {bool saved=irq;public:InterruptProtectedBlock(){irq=false;}~InterruptProtectedBlock(){irq=saved;}};
+constexpr int16_t EMERGENCY_PAUSE_DIGITS_MAX=11000;
+#include "SenseOffsetControl.h"
+#include "PressureFeatures.h"
+// This X-only timer fixture supplies no deposition/learning authority.
+SenseOffsetService beginSenseOffsetService(uint32_t){return {0,false};}
+void finishSenseOffsetService(const SenseOffsetService& before,uint32_t,uint8_t events){
+    assert(!before.eligible&&!before.positiveSteps&&!events);
+}
 struct HAL {
     static void forbidInterrupts(){irq=false;} static void allowInterrupts(){irq=true;}
     static void discardMotionWaitLocked();
@@ -103,6 +111,7 @@ struct HAL {
     static bool takeFeatureTick(){return tick(featureAt,800000);}
 };
 struct ZMotion {
+    int32_t nominalStepsLocked()const{return 0;}
     static ComparePhaseClock clock;
     static void accountCompare(uint16_t t){clock.onCompare(t);}
     static void observeTopWrite(){clock.afterTopWrite(TIFR1&_BV(OCF1A));}
@@ -111,6 +120,8 @@ ComparePhaseClock ZMotion::clock;
 namespace Calibration { struct { unsigned conversionMode(uint32_t) const {return 0;} } scanPressure; }
 #include "StartLine.h"
 namespace Printer {
+    SenseOffsetControl senseOffsetControl{180};
+    ZMotion zMotion;
     StartLine startLine; // no active prime in this long-wait fixture
     PrintJob printJob;
     bool panelJogActive(){return false;}
@@ -121,13 +132,17 @@ namespace Printer {
     struct {void cancel(){}}idleStatus;
     struct {void onIdleTick(){}bool nominalDebtLocked()const{return false;}bool blocked()const{return false;}}extrusionOutput;
     struct {uint16_t scale=0;uint16_t intervalScale(){return scale;}}digitCompensation;
-    struct {void service(uint32_t,unsigned mode){assert(mode==0);++dms;}}strainGauge;
+    struct {uint8_t service(uint32_t,unsigned mode){assert(mode==0);++dms;return 0;}}strainGauge;
     void enableCMPnow(){}void disableCMPnow(){}void enableSenseOffsetnow(){}
     void latchMotionFault(){assert(false);}
 }
 using PrintPause=Printer::Pause;
 class MoveQueue;
 struct PrintLine {
+    uint8_t joinFlags=0;
+    bool isEPositiveMove()const{return false;}
+    bool isXOrYMove()const{return true;}
+    bool isZMove()const{return false;}
     uint8_t flags=0, primaryAxis=0;int32_t stepsRemaining=0,delta[4]={};float fullSpeed=0;
     struct {uint16_t vMax=1,vStart=0,vEnd=0;}stepProfile;
     struct {uint32_t accelerationPrim=62;}lookahead;
@@ -145,6 +160,9 @@ struct PrintLine {
     static bool waitForXFreeLines(uint8_t slots);
 };
 bool PrintLine::directRequested=false;
+constexpr int FLAG_JOIN_EXTRUDING=8;
+#include "SenseOffsetMinimum.h"
+namespace Printer {FirstModelLayer senseOffsetMinimum;}
 struct StepExecutor {
     enum class DirectionOwner:int8_t{None,Direct=-1,Queued=1};
     struct StepClock{uint32_t ticks=0,steps=0;uint16_t peak=0;uint8_t epochs=0;

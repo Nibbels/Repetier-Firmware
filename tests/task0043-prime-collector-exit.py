@@ -26,6 +26,7 @@ def fragments(tests, fw):
     device = replace(device, "struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };\n", "")
     gauge = (fw / "StrainGauge.cpp").read_text(encoding="utf-8")
     return {"prime.inc": prime, "gauge-device.inc": device,
+            "e-position.inc": shared["e_position_fragment"](fw),
             "strain-gauge-firmware.inc": gauge[gauge.index("namespace {"):],
             "collector.cpp": fixture + '#include "task0043-prime-collector-exit.inc"\n'}
 
@@ -40,7 +41,7 @@ def main():
         for tools in (1, 2):
             exe = build / f"collector-{tools}"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(fw), "-I", str(tests), f"-DNUM_EXTRUDER={tools}", str(build / "collector.cpp"), "-o", str(exe)], check=True)
-            subprocess.run([str(exe)], check=True, timeout=30)
+            subprocess.run([str(exe)], cwd=build, check=True, timeout=30)
 
 
 if __name__ == "__main__":

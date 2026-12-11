@@ -29,7 +29,6 @@ public:
     FSTRINGVAR(tError)
     FSTRINGVAR(tInfo)
     FSTRINGVAR(tWarning)
-    FSTRINGVAR(tSenseOffsetDisabled)
     FSTRINGVAR(tWrongChecksum)
     FSTRINGVAR(tFormatError)
     FSTRINGVAR(tX)

@@ -103,7 +103,7 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         const auto saved=Printer::senseOffsetControl.storedLimits();
         w.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX,saved.maxMicrometers);
         w.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS,saved.thresholdDigits);
-        w.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART,Printer::senseOffsetControl.autoStart());
+        w.u8(Field::ReservedSenseOffsetAutoStart,0);
         w.u8(Field::ReservedDigitHoming,0);
         w.u8(Field::F_RF_DIGIT_CMP_STATE,Printer::digitCompensation.digitZEnabled()?1:2);break;
     }
@@ -223,8 +223,7 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
     case ZOffset:break; // the selected external profile owns the live value
     case SenseOffset: {
         const int16_t digits=d.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS),limit=d.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX);
-        Printer::senseOffsetControl.publishStoredLimits(digits,limit);
-        Printer::senseOffsetControl.setMaxMicrometers(limit);Printer::senseOffsetControl.setAutoStart(d.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART));
+        if(!Printer::senseOffsetControl.publishStoredLimits(digits,limit))return false;
         Printer::digitCompensation.setDigitZEnabled(d.u8(Field::F_RF_DIGIT_CMP_STATE)==1);break;
     }
     case Pressure: {
@@ -299,6 +298,10 @@ void LiveSettings::finishMotion() {
     // Caller has already inhibited motion, revoked heater permission and
     // performed complete load. Never invoke for a partial/failed load.
     Printer::zOffset.refreshSteps(Printer::stepsPerMm(Z_AXIS));
+    {
+        InterruptProtectedBlock lock;
+        Printer::senseOffsetControl.expectOffsetLocked(Printer::zOffset.effectiveSteps());
+    }
     Printer::layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     Printer::updateDerivedParameter();
     Extruder::applyCurrentSettings();

@@ -29,9 +29,11 @@ def instrument(source):
          "void StrainGauge::publish(uint32_t now) {\n    ++oraclePublications;"),
         ("            startedAt_ = now;",
          "            ++oracleStarts;\n            startedAt_ = now;"),
+        ("        phase_ = Phase::CheckConversion;",
+         "        ++oracleConfirmations;\n        phase_ = Phase::CheckConversion;"),
     ]:
         source = replace_once(source, old, new)
-    return source
+    return "static unsigned oracleConfirmations = 0;\n" + source
 
 
 def main():
@@ -94,6 +96,8 @@ def main():
     print("Task0043 latest-only storage: 8/2/1 retained plus spare; "
           "60000 identical service visits each at initial sequence zero and forced wrap; "
           f"{len(published)} publications/variant; wrap trace sha256={hashlib.sha256(traces[3]).hexdigest()} PASS")
+    print("Task0043 Confirmed event: successful trigger completion checked independently "
+          "on all six complete service traces PASS")
 
     # Use the already generated exact event traces; no additional ADC run.
     yield_oracle = runpy.run_path(str(tests.parent / "research/task0043/block-yield-oracle.py"))

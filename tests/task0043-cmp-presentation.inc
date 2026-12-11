@@ -15,13 +15,17 @@ static int16_t expectedDuringOutput=1600;
 static int32_t initialZ=256;
 constexpr int32_t physicalZTarget=256000,physicalYTarget=35840;
 
+static void oldObservationNotReplaced() {
+    InterruptProtectedBlock lock;
+    if(!observerRetired)
+        assert(!senseOffsetControl.beginObservationLocked()
+               &&"presentation context cleanup reopened an old observation");
+    assert(!senseOffsetControl.prepareObservationLocked());
+}
 static void preserveSelection() {
     assert(senseOffsetControl.limits().thresholdDigits==1600&&"selected P survives actual presentation context");
     eq(1600,180);saved(2400,180);
-    assert(!senseOffsetControl.beginPreset()&&"consumed presentation cleanup rearmed recognition");
-    {InterruptProtectedBlock lock;assert(!senseOffsetControl.finishPresetLocked(false,0));}
-    assert(!senseOffsetControl.beginPreset()&&"consumed presentation cleanup rearmed recognition");
-    eq(1600,180);saved(2400,180);
+    oldObservationNotReplaced();
 }
 static void currentSelection() {
     const int16_t expected=printJob.presenting()?expectedDuringOutput:
@@ -31,11 +35,8 @@ static void currentSelection() {
 }
 static void newSelection() {
     eq(2400,180);saved(2400,180);
-    assert(senseOffsetControl.beginPreset()&&senseOffsetControl.preparePreset());
-    assert(finish());eq(1500,180);saved(2400,180);
-    assert(!senseOffsetControl.beginPreset());
-    {InterruptProtectedBlock lock;assert(!senseOffsetControl.finishPresetLocked(false,0));}
-    assert(!senseOffsetControl.beginPreset());
+    InterruptProtectedBlock lock;
+    assert(!senseOffsetControl.takeObservationLocked()&&"presentation revived the old prepared result");
 }
 static bool isAnyTempsensorDefect(){return false;}
 static void discardScans(){assert(interruptsEnabled);}
@@ -67,13 +68,10 @@ bool peekCurrentCommand(){return rxPending;}
 bool dispatchDeferred(){return false;}
 }
 namespace StepExecutor {bool queuedMotionMoving(){return queuedMoving;}}
-struct PrintLine {
-    static bool hasLines(){return queueSlots!=0;}
-    static bool directMoveActive(){return directActive;}
-    static void stopDirectMove(){assert(!interruptsEnabled);directActive=false;}
-    static void discardQueuedMoves(){assert(!interruptsEnabled);queueSlots=0;++discardedQueues;}
-    static GuardedMoveResult runGuardedMoveTo(uint8_t,int32_t,uint16_t,GuardedStop,GuardedMoveOwner);
-};
+bool PrintLine::hasLines(){return queueSlots!=0;}
+bool PrintLine::directMoveActive(){return directActive;}
+void PrintLine::stopDirectMove(){assert(!interruptsEnabled);directActive=false;}
+void PrintLine::discardQueuedMoves(){assert(!interruptsEnabled);queueSlots=0;++discardedQueues;}
 void ExtrusionOutput::startTimer(int16_t,uint8_t mask){assert(!interruptsEnabled);EXTRUDER_TIMSK=mask|_BV(EXTRUDER_OCIE);}
 void ExtrusionOutput::stopTimer(){assert(!interruptsEnabled);EXTRUDER_TIMSK=0;}
 namespace ExtruderEnablePins {
@@ -115,7 +113,8 @@ void serviceTemperatureTick(){assert(interruptsEnabled);}
 void serviceStrainGauge(){
     assert(interruptsEnabled);
     const bool disabled=!zMotion.compensationEnabled();
-    serviceSenseOffset(false,0,{false,false});++pressureVisits;
+    oldObservationNotReplaced();
+    beginSenseOffsetService(clockNow);++pressureVisits;
     if(disabled){++cmpVisits;assertPhysical(0);}else assertPhysical(50);
     currentSelection();
 }
@@ -207,11 +206,15 @@ static void reset(PresentationCase selected) {
     }
     moveTarget.setWorkOffsetMM(X_AXIS,3);moveTarget.setWorkOffsetMM(Y_AXIS,-4);moveTarget.setWorkOffsetMM(Z_AXIS,1);
     maxSoftEndstopSteps_[Y_AXIS]=selected==PresentationCase::InvalidY?3199:39040;
-    senseOffsetControl.resetSelection();decode({2400,180,false,true});
-    assert(senseOffsetControl.beginPreset()&&senseOffsetControl.preparePreset()&&finish());
-    eq(1500,180);senseOffsetControl.setThresholdDigits(1600);preserveSelection();
+    observerRetired=false;
+    {InterruptProtectedBlock lock;senseOffsetControl.discardObservationLocked();senseOffsetMinimum=FirstModelLayer{};}
+    assert(decode({2400,180,true}));beginSenseOffsetSelection();
+    eq(2400,180);assert(senseOffsetControl.setThresholdDigits(1600));
+    {InterruptProtectedBlock lock;
+     assert(senseOffsetControl.beginObservationLocked()&&senseOffsetControl.prepareObservationLocked());}
+    preserveSelection();
     enableCMPnow();layers.resetTracking(1280);senseOffsetControl.resetWindow();
-    assert(zOffset.setPersistentOffset({1280,-10},0,1280));sample(9);
+    assert(zOffset.setPersistentOffset({1280,-10},0,1280));seedSenseWindow(9);
     assert(senseOffsetControl.inLearningRange());
     assert(zOffset.setPersistentOffset({1280,-10},50,1280));assert(zOffset.effectiveSteps()==64);
     extrusionCompensation.publishRatio(1);extrusionCompensation.restoreRemainderUnits(17);
@@ -245,6 +248,8 @@ static void reset(PresentationCase selected) {
 static void physicalEnd(bool disabled) {
     assert(interruptsEnabled&&!stepHigh&&!inactivity.waitActive());
     assertPhysical(0);assert(!zOffset.effectiveSteps()&&!senseOffsetControl.inLearningRange());
+    {InterruptProtectedBlock lock;
+     assert(!senseOffsetControl.takeObservationLocked()&&"presentation revived the old prepared result");}
     assert(!zMotion.compensationEnabled()&&zMotion.correctionCleared());
     assert(!extrusionCompensation.ratio()&&extrusionCompensation.remainderUnits()==17);
     assert(cmpVisits==3&&correctionPulses==3);
@@ -286,17 +291,17 @@ static void ordinaryCases() {
             assert(printJob.isPrinting()&&heatingDenied&&!heatCuts&&!fanCuts&&!guardedMoves&&!cmpVisits&&!correctionPulses);
             assert(zMotion.compensationEnabled()&&!zMotion.correctionCleared()&&areAxisHomed());
             assertPhysical(50);preserveSelection();
-            std::puts("Task0043 presentation P3 lost tail admission: no boundary, P1600 consumed, no park PASS");
+            std::puts("Task0043 presentation P3 lost tail admission: no boundary, P1600 preserved, no park PASS");
             continue;
         }
         assert(printJob.isIdle()&&heatCuts==1&&bedCuts==1&&hotendCuts==1&&fanCuts==1&&outputStatuses==1);
         assert(guardedMoves==(disabled?2U:selected==PresentationCase::ZLedgerMismatch?1U:0U));
         assert(errors==unsigned(!disabled));physicalEnd(disabled);
         if(admitted)newSelection();else preserveSelection();
-        if(selected==PresentationCase::IdlePanel)std::puts("Task0043 presentation P1 idle panel: actual park/shutdown, P1600 consumed PASS");
+        if(selected==PresentationCase::IdlePanel)std::puts("Task0043 presentation P1 idle panel: actual park/shutdown, P1600 preserved PASS");
         if(selected==PresentationCase::Completion)std::puts("Task0043 presentation P2 completion: actual tail/park/shutdown, one P2400 boundary PASS");
         if(selected==PresentationCase::InvalidY)std::puts("Task0043 presentation P4 invalid park target: no axis move, accepted P2400 boundary retained PASS");
-        if(selected==PresentationCase::ZLedgerMismatch)std::puts("Task0043 presentation P5 mismatched Z motor: no Y/shutdown, P1600 consumed PASS");
+        if(selected==PresentationCase::ZLedgerMismatch)std::puts("Task0043 presentation P5 mismatched Z motor: no Y/shutdown, P1600 preserved PASS");
     }
 }
 static void acceptedStop() {

@@ -64,31 +64,34 @@ static uint8_t autotuneIndex=255;
 static bool autotuneAbortRequested=false;
 static TemperatureController* tempController[NUM_TEMPERATURE_LOOPS]{};
 #include "bed-limit.inc"
-static void noteTargetChange(float before,float after){
-    assert(interruptsEnabled);
-    if(before!=after){
-        InterruptProtectedBlock lock;
-        Printer::senseOffsetControl.revokeContextLocked();
-    }
-}
 #include "target.inc"
 
 using namespace Printer;
 static void resetJob(){printJob=PrintJob{};printJob.admitPrintMotion();scan=blockAll=inhibited=false;}
 static void begin(bool prepared){
-    senseOffsetControl.publishStoredLimits(1000,180);
-    senseOffsetControl.setThresholdDigits(1200);senseOffsetControl.setMaxMicrometers(90);
-    assert(senseOffsetControl.beginPreset());
-    if(prepared)assert(senseOffsetControl.preparePreset());
+    assert(senseOffsetControl.publishStoredLimits(1000,90));
+    assert(senseOffsetControl.setThresholdDigits(1200));
+    InterruptProtectedBlock lock;
+    assert(senseOffsetControl.beginObservationLocked());
+    if(prepared)assert(senseOffsetControl.prepareObservationLocked());
 }
 static void finish(bool beforePrepared,bool revoke){
     // Independent context-owner check; numerical/exit eligibility is supplied
     // true so a missing owner notification cannot be masked by another veto.
-    if(!beforePrepared)assert(senseOffsetControl.preparePreset()==!revoke);
-    {InterruptProtectedBlock lock;assert(senseOffsetControl.finishPresetLocked(true,1500)==!revoke);assert(!senseOffsetControl.finishPresetLocked(true,1600));}
+    bool accepted;
+    {
+        InterruptProtectedBlock lock;
+        if(!beforePrepared)assert(senseOffsetControl.prepareObservationLocked()==!revoke);
+        accepted=senseOffsetControl.takeObservationLocked();
+        assert(accepted==!revoke);
+        assert(!senseOffsetControl.takeObservationLocked());
+    }
+    // Supplied numerical proposal. The assertion above independently proves
+    // its context authority; the selected public setter writes the live P.
+    if(accepted)assert(senseOffsetControl.setThresholdDigits(1500));
     const auto a=senseOffsetControl.limits(),saved=senseOffsetControl.storedLimits();
     assert(a.thresholdDigits==(revoke?1200:1500)&&a.maxMicrometers==90);
-    assert(saved.thresholdDigits==1000&&saved.maxMicrometers==180);
+    assert(saved.thresholdDigits==1000&&saved.maxMicrometers==90);
 }
 static void pauseCases(){
     unsigned n=0,revocations=0;
@@ -96,7 +99,7 @@ static void pauseCases(){
     for(bool oldPaused:{false,true})for(bool scanning:{false,true})for(bool blocked:{false,true})
     for(unsigned phase=0;phase<5;++phase){
         resetJob();pause=PrintPause{};
-        if(oldPaused){pause.request(PrintPause::Destination::InPlace);assert(pause.isPaused());pause.beginSenseOffsetSample();}
+        if(oldPaused){pause.request(PrintPause::Destination::InPlace);assert(pause.isPaused());}
         if(phase==0)printJob.finishPrintMotion();
         else if(phase==2)assert(printJob.beginCompletion());
         else if(phase==3)assert(printJob.beginStop());
@@ -109,18 +112,16 @@ static void pauseCases(){
         else pause.request(park?PrintPause::Destination::Park:PrintPause::Destination::InPlace);
         assert(queue.count-retired==unsigned(buffered)&&interruptsEnabled);
         assert(pause.isPaused()==(oldPaused||admitted));
-        // Even if the ordinary 50-ms consumer consumes the pause marker
-        // and the pause is canceled before the next collector call, the
-        // independent preset phase must remain revoked.
-        const auto sample=pause.beginSenseOffsetSample();
-        assert(sample.wasPaused==(oldPaused||admitted)&&sample.resetWindow==admitted);
+        // Check request admission before cancel: cancel is independently
+        // revoking and must not mask a missing accepted-request notification.
+        finish(prepared,admitted);
+        begin(prepared);
         {InterruptProtectedBlock lock;pause.cancelLocked();}
-        const auto after=pause.beginSenseOffsetSample();
-        assert(!after.wasPaused&&!after.resetWindow&&pause.allowsSenseOffsetLearning());
-        finish(prepared,admitted);++n;revocations+=admitted;
+        assert(!pause.isPaused()&&pause.allowsQueueAdvance());
+        finish(prepared,true);++n;revocations+=admitted;
     }
     assert(n==320&&revocations==24);
-    std::printf("Task0043 actual pause owner: tools=%d cases=%u revoked=%u (after sample consumption and cancel) PASS\n",NUM_EXTRUDER,n,revocations);
+    std::printf("Task0043 actual pause owner: tools=%d requestCases=%u requestRevoked=%u cancelRevoked=%u PASS\n",NUM_EXTRUDER,n,revocations,n);
 }
 static void thermalCases(){
     unsigned n=0,revocations=0;

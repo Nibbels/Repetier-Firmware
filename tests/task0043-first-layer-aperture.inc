@@ -62,10 +62,11 @@ public:
         adc.disconnected=disconnected;
         const auto os=oracleStarts,op=oraclePublications,of=oracleRetries;
         const auto triggerCount=adc.triggers.size();
+        const unsigned confirmationsBeforeService = oracleConfirmations;
         const uint8_t event=gauge.service(now);
         const unsigned expected=(oracleStarts!=os?StrainGauge::Started:0)
             |(oraclePublications!=op?StrainGauge::Published:0)
-            |(oracleRetries!=of?StrainGauge::Failed:0);
+            |(oracleRetries!=of?StrainGauge::Failed:0)|(oracleConfirmations!=confirmationsBeforeService?StrainGauge::Confirmed:0);
         assert(event==expected);
         StrainGauge::Sample sample{};
         bool admitted=false,truth=false;

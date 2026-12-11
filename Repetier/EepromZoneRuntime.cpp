@@ -33,8 +33,12 @@ bool heatersOff() {
     return !TemperatureController::autotuneActive();
 }
 void revokeOutputs() {
-    outputsAdmitted=false;
-    loaded=false;
+    {
+        InterruptProtectedBlock lock;
+        outputsAdmitted=false;
+        loaded=false;
+        Printer::senseOffsetControl.revokeObservationLocked();
+    }
     for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h)tempController[h]->setTargetTemperature(0);
     heatedBedController.setBedEmergencyCutoff(0);
     Printer::lockMovement();
@@ -124,8 +128,13 @@ bool loadFull(bool reset,bool startup) {
         AccessoryOutputs::initializeBoardOutputs();
         AccessoryOutputs::initializeCaseLight();
     }
-    loaded=true;
-    outputsAdmitted=!(pending&OrdinaryAlerts) && !Printer::blockAll;
+    {
+        InterruptProtectedBlock lock;
+        if(Printer::blockAll || Printer::printJob.emergencyLocked())return false;
+        Printer::beginSenseOffsetSelection();
+        loaded=true;
+        outputsAdmitted=!(pending&OrdinaryAlerts);
+    }
     reportRecovery();
     return true;
 }
@@ -391,6 +400,8 @@ bool EEPROM::serviceMeshIO() {
     return !Printer::blockAll && !Printer::printJob.emergencyLocked();
 }
 void EEPROM::storeSenseOffsetSettings(int16_t digits,int16_t micrometers,bool saveDigits,bool saveMaximum) {
+    if((saveDigits && !SenseOffsetControl::validSelectionDigits(digits))
+        || (saveMaximum && !SenseOffsetControl::validMaximumMicrometers(micrometers)))return;
     Patch p[2];uint8_t n=0;
     if(saveDigits)p[n++]=Patch::word(Field::F_RF_MOD_SENSEOFFSET_DIGITS,digits);
     if(saveMaximum)p[n++]=Patch::word(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX,micrometers);

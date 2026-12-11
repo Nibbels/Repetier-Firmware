@@ -43,6 +43,7 @@
 
 #include "Printer.h"
 #include "Motion.h"
+#include "SenseOffsetMinimum.h"
 #include "MoveQueue.h"
 
 

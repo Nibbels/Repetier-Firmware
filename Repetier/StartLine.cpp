@@ -155,6 +155,7 @@ __attribute__((noinline)) void StartLine::runPrepared(GCode& command) {
         savedE = {Printer::moveTarget.machineMM(E_AXIS), Printer::moveTarget.remainderMM(E_AXIS),
                   Printer::extrusionPlanner.stepRemainder(), Printer::extrusionCompensation.remainderUnits()};
         Printer::layers.resetTracking(calibratedOneMM);
+        Printer::senseOffsetControl.revokeObservationLocked();
         phase_ = Phase::Running;
     }
 

@@ -45,11 +45,14 @@ uint8_t StrainGauge::service(uint32_t now, TriggerMode trigger) {
         awaitingTransfer_ = false;
         if (transfer_.succeeded()) {
             const bool reading = phase_ == Phase::ReadResult;
+            const bool confirming = phase_ == Phase::Trigger;
             completeTransfer(now);
             if (phase_ == Phase::Configure)
                 events |= Failed;
             else if (reading && phase_ == Phase::Trigger)
                 events |= Published;
+            else if (confirming && phase_ == Phase::CheckConversion)
+                events |= Confirmed;
             // The caller has not yet consumed the freshly published value.
             // Yield once even if the OLD pending request allowed a trigger.
             if (reading && phase_ == Phase::Trigger && trigger != TriggerMode::Free)

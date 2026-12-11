@@ -651,15 +651,12 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
             if (c2 == 'M') // %sM : State of the sensible offset
             {
                 const int16_t threshold = Printer::senseOffsetControl.limits().thresholdDigits;
-                if (Printer::zMotion.compensationEnabled() && threshold > 0) {
-                    if (Printer::senseOffsetControl.inLearningRange() && Printer::pause.allowsQueueAdvance())
-                        addStringP(PSTR("^"));
-                    else
-                        addStringP(PSTR("@"));
-                    addInt(threshold, 5);
-                } else {
-                    addStringP(ui_text_off);
-                }
+                if (Printer::zMotion.compensationEnabled()
+                    && Printer::senseOffsetControl.inLearningRange() && Printer::pause.allowsQueueAdvance())
+                    addStringP(PSTR("^"));
+                else
+                    addStringP(PSTR("@"));
+                addInt(threshold, 5);
             }
             if (c2 == 'm') // %sm : State of the sensible pressure in eeprom
             {

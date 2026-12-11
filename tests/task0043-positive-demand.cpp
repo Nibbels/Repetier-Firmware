@@ -13,6 +13,8 @@ struct InterruptProtectedBlock {
     InterruptProtectedBlock(){interruptsEnabled=false;}
     ~InterruptProtectedBlock(){interruptsEnabled=previous;}
 };
+#define EMERGENCY_PAUSE_DIGITS_MAX 11000
+#include "SenseOffsetControl.h"
 static unsigned oracleStarts=0,oraclePublications=0,oracleRetries=0;
 #include "device.inc"
 constexpr uint8_t E_AXIS=3;
@@ -23,6 +25,7 @@ struct PrintLine {
 };
 #include "errors.inc"
 namespace Printer {
+SenseOffsetControl senseOffsetControl{180};
 PrintJob printJob;
 ExtrusionCompensation extrusionCompensation;
 bool blockAll=false;
@@ -114,8 +117,9 @@ static void run(unsigned e,unsigned phase,bool wrap,bool extra,Totals& totals){
         if(ms<phase)continue;
         const uint32_t now=origin+ms;
         const auto os=oracleStarts,op=oraclePublications,of=oracleRetries;
+        const unsigned confirmationsBeforeService = oracleConfirmations;
         const auto event=gauge.service(now);
-        assert(event==((oracleStarts!=os?StrainGauge::Started:0)|(oraclePublications!=op?StrainGauge::Published:0)|(oracleRetries!=of?StrainGauge::Failed:0)));
+        assert(event==((oracleStarts!=os?StrainGauge::Started:0)|(oraclePublications!=op?StrainGauge::Published:0)|(oracleRetries!=of?StrainGauge::Failed:0)|(oracleConfirmations!=confirmationsBeforeService?StrainGauge::Confirmed:0)));
         assert(!(event&StrainGauge::Failed));
         if(event&StrainGauge::Published){
             StrainGauge::Sample s{};assert(open&&gauge.latest(now,s)==StrainGauge::Availability::Ready);
