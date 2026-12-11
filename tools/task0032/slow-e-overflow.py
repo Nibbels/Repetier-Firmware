@@ -106,7 +106,10 @@ PINS = {
     # Healthy phase/terminal checks, motion admission and Timer0/Timer1 owners
     # are unchanged. The settled pure-E epoch excludes terminal admission;
     # all exact linked response costs must still be recomputed.
-    "PrintJob.h": "1087e68736d8c3c72d1149fe97dde2740880c397",
+    # CU070: only the private completion parameter (always true) is gone.
+    # No member or phase change. The silent Stop route still calls
+    # presentObject(false) directly, outside the settled queue epoch.
+    "PrintJob.h": "a6cd9a7eb3b48009bd6570d2a410f21815e930bb",
     "MoveQueue.h": "5410b3becc652d323be38e1c417dcc178c48603e",
     "ZMotion.cpp": "66f6b1643be1272f5a653f62624acc8f9008b921",
     "ZMotion.h": "91f4c0de9b66f4ec79de14f6138c4014ca11b875",
