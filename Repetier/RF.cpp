@@ -276,31 +276,22 @@ void cleanupEPositions(void) {
     noInts.unprotect();
 } // cleanupEPositions
 
-unsigned char isMovingAllowed(const char* pszCommand, char outputLog) {
+bool isMovingAllowed() {
+    const char* const command = PSTR("G0/1");
     if (!Printer::movementUnlocked()) {
         // A host may keep sending motion commands after a controller reset.
-        Com::printF(pszCommand);
+        Com::printF(command);
         Com::printFLN(Printer::toolHomingRequired() ? PSTR(": home after tool offset")
                                                   : PSTR(": home axes first"));
-        return 0;
+        return false;
     }
-    if (Printer::blockAll) {
-        // do not allow to move in case the movements have been blocked
-        return 0;
-    }
-
+    if (Printer::blockAll) return false;
     if (isAnyScanRunning()) {
-        // do not allow manual movements while the heat bed scan is in progress
-        if (outputLog) {
-            Com::printF(pszCommand);
-            Com::printFLN(PSTR(": blocked during scan"));
-        }
-        return 0;
+        Com::printF(command);
+        Com::printFLN(PSTR(": blocked during scan"));
+        return false;
     }
-
-    // we allow the manual movements at the moment
-    return 1;
-
+    return true;
 } // isMovingAllowed
 
 bool isHomingAllowed(bool outputLog) {

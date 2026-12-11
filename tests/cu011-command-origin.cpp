@@ -62,7 +62,7 @@ void admitPrintMotion();
 bool queueGCodeCoordinates(GCode*);
 bool queueRelativeMMCoordinates(float,float,float,float,float,bool,QueueMoveMode,uint16_t);
 }
-bool isMovingAllowed(const char*) {
+bool isMovingAllowed() {
     return !Printer::blockAll && !Printer::printJob.hostCommandsBlocked();
 }
 
