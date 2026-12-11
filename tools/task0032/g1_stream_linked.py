@@ -29,6 +29,9 @@ from dms_foreground import required_layout as dms_layout
 from foreground_fixture import (Foreground, prepare_image, ui_layout,
                                 required_layout as foreground_layout)
 from g1_manifest import G1Manifest, ManifestCommandForeground
+from g1_heterogeneous import (CASE_NAME as HETEROGENEOUS_CASE_NAME,
+                              CASE as HETEROGENEOUS_CASE,
+                              make_manifest as make_heterogeneous_manifest)
 from g1_helper_profile import authenticate_image, file_digest
 from mesh_host_credit import CreditHost
 from mesh_lcd_gpio import PanelLcd
@@ -60,6 +63,7 @@ CASES = {
                          start=65536, finishMs=520, scopeMs=590, thermalPasses=5),
     'xe-quarter-96': dict(count=96, xQuantum=.25, eQuantum=.125, prefixSlots=144,
                           start=65536, finishMs=620, scopeMs=690, thermalPasses=6),
+    HETEROGENEOUS_CASE_NAME: dict(HETEROGENEOUS_CASE),
 }
 
 
@@ -279,7 +283,8 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     _, ui_fields = ui_layout(image.board)
     c.symput('uid',4,1,ui_fields['rowsRemaining_'])
     initial['preparedUi']='Normal main-status page, four rows pending at time zero; no prebuilt rendered text'
-    manifest, expected = make_manifest(initial, case)
+    manifest, expected = (make_heterogeneous_manifest(initial)
+                          if name == HETEROGENEOUS_CASE_NAME else make_manifest(initial, case))
     prefixes = [dict(generation=i-3, slot=i, deltaSigned=[prefix_slots,0,0,0],
                     primarySteps=prefix_slots, primaryAxis=0, leadGain=0,
                     maximumRateUpper=prefix_rate) for i in range(3)]
@@ -312,7 +317,7 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     fg.planner = ManifestPlannerForeground(fg, initial, expected, prefixes)
     energy_boundaries = (QueueEnergyBoundaries(fg.planner,
         selected=tuple(s['line'] for s in expected if s['primarySteps']))
-        if name == 'xe-quarter-96' else None)
+        if name in ('xe-quarter-96', HETEROGENEOUS_CASE_NAME) else None)
     if energy_boundaries is not None:
         energy_boundaries.observe_timer_commits()
     # Reuse the maintained external-wire scheduling hook. It changes only
@@ -431,7 +436,7 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     prefix_expected = fixed_profile_slots((prefix_slots,)*3,prefix_rate,PREPARED_ACCELERATION,prefix_join)[0]
     assert [row['period'] for row in armed_periods if row['generation'] < 0] == prefix_expected
     x_cadence = None
-    if not case['eQuantum']:
+    if not case['eQuantum'] and name != HETEROGENEOUS_CASE_NAME:
         x_rises = [row['cycle'] for row in fg.planner.physical_edges if row['axis']=='X' and row['value']==1]
         x_cadence = primary_edge_timing([row['period'] for row in armed_periods],x_rises,prefix_rate)
     tx_report=tx.report()
@@ -476,6 +481,10 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
         scope='Finite declared warm G1 workload; measured accepted/credit-paced throughput, exact motion ownership and service ledgers; no universal arrival, thermal, stack, hardware or release proof')
     if energy_boundaries is not None:
         result['newGenerationEnergyBoundaries'] = energy_boundaries.report()
+        if name == HETEROGENEOUS_CASE_NAME:
+            result['newGenerationEnergyBoundaries']['scope'] = (
+                'Post-Timer1 SRAM, consumed periods and raw Timer1 observations; '
+                'complete declared heterogeneous X generations, interpreted separately offline')
     return result
 
 
@@ -494,6 +503,11 @@ def main():
     source_paths=[Path(__file__).with_name(name) for name in
                   ('g1_stream_linked.py','g1_manifest.py','g1_queue_witness.py','g1_helper_profile.py',
                    'g1_activity_witness.py','foreground_fixture.py','g1_energy_witness.py')]
+    if args.case == HETEROGENEOUS_CASE_NAME:
+        source_paths += [Path(__file__).with_name(name) for name in
+                        ('g1_heterogeneous.py', 'command_foreground.py',
+                         'advance_arrival.py', 'advance_chain_linked.py',
+                         'ecmp_float_linked.py')]
     source_hashes={p.name:file_digest(p) for p in source_paths}
     assert file_digest(args.archive)==args.archive_sha256
     mod,image,summary,irq,transport,provenance=load_inputs(args.evidence,args.archive,args.board)
