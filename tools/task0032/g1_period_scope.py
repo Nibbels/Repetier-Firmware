@@ -4,7 +4,8 @@
 The selected generations and all numerical expectations are declared before
 reading observed profiles. Existing reports retain consumed-slot scope. New
 post-Timer1 observations are always validated; --require-energy-boundaries
-rejects their absence. Neither scope observes the arm/Timer1-deadline boundary.
+rejects their absence. Optional raw Timer1 commits require an authenticated
+image and close only the explicitly bounded nominal Arm-to-Commit relation.
 """
 import argparse
 from bisect import bisect_right
@@ -19,6 +20,7 @@ from pathlib import Path
 import re
 import struct
 import sys
+from zipfile import ZipFile
 
 sys.dont_write_bytecode = True
 import g1_energy_witness as energy_witness
@@ -720,7 +722,51 @@ def verify_energy_scope(row, oracle, nominal):
     return checked
 
 
-def verify(document, oracle, root, geometry_root_witness=None):
+def review_timer_source(root):
+    """The finite request/guard/rest equations require this source contract."""
+    expected = {
+        'HAL.cpp':'9f6dbb1c5eacfcd7a54019a8b935eb3d48b6293d692bbc4514f8e846c8dc55f5',
+        'CompareDeadline.h':'0247bb334547d9bb8ef1b503d27719083969fd84747822b74bca23fa67585b69',
+        'StepExecutor.cpp':'e9b6065dd4c8fbc4cd0d6d0ca6ffe62fc03437b9001316cef363f40684bfcfb2',
+        'StepExecutor.h':'b6f26c0162e2b67a1acd10fbeee85cb2ad8ac5106f9efd58d9bd105fd3994973',
+    }
+    for name, sha in expected.items():
+        text = re.sub(r'^#line .*\n', '', (root/'Repetier'/name).read_text(), flags=re.M)
+        assert hashlib.sha256(text.encode()).hexdigest() == sha, ('timer source contract changed', name)
+    return expected
+
+
+def load_timer_image(document, root, evidence, archive):
+    """Reuse the producer's static image authenticator; never create a CPU."""
+    import g1_stream_linked as producer
+    assert digest(producer.__file__) == document['observerSourceSha256']['g1_stream_linked.py']
+    assert digest(archive) == document['archiveSha256'], 'timer requires the exact report archive'
+    board = document['rows'][0]['board']
+    _, image, summary, _, _, provenance = producer.load_inputs(evidence, archive, board)
+    assert summary == json.loads((evidence/'summary.json').read_text())
+    assert summary['sha'] == document['testedMerge'] and provenance == document['imageAuthentication']
+    assert provenance['elfSha256'] == document['elfSha256']
+    source_review = review_timer_source(root)
+    staged = {}
+    with ZipFile(archive) as bundle:
+        for name, sha in source_review.items():
+            member = board+'/build/sketch/'+name
+            raw = bundle.read(member)
+            normalized = re.sub(br'^#line .*\n', b'', raw, flags=re.M)
+            assert hashlib.sha256(normalized).hexdigest() == sha, ('timer archive source differs', member)
+            staged[name] = dict(member=member, bytes=len(raw),
+                sha256=hashlib.sha256(raw).hexdigest(), normalizedSourceSha256=sha)
+    layout = energy_witness.timer_commit_layout(image)
+    assert set(layout['accesses']) <= image._helperAuthenticatedCode
+    assert {c['callPc'] for c in layout['returnCalls'].values()} <= image._helperAuthenticatedCode
+    binding = dict(testedMerge=document['testedMerge'], archiveSha256=document['archiveSha256'],
+        elfSha256=document['elfSha256'], imageAuthentication=provenance,
+        sourceSha256=source_review, archiveSourceBindings=staged,
+        layoutSha256=hashlib.sha256(json.dumps(layout, sort_keys=True, separators=(',', ':')).encode()).hexdigest())
+    return dict(layout=layout, binding=binding)
+
+
+def verify(document, oracle, root, geometry_root_witness=None, timer_image=None, require_timer=False):
     source_review = review_pacing_source(root)
     assert len(document['rows']) == 1
     row = document['rows'][0]
@@ -882,6 +928,23 @@ def verify(document, oracle, root, geometry_root_witness=None):
         result['energyBoundary']=verify_energy_scope(row,oracle,result)
         result['energyBoundaryObserved']=True
         result['energyBoundaryCheckedGenerations']=len(result['energyBoundary']['selectedGenerations'])
+    result['timerCommitObserved'] = False
+    result['timerCommitCheckedGenerations'] = 0
+    records = row.get('newGenerationEnergyBoundaries', {}).get('records', [])
+    has_timer = any('timerCommit' in record for record in records)
+    if has_timer or require_timer or timer_image is not None:
+        assert records and all('timerCommit' in record for record in records), 'complete Timer1 commit records required'
+        assert timer_image is not None, 'Timer1 commit records require an authenticated image'
+        assert result['checkedNewGenerations'] == result['energyBoundaryCheckedGenerations'] == 36, (
+            'Timer1 commit proof requires independent Nominal36 and Energy36')
+        assert all(timer_image['binding'][k] == document[k]
+                   for k in ('testedMerge','archiveSha256','elfSha256','imageAuthentication'))
+        expected, blocks = full_energy_expectations(oracle, result)
+        checked = energy_witness.verify_timer_commits(row, expected, blocks, timer_image['layout'])
+        assert checked['selectedGenerations'] == order and checked['nominalTargetsExact'] is True
+        result['timerCommitScope'] = dict(checked, imageBinding=timer_image['binding'])
+        result['timerCommitObserved'] = True
+        result['timerCommitCheckedGenerations'] = len(checked['selectedGenerations'])
     return result
 
 
@@ -894,17 +957,33 @@ def main():
                    help='reject an old report without the additive Timer1 energy observation')
     p.add_argument('--geometry-root-witness',type=Path,
                    help='explicit same-image libc sqrt evidence required for all36 nominal consumed periods')
+    p.add_argument('--timer-evidence',type=Path,
+                   help='existing authenticated extraction for static Timer1 image binding; no firmware execution')
+    p.add_argument('--timer-archive',type=Path,
+                   help='exact existing archive named by the G1 report, required with --timer-evidence')
+    p.add_argument('--require-timer-commits',action='store_true',
+                   help='require the complete finite nominal Arm-to-Timer1-commit proof')
     args=p.parse_args()
+    assert (args.timer_evidence is None) == (args.timer_archive is None), 'both Timer1 image inputs required'
+    require_timer = args.require_timer_commits or args.timer_archive is not None
+    if require_timer:
+        assert args.timer_archive is not None and args.geometry_root_witness is not None, (
+            'Timer1 proof requires an authenticated archive and explicit geometry root witness')
     root_witness = json.loads(args.geometry_root_witness.read_text()) if args.geometry_root_witness is not None else None
     if args.geometry_root_witness is not None:
         assert isinstance(root_witness, dict), 'explicit geometry root witness must be an object'
     oracles={board:declared_oracle(args.root,board) for board in BOARDS}
     results=[]
+    timer_images = {}
     for path in args.reports:
         document=json.loads(path.read_text())
         if args.require_energy_boundaries:
             assert all('newGenerationEnergyBoundaries' in row for row in document['rows']), 'energy boundary observation required'
-        result=verify(document,oracles[document['rows'][0]['board']],args.root,root_witness)
+        board = document['rows'][0]['board']
+        timer_image = (load_timer_image(document, args.root, args.timer_evidence, args.timer_archive)
+                       if require_timer else None)
+        timer_images[board] = timer_image
+        result=verify(document,oracles[board],args.root,root_witness,timer_image,require_timer)
         result.update(reportPath=str(path.resolve()),reportSha256=digest(path))
         results.append(result)
     coverage = board_coverage(results)
@@ -915,7 +994,8 @@ def main():
     controls=[]
     def reject(name,mutate):
         changed=deepcopy(baseline);mutate(changed['rows'][0])
-        try: verify(changed,oracle,args.root,root_witness)
+        try: verify(changed,oracle,args.root,root_witness,
+                    timer_images[baseline['rows'][0]['board']],require_timer)
         except AssertionError as error: controls.append(dict(name=name,rejected=True,reason=str(error)))
         else: raise AssertionError(('negative control accepted',name))
     reject('wrong_consumed_period',lambda r:one(r['armedPrimaryPeriods'],lambda x:x['generation']==38).__setitem__('period',47339))
@@ -957,6 +1037,11 @@ def main():
         reject('legacy_producer_cannot_gain_read_records', lambda r:change_guard_presence(r, True))
     elif root_witness is not None:
         reject('new_producer_cannot_omit_read_records', lambda r:change_guard_presence(r, False))
+    if require_timer:
+        reject('partial_timer_records_cannot_fall_back', lambda r:
+            r['newGenerationEnergyBoundaries']['records'][0].pop('timerCommit'))
+        reject('required_timer_records_cannot_be_omitted', lambda r:
+            [record.pop('timerCommit') for record in r['newGenerationEnergyBoundaries']['records']])
     sources=['tools/task0032/advance_arrival.py','tools/task0032/advance_chain_linked.py',
         'tools/task0032/junction-reference.h','tests/task0032-queue-junction.py',
         'Repetier/Motion.cpp','Repetier/MotionPlanner.cpp','Repetier/MotionNumericDomain.h',
@@ -965,12 +1050,13 @@ def main():
         'Repetier/StepExecutor.h','tools/task0032/current-direct-energy-linked.py',
         'Repetier/MoveQueue.h','Repetier/PreparedQueuedProfile.h',
         'tools/task0032/g1_period_scope.py','tools/task0032/joint-chain-window.py']
-    output=dict(scope='Offline 36 independent pacing maxima and '+('36' if root_witness is not None else '20')+'-of-36 nominal consumed periods; observed post-Timer1 energy scope is validated as legacy12 or complete36 with its explicit root prerequisite. No firmware execution, physical E-gap or arm/deadline observation.',
+    output=dict(scope='Offline 36 independent pacing maxima and '+('36' if root_witness is not None else '20')+'-of-36 nominal consumed periods; post-Timer1 energy is validated as legacy12 or complete36. Optional raw Timer1 commits require complete36 and an authenticated image. No firmware execution, physical E-gap, general deadline or release proof.',
         **coverage,
         prerequisiteVerifierOriginSha256='ed2594d4d3a2783cab3af316332a10fe039541a105d70718e687a4833628436a',
         energyExpectationSource='Legacy12: energy_expectations; full36: full_energy_expectations; shared terminal cap: one_slot_energy_expectation. All in the source bound by verifierSha256.',
         energyBoundaryVerifierSha256=digest(energy_witness.__file__),
         lookaheadAdmissionVerifierSha256=digest(queue_witness.__file__),
+        timerCommitVerifierSha256=digest(energy_witness.__file__), requireTimerCommits=require_timer,
         requireEnergyBoundaries=args.require_energy_boundaries,
         geometryRootWitness=(dict(path=str(args.geometry_root_witness.resolve()),sha256=digest(args.geometry_root_witness))
                              if args.geometry_root_witness is not None else None),
@@ -981,7 +1067,8 @@ def main():
         print(r['board'],r['consumedSlotPeriodComparison'], 'maxima',len(r['preparationScope']['checkedMaxima']),
               'nominal periods',r['checkedNewGenerations'],[(b['generations'],b['minimumPrepareCounts'],b['physicalExcess']) for b in r['blocks']])
     print('report controls:',len(controls),'rejected; energy boundaries:',
-          [r['energyBoundaryObserved'] for r in results],'; arm/deadline and full-case proof remain false')
+          [r['energyBoundaryObserved'] for r in results],'; finite Timer1 generations:',
+          [r['timerCommitCheckedGenerations'] for r in results],'; general deadline and full-case proof remain false')
 
 
 if __name__=='__main__':
