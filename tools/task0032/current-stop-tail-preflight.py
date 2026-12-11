@@ -168,7 +168,7 @@ def replay(files,out):
     enum=h[h.index('enum DirectMovePhase'):h.index('enum class GuardedStop')]
     helper=h[h.index('    static bool directRunningStoppable('):h.index('    static bool directMovePreparing(')]
     helper=helper.replace('static bool directRunningStoppable(','bool PrintLine::directRunningStoppable(').strip()
-    body=m[m.index('void PrintLine::stopDirectMove()'):m.index('void PrintLine::publishWarmup(')]
+    body=m[m.index('void PrintLine::stopDirectMove()'):m.index('/** \\brief Check if move is new.')]
     test=HARNESS.replace('ENUM',enum).replace('HELPER',helper).replace('BODY',body)
     (out/'stop-tail-owner.cpp').write_text(test)
     with tempfile.TemporaryDirectory() as d:
@@ -182,7 +182,7 @@ def pulse_replay(fw,files,out):
     e=files['StepExecutor.cpp'];m=files['motion.cpp']
     (out/'actual.inc').write_text(z.removeprefix('#include "Repetier.h"\n')+'\n'+
         e[e.index('template <int8_t limitDirection>'):]+'\n'+
-        m[m.index('void PrintLine::stopDirectMove()'):m.index('void PrintLine::publishWarmup(')])
+        m[m.index('void PrintLine::stopDirectMove()'):m.index('/** \\brief Check if move is new.')])
     cpp=Path(__file__).with_name('current-stop-tail-replay.cpp')
     boards={"RF1000":["DEVICE_TYPE_RF1000"],"RF2000":["DEVICE_TYPE_RF2000"],
             "RF2000v2":["DEVICE_TYPE_RF2000v2"],

@@ -22,12 +22,15 @@ def main():
     z = (fw / 'ZMotion.cpp').read_text()
     e = (candidate / 'StepExecutor.cpp').read_text()
     m = motion_file.read_text()
+    # Supplemental replays also use snapshots before the CU070 warmup cleanup.
+    stop_end = ('void PrintLine::publishWarmup(' if 'void PrintLine::publishWarmup(' in m
+                else '/** \\brief Check if move is new.')
     e_guards=''
     if 'static inline bool pendingNominalExtrusionLocked()' in e:
         start=e.index('static inline bool pendingNominalExtrusionLocked()')
         e_guards=e[start:e.index('/**',start)]+'\n'
     (out/'actual.inc').write_text(z.removeprefix('#include "Repetier.h"\n')+'\n'+e_guards+e[e.index('template <int8_t limitDirection>'):]+'\n'+
-        m[m.index('void PrintLine::stopDirectMove()'):m.index('void PrintLine::publishWarmup(')])
+        m[m.index('void PrintLine::stopDirectMove()'):m.index(stop_end)])
     base=(HERE/'current-stop-tail-replay.cpp').read_text()
     base = base.replace('#include "motion.h"', f'#include "{motion_file.with_suffix(".h").name}"')
     base=base[:base.index('unsigned runStop(')]
