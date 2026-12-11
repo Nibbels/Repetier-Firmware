@@ -51,9 +51,11 @@ All 53 expected outputs exist. Fifty-two are byte-identical to Main7b8. The only
 
 The shared minimum source preserves the first-model output and all ten negative controls, the 12 full/partial/failed/paused/tool homing cases and the minimum-reset suite on three Z board paths, including the notification-removal negative control. No actual runtime activation is inferred from these source-policy results.
 
-## Locally secured next DMS slice — not published
+## Published DMS slice — owner release, qualification pending
 
-Local commits `a7c2ec7` then `ca646edeb5dcf49e197652a8cb3912b4e163da09`, based on92cd, cover exactly 16 paths (two production and 14 test files), 57 added/99 removed lines. They remain local pending the bounded shared writing window; these IDs are not claimed remote review links or qualified CI heads.
+The owner replied “weiter” to the concrete request to publish the tested DMS package on the existing Task0043 branch. That releases the named two production files and 14 test files, including the shared pause fixture, for this candidate; it is not a broader Motion/settings/Main integration release. [Code commit fd29833a](https://github.com/Nibbels/Repetier-Firmware/commit/fd29833a6e9cf1c2168ce16410ca045efc53bc56), tree `5066975d28b11fe2d6dbba2d858e08ed9056b1dd`, has parents `6e4dc5ad965cc60a9f0a0766f9ee17316c7dac6e` and current Main `4b134fa487b91a573a19bdc4d84b9b2c13b38e96`. The exact local/remote tree and all 17 new blob IDs were checked before publication. Other changed coordination entries are carried from Main without worker edits.
+
+This publishes local drafts `a7c2ec7` / `ca646ed` plus a two-line comment correction in motion-context (actual driver instead of retired generator). The production/test package remains exactly 16 paths. Its full CI, original artifact and linked cost acceptance is now required; the older92cd passivity result is not relabeled as this candidate's result.
 
 1. Promote the already proved Started/Published/Failed event result into the actual `StrainGauge::service` source. Started still means accepted TWI submission, **not** ADC acknowledgement. No acquisition phase, request/poll cadence, timeout, sample identity, published history capacity or protection condition is changed.
 2. Delete the private Python generator that previously synthesized this driver API. Maintained Task0043 replays read the actual driver directly and retain independent effect-site counters. Full 60000-visit traces are additionally pinned to the qualified predecessor: initial-sequence SHA-256 `5452e8db87c2783c7f7b56d0c12ea29eb9c2cf6ce3d56a7337a303c65b60e30f`, forced-wrap `4087c4e15f49b30fe49944cbeae9907a415bf466c028b70d20d83148fd5be2b0`.
@@ -61,7 +63,7 @@ Local commits `a7c2ec7` then `ca646edeb5dcf49e197652a8cb3912b4e163da09`, based o
 
 Existing local C++11/UBSan replays `adc-events`, `adc-delivery`, `adc-commit`, `twi-aperture` and `z-settle` all pass and each complete output is byte-identical to original current CI. Their scopes include six 60000-visit event/storage/wrap variants, 60 directed multisample executions, 432000 delivery route attempts, 1620 session cases and 16 terminal cases per capacity, 112 bracketed cases plus 32 old-protocol counterexamples, 1248 supplied-ledger cases and 14 ACK-profile/storage runs. The combined alias/event tree also passes the full shared pause suite, actual homeAxis including both negative controls, 1588 epoch-reopen cases and minimum-reset on all three Z board paths with its negative control.
 
-The reviewable local diff is `task0043-dms-preparation.patch`, SHA-256 `d185c38902f8f200a296be5226b2b341225e9f2b2d01462c0d2872cfceae88ad`. This describes local secured preparation, not external evidence retention. The event API still needs its eventual actual runtime consumer and linked candidate cost qualification; it does not by itself implement fresh-window learning.
+The original reviewed local diff before the comment-only correction was `task0043-dms-preparation.patch`, SHA-256 `d185c38902f8f200a296be5226b2b341225e9f2b2d01462c0d2872cfceae88ad`. That identifies the reviewed predecessor diff, not the current complete commit tree or external evidence retention. The event API still needs its eventual actual runtime consumer and linked candidate cost qualification; it does not by itself implement fresh-window learning.
 
 ## Local settings/selection slice — incomplete composition
 
@@ -77,6 +79,6 @@ Open composition is concrete: PressureFeatures still references the removed lega
 
 [CU070 disposition](../../../coordination/tasks/Task0043-integration.md#cu070-disposition--2026-12-11) records deliberate retention of independently used Drift/Fit/ActiveMove observations and optional later scan-output/fixed-homing simplification. No new cleanup prerequisite was added.
 
-The incoming CU070 handover at84a0e997 explicitly retains the 0032 serialization boundary. The earlier broad request has no release at inspection; a bounded question for the concrete tested DMS package was sent to the owner in the current chat. Shared source/fixture publication and Main integration are not inferred from a green preparation test.
+The incoming CU070 handover at84a0e997 retains the 0032 serialization boundary. The owner has now released the concrete DMS task-branch package in response to its explicit request. The earlier broader runtime request remains separate, and Main integration remains with 0032. Independent review proves our pause-fixture edits and CU070@e455db’s single obsolete text-declaration deletion commute exactly in both orders (combined blob `97717b59670a6d0ebffd2ceacb7e1364e8c0767a`); this candidate does not include that separate CU070 deletion.
 
 Original downloaded ZIPs and local diagnostic outputs stay outside Git. No new unique raw-image retention dependency is selected: preparation images are identical to the already qualified reference, current source/reproducers remain versioned, and the extra domain result is reproducible. Do not copy all intermediate artifacts into the external archive or any Git ref. No hardware, flash or release qualification is implied.
