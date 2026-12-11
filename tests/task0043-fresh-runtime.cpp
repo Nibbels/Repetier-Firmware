@@ -451,6 +451,19 @@ static void finalCommitRaces(){
         if(event==2)duringScale=+[]{Printer::senseOffsetControl.setThresholdDigits(1600);Printer::senseOffsetControl.setThresholdDigits(1500);};
         decisions(1);assert(!Printer::zOffset.senseMicrometers()&&"terminal/lease/selection ABA escaped final commit");
     }
+    reset();while(acceptedConversions<9)tick();
+    duringScale=+[]{beforeLock=+[]{
+        // Timer1 can publish a zero queued rate before retiring a segment,
+        // including while a real positive E suffix remains outstanding.
+        moving=false;
+        Printer::extrusionOutput.addSteps(1);
+        assert(Printer::senseOffsetControl.serviceCleanLocked()
+            && Printer::senseOffsetControl.positiveStepsLocked()
+            && Printer::extrusionOutput.pendingSteps()>0);
+    };};
+    decisions(1);
+    assert(!Printer::zOffset.senseMicrometers()
+        &&"zero queued rate with pending E escaped final commit");
     // Settlement may be waiting during a long idle period. An actual context
     // interruption refreshes that unconsumed boundary, never the open gate.
     reset();{
@@ -465,7 +478,7 @@ static void finalCommitRaces(){
     Printer::strainGauge.settleTerminalTransfer();new(&Printer::strainGauge)StrainGauge{};
     adc.readyAt=clockMs;adc.continuous=true;Printer::strainGauge.begin(clockMs);
     decisions(1);assert(Printer::zOffset.senseMicrometers()==13);
-    std::puts("fresh runtime: final ADC age/lease/terminal/selection races and interrupted long-idle settlement PASS");
+    std::puts("fresh runtime: final ADC age/lease/terminal/selection/zero-rate races and interrupted long-idle settlement PASS");
 }
 
 static unsigned digitStores=0,profileStores=0;

@@ -472,11 +472,28 @@ def review_completion_source(z, sketch, board, ui_names, symbols):
     need(dispatch, "case 3079: return Printer::printJob.finishAndPresent();")
     need(actions, "if (Printer::printJob.requestPresentation())")
     need(job, "if (!isIdle() || !completionAdmitted() || Printer::pause.blocksCalibration() ||",
-         "phase_ = Phase::OutputRequested;", "if (requested) runCompletion(true);",
+         "phase_ = Phase::OutputRequested;",
          "else presentObject(false);", "if (beginPresentation()) {",
          "presentObject(showerrors);")
-    need(header.split("private:", 1)[1], "void runCompletion(bool showerrors);",
-         "void presentObject(bool showerrors);")
+    private = header.split("private:", 1)[1]
+    if "void PrintJob::runCompletion(bool showerrors, bool selectionBoundary) {" in job:
+        # The standard SenseOffset owner distinguishes accepted completion
+        # from idle-panel presentation. This changes neither entry ownership
+        # nor the linked stack traversal and grants no lifetime exclusion.
+        pending = job.split("void PrintJob::servicePendingOutput(uint32_t now) {", 1)[1].split("\n}", 1)[0]
+        finish = job.split("void PrintJob::finishAndPresent() {", 1)[1].split("\n}", 1)[0]
+        need(pending, "if (requested) runCompletion(true, false);")
+        need(finish, "runCompletion(true, true);")
+        need(private, "void runCompletion(bool showerrors, bool selectionBoundary);")
+        assert re.search(r"if \(beginPresentation\(\)\) \{\s*"
+                         r"if \(selectionBoundary\) Printer::beginSenseOffsetSelection\(\);\s*"
+                         r"retractForPresentation\(\);", job), (board, "completion selection admission")
+        assert job.count("Printer::beginSenseOffsetSelection();") == 1, (board, "completion selection owner count")
+    else:
+        # Retained originals predate the selected-P lifetime boundary.
+        need(job, "if (requested) runCompletion(true);")
+        need(private, "void runCompletion(bool showerrors);")
+    need(private, "void presentObject(bool showerrors);")
     need(header, "return commandsBlocked() || phase_ == Phase::PresentingStopped;",
          "return emergencyLocked() || phase_ >= Phase::FinishingIdle;")
     need(commands, "if (Printer::startLine.active() || Printer::printJob.completionActive())")

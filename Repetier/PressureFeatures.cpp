@@ -156,18 +156,24 @@ void finishSenseOffsetService(const SenseOffsetService& before, uint32_t now, ui
                 // notification during either leaves this transaction revoked.
                 asm volatile("" : : "m"(increment));
                 thermal = senseThermalReady(HAL::timeInMilliseconds());
-                StrainGauge::Sample latest;
                 InterruptProtectedBlock lock;
-                // This is a bounded cached metadata copy, never ADC/TWI work.
+                // This is a bounded cached metadata check, never ADC/TWI work.
                 // Age, authorization and S publication share the final lock.
                 const uint32_t commitAt = HAL::timeInMilliseconds();
-                const bool fresh = Printer::strainGauge.latest(commitAt, latest) == StrainGauge::Availability::Ready
-                    && latest.sequence == sample.sequence && latest.startedAtMs == sample.startedAtMs;
+                const bool fresh = Printer::strainGauge.currentAndFresh(commitAt, sample);
                 const bool authorized = controller.takeObservationLocked();
+                // The full context was checked before the unmasked numeric
+                // work, which has no foreground callout. Motion/context owners
+                // revoke Prepared on interruption. Recheck the terminal and
+                // lease latches plus queued rate: rate may reach zero while an
+                // E suffix is still pending, without retiring the observation.
+                // Here Prepared binds clean evidence, the open offset gate and
+                // selected limits: every invalidating writer revokes it first.
                 if (authorized && demand && decision.increment && fresh && thermal
                     && Extruder::current->tempControl.displayReadingFresh(commitAt)
-                    && controller.serviceCleanLocked() && controller.offsetReadyLocked()
-                    && controller.limitsMatch(limits) && senseContextLocked(true, before.positiveSteps)) {
+                    && !Printer::printJob.commandsBlocked()
+                    && !Printer::blockAll && !Printer::heatingInhibited() && !HAL::heaterLeaseFault()
+                    && StepExecutor::queuedMotionMoving()) {
                     const int16_t previous = offset.senseMicrometers();
                     offset.applySenseIncrement(increment);
                     if (offset.senseMicrometers() != previous)

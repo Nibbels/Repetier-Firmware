@@ -287,11 +287,14 @@ bool StrainGauge::history(uint8_t age, Sample& sample) const {
     return true;
 }
 
-StrainGauge::Availability StrainGauge::latest(uint32_t, Sample& sample) const {
+StrainGauge::Availability StrainGauge::latest(uint32_t now, Sample& sample) const {
     ++strainGaugeReads;
     if (dmsInput.disconnected || dmsInput.wrongConfiguration)
         return Availability::Fault;
-    return history(0, sample) ? Availability::Ready : Availability::Waiting;
+    if (!history(0, sample)) return Availability::Waiting;
+    // The fresh lifecycle fixture uses the same production age predicate as
+    // final metadata validation. Untimed legacy scan input remains explicit.
+    return !dmsInput.fresh || sampleAgeValid(now, sample) ? Availability::Ready : Availability::Fault;
 }
 
 StrainGauge::Availability StrainGauge::latestForScan(uint32_t now, Sample& sample) const {
@@ -307,7 +310,14 @@ uint8_t StrainGauge::service(uint32_t now, TriggerMode) {
         assert(dmsInput.fresh && now - dmsInput.freshStartedAt >= 125);
         dmsInput.freshPublished = {dmsInput.freshStartedAt, now,
             uint16_t(dmsInput.freshPublished.sequence + 1), forceDigits};
+        // Supplied hardware frame, one retained slot. Let the actual
+        // currentAndFresh implementation inspect the real owner's cache;
+        // do not replace its identity/age decision with a fixture boolean.
+        history_[0] = dmsInput.freshPublished;
+        historyNext_ = historySize_ = 1;
+        availability_ = Availability::Ready;
     }
+    if (events & Failed) availability_ = Availability::Fault;
     return events;
 }
 

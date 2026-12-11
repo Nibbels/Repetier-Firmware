@@ -187,17 +187,29 @@ bool StrainGauge::history(uint8_t age, Sample& sample) const {
     return true;
 }
 
+bool StrainGauge::sampleAgeValid(uint32_t now, const Sample& sample) const {
+    // The stored interval is bounded to 125..1000 ms. Compare and add in
+    // the same unsigned 32-bit time domain as the sample timestamp.
+    const uint32_t maxAgeMs = uint32_t(sampleIntervalMs_) + conversionTimeoutMs;
+    return now - sample.startedAtMs <= maxAgeMs;
+}
+
 StrainGauge::Availability StrainGauge::latest(uint32_t now, Sample& sample) const {
     const Availability status = availability_;
     if (status != Availability::Ready)
         return status;
     if (!history(0, sample))
         return Availability::Fault;
-    // The stored interval is bounded to 125..1000 ms. Compare and add in
-    // the same unsigned 32-bit time domain as the sample timestamp.
-    const uint32_t maxAgeMs = uint32_t(sampleIntervalMs_) + conversionTimeoutMs;
-    return now - sample.startedAtMs <= maxAgeMs
-        ? Availability::Ready : Availability::Fault;
+    return sampleAgeValid(now, sample) ? Availability::Ready : Availability::Fault;
+}
+
+bool StrainGauge::currentAndFresh(uint32_t now, const Sample& sample) const {
+    if (availability_ != Availability::Ready || !historySize_)
+        return false;
+    const uint8_t next = historyNext_;
+    const Sample& current = history_[next ? next - 1 : historySlots - 1];
+    return current.sequence == sample.sequence && current.startedAtMs == sample.startedAtMs
+        && sampleAgeValid(now, sample);
 }
 
 StrainGauge::Availability StrainGauge::latestForScan(uint32_t now, Sample& sample) const {

@@ -836,6 +836,12 @@ def main():
                 "max_cycles",max(r["max_cycles"] for r in rows),
                 "max_mask",max(r["max_mask"] for r in rows),
                 "short_gaps",sum(r["short_gaps"] for r in rows),flush=True)
+            if 'void finishSenseOffsetService(' in (a.evidence/board/'build/sketch/PressureFeatures.cpp').read_text():
+                from sense_offset_linked import measure as measure_sense_offset
+                observer=measure_sense_offset(sl,mod,img,a.evidence,dwarf_layout=original_layout)
+                result["boards"][board]["senseOffset"]=observer
+                print(board,"SenseOffset actual Timer1",len(observer["cases"]),"finite paths; max observed own/mask cycles",
+                      observer["maximumObservedOwnCycles"],observer["maximumObservedMaskCycles"],flush=True)
             a.out.write_text(json.dumps(result,indent=2)+"\n")
         if a.phase_anchor:
             assert all(v>=31 for b in result["boards"].values() for row in b["paths"] for k in ("high_min","low_min") for v in row[k].values()), "electrical STEP minimum"

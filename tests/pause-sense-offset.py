@@ -109,6 +109,12 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         section(ui_header, "constexpr int UI_ACTION_RF_HEAT_BED_UP", "constexpr int UI_ACTION_RF_PAUSE"),
         section(motion, "    static bool hasStoppableDirectMove()", "\n\n")
         .replace("    static bool hasStoppableDirectMove()", "bool PrintLine::hasStoppableDirectMove()", 1),
+        # Fresh lifecycle events populate the actual cached metadata. Compile
+        # both production age/identity checks, including their real age limit;
+        # only ADC events and frames remain supplied fixture input.
+        "namespace {\n" + section(dms, "constexpr uint32_t conversionTimeoutMs =", "\n") + "\n}\n"
+        + section(dms, "bool StrainGauge::sampleAgeValid(", "StrainGauge::Availability StrainGauge::latest(")
+        + section(dms, "bool StrainGauge::currentAndFresh(", "StrainGauge::Availability StrainGauge::latestForScan("),
         dms[dms.index("int16_t StrainGauge::correctedDigits("):],
         section(pressure, "void updateDigitCompensation(", "namespace {"),
         'const ScanSettings& probeSettings() { return scanSettings; }',

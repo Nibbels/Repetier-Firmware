@@ -131,11 +131,15 @@ def main(adc_cuts=False):
          replace(files["fresh-thermal.inc"], " || now - reading.publishedAt > TemperatureReading::displayMaxAgeMs\n", "\n"),
          "fresh converted metadata concealed expiry of the old converted reading"),
         ("adc-age-before-lock", replace(replace(pressure,
-             "                InterruptProtectedBlock lock;\n                // This is a bounded cached metadata copy",
-             "                // This is a bounded cached metadata copy"),
+             "                InterruptProtectedBlock lock;\n                // This is a bounded cached metadata check",
+             "                // This is a bounded cached metadata check"),
              "                const bool authorized = controller.takeObservationLocked();",
              "                InterruptProtectedBlock lock;\n                const bool authorized = controller.takeObservationLocked();"),
          control, files["fresh-thermal.inc"], "cached ADC age expired before the final S publication lock"),
+        ("omit-final-queued-rate", replace(pressure,
+             "                    && StepExecutor::queuedMotionMoving()) {",
+             "                    ) {"),
+         control, files["fresh-thermal.inc"], "zero queued rate with pending E escaped final commit"),
     ]
     with TemporaryDirectory(prefix="rfx-task0043-fresh-runtime-") as temporary:
         build = Path(temporary)
@@ -204,7 +208,7 @@ def main(adc_cuts=False):
             result = subprocess.run([str(executable)], cwd=build, capture_output=True, text=True, timeout=30)
             assert result.returncode == -6 and expected in result.stderr, (name, result.returncode, result.stdout, result.stderr)
             (build / filename).write_text(files[filename])
-    print("fresh runtime: eleven compiled demand/confirmation/debt/gap/Lower/Z/thermal/age/direct/manual/pressure negative controls rejected PASS")
+    print("fresh runtime: twelve compiled demand/confirmation/debt/gap/Lower/Z/thermal/age/queued-rate/direct/manual/pressure negative controls rejected PASS")
 
 
 if __name__ == "__main__":

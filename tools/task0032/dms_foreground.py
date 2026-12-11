@@ -1,8 +1,10 @@
-"""Passive witnesses for DMS executed by the existing linked main/IRQ CPU.
+"""DMS witnesses and finite fresh-service probes on the existing linked AVR CPU.
 
-No service calls, firmware writes, clock increments or bus events originate
-here. Entry/return arguments and completed stores connect independent TWI
-bytes to the actual publication and subsequent pressure-feature consumer.
+DmsForeground is passive: no service calls, firmware writes, clock increments
+or bus events originate in that observer. Entry/return arguments and stores
+connect independent TWI bytes to the actual publication and feature consumer.
+The separate fresh-service probe declares warm preconditions and executes the
+real linked wrapper and IRQs; its conditional costs are reported separately.
 """
 import printline_layout as pl
 import struct
@@ -20,7 +22,8 @@ def required_layout():
         # the retired cached-sample timestamp is no longer an object member.
         'SenseOffsetControl':(26,{'thresholdDigits_':0,'maxMicrometers_':2,'storedDigits_':4,
             'observation_':6,'evidence_':7,'positiveSteps_':8,'inLearningRange_':9,'zStage_':10,
-            'expectedOffset_':11,'settledAt_':15,'sum_':19,'previousAverage_':23,'count_':25})}
+            'expectedOffset_':11,'settledAt_':15,'sum_':19,'previousAverage_':23,'count_':25}),
+        'FirstModelLayer':(10,{'minimum_':0,'oneMillimeter_':4,'resetPending_':8,'unused_':9})}
 
 
 def discarded_data_path(c, pc, gauge, index):
@@ -119,8 +122,16 @@ class DmsForeground:
         start=img.symbols[owner]
         # This owner samples the clock itself. Observe the actual returned
         # unsigned long, including any preemption inside or after millis().
-        self.gauge_clock_return,=(pc+size for pc,(size,op,args,_) in img.code.items()
+        clock_calls=sorted((pc,size) for pc,(size,op,args,_) in img.code.items()
             if start<=pc<start+img.sizes[owner] and op=='call' and int(args[0],0)==img.symbols['millis'])
+        assert clock_calls
+        first,size=clock_calls[0]
+        # Begin/finish now recheck millis independently. Only the original
+        # entry snapshot is the driver's argument. Authenticate its straight
+        # prologue; do not silently select one of several reachable clocks.
+        assert all(op in ('push','in','sbiw','cli','out')
+                   for pc,(_,op,_,_) in img.code.items() if start<=pc<first)
+        self.gauge_clock_return=first+size
         self.frames=[];self.publications=[];self.faults=[];self.resets=[]
         self.external_frames=[]
         self.external_services=[]
@@ -621,3 +632,260 @@ class DmsForeground:
             finalGauge=state,finalTransfer=self.transfer_state(),neutralDigitControl=neutral,neutralSenseControl=sense,
             transactionMotionAndRxOverlap=overlap,finalPressureFeatureMotion=feature_motion,
             releaseProof=False,scope='Actual same-CPU polled DMS, publication and neutral pressure consumption; conditional warm state, no full protection window or global response bound')
+
+
+def replay_fresh_sense_services(mod, img, *, prepared=None):
+    """Finite actual service costs, separate from the unchanged main/TWI cases.
+
+    Nine accepted predecessors, a completed transfer and a warm calibrated
+    first-layer context are declared inputs. They were not executed here.
+    One real Timer1/E pair supplies the current observation's demand; the
+    actual wrapper publishes the completed ADC frame and decides the offset.
+    No controller arithmetic or eligibility predicate is reimplemented.
+    """
+    from advance_chain_linked import prepare_chain, OUTPUT
+    from foreground_fixture import prepare_image
+    from peripheral_fixture import ram_symbol
+    from thermal_layout import HEATER, TUNE_START, TUNE_END
+    from timer0_compare import serial_e_deadline
+
+    owner=img.symbols['Commands::serviceStrainGauge()']
+    bit_tests={}
+    for pc,(_,op,args,_) in img.code.items():
+        if owner<=pc<owner+img.sizes['Commands::serviceStrainGauge()'] and op in ('sbrs','sbrc'):
+            bit_tests.setdefault(args[0],[]).append((pc,op,int(args[1])))
+    # The inlined driver return is one call-saved byte consumed by all four
+    # installed event tests. Pin the complete bit-test signature, then observe
+    # that actual register at every executed use; this is not a guessed ABI.
+    event_reg,= [reg for reg,tests in bit_tests.items()
+                 if sorted((op,bit) for _,op,bit in tests)==
+                    [('sbrc',2),('sbrs',0),('sbrs',1),('sbrs',3)]]
+    event_sites={pc:bit for pc,_,bit in bit_tests[event_reg]}
+    rows=[]
+    cases=('positive','zero','final-age','final-context','failed-transfer','confirmed','stale-confirmed',
+           'offset-publish','offset-unsettled','offset-fresh-equal','offset-fresh-later')
+    for case in cases:
+        seeded=prepare_image(mod,img)
+        c,move,queue=prepare_chain(mod,seeded,((64,64,1,0),)*2,5000,1000,0,False,40)
+        gauge=c.img.addr('Printer::strainGauge')
+        sense=c.img.addr('Printer::senseOffsetControl')
+        minimum=c.img.addr('Printer::senseOffsetMinimum')
+        offset=c.img.addr('Printer::zOffset')
+        z=c.img.addr('Printer::zMotion')
+        assert c.img.sizes['Printer::senseOffsetControl']==26
+        assert c.img.sizes['Printer::senseOffsetMinimum']==10
+        scale=struct.unpack('<f',bytes(c.mem[c.img.addr('Printer::axisStepsPerMM_')+8:
+                                             c.img.addr('Printer::axisStepsPerMM_')+12]))[0]
+        nominal=c.get(z+4,4,True)
+        assert 0<nominal<scale and c.get(z,4,True)==nominal
+        c.put(queue,move,2);c.put(move+pl.REMAINING,1 if case=='final-context' else 63,4)
+        for i in range(2):c.mem[move+i*pl.SLOT_SIZE]|=32
+        if case=='final-context':c.mem[move+pl.SLOT_SIZE]&=~32
+        c.symput('StepExecutor::directionOwner',1)
+        c.symput('StepExecutor::queuedRate',5000,2)
+        c.symput('Printer::xyReferenceFlags',3)
+        c.put(minimum,nominal,4);c.put(minimum+4,int(scale),4)
+        c.put(minimum+8,0);c.put(minimum+9,0)
+        c.put(z+42,1)
+        ptr=c.get(c.img.addr('tempController'),2)
+        assert ptr==c.symget('Extruder::current',2)+29
+        for field in ('currentTemperatureC','targetTemperatureC'):
+            c.mem[ptr+HEATER[field]:ptr+HEATER[field]+4]=struct.pack('<f',200)
+        c.mem[ptr+TUNE_START:ptr+TUNE_END]=bytes((c.mem[ptr+HEATER['sensorType']],c.mem[ptr+HEATER['pidMax']]))
+        now=326 if case=='stale-confirmed' else 325 if case=='final-age' else 130
+        clock=ram_symbol(c.img,'elapsedMs')
+        c.symput(clock,now,4)
+        readings=ram_symbol(c.img,'controllerReadings')
+        c.symput(readings,now,4);c.symput(readings,2,1,4)
+        c.put(sense,7500 if case=='zero' else 1500,2)
+        c.put(sense+2,100,2)
+        c.put(sense+6,1);c.put(sense+7,28);c.put(sense+8,0)
+        c.put(sense+10,4);c.put(sense+15,0xffffffff,4)
+        c.put(sense+19,27000,4);c.put(sense+23,0,2);c.put(sense+25,9)
+        # A full retained driver ring agrees with the declared nine numeric
+        # predecessors. All are older than this already completed conversion.
+        for i in range(8):
+            sample=gauge+11+12*i
+            start=(i-8)*130
+            c.put(sample,start,4);c.put(sample+4,start+120,4)
+            c.put(sample+8,i+2,2);c.put(sample+10,3000,2)
+        c.put(gauge+119,0,4);c.put(gauge+123,0,4);c.put(gauge+127,200,4)
+        if case=='final-age':
+            # Conditional delayed confirmation opened the driver's timeout
+            # at126ms. The completed frame is still valid at325, while a
+            # real overflow before final commit makes cached age326 invalid.
+            c.put(gauge+127,326,4)
+        c.put(gauge+131,9,2);c.put(gauge+137,8);c.put(gauge+138,8)
+        c.put(gauge+139,1);c.put(gauge+140,5);c.put(gauge+141,1)
+        c.mem[gauge+4:gauge+7]=bytes((0x0b,0xb8,0x1c))
+        c.put(gauge+7,0x93);c.put(gauge+8,3);c.put(gauge+9,3)
+        c.put(gauge+10,4)
+        c.symput(ram_symbol(c.img,'submittedAt'),0,4)
+        c.symput(ram_symbol(c.img,'lastSequence'),9,2)
+        c.symput(ram_symbol(c.img,'sequenceKnown'),1)
+        c.symput(ram_symbol(c.img,'demandStartBalance'),0,4)
+        c.mem[0xbc]=4
+        confirmation=case in ('confirmed','stale-confirmed') or case.startswith('offset-')
+        if confirmation:
+            c.put(sense+6,0);c.put(sense+7,8)
+            c.put(gauge+140,3);c.put(gauge+123,now,4)
+            c.symput(ram_symbol(c.img,'submittedAt'),now,4)
+            c.mem[gauge+4:gauge+7]=bytes((0x9c,0,0))
+            c.put(gauge+7,0x92);c.put(gauge+8,1);c.put(gauge+9,1)
+        if case=='failed-transfer':c.put(gauge+10,0)
+        if case=='stale-confirmed':
+            # Last accepted conversion at zero; a later trigger transfer is
+            # already complete but the owner resumes after the cached age limit.
+            c.put(gauge+11+7*12,0,4);c.put(gauge+11+7*12+4,130,4)
+            c.put(gauge+123,130,4);c.symput(ram_symbol(c.img,'submittedAt'),130,4)
+            c.put(sense+19,15000,4);c.put(sense+25,5)
+        if case.startswith('offset-'):
+            c.put(sense+19,0,4);c.put(sense+25,0)
+            stages={'offset-publish':1,'offset-unsettled':2,'offset-fresh-equal':3,'offset-fresh-later':3}
+            c.put(sense+10,stages[case])
+            c.put(sense+15,now-(case=='offset-fresh-later'),4)
+            if case=='offset-unsettled':c.put(z+12,1,4)
+
+        def state():
+            return dict(observation=c.mem[sense+6],evidence=c.mem[sense+7],positive=c.mem[sense+8],
+                stage=c.mem[sense+10],sum=c.get(sense+19,4,True),count=c.mem[sense+25],
+                senseMicrometers=c.get(offset+8,2,True),effectiveSteps=c.get(offset+10,4,True),
+                target=c.get(z+12,4,True),applied=c.get(z+16,4,True),physical=c.get(z,4,True),
+                nominalBalance=c.symget(OUTPUT,2,0,True)-c.symget(OUTPUT,2,2,True))
+
+        motion=[]
+        if not confirmation:
+            # Execute the existing actual Timer1/E owners, including the
+            # physical pin pair. Neither the positive byte nor Q is supplied.
+            epoch=0;due=None
+            for vector in (17,21,21,21,21,21,21):
+                if vector==21:
+                    if due is None:break
+                    epoch=due
+                before_mask,before_ocr=c.mem[0x6e],c.mem[0x47]
+                c.cy=5;c.sreg=0;c.timeline=[];c.edges=[];c.calls=[]
+                c.timer_writes=[];c.timer0_counter_samples=[]
+                c.timer0_phase=(epoch//64)&255;c.timer0_prescaler_phase=epoch%64
+                c.timer_live=vector==17
+                c.mem[0x6f]=2;c.mem[0x35]&=~2
+                c.run(vector*4)
+                due=serial_e_deadline(c,vector,epoch,before_mask,before_ocr,due)
+                motion.append(dict(vector=vector,entry=epoch,end=epoch+c.cy,
+                    edges=[dict(pin=p,high=bool(v),cycle=epoch+t) for p,v,t in c.edges],state=state()))
+            assert due is None
+            assert c.mem[sense+8]==1 and state()['nominalBalance']==0
+            xe=[edge for row in motion for edge in row['edges'] if edge['pin']=='X']
+            ep=[edge for row in motion for edge in row['edges'] if edge['pin']=='E0']
+            assert [e['high'] for e in xe]==[True,False]
+            assert [e['high'] for e in ep]==[True,False]
+            assert ep[1]['cycle']-ep[0]['cycle']>=31
+            assert not any(e['pin']=='Z' for row in motion for e in row['edges'])
+
+        before=state()
+        if prepared is not None:
+            # The concurrent witness reuses this exact positive fixture,
+            # then executes it with the existing hardware/IRQ scheduler.
+            assert case=='positive'
+            return prepared(c,before,state,event_reg,event_sites)
+        c.cy=0;c.sreg=128;c.minsp=c.sp;c.timeline=[];c.calls=[];c.edges=[];c.timer_live=False
+        stores=[];events=[];interruptions=[]
+        original_boundary=c.boundary
+        def boundary(pc):
+            original_boundary(pc)
+            if pc in event_sites:
+                events.append(dict(cycle=c.cy,pc=hex(pc),testedBit=event_sites[pc],
+                    register=event_reg,value=c.r[int(event_reg[1:])]))
+            enabled_instruction=(len(c.timeline)>1 and c.timeline[-2][2])
+            if case in ('final-age','final-context') and not interruptions and c.mem[sense+6]==2 and c.flag(7) and enabled_instruction:
+                # Leave one actual instruction after restoring I before
+                # selecting the declared interrupt. Both SREG admission
+                # conventions admit this boundary. Execute the real vector;
+                # no clock byte, context byte or return register is injected.
+                saved=(bytes(c.r),c.sp,c.return_stack[:],c.sreg)
+                vector=23 if case=='final-age' else 17
+                begin=c.cy
+                row=dict(vector=vector,start=begin,pc=hex(pc),before=state(),
+                    admission='I set, one actual instruction completed after I restore; valid for both SREG admission variants')
+                interruptions.append(row)
+                old_read=c.read
+                def irq_read(addr):
+                    if vector==17 and addr==0x84:
+                        c.tcnt_latch=c.cy-begin
+                        assert c.tcnt_latch<61001
+                        return c.tcnt_latch&255
+                    if vector==17 and addr==0x85:return c.tcnt_latch>>8
+                    return old_read(addr)
+                c.read=irq_read
+                c.setflag(7,False);c.cy+=5
+                c.run(vector*4,return_pc=pc)
+                c.read=old_read
+                assert (bytes(c.r),c.sp,c.return_stack,c.sreg)==saved
+                row.update(end=c.cy,after=state())
+        c.boundary=boundary
+        original_write=c.write
+        def write(addr,value):
+            if sense<=addr<sense+26 or offset+8<=addr<offset+14 or gauge+137<=addr<gauge+142:
+                stores.append(dict(cycle=c.cy,pc=hex(c.timeline[-1][1]),address=hex(addr),value=value,interrupts=bool(c.flag(7))))
+            return original_write(addr,value)
+        c.write=write
+        c.run(owner)
+        c.write=original_write
+        c.boundary=original_boundary
+        after=state()
+        expected_event=8 if confirmation else 4 if case=='failed-transfer' else 3
+        assert events and all(e['value']==expected_event for e in events)
+        assert {e['testedBit'] for e in events}>={0,1,3}
+        if case=='positive':
+            assert after['senseMicrometers']==13 and after['effectiveSteps']==int(13*scale/1000+0.5)
+            assert after['stage']==1 and after['count']==5 and after['positive']==0
+            assert after['physical']==before['physical'] and after['target']==before['target']==0
+        elif case=='zero':
+            assert after['senseMicrometers']==after['effectiveSteps']==0
+            assert after['observation']==0 and after['positive']==0 and after['count']==5
+        elif case in ('final-age','final-context'):
+            assert len(interruptions)==1
+            assert before['positive']==1 and before['nominalBalance']==0
+            assert after['senseMicrometers']==after['effectiveSteps']==0 and after['count']==5
+            if case=='final-age':
+                assert c.symget(clock,4)==326 and after['observation']==0
+            else:
+                assert interruptions[0]['after']['observation']==3
+                assert after['evidence']&3==3
+        elif case=='failed-transfer':
+            assert after['senseMicrometers']==0 and after['evidence']&3==3
+            assert c.mem[gauge+139]==2 and c.mem[gauge+140]==1
+        elif case in ('confirmed','offset-fresh-later'):
+            assert after['senseMicrometers']==0 and after['observation']==1 and after['evidence']==28
+            assert after['stage']==4 and c.mem[gauge+140]==4
+        elif case=='stale-confirmed':
+            assert after['senseMicrometers']==0 and after['count']==after['sum']==0
+            assert after['evidence']&3==3 and c.mem[gauge+140]==4
+        else:
+            assert after['senseMicrometers']==0 and after['evidence']&3==3
+            assert after['stage'] in (1,2) and c.mem[gauge+140]==4
+        assert not c.edges and c.sp==0x21ff and not c.return_stack
+        masks=[];start=None
+        for cycle,pc,enabled,_,_,_ in c.timeline:
+            if not enabled and start is None:start=(cycle,pc)
+            elif enabled and start is not None:
+                a,p=start
+                masks.append(dict(start=a,end=cycle,cycles=cycle-a,startPc=hex(p),endPc=hex(pc),
+                    calls=[dict(function=name,cycle=t) for name,t in c.calls if a<=t<cycle]))
+                start=None
+        assert start is None
+        service_masks=[m for m in masks if not any(r['start']<=m['start'] and m['end']<=r['end'] for r in interruptions)]
+        rows.append(dict(case=case,owner='Commands::serviceStrainGauge()',entryPc=hex(owner),
+            elapsedCycles=c.cy,
+            ownCycles=c.cy-sum(r['end']-r['start'] for r in interruptions),
+            maximumObservedIclearCycles=max((m['cycles'] for m in service_masks),default=0),
+            serviceIclearIntervals=service_masks,
+            declaredPrehistory=dict(numericAcceptedPredecessors=before['count'],
+                numericSum=before['sum'],retainedDriverSamples=8,clockMs=now,
+                targetAndCurrentC=200,calibratedHotend=0,nominalZ=nominal,
+                triggerAndCompletedTransfer='conditional input; current publication/return consumption executed',
+                firstLayerProvenance='conditional prepared ring and executed near-bed minimum'),
+            stackBytes=0x21ff-c.minsp,before=before,after=after,stores=stores,motion=motion,
+            consumedDriverEvents=events,interruptions=interruptions,
+            calls=[dict(function=name,cycle=cycle) for name,cycle in c.calls],
+            releaseProof=False,scope='finite actual linked service; declared warm numeric/ADC/thermal prehistory and optional one prepared-boundary interrupt, no global response bound'))
+    return rows
