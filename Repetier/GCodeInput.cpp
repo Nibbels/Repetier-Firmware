@@ -857,15 +857,31 @@ __attribute__((noinline)) static bool pendingEmergency(UsbSerial::ReceiveSnapsho
     packet.expectedLength = frame.expectedLength;
     memcpy(packet.bytes, frame.bytes, packet.length);
     auto session = previewSession();
-    for (uint8_t i = 0; i < rx.size; ++i) {
-        if (packet.append(rx[i], false)) {
+    constexpr uint8_t frameLimit = GCodeFields::maxReceiveFrameBytes;
+    for (uint8_t i = 0; i < rx.size && packet.length < frameLimit;) {
+        bool complete;
+        // Only known payload can bypass the framer. Ordinary leaves stale
+        // binary/expectedLength fields behind until the next header starts.
+        if (packet.binary && packet.length && packet.expectedLength > packet.length) {
+            uint8_t count = packet.expectedLength - packet.length;
+            if (count > rx.size - i)
+                count = rx.size - i;
+            if (count > frameLimit - packet.length)
+                count = frameLimit - packet.length;
+            const uint8_t end = i + count;
+            while (i < end)
+                packet.bytes[packet.length++] = rx[i++];
+            complete = packet.length == packet.expectedLength;
+        } else {
+            complete = packet.append(rx[i++], false);
+        }
+        // A complete frame at the capacity limit is still classified.
+        if (complete) {
             const auto kind = session.classify(packet);
             if (kind != WireCommand::Ordinary)
                 return kind == WireCommand::Emergency;
             packet.length = 0;
         }
-        if (packet.length >= GCodeFields::maxReceiveFrameBytes)
-            break;
     }
     return false;
 }

@@ -310,7 +310,11 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
         register_calls(fg, PlannerForeground.calibration_observation(image)[0])
     fg.commands = ManifestCommandForeground(fg, manifest, expected)
     fg.planner = ManifestPlannerForeground(fg, initial, expected, prefixes)
-    energy_boundaries = QueueEnergyBoundaries(fg.planner) if name == 'xe-quarter-96' else None
+    energy_boundaries = (QueueEnergyBoundaries(fg.planner,
+        selected=tuple(s['line'] for s in expected if s['primarySteps']))
+        if name == 'xe-quarter-96' else None)
+    if energy_boundaries is not None:
+        energy_boundaries.observe_timer_commits()
     # Reuse the maintained external-wire scheduling hook. It changes only
     # the external host's future RX arrivals, never CPU/queue/ACK state.
     fg.mesh_service = SimpleNamespace(observe_wire=host.observe,store=lambda *args:None)
@@ -345,6 +349,8 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
         entry = now
         prior_top = c.get(0x88,2)
         elapsed = now-t1_due if vector==17 else 0
+        if energy_before is not None:
+            energy_boundaries.begin_timer_vector(energy_before, t1_due, prior_top)
         if vector==17:
             assert 0<=elapsed<=prior_top and c.mem[0x6f]&2
             c.mem[0x36]=0
@@ -372,6 +378,7 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
             irq_spans.extend(dict(vector=r['vector'],start=r['start'],end=r['end'],nested=True) for r in nested)
         step = fg.planner.after_vector(before,entry,clock)
         if energy_before is not None:
+            energy_boundaries.end_timer_vector(energy_before, t1_due)
             energy_boundaries.after_vector(energy_before, step, now)
         if step['primarySlots']:
             assert step['primarySlots'] == 1 and armed_period > 0

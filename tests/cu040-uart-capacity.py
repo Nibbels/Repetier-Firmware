@@ -254,7 +254,7 @@ static std::vector<uint8_t> boundaryPacket(unsigned n,bool bin) {
 }
 static void callerBoundaries() {
     unsigned reads=0, previews=0;
-    for(bool bin: {false,true}) for(unsigned n=95;n<=97;++n) {
+    for(bool bin: {true,false}) for(unsigned n=95;n<=97;++n) {
         const auto b=boundaryPacket(n,bin);
         assert(b.size()==n);
         for(unsigned cut=0;cut<=n;++cut) {
@@ -281,7 +281,10 @@ static void callerBoundaries() {
             for(unsigned i=cut;i<n;++i) put(b[i]);
             for(uint8_t c: {'M','1','1','2','\n'}) put(c);
             const auto view=UsbSerial::snapshotReceive();
-            assert(pendingEmergency(view)==(n<=96));
+            const bool found=pendingEmergency(view);
+            if(found!=(n<=96))
+                std::fprintf(stderr,"CU040 preview binary=%u size=%u cut=%u\n",unsigned(bin),n,cut);
+            assert(found==(n<=96));
             assert(classifications==(n<=96?2u:0u));
             const auto after=UsbSerial::snapshotReceive();
             assert(after.tail==view.tail && after.size==view.size);
@@ -402,8 +405,8 @@ runtime_controls = (
      "length>=GCodeFields::maxReceiveFrameBytes"),
     ("receive-limit", "GCodeInput.cpp", "frame.length == GCodeFields::maxReceiveFrameBytes",
      "frame.length == GCodeFields::maxReceiveFrameBytes-1"),
-    ("preview-limit", "GCodeInput.cpp", "packet.length >= GCodeFields::maxReceiveFrameBytes",
-     "packet.length >= GCodeFields::maxReceiveFrameBytes-1"),
+    ("preview-limit", "GCodeInput.cpp", "constexpr uint8_t frameLimit = GCodeFields::maxReceiveFrameBytes;",
+     "constexpr uint8_t frameLimit = GCodeFields::maxReceiveFrameBytes - 1;"),
     ("terminal-empty", "GCodeInput.cpp",
      "Printer::printJob.emergencyLocked() && UsbSerial::transmitFree()!=UsbSerial::transmitCapacity",
      "Printer::printJob.emergencyLocked() && UsbSerial::transmitFree()<UsbSerial::transmitCapacity-1"),
@@ -450,6 +453,9 @@ with tempfile.TemporaryDirectory(prefix="cu040-") as tmp:
         exe = build_replay(mutant, mutant.parent / "build")
         result = subprocess.run([str(exe)],capture_output=True,text=True,timeout=30,cwd=mutant.parent)
         assert result.returncode != 0 and "Assertion" in result.stderr, (name,result.returncode,result.stderr)
+        if name == "preview-limit":
+            assert "CU040 preview binary=1 size=96 cut=0" in result.stderr, result.stderr
+            assert "found==(n<=96)" in result.stderr, result.stderr
         print("CU-040 rejected behavioral mutant:", name)
     probe = d / "relation.cpp"
     probe.write_text(relation_probe, encoding="utf-8")

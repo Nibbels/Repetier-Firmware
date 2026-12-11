@@ -78,8 +78,10 @@ def review_ack_only_source(root):
         # A bulk RX discard must invalidate the proof before resend publication.
         ("GCodeInput.cpp","static void discardUnadmittedFrame()","} // namespace",
          "1c7bb345b0df89961eb0e6143e411fff1cf434d7c09489d258984559a862d29b"),
+        # Known binary payload is copied within the same snapshot/frame limit;
+        # header framing, complete-frame classification and all owners are unchanged.
         ("GCodeInput.cpp","__attribute__((noinline)) static bool pendingEmergency","void GCodeInput::readFromSerial()",
-         "8a9a2598114ddbebde583d548001b7c8c416d13732395518fe7a589c73afd176"),
+         "6d80e451a4f33ac260d14fc8c140091ffa5bff81d6faed3004c266e4062f4b13"),
         ("UsbSerial.h","struct ReceiveSnapshot {","static void write(uint8_t byte);",
          "8083a644baf5876fb52ef97463755f1060b9f745841eba1cbfd53fea8d38d1f7"),
         # Bind the unchanged owners behind the prefix invariant: replay drops
