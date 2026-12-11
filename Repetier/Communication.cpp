@@ -29,7 +29,6 @@ FSTRINGVALUE(Com::tNAN, "NAN")
 FSTRINGVALUE(Com::tINF, "INF")
 FSTRINGVALUE(Com::tError, "Error:")
 FSTRINGVALUE(Com::tInfo, "Info:")
-FSTRINGVALUE(Com::tWarning, "Warning:")
 FSTRINGVALUE(Com::tSenseOffsetDisabled, "SenseOffset disabled")
 FSTRINGVALUE(Com::tWrongChecksum, "Wrong checksum")
 FSTRINGVALUE(Com::tFormatError, "Format error")
@@ -171,27 +170,14 @@ FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E1, "E1 motor current [2A=126]")
 
 
 
-FSTRINGVALUE(Com::tCap, "Cap:")
 FSTRINGVALUE(Com::tConfig, "Config:")
 
 
-void Com::cap(FSTRINGPARAM(text)) {
-    printF(tCap);
-    printFLN(text);
-}
 void Com::config(FSTRINGPARAM(text)) {
     printF(tConfig);
     printFLN(text);
 }
 void Com::config(FSTRINGPARAM(text), int value) {
-    printF(tConfig);
-    printFLN(text, value);
-}
-void Com::config(FSTRINGPARAM(text), const char* msg) {
-    printF(tConfig);
-    printFLN(text, msg);
-}
-void Com::config(FSTRINGPARAM(text), int32_t value) {
     printF(tConfig);
     printFLN(text, value);
 }
@@ -203,30 +189,10 @@ void Com::config(FSTRINGPARAM(text), float value, uint8_t digits) {
     printF(tConfig);
     printFLN(text, value, digits);
 }
-void Com::printWarningF(FSTRINGPARAM(text)) {
-    printF(tWarning);
-    printF(text);
-} // printWarningF
-
-void Com::printWarningFLN(FSTRINGPARAM(text)) {
-    printF(tWarning);
-    printFLN(text);
-} // printWarningFLN
-
-void Com::printInfoF(FSTRINGPARAM(text)) {
-    printF(tInfo);
-    printF(text);
-} // printInfoF
-
 void Com::printInfoFLN(FSTRINGPARAM(text)) {
     printF(tInfo);
     printFLN(text);
 } // printInfoFLN
-
-void Com::printErrorF(FSTRINGPARAM(text)) {
-    printF(tError);
-    printF(text);
-} // printErrorF
 
 void Com::printErrorFLN(FSTRINGPARAM(text)) {
     printF(tError);
@@ -238,20 +204,10 @@ void Com::printFLN(FSTRINGPARAM(text)) {
     println();
 } // printFLN
 
-void Com::printFLN(FSTRINGPARAM(text), const char* msg) {
-    printF(text, msg);
-    println();
-} // printFLN
-
 void Com::printF(FSTRINGPARAM(ptr)) {
     char c;
     while ((c = HAL::readFlashByte(ptr++)) != 0)
         HAL::serialWriteByte(c);
-} // printF
-
-void Com::printF(FSTRINGPARAM(text), const char* msg) {
-    printF(text);
-    print(msg);
 } // printF
 
 void Com::printF(FSTRINGPARAM(text), int value) {

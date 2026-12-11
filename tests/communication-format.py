@@ -161,7 +161,7 @@ def main():
     assert "(int)i" in raw_fields[1][0] and "tool." in raw_fields[1][1]
     # Keep the AVR int overloads distinct on a host where int32_t is int.
     header = header.replace('#include "HAL.h"\n', '').replace('int value)', 'int16_t value)')
-    methods = source[source.index('void Com::cap('):].replace('int value)', 'int16_t value)')
+    methods = source[source.index('void Com::config('):].replace('int value)', 'int16_t value)')
     constants = '\n'.join(re.findall(r'^FSTRINGVALUE\(Com::t\w+, "(?:[^"\\]|\\.)*"\)', source, re.M))
     harness = r'''
 #include "DecimalDigits.h"
@@ -236,7 +236,7 @@ int main() {
     Com::print(int32_t(-17)); expect("negative", "-17");
     Com::print(std::numeric_limits<int32_t>::max()); expect("signed max", "2147483647");
     Com::print(std::numeric_limits<int32_t>::min()); expect("signed min", "-2147483648");
-    Com::print(std::numeric_limits<uint32_t>::max()); expect("unsigned max", "4294967295");
+    Com::printNumber(std::numeric_limits<uint32_t>::max()); expect("unsigned max", "4294967295");
     for (uint32_t value = 0; value <= UINT16_MAX; ++value) {
         Com::printNumber(value);
         expect("16-bit decimal", std::to_string(value));
@@ -271,16 +271,11 @@ int main() {
     Com::printFLN("N:", std::numeric_limits<int32_t>::min()); expect("32-bit signed line", "N:-2147483648\r\n");
     Com::printFLN("U:", std::numeric_limits<uint32_t>::max()); expect("unsigned line", "U:4294967295\r\n");
     Com::printFLN("F:", 1.25f, 2, true); expect("float line", "F:1,25\r\n");
-    Com::printFLN("S:", "abc"); expect("text line", "S:abc\r\n");
     Com::printErrorFLN("bad"); expect("error", "Error:bad\r\n");
-    Com::printWarningFLN("bad"); expect("warning", "Warning:bad\r\n");
     Com::printInfoFLN("ok"); expect("info", "Info:ok\r\n");
-    Com::cap("X:1"); expect("cap", "Cap:X:1\r\n");
     Com::config("V:", int16_t(-17)); expect("config 16-bit signed", "Config:V:-17\r\n");
-    Com::config("V:", int32_t(-17)); expect("config signed", "Config:V:-17\r\n");
     Com::config("V:", uint32_t(17)); expect("config unsigned", "Config:V:17\r\n");
     Com::config("V:", 1.25f, 2); expect("config float", "Config:V:1.25\r\n");
-    Com::config("V:", "abc"); expect("config text", "Config:V:abc\r\n");
     Com::printSharpLine(); expect("sharp line", std::string(70, '#') + "\r\n");
     std::cout << "communication golden output passed\n";
 }
