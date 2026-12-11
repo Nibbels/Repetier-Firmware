@@ -13,7 +13,7 @@ fw=Path(__file__).resolve().parents[1]/"Repetier"
 source=(fw/"Ui.cpp").read_text()
 assert not re.search(r"\bGpio::Pin<UI_DISPLAY_\w+>::(?:write|high|low)\(",source), "LCD write bypasses the shared-port helper"
 start=source.index("// LCD GPIO shares PORTK")
-end=source.index("void UIDisplay::loadStartupCharacters()",start)
+end=source.index("// M117 is literal panel text",start)
 transport=source[start:end]
 init=source[source.index("static __attribute__((noinline)) void lcdStartController()"):source.index("// ----------- end direct LCD driver")]
 assert init.count("lcdWrite<UI_DISPLAY_RS_PIN>(LOW)")==2

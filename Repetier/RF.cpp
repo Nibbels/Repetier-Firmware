@@ -120,9 +120,7 @@ void initializeCaseLight() {
 } // namespace AccessoryOutputs
 
 static void setupForPrinting() {
-    uid.beginBootEye();
     BedMesh::restoreAtStartup(true);
-    uid.finishBootEye();
     EEPROM::showRecovery();
 
     Printer::pause.restoreDefaultParking();
@@ -130,6 +128,7 @@ static void setupForPrinting() {
     Printer::updateDerivedParameter();
 
     Printer::idleStatus.schedule(HAL::timeInMilliseconds());
+    uid.finishBootEye();
 } // setupForPrinting
 
 void initRF(void) {

@@ -17,7 +17,8 @@
 
 #pragma once
 
-#define REPETIER_VERSION "1.45.03"
+// Keep this development start version until updating a published stable release.
+#define REPETIER_VERSION "2.04.00"
 #define UI_VERSION_STRING "V " REPETIER_VERSION
 
 

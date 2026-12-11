@@ -178,6 +178,9 @@ struct Com {
                       for name, value in printer_flags.items()) + "\n};\n"
     main = r'''
 int main() {
+    // Independent owner contract: development commits do not bump the version.
+    assert(std::strcmp(REPETIER_VERSION, "2.04.00")==0);
+    assert(std::strcmp(UI_VERSION_STRING, "V 2.04.00")==0);
     GCodeCommands::reportFirmware();
     const std::string expected = "FIRMWARE_NAME:Repetier_" REPETIER_VERSION
         " COMPILED:" __DATE__ " FIRMWARE_URL:" EXPECTED_URL

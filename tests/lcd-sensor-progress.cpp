@@ -17,6 +17,8 @@ static UIDisplay panel;
 static unsigned notices;
 static bool heatBedScanRunning() { return false; }
 namespace Printer {
+static constexpr bool blockAll=false;
+bool isUIErrorMessage(){return false;}
 StartLine startLine; // idle Play/LCD-reset fixture
 struct {
     bool isPaused() const { return false; }
@@ -24,6 +26,7 @@ struct {
 } pause;
 struct { bool emergencyLocked() const { return false; } } printJob;
 }
+namespace EEPROM { bool recoveryPending(){return false;} }
 namespace Com { void printFLN(const char*) {} }
 static void showInformation(const char*, const char*, const char*) {
     ++notices;

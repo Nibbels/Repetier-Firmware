@@ -565,7 +565,8 @@ public:
     uint8_t pidMenuHeater() const;
     void pushMenu(void*);
     void menuEsc(); void okAction(); void acknowledgeRecoveryDialog(); void exitmenu();
-    bool normalCharacters_=true, moveCharacters_=false;
+    bool normalCharacters_=true,moveCharacters_=false,bootEyeActive_=false;
+    void serviceBootEye() { assert(false && "unexpected boot animation during normal UI replay"); }
     void loadNormalCharacters() { normalCharacters_=true; }
     static constexpr int LCD_CLEAR = 1;
     void lcdCommand(int command) {

@@ -1,4 +1,4 @@
-"""Regression cases for SREG.I / OCIE1A interleavings and merged store sites."""
+"""Regression cases for SREG.I / OCIE1A and linked delay admission."""
 import unittest
 import networkx as nx
 from timer1_exclusion import timer1_exclusion
@@ -71,6 +71,79 @@ class AdmissionBoundaryTest(unittest.TestCase):
         graph.add_edge(states[4], states[4])
         with self.assertRaises(nx.NetworkXUnfeasible):
             report["pending_e_resume_paths"](graph, instructions, {states[0]}, 3)
+
+
+class MillisecondDelayMarkerTest(unittest.TestCase):
+    """Exercise the actual IRQ traversal with declared synthetic call paths."""
+
+    @classmethod
+    def setUpClass(cls):
+        import runpy
+        from pathlib import Path
+        cls.inventory = staticmethod(runpy.run_path(
+            str(Path(__file__).with_name("irq-mask-cfg.py")))["inventory"])
+
+    def check(self, wrapped=False, wrapper_present=False, enabled=False,
+              backend="delay"):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        def instruction(pc, raw, op, args=""):
+            return f" {pc:x}:\t{' '.join(f'{b:02x}' for b in raw)} \t{op}\t{args}\n"
+
+        def call(pc, dest):
+            return instruction(pc, b"\x0e\x94" + (dest // 2).to_bytes(2, "little"),
+                               "call", f"0x{dest:x}")
+
+        vector = 17 if enabled else 25
+        dump = f"00000100 <__vector_{vector}>:\n"
+        pc = 0x100
+        if enabled:
+            # Only Timer1 may reopen I, after clearing its own OCIE1A.
+            dump += instruction(pc, b"\x80\xe0", "ldi", "r24, 0x00")
+            dump += instruction(pc + 2, b"\x80\x93\x6f\x00", "sts", "0x006F, r24")
+            dump += instruction(pc + 6, b"\x78\x94", "sei")
+            dump += instruction(pc + 8, b"\x00\x00", "nop")
+            pc += 10
+        dump += call(pc, 0x180 if wrapped else 0x200)
+        dump += instruction(pc + 4, b"\x18\x95", "reti")
+        if wrapped or wrapper_present:
+            dump += "00000180 <HAL::delayMilliseconds(unsigned int)>:\n"
+            dump += call(0x180, 0x200)
+            dump += instruction(0x184, b"\x08\x95", "ret")
+        dump += f"00000200 <{backend}>:\n"
+        dump += instruction(0x200, b"\x08\x95", "ret")
+        dump += "00000300 <delayMicroseconds>:\n"
+        dump += instruction(0x300, b"\x08\x95", "ret")
+        files = {
+            "synthetic/verification.json": b'{"status":"verified"}',
+            "synthetic/symbols.txt": f"00000100 00000010 T __vector_{vector}\n".encode(),
+            "synthetic/disassembly.txt": dump.encode(),
+        }
+        # Isolate one declared vector; its complete interprocedural graph,
+        # SREG propagation and delay-return detection remain the real code.
+        with patch.dict(self.inventory.__globals__, {"VECTORS": (vector,)}):
+            return self.inventory(SimpleNamespace(read=files.__getitem__), "synthetic")[vector]
+
+    def test_inlined_wrapper_still_reports_masked_delay(self):
+        self.assertEqual(self.check()["maskedDelayReturnChains"],
+                         [["__vector_25+0x4"]])
+
+    def test_retained_wrapper_reports_nested_masked_delay(self):
+        self.assertEqual(self.check(wrapped=True)["maskedDelayReturnChains"],
+                         [["__vector_25+0x4", "HAL::delayMilliseconds(unsigned int)+0x4"]])
+
+    def test_direct_call_is_tracked_with_unused_wrapper_present(self):
+        self.assertEqual(self.check(wrapper_present=True)["maskedDelayReturnChains"],
+                         [["__vector_25+0x4"]])
+
+    def test_interrupt_enabled_delay_is_not_reported_as_masked(self):
+        for wrapped in (False, True):
+            self.assertEqual(self.check(wrapped=wrapped, enabled=True)["maskedDelayReturnChains"], [])
+
+    def test_missing_backend_is_rejected_even_with_wrapper_present(self):
+        with self.assertRaises(KeyError):
+            self.check(wrapper_present=True, backend="unknown_millisecond_backend")
 
 
 if __name__ == "__main__":

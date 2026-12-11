@@ -155,9 +155,13 @@ UNIT = 1 << 23
 # pins are unchanged. This transfers only the arrival lemma, not timing;
 # fresh qualification of the actual integrated linked images is mandatory.
 
+# CU067: relative to integrated Main e7430ae7, Printer.cpp adds only two
+# boot-eye service calls in setup. All 12 other pins and queued runtime
+# paths are unchanged. Preserve CU056's M360 target and CU069's executor
+# pins; transfer only the accepted-manifest arrival lemma, never linked costs.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '2b2e5d485f32ce25ab4db516debb08442ca016d154764d4e01e8243a84a00370',
+    'Repetier/Printer.cpp': 'f73cfb81039443026055682d21531efce44ed717e27612c6cee1213f1d2f11ac',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': '3e9da0677825b01eef497c6b50a500a59280a6b05bb0513ef350d8dff54b30e5',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',

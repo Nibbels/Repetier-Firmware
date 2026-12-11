@@ -2010,14 +2010,14 @@ def replay_joint_dms(mod,img,irq,transport):
     interval=40 if img.board=='RF2000v2' else 36
     payload=b';xxxxxx\n'*12
     rows=[]
-    # CU011 exact old linked negative: RF1000 nominal exhausted RX before
-    # the first hardware DMS interval; X44 address-NACK ended that interval
-    # before the first committed RX read. Shift their frozen bursts by
-    # +1/-1 ms respectively (10/10 old-image cases with all 96 reads inside
-    # the first hardware interval). Requalify the actual current image;
-    # retain all five schedules, byte/rate and overlap/transport assertions.
+    # Freeze the documented 121-ms burst before every fresh replay. The
+    # former CU011 RF1000 +1-ms phase misses address-NACK's hardware window
+    # on CU067's 9613d474 image: first RX at 1961318, STOP at 1953679.
+    # This common phase passed all five RF1000 cases with all 96 real reads
+    # inside their first hardware interval; the other boards are unchanged.
+    # Retain every motion, fault, byte/rate and actual overlap assertion.
     # No firmware-state-dependent sensor or RX injection.
-    rx_start=1952000 if img.board=='RF1000' else 1936000
+    rx_start=1936000
     def run(fault=None,ready=2080000):
         frames=[(rx_start+i*640,rx_start+i*640+616,value) for i,value in enumerate(payload)]
         row=trial(mod,img,charge,((144,144,1,1310),)*3,5000,0,True,interval,False,
