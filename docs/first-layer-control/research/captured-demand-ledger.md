@@ -1,5 +1,56 @@
 # Captured tagged-path E demand and physical-ledger comparison — Task0043 (2026-12-10)
 
+## Qualified full Z-home composition #2769
+
+**Full research qualification PASS, independently verified from both original archives and unchanged-tool rechecks.**
+
+Research [e2587e2b](https://github.com/Nibbels/Repetier-Firmware/commit/e2587e2b5a5cb688adad6ae4fe1f1237b4183a01), exact tested PR merge `4bca7e8ba3f12061ae225376d2cef5f77d56f872`, actual parents Main `96238b654c737c81413cd7335719b334cd9109f4` and that research head. Head/merge tree `7e8db699b9875b175c28541e3fcb0a9756a7541d` is identical; complete production tree `ec22709c60aaf80c8622fc8a116e5a2ae7766298` equals Main962. Canonical [#2769](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48678141689), native/CMake/pair [#1205](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48678141690) and supplemental [#1725](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48678141670) all succeeded on their first attempt. Every required active step passed; the 46 historical supplemental skips are the intended inactive jobs.
+
+Both original ZIPs were fully downloaded and checked against their published name, run, head, size and SHA256, with unique member names and complete CRC:
+
+| Original archive | Artifact ID | Bytes | Members | SHA256 |
+| --- | ---: | ---: | ---: | --- |
+| Canonical | 16473255810 | 81300972 | 1844 | `4a7f44c5c06748a9947a3636685f52f3cb618a688db1ed5c7ebe1bf1adecafc2` |
+| Native | 16472377851 | 30086547 | 730 | `966bdc223ec0deff7e254124e750b91e404d339fe7653bd58fcff0e5193af9ce` |
+
+Fresh host/four-AVR/recovery, A73, IRQ/CPU, source motion and later linked production motion/transport gates passed. Four native recovery builds and four actual CMake builds passed, including the two exact invalid-board CMake rejections. All image/manifest/object/dependency hashes and 36 recovery-boot cases per board and build path were checked. The pair resolves every allowed difference on all four boards; it does not assert byte identity. All 51 firmware translation units are bound, no Arduino-core member was extracted, and all six rejecting controls passed.
+
+The exact pair report SHA256 is `fe1631cd7d629ac1c120f37c4cb60ef852833bc538eaf23f8a270e93a215da2b`. It binds the published canonical archive above and the native pre-report ZIP `bd98eb751672dff4df8c11017ab30c715d7b309ab861b6f7a2a65f38b59aeca2`. Independent re-execution of the unchanged exact comparison, both linked inventories and overflow-readiness tools against the final originals reproduces all complete CI JSON results. Only the documented outer native ZIP digest changes after reports are added; board results, inventories and negative controls remain exact. The internal canonical pre-audit digest is `44522472386d47930ae28bb3baebb22a26a57f991b34add0a7e47b1212f20b17`.
+
+Source audit: **796 compiler files**, including **198 maintained Git-verified production files per board** plus the generated wrapper; native has **195 project / 219 total dependencies and 51 objects/.d files per board**, with the exact dependency-file union and actual hotend-limit header. Required structures in 23 JSON reports and 18 linked logs carry 188 fresh image-hash bindings. Supplemental passes 21+11 test groups, 1440 archived-cost cases and 3200000 CTC operations. Archived-cost fixtures are not fresh timing measurements of this program.
+
+All **47 prior Task0043 outputs remain byte-identical** to the authenticated #2766 originals. The only addition is `host/task0043-cmp-full-home.txt`: **741 bytes**, SHA256 `04a1f971134e8212c8ff71af26328cf364fc80c30be547ba466e63bbdf0a2d00`, bringing the total to 48. All nine full-output expectations pass; the original CMP result remains 637 bytes with its exact historical 287-byte prefix. The unchanged 124-byte G1 helper output and all earlier selection/caller regressions remain covered.
+
+Current receiver/observer contracts were reviewed against the actual Main962 sources before verification. The complete activity/manifest/source-spans host results match 168/191/148 bytes and their independently fixed hashes. Serial retains all previous 7070 bytes plus exactly nine new lines: eight prefix cases and six behavioral rejections from four compiled mutants. All 21 actual ACK source spans and their eleven controls are checked; each of four joint-chain reports binds 21 spans and its current ELF. The nested source bundle contains exactly 141 Git-verified current sources plus its manifest, with full member/CRC/SHA binding.
+
+The separate nine-case linked-G1 performance comparison is not run by these standard workflows and is not claimed as an e258/4b result. Task0032 subsequently recorded its own exact 7bc4/#2768 acceptance in [the prefix decision](https://github.com/Nibbels/Repetier-Firmware/blob/4eba9975849977a04383590d91618169dfbf1008/coordination/tasks/Task0032-emergency-prefix.md). That independent result is not relabelled as a measurement of this research image; the compiler-date boundary also prevents inferring byte identity from equal source trees.
+
+| Board | Linked Flash B | Global SRAM B | Delta to #2766 Flash / SRAM B | Upper recovery margin B |
+| --- | ---: | ---: | ---: | ---: |
+| RF1000 | 242262 | 4381 | +26 / +1 | 11690 |
+| RF2000 | 249532 | 4522 | +26 / +1 | 4420 |
+| RF2000v2 | 249496 | 4542 | +26 / +1 | 4456 |
+| RF2000-X44 | 244590 | 4390 | +26 / +1 | 9362 |
+
+Lower recovery padding remains 256 bytes on all boards. The resource delta belongs to the synchronized Main receiver change, not a shipping Task0043 feature. Compared with #2766, only the four GCodeInput compiler-source copies change among 796 files; 20 of 24 canonical image files change. Old image/timing results are not transferred. A73, overflow, P0 and joint-window retain their diagnostic limits; complete Timer1 WCET, stack/joint-load, release and physical acceptance remain open.
+
+**Later Main is separate:** live Main `4eba9975849977a04383590d91618169dfbf1008` incorporates CU067 and has real production/test/tool changes, with production tree `d11ec8654810f934a12aeab7b48c29ce765dc647`. The next research successor copies all 28 changed Main postimages verbatim and edits only three own prose files; none of the 208 research paths overlaps that Main delta. Private research tests stay unchanged, while actual production/test/tool inputs change. Its fresh exact composition must be qualified separately before it is an integration result; #2769 does not qualify those new images. The next functional research step remains actual homeAxis/XY and presentation composition; strict first-model-layer opening and production/hardware acceptance are not closed.
+
+### Selected external reference retention
+
+**Reason:** retain one complete qualified canonical/native pair for reproducing the exact full-Z-home research checkpoint, its prior-output comparisons, compiler/image bindings and native-pair controls after Actions expiry. This is the selected #2769/#1205 reference; superseded intermediate pairs and redundant Main archives were not copied. Maintained tests and compact results remain in Git; generated payloads do not.
+
+The existing private bridge transferred each original create-only and read it back. Both upload and readback match the artifact byte counts and SHA256 values in the table above, with `write_readback=PASS` and overall PASS:
+
+| Source / tested SHA | Nextcloud path | Successful transfer | Exact request commit |
+| --- | --- | --- | --- |
+| Canonical #2769, artifact 16473255810; `4bca7e8ba3f12061ae225376d2cef5f77d56f872` | `Repetier-Firmware-Archive/new-evidence/Task0043/canonical-2769-4bca7e8b-artifact-16473255810.zip` | [Bridge run 48684125781](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/48684125781) | `c9f4ed86d86bf58f7080c61f6b6736687c6f5c5c` |
+| Native #1205, artifact 16472377851; `4bca7e8ba3f12061ae225376d2cef5f77d56f872` | `Repetier-Firmware-Archive/new-evidence/Task0043/native-1205-4bca7e8b-artifact-16472377851.zip` | [Bridge run 48684403650](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/48684403650) | `62246d715354791d5b3227d7f402f57b8d49e3dc` |
+
+The directory creation and both requests used the serialized request slot after the preceding run completed. No credential, artifact payload, new workflow, overwrite, deletion or archive-history restoration was introduced.
+
+
+
 ## Complete Z-home owner composition
 
 **Acceptance question:** can the complete actual Z-home body preserve selected P and consumed M3912 while actual reference checks, physical correction unwinding and final publication guards still decide? The additive private `tests/task0043-cmp-full-home.py` / `.inc` reuse the unchanged selected CMP, single-P and once-per-selection helpers. No production or shared replay is edited. Canonical host discovery already covers the new Python runner.
@@ -17,7 +68,7 @@ The full `homeZAxis`/`moveHomeAxis` bodies execute with only the previously sele
 
 The latter two are phase injections, **not complete accepted-user-Stop owners**. The selected accepted Stop resets P by contract; its existing 496 caller cases remain unchanged. Here the homing frame itself must not write or rearm selection. Missing references retain their previous nominal/planner/MoveTarget ledgers; supplied move outcomes never set the final homed bit.
 
-Local C++11/O2/Wall/Wextra/Werror/UBSan and independent source/fixture/execution review pass. Positive/negative compile/run exits are 0/0/0/-6; the restored original P-zero body aborts specifically at `selected P survives full Z home`. All generated files/executables stay in temporary directories. Complete output: **741 bytes**, SHA256 `04a1f971134e8212c8ff71af26328cf364fc80c30be547ba466e63bbdf0a2d00`. Runner SHA256 `6f1cfaea98599e492f8bc9dee250bf020679b323bf7872ceccad11e6e255458f`; include `936448a45139d9cb22a0d6c6ea8c0d140685a7bccc1630081fa37f661972d2de`. The prior three CMP files and their 637-byte output are unchanged. Hosted qualification of this successor remains open.
+Local C++11/O2/Wall/Wextra/Werror/UBSan and independent source/fixture/execution review pass. Positive/negative compile/run exits are 0/0/0/-6; the restored original P-zero body aborts specifically at `selected P survives full Z home`. All generated files/executables stay in temporary directories. Complete output: **741 bytes**, SHA256 `04a1f971134e8212c8ff71af26328cf364fc80c30be547ba466e63bbdf0a2d00`. Runner SHA256 `6f1cfaea98599e492f8bc9dee250bf020679b323bf7872ceccad11e6e255458f`; include `936448a45139d9cb22a0d6c6ea8c0d140685a7bccc1630081fa37f661972d2de`. The prior three CMP files and their 637-byte output are unchanged. Hosted qualification and the complete original-output comparison pass in [#2769 above](#qualified-full-z-home-composition-2769).
 
 **Finite premises:** RF1000 fixture context, Z1280steps/mm, 200mm travel and 0.5mm drive-over; actual RF1000 hysteresis/default backoff constants; supplied queue acceptance/motor/endstop/GPIO results; initialized driver readiness; counted emergency/thermal boundaries and scheduled correction-service opportunities. The physical queue/Stepper executor and ADC acquisition are not run here. This closes the full Z-home/reference/CMP-wait host composition only. Complete homeAxis/XY, actual presentation, strict FirstLayerTag, linked feature costs and hardware force response remain open.
 

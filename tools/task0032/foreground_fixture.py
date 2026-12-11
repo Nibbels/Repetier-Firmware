@@ -173,12 +173,38 @@ def main_entry(img):
         reachable.add(pc)
         todo.extend(main_successors(code,pc))
     outlined=review_outlined_fifo(img,code,reachable,queue)
+    boot_entries=set();boot_guard_edges=set();boot_guard_nodes=set()
     if outlined:
         # No synthesized stride register. Begin at the actual outer-loop
-        # transport check immediately after the final boot scheduling call.
+        # transport check after the reviewed startup tail. CU067's final
+        # boot-eye call may expose its inactive guard through partial inlining.
         prelude,reg=head,None
         boot,=[pc for pc,ins in code.items() if pc+ins[0]==head]
-        assert code[boot][1]=='call' and '<IdleStatus::schedule(' in code[boot][3]
+
+        def boot_call(pc, owner):
+            size,op,args,text=code[pc]
+            assert (size,op,len(args))==(4,'call',1),(hex(pc),owner)
+            label=re.search(r'<([^>]+)>',text)
+            assert label and (label[1]==owner or label[1].startswith(owner+' [clone ')),(hex(pc),owner,text)
+            assert int(args[0],0)==img.symbols[label[1]],(hex(pc),'boot call target')
+
+        boot_entries.add(boot)
+        if '<UIDisplay::finishBootEye()' in code[boot][3]:
+            boot_call(boot,'UIDisplay::finishBootEye()')
+            boot_call(boot-10,'IdleStatus::schedule(unsigned long)')
+            assert code[boot-2][:3]==(2,'cpse',('r24','r1'))
+            n,op,args,_=code[boot-6]
+            assert (n,op,len(args),args[0])==(4,'lds',2,'r24')
+            flag=img.addr('uid')+ui_layout(img.board)[1]['bootEyeActive_']
+            assert int(args[1],0)==flag,(hex(boot-6),'boot active flag')
+            # Only this authenticated guard may skip the final boot call.
+            # No unrelated setup edge may enter partway through the guard.
+            boot_entries.add(boot-2)
+            boot_guard_nodes={boot-6,boot-2,boot}
+            boot_guard_edges={(boot-10,boot-6),(boot-6,boot-2),(boot-2,boot)}
+        else:
+            # Retained qualified reference images end at the schedule call.
+            boot_call(boot,'IdleStatus::schedule(unsigned long)')
     else:
         last=code[head-2][:3]
         if last[:2]==(2,'ldi') and int(last[2][1],0)==stride:
@@ -200,8 +226,10 @@ def main_entry(img):
     for pc in set(code)-reachable:
         if pc in range(prelude,head) or code[pc][1] in ('ret','reti','ijmp','eijmp'): continue
         for dest in main_successors(code,pc):
+            if dest in boot_guard_nodes:
+                assert (pc,dest) in boot_guard_edges,(hex(pc),hex(dest),'unreviewed boot guard entry')
             if outlined and dest==head:
-                if pc==boot: continue
+                if pc in boot_entries: continue
                 # The terminal boot path skips ordinary setup and joins the
                 # same outer-loop head. It needs no initialized stride.
                 assert code[pc][1]=='rjmp' and code[pc-2][:3]==(2,'cpse',('r24','r1'))

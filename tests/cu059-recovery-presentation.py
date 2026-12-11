@@ -67,7 +67,11 @@ def extracted():
     host = section("GCodeSystem.cpp", "void restoreConfigurationDefaults()", "} // namespace GCodeCommands")
     boot = section("RF.cpp", "static void setupForPrinting()", "bool isAnyScanRunning()")
     # Extract the real pre-dispatch admission, including CU051 completion.
-    panel = section("UiSettings.cpp", "void UIDisplay::finishAction(int action)", "    case UI_ACTION_RF_RESET_ACK:")
+    # Keep the actual menu-return interval when replaying the healthy boot
+    # transition. The fixture models the LCD initialization before EEPROM.
+    panel = re.search(r"^    static constexpr millis_t menuAutoReturnDelayMs = .*;$",
+                      (FW / "Ui.h").read_text(), re.M)[0].strip().replace("static ", "", 1) + "\n"
+    panel += section("UiSettings.cpp", "void UIDisplay::finishAction(int action)", "    case UI_ACTION_RF_RESET_ACK:")
     panel += section("UiSettings.cpp", "    case UI_ACTION_RESTORE_DEFAULTS:", "    case UI_ACTION_BED_CUTOFF:")
     panel += "default: assert(false); } }\n"
     panel += "void UIDisplay::mainSwitchCase(int action) { switch(action) {\n"

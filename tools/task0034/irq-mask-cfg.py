@@ -316,7 +316,10 @@ def inventory(z, board, constant_pwm=False, timer3_wrap=False, pwm_owned_memory=
         endpoint = next(a for a in range(table, table+24, 2) if ins[a][1] == "eijmp")
     strong = {int(m[1],16) for m in re.finditer(r"^([0-9a-f]+)\s+[0-9a-f]+\s+T __vector_\d+$", z.read(p+"symbols.txt").decode(), re.M)}
     assert strong == {labels["__vector_"+str(v)] for v in VECTORS}
-    delay = labels["HAL::delayMilliseconds(unsigned int)"]
+    # HAL's inline wrapper can disappear under LTO. Track the actual
+    # millisecond implementation for wrapped and direct calls alike;
+    # a missing implementation still requires review, never a silent skip.
+    delay = labels["delay"]
 
     def getreg(reg, regs):
         return regs.get(int(reg[1:]))

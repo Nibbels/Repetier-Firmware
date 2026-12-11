@@ -41,11 +41,12 @@ struct UIDisplay {
     bool moveCharacters_=false;
     millis_t resetStartedAt_=0,lastSwitch=0,lastRefresh=0;
     uint8_t resetPhase_=0,nextRow_=2,transmitColumn_=4,rowsRemaining_=0,confirmationRows_=0;
-    bool normalCharacters_=false,emergencyPage_=false,rowNeedsFormatting_=false;
+    bool normalCharacters_=false,bootEyeActive_=false,emergencyPage_=false,rowNeedsFormatting_=false;
     char printCols[21]{};
-    unsigned redraws=0;
+    unsigned redraws=0,eyeServices=0;
     void refreshPage(){++redraws;rowsRemaining_=4;}
     void serviceDisplay();
+    void serviceBootEye(){assert(bootEyeActive_&&!normalCharacters_);++eyeServices;}
     void executeCommandAction(int);
     void pressPlay();
     const char* rowText="";

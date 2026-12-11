@@ -20,16 +20,14 @@
 #define UI_TEXT_RESTORE_DEFAULTS "Restore Defaults"
 #endif
 #define UI_TEXT_OK "Ok"
-#define UI_PRINTER_NAME "printer"
 constexpr uint8_t UI_ROWS=4, MAX_MENU_LEVELS=6;
 constexpr int UI_ACTION_OK=1001, UI_ACTION_RESTORE_DEFAULTS=1126, UI_ACTION_EEPROM_RECOVERY=1677;
 constexpr int UI_ACTION_STOP_ACK=1109, UI_ACTION_RF_RESET_ACK=1525;
 constexpr int ENABLE_KEY_1=1, ENABLE_KEY_4=4, ENABLE_KEY_E5=5, LCD_CLEAR=1;
 using PGM_P=const char*;
 using millis_t=uint32_t;
-constexpr millis_t menuAutoReturnDelayMs=20000;
 const char versionString[]="version", ui_text_information[]="Information";
-const uint8_t bootEyeGlyphs[8][8]={};
+const uint8_t bootEyeGlyphs[6][8]={};
 constexpr uint8_t Geometry=1, BedSafety=11, Last=21, NUM_TEMPERATURE_LOOPS=NUM_EXTRUDER+1;
 constexpr uint32_t blockBit(uint8_t n){return uint32_t(1)<<n;}
 constexpr uint32_t AllAlerts=0x3fffff, OrdinaryAlerts=AllAlerts&~blockBit(BedSafety);
@@ -93,7 +91,7 @@ struct TemperatureController {
         cutoff=v;return true;
     }
     static bool autotuneActive(){return tune;}
-    static uint8_t commissionedBedCutoff(){return 0;}
+    static uint8_t commissionedBedCutoff();
 #if PROPOSAL == 2
     unsigned invalidations=0;
     void invalidatePidCalibration(){++invalidations;targetTemperatureC=0;duty=0;}
@@ -102,6 +100,7 @@ struct TemperatureController {
 TemperatureController controllers[NUM_TEMPERATURE_LOOPS];
 TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
 TemperatureController& heatedBedController=controllers[NUM_EXTRUDER];
+uint8_t TemperatureController::commissionedBedCutoff(){return heatedBedController.cutoff;}
 namespace HAL {
 millis_t timeInMilliseconds(){return 1;}
 void delayMilliseconds(unsigned){}
@@ -151,11 +150,11 @@ struct UIDisplay {
     void* menu[MAX_MENU_LEVELS]={};
     uint8_t confirmationRows_=0,bedCutoffCandidate_=0;
     int confirmation_=1,lastButtonAction=0;
-    bool maintenanceFromPause_=false,normalCharacters_=false;
+    bool maintenanceFromPause_=false,normalCharacters_=false,bootEyeActive_=false;
     millis_t autoReturnTime_=0,lastSwitch=0,lastRefresh=0;
     char statusMsg[UI_COLS+1]={};
     const char* messageLine1=nullptr,*messageLine2=nullptr,*messageLine3=nullptr,*messageLine4=nullptr;
-    unsigned redraw=0, confirmations=0, animations=0, fallbackRows=0;
+    unsigned redraw=0, confirmations=0, animations=0, versionRows=0;
     struct Jog {void enter(int){}} jogKeys_;
     bool maintenanceOpen(){return false;}
     void leaveMaintenanceForHost(){}
@@ -169,7 +168,7 @@ struct UIDisplay {
     void createChar(uint8_t,const uint8_t*){}
     void drawBootEye(uint16_t,uint16_t,bool){++animations;}
     void loadNormalCharacters(){normalCharacters_=true;}
-    void printRowP(uint8_t,PGM_P){++fallbackRows;}
+    void printRowP(uint8_t row,PGM_P text){assert(row==UI_ROWS-1&&text==versionString);++versionRows;}
     void setStatusP(PGM_P,bool error=false);
     void showMessage(const char*,const char*,const char*,const char*);
     void pushMenu(void*);void menuEsc();void exitmenu();void okAction();void acknowledgeRecoveryDialog();
@@ -267,6 +266,12 @@ static void reset(uint32_t alerts,bool runtime=false){
     }
     heatedBedController.cutoff=(runtime&&!(alerts&blockBit(BedSafety)))?100:0;
     uid=UIDisplay{};uid.normalCharacters_=runtime;host.clear();
+    // Printer::setup initializes the LCD before loading settings. Recovery
+    // is not known at this point; later presentation must preempt this eye.
+    if(!runtime){
+        uid.beginBootEye();
+        assert(uid.bootEyeActive_&&!uid.normalCharacters_&&uid.animations==1&&uid.versionRows==1);
+    }
 }
 static const char* ordinaryText="EEPROM recovery: verify defaults; acknowledge settings";
 static const char* bedText=PROPOSAL==2
@@ -318,7 +323,16 @@ int main(){
         assert(host==expected);
         assert(uid.normalCharacters_&&parking==1&&restores==1&&loads==1);
         assert(invalidations==unsigned(bool(mask&blockBit(Geometry))));
-        if(mask&~blockBit(BedSafety))assert(uid.animations==0);else assert(uid.animations==1);
+        assert(!uid.bootEyeActive_&&uid.animations==1&&uid.versionRows==1);
+        if(mask) {
+            assert(uid.menu[uid.menuLevel]!=&ui_menu_main&&uid.autoReturnTime_==0);
+            // BedSafety is deliberately excluded from ordinary recovery:
+            // preserve its status page without inventing a confirmation.
+            if(mask==blockBit(BedSafety))assert(uid.menuLevel==0);
+        } else {
+            assert(uid.menuLevel==1&&uid.menu[1]==&ui_menu_main);
+            assert(uid.autoReturnTime_==HAL::timeInMilliseconds()+120000);
+        }
         ++n;
         if(mask&~blockBit(BedSafety)){
             // A deliberate local revisit still requires a full new confirmation.
@@ -429,6 +443,7 @@ int main(){
     assert(host==e);
     assert(uid.recoveryDialog()==!PROPOSAL);
     assert(!std::strcmp(uid.statusMsg,PROPOSAL?"EEPROM fault":"EEPROM check/OK"));++n;
+    assert(!uid.bootEyeActive_&&uid.normalCharacters_&&uid.menu[uid.menuLevel]!=&ui_menu_main);
     // New Mesh integration: a transport failure AFTER a valid ordinary
     // recovery snapshot. The final boot display must not reissue the stale
     // warning or leave the old confirmation masquerading as actionable.
@@ -440,6 +455,7 @@ int main(){
         assert(host==e);
         assert(uid.recoveryDialog()==(!PROPOSAL&&bool(mask&~blockBit(BedSafety))));
         if(PROPOSAL)assert(!std::strcmp(uid.statusMsg,"EEPROM fault"));
+        assert(!uid.bootEyeActive_&&uid.normalCharacters_&&uid.menu[uid.menuLevel]!=&ui_menu_main);
         // Public direct-menu ingress is already blocked after a latched fault.
         const auto oldHost=host;const auto oldStatus=std::string(uid.statusMsg);
         uid.executeMenuCommand(UI_ACTION_EEPROM_RECOVERY);
@@ -453,7 +469,8 @@ int main(){
         reset(mask);EEPROM::init();injection=MeshBoot;faultThermal=true;initRF();
         assert(terminal&&Printer::blockAll&&!EEPROM::settingsReady());
         e=warning(mask);if(!PROPOSAL)appendWarning(e,mask);
-        assert(host==e);++n;
+        assert(host==e);
+        assert(!uid.bootEyeActive_&&uid.normalCharacters_&&uid.menu[uid.menuLevel]!=&ui_menu_main);++n;
     }
     // Durable ordinary acknowledgement is not reauthorization after service
     // fault. Neither acknowledgement nor UI redisplay may clear BedSafety.
@@ -489,7 +506,8 @@ int main(){
     // Existing error latch remains authoritative over normal status writes.
     reset(blockBit(BedSafety));EEPROM::init();
     uid.setStatusP("prior error",true);initRF();
-    assert(errorLatch&&!std::strcmp(uid.statusMsg,"prior error"));++n;
+    assert(errorLatch&&!std::strcmp(uid.statusMsg,"prior error"));
+    assert(!uid.bootEyeActive_&&uid.normalCharacters_&&uid.menu[uid.menuLevel]!=&ui_menu_main);++n;
     std::printf("%u independent event/state cases PASS\n",n);
 #if PROPOSAL == 2
     unsigned directCases=0;

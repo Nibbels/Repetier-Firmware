@@ -290,6 +290,108 @@ def main():
         return dict(reviewedFrames=[0,4,5,13],rejectedMutations=rejected)
     record('warm_main_prologue_stride_definition_and_both_queue_uses',warm_main_contract)
 
+    def outlined_main_boot_contract():
+        from foreground_fixture import ui_layout
+
+        def image(board, finished, cloned):
+            # Literal opcode/edge oracle, including the complete outlined FIFO.
+            # The synthetic flag address stays fixed when independently checked
+            # source/DWARF object layouts gain unrelated members.
+            schedule = 'IdleStatus::schedule(unsigned long)'
+            finish = 'UIDisplay::finishBootEye()'
+            if cloned:
+                schedule += ' [clone .constprop.467]'
+                finish += ' [clone .part.19] [clone .constprop.600]'
+            head = 0x11a if finished else 0x110
+            code = {
+                0x80:(4,'call',('0x100',),''),
+                0x100:(2,'nop',(),''), 0x102:(2,'nop',(),''),
+                0x104:(4,'lds',('r24','0x0605'),''),
+                0x108:(2,'cpse',('r24','r1'),''),
+                0x10a:(2,'rjmp',(f'.+{head-0x10c}',),''),
+                0x10c:(4,'call',('0x500',),f'0x500 <{schedule}>'),
+                0x400:(2,'ret',(),''), 0x500:(2,'ret',(),''),
+                0x520:(2,'ret',(),''),
+                0x600:(4,'lds',('r24','0x055c'),''),
+                0x604:(2,'and',('r24','r24'),''),
+                0x606:(2,'breq',('.+18',),''),
+                0x608:(4,'lds',('r24','0x055a'),''),
+                0x60c:(2,'ldi',('r18','0x2d'),''),
+                0x60e:(2,'mul',('r24','r18'),''),
+                0x610:(2,'movw',('r24','r0'),''),
+                0x612:(2,'eor',('r1','r1'),''),
+                0x614:(2,'subi',('r24','0x00'),''),
+                0x616:(2,'sbci',('r25','0xfb'),''),
+                0x618:(2,'ret',(),''),
+                0x61a:(2,'ldi',('r25','0x00'),''),
+                0x61c:(2,'ldi',('r24','0x00'),''),
+                0x61e:(2,'ret',(),'')}
+            if finished:
+                code.update({0x110:(4,'lds',('r24','0x0766'),''),
+                             0x114:(2,'cpse',('r24','r1'),''),
+                             0x116:(4,'call',('0x520',),f'0x520 <{finish}>')})
+            code.update({head:(4,'call',('0x400',),'<serviceTransportFailure()>'),
+                         head+4:(4,'call',('0x600',),'<GCodeInput::peekCurrentCommand()>'),
+                         head+8:(2,'movw',('r16','r24'),''),
+                         head+10:(2,'or',('r24','r25'),''),
+                         head+12:(4,'call',('0x600',),'<GCodeInput::peekCurrentCommand()>'),
+                         head+16:(2,'or',('r24','r25'),''),
+                         head+18:(2,'rjmp',('.-20',),'')})
+            img = TestImage(code)
+            img.board = board
+            img.flash = bytearray(0x1000)
+            img.symbols.update({'main':0x100, '_end':0x800a00,
+                                'Printer::printJob':0x800600,
+                                'uid':0x800766-ui_layout(board)[1]['bootEyeActive_'],
+                                schedule:0x500, finish:0x520,
+                                'GCodeInput::peekCurrentCommand()':0x600})
+            img.sizes.update({'main':head+20-0x100, 'commandQueue':93,
+                              schedule:2, finish:2,
+                              'GCodeInput::peekCurrentCommand()':32})
+            return img, head, schedule, finish
+
+        rows = []
+        rejected = 0
+        for board in ('RF1000','RF2000','RF2000v2','RF2000-X44'):
+            for finished in (False, True):
+                for cloned in (False, True):
+                    img, head, schedule, finish = image(board, finished, cloned)
+                    assert main_entry(img) == (head,head,0x84,0x100,None,[])
+                    mutations = [
+                        ('wrong_schedule_target',0x10c,(4,'call',('0x502',),f'0x500 <{schedule}>')),
+                        ('non_call_schedule',0x10c,(4,'jmp',('0x500',),f'0x500 <{schedule}>')),
+                        ('unreviewed_loop_entry',0x102,(2,'rjmp',(f'.+{head-0x104}',),'')),
+                        ('loop_interior_entry',0x102,(2,'rjmp',(f'.+{head-0x100}',),'')),
+                        ('wrong_terminal_field',0x104,(4,'lds',('r24','0x0604'),'')),
+                        ('wrong_terminal_test',0x108,(2,'cpse',('r25','r1'),'')),
+                        ('wrong_fifo_stride',0x60c,(2,'ldi',('r18','0x2e'),'')),
+                        ('wrong_fifo_call',head+4,(4,'call',('0x602',),'<GCodeInput::peekCurrentCommand()>'))]
+                    if finished:
+                        mutations += [
+                            ('wrong_boot_flag',0x110,(4,'lds',('r24','0x0767'),'')),
+                            ('wrong_boot_flag_register',0x110,(4,'lds',('r25','0x0766'),'')),
+                            ('missing_boot_skip',0x114,(2,'cp',('r24','r1'),'')),
+                            ('wrong_boot_skip_register',0x114,(2,'cpse',('r24','r0'),'')),
+                            ('wrong_finish_target',0x116,(4,'call',('0x522',),f'0x520 <{finish}>')),
+                            ('jump_to_flag_load',0x102,(2,'rjmp',('.+12',),'')),
+                            ('jump_to_flag_test',0x102,(2,'rjmp',('.+16',),'')),
+                            ('jump_to_finish_call',0x102,(2,'rjmp',('.+18',),''))]
+                    for name,pc,instruction in mutations:
+                        bad = copy.deepcopy(img)
+                        bad.code[pc] = instruction
+                        try:
+                            main_entry(bad)
+                        except AssertionError:
+                            rejected += 1
+                        else:
+                            raise AssertionError(('accepted outlined main mutation',board,finished,cloned,name))
+                    rows.append(dict(board=board,boot='guarded_finish' if finished else 'schedule',
+                                     cloned=cloned,rejectedMutations=len(mutations)))
+        assert len(rows)==16 and rejected==192
+        return dict(acceptedBootShapes=rows, independentFifoBodyBytes=32,
+                    rejectedMutations=rejected)
+    record('outlined_fifo_boot_suffix_and_terminal_entry',outlined_main_boot_contract)
+
     def caller_context():
         c = mod.CPU(TestImage({0x100:(2,'ldi',('r18','0x42'),''), 0x102:(2,'ret',(),'')}))
         c.pushreturn(0x36168)
