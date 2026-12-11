@@ -115,9 +115,10 @@ static_assert(bool(X45_IS_CASE_FAN)==bool(EXPECT_CASEFAN), "CaseFan role");
 #endif
 """
 
-# Extract only the existing accessory cases from the independent live/factory
-# record providers. Real codecs and host whitelist remain unmodified.
-encode = span("EepromZoneLive.cpp", "    case Lighting: {", "    case PartFan:")
+# The lighting block has only individual production writers. Use the same
+# host-only projection as the storage replay to observe restored owner state.
+# The decoder, factory provider and individual store methods are production.
+encode = span(SRC.parent / "tests" / "eeprom-storage.cpp", "    case Lighting: {", "    case PartFan:")
 decode = span("EepromZoneLive.cpp", "    case Lighting:\n", "    case PartFan:")
 factory = span("EepromZoneDefaults.h", "        case Lighting: {", "#define EEPROM_FACTORY_PartFan")
 store = span("EepromZoneRuntime.cpp", "void EEPROM::storeFet(", "\n}") + "\n}\n"

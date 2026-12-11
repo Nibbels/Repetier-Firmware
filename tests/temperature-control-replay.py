@@ -2048,9 +2048,7 @@ def main():
             + section(session,"enum class Result :","// Provider")
             + section(validation,"inline Field shifted(","inline bool sensorSupported(") + "}\n",
         "pid-eeprom-live.inc": "namespace EepromZones {\n"
-            + section(live,"namespace {","bool LiveSettings::operator()")
-            + section(live,"bool LiveSettings::operator()","    case Geometry:")
-            + section(live,"    case Hotend0: case Hotend1: {","    case Preheat: {")
+            + section(live,"namespace {","    case Preheat: {")
             + "default:return false;}\nreturn w.complete();}\n"
             + section(apply,"bool LiveSettings::applyBlock","    case Geometry:").replace("validBlock(","PidEepromReplay::valid(")
             + section(apply,"    case Hotend0: case Hotend1: {","    case Preheat:")

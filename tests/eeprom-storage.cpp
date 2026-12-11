@@ -103,7 +103,7 @@ Controller* tempController[NUM_TEMPERATURE_LOOPS] = {&extruder[0].tempControl,
     &extruder[1].tempControl,
 #endif
     &heatedBedController};
-ZOffsetScanPoint point{}; float lift=ScanSettings::defaultLiftMm; void restoreZOffsetScanPoint(ZOffsetScanPoint p){point=p;} ZOffsetScanPoint zOffsetScanPoint(){return point;} float scanStartLiftMm(){return lift;} void setScanStartLiftMm(float v){lift=v;}
+ZOffsetScanPoint point{}; float lift=ScanSettings::defaultLiftMm; void restoreZOffsetScanPoint(ZOffsetScanPoint p){point=p;} float scanStartLiftMm(){return lift;} void setScanStartLiftMm(float v){lift=v;}
 namespace Drv8711 {
     uint8_t modes[5]={0,0,4,0,0}, currents[5]{};
     MicrostepMode microstepMode(MicrostepGroup group){return static_cast<MicrostepMode>(modes[group==MicrostepGroup::XY?X_AXIS:E_AXIS]);}
@@ -135,6 +135,116 @@ namespace AccessoryOutputs {
 #include "preheat-owner.inc"
 #include "EepromZoneDefaults.h"
 #include "live-settings.inc"
+// Test-only reverse projection of loaded values. These settings have no
+// whole-block save in the firmware. Compare the published owners byte for
+// byte with the independent factory payload, including reserved positions.
+namespace EepromZones {
+static bool projectRestored(uint8_t id,uint8_t* data,uint8_t n) {
+    BlockEncoder w(id,data,n);
+    switch(id) {
+#if NUM_EXTRUDER == 1
+    case Hotend1: {
+        const uint8_t zeros[20]={};
+        w.bytes(shifted(Field::F_E0_PID_PGAIN,SlotSize),zeros,sizeof(zeros));
+        break;
+    }
+#endif
+    case Geometry:
+        for(uint8_t a=0;a<3;++a) {
+            w.f32(shifted(Field::F_XAXIS_STEPS_PER_MM,4*a),Printer::stepsPerMm(a));
+            w.f32(shifted(Field::F_X_LENGTH,4*a),Printer::axisLengthMm(a));
+        }
+        w.u8(Field::F_RF_MICRO_STEPS_XY,Drv8711::modeValue(Drv8711::microstepMode(Drv8711::MicrostepGroup::XY)));
+        break;
+    case Feedrates:
+        for(uint8_t a=0;a<3;++a) {
+            w.f32(shifted(Field::F_X_MAX_FEEDRATE,4*a),Printer::axisMaxFeedrate(a));
+            w.f32(shifted(Field::F_X_HOMING_FEEDRATE_PRINT,4*a),Printer::axisHomingFeedrate(a));
+        }break;
+    case Jerk:
+        w.f32(Field::F_MAX_XYJERK,Printer::xyJerkLimit());w.f32(Field::F_MAX_ZJERK,Printer::zJerkLimit());break;
+    case Acceleration:
+        for(uint8_t a=0;a<3;++a) {
+            w.f32(shifted(Field::F_X_MAX_ACCEL,4*a),Printer::printAcceleration(a));
+            w.f32(shifted(Field::F_X_MAX_TRAVEL_ACCEL,4*a),Printer::travelAcceleration(a));
+        }
+        // Keep the old CRC-covered record length and a canonical reserved word.
+        w.u16(Field::ReservedPacking,3300);break;
+    case MotorCurrent:
+        for(uint8_t a=0;a<5;++a)w.u8(shifted(Field::F_RF_MOTOR_CURRENT,a),Drv8711::configuredCurrent(a));
+        break;
+    case ECalibration:
+        w.u8(Field::F_RF_MICRO_STEPS_E,Drv8711::modeValue(Drv8711::microstepMode(Drv8711::MicrostepGroup::E)));
+        for(uint8_t tool=0;tool<NUM_EXTRUDER;++tool) {
+            const uint8_t delta=tool*CalibrationStride;
+            w.f32(shifted(Field::F_E0_STEPS_PER_MM,delta),extruder[tool].stepsPerMM);
+            w.f32(shifted(Field::F_E0_MAX_ACCELERATION,delta),extruder[tool].maxAcceleration);
+        }
+        break;
+    case Extruder0Motion: case Extruder1Motion: {
+        const uint8_t tool=id-Extruder0Motion, delta=tool*SlotSize;
+        if(tool<NUM_EXTRUDER) {
+            const auto& e=extruder[tool];
+            w.f32(shifted(Field::F_E0_MAX_FEEDRATE,delta),e.maxFeedrate);
+            w.f32(shifted(Field::F_E0_MAX_START_FEEDRATE,delta),e.maxEJerk);
+            w.f32(shifted(Field::F_E0_ADVANCE_L,delta),e.advanceL);
+            w.f32(shifted(Field::F_E0_X_OFFSET,delta),e.offsetMM[X_AXIS]);
+            w.f32(shifted(Field::F_E0_Y_OFFSET,delta),e.offsetMM[Y_AXIS]);
+        } else {
+            const uint8_t zeros[20]={};w.bytes(shifted(Field::F_E0_MAX_FEEDRATE,delta),zeros,20);
+        }
+        break;
+    }
+    case ZOffset:w.u32(Field::F_RF_Z_OFFSET,0);break; // reserved schema-5 record
+    case SenseOffset: {
+        const auto saved=Printer::senseOffsetControl.storedLimits();
+        w.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX,saved.maxMicrometers);
+        w.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS,saved.thresholdDigits);
+        w.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART,Printer::senseOffsetControl.autoStart());
+        w.u8(Field::ReservedDigitHoming,0);
+        w.u8(Field::F_RF_DIGIT_CMP_STATE,Printer::digitCompensation.digitZEnabled()?1:2);break;
+    }
+    case Pressure: {
+        const auto p=Printer::pressureProtection.pauseLimits(),s=Printer::pressureProtection.stopLimits();
+        w.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMIN,p.minimum);w.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMAX,p.maximum);
+        w.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMIN,s.minimum);w.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMAX,s.maximum);break;
+    }
+    case Scan: {
+        const auto p=point;w.u8(Field::F_RF_MOD_ZOS_SCAN_POINT_X,p.x);
+        w.u8(Field::F_RF_MOD_ZOS_SCAN_POINT_Y,p.y);w.f32(Field::F_ZSCAN_START_MM,scanStartLiftMm());break;
+    }
+    case Wobble: {
+        const auto& p=Printer::wobbleCorrection.profile();w.u8(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY,p.phase);
+        w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPX,p.xMicrometers);w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY1,p.yAtXMinMicrometers);
+        w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2,p.yAtXMaxMicrometers);break;
+    }
+    case Lighting: {
+        w.u8(Field::F_RF_CASE_LIGHT_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::CaseLight));
+#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
+        w.u8(Field::F_RF_FET1_MODE,FET1_IS_ACCESSORY?AccessoryOutputs::state(AccessoryOutputs::Output::Fet1):0);
+        w.u8(Field::F_RF_FET2_MODE,FET2_IS_ACCESSORY?AccessoryOutputs::state(AccessoryOutputs::Output::Fet2):0);
+#if FET3_IS_ACCESSORY
+        w.u8(Field::F_RF_FET3_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::Fet3));
+#else
+        w.u8(Field::F_RF_FET3_MODE,0);
+#endif
+#else
+        w.u8(Field::F_RF_FET1_MODE,0);w.u8(Field::F_RF_FET2_MODE,0);w.u8(Field::F_RF_FET3_MODE,0);
+#endif
+        break;
+    }
+    case PartFan:
+        w.u8(Field::F_RF_PART_FAN_SPEED,HAL::partFanDivisor());
+        w.u8(Field::F_RF_PART_FAN_PWM_MIN,HAL::partFanMinDuty());w.u8(Field::F_RF_PART_FAN_PWM_MAX,HAL::partFanMaxDuty());break;
+    case System:
+        w.u8(Field::F_MOTOR_IDLE_QUANTA,Printer::inactivity.motorPreference());
+        w.u8(Field::F_HEAT_IDLE_QUANTA,Printer::inactivity.heatPreference());break;
+    default:return false;
+    }
+    return w.complete();
+}
+}
+
 static void verifyIdleLive(EepromZones::LiveSettings& live) {
     using namespace EepromZones;
     auto& owner=Printer::inactivity;
@@ -154,7 +264,7 @@ static void verifyIdleLive(EepromZones::LiveSettings& live) {
         // Persisted motor preference must not follow the M84 override.
         assert(owner.setStepperTimeoutSeconds(17));
         uint8_t out[4]={0xa7,0,0,0xa7};
-        assert(live(System,out+1,2));
+        assert(projectRestored(System,out+1,2));
         assert(out[0]==0xa7 && out[3]==0xa7);
         assert(out[1]==(valid?motor:7) && out[2]==(valid?heat:13));
         assert(owner.effectiveMotorSeconds()==17);
@@ -189,21 +299,27 @@ static void zoneOwnerRoundTrip(){
     assert(Printer::layers.fadeStartSteps()==int32_t(Printer::stepsPerMm(Z_AXIS)));
     assert(live.bedCutoff()==0);
     for(uint8_t id=1;id<=Last;++id){
-        if(!(LiveSettings::BulkMask&blockBit(id)))continue;
-        uint8_t out[MaxPayload]={};
+        uint8_t out[MaxPayload];
+        memset(out,0xa7,sizeof(out));
         const uint8_t n=length(id);
-        assert(live(id,out,n));
+        const bool fullSave=id==Hotend0 || (id==Hotend1 && NUM_EXTRUDER==2) ||
+                            id==BedPid || id==Preheat;
+        assert(live(id,out,n)==fullSave);
+        if(!fullSave) {
+            for(uint8_t byte:out)assert(byte==0xa7);
+            if(id==BedSafety)continue;
+            assert(projectRestored(id,out,n));
+        }
         assert(validBlock(id,out,n));
         if(memcmp(before[id],out,n)!=0){
             fprintf(stderr,"new settings roundtrip mismatch block %u\n",unsigned(id));
             abort();
         }
     }
-    assert(LiveSettings::BulkMask&blockBit(Extruder1Motion));
 #if NUM_EXTRUDER == 1
     uint8_t absent[20]={};
     assert(live.applyBlock(Extruder1Motion,absent,sizeof(absent),0));
-    assert(live(Extruder1Motion,absent,sizeof(absent)));
+    assert(projectRestored(Extruder1Motion,absent,sizeof(absent)));
     for(uint8_t byte:absent)assert(byte==0);
 #endif
     verifyIdleLive(live);
@@ -307,7 +423,7 @@ static void zoneOwnerRoundTrip(){
     assert(Drv8711::modes[Z_AXIS]==4 && Drv8711::modes[X_AXIS]==6 && Drv8711::modes[Y_AXIS]==6 && Printer::stepsPerMm(Z_AXIS)==1249.75f);
     assert(validBlock(Geometry,before[Geometry],length(Geometry)));
     uint8_t capturedGeometry[MaxPayload];
-    assert(live(Geometry,capturedGeometry,length(Geometry)));
+    assert(projectRestored(Geometry,capturedGeometry,length(Geometry)));
     BlockDecoder captured(Geometry,capturedGeometry,length(Geometry));
     assert(captured.u8(Field::F_RF_MICRO_STEPS_XY)==6);
     assert(captured.f32(Field::F_ZAXIS_STEPS_PER_MM)==1249.75f);
@@ -345,7 +461,7 @@ static void zoneOwnerRoundTrip(){
     // Stored/active SenseOffset remain distinct; no takeover/reset of the
     // live offset is introduced by this binding.
     Printer::senseOffsetControl.publishStoredLimits(3200,120);
-    assert(live(SenseOffset,out,length(SenseOffset)));
+    assert(projectRestored(SenseOffset,out,length(SenseOffset)));
     Printer::senseOffsetControl.publishStoredLimits(0,25);
     assert(live.applyBlock(SenseOffset,out,length(SenseOffset),0));
     assert(Printer::senseOffsetControl.savedDigits==3200 && Printer::senseOffsetControl.savedMaximum==120);
@@ -362,7 +478,7 @@ static void zoneOwnerRoundTrip(){
         assert(Printer::senseOffsetControl.savedDigits==3200 && Printer::senseOffsetControl.savedMaximum==120);
         assert(Printer::digitCompensation.digitZEnabled()==digitZ);
         uint8_t canonical[MaxPayload]={};
-        assert(live(SenseOffset,canonical,length(SenseOffset)));
+        assert(projectRestored(SenseOffset,canonical,length(SenseOffset)));
         assert(canonical[retiredDigitSwitch]==0);
         canonical[retiredDigitSwitch]=uint8_t(raw);
         assert(!memcmp(out,canonical,length(SenseOffset)));
