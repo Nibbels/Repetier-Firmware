@@ -2,6 +2,8 @@
 
 **Zwischenstand 12.12.2026 · Reines Hostexperiment auf dem Forschungsbranch**
 
+**[Fortsetzung mit kombiniertem Ring und SRAM-Bilanz](COMBINED.md)** · 24 bis 52 Plätze im Modell, reserviertes Vorderende, gezielte Glättung und Bremsversuche ohne Nachschub. Die Firmware bleibt bei 24 Plätzen.
+
 **Empfehlung.** Zuerst eine komplette Vorschau mit quadrierten Raten für kompatible Bewegungen untersuchen. Für geradlinige X-Folgen auf demselben Schrittraster entfallen damit die Wurzeln im Vorwärts- und Rückwärtsdurchlauf und die Rundung an G-Code-Grenzen. Eine eigene Tabelle für regelmäßig wiederkehrende Raten würde ich vorerst weglassen. Der nächste Engpass ist der sichere Übergang zwischen unterschiedlichen Schrittrastern.
 
 [Auftrag und Wiedereinstieg](../../coordination/tasks/Task0044.md) · [Umsetzungsplan mit Firmwarevergleich](../../coordination/tasks/Task0044-lookahead.md) · [Quellbasis 48ecaa87](https://github.com/Nibbels/Repetier-Firmware/tree/48ecaa87baaece0993b8f18b1390ae9154ce965f)
