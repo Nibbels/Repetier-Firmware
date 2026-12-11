@@ -124,6 +124,7 @@ class DmsForeground:
         self.latest=[];self.digit_calls=[];self.feature_calls=[]
         self.window_stores=[]
         self.discarded_bytes=[]
+        self.discarded_guard_checks=[]
         self.twi.discarded_status_data = self.discarded_status_byte
         assert self.c.get(self.gauge+135,2,signed=True)==0
         assert self.c.get(self.gauge+133,2)==125
@@ -148,13 +149,27 @@ class DmsForeground:
         next_pcs = []
 
         def boundary(pc):
+            if not next_pcs:
+                # This boundary precedes IRQ selection and follows execution
+                # of the authenticated, data-independent register overwrite.
+                assert pc==witness.pop('_overwriteNextPc')
+                assert c.r[int(witness['dataRegister'][1:])]==witness.pop('_overwriteValue')
+                witness['registerOverwriteCompleted']=self.clock.now()
+                c.boundary=original_boundary
+                original_boundary(pc)
+                return
             original_boundary(pc)
             # Any preemption or unexpected instruction before the discarded
             # data register is unconditionally overwritten requires a fresh proof.
             assert self.clock.vector is None and self.clock.instruction_pc == next_pcs.pop(0)
             if not next_pcs:
                 assert 'stored' in witness
-                c.boundary = original_boundary
+                width,op,args,_=c.img.code[pc]
+                if op=='ldi':value=int(args[1],0)
+                else:
+                    assert op=='ldd' and args[1] in ('Z+8','Z+9')
+                    value=c.mem[c.r[30]+256*c.r[31]+int(args[1][2:])]
+                witness.update(_overwriteNextPc=pc+width,_overwriteValue=value)
 
         def read(addr):
             assert addr != slot or 'stored' not in witness, 'discarded status data was read'
@@ -192,6 +207,7 @@ class DmsForeground:
             return original_write(addr, value)
 
         c.read, c.write = read, write
+        self.discarded_guard_checks.append((witness,lambda:c.read is read and c.write is write))
         return witness
 
     def registers(self, low, size=4, signed=False):
@@ -476,7 +492,6 @@ class DmsForeground:
 
     def report(self, x_rises, e_rises):
         assert self.can_finish()
-        assert all('overwritten' in row for row in self.discarded_bytes)
         c=self.c;state=self.gauge_state();last=self.feature_calls[-1]
         assert self.twi.phase=='idle' and self.twi.pending is self.twi.status_pending is None
         assert self.twi.control==4 and not state['awaiting']
@@ -547,6 +562,29 @@ class DmsForeground:
             assert state['startedAt']==trigger['serviceNowMs']
             assert len(self.twi.sensor.conversions)==2 and self.twi.sensor.pending['id']==2
             assert self.twi.sensor.pending['acceptedCycle']>trigger['startWrite']>self.publications[0]['cycle']
+        for witness,guard_active in self.discarded_guard_checks:
+            assert 'registerOverwriteCompleted' in witness
+            if 'overwritten' in witness:
+                continue
+            # STOP can time out after an ambiguous status byte, before a
+            # result transfer exists. Authenticate terminal disposal instead
+            # of requiring an impossible future result overwrite. The fault
+            # branch above has already proved zero publication/history,
+            # inactive transfer and an actual Fault consumer return.
+            assert self.twi.fault=='stop-stuck' and state['phase']==1
+            assert guard_active(), 'discarded status buffer lost its no-read guard'
+            frame,=[f for f in self.frames if f['id']==witness['statusFrame']]
+            assert frame['phase']==4
+            hardware=self.frame_hardware(frame)
+            cancelled=hardware['cancelledCycle']
+            fault,=self.faults
+            assert witness['stored']<witness['registerOverwriteCompleted']<=cancelled
+            assert cancelled<fault['cycle']<frame['gaugeReturn']['cycle']<=self.clock.now()
+            assert state['historyNext']==0 and not state['awaiting']
+            assert self.transfer_state()['active']==self.transfer_state()['state']==0
+            witness['terminalDiscarded']=dict(cancelledCycle=cancelled,faultCycle=fault['cycle'],
+                noReadGuardThrough=self.clock.now(),noPublicationOrHistory=True)
+        assert all('overwritten' in row or 'terminalDiscarded' in row for row in self.discarded_bytes)
         external={}
         if self.twi.eeprom is not None:
             all_ids=[f['id'] for f in self.frames]+[f['id'] for f in self.external_frames]

@@ -2008,13 +2008,13 @@ def replay_joint_dms(mod,img,irq,transport):
     """
     charge=MotionPathCharge(irq)
     interval=40 if img.board=='RF2000v2' else 36
-    payload=b';xxxxxx\n'*12
+    payload=b';xxxxxx\n'*24
     rows=[]
-    # Freeze the documented 121-ms burst before every fresh replay. The
-    # former CU011 RF1000 +1-ms phase misses address-NACK's hardware window
-    # on CU067's 9613d474 image: first RX at 1961318, STOP at 1953679.
-    # This common phase passed all five RF1000 cases with all 96 real reads
-    # inside their first hardware interval; the other boards are unchanged.
+    # Freeze a common 121-ms, 192-byte burst before every fresh replay.
+    # The former 96-byte burst finished before RF2000's first hardware
+    # transaction on Task0043's 2f329733 image (start 2006956, last
+    # foreground RX read 2003569). Extend the independent offered load;
+    # do not tune a board phase or inject bytes from firmware callbacks.
     # Retain every motion, fault, byte/rate and actual overlap assertion.
     # No firmware-state-dependent sensor or RX injection.
     rx_start=1936000
@@ -2027,7 +2027,7 @@ def replay_joint_dms(mod,img,irq,transport):
             foreground=True,dms=True)
         row['receiveSchedule']=dict(firstDetectedStart=rx_start,framePeriod=640,
             completionAfterStart=616,frames=len(payload),payloadHex=payload.hex(),analogSamplingValidated=False)
-        assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==96
+        assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==192
         assert row['actualRx']['fifo2Certificate']['sufficient']
         assert row['actualRx']['fifo2Certificate']['allOfferedIdsRead']
         row['dmsCase']=fault or 'nominal'
