@@ -1,0 +1,24 @@
+# Task0032: Distanzberechnung bei bereits quantisierten Nullschritten
+
+## Wiedereinstieg — 2026-12-11
+
+1. **Frage / Abnahmekriterium:** Spart die einzige zusätzliche Nullschritt-Auswahl unter realem G1-Verkehr netto gelinkte CPU-Zeit, ohne Quantisierung, numerische Schutzprüfungen, E-Carry/Commit oder physische Schritte zu verändern? Bestehende vollständige Push-/Imagegates und neun G1-Fälle sowie frische CU02772 bleiben verpflichtend. Entscheidung erst mit tatsächlichen Nettozeiten, Ressourcen und vollständigem Timingvergleich.
+2. **Letzter qualifizierter Stand:** Main `336a0c6aff0f269957e970d366e531da954f9d6c`, [Abnahme und selektiv gesicherte aktuelle Referenz](Task0032-cu067-integration.md). Der additive Energieobserver auf Testvorbereitung a6301607 ist auf diesen vier Images geprüft; sämtliche alten neun Reports bytegleich nach den genau bezeichneten Ergänzungen. Die fertige Baseline wird verwendet, nicht erneut simuliert.
+3. **Gesicherter Kandidat / Teilprüfungen:** exakt eine Produktionszeile in Motion.cpp; positiver endlicher Skalen-Guard und gesamte Umgebung unverändert. Nur dieser eine von 13 Refill-Pins aktualisiert. Die vorbereiteten 68 inversen Kalibrierungsfälle und ursprüngliche Queue-Transaktion bestehen auf dem tatsächlichen Kandidatenquellcode. Der gepflegte Refill-Test besteht mit 160 Manifesten, 20480 normalen und 20480 terminalen Fenstern sowie drei Gegenbeispielen. Dies sind lokale Quelldiagnosen, keine neue AVR-/Pushabnahme.
+4. **Nächster Schritt:** kombinierte exakte Main-Push-CI mit dem unveränderten vorbereiteten Energieobserver starten, neue tatsächliche Archive/Quellen/Images prüfen und neun G1-Läufe samt festen vier Energie-Teilmengen mit336a vergleichen. Keine weitere funktionale Änderung vor bestandener Abnahme oder gezielter Fehlerreparatur. Kein Flash/Release.
+
+## Enger Produktions- und Quellenvertrag
+
+In `PrintLine::prepareQueueMove` wird ausschließlich der Distanzwert für `steps == 0` direkt als `0.0f` gewählt; sonst bleibt `steps * scale` wörtlich erhalten. Der vorherige unbedingte `positive(scale)`-Guard und die anschließenden `finite(distanceMM)`, `fabs` und `setAxisSteps` bleiben unverändert. Der Guard akzeptiert nur positive endliche binary32-Skalen einschließlich positiver Subnormals; ganzzahliges Null mal eine solche Skala ergibt exakt +0. Negative/positive Nichtnullschritte sowie Produktüberlauf und Unterlauf laufen durch denselben ursprünglichen Ausdruck.
+
+Kein ganzer Achsenschritt wird ausgelassen: XYZ-/Direct-/Jog-/Wobble-Preflight und E-`prepareSteps`, angeforderte E-Schritte, Rundung und Restakkumulator bleiben erforderlich. Das spätere Cartesian-/Wobble-/E-Commit und logische Fortschreiben bei gültigem NoMotion bleiben erhalten. Kein neuer Cache, Helfer oder Zustand.
+
+Motion.cpp vorher SHA256 `a3c4f6c6d530477dfeea52f27f4e037d3f99b08e0992fedae22cfccfda47a7fe`, nach genau dieser Substitution `ab2da97e0a0e8e78413e8642976de24a0c3ec4828bf5f7a102b6e248f59a8167`. Die zwölf übrigen Refill-Quellenpins bleiben gleich. Das erhält nur das Arrival-Lemma für bereits akzeptierte Manifeste und die Quellsemantik bei gleichem Preflight-Zustand. Kürzere Foreground-Ausführung kann den später gelesenen Queue-Count und reale Pacing-/Junction-Phasen verändern; Profile und alte Timingwerte werden nicht übertragen.
+
+Die vorbereiteten 68 Actual-source-Fälle umfassen 25 gültige endliche NoMotion-Zustände, drei XYZ-FLT_MAX-Endstopüberläufe und 40 ungültige inverse Skalen über alle vier Achsen. Die unveränderte E-Vorprüfung und der nachfolgende Skalen-Guard sind separat relevant. Ein vorheriger gezielter Kontrollmutant ohne letzteren wurde bei E/+0 abgewiesen; er wird nicht für denselben unveränderten Test wiederholt. [Vorbereitung, ursprünglicher Testentwurf und genauer Regressionserhalt](Task0032-g1-energy.md#getrennte-vorbereitung-nullschritt-kalibrierungsgrenzen).
+
+## Vergleich und Aussagegrenzen
+
+Die bestehende passive Helferbeobachtung fand pro Nullachse 25 Clocks int→float und 75 Clocks Floatmultiplikation. Für den festen X-Strom sind damit 400 vermiedene Helferclocks je NoMotion und 300 je Published nur eine Bruttohypothese. Branch-/Register-/Layoutkosten und andere Servicephasen müssen im tatsächlichen neuen Programm mitgezählt werden. Keine 20k-Zusage oder allgemeine Beschleunigungsbehauptung.
+
+Primärvergleich: dieselben neun Fälle mit denselben sieben Observerquellen, identischen Eingaben und vollständigen logischen/physisch emulierten Ledgers. Gesamt-ACKfenster und Rate, eigene Vorbereitungskosten nach Wartephasen, RX-/FIFO-/Thermal-/IRQ-Bedingungen und Vollqueue-Verhalten getrennt bewerten. Die zwölf festen XE-Generationen pro Board behalten den unabhängigen Energie-/Periodennachweis; übrige 24 Generationen und Arm→Timer-Deadline bleiben außerhalb dieser Teilabnahme. Globale gemeinsame WCET/Stack-/E-/Host-/Hardware-/Releaseverpflichtungen bleiben offen.
