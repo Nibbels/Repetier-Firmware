@@ -284,7 +284,7 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
             }
             break;
         }
-        case 'O': // ops related stuff
+        case 'O': // Active extruder and extruder offsets
         {
 #if NUM_EXTRUDER > 1
             if (c2 == 'a') // %Oa : Active Extruder

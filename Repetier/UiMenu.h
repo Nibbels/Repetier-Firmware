@@ -83,7 +83,7 @@ supported; historical custom-template fields are intentionally not retained.
 
 List of placeholder:
 
-%j0..2 : signed X/Y/Z motor travel since entering maintenance, in mm
+%j0..3 : signed X/Y/Z/E travel since entering maintenance, in mm
 %ec : Current extruder temperature
 %eb : Current heated bed temperature
 %e0..9 : Temp. of extruder 0..9
@@ -115,16 +115,6 @@ List of placeholder:
 %sM : State of the z compensation -> SensiblePressureDigits
 %sm : State of the sensible pressure in eeprom
 %so : State of the sensible pressure maxoffset in eeprom
-%do : Debug echo state
-%di : Debug info state
-%de : Debug error state
-%O0 : OPS mode = 0
-%O1 : OPS mode = 1
-%O2 : OPS mode = 2
-%Or : OPS retract distance
-%Ob : OPS backslash distance
-%Od : OPS min distance
-%Oa : OPS move after
 %ax : X acceleration during print moves
 %ay : Y acceleration during print moves
 %az : Z acceleration during print moves
@@ -155,7 +145,6 @@ List of placeholder:
 %XM : PID drive max
 %XD : PID max
 %XS : Temperature Sensor
-%Xa : Advance K value
 %Xb : E0 Advance L value
 %Xc : E1 Advance L value
 %Xf : Extruder 0 Acceleration
@@ -166,7 +155,6 @@ List of placeholder:
 // RF specific:
 %s1 : current value of the strain gauge
 %lo : light state
-%li : Light: White/Color
 %ou : 230V output on/off
 %ol : FET1 output on/off
 %on : FET2 output on/off
