@@ -155,12 +155,20 @@ void finishSenseOffsetService(const SenseOffsetService& before, uint32_t now, ui
                 // Numeric gain and step conversion remain unmasked. A context
                 // notification during either leaves this transaction revoked.
                 asm volatile("" : : "m"(increment));
-                thermal = senseThermalReady(HAL::timeInMilliseconds());
+                const uint32_t checkedAt = HAL::timeInMilliseconds();
+                thermal = senseThermalReady(checkedAt);
+                const uint16_t adcFreshFor = Printer::strainGauge.currentFreshFor(checkedAt, sample);
+                const uint16_t thermalFreshFor = Extruder::current->tempControl.displayReadingValidFor(checkedAt);
+                const uint16_t freshFor = adcFreshFor < thermalFreshFor ? adcFreshFor : thermalFreshFor;
+                // Cache identities and converted temperature are foreground
+                // owned. With no callout, only their remaining age can change.
+                // Force the complete age-budget calculation before masking.
+                asm volatile("" : : "m"(freshFor));
                 InterruptProtectedBlock lock;
-                // This is a bounded cached metadata check, never ADC/TWI work.
-                // Age, authorization and S publication share the final lock.
+                // Elapsed age, authorization and S publication share this lock.
+                // A zero budget is invalid; the last valid tick has budget one.
                 const uint32_t commitAt = HAL::timeInMilliseconds();
-                const bool fresh = Printer::strainGauge.currentAndFresh(commitAt, sample);
+                const bool fresh = uint32_t(commitAt - checkedAt) < freshFor;
                 const bool authorized = controller.takeObservationLocked();
                 // The full context was checked before the unmasked numeric
                 // work, which has no foreground callout. Motion/context owners
@@ -170,7 +178,6 @@ void finishSenseOffsetService(const SenseOffsetService& before, uint32_t now, ui
                 // Here Prepared binds clean evidence, the open offset gate and
                 // selected limits: every invalidating writer revokes it first.
                 if (authorized && demand && decision.increment && fresh && thermal
-                    && Extruder::current->tempControl.displayReadingFresh(commitAt)
                     && !Printer::printJob.commandsBlocked()
                     && !Printer::blockAll && !Printer::heatingInhibited() && !HAL::heaterLeaseFault()
                     && StepExecutor::queuedMotionMoving()) {
@@ -184,6 +191,15 @@ void finishSenseOffsetService(const SenseOffsetService& before, uint32_t now, ui
     }
 
     InterruptProtectedBlock lock;
+    // A revoked call, including an actual S change, cannot admit the driver
+    // call's successor. Retire its dirty history at the next begin; only a
+    // new clean Started/Confirmed pair may open another observation.
+    if (!controller.serviceCleanLocked()) {
+        // begin may have observed settlement after taking NumericDirty while
+        // the interrupt's CallInterrupted bit remained. Close that Fresh gate.
+        controller.revokeObservationLocked();
+        return;
+    }
     if (!senseContextLocked() || !thermal) controller.revokeObservationLocked();
     if (events & StrainGauge::Started) {
         submittedAt = now;

@@ -881,33 +881,44 @@ int main(int argc, char** argv) {
         assert(Com::fields[Com::tSpaceAtColon]==2 && Com::fields[Com::tF]==1);
     } else if (!std::strcmp(name,"reading-freshness")) {
         assert(!c.readingFresh() && !c.displayReadingFresh()); // Raw alone cannot supply °C.
+        assert(c.displayReadingValidFor(now)==0);
         now=UINT32_MAX-40;
         publishAdc();
         HAL::HeaterSample ticket;
         ThermalEmergency::SensorObservation observation;
         assert(c.sampleForControl(&ticket, observation) && c.readingFresh());
+        assert(c.displayReadingValidFor(now)==151);
         const auto first=now;
         now+=100;
         publishAdc(); // A newer raw batch must not refresh the converted result.
         assert(c.readingFresh() && c.displayReadingFresh());
+        assert(c.displayReadingValidFor(now)==51);
         ++now;
         assert(!c.readingFresh() && c.displayReadingFresh());
+        assert(c.displayReadingValidFor(now)==50);
         now=first;
         assert(!c.readingFresh()); // Observed control expiration survives millis wrap.
+        assert(c.displayReadingValidFor(now)==151); // DisplayOnly retains its display budget.
         now=first+150;
         assert(c.displayReadingFresh() && !c.readingFresh());
+        assert(c.displayReadingValidFor(now)==1);
         ++now;
         assert(!c.displayReadingFresh());
+        assert(c.displayReadingValidFor(now)==0);
         now=first;
         assert(!c.displayReadingFresh() && !c.readingFresh()); // Both stay expired.
+        assert(c.displayReadingValidFor(now)==0);
         publishAdc();
         assert(c.sampleForControl(nullptr, observation) && c.readingFresh());
         const auto originalType=c.sensorType;
         c.configureSensor(13);
         assert(!c.displayReadingFresh() && !c.readingFresh());
+        assert(c.displayReadingValidFor(now)==0);
         c.configureSensor(originalType);
         assert(!c.displayReadingFresh()); // Switching back cannot restore the old reading.
+        assert(c.displayReadingValidFor(now)==0);
         assert(c.sampleForControl(nullptr, observation) && c.displayReadingFresh());
+        assert(c.displayReadingValidFor(now)==151);
     } else if (!std::strcmp(name,"display-service-phase")) {
         ThermalEmergency::SensorObservation observation;
         c.configureSensor(13);

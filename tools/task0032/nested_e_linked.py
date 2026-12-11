@@ -2002,22 +2002,25 @@ def replay_joint_foreground(mod,img,irq,transport,*,failure_path=None):
 def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','critical','material'),material_index=None):
     """One actual hot wrapper with existing RX/T0/PWM/T1/E dispatch.
 
-    The baseline is completed before freezing the RX burst around its longest
-    service mask. These are finite schedules, not a global UART response bound.
+    The baseline is completed before freezing bursts around its actual commit
+    and every material service mask. These finite schedules are not a global
+    UART response bound.
     """
-    from dms_foreground import replay_fresh_sense_services
+    from dms_foreground import replay_fresh_sense_services,observe_driver_event,dirty_footer_revoke,observe_dirty_footer
     from foreground_fixture import Foreground,InterruptReady
     from peripheral_fixture import WarmPeripherals,ram_symbol
     from avr_peripherals import NormalTimer
+    footer_revoke=dirty_footer_revoke(img,img.symbols['Commands::serviceStrainGauge()'])
 
     class ServiceForeground:
         commands=planner=None
-        def __init__(self,c,clock,event_reg,event_sites,state):
+        def __init__(self,c,clock,event_storage,event_sites,state):
             self.c=c;self.clock=clock;self.peripherals=clock.peripherals
             self.rx_base=c.img.addr('UsbSerial::rx_')
             self.crt_return=0x3fffe;self.started=False;self.finished=False
             self.slices=[];self.mask_start=None;self.masked_intervals=[];self.mask_pcs={};self.mask_pc=None
-            self.events=[];self.event_reg=event_reg;self.event_sites=event_sites
+            self.events=[];self.event_storage=event_storage;self.event_sites=event_sites
+            self.footer_exits=[]
             self.dms=self;self.offset=c.img.addr('Printer::zOffset');self.offset_stores=[]
             self.state=state;self.entry_state=None;self.owner=c.img.symbols['Commands::serviceStrainGauge()']
             c.pc=self.owner;c.pushreturn(self.crt_return);c.sreg=128
@@ -2046,11 +2049,12 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
                 if vector is not None:raise InterruptReady(vector)
             if pc==self.owner and self.entry_state is None:self.entry_state=self.state()
             if pc in self.event_sites:
-                self.events.append(dict(cycle=now,pc=hex(pc),testedBit=self.event_sites[pc],
-                    register=self.event_reg,value=c.r[int(self.event_reg[1:])]))
+                self.events.append(observe_driver_event(c,pc,now,self.event_storage,self.event_sites))
+            if pc==footer_revoke:
+                self.footer_exits.append(observe_dirty_footer(c,pc,now))
 
     def run(frames,peripheral_first,defer_sreg):
-        def execute(c,before,state,event_reg,event_sites):
+        def execute(c,before,state,event_storage,event_sites):
             initialize_rx(c)
             elapsed=ram_symbol(c.img,'elapsedMs')
             initial_ms=c.symget(elapsed,4)
@@ -2065,7 +2069,7 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
             p.initial_clock=(initial_ms,0);c.symput(elapsed,initial_ms,4)
             rx=UsartRx(frames,peripheral_first=peripheral_first)
             clock=NestedE(c,defer_sreg,rx=rx,rx_bounds=receiver_bounds(transport),peripherals=p)
-            fg=ServiceForeground(c,clock,event_reg,event_sites,state)
+            fg=ServiceForeground(c,clock,event_storage,event_sites,state)
             now=t1_due=0;vectors=[];x=[];e=[];services=0
             while True:
                 if not fg.finished:
@@ -2115,6 +2119,7 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
                     nestedRx=len(clock.rx_records),nestedPeripheral=clock.peripheral_records[:]))
             after=state()
             assert fg.events and all(r['value']==3 for r in fg.events)
+            assert len(fg.footer_exits)==int(footer_revoke is not None)
             assert after['senseMicrometers']==13 and after['stage']==1,'positive path did not commit under finite load'
             assert x and len(x)==len(e) and after['nominalBalance']==0
             assert all(b['rise']-a['rise']>=40*64 and b['rise']-a['fall']>=31 for a,b in zip(e,e[1:]))
@@ -2135,10 +2140,15 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
             sense_stores=[s for s in fg.offset_stores if int(s['address'],16)<fg.offset+10]
             assert len(sense_stores)==2
             commit_mask,=[m for m in masks if all(m['start']<=s['cycle']<m['end'] for s in sense_stores)]
+            footer_cycle=(fg.footer_exits[0]['cycle'] if fg.footer_exits else
+                next(e['cycle'] for e in fg.events if e['testedBit']==0))
+            footer_mask,=[m for m in masks if m['start']<=footer_cycle<m['end']]
+            assert footer_mask['start']>=commit_mask['end']
             return dict(before=before,actualEntry=fg.entry_state,after=after,ownCycles=sum(b-a for a,b in fg.slices),
                 elapsedCycles=now,stackBytes=0x21ff-c.minsp,foregroundSlices=fg.slices,
                 serviceIclearIntervals=masks,maximumObservedIclearCycles=max(m['cycles'] for m in masks),
-                offsetStores=fg.offset_stores,finalCommitMask=commit_mask,
+                offsetStores=fg.offset_stores,finalCommitMask=commit_mask,footerMask=footer_mask,
+                dirtyFooterExit=fg.footer_exits[0] if fg.footer_exits else None,
                 consumedDriverEvents=fg.events,actualRx=out,vectors=vectors,primaryPulses=x,extrusionPulses=e,
                 timer0OverflowServices=p.services[23],pwmServices=p.services[22],
                 deferSregRestore=defer_sreg,initialTimer0Counter=192,initialFirmwareClockMs=initial_ms,
@@ -2147,26 +2157,42 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
 
     assert phases and set(phases)<={'pinned-before','critical','material'}
     assert material_index is None or phases==('material',)
+    # Preserve the board-specific authority-image counterexamples as literal
+    # schedules too. The dual boards lost byte2; X44 received all four bytes
+    # but missed the independent two-byte FIFO certificate by one cycle.
+    # A later code layout must not hide either failure by moving its mask.
+    board_regressions={
+        'RF2000':(20356,'0243e2e30a5ec6546be3b911a73fd11d241735ac01775ee17312112afd524f29'),
+        'RF2000v2':(20356,'ffdd402cd72278f7f06f36a08a41fea555ba4d9d10ed916eb4a30bcb52f098e7'),
+        'RF2000-X44':(20259,'dc0e31180dbba029482fcf49b986eb7e249b347e33e639dfc4c6a38c5bd7eebb'),
+    }
     rows=[]
     for defer_sreg in (False,True):
         baseline=run([],True,defer_sreg)
         baseline['case']='concurrent-without-rx'
         maximum=max(baseline['serviceIclearIntervals'],key=lambda m:m['cycles'])
         final_mask=baseline['finalCommitMask']
-        material=[m for m in baseline['serviceIclearIntervals'] if m['cycles']>=300 and m!=final_mask]
+        # Carry the previously long successor footer as a phase even when
+        # its explicit dirty revoke/return reduces it below300 cycles.
+        material=[m for m in baseline['serviceIclearIntervals']
+                  if (m['cycles']>=300 or m==baseline['footerMask']) and m!=final_mask]
         rows.append(baseline)
         for phase in phases:
             if phase=='pinned-before':
                 sources=[dict(firstComplete=20225,sourceBoard='RF1000',
                     sourceElfSha256='1a7142c3ff907951c2428d3f0555cd47dc7dfc0cff19d900a547112da8ea44a9',
                     method='unchanged four-byte DOR counterexample from the completed pre-metadata RF1000 diagnostic')]
+                if img.board in board_regressions:
+                    first,sha=board_regressions[img.board]
+                    sources.append(dict(firstComplete=first,sourceBoard=img.board,sourceElfSha256=sha,
+                        method='unchanged four-byte counterexample from the completed authority-image diagnostic'))
             elif phase=='critical':
                 sources=[dict(firstComplete=final_mask['start']+1,sourceMask=final_mask,
                     method='first completion one cycle after completed independent current-image final commit mask start; frozen before fresh replay')]
             else:
                 selected=list(enumerate(material)) if material_index is None else [(material_index,material[material_index])]
                 sources=[dict(firstComplete=m['start']+1,sourceMask=m,materialIndex=i,
-                    method='one frozen completion after each independently observed non-final service mask of at least 300 cycles') for i,m in selected]
+                    method='one frozen completion after each independently observed non-final service mask of at least 300 cycles, plus the retained successor footer') for i,m in selected]
             for source in sources:
                 first_complete=source['firstComplete'];first_start=first_complete-616
                 assert first_start>=0

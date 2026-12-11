@@ -95,6 +95,13 @@ bool TemperatureController::cachedReadingFresh(uint32_t now, bool forDisplay) co
     return forDisplay || reading.state == ReadingState::Control;
 }
 
+uint16_t TemperatureController::displayReadingValidFor(uint32_t now) const {
+    if (!cachedReadingFresh(now, true))
+        return 0;
+    return static_cast<uint16_t>(TemperatureReading::displayMaxAgeMs + 1U
+        - uint32_t(now - controllerReadings[pwmIndex].publishedAt));
+}
+
 void Printer::clearHeaterTargets() { stopAllHeaters(); }
 
 void Printer::revokeHeaterOutputsLocked() {

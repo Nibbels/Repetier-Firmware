@@ -156,6 +156,8 @@ public:
     bool displayReadingFresh(uint32_t now = HAL::timeInMilliseconds()) const {
         return cachedReadingFresh(now, true);
     }
+    // Remaining display-age ticks including now; zero means invalid.
+    uint16_t displayReadingValidFor(uint32_t now) const;
     bool sampleForControl(HAL::HeaterSample* sample, ThermalEmergency::SensorObservation& observation);
     void updateTempControlVars();
     // Shared admission, regulation and wait policy. The configuration value

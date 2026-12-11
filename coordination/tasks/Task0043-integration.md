@@ -1,5 +1,11 @@
 # Task0043 – nächster Firmware-Integrationsschnitt
 
+## Aktuelle Kandidatenqualifikation — 11. Dezember 2026
+
+Der vollständige Standardcontroller ist auf `task/Task0043-runtime-integration` in Draft #259 veröffentlicht; Main enthält ihn noch nicht. Der veröffentlichte Head `ac98584c58f01c7ca5dfd781bad63c51c4f6c9dc` / getestete Merge `7576ab5accfd3335efd79a96b9f4062ae0fcf7d5` ist wegen eines reproduzierten UART-Verlusts bei tatsächlicher positiver S-Veröffentlichung und konkreter veralteter Prüfannahmen **nicht qualifiziert**. Die lokal gesicherte Korrektur `36e26a9033aac5ed37cad4b90eaf0f0d9cd26fb0` bereitet die unveränderten Altersgrenzen vor der finalen Sperre vor und beendet widerrufene Serviceaufrufe vor der zweiten langen Kontextprüfung. Vier AVR-Diagnosebuilds, die betroffenen Hostprüfungen,44 gelinkte Servicefälle,116 gleichzeitige Lastfälle und20 bestehende DMS-Schedules bestehen; frische gehostete Gates samt Originalabnahme bleiben offen. [Aktueller Einstieg](Task0043.md) und [konkrete Reparatur/Nachweise](../../docs/first-layer-control/research/runtime-preparation.md#full-runtime-uart-regression-and-final-authority-repair) sind maßgeblich; die folgenden Vorbereitungsstände dokumentieren den bisherigen Integrationsweg.
+
+Die ausdrückliche Owner-Freigabe „ja, mach das“ umfasst Veröffentlichung, notwendige Korrekturen und vollständige Qualifikation auf diesem Branch. Der Produktionsmerge bleibt bei 0032/0039; Hardware, Flash und Release sind nicht freigegeben. Der zusammenhängende Kandidat hat202 geänderte Pfade gegenüber dem aktuellen Main und liegt damit über der Routinegrenze von200: deshalb alle drei vollständigen Workflows am tatsächlichen neuen PR-Merge nachweisen und ihre Originale prüfen; kein Schluss aus einer ausgebliebenen CI-Auslösung.
+
 ## Ziel und Abnahmefrage
 
 Die Standardfunktion soll mit P7500 und dem eingestellten Offsetmaximum arbeiten, nur an der kleinsten tatsächlich ausgeführten geeigneten Druckhöhe lernen und veraltete Messungen/Offset-Inkremente zuverlässig verwerfen. Ein kompakter erster Firmwarekandidat darf die optionale automatische M3912-P-Erkennung später ergänzen.

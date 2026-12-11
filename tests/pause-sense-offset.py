@@ -50,9 +50,12 @@ def main():
                                 "            ++acceptedSenseConversions;\n            const auto decision = controller.observe(", 1)
     pressure = pressure.replace("            if (decision.completed) {",
                                 "            if (decision.completed) {\n                ++completedSenseDecisions;", 1)
-    pressure = pressure.replace("                thermal = senseThermalReady(HAL::timeInMilliseconds());",
-                                "                if (duringSenseCommit) duringSenseCommit();\n"
-                                "                thermal = senseThermalReady(HAL::timeInMilliseconds());", 1)
+    # Keep the original callback after increment preparation and before the
+    # foreground-owned thermal/ADC freshness snapshots.
+    commit_snapshot = "                const uint32_t checkedAt = HAL::timeInMilliseconds();"
+    assert pressure.count(commit_snapshot) == 1
+    pressure = pressure.replace(commit_snapshot,
+                                "                if (duringSenseCommit) duringSenseCommit();\n" + commit_snapshot, 1)
     start_line = (firmware / "StartLine.cpp").read_text(encoding="utf-8")
     # Keep lifecycle-only recording separate from the real motion replay.
     # The actual local helper is compiled unmodified; only the three producer
@@ -113,8 +116,8 @@ void observePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, f
         # both production age/identity checks, including their real age limit;
         # only ADC events and frames remain supplied fixture input.
         "namespace {\n" + section(dms, "constexpr uint32_t conversionTimeoutMs =", "\n") + "\n}\n"
-        + section(dms, "bool StrainGauge::sampleAgeValid(", "StrainGauge::Availability StrainGauge::latest(")
-        + section(dms, "bool StrainGauge::currentAndFresh(", "StrainGauge::Availability StrainGauge::latestForScan("),
+        + section(dms, "uint16_t StrainGauge::sampleFreshFor(", "StrainGauge::Availability StrainGauge::latest(")
+        + section(dms, "uint16_t StrainGauge::currentFreshFor(", "StrainGauge::Availability StrainGauge::latestForScan("),
         dms[dms.index("int16_t StrainGauge::correctedDigits("):],
         section(pressure, "void updateDigitCompensation(", "namespace {"),
         'const ScanSettings& probeSettings() { return scanSettings; }',

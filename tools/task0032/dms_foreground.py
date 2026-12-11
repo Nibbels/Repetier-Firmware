@@ -7,6 +7,7 @@ The separate fresh-service probe declares warm preconditions and executes the
 real linked wrapper and IRQs; its conditional costs are reported separately.
 """
 import printline_layout as pl
+import re
 import struct
 
 
@@ -634,6 +635,111 @@ class DmsForeground:
             releaseProof=False,scope='Actual same-CPU polled DMS, publication and neutral pressure consumption; conditional warm state, no full protection window or global response bound')
 
 
+def driver_event_contract(img, owner):
+    """Find all four uses of one actual byte, in a register or stack slot."""
+    instructions=sorted((pc,ins) for pc,ins in img.code.items()
+        if owner<=pc<owner+img.sizes['Commands::serviceStrainGauge()'])
+    groups={}
+    for i,(pc,(_,op,args,_)) in enumerate(instructions):
+        if op not in ('sbrs','sbrc'):continue
+        storage=('register',args[0]);load_pc=None
+        if i:
+            prior_pc,(_,prior_op,prior_args,_)=instructions[i-1]
+            if prior_op=='ldd' and prior_args[0]==args[0] and re.fullmatch(r'Y\+\d+',prior_args[1]):
+                storage=('frame',prior_args[1]);load_pc=prior_pc
+        groups.setdefault(storage,[]).append((pc,op,int(args[1]),args[0],load_pc))
+    signature=[('sbrc',2),('sbrs',0),('sbrs',1),('sbrs',3)]
+    storage,= [key for key,uses in groups.items()
+               if sorted((op,bit) for _,op,bit,_,_ in uses)==signature]
+    # LTO may spill the return byte and reload it into different registers.
+    # Accept only four direct reloads from the same exact Y-relative slot;
+    # every observed use below checks the full register byte against memory.
+    sites={pc:dict(register=reg,testedBit=bit,loadPc=load_pc)
+           for pc,_,bit,reg,load_pc in groups[storage]}
+    return storage,sites
+
+
+def observe_driver_event(c,pc,cycle,storage,sites):
+    site=sites[pc];reg=site['register'];value=c.r[int(reg[1:])]
+    row=dict(cycle=cycle,pc=hex(pc),testedBit=site['testedBit'],register=reg,value=value)
+    if storage[0]=='frame':
+        address=c.r[28]+256*c.r[29]+int(storage[1][2:])
+        assert value==c.mem[address],(pc,reg,address,value,c.mem[address])
+        row.update(stackByte=hex(address),loadPc=hex(site['loadPc']))
+    return row
+
+
+def dirty_footer_revoke(img,owner):
+    """Recognize the reviewed dirty-byte branch into revoke and real return."""
+    code=sorted((pc,ins) for pc,ins in img.code.items()
+        if owner<=pc<owner+img.sizes['Commands::serviceStrainGauge()'])
+    matches=[]
+    for i,(pc,(_,op,_,comment)) in enumerate(code):
+        if i<4 or op!='call' or 'SenseOffsetControl::revokeObservationLocked()' not in comment:continue
+        prefix=code[i-4:i]
+        if [ins[1] for _,ins in prefix]!=['lds','andi','brne','rjmp']:continue
+        load,mask,branch,_=[ins for _,ins in prefix]
+        reg=load[2][0]
+        if int(load[2][1],0)!=img.addr('Printer::senseOffsetControl')+7:continue
+        if mask[2]!=(reg,'0x03'):continue
+        if int(re.search(r'0x[0-9a-f]+',branch[3])[0],16)!=pc:continue
+        tail=[]
+        for _,ins in code[i+1:]:
+            tail.append(ins)
+            if ins[1]=='ret':break
+        if not (tail and tail[0][1]=='out' and tail[0][2][0]=='0x3f'):continue
+        if not (tail[-1][1]=='ret' and all(ins[1] in ('out','adiw','in','cli','pop','ret') for ins in tail)):continue
+        matches.append(pc)
+    assert len(matches)<=1,matches
+    return matches[0] if matches else None
+
+
+def observe_dirty_footer(c,pc,cycle):
+    sense=c.img.addr('Printer::senseOffsetControl')
+    evidence=c.mem[sense+7]
+    assert not c.flag(7) and evidence&3
+    return dict(cycle=cycle,pc=hex(pc),evidenceBefore=evidence,stageBefore=c.mem[sense+10])
+
+
+def final_budget_contract(img,offset,stores,masks):
+    """Bind the TTL spill and elapsed comparison to an executed S commit."""
+    published=[s for s in stores if offset+8<=int(s['address'],16)<offset+10]
+    assert len(published)==2
+    mask,=[m for m in masks if all(m['start']<=s['cycle']<m['end'] for s in published)]
+    pcs=sorted(img.code);i=pcs.index(int(mask['startPc'],16))
+    def ins(index):return img.code[pcs[index]]
+    assert ins(i)[1:3]==('call',(hex(img.symbols['millis']),))
+    assert ins(i-1)[1]=='cli' and ins(i-2)[1]=='in' and ins(i-2)[2][1]=='0x3f'
+    low,high=ins(i+1),ins(i+2)
+    assert low[1]==high[1]=='ldd'
+    displacement=int(re.fullmatch(r'Y\+(\d+)',low[2][1])[1])
+    assert high[2][1]=='Y+'+str(displacement+1)
+    assert ins(i-3)[1]=='std' and ins(i-3)[2][0]==low[2][1]
+    assert ins(i-4)[1]=='std' and ins(i-4)[2][0]==high[2][1]
+    end=pcs.index(int(mask['endPc'],16))
+    subtract,=[j for j in range(i,end-4)
+        if [ins(k)[1] for k in range(j,j+4)]==['sub','sbc','sbc','sbc']]
+    elapsed_reg=int(ins(subtract)[2][0][1:]);checked_reg=int(ins(subtract)[2][1][1:])
+    assert all(ins(subtract+k)[2]==('r'+str(elapsed_reg+k),'r'+str(checked_reg+k)) for k in range(4))
+    assert ins(subtract-2)[1:3]==('movw',('r'+str(elapsed_reg),'r22'))
+    assert ins(subtract-1)[1:3]==('movw',('r'+str(elapsed_reg+2),'r24'))
+    move=ins(subtract+4)
+    assert move[1]=='movw' and move[2][1]==low[2][0]
+    limit_reg=int(move[2][0][1:])
+    assert int(high[2][0][1:])==int(low[2][0][1:])+1
+    assert {ins(subtract+k)[1:3] for k in (5,6)}=={
+        ('ldi',('r'+str(limit_reg+2),'0x00')),('ldi',('r'+str(limit_reg+3),'0x00'))}
+    comparison=subtract+7
+    assert [ins(comparison+k)[1] for k in range(4)]==['cp','cpc','cpc','cpc']
+    assert all(ins(comparison+k)[2]==('r'+str(elapsed_reg+k),'r'+str(limit_reg+k)) for k in range(4))
+    assert ins(comparison+4)[1]=='brcc'
+    return dict(sourceCase='positive',commitMask=mask,entryPc=hex(pcs[i-2]),cliPc=hex(pcs[i-1]),
+        budgetStackOffset=displacement,budgetStorePcs=[hex(pcs[i-4]),hex(pcs[i-3])],
+        budgetLoadPcs=[hex(pcs[i+1]),hex(pcs[i+2])],checkedAtRegister=checked_reg,
+        elapsedRegister=elapsed_reg,limitRegister=limit_reg,comparisonPc=hex(pcs[comparison]),
+        rejectionPc=hex(pcs[comparison+4]),rejectionTarget=hex(int(re.search(r'0x[0-9a-f]+',ins(comparison+4)[3])[0],16)))
+
+
 def replay_fresh_sense_services(mod, img, *, prepared=None):
     """Finite actual service costs, separate from the unchanged main/TWI cases.
 
@@ -650,18 +756,9 @@ def replay_fresh_sense_services(mod, img, *, prepared=None):
     from timer0_compare import serial_e_deadline
 
     owner=img.symbols['Commands::serviceStrainGauge()']
-    bit_tests={}
-    for pc,(_,op,args,_) in img.code.items():
-        if owner<=pc<owner+img.sizes['Commands::serviceStrainGauge()'] and op in ('sbrs','sbrc'):
-            bit_tests.setdefault(args[0],[]).append((pc,op,int(args[1])))
-    # The inlined driver return is one call-saved byte consumed by all four
-    # installed event tests. Pin the complete bit-test signature, then observe
-    # that actual register at every executed use; this is not a guessed ABI.
-    event_reg,= [reg for reg,tests in bit_tests.items()
-                 if sorted((op,bit) for _,op,bit in tests)==
-                    [('sbrc',2),('sbrs',0),('sbrs',1),('sbrs',3)]]
-    event_sites={pc:bit for pc,_,bit in bit_tests[event_reg]}
-    rows=[]
+    event_storage,event_sites=driver_event_contract(img,owner)
+    footer_revoke=dirty_footer_revoke(img,owner)
+    rows=[];budget_contract=None
     cases=('positive','zero','final-age','final-context','failed-transfer','confirmed','stale-confirmed',
            'offset-publish','offset-unsettled','offset-fresh-equal','offset-fresh-later')
     for case in cases:
@@ -713,7 +810,7 @@ def replay_fresh_sense_services(mod, img, *, prepared=None):
         if case=='final-age':
             # Conditional delayed confirmation opened the driver's timeout
             # at126ms. The completed frame is still valid at325, while a
-            # real overflow before final commit makes cached age326 invalid.
+            # real overflow after the positive budget makes age326 invalid.
             c.put(gauge+127,326,4)
         c.put(gauge+131,9,2);c.put(gauge+137,8);c.put(gauge+138,8)
         c.put(gauge+139,1);c.put(gauge+140,5);c.put(gauge+141,1)
@@ -786,17 +883,36 @@ def replay_fresh_sense_services(mod, img, *, prepared=None):
             # The concurrent witness reuses this exact positive fixture,
             # then executes it with the existing hardware/IRQ scheduler.
             assert case=='positive'
-            return prepared(c,before,state,event_reg,event_sites)
+            return prepared(c,before,state,event_storage,event_sites)
         c.cy=0;c.sreg=128;c.minsp=c.sp;c.timeline=[];c.calls=[];c.edges=[];c.timer_live=False
-        stores=[];events=[];interruptions=[]
+        stores=[];events=[];interruptions=[];footer_exits=[];budget_stores=[];age_comparisons=[]
         original_boundary=c.boundary
         def boundary(pc):
             original_boundary(pc)
             if pc in event_sites:
-                events.append(dict(cycle=c.cy,pc=hex(pc),testedBit=event_sites[pc],
-                    register=event_reg,value=c.r[int(event_reg[1:])]))
+                events.append(observe_driver_event(c,pc,c.cy,event_storage,event_sites))
+            if pc==footer_revoke:
+                footer_exits.append(observe_dirty_footer(c,pc,c.cy))
+            if case=='final-age':
+                assert budget_contract is not None
+                if hex(pc) in budget_contract['budgetStorePcs']:
+                    _,op,args,_=img.code[pc]
+                    assert op=='std' and c.flag(7)
+                    address=c.r[28]+256*c.r[29]+int(args[0][2:])
+                    budget_stores.append(dict(cycle=c.cy,pc=hex(pc),address=hex(address),value=c.r[int(args[1][1:])]))
+                if hex(pc)==budget_contract['comparisonPc']:
+                    elapsed_reg=budget_contract['elapsedRegister'];limit_reg=budget_contract['limitRegister']
+                    elapsed=int.from_bytes(c.r[elapsed_reg:elapsed_reg+4],'little')
+                    limit=int.from_bytes(c.r[limit_reg:limit_reg+4],'little')
+                    assert not c.flag(7) and elapsed==limit==1
+                    age_comparisons.append(dict(cycle=c.cy,pc=hex(pc),elapsed=elapsed,budget=limit))
+                if hex(pc)==budget_contract['rejectionPc']:
+                    assert len(age_comparisons)==1 and not c.flag(0)
+                    age_comparisons[0].update(rejectionPc=hex(pc),carry=False,target=budget_contract['rejectionTarget'])
             enabled_instruction=(len(c.timeline)>1 and c.timeline[-2][2])
-            if case in ('final-age','final-context') and not interruptions and c.mem[sense+6]==2 and c.flag(7) and enabled_instruction:
+            selected_cut=(case=='final-context' or
+                (case=='final-age' and hex(pc)==budget_contract['entryPc']))
+            if selected_cut and not interruptions and c.mem[sense+6]==2 and c.flag(7) and enabled_instruction:
                 # Leave one actual instruction after restoring I before
                 # selecting the declared interrupt. Both SREG admission
                 # conventions admit this boundary. Execute the real vector;
@@ -806,6 +922,14 @@ def replay_fresh_sense_services(mod, img, *, prepared=None):
                 begin=c.cy
                 row=dict(vector=vector,start=begin,pc=hex(pc),before=state(),
                     admission='I set, one actual instruction completed after I restore; valid for both SREG admission variants')
+                if case=='final-age':
+                    address=c.r[28]+256*c.r[29]+budget_contract['budgetStackOffset']
+                    checked_reg=budget_contract['checkedAtRegister']
+                    checked_at=int.from_bytes(c.r[checked_reg:checked_reg+4],'little')
+                    assert c.get(address,2)==1 and checked_at==c.symget(clock,4)==325
+                    assert [s['pc'] for s in budget_stores]==budget_contract['budgetStorePcs']
+                    row['ageBudget']=dict(contract=budget_contract,stores=budget_stores[:],
+                        address=hex(address),positiveBefore=1,checkedAt=checked_at,clockBefore=325)
                 interruptions.append(row)
                 old_read=c.read
                 def irq_read(addr):
@@ -821,6 +945,9 @@ def replay_fresh_sense_services(mod, img, *, prepared=None):
                 c.read=old_read
                 assert (bytes(c.r),c.sp,c.return_stack,c.sreg)==saved
                 row.update(end=c.cy,after=state())
+                if case=='final-age':
+                    assert c.symget(clock,4)==326 and c.get(address,2)==1
+                    row['ageBudget'].update(clockAfter=326,storedBudgetAfter=1)
         c.boundary=boundary
         original_write=c.write
         def write(addr,value):
@@ -834,7 +961,17 @@ def replay_fresh_sense_services(mod, img, *, prepared=None):
         after=state()
         expected_event=8 if confirmation else 4 if case=='failed-transfer' else 3
         assert events and all(e['value']==expected_event for e in events)
-        assert {e['testedBit'] for e in events}>={0,1,3}
+        bits={e['testedBit'] for e in events}
+        short_exit=footer_revoke is not None and case in (
+            'positive','final-context','failed-transfer','stale-confirmed')
+        assert len(footer_exits)==int(short_exit),(case,footer_exits,bits)
+        if short_exit:
+            # The real dirty branch retires the successor before its Started
+            # or Confirmed tests. Publication still consumes the full byte;
+            # the explicit case contract requires the actual revoke/return.
+            assert 1 in bits and not bits&{0,3},(case,bits)
+        else:
+            assert bits>={0,1,3},(case,bits)
         if case=='positive':
             assert after['senseMicrometers']==13 and after['effectiveSteps']==int(13*scale/1000+0.5)
             assert after['stage']==1 and after['count']==5 and after['positive']==0
@@ -848,6 +985,7 @@ def replay_fresh_sense_services(mod, img, *, prepared=None):
             assert after['senseMicrometers']==after['effectiveSteps']==0 and after['count']==5
             if case=='final-age':
                 assert c.symget(clock,4)==326 and after['observation']==0
+                assert len(age_comparisons)==1 and age_comparisons[0]['carry'] is False
             else:
                 assert interruptions[0]['after']['observation']==3
                 assert after['evidence']&3==3
@@ -874,6 +1012,8 @@ def replay_fresh_sense_services(mod, img, *, prepared=None):
                 start=None
         assert start is None
         service_masks=[m for m in masks if not any(r['start']<=m['start'] and m['end']<=r['end'] for r in interruptions)]
+        if case=='positive':
+            budget_contract=final_budget_contract(img,offset,stores,service_masks)
         rows.append(dict(case=case,owner='Commands::serviceStrainGauge()',entryPc=hex(owner),
             elapsedCycles=c.cy,
             ownCycles=c.cy-sum(r['end']-r['start'] for r in interruptions),
@@ -885,7 +1025,8 @@ def replay_fresh_sense_services(mod, img, *, prepared=None):
                 triggerAndCompletedTransfer='conditional input; current publication/return consumption executed',
                 firstLayerProvenance='conditional prepared ring and executed near-bed minimum'),
             stackBytes=0x21ff-c.minsp,before=before,after=after,stores=stores,motion=motion,
-            consumedDriverEvents=events,interruptions=interruptions,
+            consumedDriverEvents=events,dirtyFooterExit=footer_exits[0] if footer_exits else None,interruptions=interruptions,
+            finalBudgetContract=budget_contract if case=='positive' else None,ageComparisons=age_comparisons,
             calls=[dict(function=name,cycle=cycle) for name,cycle in c.calls],
-            releaseProof=False,scope='finite actual linked service; declared warm numeric/ADC/thermal prehistory and optional one prepared-boundary interrupt, no global response bound'))
+            releaseProof=False,scope='finite actual linked service; declared warm numeric/ADC/thermal prehistory and optional one declared precommit interrupt, no global response bound'))
     return rows

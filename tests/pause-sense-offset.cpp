@@ -294,7 +294,7 @@ StrainGauge::Availability StrainGauge::latest(uint32_t now, Sample& sample) cons
     if (!history(0, sample)) return Availability::Waiting;
     // The fresh lifecycle fixture uses the same production age predicate as
     // final metadata validation. Untimed legacy scan input remains explicit.
-    return !dmsInput.fresh || sampleAgeValid(now, sample) ? Availability::Ready : Availability::Fault;
+    return !dmsInput.fresh || sampleFreshFor(now, sample) ? Availability::Ready : Availability::Fault;
 }
 
 StrainGauge::Availability StrainGauge::latestForScan(uint32_t now, Sample& sample) const {
@@ -311,7 +311,7 @@ uint8_t StrainGauge::service(uint32_t now, TriggerMode) {
         dmsInput.freshPublished = {dmsInput.freshStartedAt, now,
             uint16_t(dmsInput.freshPublished.sequence + 1), forceDigits};
         // Supplied hardware frame, one retained slot. Let the actual
-        // currentAndFresh implementation inspect the real owner's cache;
+        // currentFreshFor implementation inspect the real owner's cache;
         // do not replace its identity/age decision with a fixture boolean.
         history_[0] = dmsInput.freshPublished;
         historyNext_ = historySize_ = 1;
@@ -510,6 +510,10 @@ struct TemperatureController {
     bool fresh = true; // Independently controlled sample age at the actual wait boundary.
     bool readingFresh(uint32_t = 0) const { return fresh; }
     bool displayReadingFresh(uint32_t = 0) const { return fresh; }
+    // Supplied thermal state declares a just-published display reading at
+    // query time. Actual converted timestamps/age endpoints have their own
+    // thermal-cadence replay; this fixture retains a finite 151 ms budget.
+    uint16_t displayReadingValidFor(uint32_t) const { return fresh ? 151 : 0; }
     bool isSensorDefect() const { return false; }
     bool isSensorDecoupled() const { return false; }
     uint16_t heaterCutoffC = 275;

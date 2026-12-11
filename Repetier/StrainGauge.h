@@ -31,9 +31,9 @@ public:
     // Copy a published snapshot. Age zero selects the newest sample.
     bool history(uint8_t age, Sample& sample) const;
     Availability latest(uint32_t now, Sample& sample) const;
-    // Validate a previously copied sample at the final publication boundary.
-    // Cached metadata only: no payload copy, conversion or bus service.
-    bool currentAndFresh(uint32_t now, const Sample& sample) const;
+    // Remaining valid clock ticks for this current cached sample, including
+    // now; zero means invalid. No payload copy, conversion or bus service.
+    uint16_t currentFreshFor(uint32_t now, const Sample& sample) const;
     // Foreground scan only: wait without accepting stale data while a
     // confirmed conversion is still within its existing timeout.
     Availability latestForScan(uint32_t now, Sample& sample) const;
@@ -55,7 +55,7 @@ private:
     void checkStatus(uint32_t now, Phase next);
     void retry(uint32_t now);
     void publish(uint32_t now);
-    bool sampleAgeValid(uint32_t now, const Sample& sample) const;
+    uint16_t sampleFreshFor(uint32_t now, const Sample& sample) const;
 
     TwiTransfer transfer_;
     // The foreground writes into a spare slot. Publication changes only the

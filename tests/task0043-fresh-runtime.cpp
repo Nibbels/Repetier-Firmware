@@ -94,6 +94,7 @@ struct TemperatureController {
     bool withinTargetTolerance(float tolerance)const{return std::fabs(targetTemperatureC-currentTemperatureC)<=tolerance;}
     bool cachedReadingFresh(uint32_t,bool)const;
     bool displayReadingFresh(uint32_t now)const{return cachedReadingFresh(now,true);}
+    uint16_t displayReadingValidFor(uint32_t now)const;
     bool sampleForControl(HAL::HeaterSample*,ThermalEmergency::SensorObservation&);
     bool updateCurrentTemperature(HAL::HeaterSample*,ThermalEmergency::SensorObservation*){
         if(duringConversion)duringConversion();
@@ -481,6 +482,44 @@ static void finalCommitRaces(){
     std::puts("fresh runtime: final ADC age/lease/terminal/selection/zero-rate races and interrupted long-idle settlement PASS");
 }
 
+static void dirtyFooterRecovery(){
+    // Supplied driver events isolate the actual begin/finish seam. The full
+    // driver cases separately prove event delivery and ADC consumption.
+    for(uint8_t event:{uint8_t(StrainGauge::None),uint8_t(StrainGauge::Confirmed)}){
+        reset();Printer::xyMotion.overtravel=true;
+        beforeLock=+[]{beforeLock=+[]{
+            InterruptProtectedBlock lock;
+            // Actual XY repayment revokes before clearing the last debt.
+            Printer::senseOffsetControl.revokeObservationLocked();
+            Printer::xyMotion.overtravel=false;
+        };};
+        auto before=beginSenseOffsetService(clockMs);
+        auto& control=Printer::senseOffsetControl;
+        assert(before.eligible&&!control.serviceCleanLocked());
+        finishSenseOffsetService(before,clockMs,event);
+
+        // The next clean begin must observe settlement again. A Started in
+        // that very tick is not strictly later, even when Confirmed is later.
+        ++clockMs;before=beginSenseOffsetService(clockMs);
+        finishSenseOffsetService(before,clockMs,StrainGauge::Started);
+        ++clockMs;before=beginSenseOffsetService(clockMs);
+        finishSenseOffsetService(before,clockMs,StrainGauge::Confirmed);
+        assert(!control.collectingLocked()
+            &&"dirty call retained its earlier settlement timestamp");
+
+        // Re-evaluate once without starting; a genuinely later clean pair
+        // recovers without retaining the interruption or looping on dirty.
+        ++clockMs;before=beginSenseOffsetService(clockMs);
+        finishSenseOffsetService(before,clockMs,StrainGauge::None);
+        ++clockMs;before=beginSenseOffsetService(clockMs);
+        finishSenseOffsetService(before,clockMs,StrainGauge::Started);
+        ++clockMs;before=beginSenseOffsetService(clockMs);
+        finishSenseOffsetService(before,clockMs,StrainGauge::Confirmed);
+        assert(control.serviceCleanLocked()&&control.confirmedLocked()&&control.collectingLocked());
+    }
+    std::puts("fresh runtime: supplied-event dirty/Fresh seam, new settlement and clean Started/Confirmed recovery PASS");
+}
+
 static unsigned digitStores=0,profileStores=0;
 static bool savedDigit=false,storageFails=false;
 static BedMeshProfile::Offset savedOffset{};
@@ -587,5 +626,5 @@ static void driverCutMatrix(){
 }
 int main(int argc,char** argv){
     if(argc==2){assert(!std::strcmp(argv[1],"adc-cuts"));driverCutMatrix();return 0;}
-    assert(argc==1);basicGainAndFreshness();demandRetirement();serviceGapAndRates();continuousShortMoves();lowerAndOffsetSettlement();thermalBeforeOverwrite();finalCommitRaces();actualOwnerBoundaries();assert(interruptsEnabled&&!zPulse);
+    assert(argc==1);basicGainAndFreshness();demandRetirement();serviceGapAndRates();continuousShortMoves();lowerAndOffsetSettlement();thermalBeforeOverwrite();finalCommitRaces();dirtyFooterRecovery();actualOwnerBoundaries();assert(interruptsEnabled&&!zPulse);
 }

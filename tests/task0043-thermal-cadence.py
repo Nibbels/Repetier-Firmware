@@ -157,7 +157,47 @@ static void controls(){
     }
     assert(n==22);std::printf("Task0043 thermal learning age: %u freshness/target/calibration/fault controls PASS (supplied outcomes)\n",n);
 }
-int main(){cadence();controls();}
+static void validForControls(){
+    unsigned n=0,comparisons=0;
+    const uint32_t ages[]={0,100,101,149,150,151};
+    const uint16_t budgets[]={151,51,50,2,1,0};
+    for(uint32_t origin:{0U,1000U,UINT32_MAX-40U,UINT32_MAX-150U}){
+        reset();heater.configureSensor(1);
+        assert(heater.displayReadingValidFor(origin)==0);
+        for(unsigned i=0;i<6;++i){
+            reset();publish(origin,origin);
+            clockNow=origin+ages[i];
+            rawAt=clockNow; // New raw publication must not renew the converted result.
+            const uint16_t budget=heater.displayReadingValidFor(clockNow);
+            assert(budget==budgets[i]);
+            assert(heater.readingFresh(clockNow)==(ages[i]<=100));
+            assert(heater.displayReadingFresh(clockNow)==(budget!=0));
+            // The caller's elapsed test must match the existing predicate at
+            // each later tick, including expiry and uint32_t clock rollover.
+            for(uint32_t elapsed=0;elapsed<=152;++elapsed){
+                const uint32_t commitAt=clockNow+elapsed;
+                assert((uint32_t(commitAt-clockNow)<budget)
+                       ==heater.displayReadingFresh(commitAt));
+                ++comparisons;
+            }
+            ++n;
+        }
+        assert(heater.displayReadingValidFor(origin)==0); // Expiry remains latched.
+        reset();publish(origin,origin);
+        assert(!heater.readingFresh(origin+101));
+        assert(heater.displayReadingValidFor(origin+100)==51);
+        assert(!heater.readingFresh(origin+100)); // DisplayOnly is not Control.
+        reset();rawKnown=false;publish(origin,origin);
+        assert(heater.displayReadingValidFor(origin)==0);
+        reset();rawValid=false;publish(origin,origin);
+        assert(heater.displayReadingValidFor(origin)==0);
+        reset();publish(origin,origin);heater.targetTemperatureC=0;
+        assert(heater.displayReadingValidFor(origin)==151&&!processReady());
+    }
+    assert(n==24&&comparisons==3672);
+    std::printf("Task0043 display-age budget: %u endpoint/state cases, %u elapsed/wrap comparisons PASS\n",n,comparisons);
+}
+int main(){cadence();controls();validForControls();}
 '''
     return {"controller.inc": controller, "reading.inc": valid + metadata, "cadence.cpp": harness}
 

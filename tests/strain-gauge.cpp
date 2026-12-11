@@ -11,7 +11,7 @@ int main() {
     adc.readyAt = now + 39;
     gauge.begin(now);
     assert(gauge.latest(now, sample) == Availability::Waiting && !gauge.history(0, sample));
-    assert(!gauge.currentAndFresh(now, sample));
+    assert(!gauge.currentFreshFor(now, sample));
 
     auto run = [&](unsigned duration) {
         for (unsigned t = 0; t < duration; ++t)
@@ -24,13 +24,13 @@ int main() {
     assert(sample.sequence == 1 && sample.rawDigits == -1999 && sample.startedAtMs == adc.triggers.front());
     assert(sample.readAtMs - sample.startedAtMs >= 125);
     assert(!gauge.history(1, sample));
-    assert(gauge.currentAndFresh(now, sample));
+    assert(gauge.currentFreshFor(now, sample));
     auto changed = sample;
     ++changed.sequence;
-    assert(!gauge.currentAndFresh(now, changed));
+    assert(!gauge.currentFreshFor(now, changed));
     changed = sample;
     ++changed.startedAtMs;
-    assert(!gauge.currentAndFresh(now, changed));
+    assert(!gauge.currentFreshFor(now, changed));
     assert(gauge.setZeroFromAverage(-1900) && gauge.correctedDigits(sample) == -99);
     // Exhaust every public rate argument, including clamping, at the exact
     // age boundary across an unsigned clock wrap. No acquisition is advanced.
@@ -40,9 +40,10 @@ int main() {
         const uint32_t limit = (1000U + clamped - 1) / clamped + 200U;
         const uint32_t publishedStart = sample.startedAtMs;
         assert(gauge.latest(publishedStart + limit, sample) == Availability::Ready);
-        assert(gauge.currentAndFresh(publishedStart + limit, sample));
+        assert(gauge.currentFreshFor(publishedStart, sample) == limit + 1U);
+        assert(gauge.currentFreshFor(publishedStart + limit, sample) == 1);
         assert(gauge.latest(publishedStart + limit + 1U, sample) == Availability::Fault);
-        assert(!gauge.currentAndFresh(publishedStart + limit + 1U, sample));
+        assert(!gauge.currentFreshFor(publishedStart + limit + 1U, sample));
     }
     gauge.setSampleRateHz(8);
     const unsigned readsBefore = adc.requests;
@@ -50,7 +51,7 @@ int main() {
     for (int i = 0; i < 12; ++i)
         assert(gauge.readDigits(now, corrected) && corrected == -99);
     for (int i = 0; i < 12; ++i)
-        assert(gauge.currentAndFresh(now, sample));
+        assert(gauge.currentFreshFor(now, sample));
     assert(adc.requests == readsBefore);
 
     run(1410);
@@ -58,7 +59,7 @@ int main() {
     const uint16_t newest = sample.sequence;
     StrainGauge::Sample preceding;
     assert(gauge.history(1, preceding) && now - preceding.startedAtMs <= 325);
-    assert(!gauge.currentAndFresh(now, preceding)); // Fresh age is not current identity.
+    assert(!gauge.currentFreshFor(now, preceding)); // Fresh age is not current identity.
     for (uint8_t age = 0; age < StrainGauge::historyCapacity; ++age) {
         assert(gauge.history(age, sample) && sample.sequence == newest - age);
         assert(sample.rawDigits == -2000 + sample.sequence && sample.readAtMs - sample.startedAtMs >= 125);
@@ -80,7 +81,7 @@ int main() {
     adc.disconnected = true;
     run(600);
     assert(gauge.latest(now, sample) == Availability::Fault && gauge.history(7, sample));
-    assert(!gauge.currentAndFresh(now, sample));
+    assert(!gauge.currentFreshFor(now, sample));
     adc.disconnected = false;
     adc.stuckBusy = true;
     run(1000);
