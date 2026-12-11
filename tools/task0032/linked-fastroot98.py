@@ -7,6 +7,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"avr-motion-diagnostic
 from linked_motion import Image, CPU
 from linked_exact_floor import check_exact_floor
 from linked_period_hint import check_period_hint
+from g1_helper_profile import authenticate_image
 
 # Independently recover the historical table by flooring sqrt(k/16)*16384.
 TABLE=tuple(math.isqrt((16+i)<<24) for i in range(49))
@@ -183,6 +184,10 @@ def main():
         for board,t in summary["targets"].items():
             assert digest(z.read(board+"/build/Repetier.ino.elf"))==t["elf_sha256"]
             img=Image(a.archive,board)
+            # The archive view avoids a redundant extraction while retaining
+            # the shared ELF-text/HEX/disassembly authentication contract.
+            authentication=authenticate_image(a.archive,board,img,summary,zipfile.Path(z))
+            authentication.pop('dwarfLayouts')  # This arithmetic ABI probe does not inspect DWARF.
             root,=[n for n in img.symbols if "fastGeometryUpperRoot(" in n and img.sizes[n]]
             table,=[n for n in img.symbols if "roots1024Upper" in n and img.sizes[n]]
             start=img.symbols[table]
@@ -201,6 +206,7 @@ def main():
                 max_error=max(max_error,error);costs.append(cy);stacks.append(stack)
             assert seen==set(paths),(board,seen,paths)
             result["boards"][board]=dict(elfSha256=t["elf_sha256"],root=root,
+                imageAuthentication=authentication,
                 rootBytes=img.sizes[root],tableAddress=start,tableBytes=98,
                 normalCases=len(cases),numericMismatches=0,
                 lowCountGeometrySqrt=check_low_count_geometry_sqrt(img),
