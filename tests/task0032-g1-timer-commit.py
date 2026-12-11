@@ -77,7 +77,8 @@ def add_timer_image(image):
     for i in range(4):memory(0x4420+4*i,'sts',image.addr('StepExecutor::stepIntervalTicks')+i,22+i)
 
 
-def fixture(protected=False,late_arm=None,wrong_last_continuation=False,invent_protected_transfer=False):
+def fixture(protected=False,late_arm=None,wrong_last_continuation=False,invent_protected_transfer=False,
+            g70_equal_pair=False):
     """Declare complete raw events from fixed goldens and absolute targets.
 
     Period/energy goldens are reused from the existing independent host test.
@@ -88,6 +89,11 @@ def fixture(protected=False,late_arm=None,wrong_last_continuation=False,invent_p
     image=Image();layout=timer_commit_layout(image)
     want=(energy_fixture.protected_expectations('RF2000-X44') if protected else
           energy_fixture.full_expectations('RF1000'))
+    if g70_equal_pair:
+        assert not protected
+        # Reuse the independently fixed legacy676 pair for the actual G70
+        # regression; the default mixed-count/asymmetric fixture is unchanged.
+        want[70]=deepcopy(want[38]);want[74]=deepcopy(want[42])
     blocks=energy_fixture.FULL_BLOCKS[:-1] if protected else energy_fixture.FULL_BLOCKS
     joins={a:b for _,a,b,_ in blocks};selected=list(want)
     if invent_protected_transfer:
@@ -187,6 +193,85 @@ def fixture(protected=False,late_arm=None,wrong_last_continuation=False,invent_p
     return row,want,blocks,layout
 
 
+def interrupted_g70_fixture():
+    """Embed the actual d162/RF1000 G70 store/IRQ boundary in the full fixture.
+
+    Original report SHA256:
+    a108407b8f759d166e1a589aaf7545b8691e049c22f9ee5f26ffad63f73d4612.
+    Only its four STS PCs/bytes/times, owner and RX interval are reproduced;
+    other events retain the synthetic chain's fixed numerical expectations.
+    No observed clock/TOP summary supplies an expected period or deadline.
+    """
+    row,want,blocks,layout=fixture(g70_equal_pair=True)
+    def arm(value):
+        return next(r for r in value['newGenerationEnergyBoundaries']['records']
+                    if any(p['generation']==70 for p in r['timerCommit']['periodPublications']))
+    offset=5411880-arm(row)['timerCommit']['periodPublications'][0]['stores'][0]['cycle']
+    time_keys={'cycle','instructionStartCycle','start','end','activationCycle',
+               'entryCycle','resumeCycle','compareEpoch','nextCompareEpoch'}
+    def translate(value,key=None):
+        if isinstance(value,dict):return {k:translate(v,k) for k,v in value.items()}
+        if key=='observedIclearIntervals':return [[a+offset,b+offset] for a,b in value]
+        if isinstance(value,list):return [translate(v) for v in value]
+        return value+offset if key in time_keys and type(value) is int else value
+    row=translate(row)
+    # Use the real period-store addresses/bytes in the sparse static image.
+    # All other instruction sites remain the existing nonexecuted fixture.
+    image=Image();writer='StepExecutor::armQueuedEnergy(PrintLine&)'
+    image.symbols[writer]=150994;image.sizes[writer]=522
+    image.symbols['StepExecutor::stepIntervalTicks']=513
+    image.flash.extend(bytes(151312-len(image.flash)))
+    for i,pc in enumerate(layout['observerBinding']['periodStorePcs']):
+        image.code.pop(pc)
+        actual=151296+4*i;address=513+i;register=22+i
+        data=(0x9200|(register<<4)).to_bytes(2,'little')+address.to_bytes(2,'little')
+        image.code[actual]=(4,'sts',(hex(address),'r'+str(register)),'')
+        image.flash[actual:actual+4]=data
+    layout=timer_commit_layout(image)
+    slots={s['generation']:(s['slot']+3)%24 for s in row['actualPlanner']['generations']}
+    def rebind_slots(value):
+        if isinstance(value,dict):
+            if 'slot' in value and value.get('generation') in slots:
+                value['slot']=slots[value['generation']]
+            for v in value.values():rebind_slots(v)
+        elif isinstance(value,list):
+            for v in value:rebind_slots(v)
+    rebind_slots(row)
+    for r in row['newGenerationEnergyBoundaries']['records']:
+        r['timerCommit']['binding']=deepcopy(layout['observerBinding'])
+        for p in r['timerCommit']['periodPublications']:
+            for i,e in enumerate(p['stores']):e.update(pc=151296+4*i,address=513+i)
+    r=arm(row);timer=r['timerCommit'];publication,=timer['periodPublications']
+    original_end=r['end'];epoch=timer['compareEpoch']
+    for e in publication['stores'][2:]:
+        for key in ('cycle','instructionStartCycle','relativeCycle'):e[key]+=83
+    publication['cycle']+=83
+    for e in timer['reads']+timer['writes']:
+        if e['cycle']>=5411882:
+            for key in ('cycle','instructionStartCycle','relativeCycle'):e[key]+=83
+    low,high=[e for e in timer['reads'] if e['address'] in (0x84,0x85)]
+    phase=low['cycle']-epoch;low['value']=phase&255;high['value']=phase>>8
+    timer['calls'][0]['resumeCycle']+=83
+    for call in timer['calls'][1:]:
+        call['entryCycle']+=83;call['resumeCycle']+=83
+    r['end']+=83
+    irq=next(i for i in row['irqSpans'] if (i['start'],i['end'])==(r['start'],original_end))
+    irq['end']=r['end']
+    row['irqSpans'].append(dict(vector=25,start=5411882,end=5411965,nested=True))
+    masks=row['actualForeground']['observedIclearIntervals']
+    index=masks.index([r['start'],original_end])
+    masks[index:index+1]=[[r['start'],epoch+50],[5411882,5411965],
+                          [low['instructionStartCycle']-1,r['end']]]
+    assert (publication['generation'],publication['slot'],publication['period'])==(70,5,47338)
+    assert [(e['pc'],e['address'],e['value'],e['instructionStartCycle'],e['cycle'])
+            for e in publication['stores']]==[
+        (0x24f00,0x201,0xea,5411878,5411880),
+        (0x24f04,0x202,0xb8,5411880,5411882),
+        (0x24f08,0x203,0x00,5411965,5411967),
+        (0x24f0c,0x204,0x00,5411967,5411969)]
+    return row,want,blocks,layout
+
+
 def reader_composition():
     planner,c,clock,write=queue_fixture.fixture()
     add_timer_image(c.img)
@@ -247,11 +332,11 @@ def main():
         positives.append({k:v for k,v in checked.items() if k not in ('arms','consumptions')})
     original,want,blocks,layout=fixture()
     controls=[]
-    def reject(name,mutate=None,source=None,reference=None,reason=None,at_pair=None):
+    def reject(name,mutate=None,source=None,reference=None,reason=None,at_pair=None,image_layout=None):
         changed=deepcopy(original if source is None else source)
         if mutate:mutate(changed)
         w,b=reference if reference is not None else (want,blocks)
-        try:verify_timer_commits(changed,w,b,layout)
+        try:verify_timer_commits(changed,w,b,layout if image_layout is None else image_layout)
         except AssertionError as error:
             if reason is not None:assert reason in str(error),(name,str(error))
             if at_pair is not None:
@@ -351,9 +436,47 @@ def main():
     bad_layout('wrong_linked_helper_call_bytes',lambda i:i.flash.__setitem__(0x3142,0x01))
     composed=reader_composition()
     assert len(controls)==30 and len(composed['rejectedControls'])==2
+    interrupted,iwant,iblocks,ilayout=interrupted_g70_fixture()
+    checked=verify_timer_commits(interrupted,iwant,iblocks,ilayout)
+    assert checked['initialPublicationsChecked']==checked['nominalConsumptionsChecked']==36
+    assert checked['actualSameVectorTransfersChecked']==11
+    published=next(a for a in checked['arms'] if a['generation']==70)
+    assert (published['period'],published['publicationCycle'])==(47338,5411969)
+    def rx_span(r):return next(i for i in r['irqSpans'] if i['nested'])
+    def reject_interrupted(name,mutate,reason=None):
+        reject(name,mutate,source=interrupted,reference=(iwant,iblocks),
+               image_layout=ilayout,reason=reason)
+    reject_interrupted('period_sts_one_cycle_inside_rx',
+        lambda r:rx_span(r).__setitem__('start',5411881),reason='nested timer write execution')
+    def unknown_gap(r):
+        p=arm(r,70)['timerCommit']['periodPublications'][0]
+        for e in p['stores'][2:]:
+            for key in ('cycle','instructionStartCycle','relativeCycle'):e[key]+=1
+        p['cycle']+=1
+    reject_interrupted('period_sts_unexplained_one_cycle_gap',unknown_gap,
+                       reason='unexplained period store gap')
+    reject_interrupted('period_sts_missing_irq',lambda r:r['irqSpans'].remove(rx_span(r)),
+                       reason='unexplained period store gap')
+    reject_interrupted('interrupted_period_missing_byte',
+        lambda r:arm(r,70)['timerCommit']['periodPublications'][0]['stores'].pop(2))
+    separated_image=Image()
+    separated_image.code[0x4430]=separated_image.code.pop(0x442c)
+    separated_image.flash[0x4430:0x4434]=separated_image.flash[0x442c:0x4430]
+    separated_layout=timer_commit_layout(separated_image)
+    separated=deepcopy(original)
+    for r in records(separated):
+        r['timerCommit']['binding']=deepcopy(separated_layout['observerBinding'])
+        for p in r['timerCommit']['periodPublications']:p['stores'][-1]['pc']=0x4430
+    reject('nonadjacent_linked_period_store',source=separated,image_layout=separated_layout,
+           reason='adjacent linked period stores')
+    assert len(controls)==35
     print(json.dumps(dict(scope=__doc__,positiveScopes=positives,negativeControls=controls,
-        composedReaders=composed,firmwareExecuted=False),indent=2))
-    print('PASS: complete36, dynamic11/10 transfers,30 raw/layout controls and2 composed-hook controls; no CPU execution')
+        composedReaders=composed,interruptedPublicationRegression=dict(
+            board='RF1000',generation=70,period=47338,publicationCycle=5411969,
+            nestedRx=[5411882,5411965],complete36=True,
+            originalReportSha256='a108407b8f759d166e1a589aaf7545b8691e049c22f9ee5f26ffad63f73d4612'),
+        firmwareExecuted=False),indent=2))
+    print('PASS: complete36, dynamic11/10 transfers,30 original +5 interrupted-store controls and2 composed-hook controls; exact RF1000 G70 boundary; no CPU execution')
 
 
 if __name__=='__main__':main()
