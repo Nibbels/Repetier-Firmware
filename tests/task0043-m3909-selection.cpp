@@ -134,7 +134,7 @@ static void boundaries(){
     // must not erase the selection. Stop reset only on accepted admission.
     for(bool goodWait:{false,true})for(bool allowed:{false,true}){
         reset();admitPrintMotion();autoPreset();assert(printJob.beginCompletion());
-        eq(1500,180);waitOK=goodWait;admitted=allowed;printJob.runCompletion(true);
+        eq(1500,180);waitOK=goodWait;admitted=allowed;printJob.runCompletion();
         eq(goodWait&&allowed?1000:1500,180);assert(presentations==unsigned(goodWait&&allowed));
         saved(1000,180);assert(!writes);++cases;
     }
