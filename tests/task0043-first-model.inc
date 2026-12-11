@@ -2,7 +2,6 @@
 // retirement, CMP and PrintJob owners; completed slots and hardware supplied.
 // The private once-per-segment activation hook publishes only integer state
 // and a sticky reset request. No linked ISR cost or physical reset is claimed.
-constexpr uint8_t FLAG_JOIN_FIRST_LAYER=32;
 constexpr int32_t oneMM=1280;
 #include "task0043-first-model-policy.inc"
 #include "task0043-observation-fence.inc"
@@ -60,7 +59,7 @@ void strictActivate(PrintLine& move){
     if(!strictCase)return;
     assert(PrintLine::queue.active()==&move&&!move.isWarmUp());
     InterruptProtectedBlock lock;
-    strictLastChange=strictLayer.activate(move,Printer::zMotion.nominalStepsLocked());
+    strictLastChange=strictLayer.activate(move,Printer::zMotion.nominalStepsLocked(),oneMM);
     ++strictActivations;
     if(strictLastChange==FirstModelLayer::Change::First)++strictFirstMinimums;
     if(strictLastChange==FirstModelLayer::Change::Lower){
@@ -79,7 +78,7 @@ void strictPublish(PrintLine& move,int32_t z,bool ordinaryHost,bool prime){
         &&!PrintLine::directMoveActive()&&!Printer::xyMotion.hasQueuedOvertravel()
         &&!Printer::zMotion.hasQueuedOvertravel()&&!Printer::toolHomingRequired();
     InterruptProtectedBlock lock;
-    const bool tagged=strictLayer.publish(move,z,ordinaryHost,prime,supported);
+    const bool tagged=strictLayer.publish(move,z,ordinaryHost,prime,supported,oneMM);
     assert((!strictExpectedTag||tagged)&&"eligible first model rejected after fresh prefix");
     assert(tagged==strictExpectedTag&&"strict first model membership differs from fixed command oracle");
     if(strictPublicationFromIdle)assert(Printer::printJob.isIdle());
@@ -422,10 +421,10 @@ static void strictPrimeContext(){
         InterruptProtectedBlock lock;
         const auto before=strictLayer.minimumHeight();
         const bool unused=strictLayer.unusedOpening(),pending=strictResetPending;
-        assert(!strictLayer.publish(prime,z,true,true,true)
+        assert(!strictLayer.publish(prime,z,true,true,true,oneMM)
                &&"known prime entered ordinary minimum classification");
         assert(!(prime.joinFlags&FLAG_JOIN_FIRST_LAYER));
-        assert(strictLayer.activate(prime,z)==FirstModelLayer::Change::None);
+        assert(strictLayer.activate(prime,z,oneMM)==FirstModelLayer::Change::None);
         assert(strictLayer.minimumHeight()==before&&strictLayer.unusedOpening()==unused
                &&strictResetPending==pending&&"known prime changed minimum, pending or opening");
     };

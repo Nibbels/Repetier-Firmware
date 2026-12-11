@@ -118,7 +118,9 @@ def main():
     tests = Path(__file__).resolve().parent
     root = tests.parent
     cpp, py, changed, actual, discard, command_owner = inputs(tests)
-    policy = (tests / "task0043-first-model-policy.inc").read_text()
+    # Run the existing independent lifecycle and mutation assertions against
+    # the production policy source, not a separately maintained implementation.
+    policy = (root / "Repetier/SenseOffsetMinimum.h").read_text()
     variants = [("selected", policy, None, None, None, None)]
     variants.append(("reference-rearm", replace(policy,
         "void loseReference(){minimum_=INT32_MIN;}", "void loseReference(){minimum_=INT32_MIN;unused_=true;}"),

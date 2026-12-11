@@ -4,7 +4,6 @@
 #include "minimum-reset-config.inc"
 #include "SenseOffsetControl.h"
 namespace minimumReset {
-constexpr uint8_t FLAG_JOIN_FIRST_LAYER=32;
 constexpr int32_t oneMM=100; // this existing Z fixture uses 100 steps/mm
 #include "task0043-first-model-policy.inc"
 
@@ -34,8 +33,8 @@ struct Session {
         controller.setThresholdDigits(1500);
         active=flat();
         {InterruptProtectedBlock lock;
-         assert(layer.publish(active,30,true,false,true));
-         assert(layer.activate(active,30)==FirstModelLayer::Change::First);}
+         assert(layer.publish(active,30,true,false,true,oneMM));
+         assert(layer.activate(active,30,oneMM)==FirstModelLayer::Change::First);}
         publish();settleCorrection();task0043Fence.observe(0,true);
         assert(zMotion.task0043CorrectionSettled());
     }
@@ -55,12 +54,12 @@ struct Session {
     }
     FirstModelLayer::Change activate(int32_t z) {
         PrintLine next=flat();
-        {InterruptProtectedBlock lock;assert(layer.publish(next,z,true,false,true));}
+        {InterruptProtectedBlock lock;assert(layer.publish(next,z,true,false,true,oneMM));}
         // This supplied nominal move runs the actual Z step owner. It is not
         // an XY/E planner schedule or a material-deposition measurement.
         nominalTo(z);active=next;
         InterruptProtectedBlock lock;
-        const auto change=layer.activate(active,zMotion.nominalSteps());
+        const auto change=layer.activate(active,zMotion.nominalSteps(),oneMM);
         if(change==FirstModelLayer::Change::Lower)lowerNotification();
         return change;
     }
