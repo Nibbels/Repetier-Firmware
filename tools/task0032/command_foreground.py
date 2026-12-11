@@ -20,7 +20,7 @@ INACTIVITY_ACTIVITY_BYTES = 4
 
 def required_layout():
     return {
-        'GCode':(GCODE_SLOT_BYTES,{'params':0,'params2':2,'N':4,'G':8,'X':10,'E':22,
+        'GCode':(GCODE_SLOT_BYTES,{'params':0,'params2':2,'N':4,'G':8,'X':10,'E':22,'F':26,
                                   'i_':38,'text':42,'T':44}),
         'CommandQueue':(QUEUE_COUNT_OFFSET+1,{'slots_':0,'read_':QUEUE_READ_OFFSET,
                          'write_':QUEUE_WRITE_OFFSET,'count_':QUEUE_COUNT_OFFSET}),
@@ -280,9 +280,10 @@ class CommandForeground:
     def can_finish(self):
         return len(self.retired)==len(self.lines) and self.count==self.pending==0
 
-    def report(self,tx_report):
+    def report(self,tx_report,expected_modal=None):
         c=self.c;lines=list(self.lines)
-        assert self.can_finish() and self.modal()==self.initial_modal
+        if expected_modal is None:expected_modal=self.initial_modal
+        assert self.can_finish() and self.modal()==expected_modal
         for rows in (self.admitted,self.staged,self.published,self.cleared,self.retired,self.spans):
             assert [r['line'] for r in rows]==lines
         assert [r['decoded']['line'] for r in self.frames]==lines
@@ -308,6 +309,6 @@ class CommandForeground:
             admissions=self.admitted,ackStaging=self.staged,ackPublications=self.published,
             ackClears=self.cleared,frameCalls=self.frames,asciiParserCalls=self.parsed,spanCalls=self.spans,
             executions=self.executed,retirements=self.retired,ackTimeline=acks,
-            finalCheckedStream='ASCII' if self.mode=='ascii' else 'Binary',modalState=self.initial_modal,releaseProof=False,
+            finalCheckedStream='ASCII' if self.mode=='ascii' else 'Binary',modalState=expected_modal,releaseProof=False,
             scope=('Actual finite checked G1 and G21 parse/queue/ACK/dispatch on shared CPU; ACK publication is not execution, wire completion or host receipt; actual planner append is reported separately; no global deadlines'
                 if self.motion_x is not None else 'Actual finite checked G21 parse/queue/ACK/dispatch on shared CPU; ACK publication is not execution, wire completion or host receipt; no planner refill or global deadlines'))

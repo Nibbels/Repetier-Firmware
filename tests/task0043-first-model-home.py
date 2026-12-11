@@ -38,27 +38,33 @@ static PrintLine modelSeed(){
 static void seedHomeModel(){
     homeModel=FirstModelLayer{};homeModelReferences=0;homeModelActive=true;
     homeOldModel=modelSeed();
+    InterruptProtectedBlock lock;
     if(!homeWantUnused){
         assert(homeModel.publish(homeOldModel,256,true,false,true));
-        auto later=modelSeed();assert(!homeModel.publish(later,512,true,false,true));
+        assert(homeModel.minimumHeight()==0);
+        assert(homeModel.activate(homeOldModel,256)==FirstModelLayer::Change::First);
+        auto later=modelSeed();assert(homeModel.publish(later,512,true,false,true));
+        assert(homeModel.minimumHeight()==256);
         assert(homeModel.eligible(&homeOldModel,256,true,true));
     }
     checkHomeModelPermission();
-    InterruptProtectedBlock lock;homeModelFence.discardLocked();
+    homeModelFence.discardLocked();
     assert(homeModelFence.beginLocked()&&homeModelFence.prepareLocked());
 }
 static void retireHomeModel(){
     if(!homeModelActive)return;
+    InterruptProtectedBlock lock;
     homeModel.loseReference();
-    InterruptProtectedBlock lock;homeModelFence.revokeLocked();++homeModelReferences;
+    homeModelFence.revokeLocked();++homeModelReferences;
     checkHomeModelPermission();
 }
 static void observeHomeModelPressure(){
     assert(homeModelActive&&homeModelReferences&&"reference retirement must precede the CMP callback");
     checkHomeModelPermission();++homeModelCallbacks;
+    InterruptProtectedBlock lock;
     assert(!homeModel.eligible(&homeOldModel,256,true,true));
     // A prepared observation cannot be revived or replaced during this wait.
-    InterruptProtectedBlock lock;assert(!homeModelFence.beginLocked()&&!homeModelFence.prepareLocked());
+    assert(!homeModelFence.beginLocked()&&!homeModelFence.prepareLocked());
 }
 '''
 
@@ -92,10 +98,14 @@ def inputs(tests):
         InterruptProtectedBlock lock;
         assert(homeModelFence.takeLocked()==!homeModelReferences&&"homing revived a prepared old observation");
     }
-    if(homeModelReferences)assert(!homeModel.eligible(&homeOldModel,256,true,true));
-    if(areAxisHomed()&&zMotion.compensationEnabled()){
-        auto next=modelSeed();
-        assert(homeModel.publish(next,256,true,false,true)==homeWantUnused);
+    {
+        InterruptProtectedBlock lock;
+        if(homeModelReferences)assert(!homeModel.eligible(&homeOldModel,256,true,true));
+        if(areAxisHomed()&&zMotion.compensationEnabled()){
+            auto next=modelSeed();
+            assert(homeModel.publish(next,256,true,false,true)==homeWantUnused);
+            assert(homeModel.activate(next,256)==(homeWantUnused?FirstModelLayer::Change::First:FirstModelLayer::Change::None));
+        }
     }
     ++homeModelCases;homeModelActive=false;
     std::printf("Task0043 homeAxis %s:''')
@@ -124,8 +134,8 @@ def main():
             (build / name).write_text(value)
         policy = pieces["task0043-first-model-policy.inc"]
         for name, count, mutated in (("single", 1, False), ("dual", 2, False), ("home-rearms", 1, True)):
-            candidate = replace(policy, "void loseReference(){layer_.retire();}",
-                                "void loseReference(){layer_.retire();unused_=true;}") if mutated else policy
+            candidate = replace(policy, "void loseReference(){minimum_=INT32_MIN;}",
+                                "void loseReference(){minimum_=INT32_MIN;unused_=true;}") if mutated else policy
             (build / "task0043-first-model-policy.inc").write_text(candidate)
             exe = build / name
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",

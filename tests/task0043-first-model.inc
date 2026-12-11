@@ -1,5 +1,7 @@
-// Bounded first-model composition. Actual planner, queue, initialization,
+// Bounded minimum-layer composition. Actual planner, queue, initialization,
 // retirement, CMP and PrintJob owners; completed slots and hardware supplied.
+// The private once-per-segment activation hook publishes only integer state
+// and a sticky reset request. No linked ISR cost or physical reset is claimed.
 constexpr uint8_t FLAG_JOIN_FIRST_LAYER=32;
 constexpr int32_t oneMM=1280;
 #include "task0043-first-model-policy.inc"
@@ -8,6 +10,9 @@ static FirstModelLayer strictLayer;
 static Fence strictFence;
 static unsigned strictPublications=0,strictTags=0,strictBoundaries=0,strictReferences=0;
 static unsigned strictRetirements=0,strictDirectionCalls=0,strictTimerDiscards=0;
+static unsigned strictActivations=0,strictFirstMinimums=0,strictLowerMinimums=0;
+static volatile bool strictResetPending=false;
+static FirstModelLayer::Change strictLastChange=FirstModelLayer::Change::None;
 static bool strictExpectedTag=false,strictExpectedPublication=false;
 static bool strictPublicationFromIdle=false;
 static uint32_t strictWaitRemainder=0;
@@ -30,13 +35,37 @@ int strictQueueCount(){return PrintLine::queue.count();}
 
 void strictReferenceLoss(){
     if(!strictCase)return;
-    strictLayer.loseReference();
-    InterruptProtectedBlock lock;strictFence.revokeLocked();++strictReferences;
+    InterruptProtectedBlock lock;
+    strictLayer.loseReference();strictResetPending=false;
+    strictFence.revokeLocked();++strictReferences;
 }
 void strictBeginSelection(){
     if(!strictCase)return;
-    strictLayer.beginSelection();
-    InterruptProtectedBlock lock;strictFence.revokeLocked();++strictBoundaries;
+    InterruptProtectedBlock lock;
+    strictLayer.beginSelection();strictResetPending=false;
+    strictFence.revokeLocked();++strictBoundaries;
+}
+static int32_t strictMinimumHeight(){InterruptProtectedBlock lock;return strictLayer.minimumHeight();}
+static bool strictEligible(PrintLine* move,int32_t z,bool moving=true,bool continuous=true){
+    InterruptProtectedBlock lock;
+    // This is motion membership only. The separate reset composition proves
+    // foreground S reset, settled Z and a newly accepted ADC conversion.
+    return strictLayer.eligible(move,z,moving,continuous);
+}
+static bool strictTakeReset(){
+    InterruptProtectedBlock lock;
+    const bool pending=strictResetPending;strictResetPending=false;return pending;
+}
+void strictActivate(PrintLine& move){
+    if(!strictCase)return;
+    assert(PrintLine::queue.active()==&move&&!move.isWarmUp());
+    InterruptProtectedBlock lock;
+    strictLastChange=strictLayer.activate(move,Printer::zMotion.nominalStepsLocked());
+    ++strictActivations;
+    if(strictLastChange==FirstModelLayer::Change::First)++strictFirstMinimums;
+    if(strictLastChange==FirstModelLayer::Change::Lower){
+        strictResetPending=true;strictFence.revokeLocked();++strictLowerMinimums;
+    }
 }
 void strictPublish(PrintLine& move,int32_t z,bool ordinaryHost,bool prime){
     if(!strictCase)return;
@@ -49,6 +78,7 @@ void strictPublish(PrintLine& move,int32_t z,bool ordinaryHost,bool prime){
         &&!Printer::printJob.commandsBlocked()&&!Printer::extrusionOutput.blocked()
         &&!PrintLine::directMoveActive()&&!Printer::xyMotion.hasQueuedOvertravel()
         &&!Printer::zMotion.hasQueuedOvertravel()&&!Printer::toolHomingRequired();
+    InterruptProtectedBlock lock;
     const bool tagged=strictLayer.publish(move,z,ordinaryHost,prime,supported);
     assert((!strictExpectedTag||tagged)&&"eligible first model rejected after fresh prefix");
     assert(tagged==strictExpectedTag&&"strict first model membership differs from fixed command oracle");
@@ -62,9 +92,11 @@ void strictPublish(PrintLine& move,int32_t z,bool ordinaryHost,bool prime){
 void strictRetireOne(){
     auto& q=PrintLine::queue;assert(q.count());
     const auto count=q.count(),index=q.readIndex();
-    auto* p=q.activateFront();
+    auto* p=q.active();
+    const bool initialized=p!=nullptr;
+    if(!p)p=q.activateFront();
     if(!p->isWarmUp()&&p->queueTaskId()==QueueTask::None){
-        StepExecutor::initializeQueuedPath(*p);
+        if(!initialized)StepExecutor::initializeQueuedPath(*p);
         assert(StepExecutor::queuedPrimarySteps==p->delta[p->primaryAxis]);
         assert((p->joinFlags&(FLAG_JOIN_START_FIXED|FLAG_JOIN_END_FIXED))
                ==(FLAG_JOIN_START_FIXED|FLAG_JOIN_END_FIXED));
@@ -88,6 +120,13 @@ void strictRetireOne(){
     ++strictRetirements;
 }
 static void strictRetireAll(){while(PrintLine::queue.count())strictRetireOne();}
+static void strictStart(PrintLine* selected){
+    auto& q=PrintLine::queue;
+    assert(!q.active());
+    while(&q.slot(q.readIndex())!=selected){assert(q.count());strictRetireOne();}
+    assert(q.activateFront()==selected&&!selected->isWarmUp());
+    StepExecutor::initializeQueuedPath(*selected);
+}
 
 void strictPeriodic(FirmwareState){
     assert(strictCase&&interruptsEnabled);
@@ -142,6 +181,7 @@ static void strictBoot(){
     EXTRUDER_TIMSK=otherTimer0Interrupts;duringQueueAdmission=nullptr;duringPeriodicActions=nullptr;
     hostFrame=nullptr;commandQueue=CommandQueue{};clockMs=1000;
     strictExpectedPublication=false;strictPublicationFromIdle=false;
+    strictResetPending=false;strictLastChange=FirstModelLayer::Change::None;
     strictWaitRemainder=0;strictBoundaries=0;strictReferences=0;
     strictOldActive=strictStopNext=strictDebtExpected=false;strictExecuted=strictDebtVisits=0;
     objectOutputs=0;outputAxes=0;motorShutdowns=0;
@@ -273,12 +313,142 @@ static void strictIdlePanel(){
     }
 }
 
+static void strictMinimumPaths(){
+    // All future lines are already queued while the first made line is still
+    // unexecuted. Publication cannot lower the live minimum or request reset.
+    strictBoot();
+    strictHost(0,384,0,false);
+    auto* made=strictHost(160,384,28,true);
+    strictHost(0,512,0,false);
+    auto* brim=strictHost(160,512,28,true);
+    strictHost(0,256,0,false);
+    auto* model=strictHost(160,256,28,true);
+    strictHost(0,512,0,false);
+    auto* second=strictHost(160,512,28,true);
+    strictHost(0,448,0,false);
+    auto* intermediate=strictHost(160,448,28,true);
+    assert(strictMinimumHeight()==0&&!strictResetPending
+           &&"lookahead changed the unexecuted minimum or reset request");
+    strictStart(made);
+    assert(strictMinimumHeight()==384&&strictLastChange==FirstModelLayer::Change::First&&!strictResetPending);
+    --made->stepsRemaining;assert(strictEligible(made,384));strictRetireOne();
+    strictStart(brim);
+    assert(strictMinimumHeight()==384&&strictLastChange==FirstModelLayer::Change::None
+           &&"higher extrusion closed or raised the minimum");
+    --brim->stepsRemaining;assert(!strictEligible(brim,512)&&!strictResetPending);strictRetireOne();
+    strictPreparedFence();strictStart(model);
+    assert(strictMinimumHeight()==256&&strictLastChange==FirstModelLayer::Change::Lower&&strictResetPending
+           &&"lower model did not replace the made-line minimum");
+    strictRevokedFence();--model->stepsRemaining;assert(strictEligible(model,256));strictRetireOne();
+    strictStart(second);--second->stepsRemaining;
+    assert(strictMinimumHeight()==256&&!strictEligible(second,512));strictRetireOne();
+    strictStart(intermediate);--intermediate->stepsRemaining;
+    assert(strictMinimumHeight()==256&&!strictEligible(intermediate,448));strictRetireOne();
+    assert(strictTakeReset()&&!strictTakeReset());
+
+    // Z-hop/XY travel are not layer observations; an equal return is eligible
+    // again. The same rule intentionally covers a later sequential object.
+    strictBoot();strictHost(160,256,28,true);strictRetireAll();
+    strictHost(0,768,0,false);strictHost(160,768,0,false);
+    strictHost(0,256,0,false);auto* returned=strictHost(160,256,28,true);
+    strictStart(returned);--returned->stepsRemaining;
+    assert(strictMinimumHeight()==256&&strictLastChange==FirstModelLayer::Change::None
+           &&strictEligible(returned,256)&&!strictResetPending
+           &&"equal return after Z-hop did not resume minimum membership");
+    strictRetireOne();
+
+    // Same-height custom purge intentionally stays part of the same minimum.
+    strictBoot();auto* samePurge=strictHost(160,256,28,true);
+    auto* sameModel=strictHost(160,256,28,true);
+    strictStart(samePurge);strictRetireOne();strictStart(sameModel);
+    --sameModel->stepsRemaining;
+    assert(strictMinimumHeight()==256&&strictEligible(sameModel,256)&&!strictResetPending);
+    strictRetireOne();
+    // A lower custom purge intentionally excludes a later higher model.
+    strictBoot();strictHost(0,128,0,false);strictHost(160,128,28,true);
+    strictHost(0,256,0,false);auto* higherModel=strictHost(160,256,28,true);
+    strictStart(higherModel);--higherModel->stepsRemaining;
+    assert(strictMinimumHeight()==128&&!strictEligible(higherModel,256)&&!strictResetPending);
+    strictRetireOne();
+
+    // Height/XYZ geometry alone cannot permanently consume the useful plane.
+    strictBoot();strictHost(0,1536,0,false);strictHost(160,1536,28,false);
+    strictHost(0,256,0,false);auto* afterHigh=strictHost(160,256,28,true);
+    strictStart(afterHigh);
+    assert(strictMinimumHeight()==256&&strictLastChange==FirstModelLayer::Change::First);
+    strictRetireOne();
+    strictBoot();strictHost(160,512,28,false);
+    strictHost(0,256,0,false);auto* afterDiagonal=strictHost(160,256,28,true);
+    strictStart(afterDiagonal);
+    assert(strictMinimumHeight()==256&&strictLastChange==FirstModelLayer::Change::First);
+    strictRetireOne();
+}
+
+static void strictShortMinimums(){
+    strictBoot();strictHost(0,512,0,false);strictHost(160,512,28,true);strictRetireAll();
+    assert(strictMinimumHeight()==512);
+    strictHost(0,384,0,false);auto* first=strictHost(1,384,1,true);
+    strictHost(0,256,0,false);auto* second=strictHost(1,256,1,true);
+    strictHost(0,128,0,false);auto* duringForeground=strictHost(1,128,1,true);
+    const unsigned before=strictLowerMinimums;
+    strictPreparedFence();strictStart(first);
+    assert(first->delta[first->primaryAxis]==1&&strictMinimumHeight()==384&&strictResetPending
+           &&"one-step lower segment lost its minimum or sticky reset");
+    assert(!strictEligible(first,384));strictRetireOne();
+    strictStart(second);
+    assert(second->delta[second->primaryAxis]==1&&strictMinimumHeight()==256&&strictResetPending);
+    strictRetireOne();strictRevokedFence();
+    assert(strictLowerMinimums==before+2&&strictTakeReset()&&!strictResetPending);
+    // The supplied scheduling seam runs another actual short activation after
+    // the foreground's atomic take, before its expensive reset work finishes.
+    // Clearing pending at the end of that work would lose this second request.
+    strictStart(duringForeground);
+    assert(duringForeground->delta[duringForeground->primaryAxis]==1
+           &&strictMinimumHeight()==128&&strictResetPending
+           &&"lower activation during foreground reset was lost");
+    strictRetireOne();
+    assert(strictLowerMinimums==before+3&&strictTakeReset()&&!strictTakeReset());
+}
+
+static void strictPrimeContext(){
+    // Explicit policy-level prime=true input, using original PrintLine guards.
+    // Actual M3912 production/phase timing remains in its existing replays;
+    // no synthetic concurrent host dispatch during StartLine::run is invented.
+    strictBoot();
+    const auto primeAt=[](int32_t z){
+        PrintLine prime{};
+        prime.dir=153;prime.primaryAxis=X_AXIS;prime.delta[X_AXIS]=20;prime.delta[E_AXIS]=3;
+        prime.stepsRemaining=19;prime.joinFlags=FLAG_JOIN_EXTRUDING|FLAG_JOIN_FIRST_LAYER;
+        InterruptProtectedBlock lock;
+        const auto before=strictLayer.minimumHeight();
+        const bool unused=strictLayer.unusedOpening(),pending=strictResetPending;
+        assert(!strictLayer.publish(prime,z,true,true,true)
+               &&"known prime entered ordinary minimum classification");
+        assert(!(prime.joinFlags&FLAG_JOIN_FIRST_LAYER));
+        assert(strictLayer.activate(prime,z)==FirstModelLayer::Change::None);
+        assert(strictLayer.minimumHeight()==before&&strictLayer.unusedOpening()==unused
+               &&strictResetPending==pending&&"known prime changed minimum, pending or opening");
+    };
+    primeAt(128);
+    assert(strictLayer.unusedOpening()&&!strictResetPending);
+    strictHost(0,384,0,false);strictHost(160,384,28,true);strictRetireAll();
+    primeAt(256);
+    assert(strictMinimumHeight()==384&&!strictLayer.unusedOpening()&&!strictResetPending);
+    strictPreparedFence();
+    strictHost(0,256,0,false);strictHost(160,256,28,true);strictRetireAll();
+    primeAt(128);
+    assert(strictMinimumHeight()==256&&!strictLayer.unusedOpening()&&strictResetPending);
+    strictRevokedFence();
+}
+
 void strictMain(){
     // Direct first model from idle must not require the later admitPrintMotion.
     strictBoot();strictPublicationFromIdle=true;
     auto* first=strictHost(160,256,28,true);
-    assert(!strictLayer.unusedOpening()&&!strictLayer.eligible(first,256,false,true));
-    strictRetireAll();strictHost(0,512,0,false);strictHost(160,512,28,false);strictRetireAll();
+    assert(strictMinimumHeight()==0&&"publication changed the executed minimum");
+    assert(!strictLayer.unusedOpening()&&!strictEligible(first,256,false,true));
+    strictRetireAll();assert(strictMinimumHeight()==256);
+    strictHost(0,512,0,false);strictHost(160,512,28,true);strictRetireAll();
     strictPreparedFence();Printer::disableCMPnow();Printer::zMotion.enableCompensation();
     assert(!strictLayer.unusedOpening()&&"reference loss reopened a consumed first-model right");
     strictHost(0,256,0,false);strictHost(160,256,28,false);strictRetireAll();
@@ -290,20 +460,25 @@ void strictMain(){
     Printer::disableCMPnow();Printer::zMotion.enableCompensation();
     strictHost(160,256,28,true);strictRetireAll();
 
-    // Post-flow positive fractional E defines first geometry but not a tag.
+    // Positive fractional intent consumes the lifecycle opening but, with no
+    // executed E step, establishes no physical minimum and requests no reset.
     strictBoot();auto* fractional=strictHost(160,256,0.1f,false);
     assert(!fractional->isEPositiveMove()&&(fractional->joinFlags&FLAG_JOIN_EXTRUDING));
-    assert(!strictLayer.unusedOpening());strictHost(160,256,28,true);strictRetireAll();
+    assert(!strictLayer.unusedOpening());strictRetireAll();
+    assert(strictMinimumHeight()==0&&!strictResetPending);
+    strictHost(160,256,28,true);strictRetireAll();
     strictBoot();strictHost(160,256,0.1f,false);strictHost(0,512,0,false);
-    strictHost(160,512,28,false);strictRetireAll();
+    strictHost(160,512,28,true);strictRetireAll();
+    assert(strictMinimumHeight()==512&&!strictResetPending);
 
-    // Published unsupported first model consumes, rather than postpones, its opening.
+    // A real unsupported context remains a reference/lifecycle barrier.
+    // Geometric XYZ/high prefixes are covered separately and do not close.
     strictBoot();Printer::disableCMPnow();strictHost(160,256,28,false);
     assert(!strictLayer.unusedOpening()&&"unsupported first model kept a delayed opening");
     Printer::zMotion.enableCompensation();strictHost(160,256,28,false);strictRetireAll();
     assert(!strictLayer.unusedOpening());
-    strictBoot();strictHost(160,512,28,false);strictHost(160,512,28,false);strictRetireAll();
-    assert(!strictLayer.unusedOpening());
+    strictBoot();strictHost(160,512,28,false);strictHost(160,512,28,true);strictRetireAll();
+    assert(!strictLayer.unusedOpening()&&strictMinimumHeight()==512);
 
     // Internal positive E (the prime's publication class), invalid zero flow
     // and negative post-flow intent do not establish the model's first layer.
@@ -352,7 +527,8 @@ void strictMain(){
     strictIdlePanel();
     strictBoot();strictHost(160,256,28,true);strictCompletion(true);
     assert(outputAxes==2&&motorShutdowns==1&&strictLayer.unusedOpening());
+    strictMinimumPaths();strictShortMinimums();strictPrimeContext();
 
-    std::printf("Task0043 strict first model: publications=%u tags=%u retired=%u; prepublication/idle/fractional/rejection/reference/unsupported/completion/slot reuse/Advance controls PASS (completed motion supplied)\n",
-                strictPublications,strictTags,strictRetirements);
+    std::printf("Task0043 executed layer minimum: publications=%u candidates=%u retired=%u activations=%u first=%u lower=%u; 0.3/0.4/0.2, hop/equal, same/lower purge, high/XYZ prefix, short pending, lookahead, prime policy and lifecycle PASS (completed motion supplied; reset service separate)\n",
+                strictPublications,strictTags,strictRetirements,strictActivations,strictFirstMinimums,strictLowerMinimums);
 }

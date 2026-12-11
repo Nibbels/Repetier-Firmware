@@ -2,10 +2,10 @@
 
 ## Wiedereinstieg
 
-1. **Ziel / offene Abnahmefrage:** Stimmen für alle 36 deklarierten Ein-Schritt-Generationen die unabhängig erwarteten nominalen Zielzeitpunkte mit den wirklichen Timer1-Commits, Restfortsetzungen und Verbräuchen überein? Zeitursprung und TOP müssen aus tatsächlichen Latch-/Storebytes folgen, nicht aus gespeicherten Zusammenfassungen.
-2. **Qualifizierte Grundlage:** Main `1418a5f907adb07aa5b5a83716f653d4d9579b04` ist mit Canonical #2778 / Native #1214 / Supplemental #1734, tatsächlichen Artefakten, frischen CU02772, neun G1-Fällen, Full36 und bewusstem KEEP vollständig abgenommen; [exakter Abschluss](Task0032-throughput-next.md#exakter-main-1418--abgenommen). Der ältere qualifizierte RF1000/43291-Pilot bleibt getrennt erhalten. Seitdem liegen vier echte d162-Timeraufzeichnungen vor, deren Gesamtvalidierung noch nicht bestanden ist.
-3. **Gesicherte Reparatur / Prüfstatus:** Die d162-Pflicht-CI und vier tatsächlichen XE-Ausführungen sind erfolgreich, der unveränderte Erstfehler der zusätzlichen Timer-CLI bleibt erhalten. Die gesicherte enge Reparatur `39e64802c1ef679e448808cb76902c3c61b1cb6c` auf `task/Task0032-g1-timer-irq-boundary` ändert ausschließlich den Offline-Verbraucher und seinen Regressionstest. Quellenhashes: Consumer `76ce323eeb9ee90d97b55a897dd30d41fbf894ab53213d2666fb2efaaea00ff5`, Test `fa3e96e1a5063ed8cde3a2eca2910890c456a4ebdccff6a54d71de956f3ae0da`. Gezielter Hosttest mit alten 30+2, realem G70-Grenzfall und fünf zusätzlichen Ablehnungen PASS; unabhängige Quellreview PASS. Der vollständige Offline-Vierlauf gegen die originalen d162-Berichte besteht mit 4×36 Nominal-/Energie-/Timerfällen und sieben Berichtskontrollen. Das ist Reparaturvorprüfung, keine neue exakte Main-Abnahme.
-4. **Nächster Schritt:** Reparatur sichern und auf dem aktuellen Main komponieren, anschließend reguläre exakte Push-CI und tatsächliche Artefakt-/Imagebindung sowie verpflichtenden Vier-Board-Timer-/Passivitätsnachweis abschließen. Keine Firmware- oder Observeränderung, keine freie Zeittoleranz. Alle älteren Fehlerbelege und die getrennte heterogene Vorbereitung bleiben erhalten. Letzter vollständig qualifizierter Main bleibt bis dahin 1418.
+1. **Ziel / Abnahmestand:** Der unabhängig erwartete nominale Timer1-Zielzeitpunkt ist für alle36 deklarierten Ein-Schritt-Generationen auf vier tatsächlichen Boards vollständig an Latch-/Store-/Return-/Ownerdaten gebunden. Der vereinbarte endliche Timerumfang ist abgeschlossen; allgemeine Deadline-, positive CMP-/Pending-/Wrap- und Releasefragen bleiben offen.
+2. **Qualifizierte Grundlage:** Main `6745d22e4aa3eb0daa8909903a4bb236f9b7cfac`, Canonical #2780 / Native #1216 / Supplemental #1736, tatsächliche Artefakte, frische CU02772, vier neue XE-Fälle, Full36-/Timer-CLI und vollständige Passivität sind abgenommen. Acceptance SHA-256 `623cd3a91ee2510cf8b5449cf574c73046e040a4a341edb57bee2ce1a9bbe990`. Die fünf X-/Slow-Fälle bleiben Originale der ebenfalls qualifizierten1418-Referenz; deren verifiziert aufbewahrtes Archiv gilt wegen tatsächlicher Imagegleichheit weiter. d162 wird nicht rückwirkend abgenommen.
+3. **Gesicherte Reparatur / Prüfstatus:** Reparaturquelle `39e64802c1ef679e448808cb76902c3c61b1cb6c` und ihre beiden Postimages sind auf dem exakten6745-Main vollständig qualifiziert. Keine Firmware-/Observeränderung oder freie Zeittoleranz. Alle ursprünglichen d162-Rohdaten, Erstfehler und Vorprüfungen bleiben erhalten. Der private abschließende PC-Key-Adapter benötigte ausschließlich die kanonische Rekonstruktion von vier JSON-PC-Mappings; exakter Layoutdigestvergleich und Originaldaten blieben erhalten.
+4. **Nächster Schritt:** Endstand als qualifizierte Grundlage der heterogenen Mehrschrittvorbereitung verwenden. Der separate Werkzeugstand `d52598b3` ist quellen-/hostgeprüft, jedoch noch ohne tatsächlichen heterogenen Capture. Die hier beschriebenen36 Ein-Schritt-Fälle werden nicht stillschweigend auf Cruise, andere Deadlineformen oder globale Lastgrenzen ausgedehnt.
 
 ## Reproduzierter Verbraucherfehler auf d162
 
@@ -91,3 +91,37 @@ Vier neue XE-Fälle werden auf dem tatsächlichen neuen Main-Artefakt einmal erf
 Die Wiederverwendung der fünf alten X-/Slow-Fälle ist eng begründet: im Streamdiff werden nur fünf Zeilen ergänzt, sämtliche neuen Pfade durch energy_boundaries beziehungsweise energy_before geschützt; die Instanz entsteht ausschließlich für xe-quarter-96. Der bloße Modulimport installiert keine Hooks. Tatsächliche Image-/Produktions-/Parameter- und übrige Producer-Gleichheit sind vor Wiederverwendung erforderlich. Originalberichte behalten ihre alten Identitäten; kein alter Bericht wird als neuer Capture bezeichnet. Eine reale Eingabe- oder Imageabweichung hebt diese Wiederverwendung für den betroffenen Fall auf.
 
 Für vier frische XE ist nach getrennter echter Commit-/Archiv-/Imageauthentifizierung ausschließlich folgende Vergleichsprojektion erlaubt: rows[*].newGenerationEnergyBoundaries.records[*].timerCommit entfernen, zwei Producerhashes für g1_stream_linked.py und g1_energy_witness.py auf die alten authentifizierten Werte zurückprojizieren sowie oberste testedMerge-/archiveSha256-Werte in der Vergleichskopie explizit auf die Referenz abbilden. ELF/imageAuthentication, die übrigen fünf Producerhashes und alle Ausführungsdaten bleiben unverändert. Vollständig serialisierte Bytes müssen gleich den tatsächlichen1418-Referenzen sein; Rohberichte bleiben unverändert.
+
+## Exakter Main 6745 — abgenommen
+
+Exakter Prüfling `6745d22e4aa3eb0daa8909903a4bb236f9b7cfac`, Tree `4db2597ec13cbdba39d495578b604d5212500f71`, Eltern `c6c3ad3da1834f1859d609eb6e59f2c3a7f41b82` und Reparaturquelle `39e64802c1ef679e448808cb76902c3c61b1cb6c`. [Canonical #2780](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48742121083), [Native #1216](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48742121023), [Supplemental #1736](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48742120982) sind SUCCESS/Attempt1 auf genau diesem SHA.
+
+Tatsächliches Canonical-Artefakt16501272200:80960035 B,SHA-256 `e7b976bb8cda4fc6b2875980cbdd80a2386e71aff79b1bf637736980e709f2c1`; Native16501942337:30175062 B,SHA-256 `8f6ddcad948ed436fdf27b21ccd8b3d8c2cf354949b3d705b8223affeafa56c2`. Alle203 Produktionsblobs/Modi,143 Runtimequellen und792 tatsächlich gestagten Quellen sind gebunden. Native/CMake je vier Boards, finaler ZIP-Paarvergleich mit sechs Kontrollen, frischeCU02772 genau einmal, r16-CFG, IRQ-/Timing-/Ressourcenvergleich und Timerhost35+2 PASS.
+
+Vier neue XE-Ausführungen auf diesen tatsächlichen Images und die verpflichtende gepflegte CLI bestehen beim ersten Lauf. Je Board sind alle36 Maxima, Nominalperioden, Energiegenerationen, Timerpublikationen und Verbräuche vollständig gebunden; sieben Berichtskontrollen bleiben erhalten.
+
+| Board | Timer1-Ränder | tatsächliche Starts / Transfers | größter beobachteter Guardzuschlag | SHA-256 des originalen neuen XE-Berichts |
+|---|---:|---:|---:|---|
+| RF1000 |143|25/11|710 Takte|`1321708658e019ae66e306f7d0cc06c46e3813557d2c23caad3021526785a87a`|
+| RF2000 |162|26/10|724 Takte|`13f8de6295f28f34e2adabef3018535c2d67fc7e14eeb7398689340336972c73`|
+| RF2000v2 |121|25/11|883 Takte|`a16cd006f60712bdc19c5a69da250164a824da32c928ddce36f33e35f55d2a1b`|
+| RF2000-X44 |157|26/10|792 Takte|`fc93fbb928021186e5a144195e5ad3f706d001b5184a4f49388459d9825118e9`|
+
+Jeweils kleinste beobachtete Compare-Reserve38 Takte und größter Guard-Read→Return-Abstand112 Takte. Dies sind endliche tatsächliche Tracewerte, keine globale WCET-/Arrival-/Deadlinegrenze und keine physische E-Pulsabstandsfreigabe.
+
+| Abschlussbeleg | Bytes | SHA-256 |
+|---|---:|---|
+| `ci-audit/6745d22e/acceptance.json` |777969|`623cd3a91ee2510cf8b5449cf574c73046e040a4a341edb57bee2ce1a9bbe990`|
+| `technical-artifact-gates.json` |187141|`0a35b8bd6eb1ae78c82d4d7a04ab3a93990de8dc4d2d8a19e7e420d471ed86e2`|
+| `g1-timer-binding.json` |375405|`7397b53977aeda85fb5963e4a00d53fb33768ce37cc1eb63680db6171fb1e7fd`|
+| `diagnostics/main-6745d22e-g1-timer/matrix.json` |2650|`be24421f35b95f9c02df743e000eda2d7cb4f368c8dd557f09a3744e9596e1f5`|
+| `timer-verification.json` |245161|`afe2a21efe699ed9b6b2593264dfadc4c509ba3adf3725950f137d0c183d9351`|
+| `multi-review/timer-four-passivity-6745/passive-identity.json` |122064|`555eecf883d2bcc9aeb0709df8fd096a8e8270509cf96e76a788ae2655d2f030`|
+
+Die unabhängige Passivität lief genau einmal ohne Firmware-/CLI-Wiederholung. Nach ausschließlich Entfernung der Timerrecords, Rücksetzung der zwei Producerpins und separat authentifizierter oberster Commit-/Archividentitäten sind sämtliche vollständigen neuen Berichtbytes identisch1418. Die vier X-Referenzen plus RF1000-Slow bleiben ausdrücklich die fünf originalen1418-Berichte; es wird keine neue Neuner-Ausführung behauptet.
+
+Alle20 tatsächlichen Images einschließlich ELF sowie M115-Inhalte/Lagen sind exakt1418. Flash/SRAM, numerische/boolesche IRQ- und bedingte Stack-/Leasewerte bleiben gleich. Root verwendet ausdrücklich das verifiziert aufbewahrte1418-Canonical-Archiv (80948068 B,SHA-256 `7062e44a75d2e559903bd7b0f49e23c79053014b9ab4d2a6e7fbaf7d1dac59e4`, bestätigter Upload und identischer Readback). Neue genaue Run-/ZIP-/Quellen-/Reportidentitäten bleiben getrennt. Root-Entscheidung `retention-disposition.json`,2604 B,SHA-256 `40e0b3f82094b01f36294145fe9980e27240fe4c5fb250458653667beebdb73d`; kein redundanter Canonical-/Native-Upload.
+
+Der private G1-Schlussbinder wurde zunächst durch lexikografisch sortierte JSON-Stringschlüssel statt ursprünglicher Integer-PC-Schlüssel gestoppt. Ausschließlich die vier benannten PC-Mappings werden jetzt mit vollständigem kanonischem Dezimal-Roundtrip rekonstruiert; alle vier exakten CLI-Layoutdigests stimmen. Erstbefund und Adapterdelta sind erhalten. Kein Report, technischer Teilabschluss oder Prüfkriterium wurde umgeschrieben.
+
+Dieser reine Dokumentationsnachfolger ändert keine6745-CI-Eingaben und ist kein neuer exakter Build. d162 bleibt mit seinem ursprünglichen Verbraucherfehler erhalten. Allgemeine Deadline-/Full-Case-, positive CMP-/Pending-/Wrap-, erschöpfte E-Retry-, generische Cruise-, sustained20k-, Thermal-/Stack-, Hardware- und Releasepflichten bleiben unverändert offen.

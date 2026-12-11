@@ -1,8 +1,9 @@
-"""Private first-model transaction on actual publication and lifecycle owners.
+"""Private executed minimum on actual publication, activation and lifecycle owners.
 
 Completed nominal slots, homing outcome, hardware and foreground time are
 finite fixture inputs. This is not a Timer1 timing or physical deposition
-claim. Historical first-layer/epoch outputs remain independent and unchanged.
+claim. The selected strict closure of b776 is replaced by the owner-approved
+minimum. Historical first-layer/epoch outputs remain independent and unchanged.
 """
 import os
 from pathlib import Path
@@ -53,6 +54,7 @@ def inputs(tests):
     cpp = replace(cpp, "void poll();", """void poll();
 struct PrintLine;
 void strictPublish(PrintLine&,int32_t,bool,bool);
+void strictActivate(PrintLine&);
 void strictReferenceLoss();
 void strictBeginSelection();
 bool strictCase=false;
@@ -83,6 +85,8 @@ void strictMain();
     executor = read("StepExecutor.cpp")
     actual = section(executor, "static inline bool pendingNominalExtrusionLocked()", "\n/**")
     actual += section(executor, "inline void StepExecutor::finishMove(", "uint32_t StepExecutor::finishQueuedSegment(")
+    actual = replace(actual, "    nominalFeedrate_=move.fullSpeed;\n}",
+        "    nominalFeedrate_=move.fullSpeed;\n    strictActivate(move);\n}")
     queue = read("MoveQueue.h")
     discard = section(queue, "inline void PrintLine::discardQueuedMoves() {", "\ninline void PrintLine::queueTask(")
     discard = replace(discard, "inline void PrintLine::discardQueuedMoves() {", "void strictDiscardQueue() {")
@@ -115,26 +119,40 @@ def main():
     root = tests.parent
     cpp, py, changed, actual, discard, command_owner = inputs(tests)
     policy = (tests / "task0043-first-model-policy.inc").read_text()
-    variants = [("selected", policy, None, None, None)]
+    variants = [("selected", policy, None, None, None, None)]
     variants.append(("reference-rearm", replace(policy,
-        "void loseReference(){layer_.retire();}", "void loseReference(){layer_.retire();unused_=true;}"),
-        None, None, "reference loss reopened a consumed first-model right"))
+        "void loseReference(){minimum_=INT32_MIN;}", "void loseReference(){minimum_=INT32_MIN;unused_=true;}"),
+        None, None, None, "reference loss reopened a consumed first-model right"))
     variants.append(("prefix-consumes", replace(policy, "if(!model)return false;",
-        "if(!model){unused_=false;return false;}"), None, None,
+        "if(!model){unused_=false;return false;}"), None, None, None,
         "travel or E-only prefix consumed the first-model right"))
     variants.append(("unsupported-delays", replace(policy, "        if(unused_){\n",
-        "        if(unused_){\n            if(!supported)return false;\n"), None, None,
+        "        if(unused_){\n            if(!supported)return false;\n"), None, None, None,
         "unsupported first model kept a delayed opening"))
     variants.append(("fresh-prefix-denied", replace(policy, "        if(unused_){\n",
-        "        if(unused_){\n            if(PrintLine::hasLines())return false;\n"), None, None,
+        "        if(unused_){\n            if(PrintLine::hasLines())return false;\n"), None, None, None,
         "eligible first model rejected after fresh prefix"))
     commands = (root / "Repetier/Commands.cpp").read_text()
     variants.append(("pending-only-settlement", policy, replace(commands,
-        "settled = advance.drain();", "settled = !advance.pendingSteps();"), None,
+        "settled = advance.drain();", "settled = !advance.pendingSteps();"), None, None,
         "pending zero does not establish settled Advance"))
     variants.append(("nested-release", policy, None, replace(command_owner,
         "        loopFeatures();", "        loopFeatures();\n        Printer::printJob.servicePendingOutput(HAL::timeInMilliseconds());"),
-        "nested service released an old command frame"))
+        None, "nested service released an old command frame"))
+    variants.append(("publication-minimum", replace(policy,
+        "        move.joinFlags|=FLAG_JOIN_FIRST_LAYER;", "        minimum_=z;\n        move.joinFlags|=FLAG_JOIN_FIRST_LAYER;"),
+        None, None, None, "publication changed the executed minimum"))
+    variants.append(("higher-closes", replace(policy,
+        "        if(executedZ<minimum_)",
+        "        if(executedZ>minimum_){minimum_=INT32_MIN;return Change::None;}\n        if(executedZ<minimum_)"),
+        None, None, None, "higher extrusion closed or raised the minimum"))
+    variants.append(("short-activation-skipped", policy, None, None,
+        replace(actual, "    strictActivate(move);", "    if(move.delta[move.primaryAxis]>1)strictActivate(move);"),
+        "one-step lower segment lost its minimum or sticky reset"))
+    variants.append(("known-prime-included", replace(policy,
+        "const bool model=ordinaryHost&&!prime&&move.isXOrYMove()",
+        "(void)prime;\n        const bool model=ordinaryHost&&move.isXOrYMove()"),
+        None, None, None, "known prime entered ordinary minimum classification"))
     with TemporaryDirectory(prefix="rfx-task0043-first-model-") as directory:
         temp = Path(directory)
         fw = temp / "Repetier"
@@ -152,17 +170,17 @@ def main():
                 (overlay / source.name).symlink_to(source, target_is_directory=source.is_dir())
         (overlay / "pause-sense-offset.cpp").write_text(cpp)
         (overlay / "pause-sense-offset.py").write_text(py)
-        (overlay / "strict-executor.inc").write_text(actual)
         (overlay / "strict-discard.inc").write_text(discard)
-        for name, selected_policy, selected_commands, selected_command_owner, expected in variants:
+        for name, selected_policy, selected_commands, selected_command_owner, selected_actual, expected in variants:
             (overlay / "task0043-first-model-policy.inc").write_text(selected_policy)
+            (overlay / "strict-executor.inc").write_text(selected_actual or actual)
             (overlay / "task0043-first-model-command.inc").write_text(selected_command_owner or command_owner)
             (fw / "Commands.cpp").write_text(selected_commands or commands)
             env = dict(os.environ)
             env.pop("TASK0043_FIRST_MODEL_EXPECT", None)
             if expected:env["TASK0043_FIRST_MODEL_EXPECT"] = expected
             subprocess.run([sys.executable, overlay / "pause-sense-offset.py"], check=True, env=env)
-        print("Task0043 strict first model negative controls: 6 compiled reference/prefix/unsupported/settlement/outer-release regressions rejected PASS")
+        print("Task0043 executed minimum negative controls: 10 compiled reference/prefix/context/settlement/outer-release/lookahead/higher-close/short-activation/prime regressions rejected PASS")
 
 
 if __name__ == "__main__":
