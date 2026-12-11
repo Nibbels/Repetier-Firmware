@@ -1849,7 +1849,7 @@ int main(int argc, char** argv) {
         else if (std::strstr(name, "-entry-admission-stale")) delayAutotuneAdmission = true;
         else if (!std::strcmp(name, "autotune-entry-disabled")) t.sensorType = 0;
         else if (!std::strcmp(name, "autotune-entry-latched")) Printer::latchOutputInhibit(true);
-        else if (!std::strcmp(name, "autotune-entry-decoupled")) t.setSensorDecoupled(true);
+        else if (!std::strcmp(name, "autotune-entry-decoupled")) t.setSensorDecoupled();
         else if (!std::strcmp(name, "autotune-entry-legacy-rejected")) Printer::latchOutputInhibit(false);
         else if (!std::strcmp(name, "autotune-entry-high")) temperatureAdcValues[t.adcIndex()] = 820;
         else if (!std::strcmp(name, "autotune-entry-absolute")) temperatureAdcValues[t.adcIndex()] = 1195;

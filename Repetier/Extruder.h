@@ -48,7 +48,6 @@ public:
     static constexpr millis_t decoupleTestPeriod = 12000; ///< Rise/initial hold test interval in ms.
     const uint16_t heaterCutoffC; ///< Immutable measured-temperature ceiling.
     enum : uint16_t { BedAbsoluteCeilingC=BedTemperatureLimit::AbsoluteC,
-                      BedDefaultCutoffC=BedTemperatureLimit::DefaultC,
                       BedTargetMarginC=BedTemperatureLimit::MarginC };
     uint16_t effectiveCutoffC() const {
         return pwmIndex==NUM_EXTRUDER && heaterCutoffC>bedLimit_.monitor()
@@ -228,26 +227,19 @@ public:
         // Beim ersten start setzt man den timer auf "jetzt". Es dauert also bis zum ersten check nicht 1 sekunde sondern so wie die config eingestellt ist.
         // Erst danach macht der code jede sekunde den "Wackelcheck".
         lastDecoupleTest = t;
-        lastDecoupleTemp = targetTemperatureC;
         // Switch active test method to "temperature has to stay where it was":
         setDecoupleHold();
     }
 
-    //4 Funktionen um die Sensorstatus Flags in den einzelnen TemperatureController zu schreiben.
-    inline void setSensorDefect(bool on) {
-        if (on)
-            flags |= TEMPERATURE_CONTROLLER_FLAG_SENSDEFECT;
-        else
-            flags &= ~TEMPERATURE_CONTROLLER_FLAG_SENSDEFECT;
+    // Confirmed sensor faults remain latched for this boot.
+    inline void setSensorDefect() {
+        flags |= TEMPERATURE_CONTROLLER_FLAG_SENSDEFECT;
     }
     inline bool isSensorDefect() {
         return flags & TEMPERATURE_CONTROLLER_FLAG_SENSDEFECT;
     }
-    inline void setSensorDecoupled(bool on) {
-        if (on)
-            flags |= TEMPERATURE_CONTROLLER_FLAG_SENSDECOUPLED;
-        else
-            flags &= ~TEMPERATURE_CONTROLLER_FLAG_SENSDECOUPLED;
+    inline void setSensorDecoupled() {
+        flags |= TEMPERATURE_CONTROLLER_FLAG_SENSDECOUPLED;
     }
     inline bool isSensorDecoupled() {
         return flags & TEMPERATURE_CONTROLLER_FLAG_SENSDECOUPLED;
