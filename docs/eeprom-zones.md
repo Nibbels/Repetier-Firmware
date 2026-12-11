@@ -39,6 +39,26 @@ Fixed physical tool/driver placeholders remain canonical on single-tool images, 
 
 M205 reports the supported inventory; M206 checks syntax, exact field address/type/width, board availability and live admission; it is not raw memory access. M502 explicitly restores configuration defaults under safe admission; M500/M501 and M503 alias are not current dispatched commands. The old bulk-save/load descriptions are historical. See [GCodeCommands.cpp](../Repetier/GCodeCommands.cpp), [GCodeSystem.cpp](../Repetier/GCodeSystem.cpp) and [runtime](../Repetier/EepromZoneRuntime.cpp). The LCD/panel and controller persistence helpers use the same validated storage owner. Do not expose metadata, retired or unsupported fields by reusing old IDs. Boot and full reset are not automatic thermal commissioning.
 
+### Case fan preference
+
+For X45's case-fan role, the existing `F_RF_FET3_MODE` byte stores **0 = Auto,
+1 = Off**. Previously valid case-fan records already contained zero, so a
+normal firmware update retains automatic operation. Factory defaults also
+write zero. The alternative FET3 accessory role keeps its original 0 = Off,
+1 = On meaning. The field address, Lighting record length and schema identity
+are unchanged; values outside the role's admitted domain still trigger the
+normal semantic recovery path.
+
+The Ports menu stores the selected mode through the settings owner. Boot loads
+that choice before CaseFan initializes its output low; a subsequent hot target
+can start it only in Auto mode. A successful runtime Restore Defaults likewise
+initializes the case fan safely and restores Auto. M3120/M3121 change only the
+live mode/delay, and M3300 P3 changes only the live output. The M205 description
+states the stored case-fan byte meaning, while M206 remains read-only for that
+field. M206 edits to other Lighting fields preserve the current volatile
+case-fan mode, output and pending cooldown. Thermal override and terminal
+reset never write this preference.
+
 ### Stepper inactivity timeout (CU-002)
 
 M84 S accepts whole seconds 0..3600; 0 disables the stepper inactivity timer. M84 without S retains its explicit motor shutdown path. The panel and M206 stepper idle timeout use the same maximum (3600000 ms); the M206 address/type and EEPROM field size are unchanged. Invalid M84/M206 values are rejected, not wrapped or silently applied. The separate system shutdown timer and M3121 case-fan delay retain their existing policy.

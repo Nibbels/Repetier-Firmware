@@ -7,6 +7,7 @@
 #include "BedMesh.h"
 #include "GCodeInput.h"
 #include "ScanSettings.h"
+#include "CaseFan.h"
 
 using namespace EepromZones;
 namespace {
@@ -122,6 +123,9 @@ bool loadFull(bool reset,bool startup) {
     // owns their initialization after the settings have been applied.
     if(!startup) {
         AccessoryOutputs::initializeBoardOutputs();
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
+        CaseFan::initialize();
+#endif
         AccessoryOutputs::initializeCaseLight();
     }
     loaded=true;
@@ -350,9 +354,17 @@ bool EEPROM::update(GCode* com) {
             }
             return false;
         }
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
+        const bool caseFanEnabled=CaseFan::enabled();
+#endif
         if(!live.applyBlock(id,data,n,alerts))return false;
         if(motionBlock(id))live.finishMotion();
         if(id==EepromZones::Lighting) {
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
+            // M206 cannot edit the case-fan preference. Editing another
+            // port must preserve the volatile M3120/M3121 mode and timer.
+            CaseFan::restoreEnabled(caseFanEnabled);
+#endif
             AccessoryOutputs::initializeBoardOutputs();
             AccessoryOutputs::initializeCaseLight();
         }
@@ -500,6 +512,14 @@ bool EEPROM::storeMicrostepConfiguration(Drv8711::MicrostepGroup group, Drv8711:
     return accept(s.patchAndPublish(edits,1+members,publish));
 }
 void EEPROM::storeCaseLight(bool on){persist(Patch::byte(Field::F_RF_CASE_LIGHT_MODE,on));}
+void EEPROM::storeCaseFanEnabled(bool enabled) {
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
+    // Existing case-fan records contain zero: retain their automatic mode.
+    persist(Patch::byte(Field::F_RF_FET3_MODE,!enabled));
+#else
+    (void)enabled;
+#endif
+}
 void EEPROM::storeFet(uint8_t channel,bool on) {
     if(channel<1 || channel>3)return;
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2

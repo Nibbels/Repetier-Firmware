@@ -231,6 +231,7 @@
     #define UI_TEXT_230V_OUTPUT "230V Output: %ou"
     #define UI_TEXT_FET1_OUTPUT "X42 Mosfet1: %ol"
     #define UI_TEXT_FET2_OUTPUT "X44 Mosfet2: %on"
+    #define UI_TEXT_CASE_FAN "X45 Case fan %oc"
     #define UI_TEXT_ACTION_FANSPEED "Fan Speed:%Fs%%%"
     #define UI_TEXT_PAGE_EXTRUDER1 "E0:%e0/%E0\002C->%o0"
     #define UI_TEXT_PAGE_EXTRUDER2 "E1:%e1/%E1\002C->%o1"

@@ -1,5 +1,6 @@
 #include "Repetier.h"
 #include "HotendCoolers.h"
+#include "CaseFan.h"
 #include "EepromZoneLive.h"
 #include "EepromZoneCodec.h"
 #include "EepromZoneValidation.h"
@@ -128,6 +129,8 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         w.u8(Field::F_RF_FET2_MODE,FET2_IS_ACCESSORY?AccessoryOutputs::state(AccessoryOutputs::Output::Fet2):0);
 #if FET3_IS_ACCESSORY
         w.u8(Field::F_RF_FET3_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::Fet3));
+#elif X45_IS_CASE_FAN
+        w.u8(Field::F_RF_FET3_MODE,!CaseFan::enabled());
 #else
         w.u8(Field::F_RF_FET3_MODE,0);
 #endif
@@ -248,6 +251,8 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
         if(FET2_IS_ACCESSORY)AccessoryOutputs::stage(AccessoryOutputs::Output::Fet2,d.u8(Field::F_RF_FET2_MODE));
 #if FET3_IS_ACCESSORY
         AccessoryOutputs::stage(AccessoryOutputs::Output::Fet3,d.u8(Field::F_RF_FET3_MODE));
+#elif X45_IS_CASE_FAN
+        CaseFan::restoreEnabled(d.u8(Field::F_RF_FET3_MODE)==0);
 #endif
 #endif
         break;

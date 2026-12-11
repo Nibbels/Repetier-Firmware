@@ -519,7 +519,7 @@ void Extruder::manageTemperatures() {
         Gpio::Pin<THERMAL_ALARM_PIN>::write((HAL::timeInMilliseconds()%1000)<250 ? HIGH : LOW);
 #endif
 #if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-        CaseFan::turnOn();
+        CaseFan::overrideOutput(true);
 #endif
         // Revoke again before the completed watchdog pass, independently
         // of any controller/auto-tune branch above.
@@ -813,7 +813,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     relayObservation.begin(started,currentTemperatureC,autotunePowerLimit,HAL::outputDuty(pwmIndex));
     if(!firstObservation.rawKnown)relayObservation.invalidate();
 #if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-    if (!bed) CaseFan::turnOn();
+    if (!bed && CaseFan::enabled()) CaseFan::turnOn();
 #endif
 
     for (;;) {

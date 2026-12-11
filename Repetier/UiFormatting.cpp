@@ -18,6 +18,7 @@
 // LCD template parsing and field rendering; no menu navigation or setting edits.
 
 #include "Repetier.h"
+#include "CaseFan.h"
 #include "TemperatureSensorCatalog.h"
 #include "StepExecutor.h"
 #include "ZScrewAdjustment.h"
@@ -422,6 +423,12 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
                 addStringP(AccessoryOutputs::state(AccessoryOutputs::Output::Fet2) ? ui_text_on : ui_text_off); // %on : FET 2 X44 output on/off
                 break;
             }
+#if X45_IS_CASE_FAN
+            if (c2 == 'c') {
+                addStringP(CaseFan::enabled() ? PSTR("Auto") : ui_text_off); // %oc : X45 automatic fan permission
+                break;
+            }
+#endif // X45 case fan
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
             // Only configured hotends and the bed are heater fields.

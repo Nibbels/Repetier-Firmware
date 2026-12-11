@@ -143,7 +143,11 @@ FSTRINGVALUE(Com::tEPRExtruderCoolerSpeed, "E cooler speed [0-255]")
 FSTRINGVALUE(Com::tEPRAdvanceL, "Advance L [0=off]")
 FSTRINGVALUE(Com::tEPRFET1Mode, "24V X42 default [0=off 1=on]")
 FSTRINGVALUE(Com::tEPRFET2Mode, "24V X44 default [0=off 1=on]")
-FSTRINGVALUE(Com::tEPRFET3Mode, "24V X45/board fan default [0=off 1=on]")
+#if X45_IS_CASE_FAN
+FSTRINGVALUE(Com::tEPRFET3Mode, "X45 case fan default [0=auto 1=off]")
+#else
+FSTRINGVALUE(Com::tEPRFET3Mode, "24V X45 default [0=off 1=on]")
+#endif
 FSTRINGVALUE(Com::tEPRCaseLightsMode, "24V X19/case light default [0=off 1=on]")
 
 FSTRINGVALUE(Com::tEPRPrinterMOD_ZOS_SCAN_POINT_X, "Z-Offset-Scan X [col]")

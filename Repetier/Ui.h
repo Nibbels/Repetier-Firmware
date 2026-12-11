@@ -151,6 +151,7 @@ constexpr int UI_ACTION_PREHEAT_B_HOTEND = 1724;
 
 constexpr int UI_ACTION_FET1_OUTPUT = 2001;
 constexpr int UI_ACTION_FET2_OUTPUT = 2002;
+constexpr int UI_ACTION_CASE_FAN = 2003;
 
 
 

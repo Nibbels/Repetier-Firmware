@@ -162,7 +162,14 @@ def main():
     # Keep the AVR int overloads distinct on a host where int32_t is int.
     header = header.replace('#include "HAL.h"\n', '').replace('int value)', 'int16_t value)')
     methods = source[source.index('void Com::config('):].replace('int value)', 'int16_t value)')
-    constants = '\n'.join(re.findall(r'^FSTRINGVALUE\(Com::t\w+, "(?:[^"\\]|\\.)*"\)', source, re.M))
+    # Keep the actual board-dependent label branch. Collecting its two
+    # definitions as unconditional literals would define tEPRFET3Mode twice.
+    conditional_start = source.index('#if X45_IS_CASE_FAN\nFSTRINGVALUE(Com::tEPRFET3Mode,')
+    conditional_end = source.index('#endif', conditional_start) + len('#endif')
+    conditional_constants = source[conditional_start:conditional_end]
+    ordinary_constants = source[:conditional_start] + source[conditional_end:]
+    constants = '\n'.join(re.findall(r'^FSTRINGVALUE\(Com::t\w+, "(?:[^"\\]|\\.)*"\)', ordinary_constants, re.M))
+    constants += '\n' + conditional_constants
     harness = r'''
 #include "DecimalDigits.h"
 #include "TemperatureAdcDomain.h"

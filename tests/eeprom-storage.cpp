@@ -132,9 +132,42 @@ namespace AccessoryOutputs {
     char state(Output o){return states[static_cast<uint8_t>(o)];}
     void stage(Output o,char v){states[static_cast<uint8_t>(o)]=v;}
 }
+// Record the CaseFan owner boundary. Its GPIO/timer implementation has its own
+// replay; this fixture executes the actual EEPROM codec and live publication.
+namespace CaseFan {
+    bool automaticEnabled=true;
+    unsigned restores=0;
+    bool enabled(){return automaticEnabled;}
+    void restoreEnabled(bool on){automaticEnabled=on;++restores;}
+}
 #include "preheat-owner.inc"
 #include "EepromZoneDefaults.h"
 #include "live-settings.inc"
+static void verifyCaseFanLive(EepromZones::LiveSettings& live,EepromZones::FactoryDefaults& defaults) {
+    using namespace EepromZones;
+    uint8_t data[MaxPayload],out[MaxPayload];
+    assert(defaults(Lighting,data,length(Lighting)));
+    const uint8_t offset=address(Field::F_RF_FET3_MODE)-address(Lighting)-PayloadOffset;
+    assert(data[offset]==0); // previous images and factory defaults both allow Auto
+    const unsigned before=CaseFan::restores;
+    for(unsigned raw=0;raw<256;++raw) {
+        data[offset]=uint8_t(raw);
+        const bool acceptable=raw<=(X45_IS_CASE_FAN?1U:0U);
+        CaseFan::automaticEnabled=false;
+        assert(validBlock(Lighting,data,length(Lighting))==acceptable);
+        assert(live.applyBlock(Lighting,data,length(Lighting),0)==acceptable);
+        assert(CaseFan::enabled()==(X45_IS_CASE_FAN && raw==0));
+        if(acceptable) {
+            assert(live(Lighting,out,length(Lighting)));
+            assert(!memcmp(data,out,length(Lighting)));
+        }
+    }
+    assert(CaseFan::restores==before+(X45_IS_CASE_FAN?2U:0U));
+    assert(defaults(Lighting,data,length(Lighting)));
+    assert(live.applyBlock(Lighting,data,length(Lighting),0));
+    assert(CaseFan::enabled()==bool(X45_IS_CASE_FAN));
+    puts("CaseFan actual live record: legacy zero, saved Off, all 256 byte values and RF1000 exclusion PASS");
+}
 static void verifyIdleLive(EepromZones::LiveSettings& live) {
     using namespace EepromZones;
     auto& owner=Printer::inactivity;
@@ -200,6 +233,7 @@ static void zoneOwnerRoundTrip(){
         }
     }
     assert(LiveSettings::BulkMask&blockBit(Extruder1Motion));
+    verifyCaseFanLive(live,defaults);
 #if NUM_EXTRUDER == 1
     uint8_t absent[20]={};
     assert(live.applyBlock(Extruder1Motion,absent,sizeof(absent),0));

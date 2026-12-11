@@ -97,6 +97,7 @@ List of placeholder:
 %of : flow multiplier
 %o0..9 : Output level extruder 0..9 is % including %sign
 %ob : Output level heated bed
+%oc : X45 case fan permission, Auto/Off
 %%% : The % char
 %x0 : X position
 %x1 : Y position
@@ -396,9 +397,16 @@ UI_MENU_ACTIONCOMMAND(ui_menu_toggle_FET2_output, UI_TEXT_FET2_OUTPUT, UI_ACTION
 #define OUTPUT_FET2_ENTRY
 #endif // FET2 accessory output
 
+#if X45_IS_CASE_FAN
+UI_MENU_ACTIONCOMMAND(ui_menu_case_fan, UI_TEXT_CASE_FAN, UI_ACTION_CASE_FAN)
+#define OUTPUT_CASE_FAN_ENTRY , &ui_menu_case_fan
+#else
+#define OUTPUT_CASE_FAN_ENTRY
+#endif // X45 case fan
+
 UI_MENU_ACTION4(ui_menu_restart_ack, UI_ACTION_RF_RESET_ACK, UI_TEXT_RESET_ACK, "", UI_ACTION_TEXT_YES, UI_ACTION_TEXT_NO)
 UI_MENU_LINK(ui_menu_restart,UI_TEXT_RESET,ui_menu_restart_ack)
-#define UI_MENU_PORTS {OUTPUT_230V_ENTRY &ui_menu_light_mode OUTPUT_FET1_ENTRY OUTPUT_FET2_ENTRY}
+#define UI_MENU_PORTS {OUTPUT_230V_ENTRY &ui_menu_light_mode OUTPUT_FET1_ENTRY OUTPUT_FET2_ENTRY OUTPUT_CASE_FAN_ENTRY}
 UI_MENU(ui_menu_ports,UI_MENU_PORTS)
 /** \brief Fan menu */
 
