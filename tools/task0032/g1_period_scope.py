@@ -844,7 +844,7 @@ def main():
     output=dict(scope='Offline 36 independent pacing maxima and '+('36' if root_witness is not None else '20')+'-of-36 nominal consumed periods; observed post-Timer1 energy scope is validated as legacy12 or complete36 with its explicit root prerequisite. No firmware execution, physical E-gap or arm/deadline observation.',
         **coverage,
         prerequisiteVerifierOriginSha256='ed2594d4d3a2783cab3af316332a10fe039541a105d70718e687a4833628436a',
-        energyExpectationSource='energy_expectations in the file bound by verifierSha256',
+        energyExpectationSource='Legacy12: energy_expectations; full36: full_energy_expectations; shared terminal cap: one_slot_energy_expectation. All in the source bound by verifierSha256.',
         energyBoundaryVerifierSha256=digest(energy_witness.__file__),
         requireEnergyBoundaries=args.require_energy_boundaries,
         geometryRootWitness=(dict(path=str(args.geometry_root_witness.resolve()),sha256=digest(args.geometry_root_witness))
