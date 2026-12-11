@@ -9,8 +9,13 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools' / 'task0032'))
 import printline_layout as pl
 from g1_manifest import G1Manifest
-from g1_queue_witness import ManifestPlannerForeground
+from g1_queue_witness import ManifestPlannerForeground, lookahead_guard_layout
 from g1_stream_linked import check_e_publication, attribute_window
+
+
+LOOKAHEAD_NAME = 'MotionPlanner::updateLookahead(MoveQueue&) [clone .constprop.synthetic]'
+LOOKAHEAD_START = 0x20000+3*100
+LOOKAHEAD_READ = LOOKAHEAD_START+2
 
 
 class Image:
@@ -19,13 +24,28 @@ class Image:
                'StepExecutor::initializeQueuedPath(PrintLine&)': 0x10000,
                'Printer::xyMotion': 0xb20, 'Printer::zMotion': 0xb50,
                'Printer::extrusionPlanner': 0xb90, 'Printer::cartesianPlanner': 0xba0,
-               'tempController': 0xbb0, 'Printer::moveTarget': 0xe00}
+               'tempController': 0xbb0, 'Printer::moveTarget': 0xe00,
+               LOOKAHEAD_NAME: LOOKAHEAD_START}
     sizes = {'PrintLine::queue': pl.QUEUE_SIZE, 'StepExecutor::directionOwner': 1,
              'StepExecutor::initializeQueuedPath(PrintLine&)': 100,
              'Printer::xyMotion': 36, 'Printer::zMotion': 43,
              'Printer::extrusionPlanner': 12, 'Printer::cartesianPlanner': 12,
-             'tempController': 2, 'Printer::moveTarget': 48}
+             'tempController': 2, 'Printer::moveTarget': 48, LOOKAHEAD_NAME: 32}
     step_pins = {(0x31, 0): 'X', (0x31, 6): 'Y', (0x10b, 3): 'Z'}
+
+    def __init__(self):
+        self.symbols, self.sizes = dict(self.symbols), dict(self.sizes)
+        address = self.addr('PrintLine::queue')+pl.QUEUE_METADATA+4
+        self.flash = bytearray(0x21000)
+        gate = bytes.fromhex('f8948091')+address.to_bytes(2,'little')+bytes.fromhex('833008f402c0')
+        self.flash[LOOKAHEAD_START:LOOKAHEAD_START+12] = gate
+        self.code = {
+            LOOKAHEAD_START: (2,'cli',(),''),
+            LOOKAHEAD_READ: (4,'lds',('r24',hex(address)),''),
+            LOOKAHEAD_READ+4: (2,'cpi',('r24','0x03'),''),
+            LOOKAHEAD_READ+6: (2,'brcc',('.+2',),''),
+            LOOKAHEAD_READ+8: (2,'rjmp',('.+4',),''),
+        }
 
     def addr(self, name):
         return self.symbols[name]
@@ -35,7 +55,8 @@ class Memory:
     def __init__(self):
         self.img, self.mem, self.r = Image(), bytearray(0x2200), bytearray(32)
         self.return_stack, self.sp = [], 0x2000
-        self.edges = []
+        self.edges, self.read_calls = [], []
+        self.sreg = 0
 
     def get(self, address, size=1, signed=False):
         return int.from_bytes(self.mem[address:address + size], 'little', signed=signed)
@@ -46,8 +67,15 @@ class Memory:
     def symget(self, name, size=1, offset=0, signed=False):
         return self.get(self.img.addr(name)+offset, size, signed)
 
+    def read(self, address):
+        self.read_calls.append(address)
+        return self.get(address)
+
     def flag(self, flag):
-        return 0
+        return (self.sreg >> flag) & 1
+
+    def fingerprint(self):
+        return bytes(self.mem),bytes(self.r),self.sp,self.sreg,tuple(self.return_stack),tuple(self.edges)
 
 
 def fill_slot(c, slot, primary, end=0):
@@ -83,6 +111,7 @@ def fixture(e_primary=False):
     clock.now = lambda: clock.cycle
     tokens = ManifestPlannerForeground.EXTRA_CALLS + ManifestPlannerForeground.COST_CALLS
     calls = {0x20000+i*100: dict(name=token, completed=[]) for i, token in enumerate(tokens)}
+    calls[LOOKAHEAD_START]['name'] = LOOKAHEAD_NAME
     active = [dict(command=dict(kind='execute', decoded=dict(g=1, line=1))),
               dict(planner=dict(kind=ManifestPlannerForeground.EXTRA_CALLS[1])),
               dict(planner=dict(kind=ManifestPlannerForeground.EXTRA_CALLS[3]))]
@@ -105,6 +134,91 @@ def rejects(action):
     except AssertionError:
         return
     raise AssertionError('observer accepted an invalid lifecycle trace')
+
+
+def lookahead_read_controls():
+    """A real read callback, isolated from firmware and the old68 controls."""
+    controls = []
+    def reject(name, action):
+        rejects(action); controls.append(name)
+    def entered():
+        o,c,clock,write = fixture()
+        c.return_stack = [0x20200]
+        row = dict(function=LOOKAHEAD_START,start=10,returnPc=c.return_stack[-1],depth=0)
+        o.fg.active = [o.fg.active[0],row]
+        clock.cycle = 10; clock.instruction_pc = LOOKAHEAD_START
+        o.enter(row)
+        clock.cycle = 12; clock.instruction_pc = LOOKAHEAD_READ
+        return o,c,clock,row,write
+    def returned(o,c,clock,row):
+        c.return_stack = []; c.sp += 3
+        clock.cycle = max(20,clock.cycle+8); row['end'] = clock.cycle
+        o.returned(row)
+    o,c,clock,row,write = entered()
+    before = c.fingerprint()
+    assert c.read(o.queue+4) == 3
+    assert c.read_calls == [o.queue+4] and c.fingerprint() == before
+    observed = row['planner']['lookaheadCountRead']
+    assert observed == dict(cycle=12,pc=LOOKAHEAD_READ,address=o.queue+4,value=3,
+        interruptsEnabled=False,binding=lookahead_guard_layout(c.img,LOOKAHEAD_NAME))
+    returned(o,c,clock,row)
+    assert o.calls[-1]['lookaheadCountRead'] == observed
+    assert row['planner']['lookaheadCountRead'] == observed
+    # Entry3 is not an input substitute: the actual read after a retirement
+    # must return2, with no second read or change to CPU/memory state.
+    o,c,clock,row,write = entered()
+    assert row['planner']['countAtEntry'] == 3
+    # Retire the real synthetic front through the retained observer callbacks;
+    # the next foreground read must use the updated count ledger as well as RAM.
+    clock.instruction_pc=o.activation_range[0]
+    select_front(o,c,clock,write);drain_front(o,c,clock,write)
+    clock.vector=None;clock.instruction_pc=LOOKAHEAD_READ;clock.cycle+=1
+    assert o.count == c.get(o.queue+4) == 2
+    before = c.fingerprint()
+    assert c.read(o.queue+4) == 2
+    assert c.read_calls == [o.queue+4] and c.fingerprint() == before
+    assert row['planner']['lookaheadCountRead']['value'] == 2
+    returned(o,c,clock,row)
+    o,c,clock,row,write = entered()
+    c.read(o.queue+4)
+    reject('duplicate_guard_read',lambda:c.read(o.queue+4))
+    o,c,clock,row,write = entered()
+    reject('missing_guard_read',lambda:returned(o,c,clock,row))
+    o,c,clock,row,write = entered();c.sreg = 128
+    reject('unmasked_guard_read',lambda:c.read(o.queue+4))
+    def wrong_access(address_delta=0,pc_delta=0):
+        o,c,clock,row,write = entered();clock.instruction_pc += pc_delta
+        c.read(o.queue+4+address_delta)
+        returned(o,c,clock,row)
+    reject('wrong_guard_read_pc',lambda:wrong_access(pc_delta=2))
+    reject('wrong_guard_read_address',lambda:wrong_access(address_delta=1))
+    o,c,clock,row,write = entered();clock.vector = 17
+    reject('nested_irq_cannot_supply_foreground_guard',lambda:c.read(o.queue+4))
+    def bad_layout(change):
+        img = Image();change(img);lookahead_guard_layout(img,LOOKAHEAD_NAME)
+    reject('guard_flash_disagrees_with_decoding',lambda:bad_layout(
+        lambda img:img.flash.__setitem__(LOOKAHEAD_READ,0x90)))
+    reject('guard_without_cli',lambda:bad_layout(
+        lambda img:img.code.__setitem__(LOOKAHEAD_START,(2,'nop',(),''))))
+    reject('guard_wrong_count_address',lambda:bad_layout(
+        lambda img:img.code.__setitem__(LOOKAHEAD_READ,(4,'lds',('r24','0x1234'),''))))
+    reject('guard_wrong_compare_register',lambda:bad_layout(
+        lambda img:(img.code.__setitem__(LOOKAHEAD_READ+4,(2,'cpi',('r25','0x03'),'')),
+                    img.flash.__setitem__(slice(LOOKAHEAD_READ+4,LOOKAHEAD_READ+6),bytes.fromhex('9330')))))
+    reject('guard_wrong_compare_constant',lambda:bad_layout(
+        lambda img:(img.code.__setitem__(LOOKAHEAD_READ+4,(2,'cpi',('r24','0x02'),'')),
+                    img.flash.__setitem__(slice(LOOKAHEAD_READ+4,LOOKAHEAD_READ+6),bytes.fromhex('8230')))))
+    reject('guard_wrong_conditional_branch',lambda:bad_layout(
+        lambda img:img.code.__setitem__(LOOKAHEAD_READ+6,(2,'brcs',('.+2',),''))))
+    reject('guard_wrong_false_branch',lambda:bad_layout(
+        lambda img:img.code.__setitem__(LOOKAHEAD_READ+8,(2,'nop',(),''))))
+    def duplicate_load(img):
+        address=img.addr('PrintLine::queue')+pl.QUEUE_METADATA+4
+        img.code[LOOKAHEAD_START+20]=(4,'lds',('r24',hex(address)),'')
+        img.flash[LOOKAHEAD_START+20:LOOKAHEAD_START+24]=bytes.fromhex('8091')+address.to_bytes(2,'little')
+    reject('ambiguous_guard_count_load',lambda:bad_layout(duplicate_load))
+    print('Lookahead read: original reader once, unchanged CPU/RAM, entry3/read2; rejected:',', '.join(controls))
+    return controls
 
 
 def select_front(observer, c, clock, write, expected=-3):
@@ -292,6 +406,8 @@ def main():
     rejects(lambda: attribute_window(f, commands, irqs, 0, 40))
     passed += 2
     assert passed == 68
+    admission_controls = lookahead_read_controls()
+    assert len(admission_controls) == 14
     print('G1 queue witness: legal draining-tail/publication/NoMotion/X-primary/E-primary controls and 68 invalid ownership/lifecycle/retained-target/lead/accounting traces rejected; synthetic observer test only')
 
 

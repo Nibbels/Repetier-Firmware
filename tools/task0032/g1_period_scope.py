@@ -22,6 +22,8 @@ import sys
 
 sys.dont_write_bytecode = True
 import g1_energy_witness as energy_witness
+import g1_queue_witness as queue_witness
+import printline_layout as pl
 
 DEFAULT_ROOT = Path(__file__).resolve().parents[2]
 BOARDS = ('RF1000', 'RF2000', 'RF2000v2', 'RF2000-X44')
@@ -33,6 +35,10 @@ AX = 228570
 MX = 1523
 JOIN = math.isqrt(2*AX)
 X_GENERATIONS = (2,6,10,14,18,22,26,30,35,38,42,47,50,54,58,62,66,70,74,78,82,86,90,94)
+# This reviewed producer predates the additive count-read observation. Its
+# reports retain the strict 35-tail / 11-join premise; absence in a new report
+# must never select that historical path.
+LEGACY_QUEUE_OBSERVER = 'db37d22c421f4a9802e349bf893e42b635b619c5e4d907783e14e9a9b14a8ab7'
 
 
 def digest(path):
@@ -415,7 +421,63 @@ def x_pair_expectation(oracle, previous_count, next_count):
                 nominalConsumedPeriods=periods, upperGeometryCandidates=len(upper))
 
 
-def verify_x_junctions(row, oracle, pacing):
+def verify_lookahead_admissions(row, order, required=False):
+    """Use the executed IRQ-protected count load, separately from pacing.
+
+    Call-entry occupancy can change before CLI. The read records the existing
+    LDS result once and ties it to the linked threshold gate. Missing records
+    in a new producer cannot be interpreted as a stationary boundary.
+    """
+    kind = 'MotionPlanner::updateLookahead('
+    planner = row['actualPlanner']
+    calls = [c for c in planner.get('completedCalls', []) if c['kind'] == kind]
+    foreground = row.get('actualForeground', {})
+    groups = {name: values for name, values in foreground.get('completedCalls', {}).items()
+              if name.startswith(kind)}
+    present = any('lookaheadCountRead' in c for c in calls) or any(
+        'lookaheadCountRead' in c.get('planner', {}) for values in groups.values() for c in values)
+    if not required and not present:
+        return None
+    assert [c['line'] for c in calls] == order, 'complete Lookahead count-read coverage'
+    assert len(groups) == 1, 'one linked Lookahead foreground group'
+    name, = groups
+    assert [c['planner']['line'] for c in groups[name]] == order
+    events = planner['countEvents']
+    stamps = [e['cycle'] for e in events]
+    assert stamps and stamps == sorted(set(stamps)) and stamps[0] == 0
+    assert all(type(e['count']) is int and 0 <= e['count'] <= 24 for e in events)
+    bases = {int(g['publication']['address'], 16)-g['slot']*pl.SLOT_SIZE
+             for g in planner['generations']}
+    assert len(bases) == 1
+    base, = bases
+    result, binding = {}, None
+    for call, raw in zip(calls, groups[name]):
+        g = call['line']
+        assert call['callerRestored'] is True
+        assert (call['start'], call['end']) == (raw['start'], raw['end'])
+        assert {k:v for k,v in call.items() if k not in (
+            'start','end','callerRestored','ownBodyCycles','inclusiveBodyCycles')} == raw['planner']
+        assert 'lookaheadCountRead' in call, ('missing executed Lookahead count read', g)
+        sample = call['lookaheadCountRead']
+        current = queue_witness.validate_lookahead_guard_binding(sample['binding'])
+        if binding is None:
+            binding = current
+        assert current == binding and binding['function'] == name
+        assert sample['pc'] == binding['readPc']
+        assert sample['address'] == binding['countAddress'] == base+pl.QUEUE_METADATA+4
+        assert sample['interruptsEnabled'] is False
+        assert type(sample['cycle']) is int and call['start'] < sample['cycle'] < call['end']
+        assert type(sample['value']) is int and 0 <= sample['value'] <= 24
+        assert events[bisect_right(stamps, call['start'])-1]['count'] == call['countAtEntry']
+        assert events[bisect_right(stamps, sample['cycle'])-1]['count'] == sample['value'], ('actual guard count', g)
+        assert not any(i['start'] <= sample['cycle'] < i['end'] for i in row['irqSpans'])
+        assert any(a <= sample['cycle'] < b for a,b in foreground['foregroundSlices'])
+        assert any(a <= sample['cycle'] < b for a,b in foreground['observedIclearIntervals'])
+        result[g] = dict(sample, callStart=call['start'], callEnd=call['end'])
+    return result
+
+
+def verify_x_junctions(row, oracle, pacing, require_admission=False):
     """All 24 X consumed periods and state chains; no added energy witness."""
     from advance_arrival import fixed_profile_slots
     expected = {s['line']:s for s in oracle['expected'] if s['primarySteps']}
@@ -441,13 +503,32 @@ def verify_x_junctions(row, oracle, pacing):
     assert all(0 < e['count'] <= 24 for e in events[:-1]), 'queue empty before terminal generation'
     assert events[-1] == dict(cycle=states[94]['retirementCycle'], count=0, kind='retire')
     tails = planner['oldTailTransactions']
-    assert [(t['generation'],t['line']) for t in tails] == list(zip(order,order[1:])), 'complete tail chain'
+    admissions = verify_lookahead_admissions(row, order, required=require_admission)
+    expected_tails = [(a,b) for a,b in zip(order, order[1:])
+                      if admissions is None or admissions[b]['value'] >= 3]
+    assert [(t['generation'],t['line']) for t in tails] == expected_tails, 'complete admitted tail chain'
+    if admissions is not None:
+        for t in tails:
+            sample = admissions[t['line']]
+            assert sample['cycle'] < t['start'] < t['end'] < sample['callEnd']
+            assert t['countAtAcquire'] == sample['value'], 'guard-to-acquire count changed'
     irqs = [i for i in row['irqSpans'] if i['vector'] == 17 and not i['nested']]
     def irq(cycle):
         return one(irqs, lambda i:i['start'] <= cycle < i['end'])
-    profiles, joins = {}, []
+    profiles, joins, stationary = {}, [], []
     for a,b in pairs:
-        result = x_pair_expectation(oracle, maxima[a]['occupancy'], maxima[b]['occupancy'])
+        admitted = admissions is None or admissions[b]['value'] >= 3
+        if admitted:
+            result = x_pair_expectation(oracle, maxima[a]['occupancy'], maxima[b]['occupancy'])
+        else:
+            rest_periods = []
+            for g in (a,b):
+                rest, _, _, roots = fixed_profile_slots((1,), maxima[g]['independentMaximum'], AX, 0)
+                assert roots == [0] and len(rest) == 1
+                rest_periods.append(rest[0])
+            result = dict(counts=[maxima[g]['occupancy'] for g in (a,b)],
+                maxima=[maxima[g]['independentMaximum'] for g in (a,b)], exitRate=0, entryRate=0,
+                nominalConsumedPeriods=rest_periods, lookaheadCountRead=admissions[b])
         profiles[a] = (0, result['exitRate'], result['nominalConsumedPeriods'][0])
         profiles[b] = (result['entryRate'], 0, result['nominalConsumedPeriods'][1])
         i = order.index(a)
@@ -458,10 +539,11 @@ def verify_x_junctions(row, oracle, pacing):
         assert states[b]['publicationCycle'] < states[a]['activationCycle']
         assert states[following]['publicationCycle'] < states[a]['activationCycle']
         assert irq(states[previous]['retirementCycle']) != irq(states[a]['activationCycle'])
-        assert irq(states[a]['retirementCycle']) == irq(states[b]['activationCycle']) == irq(selections[b]['cycle'])
+        assert irq(states[b]['activationCycle']) == irq(selections[b]['cycle'])
+        assert (irq(states[a]['retirementCycle']) == irq(states[b]['activationCycle'])) is admitted
         assert states[a]['retirementCycle'] < selections[b]['cycle'] < states[b]['activationCycle']
         assert irq(states[b]['retirementCycle']) != irq(states[following]['activationCycle'])
-        joins.append(dict(generations=[a,b], stationaryBarriers=[previous,following], **result))
+        (joins if admitted else stationary).append(dict(generations=[a,b], stationaryBarriers=[previous,following], **result))
     for g in (2,94):
         maximum = maxima[g]['independentMaximum']
         rest, _, _, roots = fixed_profile_slots((1,), maximum, AX, 0)
@@ -520,7 +602,10 @@ def verify_x_junctions(row, oracle, pacing):
     assert states[2]['publicationCycle'] < prefix['activationCycle']
     assert states[94]['publicationCycle'] < states[92]['activationCycle']
     assert rets[94]['countAfter'] == 0
-    return dict(checkedGenerations=xs, chains=chains, joins=joins, sameTimer1HandoffCheckedJoins=len(joins),
+    assert len(joins)+len(stationary) == len(pairs) == 11
+    return dict(checkedGenerations=xs, chains=chains, joins=joins, stationaryPairs=stationary,
+                adjacentXPairsChecked=len(pairs), sameTimer1HandoffCheckedJoins=len(joins),
+                lookaheadCountReadsChecked=0 if admissions is None else len(admissions),
                 prefixFixedExitChecked=True, terminalDrainChecked=True,
                 fullCaseExactPeriodProof=False, armToTimerDeadlineBoundaryObserved=False)
 
@@ -582,15 +667,27 @@ def full_energy_expectations(oracle, nominal):
         assert g not in expected and e['entry'] == e['exit'] == 0
         expected[g] = one_slot_energy_expectation(e['maximum'], e['acceleration'], 0, 0, e['nominalConsumedPeriod'])
     assert set(expected) == set(order) and len(order) == 36
-    blocks = []
+    blocks, covered = [], []
     for pair in xscope['joins']:
         a,b = pair['generations']
         previous,following = pair['stationaryBarriers']
         assert order[order.index(a)-1:order.index(a)+3] == [previous,a,b,following]
         assert expected[b]['entryRate'] == continuation_rate(expected[b]['profile']['startRate'],
             expected[a]['profile']['endRate'], expected[a]['clock']['peak'])
+        assert expected[a]['profile']['endRate'] > 0 and expected[b]['entryRate'] > 0
         blocks.append((previous,a,b,following))
-    assert len(blocks) == 11
+        covered.append((a,b))
+    for pair in xscope.get('stationaryPairs', []):
+        a,b = pair['generations']
+        previous,following = pair['stationaryBarriers']
+        assert order[order.index(a)-1:order.index(a)+3] == [previous,a,b,following]
+        assert pair['exitRate'] == pair['entryRate'] == 0
+        assert all(expected[g]['profile']['startRate'] == expected[g]['profile']['endRate'] == 0 for g in (a,b))
+        assert pair['nominalConsumedPeriods'] == [expected[g]['period'] for g in (a,b)]
+        covered.append((a,b))
+    declared_pairs = [(a,b) for a,b in zip(order, order[1:]) if a in X_GENERATIONS and b in X_GENERATIONS]
+    assert len(covered) == len(set(covered)) == 11 and set(covered) == set(declared_pairs), 'complete disjoint adjacent X coverage'
+    assert xscope.get('adjacentXPairsChecked', 11) == 11
     legacy = energy_expectations(oracle)
     assert {g:expected[g] for g in legacy} == legacy, 'legacy energy expectations changed'
     return {g:expected[g] for g in order}, tuple(blocks)
@@ -615,6 +712,7 @@ def verify_energy_scope(row, oracle, nominal):
         'all36 energy requires explicit same-image root witness and complete independent36 nominal proof')
     expected, blocks = full_energy_expectations(oracle, nominal)
     checked = verify_boundaries(row, expected, selected=order, x_selected=X_GENERATIONS, blocks=blocks)
+    checked['stationaryAdjacentXPairsChecked'] = len(nominal['xJunctionScope'].get('stationaryPairs', []))
     legacy_row = energy_witness.project_boundaries(row)
     checked['legacySubset'] = verify_boundaries(legacy_row, energy_expectations(oracle))
     checked['legacyProjectionSha256'] = hashlib.sha256(json.dumps(
@@ -634,6 +732,13 @@ def verify(document, oracle, root, geometry_root_witness=None):
     # A changed observer needs explicit review, not a silent report reuse.
     for name,sha in document['observerSourceSha256'].items():
         assert digest(root/'tools/task0032'/name) == sha, ('observer changed', name)
+    legacy_queue_observer = document['observerSourceSha256']['g1_queue_witness.py'] == LEGACY_QUEUE_OBSERVER
+    if legacy_queue_observer:
+        assert all('lookaheadCountRead' not in call for call in row['actualPlanner']['completedCalls']), (
+            'legacy producer cannot supply new Lookahead observations')
+        assert all('lookaheadCountRead' not in call.get('planner', {})
+                   for calls in row['actualForeground']['completedCalls'].values() for call in calls), (
+            'legacy producer cannot supply new foreground Lookahead observations')
     initial = row['initialPlanner']
     for key,value in oracle['initial'].items():
         assert initial[key] == value, ('declared initialization', key)
@@ -765,7 +870,8 @@ def verify(document, oracle, root, geometry_root_witness=None):
             'g1_stream_linked.py','g1_manifest.py','g1_queue_witness.py','g1_helper_profile.py',
             'g1_activity_witness.py','foreground_fixture.py','g1_energy_witness.py'}
         result['geometryRootWitness'] = review_geometry_root_witness(document, oracle, root, geometry_root_witness)
-        result['xJunctionScope'] = verify_x_junctions(row, oracle, pacing)
+        result['xJunctionScope'] = verify_x_junctions(row, oracle, pacing,
+            require_admission=not legacy_queue_observer)
         result['checkedNominalPeriodGenerations'] = sorted(set(period_generations) | set(X_GENERATIONS))
         assert len(result['checkedNominalPeriodGenerations']) == 36
         result['checkedNewGenerations'] = 36
@@ -833,6 +939,24 @@ def main():
         r['actualPlanner']['countEvents'].append(dict(cycle=c['start']+1,count=9,kind='control'))
         r['actualPlanner']['countEvents'].sort(key=lambda x:x['cycle'])
     reject('pacing_premise_crossed',low_count)
+    def change_guard_presence(r, add):
+        for call in r['actualPlanner']['completedCalls']:
+            if call['kind'] == 'MotionPlanner::updateLookahead(':
+                if add:
+                    call['lookaheadCountRead'] = {}
+                else:
+                    call.pop('lookaheadCountRead', None)
+        for name,calls in r['actualForeground']['completedCalls'].items():
+            if name.startswith('MotionPlanner::updateLookahead('):
+                for call in calls:
+                    if add:
+                        call['planner']['lookaheadCountRead'] = {}
+                    else:
+                        call['planner'].pop('lookaheadCountRead', None)
+    if baseline['observerSourceSha256']['g1_queue_witness.py'] == LEGACY_QUEUE_OBSERVER:
+        reject('legacy_producer_cannot_gain_read_records', lambda r:change_guard_presence(r, True))
+    elif root_witness is not None:
+        reject('new_producer_cannot_omit_read_records', lambda r:change_guard_presence(r, False))
     sources=['tools/task0032/advance_arrival.py','tools/task0032/advance_chain_linked.py',
         'tools/task0032/junction-reference.h','tests/task0032-queue-junction.py',
         'Repetier/Motion.cpp','Repetier/MotionPlanner.cpp','Repetier/MotionNumericDomain.h',
@@ -846,6 +970,7 @@ def main():
         prerequisiteVerifierOriginSha256='ed2594d4d3a2783cab3af316332a10fe039541a105d70718e687a4833628436a',
         energyExpectationSource='Legacy12: energy_expectations; full36: full_energy_expectations; shared terminal cap: one_slot_energy_expectation. All in the source bound by verifierSha256.',
         energyBoundaryVerifierSha256=digest(energy_witness.__file__),
+        lookaheadAdmissionVerifierSha256=digest(queue_witness.__file__),
         requireEnergyBoundaries=args.require_energy_boundaries,
         geometryRootWitness=(dict(path=str(args.geometry_root_witness.resolve()),sha256=digest(args.geometry_root_witness))
                              if args.geometry_root_witness is not None else None),

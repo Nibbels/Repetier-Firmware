@@ -13,6 +13,44 @@ import printline_layout as pl
 from planner_foreground import PlannerForeground, tune_stamps
 
 
+def validate_lookahead_guard_binding(binding):
+    """Decode the linked CLI/count/threshold gate, not a report decision."""
+    assert binding['function'].startswith('MotionPlanner::updateLookahead(')
+    start, size, pc = binding['start'], binding['bytes'], binding['readPc']
+    assert all(type(v) is int for v in (start, size, pc, binding['countAddress']))
+    assert start <= pc-2 and pc+10 <= start+size
+    raw = bytes.fromhex(binding['gateBytes'])
+    assert len(raw) == 12 and raw[:2] == bytes.fromhex('f894'), 'guard CLI'
+    load = int.from_bytes(raw[2:4], 'little')
+    assert load & 0xfe0f == 0x9000, 'guard LDS'
+    register = (load >> 4) & 31
+    assert int.from_bytes(raw[4:6], 'little') == binding['countAddress']
+    compare = int.from_bytes(raw[6:8], 'little')
+    assert compare & 0xf000 == 0x3000 and ((compare >> 4) & 15)+16 == register
+    assert (((compare >> 4) & 0xf0) | (compare & 15)) == 3, 'guard threshold'
+    assert raw[8:10] == bytes.fromhex('08f4'), 'guard BRCC skips denial jump'
+    jump = int.from_bytes(raw[10:12], 'little')
+    assert jump & 0xf000 == 0xc000
+    offset = jump & 0xfff
+    if offset & 0x800:
+        offset -= 0x1000
+    assert start <= pc+10+2*offset < start+size
+    return binding
+
+
+def lookahead_guard_layout(img, name):
+    start, size = img.symbols[name], img.sizes[name]
+    address = img.addr('PrintLine::queue') + pl.QUEUE_METADATA + 4
+    sites = [pc for pc, (length, op, args, _) in img.code.items()
+             if start <= pc < start+size and length == 4 and op == 'lds'
+             and int(args[1], 0) == address]
+    assert len(sites) == 1, ('one linked Lookahead count read', name, sites)
+    pc, = sites
+    assert [img.code[p][1] for p in (pc-2, pc, pc+4, pc+6, pc+8)] == ['cli', 'lds', 'cpi', 'brcc', 'rjmp']
+    return validate_lookahead_guard_binding(dict(function=name, start=start, bytes=size,
+        readPc=pc, countAddress=address, gateBytes=bytes(img.flash[pc-2:pc+10]).hex()))
+
+
 class ManifestPlannerForeground:
     EXTRA_CALLS = PlannerForeground.EXTRA_CALLS
     COST_CALLS = PlannerForeground.COST_CALLS
@@ -82,6 +120,30 @@ class ManifestPlannerForeground:
         self.kinds = {pc: kind for pc, kind in self.kinds.items() if kind is not None}
         for token in self.EXTRA_CALLS[1:3] + self.COST_CALLS + self.calibration_calls:
             assert sum(kind == token for kind in self.kinds.values()) == 1, token
+        lookahead, = [pc for pc, kind in self.kinds.items() if kind == self.EXTRA_CALLS[3]]
+        self.lookahead_binding = lookahead_guard_layout(self.c.img, foreground.calls[lookahead]['name'])
+        self.lookahead_original_read = self.c.read
+        self.c.read = self.observe_lookahead_count_read
+
+    def observe_lookahead_count_read(self, address):
+        # Forward exactly once. get() below only checks the existing SRAM
+        # mirror; it never performs another peripheral/CPU read.
+        value = self.lookahead_original_read(address)
+        binding = self.lookahead_binding
+        if self.clock.instruction_pc == binding['readPc']:
+            assert self.clock.vector is None and address == self.queue+4
+            assert not self.c.flag(7), 'Lookahead count read must be IRQ protected'
+            calls = [row for row in self.fg.active
+                     if row.get('planner', {}).get('kind') == self.EXTRA_CALLS[3]]
+            assert len(calls) == 1
+            call, = calls
+            assert call['function'] == binding['start']
+            item = call['planner']
+            assert item['line'] == self.current_line() and 'lookaheadCountRead' not in item
+            assert value == self.count == self.c.get(self.queue+4)
+            item['lookaheadCountRead'] = dict(cycle=self.clock.now(), pc=self.clock.instruction_pc,
+                address=address, value=value, interruptsEnabled=False, binding=binding)
+        return value
 
     def bytes(self, name):
         address = self.c.img.addr(name)
@@ -176,6 +238,9 @@ class ManifestPlannerForeground:
         item = row['planner']
         kind, line = item['kind'], item['line']
         spec = self.expected[line]
+        if kind == self.EXTRA_CALLS[3]:
+            assert 'lookaheadCountRead' in item, 'missing executed Lookahead count read'
+            assert row['start'] < item['lookaheadCountRead']['cycle'] < row['end']
         if kind in self.EXTRA_CALLS[:3] + self.calibration_calls:
             if kind == self.EXTRA_CALLS[1]:
                 value = 2 if spec['primarySteps'] else 1

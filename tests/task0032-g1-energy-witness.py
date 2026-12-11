@@ -65,7 +65,20 @@ def full_expectations(board):
     return {g:out[g] for g in sorted(out)}
 
 
-def nominal_fixture(want):
+def protected_expectations(board):
+    # Independent X44 protection goldens: the earlier pacing reads7/3 set
+    # maxima159/84. A later admission read2 forces separate zero endpoints.
+    assert board=='RF2000-X44'
+    out=full_expectations(board)
+    for g,maximum,period in ((86,159,201258),(90,84,380953)):
+        out[g]=dict(entryRate=0,exitEnergy=0,
+            clock=dict(ticks=0,steps=1,peak=0,epochs=0),period=period,
+            profile=dict(startRate=0,endRate=0,maximumRate=maximum,acceleration=228570))
+    assert {g:out[g] for g in SELECTED}==expectations(board)
+    return out
+
+
+def nominal_fixture(want, protected=False):
     # An independently declared nominal contract for the isolated validator
     # test, not an actual image/root witness or a firmware qualification.
     chains = [dict(generation=g,maximum=w['profile']['maximumRate'],entry=w['entryRate'],
@@ -74,11 +87,18 @@ def nominal_fixture(want):
     e_rest = [dict(generation=g,maximum=w['profile']['maximumRate'],entry=0,exit=0,
                    acceleration=w['profile']['acceleration'],nominalConsumedPeriod=w['period'])
               for g,w in want.items() if g not in FULL_X]
-    return dict(checkedNewGenerations=36,checkedNominalPeriodGenerations=list(want),
+    result=dict(checkedNewGenerations=36,checkedNominalPeriodGenerations=list(want),
         geometryRootWitness=dict(synthetic=True),preparationScope=dict(eOnlyRestPeriods=e_rest),
         xJunctionScope=dict(checkedGenerations=list(FULL_X),chains=chains,
             joins=[dict(generations=[a,b],stationaryBarriers=[previous,following])
                    for previous,a,b,following in FULL_BLOCKS]))
+    if protected:
+        xscope=result['xJunctionScope']
+        xscope['joins']=xscope['joins'][:-1]
+        xscope['stationaryPairs']=[dict(generations=[86,90],stationaryBarriers=[84,92],
+            exitRate=0,entryRate=0,nominalConsumedPeriods=[201258,380953])]
+        xscope['adjacentXPairsChecked']=11
+    return result
 
 
 class Memory:
@@ -109,8 +129,9 @@ class Memory:
                 tuple(self.return_stack),tuple(self.events),tuple(self.writes))
 
 
-def fixture(board, full=False):
-    want = full_expectations(board) if full else expectations(board)
+def fixture(board, full=False, protected=False):
+    assert not protected or full
+    want = protected_expectations(board) if protected else full_expectations(board) if full else expectations(board)
     selected = tuple(want)
     c = Memory(); base = 0x300; queue = base+pl.QUEUE_METADATA
     p = SimpleNamespace(c=c,base=base,queue=queue,clock=SimpleNamespace(vector=17),
@@ -212,7 +233,7 @@ def fixture(board, full=False):
         irqs.append(dict(vector=25,start=time+92,end=time+95,nested=False))
         time+=100
     if full:
-        joins={a:b for _,a,b,_ in FULL_BLOCKS}
+        joins={a:b for _,a,b,_ in (FULL_BLOCKS[:-1] if protected else FULL_BLOCKS)}
         for g in selected:
             if g not in joins.values():
                 vector(lambda t,g=g:transient_selection(g,t+20))
@@ -320,6 +341,94 @@ def full_scope_controls():
     return positives,controls
 
 
+def protected_scope_controls():
+    """One protected pair, all36 owners and the unchanged old12 projection."""
+    import g1_period_scope as scope
+    root=Path(__file__).resolve().parents[1]
+    original,want,old_observations=fixture('RF2000-X44',full=True,protected=True)
+    nominal=nominal_fixture(want,protected=True)
+    oracle=scope.declared_oracle(root,'RF2000-X44')
+    expected,blocks=scope.full_energy_expectations(oracle,nominal)
+    assert expected==want and blocks==FULL_BLOCKS[:-1]
+    checked=scope.verify_energy_scope(original,oracle,nominal)
+    assert checked['initialArmsChecked']==checked['beforeConsumptionStatesChecked']==36
+    assert checked['actualSameVectorJoinsChecked']==10
+    assert checked['armToTimerDeadlineBoundaryObserved'] is False
+    assert checked['fullCaseExactPeriodProof'] is False
+    projected=project_boundaries(original)
+    assert projected['newGenerationEnergyBoundaries']==old_observations
+    assert scope.verify_energy_scope(projected,oracle,dict(checkedNewGenerations=20))==checked['legacySubset']
+    def records(row):
+        return row['newGenerationEnergyBoundaries']['records']
+    def initial(row,g):
+        return next(r for r in records(row) if any(a['generation']==g for a in r['activations']))
+    def consumed(row,g):
+        return next(r for r in records(row) if r['consumedGeneration']==g and r['consumedSlots'])
+    assert consumed(original,86)['after']['generation'] is None
+    assert consumed(original,86)['end']<initial(original,90)['start']
+    assert [(want[g]['profile']['maximumRate'],want[g]['period'],want[g]['clock']['peak'])
+            for g in (86,90)]==[(159,201258,0),(84,380953,0)]
+    controls=[]
+    def reject(name,mutate):
+        changed,prerequisite=deepcopy(original),deepcopy(nominal)
+        mutate(changed,prerequisite)
+        try:scope.verify_energy_scope(changed,oracle,prerequisite)
+        except AssertionError as error:controls.append(dict(name=name,rejected=True,reason=str(error)))
+        else:raise AssertionError(('invalid protected energy scope accepted',name))
+    def xscope(n):return n['xJunctionScope']
+    reject('protected_pair_missing_from_complete_census',lambda r,n:xscope(n)['stationaryPairs'].clear())
+    reject('protected_pair_duplicated',lambda r,n:xscope(n)['stationaryPairs'].append(
+        deepcopy(xscope(n)['stationaryPairs'][0])))
+    reject('protected_pair_also_claimed_as_join',lambda r,n:xscope(n)['joins'].append(
+        dict(generations=[86,90],stationaryBarriers=[84,92])))
+    reject('protected_pair_wrong_stationary_barrier',lambda r,n:xscope(n)['stationaryPairs'][0].__setitem__(
+        'stationaryBarriers',[76,92]))
+    reject('protected_scope_claims_only_ten_pairs',lambda r,n:xscope(n).__setitem__('adjacentXPairsChecked',10))
+    def coherent_wrong_nominal_join(r,n):
+        for c in xscope(n)['chains']:
+            if c['generation']==86:c.update(exit=84,nominalConsumedPeriod=380953)
+            if c['generation']==90:c.update(entry=84)
+        xscope(n)['stationaryPairs'][0].update(exitRate=84,entryRate=84,
+            nominalConsumedPeriods=[380953,380953])
+    reject('protected_pair_coherent_nonzero_nominal_endpoints',coherent_wrong_nominal_join)
+    reject('protected_pair_nominal_period_copy_disagrees',lambda r,n:xscope(n)['stationaryPairs'][0].__setitem__(
+        'nominalConsumedPeriods',[201259,380953]))
+    def coherent_wrong_period(r,n):
+        for q in records(r):
+            for side in ('before','after'):
+                if q[side]['generation']==86:q[side]['stepIntervalTicks']=201259
+            if q['consumedGeneration']==86 and q['consumedSlots']:q['consumedPeriod']=201259
+        next(p for p in r['armedPrimaryPeriods'] if p['generation']==86)['period']=201259
+    reject('protected_coherent_consumed_and_armed_period_wrong',coherent_wrong_period)
+    def coherent_wrong_positive_end(r,n):
+        for q in records(r):
+            for side in ('before','after'):
+                if q[side]['generation']==86:
+                    q[side]['profile']['endRate']=84
+                    q[side]['clock'].update(ticks=7056,peak=84)
+                    q[side]['queuedExitEnergy']=7056
+            if q['consumedGeneration']==86:q['oldSlotAfter']['endRate']=84
+            for a in q['activations']:
+                if a['generation']==86:a['endRate']=84
+        next(s for s in r['actualPlanner']['generations'] if s['generation']==86)['latest']['endRate']=84
+        next(a for a in r['actualPlanner']['activations'] if a['generation']==86)['endRate']=84
+    reject('protected_coherent_positive_exit_energy_and_profile',coherent_wrong_positive_end)
+    reject('protected_second_owner_initial_arm_missing',lambda r,n:records(r).remove(initial(r,90)))
+    reject('protected_first_retirement_retains_rate',lambda r,n:consumed(r,86)['after'].__setitem__('queuedRate',84))
+    def remove_wait(r,n):
+        wait=next(q for q in records(r) if q['before']['generation']==q['after']['generation']==90
+                  and not q['consumedSlots'])
+        records(r).remove(wait)
+    reject('protected_second_owner_wait_missing',remove_wait)
+    def remove_transient(r,n):
+        transient=next(q for q in records(r) if q['before']['generation'] is q['after']['generation'] is None
+            and any(q['start']<=s['cycle']<q['end'] and s['generation']==90
+                    for s in r['actualPlanner']['pointerSelections']))
+        records(r).remove(transient)
+    reject('protected_second_owner_transient_selection_missing',remove_transient)
+    return dict(board='RF2000-X44',**checked,oldSelectionProjectionExact=True),controls
+
+
 def historical_root_import_control():
     # A historical --root names the producer sources, not a replacement for
     # the current validator. Reproduce the former lazy-import collision in a
@@ -417,14 +526,17 @@ def main():
     reject('coherent_consumption_shifted_to_earlier_wait',shifted_consumption)
     reject('e_base_publication_owner_changed',lambda r:r['extrusion']['publications'][0].__setitem__('cycle',records[hand]['start']+12))
     full_positives,full_controls=full_scope_controls()
+    protected_positive,protected_controls=protected_scope_controls()
     historical_root_import_control()
-    assert len(controls)==27 and len(full_controls)==16
+    assert len(controls)==27 and len(full_controls)==16 and len(protected_controls)==13
     print(json.dumps(dict(scope=__doc__,positiveBoards=positives,negativeControls=controls,
                           fullPositiveBoards=full_positives,fullNegativeControls=full_controls,
+                          protectedPositive=protected_positive,protectedNegativeControls=protected_controls,
                           historicalProducerRootKeepsCurrentValidator=True,
                           passiveCpuFingerprintsUnchanged=True,firmwareExecuted=False),indent=2))
     print('PASS: four synthetic boards,',len(controls),'retained and',len(full_controls),
-          'new targeted controls; exact legacy projection; no CPU/IRQ/event mutation')
+          'full-scope controls plus',len(protected_controls),
+          'protected-pair controls; exact legacy projection; no CPU/IRQ/event mutation')
 
 
 if __name__=='__main__':main()
