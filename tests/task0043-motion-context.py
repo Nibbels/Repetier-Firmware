@@ -179,13 +179,13 @@ def tagged_trace_controls(exe, build, pattern):
 
 
 def replay_stage_adc(root, temp, traces):
-    # Reuse the already independently qualified event-return generator and
-    # MCP342x model. The captured motion trace is the only motion input.
+    # Reuse the actual event-return driver and the independent ADC model.
+    # The captured motion trace is the only motion input.
     tests = root / "tests"
     firmware = root / "Repetier"
     adc = runpy.run_path(str(tests / "task0043-adc-events.py"))
     gauge = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
-    header, source = adc["candidate"](
+    header, source = (
         (firmware / "StrainGauge.h").read_text(encoding="utf-8"),
         gauge[gauge.index("namespace {"):],
     )

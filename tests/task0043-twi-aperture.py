@@ -26,7 +26,7 @@ def main():
         "uint32_t testClock = 0;\nbool clockRuns = false;\n"
         "uint32_t millis() { return clockRuns ? testClock++ : testClock; }", "uint32_t millis();")
     gauge = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
-    header, source = adc["candidate"](
+    header, source = (
         (firmware / "StrainGauge.h").read_text(encoding="utf-8"), gauge[gauge.index("namespace {"):])
     # Private observation only: the real successful write completion is
     # later than the independently prescribed TW_MT_DATA_ACK event.

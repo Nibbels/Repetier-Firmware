@@ -40,7 +40,7 @@ def main():
     fixture = replace(fixture, "assert(Printer::printJob.beginStop());}\n}", "assert(Printer::printJob.beginStop());servicePrime();}\n}")
     device = (tests / "strain-gauge-device.h").read_text(encoding="utf-8")
     device = replace(device, "struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };\n", "")
-    header, driver = adc["candidate"](read("StrainGauge.h"), read("StrainGauge.cpp"))
+    header, driver = (read("StrainGauge.h"), read("StrainGauge.cpp"))
     driver = adc["instrument"](driver[driver.index("namespace {"):])
     anchor = "uint8_t StrainGauge::service(uint32_t now, TriggerMode trigger) {"
     driver = replace(driver, anchor, anchor + "\n    ++oracleVisits;")

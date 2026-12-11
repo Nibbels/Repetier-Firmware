@@ -1031,10 +1031,10 @@ void digitZero() {
         Printer::homeDigits();
         dmsInput.timed = false;
     };
-    assert(gauge.zeroOffset() == 0 && gauge.effectiveZeroOffset() == 0);
+    assert(gauge.effectiveZeroOffset() == 0);
     forceDigits = 1000;
     homeWithConversions();
-    assert(gauge.zeroOffset() == 1000);
+    assert(gauge.effectiveZeroOffset() == 1000);
     // The first conversion started before the requested measurement window.
     // The stock policy consumes the next three, the separate stress build four.
     constexpr bool stock = ScanSettings::pressureReadCount == 3 &&
@@ -1050,7 +1050,7 @@ void digitZero() {
 
     forceDigits = -1200;
     homeWithConversions();
-    assert(gauge.zeroOffset() == -1200); // Fresh reference, even with a prior zero.
+    assert(gauge.effectiveZeroOffset() == -1200); // Fresh reference, even with a prior zero.
     assert(readCurrentDigits() == 0);
     forceDigits = -27767;
     assert(readCurrentDigits() == -26567);
@@ -1066,13 +1066,13 @@ void digitZero() {
     homeWithConversions();
     // Every complete homing refreshes the zero; no persistent/menu Off
     // state may bypass acquisition or the established plausibility guards.
-    assert(strainGaugeReads > readsBeforeZero && gauge.zeroOffset() == 2400);
+    assert(strainGaugeReads > readsBeforeZero);
     assert(gauge.effectiveZeroOffset() == 2400);
     assert(readCurrentDigits() == 0);
 
     forceDigits = 5000;
     homeWithConversions();
-    assert(!gauge.zeroOffset() && readCurrentDigits() == 5000);
+    assert(!gauge.effectiveZeroOffset() && readCurrentDigits() == 5000);
 
     dmsInput.disconnected = true;
     int16_t digits = 5;

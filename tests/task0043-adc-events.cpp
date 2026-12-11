@@ -10,14 +10,10 @@
 static unsigned oracleStarts = 0, oraclePublications = 0, oracleRetries = 0;
 #include "strain-gauge-device.h"
 
-#ifdef EVENT_CANDIDATE
 #include "task0043-multisample.inc"
-#endif
 
 int main(int argc,char** argv) {
-#ifdef EVENT_CANDIDATE
     if(argc==2)return multisample::run(unsigned(std::atoi(argv[1])));
-#endif
     (void)argv;assert(argc==1);
     using Mode = StrainGauge::TriggerMode;
     using Availability = StrainGauge::Availability;
@@ -32,7 +28,7 @@ int main(int argc,char** argv) {
     uint16_t lastSequence = 0;
     for (unsigned i = 0; i < 60000; ++i, ++now) {
         // Mode changes, slower ADC, busy/timeouts, lost bus and wrong config.
-        // Changes are identical for baseline and candidate.
+        // Compare every effect with the pre-cutover trace.
         if (i == 5000) gauge.setSampleRateHz(1);
         if (i == 9500) gauge.setSampleRateHz(8);
         if (i == 15000) adc.conversionMs = 180;
@@ -47,11 +43,7 @@ int main(int argc,char** argv) {
         const auto oldRetries = oracleRetries;
         StrainGauge::Sample pre{};
         const auto before = gauge.latest(now, pre);
-#ifdef EVENT_CANDIDATE
         const uint8_t events = gauge.service(now, mode);
-#else
-        gauge.service(now, mode);
-#endif
         assert(oracleStarts - oldStarts <= 1);
         assert(oraclePublications - oldPublications <= 1);
         assert(oracleRetries - oldRetries <= 1);
@@ -59,9 +51,7 @@ int main(int argc,char** argv) {
             (oracleStarts != oldStarts ? 1 : 0) |
             (oraclePublications != oldPublications ? 2 : 0) |
             (oracleRetries != oldRetries ? 4 : 0);
-#ifdef EVENT_CANDIDATE
         assert(events == expected);
-#endif
         // Fault injection must respect the bus model: set busy/config only
         // after the trigger has been accepted, never on an idle trigger slot.
         if ((expected & 1) && i >= 31000 && i < 32000 && !stuckInjected) {

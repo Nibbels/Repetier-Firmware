@@ -49,7 +49,7 @@ def main():
         return source[i:source.index(last, i)]
 
     commands = read("Commands.cpp")
-    header, driver = shared["candidate"](read("StrainGauge.h"), read("StrainGauge.cpp"))
+    header, driver = (read("StrainGauge.h"), read("StrainGauge.cpp"))
     driver = shared["instrument"](driver[driver.index("namespace {"):])
     anchor = "uint8_t StrainGauge::service(uint32_t now, TriggerMode trigger) {"
     driver = replace(driver, anchor, anchor + "\n    ++oracleVisits;")

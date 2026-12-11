@@ -20,7 +20,9 @@ public:
     // A scan may briefly defer a new conversion, never an in-flight bus
     // transaction or timeout. Other callers retain continuous acquisition.
     enum class TriggerMode : uint8_t { Free, Ready, Hold };
-    void service(uint32_t now, TriggerMode trigger = TriggerMode::Free);
+    // Started denotes accepted TWI trigger submission, not ADC acknowledgement.
+    enum ServiceEvent : uint8_t { None = 0, Started = 1, Published = 2, Failed = 4 };
+    uint8_t service(uint32_t now, TriggerMode trigger = TriggerMode::Free);
     // Foreground terminal service only; release our own bus lease without publishing.
     void settleTerminalTransfer();
     void setSampleRateHz(uint8_t hz);
@@ -36,7 +38,6 @@ public:
 
     // A successful complete homing establishes the reference. Until then,
     // the zero-initialized offset leaves raw digits unchanged.
-    int16_t zeroOffset() const { return zeroOffset_; }
     int16_t effectiveZeroOffset() const { return zeroOffset_; }
 
     void clearZeroOffset();

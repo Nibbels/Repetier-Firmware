@@ -36,33 +36,44 @@ void StrainGauge::setSampleRateHz(uint8_t hz) {
     sampleIntervalMs_ = interval;
 }
 
-void StrainGauge::service(uint32_t now, TriggerMode trigger) {
+uint8_t StrainGauge::service(uint32_t now, TriggerMode trigger) {
+    uint8_t events = None;
     if (awaitingTransfer_) {
         transfer_.service(now);
         if (transfer_.busy())
-            return;
+            return events;
         awaitingTransfer_ = false;
         if (transfer_.succeeded()) {
             const bool reading = phase_ == Phase::ReadResult;
             completeTransfer(now);
+            if (phase_ == Phase::Configure)
+                events |= Failed;
+            else if (reading && phase_ == Phase::Trigger)
+                events |= Published;
             // The caller has not yet consumed the freshly published value.
             // Yield once even if the OLD pending request allowed a trigger.
             if (reading && phase_ == Phase::Trigger && trigger != TriggerMode::Free)
-                return;
-        } else
+                return events;
+        } else {
             retry(now);
+            events |= Failed;
+        }
     }
 
     if (phase_ == Phase::Off || static_cast<int32_t>(now - nextAt_) < 0)
-        return;
+        return events;
     // After publishing a sample, give the coarse probe time to consume it,
     // execute its bounded increment and arm the next settled measurement.
     // Always resume background acquisition after a bounded delay, even
     // when the consumer has not progressed. No ADC timeout/age changes.
     if (phase_ == Phase::Trigger && trigger == TriggerMode::Hold &&
         now - nextAt_ < maximumProbeTriggerDelayMs)
-        return;
+        return events;
+    const bool starting = phase_ == Phase::Trigger;
     startTransfer(now);
+    if (starting && awaitingTransfer_)
+        events |= Started;
+    return events;
 }
 
 void StrainGauge::startTransfer(uint32_t now) {

@@ -23,7 +23,7 @@ def main():
     pressure = replace(pressure, "    InterruptProtectedBlock lock;\n    // A queued pause", "    beforeNumericCommit();\n    InterruptProtectedBlock lock;\n    // A queued pause")
     pressure = replace(pressure, "    if (Printer::pause.allowsSenseOffsetLearning() && Printer::zMotion.compensationEnabled() && controller.limitsMatch(limits))\n        offset.applySenseIncrement(increment);",
                        "    if (!windowInvalid && endpointEligible && Printer::pause.allowsSenseOffsetLearning() && Printer::zMotion.compensationEnabled() && controller.limitsMatch(limits))\n        offset.applySenseIncrement(increment);\n    else { controller.resetWindow(); ++rejectedCommits; }")
-    header, driver = shared["candidate"]((fw / "StrainGauge.h").read_text(), (fw / "StrainGauge.cpp").read_text())
+    header, driver = ((fw / "StrainGauge.h").read_text(), (fw / "StrainGauge.cpp").read_text())
     driver = shared["instrument"](driver[driver.index("namespace {"):])
     # Inject independently at the real effect sites, not in event dispatch.
     for old, new in (

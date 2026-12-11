@@ -88,7 +88,7 @@ def fragments(tests, fw):
     files["collector.cpp"] = replace(files["collector.cpp"], 'struct HAL {static uint32_t timeInMilliseconds(){return services;}};', 'static uint32_t clockMs=UINT32_MAX-900;\nnamespace HAL {uint32_t timeInMilliseconds(){return clockMs;}}')
     files["collector.cpp"] = replace(files["collector.cpp"], 'namespace Commands {', 'namespace Commands {\nvoid serviceStrainGauge();')
     files["collector.cpp"] = replace(files["collector.cpp"], '#include "task0043-prime-collector-exit.inc"', '#include "owned-collector.inc"')
-    header, driver = adc["candidate"]((fw / "StrainGauge.h").read_text(encoding="utf-8"), files["strain-gauge-firmware.inc"])
+    header, driver = ((fw / "StrainGauge.h").read_text(encoding="utf-8"), files["strain-gauge-firmware.inc"])
     files["StrainGauge.h"] = replace(header, '    uint16_t sequence_ = 0;', '    uint16_t sequence_ = UINT16_MAX - 15;')
     anchor = 'uint8_t StrainGauge::service(uint32_t now, TriggerMode trigger) {'
     files["strain-gauge-firmware.inc"] = replace(adc["instrument"](driver), anchor, anchor + '\n    ++oracleVisits;')
