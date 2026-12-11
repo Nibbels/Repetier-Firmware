@@ -1,7 +1,7 @@
 #include <algorithm>
 #include "selection-runtime-fixture.inc"
-// This replay injects its four adverse transitions at the final preparation
-// boundary. The separate adc-commit matrix owns the six driver-cut sites.
+// Foreground contexts change between service calls; Timer1 can publish its
+// terminal inside preparation. The adc-commit matrix owns six driver cuts.
 static void driverCut(unsigned, uint8_t) { assert(!cutArmed); }
 using namespace Printer;
 static void enter(unsigned phase){
@@ -45,20 +45,37 @@ static void eligibility(){
     std::printf("Task0043 actual settings versus eligibility: cases=%u eligibleLifts=%u nonprintLift=%u forgottenSelection=%u PASS\n",cases,lifts,unexpected,forgotten);
 }
 static void lateTransition(){
-    unsigned admitted=0;
+    unsigned admitted=0,cases=0;
     for(auto hook:{+[]{assert(printJob.beginStop());},+[]{assert(printJob.beginMotionEmergency());},
                    +[]{assert(printJob.beginCompletion()&&printJob.beginPresentation());},
                    +[]{startLine.running=true;}}){
         selectionReset();enter(1);
-        // Actual offset preparation is unmasked before the final locked
-        // decision; publish the adverse context inside that preparation.
-        duringScale=hook;decisions(1);
-        assert(!duringScale&&acceptedConversions==10);
+        if(cases==1){
+            // Timer1 can latch MotionPending during unmasked preparation.
+            duringScale=hook;decisions(1);
+            assert(!duringScale&&acceptedConversions==10);
+        }else{
+            // No foreground callout exists in stepsPerMm/numeric preparation.
+            // Supply the other contexts at a real service boundary with nine
+            // accepted samples. Full Stop/completion selection resets belong
+            // to job-boundary, not these isolated admission inputs.
+            for(unsigned n=0;acceptedConversions<9&&n<2000;++n)tick();
+            assert(acceptedConversions==9&&!completedDecisions);
+            assert(senseOffsetControl.hasNumericHistory()&&senseOffsetControl.inLearningRange());
+            {InterruptProtectedBlock lock;assert(senseOffsetControl.collectingLocked());}
+            const auto priorPublication=DriverWitness::published.trigger;
+            hook();
+            for(unsigned n=0;n<2000;++n)tick();
+            assert(DriverWitness::published.trigger>priorPublication);
+            assert(acceptedConversions==9&&!completedDecisions);
+            assert(!senseOffsetControl.hasNumericHistory()&&!senseOffsetControl.inLearningRange());
+        }
         admitted+=zOffset.senseMicrometers()>0;
         assert(zOffset.manualMicrometers()==-10&&senseOffsetControl.limits().thresholdDigits==1000);
+        ++cases;
     }
-    assert(!admitted);
-    std::printf("Task0043 actual late phase/prime transition: cases=4 unwitnessedCommit=%u PASS\n",admitted);
+    assert(cases==4&&!admitted);
+    std::printf("Task0043 actual late context: cases=%u foregroundCuts=3 terminalPrepareCuts=1 unwitnessedCommit=%u PASS\n",cases,admitted);
 }
 static void cap(){
     unsigned cases=0,lowered=0;

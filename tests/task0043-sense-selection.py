@@ -2,7 +2,10 @@
 
 The superseded M3909/AutoStart comparison remains at e52c0d7. Reuse the
 actual fresh service/driver fixture with the real PrintJob state machine;
-retain the independent112 contexts,4 final-cut and270900 cap assertions.
+retain the independent112 contexts,4 late-transition and270900 cap assertions.
+Three supplied foreground contexts interrupt a nine-sample window between
+services; the actual Timer1 terminal remains at the final preparation cut.
+Full accepted Stop/completion selection lifetimes are checked separately.
 Physical motion/thermal inputs are supplied; no timing/calibration claim.
 """
 import os
