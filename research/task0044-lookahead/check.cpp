@@ -51,6 +51,7 @@ static void small() {
     // All 6^5 chains drawn from this alphabet. Enumerate at every append.
     const Move choices[]={{1,1,7,7},{2,2,7,7},{3,5,7,7},{1,6,3,7},
                           {3,3,6,2},{2,4,7,0}};
+    Ladder ladder;
     for (int seed=0; seed<7776; ++seed) {
         int x=seed;
         Ring r;
@@ -58,7 +59,7 @@ static void small() {
         for (int i=0;i<5;++i,x/=6) {
             r.push_back(choices[x%6]);
             Work cost;
-            assert(w.append(r.back(),cost));
+            assert(w.append(r.back(),cost,true,&ladder));
             verify(r,w,0);
             std::vector<int> path(i+2), best(i+2,-1);
             enumerate(r,0,path,best);
@@ -79,13 +80,14 @@ struct Sample {
 
 static void stream(int kind, const char* name) {
     std::mt19937 rnd(440012);
-    Window full, fast;
+    Window full, fast, memo;
+    Ladder ladder;
     Ring ring;
     uint16_t entrance=0;
-    Sample all, cut;
+    Sample all, cut, cached;
     auto remove=[&](){
         entrance=fast.rate(1);
-        assert(full.consume() && fast.consume());
+        assert(full.consume() && fast.consume() && memo.consume());
         ring.pop_front();
         verify(ring,fast,entrance);
     };
@@ -110,19 +112,25 @@ static void stream(int kind, const char* name) {
             m.acceleration=k%2 ? 1023999999UL : 1;
             m.peak=m.junction=31250;
         }
+        if (kind==6) m.steps=15+(k%2);
         ring.push_back(m);
-        Work a,b;
+        Work a,b,c;
         assert(full.append(m,a,false) && fast.append(m,b));
+        assert(memo.append(m,c,true,&ladder));
         verify(ring,full,entrance);
         verify(ring,fast,entrance);
-        for (unsigned i=0;i<=ring.size();++i) assert(full.rate(i)==fast.rate(i));
+        for (unsigned i=0;i<=ring.size();++i) {
+            assert(full.rate(i)==fast.rate(i));
+            assert(full.rate(i)==memo.rate(i));
+        }
         assert(b.visits<=a.visits && b.roots<=a.roots);
-        all.add(a);cut.add(b);
+        assert(c.visits==b.visits && c.roots<=b.roots);
+        all.add(a);cut.add(b);cached.add(c);
     }
     while (!ring.empty()) remove();
     assert(!fast.consume());
-    std::printf("%-13s %u/%u visits, %u/%u roots, %u/%u worst visits\n",
-                name,all.visits,cut.visits,all.roots,cut.roots,all.worst,cut.worst);
+    std::printf("%-13s %u/%u visits, %u/%u/%u roots, %u/%u worst visits\n",
+                name,all.visits,cut.visits,all.roots,cut.roots,cached.roots,all.worst,cut.worst);
 }
 
 int main() {
@@ -146,5 +154,6 @@ int main() {
     stream(3,"X1");
     stream(4,"mixed");
     stream(5,"extremes");
-    std::puts("PASS 7776 small chains, 38880 prefixes, 24576 streamed appends");
+    stream(6,"X15/16");
+    std::puts("PASS 7776 small chains, 38880 prefixes, 28672 streamed appends");
 }

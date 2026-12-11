@@ -30,6 +30,24 @@ struct Work {
     uint16_t visits = 0, roots = 0; // per append, not cycles or total CPU work
 };
 
+// Exact memo for runs of equal gain counted backwards from the zero tail.
+// Only use it while no intervening cap has clipped that recurrence.
+// At most 23 internal junctions plus the 32-bit key and 8-bit length.
+class Ladder {
+    uint16_t values[capacity-1];
+    uint32_t key = 0;
+    uint8_t used = 0;
+public:
+    uint16_t fromZero(uint8_t depth, uint32_t gain, uint32_t energy, Work& w) {
+        if (!depth && gain!=key) { key=gain; used=0; }
+        if (depth==used) {
+            ++w.roots;
+            values[used++]=root(energy);
+        }
+        return values[depth];
+    }
+};
+
 class Window {
     struct Slot {
         Move move;
@@ -61,7 +79,7 @@ public:
 
     // Only append to a feasible plan. The old zero ending always remains
     // feasible. Caller supplies a fresh counter. This is NOT a live queue.
-    bool append(const Move& m, Work& w, bool skipStable = true) {
+    bool append(const Move& m, Work& w, bool skipStable = true, Ladder* cache = nullptr) {
         if (n == capacity || !m.steps || m.steps > 0x7fffffffUL ||
             !m.acceleration || m.acceleration >= 1024000000UL ||
             !m.peak || m.peak > maxRate || m.junction > maxRate) return false;
@@ -72,7 +90,15 @@ public:
         const uint8_t start = skipStable ? stable : 0;
         for (uint8_t i = n-1; i > start; --i) {
             Slot& s = slot(i);
-            s.entry = clamp(cap(i), sq(rate(i+1))+s.gain, w);
+            const uint32_t energy = sq(rate(i+1))+s.gain;
+            const uint16_t limit = cap(i);
+            if (cache && s.gain==slot(n-1).gain && energy<sq(limit)) {
+                ++w.visits;
+                s.entry=cache->fromZero(n-1-i,s.gain,energy,w);
+            } else {
+                cache=nullptr; // only the contiguous, unclipped tail qualifies
+                s.entry=clamp(limit,energy,w);
+            }
         }
         // Exclude the inherited entrance. Its continuation is feasible by
         // construction. A changed entrance or limit needs a separate solve.
