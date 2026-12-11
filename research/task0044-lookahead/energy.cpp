@@ -6,6 +6,7 @@
 #include <cassert>
 #include <cstdio>
 #include <random>
+#include <cmath>
 #include <vector>
 #ifdef NDEBUG
 #error Run the study with assertions
@@ -17,15 +18,20 @@ namespace profile=PreparedQueuedProfile;
 
 struct Energy {
     uint32_t entry[capacity];
-    // All test windows start and end stationary. Input is a read-only window.
-    // Wide oracle inputs are clamped before the narrow sum (2*31250² < 2^31).
+    // Input is read-only. The first entry may be inherited. Last exit is zero.
+    // Saturate the wide product before narrowing or adding.
     static uint32_t reach(const Move& m,uint32_t from) {
         const uint64_t g=uint64_t(m.steps)*m.acceleration*2;
         const uint32_t cap=sq(m.peak);
+        assert(from<=cap);
         return g>=cap-from ? cap : from+uint32_t(g);
     }
-    void solve(const Input& moves) {
-        assert(!moves.empty() && moves.size()<=capacity);
+    bool solve(const Input& moves,uint32_t inherited=0) {
+        if (moves.empty() || moves.size()>capacity) return false;
+        for (const Move& m : moves)
+            if (!m.steps || m.steps>0x7fffffffUL || !m.acceleration ||
+                m.acceleration>=1024000000UL || !m.peak || m.peak>maxRate ||
+                m.junction>maxRate) return false;
         uint32_t next=0;
         for (int i=int(moves.size())-1;i>0;--i) {
             const Move& m=moves[i];
@@ -33,11 +39,15 @@ struct Energy {
             const uint32_t brake=reach(m,next);
             next=entry[i]=top<brake ? top : brake;
         }
-        entry[0]=0;
+        // Rewriting a committed rate is forbidden. Reject the entire draft.
+        if (inherited>sq(moves[0].junction) || inherited>reach(moves[0],next))
+            return false;
+        entry[0]=inherited;
         for (unsigned i=1;i<moves.size();++i) {
             const uint32_t accel=reach(moves[i-1],entry[i-1]);
             if (entry[i]>accel) entry[i]=accel;
         }
+        return true;
     }
     // Independent all-pairs min over each boundary cap plus the intervening
     // energy gains. Uses neither the two-pass recurrence nor its saturation.
@@ -58,7 +68,8 @@ struct Energy {
                     if (cap>w.move(k-1).peak) cap=w.move(k-1).peak;
                 }
                 const uint64_t d=path[i]>path[k]?path[i]-path[k]:path[k]-path[i];
-                if (cap*cap+d<best) best=cap*cap+d;
+                const uint64_t limit=k ? cap*cap : entry[0];
+                if (limit+d<best) best=limit+d;
             }
             assert(entry[i]==best && entry[i]>=sq(w.rate(i)));
         }
@@ -72,7 +83,7 @@ struct Trace {
 
 static Trace run(const Window& w,const Energy& plan,uint32_t brakeAt, bool straight=false) {
     Trace trace;
-    uint32_t e=0;
+    uint32_t e=plan.entry[0];
     for (unsigned i=0;i<w.size();++i) {
         const auto& m=w.move(i);
         const uint32_t exit=i+1==w.size()?0:plan.entry[i+1];
@@ -109,14 +120,70 @@ static Trace run(const Window& w,const Energy& plan,uint32_t brakeAt, bool strai
     return trace;
 }
 
+// Receding horizon, 96 x 16 X steps. Execute exactly the first move
+// of each draft. Supply one new move per completed move until drain.
+// This idealized producer has no timing, no reserved front, no interrupts.
+static void rolling(unsigned h,bool coast) {
+    constexpr uint32_t gain=2UL*152380*16;
+    constexpr unsigned count=96;
+    uint32_t e=0, peak=0;
+    uint64_t ticks=0;
+    unsigned bumps=0;
+    for (unsigned k=0;k<count;++k) {
+        const unsigned n=count-k<h?count-k:h;
+        Input moves(n,Move{16,152380,15238,15238});
+        Energy p;
+        assert(p.solve(moves,e));
+        const uint32_t exit=n>1?p.entry[1]:0;
+        const uint32_t in=e;
+        uint32_t localPeak=e;
+        auto lim=profile::prepare<false>(15238,0,152380);
+        lim.exitEnergy=exit;
+        // Test a plateau ONLY at the repeated finite-horizon ceiling.
+        // Never use this as a generic equal-boundary rule.
+        const bool flat=coast && n==h && in==exit && in==(h-1)*gain;
+        for (int left=16;left;--left) {
+            const auto group=profile::arm<false>(lim,e,root(e),left,flat?in:lim.ceiling,root);
+            assert(group.steps==1);
+            e=group.energy;
+            ticks+=group.ticks;
+            if (e>localPeak) localPeak=e;
+        }
+        assert(e==exit);
+        // Distance from the start, known end, and currently known horizon.
+        const unsigned fromStart=k+1, toEnd=count-fromStart;
+        const unsigned reach=fromStart<toEnd?fromStart:toEnd;
+        const unsigned limited=reach<h-1?reach:h-1;
+        assert(e==gain*limited);
+        if (in==exit && localPeak>in) ++bumps;
+        if (localPeak>peak) peak=localPeak;
+    }
+    assert(!e && bumps==(coast?0:count-2*(h-1)));
+    std::printf("H=%2u %-5s plateau %.3f top %.3f mm/s %2u peaks %.3f ms\n",
+                h,coast?"coast":"fast",std::sqrt(double((h-1)*gain))/152.38,
+                std::sqrt(double(peak))/152.38,bumps,ticks/16000.);
+}
+
 int main() {
+    Energy draft;
+    const Input single(1,Move{1,1,7,7});
+    assert(draft.solve(single,2) && !draft.solve(single,3));
+    assert(!draft.solve(Input(),0) && !draft.solve(Input(capacity+1,single[0]),0));
+    assert(!draft.solve(Input(1,Move{0,1,1,1}),0));
+    assert(!draft.solve(Input(1,Move{1,1,2,0}),1));
+    assert(draft.solve(Input(capacity,Move{0x7fffffffUL,1023999999UL,31250,31250})));
+    for (unsigned i=1;i<capacity;++i) assert(draft.entry[i]==976562500UL);
+    for (unsigned h : {2U,4U,8U,16U,22U}) {
+        rolling(h,false);
+        rolling(h,true);
+    }
     Trace baseline[193]={};
     for (unsigned n : {1U,2U,3U,4U,6U,8U,12U,16U,24U}) {
         Work work;
         Window w;
         Input moves(n,Move{192/n,152380,15238,15238});
         Energy p;
-        p.solve(moves);
+        assert(p.solve(moves));
         for (const auto& m : moves) assert(w.append(m,work));
         p.checkSmall(w);
         for (unsigned stop=0;stop<=192;++stop) {
@@ -140,7 +207,7 @@ int main() {
             length+=m.steps;
         }
         Energy p;
-        p.solve(moves);
+        assert(p.solve(moves));
         for (const auto& m : moves) assert(w.append(m,work));
         p.checkSmall(w);
         for (unsigned stop=0;stop<=length;++stop) {
