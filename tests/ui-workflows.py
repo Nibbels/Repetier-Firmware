@@ -67,6 +67,11 @@ def main():
     assert re.search(r"UI_MENU_LINK_FILTER\(ui_menu_conf_preheat,\s*UI_TEXT_PREHEAT_PROFILES,\s*ui_menu_preheat,\s*0,\s*MENU_MODE_BUSY\)", menu)
     assert re.search(r"UI_MENU_LINK\(ui_menu_main3,\s*UI_TEXT_EXTRUDER,\s*ui_menu_extruder\)", menu)
     assert re.search(r"UI_MENU_LINK\(ui_menu_main5,\s*UI_TEXT_CONFIGURATION,\s*ui_menu_configuration\)", menu)
+    # SenseOffset retains only its force threshold and transient-offset limit.
+    # The retired switch has no panel command or formatter left behind.
+    assert "UI_ACTION_SENSEOFFSET_AUTOSTART" not in header + menu + act
+    assert "UI_TEXT_SENSEOFFSET_AUTOSTART" not in defs + menu
+    assert "%sa" not in defs + menu + fmt
     for key, action in (("E1", "UP"), ("E2", "DOWN")):
         assert f"if (!Gpio::Pin<ENABLE_KEY_{key}>::read()) {{ ++pressed; action = UI_ACTION_RF_HEAT_BED_{action}; }}" in ui
     assert "case ZOffset:break; // the selected external profile owns the live value" in read("EepromZoneLive.cpp")
@@ -1129,10 +1134,9 @@ void reorganizedMenus() {
     const UIMenuEntry* const homing[]={&ui_menu_speedmultiply,&ui_menu_fan_fanspeed,
         &ui_menu_main3,&ui_menu_main_bed,&ui_menu_main5,&ui_menu_restart};
     const UIMenuEntry* const paused[]={&ui_menu_stop_print,&ui_menu_speedmultiply,&ui_menu_fan_fanspeed,
-        &ui_menu_pause_maintenance,&ui_menu_quick_preheat_a,&ui_menu_quick_preheat_b,&ui_menu_quick_cooldown,
+        &ui_menu_pause_maintenance,
         &ui_menu_main3,&ui_menu_main_bed,&ui_menu_main5,&ui_menu_restart};
     const UIMenuEntry* const pauseOnly[]={&ui_menu_speedmultiply,&ui_menu_fan_fanspeed,&ui_menu_pause_maintenance,
-        &ui_menu_quick_preheat_a,&ui_menu_quick_preheat_b,&ui_menu_quick_cooldown,
         &ui_menu_main3,&ui_menu_main_bed,&ui_menu_main5,&ui_menu_restart};
     const UIMenuEntry* const positions[]={&ui_menu_home_all,&ui_menu_go_maintenance,
         &ui_menu_home_x,&ui_menu_home_y,&ui_menu_home_z,&ui_menu_disable_stepper,&ui_menu_output_object};
@@ -1146,6 +1150,7 @@ void reorganizedMenus() {
 #endif
     };
     const UIMenuEntry* const bed[]={&ui_menu_bed_temp,&ui_menu_bed_off};
+    const UIMenuEntry* const senseOffset[]={&ui_menu_senseoffset_digits,&ui_menu_senseoffset_max};
     const UIMenuEntry* const idleSettings[]={&ui_menu_idle_motor,&ui_menu_idle_heat};
     const UIMenuEntry* const calibration[]={&ui_menu_heat_bed_scan,&ui_menu_mhier_z_scan,&ui_menu_zoffset_z,
         &ui_menu_set_z_mesh_heat_bed,&ui_menu_set_z_scan_start_lift,
@@ -1193,6 +1198,7 @@ void reorganizedMenus() {
     orderedEntries(&ui_menu_positions,positions);
     orderedEntries(&ui_menu_extruder,extruderEntries);
     orderedEntries(&ui_menu_bed,bed);
+    orderedEntries(&ui_submenu_settings_sense_offset,senseOffset);
     orderedEntries(&ui_menu_idle,idleSettings);
     orderedEntries(&ui_menu_calibration,calibration);
     orderedEntries(&ui_menu_ports,ports);
@@ -1225,6 +1231,10 @@ void reorganizedMenus() {
     assert(ui_menu_output_object.action==UI_ACTION_RF_OUTPUT_OBJECT);
     assert(ui_menu_speedmultiply.action==UI_ACTION_FEEDRATE_MULTIPLY);
     assert(ui_menu_quick_flowmultiply.action==UI_ACTION_FLOWRATE_MULTIPLY);
+    assert(ui_menu_senseoffset_digits.entryKind==MenuEntryKind::EditAction &&
+           ui_menu_senseoffset_digits.action==UI_ACTION_SENSEOFFSET_DIGITS);
+    assert(ui_menu_senseoffset_max.entryKind==MenuEntryKind::EditAction &&
+           ui_menu_senseoffset_max.action==UI_ACTION_SENSEOFFSET_MAX);
     assert(ui_menu_quick_preheat_a.entryKind==MenuEntryKind::DirectAction &&
            ui_menu_quick_preheat_b.entryKind==MenuEntryKind::DirectAction);
     assert(ui_menu_main2.action==uintptr_t(&ui_menu_positions));
@@ -1272,8 +1282,9 @@ void reorganizedMenus() {
         assert(ui_menu_pid_ext1_cond.showEntry()==idleNow);
 #endif
         assert(ui_menu_pid_bed_cond.showEntry()==idleNow);
-        assert(ui_menu_quick_preheat_a.showEntry()==!runningNow && ui_menu_quick_preheat_b.showEntry()==!runningNow);
-        assert(ui_menu_quick_cooldown.showEntry()==!runningNow);
+        assert(ui_menu_quick_preheat_a.showEntry()==idleNow && ui_menu_quick_preheat_b.showEntry()==idleNow);
+        assert(ui_menu_quick_cooldown.showEntry()==idleNow);
+        orderedEntries(&ui_submenu_settings_sense_offset,senseOffset,true);
         orderedEntries(&ui_menu_ports,ports,true);
     }
     setMenuState(savedState);
@@ -1321,10 +1332,11 @@ void cu068ModeTransitions() {
             }
         }
     }
-    // Independent inventory: Main 80, Position 42, Configuration 28,
+    // Independent inventory: Main 56, Position 42, Configuration 28,
     // Calibration 29+14*tools, Temperatures 14+7*tools, Bed PID 7,
-    // Stepper 14+7*tools. Wobble is available in both pause masks.
-    assert(checked==214+28*NUM_EXTRUDER);
+    // Stepper 14+7*tools. Wobble is available in both pause masks;
+    // each of the three heat actions has one visible state and seven hidden.
+    assert(checked==190+28*NUM_EXTRUDER);
     setMenuState(savedState);
 }
 void chooseEntry(const UIMenuEntry* target) {

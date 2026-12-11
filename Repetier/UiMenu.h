@@ -115,7 +115,6 @@ List of placeholder:
 %sM : State of the z compensation -> SensiblePressureDigits
 %sm : State of the sensible pressure in eeprom
 %so : State of the sensible pressure maxoffset in eeprom
-%sa : State of the sensible pressure autostarter
 %do : Debug echo state
 %di : Debug info state
 %de : Debug error state
@@ -349,13 +348,13 @@ UI_MENU_LINK_FILTER(ui_menu_extruder_offset_y,UI_TEXT_EXTRUDER_OFFSET_Y,ui_menu_
 UI_MENU_CHANGEACTION(ui_menu_quick_flowmultiply,UI_TEXT_FLOW_MULTIPLY,UI_ACTION_FLOWRATE_MULTIPLY)
 
 #if UI_COLS <= 16
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_quick_preheat_a, "Bed %vb Ext %ve", UI_ACTION_PREHEAT_A, 0, MENU_MODE_RUNNING)
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_quick_preheat_b, "Bed %vB Ext %vE", UI_ACTION_PREHEAT_B, 0, MENU_MODE_RUNNING)
+UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_quick_preheat_a, "Bed %vb Ext %ve", UI_ACTION_PREHEAT_A, 0, MENU_MODE_BUSY)
+UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_quick_preheat_b, "Bed %vB Ext %vE", UI_ACTION_PREHEAT_B, 0, MENU_MODE_BUSY)
 #else
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_quick_preheat_a, "Bed %vb\002C Ext %ve\002C", UI_ACTION_PREHEAT_A, 0, MENU_MODE_RUNNING)
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_quick_preheat_b, "Bed %vB\002C Ext %vE\002C", UI_ACTION_PREHEAT_B, 0, MENU_MODE_RUNNING)
+UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_quick_preheat_a, "Bed %vb\002C Ext %ve\002C", UI_ACTION_PREHEAT_A, 0, MENU_MODE_BUSY)
+UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_quick_preheat_b, "Bed %vB\002C Ext %vE\002C", UI_ACTION_PREHEAT_B, 0, MENU_MODE_BUSY)
 #endif
-UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_quick_cooldown,UI_TEXT_COOLDOWN,UI_ACTION_COOLDOWN, 0, MENU_MODE_RUNNING)
+UI_MENU_ACTIONCOMMAND_FILTER(ui_menu_quick_cooldown,UI_TEXT_COOLDOWN,UI_ACTION_COOLDOWN, 0, MENU_MODE_BUSY)
 
 UI_MENU_CHANGEACTION(ui_menu_ext_temp0,UI_TEXT_EXTR0_TEMP,UI_ACTION_EXTRUDER0_TEMP)
 UI_MENU_CHANGEACTION(ui_menu_ext_temp1,UI_TEXT_EXTR1_TEMP,UI_ACTION_EXTRUDER1_TEMP)
@@ -489,9 +488,8 @@ UI_MENU(ui_menu_calibration,UI_MENU_CALIBRATION)
 /** \brief Configuration->DMS-Features->SenseOffset */
 UI_MENU_CHANGEACTION( ui_menu_senseoffset_digits, UI_TEXT_SENSEOFFSET_DIGITS,    UI_ACTION_SENSEOFFSET_DIGITS )
 UI_MENU_CHANGEACTION( ui_menu_senseoffset_max,    UI_TEXT_SENSEOFFSET_MAX,       UI_ACTION_SENSEOFFSET_MAX )
-UI_MENU_ACTIONCOMMAND(ui_menu_senseoffset_auto,   UI_TEXT_SENSEOFFSET_AUTOSTART, UI_ACTION_SENSEOFFSET_AUTOSTART )
 
-#define UI_MENU_CONF_SENSIBLE_PRESSURE {&ui_menu_senseoffset_digits, &ui_menu_senseoffset_max, &ui_menu_senseoffset_auto}
+#define UI_MENU_CONF_SENSIBLE_PRESSURE {&ui_menu_senseoffset_digits, &ui_menu_senseoffset_max}
 UI_MENU(ui_submenu_settings_sense_offset,UI_MENU_CONF_SENSIBLE_PRESSURE)
 UI_MENU_LINK(ui_menu_conf_senseoffset, UI_TEXT_SENSE_OFFSET_MENU, ui_submenu_settings_sense_offset)
 

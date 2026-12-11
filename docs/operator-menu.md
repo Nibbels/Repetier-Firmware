@@ -13,8 +13,8 @@ printer test; software qualification is tracked in [CU-069](../coordination/clea
 | 2 | Speed Multiply | Existing speed override |
 | 3 | Fan Speed | Existing part-fan setting |
 | 4 | Position | Idle or pause only; hidden during homing |
-| 5–6 | Bed … Ext … | Idle or pause: apply the two stored preheat profiles directly |
-| 7 | Cooldown | Idle or pause: set Bed and every fitted hotend target to zero |
+| 5–6 | Bed … Ext … | Idle only: apply the two stored preheat profiles directly |
+| 7 | Cooldown | Idle only: set Bed and every fitted hotend target to zero |
 | 8 | Extruder | Flow, temperatures and tool selection |
 | 9 | Bed | Temp. Bed, Bed Off |
 | 10 | Configuration | Settings below |
@@ -30,8 +30,9 @@ preferences and do not hardcode the example temperatures used in the design. App
 its admitted maximum without overwriting the preference. Cooldown has no new
 motor, fan or accessory-output effect.
 
-Both profile actions and Cooldown are hidden during an unpaused print and
-throughout homing. Individual temperature controls remain in Extruder and Bed.
+Both profile actions and Cooldown are hidden during printing, including every
+pause phase, and throughout homing. Individual temperature controls remain in
+Extruder and Bed.
 Homing also uses the existing full panel-action exclusion; it does not turn an
 idle G28 into a print job or expose Stop Print without an actual print job.
 
@@ -82,6 +83,15 @@ Temperatures contains Extruder 0, optional Extruder 1, Bed and Preheat Profiles
 (RF1000: Preheat Prof.). The entire group, including stored profile editing,
 is available only at idle. It is hidden during printing, pause and homing.
 Bed max. Temp. is last in the Bed PID submenu.
+
+SenseOffset contains Level and Max only. The AutoStart menu, action and display
+field are removed. This menu change does not install Task0043's selected
+standard activation: the current factory record still supplies 0 digits and
+180 µm, and the existing runtime activation and persisted mode remain intact.
+The agreed 7500-digit default without a separate activation switch is tracked
+in [Task0043's binding settings contract](https://github.com/Nibbels/Repetier-Firmware/blob/b77692a1375c913b5c389303815f52c946818f4d/docs/first-layer-control/adaptive-sense-offset-settings.md#binding-owner-refinement--2026-12-09-takes-precedence-over-the-preceding-comparison)
+and awaits its coordinated production integration. Code-derived previews must
+retain the actual current defaults until that implementation is present.
 
 Stepper remains available for the existing live motor-current controls.
 E-Steps/mm and the shared XY/E microstep settings are idle-only. Acceleration

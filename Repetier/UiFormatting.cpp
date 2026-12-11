@@ -669,10 +669,6 @@ void UIDisplay::renderCalibrationField(char c1, char c2) {
             {
                 addInt(Printer::senseOffsetControl.storedLimits().maxMicrometers, 5);
             }
-            if (c2 == 'a') // %sa : State of the sensible pressure autostarter
-            {
-                addStringP(Printer::senseOffsetControl.autoStart() ? ui_text_on : ui_text_off);
-            }
 
             if (c2 == '1') // %s1 : current value of the strain gauge
             {
