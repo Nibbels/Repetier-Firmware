@@ -310,7 +310,9 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
         register_calls(fg, PlannerForeground.calibration_observation(image)[0])
     fg.commands = ManifestCommandForeground(fg, manifest, expected)
     fg.planner = ManifestPlannerForeground(fg, initial, expected, prefixes)
-    energy_boundaries = QueueEnergyBoundaries(fg.planner) if name == 'xe-quarter-96' else None
+    energy_boundaries = (QueueEnergyBoundaries(fg.planner,
+        selected=tuple(s['line'] for s in expected if s['primarySteps']))
+        if name == 'xe-quarter-96' else None)
     # Reuse the maintained external-wire scheduling hook. It changes only
     # the external host's future RX arrivals, never CPU/queue/ACK state.
     fg.mesh_service = SimpleNamespace(observe_wire=host.observe,store=lambda *args:None)

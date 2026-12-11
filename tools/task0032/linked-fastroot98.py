@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Check actual linked upper-only geometry root, not a release/WCET proof."""
+"""Check linked geometry roots in declared finite scopes, not release/WCET."""
 import argparse, hashlib, json, math, random, statistics, struct, sys, zipfile
+from fractions import Fraction
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"avr-motion-diagnostics"))
 from linked_motion import Image, CPU
 from linked_exact_floor import check_exact_floor
 from linked_period_hint import check_period_hint
+from g1_helper_profile import authenticate_image
 
 # Independently recover the historical table by flooring sqrt(k/16)*16384.
 TABLE=tuple(math.isqrt((16+i)<<24) for i in range(49))
@@ -33,6 +35,48 @@ def measure(img,address,bits):
     assert c.r[1]==0 and c.r[2:18]==bytes(range(2,18)) and c.r[28:30]==bytes((0x55,0xaa))
     assert c.flag(7) and not c.edges
     return result,c.cy,0x21ff-c.minsp
+
+def check_low_count_geometry_sqrt(img):
+    """One libc sqrt input needed by the declared one-step X G1 workload.
+
+    Its mathematical rounded result is established by exact midpoint squares,
+    independently of the AVR output. The G1 scope separately proves that its
+    calibration and earlier queue-count argument select this input/branch.
+    The existing 622 upper-root cases and their path contracts are unchanged.
+    """
+    argument, expected = 0x3834a2c7, 0x3bd70a95
+    exact = lambda raw: Fraction.from_float(fl(raw))
+    lower = ((exact(expected-1)+exact(expected))/2)**2
+    upper = ((exact(expected)+exact(expected+1))/2)**2
+    assert lower < exact(argument) < upper
+    address = img.symbols['sqrt']
+    assert img.symbols['sqrtf'] == address
+    size = img.sizes['sqrt']
+    assert size > 0
+    geometry, = [name for name in img.symbols
+                 if name.startswith('PrintLine::setSegmentGeometry(')]
+    start, geometry_size = img.symbols[geometry], img.sizes[geometry]
+    calls = [pc for pc, (_, op, args, _) in img.code.items()
+             if start <= pc < start+geometry_size
+             and op == 'call' and int(args[0], 0) == address]
+    assert len(calls) == 1
+    call_bytes = bytes(img.flash[calls[0]:calls[0]+4])
+    first, second = struct.unpack('<HH', call_bytes)
+    assert first & 0xfe0e == 0x940e
+    target = 2*(((first & 0x1f0) << 13) | ((first & 1) << 16) | second)
+    assert target == address
+    actual, cycles, stack = measure(img, address, argument)
+    assert actual == expected, (hex(argument), hex(actual), hex(expected))
+    return dict(argumentBits=hex(argument), expectedBits=hex(expected),
+        actualBits=hex(actual), strictSquaredMidpoint=True,
+        midpointSquaredBounds=dict(lower=str(lower), argument=str(exact(argument)), upper=str(upper)),
+        sqrtSymbol='sqrt', sqrtAddress=hex(address), sqrtfAliasSameAddress=True,
+        sqrtFunctionBytes=size,
+        sqrtFunctionSha256=hashlib.sha256(bytes(img.flash[address:address+size])).hexdigest(),
+        geometrySymbol=geometry, geometryAddress=hex(start), geometryCallAddress=hex(calls[0]),
+        geometryCallBytes=call_bytes.hex(),
+        abiInputRegisters='r22:r25 binary32 little endian', ownCycles=cycles,
+        stackIncludingEntryPc=stack, abiChecksPassed=True, releaseProof=False)
 
 def verify_frame_allocation():
     # A true nested CALL, then RCALL .+0 with real frame bytes discarded
@@ -131,14 +175,19 @@ def main():
         for m in (0,1,255,256,1023,1024,2097151,4194303,4194304,8388606,8388607))
         | {rng.randrange(0x00800000,0x7f800000) for _ in range(512)})
     result=dict(testedMerge=a.merge,archiveSha256=a.sha256,boards={},releaseProof=False,
+                lowCountGeometrySqrtWitnessSourceSha256=digest(Path(__file__).read_bytes()),
                 frameAllocationRegression=verify_frame_allocation(),
-                scope="finite linked numeric cases plus audited normal-positive path costs, entry to RET, no nested interrupts")
+                scope="finite upper-root cases/audited paths and one low-count libc sqrt input, entry to RET, no nested interrupts")
     with zipfile.ZipFile(a.archive) as z:
         summary=json.loads(z.read("summary.json"))
         assert summary["sha"]==a.merge and not summary["failures"]
         for board,t in summary["targets"].items():
             assert digest(z.read(board+"/build/Repetier.ino.elf"))==t["elf_sha256"]
             img=Image(a.archive,board)
+            # The archive view avoids a redundant extraction while retaining
+            # the shared ELF-text/HEX/disassembly authentication contract.
+            authentication=authenticate_image(a.archive,board,img,summary,zipfile.Path(z))
+            authentication.pop('dwarfLayouts')  # This arithmetic ABI probe does not inspect DWARF.
             root,=[n for n in img.symbols if "fastGeometryUpperRoot(" in n and img.sizes[n]]
             table,=[n for n in img.symbols if "roots1024Upper" in n and img.sizes[n]]
             start=img.symbols[table]
@@ -157,8 +206,10 @@ def main():
                 max_error=max(max_error,error);costs.append(cy);stacks.append(stack)
             assert seen==set(paths),(board,seen,paths)
             result["boards"][board]=dict(elfSha256=t["elf_sha256"],root=root,
+                imageAuthentication=authentication,
                 rootBytes=img.sizes[root],tableAddress=start,tableBytes=98,
                 normalCases=len(cases),numericMismatches=0,
+                lowCountGeometrySqrt=check_low_count_geometry_sqrt(img),
                 exactEnergyFloor=check_exact_floor(img),
                 exactPeriodHint=check_period_hint(img),
                 ownCycles=dict(min=min(costs),median=statistics.median(costs),max=max(costs)),

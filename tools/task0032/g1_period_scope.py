@@ -21,6 +21,8 @@ import struct
 import sys
 
 sys.dont_write_bytecode = True
+import g1_energy_witness as energy_witness
+
 DEFAULT_ROOT = Path(__file__).resolve().parents[2]
 BOARDS = ('RF1000', 'RF2000', 'RF2000v2', 'RF2000-X44')
 # Fixed before observation; no searching for a favorable candidate subset.
@@ -30,6 +32,7 @@ CASE = dict(count=96, xQuantum=.25, eQuantum=.125, prefixSlots=144,
 AX = 228570
 MX = 1523
 JOIN = math.isqrt(2*AX)
+X_GENERATIONS = (2,6,10,14,18,22,26,30,35,38,42,47,50,54,58,62,66,70,74,78,82,86,90,94)
 
 
 def digest(path):
@@ -298,6 +301,241 @@ def verify_pacing_and_e_rest(row, oracle):
                 energyBoundaryCoverageUnchanged=True, fullCaseExactPeriodProof=False)
 
 
+def review_geometry_root_witness(document, oracle, root, witness):
+    """An explicit same-image libc sqrt witness; absence never implies success."""
+    from g1_stream_linked import f32
+    raw = lambda x: struct.unpack('<I', struct.pack('<f', x))[0]
+    value = lambda b: Fraction.from_float(struct.unpack('<f', struct.pack('<I', b))[0])
+    argument, expected = raw(f32(oracle['mm'][0]**2)), raw(oracle['mm'][0])
+    lower = ((value(expected-1)+value(expected))/2)**2
+    upper = ((value(expected)+value(expected+1))/2)**2
+    assert lower < value(argument) < upper
+    assert isinstance(witness, dict) and witness.get('releaseProof') is False
+    assert witness.get('testedMerge') == document['testedMerge'], 'geometry root tested image'
+    # Canonical math consumes an intermediate ZIP; the later G1 replay may
+    # consume the final artifact ZIP. Bind the actual image, preserve both
+    # package identities, and never relabel the math report's archive hash.
+    for container in (witness, document):
+        assert re.fullmatch(r'[0-9a-f]{64}', container.get('archiveSha256', ''))
+    assert witness.get('lowCountGeometrySqrtWitnessSourceSha256') == digest(root/'tools/task0032/linked-fastroot98.py')
+    board = document['rows'][0]['board']
+    boards = witness.get('boards')
+    assert isinstance(boards, dict) and board in boards and set(boards) <= set(BOARDS)
+    item = boards[board]
+    assert isinstance(item, dict)
+    assert item.get('elfSha256') == document['elfSha256'], 'geometry root ELF binding'
+    authentication = item.get('imageAuthentication')
+    assert isinstance(authentication, dict), 'root image authentication required'
+    assert authentication.get('elfSha256') == document['elfSha256']
+    assert authentication.get('elfTextMatchesHex') is True
+    assert type(authentication.get('authenticatedInstructionCount')) is int and authentication['authenticatedInstructionCount'] > 0
+    assert authentication == {k:document['imageAuthentication'][k] for k in authentication}, 'root/G1 image authentication'
+    result = item.get('lowCountGeometrySqrt')
+    assert isinstance(result, dict), 'explicit libc sqrt witness required'
+    for key, expected_value in (
+        ('argumentBits', hex(argument)), ('expectedBits', hex(expected)), ('actualBits', hex(expected)),
+        ('strictSquaredMidpoint', True), ('sqrtSymbol', 'sqrt'), ('sqrtfAliasSameAddress', True),
+        ('abiInputRegisters', 'r22:r25 binary32 little endian'), ('abiChecksPassed', True), ('releaseProof', False),
+        ('midpointSquaredBounds', dict(lower=str(lower), argument=str(value(argument)), upper=str(upper)))):
+        assert result.get(key) == expected_value, ('geometry root witness', key)
+    assert result.get('geometrySymbol') == 'PrintLine::setSegmentGeometry(float const*, bool)'
+    for key in ('sqrtAddress', 'geometryAddress', 'geometryCallAddress'):
+        address = result.get(key)
+        assert isinstance(address, str) and re.fullmatch(r'0x[0-9a-f]+', address)
+        assert 0 <= int(address, 16) < 262144 and int(address, 16)%2 == 0
+    assert int(result['geometryCallAddress'], 16) > int(result['geometryAddress'], 16)
+    encoded = result.get('geometryCallBytes', '')
+    assert isinstance(encoded, str) and re.fullmatch(r'[0-9a-f]{8}', encoded)
+    first, second = struct.unpack('<HH', bytes.fromhex(encoded))
+    assert first & 0xfe0e == 0x940e
+    assert 2*(((first & 0x1f0) << 13) | ((first & 1) << 16) | second) == int(result['sqrtAddress'], 16)
+    for key in ('sqrtFunctionBytes', 'ownCycles', 'stackIncludingEntryPc'):
+        assert type(result.get(key)) is int and result[key] > 0, ('geometry root witness', key)
+    assert re.fullmatch(r'[0-9a-f]{64}', result.get('sqrtFunctionSha256', ''))
+    return dict(result, sourceArchiveSha256=witness['archiveSha256'], g1ArchiveSha256=document['archiveSha256'],
+                identityBasis='same tested commit, whole ELF SHA256 and authenticated ELF/HEX/instruction bytes')
+
+
+def continuation_rate(next_nominal, previous_nominal, previous_actual):
+    """Independent integer fraction, including full-rate saturation."""
+    if not previous_actual or not previous_nominal:
+        return 0
+    return (next_nominal if previous_actual >= previous_nominal else
+            next_nominal*previous_actual//previous_nominal)
+
+
+def x_pair_expectation(oracle, previous_count, next_count):
+    """One-step X pair: common physical speed, then independent integer rates.
+
+    High/high uses the retained rate-676 feasibility proof. Otherwise both
+    endpoints are below that rest envelope, so junction-reference.h's general
+    energy test returns the requested speed unchanged. No second cap search or
+    observed geometry/profile values are needed.
+    """
+    from g1_stream_linked import f32
+    mm = oracle['mm'][0]
+    square = Fraction.from_float(f32(mm*mm))
+    lo, hi = oracle['pacing']['geometryBits']
+    upper = [struct.unpack('<f', struct.pack('<I', b))[0] for b in range(lo, hi+1)
+             if b%256 == 0]
+    upper = [x for x in upper if Fraction.from_float(x)**2 >= square]
+    assert len(upper) == 20
+    counts = (previous_count, next_count)
+    maxima = [oracle['pacing']['x'][q]['maximum'] for q in counts]
+    geometry = [[mm] if q < 10 else upper for q in counts]
+    endpoints = set()
+    for old in geometry[0]:
+        for new in geometry[1]:
+            # Identical one-step inputs in the same branch share one result.
+            if (previous_count < 10) == (next_count < 10) and old != new:
+                continue
+            full = [f32(d*m) for d,m in zip((old,new), maxima)]
+            inverse = [f32(1/x) for x in full]
+            requested = min(full)
+            components = [f32(f32(mm*m)*inv) for m,inv in zip(maxima, inverse)]
+            jump = abs(f32(components[1]-components[0]))
+            budget = f32(13.-f32(3.*f32(oracle['mm'][0]+oracle['mm'][1])))
+            assert 0 <= f32(requested*jump) < 1 < budget
+            if min(counts) >= 10:
+                assert maxima == [MX, MX] and old == new
+                rates = (JOIN, JOIN)  # Existing greatest-admissible-float proof.
+            else:
+                rates = tuple(min(m, int(f32(m*f32(requested*inv)))) for m,inv in zip(maxima, inverse))
+                assert all(0 < r <= JOIN and r*r <= 2*AX for r in rates)
+            endpoints.add(rates)
+    assert len(endpoints) == 1, ('ambiguous independent junction', counts, endpoints)
+    exit_rate, entry_rate = endpoints.pop()
+    # The first one-slot terminal cap is reachable exactly from zero. Its
+    # attained root transfers by the ratio contract, not by min(old,new).
+    old_actual = math.isqrt(exit_rate*exit_rate)
+    new_actual = continuation_rate(entry_rate, exit_rate, old_actual)
+    assert new_actual == entry_rate and new_actual*new_actual <= 2*AX
+    periods = [(32000000+r-1)//r for r in (old_actual, new_actual)]
+    return dict(counts=list(counts), maxima=maxima, exitRate=exit_rate, entryRate=entry_rate,
+                nominalConsumedPeriods=periods, upperGeometryCandidates=len(upper))
+
+
+def verify_x_junctions(row, oracle, pacing):
+    """All 24 X consumed periods and state chains; no added energy witness."""
+    from advance_arrival import fixed_profile_slots
+    expected = {s['line']:s for s in oracle['expected'] if s['primarySteps']}
+    order = list(expected)
+    xs = [g for g,s in expected.items() if s['primaryAxis'] == 0]
+    assert tuple(xs) == X_GENERATIONS
+    pairs = [(a,b) for a,b in zip(order, order[1:]) if a in xs and b in xs]
+    assert len(pairs) == 11 and set(xs)-{g for pair in pairs for g in pair} == {2,94}
+    planner = row['actualPlanner']
+    def census(records, ids, label):
+        assert [r['generation'] for r in records] == ids, ('complete generation census', label)
+        return {r['generation']:r for r in records}
+    states = census(planner['generations'], [-3,-2,-1]+order, 'states')
+    pubs = census(planner['publications'], order, 'publications')
+    acts = census(planner['activations'], [-3,-2,-1]+order, 'activations')
+    rets = census(planner['retirements'], [-3,-2,-1]+order, 'retirements')
+    selections = census(planner['pointerSelections'], [-3,-2,-1]+order, 'pointer selections')
+    periods = unique_generations(row['armedPrimaryPeriods'], order, 'consumed periods')
+    maxima = census(pacing['checkedMaxima'], order, 'independent maxima')
+    events = planner['countEvents']
+    stamps = [e['cycle'] for e in events]
+    assert stamps == sorted(set(stamps)) and stamps[0] == 0
+    assert all(0 < e['count'] <= 24 for e in events[:-1]), 'queue empty before terminal generation'
+    assert events[-1] == dict(cycle=states[94]['retirementCycle'], count=0, kind='retire')
+    tails = planner['oldTailTransactions']
+    assert [(t['generation'],t['line']) for t in tails] == list(zip(order,order[1:])), 'complete tail chain'
+    irqs = [i for i in row['irqSpans'] if i['vector'] == 17 and not i['nested']]
+    def irq(cycle):
+        return one(irqs, lambda i:i['start'] <= cycle < i['end'])
+    profiles, joins = {}, []
+    for a,b in pairs:
+        result = x_pair_expectation(oracle, maxima[a]['occupancy'], maxima[b]['occupancy'])
+        profiles[a] = (0, result['exitRate'], result['nominalConsumedPeriods'][0])
+        profiles[b] = (result['entryRate'], 0, result['nominalConsumedPeriods'][1])
+        i = order.index(a)
+        previous, following = order[i-1], order[i+2]
+        for e in (previous, following):
+            assert expected[e]['deltaSigned'] == [0,0,0,1]
+            assert states[e]['latest']['startRate'] == states[e]['latest']['endRate'] == 0
+        assert states[b]['publicationCycle'] < states[a]['activationCycle']
+        assert states[following]['publicationCycle'] < states[a]['activationCycle']
+        assert irq(states[previous]['retirementCycle']) != irq(states[a]['activationCycle'])
+        assert irq(states[a]['retirementCycle']) == irq(states[b]['activationCycle']) == irq(selections[b]['cycle'])
+        assert states[a]['retirementCycle'] < selections[b]['cycle'] < states[b]['activationCycle']
+        assert irq(states[b]['retirementCycle']) != irq(states[following]['activationCycle'])
+        joins.append(dict(generations=[a,b], stationaryBarriers=[previous,following], **result))
+    for g in (2,94):
+        maximum = maxima[g]['independentMaximum']
+        rest, _, _, roots = fixed_profile_slots((1,), maximum, AX, 0)
+        assert roots == [0]
+        profiles[g] = (0,0,rest[0])
+    chains = []
+    for g in xs:
+        state = states[g]
+        start, end, period = profiles[g]
+        latest = state['publication']
+        assert latest['startRate'] == start and latest['endRate'] == 0
+        assert latest['joinFlags'] == 13  # ready, fixed start, positive E request
+        assert all(pubs[g][k] == v for k,v in latest.items())
+        assert pubs[g]['cycle'] == state['publicationCycle'] < state['activationCycle'] == acts[g]['cycle']
+        assert state['activationCycle'] < state['retirementCycle'] == rets[g]['cycle']
+        last_change = state['publicationCycle']
+        for t in [t for t in tails if t['generation'] == g]:
+            assert last_change < t['start'] < t['end'] < state['activationCycle'], ('late X tail', g)
+            assert t['before'] == latest and t['countAtAcquire'] >= 3 and t['countAtRelease'] >= 2
+            assert t['countAtAcquire'] == events[bisect_right(stamps,t['start'])-1]['count']
+            assert t['countAtRelease'] == events[bisect_right(stamps,t['end'])-1]['count']
+            assert t['becameFollowing'] is False
+            assert set(t['after']) == set(latest)
+            assert all(t['after'][k] == v for k,v in latest.items() if k not in ('endRate','joinFlags'))
+            latest, last_change = t['after'], t['end']
+        assert latest == state['latest'] and all(acts[g][k] == v for k,v in latest.items())
+        assert latest['startRate'] == start and latest['endRate'] == end, ('independent X endpoints', g)
+        assert latest['joinFlags'] == (15 if end else 13)
+        for snapshot in (state['publication'], latest, acts[g]):
+            assert snapshot['maximumRate'] == maxima[g]['independentMaximum'] and snapshot['acceleration'] == AX
+            assert snapshot['deltaSigned'] == [1,0,0,0] and snapshot['primaryAxis'] == 0
+            assert snapshot['remaining'] == 1 and snapshot['task'] == snapshot['flags'] == 0
+            assert snapshot['leadGain'] == expected[g]['leadGain'] == 163
+            assert snapshot['joinFlags']&(1|4|8) == (1|4|8) and not snapshot['joinFlags']&16
+        assert state['consumed'] == 1 and state['nominal'] == [1,0,0,0] and state['physicalXYZ'] == [1,0,0]
+        assert periods[g]['period'] == period, ('independent X consumed period', g)
+        edges = [e for e in planner['physicalXYZEdges'] if e['generation'] == g]
+        assert [(e['axis'],e['value'],e['sign']) for e in edges] == [('X',1,1),('X',0,1)]
+        assert edges[0]['cycle'] < edges[1]['cycle'] < state['retirementCycle']
+        assert irq(edges[0]['cycle']) == irq(edges[1]['cycle']) == irq(state['retirementCycle'])
+        chains.append(dict(generation=g, maximum=maxima[g]['independentMaximum'], entry=start, exit=end,
+                           nominalConsumedPeriod=period, lastTailEnd=last_change))
+    # First real slot has a declared fixed zero prefix exit. The final slot
+    # follows E92, has no successor/tail write, and alone drains the queue.
+    assert row['preparedPrefixPeriodsExact'] is True
+    assert row['initialPlanner']['preparedPrefixRates'] == dict(
+        maximum=5000, joins=[0,1000,1000,0], segmentSlots=[144]*3, acceleration=AX)
+    prefix = states[-1]
+    assert prefix['publication'] == prefix['latest']
+    assert all(acts[-1][k] == v for k,v in prefix['latest'].items())
+    assert prefix['latest']['startRate'] == 1000 and prefix['latest']['endRate'] == 0
+    assert prefix['latest']['joinFlags'] == 7
+    for a,b in ((-1,2),(2,4),(92,94)):
+        assert states[a]['retirementCycle'] < states[b]['activationCycle']
+        assert irq(states[a]['retirementCycle']) != irq(states[b]['activationCycle'])
+    assert states[2]['publicationCycle'] < prefix['activationCycle']
+    assert states[94]['publicationCycle'] < states[92]['activationCycle']
+    assert rets[94]['countAfter'] == 0
+    return dict(checkedGenerations=xs, chains=chains, joins=joins, sameTimer1HandoffCheckedJoins=len(joins),
+                prefixFixedExitChecked=True, terminalDrainChecked=True,
+                fullCaseExactPeriodProof=False, armToTimerDeadlineBoundaryObserved=False)
+
+
+def one_slot_energy_expectation(maximum, acceleration, entry, exit_rate, period):
+    """Exact terminal cap for one independently stoppable, already proved slot."""
+    assert 0 <= entry <= maximum and 0 <= exit_rate <= maximum
+    assert entry*entry <= 2*acceleration and exit_rate*exit_rate <= 2*acceleration
+    assert type(period) is int and period > 0
+    horizon = (maximum*maximum+2*acceleration-1)//(2*acceleration)
+    return dict(entryRate=entry, exitEnergy=exit_rate*exit_rate,
+        clock=dict(ticks=exit_rate*exit_rate, steps=horizon, peak=exit_rate, epochs=0), period=period,
+        profile=dict(startRate=entry, endRate=exit_rate, maximumRate=maximum, acceleration=acceleration))
+
+
 def energy_expectations(oracle):
     """Fixed one-slot boundaries from the retained independent derivation.
 
@@ -316,13 +554,75 @@ def energy_expectations(oracle):
             (e,0,0,0,0,oracle['eMaximum'],oracle['eAcceleration'],oracle['ePeriod'])):
             horizon=(mx*mx+2*acc-1)//(2*acc)
             assert horizon==(3 if g==e else 6)
-            result[g]=dict(entryRate=start,exitEnergy=end*end,
-                clock=dict(ticks=energy,steps=horizon,peak=root,epochs=0),period=period,
-                profile=dict(startRate=start,endRate=end,maximumRate=mx,acceleration=acc))
+            result[g]=one_slot_energy_expectation(mx,acc,start,end,period)
+            assert result[g]['clock']==dict(ticks=energy,steps=horizon,peak=root,epochs=0)
     return result
 
 
-def verify(document, oracle, root):
+def full_energy_expectations(oracle, nominal):
+    """Reuse independent nominal outputs, never observed profile/clock fields.
+
+    A full-rate one-step pair reaches the first terminal cap exactly. Its
+    independently derived successor entry follows the same continuation
+    fraction. The stored terminal root is distinct from a rest denominator.
+    """
+    order = [s['line'] for s in oracle['expected'] if s['primarySteps']]
+    assert nominal.get('checkedNewGenerations') == 36
+    assert nominal.get('checkedNominalPeriodGenerations') == order
+    assert 'geometryRootWitness' in nominal, 'all36 energy requires the explicit same-image root witness'
+    xscope = nominal['xJunctionScope']
+    assert xscope['checkedGenerations'] == list(X_GENERATIONS)
+    expected = {}
+    for x in xscope['chains']:
+        g = x['generation']
+        assert g in X_GENERATIONS and g not in expected
+        expected[g] = one_slot_energy_expectation(x['maximum'], AX, x['entry'], x['exit'], x['nominalConsumedPeriod'])
+    for e in nominal['preparationScope']['eOnlyRestPeriods']:
+        g = e['generation']
+        assert g not in expected and e['entry'] == e['exit'] == 0
+        expected[g] = one_slot_energy_expectation(e['maximum'], e['acceleration'], 0, 0, e['nominalConsumedPeriod'])
+    assert set(expected) == set(order) and len(order) == 36
+    blocks = []
+    for pair in xscope['joins']:
+        a,b = pair['generations']
+        previous,following = pair['stationaryBarriers']
+        assert order[order.index(a)-1:order.index(a)+3] == [previous,a,b,following]
+        assert expected[b]['entryRate'] == continuation_rate(expected[b]['profile']['startRate'],
+            expected[a]['profile']['endRate'], expected[a]['clock']['peak'])
+        blocks.append((previous,a,b,following))
+    assert len(blocks) == 11
+    legacy = energy_expectations(oracle)
+    assert {g:expected[g] for g in legacy} == legacy, 'legacy energy expectations changed'
+    return {g:expected[g] for g in order}, tuple(blocks)
+
+
+def verify_energy_scope(row, oracle, nominal):
+    """Dispatch known record scopes after nominal and root verification.
+
+    Legacy12 remains usable without a new root witness. A present full36
+    record set must have the complete independent premise; never downgrade it.
+    """
+    # Keep this verifier's module, loaded before declared_oracle adds the
+    # explicitly supplied historical producer root to sys.path.
+    SELECTED = energy_witness.SELECTED
+    verify_boundaries = energy_witness.verify_boundaries
+    selected = row['newGenerationEnergyBoundaries']['selectedGenerations']
+    if selected == list(SELECTED):
+        return verify_boundaries(row, energy_expectations(oracle))
+    order = [s['line'] for s in oracle['expected'] if s['primarySteps']]
+    assert selected == order and len(order) == 36, 'unknown or partial energy generation selection'
+    assert nominal.get('checkedNewGenerations') == 36 and 'geometryRootWitness' in nominal, (
+        'all36 energy requires explicit same-image root witness and complete independent36 nominal proof')
+    expected, blocks = full_energy_expectations(oracle, nominal)
+    checked = verify_boundaries(row, expected, selected=order, x_selected=X_GENERATIONS, blocks=blocks)
+    legacy_row = energy_witness.project_boundaries(row)
+    checked['legacySubset'] = verify_boundaries(legacy_row, energy_expectations(oracle))
+    checked['legacyProjectionSha256'] = hashlib.sha256(json.dumps(
+        legacy_row['newGenerationEnergyBoundaries'], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    return checked
+
+
+def verify(document, oracle, root, geometry_root_witness=None):
     source_review = review_pacing_source(root)
     assert len(document['rows']) == 1
     row = document['rows'][0]
@@ -460,11 +760,20 @@ def verify(document, oracle, root):
         actualPublicationToActivationEndpointChain='PASS',actualSameTimer1Handoff='PASS',
         sameTimer1HandoffCheckedJoins=4,
         armToTimerDeadlineBoundaryObserved=False,fullCaseExactPeriodProof=False,blocks=results)
+    if geometry_root_witness is not None:
+        assert set(document['observerSourceSha256']) == {
+            'g1_stream_linked.py','g1_manifest.py','g1_queue_witness.py','g1_helper_profile.py',
+            'g1_activity_witness.py','foreground_fixture.py','g1_energy_witness.py'}
+        result['geometryRootWitness'] = review_geometry_root_witness(document, oracle, root, geometry_root_witness)
+        result['xJunctionScope'] = verify_x_junctions(row, oracle, pacing)
+        result['checkedNominalPeriodGenerations'] = sorted(set(period_generations) | set(X_GENERATIONS))
+        assert len(result['checkedNominalPeriodGenerations']) == 36
+        result['checkedNewGenerations'] = 36
+        result['sameTimer1HandoffCheckedJoins'] = result['xJunctionScope']['sameTimer1HandoffCheckedJoins']
     result['energyBoundaryObserved']=False
     result['energyBoundaryCheckedGenerations']=0
     if 'newGenerationEnergyBoundaries' in row:
-        from g1_energy_witness import verify_boundaries
-        result['energyBoundary']=verify_boundaries(row,energy_expectations(oracle))
+        result['energyBoundary']=verify_energy_scope(row,oracle,result)
         result['energyBoundaryObserved']=True
         result['energyBoundaryCheckedGenerations']=len(result['energyBoundary']['selectedGenerations'])
     return result
@@ -477,14 +786,19 @@ def main():
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--require-energy-boundaries',action='store_true',
                    help='reject an old report without the additive Timer1 energy observation')
+    p.add_argument('--geometry-root-witness',type=Path,
+                   help='explicit same-image libc sqrt evidence required for all36 nominal consumed periods')
     args=p.parse_args()
+    root_witness = json.loads(args.geometry_root_witness.read_text()) if args.geometry_root_witness is not None else None
+    if args.geometry_root_witness is not None:
+        assert isinstance(root_witness, dict), 'explicit geometry root witness must be an object'
     oracles={board:declared_oracle(args.root,board) for board in BOARDS}
     results=[]
     for path in args.reports:
         document=json.loads(path.read_text())
         if args.require_energy_boundaries:
             assert all('newGenerationEnergyBoundaries' in row for row in document['rows']), 'energy boundary observation required'
-        result=verify(document,oracles[document['rows'][0]['board']],args.root)
+        result=verify(document,oracles[document['rows'][0]['board']],args.root,root_witness)
         result.update(reportPath=str(path.resolve()),reportSha256=digest(path))
         results.append(result)
     coverage = board_coverage(results)
@@ -495,7 +809,7 @@ def main():
     controls=[]
     def reject(name,mutate):
         changed=deepcopy(baseline);mutate(changed['rows'][0])
-        try: verify(changed,oracle,args.root)
+        try: verify(changed,oracle,args.root,root_witness)
         except AssertionError as error: controls.append(dict(name=name,rejected=True,reason=str(error)))
         else: raise AssertionError(('negative control accepted',name))
     reject('wrong_consumed_period',lambda r:one(r['armedPrimaryPeriods'],lambda x:x['generation']==38).__setitem__('period',47339))
@@ -527,11 +841,14 @@ def main():
         'Repetier/StepExecutor.h','tools/task0032/current-direct-energy-linked.py',
         'Repetier/MoveQueue.h','Repetier/PreparedQueuedProfile.h',
         'tools/task0032/g1_period_scope.py','tools/task0032/joint-chain-window.py']
-    output=dict(scope='Offline 36 independent pacing maxima and 20-of-36 nominal consumed periods; optional original12 post-Timer1 energy scope when present. No firmware execution, physical E-gap or arm/deadline observation.',
+    output=dict(scope='Offline 36 independent pacing maxima and '+('36' if root_witness is not None else '20')+'-of-36 nominal consumed periods; observed post-Timer1 energy scope is validated as legacy12 or complete36 with its explicit root prerequisite. No firmware execution, physical E-gap or arm/deadline observation.',
         **coverage,
         prerequisiteVerifierOriginSha256='ed2594d4d3a2783cab3af316332a10fe039541a105d70718e687a4833628436a',
-        energyExpectationSource='energy_expectations in the file bound by verifierSha256',
+        energyExpectationSource='Legacy12: energy_expectations; full36: full_energy_expectations; shared terminal cap: one_slot_energy_expectation. All in the source bound by verifierSha256.',
+        energyBoundaryVerifierSha256=digest(energy_witness.__file__),
         requireEnergyBoundaries=args.require_energy_boundaries,
+        geometryRootWitness=(dict(path=str(args.geometry_root_witness.resolve()),sha256=digest(args.geometry_root_witness))
+                             if args.geometry_root_witness is not None else None),
         derivation={b:o['derivation'] for b,o in oracles.items()},sourceSha256={s:digest(args.root/s) for s in sources},
         verifierSha256=digest(__file__),results=results,reportNegativeControls=controls)
     args.output.write_text(json.dumps(output,indent=2)+'\n')
