@@ -400,10 +400,6 @@ bool Calibration::zOffsetHostCommandPending() {
     return zOffsetScan.hostCommandPending();
 }
 
-ZOffsetScanPoint zOffsetScanPoint() {
-    return zOffsetScan.settings().point;
-}
-
 void restoreZOffsetScanPoint(ZOffsetScanPoint point) {
     zOffsetScan.restorePoint(point);
 }

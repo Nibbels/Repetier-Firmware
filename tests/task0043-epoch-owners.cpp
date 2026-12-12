@@ -199,7 +199,7 @@ static void stopsAndCompletion(){
         const bool stopAccepted=entry&&stopped;
         const bool present=entry&&waited&&post&&!paused&&!stopped;
         const bool want=stopAccepted||present;
-        printJob.runCompletion(true);
+        printJob.runCompletion();
         assert(waits==unsigned(entry)&&stops==unsigned(stopAccepted)&&presentations==unsigned(present));
         assert(retirements==unsigned(want));check(want);++n;accepted+=want;
     }

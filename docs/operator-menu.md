@@ -79,6 +79,17 @@ board-specific output and reserved-hotend-cooler rules. On the RF2000 family,
 X19 Light has two additional spaces before On/Off, aligning every port state
 at LCD column 15. RF1000 keeps its compact, fully visible label.
 
+The RF2000 family also exposes **X45 Case fan** after X44, displaying Auto or
+Off in the same state column. On the stock RF2000/RF2000v2 the fifth Ports item
+is reached by ordinary menu scrolling. Off immediately stops the case fan,
+cancels a pending cooldown and inhibits normal temperature/autotune starts.
+Auto explicitly starts it and restores the established automatic behavior.
+The displayed value is the selected mode, not a reading of the fan output.
+The choice is saved immediately and restored after a reboot; existing valid
+settings and factory defaults select Auto. A thermal fault retains its forced
+fan-on priority without overwriting the selected mode. RF1000 has no X45 entry.
+X19/X42/X44 reserved as hotend coolers retain their existing protection.
+
 Temperatures contains Extruder 0, optional Extruder 1, Bed and Preheat Profiles
 (RF1000: Preheat Prof.). The entire group, including stored profile editing,
 is available only at idle. It is hidden during printing, pause and homing.

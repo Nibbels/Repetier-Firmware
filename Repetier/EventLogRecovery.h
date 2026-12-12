@@ -29,19 +29,10 @@ private:
     }
 public:
     Result result() const {return result_;}
-    bool latest(uint32_t& seq, uint32_t& count) const {
-        if(result_!=Result::Ready)return false;
-        seq=newest_;count=count_;return true;
-    }
     bool latestRecord(Record& out) const {
         if(result_!=Result::Ready)return false;
         out.seq=newest_;out.base=base_;out.count=count_;out.dest=0;
         return true;
-    }
-    bool next(uint32_t& seq) const {
-        if(result_==Result::Ready){seq=newest_+1u;return true;}
-        if(result_==Result::Empty){seq=1;return true;}
-        return false;
     }
     // Caller visits after a media completion or while idle. At most one
     // read admission or one verified result consumption per visit; no I/O.

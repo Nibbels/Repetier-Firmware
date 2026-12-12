@@ -263,7 +263,7 @@ __attribute__((noinline)) void loopFeatures() // Wird so aufgerufen, dass es ein
 } // loopFeatures
 
 void queueTask(QueueTask task) {
-    if (PrintLine::waitForXFreeLines(1))
+    if (PrintLine::waitForFreeLine())
         PrintLine::queueTask(task);
 } // queueTask
 
@@ -276,31 +276,22 @@ void cleanupEPositions(void) {
     noInts.unprotect();
 } // cleanupEPositions
 
-unsigned char isMovingAllowed(const char* pszCommand, char outputLog) {
+bool isMovingAllowed() {
+    const char* const command = PSTR("G0/1");
     if (!Printer::movementUnlocked()) {
         // A host may keep sending motion commands after a controller reset.
-        Com::printF(pszCommand);
+        Com::printF(command);
         Com::printFLN(Printer::toolHomingRequired() ? PSTR(": home after tool offset")
                                                   : PSTR(": home axes first"));
-        return 0;
+        return false;
     }
-    if (Printer::blockAll) {
-        // do not allow to move in case the movements have been blocked
-        return 0;
-    }
-
+    if (Printer::blockAll) return false;
     if (isAnyScanRunning()) {
-        // do not allow manual movements while the heat bed scan is in progress
-        if (outputLog) {
-            Com::printF(pszCommand);
-            Com::printFLN(PSTR(": blocked during scan"));
-        }
-        return 0;
+        Com::printF(command);
+        Com::printFLN(PSTR(": blocked during scan"));
+        return false;
     }
-
-    // we allow the manual movements at the moment
-    return 1;
-
+    return true;
 } // isMovingAllowed
 
 bool isHomingAllowed(bool outputLog) {
@@ -327,7 +318,7 @@ bool hardwareTypeMatches() {
     return identity==ExternalEeprom::Result::Ok;
 } // hardwareTypeMatches
 
-void doEmergencyStop(StopReason reason) {
+void doEmergencyStop() {
     {
         InterruptProtectedBlock lock;
         if (Printer::blockAll)
@@ -351,11 +342,7 @@ void doEmergencyStop(StopReason reason) {
     showError(ui_text_emergency_stop);
 
     Com::printF(PSTR("Emergency stop: motion locked"));
-    if (reason == StopReason::ZMin) {
-        Com::printFLN(PSTR(" (Z-Min)"));
-    } else if (reason == StopReason::ZBlock) {
-        Com::printFLN(PSTR(" (Z-Block)"));
-    }
+    Com::printFLN(PSTR(" (Z-Block)"));
 
     Printer::stopPrint(); // And tell usb senders to stop
 

@@ -26,9 +26,9 @@ static bool primeAdmissionWait=false, panelEventInProgress=false;
 static bool returnedFromPause=false, verifiedHeldResume=false, skipInAdmission=false;
 static unsigned resumedAtMoves=0, skipPublishedMoves=0;
 
-bool primeWaitForSpace(uint8_t slots) {
+bool primeWaitForSpace() {
     while (!Printer::blockAll && !Printer::printJob.commandsBlocked()) {
-        if (PrintLine::queue.count() + slots <= MoveQueue::capacity) return true;
+        if (PrintLine::queue.count() < MoveQueue::capacity) return true;
         // The real admission wait pumps the foreground. Test a new Play
         // inside that wait, not only between two generation iterations.
         assert(!primeAdmissionWait);

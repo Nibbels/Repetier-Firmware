@@ -128,7 +128,7 @@ InvalidEpisode invalid[NUM_TEMPERATURE_LOOPS]{};
 }
 const Ledger<NUM_TEMPERATURE_LOOPS>& faultLedger() { return ledger; }
 
-static Evidence capture(const TemperatureController& act, bool measured, millis_t now) {
+static Evidence capture(const TemperatureController& act, millis_t now) {
     Evidence e{};
     e.uptimeMs=now;
     e.targetC=act.targetTemperatureC;
@@ -136,7 +136,7 @@ static Evidence capture(const TemperatureController& act, bool measured, millis_
     e.sensorType=act.sensorType;
     e.powerLimit=act.pidMax;
     e.valid=Evidence::Uptime|Evidence::Target|Evidence::Admitted|Evidence::SensorType|Evidence::PowerLimit;
-    if(measured) {e.measuredC=act.currentTemperatureC;e.valid|=Evidence::Measured;}
+    e.measuredC=act.currentTemperatureC;e.valid|=Evidence::Measured;
     return e;
 }
 // Called only after the offending output was revoked. Duty is the
@@ -183,7 +183,7 @@ static bool checkAbsoluteCutoff(uint8_t channel, TemperatureController& act,
                                 bool sampleValid, const SensorObservation& observation) {
     if(!sampleValid||!act.sensorType||!observation.rawKnown||
        !(act.currentTemperatureC>act.effectiveCutoffC()))return false;
-    auto e=capture(act,true,HAL::timeInMilliseconds());
+    auto e=capture(act,HAL::timeInMilliseconds());
     observation.apply(e);
     e.threshold=float(act.effectiveCutoffC());
     e.deltaC=act.currentTemperatureC-e.threshold;
@@ -220,8 +220,8 @@ public:
         score=channels=0;
         uint8_t channel=act.pwmIndex;
         if (participants==ledger.channelBit(channel)) {
-            if (cause==Cause::SensorInvalid || cause==Cause::StaleSample) act.setSensorDefect(true);
-            else act.setSensorDecoupled(true);
+            if (cause==Cause::SensorInvalid || cause==Cause::StaleSample) act.setSensorDefect();
+            else act.setSensorDecoupled();
         } else {
             // The tripping channel's readings do not describe the group.
             channel=ledger.System;
@@ -449,7 +449,7 @@ void Extruder::manageTemperatures() {
             if (cause!=Cause::None) {
                 errorDetected=1;
                 if (faults.add(controller)) {
-                    auto evidence=ThermalEmergency::capture(*act,true,time);
+                    auto evidence=ThermalEmergency::capture(*act,time);
                     observation.apply(evidence);
                     evidence.windowMs=time-act->lastDecoupleTest;
                     evidence.deltaC=delta;
@@ -519,7 +519,7 @@ void Extruder::manageTemperatures() {
         Gpio::Pin<THERMAL_ALARM_PIN>::write((HAL::timeInMilliseconds()%1000)<250 ? HIGH : LOW);
 #endif
 #if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-        CaseFan::turnOn();
+        CaseFan::overrideOutput(true);
 #endif
         // Revoke again before the completed watchdog pass, independently
         // of any controller/auto-tune branch above.
@@ -816,7 +816,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     relayObservation.begin(started,currentTemperatureC,autotunePowerLimit,HAL::outputDuty(pwmIndex));
     if(!firstObservation.rawKnown)relayObservation.invalidate();
 #if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-    if (!bed) CaseFan::turnOn();
+    if (!bed && CaseFan::enabled()) CaseFan::turnOn();
 #endif
 
     for (;;) {
@@ -880,7 +880,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
             phaseStart = now;
         } else if (heating && now - riseStart >= (bed ? 60000UL : 20000UL)) {
             if (measured - riseTemp < DECOUPLING_TEST_MIN_TEMP_RISE) {
-                auto evidence=ThermalEmergency::capture(*this,true,now);
+                auto evidence=ThermalEmergency::capture(*this,now);
                 observation.apply(evidence);
                 evidence.targetC=temp; // relay tune uses its own target, not normal setpoint
                 evidence.deltaC=measured-riseTemp;
@@ -890,7 +890,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
                 evidence.valid|=ThermalEmergency::Evidence::Delta|ThermalEmergency::Evidence::Window
                     |ThermalEmergency::Evidence::Threshold|ThermalEmergency::Evidence::Profile;
                 finishAutotune(*this);
-                setSensorDecoupled(true);
+                setSensorDecoupled();
                 ThermalEmergency::confirm(controllerId,ThermalEmergency::Cause::NoRise,evidence);
                 Printer::stopForThermalFault();
                 break;

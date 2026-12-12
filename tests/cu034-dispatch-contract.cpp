@@ -176,8 +176,7 @@ bool serviceTemperatureTick() { return false; }
 void serviceStrainGauge() { assert(!Printer::printJob.emergencyLocked()); }
 void setFanSpeed(uint8_t speed) { assert(speed == 0); ++fanOffCalls; }
 }
-static bool isMovingAllowed(const char* label) {
-    assert(std::strcmp(label, "G0/1") == 0);
+static bool isMovingAllowed() {
     mark("queueLinearMove");
     return motionAllowed;
 }

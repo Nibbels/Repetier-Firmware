@@ -151,6 +151,7 @@ constexpr int UI_ACTION_PREHEAT_B_HOTEND = 1724;
 
 constexpr int UI_ACTION_FET1_OUTPUT = 2001;
 constexpr int UI_ACTION_FET2_OUTPUT = 2002;
+constexpr int UI_ACTION_CASE_FAN = 2003;
 
 
 
@@ -432,23 +433,14 @@ extern const char ui_text_output_object[] PROGMEM;
 extern const char ui_text_pause[] PROGMEM;
 extern const char ui_text_home[] PROGMEM;
 extern const char ui_text_z_compensation[] PROGMEM;
-extern const char ui_text_x_axis[] PROGMEM;
-extern const char ui_text_y_axis[] PROGMEM;
-extern const char ui_text_z_axis[] PROGMEM;
-extern const char ui_text_extruder[] PROGMEM;
 extern const char ui_text_autodetect_pid[] PROGMEM;
-extern const char ui_text_temperature_manager[] PROGMEM;
 extern const char ui_text_home_unknown[] PROGMEM;
 extern const char ui_text_operation_denied[] PROGMEM;
 extern const char ui_text_emergency_pause[] PROGMEM;
 extern const char ui_text_emergency_stop[] PROGMEM;
-extern const char ui_text_invalid_mesh[] PROGMEM;
 extern const char ui_text_mesh_save_failed[] PROGMEM;
-extern const char ui_text_min_reached[] PROGMEM;
-extern const char ui_text_max_reached[] PROGMEM;
 extern const char ui_text_temperature_wrong[] PROGMEM;
 extern const char ui_text_timeout[] PROGMEM;
-extern const char ui_text_manual[] PROGMEM;
 extern const char ui_text_saving_success[] PROGMEM;
 
 extern void showIdle(void);

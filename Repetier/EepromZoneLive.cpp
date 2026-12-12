@@ -1,5 +1,6 @@
 #include "Repetier.h"
 #include "HotendCoolers.h"
+#include "CaseFan.h"
 #include "EepromZoneLive.h"
 #include "EepromZoneCodec.h"
 #include "EepromZoneValidation.h"
@@ -28,65 +29,16 @@ void applyThermal(BlockDecoder& d,TemperatureController& t,Field p,Field i,Field
 }
 bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
     BlockEncoder w(id,data,n);
-    if(!id || id>Last || !(BulkMask&blockBit(id)))return false;
     switch(id) {
-    case Geometry:
-        for(uint8_t a=0;a<3;++a) {
-            w.f32(at(Field::F_XAXIS_STEPS_PER_MM,4*a),Printer::stepsPerMm(a));
-            w.f32(at(Field::F_X_LENGTH,4*a),Printer::axisLengthMm(a));
-        }
-        w.u8(Field::F_RF_MICRO_STEPS_XY,Drv8711::modeValue(Drv8711::microstepMode(Drv8711::MicrostepGroup::XY)));
-        break;
-    case Feedrates:
-        for(uint8_t a=0;a<3;++a) {
-            w.f32(at(Field::F_X_MAX_FEEDRATE,4*a),Printer::axisMaxFeedrate(a));
-            w.f32(at(Field::F_X_HOMING_FEEDRATE_PRINT,4*a),Printer::axisHomingFeedrate(a));
-        }break;
-    case Jerk:
-        w.f32(Field::F_MAX_XYJERK,Printer::xyJerkLimit());w.f32(Field::F_MAX_ZJERK,Printer::zJerkLimit());break;
-    case Acceleration:
-        for(uint8_t a=0;a<3;++a) {
-            w.f32(at(Field::F_X_MAX_ACCEL,4*a),Printer::printAcceleration(a));
-            w.f32(at(Field::F_X_MAX_TRAVEL_ACCEL,4*a),Printer::travelAcceleration(a));
-        }
-        // Keep the old CRC-covered record length and a canonical reserved word.
-        w.u16(Field::ReservedPacking,3300);break;
-    case MotorCurrent:
-        for(uint8_t a=0;a<5;++a)w.u8(at(Field::F_RF_MOTOR_CURRENT,a),Drv8711::configuredCurrent(a));
-        break;
-    case ECalibration:
-        w.u8(Field::F_RF_MICRO_STEPS_E,Drv8711::modeValue(Drv8711::microstepMode(Drv8711::MicrostepGroup::E)));
-        for(uint8_t tool=0;tool<NUM_EXTRUDER;++tool) {
-            const uint8_t delta=tool*CalibrationStride;
-            w.f32(at(Field::F_E0_STEPS_PER_MM,delta),extruder[tool].stepsPerMM);
-            w.f32(at(Field::F_E0_MAX_ACCELERATION,delta),extruder[tool].maxAcceleration);
-        }
-        break;
-    case Extruder0Motion: case Extruder1Motion: {
-        const uint8_t tool=id-Extruder0Motion, delta=tool*SlotSize;
-        if(tool<NUM_EXTRUDER) {
-            const auto& e=extruder[tool];
-            w.f32(at(Field::F_E0_MAX_FEEDRATE,delta),e.maxFeedrate);
-            w.f32(at(Field::F_E0_MAX_START_FEEDRATE,delta),e.maxEJerk);
-            w.f32(at(Field::F_E0_ADVANCE_L,delta),e.advanceL);
-            w.f32(at(Field::F_E0_X_OFFSET,delta),e.offsetMM[X_AXIS]);
-            w.f32(at(Field::F_E0_Y_OFFSET,delta),e.offsetMM[Y_AXIS]);
-        } else {
-            const uint8_t zeros[20]={};w.bytes(at(Field::F_E0_MAX_FEEDRATE,delta),zeros,20);
-        }
-        break;
-    }
     case Hotend0: case Hotend1: {
         const uint8_t tool=id-Hotend0, delta=tool*SlotSize;
-        if(tool<NUM_EXTRUDER) {
-            const auto& e=extruder[tool];
-            encodeThermal(w,e.tempControl,at(Field::F_E0_PID_PGAIN,delta),at(Field::F_E0_PID_IGAIN,delta),
-                at(Field::F_E0_PID_DGAIN,delta),at(Field::F_E0_DRIVE_MIN,delta),at(Field::F_E0_DRIVE_MAX,delta),
-                at(Field::F_E0_PID_MAX,delta),at(Field::F_E0_SENSOR_TYPE,delta),at(Field::F_PID_CALIBRATION_SLOT_0,delta));
-            w.u8(at(Field::F_E0_COOLER_SPEED,delta),HotendCoolers::speed(tool));
-        } else {
-            const uint8_t zeros[20]={};w.bytes(at(Field::F_E0_PID_PGAIN,delta),zeros,20);
-        }break;
+        if(tool>=NUM_EXTRUDER)return false;
+        const auto& e=extruder[tool];
+        encodeThermal(w,e.tempControl,at(Field::F_E0_PID_PGAIN,delta),at(Field::F_E0_PID_IGAIN,delta),
+            at(Field::F_E0_PID_DGAIN,delta),at(Field::F_E0_DRIVE_MIN,delta),at(Field::F_E0_DRIVE_MAX,delta),
+            at(Field::F_E0_PID_MAX,delta),at(Field::F_E0_SENSOR_TYPE,delta),at(Field::F_PID_CALIBRATION_SLOT_0,delta));
+        w.u8(at(Field::F_E0_COOLER_SPEED,delta),HotendCoolers::speed(tool));
+        break;
     }
     case BedPid:
         encodeThermal(w,heatedBedController,Field::F_BED_PID_PGAIN,Field::F_BED_PID_IGAIN,Field::F_BED_PID_DGAIN,
@@ -98,50 +50,6 @@ bool LiveSettings::operator()(uint8_t id,uint8_t* data,uint8_t n) const {
         w.u16(Field::F_RF_PREHEAT_A_BED,a.bed);w.u16(Field::F_RF_PREHEAT_A_HOTEND,a.hotend);
         w.u16(Field::F_RF_PREHEAT_B_BED,b.bed);w.u16(Field::F_RF_PREHEAT_B_HOTEND,b.hotend);break;
     }
-    case ZOffset:w.u32(Field::F_RF_Z_OFFSET,0);break; // reserved schema-5 record
-    case SenseOffset: {
-        const auto saved=Printer::senseOffsetControl.storedLimits();
-        w.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX,saved.maxMicrometers);
-        w.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS,saved.thresholdDigits);
-        w.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART,Printer::senseOffsetControl.autoStart());
-        w.u8(Field::ReservedDigitHoming,0);
-        w.u8(Field::F_RF_DIGIT_CMP_STATE,Printer::digitCompensation.digitZEnabled()?1:2);break;
-    }
-    case Pressure: {
-        const auto p=Printer::pressureProtection.pauseLimits(),s=Printer::pressureProtection.stopLimits();
-        w.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMIN,p.minimum);w.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMAX,p.maximum);
-        w.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMIN,s.minimum);w.u16(Field::F_RF_EMERGENCYZSTOPDIGITSMAX,s.maximum);break;
-    }
-    case Scan: {
-        const auto p=zOffsetScanPoint();w.u8(Field::F_RF_MOD_ZOS_SCAN_POINT_X,p.x);
-        w.u8(Field::F_RF_MOD_ZOS_SCAN_POINT_Y,p.y);w.f32(Field::F_ZSCAN_START_MM,scanStartLiftMm());break;
-    }
-    case Wobble: {
-        const auto& p=Printer::wobbleCorrection.profile();w.u8(Field::F_RF_MOD_WOBBLE_FIX_PHASEXY,p.phase);
-        w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPX,p.xMicrometers);w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY1,p.yAtXMinMicrometers);
-        w.u16(Field::F_RF_MOD_WOBBLE_FIX_AMPY2,p.yAtXMaxMicrometers);break;
-    }
-    case Lighting: {
-        w.u8(Field::F_RF_CASE_LIGHT_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::CaseLight));
-#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
-        w.u8(Field::F_RF_FET1_MODE,FET1_IS_ACCESSORY?AccessoryOutputs::state(AccessoryOutputs::Output::Fet1):0);
-        w.u8(Field::F_RF_FET2_MODE,FET2_IS_ACCESSORY?AccessoryOutputs::state(AccessoryOutputs::Output::Fet2):0);
-#if FET3_IS_ACCESSORY
-        w.u8(Field::F_RF_FET3_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::Fet3));
-#else
-        w.u8(Field::F_RF_FET3_MODE,0);
-#endif
-#else
-        w.u8(Field::F_RF_FET1_MODE,0);w.u8(Field::F_RF_FET2_MODE,0);w.u8(Field::F_RF_FET3_MODE,0);
-#endif
-        break;
-    }
-    case PartFan:
-        w.u8(Field::F_RF_PART_FAN_SPEED,HAL::partFanDivisor());
-        w.u8(Field::F_RF_PART_FAN_PWM_MIN,HAL::partFanMinDuty());w.u8(Field::F_RF_PART_FAN_PWM_MAX,HAL::partFanMaxDuty());break;
-    case System:
-        w.u8(Field::F_MOTOR_IDLE_QUANTA,Printer::inactivity.motorPreference());
-        w.u8(Field::F_HEAT_IDLE_QUANTA,Printer::inactivity.heatPreference());break;
     default:return false;
     }
     return w.complete();
@@ -248,6 +156,8 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
         if(FET2_IS_ACCESSORY)AccessoryOutputs::stage(AccessoryOutputs::Output::Fet2,d.u8(Field::F_RF_FET2_MODE));
 #if FET3_IS_ACCESSORY
         AccessoryOutputs::stage(AccessoryOutputs::Output::Fet3,d.u8(Field::F_RF_FET3_MODE));
+#elif X45_IS_CASE_FAN
+        CaseFan::restoreEnabled(d.u8(Field::F_RF_FET3_MODE)==0);
 #endif
 #endif
         break;

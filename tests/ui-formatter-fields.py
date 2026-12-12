@@ -117,8 +117,6 @@ namespace HAL { uint32_t now = 0; uint32_t timeInMilliseconds() { return now; }
 uint8_t readFlashByte(const char* p) { return uint8_t(*p); }
 uint8_t duties[NUM_TEMPERATURE_LOOPS] = {};
 uint8_t outputDuty(uint8_t channel) { assert(channel < NUM_TEMPERATURE_LOOPS); return duties[channel]; } }
-const char *ui_ok = UI_TEXT_OK, *ui_neetfix = UI_TEXT_O_SCAN_NEEDFIX, *ui_fail = UI_TEXT_FAIL;
-const char *ui_up = UI_TEXT_UP, *ui_down = UI_TEXT_DOWN;
 const char *ui_text_on = UI_TEXT_ON, *ui_text_off = UI_TEXT_OFF;
 const char *ui_text_z_compensation_active = UI_TEXT_Z_COMPENSATION_ACTIVE;
 

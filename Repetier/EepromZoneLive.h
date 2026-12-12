@@ -6,8 +6,8 @@
 namespace EepromZones {
 class LiveSettings {
 public:
-    // Bed safety is commissioned separately.
-    static constexpr uint32_t BulkMask=Active & ~blockBit(BedSafety);
+    // Only PID calibration and preheat profiles save a complete live block.
+    // Other settings use field patches or their own commissioning path.
     bool operator()(uint8_t id,uint8_t* data,uint8_t n) const;
     // BedSafety is staged separately and may only be published after a
     // successful complete session.

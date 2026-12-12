@@ -120,8 +120,9 @@ def declared_oracle(root, board):
 def review_pacing_source(root):
     """Bind the one-count caller and declared scalar policy, not linked timing.
 
-    The two queue-call fingerprints differ only in the reviewed zero-step
-    distance conditional after the unchanged scale guard. Actual-image caller
+    CU070 keeps reservation, occupancy and publication at four warmup
+    entries. No foreground pump can invalidate the initial empty and
+    relaxed decision before publication. Actual-image caller
     ordering/ABI review remains separate; these pins never infer register PCs.
     """
     spans = (
@@ -129,12 +130,11 @@ def review_pacing_source(root):
          ('ce2c58a78dd31f26bc63e424f72296ed4b421186c15c38dc3fd8513428acb934',)),
         ('Motion.cpp', '__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove',
          '\nint32_t PrintLine::guardedAxisPosition',
-         ('2b4ee21fa49b688a2e110f38dc7061447bc90af05a48565f9df1ae426864bb83',
-          '69642a083b8e78edbac46575b0b06b11c727e74fa4b698cbee96538e3b37de58')),
+         ('455eefa3375e92cc51240527bb14e04b5caa4e162aecc73542f6bf5bd0a0a447',)),
         ('MotionPlanner.cpp', None, None,
          ('b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',)),
         ('MoveQueue.h', None, None,
-         ('48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',)),
+         ('76163e77d6f6282eb13efab2c6d936a424559757e1ff578082b2d62fe5074ce3',)),
         ('MotionNumericDomain.h', None, None,
          ('b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',)),
         ('FastRoot98.h', None, None,

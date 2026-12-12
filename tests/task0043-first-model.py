@@ -42,14 +42,14 @@ def inputs(tests):
         "    static inline void disableCMPnow() {\n        strictReferenceLoss();\n")
     printer = replace(printer, "    if (!printJob.beginStop())\n        return;",
         "    if (!printJob.beginStop())\n        return;\n    strictBeginSelection();")
-    job = replace(job, "if (requested) runCompletion(true);", "if (requested) runCompletion(true, false);")
-    job = replace(job, "    runCompletion(true);", "    runCompletion(true, true);")
-    job = replace(job, "void PrintJob::runCompletion(bool showerrors) {",
-        "void PrintJob::runCompletion(bool showerrors, bool selectionBoundary) {")
+    job = replace(job, "if (requested) runCompletion();", "if (requested) runCompletion(false);")
+    job = replace(job, "    runCompletion();", "    runCompletion(true);")
+    job = replace(job, "void PrintJob::runCompletion() {",
+        "void PrintJob::runCompletion(bool selectionBoundary) {")
     job = replace(job, "    if (beginPresentation()) {",
         "    if (beginPresentation()) {\n        if(selectionBoundary)strictBeginSelection();")
-    job_header = replace(read("PrintJob.h"), "    void runCompletion(bool showerrors);",
-        "    void runCompletion(bool showerrors, bool selectionBoundary);")
+    job_header = replace(read("PrintJob.h"), "    void runCompletion();",
+        "    void runCompletion(bool selectionBoundary);")
 
     cpp = replace(cpp, "void poll();", """void poll();
 struct PrintLine;

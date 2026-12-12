@@ -88,10 +88,10 @@ public:
         SREG = sreg;
     }
 
-    inline InterruptProtectedBlock(bool later = false) {
-        sreg = SREG;
-        if (!later)
-            cli();
+    // A real call spills saved SREG to a frame slot even in the step ISR.
+    // Keep acquisition at the use site, as with the former constant argument.
+    INLINE InterruptProtectedBlock() : sreg(SREG) {
+        cli();
     }
 
     inline ~InterruptProtectedBlock() {

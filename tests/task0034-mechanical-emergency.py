@@ -21,9 +21,10 @@ harness=r'''
 #include <cassert>
 #include <cstdint>
 #include <initializer_list>
+#include <string>
+#include "MotionSafety.h"
 #define PSTR(x) x
 enum {X_AXIS,Y_AXIS,Z_AXIS,E_AXIS};
-enum class StopReason {ZMin,ZBlock};
 static bool irq,queued,direct,paused,idle,unlocked,inhibited,thermal,activePrint,injectThermal;
 static unsigned targets,retreats,shutdowns,stopCalls;
 static unsigned heaterDuty,heaterReservations,revokedChannels;
@@ -70,7 +71,11 @@ void showError(const char*){
     assert(Printer::blockAll && !queued && !direct && !targets);
     checkHeaterRevocation();
 }
-namespace Com {void printF(const char*){checkHeaterRevocation();}void printFLN(const char*){checkHeaterRevocation();}}
+namespace Com {
+std::string report;
+void printF(const char* text){checkHeaterRevocation();report+=text;}
+void printFLN(const char* text){printF(text);report+="\r\n";}
+}
 namespace Calibration {
 bool moveZ(int32_t steps,bool emergency){
     assert(emergency && steps==500 && Printer::blockAll && !queued && !direct && !paused && !idle && !unlocked && inhibited && !targets);
@@ -88,19 +93,22 @@ int main(){
         for(bool printing:{false,true})
             for(bool priorThermal:{false,true})
                 for(bool duringThermal:{false,true})
-                    for(auto reason:{StopReason::ZMin,StopReason::ZBlock}){
-                        irq=enabled; queued=direct=paused=idle=unlocked=true;
+                    for(bool initiallyPaused:{false,true}){
+                        irq=enabled; queued=direct=idle=unlocked=true;paused=initiallyPaused;
+                        Com::report.clear();
                         inhibited=false;targets=15;retreats=shutdowns=stopCalls=0;
                         activePrint=printing;thermal=priorThermal;injectThermal=duringThermal;
                         Printer::blockAll=false;
                         heaterDuty=grantMask;heaterReservations=allHeaters;revokedChannels=0;
-                        doEmergencyStop(reason);
+                        doEmergencyStop();
+                        assert(Com::report=="Emergency stop: motion locked (Z-Block)\r\n");
                         assert(Printer::blockAll && !queued && !direct && !paused && !idle && !unlocked && inhibited && !targets);
                         assert(retreats==unsigned(!priorThermal));
                         assert(shutdowns==unsigned(!priorThermal&&!duringThermal));
                         assert(irq==enabled && stopCalls==1);
                         checkHeaterRevocation();
-                        doEmergencyStop(reason);
+                        doEmergencyStop();
+                        assert(Com::report=="Emergency stop: motion locked (Z-Block)\r\n");
                         assert(irq==enabled && stopCalls==1 && retreats==unsigned(!priorThermal));
                         checkHeaterRevocation();
                     }
@@ -111,6 +119,6 @@ with tempfile.TemporaryDirectory() as d:
     p.write_text(harness)
     for tools in (1,2):
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
-                        "-DNUM_EXTRUDER="+str(tools),str(p),"-o",str(exe)],check=True)
+                        "-I",str(root/"Repetier"),"-DNUM_EXTRUDER="+str(tools),str(p),"-o",str(exe)],check=True)
         subprocess.run([str(exe)],check=True)
 print("Mechanical emergency: 384 phase/thermal/IRQ/grant cases PASS; all heater channels revoked before diagnostics/retreat; Timer1 fence before dispatch")

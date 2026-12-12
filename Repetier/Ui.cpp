@@ -19,7 +19,6 @@
 
 #include "Repetier.h"
 #include "GCodeInput.h"
-#include "UiMenus.h"
 #include "UiMenu.h"
 #include "ThermalEmergencyPanel.h"
 
@@ -659,7 +658,8 @@ __attribute__((noinline)) void UIDisplay::renderEmergencyRow(uint8_t row) {
         case 0: out.text(Printer::printJob.diagnosticStorageEmergency() ? PSTR("STORAGE FAULT") :
                          Printer::printJob.transportEmergency() ? PSTR("COMMUNICATION") : PSTR("MOTION FAULT")); break;
         case 1: out.text(PSTR("PRINT STOPPED")); break;
-        case 2: out.text(Printer::printJob.diagnosticStorageEmergency() ? PSTR("CHECK STORAGE") : PSTR("CHECK SERIAL")); break;
+        case 2: out.text(Printer::printJob.diagnosticStorageEmergency() ? PSTR("CHECK STORAGE") :
+                         Printer::printJob.transportEmergency() ? PSTR("CHECK SERIAL") : PSTR("CHECK MOTION")); break;
         case 3: out.text(PSTR("RESTART PRINTER")); break;
         }
     } else {
@@ -728,6 +728,8 @@ void UIDisplay::showMessage(const char* line1, const char* line2, const char* li
         else
             confirmationRows_ = 0;
     }
+    // Only the owner of the new message may request an automatic return.
+    autoReturnMessage_ = false;
     autoReturnTime_ = 0;
 }
 
@@ -894,12 +896,8 @@ void UIDisplay::okAction() {
     if (mtype == MenuPageKind::Submenu && entType == MenuEntryKind::EditAction) // Modify action
     {
         if (Printer::printJob.externalChangesBlocked()) return;
-        if (activeAction) // finish action
-        {
-            finishAction(action);
-            activeAction = 0;
-        } else
-            activeAction = action;
+        // Inline edits apply immediately. Only modification pages need finishAction.
+        activeAction = activeAction ? 0 : action;
         return;
     }
 

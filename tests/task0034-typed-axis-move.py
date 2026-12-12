@@ -58,7 +58,7 @@ static bool profileReady=true;
 bool bedCalibrationReady(){return profileReady;}
 bool isAnyScanRunning(){return scanActive;}
 namespace PrintLine {
-    bool waitForXFreeLines(uint8_t){
+    bool waitForFreeLine(){
         scanActive=scanAfterWait;
         if(loseHomeDuringWait) Printer::homed=false;
         return true;

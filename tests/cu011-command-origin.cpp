@@ -62,7 +62,7 @@ void admitPrintMotion();
 bool queueGCodeCoordinates(GCode*);
 bool queueRelativeMMCoordinates(float,float,float,float,float,bool,QueueMoveMode,uint16_t);
 }
-bool isMovingAllowed(const char*) {
+bool isMovingAllowed() {
     return !Printer::blockAll && !Printer::printJob.hostCommandsBlocked();
 }
 
@@ -77,7 +77,7 @@ struct Observation {
 Observation observed;
 QueueMoveResult result=QueueMoveResult::Published;
 struct PrintLine {
-    static bool waitForXFreeLines(uint8_t n) { assert(n==1); return waitReady; }
+    static bool waitForFreeLine() { return waitReady; }
     static QueueMoveResult prepareQueueMove(MoveTarget& draft, QueueMoveMode mode,
         uint8_t pathOptimize, float rate, bool wobble=false, uint8_t clear=0,
         bool ordinaryHost=false, uint16_t cap=0) {

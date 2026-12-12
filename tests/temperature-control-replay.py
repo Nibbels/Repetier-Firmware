@@ -346,7 +346,7 @@ namespace Com {
 static unsigned stores;
 static TemperatureController* tuned;
 namespace RMath { using std::min; using std::max; }
-static int ui_text_temperature_manager, ui_text_sensor_error, ui_text_heater_error;
+static int ui_text_sensor_error, ui_text_heater_error;
 static const char ui_text_autodetect_pid[]="PID", ui_text_temperature_wrong[]="Temperature", ui_text_timeout[]="Timeout";
 static void showError(const char*, const char*) {
     if (tuned) assert(HAL::outputDuty(tuned->pwmIndex) == 0);
@@ -1891,7 +1891,7 @@ int main(int argc, char** argv) {
         else if (std::strstr(name, "-entry-admission-stale")) delayAutotuneAdmission = true;
         else if (!std::strcmp(name, "autotune-entry-disabled")) t.sensorType = 0;
         else if (!std::strcmp(name, "autotune-entry-latched")) Printer::latchOutputInhibit(true);
-        else if (!std::strcmp(name, "autotune-entry-decoupled")) t.setSensorDecoupled(true);
+        else if (!std::strcmp(name, "autotune-entry-decoupled")) t.setSensorDecoupled();
         else if (!std::strcmp(name, "autotune-entry-legacy-rejected")) Printer::latchOutputInhibit(false);
         else if (!std::strcmp(name, "autotune-entry-high")) temperatureAdcValues[t.adcIndex()] = 820;
         else if (!std::strcmp(name, "autotune-entry-absolute")) temperatureAdcValues[t.adcIndex()] = 1195;
@@ -2090,9 +2090,7 @@ def main():
             + section(session,"enum class Result :","// Provider")
             + section(validation,"inline Field shifted(","inline bool sensorSupported(") + "}\n",
         "pid-eeprom-live.inc": "namespace EepromZones {\n"
-            + section(live,"namespace {","bool LiveSettings::operator()")
-            + section(live,"bool LiveSettings::operator()","    case Geometry:")
-            + section(live,"    case Hotend0: case Hotend1: {","    case Preheat: {")
+            + section(live,"namespace {","    case Preheat: {")
             + "default:return false;}\nreturn w.complete();}\n"
             + section(apply,"bool LiveSettings::applyBlock","    case Geometry:").replace("validBlock(","PidEepromReplay::valid(")
             + section(apply,"    case Hotend0: case Hotend1: {","    case Preheat:")

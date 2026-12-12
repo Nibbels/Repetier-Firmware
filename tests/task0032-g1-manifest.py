@@ -206,6 +206,9 @@ def feed_controls():
     report.session, report.recovery, report.checked, report.frame = 140, 170, 200, 220
     memory.put(140, 1, 4); memory.put(144, 1, 4)
     memory.put(156, 255, 1); memory.put(157, 1, 1); memory.put(200, 2, 1)
+    # ReceiveSession ends after lastCommandWasBinary. A following owner's
+    # nonzero byte must not be interpreted as retired format-error state.
+    memory.put(158, 0xa5, 1)
     report.admitted = [dict(line=1, cycle=1)]
     report.staged = [dict(line=1, cycle=2)]
     report.published = [dict(line=1, cycle=3, payloadHex='6f6b20310d0a')]
