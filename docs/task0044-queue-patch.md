@@ -1,8 +1,8 @@
 # Task0044 – Vorschau für kurze G1-Züge auf dem ATmega2560
 
-Stand 12.12.2026. Entwicklungskandidat für [Main 5ce2dcd4](https://github.com/Nibbels/Repetier-Firmware/commit/5ce2dcd4bb47d3b40bd28add8c94e05725445b3d) mit CU070. Der [Firmwarestand daf09760](https://github.com/Nibbels/Repetier-Firmware/commit/daf09760313a6cbcc48d439a08a0941ffed7d671) und der [Teststand 952ff694](https://github.com/Nibbels/Repetier-Firmware/commit/952ff69428e5ae05913f6b6b23a3690ae5f3cef3) haben denselben Repetier-Baum. Der Patch enthält Firmware, Prüfungen und diese Notiz. Das Forschungsarchiv bleibt auf dem Taskbranch.
+Stand 12.12.2026. Entwicklung auf [Main 7b7110fd](https://github.com/Nibbels/Repetier-Firmware/commit/7b7110fd4ab08449385cd429d1f0bc191e2d6585). [Voller Kandidat](https://github.com/Nibbels/Repetier-Firmware/commit/84fd201154c8a65abc298277a623a2759452183a) mit [Tiefenvergleich](https://github.com/Nibbels/Repetier-Firmware/commit/46b7157685bbc9d9c3f91bafebf84fba479f8226), Firmwarebaum `31d07826be4abad3601b71e39360784dd74ffb62`. Die [frühere Untersuchung](https://github.com/Nibbels/Repetier-Firmware/blob/dcf1a098339e41eb3bdc371ecb373cdec3f14dd4/docs/task0044-queue-patch.md) hält die 74 Ausgangsserien und die damaligen Leistungsdaten fest.
 
-**Entscheidung für 0032.** Das Geschwindigkeitstal auf der kurzen Geraden ist im Schrittmodell beseitigt. Die Kosten einer vollständigen Neuberechnung sind für dauerhaft sehr kurze, schnelle G1 zu hoch. Vor einer Integration müssen Nachschub, Timer und Speicherreserve gemeinsam nachgewiesen werden. Kein Geräteversuch, keine Freigabe und kein Nachweis der Gleichwertigkeit mit Marlin oder Repetier auf beliebigen Bahnen.
+**Entscheidung vom 12.12.** Den Planungshorizont erhalten und Flash separat optimieren. Die [platzsparende Variante](https://github.com/Nibbels/Repetier-Firmware/commit/2bae2f42e9db579d0d9e4a3e410128fcb6419de2) mit nur einem G1 pro Platz, höchstens 255 Primärschritten je Rasterzug und ausschließlicher XY-Vorschau bleibt ein Vergleich. Sie ließ im gemeinsamen nativen Probelink mit SenseOffset nur 6 bzw. 48 Byte oberhalb beider Reserven. Der aktive Branch enthält wieder die volle Vorschau mit Doppelnutzung und 24 physischen Plätzen. 32 und 40 sind die nächsten Messkandidaten. Die Task0032-Integration bleibt separat. Keine Gerätefreigabe.
 
 ## Ein konkreter Weg
 
@@ -26,7 +26,7 @@ Im [ersten Versuch](https://github.com/Nibbels/Repetier-Firmware/commit/327a80f3
 4. Nur eine neu entstandene Verbindung braucht den Geometrievergleich. Ältere markierte Übergänge sind bereits überprüft. Bei unveränderter Grenze endet die Rechnung, weil das Anhängen nur mehr Bremsweg liefern kann. Vor jedem Schreiben bleiben der erste Platz und sein direkter Nachfolger geschützt. Der Timer begrenzt die Vorwärtsbeschleunigung pro Schritt auf die erreichbare Rate. Es gibt keinen zweiten Profilpuffer.
 5. Beim Bremsen bleibt der bereits vorbereitete Schritt gültig. Danach kann der erforderliche Restabbau über mehrere reservierte Übergänge weiterlaufen. Ein positiver Übergang benötigt einen einsatzbereiten Nachfolger. Nachlaufende physische E-Pulse müssen abgeschlossen sein. Beim Wechsel zur zweiten Kopie beginnt die Bresenham-Phase neu. Nach Pause geht es aus dem Stillstand weiter.
 
-**Gültigkeitsbereich.** Nur optimierte gewöhnliche Hostbewegungen mit freigegebenem Paarübergang, gleicher Primärachse, gleicher Richtung, gleichem Motorsatz und identischem räumlichem Schrittverhältnis. Bis 65.535 Primärschritte je Zug. Unterschiedliche E-Anteile sind nur zulässig, wenn die räumliche Projektion erhalten bleibt und der E-Sprung bereits bei der höchsten gemeinsamen Rate ins Jerk-Budget mit Quantisierungsreserve passt. Die bestehende Paarentscheidung bleibt für Richtungswechsel, Rasterwechsel und andere nicht geeignete Übergänge maßgeblich. Eine Folge von Polygonsehnen mit wechselnder Steigung bekommt hier noch keine durchgehende Vorschau.
+**Gültigkeitsbereich.** Nur optimierte gewöhnliche Hostbewegungen mit freigegebenem Paarübergang, gleicher Primärachse, gleichen Richtungsbits und identischem räumlichem Schrittverhältnis. Der Wechsel des E-Motorbits ist nur bei durchgehend positiver Extrusionsanforderung, XY-Primärachse, ohne Z und mit gleichem Advance-Faktor zulässig. Der Executor weckt den Extruder auch bei auf null gerundeten Zügen frühzeitig. Nur die ursprüngliche Schrittmaske erzeugt Basispulse. Bis 65.535 Primärschritte je Zug. Unterschiedliche E-Anteile sind nur zulässig, wenn die räumliche Projektion erhalten bleibt und der E-Sprung bereits bei der höchsten gemeinsamen Rate ins Jerk-Budget mit Quantisierungsreserve passt. Die bestehende Paarentscheidung bleibt für Richtungswechsel, Rasterwechsel und andere nicht geeignete Übergänge maßgeblich. Eine Folge von Polygonsehnen mit wechselnder Steigung bekommt hier noch keine durchgehende Vorschau.
 
 **Kurze Spitzen.** Für einen erreichbaren, mindestens gleich schnellen Ausgang wird auf kurzen Zügen ab zwei Schritten der überflüssige Anstieg oberhalb des Ausgangs unterdrückt, wenn sein Überschuss im Quadrat höchstens 1/32 des Ausgangsquadrats beträgt. Das entspricht ungefähr 1,55 % in der Geschwindigkeit. Die Grenze ist eine experimentelle Gestaltungsentscheidung. Druckbedingte Reduzierung und Bremsanforderungen bleiben wirksam. Die Beschleunigung bleibt abschnittsweise konstant. S-Kurve und Begrenzung der zeitlichen Ableitung der Beschleunigung sind offen.
 
@@ -44,99 +44,85 @@ Der Hosttest mit dekodierten G1 und synthetischer Entnahme ergibt folgende Werte
 
 ### Segmentlänge und Rundung
 
-**Arbeitsannahme vom 12.12.** Für dichte Druckbahnen mit G1 ab etwa 0,05 mm planen und 0,01 sowie 0,025 mm als Belastungsfälle mitführen. Kürzere Befehle behalten ihre bisherige Semantik. Die [Slicer-Analyse vom 27.11.](https://github.com/Nibbels/Repetier-Firmware/blob/2e89bbc5c441c4a0d6607700163421483e37b5bf/coordination/tasks/Task0033.md#L137-L155) fand je nach Profil etwa 0,01 bis 0,025 mm zulässige Konturabweichung. Sie enthält keine gemessene Verteilung der G1-Längen. Bei Radius 1 mm erlaubt eine Pfeilhöhe von 0,012 mm etwa 0,309 mm Sehnenlänge. Daraus folgt keine Untergrenze.
+0,05 mm ist der Auslegungsfall. 0,01 und 0,025 mm sind Belastungsfälle. Kürzere Befehle behalten ihre bisherige Semantik. Die [Slicer-Analyse](https://github.com/Nibbels/Repetier-Firmware/blob/2e89bbc5c441c4a0d6607700163421483e37b5bf/coordination/tasks/Task0033.md#L137-L155) belegt Konturtoleranzen und enthält keine garantierte Mindestlänge. Die Auslegung steuert Tests und Rechenbudget. In der Firmware entscheidet die zulässige Bewegung nach der Rundung auf Schritte.
 
-**Prüffrage.** Welche Übergänge erreichen die Vorschau, wenn der Slicer gleich lange Strecken in Millimetern vorgibt und die Firmware erst danach auf Motorschritte rundet?
+Der [G1-Test](../tests/task0044-stream.inc) führt 243 Serien mit insgesamt 198.800 Befehlen aus. Absolute Ziele auf X und X:Y = 3:4, 10/25/50/75/100/200/500 µm, XY 152,38 Schritte/mm, E 256 und 280 Schritte/mm, XY-Beschleunigung 1.500 mm/s², 20/60/100 mm/s, E-Jerk 6 und 12 mm/s, Advance aus und L35. Der Test prüft die kumulierten XYZ/E-Ziele und positive Verbindungen bei synthetischer Entnahme. Die Tabelle verwendet 0,04 mm Filament pro mm Weg und 256 E-Schritte/mm. Bei 1.000 Befehlen waren die ersten beiden Übergänge bei der Veröffentlichung geschützt. Die 997 übrigen setzen sich aus internen Kopien, Rasterausgängen und Paargrenzen zusammen.
 
-Der [erweiterte Hosttest](https://github.com/Nibbels/Repetier-Firmware/blob/1ed5030b51d9fa17c0e58f3328761bd323fd9525/tests/task0044-stream.inc) läuft im Szenario `queue-grid` von `pause-sense-offset.py`. Er gibt absolute Ziele ab Ursprung auf X und auf der Geraden X:Y = 3:4 vor. Die Serie umfasst 10, 25, 50, 75, 100, 200 und 500 µm, jeweils höchstens 1.000 Befehle und 100 mm. XY 152,38 Schritte/mm, E 256 oder 280 Schritte/mm, XY-Beschleunigung 1.500 mm/s², Jerk der Testumgebung XY 8 und E 6 mm/s. Angefordert sind 100 mm/s, F nur im ersten Befehl. Die Beispielrate von 0,04 mm Filament je mm Weg ist eine Testwahl. Es gibt Kontrollen ohne E sowie mit genau einem halben und einem ganzen E-Schritt je 50 µm.
+| Bahn | Feed mm/s | E-Jerk mm/s | Advance | Intern | Raster | Nur Paar |
+|---|---:|---:|---|---:|---:|---:|
+| X 0,010 mm | 100 | 12 | aus | 37 | 758 | 202 |
+| X 0,025 mm | 100 | 12 | aus | 201 | 290 | 506 |
+| X 0,050 mm | 20, 60 und 100 | 12 | aus | 2 | 995 | 0 |
+| X 0,050 mm | 100 | 12 | L35 | 2 | 256 | 739 |
+| X 0,050 mm | 100 | 6 | aus | 2 | 29 | 966 |
+| X 0,050 mm | 60 | 6 | aus | 2 | 995 | 0 |
+| 3:4 0,050 mm | 100 | 12 | aus | 4 | 138 | 855 |
+| X 0,100 mm | 100 | 12 | aus | 259 | 738 | 0 |
 
-Der Test füllt die 24 Plätze ohne Warmup bis zur Kapazität und entnimmt jeweils einen Platz synthetisch. Bei 1.000 G1 sind die ersten zwei Übergänge schon beim Anhängen geschützt. Von den übrigen 997 zählt jede Grenze genau einmal. Eine interne Grenze verbindet die zwei Kopien eines geteilten Platzes. Eine Rastergrenze trägt `FLAG_JOIN_GRID`. Eine Paargrenze hat einen positiven geplanten Ausgang ohne dieses Flag. Die letzte Spalte zählt die Wechsel zwischen aktivem und inaktivem E-Motorbit innerhalb der Paargrenzen.
+Im Auslegungsfall ergeben sich 7.619 X- und 512 E-Schritte. Die neue Vorschau überbrückt bei J12 ohne Advance alle 974 Wechsel zwischen 0 und 1 E-Schritt. Für abweichende E-Anteile vergleicht sie die beiden ganzzahligen Verhältnisse bei der kleineren Primärgrenze. Drei E-Schritte/s bleiben als Rundungsreserve. Bei L35 unterscheiden sich häufig die quantisierten Advance-Faktoren. Bei 3:4 wechseln die ganzzahligen XY-Verhältnisse. Beide Fälle bleiben begrenzt. Die Projektion der externen Geschwindigkeit auf ein wechselndes Raster ist noch offen.
 
-| Gerade | Länge in mm | E-Schritte/mm | Max. G1 gleichzeitig | Intern | Raster | Nur Paar | Davon E-Wechsel |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| X ohne Extrusion | 0,050 | – | 32 | 235 | 762 | 0 | 0 |
-| X mit Extrusion | 0,050 | 256 | 25 | 2 | 21 | 974 | 974 |
-| X mit Extrusion | 0,050 | 280 | 26 | 26 | 93 | 878 | 878 |
-| X mit Extrusion | 0,075 | 256 | 27 | 77 | 457 | 463 | 463 |
-| X mit Extrusion | 0,100 | 256 | 33 | 259 | 738 | 0 | 0 |
-| 3:4 ohne Extrusion | 0,050 | – | 28 | 141 | 1 | 855 | 0 |
-| 3:4 mit Extrusion | 0,050 | 256 | 25 | 4 | 0 | 993 | 974 |
-| 3:4 mit Extrusion | 0,100 | 256 | 34 | 274 | 156 | 567 | 0 |
+### Gemeinsame Prüfung mit SenseOffset
 
-**Ursache auf X.** Bei 0,05 mm entstehen 381 Züge mit sieben und 619 mit acht X-Schritten. 0,002 mm Filament ergeben bei 256 Schritten/mm im Mittel 0,512 E-Schritte je G1. Der Restübertrag verteilt 512 Schritte auf 1.000 Befehle. Alle behalten die logische Extrusionsrichtung. [Die Achsenmaske](../Repetier/Motion.cpp#L72-L79) führt E dagegen nur bei einem tatsächlichen Basisschritt. [Die Rasterprüfung](../Repetier/MoveQueue.cpp#L108-L138) verlangt dieselbe Maske. Der Wechsel zwischen null und einem Schritt begrenzt hier 974 Übergänge auf die Paarplanung. Deren höchster gespeicherter Ausgang liegt bei 1.912 X-Schritten/s, rund 12,55 mm/s. Die Anschlüsse bleiben positiv. Bei exakt einem halben E-Schritt fallen alle 997 auf die Paarplanung zurück, bei einem ganzen keiner. Auf der schrägen Geraden wechselt zusätzlich das ganzzahlige XY-Verhältnis.
+488 von 1.000 G1 auf X enthalten trotz positiver Filamentvorgabe keinen E-Basisschritt. Höchstens zwei Befehle mit realem E-Basisschritt folgen direkt aufeinander. [0043 b4437c31](https://github.com/Nibbels/Repetier-Firmware/blob/b4437c31ebc37355e4111cd8f09b1ca9408c1753/Repetier/SenseOffsetMinimum.h#L20-L67) verlangt ein positives E-Motorbit. [Beim Aktivieren](https://github.com/Nibbels/Repetier-Firmware/blob/b4437c31ebc37355e4111cd8f09b1ca9408c1753/Repetier/StepExecutor.cpp#L733-L739) widerruft ein Abschnitt ohne gültigen Kontext die Beobachtung. Die maximalen 0,10 mm entsprechen nominell 5 ms bei 20 mm/s. Der [DMS-Treiber](https://github.com/Nibbels/Repetier-Firmware/blob/b4437c31ebc37355e4111cd8f09b1ca9408c1753/Repetier/StrainGauge.cpp#L5-L13) prüft den Abschluss frühestens nach 120 ms. In so einer durchgehend dichten Folge bei dieser tatsächlichen Geschwindigkeit kann keine vollständige Beobachtung liegen. Dieser Schluss folgt aus Schrittmuster und Quellcode. Die Zeitanteile in realen ersten Schichten sind offen.
 
-**Umfang.** Alle 74 Serien mit zusammen 61.000 G1 bestanden die Prüfungen der kumulierten XY- und E-Schritte und der positiven Übergänge. Advance aus und L35 ergaben in den 30 vergleichbaren Serienpaaren gleiche Zähler. Die 21 lokalen Prüfprogramme bestanden erneut. Die Entnahme modelliert weder Pulsabgabe noch Zeitbedarf. Zähler und gespeicherte Raten belegen keine erreichte Fahrgeschwindigkeit oder Druckqualität. Der Firmwarebaum ist unverändert. Eine Abnahme im gelinkten Gesamtprogramm steht aus.
+Mit 0043 die Anzahl gültiger Wandlerfenster und Z-Entscheidungen über gerundete Nullschritte prüfen. Positive Anforderung, ausgeführte positive Schritte und Abbau des E-Rückstands getrennt belegen. Ein Vorwecken oder ein gesetztes Host-Flag allein darf keine Z-Korrektur erlauben. Die ältere Hostspur mit 80 markierten 0,25-mm-Zügen, 4.736 Ereignissen und zwei exakten Entscheidungen in jeder der 125 Phasen bleibt eine gesonderte Kontrolle.
 
-**Nachschub getrennt bewerten.** Bei durchgehend 0,05 mm und 100 mm/s werden 2.000 G1/s benötigt. Ein [nummerierter Binary-V2-Befehl](../coordination/tasks/Task0032-ack-span-window.md#L5-L10) mit X/Y/E und modalem F belegt 22 Byte, also 44.000 B/s. Das übersteigt die 25.000 B/s der seriellen Leitung. Bei 20.000 B/s Planungsziel entsprechen 22 Byte pro Zug rechnerisch 45,45 mm/s oder 17.600 CPU-Takten für alle Arbeiten pro G1. Für 100 mm/s braucht diese Befehlsform im Mittel mindestens 0,11 mm pro Zug beim Planungsziel. Bereits gepufferte kurze Folgen separat prüfen.
+### Mehr echte Plätze
 
-**Nächste Abnahmefrage.** Kann die Vorschau die Wechsel 0 ↔ 1 bei durchgehend positiver Extrusionsanforderung und gleichem XY-Raster überbrücken? Je Übergang müssen der tatsächliche E-Sprung, der zulässige Jerk, die Motorfreigabe, Advance, E-Nachlauf und der Bremsweg über reservierte Nachfolger stimmen. Das bloße Ignorieren des E-Bits reicht dafür nicht. Paargrenzen, Perioden und Nachschub gegen diesen Stand vergleichen. Geänderte XY-Verhältnisse getrennt untersuchen.
+[Der Kapazitätstest](../tests/task0044-depth.py) ersetzt in temporären Kopien nur Ringgröße und zugehörige Größenannahmen. Er verwendet die echten Queue- und Executor-Funktionen des Hosttests. Bei ständig nachgefüllter 0,05-mm-X-Bahn (V100, E256, J12, Advance aus) wird nach 100 Zügen bis vor das Leerlaufen die gespeicherte Bremsgrenze am Ausgang des vordersten physischen Platzes ausgewertet. Das ist eine obere Grenze für den Übergang. Der Test simuliert weder UART noch erreichte Fahrgeschwindigkeit. Die Spalte für identische G1 stammt aus dem separaten X16-Test. Bei 1.500 mm/s² braucht ein Stopp von 60 mm/s idealisiert 1,20 mm und von 100 mm/s 3,33 mm. Zwei bereits geschützte Plätze und Rastergrenzen beschränken den verfügbaren Vorlauf.
+
+| Plätze | Peak G1 bei 0,05 mm | Peak identische G1 | Bremsgrenze mm/s | Bremsfälle | SRAM v2 mit 0043 | Frei vor Stack |
+|---:|---:|---:|---:|---:|---:|---:|
+| 24 | 25 | 47 | 55,949–57,511 | 5.544 | 4.571 B | 3.621 B |
+| 32 | 33 | 63 | 65,812–67,145 | 7.656 | 5.091 B | 3.101 B |
+| 40 | 41 | 79 | 74,379–75,561 | 9.768 | 5.611 B | 2.581 B |
+| 48 | 49 | 95 | 82,056–83,129 | 11.880 | 6.131 B | 2.061 B |
+
+An jeder der vier Tiefen bestanden alle 243 Serien. Insgesamt bestanden 34.848 Bremsfälle. Mit 40 Plätzen trat erstmals die erwartete Abflachung des mittleren Zugs im symmetrischen Test auf. Die unabhängige Rechnung prüft dafür die Schwelle ab 16 vollen Zügen je Seite. Stopp, Pause und Direktfahrt werden an jedem vorbereiteten Schritt geprüft, einschließlich des E-Pulszählers auf X8/E und des doppelten X16-Zugs.
+
+Der native RF2000v2-Probelink mit 0043 ergab bei allen vier Tiefen 253.752 B Text plus 776 B Daten. Ein Platz kostet 65 B SRAM. Überträgt man nur als Szenario 1.679 B Vordergrund und 137 B IRQ aus der [älteren A73-Auswertung zu #2822](https://github.com/Nibbels/Repetier-Firmware/blob/b4437c31ebc37355e4111cd8f09b1ca9408c1753/docs/first-layer-control/research/runtime-main-pair-20261212.md#L5-L22), blieben rechnerisch 1.805/1.285/765/245 B. Der tatsächliche Stack des gemeinsamen Kandidaten ist offen. 32 Plätze zuerst mit 40 vergleichen. Vor einer Umstellung auch die festen Annahmen für Ringgröße, Metadaten und Überlauf in den gelinkten Beobachtern und den 0043-Tests nachziehen.
 
 ### Lokale AVR-Messungen
 
-Native Builds mit Recovery und demselben AVR-Werkzeugsatz. Flash enthält das Recovery-Padding. Die Reserve endet vor dem Bootloader. Statischer SRAM umfasst auch `.noinit`. Die gesonderte Entwicklung von 0043 ist nicht eingerechnet.
+Native Builds mit dem AVR-Werkzeugsatz 7.3.0-atmel3.6.1-arduino7 und Standard-Recovery. Alle Werte in Byte für 24 Plätze. Die ersten beiden Firmwarestände bestehen den lokalen Build mit Layout auf allen Boards. Ihr statischer SRAM ist jeweils identisch. Bei der Kombination stehen die beiden fehlgeschlagenen Größenproben ausdrücklich **vor** Padding. Der Bootloader beginnt bei 253.952 B. Es gelten mindestens 256 B Trennung am Recovery-Einstieg und weitere 256 B vor dem Bootloader.
 
-| Board | Main Flash B | Patch Flash B | Mehrbedarf B | Reserve B | Statischer SRAM B auf beiden Ständen |
-|---|---:|---:|---:|---:|---:|
-| RF1000 | 240.918 | 243.732 | 2.814 | 10.220 | 4.380 |
-| RF2000 | 248.480 | 251.298 | 2.818 | 2.654 | 4.523 |
-| RF2000v2 | 248.440 | 251.258 | 2.818 | 2.694 | 4.543 |
-| RF2000-X44 | 243.548 | 246.364 | 2.816 | 7.588 | 4.389 |
+| Board | Main 7b7110fd Flash | Voller 0044 Flash | SRAM beider | 0043 + 0044 Flash | Fehlbetrag mindestens |
+|---|---:|---:|---:|---|---:|
+| RF1000 | 240.912 | 243.804 | 4.380 | 247.598 mit Padding | 0 |
+| RF2000 | 248.476 | 251.370 | 4.523 | 254.568 vor Padding | 1.128 |
+| RF2000v2 | 248.436 | 251.328 | 4.543 | 254.528 vor Padding | 1.088 |
+| RF2000-X44 | 243.544 | 246.436 | 4.389 | 249.880 mit Padding | 0 |
 
-Das AVR-Modell führt das gelinkte `MoveQueue::extendLookahead` vom Aufrufbeginn bis RET auf synthetisch belegten Ringen aus und prüft alle Queue-Bytes gegen eine unabhängige Minimumsuche. Je Fall 48 Messungen nach Füllung pro Board. Beobachtete Bereiche auf allen vier Boards in Takten.
+Für die lokale Kombination wurde zum Firmwarebaum von [0043 b4437c31](https://github.com/Nibbels/Repetier-Firmware/commit/b4437c31ebc37355e4111cd8f09b1ca9408c1753) der vollständige Firmwareunterschied von 7b7110fd zu 84fd2011 übernommen. Beim Übergang in StepExecutor bleiben der Widerruf bei Eintritt mit null und zusätzlich ein Widerruf bei null vor der zweiten Kopie erhalten. Kein Merge in einen fremden Branch. Repetier-Bäume für 24/32/40/48 Plätze in dieser Reihenfolge
 
-| Belegung | Minimum | Median | Maximum |
+- `503e109933a45460b12d398b058926f36ef4b11e`
+- `8db070bcd8130bd73fc02e20b52e6269e5ec28f1`
+- `6f195826589c2654619fda6a46df636096c43935`
+- `bd5e0df84ae0f43560eb8f5822f209d8ba15ad56`
+
+Die [isolierte Digit-CMP-Untersuchung](https://github.com/Nibbels/Repetier-Firmware/blob/b4437c31ebc37355e4111cd8f09b1ca9408c1753/docs/z-offset/digit-cmp-flash-reserve.md#L42-L53) ermittelte 358 B auf beiden RF2000. Selbst bei unveränderter Ersparnis fehlten im gemeinsamen Bild noch mindestens 770 bzw. 730 B. LTO und Layout erneut messen. Weder Digit-CMP noch SenseOffset oder Texte wurden für den Vergleich entfernt.
+
+### Nachschub und Zeitbedarf
+
+Der [gelinkte AVR-Test](../tests/task0044-linked.py) prüft in den vier Bildern von 0044 ohne 0043 die beiden Belegungsprüfungen der Paarplanung und führt `MoveQueue::extendLookahead` vom Eintritt bis RET aus. Er vergleicht jedes Byte des Rings mit einer unabhängigen Minimumsuche. 48 Messungen je Fall nach Füllung, 24 Plätze, keine parallelen Interrupts. Der E-Test verwendet sieben oder acht X-Schritte aus gerundeten Zielen und abwechselnd null oder einen E-Schritt bei fester Primärgrenze 15.238 Schritte/s. Er isoliert die Halbschrittfolge ohne die anfängliche Drosselung des G1-Tests.
+
+| Belegung | Minimum | Median | Maximum in Takten |
 |---|---:|---:|---:|
-| X16 oder X4, volle Ausbreitung | 8.818 | 8.818 | 8.822 |
-| X16, wechselnde Geschwindigkeitsgrenzen | 1.840 | 2.224 | 2.993 |
-| X16, früh gesättigt | 1.457 | 1.457 | 1.461 |
-| X16, bereits gelöst | 1.090 | 1.090 | 1.094 |
-| X16, künstlich 24 vorgefüllte Paare | 8.839 | 8.839 | 8.843 |
+| X4, X8 oder X16 mit voller Ausbreitung | 8.836 | 8.836 | 8.840 |
+| X16 vorgepaarte Plätze | 8.857 | 8.857 | 8.861 |
+| X16 wechselnde Grenzen | 1.858 | 2.242 | 3.011 |
+| X16 früh gesättigt | 1.475 | 1.475 | 1.479 |
+| X7/8 E0/1 J12 volle Ausbreitung | 10.130 | 10.136 | 10.149 |
+| X7/8 E0/1 J6 abgelehnt | 2.090 | 2.096 | 2.109 |
 
-Im isolierten Aufruf wurden bis 82 Byte Stack und 39 Takte zusammenhängende Interruptsperre beobachtet. Das sind Stichproben ohne aufrufenden Kontext, gleichzeitige Interrupts, E-Abweichungen oder G1-Aufbereitung. Keine absolute Laufzeitobergrenze und kein Stack-/Heap-Nachweis. Bei 15.238 Schritten/s dauern vier Schritte rechnerisch etwa 4.200 Takte. Der volle Durchlauf allein überschreitet dieses Intervall. Bei 16 Schritten stehen rund 16.800 Takte für **alle** Arbeiten zur Verfügung. Tatsächliche Beschleunigung, Füllstand und Übertragungsrate bestimmen den erreichten Durchsatz.
+Beobachtet wurden bis 82 B zusätzlicher Stack und 39 Takte zusammenhängende Interruptsperre. Dies sind Stichproben im isolierten Aufruf. Es fehlt eine obere Schranke für den Gesamtpfad mit Aufrufer, E-Nachlauf, IRQ, Temperatur und UART. Bei 0,05 mm und 100 mm/s bleiben insgesamt 8.000 Takte je G1. Ein voller Durchlauf allein kann dieses Budget überschreiten. Bei 60 mm/s sind es rund 13.333 Takte.
+
+Für dauerhaft 100 mm/s sind bei 0,05 mm 2.000 G1/s erforderlich. Nummeriertes Binary V2 mit X/Y/E und modalem F belegt 22 Byte, entsprechend 44.000 B/s. Bei 250 kBaud 8N1 beträgt das Leitungslimit 25.000 B/s. Beim Planungswert 20.000 B/s ergeben sich rechnerisch 45,45 mm/s oder mindestens 0,11 mm mittlere Länge für 100 mm/s. X/E allein mit 18 Byte ergibt beim gleichen Planungswert 55,56 mm/s. Kurze gepufferte Folgen, längere dichte Bereiche und Durchschnittslast getrennt bewerten.
 
 ## Reproduktion und offene Abnahme
 
-Für den Patch auf einem sauberen Main zuerst `git apply --check Task0044-Queue.patch`, dann `git apply Task0044-Queue.patch`. Für native Builds einen sauberen Commit mit lokalem AVR-Werkzeugsatz und passendem Bootloader verwenden. Je Board ein separates leeres Ausgabeverzeichnis wählen.
+Die 26 lokalen Programme sind in den Tests des [früheren Prüfsatzes](https://github.com/Nibbels/Repetier-Firmware/blob/dcf1a098339e41eb3bdc371ecb373cdec3f14dd4/docs/task0044-queue-patch.md#reproduktion-und-offene-abnahme) und fünf Ergänzungen erfasst. Alle 21 dort genannten Hostprogramme sowie `task0032-g1-timer-commit.py`, `task0032-refill-arrival.py`, `task0043-cmp-homeaxis.py`, `task0043-epoch-reopen.py` und `cu-028-extruder-identity.py` bestanden. Dazu kommen `tests/task0044-depth.py` und die vier Prüfungen mit `tests/task0044-linked.py` einschließlich der Option `--repeat`. Die nativen Bilder stammen aus `tools/task0039-native-build.py`. Voller Firmwarebaum, Testrevision und Diagnosebäume stehen oben. Keine Gesamtqualifikation oder Hardwaremessung.
 
-```bash
-set -eu
-for t in task0044-grid \
-    task0032-queue-junction \
-    task0032-long-wait \
-    task0024-step-errors \
-    task0027-packing \
-    task0041-constants \
-    task0043-tagged-join \
-    task0043-first-layer-tag \
-    pause-sense-offset \
-    task0043-queue-cursor \
-    task0043-motion-context \
-    task0032-tool-motion \
-    start-line-motion \
-    scan-motion-policy \
-    task0032-g1-queue-witness \
-    task0032-g1-energy-witness \
-    task0032-g1-heterogeneous \
-    task0032-g1-junction-scope \
-    task0032-g1-multistep-timer \
-    task0032-g1-pacing-scope \
-    task0032-source-spans
-do
-    python3 -B "tests/$t.py"
-done
-export PATH="$AVR_BIN:$PATH"
-for board in RF1000 RF2000 RF2000v2 RF2000-X44
-do
-    python3 tools/task0039-native-build.py "$OUT/$board" \
-        --avr-bin "$AVR_BIN" --bootloader "$BOOTLOADER" --board "$board"
-    python3 -B tests/task0044-linked.py --artifacts "$OUT/$board" --board "$board" --repeat
-done
-```
-
-Die 21 lokalen Prüfprogramme bestanden. Der isolierte Schritttest ersetzt die physische Pulsabgabe durch einen Schrittzähler. Bei 3.024 Auslösezeitpunkten über Stopp, Pause und Direktfahrt prüft er jeden vorbereiteten Energie- und Periodenwert. Die längste Bremsung überquert 21 logische Grenzen. Dazu kommen Sperren, Nachlauf, Überfahrt, Druckreduktion und Entnahme während der Planung. Im separaten 0043-Hostmodell ergeben 89 Befehle mit 80 markierten Zügen 4.736 Schrittereignisse. In allen 125 simulierten Abtastphasen ergeben sich je zwei exakte Z-Entscheidungen. Diese Spur belegt weder reale ADC-Abstände noch den späteren 0043-Gesamtstand.
-
-**Vor der Integration durch 0032**
-
-1. Die alte gelinkte G1-Auswertung in `tools/task0032/g1_queue_witness.py` erwartet einen einzigen Belegungslesevorgang, temporäres Blockieren und einen physischen Platz pro Bewegung. Die neue Messung bestätigt zwei geschützte Prüfstellen. Der Beobachter muss Snapshot und Commit, Abbruch bei Entnahme, logische Kopien, geänderte Felder und tatsächliche Perioden unabhängig zuordnen. Die nachgezogenen Quelltextprüfungen decken nur die Belegungspolitik und vorbereitete Einträge ohne beide neuen Modi ab. Frühere CI-Ergebnisse sind nicht übertragbar.
-2. Für X4, X16, wechselnde Raster, Advance und reale ASCII-/Binärströme den kompletten Nachschub einschließlich UART, Temperatur, Timer1 und E-Nachlauf messen. Bei Überschreitung zuerst die Ausbreitung pro Aufruf begrenzen und die bisher zulässige konservative Grenze behalten. Qualitätsverlust und Unterläufe gegen den 24er Kontrolllauf vergleichen.
-3. Auf dem gemeinsamen Stand mit 0043 die statischen Werte, verschachtelte Interrupts, Stack, Heap, elektrische Zeitgrenzen, Abbruch und Wiederanlauf erneut qualifizieren. Erst dann über Integration und Geräteversuch entscheiden.
+1. Reale G1-Folgen für erste Lage, schräge Geraden und Bögen auswerten. Die Versorgung in Bytes/mm, Dauer dichter Folgen und Tastgrad der gültigen DMS-Fenster erfassen. Bei 20/60/100 mm/s den bisherigen 24er Stand mit 32 und 40 Plätzen vergleichen. Das Ziel sind kleinere Geschwindigkeitseinbrüche bei korrekten XYZ/E-Schritten und wirksamer Bremsung bis zum Stillstand.
+2. Die Ausbreitungskosten je neuem G1 senken. Für wechselnde XY-Verhältnisse und Advance-Faktoren den tatsächlichen Geschwindigkeits- und E-Sprung prüfen. Bestehende geometrische, Jerk- und Beschleunigungsgrenzen einhalten.
+3. Main enthält bereits die beiden getrennten Belegungsprüfungen der Paarplanung. Für die Vollversion fehlen im gelinkten Nachweis Rastergrenzen, Doppelnutzung, echte Ausführung, E-Motorfreigabe und Nachlauf, Regler, Übertragungsreserve und Stack. 0032 koordiniert Main und die Pflichtprüfungen je Integration. Die abschließende Gesamtqualifikation auf dem gemeinsamen Stand mit 0043 und ausgewählter Vorschau durchführen.
