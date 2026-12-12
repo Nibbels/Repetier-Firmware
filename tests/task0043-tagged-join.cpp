@@ -9,15 +9,18 @@
 #include "PreparedQueuedProfile.h"
 constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2,E_AXIS=3,FOR_QUEUE=1;
 #include "flags.inc"
-constexpr uint8_t FLAG_JOIN_FIRST_LAYER=32;
 static bool interruptsEnabled=true;
 struct InterruptProtectedBlock {
     bool previous=interruptsEnabled;
     InterruptProtectedBlock(){interruptsEnabled=false;}
     ~InterruptProtectedBlock(){interruptsEnabled=previous;}
 };
+#define EMERGENCY_PAUSE_DIGITS_MAX 11000
+#include "SenseOffsetControl.h"
 namespace HAL {void forbidInterrupts(){interruptsEnabled=false;}void allowInterrupts(){interruptsEnabled=true;}uint32_t timeInMilliseconds(){return 0;}}
 namespace Printer {
+SenseOffsetControl senseOffsetControl{180};
+struct Z {int32_t nominalStepsLocked()const{return 20;}} zMotion;
 PrintJob printJob;
 bool blockAll=false;
 struct Pause {bool advance=true;bool allowsQueueAdvance(){return advance;}} pause;
@@ -45,6 +48,8 @@ struct PrintLine {
 #include "axis.inc"
 };
 #include "queue.inc"
+#include "SenseOffsetMinimum.h"
+namespace Printer {FirstModelLayer senseOffsetMinimum;}
 MoveQueue PrintLine::queue;
 constexpr char DIRECT_IDLE=0;
 static bool isAnyScanRunning(){return false;}

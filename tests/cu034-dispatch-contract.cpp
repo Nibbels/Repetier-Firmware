@@ -197,7 +197,7 @@ STUB1(setAccessoryFet) STUB1(setMainsOutput)
 namespace Calibration {
 STUB1(selectBedMesh) STUB1(configureZOffsetScan) STUB1(adjustBedMesh) STUB1(reportBedMesh)
 }
-STUB1(setEmergencyPauseDigits) STUB1(setSenseOffsetParameters) STUB1(setDigitFlowParameters)
+STUB1(setEmergencyPauseDigits) STUB1(setDigitFlowParameters)
 STUB0(reportPosition) STUB0(reportFirmware) STUB0(reportEndstops)
 void setPanelMessage(GCode* c) {
     if(c->hasString()) assert(std::string(c->text) == "literal M112 G20");
@@ -279,7 +279,7 @@ static const Case ms[] = {{82,"selectAbsoluteExtrusion"},{83,"selectRelativeExtr
     {140,"setBedTemperature"},{190,"waitForBed"},{355,"setCaseLight"},
     {3009,"selectBedMesh"},{3900,"configureZOffsetScan"},{3901,"configureZOffsetScan"},
     {3902,"adjustBedMesh"},{3904,"reportBedMesh"},{3075,"setEmergencyPauseDigits"},
-    {3909,"setSenseOffsetParameters"},{3911,"setDigitFlowParameters"},
+    {3911,"setDigitFlowParameters"},
     {114,"reportPosition"},{115,"reportFirmware"},{117,"setPanelMessage"},
     {119,"reportEndstops"},{205,"reportEeprom"},{206,"setEepromValue"},
     {360,"reportConfiguration"},{3950,"history"},{502,"restoreConfigurationDefaults"},
@@ -304,13 +304,19 @@ static bool expectedActivity(bool, uint16_t) { return false; }
 static void word(std::vector<uint8_t>& b, uint16_t v) {
     b.push_back(uint8_t(v)); b.push_back(uint8_t(v>>8));
 }
-static std::vector<uint8_t> binary(bool v2, bool g, uint16_t n, uint16_t line = 0, bool x = false) {
+static std::vector<uint8_t> binary(bool v2, bool g, uint16_t n, uint16_t line = 0, bool x = false, uint8_t ps = 0, int32_t p = 0, int32_t s = 0) {
     std::vector<uint8_t> b;
-    word(b, uint16_t(0x80 | (g?4:2) | (v2?0x1000:0) | (line?1:0) | (x?8:0)));
+    assert(!ps || v2);assert(ps<=3);
+    word(b, uint16_t(0x80 | (g?4:2) | (v2?0x1000:0) | (line?1:0) | (x?8:0) | ((ps&1)?0x800:0) | ((ps&2)?0x400:0)));
     if(v2)word(b,0);
     if(line)word(b,line);
     if(v2)word(b,n);else {assert(n<256);b.push_back(uint8_t(n));}
     if(x) b.insert(b.end(), {0x00,0x00,0x80,0x3f}); // wire float 1.0f
+    const auto signedWord = [&](int32_t v) {
+        word(b,uint16_t(v));word(b,uint16_t(uint32_t(v)>>16));
+    };
+    if(ps&2)signedWord(s); // Binary V2 S precedes P, independent wire oracle
+    if(ps&1)signedWord(p);
     unsigned a=0,c=0; for(auto v:b){a=(a+v)%255;c=(c+a)%255;}
     b.push_back(uint8_t(a));b.push_back(uint8_t(c));
     return b;
@@ -350,9 +356,14 @@ static void rawAscii(const std::string& s, bool admit=true) {
     else Commands::executeGCode(&c);
     pendingAck.service();
 }
-static void wire(unsigned format, bool g, uint16_t n, uint16_t line, bool x = false) {
-    if(!format){rawAscii(numbered(line,std::string(g?"G":"M")+std::to_string(n)+(x?" X1":"")));return;}
-    auto b=binary(format==2,g,n,line,x);
+static void wire(unsigned format, bool g, uint16_t n, uint16_t line, bool x = false, uint8_t ps = 0, int32_t p = 0, int32_t s = 0) {
+    if(!format){
+        auto cmd=std::string(g?"G":"M")+std::to_string(n)+(x?" X1":"");
+        if(ps&1)cmd+=" P"+std::to_string(p);
+        if(ps&2)cmd+=" S"+std::to_string(s);
+        rawAscii(numbered(line,cmd));return;
+    }
+    auto b=binary(format==2,g,n,line,x,ps,p,s);
     frame=ReceiveFrame{}; frame.binary=true;
     std::memcpy(frame.bytes,b.data(),b.size()); frame.length=uint8_t(b.size());
     auto e=ResendEnvelope::binary(frame.bytes,frame.length);
@@ -368,6 +379,34 @@ static void received(unsigned line,bool activity,const char* want=nullptr) {
     assert(!GCodeInput::peekCurrentCommand() && active()==activity && same(effect,want));
     assert(replies==ack(line));
     clearEffect();
+}
+// M3909 is unknown in healthy ordinary dispatch, not a bypass of the
+// existing transport, settings, Stop or terminal admission guards.
+static void retiredSenseOffsetWire(){
+    struct Argument {uint8_t flags;int32_t p,s;};
+    const Argument rows[]={{0,0,0},{1,0,0},{1,7500,0},{1,-1,0},{1,32768,0},
+        {2,0,1},{2,0,300},{2,0,0},{2,0,301},{3,7500,180},{3,-1,-1},{3,11000,300}};
+    unsigned cases=0;
+    for(unsigned format:{0U,2U})for(const auto& row:rows){
+        reset();
+        wire(format,false,3909,1,false,row.flags,row.p,row.s);
+        auto* c=GCodeInput::peekCurrentCommand();
+        assert(c&&c->hasM()&&c->M==3909&&c->hasP()==bool(row.flags&1)&&c->hasS()==bool(row.flags&2));
+        if(row.flags&1)assert(c->P==row.p);
+        if(row.flags&2)assert(c->S==row.s);
+        received(1,false);
+        assert(!queueCalls&&!stops&&motorsOn&&heatersOn&&!allSwitchedOff);
+        reset();settingsBlocked=true;
+        wire(format,false,3909,1,false,row.flags,row.p,row.s);
+        Commands::commandLoop();
+        assert(replies==ack(1)+"Error:EEPROM settings not acknowledged\r\n"&&!active()&&!effect&&!GCodeInput::peekCurrentCommand());
+        reset();stopped=true;
+        wire(format,false,3909,1,false,row.flags,row.p,row.s);
+        assert(replies==ack(1)&&!GCodeInput::peekCurrentCommand()&&!effect&&!active());
+        cases+=3;
+    }
+    assert(cases==72);
+    std::printf("Task0043 retired M3909: %u ASCII/V2 payload and ordinary/blocked admission cases PASS\n",cases);
 }
 static void wireContract(unsigned format) {
     reset(); const uint16_t unknownG=format==2?65535:2, unknownM=format==2?65535:85;
@@ -503,6 +542,7 @@ static void onlineContract(unsigned format, uint32_t start, uint16_t motorSecond
         if (format != 1) {
             command(false,360);
             command(false,3904);
+            command(false,3909);
         }
         command(false,format==2 ? 65535 : 85);
         command(true,format==2 ? 65535 : 2);
@@ -590,6 +630,7 @@ static void activeOwners(uint32_t start) {
 }
 int main() {
     exhaust();
+    retiredSenseOffsetWire();
     for(unsigned format=0;format<3;++format) {
         wireContract(format);
         moveContract(format);

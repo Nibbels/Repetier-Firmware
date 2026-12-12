@@ -36,33 +36,47 @@ void StrainGauge::setSampleRateHz(uint8_t hz) {
     sampleIntervalMs_ = interval;
 }
 
-void StrainGauge::service(uint32_t now, TriggerMode trigger) {
+uint8_t StrainGauge::service(uint32_t now, TriggerMode trigger) {
+    uint8_t events = None;
     if (awaitingTransfer_) {
         transfer_.service(now);
         if (transfer_.busy())
-            return;
+            return events;
         awaitingTransfer_ = false;
         if (transfer_.succeeded()) {
             const bool reading = phase_ == Phase::ReadResult;
+            const bool confirming = phase_ == Phase::Trigger;
             completeTransfer(now);
+            if (phase_ == Phase::Configure)
+                events |= Failed;
+            else if (reading && phase_ == Phase::Trigger)
+                events |= Published;
+            else if (confirming && phase_ == Phase::CheckConversion)
+                events |= Confirmed;
             // The caller has not yet consumed the freshly published value.
             // Yield once even if the OLD pending request allowed a trigger.
             if (reading && phase_ == Phase::Trigger && trigger != TriggerMode::Free)
-                return;
-        } else
+                return events;
+        } else {
             retry(now);
+            events |= Failed;
+        }
     }
 
     if (phase_ == Phase::Off || static_cast<int32_t>(now - nextAt_) < 0)
-        return;
+        return events;
     // After publishing a sample, give the coarse probe time to consume it,
     // execute its bounded increment and arm the next settled measurement.
     // Always resume background acquisition after a bounded delay, even
     // when the consumer has not progressed. No ADC timeout/age changes.
     if (phase_ == Phase::Trigger && trigger == TriggerMode::Hold &&
         now - nextAt_ < maximumProbeTriggerDelayMs)
-        return;
+        return events;
+    const bool starting = phase_ == Phase::Trigger;
     startTransfer(now);
+    if (starting && awaitingTransfer_)
+        events |= Started;
+    return events;
 }
 
 void StrainGauge::startTransfer(uint32_t now) {
@@ -173,17 +187,31 @@ bool StrainGauge::history(uint8_t age, Sample& sample) const {
     return true;
 }
 
+uint16_t StrainGauge::sampleFreshFor(uint32_t now, const Sample& sample) const {
+    // The stored interval is bounded to 125..1000 ms. Compare and add in
+    // the same unsigned 32-bit time domain as the sample timestamp.
+    const uint32_t maxAgeMs = uint32_t(sampleIntervalMs_) + conversionTimeoutMs;
+    const uint32_t age = now - sample.startedAtMs;
+    return age <= maxAgeMs ? uint16_t(maxAgeMs - age + 1U) : 0;
+}
+
 StrainGauge::Availability StrainGauge::latest(uint32_t now, Sample& sample) const {
     const Availability status = availability_;
     if (status != Availability::Ready)
         return status;
     if (!history(0, sample))
         return Availability::Fault;
-    // The stored interval is bounded to 125..1000 ms. Compare and add in
-    // the same unsigned 32-bit time domain as the sample timestamp.
-    const uint32_t maxAgeMs = uint32_t(sampleIntervalMs_) + conversionTimeoutMs;
-    return now - sample.startedAtMs <= maxAgeMs
-        ? Availability::Ready : Availability::Fault;
+    return sampleFreshFor(now, sample) ? Availability::Ready : Availability::Fault;
+}
+
+uint16_t StrainGauge::currentFreshFor(uint32_t now, const Sample& sample) const {
+    if (availability_ != Availability::Ready || !historySize_)
+        return 0;
+    const uint8_t next = historyNext_;
+    const Sample& current = history_[next ? next - 1 : historySlots - 1];
+    if (current.sequence != sample.sequence || current.startedAtMs != sample.startedAtMs)
+        return 0;
+    return sampleFreshFor(now, sample);
 }
 
 StrainGauge::Availability StrainGauge::latestForScan(uint32_t now, Sample& sample) const {

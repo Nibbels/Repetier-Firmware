@@ -32,6 +32,15 @@ static uint32_t now;
 uint32_t millis(){return now;}
 static bool irq,heater,held,movement,queued,direct,paused;
 struct InterruptProtectedBlock {bool old=irq;InterruptProtectedBlock(){irq=false;}~InterruptProtectedBlock(){irq=old;}void unprotect(){irq=old;}};
+constexpr int16_t EMERGENCY_PAUSE_DIGITS_MAX=11000;
+#include "SenseOffsetControl.h"
+#include "PressureFeatures.h"
+// No depositing motion is supplied in this terminal/media fixture. The
+// actual controller and fresh-runtime replay cover learning admission.
+SenseOffsetService beginSenseOffsetService(uint32_t){return {0,false};}
+void finishSenseOffsetService(const SenseOffsetService& before,uint32_t,uint8_t events){
+    assert(!before.eligible&&!before.positiveSteps&&!(events&~uint8_t(15)));
+}
 #include "twi.inc"
 #include "gauge.inc"
 using P=StrainGauge::Phase;using A=StrainGauge::Availability;
@@ -47,6 +56,7 @@ static unsigned injectAt,startsAtCut,sequenceAtCut,afterCutStarts,afterCutPublic
 static bool cutOccurred;
 enum Point{NoCut,Before,Rx,EmergencyRx,Temperature,Compensation,DmsAdmission,Display,Features,Scan,Output};
 namespace Printer {
+SenseOffsetControl senseOffsetControl{180};
 PrintJob printJob;StrainGauge strainGauge;bool blockAll=false;int flag0=0;
 constexpr int tempSensorDefectMask=4,legacySimulationRejectedMask=2;
 #include "heating.inc"

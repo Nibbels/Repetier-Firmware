@@ -165,10 +165,19 @@ UNIT = 1 << 23
 # The other twelve pins remain exact. This retains only the accepted-manifest
 # arrival lemma: shorter foreground work may change the later queue-count
 # snapshot and pacing phase. Requalify all actual linked costs and profiles.
+# Task0043: minimum provenance writes only the disjoint join bit32; activation
+# and base-slot hooks write learning state only. No admitted geometry/vMax,
+# Bresenham/ECMP base store or queue publication/retirement ordering changes.
+# Bind both new callees as well as the four changed callers. This transfers
+# the same fixed-manifest numerical lemma, not ISR, mask or foreground costs.
 # CU070: reservation, planner occupancy and publication still use four
 # warmup entries. Only the foreground can enqueue or postpone relaxation,
 # with no pump between reservation and commit. All waiters required one
 # slot. No linked timing, queue phase or profile transfers with this lemma.
+# Composition ace21d8 + 5ce2dcd4: the Task0043 provenance hook cannot
+# pump foreground, publish queue occupancy or postpone relaxation, so the
+# reserved four-entry warmup remains due. Preserve both callee pins and the
+# exact combined callers; requalify linked costs on the merged image.
 # Task0044 pair slice: the immutable prepared geometry/ceiling, Bresenham and
 # nominal E stores are unchanged. Snapshot/second admission can discard a
 # join and let Timer1 retire earlier, but cannot skip an accepted nominal
@@ -177,15 +186,17 @@ UNIT = 1 << 23
 # admission reads and all linked timing require fresh qualification.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '1d845f76c887c75559a76be33e3055da635a2a0f90c4c52918a685d255f5b3fa',
+    'Repetier/Printer.cpp': '77a78f5e2134049e6f584fc8f1b01e7b9a78a73311d362fdfbfb34c3bb97dad0',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
-    'Repetier/Motion.h': '52a2a53288f6882a1d03c94dfb19dd58c4d4c59d4de07638f4af3963b83b0f33',
+    'Repetier/Motion.h': 'a8c43558858ee729a34a7dffd41cdf8c6d083367b8331866890dc147fd78e39a',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
-    'Repetier/Motion.cpp': 'd9a8de442f5a529d53736694fafb95e88d92eb1ec5c12172e20aa347e2f55b26',
+    'Repetier/Motion.cpp': '4721e6ca895f1474d9d029c11990696c6f4e7f766a5c7787b2bbcb95346f8ed5',
     'Repetier/MotionPlanner.cpp': '23808e03addd9cac760f75d512e3067400c2bc2b35be2f7e2ab4726af1b2fb5e',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
     'Repetier/MoveQueue.h': '76163e77d6f6282eb13efab2c6d936a424559757e1ff578082b2d62fe5074ce3',
-    'Repetier/StepExecutor.cpp': 'e9b6065dd4c8fbc4cd0d6d0ca6ffe62fc03437b9001316cef363f40684bfcfb2',
+    'Repetier/StepExecutor.cpp': '29b8eebf68b43af3c411aaa8450d20fc92d0bd045e4de034ba795c3dea4c4590',
+    'Repetier/SenseOffsetMinimum.h': 'f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047',
+    'Repetier/SenseOffsetControl.h': 'b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4',
     'Repetier/StepExecutor.h': 'b6f26c0162e2b67a1acd10fbeee85cb2ad8ac5106f9efd58d9bd105fd3994973',
     'Repetier/PreparedQueuedProfile.h': '58799f60a4c5dda12936f6c420aee788101e555b8853db916576435730730b62',
     'Repetier/ExtrusionCompensation.h': 'dd380609e8b861922c4bd972582a1503c5f72cde3613ebbcf05442e9d3f1307b',

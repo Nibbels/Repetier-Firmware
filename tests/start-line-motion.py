@@ -188,6 +188,14 @@ int main(int argc, char** argv) {
     # Retain the common fixture's real travel setup, but only one definition.
     py = replace(py,
         '        section(z_motion, "void ZMotion::configureTravel(", "\\nbool ZMotion::correctionLimited("),', '')
+    py = replace(py,
+        '        section(z_motion, "bool ZMotion::correctionLimited(", "\\nbool ZMotion::correctionCanMove("),', '')
+    py = replace(py,
+        '        section(z_motion, "int32_t ZMotion::stepCorrection()", "\\nbool ZMotion::balanceOpposingCorrection("),', '')
+    # The physical motion case owns GPIO edges. Keep the shared READ adapter
+    # and declaration, but provide only the case's single WRITE definition.
+    cpp = replace(cpp, between(cpp, 'void WRITE(int pin, bool high) {',
+                               '\n#include "RMathBounds.h"'), '')
     # Avoid a duplicate free-standing E-slot helper referring to stale fake
     # ownership variables in the old cases. They are never called here;
     # the fixture still compiles their original extracted body.
@@ -210,7 +218,7 @@ int main(int argc, char** argv) {
     full_executor = replace(full_executor, 'MotorWake motorWake;\n', '')
     # Compile the real Z owner and actual queue admission / panel predicate.
     full_executor += '\n' + source("ZMotion.cpp").split('\n', 1)[1]
-    full_executor += '\n' + between(printer, 'bool Printer::needsCMPwait(', '\nvoid Printer::disableCMPnow(bool wait)')
+    full_executor += '\n' + between(printer, 'bool Printer::needsCMPwait(', '\nvoid Printer::beginSenseOffsetSelection()')
     # Executor must follow the generated queue class, which it does at the
     # unified distance-kernel extraction position. Play uses RF action IDs
     # emitted earlier by the common runner.

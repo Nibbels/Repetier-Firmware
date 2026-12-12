@@ -472,12 +472,46 @@ def review_completion_source(z, sketch, board, ui_names, symbols):
     need(dispatch, "case 3079: return Printer::printJob.finishAndPresent();")
     need(actions, "if (Printer::printJob.requestPresentation())")
     need(job, "if (!isIdle() || !completionAdmitted() || Printer::pause.blocksCalibration() ||",
-         "phase_ = Phase::OutputRequested;", "if (requested) runCompletion();",
-         "else presentObject(false);", "void PrintJob::runCompletion() {",
-         "if (!emergencyLocked() && !Printer::blockAll)", "if (beginPresentation()) {",
-         "presentObject(true);")
-    need(header.split("private:", 1)[1], "void runCompletion();",
-         "void presentObject(bool showerrors);")
+         "phase_ = Phase::OutputRequested;",
+         "else presentObject(false);", "if (beginPresentation()) {")
+    private = header.split("private:", 1)[1]
+    pending = job.split("void PrintJob::servicePendingOutput(uint32_t now) {", 1)[1].split("\n}", 1)[0]
+    finish = job.split("void PrintJob::finishAndPresent() {", 1)[1].split("\n}", 1)[0]
+    selection_boundary = False
+    if "void PrintJob::runCompletion(bool selectionBoundary) {" in job:
+        # CU070 removes the constant showerrors argument. The composed
+        # Task0043 owner still resets selection only on admitted completion,
+        # never idle-panel presentation. This grants no stack exclusion.
+        need(pending, "if (requested) runCompletion(false);")
+        need(finish, "runCompletion(true);")
+        need(private, "void runCompletion(bool selectionBoundary);")
+        need(job, "if (!emergencyLocked() && !Printer::blockAll)", "presentObject(true);")
+        selection_boundary = True
+    elif "void PrintJob::runCompletion(bool showerrors, bool selectionBoundary) {" in job:
+        # Retained original Task0043 images predate CU070's constant removal.
+        need(pending, "if (requested) runCompletion(true, false);")
+        need(finish, "runCompletion(true, true);")
+        need(private, "void runCompletion(bool showerrors, bool selectionBoundary);")
+        need(job, "presentObject(showerrors);")
+        selection_boundary = True
+    elif "void PrintJob::runCompletion() {" in job:
+        # Retained CU070 originals predate the selected-P composition.
+        need(pending, "if (requested) runCompletion();")
+        need(finish, "runCompletion();")
+        need(private, "void runCompletion();")
+        need(job, "if (!emergencyLocked() && !Printer::blockAll)", "presentObject(true);")
+    else:
+        # Retained originals predate both changes; reject unknown signatures.
+        need(job, "void PrintJob::runCompletion(bool showerrors) {", "presentObject(showerrors);")
+        need(pending, "if (requested) runCompletion(true);")
+        need(finish, "runCompletion(true);")
+        need(private, "void runCompletion(bool showerrors);")
+    if selection_boundary:
+        assert re.search(r"if \(beginPresentation\(\)\) \{\s*"
+                         r"if \(selectionBoundary\) Printer::beginSenseOffsetSelection\(\);\s*"
+                         r"retractForPresentation\(\);", job), (board, "completion selection admission")
+        assert job.count("Printer::beginSenseOffsetSelection();") == 1, (board, "completion selection owner count")
+    need(private, "void presentObject(bool showerrors);")
     need(header, "return commandsBlocked() || phase_ == Phase::PresentingStopped;",
          "return emergencyLocked() || phase_ >= Phase::FinishingIdle;")
     need(commands, "if (Printer::startLine.active() || Printer::printJob.completionActive())")

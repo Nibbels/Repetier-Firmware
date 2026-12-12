@@ -10,6 +10,8 @@
 static uint8_t EXTRUDER_TIMSK=0;
 constexpr uint8_t EXTRUDER_OCIE=1;
 struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };
+#define EMERGENCY_PAUSE_DIGITS_MAX 11000
+#include "SenseOffsetControl.h"
 #include "XYMotion.h"
 #include "ExtrusionOutput.h"
 #include "PrintJob.h"
@@ -21,6 +23,7 @@ void ExtrusionOutput::startTimer(int16_t pending,uint8_t mask) {
 }
 void ExtrusionOutput::stopTimer() { EXTRUDER_TIMSK=0; }
 namespace Printer {
+SenseOffsetControl senseOffsetControl{180};
 XYMotion xyMotion;
 ExtrusionOutput extrusionOutput;
 PrintJob printJob;

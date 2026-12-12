@@ -83,11 +83,13 @@ def required_layout(board):
         'PrintJob':(6,{'phase_':0,'phaseSince_':1,'terminal_':5}),
         # One private byte per physically fitted hotend. Board counts and
         # offsets are independent expectations, checked against linked DWARF.
-        'PrintPause':(52 if board in ('RF1000','RF2000-X44') else 53,
-            {'phase_':0,'pauseSinceSenseSample_':1,'parked_':2,'servicingMotion_':3,
-             'standbyAt_':4,'parkMm_':8,'returnPosition_':24,'extruderReturnSteps_':36,
-             'returnBeforeJog_':40,'manualTravelSteps_':44,'manualPendingBefore_':48,
-             'manualTravelActive_':50,'temperatureRestore_':51}),
+        # Task0043 moved sticky interruption authority to SenseOffsetControl;
+        # the retired pause-sample byte is absent, not a permissive dummy.
+        'PrintPause':(51 if board in ('RF1000','RF2000-X44') else 52,
+            {'phase_':0,'parked_':1,'servicingMotion_':2,
+             'standbyAt_':3,'parkMm_':7,'returnPosition_':23,'extruderReturnSteps_':35,
+             'returnBeforeJog_':39,'manualTravelSteps_':43,'manualPendingBefore_':47,
+             'manualTravelActive_':49,'temperatureRestore_':50}),
         'TemperatureController':TEMPERATURE_CONTROLLER,
         'ControllerReading':(5,{'publishedAt':0,'state':4}),
         'DigitCompensation':(24,{'forceSum_':6,'filteredDigits_':10,'sampleCount_':12,'digitZEnabled_':13,

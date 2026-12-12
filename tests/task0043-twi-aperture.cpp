@@ -116,7 +116,8 @@ struct AckDemand {
                 assert(!open);open=true;armed=acked=confirmed=oracleFenced=false;dirty=!clean;count.clear();
                 startBreaks=callBreaks;startContextClean=!contextBroken;
             }
-            if(confirmed){
+            assert(bool(event&Event::Confirmed)==confirmed);
+            if(event&Event::Confirmed){
                 assert(open&&acked&&!(event&(Event::Started|Event::Published|Event::Failed)));
                 if(clean&&!dirty){
                     armed=true;startQ=int32_t(pending)-lead;startBase=base;startPulses=pulses;count.clear();++arms;
@@ -327,11 +328,12 @@ uint8_t visit(StrainGauge& gauge) {
     demand.advance(now);
     if(ackDemand)ackDemand->beforeCall();
     const auto a=oracleStarts,p=oraclePublications,r=oracleRetries;
+    const unsigned confirmationsBeforeService = oracleConfirmations;
     const auto event=gauge.service(now);
     if(ackDemand)ackDemand->startedReturn(event);
     const uint8_t expected=(oracleStarts!=a?Event::Started:0)
         |(oraclePublications!=p?Event::Published:0)
-        |(oracleRetries!=r?Event::Failed:0);
+        |(oracleRetries!=r?Event::Failed:0)|(oracleConfirmations!=confirmationsBeforeService?StrainGauge::Confirmed:0);
     assert(event==expected);
     // Synthetic coherent, positive drive pulse snapshots at 1mm/s, 400
     // steps/mm. The bus chronology is actual-source; motion is a premise.
@@ -486,8 +488,8 @@ void scenario(Disposition disposition,bool finishTrigger,bool finishRead,unsigne
         TwiTransfer eeprom;assert(eeprom.probe(0x50,now));
         finishWith({{TW_START,0,false},{TW_MT_SLA_ACK,0,false},{0,0,true}});
         assert(eeprom.succeeded());
-        now+=delayedMs;assert(!visit(gauge));
-    } else assert(!writeFrame(gauge,0x9c,ackDelay));
+        now+=delayedMs;assert(visit(gauge)==Event::Confirmed);
+    } else assert(writeFrame(gauge,0x9c,ackDelay)==Event::Confirmed);
     if(transientContext) {
         // An independently observed change and restoration is not a
         // license to admit the old conversion at equal endpoints.
@@ -521,7 +523,7 @@ void scenario(Disposition disposition,bool finishTrigger,bool finishRead,unsigne
         assert(disposition==Disposition::Commit&&!borrowedAtResult);
         const auto opened0=handoffOpened,prepared0=handoffPrepared,busy0=handoffBusyStarts,untracked0=handoffUntracked;
         for(unsigned i=0;i<2;++i) {
-            assert(!writeFrame(gauge,0x9c));
+            assert(writeFrame(gauge,0x9c)==Event::Confirmed);
             now+=119;assert(!visit(gauge)&&!(TWCR&_BV(TWSTA)));
             ++now;assert(!visit(gauge)&&(TWCR&_BV(TWSTA)));
             assert(!readFrame(gauge,0x7f,0xff,0x1c));

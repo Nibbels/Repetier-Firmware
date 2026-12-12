@@ -1,7 +1,7 @@
 """Private actual homeAxis/XY composition; finite motor/service inputs only.
 
-Reuse the qualified FullHome builder and selected CMP/one-shot policy. No
-presenter, geometric epoch reopen, production writes or hardware timing claim.
+Reuse the FullHome builder and actual controller/minimum/CMP owners. No
+presenter, production writes or hardware timing claim.
 """
 import os
 from pathlib import Path
@@ -15,9 +15,8 @@ sys.dont_write_bytecode = True
 
 
 def homeaxis_inputs(tests):
-    shared = runpy.run_path(str(tests / "task0043-preset-writers.py"))
-    replace, section = shared["replace"], shared["section"]
     builder = runpy.run_path(str(tests / "task0043-cmp-full-home.py"))
+    replace, section = builder["replace"], builder["section"]
     fw, fixture, pieces, _ = builder["full_home_inputs"](tests)
 
     def read(name):
@@ -26,9 +25,7 @@ def homeaxis_inputs(tests):
     printer, homing = read("Printer.h"), read("Homing.cpp")
     original = section(homing, "int8_t Printer::anyHomeDir(", "bool Printer::anyEndstop(")
     original += homing[homing.index("static __attribute__((noinline,noclone)) bool moveHomeAxis("):]
-    old_prefix = section(homing, "        // Homing ausschalten und zCMP (...) auch.",
-                         "\n        //1. Schnelles Fahren")
-    pieces["full-home-source.inc"] = replace(original, old_prefix, pieces["home.inc"])
+    pieces["full-home-source.inc"] = original
     pieces["homeaxis-reference.inc"] = section(printer, "    static INLINE void setXAxisSteps(",
                                                "    static INLINE void setZAxisSteps(")
     pieces["homeaxis-reference.inc"] += section(printer, "    static INLINE void resetDirectAxis(",
@@ -57,8 +54,7 @@ def homeaxis_inputs(tests):
                          ("RFx000Defaults.h", "#define ENDSTOP_X_RETEST_REDUCTION_FACTOR "),
                          ("RFx000Defaults.h", "#define ENDSTOP_Y_RETEST_REDUCTION_FACTOR "),
                          ("Configuration.h", "constexpr int ACCELERATION_MIN_XY"),
-                         ("Configuration.h", "constexpr int ACCELERATION_MAX_XY"),
-                         ("Motion.h", "constexpr int FLAG_QUEUE_TASK")):
+                         ("Configuration.h", "constexpr int ACCELERATION_MAX_XY")):
         rows = [line for line in read(name).splitlines() if line.startswith(anchor)]
         assert len(rows) == 1, (name, anchor)
         pieces["home-constants.inc"] += rows[0] + "\n"
@@ -69,12 +65,12 @@ def homeaxis_inputs(tests):
                       "static bool minSwitchClosed=false, xSwitchClosed=false, ySwitchClosed=false, directionPositive=false, stepHigh=false;")
     fixture = replace(fixture, "        if(PinNumber==Z_MIN_PIN)return !minSwitchClosed;",
                       "        if(PinNumber==X_MIN_PIN)return !xSwitchClosed;\n        if(PinNumber==Y_MIN_PIN)return !ySwitchClosed;\n        if(PinNumber==Z_MIN_PIN)return !minSwitchClosed;")
-    fixture = replace(fixture, "constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2;",
-                      "constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2,E_AXIS=3;\n#define TASK0043_HOMEAXIS_SUPPORT\n#include \"task0043-cmp-homeaxis.inc\"\n#undef TASK0043_HOMEAXIS_SUPPORT")
+    fixture = replace(fixture, '#include "home-model-slot.inc"',
+                      '#define TASK0043_HOMEAXIS_SUPPORT\n#include "task0043-cmp-homeaxis.inc"\n#undef TASK0043_HOMEAXIS_SUPPORT')
     fixture = replace(fixture, "static bool scan=false,prime=false,paused=false,calibration=true,unlocked=true;",
                       "static bool scan=false,prime=false,paused=false,calibration=true;")
-    fixture = replace(fixture, "    bool allowsSenseOffsetLearning() const{return !paused;}",
-                      "    bool allowsSenseOffsetLearning() const{return !paused;}\n    bool isPaused() const{return paused;}")
+    fixture = replace(fixture, "    bool allowsQueueAdvance() const{return !paused;}",
+                      "    bool allowsQueueAdvance() const{return !paused;}\n    bool isPaused() const{return paused;}")
     fixture = replace(fixture, "bool movementUnlocked(){return unlocked;}\n", "")
     fixture = replace(fixture, "float stepsPerMm(uint8_t axis){assert(axis==Z_AXIS);return axisStepsPerMM_[axis];}",
                       "float stepsPerMm(uint8_t axis){assert(axis<=Z_AXIS);return axisStepsPerMM_[axis];}")
@@ -87,38 +83,31 @@ def homeaxis_inputs(tests):
 def main():
     tests = Path(__file__).resolve().parent
     fw, fixture, pieces, _ = homeaxis_inputs(tests)
-    shared = runpy.run_path(str(tests / "task0043-preset-writers.py"))
-    replace, section = shared["replace"], shared["section"]
-    # Restore the actual old no-CMP writer only in the rejecting build. Its
-    # retired disable() body is extracted unchanged, never a shipping shim.
-    original_pressure = (fw / "PressureFeatures.cpp").read_text()
-    context_start = "    if (!Printer::zMotion.compensationEnabled()) {"
-    context_end = "\n    const auto limits = controller.limits();"
-    old_context = section(original_pressure, context_start, context_end)
-    selected_context = section(pieces["service.inc"], context_start, context_end)
-    old_disable = section((fw / "SenseOffsetControl.h").read_text(),
-                          "    bool disable() {", "    bool autoStart() const")
+    builder = runpy.run_path(str(tests / "task0043-cmp-full-home.py"))
+    replace = builder["replace"]
     with TemporaryDirectory(prefix="rfx-task0043-homeaxis-") as temp:
         build = Path(temp)
         (build / "homeaxis.cpp").write_text(fixture)
         for name, content in pieces.items():
             (build / name).write_text(content)
         variants = (("single", 1, None), ("dual", 2, None),
-                    ("old-no-cmp-p-clear", 1, "selected P survives outer homeAxis"),
-                    ("recognition-rearm", 1, "outer homeAxis context cleanup rearmed recognition"))
+                    ("no-cmp-resets-selection", 1, "selected P survives outer homeAxis"),
+                    ("reference-discards-observation", 1, "outer homeAxis context cleanup reopened an old observation"))
         for name, extruders, assertion in variants:
-            header = pieces["SenseOffsetControl.h"]
             service = pieces["service.inc"]
-            if name == "old-no-cmp-p-clear":
-                service = replace(service, selected_context, old_context)
-                anchor = "    bool inLearningRange() const { return inLearningRange_; }"
-                header = replace(header, anchor, old_disable + anchor)
-            if name == "recognition-rearm":
-                header = replace(header,
-                    "    void suspendMeasurementLocked() {\n        revokePresetLocked();",
-                    "    void suspendMeasurementLocked() {\n        if (preset_ != PresetPhase::Idle) preset_ = PresetPhase::Revoked;")
-            (build / "SenseOffsetControl.h").write_text(header)
+            lifecycle = pieces["cmp-wait.inc"]
+            if name == "no-cmp-resets-selection":
+                service = replace(service, "    if (clearSense) {",
+                    "    if (clearSense) {\n"
+                    "        assert(servicePhase==2&&!cmpVisits&&!moves&&exclusions==1);\n"
+                    "        assert(axisCount==1&&axisOrder[0]==X_AXIS&&!axisMoves[Z_AXIS]);\n"
+                    '        std::fputs("Task0043 wrong no-CMP selection writer reached in actual XY wait\\n",stderr);\n'
+                    "        controller.beginSelection();")
+            if name == "reference-discards-observation":
+                lifecycle = replace(lifecycle, "    senseOffsetControl.revokeObservationLocked();",
+                    "    senseOffsetControl.discardObservationLocked();")
             (build / "service.inc").write_text(service)
+            (build / "cmp-wait.inc").write_text(lifecycle)
             exe = build / name
             command = [os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
                        "-fsanitize=undefined", "-fno-sanitize-recover=all", "-DNUM_EXTRUDER=" + str(extruders),
@@ -131,8 +120,8 @@ def main():
             else:
                 assert result.returncode == -signal.SIGABRT, (name, result.returncode, result.stderr)
                 assert assertion in result.stderr, (name, result.stderr)
-                if name == "old-no-cmp-p-clear":
-                    assert "Task0043 old no-CMP writer reached in actual XY wait" in result.stderr, result.stderr
+                if name == "no-cmp-resets-selection":
+                    assert "Task0043 wrong no-CMP selection writer reached in actual XY wait" in result.stderr, result.stderr
                 print("Task0043 homeAxis negative control: " + name + " compiled, precise SIGABRT PASS")
 
 

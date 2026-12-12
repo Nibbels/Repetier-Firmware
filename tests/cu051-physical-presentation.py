@@ -91,6 +91,8 @@ struct ExtrusionOutput{
 };
 namespace Printer{
     extern PrintJob printJob;
+    // This physical-output fixture supplies the selected-settings boundary.
+    void beginSenseOffsetSelection(){assert(irq&&printJob.presenting());}
     bool blockAll;
     ExtrusionOutput extrusionOutput;
     bool heatingInhibited(){return badSettings || printJob.emergencyLocked();}

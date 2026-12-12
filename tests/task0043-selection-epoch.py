@@ -1,46 +1,42 @@
-"""Task0043: at most one successful recognition per explicit selection epoch.
+"""Installed selection and observation authority, including writer/context ABA.
 
-Reuse the prior single-P and writer-fence candidates, not a second controller.
-Boundaries and physical exit admission are supplied; no host job-ID decision.
+Optional prime recognition is not installed. Its historical one-success-per-
+selection prototype remains at d7716e3; this runner exercises the actual owner
+without generating a second controller or the retired AutoStart/P0 policy.
 """
 import os
 from pathlib import Path
-import runpy
+import signal
 import subprocess
 from tempfile import TemporaryDirectory
 
 
-def once_per_epoch(header, replace):
-    header = replace(header, "Idle, Collecting, Prepared, Revoked", "Idle, Collecting, Prepared, Revoked, Applied")
-    header = replace(header, "        revokePresetLocked();\n        thresholdDigits_ = inheritDefault;",
-                     "        if (preset_ == PresetPhase::Applied) preset_ = PresetPhase::Idle;\n"
-                     "        else revokePresetLocked();\n        thresholdDigits_ = inheritDefault;")
-    header = replace(header, "        const bool apply = exitAdmitted && preset_ == PresetPhase::Prepared",
-                     "        if (preset_ == PresetPhase::Applied) return false;\n"
-                     "        const bool apply = exitAdmitted && preset_ == PresetPhase::Prepared")
-    header = replace(header, "        preset_ = PresetPhase::Idle;\n        if (apply)",
-                     "        preset_ = apply ? PresetPhase::Applied : PresetPhase::Idle;\n        if (apply)")
-    return replace(header, "        if (preset_ != PresetPhase::Idle) preset_ = PresetPhase::Revoked;",
-                   "        if (preset_ == PresetPhase::Collecting || preset_ == PresetPhase::Prepared)\n"
-                   "            preset_ = PresetPhase::Revoked;")
-
-
 def main():
     tests = Path(__file__).resolve().parent
-    fw = tests.parent / "Repetier"
-    shared = runpy.run_path(str(tests / "task0043-preset-writers.py"))
-    standard = runpy.run_path(str(tests / "task0043-standard-selection.py"))
-    original = standard["single_threshold_header"]((fw / "SenseOffsetControl.h").read_text(), shared)
-    candidate = once_per_epoch(original, shared["replace"])
+    firmware = tests.parent / "Repetier"
+    original = (firmware / "SenseOffsetControl.h").read_text()
+    old = "if (observation_ != Observation::Idle) return false;"
+    assert original.count(old) == 1
+    variants = (("actual", original, None),
+        ("stale-owner-reopened", original.replace(old,
+            "if (observation_ == Observation::Collecting || observation_ == Observation::Prepared) return false;"),
+         "old revoked owner must retire before a fresh observation"))
     with TemporaryDirectory(prefix="rfx-task0043-selection-epoch-") as temp:
         build = Path(temp)
-        for name, header in (("prior", original), ("once", candidate)):
-            (build / "SenseOffsetControl.h").write_text(header, encoding="utf-8")
-            exe = build / name
+        for name, header, expected in variants:
+            (build / "SenseOffsetControl.h").write_text(header)
+            executable = build / name
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
-                            "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(fw),
-                            str(tests / "task0043-selection-epoch.cpp"), "-o", str(exe)], check=True)
-            subprocess.run([str(exe), name], check=True, timeout=30)
+                "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(firmware),
+                str(tests / "task0043-selection-epoch.cpp"), "-o", str(executable)], check=True)
+            result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=30)
+            if expected:
+                assert result.returncode == -signal.SIGABRT, result.stderr
+                assert expected in result.stderr, result.stderr
+            else:
+                assert result.returncode == 0, result.stderr
+                print(result.stdout, end="")
+        print("Task0043 selection epoch: revoked-owner reopening regression rejected PASS")
 
 
 if __name__ == "__main__":

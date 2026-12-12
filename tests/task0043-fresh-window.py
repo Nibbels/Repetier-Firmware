@@ -1,7 +1,8 @@
-"""Task0043: actual old SenseOffsetControl and test-only fresh force blocks.
+"""Task0043: retained actual gain and test-only fresh force blocks.
 
 Host diagnostic only. The supplied force, context and publication times are
-synthetic. No shipping control, ADC driver, or motion/actuator is replaced.
+synthetic. Historical cached visits are an explicit supplied counterexample;
+no shipping control, ADC driver, or motion/actuator is replaced.
 """
 import os
 from pathlib import Path

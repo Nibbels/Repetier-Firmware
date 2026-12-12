@@ -35,7 +35,7 @@ bool Printer::blockAll=false;
 ExtrusionOutput Printer::extrusionOutput;
 // Physical output/tail are separately replayed; here any entry into
 // either owner is a forbidden side effect after terminal publication.
-void PrintJob::runCompletion(){++effects;}
+void PrintJob::runCompletion(bool){++effects;}
 void PrintJob::presentObject(bool){++effects;}
 """
 end=r"""

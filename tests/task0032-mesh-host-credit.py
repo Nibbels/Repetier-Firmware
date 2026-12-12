@@ -1,16 +1,25 @@
 #!/usr/bin/env python3
 """Directed independent credit scheduler tests (not an AVR execution)."""
 from collections import deque
+from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 import sys
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/task0032'))
 from mesh_host_credit import CreditHost
+from mesh_live_linked import credit_blocked_coverage_control, require_storage_ingress, verified_read_cycles
+from usart_rx import UsartRx
 
 
 def rx():
     return SimpleNamespace(frames=[],events=deque(),last_cycle=0)
+
+
+def rejected(call):
+    try:call()
+    except AssertionError:pass
+    else:raise AssertionError('missing or forged ingress/credit proof accepted')
 
 
 def test(credit):
@@ -43,6 +52,102 @@ def test(credit):
     assert all(a['complete']<b['start'] for a,b in zip(hardware.frames,hardware.frames[1:]))
     assert [e[2] for e in hardware.events if e[1]=='start']==list(range(200))
     print(credit,'byte window: initial saturation, partial ACK, receive delay, 20 complete credit returns PASS')
+    return result,[f['complete']+1 for f in hardware.frames]
+
+
+def fixed_tail_release():
+    frames=tuple(bytes([line])*10 for line in range(1,21))
+    hardware=rx()
+    host=CreditHost(hardware,frames,credit=63,start=85*16000,frame_period=16000,
+                    tail_release=(6,100*16000))
+    original=CreditHost(rx(),frames,credit=63,start=85*16000,frame_period=16000)
+    assert host.scheduled==original.scheduled
+    assert hardware.frames==original.rx.frames and hardware.events==original.rx.events
+    assert [r['wireStart'] for r in host.scheduled]==[ms*16000 for ms in range(85,91)]
+    tx=SimpleNamespace(completed=[])
+    def ack(target,wire,line,cursor):
+        before=len(target.scheduled)
+        for value in f'ok {line}\r\n'.encode('ascii'):
+            cursor+=640
+            wire.completed.append(dict(id=len(wire.completed),value=value,complete=cursor))
+            target.observe(cursor,wire)
+            assert len(target.scheduled)==before
+        target.observe(cursor+639,wire);assert len(target.scheduled)==before
+        target.observe(cursor+640,wire)
+        assert len(target.scheduled)==min(before+1,20)
+        assert target.outstanding<=63
+        return cursor+640
+    cursor=92*16000
+    for line in range(1,7):cursor=ack(host,tx,line,cursor)
+    assert cursor<100*16000 and len(host.scheduled)==12
+    assert [r['wireStart'] for r in host.scheduled[6:]]==[ms*16000 for ms in range(100,106)]
+    assert host.outstanding==host.peak==60
+    assert all(r['queued']<100*16000 for r in host.scheduled[6:])
+    host.observe(100*16000-1,tx)
+    assert host.outstanding==60 and len(host.scheduled)==12
+    # A queued future command is still charged and cannot be acknowledged
+    # before its last byte has physically completed, even after the pause.
+    rejected(lambda:ack(deepcopy(host),deepcopy(tx),7,100*16000))
+    cursor=100*16000
+    for line in range(7,21):
+        cursor=ack(host,tx,line,max(cursor,host.scheduled[line-1]['lastFrameComplete']))
+    report=host.report()
+    assert report['fixedTailRelease']==dict(afterFrames=6,notBeforeCycle=100*16000)
+    assert report['peakReservedBytes']==60 and host.outstanding==0
+    assert [r['value'] for r in hardware.frames]==list(b''.join(frames))
+    assert all(b['wireStart']-a['wireStart']>=16000 for a,b in zip(host.scheduled,host.scheduled[1:]))
+    assert all(a['complete']<b['start'] for a,b in zip(hardware.frames,hardware.frames[1:]))
+    for barrier in ((0,100*16000),(20,100*16000),(6,85*16000)):
+        rejected(lambda:CreditHost(rx(),frames,credit=63,start=85*16000,tail_release=barrier))
+    print('fixed external tail pause: unchanged prefix, real delayed ACK funding, all future bytes charged, full200-byte retirement PASS')
+
+
+def capture_integrity():
+    wire=[(1000+i*640,1616+i*640,i) for i in range(10)]
+    hardware=UsartRx(wire)
+    for _,complete,_ in wire:
+        hardware.begin_read(complete+10,complete+11)
+        hardware.advance(complete+11)
+    reads=hardware.report()['byteReads']
+    cycles=verified_read_cycles(reads,wire)
+    require_storage_ingress(2000,3000,cycles)
+    for missing in ([],reads[:-1]):
+        rejected(lambda:verified_read_cycles(missing,wire))
+    for field,value in (('id',99),('value',255),('complete',42),('readComplete',42)):
+        fake=deepcopy(reads);fake[1][field]=value
+        rejected(lambda:verified_read_cycles(fake,wire))
+    print('positive ingress requires a complete ordered wire-bound UDR capture; missing/fabricated read records rejected PASS')
+
+
+def coverage_control(host,read_cycles):
+    # These are supplied scheduler/peripheral timelines, not AVR evidence.
+    # All six initial frames end before50k; first real synthetic ACK is later
+    # than60k. More frames exist, but the63-byte window cannot fund them yet.
+    begin,publish=50000,60000
+    control=credit_blocked_coverage_control(host,begin,publish,read_cycles)
+    assert not control['positiveIngressCoverage']
+    assert control['queuedFramesAtStorageStart']==6 and control['chargedBytesAtStorageStart']==60
+    # No missing/boundary-only capture may pass the positive overlap gate.
+    for reads in ([],[begin],[publish],[begin-1,publish+1]):
+        rejected(lambda:require_storage_ingress(begin,publish,reads))
+    require_storage_ingress(begin,publish,[begin+1])
+    rejected(lambda:credit_blocked_coverage_control(host,begin,publish,[begin+1]))
+    for missing in ([],read_cycles[:-1]):
+        rejected(lambda:credit_blocked_coverage_control(host,begin,publish,missing))
+    for mutate in (
+        lambda h:h.update(limit=127),
+        lambda h:h.update(fixedTailRelease=dict(afterFrames=6,notBeforeCycle=1600000)),
+        lambda h:h['commands'].pop(),
+        lambda h:h['ledger'][5].update(outstanding=50),
+        lambda h:h['commands'][5].update(lastFrameComplete=begin+1),
+        lambda h:h['ledger'][6].update(cycle=begin+1),
+        lambda h:h['ledger'][6].update(kind='queue'),
+        lambda h:h['ledger'][6].update(wireComplete=publish-1),
+        lambda h:h['commands'][6].update(queued=h['commands'][6]['queued']+1),
+    ):
+        changed=deepcopy(host);mutate(changed)
+        rejected(lambda:credit_blocked_coverage_control(changed,begin,publish,read_cycles))
+    print('positive ingress stays mandatory; credit-starved control rejects missing/fabricated capture or ACK/credit premises PASS')
 
 
 def rejects():
@@ -58,4 +163,4 @@ def rejects():
     print('wrong ACK and premature ACK negative controls PASS')
 
 if __name__=='__main__':
-    test(63);test(127);rejects()
+    host,reads=test(63);test(127);rejects();fixed_tail_release();capture_integrity();coverage_control(host,reads)

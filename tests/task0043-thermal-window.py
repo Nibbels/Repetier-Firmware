@@ -21,16 +21,8 @@ def fragments(tests, fw):
     files = shared["fragments"](fw)
     thermal = (fw / "TemperatureControl.cpp").read_text()
     targets = shared["section"](thermal, "void TemperatureController::invalidatePidCalibration()", "// A fresh conversion is necessary to complete a wait.")
-    targets = replace(targets, "    targetTemperatureC = 0;", "    noteTargetChange(targetTemperatureC, 0);\n    targetTemperatureC = 0;")
-    assert targets.count("        targetTemperatureC = target;") == 2
-    targets = targets.replace("        targetTemperatureC = target;", "        noteTargetChange(targetTemperatureC, target);\n        targetTemperatureC = target;")
     files["targets.inc"] = targets
-    reading = files["reading.inc"]
-    reading = replace(reading, "    ControllerReading& reading = controllerReadings[pwmIndex];\n    reading.state = valid", "    ControllerReading& reading = controllerReadings[pwmIndex];\n    beforeThermalPublication(*this);\n    reading.state = valid")
-    reading = replace(reading, "    reading.publishedAt = observation.publishedAt;\n    return valid;", "    reading.publishedAt = observation.publishedAt;\n    afterThermalPublication(*this);\n    return valid;")
-    files["reading.inc"] = reading
     harness = files.pop("cadence.cpp")
-    harness = replace(harness, '#include "reading.inc"', 'static void beforeThermalPublication(TemperatureController&);\nstatic void afterThermalPublication(TemperatureController&);\n#include "reading.inc"')
     harness = replace(harness, "BedTemperatureLimit TemperatureController::bedLimit_{BedTemperatureLimit::DefaultC};\n", "")
     harness = replace(harness, "void TemperatureController::invalidatePidCalibration(){tunedSensorType=tunedPowerLimit=0;}\n", "")
     harness = replace(harness, "static uint32_t clockNow=0,rawAt=0;", "static uint32_t clockNow=0,rawAt=0,conversionDelay=0;")
@@ -74,7 +66,7 @@ def main():
             ("gap-count", "task0043-thermal-window.inc",
              "policy.revoke();bound.clear(); // restart attribution", "policy.revoke(); // restart attribution"),
             ("late-veto", "task0043-thermal-window.inc",
-             "if(!dirty&&!Printer::printJob.emergencyLocked()&&!leaseFault&& // final demand/thermal publication",
+             "if(Printer::senseOffsetControl.serviceCleanLocked()&&!Printer::printJob.emergencyLocked()&&!leaseFault&& // final demand/thermal publication",
              "if(!Printer::printJob.emergencyLocked()&&!leaseFault&& // final demand/thermal publication"),
             ("old-debt-only", "thermal-demand-bound.inc",
              "return count_&&int64_t(bitOnly?1:count_)>debt;", "return int64_t(bitOnly?1:count_)>debt;"),

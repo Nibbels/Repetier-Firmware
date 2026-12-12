@@ -87,8 +87,18 @@ PINS = {
     # definition/declaration reconstructs both old blobs byte-for-byte.
     # No queued state, store, period, IRQ or epoch owner changes in this delta.
     # Keep every settled-epoch premise and recompute all linked image costs.
-    "StepExecutor.cpp": "04b0dd2d80161ee468549eb069c69b6a8dd146ae",
-    "ExtrusionOutput.h": "5cba82402763782639e5650346aacc4126f6c80e",
+    # Task0043 versus 5ce2dcd4: activation/finish, direct, blocked and limit
+    # hooks remain outside this healthy settled epoch. The positive-base
+    # hook only saturates an observation byte; it does not write E debt,
+    # lead, cooldown or timers. Charge its actual linked queue-path cost.
+    # A new foreground Z correction ends the existing zero-pending-CMP
+    # premise; neither source review nor a smaller cost extends that scope.
+    # Bind both new callees, not only their executor call sites.
+    "StepExecutor.cpp": "448c9b93aed47050fd47aa33ce28b4815c4cb31d",
+    # Added read-only widened balance getter; the physical E owner is unchanged.
+    "ExtrusionOutput.h": "b5c93a59e32d3b7b2f5e2fe6d986c02626c8c2c4",
+    "SenseOffsetControl.h": "c18f8cc445ba51b623c46ef73dc3a420155a5824",
+    "SenseOffsetMinimum.h": "31a5fd3b2b6836281340c49b6d6a278ad691a625",
     "CompareDeadline.h": "c4274bac4c853f3ac08bdb6ed691e1388e1f6ec5",
     "FirmwareMain.cpp": "4aefa0187f62d25069ed2a954da3446b06beb973",
     # The settled pure-E epoch starts with an admitted ordinary move. Queue
@@ -103,7 +113,9 @@ PINS = {
     # Recompute every linked cost on the current images.
     # CU070: single-slot foreground wait, private warmup publisher and
     # shared four-entry constant. No slot layout or settled E path change.
-    "Motion.h": "4337accdf1ea2a0139370b4729723671d0154bb5",
+    # Task0043 adds minimum-owner friendship and direct-reservation revocation;
+    # neither changes the admitted steady queue geometry or its E ownership.
+    "Motion.h": "156bcc788b72051b5b1008f19622beddedda0b3a",
     "ManualMotion.h": "abe33a5e66e12e167eb8214beab1da6df9d7b2c7",
     # CU062: appended DiagnosticStorage terminal and common foreground admission.
     # Healthy phase/terminal checks, motion admission and Timer0/Timer1 owners
@@ -112,10 +124,13 @@ PINS = {
     # CU070: only the private completion parameter (always true) is gone.
     # No member or phase change. The silent Stop route still calls
     # presentObject(false) directly, outside the settled queue epoch.
-    "PrintJob.h": "a6cd9a7eb3b48009bd6570d2a410f21815e930bb",
+    # Task0043's new selectionBoundary argument is not the retired constant
+    # display argument. Completion remains outside this nonterminal epoch.
+    "PrintJob.h": "c14f54d730f25b2dcacd74db82619c374083a2ad",
     "MoveQueue.h": "11e41bae06f4679ecf365f0ef05223e22972a5a8",
     "ZMotion.cpp": "66f6b1643be1272f5a653f62624acc8f9008b921",
-    "ZMotion.h": "91f4c0de9b66f4ec79de14f6138c4014ca11b875",
+    # Task0043 adds only the read-only applied/target equality query.
+    "ZMotion.h": "6d5f0cd98c18780f5736e4b10227b33378f66c3b",
     "PreparedQueuedProfile.h": "b558bce9d7d61f604720df7640426a052fcbbf1b",
     "ExtrusionCompensation.h": "ab03a4ae41cd60c7d7bf64b823209356bd22c484",
     # Pin the shared period dispatcher dependencies and physical clock.

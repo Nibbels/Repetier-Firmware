@@ -619,7 +619,7 @@ __attribute__((noinline)) void UIDisplay::changePressureSetting(int action, int8
 
     case UI_ACTION_SENSEOFFSET_DIGITS: {
         short oldval = Printer::senseOffsetControl.storedLimits().thresholdDigits;
-        oldval = UiSettingIncrement::integer(oldval, increment, 100, 500, EMERGENCY_PAUSE_DIGITS_MAX);
+        oldval = UiSettingIncrement::integer(oldval, increment, 100, SenseOffsetControl::minimumThresholdDigits, EMERGENCY_PAUSE_DIGITS_MAX);
         EEPROM::storeSenseOffsetSettings(oldval, 0, true, false);
         break;
     }

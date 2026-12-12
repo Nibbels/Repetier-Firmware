@@ -1999,6 +1999,214 @@ def replay_joint_foreground(mod,img,irq,transport,*,failure_path=None):
     return rows
 
 
+def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','critical','material'),material_index=None):
+    """One actual hot wrapper with existing RX/T0/PWM/T1/E dispatch.
+
+    The baseline is completed before freezing bursts around its actual commit
+    and every material service mask. These finite schedules are not a global
+    UART response bound.
+    """
+    from dms_foreground import replay_fresh_sense_services,observe_driver_event,dirty_footer_revoke,observe_dirty_footer
+    from foreground_fixture import Foreground,InterruptReady
+    from peripheral_fixture import WarmPeripherals,ram_symbol
+    from avr_peripherals import NormalTimer
+    footer_revoke=dirty_footer_revoke(img,img.symbols['Commands::serviceStrainGauge()'])
+
+    class ServiceForeground:
+        commands=planner=None
+        def __init__(self,c,clock,event_storage,event_sites,state):
+            self.c=c;self.clock=clock;self.peripherals=clock.peripherals
+            self.rx_base=c.img.addr('UsbSerial::rx_')
+            self.crt_return=0x3fffe;self.started=False;self.finished=False
+            self.slices=[];self.mask_start=None;self.masked_intervals=[];self.mask_pcs={};self.mask_pc=None
+            self.events=[];self.event_storage=event_storage;self.event_sites=event_sites
+            self.footer_exits=[]
+            self.dms=self;self.offset=c.img.addr('Printer::zOffset');self.offset_stores=[]
+            self.state=state;self.entry_state=None;self.owner=c.img.symbols['Commands::serviceStrainGauge()']
+            c.pc=self.owner;c.pushreturn(self.crt_return);c.sreg=128
+            clock.foreground=self
+        def observe_mask(self,now,enabled):
+            prior=self.mask_start
+            if not enabled and prior is None:self.mask_pc=self.c.pc
+            Foreground.observe_mask(self,now,enabled)
+            if enabled and prior is not None:self.mask_pcs[prior,now]=(hex(self.mask_pc),hex(self.c.pc))
+        run_until_interrupt=Foreground.run_until_interrupt
+        def observe_rx_read(self,*args):raise AssertionError('service read the RX ring')
+        def observe_rx_tail(self,*args):raise AssertionError('service consumed the RX ring')
+        def store(self,addr,value):
+            if self.offset+8<=addr<self.offset+14:
+                assert not self.c.flag(7)
+                self.offset_stores.append(dict(cycle=self.clock.now(),pc=hex(self.clock.instruction_pc),address=hex(addr),value=value))
+        def boundary(self,pc):
+            c=self.c;clock=self.clock;now=clock.now()
+            assert now<100000,'finite fresh-service scope exceeded'
+            if pc==self.crt_return and not c.return_stack:
+                self.finished=True
+                raise InterruptReady(None)
+            if c.flag(7) and not clock.previous:
+                vector=17 if self.t1_due<=now else self.peripherals.select()
+                if vector is None and clock.rx.pending and c.mem[0xc1]&0x80:vector=25
+                if vector is not None:raise InterruptReady(vector)
+            if pc==self.owner and self.entry_state is None:self.entry_state=self.state()
+            if pc in self.event_sites:
+                self.events.append(observe_driver_event(c,pc,now,self.event_storage,self.event_sites))
+            if pc==footer_revoke:
+                self.footer_exits.append(observe_dirty_footer(c,pc,now))
+
+    def run(frames,peripheral_first,defer_sreg):
+        def execute(c,before,state,event_storage,event_sites):
+            initialize_rx(c)
+            elapsed=ram_symbol(c.img,'elapsedMs')
+            initial_ms=c.symget(elapsed,4)
+            c.symput(elapsed,0,4)
+            p=WarmPeripherals(c,foreground=True,adc_start_tie='write-before-edge',
+                timer_read_order='early-before-clock',twi_options=dict(sensor=dict(ready_cycle=1,raw=3000)))
+            # Declared warm clock phase: first overflow at4096 cycles and
+            # first PWM compare at8192. Firmware time is an existing130ms
+            # epoch; these are initial inputs, never writes during execution.
+            p.t0=NormalTimer(8,64,0,192,(0,64))
+            p.initial['timer0Counter']=192
+            p.initial_clock=(initial_ms,0);c.symput(elapsed,initial_ms,4)
+            rx=UsartRx(frames,peripheral_first=peripheral_first)
+            clock=NestedE(c,defer_sreg,rx=rx,rx_bounds=receiver_bounds(transport),peripherals=p)
+            fg=ServiceForeground(c,clock,event_storage,event_sites,state)
+            now=t1_due=0;vectors=[];x=[];e=[];services=0
+            while True:
+                if not fg.finished:
+                    vector,now=fg.run_until_interrupt(now,t1_due,lambda:False)
+                    if vector is None:
+                        assert c.sp==0x21ff and not c.return_stack
+                        continue
+                else:
+                    if not rx.unfinished and clock.due is None and p.select() is None and t1_due>now:break
+                    now+=1 # declared ideal resume instruction after top-level RETI
+                    while True:
+                        p.advance(now);rx.advance(now)
+                        vector=17 if t1_due<=now else p.select()
+                        if vector is None and rx.pending:vector=25
+                        if vector is not None:break
+                        now=min(t for t in (t1_due,p.next_interrupt,rx.next_event) if t is not None)
+                assert services<100 and now<100000
+                entry=now;queue=c.img.addr('PrintLine::queue')+pl.QUEUE_METADATA
+                active=c.get(queue,2);left=c.get(active+pl.REMAINING,4)
+                old_top=c.get(0x88,2)
+                lateness=entry-t1_due if vector==17 else 0
+                if vector==17:
+                    assert 0<=lateness<=old_top
+                    c.mem[0x6f]=2;c.mem[0x36]=0
+                now=clock.run(vector,entry,lateness,interrupted=not fg.finished)
+                services+=1
+                if vector==17:
+                    count=left-c.get(active+pl.REMAINING,4)
+                    assert c.get(queue,2)==active and count in (0,1)
+                    edges=[(v,entry+t) for pin,v,t in c.edges if pin=='X']
+                    assert [v for v,_ in edges]==([1,0] if count else [])
+                    assert not any(pin in ('Y','Z','E0','E1') for pin,_,_ in c.edges)
+                    if edges:x.append(dict(rise=edges[0][1],fall=edges[1][1]))
+                    top=old_top;high=top>>8
+                    for stamp,addr,value in c.timer_writes:
+                        if addr==0x89:
+                            assert stamp+lateness<top+1
+                            high=value
+                        elif addr==0x88:
+                            top=high*256+value
+                            assert stamp+lateness<=top
+                    assert top==c.get(0x88,2)
+                    t1_due+=top+1
+                    assert now<t1_due
+                e.extend(dict(rise=r['rise'],fall=r['fall']) for r in clock.records if r['rise'] is not None)
+                vectors.append(dict(vector=vector,start=entry,end=now,nestedE=len(clock.records),
+                    nestedRx=len(clock.rx_records),nestedPeripheral=clock.peripheral_records[:]))
+            after=state()
+            assert fg.events and all(r['value']==3 for r in fg.events)
+            assert len(fg.footer_exits)==int(footer_revoke is not None)
+            assert after['senseMicrometers']==13 and after['stage']==1,'positive path did not commit under finite load'
+            assert x and len(x)==len(e) and after['nominalBalance']==0
+            assert all(b['rise']-a['rise']>=40*64 and b['rise']-a['fall']>=31 for a,b in zip(e,e[1:]))
+            assert p.services[22] and p.services[23]
+            assert not p.t0.coalesced[1] and not p.t0.coalesced[4]
+            assert not p.get('heaterLeaseFailed') and not p.adc.locked and not p.adc.lost_locked
+            out=rx.report()
+            assert out['udrReads']==len(frames) and not out['lostByteIds'] and not out['dorEvents'],out
+            assert not c.symget('UsbSerial::lossFlags_')
+            ring=c.img.addr('UsbSerial::rx_')
+            assert c.mem[ring+129]==0 and c.mem[ring+128]==len(frames)
+            assert list(c.mem[ring:ring+len(frames)])==[f[2] for f in frames]
+            out.update(softwareRingNewBytes=len(frames),softwareRingConsumedBytes=0,
+                firmwareLossFlags=0,rxInvocations=clock.rx_invocations,nestedRxInvocations=clock.nested_rx_count)
+            masks=[dict(start=a,end=b,cycles=b-a,startPc=fg.mask_pcs[a,b][0],endPc=fg.mask_pcs[a,b][1]) for a,b in fg.masked_intervals
+                   if any(lo<=a and b<=hi for lo,hi in fg.slices)]
+            assert masks
+            sense_stores=[s for s in fg.offset_stores if int(s['address'],16)<fg.offset+10]
+            assert len(sense_stores)==2
+            commit_mask,=[m for m in masks if all(m['start']<=s['cycle']<m['end'] for s in sense_stores)]
+            footer_cycle=(fg.footer_exits[0]['cycle'] if fg.footer_exits else
+                next(e['cycle'] for e in fg.events if e['testedBit']==0))
+            footer_mask,=[m for m in masks if m['start']<=footer_cycle<m['end']]
+            assert footer_mask['start']>=commit_mask['end']
+            return dict(before=before,actualEntry=fg.entry_state,after=after,ownCycles=sum(b-a for a,b in fg.slices),
+                elapsedCycles=now,stackBytes=0x21ff-c.minsp,foregroundSlices=fg.slices,
+                serviceIclearIntervals=masks,maximumObservedIclearCycles=max(m['cycles'] for m in masks),
+                offsetStores=fg.offset_stores,finalCommitMask=commit_mask,footerMask=footer_mask,
+                dirtyFooterExit=fg.footer_exits[0] if fg.footer_exits else None,
+                consumedDriverEvents=fg.events,actualRx=out,vectors=vectors,primaryPulses=x,extrusionPulses=e,
+                timer0OverflowServices=p.services[23],pwmServices=p.services[22],
+                deferSregRestore=defer_sreg,initialTimer0Counter=192,initialFirmwareClockMs=initial_ms,
+                releaseProof=False,scope='one actual hot wrapper and finite frozen RX burst with existing IRQ/peripheral scheduler; no parser consumption, analog or global response bound')
+        return replay_fresh_sense_services(mod,img,prepared=execute)
+
+    assert phases and set(phases)<={'pinned-before','critical','material'}
+    assert material_index is None or phases==('material',)
+    # Preserve the board-specific authority-image counterexamples as literal
+    # schedules too. The dual boards lost byte2; X44 received all four bytes
+    # but missed the independent two-byte FIFO certificate by one cycle.
+    # A later code layout must not hide either failure by moving its mask.
+    board_regressions={
+        'RF2000':(20356,'0243e2e30a5ec6546be3b911a73fd11d241735ac01775ee17312112afd524f29'),
+        'RF2000v2':(20356,'ffdd402cd72278f7f06f36a08a41fea555ba4d9d10ed916eb4a30bcb52f098e7'),
+        'RF2000-X44':(20259,'dc0e31180dbba029482fcf49b986eb7e249b347e33e639dfc4c6a38c5bd7eebb'),
+    }
+    rows=[]
+    for defer_sreg in (False,True):
+        baseline=run([],True,defer_sreg)
+        baseline['case']='concurrent-without-rx'
+        maximum=max(baseline['serviceIclearIntervals'],key=lambda m:m['cycles'])
+        final_mask=baseline['finalCommitMask']
+        # Carry the previously long successor footer as a phase even when
+        # its explicit dirty revoke/return reduces it below300 cycles.
+        material=[m for m in baseline['serviceIclearIntervals']
+                  if (m['cycles']>=300 or m==baseline['footerMask']) and m!=final_mask]
+        rows.append(baseline)
+        for phase in phases:
+            if phase=='pinned-before':
+                sources=[dict(firstComplete=20225,sourceBoard='RF1000',
+                    sourceElfSha256='1a7142c3ff907951c2428d3f0555cd47dc7dfc0cff19d900a547112da8ea44a9',
+                    method='unchanged four-byte DOR counterexample from the completed pre-metadata RF1000 diagnostic')]
+                if img.board in board_regressions:
+                    first,sha=board_regressions[img.board]
+                    sources.append(dict(firstComplete=first,sourceBoard=img.board,sourceElfSha256=sha,
+                        method='unchanged four-byte counterexample from the completed authority-image diagnostic'))
+            elif phase=='critical':
+                sources=[dict(firstComplete=final_mask['start']+1,sourceMask=final_mask,
+                    method='first completion one cycle after completed independent current-image final commit mask start; frozen before fresh replay')]
+            else:
+                selected=list(enumerate(material)) if material_index is None else [(material_index,material[material_index])]
+                sources=[dict(firstComplete=m['start']+1,sourceMask=m,materialIndex=i,
+                    method='one frozen completion after each independently observed non-final service mask of at least 300 cycles, plus the retained successor footer') for i,m in selected]
+            for source in sources:
+                first_complete=source['firstComplete'];first_start=first_complete-616
+                assert first_start>=0
+                frames=[(first_start+i*640,first_complete+i*640,v) for i,v in enumerate((0x31,0x32,0x33,0x34))]
+                for peripheral_first in (False,True):
+                    row=run(frames,peripheral_first,defer_sreg)
+                    row['case']='frozen-rx-'+phase
+                    row['receiveSchedule']=dict(framePeriod=640,completionAfterStart=616,frames=frames,**source)
+                    assert row['actualRx']['fifo2Certificate']['sufficient'], dict(
+                        rx=row['actualRx'],source=source,final=row['after'],deferSreg=defer_sreg)
+                    rows.append(row)
+    return rows
+
+
 def replay_joint_dms(mod,img,irq,transport):
     """Five frozen finite DMS schedules on persistent actual main/IRQ state.
 
@@ -2008,13 +2216,13 @@ def replay_joint_dms(mod,img,irq,transport):
     """
     charge=MotionPathCharge(irq)
     interval=40 if img.board=='RF2000v2' else 36
-    payload=b';xxxxxx\n'*12
+    payload=b';xxxxxx\n'*24
     rows=[]
-    # Freeze the documented 121-ms burst before every fresh replay. The
-    # former CU011 RF1000 +1-ms phase misses address-NACK's hardware window
-    # on CU067's 9613d474 image: first RX at 1961318, STOP at 1953679.
-    # This common phase passed all five RF1000 cases with all 96 real reads
-    # inside their first hardware interval; the other boards are unchanged.
+    # Freeze a common 121-ms, 192-byte burst before every fresh replay.
+    # The former 96-byte burst finished before RF2000's first hardware
+    # transaction on Task0043's 2f329733 image (start 2006956, last
+    # foreground RX read 2003569). Extend the independent offered load;
+    # do not tune a board phase or inject bytes from firmware callbacks.
     # Retain every motion, fault, byte/rate and actual overlap assertion.
     # No firmware-state-dependent sensor or RX injection.
     rx_start=1936000
@@ -2027,7 +2235,7 @@ def replay_joint_dms(mod,img,irq,transport):
             foreground=True,dms=True)
         row['receiveSchedule']=dict(firstDetectedStart=rx_start,framePeriod=640,
             completionAfterStart=616,frames=len(payload),payloadHex=payload.hex(),analogSamplingValidated=False)
-        assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==96
+        assert row['actualRx']['udrReads']==row['actualRx']['softwareRingConsumedBytes']==192
         assert row['actualRx']['fifo2Certificate']['sufficient']
         assert row['actualRx']['fifo2Certificate']['allOfferedIdsRead']
         row['dmsCase']=fault or 'nominal'
@@ -2052,4 +2260,9 @@ def replay_joint_dms(mod,img,irq,transport):
     assert race['actualDms']['frames'][1]['phase']==5
     rows.append(race)
     rows.extend(run(fault) for fault in ('start-stuck','address-nack','stop-stuck'))
+    # Keep the five original main/IRQ/TWI schedules and their assertions.
+    # Conditional warm-window instruction costs are a distinct experiment.
+    from dms_foreground import replay_fresh_sense_services
+    rows[0]['freshSenseServices']=replay_fresh_sense_services(mod,img)
+    rows[0]['freshSenseConcurrent']=replay_fresh_sense_concurrent(mod,img,transport)
     return rows

@@ -27,7 +27,8 @@ def main():
         section(executor, "void StepExecutor::stepSlowedZCompensation()", "\n/**\n  Processes the moves"),
         "namespace Printer {\n" + no_wait + "\n}",
         section(printer, "void Printer::enableCMPnow(", "\nvoid Printer::admitPrintMotion("),
-        section(printer, "bool Printer::needsCMPwait(", "\n// The thermal caller has already revoked heater duty"),
+        section(printer, "bool Printer::needsCMPwait(", "\nvoid Printer::beginSenseOffsetSelection()"),
+        section(printer, "void Printer::disableCMPnow(bool wait)", "\n// The thermal caller has already revoked heater duty"),
         section(mesh, "void recalculateZCompensation(void) {", "\nvoid WorkingBedMesh::clearWorking()"),
         section(probe, "bool moveZ(int32_t nSteps, bool emergencyRetreat) {", "\n} // moveZ") + "}",
     ]

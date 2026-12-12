@@ -178,7 +178,9 @@ void Commands::serviceStrainGauge() {
     const auto mode = Calibration::scanPressure.conversionMode(now);
     // Timer1 may publish a terminal fault during the preceding foreground work.
     if (Printer::printJob.emergencyLocked()) return;
-    Printer::strainGauge.service(now, mode);
+    const auto before = beginSenseOffsetService(now);
+    const uint8_t events = Printer::strainGauge.service(now, mode);
+    finishSenseOffsetService(before, now, events);
 }
 
 static void serviceThermalEmergency() {

@@ -40,6 +40,16 @@ def fragments(fw):
 #define MIN_DEFECT_TEMPERATURE -10
 #define MAX_DEFECT_TEMPERATURE 300
 #define DECOUPLING_TEST_MAX_HOLD_VARIANCE 20
+#define EMERGENCY_PAUSE_DIGITS_MAX 11000
+#define TEMP_TOLERANCE 2.0f
+static bool interruptsEnabled=true;
+struct InterruptProtectedBlock {
+    bool previous=interruptsEnabled;
+    InterruptProtectedBlock(){interruptsEnabled=false;}
+    ~InterruptProtectedBlock(){interruptsEnabled=previous;}
+};
+#include "SenseOffsetControl.h"
+namespace Printer {SenseOffsetControl senseOffsetControl{180};}
 using millis_t=uint32_t;
 static uint32_t clockNow=0,rawAt=0;
 static bool rawValid=true,rawKnown=true;
@@ -47,6 +57,12 @@ static float measured=200;
 namespace HAL {struct HeaterSample {};uint32_t timeInMilliseconds(){return clockNow;}}
 namespace ThermalEmergency {struct SensorObservation {bool rawKnown=false;uint32_t publishedAt=0;};}
 #include "controller.inc"
+static TemperatureController heater{0,1,260,100,0,1.0f,1.0f,0.0f,100};
+// Supply the selected-hotend identity; conversion and reading metadata are
+// still the actual thermal owner and use the actual observation controller.
+struct Extruder {TemperatureController& tempControl;static Extruder* current;};
+static Extruder selected{heater};
+Extruder* Extruder::current=&selected;
 #include "reading.inc"
 BedTemperatureLimit TemperatureController::bedLimit_{BedTemperatureLimit::DefaultC};
 // Actual conversion and heater reservation tests remain in the canonical
@@ -56,7 +72,6 @@ bool TemperatureController::updateCurrentTemperature(HAL::HeaterSample*,ThermalE
     return rawValid;
 }
 void TemperatureController::invalidatePidCalibration(){tunedSensorType=tunedPowerLimit=0;}
-static TemperatureController heater{0,1,260,100,0,1.0f,1.0f,0.0f,100};
 static void publish(uint32_t now,uint32_t raw){
     clockNow=now;rawAt=raw;ThermalEmergency::SensorObservation o;
     assert(heater.sampleForControl(nullptr,o)==(rawValid&&measured>=-10&&measured<=300));
@@ -142,7 +157,47 @@ static void controls(){
     }
     assert(n==22);std::printf("Task0043 thermal learning age: %u freshness/target/calibration/fault controls PASS (supplied outcomes)\n",n);
 }
-int main(){cadence();controls();}
+static void validForControls(){
+    unsigned n=0,comparisons=0;
+    const uint32_t ages[]={0,100,101,149,150,151};
+    const uint16_t budgets[]={151,51,50,2,1,0};
+    for(uint32_t origin:{0U,1000U,UINT32_MAX-40U,UINT32_MAX-150U}){
+        reset();heater.configureSensor(1);
+        assert(heater.displayReadingValidFor(origin)==0);
+        for(unsigned i=0;i<6;++i){
+            reset();publish(origin,origin);
+            clockNow=origin+ages[i];
+            rawAt=clockNow; // New raw publication must not renew the converted result.
+            const uint16_t budget=heater.displayReadingValidFor(clockNow);
+            assert(budget==budgets[i]);
+            assert(heater.readingFresh(clockNow)==(ages[i]<=100));
+            assert(heater.displayReadingFresh(clockNow)==(budget!=0));
+            // The caller's elapsed test must match the existing predicate at
+            // each later tick, including expiry and uint32_t clock rollover.
+            for(uint32_t elapsed=0;elapsed<=152;++elapsed){
+                const uint32_t commitAt=clockNow+elapsed;
+                assert((uint32_t(commitAt-clockNow)<budget)
+                       ==heater.displayReadingFresh(commitAt));
+                ++comparisons;
+            }
+            ++n;
+        }
+        assert(heater.displayReadingValidFor(origin)==0); // Expiry remains latched.
+        reset();publish(origin,origin);
+        assert(!heater.readingFresh(origin+101));
+        assert(heater.displayReadingValidFor(origin+100)==51);
+        assert(!heater.readingFresh(origin+100)); // DisplayOnly is not Control.
+        reset();rawKnown=false;publish(origin,origin);
+        assert(heater.displayReadingValidFor(origin)==0);
+        reset();rawValid=false;publish(origin,origin);
+        assert(heater.displayReadingValidFor(origin)==0);
+        reset();publish(origin,origin);heater.targetTemperatureC=0;
+        assert(heater.displayReadingValidFor(origin)==151&&!processReady());
+    }
+    assert(n==24&&comparisons==3672);
+    std::printf("Task0043 display-age budget: %u endpoint/state cases, %u elapsed/wrap comparisons PASS\n",n,comparisons);
+}
+int main(){cadence();controls();validForControls();}
 '''
     return {"controller.inc": controller, "reading.inc": valid + metadata, "cadence.cpp": harness}
 

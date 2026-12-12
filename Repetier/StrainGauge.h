@@ -20,7 +20,10 @@ public:
     // A scan may briefly defer a new conversion, never an in-flight bus
     // transaction or timeout. Other callers retain continuous acquisition.
     enum class TriggerMode : uint8_t { Free, Ready, Hold };
-    void service(uint32_t now, TriggerMode trigger = TriggerMode::Free);
+    // Started denotes submission. Confirmed follows successful trigger-write
+    // completion; a consumer may count only after its clean service return.
+    enum ServiceEvent : uint8_t { None = 0, Started = 1, Published = 2, Failed = 4, Confirmed = 8 };
+    uint8_t service(uint32_t now, TriggerMode trigger = TriggerMode::Free);
     // Foreground terminal service only; release our own bus lease without publishing.
     void settleTerminalTransfer();
     void setSampleRateHz(uint8_t hz);
@@ -28,6 +31,9 @@ public:
     // Copy a published snapshot. Age zero selects the newest sample.
     bool history(uint8_t age, Sample& sample) const;
     Availability latest(uint32_t now, Sample& sample) const;
+    // Remaining valid clock ticks for this current cached sample, including
+    // now; zero means invalid. No payload copy, conversion or bus service.
+    uint16_t currentFreshFor(uint32_t now, const Sample& sample) const;
     // Foreground scan only: wait without accepting stale data while a
     // confirmed conversion is still within its existing timeout.
     Availability latestForScan(uint32_t now, Sample& sample) const;
@@ -49,6 +55,7 @@ private:
     void checkStatus(uint32_t now, Phase next);
     void retry(uint32_t now);
     void publish(uint32_t now);
+    uint16_t sampleFreshFor(uint32_t now, const Sample& sample) const;
 
     TwiTransfer transfer_;
     // The foreground writes into a spare slot. Publication changes only the

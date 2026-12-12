@@ -13,7 +13,8 @@ def extract(file,a,b):
     s=(fw/file).read_text()
     start=s.index(a)
     return s[start:s.index(b,start)]
-actual=extract("EepromZoneRuntime.cpp","bool idle() {","bool persist(const Patch*")
+actual=extract("Printer.cpp","void Printer::beginSenseOffsetSelection() {","void Printer::loseSenseOffsetReferenceLocked() {")
+actual+=extract("EepromZoneRuntime.cpp","bool idle() {","bool persist(const Patch*")
 actual+=extract("EepromZoneRuntime.cpp","bool loadFull(","bool readBlockChecked(")
 actual+=extract("EepromZoneRuntime.cpp","bool EEPROM::settingsReady()","void EEPROM::showRecovery(")
 actual+=extract("EepromZoneRuntime.cpp","bool EEPROM::restoreEEPROMSettingsFromConfiguration()","void EEPROM::writeSettings()")
@@ -23,6 +24,15 @@ pre=r'''
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
+#define EMERGENCY_PAUSE_DIGITS_MAX 11000
+static bool interruptsEnabled=true;
+struct InterruptProtectedBlock {
+    bool previous=interruptsEnabled;
+    InterruptProtectedBlock(){interruptsEnabled=false;}
+    ~InterruptProtectedBlock(){interruptsEnabled=previous;}
+};
+#include "SenseOffsetControl.h"
+#include "ZOffset.h"
 #define PSTR(x) x
 #define UI_TEXT_CONFIGURATION "configuration"
 #define UI_TEXT_RESTORE_DEFAULTS "defaults"
@@ -45,6 +55,12 @@ static bool loaded,outputsAdmitted,settingsFaultLatched;
 static struct {void dismissRecoveryDialog(){assert(!outputsAdmitted);}} uid;
 static uint32_t pending;
 namespace Printer {
+SenseOffsetControl senseOffsetControl{180};
+ZOffset zOffset;
+// The thermal/load fixture supplies only the minimum-owner boundary. Its
+// executed-height policy is exercised by the minimum runtime/reset replays.
+struct Minimum {unsigned selections=0;void beginSelection(){assert(!interruptsEnabled);++selections;}} senseOffsetMinimum;
+void beginSenseOffsetSelection();
 bool& blockAll=block;
 struct Job {bool isBusy(){return false;}bool commandsBlocked(){return terminal;}bool emergencyLocked(){return terminal;}}printJob;
 struct Pause{bool isPaused(){return false;}bool blocksCalibration(){return transitionActive;}void restoreDefaultParking(){assert(!terminal&&!block&&!transitionActive);++parkResets;}}pause;

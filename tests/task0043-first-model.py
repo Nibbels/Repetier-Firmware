@@ -1,4 +1,4 @@
-"""Private executed minimum on actual publication, activation and lifecycle owners.
+"""Installed executed minimum on actual publication, activation and lifecycle owners.
 
 Completed nominal slots, homing outcome, hardware and foreground time are
 finite fixture inputs. This is not a Timer1 timing or physical deposition
@@ -35,26 +35,20 @@ def inputs(tests):
     motion, printer, job = read("Motion.cpp"), read("Printer.cpp"), read("PrintJob.cpp")
     # The first model transaction follows every rejecting preflight and
     # NoMotion, but precedes even warmup publication into the actual queue.
-    motion = replace(motion, "    if (noMotion) return QueueMoveResult::NoMotion;\n",
-        "    if (noMotion) return QueueMoveResult::NoMotion;\n"
-        "    strictPublish(*p,Printer::cartesianPlanner.lastQueuedSteps(Z_AXIS),ordinaryHost,Printer::startLine.active());\n")
-    printer_header = replace(read("Printer.h"), "    static inline void disableCMPnow() {\n",
-        "    static inline void disableCMPnow() {\n        strictReferenceLoss();\n")
-    printer = replace(printer, "    if (!printJob.beginStop())\n        return;",
-        "    if (!printJob.beginStop())\n        return;\n    strictBeginSelection();")
-    job = replace(job, "if (requested) runCompletion();", "if (requested) runCompletion(false);")
-    job = replace(job, "    runCompletion();", "    runCompletion(true);")
-    job = replace(job, "void PrintJob::runCompletion() {",
-        "void PrintJob::runCompletion(bool selectionBoundary) {")
-    job = replace(job, "    if (beginPresentation()) {",
-        "    if (beginPresentation()) {\n        if(selectionBoundary)strictBeginSelection();")
-    job_header = replace(read("PrintJob.h"), "    void runCompletion();",
-        "    void runCompletion(bool selectionBoundary);")
+    motion = replace(motion, "    Printer::unmarkAllSteppersDisabled();\n",
+        "    strictPublish(*p,Printer::cartesianPlanner.lastQueuedSteps(Z_AXIS),ordinaryHost,Printer::startLine.active());\n"
+        "    Printer::unmarkAllSteppersDisabled();\n")
+    printer_header = read("Printer.h")
+    printer = replace(printer, "    senseOffsetMinimum.beginSelection();\n",
+        "    senseOffsetMinimum.beginSelection();\n    strictBeginSelection();\n")
+    printer = replace(printer, "    senseOffsetMinimum.loseReference();\n    senseOffsetControl.revokeObservationLocked();\n",
+        "    senseOffsetMinimum.loseReference();\n    senseOffsetControl.revokeObservationLocked();\n    strictReferenceLoss();\n")
+    job_header = read("PrintJob.h")
 
     cpp = replace(cpp, "void poll();", """void poll();
 struct PrintLine;
 void strictPublish(PrintLine&,int32_t,bool,bool);
-void strictActivate(PrintLine&);
+void strictActivate(PrintLine&,uint8_t);
 void strictReferenceLoss();
 void strictBeginSelection();
 bool strictCase=false;
@@ -85,8 +79,12 @@ void strictMain();
     executor = read("StepExecutor.cpp")
     actual = section(executor, "static inline bool pendingNominalExtrusionLocked()", "\n/**")
     actual += section(executor, "inline void StepExecutor::finishMove(", "uint32_t StepExecutor::finishQueuedSegment(")
-    actual = replace(actual, "    nominalFeedrate_=move.fullSpeed;\n}",
-        "    nominalFeedrate_=move.fullSpeed;\n    strictActivate(move);\n}")
+    actual = replace(actual,
+        "        if (Printer::senseOffsetMinimum.activate(move, Printer::zMotion.nominalStepsLocked())\n"
+        "                == FirstModelLayer::Change::Lower)",
+        "        const auto change = Printer::senseOffsetMinimum.activate(move, Printer::zMotion.nominalStepsLocked());\n"
+        "        strictActivate(move,static_cast<uint8_t>(change));\n"
+        "        if (change == FirstModelLayer::Change::Lower)")
     queue = read("MoveQueue.h")
     discard = section(queue, "inline void PrintLine::discardQueuedMoves() {", "\ninline void PrintLine::queueTask(")
     discard = replace(discard, "inline void PrintLine::discardQueuedMoves() {", "void strictDiscardQueue() {")
@@ -118,14 +116,17 @@ def main():
     tests = Path(__file__).resolve().parent
     root = tests.parent
     cpp, py, changed, actual, discard, command_owner = inputs(tests)
-    policy = (tests / "task0043-first-model-policy.inc").read_text()
+    # Run the existing independent lifecycle and mutation assertions against
+    # the production policy source, not a separately maintained implementation.
+    policy = (root / "Repetier/SenseOffsetMinimum.h").read_text()
     variants = [("selected", policy, None, None, None, None)]
     variants.append(("reference-rearm", replace(policy,
         "void loseReference(){minimum_=INT32_MIN;}", "void loseReference(){minimum_=INT32_MIN;unused_=true;}"),
         None, None, None, "reference loss reopened a consumed first-model right"))
-    variants.append(("prefix-consumes", replace(policy, "if(!model)return false;",
-        "if(!model){unused_=false;return false;}"), None, None, None,
-        "travel or E-only prefix consumed the first-model right"))
+    variants.append(("prefix-consumes", replace(policy,
+        "return ordinaryHost&&!prime&&move.isXOrYMove()&&(move.joinFlags&FLAG_JOIN_EXTRUDING);",
+        "(void)move;return ordinaryHost&&!prime;"), None, None, None,
+        "strict first model membership differs from fixed command oracle"))
     variants.append(("unsupported-delays", replace(policy, "        if(unused_){\n",
         "        if(unused_){\n            if(!supported)return false;\n"), None, None, None,
         "unsupported first model kept a delayed opening"))
@@ -147,18 +148,20 @@ def main():
         "        if(executedZ>minimum_){minimum_=INT32_MIN;return Change::None;}\n        if(executedZ<minimum_)"),
         None, None, None, "higher extrusion closed or raised the minimum"))
     variants.append(("short-activation-skipped", policy, None, None,
-        replace(actual, "    strictActivate(move);", "    if(move.delta[move.primaryAxis]>1)strictActivate(move);"),
+        replace(actual,
+            "const auto change = Printer::senseOffsetMinimum.activate(move, Printer::zMotion.nominalStepsLocked());",
+            "const auto change = move.delta[move.primaryAxis]>1 ? Printer::senseOffsetMinimum.activate(move, Printer::zMotion.nominalStepsLocked()) : FirstModelLayer::Change::None;"),
         "one-step lower segment lost its minimum or sticky reset"))
     variants.append(("known-prime-included", replace(policy,
-        "const bool model=ordinaryHost&&!prime&&move.isXOrYMove()",
-        "(void)prime;\n        const bool model=ordinaryHost&&move.isXOrYMove()"),
+        "return ordinaryHost&&!prime&&move.isXOrYMove()",
+        "(void)prime;return ordinaryHost&&move.isXOrYMove()"),
         None, None, None, "known prime entered ordinary minimum classification"))
     with TemporaryDirectory(prefix="rfx-task0043-first-model-") as directory:
         temp = Path(directory)
         fw = temp / "Repetier"
         fw.mkdir()
         for source in (root / "Repetier").iterdir():
-            if source.name not in changed and source.name != "Commands.cpp":
+            if source.name not in changed and source.name not in ("Commands.cpp", "SenseOffsetMinimum.h"):
                 (fw / source.name).symlink_to(source, target_is_directory=source.is_dir())
         for name, content in changed.items():
             (fw / name).write_text(content)
@@ -172,14 +175,17 @@ def main():
         (overlay / "pause-sense-offset.py").write_text(py)
         (overlay / "strict-discard.inc").write_text(discard)
         for name, selected_policy, selected_commands, selected_command_owner, selected_actual, expected in variants:
-            (overlay / "task0043-first-model-policy.inc").write_text(selected_policy)
+            (fw / "SenseOffsetMinimum.h").write_text(selected_policy)
             (overlay / "strict-executor.inc").write_text(selected_actual or actual)
             (overlay / "task0043-first-model-command.inc").write_text(selected_command_owner or command_owner)
             (fw / "Commands.cpp").write_text(selected_commands or commands)
             env = dict(os.environ)
             env.pop("TASK0043_FIRST_MODEL_EXPECT", None)
             if expected:env["TASK0043_FIRST_MODEL_EXPECT"] = expected
-            subprocess.run([sys.executable, overlay / "pause-sense-offset.py"], check=True, env=env)
+            try:
+                subprocess.run([sys.executable, overlay / "pause-sense-offset.py"], check=True, env=env)
+            except subprocess.CalledProcessError as error:
+                raise RuntimeError("first-model variant failed: " + name) from error
         print("Task0043 executed minimum negative controls: 10 compiled reference/prefix/context/settlement/outer-release/lookahead/higher-close/short-activation/prime regressions rejected PASS")
 
 

@@ -20,9 +20,10 @@ IdleStatus idleStatus;
 bool blockAll=false;
 struct Pause { bool on=false; bool isPaused() const{return on;} } pause;
 struct Prime { bool on=false; bool active() const{return on;} } startLine;
-struct ZMotion { bool compensationEnabled() const{return true;} } zMotion;
+struct Minimum {unsigned selections=0;void beginSelection(){++selections;}} senseOffsetMinimum;
+struct Offset {int32_t effectiveSteps()const{return 0;}} zOffset;
 void admitPrintMotion();
-void enableSenseOffsetnow();
+void beginSenseOffsetSelection();
 }
 struct Queue {unsigned n=0;unsigned count()const{return n;}} queue;
 struct PrintLine {
@@ -38,7 +39,7 @@ static void scheduleAfterMove(){
 static void visitStandby(uint32_t uTime){
 #include "standby.inc"
 }
-#include "activate.inc"
+#include "selection.inc"
 #include "admission.inc"
 using namespace Printer;
 static void eq(int16_t p,int16_t s){
@@ -49,13 +50,8 @@ static void eq(int16_t p,int16_t s){
 static void reset(int16_t p=1000,int16_t s=180){
     printJob=PrintJob{};idleStatus.cancel();queue.n=0;readyMessages=0;
     pause.on=startLine.on=scanning=direct=blockAll=false;
-    senseOffsetControl.publishStoredLimits(p,s);
-    senseOffsetControl.setAutoStart(true);
-#ifdef OVERLAY_CANDIDATE
-    senseOffsetControl.clearSelectionAtBoundary();
-#else
-    senseOffsetControl.setThresholdDigits(p);senseOffsetControl.setMaxMicrometers(s);
-#endif
+    assert(senseOffsetControl.publishStoredLimits(p,s));
+    beginSenseOffsetSelection();senseOffsetMinimum.selections=0;
 }
 static void idleGaps(){
     unsigned cases=0, idle=0, lost=0;
@@ -64,8 +60,9 @@ static void idleGaps(){
     for(bool priming:{false,true})for(bool paused:{false,true})
     for(bool queued:{false,true})for(bool directMove:{false,true}){
         reset();clockNow=origin;admitPrintMotion();assert(printJob.isPrinting());
-        // A successful automatic or manual job-local setting is supplied.
-        senseOffsetControl.setThresholdDigits(1500);senseOffsetControl.setMaxMicrometers(90);
+        // Live P and a successful saved-cap publication are supplied.
+        assert(senseOffsetControl.setThresholdDigits(1500));
+        assert(senseOffsetControl.publishStoredLimits(1000,90));
         startLine.on=priming;pause.on=paused;queue.n=queued;direct=directMove;
         scheduleAfterMove();visitStandby(origin+gap);
         const bool expectedIdle=gap>500&&!priming&&!paused&&!queued&&!directMove;
@@ -75,60 +72,53 @@ static void idleGaps(){
         admitPrintMotion();assert(printJob.isPrinting());
         const auto actual=senseOffsetControl.limits();
         lost+=actual.thresholdDigits!=1500||actual.maxMicrometers!=90;
-#ifdef OVERLAY_CANDIDATE
         eq(1500,90);
-#else
-        eq(expectedIdle?1000:1500,expectedIdle?180:90);
-#endif
+        assert(!senseOffsetMinimum.selections);
         ++cases;
     }
-#ifdef OVERLAY_CANDIDATE
     assert(!lost);
-#else
-    assert(lost==idle&&lost>0);
-#endif
+    assert(cases==128&&idle==4);
     std::printf("Task0043 actual idle gaps: cases=%u idleTransitions=%u lostJobSelection=%u PASS\n",cases,idle,lost);
 }
 static void blockedIdle(){
     for(bool terminal:{false,true}){
         reset();clockNow=100;admitPrintMotion();scheduleAfterMove();
-        senseOffsetControl.setThresholdDigits(1500);senseOffsetControl.setMaxMicrometers(90);
+        assert(senseOffsetControl.setThresholdDigits(1500));
+        assert(senseOffsetControl.publishStoredLimits(1000,90));
         if(terminal)assert(printJob.beginMotionEmergency());else blockAll=true;
         visitStandby(601);assert(!readyMessages);eq(1500,90);
         if(terminal)assert(printJob.emergencyLocked());else assert(printJob.isPrinting());
     }
     std::puts("Task0043 idle terminal/block guards: two supplied states PASS");
 }
-#ifdef OVERLAY_CANDIDATE
 static void explicitBoundaries(){
     unsigned cases=0;
-    for(int16_t p:{0,1,1000,10999,11000})for(int16_t s:{1,180,300})
+    for(int16_t p:{500,7500,1000,10999,11000})for(int16_t s:{1,180,300})
     for(bool setP:{false,true})for(bool setS:{false,true}){
         reset(p,s);eq(p,s);
         // Explicit prestart edit after a supplied verified start boundary.
-        if(setP)senseOffsetControl.setThresholdDigits(0);
-        if(setS)senseOffsetControl.setMaxMicrometers(55);
-        eq(setP?0:p,setS?55:s);
-        // Persisted settings publication updates unoverridden fields only.
-        senseOffsetControl.publishStoredLimits(2400,200);
-        eq(setP?0:2400,setS?55:200);
-        admitPrintMotion();eq(setP?0:2400,setS?55:200);
-        // A valid automatic result, followed by user correction, is supplied.
+        if(setP)assert(senseOffsetControl.setThresholdDigits(500));
+        if(setS)assert(senseOffsetControl.publishStoredLimits(p,55));
+        eq(setP?500:p,setS?55:s);
+        // Only P has a volatile override. Every saved cap publication is
+        // immediately shared by the live selection, including after edits.
+        assert(senseOffsetControl.publishStoredLimits(2400,200));
+        eq(setP?500:2400,200);
+        admitPrintMotion();eq(setP?500:2400,200);
+        // A later pair of manual edits stays local through the print tail.
         senseOffsetControl.setThresholdDigits(1500);
-        senseOffsetControl.setThresholdDigits(1600);eq(1600,setS?55:200);
-        assert(printJob.beginCompletion()&&printJob.isPrinting());eq(1600,setS?55:200);
+        senseOffsetControl.setThresholdDigits(1600);eq(1600,200);
+        assert(printJob.beginCompletion()&&printJob.isPrinting());eq(1600,200);
         assert(printJob.beginPresentation());
-        // Boundary notification is supplied by this fixture, not shipping.
-        senseOffsetControl.clearSelectionAtBoundary();eq(2400,200);
+        // Call the actual grouped boundary helper. Its caller admissions
+        // are independently exercised by job-boundary/epoch-owners.
+        beginSenseOffsetSelection();eq(2400,200);
         printJob.leaveCompletion();admitPrintMotion();eq(2400,200);
-        assert(printJob.beginStop());senseOffsetControl.clearSelectionAtBoundary();eq(2400,200);
+        assert(printJob.beginStop());beginSenseOffsetSelection();eq(2400,200);
+        assert(senseOffsetMinimum.selections==2);
         ++cases;
     }
-    std::printf("Task0043 detached overlay: %u default/mask cases, prestart edits, manual override and supplied explicit boundaries PASS\n",cases);
+    assert(cases==60);
+    std::printf("Task0043 installed selection: %u default/edit cases, shared cap, prestart P and explicit boundary helper PASS\n",cases);
 }
-#endif
-int main(){idleGaps();blockedIdle();
-#ifdef OVERLAY_CANDIDATE
-    explicitBoundaries();
-#endif
-}
+int main(){idleGaps();blockedIdle();explicitBoundaries();}

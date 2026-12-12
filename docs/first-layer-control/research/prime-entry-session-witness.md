@@ -1,5 +1,7 @@
 # Prime-entry session witness — 2026-12-09
 
+**Historical replay note (2026-12-11):** The generated cached/optional controller comparisons below are preserved at source79e4a98a. Their current-suite retirement and actual-source replacements are recorded in [the overlay disposition](../../../research/task0043/retired-overlays.md). Historical result counts and obligations below remain unchanged.
+
 Research only, [prepared candidate b1a1f987](https://github.com/Nibbels/Repetier-Firmware/commit/b1a1f987760b46cc397ac7ba2890be1822a54374), descendant of e0f7e1ea. Six private test files changed, no firmware source or shared fixture change. Full staged replay NOT yet executed. [Prior evidence](../adaptive-sense-offset-combined-observation.md#external-deposition-context-versus-prime-owned-setup).
 
 ## Question and acceptance

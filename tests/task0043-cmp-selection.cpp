@@ -44,14 +44,16 @@ struct InterruptProtectedBlock {
 #define NUM_EXTRUDER 2
 #include "EepromZoneLayout.h"
 
-constexpr uint8_t Z_AXIS=2;
+constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2,E_AXIS=3;
+#include "home-model-slot.inc"
+#include "SenseOffsetMinimum.h"
 static bool scan=false,prime=false,paused=false,calibration=true,unlocked=true;
 struct PrintPause {
-    struct SenseOffsetSample {bool wasPaused,resetWindow;};
-    bool allowsSenseOffsetLearning() const{return !paused;}
+    bool allowsQueueAdvance() const{return !paused;}
 };
 namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
+FirstModelLayer senseOffsetMinimum;
 PrintJob printJob;
 ZMotion zMotion{1280};
 PrintLayers layers{1280};
@@ -66,6 +68,7 @@ bool areAxisHomed(){return zMotion.isHomed();} // XY held homed in this fixture
 bool movementUnlocked(){return unlocked;}
 float stepsPerMm(uint8_t axis){assert(axis==Z_AXIS);return axisStepsPerMM_[axis];}
 void disableCMPnow();void enableCMPnow();
+void beginSenseOffsetSelection();void loseSenseOffsetReferenceLocked();
 // Actual homeZAxis prefix calls the real CMP transaction via setHomed.
 // XY admission and physical endstop motion are outside this replay.
 void setHomed(int8_t x,int8_t y,int8_t z){assert(x==-1&&y==-1&&z==0);zMotion.setHomed(false);disableCMPnow();}
@@ -81,104 +84,29 @@ namespace Printer {void beginZHome(){
 using EepromZones::SenseOffset;
 using EepromZones::Field;
 struct Decoder {
-    int16_t p,s;bool automatic,digitZ;
+    int16_t p,s;bool digitZ;
     uint16_t u16(Field f) const{assert(f==Field::F_RF_MOD_SENSEOFFSET_DIGITS||f==Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX);return f==Field::F_RF_MOD_SENSEOFFSET_DIGITS?p:s;}
     uint8_t u8(Field f) const{
-        if(f==Field::F_RF_MOD_SENSEOFFSET_AUTOSTART)return automatic;
         assert(f==Field::F_RF_DIGIT_CMP_STATE);return digitZ?1:2;
     }
 };
-static void decode(const Decoder& d){switch(SenseOffset){
+static bool decode(const Decoder& d){switch(SenseOffset){
 #include "decoder.inc"
 default:assert(false);
-}}
+}return true;}
 using namespace Printer;
 static void eq(int16_t p,int16_t s){const auto a=senseOffsetControl.limits();assert(a.thresholdDigits==p&&a.maxMicrometers==s&&senseOffsetControl.limitsMatch(a));}
 static void saved(int16_t p,int16_t s){const auto a=senseOffsetControl.storedLimits();assert(a.thresholdDigits==p&&a.maxMicrometers==s);}
-static bool finish(){InterruptProtectedBlock lock;return senseOffsetControl.finishPresetLocked(true,1500);}
-static void sample(unsigned n=1){while(n--)serviceSenseOffset(true,3000,{false,false});}
+// Explicit prior numeric history, not repeated cached ADC delivery. The
+// separate fresh-runtime fixture proves complete conversion admission.
+static void seedSenseWindow(unsigned n=1){
+    {InterruptProtectedBlock lock;senseOffsetControl.takeNumericResetLocked();}
+    while(n--)assert(!senseOffsetControl.observe(3000,0,senseOffsetControl.limits()).completed);
+}
 static void assertPhysical(int16_t sense){
     assert(zOffset.senseMicrometers()==sense&&zOffset.manualMicrometers()==-10);
     assert(zOffset.persistentOffset().referenceFine==1280);
 }
 #ifdef TASK0043_SELECTED_CMP
 #include "task0043-cmp-selected.inc"
-#else
-static void reset(bool automatic=true){
-    assert(interruptsEnabled&&!beforeLock);{InterruptProtectedBlock lock;assert(!senseOffsetControl.finishPresetLocked(false,0));}
-    scan=prime=paused=blockAll=false;calibration=unlocked=true;printJob=PrintJob{};printJob.admitPrintMotion();
-    senseOffsetControl.resetSelection();decode({1000,180,automatic,true});
-    senseOffsetControl.resetWindow();zMotion.setHomed(true);zMotion.setNominalSteps(256);zMotion.resetDirectPosition();enableCMPnow();
-    assert(zMotion.compensationEnabled());layers.resetTracking(1280);zMotion.clearScanAndCorrection();
-    assert(zOffset.setPersistentOffset({1280,-10},0,1280));
-    extrusionCompensation.reset();
-}
-static void select(int16_t p,int16_t s,uint8_t mask){InterruptProtectedBlock lock;senseOffsetControl.selectFieldsLocked({p,s},mask);}
-static void physicalReset(){
-    unsigned cases=0;
-    for(bool automatic:{false,true})for(unsigned mask=0;mask<4;++mask)
-    for(int16_t p:{0,25,1200,10999})for(int16_t s:{1,90,300})for(bool home:{false,true}){
-        reset(automatic);select(p,s,uint8_t(mask));
-        const auto initial=senseOffsetControl.limits();
-        assert(zOffset.setPersistentOffset({1280,-10},50,1280));
-        zMotion.requestCorrection(27);zMotion.requestDirectMove(7);
-        extrusionCompensation.publishRatio(1);extrusionCompensation.restoreRemainderUnits(17);
-        layers.recordPlannedMove({100,true,true,true},1280);
-        assert(senseOffsetControl.beginPreset()&&senseOffsetControl.preparePreset());
-        if(home)beginZHome();else disableCMPnow();
-        eq(initial.thresholdDigits,initial.maxMicrometers);saved(1000,180);
-        assert(!finish()&&!zMotion.compensationEnabled()&&!zMotion.correctionTarget());
-        assert(extrusionCompensation.ratio()==0);
-        if(home){assert(!zMotion.isHomed()&&!zMotion.directPosition().remaining());assert(!extrusionCompensation.remainderUnits()&&layers.fadeStartSteps()==1280);assertPhysical(0);}
-        else{assert(extrusionCompensation.remainderUnits()==17&&zMotion.directPosition().remaining()==7);assertPhysical(50);}
-        // The original no-CMP service still owns its physical offset clear.
-        sample(20);assertPhysical(0);eq(initial.thresholdDigits,initial.maxMicrometers);
-        assert(!senseOffsetControl.inLearningRange());
-        ++cases;
-    }
-    std::printf("Task0043 CMP/physical home selection: %u actual-owner cases PASS\n",cases);
-}
-static void eligibility(){
-    unsigned cases=0;
-    for(unsigned phase=0;phase<5;++phase)for(bool cmp:{false,true})for(bool homed:{false,true})
-    for(bool isPrime:{false,true})for(bool isPaused:{false,true})for(bool blocked:{false,true})for(bool above:{false,true}){
-        reset();
-        if(phase==0)printJob.finishPrintMotion();
-        else if(phase==2)assert(printJob.beginCompletion());
-        else if(phase==3)assert(printJob.beginCompletion()&&printJob.beginPresentation());
-        else if(phase==4)assert(printJob.beginMotionEmergency());
-        if(!cmp)disableCMPnow();
-        zMotion.setHomed(homed);prime=isPrime;paused=isPaused;blockAll=blocked;zMotion.setNominalSteps(above?1281:256);
-        const bool expected=(phase==1||phase==2)&&cmp&&homed&&!isPrime&&!isPaused&&!blocked&&!above;
-        sample(10);assert((zOffset.senseMicrometers()>0)==expected);
-        assert(senseOffsetControl.inLearningRange()==expected);eq(1000,180);saved(1000,180);++cases;
-    }
-    std::printf("Task0043 CMP/learning eligibility: %u supplied phase/context cases PASS\n",cases);
-}
-static void toggleAndCap(){
-    reset();sample(9);assertPhysical(0);assert(senseOffsetControl.inLearningRange());
-    // Off/on without a pressure service visit must reset the old window.
-    disableCMPnow();enableCMPnow();sample();assertPhysical(0);sample(9);assert(zOffset.senseMicrometers()>0);
-    reset();sample(9);assert(senseOffsetControl.beginPreset()&&senseOffsetControl.preparePreset());
-    // Directed interrupt-exclusion boundary fixture, not a physical ISR trace.
-    // limits() and nominalSteps() read locks precede the publication lock.
-    beforeLock=+[]{disableCMPnow();enableCMPnow();};locksUntilHook=3;
-    sample();assert(!beforeLock&&zMotion.compensationEnabled());assertPhysical(0);assert(!finish());eq(1000,180);
-    reset();assert(zOffset.setPersistentOffset({1280,-10},50,1280));
-    select(1200,25,3);sample(20);assertPhysical(50);eq(1200,25);
-    std::puts("Task0043 transient CMP off/on, stale publication and lowered cap PASS");
-}
-static void decodedDefaults(){
-    unsigned cases=0;
-    for(bool automatic:{false,true})for(unsigned mask=0;mask<4;++mask)
-    for(int16_t p:{0,500,11000})for(int16_t s:{1,180,300}){
-        reset();select(1200,90,uint8_t(mask));
-        assert(senseOffsetControl.beginPreset()&&senseOffsetControl.preparePreset());
-        digitCompensation.enabled=false;decode({p,s,automatic,true});
-        assert(!finish());saved(p,s);eq(mask&1?1200:automatic?p:0,mask&2?90:s);
-        assert(digitCompensation.enabled);senseOffsetControl.resetSelection();eq(automatic?p:0,s);++cases;
-    }
-    std::printf("Task0043 actual decoder selection: %u valid stored-domain/override cases PASS\n",cases);
-}
-int main(){physicalReset();eligibility();toggleAndCap();decodedDefaults();}
 #endif

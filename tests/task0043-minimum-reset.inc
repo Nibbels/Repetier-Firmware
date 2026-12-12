@@ -4,7 +4,6 @@
 #include "minimum-reset-config.inc"
 #include "SenseOffsetControl.h"
 namespace minimumReset {
-constexpr uint8_t FLAG_JOIN_FIRST_LAYER=32;
 constexpr int32_t oneMM=100; // this existing Z fixture uses 100 steps/mm
 #include "task0043-first-model-policy.inc"
 
@@ -24,7 +23,6 @@ struct Session {
     ZOffset offset;
     SenseOffsetControl controller{300};
     zadc::Collector observer;
-    volatile bool pending=false;
     unsigned notifications=0,services=0;
     PrintLine active;
 
@@ -34,7 +32,7 @@ struct Session {
         controller.setThresholdDigits(1500);
         active=flat();
         {InterruptProtectedBlock lock;
-         assert(layer.publish(active,30,true,false,true));
+         assert(layer.publish(active,30,true,false,true,oneMM));
          assert(layer.activate(active,30)==FirstModelLayer::Change::First);}
         publish();settleCorrection();task0043Fence.observe(0,true);
         assert(zMotion.task0043CorrectionSettled());
@@ -50,12 +48,12 @@ struct Session {
     }
     void lowerNotification() {
         assert(!interruptsEnabled);
-        pending=true;++notifications;
+        assert(layer.resetPending());++notifications;
         observer.fence.revokeLocked(); // minimum-owner notification
     }
     FirstModelLayer::Change activate(int32_t z) {
         PrintLine next=flat();
-        {InterruptProtectedBlock lock;assert(layer.publish(next,z,true,false,true));}
+        {InterruptProtectedBlock lock;assert(layer.publish(next,z,true,false,true,oneMM));}
         // This supplied nominal move runs the actual Z step owner. It is not
         // an XY/E planner schedule or a material-deposition measurement.
         nominalTo(z);active=next;
@@ -66,16 +64,21 @@ struct Session {
     }
     bool geometric() {
         InterruptProtectedBlock lock;
-        return layer.eligible(&active,zMotion.nominalSteps(),true,!pending);
+        return layer.eligible(&active,zMotion.nominalSteps(),true,!layer.resetPending());
     }
-    void foreground(uint32_t now,bool prepared) {
+    void foreground(uint32_t now,bool prepared,int32_t lowerDuringReset=0) {
         assert(interruptsEnabled);
         {InterruptProtectedBlock lock;
-         assert(pending);pending=false;
+         assert(layer.resetPending());
          // Freshness closes before the sticky request is consumed. A later
          // Lower can set pending again; there is no final unconditional clear.
-         task0043Fence.observe(now,false);}
+         task0043Fence.observe(now,false);
+         assert(layer.takeResetLocked());}
         ++services;
+        // Supplied activation after foreground take and before reset finishes.
+        // The second obligation must survive this foreground service.
+        if(lowerDuringReset)
+            assert(activate(lowerDuringReset)==FirstModelLayer::Change::Lower);
         assert(offset.clearSenseOffset(100.0f));
         controller.resetWindow();
         const auto selected=controller.limits();
@@ -98,16 +101,16 @@ static void geometry() {
     assert(s.offset.manualMicrometers()==10&&s.offset.senseMicrometers()==90);
     assert(s.offset.effectiveSteps()==20);
     assert(s.activate(40)==FirstModelLayer::Change::None&&!s.geometric());
-    assert(!s.pending&&s.offset.senseMicrometers()==90&&zMotion.correctionTarget()==20);
+    assert(!s.layer.resetPending()&&s.offset.senseMicrometers()==90&&zMotion.correctionTarget()==20);
     assert(s.activate(30)==FirstModelLayer::Change::None&&s.geometric());
     assert(s.offset.senseMicrometers()==90&&motorPosition==50);
     assert(s.activate(20)==FirstModelLayer::Change::Lower&&!s.geometric());
-    assert(s.pending&&s.offset.senseMicrometers()==90&&s.services==0);
+    assert(s.layer.resetPending()&&s.offset.senseMicrometers()==90&&s.services==0);
     assert(s.activate(19)==FirstModelLayer::Change::Lower&&!s.geometric());
-    assert(s.notifications==2&&s.pending&&s.services==0&&s.offset.senseMicrometers()==90);
+    assert(s.notifications==2&&s.layer.resetPending()&&s.services==0&&s.offset.senseMicrometers()==90);
     const int beforeMotor=motorPosition;
     s.foreground(100,false);
-    assert(s.services==1&&!s.pending&&s.offset.senseMicrometers()==0);
+    assert(s.services==1&&!s.layer.resetPending()&&s.offset.senseMicrometers()==0);
     assert(s.offset.manualMicrometers()==10&&s.offset.persistentOffset().referenceFine==12800);
     assert(s.offset.effectiveSteps()==11&&zMotion.correctionTarget()==11);
     assert(motorPosition==beforeMotor&&!zMotion.task0043CorrectionSettled());
@@ -117,16 +120,50 @@ static void geometry() {
     task0043Fence.observe(109,true);
     assert(!task0043Fence.fresh(109)&&task0043Fence.fresh(110)&&s.geometric());
     assert(s.activate(35)==FirstModelLayer::Change::None&&!s.geometric());
-    assert(s.offset.senseMicrometers()==0&&!s.pending);
+    assert(s.offset.senseMicrometers()==0&&!s.layer.resetPending());
     std::puts("Task0043 minimum reset: higher/equal retain S; two lower activations coalesce; manual/reference/5um transfer retained; nine actual reset pulses PASS");
+}
+
+static void pendingLifetime() {
+    Session s;
+    assert(s.activate(20)==FirstModelLayer::Change::Lower);
+    {
+        InterruptProtectedBlock lock;
+        s.layer.loseReference();
+        assert(s.layer.resetPending()&&!s.layer.unusedOpening()
+               &&"reference loss discarded a pending lower reset");
+        s.layer.beginSelection();
+        assert(s.layer.resetPending()&&s.layer.unusedOpening()
+               &&"selection boundary discarded a pending lower reset");
+    }
+    s.foreground(100,false);
+    assert(s.services==1&&!s.layer.resetPending()&&s.offset.senseMicrometers()==0);
+    assert(s.activate(20)==FirstModelLayer::Change::First);
+    assert(s.activate(19)==FirstModelLayer::Change::Lower);
+    s.foreground(200,false,18);
+    assert(s.services==2&&s.notifications==3&&s.layer.resetPending()&&!s.geometric()
+           &&"foreground reset completion lost a later lower activation");
+    {
+        InterruptProtectedBlock lock;
+        assert(s.layer.minimumHeight()==18);
+    }
+    s.foreground(201,false);
+    assert(s.services==3&&!s.layer.resetPending()&&s.offset.senseMicrometers()==0);
+    assert(s.offset.manualMicrometers()==5&&s.offset.persistentOffset().referenceFine==12800);
+    {
+        InterruptProtectedBlock lock;
+        assert(!s.layer.takeResetLocked());
+    }
 }
 
 static void resetWindowProbe(Session& s) {
     const auto limits=s.controller.limits();
     // Both the partial window and a prior larger average must disappear.
     // Otherwise an early decision or the stale falling-trend response wins.
-    for(unsigned i=0;i<10;++i)
-        assert(s.controller.observe(3000,s.offset.senseMicrometers(),limits)==(i==9?13:0));
+    for(unsigned i=0;i<10;++i) {
+        const auto decision=s.controller.observe(3000,s.offset.senseMicrometers(),limits);
+        assert(decision.completed==(i==9)&&decision.increment==(i==9?13:0));
+    }
 }
 
 static void adcCase(bool late) {
@@ -135,8 +172,10 @@ static void adcCase(bool late) {
     // Re-arm at a known chronology origin, keeping the actual settled target.
     task0043Fence=SettleFence{};s.publish();settleCorrection();task0043Fence.observe(origin-1,true);
     const auto limits=s.controller.limits();
-    for(unsigned i=0;i<14;++i)
-        assert(s.controller.observe(5000,100,limits)==(i==9?17:0));
+    for(unsigned i=0;i<14;++i) {
+        const auto decision=s.controller.observe(5000,100,limits);
+        assert(decision.completed==(i==9)&&decision.increment==(i==9?17:0));
+    }
     adc.continuous=true;adc.disconnected=false;adc.stuckBusy=false;adc.checkedReady=false;
     adc.conversionMs=125;adc.triggers.clear();oracleStarts=oraclePublications=oracleRetries=0;
     StrainGauge gauge;adc.readyAt=origin+39;gauge.begin(origin);
@@ -148,7 +187,7 @@ static void adcCase(bool late) {
         if(!late&&!resetDone&&s.observer.accepted==2) {
             assert(t==303&&s.observer.armed&&s.observer.block.weight==258);
             assert(s.activate(20)==FirstModelLayer::Change::Lower);
-            assert(s.pending&&s.offset.senseMicrometers()==100);
+            assert(s.layer.resetPending()&&s.offset.senseMicrometers()==100);
             s.foreground(now,false);resetAt=now;resetDone=true;
             assert(!s.observer.armed&&!s.observer.block.weight&&!s.observer.block.seen);
             resetWindowProbe(s);
@@ -160,9 +199,10 @@ static void adcCase(bool late) {
         const bool eligible=s.geometric()&&task0043Fence.fresh(now);
         if(!eligible&&(s.observer.armed||s.observer.block.weight))s.observer.discard();
         const auto a=oracleStarts,p=oraclePublications,r=oracleRetries;
+        const unsigned confirmationsBeforeService = oracleConfirmations;
         const auto event=gauge.service(now);
         using Event=StrainGauge::ServiceEvent;
-        assert(event==((oracleStarts!=a?Event::Started:0)|(oraclePublications!=p?Event::Published:0)|(oracleRetries!=r?Event::Failed:0)));
+        assert(event==((oracleStarts!=a?Event::Started:0)|(oraclePublications!=p?Event::Published:0)|(oracleRetries!=r?Event::Failed:0)|(oracleConfirmations!=confirmationsBeforeService?StrainGauge::Confirmed:0)));
         assert(!(event&Event::Failed));
         if(event&Event::Started)adc.nextResult=3000;
         if(event&Event::Published) {
@@ -183,7 +223,7 @@ static void adcCase(bool late) {
         if(late) {
             assert(decisions==1&&t==560&&s.offset.senseMicrometers()==100);
             assert(s.activate(20)==FirstModelLayer::Change::Lower);
-            assert(s.pending&&s.offset.senseMicrometers()==100);
+            assert(s.layer.resetPending()&&s.offset.senseMicrometers()==100);
             // Supplied foreground interleaving after actual preparation. This
             // is not a captured uninterrupted planner/ADC/interrupt schedule.
             s.foreground(now,true);resetWindowProbe(s);
@@ -225,6 +265,7 @@ static void adcCase(bool late) {
 }
 static void task0043MinimumReset() {
     minimumReset::geometry();
+    minimumReset::pendingLifetime();
     minimumReset::adcCase(false);
     minimumReset::adcCase(true);
 }

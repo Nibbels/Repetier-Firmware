@@ -53,15 +53,6 @@ public:
     bool configureParking(float (&mm)[4], uint8_t mask);
     void restoreDefaultParking();
 
-    struct SenseOffsetSample {
-        bool wasPaused;
-        bool resetWindow;
-    };
-    SenseOffsetSample beginSenseOffsetSample();
-    bool allowsSenseOffsetLearning() const {
-        return allowsQueueAdvance() && !pauseSinceSenseSample_;
-    }
-
 private:
     enum class Phase : uint8_t {
         Running,
@@ -115,7 +106,6 @@ private:
     static bool deriveParkingSteps(uint8_t axis, float mm, int32_t& steps);
 
     volatile Phase phase_ = Phase::Running;
-    volatile bool pauseSinceSenseSample_ = false;
     bool parked_ = false;
     bool servicingMotion_ = false; // foreground owner; cancel does not release
     uint32_t standbyAt_ = 0;

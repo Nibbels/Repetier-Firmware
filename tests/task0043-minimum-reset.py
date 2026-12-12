@@ -1,10 +1,10 @@
-"""Private minimum-height reset composed with actual Z/ADC source fragments.
+"""Executed-minimum reset composed with actual Z/ADC source fragments.
 
 Reuse the existing Z settlement overlay and its unchanged assertions. The
-selected geometric policy receives supplied active-slot snapshots, while the
-separate first-model replay owns actual planner/queue activation. Foreground
-service order, ADC device and completed nominal moves are fixture inputs.
-No production owner, hardware response or linked timing claim is introduced.
+production geometric/reset policy receives supplied active-slot snapshots,
+while the separate first-model replay owns actual planner/queue activation.
+Foreground service order, ADC device and completed nominal moves are fixture
+inputs. No installed observer, hardware response or linked timing is claimed.
 """
 import os
 from pathlib import Path
@@ -38,6 +38,13 @@ def main():
         (ts / "minimum-reset-config.inc").write_text(limits[0] + "\n")
         motion = (firmware / "Motion.h").read_text()
         source = (ts / "z-motion.cpp").read_text()
+        source = replace(source,
+            "void loseSenseOffsetReferenceLocked() { assert(!interruptsEnabled); }",
+            "void loseSenseOffsetReferenceLocked();")
+        (ts / "minimum-reset-lifecycle.inc").write_text(section(
+            (firmware / "Printer.cpp").read_text(),
+            "void Printer::beginSenseOffsetSelection()",
+            "void Printer::disableCMPnow(bool wait)"))
         # A supplied slot view, with the original axis/guard implementations.
         # This is not a second planner or a claim that this fixture runs XY/E.
         flags = section(motion, "constexpr int FLAG_WARMUP", "enum DirectMovePhase")
@@ -49,6 +56,19 @@ def main():
             "    int32_t delta[4]{},stepsRemaining=0;\n"
             "    QueueTask task=QueueTask::None;\n"
             "    QueueTask queueTaskId() const { return task; }\n" + axes + warmup)
+        # The existing CMP fragments now call the actual lifecycle owners.
+        # Compile those owners with their actual types after PrintLine is known.
+        # The shared Z fixture already defines the single actual controller.
+        assert source.count("SenseOffsetControl senseOffsetControl{180};") == 1
+        source = replace(source, '#include "z-motion-firmware.inc"',
+            '#include "minimum-reset-config.inc"\n'
+            '#include "SenseOffsetControl.h"\n'
+            '#include "task0043-first-model-policy.inc"\n'
+            'namespace Printer {\n'
+            'FirstModelLayer senseOffsetMinimum;\n'
+            'void beginSenseOffsetSelection();\n'
+            'void loseSenseOffsetReferenceLocked();\n'
+            '}\n#include "minimum-reset-lifecycle.inc"\n#include "z-motion-firmware.inc"')
         source = replace(source, "int main() {",
             '#include "task0043-minimum-reset.inc"\n\nint main() {')
         source = replace(source, "    task0043ZAdc();\n}",

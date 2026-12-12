@@ -10,7 +10,7 @@ from collections import deque
 
 
 class CreditHost:
-    def __init__(self, rx, frames, *, credit, start, ack_delay=640, frame_period=0):
+    def __init__(self, rx, frames, *, credit, start, ack_delay=640, frame_period=0, tail_release=None):
         assert credit in (63,127) and start>0 and ack_delay>0
         assert not rx.frames and not rx.events and rx.last_cycle==0
         self.rx=rx;self.frames=tuple(bytes(f) for f in frames)
@@ -19,6 +19,15 @@ class CreditHost:
         self.credit=credit;self.ack_delay=ack_delay;self.next_start=start
         assert frame_period>=0
         self.frame_period=frame_period
+        # Optional fixed external transmitter pause. Future wire bytes remain
+        # charged immediately when queued; the pause neither creates credit
+        # nor observes firmware/storage progress to choose its release time.
+        if tail_release is not None:
+            after,not_before=tail_release
+            assert type(after) is int and 0<after<len(self.frames)
+            assert type(not_before) is int and not_before>start
+            tail_release=(after,not_before)
+        self.tail_release=tail_release
         self.scheduled=[];self.pending=deque();self.received=[]
         self.tx_index=self.ack_line=self.ack_byte=0
         self.outstanding=self.peak=0;self.ledger=[];self.now=0
@@ -32,6 +41,8 @@ class CreditHost:
             if self.outstanding+len(frame)>self.credit:break
             self.outstanding+=len(frame);self.peak=max(self.peak,self.outstanding)
             at=max(self.next_start,now+1)
+            if self.tail_release is not None and line>self.tail_release[0]:
+                at=max(at,self.tail_release[1])
             assert at>self.rx.last_cycle
             row=dict(line=line,queued=now,wireStart=at,bytes=len(frame))
             for value in frame:
@@ -80,5 +91,6 @@ class CreditHost:
         assert self.ack_line==len(self.frames)
         assert sum(r['bytes'] for r in self.scheduled)==len(self.rx.frames)
         return dict(limit=self.credit,peakReservedBytes=self.peak,hostReceiveDelayCycles=self.ack_delay,minimumFrameStartPeriodCycles=self.frame_period,
+                    fixedTailRelease=None if self.tail_release is None else dict(afterFrames=self.tail_release[0],notBeforeCycle=self.tail_release[1]),
                     commands=self.scheduled,acknowledgements=self.received,ledger=self.ledger,
                     scope='Actual ACK wire bytes drive subsequent external RX scheduling; finite declared host policy, no executable Repetier Server or USB timing model')

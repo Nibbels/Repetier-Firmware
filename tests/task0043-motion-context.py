@@ -179,13 +179,13 @@ def tagged_trace_controls(exe, build, pattern):
 
 
 def replay_stage_adc(root, temp, traces):
-    # Reuse the already independently qualified event-return generator and
-    # MCP342x model. The captured motion trace is the only motion input.
+    # Reuse the actual event-return driver and the independent ADC model.
+    # The captured motion trace is the only motion input.
     tests = root / "tests"
     firmware = root / "Repetier"
     adc = runpy.run_path(str(tests / "task0043-adc-events.py"))
     gauge = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
-    header, source = adc["candidate"](
+    header, source = (
         (firmware / "StrainGauge.h").read_text(encoding="utf-8"),
         gauge[gauge.index("namespace {"):],
     )
@@ -204,11 +204,10 @@ def replay_stage_adc(root, temp, traces):
                            "bool observe(const StrainGauge& gauge,uint32_t now,uint8_t events){")
     session = replace_once(session, "Printer::strainGauge.latest(now,sample)", "gauge.latest(now,sample)")
     (build / "session-core.inc").write_text(session, encoding="utf-8")
-    # Use the exact same actual settings-writer candidate as the numerical
-    # context replay; do not construct a fresh unfenced target at exit.
-    writers = runpy.run_path(str(tests / "task0043-preset-writers.py"))
+    # Use the installed selected-settings/observation owner. The numerical
+    # reference remains a research comparator with a supplied trace exit.
     (build / "SenseOffsetControl.h").write_text(
-        writers["candidate"]((firmware / "SenseOffsetControl.h").read_text(encoding="utf-8")),
+        (firmware / "SenseOffsetControl.h").read_text(encoding="utf-8"),
         encoding="utf-8")
     device = (tests / "strain-gauge-device.h").read_text(encoding="utf-8")
     device = replace_once(device, "struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };\n", "")
@@ -551,9 +550,11 @@ def replay_captured_z(root, temp, traces):
     printer.unlink()
     printer.write_text(printer_source)
     driver = ts / "strain-gauge-firmware.inc"
+    # prepare_overlay already observes successful transfer confirmation.
+    # Preserve that independent counter while attaching the captured-Z owner.
     driver.write_text(replace_once(driver.read_text(),
-        "    case Phase::Trigger:\n        phase_ = Phase::CheckConversion;",
-        "    case Phase::Trigger:\n        task0043CaptureTriggerConfirmed();\n        phase_ = Phase::CheckConversion;"))
+        "        ++oracleConfirmations;\n        phase_ = Phase::CheckConversion;",
+        "        ++oracleConfirmations;\n        task0043CaptureTriggerConfirmed();\n        phase_ = Phase::CheckConversion;"))
     device = ts / "z-adc-device.inc"
     device.write_text("static void task0043CaptureTriggerConfirmed();\n" + device.read_text())
     bound = (tests / "task0043-demand-bound.inc").read_text()
@@ -737,9 +738,9 @@ def main():
         raise ValueError("review Task0043 actual base/ECMP admission anchors")
     executor = executor.replace(anchor, anchor +
         " task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0;")
-    executor = replace_once(executor, "                Printer::extrusionOutput.addSteps(dir); task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0;\n                if (!forQueue)",
-        "                Printer::extrusionOutput.addSteps(dir); task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0;\n"
-        "                task0043TagDemand(forQueue==FOR_QUEUE,forward);\n                if (!forQueue)")
+    executor = replace_once(executor, "\n                Printer::extrusionOutput.addSteps(dir); task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0;",
+        "\n                Printer::extrusionOutput.addSteps(dir); task0043BaseForward += dir > 0; task0043BaseReverse += dir < 0;\n"
+        "                task0043TagDemand(forQueue==FOR_QUEUE,forward);")
     executor = replace_once(executor, "        ++completed;\n",
         "        ++completed;\n"
         "        task0043TagEffect(move,forQueue==FOR_QUEUE);\n"

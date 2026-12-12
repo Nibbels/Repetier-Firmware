@@ -1,5 +1,5 @@
 // Actual owner admission/retirement fragments with supplied physical outcomes.
-// A new epoch is an explicit test premise, not inferred from G28 or Idle.
+// Actual selection boundaries are distinct from reference loss and Idle.
 #include <cassert>
 #include <cmath>
 #include <cstdint>
@@ -48,7 +48,6 @@ struct InterruptProtectedBlock {
 #include "QueueTask.h"
 constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2,E_AXIS=3;
 #include "flags.inc"
-constexpr uint8_t FLAG_JOIN_FIRST_LAYER=32;
 constexpr int32_t oneMM=1280;
 using std::signbit;
 class MoveQueue;
@@ -68,20 +67,19 @@ struct PrintLine {
 static void recordFlow(PrintLine& move,float eSteps){
 #include "flow.inc"
 }
-#include "task0043-first-layer-policy.inc"
-#include "task0043-observation-fence.inc"
-static FirstLayerTag layer;
-static Fence fence;
+#include "SenseOffsetMinimum.h"
 static PrintLine oldSlot;
 static unsigned retirements=0,cmpWaits=0,stops=0,presentations=0,waits=0,heatCuts=0;
 static bool waitOK=true,allowed=true,allowedAfter=true,pauseAfter=false,stopInWait=false;
 namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
+FirstModelLayer senseOffsetMinimum;
 ZOffset zOffset;
 ZMotion zMotion{1280};
 XYMotion xyMotion;
 PrintLayers layers{1280};
 PrintJob printJob;
+struct ExtrusionCompensation {void publishRatio(float ratio){assert(!ratio);}} extrusionCompensation;
 IdleStatus idleStatus;
 bool blockAll=false;
 struct Pause {
@@ -93,17 +91,14 @@ static constexpr uint8_t xHomedMask=1,yHomedMask=2,toolHomingShift=2;
 static uint8_t xyReferenceFlags=0;
 #include "xy-home.inc"
 #include "home-query.inc"
-// Only the learning permission is retired here. Existing physical
-// clearance and selected settings have distinct owners and lifetimes.
-static void retireLearningLocked(){
-    assert(!interruptsEnabled);++retirements;
-    layer.retire();fence.revokeLocked();senseOffsetControl.resetWindow();
-}
-static void retireLearning(){InterruptProtectedBlock lock;retireLearningLocked();}
+void beginSenseOffsetSelection();
+void loseSenseOffsetReferenceLocked();
+#include "disable-cmp.inc"
 static void disableCMPnow(bool wait){
+    disableCMPnow();
     assert(wait&&!areAxisHomed());
-    assert(!layer.taggedPath(&oldSlot,256)&&!senseOffsetControl.inLearningRange());
-    ++cmpWaits;InterruptProtectedBlock lock;zMotion.disableCompensationLocked();
+    assert(!senseOffsetMinimum.continuesAtMinimum(&oldSlot,256)&&!senseOffsetControl.inLearningRange());
+    ++cmpWaits;
 }
 #include "set-homed.inc"
 void stopPrint();
@@ -118,7 +113,7 @@ enum class MotionWait {AllOutputs};enum class PauseWait {Resume};
 bool waitForMotion(MotionWait,PauseWait){
     ++waits;assert(Printer::printJob.finishing());
     // Admission of a completion tail must not retire its old slots.
-    assert(layer.eligible(&oldSlot,256,true,true));
+    assert(Printer::senseOffsetMinimum.eligible(&oldSlot,256,true,true));
     allowed=allowedAfter;Printer::pause.blocked=pauseAfter;
     if(stopInWait)Printer::stopPrint();
     return waitOK;
@@ -127,41 +122,54 @@ bool waitForMotion(MotionWait,PauseWait){
 static int ui_text_output_object=0,ui_text_operation_denied=0;
 static void showError(int,int){}
 static bool completionAdmitted(){return allowed;}
-static void retractForPresentation(){assert(Printer::printJob.presenting()&&!layer.taggedPath(&oldSlot,256));}
+static void retractForPresentation(){assert(Printer::printJob.presenting()&&!Printer::senseOffsetMinimum.continuesAtMinimum(&oldSlot,256));}
 void PrintJob::presentObject(bool){++presentations;leaveCompletion();}
 #include "stop.inc"
 #include "completion.inc"
+#include "lifecycle.inc"
 using Phase=PrintJob::Phase;
 using namespace Printer;
 static PrintLine flat(){
     PrintLine p;p.setAxisSteps(X_AXIS,20);p.setAxisSteps(E_AXIS,3);
     p.stepsRemaining=19;recordFlow(p,3);return p;
 }
-static void reset(bool closed){
+static void reset(bool higherQueued){
     assert(interruptsEnabled);printJob=PrintJob{};idleStatus.cancel();
     xyReferenceFlags=3;zMotion.setHomed(true);zMotion.enableCompensation();
     blockAll=direct=pause.blocked=false;waitOK=allowed=allowedAfter=true;pauseAfter=stopInWait=false;
-    retirements=cmpWaits=stops=presentations=waits=heatCuts=0;
-    // Supplied settled new epoch, never a new-job heuristic in production.
-    layer.reset();oldSlot=flat();assert(layer.publish(oldSlot,256,true,false));
-    if(closed){auto later=flat();assert(!layer.publish(later,512,true,false));}
-    senseOffsetControl.resetWindow();senseOffsetControl.setThresholdDigits(1500);
+    // Supplied initial selection, followed by actual minimum publication
+    // and activation. A queued higher slot does not change executed height.
+    senseOffsetMinimum=FirstModelLayer{};
+    assert(senseOffsetControl.publishStoredLimits(1000,180));beginSenseOffsetSelection();
+    oldSlot=flat();assert(senseOffsetMinimum.publish(oldSlot,256,true,false,true,oneMM));
+    assert(senseOffsetMinimum.activate(oldSlot,256)==FirstModelLayer::Change::First);
+    if(higherQueued){auto later=flat();assert(senseOffsetMinimum.publish(later,512,true,false,true,oneMM));
+        assert(senseOffsetMinimum.minimumHeight()==256&&!senseOffsetMinimum.eligible(&later,512,true,true));}
+    assert(senseOffsetControl.setThresholdDigits(1500));
     assert(zOffset.setPersistentOffset({0,-5},25,1280));
-    for(unsigned i=0;i<9;++i)assert(!senseOffsetControl.observe(3000,25,senseOffsetControl.limits()));
-    {InterruptProtectedBlock lock;fence.discardLocked();assert(fence.beginLocked()&&fence.prepareLocked());}
+    {InterruptProtectedBlock lock;senseOffsetControl.takeNumericResetLocked();senseOffsetControl.discardObservationLocked();}
+    for(unsigned i=0;i<9;++i)assert(!senseOffsetControl.observe(3000,25,senseOffsetControl.limits()).completed);
+    {InterruptProtectedBlock lock;assert(senseOffsetControl.beginObservationLocked()&&senseOffsetControl.prepareObservationLocked());}
+    retirements=cmpWaits=stops=presentations=waits=heatCuts=0;
 }
-static void check(bool retired){
+static void check(bool retired,bool selectionBoundary=false){
     assert(interruptsEnabled);
-    assert(layer.eligible(&oldSlot,256,true,true)==!retired);
+    assert(senseOffsetMinimum.eligible(&oldSlot,256,true,true)==!retired);
     assert(senseOffsetControl.inLearningRange()==!retired);
-    assert(senseOffsetControl.limits().thresholdDigits==1500&&senseOffsetControl.limits().maxMicrometers==180);
+    assert(senseOffsetControl.limits().thresholdDigits==(selectionBoundary?1000:1500)&&senseOffsetControl.limits().maxMicrometers==180);
     assert(zOffset.senseMicrometers()==25&&zOffset.manualMicrometers()==-5&&zOffset.effectiveSteps()==26);
-    {InterruptProtectedBlock lock;assert(fence.takeLocked()==!retired);assert(!fence.takeLocked());}
+    {InterruptProtectedBlock lock;assert(senseOffsetControl.takeObservationLocked()==!retired);assert(!senseOffsetControl.takeObservationLocked());}
     if(retired){
-        auto next=flat();assert(!layer.publish(next,256,true,false));
-        // The rejected old numeric window cannot immediately request a step.
-        for(unsigned i=0;i<9;++i)assert(!senseOffsetControl.observe(3000,25,senseOffsetControl.limits()));
-        assert(senseOffsetControl.observe(3000,25,senseOffsetControl.limits())>0);
+        assert(senseOffsetMinimum.unusedOpening()==selectionBoundary);
+        if(!selectionBoundary){auto next=flat();assert(!senseOffsetMinimum.publish(next,256,true,false,true,oneMM));}
+        // Reference notification is byte-only: the old history remains
+        // until foreground takes the dirty obligation. No IRQ numeric reset.
+        assert(senseOffsetControl.hasNumericHistory()==!selectionBoundary);
+        {InterruptProtectedBlock lock;assert(senseOffsetControl.takeNumericResetLocked());}
+        senseOffsetControl.resetWindow();
+        for(unsigned i=0;i<9;++i)assert(!senseOffsetControl.observe(3000,25,senseOffsetControl.limits()).completed);
+        const auto decision=senseOffsetControl.observe(3000,25,senseOffsetControl.limits());
+        assert(decision.completed&&decision.increment>0);
     }
 }
 static void references(){
@@ -187,7 +195,7 @@ static void stopsAndCompletion(){
         reset(closed);printJob.phase_=Phase(i);if(terminal)assert(printJob.beginMotionEmergency());
         const bool want=!terminal&&(i==1||i==2||i==3||i==4||i==5||i==6);
         direct=true;stopPrint();assert(retirements==unsigned(want)&&stops==unsigned(want)&&heatCuts==unsigned(want));
-        assert(direct==!want);check(want);++n;accepted+=want;
+        assert(direct==!want);check(want,want);++n;accepted+=want;
     }
     assert(n==56&&accepted==12);
     std::printf("Task0043 Stop retirement: %u actual admission cases, %u accepted PASS\n",n,accepted);
@@ -199,9 +207,9 @@ static void stopsAndCompletion(){
         const bool stopAccepted=entry&&stopped;
         const bool present=entry&&waited&&post&&!paused&&!stopped;
         const bool want=stopAccepted||present;
-        printJob.runCompletion();
+        printJob.runCompletion(true);
         assert(waits==unsigned(entry)&&stops==unsigned(stopAccepted)&&presentations==unsigned(present));
-        assert(retirements==unsigned(want));check(want);++n;accepted+=want;
+        assert(retirements==unsigned(want));check(want,want);++n;accepted+=want;
     }
     assert(n==128&&accepted==36);
     std::printf("Task0043 completion retirement: %u actual tail-admission cases, %u retired PASS (physical outcomes supplied)\n",n,accepted);

@@ -30,8 +30,9 @@ static int run(unsigned scenario) {
         // control the high-force conversions are longer (150 vs 125ms).
         adc.conversionMs=scenario==7 && starts%2?150:125;
         const auto mode=scenario==6 && pubs==1?StrainGauge::TriggerMode::Ready:StrainGauge::TriggerMode::Free;
+        const unsigned confirmationsBeforeService = oracleConfirmations;
         const auto event=gauge.service(now,mode);
-        assert(event==((oracleStarts!=starts?Event::Started:0)|(oraclePublications!=pubs?Event::Published:0)|(oracleRetries!=faults?Event::Failed:0)));
+        assert(event==((oracleStarts!=starts?Event::Started:0)|(oraclePublications!=pubs?Event::Published:0)|(oracleRetries!=faults?Event::Failed:0)|(oracleConfirmations!=confirmationsBeforeService?StrainGauge::Confirmed:0)));
         if(event&Event::Started) {
             assert(adc.triggers.size()==oracleStarts);
             adc.nextResult=scenario==4?1600:(scenario==7||scenario==8)?(oracleStarts%2?1000:2000):1400;

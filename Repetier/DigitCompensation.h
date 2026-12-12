@@ -146,7 +146,7 @@ private:
     int32_t forceSum_ = 0;
     int16_t filteredDigits_ = 0;
     uint8_t sampleCount_ = 0;
-    bool digitZEnabled_ = true;
+    bool digitZEnabled_ = false;
     float extrusionFactor_ = 1.0f;
     float feedrateFactor_ = 1.0f;
     volatile uint16_t intervalScale_ = 0;

@@ -25,6 +25,8 @@ struct InterruptProtectedBlock {
     ~InterruptProtectedBlock(){irq=saved;}
     void unprotect(){irq=saved;}
 };
+constexpr int16_t EMERGENCY_PAUSE_DIGITS_MAX=11000;
+#include "SenseOffsetControl.h"
 static void stage(unsigned n) {
     assert(!irq && heatersOff && motorsEnabled && sequence+1==n);
     sequence=n;
@@ -34,6 +36,7 @@ namespace PrintLine {
     void discardQueuedMoves(){stage(6);}
 }
 namespace Printer {
+    SenseOffsetControl senseOffsetControl{180};
     PrintJob printJob;
     bool blockAll=false, movementLocked=false;
     void lockMovement(){assert(blockAll);stage(1);movementLocked=true;}

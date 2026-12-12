@@ -146,9 +146,14 @@ def declared_oracle(root, board):
 def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
     """Bind the one-count caller and declared scalar policy, not linked timing.
 
-    CU070 keeps reservation, occupancy and publication at four warmup
-    entries. No foreground pump can invalidate the initial empty and
-    relaxed decision before publication. Actual-image caller
+    Task0043 records selected executed-height provenance after geometry has
+    been admitted. The extra bit32 does not alias profile or E-intent flags;
+    the prepared-source review also binds the new minimum/controller callees.
+    The shared occupancy, scale guard, zero-step distance and E commit remain
+    unchanged. In the reviewed ace21d8 + 5ce2dcd4 composition, CU070 keeps
+    reservation, occupancy and publication at four warmup entries. The
+    provenance hook cannot enqueue, postpone relaxation or pump foreground,
+    so it preserves the initial empty and relaxed decision. Actual-image caller
     ordering/ABI review remains separate; these pins never infer register PCs.
     The new pair protocol only changes endpoint publication/retirement phase;
     scalar preparation is unchanged. Historical single-lock sources are
@@ -159,7 +164,7 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
          ('ce2c58a78dd31f26bc63e424f72296ed4b421186c15c38dc3fd8513428acb934',)),
         ('Motion.cpp', '__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove',
          '\nint32_t PrintLine::guardedAxisPosition',
-         ('455eefa3375e92cc51240527bb14e04b5caa4e162aecc73542f6bf5bd0a0a447',)),
+         ('5e1d74c9234f482ba236fa4f4d2b96cf6178833f2bdd51588640a770304c2ef9',)),
         ('MotionPlanner.cpp', None, None,
          (PLANNER_SOURCE_BY_SCHEMA[lookahead_schema],)),
         ('MoveQueue.h', None, None,

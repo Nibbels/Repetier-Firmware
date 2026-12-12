@@ -59,7 +59,7 @@ public:
         constexpr uint8_t started = StrainGauge::Started;
         constexpr uint8_t published = StrainGauge::Published;
         constexpr uint8_t failed = StrainGauge::Failed;
-        if ((events & failed) || (events & uint8_t(~(started | published | failed)))
+        if ((events & failed) || (events & uint8_t(~(started | published | failed | StrainGauge::Confirmed)))
             || ((events & (started | published)) && !snapshot)
             || ((events & started) && !(events & published) && pending_)) {
             reset();

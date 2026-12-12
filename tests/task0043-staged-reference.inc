@@ -22,17 +22,17 @@ public:
     void enter(uint32_t owner) {
         assert(enabled()&&!entered_&&!began_);
         entered_=true;owner_=owner;
-        target_.publishStoredLimits(1000,180);
-        target_.setThresholdDigits(1200);target_.setMaxMicrometers(90);
-        assert(target_.beginPreset());
+        assert(target_.publishStoredLimits(1000,90));
+        assert(target_.setThresholdDigits(1200));
+        {InterruptProtectedBlock lock;assert(target_.beginObservationLocked());}
         applyEdit(Edit::EntryABA);
     }
     void checkEntryControl(bool owned,bool changedOwner) {
         if(owned&&!changedOwner)assert(began_&&!stopped_&&reference_.state()==State::Measuring);
         else assert(stopped_&&!std::strcmp(reason_,changedOwner?"context":"baseline"));
         InterruptProtectedBlock lock;
-        assert(!target_.finishPresetLocked(false,1500));
-        assert(target_.beginPreset()&&!target_.finishPresetLocked(true,1500));
+        assert(!target_.takeObservationLocked());
+        assert(target_.beginObservationLocked()&&!target_.takeObservationLocked());
     }
 
     // Visit immediately after actual gauge.service(), with the closed
@@ -166,7 +166,8 @@ public:
         const bool fresh=latestOwned&&traceExitFresh(gauge,exit,originTicks,lastTicks,originMs,350,2500);
         PresetProposal proposal{};
         const bool eligible=proposeTracePreset(reference_,exit,803,owner_,fresh,true,1500,10999,proposal);
-        const bool prepared=eligible&&target_.preparePreset();
+        bool prepared;
+        {InterruptProtectedBlock lock;prepared=eligible&&target_.prepareObservationLocked();}
         if(edit_==Edit::PreparedABA||edit_==Edit::PreparedManual||edit_==Edit::PreparedRead){
             assert(prepared&&ready);
             applyEdit(edit_); // deliberately no ADC service before commit
@@ -181,17 +182,18 @@ public:
         {
             InterruptProtectedBlock lock;
             assert(!interruptsEnabled);
-            applied=target_.finishPresetLocked(prepared&&eligible,proposal.digits);
-            assert(!target_.finishPresetLocked(true,1700)); // never apply twice
+            const bool authorized=target_.takeObservationLocked();
+            applied=prepared&&eligible&&authorized;
+            if(applied)assert(target_.setThresholdDigits(proposal.digits));
+            assert(!target_.takeObservationLocked()); // never apply twice
         }
         assert(interruptsEnabled);
         const auto active=target_.limits(),saved=target_.storedLimits();
         assert(applied==(ready&&complete&&sameOwner&&fresh&&!revoked));
         assert(active.thresholdDigits==(applied?1500:edit_==Edit::PreparedManual?1600:1200)&&active.maxMicrometers==90);
-        assert(target_.beginPreset());
-        {InterruptProtectedBlock lock;assert(!target_.finishPresetLocked(true,1700));}
+        {InterruptProtectedBlock lock;assert(target_.beginObservationLocked());assert(!target_.takeObservationLocked());}
         assert(target_.limitsMatch(active));
-        assert(saved.thresholdDigits==1000&&saved.maxMicrometers==180);
+        assert(saved.thresholdDigits==1000&&saved.maxMicrometers==90);
         std::printf("Task0043 staged preset: ready=%u exit=%u ownerMatch=%u fresh=%u applied=%u P=%d PASS\n",
                     unsigned(ready),unsigned(complete),unsigned(sameOwner),unsigned(fresh),unsigned(applied),int(active.thresholdDigits));
     }
@@ -206,8 +208,8 @@ private:
             assert(target_.storedLimits().thresholdDigits==1000);
             return;
         }
-        target_.setThresholdDigits(1600);
-        if(point!=Edit::PreparedManual)target_.setThresholdDigits(1200);
+        assert(target_.setThresholdDigits(1600));
+        if(point!=Edit::PreparedManual)assert(target_.setThresholdDigits(1200));
         assert(target_.limits().thresholdDigits==(point==Edit::PreparedManual?1600:1200));
     }
     void start(uint32_t now,unsigned stage) {
