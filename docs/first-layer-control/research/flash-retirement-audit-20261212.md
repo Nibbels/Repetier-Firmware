@@ -1,5 +1,7 @@
 # Task0043 — takeover, retired code and actual Flash cost, 12 December 2026
 
+**Owner follow-up, 12 December: Digit CMP stays installed.** A subsequent isolated full-removal comparison established a potential362/358/358/338-B Flash reserve; the owner then explicitly selected documentation and retention, before any firmware publication. [Digit CMP Flash-reserve study](../../z-offset/digit-cmp-flash-reserve.md) records the experiment and limits. It does not change this audit's original runtime sizes, existing default/state, source or qualification outcome.
+
 ## Result and inspected state
 
 The owner assigned Task0043 to this successor chat and requested an activity/retirement/Flash audit. The installed standard SenseOffset runtime replaces the old service; there are not two complete production controllers. Its net cost above the qualified DMS reference is nevertheless 3512–3602 Flash bytes and 28–30 global SRAM bytes. RF2000 has only 514 bytes of nominal growth left after preserving the upper 256-byte recovery margin. Further movement work must use an actually linked combined image, not arithmetic addition of independent LTO deltas.
@@ -107,3 +109,4 @@ The scan stability, Drift evaluate/record and fit symbols have identical sizes i
 **Previously selected Digit CMP factory Off remains unimplemented.** The current task and inspected Main/CU070 default still use `F_RF_DIGIT_CMP_STATE=1`; the codec defines1=On and2=Off, and `digitZEnabled_` initializes true. The independent factory oracle still expects a final1 byte. Commit18c8f3b5 removed the adjacent Digit-Homing switch without changing this value. This is an existing owner decision to finish in the next production correction: factory2 and consistent initial state, while retaining saved-user1/2 semantics. No default was changed in this audit and no Flash benefit is claimed from it.
 
 Next work is bounded: resolve the two concrete hosted proof failures and the existing default obligation, then measure the explicitly identified cleanup/new-runtime cost reductions on all four boards before composition with movement work. Preserve the selected physical/measurement contracts and both recovery margins. No result here claims full qualification, hardware acceptance or a new main integration.
+

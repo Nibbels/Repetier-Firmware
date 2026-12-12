@@ -18,6 +18,12 @@ The ADS1100 shown in the RF1000 and RF2000 schematics now performs single conver
 
 To establish whether the response is fast enough, measure nozzle deflection through rising and falling force at fixed XYZ, then record DMS, target Z correction and applied Z correction together during a load change. This gives both the force-to-deflection slope and the residual gap error during a transient. SenseOffset remains the slower first-layer clearance adjustment and can retain learned clearance as the load falls. [SenseOffset](../first-layer-control/sense-offset.md)
 
+## Digit CMP as a possible Flash reserve — 12 December 2026
+
+**Owner decision: keep Digit CMP/Digit-Z installed.** An isolated local removal experiment measured a potential saving of **362 / 358 / 358 / 338 Flash bytes** on RF1000 / RF2000 / RF2000v2 / RF2000-X44. No removal, default change or EEPROM/menu change was published. The feature remains an optional emergency reserve for a later concrete Flash shortage, not an approved current retirement.
+
+The [Digit CMP Flash-reserve study](digit-cmp-flash-reserve.md) records the exact baseline, all four resource results, finite instruction costs, force-following/lag tradeoff, retained independent safety and SenseOffset roles, and the required future removal/test inventory. Disabling the existing setting alone does not remove its compiled code or reclaim these bytes. A future complete removal still requires a renewed decision, integration review and full image qualification.
+
 ## Historical values found in source: advisory only
 
 `ZScrewAdjustment::calculate()` in `ZScrewAdjustment.cpp` uses:
@@ -58,3 +64,4 @@ Whether learned clearance reflects durable setup error or reversible thermal/mat
 Record **temperature and elapsed time** alongside the Z ledger: bed/nozzle actual and target temps, time since heating started, last HBS/ZOS temperature profile, tool, scanned mesh slot, menu ZOffset, dynamic SenseOffset, active compensation and measured DMS digits. Distinguish (1) software state jump, (2) continuous thermal drift, and (3) a bad scan that installed a biased mesh.
 
 Relevant technical details: [scan reliability](scans-and-persistence.md), [offset lifecycle](lifecycle-and-findings.md), [SenseOffset](../first-layer-control/sense-offset.md).
+
