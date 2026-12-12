@@ -8,6 +8,12 @@ namespace study {
 
 inline uint32_t smaller(uint32_t x, uint32_t y) { return x < y ? x : y; }
 
+inline bool validMove(const Move& m) {
+    return m.steps && m.steps <= 0x7fffffffUL && m.acceleration &&
+           m.acceleration < 1024000000UL && m.peak && m.peak <= maxRate &&
+           m.junction <= maxRate;
+}
+
 inline uint64_t gain(const Move& m) {
     return uint64_t(m.steps) * m.acceleration * 2;
 }
@@ -73,9 +79,7 @@ public:
     // permanent commitment, even if a later append requests fewer locks.
     template<class Input> bool append(const Input& m, uint8_t locked, Counts& work, bool reuse = true,
                                       bool trimForward = false) {
-        if (n == N || locked > n || !m.steps || m.steps > 0x7fffffffUL ||
-            !m.acceleration || m.acceleration >= 1024000000UL ||
-            !m.peak || m.peak > maxRate || m.junction > maxRate) return false;
+        if (n == N || locked > n || !validMove(m)) return false;
 
         const uint8_t cut = stable > locked ? stable : locked;
         if (!slots.put(index(n), m)) return false;

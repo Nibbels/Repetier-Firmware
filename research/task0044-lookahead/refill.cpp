@@ -1,6 +1,6 @@
 // Host-only sustained X refill. Same step grid, one owner, nominal periods.
 // "Limit" caps logical occupancy of the same store for a matched comparison.
-#include "cells.h"
+#include "groups.h"
 #include "replay.h"
 #include <cstdio>
 #include <cstring>
@@ -37,17 +37,38 @@ static Prepared sample(Path path, unsigned i) {
     return m;
 }
 
+// A brake consumes the actual remaining energy. After the two committed
+// exits, no further plan update may be assumed. Only immutable local caps
+// and the zero tail are available. This view cannot query a group.
+template<uint8_t Width> struct BrakeView {
+    const Grouped<Width>& q;
+    uint8_t size() const { return q.size(); }
+    Move move(uint8_t i) const { return q.move(i); }
+    uint32_t entry(uint8_t i) const {
+        if (i <= q.committed()) return q.entry(i);
+        if (i == size()) return 0;
+        const auto m = move(i);
+        return sq(lower(m.junction,lower(m.peak,move(i-1).peak)));
+    }
+};
+
 struct Stats {
     Result motion;
+    GroupWork groups;
     Counts trim, prefix;
     unsigned peakOccupancy = 0, peakAppend = 0, peakBurst = 0, minOccupancy = 48;
     unsigned minClocksPerVisit = UINT32_MAX;
 };
 
+template<uint8_t Width = 8>
 static Stats run(const char* label, Path path, unsigned limit, unsigned burst = 1,
                  BrakeAudit* audit = nullptr) {
     const unsigned count = audit ? 96 : 2048;
     PackedRing q;
+    Grouped<Width> grouped;
+    Result parallel;
+    BrakeAudit halted;
+    const BrakeView<Width> view{grouped};
     Ring<48> prefix, full;
     Counts all;
     Stats s;
@@ -59,7 +80,9 @@ static Stats run(const char* label, Path path, unsigned limit, unsigned burst = 
             while (sent < count && q.size() < limit) {
                 const auto m = sample(path, sent);
                 const unsigned before = s.trim.visits;
-                if (!q.append(m,locked,s.trim,true,true)) {
+                const bool ok = q.append(m,locked,s.trim,true,true);
+                assert(ok == grouped.append(m,s.groups));
+                if (!ok) {
                     assert(q.size() >= 24);
                     break;
                 }
@@ -75,9 +98,14 @@ static Stats run(const char* label, Path path, unsigned limit, unsigned burst = 
         }
         assert(q.size() && q.entry(0) == s.motion.e);
         s.peakOccupancy = std::max<unsigned>(s.peakOccupancy,q.size());
+        grouped.seal(std::min<unsigned>(2,grouped.size()),s.groups);
+        assert(grouped.entry(0) == parallel.e && grouped.entry(1) == q.entry(1));
+        if (grouped.size() >= 2) assert(grouped.entry(2) == q.entry(2));
         const auto before = s.motion.ticks;
         steps += q.move(0).steps;
         s.motion.play(q,true,audit);
+        parallel.play(view,true,audit ? &halted : nullptr);
+        assert(s.motion.e == parallel.e && s.motion.ticks == parallel.ticks);
         const unsigned work = s.trim.visits-prior;
         if (left && sent < count) {
             s.minOccupancy = std::min<unsigned>(s.minOccupancy,q.size());
@@ -88,19 +116,31 @@ static Stats run(const char* label, Path path, unsigned limit, unsigned burst = 
                 s.minClocksPerVisit,(s.motion.ticks-before)/work);
         }
         assert(q.consume(s.trim) && prefix.consume(s.prefix) && full.consume(all));
+        assert(grouped.consume());
+        grouped.seal(std::min<unsigned>(2,grouped.size()),s.groups);
         ++left;
     }
     assert(sent == count && !q.size() && !q.storage().occupied() && !s.motion.e);
     assert(s.trim.visits <= s.prefix.visits && s.prefix.visits <= all.visits);
     if (audit) {
         audit->stop(q,0,s.motion.e);
-        assert(audit->cases == steps+1);
+        halted.stop(view,0,parallel.e);
+        assert(audit->cases == steps+1 && halted.cases == audit->cases);
+        assert(halted.longest == audit->longest);
+        std::printf("PASS no-refill brake %u positions max %u moves\n",halted.cases,halted.longest);
     }
     std::printf("%-7s N%u B%u slots %u..%u visits %u/%u/%u max %u/%u "
                 "clk/visit %u top %.2f humps %u ms %.3f\n",label,limit,burst,
                 s.minOccupancy,s.peakOccupancy,s.trim.visits,s.prefix.visits,all.visits,
                 s.peakAppend,s.peakBurst,s.minClocksPerVisit==UINT32_MAX?0:s.minClocksPerVisit,
                 std::sqrt(double(s.motion.top))/152.38,s.motion.humps,s.motion.ticks/16000.);
+    assert(s.groups.queries == count);
+    // At most Width-1 initial singles, then aligned groups and at
+    // most one final single. At most 47 future moves per query.
+    if (Width == 8) assert(s.groups.worst <= 12);
+    std::printf("  G%u groups %u singles %u total %u worst %u builds %u\n",
+                unsigned(Width),s.groups.groups,s.groups.singles,s.groups.reads(),
+                s.groups.worst,s.groups.builds);
     return s;
 }
 
@@ -108,6 +148,10 @@ int main() {
     BrakeAudit audit;
     const auto shortRun = run("brake",Path::Straight,48,1,&audit);
     assert(audit.cases == 1537 && audit.longest == 46 && !shortRun.motion.humps);
+    for (Path test : {Path::Uneven, Path::Tiny, Path::Limits, Path::VaryFeed}) {
+        BrakeAudit other;
+        run("brake",test,48,1,&other);
+    }
     unsigned lastVisits = 0;
     uint64_t lastTime = UINT64_MAX;
     for (unsigned n : {24u,32u,36u,40u,44u,48u}) {
@@ -115,9 +159,14 @@ int main() {
         assert(s.minOccupancy == n && s.peakOccupancy == n && !s.motion.humps);
         assert(s.motion.ticks < lastTime && s.trim.visits > lastVisits);
         assert(s.trim.visits < s.prefix.visits);
+        assert(s.groups.reads()+s.groups.builds < s.trim.visits);
+        if (n == 48) assert(s.groups.worst == 12 && s.peakAppend == 46);
         lastVisits = s.trim.visits;
         lastTime = s.motion.ticks;
     }
+    run<4>("width",Path::Straight,48);
+    run<6>("width",Path::Straight,48);
+    run<12>("width",Path::Straight,48);
     for (unsigned n : {24u,48u}) {
         run("X16/15",Path::Uneven,n);
         run("X4",Path::Tiny,n);

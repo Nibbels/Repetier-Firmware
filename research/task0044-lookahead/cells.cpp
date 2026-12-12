@@ -1,5 +1,5 @@
 // Storage and planner equivalence. Numeric motion experiments live in refill.cpp.
-#include "cells.h"
+#include "groups.h"
 #include <cstdio>
 #include <deque>
 #include <random>
@@ -34,10 +34,13 @@ static Prepared record(uint32_t steps, uint32_t key) {
 
 struct Verify {
     PackedRing q;
+    Grouped<8> grouped;
+    GroupWork counts;
     Ring<48> plain;
     std::deque<Prepared> original;
     Counts optimized, all;
     void check() const {
+        grouped.check(plain);
         assert(q.size() == original.size() && q.size() == plain.size());
         for (unsigned i = 0; i < q.size(); ++i) {
             assert(identical(q.storage().unpack(q.position(i)),original[i]));
@@ -48,7 +51,9 @@ struct Verify {
     bool append(const Prepared& m, uint8_t locked = 0) {
         const Counts before = optimized;
         const unsigned used = q.storage().occupied();
+        grouped.seal(locked,counts);
         const bool ok = q.append(m,locked,optimized,true,true);
+        assert(ok == grouped.append(m,counts));
         if (ok) {
             assert(plain.append(m,locked,all,false));
             original.push_back(m);
@@ -62,6 +67,8 @@ struct Verify {
         return ok;
     }
     void pop() {
+        if (!grouped.committed()) grouped.seal(1,counts);
+        assert(grouped.consume());
         assert(q.consume(optimized) && plain.consume(all));
         original.pop_front();
         check();
@@ -139,4 +146,6 @@ int main() {
     assert(rejected && !v.q.storage().occupied());
     std::printf("PASS cells: 50000 appends, %u full retries, %zu B ring, %u B projected\n",
                 rejected,sizeof(PackedRing),projectedBytes);
+    std::printf("PASS group entries, %zu B grouped, %zu B projected, max %u reads\n",
+                sizeof(Grouped<8>),sizeof(Grouped<8>)+110,v.counts.worst);
 }
