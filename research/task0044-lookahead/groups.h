@@ -11,14 +11,8 @@ struct GroupWork {
     unsigned reads() const { return singles + groups; }
 };
 
-// Full precision for the small common case with no variable division.
-// 2 * 255 * 8421504 = 4294967040. Larger factors use the wide reference.
 inline uint32_t limitedGain(const Move& m) {
-    constexpr uint32_t top = uint32_t(maxRate)*maxRate;
-    if (m.steps <= 255 && m.acceleration <= UINT32_MAX/(2UL*255))
-        return smaller(top,(m.acceleration << 1)*uint8_t(m.steps));
-    const uint64_t wide = gain(m);
-    return wide < top ? uint32_t(wide) : top;
+    return cappedGain(m,sq(maxRate));
 }
 
 template<uint8_t Width, uint8_t Keys = 6> class Grouped {
@@ -35,8 +29,7 @@ template<uint8_t Width, uint8_t Keys = 6> class Grouped {
         return k < 48 ? k : k-48;
     }
     uint32_t cap(uint8_t i) const {
-        const Move m = move(i);
-        return sq(lower(m.junction,lower(m.peak,move(i-1).peak)));
+        return slots.cap(index(i-1),index(i));
     }
 
     uint32_t deltaEnergy(uint8_t k, GroupWork& work) const {

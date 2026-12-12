@@ -119,11 +119,18 @@ def elementary(t):
             power = n<=256 and not n&(n-1)
             assert t.call("shift",encode(v),"shift "+("hit" if power else "miss")) == raw
             assert raw == encode(v/n)
-    for num, den in ((1,2),(2,1),(256,481),(481,256),(65521,65519)):
-        t.put("entry",struct.pack("<I",num))
-        t.put("exit",struct.pack("<I",den))
-        for e in (6400**2,15238**2,1):
-            assert t.call("project",e) == e*num//den
+    for num, den in ((1,2),(2,1),(1,1),(256,481),(481,256),(65521,65519),
+                     (65534,65535),(32768,65535),(65535,32768),(3,5),(5,3)):
+        fraction = ((num%den)<<32)//den
+        t.put("ratio",struct.pack("<HHI",num,den,fraction))
+        assert t.call("prep") == fraction
+        for e in (6400**2,15238**2,1,0,31250**2,65535,65536):
+            exact = e*num//den
+            for name in ("project","split","fixed"):
+                assert t.call(name,e) == exact, (num,den,e,name)
+            near = t.call("cached",e)
+            assert t.call("once",e) == near
+            assert 0 <= exact-near <= (e+65535)//65536
 
 
 def rolling(t, mode, n, length=16):

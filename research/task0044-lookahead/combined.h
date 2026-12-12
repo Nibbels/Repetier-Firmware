@@ -18,6 +18,14 @@ inline uint64_t gain(const Move& m) {
     return uint64_t(m.steps) * m.acceleration * 2;
 }
 
+// 2 * 255 * 8421504 = 4294967040. Larger factors use the wide reference.
+inline uint32_t cappedGain(const Move& m, uint32_t top) {
+    if (m.steps <= 255 && m.acceleration <= UINT32_MAX/(2UL*255))
+        return smaller(top,(m.acceleration << 1)*uint8_t(m.steps));
+    const uint64_t wide = gain(m);
+    return wide < top ? uint32_t(wide) : top;
+}
+
 inline uint32_t reachable(const Move& m, uint32_t from) {
     // At most twice 31250^2 even before the next junction clamp.
     const uint32_t ceiling = sq(m.peak);
@@ -32,10 +40,11 @@ inline uint32_t peakTarget(const Move& m, uint32_t in, uint32_t out) {
     const uint32_t ceiling = sq(m.peak);
     if (!in || !out || m.steps < 2) return ceiling;
     const uint32_t low = smaller(in, out), high = in + out - low;
-    const uint64_t room = (gain(m) - (high - low)) / 2;
-    const uint32_t threshold = high >> 5;
-    // A low ceiling alone could hide a long, deliberate cruise.
-    return room <= threshold ? high : ceiling;
+    // floor((G - difference)/2) <= threshold iff
+    // G <= difference + 2*threshold + 1. The RHS is always less
+    // than 2^30 for high <= 31250^2. Saturating there is exact.
+    const uint32_t bound = (high - low) + 2*(high >> 5) + 1;
+    return cappedGain(m,1UL<<30) <= bound ? high : ceiling;
 }
 
 struct Counts {

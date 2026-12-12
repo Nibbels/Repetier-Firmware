@@ -1,6 +1,8 @@
 // Separate value error from the error in differences of squared speeds.
 // No timer, direction, path geometry or real ISR is inferred from this test.
 #include "arithmetic.h"
+#include "combined.h"
+#include <random>
 #include "FastRoot98.h"
 #include <algorithm>
 #include <cassert>
@@ -78,7 +80,43 @@ template<class Speed> static Error ramp(const char* label, uint32_t drop, Speed 
     return err;
 }
 
+static void integerBounds() {
+    std::mt19937 rnd(440048);
+    uint32_t nearWorst=0, corrected=0;
+    for (unsigned j=0; j<200000; ++j) {
+        const uint16_t d=1+rnd()%65535;
+        const uint32_t minN=(d+1)/2;
+        const uint16_t n=minN+rnd()%(std::min(65535u,2u*d)-minN+1);
+        Ratio ratio{n,d,0};
+        ratio.fraction=ratio.prepare();
+        const uint32_t e=rnd()%976562501;
+        const uint32_t expected=uint64_t(e)*n/d;
+        assert(ratio.split(e)==expected && ratio.exact(e)==expected);
+        const uint32_t lower=ratio.floor16(e,ratio.fraction>>16);
+        assert(ratio.once16(e)==lower && lower<=expected);
+        assert(expected-lower<=(e+65535u)/65536u);
+        if (!ratio.twice() && ratio.base(e)+(uint64_t(e)*ratio.fraction>>32) < expected)
+            ++corrected;
+        nearWorst=std::max(nearWorst,expected-lower);
+
+        // Independent equality against the unoptimized peak test,
+        // including the largest allowed positive steps and accelerations.
+        study::Move m{uint32_t(j%3 ? 2+rnd()%254 : 0x7fffffffu),
+                      uint32_t(j%3 ? 1+rnd()%1000000 : 1023999999u),31250,31250};
+        const uint32_t high=1+e%976562500;
+        const uint32_t diff=rnd()%high;
+        const uint64_t g=study::gain(m);
+        const uint32_t low=high-uint32_t(std::min<uint64_t>(diff,g));
+        const auto want=(g-(high-low))/2 <= (high>>5) ? high : 976562500;
+        assert(study::peakTarget(m,low,high)==want);
+    }
+    assert(corrected>0 && nearWorst>0);
+    std::printf("PASS 200000 ratio and peak checks, corrected %u, Q16 max deficit %u\n",
+                corrected,nearWorst);
+}
+
 int main() {
+    integerBounds();
     bounds();
     for (uint32_t drop : {304760u,30476u}) {
         const Error exact=ramp("sqrt",drop,[](double e){return std::sqrt(e);});

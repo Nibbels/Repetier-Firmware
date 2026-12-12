@@ -73,14 +73,62 @@ inline float invTable(float x) {
 }
 
 // Exact division by a power of two via the exponent. The fallback covers
-// negative, exceptional, underflow and zero inputs. Used on positive rates.
+// exceptional, underflow and zero inputs. Used on positive rates.
 inline float perSteps(float v, uint32_t n) {
     if (n && n <= 256 && !(n&(n-1))) {
         const uint8_t shift = uint8_t(__builtin_ctz(uint16_t(n)));
-        uint32_t raw = bits(v);
-        const uint8_t exp = uint8_t(raw>>23);
-        if (exp > shift && exp < 255) return value(raw-(uint32_t(shift)<<23));
+        // The straightforward uint32_t shifts by 23 compiled to two
+        // 23-iteration loops with our AVR compiler. Touch two bytes only.
+        uint8_t b[4];
+        memcpy(b,&v,4);
+        const uint8_t exp = uint8_t((b[3]<<1)|(b[2]>>7));
+        if (exp > shift && exp < 255) {
+            const uint8_t next = exp-shift;
+            b[2] = uint8_t((b[2]&127) | ((next&1)<<7));
+            b[3] = uint8_t((b[3]&128) | (next>>1));
+            memcpy(&v,b,4);
+            return v;
+        }
     }
     return v/float(n);
 }
+
+// Squared scale ratio n/d in [1/2,2], 16-bit factors, E <= 31250^2.
+// These are projection kernels only. Admission must check the receiver
+// ceiling, acceleration, mechanical limits and one-sided rest separately.
+struct Ratio {
+    uint16_t n,d;
+    uint32_t fraction;
+
+    uint16_t remainder() const { return n<d ? n : n-d; }
+    uint32_t base(uint32_t e) const { return n<d ? 0 : e; }
+    bool twice() const { return uint32_t(n)==2UL*d; }
+
+    uint32_t prepare() const {
+        return twice() ? 0 : uint32_t((uint64_t(remainder())<<32)/d);
+    }
+    uint32_t floor16(uint32_t e, uint16_t f) const {
+        if (twice()) return e+e;
+        return base(e)+uint32_t(uint16_t(e>>16))*f+((uint32_t(uint16_t(e))*f)>>16);
+    }
+    uint32_t once16(uint32_t e) const {
+        return floor16(e,uint16_t((uint32_t(remainder())<<16)/d));
+    }
+    uint32_t exact(uint32_t e) const {
+        if (twice()) return e+e;
+        // A truncated Q32 factor loses less than E / 2^32 < 1 unit.
+        // Thus q is exact or one low. The true residue is in [0,2d),
+        // so subtracting the low 32 bits of the products suffices.
+        const uint32_t q = base(e)+uint32_t((uint64_t(e)*fraction)>>32);
+        const uint32_t residue = e*n-q*d;
+        return q+uint32_t(residue>=d);
+    }
+    uint32_t split(uint32_t e) const {
+        // Exact base-65536 long division of the 48-bit numerator.
+        const uint32_t lo = uint32_t(uint16_t(e))*n;
+        const uint32_t hi = uint32_t(uint16_t(e>>16))*n+(lo>>16);
+        const uint32_t tail = ((hi%d)<<16) | uint16_t(lo);
+        return ((hi/d)<<16) + tail/d;
+    }
+};
 } // namespace math44

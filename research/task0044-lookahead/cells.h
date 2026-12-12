@@ -174,6 +174,15 @@ public:
         assert(b < Words && (Words == 2 || cached(i)));
         return first(i).word[b];
     }
+    // Bound a junction without materializing either complete Move or
+    // touching a delta, distance or acceleration field.
+    uint16_t peak(uint8_t i) const {
+        const First& h = first(i);
+        return h.tag == tiny ? h.lo[2] : profile(i).peak;
+    }
+    uint32_t cap(uint8_t previous, uint8_t current) const {
+        return sq(lower(first(current).junction,lower(peak(previous),peak(current))));
+    }
     Move get(uint8_t i) const {
         const First& h = first(i);
         if (h.tag == tiny) return {delta(i,h.primary), h.word[0], h.lo[2], h.junction};

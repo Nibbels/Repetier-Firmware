@@ -13,6 +13,7 @@ static_assert(sizeof(Queue44)==1407, "check static projection");
 
 // Preloaded by the runner, as if preparation had already finished.
 extern "C" {
+    Ratio ratio44 __attribute__((used,externally_visible));
     Prepared sample44 __attribute__((used,externally_visible));
     uint32_t entry44 __attribute__((used,externally_visible));
     uint32_t exit44 __attribute__((used,externally_visible));
@@ -55,6 +56,11 @@ PROBE uint32_t per44(uint32_t x) { return bits(value(x)/float(sample44.steps)); 
 PROBE uint32_t shift44(uint32_t x) { return bits(perSteps(value(x),sample44.steps)); }
 PROBE uint32_t project44(uint32_t x) {
     // Benchmark only. Ratio supplied separately, callers must prove range.
-    return uint32_t((uint64_t(x)*entry44)/exit44);
+    return uint32_t((uint64_t(x)*ratio44.n)/ratio44.d);
 }
+PROBE uint32_t split44(uint32_t x) { return ratio44.split(x); }
+PROBE uint32_t prep44() { return ratio44.prepare(); }
+PROBE uint32_t fixed44(uint32_t x) { return ratio44.exact(x); }
+PROBE uint32_t cached44(uint32_t x) { return ratio44.floor16(x,ratio44.fraction>>16); }
+PROBE uint32_t once44(uint32_t x) { return ratio44.once16(x); }
 int main() { return 0; }
