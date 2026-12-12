@@ -49,6 +49,27 @@ def image(directory, board):
     return img
 
 
+def check_pair_guards(img):
+    """Check the two count gates in the linked pair planner, separately
+    from the suffix timings. The old one-read witness cannot cover them.
+    """
+    start = img.find("MotionPlanner::updateLookahead(")
+    name, = [n for n,pc in img.symbols.items()
+             if pc == start and n.startswith("MotionPlanner::updateLookahead(")]
+    end = start + img.sizes[name]
+    sites = sorted(pc for pc,(size,op,args,_) in img.code.items()
+                   if start <= pc < end and size == 4 and op == "lds"
+                   and int(args[1],0) == img.addr(QUEUE)+Q["count_"])
+    assert len(sites) == 2, sites
+    for pc in sites:
+        assert img.code[pc-2][1] == "cli"
+        assert img.code[pc+4][1] == "cpi"
+        reg, limit = img.code[pc+4][2]
+        assert reg == img.code[pc][2][0] and int(limit,0) == 3
+    assert [img.code[pc+6][1] for pc in sites] == ["brcc","brcs"]
+    print("Pair snapshot and commit CLI/count>=3 sites", *map(hex,sites))
+
+
 def invoke(img, pc, data, expected):
     c = CPU(img)
     base = img.addr(QUEUE)
@@ -127,6 +148,7 @@ if __name__ == "__main__":
                         help="Also test 24 pre-paired X16 slots. Excludes pair admission and execution.")
     args = parser.parse_args()
     img = image(args.artifacts,args.board)
+    check_pair_guards(img)
     entry = img.find("MoveQueue::extendLookahead()")
     rolling(img,entry,16,[15238],"X16")
     rolling(img,entry,4,[15238],"X4")

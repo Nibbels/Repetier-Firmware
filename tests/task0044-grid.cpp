@@ -230,6 +230,31 @@ static void retirement() {
     q.extendLookahead();
     assert(!beforeLock && q.count()==3 && !(q.following()->joinFlags & FLAG_JOIN_GRID));
     assert(q.following()->lookahead.invFullSpeed==segment().lookahead.invFullSpeed);
+
+    // Same race while deciding whether an identical G1 can share the
+    // tail. Reject packing and retain the already planned pair.
+    q.clear();
+    for (unsigned i=0;i<2;++i) q.publishTask(QueueTask::Pause);
+    auto& tail=q.writeSlot();
+    tail=segment();
+    MotionPlanner::updateLookahead(q);
+    tail.joinFlags|=FLAG_JOIN_HOST;
+    q.publish(true);
+    auto& candidate=q.writeSlot();
+    candidate=segment();
+    MotionPlanner::updateLookahead(q);
+    candidate.joinFlags|=FLAG_JOIN_HOST;
+    const unsigned prior=tail.stepProfile.vEnd;
+    assert(prior && prior==candidate.stepProfile.vStart);
+    beforeLock=[] {
+        beforeLock=nullptr;
+        q.activateFront();
+        q.retireFront();
+        q.activateFront();
+        HAL::allowInterrupts();
+    };
+    assert(!q.storeRepeat() && !beforeLock && q.following()==&tail);
+    assert(!tail.flags && tail.stepProfile.vEnd==prior && tail.isEndSpeedFixed());
 }
 
 static void energyLimits() {
