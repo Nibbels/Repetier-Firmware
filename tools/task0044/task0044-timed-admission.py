@@ -35,6 +35,77 @@ CALLS = {
 FLOAT = ("__divsf3", "__mulsf3", "__addsf3", "__subsf3", "sqrt", "sqrtf")
 
 
+class GridWrites:
+    """Check each live suffix transaction, including intermediate stores.
+
+    Independently minimize all downstream speed and stopping constraints.
+    No cached grid energy or successor gain supplies the expected result.
+    The separate rolling fixture also checks completeness of the pass.
+    """
+    def __init__(self):
+        self.open = False
+        self.expected = {}
+        self.commits = self.longest = self.tight = self.wrapped = 0
+
+    def begin(self):
+        assert not self.open and not self.expected
+        self.open = True
+        self.links = 0
+
+    def finish(self):
+        assert self.open and not self.expected, "partial grid publication"
+        self.open = False
+
+    def store(self, c, addr, value):
+        assert self.open and not c.flag(7)
+        n = pl.QUEUE_CAPACITY
+        count = c.get(c.count_address)
+        read, write = c.get(c.write_index-1), c.get(c.write_index)
+        assert 4+self.links <= count <= n and (read+count) % n == write
+        slot = (write-2-self.links) % n
+        assert (slot-read) % n == count-2-self.links >= 2
+        a = c.base + slot*pl.SLOT_SIZE
+        assert c.get(c.base+pl.QUEUE_METADATA, 2) in (0, c.base+read*pl.SLOT_SIZE)
+        assert a <= addr < a+pl.SLOT_SIZE
+        if not self.expected:
+            self.guard = (read, write, count, c.timer.irq_cycles)
+            energy = 0
+            limit = c.get(a+pl.V_MAX, 2)
+            bounds = []
+            grid = admission["linked"]["GRID"]
+            exit_at = a+admission["linked"]["EXIT"]
+            for j in range(1, self.links+2):
+                b = c.base + ((slot+j) % n)*pl.SLOT_SIZE
+                speed = c.get(b+pl.V_MAX, 2)
+                bounds.append(energy+min(limit, speed)**2)
+                steps = c.get(b+4+4*c.get(b+2), 4)
+                copies = 2 if c.get(b+1) & admission["linked"]["REPEAT"] else 1
+                gain = min(1 << 30, 2*c.get(b+pl.ACCELERATION, 4)*steps*copies)
+                if j == 1:
+                    if not self.links:
+                        self.expected.update(enumerate(struct.pack("<I", gain), exit_at+4))
+                    else:
+                        assert c.get(exit_at+4, 4) == gain
+                energy += gain
+                limit = speed
+            target = min(energy, min(bounds))
+            flags = c.get(a)
+            if flags & grid:
+                assert target > c.get(exit_at, 4)
+            else:
+                assert not self.links
+            self.expected.update(enumerate(struct.pack("<I", target), exit_at))
+            self.expected[a] = flags | grid
+        assert self.guard == (read, write, count, c.timer.irq_cycles)
+        assert addr in self.expected and self.expected.pop(addr) == value, (addr, value, slot)
+        if not self.expected:
+            self.commits += 1
+            self.tight += count == 4+self.links
+            self.wrapped += slot > (write-1) % n
+            self.links += 1
+            self.longest = max(self.longest, self.links)
+
+
 class Calls(list):
     def __init__(self, cpu):
         super().__init__()
@@ -50,6 +121,8 @@ class Calls(list):
             return
         depth = len(c.return_stack)
         c.pending[depth] = name, c.timer.foreground_cycle, c.return_stack[-1]
+        if name == "suffix":
+            c.grid.begin()
         if name == "prepare":
             c.begin_prepare()
         if name == "__divsf3" and c.prepare_depth is not None and depth == c.prepare_depth + 1:
@@ -73,6 +146,7 @@ class AdmissionCPU(TimedCPU):
     def __init__(self, img):
         super().__init__(img)
         self.y_edges = [0, 0]
+        self.grid = GridWrites()
         self.supply = img.addr(ram_symbol(img, "::supply"))
         self.clock_ms = img.addr(ram_symbol(img, "::elapsedMs"))
         self.preview = img.addr(ram_symbol(img, "::previewedHead"))
@@ -134,6 +208,8 @@ class AdmissionCPU(TimedCPU):
             self.windows.setdefault(name, []).append((start, end))
             if name == "__divsf3" and caller in self.ticks_callers:
                 self.ticks_costs.append((self.ticks_callers[caller], end - start))
+            if name == "suffix":
+                self.grid.finish()
             if name == "prepare":
                 self.finish_prepare()
         return pc
@@ -183,6 +259,8 @@ class AdmissionCPU(TimedCPU):
             self.y_edges[int(bool(value & 0x40))] += 1
         if self.collecting:
             value &= 255
+            if self.grid.open and self.base <= addr <= self.count_address:
+                self.grid.store(self, addr, value)
             if addr == self.preview:
                 if value == 0xFE:
                     assert self.parser_start is None and self.parser_end is None
@@ -418,7 +496,12 @@ def trial(img, args, *, cpu_type=AdmissionCPU):
     interior_empty = [t for t in timer.empty_at if t < rows[-1]["tick"]]
     enqueues = [t for t, old, new in timer.queue_events if old == 0 and new == 1]
     idle = sum(next(t for t in enqueues if t > empty) - empty for empty in interior_empty)
-    result = dict(case=args.case, mode=args.mode, advance=args.advance, moves=args.moves, prefill=args.prefill,
+    assert not c.grid.open and not c.grid.expected
+    if args.moves == 1000 and args.prefill == 20 and args.case == "straight" and args.mode == "normal":
+        assert c.grid.longest >= 2 and c.grid.tight and c.grid.wrapped
+    result = dict(gridCommits=c.grid.commits, longestGridPass=c.grid.longest,
+                  tightGridCommits=c.grid.tight, wrappedGridCommits=c.grid.wrapped,
+                  case=args.case, mode=args.mode, advance=args.advance, moves=args.moves, prefill=args.prefill,
                   foreground=sum(phases.values()), phases=dict(phases), preparation=dict(subcalls),
                   ticksDivisionByCallSite=dict(ticks_sites), duplicateTicksDivisionCycles=duplicate_ticks,
                   duplicateTicksDivisionCommands=duplicate_commands,
