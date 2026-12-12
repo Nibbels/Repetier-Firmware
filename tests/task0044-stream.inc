@@ -9,7 +9,7 @@ Printer::axisMMPerSteps_[E_AXIS]=1.f/256;
 Printer::menuExtrusionFactor=1;
 Printer::extrusionOutput.setAdvanceEnabled(true);
 Extruder::current->advanceL=35;
-for (unsigned path=0; path<3; ++path) {
+const auto resetPath = [&] {
     ring.clear();
     for (unsigned a=0;a<4;++a) {
         Printer::moveTarget.setMachineMM(a,0);
@@ -17,6 +17,9 @@ for (unsigned path=0; path<3; ++path) {
     }
     Printer::extrusionPlanner.setLogicalPosition({0,0});
     Printer::extrusionPlanner.restoreStepRemainder(0);
+};
+for (unsigned path=0; path<3; ++path) {
+    resetPath();
     unsigned x=0,e=0,sent=0,done=0,peak=0,grid=0,packed=0;
     constexpr unsigned commands=1024;
     while (done<commands) {
@@ -55,4 +58,96 @@ for (unsigned path=0; path<3; ++path) {
                 path,sent,peak,packed,grid);
     if (path!=2) assert(peak==2*MoveQueue::capacity-1 && grid && packed);
     else assert(peak==MoveQueue::capacity && !packed && grid);
+}
+
+// Equal distances in the G-code do not imply equal integer deltas.
+// Fill to capacity, retire one physical slot, then refill. Count each
+// logical boundary once, keeping a shared slot separate from a grid exit.
+const auto metric = [&](unsigned um, bool slope, unsigned eScale, double filamentPerMM,
+                        unsigned advance) {
+    resetPath();
+    Printer::extrusionOutput.postponeRelaxation(); // identical warm start, no warmup tasks
+    Printer::extrusionOutput.setAdvanceEnabled(advance!=0);
+    Extruder::current->advanceL=advance;
+    const float scale[]={XAXIS_STEPS_PER_MM,YAXIS_STEPS_PER_MM,Printer::stepsPerMm(Z_AXIS),float(eScale)};
+    const unsigned accel[]={MAX_ACCELERATION_UNITS_PER_SQ_SECOND_X,
+                            MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Y,0,EXT0_MAX_ACCELERATION};
+    for (unsigned a : {X_AXIS,Y_AXIS,E_AXIS}) {
+        Printer::setStepsPerMm(a,scale[a]);
+        Printer::axisMMPerSteps_[a]=1.f/scale[a];
+        const uint32_t steps=uint32_t(scale[a]*accel[a]);
+        Printer::maxPrintAccelerationStepsPerSquareSecond[a]=steps;
+        Printer::maxTravelAccelerationStepsPerSquareSecond[a]=steps;
+    }
+    const auto target = [&](unsigned i) {
+        const double mm=double(i*um)/1000;
+        GCode c;
+        c.X=float(slope ? mm*3/5 : mm);
+        c.Y=float(slope ? mm*4/5 : 0);
+        c.E=float(mm*filamentPerMM);
+        if (i==1) c.F=6000;
+        return c;
+    };
+    const unsigned n=std::min(1000u,100000u/um);
+    unsigned sent=0,done=0,peak=0,packed=0,grid=0,paired=0,zeroE=0;
+    unsigned maskChanges=0;
+    uint16_t fastestPair=0;
+    int32_t x=0,y=0,e=0;
+    while (done<n) {
+        while (sent<n && ring.count()<MoveQueue::capacity) {
+            auto c=target(++sent);
+            assert(Printer::queueGCodeCoordinates(&c));
+            peak=std::max(peak,sent-done);
+        }
+        assert(ring.count());
+        const auto& m=*ring.activateFront();
+        assert(!m.isWarmUp() && m.queueTaskId()==QueueTask::None && m.isStepProfileReady());
+        const bool repeat=m.flags & FLAG_REPEAT;
+        packed+=repeat;
+        if (m.joinFlags & FLAG_JOIN_GRID) {
+            assert(m.stepProfile.vEnd && m.lookahead.gridExit());
+            ++grid;
+        } else if (m.stepProfile.vEnd) {
+            ++paired;
+            fastestPair=std::max(fastestPair,m.stepProfile.vEnd);
+            assert(ring.following());
+            maskChanges+=m.isEMove()!=ring.following()->isEMove();
+        }
+        assert(bool(m.joinFlags & FLAG_JOIN_EXTRUDING)==(filamentPerMM>0));
+        assert(!m.isXNegativeMove() && !m.isYNegativeMove() && !m.isZMove() && !m.isENegativeMove());
+        for (unsigned copy=0; copy<=unsigned(repeat); ++copy) {
+            assert(done<sent);
+            const auto c=target(++done);
+            x+=m.delta[X_AXIS];
+            y+=m.delta[Y_AXIS];
+            e+=m.delta[E_AXIS];
+            zeroE+=m.delta[E_AXIS]==0;
+            assert(x==std::lround(c.X*scale[X_AXIS]) && y==std::lround(c.Y*scale[Y_AXIS]));
+            // Independent cumulative E demand, including fractional base-step carry.
+            assert(e==std::lround(double(c.E)*eScale));
+        }
+        ring.retireFront();
+        HAL::allowInterrupts();
+    }
+    // The first two slots were already protected on append. All other
+    // internal boundaries must retain a positive planned connection.
+    assert(sent==done && !ring.count() && packed+grid+paired==n-3);
+    assert(x==Printer::cartesianPlanner.lastQueuedSteps(X_AXIS));
+    assert(y==Printer::cartesianPlanner.lastQueuedSteps(Y_AXIS));
+    assert(std::fabs(e+double(Printer::extrusionPlanner.stepRemainder())-double(target(n).E)*eScale)<0.001);
+    std::printf("metric %u um %s E%u ratio %.8f L%u: %u G1 peak %u shared %u grid %u pair %u "
+                "(E-mask changes %u, max exit %u steps/s) zeroE %u XYZ/E %d %d 0 %d\n",
+                um,slope ? "3:4" : "X",eScale,filamentPerMM,advance,n,peak,packed,grid,paired,
+                maskChanges,unsigned(fastestPair),zeroE,x,y,e);
+};
+for (unsigned um : {10u,25u,50u,75u,100u,200u,500u})
+for (bool slope : {false,true}) {
+    metric(um,slope,256,0,0);
+    for (unsigned eScale : {256u,280u})
+        for (unsigned advance : {0u,35u}) metric(um,slope,eScale,0.04,advance);
+}
+// Exact half-step and one-step controls on the same straight 50 µm path.
+for (unsigned advance : {0u,35u}) {
+    metric(50,false,256,1.0/25.6,advance);
+    metric(50,false,256,1.0/12.8,advance);
 }
