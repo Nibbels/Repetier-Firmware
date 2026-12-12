@@ -115,6 +115,7 @@ def main():
         ]
         replay = build / "serial-replay"
         subprocess.run(compiler + [str(tests / "serial-protocol.cpp"), "-o", str(replay)], check=True)
+        subprocess.run([str(replay), "m3904-retired-wire"], check=True, timeout=10)
         subprocess.run([str(replay), "z-offset-host-barrier"], check=True, timeout=10)
         subprocess.run([str(replay), "panel-motion-handoff"], check=True, timeout=10)
         for scenario in ("prime-serial-processing", "prime-serial-paused", "completion-serial-processing", "completion-serial-paused"):

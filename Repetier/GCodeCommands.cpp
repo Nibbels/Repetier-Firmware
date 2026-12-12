@@ -81,7 +81,6 @@ void dispatchMachine(GCode* com) {
     case 3900:
     case 3901: return Calibration::configureZOffsetScan(com);
     case 3902: return Calibration::adjustBedMesh(com);
-    case 3904: return Calibration::reportBedMesh(com);
 
     // Strain gauge and pressure limits.
     case 3075: return setEmergencyPauseDigits(com);

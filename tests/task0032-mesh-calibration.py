@@ -23,7 +23,6 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     source = (REPO / 'tests/bed-mesh.cpp').read_text().split('static void wideGeometry()')[0]
     source = source.replace('bool queueBusy = false', 'bool cmpActive=false, driveDisabled=false, panelExcluded=false;\nbool queueBusy = false', 1)
     source = source.replace('bool blockAll=false, compensation=false;', 'bool blockAll=false; bool& compensation=cmpActive;')
-    source = source.replace('++drainCalls;', 'assert(panelExcluded); ++drainCalls;')
     source += r'''
     #include "Drv8711.h"
     #include <algorithm>
@@ -35,6 +34,15 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     #define ACCELERATION_MIN_XY 100
     #define ACCELERATION_MAX_XY 6000
     enum { UI_ACTION_MICROSTEPS_XY, UI_ACTION_MICROSTEPS_E };
+    namespace Commands {
+    enum class MotionWait { AllOutputs };
+    enum class PauseWait { Cancel };
+    bool waitForMotion(MotionWait, PauseWait) {
+        assert(panelExcluded);
+        queueBusy=false;
+        return true;
+    }
+    }
     using namespace EepromZones;
     // Internal EEPROM is a durable-byte adapter in this mesh replay;
     // actual Session/Storage are exercised by the tool-motion replay.
@@ -141,7 +149,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     source += micro.replace('UIDisplay::changeMicrostepSetting', 'edit', 1) + '\n};\n'
     source += r'''
     static void prepare() {
-        writeFailure=readFailure=-1;writeProtected=false;faultOnMeshService=false;
+        writeFailure=readFailure=-1;writeProtected=false;faultOnMeshServiceCall=0;
         loaded=true;failed=settingsFaultLatched=terminalAtCommit=false;
         reads=saves=driverWrites=derivedCalls=toolApplies=0;Printer::blockAll=false;
         driveDisabled=panelExcluded=cmpActive=false;
@@ -197,7 +205,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         assert(durable[0][24]==5 && Drv8711::modes[X_AXIS]==5 && Drv8711::modes[Y_AXIS]==5);
         assert(!workingMesh.available() && !cmpActive && !panelExcluded);
         // Cooperative service may latch a terminal fault during marker invalidation.
-        prepare();faultOnMeshService=true;ui.edit(UI_ACTION_MICROSTEPS_XY,1);
+        prepare();faultOnMeshServiceCall=serviceCalls+1;ui.edit(UI_ACTION_MICROSTEPS_XY,1);
         assert(Printer::blockAll && failed && !loaded && !workingMesh.available() && !cmpActive);
         assert(!saves && !driverWrites && !derivedCalls && Printer::stepsPerMm(X_AXIS)==40000);
         assert(durable[0][24]==5 && Drv8711::modes[X_AXIS]==5);

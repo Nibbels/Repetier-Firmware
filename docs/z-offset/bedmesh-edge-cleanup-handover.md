@@ -1,6 +1,10 @@
 # BedMesh: remove synthetic boundary cells — handover to profile storage / Task0032
 
-## Current checkpoint (2026-12-07)
+## Historical checkpoint (2026-12-07)
+
+This handover describes the 2026-12-07 profile-storage proposal. See the
+[current mesh commands](scans-and-persistence.md#what-changes-a-mesh-or-a-slot)
+and the [M3904 retirement](m3904-retirement.md) for subsequent changes.
 
 1. **Goal / remaining acceptance:** store only actual HBS measurement coordinates and shape samples. Clamp interpolation at the measured hull instead of materializing copies at machine boundaries. Align this cleanup with the ongoing normalized EEPROM profile before freezing its dimensions, resource budgets and format.
 2. **Source reference:** integration inspected at [1ee8f676](https://github.com/Nibbels/Repetier-Firmware/commit/1ee8f676b13d082a2dbd16ae4648ff20ba68091c); the last fully qualified main recorded in its Task0032 checkpoint is 162ba3d3 (#2104/#540/#1060), not the inspected development HEAD. Profile candidate [#176](https://github.com/Nibbels/Repetier-Firmware/pull/176) at [53b407cc](https://github.com/Nibbels/Repetier-Firmware/tree/53b407cc321c9d5bd4519dac2cd23a711243bde2), draft and not integrated; see its [checkpoint](https://github.com/Nibbels/Repetier-Firmware/blob/53b407cc321c9d5bd4519dac2cd23a711243bde2/task0032/2026-12-07/mesh-profile/README.md).

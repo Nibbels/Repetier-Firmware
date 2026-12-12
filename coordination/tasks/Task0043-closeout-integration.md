@@ -104,6 +104,8 @@ Task0043 and transferred CU065 are complete for their selected software scope. R
 
 ### Dated incoming0044/264 checkpoint —12 December2026
 
+**Superseded incoming snapshot:** PR #264 is now ready and independently accepted, B2 is complete and 0044 has synchronized newer Main. Use the [current integration record](Task0032-m3904-integration.md); the following earlier observations retain their original dated scope.
+
 Inspected0044 head698af387b3bef2e5b9f939281491367c8c127ea8 is documentation-only afterce2df920; source selection remains2 decoded commands /40 moves /L20. Main950 keeps the accepted2/24 control. No open planner PR was found. The worker's [current local composition](https://github.com/Nibbels/Repetier-Firmware/blob/698af387b3bef2e5b9f939281491367c8c127ea8/docs/task0044-timed-admission.md) explicitly reconciles Main950, separate M3904 removal and0044. The old2236/2196-B deficits are historical. The new local RF2000/v2 reserves after both margins are78/116 B with M3904 removal, or852/892 B with its two separate UI patches. They are not new950 resource measurements or an accepted final planner composition; SRAM before stack/interrupts and all joint service bounds remain to qualify.
 
 The observed100→118 E-reverse-pulse change under supply pacing remains an open, specifically assigned Worker-B/B2 investigation; do not duplicate that investigation or call its proposed cause established. The actual HeatWait terminal during repeat/reserved-next remains untested by the inspected grid (emergencyLocked stubfalse) and timed test (heater service excluded). Carry no second copy/successor activation, E tail or stale DMS regrant after the cut into the combined integration oracle.
