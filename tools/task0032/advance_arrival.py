@@ -397,33 +397,67 @@ def fixed_profile_slots(segment_slots, maximum, acceleration, join_rate):
     return periods,plan,recompute,roots
 
 
+def projected_lead(product,previous,pending):
+    """Integer projection of a raw unsigned Q16 rate*gain product.
+
+    With no positive pending work the closest endpoint may retain one
+    fractional unit. Positive debt or an integral target forces the floor.
+    """
+    assert 0<=product<16384*65536 and 0<=previous<=16383
+    lower=product//65536
+    upper=(product+65535)//65536 if pending<=0 else lower
+    return min(upper,max(previous,lower))
+
+
 def fixed_lead_sequence(segments,roots,join_rate):
-    """Lead after each completed slot, including atomic continuous joins.
+    """Exact Q16 FLOOR targets after completed slots, not held lead.
 
     Initial activation publishes zero. Advance mode never waits for a
     nominal E suffix; every terminal slot retires in the same vector.
-    A nonterminal completion publishes its attained root times Q16 gain;
+    A nonterminal completion uses its attained root times Q16 gain;
     a terminal completion either inherits that root into the successor
     (equal nominal joins) using the successor gain, or releases to zero.
-    The admitted ready chain has no other lead owner or inhibition.
+    Actual lead additionally depends on previous lead and pending debt
+    at each publication (projected_lead).
     """
+    return [q//65536 for q in fixed_lead_products(segments,roots,join_rate)]
+
+
+def fixed_lead_products(segments,roots,join_rate):
+    """Raw unsigned products before the slot's pending-dependent projection."""
     assert len(roots)==sum(n for n,_,_,_ in segments)
-    leads=[];offset=0
+    products=[];offset=0
     for i,(n,_,_,gain) in enumerate(segments):
         for k in range(n):
             rate=roots[offset+k]
-            if k+1<n:lead=rate*gain//65536
-            elif i+1<len(segments):
-                lead=min(join_rate,rate)*segments[i+1][3]//65536
-            else:lead=0
-            leads.append(lead)
+            if k+1<n:q=rate*gain
+            elif i+1<len(segments):q=min(join_rate,rate)*segments[i+1][3]
+            else:q=0
+            products.append(q)
         offset+=n
-    assert leads[-1]==0
-    return leads
+    assert products[-1]==0
+    return products
+
+
+def possible_held_units(products):
+    """Upper bound on L-F at every boundary, including the initial zero.
+
+    L is the actual lead and F its Q16 floor. Holding a fractional unit
+    requires the preceding lead to exceed the new floor. The projection
+    is monotone in previous lead and largest for nonpositive pending.
+    """
+    held=[0];upper=0
+    for q in products:
+        upper=projected_lead(q,upper,0)
+        held.append(upper-q//65536)
+    return held
 
 
 def fixed_signed_slots(segments,leads,ratio_nonzero):
-    """Ordered atomic base/optional ECMP/lead publications per admitted slot."""
+    """Ordered atomic base/optional ECMP events, then a lead boundary.
+
+    Include zero floor deltas since a held unit may be released there.
+    """
     slots=[];offset=0;old_lead=0
     for n,e,sign,_ in segments:
         for k in range(n):
@@ -432,13 +466,13 @@ def fixed_signed_slots(segments,leads,ratio_nonzero):
             lead=leads[offset];offset+=1
             events=[(sign,False)] if due else []
             if due and ratio_nonzero:events.append((sign,True))
-            if lead!=old_lead:events.append((lead-old_lead,False))
+            events.append((lead-old_lead,False))
             old_lead=lead;slots.append(events)
     assert offset==len(leads)
     return slots
 
 
-def signed_excursion_weights(slots):
+def signed_excursion_weights(slots,held=None):
     """Greedy earliest-end disjoint excursions with signed sum >=2.
 
     Each new alignment after the first requires such an excursion of
@@ -451,28 +485,40 @@ def signed_excursion_weights(slots):
     actual optional-store sequence. Keep atomic stores separate.
     Max suffix sum clamped to zero locates the earliest qualifying end.
     Greedy earliest end maximizes the number of disjoint intervals.
-    Starting at an arbitrary later slot with zero accumulator cannot
+    Starting at an arbitrary later slot with a fresh seed cannot
     find more ends than the globally started greedy pass in that range:
     its first end is no earlier and its subsequent starts no earlier.
+
+    For floor slots the signed lead sum of ANY interval of atomic
+    events differs by h_end-h_start, h=L-F in {0,1}. In the positive
+    pass allow an extra h_end only at the tested end. In the negative
+    pass seed each candidate start (including resets) with h_start.
+    Never add a held unit per event. The last event of each fixed slot
+    is its lead boundary, even if the floor does not change.
     """
     positive=[];negative=[];hits=[[],[]];acc=[0,0]
-    for events in slots:
+    if held is not None:assert len(held)==len(slots)+1 and held[0]==0
+    carry=0
+    for j,events in enumerate(slots):
         positive.append(sum(max(0,v) for v,_ in events))
         negative.append(sum(max(0,-v) for v,_ in events))
         count=[0,0]
-        for value,optional in events:
+        for k,(value,optional) in enumerate(events):
+            if held is not None and k+1==len(events):carry=held[j+1]
             for i,sign in enumerate((1,-1)):
                 v=sign*value
                 if optional and v<0:continue
-                acc[i]=max(0,acc[i]+v)
-                if acc[i]>=2:
-                    count[i]+=1;acc[i]=0
+                seed=carry if i else 0
+                acc[i]=max(seed,acc[i]+v)
+                if acc[i]+(0 if i else carry)>=2:
+                    count[i]+=1;acc[i]=seed
         for i in range(2):hits[i].append(count[i])
     return positive,negative,hits[0],hits[1]
 
 
-def signed_excursion_window(periods,weights,window):
-    pos,neg,p,m=(weighted_slot_window(periods,w,window) for w in weights)
+def signed_excursion_window(periods,weights,window,held=None):
+    pos,neg,p,m=(weighted_slot_window(periods,w,window,held if i==1 else None)
+                 for i,w in enumerate(weights))
     # Each disjoint interval also consumes >=2 favorable additions.
     p=min(p,pos//2);m=min(m,neg//2)
     # After the first alignment, signs alternate. Charge two boundary
@@ -531,13 +577,14 @@ def lower_slot_windows(periods,window):
     return times,ranges()
 
 
-def weighted_slot_window(periods, weights, window):
+def weighted_slot_window(periods, weights, window, entering=None):
     """All internal anchors lie in the window; first/last may lie outside."""
     assert len(periods)==len(weights)
     _,ranges=lower_slot_windows(periods,window)
     prefix=[0]
     for w in weights:prefix.append(prefix[-1]+w)
-    return max(prefix[right]-prefix[left] for left,right in ranges)
+    return max(prefix[right]-prefix[left]+(entering[left] if entering is not None else 0)
+               for left,right in ranges)
 
 
 def fixed_transition_upper(periods,terminal,window):
@@ -962,7 +1009,8 @@ class PreparedQueueEnvelope:
         assert scale_publications is None or type(scale_publications) is int and scale_publications>=0
         self.scale_publications=scale_publications
         self.fixed_profile=None
-        self.fixed_leads=None
+        self.fixed_leads=None  # Exact floor targets, independent of pending debt.
+        self.fixed_held=None
         self.fixed_signed_weights=None
         if fixed_join_rate is not None:
             assert type(fixed_join_rate) is int and 0<fixed_join_rate<=maximum and scale_publications==0
@@ -971,17 +1019,22 @@ class PreparedQueueEnvelope:
             if self.slots<=4096:
                 self.fixed_profile=fixed_profile_slots(self.segment_slots,maximum,acceleration,fixed_join_rate)
                 if advance:
-                    self.fixed_leads=fixed_lead_sequence(segments,self.fixed_profile[3],fixed_join_rate)
-                    self.fixed_signed_weights=tuple(signed_excursion_weights(fixed_signed_slots(segments,self.fixed_leads,ratio))
-                                                    for ratio in (False,True))
+                    products=fixed_lead_products(segments,self.fixed_profile[3],fixed_join_rate)
+                    self.fixed_leads=[q//65536 for q in products]
+                    self.fixed_held=possible_held_units(products)
+                    self.fixed_signed_weights=tuple(signed_excursion_weights(
+                        fixed_signed_slots(segments,self.fixed_leads,ratio),self.fixed_held)
+                        for ratio in (False,True))
         self.horizon=(maximum**2+2*acceleration-1)//(2*acceleration)
         self.segment_lead_sum=sum(maximum*g//65536 for _,_,_,g in segments)
         gain=max(g for _,_,_,g in segments)
+        # From initial zero L never exceeds the highest floor reached.
         self.maximum_lead=maximum*gain//65536
         # For |x-y|<=drop, |floor(sqrt(x))-floor(sqrt(y))|<=ceil(sqrt(drop)).
         # A Q16 floor product can change by at most ceil(gain*dRoot/65536).
         self.root_change=min(maximum,isqrt(2*acceleration-1)+1)
-        self.lead_change=min(self.maximum_lead,(gain*self.root_change+65535)//65536)
+        self.floor_change=min(self.maximum_lead,(gain*self.root_change+65535)//65536)
+        self.lead_change=min(self.maximum_lead,self.floor_change+1)
 
     def upper(self, window, ratio_units):
         base=self.base.base_upper(window,ratio_units)
@@ -993,7 +1046,12 @@ class PreparedQueueEnvelope:
         # separately charged. Normal final retirement releases lead;
         # no additional foreground lead/reset owner in this contract.
         lead_updates=slot_vectors+transitions if self.maximum_lead else 0
-        variation=slot_vectors*self.lead_change+transitions*self.maximum_lead
+        # With h=L-F, L' lies between L and F'. Thus (L'-L)+ <=
+        # (F'-F)+ and (L-L')+ + h' <= (F-F')+ + h. Charge at most
+        # one entering held unit across all slots and transitions,
+        # and none for whole-chain bounds (initial h=0).
+        variation=(slot_vectors*self.floor_change+transitions*self.maximum_lead+
+                   int(self.maximum_lead>0))
         # The fixture starts with zero DigitFlow scale. The caller must
         # bound every external scale publication for the ENTIRE prepared
         # chain, not use a replay maximum. A stable effective target
@@ -1037,11 +1095,17 @@ class PreparedQueueEnvelope:
             recompute=min(recompute,fixed_counts['recompute'])
             if self.fixed_leads is not None:
                 delta=[abs(y-x) for x,y in zip([0]+self.fixed_leads,self.fixed_leads)]
-                fixed_counts['leadVariation']=weighted_slot_window(periods,delta,window)
-                fixed_counts['leadPublications']=weighted_slot_window(periods,[int(v!=0) for v in delta],window)
+                held=self.fixed_held
+                fixed_counts['leadVariation']=weighted_slot_window(periods,delta,window,held)
+                # A deferred release can change lead on a flat floor.
+                # Each actual mutation consumes at least one unit of variation.
+                possible=[int(d!=0 or h) for d,h in zip(delta,held)]
+                fixed_counts['leadPublications']=min(fixed_counts['leadVariation'],
+                    weighted_slot_window(periods,possible,window))
                 variation=min(variation,fixed_counts['leadVariation'])
                 lead_updates=min(lead_updates,fixed_counts['leadPublications'])
-                direction=signed_excursion_window(periods,self.fixed_signed_weights[int(ratio_units!=0)],window)
+                direction=signed_excursion_window(periods,
+                    self.fixed_signed_weights[int(ratio_units!=0)],window,held)
         other=(zero_correction_other_upper(window,self.advance,self.positive_base,
                  self.negative_base,self.maximum_lead) if self.zero_correction_x_chain else None)
         stable=(stable_cmp_other_upper(window,self.advance,self.positive_base,
@@ -1158,6 +1222,56 @@ def prepared_queue_rare_work_self_test():
     return dict(validChains=valid,zeroTargetChains=zero_targets)
 
 
+def held_profile_self_test():
+    """Exercise late releases, joins and signed excursions independently."""
+    import random
+    # Slot two drops from 4 to a fractional target, slot three releases
+    # the remaining unit on a flat floor. Counting floor changes misses it.
+    segs=[(2,1,1,3000),(5,2,-1,1250)]
+    chain=PreparedQueueEnvelope(segs,100,5000,True,0,fixed_join_rate=100)
+    assert chain.fixed_leads==[4,1,1,1,1,1,0]
+    assert projected_lead(125000,4,0)==2 and projected_lead(125000,2,1)==1
+    assert projected_lead(65536,2,-1)==1 and projected_lead(0,1,-1)==0
+    assert chain.upper(1,0)['fixedProfileWindowCounts']['leadPublications']==3
+    # 5^2 - 3^2 = 2*a. A previously held unit makes a legal
+    # same-segment change twice the one-step floor bound.
+    c=PreparedQueueEnvelope([(5,5,1,16000)],20,8,True)
+    prior=projected_lead(5*16000,4,0)
+    assert c.floor_change==1 and prior-projected_lead(3*16000,prior,1)==c.lead_change==2
+    rng=random.Random(440432)
+    for _ in range(250):
+        segments=[]
+        for i in range(rng.randint(1,5)):
+            n=rng.randint(1,12)
+            segments.append((n,rng.randint(0,n),rng.choice((-1,1)),rng.randint(0,32768)))
+        # A successor may have just one slot to stop from the join.
+        join=rng.randint(1,100)
+        accel=rng.randint((join**2+1)//2,5000)
+        chain=PreparedQueueEnvelope(segments,100,accel,True,0,fixed_join_rate=join)
+        periods,_,_,roots=chain.fixed_profile
+        assert chain.fixed_leads==fixed_lead_sequence(segments,roots,join)
+        actual=[];last=0
+        for j,q in enumerate(fixed_lead_products(segments,roots,join)):
+            floor,frac=divmod(q,65536)
+            pending=rng.choice((-1,0,1))
+            nxt=floor+int(frac!=0 and floor<last and pending<=0)
+            assert nxt==projected_lead(q,last,pending)
+            assert floor<=nxt<=floor+chain.fixed_held[j+1]
+            actual.append(nxt);last=nxt
+        assert last==0
+        delta=[abs(y-x) for x,y in zip([0]+actual,actual)]
+        ratio=rng.randrange(2)
+        weights=signed_excursion_weights(fixed_signed_slots(segments,actual,ratio))
+        for w in (1,320001,16000000):
+            row=chain.upper(w,ratio)
+            assert weighted_slot_window(periods,delta,w)<=row['leadVariationUpperSteps']
+            assert weighted_slot_window(periods,[int(d!=0) for d in delta],w)<=row['leadPublicationCountUpper']
+            exact=signed_excursion_window(periods,weights,w)
+            for key,value in exact.items():
+                assert value<=row['fixedProfileDirectionEnvelope'][key],(key,actual,chain.fixed_leads)
+    return 252
+
+
 def prepared_queue_envelope_self_test():
     from math import isqrt
     import random
@@ -1172,7 +1286,11 @@ def prepared_queue_envelope_self_test():
         y=rng.randint(max(0,x-2*accel),min(maximum**2,x+2*accel))
         v0,v1=isqrt(x),isqrt(y)
         assert abs(v1-v0)<=c.root_change
-        assert abs((v1*gain>>16)-(v0*gain>>16))<=c.lead_change
+        assert abs((v1*gain>>16)-(v0*gain>>16))<=c.floor_change
+        prior=projected_lead(v0*gain,c.maximum_lead,0)
+        for pending in (-1,0,1):
+            actual=projected_lead(v1*gain,prior,pending)
+            assert abs(actual-prior)<=c.lead_change
         d=v0+v1
         if d:assert (32000000+d-1)//d>=c.period
         row=c.upper(rng.randint(1,160000),rng.randint(0,1<<23))
@@ -1188,9 +1306,9 @@ def prepared_queue_envelope_self_test():
     assert row["primaryAnchorCountUpper"]==50
     assert row["nominalFirstStoresUpper"]==50
     assert row["maximumLeadUpperSteps"]==99
-    assert row["sameSegmentLeadChangeUpperSteps"]==14
+    assert c.floor_change==14 and row["sameSegmentLeadChangeUpperSteps"]==15
     assert row["remainingTimer1WorkClassCountUpper"] is None
-    return tested+1
+    return tested+1+held_profile_self_test()
 
 
 def chain_envelope_self_test():

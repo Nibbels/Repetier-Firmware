@@ -467,16 +467,28 @@ def main():
     c.put(c.img.addr('Printer::xyMotion')+8, 1, 4)
     rejects(lambda: o.after_vector(before, 0, clock))  # Numerical ledgers cannot substitute for a STEP pulse.
     passed += 1
-    check_e_publication(17, 1, True, 8192, 1000, 0, 125, [1, 125])
-    check_e_publication(17, -1, False, 8192, 1000, 125, 0, [-1, -125])
-    check_e_publication(21, 0, True, 8192, 1000, 125, 125, [])
+    check_e_publication(17, 1, True, 8192, 1000, 0, 125, [1, 125], pending=0)
+    check_e_publication(17, -1, False, 8192, 1000, 125, 0, [-1, -125], pending=0)
+    check_e_publication(21, 0, True, 8192, 1000, 125, 125, [], pending=None)
     # Wrong lead and matching debt stores conserve balance, but violate the
     # independent profile target. Non-Timer1 vectors never own additions.
-    rejects(lambda: check_e_publication(17, 1, True, 8192, 1000, 0, 126, [1, 126]))
-    rejects(lambda: check_e_publication(17, 0, False, 8192, 1000, 0, 125, [125]))
-    rejects(lambda: check_e_publication(21, 0, True, 8192, 1000, 0, 125, [125]))
-    rejects(lambda: check_e_publication(21, 1, True, 8192, 1000, 125, 125, [1]))
+    rejects(lambda: check_e_publication(17, 1, True, 8192, 1000, 0, 126, [1, 126], pending=0))
+    rejects(lambda: check_e_publication(17, 0, False, 8192, 1000, 0, 125, [125], pending=0))
+    rejects(lambda: check_e_publication(21, 0, True, 8192, 1000, 0, 125, [125], pending=None))
+    rejects(lambda: check_e_publication(21, 1, True, 8192, 1000, 125, 125, [1], pending=None))
     passed += 4
+    # Same 1.907-step target, same old lead. Even a single nested
+    # service from +1 to 0 changes the required setter argument.
+    for balance, wanted, wrong in ((1, 1, 2), (0, 2, 1), (-1, 2, 1)):
+        check_e_publication(17, 1, True, 1250, 100, 4, wanted,
+                            [1, wanted-4], pending=balance)
+        rejects(lambda: check_e_publication(17, 1, True, 1250, 100, 4, wrong,
+                                             [1, wrong-4], pending=balance))
+        passed += 1
+    # A quiet vector retains its old lead even with positive pending work.
+    check_e_publication(17, 0, True, 1250, 100, 2, 2, [], pending=None)
+    rejects(lambda: check_e_publication(17, 0, True, 1250, 100, 2, 1, [-1], pending=None))
+    passed += 1
     # IRQ holes and nested services must not inflate a fixed-window total.
     f = dict(foregroundSlices=[(0, 10), (20, 40)], completedCalls={
         'UIDisplay::serviceDisplay()': [dict(start=30, end=39)],
@@ -491,10 +503,10 @@ def main():
     f['foregroundSlices'].append((0, 1))
     rejects(lambda: attribute_window(f, commands, irqs, 0, 40))
     passed += 2
-    assert passed == 77
+    assert passed == 81
     admission_controls = lookahead_read_controls()
     assert len(admission_controls) == 20
-    print('G1 queue witness: two-guard publication/NoMotion/X-primary/E-primary controls and 77 invalid ownership/lifecycle/retained-target/lead/accounting traces rejected; synthetic observer test only')
+    print('G1 queue witness: two-guard publication/NoMotion/X-primary/E-primary controls and 81 invalid ownership/lifecycle/retained-target/lead/accounting traces rejected; synthetic observer test only')
 
 
 if __name__ == '__main__':
