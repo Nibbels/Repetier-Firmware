@@ -190,8 +190,13 @@ def review_elapsed_arrival_source(z,root):
         # that getter/comment reproduces the qualified 60f7f0bc class exactly.
         # It changes no E state, timer register, rearm or pulse chronology;
         # actual foreground-mask/linked ownership bounds remain mandatory.
+        # Task0044 changes when a fractional release is requested.
+        # trackLead reads the locked balance and publishes through the same
+        # setter. It cannot reset a clock or bypass armTimer. The OCR,
+        # cooldown, disarm and compare owners are unchanged. Demand and the
+        # longest blocked interval still require independent measurement.
         ("ExtrusionOutput.h","class ExtrusionOutput {",None,
-         "8f52820c9e9e527eb1ad53f8810b56dffce95331eea5b443fad30cf7273f8eb5"),
+         "fdcf5aef54f37159c8aacf32daa4c09b96139eb7c0f16fd4f2e17a6bf8c13ebb"),
         ("PhysicalEClock.h","constexpr uint32_t timerHz","\ninline uint32_t bits",
          "f1765a892305720d2e1128c68e6d3fdd3965270fb51e9617f94f10138b5dc8e4"),
         ("PhysicalEClock.h","inline uint8_t takeOffset","\n}\n}",

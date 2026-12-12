@@ -7,7 +7,7 @@
 // The foreground fills and publishes slots. The step timer activates and retires them.
 class MoveQueue {
 public:
-    static constexpr uint8_t capacity = 24;
+    static constexpr uint8_t capacity = 40;
     static constexpr uint8_t warmupLines = 4;
     static_assert(warmupLines < capacity, "reserve a slot for the first move");
     static constexpr long warmupDelayTicks = 100000L; // historical planner refill delay
@@ -34,6 +34,9 @@ public:
     }
     PrintLine& slot(uint8_t index) { return slots_[index]; }
     PrintLine& writeSlot() { return slot(writeIndex_); }
+
+    void __attribute__((noinline)) extendLookahead();
+    bool storeRepeat();
 
     void publish(bool startsMotion) {
         nextIndex(writeIndex_);
@@ -81,6 +84,8 @@ public:
     }
 
 private:
+    static bool sameGrid(const PrintLine& a, const PrintLine& b);
+    static uint32_t gridGain(const PrintLine& move);
     static float estimateSeconds(const PrintLine& move, uint32_t totalSteps, uint32_t remainingSteps);
 
     PrintLine slots_[capacity];

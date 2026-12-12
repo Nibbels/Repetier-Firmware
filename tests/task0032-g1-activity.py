@@ -19,6 +19,7 @@ from foreground_fixture import Foreground, same_observed_call
 from g1_activity_witness import G1ActivityWitness, check_activity_partition, standby_layout
 from g1_manifest import G1Manifest, ManifestCommandForeground, expected_motion
 from linked_motion import Image
+from printline_layout import QUEUE_CAPACITY
 
 
 def reject(action):
@@ -113,12 +114,12 @@ def main():
         for depth, (role, start, end) in enumerate((('wait', 110, 700), ('periodic', 120, 600),
                 ('features', 130, 590), ('owner', 140, 580), ('clock', 150, 160)), 2):
             context[role] = dict(pc=layout[role], start=start, end=end, depth=depth, returnPc=0x1000+depth)
-        context['wait']['countAtEntry'] = 24
+        context['wait']['countAtEntry'] = QUEUE_CAPACITY
         context['clock'].update(returnPc=layout['clockReturn'], stamp=249)
         row['command']['standbyActivityCalls'] = [context]
         row['command']['activityStores'] = [dict(cycle=200 + 2*i, offset=i,
             value=(249 >> (8*i)) & 255, pc=layout['storePcs'][i], owner='standby',
-            standbyCall=0, queueCount=24, memoryQueueCount=24) for i in range(4)]
+            standbyCall=0, queueCount=QUEUE_CAPACITY, memoryQueueCount=QUEUE_CAPACITY) for i in range(4)]
         row['command']['lastActivityMs'] = 249
         return row
 
@@ -154,7 +155,10 @@ def main():
     change('writer outside wait', waiting, lambda r: context(r)['wait'].update(end=180))
     change('owner outside feature call', waiting, lambda r: context(r)['owner'].update(start=125))
     change('wrong nesting depth', waiting, lambda r: context(r)['owner'].update(depth=3))
-    change('not initially full', waiting, lambda r: context(r)['wait'].update(countAtEntry=23))
+    change('not initially full', waiting, lambda r: context(r)['wait'].update(countAtEntry=QUEUE_CAPACITY-1))
+    change('old capacity is not full', waiting, lambda r: context(r)['wait'].update(countAtEntry=24))
+    change('count exceeds ring', waiting, lambda r: stores(r)[0].update(
+        queueCount=QUEUE_CAPACITY+1, memoryQueueCount=QUEUE_CAPACITY+1))
     change('timestamp mismatch', waiting, lambda r: context(r)['clock'].update(stamp=250))
     change('writer byte mismatch', waiting, lambda r: stores(r)[0].update(value=248))
     change('unknown writer PC', waiting, lambda r: stores(r)[0].update(pc=layout['storePcs'][0]+2))
@@ -168,7 +172,7 @@ def main():
     change('wrong context ownership', waiting, lambda r: stores(r)[0].update(standbyCall=1))
     change('unassigned standby store', waiting, lambda r: stores(r).append(deepcopy(stores(r)[3])))
     change('inactive queue', waiting, lambda r: stores(r)[0].update(queueCount=0, memoryQueueCount=0))
-    change('queue shadow mismatch', waiting, lambda r: stores(r)[0].update(memoryQueueCount=23))
+    change('queue shadow mismatch', waiting, lambda r: stores(r)[0].update(memoryQueueCount=QUEUE_CAPACITY-1))
     change('direct NoMotion write', ordinary, direct)
     change('same-value direct NoMotion write', ordinary, lambda r: direct(r, 236))
     change('changed NoMotion without write', ordinary, lambda r: r['command'].update(lastActivityMs=237))

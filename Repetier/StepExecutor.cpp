@@ -85,7 +85,12 @@ inline bool StepExecutor::enableSteppers(PrintLine& move) {
     // Only the two fitted extruder channels exist. Do not generate a
     // variable-count shift while entering from the closed Timer1 path.
     static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2, "fitted motor wake channels");
-    const bool drivesExtruder = move.isEMove() || move.stepProfile.advanceL;
+    // A positive host extrusion can round to zero for several segments.
+    // Wake its tool before entering a chain that can use a later E step
+    // as braking distance. The Bresenham mask still drives base pulses.
+    const uint8_t printing=FLAG_JOIN_HOST | FLAG_JOIN_EXTRUDING;
+    const bool drivesExtruder = move.isEMove() || move.stepProfile.advanceL ||
+        (move.joinFlags & printing)==printing;
     if (drivesExtruder) {
         const uint8_t id = Extruder::current->id;
         if (id >= NUM_EXTRUDER)
@@ -126,13 +131,13 @@ inline void StepExecutor::updateAdvanceSteps(const PrintLine& move, uint16_t spe
 
     // Host gain <= 32768 with speed <= 31250, integer/direct gain <= 16384.
     // Both products fit uint32_t and the extracted lead is at most 16383.
-    const int16_t leadSteps = (uint32_t(speed) * uint16_t(move.stepProfile.advanceL)) >> 16;
+    const uint32_t lead = uint32_t(speed) * uint16_t(move.stepProfile.advanceL);
     HAL::forbidInterrupts();
     // A nested terminal or pressure IRQ may have inhibited E since the
     // unlocked calculation began. Never republish lead after inhibition.
     if (!Printer::extrusionOutput.blocked() && !Printer::blockAll &&
         !HAL::heaterLeaseFault() && !Printer::printJob.emergencyLocked())
-        Printer::extrusionOutput.setLeadSteps(leadSteps);
+        Printer::extrusionOutput.trackLead(lead);
     HAL::allowInterrupts();
 }
 
@@ -229,7 +234,7 @@ long StepExecutor::performQueueMove() {
         }
         }
 
-        // Lookahead holds a block until it has refreshed a queued step profile.
+        // A blocked slot must never arm a step.
         if (move->isBlocked()) {
             queue.releaseFront();
             return 2000;
@@ -576,25 +581,63 @@ PrintLine* StepExecutor::readyQueuedSuccessor() {
 }
 
 uint32_t StepExecutor::reserveQueuedExit(PrintLine& move) {
+    const bool repeat=(move.flags & (FLAG_REPEAT|FLAG_REPEAT_DONE))==FLAG_REPEAT;
     const uint16_t exit=move.stepProfile.vEnd;
-    if (!exit || exit>move.stepProfile.vMax || queuedBrakeRequested()
-        || move.isAbortAtEndstops() || hasQueuedOvertravel()) return 0;
-    auto* next=readyQueuedSuccessor();
-    if (!next) return 0;
-    // A cold motor may be enabled here, but the join is only granted
-    // if it is already settled. No wait while owning nonzero speed.
-    if (!enableSteppers(*next)) return 0;
-    return uint32_t(exit)*exit;
+    if ((!repeat && !exit) || exit>move.stepProfile.vMax || move.isAbortAtEndstops()) return 0;
+    const bool grid=move.joinFlags & FLAG_JOIN_GRID;
+    const bool brake=queuedBrakeRequested() || hasQueuedOvertravel();
+    if (!repeat) {
+        if (!grid && brake) return 0;
+        auto* next=readyQueuedSuccessor();
+        if (!next || !enableSteppers(*next)) return 0;
+        if (!grid) return uint32_t(exit)*exit;
+    }
+    auto& clock=stepClocks[FOR_QUEUE];
+    uint32_t bound=grid ? move.lookahead.gridExit() : 0;
+    // At or beyond the prepared horizon a full stop fits. Otherwise
+    // drop*n is strictly below vMax^2 and the product cannot wrap.
+    if (repeat && !brake) {
+        // The entire second segment is immutable, including on resume
+        // from part-way through the first. Its exit is either certified
+        // by the grid or conservatively taken as zero.
+        const uint32_t total=move.delta[move.primaryAxis];
+        const uint32_t ceiling=uint32_t(move.stepProfile.vMax)*move.stepProfile.vMax;
+        if (total>=clock.steps) bound=ceiling;
+        else {
+            bound+=(move.lookahead.accelerationPrim<<1)*total;
+            if (bound>ceiling) bound=ceiling;
+        }
+    }
+    // Load the remaining length only after the repeat calculation. Keeping
+    // both live forces AVR GCC 7 to spill six bytes and write SP in Timer1.
+    const uint32_t n=uint32_t(move.stepsRemaining);
+    if (n>=clock.steps) return brake ? 0 : bound;
+    const uint32_t gain=(move.lookahead.accelerationPrim<<1)*n;
+    if (brake) return clock.ticks>gain ? clock.ticks-gain : 0;
+    // A reachable join needs |entry^2-exit^2| of the available gain.
+    // Half the remainder bounds any hump above the higher endpoint.
+    // Flatten only small humps, keeping the original braking corridor.
+    if (clock.ticks && n>=2) {
+        const bool falling=clock.ticks>bound;
+        const uint32_t high=falling ? clock.ticks : bound;
+        const uint32_t change=high-(falling ? bound : clock.ticks);
+        if (gain>=change && (gain-change)/2 <= (high>>5))
+            clock.steps=falling ? UINT32_MAX : 0;
+    }
+    return bound;
 }
 
 uint32_t StepExecutor::startQueuedEnergy(PrintLine& move) {
+    stepClocks[FOR_QUEUE].ticks=0;
     return initializeQueuedEnergy(move,0);
 }
 
 uint32_t StepExecutor::initializeQueuedEnergy(PrintLine& move, uint16_t entry) {
     auto& clock=stepClocks[FOR_QUEUE];
-    clock.start(entry);
-    clock.ticks=uint32_t(entry)*entry;
+    // ticks already holds the attained energy, including the fraction
+    // lost if the previous floor root were squared again.
+    clock.peak=entry;
+    clock.epochs=0;
     queuedRate=entry;
     queuedExitEnergy=0;
     // A continuous join transfers the attained rate, not the nominal
@@ -630,7 +673,14 @@ uint32_t StepExecutor::queuedNextBoundary(const PrintLine& move, uint16_t target
     // separate ceiling multiply and clamp cannot change its result.
     // Above horizon the stop cap is nonbinding. Below horizon the
     // product is < ceiling, and the sum < 2*31250^2 (no overflow).
-    const uint32_t cap=left>=clock.steps ? UINT32_MAX : queuedExitEnergy+drop*left;
+    uint32_t cap=!clock.steps ? queuedExitEnergy :
+        left>=clock.steps ? UINT32_MAX : queuedExitEnergy+drop*left;
+    // A normal horizon is at most ceil(31250^2/2). UINT32_MAX marks
+    // a short falling profile inside that horizon, so the product fits
+    // and cruise reuse stays disabled. Hold until the braking ramp wins.
+    // A temporarily reduced rate may recover only up to the exit.
+    if (clock.steps==UINT32_MAX && cap>clock.ticks)
+        cap=clock.ticks>queuedExitEnergy ? clock.ticks : queuedExitEnergy;
     return PreparedQueuedProfile::boundedReducedEnergy(clock.ticks,drop,cap,
         uint32_t(targetRate)*targetRate);
 }
@@ -746,6 +796,26 @@ void StepExecutor::initializeQueuedPath(PrintLine& move) {
 }
 
 uint32_t StepExecutor::finishQueuedSegment(PrintLine& move, uint16_t anchor) {
+    // Keep the address and the completed energy while starting a fresh
+    // line. Do not fetch a later command or reuse a Bresenham remainder.
+    if ((move.flags & (FLAG_REPEAT|FLAG_REPEAT_DONE))==FLAG_REPEAT &&
+        !move.stepsRemaining && !move.isNoMove() &&
+        !Printer::blockAll && !Printer::printJob.emergencyLocked()) {
+        if (!queuedRate) {
+            InterruptProtectedBlock lock;
+            Printer::senseOffsetControl.revokeObservationLocked();
+        }
+        move.flags |= FLAG_REPEAT_DONE;
+        move.stepsRemaining=move.delta[move.primaryAxis];
+        initializeQueuedPath(move);
+        if (!queuedRate && queuedBrakeRequested()) {
+            queuedExitEnergy=0;
+            stepClocks[FOR_QUEUE].epochs=2;
+            updateAdvanceSteps(move,0);
+            return 1000;
+        }
+        return initializeQueuedEnergy(move,queuedRate)+anchor;
+    }
     // All physical outputs of the old slot are already low. The next
     // slot was protected by the pair planner for the entire reservation.
     // Abort/endstop paths remain stationary barriers.
@@ -753,8 +823,12 @@ uint32_t StepExecutor::finishQueuedSegment(PrintLine& move, uint16_t anchor) {
         auto* next=readyQueuedSuccessor();
         if (next && !Printer::blockAll && !Printer::printJob.emergencyLocked()
             && enableSteppers(*next)) {
-            const uint16_t entry=PreparedQueuedProfile::continuationRate(
-                next->stepProfile.vStart,move.stepProfile.vEnd,queuedRate);
+            uint16_t entry=queuedRate;
+            if (!(move.joinFlags & FLAG_JOIN_GRID)) {
+                entry=PreparedQueuedProfile::continuationRate(
+                    next->stepProfile.vStart,move.stepProfile.vEnd,queuedRate);
+                stepClocks[FOR_QUEUE].ticks=uint32_t(entry)*entry;
+            }
             if (!entry) {
                 InterruptProtectedBlock lock;
                 Printer::senseOffsetControl.revokeObservationLocked();

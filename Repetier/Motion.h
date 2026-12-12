@@ -20,6 +20,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <string.h>
 #include "QueueTask.h"
 #include "ManualMotion.h"
 #include "PreparedDirectProfile.h"
@@ -33,6 +34,10 @@ constexpr int FLAG_ABORT_AT_ENDSTOPS = 16;
 // Direct-slot-only stop mode. Both bits denote a distance request or a
 // switch request whose condition was reached; the foreground knows which.
 constexpr int FLAG_GUARDED_STOP_MASK = 96;
+// Queue-only. An identical second G1 shares storage, never the first
+// segment's Bresenham phase or the first segment's completion event.
+constexpr int FLAG_REPEAT = 32;
+constexpr int FLAG_REPEAT_DONE = 64;
 constexpr int FLAG_BLOCKED = 128;
 // Direct-slot-only aliases. Publish phase last; queued semantics unchanged.
 constexpr int FLAG_SCAN_PATH = FLAG_QUEUE_TASK;
@@ -44,6 +49,8 @@ constexpr int FLAG_JOIN_RETRACTING = 16;          // Negative post-flow E demand
 constexpr int FLAG_JOIN_STEP_PROFILE_READY = 1;  // The foreground has prepared the step ramp.
 constexpr int FLAG_JOIN_END_FIXED = 2;            // The right speed is fixed. Don't check this block or any block to the left.
 constexpr int FLAG_JOIN_START_FIXED = 4;          // The left speed is fixed. Don't check left block.
+constexpr int FLAG_JOIN_HOST = 128;               // Ordinary optimized, unguarded host motion.
+constexpr int FLAG_JOIN_GRID = 64;               // Exact primary energy crosses this boundary.
 
 enum DirectMovePhase : char {
     DIRECT_IDLE,
@@ -123,8 +130,29 @@ private:
         float speedY;
         float speedZ;
         float speedE;
-        float invFullSpeed; ///< Frozen binary32 reciprocal for quantized profile rates.
+        // Only the pair planner reads the reciprocal. After publishing
+        // the successor this word can hold the suffix braking bound.
+        float invFullSpeed;
+        uint32_t gridExit() const {
+            uint32_t energy;
+            memcpy(&energy,&invFullSpeed,sizeof(energy));
+            return energy;
+        }
+        void setGridExit(uint32_t energy) {
+            memcpy(&invFullSpeed,&energy,sizeof(energy));
+        }
+        // The last slot needs distance for admission and repeat matching.
+        // On a closed grid link retain the braking credit of its successor
+        // instead. Neither the active path nor Timer1 consumes this word.
         float distance;
+        uint32_t successorGain() const {
+            uint32_t gain;
+            memcpy(&gain,&distance,sizeof(gain));
+            return gain;
+        }
+        void setSuccessorGain(uint32_t gain) {
+            memcpy(&distance,&gain,sizeof(gain));
+        }
         uint32_t accelerationPrim;
     };
 

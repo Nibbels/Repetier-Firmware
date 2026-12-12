@@ -176,7 +176,7 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
         // exact metric for it and all guarded/internal motion.
         p->setSegmentGeometry(axisDistanceMM, ordinaryHost && occupancy >= MOVE_CACHE_LOW);
         if (!MotionPlanner::prepareCheckedMove(*p, axisDistanceMM, feedrate, occupancy, ordinaryHost, xyAccelerationLimit,
-                                               ordinaryHost ? &extrusion.requestedSteps : nullptr))
+                                               ordinaryHost ? &extrusion.requestedSteps : nullptr, &draft))
             return QueueMoveResult::Rejected;
     }
     if (Printer::blockAll || Printer::printJob.commandsBlocked())
@@ -218,9 +218,13 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
         Printer::layers.recordPlannedMove(move, Printer::stepsPerMm(Z_AXIS));
     }
     MotionPlanner::updateLookahead(queue);
+    if (ordinaryHost && pathOptimize && mode == QueueMoveMode::Ordinary)
+        p->joinFlags |= FLAG_JOIN_HOST;
+    MotionPlanner::recordSupply(*p);
     if (pathOptimize)
         Printer::extrusionOutput.postponeRelaxation();
-    queue.publish(true);
+    if (!ordinaryHost || !queue.storeRepeat()) queue.publish(true);
+    if (ordinaryHost) queue.extendLookahead();
     return QueueMoveResult::Published;
 } // prepareQueueMove
 

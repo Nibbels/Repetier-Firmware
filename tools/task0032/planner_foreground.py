@@ -157,8 +157,11 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
   f32=lambda v:struct.unpack('<f',struct.pack('<f',v))[0]
   motion_e=f32((prefix_e_steps+append_e_steps)/steps[3])
   menu_flow=fget(c,'Printer::menuExtrusionFactor')
-  digit=c.img.addr('Printer::digitCompensation')
-  digit_flow=struct.unpack('<f',bytes(c.mem[digit+13:digit+17]))[0]
+  digit_name='Printer::digitCompensation'
+  digit=c.img.addr(digit_name)
+  # The separately linked 0043 closeout drops the Digit CMP flag byte.
+  flow_offset={24:14,23:13}[c.img.sizes[digit_name]]
+  digit_flow=struct.unpack_from('<f',c.mem,digit+flow_offset)[0]
   assert menu_flow==digit_flow==1.
   requested=f32(f32(motion_e-e)*f32(menu_flow*digit_flow))
   requested=f32(requested*steps[3])
@@ -314,7 +317,7 @@ class PlannerForeground:
         if self.base <= address < q and self.clock.vector is None:
             index = (address-self.base)//pl.SLOT_SIZE
             active = c.get(q,2)
-            following = self.base+pl.SLOT_SIZE*((c.get(q+2)+1)%24) if active and c.get(q+4)>=2 else None
+            following = self.base+pl.SLOT_SIZE*((c.get(q+2)+1)%pl.QUEUE_CAPACITY) if active and c.get(q+4)>=2 else None
             assert self.base+pl.SLOT_SIZE*index not in (active, following), ('foreground overwrote reserved move', index)
             # This finite append enters with fewer than three published slots;
             # no old-tail replan is part of this fixture.

@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 import tempfile
 import time
+from advance_arrival import projected_lead
 from advance_chain_linked import replay_chains
 from nested_e_linked import (replay_nested, replay_initial_timer_phase,
                              replay_nested_rx, replay_rx_controls, replay_joint_peripherals,
@@ -421,7 +422,9 @@ def joint_serial_trial(mod,el,img,negative,advance,rate,ratio,late,e_steps=100,
             if not c.get(queue_count):
                 expected_lead=0
             elif count:
-                expected_lead=(gain*c.symget("StepExecutor::queuedRate",2))>>16
+                # This serial vector publishes all nominal/ECMP steps first.
+                product=gain*c.symget("StepExecutor::queuedRate",2)
+                expected_lead=projected_lead(product,before_lead,before_pending+base_add)
             else:
                 expected_lead=before_lead
             assert after_lead==expected_lead,(img.board,gain,completed,before_lead,after_lead,expected_lead)

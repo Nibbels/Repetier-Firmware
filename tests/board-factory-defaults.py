@@ -8,6 +8,7 @@ import subprocess
 FW = Path(__file__).resolve().parents[1] / "Repetier"
 
 # Independent frozen macro replacement text from 525e7ddf790b0abc4d5d41780214fdf43d783179.
+# Task0044 changes the factory Advance on each installed tool to 20 ms.
 # Split the oracle into common, model-specific and tool-count-specific parts
 # solely to avoid duplication in the fixture. The preprocessor sees the real
 # firmware headers, not synthetic substitutes. Exact tokens preserve literal types.
@@ -22,7 +23,7 @@ COMMON = {
     "EXT0_MAX_FEEDRATE": "25",
     "EXT0_MAX_START_FEEDRATE": "12",
     "EXT0_MAX_ACCELERATION": "6000",
-    "EXT0_ADVANCE_L": "0.0f",
+    "EXT0_ADVANCE_L": "20.0f",
     "EXT0_EXTRUDER_COOLER_SPEED": "255",
     "HEATED_BED_SENSOR_TYPE": "3",
     "HEATED_BED_PID_INTEGRAL_DRIVE_MAX": "80",
@@ -142,7 +143,7 @@ TOOLS = {
         "EXT1_MAX_FEEDRATE": "25",
         "EXT1_MAX_START_FEEDRATE": "12",
         "EXT1_MAX_ACCELERATION": "6000",
-        "EXT1_ADVANCE_L": "0.0f",
+        "EXT1_ADVANCE_L": "20.0f",
         "EXT1_EXTRUDER_COOLER_SPEED": "255"
     },
     "RF2000:1": {
@@ -157,7 +158,7 @@ TOOLS = {
         "EXT1_MAX_FEEDRATE": "25",
         "EXT1_MAX_START_FEEDRATE": "12",
         "EXT1_MAX_ACCELERATION": "6000",
-        "EXT1_ADVANCE_L": "0.0f",
+        "EXT1_ADVANCE_L": "20.0f",
         "EXT1_EXTRUDER_COOLER_SPEED": "255"
     },
     "RF2000v2:1": {
@@ -172,7 +173,7 @@ TOOLS = {
         "EXT1_MAX_FEEDRATE": "25",
         "EXT1_MAX_START_FEEDRATE": "12",
         "EXT1_MAX_ACCELERATION": "6000",
-        "EXT1_ADVANCE_L": "0.0f",
+        "EXT1_ADVANCE_L": "20.0f",
         "EXT1_EXTRUDER_COOLER_SPEED": "255"
     }
 }

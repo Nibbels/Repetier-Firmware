@@ -184,6 +184,31 @@ UNIT = 1 << 23
 # slot or raise an endpoint above vMax. Only this conservative manifest
 # arrival envelope transfers; endpoint profiles, queue phase, both actual
 # admission reads and all linked timing require fresh qualification.
+# Task0044 counts both logical segments of every repeat. storeRepeat
+# requires equal integer geometry and vMax; finishQueuedSegment starts
+# a fresh phase via initializeQueuedPath only after the last primary step.
+# Each grid exit is capped by both vMax values. The physical queue count
+# therefore cannot substitute for the complete logical manifest below.
+# Include the storage and suffix producer. Recheck actual owner, anchor,
+# elapsed time, E service and lead separately on each linked candidate.
+# Rounded E0/E1 now permits some extra grid exits within the same
+# ceilings. Earlier motor wake can defer admission but cannot emit E.
+# Base steps still use each segment's original mask and integer delta.
+# Clipping shallow falling grid/repeat peaks within the old horizon
+# preserves each step count and vMax. This transfers only the arrival
+# ceiling, not the distribution of periods or the executor cost.
+# Host Advance uses the unrounded axis increment only for positive
+# fractional E on straight XY. Only the Q16 gain changes, never the
+# nominal E request/steps, physical segments or vMax. Recheck lead,
+# activated joins, physical E service and all linked costs separately.
+# Shared nonnegative jump tests and successor credits preserve accepted
+# steps and per-slot ceilings. Re-measure every linked cost separately.
+# The unchanged binary32 scale now precedes the interval branch.
+# primarySteps is positive and unchanged. Recheck all linked timing.
+# Mixed XY supply changes realized vMax and the subsequent queue history.
+# The same arrival inequality applies per newly admitted immutable vMax.
+# The command/axis ceilings, signed base ledger and slot ownership remain.
+# Recompute the manifest and measure service and lead on the joint image.
 # CU057 at 08ff517a: against accepted Main 2f4d74d1, only Printer.cpp
 # changes among these 15 inputs. The typed foreground selector adds HeatWait
 # to the existing terminal cut; normal Stop, admitted geometry/vMax, nominal
@@ -192,16 +217,25 @@ UNIT = 1 << 23
 # control applies. No cut latency, masked cost or post-restart manifest transfers;
 # qualify the actual linked image separately.
 PINS = {
+    'Repetier/MoveQueue.cpp': 'f86bb126db524879d997b75f51891bdd88b30ccef6615539040bef87c21bc463',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
     'Repetier/Printer.cpp': '8c278f9bc7dad41ef2b3d89dddfc98221c7dda37ddf736e1a4d9d12b32efa64d',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
-    'Repetier/Motion.h': 'a8c43558858ee729a34a7dffd41cdf8c6d083367b8331866890dc147fd78e39a',
+    'Repetier/Motion.h': 'd487ec07e984306e8fead30486e4a54c1702e4ba82cef26d715af7b2f18b3c00',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
-    'Repetier/Motion.cpp': '4721e6ca895f1474d9d029c11990696c6f4e7f766a5c7787b2bbcb95346f8ed5',
-    'Repetier/MotionPlanner.cpp': '23808e03addd9cac760f75d512e3067400c2bc2b35be2f7e2ab4726af1b2fb5e',
+    'Repetier/Motion.cpp': '8b52a3321084284280b669941d777ce42cd95d6aab05d10a2d10040aafe16e67',
+    # Deep-queue pacing only limits new primary rates. No change to
+    # published ownership, rounded base E or the terminal-prefix rule.
+    'Repetier/MotionPlanner.cpp': 'b7fb442fc6f4b2cfa3fd29ac7fcf211cf5811f32775b46ea51b13f5b033b4be8',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
-    'Repetier/MoveQueue.h': '76163e77d6f6282eb13efab2c6d936a424559757e1ff578082b2d62fe5074ce3',
-    'Repetier/StepExecutor.cpp': '29b8eebf68b43af3c411aaa8450d20fc92d0bd045e4de034ba795c3dea4c4590',
+    'Repetier/MoveQueue.h': 'c972835029827cd19025d7bda98b712242c87fb128965e6c2012952dafe0eac4',
+    # c9d31851 reads stepsRemaining after computing the immutable repeat
+    # credit. No step, store or admission intervenes. The same 32-bit
+    # length, vMax and E ledger bound this manifest. Remeasure linked costs.
+    # Fractional pressure release changes only the lead and its signed
+    # debt together. Bresenham, nominal E and the immutable ceilings are
+    # unchanged. Its variation and linked service need their own bounds.
+    'Repetier/StepExecutor.cpp': '586275ced9a3742f50efe35fdf5544a859616646b5629a654ca28ea2c505f096',
     'Repetier/SenseOffsetMinimum.h': 'f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047',
     'Repetier/SenseOffsetControl.h': 'b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4',
     'Repetier/StepExecutor.h': 'b6f26c0162e2b67a1acd10fbeee85cb2ad8ac5106f9efd58d9bd105fd3994973',
@@ -217,6 +251,7 @@ def ceildiv(n, d):
 def controls(root):
     sys.path.insert(0, str(root / 'tools/task0032'))
     from advance_arrival import NominalChainEnvelope
+    from printline_layout import QUEUE_CAPACITY
 
     digests = {name: hashlib.sha256((root/name).read_bytes()).hexdigest()
                for name in PINS}
@@ -227,8 +262,10 @@ def controls(root):
     # profile pair, nominal store or physical-service schedule is generated.
     # It may exceed queue capacity: future records are not simultaneously
     # resident. The test claims no firmware enqueue/retire execution.
-    for case in range(160):
-        count = (1, 2, 4, 25, 49)[case % 5]
+    # Keep every existing seeded control, then test one more than one or
+    # two complete rings for all four correction ratios.
+    counts = (1, 2, 4, 25, 49)*32 + (QUEUE_CAPACITY+1,)*4 + (2*QUEUE_CAPACITY+1,)*4
+    for case, count in enumerate(counts):
         manifest = []
         for _ in range(count):
             n = rng.randint(1, 24)

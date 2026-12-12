@@ -1,7 +1,8 @@
 """Current AVR PrintLine addresses used by linked fixtures, checked against ELF DWARF."""
 
 SLOT_SIZE = 65
-QUEUE_METADATA = 24 * SLOT_SIZE
+QUEUE_CAPACITY = 40
+QUEUE_METADATA = QUEUE_CAPACITY * SLOT_SIZE
 QUEUE_COUNT = QUEUE_METADATA + 4
 QUEUE_SIZE = QUEUE_COUNT + 1
 

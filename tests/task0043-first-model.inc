@@ -265,7 +265,8 @@ void strictExecuteHost(GCode* command){
 }
 static void strictOuterStop(){
     strictBoot();Printer::extrusionOutput.postponeRelaxation();
-    strictHost(160,256,28,true);strictHost(160,256,28,true);
+    // Exercise stop with two physical slots even when duplicate G1s can share storage.
+    strictHost(160,256,28,true);strictHost(161,256,28,true);
     PrintLine::queue.activateFront();strictPreparedFence();strictWaitRemainder=123456;
     const unsigned discarded=strictTimerDiscards;
     // Future commands remain in the real host FIFO throughout the old wait.
@@ -351,7 +352,8 @@ static void strictMinimumPaths(){
 
     // Same-height custom purge intentionally stays part of the same minimum.
     strictBoot();auto* samePurge=strictHost(160,256,28,true);
-    auto* sameModel=strictHost(160,256,28,true);
+    // Distinct physical slots are required for the two activation calls.
+    auto* sameModel=strictHost(161,256,28,true);
     strictStart(samePurge);strictRetireOne();strictStart(sameModel);
     --sameModel->stepsRemaining;
     assert(strictMinimumHeight()==256&&strictEligible(sameModel,256)&&!strictLayer.resetPending());
@@ -467,7 +469,8 @@ void strictMain(){
     // Geometric XYZ/high prefixes are covered separately and do not close.
     strictBoot();Printer::disableCMPnow();strictHost(160,256,28,false);
     assert(!strictLayer.unusedOpening()&&"unsupported first model kept a delayed opening");
-    Printer::zMotion.enableCompensation();strictHost(160,256,28,false);strictRetireAll();
+    // Keep distinct retirements on the two sides of the compensation boundary.
+    Printer::zMotion.enableCompensation();strictHost(161,256,28,false);strictRetireAll();
     assert(!strictLayer.unusedOpening());
     strictBoot();strictHost(160,512,28,false);strictHost(160,512,28,true);strictRetireAll();
     assert(!strictLayer.unusedOpening()&&strictMinimumHeight()==512);
@@ -499,10 +502,10 @@ void strictMain(){
     first=strictHost(160,256,28,true);strictPreparedFence();strictRetireAll();
     assert(first==&PrintLine::queue.slot(0)&&PrintLine::queue.readIndex()==1);
     strictCompletion(false);strictRestoreAfterPresentation();
-    for(unsigned i=0;i<23;++i)strictHost(16,256,0,false);
-    assert(PrintLine::queue.count()==23&&strictLayer.unusedOpening());
+    for(unsigned i=0;i<MoveQueue::capacity-1U;++i)strictHost(16+(i&1),256,0,false);
+    assert(PrintLine::queue.count()==MoveQueue::capacity-1U&&strictLayer.unusedOpening());
     auto* reused=strictHost(160,256,28,true);
-    assert(reused==first&&PrintLine::queue.count()==24&&!strictLayer.unusedOpening());
+    assert(reused==first&&PrintLine::queue.count()==MoveQueue::capacity&&!strictLayer.unusedOpening());
     strictRevokedFence();strictRetireAll();
 
     // Actual AllOutputs must drain Advance lead, even with zero initial pending.

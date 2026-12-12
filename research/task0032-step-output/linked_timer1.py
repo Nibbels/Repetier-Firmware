@@ -55,6 +55,11 @@ def load_interpreter():
     # Accept only explicitly supported PrintLine layouts; caller independently
     # verifies DWARF field offsets before running the compact fixture.
     change("size=103 if new else 119", "size=img.sizes['PrintLine::direct'] if new else 119")
+    # The archived setup placed metadata after 24 entries. Keep its exact
+    # historical layouts and admit only the reviewed 40 x 65 byte extension.
+    # Current callers also pin the active MoveQueue size and offsets in DWARF.
+    change("m=q+24*size", "total=img.sizes['PrintLine::queue'];"
+           "assert total==24*size+5 or (size==65 and total==40*size+5);m=q+total-5")
     # Explicit historical and current slot layouts. The active replay
     # additionally verifies every offset against the actual ELF DWARF.
     change("c.put(move+3,100000,4)", "c.put(move+3,100000,4) if not (new and size in (95,93,85,69,65)) else None")

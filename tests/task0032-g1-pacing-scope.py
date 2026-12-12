@@ -13,19 +13,23 @@ from g1_period_scope import (AX, BOARDS, board_coverage, declared_oracle,
     review_pacing_source, verify_pacing_and_e_rest, authenticated_lookahead_schema,
     digest, LEGACY_SINGLE_READ_SCHEMA, SINGLE_GUARD_QUEUE_OBSERVER)
 from g1_queue_witness import LOOKAHEAD_SCHEMA
+from printline_layout import QUEUE_CAPACITY
 
 
-def fixture(board, oracle):
+def fixture(board, oracle, occupancy=6):
     # A declared count6 fixture, with scalar goldens fixed independently of the
     # verifier's computed table. E maximum144 is cap-limited: ceil(2*F_CPU/144).
+    assert occupancy == 6 or occupancy >= 10
+    x_max, e_max, e_rest = (141, 144, 222223) if occupancy == 6 else (
+        1523, 2560 if board == 'RF2000v2' else 2800, oracle['ePeriod'])
     expected = [s for s in oracle['expected'] if s['primarySteps']]
     planner = dict(generations=[], publications=[], activations=[], oldTailTransactions=[],
-                   completedCalls=[], countEvents=[dict(cycle=0, count=6, kind='declared')])
+                   completedCalls=[], countEvents=[dict(cycle=0, count=occupancy, kind='declared')])
     row = dict(board=board, initialPlanner=dict(maxFeedrate=[150., 150., 9., 50.]),
                actualPlanner=planner, armedPrimaryPeriods=[])
     for i, spec in enumerate(expected):
         g, t, axis = spec['line'], 100+i*100, spec['primaryAxis']
-        snapshot = dict(maximumRate=141 if axis == 0 else 144,
+        snapshot = dict(maximumRate=x_max if axis == 0 else e_max,
                         acceleration=AX if axis == 0 else oracle['eAcceleration'],
                         startRate=0, endRate=0, leadGain=163 if axis == 0 else 0,
                         remaining=1, deltaSigned=deepcopy(spec['deltaSigned']), joinFlags=9)
@@ -35,10 +39,10 @@ def fixture(board, oracle):
         planner['generations'].append(state)
         planner['publications'].append(dict(generation=g, cycle=t+90, **snapshot))
         planner['activations'].append(dict(generation=g, cycle=5000+t, **snapshot))
-        row['armedPrimaryPeriods'].append(dict(generation=g, period=222223 if axis == 3 else 1))
+        row['armedPrimaryPeriods'].append(dict(generation=g, period=e_rest if axis == 3 else 1))
         def call(kind, start, end):
             planner['completedCalls'].append(dict(line=g, kind=kind, start=t+start, end=t+end,
-                                                  callerRestored=True, countAtEntry=6))
+                                                  callerRestored=True, countAtEntry=occupancy))
         call('PrintLine::prepareQueueMove(', 0, 99)
         for start in (10, 21, 32):
             call('Printer::prepareDestinationSteps(', start, start+8)
@@ -62,6 +66,11 @@ def main():
                    if board == 'RF2000v2' else
                    [21, 42, 64, 84, 105, 125, 144, 164, 183, 202, 2800])
         assert [oracle['pacing']['e'][q]['maximum'] for q in range(11)] == egolden
+        for axis in ('x', 'e'):
+            table = oracle['pacing'][axis]
+            assert all(table[q] == table[10] for q in range(10, QUEUE_CAPACITY+1))
+        high = verify_pacing_and_e_rest(fixture(board, oracle, QUEUE_CAPACITY-1), oracle)
+        assert {m['occupancy'] for m in high['checkedMaxima']} == {QUEUE_CAPACITY-1}
         row = fixture(board, oracle)
         result = verify_pacing_and_e_rest(row, oracle)
         assert len(result['checkedMaxima']) == 36 and len(result['eOnlyRestPeriods']) == 12
@@ -81,6 +90,10 @@ def main():
         else:
             raise AssertionError(('scope mutant accepted', name))
     baseline, oracle = rows['RF1000'], oracles['RF1000']
+    rejection('full_before_publication', lambda: verify_pacing_and_e_rest(
+        fixture('RF1000', oracle, QUEUE_CAPACITY), oracle))
+    rejection('old_producer_large_count', lambda: verify_pacing_and_e_rest(
+        fixture('RF1000', oracle, QUEUE_CAPACITY-1), oracle, LEGACY_SINGLE_READ_SCHEMA))
     def changed(name, mutate):
         row = deepcopy(baseline)
         mutate(row)
@@ -117,7 +130,7 @@ def main():
         path.write_text(text.replace(before,
             'prepareCheckedMove(*p, axisDistanceMM, feedrate, queue.count(), ordinaryHost'))
         rejection('reread_count_instead_of_shared_occupancy', lambda: review_pacing_source(root))
-    assert len(rejected) == 6
+    assert len(rejected) == 8
     document = dict(observerSourceSha256={'g1_queue_witness.py': digest(ROOT/'tools/task0032/g1_queue_witness.py')},
                     rows=[dict(actualPlanner=dict(lookaheadSchema=LOOKAHEAD_SCHEMA))])
     assert authenticated_lookahead_schema(document,ROOT) == LOOKAHEAD_SCHEMA
@@ -130,9 +143,9 @@ def main():
     false_producer['observerSourceSha256']['g1_queue_witness.py'] = SINGLE_GUARD_QUEUE_OBSERVER
     rejection('current_observer_cannot_claim_old_identity',lambda:authenticated_lookahead_schema(false_producer,ROOT))
     rejection('current_source_cannot_pass_historical_pin',lambda:review_pacing_source(ROOT,LEGACY_SINGLE_READ_SCHEMA))
-    assert len(rejected) == 10
+    assert len(rejected) == 12
     print('Pacing scope: four synthetic boards, complete36/12 coverage, independent policy goldens; '
-          'ten focused controls rejected. No firmware/physical/deadline proof.')
+          'twelve focused controls rejected. No firmware/physical/deadline proof.')
     for name, _ in rejected:
         print('rejected:', name)
 

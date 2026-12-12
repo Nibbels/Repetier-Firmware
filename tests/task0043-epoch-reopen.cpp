@@ -200,10 +200,10 @@ static void reset(){
     // Advance lead already emitted, leaving a negative tail on drain().
     extrusionOutput.setAdvanceEnabled(true);extrusionOutput.setLeadSteps(2);extrusionOutput.addSteps(-2);
     // Wrap the actual ring and leave three old tagged slots reachable.
-    for(unsigned i=0;i<27;++i){
+    for(unsigned i=0;i<MoveQueue::capacity+3U;++i){
         auto& p=queue.writeSlot();prepare(p,true);
         assert(senseOffsetMinimum.publish(p,256,true,false,true,oneMM));queue.publish(false);
-        if(i<24){InterruptProtectedBlock lock;auto* active=queue.activateFront();
+        if(i<MoveQueue::capacity){InterruptProtectedBlock lock;auto* active=queue.activateFront();
             senseOffsetMinimum.activate(*active,256);queue.retireFront();}
     }
     assert(queue.count()==3&&senseOffsetMinimum.eligible(queue.activateFront(),256,true,true));

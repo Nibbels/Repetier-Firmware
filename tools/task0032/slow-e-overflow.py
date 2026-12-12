@@ -87,6 +87,13 @@ PINS = {
     # definition/declaration reconstructs both old blobs byte-for-byte.
     # No queued state, store, period, IRQ or epoch owner changes in this delta.
     # Keep every settled-epoch premise and recompute all linked image costs.
+    # Task0044: the fixed plateau epoch excludes segment transitions.
+    # The remaining-step load now follows the immutable repeat calculation.
+    # No store, call or interrupt boundary was moved across the load.
+    # Grid/repeat ownership acts at activation and retirement. The
+    # foreground-only supply estimate cannot enter Timer0/Timer1.
+    # The steady cache path, E writer, OCR0B and grant tests are intact.
+    # Re-measure vector costs, no transfer of timing or admission claims.
     # Task0043 versus 5ce2dcd4: activation/finish, direct, blocked and limit
     # hooks remain outside this healthy settled epoch. The positive-base
     # hook only saturates an observation byte; it does not write E debt,
@@ -94,9 +101,10 @@ PINS = {
     # A new foreground Z correction ends the existing zero-pending-CMP
     # premise; neither source review nor a smaller cost extends that scope.
     # Bind both new callees, not only their executor call sites.
-    "StepExecutor.cpp": "448c9b93aed47050fd47aa33ce28b4815c4cb31d",
-    # Added read-only widened balance getter; the physical E owner is unchanged.
-    "ExtrusionOutput.h": "b5c93a59e32d3b7b2f5e2fe6d986c02626c8c2c4",
+    "StepExecutor.cpp": "72db4a4075132fa8244ea0eb430d89790bf595f5",
+    # The pure E epoch has zero gain. Even with Advance enabled the
+    # zero target is exact. Keep charging the full linked lead path.
+    "ExtrusionOutput.h": "d2329eff88805d6b25e5b290e6ccd7aa1f2509b9",
     "SenseOffsetControl.h": "c18f8cc445ba51b623c46ef73dc3a420155a5824",
     "SenseOffsetMinimum.h": "31a5fd3b2b6836281340c49b6d6a278ad691a625",
     "CompareDeadline.h": "c4274bac4c853f3ac08bdb6ed691e1388e1f6ec5",
@@ -115,7 +123,7 @@ PINS = {
     # shared four-entry constant. No slot layout or settled E path change.
     # Task0043 adds minimum-owner friendship and direct-reservation revocation;
     # neither changes the admitted steady queue geometry or its E ownership.
-    "Motion.h": "156bcc788b72051b5b1008f19622beddedda0b3a",
+    "Motion.h": "bacfd2ae77f07218fefaf8ff3daadc20752689d6",
     "ManualMotion.h": "abe33a5e66e12e167eb8214beab1da6df9d7b2c7",
     # CU062: appended DiagnosticStorage terminal and common foreground admission.
     # Healthy phase/terminal checks, motion admission and Timer0/Timer1 owners
@@ -133,7 +141,7 @@ PINS = {
     # resumes its queue. No terminal-cut or post-restart response is covered;
     # preserve all epoch premises and recompute actual linked costs.
     "PrintJob.h": "9d19f0ee3d078bc6c1d05868bf7aaca09125d1aa",
-    "MoveQueue.h": "11e41bae06f4679ecf365f0ef05223e22972a5a8",
+    "MoveQueue.h": "8e86ba175b2f51bdf6aa66beba201f737eb3893a",
     "ZMotion.cpp": "66f6b1643be1272f5a653f62624acc8f9008b921",
     # Task0043 adds only the read-only applied/target equality query.
     "ZMotion.h": "6d5f0cd98c18780f5736e4b10227b33378f66c3b",

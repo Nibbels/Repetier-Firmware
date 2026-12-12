@@ -88,6 +88,10 @@ jobs:
               exit 1
             fi
           done
+      - name: Verify lookahead, supply pacing and terminal motion on native images
+        run: |
+          export PATH="$RUNNER_TEMP/avr-toolchain/bin:$PATH"
+          python3 -B tools/task0044/run-linked.py --artifacts "$RUNNER_TEMP/native-evidence"
       - name: Compare exact canonical and native linked images
         env:
           GH_TOKEN: ${{ github.token }}

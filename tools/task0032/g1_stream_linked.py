@@ -23,7 +23,7 @@ sys.dont_write_bytecode = True
 import printline_layout as pl
 from advance_chain_linked import (prepare_chain, MotionPathCharge, OUTPUT,
                                  PREPARED_ACCELERATION, primary_edge_timing)
-from advance_arrival import fixed_profile_slots
+from advance_arrival import fixed_profile_slots, projected_lead
 from command_foreground import CommandForeground, required_layout as command_layout
 from dms_foreground import required_layout as dms_layout
 from foreground_fixture import (Foreground, prepare_image, ui_layout,
@@ -203,14 +203,19 @@ def attribute_window(foreground, commands, irqs, start, end):
                 scope='Entire first-wire-to-last-ACK interval; command/service residuals include polling; no independent workload or worst-case bound')
 
 
-def check_e_publication(vector, nominal_delta, active, gain, rate, before_lead, lead, stores):
+def check_e_publication(vector, nominal_delta, active, gain, rate, before_lead, lead, stores,
+                        *, pending):
     """Independent Advance target and signed base/lead publication contract.
 
     Balanced debt alone would accept a wrong lead that is later retracted.
     The ordinary profile owns its target; other vectors cannot change it.
+    None denotes a vector without a lead update.
     """
     if vector == 17:
-        assert lead == ((gain * rate) >> 16 if active else 0)
+        product = gain * rate if active else 0
+        expected_lead = (before_lead if pending is None else
+                         projected_lead(product, before_lead, pending))
+        assert lead == expected_lead
         lead_delta = lead - before_lead
         expected = ([1 if nominal_delta > 0 else -1] * abs(nominal_delta)
                     + ([lead_delta] if lead_delta else []))
@@ -304,6 +309,7 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     clock = NestedE(c, False, charge.cmp_gate, cmp_pre_gate=charge.cmp_pre_gate,
         rx=rx, rx_bounds=receiver_bounds(transport), tx=tx,
         tx_bounds=transmitter_bounds(transport), peripherals=per)
+    clock.watch_lead()
     # The base constructor retains its original single-G1 oracle. These
     # observers are attached before the first timed foreground instruction.
     fg = Foreground(c, clock, planner_initial=initial)
@@ -391,9 +397,19 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
         base_delta = step['nominalEDelta']
         nominal_e += base_delta
         lead = c.symget(OUTPUT,2,2,signed=True)
+        # A nested Timer0 pulse may have changed the balance after the
+        # nominal store. Observe the locked setter, including no-op targets.
+        pending_at_lead = None
+        if clock.lead_calls:
+            (previous, pending_at_lead, target), = clock.lead_calls
+            assert vector == 17 and previous == before_lead and target == lead
+        else:
+            assert lead == before_lead
+            # initialize_planner enables Advance for this entire manifest.
+            assert not step['primarySlots'] and step['activeGeneration'] == step['generation']
         check_e_publication(vector,base_delta,step['activeGeneration'] is not None,
             step['activeLeadGain'],c.symget('StepExecutor::queuedRate',2),before_lead,
-            lead,[delta for _,delta in clock.base_stores])
+            lead,[delta for _,delta in clock.base_stores],pending=pending_at_lead)
         events=list(clock.base_stores)
         for i,(stamp,delta) in enumerate(clock.base_stores):
             e_publications.append(dict(cycle=stamp,delta=delta,kind='base' if i<abs(base_delta) else 'lead'))

@@ -14,7 +14,7 @@ from collections import deque
 from advance_chain_linked import (OUTPUT, PREPARED_ACCELERATION, prepare_chain,
                                   MotionPathCharge, signed_epoch_trace, other_queue_reason,
                                   primary_edge_timing)
-from advance_arrival import NominalChainEnvelope, PreparedQueueEnvelope
+from advance_arrival import NominalChainEnvelope, PreparedQueueEnvelope, projected_lead
 from timer0_compare import compare_times
 from usart_rx import UsartRx
 
@@ -136,9 +136,17 @@ class NestedE:
         self.rx_longest=None;self.rx_long_gaps=0
         self.rx_admission_opportunities=0
         self.debt=c.img.addr(OUTPUT)
+        self.lead_pc=None
+        self.lead_calls=[]
         self.original_read=c.read;self.original_write=c.write
         self.original_boundary=c.boundary
         c.read=self.read;c.write=self.write;c.boundary=self.boundary
+
+    def watch_lead(self):
+        # Only the motion trials require this linked symbol. Synthetic
+        # transport and foreground-only images have no Advance routine.
+        self.lead_pc,=(addr for name,addr in self.c.img.symbols.items()
+                       if name.startswith('ExtrusionOutput::setLeadSteps('))
 
     def now(self):
         return self.entry+self.c.cy
@@ -615,6 +623,16 @@ class NestedE:
             self.previous=True
         else:
             self.instruction_pc=pc
+            if pc==self.lead_pc and self.vector==17:
+                # The E timer can settle pending work after the base store.
+                # Sample the signed balance and int16_t argument at the
+                # locked setter, including calls which store no change.
+                assert not c.flag(7) and not self.partial
+                pending=self.entry_pending+sum(d for _,d in self.base_stores)
+                pending+=sum(d for r in self.records for _,d in r["stores"])
+                assert self.active is None and pending==c.get(self.debt,2,signed=True)
+                self.lead_calls.append((c.get(self.debt+2,2,signed=True),pending,
+                                        c.r[24] | c.r[25]<<8))
             if self.stamp_witness is not None:self.stamp_witness.boundary(pc)
             self.instruction=c.img.code[pc]
             _,op,args,_=self.instruction
@@ -632,6 +650,8 @@ class NestedE:
         else:
             self.stop_pc=0x3fffe;self.stop_returns=[]
         self.vector=vector;self.entry=entry;self.t1_elapsed=t1_elapsed
+        self.lead_calls=[]
+        self.entry_pending=c.get(self.debt,2,signed=True)
         self.base_stores=[];self.records=[];self.rx_records=[];self.tx_records=[];self.peripheral_records=[];self.previous=False
         c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
         c.cy=0
@@ -854,6 +874,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     if commands:tx_initial.update(scope='empty conditional warm TX; no seeded publication; all new bytes must come from actual foreground',udreInitiallyEnabled=False)
     clock=NestedE(c,defer_sreg,charge.cmp_gate,cmp_pre_gate=charge.cmp_pre_gate,rx=rx,rx_bounds=rx_bounds,peripherals=peripherals,
                   tx=tx,tx_bounds=tx_bounds)
+    clock.watch_lead()
     fg=Foreground(c,clock,dms=dms,commands=commands,command_mode=command_mode,planner_initial=planner_initial) if foreground else None
     if mesh_service is not None:
         fg.mesh_service=mesh_service
@@ -865,7 +886,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
     assert c.symget("Printer::extrusionCompensation",4,signed=True)==ratio_units
     slots=[0]*len(segments);nominal=[0]*len(segments)
     periods=[];base_times=[];minimum_periods=[None]*len(segments);primary_rises=[]
-    observed_slot_leads=[];extra_lead_updates=0
+    observed_floor_targets=[];extra_lead_updates=0
     publications=[];alignments=[];motion=[];motion_own=[];classes=[]
     services=[];rises=[];waits=[];other_reasons=[]
     requests=deque();max_debt=max_age=max_wait=cancelled=retries=0
@@ -1009,10 +1030,20 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                     else:
                         assert c.get(old_active+pl.V_END,2)==0, 'unreserved nonzero join'
                 else:assert not new_active
-            expected_lead=(segments[(new_active-base)//pl.SLOT_SIZE][3]*c.symget("StepExecutor::queuedRate",2))>>16 if new_active and advance else 0
-            assert lead==expected_lead
+            product=(segments[(new_active-base)//pl.SLOT_SIZE][3]*c.symget("StepExecutor::queuedRate",2)
+                     if new_active and advance else 0)
+            if clock.lead_calls:
+                (old,pre_pending,argument),=clock.lead_calls
+                assert old==before_lead
+                expected_lead=projected_lead(product,old,pre_pending)
+                assert argument==expected_lead,(img.board,product,clock.lead_calls,expected_lead)
+            else:
+                assert not (advance and (count or old_active!=new_active))
+                expected_lead=before_lead
+                if not new_active or not advance:assert expected_lead==0
+            assert lead==expected_lead,(img.board,product,lead,expected_lead)
             lead_add=lead-before_lead
-            if count:observed_slot_leads.append(lead)
+            if count:observed_floor_targets.append(product>>16)
             elif lead_add:extra_lead_updates+=1
             expected=[(1 if base_add>0 else -1)]*abs(base_add)+([lead_add] if lead_add else [])
             assert [v for _,v in clock.base_stores]==expected
@@ -1077,7 +1108,7 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         if requests:max_age=max(max_age,now-requests[0][1])
         checked=getattr(mesh_service,'checked_motion_vector',None)
         if checked is not None:
-            checked(now,slots,nominal,periods,primary_rises,rises,observed_slot_leads,
+            checked(now,slots,nominal,periods,primary_rises,rises,observed_floor_targets,
                 extra_lead_updates,net_base,net_e,lead,pending,requests)
         if rx_witness_window is not None and entry<rx_witness_window[1] and now>rx_witness_window[0]:
             # Read-only export of existing vector records and T1 timeline.
@@ -1144,12 +1175,12 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
         assert not extra_lead_updates
         appended_leads=(fixed_lead_sequence((segments[-1],),appended[3],0)
                         if planner_e_steps else [0]*8)
-        assert observed_slot_leads==fixed_lead_sequence(segments[:-1],prefix[3],1000)+appended_leads
+        assert observed_floor_targets==fixed_lead_sequence(segments[:-1],prefix[3],1000)+appended_leads
     if not planner_move and independent.fixed_profile is not None:
         assert periods==independent.fixed_profile[0],(img.board,'fixed nested arm periods',segments,maximum,cmp_target)
     if not planner_move and independent.fixed_leads is not None:
         assert extra_lead_updates==0
-        assert observed_slot_leads==independent.fixed_leads,(img.board,'fixed completed lead',segments,maximum)
+        assert observed_floor_targets==independent.fixed_leads,(img.board,'fixed completed floor target',segments,maximum)
     assert all(p>=independent.period for p in minimum_periods)
     # Additional phase probes retain all electrical, profile, debt,
     # exact slot and CMP assertions. They do not duplicate the expensive

@@ -59,6 +59,16 @@ public:
         armTimer(pending);
     }
 
+    // On release the truncated target can undo one more step than
+    // necessary. Keep that fraction until base extrusion can absorb it.
+    // Always release an integral target (including zero) exactly.
+    // Called with interrupts disabled. Never exceed the old lead.
+    void trackLead(uint32_t q) {
+        int16_t steps=int16_t(q >> 16);
+        if (uint16_t(q) && steps<leadSteps_ && pendingSteps_<=0) ++steps;
+        setLeadSteps(steps);
+    }
+
     // Both the old and new lead are in 0..16383; their difference
     // fits signed16. The debt admission invariant reserves this range.
     void setLeadSteps(int16_t steps) {

@@ -43,6 +43,67 @@ inline float MotionPlanner::safeSpeed(PrintLine& move) {
     return RMath::min(safe, move.fullSpeed);
 } // safeSpeed
 
+// Foreground only. Time eight accepted short commands, not physical
+// slots (a repeated command shares storage). A different primary motor,
+// empty queue, long move or gap cancels the estimate. No Timer1 work.
+namespace {
+struct ShortRun {
+    uint32_t last;
+    uint16_t rate, steps;
+    uint8_t axis, count, elapsed;
+
+    // Bridge isolated longer chords, but keep the eight-interval
+    // budget at 256 steps. A sustained longer run leaves this policy.
+    static bool accepts(uint32_t n) { return n>=2 && n<=64; }
+
+    bool continues(uint8_t motor, uint32_t n, uint32_t now) const {
+        return count && axis==motor && accepts(n) && uint32_t(now-last)<=8;
+    }
+} supply;
+}
+
+void MotionPlanner::recordSupply(const PrintLine& move) {
+    const uint8_t motor=move.primaryAxis;
+    const uint32_t n=move.delta[motor];
+    const uint8_t queued=PrintLine::queue.count();
+    // A deep queue may be waiting on the consumer. Do not start a
+    // window there. Retire a running one once supply covers the actual
+    // ceiling, but keep tracking an existing shortage across the boundary.
+    if (!(move.joinFlags & FLAG_JOIN_HOST) || motor>Y_AXIS || (move.dir & (16<<Z_AXIS))
+        || !ShortRun::accepts(n) || !queued
+        || (queued>=MoveQueue::capacity-8 && (!supply.count || !supply.rate || supply.rate>=move.stepProfile.vMax))) {
+        supply.count=0;
+        return;
+    }
+    const uint32_t now=HAL::timeInMilliseconds();
+    if (!supply.continues(motor,n,now)) {
+        supply.rate=supply.steps=supply.elapsed=0;
+        supply.count=1;
+        supply.axis=motor;
+    } else {
+        supply.steps+=n;
+        // Before rejection at most 256 + 64 steps can accumulate.
+        if (supply.steps>256) {
+            supply.count=0;
+            return;
+        }
+        supply.elapsed+=uint8_t(now-supply.last);
+        if (++supply.count==9) {
+            // Sum <=256, elapsed <=64 ms. Shorter windows than 4 ms
+            // have insufficient timer resolution. Keep the feed ceiling.
+            uint16_t sample=supply.elapsed>=4 ? uint32_t(supply.steps)*1000/supply.elapsed : 0;
+            if (sample>31250) sample=31250;
+            // Both rates <=31250. Move 1/4 of the signed difference
+            // toward the sample. No 32-bit filter product on AVR.
+            if (sample && supply.rate) supply.rate+=int16_t(int16_t(sample)-int16_t(supply.rate))/4;
+            else supply.rate=sample;
+            supply.count=1;
+            supply.elapsed=supply.steps=0;
+        }
+    }
+    supply.last=now;
+}
+
 static float paceShortMove(float ticks, uint8_t queuedEntries) {
     // This admission policy stretches short segments while the queue refills.
     if (queuedEntries < MOVE_CACHE_LOW && ticks < LOW_TICKS_PER_MOVE)
@@ -111,7 +172,7 @@ bool MotionPlanner::prepareAcceleration(PrintLine& move, uint16_t xyAcceleration
 }
 
 __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries, bool ordinaryHost,
-                                                               uint16_t xyAccelerationLimit, const float* requestedESteps) {
+                                                               uint16_t xyAccelerationLimit, const float* requestedESteps, const MoveTarget* draft) {
     using namespace MotionNumericDomain;
     static_assert(F_CPU == 16000000UL, "requalify motion timing at a different CPU frequency");
     if (xyAccelerationLimit && ordinaryHost)
@@ -137,8 +198,23 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // Avoid overflowing the division for a tiny positive host request.
     const float oneStepPerSecond = lookahead.distance / primarySteps;
     const bool floorHost = ordinaryHost && feedrate <= oneStepPerSecond;
+    // A recent estimate replaces the low-fill time penalty only for
+    // this short planar run. Around half a ring, match arrival rate.
+    // Bias by 1/32 outside the dead band. With <=8 slots free, allow
+    // 1/8 extra instead of an abrupt jump to full feed. This is a local
+    // ceiling only (31250 + 3906 fits uint16_t), never a filter input.
+    uint16_t refill=0;
+    if (ordinaryHost && supply.rate && queuedEntries && !move.isZMove() &&
+        supply.continues(move.primaryAxis,primarySteps,HAL::timeInMilliseconds())) {
+        refill=supply.rate;
+        if (queuedEntries<14) refill-=refill/32;
+        if (queuedEntries>=MoveQueue::capacity-8) refill+=refill/8;
+        else if (queuedEntries>26) refill+=refill/32;
+    }
+    // With at most five slots left only three can still be replanned.
+    // Keep the normal low-fill pacing as a second ceiling there.
     const float timeForMove = floorHost ? float(F_CPU) * primarySteps :
-        paceShortMove(float(F_CPU) * lookahead.distance / feedrate, queuedEntries);
+        paceShortMove(float(F_CPU) * lookahead.distance / feedrate, refill && queuedEntries>5 ? MOVE_CACHE_LOW : queuedEntries);
     if (!positive(timeForMove)) return false;
     // Keep the existing independent non-host/direct/guarded contract.
     int32_t legacyTicks;
@@ -146,6 +222,9 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
 
     // Only the interval per primary step must be representable for a
     // host move. The total nominal segment time is not stored.
+    // Compute the axis scale before the interval branches. AVR GCC 7
+    // otherwise emits the same soft-float division twice on short G1s.
+    const float toTicks = float(F_CPU) / primarySteps;
     int32_t requestedInterval;
     if (floorHost) requestedInterval = F_CPU;
     else if (!timerTicks(timeForMove / primarySteps, requestedInterval)) return false;
@@ -153,7 +232,6 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // request only; never clamp a subsequent axis or safety limit up.
     if (ordinaryHost && requestedInterval > int32_t(F_CPU))
         requestedInterval = F_CPU;
-    const float toTicks = float(F_CPU) / primarySteps;
     // One-slot energy periods need the sum of the boundary roots to fit.
     // This representational cap is NOT the final sustainable CPU rate.
     int32_t limitInterval = RMath::max(requestedInterval, int32_t(512));
@@ -177,6 +255,9 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         directTime = float(interval * primarySteps);
     }
     stepProfile.vMax = F_CPU / limitInterval;
+    // Apply before projecting speeds and Advance. Never raise the
+    // commanded rate, any axis ceiling or the primary rate limit.
+    if (refill && refill<stepProfile.vMax) stepProfile.vMax=refill;
     // Queue geometry must describe the actual integer primary-rate
     // ceiling, not the pre-quantization floating request. This gives
     // both sides of a junction the same physical speed coordinate.
@@ -242,7 +323,30 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         // Direct/integer geometry has ratio <= 1, including at uint16_t rates.
         const float scale = Extruder::current->advanceL * 65.536f;
         if (!(scale >= 0.0f && scale <= 16384.0f)) return false;
-        const float gain = (eSteps / float(primarySteps)) * scale;
+        // A straight 50 um command alternates 7/8 physical steps at
+        // 152.38 steps/mm. Project fractional E onto the requested axis
+        // increment before both are rounded. Keep all physical geometry,
+        // limits, direction flags and the E carry on their original basis.
+        float advanceSteps = float(primarySteps);
+        const uint8_t axis = move.primaryAxis;
+        const uint8_t other = axis == X_AXIS ? Y_AXIS : X_AXIS;
+        const auto& from = Printer::moveTarget;
+        if (ordinaryHost && draft && scale && eSteps < 1.0f && axis <= Y_AXIS &&
+            !move.isZMove() && !move.isMoveOfAxis(other) &&
+            draft->machineMM(other) == from.machineMM(other) && draft->remainderMM(other) == from.remainderMM(other) &&
+            draft->machineMM(Z_AXIS) == from.machineMM(Z_AXIS) && draft->remainderMM(Z_AXIS) == from.remainderMM(Z_AXIS)) {
+            const float dx = (draft->machineMM(axis) - from.machineMM(axis))
+                           + (draft->remainderMM(axis) - from.remainderMM(axis));
+            const float raw = (move.isPositiveMoveOfAxis(axis) ? dx : -dx) * Printer::stepsPerMm(axis);
+            const float error = fabsf(raw - advanceSteps);
+            // Require a compatible rounding error and limit the relative
+            // change in unquantized gain to 1/8. eSteps/raw <= 1 here.
+            // Leave close matches alone. Applying sub-percent changes
+            // to equal step counts can split an otherwise uniform run.
+            if (raw >= 1.0f && error < 1.0f && error <= 0.125f * raw && error > 0.01f * raw)
+                advanceSteps = raw;
+        }
+        const float gain = (eSteps / advanceSteps) * scale;
         stepProfile.advanceL = uint16_t(gain);
     }
     return true;
@@ -258,6 +362,15 @@ void MotionPlanner::unfittedRampSteps(const PrintLine& move, uint32_t& accelerat
         (maximumSquared - HAL::U16SquaredToU32(profile.vStart)) / twiceAcceleration + 1;
     deceleration = profile.vEnd == profile.vMax ? 0 :
         (maximumSquared - HAL::U16SquaredToU32(profile.vEnd)) / twiceAcceleration + 1;
+}
+
+// Jump is an absolute value. With a positive finite budget and a
+// nonnegative speed the binary32 words have the same ordering.
+// A zero component change still needs a positive rounding allowance.
+static __attribute__((noinline)) float limitJump(float join, float jump, float budget) {
+    if (!MotionNumericDomain::positive(budget)) return 0;
+    if (!MotionNumericDomain::bits(jump)) return join;
+    return MotionNumericDomain::bits(join*jump)>MotionNumericDomain::bits(budget) ? budget/jump : join;
 }
 
 // A pair of independently stoppable segments is the deliberately
@@ -278,20 +391,17 @@ inline uint16_t MotionPlanner::limitJunction(const PrintLine& previous, PrintLin
         +fabs(to.speedY*to.invFullSpeed-from.speedY*from.invFullSpeed);
     const float xyBudget=Printer::xyJerkLimit()
         -3.0f*(Printer::mmPerStep(X_AXIS)+Printer::mmPerStep(Y_AXIS));
-    if (xyBudget<=0) join=0;
-    else if (join*xyJump>xyBudget) join=xyBudget/xyJump;
+    join=limitJump(join,xyJump,xyBudget);
 
     if ((previous.dir|next.dir)&(16<<Z_AXIS)) {
         const float jump=fabs(to.speedZ*to.invFullSpeed-from.speedZ*from.invFullSpeed);
         const float budget=Printer::zJerkLimit()-3.0f*Printer::mmPerStep(Z_AXIS);
-        if (budget<=0) join=0;
-        else if (join*jump>budget) join=budget/jump;
+        join=limitJump(join,jump,budget);
     }
     if ((previous.dir|next.dir)&(16<<E_AXIS)) {
         const float jump=fabs(to.speedE*to.invFullSpeed-from.speedE*from.invFullSpeed);
         const float budget=Extruder::motionJerk()-3.0f*Printer::mmPerStep(E_AXIS);
-        if (budget<=0) join=0;
-        else if (join*jump>budget) join=budget/jump;
+        join=limitJump(join,jump,budget);
     }
     // Both endpoints of every segment are bounded by that segment's
     // own full-length rest envelope. A reduced entry or a future

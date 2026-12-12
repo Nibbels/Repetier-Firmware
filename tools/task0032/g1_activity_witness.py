@@ -4,6 +4,7 @@ The firmware alone samples time and writes activity. This witness recognizes
 the linked active branch of handleStartStandby in servicePrintFeatures and
 keeps its real call/store evidence separate from the command's own write.
 """
+from printline_layout import QUEUE_CAPACITY
 
 
 def standby_layout(img, inactivity):
@@ -62,7 +63,7 @@ def check_activity_partition(row, layout):
             assert parent['start'] < call['start'] < call['end'] < parent['end'], (role, call)
             assert call['depth'] > parent['depth'], (role, call)
             parent = call
-        assert context['wait']['countAtEntry'] == 24
+        assert context['wait']['countAtEntry'] == QUEUE_CAPACITY
         assert context['clock']['returnPc'] == layout['clockReturn']
         assert previous_end < context['owner']['start']
         previous_end = context['owner']['end']
@@ -78,7 +79,7 @@ def check_activity_partition(row, layout):
             assert store['owner'] == 'standby' and store['standbyCall'] == index
             assert store['pc'] == layout['storePcs'][offset] and store['offset'] == offset
             assert store['value'] == ((stamp >> (8 * offset)) & 255)
-            assert 0 < store['queueCount'] == store['memoryQueueCount'] <= 24
+            assert 0 < store['queueCount'] == store['memoryQueueCount'] <= QUEUE_CAPACITY
             assert previous_cycle < store['cycle'] < context['owner']['end']
             previous_cycle = store['cycle']
         last_activity = stamp
@@ -128,7 +129,7 @@ class G1ActivityWitness:
                          if i > position and r['function'] == self.layout[role]]
                 assert len(found) == 1, (role, found)
                 position, chain[role] = found[0]
-            assert chain['owner'] is row and chain['wait']['queueCountAtEntry'] == 24
+            assert chain['owner'] is row and chain['wait']['queueCountAtEntry'] == QUEUE_CAPACITY
             contexts = self.pending[id(command)]
             context = dict(chain=chain, index=len(contexts), storeIndices=[], command=command)
             contexts.append(context)
@@ -169,7 +170,7 @@ class G1ActivityWitness:
         assert context['command'] is command and 'stamp' in context['chain']['clock']
         count = self.fg.planner.count
         memory_count = self.commands.c.get(self.fg.planner.queue + 4)
-        assert 0 < count == memory_count <= 24
+        assert 0 < count == memory_count <= QUEUE_CAPACITY
         offset = len(context['storeIndices'])
         assert offset < 4 and store['offset'] == offset and pc == self.layout['storePcs'][offset]
         assert value == ((context['chain']['clock']['stamp'] >> (8 * offset)) & 255)

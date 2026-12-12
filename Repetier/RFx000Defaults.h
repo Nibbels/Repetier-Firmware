@@ -35,14 +35,15 @@ static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2,
 
 // Extruder 0: direction, active-high enable, and factory motion defaults.
 // Feedrates are in mm/s, acceleration in mm/s². EEPROM can override
-// the motion settings and linear advance; 0 disables linear advance.
+// the motion settings and linear advance. Start at 20 ms until calibrated
+// for the filament and feed system. A saved 0 keeps linear advance off.
 // Cooler speed uses the 0–255 PWM scale.
 #define EXT0_INVERSE false
 #define EXT0_ENABLE_ON true
 #define EXT0_MAX_FEEDRATE 25
 #define EXT0_MAX_START_FEEDRATE 12
 #define EXT0_MAX_ACCELERATION 6000
-#define EXT0_ADVANCE_L 0.0f
+#define EXT0_ADVANCE_L 20.0f
 #define EXT0_EXTRUDER_COOLER_SPEED 255
 
 #if NUM_EXTRUDER == 2
@@ -52,7 +53,7 @@ static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2,
 #define EXT1_MAX_FEEDRATE 25
 #define EXT1_MAX_START_FEEDRATE 12
 #define EXT1_MAX_ACCELERATION 6000
-#define EXT1_ADVANCE_L 0.0f
+#define EXT1_ADVANCE_L 20.0f
 #define EXT1_EXTRUDER_COOLER_SPEED 255
 #endif // NUM_EXTRUDER == 2
 

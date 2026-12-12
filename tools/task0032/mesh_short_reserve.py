@@ -2,8 +2,9 @@
 
 This separate prefix ends at completed EEPROM publication and physical
 X/E settlement. It does not replace the longer DMS/command/thermal gates.
-Independent fixed-profile and lead oracles apply to every physical slot,
-including one-slot segments. The first partly elapsed slot is not counted
+Independent periods and floor targets apply to every physical slot,
+including one-slot segments. The nested trial checks the realized lead
+against the locked setter balance on each vector. The first partly elapsed slot is not counted
 in the reserve lower bound. No claim about planner refill or arbitrary
 program/clock timing follows.
 """
@@ -28,7 +29,7 @@ class ShortReserveWitness(MeshLiveWitness):
         super().__init__(ee,frames,wire)
         self.segments=segments;self.reserve_case=reserve_case
         self.expected_periods,_,_,roots=fixed_profile_slots([s[0] for s in segments],MAXIMUM_RATE,PREPARED_ACCELERATION,1000)
-        self.expected_leads=fixed_lead_sequence(segments,roots,1000)
+        self.expected_floor_targets=fixed_lead_sequence(segments,roots,1000)
         self.queue_rows=[];self.last_count=len(segments)
         self.empty_cycle=None
 
@@ -40,7 +41,7 @@ class ShortReserveWitness(MeshLiveWitness):
         from printline_layout import REMAINING
         return dict(active=active,count=count,activeRemaining=c.get(active+REMAINING,4))
 
-    def checked_motion_vector(self,now,slots,nominal,periods,x_rises,e_rises,leads,extra_leads,net_base,net_e,lead,pending,requests):
+    def checked_motion_vector(self,now,slots,nominal,periods,x_rises,e_rises,floor_targets,extra_leads,net_base,net_e,lead,pending,requests):
         fg=self.fg;c=fg.c;clock=fg.clock;meta=self.queue+QUEUE_METADATA;count=c.mem[meta+4]
         assert count<=self.last_count
         if count!=self.last_count:
@@ -53,7 +54,7 @@ class ShortReserveWitness(MeshLiveWitness):
         if bytes(c.mem[self.offset:self.offset+14])!=self.profile.offset_bytes(self.scale,True):return
         assert self.empty_cycle is not None and not lead and not extra_leads
         assert slots==[s[0] for s in self.segments] and nominal==[s[1] for s in self.segments]
-        assert periods==self.expected_periods and leads==self.expected_leads
+        assert periods==self.expected_periods and floor_targets==self.expected_floor_targets
         assert net_base==net_e==sum(s[1] for s in self.segments)
         assert c.symget('Printer::xyMotion',4,0,signed=True)==c.symget('Printer::xyMotion',4,8,signed=True)==1000+sum(slots)
         timing=primary_edge_timing(periods,x_rises,MAXIMUM_RATE)

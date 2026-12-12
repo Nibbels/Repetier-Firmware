@@ -426,20 +426,24 @@ def review_prepared_queue_source(root):
     spans=(
         ("GCodeFields.h","namespace GCodeFields {",None,
          "d9b08265e138b83aaf30ddd6affea9ed0a7e96a424bc3dcbad6345fbd3bba4e5"),
-        # The signed lead publication and inhibit checks are unchanged. The
-        # revised Q16 domain still yields lead <= 16383 for every admitted pair.
+        # A fractional downward target can hold one unit only below the
+        # old lead. The same inhibit checks apply and a zero target releases
+        # exactly. Bound the new mutation cost on the actual linked image.
         ("StepExecutor.cpp","inline void StepExecutor::updateAdvanceSteps",
-         "\nvoid StepExecutor::stepSlowedZCompensation","bff63ef8685f67d3d4e7fa46f444757e3373f6ffe65a2006845128577e085310"),
-        ("StepExecutor.cpp","        // Lookahead holds a block",
-         "\n// A pause/direct-owner admission","66131eb3d523af41e4755a1b954be3d010d77adec89d63a0ed2cb64a5d394f34"),
-        # Shared exact period replaces the standalone fallback on the
-        # cold/rest and low-rate queue paths. All values remain exact;
-        # the unchanged plateau, join and signed-E publication premises
-        # use fresh linked path costs, not the predecessor's timings.
+         "\nvoid StepExecutor::stepSlowedZCompensation","bec48f5ec028bee76c2252b96bf59662f12e054b336115578efec1f10461073a"),
+        ("StepExecutor.cpp","        // A blocked slot must",
+         "\n// A pause/direct-owner admission","9a7757676ffdb5d34d208788d82c873a0f4ce5f4457cb42e16ce3c3b99a10bd3"),
+        # Task0044. An ordinary unpaired prepared slot starts at zero
+        # or re-squares the mapped pair rate. With both new modes absent
+        # the horizon stays positive, the old stop cap applies and the
+        # finished entry retires exactly once. Bind the mode bits too.
+        # Falling caps and the deferred stepsRemaining read occur only
+        # after the ordinary-pair return. No live slot is revised here.
+        # Grid/repeat execution and all linked costs require fresh proof.
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
-         "\n// Isolate completion from step scheduling.","bd110ade9e50fd20971c28f187f726752361604afe7b4ef5bfaa845e0431300b"),
+         "\n// Isolate completion from step scheduling.","df2d194cecb8ab272eb1447b3dddfb7cd3eee0813a06af97397be17cc383e42b"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
-         "\ntemplate<uint8_t forQueue>","45874a661b14cfb15ece8316dafcbcc000b51dce52c38750228d6172fbfea086"),
+         "\ntemplate<uint8_t forQueue>","bbc4c8fa17d649574f4eca56b1778b1d81285cda8b23678c3c0d2dbf9fc6b90c"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
          "\n    // The remaining path is a fixed-rate scan","fc0019eeed80b32132bb48a02fb4da28b8ac3d8b6273fea740b525fbc4b6d9da"),
         # Task0043 observes activation/base slots and revokes learning only.
@@ -453,7 +457,8 @@ def review_prepared_queue_source(root):
         ("SenseOffsetMinimum.h",None,None,"f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047"),
         ("SenseOffsetControl.h",None,None,"b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4"),
         ("Motion.h","constexpr int FLAG_JOIN_EXTRUDING","\nenum DirectMovePhase",
-         "1b5b810d33eae3281e2a887c0d7e840ba37ad9df8ca24aa1e0a88ec543350cc0"),
+         "b51deeb69d4daf5dd9fb8c2d21177594b55a39cc54ac755dbd8d8720eacd856f"),
+        ("Motion.h",None,None,"d487ec07e984306e8fead30486e4a54c1702e4ba82cef26d715af7b2f18b3c00"),
         # Panel-jog adds a bounded pre-CMP IRQ admission window only on
         # the nonzero-remainder continuation, before the Z transaction.
         # Ordinary slot ownership and compare commits are unchanged;
@@ -477,8 +482,9 @@ def review_prepared_queue_source(root):
         # ticks. The fixed-sign prepared epoch below excludes reset, terminal
         # and interval changes. Ordinary debt admission and pulse service
         # have identical owners. Reset starts have separate linked cases.
-        # Task0043 adds only a locked, widened read of pending minus lead.
-        ("ExtrusionOutput.h",None,None,"840b2c152fe7c1d4419dff56acdc0ddedf94ce2bcfe540157538924060f5d22f"),
+        # The pending-minus-lead observation is unchanged. trackLead
+        # publishes exclusively through the existing signed setter.
+        ("ExtrusionOutput.h",None,None,"ee2a36b444032f5aa1cc4af5dbad35a6d1ab37272508bcabc2e96cb26cda2cae"),
         # Guard-only full-header fingerprint rebind; narrow spans above are
         # byte-identical. Recompute linked costs, not predecessor timings.
         ("CmpCadence.h",None,None,"51823c8c58c59af660986f6819344908060774538fabc29b93893484768e2aa0"),
@@ -528,6 +534,7 @@ def review_prepared_queue_source(root):
         digests[filename+":"+str(start)]=actual
     return dict(reviewed=True,sourceSpanSha256=digests,
                 premises=["ordinary immutable prepared single-slot QUEUE, no refill, suspend or owner change",
+                          "no FLAG_REPEAT, FLAG_REPEAT_DONE or FLAG_JOIN_GRID on any prepared entry",
                           "valid reduced target, exact integer energy root and quotient",
                           "base publication before next anchor; no early compare or temporary TOP wrap",
                           "one activation and retirement per entry, lead zero at normal final retirement",

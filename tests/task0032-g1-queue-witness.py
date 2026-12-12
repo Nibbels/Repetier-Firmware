@@ -23,7 +23,7 @@ STORE_PCS = (LOOKAHEAD_START+32, LOOKAHEAD_START+34, LOOKAHEAD_START+36)
 
 class Image:
     board = 'RF1000'
-    symbols = {'PrintLine::queue': 0x300, 'StepExecutor::directionOwner': 0xb00,
+    symbols = {'PrintLine::queue': 0x1000, 'StepExecutor::directionOwner': 0xb00,
                'StepExecutor::initializeQueuedPath(PrintLine&)': 0x10000,
                'Printer::xyMotion': 0xb20, 'Printer::zMotion': 0xb50,
                'Printer::extrusionPlanner': 0xb90, 'Printer::cartesianPlanner': 0xba0,
@@ -38,6 +38,7 @@ class Image:
 
     def __init__(self):
         self.symbols, self.sizes = dict(self.symbols), dict(self.sizes)
+        assert 0x1000 + pl.QUEUE_SIZE < 0x2000  # Move queue above other synthetic globals.
         address = self.addr('PrintLine::queue')+pl.QUEUE_METADATA+4
         self.flash = bytearray(0x21000)
         gate = bytes.fromhex('f8948091')+address.to_bytes(2,'little')+bytes.fromhex('833008f402c0')
@@ -95,23 +96,26 @@ def fill_slot(c, slot, primary, end=0):
     c.put(p+pl.ACCELERATION, 1000, 4)
 
 
-def fixture(e_primary=False):
+def fixture(e_primary=False, prefix_count=3):
     c = Memory(); base = c.img.addr('PrintLine::queue'); q = base+pl.QUEUE_METADATA
     c.put(c.img.addr('tempController'), 0xc00, 2)
-    c.put(q+2, 22); c.put(q+3, 1); c.put(q+4, 3)
+    next_slot = pl.QUEUE_CAPACITY-1 if prefix_count == pl.QUEUE_CAPACITY else 1
+    start = (next_slot-prefix_count) % pl.QUEUE_CAPACITY
+    c.put(q+2, start); c.put(q+3, next_slot); c.put(q+4, prefix_count)
     prefixes = []
-    for i, slot in enumerate((22, 23, 0)):
+    for i in range(prefix_count):
+        slot = (start+i) % pl.QUEUE_CAPACITY
         fill_slot(c, slot, 2)
         if e_primary:
             p = base+slot*pl.SLOT_SIZE
             c.put(p+2, 3); c.put(p+3, 0x8f); c.put(p+4, 0, 4); c.put(p+16, 2, 4)
-        prefixes.append(dict(generation=i-3, slot=slot, deltaSigned=[0, 0, 0, 2] if e_primary else [2, 0, 0, 0],
+        prefixes.append(dict(generation=i-prefix_count, slot=slot, deltaSigned=[0, 0, 0, 2] if e_primary else [2, 0, 0, 0],
                              primarySteps=2, primaryAxis=3 if e_primary else 0, leadGain=0, maximumRateUpper=5000))
     manifest = G1Manifest((dict(line=1, fields={'x': 1.0}), dict(line=2, fields={'x': 1.0})))
-    expected = [dict(line=1, deltaSigned=[1, 0, 0, 0], endpointXYZ=[7, 0, 0],
+    expected = [dict(line=1, deltaSigned=[1, 0, 0, 0], endpointXYZ=[2*prefix_count+1, 0, 0],
                      primarySteps=1, primaryAxis=0, leadGain=0, maximumRateUpper=5000,
                      requestedESteps=0.0, ePlannerHex='00'*12),
-                dict(line=2, deltaSigned=[0, 0, 0, 0], endpointXYZ=[7, 0, 0],
+                dict(line=2, deltaSigned=[0, 0, 0, 0], endpointXYZ=[2*prefix_count+1, 0, 0],
                      primarySteps=0, primaryAxis=3, leadGain=0, maximumRateUpper=5000,
                      requestedESteps=0.0, ePlannerHex='00'*12)]
     for row in expected:
@@ -125,8 +129,9 @@ def fixture(e_primary=False):
               dict(planner=dict(kind=ManifestPlannerForeground.EXTRA_CALLS[1])),
               dict(planner=dict(kind=ManifestPlannerForeground.EXTRA_CALLS[3]))]
     fg = SimpleNamespace(c=c, clock=clock, commands=SimpleNamespace(manifest=manifest), calls=calls, active=active)
-    fill_slot(c, 1, 1)
-    c.put(base+pl.SLOT_SIZE, 0)  # prepared unpublished slot, not ready/fixed
+    if prefix_count < pl.QUEUE_CAPACITY:
+        fill_slot(c, 1, 1)
+        c.put(base+pl.SLOT_SIZE, 0)  # prepared unpublished slot, not ready/fixed
     observer = ManifestPlannerForeground(fg, {}, expected, prefixes)
     def write(address, value, vector=None):
         clock.vector = vector; clock.cycle += 1
@@ -297,15 +302,37 @@ def drain_front(observer, c, clock, write):
         observer.after_vector(before, 0, clock)
     c.edges = []
     before = observer.before_vector()
-    write(observer.queue+2, (observer.read_index+1) % 24, 17)
+    write(observer.queue+2, (observer.read_index+1) % pl.QUEUE_CAPACITY, 17)
     write(observer.queue, 0, 17); write(observer.queue+1, 0, 17)
     write(observer.queue+4, observer.count-1, 17)
     observer.after_vector(before, 0, clock)
 
 
+def ring_controls():
+    # The 36-owner energy witness no longer reuses a full-size ring.
+    # Wrap both metadata indexes, replacing only the first retired slot.
+    last = pl.QUEUE_CAPACITY-1
+    o, c, clock, write = fixture(prefix_count=pl.QUEUE_CAPACITY)
+    assert o.count == pl.QUEUE_CAPACITY and o.read_index == o.write_index == last
+    for i in range(pl.QUEUE_CAPACITY):
+        assert o.read_index == (last+i) % pl.QUEUE_CAPACITY
+        select_front(o, c, clock, write, expected=i-pl.QUEUE_CAPACITY)
+        drain_front(o, c, clock, write)
+        if not i:
+            fill_slot(c, last, 1)
+            write(o.queue+3, 0)
+            write(o.queue+4, pl.QUEUE_CAPACITY)
+            assert o.slots[last] == 1 and o.generations[-pl.QUEUE_CAPACITY]['retirementCycle'] is not None
+    assert o.count == 1 and o.read_index == last and list(o.fifo) == [1]
+    select_front(o, c, clock, write, expected=1)
+    drain_front(o, c, clock, write)
+    assert not o.count and not o.fifo and o.read_index == o.write_index == 0
+
+
 def main():
+    ring_controls()
     passed = 0
-    for slot in (22, 23):
+    for slot in (pl.QUEUE_CAPACITY-2, pl.QUEUE_CAPACITY-1):
         o, c, clock, write = fixture()
         select_front(o, c, clock, write)
         rejects(lambda: write(o.base+slot*pl.SLOT_SIZE+4, 3))
@@ -365,7 +392,7 @@ def main():
     passed += 1
     o, c, clock, write = fixture()
     select_front(o, c, clock, write)
-    write(o.queue+2, 23, 17)
+    write(o.queue+2, pl.QUEUE_CAPACITY-1, 17)
     write(o.queue, 0, 17); write(o.queue+1, 0, 17)
     rejects(lambda: write(o.queue+4, 2, 17))  # Nonzero remaining work.
     passed += 1
@@ -424,7 +451,7 @@ def main():
         o, c, clock, write = fixture(e_primary=e_primary)
         select_front(o, c, clock, write)
         before = o.before_vector()
-        write(o.base+22*pl.SLOT_SIZE+pl.REMAINING, 1, 17)
+        write(o.base+o.read_index*pl.SLOT_SIZE+pl.REMAINING, 1, 17)
         if not e_primary:
             write(0x31, 1, 17); write(0x31, 0, 17)
             c.put(c.img.addr('Printer::xyMotion'), 1, 4)
@@ -435,21 +462,33 @@ def main():
     o, c, clock, write = fixture()
     select_front(o, c, clock, write)
     before = o.before_vector()
-    write(o.base+22*pl.SLOT_SIZE+pl.REMAINING, 1, 17)
+    write(o.base+o.read_index*pl.SLOT_SIZE+pl.REMAINING, 1, 17)
     c.put(c.img.addr('Printer::xyMotion'), 1, 4)
     c.put(c.img.addr('Printer::xyMotion')+8, 1, 4)
     rejects(lambda: o.after_vector(before, 0, clock))  # Numerical ledgers cannot substitute for a STEP pulse.
     passed += 1
-    check_e_publication(17, 1, True, 8192, 1000, 0, 125, [1, 125])
-    check_e_publication(17, -1, False, 8192, 1000, 125, 0, [-1, -125])
-    check_e_publication(21, 0, True, 8192, 1000, 125, 125, [])
+    check_e_publication(17, 1, True, 8192, 1000, 0, 125, [1, 125], pending=0)
+    check_e_publication(17, -1, False, 8192, 1000, 125, 0, [-1, -125], pending=0)
+    check_e_publication(21, 0, True, 8192, 1000, 125, 125, [], pending=None)
     # Wrong lead and matching debt stores conserve balance, but violate the
     # independent profile target. Non-Timer1 vectors never own additions.
-    rejects(lambda: check_e_publication(17, 1, True, 8192, 1000, 0, 126, [1, 126]))
-    rejects(lambda: check_e_publication(17, 0, False, 8192, 1000, 0, 125, [125]))
-    rejects(lambda: check_e_publication(21, 0, True, 8192, 1000, 0, 125, [125]))
-    rejects(lambda: check_e_publication(21, 1, True, 8192, 1000, 125, 125, [1]))
+    rejects(lambda: check_e_publication(17, 1, True, 8192, 1000, 0, 126, [1, 126], pending=0))
+    rejects(lambda: check_e_publication(17, 0, False, 8192, 1000, 0, 125, [125], pending=0))
+    rejects(lambda: check_e_publication(21, 0, True, 8192, 1000, 0, 125, [125], pending=None))
+    rejects(lambda: check_e_publication(21, 1, True, 8192, 1000, 125, 125, [1], pending=None))
     passed += 4
+    # Same 1.907-step target, same old lead. Even a single nested
+    # service from +1 to 0 changes the required setter argument.
+    for balance, wanted, wrong in ((1, 1, 2), (0, 2, 1), (-1, 2, 1)):
+        check_e_publication(17, 1, True, 1250, 100, 4, wanted,
+                            [1, wanted-4], pending=balance)
+        rejects(lambda: check_e_publication(17, 1, True, 1250, 100, 4, wrong,
+                                             [1, wrong-4], pending=balance))
+        passed += 1
+    # A quiet vector retains its old lead even with positive pending work.
+    check_e_publication(17, 0, True, 1250, 100, 2, 2, [], pending=None)
+    rejects(lambda: check_e_publication(17, 0, True, 1250, 100, 2, 1, [-1], pending=None))
+    passed += 1
     # IRQ holes and nested services must not inflate a fixed-window total.
     f = dict(foregroundSlices=[(0, 10), (20, 40)], completedCalls={
         'UIDisplay::serviceDisplay()': [dict(start=30, end=39)],
@@ -464,10 +503,10 @@ def main():
     f['foregroundSlices'].append((0, 1))
     rejects(lambda: attribute_window(f, commands, irqs, 0, 40))
     passed += 2
-    assert passed == 77
+    assert passed == 81
     admission_controls = lookahead_read_controls()
     assert len(admission_controls) == 20
-    print('G1 queue witness: two-guard publication/NoMotion/X-primary/E-primary controls and 77 invalid ownership/lifecycle/retained-target/lead/accounting traces rejected; synthetic observer test only')
+    print('G1 queue witness: two-guard publication/NoMotion/X-primary/E-primary controls and 81 invalid ownership/lifecycle/retained-target/lead/accounting traces rejected; synthetic observer test only')
 
 
 if __name__ == '__main__':

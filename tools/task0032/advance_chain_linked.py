@@ -8,7 +8,7 @@ import printline_layout as pl
 from bisect import bisect_left, bisect_right
 from collections import deque
 from functools import partial
-from advance_arrival import (window_service_budget, NominalChainEnvelope,
+from advance_arrival import (window_service_budget, NominalChainEnvelope, projected_lead,
                              PreparedQueueEnvelope, queue_work_class)
 from advance_service import ENTRY
 from timer0_compare import serial_e_deadline
@@ -355,7 +355,7 @@ def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
     # Each tuple is (primary slots, E slots, E sign, prepared Q16 gain).
     units=1<<23
     ratio_units=round(ratio*units)
-    assert 2<=len(segments)<=24 and 0<=ratio_units<=units
+    assert 2<=len(segments)<=pl.QUEUE_CAPACITY and 0<=ratio_units<=units
     assert ratio_units/units==ratio
     assert img.sizes["Printer::extrusionCompensation"]==8
     assert 0<join_rate<=maximum
@@ -387,7 +387,7 @@ def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
         c.put(addr+pl.V_END,join_rate if i+1<len(segments) else 0,2)
         c.put(addr+pl.ADVANCE,gain,2)
     q=base+pl.QUEUE_METADATA
-    c.put(q,0,2);c.put(q+2,0);c.put(q+3,len(segments));c.put(q+4,len(segments))
+    c.put(q,0,2);c.put(q+2,0);c.put(q+3,len(segments)%pl.QUEUE_CAPACITY);c.put(q+4,len(segments))
     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
     c.symput("StepExecutor::directionOwner",0)
     c.symput("StepExecutor::queuedRate",0,2)
@@ -438,7 +438,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
     c.read=read;c.write=write
     slots=[0]*len(segments);nominal=[0]*len(segments)
     requests=deque();periods=[];base_times=[];joins=[];primary_rises=[]
-    observed_slot_leads=[];extra_lead_updates=0
+    observed_slot_floors=[];extra_lead_updates=0
     minimum_periods=[None]*len(segments)
     net_base=net_e=0;max_pending=max_age=cancelled=0
     ecmp_remainder=initial_remainder
@@ -569,13 +569,17 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
                     joins.append(dict(afterSegment=idx,entryRate=join_rate,oldPending=before_pending,
                                       sameVectorAsFinalSlot=bool(count)))
                 else:assert not new_active
-            expected_lead=0
+            product=0
             if new_active and advance:
                 new_idx=(new_active-base)//pl.SLOT_SIZE
-                expected_lead=(segments[new_idx][3]*c.symget("StepExecutor::queuedRate",2))>>16
+                product=segments[new_idx][3]*c.symget("StepExecutor::queuedRate",2)
+            # No nested E service can intervene between base and lead. A wait
+            # without a contact or owner change must retain the previous lead.
+            expected_lead=(projected_lead(product,before_lead,before_pending+base_add)
+                           if count or old_active!=new_active else before_lead)
             assert lead==expected_lead,(img.board,idx,count,lead,expected_lead)
             lead_add=lead-before_lead
-            if count:observed_slot_leads.append(lead)
+            if count:observed_slot_floors.append(product>>16)
             elif lead_add:extra_lead_updates+=1
             expected=[(1 if base_add>0 else -1)]*abs(base_add)+([lead_add] if lead_add else [])
             assert [v for _,v in stores]==expected,(img.board,idx,count,stores,expected)
@@ -665,7 +669,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
         assert periods==independent.fixed_profile[0],(img.board,'fixed arm periods',segments,maximum)
     if independent.fixed_leads is not None:
         assert extra_lead_updates==0
-        assert observed_slot_leads==independent.fixed_leads,(img.board,'fixed completed lead',segments,maximum)
+        assert observed_slot_floors==independent.fixed_leads,(img.board,'fixed lead floors',segments,maximum)
     assert all(p>=independent.period for p in minimum_periods)
     return dict(segments=segments,maximum=maximum,joinRate=join_rate,ratio=ratio,
                 ratioUnits=initial_ratio_units,finalRatioUnits=ratio_units,

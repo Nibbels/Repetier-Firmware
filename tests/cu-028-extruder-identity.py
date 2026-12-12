@@ -81,11 +81,13 @@ struct HAL {
     }
 };
 '''
-    wake_prefix = r'''
+    motion = (fw / "Motion.h").read_text()
+    wake_prefix = section(motion, "constexpr int FLAG_JOIN_EXTRUDING", "enum DirectMovePhase").removesuffix("enum DirectMovePhase\n") + r'''
 struct PrintLine {
     uint8_t axes;
     bool extruding;
     struct { uint8_t advanceL; } stepProfile;
+    uint8_t joinFlags;
     bool isXMove() const { return axes&1; }
     bool isYMove() const { return axes&2; }
     bool isZMove() const { return axes&4; }
@@ -177,18 +179,21 @@ int main() {
         assert(identity(test)==idx);
         checkPins(test,idx);
         for(unsigned axes=0;axes<8;++axes)
-            for(unsigned drive=0;drive<4;++drive)
+            for(unsigned drive=0;drive<16;++drive)
                 for(unsigned state=0;state<8;++state) {
-                    PrintLine move{uint8_t(axes),bool(drive&1),{uint8_t((drive>>1)&1)}};
+                    // Base step, pressure gain, ordinary host, positive E intent.
+                    const uint8_t flags=((drive&4) ? 128 : 0) | ((drive&8) ? 8 : 0);
+                    PrintLine move{uint8_t(axes),bool(drive&1),{uint8_t((drive>>1)&1)},flags};
+                    const bool wantsE=(drive&3) || (drive&12)==12;
                     wakeReady=state&1; Printer::blockAll=state&2; Printer::emergency=state&4;
                     wakeCalls=allowCalls=0; wakeMask=255;
-                    const bool invalid=drive && value>=NUM_EXTRUDER;
+                    const bool invalid=wantsE && value>=NUM_EXTRUDER;
                     const bool result=!invalid && wakeReady && !Printer::blockAll && !Printer::emergency;
-                    const unsigned wanted=axes | (drive ? (value==0 ? 8 : 16) : 0);
+                    const unsigned wanted=axes | (wantsE ? (value==0 ? 8 : 16) : 0);
                     assert(StepExecutor::enableSteppers(move)==result);
                     assert(wakeCalls==unsigned(!invalid));
                     if(!invalid) assert(wakeMask==wanted);
-                    assert(allowCalls==unsigned(result && drive));
+                    assert(allowCalls==unsigned(result && wantsE));
                     ++cases;
                 }
     }
