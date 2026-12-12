@@ -1,5 +1,7 @@
 # Task0044 – Advance und kurze G1-Züge
 
+**Historischer Versuch.** [Ausgewählter 40er-Stand, Ergebnisse und offene Abnahme](task0044-selection.md)
+
 Stand 12.12.2026 auf [4786d1f3](https://github.com/Nibbels/Repetier-Firmware/commit/4786d1f33a3dcd02fa56f2d675d445b0332bb3d0), Firmwarebaum `5d128c4e42c6ec623ea1088f5f3ccf22f2a0f001`. Dieser Entwicklungszweig ergänzt den [bisherigen Tiefenvergleich](task0044-queue-patch.md). Der [Abnahmevermerk von 0032](../coordination/tasks/Task0032-cu070-selective-integration.md) gilt für Main 7b7110fd. Die spätere Dokumentation e1ec4f5b ist als zweiter Elternstand in f3a48e86 enthalten. Die übernommenen Methoden für Paargrenzen und Veröffentlichung sind bytegleich. Die nachfolgende Änderung an der Profilvorbereitung derselben Datei gehört zum Kandidaten.
 
 ## Bedeutung des Werkswerts
