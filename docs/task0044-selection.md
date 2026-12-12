@@ -1,6 +1,6 @@
 # Task0044 – Auswahl von Vorschau und Queue am 12.12.2026
 
-**Ausgewählt sind zwei dekodierte Befehle und 40 physische Bewegungsplätze je Board.** Der [Planer mit dem abgenommenen SenseOffset aus Main](https://github.com/Nibbels/Repetier-Firmware/commit/5e2798e4dec3122d86f74b90adb9d9ac90201f89) und sein [zusätzlicher Aktivierungstest](https://github.com/Nibbels/Repetier-Firmware/commit/893791ee1d4b99622e19d8dc450e57f21da04267) liegen auf dem Arbeitszweig. Die folgenden Ergebnisse beschreiben die ursprüngliche Auswahl. Die [neueren Messungen mit CU057, 0043-Abschluss, M3904-Ausbau und optimierter G1-Aufnahme](task0044-timed-admission.md) zeigen, dass alle vier lokalen Bilder mit beiden Reserven passen. 0032 koordiniert die spätere Integration.
+**Ausgewählt sind zwei dekodierte Befehle und 40 physische Bewegungsplätze je Board.** Der [Planer mit dem abgenommenen SenseOffset aus Main](https://github.com/Nibbels/Repetier-Firmware/commit/5e2798e4dec3122d86f74b90adb9d9ac90201f89) und sein [zusätzlicher Aktivierungstest](https://github.com/Nibbels/Repetier-Firmware/commit/893791ee1d4b99622e19d8dc450e57f21da04267) liegen auf dem Arbeitszweig. Der [aktuelle Planer nach B2](task0044-mixed-supply.md) erfasst einzelne längere Segmente innerhalb des Messfensters und behält bei höchstens fünf Plätzen die bisherige Zeitvorgabe zusätzlich bei. Der verlinkte Bericht enthält die neuesten Messergebnisse und Flash-Reserven. Die folgenden Abschnitte dokumentieren die ursprüngliche Auswahl vor B2. 0032 koordiniert die spätere Integration.
 
 ## Was der Drucker vorausplant
 

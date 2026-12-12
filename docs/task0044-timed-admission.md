@@ -1,5 +1,7 @@
 # Task0044 – G1-Aufnahme und Advance am 12.12.2026
 
+**Stand vor B2.** [Aktueller Planer, neue Messungen und Reserven](task0044-mixed-supply.md)
+
 **Entscheidung.** Die 40 Bewegungsplätze bleiben erhalten. Mit CU057, dem 0043-Abschluss und dem Ausbau von M3904 passen die vier lokalen Bilder. Die beiden UI-Änderungen von A schaffen auf RF2000 weitere 774 Byte Spielraum. Ich empfehle sie 0032 für die gemeinsame Integration. Der M360-Versuch ist in keinem Bild enthalten. Die endgültige Auswahl und Abnahme der gemeinsamen Firmware stehen aus.
 
 ## Was Worker B gefunden hat
@@ -33,7 +35,7 @@ Alle sechs Läufe endeten im Stillstand ohne ungeplantes Leerlaufen. Auf der Ger
 
 Bei 30 G1, zwölf vorgelegten Befehlen und 10 ms Pause nach G1 18 griff die Schätzung erstmals bei G1 11. G1 19 erreichte trotz des gespeicherten Werts 3.101 wieder die volle Grenze 9.142 Schritte/s. Bei G1 30 galt erneut eine Begrenzung auf 2.994. Mit eingefrorenem Schätzertakt griff die Regelung nie. Der kurze Lückentest bestand auch ohne die UI-Patches.
 
-**Offene Frage.** Bei 152,38 Schritten/mm verlässt das längere Segment mit 38 oder 39 Primärschritten den Schätzbereich von 2 bis 32. Die Schätzung beginnt danach neu. Ob genau diese Wechsel die zusätzlichen 18 Rückpulse verursachen, muss der [Folgeversuch](task0044-workers.md#worker-b2) klären. Der Vergleich mit unveränderter Regelung vor und nach dem Umbau ergibt 130 auf 118. Die Zunahme von 100 auf 118 betrifft das Zuschalten der Regelung auf demselben neuen Bild. Eine korrekte Nettobilanz allein belegt weder E-Fristen noch den DMS-Kontext.
+**Ausgangspunkt des [abgeschlossenen B2-Vergleichs](task0044-mixed-supply.md).** Bei 152,38 Schritten/mm verlässt das längere Segment mit 38 oder 39 Primärschritten den Schätzbereich von 2 bis 32. Die Schätzung beginnt danach neu. Ob genau diese Wechsel die zusätzlichen 18 Rückpulse verursachen, war die Frage des [Folgeversuchs](task0044-workers.md#worker-b2). Der Vergleich mit unveränderter Regelung vor und nach dem Umbau ergibt 130 auf 118. Die Zunahme von 100 auf 118 betrifft das Zuschalten der Regelung auf demselben neuen Bild. Eine korrekte Nettobilanz allein belegt weder E-Fristen noch den DMS-Kontext.
 
 ## Zusammensetzung und Speicher
 
