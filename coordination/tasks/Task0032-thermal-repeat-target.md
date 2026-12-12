@@ -2,7 +2,7 @@
 
 ## Current checkpoint — 12 December 2026
 
-**Narrow P0 repair prepared and independently reviewed; exact integration qualification pending.** This fixes an existing thermal-progress bypass without selecting a new temperature, timeout, convergence or host-abort policy. All broader CU057 and Task0032/0036 obligations remain open.
+**Narrow P0 repair integrated as Main `769412d1fc192bc628e712fe0a978bb6aa86c4bd` and independently reviewed; exact integration qualification pending.** This fixes an existing thermal-progress bypass without selecting a new temperature, timeout, convergence or host-abort policy. All broader CU057 and Task0032/0036 obligations remain open.
 
 ## Defect and independent expectation
 
@@ -39,5 +39,7 @@ The new maintained regression was run first against unchanged production source.
 Local diagnostic logs: failing baseline SHA-256 `858a7ecd638d8ff733d630f45e9d0736cc6220322f7a047086313ef690cff53a`; passing complete replay `cc8882b54df0a0bade68083c17ab9fcd299d3ba41eec67f23d7e6f1da8f3714c`. Maintained source and regression are the reproducer; generated logs stay outside Git. No additional raw archive is needed solely for reproducible local logs.
 
 ## Integration gate
+
+Exact push runs: [Canonical #2816](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48911455236), [Native/CMake/pair #1252](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48911455176), [Supplemental #1772](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48911455192). At this checkpoint, Canonical has passed host/four-AVR, A73 and IRQ stages and is running its linked replays; Native has passed its four builds/CMake and awaits the final canonical pair; Supplemental is successful. Neither unfinished workflow is recorded as accepted.
 
 The exact Main push must pass canonical four-board recovery/host/linked checks, Native/CMake/pair and Supplemental. Inspect its actual artifacts and record source identity, Flash/SRAM/recovery deltas and any affected timing evidence before acceptance. A local host pass or prior green CU070 candidate is not this image's qualification. No further functional integration while that gate is pending or failing.
