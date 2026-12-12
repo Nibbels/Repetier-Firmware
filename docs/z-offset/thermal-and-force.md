@@ -20,7 +20,7 @@ To establish whether the response is fast enough, measure nozzle deflection thro
 
 ## Digit CMP as a possible Flash reserve — 12 December 2026
 
-**Owner decision: keep Digit CMP/Digit-Z installed.** An isolated local removal experiment measured a potential saving of **362 / 358 / 358 / 338 Flash bytes** on RF1000 / RF2000 / RF2000v2 / RF2000-X44. No removal, default change or EEPROM/menu change was published. The feature remains an optional emergency reserve for a later concrete Flash shortage, not an approved current retirement.
+**Owner decision: keep Digit CMP/Digit-Z installed.** An isolated local removal experiment measured a potential saving of **362 / 358 / 358 / 338 Flash bytes** on RF1000 / RF2000 / RF2000v2 / RF2000-X44. No implementation from that removal experiment was published. The separate Task0043 default change retains the feature and menu, makes factory settings Off and preserves valid saved On/Off during ordinary loading. Complete removal remains an optional emergency reserve for a later concrete Flash shortage, not an approved current retirement.
 
 The [Digit CMP Flash-reserve study](digit-cmp-flash-reserve.md) records the exact baseline, all four resource results, finite instruction costs, force-following/lag tradeoff, retained independent safety and SenseOffset roles, and the required future removal/test inventory. Disabling the existing setting alone does not remove its compiled code or reclaim these bytes. A future complete removal still requires a renewed decision, integration review and full image qualification.
 
