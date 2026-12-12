@@ -226,6 +226,7 @@ public:
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
             w.u8(Field::F_RF_FET1_MODE,FET1_IS_ACCESSORY?FET1_DEFAULT_ON:0);
             w.u8(Field::F_RF_FET2_MODE,FET2_IS_ACCESSORY?FET2_DEFAULT_ON:0);
+            // For a case fan, zero means automatic operation remains enabled.
             w.u8(Field::F_RF_FET3_MODE,FET3_IS_ACCESSORY?FET3_DEFAULT_ON:0);
 #else
             w.u8(Field::F_RF_FET1_MODE,0);w.u8(Field::F_RF_FET2_MODE,0);w.u8(Field::F_RF_FET3_MODE,0);

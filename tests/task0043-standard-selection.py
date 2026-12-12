@@ -19,10 +19,14 @@ def main():
     tests = Path(__file__).resolve().parent
     fw = tests.parent / "Repetier"
     live = (fw / "EepromZoneLive.cpp").read_text(encoding="utf-8")
+    # Production keeps selective persistence and the full apply owner.
+    # This test-only reverse projection observes the restored record; it
+    # does not restore the retired production bulk encoder.
+    projection = (tests / "eeprom-storage.cpp").read_text(encoding="utf-8")
     fragments = {
         "standard-decode.inc": section(live.split("bool LiveSettings::applyBlock(", 1)[1],
                                        "    case SenseOffset: {", "    case Pressure: {"),
-        "standard-encode.inc": section(live, "    case SenseOffset: {", "    case Pressure: {"),
+        "standard-encode.inc": section(projection, "    case SenseOffset: {", "    case Pressure: {"),
     }
     with TemporaryDirectory(prefix="rfx-task0043-standard-selection-") as temp:
         build = Path(temp)

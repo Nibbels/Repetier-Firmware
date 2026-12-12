@@ -27,7 +27,7 @@ assert len(xyBits.splitlines()) == 2
 xyState=printerHeader[printerHeader.index("    static constexpr uint8_t toolHomingShift"):printerHeader.index("    static float feedrate;")]
 permission=printerHeader[printerHeader.index("    static bool toolHomingRequired()"):printerHeader.index("    static INLINE uint8_t activeMenuModes()")]
 rf=(root/"Repetier/RF.cpp").read_text()
-admit=rf[rf.index("unsigned char isMovingAllowed("):rf.index("bool hardwareTypeMatches(")]
+admit=rf[rf.index("bool isMovingAllowed("):rf.index("bool hardwareTypeMatches(")]
 toolMove=extruder[extruder.index("__attribute__((noinline)) int32_t ToolOffsets::steps("):extruder.index("void ToolOffsets::adjustSecondary(")]
 prelude=r"""
 #include <cassert>
@@ -37,6 +37,7 @@ prelude=r"""
 #include <cstdlib>
 #include <cstdio>
 #include <initializer_list>
+#include <string>
 #include "Constants.h"
 #include "ManualMotion.h"
 #include "MotorWake.h"
@@ -84,8 +85,9 @@ struct UIDisplay {
 static UIDisplay uid;
 namespace HAL { uint32_t timeInMilliseconds(){return 0;} }
 namespace Com {
-void printF(const char*){assert(!masked);}
-void printFLN(const char*){assert(!masked);}
+std::string report;
+void printF(const char* text){assert(!masked);report+=text;}
+void printFLN(const char* text){printF(text);report+="\r\n";}
 void printErrorFLN(const char*){assert(!masked);}
 }
 constexpr const char* ui_text_home="Home";
@@ -297,6 +299,17 @@ void reset(int axis,Fault f) {
     toolDivisor[0]=toolDivisor[1]=1;
 }
 int main(){
+    // Exercise the label and error reporting at the actual admission gate.
+    reset(X_AXIS,None);
+    assert(!isMovingAllowed() && Com::report=="G0/1: home axes first\r\n");
+    Printer::allowMovement();
+    Com::report.clear();
+    assert(isMovingAllowed() && Com::report.empty());
+    externalScan=true;
+    Printer::blockAll=true;
+    assert(!isMovingAllowed() && Com::report.empty());
+    Printer::blockAll=false;
+    assert(!isMovingAllowed() && Com::report=="G0/1: blocked during scan\r\n");
     unsigned count=0;
     for(int a=0;a<3;++a) {
         reset(a,None);assert(Printer::homeAxis(a==0,a==1,a==2));
@@ -363,20 +376,22 @@ int main(){
         reset(X_AXIS,None);
         Extruder::current=extruder;
         Printer::allowMovement();
-        assert(isMovingAllowed("G1",0));
+        assert(isMovingAllowed());
         toolDivisor[X_AXIS]=divisor;
         assert(!Extruder::selectExtruderById(1));
         assert(Extruder::current==extruder+1 && !homed[X_AXIS] && homed[Y_AXIS]);
-        assert(!Printer::movementUnlocked() && !isMovingAllowed("G1",0));
+        Com::report.clear();
+        assert(!Printer::movementUnlocked() && !isMovingAllowed());
+        assert(Com::report=="G0/1: home after tool offset\r\n");
         Printer::allowMovement(); // ordinary panel key transition
-        assert(!isMovingAllowed("G1",0));
+        assert(!isMovingAllowed());
         assert(!Extruder::selectExtruderById(1) && !Extruder::selectExtruderById(0));
         toolDivisor[X_AXIS]=1;
-        assert(Printer::homeAxis(false,true,false) && !isMovingAllowed("G1",0));
+        assert(Printer::homeAxis(false,true,false) && !isMovingAllowed());
         fault=NoRetestContact;
-        assert(!Printer::homeAxis(true,false,false) && !isMovingAllowed("G1",0));
+        assert(!Printer::homeAxis(true,false,false) && !isMovingAllowed());
         moves[X_AXIS]=0;fault=None;
-        assert(Printer::homeAxis(true,false,false) && isMovingAllowed("G1",0));
+        assert(Printer::homeAxis(true,false,false) && isMovingAllowed());
         assert(Extruder::selectExtruderById(1));
         ++count;
     }
@@ -385,8 +400,8 @@ int main(){
     toolDivisor[X_AXIS]=toolDivisor[Y_AXIS]=0;
     assert(!Extruder::selectExtruderById(1) && !homed[X_AXIS] && !homed[Y_AXIS]);
     toolDivisor[X_AXIS]=toolDivisor[Y_AXIS]=1;
-    assert(Printer::homeAxis(true,false,false) && !isMovingAllowed("G1",0));
-    assert(Printer::homeAxis(false,true,false) && isMovingAllowed("G1",0));
+    assert(Printer::homeAxis(true,false,false) && !isMovingAllowed());
+    assert(Printer::homeAxis(false,true,false) && isMovingAllowed());
     ++count;
 
     struct Geometry { float y0,y1; int clearance,position0,position1; };

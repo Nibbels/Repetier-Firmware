@@ -127,6 +127,21 @@ int main(int argc, char** argv) {
     const char* s=argv[1];
     CaseFan::initialize();
     m104(0,0,180); assert(pin);
+    if (!std::strcmp(s,"manual-disabled")) {
+        CaseFan::setEnabled(false);
+        assert(!pin && !CaseFan::enabled());
+        m104(1000,0,180);
+        assert(!pin && !CaseFan::enabled());
+        m104(2000,NUM_EXTRUDER-1,190);
+        assert(!pin && !CaseFan::enabled());
+        bool ok=check(120000,false,s);
+        CaseFan::setEnabled(true);
+        assert(pin && CaseFan::enabled());
+        for(uint8_t nozzle=0;nozzle<NUM_EXTRUDER;++nozzle) m104(120000,nozzle,0);
+        m104(179000,0,0);
+        ok=check(180000,true,s) && ok;
+        return !(check(180001,false,s) && ok && CaseFan::enabled());
+    }
     if (!std::strcmp(s,"explicit-p1")) {
         m3121(0,true);
         m104(59000,0,180);
@@ -162,7 +177,7 @@ with tempfile.TemporaryDirectory() as tmp:
         exe = tmp / f"probe-{count}"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
                         f"-DNUM_EXTRUDER={count}", "-I", str(root), str(source), "-o", str(exe)], check=True)
-        for scenario in ["single-off", "explicit-p1", "explicit-uninhibited", "reheat", "same-tool"] + (["other-tool"] if count == 2 else []):
+        for scenario in ["single-off", "explicit-p1", "explicit-uninhibited", "reheat", "same-tool", "manual-disabled"] + (["other-tool"] if count == 2 else []):
             if subprocess.run([str(exe), scenario]).returncode != 0:
                 failed.append((count,scenario))
     print("Missed deadlines:", failed, flush=True)

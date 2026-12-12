@@ -158,9 +158,9 @@ def main():
 
         run(actual)
         # A feed-only, no-motion or rejected queue proposal is not activity.
-        admission_gate = 'if (isMovingAllowed(PSTR("G0/1")) && Printer::queueGCodeCoordinates(com))'
+        admission_gate = 'if (isMovingAllowed() && Printer::queueGCodeCoordinates(com))'
         run(replace_once(actual, admission_gate,
-                         'if (isMovingAllowed(PSTR("G0/1")) && (Printer::queueGCodeCoordinates(com), true))'),
+                         'if (isMovingAllowed() && (Printer::queueGCodeCoordinates(com), true))'),
             "non-published host motion refreshes inactivity")
         # Exact preimages, independent fixed expectations in the C++ fixture.
         host_flag = ",0,!internal)" if baseline else ",0,true)"

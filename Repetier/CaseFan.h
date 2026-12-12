@@ -4,6 +4,10 @@
 
 namespace CaseFan {
 
+bool enabled();
+void setEnabled(bool on);
+// Restore the mode before GPIO initialization, without applying an output.
+void restoreEnabled(bool on);
 void initialize();
 void turnOn();
 void overrideOutput(bool on);

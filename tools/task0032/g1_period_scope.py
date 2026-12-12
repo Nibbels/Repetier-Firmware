@@ -124,18 +124,22 @@ def review_pacing_source(root):
     been admitted. The extra bit32 does not alias profile or E-intent flags;
     the prepared-source review also binds the new minimum/controller callees.
     The shared occupancy, scale guard, zero-step distance and E commit remain
-    unchanged. Actual-image caller/ABI costs still need fresh qualification.
+    unchanged. In the reviewed ace21d8 + 5ce2dcd4 composition, CU070 keeps
+    reservation, occupancy and publication at four warmup entries. The
+    provenance hook cannot enqueue, postpone relaxation or pump foreground,
+    so it preserves the initial empty and relaxed decision. Actual-image caller
+    ordering/ABI review remains separate; these pins never infer register PCs.
     """
     spans = (
         ('Motion.cpp', 'void PrintLine::setSegmentGeometry', '\n/**',
          ('ce2c58a78dd31f26bc63e424f72296ed4b421186c15c38dc3fd8513428acb934',)),
         ('Motion.cpp', '__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove',
          '\nint32_t PrintLine::guardedAxisPosition',
-         ('0395bd6c7ab9961fdb802049890d67451e9b9566da267629a3c0ecd8809ed33b',)),
+         ('5e1d74c9234f482ba236fa4f4d2b96cf6178833f2bdd51588640a770304c2ef9',)),
         ('MotionPlanner.cpp', None, None,
          ('b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',)),
         ('MoveQueue.h', None, None,
-         ('48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',)),
+         ('76163e77d6f6282eb13efab2c6d936a424559757e1ff578082b2d62fe5074ce3',)),
         ('MotionNumericDomain.h', None, None,
          ('b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',)),
         ('FastRoot98.h', None, None,

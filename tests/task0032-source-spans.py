@@ -187,7 +187,7 @@ def main():
     assert queue["reviewed"] and not queue["releaseProof"]
     assert review.review_ack_only_source(firmware) > 0
     assert queue["sourceSpanSha256"]["GCodeFields.h:namespace GCodeFields {"] == (
-        "303908a246730739bfadfe1abaabd041213b55b634be9ddd97f9762a5c1e33db")
+        "d9b08265e138b83aaf30ddd6affea9ed0a7e96a424bc3dcbad6345fbd3bba4e5")
     with tempfile.TemporaryDirectory(prefix="rfx-source-spans-") as directory:
         root = Path(directory) / "Repetier"
         shutil.copytree(firmware, root)

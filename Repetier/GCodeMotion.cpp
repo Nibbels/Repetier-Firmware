@@ -52,7 +52,7 @@ void Printer::setAccelerationFromGCode(GCode* com) {
 namespace GCodeCommands {
 
 void queueLinearMove(GCode* com) {
-    if (isMovingAllowed(PSTR("G0/1")) && Printer::queueGCodeCoordinates(com))
+    if (isMovingAllowed() && Printer::queueGCodeCoordinates(com))
         Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
 }
 

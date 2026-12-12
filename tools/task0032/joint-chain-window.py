@@ -35,9 +35,14 @@ def review_ack_only_source(root):
     # Bind the newly shared definitions as well as their callers; fresh linked timing required.
     # CU-040: exactly the released constant declarations/uses changed; all
     # capacity values and the wire/admission predicates remain identical.
+    # CU-070 U1: only the unreachable decoded format-status alias/state is
+    # retired. ASCII starts with zero and sets extension bits 0-10; binary
+    # parsing still rejects reservedExtensionFields == 0xf800 before success.
+    # The serial replay preserves repeated reserved-bit rejection, exact
+    # ACK/resend bytes and line/text rollback. Recompute linked costs/layout.
     spans=(
         ("GCodeFields.h","namespace GCodeFields {",None,
-         "303908a246730739bfadfe1abaabd041213b55b634be9ddd97f9762a5c1e33db"),
+         "d9b08265e138b83aaf30ddd6affea9ed0a7e96a424bc3dcbad6345fbd3bba4e5"),
         ("GCodeInput.cpp","struct PendingAck {","using ReplayMode",
          "2762f46e75c99c2d229f2bfa6df2ec1299bfb7bea0911c51348c5c0862c3359f"),
         ("GCodeInput.cpp","void GCodeInput::readFromSerial() {",r"/** \brief Converts a binary",
@@ -51,16 +56,20 @@ def review_ack_only_source(root):
         # ACK construction, credit publication and ordinary healthy motion
         # predicates are otherwise identical. This is NOT a completion
         # workload proof; that requires independent linked evidence.
+        # CU-070 removes only the format-status read with no admitted producer;
+        # raw-envelope, sequence, host gate and final loss fence remain.
         ("GCodeInput.cpp","void GCodeInput::checkAndPushCommand","GCode* GCodeInput::peekCurrentCommand",
-         "40dbec29b1e66312142279932a0b2537602f877735a202bfc81261e460254637"),
+         "dab8458cbfb2fdd4ea2c82633f63efbee41928e00efb51521e6a2bb0fb1f6a8a"),
         ("PrintJob.h","    bool commandsBlocked() const","    // Non-tail completion",
          "354e2fcc4fae2553720c2a29b35d8c96c4eea919f5cfa135f78dfbaa5dd4e0dd"),
         ("PrintJob.h","    enum class Phase : uint8_t","    enum class Terminal : uint8_t",
          "56b94b0334ed667a91328e5f12282831f9aa0b82c23d021a281407591db4967f"),
         # A leading NUL consumes one visit-budget byte via the empty-ASCII
         # path. Only a complete, nonempty frame can reach processFrame.
+        # CU-070 drops the unused counter snapshot/restore; failed candidates
+        # still restore currentLineNumber and discard unadmitted borrowed text.
         ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
-         "36f8471849829a5a5132aa029518339965e5ef7c91dcacc21e4d268ab5a5d4e8"),
+         "87b0d4819af3f173aa73fd11e7cfb3438e0b80ace617f5a4e129f0462a13214e"),
         # A uint32 has at most ten decimal digits. The ACK buffer reserves
         # three bytes for its prefix and two for CRLF before publishing once.
         ("DecimalDigits.h","namespace DecimalDigits {","\n}\n",
@@ -411,9 +420,12 @@ def review_prepared_queue_source(root):
     # Bind the newly shared definitions as well as their callers; fresh linked timing required.
     # CU-040: exactly the released constant declarations/uses changed; all
     # capacity values and the wire/admission predicates remain identical.
+    # CU-070 U1 removes only the decoded format-status alias. Wire fields,
+    # extensionCount == 11 and reservedExtensionFields == 0xf800 are unchanged;
+    # all queued profile/executor premises below retain their exact pins.
     spans=(
         ("GCodeFields.h","namespace GCodeFields {",None,
-         "303908a246730739bfadfe1abaabd041213b55b634be9ddd97f9762a5c1e33db"),
+         "d9b08265e138b83aaf30ddd6affea9ed0a7e96a424bc3dcbad6345fbd3bba4e5"),
         # The signed lead publication and inhibit checks are unchanged. The
         # revised Q16 domain still yields lead <= 16383 for every admitted pair.
         ("StepExecutor.cpp","inline void StepExecutor::updateAdvanceSteps",

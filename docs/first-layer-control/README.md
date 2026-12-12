@@ -1,6 +1,6 @@
 # First-layer pressure, scanned-bed correction and priming
 
-> **Task0043 branch guide, 2026-12-11.** This page describes candidate `1e2388c` in [PR #259](https://github.com/Nibbels/Repetier-Firmware/pull/259), shared across RF1000, RF2000, RF2000v2 and RF2000-X44. Full qualification is pending: Canonical #2815 failed; Native #1251 and Supplemental #1771 completed successfully. Main is unchanged. The [Task0043 checkpoint](../../coordination/tasks/Task0043.md) records the current acceptance status. This is not a hardware/firmware release. Earlier #117 evidence at `0de751f` / `2e89bbc` remains historical; its M3909/AutoStart procedure does not apply to this candidate.
+> **Task0043 branch guide, 2026-12-12.** This page describes the installed candidate in [PR #259](https://github.com/Nibbels/Repetier-Firmware/pull/259), shared across RF1000, RF2000, RF2000v2 and RF2000-X44. Its previous Canonical #2815 round failed; both concrete proof defects are repaired and locally verified on the original images. The current Main cleanup composition still needs fresh full qualification. Main does not yet include this runtime. The [Task0043 checkpoint](../../coordination/tasks/Task0043.md) owns current acceptance status; this is not a hardware/firmware release. Earlier #117 evidence at `0de751f` / `2e89bbc` remains historical; its M3909/AutoStart procedure does not apply to this candidate.
 
 **Related deep dive:** [Z-offset and compensation subsystem](../z-offset/README.md) — manual+dynamic offsets, mesh storage, boot/print lifecycle, scanning and thermal effects.
 

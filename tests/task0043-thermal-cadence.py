@@ -147,8 +147,8 @@ static void controls(){
             case 0:heater.targetTemperatureC=0;break;
             case 1:heater.targetTemperatureC=261;break;
             case 2:heater.tunedPowerLimit=0;break;
-            case 3:heater.setSensorDefect(true);break;
-            case 4:heater.setSensorDecoupled(true);break;
+            case 3:heater.setSensorDefect();break;
+            case 4:heater.setSensorDecoupled();break;
             case 5:measured=197;publish(origin+1,origin+1);break;
             case 6:heater.targetTemperatureC=260;measured=260;publish(origin+1,origin+1);break;
             }

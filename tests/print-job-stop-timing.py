@@ -98,7 +98,7 @@ namespace Com {
         ++reports;
     }
 }
-void PrintJob::runCompletion(bool,bool) { assert(false); }
+void PrintJob::runCompletion(bool) { assert(false); }
 void PrintJob::presentObject(bool errors) {
     assert(!errors && irq && presenting() && hostCommandsBlocked());
     ++outputs;

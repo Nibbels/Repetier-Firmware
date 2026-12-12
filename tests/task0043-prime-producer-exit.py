@@ -20,8 +20,8 @@ def instrument(source):
     source = replace(source, '#include "Repetier.h"\n', '')
     source = replace(source, "        phase_ = Phase::Running;", "        phase_ = Phase::Running;\n        beginRecognition(command);")
     source = replace(source,
-        "    if (!PrintLine::waitForXFreeLines(1) || Printer::startLine.skipRequested()) return;",
-        "    if (!PrintLine::waitForXFreeLines(1) || Printer::startLine.skipRequested()) { rejectProducer(); return; }")
+        "    if (!PrintLine::waitForFreeLine() || Printer::startLine.skipRequested()) return;",
+        "    if (!PrintLine::waitForFreeLine() || Printer::startLine.skipRequested()) { rejectProducer(); return; }")
     source = replace(source,
         "    if (PrintLine::prepareQueueMove(draft,QueueMoveMode::Ordinary,true,feedrate,false,axes & (PrimeX | PrimeY))\n"
         "        != QueueMoveResult::Rejected)",

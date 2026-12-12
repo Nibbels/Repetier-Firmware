@@ -359,7 +359,7 @@ namespace Com {
 static unsigned stores;
 static TemperatureController* tuned;
 namespace RMath { using std::min; using std::max; }
-static int ui_text_temperature_manager, ui_text_sensor_error, ui_text_heater_error;
+static int ui_text_sensor_error, ui_text_heater_error;
 static const char ui_text_autodetect_pid[]="PID", ui_text_temperature_wrong[]="Temperature", ui_text_timeout[]="Timeout";
 static void showError(const char*, const char*) {
     if (tuned) assert(HAL::outputDuty(tuned->pwmIndex) == 0);
@@ -1638,6 +1638,48 @@ int main(int argc, char** argv) {
         allOff();
         assert(ThermalEmergency::faultLedger().firstFire().cause == ThermalEmergency::Cause::OverTemperature);
         assert(ThermalEmergency::faultLedger().firstFire().evidence.targetC == 10);
+    } else if (!std::strncmp(name, "cu057-target-", sizeof("cu057-target-") - 1)) {
+        // A repeated active M104 is the same heating request. It must not
+        // postpone an existing no-rise/hold fault. Keep the actual setter,
+        // converter, PID, confirmation ledger and output revocation in play.
+        const bool hold = std::strstr(name, "hold") != nullptr;
+        const bool retarget = std::strstr(name, "retarget") != nullptr;
+        for (auto* t : tempController) t->setTargetTemperature(0);
+        if (std::strstr(name, "wrap")) now = UINT32_MAX - 5000;
+        temperatureAdcValues[c.adcIndex()] = hold ? 410 : 102;
+        service();
+        GCode command{100, true, 0};
+        setHotendTemperature(&command);
+        service();
+        assert(c.readingFresh() && c.targetTemperatureC == 100);
+        assert(hold ? c.isDecoupleHold() : c.isDecoupleFull());
+        millis_t started = now;
+        if (retarget) {
+            // A genuine new target retains its existing new-window contract.
+            // Never fix repeated requests by removing every phase reset.
+            for (unsigned pass = 0; pass < 50; ++pass) service();
+            assert(!Printer::heatingInhibited());
+            command.S = 110;
+            setHotendTemperature(&command);
+            service();
+            assert(c.targetTemperatureC == 110 && c.isDecoupleFull());
+            started = now;
+        }
+        if (hold) temperatureAdcValues[c.adcIndex()] = 318;
+        for (unsigned pass = 0; pass < 150 && !Printer::heatingInhibited(); ++pass) {
+            if (pass % 10 == 0) setHotendTemperature(&command);
+            service();
+        }
+        const auto cause = ThermalEmergency::faultLedger().first().cause;
+        std::printf("CU057 repeated target: %s, %u ms, fault %u, target %.1f, duty %u\n",
+                    name, unsigned(now - started), unsigned(cause),
+                    double(c.targetTemperatureC), unsigned(HAL::outputDuty(c.pwmIndex)));
+        std::fflush(stdout);
+        assert(cause == (hold ? ThermalEmergency::Cause::HoldFailure : ThermalEmergency::Cause::NoRise));
+        // One 100 ms pass starts the phase; strict >12000 ms first fails
+        // at 12100, then ten more confirmations at the same service cadence.
+        assert(now - started == 13100);
+        allOff();
 #include "cu057-heater-wait-witness.inc"
     } else if (!std::strncmp(name, "wait-policy-", 12)) {
         using Mode = TemperatureController::WaitMode;
@@ -1873,7 +1915,7 @@ int main(int argc, char** argv) {
         else if (std::strstr(name, "-entry-admission-stale")) delayAutotuneAdmission = true;
         else if (!std::strcmp(name, "autotune-entry-disabled")) t.sensorType = 0;
         else if (!std::strcmp(name, "autotune-entry-latched")) Printer::latchOutputInhibit(true);
-        else if (!std::strcmp(name, "autotune-entry-decoupled")) t.setSensorDecoupled(true);
+        else if (!std::strcmp(name, "autotune-entry-decoupled")) t.setSensorDecoupled();
         else if (!std::strcmp(name, "autotune-entry-legacy-rejected")) Printer::latchOutputInhibit(false);
         else if (!std::strcmp(name, "autotune-entry-high")) temperatureAdcValues[t.adcIndex()] = 820;
         else if (!std::strcmp(name, "autotune-entry-absolute")) temperatureAdcValues[t.adcIndex()] = 1195;
@@ -2072,9 +2114,7 @@ def main():
             + section(session,"enum class Result :","// Provider")
             + section(validation,"inline Field shifted(","inline bool sensorSupported(") + "}\n",
         "pid-eeprom-live.inc": "namespace EepromZones {\n"
-            + section(live,"namespace {","bool LiveSettings::operator()")
-            + section(live,"bool LiveSettings::operator()","    case Geometry:")
-            + section(live,"    case Hotend0: case Hotend1: {","    case Preheat: {")
+            + section(live,"namespace {","    case Preheat: {")
             + "default:return false;}\nreturn w.complete();}\n"
             + section(apply,"bool LiveSettings::applyBlock","    case Geometry:").replace("validBlock(","PidEepromReplay::valid(")
             + section(apply,"    case Hotend0: case Hotend1: {","    case Preheat:")
@@ -2140,6 +2180,8 @@ def main():
         "cu057-no-rise", "cu057-plateau-hotend", "cu057-plateau-wrap", "cu057-phase-gap",
         "cu057-plateau-bed", "cu057-plateau-pause", "cu057-plateau-all", "cu057-slow-bed",
         "cu057-cooling", "cu057-cooling-stalled",
+        "cu057-target-repeat-full", "cu057-target-repeat-full-wrap",
+        "cu057-target-repeat-hold", "cu057-target-repeat-hold-wrap", "cu057-target-retarget",
         "wait-policy-low", "wait-policy-all-settled", "wait-policy-cooling", "wait-policy-all-boundary", "wait-policy-active-floor",
         "wait-policy-tolerance", "wait-policy-bed-clamped", "wait-policy-retarget", "wait-policy-cancel", "wait-policy-stop",
         "wait-policy-pause-cancel", "wait-policy-pause-target", "wait-policy-other-restore-failed", "wait-policy-result-timeout", "wait-policy-timeout",

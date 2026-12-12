@@ -209,7 +209,7 @@ public:
     static void readFromSerial(){}
     static void keepAlive(FirmwareState){} // separate wire busy/receiver tests
     static GCode fixtureM105(bool raw,float x){
-        GCode c{};c.params=GCodeFields::MField;c.M=105;c.setX(raw);c.X=x;return c;
+        GCode c{};c.params=GCodeFields::MField|(raw?GCodeFields::XField:0);c.M=105;c.X=x;return c;
     }
 };
 class Commands {

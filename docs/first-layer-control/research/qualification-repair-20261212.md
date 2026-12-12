@@ -4,11 +4,13 @@
 
 The installed standard SenseOffset runtime has two remaining proof failures in
 [Canonical #2815](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48891299445).
-This repair changes maintained proof tools/tests and current documentation. It
-does not change firmware behavior or remove Digit CMP. The original hosted run
-remains failed. Local replays of its exact images diagnose and validate these
-specific repairs; a fresh complete three-workflow qualification must test the
-current PR composition. [Current task](../../../coordination/tasks/Task0043.md).
+The bounded proof repair changes maintained tools/tests and documentation; it
+does not change firmware behavior or remove Digit CMP. The subsequent Main
+composition described below also imports the already integrated cleanup and
+thermal changes into this task branch. The original hosted run remains failed.
+Local replays of its exact images diagnose and validate the specific proof
+repairs; a fresh complete three-workflow qualification must test the current
+PR composition. [Current task](../../../coordination/tasks/Task0043.md).
 
 | Original identity | Exact value |
 | --- | --- |
@@ -147,6 +149,40 @@ the actual start remains fixed at 85 ms. The negative control was narrowed to
 exactly twenty frames without a tail pause. All 14 stored rows and focused
 host negative controls pass those final predicates. No executable firmware
 input changed in this final API cleanup.
+
+## Composition with current Main
+
+While this repair was being checked, Main advanced to
+`5ce2dcd4bb47d3b40bd28add8c94e05725445b3d`: CU070 PR260/261, U1/U6 transport
+retirement, the CU062 output diagnostic and the already qualified equal-target
+thermal fix. GitHub then reported PR259 as genuinely conflicted. Its previously
+displayed synthetic merge `938c3106` was stale and is not the new tested merge.
+
+The existing Task0043 branch takes in that exact Main; no Main ref is written
+by this worker. Twenty-one textual conflicts are resolved by composing the
+current responsibilities, including the test/tool extraction surfaces:
+
+| Surface | Required combined behavior |
+| --- | --- |
+| Communication | Keep both retired `tWarning` and `tSenseOffsetDisabled` removed; retain Main's format-state retirement. |
+| Live EEPROM settings | Keep Main's narrow whole-block serializer. Preserve Task0043 positive P validation in the full decoder, reserved AutoStart position, Digit-Z restore, X45 and final load-selection publication. Tests observe nonserialized loaded fields through Main's test-only reverse projection. |
+| Completion | Keep only the meaningful `runCompletion(bool selectionBoundary)` parameter. Idle-panel presentation passes false; regular accepted completion passes true. Preserve accepted Stop's separate selection owner, complete admission/wait predicates and Main's removal of the formerly constant error argument. |
+| Arrival/stack tools | Bind to the actual combined source and current call signatures. Keep executed-minimum hooks, unchanged timer owners, exact source guards, negative controls and all linked-cost obligations. |
+| Transport / thermal | Keep Main's 18-byte receive-session definition, retired transport state and `if (changed) stopDecouple()` behavior. Preserve Task0043's observation revocation, thermal freshness and guarded commit. |
+
+Independent review of the actual combined production files found no P1/P2
+issue. SenseOffset control/minimum/settings, DMS, ExtrusionOutput, StepExecutor,
+ZOffset/ZMotion and PrintPause remain byte-identical to the preceding Task0043
+repair checkpoint. `PressureFeatures.cpp` only takes Main's reduced emergency
+entry signature. Task0044 lookahead code is not imported from its separate
+branch. This is source-composition review, not a new-image timing claim.
+
+The eight directly affected SenseOffset replays pass, including all ten
+compiled first-model negative mutations, 288 full settings loads, 103 failure
+controls, 21,002 panel transitions, accepted/rejected Stop and idle-panel
+distinctions. The full EEPROM suite passes with the combined X45, narrowed
+serializer and positive-selection contracts. The complete candidate's fresh
+hosted workflows and original-image/resource acceptance remain the next gate.
 
 ## Evidence handling
 

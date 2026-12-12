@@ -265,5 +265,5 @@ void handleStrainGaugeFeatures(millis_t uTime) {
         }
     }
     if (stopZ)
-        doEmergencyStop(StopReason::ZBlock);
+        doEmergencyStop();
 }

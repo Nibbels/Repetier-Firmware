@@ -50,7 +50,7 @@ actual = '\n'.join([
     section(executor,'long StepExecutor::performQueueMove()', '// A pause/direct-owner admission'),
     section(executor,'void StepExecutor::initializeQueuedPath(', 'uint32_t StepExecutor::finishQueuedSegment('),
     vector,
-    section(motion,'bool PrintLine::waitForXFreeLines(', '} // waitForXFreeLines')+'}',
+    section(motion,'bool PrintLine::waitForFreeLine(', '} // waitForFreeLine')+'}',
     section(commands,'bool Commands::serviceTemperatureTick()', 'static void serviceThermalEmergency()'),
     section(commands,'void Commands::checkForPeriodicalActions(', '} // checkForPeriodicalActions')+'}',
 ])
@@ -157,7 +157,7 @@ struct PrintLine {
     static bool mechanicalRetreatActive(){return retreat;}
     static uint8_t queuedMoveCount();static bool hasLines(){return queuedMoveCount()!=0;}
     static bool hasActiveQueuedMove();static void discardQueuedMoves();
-    static bool waitForXFreeLines(uint8_t slots);
+    static bool waitForFreeLine();
 };
 bool PrintLine::directRequested=false;
 constexpr int FLAG_JOIN_EXTRUDING=8;
@@ -381,11 +381,20 @@ int main(){
     assert(!(TIMSK1&_BV(OCIE1A))&&!pulses&&advances==before&&Printer::printJob.emergencyLocked());
     reset(20480);Printer::blockAll=true;const auto prior=advances;tickVector();
     assert(!pulses&&!stepperWait&&OCR1A==3000&&advances==prior);
+    // One free entry suffices, but never overrides either admission fence.
+    reset(20480,MoveQueue::capacity-1);
+    const auto beforeFree=emergencyVisits;
+    assert(PrintLine::waitForFreeLine());
+    Printer::blockAll=true;
+    assert(!PrintLine::waitForFreeLine());
+    Printer::blockAll=false;
+    assert(Printer::printJob.beginStop());
+    assert(!PrintLine::waitForFreeLine()&&emergencyVisits==beforeFree);
     // Actual queue-full foreground wait must call the periodic pump; model
     // compare progress on each serviceTransportFailure check in that pump.
     reset(20480,MoveQueue::capacity);pumpVectors=true;
     const auto beforeWait=emergencyVisits;
-    assert(PrintLine::waitForXFreeLines(1));pumpVectors=false;
+    assert(PrintLine::waitForFreeLine());pumpVectors=false;
     assert(emergencyVisits>beforeWait);
     assert(PrintLine::queue.count()<MoveQueue::capacity&&pulses>=3&&thermalCalls&&dms&&features&&scans&&compensations);
     std::printf("Actual Timer1 long-wait source + host event model: %u uninterrupted vectors; 40 s consecutive slots, pause/rearm, stationary and moving stop, thermal/mechanical fences, queue-full foreground services PASS\n",totalVectors);

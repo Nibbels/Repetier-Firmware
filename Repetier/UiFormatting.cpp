@@ -18,6 +18,7 @@
 // LCD template parsing and field rendering; no menu navigation or setting edits.
 
 #include "Repetier.h"
+#include "CaseFan.h"
 #include "TemperatureSensorCatalog.h"
 #include "StepExecutor.h"
 #include "ZScrewAdjustment.h"
@@ -136,11 +137,6 @@ FSTRINGVALUE(ui_text_on, UI_TEXT_ON)
 FSTRINGVALUE(ui_text_off, UI_TEXT_OFF)
 FSTRINGVALUE(ui_text_0, UI_TEXT_0)
 FSTRINGVALUE(ui_text_1, UI_TEXT_1)
-FSTRINGVALUE(ui_ok, UI_TEXT_OK)
-FSTRINGVALUE(ui_fail, UI_TEXT_FAIL)
-FSTRINGVALUE(ui_neetfix, UI_TEXT_O_SCAN_NEEDFIX)
-FSTRINGVALUE(ui_up, UI_TEXT_UP)
-FSTRINGVALUE(ui_down, UI_TEXT_DOWN)
 FSTRINGVALUE(ui_text_z_compensation_active, UI_TEXT_Z_COMPENSATION_ACTIVE)
 
 
@@ -289,7 +285,7 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
             }
             break;
         }
-        case 'O': // ops related stuff
+        case 'O': // Active extruder and extruder offsets
         {
 #if NUM_EXTRUDER > 1
             if (c2 == 'a') // %Oa : Active Extruder
@@ -427,6 +423,12 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
                 addStringP(AccessoryOutputs::state(AccessoryOutputs::Output::Fet2) ? ui_text_on : ui_text_off); // %on : FET 2 X44 output on/off
                 break;
             }
+#if X45_IS_CASE_FAN
+            if (c2 == 'c') {
+                addStringP(CaseFan::enabled() ? PSTR("Auto") : ui_text_off); // %oc : X45 automatic fan permission
+                break;
+            }
+#endif // X45 case fan
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
             // Only configured hotends and the bed are heater fields.
@@ -444,7 +446,6 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
             break;
         }
         case 'x':
-        case 'y':
         case 'z':
             renderPositionField(c1, c2);
             break;

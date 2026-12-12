@@ -123,8 +123,8 @@ namespace Commands {
 // No actual motion or heater behavior is substituted in the phase owner.
 // The two yet-to-be-wired foreground bodies supply explicit settlement,
 // reentry and failure injections. All phase decisions below are real.
-void PrintJob::runCompletion(bool showerrors,bool){
-    assert(showerrors && irq && finishing() && completionActive() && isBusy());
+void PrintJob::runCompletion(bool){
+    assert(!stoppedPresentation && irq && finishing() && completionActive() && isBusy());
     assert(isPrinting()==expectedPrinting && !isIdle() && !commandsBlocked() && !hostCommandsBlocked());
     assert(externalChangesBlocked()!=expectedPrinting);
     ++tails;

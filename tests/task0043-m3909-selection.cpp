@@ -96,7 +96,7 @@ static void boundaries(){
     for(bool goodWait:{false,true})for(bool allowed:{false,true}){
         reset();admitPrintMotion();assert(senseOffsetControl.setThresholdDigits(1500));
         assert(printJob.beginCompletion());eq(1500,180);
-        waitOK=goodWait;admitted=allowed;printJob.runCompletion(true,true);
+        waitOK=goodWait;admitted=allowed;printJob.runCompletion(true);
         eq(goodWait&&allowed?1000:1500,180);
         assert(presentations==unsigned(goodWait&&allowed));
         assert(senseOffsetMinimum.selections==unsigned(goodWait&&allowed));

@@ -71,6 +71,9 @@ def main():
         (work / "part-fan-gcode.inc").write_text(thermal[thermal.index("void startPartFan("):thermal.index("void waitForHotend(")], encoding="utf-8")
         live = (FW / "EepromZoneLive.cpp").read_text(encoding="utf-8")
         (work / "live-settings.inc").write_text(live.replace('#include "Repetier.h"\n', "", 1).replace('#include "StepExecutor.h"\n', "", 1), encoding="utf-8")
+        lighting_start = live.index("    case Lighting:\n")
+        (work / "lighting-apply.inc").write_text(
+            live[lighting_start:live.index("    case PartFan:\n", lighting_start)], encoding="utf-8")
         runtime = (FW / "EepromZoneRuntime.cpp").read_text(encoding="utf-8")
         def section(first, last):
             start = runtime.index(first)
@@ -79,10 +82,14 @@ def main():
         start = printer.index("void Printer::beginSenseOffsetSelection()")
         selection = printer[start:printer.index("void Printer::loseSenseOffsetReferenceLocked()", start)]
         (work / "runtime-menu.inc").write_text(
-            selection + section("bool idle() {", "bool persist(const Patch*")
+            selection + section("Field at(", "bool saveLive(")
             + section("void reportRecovery()", "bool readBlockChecked(")
+            + section("bool driveOnly(", "const char zonePreheatABed")
             + section("bool EEPROM::settingsReady()", "void EEPROM::init()")
-            + section("bool EEPROM::storePressureLimits(", "bool EEPROM::storeMicrostepConfiguration("),
+            + section("bool EEPROM::restoreEEPROMSettingsFromConfiguration()", "void EEPROM::writeSettings()")
+            + section("bool EEPROM::update(", "bool EEPROM::storePidCalibration(")
+            + section("bool EEPROM::storePressureLimits(", "bool EEPROM::storeMicrostepConfiguration(")
+            + section("void EEPROM::storeCaseFanEnabled(", "void EEPROM::storeFet("),
             encoding="utf-8")
         for tools in (1, 2):
             zone_exe = work / "zones"

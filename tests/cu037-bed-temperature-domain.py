@@ -168,15 +168,17 @@ int main(){
     auto& b=heatedBedController;
     unsigned long transitionCases=0,targetCases=0,tuneCases=0,panelCases=0,storedCases=0;
     unsigned long lowerTargetDiff=0,lowerUiDiff=0,lowerStoredDiff=0,lowerTuneDiff=0;
+    // Check the actual controller target limit for every owner-state transition.
     for(int before=0;before<256;++before)for(int after=0;after<256;++after){
-        BedTemperatureLimit limit{uint8_t(before)};
+        auto& limit=TemperatureController::bedLimit_;
+        limit=BedTemperatureLimit{uint8_t(before)};
         const int monitor=before>=40&&before<=150?before:120;
         assert(limit.commissioned()==(validByte(before)?before:0));
-        assert(limit.monitor()==monitor && limit.maximumTarget()==targetMax(before));
+        assert(limit.monitor()==monitor && b.maximumTargetC()==targetMax(before));
         assert(limit.publish(uint8_t(after))==validByte(after));
         assert(limit.commissioned()==(validByte(after)?after:0));
         assert(limit.monitor()==(after>=40&&after<=150?after:monitor));
-        assert(limit.maximumTarget()==targetMax(after));
+        assert(b.maximumTargetC()==targetMax(after));
         ++transitionCases;
     }
     const float special[]={-std::numeric_limits<float>::infinity(),-0.0f,

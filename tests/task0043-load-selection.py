@@ -25,7 +25,11 @@ def main():
     live = (fw / "EepromZoneLive.cpp").read_text()
     decode = section(live.split("bool LiveSettings::applyBlock(", 1)[1],
                      "    case SenseOffset: {", "    case Pressure: {")
-    encode = section(live, "    case SenseOffset: {", "    case Pressure: {")
+    # Observe the applied state through the storage test projection; Main
+    # retired the unused production bulk encoder. The actual apply owner
+    # above and the selective durable-store tests keep their own contracts.
+    projection = (tests / "eeprom-storage.cpp").read_text(encoding="utf-8")
+    encode = section(projection, "    case SenseOffset: {", "    case Pressure: {")
     pre = replace(pre, "struct LiveSettings{", '#include "selection-fixture.inc"\nstruct LiveSettings{')
     pre = replace(pre, "++applied;return true;}", "++applied;return id!=EepromZones::SenseOffset || decodeSelection(data,n);}")
     pre = replace(pre, "bool applyBlock(uint8_t,const uint8_t*,uint8_t,uint32_t)", "bool applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t)")

@@ -68,7 +68,7 @@ void PrintJob::servicePendingOutput(uint32_t now) {
             phase_ = Phase::PresentingStopped;
         }
     }
-    if (requested) runCompletion(true, false);
+    if (requested) runCompletion(false);
     else presentObject(false);
 }
 
@@ -97,7 +97,7 @@ void PrintJob::finishAndPresent() {
         showError(ui_text_output_object, ui_text_operation_denied);
         return;
     }
-    runCompletion(true, true);
+    runCompletion(true);
 }
 
 // Physical presentation: the same body is reached from host, panel and
@@ -155,10 +155,10 @@ void retractForPresentation() {
 }
 }
 
-void PrintJob::runCompletion(bool showerrors, bool selectionBoundary) {
+void PrintJob::runCompletion(bool selectionBoundary) {
     if (!finishing() || !completionAdmitted()) {
         leaveCompletion();
-        if (showerrors && !emergencyLocked() && !Printer::blockAll)
+        if (!emergencyLocked() && !Printer::blockAll)
             showError(ui_text_output_object, ui_text_operation_denied);
         return;
     }
@@ -173,7 +173,7 @@ void PrintJob::runCompletion(bool showerrors, bool selectionBoundary) {
     if (beginPresentation()) {
         if (selectionBoundary) Printer::beginSenseOffsetSelection();
         retractForPresentation(); // no retract in already-notified Stop output
-        presentObject(showerrors);
+        presentObject(true);
     }
 }
 

@@ -72,7 +72,7 @@ def main():
     pieces["extruder-disable.inc"] = section(read("Extruder.cpp"), "void Extruder::disableAllExtruders()",
                                                "Extruder* Extruder::current;")
     pieces["e-cleanup.inc"] = section(read("RF.cpp"), "void cleanupEPositions(",
-                                       "unsigned char isMovingAllowed(")
+                                       "bool isMovingAllowed(")
     pieces["WobbleCorrection.h"] = replace(read("WobbleCorrection.h"), '#include "Constants.h"\n', "")
 
     # Reuse the narrow actual CMP fixture, not the broad shared pause replay.

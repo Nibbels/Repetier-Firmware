@@ -25,8 +25,8 @@ def required_layout():
         'CommandQueue':(QUEUE_COUNT_OFFSET+1,{'slots_':0,'read_':QUEUE_READ_OFFSET,
                          'write_':QUEUE_WRITE_OFFSET,'count_':QUEUE_COUNT_OFFSET}),
         'ReceiveFrame':(101,{'bytes':0,'length':96,'expectedLength':97,'binary':98,'comment':99,'borrowedText':100}),
-        'ReceiveSession':(19,{'lastLineNumber':0,'currentLineNumber':4,'timeOfLastDataPacket':8,
-            'lastBusySignal':12,'waitingForResend':16,'lastCommandWasBinary':17,'formatErrors':18}),
+        'ReceiveSession':(18,{'lastLineNumber':0,'currentLineNumber':4,'timeOfLastDataPacket':8,
+            'lastBusySignal':12,'waitingForResend':16,'lastCommandWasBinary':17}),
         'PendingAck':(5,{'line':0,'pending':4}),
         'ResendPolicy':(16,{'expected_':0,'last_':4,'elapsed_':8,'phase_':12,'cause_':13,'requests_':14,'wasReady_':15}),
         'MachineInactivity':(9,{'lastActivity_':INACTIVITY_ACTIVITY_OFFSET,'motorSeconds_':4,
@@ -290,7 +290,7 @@ class CommandForeground:
         assert [r['decoded']['line'] for r in self.parsed]==(lines if self.mode=='ascii' else [])
         assert [r['decoded']['line'] for r in self.executed]==lines
         assert c.get(self.session,4)==c.get(self.session+4,4)==lines[-1]
-        assert c.get(self.session+16)==255 and c.get(self.session+17)==(self.mode=='binary-v2') and c.get(self.session+18)==0
+        assert c.get(self.session+16)==255 and c.get(self.session+17)==(self.mode=='binary-v2')
         assert c.get(self.recovery+12)==c.get(self.recovery+13)==c.get(self.recovery+14)==0
         assert c.get(self.checked)==(1 if self.mode=='ascii' else 2) and c.get(self.frame+96)==c.get(self.frame+100)==0
         assert tx_report['wireBytes']==list(acknowledgements(self.lines))

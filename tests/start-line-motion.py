@@ -41,7 +41,7 @@ def main():
 bool primeMotionFixture = false;
 bool primeSkip = false;
 void primeTimerTick();
-bool primeWaitForSpace(uint8_t slots);
+bool primeWaitForSpace();
 int primeQueueCount();
 void primeMotionCase(bool skip, unsigned pauseMode);
 void primePanelEvent();
@@ -102,8 +102,8 @@ void assertZStepper() { assert(false); }
                   '    static bool hasActiveQueuedMove();')
     cpp = replace(cpp, 'static int queuedMoveCount() { return linesCount; }',
                   'static int queuedMoveCount() { return primeMotionFixture ? primeQueueCount() : linesCount; }')
-    cpp = replace(cpp, 'static bool waitForXFreeLines(uint8_t=1) {',
-                  'static bool waitForXFreeLines(uint8_t slots=1) {\n        if (primeMotionFixture) return primeWaitForSpace(slots);')
+    cpp = replace(cpp, 'static bool waitForFreeLine() {',
+                  'static bool waitForFreeLine() {\n        if (primeMotionFixture) return primeWaitForSpace();')
     old = between(cpp, 'bool hasQueuedOvertravel() { return false; }', 'struct UIDisplay {')
     cpp = replace(cpp, old,
         '''#define private public

@@ -48,8 +48,7 @@ enum Extension : uint16_t {
     BField = 1u << BIndex,
     KField = 1u << KIndex,
     LField = 1u << LIndex,
-    OField = 1u << OIndex,
-    formatError = 1u << 15 // decoded-command status only; reserved on the wire
+    OField = 1u << OIndex
 };
 
 constexpr uint16_t extensionFields = (1u << extensionCount) - 1;

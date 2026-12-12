@@ -151,6 +151,7 @@ struct UIDisplay {
     uint8_t confirmationRows_=0,bedCutoffCandidate_=0;
     int confirmation_=1,lastButtonAction=0;
     bool maintenanceFromPause_=false,normalCharacters_=false,bootEyeActive_=false;
+    bool autoReturnMessage_=false;
     millis_t autoReturnTime_=0,lastSwitch=0,lastRefresh=0;
     char statusMsg[UI_COLS+1]={};
     const char* messageLine1=nullptr,*messageLine2=nullptr,*messageLine3=nullptr,*messageLine4=nullptr;

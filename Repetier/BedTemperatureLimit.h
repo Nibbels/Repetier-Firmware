@@ -17,7 +17,6 @@ public:
           monitor_(initial && validSetting(initial)?initial:uint8_t(DefaultC)) {}
     uint8_t commissioned() const {return commissioned_;}
     uint8_t monitor() const {return monitor_;}
-    uint8_t maximumTarget() const {return commissioned_?commissioned_-MarginC:0;}
     bool publish(uint8_t value) {
         if(!validSetting(value)) {commissioned_=0;return false;}
         commissioned_=value;
