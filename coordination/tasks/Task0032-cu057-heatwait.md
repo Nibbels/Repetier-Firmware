@@ -44,6 +44,12 @@ The follow-up changes only maintained test/tool bindings and this record, preser
 
 New exact Canonical/Native/Supplemental runs are required on the repaired commit. The failed fixture logs are reproducible from the two Git revisions; no redundant raw failure archive is retained as a qualification reference.
 
+## Incoming integration obligations
+
+The inspected Task0043 PR263 head `3341f5094cac3f12da45df8dc6141ac8006f23da` and Task0044 head `307c6639615d22852d6ab1f0bfdd76cd75e2aba8` have no changed-file overlap with the CU057 production/test/tool step relative to their common Main base `2f4d74d1`. This is a source-composition observation, not combined-image acceptance. Preserve the Main typed foreground-cut binding in `mesh_live_linked.py` together with 0043's separate 23-byte retained DMS-object consumers; neither branch may replace the newer Main tree wholesale.
+
+For the later 0044 composition, the actual-source grid/repeat fixture at the inspected head stubs `emergencyLocked()` to false. It therefore does not prove a HeatWait cut at the first/second-copy or reserved-next boundary. Add the actual terminal-boundary case when composing: no second copy or successor activation, no E tail and no stale DMS regrant after the cut. This is a concrete joint-test obligation, not a second production abort policy. The inspected 0044 branch selects 2 decoded commands /40 physical moves only in its candidate; Main keeps its 2/24 control. Its reported RF2000/v2 Flash deficits of 2,236/2,196 bytes exclude this CU057 change and are not an additive measurement of the eventual composition.
+
 ## Remaining boundaries
 
 An off/on cycle entirely hidden within one nested service pass is outside the observed M116 participant contract. General Full/Hold phase gaps, plausible plateau and cooling convergence remain CU057 obligations; this cut introduces no new time limit. TX publication is not proof of receipt or interpretation by an actual external host. Exact linked Flash/SRAM/stack, continuous masks and required recovery margins must come from the new four images, not the preceding 4f values. Joint Task0032/0039 and Task0036 obligations remain open, following the [approved work order](../TASKS.md#owner-approved-work-order--2026-12-12).
