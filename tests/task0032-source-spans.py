@@ -128,6 +128,18 @@ def main():
         deadline.write_text(old[:-1])
         expect_rejection(review.review_prepared_queue_source, root, deadline.name)
         deadline.write_text(old)
+        # A change in the mode bit or the energy-transfer guard must
+        # invalidate the ordinary, unpaired prepared-slot review.
+        for name, anchor, mutation in (
+                ("Motion.h", "FLAG_JOIN_GRID = 64", "FLAG_JOIN_GRID = 32"),
+                ("StepExecutor.cpp", "if (!(move.joinFlags & FLAG_JOIN_GRID))",
+                 "if (move.joinFlags & FLAG_JOIN_GRID)")):
+            path = root / name
+            contents = path.read_text()
+            assert contents.count(anchor) == 1
+            path.write_text(contents.replace(anchor, mutation))
+            expect_rejection(review.review_prepared_queue_source, root, name)
+            path.write_text(contents)
         assert review.review_prepared_queue_source(root) == queue
         prefix_controls = check_prefix_mutations(root)
     print("Queue and ACK source spans, independent EOF/field mutation controls PASS")

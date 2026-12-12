@@ -120,21 +120,23 @@ def declared_oracle(root, board):
 def review_pacing_source(root):
     """Bind the one-count caller and declared scalar policy, not linked timing.
 
-    The two queue-call fingerprints differ only in the reviewed zero-step
-    distance conditional after the unchanged scale guard. Actual-image caller
-    ordering/ABI review remains separate; these pins never infer register PCs.
+    Task0044 still samples physical occupancy once for geometry and pacing.
+    Pair storage happens only after checked preparation and modal commit.
+    The logical depth can now exceed that sample. No generation mapping,
+    linked ordering, arrival envelope or register PC follows from these pins.
     """
     spans = (
         ('Motion.cpp', 'void PrintLine::setSegmentGeometry', '\n/**',
          ('ce2c58a78dd31f26bc63e424f72296ed4b421186c15c38dc3fd8513428acb934',)),
         ('Motion.cpp', '__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove',
          '\nint32_t PrintLine::guardedAxisPosition',
-         ('2b4ee21fa49b688a2e110f38dc7061447bc90af05a48565f9df1ae426864bb83',
-          '69642a083b8e78edbac46575b0b06b11c727e74fa4b698cbee96538e3b37de58')),
+         ('008c497f58a029dedde4922f7305d3c3207c8af469fdb12c450c4800f7a2dcb2',)),
         ('MotionPlanner.cpp', None, None,
-         ('b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',)),
+         ('23808e03addd9cac760f75d512e3067400c2bc2b35be2f7e2ab4726af1b2fb5e',)),
         ('MoveQueue.h', None, None,
-         ('48914ef4fb63a705c709553a4b0ad715972ee6cd2fbc940a943b6e22ad046bad',)),
+         ('5d50e7eaa581dafab5099908a99fe1cb1e8a40dcbbe6b83e45438607daab5261',)),
+        ('MoveQueue.cpp', None, None,
+         ('699ac848b9953b1db16763f1b3597b86eca1d76d82d836b5db17463e58b20945',)),
         ('MotionNumericDomain.h', None, None,
          ('b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',)),
         ('FastRoot98.h', None, None,

@@ -418,16 +418,18 @@ def review_prepared_queue_source(root):
         # revised Q16 domain still yields lead <= 16383 for every admitted pair.
         ("StepExecutor.cpp","inline void StepExecutor::updateAdvanceSteps",
          "\nvoid StepExecutor::stepSlowedZCompensation","bff63ef8685f67d3d4e7fa46f444757e3373f6ffe65a2006845128577e085310"),
-        ("StepExecutor.cpp","        // Lookahead holds a block",
-         "\n// A pause/direct-owner admission","66131eb3d523af41e4755a1b954be3d010d77adec89d63a0ed2cb64a5d394f34"),
-        # Shared exact period replaces the standalone fallback on the
-        # cold/rest and low-rate queue paths. All values remain exact;
-        # the unchanged plateau, join and signed-E publication premises
-        # use fresh linked path costs, not the predecessor's timings.
+        ("StepExecutor.cpp","        // A blocked slot must",
+         "\n// A pause/direct-owner admission","9a7757676ffdb5d34d208788d82c873a0f4ce5f4457cb42e16ce3c3b99a10bd3"),
+        # Task0044. An ordinary unpaired prepared slot starts at zero
+        # or re-squares the mapped pair rate. With both new modes absent
+        # the horizon stays positive, the old stop cap applies and the
+        # finished entry retires exactly once. Bind the mode bits too.
+        # Grid/repeat execution and all linked costs require fresh proof.
+        ("Motion.h",None,None,"27036387d2dadca50f29eaf12a75adc5c981fd3ec12d5e1446d65fda90f87a73"),
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
-         "\n// Isolate completion from step scheduling.","bd110ade9e50fd20971c28f187f726752361604afe7b4ef5bfaa845e0431300b"),
+         "\n// Isolate completion from step scheduling.","c16b38f0e652b1bfc2a25082d74d1e3438a6d3d6d47e31e2fb233657ad65c908"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
-         "\ntemplate<uint8_t forQueue>","1aaf79c4b219beffb4bdcbcd78aa8a0225a89ebc84c208e97a95d8ad046d1a88"),
+         "\ntemplate<uint8_t forQueue>","5198edf0fb7870c5d3f46c0a1d056f9f98693ca09c18bb93bd292f1d46df8e7c"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
          "\n    // The remaining path is a fixed-rate scan","4e74e801b26f6528f66b1380cf4758929f3343d1e556c3e94106da076c4c8c78"),
         # Panel-jog adds a bounded pre-CMP IRQ admission window only on
@@ -503,6 +505,7 @@ def review_prepared_queue_source(root):
         digests[filename+":"+str(start)]=actual
     return dict(reviewed=True,sourceSpanSha256=digests,
                 premises=["ordinary immutable prepared single-slot QUEUE, no refill, suspend or owner change",
+                          "no FLAG_REPEAT, FLAG_REPEAT_DONE or FLAG_JOIN_GRID on any prepared entry",
                           "valid reduced target, exact integer energy root and quotient",
                           "base publication before next anchor; no early compare or temporary TOP wrap",
                           "one activation and retirement per entry, lead zero at normal final retirement",
