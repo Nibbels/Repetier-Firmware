@@ -4,7 +4,7 @@
 
 The owner selected a full abort that remains latched until deliberate restart. Existing host cancellation messages must be published; continued host traffic cannot resume movement or heating. There is no old-job recovery after reset or power loss. The decision is recorded in documentation commit `865adac0cfdae2b5d4d743224bc26d13fff77716`, whose firmware/build inputs remain identical to accepted Main `4f169e38b874e2671b24fb00a4cdcd653f1f928f`.
 
-The current production candidate implements that bounded contract. **Exact new Main Canonical, Native/CMake/pair and Supplemental qualification is pending.** Local diagnostics below are not a substitute for those gates or linked resource/timing acceptance. No hardware experiment, flashing or release authorization.
+**The bounded contract is implemented and independently accepted on exact Main `32db2e4a9ff4e5c121923744a79d23cdef7dd381`.** Canonical #2828, Native/CMake/Pair #1264 and Supplemental #1784 are SUCCESS/Attempt1; both final original ZIPs, actual sources/images and the fresh final-ZIP pair passed independent acceptance. This replaces 4f as the accepted development reference for this step. Later Markdown-only successors preserve its build inputs and do not claim new exact runs. No hardware experiment, flashing or release authorization.
 
 ## Selected implementation
 
@@ -42,7 +42,49 @@ The follow-up changes only maintained test/tool bindings and this record, preser
 - `task0032-refill-arrival`: review the only changed one of 15 inputs, Printer.cpp, and update its exact SHA-256. The full terminal cut ends the manifest epoch and cannot resume it; ordinary geometry, maximum endpoint rate, E publication and normal Stop are unchanged. Existing 160 manifests, 20,480 subwindows, 20,480 terminal-prefix windows and three counterexamples pass.
 - `task0032-source-spans`: its test source remains unchanged. Review the only changed one of 24 slow-E inputs, PrintJob.h, and migrate the exact Git-blob pin in `slow-e-overflow.py`; healthy phases, existing enum values and generic terminal gates remain unchanged. All existing source/owner/PWM negative controls pass. No linked timing, mask cost or post-restart epoch is inherited by either pin migration.
 
-New exact Canonical/Native/Supplemental runs are required on the repaired commit. The failed fixture logs are reproducible from the two Git revisions; no redundant raw failure archive is retained as a qualification reference.
+The repaired commit `32db2e4a` completed the new exact Canonical/Native/Supplemental wave below. The failed fixture logs are reproducible from the two Git revisions; no redundant raw failure archive is retained as a qualification reference.
+
+## Exact Main acceptance
+
+Source/tested commit `32db2e4a9ff4e5c121923744a79d23cdef7dd381`, full tree `3d784eae7681cf55f53b2056ba641bce89d9b20c`, production tree `7ed274c3734758fdad1ea99c22b43b56fd195ee8`.
+
+| Required workflow | Exact result |
+|---|---|
+| [Canonical #2828](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48985881559) | SUCCESS, Attempt1; job150669105995, complete host/four-AVR/recovery, A73/IRQ and actual-image motion/transport campaign. |
+| [Native/CMake/Pair #1264](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48985881566) | SUCCESS, Attempt1; job150669105911, all four Native/CMake builds and semantic image pairs. |
+| [Supplemental #1784](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48985881557) | SUCCESS, Attempt1; complete48-job metadata, two executed jobs150669106572/150669106758 and46 historical/conditional skips. Both actual checkout logs identify32db. Skips are not passes. |
+
+| Final original artifact | ID | Bytes | SHA-256 |
+|---|---:|---:|---|
+| Canonical | 16623668630 | 84177632 | `893b067538a19db9c815383fef87134a4b3a557678bdf7763552b8b35d37f70d` |
+| Native | 16623763559 | 30704993 | `1038b9f11e314eb6828d995ae784e89d3f08cfd9227eece1793d97ef45d65b87` |
+
+Both archives passed original byte count/digest/CRC, unique safe members and exact run/attempt/job-time binding. Independently checked:199 production files per board/796 staged-source comparisons,40 actual Canonical/Native image/map hashes,204 Native objects,943 raw-Git source pins,36 strictly bound IRQ staging pins,96 separate slow-E Git-blob pins,172 report/image pins,250 host logs containing244 discovered Python runners,22 linked JSON reports plus18 logs and146 mesh-source-bundle files. All four CMake image/ELF hashes match Native; map hashes remain separate. Separate CMake object/image files are absent from the final ZIP, so their independently reread raw bytes are not claimed.
+
+The unchanged semantic pair tool ran freshly on both **final uploaded ZIPs**, resolved all four image differences and rejected all six negative controls. Its report SHA-256 is `cf5310538afd86f65e0dc139ad66fe43997854bf4bab41c596da590fb2ec6226`. Only `nativeSha256` differs from the internal CI pair because CI packaged that earlier Native ZIP before adding its later reports. The independent acceptance report is `7747fe0110cb1d2aed1a1fa3b594bc6c8a58b83e9ef0c92882b5e25af096c569`.
+
+The first private acceptance attempt correctly stopped at a verifier schema mismatch: IRQ `conditionalOwnCpuBudget.sourceSha256` hashes whole Arduino-staged files, whereas the other159-source map hashes raw Git files. The reviewed narrow correction requires all36 exact staging hashes, a strictly matching first `#line` and remaining bytes identical to exact Git; it does not accept alternative hashes or weaken any other binding. The first failed verifier/request/output remain distinct. Executed verifier V2 SHA-256: `09e06b61b6440ea02c65c06f3d13c316b211f3be86f35c1e1f64f165021dd2d6`. This was a private acceptance-method correction, not another firmware change or failed CI wave.
+
+## Actual resources and bounded timing
+
+All byte figures below come from the original32db and4f reports. Stack/free figures remain conditional A73 diagnostics.
+
+| Board | Flash | Delta vs4f | Global SRAM | FG /IRQ stack | Conditional free | Further Flash growth after both margins |
+|---|---:|---:|---:|---:|---:|---:|
+| RF1000 | 245006 | +318 | 4410 | 1704 / 136 | 1942 | 8690 |
+| RF2000 | 252176 | +258 | 4551 | 1679 / 137 | 1825 | 1520 |
+| RF2000v2 | 252136 | +258 | 4571 | 1679 / 137 | 1805 | 1560 |
+| RF2000-X44 | 247282 | +312 | 4419 | 1678 / 137 | 1958 | 6414 |
+
+Recovery entry remains0x20000, lower padding256 B and36 boot cases per board. Flash already includes that padding; additional growth is correctly `0x3e000 - flash - 256`, retaining the separate upper256-B minimum. Both margins pass. Static SRAM and all listed stack/free values are unchanged from4f.
+
+The typed foreground-abort local mask increases by75 cycles on every board:835→910 /1106→1181 /1106→1181 /819→894 (4.6875 microseconds at16MHz). `setHeaterDuty` remains the larger mask, only9/11/11/99 cycles above the new abort row. Largest closed foreground masks remain919/1192/1192/993; continuous foreground heater responses924/1197/1197/998; conditional Timer1 blackouts2169/2175/2175/2150; conditional lease responses22932/23789/23789/23176. UART body costs remain77 RX /80 TX cycles. These are bounded report values, not newly measured HeatWait-trigger-to-output or general service-latency guarantees.
+
+**Cumulative foreground demand is not unchanged.** The maximum change in `maxForegroundClocksByOpenInstructionCount` over k0..63 is +201/+648/+648/+118 cycles. RF2000/v2 at k40 changes1796→2444; k41/42 each +514. This is the conservative graph-based work envelope, not a measured extra single-cut latency. Carry it into the later joint load composition; Timer1 cumulative/endpoint curves remain identical. Zero unresolved foreground mask contexts and zero changed-return-I contexts remain, but the general Timer1 own-work analysis still has80 unresolved components. RF1000's pre-existing progress-grant diagnostic remains unverified. `releaseProof=false`, `physicalAcceptance=false` and full Timer1 invocation WCET unset remain binding.
+
+## Selective evidence disposition
+
+The32db originals are the immediate before-closeout inputs for the now-ready Task0043 PR263 combination and have been authenticated in full. No duplicate external upload is selected while that immediate composition is being completed; choose and retain its necessary final shared reference before closing integration. The previous4f/predecessor and Task0043 worker references remain available through their existing verified archive records. No failed fixture wave, repeated supplemental archive or bulk generated output is committed to Git. This is an explicit reference-selection decision, not a missing artifact or waived qualification.
 
 ## Incoming integration obligations
 
@@ -50,6 +92,12 @@ The inspected Task0043 PR263 head `3341f5094cac3f12da45df8dc6141ac8006f23da` and
 
 For the later 0044 composition, the actual-source grid/repeat fixture at the inspected head stubs `emergencyLocked()` to false. It therefore does not prove a HeatWait cut at the first/second-copy or reserved-next boundary. Add the actual terminal-boundary case when composing: no second copy or successor activation, no E tail and no stale DMS regrant after the cut. This is a concrete joint-test obligation, not a second production abort policy. The inspected 0044 branch selects 2 decoded commands /40 physical moves only in its candidate; Main keeps its 2/24 control. Its reported RF2000/v2 Flash deficits of 2,236/2,196 bytes exclude this CU057 change and are not an additive measurement of the eventual composition.
 
+## Bounded next CU057 scope
+
+A read-only source check on exact `32db2e4a` confirms that the terminal adapter does not add convergence detection. The existing [actual-source witness](../../tests/cu057-heater-wait-witness.inc) retains the pre-cut observations: None with positive duty at +19.5 C target error has neither Full nor Hold until the existing hotend timeout; a +12 C plateau can remain in Hold; the active-cooling +35 C plateau has duty zero and neither relative phase. The bed/pause/M116 plateau witnesses explicitly observe continued waiting at 300.1 s and inject cancellation at 300.2 s. They do not prove an independent plateau detector. The synthetic healthy slow-bed control must still succeed after more than 300 s. No extra replay or physical measurement was performed for this source follow-up.
+
+The smallest next investigation is the existing 19/20 C phase boundary: None/Full/Hold, positive/zero duty, constant versus slowly converging fresh input, real retarget and wrap. Evaluate whether None with positive heating duty outside the existing Hold-entry boundary can enter Full while retaining Hold hysteresis and fault confirmation. This is a proposed isolated analysis/test cut, not a selected firmware change or new deadline. Near-target Hold plateaus and active cooling separately need a justified minimum-progress policy; do not infer one from the historical hotend timeout or break healthy slow heating/cooling. Passive cooling to at most33 C with a warmer ambient environment retains its explicitly open-wait contract.
+
 ## Remaining boundaries
 
-An off/on cycle entirely hidden within one nested service pass is outside the observed M116 participant contract. General Full/Hold phase gaps, plausible plateau and cooling convergence remain CU057 obligations; this cut introduces no new time limit. TX publication is not proof of receipt or interpretation by an actual external host. Exact linked Flash/SRAM/stack, continuous masks and required recovery margins must come from the new four images, not the preceding 4f values. Joint Task0032/0039 and Task0036 obligations remain open, following the [approved work order](../TASKS.md#owner-approved-work-order--2026-12-12).
+An off/on cycle entirely hidden within one nested service pass is outside the observed M116 participant contract. General Full/Hold phase gaps, plausible plateau and cooling convergence remain CU057 obligations; this cut introduces no new time limit. TX publication is not proof of receipt or interpretation by an actual external host. The new exact-image resource/mask review is recorded above; its cumulative foreground change and conditional/global limits remain open obligations. The older7b/0b9 transport traces are not relabelled as32db measurements. Joint Task0032/0039 and Task0036 obligations remain open, following the [approved work order](../TASKS.md#owner-approved-work-order--2026-12-12).
