@@ -1,6 +1,10 @@
 # Digit CMP / Digit-Z — measured Flash emergency reserve
 
-## Current decision: keep it installed
+## Current scope: authorized retirement, current Main still includes the feature
+
+The [later owner scope recorded at Task0043 branch eab86b81](https://github.com/Nibbels/Repetier-Firmware/blob/eab86b81859891efca3e82b9cbe19fef08f622f6/coordination/tasks/Task0043.md) supersedes the earlier keep-installed decision below: after standard cleanup and live-P verification, remove Digit CMP in one complete commit and immediately follow with restoration documentation. Main `4f169e38` still contains the feature and is the before-removal reference. The future candidate needs its own complete qualification and actual resource measurements; the isolated experiment below is not accepted new headroom. Optional automatic P recognition belongs to deferred [Task0045](../../coordination/tasks/Task0045.md).
+
+## Historical decision before the later closeout instruction: keep it installed
 
 **Owner decision, 12 December 2026: document the findings and leave Digit CMP installed.** The owner considers complete removal a possible emergency pool for a future concrete Flash shortage. This supersedes the provisional removal direction given earlier in the same discussion.
 

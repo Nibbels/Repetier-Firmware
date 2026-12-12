@@ -1,6 +1,10 @@
 # Task0043 – nächster Firmware-Integrationsschnitt
 
-## Aktuelle Kandidatenqualifikation — Main-Paarplanung und Factory-Off-Nachweis, 12. Dezember 2026
+## Aktueller maßgeblicher Stand — 12. Dezember 2026
+
+Der Standardcontroller ist über #259 als Main `4f169e38` integriert; Kandidatenabnahme und noch laufende exakte Main-Abnahme stehen im [Integrationsnachweis](Task0043-main-integration.md). Der [aktuelle Task0043-Auftrag](Task0043.md) übernimmt die später dokumentierte Owner-Vorgabe aus Branch `eab86b81`: Standardabschluss und Live-P-Tasten sichern, danach Digit CMP in genau einem Commit ausbauen und unmittelbar danach Restaurationsdokumentation schreiben. Main 4f enthält Digit CMP weiterhin; der Folgekandidat ist separat zu qualifizieren und durch 0032 zu integrieren. Automatische M3912-P-Erkennung gehört zur zurückgestellten [Task0045](Task0045.md) und blockiert 0043 nicht. Die folgenden älteren Kandidatenabschnitte bewahren ihren damaligen Stand und ersetzen diesen Auftrag nicht.
+
+## Historische Kandidatenqualifikation — Main-Paarplanung und Factory-Off-Nachweis
 
 Der vollständige Standardcontroller ist auf `task/Task0043-runtime-integration` in Draft#259 installiert; Main enthält ihn noch nicht. Die aktuellen Quellen enthalten die Main-/CU070-Bereinigungen, positive P-Auswahl, tatsächlich ausgeführtes Minimum, frische DMS-Messautorität und bewachte Z-Veröffentlichung. Der alte Regler, M3909 und AutoStart sind entfernt. Main`7b7110fd` übernimmt bereits einen funktionalen Task0044-Ausschnitt: Paarrechnung zwischen zwei kurzen IRQ-Guards, mit erneuter Zulässigkeitsprüfung vor der Veröffentlichung. Diese Komposition übernimmt ihn vollständig; die übrige Task0044-Arbeit bleibt separat.
 
