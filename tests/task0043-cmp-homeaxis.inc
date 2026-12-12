@@ -191,7 +191,7 @@ static void recordHomeUi(const char* text){
 }
 static bool readAveragePressure(short* average){
     assert(interruptsEnabled&&exclusions==1&&areAxisHomed()&&moves==10);
-    assert(!strainGauge.zeroOffset()&&!strainGauge.effectiveZeroOffset());
+    assert(!strainGauge.effectiveZeroOffset());
     checkSelection();++zeroReads;*average=123;return false;
 }
 void Printer::offsetRelativeStepsCoordinates(int32_t x,int32_t y,int32_t z,int32_t e,DirectMoveMode mode){
@@ -356,7 +356,7 @@ static void runCase(HomeAxisCase value,const char* name){
     assert(!senseOffsetControl.inLearningRange());
     const unsigned zero=value==HomeAxisCase::Full?1:0;
     assert(zeroClears==zero&&zeroReads==zero&&zeroSets==zero&&zeroSuccess==zero);
-    assert(strainGauge.zeroOffset()==(zero?123:-321)&&strainGauge.effectiveZeroOffset()==(zero?123:-321));
+    assert(strainGauge.effectiveZeroOffset()==(zero?123:-321));
     std::printf("Task0043 homeAxis %s: moves=%u wait-pumps=%u CMP-visits=%u zero=%u P=1600 consumed PASS\n",name,moves,pumps,cmpVisits,zero);
 }
 int main(){

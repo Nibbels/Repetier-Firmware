@@ -36,6 +36,6 @@ public:
 private:
     static bool prepareAcceleration(PrintLine& move, uint16_t xyAccelerationLimit);
     static float safeSpeed(PrintLine& move);
-    static void limitJunction(PrintLine& previous, PrintLine& next);
+    static uint16_t limitJunction(const PrintLine& previous, PrintLine& next, uint32_t previousSteps);
 };
 

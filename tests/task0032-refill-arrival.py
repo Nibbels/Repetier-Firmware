@@ -169,6 +169,12 @@ UNIT = 1 << 23
 # warmup entries. Only the foreground can enqueue or postpone relaxation,
 # with no pump between reservation and commit. All waiters required one
 # slot. No linked timing, queue phase or profile transfers with this lemma.
+# Task0044 pair slice: the immutable prepared geometry/ceiling, Bresenham and
+# nominal E stores are unchanged. Snapshot/second admission can discard a
+# join and let Timer1 retire earlier, but cannot skip an accepted nominal
+# slot or raise an endpoint above vMax. Only this conservative manifest
+# arrival envelope transfers; endpoint profiles, queue phase, both actual
+# admission reads and all linked timing require fresh qualification.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
     'Repetier/Printer.cpp': '1d845f76c887c75559a76be33e3055da635a2a0f90c4c52918a685d255f5b3fa',
@@ -176,7 +182,7 @@ PINS = {
     'Repetier/Motion.h': '52a2a53288f6882a1d03c94dfb19dd58c4d4c59d4de07638f4af3963b83b0f33',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
     'Repetier/Motion.cpp': 'd9a8de442f5a529d53736694fafb95e88d92eb1ec5c12172e20aa347e2f55b26',
-    'Repetier/MotionPlanner.cpp': 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
+    'Repetier/MotionPlanner.cpp': '23808e03addd9cac760f75d512e3067400c2bc2b35be2f7e2ab4726af1b2fb5e',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
     'Repetier/MoveQueue.h': '76163e77d6f6282eb13efab2c6d936a424559757e1ff578082b2d62fe5074ce3',
     'Repetier/StepExecutor.cpp': 'e9b6065dd4c8fbc4cd0d6d0ca6ffe62fc03437b9001316cef363f40684bfcfb2',

@@ -11,7 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools/task0032'))
 import printline_layout as pl
 from g1_period_scope import (AX, BOARDS, X_GENERATIONS, continuation_rate, declared_oracle,
-    digest, review_geometry_root_witness, verify_x_junctions, x_pair_expectation)
+    digest, review_geometry_root_witness, verify_x_junctions, x_pair_expectation,
+    LEGACY_NO_READ_SCHEMA, LEGACY_SINGLE_READ_SCHEMA)
+from g1_queue_witness import LOOKAHEAD_SCHEMA
 
 # Fixed numerical goldens, selected to include both asymmetric directions,
 # the low/upper geometry boundary, equal maxima, and the energy-limited pair.
@@ -49,6 +51,7 @@ def fixture(oracle):
         nominal[a], nominal[b] = pa,pb
     planner = {k:[] for k in ('generations','publications','activations','retirements',
         'pointerSelections','oldTailTransactions','physicalXYZEdges','countEvents')}
+    planner['lookaheadSchema'] = LEGACY_NO_READ_SCHEMA
     row = dict(actualPlanner=planner, armedPrimaryPeriods=[], irqSpans=[], preparedPrefixPeriodsExact=True,
         initialPlanner=dict(preparedPrefixRates=dict(maximum=5000, joins=[0,1000,1000,0],
                                                     segmentSlots=[144]*3, acceleration=AX)))
@@ -59,16 +62,19 @@ def fixture(oracle):
         maximum=5000 if prefix else MAXIMA[counts[g]] if axis==0 else oracle['eMaximum']
         start=0 if g==-3 else 1000 if prefix else endpoints[g][0]
         after_end=1000 if g in (-3,-2) else 0 if prefix else endpoints[g][1]
+        direction=0x11 if axis==0 else 0x88
+        delta=[144,0,0,0] if prefix else deepcopy(specs[g]['deltaSigned'])
         snapshot=dict(slot=i%24,address=hex(0x100+65*(i%24)),maximumRate=maximum,
             acceleration=AX if axis==0 else oracle['eAcceleration'],startRate=start,
             endRate=after_end if prefix else 0,joinFlags=7 if prefix else 13,
             flags=2 if prefix else 0,primaryAxis=axis,remaining=144 if prefix else 1,
-            deltaSigned=[144,0,0,0] if prefix else deepcopy(specs[g]['deltaSigned']),
-            task=0,leadGain=0 if prefix or axis==3 else 163,immutableHex='synthetic-'+str(g))
+            direction=direction,delta=deepcopy(delta),deltaSigned=delta,
+            task=0,leadGain=0 if prefix or axis==3 else 163,
+            immutableHex=(bytes((axis,direction))+bytes(53)).hex())
         activation=previous_retirement+(10 if g in second else 500)
         retirement=activation+200
         publication=0 if prefix else (i-2)*100
-        state=dict(generation=g,publication=deepcopy(snapshot),latest=deepcopy(snapshot),
+        state=dict(generation=g,slot=snapshot['slot'],publication=deepcopy(snapshot),latest=deepcopy(snapshot),
             publicationCycle=publication,activationCycle=activation,retirementCycle=retirement,
             consumed=144 if prefix else 1,nominal=deepcopy(snapshot['deltaSigned']),
             physicalXYZ=deepcopy(snapshot['deltaSigned'][:3]))
@@ -133,51 +139,65 @@ def set_fixture_profile(row,g,**values):
     snapshots=[state['publication'],state['latest']]
     snapshots += [s for kind in ('publications','activations') for s in planner[kind] if s['generation']==g]
     snapshots += [t[side] for t in planner['oldTailTransactions'] if t['generation']==g for side in ('before','after')]
+    for call in lookahead_calls(row):
+        record=call['lookahead']
+        if call['line']==g:
+            snapshots.extend((record['newestBefore'],record['newestAfter']))
+        candidate=record['candidate']
+        if candidate is not None and candidate['generation']==g:
+            snapshots.extend((candidate['snapshot'],record['tailAfter']))
+        transaction=record['publication']
+        if transaction is not None and transaction['generation']==g:
+            snapshots.extend((transaction['before'],transaction['after']))
     for snapshot in snapshots:
         snapshot.update(values)
+    sync_publication_stores(row)
 
 
-def admission_fixture(oracle,protected=False):
+def lookahead_calls(row,g=None):
+    calls=[c for c in row['actualPlanner'].get('completedCalls',[])
+           if c['kind']=='MotionPlanner::updateLookahead(' and (g is None or c['line']==g)]
+    calls += [c['planner'] for name,group in row.get('actualForeground',{}).get('completedCalls',{}).items()
+              if name.startswith('MotionPlanner::updateLookahead(') for c in group
+              if g is None or c['planner']['line']==g]
+    return calls
+
+
+def sync_publication_stores(row):
+    transactions=list(row['actualPlanner']['oldTailTransactions'])
+    transactions += [c['lookahead']['publication'] for c in lookahead_calls(row)
+                     if c['lookahead']['publication'] is not None]
+    for transaction in transactions:
+        if transaction.get('schema')!=LOOKAHEAD_SCHEMA:
+            continue
+        for store in transaction['stores']:
+            offset=store['offset']
+            for key,side in (('old','before'),('value','after')):
+                snapshot=transaction[side]
+                store[key]=snapshot['joinFlags'] if offset==0 else (
+                    snapshot['endRate'] >> (8*(offset-pl.V_END))) & 255
+
+
+def admission_fixture(oracle,protected=False,lost=False):
     """Add actual-read-shaped inputs; keep the retained11-join fixture intact."""
+    assert not (protected and lost)
     row,pacing=fixture(oracle)
     planner=row['actualPlanner'];states={s['generation']:s for s in planner['generations']}
     order=[s['line'] for s in oracle['expected'] if s['primarySteps']]
-    name='MotionPlanner::updateLookahead(MoveQueue&) [clone .constprop.synthetic]'
-    address=0x100+pl.QUEUE_METADATA+4
-    binding=dict(function=name,start=0x20000,bytes=32,readPc=0x20002,countAddress=address,
-        gateBytes=(bytes.fromhex('f8948091')+address.to_bytes(2,'little')+bytes.fromhex('833008f402c0')).hex())
-    planner['completedCalls']=[]
-    row['actualForeground']=dict(completedCalls={name:[]},foregroundSlices=[],observedIclearIntervals=[])
-    for state in planner['generations']:
-        state['slot']=state['publication']['slot']
-    for g in order:
-        publication=states[g]['publicationCycle']
-        sample=dict(cycle=publication-60,pc=binding['readPc'],address=address,value=3,
-                    interruptsEnabled=False,binding=deepcopy(binding))
-        item=dict(kind='MotionPlanner::updateLookahead(',line=g,countAtEntry=3,
-                  activeAtEntry='0x0',readAtEntry=0,writeAtEntry=states[g]['publication']['slot'],
-                  lookaheadCountRead=sample)
-        planner['completedCalls'].append(dict(start=publication-80,end=publication-5,
-                                              callerRestored=True,**deepcopy(item)))
-        row['actualForeground']['completedCalls'][name].append(dict(start=publication-80,
-            end=publication-5,returnPc=0x21000,depth=1,planner=deepcopy(item)))
-        row['actualForeground']['foregroundSlices'].append([publication-80,publication-5])
-        row['actualForeground']['observedIclearIntervals'].append([publication-61,publication-55])
-    if protected:
-        # Fixed X44 guard regression: geometry sampled3 for G90, but the
-        # later protected lookahead read sampled2. The old entry read stays3.
+    pairs={(a,b) for a,b,*_ in PAIRS}
+    planner['lookaheadSchema']=LOOKAHEAD_SCHEMA
+    planner['oldTailTransactions']=[]
+    if protected or lost:
+        # Both outcomes preserve the earlier pacing samples. The retirement
+        # is before selection in the original regression, between the two
+        # actual protected reads in the new commit-admission regression.
         for g,occupancy,maximum,period in ((86,7,159,201258),(90,3,84,380953)):
             set_fixture_profile(row,g,maximumRate=maximum,startRate=0,endRate=0,joinFlags=13)
             next(p for p in row['armedPrimaryPeriods'] if p['generation']==g)['period']=period
             next(p for p in pacing['checkedMaxima'] if p['generation']==g).update(
                 occupancy=occupancy,independentMaximum=maximum)
-        planner['oldTailTransactions']=[t for t in planner['oldTailTransactions'] if t['generation']!=86]
-        for call in planner['completedCalls']:
-            if call['line']==90:call['lookaheadCountRead']['value']=2
-        for call in row['actualForeground']['completedCalls'][name]:
-            if call['planner']['line']==90:call['planner']['lookaheadCountRead']['value']=2
         publication=states[90]['publicationCycle']
-        planner['countEvents'][1:1]=[dict(cycle=publication-70,count=2,kind='retire'),
+        planner['countEvents'][1:1]=[dict(cycle=publication-(45 if lost else 70),count=2,kind='retire'),
                                      dict(cycle=publication,count=3,kind='publish')]
         activation=states[86]['retirementCycle']+120
         states[90]['activationCycle']=activation
@@ -185,6 +205,60 @@ def admission_fixture(oracle,protected=False):
         next(a for a in planner['pointerSelections'] if a['generation']==90)['cycle']=activation-5
         row['irqSpans'].append(dict(vector=17,nested=False,start=activation-10,end=activation+1))
         row['irqSpans'].sort(key=lambda i:i['start'])
+    name='MotionPlanner::updateLookahead(MoveQueue&) [clone .constprop.synthetic]'
+    address=0x100+pl.QUEUE_METADATA+4
+    bindings={phase:dict(schema=LOOKAHEAD_SCHEMA,phase=phase,function=name,start=0x20000,
+        bytes=128,readPc=pc,countAddress=address,
+        gateBytes=(bytes.fromhex('f8948091')+address.to_bytes(2,'little')+bytes.fromhex('833008f402c0')).hex())
+        for phase,pc in (('selection',0x20002),('commit',0x20042))}
+    planner['completedCalls']=[]
+    row['actualForeground']=dict(completedCalls={name:[]},foregroundSlices=[],observedIclearIntervals=[])
+    for index,g in enumerate(order):
+        publication=states[g]['publicationCycle']
+        previous=-1 if index==0 else order[index-1]
+        selection=dict(cycle=publication-60,pc=bindings['selection']['readPc'],address=address,
+            value=2 if protected and g==90 else 3,interruptsEnabled=False,binding=deepcopy(bindings['selection']))
+        candidate=None if selection['value']<3 else dict(generation=previous,snapshot=deepcopy(states[previous]['publication']))
+        newest=deepcopy(states[g]['publication'])
+        record=dict(schema=LOOKAHEAD_SCHEMA,bindings=deepcopy(bindings),selection=selection,commit=None,
+            candidate=candidate,newestBefore=dict(deepcopy(newest),startRate=0,endRate=0,joinFlags=8),
+            newestAfter=newest,tailAfter=deepcopy(candidate['snapshot']) if candidate is not None else None,
+            tailActivatedDuringCall=False,tailActivatedBeforeCommit=False,publication=None,
+            outcome=dict(admitted=False,reason='protected-count' if candidate is None else
+                         'ineligible-tail' if previous<0 else 'incompatible-pair'))
+        if candidate is not None and (previous,g) in pairs:
+            commit=dict(cycle=publication-30,pc=bindings['commit']['readPc'],address=address,
+                value=2 if lost and g==90 else 3,interruptsEnabled=False,binding=deepcopy(bindings['commit']))
+            record['commit']=commit
+            row['actualForeground']['observedIclearIntervals'].append([publication-31,publication-25])
+            if commit['value']>=3:
+                before,after=candidate['snapshot'],deepcopy(states[previous]['latest'])
+                after['joinFlags']=before['joinFlags']|2
+                stores=[]
+                for n,offset in enumerate((pl.V_END,pl.V_END+1,0)):
+                    shift=8*(offset-pl.V_END)
+                    old=before['joinFlags'] if offset==0 else (before['endRate'] >> shift)&255
+                    value=after['joinFlags'] if offset==0 else (after['endRate'] >> shift)&255
+                    stores.append(dict(cycle=publication-29+n,pc=0x20050+2*n,
+                        address=int(before['address'],16)+offset,offset=offset,old=old,value=value,interruptsEnabled=False))
+                transaction=dict(schema=LOOKAHEAD_SCHEMA,generation=previous,slot=before['slot'],line=g,
+                    start=commit['cycle'],end=stores[-1]['cycle'],countAtSelection=selection['value'],
+                    countAtCommit=commit['value'],before=deepcopy(before),after=after,stores=stores)
+                planner['oldTailTransactions'].append(transaction)
+                record.update(tailAfter=deepcopy(after),publication=deepcopy(transaction),
+                    outcome=dict(admitted=True,reason='committed'))
+            else:
+                record['outcome']=dict(admitted=False,reason='lost-admission')
+        item=dict(kind='MotionPlanner::updateLookahead(',line=g,countAtEntry=3,
+                  activeAtEntry='0x0',readAtEntry=0,writeAtEntry=states[g]['publication']['slot'],
+                  lookahead=record)
+        planner['completedCalls'].append(dict(start=publication-80,end=publication-5,
+                                              callerRestored=True,**deepcopy(item)))
+        row['actualForeground']['completedCalls'][name].append(dict(start=publication-80,
+            end=publication-5,returnPc=0x21000,depth=1,planner=deepcopy(item)))
+        row['actualForeground']['foregroundSlices'].append([publication-80,publication-5])
+        row['actualForeground']['observedIclearIntervals'].append([publication-61,publication-55])
+    row['actualForeground']['observedIclearIntervals'].sort()
     return row,pacing
 
 
@@ -202,17 +276,31 @@ def admission_controls(oracle):
     assert [(chains[g]['maximum'],chains[g]['entry'],chains[g]['exit'],chains[g]['nominalConsumedPeriod'])
             for g in (86,90)]==[(159,0,0,201258),(84,0,0,380953)]
     assert next(m for m in protected_pacing['checkedMaxima'] if m['generation']==90)['occupancy']==3
+    lost,lost_pacing=admission_fixture(oracle,lost=True)
+    checked=verify_x_junctions(lost,oracle,lost_pacing,require_admission=True)
+    assert checked['sameTimer1HandoffCheckedJoins']==10 and len(checked['stationaryPairs'])==1
+    admission=checked['stationaryPairs'][0]['lookaheadAdmission']
+    assert admission['selection']['value']==3 and admission['commit']['value']==2
+    assert admission['admitted'] is False and admission['reason']=='lost-admission'
+    assert admission['record']['newestAfter']['startRate']==0 and admission['record']['publication'] is None
+    assert checked['lookaheadCountReadsChecked']==47
     rejected=[]
     def calls(row,g):
         planner=next(c for c in row['actualPlanner']['completedCalls'] if c['line']==g)
         foreground=next(c['planner'] for rs in row['actualForeground']['completedCalls'].values()
                         for c in rs if c['planner']['line']==g)
         return planner,foreground
-    def edit_read(row,g,change):
-        for c in calls(row,g):change(c['lookaheadCountRead'])
-    def reject(name,change,*,stationary=True,required=True):
-        row=deepcopy(protected if stationary else joined)
-        p=protected_pacing if stationary else pacing
+    def edit_read(row,g,change,phase='selection'):
+        for c in calls(row,g):change(c['lookahead'][phase])
+    def edit_record(row,g,change):
+        for c in calls(row,g):change(c['lookahead'])
+    def edit_publication(row,g,change):
+        for transaction in row['actualPlanner']['oldTailTransactions']:
+            if transaction['line']==g:change(transaction)
+        for c in calls(row,g):change(c['lookahead']['publication'])
+    def reject(name,change,*,stationary=True,required=True,lost_admission=False):
+        row=deepcopy(lost if lost_admission else protected if stationary else joined)
+        p=lost_pacing if lost_admission else protected_pacing if stationary else pacing
         change(row)
         try:verify_x_junctions(row,oracle,p,require_admission=required)
         except AssertionError:rejected.append(name)
@@ -224,25 +312,25 @@ def admission_controls(oracle):
     reject('guard_wrong_threshold_bytes',lambda r:edit_read(r,90,
         lambda x:x['binding'].__setitem__('gateBytes',x['binding']['gateBytes'].replace('8330','8230'))))
     reject('guard_sample_outside_call',lambda r:edit_read(r,90,lambda x:x.__setitem__('cycle',1)))
-    reject('guard_record_missing',lambda r:[c.pop('lookaheadCountRead') for c in calls(r,90)])
+    reject('guard_record_missing',lambda r:[c.pop('lookahead') for c in calls(r,90)])
     reject('guard_duplicate_call',lambda r:r['actualPlanner']['completedCalls'].append(deepcopy(calls(r,90)[0])))
-    reject('guard_mirrored_call_disagrees',lambda r:calls(r,90)[1]['lookaheadCountRead'].__setitem__('value',3))
+    reject('guard_mirrored_call_disagrees',lambda r:calls(r,90)[1]['lookahead']['selection'].__setitem__('value',3))
     # A present malformed record never silently falls back to the old scope.
     reject('optional_present_guard_still_checked',lambda r:edit_read(r,90,lambda x:x.__setitem__('value',3)),required=False)
     reject('gate3_missing_required_tail',lambda r:r['actualPlanner']['oldTailTransactions'].__setitem__(
         slice(None),[t for t in r['actualPlanner']['oldTailTransactions'] if t['generation']!=86]),stationary=False)
     def illegal_tail(r):
-        state=next(s for s in r['actualPlanner']['generations'] if s['generation']==86)
-        pub=next(s['publicationCycle'] for s in r['actualPlanner']['generations'] if s['generation']==90)
-        r['actualPlanner']['oldTailTransactions'].append(dict(generation=86,line=90,start=pub-30,end=pub-10,
-            before=deepcopy(state['publication']),after=deepcopy(state['publication']),
-            countAtAcquire=2,countAtRelease=2,becameFollowing=False))
+        transaction=deepcopy(next(t for t in joined['actualPlanner']['oldTailTransactions'] if t['generation']==86))
+        transaction['countAtSelection']=transaction['countAtCommit']=2
+        r['actualPlanner']['oldTailTransactions'].append(transaction)
         r['actualPlanner']['oldTailTransactions'].sort(key=lambda t:t['start'])
     reject('gate2_cannot_acquire_even_unchanged_tail',illegal_tail)
     def coherent_zero_join(r):
         # Equal103 rest and join periods happen to match; matching periods
         # cannot excuse inventing stationary endpoints at an admitted join.
-        set_fixture_profile(r,86,endRate=0,joinFlags=13)
+        # A computed zero still publishes END_FIXED. Preserve the legal
+        # three-store transaction while making only its numerical answer wrong.
+        set_fixture_profile(r,86,endRate=0)
         set_fixture_profile(r,90,startRate=0)
     reject('gate3_coherent_wrong_zero_endpoints',coherent_zero_join,stationary=False)
     def coherent_positive_protected(r):
@@ -257,11 +345,49 @@ def admission_controls(oracle):
         set_fixture_profile(r,90,maximumRate=64)
         next(p for p in r['armedPrimaryPeriods'] if p['generation']==90)['period']=500000
     reject('later_gate2_cannot_replace_earlier_pacing3',gate_used_as_pacing)
+    reject('selection3_cannot_replace_commit2',lambda r:edit_read(r,90,
+        lambda x:x.__setitem__('value',3),phase='commit'),lost_admission=True)
+    reject('missing_second_read_after_selection3',lambda r:edit_record(r,90,
+        lambda x:x.__setitem__('commit',None)),lost_admission=True)
+    reject('commit_wrong_pc',lambda r:edit_read(r,90,
+        lambda x:x.__setitem__('pc',x['pc']+2),phase='commit'),lost_admission=True)
+    reject('commit_unmasked',lambda r:edit_read(r,90,
+        lambda x:x.__setitem__('interruptsEnabled',True),phase='commit'),lost_admission=True)
+    reject('lost_admission_keeps_positive_start',lambda r:set_fixture_profile(r,90,startRate=84),lost_admission=True)
+    reject('missing_endpoint_high_byte',lambda r:edit_publication(r,90,
+        lambda x:x['stores'].__setitem__(slice(None),[s for s in x['stores'] if s['offset']!=pl.V_END+1])),stationary=False)
+    reject('missing_fixed_store',lambda r:edit_publication(r,90,
+        lambda x:x['stores'].__setitem__(slice(None),[s for s in x['stores'] if s['offset']!=0])),stationary=False)
+    reject('unmasked_endpoint_byte',lambda r:edit_publication(r,90,
+        lambda x:x['stores'][0].__setitem__('interruptsEnabled',True)),stationary=False)
+    def split_mask(r):
+        start=calls(r,90)[0]['lookahead']['commit']['cycle']
+        intervals=r['actualForeground']['observedIclearIntervals']
+        mask=next(i for i in intervals if i[0]<=start<i[1])
+        intervals.remove(mask)
+        intervals.extend(([start-1,start+2],[start+2,start+5]))
+        intervals.sort()
+    reject('endpoint_bytes_in_separate_masks',split_mask,stationary=False)
     absent,_=fixture(oracle)
     try:verify_x_junctions(absent,oracle,pacing,require_admission=True)
     except AssertionError:rejected.append('required_guard_cannot_use_legacy_without_reads')
     else:raise AssertionError('required admission silently accepted legacy fixture')
-    print('Lookahead admission: retained11 joins and protected10+1 pair, pacing3/read2; rejected:',', '.join(rejected))
+    # Explicit historical input still exercises its original block protocol;
+    # it cannot satisfy the current two-guard qualification contract.
+    legacy,legacy_pacing=fixture(oracle)
+    legacy['actualPlanner']['lookaheadSchema']=LEGACY_SINGLE_READ_SCHEMA
+    legacy['actualPlanner']['completedCalls']=deepcopy(joined['actualPlanner']['completedCalls'])
+    legacy['actualForeground']=deepcopy(joined['actualForeground'])
+    for call in lookahead_calls(legacy):
+        sample=call.pop('lookahead')['selection']
+        sample['binding'].pop('schema');sample['binding'].pop('phase')
+        call['lookaheadCountRead']=sample
+    checked=verify_x_junctions(legacy,oracle,legacy_pacing)
+    assert checked['sameTimer1HandoffCheckedJoins']==11 and checked['lookaheadCountReadsChecked']==36
+    try:verify_x_junctions(legacy,oracle,legacy_pacing,require_admission=True)
+    except AssertionError:rejected.append('required_guard_cannot_use_historical_single_read')
+    else:raise AssertionError('current qualification accepted the historical single-read schema')
+    print('Lookahead admission: retained11 joins, selection2 and selection3/commit2 rejection; rejected:',', '.join(rejected))
     return rejected
 
 
@@ -346,7 +472,7 @@ def main():
         rejected.append('explicit_null_cannot_fall_back_to20')
     assert len(rejected)==21
     guarded=admission_controls(oracles['RF2000-X44'])
-    assert len(guarded)==17
+    assert len(guarded)==27
     print('Junction scope: four synthetic24-X chains/11 joins, asymmetric independent goldens, '
           'eight continuation cases; 21 focused controls rejected. No firmware/energy/deadline proof.')
     for name in rejected:

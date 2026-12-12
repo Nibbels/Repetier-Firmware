@@ -36,7 +36,6 @@ public:
 
     // A successful complete homing establishes the reference. Until then,
     // the zero-initialized offset leaves raw digits unchanged.
-    int16_t zeroOffset() const { return zeroOffset_; }
     int16_t effectiveZeroOffset() const { return zeroOffset_; }
 
     void clearZeroOffset();
