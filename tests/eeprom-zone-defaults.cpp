@@ -362,6 +362,41 @@ static void menuRuntimeReplay(FactoryDefaults& defaults) {
     menuDevice.injectedFault=nullptr;
     puts("Actual menu recovery, pressure validation and thermal-fault publication: PASS");
 }
+static void advancePersistenceReplay(FactoryDefaults& defaults) {
+    bool busy=false;
+    BusyDevice dev(busy);
+    Session<BusyDevice> session(dev,busy,configuredProfile());
+    Inspection state;
+    const Field fields[]={Field::F_E0_ADVANCE_L,Field::F_E1_ADVANCE_L};
+    float expected[]={20.0f,20.0f};
+    auto verify=[&](){
+        for(uint8_t t=0;t<NUM_EXTRUDER;++t) {
+            const uint8_t id=Extruder0Motion+t;
+            uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
+            assert(session.read(id,data,length(id),alerts)==Result::Ok);
+            BlockDecoder d(id,data,length(id));
+            assert(d.f32(fields[t])==expected[t] && d.good());
+        }
+    };
+    assert(session.restore(defaults,state)==Result::Ok);
+    verify();
+    // A normal boot preserves each tool's explicit choice, including off.
+    for(uint8_t t=0;t<NUM_EXTRUDER;++t) {
+        for(float value:{0.0f,24.0f,32.0f}) {
+            const Patch edit=Patch::real(fields[t],value);
+            assert(session.patch(&edit,1)==Result::Ok);
+            expected[t]=value;
+            const unsigned writes=dev.programs;
+            assert(session.restore(defaults,state)==Result::Ok);
+            verify();
+            assert(dev.programs==writes);
+        }
+    }
+    assert(session.restore(defaults,state,true)==Result::Ok);
+    for(float& value:expected)value=20.0f;
+    verify();
+    puts("Advance EEPROM factory L20, per-tool L0/L24/L32 reboot and reset PASS");
+}
 static void sessionReplay(FactoryDefaults& defaults) {
     bool busy=false;
     BusyDevice dev(busy);
@@ -679,11 +714,11 @@ static bool exactFactory6(uint8_t id,const uint8_t* payload,uint8_t n) {
         return n==sizeof(sense) && !memcmp(payload,sense,n);
     }
     case 17: {
-        const float motion[]={25.0f,12.0f,0.0f,0.0f,0.0f};
+        const float motion[]={25.0f,12.0f,20.0f,0.0f,0.0f};
         return n==20 && !memcmp(payload,motion,n);
     }
     case 18: {
-        const float motion[]={dual?25.0f:0.0f,dual?12.0f:0.0f,0.0f,
+        const float motion[]={dual?25.0f:0.0f,dual?12.0f:0.0f,dual?20.0f:0.0f,
             dual?(v2?33.6f:33.9f):0.0f,dual&&!v2?0.1f:0.0f};
         return n==20 && !memcmp(payload,motion,n);
     }
@@ -753,7 +788,9 @@ static void factoryImageReplay() {
                                 memcpy(payload,compact[6]+1+8*t,4);
                                 memcpy(payload+4,compact[17+t],8);
                                 memcpy(payload+12,compact[6]+5+8*t,4);
-                                memcpy(payload+16,compact[17+t]+8,12);
+                                // Historical L0 leaves bytes 16..19 zero.
+                                // The current L20 is checked by exactFactory6.
+                                memcpy(payload+20,compact[17+t]+12,8);
                             }
                             // Legacy had a mode even for the absent tool.
                             payload[28]=compact[6][0];
@@ -946,6 +983,7 @@ int main(){
     factoryImageReplay();
     integerRangeReplay();
     FactoryDefaults defaults(1.0f,5);
+    advancePersistenceReplay(defaults);
     sessionReplay(defaults);
     idlePreferenceSessionReplay(defaults);
     preheatRecoveryReplay(defaults);
