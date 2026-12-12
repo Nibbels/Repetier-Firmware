@@ -2,7 +2,7 @@
 
 ## Aktueller maßgeblicher Stand — 12. Dezember 2026
 
-Der Standardcontroller ist über #259 als Main `4f169e38` integriert; Kandidatenabnahme und noch laufende exakte Main-Abnahme stehen im [Integrationsnachweis](Task0043-main-integration.md). Der [aktuelle Task0043-Auftrag](Task0043.md) übernimmt die später dokumentierte Owner-Vorgabe aus Branch `eab86b81`: Standardabschluss und Live-P-Tasten sichern, danach Digit CMP in genau einem Commit ausbauen und unmittelbar danach Restaurationsdokumentation schreiben. Main 4f enthält Digit CMP weiterhin; der Folgekandidat ist separat zu qualifizieren und durch 0032 zu integrieren. Automatische M3912-P-Erkennung gehört zur zurückgestellten [Task0045](Task0045.md) und blockiert 0043 nicht. Die folgenden älteren Kandidatenabschnitte bewahren ihren damaligen Stand und ersetzen diesen Auftrag nicht.
+Der Standardcontroller ist über #259 als Main `4f169e38` integriert; abgeschlossene Kandidaten- und exakte Main-Abnahme stehen im [Integrationsnachweis](Task0043-main-integration.md). Der [aktuelle Task0043-Auftrag](Task0043.md) übernimmt die später dokumentierte Owner-Vorgabe aus Branch `eab86b81`: Standardabschluss und Live-P-Tasten sichern, danach Digit CMP in genau einem Commit ausbauen und unmittelbar danach Restaurationsdokumentation schreiben. Main 4f enthält Digit CMP weiterhin; der Folgekandidat ist separat zu qualifizieren und durch 0032 zu integrieren. Automatische M3912-P-Erkennung gehört zur zurückgestellten [Task0045](Task0045.md) und blockiert 0043 nicht. Die folgenden älteren Kandidatenabschnitte bewahren ihren damaligen Stand und ersetzen diesen Auftrag nicht.
 
 ## Historische Kandidatenqualifikation — Main-Paarplanung und Factory-Off-Nachweis
 
