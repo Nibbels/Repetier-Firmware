@@ -35,75 +35,7 @@ CALLS = {
 FLOAT = ("__divsf3", "__mulsf3", "__addsf3", "__subsf3", "sqrt", "sqrtf")
 
 
-class GridWrites:
-    """Check each live suffix transaction, including intermediate stores.
-
-    Independently minimize all downstream speed and stopping constraints.
-    No cached grid energy or successor gain supplies the expected result.
-    The separate rolling fixture also checks completeness of the pass.
-    """
-    def __init__(self):
-        self.open = False
-        self.expected = {}
-        self.commits = self.longest = self.tight = self.wrapped = 0
-
-    def begin(self):
-        assert not self.open and not self.expected
-        self.open = True
-        self.links = 0
-
-    def finish(self):
-        assert self.open and not self.expected, "partial grid publication"
-        self.open = False
-
-    def store(self, c, addr, value):
-        assert self.open and not c.flag(7)
-        n = pl.QUEUE_CAPACITY
-        count = c.get(c.count_address)
-        read, write = c.get(c.write_index-1), c.get(c.write_index)
-        assert 4+self.links <= count <= n and (read+count) % n == write
-        slot = (write-2-self.links) % n
-        assert (slot-read) % n == count-2-self.links >= 2
-        a = c.base + slot*pl.SLOT_SIZE
-        assert c.get(c.base+pl.QUEUE_METADATA, 2) in (0, c.base+read*pl.SLOT_SIZE)
-        assert a <= addr < a+pl.SLOT_SIZE
-        if not self.expected:
-            self.guard = (read, write, count, c.timer.irq_cycles)
-            energy = 0
-            limit = c.get(a+pl.V_MAX, 2)
-            bounds = []
-            grid = admission["linked"]["GRID"]
-            exit_at = a+admission["linked"]["EXIT"]
-            for j in range(1, self.links+2):
-                b = c.base + ((slot+j) % n)*pl.SLOT_SIZE
-                speed = c.get(b+pl.V_MAX, 2)
-                bounds.append(energy+min(limit, speed)**2)
-                steps = c.get(b+4+4*c.get(b+2), 4)
-                copies = 2 if c.get(b+1) & admission["linked"]["REPEAT"] else 1
-                gain = min(1 << 30, 2*c.get(b+pl.ACCELERATION, 4)*steps*copies)
-                if j == 1:
-                    if not self.links:
-                        self.expected.update(enumerate(struct.pack("<I", gain), exit_at+4))
-                    else:
-                        assert c.get(exit_at+4, 4) == gain
-                energy += gain
-                limit = speed
-            target = min(energy, min(bounds))
-            flags = c.get(a)
-            if flags & grid:
-                assert target > c.get(exit_at, 4)
-            else:
-                assert not self.links
-            self.expected.update(enumerate(struct.pack("<I", target), exit_at))
-            self.expected[a] = flags | grid
-        assert self.guard == (read, write, count, c.timer.irq_cycles)
-        assert addr in self.expected and self.expected.pop(addr) == value, (addr, value, slot)
-        if not self.expected:
-            self.commits += 1
-            self.tight += count == 4+self.links
-            self.wrapped += slot > (write-1) % n
-            self.links += 1
-            self.longest = max(self.longest, self.links)
+from grid_publication import GridWrites
 
 
 class Calls(list):
