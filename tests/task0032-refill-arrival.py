@@ -175,26 +175,28 @@ UNIT = 1 << 23
 # slot or raise an endpoint above vMax. Only this conservative manifest
 # arrival envelope transfers; endpoint profiles, queue phase, both actual
 # admission reads and all linked timing require fresh qualification.
-# Task0044 keeps one physical slot per prepared segment. Grid exits
-# are capped by both vMax values. The proof uses the entire logical
-# manifest even when a segment is retired during publication.
+# Task0044 counts both logical segments of every repeat. storeRepeat
+# requires equal integer geometry and vMax; finishQueuedSegment starts
+# a fresh phase via initializeQueuedPath only after the last primary step.
+# Each grid exit is capped by both vMax values. The physical queue count
+# therefore cannot substitute for the complete logical manifest below.
 # Include the storage and suffix producer. Recheck actual owner, anchor,
 # elapsed time, E service and lead separately on each linked candidate.
 # Rounded E0/E1 now permits some extra grid exits within the same
 # ceilings. Earlier motor wake can defer admission but cannot emit E.
 # Base steps still use each segment's original mask and integer delta.
 PINS = {
-    'Repetier/MoveQueue.cpp': '786ace094611999659ab90e0b2eee6dc95f51a12c31f54d931947cf347d171d5',
+    'Repetier/MoveQueue.cpp': 'b5a69b3f0a660e574a57272eb8e163d43a5f614dfa331690ca75a1777d9510da',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
     'Repetier/Printer.cpp': '1d845f76c887c75559a76be33e3055da635a2a0f90c4c52918a685d255f5b3fa',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
-    'Repetier/Motion.h': '51897be5e8555f69a6446f432a74da5b135b2b1b75b745e0e808f9989ff9fa34',
+    'Repetier/Motion.h': 'f0c19fc90ef8ed8acf250db1256d1c8b1636a8a0557a7f65194d4529243517bf',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
-    'Repetier/Motion.cpp': 'e237f6c61e5a2e9edbdc27834f32decfe0606c1c85779f047fb25287f2237c0a',
+    'Repetier/Motion.cpp': 'a5758ece094ab11caac1937124fa5c6a793d8d2de7491d5423311f7e130303dd',
     'Repetier/MotionPlanner.cpp': '23808e03addd9cac760f75d512e3067400c2bc2b35be2f7e2ab4726af1b2fb5e',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
-    'Repetier/MoveQueue.h': 'b9fff37b2651b39ce404655a915a46dcf8ce748007e00421f2b0b1121666c2e0',
-    'Repetier/StepExecutor.cpp': 'e043a0daacd35ad1219ebef67d74fbb48cc7f708b96839937a10f2fb6e3b1750',
+    'Repetier/MoveQueue.h': 'a7142f285bf5032a2f8120a51791fa2a9926b52433dacab72dae83b2d423c7b6',
+    'Repetier/StepExecutor.cpp': '357662946b766aa926b2519191823575b48adebbf93e783e341ab0ae41283172',
     'Repetier/StepExecutor.h': 'b6f26c0162e2b67a1acd10fbeee85cb2ad8ac5106f9efd58d9bd105fd3994973',
     'Repetier/PreparedQueuedProfile.h': '58799f60a4c5dda12936f6c420aee788101e555b8853db916576435730730b62',
     'Repetier/ExtrusionCompensation.h': 'dd380609e8b861922c4bd972582a1503c5f72cde3613ebbcf05442e9d3f1307b',

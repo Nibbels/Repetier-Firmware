@@ -25,7 +25,7 @@ SLOT, F = layout.PRINT_LINE
 TOTAL, Q = layout.MOVE_QUEUE
 CAPACITY = layout.QUEUE_METADATA // SLOT
 EXIT = F[None] + layout.LOOKAHEAD[1]["invFullSpeed"]
-GRID, HOST, READY = 64, 128, 1
+GRID, HOST, READY, REPEAT = 64, 128, 1, 32
 ACCEL = 152380
 
 
@@ -94,7 +94,8 @@ def invoke(img, pc, data, expected, jerk):
     return c.cy, 0x21ff-c.minsp, c.maxirq
 
 
-def rolling(img, pc, steps, rates, name, jerk=None):
+def rolling(img, pc, steps, rates, name, jerk=None, repeat=False):
+    assert not (repeat and jerk is not None)
     data = bytearray(TOTAL)
     rows, solved = [], []
     # Synthetic half-step E pattern with 7/8 X deltas. Keep the primary
@@ -111,7 +112,7 @@ def rolling(img, pc, steps, rates, name, jerk=None):
         latest = slots[-1]
         data[latest:latest+SLOT] = bytes(SLOT)
         data[latest+F["joinFlags"]] = HOST | READY
-        data[latest+F["flags"]] = 0
+        data[latest+F["flags"]] = REPEAT if repeat else 0
         data[latest+F["dir"]] = 0x11
         if jerk is not None:
             e = seq % 2
@@ -139,7 +140,7 @@ def rolling(img, pc, steps, rates, name, jerk=None):
         expected = data[:]
         distance = [0]
         for j in range(count):
-            distance.append(distance[-1]+length(head+j))
+            distance.append(distance[-1]+length(head+j)*(2 if repeat else 1))
         for i in range(2,count-1):
             if jerk is not None:
                 # The E1 side alone determines the jump at the common rate.
@@ -173,6 +174,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifacts",type=Path,required=True)
     parser.add_argument("--board",default="RF2000v2")
+    parser.add_argument("--repeat", action="store_true",
+                        help="Also test 24 pre-paired X16 slots, excluding admission and execution.")
     args = parser.parse_args()
     img = image(args.artifacts,args.board)
     check_pair_guards(img)
@@ -185,3 +188,5 @@ if __name__ == "__main__":
     # All E changes pass at J12. All fail at J6 at this fixed rate.
     for jerk in (12,6):
         rolling(img,entry,None,[15238],f"X7/8 E0/1 J{jerk}",jerk)
+    if args.repeat:
+        rolling(img,entry,16,[15238],"X16 paired",repeat=True)

@@ -432,16 +432,16 @@ def review_prepared_queue_source(root):
          "\nvoid StepExecutor::stepSlowedZCompensation","bff63ef8685f67d3d4e7fa46f444757e3373f6ffe65a2006845128577e085310"),
         ("StepExecutor.cpp","        // A blocked slot must",
          "\n// A pause/direct-owner admission","9a7757676ffdb5d34d208788d82c873a0f4ce5f4457cb42e16ce3c3b99a10bd3"),
-        # Task0044. An ordinary prepared slot starts at zero
-        # or re-squares the mapped pair rate. Without grid exits
+        # Task0044. An ordinary unpaired prepared slot starts at zero
+        # or re-squares the mapped pair rate. With both new modes absent
         # the horizon stays positive, the old stop cap applies and the
-        # finished entry retires exactly once. Bind the grid bit too.
-        # Grid execution and all linked costs require fresh proof.
-        ("Motion.h",None,None,"51897be5e8555f69a6446f432a74da5b135b2b1b75b745e0e808f9989ff9fa34"),
+        # finished entry retires exactly once. Bind the mode bits too.
+        # Grid/repeat execution and all linked costs require fresh proof.
+        ("Motion.h",None,None,"f0c19fc90ef8ed8acf250db1256d1c8b1636a8a0557a7f65194d4529243517bf"),
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
-         "\n// Isolate completion from step scheduling.","4d204dd5cb9b872b0bb2188963df58088986214cb61b39f54319d2f65f9b0831"),
+         "\n// Isolate completion from step scheduling.","c16b38f0e652b1bfc2a25082d74d1e3438a6d3d6d47e31e2fb233657ad65c908"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
-         "\ntemplate<uint8_t forQueue>","a595f35b967c87b697f044b4ce1470dbb8c0e350c73d66d1214aef83f0a486ba"),
+         "\ntemplate<uint8_t forQueue>","5198edf0fb7870c5d3f46c0a1d056f9f98693ca09c18bb93bd292f1d46df8e7c"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
          "\n    // The remaining path is a fixed-rate scan","4e74e801b26f6528f66b1380cf4758929f3343d1e556c3e94106da076c4c8c78"),
         # Panel-jog adds a bounded pre-CMP IRQ admission window only on
@@ -517,7 +517,7 @@ def review_prepared_queue_source(root):
         digests[filename+":"+str(start)]=actual
     return dict(reviewed=True,sourceSpanSha256=digests,
                 premises=["ordinary immutable prepared single-slot QUEUE, no refill, suspend or owner change",
-                          "no FLAG_JOIN_GRID on any prepared entry",
+                          "no FLAG_REPEAT, FLAG_REPEAT_DONE or FLAG_JOIN_GRID on any prepared entry",
                           "valid reduced target, exact integer energy root and quotient",
                           "base publication before next anchor; no early compare or temporary TOP wrap",
                           "one activation and retirement per entry, lead zero at normal final retirement",

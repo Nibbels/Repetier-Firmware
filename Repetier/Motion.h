@@ -34,6 +34,10 @@ constexpr int FLAG_ABORT_AT_ENDSTOPS = 16;
 // Direct-slot-only stop mode. Both bits denote a distance request or a
 // switch request whose condition was reached; the foreground knows which.
 constexpr int FLAG_GUARDED_STOP_MASK = 96;
+// Queue-only. An identical second G1 shares storage, never the first
+// segment's Bresenham phase or the first segment's completion event.
+constexpr int FLAG_REPEAT = 32;
+constexpr int FLAG_REPEAT_DONE = 64;
 constexpr int FLAG_BLOCKED = 128;
 // Direct-slot-only aliases. Publish phase last; queued semantics unchanged.
 constexpr int FLAG_SCAN_PATH = FLAG_QUEUE_TASK;

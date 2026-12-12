@@ -96,7 +96,7 @@ static void deposit(PrintLine& m, unsigned steps) {
 
 // The first two protected slots are warmup stand-ins. A final blocked
 // sentinel must never contribute any length to the braking horizon.
-static void prepare(unsigned steps,bool fractional) {
+static void prepare(unsigned steps,bool fractional,unsigned copies=1) {
     eJerk=fractional ? 12 : 2;
     basePulses=0;
     HAL::allowInterrupts();
@@ -114,8 +114,17 @@ static void prepare(unsigned steps,bool fractional) {
         MotionPlanner::updateLookahead(q);
         m.joinFlags |= FLAG_JOIN_HOST;
         if (i==segments) m.block();
+        if (copies==2 && i<segments) assert(!q.storeRepeat());
         q.publish(true);
         q.extendLookahead();
+        if (copies==2 && i<segments) {
+            auto& again=q.writeSlot();
+            again=segment(steps);
+            MotionPlanner::updateLookahead(q);
+            again.joinFlags |= FLAG_JOIN_HOST;
+            assert(q.storeRepeat() && q.count()==i+3);
+            q.extendLookahead();
+        }
         assert(q.count()==i+3);
     }
     assert(q.count()==MoveQueue::capacity && q.readIndex()==q.writeIndex());
@@ -130,7 +139,7 @@ static void prepare(unsigned steps,bool fractional) {
         if (i+1==segments) assert(!(m.joinFlags & FLAG_JOIN_GRID));
         else {
             assert(m.joinFlags & FLAG_JOIN_GRID);
-            assert(m.lookahead.gridExit()==std::min(peak*peak,(segments-1-i)*steps*rise));
+            assert(m.lookahead.gridExit()==std::min(peak*peak,(segments-1-i)*steps*rise*copies));
         }
     }
     assert(q.slot(index).isBlocked());
@@ -139,12 +148,12 @@ static void prepare(unsigned steps,bool fractional) {
 // Request stop, pause or a direct owner AFTER arming slot cut. That step
 // is still executed. Then the independently calculated energy drops at
 // maximum acceleration until rest across as many boundaries as required.
-static unsigned replay(unsigned cut, unsigned reason,unsigned steps,bool fractional) {
+static unsigned replay(unsigned cut, unsigned reason,unsigned steps,bool fractional,unsigned copies) {
     Printer::printJob.stop=false;
     Printer::pause.run=true;
     PrintLine::direct.task=DIRECT_IDLE;
-    prepare(steps,fractional);
-    const unsigned total=segments*steps;
+    prepare(steps,fractional,copies);
+    const unsigned total=segments*steps*copies;
     auto& m=*q.activateFront();
     Timer::initializeQueuedPath(m);
     auto delay=Timer::startQueuedEnergy(m);
@@ -194,12 +203,13 @@ static void barriers() {
                 m.delta[Y_AXIS]=4;
             }
             if (kind==13) deposit(m,i==3 ? 14 : 1);
-            if (kind==14) { m.dir|=68; m.delta[Z_AXIS]=1; }
+            if (kind==14) { m.dir|=68; m.delta[Z_AXIS]=i==3 ? 2 : 1; }
             if (kind==15) {
                 m.dir=136;
                 m.primaryAxis=E_AXIS;
                 m.delta[X_AXIS]=0;
                 deposit(m,length);
+                if (i==3) m.dir^=8;
                 m.lookahead.speedX=0;
             }
             // A three-step vs one-step E ratio at 4000 steps/s
@@ -305,7 +315,7 @@ static void projectedJump() {
 }
 
 static void creditLimits() {
-    for (unsigned n : {255u,256u}) {
+    for (unsigned n : {255u,256u,65535u,65536u}) {
         q.clear();
         q.publishTask(QueueTask::Pause);
         q.publishTask(QueueTask::Pause);
@@ -320,8 +330,8 @@ static void creditLimits() {
         }
         for (unsigned offset : {2u,3u}) {
             const unsigned i=(q.readIndex()+offset)%MoveQueue::capacity;
-            assert(bool(q.slot(i).joinFlags & FLAG_JOIN_GRID)==(n==255));
-            if (n==255) assert(q.slot(i).lookahead.gridExit()==31250UL*31250);
+            assert(bool(q.slot(i).joinFlags & FLAG_JOIN_GRID)==(n<=65535));
+            if (n<=65535) assert(q.slot(i).lookahead.gridExit()==31250UL*31250);
         }
     }
 }
@@ -374,6 +384,33 @@ static void retirement() {
     assert(!candidate.stepProfile.vStart && candidate.isStepProfileReady());
 }
 
+static void repeatRetirement() {
+    // Same race while deciding whether an identical G1 can share the
+    // tail. Reject packing and retain the already planned pair.
+    q.clear();
+    for (unsigned i=0;i<2;++i) q.publishTask(QueueTask::Pause);
+    auto& tail=q.writeSlot();
+    tail=segment();
+    MotionPlanner::updateLookahead(q);
+    tail.joinFlags|=FLAG_JOIN_HOST;
+    q.publish(true);
+    auto& candidate=q.writeSlot();
+    candidate=segment();
+    MotionPlanner::updateLookahead(q);
+    candidate.joinFlags|=FLAG_JOIN_HOST;
+    const unsigned prior=tail.stepProfile.vEnd;
+    assert(prior && prior==candidate.stepProfile.vStart);
+    beforeLock=[] {
+        beforeLock=nullptr;
+        q.activateFront();
+        q.retireFront();
+        q.activateFront();
+        HAL::allowInterrupts();
+    };
+    assert(!q.storeRepeat() && !beforeLock && q.following()==&tail);
+    assert(!tail.flags && tail.stepProfile.vEnd==prior && tail.isEndSpeedFixed());
+}
+
 static void energyLimits() {
     prepare(length,false);
     auto& first=*q.activateFront();
@@ -399,6 +436,20 @@ static void energyLimits() {
     assert(Timer::queuedExitEnergy==100000000-length*rise && clock.ticks==100000000-rise);
     overtravel=false;
 
+    prepare(length,false,2);
+    auto& pair=*q.activateFront();
+    Timer::initializeQueuedPath(pair);
+    Timer::startQueuedEnergy(pair);
+    for (unsigned i=1;i<length;++i) Timer::performMove<FOR_QUEUE>(&pair);
+    pending=true;
+    assert(Timer::performMove<FOR_QUEUE>(&pair)==1000);
+    assert(!pair.stepsRemaining && !(pair.flags & FLAG_REPEAT_DONE));
+    assert(q.active()==&pair && clock.ticks==length*rise);
+    pending=false;
+    Timer::finishQueuedSegment(pair,0);
+    assert(q.active()==&pair && pair.stepsRemaining==length && (pair.flags & FLAG_REPEAT_DONE));
+    assert(clock.ticks==(length+1)*rise);
+
     // Delay the last nominal E pulse past the exhausted X8 move.
     // Keep ownership, then transfer exactly once to the zero-E successor.
     prepare(8,true);
@@ -421,7 +472,7 @@ static void energyLimits() {
 
 // Same travel in 12 short G1s. Sum armed nominal periods, excluding
 // warmup, timer overhead and any UART starvation.
-static void straight(bool grid) {
+static void straight(bool grid,bool pack) {
     q.clear();
     for (unsigned i=0;i<2;++i) q.publishTask(QueueTask::Pause);
     for (unsigned i=0;i<12;++i) {
@@ -429,7 +480,7 @@ static void straight(bool grid) {
         m=segment();
         MotionPlanner::updateLookahead(q);
         m.joinFlags|=FLAG_JOIN_HOST;
-        q.publish(true);
+        if (!pack || !q.storeRepeat()) q.publish(true);
         if (grid) q.extendLookahead();
     }
     for (unsigned i=0;i<2;++i) {
@@ -442,7 +493,7 @@ static void straight(bool grid) {
     auto period=Timer::startQueuedEnergy(first);
     unsigned ticks=0, valleys=0, previous=0;
     bool falling=false;
-    std::printf("12x16 grid=%d joins",grid);
+    std::printf("12x16 grid=%d pack=%d joins",grid,pack);
     for (unsigned i=1;i<=192;++i) {
         const auto& clock=Timer::stepClocks[FOR_QUEUE];
         ticks+=period;
@@ -466,25 +517,26 @@ static void straight(bool grid) {
 }
 
 int main() {
-    straight(false);
-    straight(true);
+    straight(false,false);
+    straight(true,false);
+    straight(true,true);
     barriers();
     fractionalExtrusion();
     projectedJump();
     creditLimits();
     retirement();
+    repeatRetirement();
     energyLimits();
-    // Cover the former 672-step distance in 21 single X32 slots as
-    // well as X16 and quantized X8/E. Every cut gets all three requests.
     for (unsigned steps : {16u,32u,8u})
+    for (unsigned copies=1;copies<=(steps==16 ? 2u : 1u);++copies)
     for (unsigned reason=0; reason<3; ++reason) {
         const bool fractional=steps==8;
         unsigned longest=0;
-        const unsigned total=segments*steps;
+        const unsigned total=segments*steps*copies;
         for (unsigned cut=0;cut<total;++cut)
-            longest=std::max(longest,replay(cut,reason,steps,fractional));
+            longest=std::max(longest,replay(cut,reason,steps,fractional,copies));
         assert(longest>=3);
-        std::printf("PASS X%u%s reason %u, %u cuts, longest brake crosses %u joins\n",
-                    steps,fractional ? "/E" : "",reason,total,longest);
+        std::printf("PASS X%u%s x%u reason %u, %u cuts, longest brake crosses %u joins\n",
+                    steps,fractional ? "/E" : "",copies,reason,total,longest);
     }
 }

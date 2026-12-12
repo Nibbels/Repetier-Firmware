@@ -12,6 +12,7 @@ struct TagExpected {
     bool tag=false,close=false,pending=false,rounded=false;
 };
 TagExpected tagSlots[MoveQueue::capacity]{};
+TagExpected tagRepeats[MoveQueue::capacity]{};
 TagExpected tagNext;
 bool tagOn=false,tagClosed=false;
 unsigned tagPublications=0,taggedPublications=0,tagEffects=0,tagObserved=0,tagAfterClosure=0,tagLegacyFalse=0;
@@ -123,10 +124,30 @@ void task0043TagDemand(bool queued,bool forward){
     if(tagDemandTrace&&queued&&forward)tagTickPositive=true;
 }
 void task0043TagGap(){if(tagTrace){tagBoundaryEvents|=1;++tagSuffixes;}}
-void task0043TagJoin(const PrintLine& before,const PrintLine& after,uint16_t entry){
-    if(!tagTrace)return;
+// Retain the second independently declared command before the staging
+// slot is reused. Each of its effects still needs its own assertion.
+void task0043TagPacked(){
+    if(!tagOn)return;
     auto& q=PrintLine::queue;
-    uint8_t next=q.readIndex();MoveQueue::nextIndex(next);
+    uint8_t i=q.writeIndex();MoveQueue::previousIndex(i);
+    assert(q.slot(i).flags&FLAG_REPEAT);
+    const auto& b=tagSlots[q.writeIndex()];
+    const auto& a=tagSlots[i];
+    assert(a.total==b.total&&a.z==b.z&&a.tag==b.tag&&!a.completed&&!b.completed);
+    tagRepeats[i]=b;
+}
+void task0043TagJoin(const PrintLine& before,const PrintLine& after,uint16_t entry){
+    if(!tagOn)return;
+    auto& q=PrintLine::queue;
+    uint8_t next=q.readIndex();
+    if(&before==&after){
+        assert(before.flags&FLAG_REPEAT);
+        assert(tagSlots[next].completed==tagSlots[next].total);
+        assert(tagRepeats[next].total>0&&!tagRepeats[next].completed);
+        tagSlots[next]=tagRepeats[next];
+        tagRepeats[next]=TagExpected{};
+    }else MoveQueue::nextIndex(next);
+    if(!tagTrace)return;
     assert(&before==q.active()&& &after==&q.slot(next));
     assert(bool(before.joinFlags&FLAG_JOIN_FIRST_LAYER)==tagSlots[q.readIndex()].tag);
     assert(bool(after.joinFlags&FLAG_JOIN_FIRST_LAYER)==tagSlots[next].tag);
