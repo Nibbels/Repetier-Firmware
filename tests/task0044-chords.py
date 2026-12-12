@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pressure regression for rounded XY chords and a 50 mm radius arc."""
+"""Pressure regression for rounded XY chords, exact diagonals and a 50 mm arc."""
 import math
 from pathlib import Path
 import sys
@@ -8,7 +8,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"research/task0044-lo
 import trace_replay
 
 
+# Only upper bounds for this unpaced host fixture. The high baselines at
+# L28..31 and L40 are open quality findings, not acceptable physical limits.
+DIAGONAL_REVERSE = {0: 0, 20: 24, 24: 11, 25: 25, 26: 33, 27: 33,
+                    28: 778, 29: 775, 30: 775, 31: 783, 32: 34, 40: 787}
+
+
 def series(_):
+    # Equal X/Y commands give perfectly correlated step rounding. A 3:4
+    # line or arc cannot represent this repeated change of pressure lead.
+    for level in DIAGONAL_REVERSE:
+        points = []
+        for i in range(1, 1001):
+            xy = 10 + (.05 * i) / math.sqrt(2)
+            points.append(f"{xy} {xy} {.002*i} 3600")
+        yield f"45060 1000 0 {level} 10 10 0 " + " ".join(points) + "\n"
+
     for path in (34, 56):
         for feed in (20, 60, 100):
             for level in (0, 20, 32):
@@ -36,6 +51,10 @@ if __name__ == "__main__":
         assert not row["omitted"] and row["zeroE"] == 488
         assert row["E"] == row["forward"]-row["reverse"] == 512
         assert row["rest"] == 1
+        if path == 45:
+            assert row["reverse"] <= DIAGONAL_REVERSE[level]
+            print(line)
+            continue
         if level == 0:
             assert not row["reverse"]
             if feed == 60:
@@ -45,4 +64,4 @@ if __name__ == "__main__":
             # with unrestricted grid joins, despite correct net travel.
             assert row["reverse"] <= (2 if path == 34 else 12)
         print(line)
-    assert cases == {(p, f, l) for p in (34, 56) for f in (20, 60, 100) for l in (0, 20, 32)}
+    assert cases == {(45, 60, l) for l in DIAGONAL_REVERSE} | {(p, f, l) for p in (34, 56) for f in (20, 60, 100) for l in (0, 20, 32)}

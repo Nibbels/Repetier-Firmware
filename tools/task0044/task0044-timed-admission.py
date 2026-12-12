@@ -9,6 +9,7 @@ the acknowledged bytes. Rates are observations for this warm fixture.
 import argparse
 from collections import Counter
 import json
+import math
 from pathlib import Path
 import runpy
 import struct
@@ -64,11 +65,14 @@ class Calls(list):
 
 class AdmissionCPU(TimedCPU):
     legacy_reentry = False
+    diagonal = False
+    primary_scale = 152.38
     timer = None
     recording = False
 
     def __init__(self, img):
         super().__init__(img)
+        self.y_edges = [0, 0]
         self.supply = img.addr(ram_symbol(img, "::supply"))
         self.clock_ms = img.addr(ram_symbol(img, "::elapsedMs"))
         self.preview = img.addr(ram_symbol(img, "::previewedHead"))
@@ -156,15 +160,15 @@ class AdmissionCPU(TimedCPU):
         if applied:
             assert self.sample_time is not None
             if depth <= 5 and not self.legacy_reentry:
-                # The exact X-only metric wins over E on both profiles.
+                # The XY path length dominates E on these profiles.
                 # Independently derive the existing low-fill interval
                 # before taking the smaller of the two integer ceilings.
-                assert n in (7, 8, 38, 39)
-                requested = CPU_HZ * n / (152.38 * 60)
+                assert n in ((5, 6) if self.diagonal else (7, 8, 38, 39))
+                requested = CPU_HZ * n / (self.primary_scale * 60)
                 paced = requested + (250000 - requested) * 3 / (depth + 1)
                 cap = min(cap, CPU_HZ // int(paced / n))
             # Feed wins when a deep queue has enough supply.
-            cap = min(cap, CPU_HZ // int(CPU_HZ / (152.38 * 60)))
+            cap = min(cap, CPU_HZ // int(CPU_HZ / (self.primary_scale * 60)))
             assert maximum == cap, (depth, rate, age, cap, maximum)
         if not self.throttle:
             assert self.masked_rate_reads
@@ -174,6 +178,9 @@ class AdmissionCPU(TimedCPU):
         self.prepare_depth = None
 
     def write(self, addr, value):
+        # RF1000 Y STEP is PF6. Count both edges independently of X (PF0).
+        if self.diagonal and addr == 0x31 and (value ^ self.get(addr)) & 0x40:
+            self.y_edges[int(bool(value & 0x40))] += 1
         if self.collecting:
             value &= 255
             if addr == self.preview:
@@ -242,9 +249,9 @@ def turning_points(values, falling):
     return valleys
 
 
-def motion_metrics(timer, distance):
-    lo = round(distance * 0.1 * 152.38)
-    hi = round(distance * 0.9 * 152.38)
+def motion_metrics(timer, distance, scale):
+    lo = round(distance * 0.1 * scale)
+    hi = round(distance * 0.9 * scale)
     intervals = [b - a for a, b in zip(timer.x_edges[lo:hi - 1], timer.x_edges[lo + 1:hi])]
     rates = timer.x_completed_rates[lo:hi]
     assert intervals and min(intervals) > 0 and len(rates) == len(intervals) + 1
@@ -252,12 +259,12 @@ def motion_metrics(timer, distance):
     ranked = sorted(rates)
     variation = sum(abs(a - b) for a, b in zip(rates, rates[1:]))
     # A speed valley is a period maximum, including flat stretches.
-    return dict(innerMin=CPU_HZ / (max(intervals) * 152.38),
-                innerMax=CPU_HZ / (min(intervals) * 152.38), valleys=turning_points(intervals, 1),
-                nominalMin=min(rates) / 152.38, nominalMax=max(rates) / 152.38,
-                nominalVariation=variation / 152.38,
-                nominalP05=ranked[len(rates) // 20] / 152.38,
-                nominalP95=ranked[19 * len(rates) // 20] / 152.38,
+    return dict(innerMin=CPU_HZ / (max(intervals) * scale),
+                innerMax=CPU_HZ / (min(intervals) * scale), valleys=turning_points(intervals, 1),
+                nominalMin=min(rates) / scale, nominalMax=max(rates) / scale,
+                nominalVariation=variation / scale,
+                nominalP05=ranked[len(rates) // 20] / scale,
+                nominalP95=ranked[19 * len(rates) // 20] / scale,
                 nominalValleys=turning_points(rates, -1), nominalZeroPulses=rates.count(0))
 
 
@@ -272,12 +279,15 @@ class G1Input:
         self.execute = img.symbols["Commands::executeGCode(GCode*)"]
         self.rx, self.tx = rx, tx
 
-    def decode(self, c, line, x, e, throttle=None):
+    def decode(self, c, line, x, e, throttle=None, *, diagonal=False):
         rx, tx, fifo = self.rx, self.tx, self.fifo
         # One ready frame is fed from RX; no other arrivals are imposed
         # when this consumer is occupied. No ring slot is released here.
-        frame = encode_binary_v2_g1(line, dict(x=x, e=e, f=3600))
-        assert len(frame) == 22
+        fields = dict(x=x, e=e, f=3600)
+        if diagonal:
+            fields["y"] = x
+        frame = encode_binary_v2_g1(line, fields)
+        assert len(frame) == (26 if diagonal else 22)
         head = c.get(rx + 128)
         assert head == c.get(rx + 129)
         for i, byte in enumerate(frame):
@@ -297,7 +307,9 @@ class G1Input:
         c.run(self.peek)
         ptr = c.pair(24)
         assert ptr in (fifo, fifo + GCODE_SLOT_BYTES) and c.get(ptr + 4, 2) == line and c.get(ptr + 8, 2) == 1
-        assert c.mem[ptr + 10:ptr + 14] == frame[8:12] and c.mem[ptr + 22:ptr + 30] == frame[12:20]
+        axes = 8 if diagonal else 4
+        assert c.mem[ptr + 10:ptr + 10 + axes] == frame[8:8 + axes]
+        assert c.mem[ptr + 22:ptr + 30] == frame[-10:-2]
         return start, parsed, depth_before
 
     def pop(self, c):
@@ -308,6 +320,9 @@ class G1Input:
 def trial(img, args, *, cpu_type=AdmissionCPU):
     c, x0 = admission["warm"](img, args.advance, cpu_type)
     timer = c.timer = MotionTimer(c, run_clock=args.mode != "frozen", hold_motion=bool(args.prefill))
+    c.diagonal = args.case == "diagonal"
+    projection = math.sqrt(2) if c.diagonal else 1
+    c.primary_scale = 152.38 / projection
     g1 = G1Input(img)
     rows = []
     phases = Counter()
@@ -324,7 +339,8 @@ def trial(img, args, *, cpu_type=AdmissionCPU):
                 timer.start_motion()
         if args.gap_after and line == args.gap_after + 1:
             timer.advance_to(c.cy + 10 * CPU_HZ // 1000)
-        start, parsed, depth_before = g1.decode(c, line, x0 + distance, e, args.mode != "uncapped")
+        start, parsed, depth_before = g1.decode(c, line, x0 + distance / projection, e,
+                                               args.mode != "uncapped", diagonal=c.diagonal)
         # An already decoded command may wait while a real motion IRQ
         # retires a slot. Exclude this wait from the foreground partition.
         while c.get(c.count_address) == pl.QUEUE_CAPACITY:
@@ -361,14 +377,21 @@ def trial(img, args, *, cpu_type=AdmissionCPU):
     assert before_motion is not None
     last_admission = c.cy
     timer.finish()
-    expected_x, expected_e = round(distance * 152.38), round(e * 256)
+    expected_x, expected_e = round(distance * c.primary_scale), round(e * 256)
     if args.case == "straight" and args.moves == 1000:
         assert (expected_x, expected_e) == (7619, 512)
     fwd = sum(sign == 1 for _, sign in timer.e_edges)
     rev = sum(sign == -1 for _, sign in timer.e_edges)
     assert len(timer.x_edges) == expected_x == c.symget("Printer::xyMotion", 4, signed=True) - 1000
     assert c.symget("Printer::xyMotion", 4, 8, signed=True) == 1000 + expected_x
+    if c.diagonal:
+        assert c.y_edges == [expected_x, expected_x]
+        for offset in (4, 12):
+            assert c.symget("Printer::xyMotion", 4, offset, signed=True) == 1000 + expected_x
+        assert c.symget("Printer::cartesianPlanner", 4, 4) == 1000 + expected_x
     assert fwd - rev == expected_e
+    if not args.advance:
+        assert not rev
     assert c.symget("Printer::cartesianPlanner", 4) == 1000 + expected_x
     assert c.get(c.count_address) == c.symget(admission["QUEUE"], 2, pl.QUEUE_METADATA) == 0
     assert c.symget("Printer::extrusionOutput", 4) == 0
@@ -411,7 +434,9 @@ def trial(img, args, *, cpu_type=AdmissionCPU):
                   irqEntryMaxDelay=dict(timer.max_entry_delay), timerIdleCycles=timer.idle_cycles,
                   eFlagWriteTies=timer.e_w1c_ties, eHeldBeforeDrain=timer.held_e,
                   drainForegroundCycles=timer.drain_cycles,
-                  **motion_metrics(timer, distance))
+                  **motion_metrics(timer, distance, c.primary_scale))
+    if c.diagonal:
+        result["y"] = c.y_edges[1]
     print(json.dumps(result, sort_keys=True), flush=True)
     return c
 
@@ -421,8 +446,8 @@ def main():
         sys.exit("Assertions required")
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--artifacts", type=Path, required=True)
-    p.add_argument("--case", choices=("straight", "mixed"), default="straight")
-    p.add_argument("--advance", type=int, choices=(0, 20), default=20)
+    p.add_argument("--case", choices=("straight", "mixed", "diagonal"), default="straight")
+    p.add_argument("--advance", type=int, choices=(0, 20, *range(24, 33), 40), default=20)
     p.add_argument("--mode", choices=("normal", "uncapped", "frozen"), default="normal")
     p.add_argument("--expect-single-scale", action="store_true",
                    help="Require one linked F_CPU / primarySteps call per admitted G1")

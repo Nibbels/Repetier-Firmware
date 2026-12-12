@@ -20,6 +20,8 @@ def cases():
         yield board, "linked", ["--board", board, "--repeat"]
     yield "rolling", "admission", ["--board", "RF1000", "--rolling", "48"]
     yield "heatwait", "heatwait", []
+    yield "diagonal", "timed-admission", ["--case", "diagonal", "--advance", "30",
+                                          "--moves", "35", "--prefill", "20"]
     yield "no-advance", "advance-attribution", ["--advance", "0", "--moves", "35", "--expect-reverse", "0"]
     short = ["--moves", "30", "--prefill", "12", "--expect-single-scale"]
     yield "gap", "timed-admission", [*short, "--gap-after", "18"]

@@ -229,7 +229,10 @@ PINS = {
     'Repetier/MotionPlanner.cpp': 'b7fb442fc6f4b2cfa3fd29ac7fcf211cf5811f32775b46ea51b13f5b033b4be8',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
     'Repetier/MoveQueue.h': 'c972835029827cd19025d7bda98b712242c87fb128965e6c2012952dafe0eac4',
-    'Repetier/StepExecutor.cpp': '3110cac4a3694ff4e18f775e022fe15a57b1b4480bfb6010cb849ee6434b1d4b',
+    # c9d31851 reads stepsRemaining after computing the immutable repeat
+    # credit. No step, store or admission intervenes. The same 32-bit
+    # length, vMax and E ledger bound this manifest. Remeasure linked costs.
+    'Repetier/StepExecutor.cpp': '0ebffde8dd4d5fb8b036c6ffe10ec8c83f71a79be5c483c0054bfbae50e429a8',
     'Repetier/SenseOffsetMinimum.h': 'f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047',
     'Repetier/SenseOffsetControl.h': 'b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4',
     'Repetier/StepExecutor.h': 'b6f26c0162e2b67a1acd10fbeee85cb2ad8ac5106f9efd58d9bd105fd3994973',
