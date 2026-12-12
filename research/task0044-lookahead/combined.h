@@ -36,10 +36,22 @@ struct Counts {
     unsigned visits = 0, mirrors = 0;
 };
 
-template<uint8_t N> class Ring {
-    static_assert(N >= 2 && N <= 127, "index range");
+// Both stores use the same planner, including the frozen boundary and
+// publication order. The plain store remains the host reference.
+template<uint8_t N> class Plain {
     Move moves[N];
-    uint32_t rates[2][N]; // Entry energies. Exit of the last move is implicit zero.
+    uint32_t rates[2][N];
+public:
+    bool put(uint8_t k, const Move& m) { moves[k] = m; return true; }
+    void drop(uint8_t) {}
+    Move get(uint8_t k) const { return moves[k]; }
+    uint32_t& rate(uint8_t b, uint8_t k) { return rates[b][k]; }
+    uint32_t rate(uint8_t b, uint8_t k) const { return rates[b][k]; }
+};
+
+template<uint8_t N, class Storage = Plain<N>> class Ring {
+    static_assert(N >= 2 && N <= 127, "index range");
+    Storage slots; // Exit of the last move is implicit zero.
     uint8_t head = 0, n = 0, stable = 0, active = 0;
 
     uint8_t index(uint8_t i) const {
@@ -52,38 +64,39 @@ template<uint8_t N> class Ring {
 
 public:
     uint8_t size() const { return n; }
-    const Move& move(uint8_t i) const { return moves[index(i)]; }
-    uint32_t entry(uint8_t i) const { return i == n ? 0 : rates[active][index(i)]; }
+    Move move(uint8_t i) const { return slots.get(index(i)); }
+    uint32_t entry(uint8_t i) const { return i == n ? 0 : slots.rate(active, index(i)); }
+    const Storage& storage() const { return slots; }
+    uint8_t position(uint8_t i) const { return index(i); }
 
     // 'locked' moves cannot change, including their final exit. This is a
     // permanent commitment, even if a later append requests fewer locks.
-    bool append(const Move& m, uint8_t locked, Counts& work, bool reuse = true) {
+    template<class Input> bool append(const Input& m, uint8_t locked, Counts& work, bool reuse = true) {
         if (n == N || locked > n || !m.steps || m.steps > 0x7fffffffUL ||
             !m.acceleration || m.acceleration >= 1024000000UL ||
             !m.peak || m.peak > maxRate || m.junction > maxRate) return false;
 
         const uint8_t cut = stable > locked ? stable : locked;
-        moves[index(n)] = m;
-        uint32_t* old = rates[active];
-        uint32_t* next = rates[active ^ 1];
+        if (!slots.put(index(n), m)) return false;
+        const uint8_t next = active ^ 1;
         // The newly introduced entry inherits the previous terminal zero
         // if all old moves were locked (including an empty queue).
-        old[index(n)] = 0;
-        if (!n) next[head] = 0;
+        slots.rate(active, index(n)) = 0;
+        if (!n) slots.rate(next, head) = 0;
         for (uint8_t i = stable + 1; i <= cut; ++i) {
-            next[index(i)] = old[index(i)];
+            slots.rate(next, index(i)) = slots.rate(active, index(i));
             ++work.mirrors;
         }
         uint32_t e = 0;
         for (uint8_t i = n; i > cut; --i) {
             e = smaller(cap(i), reachable(move(i), e));
-            next[index(i)] = e;
+            slots.rate(next, index(i)) = e;
             ++work.visits;
         }
         uint8_t fixed = cut;
         for (uint8_t i = cut + 1; i <= n; ++i) {
-            const uint32_t limit = reachable(move(i-1), next[index(i-1)]);
-            uint32_t& v = next[index(i)];
+            const uint32_t limit = reachable(move(i-1), slots.rate(next, index(i-1)));
+            uint32_t& v = slots.rate(next, index(i));
             v = smaller(v, limit);
             ++work.visits;
             // An absolute cap fixes this entry even if the entry before
@@ -94,7 +107,7 @@ public:
         // Mirror only newly fixed entries. No full-size copy on each flip.
         // This is sequential, with no interrupts or stale readers.
         for (uint8_t i = cut + 1; i <= fixed; ++i) {
-            old[index(i)] = next[index(i)];
+            slots.rate(active, index(i)) = slots.rate(next, index(i));
             ++work.mirrors;
         }
         stable = fixed;
@@ -105,11 +118,12 @@ public:
 
     bool consume(Counts& work) {
         if (!n) return false;
+        slots.drop(head);
         head = index(1);
         --n;
         if (stable) --stable;
         else if (n) {
-            rates[active ^ 1][head] = rates[active][head];
+            slots.rate(active ^ 1, head) = slots.rate(active, head);
             ++work.mirrors;
         }
         return true;

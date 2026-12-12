@@ -15,7 +15,7 @@ flags = ["-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
          "-fsanitize=undefined,float-cast-overflow", "-fno-sanitize-recover=all",
          "-I", ROOT / "Repetier"]
 with tempfile.TemporaryDirectory() as tmp:
-    for name in ("check", "brake", "energy", "combined"):
+    for name in ("check", "brake", "energy", "combined", "cells"):
         exe = Path(tmp) / name
         subprocess.run([os.environ.get("CXX", "c++"), *flags,
                         HERE / (name + ".cpp"), "-o", exe], check=True)

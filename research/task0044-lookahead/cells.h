@@ -1,0 +1,146 @@
+#pragma once
+#include "combined.h"
+#include <cassert>
+
+// Host experiment, one owner. Integer bit patterns for binary32 fields.
+// Keep two independently planned entrances per move, even on a cache hit.
+// No assumptions about equality of distinct binary32 values.
+namespace study {
+
+struct Prepared : Move {
+    uint32_t delta[4], distance, fullSpeed, xyzNorm, absE;
+    uint16_t advance;
+    uint8_t primary, direction, flags, join, task;
+};
+
+class Cells {
+    enum : uint8_t { capacity = 48, keys = 2, extended = 255 };
+    struct Profile {
+        uint32_t fullSpeed, xyzNorm, absE, acceleration;
+        uint16_t peak, advance;
+        bool operator==(const Profile& b) const {
+            return fullSpeed == b.fullSpeed && xyzNorm == b.xyzNorm &&
+                   absE == b.absE && acceleration == b.acceleration &&
+                   peak == b.peak && advance == b.advance;
+        }
+    };
+    struct First {
+        uint32_t energy[2], distance;
+        uint16_t lo[4], junction;
+        uint8_t primary, direction, flags, join, task, tag;
+    };
+    struct Extra {
+        uint16_t hi[4];
+        Profile profile;
+    };
+    union Cell { First first; Extra extra; };
+    static_assert(sizeof(Profile) == 20 && sizeof(First) == 28 &&
+                  sizeof(Extra) == 28 && sizeof(Cell) == 28, "cell layout");
+    Cell cells[capacity];
+    Profile profiles[keys];
+    // Map logical ring positions directly to heads, independent of width.
+    uint8_t location[capacity], refs[keys] = {}, write = 0, used = 0;
+
+    static uint8_t offset(uint8_t at, uint8_t add = 1) {
+        const uint8_t i = at + add;
+        return i < capacity ? i : i-capacity;
+    }
+    const First& first(uint8_t i) const { return cells[location[i]].first; }
+    const Extra& extra(uint8_t i) const { return cells[offset(location[i])].extra; }
+    const Profile& profile(uint8_t i) const {
+        const uint8_t tag = first(i).tag;
+        return tag == extended ? extra(i).profile : profiles[tag];
+    }
+    uint32_t delta(uint8_t i, uint8_t axis) const {
+        const First& a = first(i);
+        const uint32_t hi = a.tag == extended ? extra(i).hi[axis] : 0;
+        return (hi << 16) | a.lo[axis];
+    }
+    // Never evict a live entry. A third distinct profile simply costs
+    // two cells. A full record also holds the high halves of all deltas.
+    uint8_t choose(const Profile& p) const {
+        uint8_t free = extended;
+        for (uint8_t k = 0; k < keys; ++k) {
+            if (!refs[k]) free = k;
+            else if (p == profiles[k]) return k;
+        }
+        return free;
+    }
+public:
+    uint8_t occupied() const { return used; }
+    bool put(uint8_t i, const Prepared& m) {
+        if (used == capacity || m.primary >= 4 || m.delta[m.primary] != m.steps)
+            return false;
+        bool wide = false;
+        for (uint8_t axis = 0; axis < 4; ++axis) {
+            if (m.delta[axis] > m.steps) return false;
+            wide |= m.delta[axis] > 65535;
+        }
+        const Profile p{m.fullSpeed, m.xyzNorm, m.absE, m.acceleration, m.peak, m.advance};
+        const uint8_t tag = wide ? uint8_t(extended) : choose(p);
+        const uint8_t width = tag == extended ? 2 : 1;
+        if (width > capacity-used) return false;
+
+        // All failure paths precede writes, including the wrap at cell 47.
+        location[i] = write;
+        cells[write].first = First{{0,0},m.distance,{},m.junction,m.primary,
+                                   m.direction,m.flags,m.join,m.task,tag};
+        for (uint8_t a = 0; a < 4; ++a)
+            cells[write].first.lo[a] = uint16_t(m.delta[a]);
+        if (tag == extended) {
+            Cell& tail = cells[offset(write)];
+            tail.extra = Extra{{},p};
+            for (uint8_t a = 0; a < 4; ++a)
+                tail.extra.hi[a] = uint16_t(m.delta[a] >> 16);
+        } else {
+            if (!refs[tag]) profiles[tag] = p;
+            ++refs[tag];
+        }
+        write = offset(write, width);
+        used += width;
+        return true;
+    }
+    void drop(uint8_t i) {
+        const uint8_t tag = first(i).tag;
+        assert(used && location[i] == offset(write, capacity-used));
+        if (tag != extended) {
+            assert(refs[tag]);
+            --refs[tag];
+        }
+        used -= tag == extended ? 2 : 1;
+    }
+    uint32_t& rate(uint8_t b, uint8_t i) { return cells[location[i]].first.energy[b]; }
+    uint32_t rate(uint8_t b, uint8_t i) const { return first(i).energy[b]; }
+    Move get(uint8_t i) const {
+        const First& h = first(i);
+        const Profile& p = profile(i);
+        return {delta(i,h.primary), p.acceleration, p.peak, h.junction};
+    }
+    // Full round-trip check at the interface, outside planning.
+    Prepared unpack(uint8_t i) const {
+        const First& h = first(i);
+        const Profile& p = profile(i);
+        Prepared m;
+        static_cast<Move&>(m) = get(i);
+        for (uint8_t a = 0; a < 4; ++a) m.delta[a] = delta(i,a);
+        m.distance = h.distance;
+        m.fullSpeed = p.fullSpeed;
+        m.xyzNorm = p.xyzNorm;
+        m.absE = p.absE;
+        m.advance = p.advance;
+        m.primary = h.primary;
+        m.direction = h.direction;
+        m.flags = h.flags;
+        m.join = h.join;
+        m.task = h.task;
+        return m;
+    }
+};
+
+// A ceiling for the model only. The three allowances refer to an active
+// PrintLine, two raw (XYZ,E,reciprocal) vectors and legacy queue controls.
+// Verify the eventual linked layout, scratch lifetimes and ISR separately.
+using PackedRing = Ring<48, Cells>;
+constexpr unsigned projectedBytes = sizeof(PackedRing) + 65 + 40 + 5;
+static_assert(projectedBytes <= 1565, "exceeds the historical static queue symbol");
+} // namespace study
