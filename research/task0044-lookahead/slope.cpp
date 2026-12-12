@@ -8,6 +8,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <inttypes.h>
 #include <vector>
 #ifdef NDEBUG
 #error Run the study with assertions
@@ -93,6 +94,11 @@ static void integerBounds() {
         const uint32_t expected=uint64_t(e)*n/d;
         assert(ratio.split(e)==expected && ratio.exact(e)==expected);
         const uint32_t k=uint32_t((uint64_t(n)<<31)/d);
+        // Inflate to large equivalent fractions. The reference stays
+        // independent and uses only the original small factors.
+        const uint64_t scale = (uint64_t(1)<<(32+j%16))-1-j;
+        const WideRatio w{n*scale,d*scale};
+        assert(w.prepare()==k && w.exact(e,k)==expected && w.once(e)==expected);
         const uint32_t candidate=certified(e,k);
         if (candidate == UINT32_MAX) ++fallback;
         else assert(candidate == expected);
@@ -117,12 +123,34 @@ static void integerBounds() {
     // Right endpoint excluded. The next energy value requires fallback.
     assert(certified(1u<<29,0x80000003u) == 1u<<29);
     assert(certified((1u<<29)+1,0x80000003u) == UINT32_MAX);
+    // The truncated projection is 1953124994. A single correction fails.
+    const WideRatio two{4611686015945892020ULL,2305843012695312500ULL};
+    assert(two.once(976562500)==1953124996);
     assert(corrected>0 && nearWorst>0 && fallback>0 && fallback<200000);
     std::printf("PASS 200000 ratio and peak checks, corrected %u, Q16 max deficit %u, "
                 "Q31 fallbacks %u\n",corrected,nearWorst,fallback);
 }
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc==2 && !strcmp(argv[1],"--grid")) {
+        WideRatio w;
+        uint32_t e,expected;
+        unsigned rows=0, ambiguous=0;
+        int fields;
+        while ((fields=std::scanf("%" SCNu64 " %" SCNu64 " %" SCNu32 " %" SCNu32,
+                                  &w.n,&w.d,&e,&expected)) != EOF) {
+            assert(fields==4);
+            const uint32_t k=w.prepare();
+            ambiguous += certified(e,k)==UINT32_MAX;
+            assert(w.exact(e,k)==expected && w.once(e)==expected);
+            ++rows;
+        }
+        assert(rows && ambiguous && !std::ferror(stdin));
+        std::printf("PASS %u prepared transfers in both kernels, %u residual tests\n",
+                    rows,ambiguous);
+        return 0;
+    }
+    assert(argc==1);
     integerBounds();
     bounds();
     for (uint32_t drop : {304760u,30476u}) {

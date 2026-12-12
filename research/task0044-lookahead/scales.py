@@ -70,7 +70,7 @@ def path(label, scales):
     return check_path(label, scales, [16]*n, drops, [int(s*100**2) for s in scales], caps)
 
 
-def prepared_path(label, rows):
+def prepared_path(label, rows, witness=None):
     """Use actual XY step distances, independent of rounded planner length.
     Pointwise maximum and acceleration are from prepareCheckedMove. There
     is no mechanical corner law in this isolated conversion test.
@@ -81,21 +81,35 @@ def prepared_path(label, rows):
         return F(struct.unpack("<f",struct.pack("<I",bits))[0])
 
     assert len(rows) == 48
-    scales, steps, drops, ceilings = [], [], [], []
+    scales, steps, drops, ceilings, distances = [], [], [], [], []
     for n, x, y, acceleration, peak in rows:
         squared_distance = binary32(x)**2 + binary32(y)**2
         assert squared_distance > 0 and n > 0 and 0 < peak <= 31250 and acceleration > 0
         scales.append(n**2 / squared_distance)
+        distances.append(squared_distance)
         steps.append(n)
         drops.append(2*acceleration)
         ceilings.append(peak**2)
     limits = [v/s for v,s in zip(ceilings, scales)]
     caps = [0] + [min(a,b) for a,b in zip(limits, limits[1:])] + [0]
     assert len(set(scales)) > 1 and len(set(steps)) > 1
-    return check_path(label, scales, steps, drops, ceilings, caps)
+    def record(i,e,result):
+        if witness is None:
+            return
+        # Clear only the powers of two from the binary32 distances.
+        # The C++ replay must also work without a general GCD routine.
+        a = distances[i]*steps[i+1]**2
+        b = distances[i+1]*steps[i]**2
+        common = max(a.denominator,b.denominator)
+        n,d = int(a*common),int(b*common)
+        assert F(n,d) == scales[i+1]/scales[i]
+        assert 0 < d < 2**63 and d <= 2*n and n <= 2*d
+        witness.append((n,d,e,result))
+
+    return check_path(label, scales, steps, drops, ceilings, caps, record)
 
 
-def check_path(label, scales, steps, drops, ceilings, caps):
+def check_path(label, scales, steps, drops, ceilings, caps, record=None):
     n = len(scales)
     ratios = [b/a for a,b in zip(scales,scales[1:])]
     changed = [r for r in ratios if r != 1]
@@ -110,6 +124,8 @@ def check_path(label, scales, steps, drops, ceilings, caps):
         exact = project(e,scales[j],scales[j+1])
         r = ratios[j]
         if r != 1:
+            if record:
+                record(j,e,exact)
             attempts[phase] += 1
             k = coeff[j]
             low, high = e*k//unit, (e*k+max(0,e-1))//unit

@@ -98,6 +98,23 @@ def record(steps, a, peak):
 
 
 def elementary(t):
+    # Non-reduced powers-of-two aligned squared XY distances from two
+    # edges of the prepared circle. Include near-range and tie cases.
+    for pair in ((46116861558663424,46297005549126953),
+                 (2634605860529111625,2640190246924069120),
+                 (2**63-1,2**63-2),(2**62,2**63-1),(2,1),(3,5)):
+        for n,d in (pair,pair[::-1]):
+            t.put("wide",struct.pack("<QQ",n,d))
+            k = ((n<<31)//d) & 0xffffffff
+            assert t.call("coefficient") == k
+            t.put("entry",struct.pack("<I",k))
+            for e in (0,1,15238**2,31250**2,31250**2-1,1<<29,123456789):
+                q = e*n//d
+                uncertain = k and e*k//2**31 != (e*k+max(0,e-1))//2**31
+                kind = "residual" if uncertain else "direct"
+                assert t.call("transfer",e,"transfer "+kind) == q
+                label = "small" if d<2**32 else ("wide" if d<=2**62 else "other")
+                assert t.call("single",e,"single "+label) == q
     for x in (0,1,7,256,15238,31250,32768,65535):
         assert t.call("squareHAL",x) == t.call("squareCpp",x) == x*x
     for d in (1,3,160,511,8192,31250,32768):

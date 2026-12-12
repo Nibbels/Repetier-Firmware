@@ -30,4 +30,4 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([sys.executable, HERE / "scales.py"], check=True)
     subprocess.run([sys.executable, HERE / "jolt.py"], check=True)
     subprocess.run([sys.executable, HERE / "pair.py"], check=True, cwd=ROOT)
-    subprocess.run([sys.executable, HERE / "prepared.py"], check=True)
+    subprocess.run([sys.executable, HERE / "prepared.py", Path(tmp)/"slope"], check=True)

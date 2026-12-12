@@ -22,6 +22,7 @@ static_assert(sizeof(Queue44)==1233+21*TASK44_KEYS+8*(48/TASK44_WIDTH), "check s
 // Preloaded by the runner, as if preparation had already finished.
 extern "C" {
     Ratio ratio44 __attribute__((used,externally_visible));
+    WideRatio wide44 __attribute__((used,externally_visible));
     Prepared sample44 __attribute__((used,externally_visible));
     uint32_t entry44 __attribute__((used,externally_visible));
     uint32_t exit44 __attribute__((used,externally_visible));
@@ -85,4 +86,7 @@ PROBE uint32_t fixed44(uint32_t x) { return ratio44.exact(x); }
 PROBE uint32_t cached44(uint32_t x) { return ratio44.floor16(x,ratio44.fraction>>16); }
 PROBE uint32_t once44(uint32_t x) { return ratio44.once16(x); }
 PROBE uint32_t certified44(uint32_t x) { return certified(x,entry44); }
+PROBE uint32_t coefficient44() { return wide44.prepare(); }
+PROBE uint32_t transfer44(uint32_t x) { return wide44.exact(x,entry44); }
+PROBE uint32_t single44(uint32_t x) { return wide44.once(x); }
 int main() { return 0; }

@@ -57,5 +57,11 @@ for line in run.stdout.splitlines():
         windows[label].append(tuple(map(int, row)))
     else:
         print(line)
+witness = []
 for label, window in windows.items():
-    prepared_path(label, window)
+    prepared_path(label, window, witness)
+if len(sys.argv)>1:
+    assert witness
+    print("Maximum aligned ratio bits", max(max(n,d).bit_length() for n,d,_,_ in witness))
+    subprocess.run([sys.argv[1],"--grid"],check=True,text=True,
+                   input="".join(f"{n} {d} {e} {r}\n" for n,d,e,r in witness))

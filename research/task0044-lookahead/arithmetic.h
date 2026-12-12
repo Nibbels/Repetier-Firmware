@@ -93,18 +93,62 @@ inline float perSteps(float v, uint32_t n) {
     return v/float(n);
 }
 
-// For *any* squared ratio r in [1/2,2], including fractions wider than
-// the Ratio kernels below. k = floor(r * 2^31), with 0 encoding r = 2.
-// A caller must supply a proven coefficient. Fail closed if its interval
-// crosses an integer. UINT32_MAX means "requires exact fallback", never E.
-inline uint32_t certified(uint32_t e, uint32_t k) {
+// Squared ratio r in [1/2,2], k = floor(r * 2^31), 0 encodes r = 2.
+// The integer floor is certain if the half-open interval does not
+// cross an integer. Otherwise the low estimate is at most one short.
+inline uint32_t estimate(uint32_t e, uint32_t k, bool& ambiguous) {
+    ambiguous = false;
     if (!k) return e+e;
     const uint64_t p = uint64_t(e)*k;
     const uint32_t lo = uint32_t(p) & 0x7fffffffUL;
-    if (lo+e > 0x80000000UL) return UINT32_MAX;
+    ambiguous = lo+e > 0x80000000UL;
     // floor(p/2^31), without a variable-length 64-bit shift.
     return (uint32_t(p>>32)<<1) | uint32_t((uint32_t(p)&0x80000000UL)!=0);
 }
+inline uint32_t certified(uint32_t e, uint32_t k) {
+    bool ambiguous;
+    const uint32_t q = estimate(e,k,ambiguous);
+    return ambiguous ? UINT32_MAX : q;
+}
+
+// Exact normalized squared ratio. d < 2^63, n/d in [1/2,2].
+// The caller supplies n,d and checks the range before preparation.
+struct WideRatio {
+    uint64_t n,d;
+    // One-use projection without caching. Round the normalized numerator
+    // down and denominator up. For d' >= 2^31 this loses less than
+    // e*(1+n/d)/2^31 < 2 units, so two comparisons suffice.
+    uint32_t once(uint32_t e) const {
+        if (d<=UINT32_MAX) return uint32_t((e*n)/d);
+        if (d>(uint64_t(1)<<62)) return exact(e,prepare());
+        const uint8_t s = 8*sizeof(unsigned long)-__builtin_clzl(uint32_t(d>>32));
+        const uint32_t z = uint32_t(((n>>s)*e)/((d>>s)+1));
+        // The true remainder is <3*d. Unsigned subtraction restores
+        // it from the low words even when both products overflow.
+        const uint64_t remainder = e*n-z*d;
+        return z+uint32_t(remainder>=d)+uint32_t(remainder>=2*d);
+    }
+    uint32_t prepare() const {
+        if (n == 2*d) return 0;
+        uint64_t rem = n;
+        uint32_t k = 0;
+        for (uint8_t i=0; i<32; ++i) {
+            k <<= 1;
+            if (rem>=d) {
+                rem -= d;
+                ++k;
+            }
+            rem <<= 1; // remainder was below d, so doubling fits
+        }
+        return k;
+    }
+    uint32_t exact(uint32_t e,uint32_t k) const {
+        bool ambiguous;
+        const uint32_t q = estimate(e,k,ambiguous);
+        // 0 <= e*n-q*d < 2d < 2^64, even if both products wrap.
+        return q+uint32_t(ambiguous && e*n-q*d >= d);
+    }
+};
 
 // Squared scale ratio n/d in [1/2,2], 16-bit factors, E <= 31250^2.
 // These are projection kernels only. Admission must check the receiver
