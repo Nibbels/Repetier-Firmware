@@ -490,28 +490,27 @@ void UIDisplay::renderPositionField(char c1, char c2) {
                 addStringP(PSTR(" def"));
                 break;
             }
-            float position;
+            uint8_t axis = Z_AXIS;
+            int32_t steps;
             if (c2 == '0' || c2 == '1') {
-                const uint8_t axis = c2 - '0';
-                position = Printer::xyMotion.nominalSteps(axis) * Printer::mmPerStep(axis);
+                axis = c2 - '0';
+                steps = Printer::xyMotion.nominalSteps(axis);
             } else if (c2 == '2') {
-                position = Printer::zMotion.nominalSteps() * Printer::mmPerStep(Z_AXIS);
+                steps = Printer::zMotion.nominalSteps();
             } else if (c2 == '3' || c2 == '4') {
-                const uint8_t axis = c2 - '3';
+                axis = c2 - '3';
                 // Keep constant addresses inside the getter's IRQ lock. A
                 // variable index adds a compiler scaling loop while masked.
-                const int32_t steps = axis == X_AXIS ? Printer::directSteps(X_AXIS)
-                                                     : Printer::directSteps(Y_AXIS);
-                position = steps * Printer::mmPerStep(axis);
+                steps = axis == X_AXIS ? Printer::directSteps(X_AXIS) : Printer::directSteps(Y_AXIS);
             } else {
                 // Show the physical motor deviation separately from nominal Z.
-                position = Printer::zMotion.motorOffsetSteps() * Printer::mmPerStep(Z_AXIS);
+                steps = Printer::zMotion.motorOffsetSteps();
                 if (col < UI_COLS)
                     printCols[col++] = ' ';
             }
             // The RF1000 needs the full coordinate and offset on 16 columns.
             // Omit alignment padding there; both models retain two decimals.
-            addFloat(position, UI_COLS <= 16 ? 1 : 3, 2);
+            addFloat(steps * Printer::mmPerStep(axis), UI_COLS <= 16 ? 1 : 3, 2);
             break;
         }
         case 'z': // %z0: manual Z offset, remaining fields: last screw estimate.
@@ -579,45 +578,38 @@ void UIDisplay::renderExtruderField(char c1, char c2) {
                 } else {
                     addInt(controller->sensorType, 3);
                 }
-            } else if (c2 == 'b') // %Xb : E0 Advance L value
-            {
-                addFloat(extruder[0].advanceL, 3, 0);
+                break;
             }
+
 #if NUM_EXTRUDER > 1
-            else if (c2 == 'c') // %Xc : E1 Advance L value
-            {
-                addFloat(extruder[1].advanceL, 3, 0);
-            }
+            const Extruder& tool = c2 == 'c' || c2 == 'F' || c2 == 'H' ? extruder[1] : extruder[0];
+#else
+            const Extruder& tool = extruder[0];
 #endif
-
-            else if (c2 == 'f') // %Xf : Extruder 0 Acceleration
-            {
-                addFloat(extruder[0].maxAcceleration, 5, 0);
-            }
+            switch (c2) {
+            case 'b': // E0 Advance L
 #if NUM_EXTRUDER > 1
-            else if (c2 == 'F') // %XF : Extruder 1 Acceleration
-            {
-                addFloat(extruder[1].maxAcceleration, 5, 0);
-            }
-#endif                          //NUM_EXTRUDER>1
-            else if (c2 == 'h') // %Xh : Extruder 0 maxEJerk
-            {
-                addFloat(extruder[0].maxEJerk, 5, 0);
-            }
+            case 'c': // E1 Advance L
+#endif
+                addFloat(tool.advanceL, 3, 0);
+                break;
+            case 'f': // E0 acceleration
 #if NUM_EXTRUDER > 1
-            else if (c2 == 'H') // %XH : Extruder 1 maxEJerk
-            {
-                addFloat(extruder[1].maxEJerk, 5, 0);
-            }
+            case 'F': // E1 acceleration
 #endif //NUM_EXTRUDER>1
-
-            else if (c2 == 'E') // %XE : Extruder Stepper Microsteps
-            {
-                addInt(Drv8711::microstepsFromMode(Drv8711::microstepMode(Drv8711::MicrostepGroup::E)), 3);
-            }
-            else if (c2 == 'x') // %Xx : XY Stepper Microsteps
-            {
-                addInt(Drv8711::microstepsFromMode(Drv8711::microstepMode(Drv8711::MicrostepGroup::XY)), 3);
+                addFloat(tool.maxAcceleration, 5, 0);
+                break;
+            case 'h': // E0 jerk
+#if NUM_EXTRUDER > 1
+            case 'H': // E1 jerk
+#endif
+                addFloat(tool.maxEJerk, 5, 0);
+                break;
+            case 'E': // Extruder microsteps
+            case 'x': // XY microsteps
+                const auto group = c2 == 'E' ? Drv8711::MicrostepGroup::E : Drv8711::MicrostepGroup::XY;
+                addInt(Drv8711::microstepsFromMode(Drv8711::microstepMode(group)), 3);
+                break;
             }
             break;
         }
@@ -732,38 +724,27 @@ void UIDisplay::renderCompensationField(char c1, char c2) {
         }
         case 'L': {
             const auto& layers = Printer::layers;
-            if (c2 == 'C') // %LC : Current Layer (Queue)
-            {
-                addFloat(layers.currentLayerSteps() * Printer::mmPerStep(Z_AXIS), 3, 2);
-                break;
-            } else if (c2 == 'H') // %LH : Layer Height
-            {
-                addFloat((layers.currentLayerSteps() - layers.previousLayerSteps()) * Printer::mmPerStep(Z_AXIS), 1, 2);
-                break;
-            } else if (c2 == 'P') // %LP : ECMP %
-            {
+            if (c2 == 'P') { // ECMP percent
                 addFloat(Printer::extrusionCompensation.ratio() * 100, 1, 2);
                 break;
-            } else if (c2 == 'm') // %Lm : Fade start
-            {
-                addFloat(layers.fadeStartSteps() * Printer::mmPerStep(Z_AXIS), 1, 2);
-                break;
-            } else if (c2 == 'M') // %LM : Fade end
-            {
-                addFloat(bedMeshFadeEndSteps() * Printer::mmPerStep(Z_AXIS), 2, 2);
-                break;
             }
+            int32_t steps;
+            switch (c2) {
+            case 'C': steps = layers.currentLayerSteps(); break;
+            case 'H': steps = layers.currentLayerSteps() - layers.previousLayerSteps(); break;
+            case 'm': steps = layers.fadeStartSteps(); break;
+            case 'M': steps = bedMeshFadeEndSteps(); break;
+            default: return;
+            }
+            const char width = c2 == 'C' ? 3 : c2 == 'M' ? 2 : 1;
+            addFloat(steps * Printer::mmPerStep(Z_AXIS), width, 2);
             break;
         }
         case 'w': //wobblefix
         {
-            if (c2 == 'x') // %wx : current wobblefix offset in x [um] (Bauchtanz)
-            {
-                addInt(Printer::wobbleCorrection.offsetMM(X_AXIS) * 1000, 4);
-                break;
-            } else if (c2 == 'y') // %wy : current wobblefix offset in y [um] (Bauchtanz)
-            {
-                addInt(Printer::wobbleCorrection.offsetMM(Y_AXIS) * 1000, 4);
+            if (c2 == 'x' || c2 == 'y') {
+                const uint8_t axis = c2 == 'x' ? X_AXIS : Y_AXIS;
+                addInt(Printer::wobbleCorrection.offsetMM(axis) * 1000, 4);
                 break;
             }
 
