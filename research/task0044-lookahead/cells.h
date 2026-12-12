@@ -1,6 +1,8 @@
 #pragma once
 #include "combined.h"
 #include <cassert>
+#include <cstring>
+#include <cmath>
 
 // Host experiment, one owner. Integer bit patterns for binary32 fields.
 // The materialized plan stores two entries. Grouped planning needs one word.
@@ -13,10 +15,41 @@ struct Prepared : Move {
     uint8_t primary, direction, flags, join, task;
 };
 
+// Keep one scale snapshot for the lifetime of the ring. A change does
+// not reinterpret old moves. Any new mismatch requires a full record.
+struct Scale {
+    float mmPerStep[4];
+
+    static uint32_t bits(float v) {
+        uint32_t u;
+        static_assert(sizeof(u) == sizeof(v), "binary32");
+        std::memcpy(&u,&v,sizeof(u));
+        return u;
+    }
+    void derive(const Prepared& m, uint32_t& speedBits, uint32_t& xyzBits, uint32_t& eBits) const {
+        float distance;
+        std::memcpy(&distance,&m.distance,sizeof(distance));
+        const float inverseTime = float(m.peak)/m.steps;
+        float sum = 0;
+        for (unsigned a = 0; a < 3; ++a) {
+            const float speed = (float(m.delta[a])*mmPerStep[a])*inverseTime;
+            sum += speed*speed;
+        }
+        speedBits = bits(distance*inverseTime);
+        xyzBits = bits(std::sqrt(sum));
+        eBits = bits((float(m.delta[3])*mmPerStep[3])*inverseTime);
+    }
+    bool exact(const Prepared& source) const {
+        uint32_t speed, xyz, e;
+        derive(source,speed,xyz,e);
+        return speed == source.fullSpeed && xyz == source.xyzNorm && e == source.absE;
+    }
+};
+
 template<uint8_t Words, uint8_t Keys> class CellStore {
     static_assert(Words == 1 || Words == 2, "one gain or two entrances");
     static_assert(Keys > 0 && Keys <= 48, "profile count");
-    enum : uint8_t { capacity = 48, keys = Keys, extended = 255 };
+    enum : uint8_t { capacity = 48, keys = Keys, tiny = 254, extended = 255 };
     struct Profile {
         uint32_t fullSpeed, xyzNorm, absE, acceleration;
         uint16_t peak, advance;
@@ -55,6 +88,7 @@ template<uint8_t Words, uint8_t Keys> class CellStore {
     }
     uint32_t delta(uint8_t i, uint8_t axis) const {
         const First& a = first(i);
+        if (a.tag == tiny) return uint8_t(a.lo[axis/2] >> ((axis%2)*8));
         if (a.tag != extended) return a.lo[axis];
         const uint32_t hi = axis < 2*Words ? extra(i).hi[axis] :
                             (axis == 2 ? uint16_t(a.word[0]) : a.word[0] >> 16);
@@ -72,7 +106,7 @@ template<uint8_t Words, uint8_t Keys> class CellStore {
     }
 public:
     uint8_t occupied() const { return used; }
-    bool put(uint8_t i, const Prepared& m) {
+    bool put(uint8_t i, const Prepared& m, const Scale* scale = nullptr) {
         if (used == capacity || m.primary >= 4 || m.delta[m.primary] != m.steps)
             return false;
         bool wide = false;
@@ -81,7 +115,9 @@ public:
             wide |= m.delta[axis] > 65535;
         }
         const Profile p{m.fullSpeed, m.xyzNorm, m.absE, m.acceleration, m.peak, m.advance};
-        const uint8_t tag = wide ? uint8_t(extended) : choose(p);
+        uint8_t tag = wide ? uint8_t(extended) : choose(p);
+        if (Words == 1 && tag == extended && m.steps && m.steps <= 255 &&
+            scale && scale->exact(m)) tag = tiny;
         const uint8_t width = tag == extended ? 2 : 1;
         if (width > capacity-used) return false;
 
@@ -89,8 +125,18 @@ public:
         location[i] = write;
         cells[write].first = First{{},m.distance,{},m.junction,m.primary,
                                    m.direction,m.flags,m.join,m.task,tag};
-        for (uint8_t a = 0; a < 4; ++a)
-            cells[write].first.lo[a] = uint16_t(m.delta[a]);
+        First& h = cells[write].first;
+        if (tag == tiny) {
+            // Inline the actual profile. Only cold display geometry needs
+            // the stored scale. The planner can read its limits directly.
+            h.word[0] = m.acceleration;
+            h.lo[0] = uint16_t(m.delta[0] | (m.delta[1] << 8));
+            h.lo[1] = uint16_t(m.delta[2] | (m.delta[3] << 8));
+            h.lo[2] = m.peak;
+            h.lo[3] = m.advance;
+        } else {
+            for (uint8_t a = 0; a < 4; ++a) h.lo[a] = uint16_t(m.delta[a]);
+        }
         if (tag == extended) {
             Cell& tail = cells[offset(write)];
             tail.extra = Extra{{},p};
@@ -100,7 +146,7 @@ public:
             // Two-cell moves retain the exact upper Z and E halves here.
             if (Words == 1)
                 cells[write].first.word[0] = (m.delta[2] >> 16) | (m.delta[3] & 0xffff0000UL);
-        } else {
+        } else if (tag < keys) {
             if (!refs[tag]) profiles[tag] = p;
             ++refs[tag];
         }
@@ -111,38 +157,47 @@ public:
     void drop(uint8_t i) {
         const uint8_t tag = first(i).tag;
         assert(used && location[i] == offset(write, capacity-used));
-        if (tag != extended) {
+        if (tag < keys) {
             assert(refs[tag]);
             --refs[tag];
         }
         used -= tag == extended ? 2 : 1;
     }
     bool single(uint8_t i) const { return first(i).tag != extended; }
+    bool cached(uint8_t i) const { return first(i).tag < keys; }
+    bool compact(uint8_t i) const { return first(i).tag == tiny; }
     uint32_t& rate(uint8_t b, uint8_t i) {
-        assert(b < Words && (Words == 2 || single(i)));
+        assert(b < Words && (Words == 2 || cached(i)));
         return cells[location[i]].first.word[b];
     }
     uint32_t rate(uint8_t b, uint8_t i) const {
-        assert(b < Words && (Words == 2 || single(i)));
+        assert(b < Words && (Words == 2 || cached(i)));
         return first(i).word[b];
     }
     Move get(uint8_t i) const {
         const First& h = first(i);
+        if (h.tag == tiny) return {delta(i,h.primary), h.word[0], h.lo[2], h.junction};
         const Profile& p = profile(i);
         return {delta(i,h.primary), p.acceleration, p.peak, h.junction};
     }
     // Full round-trip check at the interface, outside planning.
-    Prepared unpack(uint8_t i) const {
+    Prepared unpack(uint8_t i, const Scale* scale = nullptr) const {
         const First& h = first(i);
-        const Profile& p = profile(i);
         Prepared m;
         static_cast<Move&>(m) = get(i);
         for (uint8_t a = 0; a < 4; ++a) m.delta[a] = delta(i,a);
         m.distance = h.distance;
-        m.fullSpeed = p.fullSpeed;
-        m.xyzNorm = p.xyzNorm;
-        m.absE = p.absE;
-        m.advance = p.advance;
+        if (h.tag == tiny) {
+            assert(scale);
+            m.advance = h.lo[3];
+            scale->derive(m,m.fullSpeed,m.xyzNorm,m.absE);
+        } else {
+            const Profile& p = profile(i);
+            m.fullSpeed = p.fullSpeed;
+            m.xyzNorm = p.xyzNorm;
+            m.absE = p.absE;
+            m.advance = p.advance;
+        }
         m.primary = h.primary;
         m.direction = h.direction;
         m.flags = h.flags;

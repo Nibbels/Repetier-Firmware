@@ -14,6 +14,7 @@ struct GroupWork {
 template<uint8_t Width, uint8_t Keys = 6> class Grouped {
     static_assert(Width >= 2 && 48%Width == 0, "aligned groups must divide the ring");
     CellStore<1,Keys> slots;
+    const Scale scale;
     struct Summary { uint32_t cap, sum; };
     Summary block[48/Width];
     uint32_t fixed[3] = {}; // inherited entry plus exits of at most two moves
@@ -33,7 +34,7 @@ template<uint8_t Width, uint8_t Keys = 6> class Grouped {
         return wide < top ? uint32_t(wide) : top;
     }
     uint32_t deltaEnergy(uint8_t k, GroupWork& work) const {
-        if (slots.single(k)) return slots.rate(0,k);
+        if (slots.cached(k)) return slots.rate(0,k);
         ++work.recomputed;
         return clipped(slots.get(k));
     }
@@ -45,7 +46,7 @@ template<uint8_t Width, uint8_t Keys = 6> class Grouped {
     // fragment at the front then uses only individual move bounds.
     void extend(uint8_t k, const Move& m, GroupWork& work) {
         const uint32_t g = clipped(m);
-        if (slots.single(k)) slots.rate(0,k) = g;
+        if (slots.cached(k)) slots.rate(0,k) = g;
         const uint8_t offset = k%Width;
         // A group missing its start can only be the oldest partial
         // group. Its remaining entries will be read individually.
@@ -94,8 +95,9 @@ template<uint8_t Width, uint8_t Keys = 6> class Grouped {
         return exit;
     }
 public:
+    explicit Grouped(Scale initial = Scale{}) : scale(initial) {}
     uint8_t size() const { return n; }
-    Prepared unpack(uint8_t i) const { return slots.unpack(index(i)); }
+    Prepared unpack(uint8_t i) const { return slots.unpack(index(i),&scale); }
     uint8_t committed() const { return locked; }
     Move move(uint8_t i) const { return slots.get(index(i)); }
     uint32_t entry(uint8_t i) const { assert(i <= locked); return fixed[i]; }
@@ -103,7 +105,7 @@ public:
     bool append(const Prepared& m, GroupWork& work) {
         if (n == 48 || !validMove(m)) return false;
         const uint8_t k = index(n);
-        if (!slots.put(k,m)) return false;
+        if (!slots.put(k,m,scale.mmPerStep[0] > 0 ? &scale : nullptr)) return false;
         extend(k,m,work);
         ++n;
         return true;

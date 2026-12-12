@@ -105,8 +105,67 @@ static void seams() {
     assert(v.q.storage().occupied() == 0);
 }
 
+static void shortMoves() {
+    const Scale scale{{1.f/160,1.f/160,1.f/1280,1.f/280}};
+    CellStore<1,2> cells;
+    for (unsigned i = 0; i < 2; ++i) assert(cells.put(i,record(8,i)));
+    auto m = record(255,0);
+    m.delta[1] = 192;
+    m.delta[2] = 128;
+    m.delta[3] = 64;
+    m.advance = 32768;
+    scale.derive(m,m.fullSpeed,m.xyzNorm,m.absE);
+    assert(cells.put(2,m,&scale) && cells.compact(2));
+    assert(identical(cells.unpack(2,&scale),m));
+    auto different = m;
+    different.xyzNorm ^= 1;
+    assert(cells.put(3,different,&scale) && !cells.single(3));
+    assert(identical(cells.unpack(3,&scale),different));
+    different = m;
+    different.delta[0] = different.steps = 256;
+    scale.derive(different,different.fullSpeed,different.xyzNorm,different.absE);
+    assert(cells.put(4,different,&scale) && !cells.single(4));
+    assert(identical(cells.unpack(4,&scale),different));
+    auto next = scale;
+    next.mmPerStep[3] *= 2;
+    assert(cells.put(5,m,&next) && !cells.single(5));
+    assert(identical(cells.unpack(5,&next),m));
+    for (unsigned i = 0; i < 6; ++i) cells.drop(i);
+    assert(!cells.occupied());
+
+    // Distinct profiles on a common X lattice. Exercise the inline
+    // path across many group boundaries and partial wrapped groups.
+    Grouped<8> q(scale);
+    Ring<48> plain;
+    GroupWork work;
+    Counts all;
+    std::deque<Prepared> original;
+    for (unsigned j = 0; j < 4096; ++j) {
+        if (q.size() == 48) {
+            q.seal(2,work);
+            assert(q.consume() && plain.consume(all));
+            original.pop_front();
+            q.seal(2,work);
+        }
+        auto x = record(8+j%13,0);
+        x.peak -= j%127;
+        x.distance = Scale::bits(x.steps*scale.mmPerStep[0]);
+        x.junction = j%103 ? x.peak : 0;
+        scale.derive(x,x.fullSpeed,x.xyzNorm,x.absE);
+        assert(q.append(x,work) && plain.append(x,q.committed(),all,false));
+        original.push_back(x);
+        q.check(plain);
+        for (unsigned i = 0; i < q.size(); ++i)
+            assert(identical(q.unpack(i),original[i]));
+    }
+    assert(q.size() == 48 && work.recomputed && work.worst <= 12);
+    std::printf("PASS 4096 inline X inputs, max %u reads, %zu B projected\n",
+                work.worst,sizeof(q)+110);
+}
+
 int main() {
     seams();
+    shortMoves();
     Verify v;
     std::mt19937 rng(481565);
     unsigned rejected = 0, locked = 0;

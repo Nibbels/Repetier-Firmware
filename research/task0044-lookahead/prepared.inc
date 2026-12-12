@@ -6,11 +6,13 @@ const auto bits44 = [](float f) {
     std::memcpy(&v,&f,sizeof(v));
     return v;
 };
-for (unsigned path = 0; path < 6; ++path) {
+study::Scale scale44{};
+for (unsigned a = 0; a < 4; ++a) scale44.mmPerStep[a] = Printer::mmPerStep(a);
+for (bool allow : {false,true}) for (unsigned path = 0; path < 6; ++path) {
     const char* names[] = {"X16","X16/15","feeds","X+E","circle","circle+E"};
     study::CellStore<1,6> cells;
     unsigned head = 0, depth = 0, sent = 0;
-    unsigned minimum = 48, maximum = 0, sum = 0, full = 0, wide = 0;
+    unsigned minimum = 48, maximum = 0, sum = 0, full = 0, wide = 0, compact = 0;
     const unsigned count = 2048;
     for (unsigned done = 0; done < count; ++done) {
         while (sent < count && depth < 48) {
@@ -54,15 +56,19 @@ for (unsigned path = 0; path < 6; ++path) {
             record.xyzNorm = bits44(sqrtf(RMath::sqr(g.speedX)+RMath::sqr(g.speedY)+RMath::sqr(g.speedZ)));
             record.absE = bits44(fabsf(g.speedE));
             const unsigned i = (head + depth)%48;
-            if (!cells.put(i,record)) {
+            if (!cells.put(i,record,allow ? &scale44 : nullptr)) {
                 assert(depth >= 24);
                 break;
             }
-            const auto decoded = cells.unpack(i);
+            const auto decoded = cells.unpack(i,&scale44);
+            for (unsigned a = 0; a < 4; ++a) assert(decoded.delta[a] == record.delta[a]);
+            assert(decoded.primary == record.primary && decoded.direction == record.direction);
+            assert(decoded.advance == record.advance && decoded.steps == record.steps);
             assert(decoded.fullSpeed == record.fullSpeed && decoded.xyzNorm == record.xyzNorm);
             assert(decoded.absE == record.absE && decoded.distance == record.distance);
             assert(decoded.acceleration == record.acceleration && decoded.peak == record.peak);
             if (!cells.single(i)) ++wide;
+            if (cells.compact(i)) ++compact;
             ++sent;
             ++depth;
         }
@@ -79,6 +85,8 @@ for (unsigned path = 0; path < 6; ++path) {
     }
     assert(sent == count && !depth && !cells.occupied());
     if (path == 0) assert(minimum == 48);
-    std::printf("prepared %-9s slots %u..%u avg %.2f full %u/1024 extended %u/2048\n",
-                names[path],minimum,maximum,sum/1024.,full,wide);
+    if (allow) assert(minimum == 48 && !wide && compact);
+    if (!allow && path >= 4) assert(wide && maximum < 48);
+    std::printf("prepared %-9s %s slots %u..%u avg %.2f full %u/1024 extended %u tiny %u\n",
+                names[path],allow?"inline":"shared",minimum,maximum,sum/1024.,full,wide,compact);
 }
