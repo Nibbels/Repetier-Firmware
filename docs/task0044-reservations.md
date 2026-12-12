@@ -151,7 +151,7 @@ Die 247.730 Rechenkontrollen enthalten auch 4.096 Verläufe mit wechselnder Sald
 
 ### Nachprüfung des E-Saldos
 
-[Canonical #2838](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49012483520) auf [c21aeb18](https://github.com/Nibbels/Repetier-Firmware/commit/c21aeb18c41819dce95cd07ebb43245948988be7) fiel beim Mesh-Überlastfall aus. Der bisherige Vergleich verlangte den abgerundeten Vorhalt auch dann, wenn noch ein Bruchteil gehalten werden musste. Mit dem RF1000-ELF aus dem fehlgeschlagenen Lauf ist der Fehler lokal reproduzierbar. Die 13 gelinkten Task0044-Fälle liefen davor durch. Der Lauf qualifiziert den Kandidaten nicht.
+[Canonical #2838](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49012483520) auf [c21aeb18](https://github.com/Nibbels/Repetier-Firmware/commit/c21aeb18c41819dce95cd07ebb43245948988be7) fiel beim Mesh-Überlastfall aus. Der bisherige Vergleich verlangte den abgerundeten Vorhalt auch dann, wenn noch ein Bruchteil gehalten werden musste. Mit dem RF1000-ELF aus dem fehlgeschlagenen Lauf ist der Fehler lokal reproduzierbar. Die 13 gelinkten Task0044-Fälle bestanden separat in [Native #1274](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49012483807). Der Paarvergleich lehnte das fehlgeschlagene Canonical-Ergebnis ab. Der Lauf qualifiziert den Kandidaten nicht.
 
 Die [Prüfung mit verschachtelten Interrupts](../tools/task0032/nested_e_linked.py) erfasst bei Eintritt in `setLeadSteps` den alten Vorhalt, den vorzeichenbehafteten Saldo und das 16-Bit-Argument in r25:r24. Sie verlangt gesperrte Interrupts und vollständige Speicherzugriffe. Der Saldo muss aus dem Eingangswert, den bisherigen Basis- und Korrekturschritten und den tatsächlich erfolgten E-Diensten rekonstruierbar sein. Das Argument und der veröffentlichte Wert müssen beide exakt dem unabhängig berechneten Ziel entsprechen. Ein aktivierter E-Timer kann den Saldo noch zwischen Basisschritt und Sperre ändern. Die [serielle Kontrolle](../tools/task0032/advance_chain_linked.py) kennt den Saldo dort ohne Unterbrechung aus dem Eingangswert und den Basisschritten.
 
@@ -197,3 +197,48 @@ Die einfache Rundung zum bisherigen Vorhalt allein erhöhte die Rückpulse der 3
 Die lokale bedingte Timer1-Analyse schließt auf allen vier gelinkten Bildern. Der grobe obere Wert für den Timer1-Rumpf bei angenommener Gruppe eins steigt bei jedem Board um 42 Takte. Das ist keine gemessene Verlängerung jedes Aufrufs. Die Oberwerte für den azyklischen maskierten Rumpf bleiben bei 2.154, 2.160, 2.160 und 2.135 Takten. Die lokalen Stackwerte für diesen Vektor bleiben bei 99 Byte einschließlich Rücksprungadresse. Daraus folgt keine Freigabe der gesamten Interruptverschachtelung.
 
 Getrennter lokaler Vergleich mit den zwei UI-Patches von A, Produktionsbaum `eb7a3d47370931a9e9ffc13a4f0f727d5b486509`. Die vier nativen Bilder benötigen 245.710, 252.872, 252.832 und 248.202 Byte. Die zusätzlichen Spielräume nach beiden Reserven betragen 7.986, 824, 864 und 5.494 Byte. Die vier Formatprüfungen bestehen. Die Übernahme dieser unabhängigen Änderung liegt bei 0032.
+
+## Qualifizierter PR-Kandidat
+
+GitHub-Ereignis `pull_request` für [#265](https://github.com/Nibbels/Repetier-Firmware/pull/265). Kopf [bfc7d040](https://github.com/Nibbels/Repetier-Firmware/commit/bfc7d040f1b658a722c6388d581dc3c94038e516). Getesteter Merge `0d7024ef3d800199e56566bebc2dae73b7ef2d83` auf `e2a1b75b2bd776e4799c287cb45121d35152468e`. Produktionsbaum `2c8d81ba85ad017dccd5681a2e47e45c3c6e51f6`. Der Commit mit diesem Bericht ändert nur Dokumentation. Ein neuer Main-Stand braucht seine eigenen Prüfungen.
+
+| Prüfung | Ergebnis | Endgültiges Archiv und SHA-256 |
+|---|---|---|
+| [Canonical #2839](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49018394752) | Hosttests, vier AVR-Bilder, A73, IRQ- und Transportanalyse, E-Ketten einschließlich Mesh und Zeitfenster bestanden | 16636622974 · `c88fc1b837f44444d69736313b2c162b88b8bd7e4deb86fa15dcb975ba31fc6d` |
+| [Native #1275](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49018394751) | Vier native Builds, vier CMake-Abgleiche, 13 gelinkte 0044-Prüfungen und Paarvergleich bestanden | 16637077115 · `9d634a037066429aea78108511b645914810b766d751b0c5842f272941384825` |
+| [Supplemental #1795](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49018394743) | Beide aktiven Prüfungen bestanden | Archivierte Kosten und aktuelle Compare-Phasenuhr |
+
+Die beiden endgültigen Originalarchive wurden heruntergeladen und ihre Digests, Bilddateien, ELF- und Map-Hashes überprüft. Die 199 bereitgestellten Quelltexte je Board entsprechen dem getesteten Git-Baum einschließlich der erwarteten Arduino-Vorbereitung. Der erneut ausgeführte [Paarvergleich](../tools/task0039-compare-builds.py) erklärt sämtliche Binärunterschiede auf allen vier Boards und weist alle sechs Negativkontrollen ab. Die vier Canonical-ELF sind bytegleich mit den für die Fehlernachstellung aus #2838 verwendeten ELF. Der erfolgreiche Lauf umfasst je Board 48 E-Grenz- und Wiederholungsfälle, die Kettenprüfungen und den neuen Saldovergleich. Die Zeitfensterprüfung enthält 12.253 Rechenfälle für vorbereitete Queues.
+
+### Ressourcen am Testmerge
+
+Vergleich mit [Main 1ed95699](https://github.com/Nibbels/Repetier-Firmware/blob/41ba6fdcc71325902254d7e6e903ce6c53492601/coordination/tasks/Task0032-m3904-integration.md). Speicherwerte in Byte. Flash enthält 256 Byte Recovery-Padding, der Spielraum berücksichtigt zusätzlich die zweite Pflichtreserve. Statisches SRAM steigt je Board um 1.051 Byte, davon 1.040 für 16 zusätzliche Queue-Plätze. Die bedingte Stackrechnung in A73 zeigt unveränderte Vordergrundwerte und fünf zusätzliche IRQ-Bytes. Der ausgewiesene Rest ist an die Annahmen des Prüfers gebunden.
+
+| Board | Flash | Änderung | Spielraum | Statisches SRAM | Stack Vordergrund / IRQ | Bedingter SRAM-Rest | Timer1-Obergrenze in Takten |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| RF1000 | 246.312 | +4.392 | 7.384 | 5.457 | 1.710 / 139 | 886 | 13.010 |
+| RF2000 | 253.646 | +4.390 | 50 | 5.600 | 1.685 / 140 | 767 | 13.332 |
+| RF2000v2 | 253.606 | +4.390 | 90 | 5.620 | 1.685 / 140 | 747 | 13.332 |
+| RF2000-X44 | 248.810 | +4.392 | 4.886 | 5.466 | 1.717 / 140 | 869 | 12.962 |
+
+Die letzte Spalte gibt die bedingte Pfadobergrenze des gelinkten Timer1-Rumpfs für Gruppengröße eins ohne verschachtelte Interruptzeiten an. Sie ist keine gemessene Ausführungszeit pro G1. Die gemeinsame Last- und Stackabnahme durch 0032/0039 bleibt offen. Die UI-Kombination mit 824 bzw. 864 Byte Spielraum auf RF2000 bzw. v2 ist ein eigener lokaler Vergleich. Dieser PR enthält keine UI-Änderung.
+
+### Messungen aus den endgültigen Native-Bildern
+
+RF1000, 1.000 G1, 20 vorgelegt, Soll 60 mm/s. Die Sollrate bezieht sich auf die mittleren 80 % der X-Schritte. Die mittlere Bahngeschwindigkeit umfasst den simulierten Bewegungslauf. Die Messung schließt die reale UART- und Peripherielast aus. Die Zahl der Aktualisierungen erfasst geschriebene Übergänge, auch mehrfach über verschiedene G1.
+
+| Bahn | Sollrate in mm/s | Mittel in mm/s | E zurück / netto | Aktualisierungen | Längster Rückwärtslauf | Genau an der Schutzgrenze / über Ringende |
+|---|---:|---:|---:|---:|---:|---:|
+| Gerade L20 | 13,39–15,19 | 12,87 | 6 / 512 | 2.327 | 24 | 6 / 78 |
+| Gemischt L20 | 11,73–19,49 | 15,72 | 7 / 668 | 2.854 | 20 | 6 / 121 |
+| 45° L30 | 14,02–19,84 | 13,71 | 7 / 512 | 251 | 2 | 0 / 3 |
+
+Alle drei erreichen Stillstand ohne Leerlauf im Inneren der Folge. Die Diagonale behält 786 lokale Minima der Sollrate. Die drei HeatWait-Fälle und 34.848 Unterbrechungen der Hostprüfung bestehen. Die getrennte Aufzeichnung von 0032 für echte G1-Generationen bleibt wie [oben beschrieben](#übergabe-zum-g1-beobachter-von-0032) offen. Es gab keinen Druckerversuch.
+
+### Versetzter Start auf der Diagonalen
+
+Ein separater, verworfener Versuch erweiterte die Projektion des Advance-Faktors von einer Achse auf diagonal gleich gerundete Schritte. Dafür mussten die Beträge der beiden angeforderten Achswege um weniger als 0,00004 mm voneinander abweichen. Die übrigen Grenzen der Projektion blieben erhalten. Die Versuchsversion von MotionPlanner.cpp hatte die Git-Blob-ID `6b71879c5cc75cc44829e592c990802eae8da435`. Sie ist kein Bestandteil des Kandidaten.
+
+Für die entscheidende Gegenprobe genügen im [ungebremst belieferten Hostmodell](../research/task0044-lookahead/trace_replay.py) 500 absolute G1-Befehle mit F3600 und E-Rest null. Start bei X = 10 und Y = 10 + d in mm. Für i von 1 bis 500 erhöhen sich beide Koordinaten gegenüber dem Start um 0,05 × i / √2 und E ist 0,002 × i. Bei d = 0 sinkt die nominelle Zeit im Versuch von 25.553.594 auf 7.122.916 Takte. Bei d = 0,001 steigen die Rückpulse jedoch von 2 auf 10 bei L20, von 4 auf 74 bei L32 und von 10 auf 201 bei L40. Damit ist die Verbesserung stark vom Anfang der Schrittrundung abhängig. Die schnellere Variante bleibt verworfen.
+
+Der weitergehende Vergleich umfasst 220 Paare. Startversätze d in mm sind 0, 0,001, 0,002, 0,003, 0,005, 0,01, 0,1, 0,2, 0,5, 50 und 100. Jeweils L20, L24, L32 und L40. Neben der obigen Bahn wurden die auf drei Nachkommastellen gerundeten absoluten XY-Ziele, die mit 1,0005 oder 1,0015 skalierten Y-Zuwächse sowie die auf drei Nachkommastellen gerundeten Zuwächse mit E = 0,00198 × i auf fünf Nachkommastellen untersucht. Die Rückpulse steigen in 65 Paaren, sinken in 16 und bleiben in 139 gleich. Für künftige Optimierungen müssen neben dem ausgerichteten Start auch versetzte, gerundete und leicht geneigte Bahnen geprüft werden.
