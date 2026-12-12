@@ -73,6 +73,9 @@ static void trace(bool paced, bool diagonal=false) {
     uint64_t previousTick=0, windowTicks[8]={};
     double windowLength[8]={}, xyLow=1e9, xyHigh=0, eightLow=1e9, eightHigh=0;
     int32_t e=0;
+    const bool observeLead=std::getenv("RFX_DIAG_LEAD") != nullptr;
+    unsigned mirrored=0, mirrorChanges=0;
+    unsigned joins=0, heldPositive=0, changed=0, switches=0, switchChanges=0;
     auto tick=[&] {
         const auto count=ring.count();
         auto& m=ring.slot(ring.readIndex());
@@ -174,6 +177,24 @@ static void trace(bool paced, bool diagonal=false) {
             ++empty;
         }
         if (m.isWarmUp()) { ++warmups; return; }
+        // Observe the *net* change across the retiring Timer1 invocation.
+        // Repeated G1 within one slot are not separate slot transitions.
+        if (observeLead && ring.count() && StepExecutor::queuedRate) {
+            const auto& next=ring.slot(ring.readIndex());
+            const bool switched=m.primaryAxis!=next.primaryAxis;
+            const bool different=prior!=Printer::extrusionOutput.leadSteps_;
+            const bool mirror=switched && m.delta[X_AXIS]==next.delta[Y_AXIS] &&
+                              m.delta[Y_AXIS]==next.delta[X_AXIS];
+            if (switched && !mirror && !paced)
+                assert(m.delta[X_AXIS]==m.delta[Y_AXIS] || next.delta[X_AXIS]==next.delta[Y_AXIS]);
+            mirrored+=mirror;
+            mirrorChanges+=mirror && different;
+            ++joins;
+            heldPositive+=!different && prior>0;
+            changed+=different;
+            switches+=switched;
+            switchChanges+=switched && different;
+        }
         ++slots;
         const bool repeat=m.flags & FLAG_REPEAT;
         packed+=repeat;
@@ -237,6 +258,9 @@ static void trace(bool paced, bool diagonal=false) {
     while (ring.count() && ring.slot(ring.readIndex()).queueTaskId()==QueueTask::Pause) removePlaceholder();
     while (ring.count()) tick();
     const auto motionTicks=elapsedCpu;
+    if (observeLead)
+        std::printf("joins %u heldPositive %u changed %u switches %u switchChanges %u mirrored %u mirrorChanges %u\n",
+                    joins,heldPositive,changed,switches,switchChanges,mirrored,mirrorChanges);
     drainAll();
     assert(n==slots+packed+omitted);
     expectPosition(x,y,0,0);
