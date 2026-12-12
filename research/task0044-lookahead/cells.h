@@ -1,8 +1,8 @@
 #pragma once
 #include "combined.h"
-#include <cassert>
-#include <cstring>
-#include <cmath>
+#include <assert.h>
+#include <string.h>
+#include <math.h>
 
 // Host experiment, one owner. Integer bit patterns for binary32 fields.
 // The materialized plan stores two entries. Grouped planning needs one word.
@@ -23,12 +23,12 @@ struct Scale {
     static uint32_t bits(float v) {
         uint32_t u;
         static_assert(sizeof(u) == sizeof(v), "binary32");
-        std::memcpy(&u,&v,sizeof(u));
+        memcpy(&u,&v,sizeof(u));
         return u;
     }
     void derive(const Prepared& m, uint32_t& speedBits, uint32_t& xyzBits, uint32_t& eBits) const {
         float distance;
-        std::memcpy(&distance,&m.distance,sizeof(distance));
+        memcpy(&distance,&m.distance,sizeof(distance));
         const float inverseTime = float(m.peak)/m.steps;
         float sum = 0;
         for (unsigned a = 0; a < 3; ++a) {
@@ -36,7 +36,7 @@ struct Scale {
             sum += speed*speed;
         }
         speedBits = bits(distance*inverseTime);
-        xyzBits = bits(std::sqrt(sum));
+        xyzBits = bits(sqrtf(sum));
         eBits = bits((float(m.delta[3])*mmPerStep[3])*inverseTime);
     }
     bool exact(const Prepared& source) const {

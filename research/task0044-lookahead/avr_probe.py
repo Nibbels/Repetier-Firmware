@@ -1,0 +1,173 @@
+"""Standalone AVR arithmetic study, no downloads or firmware build. Python 3.9+."""
+from collections import defaultdict
+from io import BytesIO
+from pathlib import Path
+from statistics import median
+import argparse
+import hashlib
+import math
+import struct
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0,str(ROOT / "tools/avr-motion-diagnostics"))
+from linked_motion import Image, CPU
+
+BOARD = "RF2000v2"
+COMPILER = "54a54bdaed28c0c1581e4d9e19943cd84391167ebd7aeb4eb1944be55b4bf710"
+
+
+def encode(x):
+    return struct.unpack("<I",struct.pack("<f",x))[0]
+
+
+def decode(x):
+    return struct.unpack("<f",struct.pack("<I",x))[0]
+
+
+def build(tools, directory, symbols=(), defines=()):
+    def run(name, *args):
+        return subprocess.check_output([tools/("avr-"+name),*args],cwd=HERE)
+
+    elf = Path(directory)/"probe.elf"
+    end = ["-Wl,--gc-sections", *("-Wl,-u,"+s for s in symbols)] if symbols else []
+    run("g++","-Os","-flto","-fno-exceptions","-fno-threadsafe-statics","-std=gnu++11",
+        "-mmcu=atmega2560","-DNDEBUG","-ffunction-sections","-fdata-sections",
+        "-Wall","-Wextra","-Werror","-I../../Repetier",*defines,
+        "avr_probe.cpp","-lm",*end,"-o",elf)
+    text, data, bss = map(int,run("size",elf).splitlines()[1].split()[:3])
+    if symbols:
+        return text+data, data+bss
+    print("Probe ELF text/data/bss",text,data,bss)
+    blob = BytesIO()
+    with zipfile.ZipFile(blob,"w") as z:
+        z.writestr(BOARD+"/symbols.txt",run("nm","-n","-S","-C",elf))
+        z.writestr(BOARD+"/disassembly.txt",run("objdump","-d","-C",elf))
+        z.writestr(BOARD+"/build/Repetier.ino.hex",run("objcopy","-O","ihex","-R",".eeprom",elf,"/dev/stdout"))
+    return Image(blob,BOARD)
+
+
+class Trial:
+    def __init__(self,img):
+        self.img = img
+        self.ram = img.initial[:]
+        self.stats = defaultdict(list)
+
+    def call(self, name, x=0, label=None):
+        c = CPU(self.img)
+        c.mem = self.ram
+        c.r[22:26] = struct.pack("<I",x)
+        c.r[2:18] = bytes(range(2,18))
+        c.r[28:30] = b"\x55\xaa"
+        c.sreg = 128
+        y = c.run(self.img.symbols[name+"44"])
+        assert c.r[1] == 0 and c.r[2:18] == bytes(range(2,18))
+        assert c.r[28:30] == b"\x55\xaa" and c.flag(7) and not c.edges
+        self.stats[label or name].append((c.cy,0x21ff-c.minsp))
+        return y
+
+    def put(self, name, data):
+        start = self.img.addr(name+"44")
+        assert len(data) == self.img.sizes[name+"44"]
+        self.ram[start:start+len(data)] = data
+
+    def report(self):
+        for label, rows in self.stats.items():
+            ticks = [a for a,_ in rows]
+            print(f"{label:19} n={len(rows):3} clocks {min(ticks):5}/{median(ticks):7.1f}/"
+                  f"{max(ticks):5}   stack {max(b for _,b in rows):3}")
+
+
+def record(steps, a, peak):
+    # Positive X, step scale 160. Explicit binary32 rounding mirrors Scale.
+    distance = decode(encode(steps*decode(encode(1/160))))
+    speed = encode(distance*decode(encode(peak/steps)))
+    return struct.pack("<IIHH8IH5B",steps,a,peak,peak,steps,0,0,0,
+                       encode(distance),speed,speed,0,0,0,17,0,0,0)
+
+
+def elementary(t):
+    err = defaultdict(float)
+    inputs = [0.0000390625,0.01,0.02,0.0625,0.125,0.5,1,1.0625,1.5,2,3,3.99999,4,
+              16,256,1e4,1e6,1e8,976562500]
+    for v in inputs:
+        x = encode(v)
+        root = math.sqrt(decode(x))
+        for name in ("sqrt","upper","inv","upperInv","quake","quake2","table"):
+            y = decode(t.call(name,x))
+            ref = root if name in ("sqrt","upper") else 1/root
+            error = y/ref-1
+            err[name] = max(err[name],abs(error))
+            assert abs(error) < 0.002
+            if name in ("table","upperInv"): assert error <= 1e-7
+            if name == "upper": assert error >= 0
+    print("Sample max relative errors",dict(err))
+    for n in (1,2,4,8,15,16,17,32,63,64,128,255,256,257,65536):
+        for a in (152380,8421504,8421505):
+            t.put("sample",record(n,a,15238))
+            expected = min(31250**2,2*a*n)
+            group = "small" if n<=255 and a<=8421504 else "wide"
+            for name in ("gain","rawGain"):
+                assert t.call(name,label=name+" "+group)==expected
+        for v in (16000000,15238):
+            raw = t.call("per",encode(v))
+            power = n<=256 and not n&(n-1)
+            assert t.call("shift",encode(v),"shift "+("hit" if power else "miss")) == raw
+            assert raw == encode(v/n)
+    for num, den in ((1,2),(2,1),(256,481),(481,256),(65521,65519)):
+        t.put("entry",struct.pack("<I",num))
+        t.put("exit",struct.pack("<I",den))
+        for e in (6400**2,15238**2,1):
+            assert t.call("project",e) == e*num//den
+
+
+def rolling(t, mode, n, length=16):
+    assert not t.call("reset")
+    # Reach steady state including a full rotation of the physical ring.
+    a = 152380
+    gain = 2*a*length
+    peaks = {"X":1, "feeds":5, "inline":127}[mode]
+    tag = f"{mode}-{n}x{length}"
+    def add(i, label):
+        t.put("sample",record(length,a,15238-i%peaks))
+        return t.call("append",label=label)
+    for i in range(n):
+        assert add(i,"prime") == i+1
+    assert t.call("seal",label="initial seal") == 2*gain
+    for j in range(96):
+        mark = "startup" if j < 48 else tag
+        assert t.call("pop",label="pop") == n-1
+        e = t.call("seal",label="seal "+mark)
+        assert e == min(j+3,n-3)*gain, (tag,j,e)
+        assert add(n+j,"append "+mark) == n
+        if j >= 48:
+            # At the plateau both boundaries have the same energy.
+            t.put("entry",struct.pack("<I",e))
+            t.put("exit",struct.pack("<I",e))
+            assert t.call("target",label="target plateau") == e
+            labels = ("pop","seal "+mark,"append "+mark,"target plateau")
+            cycles, stack = zip(*(t.stats[key][-1] for key in labels))
+            t.stats["total "+tag].append((sum(cycles),max(stack)))
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("Assertions required")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--avr-bin",required=True,type=Path)
+    args = parser.parse_args()
+    tools = args.avr_bin.resolve()
+    assert hashlib.sha256((tools/"avr-g++").read_bytes()).hexdigest() == COMPILER
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Trial(build(tools,tmp))
+        elementary(t)
+        t.report()
+        t.stats.clear()
+        for scenario in (("X",24),("X",48),("feeds",48),("inline",48),("X",48,4)):
+            rolling(t,*scenario)
+        t.report()
