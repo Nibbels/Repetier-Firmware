@@ -9,13 +9,16 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools' / 'task0032'))
 import printline_layout as pl
 from g1_manifest import G1Manifest
-from g1_queue_witness import ManifestPlannerForeground, lookahead_guard_layout
+from g1_queue_witness import (ManifestPlannerForeground, LOOKAHEAD_SCHEMA,
+    lookahead_guard_layout, validate_lookahead_guard_binding, validate_tail_publication)
 from g1_stream_linked import check_e_publication, attribute_window
 
 
 LOOKAHEAD_NAME = 'MotionPlanner::updateLookahead(MoveQueue&) [clone .constprop.synthetic]'
 LOOKAHEAD_START = 0x20000+3*100
 LOOKAHEAD_READ = LOOKAHEAD_START+2
+COMMIT_READ = LOOKAHEAD_START+22
+STORE_PCS = (LOOKAHEAD_START+32, LOOKAHEAD_START+34, LOOKAHEAD_START+36)
 
 
 class Image:
@@ -30,7 +33,7 @@ class Image:
              'StepExecutor::initializeQueuedPath(PrintLine&)': 100,
              'Printer::xyMotion': 36, 'Printer::zMotion': 43,
              'Printer::extrusionPlanner': 12, 'Printer::cartesianPlanner': 12,
-             'tempController': 2, 'Printer::moveTarget': 48, LOOKAHEAD_NAME: 32}
+             'tempController': 2, 'Printer::moveTarget': 48, LOOKAHEAD_NAME: 64}
     step_pins = {(0x31, 0): 'X', (0x31, 6): 'Y', (0x10b, 3): 'Z'}
 
     def __init__(self):
@@ -39,12 +42,18 @@ class Image:
         self.flash = bytearray(0x21000)
         gate = bytes.fromhex('f8948091')+address.to_bytes(2,'little')+bytes.fromhex('833008f402c0')
         self.flash[LOOKAHEAD_START:LOOKAHEAD_START+12] = gate
+        second = bytes.fromhex('f8948091')+address.to_bytes(2,'little')+bytes.fromhex('833028f0')
+        self.flash[COMMIT_READ-2:COMMIT_READ+8] = second
         self.code = {
             LOOKAHEAD_START: (2,'cli',(),''),
             LOOKAHEAD_READ: (4,'lds',('r24',hex(address)),''),
             LOOKAHEAD_READ+4: (2,'cpi',('r24','0x03'),''),
             LOOKAHEAD_READ+6: (2,'brcc',('.+2',),''),
             LOOKAHEAD_READ+8: (2,'rjmp',('.+4',),''),
+            COMMIT_READ-2: (2,'cli',(),''),
+            COMMIT_READ: (4,'lds',('r24',hex(address)),''),
+            COMMIT_READ+4: (2,'cpi',('r24','0x03'),''),
+            COMMIT_READ+6: (2,'brcs',('.+10',),''),
         }
 
     def addr(self, name):
@@ -116,6 +125,8 @@ def fixture(e_primary=False):
               dict(planner=dict(kind=ManifestPlannerForeground.EXTRA_CALLS[1])),
               dict(planner=dict(kind=ManifestPlannerForeground.EXTRA_CALLS[3]))]
     fg = SimpleNamespace(c=c, clock=clock, commands=SimpleNamespace(manifest=manifest), calls=calls, active=active)
+    fill_slot(c, 1, 1)
+    c.put(base+pl.SLOT_SIZE, 0)  # prepared unpublished slot, not ready/fixed
     observer = ManifestPlannerForeground(fg, {}, expected, prefixes)
     def write(address, value, vector=None):
         clock.vector = vector; clock.cycle += 1
@@ -136,66 +147,106 @@ def rejects(action):
     raise AssertionError('observer accepted an invalid lifecycle trace')
 
 
+def entered_lookahead():
+    o,c,clock,write = fixture()
+    c.return_stack = [0x20200]
+    row = dict(function=LOOKAHEAD_START,start=10,returnPc=c.return_stack[-1],depth=0)
+    o.fg.active = [o.fg.active[0], o.fg.active[1], row]
+    clock.cycle = 10; clock.instruction_pc = LOOKAHEAD_START
+    o.enter(row)
+    clock.cycle = 12; clock.instruction_pc = LOOKAHEAD_READ
+    return o,c,clock,row,write
+
+
+def commit_read(o,c,clock):
+    clock.vector = None; clock.instruction_pc = COMMIT_READ; clock.cycle += 2
+    return c.read(o.queue+4)
+
+
+def publish_endpoint(o,c,clock,write,rate=30):
+    for pc,offset,value in zip(STORE_PCS,(pl.V_END,pl.V_END+1,0),(rate&255,rate>>8,3)):
+        clock.instruction_pc = pc
+        write(o.base+offset,value)
+    p = o.base+o.write_index*pl.SLOT_SIZE
+    write(p+pl.V_START,rate&255); write(p+pl.V_START+1,rate>>8)
+
+
+def return_lookahead(o,c,clock,row,write):
+    clock.vector = None; clock.instruction_pc = LOOKAHEAD_START+40
+    p = o.base+o.write_index*pl.SLOT_SIZE
+    write(p,c.get(p)|5); write(p+1,c.get(p+1)&~128)
+    c.return_stack = []; c.sp += 3
+    clock.cycle = max(20,clock.cycle+8); row['end'] = clock.cycle
+    o.returned(row)
+
+
 def lookahead_read_controls():
-    """A real read callback, isolated from firmware and the old68 controls."""
+    """Both real callbacks and publication; synthetic, not linked evidence."""
     controls = []
     def reject(name, action):
         rejects(action); controls.append(name)
-    def entered():
-        o,c,clock,write = fixture()
-        c.return_stack = [0x20200]
-        row = dict(function=LOOKAHEAD_START,start=10,returnPc=c.return_stack[-1],depth=0)
-        o.fg.active = [o.fg.active[0],row]
-        clock.cycle = 10; clock.instruction_pc = LOOKAHEAD_START
-        o.enter(row)
-        clock.cycle = 12; clock.instruction_pc = LOOKAHEAD_READ
-        return o,c,clock,row,write
-    def returned(o,c,clock,row):
-        c.return_stack = []; c.sp += 3
-        clock.cycle = max(20,clock.cycle+8); row['end'] = clock.cycle
-        o.returned(row)
-    o,c,clock,row,write = entered()
+    o,c,clock,row,write = entered_lookahead()
     before = c.fingerprint()
     assert c.read(o.queue+4) == 3
     assert c.read_calls == [o.queue+4] and c.fingerprint() == before
-    observed = row['planner']['lookaheadCountRead']
-    assert observed == dict(cycle=12,pc=LOOKAHEAD_READ,address=o.queue+4,value=3,
-        interruptsEnabled=False,binding=lookahead_guard_layout(c.img,LOOKAHEAD_NAME))
-    returned(o,c,clock,row)
-    assert o.calls[-1]['lookaheadCountRead'] == observed
-    assert row['planner']['lookaheadCountRead'] == observed
-    # Entry3 is not an input substitute: the actual read after a retirement
-    # must return2, with no second read or change to CPU/memory state.
-    o,c,clock,row,write = entered()
-    assert row['planner']['countAtEntry'] == 3
-    # Retire the real synthetic front through the retained observer callbacks;
-    # the next foreground read must use the updated count ledger as well as RAM.
-    clock.instruction_pc=o.activation_range[0]
-    select_front(o,c,clock,write);drain_front(o,c,clock,write)
-    clock.vector=None;clock.instruction_pc=LOOKAHEAD_READ;clock.cycle+=1
-    assert o.count == c.get(o.queue+4) == 2
+    record = row['planner']['lookahead']
+    assert record['selection'] == dict(cycle=12,pc=LOOKAHEAD_READ,address=o.queue+4,value=3,
+        interruptsEnabled=False,binding=lookahead_guard_layout(c.img,LOOKAHEAD_NAME)['selection'])
     before = c.fingerprint()
-    assert c.read(o.queue+4) == 2
-    assert c.read_calls == [o.queue+4] and c.fingerprint() == before
-    assert row['planner']['lookaheadCountRead']['value'] == 2
-    returned(o,c,clock,row)
-    o,c,clock,row,write = entered()
-    c.read(o.queue+4)
-    reject('duplicate_guard_read',lambda:c.read(o.queue+4))
-    o,c,clock,row,write = entered()
-    reject('missing_guard_read',lambda:returned(o,c,clock,row))
-    o,c,clock,row,write = entered();c.sreg = 128
-    reject('unmasked_guard_read',lambda:c.read(o.queue+4))
+    assert commit_read(o,c,clock) == 3 and c.fingerprint() == before
+    publish_endpoint(o,c,clock,write)
+    return_lookahead(o,c,clock,row,write)
+    assert record['outcome'] == dict(admitted=True,reason='committed')
+    assert o.calls[-1]['lookahead'] == record and len(c.read_calls) == 2
+    assert len(record['publication']['stores']) == 3
+    assert validate_tail_publication(record['publication'],record,[(13,25)]) == (13,25)
+    # The first genuine count can already be lower than call-entry occupancy.
+    o,c,clock,row,write = entered_lookahead()
+    select_front(o,c,clock,write); drain_front(o,c,clock,write)
+    clock.vector=None;clock.instruction_pc=LOOKAHEAD_READ;clock.cycle+=1
+    before=c.fingerprint(); assert c.read(o.queue+4)==2 and c.fingerprint()==before
+    return_lookahead(o,c,clock,row,write)
+    assert row['planner']['lookahead']['outcome'] == dict(admitted=False,reason='protected-count')
+    assert c.read_calls == [o.queue+4]
+    # A retirement after the first read must be decided by the second read.
+    o,c,clock,row,write = entered_lookahead(); c.read(o.queue+4)
+    select_front(o,c,clock,write); drain_front(o,c,clock,write)
+    assert commit_read(o,c,clock)==2
+    return_lookahead(o,c,clock,row,write)
+    assert row['planner']['lookahead']['outcome'] == dict(admitted=False,reason='lost-admission')
+    assert row['planner']['lookahead']['newestAfter']['startRate']==0 and not o.tail_transactions
+    # Every deliberate early exit retains only the actual selection read.
+    for name,offset,value in (('fixed-newest',pl.SLOT_SIZE,2),('ineligible-tail',0,3),
+                              ('ineligible-tail',1,1),('ineligible-tail',pl.TASK,1),
+                              ('ineligible-tail',0,0),('incompatible-pair',pl.SLOT_SIZE+3,0x8f)):
+        o,c,clock,row,write = entered_lookahead(); c.put(o.base+offset,value)
+        c.read(o.queue+4); return_lookahead(o,c,clock,row,write)
+        assert row['planner']['lookahead']['outcome']==dict(admitted=False,reason=name)
+    o,c,clock,row,write = entered_lookahead(); c.read(o.queue+4)
+    reject('duplicate_selection_read',lambda:c.read(o.queue+4))
+    o,c,clock,row,write = entered_lookahead()
+    reject('missing_selection_read',lambda:return_lookahead(o,c,clock,row,write))
+    o,c,clock,row,write = entered_lookahead(); c.read(o.queue+4)
+    reject('missing_commit_read_for_compatible_pair',lambda:return_lookahead(o,c,clock,row,write))
+    o,c,clock,row,write = entered_lookahead(); c.read(o.queue+4); commit_read(o,c,clock)
+    reject('duplicate_commit_read',lambda:commit_read(o,c,clock))
+    o,c,clock,row,write = entered_lookahead(); c.sreg = 128
+    reject('unmasked_selection_read',lambda:c.read(o.queue+4))
+    o,c,clock,row,write = entered_lookahead(); c.read(o.queue+4); c.sreg=128
+    reject('unmasked_commit_read',lambda:commit_read(o,c,clock))
     def wrong_access(address_delta=0,pc_delta=0):
-        o,c,clock,row,write = entered();clock.instruction_pc += pc_delta
-        c.read(o.queue+4+address_delta)
-        returned(o,c,clock,row)
+        o,c,clock,row,write = entered_lookahead();clock.instruction_pc += pc_delta
+        c.read(o.queue+4+address_delta);return_lookahead(o,c,clock,row,write)
     reject('wrong_guard_read_pc',lambda:wrong_access(pc_delta=2))
     reject('wrong_guard_read_address',lambda:wrong_access(address_delta=1))
-    o,c,clock,row,write = entered();clock.vector = 17
+    o,c,clock,row,write = entered_lookahead();clock.vector=17
     reject('nested_irq_cannot_supply_foreground_guard',lambda:c.read(o.queue+4))
+    o,c,clock,row,write = entered_lookahead()
+    reject('commit_cannot_precede_selection',lambda:commit_read(o,c,clock))
+    o,c,clock,row,write = entered_lookahead();c.put(o.base,3);c.read(o.queue+4)
+    reject('commit_after_ineligible_tail',lambda:commit_read(o,c,clock))
     def bad_layout(change):
-        img = Image();change(img);lookahead_guard_layout(img,LOOKAHEAD_NAME)
+        img=Image();change(img);lookahead_guard_layout(img,LOOKAHEAD_NAME)
     reject('guard_flash_disagrees_with_decoding',lambda:bad_layout(
         lambda img:img.flash.__setitem__(LOOKAHEAD_READ,0x90)))
     reject('guard_without_cli',lambda:bad_layout(
@@ -212,16 +263,20 @@ def lookahead_read_controls():
         lambda img:img.code.__setitem__(LOOKAHEAD_READ+6,(2,'brcs',('.+2',),''))))
     reject('guard_wrong_false_branch',lambda:bad_layout(
         lambda img:img.code.__setitem__(LOOKAHEAD_READ+8,(2,'nop',(),''))))
-    def duplicate_load(img):
+    def third_load(img):
         address=img.addr('PrintLine::queue')+pl.QUEUE_METADATA+4
-        img.code[LOOKAHEAD_START+20]=(4,'lds',('r24',hex(address)),'')
-        img.flash[LOOKAHEAD_START+20:LOOKAHEAD_START+24]=bytes.fromhex('8091')+address.to_bytes(2,'little')
-    reject('ambiguous_guard_count_load',lambda:bad_layout(duplicate_load))
-    print('Lookahead read: original reader once, unchanged CPU/RAM, entry3/read2; rejected:',', '.join(controls))
+        img.code[LOOKAHEAD_START+48]=(4,'lds',('r24',hex(address)),'')
+        img.flash[LOOKAHEAD_START+48:LOOKAHEAD_START+52]=bytes.fromhex('8091')+address.to_bytes(2,'little')
+    reject('ambiguous_guard_count_load',lambda:bad_layout(third_load))
+    bindings=lookahead_guard_layout(Image(),LOOKAHEAD_NAME)
+    bad=dict(bindings['selection'],bytes=10)
+    reject('long_guard_crosses_function_end',lambda:validate_lookahead_guard_binding(bad))
+    print('Lookahead reads: forwarded once, unchanged CPU/RAM, selection3/commit2 and explicit skips; rejected:',', '.join(controls))
     return controls
 
 
 def select_front(observer, c, clock, write, expected=-3):
+    clock.instruction_pc = observer.activation_range[0]
     pointer = observer.base + observer.read_index*pl.SLOT_SIZE
     write(observer.queue, pointer & 255, 17)
     write(observer.queue+1, pointer >> 8, 17)
@@ -256,49 +311,53 @@ def main():
         rejects(lambda: write(o.base+slot*pl.SLOT_SIZE+4, 3))
         passed += 1
     o, c, clock, write = fixture()
-    rejects(lambda: write(o.base+4, 3))  # Published tail before its block transaction.
+    rejects(lambda: write(o.base+4,3))  # Published tail without either admission.
     passed += 1
-    o, c, clock, write = fixture()
-    write(o.base+1, 128)
-    rejects(lambda: write(o.base+pl.V_MAX, 7))
-    passed += 1
-    o, c, clock, write = fixture()
-    write(o.base+1, 128)
-    write(o.base+pl.V_END, 30); write(o.base+pl.V_END+1, 0)
-    write(o.base, 3); write(o.base+1, 0)
-    assert not o.blocked and len(o.tail_transactions) == 1
-    assert o.generations[-1]['latest']['endRate'] == 30
-    # RF2000 linked regression: a tail blocked with count3 becomes following
-    # while its foreground junction calculation is still running. Blocking
-    # remains owned until its endpoint is complete, even after count falls1.
-    o, c, clock, write = fixture()
-    select_front(o, c, clock, write)
-    write(o.base+1, 128)
-    drain_front(o, c, clock, write)
-    select_front(o, c, clock, write, -2)
-    assert o.count == 2
-    write(o.base+pl.V_END, 30)
-    drain_front(o, c, clock, write)
-    assert o.count == 1 and o.generations[-1]['activationCycle'] is None
-    write(o.base+pl.V_END+1, 0); write(o.base, 3); write(o.base+1, 0)
-    transaction, = o.tail_transactions
-    assert transaction['countAtAcquire'] == 3 and transaction['countAtRelease'] == 1
-    assert transaction['becameFollowing'] and not o.blocked
-    # Acquiring at count2, losing the held block, changing its owner or
-    # activating before release remain forbidden.
-    o, c, clock, write = fixture()
-    select_front(o, c, clock, write); drain_front(o, c, clock, write)
-    select_front(o, c, clock, write, -2)
-    rejects(lambda: write(o.base+1, 128)); passed += 1
-    o, c, clock, write = fixture()
-    write(o.base+1, 128); c.put(o.base+1, 0)
-    rejects(lambda: write(o.base+pl.V_END, 30)); passed += 1
-    o, c, clock, write = fixture()
-    write(o.base+1, 128); o.fg.active[0]['command']['decoded']['line'] = 2
-    rejects(lambda: write(o.base+pl.V_END, 30)); passed += 1
-    o, c, clock, write = fixture()
-    write(o.base+1, 128); o.generations[-1]['activationCycle'] = clock.cycle
-    rejects(lambda: write(o.base+pl.V_END, 30)); passed += 1
+    o,c,clock,row,write = entered_lookahead();c.read(o.queue+4)
+    rejects(lambda: write(o.base+pl.V_END,30));passed += 1
+    o,c,clock,row,write = entered_lookahead();c.read(o.queue+4);commit_read(o,c,clock)
+    rejects(lambda: write(o.base+pl.V_MAX,7));passed += 1
+    o,c,clock,row,write = entered_lookahead();c.read(o.queue+4);commit_read(o,c,clock)
+    publish_endpoint(o,c,clock,write);return_lookahead(o,c,clock,row,write)
+    assert o.pending_tail_commit is None and len(o.tail_transactions)==1
+    assert o.generations[-1]['latest']['endRate']==30
+    valid_record=row['planner']['lookahead']
+    transaction=valid_record['publication']
+    # The former blocked-tail3->2->1 exception is now forbidden: a second
+    # read at2 rejects before either old endpoint byte may be stored.
+    o,c,clock,row,write = entered_lookahead();c.read(o.queue+4)
+    select_front(o,c,clock,write);drain_front(o,c,clock,write)
+    select_front(o,c,clock,write,-2);assert commit_read(o,c,clock)==2
+    rejects(lambda: write(o.base+pl.V_END,30));passed += 1
+    o,c,clock,row,write = entered_lookahead()
+    select_front(o,c,clock,write);drain_front(o,c,clock,write)
+    clock.vector=None;clock.instruction_pc=LOOKAHEAD_READ;clock.cycle+=1;c.read(o.queue+4)
+    rejects(lambda: commit_read(o,c,clock));passed += 1
+    o,c,clock,row,write = entered_lookahead();c.read(o.queue+4);commit_read(o,c,clock)
+    c.sreg=128;rejects(lambda: write(o.base+pl.V_END,30));passed += 1
+    o,c,clock,row,write = entered_lookahead();c.read(o.queue+4);commit_read(o,c,clock)
+    o.fg.active[0]['command']['decoded']['line']=2
+    rejects(lambda: write(o.base+pl.V_END,30));passed += 1
+    o,c,clock,row,write = entered_lookahead();c.read(o.queue+4);commit_read(o,c,clock)
+    o.generations[-1]['activationCycle']=clock.cycle
+    rejects(lambda: write(o.base+pl.V_END,30));passed += 1
+    for offsets in ((pl.V_END,), (pl.V_END,pl.V_END+1), (0,pl.V_END)):
+        o,c,clock,row,write = entered_lookahead();c.read(o.queue+4);commit_read(o,c,clock)
+        for offset in offsets:write(o.base+offset,3 if offset==0 else 0)
+        rejects(lambda:return_lookahead(o,c,clock,row,write));passed += 1
+    o,c,clock,row,write = entered_lookahead();c.read(o.queue+4);commit_read(o,c,clock)
+    write(o.base+pl.V_END,30)
+    rejects(lambda:write(o.base+pl.V_END,30));passed += 1
+    o,c,clock,row,write = entered_lookahead();c.read(o.queue+4);commit_read(o,c,clock)
+    rejects(lambda:write(o.base+1,128));passed += 1
+    # Individually masked bytes cannot substitute for one continuous mask.
+    split=transaction['stores'][1]['cycle']
+    rejects(lambda:validate_tail_publication(transaction,valid_record,
+        [(transaction['start']-1,split),(split,transaction['end']+1)]));passed += 1
+    o,c,clock,row,write = entered_lookahead();c.read(o.queue+4)
+    select_front(o,c,clock,write);drain_front(o,c,clock,write);commit_read(o,c,clock)
+    write(o.base+o.write_index*pl.SLOT_SIZE+pl.V_START,30)
+    rejects(lambda:return_lookahead(o,c,clock,row,write));passed += 1
     # An already activated generation cannot be counted a second time.
     o, c, clock, write = fixture()
     select_front(o, c, clock, write)
@@ -405,10 +464,10 @@ def main():
     f['foregroundSlices'].append((0, 1))
     rejects(lambda: attribute_window(f, commands, irqs, 0, 40))
     passed += 2
-    assert passed == 68
+    assert passed == 77
     admission_controls = lookahead_read_controls()
-    assert len(admission_controls) == 14
-    print('G1 queue witness: legal draining-tail/publication/NoMotion/X-primary/E-primary controls and 68 invalid ownership/lifecycle/retained-target/lead/accounting traces rejected; synthetic observer test only')
+    assert len(admission_controls) == 20
+    print('G1 queue witness: two-guard publication/NoMotion/X-primary/E-primary controls and 77 invalid ownership/lifecycle/retained-target/lead/accounting traces rejected; synthetic observer test only')
 
 
 if __name__ == '__main__':

@@ -25,10 +25,36 @@ using std::fabs;
 constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2,E_AXIS=3;
 constexpr float mm[4]={1.0f/152.38f,1.0f/152.38f,1.0f/1280.0f,1.0f/280.0f};
 constexpr float xyJerk=10,zJerk=.3f,eJerk=2;
+// Host interleavings observe the source-level publication contract. The
+// linked G1 witness separately proves AVR byte stores and actual SREG order.
+static unsigned maskDepth=0,maskEntries=0,countReads=0,endWrites=0,fixedWrites=0;
+static uint8_t observedCounts[2];
+static const void* observedTail=nullptr;
+static const void* observedEnd=nullptr;
+static void (*duringPairCalculation)()=nullptr;
+struct EndRate {
+    uint16_t value=0;
+    operator uint16_t() const {return value;}
+    EndRate& operator=(uint16_t v){
+        if(this==observedEnd){
+            assert(maskDepth==1 && maskEntries==2 && countReads==2);
+            assert(observedCounts[1]>=3 && !endWrites && !fixedWrites);
+            ++endWrites;
+        }
+        value=v;return *this;
+    }
+};
 namespace RMath { template<class T> T min(T a,T b){return std::min(a,b);} }
 namespace HAL { uint32_t U16SquaredToU32(uint16_t x){return uint32_t(x)*x;} }
 namespace Printer {
-    float xyJerkLimit(){return xyJerk;}
+    float xyJerkLimit(){
+        assert(!maskDepth);
+        if(duringPairCalculation){
+            auto interrupt=duringPairCalculation;duringPairCalculation=nullptr;
+            interrupt();
+        }
+        return xyJerk;
+    }
     float zJerkLimit(){return zJerk;}
     float mmPerStep(uint8_t a){return mm[a];}
     struct { bool enabled=false; bool advanceEnabled(){return enabled;} } extrusionOutput;
@@ -46,16 +72,23 @@ struct PrintLine {
     struct {float speedX=0,speedY=0,speedZ=0,speedE=0,invFullSpeed=0,
         distance=0;uint32_t accelerationPrim=0;} lookahead;
     struct GuardedRamp {uint32_t accelSteps,decelSteps;} guardedRamp;
-    struct {uint16_t vMax=0,vStart=0,vEnd=0;} stepProfile;
+    struct {uint16_t vMax=0,vStart=0;EndRate vEnd;} stepProfile;
     bool isStepProfileReady(){return ready;}
     void invalidateStepProfile(){ready=false;}
     void markStepProfileReady(){ready=true;}
     bool isWarmUp(){return warm;}
     bool isBlocked(){return blocked;}
-    void block(){blocked=true;}
-    void unblock(){blocked=false;}
+    void block(){assert(this!=observedTail);blocked=true;}
+    void unblock(){assert(this!=observedTail);blocked=false;}
     bool isEndSpeedFixed(){return endFixed;}
-    void setEndSpeedFixed(bool v){endFixed=v;}
+    void setEndSpeedFixed(bool v){
+        if(this==observedTail){
+            assert(v && maskDepth==1 && maskEntries==2 && countReads==2);
+            assert(observedCounts[1]>=3 && endWrites==1 && !fixedWrites);
+            ++fixedWrites;
+        }
+        endFixed=v;
+    }
     void setStartSpeedFixed(bool v){startFixed=v;}
     QueueTask queueTaskId(){return task;}
     bool isEOnlyMove(){return (dir&240)==128;}
@@ -69,21 +102,50 @@ struct MoveQueue {
     PrintLine& slot(uint8_t i){return slots[i];}
     PrintLine& writeSlot(){return slot(write);}
     uint8_t writeIndex(){return write;}
-    uint8_t count(){return n;}
+    uint8_t count(){
+        assert(maskDepth==1 && maskEntries==countReads+1 && countReads<2);
+        observedCounts[countReads++]=n;return n;
+    }
     static void previousIndex(uint8_t& i){i=i?i-1:23;}
 };
 static MoveQueue* retiring=nullptr;
 static bool retireOnUnlock=false;
+static unsigned retireCount=24;
+static bool mutateActive=false;
+static void retire(){
+    assert(!maskDepth);
+    unsigned left=retireCount;
+    while(left-- && retiring->n){
+        auto& front=retiring->slot(retiring->read);
+        assert(!front.blocked);
+        if(mutateActive){front.stepsRemaining=0;front.dir=0;}
+        retiring->read=(retiring->read+1)%24;
+        --retiring->n;
+    }
+    if(mutateActive && retiring->n){
+        auto& active=retiring->slot(retiring->read);
+        active.stepsRemaining=1;active.dir=0;
+    }
+}
 struct InterruptProtectedBlock {
+    InterruptProtectedBlock(){assert(!maskDepth);++maskDepth;++maskEntries;}
     ~InterruptProtectedBlock(){
-        if(!retireOnUnlock)return;
+        assert(maskDepth==1);--maskDepth;
+        if(!retireOnUnlock || maskEntries!=1)return;
         retireOnUnlock=false;
-        while(retiring->n && !retiring->slot(retiring->read).blocked){
-            retiring->read=(retiring->read+1)%24;
-            --retiring->n;
-        }
+        retire();
     }
 };
+static void observe(PrintLine& tail){
+    assert(!maskDepth && !observedTail && !observedEnd);
+    maskEntries=countReads=endWrites=fixedWrites=0;
+    observedTail=&tail;observedEnd=&tail.stepProfile.vEnd;
+}
+static void finishObservation(){
+    assert(!maskDepth && countReads>=1 && countReads<=2 && maskEntries==countReads);
+    assert(endWrites==fixedWrites);
+    observedTail=observedEnd=nullptr;
+}
 class MotionPlanner {
 public:
     static void unfittedRampSteps(const PrintLine&,uint32_t&,uint32_t&);
@@ -203,11 +265,15 @@ int main(){
                 : !(p.isEMove() && n.isEMove() && p.isEPositiveMove()!=n.isEPositiveMove())))
             referenceJunction(refP,refN);
         retiring=&q;retireOnUnlock=i%7==0;
+        observe(p);
         MotionPlanner::updateLookahead(q);
+        finishObservation();
+        assert(observedCounts[0]==3);
         if(i%7==0){
             // Timer1 can reach the old tail during the floating-point
             // calculation. The writer must then discard both endpoints.
             assert(!q.n && q.read==q.write && !p.stepProfile.vEnd && !n.stepProfile.vStart);
+            assert(!endWrites && !p.endFixed);
         }else assert(p.stepProfile.vEnd==refP.stepProfile.vEnd && n.stepProfile.vStart==refN.stepProfile.vStart);
         assert(n.ready && p.ready && !p.blocked && !n.blocked && n.startFixed);
         assert(n.stepProfile.vEnd==0);
@@ -229,20 +295,92 @@ int main(){
             p.warm=barrier==2;p.endFixed=barrier==3;
             p.stepProfile.vEnd=0;
             n.startFixed=false;n.ready=false;n.stepProfile.vStart=0;
+            observe(p);
             MotionPlanner::updateLookahead(q);
+            finishObservation();
+            assert(observedCounts[0]==count);
             assert(n.stepProfile.vEnd==0);
-            if(count<3 || barrier)assert(!n.stepProfile.vStart && !p.stepProfile.vEnd);
-            else assert(n.stepProfile.vStart && p.stepProfile.vEnd);
+            if(count<3 || barrier){
+                assert(!n.stepProfile.vStart && !p.stepProfile.vEnd);
+                assert(countReads==1 && !endWrites);
+            }else{
+                assert(n.stepProfile.vStart && p.stepProfile.vEnd);
+                assert(countReads==2 && endWrites==1 && observedCounts[1]==count);
+            }
         }
     }
-    std::printf("20000 actual pair plans; %u nonzero joins, %u primary-axis swaps; queue wrap, barriers and retirement exclusion PASS\n",
-        nonzero,changedPrimary);
+    unsigned interleavings=0;
+    for(uint8_t read=0;read<24;++read)for(unsigned during=0;during<2;++during)
+    for(unsigned scenario=0;scenario<4;++scenario){
+        // 3->2: old tail is reserved; 4->3: old tail remains editable;
+        // 3->1/0: old tail has become active/retired, including mutable
+        // direction and remaining-length changes during the calculation.
+        const uint8_t before=scenario==1?4:3;
+        const uint8_t removed=scenario<2?1:scenario==2?2:3;
+        MoveQueue q;q.read=read;q.n=before;q.write=(read+before)%24;
+        Geometry a{{100,50,0,20}},b{{100,51,0,20}};
+        auto& p=q.slot((q.write+23)%24);auto& n=q.writeSlot();
+        p=make(a,5000,100000);n=make(b,5000,100000);p.markStepProfileReady();
+        PrintLine refP=p,refN=n;referenceJunction(refP,refN);
+        assert(refP.stepProfile.vEnd && refN.stepProfile.vStart);
+        retiring=&q;retireCount=removed;mutateActive=true;
+        retireOnUnlock=!during;
+        if(during)duringPairCalculation=retire;
+        observe(p);
+        MotionPlanner::updateLookahead(q);
+        finishObservation();
+        assert(!duringPairCalculation && !retireOnUnlock);
+        assert(q.n==before-removed && q.read==(read+removed)%24);
+        assert(countReads==2 && observedCounts[0]==before && observedCounts[1]==q.n);
+        assert(n.ready && p.ready && !p.blocked && !n.blocked && n.startFixed);
+        assert(!n.stepProfile.vEnd);
+        if(q.n>=3){
+            assert(endWrites==1 && p.endFixed);
+            assert(p.stepProfile.vEnd==refP.stepProfile.vEnd && n.stepProfile.vStart==refN.stepProfile.vStart);
+            check(p,n,a,b);
+        }else{
+            assert(!endWrites && !p.endFixed);
+            assert(!p.stepProfile.vEnd && !n.stepProfile.vStart);
+        }
+        if(q.n<=1)assert(p.stepsRemaining==(q.n?1:0) && !p.dir);
+        else assert(p.stepsRemaining==refP.stepsRemaining && p.dir==refP.dir);
+        ++interleavings;
+    }
+    assert(interleavings==192);
+    std::printf("20000 actual pair plans; %u nonzero joins, %u primary-axis swaps; "
+        "queue wrap/barriers and %u two-guard retirement interleavings PASS\n",
+        nonzero,changedPrimary,interleavings);
 }
 '''
 with tempfile.TemporaryDirectory() as d:
-    src=Path(d)/"junction.cpp";exe=Path(d)/"junction"
-    src.write_text(cpp)
-    subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
-        "-fsanitize=undefined,float-cast-overflow","-fno-sanitize-recover=all",
-        "-I",str(ROOT/"Repetier"),"-I",str(ROOT/"tools/task0032"),str(src),"-o",str(exe)],check=True)
-    subprocess.run([str(exe)],check=True)
+    build=Path(d)
+    def run(program,label,expected_assertion=None):
+        src=build/(label+".cpp");exe=build/label
+        src.write_text(program)
+        subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror",
+            "-fsanitize=undefined,float-cast-overflow","-fno-sanitize-recover=all",
+            "-I",str(ROOT/"Repetier"),"-I",str(ROOT/"tools/task0032"),str(src),"-o",str(exe)],check=True)
+        if expected_assertion is None:
+            subprocess.run([str(exe)],check=True,cwd=build)
+        else:
+            result=subprocess.run([str(exe)],capture_output=True,text=True,cwd=build)
+            assert result.returncode!=0 and expected_assertion in result.stderr, (label,result)
+
+    run(cpp,"junction")
+    # These are deliberately broken source variants, never firmware variants.
+    # They must compile and fail the intended behavioral assertion, not merely
+    # stop because the extractor or C++ build rejects an obsolete signature.
+    controls=(
+        ("missing-recheck", "            if (queue.count()>=3) {",
+         "            if (true) {", "maskDepth==1 && maskEntries==2 && countReads==2"),
+        ("unmasked-publication", "            InterruptProtectedBlock lock;\n            if (queue.count()>=3) {",
+         "            if (queue.count()>=3) {", "maskDepth==1 && maskEntries==countReads+1 && countReads<2"),
+        ("stale-entry", "                newest.stepProfile.vStart=0;",
+         "                // Incorrectly retain the calculated entry after lost admission.",
+         "!p.stepProfile.vEnd && !n.stepProfile.vStart"),
+    )
+    assert cpp.count(actual)==1
+    for label,before,after,assertion in controls:
+        assert actual.count(before)==1, label
+        run(cpp.replace(actual,actual.replace(before,after,1),1),label,assertion)
+    print("3 source-level two-guard publication negative controls PASS")

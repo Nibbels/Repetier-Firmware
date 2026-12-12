@@ -129,7 +129,7 @@ void reopenLearningIfSettled(){
 }
 }
 static bool readAveragePressure(short* average){
-    assert(!Printer::strainGauge.zeroOffset()&&!Printer::strainGauge.effectiveZeroOffset());
+    assert(!Printer::strainGauge.effectiveZeroOffset());
     ++zeroAttempts;*average=zeroInput->average;return zeroInput->readFailed;
 }
 static void checkZeroing(bool expectedAttempt){
@@ -138,7 +138,6 @@ static void checkZeroing(bool expectedAttempt){
     assert(zeroClears==unsigned(expectedAttempt)&&zeroAttempts==unsigned(expectedAttempt));
     assert(zeroSets==unsigned(expectedSet)&&zeroResults==unsigned(expectedResult));
     const int16_t expectedOffset=expectedAttempt?(expectedResult?zeroInput->average:0):previousZeroOffset;
-    assert(Printer::strainGauge.zeroOffset()==expectedOffset);
     assert(Printer::strainGauge.effectiveZeroOffset()==expectedOffset);
 }
 enum FirmwareState {Processing,Paused};

@@ -15,6 +15,8 @@ from advance_arrival import fixed_profile_slots,profile_slot_ledger
 from g1_heterogeneous import (ACCELERATION,BOARDS,CASE,CASE_NAME,PREFIX_RATES,
     declared_oracle,make_manifest,verify_declared_chain,verify_physical_cadence)
 from g1_manifest import expected_feed_sequence
+from g1_period_scope import LEGACY_SINGLE_READ_SCHEMA
+from g1_queue_witness import LOOKAHEAD_SCHEMA
 import printline_layout as pl
 
 # Fixed before this implementation: the exact-Fraction design and complete
@@ -70,6 +72,7 @@ def fixture(oracle,allowed=(True,True)):
     planner = {k:[] for k in ('generations','publications','activations','retirements',
         'pointerSelections','oldTailTransactions','logicalCommits','completedCalls',
         'physicalXYZEdges','countEvents')}
+    planner['lookaheadSchema'] = LOOKAHEAD_SCHEMA
     row = dict(case=CASE_NAME,board=oracle['board'],inputs=deepcopy(CASE),
         initialPlanner=dict(deepcopy(oracle['initial']),mmPerStep=oracle['mm'],
             printAccelerationSteps=[ACCELERATION,ACCELERATION,128000,1680000],
@@ -150,34 +153,64 @@ def fixture(oracle,allowed=(True,True)):
     count_at = lambda cycle: events[bisect_right(stamps,cycle)-1]['count']
     guard_name = 'MotionPlanner::updateLookahead(MoveQueue&)'
     address = 0x600+pl.QUEUE_METADATA+4
-    binding = dict(function=guard_name,start=0x1000,bytes=32,readPc=0x1004,countAddress=address,
+    bindings = {phase:dict(schema=LOOKAHEAD_SCHEMA,phase=phase,function=guard_name,
+        start=0x1000,bytes=128,readPc=pc,countAddress=address,
         gateBytes='f8948091'+struct.pack('<H',address).hex()+'833008f402c0')
-    raw_calls = []
+        for phase,pc in (('selection',0x1004),('commit',0x1044))}
+    raw_calls, masks = [], []
     for g in (1,2,3):
         state = states[g]; pub = state['publicationCycle']
         planner['publications'].append(dict(generation=g,cycle=pub,countBefore=count_at(pub)-1,
             countAfter=count_at(pub),readIndex=0,writeIndex=g+3,**state['publication']))
+        first = dict(cycle=pub-45,pc=bindings['selection']['readPc'],address=address,
+            value=count_at(pub-45),interruptsEnabled=False,binding=deepcopy(bindings['selection']))
+        masks.append([pub-46,pub-44])
+        newest_before = dict(deepcopy(state['publication']),startRate=0,endRate=0,joinFlags=0)
+        candidate = None
+        if first['value'] >= 3:
+            previous = -1 if g == 1 else g-1
+            candidate = dict(generation=previous,snapshot=deepcopy(states[previous]['publication']))
+        record = dict(schema=LOOKAHEAD_SCHEMA,bindings=deepcopy(bindings),selection=first,commit=None,
+            candidate=candidate,newestBefore=newest_before,newestAfter=deepcopy(state['publication']),
+            tailAfter=deepcopy(candidate['snapshot']) if candidate is not None else None,
+            tailActivatedDuringCall=False,tailActivatedBeforeCommit=False,publication=None,
+            outcome=dict(admitted=False,reason='ineligible-tail' if candidate is not None else 'protected-count'))
+        if g > 1 and allowed[g-2]:
+            assert candidate is not None
+            commit = dict(cycle=pub-30,pc=bindings['commit']['readPc'],address=address,
+                value=count_at(pub-30),interruptsEnabled=False,binding=deepcopy(bindings['commit']))
+            before, after = candidate['snapshot'], deepcopy(states[g-1]['latest'])
+            stores = []
+            for index,offset in enumerate((pl.V_END,pl.V_END+1,0)):
+                shift = 8*(offset-pl.V_END)
+                old = before['joinFlags'] if offset == 0 else (before['endRate'] >> shift) & 255
+                value = after['joinFlags'] if offset == 0 else (after['endRate'] >> shift) & 255
+                stores.append(dict(cycle=pub-29+index,pc=0x1050+2*index,
+                    address=int(before['address'],16)+offset,offset=offset,old=old,value=value,
+                    interruptsEnabled=False))
+            transaction = dict(schema=LOOKAHEAD_SCHEMA,generation=g-1,slot=before['slot'],line=g,
+                start=commit['cycle'],end=stores[-1]['cycle'],countAtSelection=first['value'],
+                countAtCommit=commit['value'],before=deepcopy(before),after=after,stores=stores)
+            planner['oldTailTransactions'].append(transaction)
+            record.update(commit=commit,tailAfter=deepcopy(after),publication=deepcopy(transaction),
+                outcome=dict(admitted=True,reason='committed'))
+            masks.append([pub-31,pub-26])
         for kind,start,end,extra in (
             ('PrintLine::setSegmentGeometry(',pub-90,pub-80,{}),
             ('MotionPlanner::prepareCheckedMove(',pub-70,pub-60,dict(returnValue=1,requestedEStepsHex='00000000')),
-            ('MotionPlanner::updateLookahead(',pub-50,pub-10,dict(lookaheadCountRead=dict(
-                cycle=pub-45,pc=0x1004,address=address,value=count_at(pub-45),interruptsEnabled=False,binding=binding))),
+            ('MotionPlanner::updateLookahead(',pub-50,pub-10,dict(lookahead=record)),
             ('PrintLine::prepareQueueMove(',pub-100,pub+20,dict(returnValue=2))):
-            call = dict(kind=kind,line=g,start=start,end=end,countAtEntry=count_at(start),callerRestored=True,**extra)
+            call = dict(kind=kind,line=g,start=start,end=end,countAtEntry=count_at(start),
+                writeAtEntry=state['slot'],callerRestored=True,**extra)
             planner['completedCalls'].append(call)
             if kind.startswith('MotionPlanner::updateLookahead'):
                 raw_calls.append(dict(start=start,end=end,planner={k:deepcopy(v) for k,v in call.items()
                     if k not in ('start','end','callerRestored')}))
         planner['logicalCommits'].append(dict(line=g,cycle=pub+20,endpointXYZ=specs[g]['endpointXYZ'],
             extrusionPlannerHex=specs[g]['ePlannerHex'],moveTargetHex=specs[g]['moveTargetHex'],published=True))
-        if g > 1 and allowed[g-2]:
-            old = states[g-1]
-            planner['oldTailTransactions'].append(dict(generation=g-1,line=g,start=pub-40,end=pub-20,
-                before=deepcopy(old['publication']),after=deepcopy(old['latest']),
-                countAtAcquire=count_at(pub-40),countAtRelease=count_at(pub-20),becameFollowing=False,stores=5))
     row['actualForeground'] = dict(completedCalls={guard_name:raw_calls},
         foregroundSlices=[[p-100,p+20] for p in publications],
-        observedIclearIntervals=[[p-46,p-44] for p in publications])
+        observedIclearIntervals=masks)
     planner.update(signedNominalXYZ=[880,0,0],signedPhysicalXYZ=[880,0,0],nominalESteps=0)
     return row
 
@@ -225,6 +258,62 @@ def math_controls():
     return checked
 
 
+def lookahead_calls(row,g=None):
+    calls = [c for c in row['actualPlanner']['completedCalls']
+             if c['kind'] == 'MotionPlanner::updateLookahead(' and (g is None or c['line'] == g)]
+    calls += [c['planner'] for name,group in row['actualForeground']['completedCalls'].items()
+              if name.startswith('MotionPlanner::updateLookahead(') for c in group
+              if g is None or c['planner']['line'] == g]
+    return calls
+
+
+def profile_snapshots(row,g):
+    """All independent report copies, only for coherent negative controls."""
+    planner = row['actualPlanner']
+    state = next(s for s in planner['generations'] if s['generation'] == g)
+    snapshots = [state['publication'],state['latest']]
+    snapshots += [s for kind in ('publications','activations') for s in planner[kind] if s['generation'] == g]
+    snapshots += [t[side] for t in planner['oldTailTransactions'] if t['generation'] == g
+                  for side in ('before','after')]
+    for call in lookahead_calls(row):
+        record = call['lookahead']
+        if call['line'] == g:
+            snapshots.extend((record['newestBefore'],record['newestAfter']))
+        candidate = record['candidate']
+        if candidate is not None and candidate['generation'] == g:
+            snapshots.extend((candidate['snapshot'],record['tailAfter']))
+        transaction = record['publication']
+        if transaction is not None and transaction['generation'] == g:
+            snapshots.extend((transaction['before'],transaction['after']))
+    return list({id(snapshot):snapshot for snapshot in snapshots}.values())
+
+
+def sync_publication_stores(row):
+    """Keep byte witnesses coherent when testing deliberately wrong numbers."""
+    transactions = row['actualPlanner']['oldTailTransactions'] + [
+        c['lookahead']['publication'] for c in lookahead_calls(row) if c['lookahead']['publication'] is not None]
+    for transaction in transactions:
+        for store in transaction['stores']:
+            offset = store['offset']
+            for key,side in (('old','before'),('value','after')):
+                snapshot = transaction[side]
+                store[key] = snapshot['joinFlags'] if offset == 0 else (
+                    snapshot['endRate'] >> (8*(offset-pl.V_END))) & 255
+
+
+def edit_lookahead(row,g,change):
+    for call in lookahead_calls(row,g):
+        change(call['lookahead'])
+
+
+def edit_tail_publication(row,g,change):
+    for transaction in row['actualPlanner']['oldTailTransactions']:
+        if transaction['line'] == g:
+            change(transaction)
+    for call in lookahead_calls(row,g):
+        change(call['lookahead']['publication'])
+
+
 def domain_controls():
     oracle = declared_oracle('RF1000')
     for allowed in ((True,True),(False,True),(True,False)):
@@ -232,6 +321,10 @@ def domain_controls():
         contract,result = verify_declared_chain(row,oracle)
         assert contract is oracle['contracts'][allowed]
         assert result['logicalSlotsChecked'] == 448
+        assert [r['admitted'] for r in result['admissionReads']] == [False,*allowed]
+        records = [c['lookahead'] for c in lookahead_calls(row)[:3]]
+        assert records[0]['commit'] is None
+        assert [r['commit'] is not None for r in records[1:]] == list(allowed)
         physical = verify_physical_cadence(row,contract)
         assert physical['physicalTargetGapsChecked'] == 447
         assert [p['nominalMaximumPeriodCycles'] for p in physical['profiles']] == [5252,9547,7003]
@@ -239,13 +332,7 @@ def domain_controls():
              'required unequal admitted transition coverage')
     base = fixture(oracle)
     def wrong_geometry(row):
-        state = row['actualPlanner']['generations'][3]
-        snapshots = [state['publication'],state['latest']]
-        snapshots += [s for key in ('publications','activations')
-                      for s in row['actualPlanner'][key] if s['generation'] == 1]
-        snapshots += [t[key] for t in row['actualPlanner']['oldTailTransactions']
-                      if t['generation'] == 1 for key in ('before','after')]
-        for snapshot in snapshots:
+        for snapshot in profile_snapshots(row,1):
             raw = bytearray.fromhex(snapshot['immutableHex'])
             raw[44-2] ^= 1  # One distance bit; keep every stored view coherent.
             snapshot['immutableHex'] = raw.hex()
@@ -253,7 +340,7 @@ def domain_controls():
         'wrong_initial_feed':lambda r:r['actualCommands']['initialModalState'].__setitem__('Printer::feedrate','0000a041'),
         'changed_multiplier':lambda r:r['actualCommands']['executions'][1]['modalAfter'].__setitem__('Printer::feedrateMultiply','6500'),
         'wrong_geometry':wrong_geometry,
-        'missing_admission':lambda r:r['actualPlanner']['completedCalls'][2].pop('lookaheadCountRead'),
+        'missing_admission':lambda r:r['actualPlanner']['completedCalls'][2].pop('lookahead'),
         'missing_admitted_tail':lambda r:r['actualPlanner']['oldTailTransactions'].pop(0),
         'missing_generation':lambda r:r['actualPlanner']['generations'].pop(4),
         'missing_count_event':lambda r:r['actualPlanner']['countEvents'].pop(1),
@@ -266,27 +353,52 @@ def domain_controls():
         row = deepcopy(base); mutate(row)
         rejected(lambda:verify_declared_chain(row,oracle),
                  'independent immutable geometry/profile' if name == 'wrong_geometry' else None)
+    def split_commit_mask(row):
+        record = lookahead_calls(row,2)[0]['lookahead']
+        start = record['commit']['cycle']
+        intervals = row['actualForeground']['observedIclearIntervals']
+        mask = next(i for i in intervals if i[0] <= start < i[1])
+        intervals.remove(mask)
+        # Every store is individually masked, but the publication is torn.
+        intervals.extend(([start-1,start+2],[start+2,start+5]))
+        intervals.sort()
+    protocol_mutations = {
+        'legacy_schema':lambda r:r['actualPlanner'].__setitem__('lookaheadSchema',LEGACY_SINGLE_READ_SCHEMA),
+        'missing_second_read':lambda r:edit_lookahead(r,2,lambda x:x.__setitem__('commit',None)),
+        'first_read_cannot_authorize_commit':lambda r:edit_lookahead(r,2,
+            lambda x:x['commit'].__setitem__('value',2)),
+        'commit_read_wrong_pc':lambda r:edit_lookahead(r,2,
+            lambda x:x['commit'].__setitem__('pc',x['selection']['pc'])),
+        'commit_read_unmasked':lambda r:edit_lookahead(r,2,
+            lambda x:x['commit'].__setitem__('interruptsEnabled',True)),
+        'missing_endpoint_byte':lambda r:edit_tail_publication(r,2,
+            lambda x:x['stores'].__setitem__(slice(None),[s for s in x['stores'] if s['offset'] != pl.V_END+1])),
+        'duplicate_endpoint_byte':lambda r:edit_tail_publication(r,2,
+            lambda x:x['stores'].__setitem__(1,dict(x['stores'][0],cycle=x['stores'][1]['cycle']))),
+        'missing_fixed_publication':lambda r:edit_tail_publication(r,2,
+            lambda x:x['stores'].__setitem__(slice(None),[s for s in x['stores'] if s['offset'] != 0])),
+        'unmasked_endpoint_store':lambda r:edit_tail_publication(r,2,
+            lambda x:x['stores'][0].__setitem__('interruptsEnabled',True)),
+        'split_commit_mask':split_commit_mask,
+    }
+    for mutate in protocol_mutations.values():
+        row = deepcopy(base); mutate(row)
+        rejected(lambda:verify_declared_chain(row,oracle))
     # Coherently replace endpoints and consumed periods with the protected
     # alternative while retaining actual gate>=3 and the full legal tail.
     wrong = deepcopy(base)
     guarded = fixture(oracle,(False,True))
-    for g in (1,2):
-        actual = wrong['actualPlanner']['generations'][g+2]
-        altered = guarded['actualPlanner']['generations'][g+2]
-        for key in ('publication','latest'):
-            actual[key] = deepcopy(altered[key])
-        for collection in ('publications','activations'):
-            snapshot = next(s for s in wrong['actualPlanner'][collection] if s['generation'] == g)
-            snapshot.update(actual['publication' if collection == 'publications' else 'latest'])
-    for tail in wrong['actualPlanner']['oldTailTransactions']:
-        state = wrong['actualPlanner']['generations'][tail['generation']+2]
-        tail['before'],tail['after'] = deepcopy(state['publication']),deepcopy(state['latest'])
+    for snapshot in profile_snapshots(wrong,1):
+        snapshot['endRate'] = 0
+    for snapshot in profile_snapshots(wrong,2):
+        snapshot['startRate'] = 0
+    sync_publication_stores(wrong)
     wrong['armedPrimaryPeriods'] = guarded['armedPrimaryPeriods']
     rejected(lambda:verify_declared_chain(wrong,oracle),'independent heterogeneous endpoints')
     # A protected pair cannot be reported as an admitted transaction.
     protected = fixture(oracle,(False,True))
     protected['actualPlanner']['oldTailTransactions'].insert(0,deepcopy(base['actualPlanner']['oldTailTransactions'][0]))
-    rejected(lambda:verify_declared_chain(protected,oracle),'complete admitted heterogeneous tail chain')
+    rejected(lambda:verify_declared_chain(protected,oracle),'complete successful endpoint publication census')
     # Physical shortened gaps and a missing complete pulse are independent
     # from the period ledger; exercise the physical consumer directly.
     contract = oracle['contracts'][(True,True)]
@@ -303,7 +415,7 @@ def domain_controls():
     rejected(lambda:verify_physical_cadence(wrong,contract))
     wrong_initial = deepcopy(oracle['initial']); wrong_initial['prefixEndpointXYZ'][0] += 1
     rejected(lambda:make_manifest(wrong_initial),'heterogeneous initialization domain')
-    return len(mutations)+6
+    return len(mutations)+len(protocol_mutations)+6
 
 
 def source_root_controls():

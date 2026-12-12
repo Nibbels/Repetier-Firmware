@@ -263,20 +263,21 @@ def verify_declared_chain(row, oracle):
     assert all(a['end'] <= b['start'] for a,b in zip(irqs,irqs[1:]))
 
     admissions = verify_lookahead_admissions(row,order,required=True)
-    allowed = tuple(admissions[g]['value'] >= 3 for g in (2,3))
+    allowed = tuple(admissions[g]['admitted'] for g in (2,3))
     contract = oracle['contracts'][allowed]
     tails = planner['oldTailTransactions']
-    assert [(t['generation'],t['line']) for t in tails] == [(g-1,g) for g in (2,3) if admissions[g]['value'] >= 3], (
+    assert [(t['generation'],t['line']) for t in tails] == [(g-1,g) for g in (2,3) if admissions[g]['admitted']], (
         'complete admitted heterogeneous tail chain')
     for transaction in tails:
-        sample = admissions[transaction['line']]
-        assert sample['cycle'] < transaction['start'] < transaction['end'] < sample['callEnd']
-        assert transaction['countAtAcquire'] == sample['value'] == count_at(transaction['start']) >= 3
-        assert transaction['countAtRelease'] == count_at(transaction['end']) >= 1
-        assert type(transaction['becameFollowing']) is bool
-        # A once blocked tail may become the following slot while an IRQ
-        # retires an earlier move. Its complete transaction must still end
-        # before any target activates; count-at-entry is not admission.
+        admission = admissions[transaction['line']]
+        first, commit = admission['selection'], admission['commit']
+        assert first['cycle'] < commit['cycle'] == transaction['start'] < transaction['end'] < admission['callEnd']
+        assert transaction['countAtSelection'] == first['value']
+        assert transaction['countAtCommit'] == commit['value'] == count_at(transaction['start']) >= 3
+        assert count_at(transaction['end']) == commit['value']
+        # The shared verifier binds both endpoint bytes and END_FIXED to
+        # the same continuous mask as this actual second admission read.
+        assert transaction == admission['record']['publication']
     first_activation = states[1]['activationCycle']
     assert all(p['cycle'] < first_activation for p in pubs.values()), 'all targets published before first activation'
     assert all(t['end'] < first_activation for t in tails), 'complete tail updates before first activation'

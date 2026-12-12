@@ -2,7 +2,7 @@
 
 ## Stand — 12.12.2026
 
-Isolierter lokaler Kandidat auf `a4d788e1d126fe468ca406121370bbd13c2e82eb`, ausschließlich für die ausdrücklich übergebenen Befunde **U1/U6**. Quellreview und gezielte Hostprüfungen sind abgeschlossen; die unabhängige Prüfung hat den Schnitt freigegeben. **Noch keine Main-Integration oder neue AVR-/Imageabnahme.** Die gemeinsame Integrationsakte gehört dem übergeordneten 0032-Worker.
+**U1/U6 sind auf Main `5ce2dcd4bb47d3b40bd28add8c94e05725445b3d` integriert und innerhalb der bestehenden Entwicklungsgates exakt qualifiziert.** Die Arbeit begann als isolierter lokaler Kandidat auf `a4d788e1d126fe468ca406121370bbd13c2e82eb`, ausschließlich für die ausdrücklich übergebenen Befunde U1/U6. Quellreview, gezielte Hostprüfungen und unabhängige Review sind abgeschlossen. Die [gemeinsame Integrationsakte](Task0032-cu070-integration.md) bindet Canonical #2817/Native #1253/Supplemental #1773, die tatsächlichen Archive, Quellen, vier Images und den endgültigen unabhängigen Paarvergleich.
 
 ## Disposition und unveränderter Vertrag
 
@@ -14,7 +14,7 @@ Der Kandidat entfernt diese API und Statusbenennung gemeinsam mit `ReceiveSessio
 
 ## Aktuelle Beobachter und Quellenbindung
 
-`command_foreground.py` erwartet den verkleinerten ReceiveSession-Typ mit **18 Byte** und unveränderten Offsets 0/4/8/12/16/17. Der abschließende Report liest Offset 18 nicht mehr. Die tatsächlichen Kandidaten-DWARF-Prüfungen bleiben Pflicht; GCode/FIFO/ReceiveFrame werden nicht umgebaut.
+`command_foreground.py` erwartet den verkleinerten ReceiveSession-Typ mit **18 Byte** und unveränderten Offsets 0/4/8/12/16/17. Der abschließende Report liest Offset 18 nicht mehr. Die vier tatsächlichen 5ce-DWARF-Definitionen und die vier gelinkten `serialReceive`-Objekte wurden unabhängig auf genau diese 18 Byte und sechs verbliebenen Member geprüft. GCode/FIFO/ReceiveFrame werden nicht umgebaut.
 
 Nur diese aktuellen Quellspannen wurden nach der obigen semantischen Prüfung neu gebunden:
 
@@ -40,8 +40,8 @@ Die ergänzten Kontrollen prüfen drei konkrete Grenzen:
 
 Weitere gezielt bestandene bestehende Tests: `task0032-g1-manifest.py`, `task0032-overcredit-observer.py`, `task0032-g1-heterogeneous.py`, `communication-format.py`, `cu034-dispatch-contract.py`, `cu040-uart-capacity.py` und `task0032-source-spans.py`. CU034 deckt fünf Board-/X45-Konfigurationen einschließlich echter Unknown-command-Ausgabe ab; Source-Spans behält 21 ACK-Pins, EOF-/Feld-/Host-Fence-Prüfungen und alle elf Prefix-Mutationen. Die heterogenen Hostkontrollen sind kein Firmware-Capture. `git diff --check` ist sauber.
 
-## Ressourcen und offene Imageabnahme
+## Tatsächliche Imageabnahme und Ressourcengrenze
 
-Quellseitig entfallen ein `uint8_t`-Zustandsfeld, dessen lokaler Snapshot und obsolete Kontroll-/Textpfade. Die erwartete AVR-Struktur schrumpft von 19 auf 18 Byte. Das ist **noch keine gemessene globale SRAM-Ersparnis**; Layout, Padding und LTO müssen im tatsächlichen Image geprüft werden. Ebenso begründen die entfernte 13-Byte-Zeichenfolge und Quellzweige keine bezifferte Flash-, Stack- oder Zyklusersparnis. Der Compiler kann Teile bereits eliminiert haben und neue Platzierung kann andere Instruktionen beeinflussen.
+Quellseitig entfallen ein `uint8_t`-Zustandsfeld, dessen lokaler Snapshot und obsolete Kontroll-/Textpfade. Die tatsächliche AVR-Struktur schrumpft auf allen vier Boards von 19 auf 18 Byte. Der globale SRAM-Saldo der gesamten Integration ist dagegen −2/0/0/−2 Byte für RF1000/RF2000/RF2000v2/X44. Er darf nicht mit dem einzelnen Strukturfeld gleichgesetzt werden. Ebenso begründen die entfernte 13-Byte-Zeichenfolge und Quellzweige keine isolierte Flash-, Stack- oder Zyklusersparnis. Die gemessenen gesamten Flashersparnisse von 1542/1238/1238/1218 Byte gegen 769 umfassen sämtliche integrierten Änderungen.
 
-Offen bleiben die bestehenden Canonical-/Native-/Supplemental-Prüfungen des exakten Integrationsstands sowie tatsächliche Vier-Board-ELF/DWARF-, Linked-Transport-/Motion-, Ressourcen- und Safety-Abnahme. Historische Laufzeiten oder Images werden nicht allein aufgrund gleicher Protokollsemantik übertragen. Keine Hardwareausführung, kein Flash und keine Releasefreigabe.
+Die tatsächlichen neuen Canonical-/Native-/Supplemental-Läufe, vollständigen Quell-/Imagebindungen, vier CMake-Paare, Recoveryprüfungen und endgültigen Paarvergleiche sind bestanden. Die aktive Linked-Transport-/Motion-Suite verwendet die neuen Images und den passenden 18-Byte-Beobachter. Der tatsächliche CI-Serial-Log hat dieselben 7561 Byte und denselben SHA256 wie beide lokalen Referenzen oben; keine alte Laufzeit oder Imageidentität wurde allein wegen gleicher Protokollsemantik übertragen. Die [Integrationsakte](Task0032-cu070-integration.md) hält tatsächliche globale Ressourcen-/Stack-/IRQ-Deltas und deren begrenzte Aussage fest. Allgemeine 0032-/P0-/Hardware-/Releasepflichten bleiben offen; keine Hardwareausführung oder Flashfreigabe.

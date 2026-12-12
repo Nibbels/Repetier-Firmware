@@ -10,7 +10,9 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'tools/task0032'))
 from g1_period_scope import (AX, BOARDS, board_coverage, declared_oracle,
-                             review_pacing_source, verify_pacing_and_e_rest)
+    review_pacing_source, verify_pacing_and_e_rest, authenticated_lookahead_schema,
+    digest, LEGACY_SINGLE_READ_SCHEMA, SINGLE_GUARD_QUEUE_OBSERVER)
+from g1_queue_witness import LOOKAHEAD_SCHEMA
 
 
 def fixture(board, oracle):
@@ -116,8 +118,21 @@ def main():
             'prepareCheckedMove(*p, axisDistanceMM, feedrate, queue.count(), ordinaryHost'))
         rejection('reread_count_instead_of_shared_occupancy', lambda: review_pacing_source(root))
     assert len(rejected) == 6
+    document = dict(observerSourceSha256={'g1_queue_witness.py': digest(ROOT/'tools/task0032/g1_queue_witness.py')},
+                    rows=[dict(actualPlanner=dict(lookaheadSchema=LOOKAHEAD_SCHEMA))])
+    assert authenticated_lookahead_schema(document,ROOT) == LOOKAHEAD_SCHEMA
+    downgraded = deepcopy(document)
+    downgraded['rows'][0]['actualPlanner']['lookaheadSchema'] = LEGACY_SINGLE_READ_SCHEMA
+    rejection('current_marker_cannot_select_historical_source',lambda:authenticated_lookahead_schema(downgraded,ROOT))
+    absent = deepcopy(document); absent['rows'][0]['actualPlanner'].pop('lookaheadSchema')
+    rejection('current_marker_cannot_be_omitted',lambda:authenticated_lookahead_schema(absent,ROOT))
+    false_producer = deepcopy(downgraded)
+    false_producer['observerSourceSha256']['g1_queue_witness.py'] = SINGLE_GUARD_QUEUE_OBSERVER
+    rejection('current_observer_cannot_claim_old_identity',lambda:authenticated_lookahead_schema(false_producer,ROOT))
+    rejection('current_source_cannot_pass_historical_pin',lambda:review_pacing_source(ROOT,LEGACY_SINGLE_READ_SCHEMA))
+    assert len(rejected) == 10
     print('Pacing scope: four synthetic boards, complete36/12 coverage, independent policy goldens; '
-          'six focused controls rejected. No firmware/physical/deadline proof.')
+          'ten focused controls rejected. No firmware/physical/deadline proof.')
     for name, _ in rejected:
         print('rejected:', name)
 

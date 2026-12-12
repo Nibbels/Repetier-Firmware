@@ -13,14 +13,32 @@ import printline_layout as pl
 from planner_foreground import PlannerForeground, tune_stamps
 
 
+LOOKAHEAD_SCHEMA = 'pair-snapshot-commit-v1'
+LOOKAHEAD_PHASES = ('selection', 'commit')
+
+
 def validate_lookahead_guard_binding(binding):
     """Decode the linked CLI/count/threshold gate, not a report decision."""
+    assert binding['schema'] == LOOKAHEAD_SCHEMA
+    assert binding['phase'] in LOOKAHEAD_PHASES
+    return _validate_count_gate(binding)
+
+
+def validate_legacy_lookahead_guard_binding(binding):
+    """Only the explicitly selected historical single-read schema uses this."""
+    assert 'schema' not in binding and 'phase' not in binding
+    assert len(bytes.fromhex(binding['gateBytes'])) == 12
+    return _validate_count_gate(binding)
+
+
+def _validate_count_gate(binding):
     assert binding['function'].startswith('MotionPlanner::updateLookahead(')
     start, size, pc = binding['start'], binding['bytes'], binding['readPc']
     assert all(type(v) is int for v in (start, size, pc, binding['countAddress']))
-    assert start <= pc-2 and pc+10 <= start+size
+    assert start <= pc-2 and pc+8 <= start+size
     raw = bytes.fromhex(binding['gateBytes'])
-    assert len(raw) == 12 and raw[:2] == bytes.fromhex('f894'), 'guard CLI'
+    assert len(raw) in (10, 12) and raw[:2] == bytes.fromhex('f894'), 'guard CLI'
+    assert pc-2+len(raw) <= start+size, 'complete guard lies inside the linked function'
     load = int.from_bytes(raw[2:4], 'little')
     assert load & 0xfe0f == 0x9000, 'guard LDS'
     register = (load >> 4) & 31
@@ -28,13 +46,23 @@ def validate_lookahead_guard_binding(binding):
     compare = int.from_bytes(raw[6:8], 'little')
     assert compare & 0xf000 == 0x3000 and ((compare >> 4) & 15)+16 == register
     assert (((compare >> 4) & 0xf0) | (compare & 15)) == 3, 'guard threshold'
-    assert raw[8:10] == bytes.fromhex('08f4'), 'guard BRCC skips denial jump'
-    jump = int.from_bytes(raw[10:12], 'little')
-    assert jump & 0xf000 == 0xc000
-    offset = jump & 0xfff
-    if offset & 0x800:
-        offset -= 0x1000
-    assert start <= pc+10+2*offset < start+size
+    if len(raw) == 12:
+        assert raw[8:10] == bytes.fromhex('08f4'), 'guard BRCC skips denial jump'
+        jump = int.from_bytes(raw[10:12], 'little')
+        assert jump & 0xf000 == 0xc000
+        offset = jump & 0xfff
+        if offset & 0x800:
+            offset -= 0x1000
+        denied = pc+10+2*offset
+    else:
+        branch = int.from_bytes(raw[8:10], 'little')
+        assert branch & 0xfc07 == 0xf000, 'short guard BRCS denies count below three'
+        offset = (branch >> 3) & 127
+        if offset & 64:
+            offset -= 128
+        assert offset != 0
+        denied = pc+8+2*offset
+    assert start <= denied < start+size
     return binding
 
 
@@ -44,11 +72,143 @@ def lookahead_guard_layout(img, name):
     sites = [pc for pc, (length, op, args, _) in img.code.items()
              if start <= pc < start+size and length == 4 and op == 'lds'
              and int(args[1], 0) == address]
-    assert len(sites) == 1, ('one linked Lookahead count read', name, sites)
-    pc, = sites
-    assert [img.code[p][1] for p in (pc-2, pc, pc+4, pc+6, pc+8)] == ['cli', 'lds', 'cpi', 'brcc', 'rjmp']
-    return validate_lookahead_guard_binding(dict(function=name, start=start, bytes=size,
-        readPc=pc, countAddress=address, gateBytes=bytes(img.flash[pc-2:pc+10]).hex()))
+    assert len(sites) == 2, ('two linked Lookahead count reads', name, sites)
+    result = {}
+    for phase, pc in zip(LOOKAHEAD_PHASES, sorted(sites)):
+        assert [img.code[p][1] for p in (pc-2, pc, pc+4)] == ['cli', 'lds', 'cpi']
+        branch = img.code[pc+6][1]
+        assert branch in ('brcc', 'brcs')
+        if branch == 'brcc':
+            assert img.code[pc+8][1] == 'rjmp'
+        length = 12 if branch == 'brcc' else 10
+        result[phase] = validate_lookahead_guard_binding(dict(schema=LOOKAHEAD_SCHEMA,
+            phase=phase, function=name, start=start, bytes=size, readPc=pc,
+            countAddress=address, gateBytes=bytes(img.flash[pc-2:pc-2+length]).hex()))
+    return result
+
+
+def pair_compatible(previous, newest):
+    """The finite stream domain has the same decision in both Advance modes.
+
+    Do not guess a global setting from a profile. A future workload whose
+    ownership decision differs between modes needs an actual setting witness.
+    """
+    a, b = previous['direction'], newest['direction']
+    same_kind = ((a & 240) == 128) == ((b & 240) == 128)
+    advance = same_kind and not ((previous['joinFlags'] ^ newest['joinFlags']) & 24)
+    plain = same_kind and not (a & 128 and b & 128 and ((a & 136) == 136) != ((b & 136) == 136))
+    assert bool(advance) == bool(plain), 'Advance-dependent pair outside the declared witness domain'
+    return bool(advance)
+
+
+def selection_skip(record):
+    """Explain a missing candidate from the coherent first-lock snapshot."""
+    if record['selection']['value'] < 3:
+        assert record['candidate'] is None
+        return 'protected-count'
+    candidate = record['candidate']
+    assert candidate is not None
+    newest, tail = record['newestBefore'], candidate['snapshot']
+    if newest['joinFlags'] & 2:
+        return 'fixed-newest'
+    if tail['task'] or tail['flags'] & (1 | 128) or tail['joinFlags'] & 2 or not tail['joinFlags'] & 1:
+        return 'ineligible-tail'
+    return None
+
+
+def lookahead_outcome(record):
+    """Validate the new protocol, including deliberately absent second reads.
+
+    Retirement can change the one-byte direction before compatibility is
+    tested. It cannot change the planner's multi-byte inputs or reuse a slot.
+    A count3->2 transition alone never excuses a missing commit read.
+    """
+    assert record['schema'] == LOOKAHEAD_SCHEMA
+    first, second = record['selection'], record['commit']
+    assert first['binding']['phase'] == 'selection'
+    skip = selection_skip(record)
+    candidate = record['candidate']
+    newest, result = record['newestBefore'], record['newestAfter']
+    assert newest['startRate'] == newest['endRate'] == result['endRate'] == 0
+    assert result['joinFlags'] == newest['joinFlags'] | 5
+    assert result['flags'] == newest['flags'] & ~128
+    assert all(result[k] == v for k, v in newest.items()
+               if k not in ('startRate', 'joinFlags', 'flags'))
+    if candidate is not None:
+        before, after = candidate['snapshot'], record['tailAfter']
+        # immutableHex includes dir as byte1 and task as its final byte;
+        # execution may clear dir and retirement clears task. All geometry,
+        # floats, maximum and gain stay exact.
+        old, new = bytes.fromhex(before['immutableHex']), bytes.fromhex(after['immutableHex'])
+        assert len(old) == len(new) == 55 and old[:1] + old[2:-1] == new[:1] + new[2:-1]
+        assert after['direction'] & before['direction'] == after['direction']
+        assert 0 <= after['remaining'] <= before['remaining']
+        published = record['publication']['after'] if record['publication'] is not None else before
+        assert after['startRate'] == before['startRate'] and after['endRate'] == published['endRate']
+        assert after['flags'] == before['flags']
+        assert after['joinFlags'] == published['joinFlags'] | (6 if record['tailActivatedDuringCall'] else 0)
+        if not record['tailActivatedDuringCall']:
+            assert after['direction'] == before['direction'] and after['remaining'] == before['remaining']
+    if second is None:
+        assert record['publication'] is None
+        if skip is None:
+            before, after = candidate['snapshot'], record['tailAfter']
+            if not pair_compatible(before, newest):
+                skip = 'incompatible-pair'
+            else:
+                assert record['tailActivatedDuringCall'] is True
+                assert after['direction'] != before['direction'] and not pair_compatible(after, newest), (
+                    'missing second Lookahead count read')
+                skip = 'retired-before-compatibility'
+        assert result['startRate'] == 0
+        return dict(admitted=False, reason=skip)
+    assert skip is None, 'commit read without an eligible first snapshot'
+    assert second['binding']['phase'] == 'commit'
+    assert first['cycle'] < second['cycle'] and 0 <= second['value'] <= first['value']
+    assert pair_compatible(candidate['snapshot'], newest) or (
+        record['tailActivatedBeforeCommit'] and pair_compatible(record['tailAfter'], newest)), (
+            'commit read without a compatible pair')
+    admitted = second['value'] >= 3
+    if admitted:
+        assert record['publication'] is not None and not record['tailActivatedBeforeCommit']
+    else:
+        assert record['publication'] is None and result['startRate'] == 0
+    return dict(admitted=admitted, reason='committed' if admitted else 'lost-admission')
+
+
+def validate_tail_publication(transaction, record, intervals):
+    """All three byte stores share the commit read's continuous IRQ mask."""
+    assert transaction['schema'] == record['schema'] == LOOKAHEAD_SCHEMA
+    sample = record['commit']
+    assert sample is not None and sample['value'] >= 3
+    candidate = record['candidate']
+    assert transaction['generation'] == candidate['generation']
+    assert transaction['slot'] == candidate['snapshot']['slot']
+    assert transaction['start'] == sample['cycle']
+    assert transaction['countAtSelection'] == record['selection']['value']
+    assert transaction['countAtCommit'] == sample['value']
+    stores = transaction['stores']
+    assert len(stores) == 3 and {s['offset'] for s in stores} == {0, pl.V_END, pl.V_END + 1}
+    cycles = [sample['cycle']] + [s['cycle'] for s in stores]
+    assert cycles == sorted(set(cycles)) and transaction['end'] == cycles[-1]
+    masks = [(a, b) for a, b in intervals if all(a <= cycle < b for cycle in cycles)]
+    assert len(masks) == 1, 'endpoint publication must share the second continuous IRQ mask'
+    before, after = transaction['before'], transaction['after']
+    assert before == candidate['snapshot']
+    assert after['joinFlags'] == before['joinFlags'] | 2
+    assert all(after[k] == v for k, v in before.items() if k not in ('endRate', 'joinFlags'))
+    assert 0 <= after['endRate'] <= after['maximumRate']
+    for store in stores:
+        assert store['interruptsEnabled'] is False
+        assert store['address'] == int(before['address'], 16) + store['offset']
+        assert sample['binding']['start'] <= store['pc'] < sample['binding']['start'] + sample['binding']['bytes']
+        if store['offset'] == 0:
+            assert store['old'] == before['joinFlags'] and store['value'] == after['joinFlags']
+        else:
+            shift = 8 * (store['offset'] - pl.V_END)
+            assert store['old'] == (before['endRate'] >> shift) & 255
+            assert store['value'] == (after['endRate'] >> shift) & 255
+    return masks[0]
 
 
 class ManifestPlannerForeground:
@@ -81,7 +241,7 @@ class ManifestPlannerForeground:
         self.calls, self.logical_commits, self.physical_edges = [], [], []
         self.count_events = [dict(cycle=0, count=self.count, kind='declared-prefix')]
         self.store_counts = Counter()
-        self.blocked = {}
+        self.pending_tail_commit = None
         self.active_bytes = set()
         self.active_generation = self.last_selected_generation = None
         self.pending_read = self.pending_write = None
@@ -129,8 +289,10 @@ class ManifestPlannerForeground:
         # Forward exactly once. get() below only checks the existing SRAM
         # mirror; it never performs another peripheral/CPU read.
         value = self.lookahead_original_read(address)
-        binding = self.lookahead_binding
-        if self.clock.instruction_pc == binding['readPc']:
+        matched = [(phase, binding) for phase, binding in self.lookahead_binding.items()
+                   if self.clock.instruction_pc == binding['readPc']]
+        if matched:
+            phase, binding = matched[0]
             assert self.clock.vector is None and address == self.queue+4
             assert not self.c.flag(7), 'Lookahead count read must be IRQ protected'
             calls = [row for row in self.fg.active
@@ -139,10 +301,43 @@ class ManifestPlannerForeground:
             call, = calls
             assert call['function'] == binding['start']
             item = call['planner']
-            assert item['line'] == self.current_line() and 'lookaheadCountRead' not in item
+            assert item['line'] == self.current_line()
             assert value == self.count == self.c.get(self.queue+4)
-            item['lookaheadCountRead'] = dict(cycle=self.clock.now(), pc=self.clock.instruction_pc,
+            sample = dict(cycle=self.clock.now(), pc=self.clock.instruction_pc,
                 address=address, value=value, interruptsEnabled=False, binding=binding)
+            if phase == 'selection':
+                assert 'lookahead' not in item
+                candidate = None
+                if value >= 3:
+                    slot = (self.write_index-1) % 24
+                    generation = self.slots[slot]
+                    candidate = dict(generation=generation, snapshot=self.snapshot(slot))
+                item['lookahead'] = dict(schema=LOOKAHEAD_SCHEMA, selection=sample,
+                    commit=None, candidate=candidate, newestBefore=self.snapshot(self.write_index),
+                    publication=None, bindings=self.lookahead_binding,
+                    tailActivatedBeforeCommit=False)
+            else:
+                assert 'lookahead' in item, 'commit read before selection read'
+                record = item['lookahead']
+                assert record['commit'] is None, 'duplicate commit count read'
+                assert selection_skip(record) is None, 'commit without eligible first snapshot'
+                assert sample['cycle'] > record['selection']['cycle']
+                assert value <= record['selection']['value'], 'queue grew inside a planner call'
+                record['commit'] = sample
+                activation = self.generations[record['candidate']['generation']]['activationCycle']
+                record['tailActivatedBeforeCommit'] = activation is not None and record['selection']['cycle'] < activation < sample['cycle']
+                if value >= 3:
+                    candidate = record['candidate']
+                    before = candidate['snapshot']
+                    generation, slot = candidate['generation'], before['slot']
+                    assert self.slots[slot] == generation and self.fifo[-1] == generation
+                    assert self.generations[generation]['activationCycle'] is None
+                    assert self.snapshot(slot) == before
+                    assert self.pending_tail_commit is None
+                    self.pending_tail_commit = dict(schema=LOOKAHEAD_SCHEMA,
+                        generation=generation, slot=slot, line=item['line'], start=sample['cycle'],
+                        before=deepcopy(before), stores=[], countAtSelection=record['selection']['value'],
+                        countAtCommit=value)
         return value
 
     def bytes(self, name):
@@ -239,8 +434,16 @@ class ManifestPlannerForeground:
         kind, line = item['kind'], item['line']
         spec = self.expected[line]
         if kind == self.EXTRA_CALLS[3]:
-            assert 'lookaheadCountRead' in item, 'missing executed Lookahead count read'
-            assert row['start'] < item['lookaheadCountRead']['cycle'] < row['end']
+            assert 'lookahead' in item, 'missing executed Lookahead count read'
+            record = item['lookahead']
+            assert row['start'] < record['selection']['cycle'] < row['end']
+            assert self.pending_tail_commit is None, 'incomplete endpoint publication'
+            record['newestAfter'] = self.snapshot(self.write_index)
+            candidate = record['candidate']
+            record['tailAfter'] = self.snapshot(candidate['snapshot']['slot']) if candidate is not None else None
+            activation = self.generations[candidate['generation']]['activationCycle'] if candidate is not None else None
+            record['tailActivatedDuringCall'] = activation is not None and record['selection']['cycle'] < activation < row['end']
+            record['outcome'] = lookahead_outcome(record)
         if kind in self.EXTRA_CALLS[:3] + self.calibration_calls:
             if kind == self.EXTRA_CALLS[1]:
                 value = 2 if spec['primarySteps'] else 1
@@ -268,41 +471,38 @@ class ManifestPlannerForeground:
         generation = self.slots[slot]
         assert self.fifo and generation == self.fifo[-1]
         assert slot == (self.write_index - 1) % 24
-        assert any(row.get('planner', {}).get('kind') == self.EXTRA_CALLS[3] for row in self.fg.active)
+        calls = [row for row in self.fg.active if row.get('planner', {}).get('kind') == self.EXTRA_CALLS[3]]
+        assert len(calls) == 1
+        assert 'lookahead' in calls[0]['planner'], 'old-tail store without selection read'
+        record = calls[0]['planner']['lookahead']
         state = self.generations[generation]
         assert state['activationCycle'] is None
-        if generation not in self.blocked:
-            assert offset == 1 and value == old | 128 and not old & 128
-            assert not self.c.flag(7) and self.count >= 3
-            latest = state['latest']
-            assert latest['task'] == 0 and not old & 1 and latest['joinFlags'] & 1 and not latest['joinFlags'] & 2
-            assert not self.snapshot(self.write_index)['joinFlags'] & 2
-            self.blocked[generation] = dict(generation=generation, line=line, start=now,
-                                           before=deepcopy(latest), stores=1,
-                                           countAtAcquire=self.count, becameFollowing=False)
-            return
-        transaction = self.blocked[generation]
-        assert transaction['line'] == line
-        flags = old if offset == 1 else self.c.get(self.base + slot * pl.SLOT_SIZE + 1)
-        assert flags & 128, 'old-tail transaction lost its block'
-        transaction['stores'] += 1
-        if offset == 1:
-            assert old & 128 and value == old & ~128
+        transaction = self.pending_tail_commit
+        assert transaction is not None, 'old-tail store without successful second count read'
+        assert transaction['line'] == line == calls[0]['planner']['line']
+        assert transaction['generation'] == generation and transaction['slot'] == slot
+        assert not self.c.flag(7) and self.count == transaction['countAtCommit'] >= 3
+        assert offset in (0, pl.V_END, pl.V_END + 1), ('illegal old-tail field', generation, offset)
+        assert offset not in {store['offset'] for store in transaction['stores']}, 'duplicate endpoint byte store'
+        if offset == 0:
+            assert value == old | 2
+        assert not self.c.get(self.base + slot * pl.SLOT_SIZE + 1) & 128
+        transaction['stores'].append(dict(cycle=now, pc=self.clock.instruction_pc,
+            address=self.base + slot * pl.SLOT_SIZE + offset, offset=offset, old=old,
+            value=value, interruptsEnabled=False))
+        if len(transaction['stores']) == 3:
             latest = self.snapshot(slot)
             assert latest['immutableHex'] == transaction['before']['immutableHex']
             assert latest['startRate'] == transaction['before']['startRate']
             assert latest['remaining'] == transaction['before']['remaining']
             assert 0 <= latest['endRate'] <= latest['maximumRate']
-            assert latest['joinFlags'] in (transaction['before']['joinFlags'], transaction['before']['joinFlags'] | 2)
+            assert latest['joinFlags'] == transaction['before']['joinFlags'] | 2
             self.check_geometry(latest, state['expected'])
             state['latest'] = latest
-            transaction.update(end=now, after=deepcopy(latest), countAtRelease=self.count)
+            transaction.update(end=now, after=deepcopy(latest))
             self.tail_transactions.append(transaction)
-            del self.blocked[generation]
-        elif offset == 0:
-            assert value == old | 2
-        else:
-            assert offset in (pl.V_END, pl.V_END + 1), ('illegal old-tail field', generation, offset)
+            record['publication'] = transaction
+            self.pending_tail_commit = None
 
     def _observe_gpio(self, address, value):
         if address not in self.gpio_shadow:
@@ -338,13 +538,7 @@ class ManifestPlannerForeground:
                 active = c.get(q, 2)
                 following = (c.get(q+2) + 1) % 24 if active and self.count >= 2 else None
                 assert self.base + slot * pl.SLOT_SIZE != active, ('foreground overwrote active move', slot)
-                if slot == following:
-                    # The count>=3 acquisition excludes the reserved successor.
-                    # Earlier entries may then retire while this same blocked
-                    # tail is computed; Timer1 cannot reserve or activate it.
-                    generation = self.slots.get(slot)
-                    assert generation in self.blocked, ('foreground overwrote reserved move', slot)
-                    self.blocked[generation]['becameFollowing'] = True
+                assert slot != following, ('foreground overwrote reserved move', slot)
                 if slot in self.slots:
                     self._old_tail_store(slot, offset, old, value, line, now)
                     self.store_counts['oldTail'] += 1
@@ -407,7 +601,7 @@ class ManifestPlannerForeground:
                 state = self.generations[generation]
                 assert state['activationCycle'] is not None and state['retirementCycle'] is None
                 assert self.snapshot(state['slot'])['remaining'] == 0
-                assert generation not in self.blocked
+                assert self.pending_tail_commit is None
                 state['retirementCycle'] = now
                 self.retirements.append(dict(cycle=now, generation=generation, slot=state['slot'], countAfter=value))
                 del self.slots[state['slot']]
@@ -424,7 +618,7 @@ class ManifestPlannerForeground:
             generation = self.active_generation
             assert generation is not None
             state = self.generations[generation]
-            assert state['activationCycle'] is None and generation not in self.blocked
+            assert state['activationCycle'] is None and self.pending_tail_commit is None
             snapshot = self.snapshot(state['slot'])
             self.check_geometry(snapshot, state['expected'])
             assert snapshot['immutableHex'] == state['latest']['immutableHex']
@@ -503,7 +697,7 @@ class ManifestPlannerForeground:
     def can_finish(self):
         return (not self.fifo and self.count == 0 and self.active_generation is None
                 and len(self.logical_commits) == len(self.expected)
-                and not self.blocked and self.pending_read is None and self.pending_write is None)
+                and self.pending_tail_commit is None and self.pending_read is None and self.pending_write is None)
 
     def report(self, foreground):
         assert self.can_finish() and not self.active_bytes and self.vector_before is None
@@ -536,7 +730,12 @@ class ManifestPlannerForeground:
         for a, b in zip(self.count_events, self.count_events[1:]):
             occupancy[a['count']] += b['cycle'] - a['cycle']
         slots = [row['slot'] for row in self.publications]
-        return dict(publications=self.publications, activations=self.activations,
+        for call in self.calls:
+            if call['kind'] == self.EXTRA_CALLS[3] and call['lookahead']['publication'] is not None:
+                validate_tail_publication(call['lookahead']['publication'], call['lookahead'],
+                                          foreground['observedIclearIntervals'])
+        return dict(lookaheadSchema=LOOKAHEAD_SCHEMA,
+            publications=self.publications, activations=self.activations,
             retirements=self.retirements, pointerSelections=self.selections, pointerReleases=self.releases,
             oldTailTransactions=self.tail_transactions, logicalCommits=self.logical_commits,
             completedCalls=self.calls, foregroundStoreCounts=dict(self.store_counts),
