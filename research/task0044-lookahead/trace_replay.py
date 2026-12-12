@@ -57,8 +57,16 @@ def replay(paths, *, capacity=None, schedules=None, unpaced=None, diagonal=False
             if src.name == "pause-sense-offset.cpp" and capacity is not None:
                 with_capacity(src, dst, capacity, "fixtureQueueCapacity")
             elif src.name == "start-line-motion-case.inc":
-                dst.write_text(src.read_text() + "\n" +
-                               (root/"research/task0044-lookahead/trace_replay.inc").read_text())
+                body = src.read_text()
+                if env and "RFX_DIAG_TRACE" in env:
+                    compare = "        assert(fireAdvanceCompare());"
+                    assert body.count(compare) == 1
+                    body = body.replace(compare, """        const auto previousReverse=Extruder::current->reversePulses;
+        assert(fireAdvanceCompare());
+        if (Extruder::current->reversePulses!=previousReverse)
+            std::fprintf(stderr,"E-timer tick=%llu\\n",
+                (unsigned long long)(elapsedCpu-(uint64_t(ticks)*64+timer0Phase)));""")
+                dst.write_text(body + "\n" + (root/"research/task0044-lookahead/trace_replay.inc").read_text())
             elif src.name == "start-line-motion.py":
                 text = src.read_text()
                 key = '    if (!std::strcmp(argv[1],"prime-motion-complete")'

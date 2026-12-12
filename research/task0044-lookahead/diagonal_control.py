@@ -41,13 +41,13 @@ def cases():
                 yield f'radius-{radius}', length, 0, level, .125, 0, 0
 
 
-def line(tag, case):
+def line(tag, case, commands=500):
     shape, length, offset, level, carry, interval, pause = case
     x0, y0 = 10., 10.+offset
     if shape.startswith('radius-'):
         x0, y0 = 85., 20.
-    data = [tag, 500, carry, level, x0, y0, 0, interval, 50, pause]
-    for i in range(1, 501):
+    data = [tag, commands, carry, level, x0, y0, 0, interval, 50, pause]
+    for i in range(1, commands+1):
         d = length*i
         dx = d/math.sqrt(2)
         x, y = x0+dx, y0+dx*{'tilt05': 1.0005, 'tilt15': 1.0015}.get(shape, 1)
@@ -120,11 +120,14 @@ def compare(control, trial, tests, check_xy):
             assert max(elapsed) < 0 and all(int(b['dips']) == 0 for _, b in pairs)
 
 
-def measure(tests, out, *, root=ROOT, env=None, start_id=0):
+def measure(tests, out, *, root=ROOT, env=None, start_id=0, prefix_lengths=None):
+    lengths = [500]*len(tests) if prefix_lengths is None else list(prefix_lengths)
+    assert len(lengths) == len(tests)
     rows = replay((), diagonal=True, root=root, env=env,
-                  unpaced=(line(i, t) for i, t in enumerate(tests, start_id)))
+                  unpaced=(line(i, t, n) for i, (t, n) in enumerate(zip(tests, lengths), start_id)))
     writer = csv.writer(out, lineterminator='\n')
-    writer.writerow('shape length offset L carry us pause omitted packed grid pair empty low high dips middle_reverse forward reverse net ticks xy1_min xy1_max xy8_min xy8_max'.split())
+    header = 'shape length offset L carry us pause omitted packed grid pair empty low high dips middle_reverse forward reverse net ticks xy1_min xy1_max xy8_min xy8_max'.split()
+    writer.writerow(header if prefix_lengths is None else ['commands', *header])
     count = 0
     for result in rows.splitlines():
         if not result.startswith('diag '):
@@ -137,7 +140,8 @@ def measure(tests, out, *, root=ROOT, env=None, start_id=0):
         assert forward-reverse == net and ticks > 0
         assert middle <= reverse and (level or not reverse)
         assert not values[0]
-        writer.writerow((*test, *values))
+        record = (*test, *values)
+        writer.writerow(record if prefix_lengths is None else (lengths[count], *record))
         count += 1
     assert count == len(tests)
 

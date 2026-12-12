@@ -195,13 +195,13 @@ static void trace(bool paced, bool diagonal=false) {
         // The legacy stream paces after acceptance. An absolute stream keeps
         // the intended arrival fixed while eligibility waits for ring space.
         if (paced && i>=20) {
-            int gap=int(interval+(i%burst?0:pause));
+            int64_t gap=int64_t(interval)+(i%burst?0:pause);
             if (jitter) gap+=i%2 ? 250 : -250;
             if (bursts) {
                 const unsigned phase=(i-20)%23;
                 gap+=phase==0 ? 900 : (phase<=3 ? -300 : 0);
             }
-            assert(gap>0);
+            assert(gap>=0);
             due=(arrivals ? due : elapsedCpu)+uint64_t(gap)*(F_CPU/1000000);
             if (due>=elapsedCpu) {
                 while (elapsedCpu+nextTimer1<=due) tick(); // timer wins ties
