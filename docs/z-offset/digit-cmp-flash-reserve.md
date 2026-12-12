@@ -6,7 +6,13 @@
 
 The measurements below come from an **isolated local full-removal experiment**. No production, test, tool, default, menu or EEPROM change from that experiment is published. The existing Digit CMP implementation and saved-user behavior remain. These bytes are potential savings, not already free space in Task0043 or Main. A later shortage does not automatically authorize removal; the owner/integrator must select it and qualify the resulting image.
 
-The active baseline is Task0043 runtime head `1e2388c5d84c6b9524d6d6d27b2fe2c64904a855`, with documentation successor `262d29956dcd09529d03b7797d67a1b1ee673df1`. Its production tree is `56ed565c6975903f911e6dd72ad226958990baca`. [Current Task0043 checkpoint](../../coordination/tasks/Task0043.md) · [Earlier Flash/legacy-code audit](../first-layer-control/research/flash-retirement-audit-20261212.md).
+The removal experiment's baseline is Task0043 runtime head `1e2388c5d84c6b9524d6d6d27b2fe2c64904a855`, production tree `56ed565c6975903f911e6dd72ad226958990baca`. The current composition with Main5ce2 retains Digit CMP and independently recovers1258–1322 Flash bytes through the incorporated cleanups. Its measured RF2000/v2 growth reserves are1774/1814 bytes, with both recovery margins retained. The historical before/removal tables below are not overwritten or added to those new measurements. [Current resources and qualification boundary](../first-layer-control/research/qualification-repair-20261212.md#measured-resources-after-main-cleanup-digit-cmp-retained) · [Current Task0043 checkpoint](../../coordination/tasks/Task0043.md) · [Earlier retirement audit](../first-layer-control/research/flash-retirement-audit-20261212.md).
+
+### Separate factory-Off obligation
+
+This remains unimplemented: `EepromZoneDefaults.h` still supplies1 and `DigitCompensation.h::digitZEnabled_` still starts true. A later default-only change would use persistent2 and initial false while preserving the feature, menu, address0x09C9, validation of1/2 and actual live restore. A valid saved On/Off record must survive ordinary loading. Existing whole-block recovery for an invalid SenseOffset record and an explicit factory reset remain separate: for example, old Main's P0 record is invalid in Task0043's positive-P domain and is already subject to full-block repair. No new migration is implied.
+
+The independent factory literal in `tests/eeprom-zone-defaults.cpp` must change only its last switch byte. Its frozen historical FNV oracle must explicitly reconstruct historical byte1, rather than recalculating the old expected digests from the new default. Existing actual Session restore, full-load, byte-domain, UI toggle and explicitly enabled Digit-Z tests are the relevant preservation checks. This paragraph records preparation only; no default or user record is changed here.
 
 ## What Digit CMP does
 

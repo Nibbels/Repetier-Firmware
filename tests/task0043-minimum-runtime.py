@@ -32,7 +32,7 @@ def main():
     prepare = section(motion, "__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(", "} // prepareQueueMove")
     assert prepare.rfind("return QueueMoveResult::Rejected;") < prepare.index("if (noMotion) return QueueMoveResult::NoMotion;")
     assert prepare.index("if (noMotion) return QueueMoveResult::NoMotion;") < prepare.index(publication)
-    assert prepare.index(publication) < prepare.index("if (warmup) PrintLine::insertWaitMovesIfNeeded")
+    assert prepare.index(publication) < prepare.index("if (warmup) PrintLine::publishWarmup();")
     assert "friend class FirstModelLayer;" in header
     assert read("Repetier.h").index('#include "Motion.h"') < read("Repetier.h").index('#include "SenseOffsetMinimum.h"')
     # These are actual accepted lifecycle sites; the helper itself is compiled.

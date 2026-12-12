@@ -184,6 +184,74 @@ distinctions. The full EEPROM suite passes with the combined X45, narrowed
 serializer and positive-selection contracts. The complete candidate's fresh
 hosted workflows and original-image/resource acceptance remain the next gate.
 
+### Published composition and full-host follow-up
+
+Proof repair `a9d75930dea1d8204e3655ca20387acafe61b4db` is tree-identical
+to local preparation checkpoint `ace21d8bfe4af4698fa099c0bf9947269a41c727`
+referenced by the composition reviews. The combined published head is
+`8ed41f7060cbcb9258a27bd90de10841892dc6df`; its actual GitHub PR merge is
+`56a1c4bc490ce398fa8fedf341bd58d1301e4069`, with parents Main5ce2 and head8ed.
+That merge, head8ed and local `c1c2c2b9bb6e482c3759c45b0455e2b5972fc1a5`
+have the same complete tree `386a40ce3e6e145f9ade0224b451c01e861f6bed`.
+All three hosted workflows started: Canonical #2818 / `48918072151`, Native
+#1254 / `48918072085`, Supplemental #1774 / `48918072120`. This is a
+qualification round, not an accepted reference merely because it started.
+
+The complete local standard host runner traversed all 244 Python runners and
+the two standalone C++ tests. It exposed three test failures from two remaining
+Main API bindings: Fresh-runtime and ADC-commit still declared the retired
+`doEmergencyStop(StopReason)` stub, while minimum-runtime still searched for
+`insertWaitMovesIfNeeded`. The bounded follow-up removes the unused fixture
+enum/argument and binds the same publication-order assertion to the actual
+`publishWarmup()` call. No production source changes. The stop assertion,
+NoMotion/rejection ordering and every compiled negative control remain.
+
+All three affected runners pass after that correction: thirteen Fresh-runtime
+negative mutations, 144 actual ADC/commit cuts, 576 driver/context cases and
+six minimum-runtime mutations remain effective. Independent review found no
+issue in the two-line fixture adaptation. A replacement complete CI round is
+required; the earlier composition round is not silently relabelled green.
+
+One other local host failure is environmental: CU031's LeakSanitizer aborts
+because this execution environment uses ptrace. The unchanged CU031 oracle
+passes a separate diagnostic with ASan/UBSan and leak detection disabled. This
+does not constitute a local LeakSanitizer pass. No repository test, CI sanitizer
+flag or acceptance requirement is changed; the full hosted sanitizer remains
+mandatory. All remaining local host runners pass. No blanket local host PASS
+is claimed for the original standard invocation.
+
+## Measured resources after Main cleanup, Digit CMP retained
+
+One unchanged standard native four-board build was run on the exact shared
+tree above with firmware subtree
+`ea069b0f383e44286778c8fe8b70e463a2264099`. AVR GCC 7.3.0, all 28 executable
+toolchain hashes and the bootloader pin match the preceding standard build.
+The build date uses the actual PR-merge epoch. Every normal recovery, startup,
+vector and renewal verifier passes; both gaps below were checked against the
+actual map and application HEX end. This is local resource diagnosis; exact
+hosted Canonical/Native pair and linked-cost acceptance remain separate.
+
+| Board | Flash, bytes | Change from56ed | Global SRAM, bytes | SRAM change | Lower recovery gap | Upper bootloader gap | Growth after both required margins |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| RF1000 | 244692 | -1322 | 4410 | 0 | 256 | 9260 | 9004 |
+| RF2000 | 251922 | -1260 | 4551 | -2 | 256 | 2030 | 1774 |
+| RF2000v2 | 251882 | -1260 | 4571 | -2 | 256 | 2070 | 1814 |
+| RF2000-X44 | 246974 | -1258 | 4419 | 0 | 256 | 6978 | 6722 |
+
+Growth is `0x3e000 - Flash_total - 256` for the required upper reserve. The
+lower 256-byte recovery gap is already included in Flash_total and must not
+be subtracted twice. The same calculation reproduces the previous
+7682/514/554/5464-byte figures. Both margins stay intact. These are measured
+combined-image gains, not a sum of independent CU070 and Task0043 estimates.
+The standard native summary SHA-256 is
+`db791959ce45c1ac60dd0a78d60c8329d052b15bf1577c226dbd02a53f0326ba`;
+the previous56ed native summary is
+`3811a8848883531455248d3dbd32914433e215f791fc5815929da12c1c5baeea`.
+
+Digit CMP remains present. The separate older removal experiment's potential
+saving is not added to these already measured gains or claimed as reclaimed
+space. The test-only follow-up above leaves the firmware subtree unchanged.
+
 ## Evidence handling
 
 This note and the maintained regression source are the Git deliverable. Bulk

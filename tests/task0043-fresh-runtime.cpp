@@ -554,8 +554,7 @@ struct WorkingBedMesh{
 };
 bool requireNoScan(){return true;}
 #include "fresh-profile.inc"
-enum class StopReason {ZBlock};
-static void doEmergencyStop(StopReason){assert(false&&"X/E pressure fixture must not stop a Z-only move");}
+static void doEmergencyStop(){assert(false&&"X/E pressure fixture must not stop a Z-only move");}
 #include "fresh-pressure-stop.inc"
 static void pressureInhibitRoundTrip(){
     applyPressureStopDecision(PressureProtection::StopDecision::LimitExceeded);
