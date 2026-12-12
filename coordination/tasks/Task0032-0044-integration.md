@@ -1,6 +1,45 @@
 # Task0032 — Task0044 development integration, 12 December 2026
 
-## Current state
+## Current accepted development checkpoint — 12 December 2026
+
+Exact Main `64c42da17c0ee4893487846a4f9d5a4b33d03969` is now accepted for its bounded development scope: Canonical [#2842](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49029785714), Native/CMake/Pair [#1278](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49029785691), Supplemental [#1798](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49029785722), all SUCCESS/Attempt1. PR266 head e580a1f8/testmerge ab77093f31a032b7bbc7819ddf53c77b18a0158e passed [#2843](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49030005253), [#1279](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49030005258), [#1799](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49030005296), all SUCCESS/Attempt1. [PR266](https://github.com/Nibbels/Repetier-Firmware/pull/266) is now normally merged/closed on Main `f602147d837869ae81cdd9d4aa1fc15b13d114e1`, parents af0e61ba and e580a1f8. Complete recursive file/mode/blob union verified, all eight intervening excluded Markdown paths preserved, exactly three qualified UI/test changes; resulting firmware tree eb7a3d47370931a9e9ffc13a4f0f727d5b486509, full tree 408f1a00b2a63071d43bb278f74600b8e595b2d6. No other production or test change. New exact Main [Canonical #2844](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49035702437), [Native #1280](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49035702476), [Supplemental #1800](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49035702402) in progress. Do not treat PR measurements as a new Main build or start further functional integration until accepted.
+
+| Original ZIP | Artifact ID | Bytes | SHA-256 |
+|---|---:|---:|---|
+| 64c Canonical | 16642141393 | 83352628 | e113e9d2faef89122831dcd4abe49fa4aacd9d58f814f7e6ce533596b520300b |
+| 64c Native | 16641946963 | 30837716 | a574bc60c47c2a4205ee543ce588c63fb385ddd5dbbcf6bccb276db99e59fdf8 |
+| ab77093 Canonical | 16641749154 | 83327429 | 02d85a71951d8f1927da6b810f63a2521cd6abb7eafae5e9e2422591de450347 |
+| ab77093 Native | 16641603755 | 30811495 | 1e9c415e2e3c0fa345a8c558814f1bc37dc957adec996d8cc39fd3e61653ae66 |
+
+All four actual original ZIPs independently matched size and SHA-256, CRC of every member, no duplicates. On each pair: summaries bind the exact tested SHA and no failures; reconstruct all four Git Repetier trees from 199 actual staged sources per board (796 checks per pair; strict first #line name, .ino removes only generated Arduino include and appended newline, four non-staged Git entries/modes). 40 image/map/ELF hashes, 204 native object hashes and native input audit hashes/maps, four CMake report image/ELF bindings, A73 artifact-member hashes, 13 linked log identities including actual HeatWait cuts and both 256-B recovery reserves checked per pair. A73 releaseProof is false on both; no claim of global P0 or stack closure.
+
+Fresh independent **final-ZIP byte-pair audit** on both pairs: decoded all Intel HEX records (checksum, EOF, no overlaps, complete address domain); matched actual disassembly bytes and symbol bounds, all 197 far JMP stubs per board and exact multiset of resolved executable targets; compared every constructor pointer and every entry of the 14 same-image A73-proven switch-table ranges, checking equal resolved executable destinations; no unknown changed byte and equal EEPROM images. Differences respectively 702/455/426/467 (64c) and 707/530/671/611 (ab77093). Three additional deliberate mutations per pair (executable byte, stub destination, constructor pointer) rejected. The original hosted full pair executable passed all six negative checks, startup/CRT and provenance tests; its archived report binds exact Canonical digest and the internal Native ZIP before the report was appended. **The additional final-original byte audit is not a local rerun of the full original executable or of its startup/guard derivation**; it consumes the authenticated same-image A73 table ranges and is additional to, not a replacement for, the full hosted gate.
+
+| Board | 64c Flash | PR266 Flash | Saved | PR266 extra Flash beyond both recovery reserves | Static SRAM (both) | Conditional free SRAM 64c -> PR266 |
+|---|---:|---:|---:|---:|---:|---:|
+| RF1000 | 246312 | 245710 | 602 | 7986 | 5457 | 886 -> 886 |
+| RF2000 | 253646 | 252872 | 774 | 824 | 5600 | 767 -> 766 |
+| RF2000v2 | 253606 | 252832 | 774 | 864 | 5620 | 747 -> 746 |
+| RF2000-X44 | 248810 | 248202 | 608 | 5494 | 5466 | 869 -> 869 |
+
+## G1 shared-slot witness — current detached continuation
+
+[0b388ec2](https://github.com/Nibbels/Repetier-Firmware/commit/0b388ec2ba080300775cdb683e7354af2ecbb3c2) is the new detached test-only checkpoint atop 58f69cf6; verified remote blob 6da1cfbd64a401750ed3e3d7b84e1bfb190cd936 equals the locally executed witness (SHA256 4157f57e5146cac528c14d50ed229b38575e15c195bde7a38cd01e1b738beec4). The producer uses the shared grid oracle, binds the actual linked repeat guard even when inlined, checks eligibility, four exact masked bytes and unchanged ring metadata, tracks two logical generations per physical slot, both activations and logical retirements, first completion with physical slot retained, second with physical retirement. Previous pair guard path unchanged; grid identity contains both logical generations. No production changes. Not yet merged; independent energy/period consumers, repeat-specific negative controls and four-board coverage still open.
+
+Fresh local RF1000 executions on final original Canonical64c (ELF d838bffcd091e414f579ce0e115721402c5fa6839e29b113ba55ae31a7aed4aa, artifact 16642141393 above). Used its authenticated mesh-live-source.zip and actual staged tree, maintained ELF layout/HEX/disassembly bindings, exact prior observer blobs and patched checked blobs. Old unmodified observer reproduces failure at _old_tail_store (G1 6, slot 3, generation 2). Grid-only 58f passes that first transaction and next rejects real inlined repeat at G1 10 / slot4 / PC0xc094 (guard0xbf34, count4); this is not a production defect. New detached observer completes all three declared RF1000 cases with Exit0 and full physical XYZ and nominal/physical E balance. No new period consumer PASS inferred.
+
+| Case | Host G1 | Logical moving G1 | Physical new slots | Repeats | Grid updates | New X / E steps | Observed ACK-window RX B/s |
+|---|---:|---:|---:|---:|---:|---|---:|
+| x-quarter-96 | 96 | 24 | 17 | 7 | 20 | 24 / 0 | 5245.66 |
+| xe-quarter-96 | 96 | 36 | 26 | 10 | 1 | 24 / 12 | 4835.08 |
+| x-heterogeneous-64-128-256 | 3 | 3 | 3 | 0 | 2 | 448 / 0 | 3405.65 |
+
+All also execute the three 144-step declared prefix movements (432 X); final E pending and lead both zero. X/XE max physical occupancy 11/15, heterogeneous 6. These workloads are finite and not a sustained 20k/s admission proof, no full-ring-wrap coverage. Captures' original SHA256 / bytes: x-quarter 3f036cfff2f3ac88710faeb547b796210fe42bbc3a304c11cbc969b0b0df17ef / 15979632; xe-quarter 380843ecf4e60620df117b00a04b463168ad716e3bdc14d102faefd9d6eb7f28 / 20297592; heterogeneous 13231a4cd18fba500af9d0828c0d077d6c68d1032dd3cc821dcd6d866cb3a157 / 23389592. Local observations, reproducible from named source/image; no generated capture payload committed. Preserve old 2/24 reference and consider retention of actual64c Canonical as the selected pre-UI G1 reference through approved external bridge, not bulk archiving.
+
+Next: finish exact f602 qualification; review new observer's independent report/provenance and logical slot-period/energy semantics on XE/heterogeneous (grid exit != squared pair endpoint; repeat halves share descriptor but not phase or logical generation). Add repeat-specific negative controls and extend actual four-board and wrap evidence; then close joint service, timing, domain/stack and path quality. CU057 19/20 phase policy and CU062 migration remain as below. No new worker, hardware or release authorization.
+
+## Historical initial integration snapshot (superseded by current checkpoint)
+
 
 The owner forwarded Task0044's completed handoff and authorized continuation in 0032. [PR #265](https://github.com/Nibbels/Repetier-Firmware/pull/265) is now merged/closed on Main `64c42da17c0ee4893487846a4f9d5a4b33d03969`. This is a **development integration with exact Main qualification pending**, not the final joint motion/thermal acceptance. No hardware run or release authorization. No additional Worker A/B or Task0043/0044 owner work is requested; 0032/0039 now owns the common integration and remaining path-quality disposition. The old 2/24 accepted reference remains `1ed9569943d63e1a2487bc4e4202c1c1925b1db5`.
 
