@@ -3,7 +3,7 @@
 #include <cassert>
 
 // Host experiment, one owner. Integer bit patterns for binary32 fields.
-// Keep two independently planned entrances per move, even on a cache hit.
+// The materialized plan stores two entries. Grouped planning needs one word.
 // No assumptions about equality of distinct binary32 values.
 namespace study {
 
@@ -13,8 +13,10 @@ struct Prepared : Move {
     uint8_t primary, direction, flags, join, task;
 };
 
-class Cells {
-    enum : uint8_t { capacity = 48, keys = 2, extended = 255 };
+template<uint8_t Words, uint8_t Keys> class CellStore {
+    static_assert(Words == 1 || Words == 2, "one gain or two entrances");
+    static_assert(Keys > 0 && Keys <= 48, "profile count");
+    enum : uint8_t { capacity = 48, keys = Keys, extended = 255 };
     struct Profile {
         uint32_t fullSpeed, xyzNorm, absE, acceleration;
         uint16_t peak, advance;
@@ -25,17 +27,17 @@ class Cells {
         }
     };
     struct First {
-        uint32_t energy[2], distance;
+        uint32_t word[Words], distance;
         uint16_t lo[4], junction;
         uint8_t primary, direction, flags, join, task, tag;
     };
     struct Extra {
-        uint16_t hi[4];
+        uint16_t hi[2*Words];
         Profile profile;
     };
     union Cell { First first; Extra extra; };
-    static_assert(sizeof(Profile) == 20 && sizeof(First) == 28 &&
-                  sizeof(Extra) == 28 && sizeof(Cell) == 28, "cell layout");
+    static_assert(sizeof(Profile) == 20 && sizeof(First) == 20+4*Words &&
+                  sizeof(Extra) == sizeof(First) && sizeof(Cell) == sizeof(First), "cell layout");
     Cell cells[capacity];
     Profile profiles[keys];
     // Map logical ring positions directly to heads, independent of width.
@@ -53,10 +55,12 @@ class Cells {
     }
     uint32_t delta(uint8_t i, uint8_t axis) const {
         const First& a = first(i);
-        const uint32_t hi = a.tag == extended ? extra(i).hi[axis] : 0;
+        if (a.tag != extended) return a.lo[axis];
+        const uint32_t hi = axis < 2*Words ? extra(i).hi[axis] :
+                            (axis == 2 ? uint16_t(a.word[0]) : a.word[0] >> 16);
         return (hi << 16) | a.lo[axis];
     }
-    // Never evict a live entry. A third distinct profile simply costs
+    // Never evict a live entry. A miss with no free key costs
     // two cells. A full record also holds the high halves of all deltas.
     uint8_t choose(const Profile& p) const {
         uint8_t free = extended;
@@ -83,15 +87,19 @@ public:
 
         // All failure paths precede writes, including the wrap at cell 47.
         location[i] = write;
-        cells[write].first = First{{0,0},m.distance,{},m.junction,m.primary,
+        cells[write].first = First{{},m.distance,{},m.junction,m.primary,
                                    m.direction,m.flags,m.join,m.task,tag};
         for (uint8_t a = 0; a < 4; ++a)
             cells[write].first.lo[a] = uint16_t(m.delta[a]);
         if (tag == extended) {
             Cell& tail = cells[offset(write)];
             tail.extra = Extra{{},p};
-            for (uint8_t a = 0; a < 4; ++a)
+            for (uint8_t a = 0; a < 2*Words; ++a)
                 tail.extra.hi[a] = uint16_t(m.delta[a] >> 16);
+            // In the small layout only a one-cell move caches its gain.
+            // Two-cell moves retain the exact upper Z and E halves here.
+            if (Words == 1)
+                cells[write].first.word[0] = (m.delta[2] >> 16) | (m.delta[3] & 0xffff0000UL);
         } else {
             if (!refs[tag]) profiles[tag] = p;
             ++refs[tag];
@@ -109,8 +117,15 @@ public:
         }
         used -= tag == extended ? 2 : 1;
     }
-    uint32_t& rate(uint8_t b, uint8_t i) { return cells[location[i]].first.energy[b]; }
-    uint32_t rate(uint8_t b, uint8_t i) const { return first(i).energy[b]; }
+    bool single(uint8_t i) const { return first(i).tag != extended; }
+    uint32_t& rate(uint8_t b, uint8_t i) {
+        assert(b < Words && (Words == 2 || single(i)));
+        return cells[location[i]].first.word[b];
+    }
+    uint32_t rate(uint8_t b, uint8_t i) const {
+        assert(b < Words && (Words == 2 || single(i)));
+        return first(i).word[b];
+    }
     Move get(uint8_t i) const {
         const First& h = first(i);
         const Profile& p = profile(i);
@@ -140,7 +155,7 @@ public:
 // A ceiling for the model only. The three allowances refer to an active
 // PrintLine, two raw (XYZ,E,reciprocal) vectors and legacy queue controls.
 // Verify the eventual linked layout, scratch lifetimes and ISR separately.
-using PackedRing = Ring<48, Cells>;
+using PackedRing = Ring<48, CellStore<2,2>>;
 constexpr unsigned projectedBytes = sizeof(PackedRing) + 65 + 40 + 5;
 static_assert(projectedBytes <= 1565, "exceeds the historical static queue symbol");
 } // namespace study

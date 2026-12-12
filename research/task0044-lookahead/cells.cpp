@@ -34,7 +34,7 @@ static Prepared record(uint32_t steps, uint32_t key) {
 
 struct Verify {
     PackedRing q;
-    Grouped<8> grouped;
+    Grouped<8,2> grouped;
     GroupWork counts;
     Ring<48> plain;
     std::deque<Prepared> original;
@@ -44,6 +44,7 @@ struct Verify {
         assert(q.size() == original.size() && q.size() == plain.size());
         for (unsigned i = 0; i < q.size(); ++i) {
             assert(identical(q.storage().unpack(q.position(i)),original[i]));
+            assert(identical(grouped.unpack(i),original[i]));
             assert(q.entry(i) == plain.entry(i));
         }
         assert(!q.entry(q.size()) && !plain.entry(plain.size()));
@@ -147,5 +148,5 @@ int main() {
     std::printf("PASS cells: 50000 appends, %u full retries, %zu B ring, %u B projected\n",
                 rejected,sizeof(PackedRing),projectedBytes);
     std::printf("PASS group entries, %zu B grouped, %zu B projected, max %u reads\n",
-                sizeof(Grouped<8>),sizeof(Grouped<8>)+110,v.counts.worst);
+                sizeof(Grouped<8,2>),sizeof(Grouped<8,2>)+110,v.counts.worst);
 }

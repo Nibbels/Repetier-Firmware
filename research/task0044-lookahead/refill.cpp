@@ -40,8 +40,8 @@ static Prepared sample(Path path, unsigned i) {
 // A brake consumes the actual remaining energy. After the two committed
 // exits, no further plan update may be assumed. Only immutable local caps
 // and the zero tail are available. This view cannot query a group.
-template<uint8_t Width> struct BrakeView {
-    const Grouped<Width>& q;
+template<uint8_t Width, uint8_t Keys> struct BrakeView {
+    const Grouped<Width,Keys>& q;
     uint8_t size() const { return q.size(); }
     Move move(uint8_t i) const { return q.move(i); }
     uint32_t entry(uint8_t i) const {
@@ -60,15 +60,15 @@ struct Stats {
     unsigned minClocksPerVisit = UINT32_MAX;
 };
 
-template<uint8_t Width = 8>
+template<uint8_t Width = 8, uint8_t Keys = 6>
 static Stats run(const char* label, Path path, unsigned limit, unsigned burst = 1,
                  BrakeAudit* audit = nullptr) {
     const unsigned count = audit ? 96 : 2048;
-    PackedRing q;
-    Grouped<Width> grouped;
+    Ring<48,CellStore<2,Keys>> q; // materialized reference, same storage decisions
+    Grouped<Width,Keys> grouped;
     Result parallel;
     BrakeAudit halted;
-    const BrakeView<Width> view{grouped};
+    const BrakeView<Width,Keys> view{grouped};
     Ring<48> prefix, full;
     Counts all;
     Stats s;
@@ -138,9 +138,10 @@ static Stats run(const char* label, Path path, unsigned limit, unsigned burst = 
     // At most Width-1 initial singles, then aligned groups and at
     // most one final single. At most 47 future moves per query.
     if (Width == 8) assert(s.groups.worst <= 12);
-    std::printf("  G%u groups %u singles %u total %u worst %u builds %u\n",
-                unsigned(Width),s.groups.groups,s.groups.singles,s.groups.reads(),
-                s.groups.worst,s.groups.builds);
+    std::printf("  G%u K%u groups %u singles %u total %u worst %u builds %u "
+                "recomputed %u projected %zu B\n",
+                unsigned(Width),unsigned(Keys),s.groups.groups,s.groups.singles,s.groups.reads(),
+                s.groups.worst,s.groups.builds,s.groups.recomputed,sizeof(grouped)+110);
     return s;
 }
 
@@ -171,7 +172,12 @@ int main() {
         run("X16/15",Path::Uneven,n);
         run("X4",Path::Tiny,n);
         const auto mixed = run("feeds",Path::VaryFeed,n);
-        assert(mixed.minOccupancy == (n == 24 ? 24 : 30));
+        assert(mixed.minOccupancy == n);
+        if (n == 48) {
+            const auto prior = run<8,2>("feeds",Path::VaryFeed,n);
+            assert(prior.minOccupancy == 30 && prior.groups.recomputed);
+            assert(!mixed.groups.recomputed && mixed.motion.ticks < prior.motion.ticks);
+        }
         const auto burst = run("X16",Path::Straight,n,8);
         assert(burst.minOccupancy == n-7 && burst.peakBurst > burst.peakAppend);
     }

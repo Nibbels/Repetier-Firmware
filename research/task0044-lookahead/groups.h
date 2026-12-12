@@ -7,13 +7,15 @@
 namespace study {
 
 struct GroupWork {
-    unsigned queries = 0, singles = 0, groups = 0, builds = 0, worst = 0;
+    unsigned queries = 0, singles = 0, groups = 0, builds = 0, worst = 0, recomputed = 0;
     unsigned reads() const { return singles + groups; }
 };
 
-template<uint8_t Width> class Grouped {
+template<uint8_t Width, uint8_t Keys = 6> class Grouped {
     static_assert(Width >= 2 && 48%Width == 0, "aligned groups must divide the ring");
-    Cells slots;
+    CellStore<1,Keys> slots;
+    struct Summary { uint32_t cap, sum; };
+    Summary block[48/Width];
     uint32_t fixed[3] = {}; // inherited entry plus exits of at most two moves
     uint8_t head = 0, n = 0, locked = 0;
     static constexpr uint32_t top = uint32_t(maxRate)*maxRate;
@@ -26,29 +28,36 @@ template<uint8_t Width> class Grouped {
         return sq(lower(m.junction,lower(m.peak,move(i-1).peak)));
     }
 
+    static uint32_t clipped(const Move& m) {
+        const uint64_t wide = gain(m);
+        return wide < top ? uint32_t(wide) : top;
+    }
+    uint32_t deltaEnergy(uint8_t k, GroupWork& work) const {
+        if (slots.single(k)) return slots.rate(0,k);
+        ++work.recomputed;
+        return clipped(slots.get(k));
+    }
+
     // For entrance k the backward function has the form
     // B_k(x) = min(C_k, G_k + x). Composition has exactly the same
     // form. Top is an absorbing bound for nonnegative energies.
-    // Reuse bank 0 for each gain, bank 1 for the cap and gain of an
-    // aligned group (first two records). No extra arrays or wide sums.
+    // An aligned group can wrap into the front group. A surviving
+    // fragment at the front then uses only individual move bounds.
     void extend(uint8_t k, const Move& m, GroupWork& work) {
-        const uint64_t wide = gain(m);
-        const uint32_t g = wide < top ? uint32_t(wide) : top;
-        slots.rate(0,k) = g;
+        const uint32_t g = clipped(m);
+        if (slots.single(k)) slots.rate(0,k) = g;
         const uint8_t offset = k%Width;
         // A group missing its start can only be the oldest partial
         // group. Its remaining entries will be read individually.
         if (offset > n) return;
         const uint32_t c = n ? cap(n) : 0;
         ++work.builds;
-        if (!offset) {
-            slots.rate(1,k) = c;
-            return;
+        Summary& b = block[k/Width];
+        if (!offset) b = Summary{c,g};
+        else {
+            b.cap = smaller(b.cap,b.sum+c);
+            b.sum = smaller(top,b.sum+g);
         }
-        const uint8_t begin = k-offset;
-        const uint32_t sum = offset == 1 ? slots.rate(0,begin) : slots.rate(1,begin+1);
-        slots.rate(1,begin) = smaller(slots.rate(1,begin),sum+c);
-        slots.rate(1,begin+1) = smaller(top,sum+g);
     }
 
     // Find the next exit, folding the suffix from left to right. The
@@ -58,20 +67,21 @@ template<uint8_t Width> class Grouped {
     uint32_t resolve(uint8_t i, uint32_t in, GroupWork& work) const {
         const unsigned before = work.reads();
         ++work.queries;
-        const uint32_t g = slots.rate(0,index(i));
+        const uint32_t g = deltaEnergy(index(i),work);
         uint32_t best = smaller(top,in+g), distance = 0;
         uint8_t at = i+1;
         while (at < n && distance < best) {
             const uint8_t k = index(at);
             const uint8_t count = n-at;
             if (!(k%Width) && count >= 2) {
-                best = smaller(best,distance+slots.rate(1,k));
-                distance += slots.rate(1,k+1);
+                const Summary& b = block[k/Width];
+                best = smaller(best,distance+b.cap);
+                distance += b.sum;
                 at += count < Width ? count : Width;
                 ++work.groups;
             } else {
                 best = smaller(best,distance+cap(at));
-                distance += slots.rate(0,k);
+                distance += deltaEnergy(k,work);
                 ++at;
                 ++work.singles;
             }
@@ -85,6 +95,7 @@ template<uint8_t Width> class Grouped {
     }
 public:
     uint8_t size() const { return n; }
+    Prepared unpack(uint8_t i) const { return slots.unpack(index(i)); }
     uint8_t committed() const { return locked; }
     Move move(uint8_t i) const { return slots.get(index(i)); }
     uint32_t entry(uint8_t i) const { assert(i <= locked); return fixed[i]; }
