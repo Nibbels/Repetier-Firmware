@@ -9,6 +9,7 @@ struct ScanPressure {
 }
 static bool active=false,latestOwned=false;
 static unsigned beforeVisits=0,beforeStarts=0,beforePublications=0,beforeRetries=0;
+static unsigned beforeConfirmations=0;
 static unsigned deliveries=0,referenceBegins=0,deniedBaselines=0;
 #include "session-core.inc"
 static bool sessionValid(){return active&&SessionDelivery::phase!=SessionDelivery::Phase::Revoked;}
@@ -37,6 +38,7 @@ static void tick(int16_t digits){
     const auto previous=clockMs;++clockMs;
     SessionDelivery::timeWrapSeen|=clockMs<previous;
     beforeVisits=oracleVisits;beforeStarts=oracleStarts;beforePublications=oraclePublications;beforeRetries=oracleRetries;
+    beforeConfirmations=oracleConfirmations;
     const auto d=deliveries;
     const bool admitted=!Printer::printJob.emergencyLocked();
     Commands::serviceStrainGauge();

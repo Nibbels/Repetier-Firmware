@@ -5,6 +5,8 @@
 
 void WRITE(int pin, bool high) {
     assert(pin >= Z_DIR_PIN && pin <= Y_STEP_PIN);
+    if (pin == Z_DIR_PIN) fixtureZDirection = high;
+    if (pin == Z_STEP_PIN) fixtureZStep = high;
     if (high != gpioLevels[pin]) {
         if (pin == X_STEP_PIN || pin == Y_STEP_PIN) {
             const uint8_t axis = pin == X_STEP_PIN ? X_AXIS : Y_AXIS;

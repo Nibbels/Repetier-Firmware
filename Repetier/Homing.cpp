@@ -169,7 +169,11 @@ void Printer::homeZAxis() {
         // Establish the unlearned first-layer state for the next print.
         layers.resetTracking(int32_t(axisStepsPerMM_[Z_AXIS]));
         zOffset.clearSenseOffset(axisStepsPerMM_[Z_AXIS]);
-        senseOffsetControl.setThresholdDigits(0);
+        {
+            InterruptProtectedBlock lock;
+            senseOffsetControl.revokeObservationLocked();
+            senseOffsetControl.expectOffsetLocked(zOffset.effectiveSteps());
+        }
         senseOffsetControl.resetWindow();
 
         InterruptProtectedBlock noInts;

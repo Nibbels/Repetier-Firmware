@@ -25,7 +25,8 @@ void observe(uint32_t now,uint8_t events){
     assert(oracleVisits==beforeVisits+1);
     const uint8_t want=(oracleStarts!=beforeStarts?StrainGauge::Started:0)
         |(oraclePublications!=beforePublications?StrainGauge::Published:0)
-        |(oracleRetries!=beforeRetries?StrainGauge::Failed:0);
+        |(oracleRetries!=beforeRetries?StrainGauge::Failed:0)
+        |(oracleConfirmations!=beforeConfirmations?StrainGauge::Confirmed:0);
     assert(events==want);
     if(want&StrainGauge::Failed)oracleRevoked=true;
     if(events&StrainGauge::Failed)phase=Phase::Revoked;

@@ -183,6 +183,15 @@ struct UIDisplay {
 namespace Printer {bool canStartPanelJog(){return false;}}
 // The real panel pushMenu includes a branch not entered by this replay.
 struct InterruptProtectedBlock {InterruptProtectedBlock(){} ~InterruptProtectedBlock(){}};
+constexpr int16_t EMERGENCY_PAUSE_DIGITS_MAX=11000;
+#include "SenseOffsetControl.h"
+namespace Printer {
+SenseOffsetControl senseOffsetControl{180};
+// The storage/presentation fixture supplies successful-load selection reset;
+// actual P/minimum/offset publication is exercised by eeprom-storage and the
+// Task0043 load/job-boundary replays.
+void beginSenseOffsetSelection(){assert(!terminal);senseOffsetControl.beginSelection();}
+}
 #define UI_STATUS(x) uid.setStatusP(PSTR(x));
 #define UI_STATUS_UPD(x) {uid.setStatusP(PSTR(x));uid.refreshPage();}
 void showInformation(const char*,const char*,const char*);

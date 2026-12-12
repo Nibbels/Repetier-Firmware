@@ -58,7 +58,7 @@ constexpr int expectedPauseIntervalMs = 100;
 constexpr int expectedPauseSamples = 10;
 constexpr int expectedStopIntervalMs = 10;
 constexpr int expectedStopSamples = 3;
-constexpr int expectedSenseIntervalMs = 50;
+constexpr int expectedDigitIntervalMs = 50;
 constexpr long parkY = 200 * 160L, parkZ = 30 * static_cast<long>(zStepsPerMm), parkE = 280;
 
 millis_t clockMs = 0;
@@ -79,6 +79,10 @@ int incompleteReturns = 0;
 int incomingReads = 0, objectOutputs = 0;
 unsigned meshDepthReads = 0;
 unsigned strainGaugeReads = 0;
+unsigned acceptedSenseConversions = 0, completedSenseDecisions = 0;
+void (*duringSenseCommit)() = nullptr;
+bool learningMotionOwned = false;
+void stopLearningMotion();
 void (*duringMove)(long, long, long, long) = nullptr;
 void (*duringHeatWait)() = nullptr;
 std::function<void()> thermalWaitTick;
@@ -147,6 +151,7 @@ void allowInterrupts() { interruptsEnabled = true; }
 void forbidInterrupts() { interruptsEnabled = false; }
 }
 
+class FirstModelLayer;
 namespace Printer {
 extern ExtrusionCompensation extrusionCompensation;
 }
@@ -187,6 +192,8 @@ template<int Number> struct Pin {
 #include "GCodeModes.h"
 #include "PressureMeasurement.h"
 #include "StrainGauge.h"
+#include "PressureFeatures.h"
+#include "ScanProbe.h"
 #include "StartLine.h"
 #include "ExtrusionPlanner.h"
 #include "MoveTarget.h"
@@ -252,6 +259,12 @@ struct DmsInput {
     bool timed = false;
     uint32_t startedAt = 0;
     StrainGauge::Sample published{};
+    // Supplied ADC boundary events for the shared lifecycle replay. The real
+    // driver/TWI acknowledgment is independently covered by fresh-runtime.
+    bool fresh = false;
+    uint8_t events = StrainGauge::None;
+    uint32_t freshStartedAt = 0;
+    StrainGauge::Sample freshPublished{};
 
     void tick() {
         if (++clockMs - startedAt < 125)
@@ -262,22 +275,52 @@ struct DmsInput {
 } dmsInput;
 
 bool StrainGauge::history(uint8_t age, Sample& sample) const {
+    if (dmsInput.fresh) {
+        if (age || !dmsInput.freshPublished.sequence) return false;
+        sample = dmsInput.freshPublished;
+        return true;
+    }
     if (age || (dmsInput.timed && !dmsInput.published.sequence))
         return false;
     sample = dmsInput.timed ? dmsInput.published : Sample{clockMs, clockMs, 1, forceDigits};
     return true;
 }
 
-StrainGauge::Availability StrainGauge::latest(uint32_t, Sample& sample) const {
+StrainGauge::Availability StrainGauge::latest(uint32_t now, Sample& sample) const {
     ++strainGaugeReads;
     if (dmsInput.disconnected || dmsInput.wrongConfiguration)
         return Availability::Fault;
-    return history(0, sample) ? Availability::Ready : Availability::Waiting;
+    if (!history(0, sample)) return Availability::Waiting;
+    // The fresh lifecycle fixture uses the same production age predicate as
+    // final metadata validation. Untimed legacy scan input remains explicit.
+    return !dmsInput.fresh || sampleFreshFor(now, sample) ? Availability::Ready : Availability::Fault;
 }
 
 StrainGauge::Availability StrainGauge::latestForScan(uint32_t now, Sample& sample) const {
     return latest(now, sample);
 }
+
+uint8_t StrainGauge::service(uint32_t now, TriggerMode) {
+    assert(interruptsEnabled);
+    const uint8_t events = dmsInput.events;
+    dmsInput.events = None;
+    if (events & Started) dmsInput.freshStartedAt = now;
+    if (events & Published) {
+        assert(dmsInput.fresh && now - dmsInput.freshStartedAt >= 125);
+        dmsInput.freshPublished = {dmsInput.freshStartedAt, now,
+            uint16_t(dmsInput.freshPublished.sequence + 1), forceDigits};
+        // Supplied hardware frame, one retained slot. Let the actual
+        // currentFreshFor implementation inspect the real owner's cache;
+        // do not replace its identity/age decision with a fixture boolean.
+        history_[0] = dmsInput.freshPublished;
+        historyNext_ = historySize_ = 1;
+        availability_ = Availability::Ready;
+    }
+    if (events & Failed) availability_ = Availability::Fault;
+    return events;
+}
+
+namespace Calibration { ScanPressure scanPressure; }
 
 namespace Printer {
 extern PrintPause pause;
@@ -285,6 +328,7 @@ extern PrintJob printJob;
 extern StartLine startLine;
 ZOffset zOffset;
 SenseOffsetControl senseOffsetControl{SENSIBLE_PRESSURE_MAX_OFFSET};
+extern FirstModelLayer senseOffsetMinimum;
 PressureProtection pressureProtection;
 StrainGauge strainGauge;
 ExtrusionPlanner extrusionPlanner;
@@ -380,7 +424,8 @@ void latchMotionFault(){assert(false && "valid fixture parking must be represent
 void applyAdvanceSettings();
 void homeZAxis();
 void homeDigits();
-void enableSenseOffsetnow();
+void beginSenseOffsetSelection();
+void loseSenseOffsetReferenceLocked();
 void admitPrintMotion();
 char anyHomeDir(uint8_t axis) {
     assert(axis == Z_AXIS);
@@ -428,12 +473,19 @@ void requestInterruptPause() {
     Printer::pause.request(PrintPause::Destination::Park);
 }
 
+bool fixtureZDirection = false, fixtureZStep = false;
 bool READ(int pin) {
     const int32_t motor = Printer::zMotion.motorSteps();
     if (pin == Z_MIN_PIN)
         return motor > 0;
+    if (pin == Z_DIR_PIN) return fixtureZDirection;
     assert(pin == Z_MAX_PIN);
     return motor < 200000;
+}
+void WRITE(int pin, bool high) {
+    assert(!interruptsEnabled && (pin == Z_DIR_PIN || pin == Z_STEP_PIN));
+    if (pin == Z_DIR_PIN) fixtureZDirection = high;
+    else fixtureZStep = high;
 }
 
 #include "RMathBounds.h"
@@ -456,6 +508,11 @@ struct TemperatureController {
     uint8_t sensorType = 1;
     bool fresh = true; // Independently controlled sample age at the actual wait boundary.
     bool readingFresh(uint32_t = 0) const { return fresh; }
+    bool displayReadingFresh(uint32_t = 0) const { return fresh; }
+    // Supplied thermal state declares a just-published display reading at
+    // query time. Actual converted timestamps/age endpoints have their own
+    // thermal-cadence replay; this fixture retains a finite 151 ms budget.
+    uint16_t displayReadingValidFor(uint32_t) const { return fresh ? 151 : 0; }
     bool isSensorDefect() const { return false; }
     bool isSensorDecoupled() const { return false; }
     uint16_t heaterCutoffC = 275;
@@ -650,6 +707,8 @@ struct PrintLine {
     }
 };
 
+#include "SenseOffsetMinimum.h"
+namespace Printer {FirstModelLayer senseOffsetMinimum;}
 PrintLine PrintLine::direct;
 bool PrintLine::publishesMove = true;
 
@@ -746,6 +805,7 @@ struct UIDisplay {
 enum FirmwareState { Paused, Processing, WaitHeater };
 namespace Commands {
 bool panelJogEntryAllowed();
+void serviceStrainGauge();
 void checkForPeriodicalActions(FirmwareState);
 enum class MotionWait { QueueAndZ, AllOutputs };
 enum class PauseWait { Resume, Cancel };
@@ -793,12 +853,6 @@ struct GCodeInput {
     }
     static bool dispatchDeferred() { return false; }
 };
-
-unsigned queuedSenseOffsetEnables = 0;
-void queueTask(QueueTask task) {
-    assert(task == QueueTask::EnableSenseOffset);
-    ++queuedSenseOffsetEnables;
-}
 
 void showIdle() {}
 #define X45_IS_CASE_FAN 0
@@ -991,6 +1045,7 @@ void executeSettledNominalSlot(PrintLine* move, bool queued) {
 
 void withStartLine(const std::function<void()>& action) {
     assert(!duringPeriodicActions);
+    if (learningMotionOwned) stopLearningMotion();
     PrintLine::linesCount = 0;
     skipPrimeAt = primePolls + 1;
     duringPeriodicActions = [&] {
@@ -1007,6 +1062,7 @@ void withStartLine(const std::function<void()>& action) {
 
 void poll() {
     clockMs += expectedPauseIntervalMs + 1;
+    Commands::serviceStrainGauge();
     handleStrainGaugeFeatures(clockMs);
     recalculateZCompensation();
 }
@@ -1015,6 +1071,89 @@ void sample(short force, int count = 1) {
     forceDigits = force;
     for (int i = 0; i < count; ++i)
         poll();
+}
+
+void startLearningMotion(int32_t z) {
+    // Explicit executor input for this lifecycle fixture: an ordinary flat
+    // positive XY/E move has entered its first actual step at height z.
+    auto& queue = PrintLine::queue;
+    queue.clear();
+    auto& move = queue.writeSlot();
+    move = PrintLine{};
+    move.setAxisSteps(X_AXIS, 100000);
+    move.setAxisSteps(E_AXIS, 100000);
+    move.primaryAxis = X_AXIS;
+    move.stepsRemaining = 99999;
+    move.joinFlags |= FLAG_JOIN_EXTRUDING;
+    Printer::zMotion.setNominalSteps(z);
+    {
+        InterruptProtectedBlock lock;
+        Printer::senseOffsetMinimum.publish(move, z, true, false, true,
+                                             int32_t(Printer::stepsPerMm(Z_AXIS)));
+    }
+    queue.publish(true);
+    queue.activateFront();
+    activateLearningMinimum(move);
+    StepExecutor::queueMoving = true;
+    learningMotionOwned = true;
+}
+
+void stopLearningMotion() {
+    InterruptProtectedBlock lock;
+    Printer::senseOffsetControl.revokeObservationLocked();
+    StepExecutor::queueMoving = false;
+    PrintLine::queue.clear();
+    learningMotionOwned = false;
+}
+
+void supplySenseEvent(uint8_t events) {
+    assert(dmsInput.events == StrainGauge::None);
+    dmsInput.events = events;
+    Commands::serviceStrainGauge();
+    assert(dmsInput.events == StrainGauge::None);
+}
+
+void settleLearningCorrection() {
+    // Run the real coupled CMP publication and physical correction owner.
+    // Ordinary moving-mesh tracking stays live after the one-shot barrier.
+    recalculateZCompensation();
+    InterruptProtectedBlock lock;
+    unsigned pulses = 0;
+    while (!Printer::zMotion.correctionSettledLocked()) {
+        assert(Printer::zMotion.stepCorrection());
+        ZMotion::finishPulse();
+        assert(++pulses < 10000);
+    }
+}
+
+void freshSamples(short force, unsigned count = 1) {
+    forceDigits = force;
+    dmsInput.fresh = true;
+    for (unsigned i = 0; i < count; ++i) {
+        // Consume any dirty numeric window before the new conversion, and
+        // require an actual published/applied correction before its start.
+        supplySenseEvent(StrainGauge::None);
+        settleLearningCorrection();
+        supplySenseEvent(StrainGauge::None);
+        ++clockMs;
+        supplySenseEvent(StrainGauge::Started);
+        ++clockMs;
+        supplySenseEvent(StrainGauge::Confirmed);
+        if (StepExecutor::queuedMotionMoving() && Printer::pause.allowsQueueAdvance()
+            && !Printer::extrusionOutput.blocked()) {
+            PrintLine pulse;
+            pulse.moveE = pulse.positiveE = true;
+            pulse.delta[E_AXIS] = 1;
+            InterruptProtectedBlock lock;
+            // Actual admitted queued base E and actual physical COMPA drain;
+            // these occur after the Confirmed service call has returned.
+            executeSettledNominalSlot(&pulse, true);
+        }
+        clockMs += 124;
+        supplySenseEvent(StrainGauge::Published);
+        handleStrainGaugeFeatures(clockMs);
+    }
+    dmsInput.fresh = false;
 }
 
 void digitZero() {
@@ -1117,18 +1256,14 @@ void pressurePause() {
     // Exact boundaries and rollover on the actual independent controllers.
     {
         PressureProtection protection;
-        SenseOffsetControl sense(180);
         const uint32_t t = UINT32_MAX - 5;
         int16_t average = 0;
         assert(!protection.checkPause(t, 0, true, average));
         assert(protection.sampleStop(t, 0) == PressureProtection::StopDecision::Sampling);
-        assert(sense.takeSampleSlot(t));
         assert(!protection.pauseSampleDue(t + expectedPauseIntervalMs));
         assert(protection.pauseSampleDue(t + expectedPauseIntervalMs + 1));
         assert(!protection.stopSampleDue(t + expectedStopIntervalMs));
         assert(protection.stopSampleDue(t + expectedStopIntervalMs + 1));
-        assert(!sense.takeSampleSlot(t + expectedSenseIntervalMs));
-        assert(sense.takeSampleSlot(t + expectedSenseIntervalMs + 1));
     }
     GCode command;
     command.S = -99999;
@@ -1390,7 +1525,10 @@ void Printer::offsetRelativeStepsCoordinates(long x, long y, long z, long e, Dir
 }
 
 void parkAndResume() {
-    sample(printingForce, 9);
+    // Saved On remains supported, including force-following Z while parked.
+    Printer::digitCompensation.setDigitZEnabled(true);
+    startLearningMotion(256);
+    freshSamples(printingForce, 9);
     assert(Printer::zOffset.senseMicrometers() == initialClearance && Printer::senseOffsetControl.inLearningRange());
     const long firstTarget = Printer::zMotion.correctionTarget();
     const long originalY = Printer::directCurrentSteps[Y_AXIS];
@@ -1398,6 +1536,8 @@ void parkAndResume() {
 
     Printer::pause.request(PrintPause::Destination::Park);
     assert(Printer::pause.isPaused() && !Printer::pause.isSettled());
+    assert(!Printer::senseOffsetControl.inLearningRange());
+    stopLearningMotion(); // Supplied completion of the queued brake.
     assert(!Printer::pause.menuPauseActive()); // Request is not a menu pause yet.
     sample(0);
     assert(Printer::zOffset.senseMicrometers() == initialClearance && !Printer::senseOffsetControl.inLearningRange());
@@ -1434,6 +1574,10 @@ void parkAndResume() {
     Printer::zOffset.adjustWithBedButton(-Z_OFFSET_BUTTON_STEPS, 10000, zStepsPerMm);
     assert(offset.manualMicrometers() == firstManual + Z_OFFSET_BUTTON_STEPS);
     assert(offset.senseMicrometers() == initialClearance - Z_OFFSET_BUTTON_STEPS);
+    {
+        InterruptProtectedBlock lock;
+        Printer::senseOffsetControl.expectOffsetLocked(offset.effectiveSteps());
+    }
 
     clockMs += EXTRUDER_CURRENT_PAUSE_DELAY + 1;
     Printer::pause.serviceStandby(clockMs);
@@ -1446,33 +1590,39 @@ void parkAndResume() {
     assert(Printer::directCurrentSteps[E_AXIS] == manualExtruderPosition);
     assert(Printer::zMotion.correctionTarget() == firstTarget);
 
-    sample(printingForce, 9);
+    startLearningMotion(256);
+    freshSamples(printingForce, 9);
     assert(offset.senseMicrometers() == initialClearance - Z_OFFSET_BUTTON_STEPS);
-    sample(printingForce);
+    freshSamples(printingForce);
     assert(offset.senseMicrometers() > initialClearance - Z_OFFSET_BUTTON_STEPS);
 }
 
 void pauseBetweenPolls() {
-    sample(printingForce, 9);
+    startLearningMotion(256);
+    freshSamples(printingForce, 9);
     pollDuringMoves = false;
     Printer::pause.request(PrintPause::Destination::InPlace);
+    assert(!Printer::senseOffsetControl.inLearningRange());
+    stopLearningMotion();
     Printer::pause.serviceMotion();
     assert(Printer::pause.resume() && Printer::pause.allowsQueueAdvance());
 
-    sample(printingForce, 9);
+    startLearningMotion(256);
+    freshSamples(printingForce, 9);
     assert(Printer::zOffset.senseMicrometers() == initialClearance);
-    sample(printingForce);
+    freshSamples(printingForce);
     assert(Printer::zOffset.senseMicrometers() > initialClearance);
 }
 
 void interruptDuringLearning() {
-    sample(printingForce, 9);
-    // Let the poll capture its pause state and the nominal Z. Enter a queued
-    // pause just before the lock that would publish the SenseOffset update.
-    onInterrupt = requestInterruptPause;
-    interruptBeforeLock = 5;
-    sample(printingForce);
-    assert(!interruptBeforeLock && Printer::pause.isPaused() && !Printer::pause.isSettled());
+    startLearningMotion(256);
+    freshSamples(printingForce, 9);
+    // Inject the actual queued pause at the unmasked numeric/commit boundary,
+    // after preparation. No lock-count guess can move this assertion earlier.
+    duringSenseCommit = [] { duringSenseCommit = nullptr; requestInterruptPause(); };
+    freshSamples(printingForce);
+    assert(!duringSenseCommit && Printer::pause.isPaused() && !Printer::pause.isSettled());
+    assert(!Printer::senseOffsetControl.inLearningRange());
     assert(Printer::zOffset.senseMicrometers() == initialClearance);
 }
 
@@ -1480,53 +1630,78 @@ void senseOffsetWindow() {
     const auto& offset = Printer::zOffset;
     const auto& controller = Printer::senseOffsetControl;
     forceDigits = printingForce;
-    clockMs += expectedSenseIntervalMs;
+    clockMs += expectedDigitIntervalMs;
     handleStrainGaugeFeatures(clockMs);
     assert(!controller.inLearningRange());
+    sample(printingForce, 40);
+    assert(offset.senseMicrometers() == initialClearance && !acceptedSenseConversions);
 
-    sample(printingForce, 9);
+    startLearningMotion(256);
+    freshSamples(printingForce, 9);
     assert(offset.senseMicrometers() == 20 && controller.inLearningRange());
-    sample(printingForce);
+    const unsigned accepted = acceptedSenseConversions;
+    for (unsigned i = 0; i < 40; ++i) handleStrainGaugeFeatures(clockMs);
+    assert(acceptedSenseConversions == accepted && offset.senseMicrometers() == 20);
+    freshSamples(printingForce);
     assert(offset.senseMicrometers() == 33);
-    sample(printingForce, 4);
+    // Every actual S change retires the half-window. The next decision needs
+    // ten new conversions after its real Z publication and settlement.
+    freshSamples(printingForce, 9);
     assert(offset.senseMicrometers() == 33);
-    sample(printingForce);
+    freshSamples(printingForce);
     assert(offset.senseMicrometers() == 46);
-    sample(printingForce, 5);
+    freshSamples(printingForce, 10);
     assert(offset.senseMicrometers() == 56); // Taper once above a quarter of the cap.
-    sample(3300, 5);
-    assert(offset.senseMicrometers() == 57); // A falling average adds one micrometre.
+    freshSamples(3300, 10);
+    assert(offset.senseMicrometers() == 57);
 
     Printer::zMotion.setNominalSteps(257);
-    sample(printingForce);
+    freshSamples(printingForce);
     assert(offset.senseMicrometers() == 57 && !controller.inLearningRange());
     Printer::zMotion.setNominalSteps(256);
-    sample(printingForce, 9);
+    freshSamples(printingForce, 9);
     assert(offset.senseMicrometers() == 57);
-    sample(printingForce);
+    freshSamples(printingForce);
     assert(offset.senseMicrometers() == 67);
 
     withStartLine([&] {
         Printer::zMotion.setNominalSteps(256);
-        sample(printingForce, 12);
+        freshSamples(printingForce, 12);
         assert(offset.senseMicrometers() == 67 && !controller.inLearningRange());
     });
-    sample(-3150, 10);
+    startLearningMotion(256);
+    freshSamples(-3150, 10);
     assert(offset.senseMicrometers() == 67 && controller.inLearningRange());
-    sample(-9000, 5);
+    const unsigned beforeFive = completedSenseDecisions;
+    freshSamples(-9000, 4);
+    assert(completedSenseDecisions == beforeFive && offset.senseMicrometers() == 67);
+    freshSamples(-9000);
     assert(offset.senseMicrometers() == 76);
 
-    // M3912 cleared learned layers. The same positive-sum window
-    // must close above the explicit pre-layer 1mm boundary now.
+    // M3912 clears display/fade layers. Learning still belongs to the actual
+    // executed minimum, and the 1 mm boundary itself is ineligible.
     assert(!Printer::layers.currentLayerSteps() && Printer::layers.fadeStartSteps()==1280);
     Printer::zMotion.setNominalSteps(Printer::layers.fadeStartSteps()+1);
-    sample(-9000);
+    freshSamples(-9000);
     assert(offset.senseMicrometers() == 76 && !controller.inLearningRange());
     Printer::zMotion.setNominalSteps(Printer::layers.fadeStartSteps());
-    sample(-9000, 4);
+    freshSamples(-9000, 10);
+    assert(offset.senseMicrometers() == 76 && !controller.inLearningRange());
+    Printer::zMotion.setNominalSteps(256);
+    freshSamples(-9000, 9);
     assert(offset.senseMicrometers() == 76);
-    sample(-9000);
-    assert(offset.senseMicrometers() == 88);
+    freshSamples(-9000);
+    assert(offset.senseMicrometers() == 91);
+
+    // Preserve the old numerical falling-average oracle on the actual owner;
+    // runtime changes in S now reset that trend before further observations.
+    SenseOffsetControl numeric(180);
+    const SenseOffsetControl::Limits limits{3000, 180};
+    SenseOffsetControl::Decision decision{};
+    for (unsigned i = 0; i < 10; ++i) decision = numeric.observe(6000, 20, limits);
+    assert(decision.completed && decision.increment == 13);
+    for (unsigned i = 0; i < 5; ++i) decision = numeric.observe(3300, 33, limits);
+    assert(decision.completed && decision.increment == 1);
 }
 
 void senseOffsetSettings() {
@@ -1538,76 +1713,71 @@ void senseOffsetSettings() {
     assert(controller.storedLimits().thresholdDigits == old.thresholdDigits);
     assert(controller.storedLimits().maxMicrometers == old.maxMicrometers);
     EEPROM::allowCommit = true;
-    GCode command;
-    command.P = 3200;
-    command.S = 55;
     const unsigned beforeCommit = EEPROM::persistenceCommits;
-    configureSenseOffset(&command);
+    EEPROM::storeSenseOffsetSettings(3200, 55, true, true);
     assert(EEPROM::persistenceCommits == beforeCommit + 1);
-    assert(queuedSenseOffsetEnables == 1 && controller.limits().thresholdDigits == senseThreshold);
+    assert(controller.limits().thresholdDigits == senseThreshold);
     assert(controller.limits().maxMicrometers == 55);
     assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
     assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX) == 55);
     const unsigned beforeQueue = FixtureEeprom::reads;
-    Printer::enableSenseOffsetnow();
+    Printer::beginSenseOffsetSelection();
     assert(FixtureEeprom::reads == beforeQueue);
     assert(controller.limits().thresholdDigits == 3200);
 
-    // The queue accepts only stored thresholds strictly inside its bounds.
+    // Both positive endpoints are valid saved settings, with one shared cap.
     FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_DIGITS, EMERGENCY_PAUSE_DIGITS_MAX);
     FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX, 300);
     EEPROM::publishSenseOffsetSettings();
-    const unsigned beforeInvalidQueue = FixtureEeprom::reads;
-    Printer::enableSenseOffsetnow();
-    assert(FixtureEeprom::reads == beforeInvalidQueue);
     const auto limits = controller.limits();
-    assert(limits.thresholdDigits == 3200 && limits.maxMicrometers == 55);
+    assert(limits.thresholdDigits == EMERGENCY_PAUSE_DIGITS_MAX && limits.maxMicrometers == 300);
+    assert(Printer::senseOffsetControl.setThresholdDigits(1600));
     FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_DIGITS, 3200);
     FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX, 55);
     EEPROM::publishSenseOffsetSettings();
 
-    command.explicitP = true;
-    command.P = 0;
-    command.S = 0;
-    configureSenseOffset(&command);
-    assert(queuedSenseOffsetEnables == 1 && !controller.limits().thresholdDigits);
+    assert(!Printer::senseOffsetControl.setThresholdDigits(0));
+    assert(controller.limits().thresholdDigits == 1600 && controller.limits().maxMicrometers == 55);
     assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
-    sample(printingForce, 10);
-    assert(Printer::zOffset.senseMicrometers() == initialClearance);
 
     Printer::disableCMPnow();
     sample(printingForce);
     assert(!Printer::zOffset.senseMicrometers() && Printer::zOffset.manualMicrometers() == 50);
 
-    // The Mod Menu wraps through its endpoints without overwriting the saved threshold.
+    // Live keys saturate at the positive endpoints without EEPROM publication.
+    assert(controller.limits().thresholdDigits == 1600);
+    assert(Printer::senseOffsetControl.setThresholdDigits(500));
     uid.senseOffsetDownAction();
-    assert(controller.limits().thresholdDigits == EMERGENCY_PAUSE_DIGITS_MAX * 0.8);
-    uid.senseOffsetUpAction();
-    assert(controller.limits().thresholdDigits == 0);
-    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
-    for (int i = 0; i < 10; ++i)
-        uid.senseOffsetUpAction();
     assert(controller.limits().thresholdDigits == 500);
-    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 500);
+    uid.senseOffsetUpAction();
+    assert(controller.limits().thresholdDigits == 600);
+    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
+    assert(Printer::senseOffsetControl.setThresholdDigits(EMERGENCY_PAUSE_DIGITS_MAX));
+    uid.senseOffsetUpAction();
+    assert(controller.limits().thresholdDigits == EMERGENCY_PAUSE_DIGITS_MAX);
     uid.senseOffsetDownAction();
-    assert(controller.limits().thresholdDigits == 400);
-    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 500);
+    assert(controller.limits().thresholdDigits == EMERGENCY_PAUSE_DIGITS_MAX - 250);
+    assert(FixtureEeprom::readWord(EPR_RF_MOD_SENSEOFFSET_DIGITS) == 3200);
 }
 
 void senseOffsetLimitInterrupt() {
-    sample(printingForce, 9);
-    // Activate a tighter cap from the step queue just before the increment write.
+    startLearningMotion(256);
+    freshSamples(printingForce, 9);
+    // Supply a settings publication just before the increment write.
     FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_DIGITS, 4500);
     FixtureEeprom::seedWord(EPR_RF_MOD_SENSEOFFSET_OFFSET_MAX, 21);
-    EEPROM::publishSenseOffsetSettings();
     const unsigned beforeInterrupt = FixtureEeprom::reads;
-    onInterrupt = Printer::enableSenseOffsetnow;
-    interruptBeforeLock = 5;
-    sample(printingForce);
-    assert(!interruptBeforeLock && Printer::senseOffsetControl.limits().maxMicrometers == 21);
+    duringSenseCommit = [] {
+        duringSenseCommit = nullptr;
+        assert(Printer::senseOffsetControl.publishStoredLimits(4500,21));
+    };
+    freshSamples(printingForce);
+    assert(!duringSenseCommit && Printer::senseOffsetControl.limits().maxMicrometers == 21);
     assert(FixtureEeprom::reads == beforeInterrupt);
     assert(Printer::zOffset.senseMicrometers() == initialClearance);
-    sample(printingForce, 5);
+    freshSamples(printingForce, 9);
+    assert(Printer::zOffset.senseMicrometers() == initialClearance);
+    freshSamples(printingForce);
     assert(Printer::zOffset.senseMicrometers() == 21);
 }
 
@@ -2060,7 +2230,8 @@ void homeBetweenPrints() {
     layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     planMove(oldLayer, true);
     assert(layers.fadeStartSteps() == oldLayer && bedMeshFadeEndSteps() == oldLayer + fadeSpan);
-    sample(printingForce, 9);
+    startLearningMotion(oldLayer);
+    freshSamples(printingForce, 9);
     assert(Printer::zOffset.senseMicrometers() == initialClearance);
 
     const long manualZ = Printer::zOffset.manualMicrometers();
@@ -2069,13 +2240,17 @@ void homeBetweenPrints() {
     Printer::extrusionCompensation.publishRatio(ExtrusionCompensation::prepareRatio(0.5f));
     Printer::extrusionCompensation.restoreRemainderUnits(ExtrusionCompensation::prepareRatio(0.75f));
 
+    stopLearningMotion();
+    // The accepted prior-job boundary opens a new selected minimum. Homing
+    // itself preserves P and owns only the physical/numeric reference reset.
+    Printer::beginSenseOffsetSelection();
     Printer::homeZAxis();
     assert(!Printer::zMotion.compensationEnabled() && Printer::zMotion.isHomed());
     assert(!Printer::zMotion.nominalSteps() && !Printer::zMotion.motorSteps());
     assert(Printer::zOffset.manualMicrometers() == manualZ && Printer::zOffset.senseMicrometers() == 0);
     assert(Printer::zMotion.correctionTarget() == 0);
     assert(Printer::extrusionCompensation.ratio() == 0.0f && Printer::extrusionCompensation.remainderUnits() == ExtrusionCompensation::prepareRatio(0.0f));
-    assert(Printer::senseOffsetControl.limits().thresholdDigits == 0 && !Printer::senseOffsetControl.inLearningRange());
+    assert(Printer::senseOffsetControl.limits().thresholdDigits == senseThreshold && !Printer::senseOffsetControl.inLearningRange());
     assert(layers.fadeStartSteps() == defaultMin && bedMeshFadeEndSteps() == defaultMin + fadeSpan);
     planMove(0, false, true, false); // An E-only move must not confirm the pre-home candidate.
     assert(!layers.currentLayerSteps() && !layers.previousLayerSteps());
@@ -2089,15 +2264,17 @@ void homeBetweenPrints() {
     assert(layers.fadeStartSteps() == newLayer && bedMeshFadeEndSteps() == newLayer + fadeSpan);
     assert(layers.currentLayerSteps() == newLayer && !layers.previousLayerSteps());
 
-    // Re-enable SenseOffset before the first DMS poll of the new job.
+    // Homing retains the selected P before the first DMS poll of the new job.
     Printer::zMotion.setNominalSteps(newLayer);
     Printer::senseOffsetControl.setThresholdDigits(senseThreshold);
-    sample(printingForce, 9);
+    startLearningMotion(newLayer);
+    freshSamples(printingForce, 9);
     assert(!Printer::zOffset.senseMicrometers());
-    sample(printingForce);
+    freshSamples(printingForce);
     assert(Printer::zOffset.senseMicrometers() > 0);
 
     // A print without M3912 can learn the model layer even with no separate Z move.
+    stopLearningMotion();
     Printer::homeZAxis();
     assert(layers.fadeStartSteps() == defaultMin);
     const long layerWithoutPrime = 451; // 0.352 mm rounded to steps
@@ -2278,7 +2455,8 @@ void preLayerFade() {
     Printer::digitCompensation.setDigitZEnabled(false);
     Printer::senseOffsetControl.setThresholdDigits(senseThreshold);
     Printer::zMotion.setNominalSteps(640); // 0.5mm: formerly above 0.33mm.
-    sample(printingForce, 20);
+    startLearningMotion(640);
+    freshSamples(printingForce, 20);
     assert(!layers.currentLayerSteps() && layers.fadeStartSteps() == 1280);
     assert(Printer::digitCompensation.feedrateFactor() == 1.0f);
     assert(Printer::digitCompensation.extrusionFactor() == 1.0f);
@@ -2351,6 +2529,8 @@ void digitFlowSamples() {
         assert(regulator.extrusionFactor()==1 && regulator.feedrateFactor()==1);
     }
     auto& compensation = Printer::digitCompensation;
+    // Preserve the combined Digit Flow / active Digit-Z reference trace.
+    compensation.setDigitZEnabled(true);
     compensation.setFlowProfile({1500, 4500, -70, -83});
     planMove(256, true);
     Printer::zMotion.setNominalSteps(256);
@@ -2380,7 +2560,7 @@ void digitFlowSamples() {
     }
     readAt(50, 5500, 0);
 
-    // SenseOffset's 50 ms deadline also feeds the shared Digit-Z filter.
+    // Digit compensation retains its independent 50 ms cached-read deadline.
     Printer::zMotion.setNominalSteps(257);
     readAt(51, 4500, 1);
     check(4500, 0.30f, 0.99f, 1034, 81);
@@ -2792,8 +2972,7 @@ void automaticCompensation() {
     meshAvailable=false;
     fixtureReference(0);
     sense.publishStoredLimits(1250,70);
-    sense.setAutoStart(true);
-    sense.setThresholdDigits(0);
+    Printer::beginSenseOffsetSelection();
     GCode offset;
     offset.S=47;
     setManualZOffset(&offset);
@@ -2860,10 +3039,9 @@ void automaticCompensation() {
     // printer; that never enables a correction or starts force learning.
     job.finishPrintMotion();
     Printer::disableCMPnow();
-    sense.setThresholdDigits(0);
     move.X=18;
     assert(Printer::queueGCodeCoordinates(&move) && job.isPrinting());
-    assert(!Printer::zMotion.compensationEnabled() && !sense.limits().thresholdDigits);
+    assert(!Printer::zMotion.compensationEnabled() && sense.limits().thresholdDigits==640);
 }
 
 void scanExtrusionAdmission() {
@@ -4375,7 +4553,7 @@ void moveReserve() {
     };
     check(0, 0, 0);
     for (int i = 0; i < MoveQueue::capacity - 1; ++i) {
-        queue.publishTask(QueueTask::EnableSenseOffset);
+        queue.publishTask(QueueTask::Pause);
         queue.activateFront();
         queue.retireFront();
         HAL::allowInterrupts();
@@ -4397,7 +4575,7 @@ void moveReserve() {
 
     // Reused task and warmup slots can contain geometry from an earlier move.
     queue.writeSlot() = travel;
-    queue.publishTask(QueueTask::EnableSenseOffset);
+    queue.publishTask(QueueTask::Pause);
     queue.writeSlot() = travel;
     queue.writeSlot().flags = FLAG_WARMUP;
     queue.publish(true);
@@ -5647,13 +5825,19 @@ void initializeOffsets() {
     Printer::zMotion.setMotorReference(256 + Printer::directCurrentSteps[Z_AXIS]);
     Printer::zOffset.setManualMicrometers(50, zStepsPerMm);
     Printer::senseOffsetControl.setThresholdDigits(senseThreshold);
-    Printer::senseOffsetControl.setMaxMicrometers(initialClearance);
-    sample(3 * senseThreshold, 10);
+    assert(Printer::senseOffsetControl.publishStoredLimits(senseThreshold,SENSIBLE_PRESSURE_MAX_OFFSET));
+    // Supplied initial physical clearance for the independent motion tests.
+    // Learning cases below supply unique conversion events for every increment.
+    const auto initial = Printer::zOffset.prepareSenseIncrement(initialClearance,
+        SENSIBLE_PRESSURE_MAX_OFFSET, zStepsPerMm);
+    {
+        InterruptProtectedBlock lock;
+        Printer::zOffset.applySenseIncrement(initial);
+        Printer::senseOffsetControl.expectOffsetLocked(Printer::zOffset.effectiveSteps());
+    }
     assert(Printer::zOffset.senseMicrometers() == initialClearance);
-    Printer::senseOffsetControl.setThresholdDigits(0);
+    sample(3 * senseThreshold, 10);
     sample(printingForce, 40);
-    Printer::senseOffsetControl.setMaxMicrometers(SENSIBLE_PRESSURE_MAX_OFFSET);
-    Printer::senseOffsetControl.setThresholdDigits(senseThreshold);
 }
 
 int main(int argc, char** argv) {

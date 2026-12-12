@@ -87,6 +87,7 @@ class PrintLine {
     friend class MoveQueue;
     friend class MotionPlanner;
     friend class StepExecutor;
+    friend class FirstModelLayer;
 
 private:
     uint8_t joinFlags;
@@ -379,6 +380,7 @@ public:
                                             uint16_t xyAccelerationLimit = 0);
     // Reserve the slot while the caller publishes the offset targets under its timer lock.
     static void reserveDirectMove(bool stoppable) {
+        Printer::senseOffsetControl.revokeObservationLocked();
         direct.task = stoppable ? DIRECT_PREPARING_STOPPABLE : DIRECT_PREPARING;
     }
     static void prepareDirectMove(const int32_t steps[4], bool stoppable, float explicitFeedrate = 0,

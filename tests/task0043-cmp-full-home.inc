@@ -9,16 +9,14 @@ static HomeCase homeCase;
 static unsigned moves, emergencyVisits, thermalVisits, pressureVisits, delayVisits, servicePhase, uiVisits;
 static unsigned latePublications;
 static uint32_t clockNow;
-static bool finishSelection(bool admitted,int16_t p){
-    InterruptProtectedBlock lock;return senseOffsetControl.finishPresetLocked(admitted,p);
-}
 static void checkSelection(){
     assert(senseOffsetControl.limits().thresholdDigits==1600&&"selected P survives full Z home");
     eq(1600,180);saved(2400,180);
-    assert(!senseOffsetControl.beginPreset());
-    assert(!finishSelection(false,0));
-    assert(!senseOffsetControl.beginPreset()&&"full Z context cleanup rearmed recognition");
-    eq(1600,180);saved(2400,180);
+    InterruptProtectedBlock lock;
+    if(!observerRetired)
+        assert(!senseOffsetControl.beginObservationLocked()
+               &&"full Z context cleanup reopened an old observation");
+    assert(!senseOffsetControl.prepareObservationLocked());
 }
 namespace GCodeInput {
 void serviceEmergencyInput(){
@@ -37,7 +35,7 @@ void serviceStrainGauge(){
     assert(layers.currentLayerSteps()==100&&layers.fadeStartSteps()==100);
     if(!pressureVisits)assertPhysical(50);
     checkSelection();
-    serviceSenseOffset(false,0,{false,false});
+    beginSenseOffsetService(clockNow);
     assertPhysical(0);assert(zOffset.effectiveSteps()==0&&!senseOffsetControl.inLearningRange());
     checkSelection();++pressureVisits;servicePhase=3;
 }
@@ -104,9 +102,13 @@ bool Printer::queueRelativeMMCoordinates(float x,float y,float z,float e,float s
 #include "full-home-source.inc"
 static void resetHome(HomeCase selected){
     assert(interruptsEnabled&&!beforeLock&&!stepHigh);
-    assert(!finishSelection(false,0));senseOffsetControl.resetSelection();decode({2400,180,false,true});
-    assert(senseOffsetControl.beginPreset()&&senseOffsetControl.preparePreset()&&finish());
-    eq(1500,180);senseOffsetControl.setThresholdDigits(1600);checkSelection();
+    observerRetired=false;
+    {InterruptProtectedBlock lock;senseOffsetControl.discardObservationLocked();senseOffsetMinimum=FirstModelLayer{};}
+    assert(decode({2400,180,true}));beginSenseOffsetSelection();
+    eq(2400,180);assert(senseOffsetControl.setThresholdDigits(1600));
+    {InterruptProtectedBlock lock;
+     assert(senseOffsetControl.beginObservationLocked()&&senseOffsetControl.prepareObservationLocked());}
+    checkSelection();
     scan=prime=paused=blockAll=false;calibration=unlocked=true;
     printJob=PrintJob{};printJob.admitPrintMotion();
     xyReferenceFlags=0;setXYHomed(xHomedMask,true);setXYHomed(yHomedMask,true);zMotion.setHomed(true);
@@ -117,7 +119,7 @@ static void resetHome(HomeCase selected){
     minSwitchClosed=directionPositive=false;stepRises=0;
     enableCMPnow();assert(zMotion.compensationEnabled());
     layers.resetTracking(1280);senseOffsetControl.resetWindow();
-    assert(zOffset.setPersistentOffset({1280,-10},0,1280));sample(9);
+    assert(zOffset.setPersistentOffset({1280,-10},0,1280));seedSenseWindow(9);
     assertPhysical(0);assert(senseOffsetControl.inLearningRange());
     assert(zOffset.setPersistentOffset({1280,-10},50,1280));assert(zOffset.effectiveSteps()==64);
     extrusionCompensation.publishRatio(1);extrusionCompensation.restoreRemainderUnits(17);
@@ -162,6 +164,8 @@ int main(){
         assert(printJob.stopBraking()==(expected.which==HomeCase::LateStop));
         assert(printJob.motionEmergencyPending()==(expected.which==HomeCase::LateTerminal));
         checkSelection();
+        {InterruptProtectedBlock lock;
+         assert(!senseOffsetControl.takeObservationLocked()&&"full Z home revived a prepared old observation");}
         std::printf("Task0043 full Z home %s: moves=%u CMP-visits=%u homed=%u P=1600 consumed PASS\n",expected.name,moves,pressureVisits,unsigned(expected.homed));
         ++count;totalMoves+=moves;
     }

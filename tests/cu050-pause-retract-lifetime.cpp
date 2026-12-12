@@ -22,6 +22,9 @@ struct InterruptProtectedBlock {
     InterruptProtectedBlock() {}
     ~InterruptProtectedBlock() {}
 };
+constexpr int16_t EMERGENCY_PAUSE_DIGITS_MAX=11000;
+#include "SenseOffsetControl.h"
+#include "ZOffset.h"
 struct UIDisplay {
     struct ScopedActionExclusion {
         explicit ScopedActionExclusion(UIDisplay&) {}
@@ -81,6 +84,7 @@ namespace Commands {
 }
 using Move=std::array<int32_t,4>;
 namespace Printer {
+    SenseOffsetControl senseOffsetControl{180};
     PrintPause pause;
     ExtrusionOutput extrusionOutput;
     struct {void cancel(){}} idleStatus;
@@ -104,7 +108,7 @@ namespace Printer {
     void setAxisMaxFeedrate(uint8_t,float f){feed=f;}
     void applyToolMotionSettings(float steps,float f,float){calibration[E_AXIS]=steps;feed=f;}
     void latchMotionFault(){++faults;blockAll=true;}
-    struct {void refreshSteps(float){}} zOffset;
+    ZOffset zOffset;
     struct {void resetTracking(int32_t){}} layers;
     // Derived travel and durable transport are fixture boundaries; the real
     // LiveSettings::finishMotion and Extruder::applyCurrentSettings run below.

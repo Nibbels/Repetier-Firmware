@@ -1,4 +1,6 @@
 // CU-011 independent boundary replay; actual code extracted by companion script.
+// Motion admission no longer dispatches a separate SenseOffset activation task;
+// the actual minimum/runtime replay covers first eligible executed geometry.
 #include <cassert>
 #include <cmath>
 #include <cstdint>
@@ -52,12 +54,8 @@ bool areAxisHomed() { return homed; }
 bool heatingInhibited() { return false; }
 float flowMultiplier() { return 1; }
 struct Digit { float extrusionFactor() const { return 1; } } digitCompensation;
-struct Z { bool compensationEnabled() const { return true; } } zMotion;
-struct Sense { bool autoStart() const { return true; } } senseOffsetControl;
 struct Inactivity { unsigned calls=0; void recordActivity(uint32_t t) { assert(t==123); ++calls; } } inactivity;
 struct Prime { bool skipRequested() const { return false; } } startLine;
-unsigned activations=0;
-void enableSenseOffsetnow() { ++activations; }
 void admitPrintMotion();
 bool queueGCodeCoordinates(GCode*);
 bool queueRelativeMMCoordinates(float,float,float,float,float,bool,QueueMoveMode,uint16_t);
@@ -113,7 +111,6 @@ void reset() {
     Printer::moveTarget=MoveTarget{};
     Printer::gcodeModes=GCodeModes{};
     Printer::feedrate=10;
-    Printer::activations=0;
     Printer::inactivity.calls=0;
     Printer::blockAll=false;
     Com::info.clear(); Com::error.clear();
@@ -151,7 +148,7 @@ int main() {
             assert(Printer::gcodeModes.relativeEOverride()==eOverride);
             assert(Printer::gcodeModes.relativeE()==(g==91 || eOverride));
             assert(Com::info.empty() && Com::error.empty());
-            assert(!observed.calls && Printer::printJob.isIdle() && !Printer::activations);
+            assert(!observed.calls && Printer::printJob.isIdle());
             assert(Printer::inactivity.calls==0); // modal state is not machine activity
             ++cases;
         }
@@ -171,13 +168,11 @@ int main() {
             const bool published=disposition==QueueMoveResult::Published;
             assert(Printer::inactivity.calls==unsigned(published));
             assert(Printer::printJob.isPrinting()==published);
-            assert(Printer::activations==unsigned(published));
             assert(Printer::feedrate==(disposition==QueueMoveResult::Rejected ? 10 : 20));
             if (published) {
                 assert(Printer::moveTarget.machineMM(X_AXIS)==(relative ? 12 : 7));
                 assert(Printer::moveTarget.machineMM(E_AXIS)==(relative ? 3 : 2));
                 dispatch(GCodeInput::host(g,0x0008,11));
-                assert(Printer::activations==1); // only first idle -> print transition
                 assert(Printer::inactivity.calls==2);
             }
             ++cases;
@@ -193,7 +188,7 @@ int main() {
     for (uint16_t g : {21,12345,65535}) {
         reset();
         dispatch(GCodeInput::host(g));
-        assert(!observed.calls && Printer::printJob.isIdle() && !Printer::activations);
+        assert(!observed.calls && Printer::printJob.isIdle());
         assert(Printer::inactivity.calls==0 && Com::info.empty() && Com::error.empty());
         ++cases;
     }
@@ -206,19 +201,19 @@ int main() {
         if (deny==4) Printer::blockAll=true;
         if (deny==5) Printer::printJob.beginTransportEmergency();
         dispatch(GCodeInput::host(1,0x0108,5,0,1200));
-        assert(!observed.calls && !Printer::printJob.isPrinting() && !Printer::activations);
+        assert(!observed.calls && !Printer::printJob.isPrinting());
         assert(Printer::feedrate==10 && Printer::moveTarget.machineMM(X_AXIS)==0);
         assert(Printer::inactivity.calls==0);
         ++cases;
     }
     reset();
     dispatch(GCodeInput::host(1,0x0008,std::numeric_limits<float>::infinity()));
-    assert(!observed.calls && Printer::printJob.isIdle() && !Printer::activations);
+    assert(!observed.calls && Printer::printJob.isIdle());
     ++cases;
     reset();
     dispatch(GCodeInput::host(1,0x0140,0,2,1200)); // E-only
     assert(observed.calls==1 && observed.ordinaryHost && !observed.wobble);
-    assert(Printer::printJob.isPrinting() && Printer::activations==1);
+    assert(Printer::printJob.isPrinting());
     ++cases;
 
     // Real typed firmware-relative path: no host admission, no host floor,
@@ -234,7 +229,7 @@ int main() {
                 assert(ok==(disposition!=QueueMoveResult::Rejected));
                 assert(observed.calls==1 && !observed.ordinaryHost && !observed.wobble);
                 assert(observed.mode==mode && observed.optimize==uint8_t(!wait) && observed.cap==500);
-                assert(Printer::printJob.isIdle() && !Printer::activations && Printer::feedrate==10);
+                assert(Printer::printJob.isIdle() && Printer::feedrate==10);
                 assert(Printer::moveTarget.machineMM(X_AXIS)==(disposition==QueueMoveResult::Published ? 6 : 4));
                 assert(Printer::inactivity.calls==unsigned(disposition==QueueMoveResult::Published));
                 ++cases;
@@ -247,7 +242,7 @@ int main() {
     assert(observed.calls==1 && !observed.ordinaryHost && !observed.wobble);
     assert(observed.clear==1 && observed.optimize==1);
     assert(Printer::moveTarget.machineMM(X_AXIS)==10 && Printer::moveTarget.machineMM(Z_AXIS)==3);
-    assert(Printer::printJob.isIdle() && !Printer::activations && Printer::feedrate==10);
+    assert(Printer::printJob.isIdle() && Printer::feedrate==10);
     ++cases;
     std::cout << "CU011 " << cases << " actual-source boundary cases passed\n";
 }

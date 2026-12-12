@@ -21,42 +21,16 @@
 #include "CaseFan.h"
 #include "GCodeInput.h"
 
-namespace {
-constexpr double modMenuSenseLimit = EMERGENCY_PAUSE_DIGITS_MAX * 0.8;
-constexpr int16_t modMenuSenseMax = modMenuSenseLimit < 32767 ? int16_t(modMenuSenseLimit) : 32767;
-
-void adjustModMenuSenseOffset(int16_t digits) {
-    Printer::senseOffsetControl.setThresholdDigits(digits);
-    // The Mod Menu remembers ordinary adjustments from 500 digits upwards.
-    if (digits >= 500)
-        EEPROM::storeSenseOffsetSettings(digits, 0, true, false);
-}
-}
-
 void UIDisplay::senseOffsetUpAction() {
     auto& controller = Printer::senseOffsetControl;
     const int16_t digits = controller.limits().thresholdDigits;
-    if (digits == modMenuSenseLimit || digits == 32767) {
-        controller.setThresholdDigits(0);
-    } else if (digits > modMenuSenseLimit - 250 || digits > 32767 - 250) {
-        controller.setThresholdDigits(modMenuSenseMax);
-    } else {
-        const int16_t step = digits >= 2000 ? 250 : digits >= 500 ? 100 : 50;
-        adjustModMenuSenseOffset(digits + step);
-    }
+    controller.setThresholdDigits(SenseOffsetControl::thresholdAfterPanelStep(digits, true));
 }
 
 void UIDisplay::senseOffsetDownAction() {
     auto& controller = Printer::senseOffsetControl;
     const int16_t digits = controller.limits().thresholdDigits;
-    if (digits == 0) {
-        controller.setThresholdDigits(modMenuSenseMax);
-    } else if (digits < 50) {
-        controller.setThresholdDigits(0);
-    } else {
-        const int16_t step = digits >= 2000 ? 250 : digits >= 500 ? 100 : 50;
-        adjustModMenuSenseOffset(digits - step);
-    }
+    controller.setThresholdDigits(SenseOffsetControl::thresholdAfterPanelStep(digits, false));
 }
 
 void UIDisplay::zOffsetPlusAction() {
@@ -277,7 +251,11 @@ void UIDisplay::executeCommandAction(int action) {
 
     case UI_ACTION_DIGIT_COMPENSATION: {
         const bool enabled = !Printer::digitCompensation.digitZEnabled();
-        Printer::digitCompensation.setDigitZEnabled(enabled);
+        {
+            InterruptProtectedBlock lock;
+            Printer::senseOffsetControl.requireOffsetPublicationLocked();
+            Printer::digitCompensation.setDigitZEnabled(enabled);
+        }
         EEPROM::storeDigitCompensation(enabled);
         break;
     }

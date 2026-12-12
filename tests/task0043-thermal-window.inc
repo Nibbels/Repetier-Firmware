@@ -1,22 +1,15 @@
 // Actual target and converted-reading publication sites; supplied DMS
 // aperture chronology, temperature values, lease and motion premises.
-// This compares a conservative thermal revocation rule, not a shipping
-// thermal tolerance, heater grant, state layout or IRQ timing proof.
-static bool interruptsEnabled=true;
-struct InterruptProtectedBlock {
-    bool previous=interruptsEnabled;
-    InterruptProtectedBlock(){interruptsEnabled=false;}
-    ~InterruptProtectedBlock(){interruptsEnabled=previous;}
-};
+// Actual thermal revocations and observation ownership; scalar block and
+// demand comparators below supply numeric/E premises. No heater grant,
+// physical response, state-layout comparison or IRQ timing proof.
 #include "PrintJob.h"
 #define private public // fixture access to actual notification enum
 #include "PrintPause.h"
 #undef private
 #include "ZOffset.h"
-#include "task0043-observation-fence.inc"
 #include "thermal-block.inc"
-static Fence aperture;
-static volatile bool dirty=true,leaseFault=false;
+static volatile bool leaseFault=false;
 static TemperatureController other{1,1,260,100,0,1.0f,1.0f,0.0f,100};
 static TemperatureController bed{2,1,150,100,0,1.0f,1.0f,0.0f,100};
 static TemperatureController* tempController[]={&heater,&other,&bed};
@@ -32,31 +25,16 @@ namespace HotendCoolers {void refresh(uint8_t){assert(interruptsEnabled);}}
 struct Com {static void printErrorFLN(const char*){}};
 #define PSTR(x) x
 #define UI_STATUS_UPD(x) ((void)0)
-static void invalidateLocked(){assert(!interruptsEnabled);aperture.revokeLocked();dirty=true;}
-static void invalidate(){InterruptProtectedBlock lock;invalidateLocked();}
-static void noteTargetChange(float before,float after){
-    assert(interruptsEnabled);
-    // All fitted target writers conservatively break the learning window.
-    if(before!=after)invalidate();
-}
+static void invalidateLocked(){assert(!interruptsEnabled);Printer::senseOffsetControl.revokeObservationLocked();}
 #include "targets.inc"
-static void beforeThermalPublication(TemperatureController& t){
-    assert(interruptsEnabled);
-    // Observe old age BEFORE overwriting its metadata. A recovery cannot
-    // erase an invalid interval that occurred between DMS observations.
-    if(&t==&heater&&!t.displayReadingFresh())invalidate();
-}
-static void afterThermalPublication(TemperatureController& t){
-    assert(interruptsEnabled);
-    if(&t==&heater&&!ready(true))invalidate();
-}
 static bool eligible(){
     assert(interruptsEnabled);
     return ready(true)&&!Printer::heatingInhibited();
 }
 static void beginAperture(bool admitted){
     InterruptProtectedBlock lock;
-    assert(aperture.beginLocked());
+    Printer::senseOffsetControl.beginServiceLocked();
+    assert(Printer::senseOffsetControl.beginObservationLocked());
     if(!admitted)invalidateLocked();
 }
 static void event(unsigned kind){
@@ -97,7 +75,7 @@ static void run(unsigned kind,bool late,bool wrap){
     assert(!autotuneAbortRequested);
     publish(origin,origin-29);
     {
-        InterruptProtectedBlock lock;aperture.discardLocked();dirty=true;
+        InterruptProtectedBlock lock;Printer::senseOffsetControl.discardObservationLocked();invalidateLocked();
     }
     assert(eligible());beginAperture(true);
     FreshBlock policy;ZOffset offset;
@@ -125,8 +103,8 @@ static void run(unsigned kind,bool late,bool wrap){
         {
             InterruptProtectedBlock lock;
             if(!endpoint)invalidateLocked();
-            aperture.prepareLocked();accepted=aperture.takeLocked();
-            if(accepted){resetWindow=dirty;dirty=false;}else dirty=true;
+            Printer::senseOffsetControl.prepareObservationLocked();accepted=Printer::senseOffsetControl.takeObservationLocked();
+            if(accepted)resetWindow=Printer::senseOffsetControl.takeNumericResetLocked();else invalidateLocked();
         }
         // Real ADC may start its next conversion before old numeric work.
         // This fixture supplies that ordered chronology, not the bus.
@@ -150,7 +128,7 @@ static void run(unsigned kind,bool late,bool wrap){
             // Reading metadata is foreground-owned. Check only bounded
             // scalar age and independent latches under the publication
             // lock; no temperature conversion/float arithmetic here.
-            if(!dirty&&!Printer::printJob.emergencyLocked()&&!leaseFault&&
+            if(Printer::senseOffsetControl.serviceCleanLocked()&&!Printer::printJob.emergencyLocked()&&!leaseFault&&
                 clockNow-controllerReadings[heater.pwmIndex].publishedAt<=TemperatureReading::displayMaxAgeMs){
                 offset.applySenseIncrement(increment);firstCommit=n;
             }else{invalidateLocked();++denied;}
@@ -228,7 +206,7 @@ static void thermalDemandRun(unsigned kind,bool wrap,ThermalDemandTotals& totals
     reset();other.tunedSensorType=bed.tunedSensorType=1;other.tunedPowerLimit=bed.tunedPowerLimit=100;
     assert(other.setTargetTemperature(200)&&bed.setTargetTemperature(60));
     publish(origin,origin-29);
-    {InterruptProtectedBlock lock;aperture.discardLocked();dirty=true;}
+    {InterruptProtectedBlock lock;Printer::senseOffsetControl.discardObservationLocked();invalidateLocked();}
     assert(eligible());beginAperture(true);
     FreshBlock policy;DemandLowerBound bound;ZOffset offset;
     assert(offset.setPersistentOffset({0,-5},20,1280));
@@ -254,8 +232,8 @@ static void thermalDemandRun(unsigned kind,bool wrap,ThermalDemandTotals& totals
         {
             InterruptProtectedBlock lock;
             if(!endpoint)invalidateLocked();
-            aperture.prepareLocked();accepted=aperture.takeLocked();
-            if(accepted){resetWindow=dirty;dirty=false;}else dirty=true;
+            Printer::senseOffsetControl.prepareObservationLocked();accepted=Printer::senseOffsetControl.takeObservationLocked();
+            if(accepted)resetWindow=Printer::senseOffsetControl.takeNumericResetLocked();else invalidateLocked();
         }
         beginAperture(endpoint); // the next conversion already exists before old numeric preparation
         const bool expectedAccepted=kind==8?n!=3:kind==11||kind==14?n!=5:
@@ -311,7 +289,7 @@ static void thermalDemandRun(unsigned kind,bool wrap,ThermalDemandTotals& totals
         bool applied=false;
         if(request&&byte){
             InterruptProtectedBlock lock;
-            if(!dirty&&!Printer::printJob.emergencyLocked()&&!leaseFault&& // final demand/thermal publication
+            if(Printer::senseOffsetControl.serviceCleanLocked()&&!Printer::printJob.emergencyLocked()&&!leaseFault&& // final demand/thermal publication
                 clockNow-controllerReadings[heater.pwmIndex].publishedAt<=TemperatureReading::displayMaxAgeMs){
                 offset.applySenseIncrement(increment);++writes;applied=true;
             }else{invalidateLocked();++vetoes;}

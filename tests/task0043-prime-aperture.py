@@ -16,7 +16,7 @@ def main():
     adc = runpy.run_path(str(tests / "task0043-adc-events.py"))
     motor = runpy.run_path(str(tests / "task0043-e-observation.py"))
     gauge = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
-    header, source = adc["candidate"](
+    header, source = (
         (firmware / "StrainGauge.h").read_text(encoding="utf-8"),
         gauge[gauge.index("namespace {"):],
     )

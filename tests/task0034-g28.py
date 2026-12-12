@@ -65,6 +65,9 @@ struct InterruptProtectedBlock {
     void unprotect(){masked=old;}
     ~InterruptProtectedBlock(){unprotect();}
 };
+constexpr int16_t EMERGENCY_PAUSE_DIGITS_MAX=11000;
+#include "SenseOffsetControl.h"
+#include "ZOffset.h"
 struct UIDisplay {
     void leaveMaintenanceForHost(){
         assert(panel && homingMenu && !masked && maintenanceHandoff==MaintenanceHandoff::None);
@@ -181,8 +184,8 @@ struct {
     void setHomed(bool value){assert(masked);homed[Z_AXIS]=value;}
 } zMotion;
 struct { void resetTracking(int32_t oneMM){assert(!masked && oneMM==int32_t(axisStepsPerMM_[Z_AXIS]));} } layers;
-struct { void clearSenseOffset(float){} } zOffset;
-struct { void setThresholdDigits(int){} void resetWindow(){} } senseOffsetControl;
+ZOffset zOffset;
+SenseOffsetControl senseOffsetControl{180};
 struct { void reset(){assert(masked);} } extrusionCompensation;
 bool move(int axis,float distance,bool seek) {
     assert(panel&&homingMenu&&!masked&&!homed[axis]&&!mode&&!targetCmp);

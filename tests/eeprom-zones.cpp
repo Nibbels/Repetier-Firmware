@@ -164,7 +164,6 @@ int main() {
     {Field::F_RF_Z_OFFSET, 4},
     {Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX, 2},
     {Field::F_RF_MOD_SENSEOFFSET_DIGITS, 2},
-    {Field::F_RF_MOD_SENSEOFFSET_AUTOSTART, 1},
     {Field::F_RF_DIGIT_CMP_STATE, 1},
     {Field::F_RF_EMERGENCYPAUSEDIGITSMIN, 4},
     {Field::F_RF_EMERGENCYPAUSEDIGITSMAX, 4},
@@ -197,8 +196,8 @@ int main() {
         }
     }
     // Independent compact-layout inventory, with only fitted calibration fields.
-    assert(payload==(NUM_EXTRUDER==1?247:255) && sizeof(fields)/sizeof(fields[0])==(NUM_EXTRUDER==1?91:93));
-    assert(length(SenseOffset)==7 && fieldWidth(0x09C8)==0);
+    assert(payload==(NUM_EXTRUDER==1?246:254) && sizeof(fields)/sizeof(fields[0])==(NUM_EXTRUDER==1?90:92));
+    assert(length(SenseOffset)==7 && fieldWidth(0x09C7)==0 && fieldWidth(0x09C8)==0);
     assert(length(Geometry)==25 && address(Field::F_RF_MICRO_STEPS_XY)==0x083B);
     assert(ECalibration==6 && length(ECalibration)==(NUM_EXTRUDER==1?9:17));
     assert(Wobble==7 && length(Wobble)==7);
@@ -222,7 +221,8 @@ int main() {
         assert(actual==expected);
         widthDigest=(widthDigest^actual)*16777619UL;
     }
-    assert(widthDigest==(NUM_EXTRUDER==1?0x53f54e98UL:0x35d2a258UL));
+    // The sole width-map change is retired AutoStart at 0x09C7: 1 -> 0.
+    assert(widthDigest==(NUM_EXTRUDER==1?0x1a3698dfUL:0xfc13ec9fUL));
     puts("EEPROM internal field widths: all 65536 addresses match schema; PASS");
     uint16_t c16=0xffff;uint32_t c32=0xffffffff;
     for(char c:"123456789") if(c) {c16=crc16Byte(c16,c);c32=crc32Byte(c32,c);}

@@ -95,14 +95,14 @@ Temperatures contains Extruder 0, optional Extruder 1, Bed and Preheat Profiles
 is available only at idle. It is hidden during printing, pause and homing.
 Bed max. Temp. is last in the Bed PID submenu.
 
-SenseOffset contains Level and Max only. The AutoStart menu, action and display
-field are removed. This menu change does not install Task0043's selected
-standard activation: the current factory record still supplies 0 digits and
-180 µm, and the existing runtime activation and persisted mode remain intact.
-The agreed 7500-digit default without a separate activation switch is tracked
-in [Task0043's binding settings contract](https://github.com/Nibbels/Repetier-Firmware/blob/b77692a1375c913b5c389303815f52c946818f4d/docs/first-layer-control/adaptive-sense-offset-settings.md#binding-owner-refinement--2026-12-09-takes-precedence-over-the-preceding-comparison)
-and awaits its coordinated production integration. Code-derived previews must
-retain the actual current defaults until that implementation is present.
+SenseOffset contains Level and Max only. The Task0043 candidate installs the
+standard function with factory 7500 digits and 180 µm; the selected force domain
+is 500..11000 with no zero/off choice. AutoStart and M3909 are retired. Learning
+still requires the actual executed minimum-height, fresh-measurement and
+settlement conditions. This runtime is installed in the task candidate and
+awaits qualified Main integration. Code-derived previews must reflect the
+source revision they display. [Current SenseOffset contract](first-layer-control/sense-offset.md)
+· [Candidate and qualification](../coordination/tasks/Task0043.md)
 
 Stepper remains available for the existing live motor-current controls.
 E-Steps/mm and the shared XY/E microstep settings are idle-only. Acceleration
@@ -147,5 +147,6 @@ changed by this menu work.
 Digit Homing has no switch. Successful complete XYZ homing performs the
 existing DMS-zero measurement with its freshness and plausibility guards.
 The old persisted Off byte is reserved and ignored. Digit CMP remains a
-separate setting. The Speed status page no longer displays the constant
+separate setting, factory-Off in the Task0043 candidate. A valid saved On/Off
+choice survives ordinary loading. The Speed status page no longer displays the constant
 single-step debug marker.

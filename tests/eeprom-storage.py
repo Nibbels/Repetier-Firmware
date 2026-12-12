@@ -74,12 +74,18 @@ def main():
         lighting_start = live.index("    case Lighting:\n")
         (work / "lighting-apply.inc").write_text(
             live[lighting_start:live.index("    case PartFan:\n", lighting_start)], encoding="utf-8")
+        sense_start = live.index("    case SenseOffset: {\n")
+        (work / "sense-offset-apply.inc").write_text(
+            live[sense_start:live.index("    case Pressure: {\n", sense_start)], encoding="utf-8")
         runtime = (FW / "EepromZoneRuntime.cpp").read_text(encoding="utf-8")
         def section(first, last):
             start = runtime.index(first)
             return runtime[start:runtime.index(last, start)]
+        printer = (FW / "Printer.cpp").read_text(encoding="utf-8")
+        start = printer.index("void Printer::beginSenseOffsetSelection()")
+        selection = printer[start:printer.index("void Printer::loseSenseOffsetReferenceLocked()", start)]
         (work / "runtime-menu.inc").write_text(
-            section("Field at(", "bool saveLive(")
+            selection + section("Field at(", "bool saveLive(")
             + section("void reportRecovery()", "bool readBlockChecked(")
             + section("bool driveOnly(", "const char zonePreheatABed")
             + section("bool EEPROM::settingsReady()", "void EEPROM::init()")

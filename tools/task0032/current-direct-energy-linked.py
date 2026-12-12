@@ -159,6 +159,25 @@ def checked_layout(elf):
                 assert board in sl.lt.BOARDS
                 pause_fields["temperatureRestore_"]=pause_size
                 pause_size += 2 if board in ("RF2000", "RF2000v2") else 1
+            if "pauseSinceSenseSample_" not in pause_source:
+                # The installed fresh owner carries the sticky interruption
+                # itself. This is the one reviewed replacement layout, not
+                # permission to infer arbitrary offsets from candidate DWARF.
+                assert physical_mm and pause_size in (52,53)
+                assert "int32_t returnBeforeJog_" in pause_source
+                assert "uint32_t manualTravelSteps_" in pause_source
+                assert "int16_t manualPendingBefore_" in pause_source
+                assert "volatile bool manualTravelActive_" in pause_source
+                assert "uint8_t temperatureRestore_[NUM_EXTRUDER]" in pause_source
+                sense_source=(elf.parent/"sketch/SenseOffsetControl.h").read_text()
+                assert "void revokeObservationLocked()" in sense_source
+                assert "volatile Observation observation_" in sense_source
+                pause_size=51 if board in ("RF1000","RF2000-X44") else 52
+                pause_fields={"phase_":0,"parked_":1,"servicingMotion_":2,
+                    "standbyAt_":3,"parkMm_":7,"returnPosition_":23,
+                    "extruderReturnSteps_":35,"returnBeforeJog_":39,
+                    "manualTravelSteps_":43,"manualPendingBefore_":47,
+                    "manualTravelActive_":49,"temperatureRestore_":50}
             sl.LAYOUT["PrintPause"]=(pause_size,pause_fields)
             sl.LAYOUT["DigitCompensation"]=(24,{"intervalScale_":22})
             # The multi-segment replay seeds the actual ring layout.
@@ -817,6 +836,12 @@ def main():
                 "max_cycles",max(r["max_cycles"] for r in rows),
                 "max_mask",max(r["max_mask"] for r in rows),
                 "short_gaps",sum(r["short_gaps"] for r in rows),flush=True)
+            if 'void finishSenseOffsetService(' in (a.evidence/board/'build/sketch/PressureFeatures.cpp').read_text():
+                from sense_offset_linked import measure as measure_sense_offset
+                observer=measure_sense_offset(sl,mod,img,a.evidence,dwarf_layout=original_layout)
+                result["boards"][board]["senseOffset"]=observer
+                print(board,"SenseOffset actual Timer1",len(observer["cases"]),"finite paths; max observed own/mask cycles",
+                      observer["maximumObservedOwnCycles"],observer["maximumObservedMaskCycles"],flush=True)
             a.out.write_text(json.dumps(result,indent=2)+"\n")
         if a.phase_anchor:
             assert all(v>=31 for b in result["boards"].values() for row in b["paths"] for k in ("high_min","low_min") for v in row[k].values()), "electrical STEP minimum"

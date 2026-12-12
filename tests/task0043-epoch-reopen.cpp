@@ -1,5 +1,6 @@
 // Actual homing wrapper, wait/queue/Advance owners; physical step/axis results
-// and adversarial late contexts supplied. No production job-ID decision.
+// and adversarial late contexts supplied. Actual minimum/reference owners
+// preserve the consumed opening and positive P across every home result.
 #include <cassert>
 #include <cmath>
 using std::signbit;
@@ -8,6 +9,7 @@ using std::signbit;
 #include <initializer_list>
 #define INLINE inline
 #define PSTR(x) x
+#define EMERGENCY_PAUSE_DIGITS_MAX 11000
 #define _BV(x) (1U<<(x))
 #define EXTRUDER_OCIE 1
 static uint8_t EXTRUDER_TIMSK=0;
@@ -29,12 +31,13 @@ uint32_t timeInMilliseconds(){return now;}
 #include "idle.inc"
 #include "PrintJob.h"
 #include "QueueTask.h"
+#include "SenseOffsetControl.h"
+#include "ZOffset.h"
 #include "ExtrusionOutput.h"
 void ExtrusionOutput::startTimer(int16_t,uint8_t mask){EXTRUDER_TIMSK=mask|_BV(EXTRUDER_OCIE);}
 void ExtrusionOutput::stopTimer(){EXTRUDER_TIMSK=0;}
 constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2,E_AXIS=3;
 #include "flags.inc"
-constexpr uint8_t FLAG_JOIN_FIRST_LAYER=32;
 constexpr int32_t oneMM=1280;
 struct PrintLine {
     uint8_t joinFlags=0,flags=0,dir=0,primaryAxis=X_AXIS;
@@ -54,11 +57,10 @@ static void recordFlow(PrintLine& move,float eSteps){
 }
 namespace Printer {IdleStatus idleStatus;}
 #include "queue.inc"
-#include "task0043-first-layer-policy.inc"
+#include "SenseOffsetMinimum.h"
 static MoveQueue queue;
-static FirstLayerTag layer;
 static bool direct,cmpPending,settings,scan,scanDispatch,prime,unlocked,calibrated;
-static unsigned waitMode,failAxis,late,opens,pumps,zeroAttempts,zeroClears,zeroSets,zeroResults,exclusions;
+static unsigned waitMode,failAxis,late,pumps,zeroAttempts,zeroClears,zeroSets,zeroResults,exclusions;
 struct ZeroCase {short average;bool readFailed,expectedResult;};
 // Current policy always attempts zeroing. Literal zero is a successful
 // reference, replacing the retired zeroing-disabled fixture axis.
@@ -84,6 +86,11 @@ struct UIDisplay {
 namespace Com {void printFLN(const char*){}void printFLN(const char*,short){}}
 static bool readAveragePressure(short* average);
 namespace Printer {
+FirstModelLayer senseOffsetMinimum;
+SenseOffsetControl senseOffsetControl{180};
+ZOffset zOffset;
+void beginSenseOffsetSelection();
+void loseSenseOffsetReferenceLocked();
 MachineInactivity inactivity;
 PrintJob printJob;
 ExtrusionOutput extrusionOutput;
@@ -112,22 +119,18 @@ void allowMovement(){unlocked=true;}
 void lockMovement(){unlocked=false;}
 // Axis switch results supplied; the existing epoch-owners replay covers
 // actual reference-loss retirement. No simulated physical position claim.
-void homeXYAxis(uint8_t a){assert(exclusions&&!queue.count()&&!direct&&!cmpPending&&!extrusionOutput.pendingSteps());layer.retire();refs&=~(1U<<a);if(failAxis!=a+1U)refs|=1U<<a;}
+void homeXYAxis(uint8_t a){
+    assert(exclusions&&!queue.count()&&!direct&&!cmpPending&&!extrusionOutput.pendingSteps());
+    {InterruptProtectedBlock lock;loseSenseOffsetReferenceLocked();}
+    refs&=~(1U<<a);if(failAxis!=a+1U)refs|=1U<<a;
+}
 void homeZAxis(){homeXYAxis(Z_AXIS);}
 void homeDigits();
 bool homeAxis(bool,bool,bool);
 void homeAxesAndEnableCompensation(bool,bool,bool);
 void enableCMPnow();
-// Proposed geometric epoch boundary, not a new job detector or a DMS
-// measurement gate. Old tagged slots must not be reachable by the executor.
-void reopenLearningIfSettled(){
-    InterruptProtectedBlock lock;
-    if(!areAxisHomed()||!movementUnlocked()||blockAll||printJob.hostCommandsBlocked()
-        ||printJob.completionActive()||pause.isPaused()||scan||prime||queue.count()||queue.active()
-        ||direct||needsCMPwait()||extrusionOutput.pendingSteps())return;
-    layer.reset();++opens;
 }
-}
+#include "selection.inc"
 static bool readAveragePressure(short* average){
     assert(!Printer::strainGauge.effectiveZeroOffset());
     ++zeroAttempts;*average=zeroInput->average;return zeroInput->readFailed;
@@ -186,20 +189,25 @@ static void prepare(PrintLine& p,bool deposition){
 }
 static void reset(){
     using namespace Printer;
-    assert(irq&&!exclusions);queue=MoveQueue{};layer.reset();
+    assert(irq&&!exclusions);queue=MoveQueue{};senseOffsetMinimum=FirstModelLayer{};
+    assert(senseOffsetControl.publishStoredLimits(1000,180));beginSenseOffsetSelection();
+    assert(senseOffsetControl.setThresholdDigits(1600));
     printJob=PrintJob{};inactivity=MachineInactivity{};extrusionOutput=ExtrusionOutput{};EXTRUDER_TIMSK=0;
     refs=7;blockAll=scan=scanDispatch=prime=false;unlocked=calibrated=settings=true;pause.paused=false;
-    direct=cmpPending=true;zMotion.enabled=true;opens=pumps=zeroAttempts=zeroClears=zeroSets=zeroResults=0;
+    direct=cmpPending=true;zMotion.enabled=true;pumps=zeroAttempts=zeroClears=zeroSets=zeroResults=0;
     zeroInput=&zeroCases[1];
     assert(strainGauge.StrainGauge::setZeroFromAverage(previousZeroOffset));
     // Advance lead already emitted, leaving a negative tail on drain().
     extrusionOutput.setAdvanceEnabled(true);extrusionOutput.setLeadSteps(2);extrusionOutput.addSteps(-2);
     // Wrap the actual ring and leave three old tagged slots reachable.
     for(unsigned i=0;i<MoveQueue::capacity+3U;++i){
-        auto& p=queue.writeSlot();prepare(p,true);assert(layer.publish(p,256,true,false));queue.publish(false);
-        if(i<MoveQueue::capacity){InterruptProtectedBlock lock;queue.activateFront();queue.retireFront();}
+        auto& p=queue.writeSlot();prepare(p,true);
+        assert(senseOffsetMinimum.publish(p,256,true,false,true,oneMM));queue.publish(false);
+        if(i<MoveQueue::capacity){InterruptProtectedBlock lock;auto* active=queue.activateFront();
+            senseOffsetMinimum.activate(*active,256);queue.retireFront();}
     }
-    assert(queue.count()==3&&layer.taggedPath(queue.activateFront(),256));
+    assert(queue.count()==3&&senseOffsetMinimum.eligible(queue.activateFront(),256,true,true));
+    assert(!senseOffsetMinimum.unusedOpening());
 }
 int main(){
     unsigned n=0,accepted=0,zeroIndependent=0;
@@ -218,18 +226,24 @@ int main(){
         // late context controls and independently of geometric reopening.
         checkZeroing(axes==7&&ready&&!wait&&!failure);
         assert(irq&&!exclusions&&!Printer::inactivity.waitActive());
-        assert(opens==unsigned(want));++n;accepted+=want;
+        assert(!Printer::senseOffsetMinimum.unusedOpening());
+        assert(Printer::senseOffsetControl.limits().thresholdDigits==1600);
+        assert(Printer::senseOffsetControl.storedLimits().thresholdDigits==1000);
+        ++n;accepted+=want;
         if(want){
             assert(!queue.count()&&!queue.active()&&!direct&&!cmpPending&&!Printer::extrusionOutput.pendingSteps());
             assert(queue.slot(0).joinFlags&FLAG_JOIN_FIRST_LAYER);
-            assert(!layer.taggedPath(&queue.slot(0),256));
+            assert(!Printer::senseOffsetMinimum.eligible(&queue.slot(0),256,true,true));
             assert(pumps==7);
             zeroIndependent+=!zero.expectedResult;
             // No old tag reachable even when new motion uses the same Z.
             // Force a complete slot reuse including old tagged storage.
             for(unsigned i=0;i<MoveQueue::capacity+1U;++i){
-                auto& p=queue.writeSlot();prepare(p,i!=0);assert(layer.publish(p,256,true,false)==(i!=0));
-                queue.publish(false);assert(layer.taggedPath(queue.activateFront(),256)==(i!=0));
+                auto& p=queue.writeSlot();prepare(p,i!=0);
+                assert(!Printer::senseOffsetMinimum.publish(p,256,true,false,true,oneMM));
+                queue.publish(false);auto* active=queue.activateFront();
+                assert(Printer::senseOffsetMinimum.activate(*active,256)==FirstModelLayer::Change::None);
+                assert(!Printer::senseOffsetMinimum.eligible(active,256,true,true));
                 InterruptProtectedBlock lock;queue.retireFront();
             }
         }
@@ -238,16 +252,28 @@ int main(){
     // Scan-owned internal home can succeed without opening a print epoch.
     for(bool dispatch:{false,true}){
         reset();waitMode=failAxis=late=0;scan=true;scanDispatch=dispatch;
-        assert(Printer::homeAxis(true,true,true)==dispatch&&!opens);
+        assert(Printer::homeAxis(true,true,true)==dispatch);
+        assert(!Printer::senseOffsetMinimum.unusedOpening());
         checkZeroing(dispatch);
     }
     // Full explicit home can succeed during Printing: a geometric reset
     // is not evidence that the sender actually started a different job.
     reset();waitMode=failAxis=late=0;Printer::printJob.admitPrintMotion();
     Printer::homeAxesAndEnableCompensation(true,true,true);
-    assert(opens==1&&Printer::printJob.isPrinting());
+    assert(!Printer::senseOffsetMinimum.unusedOpening()&&Printer::printJob.isPrinting());
+    assert(Printer::senseOffsetMinimum.minimumHeight()==INT32_MIN);
+    assert(Printer::senseOffsetControl.limits().thresholdDigits==1600);
     checkZeroing(true);
+    // Only the actual explicit selection helper opens another first-model
+    // opportunity; repeat slot reuse after the preceding home retirement.
+    Printer::beginSenseOffsetSelection();
+    assert(Printer::senseOffsetMinimum.unusedOpening());
+    assert(Printer::senseOffsetControl.limits().thresholdDigits==1000);
+    auto& p=queue.writeSlot();prepare(p,true);
+    assert(Printer::senseOffsetMinimum.publish(p,256,true,false,true,oneMM));
+    assert(Printer::senseOffsetMinimum.activate(p,256)==FirstModelLayer::Change::First);
+    assert(Printer::senseOffsetMinimum.eligible(&p,256,true,true));
     std::puts("Task0043 epoch identity: internal scan/blocked scan and full home during Printing controls PASS");
     std::puts("Task0043 DMS zero policy: zero/nonzero success, read failure and rejected average use actual clear/set methods PASS");
-    std::printf("Task0043 settled home epoch: %u actual wait/queue/wrapper cases, %u reopened, %u independent of successful DMS zero PASS (physical outcomes supplied)\n",n,accepted,zeroIndependent);
+    std::printf("Task0043 settled home lifetime: %u actual wait/queue/wrapper cases, %u clean full homes, %u independent of successful DMS zero; consumed opening and P retained PASS (physical outcomes supplied)\n",n,accepted,zeroIndependent);
 }

@@ -1,4 +1,6 @@
-// Task0043 diagnostic: actual legacy arithmetic vs a synthetic fresh block.
+// Task0043 diagnostic: retained gain under supplied cached/fresh delivery
+// versus a synthetic fresh block. Cached scheduling is a historical input
+// counterexample, not a second production controller or acquisition path.
 // This does not execute PressureFeatures, a gauge, motion or a material plant.
 #include <cassert>
 #include <cstdint>
@@ -94,8 +96,9 @@ void apply(Result& r,int request,unsigned ms) {
     if(!r.requests)r.first=ms;
     ++r.requests;r.lift=std::min(cap,r.lift+request);
 }
-// All policies see the same synthetic force history. Legacy uses actual
-// takeSampleSlot()/observe(); only the external application is a cap stub.
+// All policies see the same synthetic force history and actual observe gain.
+// The explicitly supplied 51ms cached schedule reproduces the former >50ms
+// visits (79e4a98a); the shipping driver now supplies unique conversions.
 void compare(unsigned scenario,unsigned phase) {
     SenseOffsetControl cached(cap),fresh(cap);
     cached.setThresholdDigits(P);fresh.setThresholdDigits(P);
@@ -113,15 +116,15 @@ void compare(unsigned scenario,unsigned phase) {
                 const int16_t pressure=scenario==0?2000:scenario==1?1400:scenario==2?(publications==8?3000:1000):2000;
                 latest={uint16_t(publications),ms-125,ms,pressure,600,deposition,!(scenario==6&&publications%4==2)};
                 available=true;
-                apply(results[1],fresh.observe(latest.force,results[1].lift,limits),ms);
+                apply(results[1],fresh.observe(latest.force,results[1].lift,limits).increment,ms);
                 apply(results[2],absolute.visit(latest,false),ms);
                 apply(results[3],additive.visit(latest,true),ms);
             }
         }
         // Model the old service as otherwise admissible first-layer state;
         // travel/retract are not separate legacy eligibility predicates.
-        if(cached.takeSampleSlot(ms)&&available){
-            ++polls;apply(results[0],cached.observe(latest.force,results[0].lift,limits),ms);
+        if(ms&&ms%51==0&&available){
+            ++polls;apply(results[0],cached.observe(latest.force,results[0].lift,limits).increment,ms);
         }
     }
     if(scenario==0)assert(results[0].requests&&results[1].requests&&results[2].first==phase+500&&results[3].first==phase+500);

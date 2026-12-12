@@ -104,12 +104,19 @@ uint16_t integerSqrt(int32_t x) {
 #include "XYMotion.h"
 #include "ZMotion.h"
 #include "CalibrationScan.h"
+#define EMERGENCY_PAUSE_DIGITS_MAX 11000
+#include "SenseOffsetControl.h"
+namespace Printer {
+SenseOffsetControl senseOffsetControl{180};
+}
 namespace Calibration { ScanSession scanSession; }
 #define private public
 #include "Motion.h"
 #include "StepExecutor.h"
 #include "MotionNumericDomain.h"
 #undef private
+#include "SenseOffsetMinimum.h"
+namespace Printer { FirstModelLayer senseOffsetMinimum; }
 class MoveQueue {
 public:
     unsigned count() const { return queueOccupied; }

@@ -311,62 +311,6 @@ void setEmergencyPauseDigits(GCode* pCommand) {
     }
 }
 
-void setSenseOffsetParameters(GCode* pCommand) {
-    auto& controller = Printer::senseOffsetControl;
-    const auto stored = controller.storedLimits();
-    int16_t digits = stored.thresholdDigits, maximum = stored.maxMicrometers;
-    bool saveDigits = false, saveMaximum = false;
-    bool error = false;
-    // Statusänderung P10000 ([digits])
-    if (pCommand->hasP()) {
-        if (pCommand->P > 32767)
-            pCommand->P = 32767;
-        if (pCommand->P >= 0 && pCommand->P < EMERGENCY_PAUSE_DIGITS_MAX) {
-            if (pCommand->P) {
-                Com::printFLN(PSTR("M3909 P [digits]: "), pCommand->P);
-                digits = int16_t(pCommand->P);
-                saveDigits = true;
-            } else {
-                controller.setThresholdDigits(0);
-                error = true;
-            }
-        } else {
-            Com::printFLN(PSTR("M3909: invalid P threshold"));
-            error = true;
-        }
-    }
-
-    if (pCommand->hasS()) {
-        if (pCommand->S > 0 && pCommand->S <= 300) {
-            const int16_t maxMicrometers = pCommand->S;
-            controller.setMaxMicrometers(maxMicrometers);
-            Com::printFLN(PSTR("M3909 S:"), maxMicrometers);
-            maximum = maxMicrometers;
-            saveMaximum = true;
-        } else {
-            Com::printFLN(PSTR("M3909: S outside 1..300 um; calibrate first"));
-            error = true;
-        }
-    }
-
-    if (saveDigits || saveMaximum)
-        EEPROM::storeSenseOffsetSettings(digits, maximum, saveDigits, saveMaximum);
-    if (Printer::printJob.emergencyLocked()) return;
-
-    // Statusausgabe per M3909
-    const auto limits = controller.limits();
-    if (limits.thresholdDigits) {
-        Com::printF(PSTR("M3909 P:+-"), limits.thresholdDigits);
-        Com::printF(PSTR(" digits S:"), limits.maxMicrometers);
-        Com::printFLN(PSTR(" um"));
-    } else {
-        Com::printFLN(Com::tSenseOffsetDisabled);
-    }
-
-    if (!error)
-        queueTask(QueueTask::EnableSenseOffset);
-}
-
 void setDigitFlowParameters(GCode* pCommand) {
     auto profile = Printer::digitCompensation.flowProfile();
     if (pCommand->hasS() && pCommand->hasP()) {

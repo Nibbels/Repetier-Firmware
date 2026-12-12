@@ -227,13 +227,6 @@ long StepExecutor::performQueueMove() {
             return 1000;
         }
 
-        case QueueTask::EnableSenseOffset: // M3909
-        {
-            Printer::enableSenseOffsetnow();
-            queue.retireFront();
-            return 1000;
-        }
-
         default: {
             // this is an unknown task - we should never end up here
             queue.retireFront();
@@ -312,6 +305,7 @@ bool StepExecutor::suspendQueuedEnergy() {
     // If already stationary, discard only the next unconsumed arm.
     // This can run before OCIE1A is excluded; do not admit IRQs here.
     if (!move || directionOwner!=DirectionOwner::Queued || queuedRate) return false;
+    Printer::senseOffsetControl.revokeObservationLocked();
     auto& clock=stepClocks[FOR_QUEUE];
     if (!clock.epochs) clock.epochs=2;
     return true;
@@ -334,6 +328,10 @@ template <int8_t limitDirection>
 static inline __attribute__((always_inline)) bool canStepAtXYLimit(uint8_t axis, PrintLine* move, uint8_t forQueue) {
     auto& xy = Printer::xyMotion;
     const bool towardLimit = limitDirection > 0 ? move->isPositiveMoveOfAxis(axis) : move->isNegativeMoveOfAxis(axis);
+    if (forQueue) {
+        InterruptProtectedBlock lock;
+        Printer::senseOffsetControl.revokeObservationLocked();
+    }
     if (!towardLimit)
         return !forQueue || !xy.repayQueuedOvertravel(axis, -limitDirection);
 
@@ -365,6 +363,10 @@ static inline __attribute__((always_inline)) bool canStepXY(PrintLine* move) {
     auto& xy = Printer::xyMotion;
     // A returning queue move still accounts for skipped steps when the switch opens.
     if (forQueue && xy.queuedOvertravel(axis)) {
+        {
+            InterruptProtectedBlock lock;
+            Printer::senseOffsetControl.revokeObservationLocked();
+        }
         if (move->isNegativeMoveOfAxis(axis))
             return !xy.repayQueuedOvertravel(axis, -1);
         if (move->isPositiveMoveOfAxis(axis))
@@ -441,6 +443,7 @@ long StepExecutor::performDirectMove() {
             adjustDirections(direct);
         }
         direct.task = (direct.task == DIRECT_PREPARED_STOPPABLE ? DIRECT_RUNNING_STOPPABLE : DIRECT_RUNNING);
+        Printer::senseOffsetControl.revokeObservationLocked();
         directionOwner = DirectionOwner::Direct;
 
         // Publish the phase and the multibyte feedrate coherently; the
@@ -480,6 +483,7 @@ long StepExecutor::performDirectMove() {
     }
 
     if (directionOwner != DirectionOwner::Direct) {
+        Printer::senseOffsetControl.revokeObservationLocked();
         directionOwner = DirectionOwner::Direct;
         nominalFeedrate_ = direct.fullSpeed;
         adjustDirections(direct);
@@ -771,6 +775,16 @@ inline void StepExecutor::finishMove(PrintLine& move, bool queued) {
 }
 
 void StepExecutor::initializeQueuedPath(PrintLine& move) {
+    {
+        // Initial and seamless activation both run with interrupts enabled.
+        // Record even one-step minima before any path pulse; no float or ADC.
+        InterruptProtectedBlock lock;
+        if (Printer::senseOffsetMinimum.activate(move, Printer::zMotion.nominalStepsLocked())
+                == FirstModelLayer::Change::Lower)
+            Printer::senseOffsetControl.revokeObservationLocked();
+        if (!Printer::senseOffsetMinimum.continuesAtMinimum(&move, Printer::zMotion.nominalStepsLocked()))
+            Printer::senseOffsetControl.revokeObservationLocked();
+    }
     adjustDirections(move);
     directionOwner=DirectionOwner::Queued;
     move.fixStartAndEndSpeed();
@@ -785,6 +799,10 @@ uint32_t StepExecutor::finishQueuedSegment(PrintLine& move, uint16_t anchor) {
     if ((move.flags & (FLAG_REPEAT|FLAG_REPEAT_DONE))==FLAG_REPEAT &&
         !move.stepsRemaining && !move.isNoMove() &&
         !Printer::blockAll && !Printer::printJob.emergencyLocked()) {
+        if (!queuedRate) {
+            InterruptProtectedBlock lock;
+            Printer::senseOffsetControl.revokeObservationLocked();
+        }
         move.flags |= FLAG_REPEAT_DONE;
         move.stepsRemaining=move.delta[move.primaryAxis];
         initializeQueuedPath(move);
@@ -809,6 +827,10 @@ uint32_t StepExecutor::finishQueuedSegment(PrintLine& move, uint16_t anchor) {
                     next->stepProfile.vStart,move.stepProfile.vEnd,queuedRate);
                 stepClocks[FOR_QUEUE].ticks=uint32_t(entry)*entry;
             }
+            if (!entry) {
+                InterruptProtectedBlock lock;
+                Printer::senseOffsetControl.revokeObservationLocked();
+            }
             finishMove(move,true);
             PrintLine::queue.activateFront();
             HAL::allowInterrupts();
@@ -828,6 +850,10 @@ uint32_t StepExecutor::finishQueuedSegment(PrintLine& move, uint16_t anchor) {
         // fabricate another path, wake-and-wait, or emit another pulse.
         Printer::latchMotionFault();
         return 1000;
+    }
+    {
+        InterruptProtectedBlock lock;
+        Printer::senseOffsetControl.revokeObservationLocked();
     }
     queuedRate=0;
     queuedExitEnergy=0;
@@ -954,6 +980,7 @@ long StepExecutor::performMove(PrintLine* move) {
             if (Printer::extrusionOutput.blocked() || Printer::blockAll ||
                 HAL::heaterLeaseFault() || Printer::printJob.emergencyLocked() ||
                 (forQueue && hasQueuedOvertravel())) {
+                Printer::senseOffsetControl.revokeObservationLocked();
                 doESteps = false;
             }
 
@@ -961,6 +988,8 @@ long StepExecutor::performMove(PrintLine* move) {
                 const bool forward = move->isEPositiveMove();
                 const int8_t dir = forward ? 1 : -1;
                 Printer::extrusionOutput.addSteps(dir);
+                if (forQueue && forward)
+                    Printer::senseOffsetControl.positiveBaseStepLocked();
                 if (!forQueue)
                     Printer::pause.recordDirectExtrusion(dir);
 
@@ -1184,6 +1213,10 @@ long StepExecutor::performMove(PrintLine* move) {
         }
         updateAdvanceSteps(*move,completedRate);
         if (!completedRate && queuedBrakeRequested()) {
+            {
+                InterruptProtectedBlock lock;
+                Printer::senseOffsetControl.revokeObservationLocked();
+            }
             queuedRate=0;
             // The completed boundary is genuinely stationary. No new
             // rest-triangle slot may be armed before direct/pause owns it.

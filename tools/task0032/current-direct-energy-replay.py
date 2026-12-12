@@ -146,6 +146,32 @@ static int32_t primaryAt=0;
 static uint32_t energyAt=0;
 static unsigned maxTail=0;''')
     base=base.replace('pulsesAt=pulses;xAt=physical[X_AXIS];','pulsesAt=pulses;xAt=physical[X_AXIS];primaryAt=physical[primaryAxis];energyAt=StepExecutor::stepClocks[FOR_DIRECT].ticks;')
+    if 'Printer::senseOffsetControl.' in e:
+        # The installed executor and direct reservation notify the real
+        # observation owner. Bind its actual headers, with Control visible
+        # before Motion.h and Minimum after PrintLine, as in production.
+        # Do not erase notifications or replace them with no-op callbacks.
+        maximum=re.findall(r'^#define EMERGENCY_PAUSE_DIGITS_MAX\s+(\d+)\b',
+                           (candidate/'Configuration.h').read_text(),re.M)
+        assert len(maximum)==1,maximum
+        anchor='#define private public\n'
+        assert base.count(anchor)==1
+        base=base.replace(anchor,
+            '#define EMERGENCY_PAUSE_DIGITS_MAX '+maximum[0]+'\n'
+            '#include <new>\n#include "SenseOffsetControl.h"\n'
+            'namespace Printer { extern SenseOffsetControl senseOffsetControl; }\n'+anchor)
+        anchor='#undef private\n'
+        assert base.count(anchor)==1
+        base=base.replace(anchor,anchor+'#include "SenseOffsetMinimum.h"\n')
+        anchor='XYMotion xyMotion;ZMotion zMotion(100);'
+        assert base.count(anchor)==1
+        base=base.replace(anchor,
+            'SenseOffsetControl senseOffsetControl{180};FirstModelLayer senseOffsetMinimum;\n'+anchor)
+        anchor='void reset(uint8_t a,int32_t origin){'
+        assert base.count(anchor)==1
+        base=base.replace(anchor,anchor+'\n'
+            'new(&Printer::senseOffsetControl) SenseOffsetControl{180};\n'
+            'new(&Printer::senseOffsetMinimum) FirstModelLayer{};')
     # The fixture includes the actual class header. Candidate include path
     # must precede prior firmware; no source copied over production.
     cpp=out/'direct-energy-replay.cpp';cpp.write_text(base+(HERE/'current-direct-energy-cases.inc').read_text())

@@ -123,7 +123,7 @@ M3912 resets layer tracking and the provisional fade start to calibrated 1 mm at
 
 ## Elastic Digit-Z correction during priming
 
-Digit-Z is built into all four candidate variants and enabled by default in `Printer::digitCompensation`. During M3912, bed compensation can still include a bounded correction for elastic hotend deflection. It follows filtered force as the load rises and falls. M3912 suspends the accumulation of SenseOffset during that phase. [Digit-Z formula and timing](../z-offset/thermal-and-force.md#elastic-hotend-deflection-and-digit-z)
+Digit-Z is built into all four candidate variants and factory-Off in `Printer::digitCompensation`; ordinary loading preserves a valid saved On/Off choice. When enabled, it can still add a bounded correction for elastic hotend deflection during M3912. It follows filtered force as the load rises and falls. M3912 suspends the accumulation of SenseOffset during that phase. [Digit-Z formula and timing](../z-offset/thermal-and-force.md#elastic-hotend-deflection-and-digit-z) · [Default and saved-setting contract](../z-offset/digit-cmp-flash-reserve.md#factory-off-in-the-current-candidate)
 
 ## Sources
 

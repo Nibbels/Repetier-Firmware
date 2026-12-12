@@ -28,7 +28,6 @@ public:
     FSTRINGVAR(tINF)
     FSTRINGVAR(tError)
     FSTRINGVAR(tInfo)
-    FSTRINGVAR(tSenseOffsetDisabled)
     FSTRINGVAR(tWrongChecksum)
     FSTRINGVAR(tX)
     FSTRINGVAR(tY)

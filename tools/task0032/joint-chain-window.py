@@ -438,13 +438,25 @@ def review_prepared_queue_source(root):
         # finished entry retires exactly once. Bind the mode bits too.
         # Falling caps are installed only after the ordinary-pair return.
         # Grid/repeat execution and all linked costs require fresh proof.
-        ("Motion.h",None,None,"7d84cd29ff2a86fb4ab1f9cb52740d1b4abed8bcead3df3de44c1f698ba32c65"),
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
          "\n// Isolate completion from step scheduling.","dda9b2e3df76ef9e06cb04963cc4c2d0060ff4ba1cf507b5e3e7c8901992478c"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
-         "\ntemplate<uint8_t forQueue>","5198edf0fb7870c5d3f46c0a1d056f9f98693ca09c18bb93bd292f1d46df8e7c"),
+         "\ntemplate<uint8_t forQueue>","bbc4c8fa17d649574f4eca56b1778b1d81285cda8b23678c3c0d2dbf9fc6b90c"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
-         "\n    // The remaining path is a fixed-rate scan","4e74e801b26f6528f66b1380cf4758929f3343d1e556c3e94106da076c4c8c78"),
+         "\n    // The remaining path is a fixed-rate scan","fc0019eeed80b32132bb48a02fb4da28b8ac3d8b6273fea740b525fbc4b6d9da"),
+        # Task0043 observes activation/base slots and revokes learning only.
+        # Its new bit32 is disjoint from the existing profile/intent flags;
+        # geometry, rate limits, base stores and queue retirement stay owned
+        # by the existing executor. Bind the previously uncovered activation
+        # and new callees: caller hashes alone cannot preserve this premise.
+        # These source lemmas do not transfer their new linked or mask costs.
+        ("StepExecutor.cpp","void StepExecutor::initializeQueuedPath(PrintLine& move) {",
+         "\nuint32_t StepExecutor::finishQueuedSegment","2b3a5780cd22bf3f5bbe01136d51062c06d5417f03a755abcd5d4c6915da62f6"),
+        ("SenseOffsetMinimum.h",None,None,"f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047"),
+        ("SenseOffsetControl.h",None,None,"b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4"),
+        ("Motion.h","constexpr int FLAG_JOIN_EXTRUDING","\nenum DirectMovePhase",
+         "b51deeb69d4daf5dd9fb8c2d21177594b55a39cc54ac755dbd8d8720eacd856f"),
+        ("Motion.h",None,None,"d487ec07e984306e8fead30486e4a54c1702e4ba82cef26d715af7b2f18b3c00"),
         # Panel-jog adds a bounded pre-CMP IRQ admission window only on
         # the nonzero-remainder continuation, before the Z transaction.
         # Ordinary slot ownership and compare commits are unchanged;
@@ -468,8 +480,8 @@ def review_prepared_queue_source(root):
         # ticks. The fixed-sign prepared epoch below excludes reset, terminal
         # and interval changes. Ordinary debt admission and pulse service
         # have identical owners. Reset starts have separate linked cases.
-        ("ExtrusionOutput.h",None,None,("e182d6e1b0239c2c2f3135f1c92735e350262763f292cab8a80ba89090bc3919",
-                                        "e14764e937bb0d60731788b0226cea37d6ca2afc8c383bd20102f1c8ca3dd6f4")),
+        # Task0043 adds only a locked, widened read of pending minus lead.
+        ("ExtrusionOutput.h",None,None,"840b2c152fe7c1d4419dff56acdc0ddedf94ce2bcfe540157538924060f5d22f"),
         # Guard-only full-header fingerprint rebind; narrow spans above are
         # byte-identical. Recompute linked costs, not predecessor timings.
         ("CmpCadence.h",None,None,"51823c8c58c59af660986f6819344908060774538fabc29b93893484768e2aa0"),
@@ -484,7 +496,8 @@ def review_prepared_queue_source(root):
         # guard or of the global arrival envelope.
         # Typed GPIO keeps the same read/write and guardedRise operands;
         # full-image linked timing is re-evaluated, never transferred.
-        ("ZMotion.h",None,None,"c52e4c9351c34695fa57eae09c442054c780f80289c064fff17020744f4de2a0"),
+        # Task0043 adds only a locked read of correction settlement.
+        ("ZMotion.h",None,None,"bdc6e3751bd49aa716ea31020b3bd7e01e80e3b587d4639c93f218996a8aed4d"),
         # Same correction predicate, typed absolute with unchanged defined-domain
         # arithmetic; pin its new dependency and recompute linked costs.
         ("RMathBounds.h",None,None,"39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e"),

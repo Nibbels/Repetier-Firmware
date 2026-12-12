@@ -36,11 +36,11 @@ def main():
     fixture = replace(fixture, "bedCalibrationReady(){return true;}", "bedCalibrationReady(){return bedReady;}")
     fixture = replace(fixture, "struct HAL {static uint32_t timeInMilliseconds(){return services;}};", "static uint32_t clockMs=UINT32_MAX-900;\nnamespace HAL {uint32_t timeInMilliseconds(){return clockMs;}}")
     fixture = replace(fixture, "namespace Commands {", "static bool waitForPrime();\nstatic void servicePrime();\nnamespace Commands {\nvoid serviceStrainGauge();")
-    fixture = replace(fixture, "bool waitForMotion(MotionWait,PauseWait){return !Printer::printJob.commandsBlocked();}", "bool waitForMotion(MotionWait,PauseWait){return waitForPrime();}")
+    fixture = replace(fixture, "    const bool settled=!printJob.commandsBlocked();", "    const bool settled=waitForPrime();")
     fixture = replace(fixture, "assert(Printer::printJob.beginStop());}\n}", "assert(Printer::printJob.beginStop());servicePrime();}\n}")
     device = (tests / "strain-gauge-device.h").read_text(encoding="utf-8")
     device = replace(device, "struct InterruptProtectedBlock { ~InterruptProtectedBlock() {} };\n", "")
-    header, driver = adc["candidate"](read("StrainGauge.h"), read("StrainGauge.cpp"))
+    header, driver = (read("StrainGauge.h"), read("StrainGauge.cpp"))
     driver = adc["instrument"](driver[driver.index("namespace {"):])
     anchor = "uint8_t StrainGauge::service(uint32_t now, TriggerMode trigger) {"
     driver = replace(driver, anchor, anchor + "\n    ++oracleVisits;")
@@ -49,9 +49,10 @@ def main():
     first = commands.index("void Commands::serviceStrainGauge()")
     delivery = commands[first:commands.index("\nstatic void serviceThermalEmergency() {", first)]
     delivery = replace(delivery,
-        "    Printer::strainGauge.service(now, mode);",
-        "    const auto events = Printer::strainGauge.service(now, mode);\n"
+        "    finishSenseOffsetService(before, now, events);",
+        "    finishSenseOffsetService(before, now, events);\n"
         "    if (Printer::startLine.active() && recognitionRequested) deliver(now, events);")
+    delivery = (tests / "task0043-delivery-boundary.h").read_text() + "\n" + delivery
     # Reuse the exact session latch and independent serial oracle. Only its
     # artificial entry/exit sweep is replaced by the actual StartLine owner.
     session = (tests / "task0043-adc-session.inc").read_text(encoding="utf-8")
@@ -59,6 +60,7 @@ def main():
     with TemporaryDirectory(prefix="rfx-task0043-prime-adc-session-") as temp:
         build = Path(temp)
         fragments = {"prime.inc": prime, "gauge-device.inc": device, "StrainGauge.h": header,
+                     "e-position.inc": producer["e_position_fragment"](fw),
                      "strain-gauge-firmware.inc": driver, "delivery.inc": delivery, "session-core.inc": session,
                      "lifecycle.cpp": fixture + '#include "task0043-prime-adc-session.inc"\n'}
         for name, content in fragments.items():
@@ -66,7 +68,7 @@ def main():
         for tools in (1, 2):
             exe = build / f"lifecycle-{tools}"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror", "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(build), "-I", str(fw), "-I", str(tests), f"-DNUM_EXTRUDER={tools}", str(build / "lifecycle.cpp"), "-o", str(exe)], check=True)
-            subprocess.run([str(exe)], check=True, timeout=30)
+            subprocess.run([str(exe)], cwd=build, check=True, timeout=30)
 
 
 if __name__ == "__main__":

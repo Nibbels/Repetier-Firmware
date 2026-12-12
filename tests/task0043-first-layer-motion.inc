@@ -2,8 +2,11 @@
 // host queue publications and actual completed-slot effects. Geometry and
 // expected membership are fixed by the independent command sequence.
 // No production instrumentation, physical DMS aperture or epoch proof.
+// This remains the historical strict-height comparison, not a test of the
+// installed decreasing minimum. Its fixture owns the tag; the actual minimum
+// and resets are checked independently by first-model/minimum/fresh-runtime.
 namespace {
-constexpr uint8_t FLAG_JOIN_FIRST_LAYER=32;
+static_assert(::FLAG_JOIN_FIRST_LAYER==32,"review shared marker representation");
 constexpr int32_t oneMM=1280;
 #include "task0043-first-layer-policy.inc"
 FirstLayerTag tagPolicy;

@@ -17,7 +17,7 @@ void PrintPause::request(Destination destination) {
     if (!acceptsPauseRequest())
         return;
 
-    pauseSinceSenseSample_ = true;
+    Printer::senseOffsetControl.revokeObservationLocked();
     phase_ = destination == Destination::Park ? Phase::RetractAndParkRequested : Phase::RetractRequested;
 }
 
@@ -147,6 +147,7 @@ void PrintPause::cancel() {
 
 void PrintPause::cancelLocked() {
     // A pause that ended between samples still invalidates the old DMS window.
+    Printer::senseOffsetControl.revokeObservationLocked();
     parked_ = false;
     // The terminal/stop page closes Move. Invalidate its observation before
     // the return ledger is cleared, including a reentrant idle-E wait frame.
@@ -408,13 +409,6 @@ void PrintPause::restoreDefaultParking() {
     parkMm_[Y_AXIS] = 200;
     parkMm_[Z_AXIS] = DEFAULT_PAUSE_MM_Z_PRINT;
     parkMm_[E_AXIS] = SCRIPT_RETRACT_MM;
-}
-
-PrintPause::SenseOffsetSample PrintPause::beginSenseOffsetSample() {
-    InterruptProtectedBlock noInts;
-    const SenseOffsetSample pauseSample = {isPaused(), pauseSinceSenseSample_};
-    pauseSinceSenseSample_ = false;
-    return pauseSample;
 }
 
 void PrintPause::waitUntilSettled() {

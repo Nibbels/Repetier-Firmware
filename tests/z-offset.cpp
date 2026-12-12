@@ -92,6 +92,39 @@ void clearAndTransferUseTheExpectedPortion() {
     assert(offset.effectiveSteps() == 64);
 }
 
+void reducedCapPreservesAppliedClearance() {
+    ZOffset offset;
+    const BedMeshProfile::Offset saved{-123456, 5};
+    assert(offset.setPersistentOffset(saved, 180, stepsPerMm));
+    const int32_t before = offset.effectiveSteps();
+
+    // A settings edit can lower the cap below clearance already applied.
+    // Neither a zero request nor any later positive request may lower Z.
+    for (int16_t cap = 1; cap <= 180; ++cap) {
+        for (uint16_t request = 0; request <= UINT8_MAX; ++request) {
+            learn(offset, uint8_t(request), cap);
+            assert(offset.senseMicrometers() == 180);
+            assert(offset.effectiveSteps() == before);
+            assert(offset.manualMicrometers() == 5);
+            assert(offset.persistentOffset().referenceFine == saved.referenceFine);
+        }
+    }
+
+    // Raising the cap admits only new positive increments; saturation must
+    // still work and the reference/manual components stay independent.
+    learn(offset, 10, 185);
+    assert(offset.senseMicrometers() == 185);
+    learn(offset, 1, 185);
+    assert(offset.senseMicrometers() == 185);
+    learn(offset, UINT8_MAX, 300);
+    assert(offset.senseMicrometers() == 300);
+    assert(offset.manualMicrometers() == 5);
+    assert(offset.persistentOffset().referenceFine == saved.referenceFine);
+    int32_t expected;
+    assert(saved.effectiveSteps(300, stepsPerMm, expected));
+    assert(offset.effectiveSteps() == expected);
+}
+
 void scaleChangesConvertFromMicrometers() {
     ZOffset offset;
     offset.setManualMicrometers(-7, stepsPerMm);
@@ -143,6 +176,7 @@ int main() {
     reloadPreservesSenseOffset();
     bedButtonsTransferLiveOffset();
     clearAndTransferUseTheExpectedPortion();
+    reducedCapPreservesAppliedClearance();
     scaleChangesConvertFromMicrometers();
     foldReferenceExactly();
 }

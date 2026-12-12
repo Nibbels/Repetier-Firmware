@@ -78,7 +78,8 @@ void recalculateZCompensation(void) {
         };
         result = BedCompensation::calculate(geometry, [x,y] { return getZMeshShape(x,y); });
     }
-    result.zCorrectionSteps += Printer::zOffset.effectiveSteps();
+    const int32_t offsetSteps = Printer::zOffset.effectiveSteps();
+    result.zCorrectionSteps += offsetSteps;
     if (Printer::digitCompensation.digitZEnabled())
         result.zCorrectionSteps += BedCompensation::digitZSteps(Printer::digitCompensation.filteredDigits(), Printer::stepsPerMm(Z_AXIS));
 
@@ -90,6 +91,7 @@ void recalculateZCompensation(void) {
     if (!Printer::zMotion.compensationEnabled()) return;
     Printer::zMotion.requestCorrection(result.zCorrectionSteps);
     Printer::extrusionCompensation.publishRatio(ratio);
+    Printer::senseOffsetControl.targetPublishedLocked(offsetSteps);
 }
 
 void WorkingBedMesh::clearWorking() {

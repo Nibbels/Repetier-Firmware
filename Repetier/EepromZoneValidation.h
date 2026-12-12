@@ -4,6 +4,7 @@
 // representable motion state; they are not a physical retrofit qualification.
 #pragma once
 #include "MachineInactivity.h"
+#include "SenseOffsetSettings.h"
 #include "Eeprom.h"
 #include "EepromZoneCodec.h"
 #include "EepromZoneStorage.h"
@@ -139,9 +140,8 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
         ok=v>=-10000 && v<=10000;break;
     }
     case SenseOffset:
-        ok=rangeU16(d.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX),1,300)
-            && d.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS)<=EMERGENCY_PAUSE_DIGITS_MAX
-            && d.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART)<=1
+        ok=SenseOffsetSettings::validMaximumMicrometers(d.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX))
+            && SenseOffsetSettings::validSelectionDigits(d.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS))
             && rangeU8(d.u8(Field::F_RF_DIGIT_CMP_STATE),1,2);
         break;
     case Pressure: {

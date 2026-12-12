@@ -30,6 +30,58 @@ PRESS = (78 * 16000, 115 * 16000)
 SEGMENT_SLOTS=240
 
 
+def require_storage_ingress(begin, publish, read_cycles):
+    assert any(begin<t<publish for t in read_cycles), 'no actual ingress during live storage'
+
+
+def verified_read_cycles(reads, wire):
+    """Bind every captured UDR read to the offered wire byte, in order."""
+    assert len(reads)==len(wire) and [r['id'] for r in reads]==list(range(len(wire)))
+    assert [(r['start'],r['complete'],r['value']) for r in reads]==wire
+    assert all(r['complete']<=r['readAccess'] and r['readComplete']==r['readAccess']+1 for r in reads)
+    cycles=[r['readComplete'] for r in reads]
+    assert all(a<b for a,b in zip(cycles,cycles[1:]))
+    return cycles
+
+
+def credit_blocked_coverage_control(host, begin, publish, read_cycles):
+    """Authenticate a missing-overlap control from the real ACK credit ledger.
+
+    This does not turn an uncovered schedule into a positive storage/RX proof.
+    All charged frames must already have left the wire before storage, with
+    more unsent frames blocked by the six-frame window until a real later ACK.
+    """
+    assert host['limit']==63 and host['peakReservedBytes']==60 and host['fixedTailRelease'] is None
+    assert not any(begin<t<publish for t in read_cycles)
+    commands=host['commands'];ledger=host['ledger']
+    assert len(commands)==20 and all(c['bytes']==10 for c in commands)
+    assert len(read_cycles)==sum(c['bytes'] for c in commands)
+    assert all(a<b for a,b in zip(read_cycles,read_cycles[1:]))
+    queued=[c for c in commands if c['queued']<begin]
+    assert 0<len(queued)<len(commands)
+    assert all(c['lastFrameComplete']<begin for c in queued)
+    before=[e for e in ledger if e['cycle']<begin]
+    assert before and before[-1]['outstanding']==60
+    assert not any(begin<=e['cycle']<=publish for e in ledger)
+    later=[e for e in ledger if e['cycle']>publish]
+    assert later and later[0]['kind']=='ackReceived' and later[0]['delta']==-10
+    first=commands[len(queued)]
+    assert first['queued']==later[0]['cycle']
+    assert publish<later[0]['wireComplete']<later[0]['receivedAt']<=first['queued']<first['wireStart']
+    return dict(scope='negative coverage control: real ACK-limited host had no offered ingress during storage',
+        credit=63,chargedBytesAtStorageStart=60,queuedFramesAtStorageStart=len(queued),
+        totalFrames=len(commands),lastOfferedByteBeforeStorage=max(c['lastFrameComplete'] for c in queued),
+        firstLaterCreditReturn=later[0],firstLaterCommand=first,
+        positiveIngressCoverage=False)
+
+
+class MissingStorageIngress(AssertionError):
+    """Only the final coverage assertion failed; all functional oracles ran."""
+    def __init__(self,result,report,read_cycles):
+        super().__init__('no actual ingress during live storage')
+        self.result,self.report,self.read_cycles=result,report,read_cycles
+
+
 def crc_bytes(data):
     return struct.pack('<I', zlib.crc32(data))
 
@@ -252,7 +304,7 @@ class MeshLiveWitness:
         assert rx['dorEvents']==rx['firmwareLossFlags']==0
         assert rx['fifo2Certificate']['sufficient']
         assert rx['udrReads']==rx['softwareRingConsumedBytes']==pos
-        read_cycles = [r['readComplete'] for r in rx['byteReads']]
+        read_cycles = verified_read_cycles(rx['byteReads'],self.wire)
         consume = [r['cycle'] for r in result['actualForeground']['rxCommittedReads']]
         occupancy=peak_ring=0
         for _,_,delta in sorted([(t,0,1) for t in read_cycles]+[(t,1,-1) for t in consume]):
@@ -260,7 +312,6 @@ class MeshLiveWitness:
             assert 0<=occupancy<=limit
             peak_ring=max(peak_ring,occupancy)
         assert occupancy==0
-        assert any(begin<t<publish for t in read_cycles), 'no actual ingress during live storage'
         assert not any(begin<t<read['stopComplete'] for t in consume)
         assert not any(begin<a['publicationCycle']<read['stopComplete'] for a in ack)
         x_before=bisect.bisect_left(x_rises,begin)
@@ -277,6 +328,8 @@ class MeshLiveWitness:
             releaseProof=False,program=program,readback=read,externalTransactionIds=[f['id'] for f in external],
             readinessTies=self.eeprom.readiness_ties,ramStores=stores,firstStartCycle=begin,
             lastPublicationCycle=publish,observedServiceCycles=publish-begin,
+            storageIngress=dict(readIds=[r['id'] for r in rx['byteReads'] if begin<r['readComplete']<publish],
+                positiveIngressCoverage=any(begin<t<publish for t in read_cycles)),
             hostCredit=dict(limit=limit,peak=peak,ledger=ledger,observedRingUpper=peak_ring,
                             closedLoop=closed_loop,
                             priorAckWireCompletionDuringService=[a for a in ack
@@ -295,6 +348,13 @@ class MeshLiveWitness:
                 payloadSha256=hashlib.sha256(self.profile.payload).hexdigest(),
                 initialEepromSha256=hashlib.sha256(self.profile.image()).hexdigest(),
                 finalEepromSha256=hashlib.sha256(image).hexdigest())
+        # Keep the original strict overlap assertion, after every independent
+        # storage, motion, thermal and transport oracle. The frozen phase may
+        # be retained explicitly as a negative coverage control by its caller.
+        try:
+            require_storage_ingress(begin,publish,read_cycles)
+        except AssertionError as error:
+            raise MissingStorageIngress(result,report,read_cycles) from error
         return report
 
 
@@ -440,21 +500,34 @@ def replay_mesh_live(mod,img,irq,transport):
     # Distinct fixed-window and genuine closed-loop cases. Continue the
     # independent diagnostics even if one fails, but never accept a red
     # case or remove the old linked checks from canonical qualification.
-    for credit in (63,127):
+    # Keep the original 85-ms/63-byte input as a coverage control. On the
+    # Task0043 RF2000 image all already funded frames finish before storage;
+    # the remaining frames need a later real ACK. Do not count this gap as
+    # positive overlap. Starting all traffic at100ms was rejected: it lost
+    # the independent RX/TX overlap witness on all four original #2815 ELFs.
+    # Keep the original first six frames at85..90ms, then defer frame7+ to
+    # the fixed100ms thermal epoch. Queued future bytes still consume credit.
+    # This required positive case retains200 bytes,63-byte credit and1-ms
+    # pacing on every board. No observed service time selects an input phase.
+    for credit,tail_release,coverage_control in ((63,None,True),(63,(6,100*16000),False),(127,None,False)):
         try:
-            early=replay_mesh_case(mod,img,irq,transport,credit,'early')
+            early=replay_mesh_case(mod,img,irq,transport,credit,'early',
+                tail_release=tail_release,coverage_control=coverage_control)
             rows.extend(early)
             if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in early):
-                rows.extend(replay_mesh_case(mod,img,irq,transport,credit,'late'))
+                rows.extend(replay_mesh_case(mod,img,irq,transport,credit,'late',
+                    tail_release=tail_release,coverage_control=coverage_control))
         except AssertionError as error:
-            failures.append((credit,repr(error)))
+            failures.append((credit,tail_release,repr(error)))
     assert not failures,(img.board,'live cases failed',failures)
     return rows
 
 
-def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None):
+def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,tail_release=None,coverage_control=False):
     profile=off_seed() if profile is None else profile
+    host_start=85*16000
     assert not profile.slot or credit is not None
+    assert not coverage_control or (credit==63 and tail_release is None and not profile.slot)
     lines=tuple(range(1,21 if credit is not None else 25))
     frames=checked_frames(lines,'binary-v2')
     assert all(len(f)==10 for f in frames)
@@ -471,7 +544,7 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None):
         host=None
         if credit is not None:
             from mesh_host_credit import CreditHost
-            host=CreditHost(rx,frames,credit=credit,start=85*16000,frame_period=16000)
+            host=CreditHost(rx,frames,credit=credit,start=host_start,frame_period=16000,tail_release=tail_release)
         witness=MeshLiveWitness(ee,frames,wire,host,profile) if credit is not None else OvercreditWitness(ee,frames,wire)
         slots=144 if credit is None else SEGMENT_SLOTS
         try:
@@ -485,10 +558,24 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None):
                 foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),
                 commands=lines,command_mode='binary-v2',mesh_service=witness)
             assert credit is not None,'expected frozen overcredit terminal not reached'
+            result['actualMeshLiveService']['hostStartCycle']=host_start
+            result['actualMeshLiveService']['coverageRole']='frozen 85-ms control with real ingress' if coverage_control else 'required positive ingress'
             return result
         except OvercreditTerminal as terminal:
             assert credit is None
             return {'actualMeshOvercredit':terminal.row}
+        except MissingStorageIngress as gap:
+            if not coverage_control:
+                witness.diagnose(gap)
+                raise
+            mesh=gap.report
+            control=credit_blocked_coverage_control(mesh['hostCredit']['closedLoop'],
+                mesh['firstStartCycle'],mesh['lastPublicationCycle'],gap.read_cycles)
+            # Preserve the complete real trace, but use a different key from
+            # actualMeshLiveService so the absent stress is never a PASS row.
+            gap.result['actualMeshIngressCoverageControl']=dict(control,hostStartCycle=host_start,
+                verifiedStorageAndMotion=mesh)
+            return gap.result
         except AssertionError as error:
             witness.diagnose(error)
             raise
@@ -501,6 +588,11 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None):
         if credit is None:
             neg=row['actualMeshOvercredit']
             print('Mesh overcredit replay',img.board,control_order,'sticky to terminal clocks',neg['stickyToTerminalCycles'],flush=True)
+            continue
+        if 'actualMeshIngressCoverageControl' in row:
+            control=row['actualMeshIngressCoverageControl']
+            print('Mesh ingress coverage control',img.board,'credit',credit,'host start',host_start,
+                'control order',control_order,'no offered traffic: real credit blocked; not positive overlap',flush=True)
             continue
         mesh=row['actualMeshLiveService']
         print('Mesh live replay',img.board,'credit',credit,'control order',control_order,'service clocks',mesh['observedServiceCycles'],

@@ -68,6 +68,7 @@ void printTemperatures(){}
 namespace EepromZones {struct AvrDevice {void service();};}
 
 static unsigned beforeVisits=0,beforeStarts=0,beforePublications=0,beforeRetries=0;
+static unsigned beforeConfirmations=0;
 static bool opened=false,seen=false,sawFault=false;
 static uint32_t openedAt=0;
 static uint16_t lastSequence=0;
@@ -80,7 +81,8 @@ static void deliver(uint32_t now,uint8_t events){
     assert(oracleVisits==beforeVisits+1);++deliveredVisits;
     const uint8_t want=(oracleStarts!=beforeStarts?StrainGauge::Started:0)
         |(oraclePublications!=beforePublications?StrainGauge::Published:0)
-        |(oracleRetries!=beforeRetries?StrainGauge::Failed:0);
+        |(oracleRetries!=beforeRetries?StrainGauge::Failed:0)
+        |(oracleConfirmations!=beforeConfirmations?StrainGauge::Confirmed:0);
     assert(events==want);
     if(events&StrainGauge::Failed){opened=false;sawFault=true;++deliveredFaults;}
     if(events&StrainGauge::Published){
@@ -116,6 +118,7 @@ namespace EepromZones {
 
 static void takeBefore(){
     beforeVisits=oracleVisits;beforeStarts=oracleStarts;beforePublications=oraclePublications;beforeRetries=oracleRetries;
+    beforeConfirmations=oracleConfirmations;
 }
 static void visit(){
     if(route==0)Commands::checkForPeriodicalActions(Processing);

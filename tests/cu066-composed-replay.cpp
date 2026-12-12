@@ -14,6 +14,14 @@
 #include <vector>
 #include <initializer_list>
 #include "DiagnosticHistory.h"
+#include "PressureFeatures.h"
+// Explicit unrelated-service boundary: this media/dispatch fixture does not
+// supply depositing motion. Actual ADC/controller coupling is replayed by
+// task0043-fresh-runtime; its terminal admission by cu062-joint-caller.
+SenseOffsetService beginSenseOffsetService(uint32_t){return {0,false};}
+void finishSenseOffsetService(const SenseOffsetService& before,uint32_t,uint8_t events){
+    assert(!before.eligible&&!before.positiveSteps&&!events);
+}
 uint8_t TWCR=0,TWDR=0,TWSR=0,TWBR=0;
 uint32_t millis(){assert(false&&"blocking TWI wait forbidden");return 0;}
 #define SREG_I 7
@@ -75,7 +83,7 @@ struct MockPause {bool blocksCalibration()const{return in.pauseOwner;}bool isPau
 struct MockStartLine {bool active()const{return false;}};
 struct MockGauge {
     TwiTransfer frame;
-    void service(uint32_t now,int){assert(!in.terminal);++obs.dms;inject(4);if(in.triggerDms&&!frame.busy()&&!in.terminal){frame.read(0x49,3,now);in.triggerDms=false;} }
+    uint8_t service(uint32_t now,int){assert(!in.terminal);++obs.dms;inject(4);if(in.triggerDms&&!frame.busy()&&!in.terminal){frame.read(0x49,3,now);in.triggerDms=false;}return 0;}
     void settleTerminalTransfer(){assert(in.terminal);++obs.settle;if(frame.busy()){frame.cancel();++obs.actualSettlements;}}
 };
 struct Printer {

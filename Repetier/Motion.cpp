@@ -191,6 +191,25 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
     Printer::extrusionPlanner.commitPrepared(extrusion);
     if (noMotion) return QueueMoveResult::NoMotion;
 
+    // Mark only the fully admitted unpublished slot, before warmup changes
+    // queue visibility. Cache the calibrated integer bound outside Timer1.
+    const bool prime = Printer::startLine.active();
+    if (FirstModelLayer::hasModelIntent(*p, ordinaryHost, prime)) {
+        const float calibratedOneMillimeter = Printer::stepsPerMm(Z_AXIS);
+        const int32_t wholeSteps = int32_t(calibratedOneMillimeter);
+        const int32_t oneMillimeter = wholeSteps + (calibratedOneMillimeter > float(wholeSteps));
+        // Materialize before masking; pure arithmetic may otherwise move
+        // across the interrupt barrier. Non-model moves need no conversion.
+        asm volatile("" : : "m"(oneMillimeter));
+        InterruptProtectedBlock lock;
+        const bool supported = Printer::areAxisHomed() && Printer::zMotion.compensationEnabled()
+            && Printer::pause.allowsQueueAdvance() && !Printer::blockAll
+            && !Printer::printJob.commandsBlocked() && !Printer::extrusionOutput.blocked()
+            && !PrintLine::directMoveActive() && !Printer::xyMotion.hasQueuedOvertravel()
+            && !Printer::zMotion.hasQueuedOvertravel() && !Printer::toolHomingRequired();
+        Printer::senseOffsetMinimum.publish(*p, Printer::cartesianPlanner.lastQueuedSteps(Z_AXIS),
+            ordinaryHost, prime, supported, oneMillimeter);
+    }
     Printer::unmarkAllSteppersDisabled();
     if (warmup) PrintLine::publishWarmup();
     if (!Printer::startLine.active()) {
@@ -359,6 +378,7 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
         direct.stepProfile.advanceL = 0;
         direct.stepProfile.vStart = direct.stepProfile.vEnd = direct.stepProfile.vMax = rate;
         direct.fullSpeed = feedrate;
+        Printer::senseOffsetControl.revokeObservationLocked();
         direct.task = DIRECT_PREPARED;
     }
     while (directMoveActive())

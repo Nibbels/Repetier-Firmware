@@ -51,7 +51,7 @@ def transform(cpp, fw, nested_release=False):
     queue = section(receiver, "class CommandQueue {", "struct ReceiveFrame {")
     assert queue.count("CommandQueue commandQueue;") == 1
     actual_fifo = section(receiver, "GCode* GCodeInput::peekCurrentCommand()", "// Receive one complete command")
-    old_receiver = section(cpp, "struct GCodeInput {", "\nunsigned queuedSenseOffsetEnables")
+    old_receiver = section(cpp, "struct GCodeInput {", "\nvoid showIdle()")
     cpp = replace(cpp, old_receiver, "\nnamespace {\n" + queue + "}\n" + """
 struct GCodeInput {
     static GCode* peekCurrentCommand();
@@ -115,7 +115,7 @@ void strictExecuteHost(GCode*);
 namespace Commands {
 void executeGCode(GCode* code) { strictExecuteHost(code); }
 bool serviceTemperatureTick() { return false; }
-void serviceStrainGauge() {}
+// serviceStrainGauge is supplied by the shared actual-driver fixture.
 void printTemperatures() { assert(false); }
 }
 static void serviceThermalEmergency() { assert(false); }

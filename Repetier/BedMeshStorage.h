@@ -46,6 +46,8 @@ void WorkingBedMesh::abandonProfile() {
     Printer::disableCMPnow(true);
     clearWorking();
     Printer::zOffset.setPersistentOffset({0, 0}, 0, Printer::stepsPerMm(Z_AXIS));
+    InterruptProtectedBlock lock;
+    Printer::senseOffsetControl.expectOffsetLocked(Printer::zOffset.effectiveSteps());
 }
 
 bool WorkingBedMesh::publishProfile(const BedMeshProfile::Verified& profile, int16_t sense) {
@@ -57,6 +59,8 @@ bool WorkingBedMesh::publishProfile(const BedMeshProfile::Verified& profile, int
     referenceZSteps_ = int16_t(reference);
     payloadCrc_ = profile.payloadCrc;
     publishVerifiedGeometry(profile.header.slot);
+    InterruptProtectedBlock lock;
+    Printer::senseOffsetControl.expectOffsetLocked(Printer::zOffset.effectiveSteps());
     return true;
 }
 
@@ -109,6 +113,13 @@ bool WorkingBedMesh::saveProfileOffset(const BedMeshProfile::Offset& offset, int
         || !Printer::zOffset.canSetPersistentOffset(offset, sense, scale))
         return false;
     const BedMeshProfile::Verified before{currentHeader(), payloadCrc_};
+    {
+        // The supplied sense value is a snapshot for the intentional 5 um
+        // transfer. Restricted EEPROM service must not learn a newer S while
+        // this older snapshot is being saved and subsequently published.
+        InterruptProtectedBlock lock;
+        Printer::senseOffsetControl.suspendOffsetEditLocked();
+    }
     BedMeshProfile::Verified saved{};
     ProfileIO io{false};
     ProfileStore store(io);

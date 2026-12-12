@@ -54,6 +54,7 @@
 #include "MotionNumericDomain.h"
 
 namespace EepromZones { bool machineSettingsReady(); }
+class FirstModelLayer;
 
 class Printer {
     static float axisStepsPerMM_[4];
@@ -151,6 +152,7 @@ public:
 
     static ZOffset zOffset;
     static SenseOffsetControl senseOffsetControl;
+    static FirstModelLayer senseOffsetMinimum;
     static ZMotion zMotion;
     static PrintLayers layers;
     static DigitCompensation digitCompensation;
@@ -633,13 +635,16 @@ public:
     } // getDirectMM
 
 
-    static void enableSenseOffsetnow(void);
     static bool needsCMPwait(void);
     static void enableCMPnow(void);
     static void admitPrintMotion();
+    static void beginSenseOffsetSelection();
+    // Caller holds the short CMP/reference transaction.
+    static void loseSenseOffsetReferenceLocked();
     // Scan admission closes Z and ECMP together without entering a foreground wait.
     static inline void disableCMPnow() {
         InterruptProtectedBlock lock;
+        loseSenseOffsetReferenceLocked();
         zMotion.disableCompensationLocked();
         extrusionCompensation.publishRatio(0);
     }

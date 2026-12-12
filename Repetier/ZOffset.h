@@ -51,6 +51,10 @@ public:
     };
 
     SenseIncrement prepareSenseIncrement(uint8_t increment, int16_t limit, float stepsPerMm) const {
+        // A reduced cap limits future lifts; it never withdraws clearance
+        // already applied. Zero requests also preserve the current target.
+        if (!increment || senseMicrometers_ >= limit)
+            return SenseIncrement(senseMicrometers_, effectiveSteps_);
         const int32_t next = int32_t(senseMicrometers_) + increment;
         const int16_t bounded = next < limit ? int16_t(next) : limit;
         int32_t steps;

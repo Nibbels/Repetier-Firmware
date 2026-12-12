@@ -32,7 +32,6 @@ void testHomingRepeatability(GCode* pCommand);
 void requestPrintPause(GCode* pCommand);
 void setPauseParkingOffsets(GCode* pCommand);
 void setEmergencyPauseDigits(GCode* pCommand);
-void setSenseOffsetParameters(GCode* pCommand);
 void setDigitFlowParameters(GCode* pCommand);
 
 // Thermal control and board outputs.

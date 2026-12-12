@@ -85,7 +85,6 @@ void dispatchMachine(GCode* com) {
 
     // Strain gauge and pressure limits.
     case 3075: return setEmergencyPauseDigits(com);
-    case 3909: return setSenseOffsetParameters(com);
     case 3911: return setDigitFlowParameters(com);
 
     // Configuration, panel and diagnostics.

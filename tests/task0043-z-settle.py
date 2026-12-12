@@ -42,7 +42,7 @@ def prepare_overlay(tests, firmware, root):
     # and existing simulated IRQ lock for the added joint replay.
     adc = runpy.run_path(str(tests / "task0043-adc-events.py"))
     gauge = (firmware / "StrainGauge.cpp").read_text(encoding="utf-8")
-    event_header, event_source = adc["candidate"](
+    event_header, event_source = (
         (firmware / "StrainGauge.h").read_text(encoding="utf-8"),
         gauge[gauge.index("namespace {"):])
     (fw / "StrainGauge.h").write_text(event_header, encoding="utf-8")

@@ -81,6 +81,8 @@ public:
     // The caller publishes this under the same lock as the extrusion correction.
     void requestCorrection(int32_t steps) { correctionTarget_ = steps; }
     int32_t correctionTarget() const { return correctionTarget_; }
+    // Caller holds the short correction publication/execution lock.
+    bool correctionSettledLocked() const { return appliedCorrection_ == correctionTarget_; }
     // Direct foreground diagnostics require no deferred correction, even
     // one currently clipped by a travel limit (it could become movable).
     bool correctionCleared() const {

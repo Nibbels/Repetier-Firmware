@@ -1,4 +1,6 @@
-# SenseOffset / SensiblePressure (M3909)
+# SenseOffset / SensiblePressure
+
+> **Task0043 candidate `1e2388c`, 2026-12-11.** This describes the installed controller on [PR #259](https://github.com/Nibbels/Repetier-Firmware/pull/259). Main is unchanged. Original-image qualification is still pending after the Canonical #2815 failure; see the [Task0043 checkpoint](../../coordination/tasks/Task0043.md). M3909, its queued enable task and AutoStart are retired. Historical #117 command and sampling descriptions are not the current operating procedure.
 
 ## Why it exists
 
@@ -8,43 +10,49 @@ SenseOffset responds to **excessive DMS digits** by increasing nozzle clearance 
 
 Digit-Z uses a reversible force-to-Z estimate for elastic hotend deflection. SenseOffset retains learned first-layer clearance, for example as the printer warms and the gap drifts. [Deflection estimate and timing](../z-offset/thermal-and-force.md#elastic-hotend-deflection-and-digit-z)
 
+## Settings and lifetime
+
+`Printer::senseOffsetControl` owns one saved P/S pair, one volatile selected P and the observation history. `Printer::zOffset` owns the resulting live clearance. P is a positive force threshold in **digits**, legal from **500 to 11000**, with factory default **7500**. S is the shared maximum live clearance in **µm**, legal from **1 to 300**, with factory default **180**. There is no separate volatile cap, zero/off setting, AutoStart mode or M3909 activation operation. [Settings domain](../../Repetier/SenseOffsetSettings.h) · [Controller](../../Repetier/SenseOffsetControl.h)
+
+Live panel P edits are volatile and do not write EEPROM. Explicit persistent settings hold the saved P/S pair; normal learning does not save either P or learned clearance. Accepted Stop, regular print completion and a fully successful settings load begin a new selection from the saved P. G28, pause/resume, ordinary idle gaps and temporary loss of compensation preserve selected P. Physical reference, live-clearance and observation resets remain separate from this selection lifetime. Optional M3912 force recognition is deferred and is not installed in this controller. [Current contract and historical decisions](adaptive-sense-offset-settings.md) · [Selection owner](../../Repetier/Printer.cpp)
+
+Reducing the cap limits future positive increments; it does **not** withdraw already applied clearance or move the nozzle closer. Likewise, a lower force reading does not reduce the live correction. A lower eligible printed height or loss of compensation has its own explicit transient-reset behavior.
+
 ## Input, gating and response
 
-`Printer::senseOffsetControl` manages the active force threshold, maximum clearance, AutoStart and the sampling history. An accepted sample can propose an increment in micrometres. The foreground checks eligibility and applies the increment to `ZOffset`, which owns the applied clearance. [Controller](../../Repetier/SenseOffsetControl.h) · [Application](../../Repetier/PressureFeatures.cpp)
+The foreground processes actual `StrainGauge` conversion events. SenseOffset has **no fixed 50 ms sample cadence** and cannot count repeated reads of the same cached conversion as new force evidence. Trigger confirmation, unique conversion identity, freshness and uninterrupted context must all hold. The separate Digit Flow and pressure-protection sampling policies are unchanged. [ADC service](../../Repetier/StrainGauge.cpp) · [Application](../../Repetier/PressureFeatures.cpp)
 
-- `SenseOffsetControl` owns its fixed 50 ms sampling interval. `Configuration.h` retains `SENSIBLE_PRESSURE_MAX_OFFSET=180 um` as the factory clearance default.
-- `M3909 P<digits> S<max_um>` sets threshold and maximum additional offset; source bounds `S` to **1..300 um**. `M3909 P0` disables control. EEPROM may retain thresholds. Print admission can enable SenseOffset when AutoStart is configured.
-- SenseOffset needs active bed Z compensation and an enabled positive force threshold.
-- It can react only when **`Printer::zMotion.nominalSteps() <= Printer::layers.fadeStartSteps()`**. The condition uses the executing nominal Z.
-- The first decision takes **10 accepted samples**, about half a second at 50 ms spacing. The interval check can skip a poll that arrives exactly 50 ms after the last sample. Later decisions carry half the averaging window forward.
-- It takes the **absolute** average reading. Above the configured limit it increases the live SenseOffset by at least **1 µm** when correction is warranted; larger pressure deviations can increase the increment, with tapering as offset approaches the maximum.
-- `Printer::zOffset` converts the sum of the manual and live values to `effectiveSteps()`. [Offset ledger](../z-offset/offset-ledger.md)
-- Below the pressure threshold, the additional offset **does not decrease**. It persists when leaving the low-Z region; loss/disable of bed compensation is a separate deactivation/reset path.
+- Learning requires ordinary queued printing at the executed-height minimum, referenced axes, enabled bed compensation, a ready active hotend and continuing positive deposition evidence. Prime, pause, direct motion, blocked output, overtravel, terminal/fault state and invalid or stale thermal/ADC data prevent it.
+- The first numerical decision needs **10 accepted fresh conversions**. If the context and applied clearance remain unchanged, the retained half-window permits another decision after **5 additional conversions**. Every completed decision retires its deposition evidence; a subsequent increase needs new executed positive nominal E-step evidence, accounting for outstanding nominal extrusion, even when the preceding decision requested zero. These counts do not specify a fixed wall-clock response time or measured filament flow.
+- The gain uses the **absolute** average corrected reading. Above P, a warranted correction requests at least **1 µm**; larger deviations can increase the request, while the existing gain tapers as clearance approaches the cap. A completed decision can also request zero.
+- An actual change in applied SenseOffset or a context/settings interruption clears the entire numerical history. The next decision therefore starts with ten fresh conversions. Interrupted or rejected evidence cannot be revived merely because the same context or setting value returns.
+- After a logical offset change, learning waits for actual coupled bed-compensation target publication, physical Z settlement and a conversion that starts strictly later. Ordinary mesh tracking does not repeatedly rearm this one-time offset-change gate.
+- `ZOffset` converts calibrated reference, manual adjustment and live SenseOffset to `effectiveSteps()`. The final increment publication retains the observation, freshness, terminal, heater-lease and moving-queue guards. [Offset owner](../../Repetier/ZOffset.h) · [Offset ledger](../z-offset/offset-ledger.md)
 
-`M3909 P` stores a positive threshold for activation when the queue reaches the enable task. `P0` disables learning immediately and retains the stored threshold for later activation. Print admission can also enable learning through AutoStart. A poll snapshots the active limit pair and checks it again when committing a calculated increment. This rejects a pending increase if the queue changes either limit during the calculation. [Command](../../Repetier/GCodeMotion.cpp) · [Queued activation](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp)
+This remains a bounded, positive-only clearance controller. Neither its cap nor a high-force reading diagnoses whether the underlying cause was clearance, a clog, temperature, material or feed.
 
-This is deliberately **not** a bidirectional PID loop. It is a bounded, positive-only first-layer clearance correction; the cap limits inappropriate reactions to a clogged nozzle or sensor error.
+## Executed model-height minimum
 
-## Coupling to learned layer height
+SenseOffset uses `Printer::senseOffsetMinimum`, independently of the bed-profile fade boundary. Eligible heights satisfy **0 < nominal machine Z < calibrated 1 mm**, after work-offset transformation and integer step quantization. Only actual activation of an eligible ordinary flat positive XY/E move establishes or lowers the minimum; planning a future lower segment cannot reset the current path's clearance. Travel, E-only motion, retracts and generated `M3912` prime do not establish it. [Minimum owner](../../Repetier/SenseOffsetMinimum.h) · [Step execution](../../Repetier/StepExecutor.cpp)
 
-`Printer::layers.fadeStartSteps()` controls both where full scanned-bed following ends and where SenseOffset may regulate. Before a layer is learned the limit is calibrated 1 mm, inclusive; ordinary Digit Flow requires executed Z strictly above the limit, subject to its other enabling conditions. Generated `M3912` priming independently suspends SenseOffset for the entire line and permits Digit Flow. For a manually scripted prime, enable SenseOffset after priming and account for `M3001` AutoStart. [Manual start-line ordering](automatic-start-line.md#manual-start-lines)
+Equal-height deposition can learn when all other gates hold. Higher deposition pauses learning and retains both the minimum and live clearance. A later lower eligible segment lowers the minimum and requests a foreground reset of **transient SenseOffset only**. Manual adjustment, calibrated reference, mesh and selected P remain unchanged. The reset and new Z target must settle before fresh learning; a pending old increment cannot restore the retired clearance. Returning from a Z-hop to the same minimum may resume with fresh evidence.
 
-SenseOffset checks the executing nominal Z against the learned limit. The G-code origin is resolved before this check. On the first sample outside the range the legacy window clears a positive sum and its sample count. The previous average and a nonpositive sum can carry across that boundary. Priming, pause and Z homing clear the whole window.
+Bed-profile fade / ECMP and ordinary Digit Flow retain their existing `Printer::layers.fadeStartSteps()` policy. That boundary no longer gates SenseOffset. Generated `M3912` priming excludes itself from SenseOffset and permits its force brake independently. Manually scripted priming remains ordinary model deposition; its [height and clearance consequences](automatic-start-line.md#manual-start-lines) are intentional, without a purge detector.
 
 ## Pause and resume
 
-An accepted pause suspends automatic SenseOffset learning through the retract, park, jog, reheat and return. `Printer::pause` records the boundary for the next DMS poll, which resets the pressure average, sample count and previous average even if the pause ended between polls. The live offset and threshold are retained while bed compensation is active. The Mod Menu can still adjust the offset manually. [Pause and stop arbitration](../motion-timing.md#planner-and-executor-boundary) · [PrintPause](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/PrintPause.cpp)
+An accepted pause immediately revokes the observation and suspends learning through retract, park, jog, reheat and return. The foreground resets the whole numerical history even if pause and resume occurred between DMS service visits. The live offset and selected P are retained while bed compensation remains active. The Mod Menu can still adjust the offset manually. [Pause and stop arbitration](../motion-timing.md#planner-and-executor-boundary) · [PrintPause](../../Repetier/PrintPause.cpp)
 
-The bed profile and fade use the frozen print position. Digit-Z continues to follow live force, including force from parked manual extrusion. After return, SenseOffset needs ten fresh eligible samples before it can add clearance. [Pressure handler](../../Repetier/PressureFeatures.cpp)
+The bed profile and fade use the frozen print position. When enabled, Digit-Z continues to follow live force, including force from parked manual extrusion. It is factory-Off in the candidate; ordinary loading preserves a valid saved On/Off choice. After return, SenseOffset needs ten fresh eligible conversions and new deposition evidence before it can add clearance. [Pressure handler](../../Repetier/PressureFeatures.cpp)
 
-Existing [pause/sense regression](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/tests/pause-sense-offset.py) and [canonical evidence scope](../motion-timing.md#performance-measurements-and-acceptance). The shared pressure handler also inhibits the common physical E writer on a completed out-of-range stop average; a subsequent valid in-range average releases that reason. Pause, stop and SenseOffset control are not the same mechanism. [Pressure path](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/PressureFeatures.cpp#L92-L122).
+The maintained [pause/sense regression](../../tests/pause-sense-offset.py) exercises these owners; its current qualification status is recorded in the [Task0043 checkpoint](../../coordination/tasks/Task0043.md). The shared pressure handler also inhibits the common physical E writer on a completed out-of-range stop average; a subsequent valid in-range average releases that reason. Pause, stop and SenseOffset control remain independent mechanisms. [Pressure path](../../Repetier/PressureFeatures.cpp)
 
 ## Intentional manual persistence of learned clearance
 
-The intentional live transfer of learned clearance is specified once in [Mod Menu DOWN→UP procedure and edge cases](../z-offset/history-and-workflows.md). Preserve this owner invariant.
+The intentional **5 µm** live transfer into the EEPROM-backed manual adjustment remains unchanged, with approximately unchanged total clearance. It is specified once in [Mod Menu DOWN→UP procedure and edge cases](../z-offset/history-and-workflows.md). A later transient SenseOffset reset does not remove clearance already deliberately transferred into the manual adjustment.
 
 ## Relevant source
 - [Controller and runtime state](../../Repetier/SenseOffsetControl.h)
 - [Shared strain-gauge sampling](../../Repetier/StrainGauge.cpp)
-- [Configuration defaults](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/Configuration.h)
+- [Configuration defaults](../../Repetier/Configuration.h)
 - [Original intention in changelog](../../changelog.txt#L1775-L1784)

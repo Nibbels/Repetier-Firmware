@@ -10,6 +10,7 @@ struct ScanPressure {StrainGauge::TriggerMode conversionMode(uint32_t now){asser
 }
 static bool active=false,recognitionRequested=false,producerOK=false;
 static unsigned beforeVisits=0,beforeStarts=0,beforePublications=0,beforeRetries=0;
+static unsigned beforeConfirmations=0;
 static unsigned begins=0,ends=0,observedPublished=0,observedZero=0,deliveries=0;
 #include "session-core.inc"
 static void deliver(uint32_t now,uint8_t events){
@@ -22,6 +23,7 @@ static void pump(){
     const auto previous=clockMs;++clockMs;
     SessionDelivery::timeWrapSeen|=clockMs<previous;
     beforeVisits=oracleVisits;beforeStarts=oracleStarts;beforePublications=oraclePublications;beforeRetries=oracleRetries;
+    beforeConfirmations=oracleConfirmations;
     const auto n=deliveries;
     const bool admitted=!Printer::printJob.emergencyLocked();
     Commands::serviceStrainGauge();
@@ -102,8 +104,8 @@ static void run(Profile p,bool enabled){
     printJob=PrintJob{}; // independent simulated boot after any prior terminal case
     strainGauge.begin(clockMs); // Off -> Configure only; preserve fixture serial oracle
     moveTarget=MoveTarget{};setEPositionMM(10,0.25f);
-    extrusionPlanner.r=0.125f;extrusionCompensation.rem=77;gcodeModes.relative=true;
-    senseOffsetControl.publishStoredLimits(1000,180);senseOffsetControl.setThresholdDigits(1200);senseOffsetControl.setMaxMicrometers(90);
+    extrusionPlanner.restoreStepRemainder(0.125f);extrusionCompensation.rem=77;gcodeModes.relative=true;
+    senseOffsetControl.publishStoredLimits(1000,90);senseOffsetControl.setThresholdDigits(1200);
     assert(zOffset.setPersistentOffset({0,-10},50,1280));
     activities=waits=published=zeroMoves=services=attempted=eligibleExits=begins=ends=observedPublished=observedZero=0;
     profile=p;fault=Fault::None;faultAt=1;
@@ -132,12 +134,12 @@ static void run(Profile p,bool enabled){
     if(complete){
         assert(waits==803&&attempted==803&&services==800);
         assert(moveTarget.machineMM(E_AXIS)==10&&moveTarget.remainderMM(E_AXIS)==0.25f);
-        assert(extrusionPlanner.r==0.125f&&extrusionCompensation.rem==77);
+        assert(extrusionPlanner.stepRemainder()==0.125f&&extrusionCompensation.rem==77);
         if(enabled){assert(SessionDelivery::old==old+1&&SessionDelivery::equalTimeOld==equal+1);assert(SessionDelivery::accepted>=owned+2);}
     }
     if(p==Profile::Retry&&enabled)assert(SessionDelivery::revoked>=ignored+2);
     const auto limits=senseOffsetControl.limits(),saved=senseOffsetControl.storedLimits();
-    assert(limits.thresholdDigits==1200&&limits.maxMicrometers==90&&saved.thresholdDigits==1000&&saved.maxMicrometers==180);
+    assert(limits.thresholdDigits==1200&&limits.maxMicrometers==90&&saved.thresholdDigits==1000&&saved.maxMicrometers==90);
     assert(zOffset.senseMicrometers()==50&&zOffset.manualMicrometers()==-10);
     assert(digitCompensation.flowProfile().maxDigits==6100);
     // Even an open ADC conversion at exit is never delivered after Idle.

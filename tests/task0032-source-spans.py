@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check reviewed queue/ACK source spans before expensive linked replays."""
+"""Check reviewed queue/ACK/E-clock/slow-E sources before linked replays."""
 
 import importlib.util
 from pathlib import Path
@@ -14,6 +14,11 @@ sys.path.insert(0, str(TOOLS))
 spec = importlib.util.spec_from_file_location("joint_chain_window", TOOLS / "joint-chain-window.py")
 review = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(review)
+from advance_service import review_elapsed_arrival_source
+
+slow_spec = importlib.util.spec_from_file_location("slow_e_overflow", TOOLS / "slow-e-overflow.py")
+slow = importlib.util.module_from_spec(slow_spec)
+slow_spec.loader.exec_module(slow)
 
 
 def expect_rejection(check, root, filename, start=None):
@@ -83,6 +88,206 @@ def check_prefix_mutations(root):
     return len(cases)
 
 
+def check_observer_dependencies(root):
+    """New learning callees must not escape the conditional queue proof."""
+    activation = "void StepExecutor::initializeQueuedPath(PrintLine& move) {"
+    cases = (
+        ("StepExecutor.cpp", activation, activation,
+         activation + "\n    move.delta[X_AXIS] = 0;"),
+        ("SenseOffsetMinimum.h", None, "move.joinFlags&=~FLAG_JOIN_FIRST_LAYER;",
+         "move.joinFlags=0;"),
+        ("SenseOffsetControl.h", None, "++positiveSteps_;", "--positiveSteps_;"),
+        ("Motion.h", "constexpr int FLAG_JOIN_EXTRUDING",
+         "FLAG_JOIN_STEP_PROFILE_READY = 1;", "FLAG_JOIN_STEP_PROFILE_READY = 32;"),
+    )
+    for filename, start, before, after in cases:
+        path = root / filename
+        original = path.read_text()
+        assert original.count(before) == 1, (filename, before)
+        try:
+            path.write_text(original.replace(before, after, 1))
+            try:
+                review.review_prepared_queue_source(root)
+            except AssertionError as error:
+                # Reject at the newly bound span, not an unrelated old pin.
+                assert len(error.args) == 1 and isinstance(error.args[0], tuple), error
+                assert error.args[0][1:3] == (filename, start), error
+            else:
+                raise AssertionError(("unbound learning dependency", filename, start))
+        finally:
+            path.write_text(original)
+    return len(cases)
+
+
+def check_elapsed_arrival_dependencies(root):
+    """The read-only balance snapshot does not relax E-clock source review."""
+    class SourceArchive:
+        def read(self, name):
+            return (root / name).read_bytes()
+
+        def namelist(self):
+            return [p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()]
+
+    archive = SourceArchive()
+    baseline = review_elapsed_arrival_source(archive, "")
+    assert baseline["reviewed"] and baseline["linkedOwnershipStillRequired"]
+    assert not baseline["releaseProof"] and len(baseline["sourceSpanSha256"]) == 6
+    cases = (
+        ("ExtrusionOutput.h", "class ExtrusionOutput {",
+         "int32_t nominalBalanceLocked() const { return int32_t(pendingSteps_) - leadSteps_; }",
+         "int32_t nominalBalanceLocked() { clearSteps(); return 0; }"),
+        ("ExtrusionOutput.h", "class ExtrusionOutput {",
+         "cooldownRemaining_ = wait;", "cooldownRemaining_ = 0;"),
+        ("ExtrusionOutput.h", "class ExtrusionOutput {",
+         "advanceDirectionDelay = 40;", "advanceDirectionDelay = 39;"),
+        ("HAL.cpp", "// Compute the full-width bookkeeping before sampling",
+         "cooldownRemaining_ = stepInterval_;", "cooldownRemaining_ = 0;"),
+        ("HAL.cpp", "// Compute the full-width bookkeeping before sampling",
+         "    TIFR0 = _BV(OCF0A);\n    const uint8_t counter = TCNT0;",
+         "    const uint8_t counter = TCNT0;"),
+    )
+    for filename, start, before, after in cases:
+        path = root / filename
+        original = path.read_text()
+        assert original.count(before) == 1, (filename, before)
+        try:
+            path.write_text(original.replace(before, after, 1))
+            try:
+                review_elapsed_arrival_source(archive, "")
+            except AssertionError as error:
+                # Each owner mutation must fail its own exact source span.
+                assert len(error.args) == 1 and isinstance(error.args[0], tuple), error
+                assert error.args[0][1:3] == (filename, start), error
+            else:
+                raise AssertionError(("unreviewed E-clock owner accepted", filename, start))
+        finally:
+            path.write_text(original)
+
+    # A new raw/alias writer outside all selected spans must independently
+    # fail the complete register-owner inventory, not merely a fingerprint.
+    extra = root / "UnreviewedArrivalWriter.cpp"
+    assert not extra.exists()
+    for register in ("OCR0A", "EXTRUDER_OCR"):
+        assignment = register + " = 0;"
+        try:
+            extra.write_text("void unreviewedArrivalWriter() { " + assignment + " }\n")
+            try:
+                review_elapsed_arrival_source(archive, "")
+            except AssertionError as error:
+                assert len(error.args) == 1 and isinstance(error.args[0], tuple), error
+                assert error.args[0][0] == "" and len(error.args[0]) == 2, error
+                assert (extra.name, assignment) in error.args[0][1], error
+            else:
+                raise AssertionError(("unreviewed E-clock register writer accepted", register))
+        finally:
+            extra.unlink()
+    assert review_elapsed_arrival_source(archive, "") == baseline
+    return len(cases) + 2
+
+
+def check_slow_epoch_dependencies(root):
+    """The maintained plateau premise binds complete sources and PWM owners."""
+    board = "RF1000"
+    prefix = board + "/build/sketch/"
+
+    class SourceArchive:
+        def read(self, name):
+            assert name.startswith(prefix)
+            path = root / name[len(prefix):]
+            # Match Arduino's generated provenance line, retaining every
+            # original source byte. Run the actual archive verifier below.
+            return ('#line 1 "' + path.as_posix() + '"\n').encode() + path.read_bytes()
+
+        def namelist(self):
+            return [prefix + p.relative_to(root).as_posix()
+                    for p in root.rglob("*") if p.is_file()]
+
+    archive = SourceArchive()
+    required = {
+        "HAL.cpp", "TemperatureAdcDomain.h", "HAL.h", "RMathBounds.h",
+        "PartFanControl.h", "TemperatureReading.h", "StepExecutor.cpp",
+        "ExtrusionOutput.h", "CompareDeadline.h", "FirmwareMain.cpp", "Motion.h",
+        "ManualMotion.h", "PrintJob.h", "MoveQueue.h", "ZMotion.cpp", "ZMotion.h",
+        "PreparedQueuedProfile.h", "ExtrusionCompensation.h", "ComparePhaseClock.h",
+        "ExactQueuedPeriod.h", "PreparedDirectProfile.h", "StepExecutor.h",
+        "SenseOffsetControl.h", "SenseOffsetMinimum.h",
+    }
+
+    def checked_identity():
+        actual = slow.source_identity(archive, board)
+        assert set(actual) == required, ("slow-E required sources", required - set(actual),
+                                         set(actual) - required)
+        return actual
+
+    baseline = checked_identity()
+    assert len(baseline) == 24
+    cases = (
+        ("SenseOffsetControl.h", "++positiveSteps_;", "Printer::extrusionOutput.addSteps(1);"),
+        ("SenseOffsetControl.h",
+         "if (observation_ != Observation::Idle) observation_ = Observation::Revoked;",
+         "Printer::extrusionOutput.clearSteps();"),
+        ("SenseOffsetMinimum.h", "Change activate(PrintLine& move,int32_t executedZ){",
+         "Change activate(PrintLine& move,int32_t executedZ){move.delta[X_AXIS]=0;"),
+        ("StepExecutor.cpp", "Printer::senseOffsetControl.positiveBaseStepLocked();",
+         "Printer::extrusionOutput.addSteps(dir);"),
+        ("ExtrusionOutput.h",
+         "int32_t nominalBalanceLocked() const { return int32_t(pendingSteps_) - leadSteps_; }",
+         "int32_t nominalBalanceLocked() { clearSteps(); return 0; }"),
+    )
+    for filename, before, after in cases:
+        path = root / filename
+        original = path.read_text()
+        assert original.count(before) == 1, (filename, before)
+        try:
+            path.write_text(original.replace(before, after, 1))
+            try:
+                checked_identity()
+            except AssertionError as error:
+                assert len(error.args) == 1 and isinstance(error.args[0], tuple), error
+                assert error.args[0][:2] == (board, "re-review source epoch"), error
+                actual = error.args[0][2]
+                assert set(actual) == required, error
+                assert {name for name in actual if actual[name] != baseline[name]} == {filename}, error
+            else:
+                raise AssertionError(("unreviewed slow-E side effect accepted", filename))
+        finally:
+            path.write_text(original)
+
+    # A callee must not disappear from review while all remaining pins pass.
+    for filename in ("SenseOffsetControl.h", "SenseOffsetMinimum.h"):
+        pin = slow.PINS.pop(filename)
+        try:
+            try:
+                checked_identity()
+            except AssertionError as error:
+                assert error.args == (("slow-E required sources", {filename}, set()),), error
+            else:
+                raise AssertionError(("missing slow-E callee pin accepted", filename))
+        finally:
+            slow.PINS[filename] = pin
+
+    # An unpinned file must still fail the complete three-site register
+    # inventory. Test the raw register and its supported alias independently.
+    extra = root / "UnreviewedPwmOwner.cpp"
+    assert not extra.exists()
+    for register in ("OCR0B", "PWM_OCR"):
+        assignment = register + " = 0;"
+        try:
+            extra.write_text("void unreviewedPwmOwner() {\n    " + assignment + "\n}\n")
+            try:
+                checked_identity()
+            except AssertionError as error:
+                assert len(error.args) == 1 and isinstance(error.args[0], tuple), error
+                assert error.args[0][:2] == (board, "re-review PWM register ownership"), error
+                assert (extra.name, assignment) in error.args[0][2], error
+            else:
+                raise AssertionError(("unreviewed PWM owner accepted", register))
+        finally:
+            extra.unlink()
+    assert checked_identity() == baseline
+    return len(cases) + 4
+
+
 def main():
     firmware = ROOT / "Repetier"
     queue = review.review_prepared_queue_source(firmware)
@@ -142,8 +347,18 @@ def main():
             path.write_text(contents)
         assert review.review_prepared_queue_source(root) == queue
         prefix_controls = check_prefix_mutations(root)
+        observer_controls = check_observer_dependencies(root)
+        arrival_controls = check_elapsed_arrival_dependencies(root)
+        slow_controls = check_slow_epoch_dependencies(root)
+        assert review.review_prepared_queue_source(root) == queue
     print("Queue and ACK source spans, independent EOF/field mutation controls PASS")
     print(f"Emergency-prefix source spans: 21 pins, {prefix_controls} targeted mutation controls PASS")
+    print(f"Queue source dependencies: {len(queue['sourceSpanSha256'])} pins, "
+          f"{observer_controls} new activation/callee/flag mutation controls PASS; no linked-cost proof")
+    print(f"E-clock arrival source: 6 exact pins, {arrival_controls} owner/register mutation controls PASS; "
+          "linked ownership and foreground-mask bounds still required")
+    print(f"Slow-E epoch source: 24 exact pins, 3 PWM sites, {slow_controls} side-effect/pin/owner "
+          "mutation controls PASS; unchanged epoch and actual linked costs still required")
 
 
 if __name__ == "__main__":
