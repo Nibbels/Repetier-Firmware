@@ -243,8 +243,7 @@ void ZOffsetScan::retreatForRetry() {
 }
 
 void ZOffsetScan::waitForStability() {
-    short digits;
-    const auto result = Calibration::scanPressure.waitForStability(digits);
+    const auto result = Calibration::scanPressure.waitForStability();
     if (result == PressureResult::Pending) {
         if (Calibration::scanPressure.driftWaiting()) {
             UI_STATUS("Relax or wait");

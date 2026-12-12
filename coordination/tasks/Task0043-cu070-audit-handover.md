@@ -1,6 +1,39 @@
 # Task0043 – CU070-Cleanup zur eigenen Disposition
 
-## Wiedereinstieg – 11.12.2026
+## Current closeout disposition — 12 December 2026
+
+The standard SenseOffset runtime from PR#259 is installed at Main `4f169e38`.
+The old regulator, M3909/AutoStart, queued activation and duplicate zero getter
+are retired. Automatic prime-reference selection now belongs to deferred
+[Task0045](Task0045.md); it is not a reason to retain unused production state.
+
+- **TS-02 selected and removed:** `ScanPressure::waitForStability()` no longer
+  writes an output that all three production callers discarded. The accepted
+  mean remains local for the unchanged idle gate. The HBS member and Z-offset
+  local used only to receive that output are removed. Existing mean, timing,
+  drift, abort, retry and protection assertions are preserved; the mean oracle
+  observes the actual local result only in the extracted host fixture. The
+  scan-beta-probe, scan-beta-dynamics, heat-bed-scan and z-offset-scan replays
+  pass. Actual linked resource deltas belong to the finished closeout images.
+- **M5 retained for this closeout:** the active Z-homing path still calls the
+  generic direction helper once with Z. Its result is -1; simplifying this
+  independent homing path is not a missing SenseOffset implementation or a
+  prerequisite for the controller. No Flash saving is attributed to it.
+- **Drift/Fit/ActiveMove result surfaces retained:** independent numerical and
+  ownership assertions still consume them. They are test/analysis interfaces,
+  not a second production regulator or automatic-reference collector. The
+  existing raw DMS acquisition/history and real scan state remain necessary.
+- **Status-page P control verified:** the actual key, action, controller and
+  rendering path is covered by `tests/task0043-panel-live.py`, including both
+  LCD widths, normal printing, terminal rejection, live/saved separation and
+  five deliberately broken dispatch/admission/render variants. This adds no
+  production state or alternate implementation.
+
+The [Task0043 checkpoint](Task0043.md) owns current combined qualification.
+The historical observations below retain their inspected source and do not
+override this disposition or the new Digit-CMP removal instruction.
+
+## Historical handover — 11.12.2026
 
 1. **Ziel / Ownerauftrag:** Die zu SenseOffset, DMS, Scan-/Homingreferenz und aktiven Segmenten gehörenden Auditbefunde werden an Task0043 übergeben. **Der Owner gibt ausdrücklich die Option, sie für die aktuelle Planung zu behalten.** Task0043 entscheidet je Punkt über sinnvolle Bereinigung, Zusammenführung, bewusste Testoberfläche oder Erhalt für einen konkreten vorbereiteten Verbraucher. Fehlende heutige Aufrufer allein begründen keine Löschung.
 2. **Geprüfter Stand:** Restbefunde auf CU070-Kandidat `687d70c07a68dd79ecdd899996932b025c799789`; 0043-Abgleich mit [PR259](https://github.com/Nibbels/Repetier-Firmware/pull/259), Head `92cd92a1ec29e8de649e7c5989da5779d5b212e6`. Aktuelle eigene Taskakte, Handover und Integrationsplan auf diesem Branch gelesen. P500/P7500-/Panelarithmetik und SenseOffsetMinimum sind ausdrücklich vorbereitete APIs; die kohärente Runtimeaktivierung ist noch offen.
