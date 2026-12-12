@@ -1,6 +1,6 @@
-# Task0043 — Übergabe in den neuen Chat
+# Task0043 — historische Übergabe vom 11. Dezember 2026
 
-Stand: 11.12.2026. Diese Übergabe ersetzt keinen Funktionsnachweis; aktuelle Entscheidungen und Fortsetzung stehen oben in [Task0043.md](Task0043.md), die konkrete Umsetzung in [Task0043-integration.md](Task0043-integration.md).
+Historischer Stand: 11.12.2026. Die damaligen offenen Implementierungsaussagen sind durch den qualifizierten Runtime-Stand und die Main-Integration aus PR#259 überholt. Aktuelle Entscheidungen und Fortsetzung stehen in [Task0043.md](Task0043.md), der Abschlussumfang in [Task0043-integration.md](Task0043-integration.md). Seit dem Owner-Auftrag vom12.12. ist automatische M3912-Kraftreferenz/P-Erkennung vollständig an [Task0045](Task0045.md) ausgelagert und kein 0043-Abschlussgate.
 
 ## Auftrag und gesicherte Branch-Übernahme
 

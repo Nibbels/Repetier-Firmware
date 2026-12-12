@@ -1,22 +1,24 @@
-# Task0043 – nächster Firmware-Integrationsschnitt
+# Task0043 — Abschluss und Integrationsgrenze
 
-## Aktuelle Kandidatenqualifikation — Main-Paarplanung und Factory-Off-Nachweis, 12. Dezember 2026
+## Aktueller Abschlussauftrag — 12. Dezember 2026
 
-Der vollständige Standardcontroller ist auf `task/Task0043-runtime-integration` in Draft#259 installiert; Main enthält ihn noch nicht. Die aktuellen Quellen enthalten die Main-/CU070-Bereinigungen, positive P-Auswahl, tatsächlich ausgeführtes Minimum, frische DMS-Messautorität und bewachte Z-Veröffentlichung. Der alte Regler, M3909 und AutoStart sind entfernt. Main`7b7110fd` übernimmt bereits einen funktionalen Task0044-Ausschnitt: Paarrechnung zwischen zwei kurzen IRQ-Guards, mit erneuter Zulässigkeitsprüfung vor der Veröffentlichung. Diese Komposition übernimmt ihn vollständig; die übrige Task0044-Arbeit bleibt separat.
+Der Standardcontroller aus Head `b4437c31` ist mit dem tatsächlich getesteten Merge `0b9b059b` in Canonical#2824, Native/CMake/Pair#1260 und Supplemental#1780 vollständig qualifiziert. [PR#259](https://github.com/Nibbels/Repetier-Firmware/pull/259) enthält die Originalabnahme, Flash-/SRAM-Werte und gesicherten Referenzarchive. Die Integration in Main erfolgte bei `4f169e38b874e2671b24fb00a4cdcd653f1f928f`; dessen exakte Main-Push-Prüfungen laufen beim Anlegen dieses Abschlussauftrags noch. Der [Task-Einstieg](Task0043.md) trennt diese Nachweise vom nächsten Kandidaten.
 
-Die abgeschlossene Runde#2822/#1258/#1778 testete Head`d4105126` als Merge`a15cac16` mit Main-Elternstand`9f3c5423`. Native/CMake/Pair und Supplemental bestanden. Canonical bestand Hosttests, vier AVR-Builds, A73, IRQ/CPU/Service einschließlich der reparierten Slow-E-Berechnung und Folgeprüfung sowie alle Linked-Vorgänger. Der erste verbliebene Fehler war die alte Factory-On-Annahme der aktiven CMP-Fixture, die unmittelbar danach ohnehin Off setzte. Die begrenzte Fixture-Korrektur verlangt den tatsächlichen Off-Startwert und erhält Objektlayout sowie alle Bewegungs-/Kraft-/UART-Orakel. [Aktuelle Diagnose und Komposition](../../docs/first-layer-control/research/runtime-main-pair-20261212.md) · [Frühere Slow-E-Reparatur](../../docs/first-layer-control/research/slow-e-qualification-20261212.md).
+Der Owner hat die **automatische Kraftreferenz und P-Auswahl aus der M3912-Startlinie vollständig in den neuen [Task0045](Task0045.md) ausgelagert**. Task0043 wird mit verbessertem Standard-SenseOffset, einstellbarem gespeicherten P und schneller flüchtiger P-Korrektur abgeschlossen. Fehlende automatische Erkennung ist kein Abschlussgate. Bestehende Forschungsdateien und Tests behalten ihre Namen und werden von Task0045 referenziert; dafür wird kein ungenutzter Erkennungszustand in der Firmware vorgehalten.
 
-**Digit CMP bleibt eingebaut und wird ab Werk ausgeschaltet.** Die separate Änderung betrifft genau zwei Produktionsliterale. Gültig gespeichertes Ein/Aus bleibt bei normalem Laden unverändert; die bestehenden Grenzen für ungültige Blöcke und ausdrückliches Factory-Reset bleiben erhalten. Tatsächliche Session-/Decoder- und bisherige Digit-Z-Funktionsprüfungen bestehen. Der [Reservebericht](../../docs/z-offset/digit-cmp-flash-reserve.md) dokumentiert weiterhin nur den möglichen späteren Ausbau; er wird nicht umgesetzt.
+Der neue Abschlussauftrag umfasst die gezielte Rest-Altcodeprüfung und den Nachweis der **Rechts-/Links-Verstellung von P auf der normalen Statusseite**, insbesondere zum Druckstart. Die zweite Statusseite Adjustment verwendet Rechts für Erhöhen und Links für Verringern; Schritt100 unter2000, sonst250, begrenzt auf500..11000. Tatsächliches Routing, sichtbarer Wert, Widerruf alter Messungen und getrennte EEPROM-/Live-Semantik gehören zur Abnahme. Bestehende 5-µm-Übernahme, Minimum-/Reset-Verhalten, frische DMS-Messautorität und bewachte Z-Veröffentlichung bleiben erhalten.
 
-Die echten Factory-Off-Bilder aus#2822/#1258 bestätigen0B zusätzlichen Flash und0B zusätzliches globales SRAM auf allen vier Boards; beide Recovery-Margen bleiben erhalten. Die neue Komposition mit Main`7b7110fd` besteht14 gezielte Planner-/Task0043-Runner, benötigt aber eigene vollständige Workflows, Originalabnahme und neue Ressourcen-/Linked-Werte. Alte Zeiten und Queue-Phasen sind keine Freigabe der funktionalen Planner-Änderung. Der [Taskeinstieg](Task0043.md) beschreibt den aktuellen Stand; die PR-Beschreibung führt den Live-CI-Status, um unnötige Status-Pushes mit erneutem CI-Start zu vermeiden.
+**Digit CMP wird jetzt vollständig entfernt.** Der Owner verlangt genau einen zusammenhängenden Entfernungscommit und unmittelbar danach den Dokumentationscommit: Funktionsumfang, Nutzen, Verzögerung und Zweifel bei wechselnder Extrusionsgeschwindigkeit/Bahnbreite, mit festem Verweis auf den Entfernungscommit als Wiedereinbaugrundlage. Das ersetzt die frühere Behalten-/Factory-Off-Entscheidung. Die Entfernung darf weder den gemeinsamen DMS-Filter noch Digit Flow, M3912, BedMesh/ECMP oder unabhängige Schutzpfade mit entfernen. Vorige Bilder mit eingebautem Digit CMP sind die Vergleichsreferenz; der neue Stand erhält eigene Messungen und vollständige Qualifikation.
 
-Die frühere Freigabe „ja, mach das“ und die erneute Aufforderung weiterzuarbeiten umfassen Veröffentlichung, notwendige Korrekturen und vollständige Qualifikation auf diesem Branch. Produktionsmerge bleibt bei0032/0039. Hardware, Flash und Release bleiben getrennt.
+Kleine Zwischencommits sichern die Arbeit auf `task/Task0043-runtime-integration`; die erforderlichen vollständigen Workflows werden am fertigen Kandidaten gebündelt. Es gibt keine Änderung oder Abschwächung von CI-Zulassung, Quellenbindung oder Nachweisgrenzen. Main-Produktionsintegration bleibt bei0032/0039. Hardware, Flashen und Release bleiben getrennt.
 
 ## Ziel und Abnahmefrage
 
-Die Standardfunktion soll mit P7500 und dem eingestellten Offsetmaximum arbeiten, nur an der kleinsten tatsächlich ausgeführten geeigneten Druckhöhe lernen und veraltete Messungen/Offset-Inkremente zuverlässig verwerfen. Ein kompakter erster Firmwarekandidat darf die optionale automatische M3912-P-Erkennung später ergänzen.
+Die Standardfunktion arbeitet mit dem gewählten P, ab Werk7500, und dem eingestellten Offsetmaximum. Sie lernt nur an der kleinsten tatsächlich ausgeführten geeigneten Druckhöhe und verwirft veraltete Messungen/Offset-Inkremente. Ein Bediener kann P bei Druckstart schnell über die Statusseite korrigieren, ohne ins Einstellungsmenü zu gehen oder ungewollt EEPROM zu schreiben.
 
-Beobachtbare Abnahme: Nach 0,30 → 0,40 → 0,20 mm behält die höhere Bewegung S und pausiert Lernen; erst die tatsächliche niedrigere Segmentaktivierung setzt flüchtiges S zurück. P, verbrauchte Erkennung, Referenz, Mesh und manuelle 5-µm-Übernahme bleiben korrekt erhalten. CMP-Aus/Ein zwischen Vorbereitung und Commit kann kein altes Inkrement wieder gültig machen. Neues Lernen benötigt frische Konversionen nach tatsächlicher Z-Korrektur.
+Beobachtbare Abnahme: Nach0,30→0,40→0,20mm behält die höhere Bewegung S und pausiert Lernen; erst die tatsächlich niedrigere Segmentaktivierung setzt flüchtiges S zurück. P, Referenz, Mesh und manuelle5-µm-Übernahme bleiben korrekt erhalten. Bedkompensation-Aus/Ein zwischen Vorbereitung und Commit kann kein altes Inkrement wieder gültig machen. Neues Lernen benötigt frische Konversionen nach tatsächlicher Z-Korrektur. Das ist von der entfernten Digit-CMP-Kraftnachführung getrennt.
+
+Die folgenden Abschnitte halten den früheren Integrationsplan und seine historischen Quellen fest. Aktueller Auftrag und Abnahme stehen oben und im Taskeinstieg; automatische M3912-Erkennung gehört ausschließlich zu Task0045.
 
 ## Historischer integrierter Ausgangspunkt und Fortsetzungsbranch
 
@@ -24,7 +26,7 @@ Der damalige Quell-/Teststand wurde über PR #189 bei `7b8ddb5144220c13cfeeff315
 
 Auf ausdrücklichen Owner-Wunsch wurde Task0043 anschließend auf `task/Task0043-runtime-integration` fortgesetzt, neu von diesem Main angelegt. Der bisherige Branch war bei der Übergabe mit Main identisch; seine gesamte Arbeit blieb erhalten. [Historische Übergabe und Branch-Disposition](Task0043-handover.md). Die abgeschlossene Quellqualifikation nicht erneut als offene Vorarbeit behandeln.
 
-## Kleinster zusammenhängender erster Firmwarekandidat
+## Historischer erster Firmwarekandidat
 
 1. **Auswahl und Einstellungen:** P7500 als gespeicherter Standard; ein gespeichertes P/S-Paar und flüchtiges P. Die vom Owner ausdrücklich festgelegte P-Untergrenze ist 500 Digits; keine öffentliche P0-/Aus-Stellung und kein Wrap auf 0. Der erinnerte Flex-Wert um 800 ist kein neues Materialpreset. AutoStart und M3909 samt Aktivierungstask vollständig entfernen. Live-Manipulation schreibt nicht automatisch EEPROM. Das Cap begrenzt neue Erhöhungen und darf bereits angewandtes S nicht absenken. Zulässige obere Endpunkte konsistent mit dem bestehenden gespeicherten P-Bereich und unabhängigem Druckschutz behandeln.
 2. **Lebensdauer:** G28, Idle-Lücken und CMP-Unterbrechung erhalten die Auswahl. Regulärer Abschluss und tatsächlich angenommener Stop beginnen die nächste Auswahl. Vollständiger Settings-Load veröffentlicht eine neue Auswahl nur nach erfolgreichem finalem Abschluss. Physische Referenz-/Offsetbereinigung bleibt davon getrennt.
@@ -62,9 +64,9 @@ Vorhandene `standard-selection`, `sense-limits`, `selection-epoch` und `load-sel
 
 Historische bevorzugte Reihenfolgen oder unverbundene Forschungsfragen dürfen die sinnvolle frühe Entwicklungsintegration nicht pauschal blockieren. Zu schließen sind die tatsächlichen neuen Funktions-/Ressourcen-/Timingrisiken; bestehende globale Task0032/0036-Verpflichtungen bleiben explizit offen und werden nicht als bereits erledigt behauptet.
 
-## Bewusst spätere Arbeit
+## Ausgegliederte und spätere Arbeit
 
-Optionale erfolgreiche einmalige M3912-P-Erkennung mit Messkurve; DMS-Historienverkleinerung; räumliche Modelle und weitere Regelungsforschung. Bis zur Erkennungsintegration verwendet die bestehende dynamische Startlinie die bisherige Kraftbremse und verstellt P nicht automatisch. Die vorhandene DMS-Historie bleibt zunächst bestehen. Physische Druckqualität/Hardwareversuche und finale globale Task0036-Abnahme bleiben getrennte spätere Schritte.
+Optionale erfolgreiche einmalige M3912-P-Erkennung mit Messkurve ist vollständig an [Task0045](Task0045.md) übertragen und kein offener Teil dieses Tasks. Bis zu deren gesonderter Auswahl und Qualifikation verwendet die bestehende dynamische Startlinie die bisherige Kraftbremse und verstellt P nicht automatisch. DMS-Historienverkleinerung, räumliche Modelle und weitere Regelungsforschung bleiben unselektierte spätere Themen; kein Anlass für zusätzliche Produktionszustände. Die vorhandene DMS-Historie bleibt zunächst bestehen. Physische Druckqualität/Hardwareversuche und finale globale Task0036-Abnahme bleiben getrennt.
 
 ## Owner-Klarstellung zur CMP-Grenzfallprüfung
 
