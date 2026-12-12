@@ -45,13 +45,32 @@ These are actual PR-original measurements, not predictions for a later image. Bo
 
 Static SRAM is unchanged. Conditional foreground stack increases by 6/6/6/39 bytes and IRQ stack decreases by two bytes on each board, leaving 4/4/4/37 fewer conditional free bytes. Do not carry the preceding stack-equality claim forward. The largest closed foreground mask, conditional heater response, lease response and UART bodies match 9503685f. Full timing, stack/nesting, E/DMS service, P0 and physical/release obligations remain open; this candidate acceptance supplies no new general HeatWait-trigger-to-output deadline.
 
-## Incoming Task0044 state
+## Incoming Task0044 state — refreshed at 17:22 UTC
 
-B2 is complete: replay a75ca611 precedes the selected mixed-supply change [1c82cd33](https://github.com/Nibbels/Repetier-Firmware/commit/1c82cd330a14cc721a2c1ed2e9fe4b280a35be4f), followed by documentation 0a930baa. The owner has since merged accepted Main 9336c501 into the task branch at `27c172ed51cadb55588386fe504c3a831613d0cd`. This is separate task development, not a second Main integration stream. The former four test/tool conflicts are resolved in 27c172ed with both EEPROM replays, both supported Flow layouts and exact CU057/planner source pins retained. Its eight selected planner production files are unchanged from 0a930baa. A fresh merge-tree with PR264 is conflict-free and reproduces the reported no-UI production tree `707bc1957b18e090e0448b1386553ee295f4a954`; this source check is not a new build or joint acceptance.
+Latest inspected head is [3607421a](https://github.com/Nibbels/Repetier-Firmware/commit/3607421a749d1f18471d694dd61636c3f0544f2e). It includes Main 9336c501 at 27c172ed and the new M3904 Main 1ed95699 at e7022bd1. Both upstream merges preserve the selected eight planner production files; the production tree remains `707bc1957b18e090e0448b1386553ee295f4a954`, exactly matching the documented no-UI composition. The former four test/tool conflicts are resolved with both EEPROM replays, both supported Flow layouts and exact CU057/planner source pins retained. This is separate task development; Main remains serialized under 0032/0039.
 
-The 2-command / 40-move / L20 candidate's local combined RF2000/v2 reserves are 58/98 bytes without the two UI patches and 832/872 bytes with both. All include the M3904 retirement. The older 822/862 and 852/892 figures describe earlier compositions; they do not conflict. The measured mixed reversal count fell from 118 to 25, while raw STEP turns and some peak excursions increased. Assess actual refill, STEP/E timing and DMS service on the selected common composition before closing that trade-off.
+B2 is complete: replay a75ca611 precedes selected mixed-supply change 1c82cd33 and documentation 0a930baa. The 2-command / 40-move / L20 candidate's local RF2000/v2 reserves are 58/98 bytes without the two UI patches and 832/872 bytes with both. All include M3904 retirement. Older 822/862 and 852/892 figures refer to earlier compositions. These are local builds, not a hosted joint qualification.
 
-Preserve both EEPROM tests, both supported DMS layouts in tools, source-derived pins and all real terminal oracles when reconciling Main and the planner. The joint actual HeatWait repeat/reserved-next boundary must prevent a second copy, successor activation, residual E tail and stale DMS regrant after a cut. No second abort policy is implied. Planner design stays with 0044; 0032 serializes integration and shared qualification. Final joint 0032/0039 qualification precedes 0038, mandatory 0036 and independent audit. Hardware acceptance remains separately authorized.
+The [new linked component witnesses](https://github.com/Nibbels/Repetier-Firmware/blob/3607421a749d1f18471d694dd61636c3f0544f2e/docs/task0044-reservations.md) replace the earlier missing-HeatWait-witness statement. Commit 255f0713 enters the actual linked foreground HeatWait fault owner during an ordinary reserved successor, the first half of a shared slot and the second half. It requires real lead, observes X/E STEP edges and transient queue/E/timer rearming, injects stale prepared DMS authority and verifies its revocation. A parked decoded G1 and 10 ms further simulated timer time must not restart output. The owner reports three passing cuts on the local RF1000 images with and without UI patches. The fixture begins after a failed wait and excludes heater/host-wire/DMS sampling; it is a component proof awaiting the selected common-image acceptance, not a general abort deadline or another production abort policy.
+
+Commit c0bbb9de attributes many additional small STEP extrema to Timer1 entry differences; the large speed excursions remain associated with the 32-slot release of supply pacing. The current 0044 task explicitly owns fixing that release while preserving steady-supply behavior, then rechecking straight/mixed linked paths, timing, Flash and terminal cuts. Do not duplicate its planner design work or call that trade-off closed. Shared E/DMS service, stack, reference comparison and complete exact qualification remain open before Task0038.
+
+## Incoming CI admission gap — inspected 3607421a
+
+The existing canonical `tools/task0003-baseline.py` calls every `tests/*.py` with no arguments during the host phase, before it builds AVR images. The baseline and all workflows are byte-identical between Main 1ed95699 and inspected 0044 head 3607421a. This source-defined dispatch does not yet accommodate the following new linked entry points, each of which requires `--artifacts`:
+
+- `tests/task0044-admission.py`
+- `tests/task0044-advance-attribution.py`
+- `tests/task0044-heatwait.py`
+- `tests/task0044-linked.py`
+- `tests/task0044-step-variation.py`
+- `tests/task0044-timed-admission.py`
+
+The shared `tests/task0044_admission_timer.py` also imports three modules from `tools/task0032` before setting its own extra path; it is a library loaded through initialized callers, not an independent zero-argument host test. Its direct host-glob execution has an unresolved import path. The four ordinary host entry points `task0044-advance.py`, `task0044-chords.py`, `task0044-depth.py` and `task0044-grid.py` remain proper zero-argument tests. The 126-case `research/task0044-lookahead/mixed_refill.py` regression is outside that glob and currently has no explicit CI caller.
+
+Before a common candidate is called qualification-ready, classify library, host and linked entry points explicitly and execute the selected linked tests against the newly built, exact-source images after the AVR phase. Preserve the existing automatic host inventory, all behavioral assertions and meaningful negative controls; no blanket skip or no-argument success may substitute for those executions. Retain the mixed-supply regression as an actual maintained gate. The source inspection establishes an incoming test-wiring defect; it is not a failure of the currently running Main 1ed95699 wave, which does not include 0044. Refresh the branch before editing because its owner is active.
+
+Planner design stays with 0044; 0032 owns serialized Main integration and shared acceptance. Final joint 0032/0039 qualification precedes 0038, mandatory 0036 and independent audit. Hardware acceptance remains separately authorized.
 
 ## Retention disposition
 
