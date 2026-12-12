@@ -104,8 +104,6 @@ void WorkingBedMesh::clearWorking() {
 
 #include "BedMeshStorage.h"
 
-#include "BedMeshDiagnostics.h"
-
 bool switchActiveHeatBed(char slot) { return workingMesh.selectSlot(slot); }
 
 namespace BedMesh {

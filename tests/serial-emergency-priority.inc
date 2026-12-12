@@ -128,6 +128,16 @@ void emergencyPriority(const std::string& mode) {
         else if (mode=="prior-v1") packet=binary({0x85,0,3,0,1})+binary({0x83,0,4,0,112});
         else if (mode=="prior-checked-binary-switch") packet=binaryG1+numbered("N4 G1 X1")+"M112\n";
         else if (mode=="ordinary-m112-text-prefix") packet=m117+binaryG1+numbered("N4 M112");
+        else if (mode=="prior-m3904") {
+            // Z used to fail M3904's command-specific field rule. The retired
+            // command is now an ordinary unknown M frame ahead of N4 M112.
+            for (const char c : numbered("N3 M3904 Z1")) {
+                rxByte(c);
+                canonicalLoop(); // A reset from this frame alone fails the test.
+            }
+            assert(!dispatchedCommands && replies==initialReplies && commandQueue.full());
+            packet=numbered("N4 M112");
+        }
         else {
             wanted=false;
             if (mode=="prior-g-alias") packet=numbered("N3 G65537")+numbered("N4 M112");
@@ -135,9 +145,9 @@ void emergencyPriority(const std::string& mode) {
             else if (mode=="prior-t-param-alias") packet=numbered("N3 M104 S180 T256")+numbered("N4 M112");
             else if (mode=="prior-repeat-n") packet=numbered("N3 T0 N7")+numbered("N4 M112");
             else if (mode=="prior-mixed-untagged") packet=numbered("N3 F200 M206 Z1")+numbered("N4 M112");
-            else if (mode=="prior-m206" || mode=="prior-m206-alias" || mode=="prior-m3009" || mode=="prior-m3902" || mode=="prior-m3904" || mode=="prior-m112-alias") {
+            else if (mode=="prior-m206" || mode=="prior-m206-alias" || mode=="prior-m3009" || mode=="prior-m3902" || mode=="prior-m112-alias") {
                 const std::string m = mode=="prior-m206" ? "206" : mode=="prior-m3009" ? "3009" :
-                    mode=="prior-m3902" ? "3902" : mode=="prior-m3904" ? "3904" :
+                    mode=="prior-m3902" ? "3902" :
                     mode=="prior-m206-alias" ? "65742" : "65648";
                 packet=numbered("N3 M"+m+" Z1")+numbered("N4 M112");
             } else if (mode=="reset-line-mode") packet=binaryG1+numbered("N4 M110")+"M112\n";

@@ -289,22 +289,16 @@ A missing or invalid measured profile does not authorize printing as Off.
 | `M3902 Z0 S3` | Saves the normalized measured profile to slot 3 and selects it. If the destination differs from the source, its previous contents are replaced while the source profile remains intact. |
 | `M3009`, `M3009 S1` … `S9`, panel slot selection | Reports or selects the active slot. The selector itself is persistent. |
 | `M3009 S-1`, panel **Off** | Selects the separate flat profile and preserves the nine measured slots. Select a positive slot before either scan. |
-| `M3904 [S1…9] [P0\|1]` | Reports the active or named measured grid. Interior values reconstruct the signed reference minus relative relief in steps (P0/default) or millimetres (P1). X/Y headers are in millimetres; the first cell identifies the format. Reporting another slot leaves the active grid and selector untouched. The command drains motion before output and rechecks the scan guard. A stationary active print can request it. |
 | `M3006`, Z-offset buttons, SenseOffset | Manual edits belong to the selected profile; SenseOffset is a separate live component, not stored in the profile. Neither changes the measured relative shape. |
 
-The old M3013 report moved to M3904. The former M3000/M3001 toggles,
-standalone M3902 S, nonzero M3902 Z, hole repair and flatten commands have
-no role in this interface. Off provides a reversible way to print flat.
-There is no operator command to erase one or all slots. Changing the
-reference geometry can still invalidate incompatible measured grids.
+The [retired M3904 grid report](m3904-retirement.md) documents the former
+wire format and how to recover the implementation from Git history.
 
-M3904 services the heaters between rows of the active RAM grid and during
-external EEPROM access. If the service latches a machine fault, the grid
-report stops. The existing `offset =` line reports the signed reference in
-rounded motor steps and its mm equivalent, `Manual Z offset [um]:` reports
-the independent manual field, and `warpage =` reports negative relief, not
-physical nozzle clearance. Live SenseOffset is not part of this stored
-profile report.
+Use Off to print flat and retain the measured slots for later selection.
+Changing the reference geometry can invalidate incompatible measured grids.
+The former M3000/M3001 toggles, standalone M3902 S, nonzero M3902 Z,
+hole repair and flatten commands have no role in this interface.
+The firmware exposes no command to erase one or all slots.
 
 ### Flat reference after homing
 

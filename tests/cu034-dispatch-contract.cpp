@@ -195,7 +195,7 @@ STUB1(waitForHotend) STUB0(waitForTemperatures) STUB1(setBedTemperature) STUB1(w
 STUB1(setCaseLight) STUB0(turnOnCaseFan) STUB1(scheduleCaseFanOff)
 STUB1(setAccessoryFet) STUB1(setMainsOutput)
 namespace Calibration {
-STUB1(selectBedMesh) STUB1(configureZOffsetScan) STUB1(adjustBedMesh) STUB1(reportBedMesh)
+STUB1(selectBedMesh) STUB1(configureZOffsetScan) STUB1(adjustBedMesh)
 }
 STUB1(setEmergencyPauseDigits) STUB1(setDigitFlowParameters)
 STUB0(reportPosition) STUB0(reportFirmware) STUB0(reportEndstops)
@@ -278,7 +278,7 @@ static const Case ms[] = {{82,"selectAbsoluteExtrusion"},{83,"selectRelativeExtr
     {107,"stopPartFan"},{109,"waitForHotend"},{116,"waitForTemperatures"},
     {140,"setBedTemperature"},{190,"waitForBed"},{355,"setCaseLight"},
     {3009,"selectBedMesh"},{3900,"configureZOffsetScan"},{3901,"configureZOffsetScan"},
-    {3902,"adjustBedMesh"},{3904,"reportBedMesh"},{3075,"setEmergencyPauseDigits"},
+    {3902,"adjustBedMesh"},{3075,"setEmergencyPauseDigits"},
     {3911,"setDigitFlowParameters"},
     {114,"reportPosition"},{115,"reportFirmware"},{117,"setPanelMessage"},
     {119,"reportEndstops"},{205,"reportEeprom"},{206,"setEepromValue"},
@@ -379,6 +379,26 @@ static void received(unsigned line,bool activity,const char* want=nullptr) {
     assert(!GCodeInput::peekCurrentCommand() && active()==activity && same(effect,want));
     assert(replies==ack(line));
     clearEffect();
+}
+static void retiredMeshGridWire() {
+    struct Argument { uint8_t flags; int32_t p, s; };
+    const Argument variants[]={{0,0,0},{1,0,0},{1,1,0},{2,0,1},{2,0,9},{3,0,1},{3,1,9}};
+    for (unsigned format : {0U,2U}) for (const auto& request : variants) {
+        reset();
+        queueActive=true;
+        wire(format,false,3904,1,false,request.flags,request.p,request.s);
+        auto* command=GCodeInput::peekCurrentCommand();
+        assert(command && command->hasM() && command->M==3904);
+        assert(command->hasP()==bool(request.flags&1) && command->hasS()==bool(request.flags&2));
+        if (command->hasP()) assert(command->P==request.p);
+        if (command->hasS()) assert(command->S==request.s);
+        // While motion is queued, unknown M3904 retires just like any other unknown M-code.
+        assert(replies==ack(1) && !active());
+        Commands::commandLoop();
+        assert(replies==ack(1) && !GCodeInput::peekCurrentCommand());
+        assert(!effect && !calls && !queueCalls && queueActive && !active());
+        assert(!Printer::inactivity.waitActive() && !requests && !stops && !resets);
+    }
 }
 // M3909 is unknown in healthy ordinary dispatch, not a bypass of the
 // existing transport, settings, Stop or terminal admission guards.
@@ -630,6 +650,7 @@ static void activeOwners(uint32_t start) {
 }
 int main() {
     exhaust();
+    retiredMeshGridWire();
     retiredSenseOffsetWire();
     for(unsigned format=0;format<3;++format) {
         wireContract(format);

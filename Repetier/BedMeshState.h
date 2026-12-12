@@ -75,7 +75,6 @@ public:
     void normalizeRawGrid();
 
     bool foldManualOffset(uint8_t slot);
-    bool reportSlot(uint8_t slot, bool millimeters) const;
     BedMesh::ZOffsetResult applyZOffset(long measuredReference, uint8_t learningPercent, long maximumHeight);
     bool setManualOffset(int32_t micrometers);
     bool adjustManualOffset(int16_t deltaMicrometers);
@@ -103,7 +102,6 @@ private:
     unsigned int activeAddress() const { return slotAddress(activeSlot()); }
     bool loadSector(unsigned int address, bool bootEye);
     bool saveSector(unsigned int address);
-    bool printGrid(uint8_t slot, bool millimeters, bool stored) const;
     bool referenceFits(int32_t fine, int32_t& steps) const;
     bool saveProfileOffset(const BedMeshProfile::Offset& offset, int16_t sense);
     void abandonProfile();

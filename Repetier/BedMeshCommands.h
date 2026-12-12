@@ -23,24 +23,6 @@ void selectBedMesh(GCode* cmd) {
     Com::printFLN(PSTR("M3009: mesh "), workingMesh.activeSlot() ? int(workingMesh.activeSlot()) : -1);
 }
 
-void reportBedMesh(GCode* cmd) {
-    if (!cmd->hasOnlyMFields(GCodeFields::SField | GCodeFields::PField)
-        || (cmd->hasP() && cmd->P != 0 && cmd->P != 1)
-        || (cmd->hasS() && (cmd->S < 1 || cmd->S > BedMesh::maxSlots))) {
-        showInvalidSyntax(cmd->M);
-        return;
-    }
-    // Serial output and a foreign-sector dump can each hold the foreground
-    // for seconds. Drain all motion/Advance first, including during a print.
-    // Exclude panel G28 and other actions while this caller owns the drain.
-    UIDisplay::ScopedActionExclusion panelExclusion(uid);
-    if (!requireNoScan() || !Commands::waitForMotion(Commands::MotionWait::AllOutputs, Commands::PauseWait::Cancel)
-        || !requireNoScan())
-        return;
-    if (!workingMesh.reportSlot(cmd->hasS() ? uint8_t(cmd->S) : workingMesh.activeSlot(), cmd->hasP() && cmd->P))
-        printBedMeshMessage(PSTR("unavailable"));
-}
-
 void adjustBedMesh(GCode* cmd) {
     if (!cmd->hasOnlyMFields(GCodeFields::SField | GCodeFields::ZField)
         || !cmd->hasZ() || cmd->Z != 0.0f

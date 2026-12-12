@@ -1434,7 +1434,47 @@ void strictEepromSyntax() {
         assert(!validEepromAscii(invalid,3902));
     assert(validEepromAscii("N12 M3902 Z-0.00 S2*88",3902));
     assert(validEepromAscii("M3009 S-1",3009) && !validEepromAscii("M3009 S1.5",3009));
-    assert(validEepromAscii("M3904 S2 P1",3904) && !validEepromAscii("M3904 S2 S1",3904));
+}
+
+void retiredBedMeshReportWire() {
+    using namespace GCodeFields;
+    const char* const arguments[] = {"", " S1 P0", " S9 P1"};
+    unsigned line = 0;
+    for (const bool v2 : {false, true}) {
+        for (unsigned variant = 0; variant < 3; ++variant) {
+            const bool explicitSlot = variant != 0;
+            const uint8_t slot = variant == 1 ? 1 : 9;
+            const uint8_t units = variant == 1 ? 0 : 1;
+            ++line;
+            if (v2) {
+                std::string bytes;
+                appendU16(bytes, binaryMarker | version2 | NField | MField |
+                    (explicitSlot ? SField | PField : 0));
+                appendU16(bytes, 0); // No extension fields.
+                appendU16(bytes, line);
+                appendU16(bytes, 3904);
+                if (explicitSlot) {
+                    bytes += char(slot);
+                    bytes.append(3, '\0');
+                    bytes += char(units);
+                    bytes.append(3, '\0');
+                }
+                rxFeed(withBinaryChecksum(bytes));
+            } else {
+                rxFeed(numbered("N" + std::to_string(line) + " M3904" + arguments[variant]));
+            }
+            readReply("ok " + std::to_string(line) + "\r\n");
+            GCode* cmd = GCodeInput::peekCurrentCommand();
+            assert(cmd && cmd->hasN() && cmd->N == line && cmd->hasM() && cmd->M == 3904);
+            assert(cmd->isV2() == v2 && cmd->hasS() == explicitSlot && cmd->hasP() == explicitSlot);
+            if (explicitSlot) assert(cmd->S == slot && cmd->P == units);
+            // cu034-dispatch-contract exercises consumption by the actual dispatcher.
+            GCodeInput::popCurrentCommand();
+            assert(!GCodeInput::peekCurrentCommand() && serialReceive.lastLineNumber == line);
+        }
+    }
+    readReply("");
+    assert(!GCodeInput::transportFailed() && !dispatchedCommands);
 }
 void thermalEmergency() {
     feed("N1 M104 S200\n");
@@ -1784,6 +1824,7 @@ legacy:
     else if (scenario == "heat-wait-terminal-heat" || scenario == "heat-wait-terminal-motion")
         heatWaitTerminal(scenario == "heat-wait-terminal-heat");
     else if (scenario == "m206-syntax") strictEepromSyntax();
+    else if (scenario == "m3904-retired-wire") retiredBedMeshReportWire();
     else if (scenario == "legacy-ascii" || scenario == "legacy-binary" || scenario == "legacy-during-stop" ||
              scenario == "inch-ascii" || scenario == "inch-binary") legacyStream(scenario);
     else return 1;
