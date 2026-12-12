@@ -41,7 +41,7 @@ def image(directory, board):
     data = BytesIO()
     with zipfile.ZipFile(data,"w") as z:
         z.writestr(board+"/symbols.txt",subprocess.check_output(["avr-nm","-a","-S","-C",elf]))
-        z.writestr(board+"/disassembly.txt",subprocess.check_output(["avr-objdump","-d","-C",elf]))
+        z.writestr(board+"/disassembly.txt",subprocess.check_output(["avr-objdump","-z","-d","-C",elf]))
         z.writestr(board+"/build/Repetier.ino.hex",ihex.read_bytes())
     img = Image(data,board)
     print(board,report["sha"],target["elf_sha256"])

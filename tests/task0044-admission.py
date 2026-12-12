@@ -82,8 +82,8 @@ class Observe(avr.CPU):
         super().write(addr, value)
 
 
-def warm(img, advance):
-    c = Observe(img)
+def warm(img, advance, cpu_type=Observe):
+    c = cpu_type(img)
     c.symput("Extruder::current", img.addr("extruder"), 2)
     for i in range(2):
         fput(c, "Printer::axisStepsPerMM_", 152.38, i)
