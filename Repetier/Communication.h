@@ -30,7 +30,6 @@ public:
     FSTRINGVAR(tInfo)
     FSTRINGVAR(tSenseOffsetDisabled)
     FSTRINGVAR(tWrongChecksum)
-    FSTRINGVAR(tFormatError)
     FSTRINGVAR(tX)
     FSTRINGVAR(tY)
     FSTRINGVAR(tZ)

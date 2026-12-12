@@ -131,12 +131,6 @@ public:
     inline long getS(long def) {
         return (hasS() ? S : def);
     } // getS
-    inline void setFormatError() {
-        params2 |= GCodeFields::formatError;
-    }
-    inline bool hasFormatError() {
-        return ((params2 & GCodeFields::formatError) != 0);
-    }
     void printCommand();
 };
 

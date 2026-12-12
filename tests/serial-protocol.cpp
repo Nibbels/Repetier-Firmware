@@ -776,11 +776,11 @@ void startResend(bool binaryMode=false,bool gap=false) {
 }
 void rejectCandidate(const std::string& data) {
     const auto oldLine=serialReceive.currentLineNumber;
-    const auto oldErrors=serialReceive.formatErrors;
+    const auto requests=recovery.requests();
     rxFeed(data);GCodeInput::readFromSerial();
     assert(!GCodeInput::peekCurrentCommand() && !frame.borrowedText);
     assert(serialReceive.lastLineNumber==1 && serialReceive.currentLineNumber==oldLine);
-    assert(serialReceive.formatErrors==oldErrors);
+    assert(recovery.requests()==requests);
     assert(recovery.phase()==ReplayPhase::Waiting && txDrain().empty() && replies.empty());
 }
 void replayAscii(bool gap) {
@@ -836,6 +836,13 @@ void replayBinary() {
     assert(!GCodeInput::peekCurrentCommand() && txDrain().empty());
     rejectCandidate(std::string(31,'\0')+binary({0x83,0,2,0,110}));
     rejectCandidate(std::string(31,'\0')+binary({0x83,0,2,0,112}));
+    // Reserved second-word bits remain malformed wire input, including
+    // bit 15 formerly named as a decoded format status. Even repeated
+    // correctly checksummed expected frames must not bypass recovery.
+    for(unsigned bit=11;bit<=15;++bit)
+        for(unsigned attempt=0;attempt<4;++attempt)
+            rejectCandidate(std::string(31,'\0')+
+                binary({0x85,0x10,0,uint8_t(1u<<(bit-8)),2,0,1,0,0,0,0,0}));
     rxFeed(std::string(31,'\0')+checkedPacket(2,true)+checkedPacket(3,true));
     GCodeInput::readFromSerial();GCodeInput::readFromSerial();
     assert(txDrain()=="ok 2\r\nok 3\r\n" && replies.empty());
@@ -1093,8 +1100,7 @@ void binaryFrameMaskContract() {
         && GCodeFields::AField == 0x0040 && GCodeFields::BField == 0x0080
         && GCodeFields::KField == 0x0100 && GCodeFields::LField == 0x0200
         && GCodeFields::OField == 0x0400 && GCodeFields::extensionCount == 11
-        && GCodeFields::reservedExtensionFields == 0xf800
-        && GCodeFields::formatError == 0x8000, "historical secondary word");
+        && GCodeFields::reservedExtensionFields == 0xf800, "historical secondary word; bits 11-15 reserved");
     static_assert(GCodeFields::commandFields == 0x0306
         && GCodeFields::mMetadataFields == 0x1083
         && GCodeFields::reservedPrimaryFields == 0x6000, "historical combined masks");
@@ -1142,6 +1148,17 @@ void binaryFrames() {
     feed(numbered("N3 M105"));
     readReply("ok 3\r\n");
     popM(105);
+}
+
+void corruptAsciiReport() {
+    // An unnumbered bad checksum reaches the ASCII diagnostic directly;
+    // checked numbered replay errors are rejected earlier by the envelope.
+    feed("M105*0\n");
+    readReply("Error:Wrong checksum\r\nCorrupted: M105*0\r\n");
+    assert(GCodeInput::transportFailed() && !GCodeInput::peekCurrentCommand());
+    assert(!pendingAck.pending && !statusCommands && !dispatchedCommands);
+    canonicalLoop();
+    assert(transportStops==1 && !statusCommands && !dispatchedCommands);
 }
 
 void overflowAndRecovery() {
@@ -1678,6 +1695,7 @@ legacy:
     else if (scenario == "display") displayText();
     else if (scenario == "idle") idleAndPartialLine();
     else if (scenario == "binary") binaryFrames();
+    else if (scenario == "corrupt-ascii-report") corruptAsciiReport();
     else if (scenario == "overflow") overflowAndRecovery();
     else if (scenario == "frame-limit") frameLimit();
     else if (scenario == "binary-text-clipped-80") binaryTextClipped(80);

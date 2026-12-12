@@ -40,6 +40,6 @@ private:
     static void readFrame();
     static void processFrame(GCode& command);
     static void checkAndPushCommand(GCode& command,const ResendEnvelope& evidence);
-    static void reportCorruptCommand(GCode& command);
+    static void reportCorruptCommand();
 };
 
