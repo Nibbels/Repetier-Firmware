@@ -31,3 +31,9 @@ Statisches SRAM unverändert. Alle vier gelinkten Kandidaten bestanden die Recov
 ## Zusammenhang mit der Diagonale
 
 Für einen ebenen Zug mit den Schrittzahlen x und y sowie der gemeinsamen Auflösung s beträgt die Strecke pro Primärschritt bei XY-Führung `sqrt(x²+y²) / (s · max(|x|, |y|))`. Beim Vergleich zweier Muster kürzt sich s heraus. Beim Wechsel der Mikroschritte können andere Muster entstehen. Die [versuchsweise Zeitkorrektur](https://github.com/Nibbels/Repetier-Firmware/blob/69ffe6bfce1bfb8ca490057834e2efa687bd38f9/docs/task0044-diagonal.md) ist separat. Dieser Stand ändert weder Ausführung noch Advance oder die Queue mit 40 Plätzen.
+
+## Nachschubtest
+
+Der erste Prüflauf von [PR 267](https://github.com/Nibbels/Repetier-Firmware/pull/267) auf dem Test-Merge `1a7ad067c7ce28d553f24085c299d34b0b7dc87d` für `5ab89d79` stoppte in [#2845](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49039402230) an der Quellbindung von `task0032-refill-arrival.py`. [#1281](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49039402239) lehnte das fehlerhafte Vergleichsarchiv ab. [#1801](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49039402192) bestand.
+
+Von 16 gebundenen Dateien unterscheidet sich allein Printer.cpp. Nach Ersetzen der früheren beiden Makros und des neuen gemeinsamen Makros durch ihre Definitionen sind beide Fassungen bytegleich. Geänderte Kalibrierungen können zu anderen ganzzahligen Bewegungen führen. Für den Nachweis zählen jeweils die neu vorbereiteten Bewegungen samt ihren tatsächlichen Grenzraten. Die Prüfung bindet die neue Datei und behält die bisherigen Grenzen. Lokal bestanden 168 Bewegungsfolgen, jeweils 21.504 Teilfenster und Abbruchpräfixe sowie drei Gegenproben. Die Firmware blieb seit 70077580 unverändert.
