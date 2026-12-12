@@ -15,9 +15,15 @@ flags = ["-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
          "-fsanitize=undefined,float-cast-overflow", "-fno-sanitize-recover=all",
          "-I", ROOT / "Repetier"]
 with tempfile.TemporaryDirectory() as tmp:
-    for name in ("check", "brake", "energy", "combined", "cells", "refill", "handover"):
+    # Exercise the unchanged FastRoot98 on the host. Near-flash
+    # access and actual AVR instructions are probed separately.
+    shim = Path(tmp) / "avr"
+    shim.mkdir()
+    (shim / "pgmspace.h").write_text("#define PROGMEM\n#define pgm_read_word(p) (*(p))\n")
+    for name in ("slope", "check", "brake", "energy", "combined", "cells", "refill", "handover"):
         exe = Path(tmp) / name
-        subprocess.run([os.environ.get("CXX", "c++"), *flags,
+        extra = ["-I", tmp] if name == "slope" else []
+        subprocess.run([os.environ.get("CXX", "c++"), *flags, *extra,
                         HERE / (name + ".cpp"), "-o", exe], check=True)
         subprocess.run([exe], check=True)
     subprocess.run([sys.executable, HERE / "budget.py"], check=True)
