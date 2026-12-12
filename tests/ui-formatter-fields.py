@@ -55,6 +55,7 @@ def main():
         switch (c1) {
     """ + selected + """
         case 's': case 'p': renderCalibrationField(c1, c2); break;
+        case 'L': case 'w': renderCompensationField(c1, c2); break;
         default: assert(false && "field outside focused fixture");
         }
     }
@@ -68,6 +69,9 @@ def main():
     generated += section(calibration, "            if (c2 == '1')", "            break;")
     generated += "break; }\n"
     generated += calibration[calibration.index("        case 'p':"):]
+    compensation = section(source, "void UIDisplay::renderCompensationField(", "void UIDisplay::setStatusP(")
+    generated += "void UIDisplay::renderCompensationField(char c1, char c2) { switch(c1) {\n"
+    generated += compensation[compensation.index("        case 'L':"):]
     generated += resolver_source(fw)
     with TemporaryDirectory(prefix="rfx-ui-fields-") as temporary:
         build = Path(temporary)
@@ -194,7 +198,21 @@ struct {
     Limits pauseLimits() const { return {-12345,23456}; }
     Limits stopLimits() const { return {-30000,30000}; }
 } pressureProtection;
+struct {
+    int32_t currentLayerSteps() const { return 20; }
+    int32_t previousLayerSteps() const { return 16; }
+    int32_t fadeStartSteps() const { return 8; }
+} layers;
+struct {
+    float ratio() const { return .25f; }
+} extrusionCompensation;
+struct {
+    struct Profile { int16_t xMicrometers, yAtXMinMicrometers, yAtXMaxMicrometers; uint8_t phase; };
+    Profile profile() const { return {12, 34, 56, 20}; }
+    float offsetMM(uint8_t axis) const { return axis == X_AXIS ? .125f : -.125f; }
+} wobbleCorrection;
 }
+long bedMeshFadeEndSteps() { return 24; }
 
 struct UIDisplay {
     float travel[4] = {0,0,0,0};
@@ -211,6 +229,7 @@ struct UIDisplay {
     void renderPositionField(char, char);
     void renderExtruderField(char, char);
     void renderCalibrationField(char, char);
+    void renderCompensationField(char, char);
     void addInt(int16_t, uint8_t, char = ' ');
     void addLong(int32_t, char, char = ' ');
     void addFloat(float, char, uint8_t);
@@ -249,9 +268,27 @@ int main() {
     };
     for (unsigned i = 0; i < NUM_EXTRUDER; ++i) {
         extruder[i].maxFeedrate = 72 + i;
+        extruder[i].advanceL = 31 + i;
+        extruder[i].maxAcceleration = 831 + i;
+        extruder[i].maxEJerk = 11 + i;
         tempController[i] = &extruder[i].tempControl;
     }
     tempController[NUM_EXTRUDER] = &heatedBedController;
+    check("%Xb|%Xf|%Xh", " 31|  831|   11");
+#if NUM_EXTRUDER > 1
+    check("%Xc|%XF|%XH", " 32|  832|   12");
+#else
+    check("%Xc|%XF|%XH", "||");
+#endif
+    check("%LC", "  1.25");
+    check("%LH", "0.25");
+    check("%LP", "25.00");
+    check("%Lm", "0.50");
+    check("%LM", " 1.50");
+    check("%wx|%wy", " 125|-125");
+    check("%wa|%wb|%wc", "  12|  34|  56");
+    check("%wP", "  36");
+    check("%L?|%w?", "|");
     check("%s1", "-----");
     HAL::now = 325;
     Printer::strainGauge.fresh = true;
