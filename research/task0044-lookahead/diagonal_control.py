@@ -1,7 +1,7 @@
 """Measure the stock 500-G1 offset matrix and independent hold-outs on RFx.
 
 Run on the source under test. Output is intended for paired comparisons
-between revisions, not a hard-coded set of output counts.
+between revisions. The last four speed columns use nanometres/second.
 """
 import argparse
 import csv
@@ -105,6 +105,14 @@ def compare(control, trial, tests):
                   changes.count(0), sum(v > 0 for v in changes), 'worst delta', max(changes))
             if name == 'phase':
                 assert max(changes) <= 0
+        for window in ('xy1', 'xy8'):
+            def spread(row):
+                low, high = (int(row[window + k]) for k in ('_min', '_max'))
+                assert 0 < low <= high
+                return (high-low)/(high+low)
+            delta = [spread(b)-spread(a) for a, b in pairs]
+            print(window, 'relative range lower/same/higher', sum(v < 0 for v in delta),
+                  delta.count(0), sum(v > 0 for v in delta))
         if name == 'phase':
             assert max(elapsed) < 0 and all(int(b['dips']) == 0 for _, b in pairs)
 
@@ -126,17 +134,18 @@ def main():
         return
     rows = replay((), diagonal=True, unpaced=(line(i, t) for i, t in enumerate(tests)))
     out = csv.writer(sys.stdout, lineterminator='\n')
-    out.writerow('shape length offset L carry us pause omitted packed grid pair empty low high dips middle_reverse forward reverse net ticks'.split())
+    out.writerow('shape length offset L carry us pause omitted packed grid pair empty low high dips middle_reverse forward reverse net ticks xy1_min xy1_max xy8_min xy8_max'.split())
     count = 0
     for result in rows.splitlines():
         if not result.startswith('diag '):
             continue
         tag, level, interval, *values = map(int, result.split()[1:])
-        assert count == tag and len(values) == 13
+        assert count == tag and len(values) == 17
         test = tests[tag]
         assert (level, interval) == (test[3], test[5])
-        assert values[-4]-values[-3] == values[-2] and values[-1] > 0
-        assert values[-5] <= values[-3] and (level or not values[-3])
+        middle, forward, reverse, net, ticks = values[8:13]
+        assert forward-reverse == net and ticks > 0
+        assert middle <= reverse and (level or not reverse)
         assert not values[0]
         out.writerow((*test, *values))
         count += 1

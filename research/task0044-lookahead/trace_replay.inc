@@ -55,6 +55,12 @@ static void trace(bool paced, bool diagonal=false) {
     unsigned interiorReverse=0, interiorLow=UINT16_MAX, interiorHigh=0;
     unsigned dips=0, lastRate=0, lastReverse=0;
     bool descending=false;
+    // Independent logical G1 boundaries, also within a shared slot.
+    // Measure length of the rounded XY chord per elapsed timer interval
+    // and over every sliding window of eight complete commands.
+    unsigned retired=0, primaryPulses=0, chordX=0, chordY=0;
+    uint64_t previousTick=0, windowTicks[8]={};
+    double windowLength[8]={}, xyLow=1e9, xyHigh=0, eightLow=1e9, eightHigh=0;
     int32_t e=0;
     auto tick=[&] {
         const auto count=ring.count();
@@ -73,7 +79,7 @@ static void trace(bool paced, bool diagonal=false) {
             // Fixed middle 60% in accepted G1 space. Attribute the actual
             // E pulse to its service time, even if its cause is earlier.
             const unsigned reverse=Extruder::current->reversePulses;
-            if (slots+packed>=n/5 && slots+packed<n-n/5) {
+            if (retired>=n/5 && retired<n-n/5) {
                 interiorReverse+=reverse-lastReverse;
                 if (xyPulseRise[X_AXIS]!=rises || xyPulseRise[Y_AXIS]!=risesY) {
                     const unsigned rate=StepExecutor::queuedRate;
@@ -87,6 +93,40 @@ static void trace(bool paced, bool diagonal=false) {
                 }
             }
             lastReverse=reverse;
+            const unsigned dx=xyPulseRise[X_AXIS]-rises, dy=xyPulseRise[Y_AXIS]-risesY;
+            if (dx || dy) {
+                assert(count && dx<=1 && dy<=1 && (m.primaryAxis==X_AXIS ? dx : dy));
+                chordX+=dx;
+                chordY+=dy;
+                if (++primaryPulses==unsigned(m.delta[m.primaryAxis])) {
+                    assert(chordX==unsigned(m.delta[X_AXIS]) && chordY==unsigned(m.delta[Y_AXIS]));
+                    const double x=chordX/double(scale[X_AXIS]), y=chordY/double(scale[Y_AXIS]);
+                    const double length=std::sqrt(x*x+y*y);
+                    assert(elapsedCpu>previousTick);
+                    const auto duration=elapsedCpu-previousTick;
+                    windowLength[retired%8]=length;
+                    windowTicks[retired%8]=duration;
+                    if (retired>=n/5 && retired<n-n/5) {
+                        const double v=length*F_CPU/duration;
+                        xyLow=std::min(v,xyLow);
+                        xyHigh=std::max(v,xyHigh);
+                        if (retired>=n/5+7) {
+                            double travel=0;
+                            uint64_t total=0;
+                            for (unsigned j=0;j<8;++j) {
+                                travel+=windowLength[j];
+                                total+=windowTicks[j];
+                            }
+                            const double avg=travel*F_CPU/total;
+                            eightLow=std::min(avg,eightLow);
+                            eightHigh=std::max(avg,eightHigh);
+                        }
+                    }
+                    previousTick=elapsedCpu;
+                    primaryPulses=chordX=chordY=0;
+                    ++retired;
+                }
+            }
         }
         if (!diagonal && paced && xyPulseRise[X_AXIS]!=rises) {
             assert(xyPulseRise[X_AXIS]==rises+1);
@@ -174,10 +214,12 @@ static void trace(bool paced, bool diagonal=false) {
     assert(advance || (!peakLead && !tool.reversePulses));
     if (diagonal) {
         assert(!StepExecutor::queuedRate && empty && interiorLow<=interiorHigh);
-        std::printf("diag %u %u %u %u %u %u %u %u %u %u %u %u %u %u %d %llu\n",
+        assert(retired==n && !primaryPulses && xyLow<=eightLow+1e-8 &&
+               eightLow<=eightHigh && eightHigh<=xyHigh+1e-8);
+        std::printf("diag %u %u %u %u %u %u %u %u %u %u %u %u %u %u %d %llu %.0f %.0f %.0f %.0f\n",
             limit,advance,interval,omitted,packed,grid,pairs,empty-1,interiorLow,interiorHigh,
             dips,interiorReverse,tool.forwardPulses,tool.reversePulses,int(e),
-            (unsigned long long)motionTicks);
+            (unsigned long long)motionTicks,1e6*xyLow,1e6*xyHigh,1e6*eightLow,1e6*eightHigh);
         return;
     }
     if (paced) {
