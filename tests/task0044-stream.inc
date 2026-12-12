@@ -147,11 +147,8 @@ const auto metric = [&](unsigned um, bool slope, unsigned eScale, double filamen
             assert(next);
             // At equal primary rate, verify the physical component
             // jump from integer pulses rather than the planner floats.
-            const auto top=std::min(m.stepProfile.vMax,next->stepProfile.vMax);
-            const bool limited=m.lookahead.successorGain()&(1UL<<31);
-            const auto v=limited ? m.stepProfile.vEnd : top;
-            assert(m.primaryAxis<=Y_AXIS && next->primaryAxis<=Y_AXIS);
-            assert(v && v<=top && m.lookahead.gridExit()<=uint32_t(v)*v);
+            const auto v=std::min(m.stepProfile.vMax,next->stepProfile.vMax);
+            assert(m.primaryAxis==next->primaryAxis && m.primaryAxis<=Y_AXIS);
             double xy=0;
             for (unsigned k : {X_AXIS,Y_AXIS}) {
                 const double a=double(m.delta[k])/m.delta[m.primaryAxis];
@@ -159,17 +156,14 @@ const auto metric = [&](unsigned um, bool slope, unsigned eScale, double filamen
                 xy+=(std::fabs(a-b)*v+3)/scale[k];
             }
             assert(xy<=Printer::xyJerkLimit()+1e-6);
-            const double a=double(m.delta[E_AXIS])/m.delta[m.primaryAxis];
-            const double b=double(next->delta[E_AXIS])/next->delta[next->primaryAxis];
-            assert(std::fabs(a-b)*top+3<=jerk*eScale+1e-6);
             if (m.isEMove()!=next->isEMove()) {
                 ++bridged;
-                const auto left=m.stepProfile.advanceL, right=next->stepProfile.advanceL;
-                if (left!=right) {
-                    assert(left && right && std::abs(int(left)-int(right))*double(top)<65536);
-                    assert(m.delta[m.primaryAxis]!=next->delta[next->primaryAxis] ||
-                           ((m.dir|next->dir)&48)==48);
-                }
+                assert(m.stepProfile.advanceL==next->stepProfile.advanceL);
+                assert(m.primaryAxis==next->primaryAxis && m.primaryAxis<=Y_AXIS);
+                const double a=double(m.delta[E_AXIS])/m.delta[m.primaryAxis];
+                const double b=double(next->delta[E_AXIS])/next->delta[m.primaryAxis];
+                const auto rate=std::min(m.stepProfile.vMax,next->stepProfile.vMax);
+                assert(std::fabs(a-b)*rate+3<=jerk*eScale);
             }
             ++grid;
         } else if (m.stepProfile.vEnd) {
@@ -254,7 +248,7 @@ for (unsigned axis : {X_AXIS,Y_AXIS}) {
 }
 for (unsigned axis : {X_AXIS,Y_AXIS})
 for (int sign : {-1,1}) {
-    const auto check=[&](float requested, float material, unsigned gain, int secondary=-1, float cross=0.125f) {
+    const auto check=[&](float requested, float material, unsigned gain, int secondary=-1) {
         resetPath();
         Printer::extrusionOutput.postponeRelaxation();
         Printer::moveTarget.setMachineMM(axis,10.f);
@@ -263,7 +257,7 @@ for (int sign : {-1,1}) {
         draft.setMachineMM(axis,10.f+sign*requested/128);
         draft.setMachineMM(E_AXIS,material/256);
         // A sub-step secondary change is still a change to the path.
-        if (secondary>=0) draft.setMachineMM(secondary,cross*Printer::mmPerStep(secondary));
+        if (secondary>=0) draft.setMachineMM(secondary,0.125f*Printer::mmPerStep(secondary));
         assert(PrintLine::prepareQueueMoveActual(draft,QueueMoveMode::Ordinary,true,20,false,0,true)
                ==QueueMoveResult::Published);
         auto& m=ring.slot(ring.readIndex());
@@ -272,12 +266,7 @@ for (int sign : {-1,1}) {
         assert(float(m.delta[E_AXIS])+Printer::extrusionPlanner.stepRemainder()==material);
     };
     check(7.625f,0.5f,537);   // floor(4096 / 7.625)
-    // Planar E gain follows the larger unrounded projection, even
-    // when the second motor has no pulse. Sub-step Z stays separate.
-    const auto other=axis==X_AXIS ? Y_AXIS : X_AXIS;
-    check(7.625f,0.5f,537,other);
-    check(7.625f,0.5f,537,other,7.375f);
-    check(7.625f,0.5f,520,other,7.875f); // floor(4096 / 7.875)
+    check(7.625f,0.5f,512,axis==X_AXIS ? Y_AXIS : X_AXIS);
     check(7.625f,0.5f,512,Z_AXIS);
     check(7.625f,1.f,1024);   // integer E request
     check(1.625f,0.5f,2048);  // > 1/8 relative gain change

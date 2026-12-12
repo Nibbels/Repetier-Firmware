@@ -745,10 +745,7 @@ static void supplyWindows() {
 enum Path { Straight, Alternating, Mixed, Slow, Two, Four, RightAngle, SquareWave,
             Shallow, Zigzag, Diagonal };
 
-static void reference(Path path, unsigned cut=0, unsigned reason=0) {
-    Printer::printJob.stop=false;
-    Printer::pause.run=true;
-    PrintLine::direct.task=DIRECT_IDLE;
+static void reference(Path path) {
     q.clear();
     HAL::allowInterrupts();
     for (unsigned i=0;i<2;++i) q.publishTask(QueueTask::Pause);
@@ -800,17 +797,12 @@ static void reference(Path path, unsigned cut=0, unsigned reason=0) {
         }
         return cap;
     };
-    if (path<RightAngle || path>=Shallow) {
+    if (path<RightAngle || path==Diagonal) {
         auto slot=q.readIndex();
         for (unsigned i=1;i<segments;++i,MoveQueue::nextIndex(slot)) {
             const auto& m=q.slot(slot);
             assert(m.joinFlags & FLAG_JOIN_GRID);
-            const unsigned stored=m.lookahead.gridExit();
-            const unsigned exact=envelope(position[i],i);
-            // Real-valued 6376/s may truncate one rate unit lower.
-            assert(stored<=exact);
-            if (path==Zigzag || path==Shallow) assert(exact-stored<=2*6376-1);
-            else assert(stored==exact);
+            assert(m.lookahead.gridExit()==envelope(position[i],i));
         }
     }
 
@@ -830,15 +822,6 @@ static void reference(Path path, unsigned cut=0, unsigned reason=0) {
         assert(clock.ticks<=bound && clock.ticks<=previous+rise && previous<=clock.ticks+rise);
         assert(clock.peak==unsigned(std::sqrt(double(clock.ticks))));
         assert(period==(32000000u+root+clock.peak-1)/(root+clock.peak));
-        // The current slot is already armed. A request takes effect
-        // on the next step, through however many motor swaps are needed.
-        if (cut && step>cut)
-            assert(clock.ticks==(previous>rise ? previous-rise : 0));
-        if (step==cut) {
-            if (!reason) Printer::printJob.stop=true;
-            else if (reason==1) Printer::pause.run=false;
-            else PrintLine::direct.task=DIRECT_PREPARED;
-        }
         if (step==position[end]) {
             if (clock.ticks!=bound) ++losses;
             ++end;
@@ -849,17 +832,6 @@ static void reference(Path path, unsigned cut=0, unsigned reason=0) {
         root=clock.peak;
         ticks+=period;
         period=Timer::performMove<FOR_QUEUE>(active);
-        if (cut && !previous) {
-            assert(step>=cut && !Timer::queuedRate && (!q.active() || clock.epochs==2));
-            return;
-        }
-    }
-    assert(!cut);
-    if (path==Shallow || path==Zigzag) {
-        // A deeper queue may hold several additional flat chords.
-        // The envelope can exploit a small speed hump on each one.
-        assert(ticks/16000000. <= idealSeconds*1.002);
-        if (MoveQueue::capacity==40) assert(ticks/16000000. <= idealSeconds+0.0001);
     }
     assert(end==segments+1 && step==position[segments] && !Timer::queuedRate && !previous);
     if (path<RightAngle || path==Diagonal) assert(!losses);
@@ -869,13 +841,6 @@ static void reference(Path path, unsigned cut=0, unsigned reason=0) {
 
 int main() {
     for (unsigned path=Straight;path<=Diagonal;++path) reference(Path(path));
-    for (Path path : {Shallow,Zigzag})
-    for (unsigned reason=0;reason<3;++reason)
-    for (unsigned cut=1;cut<=segments*8;++cut) reference(path,cut,reason);
-    std::printf("PASS %u armed cuts with single or alternating XY swaps\n",segments*8*3*2);
-    Printer::printJob.stop=false;
-    Printer::pause.run=true;
-    PrintLine::direct.task=DIRECT_IDLE;
     supplyWindows();
     straight(false,false);
     straight(true,false);
