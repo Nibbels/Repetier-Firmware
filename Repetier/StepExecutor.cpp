@@ -85,7 +85,12 @@ inline bool StepExecutor::enableSteppers(PrintLine& move) {
     // Only the two fitted extruder channels exist. Do not generate a
     // variable-count shift while entering from the closed Timer1 path.
     static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2, "fitted motor wake channels");
-    const bool drivesExtruder = move.isEMove() || move.stepProfile.advanceL;
+    // A positive host extrusion can round to zero for several segments.
+    // Wake its tool before entering a chain that can use a later E step
+    // as braking distance. The Bresenham mask still drives base pulses.
+    const uint8_t printing=FLAG_JOIN_HOST | FLAG_JOIN_EXTRUDING;
+    const bool drivesExtruder = move.isEMove() || move.stepProfile.advanceL ||
+        (move.joinFlags & printing)==printing;
     if (drivesExtruder) {
         const uint8_t id = Extruder::current->id;
         if (id >= NUM_EXTRUDER)

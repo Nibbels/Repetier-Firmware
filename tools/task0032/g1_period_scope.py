@@ -167,7 +167,7 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
         ('MoveQueue.h', None, None,
          ('a7142f285bf5032a2f8120a51791fa2a9926b52433dacab72dae83b2d423c7b6',)),
         ('MoveQueue.cpp', None, None,
-         ('699ac848b9953b1db16763f1b3597b86eca1d76d82d836b5db17463e58b20945',)),
+         ('b5a69b3f0a660e574a57272eb8e163d43a5f614dfa331690ca75a1777d9510da',)),
         ('MotionNumericDomain.h', None, None,
          ('b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',)),
         ('FastRoot98.h', None, None,

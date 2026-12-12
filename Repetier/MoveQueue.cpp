@@ -107,20 +107,23 @@ bool MoveQueue::storeRepeat() {
 }
 
 bool MoveQueue::sameGrid(const PrintLine& a, const PrintLine& b) {
-    // Same signed spatial ratios and motor set. Keep the existing
-    // pair boundary for a change of raster or any stationary barrier.
+    // Same signed spatial ratios. A fractional E carry can toggle only
+    // the base E presence bit during uninterrupted positive extrusion.
     if (a.queueTaskId()!=QueueTask::None || b.queueTaskId()!=QueueTask::None ||
         ((a.flags|b.flags)&(FLAG_WARMUP|FLAG_QUEUE_TASK|FLAG_ABORT_AT_ENDSTOPS|FLAG_BLOCKED)) ||
         !(a.joinFlags & b.joinFlags & FLAG_JOIN_HOST) ||
         !a.isStepProfileReady() || !b.isStepProfileReady() ||
         !a.stepProfile.vEnd || !b.stepProfile.vStart ||
-        a.dir!=b.dir || a.primaryAxis!=b.primaryAxis ||
+        a.primaryAxis!=b.primaryAxis ||
         ((a.joinFlags^b.joinFlags)&(FLAG_JOIN_EXTRUDING|FLAG_JOIN_RETRACTING)) ||
         bool(a.stepProfile.advanceL)!=bool(b.stepProfile.advanceL)) return false;
+    if (a.dir!=b.dir && ((a.dir^b.dir)!=(16<<E_AXIS) ||
+        !(a.joinFlags & FLAG_JOIN_EXTRUDING) || a.primaryAxis>Y_AXIS || (a.dir&(16<<Z_AXIS)) ||
+        a.stepProfile.advanceL!=b.stepProfile.advanceL)) return false;
     const uint32_t n=a.delta[a.primaryAxis], m=b.delta[b.primaryAxis];
     if (!n || !m || n>65535 || m>65535) return false;
     for (uint8_t i=0; i<4; ++i) {
-        if (i==a.primaryAxis || !(a.dir & (16<<i))) continue;
+        if (i==a.primaryAxis || !((a.dir|b.dir) & (16<<i))) continue;
         const uint32_t x=uint32_t(uint16_t(a.delta[i]))*uint16_t(m);
         const uint32_t y=uint32_t(uint16_t(b.delta[i]))*uint16_t(n);
         if (x==y) continue;

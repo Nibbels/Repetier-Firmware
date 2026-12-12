@@ -209,6 +209,44 @@ static void barriers() {
     }
 }
 
+// Exactly eight X steps, alternating E0/E1. At 160 E steps/mm and
+// 2 mm/s E jerk the rate limit is (2*160-3)*8 = 2536 steps/s.
+static void fractionalExtrusion() {
+    for (bool reverse : {false,true})
+    for (unsigned kind=0;kind<9;++kind) {
+        q.clear();
+        for (unsigned i=0;i<2;++i) q.publishTask(QueueTask::Pause);
+        for (unsigned i=0;i<2;++i) {
+            auto& m=q.writeSlot();
+            m=segment();
+            m.delta[X_AXIS]=m.stepsRemaining=8;
+            m.dir=25; // +X, positive E sign even when there is no base pulse
+            if (bool(i)!=reverse) {
+                m.dir|=128;
+                m.delta[E_AXIS]=1;
+            }
+            m.joinFlags=FLAG_JOIN_HOST|FLAG_JOIN_STEP_PROFILE_READY|FLAG_JOIN_EXTRUDING;
+            m.stepProfile.vStart=m.stepProfile.vEnd=100;
+            m.stepProfile.vMax=kind==1 ? 2537 : 2535;
+            if (kind==2) m.stepProfile.advanceL=123;
+            if (kind==3) m.stepProfile.advanceL=123+i;
+            if (kind==4) m.joinFlags&=~FLAG_JOIN_EXTRUDING;
+            if (kind==5 && i) m.joinFlags^=FLAG_JOIN_EXTRUDING|FLAG_JOIN_RETRACTING;
+            if (kind==6 && i) m.dir^=1;
+            if (kind==7) { m.dir|=68; m.delta[Z_AXIS]=1; }
+            if (kind==8 && i) m.stepProfile.vStart=0;
+            q.publish(true);
+        }
+        q.extendLookahead();
+        uint8_t idx=q.readIndex();
+        MoveQueue::nextIndex(idx);
+        MoveQueue::nextIndex(idx);
+        const auto& a=q.slot(idx);
+        assert(bool(a.joinFlags & FLAG_JOIN_GRID)==(kind==0 || kind==2));
+        if (a.joinFlags & FLAG_JOIN_GRID) assert(a.lookahead.gridExit()==8*rise);
+    }
+}
+
 static void retirement() {
     // Slot 2 becomes the reserved successor after lookup but before
     // publication. The occupancy recheck must leave its word intact.
@@ -348,6 +386,7 @@ int main() {
     straight(true,false);
     straight(true,true);
     barriers();
+    fractionalExtrusion();
     retirement();
     energyLimits();
     for (unsigned copies : {1u,2u})
