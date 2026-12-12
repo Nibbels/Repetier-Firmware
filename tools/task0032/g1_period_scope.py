@@ -47,7 +47,9 @@ LEGACY_NO_READ_SCHEMA = 'historical-blocked-tail-no-read'
 LEGACY_SINGLE_READ_SCHEMA = 'historical-blocked-tail-single-read'
 LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGACY_SINGLE_READ_SCHEMA)
 PLANNER_SOURCE_BY_SCHEMA = {
-    queue_witness.LOOKAHEAD_SCHEMA: 'e4e2b86244bc84e0e50bd098c1dc94e21ba1b4fbac25964d3fd599c58c45f6c5',
+    # The unchanged binary32 scale now precedes the interval branch.
+    # primarySteps is positive and unchanged. Recheck all linked timing.
+    queue_witness.LOOKAHEAD_SCHEMA: 'f4db37f289a70506ac6f811b6633da9a428c93e14d4e1198565c51808a3050d4',
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }

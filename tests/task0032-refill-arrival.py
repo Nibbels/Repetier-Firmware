@@ -203,6 +203,8 @@ UNIT = 1 << 23
 # activated joins, physical E service and all linked costs separately.
 # Shared nonnegative jump tests and successor credits preserve accepted
 # steps and per-slot ceilings. Re-measure every linked cost separately.
+# The unchanged binary32 scale now precedes the interval branch.
+# primarySteps is positive and unchanged. Recheck all linked timing.
 PINS = {
     'Repetier/MoveQueue.cpp': 'f86bb126db524879d997b75f51891bdd88b30ccef6615539040bef87c21bc463',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
@@ -211,7 +213,7 @@ PINS = {
     'Repetier/Motion.h': 'd487ec07e984306e8fead30486e4a54c1702e4ba82cef26d715af7b2f18b3c00',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
     'Repetier/Motion.cpp': '8b52a3321084284280b669941d777ce42cd95d6aab05d10a2d10040aafe16e67',
-    'Repetier/MotionPlanner.cpp': 'e4e2b86244bc84e0e50bd098c1dc94e21ba1b4fbac25964d3fd599c58c45f6c5',
+    'Repetier/MotionPlanner.cpp': 'f4db37f289a70506ac6f811b6633da9a428c93e14d4e1198565c51808a3050d4',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
     'Repetier/MoveQueue.h': 'c972835029827cd19025d7bda98b712242c87fb128965e6c2012952dafe0eac4',
     'Repetier/StepExecutor.cpp': '3110cac4a3694ff4e18f775e022fe15a57b1b4480bfb6010cb849ee6434b1d4b',

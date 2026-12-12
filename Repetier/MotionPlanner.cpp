@@ -205,6 +205,9 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
 
     // Only the interval per primary step must be representable for a
     // host move. The total nominal segment time is not stored.
+    // Compute the axis scale before the interval branches. AVR GCC 7
+    // otherwise emits the same soft-float division twice on short G1s.
+    const float toTicks = float(F_CPU) / primarySteps;
     int32_t requestedInterval;
     if (floorHost) requestedInterval = F_CPU;
     else if (!timerTicks(timeForMove / primarySteps, requestedInterval)) return false;
@@ -212,7 +215,6 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // request only; never clamp a subsequent axis or safety limit up.
     if (ordinaryHost && requestedInterval > int32_t(F_CPU))
         requestedInterval = F_CPU;
-    const float toTicks = float(F_CPU) / primarySteps;
     // One-slot energy periods need the sum of the boundary roots to fit.
     // This representational cap is NOT the final sustainable CPU rate.
     int32_t limitInterval = RMath::max(requestedInterval, int32_t(512));
