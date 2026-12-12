@@ -52,9 +52,11 @@ static void trace(bool paced, bool diagonal=false) {
     } else if (paced) assert(std::scanf("%u%u%u",&interval,&burst,&pause)==3 && burst);
     const auto* arrivals=diagonal ? std::getenv("RFX_DIAG_ARRIVALS") : nullptr;
     const bool jitter=arrivals && !std::strcmp(arrivals,"jitter");
+    const bool irregular=arrivals && !std::strcmp(arrivals,"irregular");
     const bool bursts=arrivals && !std::strcmp(arrivals,"burst");
-    assert(!arrivals || jitter || bursts || !std::strcmp(arrivals,"absolute"));
+    assert(!arrivals || jitter || irregular || bursts || !std::strcmp(arrivals,"absolute"));
     const bool traceRefill=diagonal && diagonalRefillTrace();
+    uint32_t jitterState=1;
     uint64_t due=0;
     unsigned slots=0,grid=0,packed=0,pairs=0,omitted=0,zeroE=0,leadChanges=0;
     unsigned empty=0,warmups=0,previousRate=0,low=UINT16_MAX,high=0,samples=0;
@@ -197,6 +199,10 @@ static void trace(bool paced, bool diagonal=false) {
         if (paced && i>=20) {
             int64_t gap=int64_t(interval)+(i%burst?0:pause);
             if (jitter) gap+=i%2 ? 250 : -250;
+            if (irregular) {
+                jitterState=jitterState*1664525U+1013904223U;
+                gap+=int((jitterState>>16)%501)-250;
+            }
             if (bursts) {
                 const unsigned phase=(i-20)%23;
                 gap+=phase==0 ? 900 : (phase<=3 ? -300 : 0);

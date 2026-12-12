@@ -11,7 +11,7 @@ from diagonal_projection import ROOT, prepare, replace
 
 PRECISE = ('precise', 'precise-unbiased', 'precise-filter')
 POLICIES = ('stock', 'gentle', 'unbiased', 'include-batch', *PRECISE)
-ARRIVALS = ('legacy', 'absolute', 'jitter', 'burst')
+ARRIVALS = ('legacy', 'absolute', 'jitter', 'irregular', 'burst')
 GENTLE_RESET = ('if (!supply.continues(motor,n,now) || '
                 '(!supply.rate && !supply.elapsed && now==supply.last)) {')
 
