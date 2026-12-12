@@ -294,6 +294,7 @@ retention under the existing policy; do not archive every intermediate probe.
 
 Digit CMP remains installed under the owner's separate
 [Flash-reserve decision](../../z-offset/digit-cmp-flash-reserve.md).
-Factory-Off is still a separate implementation obligation. There is no Main
+The separate factory-Off change is tracked in the current Task0043 checkpoint;
+the measurements in this note precede that default change. There is no Main
 integration, hardware experiment, flashing or release authorization from this
 proof repair.

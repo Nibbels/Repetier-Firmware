@@ -1525,6 +1525,8 @@ void Printer::offsetRelativeStepsCoordinates(long x, long y, long z, long e, Dir
 }
 
 void parkAndResume() {
+    // Saved On remains supported, including force-following Z while parked.
+    Printer::digitCompensation.setDigitZEnabled(true);
     startLearningMotion(256);
     freshSamples(printingForce, 9);
     assert(Printer::zOffset.senseMicrometers() == initialClearance && Printer::senseOffsetControl.inLearningRange());
@@ -2527,6 +2529,8 @@ void digitFlowSamples() {
         assert(regulator.extrusionFactor()==1 && regulator.feedrateFactor()==1);
     }
     auto& compensation = Printer::digitCompensation;
+    // Preserve the combined Digit Flow / active Digit-Z reference trace.
+    compensation.setDigitZEnabled(true);
     compensation.setFlowProfile({1500, 4500, -70, -83});
     planMove(256, true);
     Printer::zMotion.setNominalSteps(256);

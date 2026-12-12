@@ -147,5 +147,6 @@ changed by this menu work.
 Digit Homing has no switch. Successful complete XYZ homing performs the
 existing DMS-zero measurement with its freshness and plausibility guards.
 The old persisted Off byte is reserved and ignored. Digit CMP remains a
-separate setting. The Speed status page no longer displays the constant
+separate setting, factory-Off in the Task0043 candidate. A valid saved On/Off
+choice survives ordinary loading. The Speed status page no longer displays the constant
 single-step debug marker.
