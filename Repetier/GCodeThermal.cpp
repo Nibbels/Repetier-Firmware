@@ -30,6 +30,13 @@ static bool hotendToolAvailable(bool hasTool, uint8_t tool) {
     return false;
 }
 
+static bool completeHeatWait(TemperatureController::WaitResult result) {
+    if (result == TemperatureController::WaitResult::Reached)
+        return true;
+    Printer::stopForHeatWaitFault();
+    return false;
+}
+
 static void noteHeatRequest(const TemperatureController& heater, int32_t requested) {
     if (TemperatureController::isHeatingTarget(requested) && heater.heatingRequested()
         && !Printer::heatingInhibited() && !Printer::blockAll && !Printer::printJob.externalChangesBlocked())
@@ -94,32 +101,46 @@ void waitForHotend(GCode* com) {
         Extruder::setTemperatureForExtruder(target, actExtruder->id);
         noteHeatRequest(actExtruder->tempControl, target);
         if (target > 0 && actExtruder->tempControl.targetTemperatureC == 0) {
-            Printer::idleStatus.schedule(HAL::timeInMilliseconds());
+            completeHeatWait(TemperatureController::WaitResult::Unmet);
             return;
         }
     }
 
-    actExtruder->tempControl.waitForTargetTemperature(TemperatureController::WaitMode::GCode);
-    Printer::idleStatus.schedule(HAL::timeInMilliseconds());
+    if (completeHeatWait(actExtruder->tempControl.waitForTargetTemperature(TemperatureController::WaitMode::GCode)))
+        Printer::idleStatus.schedule(HAL::timeInMilliseconds());
 }
 
 void waitForTemperatures() {
-    const auto pending = [] {
+    static_assert(NUM_TEMPERATURE_LOOPS <= 8, "Heater wait participant mask is too small");
+    uint8_t participants = 0;
+    bool waiting = false;
+    const auto observe = [&] {
+        const millis_t now = HAL::timeInMilliseconds();
+        uint8_t active = 0;
+        waiting = false;
         for (uint8_t h = 0; h < NUM_TEMPERATURE_LOOPS; ++h) {
             const auto& heater = *tempController[h];
-            if (heater.heatingRequested() &&
-                (!heater.readingFresh() || !heater.withinTargetTolerance(TEMP_TOLERANCE))) return true;
+            if (!heater.heatingRequested()) continue;
+            active |= uint8_t(1u << h);
+            if (!heater.readingFresh(now) || !heater.withinTargetTolerance(TEMP_TOLERANCE)) waiting = true;
         }
-        return false;
+        // An observed participant loss cancels this invocation. Active
+        // retargets and newly active heaters join the same fresh ready pass.
+        const bool retained = (participants & uint8_t(~active)) == 0;
+        participants = active;
+        return retained;
     };
     if (Printer::heatingInhibited() || Printer::printJob.commandsBlocked()) return;
     MachineInactivity::WaitOwner activity(Printer::inactivity);
-    bool waiting = pending();
+    observe();
     do {
         if (waiting) activity.admit();
         Commands::checkForPeriodicalActions(WaitHeater);
         if (Printer::heatingInhibited() || Printer::printJob.commandsBlocked()) return;
-        waiting = pending();
+        if (!observe()) {
+            completeHeatWait(TemperatureController::WaitResult::Cancelled);
+            return;
+        }
     } while (waiting);
 }
 
@@ -149,13 +170,13 @@ void waitForBed(GCode* com) {
         Extruder::setHeatedBedTemperature(target);
         noteHeatRequest(heatedBedController, target);
         if (target > 0 && heatedBedController.targetTemperatureC == 0) {
-            Printer::idleStatus.schedule(HAL::timeInMilliseconds());
+            completeHeatWait(TemperatureController::WaitResult::Unmet);
             return;
         }
     }
 
-    heatedBedController.waitForTargetTemperature(TemperatureController::WaitMode::GCode);
-    Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 5000);
+    if (completeHeatWait(heatedBedController.waitForTargetTemperature(TemperatureController::WaitMode::GCode)))
+        Printer::idleStatus.schedule(HAL::timeInMilliseconds() + 5000);
 }
 
 void setCaseLight(GCode* com) {

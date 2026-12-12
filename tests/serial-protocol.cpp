@@ -32,8 +32,9 @@ void prefixReplayAfterClassification();
 std::string replies;
 millis_t clockMs = 0;
 bool stopped = false;
-bool thermalLocked=false,transportLocked=false;
+bool thermalLocked=false,transportLocked=false,heatWaitLocked=false;
 unsigned transportStops=0;
+unsigned heatWaitCalls=0,heatWaitStops=0;
 unsigned liveRequests=0,replayRequests=0,historyRequests=0;
 unsigned flushes = 0;
 unsigned dispatchedCommands = 0, statusCommands = 0, stopRequests = 0;
@@ -48,6 +49,8 @@ unsigned heaterRequests = 0, extrusionRequests = 0;
 unsigned periodicVisits = 0, pendingOutputVisits = 0;
 struct EmergencyReached {};
 bool replayBlockingWait = false;
+bool heatWaitParticipantLoss = false;
+void dropBlockingHeater();
 bool primeSerialProbe = false;
 std::vector<uint32_t> primeDispatched;
 void primeReceiveWhileExecuting(GCode* code);
@@ -109,7 +112,7 @@ uint8_t serialReadByte() {
     const int byte=UsbSerial::read();assert(byte>=0);return uint8_t(byte);
 }
 void serialFlush() {
-    assert(!thermalLocked);
+    assert(!thermalLocked && !heatWaitLocked);
     ++flushes;UsbSerial::flush();
 }
 }
@@ -128,22 +131,23 @@ bool panelJogActive() { return jogMoving; }
 bool debugErrors() { return true; }
 bool legacySimulationRejected() { return legacyRejected; }
 bool heatingInhibited() { return settingsBlocked || legacyRejected
-    || thermalLocked || transportLocked
+    || thermalLocked || transportLocked || heatWaitLocked
     ; }
 void latchOutputInhibit(bool thermalFault) { assert(!thermalFault); legacyRejected = true; }
 void stopPrint() { ++stopRequests; }
 void finishMotionFault(){assert(false);}
 void stopForTransportFault(){assert(!thermalLocked&&!transportLocked);transportLocked=true;++transportStops;}
 void stopForDiagnosticStorageFault(){assert(false);}
+void stopForHeatWaitFault();
 void setFeedrate(float) { ++dispatchedCommands; }
 struct {
     void servicePendingOutput(millis_t) {
         assert(!GCodeInput::peekCurrentCommand());
-        assert(!thermalLocked && !transportLocked);
+        assert(!thermalLocked && !transportLocked && !heatWaitLocked);
         ++pendingOutputVisits;
     }
     bool commandsBlocked() const { return stopped
-        ||thermalLocked || transportLocked
+        ||thermalLocked || transportLocked || heatWaitLocked
         ; }
     // The real phase predicates are independently exercised in
     // cu051-completion-owner; this is the UART-facing owner seam.
@@ -151,12 +155,22 @@ struct {
     bool externalChangesBlocked() const {return commandsBlocked()||completing||postStopPresenting;}
     bool completionActive() const {return completing||postStopPresenting;}
     bool outputRequested() const {return false;}
-    bool emergencyLocked() const {return thermalLocked||transportLocked;}
+    bool emergencyLocked() const {return thermalLocked||transportLocked||heatWaitLocked;}
     bool transportEmergency() const {return transportLocked;}
-    bool nonThermalEmergency() const {return transportLocked;}
+    bool heatWaitEmergency() const {return heatWaitLocked;}
+    bool nonThermalEmergency() const {return transportLocked||heatWaitLocked;}
     bool motionEmergencyPending() const {return false;}
     bool thermalEmergency() const {return thermalLocked;}
 } printJob;
+void stopForHeatWaitFault() {
+    // UART-facing owner seam only. Actual PrintJob, physical cut and host
+    // cancellation cursor are independently replayed from production source.
+    ++heatWaitCalls;
+    if (blockAll || printJob.commandsBlocked() || heatingInhibited()) return;
+    heatWaitLocked = true;
+    blockAll = true;
+    ++heatWaitStops;
+}
 struct {
     bool isPaused() const { return printPaused; }
     bool blocksCalibration() const { return printPaused || idlePanelExtruding; }
@@ -181,7 +195,7 @@ void executeGCode(GCode* code);
 void checkForPeriodicalActions(FirmwareState state) {
     ++periodicVisits;
     if (replayBlockingWait && state == replayWaitState) {
-        // Only these two scenarios call the actual blocking wait bodies.
+        // Dwell and heater scenarios call the actual blocking wait bodies.
         // Prime, Stop and split-frame cases intentionally model the owner.
         if (auto* code=GCodeInput::peekCurrentCommand()) {
             if ((code->hasG() && code->G==4) || (code->hasM() && code->M==116))
@@ -196,6 +210,8 @@ void checkForPeriodicalActions(FirmwareState state) {
         // Run the same transport and admission checks as the real periodic
         // scheduler. Timed hardware service after this prefix is out of scope.
 #include "serial-periodic-prefix.inc"
+        if (heatWaitParticipantLoss && state == WaitHeater && blockingWaitVisits == 1)
+            dropBlockingHeater();
     }
     if (state == Calibrating) ++calibratingVisits;
 
@@ -241,8 +257,9 @@ void printErrorFLN(const char* text) { print(tError); printFLN(text); }
 namespace GCodeCommands {
 namespace BlockingWait {
 struct TemperatureController {
+    enum class WaitResult : uint8_t { Reached, Cancelled, Unmet };
     float targetTemperatureC, currentTemperatureC;
-    bool readingFresh() const { return true; }
+    bool readingFresh(millis_t = 0) const { return true; }
 #include "serial-heater-policy.inc"
 };
 TemperatureController coldHeater{80, 20};
@@ -300,6 +317,12 @@ bool zOffsetHostCommandPending() { return hostZOffsetScan; }
 #include "gcode-receiver.inc"
 
 namespace {
+
+void dropBlockingHeater() {
+    // A real cooperative M116 service pass observes this operator change.
+    // Its result adapter, not this fixture hook, must latch the abort owner.
+    GCodeCommands::BlockingWait::coldHeater.targetTemperatureC = 0;
+}
 
 void feed(const std::string& bytes) {
     incoming.insert(incoming.end(), bytes.begin(), bytes.end());
@@ -1453,6 +1476,51 @@ void thermalEmergency() {
     assert(!GCodeInput::peekCurrentCommand()&&dispatchedCommands==0&&heaterRequests==0&&flushes==0);
 }
 
+void heatWaitTerminal(bool queuedHeat) {
+    // Publish an actual M116 and the next host command before the abort.
+    // Two processes cover both heating and movement in the final FIFO slot.
+    rxFeed(numbered("N1 M116"));
+    readReply("ok 1\r\n");
+    rxFeed(numbered(queuedHeat ? "N2 M104 S200" : "N2 G1 X20 E2"));
+    readReply("ok 2\r\n");
+    assert(commandQueue.full() && GCodeInput::peekCurrentCommand()->M == 116);
+    replayBlockingWait = true;
+    replayWaitState = WaitHeater;
+    heatWaitParticipantLoss = true;
+    canonicalLoop();
+    assert(heatWaitCalls == 1 && heatWaitStops == 1 && heatWaitLocked);
+    assert(!thermalLocked && !transportLocked && !GCodeInput::transportFailed());
+    assert(blockingWaitVisits == 1 && !Printer::inactivity.waitActive());
+    GCode* last = GCodeInput::peekCurrentCommand();
+    assert(last && last->hasN() && last->N == 2);
+    if (queuedHeat) assert(last->hasM() && last->M == 104 && last->S == 200);
+    else assert(last->hasG() && last->G == 1 && last->X == 20 && last->E == 2);
+    canonicalLoop(); // retire the last already-published FIFO slot
+    assertQuiet();
+    assert(!pendingOutputVisits && !stopRequests);
+
+    // Keep the nonthermal receiver contract: future bytes are not admitted
+    // or interpreted as diagnostics, reset, presentation or print recovery.
+    const std::string future = "M104 S210\nM109 S220\nM140 S60\nM190 S70\nG1 X20 E2\nG28\n"
+        "M3079\nM3912\nM502\nM999\nM110\nM112\nM105\nM115\nM3950\nT1\n";
+    assert(future.size() < UsbSerial::receiveCapacity);
+    rxFeed(future);
+    const auto held = UsbSerial::snapshotReceive();
+    feed(numbered("N3 M104 S230") + numbered("N4 G1 X30 E3"));
+    const auto incomingHeld = incoming.size();
+    for (unsigned visit=0; visit<1000; ++visit) canonicalLoop();
+    const auto after = UsbSerial::snapshotReceive();
+    assert(after.tail == held.tail && after.size == held.size && incoming.size() == incomingHeld);
+    assertQuiet();
+    assert(serialReceive.lastLineNumber == 2 && !GCodeInput::transportFailed());
+    assert(Printer::printJob.heatWaitEmergency() && Printer::printJob.commandsBlocked());
+    assert(Printer::printJob.nonThermalEmergency() && Printer::heatingInhibited());
+    assert(heatWaitCalls == 1 && heatWaitStops == 1 && !transportStops && !stopRequests);
+    assert(!liveRequests && !replayRequests && !historyRequests && !pendingOutputVisits && !flushes);
+    assert(GCodeCommands::BlockingWait::coldHeater.targetTemperatureC == 0);
+    std::puts("HeatWait terminal: old FIFO retired, continuing UART frozen, no heater/motion/reset/recovery dispatch PASS");
+}
+
 void postStopOutputBoundary() {
     feed("G1 X1\nG1 X2\n");
     canonicalRead();
@@ -1713,6 +1781,8 @@ legacy:
     else if (scenario == "post-stop-presentation-serial") postStopPresentationSerial();
     else if (scenario == "post-stop-output") postStopOutputBoundary();
     else if (scenario == "thermal-emergency") thermalEmergency();
+    else if (scenario == "heat-wait-terminal-heat" || scenario == "heat-wait-terminal-motion")
+        heatWaitTerminal(scenario == "heat-wait-terminal-heat");
     else if (scenario == "m206-syntax") strictEepromSyntax();
     else if (scenario == "legacy-ascii" || scenario == "legacy-binary" || scenario == "legacy-during-stop" ||
              scenario == "inch-ascii" || scenario == "inch-binary") legacyStream(scenario);

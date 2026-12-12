@@ -9,6 +9,7 @@
 #include <string>
 #include <initializer_list>
 #include "PrintJob.h"
+#include "ThermalEmergency.h"
 #define private public
 #include "StrainGauge.h"
 #undef private
@@ -53,14 +54,15 @@ static unsigned revokes,scans,discards,clears,disp,thermalTicks,normalExec,pops,
 static bool tempTick,cmpTick,featureTick,scanTick,serialFault;
 static TwiTransfer mediaTransfer;
 static unsigned injectAt,startsAtCut,sequenceAtCut,afterCutStarts,afterCutPublications;
-static bool cutOccurred;
+static bool cutOccurred,heatWaitCut;
 enum Point{NoCut,Before,Rx,EmergencyRx,Temperature,Compensation,DmsAdmission,Display,Features,Scan,Output};
 namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
 PrintJob printJob;StrainGauge strainGauge;bool blockAll=false;int flag0=0;
 constexpr int tempSensorDefectMask=4,legacySimulationRejectedMask=2;
 #include "heating.inc"
-void stopForTransportFault();void stopForDiagnosticStorageFault();void stopForForegroundFault(bool);
+enum class ForegroundFault:uint8_t{Transport,DiagnosticStorage,HeatWait};
+void stopForTransportFault();void stopForDiagnosticStorageFault();void stopForHeatWaitFault();void stopForForegroundFault(ForegroundFault);
 void stopTerminalMotionLocked();void discardTerminalMotionLocked();void latchMotionFault();void finishMotionFault();void stopForThermalFault();
 void revokeHeaterOutputsLocked(){assert(!irq&&printJob.emergencyLocked());heater=false;++revokes;}
 void lockMovement(){assert(!irq&&blockAll&&!heater);movement=false;}
@@ -76,7 +78,7 @@ using Printer::ExtrusionOutput;
 namespace PrintLine{void abortDirectMoveForEmergency(){assert(!irq&&!heater);direct=false;}void discardQueuedMoves(){assert(!irq&&!direct);queued=false;++discards;}bool hasLines(){return false;}bool directMoveActive(){return false;}}
 static void discardScans(){assert(irq&&!heater&&!queued&&!direct);++scans;}
 #include "owner.inc"
-static void inject(unsigned point){if(injectAt==point){injectAt=NoCut;cutOccurred=true;startsAtCut=TWCR.starts;sequenceAtCut=Printer::strainGauge.sequence_;Printer::latchMotionFault();}}
+static void inject(unsigned point){if(injectAt==point){injectAt=NoCut;cutOccurred=true;startsAtCut=TWCR.starts;sequenceAtCut=Printer::strainGauge.sequence_;if(heatWaitCut)Printer::stopForHeatWaitFault();else Printer::latchMotionFault();}}
 namespace HAL{millis_t timeInMilliseconds(){return now;}bool takeTemperatureTick(){bool b=tempTick;tempTick=false;return b;}bool temperatureTickPending(){return tempTick;}bool takeCompensationTick(){bool b=cmpTick;cmpTick=false;return b;}bool takeFeatureTick(){bool b=featureTick;featureTick=false;return b;}bool takeScanTick(){bool b=scanTick;scanTick=false;return b;}}
 namespace Extruder{void manageTemperatures(){++thermalTicks;inject(Temperature);}}
 struct UID{void serviceDisplay(){++disp;inject(Display);}void refreshEmergencyPage(){}bool needsFastKeyService(millis_t){return false;}void slowAction(){}} uid;
@@ -91,14 +93,14 @@ enum FirmwareState{NotBusy,Calibrating,Processing,Paused,WaitHeater};
 namespace GCodeInput{void serviceTransportTx(){}bool transportFailed(){return serialFault;}void readFromSerial(){inject(Rx);}void serviceEmergencyInput(){inject(EmergencyRx);}void popCurrentCommand(){++pops;queueCommand=false;}bool dispatchDeferred(){return false;}GCode* peekCurrentCommand(){return queueCommand?&code:nullptr;}void keepAlive(FirmwareState){}}
 static bool deferHostForPanel(GCode*){return false;}
 namespace Commands{void commandLoop();void checkForPeriodicalActions(FirmwareState);bool serviceTemperatureTick();void serviceStrainGauge();void executeGCode(GCode*){assert(!Printer::printJob.emergencyLocked());++normalExec;}void printTemperatures(){}}
-namespace ThermalEmergency{struct Ledger{bool active()const{return true;}} ledger;const Ledger& faultLedger(){return ledger;}}
+namespace ThermalEmergency{Ledger<3> ledger;const Ledger<3>& faultLedger(){return ledger;}}
 namespace EventLogPage{enum class Status{Idle,Failed};}
 namespace TemperatureController{bool autotuneActive(){return false;}}
 static bool isAnyScanRunning(){return false;}
 static void assertSettled(){auto& g=Printer::strainGauge;StrainGauge::Sample s{};assert(disp>0&&!g.transfer_.busy()&&!g.awaitingTransfer_&&!g.triggered_&&g.phase_==P::Off&&g.latest(now,s)==A::Fault);assert(!heater&&held&&!movement&&!queued&&!direct&&irq);}
 namespace DiagnosticHistory{
     enum class WriterFault{None,Media,Other};enum class MediaFault{None,Transport,Canceled,Contract};
-    struct History{bool failed=false;WriterFault reason=WriterFault::None;bool logFailed(){return failed;}struct Writer{WriterFault reason;WriterFault fault(){return reason;}};Writer writer(){return {reason};}struct Page{EventLogPage::Status status(){return EventLogPage::Status::Idle;}};Page media(){return {};}bool historyPending(){return true;}bool scanPending(){return false;}void service(const ThermalEmergency::Ledger&) {}} history;
+    struct History{bool failed=false;WriterFault reason=WriterFault::None;bool logFailed(){return failed;}struct Writer{WriterFault reason;WriterFault fault(){return reason;}};Writer writer(){return {reason};}struct Page{EventLogPage::Status status(){return EventLogPage::Status::Idle;}};Page media(){return {};}bool historyPending(){return true;}bool scanPending(){return false;}void service(const ThermalEmergency::Ledger<3>&) {}} history;
     struct Media{bool active=false,foreign=false;MediaFault reason=MediaFault::None;bool excludesDispatch(){return active;}bool pending(){return active;}MediaFault fault(){return reason;}void service(uint32_t,bool allowNew){if(Printer::printJob.emergencyLocked())assertSettled();if(foreign)assert(mediaTransfer.busy());if(allowNew){if(!history.failed)++mediaStarts;}else{++mediaContinues;assert(active);}}} media;
     bool failureReported=false;bool mayStart(){return irq;}
     bool activeUnit();void continueActive();bool takeStorageFault();void service(bool terminalSettled=false);
@@ -108,7 +110,7 @@ namespace DiagnosticHistory{
 namespace EepromZones{static bool runtimeServicesReady=true;struct AvrDevice{void service();};
 #include "settings-service.inc"
 }
-static void init(){auto& g=Printer::strainGauge;g.transfer_.cancel();mediaTransfer.cancel();g.~StrainGauge();new(&g)StrainGauge();Printer::printJob=PrintJob{};Printer::blockAll=false;irq=heater=held=movement=true;queued=direct=paused=false;tempTick=cmpTick=featureTick=scanTick=true;serialFault=false;revokes=scans=discards=clears=disp=thermalTicks=normalExec=pops=mediaStarts=mediaContinues=gaugeVisits=normalFeatures=0;DiagnosticHistory::history={};DiagnosticHistory::media={};DiagnosticHistory::failureReported=false;injectAt=NoCut;cutOccurred=false;queueCommand=false;now=0;}
+static void init(){auto& g=Printer::strainGauge;g.transfer_.cancel();mediaTransfer.cancel();g.~StrainGauge();new(&g)StrainGauge();Printer::printJob=PrintJob{};Printer::blockAll=false;ThermalEmergency::ledger={};irq=heater=held=movement=true;queued=direct=paused=false;tempTick=cmpTick=featureTick=scanTick=true;serialFault=false;revokes=scans=discards=clears=disp=thermalTicks=normalExec=pops=mediaStarts=mediaContinues=gaugeVisits=normalFeatures=0;DiagnosticHistory::history={};DiagnosticHistory::media={};DiagnosticHistory::failureReported=false;injectAt=NoCut;cutOccurred=heatWaitCut=false;queueCommand=false;now=0;}
 // Prime genuine gauge acquisition to the desired public service boundary.
 // 0 Off, 1 active result STOP pending but physically completed, 2 fresh result unconsumed,
 // 3 due next trigger with one retained sample. Media Ready (no physical frame) modeled separately.
@@ -117,38 +119,57 @@ static void checkCleanup(){assert(Printer::printJob.emergencyLocked()&&!Printer:
 static void recordCutDelta(){assert(cutOccurred);afterCutStarts+=TWCR.starts-startsAtCut;afterCutPublications+=Printer::strainGauge.sequence_-sequenceAtCut;}
 int main(int argc,char**argv){const std::string selection=argc==2?argv[1]:"all";assert(selection=="all"||selection=="compensation"||selection=="mode");
     unsigned activeCases=0,lateCases=0,storageCases=0,found=0;afterCutStarts=afterCutPublications=0;
-    for(unsigned kind:{0u,1u,2u,3u})for(bool foreign:{false,true})for(unsigned point:{Before,Rx,EmergencyRx,Temperature,Compensation,DmsAdmission}){
+    for(bool waitFailure:{false,true})for(unsigned kind:{0u,1u,2u,3u})for(bool foreign:{false,true})for(unsigned point:{Before,Rx,EmergencyRx,Temperature,Compensation,DmsAdmission}){
         if(selection=="compensation"&&point!=Compensation)continue;
         if(selection=="mode"&&point!=DmsAdmission)continue;
         if(kind==1&&foreign)continue; // one physical owner
         if(point==DmsAdmission&&kind==0)continue; // still a callable boundary, no live acquisition needed
-        init();prepare(kind);DiagnosticHistory::media.active=true;DiagnosticHistory::media.foreign=foreign;if(foreign)assert(mediaTransfer.probe(0x50,now));queueCommand=true;injectAt=point;if(point==Before)inject(point);
+        init();heatWaitCut=waitFailure;prepare(kind);DiagnosticHistory::media.active=true;DiagnosticHistory::media.foreign=foreign;if(foreign)assert(mediaTransfer.probe(0x50,now));queueCommand=true;injectAt=point;if(point==Before)inject(point);
         Commands::commandLoop();checkCleanup();assertSettled();assert(mediaContinues==1&&mediaStarts==0&&normalExec==0&&pops==1);assert(!foreign||mediaTransfer.busy());
         unsigned startDelta=TWCR.starts-startsAtCut,pubDelta=Printer::strainGauge.sequence_-sequenceAtCut;
         if(startDelta||pubDelta){++found;std::printf("BOUNDARY active media=%s, gauge=%u, point=%u: after latch START=%u publication=%u; settled before continue\n",foreign?"foreign-frame":"free-ready-gap",kind,point,startDelta,pubDelta);}
         if(point==Compensation)assert((startDelta==0&&pubDelta==0)&&"CU062 post-CMP admission");
         else if(point==DmsAdmission)assert((startDelta==0&&pubDelta==0)&&"CU062 conversionMode admission");
         else assert(startDelta==0&&pubDelta==0);
-        recordCutDelta();auto writes=TWCR.writes;Commands::commandLoop();checkCleanup();assertSettled();assert(TWCR.writes==writes&&mediaContinues==2&&normalExec==0);++activeCases;
+        recordCutDelta();auto writes=TWCR.writes;Commands::commandLoop();checkCleanup();assertSettled();assert(TWCR.writes==writes&&mediaContinues==2&&normalExec==0);
+        assert(!ThermalEmergency::ledger.active()&&Printer::printJob.heatWaitEmergency()==waitFailure);++activeCases;
     }
     if(selection!="all")return 0;
-    for(unsigned kind:{0u,1u,2u,3u})for(unsigned point:{Rx,EmergencyRx,Temperature,Compensation,DmsAdmission,Display,Features,Scan,Output}){
-        init();prepare(kind);injectAt=point;Commands::commandLoop();if(point==Output){assert(Printer::printJob.motionEmergencyPending()&&!heater&&revokes==1&&discards==0);}else{checkCleanup();}assert(mediaStarts==0&&mediaContinues==0&&normalExec==0); // late gate defers admission, output can latch after last retirement check
+    for(bool waitFailure:{false,true})for(unsigned kind:{0u,1u,2u,3u})for(unsigned point:{Rx,EmergencyRx,Temperature,Compensation,DmsAdmission,Display,Features,Scan,Output}){
+        init();heatWaitCut=waitFailure;prepare(kind);injectAt=point;Commands::commandLoop();if(point==Output&&!waitFailure){assert(Printer::printJob.motionEmergencyPending()&&!heater&&revokes==1&&discards==0);}else{checkCleanup();}assert(mediaStarts==0&&mediaContinues==0&&normalExec==0); // late gate defers admission, output can latch after last retirement check
         if(point==Compensation||point==DmsAdmission){assert(cutOccurred&&TWCR.starts==startsAtCut&&Printer::strainGauge.sequence_==sequenceAtCut);}
-        Commands::commandLoop();assertSettled();checkCleanup();assert(mediaStarts==1);++lateCases;
+        Commands::commandLoop();assertSettled();checkCleanup();assert(mediaStarts==1);
+        assert(!ThermalEmergency::ledger.active()&&Printer::printJob.heatWaitEmergency()==waitFailure);++lateCases;
     }
     for(unsigned kind:{0u,1u,2u,3u})for(bool already:{false,true}){
         init();prepare(kind);DiagnosticHistory::history.failed=true;DiagnosticHistory::history.reason=DiagnosticHistory::WriterFault::Media;DiagnosticHistory::media.reason=DiagnosticHistory::MediaFault::Transport;
         if(already){Printer::stopForTransportFault();}Commands::commandLoop();checkCleanup();assertSettled();assert(DiagnosticHistory::failureReported&&mediaStarts==0&&mediaContinues==0);assert(already?Printer::printJob.transportEmergency():Printer::printJob.diagnosticStorageEmergency());Commands::commandLoop();checkCleanup();assertSettled();assert(mediaStarts==0);++storageCases;
     }
     unsigned settingsCases=0;
-    for(unsigned kind:{1u,2u,3u})for(bool foreign:{false,true})for(unsigned point:{Compensation,DmsAdmission}){
+    for(bool waitFailure:{false,true})for(unsigned kind:{1u,2u,3u})for(bool foreign:{false,true})for(unsigned point:{Compensation,DmsAdmission}){
         if(kind!=2&&foreign)continue;
-        init();prepare(kind);if(foreign)assert(mediaTransfer.probe(0x50,now));
+        init();heatWaitCut=waitFailure;prepare(kind);if(foreign)assert(mediaTransfer.probe(0x50,now));
         injectAt=point;EepromZones::AvrDevice device;device.service();
-        assert(cutOccurred&&Printer::printJob.motionEmergencyPending()&&!heater&&!movement&&revokes==1&&clears==0);
+        assert(cutOccurred&&!heater&&!movement&&revokes==1);
+        assert(waitFailure?(Printer::printJob.heatWaitEmergency()&&clears==1):(Printer::printJob.motionEmergencyPending()&&clears==0));
         assert(TWCR.starts==startsAtCut&&Printer::strainGauge.sequence_==sequenceAtCut);
         assert(!mediaStarts&&!mediaContinues&&!normalExec);Commands::commandLoop();checkCleanup();assertSettled();assert(!foreign||mediaTransfer.busy());++settingsCases;
+    }
+    unsigned heatWaitLifetimeCases=0;
+    for(unsigned kind:{0u,1u,2u,3u})for(bool printing:{false,true}){
+        init();prepare(kind);if(printing)Printer::printJob.admitPrintMotion();
+        queued=direct=paused=true;queueCommand=true;Printer::stopForHeatWaitFault();checkCleanup();
+        assert(Printer::printJob.heatWaitEmergency()&&!ThermalEmergency::ledger.active());
+        for(unsigned n=0;n<16;++n){
+            Printer::printJob.admitPrintMotion();Printer::printJob.finishPrintMotion();Printer::printJob.leaveCompletion();
+            Printer::stopForHeatWaitFault();Printer::stopForTransportFault();Printer::stopForDiagnosticStorageFault();
+            tempTick=cmpTick=featureTick=scanTick=true;Commands::commandLoop();
+            checkCleanup();assertSettled();assert(!normalExec&&!normalFeatures&&Printer::printJob.heatWaitEmergency());
+            assert(!ThermalEmergency::ledger.active());
+        }
+        assert(ThermalEmergency::ledger.record(0,ThermalEmergency::Cause::NoRise,ThermalEmergency::Evidence{}));
+        Printer::stopForThermalFault();Commands::commandLoop();checkCleanup();assertSettled();
+        assert(Printer::printJob.thermalEmergency()&&!Printer::printJob.heatWaitEmergency()&&!normalExec);++heatWaitLifetimeCases;
     }
     for(unsigned owner:{0u,1u,2u}){
         init();prepare(3);auto starts=TWCR.starts;
@@ -158,5 +179,6 @@ int main(int argc,char**argv){const std::string selection=argc==2?argv[1]:"all";
         assert(mediaContinues==unsigned(owner==2));StrainGauge::Sample retained{};assert(Printer::strainGauge.latest(now,retained)==A::Ready&&retained.sequence==1);
     }
     std::printf("CU062: %u additional settings explicit-boundary cases and three healthy caller controls PASS\n",settingsCases);
+    std::printf("HeatWait: %u Idle/Printing lifetime/promotion cases; real empty thermal ledger, queued work retired, no later feature/output admission PASS\n",heatWaitLifetimeCases);
     std::printf("Joint caller: %u active terminal visits, %u late-admission pairs, %u storage notification pairs PASS for settlement/priority/one-time cleanup; %u post-latch/pre-settlement boundary observations (%u START, %u publications)\n",activeCases,lateCases,storageCases,found,afterCutStarts,afterCutPublications);
 }

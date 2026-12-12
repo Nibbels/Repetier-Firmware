@@ -281,7 +281,8 @@ static void serviceReport() {
             case 2: line.text(PSTR("Error: "));break;
             }
             line.text(Printer::printJob.diagnosticStorageEmergency() ? PSTR("DIAGNOSTIC STORAGE FAULT") :
-                      Printer::printJob.transportEmergency() ? PSTR("COMMUNICATION LOST") : PSTR("MOTION FAULT"));
+                      Printer::printJob.transportEmergency() ? PSTR("COMMUNICATION LOST") :
+                      Printer::printJob.heatWaitEmergency() ? PSTR("HEAT WAIT FAILED") : PSTR("MOTION FAULT"));
             if(line.finish()&&sink.tryWriteSpan(line.data(),line.size()))++cursor;
         }
         return;

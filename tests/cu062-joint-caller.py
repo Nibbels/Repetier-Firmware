@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Independent CU062 joint explicit admission/settlement regression.
 Actual outer scheduler, settings service, terminal binding and DMS/TWI;
+motion and HeatWait faults retain distinct owners and an actual thermal ledger;
 other media/hardware/IRQ boundaries simulated. No arbitrary ISR-race proof.
 """
 from pathlib import Path
@@ -23,7 +24,7 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--source',type=Path,default=root/'Repetier')
     a=ap.parse_args();fw=a.source.resolve()
-    names=('Commands.cpp','EepromZoneAvr.cpp','Printer.cpp','Printer.h','PrintJob.h','StrainGauge.cpp','StrainGauge.h','TwiTransfer.cpp','TwiTransfer.h','RMathBounds.h')
+    names=('Commands.cpp','EepromZoneAvr.cpp','Printer.cpp','Printer.h','PrintJob.h','ThermalEmergency.h','ThermalFaultCatalog.h','StrainGauge.cpp','StrainGauge.h','TwiTransfer.cpp','TwiTransfer.h','RMathBounds.h')
     s={}
     for n in names:
         raw=(fw/n).read_bytes();s[n]=raw.decode();print(n,blob(raw),flush=True)

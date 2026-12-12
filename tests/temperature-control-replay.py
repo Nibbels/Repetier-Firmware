@@ -12,6 +12,7 @@ uses the actual ticket/grant, PWM and watchdog handshake implementations.
 import os
 from pathlib import Path
 import re
+import resource
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -30,6 +31,21 @@ def section(source, start, end):
 
 def macro(source, name):
     return re.search(r"(?m)^\s*#define\s+" + name + r"\s+([^/\n]+)", source)[1].strip()
+
+
+def m116_mutations(waits):
+    """Faults must fail at participant-loss acceptance, not by timing out."""
+    def once(old, new):
+        assert waits.count(old) == 1, old
+        return waits.replace(old, new)
+
+    return (
+        ("ignore-loss", once("const bool retained = (participants & uint8_t(~active)) == 0;",
+                             "const bool retained = true;")),
+        ("stop-at-first-pending", once(
+            "if (!heater.readingFresh(now) || !heater.withinTargetTolerance(TEMP_TOLERANCE)) waiting = true;",
+            "if (!heater.readingFresh(now) || !heater.withinTargetTolerance(TEMP_TOLERANCE)) { waiting = true; break; }")),
+    )
 
 
 HARNESS = r'''
@@ -265,6 +281,10 @@ namespace Printer {
     static ExtrusionOutput extrusionOutput;
     static bool isAnyTempsensorDefect();
     static unsigned stops;
+    static unsigned heatWaitCalls, heatWaitStops;
+    static float targetBeforeHeatWaitCut[NUM_TEMPERATURE_LOOPS];
+    static unsigned dutyBeforeHeatWaitCut[NUM_TEMPERATURE_LOOPS];
+    static bool fullBeforeHeatWaitCut[NUM_TEMPERATURE_LOOPS], holdBeforeHeatWaitCut[NUM_TEMPERATURE_LOOPS];
     static struct {
         bool busy = false;
         bool completion = false;
@@ -274,15 +294,18 @@ namespace Printer {
         bool commandsBlocked() const { return stopped || emergencyLocked(); }
         bool externalChangesBlocked() const { return completion || commandsBlocked(); }
         bool isIdle() const { return !isBusy() && !commandsBlocked(); }
-        bool emergencyLocked() const { return isAnyTempsensorDefect(); }
+        bool heatWait = false;
+        bool emergencyLocked() const { return isAnyTempsensorDefect() || heatWait; }
+        bool heatWaitEmergency() const { return heatWait && !isAnyTempsensorDefect(); }
         bool transportEmergency() const { return false; } // thermal-only fixture
         bool diagnosticStorageEmergency() const { return false; }
-        bool nonThermalEmergency() const { return false; }
+        bool nonThermalEmergency() const { return heatWaitEmergency(); }
         bool motionEmergencyPending() const { return false; }
     } printJob;
     #include "printer-safety.inc"
     void clearHeaterTargets();
     void revokeHeaterOutputsLocked();
+    void stopForHeatWaitFault();
     static void stopForTransportFault(){ assert(false); }
     static void finishMotionFault(){ assert(false); }
     static unsigned debugLevel;
@@ -292,7 +315,11 @@ namespace Printer {
         ++stops;
     }
     static bool debugInfo() { return false; }
-    struct { void cancel() {} void schedule(millis_t) {} } idleStatus;
+    struct {
+        unsigned cancellations = 0, schedules = 0;
+        void cancel() { ++cancellations; }
+        void schedule(millis_t) { ++schedules; }
+    } idleStatus;
     MachineInactivity inactivity;
     PrintPause pause;
     struct {
@@ -401,6 +428,27 @@ static void seedDuty(uint8_t channel,uint8_t duty) {
 #include "control.inc"
 #include "hotend-setter.inc"
 #include "bed-setter.inc"
+void Printer::stopForHeatWaitFault() {
+    // Model only the terminal-owner seam in this thermal fixture. The real
+    // PrintJob transition and full motion cut have separate source replays;
+    // the heater target/grant revoke below is the actual thermal production.
+    ++heatWaitCalls;
+    if (blockAll || printJob.commandsBlocked() || heatingInhibited()) return;
+    for (unsigned h=0; h<NUM_TEMPERATURE_LOOPS; ++h) {
+        targetBeforeHeatWaitCut[h] = tempController[h]->targetTemperatureC;
+        dutyBeforeHeatWaitCut[h] = HAL::outputDuty(tempController[h]->pwmIndex);
+        fullBeforeHeatWaitCut[h] = tempController[h]->isDecoupleFull();
+        holdBeforeHeatWaitCut[h] = tempController[h]->isDecoupleHold();
+    }
+    printJob.heatWait = true;
+    {
+        InterruptProtectedBlock lock;
+        revokeHeaterOutputsLocked();
+        blockAll = true;
+    }
+    clearHeaterTargets();
+    ++heatWaitStops;
+}
 static unsigned visits;
 // Independent observer of the actual nested wait owner in the periodic pump.
 static int expectedWaitOwner = -1; // -1 unrelated scenario; 0 unowned; 1 owned
@@ -609,6 +657,15 @@ static void allOff() {
     Printer::extrusionOutput.allow(ExtrusionOutput::Inhibit::MotorsDisabled);
     Printer::extrusionOutput.allow(ExtrusionOutput::Inhibit::Pressure);
     assert(Printer::extrusionOutput.blocked());
+    for (auto* c : tempController)
+        assert(c->targetTemperatureC == 0 && HAL::outputDuty(c->pwmIndex) == 0);
+}
+static void assertHeatWaitAbort() {
+    assert(Printer::heatWaitCalls == 1 && Printer::heatWaitStops == 1);
+    assert(Printer::printJob.heatWaitEmergency() && Printer::printJob.commandsBlocked());
+    assert(Printer::printJob.nonThermalEmergency() && Printer::heatingInhibited());
+    assert(!Printer::isAnyTempsensorDefect() && !ThermalEmergency::faultLedger().active());
+    assert(!Printer::idleStatus.schedules);
     for (auto* c : tempController)
         assert(c->targetTemperatureC == 0 && HAL::outputDuty(c->pwmIndex) == 0);
 }
@@ -1688,7 +1745,8 @@ int main(int argc, char** argv) {
         service();
         GCode current{};
         const bool immediatelySatisfied = !std::strcmp(name, "wait-policy-low") ||
-            !std::strcmp(name, "wait-policy-tolerance") || !std::strcmp(name, "wait-policy-all-settled");
+            !std::strcmp(name, "wait-policy-tolerance") || !std::strcmp(name, "wait-policy-all-settled") ||
+            !std::strcmp(name, "wait-policy-all-ready-lost") || !std::strcmp(name, "wait-policy-all-empty-new");
         seedWaitActivity(immediatelySatisfied ? 0 : 1);
         if (!std::strcmp(name, "wait-policy-low")) {
             assert(bed.readingFresh() && bed.currentTemperatureC < 32);
@@ -1720,6 +1778,73 @@ int main(int argc, char** argv) {
             waitForTemperatures();
             assert(visits == 1);
             checkWaitActivity(false);
+        } else if (!std::strcmp(name, "wait-policy-all-pending-lost") ||
+                   !std::strcmp(name, "wait-policy-all-ready-lost")) {
+            // Both initial participants must be retained, including the bed
+            // after an earlier pending hotend and an initially ready set.
+            c.setTargetTemperature(80);
+            bed.setTargetTemperature(60);
+            if (immediatelySatisfied) {
+                c.currentTemperatureC = 80;
+                bed.currentTemperatureC = 60;
+            }
+            afterTemperature = [] {
+                assert(visits == 1);
+                extruder[0].tempControl.currentTemperatureC = 80;
+                bed.setTargetTemperature(0);
+            };
+            waitForTemperatures();
+            assert(Printer::printJob.heatWaitEmergency() && "M116 participant loss must latch HeatWait");
+            assert(visits == 1 && Printer::targetBeforeHeatWaitCut[0] == 80);
+            assertHeatWaitAbort();
+            if (immediatelySatisfied) checkWaitActivity(false);
+        } else if (!std::strcmp(name, "wait-policy-all-new-lost")) {
+            c.setTargetTemperature(80);
+            afterTemperature = [] {
+                assert(visits <= 2);
+                extruder[0].tempControl.currentTemperatureC = 80;
+                bed.setTargetTemperature(visits == 1 ? 60 : 0);
+            };
+            waitForTemperatures();
+            assert(Printer::printJob.heatWaitEmergency() && "M116 newly joined participant loss must latch HeatWait");
+            assert(visits == 2);
+            assertHeatWaitAbort();
+        } else if (!std::strcmp(name, "wait-policy-all-new-heater")) {
+            c.setTargetTemperature(80);
+            afterTemperature = [] {
+                assert(visits <= 3);
+                extruder[0].tempControl.currentTemperatureC = 80;
+                if (visits == 1) bed.setTargetTemperature(60);
+                bed.currentTemperatureC = visits < 3 ? 50 : 60;
+            };
+            waitForTemperatures();
+            assert(visits == 3 && !Printer::heatWaitCalls);
+            assert(c.readingFresh() && bed.readingFresh() && c.withinTargetTolerance(2) && bed.withinTargetTolerance(2));
+        } else if (!std::strcmp(name, "wait-policy-all-empty-new")) {
+            // An empty entry still services once; a heater activated in that
+            // pass must participate before the invocation can complete.
+            afterTemperature = [] {
+                assert(visits <= 2);
+                if (visits == 1) {
+                    bed.setTargetTemperature(60);
+                    expectedWaitOwner = 1;
+                }
+                bed.currentTemperatureC = visits == 1 ? 50 : 60;
+            };
+            waitForTemperatures();
+            assert(visits == 2 && !Printer::heatWaitCalls && bed.readingFresh() && bed.withinTargetTolerance(2));
+        } else if (!std::strcmp(name, "wait-policy-all-retarget")) {
+            c.setTargetTemperature(80);
+            bed.setTargetTemperature(60);
+            afterTemperature = [] {
+                assert(visits <= 3);
+                extruder[0].tempControl.currentTemperatureC = 80;
+                if (visits == 1) bed.setTargetTemperature(80);
+                bed.currentTemperatureC = visits < 3 ? 60 : 80;
+            };
+            waitForTemperatures();
+            assert(visits == 3 && !Printer::heatWaitCalls && bed.targetTemperatureC == 80);
+            assert(c.readingFresh() && bed.readingFresh() && c.withinTargetTolerance(2) && bed.withinTargetTolerance(2));
         } else if (!std::strcmp(name, "wait-policy-cooling")) {
             bed.setTargetTemperature(10);
             temperatureAdcValues[bed.adcIndex()] = 410;
@@ -1807,13 +1932,25 @@ int main(int argc, char** argv) {
             service();
             duringWait = [] { bed.setTargetTemperature(10); };
             waitForBed(&current);
-            assert(visits == 1 && bed.targetTemperatureC == 10 && bed.currentTemperatureC > 33);
-            assert(!HAL::outputDuty(bed.pwmIndex)); // cancel, not a new cooling wait
+            assert(visits == 1 && Printer::targetBeforeHeatWaitCut[bed.pwmIndex] == 10 && bed.currentTemperatureC > 33);
+            assertHeatWaitAbort(); // cancel, not a new cooling wait or normal idle
         } else if (!std::strcmp(name, "wait-policy-stop")) {
             bed.setTargetTemperature(60);
             duringWait = [] { Printer::printJob.stopped = true; };
             waitForBed(&current);
             assert(visits == 1 && Printer::printJob.commandsBlocked());
+            assert(Printer::heatWaitCalls == 1 && !Printer::heatWaitStops);
+            assert(!Printer::printJob.heatWaitEmergency() && !Printer::idleStatus.schedules);
+        } else if (!std::strcmp(name, "wait-policy-hotend-unmet") || !std::strcmp(name, "wait-policy-bed-unmet")) {
+            auto& rejected = !std::strcmp(name, "wait-policy-bed-unmet") ? bed : c;
+            rejected.tunedSensorType = 0;
+            assert(!rejected.pidCalibrationValid());
+            GCode heat{60,true,0};
+            if (&rejected == &bed) waitForBed(&heat);
+            else waitForHotend(&heat);
+            assert(!visits && Printer::targetBeforeHeatWaitCut[rejected.pwmIndex] == 0);
+            assertHeatWaitAbort();
+            checkWaitActivity(false);
         } else if (!std::strcmp(name, "wait-policy-pause-cancel")) {
             c.setTargetTemperature(100);
             duringWait = [] { Printer::pause.reheating = false; };
@@ -1838,6 +1975,7 @@ int main(int argc, char** argv) {
             const auto start = now;
             assert(c.waitForTargetTemperature(Mode::GCode) == Result::Unmet);
             assert(visits == 4 && now - start == 400000 && !HAL::outputDuty(0));
+            assert(!Printer::heatWaitCalls && !Printer::idleStatus.schedules);
         } else if (!std::strcmp(name, "wait-policy-timeout")) {
             temperatureAdcValues[c.adcIndex()] = 410;
             now = UINT32_MAX - 150000;
@@ -1849,6 +1987,7 @@ int main(int argc, char** argv) {
             waitForHotend(&off);
             // Strict > 300 s, including wrap; no invented bed or pause timeout.
             assert(visits == 4 && now - start == 400000 && !HAL::outputDuty(0));
+            assertHeatWaitAbort();
         } else assert(false);
         if (expectedWaitOwner >= 0) checkWaitActivity(true);
     } else if (!std::strncmp(name, "wait-stale-", 11)) {
@@ -2183,7 +2322,10 @@ def main():
         "cu057-target-repeat-full", "cu057-target-repeat-full-wrap",
         "cu057-target-repeat-hold", "cu057-target-repeat-hold-wrap", "cu057-target-retarget",
         "wait-policy-low", "wait-policy-all-settled", "wait-policy-cooling", "wait-policy-all-boundary", "wait-policy-active-floor",
+        "wait-policy-all-pending-lost", "wait-policy-all-ready-lost", "wait-policy-all-new-lost",
+        "wait-policy-all-new-heater", "wait-policy-all-empty-new", "wait-policy-all-retarget",
         "wait-policy-tolerance", "wait-policy-bed-clamped", "wait-policy-retarget", "wait-policy-cancel", "wait-policy-stop",
+        "wait-policy-hotend-unmet", "wait-policy-bed-unmet",
         "wait-policy-pause-cancel", "wait-policy-pause-target", "wait-policy-other-restore-failed", "wait-policy-result-timeout", "wait-policy-timeout",
         "autotune-entry-unsupported", "autotune-entry-low", "autotune-entry-disabled",
         "autotune-entry-latched", "autotune-entry-decoupled", "autotune-entry-legacy-rejected", "autotune-entry-high",
@@ -2237,14 +2379,28 @@ def main():
                             str(FW.parent / "tests/pid-autotune-eeprom-device.cpp"), "-o", str(device)], check=True)
             source_files = [str(work / "replay.cpp"), str(FW.parent / "tests/lcd-sensor-progress.cpp"), str(device)]
             exe = work / "replay"
-            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
-                            *[f"-D{k}={v}" for k, v in defines.items()],
-                            "-I", str(FW), "-I", str(work), "-I", str(FW.parent / "tests"), *source_files, "-o", str(exe)], check=True)
+            compiler = [os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
+                        *[f"-D{k}={v}" for k, v in defines.items()],
+                        "-I", str(FW), "-I", str(work), "-I", str(FW.parent / "tests"), *source_files, "-o", str(exe)]
+            subprocess.run(compiler, check=True)
             selected = scenarios + absolute_limits(tools) + (("dual-invalid","cooler-t1-target-tune") if tools > 1 else ()) + tuple(
                 f"hold-window-{channel}{suffix}" for channel in range(tools + 1) for suffix in ("", "-wrap"))
             for scenario in selected:
                 subprocess.run([str(exe), scenario], check=True, timeout=10)
             print(f"{board} / {tools} hotend(s): {len(selected)} cases passed", flush=True)
+            if board == "RF1000":
+                # Each actual-source mutant reaches the same one-pass loss
+                # fixture. Compiler errors, timeouts and other assertions
+                # cannot be mistaken for an effective participant oracle.
+                resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+                for label, changed in m116_mutations(fragments["thermal-waits.inc"]):
+                    (work / "thermal-waits.inc").write_text(changed)
+                    subprocess.run(compiler, check=True)
+                    result = subprocess.run([str(exe), "wait-policy-all-pending-lost"],
+                                            capture_output=True, text=True, timeout=10)
+                    assert result.returncode and "M116 participant loss must latch HeatWait" in result.stderr, (label, result)
+                (work / "thermal-waits.inc").write_text(fragments["thermal-waits.inc"])
+                print("M116 ignored-loss and incomplete-participant-scan mutants rejected", flush=True)
             if tools == 2:
                 subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2",
                                 *[f"-D{k}={v}" for k, v in defines.items()], "-DEXT1_EXTRUDER_COOLER_PIN=6",

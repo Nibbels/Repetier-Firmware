@@ -1,8 +1,9 @@
-// CU-057 characterization of the existing contract, NOT desired-behavior
-// acceptance. Included in the canonical actual-source thermal replay.
+// CU-057 operational wait-abort acceptance and independent thermal controls.
+// Included in the canonical actual-source thermal replay. The full terminal
+// motion owner and cancellation output have separate actual-source witnesses.
 // All raw samples go through the existing ADC conversion, controller, grants,
 // watchdog handshake and cooperative wait. No simulated sensor fault is used
-// to terminate the plateau witnesses; bounded fixture cancellation is explicit.
+// to terminate the plateau witnesses; bed/M116 fixture cancellation is explicit.
     } else if (!std::strncmp(name, "cu057-", 6)) {
         using Mode = TemperatureController::WaitMode;
         using Cause = ThermalEmergency::Cause;
@@ -91,31 +92,51 @@
         if (noRise) {
             assert(elapsed > 12000 && elapsed < 15000);
             assert(ThermalEmergency::faultLedger().first().cause == Cause::NoRise);
+            assert(Printer::heatWaitCalls == 1 && !Printer::heatWaitStops);
+            assert(!Printer::printJob.heatWaitEmergency() && !Printer::idleStatus.schedules);
             allOff();
         } else if (slowBed || cooling) {
             assert(heater.readingFresh() && heater.withinTargetTolerance(2));
             assert(!Printer::heatingInhibited() && heater.targetTemperatureC == target);
+            assert(!Printer::heatWaitCalls && Printer::idleStatus.schedules == 1);
             if (slowBed) assert(elapsed > 300000 && elapsed < 600000);
             else assert(elapsed < 60000);
         } else {
-            assert(!Printer::heatingInhibited() && !Printer::printJob.commandsBlocked());
             assert(std::fabs(heater.currentTemperatureC - target) > 4);
             assert(heater.readingFresh());
             if (bedWait || pauseWait || allWait) {
                 assert(elapsed == 300200 && visits == 3002);
-                if (pauseWait) assert(!Printer::pause.isReheating() && heater.targetTemperatureC == target);
-                else assert(heater.targetTemperatureC == 0 && !HAL::outputDuty(heater.pwmIndex));
-            } else {
-                // Characterize the bug: M109 returned while the admitted
-                // target is still active, no thermal/print stop, outside band.
-                assert(elapsed == 300100 && visits == 3001);
-                assert(heater.targetTemperatureC == target);
-                if (gap || coolingStalled) {
-                    assert(!heater.isDecoupleFull() && !heater.isDecoupleHold());
-                    if (coolingStalled) assert(!HAL::outputDuty(heater.pwmIndex));
-                    else assert(HAL::outputDuty(heater.pwmIndex) > 0);
+                if (pauseWait) {
+                    // Pause still returns its typed cancellation to its own
+                    // caller; it does not enter the G-code abort adapter.
+                    assert(!Printer::pause.isReheating() && heater.targetTemperatureC == target);
+                    assert(!Printer::heatingInhibited() && !Printer::printJob.commandsBlocked());
+                    assert(!Printer::heatWaitCalls && !Printer::idleStatus.schedules);
                 } else {
-                    assert(heater.isDecoupleHold() && HAL::outputDuty(heater.pwmIndex) > 0);
+                    assert(Printer::targetBeforeHeatWaitCut[heater.pwmIndex] == 0);
+                    assertHeatWaitAbort();
+                }
+            } else {
+                // Preserve the exact old timeout/phase witness, now observed
+                // immediately before the operational terminal cut.
+                assert(elapsed == 300100 && visits == 3001);
+                assert(Printer::targetBeforeHeatWaitCut[heater.pwmIndex] == target);
+                if (gap || coolingStalled) {
+                    assert(!Printer::fullBeforeHeatWaitCut[heater.pwmIndex] && !Printer::holdBeforeHeatWaitCut[heater.pwmIndex]);
+                    if (coolingStalled) assert(!Printer::dutyBeforeHeatWaitCut[heater.pwmIndex]);
+                    else assert(Printer::dutyBeforeHeatWaitCut[heater.pwmIndex] > 0);
+                } else {
+                    assert(Printer::holdBeforeHeatWaitCut[heater.pwmIndex] && Printer::dutyBeforeHeatWaitCut[heater.pwmIndex] > 0);
+                }
+                assertHeatWaitAbort();
+            }
+            if (!pauseWait) {
+                // Fresh sensor/control passes cannot release the terminal
+                // owner. Real setters continue to reject positive requests.
+                for (unsigned pass=0; pass<3; ++pass) {
+                    for (auto* t : tempController) t->setTargetTemperature(80);
+                    service();
+                    assertHeatWaitAbort();
                 }
             }
         }

@@ -42,7 +42,7 @@ end=r"""
 int main(){
     unsigned count=0;
     for(unsigned phase=0;phase<9;++phase)
-    for(uint32_t start:{0u,0xfffffff0u}){
+    for(uint32_t start:{0u,0xfffffff0u})for(bool heatWait:{false,true}){
         PrintJob j;
         if(phase>=1 && phase!=5)j.admitPrintMotion();
         if(phase>=2 && phase<=4)assert(j.beginStop());
@@ -51,11 +51,17 @@ int main(){
         if(phase>=5)assert(j.beginCompletion());
         if(phase>=7)assert(j.beginPresentation());
         if(phase==8)assert(j.beginStop());
-        assert(j.beginThermalEmergency());
+        // Header-level latch lifetime from each old phase. The actual HeatWait
+        // entry's prior-Stop rejection is separately covered by the owner replay.
+        if(heatWait)assert(j.beginHeatWaitEmergency());else assert(j.beginThermalEmergency());
         effects=0;
         for(unsigned n=0;n<100;++n){
             assert(j.emergencyLocked()&&j.commandsBlocked()&&!j.isPrinting());
-            assert(!j.beginThermalEmergency()&&!j.beginStop());
+            assert(j.hostCommandsBlocked()&&j.externalChangesBlocked());
+            assert(!j.beginHeatWaitEmergency()&&!j.beginTransportEmergency()&&!j.beginDiagnosticStorageEmergency());
+            if(heatWait&&n<50)assert(j.heatWaitEmergency()&&!j.thermalEmergency());
+            else {assert(!j.beginThermalEmergency());assert(j.thermalEmergency()&&!j.heatWaitEmergency());}
+            assert(!j.beginStop()&&!j.finishStop(start+n));
             assert(!j.beginCompletion()&&!j.beginPresentation());
             j.leaveCompletion();
             j.admitPrintMotion();j.finishPrintMotion();
@@ -76,7 +82,7 @@ int main(){
     effects=0;
     mechanical.servicePendingOutput(5000);
     assert(effects==0 && mechanical.commandsBlocked());
-    std::printf("Thermal job terminal: %u initial phase/time cases, %u attempted transitions; no output, no side effects\n",count,count*100);
+    std::printf("Thermal/HeatWait job terminal: %u initial phase/time cases, %u attempted transitions; no output/release, monotonic thermal promotion\n",count,count*100);
 }
 """
 with tempfile.TemporaryDirectory() as d:

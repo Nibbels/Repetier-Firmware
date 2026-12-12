@@ -707,17 +707,31 @@ void Printer::discardTerminalMotionLocked() {
     PrintLine::discardQueuedMoves();
 }
 void Printer::stopForTransportFault() {
-    stopForForegroundFault(false);
+    stopForForegroundFault(ForegroundFault::Transport);
 }
 
 void Printer::stopForDiagnosticStorageFault() {
-    stopForForegroundFault(true);
+    stopForForegroundFault(ForegroundFault::DiagnosticStorage);
+}
+
+void Printer::stopForHeatWaitFault() {
+    stopForForegroundFault(ForegroundFault::HeatWait);
 }
 
 // Safe outer foreground boundary only, outside suspended slot publication.
-void Printer::stopForForegroundFault(bool diagnosticStorage) {
+void Printer::stopForForegroundFault(ForegroundFault reason) {
     InterruptProtectedBlock noInts;
-    if(!(diagnosticStorage ? printJob.beginDiagnosticStorageEmergency() : printJob.beginTransportEmergency()))return;
+    // An old wait must not replace Stop, mechanical retreat, settings failure
+    // or an existing output inhibit with a new operational heat-wait diagnosis.
+    if(reason==ForegroundFault::HeatWait &&
+       (blockAll || printJob.commandsBlocked() || heatingInhibited()))return;
+    bool admitted=false;
+    switch(reason) {
+    case ForegroundFault::Transport: admitted=printJob.beginTransportEmergency();break;
+    case ForegroundFault::DiagnosticStorage: admitted=printJob.beginDiagnosticStorageEmergency();break;
+    case ForegroundFault::HeatWait: admitted=printJob.beginHeatWaitEmergency();break;
+    }
+    if(!admitted)return;
     revokeHeaterOutputsLocked();
     stopTerminalMotionLocked();
     discardTerminalMotionLocked();

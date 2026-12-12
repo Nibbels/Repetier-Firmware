@@ -656,10 +656,12 @@ __attribute__((noinline)) void UIDisplay::renderEmergencyRow(uint8_t row) {
         ThermalEmergency::PanelLine<UI_COLS> out(printCols);
         switch (row) {
         case 0: out.text(Printer::printJob.diagnosticStorageEmergency() ? PSTR("STORAGE FAULT") :
-                         Printer::printJob.transportEmergency() ? PSTR("COMMUNICATION") : PSTR("MOTION FAULT")); break;
+                         Printer::printJob.transportEmergency() ? PSTR("COMMUNICATION") :
+                         Printer::printJob.heatWaitEmergency() ? PSTR("HEAT WAIT FAILED") : PSTR("MOTION FAULT")); break;
         case 1: out.text(PSTR("PRINT STOPPED")); break;
         case 2: out.text(Printer::printJob.diagnosticStorageEmergency() ? PSTR("CHECK STORAGE") :
-                         Printer::printJob.transportEmergency() ? PSTR("CHECK SERIAL") : PSTR("CHECK MOTION")); break;
+                         Printer::printJob.transportEmergency() ? PSTR("CHECK SERIAL") :
+                         Printer::printJob.heatWaitEmergency() ? PSTR("CHECK HEATING") : PSTR("CHECK MOTION")); break;
         case 3: out.text(PSTR("RESTART PRINTER")); break;
         }
     } else {

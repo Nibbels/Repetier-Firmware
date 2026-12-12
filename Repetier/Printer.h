@@ -657,13 +657,16 @@ public:
     static void stopForTransportFault();
     // Backend disabled and media lease settled at the safe outer foreground boundary.
     static void stopForDiagnosticStorageFault();
+    // Failed host heat wait, unless an existing Stop or safety owner has taken over.
+    static void stopForHeatWaitFault();
     // Timer1 latches the terminal guard and revokes outputs; foreground cleans up.
     static void latchMotionFault();
     static void finishMotionFault();
 private:
     // Cold shared terminal paths: retain one linked implementation rather
     // than specializing the same irreversible output cut / disposal per caller.
-    static void stopForForegroundFault(bool diagnosticStorage) __attribute__((noinline, noclone));
+    enum class ForegroundFault : uint8_t { Transport, DiagnosticStorage, HeatWait };
+    static void stopForForegroundFault(ForegroundFault reason) __attribute__((noinline, noclone));
     static void stopTerminalMotionLocked() __attribute__((noinline, noclone));
     static void discardTerminalMotionLocked() __attribute__((noinline, noclone));
     static void revokeHeaterOutputsLocked();
