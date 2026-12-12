@@ -615,11 +615,14 @@ bool TemperatureController::setTargetTemperature(float target, TargetRequest req
         targetTemperatureC = target;
         if (target > 0 && pwmIndex < NUM_EXTRUDER) HotendCoolers::refresh(autotuneIndex);
     } else {
+        const bool changed = target != targetTemperatureC;
         if (target < targetTemperatureC)
             HAL::setHeaterDuty(pwmIndex, 0);
         targetTemperatureC = target;
         if (pwmIndex < NUM_EXTRUDER) HotendCoolers::refresh(autotuneIndex);
-        stopDecouple();
+        // Repeating the same active request must not restart NoRise or
+        // erase Hold. Only a genuine retarget starts a new test window.
+        if (changed) stopDecouple();
     }
 
     // One semantic notification after the existing output/target update.
