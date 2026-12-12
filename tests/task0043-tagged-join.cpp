@@ -72,7 +72,7 @@ struct StepExecutor {
 static uint16_t queuedRate=0,lastEntry=0;
 static uint32_t queuedExitEnergy=0;
 static float nominalFeedrate_=0;
-static struct {uint8_t epochs=0;} stepClocks[2];
+static struct {uint8_t epochs=0;uint32_t ticks=0;} stepClocks[2];
 static void updateAdvanceSteps(PrintLine&,uint16_t){}
 enum class DirectionOwner { Queued };
 static DirectionOwner directionOwner=DirectionOwner::Queued;

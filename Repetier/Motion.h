@@ -44,6 +44,8 @@ constexpr int FLAG_JOIN_RETRACTING = 16;          // Negative post-flow E demand
 constexpr int FLAG_JOIN_STEP_PROFILE_READY = 1;  // The foreground has prepared the step ramp.
 constexpr int FLAG_JOIN_END_FIXED = 2;            // The right speed is fixed. Don't check this block or any block to the left.
 constexpr int FLAG_JOIN_START_FIXED = 4;          // The left speed is fixed. Don't check left block.
+constexpr int FLAG_JOIN_HOST = 128;               // Ordinary optimized, unguarded host motion.
+constexpr int FLAG_JOIN_GRID = 64;               // Exact primary energy crosses this boundary.
 
 enum DirectMovePhase : char {
     DIRECT_IDLE,
@@ -121,7 +123,12 @@ private:
         float speedY;
         float speedZ;
         float speedE;
-        float invFullSpeed; ///< Frozen binary32 reciprocal for quantized profile rates.
+        // Only the last pair reads the reciprocal. Once the following
+        // pair is published this word can hold the suffix braking bound.
+        union {
+            float invFullSpeed;
+            uint32_t gridExit;
+        };
         float distance;
         uint32_t accelerationPrim;
     };

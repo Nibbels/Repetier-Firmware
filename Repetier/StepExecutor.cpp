@@ -573,24 +573,45 @@ PrintLine* StepExecutor::readyQueuedSuccessor() {
 
 uint32_t StepExecutor::reserveQueuedExit(PrintLine& move) {
     const uint16_t exit=move.stepProfile.vEnd;
-    if (!exit || exit>move.stepProfile.vMax || queuedBrakeRequested()
-        || move.isAbortAtEndstops() || hasQueuedOvertravel()) return 0;
+    if (!exit || exit>move.stepProfile.vMax || move.isAbortAtEndstops()) return 0;
+    const bool grid=move.joinFlags & FLAG_JOIN_GRID;
+    const bool brake=queuedBrakeRequested() || hasQueuedOvertravel();
+    if (!grid && brake) return 0;
     auto* next=readyQueuedSuccessor();
     if (!next) return 0;
     // A cold motor may be enabled here, but the join is only granted
     // if it is already settled. No wait while owning nonzero speed.
     if (!enableSteppers(*next)) return 0;
-    return uint32_t(exit)*exit;
+    if (!grid) return uint32_t(exit)*exit;
+    auto& clock=stepClocks[FOR_QUEUE];
+    const uint32_t bound=move.lookahead.gridExit;
+    const uint32_t n=uint32_t(move.stepsRemaining);
+    // At or beyond the prepared horizon a full stop fits. Otherwise
+    // drop*n is strictly below vMax^2 and the product cannot wrap.
+    if (n>=clock.steps) return brake ? 0 : bound;
+    const uint32_t gain=(move.lookahead.accelerationPrim<<1)*n;
+    if (brake) return clock.ticks>gain ? clock.ticks-gain : 0;
+    // Suppress a short up/down hump only when the rising exit is
+    // reachable. No need to round the peak through a square root.
+    if (clock.ticks && bound>=clock.ticks && n>=2) {
+        const uint32_t rise=bound-clock.ticks;
+        if (gain>=rise && (gain-rise)/2 <= (bound>>5))
+            clock.steps=0; // constant cap, including the final step
+    }
+    return bound;
 }
 
 uint32_t StepExecutor::startQueuedEnergy(PrintLine& move) {
+    stepClocks[FOR_QUEUE].ticks=0;
     return initializeQueuedEnergy(move,0);
 }
 
 uint32_t StepExecutor::initializeQueuedEnergy(PrintLine& move, uint16_t entry) {
     auto& clock=stepClocks[FOR_QUEUE];
-    clock.start(entry);
-    clock.ticks=uint32_t(entry)*entry;
+    // ticks already holds the attained energy, including the fraction
+    // lost if the previous floor root were squared again.
+    clock.peak=entry;
+    clock.epochs=0;
     queuedRate=entry;
     queuedExitEnergy=0;
     // A continuous join transfers the attained rate, not the nominal
@@ -626,7 +647,8 @@ uint32_t StepExecutor::queuedNextBoundary(const PrintLine& move, uint16_t target
     // separate ceiling multiply and clamp cannot change its result.
     // Above horizon the stop cap is nonbinding. Below horizon the
     // product is < ceiling, and the sum < 2*31250^2 (no overflow).
-    const uint32_t cap=left>=clock.steps ? UINT32_MAX : queuedExitEnergy+drop*left;
+    const uint32_t cap=!clock.steps ? queuedExitEnergy :
+        left>=clock.steps ? UINT32_MAX : queuedExitEnergy+drop*left;
     return PreparedQueuedProfile::boundedReducedEnergy(clock.ticks,drop,cap,
         uint32_t(targetRate)*targetRate);
 }
@@ -739,8 +761,12 @@ uint32_t StepExecutor::finishQueuedSegment(PrintLine& move, uint16_t anchor) {
         auto* next=readyQueuedSuccessor();
         if (next && !Printer::blockAll && !Printer::printJob.emergencyLocked()
             && enableSteppers(*next)) {
-            const uint16_t entry=PreparedQueuedProfile::continuationRate(
-                next->stepProfile.vStart,move.stepProfile.vEnd,queuedRate);
+            uint16_t entry=queuedRate;
+            if (!(move.joinFlags & FLAG_JOIN_GRID)) {
+                entry=PreparedQueuedProfile::continuationRate(
+                    next->stepProfile.vStart,move.stepProfile.vEnd,queuedRate);
+                stepClocks[FOR_QUEUE].ticks=uint32_t(entry)*entry;
+            }
             finishMove(move,true);
             PrintLine::queue.activateFront();
             HAL::allowInterrupts();

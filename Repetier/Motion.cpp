@@ -198,9 +198,12 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
         Printer::layers.recordPlannedMove(move, Printer::stepsPerMm(Z_AXIS));
     }
     MotionPlanner::updateLookahead(queue);
+    if (ordinaryHost && pathOptimize && mode == QueueMoveMode::Ordinary)
+        p->joinFlags |= FLAG_JOIN_HOST;
     if (pathOptimize)
         Printer::extrusionOutput.postponeRelaxation();
     queue.publish(true);
+    if (ordinaryHost) queue.extendLookahead();
     return QueueMoveResult::Published;
 } // prepareQueueMove
 

@@ -33,6 +33,8 @@ public:
     PrintLine& slot(uint8_t index) { return slots_[index]; }
     PrintLine& writeSlot() { return slot(writeIndex_); }
 
+    void extendLookahead();
+
     void publish(bool startsMotion) {
         nextIndex(writeIndex_);
         InterruptProtectedBlock lock;
@@ -79,6 +81,8 @@ public:
     }
 
 private:
+    static bool sameGrid(const PrintLine& a, const PrintLine& b);
+    static uint32_t gridGain(const PrintLine& move);
     static float estimateSeconds(const PrintLine& move, uint32_t totalSteps, uint32_t remainingSteps);
 
     PrintLine slots_[capacity];

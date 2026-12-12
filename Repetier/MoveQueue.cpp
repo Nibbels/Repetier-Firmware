@@ -74,3 +74,69 @@ float MoveQueue::estimateSeconds(const PrintLine& move, uint32_t total, uint32_t
     }
     return seconds;
 }
+
+bool MoveQueue::sameGrid(const PrintLine& a, const PrintLine& b) {
+    // Identical signed step ratios imply the same physical raster
+    // and no new motor wake. An ordinary positive pair join is
+    // required even for collinear moves. Never bridge a barrier.
+    if (a.queueTaskId()!=QueueTask::None || b.queueTaskId()!=QueueTask::None ||
+        ((a.flags|b.flags)&(FLAG_WARMUP|FLAG_QUEUE_TASK|FLAG_ABORT_AT_ENDSTOPS|FLAG_BLOCKED)) ||
+        !(a.joinFlags & b.joinFlags & FLAG_JOIN_HOST) ||
+        !a.isStepProfileReady() || !b.isStepProfileReady() ||
+        !a.stepProfile.vEnd || !b.stepProfile.vStart ||
+        a.dir!=b.dir || a.primaryAxis!=b.primaryAxis ||
+        ((a.joinFlags^b.joinFlags)&(FLAG_JOIN_EXTRUDING|FLAG_JOIN_RETRACTING)) ||
+        bool(a.stepProfile.advanceL)!=bool(b.stepProfile.advanceL)) return false;
+    const uint32_t n=a.delta[a.primaryAxis], m=b.delta[b.primaryAxis];
+    if (!n || !m || n>65535 || m>65535) return false;
+    for (uint8_t i=0; i<4; ++i) {
+        if (i==a.primaryAxis || !(a.dir & (16<<i))) continue;
+        if (uint32_t(uint16_t(a.delta[i]))*uint16_t(m) !=
+            uint32_t(uint16_t(b.delta[i]))*uint16_t(n)) return false;
+    }
+    return true;
+}
+uint32_t MoveQueue::gridGain(const PrintLine& move) {
+    const uint32_t a=move.lookahead.accelerationPrim;
+    const uint16_t n=uint16_t(move.delta[move.primaryAxis]);
+    if (n<=255 && a<=UINT32_MAX/(2UL*255)) {
+        const uint32_t g=(a<<1)*uint8_t(n);
+        return g>=(1UL<<30) ? 1UL<<30 : g;
+    }
+    const uint64_t g=uint64_t(a<<1)*n;
+    return g>=(1UL<<30) ? 1UL<<30 : uint32_t(g);
+}
+
+// Foreground, after publishing. The newest slot can still be
+// blocked by the next append. Never count its length for braking.
+// The penultimate slot is therefore the guaranteed stop point.
+void MoveQueue::extendLookahead() {
+    uint8_t right=writeIndex_;
+    previousIndex(right);
+    previousIndex(right);
+    uint32_t suffix=0;
+    for (uint8_t depth=3; count_>=depth+2; ++depth) {
+        uint8_t left=right;
+        previousIndex(left);
+        PrintLine& a=slot(left);
+        const PrintLine& b=slot(right);
+        if (!sameGrid(a,b)) break;
+        const uint16_t speed=a.stepProfile.vMax < b.stepProfile.vMax
+            ? a.stepProfile.vMax : b.stepProfile.vMax;
+        const uint32_t ceiling=HAL::U16SquaredToU32(speed);
+        const uint32_t gain=gridGain(b);
+        const uint32_t bound=suffix+gain;
+        suffix=bound<ceiling ? bound : ceiling;
+        if ((a.joinFlags & FLAG_JOIN_GRID) && a.lookahead.gridExit>=suffix) break;
+        // Only Timer1 retires, only this producer appends. Recheck
+        // after doing the arithmetic with interrupts enabled. The
+        // two oldest slots can already be owned by the executor.
+        {
+            InterruptProtectedBlock lock;
+            if (count_<depth+2) break;
+            a.lookahead.gridExit=suffix;
+            a.joinFlags |= FLAG_JOIN_GRID;
+        }
+        right=left;
+    }
+}
