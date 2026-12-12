@@ -2,7 +2,11 @@
 
 ## Scope and acceptance boundary
 
-The installed standard SenseOffset runtime has two remaining proof failures in
+**Later continuation:** [Slow-E source review and original #2820 acceptance](slow-e-qualification-20261212.md)
+records the remaining source-pin repair after this composition. Current
+candidate status belongs to [Task0043](../../../coordination/tasks/Task0043.md).
+
+The installed standard SenseOffset runtime originally had two proof failures in
 [Canonical #2815](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48891299445).
 The bounded proof repair changes maintained tools/tests and documentation; it
 does not change firmware behavior or remove Digit CMP. The subsequent Main
@@ -230,14 +234,18 @@ The two-file fixture repair is published as
 [Canonical #2819](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48919296671),
 [Native/CMake/Pair #1255](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48919296512)
 and [Supplemental #1775](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48919296521).
-At this checkpoint the first two are running and Supplemental is successful.
+At that historical checkpoint the first two were running and Supplemental was
+successful. The subsequent documentation push superseded and cancelled
+#2819/#1255 and triggered the complete #2820/#1256/#1776 round. On this
+code-bearing PR the cumulative PR path filter also matches a documentation-only
+push; keep interim live CI status in the PR body to avoid repeated restarts.
 Current GitHub merge `0b8baf3132e5fd1a06f9f67b82353299a19d4ade` has parents
 Main `7a97318226fc9f43a3331197f302a30305acb349` and headb69. Its tree is
 `f0606eda9c6c14634a9b0afbbef7a25c14f9b50f`. Only four Main coordination
 documents differ from headb69; all actual build/test/tool/workflow inputs
-are identical. Exact tested-checkout and original-artifact acceptance remain
-open until that round completes. Later documentation-only checkpoint commits
-do not claim a fresh exact-SHA rebuild.
+are identical. The superseding round's exact tested merge and original-artifact
+verification are recorded in the later Slow-E continuation above. No cancelled
+round is claimed as a successful qualification.
 
 ## Measured resources after Main cleanup, Digit CMP retained
 
