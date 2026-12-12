@@ -29,7 +29,6 @@ FSTRINGVALUE(Com::tNAN, "NAN")
 FSTRINGVALUE(Com::tINF, "INF")
 FSTRINGVALUE(Com::tError, "Error:")
 FSTRINGVALUE(Com::tInfo, "Info:")
-FSTRINGVALUE(Com::tWarning, "Warning:")
 FSTRINGVALUE(Com::tSenseOffsetDisabled, "SenseOffset disabled")
 FSTRINGVALUE(Com::tWrongChecksum, "Wrong checksum")
 FSTRINGVALUE(Com::tFormatError, "Format error")
@@ -144,7 +143,11 @@ FSTRINGVALUE(Com::tEPRExtruderCoolerSpeed, "E cooler speed [0-255]")
 FSTRINGVALUE(Com::tEPRAdvanceL, "Advance L [0=off]")
 FSTRINGVALUE(Com::tEPRFET1Mode, "24V X42 default [0=off 1=on]")
 FSTRINGVALUE(Com::tEPRFET2Mode, "24V X44 default [0=off 1=on]")
-FSTRINGVALUE(Com::tEPRFET3Mode, "24V X45/board fan default [0=off 1=on]")
+#if X45_IS_CASE_FAN
+FSTRINGVALUE(Com::tEPRFET3Mode, "X45 case fan default [0=auto 1=off]")
+#else
+FSTRINGVALUE(Com::tEPRFET3Mode, "24V X45 default [0=off 1=on]")
+#endif
 FSTRINGVALUE(Com::tEPRCaseLightsMode, "24V X19/case light default [0=off 1=on]")
 
 FSTRINGVALUE(Com::tEPRPrinterMOD_ZOS_SCAN_POINT_X, "Z-Offset-Scan X [col]")
@@ -171,27 +174,14 @@ FSTRINGVALUE(Com::tEPRPrinter_STEPPER_E1, "E1 motor current [2A=126]")
 
 
 
-FSTRINGVALUE(Com::tCap, "Cap:")
 FSTRINGVALUE(Com::tConfig, "Config:")
 
 
-void Com::cap(FSTRINGPARAM(text)) {
-    printF(tCap);
-    printFLN(text);
-}
 void Com::config(FSTRINGPARAM(text)) {
     printF(tConfig);
     printFLN(text);
 }
 void Com::config(FSTRINGPARAM(text), int value) {
-    printF(tConfig);
-    printFLN(text, value);
-}
-void Com::config(FSTRINGPARAM(text), const char* msg) {
-    printF(tConfig);
-    printFLN(text, msg);
-}
-void Com::config(FSTRINGPARAM(text), int32_t value) {
     printF(tConfig);
     printFLN(text, value);
 }
@@ -203,30 +193,10 @@ void Com::config(FSTRINGPARAM(text), float value, uint8_t digits) {
     printF(tConfig);
     printFLN(text, value, digits);
 }
-void Com::printWarningF(FSTRINGPARAM(text)) {
-    printF(tWarning);
-    printF(text);
-} // printWarningF
-
-void Com::printWarningFLN(FSTRINGPARAM(text)) {
-    printF(tWarning);
-    printFLN(text);
-} // printWarningFLN
-
-void Com::printInfoF(FSTRINGPARAM(text)) {
-    printF(tInfo);
-    printF(text);
-} // printInfoF
-
 void Com::printInfoFLN(FSTRINGPARAM(text)) {
     printF(tInfo);
     printFLN(text);
 } // printInfoFLN
-
-void Com::printErrorF(FSTRINGPARAM(text)) {
-    printF(tError);
-    printF(text);
-} // printErrorF
 
 void Com::printErrorFLN(FSTRINGPARAM(text)) {
     printF(tError);
@@ -238,20 +208,10 @@ void Com::printFLN(FSTRINGPARAM(text)) {
     println();
 } // printFLN
 
-void Com::printFLN(FSTRINGPARAM(text), const char* msg) {
-    printF(text, msg);
-    println();
-} // printFLN
-
 void Com::printF(FSTRINGPARAM(ptr)) {
     char c;
     while ((c = HAL::readFlashByte(ptr++)) != 0)
         HAL::serialWriteByte(c);
-} // printF
-
-void Com::printF(FSTRINGPARAM(text), const char* msg) {
-    printF(text);
-    print(msg);
 } // printF
 
 void Com::printF(FSTRINGPARAM(text), int value) {
@@ -283,14 +243,14 @@ void Com::printFLN(FSTRINGPARAM(text), uint32_t value) {
     println();
 } // printFLN
 
-void Com::printFLN(FSTRINGPARAM(text), float value, uint8_t digits, bool komma_as_dot) {
-    printF(text, value, digits, komma_as_dot);
+void Com::printFLN(FSTRINGPARAM(text), float value, uint8_t digits) {
+    printF(text, value, digits);
     println();
 } // printFLN
 
-void Com::printF(FSTRINGPARAM(text), float value, uint8_t digits, bool komma_as_dot) {
+void Com::printF(FSTRINGPARAM(text), float value, uint8_t digits) {
     printF(text);
-    printFloat(value, digits, komma_as_dot);
+    printFloat(value, digits);
 } // printF
 
 void Com::printSharpLine() {
@@ -321,7 +281,7 @@ void Com::printNumber(uint32_t n) {
     print(buffer);
 } // printNumber
 
-void Com::printFloat(float number, uint8_t digits, bool komma_as_dot) {
+void Com::printFloat(float number, uint8_t digits) {
     if (isnan(number)) {
         printF(tNAN);
         return;
@@ -354,7 +314,7 @@ void Com::printFloat(float number, uint8_t digits, bool komma_as_dot) {
 
     // Print the decimal point, but only if there are digits beyond
     if (digits > 0)
-        print(komma_as_dot ? ',' : '.');
+        print('.');
 
     // Extract digits from the remainder one at a time
     while (digits-- > 0)

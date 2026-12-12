@@ -28,7 +28,6 @@ public:
     FSTRINGVAR(tINF)
     FSTRINGVAR(tError)
     FSTRINGVAR(tInfo)
-    FSTRINGVAR(tWarning)
     FSTRINGVAR(tSenseOffsetDisabled)
     FSTRINGVAR(tWrongChecksum)
     FSTRINGVAR(tFormatError)
@@ -168,44 +167,33 @@ public:
 
 
 
-    FSTRINGVAR(tCap)
     FSTRINGVAR(tConfig)
 
-    static void cap(FSTRINGPARAM(text));
     static void config(FSTRINGPARAM(text));
     static void config(FSTRINGPARAM(text), int value);
-    static void config(FSTRINGPARAM(text), const char* msg);
-    static void config(FSTRINGPARAM(text), int32_t value);
     static void config(FSTRINGPARAM(text), uint32_t value);
     static void config(FSTRINGPARAM(text), float value, uint8_t digits = 2);
     static void printNumber(uint32_t n);
-    static void printWarningF(FSTRINGPARAM(text));
-    static void printInfoF(FSTRINGPARAM(text));
-    static void printErrorF(FSTRINGPARAM(text));
-    static void printWarningFLN(FSTRINGPARAM(text));
     static void printInfoFLN(FSTRINGPARAM(text));
     static void printErrorFLN(FSTRINGPARAM(text));
     static void printFLN(FSTRINGPARAM(text));
     static void printF(FSTRINGPARAM(ptr));
     static void printF(FSTRINGPARAM(text), int value);
-    static void printF(FSTRINGPARAM(text), const char* msg);
     static void printF(FSTRINGPARAM(text), int32_t value);
     static void printF(FSTRINGPARAM(text), uint32_t value);
-    static void printF(FSTRINGPARAM(text), float value, uint8_t digits = 2, bool komma_as_dot = false);
+    static void printF(FSTRINGPARAM(text), float value, uint8_t digits = 2);
     static void printFLN(FSTRINGPARAM(text), int value);
     static void printFLN(FSTRINGPARAM(text), int32_t value);
     static void printFLN(FSTRINGPARAM(text), uint32_t value);
-    static void printFLN(FSTRINGPARAM(text), const char* msg);
-    static void printFLN(FSTRINGPARAM(text), float value, uint8_t digits = 2, bool komma_as_dot = false);
+    static void printFLN(FSTRINGPARAM(text), float value, uint8_t digits = 2);
     static void printSharpLine();
     static void print(int32_t value);
-    static inline void print(uint32_t value) { printNumber(value); }
     static inline void print(int value) { print((int32_t)value); }
     static void print(const char* text);
     static inline void print(char c) {
         HAL::serialWriteByte(c);
     }
-    static void printFloat(float number, uint8_t digits, bool komma_as_dot = false);
+    static void printFloat(float number, uint8_t digits);
     static inline void println() {
         HAL::serialWriteByte('\r');
         HAL::serialWriteByte('\n');

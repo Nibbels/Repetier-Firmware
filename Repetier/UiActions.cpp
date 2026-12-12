@@ -18,6 +18,7 @@
 // Panel action dispatch and operator commands; setting edits and formatting are separate modules.
 
 #include "Repetier.h"
+#include "CaseFan.h"
 #include "GCodeInput.h"
 
 namespace {
@@ -208,6 +209,13 @@ void UIDisplay::executeCommandAction(int action) {
         break;
     }
 #endif // FET2 accessory output
+#if X45_IS_CASE_FAN
+    case UI_ACTION_CASE_FAN: {
+        CaseFan::setEnabled(!CaseFan::enabled());
+        EEPROM::storeCaseFanEnabled(CaseFan::enabled());
+        break;
+    }
+#endif // X45 case fan
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
 

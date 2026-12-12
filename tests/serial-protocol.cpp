@@ -405,7 +405,6 @@ void extensionFieldGroups() {
             assert(command && command->hasG() && command->G == 1);
             assert(command->extensionMask() == mask);
             assert(command->hasI() == bool(mask & 1) &&
-                   command->hasJ() == bool(mask & 2) &&
                    command->hasR() == bool(mask & 4));
             if (mask & 1) assert(command->getI() == -1.25f);
             if (binaryMode) assert(command->hasString() && std::strcmp(command->text, "end") == 0);

@@ -88,7 +88,7 @@ completion["frames"].pop()
 completion["calls"].pop()
 completion["frames"].append({"address":"completion","name":"PrintJob::presentObject(bool)","localPeakBytes":30})
 completion["calls"].append({"caller":"main","callee":"completion",
-    "sites":[{"pc":"completion","callerBytes":8,"physicalCaller":"PrintJob::runCompletion(bool)"}]})
+    "sites":[{"pc":"completion","callerBytes":8,"physicalCaller":"PrintJob::runCompletion()"}]})
 result=d.diagnostic(completion,completion_owner=True)
 assert result["diagnosticBytes"]==38 and result["completionOwnerWithoutExtraPruning"]
 assert "internal program owner" not in result["guardCallers"]

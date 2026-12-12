@@ -76,7 +76,7 @@ F	F	0916	0	3	E cooler speed [0-255]	1
 6	6	0936	0	3	E cooler speed [0-255]	2
 E	E	0A64	0	3	24V X42 default [0=off 1=on]	0
 E	6	0A65	0	3	24V X44 default [0=off 1=on]	0
-E	0	0A66	0	3	24V X45/board fan default [0=off 1=on]	0
+E	0	0A66	0	3	X45 case fan default [0=auto 1=off]	0
 F	F	0A63	0	3	24V X19/case light default [0=off 1=on]	0
 F	F	0983	1	3	Preheat A bed [C]	0
 F	F	0985	1	3	Preheat A hotend [C]	0

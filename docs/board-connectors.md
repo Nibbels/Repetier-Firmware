@@ -27,12 +27,25 @@ The numbers below are firmware digital pin numbers. Connector contact numbers an
 | X24 / OUT2 | `X24_PIN = 27` | `X24_PIN = 27` | Part cooling via `M106` / `M107`. On RF1000 the optional X20 connector shares OUT2; use `X24_PIN` for either terminal. |
 | X42 / OUT3 | — | `X42_PIN = 33` (OUT3 / FET1) | `M3300 P1 S0` / `S1` and the menu, or an assigned automatic hotend cooler. |
 | X44 / OUT4 | — | `X44_PIN = 32` (OUT4 / FET2) | `M3300 P2 S0` / `S1` and the menu, or an assigned automatic hotend cooler. |
-| X45 / OUT5 | — | `X45_PIN = 58` (OUT5 / FET3) | Case fan. `M3120` enables automatic cooling and switches the fan on. `M3121` schedules switch-off after the configured delay. Adding `P1` suppresses automatic restart until `M3120`. `M3300 P3` switches X45 immediately and preserves the pending timer and automatic mode. A latched thermal fault keeps the fan on. |
+| X45 / OUT5 | — | `X45_PIN = 58` (OUT5 / FET3) | Case fan. Ports offers the saved Auto/Off choice. `M3120` enables automatic cooling and switches the fan on. `M3121` schedules switch-off after the configured delay; a present P parameter suppresses automatic restart until explicit re-enabling. `M3300 P3` switches X45 immediately and preserves the pending timer and automatic mode. A latched thermal fault keeps the fan on. |
 | X43 | — | `X43_R_PIN = 6`, `X43_G_PIN = 7`, `X43_B_PIN = 8` | Physical RGB connector; legacy RGB control/persisted profiles are retired, pin definitions retained. |
 | X4 / HZ1 and X8 / HZ2 | `X4_PIN = 10`, `X8_PIN = 9` | Same | Heater circuits for T0 and T1. The active second heater depends on `NUM_EXTRUDER`. |
 | X10 / HZ3 | `X10_PIN = 8` | `X10_PIN = 91` | Shared with the bed heater control signal. X10 is optional in the RF1000 drawing. |
 
 X42 and X44 are independently switched outputs. For instance, when X44 runs the hotend cooler, X42 can still switch a water-cooling pump via `M3300 P1`. X19 can separately switch an accessory via `M355` when available for manual control. The mains socket X39 on the RF2000 drawing has its own `OUTPUT_230V_PIN` / `M3301` path.
+
+For X45, **Configuration > Ports > X45 Case fan** displays the operating mode.
+Off immediately disables ordinary automatic starts and cancels any pending
+switch-off timer, without changing its delay setting. Auto switches the fan on
+and allows the established target-temperature control and cooldown. Hotend
+autotune respects Off. A thermal fault still forces the fan on without erasing
+the selected mode; deliberate reset retains its separate output-off path.
+Only a panel choice is saved immediately. M3120/M3121 remain volatile, and
+M3300 P3 remains a raw output override. M3121 tests the presence of P, not its
+numeric value: P0 also inhibits automatic restart. Its S parameter is seconds;
+zero acts immediately and omission retains the current delay (factory 60 s).
+See the [saved preference](eeprom-zones.md#case-fan-preference) and
+[menu behavior](operator-menu.md#extruder-and-configuration).
 
 The `HotendCoolers` namespace controls every pin assigned to an automatic hotend cooler. A hotend requests its configured speed when its target or measured temperature reaches the cooling threshold, or while that hotend is autotuning. A failed conversion, a sensor change or a reading older than 150 ms requests full duty until a valid conversion arrives. Two hotends wired to one pin use the higher current request; one physical PWM writer owns the output. `X45_IS_CASE_FAN` describes the X45 owner, not another GPIO. ADC channel numbers are distinct from digital pin numbers; for this Mega map channel n is digital pin 54+n. A latched thermal fault requests full duty on every assigned cooler and retains it when the heater targets clear. The PWM interrupt samples each physical output once per frame.
 

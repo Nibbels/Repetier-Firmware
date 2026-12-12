@@ -34,7 +34,7 @@ def main():
     flow = section(planner, "    move.joinFlags &= ~(FLAG_JOIN_EXTRUDING", "    // Both calibrated")
     assert planner.count("move.joinFlags &= ~(FLAG_JOIN_EXTRUDING | FLAG_JOIN_RETRACTING);") == 1
     queue = section(read("MoveQueue.h"), "class MoveQueue {", "inline const MoveQueue&")
-    warmup = section(motion, "uint8_t PrintLine::insertWaitMovesIfNeeded(", "bool PrintLine::waitForXFreeLines(")
+    warmup = section(motion, "void PrintLine::publishWarmup(", "bool PrintLine::waitForFreeLine(")
     phase = section(read("StepExecutor.h"), "    struct StepErrors {", "    enum class DirectionOwner")
     assert read("StepExecutor.cpp").count("move->stepsRemaining--;") == 1
     parts = {"flags.inc": flags, "queue.inc": queue, "flow.inc": flow,

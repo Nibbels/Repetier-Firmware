@@ -472,10 +472,11 @@ def review_completion_source(z, sketch, board, ui_names, symbols):
     need(dispatch, "case 3079: return Printer::printJob.finishAndPresent();")
     need(actions, "if (Printer::printJob.requestPresentation())")
     need(job, "if (!isIdle() || !completionAdmitted() || Printer::pause.blocksCalibration() ||",
-         "phase_ = Phase::OutputRequested;", "if (requested) runCompletion(true);",
-         "else presentObject(false);", "if (beginPresentation()) {",
-         "presentObject(showerrors);")
-    need(header.split("private:", 1)[1], "void runCompletion(bool showerrors);",
+         "phase_ = Phase::OutputRequested;", "if (requested) runCompletion();",
+         "else presentObject(false);", "void PrintJob::runCompletion() {",
+         "if (!emergencyLocked() && !Printer::blockAll)", "if (beginPresentation()) {",
+         "presentObject(true);")
+    need(header.split("private:", 1)[1], "void runCompletion();",
          "void presentObject(bool showerrors);")
     need(header, "return commandsBlocked() || phase_ == Phase::PresentingStopped;",
          "return emergencyLocked() || phase_ >= Phase::FinishingIdle;")

@@ -47,7 +47,7 @@ enum PrimeAxes : uint8_t {
     PrimeE = 1u << E_AXIS
 };
 void queuePrimeCoordinates(uint8_t axes, float x, float y, float z, float e, float feedrate) {
-    if (!PrintLine::waitForXFreeLines(1) || Printer::startLine.skipRequested()) return;
+    if (!PrintLine::waitForFreeLine() || Printer::startLine.skipRequested()) return;
     MoveTarget draft=Printer::moveTarget;
     if (axes & PrimeX) draft.setMachineMM(X_AXIS,x);
     if (axes & PrimeY) draft.setMachineMM(Y_AXIS,y);

@@ -36,7 +36,16 @@ void requestOn() {
 }
 }
 
+bool enabled() {
+    return !automaticOnInhibited;
+}
+
+void restoreEnabled(bool on) {
+    automaticOnInhibited = !on;
+}
+
 void initialize() {
+    offState = OffState::Idle;
     Gpio::Pin<X45_PIN>::setOutput();
     Gpio::Pin<X45_PIN>::low();
 }
@@ -54,6 +63,16 @@ void cutForReset() {
 void turnOn() {
     automaticOnInhibited = false;
     requestOn();
+}
+
+void setEnabled(bool on) {
+    if (on) {
+        turnOn();
+    } else {
+        automaticOnInhibited = true;
+        offState = OffState::Idle;
+        overrideOutput(false);
+    }
 }
 
 void requestOff(bool inhibitAutomatic) {
@@ -79,7 +98,7 @@ void updateFromHotendTargets() {
     // An in-flight autotune may unwind after the emergency pass. Its
     // zeroed targets must not schedule an immediate case-fan shutdown.
     if(ThermalEmergency::faultLedger().active()) {
-        turnOn();
+        requestOn();
         return;
     }
     if (automaticOnInhibited)

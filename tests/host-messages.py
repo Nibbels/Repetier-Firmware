@@ -62,7 +62,14 @@ def generated(src, position_test=True):
     assert header.splitlines().count("#pragma once") == 1
     header = header.replace("#pragma once\n", "", 1).replace('#include "HAL.h"\n', '').replace(
         "int value)", "int16_t value)")
-    methods = com[com.index("void Com::cap("):].replace("int value)", "int16_t value)")
+    methods = com[com.index("void Com::config("):].replace("int value)", "int16_t value)")
+    # config has only one signed overload. Preserve the host's promotion of
+    # bool, byte and literal inputs to int; only the print* overload pairs
+    # need distinct int16_t/int32_t signatures.
+    mapped_config = "config(FSTRINGPARAM(text), int16_t value)"
+    native_config = "config(FSTRINGPARAM(text), int value)"
+    header = header.replace(mapped_config, native_config)
+    methods = methods.replace(mapped_config, native_config)
     # Include only constants referenced by the extracted formatter/handlers.
     # EEPROM-only strings may be declared conditionally per extruder count.
     used = methods + printer[printer.index("#define START_EXTRUDER_CONFIG(i)"):] + system + position

@@ -8,6 +8,7 @@
 #include "BoardConfiguration.h"
 #include "ScanSettings.h"
 #include "CalibrationScan.h"
+#include "CaseFan.h"
 #include "Eeprom.h"
 #include "EepromZoneDefaults.h"
 #include "EepromZoneStorage.h"
@@ -58,7 +59,7 @@ struct Job {
     bool commandsBlocked()const{return fault;}
     bool emergencyLocked()const{return fault;}
 } printJob;
-struct Pause {bool isPaused()const{return false;}} pause;
+struct Pause {bool isPaused()const{return false;}bool blocksCalibration()const{return false;}void restoreDefaultParking(){}} pause;
 bool needsCMPwait(){return false;}
 void lockMovement(){locked=true;}
 void disableAllSteppersNow(){}
@@ -74,12 +75,27 @@ struct TemperatureController {
     uint8_t cutoff=0;
     void setTargetTemperature(float v){targetTemperatureC=v;}
     bool setBedEmergencyCutoff(uint8_t v){cutoff=v;return true;}
+    void invalidatePidCalibration(){}
     static bool autotuneActive(){return false;}
 };
 #define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
 TemperatureController simulatedHeaters[NUM_TEMPERATURE_LOOPS];
 TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
 TemperatureController& heatedBedController=simulatedHeaters[NUM_EXTRUDER];
+struct GCode {
+    int T=0,P=0;
+    int32_t S=0;
+    float X=0;
+    bool hasT()const{return true;}bool hasP()const{return true;}
+    bool hasS()const{return true;}bool hasX()const{return true;}
+};
+struct Extruder {
+    float stepsPerMM=1,maxAcceleration=1;
+    static Extruder* current;
+    static void applyCurrentSettings(){assert(false);}
+} extruder[NUM_EXTRUDER];
+Extruder* Extruder::current=extruder;
+namespace BedMesh {bool setManualOffset(int32_t){assert(false);return false;}}
 namespace HAL { uint8_t outputDuty(uint8_t){return 0;} }
 namespace Com {
     void printErrorFLN(const char*){}
@@ -102,31 +118,120 @@ static struct {void dismissRecoveryDialog(){assert(!outputsAdmitted&&Printer::bl
 // Live publication and physical board outputs are modeled here; the separate
 // eeprom-storage replay exercises actual LiveSettings owner methods.
 static uint16_t publishedPreheat[4]={};
+namespace AccessoryOutputs {
+enum class Output : uint8_t { CaseLight, Mains, Fet1, Fet2, Fet3 };
+uint8_t states[5]={};
+void stage(Output o,uint8_t v){states[uint8_t(o)]=v;}
+void initializeBoardOutputs(){assert(loaded || !outputsAdmitted);}
+void initializeCaseLight(){assert(loaded || !outputsAdmitted);}
+}
+namespace CaseFan {
+bool automaticEnabled=true,pinHigh=false;
+uint32_t pendingOff=0;
+unsigned initializations=0,restores=0;
+bool enabled(){return automaticEnabled;}
+void restoreEnabled(bool on){automaticEnabled=on;++restores;}
+void initialize(){assert(!outputsAdmitted);++initializations;pinHigh=false;pendingOff=0;}
+}
 namespace EepromZones {
 struct LiveSettings {
     uint8_t cutoff=0;
-    bool applyBlock(uint8_t id,const uint8_t* d,uint8_t n,uint32_t alerts) {
-        assert(!outputsAdmitted && validBlock(id,d,n));
-        BlockDecoder decoder(id,d,n);
+    bool applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t alerts) {
+        assert((!outputsAdmitted || id==Lighting) && validBlock(id,data,n));
+        BlockDecoder d(id,data,n);
         if(id==Preheat) {
-            publishedPreheat[0]=decoder.u16(Field::F_RF_PREHEAT_A_BED);
-            publishedPreheat[1]=decoder.u16(Field::F_RF_PREHEAT_A_HOTEND);
-            publishedPreheat[2]=decoder.u16(Field::F_RF_PREHEAT_B_BED);
-            publishedPreheat[3]=decoder.u16(Field::F_RF_PREHEAT_B_HOTEND);
+            publishedPreheat[0]=d.u16(Field::F_RF_PREHEAT_A_BED);
+            publishedPreheat[1]=d.u16(Field::F_RF_PREHEAT_A_HOTEND);
+            publishedPreheat[2]=d.u16(Field::F_RF_PREHEAT_B_BED);
+            publishedPreheat[3]=d.u16(Field::F_RF_PREHEAT_B_HOTEND);
         }
-        if(id==BedSafety && !(alerts&blockBit(BedSafety)))cutoff=d[0];
-        return true;
+        if(id==BedSafety && !(alerts&blockBit(BedSafety)))cutoff=data[0];
+        switch(id) {
+            // Actual Lighting publication, with the other live owners still
+            // modeled as before. This catches full-block M206 side effects.
+            #include "lighting-apply.inc"
+        default:break;
+        }
+        return d.good();
     }
+    bool applyDriveLimits(uint8_t,const uint8_t*,uint8_t,const Patch*,uint8_t){assert(false);return false;}
     void finishMotion(){}
     uint8_t bedCutoff()const{return cutoff;}
 };
 }
 bool invalidateMeshes(){assert(!outputsAdmitted);return true;}
-namespace AccessoryOutputs {
-void initializeBoardOutputs(){assert(!outputsAdmitted);}
-void initializeCaseLight(){assert(!outputsAdmitted);}
-}
 #include "runtime-menu.inc"
+
+static void caseFanPersistenceReplay(FactoryDefaults& defaults) {
+    for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h)tempController[h]=&simulatedHeaters[h];
+    CaseFan::restores=CaseFan::initializations=0;
+    CaseFan::automaticEnabled=false;
+    assert(loadFull(false,true));
+    assert(CaseFan::enabled()==bool(X45_IS_CASE_FAN));
+    assert(!CaseFan::initializations); // boot GPIO initialization comes later
+    assert(EEPROM::acknowledgeRecovery());
+    auto s=session();
+    const auto lighting=[&](){
+        std::array<uint8_t,4> data{};uint32_t alerts=0;
+        assert(length(Lighting)==data.size());
+        assert(s.read(Lighting,data.data(),data.size(),alerts)==Result::Ok);
+        return data;
+    };
+    assert(lighting()[3]==0); // unchanged old record/default representation
+#if X45_IS_CASE_FAN
+    for(bool savedEnabled : {false,true}) {
+        EEPROM::storeCaseFanEnabled(savedEnabled);
+        assert(lighting()[3]==(savedEnabled?0:1));
+        CaseFan::restoreEnabled(!savedEnabled);
+        CaseFan::pinHigh=true;CaseFan::pendingOff=0x81234567UL;
+        const auto initializations=CaseFan::initializations;
+        assert(loadFull(false,true));
+        assert(CaseFan::enabled()==savedEnabled);
+        assert(CaseFan::initializations==initializations);
+        assert(CaseFan::pinHigh && CaseFan::pendingOff==0x81234567UL);
+        for(bool volatileEnabled : {false,true}) {
+            for(Field field : {Field::F_RF_CASE_LIGHT_MODE,Field::F_RF_FET1_MODE,Field::F_RF_FET2_MODE}) {
+                if(hostAccess(address(field),0)!=HostAccess::Writable)continue;
+                CaseFan::restoreEnabled(volatileEnabled);
+                CaseFan::pinHigh=!volatileEnabled;
+                const auto before=lighting();
+                GCode edit;edit.P=address(field);
+                edit.S=!before[address(field)-address(Lighting)-PayloadOffset];
+                assert(EEPROM::update(&edit));
+                const auto after=lighting();
+                assert(after[address(field)-address(Lighting)-PayloadOffset]==edit.S);
+                assert(after[3]==(savedEnabled?0:1));
+                assert(CaseFan::enabled()==volatileEnabled);
+                assert(CaseFan::pinHigh==!volatileEnabled && CaseFan::pendingOff==0x81234567UL);
+                assert(CaseFan::initializations==initializations);
+            }
+        }
+        GCode denied;denied.P=address(Field::F_RF_FET3_MODE);denied.S=savedEnabled;
+        const auto writes=menuDevice.programs;
+        assert(!EEPROM::update(&denied) && menuDevice.programs==writes);
+        assert(lighting()[3]==(savedEnabled?0:1));
+    }
+    EEPROM::storeCaseFanEnabled(false);
+    CaseFan::restoreEnabled(false);
+    CaseFan::pinHigh=true;CaseFan::pendingOff=0x81234567UL;
+    const auto initializations=CaseFan::initializations;
+    assert(EEPROM::restoreEEPROMSettingsFromConfiguration());
+    assert(lighting()[3]==0 && CaseFan::enabled());
+    assert(CaseFan::initializations==initializations+1);
+    assert(!CaseFan::pinHigh && !CaseFan::pendingOff);
+    puts("CaseFan actual EEPROM: save/reload 0/1, legacy Auto, runtime Defaults, readonly host mode and M206 sibling-field isolation PASS");
+#else
+    const auto writes=menuDevice.programs;
+    EEPROM::storeCaseFanEnabled(false);EEPROM::storeCaseFanEnabled(true);
+    assert(menuDevice.programs==writes && !CaseFan::restores && !CaseFan::initializations);
+    assert(EEPROM::restoreEEPROMSettingsFromConfiguration());
+    assert(!CaseFan::restores && !CaseFan::initializations);
+    puts("CaseFan EEPROM: RF1000 saves/reloads/defaults never access the absent owner PASS");
+#endif
+    // Preserve the following fault replay's independent cold start.
+    menuDevice.bytes.fill(0xff);loaded=outputsAdmitted=false;pending=AllAlerts;
+    (void)defaults;
+}
 
 // A lower fitted profile makes old CRC-valid shared preferences semantic
 // errors. Exercise the real loadFull/recovery/admission sequence, not a local
@@ -844,6 +949,7 @@ int main(){
     sessionReplay(defaults);
     idlePreferenceSessionReplay(defaults);
     preheatRecoveryReplay(defaults);
+    caseFanPersistenceReplay(defaults);
     menuRuntimeReplay(defaults);
     Memory io;Storage<Memory> store(io,configuredProfile());
     assert(store.initialize(defaults));

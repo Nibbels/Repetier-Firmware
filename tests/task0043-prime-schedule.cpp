@@ -79,8 +79,7 @@ struct Commands {
     }
 };
 struct PrintLine {
-    static bool waitForXFreeLines(uint8_t n) {
-        assert(n == 1);
+    static bool waitForFreeLine() {
         if (++f.waits == f.faultAt) {
             if (f.fault == Fault::SkipDuringWait) f.skip = true;
             if (f.fault == Fault::StopDuringWait) f.blocked = true;

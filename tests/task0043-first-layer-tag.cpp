@@ -22,7 +22,6 @@ namespace HAL {void forbidInterrupts(){interruptsEnabled=false;}}
 namespace Printer {
 PrintLayers layers{float(oneMM)};
 struct Idle {unsigned cancels=0;void cancel(){++cancels;}} idleStatus;
-struct Output {bool relaxed=false;bool relaxDelayElapsed(){return relaxed;}} extrusionOutput;
 struct Prime {bool running=false;bool active(){return running;}} startLine;
 struct Planner {int32_t z=0;int32_t lastQueuedSteps(uint8_t a){assert(a==Z_AXIS);return z;}} cartesianPlanner;
 float stepsPerMm(uint8_t a){assert(a==Z_AXIS);return oneMM;}
@@ -38,7 +37,7 @@ struct PrintLine {
     bool isWarmUp()const{return flags&FLAG_WARMUP;}
     void setWaitForXLinesFilled(uint8_t v){primaryAxis=v;}
     void setAxisSteps(uint8_t,int32_t);
-    static uint8_t insertWaitMovesIfNeeded(uint8_t,uint8_t);
+    static void publishWarmup();
 #include "axis.inc"
 #include "lookahead.inc"
 };
@@ -138,9 +137,8 @@ static void runStream(unsigned lookahead){
     auto& slot=q.writeSlot();slot.joinFlags=FLAG_JOIN_FIRST_LAYER;slot.flags=0;slot.dir=153;slot.primaryAxis=X_AXIS;
     slot.delta[X_AXIS]=3;slot.stepsRemaining=2;q.publishTask(QueueTask::Pause);auto* p=q.activateFront();
     assert(!witness.eligible(p,256,true,true));++taskDenied;q.retireFront();interruptsEnabled=true;
-    Printer::extrusionOutput.relaxed=true;assert(PrintLine::insertWaitMovesIfNeeded(1,0)==1);
+    PrintLine::publishWarmup();assert(q.count()==4);
     while(q.count()){p=q.activateFront();assert(p->isWarmUp()&&!(p->joinFlags&FLAG_JOIN_FIRST_LAYER));assert(!witness.eligible(p,256,true,true));q.retireFront();interruptsEnabled=true;}
-    Printer::extrusionOutput.relaxed=false;
 }
 #include "task0043-first-layer-epoch.inc"
 
