@@ -24,6 +24,21 @@ Die Zahlen bezeichnen ausdrückliche Quellstellen, keine Laufzeithäufigkeiten. 
 | Referenzflächen des Druckkerns | `PreparedStepCadence.h`, `RampArithmetic.h`; testexklusive Teile von StopTailEnergy, PreparedDirectProfile::next, PreparedQueuedProfile::{Limits,prepare,nextEnergy,arm,targetEnergy}, ExactQueuedPeriod::tryPeriod, MotionNumericDomain::clampedAcceleration; ComparePhaseClock::admits, CmpCadence::fastestTicks. | Die ersten Gruppen haben weiterhin unabhängigen Host-/Replayzweck; keine zweite produktive Implementierung unterstellen und nicht pauschal löschen. Bei Bedarf eindeutige Test-/Research-Zuordnung oder begründeter Erhalt. Kleine wirklich unbenutzte Helfer nur innerhalb aktueller Quellenpins qualifizieren. |
 | Dokumentation des tatsächlichen Druck-/Empfangspfads | Alte Bedeutung von StepClock::epochs, ResendPolicy-Kommentar „not linked into shipping firmware“, Kommentar über Embedded-flash-Parserzustand in GCodeInput, alte ETA-Angabe in Workerreferenz. | Beschreibung auf aktuelle Implementierung bringen. Zustände/Controller bleiben wegen ihrer tatsächlichen Nutzer lebendig. UsbSerial::tryWrite/flush und ResendPolicy::requests sind gepflegte Testoberflächen, keine beiläufige Löschliste. |
 
+## Enger Quellen-/Linkabgleich der Restgruppen — 12.12.2026
+
+Auf Main `4f169e38` wurden ausschließlich die bereits übergebenen Gruppen M1/M3/M4/I-01/I-02 gelesen und mit den vier angenommenen Symboltabellen/Maps des produktionsgleichen 0043-Kandidaten `0b9b059b` abgeglichen. Der Canonical-ZIP-SHA256 stimmt mit der [angenommenen Quelle](Task0043-main-integration.md) überein. Kein neuer Build, keine Löschung und keine gemessene Vorher-/Nachher-Einsparung.
+
+**Keine dieser Gruppen ist derzeit eine belegte Kilobyte-Flashreserve für 0044.** Die alten Signaturen haben keine Firmwareaufrufer und fehlen in den endgültigen Callable-Symboltabellen. Verbliebene Mapnamen stehen in der LTO-Cross-Reference-Tabelle, nicht in zugeteiltem `.text`; bei `fitRamps` steht außerdem ein verworfener Abschnitt der Größe null. Die Folgerung stützt sich auf Quellenreferenzen und Linkerbefund gemeinsam, nicht nur auf fehlende eigenständige Symbole. Es wird kein gemessener 0-B-Entfernungsbetrag behauptet.
+
+| Gruppe | Konkrete Disposition |
+|---|---|
+| M1 | `remainingMotion`-Referenzrechnung mit zwei gepflegten Host-Aufrufstellen und Planner-Forschung erhalten/mit 0044 zuordnen. `queuedMoves` ist außerdem Extraktionsanker aktueller 0043-Tests. Weg-/Zeithorizont-Auftrag, unabhängige Referenz und echte Queue/readIndex nicht verlieren. |
+| M3 | Alte Wrapper/Überladungen bei passender Test-/Referenzmigration und 0044-Abstimmung bereinigen; kein kurzfristiger Flashbetrag. Die lebende geprüfte `prepareDestinationSteps`-Überladung ist 1204 B, `prepareCheckedMove` 3536 B je angenommenem Boardimage. Diese aktiven Funktionen sind nicht die alten Wrapper und keine zugehörige Einsparreserve. |
+| M4 | Aufruferlose Panel-/Z-Hilfen sind plausible Quellpflege; `manualStepExceedsMinimum` hat noch zwei Ausdrücke im gepflegten Z-Grenzwerttest. Zweck erhalten/migrieren, MM/Panel/Homing/Z-Verträge und 0043-Pins beachten. Keine belegte Flashreserve. |
+| I-01/I-02 | Unbenutzte `Div4U2U`-Inline-ASM sowie `watchdogEnabled` und dessen unbenutzter Teststub können bei passender HAL-Quellenpflege entfallen. Kein aktueller Imagegewinn gemessen. Der tatsächlich gelinkte und verwendete Zustand `watchdogActive` bleibt. HAL-/Slow-E-/Timer-Pins brauchen weiterhin eine echte Quellenbewertung. |
+
+Damit bleiben M1/M3 an die tatsächliche Referenz-/Planerarbeit gebunden; M4/HAL sind nach bestehender Delegation mögliche kleine Quellbereinigungen beim nächsten passenden Dateischnitt. Nicht allein für das aktuelle gemeinsame Flashdefizit unnötige Bewegungs-/HAL-Pins ändern.
+
 ## Gemeinsame Grenzen mit Task0043
 
 [Eigene 0043-Übergabe](Task0043-cu070-audit-handover.md): Homingrichtung, Scan-Ausgabe, Drift/Fit/Zero und ActiveMove-Ownerausgabe werden dort fachlich disponiert. Technische Planner-/ISR-/Z-Integration bleibt bei 0032/0039. Ein übergebener Punkt wird nicht in zwei Chats parallel implementiert. Die 0043-Option zum **Erhalt für aktuelle Planung/Tests** ist ausdrücklich vom Owner gewünscht.
