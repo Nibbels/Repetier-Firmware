@@ -1,5 +1,7 @@
 # Task0044 · Wie weit reicht ein kleiner AVR-Planer?
 
+**[Aktueller Versuch mit bis zu 48 Zügen](QUEUE48.md)** · Die folgenden Zahlen beschreiben die ältere Variante mit fester Satzgröße.
+
 **Zwischenstand 12.12.2026 · Reines Hostexperiment auf dem Forschungsbranch**
 
 **[Fortsetzung mit kombiniertem Ring und SRAM-Bilanz](COMBINED.md)** · 24 bis 52 Plätze im Modell, reserviertes Vorderende, gezielte Glättung und Bremsversuche ohne Nachschub. Die Firmware bleibt bei 24 Plätzen.

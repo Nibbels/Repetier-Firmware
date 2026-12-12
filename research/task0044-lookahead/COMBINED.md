@@ -1,5 +1,7 @@
 # Task0044 · Wie viel nützt ein zusätzlicher Platz in der Bewegungsqueue?
 
+**[Aktueller Versuch mit bis zu 48 Zügen](QUEUE48.md)** · Die folgenden Zahlen beschreiben die ältere Variante mit fester Satzgröße.
+
 **12.12.2026 · Forschungsmodell für den ATmega2560**
 
 **Empfehlung für den nächsten Versuch.** Mit 24 Plätzen das Übergabe- und Bremsmodell absichern. Parallel dazu die Lebensdauer der Geometriefelder prüfen. 25 Plätze erscheinen mit einem kompakteren Datenlayout innerhalb derselben statischen Größe möglich. 28 und 32 sind interessante Vergleichsgrößen für sehr kurze Geraden. Über die reale Kapazität entscheiden erst die vollständige Speicherbilanz und die längste Rechenzeit auf allen vier Boards.
