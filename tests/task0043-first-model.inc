@@ -507,10 +507,10 @@ void strictMain(){
     first=strictHost(160,256,28,true);strictPreparedFence();strictRetireAll();
     assert(first==&PrintLine::queue.slot(0)&&PrintLine::queue.readIndex()==1);
     strictCompletion(false);strictRestoreAfterPresentation();
-    for(unsigned i=0;i<23;++i)strictHost(16,256,0,false);
-    assert(PrintLine::queue.count()==23&&strictLayer.unusedOpening());
+    for(unsigned i=0;i<MoveQueue::capacity-1U;++i)strictHost(16,256,0,false);
+    assert(PrintLine::queue.count()==MoveQueue::capacity-1U&&strictLayer.unusedOpening());
     auto* reused=strictHost(160,256,28,true);
-    assert(reused==first&&PrintLine::queue.count()==24&&!strictLayer.unusedOpening());
+    assert(reused==first&&PrintLine::queue.count()==MoveQueue::capacity&&!strictLayer.unusedOpening());
     strictRevokedFence();strictRetireAll();
 
     // Actual AllOutputs must drain Advance lead, even with zero initial pending.

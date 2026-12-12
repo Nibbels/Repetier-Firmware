@@ -17,9 +17,9 @@ def depth(n):
         tmp = Path(directory)
         (tmp/"research").symlink_to(root/"research")
         overrides = {
-            "Repetier/MoveQueue.h": ("uint8_t capacity = 24;", f"uint8_t capacity = {n};"),
-            "tests/pause-sense-offset.cpp": ("fixtureQueueCapacity = 24;", f"fixtureQueueCapacity = {n};"),
-            "tests/task0044-grid.cpp": ('segments==21,"expect two protected slots and one blocked sentinel in a 24-slot queue"',
+            "Repetier/MoveQueue.h": ("uint8_t capacity = 40;", f"uint8_t capacity = {n};"),
+            "tests/pause-sense-offset.cpp": ("fixtureQueueCapacity = 40;", f"fixtureQueueCapacity = {n};"),
+            "tests/task0044-grid.cpp": ('segments==37,"expect two protected slots and one blocked sentinel in a 40-slot queue"',
                                         f'segments=={n-3},"keep two protected slots and one blocked sentinel"'),
         }
         for folder in ("Repetier", "tests"):

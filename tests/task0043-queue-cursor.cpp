@@ -59,10 +59,10 @@ static uint64_t prefixes(){
     return cases;
 }
 static unsigned retirements(){
-    // Directed partial prefixes across repeated 24-slot ring reuse and
+    // Directed partial prefixes across repeated 24- and 40-slot ring reuse and
     // uint32 wrap. A full normal retirement alone contributes total E.
     uint32_t retired=UINT32_MAX-19,origin=retired,expected=0;unsigned cases=0;
-    for(unsigned segment=0;segment<72;++segment){
+    for(unsigned segment=0;segment<120;++segment){
         const int32_t p=17+segment%11,e=1+segment%7;
         StepErrors actual;actual.start(p);const uint32_t prior=expected;
         for(int32_t k=0;k<=p;++k){
@@ -73,9 +73,9 @@ static unsigned retirements(){
         }
         assert(expected-prior==uint32_t(e));retired+=e;
     }
-    // A ring index by itself aliases after 24 retirements; an independent
+    // A ring index by itself aliases after a full revolution; an independent
     // continuity/count bound cannot be replaced by the modulo arithmetic.
-    assert(retired<origin&&72%24==0&&expected>0);
+    assert(retired<origin&&120%24==0&&120%40==0&&expected>0);
     return cases;
 }
 static unsigned envelopes(){

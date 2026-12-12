@@ -201,6 +201,7 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
     MotionPlanner::updateLookahead(queue);
     if (ordinaryHost && pathOptimize && mode == QueueMoveMode::Ordinary)
         p->joinFlags |= FLAG_JOIN_HOST;
+    MotionPlanner::recordSupply(*p);
     if (pathOptimize)
         Printer::extrusionOutput.postponeRelaxation();
     if (!ordinaryHost || !queue.storeRepeat()) queue.publish(true);

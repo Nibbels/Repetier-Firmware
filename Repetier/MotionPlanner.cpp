@@ -43,6 +43,54 @@ inline float MotionPlanner::safeSpeed(PrintLine& move) {
     return RMath::min(safe, move.fullSpeed);
 } // safeSpeed
 
+// Foreground only. Time eight accepted short commands, not physical
+// slots (a repeated command shares storage). A different primary motor,
+// empty queue, long move or gap cancels the estimate. No Timer1 work.
+namespace {
+struct ShortRun {
+    uint32_t last;
+    uint16_t rate, steps;
+    uint8_t axis, count, elapsed;
+
+    bool continues(uint8_t motor, uint32_t n, uint32_t now) const {
+        return count && axis==motor && n>=2 && n<=32 && uint32_t(now-last)<=8;
+    }
+} supply;
+}
+
+void MotionPlanner::recordSupply(const PrintLine& move) {
+    const uint8_t motor=move.primaryAxis;
+    const uint32_t n=move.delta[motor];
+    const uint8_t queued=PrintLine::queue.count();
+    if (!(move.joinFlags & FLAG_JOIN_HOST) || motor>Y_AXIS || (move.dir & (16<<Z_AXIS))
+        || n<2 || n>32 || !queued || queued>=MoveQueue::capacity-8) {
+        supply.count=0;
+        return;
+    }
+    const uint32_t now=HAL::timeInMilliseconds();
+    if (!supply.continues(motor,n,now)) {
+        supply.rate=supply.steps=supply.elapsed=0;
+        supply.count=1;
+        supply.axis=motor;
+    } else {
+        supply.steps+=n;
+        supply.elapsed+=uint8_t(now-supply.last);
+        if (++supply.count==9) {
+            // Sum <=256, elapsed <=64 ms. Shorter windows than 4 ms
+            // have insufficient timer resolution. Keep the feed ceiling.
+            uint16_t sample=supply.elapsed>=4 ? uint32_t(supply.steps)*1000/supply.elapsed : 0;
+            if (sample>31250) sample=31250;
+            // Both rates <=31250. Move 1/4 of the signed difference
+            // toward the sample. No 32-bit filter product on AVR.
+            if (sample && supply.rate) supply.rate+=int16_t(int16_t(sample)-int16_t(supply.rate))/4;
+            else supply.rate=sample;
+            supply.count=1;
+            supply.elapsed=supply.steps=0;
+        }
+    }
+    supply.last=now;
+}
+
 static float paceShortMove(float ticks, uint8_t queuedEntries) {
     // This admission policy stretches short segments while the queue refills.
     if (queuedEntries < MOVE_CACHE_LOW && ticks < LOW_TICKS_PER_MOVE)
@@ -137,8 +185,19 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // Avoid overflowing the division for a tiny positive host request.
     const float oneStepPerSecond = lookahead.distance / primarySteps;
     const bool floorHost = ordinaryHost && feedrate <= oneStepPerSecond;
+    // A recent estimate replaces the low-fill time penalty only for
+    // this short planar run. Around half a ring, match arrival rate.
+    // Outside the dead band bias it by 1/32 to restore buffer depth.
+    // Keep eight free slots for bursts before releasing the throttle.
+    uint16_t refill=0;
+    if (ordinaryHost && supply.rate && queuedEntries && queuedEntries<MoveQueue::capacity-8 && !move.isZMove() &&
+        supply.continues(move.primaryAxis,primarySteps,HAL::timeInMilliseconds())) {
+        refill=supply.rate;
+        if (queuedEntries<14) refill-=refill/32;
+        if (queuedEntries>26) refill+=refill/32;
+    }
     const float timeForMove = floorHost ? float(F_CPU) * primarySteps :
-        paceShortMove(float(F_CPU) * lookahead.distance / feedrate, queuedEntries);
+        paceShortMove(float(F_CPU) * lookahead.distance / feedrate, refill ? MOVE_CACHE_LOW : queuedEntries);
     if (!positive(timeForMove)) return false;
     // Keep the existing independent non-host/direct/guarded contract.
     int32_t legacyTicks;
@@ -177,6 +236,9 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         directTime = float(interval * primarySteps);
     }
     stepProfile.vMax = F_CPU / limitInterval;
+    // Apply before projecting speeds and Advance. Never raise the
+    // commanded rate, any axis ceiling or the primary rate limit.
+    if (refill && refill<stepProfile.vMax) stepProfile.vMax=refill;
     // Queue geometry must describe the actual integer primary-rate
     // ceiling, not the pre-quantization floating request. This gives
     // both sides of a junction the same physical speed coordinate.

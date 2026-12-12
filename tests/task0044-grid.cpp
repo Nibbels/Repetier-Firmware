@@ -69,7 +69,7 @@ using Timer=StepExecutor;
 static MoveQueue& q=PrintLine::queue;
 constexpr unsigned length=16, rise=2*152380, peak=15238;
 constexpr unsigned segments=MoveQueue::capacity-3;
-static_assert(segments==21,"expect two protected slots and one blocked sentinel in a 24-slot queue");
+static_assert(segments==37,"expect two protected slots and one blocked sentinel in a 40-slot queue");
 
 static PrintLine segment(unsigned steps=length, unsigned rate=peak) {
     PrintLine m{};

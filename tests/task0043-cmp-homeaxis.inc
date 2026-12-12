@@ -273,7 +273,7 @@ static void resetHome(HomeAxisCase value){
     for(int32_t pending=3;pending>0;--pending){InterruptProtectedBlock lock;assert(zMotion.stepCorrection()==pending);ZMotion::finishPulse();}
     assert(stepRises==3&&zMotion.motorSteps()==259&&!zMotion.correctionCanMove());
     queue=MoveQueue{};
-    for(unsigned i=0;i<26;++i){queue.publish(false);if(i<24){InterruptProtectedBlock lock;queue.activateFront();queue.retireFront();}}
+    for(unsigned i=0;i<MoveQueue::capacity+2U;++i){queue.publish(false);if(i<MoveQueue::capacity){InterruptProtectedBlock lock;queue.activateFront();queue.retireFront();}}
     assert(queue.count()==2&&queue.readIndex()==0&&queue.writeIndex()==2&&!queue.active());
     xyMotion.requestDirect(Y_AXIS,7);direct=true;
     extrusionOutput=ExtrusionOutput{};EXTRUDER_TIMSK=0;

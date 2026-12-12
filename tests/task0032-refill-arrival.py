@@ -195,16 +195,16 @@ UNIT = 1 << 23
 # Shared nonnegative jump tests and successor credits preserve accepted
 # steps and per-slot ceilings. Re-measure every linked cost separately.
 PINS = {
-    'Repetier/MoveQueue.cpp': 'fbd2118977d8acd8db6873563c3f9565397000844e34702abc99341368fe8cc7',
+    'Repetier/MoveQueue.cpp': 'f86bb126db524879d997b75f51891bdd88b30ccef6615539040bef87c21bc463',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
     'Repetier/Printer.cpp': '1d845f76c887c75559a76be33e3055da635a2a0f90c4c52918a685d255f5b3fa',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': '7d84cd29ff2a86fb4ab1f9cb52740d1b4abed8bcead3df3de44c1f698ba32c65',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
-    'Repetier/Motion.cpp': 'c27b9e35e0d2206b2de4462b54c56ba253a280f2bd7bf481a160a8f8abfb84ac',
-    'Repetier/MotionPlanner.cpp': '7c7a474b274a9aa6b4df2d557e8d0f5178bee5ffa3c33ffed3d8591fc7ca26db',
+    'Repetier/Motion.cpp': '0a0f890310be87b3622cd2654e3e39f7e1ba90ddfc7f1ae12c82ee02012de35b',
+    'Repetier/MotionPlanner.cpp': 'e4e2b86244bc84e0e50bd098c1dc94e21ba1b4fbac25964d3fd599c58c45f6c5',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
-    'Repetier/MoveQueue.h': 'a7142f285bf5032a2f8120a51791fa2a9926b52433dacab72dae83b2d423c7b6',
+    'Repetier/MoveQueue.h': 'c972835029827cd19025d7bda98b712242c87fb128965e6c2012952dafe0eac4',
     'Repetier/StepExecutor.cpp': '20879a9a71ad2856b86d41d7528a9a6c3eb549513bba43e26ae5a11bda5a37fe',
     'Repetier/StepExecutor.h': 'b6f26c0162e2b67a1acd10fbeee85cb2ad8ac5106f9efd58d9bd105fd3994973',
     'Repetier/PreparedQueuedProfile.h': '58799f60a4c5dda12936f6c420aee788101e555b8853db916576435730730b62',

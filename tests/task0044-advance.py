@@ -27,7 +27,9 @@ for line in rows.splitlines():
     # pressure reversals even if net extrusion happens to be correct.
     assert row["reverse"] <= row["peakLead"]
     if advance == 20:
-        assert row["changes"] == 2*row["peakLead"] == 22
+        # 40 slots reach the 60 mm/s ceiling. L20 at E2.4 mm/s with
+        # 256 steps/mm gives floor(.020 * 2.4 * 256) = 12.
+        assert row["changes"] == 2*row["peakLead"] == 24
     ticks.add(row["ticks"])
 assert rates == {0, 20, *range(24, 33), 35, 40}
 assert len(ticks) == 1 and min(ticks) > 0

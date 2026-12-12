@@ -176,10 +176,10 @@ if __name__ == "__main__":
     parser.add_argument("--artifacts",type=Path,required=True)
     parser.add_argument("--board",default="RF2000v2")
     parser.add_argument("--repeat", action="store_true",
-                        help="Also test 24 pre-paired X16 slots, excluding admission and execution.")
+                        help="Also test 40 pre-paired X16 slots, excluding admission and execution.")
     args = parser.parse_args()
     img = image(args.artifacts,args.board)
-    assert CAPACITY == 24 and img.sizes[QUEUE] == TOTAL
+    assert CAPACITY == 40 and img.sizes[QUEUE] == TOTAL
     check_pair_guards(img)
     entry = img.find("MoveQueue::extendLookahead()")
     rolling(img,entry,16,[15238],"X16")

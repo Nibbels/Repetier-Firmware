@@ -46,7 +46,7 @@ LEGACY_NO_READ_SCHEMA = 'historical-blocked-tail-no-read'
 LEGACY_SINGLE_READ_SCHEMA = 'historical-blocked-tail-single-read'
 LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGACY_SINGLE_READ_SCHEMA)
 PLANNER_SOURCE_BY_SCHEMA = {
-    queue_witness.LOOKAHEAD_SCHEMA: '7c7a474b274a9aa6b4df2d557e8d0f5178bee5ffa3c33ffed3d8591fc7ca26db',
+    queue_witness.LOOKAHEAD_SCHEMA: 'e4e2b86244bc84e0e50bd098c1dc94e21ba1b4fbac25964d3fd599c58c45f6c5',
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }
@@ -164,13 +164,13 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
          ('ce2c58a78dd31f26bc63e424f72296ed4b421186c15c38dc3fd8513428acb934',)),
         ('Motion.cpp', '__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove',
          '\nint32_t PrintLine::guardedAxisPosition',
-         ('1a62663ebb5d840aa56975a35096c75bbd4afd40b8c9812690751336d95061b5',)),
+         ('5585df2b1b548fd412eb34629c6d1b61c54ebfea4ff0c764aaf693462dccfd99',)),
         ('MotionPlanner.cpp', None, None,
          (PLANNER_SOURCE_BY_SCHEMA[lookahead_schema],)),
         ('MoveQueue.h', None, None,
-         ('a7142f285bf5032a2f8120a51791fa2a9926b52433dacab72dae83b2d423c7b6',)),
+         ('c972835029827cd19025d7bda98b712242c87fb128965e6c2012952dafe0eac4',)),
         ('MoveQueue.cpp', None, None,
-         ('fbd2118977d8acd8db6873563c3f9565397000844e34702abc99341368fe8cc7',)),
+         ('f86bb126db524879d997b75f51891bdd88b30ccef6615539040bef87c21bc463',)),
         ('MotionNumericDomain.h', None, None,
          ('b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',)),
         ('FastRoot98.h', None, None,

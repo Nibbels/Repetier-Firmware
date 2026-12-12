@@ -140,7 +140,11 @@ bool MoveQueue::sameGrid(const PrintLine& a, const PrintLine& b) {
             if (mm>pitch) return false;
             budget=Extruder::motionJerk()-3.0f*mm;
         } else {
-            if (i>Y_AXIS || a.primaryAxis>Y_AXIS || (a.dir&(16<<Z_AXIS))) return false;
+            // Equal primary energy across a slope change does not
+            // guarantee a smooth pressure target. Retain the checked
+            // pair on these edges while there is an Advance gain.
+            if (i>Y_AXIS || a.primaryAxis>Y_AXIS || (a.dir&(16<<Z_AXIS)) ||
+                a.stepProfile.advanceL) return false;
             budget=Printer::xyJerkLimit()-3.0f*(mm+pitch);
         }
         const uint16_t speed=a.stepProfile.vMax < b.stepProfile.vMax

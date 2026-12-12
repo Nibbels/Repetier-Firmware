@@ -543,7 +543,7 @@ bool Extruder::setTemperatureForExtruder(float temperature, int tool,
     return accepted;
 }
 
-constexpr uint8_t fixtureQueueCapacity = 24;
+constexpr uint8_t fixtureQueueCapacity = 40;
 constexpr uint32_t fixtureWireBaudrate = 250000UL;
 class MoveQueue;
 #include "direct-phase-firmware.inc"
