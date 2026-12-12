@@ -70,8 +70,14 @@ def check_pair_guards(img):
     print("Pair snapshot and commit CLI/count>=3 sites", *map(hex,sites))
 
 
-def invoke(img, pc, data, expected):
+def invoke(img, pc, data, expected, jerk):
     c = CPU(img)
+    if jerk is not None:
+        pitch, limit = "Printer::axisMMPerSteps_", "Extruder::motionJerk_"
+        assert img.sizes[pitch] == 16 and img.sizes[limit] == 4
+        c.mem[img.addr(pitch):img.addr(pitch)+16] = struct.pack("<4f",1/152.38,1/152.38,1/1280,1/256)
+        c.mem[img.addr(limit):img.addr(limit)+4] = struct.pack("<f",jerk)
+    before = bytes(c.mem)
     base = img.addr(QUEUE)
     c.mem[base:base+TOTAL] = data
     c.r[24:26] = struct.pack("<H",base)  # this, unless specialized by LTO
@@ -83,14 +89,18 @@ def invoke(img, pc, data, expected):
     assert c.flag(7) and not c.edges
     actual = c.mem[base:base+TOTAL]
     assert actual == expected, [(i,a,b) for i,(a,b) in enumerate(zip(actual,expected)) if a!=b][:12]
-    assert c.mem[0x200:base] == img.initial[0x200:base]
-    assert c.mem[base+TOTAL:c.minsp+1] == img.initial[base+TOTAL:c.minsp+1]
+    assert c.mem[0x200:base] == before[0x200:base]
+    assert c.mem[base+TOTAL:c.minsp+1] == before[base+TOTAL:c.minsp+1]
     return c.cy, 0x21ff-c.minsp, c.maxirq
 
 
-def rolling(img, pc, steps, rates, name):
+def rolling(img, pc, steps, rates, name, jerk=None):
     data = bytearray(TOTAL)
     rows, solved = [], []
+    # Synthetic half-step E pattern with 7/8 X deltas. Keep the primary
+    # ceiling fixed, without low-occupancy pacing or UART service.
+    def length(i):
+        return steps if jerk is None else round((i+1)*7.619)-round(i*7.619)
     for seq in range(3*CAPACITY):
         # Emulate publication of another ordinary X move, retiring the
         # active front first at capacity. Only extendLookahead is timed.
@@ -103,11 +113,18 @@ def rolling(img, pc, steps, rates, name):
         data[latest+F["joinFlags"]] = HOST | READY
         data[latest+F["flags"]] = 0
         data[latest+F["dir"]] = 0x11
-        struct.pack_into("<I",data,latest+F["delta"],steps)
-        struct.pack_into("<I",data,latest+layout.REMAINING,steps)
+        if jerk is not None:
+            e = seq % 2
+            data[latest+F["joinFlags"]] |= 8  # positive demand
+            data[latest+F["dir"]] |= 8 | (e<<7)
+            struct.pack_into("<I",data,latest+F["delta"]+12,e)
+            struct.pack_into("<f",data,latest+F[None]+layout.LOOKAHEAD[1]["speedE"],
+                             e*peaks[-1]/(length(seq)*256))
+        struct.pack_into("<I",data,latest+F["delta"],length(seq))
+        struct.pack_into("<I",data,latest+layout.REMAINING,length(seq))
         struct.pack_into("<I",data,latest+layout.ACCELERATION,ACCEL)
         struct.pack_into("<H",data,latest+layout.V_MAX,peaks[-1])
-        struct.pack_into("<f",data,latest+EXIT,160/peaks[-1])
+        struct.pack_into("<f",data,latest+EXIT,(160 if jerk is None else 152.38)/peaks[-1])
         if count >= 4:
             struct.pack_into("<H",data,latest+layout.V_START,100)
             struct.pack_into("<H",data,slots[-2]+layout.V_END,100)
@@ -120,17 +137,29 @@ def rolling(img, pc, steps, rates, name):
         # the end of the last slot. Compare every byte, including
         # the two protected fronts and the unmarked open tail.
         expected = data[:]
-        gain = 2*ACCEL*steps
+        distance = [0]
+        for j in range(count):
+            distance.append(distance[-1]+length(head+j))
         for i in range(2,count-1):
-            end = (count-1-i)*gain
-            bounds = [min(peaks[j:j+2])**2+(j-i)*gain for j in range(i,count-1)]
+            if jerk is not None:
+                # The E1 side alone determines the jump at the common rate.
+                one = head+i if (head+i)%2 else head+i+1
+                eligible = min(peaks[i:i+2]) / length(one) + 3 <= jerk*256
+                # These fixtures are homogeneous. With mixed barriers
+                # the independent minimum below would need a new end.
+                assert eligible == (jerk == 12)
+                if not eligible:
+                    continue
+            end = (distance[-1]-distance[i+1])*2*ACCEL
+            bounds = [min(peaks[j:j+2])**2+(distance[j+1]-distance[i+1])*2*ACCEL
+                      for j in range(i,count-1)]
             expected[slots[i]+F["joinFlags"]] |= GRID
             struct.pack_into("<I",expected,slots[i]+EXIT,min([end]+bounds))
-        result = invoke(img,pc,data,expected)
+        result = invoke(img,pc,data,expected,jerk)
         data = expected
         if seq >= CAPACITY:
             rows.append(result)
-            solved.append(invoke(img,pc,data,data))
+            solved.append(invoke(img,pc,data,data,jerk))
 
     for mode,cases in (("append",rows),("unchanged",solved)):
         ticks,stack,masked = zip(*cases)
@@ -153,3 +182,6 @@ if __name__ == "__main__":
     rolling(img,entry,4,[15238],"X4")
     rolling(img,entry,16,[15238,7000,2400,15238,9000],"X16 variable")
     rolling(img,entry,16,[1200],"X16 capped")
+    # All E changes pass at J12. All fail at J6 at this fixed rate.
+    for jerk in (12,6):
+        rolling(img,entry,None,[15238],f"X7/8 E0/1 J{jerk}",jerk)
