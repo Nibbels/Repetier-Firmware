@@ -112,6 +112,8 @@ Die Auswertung ermittelt pro G1 aus gezählten X/Y-Flanken und den nominellen Ti
 
 Für beliebige XY-Züge ist der Weg je Primärschritt `d = hypot(ΔX_mm, ΔY_mm)/n`. Bei einem gemeinsamen Bezugsweg d₀ ist die virtuelle Rate U = v/d₀, die physische Primärrate U × d₀/d. Damit hängen Übergang, Beschleunigung, Bremsenergie, Extrusionsvorhalt und Nachschub am selben Wegmaßstab. Zwei benachbarte Züge müssen weiterhin mit ihren jeweiligen **signierten** Motorprojektionen geprüft werden. Einen Wechsel des Bezugswegs darf man nicht als unveränderte Energie übertragen. Erfordert die allgemeine Lösung einen Eingriff in Timer1, sind zuerst die Kosten einer im Vordergrund vorbereiteten Umrechnung gegen die tatsächlichen Fristen zu prüfen. Der Zeitfaktor gehört weder als 5/6-Sonderfall noch als zusätzlicher ungeprüfter Modus in die Firmware.
 
-### Optionaler Forschungsauftrag für einen unabhängigen Worker
+### Forschungsauftrag abgeschlossen
+
+[Worker-Bericht](../coordination/tasks/Task0044-refill-research.md) und [Gegenprobe mit Timer0 und Advance](task0044-diagonal-clock.md). Der ursprüngliche Umfang folgt zur Einordnung.
 
 Arbeite ausschließlich an der Host-Gegenprobe auf d0848ea8, lokal und ohne Änderungen an Main, PR 266, Produktionsquellen oder 0032-Prüfwerkzeugen. Prüfe für die 24 schlechteren Acht-G1-Fälle, ob die Füllstandskorrektur, die Millisekundenauflösung oder die physische Ankunft die Schwankung verursacht. Vergleiche je eine isolierte Änderung mit denselben Ankunftszeiten und liefere den kleinsten Gegenfall einschließlich Zeit, Füllstand, XY-Sehnen und Rückpulsposition. Kontrolliere anschließend zwischen den bisherigen Stützstellen und mit gestörter Ankunft. Ziel ist eine kleinere Spanne ohne neue Queue-Leerläufe oder zusätzliche Rückpulse in der Bahnmitte. Keinen Parameter nur anhand der 24 Beispiele festschreiben. Die allgemeine Geschwindigkeits- und Bremsrechnung bleibt bei 0044, die gemeinsame Qualifikation bei 0032/0039.
