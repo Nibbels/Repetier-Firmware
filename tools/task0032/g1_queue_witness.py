@@ -220,6 +220,8 @@ class ManifestPlannerForeground:
     CALIBRATION_WAIT = PlannerForeground.CALIBRATION_WAIT
     calibration_observation = PlannerForeground.calibration_observation
     GRID_CALL = 'MoveQueue::extendLookahead('
+    REPEAT_CALL = 'MoveQueue::storeRepeat('
+    REPEAT, REPEAT_DONE = 32, 64
 
     def __init__(self, foreground, initial, expected, prefixes):
         self.fg, self.c, self.clock = foreground, foreground.c, foreground.clock
@@ -245,8 +247,11 @@ class ManifestPlannerForeground:
         self.count_events = [dict(cycle=0, count=self.count, kind='declared-prefix')]
         self.store_counts = Counter()
         self.pending_tail_commit = None
-        self.grid = GridWrites(self.slots.get)
+        self.repeats = {}  # physical slot -> second logical generation
+        self.grid = GridWrites(self.slot_identity)
         self.grid_transactions, self.pending_grid = [], None
+        self.repeat_transactions, self.pending_repeat = [], None
+        self.repeat_handoff = None
         self.active_bytes = set()
         self.active_generation = self.last_selected_generation = None
         self.pending_read = self.pending_write = None
@@ -290,6 +295,40 @@ class ManifestPlannerForeground:
         grid, = [pc for pc, kind in self.kinds.items() if kind == self.GRID_CALL]
         name = foreground.calls[grid]['name']
         self.grid_range = (grid, grid + self.c.img.sizes[name])
+        # storeRepeat can be inlined into the prepare owner by LTO.
+        repeat_names = [name for name, addr in self.c.img.symbols.items()
+                        if addr < 0x40000 and self.c.img.sizes[name] and
+                        name.startswith(self.REPEAT_CALL)]
+        if not repeat_names:
+            repeat_names = [name for name, addr in self.c.img.symbols.items()
+                            if addr < 0x40000 and self.c.img.sizes[name] and
+                            name.startswith(self.EXTRA_CALLS[1])]
+        repeat_name, = repeat_names
+        start, size = self.c.img.symbols[repeat_name], self.c.img.sizes[repeat_name]
+        self.repeat_range = (start, start+size)
+        sites = [pc for pc,(width,op,args,_) in self.c.img.code.items()
+                 if start+2 <= pc < start+size-8 and width == 4 and op == 'lds'
+                 and int(args[1],0) == self.queue+4
+                 and self.c.img.code.get(pc-2,(0,''))[1] == 'cli'
+                 and self.c.img.code.get(pc+4,(0,''))[1] == 'cpi'
+                 and self.c.img.code[pc+4][2][0] == args[0]
+                 and int(self.c.img.code[pc+4][2][1],0) == 3]
+        self.repeat_guard_pc, = sites
+        pc = self.repeat_guard_pc
+        raw = bytes(self.c.img.flash[pc-2:pc+8])
+        assert raw[:2] == b'\xf8\x94'
+        load = int.from_bytes(raw[2:4], 'little')
+        reg = (load >> 4) & 31
+        compare = int.from_bytes(raw[6:8], 'little')
+        assert load & 0xfe0f == 0x9000 and int.from_bytes(raw[4:6], 'little') == self.queue+4
+        assert compare & 0xf000 == 0x3000 and ((compare>>4)&15)+16 == reg
+        assert ((compare>>4)&0xf0)|(compare&15) == 3
+        assert self.c.img.code[pc+6][1] in ('brcs','brcc')
+        finish, = [name for name, addr in self.c.img.symbols.items()
+                   if addr < 0x40000 and self.c.img.sizes[name] and
+                   name.startswith('StepExecutor::finishQueuedSegment(')]
+        begin = self.c.img.symbols[finish]
+        self.repeat_finish_range = (begin, begin+self.c.img.sizes[finish])
         self.lookahead_original_read = self.c.read
         self.c.read = self.observe_lookahead_count_read
 
@@ -297,6 +336,8 @@ class ManifestPlannerForeground:
         # Forward exactly once. get() below only checks the existing SRAM
         # mirror; it never performs another peripheral/CPU read.
         value = self.lookahead_original_read(address)
+        if self.clock.instruction_pc == self.repeat_guard_pc:
+            self.observe_repeat_guard(address, value)
         matched = [(phase, binding) for phase, binding in self.lookahead_binding.items()
                    if self.clock.instruction_pc == binding['readPc']]
         if matched:
@@ -347,6 +388,83 @@ class ManifestPlannerForeground:
                         before=deepcopy(before), stores=[], countAtSelection=record['selection']['value'],
                         countAtCommit=value)
         return value
+
+    def slot_identity(self, slot):
+        first = self.slots.get(slot)
+        return None if first is None else (first, self.repeats.get(slot))
+
+    def update_latest(self, slot, snapshot):
+        first, second = self.slot_identity(slot)
+        self.generations[first]['latest'] = deepcopy(snapshot)
+        if second is not None:
+            self.generations[second]['latest'] = deepcopy(snapshot)
+
+    def observe_repeat_guard(self, address, count):
+        assert self.clock.vector is None and address == self.queue+4
+        assert not self.c.flag(7) and self.fg.mask_start is not None
+        assert self.pending_repeat is None and self.pending_tail_commit is None
+        assert count == self.count == self.c.get(self.queue+4)
+        if count < 3:
+            return
+        line = self.current_line()
+        assert line in self.expected and line not in self.generations
+        assert self.pending_write is None and not self.grid.open
+        assert any(row.get('planner',{}).get('kind') == self.EXTRA_CALLS[1] for row in self.fg.active)
+        slot = (self.write_index-1)%pl.QUEUE_CAPACITY
+        first = self.slots[slot]
+        state = self.generations[first]
+        assert self.fifo[-1] == first and slot not in self.repeats
+        assert state['activationCycle'] is None
+        a, b = self.snapshot(slot), self.snapshot(self.write_index)
+        assert a == state['latest']
+        self.check_geometry(a,state['expected'])
+        self.check_geometry(b,self.expected[line])
+        assert a['flags'] == b['flags'] == 0 and a['joinFlags'] & b['joinFlags'] & 128
+        assert a['endRate'] and b['startRate'] and b['endRate'] == 0
+        assert a['direction'] == b['direction'] and a['direction'] & 48 and not a['direction'] & 64
+        assert not (a['joinFlags'] ^ b['joinFlags']) & ~2
+        assert a['immutableHex'] == b['immutableHex']  # includes raw lookahead, deltas and fullSpeed
+        assert a['maximumRate'] == b['maximumRate'] and a['leadGain'] == b['leadGain']
+        assert a['remaining'] == b['remaining'] <= 255
+        self.pending_repeat = dict(line=line, generation=first, slot=slot,
+            guardPc=self.repeat_guard_pc, start=self.clock.now(), maskStart=self.fg.mask_start,
+            count=count, readIndex=self.read_index, writeIndex=self.write_index,
+            before=deepcopy(a), draft=deepcopy(b), stores=[])
+
+    def _repeat_store(self, slot, offset, old, value, line, now):
+        rec = self.pending_repeat
+        assert rec is not None and (rec['line'],rec['slot']) == (line,slot)
+        assert self.slot_identity(slot) == (rec['generation'],None)
+        assert not self.c.flag(7) and self.fg.mask_start == rec['maskStart']
+        assert (self.count,self.read_index,self.write_index) == (rec['count'],rec['readIndex'],rec['writeIndex'])
+        assert self.repeat_range[0] <= self.clock.instruction_pc < self.repeat_range[1]
+        before = rec['before']
+        expected = {pl.V_END:(before['endRate'] & 255,0),
+                    pl.V_END+1:(before['endRate'] >> 8,0),
+                    0:(before['joinFlags'],before['joinFlags'] & ~2),1:(0,self.REPEAT)}
+        assert offset in expected and expected[offset] == (old,value)
+        assert offset not in {x['offset'] for x in rec['stores']}
+        if offset == 1:
+            assert len(rec['stores']) == 3, 'repeat flag must publish the complete descriptor'
+        rec['stores'].append(dict(cycle=now,pc=self.clock.instruction_pc,offset=offset,
+            address=self.base+slot*pl.SLOT_SIZE+offset,old=old,value=value,interruptsEnabled=False))
+        if len(rec['stores']) == 4:
+            after = self.snapshot(slot)
+            assert all(after[k] == v for k,v in before.items() if k not in ('endRate','joinFlags','flags'))
+            assert after['endRate'] == 0 and after['joinFlags'] == before['joinFlags'] & ~2
+            assert after['flags'] == self.REPEAT
+            self.check_geometry(after,self.expected[line])
+            first = rec['generation']
+            self.repeats[slot] = line
+            self.generations[line] = dict(generation=line,slot=slot,expected=self.expected[line],
+                publication=deepcopy(after),latest=deepcopy(after),publicationCycle=now,
+                activationCycle=None,retirementCycle=None,consumed=0,nominal=[0,0,0,0],physicalXYZ=[0,0,0],repeatOf=first)
+            self.update_latest(slot,after)
+            self.publications.append(dict(cycle=now,generation=line,countBefore=self.count,countAfter=self.count,
+                readIndex=self.read_index,writeIndex=self.write_index,repeatOf=first,**after))
+            rec.update(end=now,after=deepcopy(after))
+            self.repeat_transactions.append(rec)
+            self.pending_repeat = None
 
     def bytes(self, name):
         address = self.c.img.addr(name)
@@ -418,11 +536,9 @@ class ManifestPlannerForeground:
         if kind in self.calibration_sites:
             row['planner']['returnPc'] = row['returnPc']
         if kind == self.GRID_CALL:
-            # This incremental observer still rejects repeat transactions.
-            # A normal publish must precede the suffix call, even if the
-            # ISR retires it before a zero-write suffix call returns.
+            # Normal or shared-slot publication must precede the suffix call.
             assert line in self.generations and self.pending_write is None
-            assert self.pending_tail_commit is None and self.pending_grid is None
+            assert self.pending_tail_commit is None and self.pending_grid is None and self.pending_repeat is None
             self.grid.begin()
             row['planner']['gridBefore'] = len(self.grid_transactions)
         if kind == self.EXTRA_CALLS[1]:
@@ -518,7 +634,7 @@ class ManifestPlannerForeground:
             assert 0 <= latest['endRate'] <= latest['maximumRate']
             assert latest['joinFlags'] == transaction['before']['joinFlags'] | 2
             self.check_geometry(latest, state['expected'])
-            state['latest'] = latest
+            self.update_latest(slot,latest)
             transaction.update(end=now, after=deepcopy(latest))
             self.tail_transactions.append(transaction)
             record['publication'] = transaction
@@ -530,7 +646,9 @@ class ManifestPlannerForeground:
         call, = calls
         assert call['planner']['line'] == line
         assert self.pending_tail_commit is None and self.pending_write is None
-        assert self.fifo and self.fifo[-1] == line, 'repeat ownership not yet observed'
+        assert self.fifo
+        tail = self.generations[self.fifo[-1]]['slot']
+        assert self.repeats.get(tail,self.fifo[-1]) == line
         pc = self.clock.instruction_pc
         assert self.grid_range[0] <= pc < self.grid_range[1]
         assert self.fg.mask_start is not None and not self.c.flag(7)
@@ -566,10 +684,10 @@ class ManifestPlannerForeground:
             assert after['joinFlags'] == before['joinFlags'] | GRID
             self.check_geometry(after, state['expected'])
             read, write, count, epoch, suffix = self.grid.guard
-            assert epoch == record['maskStart'] and suffix[0] == (slot, generation)
+            assert epoch == record['maskStart'] and suffix[0] == (slot, self.slot_identity(slot))
             record.update(after=deepcopy(after), readIndex=read, writeIndex=write,
                           count=count, suffix=suffix)
-            state['latest'] = after
+            self.update_latest(slot,after)
             self.grid_transactions.append(record)
             self.pending_grid = None
 
@@ -612,6 +730,9 @@ class ManifestPlannerForeground:
                     assert slot in self.slots, 'grid wrote unpublished slot'
                     self._grid_store(slot, offset, old, value, line, now)
                     self.store_counts['grid'] += 1
+                elif self.pending_repeat is not None:
+                    self._repeat_store(slot,offset,old,value,line,now)
+                    self.store_counts['repeat'] += 1
                 elif slot in self.slots:
                     self._old_tail_store(slot, offset, old, value, line, now)
                     self.store_counts['oldTail'] += 1
@@ -621,9 +742,21 @@ class ManifestPlannerForeground:
                     self.store_counts['unpublished'] += 1
             else:
                 assert self.clock.vector == 17
+                if offset == 1 and (value & self.REPEAT_DONE) and not (old & self.REPEAT_DONE):
+                    assert old & self.REPEAT and value == old | self.REPEAT_DONE
+                    assert slot in self.repeats and self.repeat_handoff is None
+                    first, second = self.slot_identity(slot)
+                    assert self.active_generation == first and self.fifo[0] == first
+                    assert self.repeat_finish_range[0] <= self.clock.instruction_pc < self.repeat_finish_range[1]
+                    assert self.snapshot(slot)['remaining'] == 0
+                    state = self.generations[first]
+                    assert state['activationCycle'] is not None and state['retirementCycle'] is None
+                    self.repeat_handoff = dict(first=first,second=second,slot=slot,cycle=now)
+                    state['retirementCycle'] = now
+                    self.retirements.append(dict(cycle=now,generation=first,slot=slot,countAfter=self.count,sharedSlotRetained=True))
             return
         if q <= address < q+5 and self.clock.vector is None:
-            assert not self.grid.open, 'grid changed ring metadata'
+            assert not self.grid.open and self.pending_repeat is None, 'in-place publication changed ring metadata'
         if address == q+3:
             assert self.clock.vector is None and self.pending_write is None
             assert value == (self.write_index + 1) % pl.QUEUE_CAPACITY
@@ -671,9 +804,16 @@ class ManifestPlannerForeground:
                 kind = 'publish'
             else:
                 assert self.clock.vector == 17 and value == old - 1 and not c.flag(7)
-                assert self.fifo and self.pending_read == self.fifo[0] == self.last_selected_generation
-                generation = self.fifo.popleft()
+                assert self.fifo and self.pending_read == self.fifo[0]
+                first = self.fifo.popleft()
+                slot = self.generations[first]['slot']
+                generation = self.repeats.get(slot,first)
+                assert generation == self.last_selected_generation
                 state = self.generations[generation]
+                if generation != first:
+                    assert self.generations[first]['retirementCycle'] is not None
+                    assert self.snapshot(slot)['flags'] & self.REPEAT_DONE
+                    del self.repeats[slot]
                 assert state['activationCycle'] is not None and state['retirementCycle'] is None
                 assert self.snapshot(state['slot'])['remaining'] == 0
                 assert self.pending_tail_commit is None
@@ -692,6 +832,11 @@ class ManifestPlannerForeground:
             assert self.activation_range[0] <= self.clock.instruction_pc < self.activation_range[1]
             generation = self.active_generation
             assert generation is not None
+            if self.repeat_handoff is not None and generation == self.repeat_handoff['first']:
+                rec = self.repeat_handoff
+                assert self.c.get(q,2) == self.base+rec['slot']*pl.SLOT_SIZE
+                generation = rec['second']
+                self.active_generation = self.last_selected_generation = generation
             state = self.generations[generation]
             assert state['activationCycle'] is None and self.pending_tail_commit is None
             snapshot = self.snapshot(state['slot'])
@@ -704,6 +849,7 @@ class ManifestPlannerForeground:
 
     def before_vector(self):
         assert self.pending_grid is None and not self.grid.expected, 'IRQ interrupted grid publication'
+        assert self.pending_repeat is None and self.repeat_handoff is None
         assert self.vector_before is None and not self.active_bytes and self.pending_read is None
         generation = self.active_generation
         snapshot = self.snapshot(self.generations[generation]['slot']) if generation is not None else None
@@ -722,7 +868,15 @@ class ManifestPlannerForeground:
         if generation is not None:
             state = self.generations[generation]
             after = self.snapshot(state['slot'])
-            consumed = before['snapshot']['remaining'] - after['remaining']
+            if self.repeat_handoff is not None:
+                rec = self.repeat_handoff
+                assert generation == rec['first'] and state['slot'] == rec['slot']
+                second = self.generations[rec['second']]
+                assert second['activationCycle'] is not None and self.active_generation == rec['second']
+                assert after['remaining'] == second['expected']['primarySteps']
+                consumed = before['snapshot']['remaining']  # observed zero before the reload
+            else:
+                consumed = before['snapshot']['remaining'] - after['remaining']
             assert consumed in (0, 1)
             assert not consumed or clock.vector == 17
             if consumed:
@@ -765,6 +919,7 @@ class ManifestPlannerForeground:
             assert state['physicalXYZ'] == state['expected']['deltaSigned'][:3]
         active = self.active_generation
         active_gain = self.generations[active]['latest']['leadGain'] if active is not None else 0
+        self.repeat_handoff = None
         self.vector_before = None
         return dict(generation=generation, primarySlots=consumed, nominalEDelta=delta[3],
                     nominalXYZ=delta[:3], physicalXYZ=observed,
@@ -774,7 +929,8 @@ class ManifestPlannerForeground:
         return (not self.fifo and self.count == 0 and self.active_generation is None
                 and len(self.logical_commits) == len(self.expected)
                 and self.pending_tail_commit is None and self.pending_read is None and self.pending_write is None
-                and self.pending_grid is None and not self.grid.open)
+                and self.pending_grid is None and not self.grid.open
+                and not self.repeats and self.pending_repeat is None and self.repeat_handoff is None)
 
     def report(self, foreground):
         assert self.can_finish() and not self.active_bytes and self.vector_before is None
@@ -806,7 +962,7 @@ class ManifestPlannerForeground:
         occupancy = Counter()
         for a, b in zip(self.count_events, self.count_events[1:]):
             occupancy[a['count']] += b['cycle'] - a['cycle']
-        slots = [row['slot'] for row in self.publications]
+        slots = [row['slot'] for row in self.publications if 'repeatOf' not in row]
         for call in self.calls:
             if call['kind'] == self.EXTRA_CALLS[3] and call['lookahead']['publication'] is not None:
                 validate_tail_publication(call['lookahead']['publication'], call['lookahead'],
@@ -820,7 +976,13 @@ class ManifestPlannerForeground:
             assert cycles == sorted(set(cycles)) and call['start'] < cycles[0] <= cycles[-1] < call['end']
             mask, = [(a,b) for a,b in intervals if all(a <= cycle < b for cycle in cycles)]
             assert mask[0] == record['maskStart']
+        for record in self.repeat_transactions:
+            cycles = [record['start']] + [s['cycle'] for s in record['stores']]
+            assert cycles == sorted(set(cycles)) and record['end'] == cycles[-1]
+            mask, = [(a,b) for a,b in intervals if all(a <= cycle < b for cycle in cycles)]
+            assert mask[0] == record['maskStart']
         return dict(lookaheadSchema=LOOKAHEAD_SCHEMA,
+            repeatSchema='shared-slot-logical-generations-v1',repeatTransactions=self.repeat_transactions,
             gridSchema='live-suffix-generation-mask-v1', gridTransactions=self.grid_transactions,
             publications=self.publications, activations=self.activations,
             retirements=self.retirements, pointerSelections=self.selections, pointerReleases=self.releases,
