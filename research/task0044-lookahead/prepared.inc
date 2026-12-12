@@ -1,0 +1,84 @@
+// Host-only probe. Use real prepared profiles as storage inputs. No
+// cross-axis energy transfer is assumed and no timer output is driven.
+const auto bits44 = [](float f) {
+    uint32_t v;
+    static_assert(sizeof(v) == sizeof(f), "binary32");
+    std::memcpy(&v,&f,sizeof(v));
+    return v;
+};
+for (unsigned path = 0; path < 6; ++path) {
+    const char* names[] = {"X16","X16/15","feeds","X+E","circle","circle+E"};
+    study::CellStore<1,6> cells;
+    unsigned head = 0, depth = 0, sent = 0;
+    unsigned minimum = 48, maximum = 0, sum = 0, full = 0, wide = 0;
+    const unsigned count = 2048;
+    for (unsigned done = 0; done < count; ++done) {
+        while (sent < count && depth < 48) {
+            const unsigned j = sent;
+            int32_t steps[4] = {16,0,0,0};
+            if (path == 1) steps[0] -= j%2;
+            if (path == 3) steps[3] = 1+j%2;
+            if (path >= 4) {
+                // A 512-chord closed polygon of radius 1304 fixture steps.
+                const double angle = 6.2831853071795864769 / 512;
+                steps[0] = std::lround(1304*std::cos(angle*(j+1))) -
+                           std::lround(1304*std::cos(angle*j));
+                steps[1] = std::lround(1304*std::sin(angle*(j+1))) -
+                           std::lround(1304*std::sin(angle*j));
+                if (path == 5) steps[3] = 1+j%2;
+            }
+            PrintLine m{};
+            float distances[4];
+            for (uint8_t a = 0; a < 4; ++a) {
+                m.setAxisSteps(a,steps[a]);
+                distances[a] = std::abs(steps[a])*Printer::mmPerStep(a);
+            }
+            m.setSegmentGeometry(distances,depth >= MOVE_CACHE_LOW);
+            const float feed = path == 2 ? 100-j%5 : 100;
+            assert(MotionPlanner::prepareCheckedMove(m,distances,feed,depth,true));
+            const auto& g = m.lookahead;
+            const auto& p = m.stepProfile;
+            study::Prepared record{};
+            for (unsigned a = 0; a < 4; ++a) record.delta[a] = m.delta[a];
+            record.steps = m.stepsRemaining;
+            record.primary = m.primaryAxis;
+            record.direction = m.dir;
+            record.flags = m.flags;
+            record.join = m.joinFlags;
+            record.task = m.task;
+            record.peak = p.vMax;
+            record.advance = p.advanceL;
+            record.acceleration = g.accelerationPrim;
+            record.distance = bits44(g.distance);
+            record.fullSpeed = bits44(m.fullSpeed);
+            record.xyzNorm = bits44(sqrtf(RMath::sqr(g.speedX)+RMath::sqr(g.speedY)+RMath::sqr(g.speedZ)));
+            record.absE = bits44(fabsf(g.speedE));
+            const unsigned i = (head + depth)%48;
+            if (!cells.put(i,record)) {
+                assert(depth >= 24);
+                break;
+            }
+            const auto decoded = cells.unpack(i);
+            assert(decoded.fullSpeed == record.fullSpeed && decoded.xyzNorm == record.xyzNorm);
+            assert(decoded.absE == record.absE && decoded.distance == record.distance);
+            assert(decoded.acceleration == record.acceleration && decoded.peak == record.peak);
+            if (!cells.single(i)) ++wide;
+            ++sent;
+            ++depth;
+        }
+        assert(depth);
+        if (done >= 512 && done < 1536) {
+            sum += depth;
+            if (minimum > depth) minimum = depth;
+            if (maximum < depth) maximum = depth;
+            if (depth == 48) ++full;
+        }
+        cells.drop(head);
+        head = (head+1)%48;
+        --depth;
+    }
+    assert(sent == count && !depth && !cells.occupied());
+    if (path == 0) assert(minimum == 48);
+    std::printf("prepared %-9s slots %u..%u avg %.2f full %u/1024 extended %u/2048\n",
+                names[path],minimum,maximum,sum/1024.,full,wide);
+}
