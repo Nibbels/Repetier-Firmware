@@ -82,7 +82,7 @@ template<class Speed> static Error ramp(const char* label, uint32_t drop, Speed 
 
 static void integerBounds() {
     std::mt19937 rnd(440048);
-    uint32_t nearWorst=0, corrected=0;
+    uint32_t nearWorst=0, corrected=0, fallback=0;
     for (unsigned j=0; j<200000; ++j) {
         const uint16_t d=1+rnd()%65535;
         const uint32_t minN=(d+1)/2;
@@ -92,6 +92,10 @@ static void integerBounds() {
         const uint32_t e=rnd()%976562501;
         const uint32_t expected=uint64_t(e)*n/d;
         assert(ratio.split(e)==expected && ratio.exact(e)==expected);
+        const uint32_t k=uint32_t((uint64_t(n)<<31)/d);
+        const uint32_t candidate=certified(e,k);
+        if (candidate == UINT32_MAX) ++fallback;
+        else assert(candidate == expected);
         const uint32_t lower=ratio.floor16(e,ratio.fraction>>16);
         assert(ratio.once16(e)==lower && lower<=expected);
         assert(expected-lower<=(e+65535u)/65536u);
@@ -110,9 +114,12 @@ static void integerBounds() {
         const auto want=(g-(high-low))/2 <= (high>>5) ? high : 976562500;
         assert(study::peakTarget(m,low,high)==want);
     }
-    assert(corrected>0 && nearWorst>0);
-    std::printf("PASS 200000 ratio and peak checks, corrected %u, Q16 max deficit %u\n",
-                corrected,nearWorst);
+    // Right endpoint excluded. The next energy value requires fallback.
+    assert(certified(1u<<29,0x80000003u) == 1u<<29);
+    assert(certified((1u<<29)+1,0x80000003u) == UINT32_MAX);
+    assert(corrected>0 && nearWorst>0 && fallback>0 && fallback<200000);
+    std::printf("PASS 200000 ratio and peak checks, corrected %u, Q16 max deficit %u, "
+                "Q31 fallbacks %u\n",corrected,nearWorst,fallback);
 }
 
 int main() {

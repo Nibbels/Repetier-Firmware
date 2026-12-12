@@ -97,6 +97,28 @@ def prepared_path(label, rows):
 
 def check_path(label, scales, steps, drops, ceilings, caps):
     n = len(scales)
+    ratios = [b/a for a,b in zip(scales,scales[1:])]
+    changed = [r for r in ratios if r != 1]
+    compact = sum(max(r.numerator,r.denominator) <= 65535 for r in changed)
+    # Form coefficients with arbitrary precision here. This measures
+    # eligibility only, not the AVR cost of obtaining the coefficient.
+    unit = 1<<31
+    coeff = [int(r*unit) for r in ratios]
+    attempts, ambiguous = [0,0], [0,0]
+
+    def transfer(e,j,phase):
+        exact = project(e,scales[j],scales[j+1])
+        r = ratios[j]
+        if r != 1:
+            attempts[phase] += 1
+            k = coeff[j]
+            low, high = e*k//unit, (e*k+max(0,e-1))//unit
+            if not (F(1,2) <= r <= 2) or (r != 2 and low != high):
+                ambiguous[phase] += 1
+            else:
+                assert low == exact
+        return exact
+
     gains = [d*length for d,length in zip(drops, steps)]
     u = solve(scales, gains, caps)
     e = 0
@@ -124,7 +146,7 @@ def check_path(label, scales, steps, drops, ceilings, caps):
         if i+1 < n:
             dest = scales[i+1]
             independent_rises += project(u[i+1], F(Q), dest)/dest > planned_out/s
-            incoming = project(e, s, dest)
+            incoming = transfer(e,i,0)
             assert bool(e) == bool(incoming)  # nominal test paths have no one-sided rest
             assert incoming/dest <= e/s < (incoming+1)/dest
             maxloss = max(maxloss, sqrt(e/s)-sqrt(incoming/dest))
@@ -141,11 +163,14 @@ def check_path(label, scales, steps, drops, ceilings, caps):
             j = owner[k]
             e = max(0, e-drops[j])
             if k+1 < len(owner) and owner[k+1] != j:
-                transferred = project(e, scales[j], scales[j+1])
+                transferred = transfer(e,j,1)
                 assert bool(e) == bool(transferred)
                 e = transferred
             assert e <= trace[k+1]
         assert not e
+    print(f"Ratios {label}: {compact}/{len(changed)} changed fit u16, "
+          f"{len(set(changed))} distinct, Q31 fallback nominal {ambiguous[0]}/{attempts[0]} "
+          f"braking {ambiguous[1]}/{attempts[1]}")
     print(f"PASS {label}: {len(trace)} stops, independently rounded rises "
           f"{independent_rises}, max downward join error {maxloss:.8f} mm/s")
     return independent_rises

@@ -93,6 +93,19 @@ inline float perSteps(float v, uint32_t n) {
     return v/float(n);
 }
 
+// For *any* squared ratio r in [1/2,2], including fractions wider than
+// the Ratio kernels below. k = floor(r * 2^31), with 0 encoding r = 2.
+// A caller must supply a proven coefficient. Fail closed if its interval
+// crosses an integer. UINT32_MAX means "requires exact fallback", never E.
+inline uint32_t certified(uint32_t e, uint32_t k) {
+    if (!k) return e+e;
+    const uint64_t p = uint64_t(e)*k;
+    const uint32_t lo = uint32_t(p) & 0x7fffffffUL;
+    if (lo+e > 0x80000000UL) return UINT32_MAX;
+    // floor(p/2^31), without a variable-length 64-bit shift.
+    return (uint32_t(p>>32)<<1) | uint32_t((uint32_t(p)&0x80000000UL)!=0);
+}
+
 // Squared scale ratio n/d in [1/2,2], 16-bit factors, E <= 31250^2.
 // These are projection kernels only. Admission must check the receiver
 // ceiling, acceleration, mechanical limits and one-sided rest separately.

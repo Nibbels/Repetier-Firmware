@@ -84,4 +84,5 @@ PROBE uint32_t prep44() { return ratio44.prepare(); }
 PROBE uint32_t fixed44(uint32_t x) { return ratio44.exact(x); }
 PROBE uint32_t cached44(uint32_t x) { return ratio44.floor16(x,ratio44.fraction>>16); }
 PROBE uint32_t once44(uint32_t x) { return ratio44.once16(x); }
+PROBE uint32_t certified44(uint32_t x) { return certified(x,entry44); }
 int main() { return 0; }

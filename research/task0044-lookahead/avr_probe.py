@@ -149,8 +149,12 @@ def elementary(t):
         fraction = ((num%den)<<32)//den
         t.put("ratio",struct.pack("<HHI",num,den,fraction))
         assert t.call("prep") == fraction
+        k = ((num<<31)//den) & 0xffffffff
+        t.put("entry",struct.pack("<I",k))
         for e in (6400**2,15238**2,1,0,31250**2,65535,65536):
             exact = e*num//den
+            safe = not k or (e*k>>31) == ((e*k+max(0,e-1))>>31)
+            assert t.call("certified",e) == (exact if safe else 0xffffffff)
             for name in ("project","split","fixed"):
                 assert t.call(name,e) == exact, (num,den,e,name)
             near = t.call("cached",e)
