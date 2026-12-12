@@ -1,5 +1,7 @@
 # Task0044 – Vollabbruch und STEP-Abstände auf dem gemeinsamen Quellstand
 
+Der [ausgewählte Stand für Advance](#auswahl-für-den-extrusionsvorhalt) ergänzt die Vorschau und ersetzt die früheren Rückpulsmessungen als Entscheidungshilfe. Die bisherigen Versuche bleiben als Vergleich erhalten.
+
 ## Abgleich vom 12. Dezember 2026
 
 [27c172ed](https://github.com/Nibbels/Repetier-Firmware/commit/27c172ed51cadb55588386fe504c3a831613d0cd) enthält Main 9336c501. Die vier Konflikte betrafen Prüfinfrastruktur. Das EEPROM-Replay ruft die Advance-Persistenz und die Reservierung des früheren Digit-CMP-Feldes auf. Die Planer-Vorrichtung behält beide Flow-Layouts. Die Quellenbindungen der Nachschub- und E-Analyse beziehen sich auf die neuen PrintJob- und Queue-Fassungen. 24 Git-Blob- und 16 SHA-256-Bindungen wurden abgeglichen. Der [26er-Satz](task0044-queue-patch.md#reproduktion-und-offene-abnahme) und die sechs Ergänzungen task0044-advance, task0044-chords, task0032-g1-activity, eeprom-storage, task0034-terminal-stop und cu062-terminal-owner bestanden lokal.
@@ -110,12 +112,70 @@ Am [PR-Kopf c9d31851](https://github.com/Nibbels/Repetier-Firmware/commit/c9d318
 
 Fehler lokal reproduziert. Von 16 Quellen änderte sich nur die oben geprüfte Restlängenlesung in StepExecutor.cpp. Zwischen den beiden Lesepositionen liegen weder Schritt noch Veröffentlichung. Der Nachweis für die nominale Ankunftsgrenze bleibt gültig. Nach Aktualisierung genau dieses Hashs bestanden lokal 168 Manifeste, je 21.504 Zeitfenster und Abbruchpräfixe sowie drei Gegenbeispiele. Keine Übernahme von Laufzeitnachweisen.
 
-[Der Hosttest](../tests/task0044-chords.py) ergänzt 1.000 mal 0,05 mm bei F3600 in exakt gleicher X/Y-Richtung, 0,002 mm E je G1, ohne Zulieferpause. Start (10, 10), Rest null. Im Gegensatz zur 3:4-Bahn runden die beiden Achsen genau gleichzeitig. Alle zwölf Stufen ergeben 512 Netto-E-Schritte. Die hohen Rückpulszahlen besonders bei L28 bis L31 und L40 sind eine offene Qualitätsfrage. Die Testgrenzen sichern gegen eine weitere Verschlechterung. Eine kleinere Rückpulszahl allein beweist weder ausreichende Druckanpassung noch bessere Druckqualität.
+[Der Hosttest](../tests/task0044-chords.py) ergänzt 1.000 mal 0,05 mm bei F3600 in exakt gleicher X/Y-Richtung, 0,002 mm E je G1, ohne Zulieferpause. Start (10, 10), Rest null. Im Gegensatz zur 3:4-Bahn runden die beiden Achsen genau gleichzeitig. Alle zwölf Stufen ergeben 512 Netto-E-Schritte. Die damals hohen Rückpulszahlen besonders bei L28 bis L31 und L40 führten zur unten beschriebenen Änderung. Die Testgrenzen sichern gegen eine weitere Verschlechterung. Eine kleinere Rückpulszahl allein beweist weder ausreichende Druckanpassung noch bessere Druckqualität.
 
-Der [gelinkte Versuch](../tools/task0044/task0044-timed-admission.py) verwendet am warmen RF1000 je 1.000 Schritte X und Y als **Startposition**, 152,38 Schritte/mm, nummerierte 26-Byte-Rahmen und 20 vorgelegte G1. Er zählt auch beide Flanken auf PF6, kontrolliert die beiden Motorpositionen sowie die Zielkoordinaten, die physische E-Bilanz und den Stillstand. Die reguläre native CI führt 35 G1 bei L30 als zusätzliche Funktionskontrolle aus. Für den Langlauf auf einem vollständigen nativen Archiv je L0, L20, L24 bis L32 und L40 wiederholen, hier mit L30 als Beispiel.
+Der [gelinkte Versuch](../tools/task0044/task0044-timed-admission.py) verwendet am warmen RF1000 je 1.000 Schritte X und Y als **Startposition**, 152,38 Schritte/mm, nummerierte 26-Byte-Rahmen und 20 vorgelegte G1. Er zählt auch beide Flanken auf PF6, kontrolliert die beiden Motorpositionen sowie die Zielkoordinaten, die physische E-Bilanz und den Stillstand. Die native CI enthält die kurze Funktionskontrolle über 35 G1 und den vollständigen Lauf über 1.000 G1 bei L30. Für den Langlauf gilt die in der neuen Hostkontrolle beobachtete Zahl von 18 Rückpulsen als Regressionsgrenze. Das ist kein mechanischer Grenzwert. Für den Langlauf auf einem vollständigen nativen Archiv je L0, L20, L24 bis L32 und L40 wiederholen, hier mit L30 als Beispiel.
 
 ```sh
 python3 -B tools/task0044/task0044-timed-admission.py --artifacts "$native" --case diagonal --moves 1000 --prefill 20 --advance 30
 ```
 
 Der [PR-Prüfeintrag](https://github.com/Nibbels/Repetier-Firmware/pull/265) trennt Host, gelinkte Zusatzversuche und CI. Bei 1.000 G1 müssen 5.387 X, 5.387 Y und netto 512 E erreicht sein. Für die E/DMS-Abnahme bleiben reale Versorgung, Verhalten der einzelnen Stufen und die Druckwirkung zu bewerten. Weder der Advance-Werkswert noch gespeicherte Einstellungen ändern sich durch die Prüfung.
+
+## Auswahl für den Extrusionsvorhalt
+
+[4b92d8d9](https://github.com/Nibbels/Repetier-Firmware/commit/4b92d8d9b9d5d8670be910420c60a38f9c526b41) ist die direkte Kontrolle mit dem gleichen Nachschub, 40 Bewegungsplätzen, zwei Kommandos, L20 und der späteren Restlängenlesung. Das Firmwareverzeichnis hat die Git-ID `916d6764f9c74292abec0f30762891ab63c1e4ad`. Der dort ergänzte 45°-Test zeigt auf genau dieser Bahn eine Häufung von Rückpulsen bei L28 bis L31 und L40. Beide Achsen runden gleichzeitig. Die auf fünf oder sechs Primärschritte verteilte gleiche Extrusionsvorgabe ergibt unterschiedliche Q16-Verstärkungen. Beim Absenken des Vorhalts kann bereits ein einzelner Wechsel über eine ganze Schrittgrenze einen negativen Auftrag erzeugen. Das passiert auch bei unveränderter positiver Nettoextrusion. Der Effekt hängt von Bahn, Ausgangsposition, Takt und L ab.
+
+### Regel und Grenzen
+
+1. Wie bisher ergibt das Produkt aus tatsächlicher Primärrate und Q16-Verstärkung den Sollvorhalt. Steigende Werte werden wie bisher abgerundet. Ganzzahlige Ziele, insbesondere null, werden exakt übernommen.
+2. Bei fallendem, gebrochenem Ziel und positivem offenem E-Saldo wird ebenfalls abgerundet. Ein ausstehender positiver Schritt kann die Abnahme aufnehmen.
+3. Ohne solchen positiven Saldo bleibt höchstens der Bruchteil bis zum nächsthöheren ganzen Schritt stehen. Das geht nur, wenn der bisherige Vorhalt bereits mindestens so hoch war. Damit ist der Fehler betragsmäßig kleiner als ein Schritt. Interne Skalen, Vorzeichenregeln, nominale Rundungsreste, Achsraten und Jerk bleiben unverändert. Es gibt keinen zusätzlichen Puffereintrag und keinen neuen Zustand.
+4. Die [Aktualisierung](../Repetier/StepExecutor.cpp) multipliziert weiterhin außerhalb des Interruptschutzes. Unter der bisherigen Sperre folgen die unveränderten Freigabetests und die [gemeinsame Auswertung von Vorhalt und Saldo](../Repetier/ExtrusionOutput.h). Die Änderung von `pendingSteps_` entspricht exakt der von `leadSteps_`. Die von SenseOffset verwendete Differenz bleibt gleich. Das ist keine neue DMS-Freigabe. Die Nullsetzung und das physische Abarbeiten der Restschritte bleiben eigenständig.
+
+Für ein fallendes Ziel liegt das Ergebnis zwischen dem bisherigen Wert und dem abgerundeten Ziel. Daher kann auch am oberen Ende der zugelassenen Produkte niemals ein Vorhalt von 16.384 entstehen. Der [Hosttest](../tests/task0044-stream.inc) prüft 1.344 Kombinationen von altem Vorhalt, nominalem Saldo, Ziel und Bruchteil einschließlich der Grenzwerte und der anschließenden Freigabe auf null.
+
+### Wirkung auf die Ankunftsgrenze
+
+Sei F das abgerundete Ziel, L der veröffentlichte Vorhalt und h = L − F. Dann ist h entweder 0 oder 1. Ein positiver Sprung von L kann höchstens so groß wie der positive Sprung von F sein. Für jeden Wechsel gilt
+
+```text
+max(0, L_alt − L_neu) + h_neu
+    = max(0, L_alt − F_neu)
+    ≤ max(0, F_alt − F_neu) + h_alt
+```
+
+Über aufeinanderfolgende Aktualisierungen fällt die innere Summe der h-Terme weg. Ein beliebiger Fenstereinstieg kann also je zusammenhängendem Abschnitt höchstens **eine** zusätzliche negative Einheit einbringen. Auch bei gleichbleibendem abgerundetem Ziel kann ein positiver Auftrag diese Einheit freigeben. Die [Berechnung der E-Anforderungen](../tools/task0032/e-demand-window.py) deckt diesen Fall ausdrücklich ab. Bei einem isolierten Schritt sowie an einer fallenden Segmentgrenze wird der mögliche Übertrag ebenfalls berücksichtigt. Ein synthetischer Einzelschritt mit Verstärkung 1.310 und Beschleunigung 228.570 erhält so die obere Grenze 15 statt 14. Das ist eine rechnerische Obergrenze. Die zulässige physische Nachführung bleibt bei 0032 zu prüfen.
+
+Die 247.730 Rechenkontrollen enthalten auch 4.096 Verläufe mit wechselnder Saldenrichtung. Das unabhängige Modell begrenzt den alten Vorhalt auf das zulässige ganzzahlige Intervall. Der [Flankentest](../tools/task0044/task0044-advance-attribution.py) prüft die tatsächlichen Änderungen im gelinkten Programm gegen dieses Modell. Die Sperrzeit und die E-Versorgung werden erneut am Bild ausgewertet. Für die globale Last wird keine Laufzeitgrenze aus den alten Bildern übertragen.
+
+### Vergleich mit direkter Kontrolle
+
+Produktionsbaum `2c8d81ba85ad017dccd5681a2e47e45c3c6e51f6`. Der folgende lokale Versuch verwendet den oben beschriebenen gekoppelten Aufbau und je 1.000 G1. Der angegebene SHA-256 des RF1000-ELF ist `237a3a712cdfae571d22958fa1b304a44521801c2c833dbcaa850ae185ac023a`. Die CI-Nachweise sind gesondert im [PR](https://github.com/Nibbels/Repetier-Firmware/pull/265) zu prüfen.
+
+| Fall | Rückpulse vorher | Rückpulse mit neuer Rundung | Netto E | Mittlere Bahngeschwindigkeit vorher → nachher in mm/s |
+|---|---:|---:|---:|---:|
+| X gerade L20 | 4 | 6 | 512 | 12,93 → 12,87 |
+| X gemischt L20 | 7 | 7 | 668 | 15,79 → 15,72 |
+| 45° L0 | 0 | 0 | 512 | 13,72 → 13,71 |
+| 45° L20 | 7 | 3 | 512 | 13,74 → 13,70 |
+| 45° L24 | 7 | 4 | 512 | 13,74 → 13,69 |
+| 45° L25 | 7 | 4 | 512 | 13,74 → 13,69 |
+| 45° L26 | 8 | 4 | 512 | 13,74 → 13,69 |
+| 45° L27 | 8 | 4 | 512 | 13,74 → 13,71 |
+| 45° L28 | 145 | 8 | 512 | 13,71 → 13,69 |
+| 45° L29 | 479 | 7 | 512 | 13,65 → 13,71 |
+| 45° L30 | 513 | 7 | 512 | 13,66 → 13,71 |
+| 45° L31 | 517 | 6 | 512 | 13,66 → 13,70 |
+| 45° L32 | 8 | 5 | 512 | 13,74 → 13,70 |
+| 45° L40 | 423 | 10 | 512 | 13,67 → 13,70 |
+
+Die Q16-Änderung wirkt direkt auf E. Über die Rechenzeit des gelinkten Programms ändern sich auch die Zeitpunkte des nächsten G1. Auf der X-Geraden treten zwei Rückpulse mehr auf. Die Variation der Sollrate steigt dort von 30,09 auf 32,28 mm/s. Bei der Mischung steigt sie von 253,31 auf 259,42 mm/s. Die ausgeprägten Schwankungen der Schrittperioden auf der 45°-Bahn bleiben bestehen. Die Änderung reduziert dort vor allem die E-Richtungswechsel. Eine mechanische Verbesserung oder ein allgemeiner Geschwindigkeitsgewinn ist nicht belegt.
+
+Bei den 126 gemischten Hostfolgen mit festen Ankunftsabständen sinkt die Summe der Rückpulse von 4.830 auf 479. 115 Folgen verbessern sich, elf bleiben gleich. Die 126 Fahrzeiten, Schrittbilanzen, Zahlen der Täler und berichteten Variationen bleiben identisch. Eine zusätzliche lokale Stichprobe mit 27 Ausschnitten aus 15 privaten Eingaben, vier festen Ankunftsabständen und L0, L20, L32, L40 zeigte in 432 Vergleichen gleiche X-, Y- und Netto-E-Bilanzen, Bewegungszeiten und Prüfsummen über die Timerperioden. Bei L20 sinkt die Summe der Rückpulse von 8.414 auf 190. Die Stichprobe ist außerhalb des Repositorys entstanden und ersetzt die reproduzierbaren synthetischen Kontrollen nicht.
+
+Die einfache Rundung zum bisherigen Vorhalt allein erhöhte die Rückpulse der 3:4-Bahn L20 von zwei auf drei. Die gewählte Fassung mit positivem Saldo hält die bisherige Grenze von zwei ein. Sie verlangt 62 Byte mehr Flash je Board und kein zusätzliches statisches SRAM. Lokal bleiben nach beiden Pflichtreserven 7.384, 50, 90 und 4.886 Byte in der bisherigen Reihenfolge. Die getrennten UI-Änderungen von A sind darin nicht enthalten.
+
+Die lokale bedingte Timer1-Analyse schließt auf allen vier gelinkten Bildern. Der grobe obere Wert für den Timer1-Rumpf bei angenommener Gruppe eins steigt bei jedem Board um 42 Takte. Das ist keine gemessene Verlängerung jedes Aufrufs. Die Oberwerte für den azyklischen maskierten Rumpf bleiben bei 2.154, 2.160, 2.160 und 2.135 Takten. Die lokalen Stackwerte für diesen Vektor bleiben bei 99 Byte einschließlich Rücksprungadresse. Daraus folgt keine Freigabe der gesamten Interruptverschachtelung.
+
+Getrennter lokaler Vergleich mit den zwei UI-Patches von A, Produktionsbaum `eb7a3d47370931a9e9ffc13a4f0f727d5b486509`. Die vier nativen Bilder benötigen 245.710, 252.872, 252.832 und 248.202 Byte. Die zusätzlichen Spielräume nach beiden Reserven betragen 7.986, 824, 864 und 5.494 Byte. Die vier Formatprüfungen bestehen. Die Übernahme dieser unabhängigen Änderung liegt bei 0032.

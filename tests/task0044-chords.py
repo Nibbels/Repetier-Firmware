@@ -8,10 +8,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"research/task0044-lo
 import trace_replay
 
 
-# Only upper bounds for this unpaced host fixture. The high baselines at
-# L28..31 and L40 are open quality findings, not acceptable physical limits.
-DIAGONAL_REVERSE = {0: 0, 20: 24, 24: 11, 25: 25, 26: 33, 27: 33,
-                    28: 778, 29: 775, 30: 775, 31: 783, 32: 34, 40: 787}
+# Same unpaced fixture for every setting. Guard each observed maximum.
+# Keep the separate 3:4 and arc limits below as independent controls.
+DIAGONAL_REVERSE = {0: 0, 20: 2, 24: 3, 25: 3, 26: 3, 27: 3,
+                    28: 12, 29: 18, 30: 18, 31: 18, 32: 4, 40: 28}
 
 
 def series(_):

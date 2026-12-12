@@ -49,6 +49,11 @@ def lead(rate,gain):
     assert gain<=16384 or rate<=31250
     return rate*gain//Q16
 
+def held_unit(rate,gain):
+    # The published lead is either the floor F or F+1. The latter is
+    # impossible at an integer target or above the admitted domain.
+    return int(lead(rate,gain)<16383 and bool(rate*gain%Q16))
+
 def maximum_rate_jump(acceleration,maximum):
     """For ordinary admitted energy slots, |endEnergy-beforeEnergy| <= 2*a."""
     assert type(acceleration) is int and 0<acceleration<1024000000
@@ -63,7 +68,7 @@ def fixed_target_run_bound(n,start,end,gain,acceleration,maximum):
     For a fixed desired energy and nonincreasing remaining-distance cap,
     the effective target is nonincreasing. Once a valid slot decreases
     energy, its endpoint is at least that slot's target, so no following
-    slot in the run can increase it. Thus the exact root/lead sequence
+    slot in the run can increase it. Thus the root and floor target sequence
     is unimodal, including plateaux. No assertion that the entire move
     is monotone, or that DigitFlow cannot publish a different target.
 
@@ -81,11 +86,16 @@ def fixed_target_run_bound(n,start,end,gain,acceleration,maximum):
     peak=isqrt(min(ceiling,(upper_start+upper_end+2*acceleration*n)//2))
     assert peak>=max(start,end)
     lp,ls,le=lead(peak,gain),lead(start,gain),lead(end,gain)
+    # For successive floor targets F and actual leads L, L' lies between
+    # L and F'. Thus (L'-L)+ <= (F'-F)+, and (L-L')+ + (L'-F') equals
+    # (L-F')+, at most (L-F) + (F-F')+. Only the entering held fraction
+    # can add a unit of negative variation over the entire run.
+    carry=held_unit(start,gain)
     return dict(peakRateUpper=peak,positiveVariationUpper=lp-ls,
-                negativeVariationUpper=lp-le,
-                absoluteVariationUpper=2*lp-ls-le,
+                negativeVariationUpper=lp-le+carry,
+                absoluteVariationUpper=2*lp-ls-le+carry,
                 positiveMutationUpper=min(n,lp-ls),
-                negativeMutationUpper=min(n,lp-le))
+                negativeMutationUpper=min(n,lp-le+carry))
 
 def fragment(primary,e,slots,ratio,gain,acceleration,maximum,
              offset=None,monotone_runs=None,boundary_jumps=(),forward=None,
@@ -97,8 +107,8 @@ def fragment(primary,e,slots,ratio,gain,acceleration,maximum,
     If supplied, monotone_runs is a complete sequence of
     (completed_slots, actual_start_rate, actual_end_rate) with shared
     endpoints. Each run's monotonicity is an external proven premise, not
-    established by endpoint arithmetic. This makes its integer lead
-    variation telescope exactly. A join with changed gain, suspend/resume,
+    established by endpoint arithmetic. Floor variation telescopes, with at
+    most one extra negative unit for a held fraction at entry. A join with changed gain, suspend/resume,
     stationary lead release or other publication not covered by the
     ordinary slot bound must be explicitly charged in boundary_jumps.
     Each item is an independently bounded magnitude in physical steps.
@@ -117,9 +127,13 @@ def fragment(primary,e,slots,ratio,gain,acceleration,maximum,
     base=base_count(primary,e,slots,offset)
     extra=ecmp_upper(base,ratio)
     rate_jump=maximum_rate_jump(acceleration,maximum)
-    max_lead_jump=ceildiv(gain*rate_jump,Q16)
     assert 0<=gain<=32768
-    ordinary_lead=slots*max_lead_jump
+    floor_jump=ceildiv(gain*rate_jump,Q16)
+    carry=int(gain!=0 and slots>0)
+    # A single slot can release a held unit as well as today's floor
+    # change. Over an uninterrupted fragment charge this carry only once.
+    max_lead_jump=floor_jump+carry
+    ordinary_lead=slots*floor_jump+carry
     positive_lead_mutations=negative_lead_mutations=min(slots,ordinary_lead)
     if monotone_runs is not None:
         assert sum(r[0] for r in monotone_runs)==slots
@@ -132,9 +146,10 @@ def fragment(primary,e,slots,ratio,gain,acceleration,maximum,
             assert abs(end-start)<=n*rate_jump
             assert last is None or start==last
             change=lead(end,gain)-lead(start,gain)
-            telescoped+=abs(change)
+            release=held_unit(start,gain) if n else 0
+            telescoped+=abs(change)+release
             positive_lead_mutations+=min(n,max(0,change))
-            negative_lead_mutations+=min(n,max(0,-change))
+            negative_lead_mutations+=min(n,max(0,-change)+release)
             last=end
         ordinary_lead=min(ordinary_lead,telescoped)
     if fixed_target_runs is not None:
@@ -178,7 +193,9 @@ def lead_boundary_upper(old_gain,old_low,old_high,new_gain,new_low,new_high):
     assert old_low<=old_high and new_low<=new_high
     a,b=lead(old_low,old_gain),lead(old_high,old_gain)
     c,d=lead(new_low,new_gain),lead(new_high,new_gain)
-    return max(abs(b-c),abs(d-a))
+    # The new lead cannot overshoot either the old lead or the new
+    # floor. Only the falling edge can release an extra old fraction.
+    return max(b+held_unit(old_high,old_gain)-c,d-a,0)
 
 def direction_upper(positive,negative,mutations,controls):
     """Bound direction alignments, independently of cooldown and pulse rate.
@@ -287,7 +304,7 @@ def self_test():
             assert 0<=rem<ECMP_UNIT
         assert count<=ecmp_upper(n,maximum)
         tested+=1
-    # Exact floor roots and Q16 lead differ by at most the ceil of
+    # Exact floor roots and truncated Q16 targets differ by at most the ceil of
     # the maximum one-slot energy jump. Test both acceleration signs.
     for _ in range(40000):
         vmax=rng.randint(1,31250)
@@ -301,6 +318,7 @@ def self_test():
         tested+=1
     # Independent interval-intersection oracle for constant target runs,
     # including falling caps, arbitrary initial energy and plateau turns.
+    balances=random.Random(440029)
     for _ in range(16000):
         vmax=rng.randint(1,31250);ceiling=vmax*vmax
         a=rng.randint(1,1023999999);drop=2*a
@@ -308,6 +326,8 @@ def self_test():
         start=rng.randint(0,ceiling);energy=start;cap=ceiling
         target=rng.randint(0,ceiling);n=rng.randint(1,64)
         positive=negative=pm=nm=0;descending=False;peak=isqrt(start)
+        actual=lead(peak,gain)+held_unit(peak,gain)
+        up=down=0
         for k in range(n):
             low=max(0,energy-drop)
             cap=rng.randint(low,cap)
@@ -318,9 +338,16 @@ def self_test():
             change=lead(isqrt(end),gain)-lead(isqrt(energy),gain)
             positive+=max(0,change);negative+=max(0,-change)
             pm+=int(change>0);nm+=int(change<0)
+            q=isqrt(end)*gain
+            ceiling_step=ceildiv(q,Q16) if balances.getrandbits(1) else q//Q16
+            output=min(ceiling_step,max(actual,q//Q16))
+            up+=max(0,output-actual);down+=max(0,actual-output)
+            actual=output
             peak=max(peak,isqrt(end));energy=end
         b=fixed_target_run_bound(n,isqrt(start),isqrt(energy),gain,a,vmax)
         assert peak<=b["peakRateUpper"]
+        assert up<=positive and down<=negative+held_unit(isqrt(start),gain)
+        assert up<=b["positiveVariationUpper"] and down<=b["negativeVariationUpper"]
         assert positive<=b["positiveVariationUpper"] and negative<=b["negativeVariationUpper"]
         assert pm<=b["positiveMutationUpper"] and nm<=b["negativeMutationUpper"]
         assert positive+negative<=b["absoluteVariationUpper"]
@@ -329,22 +356,59 @@ def self_test():
         assert positive+negative<=fragment_bound["ordinaryLeadVariationUpper"]
         assert pm+n<=fragment_bound["positiveMutationUpper"] and nm<=fragment_bound["negativeMutationUpper"]
         tested+=1
+    # Exercise fractional carry and arbitrary pending signs on constant,
+    # monotone and varying targets. Keep the existing seeded controls intact.
+    check=random.Random(440012)
+    for _ in range(4096):
+        gain=check.randrange(32769)
+        x=check.randrange(31000)
+        n=check.randint(2,32)
+        mode=check.randrange(4)
+        dr=check.choice((-1,1))
+        x=max(n*4,min(x,31000-n*4))
+        start=x
+        prior=x
+        value=lead(x,gain)+held_unit(x,gain)
+        pos=neg=0
+        for slot in range(n):
+            if mode:
+                x+=check.randint(-4,4) if mode==1 else dr*check.randrange(5)
+            q=x*gain
+            floor=lead(x,gain)
+            # Independent clamp to [floor,ceil] when there is no
+            # positive balance, otherwise take the floor unconditionally.
+            high=ceildiv(q,Q16) if check.randrange(2) else floor
+            nxt=min(high,max(value,floor))
+            pos+=max(0,nxt-value);neg+=max(0,value-nxt)
+            assert floor<=nxt<=floor+held_unit(x,gain)
+            assert abs(nxt-value)<=lead_boundary_upper(gain,prior,prior,gain,x,x)
+            value=nxt
+            prior=x
+        a=fragment(n,0,n,0,gain,228570,31250,forward=True,
+                monotone_runs=None if mode==1 else ((n,start,x),))
+        assert pos+neg<=a["ordinaryLeadVariationUpper"]
+        if mode!=1:
+            b=fixed_target_run_bound(n,start,x,gain,228570,31250)
+            assert pos<=b["positiveVariationUpper"] and neg<=b["negativeVariationUpper"]
+        tested+=1
+    # A constant floor can still release one entering unit.
+    assert fragment(1,0,1,0,32768,1,3,monotone_runs=((1,3,3),))["ordinaryLeadVariationUpper"]==1
     # The worst discrete lead jump can be much larger than one E step.
-    assert fragment(100,100,1,ECMP_UNIT,1310,228570,5000)["maximumOrdinaryLeadJumpPerSlot"]==14
-    assert fragment(100,23,1,ECMP_UNIT,301,228570,5000)["maximumOrdinaryLeadJumpPerSlot"]==4
-    assert fragment(100,100,1,ECMP_UNIT,16384,228570,5000)["maximumOrdinaryLeadJumpPerSlot"]==170
-    assert lead_boundary_upper(1310,1000,1000,301,0,5000)==19
+    assert fragment(100,100,1,ECMP_UNIT,1310,228570,5000)["maximumOrdinaryLeadJumpPerSlot"]==15
+    assert fragment(100,23,1,ECMP_UNIT,301,228570,5000)["maximumOrdinaryLeadJumpPerSlot"]==5
+    assert fragment(100,100,1,ECMP_UNIT,16384,228570,5000)["maximumOrdinaryLeadJumpPerSlot"]==171
+    assert lead_boundary_upper(1310,1000,1000,301,0,5000)==20
     assert lead(31250,32768)==15625 and lead(65535,16384)==16383
     # 0.75 requested steps can round to zero with carry-in. At 250 ms
     # this segment has a pressure gain of 12288 despite no nominal pulses.
-    assert fragment(1,0,1,0,12288,228570,5000)["maximumOrdinaryLeadJumpPerSlot"]==127
+    assert fragment(1,0,1,0,12288,228570,5000)["maximumOrdinaryLeadJumpPerSlot"]==128
     assert lead(5000,28672)==2187
     f1=fragment(100,100,2,ECMP_UNIT,1310,228570,5000,boundary_jumps=(7,))
     f2=fragment(100,100,2,ECMP_UNIT,1310,228570,5000,boundary_jumps=(11,))
     for group in (1,2,3,4,8):
         x=aggregate(160000,[f1,f2],0,36,280,283,5804,max_slots_per_dispatch=group)
         n=min(group,4)
-        assert x["conservativeInstantaneousBurstUpperSteps"]==n*16+18
+        assert x["conservativeInstantaneousBurstUpperSteps"]==n*2+min(n*15,58)+18
         tested+=1
     # A sign-only ledger with service, publication and reset interleaving.
     # This deliberately allows alignment on singletons as a superset of
@@ -377,7 +441,11 @@ def self_test():
 def source_anchors(z,root):
     expected={
         "StepExecutor.h":("value[3] = 0;", "const bool pulse = next < 0;", "next += primarySteps;"),
-        "StepExecutor.cpp":("const int16_t leadSteps = (uint32_t(speed) * uint16_t(move.stepProfile.advanceL)) >> 16;",
+        "ExtrusionOutput.h":("int16_t steps=int16_t(q >> 16);",
+            "if (uint16_t(q) && steps<leadSteps_ && pendingSteps_<=0) ++steps;",
+            "setLeadSteps(steps);"),
+        "StepExecutor.cpp":("const uint32_t lead = uint32_t(speed) * uint16_t(move.stepProfile.advanceL);",
+            "Printer::extrusionOutput.trackLead(lead);",
             "Printer::extrusionCompensation.addBaseStep(forward)",
             "Printer::extrusionCompensation.consumeExtraStep(forward)",
             "updateAdvanceSteps(move,entry);","updateAdvanceSteps(move,0);",

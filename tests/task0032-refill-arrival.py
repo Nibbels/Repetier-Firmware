@@ -232,7 +232,10 @@ PINS = {
     # c9d31851 reads stepsRemaining after computing the immutable repeat
     # credit. No step, store or admission intervenes. The same 32-bit
     # length, vMax and E ledger bound this manifest. Remeasure linked costs.
-    'Repetier/StepExecutor.cpp': '0ebffde8dd4d5fb8b036c6ffe10ec8c83f71a79be5c483c0054bfbae50e429a8',
+    # Fractional pressure release changes only the lead and its signed
+    # debt together. Bresenham, nominal E and the immutable ceilings are
+    # unchanged. Its variation and linked service need their own bounds.
+    'Repetier/StepExecutor.cpp': '586275ced9a3742f50efe35fdf5544a859616646b5629a654ca28ea2c505f096',
     'Repetier/SenseOffsetMinimum.h': 'f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047',
     'Repetier/SenseOffsetControl.h': 'b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4',
     'Repetier/StepExecutor.h': 'b6f26c0162e2b67a1acd10fbeee85cb2ad8ac5106f9efd58d9bd105fd3994973',

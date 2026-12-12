@@ -101,9 +101,10 @@ PINS = {
     # A new foreground Z correction ends the existing zero-pending-CMP
     # premise; neither source review nor a smaller cost extends that scope.
     # Bind both new callees, not only their executor call sites.
-    "StepExecutor.cpp": "89e54a8e7208e324ba924c62cf1ecba0cf526eb5",
-    # Added read-only widened balance getter; the physical E owner is unchanged.
-    "ExtrusionOutput.h": "b5c93a59e32d3b7b2f5e2fe6d986c02626c8c2c4",
+    "StepExecutor.cpp": "72db4a4075132fa8244ea0eb430d89790bf595f5",
+    # The pure E epoch has zero gain. Even with Advance enabled the
+    # zero target is exact. Keep charging the full linked lead path.
+    "ExtrusionOutput.h": "d2329eff88805d6b25e5b290e6ccd7aa1f2509b9",
     "SenseOffsetControl.h": "c18f8cc445ba51b623c46ef73dc3a420155a5824",
     "SenseOffsetMinimum.h": "31a5fd3b2b6836281340c49b6d6a278ad691a625",
     "CompareDeadline.h": "c4274bac4c853f3ac08bdb6ed691e1388e1f6ec5",

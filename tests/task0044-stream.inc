@@ -1,3 +1,26 @@
+// Exercise the real masked setter at both signed debt limits. A fractional
+// target projects the old lead onto [floor,ceil] only without a forward
+// balance. The nominal balance must never move, even at full release.
+{
+    const uint8_t mask=EXTRUDER_TIMSK;
+    EXTRUDER_TIMSK |= _BV(EXTRUDER_OCIE);
+    for (int32_t old : {0,1,2,3,4,16382,16383})
+    for (int32_t residual : {-32767,-16383,-4,-1,0,1,4,16384})
+    for (uint32_t floor : {0UL,1UL,2UL,3UL,16382UL,16383UL})
+    for (uint32_t frac : {0UL,1UL,32768UL,65535UL}) {
+        ExtrusionOutput sample;
+        sample.setLeadSteps(old);
+        sample.addSteps(residual);
+        const int32_t high=int32_t(floor)+(frac!=0 && old+residual<=0);
+        const int32_t target=old>high ? high : old<int32_t(floor) ? int32_t(floor) : old;
+        sample.trackLead((floor<<16)|frac);
+        assert(sample.nominalBalanceLocked()==residual && target<=16383);
+        assert(sample.pendingSteps()==residual+target);
+        sample.trackLead(0);
+        assert(sample.nominalBalanceLocked()==residual && sample.pendingSteps()==residual);
+    }
+    EXTRUDER_TIMSK=mask;
+}
 // Decoded G1 to modal target to queue. Retirement is synthetic.
 // task0044-grid.cpp covers the executor and the individual brake cuts.
 auto& ring=PrintLine::queue;

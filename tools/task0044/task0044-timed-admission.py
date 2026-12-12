@@ -385,6 +385,8 @@ def trial(img, args, *, cpu_type=AdmissionCPU):
     assert len(timer.x_edges) == expected_x == c.symget("Printer::xyMotion", 4, signed=True) - 1000
     assert c.symget("Printer::xyMotion", 4, 8, signed=True) == 1000 + expected_x
     if c.diagonal:
+        if args.moves == 1000:
+            assert (expected_x, expected_e) == (5387, 512)
         assert c.y_edges == [expected_x, expected_x]
         for offset in (4, 12):
             assert c.symget("Printer::xyMotion", 4, offset, signed=True) == 1000 + expected_x
@@ -451,6 +453,7 @@ def main():
     p.add_argument("--mode", choices=("normal", "uncapped", "frozen"), default="normal")
     p.add_argument("--expect-single-scale", action="store_true",
                    help="Require one linked F_CPU / primarySteps call per admitted G1")
+    p.add_argument("--max-reverse", type=int, help="Fixture-specific regression ceiling on reverse E pulses")
     p.add_argument("--moves", type=int, default=1000)
     p.add_argument("--prefill", type=int, default=0, help="Admit this many G1 with Timer1 held at startup")
     p.add_argument("--gap-after", type=int, default=0, help="Pause the supply for 10 ms after this G1")
@@ -461,7 +464,10 @@ def main():
         p.error("The gap must precede the final G1")
     linked = admission["linked"]
     image = admission["prepare_image"](admission["avr"], linked["image"](args.artifacts, "RF1000"))
-    trial(image, args)
+    cpu = trial(image, args)
+    if args.max_reverse is not None:
+        reverse = sum(sign < 0 for _, sign in cpu.timer.e_edges)
+        assert reverse <= args.max_reverse, (reverse, args.max_reverse)
 
 
 if __name__ == "__main__":

@@ -167,7 +167,14 @@ class Observe(timed["AdmissionCPU"]):
                 assert delta == self.lead_delta and self.advance_target is not None
                 rate, gain = self.advance_target
                 assert gain == self.published[line - 1]["gain"]
-                assert self.shadow_lead == (rate * gain) >> 16
+                # Independently project the old lead onto the allowed
+                # integer interval. A pending forward step consumes any
+                # fraction on release. The historical B2 target was floor.
+                product = rate * gain
+                low = product // 65536
+                high = low if self.legacy_reentry or old > 0 else (product + 65535) // 65536
+                previous = self.shadow_lead - delta
+                assert self.shadow_lead == min(high, max(previous, low))
                 kind = "lead"
                 row["leadUp" if delta > 0 else "leadDown"] += abs(delta)
                 self.lead_delta = 0

@@ -131,13 +131,13 @@ inline void StepExecutor::updateAdvanceSteps(const PrintLine& move, uint16_t spe
 
     // Host gain <= 32768 with speed <= 31250, integer/direct gain <= 16384.
     // Both products fit uint32_t and the extracted lead is at most 16383.
-    const int16_t leadSteps = (uint32_t(speed) * uint16_t(move.stepProfile.advanceL)) >> 16;
+    const uint32_t lead = uint32_t(speed) * uint16_t(move.stepProfile.advanceL);
     HAL::forbidInterrupts();
     // A nested terminal or pressure IRQ may have inhibited E since the
     // unlocked calculation began. Never republish lead after inhibition.
     if (!Printer::extrusionOutput.blocked() && !Printer::blockAll &&
         !HAL::heaterLeaseFault() && !Printer::printJob.emergencyLocked())
-        Printer::extrusionOutput.setLeadSteps(leadSteps);
+        Printer::extrusionOutput.trackLead(lead);
     HAL::allowInterrupts();
 }
 

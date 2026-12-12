@@ -12,10 +12,16 @@ BOARDS = ("RF1000", "RF2000", "RF2000v2", "RF2000-X44")
 
 
 def cases():
-    # Keep the two longest simulations independent. The mixed one also
+    # Keep the long simulations independent. The mixed one also
     # verifies signed E attribution, every STEP interval, and both ledgers.
     yield "mixed", "step-variation", []
     yield "straight", "timed-admission", ["--moves", "1000", "--prefill", "20", "--expect-single-scale"]
+    # Preserve the short terminal case as well. The long L30 control
+    # exposed 513 reversals with the former floor-only release. Hold it
+    # to the observed 18-pulse ceiling of the matching host regression.
+    yield "diagonal-long", "timed-admission", ["--case", "diagonal", "--advance", "30",
+                                               "--moves", "1000", "--prefill", "20",
+                                               "--max-reverse", "18"]
     for board in BOARDS:
         yield board, "linked", ["--board", board, "--repeat"]
     yield "rolling", "admission", ["--board", "RF1000", "--rolling", "48"]

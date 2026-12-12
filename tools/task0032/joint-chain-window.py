@@ -426,10 +426,11 @@ def review_prepared_queue_source(root):
     spans=(
         ("GCodeFields.h","namespace GCodeFields {",None,
          "d9b08265e138b83aaf30ddd6affea9ed0a7e96a424bc3dcbad6345fbd3bba4e5"),
-        # The signed lead publication and inhibit checks are unchanged. The
-        # revised Q16 domain still yields lead <= 16383 for every admitted pair.
+        # A fractional downward target can hold one unit only below the
+        # old lead. The same inhibit checks apply and a zero target releases
+        # exactly. Bound the new mutation cost on the actual linked image.
         ("StepExecutor.cpp","inline void StepExecutor::updateAdvanceSteps",
-         "\nvoid StepExecutor::stepSlowedZCompensation","bff63ef8685f67d3d4e7fa46f444757e3373f6ffe65a2006845128577e085310"),
+         "\nvoid StepExecutor::stepSlowedZCompensation","bec48f5ec028bee76c2252b96bf59662f12e054b336115578efec1f10461073a"),
         ("StepExecutor.cpp","        // A blocked slot must",
          "\n// A pause/direct-owner admission","9a7757676ffdb5d34d208788d82c873a0f4ce5f4457cb42e16ce3c3b99a10bd3"),
         # Task0044. An ordinary unpaired prepared slot starts at zero
@@ -481,8 +482,9 @@ def review_prepared_queue_source(root):
         # ticks. The fixed-sign prepared epoch below excludes reset, terminal
         # and interval changes. Ordinary debt admission and pulse service
         # have identical owners. Reset starts have separate linked cases.
-        # Task0043 adds only a locked, widened read of pending minus lead.
-        ("ExtrusionOutput.h",None,None,"840b2c152fe7c1d4419dff56acdc0ddedf94ce2bcfe540157538924060f5d22f"),
+        # The pending-minus-lead observation is unchanged. trackLead
+        # publishes exclusively through the existing signed setter.
+        ("ExtrusionOutput.h",None,None,"ee2a36b444032f5aa1cc4af5dbad35a6d1ab37272508bcabc2e96cb26cda2cae"),
         # Guard-only full-header fingerprint rebind; narrow spans above are
         # byte-identical. Recompute linked costs, not predecessor timings.
         ("CmpCadence.h",None,None,"51823c8c58c59af660986f6819344908060774538fabc29b93893484768e2aa0"),
