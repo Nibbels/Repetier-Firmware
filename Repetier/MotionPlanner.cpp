@@ -44,7 +44,7 @@ inline float MotionPlanner::safeSpeed(PrintLine& move) {
 } // safeSpeed
 
 // Foreground only. Time eight accepted short commands, not physical
-// slots (a repeated command shares storage). A different primary motor,
+// slots (a repeated command shares storage). A different supply class,
 // empty queue, long move or gap cancels the estimate. No Timer1 work.
 namespace {
 struct ShortRun {
@@ -52,6 +52,12 @@ struct ShortRun {
     uint16_t rate, steps;
     uint8_t axis, count, elapsed;
 
+    // An XY chord can exchange primary motors on every command.
+    // The shared supply class is never used as a motor index.
+    static uint8_t key(uint8_t motor, uint8_t dir) {
+        constexpr uint8_t xy=(16<<X_AXIS)|(16<<Y_AXIS);
+        return motor<=Y_AXIS && (dir&xy)==xy ? 4 : motor;
+    }
     // Bridge isolated longer chords, but keep the eight-interval
     // budget at 256 steps. A sustained longer run leaves this policy.
     static bool accepts(uint32_t n) { return n>=2 && n<=64; }
@@ -63,13 +69,13 @@ struct ShortRun {
 }
 
 void MotionPlanner::recordSupply(const PrintLine& move) {
-    const uint8_t motor=move.primaryAxis;
-    const uint32_t n=move.delta[motor];
+    const uint8_t motor=ShortRun::key(move.primaryAxis, move.dir);
+    const uint32_t n=move.delta[move.primaryAxis];
     const uint8_t queued=PrintLine::queue.count();
     // A deep queue may be waiting on the consumer. Do not start a
     // window there. Retire a running one once supply covers the actual
     // ceiling, but keep tracking an existing shortage across the boundary.
-    if (!(move.joinFlags & FLAG_JOIN_HOST) || motor>Y_AXIS || (move.dir & (16<<Z_AXIS))
+    if (!(move.joinFlags & FLAG_JOIN_HOST) || move.primaryAxis>Y_AXIS || (move.dir & (16<<Z_AXIS))
         || !ShortRun::accepts(n) || !queued
         || (queued>=MoveQueue::capacity-8 && (!supply.count || !supply.rate || supply.rate>=move.stepProfile.vMax))) {
         supply.count=0;
@@ -205,7 +211,7 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // ceiling only (31250 + 3906 fits uint16_t), never a filter input.
     uint16_t refill=0;
     if (ordinaryHost && supply.rate && queuedEntries && !move.isZMove() &&
-        supply.continues(move.primaryAxis,primarySteps,HAL::timeInMilliseconds())) {
+        supply.continues(ShortRun::key(move.primaryAxis,move.dir),primarySteps,HAL::timeInMilliseconds())) {
         refill=supply.rate;
         if (queuedEntries<14) refill-=refill/32;
         if (queuedEntries>=MoveQueue::capacity-8) refill+=refill/8;
@@ -258,6 +264,66 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     // Apply before projecting speeds and Advance. Never raise the
     // commanded rate, any axis ceiling or the primary rate limit.
     if (refill && refill<stepProfile.vMax) stepProfile.vMax=refill;
+    // Retain the post-flow deposition direction across integer base-step rounding.
+    // Internal and direct moves supply their already quantized geometry.
+    const float eSteps = requestedESteps ? *requestedESteps :
+        (move.isENegativeMove() ? -float(move.delta[E_AXIS]) : float(move.delta[E_AXIS]));
+    move.joinFlags &= ~(FLAG_JOIN_EXTRUDING | FLAG_JOIN_RETRACTING);
+    if (eSteps != 0)
+        move.joinFlags |= signbit(eSteps) ? FLAG_JOIN_RETRACTING : FLAG_JOIN_EXTRUDING;
+    // Both calibrated and optional scan limits use this one checked projection
+    // and fixed-point scaling. Bresenham phase belongs to the executor.
+    if (!prepareAcceleration(move, xyAccelerationLimit)) return false;
+    if (!move.isXYZMove() || !(move.joinFlags & FLAG_JOIN_EXTRUDING)) {
+        stepProfile.advanceL = 0;
+    } else {
+        // With fractional carry a positive host request is below primary+1.
+        // Gain <= 32768 at the host rate ceiling 31250 gives <= 15625 steps.
+        // Direct/integer geometry has ratio <= 1, including at uint16_t rates.
+        const float scale = Extruder::current->advanceL * 65.536f;
+        if (!(scale >= 0.0f && scale <= 16384.0f)) return false;
+        float advanceSteps = float(primarySteps);
+        const uint8_t axis = move.primaryAxis;
+        const auto& from = Printer::moveTarget;
+        if (ordinaryHost && draft && scale && axis <= Y_AXIS && !move.isZMove() &&
+            draft->machineMM(Z_AXIS) == from.machineMM(Z_AXIS) && draft->remainderMM(Z_AXIS) == from.remainderMM(Z_AXIS)) {
+            const auto displacement = [&](uint8_t a) {
+                return (draft->machineMM(a) - from.machineMM(a))
+                     + (draft->remainderMM(a) - from.remainderMM(a));
+            };
+            const float dx=displacement(axis);
+            float raw=(move.isPositiveMoveOfAxis(axis) ? dx : -dx)*Printer::stepsPerMm(axis);
+            const uint8_t other=axis ^ 1;
+            const float dy=fabsf(displacement(other))*Printer::stepsPerMm(other);
+            if (dy>0) {
+                // Approximate primary travel before rounding the two motors.
+                // Keep all physical deltas, signed E carry and hard limits.
+                raw=RMath::max(raw,dy);
+                if (raw>=4 && raw<=32 && eSteps<=raw && fabsf(raw-advanceSteps)<1) {
+                    advanceSteps=raw;
+                    // Phase-independent pacing for a k:(k-1) swap. This
+                    // heuristic never replaces the actual two-axis jump test.
+                    const float cap=(Printer::xyJerkLimit()*Printer::stepsPerMm(axis)-6)
+                                  * 0.5f*float(uint8_t(raw)+1);
+                    if (cap>=1 && cap<stepProfile.vMax) stepProfile.vMax=uint16_t(cap);
+                    // Limit acceleration to cap/(2*K), K=L/1000 seconds.
+                    // Aim for a longer pressure ramp at sustained speed.
+                    const float softer=cap*32768.f/scale;
+                    if (softer>=1 && softer<lookahead.accelerationPrim)
+                        lookahead.accelerationPrim=uint32_t(softer);
+                }
+            } else if (eSteps<1 && !move.isMoveOfAxis(other) &&
+                       draft->machineMM(other)==from.machineMM(other) &&
+                       draft->remainderMM(other)==from.remainderMM(other)) {
+                // Original straight-line correction, restricted to 1..12.5%.
+                const float error=fabsf(raw-advanceSteps);
+                if (raw>=1 && error<1 && error<=.125f*raw && error>.01f*raw)
+                    advanceSteps=raw;
+            }
+        }
+        const float gain = (eSteps / advanceSteps) * scale;
+        stepProfile.advanceL = uint16_t(gain);
+    }
     // Queue geometry must describe the actual integer primary-rate
     // ceiling, not the pre-quantization floating request. This gives
     // both sides of a junction the same physical speed coordinate.
@@ -292,16 +358,6 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         !finite(lookahead.speedZ) || !finite(lookahead.speedE) ||
         (move.isZMove() && !lookahead.speedZ) || (move.isEMove() && !lookahead.speedE))
         return false;
-    // Retain the post-flow deposition direction across integer base-step rounding.
-    // Internal and direct moves supply their already quantized geometry.
-    const float eSteps = requestedESteps ? *requestedESteps :
-        (move.isENegativeMove() ? -float(move.delta[E_AXIS]) : float(move.delta[E_AXIS]));
-    move.joinFlags &= ~(FLAG_JOIN_EXTRUDING | FLAG_JOIN_RETRACTING);
-    if (eSteps != 0)
-        move.joinFlags |= signbit(eSteps) ? FLAG_JOIN_RETRACTING : FLAG_JOIN_EXTRUDING;
-    // Both calibrated and optional scan limits use this one checked projection
-    // and fixed-point scaling. Bresenham phase belongs to the executor.
-    if (!prepareAcceleration(move, xyAccelerationLimit)) return false;
     // Cache the exact binary32 reciprocal shared by both lookahead passes
     // and profile publication, in the former continuous-energy field.
     lookahead.invFullSpeed = 1.0f / move.fullSpeed;
@@ -315,40 +371,6 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
             RMath::min(endpoint, feedrate), lookahead.invFullSpeed, stepProfile.vMax);
     }
 
-    if (!move.isXYZMove() || !(move.joinFlags & FLAG_JOIN_EXTRUDING)) {
-        stepProfile.advanceL = 0;
-    } else {
-        // With fractional carry a positive host request is below primary+1.
-        // Gain <= 32768 at the host rate ceiling 31250 gives <= 15625 steps.
-        // Direct/integer geometry has ratio <= 1, including at uint16_t rates.
-        const float scale = Extruder::current->advanceL * 65.536f;
-        if (!(scale >= 0.0f && scale <= 16384.0f)) return false;
-        // A straight 50 um command alternates 7/8 physical steps at
-        // 152.38 steps/mm. Project fractional E onto the requested axis
-        // increment before both are rounded. Keep all physical geometry,
-        // limits, direction flags and the E carry on their original basis.
-        float advanceSteps = float(primarySteps);
-        const uint8_t axis = move.primaryAxis;
-        const uint8_t other = axis == X_AXIS ? Y_AXIS : X_AXIS;
-        const auto& from = Printer::moveTarget;
-        if (ordinaryHost && draft && scale && eSteps < 1.0f && axis <= Y_AXIS &&
-            !move.isZMove() && !move.isMoveOfAxis(other) &&
-            draft->machineMM(other) == from.machineMM(other) && draft->remainderMM(other) == from.remainderMM(other) &&
-            draft->machineMM(Z_AXIS) == from.machineMM(Z_AXIS) && draft->remainderMM(Z_AXIS) == from.remainderMM(Z_AXIS)) {
-            const float dx = (draft->machineMM(axis) - from.machineMM(axis))
-                           + (draft->remainderMM(axis) - from.remainderMM(axis));
-            const float raw = (move.isPositiveMoveOfAxis(axis) ? dx : -dx) * Printer::stepsPerMm(axis);
-            const float error = fabsf(raw - advanceSteps);
-            // Require a compatible rounding error and limit the relative
-            // change in unquantized gain to 1/8. eSteps/raw <= 1 here.
-            // Leave close matches alone. Applying sub-percent changes
-            // to equal step counts can split an otherwise uniform run.
-            if (raw >= 1.0f && error < 1.0f && error <= 0.125f * raw && error > 0.01f * raw)
-                advanceSteps = raw;
-        }
-        const float gain = (eSteps / advanceSteps) * scale;
-        stepProfile.advanceL = uint16_t(gain);
-    }
     return true;
 }
 

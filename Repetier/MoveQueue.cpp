@@ -108,50 +108,67 @@ bool MoveQueue::storeRepeat() {
     return true;
 }
 
-bool MoveQueue::sameGrid(const PrintLine& a, const PrintLine& b) {
-    // Equal signed primary steps/s transfer exactly. Keep spatial motor
-    // masks unchanged. Fractional positive deposition may toggle E.
+uint16_t MoveQueue::gridLimit(const PrintLine& a, const PrintLine& b) {
+    // Return the common primary rate ceiling, or zero to keep the pair.
+    // A motor swap is admissible only for a planar projection.
+    constexpr uint8_t xyMask=(16<<X_AXIS)|(16<<Y_AXIS);
     if (a.queueTaskId()!=QueueTask::None || b.queueTaskId()!=QueueTask::None ||
         ((a.flags|b.flags)&(FLAG_WARMUP|FLAG_QUEUE_TASK|FLAG_ABORT_AT_ENDSTOPS|FLAG_BLOCKED)) ||
         !(a.joinFlags & b.joinFlags & FLAG_JOIN_HOST) ||
         !a.isStepProfileReady() || !b.isStepProfileReady() ||
         !a.stepProfile.vEnd || !b.stepProfile.vStart ||
-        a.primaryAxis!=b.primaryAxis ||
+        (a.primaryAxis!=b.primaryAxis && (a.primaryAxis>Y_AXIS || b.primaryAxis>Y_AXIS || (a.dir&(16<<Z_AXIS)))) ||
         ((a.joinFlags^b.joinFlags)&(FLAG_JOIN_EXTRUDING|FLAG_JOIN_RETRACTING)) ||
-        bool(a.stepProfile.advanceL)!=bool(b.stepProfile.advanceL)) return false;
-    if (a.dir!=b.dir && ((a.dir^b.dir)!=(16<<E_AXIS) ||
-        !(a.joinFlags & FLAG_JOIN_EXTRUDING) || a.primaryAxis>Y_AXIS || (a.dir&(16<<Z_AXIS)) ||
-        a.stepProfile.advanceL!=b.stepProfile.advanceL)) return false;
+        bool(a.stepProfile.advanceL)!=bool(b.stepProfile.advanceL)) return 0;
     const uint32_t n=a.delta[a.primaryAxis], m=b.delta[b.primaryAxis];
-    if (!n || !m || n>65535 || m>65535) return false;
+    if (!n || !m || n>65535 || m>65535) return 0;
+    uint16_t speed=a.stepProfile.vMax < b.stepProfile.vMax
+        ? a.stepProfile.vMax : b.stepProfile.vMax;
+    if (a.primaryAxis!=b.primaryAxis &&
+        (uint32_t(a.delta[b.primaryAxis])>n || uint32_t(b.delta[a.primaryAxis])>m)) return 0;
+    const uint16_t ga=a.stepProfile.advanceL, gb=b.stepProfile.advanceL;
+    // Tolerate a fractional change of ideal lead only for a varying
+    // primary length or XY projection. Actual pulse reversals are a
+    // separate quality metric. Never reverse a motor moving in both.
+    const bool similar=ga && (n!=m || ((a.dir|b.dir)&xyMask)==xyMask) &&
+        n>=4 && m>=4 && uint32_t(ga>gb ? ga-gb : gb-ga)*speed < 65536;
+    if (a.dir!=b.dir) {
+        if (!(a.joinFlags & FLAG_JOIN_EXTRUDING) || a.primaryAxis>Y_AXIS || b.primaryAxis>Y_AXIS ||
+            ((a.dir|b.dir)&(16<<Z_AXIS))) return 0;
+        if ((a.dir^b.dir)!=(16<<E_AXIS) || ga!=gb) {
+            if (!similar || !(a.dir&b.dir&xyMask) || (((a.dir^b.dir)<<4)&a.dir&b.dir)) return 0;
+        }
+    }
+    // Per-axis velocity jump at rate U is
+    // |deltaA*m - deltaB*n| * pitch * U / (n*m).
+    float xy=0;
     for (uint8_t i=0; i<4; ++i) {
-        if (i==a.primaryAxis || !((a.dir|b.dir) & (16<<i))) continue;
+        if ((i==a.primaryAxis && i==b.primaryAxis) || !((a.dir|b.dir) & (16<<i))) continue;
         const uint32_t x=uint32_t(uint16_t(a.delta[i]))*uint16_t(m);
         const uint32_t y=uint32_t(uint16_t(b.delta[i]))*uint16_t(n);
         if (x==y) continue;
-        // A shared primary rate makes its jump zero. On XY chords
-        // only the other planar component can change. Test it at the
-        // highest transferable rate with the full XY rounding reserve.
-        // Never extend a varying Z projection or an E-primary corner.
         const float mm=Printer::mmPerStep(i);
-        const float pitch=Printer::mmPerStep(a.primaryAxis);
-        float budget;
+        const float jump=float(x>y ? x-y : y-x)*mm;
         if (i==E_AXIS) {
-            if (mm>pitch) return false;
-            budget=Extruder::motionJerk()-3.0f*mm;
+            if (mm>Printer::mmPerStep(a.primaryAxis) || mm>Printer::mmPerStep(b.primaryAxis) ||
+                !(jump*speed <= (Extruder::motionJerk()-3.0f*mm)*float(n*m))) return 0;
         } else {
-            // Equal primary energy across a slope change does not
-            // guarantee a smooth pressure target. Retain the checked
-            // pair on these edges while there is an Advance gain.
-            if (i>Y_AXIS || a.primaryAxis>Y_AXIS || (a.dir&(16<<Z_AXIS)) ||
-                a.stepProfile.advanceL) return false;
-            budget=Printer::xyJerkLimit()-3.0f*(mm+pitch);
+            if (i>Y_AXIS || a.primaryAxis>Y_AXIS || (a.dir&(16<<Z_AXIS)) || (ga && !similar)) return 0;
+            xy+=jump;
         }
-        const uint16_t speed=a.stepProfile.vMax < b.stepProfile.vMax
-            ? a.stepProfile.vMax : b.stepProfile.vMax;
-        if (!(float(x>y ? x-y : y-x)*mm*speed <= budget*float(n*m))) return false;
     }
-    return true;
+    if (xy>0) {
+        const float pitch=Printer::mmPerStep(X_AXIS)+Printer::mmPerStep(Y_AXIS);
+        const float allowed=(Printer::xyJerkLimit()-3.f*pitch)*float(n*m);
+        if (!(allowed>=xy)) return 0;
+        if (xy*speed>allowed) {
+            // Keep the original pair fallback on short, same-primary
+            // over-budget chords. Opening these links disturbed E on arcs.
+            if (a.primaryAxis==b.primaryAxis && (!ga || n<6 || m<6)) return 0;
+            speed=uint16_t(allowed/xy);
+        }
+    }
+    return speed;
 }
 uint32_t MoveQueue::gridGain(const PrintLine& move) {
     const uint32_t a=move.lookahead.accelerationPrim;
@@ -176,17 +193,24 @@ void MoveQueue::extendLookahead() {
     // The only new edge is the one into the tail. A second copy can
     // change the tail length even when that edge was already open.
     const PrintLine& tail=slot(right);
-    if (!sameGrid(slot(left),tail)) return;
-    uint32_t suffix=gridGain(tail);
+    const uint16_t joint=gridLimit(slot(left),tail);
+    if (!joint) return;
     uint16_t speed=tail.stepProfile.vMax;
+    uint32_t suffix=gridGain(tail);
+    // gridGain saturates at 2^30. Mark an additional junction ceiling
+    // in the spare bit. On those grid links alone vEnd holds the limit.
+    constexpr uint32_t limited=1UL<<31;
     for (uint8_t need=4; ; ++need) {
         PrintLine& a=slot(left);
+        uint16_t limit=a.stepProfile.vMax;
+        uint16_t edge=speed<limit ? speed : limit;
         if (need!=4) {
             if ((a.flags & FLAG_QUEUE_TASK) || !(a.joinFlags & FLAG_JOIN_GRID)) break;
-            suffix+=a.lookahead.successorGain();
-        }
-        const uint16_t limit=a.stepProfile.vMax;
-        const uint32_t ceiling=HAL::U16SquaredToU32(speed<limit ? speed : limit);
+            const uint32_t stored=a.lookahead.successorGain();
+            if (stored&limited) edge=a.stepProfile.vEnd;
+            suffix+=stored&~limited;
+        } else if (joint<edge) edge=joint;
+        const uint32_t ceiling=HAL::U16SquaredToU32(edge);
         const uint32_t exit=suffix<ceiling ? suffix : ceiling;
         if ((a.joinFlags & FLAG_JOIN_GRID) && a.lookahead.gridExit()>=exit) break;
         {
@@ -194,7 +218,12 @@ void MoveQueue::extendLookahead() {
             // Only Timer1 retires, only this producer appends. Protect
             // the active slot and the already reservable successor.
             if (count_<need) break;
-            if (need==4) a.lookahead.setSuccessorGain(suffix);
+            if (need==4) {
+                if (joint<speed && joint<limit) {
+                    a.lookahead.setSuccessorGain(suffix|limited);
+                    a.stepProfile.vEnd=joint;
+                } else a.lookahead.setSuccessorGain(suffix);
+            }
             a.lookahead.setGridExit(exit);
             a.joinFlags |= FLAG_JOIN_GRID;
         }

@@ -84,7 +84,7 @@ public:
     }
 
 private:
-    static bool sameGrid(const PrintLine& a, const PrintLine& b);
+    static uint16_t gridLimit(const PrintLine& a, const PrintLine& b);
     static uint32_t gridGain(const PrintLine& move);
     static float estimateSeconds(const PrintLine& move, uint32_t totalSteps, uint32_t remainingSteps);
 
