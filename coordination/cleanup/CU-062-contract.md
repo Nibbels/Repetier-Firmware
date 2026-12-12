@@ -2,7 +2,7 @@
 
 ## Prüfstand und Ergebnis
 
-Quellstand: **`4f169e38b874e2671b24fb00a4cdcd653f1f928f`**, Integration von Task0043 auf `ai-firmware-review`, 12.12.2026. Diese Vorbereitung liest die tatsächlich integrierten Quellen. Sie enthält **keine Firmwareänderung, keinen neuen Testlauf und keinen neuen Zeit- oder Sicherheitsnachweis**. 0032 prüft die exakte Main-Integration separat; dieser Quellenentwurf ersetzt die laufende Qualifikation nicht. Maßgeblich bleiben [CU062-Auftrag][queue] und [bestätigte Reihenfolge][order].
+Quellstand: **`4f169e38b874e2671b24fb00a4cdcd653f1f928f`**, Integration von Task0043 auf `ai-firmware-review`, 12.12.2026. Diese Vorbereitung liest die tatsächlich integrierten Quellen. Sie enthält **keine Firmwareänderung, keinen neuen Testlauf und keinen neuen Zeit- oder Sicherheitsnachweis**. 0032 hat die exakte Main-Integration separat abgenommen; dieser Quellenentwurf bleibt eine reine Vorbereitung und ersetzt keinen eigenen Migrationsnachweis. Maßgeblich bleiben [CU062-Auftrag][queue] und [bestätigte Reihenfolge][order].
 
 Ein gemeinsamer Maschinenfehler-Owner ist sinnvoll, aber ein bloßes Zusammenlegen von `blockAll` und `PrintJob::terminal_` würde bestehende Berechtigungen verändern: mechanischer Z-Notrückzug, Haltekraft, späteres Cleanup und Reset sind heute absichtlich unterschiedlich. Die kleinste vollständige Migration muss diese Unterschiede ausdrücken und alle davon abhängigen Leser gemeinsam umstellen. Die normale Druckphase, die EEPROM-Zulassung und unabhängige Hardware-Schutzlatches sind dabei keine austauschbaren Fehlerflags.
 

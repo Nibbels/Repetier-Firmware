@@ -2,7 +2,7 @@
 
 ## Aktueller Abschlussauftrag — 12. Dezember 2026
 
-Der Standardcontroller aus Head `b4437c31` ist mit dem tatsächlich getesteten Merge `0b9b059b` in Canonical#2824, Native/CMake/Pair#1260 und Supplemental#1780 vollständig qualifiziert. [PR#259](https://github.com/Nibbels/Repetier-Firmware/pull/259) enthält die Originalabnahme, Flash-/SRAM-Werte und gesicherten Referenzarchive. Die Integration in Main erfolgte bei `4f169e38b874e2671b24fb00a4cdcd653f1f928f`; dessen drei exakte Main-Push-Workflows melden inzwischen SUCCESS; die separate Originalabnahme bleibt beim Main-Owner. Der [Task-Einstieg](Task0043.md) und die [separate Main-Abnahme](Task0043-main-integration.md) trennen diese Nachweise vom nächsten Kandidaten.
+Der Standardcontroller aus Head `b4437c31` ist mit dem tatsächlich getesteten Merge `0b9b059b` in Canonical#2824, Native/CMake/Pair#1260 und Supplemental#1780 vollständig qualifiziert. [PR#259](https://github.com/Nibbels/Repetier-Firmware/pull/259) enthält die Originalabnahme, Flash-/SRAM-Werte und gesicherten Referenzarchive. Die Integration in Main erfolgte bei `4f169e38b874e2671b24fb00a4cdcd653f1f928f`; dessen drei exakte Main-Push-Workflows melden SUCCESS/Attempt1;0032 hat die Originalarchive, Quellen und den finalen Binärpaarvergleich unabhängig abgenommen. Der [Task-Einstieg](Task0043.md) und die [separate Main-Abnahme](Task0043-main-integration.md) trennen diese Nachweise vom nächsten Kandidaten.
 
 Der Owner hat die **automatische Kraftreferenz und P-Auswahl aus der M3912-Startlinie vollständig in den neuen [Task0045](Task0045.md) ausgelagert**. Task0043 wird mit verbessertem Standard-SenseOffset, einstellbarem gespeicherten P und schneller flüchtiger P-Korrektur abgeschlossen. Fehlende automatische Erkennung ist kein Abschlussgate. Bestehende Forschungsdateien und Tests behalten ihre Namen und werden von Task0045 referenziert; dafür wird kein ungenutzter Erkennungszustand in der Firmware vorgehalten.
 
@@ -14,9 +14,9 @@ Kleine Zwischencommits sichern die Arbeit auf `task/Task0043-runtime-integration
 
 ## Umgesetzter Abschlussstand vor finaler CI
 
-Scope-Split `de04053e`, Scan-Altcode und tatsächlicher Statusseiten-Replay `eab86b81`, vollständiger Digit-CMP-Ausbau `5d05f4bee60d2d076552289b054efc0cb99b9cfe`. Die unmittelbar folgende Dokumentation steht in der [Featureakte](../../docs/z-offset/digit-cmp-flash-reserve.md), einschließlich exakter Vorgängerquelle, aller entfernten Oberflächen, dynamischer Unsicherheiten und EEPROM-Rückkehrfall.
+Scope-Split `de04053e`, Scan-Altcode und tatsächlicher Statusseiten-Replay `eab86b81`, vollständiger Digit-CMP-Ausbau `5d05f4bee60d2d076552289b054efc0cb99b9cfe`. Die unmittelbar folgende Dokumentation `0be64040a` steht in der [Featureakte](../../docs/z-offset/digit-cmp-flash-reserve.md), einschließlich exakter Vorgängerquelle, aller entfernten Oberflächen, dynamischer Unsicherheiten und EEPROM-Rückkehrfall.
 
-Alle vier lokalen nativen AVR-/Recovery-Builds und tatsächlichen23-Byte-DWARF-Layouts bestehen. Der kombinierte Flashgewinn gegenüber dem qualifizierten b443 beträgt388/364/364/374 B; der Ausbau allein358/334/334/344 B. Beide Recovery-Margen bleiben erhalten. Der tatsächliche Links-/Rechts-/Anzeige-Replay besteht auf16×4 und20×4 samt fünf Negativkontrollen. Diese Nachweise sind lokale Diagnose; der fertige gemeinsame Kandidat benötigt weiterhin die unveränderte vollständige CI und Originalartefakt-Abnahme. [Kompakter aktueller Taskeinstieg](Task0043.md).
+Alle vier lokalen nativen AVR-/Recovery-Builds und tatsächlichen23-Byte-DWARF-Layouts bestehen. Der kombinierte Flashgewinn gegenüber dem qualifizierten b443 beträgt388/364/364/374 B; der Ausbau allein358/334/334/344 B. Beide Recovery-Margen bleiben erhalten. Der tatsächliche Links-/Rechts-/Anzeige-Replay besteht auf16×4 und20×4 samt fünf Negativkontrollen. Diese Nachweise sind lokale Diagnose; der fertige gemeinsame Kandidat benötigt weiterhin die unveränderte vollständige CI und Originalartefakt-Abnahme. [Kompakter aktueller Taskeinstieg](Task0043.md) · [Finale Kandidatenqualifikation PR#263](https://github.com/Nibbels/Repetier-Firmware/pull/263).
 
 ## Ziel und Abnahmefrage
 
