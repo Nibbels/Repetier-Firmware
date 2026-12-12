@@ -71,7 +71,8 @@ public:
 
     // 'locked' moves cannot change, including their final exit. This is a
     // permanent commitment, even if a later append requests fewer locks.
-    template<class Input> bool append(const Input& m, uint8_t locked, Counts& work, bool reuse = true) {
+    template<class Input> bool append(const Input& m, uint8_t locked, Counts& work, bool reuse = true,
+                                      bool trimForward = false) {
         if (n == N || locked > n || !m.steps || m.steps > 0x7fffffffUL ||
             !m.acceleration || m.acceleration >= 1024000000UL ||
             !m.peak || m.peak > maxRate || m.junction > maxRate) return false;
@@ -88,8 +89,11 @@ public:
             ++work.mirrors;
         }
         uint32_t e = 0;
+        uint8_t lastCap = cut;
         for (uint8_t i = n; i > cut; --i) {
-            e = smaller(cap(i), reachable(move(i), e));
+            const uint32_t local = cap(i), brake = reachable(move(i), e);
+            if (trimForward && lastCap == cut && local <= brake) lastCap = i;
+            e = smaller(local, brake);
             slots.rate(next, index(i)) = e;
             ++work.visits;
         }
@@ -97,12 +101,18 @@ public:
         for (uint8_t i = cut + 1; i <= n; ++i) {
             const uint32_t limit = reachable(move(i-1), slots.rate(next, index(i-1)));
             uint32_t& v = slots.rate(next, index(i));
+            const bool intact = v <= limit;
             v = smaller(v, limit);
             ++work.visits;
             // An absolute cap fixes this entry even if the entry before
             // it was still open. Earlier optimal entries can then be kept.
             if (reuse && (v == cap(i) || (fixed == i-1 && v == limit)))
                 fixed = i;
+            // Beyond the last binding cap the reverse pass is a descending
+            // braking ramp. Once a point on it survives the forward clamp,
+            // all later points are reachable. A local cap itself may be a
+            // valley, so always check the first point AFTER the cap.
+            if (trimForward && i > lastCap && intact) break;
         }
         // Mirror only newly fixed entries. No full-size copy on each flip.
         // This is sequential, with no interrupts or stale readers.

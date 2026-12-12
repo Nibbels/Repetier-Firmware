@@ -48,7 +48,7 @@ struct Verify {
     bool append(const Prepared& m, uint8_t locked = 0) {
         const Counts before = optimized;
         const unsigned used = q.storage().occupied();
-        const bool ok = q.append(m,locked,optimized);
+        const bool ok = q.append(m,locked,optimized,true,true);
         if (ok) {
             assert(plain.append(m,locked,all,false));
             original.push_back(m);
