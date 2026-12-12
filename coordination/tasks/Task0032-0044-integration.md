@@ -57,6 +57,41 @@ Rejection controls: on the authentic RF1000 report, 13 isolated mutations reject
 
 CI status when recorded: f602 Canonical #2844 and Native #1280 still running; Supplemental #1800 SUCCESS (two executed jobs, historical skips not passes). No further functional Main integration. **Resume:** finish f602 exact-image acceptance, then independent logical repeat-half and XE energy/period contract (owner handoff in the same slot, exact fractional energy transfer, repeat-first vs repeat-second exit reserve, short-hump horizons), repeat-specific negative controls and full ring-wrap/other-board coverage. Re-run the selected complete tests on final combined composition before integration. No additional workers. No hardware/release authorization.
 
+## Independent one-step shared-slot X/XE energy scope — 13 December 2026
+
+**Completed for these eight finite declared warm traces on accepted Main64c.** Detached [0b353436](https://github.com/Nibbels/Repetier-Firmware/commit/0b353436d092c73e6fdce548ec7bc6786c06473b) atop26059acc adds the explicit shared-slot energy/period consumer and enables existing raw Timer1 observation on x-quarter-96 too. Exact locally executed and remote Git blobs: g1_energy_witness.py c06d445c7e82cbc234d40ccef1c8a4312586aeee, g1_stream_linked.py 51c497f51c77ac20e98110b2476a58f61948cd01, g1_period_scope.py 620227fbe9d1db3c1872f69345f75759498f8792, g1_shared_energy.py c26f49e90dda78b371aad4cfc5b213c553b59c91. No production edit, new branch, or unqualified test merge.
+
+All eight fresh linked producer executions and strict eight-capture consumer returned Exit0 on Canonical artifact16642141393 (original SHA256 above). Same reviewed source tree, all eight producer hashes per capture, actual staged declaration/timer source bindings, exact authenticated ELF/HEX/disassembly, both actual pair count guards and repeat count guard (including inlined LTO owner), suffix and repeat store sites. Independent manifest/modal expected values and geometry/occupancy maxima; reconstruct physical ring count and each logical publication/retirement, independently recompute pair rates and all recorded grid suffix gain/exit constraints. Four exact masked repeat stores (two endpoint bytes, flags and repeat marker), no physical count decrement or pointer release at the first half, distinct second activation and timer publication. Final exit reserve of first half equals min(vMax^2, outer grid reserve + 2a); second half uses outer reserve or stationary zero. Each one-step reachable interval uses integer energy and exact ceil period. Between repeated halves and grid neighbors attained energy is retained rather than squared floor root. 33 observed shared-slot transfers have nonsquare attained energy, including 457140 vs 676^2=456976, and 494776 vs 703^2=494209. No additional policy or numerical approximation.
+
+| Board | Case | Logical steps | Shared handoffs | Grid handoffs | Non-square shared handoffs | Timer1 boundaries |
+|---|---|---:|---:|---:|---:|---:|
+| RF1000 | X | 24 | 7 | 16 | 2 | 71 |
+| RF1000 | XE | 36 | 10 | 1 | 7 | 141 |
+| RF2000 | X | 24 | 8 | 15 | 1 | 79 |
+| RF2000 | XE | 36 | 9 | 2 | 7 | 144 |
+| RF2000v2 | X | 24 | 8 | 15 | 1 | 79 |
+| RF2000v2 | XE | 36 | 9 | 2 | 7 | 136 |
+| RF2000-X44 | X | 24 | 8 | 15 | 1 | 77 |
+| RF2000-X44 | XE | 36 | 9 | 2 | 7 | 141 |
+| Total | | 240 | 68 | 68 | 33 | 868 |
+
+240 exact initial logical arm/period publications and consumptions, 136 same-vector transfers, 1108 raw counter pairs, 344 queue and 764 correction returns. All final E balances zero by the actual producer. Minimum observed compare headroom 38 cycles in every case; maximum guard extension 1038 cycles (v2 XE). Neither is WCET. 14 isolated report mutations on each RF1000 case rejected (repeat byte/gate/occupancy/transaction, shared retirement/count/flag, root/reserve/energy/period, missing or misassigned second timer publication); restored original passes. Existing synthetic grid/legacy test also rerun locally, 21 rejection controls pass. Full maintained host suite remains unexecuted at this new detached checkpoint.
+
+| Fresh capture | Bytes | SHA-256 |
+|---|---:|---|
+| RF1000 X | 16777324 | 618eb849b0709e19e2d91bcbee60c33aa7f689cdd2f85607215d7609d23a143b |
+| RF1000 XE | 20297592 | c6c32c1f7fa8c92b27d41ecac8abbcb2b02119728f88f612663bae1409c3dbb3 |
+| RF2000 X | 16610667 | be63abd6c1de2751a7e2e69ea57b991df25bdb8aa8afff42b986ddac896ae934 |
+| RF2000 XE | 19994961 | 490ac81a9a7a97ddf64a1d17b121308b6afbf390a2d9ede02f23b5187da63601 |
+| RF2000v2 X | 16607772 | f2b661ae00c07292c62e9ec8b2709ad5fff63f7fd2c6fbfbc814b2b3b3f75f35 |
+| RF2000v2 XE | 19978234 | 1a57137d3548412bd18da6f135a68db1a62626560a6670e8981f2fa76e5dc248 |
+| RF2000-X44 X | 16662381 | 57c11cd3c15f93f00d93a77bb83fb237212071ffd8014b26188863446c48a4d3 |
+| RF2000-X44 XE | 20054503 | 45f5a7903d40f33242f4188a744f97a43542776d3fbc87bcfcb49e1fdf1ea3b7 |
+
+Independent report 481657 bytes / SHA256 7a8dc277d9fb9f595d58ee9597bd8f36eaef514125d7e03f92e2651980b5cfab. Reproduce from source0b353436 and exact64c archive using g1_stream_linked for the two declared cases on each of four boards, then g1_shared_energy strict eight-report CLI with the original archive/evidence. No generated payloads committed.
+
+**Limits and resume:** one-step logical movements only; all observed recorded publications independently checked, no general proof that a legal backward pass could not have been omitted or of planner optimality. No multistep repeat halves, short-hump horizon, ring reuse/wrap, reduced-rate or abort admission, mixed within-slot XY/E, positive CMP, pending compare, exhausted E retry, general deadlines or joint service proof. The preceding heterogeneous distinct-slot long-profile proof remains its own exact capture/source checkpoint. f602 exact push Canonical #2844 and Native #1280 still running, Supplemental #1800 passed. Finish f602 acceptance; run complete host regression for detached0b353436, coordinate selected test integration and rerun affected exact-image witnesses on actual combined Main. Then close the broader joint workload/IRQ/stack/domain and remaining CU057/CU062 gates. No additional worker or hardware/release authorization.
+
 ## Historical initial integration snapshot (superseded by current checkpoint)
 
 
