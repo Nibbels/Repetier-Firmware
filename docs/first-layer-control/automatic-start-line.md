@@ -1,6 +1,6 @@
 # M3912: pressure-responsive automatic priming/start line
 
-This guide includes the installed standard SenseOffset context on Task0043 candidate `1e2388c5`, 11 December2026; its [current qualification state](../../coordination/tasks/Task0043.md) remains open. See the [M3912 state ledger and historical verification results](m3912-state-boundary.md) for predecessor source `0de751f` and [motion evidence](../motion-timing.md#performance-measurements-and-acceptance). Optional automatic P recognition is not installed.
+This guide includes the standard SenseOffset context integrated through [PR#259](https://github.com/Nibbels/Repetier-Firmware/pull/259). Its [current closeout and exact qualification state](../../coordination/tasks/Task0043.md) remain authoritative. See the [M3912 state ledger and historical verification results](m3912-state-boundary.md) for predecessor source `0de751f` and [motion evidence](../motion-timing.md#performance-measurements-and-acceptance). Optional automatic force-reference acquisition and P selection are not installed; they belong to deferred [Task0045](../../coordination/tasks/Task0045.md) and are not a requirement for completing the standard controller.
 
 **Coordinate reference and verified limitations:** [G-code Z, physical Z compensation and E logical timeline](coordinate-frames-and-extrusion.md). Normal speed override and DMS speed control are separate.
 

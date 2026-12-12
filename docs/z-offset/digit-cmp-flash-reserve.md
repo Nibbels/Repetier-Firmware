@@ -1,51 +1,143 @@
-# Digit CMP / Digit-Z — measured Flash emergency reserve
+# Digit CMP / Digit-Z — retired feature, behavior and restoration
 
-## Current scope: authorized retirement, current Main still includes the feature
+## Current decision and exact retirement
 
-The [later owner scope recorded at Task0043 branch eab86b81](https://github.com/Nibbels/Repetier-Firmware/blob/eab86b81859891efca3e82b9cbe19fef08f622f6/coordination/tasks/Task0043.md) supersedes the earlier keep-installed decision below: after standard cleanup and live-P verification, remove Digit CMP in one complete commit and immediately follow with restoration documentation. Main `4f169e38` still contains the feature and is the before-removal reference. The future candidate needs its own complete qualification and actual resource measurements; the isolated experiment below is not accepted new headroom. Optional automatic P recognition belongs to deferred [Task0045](../../coordination/tasks/Task0045.md).
+**Owner decision, 12 December 2026: remove the complete Digit-CMP/Digit-Z feature in one commit, then document it in the immediately following commit.** This supersedes the earlier instruction to retain it as a Flash emergency reserve. The feature is no longer a selectable production function. Its shared DMS filter and Digit Flow remain in use.
 
-## Historical decision before the later closeout instruction: keep it installed
+| Reference | Exact identity |
+| --- | --- |
+| Complete removal, including required test/tool migration | [5d05f4bee60d2d076552289b054efc0cb99b9cfe](https://github.com/Nibbels/Repetier-Firmware/commit/5d05f4bee60d2d076552289b054efc0cb99b9cfe) |
+| Immediate predecessor with the complete feature | [eab86b81859891efca3e82b9cbe19fef08f622f6](https://github.com/Nibbels/Repetier-Firmware/tree/eab86b81859891efca3e82b9cbe19fef08f622f6) |
+| Current combined qualification and measured resources | [Task0043](../../coordination/tasks/Task0043.md) and its current candidate/CI record |
 
-**Owner decision, 12 December 2026: document the findings and leave Digit CMP installed.** The owner considers complete removal a possible emergency pool for a future concrete Flash shortage. This supersedes the provisional removal direction given earlier in the same discussion.
+This feature record is the separate documentation commit immediately after the removal. The deletion's parent, rather than a copied legacy implementation, is the restoration reference. Qualification of the new complete candidate remains distinct from the already accepted predecessor images. The measurements in the historical experiment below must not be presented as the final removal's measured savings.
 
-The measurements below come from an **isolated local full-removal experiment**. No production, test, tool, default, menu or EEPROM change from that experiment is published. The existing Digit CMP implementation and saved-user behavior remain. These bytes are potential savings, not already free space in Task0043 or Main. A later shortage does not automatically authorize removal; the owner/integrator must select it and qualify the resulting image.
+## Feature purpose and distinction from the retained controls
 
-The removal experiment's baseline is Task0043 runtime head `1e2388c5d84c6b9524d6d6d27b2fe2c64904a855`, production tree `56ed565c6975903f911e6dd72ad226958990baca`. The earlier composition with Main5ce2 retained Digit CMP and independently recovered1258–1322 Flash bytes through the incorporated cleanups. Its measured RF2000/v2 growth reserves were1774/1814 bytes, with both recovery margins retained; the later factory-Off images reproduce those totals. The historical before/removal tables below are not overwritten or added to those measurements. The newer Main7b pair-planner composition requires its own measurements. [Earlier composed resources](../first-layer-control/research/qualification-repair-20261212.md#measured-resources-after-main-cleanup-digit-cmp-retained) · [Current Task0043 checkpoint](../../coordination/tasks/Task0043.md) · [Earlier retirement audit](../first-layer-control/research/flash-retirement-audit-20261212.md).
+The menu label **Digit CMP** controlled **Digit-Z**, a reversible force-dependent addition to the Z-compensation target. It attempted to compensate elastic deflection of the hotend, its mount and the DMS support under extrusion load. The historical reasoning was that extrusion resistance bends the nozzle toward the bed; moving the bed away by an estimated amount could keep the physical printing gap more consistent as the load changed. The estimate was not a direct gap measurement.
 
-### Factory-Off in the current candidate
+| Function | Effect and current disposition |
+| --- | --- |
+| Retired Digit CMP / Digit-Z | Convert the magnitude of filtered DMS force into additional Z clearance; withdraw that addition again as force falls. Removed completely. |
+| Standard SenseOffset | Learn bounded positive clearance at the minimum eligible model height actually executed, using fresh qualified DMS evidence. Higher layers retain the learned S; a falling force alone does not withdraw it. Retained, with manual P adjustment. |
+| Digit Flow and M3912 force brake | Reduce admitted extrusion amount and XY-primary execution rate in their allowed contexts. Retained, including the shared filter and interval-scale publication. |
+| BedMesh/fade/ECMP | Follow measured bed geometry and compensate the corresponding geometric extrusion effect. Retained. |
+| Pressure, thermal and motion protection | Independent pause, inhibit, retreat, stop and fail-off conditions. Retained. Removing Digit-Z does not disable force-triggered safety motion. |
 
-The separately authorized default change now uses persistent2 in `EepromZoneDefaults.h` and initial false in `DigitCompensation.h::digitZEnabled_`. These are the only two production changes. The implementation, menu, address0x09C9, schema6, block14, validation of1/2 and actual live decoder remain. A fully valid saved On/Off record survives ordinary loading without EEPROM writes. Existing whole-block recovery for an invalid SenseOffset record and an explicit factory reset remain separate: old Main's P0 record is invalid in Task0043's positive-P domain and is already subject to full-block repair. Such recovery and an explicit full reset receive the current factory-Off value. There is no new migration or partial-field rescue.
+Digit-Z was neither the standard first-layer learner nor a pressure safety limit. Its switch controlled only the added force-to-Z term. It did not adapt the force reference, classify material or measure whether filament had actually been delivered. [Predecessor owner](https://github.com/Nibbels/Repetier-Firmware/blob/eab86b81859891efca3e82b9cbe19fef08f622f6/Repetier/DigitCompensation.h) · [Current SenseOffset](../first-layer-control/sense-offset.md) · [Digit Flow](../first-layer-control/coordinate-frames-and-extrusion.md#dms-speed-is-orthogonal-to-user-speed-override).
 
-The independent factory literal in `tests/eeprom-zone-defaults.cpp` changes only its last switch byte. Its four frozen historical FNV expectations remain unchanged: the historical image explicitly reconstructs Digit-CMP byte1. New actual Session/storage tests use the source-extracted SenseOffset decoder, valid saved1/2 and nonstandard P9000/cap120. Two reloads per value preserve the complete durable image and write counter despite an opposite initial live state. CRC-valid oldP0 whole-block recovery and explicit reset are separate cases. Forced-On and forced-Off decoder mutations both fail the saved-value assertion.
+## Exact force-to-Z calculation
 
-Complete EEPROM tests pass on four stock and four cutoff variants; standard-selection, fresh-runtime (including the real UI toggle and13 negative controls) and pause replays also pass. The parked-Z and combined Digit-Flow/Z scenarios now explicitly select On, retaining every original numeric assertion. The default change adds no runtime branch or feature. Actual Canonical#2822 and Native/CMake#1258 images confirm0B additional Flash and0B additional global SRAM on all four boards, with both recovery margins retained. Their exact identities and the remaining linked-fixture repair are in the [factory-Off image and Main-composition record](../first-layer-control/research/runtime-main-pair-20261212.md). This does not reclaim the measured full-removal reserve below. Complete current qualification and any later composition's own resource measurements belong to the [Task0043 checkpoint](../../coordination/tasks/Task0043.md).
+With filtered signed force `F` in digits and calibrated `Z_steps_per_mm`, the predecessor calculated an integer `scaledForce = trunc(F × Z_steps_per_mm)`, formed its unsigned absolute magnitude, shifted right by17 and limited the result to600 Z steps. Equivalently, within the accepted numeric domain:
 
-## What Digit CMP does
+$$
+D_{steps}=\min\left(600,\left\lfloor\frac{|\operatorname{trunc}(F\,Z_{steps/mm})|}{131072}\right\rfloor\right).
+$$
 
-The menu's **Digit CMP** controls **Digit-Z**, a reversible force-dependent Z correction. It is separate from Digit Flow, SenseOffset, geometric BedMesh/fade/ECMP and emergency pressure protection.
+`recalculateZCompensation()` added this **nonnegative** term after the mesh/fade contribution and the effective reference/manual/SenseOffset offset. It then published the combined Z target and ECMP ratio under the existing interrupt guard. Both force polarities therefore increased clearance by the same magnitude; less absolute force requested less extra clearance. The physical Z executor could follow the requested target later. [Exact helper](https://github.com/Nibbels/Repetier-Firmware/blob/eab86b81859891efca3e82b9cbe19fef08f622f6/Repetier/BedCompensation.h) · [Target publication](https://github.com/Nibbels/Repetier-Firmware/blob/eab86b81859891efca3e82b9cbe19fef08f622f6/Repetier/BedMesh.cpp).
 
-After calculating the mesh/fade contribution and effective reference/manual/SenseOffset offset, `recalculateZCompensation()` optionally adds the magnitude of the filtered force multiplied by Z steps/mm, truncated and divided by2^17, capped at600 steps. Ignoring quantization, this is about7.63µm per1000 digits. Both force polarities add clearance; falling force withdraws that extra clearance again. The term also applies on higher layers, after geometric fade and during parked manual extrusion. [Exact calculation](https://github.com/Nibbels/Repetier-Firmware/blob/1e2388c5d84c6b9524d6d6d27b2fe2c64904a855/Repetier/BedCompensation.h) · [Actual target publication](https://github.com/Nibbels/Repetier-Firmware/blob/1e2388c5d84c6b9524d6d6d27b2fe2c64904a855/Repetier/BedMesh.cpp).
+Ignoring quantization and the cap, the scale was approximately **7.63 µm per 1000 digits**. At the predecessor's 1280 Z steps/mm:
 
-| Absolute filtered force | Extra steps at1280 steps/mm | Extra clearance |
+| Absolute filtered force | Requested extra Z steps | Extra clearance |
 | --- | ---: | ---: |
-| 1000 digits | 9 | 7.03µm |
-| 5500 digits | 53 | 41.41µm |
-| 7500 digits | 73 | 57.03µm |
-| 10000 digits | 97 | 75.78µm |
+| 1000 digits | 9 | 7.03 µm |
+| 5500 digits | 53 | 41.41 µm |
+| 7500 digits | 73 | 57.03 µm |
+| 10000 digits | 97 | 75.78 µm |
 
-Its intent is to compensate elastic hotend/mount deflection. The historical estimate of about50µm at5500 digits is specific to the measured assembly; neither it nor the current divisor proves accuracy for every force, polarity or replacement hotend. [Physical background and measurement plan](thermal-and-force.md#elastic-hotend-deflection-and-digit-z).
+The 600-step cap was a **step count**, not a universal millimetre limit; at 1280 steps/mm it corresponds to468.75 µm. It was not a guarantee of allowed nozzle force or stopping distance. Independent pressure protection remained responsible for its own limits.
 
-### Why removal was considered
+The term applied whenever the combined bed-compensation target was eligible for publication and Digit-Z was enabled. It was not restricted to the first model layer, actual positive model deposition or a fixed extrusion rate. It could act on higher layers after geometric fade, during M3912, and during parked manual extrusion while compensation remained active. On rising load it added clearance; on falling load it withdrew its own addition while the existing SenseOffset/manual contribution remained. Consequently even an unchanged nominal Z could produce changing physical Z demand.
 
-The shared filter retains three quarters of its previous value and adds one quarter of the available reading, including the division remainder. A step change reaches about90% after eight smoothing updates: roughly0.4s at the nominal50ms filter-service interval, measured from the first changed available reading. ADC conversion/cache timing, foreground scheduling and physical Z following add their own delay. This is a response estimate, not a measured physical settling bound. [Filter](https://github.com/Nibbels/Repetier-Firmware/blob/1e2388c5d84c6b9524d6d6d27b2fe2c64904a855/Repetier/DigitCompensation.h) · [Foreground feature service](https://github.com/Nibbels/Repetier-Firmware/blob/1e2388c5d84c6b9524d6d6d27b2fe2c64904a855/Repetier/PressureFeatures.cpp).
+## Filtering, response and uncertainty
 
-Complete removal would eliminate this source of force-following Z demand and its lag. SenseOffset could still establish first/minimum-layer clearance and higher layers would retain that learned S. BedMesh/fade would continue geometric tracking. The existing minimum-height policy, including later-lower-height reset and return-to-minimum learning, would remain unchanged; no new slicer-layer detector or freeze flag is needed.
+The shared foreground filter initially used the available input while priming its four-sample state. Once primed, it retained approximately three quarters of its preceding value and added one quarter of the next input, while carrying the integer division remainder forward. For a step input, the remaining error after eight smoothing updates is approximately `0.75^8`, so the response has reached roughly 90%.
 
-The tradeoff is that physical elastic deflection remains and would no longer receive this estimated correction. No printer experiment was performed. Neither improved surface quality nor improved dimensional accuracy follows from the software measurement alone. Force-triggered safety movements, such as pressure-pause parking or emergency Z retreat, must remain separate and available.
+At a nominal 50-ms update interval this is **about 0.4 s from the first changed available reading**. This is a response estimate, not a fixed controller period or a measured physical settling bound. `handleStrainGaugeFeatures()` also updates the shared filter when pressure-pause or stop sampling is due; foreground scheduling affects the actual intervals. The ADC runs its own conversions, and multiple filter updates can reuse one cached reading. ADC integration and phase, sample age, foreground target refresh and Z motion add further delay between a real load change and the physical correction. [Predecessor filter](https://github.com/Nibbels/Repetier-Firmware/blob/eab86b81859891efca3e82b9cbe19fef08f622f6/Repetier/DigitCompensation.h) · [Actual service conditions](https://github.com/Nibbels/Repetier-Firmware/blob/eab86b81859891efca3e82b9cbe19fef08f622f6/Repetier/PressureFeatures.cpp).
 
-## Measured Flash and SRAM opportunity
+The retained rounding remainder fixed an earlier steady-state history dependence: the old filter could settle on different integer force values after approaching a constant load from above or below. That shared filter improvement remains useful to Digit Flow after Digit-Z removal. It does not remove measurement noise, calibration uncertainty or dynamic delay.
 
-The experiment removed the whole Digit-Z feature surface, not merely its enable condition. It used the same compiler executable hashes, normal build recipe, bootloader and compilation date as the baseline. Both lower recovery padding and upper bootloader margin were preserved.
+The historical assembly estimate of about 50 µm deflection at 5500 digits motivates the scale but does not validate the formula for every hotend, mounting stiffness, polarity, temperature or load. The original 2017 coefficient was0.01 mm per 1000 digits; the later divisor produced the smaller scale above. Absolute-force handling also treats loads of opposite polarity as the same correction direction. Whether that matches the actual mechanical displacement in both directions needs independent measurement. [Physical background and original sources](thermal-and-force.md#elastic-hotend-deflection-and-digit-z).
+
+## Why varying extrusion may disturb Z motion
+
+The owner's concern is plausible from the signal path, but no printer experiment here establishes that Digit-Z caused a particular surface defect or following error.
+
+- **Speed and volume flow change the force.** Acceleration, deceleration and different extrusion rates can change DMS force while the intended geometric gap remains unchanged. The mapping then requests a Z change based only on force magnitude; it has no independent way to identify how much of that force represented actual elastic displacement at that instant.
+- **Line width and extrusion amount also vary.** A wider path, a changed layer height, a flow adjustment or a transition between wall and infill can change the load at similar XY speed. The old term contains no line-width, material-flow or gap model to distinguish those cases.
+- **Advance and the force response have different timing.** Advance changes E demand around acceleration and deceleration. The resulting material-pressure/force response, the shared DMS filter and physical Z following each have their own dynamics. A delayed force-based Z request may therefore arrive during a different part of the path from the load change that produced it. This is a timing concern, not proof that Advance and Digit-Z always conflict.
+- **The requested correction rises and falls.** Repeated load changes can produce repeated extra Z movement, with lag between target and applied correction. Quantization and sensor noise can add small target variations. Filtering attenuates some variations but adds response delay. The 600-step amplitude cap does not by itself establish smoothness, a correction-rate bound or freedom from oscillation.
+- **The effects are coupled physically.** Z clearance can itself affect extrusion resistance, so a force-to-Z addition can alter the quantity that drives it. Shared filtering and Digit Flow can also change the force path. The source does not prove a stable closed-loop response for every material, speed, width, temperature and mount.
+
+A useful restoration comparison would record raw/filtered DMS, commanded and actually applied Z correction, actual extrusion context and resulting print quality over matched rising/falling load and speed/width transitions. Static deflection accuracy and dynamic residual gap error are separate questions. No such hardware run is authorized or claimed by this document.
+
+The selected removal eliminates this particular ongoing force-following Z demand. **Physical elastic deflection still exists**, so its estimated correction is lost. SenseOffset can establish first/minimum-layer clearance and higher layers retain that learned S; geometric mesh tracking remains. Neither improved surface finish nor improved dimensional accuracy follows from the software deletion alone.
+
+## Removed surfaces and retained shared implementation
+
+| Surface | Complete retirement |
+| --- | --- |
+| Z calculation | `BedCompensation::digitZSteps()` and the optional added term in `BedMesh.cpp` |
+| Runtime state | `digitZEnabled_`, `digitZEnabled()` and `setDigitZEnabled()` in `DigitCompensation` |
+| Panel | `UI_ACTION_DIGIT_COMPENSATION`, its handler, DMS submenu entry, `%FC` formatter and the exclusive 16-/20-column labels |
+| Persistence API | `EEPROM::storeDigitCompensation()` and the semantic `F_RF_DIGIT_CMP_STATE` patch field |
+| Host inventory | Digit-CMP M205 item, corresponding allowed M206 field and `Com::tEPRZDIGIT_CMP_STATE` text |
+| Settings processing | Live switch decoding and switch-value validation; the existing byte location becomes reserved |
+| Tests and linked tools | Remove retired switch/force-to-Z expectations and migrate strict object offsets; preserve shared Flow/filter, motion, mesh, protection, settings and lifetime assertions |
+
+The full `DigitCompensation` class is intentionally retained because it owns the shared filter, Digit Flow profile/factors and atomically published interval scale consumed by Timer1. Its name is not evidence that Digit-Z remains. `filteredDigits()` still has a direct filter-test consumer. M3912, DMS acquisition, scans/homing, reference/manual offsets, SenseOffset and its quick manual P correction, the 5-µm transfer, BedMesh/fade/ECMP, Advance and independent protection are retained.
+
+The new AVR linked-fixture layout contract is 23 bytes rather than 24. Actual four-board ELF/DWARF checks must confirm it in the removal qualification; host compiler structure padding is not the AVR ABI.
+
+| Member | Predecessor byte offset | Removal byte offset |
+| --- | ---: | ---: |
+| Flow profile | 0 | 0 |
+| Filter sum | 6 | 6 |
+| Filtered force | 10 | 10 |
+| Filter count | 12 | 12 |
+| Digit-Z enable byte | 13 | removed |
+| E factor | 14 | 13 |
+| Feed factor | 18 | 17 |
+| Interval scale | 22 | 21 |
+
+The old test-only write to byte 13 would corrupt the retained E-factor float after removal. Strict layout migration is therefore part of the same removal commit. Global SRAM need not fall by exactly one byte because final data placement/alignment matters.
+
+## EEPROM disposition and restoration compatibility
+
+The address **0x09C9** remains one reserved byte in schema 6 / SenseOffset block 14, now named `ReservedDigitCmp`. Surrounding addresses, widths and the record format do not move. Factory creation of a complete SenseOffset record writes 0. The production `LiveSettings` provider does not encode a complete SenseOffset block; ordinary P/S field patches can preserve an old reserved byte in the existing record. Validation and decoding ignore every previous byte value at that location, so an otherwise valid saved P/S record does not become invalid merely because it contains an old Digit-CMP value. Ordinary loading neither needs nor performs a rewrite just for this reserved byte. The byte is no longer an admitted host or internal patch field.
+
+Before removal, the complete feature was **factory-Off**: the initial live boolean was false and the factory EEPROM byte was 2. Valid saved 1 meant On and 2 meant Off. The preceding default change had measured 0 B Flash /0 B global SRAM cost. [Exact predecessor settings](https://github.com/Nibbels/Repetier-Firmware/blob/eab86b81859891efca3e82b9cbe19fef08f622f6/Repetier/EepromZoneDefaults.h) · [Predecessor validator](https://github.com/Nibbels/Repetier-Firmware/blob/eab86b81859891efca3e82b9cbe19fef08f622f6/Repetier/EepromZoneValidation.h) · [Current reserved field](../../Repetier/EepromZoneFieldDefinitions.h).
+
+If the owner later selects restoration, use the inverse of **5d05f4bee60d2d076552289b054efc0cb99b9cfe** as the coherent source/test/tool change, then reconcile it with the current source, UI and linked layout. This restores the predecessor's factory-Off default; it does not mean every existing machine will necessarily start Off, because a surviving old valid 1 record would again mean On.
+
+**A newly written reserved 0 record is incompatible with the predecessor's 1/2 switch validator.** Restoring that validator unchanged can make the complete SenseOffset block invalid and invoke its whole-block default recovery, affecting the stored P/S pair as well as Digit CMP. Review and test that exact persistence outcome before selecting a restored image. Do not silently promise that all saved settings survive an inverse patch, and do not invent a migration or schema change here.
+
+Restoration also needs current-source consumer review, full four-board Canonical/Native/CMake/Pair/Supplemental qualification, actual Flash/SRAM/recovery/layout and timing checks, and updated current documentation. The former historical hardware uncertainties remain. The separate documentation commit records the feature; its reversal is not the firmware implementation. No future executable restoration command is prescribed here.
+
+## New-image measurement boundary
+
+Measure the actual removal against **eab86b81859891efca3e82b9cbe19fef08f622f6**, with identical compiler/profile/date inputs and both recovery margins, rather than attributing unrelated preceding SenseOffset or scan cleanups to Digit CMP. [Task0043](../../coordination/tasks/Task0043.md) owns the exact current candidate, workflow results, original-artifact checks and resource table. The earlier fully accepted b443/0b9 images remain an overall reference, but their difference from a later combined candidate is not automatically the isolated Digit-CMP cost.
+
+### Current removal: local four-image measurement
+
+The unchanged native AVR/recovery builder was run on clean predecessor `eab86b81859891efca3e82b9cbe19fef08f622f6` and removal `5d05f4bee60d2d076552289b054efc0cb99b9cfe`. All four builds and each board's 36 recovery boot cases passed. Both builds used the same pinned AVR 7.3.0-atmel3.6.1-arduino7 compiler and bootloader hashes, with their actual commit epochs producing the same `COMPILED:Dec 12 2026` date. This is measured local diagnosis; the complete hosted qualification remains a separate gate.
+
+| Board | Before removal | After removal | Digit-CMP saving | Global SRAM before → after | Growth after both margins |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RF1000 | 244658 B | 244300 B | **358 B** | 4408 → 4406 B | 9396 B |
+| RF2000 | 251888 B | 251554 B | **334 B** | 4549 → 4549 B | 2142 B |
+| RF2000v2 | 251848 B | 251514 B | **334 B** | 4569 → 4569 B | 2182 B |
+| RF2000-X44 | 246940 B | 246596 B | **344 B** | 4417 → 4415 B | 7100 B |
+
+Each Flash total includes exactly 256 B before the fixed recovery entry at `0x20000`. The growth column additionally subtracts 256 B before the bootloader at `0x3e000`; no recovery padding is reclaimed. Actual ELF/DWARF and symbol inspection confirms the 23-byte shared object and every offset above on all four boards. The retained Flow functions and SenseOffset/pressure/Z owners remain linked; the retired exclusive symbols are absent. ELF and nine relevant source-input hashes per board agree with the builder's actual input audits.
+
+The preceding scan-output cleanup saved a separate **30 B Flash and 2 B global SRAM on each board**. The combined closeout reduction relative to the already qualified `b4437c31` candidate is therefore **388 / 364 / 364 / 374 B Flash** and **4 / 2 / 2 / 4 B global SRAM**, respectively. The scan saving is not attributed to Digit CMP. No automatic-reference implementation was added.
+
+The source, targeted EEPROM/force-invariance/pause/selection/manual-control tests and linked-layout review are complete. The [Task0043 checkpoint](../../coordination/tasks/Task0043.md) distinguishes local diagnosis from the final Canonical/Native/CMake/Pair/Supplemental acceptance. The historical experiment below has different exact inputs and resource totals.
+
+## Historical isolated experiment: measured Flash and SRAM
+
+This earlier experiment, before the final Main composition, removed the whole Digit-Z feature surface, not merely its enable condition. Its baseline was runtime head `1e2388c5d84c6b9524d6d6d27b2fe2c64904a855`, production tree `56ed565c6975903f911e6dd72ad226958990baca`. It used the same compiler executable hashes, normal build recipe, bootloader and compilation date as the baseline. Both lower recovery padding and upper bootloader margin were preserved.
 
 | Board | Existing runtime Flash | Isolated removal Flash | **Potential saving** | Global SRAM: existing → experiment |
 | --- | ---: | ---: | ---: | ---: |
@@ -54,7 +146,7 @@ The experiment removed the whole Digit-Z feature surface, not merely its enable 
 | RF2000v2 | 253142 B | 252784 B | **358 B** | 4573 → 4571 B |
 | RF2000-X44 | 248232 B | 247894 B | **338 B** | 4419 → 4419 B |
 
-This is approximately **0.33–0.35KiB Flash**. It is a small reserve for a few hundred missing bytes, not a multi-kilobyte budget. Merely switching Digit CMP off leaves the implementation, menu, codec and text linked and does not reclaim this measured amount.
+The historical saving was approximately **0.33–0.35 KiB Flash**. It was a small opportunity of a few hundred bytes, not a multi-kilobyte budget. Those values are not measurements of `5d05f4bee60d2d076552289b054efc0cb99b9cfe` and are not added to current free space. In the predecessor, merely switching Digit CMP off retained the implementation, menu, codec and text and reclaimed none of this amount.
 
 | Board | Existing nominal growth room | Growth room with full removal |
 | --- | ---: | ---: |
@@ -71,7 +163,7 @@ The `DigitCompensation` object shrank24→23B in the experiment. Global SRAM cha
 
 `recalculateZCompensation()` shrank1636→1524B on every board, a112B whole-function reduction. The original conditional block spans116B; the difference reflects changed surrounding optimization. Other linked contributors included the action handler78–104B, LCD parser28–32B, host description32B, live decoder24B, validation20–22B, menu text15–17B and menu entry7B. Those are illustrative contributors; the final image totals above are the authoritative savings.
 
-## Finite instruction-cost measurement
+### Historical finite instruction-cost measurement
 
 The existing AVR interpreter executed the actual predecessor instructions from the flag test through the added Z term, including the real integer/float helper routines. Seven input states were checked on each of four ELFs; all28 results matched an independent integer calculation. The image's actual calibration was1280 Z steps/mm on each board.
 
@@ -85,33 +177,19 @@ The existing AVR interpreter executed the actual predecessor instructions from t
 | On /−7500 | 404 | 25.25µs | 73 |
 | On /32767 | 390 | 24.375µs | 319 |
 
-These are finite examples of the removable foreground work, not WCET, whole-routine cycle deltas, concurrent IRQ simulation or a printer-speed benchmark. If the setting was already off, only its5-cycle flag path would disappear. Shared floating-point libraries remain linked for other consumers. The main operational question is the force-following motion itself, not a large CPU saving.
+These are finite examples of the removable foreground work, not WCET, whole-routine cycle deltas, concurrent IRQ simulation or a printer-speed benchmark. On that exact predecessor image, an already-off setting followed only the5-cycle flag path; full removal eliminates that source path as well, but a new whole-function or image timing delta must be measured independently. Shared floating-point libraries remain linked for other consumers. The main operational question is the force-following motion itself, not a large CPU saving.
 
-## Future complete-removal inventory
-
-If the owner later selects this reserve, remove the feature coherently on the then-current integration base:
-
-- Delete `BedCompensation::digitZSteps()` and the optional addition in `BedMesh.cpp`.
-- Delete only the Digit-Z enable flag/accessors from `DigitCompensation`; retain its shared filter, Digit Flow profile/factors and interval-scale publication. The remaining `filteredDigits()` interface has an independent filter-test consumer and no separate linked cost when unused.
-- Remove the Digit CMP entry/action/handler, `%FC` formatter and exclusive LCD/communication text from Ui.h, UiMenu.h, UiActions.cpp, UiFormatting.cpp, UiLang.h and Communication.h/.cpp.
-- Retire the semantic persistence entry in Eeprom.h/EepromZoneRuntime.cpp and its host item in EepromZoneHostFields.h. Reserve the existing one-byte0x09C9 location in EepromZoneFieldDefinitions.h; encode0 in factory/live data and ignore every old byte value in validation/decode. Preserve all surrounding addresses, widths and the existing record format. This disposition was tested locally but is **not installed**.
-- Preserve SenseOffset, reference/manual offsets, deliberate5µm transfer, BedMesh/fade/ECMP, DMS acquisition, M3911/M3912 force braking, scan/homing and independent pressure/thermal/motion safety. Do not remove the whole `DigitCompensation` class or shared filter merely because the UI name contains Digit CMP.
-- Migrate the actual-source tests to force-invariant Z while retaining their filter/Flow/protection/lifetime assertions. Remove only the retired switch fixture; keep full EEPROM/P/cap domains, reserved-byte inertness and host-write rejection.
-- Recheck actual AVR DWARF layouts before updating linked fixtures. The isolated candidate used23B and offsets0/6/10/12/13/17/21 for profile/sum/filtered/count/Efactor/feedfactor/scale. The old test-only byte13 flag write would corrupt the retained float after removal. Nine current linked tools needed corresponding strict offset updates; no permissive layout or proof-gate bypass is acceptable.
-
-A fresh implementation must repeat complete Canonical, Native/CMake/Pair and Supplemental acceptance on its exact tested image and the eventual combined Main image. Current production still uses the original24B object and its original offsets.
-
-## Evidence achieved and its limits
+### Historical experiment evidence and limits
 
 The isolated candidate's four native AVR/recovery builds and actual ELF/DWARF checks passed. Targeted force-invariance, park/resume, retained Flow/filter, Fresh-runtime ADC/thermal/deposition/settlement, EEPROM domain/storage, selection lifetime and16/20-column presentation tests passed with deliberately migrated expectations.
 
 The one-time complete local host diagnosis executed244 Python runners plus2 C++ programs. The original run had245 successful test units; CU-031 stopped because LeakSanitizer cannot operate under the current ptrace environment. Its isolated rerun with leak detection disabled passed3711989 checks, but that does not qualify LeakSanitizer. Nine optional AVR/ABI probes reported their unavailable local toolchain; their host portions passed. The separate four native AVR builds above did run. The892 captured production/test/tool inputs remained byte-identical across the host run, with inventory SHA-256 `5715d16518125cf0a9cfe9556011a174b9e07e818e5e5e63dbcd5b58ae708412`.
 
-These are local experiment diagnostics. No new hosted removal qualification was started. Additional linked-component test preparation was stopped without execution after the owner's retention decision; there is no claimed PASS for it. The original Task0043 Canonical#2815 source-pin and live-storage/UART-overlap failures were still open at the experiment boundary; their subsequent bounded repairs are recorded [separately](../first-layer-control/research/qualification-repair-20261212.md). This study never waived them or changed the original failed run into acceptance.
+The following limits apply to that earlier local experiment, not to the subsequent production retirement qualification. At that historical boundary no hosted removal qualification had been started. Additional linked-component test preparation was stopped without execution after the owner's retention decision; there is no claimed PASS for it. The original Task0043 Canonical#2815 source-pin and live-storage/UART-overlap failures were still open at the experiment boundary; their subsequent bounded repairs are recorded [separately](../first-layer-control/research/qualification-repair-20261212.md). This study never waived them or changed the original failed run into acceptance.
 
 ### Reproducibility identities
 
-The baseline image checkout was local commit `36e26a9033aac5ed37cad4b90eaf0f0d9cd26fb0`, production tree `56ed565c6975903f911e6dd72ad226958990baca`. The clean removal build checkout was local commit `543877db0d9527c0591737dae8179d6feae03521`, experimental production tree `ad741121bb4504dad9a3d1d3312e702907a33659`. These local IDs identify the experiment; they are not published or integrated candidates. Exactly17 intended production inputs changed. No experimental source, fixture migration or generated binary is included in this documentation-only publication.
+The baseline image checkout was local commit `36e26a9033aac5ed37cad4b90eaf0f0d9cd26fb0`, production tree `56ed565c6975903f911e6dd72ad226958990baca`. The clean removal build checkout was local commit `543877db0d9527c0591737dae8179d6feae03521`, experimental production tree `ad741121bb4504dad9a3d1d3312e702907a33659`. These local IDs identify the earlier experiment; they are not the published retirement commit above. Exactly17 intended production inputs changed in that experiment. The current deletion and fixture migration have their separate exact commit; no generated binary is included in Git.
 
 The unchanged build entry was `tools/task0039-native-build.py`, AVR7.3.0-atmel3.6.1-arduino7, with `SOURCE_DATE_EPOCH=1797026547` so both image sets contain `COMPILED:Dec 11 2026`. Bootloader SHA-256: `081bd53f385df747b03bdafe7e154c1f72589f490be8138f3c4cc5517c93253b`. Experimental ELF identities:
 
@@ -122,4 +200,4 @@ The unchanged build entry was `tools/task0039-native-build.py`, AVR7.3.0-atmel3.
 | RF2000v2 | `bfc5b89c6b95644efbf4d9083af13b7c14a8682e172b0ceb048c257caab207db` |
 | RF2000-X44 | `2029749d9474d8f076edc00fbdbf5c98bc7c4473cd6b28fb1e1b816d8fc41af0` |
 
-Generated logs/images remain outside Git. Their local presence is not a durable artifact-retention promise. The small authored study, immutable source references and explicit future-removal inventory preserve the findings; remeasure against the actual future source before spending this reserve.
+Generated logs/images remain outside Git. Their local presence is not a durable artifact-retention promise. This authored feature record, immutable predecessor references and the single retirement commit preserve the findings and restoration path. New measurements belong to the exact current candidate and its qualification record.

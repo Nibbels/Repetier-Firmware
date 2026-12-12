@@ -141,8 +141,7 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
     }
     case SenseOffset:
         ok=SenseOffsetSettings::validMaximumMicrometers(d.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX))
-            && SenseOffsetSettings::validSelectionDigits(d.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS))
-            && rangeU8(d.u8(Field::F_RF_DIGIT_CMP_STATE),1,2);
+            && SenseOffsetSettings::validSelectionDigits(d.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS));
         break;
     case Pressure: {
         const int32_t pmin=int32_t(d.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMIN));

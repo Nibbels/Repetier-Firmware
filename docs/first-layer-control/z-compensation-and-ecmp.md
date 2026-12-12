@@ -24,7 +24,7 @@ In the middle region the conceptual calculation from source is:
 C(x,y,Z) = O + (B(x,y)-O) * (Zmax-Z)/(Zmax-Zmin)
 ```
 
-The mesh reader runs within the bed-profile region and during the last ECMP crossing. Later layers use the common offset. At `Z = 0` the full-profile region adds a 13-step clearance. Negative nominal Z uses the common offset plus that clearance. `recalculateZCompensation()` adds effective Z offset and active Digit-Z to the result and publishes the Z target and ECMP ratio together under interrupt protection. Physical endstop limits apply to the resulting motion.
+The mesh reader runs within the bed-profile region and during the last ECMP crossing. Later layers use the common offset. At `Z = 0` the full-profile region adds a 13-step clearance. Negative nominal Z uses the common offset plus that clearance. `recalculateZCompensation()` adds the effective Z offset to the result and publishes the Z target and ECMP ratio together under interrupt protection. [Digit-Z](../z-offset/digit-cmp-flash-reserve.md), the former extra force-dependent term, is retired. Physical endstop limits apply to the resulting motion.
 
 ## Why g_min and g_max are dynamic
 

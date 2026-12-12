@@ -181,7 +181,6 @@ struct Pause {bool ready=true;bool allowsQueueAdvance(){return ready;}void recor
     void discardPendingExtrusion(int16_t){assert(!interruptsEnabled);}}pause;
 struct Prime {bool running=false;bool active(){return running;}}startLine;
 struct XY {bool overtravel=false;bool hasQueuedOvertravel(){return overtravel;}int32_t nominalStepsLocked(uint8_t){return 0;}}xyMotion;
-struct Digit {bool enabled=false;bool digitZEnabled(){return enabled;}void setDigitZEnabled(bool value){enabled=value;}float filteredDigits(){return 0;}}digitCompensation;
 void beginSenseOffsetSelection();void loseSenseOffsetReferenceLocked();
 void disableCMPnow(bool){InterruptProtectedBlock lock;loseSenseOffsetReferenceLocked();zMotion.disableCompensationLocked();}
 }
@@ -261,7 +260,6 @@ static void reset(int16_t pressure=3000,uint32_t at=1000){
     Printer::senseOffsetMinimum=FirstModelLayer{};Printer::extrusionCompensation={};
     Printer::printJob={};Printer::pause={};Printer::startLine={};Printer::xyMotion={};
     Printer::homed=true;Printer::toolHome=Printer::blockAll=directActive=false;moving=true;PrintLine::direct={};
-    Printer::digitCompensation.enabled=false;
     hotend.tempControl=TemperatureController{};std::memset(controllerReadings,0,sizeof(controllerReadings));
     meshShape=0;physicalZ=0;zPulse=false;zDirection=true;timerMask=1;
     adc={};adc.continuous=true;adc.readyAt=clockMs;adc.conversionMs=125;
@@ -520,17 +518,12 @@ static void dirtyFooterRecovery(){
     std::puts("fresh runtime: supplied-event dirty/Fresh seam, new settlement and clean Started/Confirmed recovery PASS");
 }
 
-static unsigned digitStores=0,profileStores=0;
-static bool savedDigit=false,storageFails=false;
+static unsigned profileStores=0;
+static bool storageFails=false;
 static BedMeshProfile::Offset savedOffset{};
 namespace EEPROM {
-void storeDigitCompensation(bool value){assert(interruptsEnabled);++digitStores;savedDigit=value;}
 void meshTransferFault(){Printer::blockAll=true;}
 }
-enum{UI_ACTION_DIGIT_COMPENSATION};
-static void toggleDigit(){switch(UI_ACTION_DIGIT_COMPENSATION){
-#include "fresh-menu.inc"
-}}
 struct ProfileIO{bool bootEye;};
 struct ProfileStore{
     explicit ProfileStore(ProfileIO&){}
@@ -570,11 +563,6 @@ static void actualOwnerBoundaries(){
     {InterruptProtectedBlock lock;PrintLine::reserveDirectMove(false);PrintLine::direct.task=DIRECT_IDLE;}
     assert(!Printer::senseOffsetControl.inLearningRange()&&"direct reservation/cancel ABA restored old observation");
     decisions(1);assert(acceptedConversions==19&&Printer::zOffset.senseMicrometers()==13);
-    reset();while(acceptedConversions<9)tick();
-    digitStores=0;toggleDigit();assert(digitStores==1&&savedDigit&&Printer::digitCompensation.enabled);
-    assert(!Printer::senseOffsetControl.inLearningRange());
-    toggleDigit();assert(digitStores==2&&!savedDigit&&!Printer::digitCompensation.enabled);
-    decisions(1);assert(acceptedConversions==19&&Printer::zOffset.senseMicrometers()==13);
     reset();WorkingBedMesh mesh;profileStores=0;storageFails=false;
     assert(Printer::zOffset.setManualMicrometers(40,100));
     auto old=Printer::zOffset.prepareSenseIncrement(25,180,100);Printer::zOffset.applySenseIncrement(old);
@@ -589,7 +577,7 @@ static void actualOwnerBoundaries(){
     storageFails=true;assert(!mesh.adjustManualOffset(5));
     assert(Printer::blockAll&&!mesh.ready&&!Printer::zOffset.senseMicrometers());
     assert(Printer::senseOffsetControl.limits().thresholdDigits==1500);
-    std::puts("fresh runtime: actual direct reservation, persistent DigitCMP action and reentrant5um profile transfer/failure PASS");
+    std::puts("fresh runtime: actual pressure/direct reservation and reentrant5um profile transfer/failure PASS");
 }
 static void driverCut(unsigned site,uint8_t events){
     if(!cutArmed||cutFired||site!=cutSite)return;

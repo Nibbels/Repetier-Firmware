@@ -25,6 +25,9 @@ RETIRED = (
     "UI_ACTION_DIGIT_HOMING",
     "UI_TEXT_DIGIT_HOMING",
     "ui_menu_zero_digits_homing",
+    "UI_ACTION_DIGIT_COMPENSATION",
+    "UI_TEXT_DO_DIGIT_COMPENSATION",
+    "ui_menu_digits_cmp",
 )
 SCOPES = (
     "Repetier", "tests", "tools", ".github", "flash_arduino.sh",

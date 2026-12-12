@@ -68,6 +68,10 @@ int idle = 1500;
 int maximumCompression = 0, maximumAbsolute = 0;
 bool injected = false, withdrawn = false;
 unsigned positiveMoves = 0;
+// Observe the internal accepted mean in the extracted function only. No
+// production output/storage is retained for this independent numeric oracle.
+short observedStabilityDigits = 0;
+short observeStabilityMean(short mean) { observedStabilityDigits = mean; return mean; }
 void updateDigitCompensation(int16_t) { acceptedAt = Printer::strainGauge.published.startedAtMs; }
 int16_t pressureInput() {
     const uint32_t elapsed = HAL::now - beganAt;
@@ -155,14 +159,13 @@ int main(int argc, char** argv) {
         using Trace = PressureMeasurement::ProbeTrace;
         // Interrupt an actual populated drift history, then restart in the
         // same object. Neither the old stability result nor trace may leak.
-        short digits = 0;
-        assert(pressure.waitForStability(digits) == R::Pending);
+        assert(pressure.waitForStability() == R::Pending);
         for (unsigned i = 0; i != 200; ++i) {
             tick();
             HAL::now += 10;
         }
         session.requestAbort(ScanAbort::Canceled);
-        assert(pressure.waitForStability(digits) == R::ReadError);
+        assert(pressure.waitForStability() == R::ReadError);
         probe.reset();
         assert(session.takeAbort() == ScanAbort::Canceled);
         session.reset();
@@ -171,7 +174,7 @@ int main(int argc, char** argv) {
         auto stabilize = [&] {
             const size_t before = moves.size();
             const uint32_t started = HAL::now;
-            assert(pressure.waitForStability(digits) == R::Pending);
+            assert(pressure.waitForStability() == R::Pending);
             Trace::Fit stale{};
             stale.zSteps = 12345;
             assert(!pressure.recordTrace(0));
@@ -179,11 +182,11 @@ int main(int argc, char** argv) {
             assert(pressure.fitTrace(stale) == Trace::FitStatus::Invalid);
             assert(stale.zSteps == 12345);
             assert(run([&] {
-                const auto result = pressure.waitForStability(digits);
+                const auto result = pressure.waitForStability();
                 return result == R::Pending ? P::Pending :
                     result == R::Stable ? P::Done : P::Failed;
             }) == P::Done);
-            assert(digits == idle && moves.size() == before);
+            assert(observedStabilityDigits == idle && moves.size() == before);
             assert(HAL::now - started >= PressureMeasurement::Drift::minimumSpanMs);
             assert(session.retriesRemaining() == 5 && !session.aborting());
         };
@@ -209,12 +212,11 @@ int main(int argc, char** argv) {
 
     if (scenario.rfind("drift-", 0) == 0) {
         Calibration::scanPressure.resetStability();
-        short digits = 0;
         R result = R::Pending;
         bool sawDrifting = false;
         for (unsigned i = 0; i != 62000; ++i) {
             tick();
-            result = Calibration::scanPressure.waitForStability(digits);
+            result = Calibration::scanPressure.waitForStability();
             sawDrifting |= Calibration::scanPressure.driftWaiting();
             HAL::now += 10;
             if (result != R::Pending || Calibration::scanSession.aborting()) break;
@@ -227,9 +229,9 @@ int main(int argc, char** argv) {
         } else {
             assert(result == R::Stable && !Calibration::scanSession.aborting());
             if (scenario == "drift-settles") {
-                assert(sawDrifting && digits == 500 && HAL::now - beganAt > 210000);
+                assert(sawDrifting && observedStabilityDigits == 500 && HAL::now - beganAt > 210000);
             } else {
-                assert(digits == idle || digits == 600);
+                assert(observedStabilityDigits == idle || observedStabilityDigits == 600);
             }
             assert(Calibration::scanSession.retriesRemaining() == 5);
         }

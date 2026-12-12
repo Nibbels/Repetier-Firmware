@@ -158,7 +158,6 @@ FSTRINGVALUE(Com::tEPRPrinterEPR_RF_EmergencyPauseDigitsMax, "Emergency-Pause ma
 
 FSTRINGVALUE(Com::tEPRPrinterEPR_RF_EmergencyStopAllMin, "Z-Emergency-Stop min [Digits]")
 FSTRINGVALUE(Com::tEPRPrinterEPR_RF_EmergencyStopAllMax, "Z-Emergency-Stop max [Digits]")
-FSTRINGVALUE(Com::tEPRZDIGIT_CMP_STATE, "Digit compensation [1=ON 2=OFF]")
 
 FSTRINGVALUE(Com::tEPRPrinter_STEPPER_X, "X motor current [2A=126]")
 FSTRINGVALUE(Com::tEPRPrinter_STEPPER_Y, "Y motor current [2A=126]")

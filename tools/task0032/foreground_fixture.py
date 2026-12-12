@@ -92,8 +92,8 @@ def required_layout(board):
              'manualTravelActive_':49,'temperatureRestore_':50}),
         'TemperatureController':TEMPERATURE_CONTROLLER,
         'ControllerReading':(5,{'publishedAt':0,'state':4}),
-        'DigitCompensation':(24,{'forceSum_':6,'filteredDigits_':10,'sampleCount_':12,'digitZEnabled_':13,
-            'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
+        'DigitCompensation':(23,{'forceSum_':6,'filteredDigits_':10,'sampleCount_':12,
+            'extrusionFactor_':13,'feedrateFactor_':17,'intervalScale_':21}),
         'Extruder':EXTRUDER,
         'PanelJogKeys':PANEL_JOG_KEY_LAYOUT,
         'UIDisplay':ui_layout(board)}

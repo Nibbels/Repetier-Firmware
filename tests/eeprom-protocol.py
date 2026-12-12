@@ -305,9 +305,12 @@ int main(){
     c.P=retiredZButton;c.T=1;c.S=100;rejected(c);
     // Retired Digit Homing is always active after successful full homing.
     // Neither old On/Off nor any other byte may reintroduce a stored toggle.
-    c.P=0x09C8;c.T=0;
-    assert(hostAccess(c.P,c.T)==HostAccess::Unknown);
-    for(int32_t value=0;value<256;++value){c.S=value;rejected(c);}
+    // Digit CMP is now also retired; its old byte must not be writable.
+    for(int32_t pos:{int32_t(0x09C8),int32_t(0x09C9)}) {
+        c.P=pos;c.T=0;
+        assert(hostAccess(c.P,c.T)==HostAccess::Unknown);
+        for(int32_t value=0;value<256;++value){c.S=value;rejected(c);}
+    }
     // All formerly accepted values at the retired address must now fail
     // before admission, writes or live publication.
     c.P=0x0A46;c.T=0;
@@ -431,7 +434,7 @@ with tempfile.TemporaryDirectory() as d:
     fixture = root / "tests" / "fixtures" / "eeprom-host-schema6.tsv"
     rows = [line.split("\t") for line in fixture.read_text(encoding="utf-8").splitlines()
             if line and not line.startswith("#")]
-    assert len(rows) == 82
+    assert len(rows) == 81
     for model, extra, profile in profiles:
         prefix_cases = "".join(f"case 0x{pos}: return {prefix};"
                                for present, writable, pos, wire, digits, label, prefix in rows
@@ -450,7 +453,7 @@ with tempfile.TemporaryDirectory() as d:
         expected = ["\t".join((pos, wire, digits, str(int(bool(int(writable, 16) & profile))), label))
                     for present, writable, pos, wire, digits, label, prefix in rows
                     if int(present, 16) & profile]
-        assert len(expected) == {1: 63, 2: 82, 4: 82, 8: 66}[profile]
+        assert len(expected) == {1: 62, 2: 81, 4: 81, 8: 65}[profile]
         if actual != expected:
             raise AssertionError("".join(difflib.unified_diff(
                 [line + "\n" for line in expected], [line + "\n" for line in actual],

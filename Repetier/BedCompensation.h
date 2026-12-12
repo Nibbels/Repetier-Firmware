@@ -82,13 +82,5 @@ Result calculate(const Geometry& geometry, MeshReader readMeshDepth) {
     return {correction, extrusionRatio(rise, fadeSpan)};
 }
 
-inline int32_t digitZSteps(float digits, float stepsPerMm) {
-    // Use the magnitude for either sensor polarity and the calibrated 2^17 divisor.
-    const int32_t scaledForce = int32_t(digits * stepsPerMm);
-    const uint32_t magnitude = scaledForce < 0 ? 0U - uint32_t(scaledForce) : uint32_t(scaledForce);
-    const int32_t steps = magnitude >> 17;
-    constexpr int32_t maxDigitZSteps = 600;
-    return steps > maxDigitZSteps ? maxDigitZSteps : steps;
-}
 } // namespace BedCompensation
 

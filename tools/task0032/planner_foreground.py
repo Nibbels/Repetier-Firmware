@@ -158,7 +158,7 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
   motion_e=f32((prefix_e_steps+append_e_steps)/steps[3])
   menu_flow=fget(c,'Printer::menuExtrusionFactor')
   digit=c.img.addr('Printer::digitCompensation')
-  digit_flow=struct.unpack('<f',bytes(c.mem[digit+14:digit+18]))[0]
+  digit_flow=struct.unpack('<f',bytes(c.mem[digit+13:digit+17]))[0]
   assert menu_flow==digit_flow==1.
   requested=f32(f32(motion_e-e)*f32(menu_flow*digit_flow))
   requested=f32(requested*steps[3])

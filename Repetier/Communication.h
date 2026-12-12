@@ -101,7 +101,6 @@ public:
     FSTRINGVAR(tEPRZAcceleration)
     FSTRINGVAR(tEPRZTravelAcceleration)
     FSTRINGVAR(tEPRZScanStartLift)
-    FSTRINGVAR(tEPRZDIGIT_CMP_STATE)
     FSTRINGVAR(tEPRZStepsPerMM)
     FSTRINGVAR(tEPRZMaxFeedrate)
     FSTRINGVAR(tEPRZHomingFeedrate)

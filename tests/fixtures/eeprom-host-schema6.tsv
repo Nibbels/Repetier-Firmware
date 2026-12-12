@@ -1,4 +1,5 @@
 # Review-only independent expected schema-6 inventory, derived once from frozen schema-5 oracle c118ebeb4af5b310b88219c717e5f7a21d6766db and explicit CU061/CU053 owner contract.
+# Owner-selected Digit CMP retirement (2026-12-12) removes only the09C9 host row.
 # Never regenerate from production inventory at test runtime. 0/1/2 tool prefix means none/Extr.1/Extr.2.
 # present-mask<TAB>writable-mask<TAB>address-hex<TAB>wire<TAB>digits<TAB>exact label<TAB>tool-prefix
 F	F	0843	3	3	X max feed [mm/s]	0
@@ -27,7 +28,6 @@ F	F	082F	3	3	X max print [mm]	0
 F	F	0833	3	3	Y max length [mm]	0
 F	F	0837	3	3	Z max length [mm]	0
 F	F	09A3	2	3	Z-Offset [um]	0
-F	F	09C9	0	3	Digit compensation [1=ON 2=OFF]	0
 F	F	09C5	1	3	SenseOffset cap [Digits]	0
 F	F	09C3	1	3	SenseOffset peak offset [um]	0
 F	F	09E3	2	3	Emergency-Pause min [Digits 0=off]	0

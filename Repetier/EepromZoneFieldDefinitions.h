@@ -76,7 +76,7 @@ EEPROM_SCHEMA_FIELD(F_RF_MOD_SENSEOFFSET_OFFSET_MAX, 0x09C3, uint16_t)
 EEPROM_SCHEMA_FIELD(F_RF_MOD_SENSEOFFSET_DIGITS, 0x09C5, uint16_t)
 EEPROM_SCHEMA_SPECIAL(ReservedSenseOffsetAutoStart, 0x09C7, uint8_t) // retired switch; no host/internal patch field
 EEPROM_SCHEMA_SPECIAL(ReservedDigitHoming, 0x09C8, uint8_t) // retired switch; no host/internal patch field
-EEPROM_SCHEMA_FIELD(F_RF_DIGIT_CMP_STATE, 0x09C9, uint8_t)
+EEPROM_SCHEMA_SPECIAL(ReservedDigitCmp, 0x09C9, uint8_t) // retired switch; no host/internal patch field
 EEPROM_SCHEMA_FIELD(F_RF_EMERGENCYPAUSEDIGITSMIN, 0x09E3, uint32_t)
 EEPROM_SCHEMA_FIELD(F_RF_EMERGENCYPAUSEDIGITSMAX, 0x09E7, uint32_t)
 EEPROM_SCHEMA_FIELD(F_RF_EMERGENCYZSTOPDIGITSMIN, 0x09EB, uint16_t)

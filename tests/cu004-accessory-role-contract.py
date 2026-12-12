@@ -125,7 +125,7 @@ static_assert(bool(X45_IS_CASE_FAN)==bool(EXPECT_CASEFAN), "CaseFan role");
 encode = span(SRC.parent / "tests" / "eeprom-storage.cpp", "    case Lighting: {", "    case PartFan:")
 decode = span("EepromZoneLive.cpp", "    case Lighting:\n", "    case PartFan:")
 factory = span("EepromZoneDefaults.h", "        case Lighting: {", "#define EEPROM_FACTORY_PartFan")
-store = span("EepromZoneRuntime.cpp", "void EEPROM::storeCaseLight(", "void EEPROM::storeDigitCompensation(")
+store = span("EepromZoneRuntime.cpp", "void EEPROM::storeCaseLight(", "void EEPROM::storeScanPoint(")
 case_fan_action = span("Ui.h", "constexpr int UI_ACTION_CASE_FAN =", "\n") + "\n"
 fet3_label = span("Communication.cpp", "#if X45_IS_CASE_FAN\nFSTRINGVALUE(Com::tEPRFET3Mode", "\n#endif") + "\n#endif\n"
 # CU-068: keep the actual accessory records and compile the actual Ports list.

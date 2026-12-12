@@ -1,12 +1,14 @@
-# Task0043 — SenseOffset settings, optional prime recognition and lifetime
+# SenseOffset settings and lifetime — current behavior and research history
 
-## Current branch status and reading order — 2026-12-11
+## Current scope and reading order — 2026-12-12
 
-The standard controller is installed in candidate `1e2388c` on [PR #259](https://github.com/Nibbels/Repetier-Firmware/pull/259); Main is unchanged and full original-image qualification is still pending after the Canonical #2815 failure; Native #1251 and Supplemental #1771 completed successfully. The [Task0043 checkpoint](../../coordination/tasks/Task0043.md) is authoritative for implementation and acceptance status. The [current SenseOffset guide](sense-offset.md) describes the installed settings, executed-height minimum, fresh-conversion and settled-Z behavior.
+The standard controller passed candidate head `b4437c31` / tested merge `0b9b059b` in all three required workflows and original-artifact checks, then entered Main through [PR#259](https://github.com/Nibbels/Repetier-Firmware/pull/259) at `4f169e38`. The exact Main-push checks and the subsequent owner-requested closeout candidate remain separate. [Task0043](../../coordination/tasks/Task0043.md) owns current implementation/qualification status; the [SenseOffset guide](sense-offset.md) describes the working settings, executed-height minimum, fresh-conversion and settled-Z behavior.
 
-The selected runtime has P500..11000, factory P7500, one saved P/S pair and a volatile P; cap S defaults to 180 µm within 1..300 µm. M3909 and AutoStart are retired. G28, pause and idle preserve P; accepted Stop, regular completion and a fully successful settings load restore selection from the saved default. Lower eligible execution resets only transient clearance. Optional M3912 force recognition remains deferred; the ordinary force-braked generated prime remains available and excluded from model learning.
+The selected runtime has P500..11000, factory P7500, one saved P/S pair and a volatile P; cap S defaults to180µm within1..300µm. M3909 and AutoStart are retired. Manual live P correction, including the status-page shortcut, is part of the complete standard feature and does not automatically write EEPROM. G28, pause and idle preserve P; accepted Stop, regular completion and a fully successful settings load restore selection from the saved default. Lower eligible execution resets only transient clearance.
 
-The dated decisions, experiments and predecessor evidence below are retained as history. Their older statements that the standard controller is uninstalled, that M3909/P0/AutoStart policy is open, or that replacement acceptance is pending describe those earlier checkpoints. They do not override the current source or the task's current qualification status. A historical passing replay is not qualification of this candidate, and this candidate's publication is not Main integration or a hardware release.
+**Automatic M3912 force-reference acquisition and P selection now belong entirely to deferred [Task0045](../../coordination/tasks/Task0045.md).** They are not installed and are not necessary for Task0043 completion. Ordinary force-braked generated priming remains available and excluded from model learning. The historical recognition decisions and test-only evidence below are inputs for Task0045, not a reason to retain unused automatic-selection machinery in production.
+
+The dated decisions, experiments and predecessor evidence below remain history. Older statements that the standard controller is uninstalled, that M3909/P0/AutoStart policy is open, or that replacement acceptance is pending describe those earlier checkpoints. They do not override current source, the latest owner scope or exact qualification records. Historical Digit-CMP retention decisions are superseded by the owner's12December removal instruction in Task0043.
 
 ## Binding owner refinement — minimum force setting, 2026-12-11
 

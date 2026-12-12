@@ -25,7 +25,7 @@ def scale_offset(elf):
               re.search(r"DW_AT_name\s*:.*\bintervalScale_$", r, re.M)]
     assert fields, ("missing actual scale field", elf)
     offsets = {int(re.search(r"DW_OP_plus_uconst: (\d+)", r)[1]) for r in fields}
-    assert offsets == {22}, (elf, offsets)
+    assert offsets == {21}, (elf, offsets)
     return offsets.pop()
 
 

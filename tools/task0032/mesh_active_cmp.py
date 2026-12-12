@@ -25,10 +25,11 @@ class ActiveCmpWitness(MeshLiveWitness):
         scales=struct.unpack('<fff',bytes(c.mem[c.img.addr('Printer::axisStepsPerMM_'):c.img.addr('Printer::axisStepsPerMM_')+12]))
         self.z=c.img.addr('Printer::zMotion');self.xy=c.img.addr('Printer::xyMotion')
         self.digit=c.img.addr('Printer::digitCompensation')
-        assert c.img.sizes['Printer::digitCompensation']==24 and c.mem[self.digit+13]==0
-        # Declared Digit-Z-off geometry now matches factory initialization.
-        # Do not overwrite an unexpected initial state. Flow stays neutral;
-        # active DMS still executes its actual one-sample filter.
+        assert c.img.sizes['Printer::digitCompensation']==23
+        # Digit-Z is retired. Verify the retained Flow factors at their exact
+        # new offsets; the old byte13 switch write would corrupt a float.
+        assert struct.unpack('<ffH',bytes(c.mem[self.digit+13:self.digit+23]))==(1.0,1.0,0)
+        # Active DMS still executes its actual one-sample filter.
         self.layers=c.img.addr('Printer::layers')
         assert c.img.sizes['Printer::zMotion']==43 and c.img.sizes['Printer::layers']==16
         self.nominal=c.get(self.z+4,4,True)
@@ -49,7 +50,7 @@ class ActiveCmpWitness(MeshLiveWitness):
         c.put(self.z,self.nominal+self.before,4);c.put(self.z+12,self.before,4);c.put(self.z+16,self.before,4)
         c.put(self.z+42,1)
         c.img.foreground_initial=dict(c.img.foreground_initial,
-            calibration='conditional verified measured slot with active CMP, retained SenseOffset, initially settled correction and first confirmed layer; Digit-Z off')
+            calibration='conditional verified measured slot with active CMP, retained SenseOffset, initially settled correction and first confirmed layer; force-following Z retired')
         self.target_writes=[];self.targets=[];self.partial=set();self.pulses=[]
         self.ratio=c.img.addr('Printer::extrusionCompensation')
         self.recalc=c.img.symbols['recalculateZCompensation()']
@@ -70,7 +71,7 @@ class ActiveCmpWitness(MeshLiveWitness):
         assert c.get(self.layers+12,4,True)==self.nominal
         assert c.get(self.z+42)==1 and c.get(self.z+41)==1
         assert c.get(self.ratio,4,True)==0
-        assert c.mem[self.digit+13]==0
+        assert struct.unpack('<ffH',bytes(c.mem[self.digit+13:self.digit+23]))==(1.0,1.0,0)
 
     def cmp_after_vector(self,before,z,vector,entry,now):
         c=self.fg.c;target,applied=before

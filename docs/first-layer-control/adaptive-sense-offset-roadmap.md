@@ -1,4 +1,12 @@
-# Task0043 — from research to working firmware
+# SenseOffset and prime recognition — historical research roadmap
+
+## Current ownership — 2026-12-12
+
+The standard controller is implemented and its candidate qualified in [Task0043](../../coordination/tasks/Task0043.md). That task closes with the manually adjustable P threshold and quick live correction. All optional automatic force-reference acquisition and P selection from M3912 are now owned by deferred [Task0045](../../coordination/tasks/Task0045.md); they are not a0043 completion gate. No extra production implementation, selector or reserved memory is introduced by this transfer.
+
+The dated roadmap below is retained as research history. Its stage order, old strict-first-layer policy, activation questions and Digit-CMP retention proposals are not current implementation instructions. Current behavior is in the [SenseOffset guide](sense-offset.md); the selected executed-minimum policy and latest retirement decision are in Task0043. Task0045 identifies which recognition results and acceptance questions remain useful.
+
+## Historical roadmap — 7–9 December 2026
 
 **2026-12-07; implementation order, not a release or hardware authorization.** Current task ownership remains research-only while Task0032/0039 owns production integration. [Consolidated discussion](adaptive-sense-offset-research-consolidated.md), [2017 evidence](adaptive-sense-offset-historical-viscosity.md), [task checkpoint](../../coordination/tasks/Task0043.md). Source inspection at [6bbdcd95](https://github.com/Nibbels/Repetier-Firmware/commit/6bbdcd95e350c3f8286babfcc3b344d5a474dcb8); last qualified production checkpoint recorded by Task0032 is faf937c0 (canonical #2165 / native #601 / supplemental #1121).
 
