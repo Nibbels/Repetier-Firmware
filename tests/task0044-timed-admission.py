@@ -240,8 +240,8 @@ def motion_metrics(timer, distance):
                 nominalValleys=turning_points(rates, -1), nominalZeroPulses=rates.count(0))
 
 
-def trial(img, args):
-    c, x0 = admission["warm"](img, args.advance, AdmissionCPU)
+def trial(img, args, *, cpu_type=AdmissionCPU):
+    c, x0 = admission["warm"](img, args.advance, cpu_type)
     timer = c.timer = MotionTimer(c, run_clock=args.mode != "frozen", hold_motion=bool(args.prefill))
     rx, tx = (img.addr("UsbSerial::" + part + "_") for part in ("rx", "tx"))
     fifo = img.addr(ram_symbol(img, "commandQueue"))
@@ -375,6 +375,7 @@ def trial(img, args):
                   drainForegroundCycles=timer.drain_cycles,
                   **motion_metrics(timer, distance))
     print(json.dumps(result, sort_keys=True), flush=True)
+    return c
 
 
 def main():
