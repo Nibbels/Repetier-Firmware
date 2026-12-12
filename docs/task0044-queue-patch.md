@@ -42,6 +42,35 @@ Der Hosttest mit dekodierten G1 und synthetischer Entnahme ergibt folgende Werte
 | X16 E2 | 47 | 507 | 514 |
 | X16 / X15 abwechselnd, jeweils E2 | 24 | 0 | 1.021 |
 
+### Segmentlänge und Rundung
+
+**Arbeitsannahme vom 12.12.** Für dichte Druckbahnen mit G1 ab etwa 0,05 mm planen und 0,01 sowie 0,025 mm als Belastungsfälle mitführen. Kürzere Befehle behalten ihre bisherige Semantik. Die [Slicer-Analyse vom 27.11.](https://github.com/Nibbels/Repetier-Firmware/blob/2e89bbc5c441c4a0d6607700163421483e37b5bf/coordination/tasks/Task0033.md#L137-L155) fand je nach Profil etwa 0,01 bis 0,025 mm zulässige Konturabweichung. Sie enthält keine gemessene Verteilung der G1-Längen. Bei Radius 1 mm erlaubt eine Pfeilhöhe von 0,012 mm etwa 0,309 mm Sehnenlänge. Daraus folgt keine Untergrenze.
+
+**Prüffrage.** Welche Übergänge erreichen die Vorschau, wenn der Slicer gleich lange Strecken in Millimetern vorgibt und die Firmware erst danach auf Motorschritte rundet?
+
+Der [erweiterte Hosttest](https://github.com/Nibbels/Repetier-Firmware/blob/1ed5030b51d9fa17c0e58f3328761bd323fd9525/tests/task0044-stream.inc) läuft im Szenario `queue-grid` von `pause-sense-offset.py`. Er gibt absolute Ziele ab Ursprung auf X und auf der Geraden X:Y = 3:4 vor. Die Serie umfasst 10, 25, 50, 75, 100, 200 und 500 µm, jeweils höchstens 1.000 Befehle und 100 mm. XY 152,38 Schritte/mm, E 256 oder 280 Schritte/mm, XY-Beschleunigung 1.500 mm/s², Jerk der Testumgebung XY 8 und E 6 mm/s. Angefordert sind 100 mm/s, F nur im ersten Befehl. Die Beispielrate von 0,04 mm Filament je mm Weg ist eine Testwahl. Es gibt Kontrollen ohne E sowie mit genau einem halben und einem ganzen E-Schritt je 50 µm.
+
+Der Test füllt die 24 Plätze ohne Warmup bis zur Kapazität und entnimmt jeweils einen Platz synthetisch. Bei 1.000 G1 sind die ersten zwei Übergänge schon beim Anhängen geschützt. Von den übrigen 997 zählt jede Grenze genau einmal. Eine interne Grenze verbindet die zwei Kopien eines geteilten Platzes. Eine Rastergrenze trägt `FLAG_JOIN_GRID`. Eine Paargrenze hat einen positiven geplanten Ausgang ohne dieses Flag. Die letzte Spalte zählt die Wechsel zwischen aktivem und inaktivem E-Motorbit innerhalb der Paargrenzen.
+
+| Gerade | Länge in mm | E-Schritte/mm | Max. G1 gleichzeitig | Intern | Raster | Nur Paar | Davon E-Wechsel |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| X ohne Extrusion | 0,050 | – | 32 | 235 | 762 | 0 | 0 |
+| X mit Extrusion | 0,050 | 256 | 25 | 2 | 21 | 974 | 974 |
+| X mit Extrusion | 0,050 | 280 | 26 | 26 | 93 | 878 | 878 |
+| X mit Extrusion | 0,075 | 256 | 27 | 77 | 457 | 463 | 463 |
+| X mit Extrusion | 0,100 | 256 | 33 | 259 | 738 | 0 | 0 |
+| 3:4 ohne Extrusion | 0,050 | – | 28 | 141 | 1 | 855 | 0 |
+| 3:4 mit Extrusion | 0,050 | 256 | 25 | 4 | 0 | 993 | 974 |
+| 3:4 mit Extrusion | 0,100 | 256 | 34 | 274 | 156 | 567 | 0 |
+
+**Ursache auf X.** Bei 0,05 mm entstehen 381 Züge mit sieben und 619 mit acht X-Schritten. 0,002 mm Filament ergeben bei 256 Schritten/mm im Mittel 0,512 E-Schritte je G1. Der Restübertrag verteilt 512 Schritte auf 1.000 Befehle. Alle behalten die logische Extrusionsrichtung. [Die Achsenmaske](../Repetier/Motion.cpp#L72-L79) führt E dagegen nur bei einem tatsächlichen Basisschritt. [Die Rasterprüfung](../Repetier/MoveQueue.cpp#L108-L138) verlangt dieselbe Maske. Der Wechsel zwischen null und einem Schritt begrenzt hier 974 Übergänge auf die Paarplanung. Deren höchster gespeicherter Ausgang liegt bei 1.912 X-Schritten/s, rund 12,55 mm/s. Die Anschlüsse bleiben positiv. Bei exakt einem halben E-Schritt fallen alle 997 auf die Paarplanung zurück, bei einem ganzen keiner. Auf der schrägen Geraden wechselt zusätzlich das ganzzahlige XY-Verhältnis.
+
+**Umfang.** Alle 74 Serien mit zusammen 61.000 G1 bestanden die Prüfungen der kumulierten XY- und E-Schritte und der positiven Übergänge. Advance aus und L35 ergaben in den 30 vergleichbaren Serienpaaren gleiche Zähler. Die 21 lokalen Prüfprogramme bestanden erneut. Die Entnahme modelliert weder Pulsabgabe noch Zeitbedarf. Zähler und gespeicherte Raten belegen keine erreichte Fahrgeschwindigkeit oder Druckqualität. Der Firmwarebaum ist unverändert. Eine Abnahme im gelinkten Gesamtprogramm steht aus.
+
+**Nachschub getrennt bewerten.** Bei durchgehend 0,05 mm und 100 mm/s werden 2.000 G1/s benötigt. Ein [nummerierter Binary-V2-Befehl](../coordination/tasks/Task0032-ack-span-window.md#L5-L10) mit X/Y/E und modalem F belegt 22 Byte, also 44.000 B/s. Das übersteigt die 25.000 B/s der seriellen Leitung. Bei 20.000 B/s Planungsziel entsprechen 22 Byte pro Zug rechnerisch 45,45 mm/s oder 17.600 CPU-Takten für alle Arbeiten pro G1. Für 100 mm/s braucht diese Befehlsform im Mittel mindestens 0,11 mm pro Zug beim Planungsziel. Bereits gepufferte kurze Folgen separat prüfen.
+
+**Nächste Abnahmefrage.** Kann die Vorschau die Wechsel 0 ↔ 1 bei durchgehend positiver Extrusionsanforderung und gleichem XY-Raster überbrücken? Je Übergang müssen der tatsächliche E-Sprung, der zulässige Jerk, die Motorfreigabe, Advance, E-Nachlauf und der Bremsweg über reservierte Nachfolger stimmen. Das bloße Ignorieren des E-Bits reicht dafür nicht. Paargrenzen, Perioden und Nachschub gegen diesen Stand vergleichen. Geänderte XY-Verhältnisse getrennt untersuchen.
+
 ### Lokale AVR-Messungen
 
 Native Builds mit Recovery und demselben AVR-Werkzeugsatz. Flash enthält das Recovery-Padding. Die Reserve endet vor dem Bootloader. Statischer SRAM umfasst auch `.noinit`. Die gesonderte Entwicklung von 0043 ist nicht eingerechnet.
