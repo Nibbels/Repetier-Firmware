@@ -1,6 +1,6 @@
-# Task0044 – Zwei unabhängige Arbeitsaufträge
+# Task0044 – Arbeitsaufträge für Flash und G1-Durchsatz
 
-Die Abschnitte sind einzeln als Startnachricht verwendbar. Bei engem Budget zuerst A. B kann parallel mit dem vorhandenen RF1000- oder X44-Bild beginnen. 0032 behält Main und die gemeinsame Qualifikation. 0043 behält die Änderungen aus [PR #263](https://github.com/Nibbels/Repetier-Firmware/pull/263). Keine zusätzlichen dauerhaften Branches erforderlich.
+**Worker A hat die erste Vergleichsrunde abgeschlossen.** Der [neue Auftrag für den Ausbau von M3904](task0044-worker-a-m3904.md) ersetzt für A den früheren Suchauftrag. Worker B arbeitet unabhängig weiter. 0032 behält Main und die gemeinsame Qualifikation. 0043 behält die Änderungen aus [PR #263](https://github.com/Nibbels/Repetier-Firmware/pull/263). Keine zusätzlichen dauerhaften Branches erforderlich.
 
 ## Worker A
 
