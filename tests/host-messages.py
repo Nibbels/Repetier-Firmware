@@ -379,7 +379,7 @@ def expected(board, count, geometry, lights, cutoff, live, baseline, hotend_targ
         ("XHomePos","0.00"),("YHomePos","0.00"),("ZHomePos","0.00"),
         ("SupportG10G11","0"),("SupportLocalFilamentchange","0"),
         ("CaseLights",str(int(lights and not baseline))),("EEPROM","1"),
-        ("PrintlineCache","24"),("JerkXY","19.00" if live else "13.00"),
+        ("PrintlineCache","40"),("JerkXY","19.00" if live else "13.00"),
         ("JerkZ","0.28" if live else "0.30"),("KeepAliveInterval","2000"),
         ("XMin","0"),("YMin","0"),("ZMin","0"),
         ("XMax",f"{x:.2f}"),("YMax",f"{y:.2f}"),("ZMax",f"{z:.2f}"),

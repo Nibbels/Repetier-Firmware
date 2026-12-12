@@ -739,7 +739,108 @@ static void supplyWindows() {
     HAL::nowMs=0;
 }
 
+// Preloaded paths. Two protected placeholders are retired before the first
+// step. Units are primary steps and seconds. Swapped chords have equal
+// lengths so the scalar conversion does not change across a corner.
+enum Path { Straight, Alternating, Mixed, Slow, Two, Four, RightAngle, SquareWave,
+            Shallow, Zigzag, Diagonal };
+
+static void reference(Path path) {
+    q.clear();
+    HAL::allowInterrupts();
+    for (unsigned i=0;i<2;++i) q.publishTask(QueueTask::Pause);
+    unsigned position[segments+1]={}, limit[segments+1]={};
+    for (unsigned i=0;i<segments;++i) {
+        const unsigned n=path==Two ? 2 : path==Four ? 4 : path==Alternating && i%2 ? 7 :
+                         path==Mixed && (i+1)%13==0 ? 40 : 8;
+        const unsigned rate=path==Slow && (i==9 || i==27) ? 3200 : 9600;
+        const bool single=path==RightAngle || path==Shallow;
+        const bool many=path==SquareWave || path==Zigzag;
+        const bool exchange=single ? i>=segments/2 : many && i%2;
+        const unsigned minor=path>=Shallow ? 7 : 0;
+        auto& m=q.writeSlot();
+        m=segment(n,rate);
+        m.primaryAxis=exchange ? Y_AXIS : X_AXIS;
+        m.dir=minor ? 51 : exchange ? 34 : 17;
+        m.delta[m.primaryAxis]=n;
+        m.delta[1-m.primaryAxis]=minor;
+        m.lookahead.speedX=float(m.delta[X_AXIS]*rate)/(160*n);
+        m.lookahead.speedY=float(m.delta[Y_AXIS]*rate)/(160*n);
+        m.lookahead.distance=std::sqrt(float(n*n+minor*minor))/160;
+        m.fullSpeed=m.lookahead.distance*rate/n;
+        m.lookahead.invFullSpeed=1.f/m.fullSpeed;
+        position[i+1]=position[i]+n;
+        // |delta X|+|delta Y| = 2*(n-minor)/n of the primary rate
+        // at a swap. XY budget is 10 mm/s * 160 steps/mm less 6 steps/s.
+        if (i) {
+            limit[i]=std::min(limit[i],rate);
+            if (many || (single && i==segments/2))
+                limit[i]=std::min(limit[i],1594*n/(2*(n-minor)));
+        }
+        if (i+1<segments) limit[i+1]=rate;
+        MotionPlanner::updateLookahead(q);
+        m.joinFlags|=FLAG_JOIN_HOST;
+        q.publish(true);
+        q.extendLookahead();
+    }
+    for (unsigned i=0;i<2;++i) { q.activateFront(); q.retireFront(); HAL::allowInterrupts(); }
+
+    // Independent all-pairs envelope. Do not reuse the queue's reverse
+    // recurrence or step clock. Every reachable energy must satisfy every
+    // boundary, including the stationary start and end. Slow has two
+    // entire segments at the lower rate, also between their endpoints.
+    auto envelope=[&](unsigned step, unsigned first) {
+        unsigned cap=9600*9600;
+        for (unsigned j=first;j<=segments;++j) {
+            const unsigned distance=step>position[j] ? step-position[j] : position[j]-step;
+            cap=std::min(cap,limit[j]*limit[j]+rise*distance);
+        }
+        return cap;
+    };
+    if (path<RightAngle || path==Diagonal) {
+        auto slot=q.readIndex();
+        for (unsigned i=1;i<segments;++i,MoveQueue::nextIndex(slot)) {
+            const auto& m=q.slot(slot);
+            assert(m.joinFlags & FLAG_JOIN_GRID);
+            assert(m.lookahead.gridExit()==envelope(position[i],i));
+        }
+    }
+
+    auto& first=*q.activateFront();
+    Timer::initializeQueuedPath(first);
+    unsigned period=Timer::startQueuedEnergy(first);
+    unsigned previous=0, root=0, ideal=0, step=0, end=1, losses=0;
+    uint64_t ticks=0;
+    double idealSeconds=0;
+    while (q.count()) {
+        auto* active=q.active();
+        assert(active && period && end<=segments);
+        auto& clock=Timer::stepClocks[FOR_QUEUE];
+        ++step;
+        unsigned bound=envelope(step,0);
+        if (path==Slow && (end==10 || end==28)) bound=std::min(bound,3200u*3200);
+        assert(clock.ticks<=bound && clock.ticks<=previous+rise && previous<=clock.ticks+rise);
+        assert(clock.peak==unsigned(std::sqrt(double(clock.ticks))));
+        assert(period==(32000000u+root+clock.peak-1)/(root+clock.peak));
+        if (step==position[end]) {
+            if (clock.ticks!=bound) ++losses;
+            ++end;
+        }
+        idealSeconds+=2/(std::sqrt(double(ideal))+std::sqrt(double(bound)));
+        ideal=bound;
+        previous=clock.ticks;
+        root=clock.peak;
+        ticks+=period;
+        period=Timer::performMove<FOR_QUEUE>(active);
+    }
+    assert(end==segments+1 && step==position[segments] && !Timer::queuedRate && !previous);
+    if (path<RightAngle || path==Diagonal) assert(!losses);
+    std::printf("reference %u, %u steps, %u exits below bound, ideal %.6f ms, actual %.6f ms\n",
+                unsigned(path),step,losses,1000*idealSeconds,ticks/16000.);
+}
+
 int main() {
+    for (unsigned path=Straight;path<=Diagonal;++path) reference(Path(path));
     supplyWindows();
     straight(false,false);
     straight(true,false);
