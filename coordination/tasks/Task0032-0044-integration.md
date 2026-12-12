@@ -64,6 +64,17 @@ Source review at `eaf0ebb3a2a445822c2c000f70eb012a206cc496` while the four Canon
 
 Implementation order: separate passive transaction accounting, shared-slot logical ownership, then independent executed-energy consumer and actual-image reruns. This is a source-backed design checkpoint, not a new qualified test. No test assertions have been removed or changed.
 
+### Detached implementation checkpoint
+
+Two small source commits are saved, not merged and not yet qualified by hosted CI. Base is Main `2eb00c0d8be2657209b3f360f1535267970c0e17`; no new worker/branch, no production or active CI-input change.
+
+- [6e1d0541](https://github.com/Nibbels/Repetier-Firmware/commit/6e1d05418f31c3638a058b45bec8449fac345936): extract the existing independent all-downstream byte oracle into `tools/task0032/grid_publication.py`, use it in 0044 rather than maintaining a second implementation, and bind optional live-slot identities within and between edges.
+- [58f69cf6](https://github.com/Nibbels/Repetier-Firmware/commit/58f69cf6b0bb8945d7593d8b3f57b2f90bf39282): adapt the actual joint G1 post-store hook to an exact read-only pre-store view, bind ordinary backward publications to the linked `extendLookahead` call/PC, protected ring and generation, byte values and continuous I-clear interval. Record a separate grid transaction ledger. Pair guards remain unchanged. The G1 observer still deliberately fails closed on a successful repeat; no shared-slot execution or grid-energy consumer qualification yet.
+
+Local Python host fixture passes all four positive cases and 18 negative controls, including the original G1-6/nine failures, multi-edge wrap, repeated-tail gain, retirement between edges, stale/reused/duplicate generations, partial stores, post-store reconstruction and interrupted mask without an actual IRQ. All three locally executed source files match the remote Git blob identities at 58f: grid_publication.py `2c5d7faad3ed48144122f97b406c787c62e50222`, test `dba632741e4520cb2b8cef3d20e56b4cc36e2e4e`, layout `60c7b80fdd8e1ef3aa8f26268bd8b5f8d5f36d62`. This is a byte-oracle/adapter unit test, not a linked G1 replay. The full linked observer integration and independent consumers have not been executed; the old heterogeneous producer-source set/period assertions must be explicitly updated before accepting new captures. Do not merge this intermediate as a completed witness.
+
+Resume from detached58f: implement separately guarded repeat transactions and two logical generations per physical slot (including first/second activation and retirement/step and E accounting), finish grid-energy and provenance consumers, then rerun the documented failing preimage and full mixed XE/heterogeneous witnesses on exact images. Existing Main64c and PR266 exact CI are still in progress at this checkpoint, both Canonical waves reached linked production motion/transport replays, both Native waves reached the exact canonical/native comparison. Do not restart them or trigger another integration wave solely for this unfinished test change.
+
 ## Next bounded work
 
 1. Finish actual original/archive and final-pair acceptance of exact Main64c. Review any failure before further functional Main integration. Qualify PR266 and then its actual Main composition, preserving recovery margins, exact UI fields, stack and IRQ bounds. No speculative removal of warnings/features to recover Flash.
