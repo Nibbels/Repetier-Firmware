@@ -11,6 +11,16 @@ struct GroupWork {
     unsigned reads() const { return singles + groups; }
 };
 
+// Full precision for the small common case with no variable division.
+// 2 * 255 * 8421504 = 4294967040. Larger factors use the wide reference.
+inline uint32_t limitedGain(const Move& m) {
+    constexpr uint32_t top = uint32_t(maxRate)*maxRate;
+    if (m.steps <= 255 && m.acceleration <= UINT32_MAX/(2UL*255))
+        return smaller(top,(m.acceleration << 1)*uint8_t(m.steps));
+    const uint64_t wide = gain(m);
+    return wide < top ? uint32_t(wide) : top;
+}
+
 template<uint8_t Width, uint8_t Keys = 6> class Grouped {
     static_assert(Width >= 2 && 48%Width == 0, "aligned groups must divide the ring");
     CellStore<1,Keys> slots;
@@ -29,14 +39,10 @@ template<uint8_t Width, uint8_t Keys = 6> class Grouped {
         return sq(lower(m.junction,lower(m.peak,move(i-1).peak)));
     }
 
-    static uint32_t clipped(const Move& m) {
-        const uint64_t wide = gain(m);
-        return wide < top ? uint32_t(wide) : top;
-    }
     uint32_t deltaEnergy(uint8_t k, GroupWork& work) const {
         if (slots.cached(k)) return slots.rate(0,k);
         ++work.recomputed;
-        return clipped(slots.get(k));
+        return limitedGain(slots.get(k));
     }
 
     // For entrance k the backward function has the form
@@ -45,7 +51,7 @@ template<uint8_t Width, uint8_t Keys = 6> class Grouped {
     // An aligned group can wrap into the front group. A surviving
     // fragment at the front then uses only individual move bounds.
     void extend(uint8_t k, const Move& m, GroupWork& work) {
-        const uint32_t g = clipped(m);
+        const uint32_t g = limitedGain(m);
         if (slots.cached(k)) slots.rate(0,k) = g;
         const uint8_t offset = k%Width;
         // A group missing its start can only be the oldest partial

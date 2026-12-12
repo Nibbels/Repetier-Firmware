@@ -164,6 +164,12 @@ static void shortMoves() {
 }
 
 int main() {
+    for (uint32_t n : {1u,2u,8u,16u,127u,254u,255u,256u,65535u,0x7fffffffu})
+        for (uint32_t a : {1u,152380u,8421503u,8421504u,8421505u,1023999999u}) {
+            const Move m{n,a,31250,31250};
+            const uint64_t exact = 2ULL*n*a;
+            assert(limitedGain(m) == (exact > 976562500 ? 976562500 : exact));
+        }
     seams();
     shortMoves();
     Verify v;
