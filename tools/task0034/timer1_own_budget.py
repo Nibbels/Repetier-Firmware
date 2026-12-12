@@ -169,6 +169,28 @@ def witnesses(dump, ins, labels, name, target, unified_energy=False):
             add(pc,d,'periodIndexShift',count-1,2,entry=hex(d-2),body=[hex(x) for x in range(d,pc+2,2)],counter=counter,increment=hex(d+4),shiftCount=count)
             period_shifts.append(count)
         assert sorted(period_shifts)==[3,5,6],period_shifts
+        # Task0044 compares the spare acceleration budget with high >> 5.
+        # The unsigned 32-bit shift has five iterations, four taken edges.
+        # Bind the actual carry chain and the independent counter. bound()
+        # also checks every CFG entry and all writes to the counter.
+        owner='StepExecutor::reserveQueuedExit(PrintLine&)+'
+        shifts=[]
+        for pc in ins:
+            if not name(pc).startswith(owner) or op(pc)!='brne':continue
+            d=dest(pc)
+            if pc-d!=10 or op(d)!='lsr':continue
+            seq=sequence(d-2,'ldi lsr ror ror ror dec brne')
+            assert seq[-1]==pc and all(name(x).startswith(owner) for x in seq)
+            counter=arg(seq[-2])
+            assert re.fullmatch(r'r(1[6-9]|2[0-9]|3[01])',counter) and arg(seq[0])==counter+', 0x05'
+            word=[arg(x) for x in seq[1:5]]
+            high=int(word[0][1:])
+            assert 5<=high<=31 and word==['r'+str(high-i) for i in range(4)] and counter not in word
+            shifts.append((pc,d,counter))
+        assert len(shifts)==1,('queued exit shift',shifts)
+        a,d,counter=shifts[0]
+        add(a,d,'queuedExitShift5',4,2,entry=hex(d-2),body=[hex(x) for x in range(d,a+2,2)],
+            counter=counter,increment=hex(a-2))
     # Recognize the independent fixed-cycle ECMP pulse delay. Additional
     # unmatched cycles are never assigned a default budget.
     for pc in ins:
@@ -270,7 +292,7 @@ def bound(graph, instructions, costs, cuts, queue_group):
 def diagnostic(z,p,graph,ins,labels,name,target,cost,dump,admission_blocked):
     # Anchors document the conditional source contracts. They are not a
     # substitute for exact final-image review or an object/ABI proof.
-    sources={f:z.read(p+'build/sketch/'+f) for f in ('StepExecutor.cpp','StepExecutor.h','DigitCompensation.h','CmpCadence.h','HAL.h','HAL.cpp','PreparedDirectProfile.h','PreparedQueuedProfile.h','MotionPlanner.cpp')}
+    sources={f:z.read(p+'build/sketch/'+f) for f in ('StepExecutor.cpp','StepExecutor.h','DigitCompensation.h','CmpCadence.h','HAL.h','HAL.cpp','PreparedDirectProfile.h','PreparedQueuedProfile.h','MotionPlanner.cpp','Motion.h','MoveQueue.cpp')}
     s={f:v.decode() for f,v in sources.items()}
     contracts={
         'StepExecutor.cpp':('const fast8_t max_loops = 1;',
@@ -279,9 +301,20 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump,admission_blocked):
             'for (uint8_t attempt=0;attempt<2;++attempt)', 'stopping=true;',
             'return retry; // preserve the armed profile and all slot state',
             'return startQueuedEnergy(*move);',
-            'PreparedQueuedProfile::boundedReducedEnergy(clock.ticks,drop,cap,',
-            'const uint32_t cap=left>=clock.steps ? UINT32_MAX : queuedExitEnergy+drop*left;',
+            'if (gain>=change && (gain-change)/2 <= (high>>5))\n'
+            '            clock.steps=falling ? UINT32_MAX : 0;',
+            'uint32_t cap=!clock.steps ? queuedExitEnergy :\n'
+            '        left>=clock.steps ? UINT32_MAX : queuedExitEnergy+drop*left;',
+            'if (clock.steps==UINT32_MAX && cap>clock.ticks)\n'
+            '        cap=clock.ticks>queuedExitEnergy ? clock.ticks : queuedExitEnergy;',
+            'return PreparedQueuedProfile::boundedReducedEnergy(clock.ticks,drop,cap,',
+            'move.flags |= FLAG_REPEAT_DONE;\n        move.stepsRemaining=move.delta[move.primaryAxis];',
+            'return initializeQueuedEnergy(move,queuedRate)+anchor;',
             'queuedExitEnergy=reserveQueuedExit(move);'),
+        'Motion.h':('constexpr int FLAG_REPEAT = 32;', 'constexpr int FLAG_REPEAT_DONE = 64;',
+                    'constexpr int FLAG_JOIN_GRID = 64;'),
+        'MoveQueue.cpp':('b.stepsRemaining>255 || memcmp(a.delta,b.delta,sizeof(a.delta)) ||',
+                         'a.flags=FLAG_REPEAT;'),
         'StepExecutor.h':('minimumStepIntervalTicks = 512',),
         'DigitCompensation.h':('minimumIntervalScale = 1024','maximumIntervalScale = 20480','if (scale && scale < minimumIntervalScale)','intervalScale_ = scale;'),
         'CmpCadence.h':('static constexpr uint8_t slow = 15;','void reset() { state_ = slow; }'),
@@ -310,7 +343,7 @@ def diagnostic(z,p,graph,ins,labels,name,target,cost,dump,admission_blocked):
         cycles,used=bound(graph,ins,cost,cuts,1)
         required={'directRetry','division16','division32','sqrt15'}
         if not unified_energy:required.add('gainShift6')
-        else:required.add('periodIndexShift')
+        else:required.update(('periodIndexShift','queuedExitShift5'))
         assert required <= {w['role'] for w in used}
         if unified_energy:assert 'gainShift6' not in {w['role'] for w in used}
         # The former Timer1 ECMP busy-wait is gone; no physical E path

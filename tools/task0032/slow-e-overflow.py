@@ -88,6 +88,8 @@ PINS = {
     # No queued state, store, period, IRQ or epoch owner changes in this delta.
     # Keep every settled-epoch premise and recompute all linked image costs.
     # Task0044: the fixed plateau epoch excludes segment transitions.
+    # The remaining-step load now follows the immutable repeat calculation.
+    # No store, call or interrupt boundary was moved across the load.
     # Grid/repeat ownership acts at activation and retirement. The
     # foreground-only supply estimate cannot enter Timer0/Timer1.
     # The steady cache path, E writer, OCR0B and grant tests are intact.
@@ -99,7 +101,7 @@ PINS = {
     # A new foreground Z correction ends the existing zero-pending-CMP
     # premise; neither source review nor a smaller cost extends that scope.
     # Bind both new callees, not only their executor call sites.
-    "StepExecutor.cpp": "d16c004cea0609174fd63d15ccbac333c75ff050",
+    "StepExecutor.cpp": "89e54a8e7208e324ba924c62cf1ecba0cf526eb5",
     # Added read-only widened balance getter; the physical E owner is unchanged.
     "ExtrusionOutput.h": "b5c93a59e32d3b7b2f5e2fe6d986c02626c8c2c4",
     "SenseOffsetControl.h": "c18f8cc445ba51b623c46ef73dc3a420155a5824",

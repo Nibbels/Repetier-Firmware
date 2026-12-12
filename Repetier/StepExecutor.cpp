@@ -594,7 +594,6 @@ uint32_t StepExecutor::reserveQueuedExit(PrintLine& move) {
     }
     auto& clock=stepClocks[FOR_QUEUE];
     uint32_t bound=grid ? move.lookahead.gridExit() : 0;
-    const uint32_t n=uint32_t(move.stepsRemaining);
     // At or beyond the prepared horizon a full stop fits. Otherwise
     // drop*n is strictly below vMax^2 and the product cannot wrap.
     if (repeat && !brake) {
@@ -609,6 +608,9 @@ uint32_t StepExecutor::reserveQueuedExit(PrintLine& move) {
             if (bound>ceiling) bound=ceiling;
         }
     }
+    // Load the remaining length only after the repeat calculation. Keeping
+    // both live forces AVR GCC 7 to spill six bytes and write SP in Timer1.
+    const uint32_t n=uint32_t(move.stepsRemaining);
     if (n>=clock.steps) return brake ? 0 : bound;
     const uint32_t gain=(move.lookahead.accelerationPrim<<1)*n;
     if (brake) return clock.ticks>gain ? clock.ticks-gain : 0;

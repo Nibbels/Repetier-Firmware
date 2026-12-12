@@ -436,10 +436,11 @@ def review_prepared_queue_source(root):
         # or re-squares the mapped pair rate. With both new modes absent
         # the horizon stays positive, the old stop cap applies and the
         # finished entry retires exactly once. Bind the mode bits too.
-        # Falling caps are installed only after the ordinary-pair return.
+        # Falling caps and the deferred stepsRemaining read occur only
+        # after the ordinary-pair return. No live slot is revised here.
         # Grid/repeat execution and all linked costs require fresh proof.
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
-         "\n// Isolate completion from step scheduling.","dda9b2e3df76ef9e06cb04963cc4c2d0060ff4ba1cf507b5e3e7c8901992478c"),
+         "\n// Isolate completion from step scheduling.","df2d194cecb8ab272eb1447b3dddfb7cd3eee0813a06af97397be17cc383e42b"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
          "\ntemplate<uint8_t forQueue>","bbc4c8fa17d649574f4eca56b1778b1d81285cda8b23678c3c0d2dbf9fc6b90c"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
