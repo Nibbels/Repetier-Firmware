@@ -25,10 +25,10 @@ class ActiveCmpWitness(MeshLiveWitness):
         scales=struct.unpack('<fff',bytes(c.mem[c.img.addr('Printer::axisStepsPerMM_'):c.img.addr('Printer::axisStepsPerMM_')+12]))
         self.z=c.img.addr('Printer::zMotion');self.xy=c.img.addr('Printer::xyMotion')
         self.digit=c.img.addr('Printer::digitCompensation')
-        assert c.img.sizes['Printer::digitCompensation']==24 and c.mem[self.digit+13]==1
-        # Declared existing operator choice: Digit-Z disabled, flow neutral.
-        # Active DMS still executes its actual one-sample filter.
-        c.mem[self.digit+13]=0
+        assert c.img.sizes['Printer::digitCompensation']==24 and c.mem[self.digit+13]==0
+        # Declared Digit-Z-off geometry now matches factory initialization.
+        # Do not overwrite an unexpected initial state. Flow stays neutral;
+        # active DMS still executes its actual one-sample filter.
         self.layers=c.img.addr('Printer::layers')
         assert c.img.sizes['Printer::zMotion']==43 and c.img.sizes['Printer::layers']==16
         self.nominal=c.get(self.z+4,4,True)
