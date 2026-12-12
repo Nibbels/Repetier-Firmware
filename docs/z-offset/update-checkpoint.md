@@ -64,9 +64,8 @@ exact-image evidence; it does not qualify the current linked program.
   requests stay capped at 40 mm/s and 500 mm/s² per axis.
 - A successful scan persists its change before announcing success.
   `M3902 Z0` transfers manual Z to the mesh and can copy it to a destination.
-  `M3009 S-1` selects Off and retains all nine slots. The historical M3013
-  report that could overwrite the scan grid has been replaced by M3904,
-  which rechecks scan admission and can report another slot in place.
+  `M3009 S-1` selects Off and retains all nine slots. The [full grid report
+  M3904](m3904-retirement.md) was retired on 2026-12-12.
 - Z uses 16 physical microsteps on every board. XY and E offer 16, 32 and 64.
   Turning the encoder past the current limit preserves motor state, homing
   and active mesh. Slots with an older external mesh layout require a new
@@ -118,7 +117,9 @@ and the full handler completes by 3,969 cycles against the 4,032-cycle
 deadline. UART RX may saturate; the TX ring can only drain its initial
 contents during this numerical call. [Service analysis](https://github.com/Nibbels/Repetier-Firmware/tree/2cf67b9bca417f9c39b9f0fab0e992d4d03aeb53/zscan/2026-12-04/stationary-fit-service-9c1a9fda)
 
-## Active-grid reporting
+## Historical active-grid reporting
+
+This evidence predates the [M3904 retirement](m3904-retirement.md).
 
 Commit `82bc9a4e900aa804575f0efc46e34491284ecf1f` adds an existing thermal
 service call at each M3904 RAM-grid row boundary. The 25×29 RF2000v2 P0 report
