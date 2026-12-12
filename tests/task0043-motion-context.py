@@ -120,7 +120,7 @@ def staged_runner(source):
     anchor = '        (overlay / "pause-sense-offset.cpp").write_text(cpp, encoding="utf-8")'
     source = replace_once(source, anchor,
         '        cpp = replace(cpp, \'#include "pause-sense-offset-firmware.inc"\', '
-        '\'void task0043TagPublished(PrintLine&,int32_t,bool,bool);\\nvoid task0043TagEffect(PrintLine*,bool);\\nvoid task0043TagJoin(const PrintLine&,const PrintLine&,uint16_t);\\nvoid task0043TagGap();\\nvoid task0043TagDemand(bool,bool);\\nvoid task0043TagBreak(uint8_t);\\n#include "pause-sense-offset-firmware.inc"\')\n' + anchor)
+        '\'void task0043TagPublished(PrintLine&,int32_t,bool,bool);\\nvoid task0043TagPacked();\\nvoid task0043TagEffect(PrintLine*,bool);\\nvoid task0043TagJoin(const PrintLine&,const PrintLine&,uint16_t);\\nvoid task0043TagGap();\\nvoid task0043TagDemand(bool,bool);\\nvoid task0043TagBreak(uint8_t);\\n#include "pause-sense-offset-firmware.inc"\')\n' + anchor)
     source = replace_once(source, anchor,
                           '        (overlay / "task0043-staged-exit.h").symlink_to(tests / "task0043-staged-exit.h")\n'
                           + anchor)
@@ -570,7 +570,9 @@ def replay_captured_z(root, temp, traces):
         keys = ("published", "admitted", "decisions", "exact", "bit", "byte",
                 "writes", "rounded", "veto", "settleSkips", "targets", "capped")
         expected = {
-            "short": (2780, 1437, 244, 244, 204, 244, 244, 119, 0, 244, 244, 0),
+            # Grid joins change the ADC phases relative to the 80 short
+            # G1s. Each phase now has two exact decisions and no cap.
+            "short": (2780, 1421, 250, 250, 204, 250, 250, 125, 0, 250, 250, 0),
             "sparse1": (8281, 7672, 1750, 0, 0, 0, 0, 0, 0, 0, 0, 0),
             "sparse12": (8281, 7422, 1750, 1750, 1747, 1750, 250, 125, 0, 250, 250, 1500),
         }
@@ -591,6 +593,8 @@ def replay_captured_z(root, temp, traces):
             outputs = []
             for phase in range(125):
                 output, values = run(path, phase, 0)
+                if name == "short":
+                    assert values["decisions"] == values["exact"] == values["writes"] == 2
                 outputs.append(output)
                 totals = [total + values[key] for total, key in zip(totals, keys)]
                 if name == "sparse12" and phase == 0:
@@ -749,9 +753,13 @@ def main():
         "&& move->queueTaskId()==QueueTask::None, move->primaryAxis);\n")
     boundary_hooks = runpy.run_path(str(root / "research/task0043/motion-boundary-hooks.py"))
     executor = boundary_hooks["mark_tagged_boundaries"](boundary_hooks["mark_boundary_events"](executor))
+    executor = replace_once(executor, "        move.flags |= FLAG_REPEAT_DONE;",
+        "        task0043TagJoin(move,move,queuedRate);\n        move.flags |= FLAG_REPEAT_DONE;")
     producer = staged_producer((root / "Repetier" / "StartLine.cpp").read_text(encoding="utf-8"), tests)
     planner = zero_gain_planner((root / "Repetier" / "MotionPlanner.cpp").read_text(encoding="utf-8"))
     motion = (root / "Repetier" / "Motion.cpp").read_text(encoding="utf-8")
+    anchor = "    if (!ordinaryHost || !queue.storeRepeat()) queue.publish(true);"
+    motion = replace_once(motion, anchor, anchor + "\n    else task0043TagPacked();")
     # After real warmup insertion, before the existing layer record and
     # immutable publication; no hook in the shared synthetic trackPlannedLayer.
     anchor = "    if (warmup) PrintLine::insertWaitMovesIfNeeded(pathOptimize, 0);"
