@@ -1,7 +1,8 @@
 """Passive backward-lookahead byte oracle shared by linked observers.
 
 The CPU adapter must expose the pre-store SRAM mirror, flag(7), current
-queue base/index addresses and a monotonically increasing IRQ-cycle epoch.
+queue base/index addresses and a monotonically increasing IRQ-cycle epoch,
+or an explicit epoch identifying a continuous interrupt mask.
 The optional slot_identity maps each live slot to a unique incarnation
 (or logical-command tuple); None is never a live identity. Callers must
 bind begin/finish to the real linked suffix call and validate continuous
@@ -14,6 +15,30 @@ import printline_layout as pl
 
 EXIT = pl.PRINT_LINE[1][None] + pl.LOOKAHEAD[1]["invFullSpeed"]
 GRID, REPEAT = 64, 32
+
+
+class PostStoreQueue:
+    """Read the exact pre-store view without writing the observed CPU.
+
+    The joint G1 hook runs after the CPU store. Only the overwritten byte
+    must be substituted, including when a multibyte get() covers it.
+    """
+    def __init__(self, cpu, base, address, old):
+        assert base <= address < base + pl.QUEUE_METADATA
+        assert 0 <= old <= 255
+        self.cpu, self.base, self.address, self.old = cpu, base, address, old
+        self.write_index = base + pl.MOVE_QUEUE[1]['writeIndex_']
+        self.count_address = base + pl.QUEUE_COUNT
+
+    def flag(self, bit):
+        return self.cpu.flag(bit)
+
+    def get(self, address, size=1):
+        value = self.cpu.get(address, size)
+        if address <= self.address < address+size:
+            shift = 8*(self.address-address)
+            value = (value & ~(255 << shift)) | (self.old << shift)
+        return value
 
 
 class GridWrites:
@@ -39,7 +64,7 @@ class GridWrites:
         assert self.open and not self.expected, "partial grid publication"
         self.open = False
 
-    def store(self, c, addr, value):
+    def store(self, c, addr, value, *, mask_epoch=None):
         assert self.open and not c.flag(7)
         n = pl.QUEUE_CAPACITY
         count = c.get(c.count_address)
@@ -57,7 +82,8 @@ class GridWrites:
         suffix = tuple(zip(suffix_slots, identities))
         if self.committed_suffix is not None:
             assert suffix[1:] == self.committed_suffix, "suffix generation changed between edges"
-        guard = (read, write, count, c.timer.irq_cycles, suffix)
+        epoch = c.timer.irq_cycles if mask_epoch is None else mask_epoch
+        guard = (read, write, count, epoch, suffix)
         if not self.expected:
             self.guard = guard
             energy = 0

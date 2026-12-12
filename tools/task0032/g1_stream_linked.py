@@ -316,7 +316,7 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     fg.scope_ms = case['scopeMs']
     fg.expected_thermal_passes = case['thermalPasses']
     register_calls(fg, CommandForeground.EXTRA_CALLS + PlannerForeground.EXTRA_CALLS
-                   + PlannerForeground.COST_CALLS + SERVICE_CALLS)
+                   + PlannerForeground.COST_CALLS + SERVICE_CALLS + (ManifestPlannerForeground.GRID_CALL,))
     if case['eQuantum']:
         register_calls(fg, PlannerForeground.calibration_observation(image)[0])
     fg.commands = ManifestCommandForeground(fg, manifest, expected)
@@ -517,7 +517,7 @@ def main():
     args=ap.parse_args()
     args.out.unlink(missing_ok=True)
     source_paths=[Path(__file__).with_name(name) for name in
-                  ('g1_stream_linked.py','g1_manifest.py','g1_queue_witness.py','g1_helper_profile.py',
+                  ('g1_stream_linked.py','g1_manifest.py','g1_queue_witness.py','grid_publication.py','g1_helper_profile.py',
                    'g1_activity_witness.py','foreground_fixture.py','g1_energy_witness.py')]
     if args.case == HETEROGENEOUS_CASE_NAME:
         source_paths += [Path(__file__).with_name(name) for name in

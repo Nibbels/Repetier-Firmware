@@ -10,7 +10,7 @@ if not __debug__:
 here = Path(__file__).resolve().parents[1] / "tools" / "task0032"
 sys.path.insert(0, str(here))
 import printline_layout as pl
-from grid_publication import GridWrites
+from grid_publication import GridWrites, PostStoreQueue
 
 
 class Queue:
@@ -26,7 +26,7 @@ class Queue:
         return self.unmasked
 
 
-def check(fault=None):
+def check(fault=None, *, after_store=False):
     c = Queue()
     c.mem = bytearray(c.count_address+1)
     c.timer = SimpleNamespace(irq_cycles=0)
@@ -62,8 +62,14 @@ def check(fault=None):
                 addr -= 2*pl.SLOT_SIZE
         if fault == "gain" and i == 0 or fault == "exit" and i == 4 or fault == "flag" and i == 8:
             value ^= 1
-        witness.store(c, addr, value)
-        c.mem[addr] = value
+        if after_store:
+            old = c.mem[addr]
+            c.mem[addr] = value
+            view = PostStoreQueue(c, c.base, addr, old)
+            witness.store(view, addr, value, mask_epoch=2 if fault == "mask-gap" and i else 1)
+        else:
+            witness.store(c, addr, value)
+            c.mem[addr] = value
     witness.finish()
     return witness.commits
 
@@ -150,3 +156,14 @@ for fault in bad:
         continue
     raise AssertionError(fault)
 print("Grid suffix generation/rollover/repetition: two positive and eight negative controls PASS")
+
+# Joint G1 store hook is after the actual write. Check the same transaction
+# and reject an interrupt-mask break even if no interrupt ran in the gap.
+assert check(after_store=True) == 1
+try:
+    check("mask-gap", after_store=True)
+except AssertionError:
+    pass
+else:
+    raise AssertionError("mask-gap")
+print("Post-store view and continuous mask epoch: positive and negative controls PASS")

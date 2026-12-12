@@ -10,6 +10,7 @@ from copy import deepcopy
 import struct
 
 import printline_layout as pl
+from grid_publication import GridWrites, PostStoreQueue, EXIT as GRID_EXIT, GRID
 from planner_foreground import PlannerForeground, tune_stamps
 
 
@@ -218,6 +219,7 @@ class ManifestPlannerForeground:
     INLINE_CALIBRATION = PlannerForeground.INLINE_CALIBRATION
     CALIBRATION_WAIT = PlannerForeground.CALIBRATION_WAIT
     calibration_observation = PlannerForeground.calibration_observation
+    GRID_CALL = 'MoveQueue::extendLookahead('
 
     def __init__(self, foreground, initial, expected, prefixes):
         self.fg, self.c, self.clock = foreground, foreground.c, foreground.clock
@@ -243,6 +245,8 @@ class ManifestPlannerForeground:
         self.count_events = [dict(cycle=0, count=self.count, kind='declared-prefix')]
         self.store_counts = Counter()
         self.pending_tail_commit = None
+        self.grid = GridWrites(self.slots.get)
+        self.grid_transactions, self.pending_grid = [], None
         self.active_bytes = set()
         self.active_generation = self.last_selected_generation = None
         self.pending_read = self.pending_write = None
@@ -275,7 +279,7 @@ class ManifestPlannerForeground:
         assert self.write_index == (self.read_index + self.count) % pl.QUEUE_CAPACITY
         has_e = any('e' in entry.fields for entry in foreground.commands.manifest.entries)
         self.calibration_calls, self.calibration_sites = (self.calibration_observation(self.c.img) if has_e else ((), {}))
-        tokens = self.EXTRA_CALLS + self.COST_CALLS + self.calibration_calls
+        tokens = self.EXTRA_CALLS + self.COST_CALLS + self.calibration_calls + (self.GRID_CALL,)
         self.kinds = {pc: next((token for token in tokens if token in item['name']), None)
                       for pc, item in foreground.calls.items()}
         self.kinds = {pc: kind for pc, kind in self.kinds.items() if kind is not None}
@@ -283,6 +287,9 @@ class ManifestPlannerForeground:
             assert sum(kind == token for kind in self.kinds.values()) == 1, token
         lookahead, = [pc for pc, kind in self.kinds.items() if kind == self.EXTRA_CALLS[3]]
         self.lookahead_binding = lookahead_guard_layout(self.c.img, foreground.calls[lookahead]['name'])
+        grid, = [pc for pc, kind in self.kinds.items() if kind == self.GRID_CALL]
+        name = foreground.calls[grid]['name']
+        self.grid_range = (grid, grid + self.c.img.sizes[name])
         self.lookahead_original_read = self.c.read
         self.c.read = self.observe_lookahead_count_read
 
@@ -410,6 +417,14 @@ class ManifestPlannerForeground:
                               readAtEntry=c.get(self.queue+2), writeAtEntry=c.get(self.queue+3))
         if kind in self.calibration_sites:
             row['planner']['returnPc'] = row['returnPc']
+        if kind == self.GRID_CALL:
+            # This incremental observer still rejects repeat transactions.
+            # A normal publish must precede the suffix call, even if the
+            # ISR retires it before a zero-write suffix call returns.
+            assert line in self.generations and self.pending_write is None
+            assert self.pending_tail_commit is None and self.pending_grid is None
+            self.grid.begin()
+            row['planner']['gridBefore'] = len(self.grid_transactions)
         if kind == self.EXTRA_CALLS[1]:
             assert self.expected[line]['primarySteps'] >= 0
             assert not any(item['line'] == line for item in self.logical_commits)
@@ -434,6 +449,10 @@ class ManifestPlannerForeground:
         item = row['planner']
         kind, line = item['kind'], item['line']
         spec = self.expected[line]
+        if kind == self.GRID_CALL:
+            assert self.pending_grid is None
+            self.grid.finish()
+            item['gridCount'] = len(self.grid_transactions) - item['gridBefore']
         if kind == self.EXTRA_CALLS[3]:
             assert 'lookahead' in item, 'missing executed Lookahead count read'
             record = item['lookahead']
@@ -505,6 +524,55 @@ class ManifestPlannerForeground:
             record['publication'] = transaction
             self.pending_tail_commit = None
 
+    def _grid_store(self, slot, offset, old, value, line, now):
+        calls = [row for row in self.fg.active
+                 if row.get('planner', {}).get('kind') == self.GRID_CALL]
+        call, = calls
+        assert call['planner']['line'] == line
+        assert self.pending_tail_commit is None and self.pending_write is None
+        assert self.fifo and self.fifo[-1] == line, 'repeat ownership not yet observed'
+        pc = self.clock.instruction_pc
+        assert self.grid_range[0] <= pc < self.grid_range[1]
+        assert self.fg.mask_start is not None and not self.c.flag(7)
+        generation = self.slots[slot]
+        state = self.generations[generation]
+        assert state['activationCycle'] is None and state['retirementCycle'] is None
+        address = self.base + slot*pl.SLOT_SIZE + offset
+        assert self.c.get(address) == value
+        if self.pending_grid is None:
+            assert not self.grid.expected
+            self.pending_grid = dict(line=line, generation=generation, slot=slot,
+                callStart=call['start'], maskStart=self.fg.mask_start,
+                before=deepcopy(state['latest']), stores=[])
+        record = self.pending_grid
+        assert (record['line'], record['generation'], record['slot']) == (line, generation, slot)
+        before = record['before']
+        if offset == 0:
+            assert old == before['joinFlags']
+        else:
+            assert GRID_EXIT <= offset < GRID_EXIT+8
+            assert old == bytes.fromhex(before['immutableHex'])[offset-2]
+        view = PostStoreQueue(self.c, self.base, address, old)
+        self.grid.store(view, address, value, mask_epoch=self.fg.mask_start)
+        record['stores'].append(dict(cycle=now, pc=pc, address=address,
+            offset=offset, old=old, value=value, interruptsEnabled=False))
+        if not self.grid.expected:
+            after = self.snapshot(slot)
+            assert all(after[k] == v for k,v in before.items()
+                       if k not in ('immutableHex', 'joinFlags'))
+            a, b = bytes.fromhex(before['immutableHex']), bytes.fromhex(after['immutableHex'])
+            lo, hi = GRID_EXIT-2, GRID_EXIT+8-2
+            assert a[:lo] == b[:lo] and a[hi:] == b[hi:]
+            assert after['joinFlags'] == before['joinFlags'] | GRID
+            self.check_geometry(after, state['expected'])
+            read, write, count, epoch, suffix = self.grid.guard
+            assert epoch == record['maskStart'] and suffix[0] == (slot, generation)
+            record.update(after=deepcopy(after), readIndex=read, writeIndex=write,
+                          count=count, suffix=suffix)
+            state['latest'] = after
+            self.grid_transactions.append(record)
+            self.pending_grid = None
+
     def _observe_gpio(self, address, value):
         if address not in self.gpio_shadow:
             return
@@ -540,7 +608,11 @@ class ManifestPlannerForeground:
                 following = (c.get(q+2) + 1) % pl.QUEUE_CAPACITY if active and self.count >= 2 else None
                 assert self.base + slot * pl.SLOT_SIZE != active, ('foreground overwrote active move', slot)
                 assert slot != following, ('foreground overwrote reserved move', slot)
-                if slot in self.slots:
+                if self.grid.open:
+                    assert slot in self.slots, 'grid wrote unpublished slot'
+                    self._grid_store(slot, offset, old, value, line, now)
+                    self.store_counts['grid'] += 1
+                elif slot in self.slots:
                     self._old_tail_store(slot, offset, old, value, line, now)
                     self.store_counts['oldTail'] += 1
                 else:
@@ -550,6 +622,8 @@ class ManifestPlannerForeground:
             else:
                 assert self.clock.vector == 17
             return
+        if q <= address < q+5 and self.clock.vector is None:
+            assert not self.grid.open, 'grid changed ring metadata'
         if address == q+3:
             assert self.clock.vector is None and self.pending_write is None
             assert value == (self.write_index + 1) % pl.QUEUE_CAPACITY
@@ -629,6 +703,7 @@ class ManifestPlannerForeground:
             self.activations.append(dict(cycle=now, generation=generation, **snapshot))
 
     def before_vector(self):
+        assert self.pending_grid is None and not self.grid.expected, 'IRQ interrupted grid publication'
         assert self.vector_before is None and not self.active_bytes and self.pending_read is None
         generation = self.active_generation
         snapshot = self.snapshot(self.generations[generation]['slot']) if generation is not None else None
@@ -698,7 +773,8 @@ class ManifestPlannerForeground:
     def can_finish(self):
         return (not self.fifo and self.count == 0 and self.active_generation is None
                 and len(self.logical_commits) == len(self.expected)
-                and self.pending_tail_commit is None and self.pending_read is None and self.pending_write is None)
+                and self.pending_tail_commit is None and self.pending_read is None and self.pending_write is None
+                and self.pending_grid is None and not self.grid.open)
 
     def report(self, foreground):
         assert self.can_finish() and not self.active_bytes and self.vector_before is None
@@ -735,7 +811,17 @@ class ManifestPlannerForeground:
             if call['kind'] == self.EXTRA_CALLS[3] and call['lookahead']['publication'] is not None:
                 validate_tail_publication(call['lookahead']['publication'], call['lookahead'],
                                           foreground['observedIclearIntervals'])
+        intervals = foreground['observedIclearIntervals']
+        grid_calls = [c for c in self.calls if c['kind'] == self.GRID_CALL]
+        assert sum(c['gridCount'] for c in grid_calls) == len(self.grid_transactions)
+        for record in self.grid_transactions:
+            call, = [c for c in grid_calls if c['line'] == record['line'] and c['start'] == record['callStart']]
+            cycles = [s['cycle'] for s in record['stores']]
+            assert cycles == sorted(set(cycles)) and call['start'] < cycles[0] <= cycles[-1] < call['end']
+            mask, = [(a,b) for a,b in intervals if all(a <= cycle < b for cycle in cycles)]
+            assert mask[0] == record['maskStart']
         return dict(lookaheadSchema=LOOKAHEAD_SCHEMA,
+            gridSchema='live-suffix-generation-mask-v1', gridTransactions=self.grid_transactions,
             publications=self.publications, activations=self.activations,
             retirements=self.retirements, pointerSelections=self.selections, pointerReleases=self.releases,
             oldTailTransactions=self.tail_transactions, logicalCommits=self.logical_commits,
