@@ -119,14 +119,14 @@ public:
     static void print(const char*);
     static void print(int32_t);
     static void printNumber(uint32_t);
-    static void printFloat(float,uint8_t,bool=false);
+    static void printFloat(float,uint8_t);
     static void println() { print('\r'); print('\n'); }
     static void printF(const char* text) { print(text); }
     static void printFLN(const char* text) { printF(text); println(); }
     static void printF(const char*,int32_t);
     static void printFLN(const char*,int32_t);
-    static void printF(const char*,float,uint8_t=2,bool=false);
-    static void printFLN(const char*,float,uint8_t=2,bool=false);
+    static void printF(const char*,float,uint8_t=2);
+    static void printFLN(const char*,float,uint8_t=2);
     static void printSharpLine();
 };
 '''

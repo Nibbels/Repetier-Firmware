@@ -2,7 +2,7 @@
 
 ## Current checkpoint — 12 December 2026
 
-**Narrow P0 repair prepared and independently reviewed; exact integration qualification pending.** This fixes an existing thermal-progress bypass without selecting a new temperature, timeout, convergence or host-abort policy. All broader CU057 and Task0032/0036 obligations remain open.
+**Narrow P0 repair qualified on exact Main `769412d1fc192bc628e712fe0a978bb6aa86c4bd` for the existing development gates.** This fixes an existing thermal-progress bypass without selecting a new temperature, timeout, convergence or host-abort policy. All broader CU057 and Task0032/0036 obligations remain open.
 
 ## Defect and independent expectation
 
@@ -38,6 +38,30 @@ The new maintained regression was run first against unchanged production source.
 
 Local diagnostic logs: failing baseline SHA-256 `858a7ecd638d8ff733d630f45e9d0736cc6220322f7a047086313ef690cff53a`; passing complete replay `cc8882b54df0a0bade68083c17ab9fcd299d3ba41eec67f23d7e6f1da8f3714c`. Maintained source and regression are the reproducer; generated logs stay outside Git. No additional raw archive is needed solely for reproducible local logs.
 
-## Integration gate
+## Exact integration acceptance
 
-The exact Main push must pass canonical four-board recovery/host/linked checks, Native/CMake/pair and Supplemental. Inspect its actual artifacts and record source identity, Flash/SRAM/recovery deltas and any affected timing evidence before acceptance. A local host pass or prior green CU070 candidate is not this image's qualification. No further functional integration while that gate is pending or failing.
+All three exact push workflows succeeded, Attempt 1: [Canonical #2816](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48911455236), [Native/CMake/pair #1252](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48911455176), [Supplemental #1772](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48911455192). The complete canonical A73, IRQ and linked-motion/transport steps passed, not merely the initial build or an always-upload artifact. Independent final-log review found no unhandled error; Native's two intentional none/multiple-board CMake rejection controls remain successful negative tests.
+
+| Original final archive | Artifact | Bytes | SHA-256 |
+|---|---:|---:|---|
+| Canonical2816 | 16589599564 | 81050186 | `4d5459b14bcddad2ab506979f88d32024d555d91aa1f67bb72e1fe9e254795c2` |
+| Native1252 | 16589338750 | 30190685 | `0c0e7f19c17627c0ed21f14716432067fc66d616c6b34742765e8cb7e11ac294` |
+
+Both original archive digests and CRCs were checked. Their manifests bind the exact tested SHA and no build failures. All 40 ELF/map/image hashes match actual members. All 198 complete production headers/translation units match Git on each of four canonical builds (792 comparisons); only the exact first Arduino source-path directive is removed. Four CMake reports match actual native images, toolchain, sections/resources and recovery results. Both recovery margins remain 256 bytes and each board retains its 36 boot-replay cases.
+
+The unchanged maintained build-pair verifier was independently rerun against both final original archive hashes: all four differences fully resolved, with all six intentional corruption controls rejected. Canonical/native images are not declared byte-identical: 625/736/667/754 changed bytes are accounted for on RF1000/RF2000/RF2000v2/X44 respectively. Local compact archive acceptance SHA-256 `3c30950a516abde9887d99042e19ff69752c695bd3cf01b0be780f4671c317c5`; independent final-pair result SHA-256 `fe818ccc9da5dab5fe501d138e103f636dd5463bc0756d58e00fb8484ad4f8f1`. Generated reports remain outside Git.
+
+| Board | Flash bytes | Delta from qualified 7b8ddb51 | Static SRAM bytes | SRAM delta |
+|---|---:|---:|---:|---:|
+| RF1000 | 242460 | +36 | 4382 | 0 |
+| RF2000 | 249718 | +36 | 4523 | 0 |
+| RF2000v2 | 249678 | +36 | 4543 | 0 |
+| RF2000-X44 | 244766 | +38 | 4391 | 0 |
+
+The comparison used the original qualified Canonical2795 archive (artifact16534401796, SHA-256 `89c02195c2abd5fbe2738bdebd5298652bc071aaae8fec0db596ca8c4c809bce`) with actual summary/image bindings. The actual Canonical2816 thermal log is byte-identical to the repaired complete local replay (`cc8882b54df0a0bade68083c17ab9fcd299d3ba41eec67f23d7e6f1da8f3714c`), including all fifteen new 13.1-second fault cases.
+
+The final A73/IRQ/transport comparison finds unchanged global conditional stack/free-space, continuous masked heater response, lease response and numerical serial-path bounds on all four boards. The shorter X44 Timer1 CFG witness does not increase its cycle bound. Historical owner/progress/release fields that were false in 7b8ddb51 remain false; passing this development gate is not a new full A73/P0 release proof.
+
+Both Supplemental original ZIPs were also downloaded, hash/CRC checked and bound to checkout769 and all fourteen actual tool/source digests. Compare-phase artifact16589130064 SHA-256 `5a2369f8f2590305b1322a4311d3150197d10ab5cd7e23e67470cb6c8bf09989`; cost artifact16588892468 SHA-256 `1d0dfa40f560f129ca93756f57a5bb5a88a6c8dd64d41d5176a29064dffb72d1`. The maintained 3,200,000-operation phase replay reports no premature admission.
+
+These are the existing finite development checks. Conditional IRQ/lease evidence and finite transport/mesh cases do not close general throughput, physical thermal, stack or release obligations. The following CU070 composition is a different image and requires its own exact Main acceptance. This record does not inherit that future result.

@@ -17,7 +17,7 @@ def standby_layout(img, inactivity):
     result = {}
     for role, token in (('owner', 'servicePrintFeatures()'), ('clock', 'millis'),
                         ('active', 'handleStartStandby(unsigned long)::{lambda()#1}'),
-                        ('wait', 'PrintLine::waitForXFreeLines('),
+                        ('wait', 'PrintLine::waitForFreeLine('),
                         ('periodic', 'Commands::checkForPeriodicalActions('),
                         ('features', 'loopFeatures()')):
         names[role], result[role] = symbol(token)

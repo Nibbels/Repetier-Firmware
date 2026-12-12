@@ -18,7 +18,7 @@ PREFIX = rb"UI_TEXT_"
 TOKEN = re.compile(rb"\b" + PREFIX + rb"[A-Za-z0-9_]+\b")
 DEFINE = re.compile(rb"(?m)^[ \t]*#[ \t]*define[ \t]+(" + PREFIX + rb"[A-Za-z0-9_]+)\b")
 BARE_PREFIX = re.compile(rb"\b" + PREFIX + rb"(?![A-Za-z0-9_])")
-# These historical names were retired in CU-021, including both LCD widths.
+# These historical names were retired in CU-021/CU-070, including both LCD widths.
 # Retain a direct token check so a stale source fixture cannot hide a consumer.
 RETIRED = frozenset((
     b"UI_TEXT_COLOR",
@@ -29,6 +29,16 @@ RETIRED = frozenset((
     b"UI_TEXT_UPDATE_MESH",
     b"UI_TEXT_WHITE",
     b"UI_TEXT_WOBBLE_FIX_AMPZ",
+    b"UI_TEXT_X_AXIS",
+    b"UI_TEXT_Y_AXIS",
+    b"UI_TEXT_Z_AXIS",
+    b"UI_TEXT_TEMPERATURE_MANAGER",
+    b"UI_TEXT_INVALID_MESH",
+    b"UI_TEXT_MIN_REACHED",
+    b"UI_TEXT_MAX_REACHED",
+    b"UI_TEXT_O_SCAN_NEEDFIX",
+    b"UI_TEXT_UP",
+    b"UI_TEXT_DOWN",
 ))
 PASTE = re.compile(rb"(?:UI_TEXT_\s*##|##\s*UI_TEXT_|UI_\s*##|##\s*TEXT_)")
 

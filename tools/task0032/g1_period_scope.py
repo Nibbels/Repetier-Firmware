@@ -120,6 +120,8 @@ def declared_oracle(root, board):
 def review_pacing_source(root):
     """Bind the one-count caller and declared scalar policy, not linked timing.
 
+    CU070 reserves and publishes four warmup entries. No foreground
+    pump can invalidate this decision before publication.
     Task0044 still samples physical occupancy once for geometry and pacing.
     Pair storage happens only after checked preparation and modal commit.
     The logical depth can now exceed that sample. No generation mapping,
@@ -130,11 +132,11 @@ def review_pacing_source(root):
          ('ce2c58a78dd31f26bc63e424f72296ed4b421186c15c38dc3fd8513428acb934',)),
         ('Motion.cpp', '__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove',
          '\nint32_t PrintLine::guardedAxisPosition',
-         ('008c497f58a029dedde4922f7305d3c3207c8af469fdb12c450c4800f7a2dcb2',)),
+         ('7205fc67b3e319d3c2c27885e8a94644d34c49c328bf98c1d48f8924208f006b',)),
         ('MotionPlanner.cpp', None, None,
          ('23808e03addd9cac760f75d512e3067400c2bc2b35be2f7e2ab4726af1b2fb5e',)),
         ('MoveQueue.h', None, None,
-         ('5d50e7eaa581dafab5099908a99fe1cb1e8a40dcbbe6b83e45438607daab5261',)),
+         ('a7142f285bf5032a2f8120a51791fa2a9926b52433dacab72dae83b2d423c7b6',)),
         ('MoveQueue.cpp', None, None,
          ('699ac848b9953b1db16763f1b3597b86eca1d76d82d836b5db17463e58b20945',)),
         ('MotionNumericDomain.h', None, None,

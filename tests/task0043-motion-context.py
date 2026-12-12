@@ -762,7 +762,7 @@ def main():
     motion = replace_once(motion, anchor, anchor + "\n    else task0043TagPacked();")
     # After real warmup insertion, before the existing layer record and
     # immutable publication; no hook in the shared synthetic trackPlannedLayer.
-    anchor = "    if (warmup) PrintLine::insertWaitMovesIfNeeded(pathOptimize, 0);"
+    anchor = "    if (warmup) PrintLine::publishWarmup();"
     motion = replace_once(motion, anchor, anchor +
         "\n    task0043TagPublished(*p,Printer::cartesianPlanner.lastQueuedSteps(Z_AXIS),ordinaryHost,Printer::startLine.active());")
     with TemporaryDirectory(prefix="rfx-task0043-motion-context-") as directory:

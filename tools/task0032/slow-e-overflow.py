@@ -74,7 +74,11 @@ PINS = {
     # IRQ or timer semantics change; recompute all exact linked costs.
     # CU-025 removes only the uncalled micros/flush/free-RAM wrappers.
     # Both Q18 and CU-025 source changes retained; recompute linked costs.
-    "HAL.h": "5de69d72b0d848d82bd9afbe83b35661ca71f642",
+    # CU070: all call sites saved SREG and masked immediately. Only the
+    # unused deferred constructor mode is gone. Restore/relock and interrupt
+    # owners are unchanged. Force the former in-place SREG save/CLI after
+    # the parameter removal. Recompute linked costs for the actual image.
+    "HAL.h": "e1d4d58e69104bea108f55603678a86c06dbf107",
     "RMathBounds.h": "5442331a651267ba8019ea8b8bdcc96f5b2f6885",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",
@@ -97,14 +101,19 @@ PINS = {
     # settled ordinary queue epoch excludes completion, direct and Stop;
     # the actual PrintJob phase/terminal predicates are also bound below.
     # Recompute every linked cost on the current images.
-    "Motion.h": "8cac6244bb9ada3acff6512ac4084af66b569ba7",
+    # CU070: single-slot foreground wait, private warmup publisher and
+    # shared four-entry constant. No slot layout or settled E path change.
+    "Motion.h": "4337accdf1ea2a0139370b4729723671d0154bb5",
     "ManualMotion.h": "abe33a5e66e12e167eb8214beab1da6df9d7b2c7",
     # CU062: appended DiagnosticStorage terminal and common foreground admission.
     # Healthy phase/terminal checks, motion admission and Timer0/Timer1 owners
     # are unchanged. The settled pure-E epoch excludes terminal admission;
     # all exact linked response costs must still be recomputed.
-    "PrintJob.h": "1087e68736d8c3c72d1149fe97dde2740880c397",
-    "MoveQueue.h": "5410b3becc652d323be38e1c417dcc178c48603e",
+    # CU070: only the private completion parameter (always true) is gone.
+    # No member or phase change. The silent Stop route still calls
+    # presentObject(false) directly, outside the settled queue epoch.
+    "PrintJob.h": "a6cd9a7eb3b48009bd6570d2a410f21815e930bb",
+    "MoveQueue.h": "11e41bae06f4679ecf365f0ef05223e22972a5a8",
     "ZMotion.cpp": "66f6b1643be1272f5a653f62624acc8f9008b921",
     "ZMotion.h": "91f4c0de9b66f4ec79de14f6138c4014ca11b875",
     "PreparedQueuedProfile.h": "b558bce9d7d61f604720df7640426a052fcbbf1b",

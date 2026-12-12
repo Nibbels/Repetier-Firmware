@@ -38,6 +38,12 @@ def main():
     # The full menu table needs all action IDs (the original focused replay
     # extracted only the IDs it invoked). Preserve the actual masks and labels.
     macros += "\n" + "\n".join(re.findall(r"^constexpr int (?:UI_ACTION_\w+|UI_FLAG_SLOW_ACTION_RUNNING|UI_FLAG_HOMING) = \d+;", header, re.M))
+    # Match the compiled edit IDs against the actual confirmation switch.
+    finish = section(settings, "void UIDisplay::finishAction(", "} // finishAction")
+    cases = re.findall(r"^\s*case (UI_ACTION_\w+):", finish, re.M)
+    assert len(cases) == 6 and len(re.findall(r"^\s*case\s+", finish, re.M)) == len(cases)
+    assert "default:" not in finish
+    macros += "\nconst std::set<int> finishIds={" + ",".join(cases) + "};\n"
     macros += "\n#include \"UiInfoPages.h\"\n#include \"DisplayModes.h\"\n#include \"PartFanControl.h\"\n#include \"UiLang.h\"\n#define MAX_MENU_LEVELS 6\n#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER + 1)\n"
     macros += "\n" + section(read("Extruder.h"), "class ToolOffsets {", "class Extruder;")
     geometry = section(header, "#define UI_ROWS 4", "// Menu record kinds")
@@ -114,6 +120,7 @@ def main():
         + section(act, "    case UI_ACTION_DISABLE_STEPPER:", "    case UI_ACTION_ACTIVE_EXTRUDER:")
         + section(act, "    case UI_ACTION_PREHEAT_A:\n", "    case UI_ACTION_DISABLE_STEPPER:")
         + section(act, "    case UI_ACTION_RF_SCAN_HEAT_BED:", "    case UI_ACTION_RF_OUTPUT_OBJECT:")
+        + section(act, "#if X45_IS_CASE_FAN\n    case UI_ACTION_CASE_FAN:", "#endif // X45 case fan") + "#endif\n"
         + "default: assert(false); } }\n"
         + "\n" + section(settings, "void UIDisplay::changeSwitchCase(", "// Actual setting changes")
         + "void UIDisplay::changeSetting(int action, int8_t increment) { switch(action) {\n"
@@ -394,6 +401,11 @@ float scanStartLiftMm(){return scanLift;}
 void setScanStartLiftMm(float v){scanLift=v;}
 namespace EEPROM {
 void storeFanDivisor(uint8_t); void storeFanDuty(bool,uint8_t);
+#if X45_IS_CASE_FAN
+unsigned caseFanStores=0;
+bool storedCaseFanEnabled=true;
+void storeCaseFanEnabled(bool enabled){++caseFanStores;storedCaseFanEnabled=enabled;}
+#endif
 unsigned liftStores=0;
 void storeScanLift(float value){assert(value==scanLift);++liftStores;}
 void storePreheatProfiles();
@@ -530,6 +542,7 @@ private:
 #include "menu-delay.inc"
     static_assert(menuAutoReturnDelayMs == 120000u, "unchanged menu return delay");
 public:
+    bool autoReturnMessage_=false;
     millis_t lastSwitch=0,autoReturnTime_=0;
     char confirmation_=0;
     uint8_t bedCutoffCandidate_=0;
@@ -570,6 +583,9 @@ public:
     void executeMenuCommand(int action) {
         executed=action;
         if(action==UI_ACTION_RF_SCAN_HEAT_BED)mainSwitchCase(action);
+#if X45_IS_CASE_FAN
+        if(action==UI_ACTION_CASE_FAN)mainSwitchCase(action);
+#endif
     }
     void finishAction(int action) { finished=action; }
     uint8_t pidMenuHeater() const;
@@ -630,6 +646,14 @@ namespace AccessoryOutputs {
     bool enabled=false;
     bool state(Output){return enabled;}
 }
+#if X45_IS_CASE_FAN
+namespace CaseFan {
+    bool allowed=true;
+    unsigned setCalls=0;
+    bool enabled(){return allowed;}
+    void setEnabled(bool value){allowed=value;++setCalls;}
+}
+#endif
 uint8_t selectedSlot=1;
 unsigned slotAttempts=0, deniedEdits=0;
 bool slotBusy=false;
@@ -1049,13 +1073,15 @@ void navigation() {
     uid.nextPreviousAction(-1); assert(uid.menuPos[1]==0);
     Printer::activeModes=1; uid.nextPreviousAction(1); assert(uid.menuPos[1]==1);
     Printer::activeModes=0; uid.menuPos[1]=0;
-    uid.activeAction=UI_ACTION_PREHEAT_A_BED;
+    uid.finished=0;
+    uid.okAction(); assert(uid.activeAction==UI_ACTION_PREHEAT_A_BED && !uid.finished);
     const int old=FixtureEeprom::readWord(preheatPos);
     uid.nextPreviousAction(1); assert(uid.menuPos[1]==0 && FixtureEeprom::readWord(preheatPos)==old-1);
     assert(uid.autoReturnTime_==5+120000u);
     Printer::uiError=true; uid.nextPreviousAction(1);
     assert(!Printer::uiError && FixtureEeprom::readWord(preheatPos)==old-1);
-    uid.activeAction=0; uid.menuLevel=0; uid.menuPos[0]=0;
+    uid.okAction(); assert(!uid.activeAction && !uid.finished && uid.menuLevel==1);
+    uid.menuLevel=0; uid.menuPos[0]=0;
     uid.nextPreviousAction(-1); assert(uid.menuPos[0]==panelPageCount-1);
     uid.nextPreviousAction(1); assert(uid.menuPos[0]==0);
     HAL::writes.clear(); uid.changeSwitchCase(UI_ACTION_STOP_ACK,1); assert(uid.confirmation_==1);
@@ -1088,6 +1114,7 @@ void auditMenus(UIMenu* menu, std::set<UIMenu*>& seen) {
         auto e=menuEntry(menu,i);
         const auto entryTag = static_cast<uint8_t>(e->entryKind);
         assert(entryTag==2 || entryTag==3 || entryTag==4);
+        if (e->entryKind==MenuEntryKind::EditAction) assert(!finishIds.count(e->action));
         unconditional |= !e->filter && !e->nofilter;
         if(static_cast<uint8_t>(e->entryKind)==2) {
             assert(e->action <= uintptr_t(std::numeric_limits<int>::max()));
@@ -1168,6 +1195,9 @@ void reorganizedMenus() {
 #endif
 #if FET2_IS_ACCESSORY
         ,&ui_menu_toggle_FET2_output
+#endif
+#if X45_IS_CASE_FAN
+        ,&ui_menu_case_fan
 #endif
     };
     const UIMenuEntry* const configuration[]={&ui_menu_conf_calibration,&ui_menu_conf_dms,&ui_menu_conf_pid,
@@ -1459,20 +1489,78 @@ void portsAlignment() {
 #if FET2_IS_ACCESSORY
         ,"X44 Mosfet2: "
 #endif
+#if X45_IS_CASE_FAN
+        ,"X45 Case fan "
+#endif
     };
     assert(sizeof(prefixes)/sizeof(prefixes[0])==ui_menu_ports.numEntries);
     setMenuState(0);
-    for(bool enabled:{false,true}) {
-        AccessoryOutputs::enabled=enabled;
-        for(unsigned selected=0;selected<ui_menu_ports.numEntries;++selected) {
+    const unsigned count=ui_menu_ports.numEntries;
+    const unsigned lastTop=count>UI_ROWS?count-UI_ROWS:0;
+    auto expect=[&](unsigned selected,unsigned top,bool accessoryOn,bool fanAllowed) {
+        (void)fanAllowed;
+        assert(uid.menuPos[uid.menuLevel]==selected && uid.menuTop[uid.menuLevel]==top);
+        for(unsigned row=0;row<UI_ROWS;++row) {
+            const unsigned index=top+row;
+            if(index>=count) { rowIs(row,' ',""); continue; }
+            std::string value=accessoryOn?"On":"Off";
+#if X45_IS_CASE_FAN
+            if(index==count-1)value=fanAllowed?"Auto":"Off";
+#endif
+            rowIs(row,index==selected?CHAR_SELECTOR:' ',std::string(prefixes[index])+value);
+            assert(uid.lcd[row].substr(UI_COLS==20?14:12,value.size())==value);
+        }
+    };
+    // The case-fan permission is independent of every accessory output.
+    for(bool accessoryOn:{false,true}) for(unsigned fanMode=0;fanMode<=X45_IS_CASE_FAN;++fanMode) {
+        const bool fanAllowed=fanMode!=0;
+        AccessoryOutputs::enabled=accessoryOn;
+#if X45_IS_CASE_FAN
+        CaseFan::allowed=fanAllowed;
+#endif
+        for(unsigned selected=0;selected<count;++selected) {
             show(&ui_menu_ports,selected);
-            for(unsigned row=0;row<ui_menu_ports.numEntries;++row) {
-                rowIs(row,row==selected?CHAR_SELECTOR:' ',std::string(prefixes[row])+(enabled?"On":"Off"));
-                assert(uid.lcd[row][UI_COLS==20?14:12]=='O');
-            }
+            expect(selected,selected>=UI_ROWS?selected+1-UI_ROWS:0,accessoryOn,fanAllowed);
+        }
+        // Enter through Configuration, then use real navigation to scroll the
+        // fifth entry into view, wrap, and scroll back up to the first entry.
+        openConfiguration();
+        chooseEntry(&ui_menu_main_ports); uid.redraw();
+        assert(uid.menuLevel==3 && uid.menu[3]==&ui_menu_ports);
+        expect(0,0,accessoryOn,fanAllowed);
+        for(unsigned selected=1;selected<count;++selected) {
+            uid.nextPreviousAction(1); uid.redraw();
+            expect(selected,selected>=UI_ROWS?selected+1-UI_ROWS:0,accessoryOn,fanAllowed);
+        }
+        uid.nextPreviousAction(1); uid.redraw();
+        expect(0,0,accessoryOn,fanAllowed);
+        uid.nextPreviousAction(-1); uid.redraw();
+        expect(count-1,lastTop,accessoryOn,fanAllowed);
+#if X45_IS_CASE_FAN
+        assert(menuEntry(&ui_menu_ports,count-1)==&ui_menu_case_fan);
+        const unsigned stores=EEPROM::caseFanStores, calls=CaseFan::setCalls;
+        uid.okAction(); uid.redraw();
+        assert(uid.executed==UI_ACTION_CASE_FAN && CaseFan::allowed==!fanAllowed);
+        assert(CaseFan::setCalls==calls+1 && EEPROM::caseFanStores==stores+1);
+        assert(EEPROM::storedCaseFanEnabled==!fanAllowed && AccessoryOutputs::enabled==accessoryOn);
+        expect(count-1,lastTop,accessoryOn,!fanAllowed);
+        uid.okAction(); uid.redraw();
+        assert(CaseFan::allowed==fanAllowed && CaseFan::setCalls==calls+2);
+        assert(EEPROM::caseFanStores==stores+2 && EEPROM::storedCaseFanEnabled==fanAllowed);
+        expect(count-1,lastTop,accessoryOn,fanAllowed);
+#endif
+        unsigned top=lastTop;
+        for(unsigned selected=count-1;selected>0;--selected) {
+            uid.nextPreviousAction(-1); uid.redraw();
+            if(selected-1<top)top=selected-1;
+            expect(selected-1,top,accessoryOn,fanAllowed);
         }
     }
     AccessoryOutputs::enabled=false;
+#if X45_IS_CASE_FAN
+    CaseFan::allowed=true;
+#endif
+    uid.executed=0;
 }
 void wobblePauseTransitions() {
     UIMenu* pages[]={&ui_menu_main,&ui_menu_positions,&ui_menu_extruder,&ui_menu_ports,
@@ -1517,6 +1605,12 @@ void visibility() {
         auditMenus(page,seen);
     }
     assert(seen.count(&ui_menu_extruder));
+    assert(finishIds.size()==6);
+    for (int id : finishIds) {
+        assert(std::any_of(seen.begin(),seen.end(),[id](UIMenu* page){
+            return page->pageKind==MenuPageKind::Modification && page->id==id;
+        }));
+    }
     visibilityRendering=true;
     cu068ModeTransitions();
     linkedAncestorGuards();

@@ -310,7 +310,7 @@ bool Printer::queueGCodeCoordinates(GCode* com) {
         if (com->hasF() && com->F>0) Printer::feedrate=proposedFeedrate;
         return false;
     }
-    if (!PrintLine::waitForXFreeLines(1) || isAnyScanRunning()) return false;
+    if (!PrintLine::waitForFreeLine() || isAnyScanRunning()) return false;
     if (!bedCalibrationReady()) {
         Com::printErrorFLN(PSTR("G0/1: select Off or scan bed"));
         return false;
@@ -367,7 +367,7 @@ bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de,
     if (Printer::blockAll || Printer::printJob.commandsBlocked())
         return false;
 
-    if (!PrintLine::waitForXFreeLines(1)) return false;
+    if (!PrintLine::waitForFreeLine()) return false;
     if (de != 0 && isAnyScanRunning())
         return false; // The wait may have admitted calibration.
     MoveTarget draft=moveTarget;

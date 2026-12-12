@@ -94,6 +94,7 @@ private:
 
     static MoveQueue queue;
     static PrintLine direct;
+    static void publishWarmup();
     inline bool isStepProfileReady() const {
         return joinFlags & FLAG_JOIN_STEP_PROFILE_READY;
     } // isStepProfileReady
@@ -358,8 +359,7 @@ public:
     static void discardQueuedMoves();
 
 
-    static bool waitForXFreeLines(uint8_t b = 1);
-    static uint8_t insertWaitMovesIfNeeded(uint8_t pathOptimize, uint8_t waitExtraLines);
+    static bool waitForFreeLine();
     // Caller waits before staging modal state; no foreground callbacks
     // until the prepared transaction has either committed or rejected.
     static QueueMoveResult prepareQueueMove(MoveTarget& draft, QueueMoveMode mode,

@@ -76,34 +76,13 @@ public:
         return ((params & GCodeFields::GField) != 0);
     } // hasG
 
-    inline void setX(char set) {
-        if (set)
-            params |= GCodeFields::XField;
-        else
-            params &= ~GCodeFields::XField;
-    } // setX
-
     inline bool hasX() {
         return ((params & GCodeFields::XField) != 0);
     } // hasX
 
-    inline void setY(char set) {
-        if (set)
-            params |= GCodeFields::YField;
-        else
-            params &= ~GCodeFields::YField;
-    } // setY
-
     inline bool hasY() {
         return ((params & GCodeFields::YField) != 0);
     } // hasY
-
-    inline void setZ(char set) {
-        if (set)
-            params |= GCodeFields::ZField;
-        else
-            params &= ~GCodeFields::ZField;
-    } // setZ
 
     inline bool hasZ() {
         return ((params & GCodeFields::ZField) != 0);
@@ -145,10 +124,6 @@ public:
         return ((params2 & GCodeFields::IField) != 0);
     } // hasI
 
-    inline bool hasJ() {
-        return ((params2 & GCodeFields::JField) != 0);
-    } // hasJ
-
     inline bool hasR() {
         return ((params2 & GCodeFields::RField) != 0);
     } // hasR
@@ -156,15 +131,6 @@ public:
     inline long getS(long def) {
         return (hasS() ? S : def);
     } // getS
-    inline long getP(long def) {
-        return (hasP() ? P : def);
-    } // getP
-    inline void setFormatError() {
-        params2 |= GCodeFields::formatError;
-    }
-    inline bool hasFormatError() {
-        return ((params2 & GCodeFields::formatError) != 0);
-    }
     void printCommand();
 };
 

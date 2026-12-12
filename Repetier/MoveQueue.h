@@ -8,6 +8,8 @@
 class MoveQueue {
 public:
     static constexpr uint8_t capacity = 24;
+    static constexpr uint8_t warmupLines = 4;
+    static_assert(warmupLines < capacity, "reserve a slot for the first move");
     static constexpr long warmupDelayTicks = 100000L; // historical planner refill delay
     struct RemainingMotion {
         float xyzMm;

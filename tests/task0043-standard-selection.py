@@ -93,14 +93,15 @@ def fragments(tests, fw):
     files["SenseOffsetControl.h"] = h
     files["actions.inc"] = panel_actions(files["actions.inc"], shared)
     live = (fw / "EepromZoneLive.cpp").read_text(encoding="utf-8")
-    # Exercise actual SenseOffset block decode/encode, not a synthetic
-    # decoder. Keep the historical record width in this private comparison.
+    # Exercise actual SenseOffset block decode and observe its published
+    # state via the storage replay's test-only reverse projection.
+    projection = (tests / "eeprom-storage.cpp").read_text(encoding="utf-8")
     # No schema/format migration is selected: the old byte is simply ignored
     # on load, and the fixture's proposed encoder writes reserved zero.
     # CU069 already ignores/canonicalizes the separate Digit Homing byte.
     decode = section(live.split("bool LiveSettings::applyBlock(",1)[1], "    case SenseOffset: {", "    case Pressure: {")
     decode = replace(decode, "        Printer::senseOffsetControl.setMaxMicrometers(limit);Printer::senseOffsetControl.setAutoStart(d.u8(Field::F_RF_MOD_SENSEOFFSET_AUTOSTART));\n", "")
-    encode = section(live, "    case SenseOffset: {", "    case Pressure: {")
+    encode = section(projection, "    case SenseOffset: {", "    case Pressure: {")
     encode = replace(encode, "Printer::senseOffsetControl.autoStart()", "0")
     files["standard-decode.inc"] = decode
     files["standard-encode.inc"] = encode
@@ -191,7 +192,7 @@ static void boundaries(){
     }
     for(bool goodWait:{false,true})for(bool allowed:{false,true}){
         reset();admitPrintMotion();automatic();assert(printJob.beginCompletion());
-        eq(1500,180);waitOK=goodWait;admitted=allowed;printJob.runCompletion(true);
+        eq(1500,180);waitOK=goodWait;admitted=allowed;printJob.runCompletion();
         eq(goodWait&&allowed?7500:1500,180);
         assert(presentations==unsigned(goodWait&&allowed));saved(7500,180);assert(!writes);++n;
     }

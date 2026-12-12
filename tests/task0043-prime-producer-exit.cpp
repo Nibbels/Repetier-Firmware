@@ -83,7 +83,7 @@ void checkForPeriodicalActions(int){if(++services==faultAt&&fault==Fault::StopSe
 enum class QueueMoveMode {Ordinary};
 enum class QueueMoveResult {Rejected,NoMotion,Published};
 struct PrintLine {
-    static bool waitForXFreeLines(uint8_t n){assert(n==1);++waits;
+    static bool waitForFreeLine(){++waits;
         if(waits==faultAt&&fault==Fault::SkipWait)assert(Printer::startLine.requestSkip());
         if(waits==faultAt&&fault==Fault::StopWait)assert(Printer::printJob.beginStop());
         return !Printer::printJob.commandsBlocked();

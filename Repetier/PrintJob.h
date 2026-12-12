@@ -183,7 +183,7 @@ private:
         return true;
     }
 
-    void runCompletion(bool showerrors);
+    void runCompletion();
     void presentObject(bool showerrors);
 
     volatile Phase phase_ = Phase::Idle;

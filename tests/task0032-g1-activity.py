@@ -33,7 +33,7 @@ def instruction_fixture():
     names = {
         'servicePrintFeatures()': (0x27988, 2518), 'millis': (0x123e0, 24),
         'handleStartStandby(unsigned long)::{lambda()#1}::operator()() const [clone .isra.6]': (0x27854, 74),
-        'PrintLine::waitForXFreeLines(unsigned char) [clone .constprop.166]': (0x2eb38, 42),
+        'PrintLine::waitForFreeLine()': (0x2eb38, 42),
         'Commands::checkForPeriodicalActions(FirmwareState)': (0x12cf0, 356),
         'loopFeatures()': (0x2835e, 92), 'Printer::inactivity': (0x800429, 9),
     }

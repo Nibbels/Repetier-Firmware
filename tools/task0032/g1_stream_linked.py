@@ -50,7 +50,7 @@ BOARDS = ('RF1000', 'RF2000', 'RF2000v2', 'RF2000-X44')
 SERVICE_CALLS = (
     'GCodeInput::serviceEmergencyInput()', 'UIDisplay::serviceDisplay()',
     'UIDisplay::renderNormalRow(', 'recalculateZCompensation()', 'loopFeatures()',
-    'handleScanWorkTasks(', 'PrintLine::waitForXFreeLines(',
+    'handleScanWorkTasks(', 'PrintLine::waitForFreeLine(',
     'PrintJob::servicePendingOutput(', 'lcdWriteByte(', 'pendingEmergency(',
     'serviceTransportFailure()', 'GCodeInput::keepAlive(',
     'BinaryFrame::validChecksum(', 'BinaryFrame::size(',

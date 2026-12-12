@@ -18,7 +18,7 @@ uint8_t EXTRUDER_TIMSK = otherTimer0Interrupts;
 
 #include "Constants.h"
 #include "QueueTask.h"
-#include "stop-reason-firmware.inc"
+#include "MotionSafety.h"
 #define MOTHERBOARD DEVICE_TYPE_RF2000
 #ifndef NUM_EXTRUDER
 #define NUM_EXTRUDER 1
@@ -204,7 +204,6 @@ unsigned cu057ReadyPublications = 0;
 #define UI_TEXT_LCD_CIRCUIT ""
 #define UI_TEXT_RESET ""
 const char ui_text_set_origin[] = "", ui_text_pause[] = "", ui_text_operation_denied[] = "", ui_text_home_unknown[] = "";
-const char ui_text_z_axis[] = "", ui_text_max_reached[] = "", ui_text_min_reached[] = "";
 const char ui_text_emergency_pause[] = "";
 const char ui_text_output_object[] = "";
 
@@ -236,8 +235,8 @@ template<class... Args> void showError(Args...) { assert(false); }
 template<class... Args> void showInformation(Args...) { assert(false); }
 unsigned pressureStops = 0;
 bool expectPressureStop = false;
-void doEmergencyStop(StopReason reason) {
-    assert(expectPressureStop && reason == StopReason::ZBlock);
+void doEmergencyStop() {
+    assert(expectPressureStop);
     ++pressureStops;
     expectPressureStop = false;
 }
@@ -604,7 +603,7 @@ struct PrintLine {
 
     static PrintLine direct;
     static MoveQueue queue;
-    static uint8_t insertWaitMovesIfNeeded(uint8_t pathOptimize, uint8_t waitExtraLines);
+    static void publishWarmup();
     static int linesCount;
     static QueueTask queuedTask;
     static int stopRequests;
@@ -619,7 +618,7 @@ struct PrintLine {
     static uint8_t plannedClearAxes;
     static bool updatesWobble, ordinaryHostMove;
     static bool publishesMove;
-    static bool waitForXFreeLines(uint8_t=1) {
+    static bool waitForFreeLine() {
         if (duringQueueAdmission) duringQueueAdmission();
         return !Printer::printJob.commandsBlocked();
     }
@@ -4348,7 +4347,7 @@ void moveQueue() {
     assert(queue.count() == 0 && queue.active() == nullptr);
     assert(queue.readIndex() == MoveQueue::capacity - 1 && queue.writeIndex() == queue.readIndex());
 
-    assert(PrintLine::insertWaitMovesIfNeeded(1, 0) == 1);
+    PrintLine::publishWarmup();
     assert(queue.count() == 4 && Printer::idleStatus.poll(0) == IdleStatus::Transition::Waiting);
     for (int depth = 3; depth >= 0; --depth) {
         auto* move = queue.activateFront();

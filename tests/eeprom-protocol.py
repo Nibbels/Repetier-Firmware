@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Replay the standard M205/M206 entrypoints using the real checked session.
 
-The storage transport and live hardware owners are modeled; the session,
-typed fields, codec, report iteration and admission/publication callbacks
-are actual production code. Communication-format.py tests real Com formatting.
+The storage transport and live settings publication are modeled; the session,
+typed fields, codec, CaseFan owner, report iteration and admission/publication
+callbacks are actual production code. Communication-format.py tests real Com formatting.
 """
 from pathlib import Path
 import difflib
@@ -22,7 +22,14 @@ def section(source,a,b):
 labels=set(re.findall(r"Com::(t\w+)",inventory))|{"tEPR0","tEPR1","tEPR2","tEPR3","tExtrDot"}
 strings=dict(re.findall(r'^FSTRINGVALUE\(Com::(t\w+), ("(?:[^"\\]|\\.)*")\)',comm,re.M))
 assert labels<=strings.keys(), labels-strings.keys()
-definitions="\n".join(f"const char {k}[]={strings[k]};" for k in sorted(labels))
+case_fan_label=section(comm,"#if X45_IS_CASE_FAN\nFSTRINGVALUE(Com::tEPRFET3Mode,","\n#endif")+"\n#endif\n"
+# Keep the actual conditional block: a dict of literals would silently select
+# the last (#else) declaration for every board, regardless of its real role.
+definitions="\n".join(f"const char {k}[]={strings[k]};" for k in sorted(labels-{"tEPRFET3Mode"}))
+definitions+="\n"+re.sub(r'FSTRINGVALUE\(Com::(t\w+), ("(?:[^"\\]|\\.)*")\)',
+                         lambda m:f"const char {m[1]}[]={m[2]};",case_fan_label)
+case_fan=(fw/"CaseFan.cpp").read_text()
+case_fan=case_fan[case_fan.index("#if (MOTHERBOARD"):]
 report=section(runtime,"const char zonePreheatABed","}\nbool EEPROM::settingsReady()")
 report+=section(runtime,"void EEPROM::writeSettings()","bool EEPROM::storePidCalibration(")
 report=report.replace("reinterpret_cast<PGM_P>(pgm_read_word(&field.label))","pgm_read_word(&field.label)")
@@ -41,6 +48,7 @@ pre=r'''
 #include <initializer_list>
 #define __AVR_ATmega2560__ 1
 #include "BoardConfiguration.h"
+#include "CaseFan.h"
 #include "Eeprom.h"
 #include "EepromZoneDefaults.h"
 #include "EepromZoneSession.h"
@@ -105,9 +113,32 @@ bool setManualOffset(int32_t value){
 }
 }
 struct TemperatureController{
+    float targetTemperatureC=0;
     static bool autotuneActive(){return autotune;}
     void invalidatePidCalibration(){++revocations;}
 } controllers[3];
+TemperatureController* tempController[]={&controllers[0],&controllers[1],&controllers[2]};
+#if X45_IS_CASE_FAN
+using millis_t=uint32_t;
+namespace HAL {
+millis_t caseFanNow=0;
+millis_t timeInMilliseconds(){return caseFanNow;}
+}
+static bool caseFanPin=false,caseFanConfigured=false;
+namespace Gpio {
+template<int Number> struct Pin {
+    static void setOutput(){assert(Number==X45_PIN);caseFanConfigured=true;}
+    static void write(bool value){assert(Number==X45_PIN&&caseFanConfigured);caseFanPin=value;}
+    static void high(){write(true);}
+    static void low(){write(false);}
+};
+}
+namespace ThermalEmergency {
+struct Fault {bool active()const{return false;}};
+Fault faultLedger(){return {};}
+}
+CASE_FAN_OWNER
+#endif
 TemperatureController& controller(uint8_t id){return controllers[id==BedPid?NUM_EXTRUDER:id-Hotend0];}
 bool idle(){return idleAllowed;}
 bool heatersOff(){return cold;}
@@ -123,7 +154,16 @@ struct LiveSettings{
         assert(busy&&count==1&&p&&validBlock(id,d,n));++driveApplies;return true;
     }
     bool applyBlock(uint8_t id,const uint8_t* d,uint8_t n,uint32_t){
-        assert(busy&&validBlock(id,d,n)&&!terminal);++applies;return true;
+        assert(busy&&validBlock(id,d,n)&&!terminal);++applies;
+#if X45_IS_CASE_FAN
+        // Model the loaded Lighting preference; the actual M206 publisher
+        // must preserve a different volatile mode and the real owner timer.
+        if(id==Lighting) {
+            BlockDecoder decoded(id,d,n);
+            CaseFan::restoreEnabled(decoded.u8(Field::F_RF_FET3_MODE)==0);
+        }
+#endif
+        return true;
     }
     void finishMotion(){++finishes;}
 };
@@ -192,7 +232,66 @@ static void verifyReport(FactoryDefaults& defaults) {
 }
 static void rejected(GCode c){
     auto old=dev.bytes;unsigned w=dev.programs,a=applies,d=driveApplies,r=revocations;
-    assert(!EEPROM::update(&c)&&dev.bytes==old&&dev.programs==w&&applies==a&&driveApplies==d&&revocations==r);
+    const bool accepted=EEPROM::update(&c);
+    const bool unchanged=dev.bytes==old&&dev.programs==w&&applies==a&&driveApplies==d&&revocations==r;
+    if(accepted || !unchanged)
+        fprintf(stderr,"Expected rejection without publication: P=%ld T=%u S=%ld accepted=%d unchanged=%d\n",
+                long(c.P),unsigned(c.T),long(c.S),int(accepted),int(unchanged));
+    assert(!accepted&&unchanged);
+}
+static void verifyCaseFanHost(){
+#if X45_IS_CASE_FAN
+    constexpr uint16_t pos=0x0A66;
+    assert(address(Field::F_RF_FET3_MODE)==pos);
+    assert(hostAccess(pos,0)==HostAccess::ReadOnly);
+    assert(std::string(Com::tEPRFET3Mode)=="X45 case fan default [0=auto 1=off]");
+    CaseFan::initialize();
+    assert(CaseFan::setOffDelaySeconds(2));
+    for(uint8_t disabled:{0,1}) {
+        const Patch preference=Patch::byte(Field::F_RF_FET3_MODE,disabled);
+        assert(session().patch(&preference,1)==Result::Ok);
+        // Live and durable modes deliberately disagree. M205 reports storage.
+        const bool volatileEnabled=disabled!=0;
+        CaseFan::restoreEnabled(volatileEnabled);
+        output.clear();EEPROM::writeSettings();
+        const auto row=std::string("EPR:0 2662 ")+std::to_string(disabled)
+            +" X45 case fan default [0=auto 1=off]\r\n";
+        assert(output.find(row)!=std::string::npos && CaseFan::enabled()==volatileEnabled);
+        for(int32_t value:{0,1,2,255}) {
+            GCode denied;denied.P=pos;denied.T=0;denied.S=value;
+            if(value==disabled) {
+                // The established read-only host echo succeeds without a
+                // write or publication; only actual changes are rejected.
+                const auto before=dev.bytes;
+                const unsigned writes=dev.programs,published=applies;
+                assert(EEPROM::update(&denied));
+                assert(dev.bytes==before && dev.programs==writes && applies==published);
+            } else rejected(denied);
+            assert(CaseFan::enabled()==volatileEnabled);
+        }
+        for(Field other:{Field::F_RF_CASE_LIGHT_MODE,Field::F_RF_FET1_MODE,Field::F_RF_FET2_MODE}) {
+            if(hostAccess(address(other),0)!=HostAccess::Writable)continue;
+            uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
+            assert(session().read(Lighting,data,length(Lighting),alerts)==Result::Ok);
+            BlockDecoder decoded(Lighting,data,length(Lighting));
+            GCode edit;edit.P=address(other);edit.T=0;edit.S=decoded.u8(other)==0;
+            HAL::caseFanNow=10000;
+            CaseFan::turnOn();CaseFan::requestOff(!volatileEnabled);
+            assert(caseFanPin && CaseFan::enabled()==volatileEnabled);
+            HAL::caseFanNow=11000;
+            assert(EEPROM::update(&edit));
+            assert(caseFanPin && CaseFan::enabled()==volatileEnabled);
+            assert(session().read(Lighting,data,length(Lighting),alerts)==Result::Ok);
+            assert(BlockDecoder(Lighting,data,length(Lighting)).u8(Field::F_RF_FET3_MODE)==disabled);
+            HAL::caseFanNow=12000;CaseFan::service();assert(caseFanPin);
+            HAL::caseFanNow=12001;CaseFan::service();assert(!caseFanPin);
+            assert(CaseFan::enabled()==volatileEnabled);
+        }
+    }
+    puts("X45 M205 inverse defaults, M206 read-only and unrelated port edits preserve real CaseFan mode/timer PASS");
+#else
+    assert(std::string(Com::tEPRFET3Mode)=="24V X45 default [0=off 1=on]");
+#endif
 }
 int main(){
     dev.bytes.fill(0xff);FactoryDefaults defaults(1.0f,5);
@@ -320,6 +419,7 @@ int main(){
         assert(extruder[tool].stepsPerMM==400&&extruder[tool].maxAcceleration==10000000);
     }
     puts("M206 E calibration field-only and volatile counterpart rejection PASS");
+    verifyCaseFanHost();
 
     printf("M206 standard wrapper: %u unknown/wrong-type address cases, idle/hot/terminal/read-only admission PASS\n",denied);
 }
@@ -337,7 +437,7 @@ with tempfile.TemporaryDirectory() as d:
                                for present, writable, pos, wire, digits, label, prefix in rows
                                if int(present, 16) & profile)
         prefix_function = "unsigned expectedPrefix(uint16_t pos){switch(pos){" + prefix_cases + "default: assert(false);return 0;}}\n"
-        p.write_text(pre.replace("LABELS",definitions)+owners+report+prefix_function+main)
+        p.write_text(pre.replace("LABELS",definitions).replace("CASE_FAN_OWNER",case_fan)+owners+report+prefix_function+main)
         subprocess.run(["c++","-std=c++11","-O2","-Wall","-Wextra","-Werror","-I",str(fw),
                         "-DMOTHERBOARD=DEVICE_TYPE_"+model,*extra,str(p),"-o",str(exe)],check=True)
         result = subprocess.run([str(exe)], check=True, timeout=20, text=True, stdout=subprocess.PIPE)

@@ -40,13 +40,13 @@ def selected_fragments(files, fw, replace):
     # their existing common tail wait; do not infer a job from Ready/Idle or
     # introduce persistent job state. Accepted Stop remains its own boundary.
     files["PrintJob.h"] = replace((fw / "PrintJob.h").read_text(),
-        "    void runCompletion(bool showerrors);",
-        "    void runCompletion(bool showerrors, bool selectionBoundary);")
-    job = replace(files["job.inc"], "if (requested) runCompletion(true);",
-                  "if (requested) runCompletion(true, false);")
-    job = replace(job, "    runCompletion(true);", "    runCompletion(true, true);")
-    job = replace(job, "void PrintJob::runCompletion(bool showerrors) {",
-                  "void PrintJob::runCompletion(bool showerrors, bool selectionBoundary) {")
+        "    void runCompletion();",
+        "    void runCompletion(bool selectionBoundary);")
+    job = replace(files["job.inc"], "if (requested) runCompletion();",
+                  "if (requested) runCompletion(false);")
+    job = replace(job, "    runCompletion();", "    runCompletion(true);")
+    job = replace(job, "void PrintJob::runCompletion() {",
+                  "void PrintJob::runCompletion(bool selectionBoundary) {")
     files["job.inc"] = replace(job, "        Printer::senseOffsetControl.resetSelection();",
                               "        if (selectionBoundary) Printer::senseOffsetControl.resetSelection();")
     return files

@@ -44,7 +44,7 @@ prefix = r"""
 
 using Event = std::pair<int,int>;
 std::vector<Event> gpio, stores;
-int lightInit=0, lightCut=0, lightSet=0, caseOverrides=0, caseCuts=0, syntax=0;
+int lightInit=0, lightCut=0, lightSet=0, caseOverrides=0, caseCuts=0, caseModeChanges=0, syntax=0;
 bool lightOn=false;
 std::string report, error;
 #define LOW 0
@@ -66,6 +66,10 @@ void cutForReset() { ++lightCut; }
 void set(Color c) { ++lightSet; lightOn=c.r||c.g||c.b; }
 }
 namespace CaseFan {
+bool automaticEnabled=true;
+bool enabled() { return automaticEnabled; }
+void restoreEnabled(bool on) { automaticEnabled=on; }
+void setEnabled(bool on) { automaticEnabled=on; ++caseModeChanges; WRITE(X45_PIN,on); }
 void overrideOutput(bool on) { ++caseOverrides; WRITE(X45_PIN,on); }
 void cutForReset() { ++caseCuts; WRITE(X45_PIN,0); }
 }
@@ -84,7 +88,7 @@ void printFLN(const char* x,int n) { report+=x; report+=std::to_string(n); repor
 void printErrorFLN(const char* x) { error+=x; error+='\n'; }
 }
 // Only the checked transport is modeled here. The actual field selection and
-// admission in EEPROM::storeFet/storeCaseLight are replayed below.
+// admission in the actual accessory and case-fan setters are replayed below.
 EepromZones::Field at(EepromZones::Field f,uint8_t delta) { return EepromZones::shifted(f,delta); }
 bool persist(EepromZones::Patch p) {
     assert(p.width==1 && p.pos>=0x0A63 && p.pos<=0x0A66 && p.bits<=1);
@@ -92,7 +96,7 @@ bool persist(EepromZones::Patch p) {
 }
 static void clearObservations() {
     gpio.clear(); stores.clear(); report.clear(); error.clear();
-    syntax=lightSet=caseOverrides=caseCuts=lightCut=lightInit=0;
+    syntax=lightSet=caseOverrides=caseCuts=caseModeChanges=lightCut=lightInit=0;
 }
 static_assert(X19_PIN==25, "independent X19 map");
 static_assert(OUTPUT_230V_PIN==(EXPECT_MAINS?3:-1), "independent mains map");
@@ -115,13 +119,15 @@ static_assert(bool(X45_IS_CASE_FAN)==bool(EXPECT_CASEFAN), "CaseFan role");
 #endif
 """
 
-# Extract only the existing accessory cases from the independent live/factory
-# record providers. Real codecs and host whitelist remain unmodified.
-encode = span("EepromZoneLive.cpp", "    case Lighting: {", "    case PartFan:")
+# The lighting block has only individual production writers. Use the same
+# host-only projection as the storage replay to observe restored owner state.
+# The decoder, factory provider and individual store methods are production.
+encode = span(SRC.parent / "tests" / "eeprom-storage.cpp", "    case Lighting: {", "    case PartFan:")
 decode = span("EepromZoneLive.cpp", "    case Lighting:\n", "    case PartFan:")
 factory = span("EepromZoneDefaults.h", "        case Lighting: {", "#define EEPROM_FACTORY_PartFan")
-store = span("EepromZoneRuntime.cpp", "void EEPROM::storeFet(", "\n}") + "\n}\n"
-store += span("EepromZoneRuntime.cpp", "void EEPROM::storeCaseLight(", "\n") + "\n"
+store = span("EepromZoneRuntime.cpp", "void EEPROM::storeCaseLight(", "void EEPROM::storeDigitCompensation(")
+case_fan_action = span("Ui.h", "constexpr int UI_ACTION_CASE_FAN =", "\n") + "\n"
+fet3_label = span("Communication.cpp", "#if X45_IS_CASE_FAN\nFSTRINGVALUE(Com::tEPRFET3Mode", "\n#endif") + "\n#endif\n"
 # CU-068: keep the actual accessory records and compile the actual Ports list.
 # Restart is a separate action page, not a member of this submenu.
 menu = span("UiMenu.h", "#if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2\nUI_MENU_ACTIONCOMMAND(ui_menu_toggle_230V_output", "UI_MENU_ACTION4(ui_menu_restart_ack")
@@ -160,6 +166,11 @@ static bool factoryLighting(uint8_t* data) {
     return w.complete();
 }
 enum { UI_ACTION_LIGHTS_ONOFF=1, UI_ACTION_230V_OUTPUT, UI_ACTION_FET1_OUTPUT, UI_ACTION_FET2_OUTPUT };
+""" + case_fan_action + r"""
+namespace Com { extern const char* tEPRFET3Mode; }
+#define FSTRINGVALUE(name,text) const char* name=text;
+""" + fet3_label + r"""
+#undef FSTRINGVALUE
 #define UI_MENU_ACTIONCOMMAND(name,text,action) static const int name=action;
 #define UI_MENU(name,items) static const int* const name##_entries[]=items;
 """ + menu + r"""
@@ -250,12 +261,14 @@ static void verifyPersistenceAndPanel() {
         for(int value=0;value<=255;++value) {
             candidate[channel]=value;
             assert(EepromZones::validBlock(EepromZones::Lighting,candidate,4)==
-                   (value<=(roles[channel]?1:0)));
+                   (value<=((roles[channel] || (channel==3 && EXPECT_CASEFAN))?1:0)));
         }
     }
     assert(factoryLighting(bytes));
     assert(bytes[0]==CASE_LIGHTS_DEFAULT_ON);
     for(int channel=1;channel<=3;++channel)assert(bytes[channel]==roles[channel]);
+    assert(std::string(Com::tEPRFET3Mode)==(EXPECT_CASEFAN
+        ?"X45 case fan default [0=auto 1=off]":"24V X45 default [0=off 1=on]"));
     for(int channel=0;channel<=3;++channel) {
         const auto expectedAccess=roles[channel]?HostAccess::Writable:
             (EXPECT_MAINS?HostAccess::ReadOnly:HostAccess::Unknown);
@@ -270,6 +283,28 @@ static void verifyPersistenceAndPanel() {
             stores.clear();
         }else assert(stores.empty());
     }
+    for(bool on : {false,true}) {
+        EEPROM::storeCaseFanEnabled(on);
+        if(EXPECT_CASEFAN)assert((stores==std::vector<Event>{{3,!on}}));
+        else assert(stores.empty());
+        assert(gpio.empty() && !caseModeChanges);
+        stores.clear();
+    }
+    // The existing zero byte means Auto, while 1 is the new saved Off mode.
+    // Exercise the real record providers independently of the panel action.
+#if EXPECT_CASEFAN
+    for(uint8_t raw : {uint8_t(0),uint8_t(1)}) {
+        assert(factoryLighting(bytes));
+        bytes[3]=raw;
+        CaseFan::restoreEnabled(raw!=0); // contrary to the stored preference
+        assert(applyLighting(bytes));
+        assert(CaseFan::enabled()==(raw==0));
+        assert(encodeLighting(bytes) && bytes[3]==raw);
+        assert(gpio.empty() && stores.empty() && !caseModeChanges);
+    }
+    assert(factoryLighting(bytes) && bytes[3]==0);
+    assert(applyLighting(bytes) && CaseFan::enabled());
+#endif
     stage(Output::CaseLight,7);
 #if EXPECT_MAINS
     stage(Output::Fet1,9); stage(Output::Fet2,9);
@@ -313,6 +348,7 @@ static void verifyPersistenceAndPanel() {
     expected.push_back(UI_ACTION_LIGHTS_ONOFF);
     if(EXPECT_FET1)expected.push_back(UI_ACTION_FET1_OUTPUT);
     if(EXPECT_FET2)expected.push_back(UI_ACTION_FET2_OUTPUT);
+    if(EXPECT_CASEFAN)expected.push_back(UI_ACTION_CASE_FAN);
     for(auto entry:ui_menu_ports_entries){assert(entry);menu.push_back(*entry);}
     assert(menu==expected);
     stage(Output::CaseLight,0);
@@ -339,6 +375,22 @@ static void verifyPersistenceAndPanel() {
             assert((stores==std::vector<Event>{{channel,1}}));
             assert((gpio==std::vector<Event>{{channel==1?33:32,1}}));
         }else assert(gpio.empty() && stores.empty());
+        clearObservations();
+    }
+    // Actual panel dispatch toggles the permission and saves its inverse;
+    // the CaseFan seam records GPIO requests (owner timing is tested separately).
+    CaseFan::restoreEnabled(true);
+    for(bool expectedEnabled : {false,true}) {
+        assert(panelAction(UI_ACTION_CASE_FAN)==bool(EXPECT_CASEFAN));
+        if(EXPECT_CASEFAN) {
+            assert(CaseFan::enabled()==expectedEnabled && caseModeChanges==1);
+            assert((gpio==std::vector<Event>{{58,expectedEnabled}}));
+            assert((stores==std::vector<Event>{{3,!expectedEnabled}}));
+            assert(formatAccessory('o','c')==(expectedEnabled?"Auto":"off"));
+        }else {
+            assert(gpio.empty() && stores.empty() && !caseModeChanges);
+            assert(formatAccessory('o','c').empty());
+        }
         clearObservations();
     }
 }
