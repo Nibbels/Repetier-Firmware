@@ -31,6 +31,19 @@ All listed runs passed on the candidate before its Main CI submission:
 
 An independent read-only review found no production blocker in the selected contract. Initial test-harness declaration/const binding errors were corrected before the final successful runs; they were not firmware defects or waived gates.
 
+## Initial full-wave finding and bounded repair
+
+Production commit `08ff517a07988bf64e8bf43f8aa715bfc77298ff` entered Canonical [#2827](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48984138892), Native [#1263](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48984138855) and Supplemental [#1783](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48984138878). Canonical built all four AVR/recovery images but failed four additional host gates; this wave is **not accepted** and its skipped linked stages are not passes. Its diagnostic artifact is `16621715937`, 37,126,163 bytes, SHA-256 `2591f0694004658edeb785c71a4bfd42d51ca89eaa11b4bcd8126f7443778fe3`. Supplemental passed; successful Native/CMake image construction cannot override the failed Canonical gate.
+
+The follow-up changes only maintained test/tool bindings and this record, preserving the production tree `7ed274c3734758fdad1ea99c22b43b56fd195ee8`:
+
+- `pause-menu-modes`: add HeatWait to the explicitly exhaustive terminal matrix. Keep its completeness assertion and independent menu oracle. Local repair passes 1,470 state combinations / 5,880 mode checks / 238,140 actual menu-filter checks per one-/two-tool build.
+- `x45-cooldown`: extract the actual M104 tool/activity helper spans separately, excluding the new unused blocking-wait adapter. No dummy wait API or weakened warning policy. All 13 existing cases pass.
+- `task0032-refill-arrival`: review the only changed one of 15 inputs, Printer.cpp, and update its exact SHA-256. The full terminal cut ends the manifest epoch and cannot resume it; ordinary geometry, maximum endpoint rate, E publication and normal Stop are unchanged. Existing 160 manifests, 20,480 subwindows, 20,480 terminal-prefix windows and three counterexamples pass.
+- `task0032-source-spans`: its test source remains unchanged. Review the only changed one of 24 slow-E inputs, PrintJob.h, and migrate the exact Git-blob pin in `slow-e-overflow.py`; healthy phases, existing enum values and generic terminal gates remain unchanged. All existing source/owner/PWM negative controls pass. No linked timing, mask cost or post-restart epoch is inherited by either pin migration.
+
+New exact Canonical/Native/Supplemental runs are required on the repaired commit. The failed fixture logs are reproducible from the two Git revisions; no redundant raw failure archive is retained as a qualification reference.
+
 ## Remaining boundaries
 
 An off/on cycle entirely hidden within one nested service pass is outside the observed M116 participant contract. General Full/Hold phase gaps, plausible plateau and cooling convergence remain CU057 obligations; this cut introduces no new time limit. TX publication is not proof of receipt or interpretation by an actual external host. Exact linked Flash/SRAM/stack, continuous masks and required recovery margins must come from the new four images, not the preceding 4f values. Joint Task0032/0039 and Task0036 obligations remain open, following the [approved work order](../TASKS.md#owner-approved-work-order--2026-12-12).

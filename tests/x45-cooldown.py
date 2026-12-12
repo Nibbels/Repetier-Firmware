@@ -104,8 +104,10 @@ void showInvalidSyntax(int){ assert(false); }
 """,
     section(fan, "namespace CaseFan {", "\n#endif"),
     section(extruder, "bool Extruder::setTemperatureForExtruder(", "void Extruder::setTemperatureForAllExtruders("),
-    # Compile the actual tool-admission helper and activity observer.
-    section(commands, "static bool hotendToolAvailable(", "void reportTemperature("),
+    # M104 needs actual tool admission and activity publication, but does not
+    # use the independent blocking-wait result adapter between these helpers.
+    section(commands, "static bool hotendToolAvailable(", "static bool completeHeatWait("),
+    section(commands, "static void noteHeatRequest(", "void reportTemperature("),
     section(commands, "void turnOnCaseFan()", "\n#endif"),
     """
 void m104(uint32_t t, uint8_t nozzle, int target) {

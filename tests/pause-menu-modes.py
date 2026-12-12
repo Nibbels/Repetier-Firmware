@@ -97,7 +97,8 @@ int main() {
         J::CancellingStoppedOutput, J::WaitingToOutput, J::WaitingToIdle
     };
     using T = PrintJob::Terminal;
-    const T terminals[] = {T::None, T::MotionPending, T::MotionDisposed, T::Transport, T::Thermal, T::DiagnosticStorage};
+    const T terminals[] = {T::None, T::MotionPending, T::MotionDisposed, T::Transport,
+                           T::Thermal, T::DiagnosticStorage, T::HeatWait};
     static_assert(MENU_MODE_PAUSED == 4 && MENU_MODE_PRINTING == 16, "historical menu masks");
     static_assert(MENU_MODE_RUNNING == 32 && MENU_MODE_HOMING == 64 && MENU_MODE_BUSY == 84,
                   "derived panel masks do not replace lifecycle state");

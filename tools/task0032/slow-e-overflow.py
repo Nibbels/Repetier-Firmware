@@ -126,7 +126,13 @@ PINS = {
     # presentObject(false) directly, outside the settled queue epoch.
     # Task0043's new selectionBoundary argument is not the retired constant
     # display argument. Completion remains outside this nonterminal epoch.
-    "PrintJob.h": "c14f54d730f25b2dcacd74db82619c374083a2ad",
+    # CU057 at 08ff517a: this is the only changed one of 24 inputs versus
+    # accepted Main 2f4d74d1. HeatWait appends one existing-byte terminal
+    # reason and accessors; healthy phases, admission and generic terminal
+    # guards are unchanged. Any such full abort ends the settled epoch, never
+    # resumes its queue. No terminal-cut or post-restart response is covered;
+    # preserve all epoch premises and recompute actual linked costs.
+    "PrintJob.h": "9d19f0ee3d078bc6c1d05868bf7aaca09125d1aa",
     "MoveQueue.h": "11e41bae06f4679ecf365f0ef05223e22972a5a8",
     "ZMotion.cpp": "66f6b1643be1272f5a653f62624acc8f9008b921",
     # Task0043 adds only the read-only applied/target equality query.
