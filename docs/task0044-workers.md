@@ -1,6 +1,6 @@
 # Task0044 – Arbeitsaufträge für Flash und G1-Durchsatz
 
-**A und B haben ihre bisherigen Aufträge abgeschlossen.** Der [Ausbau von M3904](task0044-worker-a-m3904.md) liegt mit den Hinweisen zum Wiedereinbau in [#264](https://github.com/Nibbels/Repetier-Firmware/pull/264). B hat die [zeitgekoppelte Messung](task0044-timed-admission.md) geliefert. Die folgenden Originalaufträge bleiben zur Reproduktion erhalten. Nur [B2](#worker-b2) ist ein neuer, optionaler Messauftrag. 0032 behält Main und die gemeinsame Qualifikation.
+**A und B haben ihre bisherigen Aufträge abgeschlossen.** Der [Ausbau von M3904](task0044-worker-a-m3904.md) liegt mit den Hinweisen zum Wiedereinbau in [#264](https://github.com/Nibbels/Repetier-Firmware/pull/264). B hat die [zeitgekoppelte Messung](task0044-timed-admission.md) geliefert. Die folgenden Originalaufträge bleiben zur Reproduktion erhalten. Der Folgeauftrag [B2](#worker-b2) ging am 12.12. an Worker B. Die Auswertung durch 0044 steht noch aus. 0032 behält Main und die gemeinsame Qualifikation.
 
 ## Worker A
 

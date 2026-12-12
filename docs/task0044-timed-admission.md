@@ -39,6 +39,8 @@ Bei 30 G1, zwölf vorgelegten Befehlen und 10 ms Pause nach G1 18 griff die Sch�
 
 Die Diagnose verwendet die Produktionsdateien unter Repetier aus [0044 bei 79a8f54f](https://github.com/Nibbels/Repetier-Firmware/commit/79a8f54f44080c71a697ca52e12ee53aea190935) mit den produktiven Änderungen ab `2f4d74d1` zu [#263 bei 3341f509](https://github.com/Nibbels/Repetier-Firmware/pull/263) und [#264 bei 9cac6965](https://github.com/Nibbels/Repetier-Firmware/pull/264). Letztere enthält den CU057-Stand von Main und den [einzelnen Ausbaucommit 8319c42c](https://github.com/Nibbels/Repetier-Firmware/commit/8319c42c). Die Tilt-Anzeige bleibt eine dokumentierte Idee. Der Produktionsbaum von Main ist bei `32db2e4a`, `04249528` und `3869865f` identisch.
 
+**Abgleich nach der Übernahme von [#263](https://github.com/Nibbels/Repetier-Firmware/pull/263).** Aus Main `9503685f`, der noch offenen M3904-Änderung aus #264 bei `8af539a1` gegenüber `04249528` und dem 0044-Planer bei `ce2df920` gegenüber `2f4d74d1` ergeben sich unter Repetier erneut die unten genannten Bäume `c5374fb7` ohne und `7f9b41f5` mit beiden UI-Änderungen. Geprüft wurde die Identität aller Produktionsdateien. Die gemeinsame CI und die Abnahme bleiben bei 0032.
+
 | Board | finales Flash ohne UI-Patches | Reserve ohne | finales Flash mit UI-Patches | Reserve mit | statisches SRAM |
 |---|---:|---:|---:|---:|---:|
 | RF1000 | 246.284 | 7.412 | 245.682 | 8.014 | 5.457 |
