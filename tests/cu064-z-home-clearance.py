@@ -39,7 +39,7 @@ struct InterruptProtectedBlock {
 
 static bool settings = true, scanning = false, yHomed = false;
 static int32_t meshTop = 0;
-static float yScale = YAXIS_STEPS_PER_MM, yLength = Y_MAX_LENGTH;
+static float yScale = XYAXIS_STEPS_PER_MM, yLength = Y_MAX_LENGTH;
 static unsigned cases = 0;
 static long bedMeshHighestZSteps() { return meshTop; }
 static bool heatBedScanRunning() { return scanning; }
@@ -77,15 +77,15 @@ int main() {
     // All valid cases use an independent physical-coordinate oracle.
     // Deliberately disagree with the nominal position to catch a change
     // of coordinate owner. The exact product is evaluated in host double.
-    for(float scale : {YAXIS_STEPS_PER_MM / 2, YAXIS_STEPS_PER_MM,
-                       YAXIS_STEPS_PER_MM * 2, 80.0f, 100.0f, 152.125f,
+    for(float scale : {XYAXIS_STEPS_PER_MM / 2, XYAXIS_STEPS_PER_MM,
+                       XYAXIS_STEPS_PER_MM * 2, 80.0f, 100.0f, 152.125f,
                        305.25f, 152.2f, std::nextafter(152.2f, 0.0f),
                        std::nextafter(152.2f, 200.0f)}) {
         assert(MotionNumericDomain::axisResolution(scale, ACCELERATION_MIN_XY, ACCELERATION_MAX_XY));
         assert(MotionNumericDomain::cartesianGeometry(scale, Y_MAX_LENGTH, 0));
         yScale = scale;
         const int32_t limit = int32_t(5.0 * double(scale));
-        const int32_t factory = int32_t(5.0 * double(YAXIS_STEPS_PER_MM));
+        const int32_t factory = int32_t(5.0 * double(XYAXIS_STEPS_PER_MM));
         for(int32_t motor : {-1, 0, limit-1, limit, limit+1, factory-1, factory,
                              factory+1, 500, 2000, INT32_MIN, INT32_MAX})
         for(int32_t top : {-1, 0, 1})
@@ -103,8 +103,8 @@ int main() {
     meshTop = 1;
     yHomed = true;
     scanning = false;
-    yScale = YAXIS_STEPS_PER_MM / 2;
-    assert(500.0 / double(yScale) > 5.0 && 500 <= 5 * YAXIS_STEPS_PER_MM);
+    yScale = XYAXIS_STEPS_PER_MM / 2;
+    assert(500.0 / double(yScale) > 5.0 && 500 <= 5 * XYAXIS_STEPS_PER_MM);
     check(500, 0, false);
 
     volatile float roundedScale = 152.2f;
@@ -128,7 +128,7 @@ int main() {
             check(motor, 0, top <= 0 || scan);
         }
     }
-    yScale = YAXIS_STEPS_PER_MM;
+    yScale = XYAXIS_STEPS_PER_MM;
     for(int32_t top : {-1, 0, 1})
     for(bool scan : {false, true}) {
         meshTop = top;

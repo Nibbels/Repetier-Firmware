@@ -107,7 +107,9 @@ public:
 
     // Set raw calibration and publish the derived limits with updateDerivedParameter().
     static float stepsPerMm(uint8_t axis) { return axisStepsPerMM_[axis]; }
-    static void setStepsPerMm(uint8_t axis, float value) { axisStepsPerMM_[axis] = value; }
+    // Keep direct indexed reads in motion code. Only publish the XY pair together.
+    static void setXYStepsPerMm(float value) { axisStepsPerMM_[X_AXIS] = axisStepsPerMM_[Y_AXIS] = value; }
+    static void setZStepsPerMm(float value) { axisStepsPerMM_[Z_AXIS] = value; }
     static float mmPerStep(uint8_t axis) { return axisMMPerSteps_[axis]; }
     static float axisMaxFeedrate(uint8_t axis) { return maxFeedrate_[axis]; }
     static void setAxisMaxFeedrate(uint8_t axis, float value) { maxFeedrate_[axis] = value; }

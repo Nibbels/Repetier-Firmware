@@ -466,9 +466,8 @@ bool EEPROM::storeMicrostepConfiguration(Drv8711::MicrostepGroup group, Drv8711:
     const float factor=float(microstepsFromMode(mode))/microstepsFromMode(previous);
     const uint8_t id=xy?Geometry:ECalibration,n=length(id);
     const Field modeField=xy?Field::F_RF_MICRO_STEPS_XY:Field::F_RF_MICRO_STEPS_E;
-    const uint8_t members=xy?2:NUM_EXTRUDER;
-    const Field firstSteps=xy?Field::F_XAXIS_STEPS_PER_MM:Field::F_E0_STEPS_PER_MM;
-    const uint8_t stride=xy?4:CalibrationStride;
+    const uint8_t members=xy?1:NUM_EXTRUDER;
+    const Field firstSteps=xy?Field::F_XYAXIS_STEPS_PER_MM:Field::F_E0_STEPS_PER_MM;
     Patch edits[3];
     edits[0]=Patch::byte(modeField,modeValue(mode));
     auto s=session();
@@ -482,10 +481,12 @@ bool EEPROM::storeMicrostepConfiguration(Drv8711::MicrostepGroup group, Drv8711:
         BlockEncoder e(id,proposed,n);
         e.u8(modeField,modeValue(mode));
         for(uint8_t member=0;member<members;++member) {
-            const Field f=at(firstSteps,member*stride);
-            const float steps=(xy?Printer::stepsPerMm(member):extruder[member].stepsPerMM)*factor;
+            const Field f=at(firstSteps,member*CalibrationStride);
+            const float steps=(xy?Printer::stepsPerMm(X_AXIS):extruder[member].stepsPerMM)*factor;
             if(xy) {
-                if(!MotionNumericDomain::cartesianGeometry(steps,Printer::axisLengthMm(member),0) ||
+                if(Printer::stepsPerMm(X_AXIS)!=Printer::stepsPerMm(Y_AXIS) ||
+                   !MotionNumericDomain::cartesianGeometry(steps,Printer::axisLengthMm(X_AXIS),0) ||
+                   !MotionNumericDomain::cartesianGeometry(steps,Printer::axisLengthMm(Y_AXIS),0) ||
                    !MotionNumericDomain::axisResolution(steps,ACCELERATION_MIN_XY,ACCELERATION_MAX_XY))return false;
             } else if(!MotionNumericDomain::toolCalibration(steps,extruder[member].maxAcceleration,
                        DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM))return false;
@@ -507,15 +508,17 @@ bool EEPROM::storeMicrostepConfiguration(Drv8711::MicrostepGroup group, Drv8711:
         // Read the complete durable group before touching any driver.
         float steps[2];
         for(uint8_t member=0;member<members;++member)
-            steps[member]=d.f32(at(firstSteps,member*stride));
+            steps[member]=d.f32(at(firstSteps,member*CalibrationStride));
         if(!d.good())return false;
         setMicrostepMode(group,mode);
-        for(uint8_t member=0;member<members;++member) {
-            if(xy)Printer::setStepsPerMm(member,steps[member]);
-            else extruder[member].stepsPerMM=steps[member];
+        if(xy) {
+            Printer::setXYStepsPerMm(steps[0]);
+            Printer::updateDerivedParameter();
+        } else {
+            for(uint8_t member=0;member<members;++member)
+                extruder[member].stepsPerMM=steps[member];
+            Extruder::applyCurrentSettings();
         }
-        if(xy)Printer::updateDerivedParameter();
-        else Extruder::applyCurrentSettings();
         return admitted();
     };
     // Session ownership spans verified durable commit and group publication.

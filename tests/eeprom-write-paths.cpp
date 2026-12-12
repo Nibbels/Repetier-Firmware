@@ -87,7 +87,7 @@ namespace Printer {
     float getMaxExtruderOffsetMM(int i){assert(i<2);return 36;}
     float printAcceleration(int i){assert(i<3);return accel[i];}
     float travelAcceleration(int i){assert(i<3);return accel[i];}
-    void setStepsPerMm(int i,float v){assert(!masked && driveDisabled && i<3);steps[i]=v;}
+    void setXYStepsPerMm(float v){assert(!masked && driveDisabled);steps[X_AXIS]=steps[Y_AXIS]=v;}
     void disableAllSteppersNow(){ assert(!masked && panelExcluded && !queued && !direct && !scanning); driveDisabled=true; }
     void updateDerivedParameter(){reportJerk();}
 }
@@ -205,8 +205,10 @@ static void setup() {
     drainOk=true; drains=reports=0;
     memset(durable,0,sizeof durable);
     BlockEncoder g(Geometry,durable[0],length(Geometry));
+    g.f32(Field::F_XYAXIS_STEPS_PER_MM,100);
+    g.u32(Field::ReservedYSteps,0);
+    g.f32(Field::F_ZAXIS_STEPS_PER_MM,100);
     for(uint8_t a=0;a<3;++a){
-        g.f32(at(Field::F_XAXIS_STEPS_PER_MM,4*a),100);
         g.f32(at(Field::F_X_LENGTH,4*a),200);
     }
     g.u8(Field::F_RF_MICRO_STEPS_XY,5);assert(g.complete());
@@ -241,11 +243,14 @@ int main() {
     assert(!masked && saves==1 && meshInvalidations==1 && savedMask==blockBit(Geometry) && Drv8711::modes[0]==6 && Drv8711::modes[1]==6);
     assert(Printer::steps[0]==200 && Printer::steps[1]==200);
     edit(UI_ACTION_MICROSTEPS_XY,1); assert(saves==1 && meshInvalidations==1);
-    // Unequal live calibration still scales both members by one ratio.
+    // A split live pair must never become a valid calibration through rescaling.
     Printer::steps[0]=180; Printer::steps[1]=220;
     edit(UI_ACTION_MICROSTEPS_XY,-1);
+    assert(saves==1 && meshInvalidations==1 && Drv8711::modes[0]==6 && Drv8711::modes[1]==6);
+    Printer::steps[1]=180;
+    edit(UI_ACTION_MICROSTEPS_XY,-1);
     assert(Drv8711::modes[0]==5 && Drv8711::modes[1]==5);
-    assert(Printer::steps[0]==90 && Printer::steps[1]==110);
+    assert(Printer::steps[0]==90 && Printer::steps[1]==90);
     // Z16, Z steps/mm survive adjacent XY edits.
     assert(Drv8711::modes[2]==4 && Printer::steps[2]==100);
     assert(Printer::layers.start==100 && !Printer::layers.resets);

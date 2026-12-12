@@ -153,7 +153,7 @@ struct Printer {
     static Output extrusionOutput;
     static Layers layers;static Offset zOffset;
     static float lengths[3];
-    static void setStepsPerMm(unsigned a,float v){assert(a<3 && driveDisabled);axisStepsPerMM_[a]=v;}
+    static void setXYStepsPerMm(float v){assert(driveDisabled);axisStepsPerMM_[X_AXIS]=axisStepsPerMM_[Y_AXIS]=v;}
     static float axisLengthMm(unsigned a){assert(a<3);return lengths[a];}
     static void disableAllSteppersNow();
     static void updateDerivedParameter();
@@ -344,7 +344,8 @@ Field microModeField(uint8_t axis){
     return axis<E_AXIS?Field::F_RF_MICRO_STEPS_XY:Field::F_RF_MICRO_STEPS_E;
 }
 Field microStepsField(uint8_t axis){
-    return axis<E_AXIS?shifted(Field::F_XAXIS_STEPS_PER_MM,4*axis):shifted(Field::F_E0_STEPS_PER_MM,(axis-E_AXIS)*8);
+    if(axis<E_AXIS)return axis==Z_AXIS?Field::F_ZAXIS_STEPS_PER_MM:Field::F_XYAXIS_STEPS_PER_MM;
+    return shifted(Field::F_E0_STEPS_PER_MM,(axis-E_AXIS)*8);
 }
 void prepareMicrostep(){
     seed(25,1,280,1000);

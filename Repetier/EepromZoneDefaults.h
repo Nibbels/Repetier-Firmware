@@ -62,8 +62,8 @@ public:
         BlockEncoder w(id,data,n);
         switch(id) {
         case Geometry:
-            w.f32(Field::F_XAXIS_STEPS_PER_MM,XAXIS_STEPS_PER_MM);
-            w.f32(Field::F_YAXIS_STEPS_PER_MM,YAXIS_STEPS_PER_MM);
+            w.f32(Field::F_XYAXIS_STEPS_PER_MM,XYAXIS_STEPS_PER_MM);
+            w.u32(Field::ReservedYSteps,0);
             w.f32(Field::F_ZAXIS_STEPS_PER_MM,ZAXIS_STEPS_PER_MM);
             w.f32(Field::F_X_LENGTH,X_MAX_LENGTH_PRINT);
             w.f32(Field::F_Y_LENGTH,Y_MAX_LENGTH);

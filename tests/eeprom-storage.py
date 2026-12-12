@@ -69,6 +69,10 @@ def main():
         (work / "part-fan-command.inc").write_text(command.replace("void Commands::", "void "), encoding="utf-8")
         thermal = (FW / "GCodeThermal.cpp").read_text(encoding="utf-8")
         (work / "part-fan-gcode.inc").write_text(thermal[thermal.index("void startPartFan("):thermal.index("void waitForHotend(")], encoding="utf-8")
+        printer_header = (FW / "Printer.h").read_text(encoding="utf-8")
+        (work / "axis-calibration.inc").write_text(
+            printer_header[printer_header.index("    static float stepsPerMm("):printer_header.index("    static float mmPerStep(")],
+            encoding="utf-8")
         live = (FW / "EepromZoneLive.cpp").read_text(encoding="utf-8")
         (work / "live-settings.inc").write_text(live.replace('#include "Repetier.h"\n', "", 1).replace('#include "StepExecutor.h"\n', "", 1), encoding="utf-8")
         lighting_start = live.index("    case Lighting:\n")

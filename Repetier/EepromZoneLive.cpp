@@ -60,10 +60,10 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
     BlockDecoder d(id,data,n);
     switch(id) {
     case Geometry:
-        for(uint8_t a=0;a<3;++a) {
-            Printer::setStepsPerMm(a,d.f32(at(Field::F_XAXIS_STEPS_PER_MM,4*a)));
+        Printer::setXYStepsPerMm(d.f32(Field::F_XYAXIS_STEPS_PER_MM));
+        Printer::setZStepsPerMm(d.f32(Field::F_ZAXIS_STEPS_PER_MM));
+        for(uint8_t a=0;a<3;++a)
             Printer::setAxisLengthMm(a,d.f32(at(Field::F_X_LENGTH,4*a)));
-        }
         {
             const auto mode=static_cast<Drv8711::MicrostepMode>(d.u8(Field::F_RF_MICRO_STEPS_XY));
             if(Drv8711::microstepMode(Drv8711::MicrostepGroup::XY)!=mode)
