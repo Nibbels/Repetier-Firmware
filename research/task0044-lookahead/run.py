@@ -21,6 +21,7 @@ with tempfile.TemporaryDirectory() as tmp:
                         HERE / (name + ".cpp"), "-o", exe], check=True)
         subprocess.run([exe], check=True)
     subprocess.run([sys.executable, HERE / "budget.py"], check=True)
+    subprocess.run([sys.executable, HERE / "scales.py"], check=True)
     subprocess.run([sys.executable, HERE / "jolt.py"], check=True)
     subprocess.run([sys.executable, HERE / "pair.py"], check=True, cwd=ROOT)
     subprocess.run([sys.executable, HERE / "prepared.py"], check=True)

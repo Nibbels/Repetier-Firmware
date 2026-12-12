@@ -1,0 +1,127 @@
+"""Two-grid research oracle. Scalar bounds only. No AVR implementation."""
+from fractions import Fraction as F
+from math import sqrt
+
+Q = 4096  # units per (mm/s)^2, experimental
+MAX = 31250**2
+
+
+def grid(x, y):
+    """Squared primary steps/mm for ideal XY with both axes at 160 steps/mm."""
+    return F(160**2 * max(x, y)**2, x*x + y*y)
+
+
+def project(value, old, new):
+    """Round down once, using full rational squared scales."""
+    return value * new.numerator * old.denominator // (new.denominator * old.numerator)
+
+
+def check_transfers():
+    axis, diagonal = grid(1, 0), grid(1, 1)
+    original = 6400**2
+    assert original / axis == 40**2 and original / diagonal == 2*40**2
+    assert project(original, axis, diagonal) == 20480000
+    # Flooring the two planned energies independently can speed up a join.
+    v2 = F(401, 25600)
+    assert int(v2*axis) / axis > int(v2*diagonal) / diagonal
+    assert project(int(v2*diagonal), diagonal, axis) == 400
+    assert project(1, axis, diagonal) == 0  # one-sided rest needs a barrier policy
+    # Enumerate admissible destination energies independently of project().
+    scales = [axis, diagonal, grid(3, 2), grid(4, 3), grid(16, 15)]
+    cases = 0
+    for old in scales:
+        for new in scales:
+            for e in range(129):
+                got = project(e, old, new)
+                best = max(j for j in range(2*e+1) if F(j)/new <= F(e)/old)
+                assert got == best
+                cases += 1
+    print(f"PASS {cases} transfers, X to diagonal: copied 40 -> "
+          f"{sqrt(original/diagonal):.5f} mm/s, projected 40 -> 40")
+
+
+def solve(scales, gains, caps):
+    # All caps in physical squared velocity. The initial and final caps
+    # are zero. Local mechanical junction limits are inputs to this test.
+    n = len(gains)
+    assert len(scales) == n and len(caps) == n+1 and caps[0] == caps[-1] == 0
+    cost = [project(g, s, F(Q)) for g, s in zip(gains, scales)]
+    u = [int(c*Q) for c in caps]
+    assert all(0 <= x < 2**32 for x in cost+u)
+    for i in reversed(range(n)):
+        u[i] = min(u[i], u[i+1]+cost[i])
+    for i in range(n):
+        u[i+1] = min(u[i+1], u[i]+cost[i])
+    # Independent exact all-pairs envelope in physical units. Along a
+    # simple path quantization loses less than one unit per edge and cap.
+    pos = [F(0)]
+    for g, s in zip(gains, scales):
+        pos.append(pos[-1]+g/s)
+    for i in range(n+1):
+        exact = min(c + abs(pos[i]-pos[k]) for k, c in enumerate(caps))
+        assert 0 <= exact*Q-u[i] < n+1
+    return u
+
+
+def path(label, scales):
+    steps = 16
+    drops = [2*int(1000*sqrt(s)) for s in scales]
+    gains = [d*steps for d in drops]
+    n = len(scales)
+    caps = [0] + [20**2 if j%13 == 0 else 100**2 for j in range(1,n)] + [0]
+    u = solve(scales, gains, caps)
+    e = 0
+    trace = []
+    independent_rises = 0
+    maxloss = 0
+    for i, s in enumerate(scales):
+        planned_in = project(u[i], F(Q), s)
+        planned_out = project(u[i+1], F(Q), s)
+        # When a predecessor arrived slightly low, keep the same physical
+        # upper bound and clamp forward reachability from the actual entry.
+        assert 0 <= e <= planned_in <= MAX
+        out = min(planned_out, e+gains[i])
+        assert abs(e-out) <= gains[i] and out <= MAX
+        assert e/s <= caps[i] and planned_out <= MAX
+        d = drops[i]
+        for left in reversed(range(steps)):
+            trace.append(e)
+            after = min(e+d, out+d*left, int(s * 100**2))
+            assert abs(e-after) <= d
+            e = after
+        assert e == out and e/s <= caps[i+1]
+        if i+1 < n:
+            dest = scales[i+1]
+            independent_rises += project(u[i+1], F(Q), dest)/dest > planned_out/s
+            incoming = project(e, s, dest)
+            assert bool(e) == bool(incoming)  # nominal test paths have no one-sided rest
+            assert incoming/dest <= e/s < (incoming+1)/dest
+            maxloss = max(maxloss, sqrt(e/s)-sqrt(incoming/dest))
+            e = incoming
+    assert e == 0
+    trace.append(0)
+    # Once braking is requested, keep the true remaining energy even at
+    # a scale change. Check each resulting pulse against the nominal path.
+    for cut, start in enumerate(trace):
+        e = start
+        for k in range(cut, n*steps):
+            if not e:
+                break
+            j = k//steps
+            e = max(0, e-drops[j])
+            if (k+1)%steps == 0 and j+1 < n:
+                e = project(e, scales[j], scales[j+1])
+            assert e <= trace[k+1]
+        assert not e
+    print(f"PASS {label}: {len(trace)} stops, independently rounded rises "
+          f"{independent_rises}, max downward join error {maxloss:.8f} mm/s")
+    return independent_rises
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("Assertions required")
+    check_transfers()
+    assert not path("same", [grid(1,0)]*48)
+    path("alternating", [grid(1,0),grid(1,1)]*24)
+    assert path("changing", [grid(16,i%17) for i in range(48)])
