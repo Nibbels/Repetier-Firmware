@@ -707,12 +707,13 @@ static void supplyWindows() {
 
     // G1 409 in the mixed replay used to lose an active estimate just
     // because depth rose from 31 to 32. Keep continuity through 39.
-    while (q.count()<31) q.publishTask(QueueTask::Pause);
+    constexpr unsigned beforeDeep=MoveQueue::capacity-9;
+    while (q.count()<beforeDeep) q.publishTask(QueueTask::Pause);
     for (unsigned i=0;i<9;++i) record(8,20+3*i);
     assert(supply.count==1 && supply.rate==2666);
-    for (unsigned depth=32;depth<=39;++depth) {
+    for (unsigned i=1;i<=8;++i) {
         q.publishTask(QueueTask::Pause);
-        record(8,44+3*(depth-31));
+        record(8,44+3*i);
         assert(supply.count && supply.rate==2666);
     }
     // A ceiling already met retires the window. A full producer must
@@ -724,6 +725,15 @@ static void supplyWindows() {
     MotionPlanner::recordSupply(met);
     assert(!supply.count);
     record(8,74);
+    assert(!supply.count);
+    // No rate yet: crossing into the reserve must also cancel a partially
+    // collected window. Otherwise the steady L20 path gets extra lead changes.
+    q.clear();
+    while (q.count()<beforeDeep) q.publishTask(QueueTask::Pause);
+    for (unsigned i=0;i<8;++i) record(8,80+3*i);
+    assert(supply.count==8 && !supply.rate);
+    q.publishTask(QueueTask::Pause);
+    record(8,104);
     assert(!supply.count);
     q.clear();
     HAL::nowMs=0;
