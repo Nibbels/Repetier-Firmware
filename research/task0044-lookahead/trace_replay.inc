@@ -92,6 +92,9 @@ static void trace(bool paced, bool diagonal=false) {
                     }
                 }
             }
+            if (reverse!=lastReverse && std::getenv("RFX_DIAG_REVERSE"))
+                std::fprintf(stderr,"E- tag=%u retired=%u pulses=%u ticks=%llu\n",
+                             limit,retired,reverse-lastReverse,(unsigned long long)elapsedCpu);
             lastReverse=reverse;
             const unsigned dx=xyPulseRise[X_AXIS]-rises, dy=xyPulseRise[Y_AXIS]-risesY;
             if (dx || dy) {
@@ -214,6 +217,8 @@ static void trace(bool paced, bool diagonal=false) {
     assert(advance || (!peakLead && !tool.reversePulses));
     if (diagonal) {
         assert(!StepExecutor::queuedRate && empty && interiorLow<=interiorHigh);
+        if (tool.reversePulses!=lastReverse && std::getenv("RFX_DIAG_REVERSE"))
+            std::fprintf(stderr,"E- tag=%u drain pulses=%u\n",limit,tool.reversePulses-lastReverse);
         assert(retired==n && !primaryPulses && xyLow<=eightLow+1e-8 &&
                eightLow<=eightHigh && eightHigh<=xyHigh+1e-8);
         std::printf("diag %u %u %u %u %u %u %u %u %u %u %u %u %u %u %d %llu %.0f %.0f %.0f %.0f\n",

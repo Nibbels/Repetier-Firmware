@@ -91,11 +91,12 @@ def compare(control, trial, tests, check_xy):
             assert int(row['ticks']) > 0
             assert int(row['forward']) - int(row['reverse']) == int(row['net'])
             assert 0 <= int(row['middle_reverse']) <= int(row['reverse'])
-    for name, start, end in (('phase', 0, 220), ('length', 220, 340),
-                              ('arrival', 340, 556), ('other', 556, 1088),
-                              ('all', 0, len(tests))):
-        if start >= len(tests):
-            continue
+    groups = []
+    if len(tests) == 1088:
+        groups = [('phase', 0, 220), ('length', 220, 340),
+                  ('arrival', 340, 556), ('other', 556, 1088)]
+    name = {220: 'phase', 162: 'paced'}.get(len(tests), 'all')
+    for name, start, end in [*groups, (name, 0, len(tests))]:
         pairs = list(zip(before[start:end], after[start:end]))
         elapsed = [100*(int(b['ticks'])/int(a['ticks'])-1) for a, b in pairs]
         print(name, len(pairs), 'time %', round(min(elapsed), 3), round(max(elapsed), 3))
@@ -123,18 +124,24 @@ def main():
     if not __debug__:
         raise SystemExit('Assertions required')
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--matrix-only', action='store_true')
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--matrix-only', action='store_true')
+    selection.add_argument('--paced-only', action='store_true',
+                           help='the 162 timed diagonal schedules with nonzero Advance')
     parser.add_argument('--compare', nargs=2, type=argparse.FileType('r'),
                         metavar=('CONTROL', 'TRIAL'), help='compare two complete replay outputs')
     parser.add_argument('--check-xy', action='store_true',
                         help='require smaller relative XY speed spread on every phase case')
     args = parser.parse_args()
-    if args.check_xy and not args.compare:
-        parser.error('--check-xy requires --compare')
+    if args.check_xy and (not args.compare or args.paced_only):
+        parser.error('--check-xy requires --compare including the phase matrix')
     tests = list(cases())
     assert len(tests) == len(set(tests)) == 1088
     if args.matrix_only:
         tests = tests[:220]
+    elif args.paced_only:
+        tests = [t for t in tests if t[5] and t[3]]
+        assert len(tests) == 162
     if args.compare:
         compare(*args.compare, tests, args.check_xy)
         return
