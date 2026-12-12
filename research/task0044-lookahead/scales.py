@@ -110,7 +110,9 @@ def path(label, scales):
             j = k//steps
             e = max(0, e-drops[j])
             if (k+1)%steps == 0 and j+1 < n:
-                e = project(e, scales[j], scales[j+1])
+                transferred = project(e, scales[j], scales[j+1])
+                assert bool(e) == bool(transferred)
+                e = transferred
             assert e <= trace[k+1]
         assert not e
     print(f"PASS {label}: {len(trace)} stops, independently rounded rises "
