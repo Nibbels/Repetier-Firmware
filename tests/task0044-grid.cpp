@@ -41,7 +41,7 @@ bool blockAll=false;
 struct { bool stop=false; bool stopBraking(){return stop;} bool emergencyLocked(){return false;} } printJob;
 struct { bool run=true; bool allowsQueueAdvance(){return run;} } pause;
 struct { void cancel(){} void schedule(uint32_t){} } idleStatus;
-struct { uint16_t intervalScale(){return 0;} } digitCompensation;
+struct { uint16_t scale=0; uint16_t intervalScale(){return scale;} } digitCompensation;
 struct { bool advanceEnabled(){return false;} } extrusionOutput;
 float xyJerkLimit() { return 10; }
 float zJerkLimit() { return .3f; }
@@ -230,9 +230,91 @@ static void retirement() {
     assert(q.following()->lookahead.invFullSpeed==segment().lookahead.invFullSpeed);
 }
 
+static void energyLimits() {
+    prepare(1);
+    auto& first=*q.activateFront();
+    auto& clock=Timer::stepClocks[FOR_QUEUE];
+    auto enter=[&](uint16_t rate) {
+        clock.ticks=uint32_t(rate)*rate;
+        first.lookahead.setGridExit(clock.ticks);
+        Timer::initializeQueuedEnergy(first,rate);
+    };
+    // At 10k the symmetric hump fits the 1/32 squared-speed threshold.
+    // At 5k the same distance can profitably accelerate.
+    enter(10000);
+    assert(!clock.steps && clock.ticks==100000000);
+    enter(5000);
+    assert(clock.steps && clock.ticks==25000000+rise);
+    // A lower pressure-limited rate still wins over the plateau.
+    Printer::digitCompensation.scale=2048;
+    enter(10000);
+    assert(!clock.steps && clock.ticks==100000000-rise);
+    Printer::digitCompensation.scale=0;
+    overtravel=true;
+    enter(10000);
+    assert(Timer::queuedExitEnergy==100000000-length*rise && clock.ticks==100000000-rise);
+    overtravel=false;
+
+    prepare(2);
+    auto& pair=*q.activateFront();
+    Timer::initializeQueuedPath(pair);
+    Timer::startQueuedEnergy(pair);
+    for (unsigned i=1;i<length;++i) Timer::performMove<FOR_QUEUE>(&pair);
+    pending=true;
+    assert(Timer::performMove<FOR_QUEUE>(&pair)==1000);
+    assert(!pair.stepsRemaining && !(pair.flags & FLAG_REPEAT_DONE));
+    assert(q.active()==&pair && clock.ticks==length*rise);
+    pending=false;
+    Timer::finishQueuedSegment(pair,0);
+    assert(q.active()==&pair && pair.stepsRemaining==length && (pair.flags & FLAG_REPEAT_DONE));
+    assert(clock.ticks==(length+1)*rise);
+}
+
+// Same travel in 12 short G1s. Sum armed nominal periods, excluding
+// warmup, timer overhead and any UART starvation.
+static void straight(bool grid,bool pack) {
+    q.clear();
+    for (unsigned i=0;i<2;++i) q.publishTask(QueueTask::Pause);
+    for (unsigned i=0;i<12;++i) {
+        auto& m=q.writeSlot();
+        m=segment();
+        MotionPlanner::updateLookahead(q);
+        m.joinFlags|=FLAG_JOIN_HOST;
+        if (!pack || !q.storeRepeat()) q.publish(true);
+        if (grid) q.extendLookahead();
+    }
+    for (unsigned i=0;i<2;++i) {
+        q.activateFront();
+        q.retireFront();
+        HAL::allowInterrupts();
+    }
+    auto& first=*q.activateFront();
+    Timer::initializeQueuedPath(first);
+    auto period=Timer::startQueuedEnergy(first);
+    unsigned ticks=0, valleys=0, previous=0;
+    bool falling=false;
+    std::printf("12x16 grid=%d pack=%d joins",grid,pack);
+    for (unsigned i=1;i<=192;++i) {
+        const auto& clock=Timer::stepClocks[FOR_QUEUE];
+        ticks+=period;
+        if (falling && clock.peak>previous) ++valleys;
+        if (clock.peak!=previous) falling=clock.peak<previous;
+        previous=clock.peak;
+        if (!(i%16)) std::printf(" %u",previous);
+        assert(q.active());
+        period=Timer::performMove<FOR_QUEUE>(q.active());
+    }
+    assert(!q.count() && !q.active());
+    std::printf(" valleys=%u ticks=%u\n",valleys,ticks);
+}
+
 int main() {
+    straight(false,false);
+    straight(true,false);
+    straight(true,true);
     barriers();
     retirement();
+    energyLimits();
     for (unsigned copies : {1u,2u})
     for (unsigned reason=0; reason<3; ++reason) {
         unsigned longest=0;
