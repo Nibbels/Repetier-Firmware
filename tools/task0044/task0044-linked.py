@@ -14,7 +14,7 @@ import subprocess
 import sys
 import zipfile
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 sys.path[:0] = [str(ROOT/"tools"/p) for p in ("avr-motion-diagnostics", "task0032")]
 from linked_motion import CPU, Image

@@ -108,7 +108,7 @@ Die [isolierte Digit-CMP-Untersuchung](https://github.com/Nibbels/Repetier-Firmw
 
 ### Nachschub und Zeitbedarf
 
-Der [gelinkte AVR-Test](../tests/task0044-linked.py) prüft in den vier Bildern von 0044 ohne 0043 die beiden Belegungsprüfungen der Paarplanung und führt `MoveQueue::extendLookahead` vom Eintritt bis RET aus. Er vergleicht jedes Byte des Rings mit einer unabhängigen Minimumsuche. 48 Messungen je Fall nach Füllung, 24 Plätze, keine parallelen Interrupts. Der E-Test verwendet sieben oder acht X-Schritte aus gerundeten Zielen und abwechselnd null oder einen E-Schritt bei fester Primärgrenze 15.238 Schritte/s. Er isoliert die Halbschrittfolge ohne die anfängliche Drosselung des G1-Tests.
+Der [gelinkte AVR-Test](../tools/task0044/task0044-linked.py) prüft in den vier Bildern von 0044 ohne 0043 die beiden Belegungsprüfungen der Paarplanung und führt `MoveQueue::extendLookahead` vom Eintritt bis RET aus. Er vergleicht jedes Byte des Rings mit einer unabhängigen Minimumsuche. 48 Messungen je Fall nach Füllung, 24 Plätze, keine parallelen Interrupts. Der E-Test verwendet sieben oder acht X-Schritte aus gerundeten Zielen und abwechselnd null oder einen E-Schritt bei fester Primärgrenze 15.238 Schritte/s. Er isoliert die Halbschrittfolge ohne die anfängliche Drosselung des G1-Tests.
 
 | Belegung | Minimum | Median | Maximum in Takten |
 |---|---:|---:|---:|

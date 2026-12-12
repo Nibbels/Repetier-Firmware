@@ -18,7 +18,7 @@ Die beiden langen Ausgangsläufe wurden auf dem [ursprünglichen Bild](task0044-
 
 ## Gekoppelte RF1000-Messung
 
-Für den Vergleich bleibt die Nachschubregelung eingeschaltet. Je 1.000 Binary-V2-G1 mit X, E und F, Soll 60 mm/s, L20, 20 vorgelegt und E-Rest 0. Die [Aufnahme](../tests/task0044-timed-admission.py) läuft zusammen mit Timer1, E-Timer und Millisekundentakt. Für die Täler zählen die mittleren 80 % des Weges, für die Schritte der gesamte Lauf. Maßgeblich sind die [gleichen Versuchsgrenzen wie bei B](task0044-timed-admission.md).
+Für den Vergleich bleibt die Nachschubregelung eingeschaltet. Je 1.000 Binary-V2-G1 mit X, E und F, Soll 60 mm/s, L20, 20 vorgelegt und E-Rest 0. Die [Aufnahme](../tools/task0044/task0044-timed-admission.py) läuft zusammen mit Timer1, E-Timer und Millisekundentakt. Für die Täler zählen die mittleren 80 % des Weges, für die Schritte der gesamte Lauf. Maßgeblich sind die [gleichen Versuchsgrenzen wie bei B](task0044-timed-admission.md).
 
 | Folge | Stand | mittlere mm/s | Täler der Abschlussrate | Täler aus STEP-Abständen | E vor / zurück | X / E netto |
 |---|---|---:|---:|---:|---:|---:|
@@ -29,7 +29,7 @@ Für den Vergleich bleibt die Nachschubregelung eingeschaltet. Je 1.000 Binary-V
 
 Im geregelten Mischlauf sinkt die Zahl der Rückpulse mit Ursprung an den Zykluspositionen 8–10 **von 63 auf 1**. Auf Position 13 bleiben es acht. Die erste Rückflanke gehört nun zu G1 69 und wird während G1 70 ausgegeben. Die Summe der absoluten Änderungen der Abschlussgeschwindigkeit fällt von 2.862,1 auf 758,1 mm/s (−73,5 %). Gleichzeitig weitet sich der Bereich von 8,03–35,20 auf 4,40–54,88 mm/s aus. Das 5. und 95. Perzentil liegen bei 12,71 und 38,34 statt 9,70 und 33,25 mm/s. Die Geschwindigkeit wechselt insgesamt weniger stark, einzelne Übergänge können aber ausgeprägter ausfallen. Die rohen STEP-Abstände enthalten auch Interrupt-Jitter. Das Druckbild ist offen.
 
-Das neue Bild benötigt im geregelten Mischlauf 43.037.516 statt 42.335.746 Vordergrundtakte (+1,66 %). Die mittlere Belegung steigt von 14,18 auf 24,43. Von 1.000 G1 werden 713 statt 221 begrenzt. Es gab keinen Zwischenstopp und keine Restanforderung. Die folgenden Kontrollen stammen aus der [Flankenzuordnung](../tests/task0044-advance-attribution.py) auf dem neuen Bild. Sie endeten alle bei 9.935 X und netto 668 E.
+Das neue Bild benötigt im geregelten Mischlauf 43.037.516 statt 42.335.746 Vordergrundtakte (+1,66 %). Die mittlere Belegung steigt von 14,18 auf 24,43. Von 1.000 G1 werden 713 statt 221 begrenzt. Es gab keinen Zwischenstopp und keine Restanforderung. Die folgenden Kontrollen stammen aus der [Flankenzuordnung](../tools/task0044/task0044-advance-attribution.py) auf dem neuen Bild. Sie endeten alle bei 9.935 X und netto 668 E.
 
 | Kontrolle | Rückpulse | Besonderheit |
 |---|---:|---|
@@ -65,6 +65,6 @@ Der [bisherige Aufbau](task0044-timed-admission.md#zusammensetzung-und-speicher)
 | RF2000v2 | 252.824 | +20 | 872 | 98 | 5.620 |
 | RF2000-X44 | 248.192 | +18 | 5.504 | 4.896 | 5.466 |
 
-Angaben in Byte nach beiden Reserven. Alle acht nativen Builds bestanden lokal. Auf allen vier Bildern mit UI-Patches bestand die [Vorschauprüfung](../tests/task0044-linked.py) mit Wiederholung. Die 48 künstlich nachgeschobenen G1 auf RF1000 kosteten bei L20 2.250.411 statt 2.250.123 Takte, im Mittel sechs mehr je G1. Das beobachtete Maximum lag bei 49.560 Takten. Die 30er-Lückenkontrolle gab G1 19 nach 10 ms wieder bis 9.142 Schritte/s frei und begrenzte später erneut. Bei eingefrorener Uhr griff die Schätzung nie.
+Angaben in Byte nach beiden Reserven. Alle acht nativen Builds bestanden lokal. Auf allen vier Bildern mit UI-Patches bestand die [Vorschauprüfung](../tools/task0044/task0044-linked.py) mit Wiederholung. Die 48 künstlich nachgeschobenen G1 auf RF1000 kosteten bei L20 2.250.411 statt 2.250.123 Takte, im Mittel sechs mehr je G1. Das beobachtete Maximum lag bei 49.560 Takten. Die 30er-Lückenkontrolle gab G1 19 nach 10 ms wieder bis 9.142 Schritte/s frei und begrenzte später erneut. Bei eingefrorener Uhr griff die Schätzung nie.
 
 Auf dem 0044-Planerstand bestanden die 29 gezielten Hostprogramme, der Geradentest bei 24, 32 und 40 Plätzen sowie der neue Mischtest. Das sind Entwicklungsnachweise. Die tatsächliche gemeinsame Integration, UART und konkurrierende Dienste, E-Fristen und DMS-Kontext, Stackreserve, Referenzvergleich und Geräteerprobung bleiben offen.

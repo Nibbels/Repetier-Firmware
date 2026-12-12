@@ -16,7 +16,7 @@ from avr_peripherals import NormalTimer
 from peripheral_fixture import e_compare_sites, ram_symbol
 import printline_layout as pl
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'research/task0032-step-output'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'research/task0032-step-output'))
 from linked_timer1 import load_interpreter
 
 # The maintained extension adds instruction-boundary handling to the same

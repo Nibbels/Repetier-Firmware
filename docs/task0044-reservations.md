@@ -8,7 +8,7 @@
 
 ## Drei getrennte Abbrüche
 
-Der [HeatWait-Test](../tests/task0044-heatwait.py) führt 20 nummerierte Binary-V2-G1 durch Parser, Dispatch und 40er-Planer. Ein weiteres G1 liegt bereits dekodiert vor. Bei L20 und laufendem Timer1 wartet der Test auf positive Austrittsenergie und Rate, eine teilweise ausgeführte Strecke und echten E-Vorhalt. Der Einstieg in den gelinkten Vordergrundfehler erfolgt zwischen zwei Interrupts mit freigegebenen Interrupts. Der Test setzt den bereits fehlgeschlagenen Heizwartefall voraus. Die Ursache des Heizfehlers wird hier nicht erzeugt.
+Der [HeatWait-Test](../tools/task0044/task0044-heatwait.py) führt 20 nummerierte Binary-V2-G1 durch Parser, Dispatch und 40er-Planer. Ein weiteres G1 liegt bereits dekodiert vor. Bei L20 und laufendem Timer1 wartet der Test auf positive Austrittsenergie und Rate, eine teilweise ausgeführte Strecke und echten E-Vorhalt. Der Einstieg in den gelinkten Vordergrundfehler erfolgt zwischen zwei Interrupts mit freigegebenen Interrupts. Der Test setzt den bereits fehlgeschlagenen Heizwartefall voraus. Die Ursache des Heizfehlers wird hier nicht erzeugt.
 
 | Ausführung beim Abbruch | Belegte Plätze | X-Flanken | E-Flanken |
 |---|---:|---:|---:|
@@ -22,7 +22,7 @@ Der Test setzt gezielt eine vorbereitete DMS-Beobachtung mit Bestätigung und of
 
 ## Was die zusätzlichen STEP-Wendepunkte bedeuten
 
-Die [Flankenauswertung](../tests/task0044-step-variation.py) zerlegt jeden Abstand in die Wartezeit von der letzten Flanke bis zum Compare, Eintrittsverzug, eingeschobene Interruptzeit und Eigenzeit bis zur neuen Flanke. Der Vergleich benutzt den mittleren Wegabschnitt des [gemischten Laufs](task0044-mixed-supply.md) mit 1.000 G1 und 20 vorgelegten Befehlen. Er umfasst 7.947 X-Abstände. Das ältere RF1000-Bild vor B2 trägt SHA-256 e7ce0462dbaee9aa0a7a864f76d5aa5c0a63a10ee16fbe9af0acadd0d7e72332.
+Die [Flankenauswertung](../tools/task0044/task0044-step-variation.py) zerlegt jeden Abstand in die Wartezeit von der letzten Flanke bis zum Compare, Eintrittsverzug, eingeschobene Interruptzeit und Eigenzeit bis zur neuen Flanke. Der Vergleich benutzt den mittleren Wegabschnitt des [gemischten Laufs](task0044-mixed-supply.md) mit 1.000 G1 und 20 vorgelegten Befehlen. Er umfasst 7.947 X-Abstände. Das ältere RF1000-Bild vor B2 trägt SHA-256 e7ce0462dbaee9aa0a7a864f76d5aa5c0a63a10ee16fbe9af0acadd0d7e72332.
 
 | Messgröße | Vor B2 | B2 |
 |---|---:|---:|
