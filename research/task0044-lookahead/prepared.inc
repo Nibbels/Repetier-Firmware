@@ -67,6 +67,12 @@ for (bool allow : {false,true}) for (unsigned path = 0; path < 6; ++path) {
             assert(decoded.fullSpeed == record.fullSpeed && decoded.xyzNorm == record.xyzNorm);
             assert(decoded.absE == record.absE && decoded.distance == record.distance);
             assert(decoded.acceleration == record.acceleration && decoded.peak == record.peak);
+            if (allow && path >= 4 && sent >= 512 && sent < 560) {
+                // Capture only the 48 admitted moves, excluding rejected retries.
+                std::printf("grid44 %s %u %u %u %u %u\n",names[path],unsigned(decoded.steps),
+                            unsigned(bits44(distances[0])),unsigned(bits44(distances[1])),
+                            unsigned(decoded.acceleration),unsigned(decoded.peak));
+            }
             if (!cells.single(i)) ++wide;
             if (cells.compact(i)) ++compact;
             ++sent;

@@ -43,5 +43,19 @@ with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp) / "probe.py"
     path.write_text(script)
     path.with_suffix(".cpp").write_text('#include "cells.h"\n#include <cstdio>\n' + source)
-    subprocess.run([sys.executable, "-B", path], check=True, cwd=TESTS,
-                   env={**os.environ, "PYTHONPATH": str(TESTS)})
+    run = subprocess.run([sys.executable, "-B", path], check=True, cwd=TESTS,
+                         stdout=subprocess.PIPE, text=True,
+                         env={**os.environ, "PYTHONPATH": str(TESTS)})
+
+sys.dont_write_bytecode = True
+from scales import prepared_path
+
+windows = {"circle": [], "circle+E": []}
+for line in run.stdout.splitlines():
+    if line.startswith("grid44 "):
+        _, label, *row = line.split()
+        windows[label].append(tuple(map(int, row)))
+    else:
+        print(line)
+for label, window in windows.items():
+    prepared_path(label, window)

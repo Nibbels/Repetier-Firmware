@@ -64,14 +64,43 @@ def solve(scales, gains, caps):
 
 
 def path(label, scales):
-    steps = 16
     drops = [2*int(1000*sqrt(s)) for s in scales]
-    gains = [d*steps for d in drops]
     n = len(scales)
     caps = [0] + [20**2 if j%13 == 0 else 100**2 for j in range(1,n)] + [0]
+    return check_path(label, scales, [16]*n, drops, [int(s*100**2) for s in scales], caps)
+
+
+def prepared_path(label, rows):
+    """Use actual XY step distances, independent of rounded planner length.
+    Pointwise maximum and acceleration are from prepareCheckedMove. There
+    is no mechanical corner law in this isolated conversion test.
+    """
+    import struct
+
+    def binary32(bits):
+        return F(struct.unpack("<f",struct.pack("<I",bits))[0])
+
+    assert len(rows) == 48
+    scales, steps, drops, ceilings = [], [], [], []
+    for n, x, y, acceleration, peak in rows:
+        squared_distance = binary32(x)**2 + binary32(y)**2
+        assert squared_distance > 0 and n > 0 and 0 < peak <= 31250 and acceleration > 0
+        scales.append(n**2 / squared_distance)
+        steps.append(n)
+        drops.append(2*acceleration)
+        ceilings.append(peak**2)
+    limits = [v/s for v,s in zip(ceilings, scales)]
+    caps = [0] + [min(a,b) for a,b in zip(limits, limits[1:])] + [0]
+    assert len(set(scales)) > 1 and len(set(steps)) > 1
+    return check_path(label, scales, steps, drops, ceilings, caps)
+
+
+def check_path(label, scales, steps, drops, ceilings, caps):
+    n = len(scales)
+    gains = [d*length for d,length in zip(drops, steps)]
     u = solve(scales, gains, caps)
     e = 0
-    trace = []
+    trace, owner = [], []
     independent_rises = 0
     maxloss = 0
     for i, s in enumerate(scales):
@@ -84,9 +113,11 @@ def path(label, scales):
         assert abs(e-out) <= gains[i] and out <= MAX
         assert e/s <= caps[i] and planned_out <= MAX
         d = drops[i]
-        for left in reversed(range(steps)):
+        assert max(out, e) <= ceilings[i]
+        for left in reversed(range(steps[i])):
             trace.append(e)
-            after = min(e+d, out+d*left, int(s * 100**2))
+            owner.append(i)
+            after = min(e+d, out+d*left, ceilings[i])
             assert abs(e-after) <= d
             e = after
         assert e == out and e/s <= caps[i+1]
@@ -104,12 +135,12 @@ def path(label, scales):
     # a scale change. Check each resulting pulse against the nominal path.
     for cut, start in enumerate(trace):
         e = start
-        for k in range(cut, n*steps):
+        for k in range(cut, len(owner)):
             if not e:
                 break
-            j = k//steps
+            j = owner[k]
             e = max(0, e-drops[j])
-            if (k+1)%steps == 0 and j+1 < n:
+            if k+1 < len(owner) and owner[k+1] != j:
                 transferred = project(e, scales[j], scales[j+1])
                 assert bool(e) == bool(transferred)
                 e = transferred
