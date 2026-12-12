@@ -1,5 +1,7 @@
 # Task0044 – Vorschau für kurze G1-Züge auf dem ATmega2560
 
+**Früherer Vergleichsstand.** Die [aktuelle Fortsetzung mit L20, geraden Kurzsegmenten und realen Ausschnitten](task0044-advance.md) aktualisiert Glättung, Testumfang und Speicherbedarf.
+
 Stand 12.12.2026. Entwicklung auf [Main 7b7110fd](https://github.com/Nibbels/Repetier-Firmware/commit/7b7110fd4ab08449385cd429d1f0bc191e2d6585). [Voller Kandidat](https://github.com/Nibbels/Repetier-Firmware/commit/84fd201154c8a65abc298277a623a2759452183a) mit [Tiefenvergleich](https://github.com/Nibbels/Repetier-Firmware/commit/46b7157685bbc9d9c3f91bafebf84fba479f8226), Firmwarebaum `31d07826be4abad3601b71e39360784dd74ffb62`. Die [frühere Untersuchung](https://github.com/Nibbels/Repetier-Firmware/blob/dcf1a098339e41eb3bdc371ecb373cdec3f14dd4/docs/task0044-queue-patch.md) hält die 74 Ausgangsserien und die damaligen Leistungsdaten fest.
 
 **Entscheidung vom 12.12.** Den Planungshorizont erhalten und Flash separat optimieren. Die [platzsparende Variante](https://github.com/Nibbels/Repetier-Firmware/commit/2bae2f42e9db579d0d9e4a3e410128fcb6419de2) mit nur einem G1 pro Platz, höchstens 255 Primärschritten je Rasterzug und ausschließlicher XY-Vorschau bleibt ein Vergleich. Sie ließ im gemeinsamen nativen Probelink mit SenseOffset nur 6 bzw. 48 Byte oberhalb beider Reserven. Der aktive Branch enthält wieder die volle Vorschau mit Doppelnutzung und 24 physischen Plätzen. 32 und 40 sind die nächsten Messkandidaten. Die Task0032-Integration bleibt separat. Keine Gerätefreigabe.
