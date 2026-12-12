@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT/'tools/task0032'))
 import printline_layout as pl
 from g1_period_scope import (AX, BOARDS, X_GENERATIONS, continuation_rate, declared_oracle,
     digest, review_geometry_root_witness, verify_x_junctions, x_pair_expectation,
-    LEGACY_NO_READ_SCHEMA, LEGACY_SINGLE_READ_SCHEMA)
+    HISTORICAL_CAPACITY, LEGACY_NO_READ_SCHEMA, LEGACY_SINGLE_READ_SCHEMA)
 from g1_queue_witness import LOOKAHEAD_SCHEMA
 
 # Fixed numerical goldens, selected to include both asymmetric directions,
@@ -33,7 +33,7 @@ PAIRS = (
 MAXIMA = {3:84,4:103,5:122,6:141,7:159,8:177,9:194,10:1523}
 
 
-def fixture(oracle):
+def fixture(oracle, capacity=HISTORICAL_CAPACITY):
     """Isolate the state checker after its independently checked count premise.
 
     These synthetic publications are deliberately not a UART/queue replay.
@@ -64,7 +64,9 @@ def fixture(oracle):
         after_end=1000 if g in (-3,-2) else 0 if prefix else endpoints[g][1]
         direction=0x11 if axis==0 else 0x88
         delta=[144,0,0,0] if prefix else deepcopy(specs[g]['deltaSigned'])
-        snapshot=dict(slot=i%24,address=hex(0x100+65*(i%24)),maximumRate=maximum,
+        # The current two-guard fixture publishes into the final slot, then slot 0.
+        slot=(i+(capacity-4 if capacity==pl.QUEUE_CAPACITY else 0))%capacity
+        snapshot=dict(slot=slot,address=hex(0x100+pl.SLOT_SIZE*slot),maximumRate=maximum,
             acceleration=AX if axis==0 else oracle['eAcceleration'],startRate=start,
             endRate=after_end if prefix else 0,joinFlags=7 if prefix else 13,
             flags=2 if prefix else 0,primaryAxis=axis,remaining=144 if prefix else 1,
@@ -181,7 +183,7 @@ def sync_publication_stores(row):
 def admission_fixture(oracle,protected=False,lost=False):
     """Add actual-read-shaped inputs; keep the retained11-join fixture intact."""
     assert not (protected and lost)
-    row,pacing=fixture(oracle)
+    row,pacing=fixture(oracle,pl.QUEUE_CAPACITY)
     planner=row['actualPlanner'];states={s['generation']:s for s in planner['generations']}
     order=[s['line'] for s in oracle['expected'] if s['primarySteps']]
     pairs={(a,b) for a,b,*_ in PAIRS}
@@ -378,8 +380,14 @@ def admission_controls(oracle):
     legacy['actualPlanner']['lookaheadSchema']=LEGACY_SINGLE_READ_SCHEMA
     legacy['actualPlanner']['completedCalls']=deepcopy(joined['actualPlanner']['completedCalls'])
     legacy['actualForeground']=deepcopy(joined['actualForeground'])
+    legacy_slots={s['generation']:s['slot'] for s in legacy['actualPlanner']['generations']}
     for call in lookahead_calls(legacy):
+        call['writeAtEntry']=legacy_slots[call['line']]
         sample=call.pop('lookahead')['selection']
+        sample['address']=sample['binding']['countAddress']=0x100+HISTORICAL_CAPACITY*pl.SLOT_SIZE+4
+        raw=bytearray.fromhex(sample['binding']['gateBytes'])
+        raw[4:6]=sample['address'].to_bytes(2,'little')
+        sample['binding']['gateBytes']=raw.hex()
         sample['binding'].pop('schema');sample['binding'].pop('phase')
         call['lookaheadCountRead']=sample
     checked=verify_x_junctions(legacy,oracle,legacy_pacing)

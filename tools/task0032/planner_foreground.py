@@ -314,7 +314,7 @@ class PlannerForeground:
         if self.base <= address < q and self.clock.vector is None:
             index = (address-self.base)//pl.SLOT_SIZE
             active = c.get(q,2)
-            following = self.base+pl.SLOT_SIZE*((c.get(q+2)+1)%24) if active and c.get(q+4)>=2 else None
+            following = self.base+pl.SLOT_SIZE*((c.get(q+2)+1)%pl.QUEUE_CAPACITY) if active and c.get(q+4)>=2 else None
             assert self.base+pl.SLOT_SIZE*index not in (active, following), ('foreground overwrote reserved move', index)
             # This finite append enters with fewer than three published slots;
             # no old-tail replan is part of this fixture.

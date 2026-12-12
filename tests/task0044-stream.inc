@@ -249,3 +249,34 @@ for (int sign : {-1,1}) {
     check(1.625f,0.5f,2048);  // > 1/8 relative gain change
     check(7.9375f,0.5f,512);  // < 1% jitter around eight steps
 }
+
+// Feed admission at 2 ms per eight steps across the 32-bit ms wrap.
+// The first fourteen slots are protected pacing-fixture placeholders. Observe
+// only the new slot: an old target must never be rewritten on arrival.
+resetPath();
+Printer::extrusionOutput.postponeRelaxation();
+for (unsigned i=0;i<14;++i) ring.publishTask(QueueTask::Pause);
+clockMs=UINT32_MAX-10;
+const auto timed=[&](unsigned i, unsigned delay, unsigned axis) -> uint16_t {
+    // Hold physical occupancy near 14 in every depth experiment so
+    // neither the low-fill bias nor a full-ring release affects this rate.
+    if (ring.count()>=15) {
+        ring.activateFront();
+        ring.retireFront();
+        HAL::allowInterrupts();
+    }
+    clockMs+=delay;
+    GCode c;
+    if (axis==X_AXIS) c.X=float(i)*8/128;
+    else c.Y=float(i)*8/128;
+    c.F=6000;
+    assert(Printer::queueGCodeCoordinates(&c));
+    unsigned tail=(ring.writeIndex()+MoveQueue::capacity-1)%MoveQueue::capacity;
+    return ring.slot(tail).stepProfile.vMax;
+};
+for (unsigned i=1;i<=9;++i) assert(timed(i,2,X_AXIS)>4000);
+assert(timed(10,2,X_AXIS)==4000);
+assert(timed(11,9,X_AXIS)>4000); // isolated gap, discard the stale estimate
+for (unsigned i=12;i<=19;++i) assert(timed(i,2,X_AXIS)>4000);
+assert(timed(20,2,X_AXIS)==4000);
+assert(timed(1,2,Y_AXIS)>4000); // a different primary starts a new sample

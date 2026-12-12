@@ -138,7 +138,11 @@ def fixture(board, full=False, protected=False):
         generations={},active_generation=None,activations=[],retirements=[],vector_before=None)
     selections, releases = [], []
     p.selections = selections
-    initial_count = min(len(selected),24)
+    # Preserve 12 subsequent publications in full mode. The 36-owner
+    # manifest now crosses the wrap at a nonzero starting slot. Actual
+    # full-ring ownership reuse has its own queue witness.
+    initial_count = len(selected)-12 if full else len(selected)
+    origin = pl.QUEUE_CAPACITY-initial_count if full else 0
     unpublished = len(selected)-initial_count
     counts = [dict(cycle=0,count=initial_count,kind='declared')]
     irqs, consumed, edges, e_publications = [], [], [], []
@@ -154,7 +158,7 @@ def fixture(board, full=False, protected=False):
             offset,size=fields[k];c.put(base+slot*pl.SLOT_SIZE+offset,v,size)
         c.put(base+slot*pl.SLOT_SIZE+pl.REMAINING,1,4)
     for index,g in enumerate(selected):
-        slot=index%24
+        slot=(origin+index)%pl.QUEUE_CAPACITY
         stage(g,slot)
         p.generations[g]=dict(generation=g,slot=slot,latest=snapshot(slot),activationCycle=None)
     # A queued direction tag can be stale while the actual active pointer is 0.
@@ -172,7 +176,7 @@ def fixture(board, full=False, protected=False):
         return result
     def initialize(g,at):
         state=p.generations[g];address=base+state['slot']*pl.SLOT_SIZE
-        stage(g,state['slot'])  # actual24-slot reuse, after its old owner retired
+        stage(g,state['slot'])
         p.active_generation=g
         c.put(queue,address,2);c.put(queue+2,state['slot'])
         selections.append(dict(cycle=at,generation=g,slot=state['slot']))
@@ -264,8 +268,9 @@ def fixture(board, full=False, protected=False):
             physicalXYZEdges=edges),extrusion=dict(publications=e_publications),
         irqSpans=irqs,armedPrimaryPeriods=consumed,newGenerationEnergyBoundaries=passive(observer.report))
     if full:
-        assert unpublished==0 and max(e['count'] for e in counts)<=24
-        assert max(s['slot'] for s in p.generations.values())==23
+        assert unpublished==0 and max(e['count'] for e in counts)==initial_count <= pl.QUEUE_CAPACITY
+        slots = [s['slot'] for s in p.generations.values()]
+        assert (pl.QUEUE_CAPACITY-1, 0) in zip(slots, slots[1:])
         return row,want,passive(observers[1].report)
     return row,want
 

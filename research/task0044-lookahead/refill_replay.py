@@ -25,6 +25,8 @@ CASES = (
     ("local", 100, 500, 1000, 0),
     ("wire", 60, 1100, 1000, 0),
     ("steady", 40, 1100, 1000, 0),
+    ("limited", 60, 1850, 1000, 0),
+    ("slow", 60, 3200, 1000, 0),
     ("burst", 40, 1100, 256, 32000),
     ("drain", 40, 1100, 256, 120000),
 )
@@ -67,7 +69,15 @@ def main():
                 assert empty == stops == 3 and warmups == 12 and idle > 0 and low == 0
             elif name in ("local", "steady"):
                 assert not empty and not warmups and not idle and not stops
-            if name == "steady":
+            if capacity == 40 and name in ("wire", "limited", "slow"):
+                # The pre-regulation producer admitted repeated 0/1-E
+                # changes at speed valleys even when the ring never emptied.
+                # Compare the movement, pulse balance and time together.
+                assert not (empty or stops or idle or warmups)
+                assert valleys < 60 and variation/152.38 < 65 and rev <= 6
+                ideal = 980*interval*16  # 20 commands were present at t=0
+                assert ideal <= ticks < ideal*1.05
+            if name == "steady" or (capacity == 40 and name == "burst"):
                 assert 39.9 <= low/152.38 <= high/152.38 <= 40.1 and variation == 0
             print(name, capacity, cfg[1], *(f"{v/152.38:.3f}" for v in (low, high, variation)),
                   valleys, stops, empty, warmups, f"{idle/16000:.3f}", x, e, fwd, rev,

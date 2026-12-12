@@ -10,7 +10,10 @@ from types import MethodType
 sys.dont_write_bytecode=True
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools/task0032'))
+from printline_layout import QUEUE_CAPACITY
 from g1_energy_witness import QueueEnergyBoundaries,timer_commit_layout,verify_timer_commits
+
+D162_CAPACITY = 24
 
 
 def load_fixture(name):
@@ -99,7 +102,11 @@ def fixture(protected=False,late_arm=None,wrong_last_continuation=False,invent_p
     if invent_protected_transfer:
         assert protected
         joins[86]=90  # Corrupt only observed behavior; keep the ten approved blocks/goldens.
-    states={g:dict(generation=g,slot=i%24,expected=dict(primarySteps=1,
+    # Exercise wrap with the 36-owner manifest. The d162 observation below
+    # retains its exact historical 24-slot positions and G70 slot 5.
+    origin = 0 if g70_equal_pair else QUEUE_CAPACITY-2
+    capacity = D162_CAPACITY if g70_equal_pair else QUEUE_CAPACITY
+    states={g:dict(generation=g,slot=(origin+i)%capacity,expected=dict(primarySteps=1,
         primaryAxis=0 if g in energy_fixture.FULL_X else 3),activationCycle=None) for i,g in enumerate(selected)}
     planner=dict(generations=list(states.values()),pointerSelections=[],pointerReleases=[],
         activations=[],retirements=[],physicalXYZEdges=[])
@@ -228,7 +235,7 @@ def interrupted_g70_fixture():
         image.code[actual]=(4,'sts',(hex(address),'r'+str(register)),'')
         image.flash[actual:actual+4]=data
     layout=timer_commit_layout(image)
-    slots={s['generation']:(s['slot']+3)%24 for s in row['actualPlanner']['generations']}
+    slots={s['generation']:(s['slot']+3)%D162_CAPACITY for s in row['actualPlanner']['generations']}
     def rebind_slots(value):
         if isinstance(value,dict):
             if 'slot' in value and value.get('generation') in slots:

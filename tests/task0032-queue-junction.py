@@ -2,16 +2,22 @@
 """Actual pair planner, independent physical component and stop-reserve oracle."""
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode=True
+sys.path.insert(0,str(ROOT/"tools/task0032"))
+from printline_layout import QUEUE_CAPACITY
+queue_header=(ROOT/"Repetier/MoveQueue.h").read_text()
+assert queue_header.count(f"static constexpr uint8_t capacity = {QUEUE_CAPACITY};")==1
 source=(ROOT/"Repetier/MotionPlanner.cpp").read_text()
 actual=source[source.index("void MotionPlanner::unfittedRampSteps("):]
 # The fixture fabricates prepared slots, including the direction of material demand.
 motion=(ROOT/"Repetier/Motion.h").read_text()
 demand_flags="\n".join(line for line in motion.splitlines()
                        if line.startswith(("constexpr int FLAG_JOIN_EXTRUDING ", "constexpr int FLAG_JOIN_RETRACTING ")))
-cpp=demand_flags+r'''
+cpp=demand_flags+f"\nconstexpr unsigned capacity={QUEUE_CAPACITY};"+r'''
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -97,7 +103,7 @@ struct PrintLine {
 
 };
 struct MoveQueue {
-    PrintLine slots[24];
+    PrintLine slots[capacity];
     uint8_t read=0,write=0,n=0;
     PrintLine& slot(uint8_t i){return slots[i];}
     PrintLine& writeSlot(){return slot(write);}
@@ -106,11 +112,11 @@ struct MoveQueue {
         assert(maskDepth==1 && maskEntries==countReads+1 && countReads<2);
         observedCounts[countReads++]=n;return n;
     }
-    static void previousIndex(uint8_t& i){i=i?i-1:23;}
+    static void previousIndex(uint8_t& i){i=i?i-1:capacity-1;}
 };
 static MoveQueue* retiring=nullptr;
 static bool retireOnUnlock=false;
-static unsigned retireCount=24;
+static unsigned retireCount=capacity;
 static bool mutateActive=false;
 static void retire(){
     assert(!maskDepth);
@@ -119,7 +125,7 @@ static void retire(){
         auto& front=retiring->slot(retiring->read);
         assert(!front.blocked);
         if(mutateActive){front.stepsRemaining=0;front.dir=0;}
-        retiring->read=(retiring->read+1)%24;
+        retiring->read=(retiring->read+1)%capacity;
         --retiring->n;
     }
     if(mutateActive && retiring->n){
@@ -252,8 +258,8 @@ int main(){
         if(i%3==0){a={{100,99,0,20}};b={{99,100,0,21}};}
         else if(i%3==1){a.steps[2]=b.steps[2]=0;a.steps[3]=b.steps[3]=0;}
         a.steps[0]=a.steps[0]?a.steps[0]:1;b.steps[0]=b.steps[0]?b.steps[0]:1;
-        MoveQueue q;q.n=3;q.read=i%24;q.write=(q.read+q.n)%24;
-        auto& p=q.slot((q.write+23)%24);auto& n=q.writeSlot();
+        MoveQueue q;q.n=3;q.read=i%capacity;q.write=(q.read+q.n)%capacity;
+        auto& p=q.slot((q.write+capacity-1)%capacity);auto& n=q.writeSlot();
         p=make(a,1+rng()%31250,62+rng()%500000);
         n=make(b,1+rng()%31250,62+rng()%500000);
         p.markStepProfileReady();
@@ -284,10 +290,10 @@ int main(){
         }
     }
     assert(nonzero>500 && changedPrimary>500);
-    for(uint8_t read=0;read<24;++read)for(uint8_t count=0;count<=23;++count){
-        MoveQueue q;q.read=read;q.n=count;q.write=(read+count)%24;
+    for(uint8_t read=0;read<capacity;++read)for(uint8_t count=0;count<capacity;++count){
+        MoveQueue q;q.read=read;q.n=count;q.write=(read+count)%capacity;
         Geometry a{{100,50,0,20}},b{{100,51,0,20}};
-        auto& p=q.slot((q.write+23)%24);auto& n=q.writeSlot();
+        auto& p=q.slot((q.write+capacity-1)%capacity);auto& n=q.writeSlot();
         p=make(a,5000,100000);n=make(b,5000,100000);
         p.markStepProfileReady();
         for(unsigned barrier=0;barrier<4;++barrier){
@@ -310,16 +316,16 @@ int main(){
         }
     }
     unsigned interleavings=0;
-    for(uint8_t read=0;read<24;++read)for(unsigned during=0;during<2;++during)
+    for(uint8_t read=0;read<capacity;++read)for(unsigned during=0;during<2;++during)
     for(unsigned scenario=0;scenario<4;++scenario){
         // 3->2: old tail is reserved; 4->3: old tail remains editable;
         // 3->1/0: old tail has become active/retired, including mutable
         // direction and remaining-length changes during the calculation.
         const uint8_t before=scenario==1?4:3;
         const uint8_t removed=scenario<2?1:scenario==2?2:3;
-        MoveQueue q;q.read=read;q.n=before;q.write=(read+before)%24;
+        MoveQueue q;q.read=read;q.n=before;q.write=(read+before)%capacity;
         Geometry a{{100,50,0,20}},b{{100,51,0,20}};
-        auto& p=q.slot((q.write+23)%24);auto& n=q.writeSlot();
+        auto& p=q.slot((q.write+capacity-1)%capacity);auto& n=q.writeSlot();
         p=make(a,5000,100000);n=make(b,5000,100000);p.markStepProfileReady();
         PrintLine refP=p,refN=n;referenceJunction(refP,refN);
         assert(refP.stepProfile.vEnd && refN.stepProfile.vStart);
@@ -330,7 +336,7 @@ int main(){
         MotionPlanner::updateLookahead(q);
         finishObservation();
         assert(!duringPairCalculation && !retireOnUnlock);
-        assert(q.n==before-removed && q.read==(read+removed)%24);
+        assert(q.n==before-removed && q.read==(read+removed)%capacity);
         assert(countReads==2 && observedCounts[0]==before && observedCounts[1]==q.n);
         assert(n.ready && p.ready && !p.blocked && !n.blocked && n.startFixed);
         assert(!n.stepProfile.vEnd);
@@ -346,7 +352,7 @@ int main(){
         else assert(p.stepsRemaining==refP.stepsRemaining && p.dir==refP.dir);
         ++interleavings;
     }
-    assert(interleavings==192);
+    assert(interleavings==capacity*2*4);
     std::printf("20000 actual pair plans; %u nonzero joins, %u primary-axis swaps; "
         "queue wrap/barriers and %u two-guard retirement interleavings PASS\n",
         nonzero,changedPrimary,interleavings);

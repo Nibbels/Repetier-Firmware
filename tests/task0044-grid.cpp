@@ -9,13 +9,6 @@
 #include "MotionPlanner.h"
 using speed_t = uint16_t;
 constexpr uint8_t X_AXIS=0, Y_AXIS=1, Z_AXIS=2, E_AXIS=3;
-#define INLINE inline
-#define private public
-#include "Motion.h"
-#include "StepExecutor.h"
-#undef private
-#undef INLINE
-
 static bool irq=true;
 static void (*beforeLock)()=nullptr;
 struct InterruptProtectedBlock {
@@ -26,6 +19,25 @@ struct InterruptProtectedBlock {
     }
     ~InterruptProtectedBlock() { irq=saved; }
 };
+#if __has_include("SenseOffsetMinimum.h")
+#define EMERGENCY_PAUSE_DIGITS_MAX 11000
+#include "SenseOffsetControl.h"
+namespace Printer {
+SenseOffsetControl senseOffsetControl{180};
+struct Z { int32_t nominalStepsLocked() const { return 20; } } zMotion;
+}
+#endif
+#define INLINE inline
+#define private public
+#include "Motion.h"
+#include "StepExecutor.h"
+#undef private
+#undef INLINE
+#if __has_include("SenseOffsetMinimum.h")
+#include "SenseOffsetMinimum.h"
+namespace Printer { FirstModelLayer senseOffsetMinimum; }
+#endif
+
 namespace HAL {
 void forbidInterrupts() { irq=false; }
 void allowInterrupts() { irq=true; }
@@ -102,7 +114,7 @@ static void prepare(unsigned steps,bool fractional,unsigned copies=1) {
     HAL::allowInterrupts();
     q.clear();
     // Rotate the seam between trials, even with a full queue.
-    q.publishTask(QueueTask::EnableSenseOffset);
+    q.publishTask(QueueTask::PauseAndPark);
     q.activateFront();
     q.retireFront();
     HAL::allowInterrupts();

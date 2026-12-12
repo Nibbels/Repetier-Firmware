@@ -34,7 +34,7 @@ def with_capacity(src, dst, size, field):
     dst.write_text(body)
 
 
-def replay(paths, *, capacity=None, schedules=None):
+def replay(paths, *, capacity=None, schedules=None, unpaced=None):
     # Use the maintained full executor overlay. Replace only its scenario
     # dispatch in a temporary copy. Each case gets fresh firmware state.
     with tempfile.TemporaryDirectory(prefix="rfx-trace-") as directory:
@@ -71,10 +71,10 @@ def replay(paths, *, capacity=None, schedules=None):
 ''' + text[end:])
             else:
                 dst.symlink_to(src)
-        lines = cases(paths) if schedules is None else schedules
+        lines = unpaced if unpaced is not None else (cases(paths) if schedules is None else schedules)
         return subprocess.run([sys.executable, "-B", tests/"start-line-motion.py"],
                               input="".join(lines), text=True, check=True, cwd=tmp,
-                              stdout=subprocess.PIPE if schedules is not None else None).stdout
+                              stdout=subprocess.PIPE if schedules is not None or unpaced is not None else None).stdout
 
 
 if __name__ == "__main__":

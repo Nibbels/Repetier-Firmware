@@ -42,6 +42,7 @@ X_GENERATIONS = (2,6,10,14,18,22,26,30,35,38,42,47,50,54,58,62,66,70,74,78,82,86
 # must never select that historical path.
 LEGACY_QUEUE_OBSERVER = 'db37d22c421f4a9802e349bf893e42b635b619c5e4d907783e14e9a9b14a8ab7'
 SINGLE_GUARD_QUEUE_OBSERVER = 'f711bb208fc4494ecb929f8d4c929ba00c47d3a698cefe85f07772159ca89197'
+HISTORICAL_CAPACITY = 24
 LEGACY_NO_READ_SCHEMA = 'historical-blocked-tail-no-read'
 LEGACY_SINGLE_READ_SCHEMA = 'historical-blocked-tail-single-read'
 LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGACY_SINGLE_READ_SCHEMA)
@@ -50,6 +51,11 @@ PLANNER_SOURCE_BY_SCHEMA = {
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }
+
+
+def capacity_for_schema(schema):
+    assert schema in LOOKAHEAD_SCHEMAS
+    return pl.QUEUE_CAPACITY if schema == queue_witness.LOOKAHEAD_SCHEMA else HISTORICAL_CAPACITY
 
 
 def digest(path):
@@ -152,25 +158,29 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
     Pair storage happens only after checked preparation and modal commit.
     The logical depth can now exceed that sample. No generation mapping,
     linked ordering, arrival envelope or register PC follows from these pins.
-    The new pair protocol only changes endpoint publication/retirement phase;
-    scalar pacing is unchanged. The added draft pointer only affects
-    fractional Advance. The quarter-step witness has raw < 1 and
-    retains its previous gain. Recheck all new linked observations.
+    The short-run filter applies only to 2..32 primary steps on XY.
+    The declared one-step alternating X/E witness cannot enter it.
+    Its quarter-step request retains its prior gain. Other lengths and
+    elapsed supply histories require fresh rate and timing evidence.
     Historical single-lock sources are
     admitted only under their explicit historical protocol, never as current.
     """
+    current = lookahead_schema == queue_witness.LOOKAHEAD_SCHEMA
     spans = (
         ('Motion.cpp', 'void PrintLine::setSegmentGeometry', '\n/**',
          ('ce2c58a78dd31f26bc63e424f72296ed4b421186c15c38dc3fd8513428acb934',)),
         ('Motion.cpp', '__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove',
          '\nint32_t PrintLine::guardedAxisPosition',
-         ('5585df2b1b548fd412eb34629c6d1b61c54ebfea4ff0c764aaf693462dccfd99',)),
+         ('5585df2b1b548fd412eb34629c6d1b61c54ebfea4ff0c764aaf693462dccfd99' if current else
+          '455eefa3375e92cc51240527bb14e04b5caa4e162aecc73542f6bf5bd0a0a447',)),
         ('MotionPlanner.cpp', None, None,
          (PLANNER_SOURCE_BY_SCHEMA[lookahead_schema],)),
         ('MoveQueue.h', None, None,
-         ('c972835029827cd19025d7bda98b712242c87fb128965e6c2012952dafe0eac4',)),
+         ('c972835029827cd19025d7bda98b712242c87fb128965e6c2012952dafe0eac4' if current else
+          '76163e77d6f6282eb13efab2c6d936a424559757e1ff578082b2d62fe5074ce3',)),
         ('MoveQueue.cpp', None, None,
-         ('f86bb126db524879d997b75f51891bdd88b30ccef6615539040bef87c21bc463',)),
+         ('f86bb126db524879d997b75f51891bdd88b30ccef6615539040bef87c21bc463' if current else
+          '3bafa36ab823a774820d1eef2466990f897e6e2d0b1ae9282eb014bd71f87814',)),
         ('MotionNumericDomain.h', None, None,
          ('b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',)),
         ('FastRoot98.h', None, None,
@@ -218,7 +228,7 @@ def pacing_expectations(oracle):
     assert 0 < min(geometry) <= max(geometry) < 10
     x_axis_limit = int(f32(f32(oracle['mm'][0]*16000000.)/150.))
     x, e = {}, {}
-    for count in range(25):
+    for count in range(pl.QUEUE_CAPACITY+1):
         if count > 10:
             x[count], e[count] = x[10], e[10]  # Pacing branch is identically absent.
             continue
@@ -251,13 +261,14 @@ def board_coverage(results):
     return dict(observedBoards=boards, allFourBoardsVerified=set(boards) == set(BOARDS))
 
 
-def verify_pacing_and_e_rest(row, oracle):
+def verify_pacing_and_e_rest(row, oracle, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
     """One declared workload: 36 input-derived maxima and 12 E rest periods.
 
     E-return to geometry-entry encloses the single earlier occupancy read.
     A later planner count is never substituted. Reject an ambiguous window;
     do not pick a favorable count or infer it from an observed maximum.
     """
+    capacity = capacity_for_schema(lookahead_schema)
     expected = {s['line']:s for s in oracle['expected'] if s['primarySteps']}
     order = list(expected)
     assert len(order) == 36
@@ -269,7 +280,7 @@ def verify_pacing_and_e_rest(row, oracle):
     events = planner['countEvents']
     stamps = [e['cycle'] for e in events]
     assert stamps and stamps == sorted(set(stamps)) and stamps[0] == 0
-    assert all(type(e['count']) is int and 0 <= e['count'] <= 24 for e in events)
+    assert all(type(e['count']) is int and 0 <= e['count'] <= capacity for e in events)
     def count_range(start, end):
         assert 0 <= start < end
         before = events[bisect_right(stamps, start)-1]['count']
@@ -304,7 +315,7 @@ def verify_pacing_and_e_rest(row, oracle):
         assert count_range(prep['start'], geometry['start'])[0] > 0, ('warmup not excluded', g)
         assert events[bisect_right(stamps, prep['start'])-1]['count'] == prep['countAtEntry']
         low, high = count_range(extrusion['end'], geometry['start'])
-        assert low == high and 0 < low < 24, ('ambiguous occupancy window', g, low, high)
+        assert low == high and 0 < low < capacity, ('ambiguous occupancy window', g, low, high)
         selected = oracle['pacing']['x' if axis == 0 else 'e'][low]
         maximum = selected['maximum']
         snapshots = [state['publication'], state['latest'], publications[g], activations[g]]
@@ -482,7 +493,7 @@ def _verify_single_lookahead_admissions(row, order):
     events = planner['countEvents']
     stamps = [e['cycle'] for e in events]
     assert stamps and stamps == sorted(set(stamps)) and stamps[0] == 0
-    assert all(type(e['count']) is int and 0 <= e['count'] <= 24 for e in events)
+    assert all(type(e['count']) is int and 0 <= e['count'] <= HISTORICAL_CAPACITY for e in events)
     bases = {int(g['publication']['address'], 16)-g['slot']*pl.SLOT_SIZE
              for g in planner['generations']}
     assert len(bases) == 1
@@ -501,10 +512,10 @@ def _verify_single_lookahead_admissions(row, order):
             binding = current
         assert current == binding and binding['function'] == name
         assert sample['pc'] == binding['readPc']
-        assert sample['address'] == binding['countAddress'] == base+pl.QUEUE_METADATA+4
+        assert sample['address'] == binding['countAddress'] == base+HISTORICAL_CAPACITY*pl.SLOT_SIZE+4
         assert sample['interruptsEnabled'] is False
         assert type(sample['cycle']) is int and call['start'] < sample['cycle'] < call['end']
-        assert type(sample['value']) is int and 0 <= sample['value'] <= 24
+        assert type(sample['value']) is int and 0 <= sample['value'] <= HISTORICAL_CAPACITY
         assert events[bisect_right(stamps, call['start'])-1]['count'] == call['countAtEntry']
         assert events[bisect_right(stamps, sample['cycle'])-1]['count'] == sample['value'], ('actual guard count', g)
         assert not any(i['start'] <= sample['cycle'] < i['end'] for i in row['irqSpans'])
@@ -548,10 +559,11 @@ def verify_lookahead_admissions(row, order, required=False, schema=None):
     events = planner['countEvents']
     stamps = [e['cycle'] for e in events]
     assert stamps and stamps == sorted(set(stamps)) and stamps[0] == 0
-    assert all(type(e['count']) is int and 0 <= e['count'] <= 24 for e in events)
+    assert all(type(e['count']) is int and 0 <= e['count'] <= pl.QUEUE_CAPACITY for e in events)
     count_at = lambda cycle: events[bisect_right(stamps, cycle)-1]['count']
     states = {s['generation']: s for s in planner['generations']}
     generations = list(states)
+    assert all(0 <= s['slot'] < pl.QUEUE_CAPACITY for s in states.values())
     bases = {int(s['publication']['address'], 16)-s['slot']*pl.SLOT_SIZE for s in states.values()}
     assert len(bases) == 1
     base, = bases
@@ -567,6 +579,7 @@ def verify_lookahead_admissions(row, order, required=False, schema=None):
         assert (call['start'], call['end']) == (raw['start'], raw['end'])
         assert {k:v for k,v in call.items() if k not in (
             'start','end','callerRestored','ownBodyCycles','inclusiveBodyCycles')} == raw['planner']
+        assert 0 <= call['writeAtEntry'] < pl.QUEUE_CAPACITY
         assert 'lookahead' in call, ('missing two-guard record', g)
         record = call['lookahead']
         assert record['schema'] == schema
@@ -610,7 +623,7 @@ def verify_lookahead_admissions(row, order, required=False, schema=None):
             state = states[target]
             first_cycle = record['selection']['cycle']
             assert state['publicationCycle'] < first_cycle < state['activationCycle']
-            assert candidate['snapshot']['slot'] == state['slot'] == (call['writeAtEntry']-1) % 24
+            assert candidate['snapshot']['slot'] == state['slot'] == (call['writeAtEntry']-1) % pl.QUEUE_CAPACITY
             expected_before = state['publication']
             for transaction in planner['oldTailTransactions']:
                 if transaction['generation'] == target and transaction['end'] < first_cycle:
@@ -667,10 +680,11 @@ def verify_x_junctions(row, oracle, pacing, require_admission=False, lookahead_s
     events = planner['countEvents']
     stamps = [e['cycle'] for e in events]
     assert stamps == sorted(set(stamps)) and stamps[0] == 0
-    assert all(0 < e['count'] <= 24 for e in events[:-1]), 'queue empty before terminal generation'
+    schema = lookahead_schema or planner.get('lookaheadSchema')
+    capacity = capacity_for_schema(schema)
+    assert all(0 < e['count'] <= capacity for e in events[:-1]), 'queue empty before terminal generation'
     assert events[-1] == dict(cycle=states[94]['retirementCycle'], count=0, kind='retire')
     tails = planner['oldTailTransactions']
-    schema = lookahead_schema or planner.get('lookaheadSchema')
     admissions = verify_lookahead_admissions(row, order, required=require_admission, schema=schema)
     current = schema == queue_witness.LOOKAHEAD_SCHEMA
     expected_tails = [(a,b) for a,b in zip(order, order[1:])
@@ -1084,7 +1098,7 @@ def verify(document, oracle, root, geometry_root_witness=None, timer_image=None,
             handoffIrq=handoff,xRiseCycles=rises,
             physicalGap=rises[1]-rises[0],physicalExcess=rises[1]-rises[0]-oracle['periods'][1],
             cadence=cadence))
-    pacing = verify_pacing_and_e_rest(row, oracle)
+    pacing = verify_pacing_and_e_rest(row, oracle, lookahead_schema)
     period_generations = sorted({g for block in BLOCKS for g in block[1:]} |
                                 {r['generation'] for r in pacing['eOnlyRestPeriods']})
     assert len(period_generations) == 20

@@ -233,8 +233,9 @@ class ManifestPlannerForeground:
         self.count = self.c.get(self.queue + 4)
         self.read_index = self.c.get(self.queue + 2)
         self.write_index = self.c.get(self.queue + 3)
+        assert self.read_index < pl.QUEUE_CAPACITY and self.write_index < pl.QUEUE_CAPACITY
         assert self.c.get(self.queue, 2) == 0
-        assert self.count == len(prefixes) and 0 < self.count <= 24
+        assert self.count == len(prefixes) and 0 < self.count <= pl.QUEUE_CAPACITY
         self.fifo, self.slots, self.generations = deque(), {}, {}
         self.publications, self.activations, self.retirements = [], [], []
         self.selections, self.releases, self.tail_transactions = [], [], []
@@ -266,12 +267,12 @@ class ManifestPlannerForeground:
             spec = deepcopy(prefix)
             generation, slot = spec['generation'], spec['slot']
             assert generation < 0 and generation not in self.generations
-            assert slot == (self.read_index + offset) % 24
+            assert slot == (self.read_index + offset) % pl.QUEUE_CAPACITY
             snapshot = self.snapshot(slot)
             self.check_geometry(snapshot, spec)
             assert snapshot['remaining'] == spec['primarySteps']
             self.add_generation(generation, slot, spec, snapshot, cycle=0)
-        assert self.write_index == (self.read_index + self.count) % 24
+        assert self.write_index == (self.read_index + self.count) % pl.QUEUE_CAPACITY
         has_e = any('e' in entry.fields for entry in foreground.commands.manifest.entries)
         self.calibration_calls, self.calibration_sites = (self.calibration_observation(self.c.img) if has_e else ((), {}))
         tokens = self.EXTRA_CALLS + self.COST_CALLS + self.calibration_calls
@@ -309,7 +310,7 @@ class ManifestPlannerForeground:
                 assert 'lookahead' not in item
                 candidate = None
                 if value >= 3:
-                    slot = (self.write_index-1) % 24
+                    slot = (self.write_index-1) % pl.QUEUE_CAPACITY
                     generation = self.slots[slot]
                     candidate = dict(generation=generation, snapshot=self.snapshot(slot))
                 item['lookahead'] = dict(schema=LOOKAHEAD_SCHEMA, selection=sample,
@@ -470,7 +471,7 @@ class ManifestPlannerForeground:
     def _old_tail_store(self, slot, offset, old, value, line, now):
         generation = self.slots[slot]
         assert self.fifo and generation == self.fifo[-1]
-        assert slot == (self.write_index - 1) % 24
+        assert slot == (self.write_index - 1) % pl.QUEUE_CAPACITY
         calls = [row for row in self.fg.active if row.get('planner', {}).get('kind') == self.EXTRA_CALLS[3]]
         assert len(calls) == 1
         assert 'lookahead' in calls[0]['planner'], 'old-tail store without selection read'
@@ -536,7 +537,7 @@ class ManifestPlannerForeground:
                 line = self.current_line()
                 assert line in self.expected
                 active = c.get(q, 2)
-                following = (c.get(q+2) + 1) % 24 if active and self.count >= 2 else None
+                following = (c.get(q+2) + 1) % pl.QUEUE_CAPACITY if active and self.count >= 2 else None
                 assert self.base + slot * pl.SLOT_SIZE != active, ('foreground overwrote active move', slot)
                 assert slot != following, ('foreground overwrote reserved move', slot)
                 if slot in self.slots:
@@ -551,12 +552,12 @@ class ManifestPlannerForeground:
             return
         if address == q+3:
             assert self.clock.vector is None and self.pending_write is None
-            assert value == (self.write_index + 1) % 24
+            assert value == (self.write_index + 1) % pl.QUEUE_CAPACITY
             self.pending_write = (self.write_index, self.current_line())
             self.write_index = value
         elif address == q+2:
             assert self.clock.vector == 17 and self.pending_read is None and self.fifo
-            assert value == (self.read_index + 1) % 24
+            assert value == (self.read_index + 1) % pl.QUEUE_CAPACITY
             self.pending_read = self.fifo[0]
             self.read_index = value
         elif address in (q, q+1):
@@ -580,10 +581,10 @@ class ManifestPlannerForeground:
         elif address == q+4:
             old = self.count
             if self.clock.vector is None:
-                assert value == old + 1 and old < 24 and not c.flag(7)
+                assert value == old + 1 and old < pl.QUEUE_CAPACITY and not c.flag(7)
                 assert self.pending_write is not None
                 slot, line = self.pending_write
-                assert line == self.current_line() and slot == (self.write_index - 1) % 24
+                assert line == self.current_line() and slot == (self.write_index - 1) % pl.QUEUE_CAPACITY
                 assert line not in self.generations and self.expected[line]['primarySteps'] > 0
                 snapshot = self.snapshot(slot)
                 self.check_geometry(snapshot, self.expected[line])
@@ -744,8 +745,8 @@ class ManifestPlannerForeground:
             generations=[self.generations[key] for key in order], countEvents=self.count_events,
             occupancyCycles=dict(occupancy), coverage=dict(maximumCount=max(row['count'] for row in self.count_events),
                 sawAtLeastTen=any(row['count'] >= 10 for row in self.count_events),
-                sawFull=any(row['count'] == 24 for row in self.count_events),
-                sawWrap=any(a == 23 and b == 0 for a, b in zip(slots, slots[1:])),
+                sawFull=any(row['count'] == pl.QUEUE_CAPACITY for row in self.count_events),
+                sawWrap=any(a == pl.QUEUE_CAPACITY-1 and b == 0 for a, b in zip(slots, slots[1:])),
                 reusedSlots=len(slots)-len(set(slots))),
             releaseProof=False,
             scope='Finite declared warm G1 generations, actual publication/activation/retirement and legal tail ownership; signed unclipped XYZ pulses and independent nominal E; prepared prefix is declared prehistory, no global or release proof')

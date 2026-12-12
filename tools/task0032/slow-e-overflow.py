@@ -87,7 +87,12 @@ PINS = {
     # definition/declaration reconstructs both old blobs byte-for-byte.
     # No queued state, store, period, IRQ or epoch owner changes in this delta.
     # Keep every settled-epoch premise and recompute all linked image costs.
-    "StepExecutor.cpp": "04b0dd2d80161ee468549eb069c69b6a8dd146ae",
+    # Task0044: the fixed plateau epoch excludes segment transitions.
+    # Grid/repeat ownership acts at activation and retirement. The
+    # foreground-only supply estimate cannot enter Timer0/Timer1.
+    # The steady cache path, E writer, OCR0B and grant tests are intact.
+    # Re-measure vector costs, no transfer of timing or admission claims.
+    "StepExecutor.cpp": "3f973389c0f3a1a1f8a7cd1a4ac5b0143da2880d",
     "ExtrusionOutput.h": "5cba82402763782639e5650346aacc4126f6c80e",
     "CompareDeadline.h": "c4274bac4c853f3ac08bdb6ed691e1388e1f6ec5",
     "FirmwareMain.cpp": "4aefa0187f62d25069ed2a954da3446b06beb973",
@@ -103,7 +108,7 @@ PINS = {
     # Recompute every linked cost on the current images.
     # CU070: single-slot foreground wait, private warmup publisher and
     # shared four-entry constant. No slot layout or settled E path change.
-    "Motion.h": "4337accdf1ea2a0139370b4729723671d0154bb5",
+    "Motion.h": "e7963d27e28974a5e59ccc86224d417fecd1a73a",
     "ManualMotion.h": "abe33a5e66e12e167eb8214beab1da6df9d7b2c7",
     # CU062: appended DiagnosticStorage terminal and common foreground admission.
     # Healthy phase/terminal checks, motion admission and Timer0/Timer1 owners
@@ -113,7 +118,7 @@ PINS = {
     # No member or phase change. The silent Stop route still calls
     # presentObject(false) directly, outside the settled queue epoch.
     "PrintJob.h": "a6cd9a7eb3b48009bd6570d2a410f21815e930bb",
-    "MoveQueue.h": "11e41bae06f4679ecf365f0ef05223e22972a5a8",
+    "MoveQueue.h": "8e86ba175b2f51bdf6aa66beba201f737eb3893a",
     "ZMotion.cpp": "66f6b1643be1272f5a653f62624acc8f9008b921",
     "ZMotion.h": "91f4c0de9b66f4ec79de14f6138c4014ca11b875",
     "PreparedQueuedProfile.h": "b558bce9d7d61f604720df7640426a052fcbbf1b",

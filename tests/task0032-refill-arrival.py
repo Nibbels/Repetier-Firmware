@@ -219,6 +219,7 @@ def ceildiv(n, d):
 def controls(root):
     sys.path.insert(0, str(root / 'tools/task0032'))
     from advance_arrival import NominalChainEnvelope
+    from printline_layout import QUEUE_CAPACITY
 
     digests = {name: hashlib.sha256((root/name).read_bytes()).hexdigest()
                for name in PINS}
@@ -229,8 +230,10 @@ def controls(root):
     # profile pair, nominal store or physical-service schedule is generated.
     # It may exceed queue capacity: future records are not simultaneously
     # resident. The test claims no firmware enqueue/retire execution.
-    for case in range(160):
-        count = (1, 2, 4, 25, 49)[case % 5]
+    # Keep every existing seeded control, then test one more than one or
+    # two complete rings for all four correction ratios.
+    counts = (1, 2, 4, 25, 49)*32 + (QUEUE_CAPACITY+1,)*4 + (2*QUEUE_CAPACITY+1,)*4
+    for case, count in enumerate(counts):
         manifest = []
         for _ in range(count):
             n = rng.randint(1, 24)

@@ -355,7 +355,7 @@ def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
     # Each tuple is (primary slots, E slots, E sign, prepared Q16 gain).
     units=1<<23
     ratio_units=round(ratio*units)
-    assert 2<=len(segments)<=24 and 0<=ratio_units<=units
+    assert 2<=len(segments)<=pl.QUEUE_CAPACITY and 0<=ratio_units<=units
     assert ratio_units/units==ratio
     assert img.sizes["Printer::extrusionCompensation"]==8
     assert 0<join_rate<=maximum
@@ -387,7 +387,7 @@ def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
         c.put(addr+pl.V_END,join_rate if i+1<len(segments) else 0,2)
         c.put(addr+pl.ADVANCE,gain,2)
     q=base+pl.QUEUE_METADATA
-    c.put(q,0,2);c.put(q+2,0);c.put(q+3,len(segments));c.put(q+4,len(segments))
+    c.put(q,0,2);c.put(q+2,0);c.put(q+3,len(segments)%pl.QUEUE_CAPACITY);c.put(q+4,len(segments))
     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
     c.symput("StepExecutor::directionOwner",0)
     c.symput("StepExecutor::queuedRate",0,2)

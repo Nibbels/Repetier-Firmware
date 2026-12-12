@@ -733,6 +733,7 @@ def transition_window_upper(segment_slots, period, window):
 def transition_window_self_test():
     """Random concrete schedules, half-open arbitrary phase, no trace input."""
     import random
+    from printline_layout import QUEUE_CAPACITY
     rng=random.Random(3201716)
     tested=0
     for _ in range(2500):
@@ -761,7 +762,10 @@ def transition_window_self_test():
     assert transition_window_upper([192]*3,3200,160000)==2
     assert transition_window_upper([1]*24,3200,1)==48
     assert transition_window_upper([0x7fffffff]*24,512,160000)==2
-    return tested+3
+    # Retain the old 24-segment vectors and test both full-ring extremes.
+    assert transition_window_upper([1]*QUEUE_CAPACITY,3200,1)==2*QUEUE_CAPACITY
+    assert transition_window_upper([0x7fffffff]*QUEUE_CAPACITY,512,160000)==2
+    return tested+5
 
 
 def zero_correction_other_upper(window, advance, positive_base, negative_base, max_lead):
