@@ -27,7 +27,7 @@ def replace(text, old, new):
     return text.replace(old, new)
 
 
-def experiment(out, model, paced, gentle):
+def prepare(out, model, gentle):
     # Every chord in this fixture has 5 or 6 pulses per axis. The longest
     # primary step covers sqrt(2), the shortest sqrt(61)/6 motor pitches.
     # Measure distance in units of the latter. The alternate sum metric
@@ -125,6 +125,11 @@ def experiment(out, model, paced, gentle):
                            '                    assert(virtualSteps>=5 && virtualSteps<=6);\n'
                            '                    advanceSteps=virtualSteps;\n                    // Phase-independent')
         dst.write_text(text)
+    return scripts
+
+
+def experiment(out, model, paced, gentle):
+    scripts = prepare(out, model, gentle)
     subprocess.run([sys.executable, '-B', scripts/'diagonal_control.py',
                     '--paced-only' if paced else '--matrix-only'],
                    cwd=out, check=True)

@@ -34,17 +34,17 @@ def with_capacity(src, dst, size, field):
     dst.write_text(body)
 
 
-def replay(paths, *, capacity=None, schedules=None, unpaced=None, diagonal=False):
+def replay(paths, *, capacity=None, schedules=None, unpaced=None, diagonal=False, root=ROOT, env=None):
     # Use the maintained full executor overlay. Replace only its scenario
     # dispatch in a temporary copy. Each case gets fresh firmware state.
     with tempfile.TemporaryDirectory(prefix="rfx-trace-") as directory:
         tmp = Path(directory)
-        (tmp/"research").symlink_to(ROOT/"research")
+        (tmp/"research").symlink_to(root/"research")
         if capacity is None:
-            (tmp/"Repetier").symlink_to(ROOT/"Repetier")
+            (tmp/"Repetier").symlink_to(root/"Repetier")
         else:
             (tmp/"Repetier").mkdir()
-            for src in (ROOT/"Repetier").iterdir():
+            for src in (root/"Repetier").iterdir():
                 dst = tmp/"Repetier"/src.name
                 if src.name == "MoveQueue.h":
                     with_capacity(src, dst, capacity, "capacity")
@@ -52,12 +52,13 @@ def replay(paths, *, capacity=None, schedules=None, unpaced=None, diagonal=False
                     dst.symlink_to(src)
         tests = tmp/"tests"
         tests.mkdir()
-        for src in (ROOT/"tests").iterdir():
+        for src in (root/"tests").iterdir():
             dst = tests/src.name
             if src.name == "pause-sense-offset.cpp" and capacity is not None:
                 with_capacity(src, dst, capacity, "fixtureQueueCapacity")
             elif src.name == "start-line-motion-case.inc":
-                dst.write_text(src.read_text() + "\n" + (HERE/"trace_replay.inc").read_text())
+                dst.write_text(src.read_text() + "\n" +
+                               (root/"research/task0044-lookahead/trace_replay.inc").read_text())
             elif src.name == "start-line-motion.py":
                 text = src.read_text()
                 key = '    if (!std::strcmp(argv[1],"prime-motion-complete")'
@@ -75,7 +76,7 @@ def replay(paths, *, capacity=None, schedules=None, unpaced=None, diagonal=False
                 dst.symlink_to(src)
         lines = unpaced if unpaced is not None else (cases(paths) if schedules is None else schedules)
         return subprocess.run([sys.executable, "-B", tests/"start-line-motion.py"],
-                              input="".join(lines), text=True, check=True, cwd=tmp,
+                              input="".join(lines), text=True, check=True, cwd=tmp, env=env,
                               stdout=subprocess.PIPE if schedules is not None or unpaced is not None else None).stdout
 
 

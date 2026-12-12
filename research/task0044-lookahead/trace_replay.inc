@@ -1,4 +1,7 @@
 
+uint64_t diagonalRefillTicks() { return elapsedCpu; }
+bool diagonalRefillTrace() { return std::getenv("RFX_DIAG_TRACE") != nullptr; }
+
 // One isolated XY/E excerpt per process. Warm motors, ideal compare service,
 // exact base ledger checks after drain. No real-time or device qualification.
 static void trace(bool paced, bool diagonal=false) {
@@ -47,6 +50,12 @@ static void trace(bool paced, bool diagonal=false) {
         assert(std::scanf("%u%u%u",&interval,&burst,&pause)==3 && burst);
         paced=interval || pause;
     } else if (paced) assert(std::scanf("%u%u%u",&interval,&burst,&pause)==3 && burst);
+    const auto* arrivals=diagonal ? std::getenv("RFX_DIAG_ARRIVALS") : nullptr;
+    const bool jitter=arrivals && !std::strcmp(arrivals,"jitter");
+    const bool bursts=arrivals && !std::strcmp(arrivals,"burst");
+    assert(!arrivals || jitter || bursts || !std::strcmp(arrivals,"absolute"));
+    const bool traceRefill=diagonal && diagonalRefillTrace();
+    uint64_t due=0;
     unsigned slots=0,grid=0,packed=0,pairs=0,omitted=0,zeroE=0,leadChanges=0;
     unsigned empty=0,warmups=0,previousRate=0,low=UINT16_MAX,high=0,samples=0;
     unsigned stops=0,valleys=0;
@@ -107,6 +116,10 @@ static void trace(bool paced, bool diagonal=false) {
                     const double length=std::sqrt(x*x+y*y);
                     assert(elapsedCpu>previousTick);
                     const auto duration=elapsedCpu-previousTick;
+                    if (traceRefill)
+                        std::fprintf(stderr,"xy tag=%u g1=%u tick=%llu duration=%llu x=%u y=%u queue=%u\n",
+                            limit,retired+1,(unsigned long long)elapsedCpu,(unsigned long long)duration,
+                            chordX,chordY,unsigned(count));
                     windowLength[retired%8]=length;
                     windowTicks[retired%8]=duration;
                     if (retired>=n/5 && retired<n-n/5) {
@@ -179,15 +192,24 @@ static void trace(bool paced, bool diagonal=false) {
     for (unsigned i=0;i<n;++i) {
         while (ring.count() && ring.slot(ring.readIndex()).queueTaskId()==QueueTask::Pause
                && (ring.count()==MoveQueue::capacity || (paced && i>=20))) removePlaceholder();
-        // Timed runs start with exactly 20 real commands at t=0. One decoded
-        // command can wait on a full ring. No catch-up debt at the producer.
+        // The legacy stream paces after acceptance. An absolute stream keeps
+        // the intended arrival fixed while eligibility waits for ring space.
         if (paced && i>=20) {
-            const uint64_t due=elapsedCpu+uint64_t(interval+(i%burst?0:pause))*(F_CPU/1000000);
-            while (elapsedCpu+nextTimer1<=due) tick(); // timer wins ties
-            const uint32_t partial=uint32_t(due-elapsedCpu);
-            if (!ring.count()) idleTicks+=partial;
-            serviceEUntil(partial);
-            nextTimer1-=partial;
+            int gap=int(interval+(i%burst?0:pause));
+            if (jitter) gap+=i%2 ? 250 : -250;
+            if (bursts) {
+                const unsigned phase=(i-20)%23;
+                gap+=phase==0 ? 900 : (phase<=3 ? -300 : 0);
+            }
+            assert(gap>0);
+            due=(arrivals ? due : elapsedCpu)+uint64_t(gap)*(F_CPU/1000000);
+            if (due>=elapsedCpu) {
+                while (elapsedCpu+nextTimer1<=due) tick(); // timer wins ties
+                const uint32_t partial=uint32_t(due-elapsedCpu);
+                if (!ring.count()) idleTicks+=partial;
+                serviceEUntil(partial);
+                nextTimer1-=partial;
+            }
         }
         while (ring.count()==MoveQueue::capacity) tick();
         GCode c;
@@ -196,6 +218,10 @@ static void trace(bool paced, bool diagonal=false) {
         y=std::lround(c.Y*scale[Y_AXIS]);
         lastE=c.E;
         const unsigned calls=timer1Calls;
+        if (traceRefill)
+            std::fprintf(stderr,"admit tag=%u g1=%u due=%llu tick=%llu ms=%u queue=%u\n",
+                limit,i+1,(unsigned long long)due,(unsigned long long)elapsedCpu,
+                unsigned(clockMs),unsigned(ring.count()));
         if (!Printer::queueGCodeCoordinates(&c)) ++omitted;
         assert(calls==timer1Calls);
         assert(Printer::moveTarget.machineMM(E_AXIS)==lastE);

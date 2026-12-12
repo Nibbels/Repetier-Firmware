@@ -7,7 +7,7 @@ import argparse
 import csv
 import math
 import sys
-from trace_replay import replay
+from trace_replay import ROOT, replay
 
 
 def cases():
@@ -120,6 +120,28 @@ def compare(control, trial, tests, check_xy):
             assert max(elapsed) < 0 and all(int(b['dips']) == 0 for _, b in pairs)
 
 
+def measure(tests, out, *, root=ROOT, env=None, start_id=0):
+    rows = replay((), diagonal=True, root=root, env=env,
+                  unpaced=(line(i, t) for i, t in enumerate(tests, start_id)))
+    writer = csv.writer(out, lineterminator='\n')
+    writer.writerow('shape length offset L carry us pause omitted packed grid pair empty low high dips middle_reverse forward reverse net ticks xy1_min xy1_max xy8_min xy8_max'.split())
+    count = 0
+    for result in rows.splitlines():
+        if not result.startswith('diag '):
+            continue
+        tag, level, interval, *values = map(int, result.split()[1:])
+        assert count + start_id == tag and len(values) == 17
+        test = tests[count]
+        assert (level, interval) == (test[3], test[5])
+        middle, forward, reverse, net, ticks = values[8:13]
+        assert forward-reverse == net and ticks > 0
+        assert middle <= reverse and (level or not reverse)
+        assert not values[0]
+        writer.writerow((*test, *values))
+        count += 1
+    assert count == len(tests)
+
+
 def main():
     if not __debug__:
         raise SystemExit('Assertions required')
@@ -145,24 +167,7 @@ def main():
     if args.compare:
         compare(*args.compare, tests, args.check_xy)
         return
-    rows = replay((), diagonal=True, unpaced=(line(i, t) for i, t in enumerate(tests)))
-    out = csv.writer(sys.stdout, lineterminator='\n')
-    out.writerow('shape length offset L carry us pause omitted packed grid pair empty low high dips middle_reverse forward reverse net ticks xy1_min xy1_max xy8_min xy8_max'.split())
-    count = 0
-    for result in rows.splitlines():
-        if not result.startswith('diag '):
-            continue
-        tag, level, interval, *values = map(int, result.split()[1:])
-        assert count == tag and len(values) == 17
-        test = tests[tag]
-        assert (level, interval) == (test[3], test[5])
-        middle, forward, reverse, net, ticks = values[8:13]
-        assert forward-reverse == net and ticks > 0
-        assert middle <= reverse and (level or not reverse)
-        assert not values[0]
-        out.writerow((*test, *values))
-        count += 1
-    assert count == len(tests)
+    measure(tests, sys.stdout)
 
 
 if __name__ == '__main__':
