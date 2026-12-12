@@ -42,7 +42,7 @@ The current candidate resets the fade start to calibrated 1 mm both entering and
 
 ## Bed compensation and Digit-Z
 
-With the provisional 1 mm start the normal 0.35 mm prime follows the valid scanned mesh fully: geometric fade ECMP is zero at that height. Instantaneous Digit-Z correction can still apply. The M3912 phase independently enables Digit Flow and suspends new SenseOffset increments.
+With the provisional 1 mm start the normal 0.35 mm prime follows the valid scanned mesh fully: geometric fade ECMP is zero at that height. The former instantaneous Digit-Z term is [retired](../z-offset/digit-cmp-flash-reserve.md). The M3912 phase independently enables the retained Digit Flow brake and suspends new SenseOffset increments.
 
 M3912 and Digit Flow are shared by all four candidate variants.
 

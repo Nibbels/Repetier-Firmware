@@ -2,6 +2,8 @@
 
 Firmware changes are tracked on `ai-firmware-review` against `community_development`. The [development roadmap](development-roadmap.md) defines the block outcomes and architecture. [Branch comparison](https://github.com/Nibbels/Repetier-Firmware/compare/community_development...ai-firmware-review)
 
+The completed entries below record their original implementation steps and measurements. Current SenseOffset behavior and acceptance are in [Task0043](../coordination/tasks/Task0043.md); [Digit CMP / Digit-Z is now retired](z-offset/digit-cmp-flash-reserve.md). Earlier active-Digit-Z replay results remain historical evidence, not current switch behavior.
+
 ## On the review branch
 
 | Change | Firmware behavior and commits |
@@ -36,7 +38,7 @@ Firmware changes are tracked on `ai-firmware-review` against `community_developm
 
 The four AVR builds matched the previous revision's CPU cycles and Z step counts in nine instruction traces per build. These cover idle compensation, queued X and Z, opposing Z correction and direct moves. Flash changed by −30 bytes on RF1000, +60 on RF2000 and RF2000v2, and +66 on the RF2000 X44 retrofit. RF1000 uses four fewer bytes of global SRAM. Physical tests remain open.
 
-- [x] **Extract the bed correction and ECMP calculation.** The foreground supplies nominal Z, layer geometry and a mesh reader to `BedCompensation`. The replay checks target steps, ECMP and mesh reads at negative and zero Z, both fade boundaries, a flat mesh and disabled compensation. The active Digit-Z replay covers both sensor polarities and the 600-step limit. A regression probe reproduces the early ECMP write on negative Z in `0383de5` and checks publication under interrupt protection on the new revision. All four builds use 46 fewer flash bytes, and the 36 instruction traces match the previous cycles and Z step counts. Physical tests remain open. [Calculation](../Repetier/BedCompensation.h) · [Host replay](../tests/pause-sense-offset.py)
+- [x] **Extract the bed correction and ECMP calculation.** The foreground supplies nominal Z, layer geometry and a mesh reader to `BedCompensation`. The replay checks target steps, ECMP and mesh reads at negative and zero Z, both fade boundaries, a flat mesh and disabled compensation. At that historical revision, the active Digit-Z replay covered both sensor polarities and the 600-step limit; the later retirement and fixture migration are recorded separately. A regression probe reproduces the early ECMP write on negative Z in `0383de5` and checks publication under interrupt protection on the new revision. All four builds use 46 fewer flash bytes, and the 36 instruction traces match the previous cycles and Z step counts. Physical tests remain open. [Calculation](../Repetier/BedCompensation.h) · [Host replay](../tests/pause-sense-offset.py)
 
 ### XY travel limits
 
@@ -84,7 +86,7 @@ The pressure protection, sensor, start-line and extrusion-planner extractions to
 
 - [x] **Give the pause and stop sequences explicit state owners.** The replay runs the production transitions for panel Pause and Play, queued admission, clipped XY/Z/E returns, an overlapping jog release, cancellation during parking, reheating and returning, and timed stop cleanup. It also exercises standby and stop across clock rollover. Run `python3 tests/pause-sense-offset.py`. Physical verification remains open. [Pause and stop transitions](development-roadmap.md#pause-and-stop-transitions)
 
-- [x] **Suspend automatic SenseOffset learning during pause.** The previous handler could add 10 µm of clearance from pre-pause samples after the DMS reading fell to zero. A pause now invalidates the learning window as soon as it is accepted. The host replay tests park, jog, manual extrusion, reheating, return at equal force, a pause between polls and a queued pause during the offset update. It also verifies live Digit-Z response. Physical verification remains open. [SenseOffset during pause](first-layer-control/sense-offset.md#pause-and-resume)
+- [x] **Suspend automatic SenseOffset learning during pause.** The previous handler could add 10 µm of clearance from pre-pause samples after the DMS reading fell to zero. A pause now invalidates the learning window as soon as it is accepted. The host replay tests park, jog, manual extrusion, reheating, return at equal force, a pause between polls and a queued pause during the offset update. The historical version also verified live Digit-Z response, before that feature was retired. Physical verification remains open. [SenseOffset during pause](first-layer-control/sense-offset.md#pause-and-resume)
 
 The updated host replay covers early Pause and Play on pressure, queued and panel requests, ordinary and overlapping jog releases, a blocked return and retry, cancellation, and the two-press wake and resume sequence. The step replay covers clipped direct moves, preservation of queued overtravel, and direct extrusion with the pressure guard. AVR builds passed for all three models. Physical verification remains open.
 
@@ -124,8 +126,8 @@ The firmware restricted Play to a completed pause in 1.37t2. The 1.43.56 pause r
 
 - [x] **Give the DMS filter and Digit Flow one owner.** The host replay checks the sampling schedule, filter output, first-layer gating, live Z target and both flow factors. It runs M3912 through completion, skip and cancellation. The four AVR builds retain the same instruction sequence for applying the interval scale and mask both byte writes when publishing it. The 36 stepper traces match the previous cycles and Z step counts. Global SRAM drops by 3 bytes per build. Physical verification remains open. [Digit compensation](../Repetier/DigitCompensation.h) · [Host replay](../tests/pause-sense-offset.py)
 
-- [x] **Recover the same elastic correction at the same steady DMS reading.** The DMS filter retains its division remainder. The replay now settles at 54 Z microsteps for a reading of 5,530 digits both after a rise and after a fall in load. It checks both sensor polarities. [Filter](../Repetier/DigitCompensation.h) · [Host replay](../tests/pause-sense-offset.py)
-- [ ] **Measure Digit-Z on the printer.** Record the force-to-deflection slope and the delay from load change to applied Z. [Formula, timing and measurement](z-offset/thermal-and-force.md#elastic-hotend-deflection-and-digit-z)
+- [x] **Preserve the shared filter's steady result.** The DMS filter retains its division remainder. Before Digit-Z retirement, its historical replay settled at 54 Z microsteps for 5530 digits after both rising and falling load and for both sensor polarities. The filter remains for Digit Flow; the retired Z mapping is preserved in the [feature record](z-offset/digit-cmp-flash-reserve.md). [Filter](../Repetier/DigitCompensation.h) · [Host replay](../tests/pause-sense-offset.py)
+- **Deferred unless restoration is selected:** physical Digit-Z force-to-deflection and load-to-applied-Z measurements. Retirement does not close those physical uncertainties, but measuring a removed feature is not a Task0043 completion gate. [Formula, timing, dynamics and restoration conditions](z-offset/digit-cmp-flash-reserve.md)
 
 ### Pressure protection
 

@@ -6,7 +6,7 @@
 
 1. **Theoretical slicer G-code**: `G1 Z0.20` requests a nominal layer height in the G-code's current work origin and G90/G91 mode, in millimetres (G20 retired/rejected). This number is not necessarily physical Z motor steps.
 2. **Uncompensated planned firmware position.** `Printer::queueGCodeCoordinates()` converts units and subtracts the work-origin offset in absolute mode. The planner rounds the float target with `prepareDestinationSteps(Z_AXIS)` and records the resulting integer in `CartesianPlanner`. `Printer::zMotion.nominalSteps()` tracks execution. The learned `g_min` and `g_max` use the nominal planned steps.
-3. **Compensation and motor position.** `BedCompensation` uses executing nominal Z and planned layer bounds to determine the bed correction and ECMP. `recalculateZCompensation()` adds `Printer::zOffset.effectiveSteps()` and active Digit-Z, then publishes the Z target and ECMP ratio together. `ZMotion` accounts for the applied correction and actual motor pulses while enforcing the travel rules. [current Z step execution](../motion-timing.md#planner-and-executor-boundary)
+3. **Compensation and motor position.** `BedCompensation` uses executing nominal Z and planned layer bounds to determine the bed correction and ECMP. `recalculateZCompensation()` adds `Printer::zOffset.effectiveSteps()`, then publishes the Z target and ECMP ratio together. The former force-dependent Digit-Z addition is retired. `ZMotion` accounts for the applied correction and actual motor pulses while enforcing the travel rules. [current Z step execution](../motion-timing.md#planner-and-executor-boundary)
 4. **Real nozzle-to-bed clearance and printed geometry** combine nominal Z motion, actual compensation motor steps, direct Z moves, physical thermal drift and the real bed surface.
 
 The layer detector and fade calculation use nominal Z. Manual direct moves can change nozzle clearance independently of that value.
@@ -71,7 +71,7 @@ This validates the user's qualitative point: **printing flat layers over a local
 
 As `C(x,y,z)` changes during fade-out, the true vertical separation between successive deposited layers is not always just the slicer's nominal layer height. The firmware's *geometric E material compensation* (`Printer::extrusionCompensation.ratio()`) inserts extra E stepping so that these stretched layers are filled instead of under-extruded. In the example the nominal fade slope is 200 / 4000 = **0.05 (5%)**. This is why the original `*20` factor was chosen. The actual code includes special handling at the first and last fade boundaries.
 
-**Important:** ECMP is geometric and independent of **Digit Flow**, which adjusts E volume in response to extrusion force. Do not mix ECMP, live SenseOffset, or instantaneous Digit-Z corrections when changing the fade equation.
+**Important:** ECMP is geometric and independent of **Digit Flow**, which adjusts E volume in response to extrusion force. Keep ECMP and live SenseOffset separate when changing the fade equation; the retired Digit-Z term is no longer an input.
 
 ## E: logical coordinate is not physical filament pushed
 
@@ -117,13 +117,13 @@ Both remainders are saved and restored on settled M3912 completion; authoritativ
 
 ## Full bed following during the normal priming line
 
-M3912 resets layer tracking and the provisional fade start to calibrated 1 mm at entry and exit. At its nominal 0.35 mm priming height the valid mesh is followed fully, and geometric fade ECMP is zero. The separate DMS speed/E brake and optional Digit-Z remain active. This statement concerns the normal priming height, not arbitrary approach/output moves. Physical first-layer quality remains unverified.
+M3912 resets layer tracking and the provisional fade start to calibrated 1 mm at entry and exit. At its nominal 0.35 mm priming height the valid mesh is followed fully, and geometric fade ECMP is zero. The separate DMS speed/E brake remains active; the retired Digit-Z term contributes no force-following Z demand. This statement concerns the normal priming height, not arbitrary approach/output moves. Physical first-layer quality remains unverified.
 
 [ECMP percent during fade](../../Repetier/BedCompensation.h) · [additional E-step admission](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp#L867-L903) · [fractional E rounding](../../Repetier/ExtrusionPlanner.h).
 
 ## Elastic Digit-Z correction during priming
 
-Digit-Z is built into all four candidate variants and factory-Off in `Printer::digitCompensation`; ordinary loading preserves a valid saved On/Off choice. When enabled, it can still add a bounded correction for elastic hotend deflection during M3912. It follows filtered force as the load rises and falls. M3912 suspends the accumulation of SenseOffset during that phase. [Digit-Z formula and timing](../z-offset/thermal-and-force.md#elastic-hotend-deflection-and-digit-z) · [Default and saved-setting contract](../z-offset/digit-cmp-flash-reserve.md#factory-off-in-the-current-candidate)
+Digit-Z is retired on all four builds. It formerly added a bounded elastic-deflection estimate during priming, following filtered force as load rose and fell; the complete formula, dynamic-response doubts and restoration state are in the [feature record](../z-offset/digit-cmp-flash-reserve.md). M3912 still enables its independent Digit Flow brake and suspends new SenseOffset accumulation. No automatic force reference is selected by the current start line.
 
 ## Sources
 
@@ -133,4 +133,4 @@ Digit-Z is built into all four candidate variants and factory-Off in `Printer::d
 - [Actual E-step multiplier](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/motion.cpp#L149-L168) · [ECMP admission](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp#L867-L903)
 - [Logical E reset](../../Repetier/Printer.h), [M3912 entry and exit](../../Repetier/StartLine.cpp)
 - [User speed/flow overrides](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/Commands.cpp) · [runtime XY timing](https://github.com/Nibbels/Repetier-Firmware/blob/0de751f0306641cda1c820610321baf083654e87/Repetier/StepExecutor.cpp#L638-L669)
-- [Digit-Z and Digit Flow state](../../Repetier/DigitCompensation.h), [additive Z correction](../../Repetier/BedMesh.cpp)
+- [Retained filter and Digit Flow state](../../Repetier/DigitCompensation.h), [current Z correction publication](../../Repetier/BedMesh.cpp), [retired Digit-Z](../z-offset/digit-cmp-flash-reserve.md)

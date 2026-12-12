@@ -10,10 +10,9 @@
 | `WorkingBedMesh::cells_[x][y]` | signed Z motor steps (header XY in other units) | Working RAM and automatically committed **external I²C EEPROM** mesh sector | Heat-bed scan, Z-offset scan M3900, M3902 mesh manipulation, mesh load | Interpolated bed topography `B(x,y)` |
 | `bedMeshHighestZSteps()` | steps | Derived RAM from maximum mesh value, *not* a separate user offset | `WorkingBedMesh::updateExtents()` on mesh load/edit | Baseline `O` at and above fade end |
 | `bedMeshLowestZSteps()` | steps | Derived RAM from minimum mesh value | Same mesh-extrema routine | Sets fade span with `bedMeshHighestZSteps()` |
-| `Printer::layers.fadeStartSteps()` | nominal Z steps | RAM, calibrated 1 mm until learned from the first near-bed model layer | `PrintLayers` on planning, homing, EEPROM load and microstep changes | Full bed-following limit, SenseOffset low-Z gate, Digit Flow high-Z gate |
+| `Printer::layers.fadeStartSteps()` | nominal Z steps | RAM, calibrated 1 mm until learned from the first near-bed model layer | `PrintLayers` on planning, homing, EEPROM load and microstep changes | Full bed-following limit and Digit Flow high-Z gate; SenseOffset uses its separate executed minimum |
 | `bedMeshFadeEndSteps()` | nominal Z steps | Derived, not stored: start + 20 × current valid mesh relief | `PrintLayers` formula / `BedMesh` extrema | End of scanned-profile fade and ECMP transition |
-| `Printer::digitCompensation.filteredDigits()` | signed force digits | RAM | Foreground DMS filter | Optional additional force-dependent Z target term |
-| `ZMotion` correction target and applied correction | Z motor steps | RAM/live stepper state | Bed and DMS calculation publishes the target. `ZMotion` updates the applied correction. | Applied correction can lag behind the target during motion |
+| `ZMotion` correction target and applied correction | Z motor steps | RAM/live stepper state | Bed-profile and effective-offset calculation publishes the target. `ZMotion` updates the applied correction. | Applied correction can lag behind the target during motion |
 
 ### Simplified formula for printing (normal Z >= 0)
 
@@ -30,9 +29,10 @@ EffectiveOffsetSteps =
 
 CompensationTarget =
   BedPart + EffectiveOffsetSteps
-  + optional Digit-Z correction
   + application-specific bounds/special cases
 ```
+
+The former additional force-dependent [Digit-Z term](digit-cmp-flash-reserve.md) is retired. Shared DMS filtering and Digit Flow do not add a replacement Z term.
 
 This formula describes the compensation target. Endstop constraints and the executing movement determine the resulting motor position. The implementation handles negative Z, zero-height clearance, and disabled compensation. [Bed correction](../../Repetier/BedCompensation.h) · [Target publication](../../Repetier/BedMesh.cpp)
 
