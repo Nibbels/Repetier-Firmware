@@ -2,7 +2,7 @@
 
 ## Current checkpoint — 12 December 2026
 
-**Current integration; exact combined image qualification pending.** The preceding identical-target thermal repair at `769412d1fc192bc628e712fe0a978bb6aa86c4bd` completed exact Canonical2816, Native1252 and Supplemental1772 plus actual archive/source/image/CMake/final-pair acceptance before this functional integration. The three workflows and actual archives for the combined push remain a separate required gate. This is authorized development work, not a release or hardware approval.
+**Combined Main `5ce2dcd4bb47d3b40bd28add8c94e05725445b3d` is qualified within the existing development gates.** [Canonical #2817](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48916200425), [Native #1253](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48916201329) and [Supplemental #1773](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48916200447) completed SUCCESS/Attempt1. The actual final archives, source/image/CMake/recovery bindings and independently rerun final-archive pair passed. The preceding identical-target repair at `769412d1fc192bc628e712fe0a978bb6aa86c4bd` had completed its own exact qualification before this functional push. This is authorized development work, not a release or hardware approval.
 
 The owner asks 0032 to continue around the separately active Task0044 planner rewrite. This composition integrates the qualified incoming cleanup work and two narrow surrounding corrections. It preserves the thermal repair and leaves `MotionPlanner.cpp` and `StepExecutor.cpp` byte-identical to the preceding Main. Existing source-bound measurements are re-established on the new images, not silently carried forward.
 
@@ -38,10 +38,82 @@ The complete U1/U6 serial replay, with its new independent wire assertions, pass
 
 Original #260 archive identities were independently rechecked before composition: Canonical artifact16573157440, SHA-256 `783a6f85e34c6581def29692c9c26b9b23faf3f81f27419337a517aea94140bd`; Native artifact16574765962, SHA-256 `9db2db2bf298c188b3abde4625e78fc41be9b89c332e65149c9edf3b80583215`; both original ZIPs pass CRC. Their selective external retention is already documented in the worker record and is not duplicated. For #261, exact successful job logs and artifact metadata were checked; its worker source/image acceptance remains identified as worker evidence, not a new download by the integrator.
 
-## Required final acceptance and remaining scope
+## Actual final archive and image acceptance
 
-Bind the actual combined push to all three successful workflows and the original final Canonical/Native archive digests. Verify complete staged sources, actual ELF/map/image hashes, four CMake reports, both recovery margins and the unmodified independent final-archive pair comparison with its six negative controls. Inspect the completed A73, IRQ and linked-motion/transport steps separately: `summary.json` and an `always()` artifact upload alone do not establish their success. Report actual Flash/SRAM deltas against the preceding qualified Main and the 7b8ddb51 reference.
+| Original artifact | ID | Bytes | SHA256 |
+|---|---:|---:|---|
+| Canonical #2817 | 16592956939 | 80475171 | `62542d68eea5e71785bc489c44fdfe5fff1c11c1c2c54175f4cc15a9f873fe70` |
+| Native #1253 | 16593122171 | 30004376 | `8598c5810749fba36bf6cca57d7113d37117ff27437aa22a59991669af7050c3` |
+| Supplemental linked-cost reference | 16591535234 | 43435 | `904dcbd39937c4a15fcfe0f7b1f0bff2032ab67aefda44158033b850cc412ed4` |
+| Supplemental ComparePhase | 16590754499 | 10548 | `0e65c229af64b0635159042dc00cd77f13fc9f226210d821b6b5397f33b7917f` |
 
-The new U1 receive-session layout must pass actual AVR/DWARF and linked ingress tests. Any new layout, timing or image-dependent failure remains a blocker; it is not answered by weakening an assertion or by old green PR results. The prior finite numerical and IRQ scopes retain their stated limitations.
+All original ZIP hashes and CRCs were checked. The two final build archives bind 40 actual ELF/map/image members. Each Canonical board contains exactly the 197 complete current production `.cpp`/`.h` sources, compared against Git5ce after removing only the expected Arduino path directive: 788 comparisons. Four actual CMake reports match their Native images, sections, toolchain and recovery reports. Both build families retain the recovery entry at 0x20000 and 36 boot-replay cases per board; padding is 258 B on RF1000 and 256 B on the other boards. The compact source/image/CMake acceptance record is 7955 B, SHA256 `fb0a077db823a48dc08301f4ae036a83371f26e260cacb6cf280c06f36476c3d`.
 
-Broader CU057 convergence/host-abort behavior, the full CU062 machine-fault owner, fresh heterogeneous captures and the joint-service/thermal/stack/release obligations remain open. Task0043 keeps its current runtime and CU065 ownership. Task0044 keeps queue capacity, lookahead and arithmetic selection. No new planner policy, SenseOffset controller or general safety ownership migration is introduced here.
+The unchanged pair verifier was rerun against the two **final outer ZIP digests**, separately from the archived comparison. All four link differences are resolved and all six negative controls pass. Actual changed application bytes are 589/507/512/381 for RF1000/RF2000/RF2000v2/X44: the binaries are not byte-identical. The final-pair report is 8347 B, SHA256 `d4c047e5bf30e63b9d722d16e8c0bed08864928c03a617ee6ccc4c41ba6fc2ce`.
+
+The actual thermal log remains byte-identical to the repaired safety log, with all 15 repeated-target fault cases; the 7561-byte actual serial log is byte-identical to the before/after U1/U6 reference above. All 14 Supplemental source hashes match Git5ce and both recorded checkouts are exact. ComparePhase covers 3,200,000 operations without premature admission. The linked-cost Supplemental remains its declared historical isolated model; its current source checkout does not turn it into a new 5ce WCET or sustained-rate proof.
+
+### Actual resource balance
+
+| Board | Flash B | Δ vs769 safety | Δ vs7b8ddb51 | Static SRAM B | SRAM Δ vs both | Recovery padding B |
+|---|---:|---:|---:|---:|---:|---:|
+| RF1000 | 240918 | −1542 | −1506 | 4380 | −2 | 258 |
+| RF2000 | 248480 | −1238 | −1202 | 4523 | 0 | 256 |
+| RF2000v2 | 248440 | −1238 | −1202 | 4543 | 0 | 256 |
+| RF2000-X44 | 243548 | −1218 | −1180 | 4389 | −2 | 256 |
+
+These are measured combined-Main deltas including the safety repair, X45 addition and all selected cleanup groups. They are not an attribution of the whole saving to U1/U6 or a sum of separately linked worker estimates. The new ReceiveSession is independently 18 B in all four actual DWARF definitions and actual ELF objects, with exactly the six retained members at offsets 0/4/8/12/16/17. Global SRAM and stack are separate quantities.
+
+### Actual A73, IRQ and stack comparison
+
+The final Canonical archives for 5ce, 769 and 7b were checked against their outer digests. On each board the actual A73 file hashes, ELF and disassembly identities, nine IRQ source hashes and recomputed full A73 source fingerprint match the report bindings. The current shared source fingerprint is `d1bcc00d2685e5c6fc288c525dcb213a59100758fb8c717a9d7fc47997e1d80b`. The compact static acceptance has SHA256 `da2e9fb5bceb1bf6d1f3ca8253d959f6bdd74fcae6e9d317c8de4368077daa27`.
+
+| Board | Foreground stack diagnostic, 769→5ce B | Conditional free, 769→5ce B | Conditional IRQ stack B |
+|---|---:|---:|---:|
+| RF1000 | 1642→1670 | 2032→2006 | 136 |
+| RF2000 | 1731→1680 | 1801→1852 | 137 |
+| RF2000v2 | 1731→1680 | 1781→1832 | 137 |
+| RF2000-X44 | 1726→1679 | 1938→1987 | 137 |
+
+The reference 7b has the same previous stack/reserve values as 769. RF1000's real +28 B diagnostic change is retained: the maximum witness changes from a StartLine entry to a PrintJob-completion entry; its initial block grows 292→315 B and `UIDisplay::executeAction` 11→16 B. Other exchanged witness blocks cancel numerically. This is a combined-image path difference, not an isolated U1/U6 cost or a new proven global stack maximum.
+
+Actual ELF and linker-map inspection explains the static SRAM balance separately. ReceiveSession shrinks 19→18 B everywhere. RF1000 `.data` 662→660 and X44 666→664 also lose the old end-padding byte at the two-byte alignment; RF2000/v2 `.data` 762→762 gain a padding byte instead. `.bss` and `.noinit` are unchanged; after matching existing LTO-private symbol names, ReceiveSession is the only changed RAM object size.
+
+The reviewed mask, foreground-response, conditional lease, renewal, terminal-cut and IRQ/transport time bounds remain unchanged. RX/UDRE stay 83/84 cycles and their stack values 12/11 B. X44's Timer1 CFG witness returns from 1191 to 1203 states, with its 2071-cycle bound unchanged. These static bounds do not imply that every finite phasing-dependent trace latency is unchanged.
+
+The existing `p0SoftwareGate` remains identical and incomplete: `releaseProof=false`, `physicalAcceptance=false`, `timer1FullInvocationWcet=null`, `reviewedConditionalFreeBytes=null`; the existing unconfirmed progress/grant review remains open. No new global P0, nested-IRQ WCET, stack or release closure follows from these conditional diagnostics.
+
+### Completed linked gates
+
+The complete Canonical job 150443706063 and Native job 150443709499 logs were read independently. All required active steps completed successfully, including A73, IRQ inventory, same-image linked motion/transport and the Native pair. The presence of `summary.json` or an `always()` upload was not used as a substitute for these outcomes.
+
+The unchanged finite base motion families retain their recorded results: Ramp/Compare 115, queue 224, DigitFlow 1944 and debt 48 cases per board, plus CMP/Z coverage. The actual finite live-storage ingress cases retain DOR 0 and their asserted thermal overlap. In the declared seven-segment reserve case, all four boards now prove sufficient; conservative residuals are 2865/3041/1931/4985 cycles. X44 at 769 had seven unproved (−739) and required eight. The adaptive current matrix therefore does not execute eight on X44. This finite difference is reported explicitly; no general queue-reserve, throughput or powered-heater bound is inferred.
+
+### Counterexample retained: RF2000v2 Overcredit admission latency
+
+The unchanged negative `replay_mesh_case(..., credit=None, control_order='early')` scenario remains semantically successful but shows a real measured increase. It sends the same fixed 24 binary G21 frames of 10 bytes in two windows, without ACK-driven admission; wire arrivals, initial phases, movement and warm-Off/EEPROM setup are unchanged. Both archives contain one selected negative row and no TWI-control tie alternatives. The first 130 actual RX byte identities, values, offered times and status values match. The firmware has nevertheless reached different consumer states at the first loss.
+
+| Actual observation | 769 | 5ce |
+|---|---:|---:|
+| Completed frames and ACKs at first loss | 0 / 0 | 2 / 2 |
+| Ordinary bytes removed from RX ring at loss | 2 | 20 |
+| First actual sticky-loss store, cycles | 1942780 | 1954426 |
+| Lost byte, zero-based ID | 129 | 147 |
+| Actual transport-terminal store, cycles | 1943004 | 2006659 |
+| Sticky loss → terminal admission | 224 cycles / 14 µs | 52233 cycles / 3264.5625 µs |
+
+The start is the USART RX interrupt's actual `lossFlags_=1` store after the 127-byte software ring becomes full; it is neither the first credit violation nor hardware DOR. The end is the actual `Printer::printJob.terminal_=Transport` value 3 store in `stopForForegroundFault(false)`, called from `serviceTransportFailure()` in the foreground with interrupts masked. `OvercreditTerminal` deliberately ends the negative run at this store, **before** `revokeHeaterOutputsLocked()`, `stopTerminalMotionLocked()` and `discardTerminalMotionLocked()`. Therefore 52233 cycles are not a measurement to actual output shutoff. An older separately bound sticky-terminal-tail report does not fill this current-image gap.
+
+The archived negative fixture checks real credit violation, software loss, ring inventory, RX accounting, no DOR, the authentic terminal owner, ACK-prefix and EEPROM/RAM outcomes. It has no numerical `stickyToTerminalCycles` cap or non-regression assertion. Its general run window of less than 200 ms begins at fixture start; it is not a loss-response promise. **Its PASS does not establish that this measured degradation is harmless.**
+
+The current EEPROM readback and RAM publication finish earlier (1772535/1781193 versus 1852946/1864098 cycles), allowing two frames and ACKs before loss. This demonstrates different foreground positions at loss; it does not itself explain the later admission interval. Between the 5ce loss and terminal there are 82 more actual RX reads, IDs 148–229. Their unchanged sticky-state 1/status 0 path takes 66 cycles including entry/JMP/RETI, accounting for 5412 cycles. The remaining 46821 cycles cannot be attributed to particular foreground or other IRQ work from the archived negative report: it records neither the interrupted foreground PC/stack nor a complete chronological span trace. This is a concrete remaining 0032 proof obligation outside planner redesign, not permission to invent a bound or silently reuse an old suffix.
+
+### Selective reference retention
+
+The original final Canonical archive is the new exact reference for the fresh four-board heterogeneous captures and incoming 0043/0044 image comparisons. Only this necessary archive was retained; worker references already retained elsewhere were not duplicated. Approved private request `task0032-main2817-5ce2dcd4-16592956939`, commit `c85204311a20abecc6ede7e8532c3154eee3152c`, [transfer 48920013638](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/48920013638) SUCCESS. Path: `Repetier-Firmware-Archive/new-evidence/Task0032/main-2817-5ce2dcd4-artifact-16592956939.zip`.
+
+The actual receipt artifact 16592508371 was downloaded and SHA/CRC checked: 730 B, SHA256 `ea7bffec08e7ab1f5c3abe8c82573ce5f735d6943bb7754b892eb8a775a39bfc`. Its payload reports PUT 201, upload and readback both 80475171 B with the exact Canonical digest above, `write_readback=PASS` and `status=PASS`. No generated payloads were added to Git.
+
+## Remaining scope
+
+Broader CU057 convergence/host-abort behavior, the full CU062 machine-fault owner and the joint-service/thermal/stack/release obligations remain open. The separate [heterogeneous record](Task0032-heterogeneous-cadence.md) binds its own actual captures and finite limits. Task0043 keeps its current runtime and CU065 ownership. Task0044 keeps queue capacity, lookahead and arithmetic selection. No new planner policy, SenseOffset controller or general safety ownership migration is introduced here.
