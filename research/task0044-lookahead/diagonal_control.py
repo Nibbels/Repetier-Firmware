@@ -79,7 +79,7 @@ def line(tag, case):
     return ' '.join(map(str, data))+'\n'
 
 
-def compare(control, trial, tests):
+def compare(control, trial, tests, check_xy):
     """Match every input and ledger. Fail on the original phase regression."""
     keys = "shape length offset L carry us pause".split()
     before, after = (list(csv.DictReader(stream)) for stream in (control, trial))
@@ -111,6 +111,8 @@ def compare(control, trial, tests):
                 assert 0 < low <= high
                 return (high-low)/(high+low)
             delta = [spread(b)-spread(a) for a, b in pairs]
+            if name == 'phase' and check_xy:
+                assert max(delta) < 0, (window, 'XY speed spread regression', max(delta))
             print(window, 'relative range lower/same/higher', sum(v < 0 for v in delta),
                   delta.count(0), sum(v > 0 for v in delta))
         if name == 'phase':
@@ -124,13 +126,17 @@ def main():
     parser.add_argument('--matrix-only', action='store_true')
     parser.add_argument('--compare', nargs=2, type=argparse.FileType('r'),
                         metavar=('CONTROL', 'TRIAL'), help='compare two complete replay outputs')
+    parser.add_argument('--check-xy', action='store_true',
+                        help='require smaller relative XY speed spread on every phase case')
     args = parser.parse_args()
+    if args.check_xy and not args.compare:
+        parser.error('--check-xy requires --compare')
     tests = list(cases())
     assert len(tests) == len(set(tests)) == 1088
     if args.matrix_only:
         tests = tests[:220]
     if args.compare:
-        compare(*args.compare, tests)
+        compare(*args.compare, tests, args.check_xy)
         return
     rows = replay((), diagonal=True, unpaced=(line(i, t) for i, t in enumerate(tests)))
     out = csv.writer(sys.stdout, lineterminator='\n')
