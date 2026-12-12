@@ -50,7 +50,7 @@ def depth(n):
                 assert out.count("PASS X") == 12
                 print(f"{n} slots, {(n-3)*(16+32+32+8)*3} brake cuts passed", flush=True)
             else:
-                assert out.count("metric ") == 243 and out.count("depth ") == 1
+                assert out.count("metric ") == 14*(1+2*13*4)+5 and out.count("depth ") == 1
                 for line in out.splitlines():
                     if line.startswith(("depth ", "G1 stream ")):
                         print(line, flush=True)

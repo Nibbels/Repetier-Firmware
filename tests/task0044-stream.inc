@@ -186,7 +186,8 @@ for (unsigned um : {10u,25u,50u,75u,100u,200u,500u})
 for (bool slope : {false,true}) {
     metric(um,slope,256,0,0,100,6);
     for (unsigned eScale : {256u,280u})
-        for (unsigned advance : {0u,35u}) {
+        // Off, provisional factory value, historical range, controls.
+        for (unsigned advance : {0u,20u,24u,25u,26u,27u,28u,29u,30u,31u,32u,35u,40u}) {
             metric(um,slope,eScale,0.04,advance,100,6);
             for (unsigned speed : {20u,60u,100u}) {
                 const auto pairs=metric(um,slope,eScale,0.04,advance,speed,EXT0_MAX_START_FEEDRATE);

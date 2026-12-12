@@ -608,12 +608,15 @@ uint32_t StepExecutor::reserveQueuedExit(PrintLine& move) {
     if (n>=clock.steps) return brake ? 0 : bound;
     const uint32_t gain=(move.lookahead.accelerationPrim<<1)*n;
     if (brake) return clock.ticks>gain ? clock.ticks-gain : 0;
-    // Suppress a short up/down hump only when the rising exit is
-    // reachable. No need to round the peak through a square root.
-    if (clock.ticks && bound>=clock.ticks && n>=2) {
-        const uint32_t rise=bound-clock.ticks;
-        if (gain>=rise && (gain-rise)/2 <= (bound>>5))
-            clock.steps=0; // constant cap, including the final step
+    // A reachable join needs |entry^2-exit^2| of the available gain.
+    // Half the remainder bounds any hump above the higher endpoint.
+    // Flatten only small humps, keeping the original braking corridor.
+    if (clock.ticks && n>=2) {
+        const bool falling=clock.ticks>bound;
+        const uint32_t high=falling ? clock.ticks : bound;
+        const uint32_t change=high-(falling ? bound : clock.ticks);
+        if (gain>=change && (gain-change)/2 <= (high>>5))
+            clock.steps=falling ? UINT32_MAX : 0;
     }
     return bound;
 }
@@ -664,8 +667,14 @@ uint32_t StepExecutor::queuedNextBoundary(const PrintLine& move, uint16_t target
     // separate ceiling multiply and clamp cannot change its result.
     // Above horizon the stop cap is nonbinding. Below horizon the
     // product is < ceiling, and the sum < 2*31250^2 (no overflow).
-    const uint32_t cap=!clock.steps ? queuedExitEnergy :
+    uint32_t cap=!clock.steps ? queuedExitEnergy :
         left>=clock.steps ? UINT32_MAX : queuedExitEnergy+drop*left;
+    // A normal horizon is at most ceil(31250^2/2). UINT32_MAX marks
+    // a short falling profile inside that horizon, so the product fits
+    // and cruise reuse stays disabled. Hold until the braking ramp wins.
+    // A temporarily reduced rate may recover only up to the exit.
+    if (clock.steps==UINT32_MAX && cap>clock.ticks)
+        cap=clock.ticks>queuedExitEnergy ? clock.ticks : queuedExitEnergy;
     return PreparedQueuedProfile::boundedReducedEnergy(clock.ticks,drop,cap,
         uint32_t(targetRate)*targetRate);
 }

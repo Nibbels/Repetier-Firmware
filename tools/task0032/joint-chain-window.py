@@ -436,10 +436,11 @@ def review_prepared_queue_source(root):
         # or re-squares the mapped pair rate. With both new modes absent
         # the horizon stays positive, the old stop cap applies and the
         # finished entry retires exactly once. Bind the mode bits too.
+        # Falling caps are installed only after the ordinary-pair return.
         # Grid/repeat execution and all linked costs require fresh proof.
         ("Motion.h",None,None,"f0c19fc90ef8ed8acf250db1256d1c8b1636a8a0557a7f65194d4529243517bf"),
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
-         "\n// Isolate completion from step scheduling.","c16b38f0e652b1bfc2a25082d74d1e3438a6d3d6d47e31e2fb233657ad65c908"),
+         "\n// Isolate completion from step scheduling.","dda9b2e3df76ef9e06cb04963cc4c2d0060ff4ba1cf507b5e3e7c8901992478c"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
          "\ntemplate<uint8_t forQueue>","5198edf0fb7870c5d3f46c0a1d056f9f98693ca09c18bb93bd292f1d46df8e7c"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",

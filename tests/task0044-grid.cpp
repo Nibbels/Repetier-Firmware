@@ -423,6 +423,49 @@ static void repeatRetirement() {
     assert(!tail.flags && tail.stepProfile.vEnd==prior && tail.isEndSpeedFixed());
 }
 
+// At a lower outgoing limit even a small hump must respect the last
+// braking steps. Check every armed period, including a possible cache
+// hit when the entry itself equals vMax.
+static void fallingLimit() {
+    prepare(8,false);
+    auto& first=*q.activateFront();
+    auto& clock=Timer::stepClocks[FOR_QUEUE];
+    for (unsigned maximum : {peak,7000u})
+    for (unsigned request : {0u,1u,2u}) {
+        first.stepsRemaining=8;
+        first.stepProfile.vMax=maximum;
+        first.lookahead.setGridExit(6900UL*6900);
+        Timer::initializeQueuedPath(first);
+        clock.ticks=7000UL*7000;
+        uint32_t period=Timer::initializeQueuedEnergy(first,7000);
+        uint32_t total=0, previous=7000UL*7000;
+        for (unsigned i=1;i<=8;++i) {
+            const bool reduced=request && i>2;
+            const uint32_t wanted=reduced ? previous-rise :
+                std::min<uint32_t>(7000UL*7000,6900UL*6900+(8-i)*rise);
+            const uint32_t denominator=unsigned(std::sqrt(double(previous)))+
+                                       unsigned(std::sqrt(double(wanted)));
+            assert(clock.ticks==wanted && clock.peak==unsigned(std::sqrt(double(wanted))));
+            assert(period==(32000000u+denominator-1)/denominator);
+            total+=period;
+            previous=wanted;
+            if (i==2 && request==1) Printer::printJob.stop=true;
+            if (i==2 && request==2) Printer::digitCompensation.scale=4096;
+            if (i<8) period=Timer::performMove<FOR_QUEUE>(&first);
+        }
+        if (!request) assert(total==18365);
+        Printer::printJob.stop=false;
+        Printer::digitCompensation.scale=0;
+    }
+    // A genuine opportunity to accelerate must remain available.
+    first.stepsRemaining=8;
+    first.stepProfile.vMax=peak;
+    first.lookahead.setGridExit(2900UL*2900);
+    clock.ticks=3000UL*3000;
+    Timer::initializeQueuedEnergy(first,3000);
+    assert(clock.ticks==3000UL*3000+rise);
+}
+
 static void energyLimits() {
     prepare(length,false);
     auto& first=*q.activateFront();
@@ -538,6 +581,7 @@ int main() {
     creditLimits();
     retirement();
     repeatRetirement();
+    fallingLimit();
     energyLimits();
     for (unsigned steps : {16u,32u,8u})
     for (unsigned copies=1;copies<=(steps==16 ? 2u : 1u);++copies)
