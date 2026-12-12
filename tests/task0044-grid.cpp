@@ -19,24 +19,20 @@ struct InterruptProtectedBlock {
     }
     ~InterruptProtectedBlock() { irq=saved; }
 };
-#if __has_include("SenseOffsetMinimum.h")
 #define EMERGENCY_PAUSE_DIGITS_MAX 11000
 #include "SenseOffsetControl.h"
 namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
 struct Z { int32_t nominalStepsLocked() const { return 20; } } zMotion;
 }
-#endif
 #define INLINE inline
 #define private public
 #include "Motion.h"
 #include "StepExecutor.h"
 #undef private
 #undef INLINE
-#if __has_include("SenseOffsetMinimum.h")
 #include "SenseOffsetMinimum.h"
 namespace Printer { FirstModelLayer senseOffsetMinimum; }
-#endif
 
 namespace HAL {
 void forbidInterrupts() { irq=false; }
@@ -568,6 +564,69 @@ static void energyLimits() {
     eJerk=2;
 }
 
+// Two positive, identical logical depositions use one physical slot.
+// A pause at the midpoint brakes to rest precisely between the copies.
+// Identical geometry and height must not revive the prepared observation.
+static void repeatedObservation(bool pause) {
+    auto& layer=Printer::senseOffsetMinimum;
+    auto& control=Printer::senseOffsetControl;
+    layer.beginSelection();
+    Printer::pause.run=true;
+    HAL::allowInterrupts();
+    q.clear();
+    basePulses=0;
+    for (unsigned i=0;i<2;++i) q.publishTask(QueueTask::Pause);
+    for (unsigned i=0;i<2;++i) {
+        auto& m=q.writeSlot();
+        m=segment();
+        deposit(m,1);
+        MotionPlanner::updateLookahead(q);
+        m.joinFlags|=FLAG_JOIN_HOST;
+        {
+            InterruptProtectedBlock lock;
+            assert(layer.publish(m,20,true,false,true,160));
+        }
+        const bool shared=q.storeRepeat();
+        assert(shared==bool(i));
+        if (!shared) q.publish(true);
+        q.extendLookahead();
+        assert(q.count()==3 && layer.minimumHeight()==0);
+    }
+    for (unsigned i=0;i<2;++i) {
+        q.activateFront();
+        q.retireFront();
+        HAL::allowInterrupts();
+    }
+    auto& pair=*q.activateFront();
+    Timer::initializeQueuedPath(pair);
+    Timer::startQueuedEnergy(pair);
+    for (unsigned i=0;i<length;++i) {
+        if (i==2) {
+            InterruptProtectedBlock lock;
+            assert(basePulses==1 && layer.eligible(&pair,20,true,true));
+            assert(control.beginObservationLocked() && control.prepareObservationLocked());
+        }
+        if (pause && i+1==length/2) Printer::pause.run=false;
+        Timer::performMove<FOR_QUEUE>(&pair);
+    }
+    assert(q.count()==1 && q.active()==&pair && (pair.flags & FLAG_REPEAT_DONE));
+    assert(pair.stepsRemaining==length && basePulses==1 && layer.continuesAtMinimum(&pair,20));
+    assert((Timer::queuedRate==0)==pause);
+    {
+        InterruptProtectedBlock lock;
+        assert(control.takeObservationLocked()==!pause && "repeat observation survived rest or lost continuity");
+        assert(!control.takeObservationLocked());
+    }
+    if (pause) {
+        assert(Timer::stepClocks[FOR_QUEUE].epochs==2);
+        Printer::pause.run=true;
+        Timer::startQueuedEnergy(pair);
+    }
+    for (unsigned i=0;i<length;++i) Timer::performMove<FOR_QUEUE>(&pair);
+    assert(basePulses==2 && !q.count() && !q.active());
+    HAL::allowInterrupts();
+}
+
 // Same travel in 12 short G1s. Sum armed nominal periods, excluding
 // warmup, timer overhead and any UART starvation.
 static void straight(bool grid,bool pack) {
@@ -627,6 +686,8 @@ int main() {
     repeatRetirement();
     fallingLimit();
     energyLimits();
+    repeatedObservation(false);
+    repeatedObservation(true);
     for (unsigned steps : {16u,32u,8u})
     for (unsigned copies=1;copies<=(steps==16 ? 2u : 1u);++copies)
     for (unsigned reason=0; reason<3; ++reason) {
