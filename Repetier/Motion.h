@@ -128,8 +128,8 @@ private:
         float speedY;
         float speedZ;
         float speedE;
-        // Only the last pair reads the reciprocal. Once the following
-        // pair is published this word can hold the suffix braking bound.
+        // Only the pair planner reads the reciprocal. After publishing
+        // the successor this word can hold the suffix braking bound.
         float invFullSpeed;
         uint32_t gridExit() const {
             uint32_t energy;

@@ -96,13 +96,13 @@ def rolling(img, pc, steps, rates, name, repeat=False):
         data[Q["count_"]] = count
 
         # Independent minimum over all later junctions and the stop at
-        # the end of the penultimate slot. Compare every byte, including
-        # the two protected fronts and both unmarked tail slots.
+        # the end of the last slot. Compare every byte, including
+        # the two protected fronts and the unmarked open tail.
         expected = data[:]
         gain = 2*ACCEL*steps*(2 if repeat else 1)
-        for i in range(2,count-2):
-            end = (count-2-i)*gain
-            bounds = [min(peaks[j:j+2])**2+(j-i)*gain for j in range(i,count-2)]
+        for i in range(2,count-1):
+            end = (count-1-i)*gain
+            bounds = [min(peaks[j:j+2])**2+(j-i)*gain for j in range(i,count-1)]
             expected[slots[i]+F["joinFlags"]] |= GRID
             struct.pack_into("<I",expected,slots[i]+EXIT,min([end]+bounds))
         result = invoke(img,pc,data,expected)

@@ -236,7 +236,7 @@ long StepExecutor::performQueueMove() {
         }
         }
 
-        // Lookahead holds a block until it has refreshed a queued step profile.
+        // A blocked slot must never arm a step.
         if (move->isBlocked()) {
             queue.releaseFront();
             return 2000;

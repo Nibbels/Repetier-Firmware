@@ -149,15 +149,13 @@ uint32_t MoveQueue::gridGain(const PrintLine& move) {
     return g>=(1UL<<30) ? 1UL<<30 : uint32_t(g);
 }
 
-// Foreground, after publishing. The newest slot can still be
-// blocked by the next append. Never count its length for braking.
-// The penultimate slot is therefore the guaranteed stop point.
+// Foreground, after publishing. Future appends cannot block any
+// published slot. Start with rest at the end of the newest one.
 void MoveQueue::extendLookahead() {
     uint8_t right=writeIndex_;
     previousIndex(right);
-    previousIndex(right);
     uint32_t suffix=0;
-    for (uint8_t depth=3; count_>=depth+2; ++depth) {
+    for (uint8_t depth=2; count_>=depth+2; ++depth) {
         uint8_t left=right;
         previousIndex(left);
         PrintLine& a=slot(left);
@@ -166,7 +164,7 @@ void MoveQueue::extendLookahead() {
         // motor mask and junction. Only the new link needs checking.
         // Older missing links ended the preceding append at a barrier
         // or already belonged to the protected prefix.
-        if (depth==3 ? !sameGrid(a,b) :
+        if (depth==2 ? !sameGrid(a,b) :
                 (a.flags & FLAG_QUEUE_TASK) || !(a.joinFlags & FLAG_JOIN_GRID)) break;
         const uint16_t speed=a.stepProfile.vMax < b.stepProfile.vMax
             ? a.stepProfile.vMax : b.stepProfile.vMax;

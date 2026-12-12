@@ -202,8 +202,7 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
         p->joinFlags |= FLAG_JOIN_HOST;
     if (pathOptimize)
         Printer::extrusionOutput.postponeRelaxation();
-    if (ordinaryHost && queue.storeRepeat()) return QueueMoveResult::Published;
-    queue.publish(true);
+    if (!ordinaryHost || !queue.storeRepeat()) queue.publish(true);
     if (ordinaryHost) queue.extendLookahead();
     return QueueMoveResult::Published;
 } // prepareQueueMove

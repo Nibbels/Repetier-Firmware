@@ -79,8 +79,8 @@ static PrintLine segment() {
     return m;
 }
 
-// The first two protected slots are warmup stand-ins. Leave the last
-// published slot blocked to model an append interrupted indefinitely.
+// The first two protected slots are warmup stand-ins. A final blocked
+// sentinel must never contribute any length to the braking horizon.
 static void prepare(unsigned copies) {
     HAL::allowInterrupts();
     q.clear();
@@ -95,6 +95,7 @@ static void prepare(unsigned copies) {
         m=segment();
         MotionPlanner::updateLookahead(q);
         m.joinFlags |= FLAG_JOIN_HOST;
+        if (i==segments) m.block();
         if (copies==2 && i<segments) assert(!q.storeRepeat());
         q.publish(true);
         q.extendLookahead();
@@ -104,6 +105,7 @@ static void prepare(unsigned copies) {
             MotionPlanner::updateLookahead(q);
             again.joinFlags |= FLAG_JOIN_HOST;
             assert(q.storeRepeat() && q.count()==i+3);
+            q.extendLookahead();
         }
     }
     for (unsigned i=0; i<2; ++i) {
@@ -120,7 +122,7 @@ static void prepare(unsigned copies) {
             assert(m.lookahead.gridExit()==std::min(peak*peak,(segments-1-i)*length*rise*copies));
         }
     }
-    q.slot(index).block();
+    assert(q.slot(index).isBlocked());
 }
 
 // Request stop, pause or a direct owner AFTER arming slot cut. That step
@@ -168,7 +170,7 @@ static void barriers() {
     // a closed pair join or different step proportions stop propagation.
     for (int kind=0; kind<14; ++kind) {
         q.clear();
-        for (int i=0; i<5; ++i) {
+        for (int i=0; i<4; ++i) {
             auto& m=q.writeSlot();
             m=segment();
             m.joinFlags=FLAG_JOIN_HOST|FLAG_JOIN_STEP_PROFILE_READY;
@@ -202,7 +204,7 @@ static void barriers() {
         }
         q.extendLookahead();
         auto index=q.readIndex();
-        for (int i=0; i<5; ++i,MoveQueue::nextIndex(index))
+        for (int i=0; i<4; ++i,MoveQueue::nextIndex(index))
             assert(!(q.slot(index).joinFlags & FLAG_JOIN_GRID));
     }
 }
@@ -212,7 +214,7 @@ static void retirement() {
     // publication. The occupancy recheck must leave its word intact.
     HAL::allowInterrupts();
     q.clear();
-    for (int i=0; i<5; ++i) {
+    for (int i=0; i<4; ++i) {
         q.writeSlot()=segment();
         q.writeSlot().joinFlags=FLAG_JOIN_HOST|FLAG_JOIN_STEP_PROFILE_READY;
         q.writeSlot().stepProfile.vStart=q.writeSlot().stepProfile.vEnd=100;
@@ -226,7 +228,7 @@ static void retirement() {
         HAL::allowInterrupts();
     };
     q.extendLookahead();
-    assert(!beforeLock && q.count()==4 && !(q.following()->joinFlags & FLAG_JOIN_GRID));
+    assert(!beforeLock && q.count()==3 && !(q.following()->joinFlags & FLAG_JOIN_GRID));
     assert(q.following()->lookahead.invFullSpeed==segment().lookahead.invFullSpeed);
 }
 
@@ -297,6 +299,12 @@ static void straight(bool grid,bool pack) {
     for (unsigned i=1;i<=192;++i) {
         const auto& clock=Timer::stepClocks[FOR_QUEUE];
         ticks+=period;
+        if (grid) {
+            const unsigned squared=std::min(i,192-i)*rise;
+            const unsigned rate=unsigned(std::sqrt(double(squared)));
+            assert(clock.ticks==squared && clock.peak==rate);
+            assert(period==(32000000u+previous+rate-1)/(previous+rate));
+        }
         if (falling && clock.peak>previous) ++valleys;
         if (clock.peak!=previous) falling=clock.peak<previous;
         previous=clock.peak;
@@ -305,6 +313,8 @@ static void straight(bool grid,bool pack) {
         period=Timer::performMove<FOR_QUEUE>(q.active());
     }
     assert(!q.count() && !q.active());
+    if (grid) assert(!valleys && ticks==1136218);
+    else assert(valleys==9 && ticks==1506464);
     std::printf(" valleys=%u ticks=%u\n",valleys,ticks);
 }
 

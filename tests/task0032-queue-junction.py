@@ -89,7 +89,7 @@ public:
     static void unfittedRampSteps(const PrintLine&,uint32_t&,uint32_t&);
     static void prepareStepProfile(PrintLine&);
     static void updateLookahead(MoveQueue&);
-    static void limitJunction(PrintLine&,PrintLine&);
+    static uint16_t limitJunction(const PrintLine&,PrintLine&,uint32_t);
 };
 ''' + actual + r'''
 // Test-only original pair from d15be417. Keep exact float order and
@@ -204,7 +204,11 @@ int main(){
             referenceJunction(refP,refN);
         retiring=&q;retireOnUnlock=i%7==0;
         MotionPlanner::updateLookahead(q);
-        assert(p.stepProfile.vEnd==refP.stepProfile.vEnd && n.stepProfile.vStart==refN.stepProfile.vStart);
+        if(i%7==0){
+            // Timer1 can reach the old tail during the floating-point
+            // calculation. The writer must then discard both endpoints.
+            assert(!q.n && q.read==q.write && !p.stepProfile.vEnd && !n.stepProfile.vStart);
+        }else assert(p.stepProfile.vEnd==refP.stepProfile.vEnd && n.stepProfile.vStart==refN.stepProfile.vStart);
         assert(n.ready && p.ready && !p.blocked && !n.blocked && n.startFixed);
         assert(n.stepProfile.vEnd==0);
         check(p,n,a,b);
@@ -212,7 +216,6 @@ int main(){
             ++nonzero;
             if(i%3==0)++changedPrimary;
         }
-        if(i%7==0)assert(q.n==1 && q.read==(q.write+23)%24);
     }
     assert(nonzero>500 && changedPrimary>500);
     for(uint8_t read=0;read<24;++read)for(uint8_t count=0;count<=23;++count){
