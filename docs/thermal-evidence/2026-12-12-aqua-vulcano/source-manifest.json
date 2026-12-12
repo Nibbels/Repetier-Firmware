@@ -1,0 +1,134 @@
+{
+  "date": "2026-12-12",
+  "assignment": "Per pasted block: Send M105 present -> Vulcano; receive-only -> Aqua. Actual receive timestamps, no interpolation, deduplicate identical printer/time rows; F fields preserved without interpretation.",
+  "hardware": "Both original-size RF1000/RF2000-family beds, same heating mat per owner; no part cooling fan during tests; hotend heatsink fan not established by these logs; cartridge nominal 40 W unconfirmed; RF2000v2 larger bed not measured.",
+  "unique": {
+    "Aqua": 393,
+    "Vulcano": 427
+  },
+  "files": [
+    {
+      "file": "Eingefügter Text(1).txt",
+      "blocks": [
+        {
+          "printer": "Vulcano",
+          "count": 122,
+          "start": "21:23:16.596",
+          "end": "21:25:30.181"
+        }
+      ]
+    },
+    {
+      "file": "Eingefügter Text (2).txt",
+      "blocks": [
+        {
+          "printer": "Vulcano",
+          "count": 124,
+          "start": "21:25:07.118",
+          "end": "21:27:18.683"
+        }
+      ]
+    },
+    {
+      "file": "Eingefügter Text(4).txt",
+      "blocks": [
+        {
+          "printer": "Aqua",
+          "count": 169,
+          "start": "21:33:09.646",
+          "end": "21:36:10.104"
+        }
+      ]
+    },
+    {
+      "file": "Eingefügter Text (2)(2).txt",
+      "blocks": [
+        {
+          "printer": "Vulcano",
+          "count": 128,
+          "start": "21:34:06.049",
+          "end": "21:36:27.454"
+        }
+      ]
+    },
+    {
+      "file": "Eingefügter Text (3).txt",
+      "blocks": [
+        {
+          "printer": "Vulcano",
+          "count": 128,
+          "start": "21:34:06.049",
+          "end": "21:36:27.454"
+        }
+      ]
+    },
+    {
+      "file": "Eingefügter Text (4).txt",
+      "blocks": [
+        {
+          "printer": "Vulcano",
+          "count": 127,
+          "start": "21:35:30.291",
+          "end": "21:37:51.668"
+        }
+      ]
+    },
+    {
+      "file": "Eingefügter Text(3).txt",
+      "blocks": [
+        {
+          "printer": "Vulcano",
+          "count": 123,
+          "start": "21:23:34.671",
+          "end": "21:25:44.244"
+        },
+        {
+          "printer": "Aqua",
+          "count": 24,
+          "start": "21:31:41.385",
+          "end": "21:32:06.469"
+        },
+        {
+          "printer": "Aqua",
+          "count": 169,
+          "start": "21:31:01.237",
+          "end": "21:34:06.778"
+        }
+      ]
+    },
+    {
+      "file": "Eingefügter Text(2).txt",
+      "blocks": [
+        {
+          "printer": "Aqua",
+          "count": 168,
+          "start": "21:29:05.844",
+          "end": "21:32:06.469"
+        }
+      ]
+    },
+    {
+      "file": "Eingefügter Text (2)(1).txt",
+      "blocks": [
+        {
+          "printer": "Vulcano",
+          "count": 123,
+          "start": "21:23:34.671",
+          "end": "21:25:44.244"
+        },
+        {
+          "printer": "Aqua",
+          "count": 24,
+          "start": "21:31:41.385",
+          "end": "21:32:06.469"
+        },
+        {
+          "printer": "Aqua",
+          "count": 169,
+          "start": "21:31:01.237",
+          "end": "21:34:06.778"
+        }
+      ]
+    }
+  ]
+}

@@ -61,6 +61,10 @@ For PID waits, readiness separately requires absolute error at most 1 C and abso
 
 Klipper's separate 3-second MCU output-update permission is another layer, not a thermal-rise bound. Its Python observer runs on the host. A small logical state does not establish an AVR Flash, SRAM or timing cost for our firmware.
 
+## Physical measurement follow-up — 12 December 2026
+
+The owner supplied Aqua/Vulcano M105 evidence with Part-Fan OFF, both RF1000/RF2000-size beds and the same mat type; estimated 40 W cartridges are unconfirmed. [Physical evidence, complete normalized rows, target events, reproducible diagnostic and limitations](../../docs/thermal-evidence/2026-12-12-aqua-vulcano/README.md). The larger RF2000v2 bed was not measured. All six source-derived observers (including the narrow gap-only candidate) show zero violated predicates on 60 sampled trajectories each; old Repetier's 300-s bed period has no completed check. Synthetic plateaus and disturbance controls expose differences, but actual Part-Fan/load and weaker-cartridge tests remain absent. Keep existing numerical protection baseline, qualify the narrow phase repair first; do not import new deadline, PID model or foreign hold numbers without demonstrated need. No firmware change or new release claim.
+
 ## Consequences for the existing CU057 investigation
 
 1. **Keep the bounded phase-coverage investigation first.** Cover None/Full/Hold and the existing 19/20 C boundary without erasing Hold hysteresis or fault confirmation. Compare both inherited and Marlin-style handoff logic against positive/zero duty, fresh constant/slow input, identical targets, real retargets and rollover. This source comparison is not approval of a new constant or a particular patch.
