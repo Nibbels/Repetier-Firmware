@@ -60,8 +60,20 @@ The unchanged maintained build-pair verifier was independently rerun against bot
 
 The comparison used the original qualified Canonical2795 archive (artifact16534401796, SHA-256 `89c02195c2abd5fbe2738bdebd5298652bc071aaae8fec0db596ca8c4c809bce`) with actual summary/image bindings. The actual Canonical2816 thermal log is byte-identical to the repaired complete local replay (`cc8882b54df0a0bade68083c17ab9fcd299d3ba41eec67f23d7e6f1da8f3714c`), including all fifteen new 13.1-second fault cases.
 
-The final A73/IRQ/transport comparison finds unchanged global conditional stack/free-space, continuous masked heater response, lease response and numerical serial-path bounds on all four boards. The shorter X44 Timer1 CFG witness does not increase its cycle bound. Historical owner/progress/release fields that were false in 7b8ddb51 remain false; passing this development gate is not a new full A73/P0 release proof.
+The final A73/IRQ/transport comparison finds unchanged global conditional stack/free-space, continuous masked heater response, lease response and numerical serial-path bounds on all four boards. The shorter X44 Timer1 CFG witness does not increase its cycle bound. The separate actual-image/report review has SHA-256 `9b1460450466859ef75948a730e42f44b0f28005b70acd38e64b2044a3a14c28`; it recomputes every A73 owner fingerprint and all nine IRQ source digests per board. Conditional free-space remains 2032/1801/1781/1938 bytes and the conditional lease-response bounds remain 22868/23725/23725/23112 cycles. Historical owner/progress/release fields that were false in 7b8ddb51 remain false; passing this development gate is not a new full A73/P0 release proof.
 
 Both Supplemental original ZIPs were also downloaded, hash/CRC checked and bound to checkout769 and all fourteen actual tool/source digests. Compare-phase artifact16589130064 SHA-256 `5a2369f8f2590305b1322a4311d3150197d10ab5cd7e23e67470cb6c8bf09989`; cost artifact16588892468 SHA-256 `1d0dfa40f560f129ca93756f57a5bb5a88a6c8dd64d41d5176a29064dffb72d1`. The maintained 3,200,000-operation phase replay reports no premature admission.
 
 These are the existing finite development checks. Conditional IRQ/lease evidence and finite transport/mesh cases do not close general throughput, physical thermal, stack or release obligations. The following CU070 composition is a different image and requires its own exact Main acceptance. This record does not inherit that future result.
+
+## Selective reference retention
+
+Canonical2816 is retained because it is the first actual four-image heterogeneous-cadence reference and the measured pre-cleanup comparator for 5ce, not merely another successful intermediate CI run. The complete independent [four-board capture and consumer](Task0032-heterogeneous-cadence.md) now passes on these exact images. Its versioned producer/oracle sources, fixed inputs and compact result identities support reproduction; generated trace payloads remain outside Git.
+
+- Source artifact 16589599564, 81050186 bytes and original SHA-256 above.
+- Retained path: `Repetier-Firmware-Archive/new-evidence/Task0032/main-2816-769412d1-artifact-16589599564.zip`.
+- Request commit `7df9b73ebbd8af25eb039aeed17931aa56e9c5ef`; [transfer48917285693](https://github.com/Nibbels/RFx000-Evidence-Access/actions/runs/48917285693) SUCCESS, PUT201 and readback PASS with identical bytes and SHA-256.
+- Actual receipt artifact16591710795 was downloaded and CRC/hash checked: 730 bytes, SHA-256 `9fc015ff1ae55633de7a52235f7ce68a0e632fbb120181cb9b267583107645fd`. Its `result.json` confirms both upload and readback against the original final Canonical digest.
+- The first request was rejected before transfer because its request_id exceeded the bridge's 64-character bound. The corrected request above succeeded; the validation-only failure has no firmware/image consequence and no retained duplicate payload.
+
+No additional Native reference upload is needed for the planned canonical before/after trace comparison. Original Native acceptance and its final-archive pair identity remain documented above.
