@@ -30,17 +30,39 @@ def cases():
             for level in (0, 20, 32, 40):
                 yield shape, .05, offset, level, 0, 0, 0
 
+    for length in (.037, .05, .08, .105):
+        for deg in (1, 5, 10, 15, 20, 25, 30, 35, 38, 40, 42, 44, 44.9, 45,
+                    45.1, 46, 48, 50, 54, 60, 65, 68, 71, 77, 80, 85, 89):
+            for level in (0, 20, 32, 40):
+                yield f'angle-{deg}', length, .00271, level, .125, 0, 0
+    for radius in (2, 5, 10, 20, 50):
+        for length in (.025, .05, .1):
+            for level in (0, 20, 32, 40):
+                yield f'radius-{radius}', length, 0, level, .125, 0, 0
+
 
 def line(tag, case):
     shape, length, offset, level, carry, interval, pause = case
     x0, y0 = 10., 10.+offset
+    if shape.startswith('radius-'):
+        x0, y0 = 85., 20.
     data = [tag, 500, carry, level, x0, y0, 0, interval, 50, pause]
     for i in range(1, 501):
         d = length*i
         dx = d/math.sqrt(2)
         x, y = x0+dx, y0+dx*{'tilt05': 1.0005, 'tilt15': 1.0015}.get(shape, 1)
         e = .002*i if length == .05 else d*.04
-        if shape == '3:4':
+        if shape.startswith('angle-'):
+            angle = math.radians(float(shape.split('-')[1]))
+            x = round(x0 + d*math.cos(angle), 3)
+            y = round(y0 + d*math.sin(angle), 3)
+            e = round(d*.04, 5)
+        elif shape.startswith('radius-'):
+            radius = float(shape.split('-')[1])
+            x = round(x0 + radius*math.sin(d/radius), 3)
+            y = round(y0 + radius*(1-math.cos(d/radius)), 3)
+            e = round(d*.04, 5)
+        elif shape == '3:4':
             x, y = x0+.6*d, y0+.8*d
         elif shape in ('arc', 'rounded-arc'):
             # Radius 50 mm, crossing 45 degrees at the midpoint.
@@ -57,16 +79,51 @@ def line(tag, case):
     return ' '.join(map(str, data))+'\n'
 
 
+def compare(control, trial, tests):
+    """Match every input and ledger. Fail on the original phase regression."""
+    keys = "shape length offset L carry us pause".split()
+    before, after = (list(csv.DictReader(stream)) for stream in (control, trial))
+    assert len(before) == len(after) == len(tests)
+    for case, a, b in zip(tests, before, after):
+        assert [a[k] for k in keys] == [b[k] for k in keys] == list(map(str, case))
+        assert a['net'] == b['net'] and a['omitted'] == b['omitted'] == '0'
+        for row in (a, b):
+            assert int(row['ticks']) > 0
+            assert int(row['forward']) - int(row['reverse']) == int(row['net'])
+            assert 0 <= int(row['middle_reverse']) <= int(row['reverse'])
+    for name, start, end in (('phase', 0, 220), ('length', 220, 340),
+                              ('arrival', 340, 556), ('other', 556, 1088),
+                              ('all', 0, len(tests))):
+        if start >= len(tests):
+            continue
+        pairs = list(zip(before[start:end], after[start:end]))
+        elapsed = [100*(int(b['ticks'])/int(a['ticks'])-1) for a, b in pairs]
+        print(name, len(pairs), 'time %', round(min(elapsed), 3), round(max(elapsed), 3))
+        for field in ('ticks', 'reverse', 'middle_reverse', 'dips', 'empty'):
+            changes = [int(b[field])-int(a[field]) for a, b in pairs]
+            print(field, 'lower/same/higher', sum(v < 0 for v in changes),
+                  changes.count(0), sum(v > 0 for v in changes), 'worst delta', max(changes))
+            if name == 'phase':
+                assert max(changes) <= 0
+        if name == 'phase':
+            assert max(elapsed) < 0 and all(int(b['dips']) == 0 for _, b in pairs)
+
+
 def main():
     if not __debug__:
         raise SystemExit('Assertions required')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--matrix-only', action='store_true')
+    parser.add_argument('--compare', nargs=2, type=argparse.FileType('r'),
+                        metavar=('CONTROL', 'TRIAL'), help='compare two complete replay outputs')
     args = parser.parse_args()
     tests = list(cases())
-    assert len(tests) == len(set(tests)) == 596
+    assert len(tests) == len(set(tests)) == 1088
     if args.matrix_only:
         tests = tests[:220]
+    if args.compare:
+        compare(*args.compare, tests)
+        return
     rows = replay((), diagonal=True, unpaced=(line(i, t) for i, t in enumerate(tests)))
     out = csv.writer(sys.stdout, lineterminator='\n')
     out.writerow('shape length offset L carry us pause omitted packed grid pair empty low high dips middle_reverse forward reverse net ticks'.split())
