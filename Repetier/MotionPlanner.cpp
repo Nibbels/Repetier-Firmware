@@ -111,7 +111,7 @@ bool MotionPlanner::prepareAcceleration(PrintLine& move, uint16_t xyAcceleration
 }
 
 __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move, const float axisDistanceMM[4], float feedrate, uint8_t queuedEntries, bool ordinaryHost,
-                                                               uint16_t xyAccelerationLimit, const float* requestedESteps) {
+                                                               uint16_t xyAccelerationLimit, const float* requestedESteps, const MoveTarget* draft) {
     using namespace MotionNumericDomain;
     static_assert(F_CPU == 16000000UL, "requalify motion timing at a different CPU frequency");
     if (xyAccelerationLimit && ordinaryHost)
@@ -242,7 +242,30 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         // Direct/integer geometry has ratio <= 1, including at uint16_t rates.
         const float scale = Extruder::current->advanceL * 65.536f;
         if (!(scale >= 0.0f && scale <= 16384.0f)) return false;
-        const float gain = (eSteps / float(primarySteps)) * scale;
+        // A straight 50 um command alternates 7/8 physical steps at
+        // 152.38 steps/mm. Project fractional E onto the requested axis
+        // increment before both are rounded. Keep all physical geometry,
+        // limits, direction flags and the E carry on their original basis.
+        float advanceSteps = float(primarySteps);
+        const uint8_t axis = move.primaryAxis;
+        const uint8_t other = axis == X_AXIS ? Y_AXIS : X_AXIS;
+        const auto& from = Printer::moveTarget;
+        if (ordinaryHost && draft && scale && eSteps < 1.0f && axis <= Y_AXIS &&
+            !move.isZMove() && !move.isMoveOfAxis(other) &&
+            draft->machineMM(other) == from.machineMM(other) && draft->remainderMM(other) == from.remainderMM(other) &&
+            draft->machineMM(Z_AXIS) == from.machineMM(Z_AXIS) && draft->remainderMM(Z_AXIS) == from.remainderMM(Z_AXIS)) {
+            const float dx = (draft->machineMM(axis) - from.machineMM(axis))
+                           + (draft->remainderMM(axis) - from.remainderMM(axis));
+            const float raw = (move.isPositiveMoveOfAxis(axis) ? dx : -dx) * Printer::stepsPerMm(axis);
+            const float error = fabsf(raw - advanceSteps);
+            // Require a compatible rounding error and limit the relative
+            // change in unquantized gain to 1/8. eSteps/raw <= 1 here.
+            // Leave close matches alone. Applying sub-percent changes
+            // to equal step counts can split an otherwise uniform run.
+            if (raw >= 1.0f && error < 1.0f && error <= 0.125f * raw && error > 0.01f * raw)
+                advanceSteps = raw;
+        }
+        const float gain = (eSteps / advanceSteps) * scale;
         stepProfile.advanceL = uint16_t(gain);
     }
     return true;

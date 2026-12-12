@@ -46,7 +46,7 @@ LEGACY_NO_READ_SCHEMA = 'historical-blocked-tail-no-read'
 LEGACY_SINGLE_READ_SCHEMA = 'historical-blocked-tail-single-read'
 LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGACY_SINGLE_READ_SCHEMA)
 PLANNER_SOURCE_BY_SCHEMA = {
-    queue_witness.LOOKAHEAD_SCHEMA: '23808e03addd9cac760f75d512e3067400c2bc2b35be2f7e2ab4726af1b2fb5e',
+    queue_witness.LOOKAHEAD_SCHEMA: 'bdc1e73d93a5d9f956d1ab6f7eaa34bb3228c4cb939bcfa019aba0aa8fb7dc51',
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }
@@ -153,7 +153,10 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
     The logical depth can now exceed that sample. No generation mapping,
     linked ordering, arrival envelope or register PC follows from these pins.
     The new pair protocol only changes endpoint publication/retirement phase;
-    scalar preparation is unchanged. Historical single-lock sources are
+    scalar pacing is unchanged. The added draft pointer only affects
+    fractional Advance. The quarter-step witness has raw < 1 and
+    retains its previous gain. Recheck all new linked observations.
+    Historical single-lock sources are
     admitted only under their explicit historical protocol, never as current.
     """
     spans = (
@@ -161,7 +164,7 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
          ('ce2c58a78dd31f26bc63e424f72296ed4b421186c15c38dc3fd8513428acb934',)),
         ('Motion.cpp', '__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove',
          '\nint32_t PrintLine::guardedAxisPosition',
-         ('7205fc67b3e319d3c2c27885e8a94644d34c49c328bf98c1d48f8924208f006b',)),
+         ('1a62663ebb5d840aa56975a35096c75bbd4afd40b8c9812690751336d95061b5',)),
         ('MotionPlanner.cpp', None, None,
          (PLANNER_SOURCE_BY_SCHEMA[lookahead_schema],)),
         ('MoveQueue.h', None, None,

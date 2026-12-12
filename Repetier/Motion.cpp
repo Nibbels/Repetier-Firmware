@@ -176,7 +176,7 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
         // exact metric for it and all guarded/internal motion.
         p->setSegmentGeometry(axisDistanceMM, ordinaryHost && occupancy >= MOVE_CACHE_LOW);
         if (!MotionPlanner::prepareCheckedMove(*p, axisDistanceMM, feedrate, occupancy, ordinaryHost, xyAccelerationLimit,
-                                               ordinaryHost ? &extrusion.requestedSteps : nullptr))
+                                               ordinaryHost ? &extrusion.requestedSteps : nullptr, &draft))
             return QueueMoveResult::Rejected;
     }
     if (Printer::blockAll || Printer::printJob.commandsBlocked())

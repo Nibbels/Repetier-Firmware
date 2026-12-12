@@ -416,9 +416,9 @@ class ManifestPlannerForeground:
         elif kind == self.EXTRA_CALLS[2]:
             assert self.expected[line]['primarySteps'] > 0
             assert c.pair(24) == self.base + self.write_index * pl.SLOT_SIZE
-            # Exact non-cloned signature uses r10:r11 for the last pointer.
+            # Exact non-cloned signature keeps r10:r11 for E before the draft pointer.
             name = self.fg.calls[row['function']]['name']
-            assert name == 'MotionPlanner::prepareCheckedMove(PrintLine&, float const*, float, unsigned char, bool, unsigned int, float const*)', name
+            assert name == 'MotionPlanner::prepareCheckedMove(PrintLine&, float const*, float, unsigned char, bool, unsigned int, float const*, MoveTarget const*)', name
             ptr = c.pair(10)
             assert 0x200 <= ptr <= 0x21fc
             bits = bytes(c.mem[ptr:ptr+4])

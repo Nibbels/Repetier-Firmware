@@ -396,6 +396,16 @@ def source_anchors(z,root):
         "RF2000.h":("#define EXT0_STEPS_PER_MM (8.0 * RF_MICRO_STEPS_E)",
             "#define EXT0_STEPS_PER_MM (8.75 * RF_MICRO_STEPS_E)"),
     }
+    # Historical archives used integer primary steps throughout. The new
+    # substep projection keeps gain <= 16384 in its only additional case.
+    planner=z.read(root+"MotionPlanner.cpp").decode()
+    if "float advanceSteps" in planner:
+        original=expected["MotionPlanner.cpp"]
+        expected["MotionPlanner.cpp"]=original[:2]+(
+            "float advanceSteps = float(primarySteps);",
+            "ordinaryHost && draft && scale && eSteps < 1.0f",
+            "raw >= 1.0f && error < 1.0f && error <= 0.125f * raw && error > 0.01f * raw",
+            "advanceSteps = raw;", "(eSteps / advanceSteps) * scale", original[-1])
     # The common board header now owns the unchanged factory feedrate.
     # Historical archived candidates may still own it in each board header.
     common = root+"RFx000Defaults.h"

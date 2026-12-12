@@ -188,6 +188,10 @@ UNIT = 1 << 23
 # Clipping shallow falling grid/repeat peaks within the old horizon
 # preserves each step count and vMax. This transfers only the arrival
 # ceiling, not the distribution of periods or the executor cost.
+# Host Advance uses the unrounded axis increment only for positive
+# fractional E on straight XY. Only the Q16 gain changes, never the
+# nominal E request/steps, physical segments or vMax. Recheck lead,
+# activated joins, physical E service and all linked costs separately.
 PINS = {
     'Repetier/MoveQueue.cpp': 'b5a69b3f0a660e574a57272eb8e163d43a5f614dfa331690ca75a1777d9510da',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
@@ -195,8 +199,8 @@ PINS = {
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': 'f0c19fc90ef8ed8acf250db1256d1c8b1636a8a0557a7f65194d4529243517bf',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
-    'Repetier/Motion.cpp': 'a5758ece094ab11caac1937124fa5c6a793d8d2de7491d5423311f7e130303dd',
-    'Repetier/MotionPlanner.cpp': '23808e03addd9cac760f75d512e3067400c2bc2b35be2f7e2ab4726af1b2fb5e',
+    'Repetier/Motion.cpp': 'c27b9e35e0d2206b2de4462b54c56ba253a280f2bd7bf481a160a8f8abfb84ac',
+    'Repetier/MotionPlanner.cpp': 'bdc1e73d93a5d9f956d1ab6f7eaa34bb3228c4cb939bcfa019aba0aa8fb7dc51',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
     'Repetier/MoveQueue.h': 'a7142f285bf5032a2f8120a51791fa2a9926b52433dacab72dae83b2d423c7b6',
     'Repetier/StepExecutor.cpp': '20879a9a71ad2856b86d41d7528a9a6c3eb549513bba43e26ae5a11bda5a37fe',

@@ -191,7 +191,9 @@ for (bool slope : {false,true}) {
             metric(um,slope,eScale,0.04,advance,100,6);
             for (unsigned speed : {20u,60u,100u}) {
                 const auto pairs=metric(um,slope,eScale,0.04,advance,speed,EXT0_MAX_START_FEEDRATE);
-                if (!advance && !slope && um==50) assert(pairs==0);
+                // Every 50 um command uses the same unrounded axis basis
+                // even though integer X alternates 7/8 and E alternates 0/1.
+                if (!slope && um==50) assert(pairs==0);
             }
         }
 }
@@ -201,3 +203,38 @@ for (unsigned advance : {0u,35u}) {
     assert(!metric(50,false,256,1.0/12.8,advance,100,6));
 }
 assert(!metric(50,false,256,0.04,0,60,6));
+
+// Check the gain itself against independent exact binary fractions.
+// Suppress neither a real tiny extrusion nor the fractional E carry.
+Printer::extrusionOutput.setAdvanceEnabled(true);
+Extruder::current->advanceL=125; // Q16 multiplier = 8192
+for (unsigned axis : {X_AXIS,Y_AXIS}) {
+    Printer::setStepsPerMm(axis,128);
+    Printer::axisMMPerSteps_[axis]=1.f/128;
+}
+for (unsigned axis : {X_AXIS,Y_AXIS})
+for (int sign : {-1,1}) {
+    const auto check=[&](float requested, float material, unsigned gain, int secondary=-1) {
+        resetPath();
+        Printer::extrusionOutput.postponeRelaxation();
+        Printer::moveTarget.setMachineMM(axis,10.f);
+        Printer::cartesianPlanner.setAxisSteps(axis,1280);
+        MoveTarget draft=Printer::moveTarget;
+        draft.setMachineMM(axis,10.f+sign*requested/128);
+        draft.setMachineMM(E_AXIS,material/256);
+        // A sub-step secondary change is still a change to the path.
+        if (secondary>=0) draft.setMachineMM(secondary,0.125f*Printer::mmPerStep(secondary));
+        assert(PrintLine::prepareQueueMoveActual(draft,QueueMoveMode::Ordinary,true,20,false,0,true)
+               ==QueueMoveResult::Published);
+        auto& m=ring.slot(ring.readIndex());
+        assert(m.isPositiveMoveOfAxis(axis)==(sign>0));
+        assert(m.stepProfile.advanceL==gain && m.joinFlags & FLAG_JOIN_EXTRUDING);
+        assert(float(m.delta[E_AXIS])+Printer::extrusionPlanner.stepRemainder()==material);
+    };
+    check(7.625f,0.5f,537);   // floor(4096 / 7.625)
+    check(7.625f,0.5f,512,axis==X_AXIS ? Y_AXIS : X_AXIS);
+    check(7.625f,0.5f,512,Z_AXIS);
+    check(7.625f,1.f,1024);   // integer E request
+    check(1.625f,0.5f,2048);  // > 1/8 relative gain change
+    check(7.9375f,0.5f,512);  // < 1% jitter around eight steps
+}
