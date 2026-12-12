@@ -185,8 +185,13 @@ def review_elapsed_arrival_source(z,root):
     spans=(
         ("HAL.cpp","// Compute the full-width bookkeeping before sampling",
          "\n#if !defined X19_PIN","1a7975dfb5a8bd5b632e573151bc2d3069b1f84ec3541ae6f77fd3486cd0af49"),
+        # Task0043 6b859027 adds only nominalBalanceLocked(): a const,
+        # IRQ-excluded int32(pending)-lead snapshot for SenseOffset. Removing
+        # that getter/comment reproduces the qualified 60f7f0bc class exactly.
+        # It changes no E state, timer register, rearm or pulse chronology;
+        # actual foreground-mask/linked ownership bounds remain mandatory.
         ("ExtrusionOutput.h","class ExtrusionOutput {",None,
-         "60f7f0bc0994f592ca772ae48361cbfbee7ad8a7e321273aa440a170ea0294a1"),
+         "8f52820c9e9e527eb1ad53f8810b56dffce95331eea5b443fad30cf7273f8eb5"),
         ("PhysicalEClock.h","constexpr uint32_t timerHz","\ninline uint32_t bits",
          "f1765a892305720d2e1128c68e6d3fdd3965270fb51e9617f94f10138b5dc8e4"),
         ("PhysicalEClock.h","inline uint8_t takeOffset","\n}\n}",
@@ -206,8 +211,8 @@ def review_elapsed_arrival_source(z,root):
         source=z.read(root+name).decode()
         i=source.index(start)
         if end is None:
-            # The removed outer guard left its blank line. The selected
-            # ExtrusionOutput class span is byte-identical to the old pin.
+            # Retain the reviewed complete class and its exact terminator;
+            # do not strip the new snapshot or ignore future owner changes.
             assert source.endswith("\n\n")
             j=len(source)-1
         else:

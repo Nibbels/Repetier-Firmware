@@ -1,0 +1,163 @@
+# Task0043: bounded qualification repair, 12 December 2026
+
+## Scope and acceptance boundary
+
+The installed standard SenseOffset runtime has two remaining proof failures in
+[Canonical #2815](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48891299445).
+This repair changes maintained proof tools/tests and current documentation. It
+does not change firmware behavior or remove Digit CMP. The original hosted run
+remains failed. Local replays of its exact images diagnose and validate these
+specific repairs; a fresh complete three-workflow qualification must test the
+current PR composition. [Current task](../../../coordination/tasks/Task0043.md).
+
+| Original identity | Exact value |
+| --- | --- |
+| Runtime source head | `1e2388c5d84c6b9524d6d6d27b2fe2c64904a855` |
+| Published documentation successor before repair | `3c7fa773f04bb6e1a48b42979940b3fe383da5d1` |
+| Tested PR merge | `15f08f5da181864da6f5ea64f5ff6c83b3bdef12` |
+| Actual Main parent | `de05cafd8ebd027636b58f34dd9d47d58209cdf0` |
+| Firmware subtree | `56ed565c6975903f911e6dd72ad226958990baca` |
+| Canonical run / artifact | `48891299445` / `16580483272` |
+| Downloaded outer ZIP | 39,655,415 bytes; SHA-256 `79c9f1197f0f19f4b5b70a3f9f3f02de5397a38158e63b3d3df1bd5eb248a97f` |
+| CI-internal A73/IRQ input ZIP, not included in that download | SHA-256 `52b932fd3dfe54f0a8ae4e3fb640b4be8409c6e10a65030f71dd239c9155b19e` |
+
+The downloaded archive passes all member CRCs and contains the four original
+ELFs/HEX images, corresponding source and resource summaries. Each ELF hash was
+checked against the original summary. No substitute locally compiled image is
+used for the diagnoses below. Native/CMake/Pair #1251 and Supplemental #1771
+passed on the original candidate; neither makes the failed Canonical run green.
+
+## E-arrival source review
+
+The exact whole-class pin in `advance_service.py` predates the read-only
+`ExtrusionOutput::nominalBalanceLocked()` snapshot added in
+[`6b859027`](https://github.com/Nibbels/Repetier-Firmware/commit/6b85902725e21c0185b0d622fba4c5090d71dfd9).
+Removing exactly its two comment lines and one getter line for comparison
+reproduces the previously qualified class byte for byte. The two productive
+calls are in `PressureFeatures.cpp` under `InterruptProtectedBlock`. The getter
+reads the signed pending-minus-lead balance; it does not change E state,
+timer ownership, direction delay, rearm or pulse chronology.
+
+The repair replaces the reviewed whole-class SHA-256
+`60f7f0bc0994f592ca772ae48361cbfbee7ad8a7e321273aa440a170ea0294a1`
+with
+`8f52820c9e9e527eb1ad53f8810b56dffce95331eea5b443fad30cf7273f8eb5`.
+It keeps all six exact source spans, the exact terminator and the complete
+eight-assignment timer-register inventory. It neither strips the getter from
+future reviews nor accepts multiple alternative implementations.
+
+Seven new independent mutations must fail at their own source/owner guard:
+getter writes E state, reset loses cooldown, direction delay changes, pulse
+loses the full cooldown, masked start loses its W1C flag clear, and new raw or
+alias compare-register writers appear outside the reviewed spans. Existing
+queue and ACK mutation checks remain. The E-clock owner replay separately
+passes 1,310,720 start cases, 15,360 direction-reset cases and 3,276 services.
+
+### Complete original-image diagnostic
+
+Original reports are not rewritten to bypass their archive identities. The
+unchanged A73 and IRQ generators were rerun with their normal complete flags
+and NetworkX 3.4.2 on the verified outer ZIP. A deep comparison confirms that
+every original finding, image hash and bound is identical; only the honestly
+regenerated archive identity differs. The repaired arrival gate and both
+downstream gates then run normally against those reports and the same ZIP.
+
+| Complete diagnostic | Result on all four original images |
+| --- | --- |
+| Linked A73 | PASS; original findings unchanged |
+| IRQ/mask/CPU, including constant PWM, Timer1 owner budget and PWM sample state | PASS; original findings unchanged |
+| E-arrival/Advance service | PASS; 4,161,536 phase cases and 37,800 arithmetic cases |
+| E-demand window | PASS; 243,634 arithmetic cases |
+| E-service admission | PASS; 346,511 arithmetic and 309,331 compressed chain-envelope cases |
+
+The rearm/disarm upper bounds remain 3,892 / 4,469 / 4,469 / 4,049 CPU cycles
+for RF1000 / RF2000 / RF2000v2 / RF2000-X44. All are below the unchanged
+16,320-cycle next-equality boundary. These finite proof results do not replace
+new-image qualification or the remaining global Task0032/0036 obligations.
+
+## Actual UART ingress during live mesh storage
+
+The original RF2000 failure is reproducible with its exact ELF: all 200 input
+bytes are received and retired without loss, but the fixed 85-ms host schedule
+offers no ingress during the storage interval. The external host has 63 bytes
+of credit, with at most six 10-byte frames charged. Its credit can return only
+after a matching complete physical ACK and the existing 640-cycle receive
+delay. At storage start, all already funded frames have finished and the
+remaining commands await an ACK after storage. This is absent test coverage,
+not evidence that the firmware loses incoming bytes.
+
+In that original RF2000 trace, storage spans CPU cycles 1,591,432..1,830,778.
+Fifteen commands were funded before storage; the last offered byte completed
+at 1,590,376, just 1,056 cycles before storage began. Sixty bytes remain
+charged. The next ACK completes on the wire at 1,914,752; its host receipt is
+at 1,915,392, and the next observation funds command 16 at 1,915,393.
+
+The original schedule remains in the matrix. Only its final missing-ingress
+assertion may yield an explicitly negative coverage control, and only after
+all storage, motion, peripheral, DMS, temperature, RX/TX, ACK and TWI oracles
+have run. The credit ledger must independently prove the exhausted six-frame
+window, completion of every funded frame before storage, pending unoffered
+frames, no credit event during storage, and the real later ACK funding the next
+frame. The result uses `actualMeshIngressCoverageControl` with
+`positiveIngressCoverage=false`; it is never an `actualMeshLiveService` row.
+Any other failure remains fatal. Direct callers remain strict by default.
+
+### Required additional positive case
+
+Starting all traffic at 100 ms was rejected: the unchanged independent RX/TX
+duplex oracle failed on all four original ELFs. That probe is not qualification.
+
+The selected common host policy preserves the first six original frames at
+85..90 ms and imposes a fixed external transmission pause: frame 7 and later
+may not start before 100 ms. Already queued future bytes remain charged, and
+only real matching ACKs return credit. The policy is declared before replay,
+identical for all boards, and never reads storage progress to choose a phase.
+The twenty original frames, their order, 200 bytes, 250,000-baud wire timing,
+63-byte credit and 1-ms minimum frame-start spacing remain unchanged. The
+127-byte case and overcredit negative controls remain required as before.
+
+This added case must show actual RX completion strictly inside the observed
+storage interval as well as the existing independent RX/TX duplex witness.
+Missing, boundary-only or forged RX observations cannot satisfy the positive
+gate. Focused host tests also check the unchanged six-frame prefix, the fixed
+tail boundary, charged future bytes, ordering and complete ACK-driven credit
+return. Invalid or premature ACKs remain rejected.
+
+### Four-image result
+
+The declared three-case matrix passes on all four original #2815 images,
+including applicable early/late peripheral ordering variants: 14 total rows.
+The fixed additional positive case produces the following finite observations.
+
+| Board | Storage interval, CPU cycles | Service, ms | RX bytes during storage | RX completions overlapping TX frames |
+| --- | --- | ---: | ---: | ---: |
+| RF1000 | 1,568,396..1,794,910 | 14.157125 | 60 | 8 |
+| RF2000 | 1,566,494..1,823,508 | 16.063375 | 60 | 16 |
+| RF2000v2 | 1,571,066..1,830,351 | 16.2053125 | 60 | 12 |
+| RF2000-X44 | 1,576,326..1,818,006 | 15.105 | 60 | 13 |
+
+Each positive case offers, reads and retires all 200 bytes, completes all
+20 real ACKs, and has zero DOR events and firmware loss flags. Both the charged
+byte peak and observed ring upper bound are 60 within the 63-byte limit. These
+service times are finite replay observations, not general WCET or hardware
+bounds. The pure-100-ms rejected probe is excluded from accepted results.
+
+After the matrix, the unused configurable host-start parameter was removed;
+the actual start remains fixed at 85 ms. The negative control was narrowed to
+exactly twenty frames without a tail pause. All 14 stored rows and focused
+host negative controls pass those final predicates. No executable firmware
+input changed in this final API cleanup.
+
+## Evidence handling
+
+This note and the maintained regression source are the Git deliverable. Bulk
+diagnostic JSON, original ZIPs, images and logs remain outside Git. Their source
+identities and normal pipeline reconstruction are explicit above. Select only
+the required accepted-reference or unresolved-failure originals for external
+retention under the existing policy; do not archive every intermediate probe.
+
+Digit CMP remains installed under the owner's separate
+[Flash-reserve decision](../../z-offset/digit-cmp-flash-reserve.md).
+Factory-Off is still a separate implementation obligation. There is no Main
+integration, hardware experiment, flashing or release authorization from this
+proof repair.

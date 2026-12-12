@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check reviewed queue/ACK source spans before expensive linked replays."""
+"""Check reviewed queue/ACK/E-clock source spans before linked replays."""
 
 import importlib.util
 from pathlib import Path
@@ -14,6 +14,7 @@ sys.path.insert(0, str(TOOLS))
 spec = importlib.util.spec_from_file_location("joint_chain_window", TOOLS / "joint-chain-window.py")
 review = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(review)
+from advance_service import review_elapsed_arrival_source
 
 
 def expect_rejection(check, root, filename, start=None):
@@ -114,6 +115,72 @@ def check_observer_dependencies(root):
     return len(cases)
 
 
+def check_elapsed_arrival_dependencies(root):
+    """The read-only balance snapshot does not relax E-clock source review."""
+    class SourceArchive:
+        def read(self, name):
+            return (root / name).read_bytes()
+
+        def namelist(self):
+            return [p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()]
+
+    archive = SourceArchive()
+    baseline = review_elapsed_arrival_source(archive, "")
+    assert baseline["reviewed"] and baseline["linkedOwnershipStillRequired"]
+    assert not baseline["releaseProof"] and len(baseline["sourceSpanSha256"]) == 6
+    cases = (
+        ("ExtrusionOutput.h", "class ExtrusionOutput {",
+         "int32_t nominalBalanceLocked() const { return int32_t(pendingSteps_) - leadSteps_; }",
+         "int32_t nominalBalanceLocked() { clearSteps(); return 0; }"),
+        ("ExtrusionOutput.h", "class ExtrusionOutput {",
+         "cooldownRemaining_ = wait;", "cooldownRemaining_ = 0;"),
+        ("ExtrusionOutput.h", "class ExtrusionOutput {",
+         "advanceDirectionDelay = 40;", "advanceDirectionDelay = 39;"),
+        ("HAL.cpp", "// Compute the full-width bookkeeping before sampling",
+         "cooldownRemaining_ = stepInterval_;", "cooldownRemaining_ = 0;"),
+        ("HAL.cpp", "// Compute the full-width bookkeeping before sampling",
+         "    TIFR0 = _BV(OCF0A);\n    const uint8_t counter = TCNT0;",
+         "    const uint8_t counter = TCNT0;"),
+    )
+    for filename, start, before, after in cases:
+        path = root / filename
+        original = path.read_text()
+        assert original.count(before) == 1, (filename, before)
+        try:
+            path.write_text(original.replace(before, after, 1))
+            try:
+                review_elapsed_arrival_source(archive, "")
+            except AssertionError as error:
+                # Each owner mutation must fail its own exact source span.
+                assert len(error.args) == 1 and isinstance(error.args[0], tuple), error
+                assert error.args[0][1:3] == (filename, start), error
+            else:
+                raise AssertionError(("unreviewed E-clock owner accepted", filename, start))
+        finally:
+            path.write_text(original)
+
+    # A new raw/alias writer outside all selected spans must independently
+    # fail the complete register-owner inventory, not merely a fingerprint.
+    extra = root / "UnreviewedArrivalWriter.cpp"
+    assert not extra.exists()
+    for register in ("OCR0A", "EXTRUDER_OCR"):
+        assignment = register + " = 0;"
+        try:
+            extra.write_text("void unreviewedArrivalWriter() { " + assignment + " }\n")
+            try:
+                review_elapsed_arrival_source(archive, "")
+            except AssertionError as error:
+                assert len(error.args) == 1 and isinstance(error.args[0], tuple), error
+                assert error.args[0][0] == "" and len(error.args[0]) == 2, error
+                assert (extra.name, assignment) in error.args[0][1], error
+            else:
+                raise AssertionError(("unreviewed E-clock register writer accepted", register))
+        finally:
+            extra.unlink()
+    assert review_elapsed_arrival_source(archive, "") == baseline
+    return len(cases) + 2
+
+
 def main():
     firmware = ROOT / "Repetier"
     queue = review.review_prepared_queue_source(firmware)
@@ -162,11 +229,14 @@ def main():
         assert review.review_prepared_queue_source(root) == queue
         prefix_controls = check_prefix_mutations(root)
         observer_controls = check_observer_dependencies(root)
+        arrival_controls = check_elapsed_arrival_dependencies(root)
         assert review.review_prepared_queue_source(root) == queue
     print("Queue and ACK source spans, independent EOF/field mutation controls PASS")
     print(f"Emergency-prefix source spans: 21 pins, {prefix_controls} targeted mutation controls PASS")
     print(f"Queue source dependencies: {len(queue['sourceSpanSha256'])} pins, "
           f"{observer_controls} new activation/callee/flag mutation controls PASS; no linked-cost proof")
+    print(f"E-clock arrival source: 6 exact pins, {arrival_controls} owner/register mutation controls PASS; "
+          "linked ownership and foreground-mask bounds still required")
 
 
 if __name__ == "__main__":
