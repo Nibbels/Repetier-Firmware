@@ -468,7 +468,7 @@ bool EEPROM::storeMicrostepConfiguration(Drv8711::MicrostepGroup group, Drv8711:
     const Field modeField=xy?Field::F_RF_MICRO_STEPS_XY:Field::F_RF_MICRO_STEPS_E;
     const uint8_t members=xy?1:NUM_EXTRUDER;
     const Field firstSteps=xy?Field::F_XYAXIS_STEPS_PER_MM:Field::F_E0_STEPS_PER_MM;
-    Patch edits[3];
+    Patch edits[1+NUM_EXTRUDER];
     edits[0]=Patch::byte(modeField,modeValue(mode));
     auto s=session();
     {
@@ -484,10 +484,11 @@ bool EEPROM::storeMicrostepConfiguration(Drv8711::MicrostepGroup group, Drv8711:
             const Field f=at(firstSteps,member*CalibrationStride);
             const float steps=(xy?Printer::stepsPerMm(X_AXIS):extruder[member].stepsPerMM)*factor;
             if(xy) {
+                // validBlock below checks the common resolution. Check both
+                // live travel lengths too, as these can differ from EEPROM.
                 if(Printer::stepsPerMm(X_AXIS)!=Printer::stepsPerMm(Y_AXIS) ||
                    !MotionNumericDomain::cartesianGeometry(steps,Printer::axisLengthMm(X_AXIS),0) ||
-                   !MotionNumericDomain::cartesianGeometry(steps,Printer::axisLengthMm(Y_AXIS),0) ||
-                   !MotionNumericDomain::axisResolution(steps,ACCELERATION_MIN_XY,ACCELERATION_MAX_XY))return false;
+                   !MotionNumericDomain::cartesianGeometry(steps,Printer::axisLengthMm(Y_AXIS),0))return false;
             } else if(!MotionNumericDomain::toolCalibration(steps,extruder[member].maxAcceleration,
                        DEFAULT_MANUAL_MM_E,SCRIPT_RETRACT_MM))return false;
             e.f32(f,steps);
@@ -506,7 +507,7 @@ bool EEPROM::storeMicrostepConfiguration(Drv8711::MicrostepGroup group, Drv8711:
         BlockDecoder d(block,data,size);
         if(d.u8(modeField)!=modeValue(mode))return false;
         // Read the complete durable group before touching any driver.
-        float steps[2];
+        float steps[NUM_EXTRUDER];
         for(uint8_t member=0;member<members;++member)
             steps[member]=d.f32(at(firstSteps,member*CalibrationStride));
         if(!d.good())return false;
