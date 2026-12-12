@@ -1,6 +1,6 @@
 # Task0044 – Auswahl von Vorschau und Queue am 12.12.2026
 
-**Ausgewählt sind zwei dekodierte Befehle und 40 physische Bewegungsplätze je Board.** Der [Planer mit dem abgenommenen SenseOffset aus Main](https://github.com/Nibbels/Repetier-Firmware/commit/5e2798e4dec3122d86f74b90adb9d9ac90201f89) und sein [zusätzlicher Aktivierungstest](https://github.com/Nibbels/Repetier-Firmware/commit/893791ee1d4b99622e19d8dc450e57f21da04267) liegen auf dem Arbeitszweig. Der gemeinsame Stand passt auf RF2000 und RF2000v2 noch nicht ins Flash. 0032 koordiniert die spätere Integration. [Offene Prüfungen und zwei getrennte Arbeitsaufträge](task0044-workers.md)
+**Ausgewählt sind zwei dekodierte Befehle und 40 physische Bewegungsplätze je Board.** Der [Planer mit dem abgenommenen SenseOffset aus Main](https://github.com/Nibbels/Repetier-Firmware/commit/5e2798e4dec3122d86f74b90adb9d9ac90201f89) und sein [zusätzlicher Aktivierungstest](https://github.com/Nibbels/Repetier-Firmware/commit/893791ee1d4b99622e19d8dc450e57f21da04267) liegen auf dem Arbeitszweig. Die folgenden Ergebnisse beschreiben die ursprüngliche Auswahl. Die [neueren Messungen mit CU057, 0043-Abschluss, M3904-Ausbau und optimierter G1-Aufnahme](task0044-timed-admission.md) zeigen, dass alle vier lokalen Bilder mit beiden Reserven passen. 0032 koordiniert die spätere Integration.
 
 ## Was der Drucker vorausplant
 
@@ -66,4 +66,4 @@ Der [bisherige 26er-Satz](task0044-queue-patch.md#reproduktion-und-offene-abnahm
 
 Die verwendeten lokalen Build-IDs sind 9ebad8c7 für den eigenständigen Planer, 01c6c7f0 für 0044 mit Main und b1650e42 für den Abschlussversuch. Für die Wiederholung sind die verlinkten GitHub-Revisionen und die Firmwarebäume maßgeblich. Die 0044-Firmwarebäume blieben beim Sichern der Tests und Dokumentation unverändert. Die Angaben sind keine exakten GitHub-Actions-Läufe auf den späteren Commit-IDs.
 
-Die lokalen Größenproben und Hostläufe sind Entwicklungsnachweise. Offen bleiben die beiden zu großen Images, die kombinierte Speicher- und Dienstreserve, E-Nachlauf und DMS-Fenster, der Vergleich gegen festgelegte Marlin- und Repetier-Revisionen sowie die Pflichtläufe auf dem tatsächlichen Integrationsstand. Keine Freigabe für Task0038, Gesamtqualifikation oder Gerätetest.
+Die lokalen Größenproben und Hostläufe sind Entwicklungsnachweise. Die damalige Flashlücke ist in der [neuen Diagnose](task0044-timed-admission.md#zusammensetzung-und-speicher) geschlossen. Offen bleiben die kombinierte Speicher- und Dienstreserve, E-Nachlauf und DMS-Fenster, der Vergleich gegen festgelegte Marlin- und Repetier-Revisionen sowie die Pflichtläufe auf dem tatsächlichen Integrationsstand. Keine Freigabe für Task0038, Gesamtqualifikation oder Gerätetest.

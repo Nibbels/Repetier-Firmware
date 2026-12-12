@@ -1,6 +1,6 @@
 # Task0044 – Arbeitsaufträge für Flash und G1-Durchsatz
 
-**Worker A hat die erste Vergleichsrunde abgeschlossen.** Der [neue Auftrag für den Ausbau von M3904](task0044-worker-a-m3904.md) ersetzt für A den früheren Suchauftrag. Worker B arbeitet unabhängig weiter. 0032 behält Main und die gemeinsame Qualifikation. 0043 behält die Änderungen aus [PR #263](https://github.com/Nibbels/Repetier-Firmware/pull/263). Keine zusätzlichen dauerhaften Branches erforderlich.
+**A und B haben ihre bisherigen Aufträge abgeschlossen.** Der [Ausbau von M3904](task0044-worker-a-m3904.md) liegt mit den Hinweisen zum Wiedereinbau in [#264](https://github.com/Nibbels/Repetier-Firmware/pull/264). B hat die [zeitgekoppelte Messung](task0044-timed-admission.md) geliefert. Die folgenden Originalaufträge bleiben zur Reproduktion erhalten. Nur [B2](#worker-b2) ist ein neuer, optionaler Messauftrag. 0032 behält Main und die gemeinsame Qualifikation.
 
 ## Worker A
 
@@ -25,3 +25,13 @@
 **Vorgehen.** Beginne mit der Referenz. Ersetze anschließend die künstliche Freigabe bei voller Queue im Versuch durch zeitlich begründete Abgänge. Binde den Millisekundentakt für die Nachschubschätzung an die tatsächlich abgelaufenen Takte. Unterscheide reale Timer-Ausführung von einem rückgekoppelten Zeitmodell. Belege mindestens eine aktive Schätzphase und eine Freigabe nach Lücke oder voller Queue. Vergleiche bei L20 und L0 zuerst 1.000 mal 0,05 mm bei Soll 60, dann eine gemischte Folge aus kurzem und langem Weg. Trenne RX, Parser, Vorbereitung, Paarprüfung, Rückwärtslauf und Rest ohne Doppelzählung. Markiere fehlende Interrupt-, TX-, DMS- oder Heizdienste ausdrücklich. Keine Verallgemeinerung des isolierten 16,9-mm/s-Rechenwerts.
 
 **Rückgabe.** Liefere Testdiff, genaue Quell- und Bildidentität, mindestens eine Gegenprobe für veraltete oder nie aktivierte Schätzung und eine kleine Ergebnistabelle. Erfasse Takte je Phase, Durchsatz, Belegung, Geschwindigkeitstäler, Leerlauf, E-Vor- und Rückpulse, Endposition und Stillstand. Bei der Geraden müssen 7.619 X- und netto 512 E-Schritte erhalten bleiben. Benenne den einen gemessenen Engpass mit dem größten vertretbaren Einsparpotenzial. Stoppe vor Produktivänderungen. Bei einer Grenze des Modells gib den kürzesten reproduzierbaren Fall und den fehlenden Nachweis an.
+
+## Worker B2
+
+Untersuche für Task0044 nur die zusätzlichen E-Rückpulse bei L20 in der [gemischten 1.000-G1-Folge](task0044-timed-admission.md). Lies AGENTS.md, coordination/TASKS.md und den Einstieg von 0044. Arbeite in einer isolierten Diagnosekopie. Keine Produktionsänderungen, neuen Branches, PRs, CI oder Hardware. Starte mit dem vorhandenen [RF1000-Test](../tests/task0044-timed-admission.py). Nutze den im Messbericht dokumentierten Stand mit beiden UI-Änderungen für die Referenz 100 → 118. Fehlt das Paket von A, baue die vollständig aus Git reproduzierbare Variante ohne UI-Patches und ermittle deren eigenes Kontrollpaar. Halte Bild und Startzustand innerhalb jedes Vergleichs fest.
+
+**Frage.** Entstehen die zusätzlichen Rückpulse vorwiegend beim Verlassen und Wiederaufbau der Schätzung rund um jeden 13. G1 oder beim Wechsel der gerundeten E-Basisschritte und der Advance-Zielwerte?
+
+1. Stelle bei L20, 20 vorgelegten G1 und Soll 60 mm/s die Läufe mit und ohne Regelung gegenüber. Trenne den Zeitpunkt der Aufnahme vom Ausführen. Ordne die realen E-Flanken über den laufenden Bewegungsindex und die offene E-Anforderung zu. Berücksichtige Verzögerung, zusammen belegte Plätze und den letzten Drain separat.
+2. Ermittle je Position im 13er-Zyklus begrenzte G1, Abschlussrate, E-Basisschritte, Änderung des Vorhalts sowie Vor- und Rückpulse. Zeige am ersten abweichenden Rückpuls die Ereignisfolge. Prüfe mit einer gezielten Gegenprobe, ob die vermutete Ursache trägt. Eine reine Korrelation genügt nicht. Bei L0 darf die positive Folge keine E-Rückpulse erzeugen.
+3. Beende die Untersuchung mit einem kleinen reproduzierbaren Testdiff, einer kurzen Tabelle und dem engsten belegten Schluss. Die Summe muss 9.935 X und netto 668 E, Stillstand und keine Restanforderung ergeben. Ein positiver E-Sollwert allein belegt keinen ausgeführten Schritt. Keine Änderung an Advance, Schätzgrenzen oder Queue. Melde einen konkreten Gegenfall auch dann, wenn er die Ausgangsvermutung widerlegt.
