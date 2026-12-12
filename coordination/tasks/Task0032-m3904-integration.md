@@ -83,7 +83,9 @@ These are actual PR-original measurements, not predictions for a later image. Bo
 
 Static SRAM is unchanged. Conditional foreground stack increases by 6/6/6/39 bytes and IRQ stack decreases by two bytes on each board, leaving 4/4/4/37 fewer conditional free bytes. Do not carry the preceding stack-equality claim forward. The largest closed foreground mask, conditional heater response, lease response and UART bodies match 9503685f. Full timing, stack/nesting, E/DMS service, P0 and physical/release obligations remain open; this candidate acceptance supplies no new general HeatWait-trigger-to-output deadline.
 
-## Incoming Task0044 state
+## Incoming Task0044 state (historical snapshot — superseded)
+
+**Current disposition:** PR265 is now merged at Main64c42da1, exact Main acceptance pending; separate UI candidate PR266 is prepared. See [current 0044 integration record](Task0032-0044-integration.md). The detailed earlier snapshot below remains historical evidence and is not an outstanding merge instruction.
 
 Snapshot: 12 December 2026, 17:55 UTC / 18:55 Europe/Berlin. [PR #265](https://github.com/Nibbels/Repetier-Firmware/pull/265) is OPEN/DRAFT at [0299d786531ccca224ce1de7034e20b68ef7c2d4](https://github.com/Nibbels/Repetier-Firmware/commit/0299d786531ccca224ce1de7034e20b68ef7c2d4). Tested merge `b1420075c96548c85183ae23d24fe59ef1832392` has Main 7daea9f0 and that head as parents. Production tree `bc9325fb73b4125ba378a9064aeb37f8b92c5846` is unchanged by the latest fixture repair. Main 1ed is now accepted; planner design stays with 0044 and its eventual Main integration remains serialized under 0032/0039. Worker A/B are complete; no new worker assignment.
 
