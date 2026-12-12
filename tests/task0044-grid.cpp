@@ -704,6 +704,27 @@ static void supplyWindows() {
     assert(supply.count==1 && !supply.rate);
     record(65,18);
     assert(!supply.count);
+
+    // G1 409 in the mixed replay used to lose an active estimate just
+    // because depth rose from 31 to 32. Keep continuity through 39.
+    while (q.count()<31) q.publishTask(QueueTask::Pause);
+    for (unsigned i=0;i<9;++i) record(8,20+3*i);
+    assert(supply.count==1 && supply.rate==2666);
+    for (unsigned depth=32;depth<=39;++depth) {
+        q.publishTask(QueueTask::Pause);
+        record(8,44+3*(depth-31));
+        assert(supply.count && supply.rate==2666);
+    }
+    // A ceiling already met retires the window. A full producer must
+    // not learn its own wait time and throttle itself indefinitely.
+    auto met=segment(8,2666);
+    met.joinFlags=FLAG_JOIN_HOST;
+    met.primaryAxis=X_AXIS;
+    HAL::nowMs=71;
+    MotionPlanner::recordSupply(met);
+    assert(!supply.count);
+    record(8,74);
+    assert(!supply.count);
     q.clear();
     HAL::nowMs=0;
 }

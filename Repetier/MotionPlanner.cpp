@@ -66,8 +66,12 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
     const uint8_t motor=move.primaryAxis;
     const uint32_t n=move.delta[motor];
     const uint8_t queued=PrintLine::queue.count();
+    // A deep queue may be waiting on the consumer. Do not start a
+    // window there. Retire a running one once supply covers the actual
+    // ceiling, but keep tracking an existing shortage across the boundary.
     if (!(move.joinFlags & FLAG_JOIN_HOST) || motor>Y_AXIS || (move.dir & (16<<Z_AXIS))
-        || !ShortRun::accepts(n) || !queued || queued>=MoveQueue::capacity-8) {
+        || !ShortRun::accepts(n) || !queued
+        || (queued>=MoveQueue::capacity-8 && (!supply.count || !supply.rate || supply.rate>=move.stepProfile.vMax))) {
         supply.count=0;
         return;
     }
@@ -196,14 +200,16 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
     const bool floorHost = ordinaryHost && feedrate <= oneStepPerSecond;
     // A recent estimate replaces the low-fill time penalty only for
     // this short planar run. Around half a ring, match arrival rate.
-    // Outside the dead band bias it by 1/32 to restore buffer depth.
-    // Keep eight free slots for bursts before releasing the throttle.
+    // Bias by 1/32 outside the dead band. With <=8 slots free, allow
+    // 1/8 extra instead of an abrupt jump to full feed. This is a local
+    // ceiling only (31250 + 3906 fits uint16_t), never a filter input.
     uint16_t refill=0;
-    if (ordinaryHost && supply.rate && queuedEntries && queuedEntries<MoveQueue::capacity-8 && !move.isZMove() &&
+    if (ordinaryHost && supply.rate && queuedEntries && !move.isZMove() &&
         supply.continues(move.primaryAxis,primarySteps,HAL::timeInMilliseconds())) {
         refill=supply.rate;
         if (queuedEntries<14) refill-=refill/32;
-        if (queuedEntries>26) refill+=refill/32;
+        if (queuedEntries>=MoveQueue::capacity-8) refill+=refill/8;
+        else if (queuedEntries>26) refill+=refill/32;
     }
     // With at most five slots left only three can still be replanned.
     // Keep the normal low-fill pacing as a second ceiling there.

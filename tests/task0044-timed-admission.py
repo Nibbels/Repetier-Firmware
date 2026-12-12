@@ -145,8 +145,11 @@ class AdmissionCPU(TimedCPU):
             age = (self.sample_time - self.get(self.supply, 4)) & 0xFFFFFFFF
         depth = self.prepared_depth
         short = 2 <= n <= (32 if self.legacy_reentry else 64)
-        eligible = bool(rate and self.get(self.supply + 9) and short and 0 < depth < 32 and age <= 8)
+        end = 32 if self.legacy_reentry else pl.QUEUE_CAPACITY
+        eligible = bool(rate and self.get(self.supply + 9) and short and 0 < depth < end and age <= 8)
         cap = rate - rate // 32 if depth < 14 else rate + rate // 32 if depth > 26 else rate
+        if depth >= 32 and not self.legacy_reentry:
+            cap = rate + rate // 8
         maximum = self.get(slot + pl.V_MAX, 2)
         # Both profiles use 60 mm/s and the test's axis ceilings permit it.
         applied = self.throttle and eligible
@@ -160,6 +163,8 @@ class AdmissionCPU(TimedCPU):
                 requested = CPU_HZ * n / (152.38 * 60)
                 paced = requested + (250000 - requested) * 3 / (depth + 1)
                 cap = min(cap, CPU_HZ // int(paced / n))
+            # Feed wins when a deep queue has enough supply.
+            cap = min(cap, CPU_HZ // int(CPU_HZ / (152.38 * 60)))
             assert maximum == cap, (depth, rate, age, cap, maximum)
         if not self.throttle:
             assert self.masked_rate_reads
