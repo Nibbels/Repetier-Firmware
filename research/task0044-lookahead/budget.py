@@ -85,7 +85,10 @@ def inspect():
     # An additional gain cache would already break the 25-slot envelope.
     assert compact(25) + 4*25 > QUEUE
     assert grouped(48) == 1518 and grouped(48) <= QUEUE < grouped(48, width=4)
+    latch = 5
+    assert grouped(48) + latch == 1523 < QUEUE
     print("Grouped 48-cell model, 6 profiles", grouped(48), "B, delta", grouped(48)-QUEUE)
+    print("With separate exit latch", grouped(48)+latch, "B, delta", grouped(48)+latch-QUEUE)
     print("Old fixed-width projections below")
     print("N    current delta   compact delta   B/slot allowed with fixed overhead")
     for n in (24, 25, 26, 28, 32, 36, 40, 48, 52):
