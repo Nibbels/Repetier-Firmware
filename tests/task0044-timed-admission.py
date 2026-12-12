@@ -256,14 +256,54 @@ def motion_metrics(timer, distance):
                 nominalValleys=turning_points(rates, -1), nominalZeroPulses=rates.count(0))
 
 
+class G1Input:
+    """Feed a verified frame to the linked parser and dispatch queue."""
+    def __init__(self, img):
+        rx, tx = (img.addr("UsbSerial::" + part + "_") for part in ("rx", "tx"))
+        self.fifo = img.addr(ram_symbol(img, "commandQueue"))
+        self.read, self.peek, self.pop_pc = (
+            img.find(f"GCodeInput::{name}(")
+            for name in ("readFromSerial", "peekCurrentCommand", "popCurrentCommand"))
+        self.execute = img.symbols["Commands::executeGCode(GCode*)"]
+        self.rx, self.tx = rx, tx
+
+    def decode(self, c, line, x, e, throttle=None):
+        rx, tx, fifo = self.rx, self.tx, self.fifo
+        # One ready frame is fed from RX; no other arrivals are imposed
+        # when this consumer is occupied. No ring slot is released here.
+        frame = encode_binary_v2_g1(line, dict(x=x, e=e, f=3600))
+        assert len(frame) == 22
+        head = c.get(rx + 128)
+        assert head == c.get(rx + 129)
+        for i, byte in enumerate(frame):
+            c.put(rx + (head + i) % 128, byte)
+        head = (head + len(frame)) % 128
+        c.put(rx + 128, head)
+        depth_before = c.timer.depth
+        if throttle is not None:
+            c.begin(throttle)
+        start = c.timer.foreground_cycle
+        c.run(self.read)
+        parsed = c.timer.foreground_cycle
+        assert c.get(rx + 129) == head and c.get(fifo + QUEUE_COUNT_OFFSET) == 1
+        tail = c.get(tx + 65)
+        assert bytes(c.get(tx + (tail + i) % 64) for i in range((c.get(tx + 64) - tail) % 64)) == f"ok {line}\r\n".encode()
+        c.put(tx + 65, c.get(tx + 64))
+        c.run(self.peek)
+        ptr = c.pair(24)
+        assert ptr in (fifo, fifo + GCODE_SLOT_BYTES) and c.get(ptr + 4, 2) == line and c.get(ptr + 8, 2) == 1
+        assert c.mem[ptr + 10:ptr + 14] == frame[8:12] and c.mem[ptr + 22:ptr + 30] == frame[12:20]
+        return start, parsed, depth_before
+
+    def pop(self, c):
+        c.run(self.pop_pc)
+        assert c.flag(7) and not c.get(self.fifo + QUEUE_COUNT_OFFSET)
+
+
 def trial(img, args, *, cpu_type=AdmissionCPU):
     c, x0 = admission["warm"](img, args.advance, cpu_type)
     timer = c.timer = MotionTimer(c, run_clock=args.mode != "frozen", hold_motion=bool(args.prefill))
-    rx, tx = (img.addr("UsbSerial::" + part + "_") for part in ("rx", "tx"))
-    fifo = img.addr(ram_symbol(img, "commandQueue"))
-    read, peek, pop = (img.find(f"GCodeInput::{name}(")
-                       for name in ("readFromSerial", "peekCurrentCommand", "popCurrentCommand"))
-    execute = img.symbols["Commands::executeGCode(GCode*)"]
+    g1 = G1Input(img)
     rows = []
     phases = Counter()
     subcalls = Counter()
@@ -279,29 +319,7 @@ def trial(img, args, *, cpu_type=AdmissionCPU):
                 timer.start_motion()
         if args.gap_after and line == args.gap_after + 1:
             timer.advance_to(c.cy + 10 * CPU_HZ // 1000)
-        # One ready frame is fed from RX; no other arrivals are imposed
-        # when this consumer is occupied. No ring slot is released here.
-        frame = encode_binary_v2_g1(line, dict(x=x0 + distance, e=e, f=3600))
-        assert len(frame) == 22
-        head = c.get(rx + 128)
-        assert head == c.get(rx + 129)
-        for i, byte in enumerate(frame):
-            c.put(rx + (head + i) % 128, byte)
-        head = (head + len(frame)) % 128
-        c.put(rx + 128, head)
-        depth_before = c.get(c.count_address)
-        c.begin(args.mode != "uncapped")
-        start = timer.foreground_cycle
-        c.run(read)
-        parsed = timer.foreground_cycle
-        assert c.get(rx + 129) == head and c.get(fifo + QUEUE_COUNT_OFFSET) == 1
-        tail = c.get(tx + 65)
-        assert bytes(c.get(tx + (tail + i) % 64) for i in range((c.get(tx + 64) - tail) % 64)) == f"ok {line}\r\n".encode()
-        c.put(tx + 65, c.get(tx + 64))
-        c.run(peek)
-        ptr = c.pair(24)
-        assert ptr in (fifo, fifo + GCODE_SLOT_BYTES) and c.get(ptr + 4, 2) == line and c.get(ptr + 8, 2) == 1
-        assert c.mem[ptr + 10:ptr + 14] == frame[8:12] and c.mem[ptr + 22:ptr + 30] == frame[12:20]
+        start, parsed, depth_before = g1.decode(c, line, x0 + distance, e, args.mode != "uncapped")
         # An already decoded command may wait while a real motion IRQ
         # retires a slot. Exclude this wait from the foreground partition.
         while c.get(c.count_address) == pl.QUEUE_CAPACITY:
@@ -313,11 +331,10 @@ def trial(img, args, *, cpu_type=AdmissionCPU):
         # interrupts during one foreground call. Bound interpreter work
         # while allowing those real cycles to debit the very same CPU.
         try:
-            c.run(execute, limit=1_000_000)
+            c.run(g1.execute, limit=1_000_000)
         except RuntimeError as error:
             raise RuntimeError(f"G1 {line}, cycle {c.cy}, queue depth {timer.depth}") from error
-        c.run(pop)
-        assert c.flag(7) and not c.get(fifo + QUEUE_COUNT_OFFSET)
+        g1.pop(c)
         assert c.estimate is not None and c.publication is not None
         finish = timer.foreground_cycle
         c.recording = False

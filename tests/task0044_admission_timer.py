@@ -206,13 +206,17 @@ class MotionTimer:
         c.cy += 5
         c.pc = vector * 4
 
+    def check_timer1_mask(self):
+        assert self.cpu.get(0x6f) & 2
+
     def complete(self, frame):
         c = self.cpu
         assert c.sp == frame['sp'] and bytes(c.r) == frame['registers']
         assert c.sreg == frame['sreg'] and bytes(c.mem[0x5b:0x5d]) == frame['far']
         vector = frame['vector']
         if vector == TIMER1:
-            assert c.get(0x6f) & 2 and c.cy < self.t1_due
+            self.check_timer1_mask()
+            assert c.cy < self.t1_due
         elif vector == MILLIS:
             elapsed_us = self.vectors[MILLIS] * 1024
             assert c.symget(self.ms, 4) == elapsed_us // 1000
