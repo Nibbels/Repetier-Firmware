@@ -330,9 +330,18 @@ class QueueEnergyBoundaries:
             armToTimerDeadlineBoundaryObserved=False, fullCaseExactPeriodProof=False)
 
 
-def boundary_owner(planner):
+def boundary_owner(planner, *, shared=()):
     owners = sorted([(e['cycle'], e['generation']) for e in planner['pointerSelections']] +
                     [(e['cycle'], None) for e in planner['pointerReleases']])
+    # A repeat activation transfers logical ownership without a pointer write.
+    # Only an explicitly verified shared-slot contract may add these events.
+    for first,second in shared:
+        a,=[e for e in planner['activations'] if e['generation']==second]
+        r,=[e for e in planner['retirements'] if e['generation']==first]
+        assert r['sharedSlotRetained'] is True and r['slot']==a['slot'] and r['cycle']<a['cycle']
+        assert not any(e['generation']==second for e in planner['pointerSelections'])
+        owners.append((a['cycle'],second))
+    owners.sort()
     assert all(a[0] < b[0] for a, b in zip(owners, owners[1:]))
     stamps = [c for c, _ in owners]
     def owner(t):
@@ -399,6 +408,20 @@ def _checked_slot_contract(contract):
             profiles[a]['profile']['maximumRate'], profiles[b]['profile']['maximumRate'])**2
         assert slots[a][-1]['clock']['ticks']==grid[a]
         assert slots[b][0]['entryRate']==slots[a][-1]['clock']['peak']
+    # Short repeated/grid paths can leave a reserved exit below its bound.
+    # This additional contract never changes the legacy distinct-grid check.
+    shared=tuple(contract.get('sharedSlotJoins',()))
+    short_grid=tuple(contract.get('shortGridJoins',()))
+    short_reserves=contract.get('shortExitReserves',{})
+    links=shared+short_grid
+    assert len(links)==len(set(links)) and set(links)<=set(joins)
+    assert not (set(links)&set(grid_links)) and set(short_reserves)=={a for a,b in links}
+    for a,b in links:
+        ceiling=min(profiles[a]['profile']['maximumRate'],profiles[b]['profile']['maximumRate'])**2
+        assert type(short_reserves[a]) is int and 0<slots[a][-1]['clock']['ticks']<=short_reserves[a]<=ceiling
+        assert slots[b][0]['entryRate']==slots[a][-1]['clock']['peak']
+        if (a,b) in shared:
+            assert profiles[a]==profiles[b]
     for g in selected:
         n=profiles[g]['primarySteps'];profile=profiles[g]['profile']
         assert type(n) is int and n>0 and len(slots[g])==n
@@ -408,7 +431,7 @@ def _checked_slot_contract(contract):
         for ordinal,want in enumerate(slots[g],1):
             assert want['ordinal']==ordinal and type(want['ordinal']) is int, ('slot ordinal',g,ordinal)
             assert want['remainingBefore']==n-ordinal+1, ('slot remaining contract',g,ordinal)
-            assert want['profile']==profile and want['exitEnergy']==grid.get(g,profile['endRate']**2)
+            assert want['profile']==profile and want['exitEnergy']==short_reserves.get(g,grid.get(g,profile['endRate']**2))
             assert type(want['periodStoreExpected']) is bool
             assert type(want['period']) is int and 0<want['period']<1<<24
             assert 0<=want['entryRate']<=profile['maximumRate']
@@ -437,7 +460,8 @@ def _slot_boundary_evidence(row, contract):
     assert observations['armToTimerDeadlineBoundaryObserved'] is False
     assert observations['fullCaseExactPeriodProof'] is False
     planner=row['actualPlanner'];generations={g['generation']:g for g in planner['generations']}
-    owner=boundary_owner(planner);events=boundary_events
+    shared=tuple(contract.get('sharedSlotJoins',()))
+    owner=boundary_owner(planner,shared=shared);events=boundary_events
     counts=planner['countEvents'];count_stamps=[e['cycle'] for e in counts]
     completed={g:0 for g in selected}
     def one(rows):
@@ -490,8 +514,21 @@ def _slot_boundary_evidence(row, contract):
         else:
             old_after=record['oldSlotAfter']
             assert old_after['slot']==generations[old]['slot']
-            assert old_after['remaining']==record['before']['profile']['remaining']-record['consumedSlots']
-            if record['after']['generation']==old:
+            new=record['after']['generation']
+            if (old,new) in shared:
+                before,after=record['before'],record['after']
+                assert record['consumedSlots']==before['profile']['remaining']==1
+                assert before['activePointer']==after['activePointer'] and before['readIndex']==after['readIndex']
+                assert before['count']==after['count']
+                assert old_after==after['profile'] and old_after['remaining']==profiles[new]['primarySteps']
+                assert before['profile']['flags']&96==32 and after['profile']['flags']&96==96
+                r=one([r for r in record['retirements'] if r['generation']==old])
+                assert r['sharedSlotRetained'] is True and r['countAfter']==before['count']
+                assert r['slot']==generations[old]['slot']==generations[new]['slot']
+                assert not events(planner['pointerSelections'],irq) and not events(planner['pointerReleases'],irq)
+            else:
+                assert old_after['remaining']==record['before']['profile']['remaining']-record['consumedSlots']
+            if new==old:
                 assert old_after==record['after']['profile'], 'same-owner post-vector slot mismatch'
             if old in slots:profile(old_after,old)
         if record['consumedSlots']:
@@ -575,7 +612,7 @@ def _verify_slot_timer_commits(row, contract, layout):
     assert observations['selectedGenerations']==list(selected)
     records=observations['records']
     assert records and all(isinstance(r.get('timerCommit'),dict) for r in records), 'complete timer observations'
-    planner=row['actualPlanner'];owner=boundary_owner(planner)
+    planner=row['actualPlanner'];owner=boundary_owner(planner,shared=tuple(contract.get('sharedSlotJoins',())))
     states={s['generation']:s for s in planner['generations']}
     assert all(g in states and states[g]['expected']['primarySteps']==profiles[g]['primarySteps'] for g in selected)
     assert all(states[g]['expected']['primaryAxis']==(0 if g in xs else 3) for g in selected)

@@ -948,7 +948,7 @@ def review_timer_source(root, *, grid=False):
     return expected
 
 
-def load_timer_image(document, root, evidence, archive, *, grid=False):
+def load_timer_image(document, root, evidence, archive, *, grid=False, shared=False):
     """Reuse the producer's static image authenticator; never create a CPU."""
     import g1_stream_linked as producer
     assert digest(producer.__file__) == document['observerSourceSha256']['g1_stream_linked.py']
@@ -982,6 +982,31 @@ def load_timer_image(document, root, evidence, archive, *, grid=False):
                  if start <= pc < start+size and op in ('st','std','sts')}
         assert sites and set(sites) <= image._helperAuthenticatedCode
         layout['gridPublication'] = dict(function=name, start=start, size=size, storePcs=sites)
+    if shared:
+        assert grid
+        # All store sites are derived from authenticated instructions, not
+        # addresses claimed in the capture. Repeat can be inlined by LTO.
+        pair, = [n for n in image.symbols if n.startswith('MotionPlanner::updateLookahead(') and image.sizes[n]]
+        layout['pairPublication'] = queue_witness.lookahead_guard_layout(image,pair)
+        names=[n for n in image.symbols if n.startswith('MoveQueue::storeRepeat(') and image.sizes[n]]
+        if not names:
+            names=[n for n in image.symbols if n.startswith('PrintLine::prepareQueueMove(') and image.sizes[n]]
+        repeat,=names
+        start,size=image.symbols[repeat],image.sizes[repeat]
+        count=image.addr('PrintLine::queue')+pl.QUEUE_COUNT
+        gates=[pc for pc,(width,op,args,_) in image.code.items()
+               if start+2<=pc<start+size-8 and width==4 and op=='lds'
+               and int(args[1],0)==count and image.code.get(pc-2,(0,''))[1]=='cli'
+               and image.code.get(pc+4,(0,''))[1]=='cpi'
+               and image.code[pc+4][2][0]==args[0] and int(image.code[pc+4][2][1],0)==3]
+        gate,=gates
+        assert image.code[gate+6][1] in ('brcs','brcc')
+        pcs={pc:bytes(image.flash[pc:pc+width]).hex()
+             for pc,(width,op,_,_) in image.code.items()
+             if start<=pc<start+size and op in ('st','std','sts')}
+        assert set(pcs)|{gate-2,gate,gate+4,gate+6} <= image._helperAuthenticatedCode
+        layout['repeatPublication']=dict(function=repeat,start=start,size=size,guardPc=gate,
+                                         guardBytes=bytes(image.flash[gate-2:gate+8]).hex(),storePcs=pcs)
     binding = dict(testedMerge=document['testedMerge'], archiveSha256=document['archiveSha256'],
         elfSha256=document['elfSha256'], imageAuthentication=provenance,
         sourceSha256=source_review, archiveSourceBindings=staged,

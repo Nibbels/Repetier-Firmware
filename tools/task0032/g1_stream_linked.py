@@ -323,7 +323,7 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     fg.planner = ManifestPlannerForeground(fg, initial, expected, prefixes)
     energy_boundaries = (QueueEnergyBoundaries(fg.planner,
         selected=tuple(s['line'] for s in expected if s['primarySteps']))
-        if name in ('xe-quarter-96', HETEROGENEOUS_CASE_NAME) else None)
+        if name in ('x-quarter-96', 'xe-quarter-96', HETEROGENEOUS_CASE_NAME) else None)
     if energy_boundaries is not None:
         energy_boundaries.observe_timer_commits()
     # Reuse the maintained external-wire scheduling hook. It changes only
