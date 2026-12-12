@@ -2,6 +2,7 @@
 """Actual-source M104/M109 tool admission and wait/off ordering (1/2 hotends)."""
 import os
 from pathlib import Path
+import resource
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -35,6 +36,7 @@ static std::string events;
 static bool motionOK, sensorFault, inhibited, switchOnWait;
 static unsigned postSet;
 static unsigned waitOutcome, waitCalls[3];
+static unsigned heatWaitAborts;
 static bool blockAll, completion, postInhibit;
 static int selected = -1, waited = -1, rejected = -1;
 struct TemperatureController {
@@ -84,6 +86,9 @@ namespace Printer {
     struct { void recordActivity(uint32_t now) { assert(now==7); events += 'A'; } } inactivity;
     struct { void cancel() { events += 'C'; } void schedule(uint32_t) { events += 'R'; } } idleStatus;
     using ::blockAll;
+    // Observe the actual handler's handoff. The real monotonic terminal
+    // owner and physical output cut have separate actual-source witnesses.
+    void stopForHeatWaitFault() { events += 'X'; ++heatWaitAborts; }
 }
 struct Commands {
     enum class MotionWait { QueueAndZ };
@@ -115,7 +120,22 @@ namespace Com {
     }
 }
 #include "handlers.inc"
-int main() {
+int main(int argc, char** argv) {
+    if (argc == 2) {
+        // A short, independent adapter oracle for the actual-source mutants.
+        assert(!std::strcmp(argv[1], "unmet-result") || !std::strcmp(argv[1], "cancelled-result"));
+        waitOutcome = !std::strcmp(argv[1], "unmet-result") ? 2 : 1;
+        for (unsigned i=0; i<NUM_EXTRUDER; ++i)
+            extruder[i] = {{int(i), 80, 20}, uint8_t(i)};
+        motionOK = true;
+        GCode code{200, 0, true, true, false};
+        liveCommand = &code;
+        GCodeCommands::waitForHotend(&code);
+        assert(heatWaitAborts == 1 && "non-Reached M109 must hand off to the terminal owner");
+        assert(events == "CMSAWX" && waited == 0);
+        return 0;
+    }
+    assert(argc == 1);
     unsigned cases = 0, failures = 0;
     bool reported[3] = {};
     for (unsigned cmd = 0; cmd < 3; ++cmd)
@@ -128,13 +148,14 @@ int main() {
     for (bool switchTool : {false,true})
     for (unsigned overwrite=0; overwrite<4; ++overwrite)
     for (unsigned transition=0; transition<4; ++transition)
-    // CU057 returns a typed result. Preserve the existing M109 host-handler
-    // contract for all outcomes; the PauseResume owner interprets the result.
+    // Preserve the full selection/snapshot matrix while distinguishing all
+    // three actual handler outcomes. Only Reached may schedule normal idle.
     for (waitOutcome=0; waitOutcome<(cmd==2 ? 3u : 1u); ++waitOutcome) {
         for (unsigned i=0; i<NUM_EXTRUDER; ++i)
             extruder[i] = {{int(i), float(80+i), unsigned(20+i)}, uint8_t(i)};
         Extruder::current = &extruder[0];
         events.clear(); selected=waited=rejected=-1;
+        heatWaitAborts = 0;
         motionOK=settled; sensorFault=fault; inhibited=deny; switchOnWait=switchTool;
         postSet=transition; blockAll=completion=postInhibit=false;
         GCode code{target, uint8_t(tool), target>=0, explicitTool, cmd==1};
@@ -144,6 +165,7 @@ int main() {
         liveCommand = nullptr;
         std::string expected;
         int expectedSelected=-1, expectedWaited=-1, expectedRejected=-1;
+        unsigned expectedAborts = 0;
         bool invalid=explicitTool && tool>=NUM_EXTRUDER;
         if (invalid) { expected="I"; expectedRejected=tool; }
         else if (fault) expected="F";
@@ -158,12 +180,18 @@ int main() {
                     if (target>=33 && !deny && transition==0) expected+='A';
                 }
                 if (cmd==2) {
-                    if (!(target>0 && deny)) { expected+='W'; expectedWaited=resolved; }
-                    expected+='R';
+                    if (target>0 && deny) {
+                        expected+='X'; ++expectedAborts;
+                    } else {
+                        expected+='W'; expectedWaited=resolved;
+                        if (waitOutcome == 0) expected+='R';
+                        else { expected+='X'; ++expectedAborts; }
+                    }
                 }
             }
         }
         bool pass=events==expected && selected==expectedSelected && waited==expectedWaited && rejected==expectedRejected;
+        pass &= heatWaitAborts == expectedAborts;
         for (unsigned i=0; i<NUM_EXTRUDER; ++i) {
             float value=int(i)==expectedSelected ? (deny ? 0 : target) : float(80+i);
             pass &= extruder[i].tempControl.targetTemperatureC==value;
@@ -185,7 +213,7 @@ int main() {
     }
     std::printf("%d hotend(s): %u/%u M104/M109 selection and snapshot cases PASS\n", NUM_EXTRUDER,cases-failures,cases);
     assert(waitCalls[0] && waitCalls[0]==waitCalls[1] && waitCalls[1]==waitCalls[2]);
-    std::printf("M109 modeled WaitResult Reached/Cancelled/Unmet calls: %u/%u/%u\n",waitCalls[0],waitCalls[1],waitCalls[2]);
+    std::printf("M109 modeled WaitResult Reached/Cancelled/Unmet calls: %u/%u/%u; only Reached schedules idle, failures hand off to terminal owner\n",waitCalls[0],waitCalls[1],waitCalls[2]);
     return failures!=0;
 }
 '''
@@ -210,6 +238,21 @@ def main():
             failed |= subprocess.run([str(exe)]).returncode != 0
         if failed:
             raise SystemExit(1)
+        # A compiler failure, timeout or unrelated assertion cannot stand in
+        # for the failed-result contract. Run each faulty adapter narrowly.
+        for outcome in ("unmet", "cancelled"):
+            subprocess.run([str(exe), outcome + "-result"], check=True, timeout=10)
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        anchor = "if (result == TemperatureController::WaitResult::Reached)"
+        assert handlers.count(anchor) == 1
+        for outcome, excluded in (("unmet", "Cancelled"), ("cancelled", "Unmet")):
+            (work / "handlers.inc").write_text(handlers.replace(
+                anchor, f"if (result != TemperatureController::WaitResult::{excluded})"))
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
+                            "-DNUM_EXTRUDER=1", str(cpp), "-o", str(exe)], check=True)
+            result = subprocess.run([str(exe), outcome + "-result"], capture_output=True, text=True, timeout=10)
+            assert result.returncode and "non-Reached M109 must hand off to the terminal owner" in result.stderr, result
+        print("M109 Unmet/Cancelled success-path mutants rejected at the terminal handoff")
 
 
 if __name__ == "__main__":

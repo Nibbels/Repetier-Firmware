@@ -373,7 +373,7 @@ def transport_terminal_owner(c, pc):
 
     if inside(name, pc):
         return name  # historical inlined store
-    owner = 'Printer::stopForForegroundFault(bool)'
+    owner = 'Printer::stopForForegroundFault(Printer::ForegroundFault)'
     assert owner in img.symbols and inside(owner, pc)
     assert c.return_stack
     resume = c.return_stack[-1]

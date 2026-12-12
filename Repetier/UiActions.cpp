@@ -249,16 +249,6 @@ void UIDisplay::executeCommandAction(int action) {
     }
 
 
-    case UI_ACTION_DIGIT_COMPENSATION: {
-        const bool enabled = !Printer::digitCompensation.digitZEnabled();
-        {
-            InterruptProtectedBlock lock;
-            Printer::senseOffsetControl.requireOffsetPublicationLocked();
-            Printer::digitCompensation.setDigitZEnabled(enabled);
-        }
-        EEPROM::storeDigitCompensation(enabled);
-        break;
-    }
     case UI_ACTION_RF_DO_MHIER_BED_SCAN: {
         // Macht an, wenn an, macht aus:
         startZOScan();

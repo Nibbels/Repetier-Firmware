@@ -97,7 +97,6 @@ private:
     uint8_t xIndex_ = 0;
     uint8_t yIndex_ = 0;
     int8_t yIndexDirection_ = 0;
-    short baselineDigits_ = 0;
     bool revisiting_ = false;
     bool stabilityRequired_ = false;
 };
@@ -272,7 +271,7 @@ void HeatBedScan::measureInitialPressure() {
     if (HAL::timeInMilliseconds() - lastCheckMs_ < heatBedScanDelayMs)
         return;
 
-    const auto result = Calibration::scanPressure.waitForStability(baselineDigits_);
+    const auto result = Calibration::scanPressure.waitForStability();
     if (result == PressureResult::Pending)
         return;
     if (result != PressureResult::Stable) {
@@ -398,7 +397,7 @@ void HeatBedScan::checkProbePressure() {
     // Re-establish unloaded stability after recovery,
     // while keeping the ordinary per-node zero window short.
     if (stabilityRequired_) {
-        const auto result = Calibration::scanPressure.waitForStability(baselineDigits_);
+        const auto result = Calibration::scanPressure.waitForStability();
         if (result == PressureResult::Pending)
             return;
         if (result != PressureResult::Stable) {

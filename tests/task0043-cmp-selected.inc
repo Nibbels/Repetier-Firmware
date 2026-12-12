@@ -102,22 +102,22 @@ static void selectedPublicationFences(){
 static void decodedDefaults(){
     unsigned cases=0;
     for(bool overrideP:{false,true})for(int16_t p:{500,7500,11000})
-    for(int16_t cap:{1,180,300})for(bool digitZ:{false,true}){
+    for(int16_t cap:{1,180,300})for(uint8_t retired:{0,1,2,255}){
         resetSelected();
         if(!overrideP)beginSenseOffsetSelection();
         {InterruptProtectedBlock lock;senseOffsetControl.discardObservationLocked();
          senseOffsetControl.takeNumericResetLocked();
          assert(senseOffsetControl.beginObservationLocked()&&senseOffsetControl.prepareObservationLocked());}
-        assert(decode({p,cap,digitZ}));
+        assert(decode({p,cap,retired}));
         {InterruptProtectedBlock lock;assert(!senseOffsetControl.takeObservationLocked());}
-        eq(overrideP?1600:p,cap);saved(p,cap);assert(digitCompensation.enabled==digitZ);
+        eq(overrideP?1600:p,cap);saved(p,cap);
         beginSenseOffsetSelection();eq(p,cap);++cases;
     }
     for(const Decoder d: {Decoder{0,180,false},Decoder{499,180,false},Decoder{11001,180,false},
                           Decoder{2400,0,false},Decoder{2400,301,false}}){
         resetSelected();seedSenseWindow(9);
         assert(!decode(d));eq(1600,180);saved(2400,180);
-        assert(digitCompensation.enabled&&senseOffsetControl.inLearningRange());
+        assert(senseOffsetControl.inLearningRange());
         {InterruptProtectedBlock lock;assert(senseOffsetControl.takeObservationLocked());}
         ++cases;
     }

@@ -51,7 +51,10 @@ namespace Printer {
     void stopForThermalFault();
     void stopForTransportFault();
     void stopForDiagnosticStorageFault();
-    void stopForForegroundFault(bool diagnosticStorage);
+    void stopForHeatWaitFault();
+    enum class ForegroundFault:uint8_t { Transport, DiagnosticStorage, HeatWait };
+    void stopForForegroundFault(ForegroundFault reason);
+    bool heatingInhibited(){return printJob.emergencyLocked();}
     void latchMotionFault();
     void finishMotionFault();
     void revokeHeaterOutputsLocked(){
@@ -92,6 +95,7 @@ int main(){
         assert(!Printer::printJob.isBusy() && !Printer::printJob.isIdle());
         assert(Printer::printJob.commandsBlocked() && Printer::printJob.thermalEmergency());
         Printer::stopForTransportFault();
+        Printer::stopForHeatWaitFault();
         assert(sequence==7 && irq==enabled && !Printer::printJob.transportEmergency());
 
         Printer::printJob=PrintJob{};
@@ -112,10 +116,35 @@ int main(){
         assert(!Printer::printJob.isBusy() && !Printer::printJob.isIdle());
         assert(Printer::printJob.commandsBlocked() && Printer::printJob.transportEmergency());
         Printer::stopForTransportFault();
+        Printer::stopForHeatWaitFault();
         assert(sequence==7 && revokes==1 && clears==1 && irq==enabled);
         Printer::stopForThermalFault();
         assert(Printer::printJob.thermalEmergency() && !Printer::printJob.transportEmergency());
         assert(sequence==7 && revokes==1 && clears==1 && irq==enabled && motorsEnabled);
+
+        Printer::printJob=PrintJob{};
+        if(phase>=1)Printer::printJob.admitPrintMotion();
+        if(phase>=2)assert(Printer::printJob.beginStop());
+        if(phase==3)assert(Printer::printJob.finishStop(2));
+        Printer::blockAll=Printer::movementLocked=false;
+        irq=entryI=enabled;heatersOff=targetsCleared=false;motorsEnabled=true;
+        sequence=revokes=clears=0;
+        Printer::stopForHeatWaitFault();
+        if(phase>=2) {
+            // An existing normal Stop owns its finite brake/drain, not HeatWait.
+            assert(!Printer::printJob.emergencyLocked()&&Printer::printJob.commandsBlocked());
+            assert(!sequence&&!revokes&&!clears&&!heatersOff&&!targetsCleared&&irq==enabled&&motorsEnabled);
+        } else {
+            assert(Printer::printJob.heatWaitEmergency()&&Printer::printJob.nonThermalEmergency());
+            assert(sequence==7&&revokes==1&&clears==1&&heatersOff&&targetsCleared&&irq==enabled&&motorsEnabled);
+            Printer::stopForHeatWaitFault();Printer::stopForTransportFault();Printer::stopForDiagnosticStorageFault();
+            Printer::printJob.finishPrintMotion();Printer::printJob.admitPrintMotion();
+            assert(Printer::printJob.heatWaitEmergency()&&Printer::printJob.commandsBlocked());
+            assert(!Printer::printJob.beginStop()&&!Printer::printJob.beginCompletion()&&!Printer::printJob.beginPresentation());
+            Printer::stopForThermalFault();
+            assert(Printer::printJob.thermalEmergency()&&!Printer::printJob.heatWaitEmergency());
+            assert(sequence==7&&revokes==1&&clears==1&&irq==enabled&&motorsEnabled);
+        }
 
         Printer::printJob=PrintJob{};
         Printer::blockAll=Printer::movementLocked=false;
@@ -135,6 +164,7 @@ int main(){
         assert(Printer::printJob.motionEmergencyPending() && Printer::printJob.commandsBlocked());
         Printer::latchMotionFault();
         Printer::stopForTransportFault();
+        Printer::stopForHeatWaitFault();
         assert(sequence==3 && revokes==1);
         Printer::finishMotionFault();
         assert(sequence==7 && clears==1 && targetsCleared && irq==enabled);
@@ -162,4 +192,4 @@ with tempfile.TemporaryDirectory() as d:
     subprocess.run(["g++","-std=c++11","-Wall","-Wextra","-Werror",
                     "-I",str(root/"Repetier"),str(cpp),"-o",str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
-print("Task0034 common terminal motion stop: four phases, both I states, transport, thermal and promotion PASS")
+print("Task0034 common terminal motion stop: four phases, both I states, transport/thermal/HeatWait, prior Stop and promotion PASS")

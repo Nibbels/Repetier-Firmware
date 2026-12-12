@@ -200,7 +200,7 @@ public:
             X(F_RF_MOD_SENSEOFFSET_DIGITS,SenseOffsetSettings::standardThresholdDigits) \
             X(ReservedSenseOffsetAutoStart,0) \
             X(ReservedDigitHoming,0) \
-            X(F_RF_DIGIT_CMP_STATE,2)
+            X(ReservedDigitCmp,0)
         EEPROM_FACTORY_RECORD(SenseOffset,EEPROM_FACTORY_SenseOffset)
 #undef EEPROM_FACTORY_SenseOffset
 #define EEPROM_FACTORY_Pressure(X) \

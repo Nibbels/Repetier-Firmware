@@ -60,7 +60,7 @@ def reject(action):
 
 def owner_controls():
     name='serviceTransportFailure() [clone .lto_priv.1]'
-    owner='Printer::stopForForegroundFault(bool)'
+    owner='Printer::stopForForegroundFault(Printer::ForegroundFault)'
     img=SimpleNamespace(symbols={name:0x100,owner:0x200},sizes={name:0x40,owner:0x60},
                         code={0x110:(4,'call',('0x200',),'')})
     c=SimpleNamespace(img=img,return_stack=[0x114])

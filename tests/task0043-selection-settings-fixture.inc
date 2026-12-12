@@ -21,7 +21,6 @@ using EepromZones::Field;
 using EepromZones::SenseOffset;
 namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
-struct Digit {bool enabled=false;void setDigitZEnabled(bool value){enabled=value;}} digitCompensation;
 }
 static unsigned writes=0;
 static bool writeOK=true;
@@ -59,7 +58,6 @@ struct Decoder {
         assert(f==Field::F_RF_MOD_SENSEOFFSET_DIGITS||f==Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX);
         return f==Field::F_RF_MOD_SENSEOFFSET_DIGITS?uint16_t(eeP):uint16_t(eeS);
     }
-    uint8_t u8(Field f)const {assert(f==Field::F_RF_DIGIT_CMP_STATE);return 1;}
 };
 inline bool loadSenseZone(){Decoder d;switch(SenseOffset){
 #include "load.inc"

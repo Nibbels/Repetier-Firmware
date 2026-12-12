@@ -63,6 +63,7 @@ def main():
     motion = (firmware / "GCodeMotion.cpp").read_text(encoding="utf-8")
     dwell = motion[motion.index("void dwellMilliseconds("):motion.index("void homeAxes(")]
     thermal = (firmware / "GCodeThermal.cpp").read_text(encoding="utf-8")
+    wait_result = thermal[thermal.index("static bool completeHeatWait("):thermal.index("static void noteHeatRequest(")]
     wait_heaters = thermal[thermal.index("void waitForTemperatures()"):thermal.index("void setBedTemperature(")]
     command_loop = command_loop[command_loop.index("bool Commands::panelJogEntryAllowed()"):command_loop.index("} // commandLoop")+len("} // commandLoop")]
     system = (firmware / "GCodeSystem.cpp").read_text(encoding="utf-8")
@@ -91,7 +92,7 @@ def main():
         build = Path(directory)
         (build / "serial-periodic-prefix.inc").write_text(periodic, encoding="utf-8")
         (build / "serial-wait-owner.inc").write_text(wait_owner, encoding="utf-8")
-        (build / "serial-blocking-waits.inc").write_text(dwell + wait_heaters, encoding="utf-8")
+        (build / "serial-blocking-waits.inc").write_text(wait_result + dwell + wait_heaters, encoding="utf-8")
         (build / "serial-heater-policy.inc").write_text(heater_policy, encoding="utf-8")
         (build / "legacy-dispatch.inc").write_text("namespace GCodeCommands {\n" + legacy + "}\n" + entry, encoding="utf-8")
         (build / "gcode-settings.inc").write_text(f"#define GCODE_BUFFER_SIZE {capacity}\n#define SCRIPT_RETRACT_MM {retract}\n{heater_config}\n", encoding="utf-8")
@@ -125,6 +126,8 @@ def main():
                      "corrupt-prefix", "normal", "resend", "terminal"):
             subprocess.run([replay, "priority-" + case], check=True, timeout=10)
         for scenario in ('extension-fields', 'decimal32-wire', 'wire-ascii', 'wire-binary-v1', 'wire-binary-v2', 'wire-mixed', 'wire-unsupported-11', 'wire-unsupported-12', 'wire-unsupported-13', 'wire-unsupported-14', 'wire-unsupported-15', 'numbered', 'queue', 'display', 'idle', 'binary', 'corrupt-ascii-report', 'overflow', 'frame-limit', 'binary-text', 'binary-text-clipped-80', 'binary-text-clipped-255', 'sustained', 'bounded-receive', 'emergency', 'stopping', 'post-stop-presentation-serial', 'post-stop-output', 'legacy-ascii', 'legacy-binary', 'legacy-during-stop', 'legacy-corrupt', 'inch-ascii', 'inch-binary', 'thermal-emergency', 'm206-syntax'):
+            subprocess.run([str(replay), scenario], check=True, timeout=10)
+        for scenario in ("heat-wait-terminal-heat", "heat-wait-terminal-motion"):
             subprocess.run([str(replay), scenario], check=True, timeout=10)
         for scenario in ("stage-ring","stage-fe","stage-dor","stage-upe",
                          "stage-before","stage-after","stage-m110","stage-m112",

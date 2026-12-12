@@ -79,7 +79,7 @@ PressureResult ScanPressure::afterStep(short& digits, uint16_t settleMs, bool sy
     return measure(digits, settleMs, {2, 0, static_cast<uint16_t>(probeSettings().pressureTolerance)});
 }
 
-PressureResult ScanPressure::waitForStability(short& digits) {
+PressureResult ScanPressure::waitForStability() {
     if (scanSession.aborting())
         return PressureResult::ReadError;
     const millis_t now = HAL::timeInMilliseconds();
@@ -112,7 +112,7 @@ PressureResult ScanPressure::waitForStability(short& digits) {
         return PressureResult::ReadError;
     }
     if (state == PressureMeasurement::Drift::DriftState::Stable) {
-        digits = analysis_.drift.mean();
+        const short digits = analysis_.drift.mean();
         resetStability();
         return digits >= probeSettings().idlePressureMin && digits <= probeSettings().idlePressureMax
             ? PressureResult::Stable : PressureResult::Unstable;

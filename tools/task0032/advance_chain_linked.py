@@ -393,7 +393,7 @@ def prepare_chain(mod,img,segments,maximum,join_rate,ratio,advance,interval):
     c.symput("StepExecutor::queuedRate",0,2)
     c.symput("Printer::pause",0,1,0)
     c.symput("stepperWait",0,4)
-    c.symput("Printer::digitCompensation",0,2,22)
+    c.symput("Printer::digitCompensation",0,2,21)
     c.symput(OUTPUT,0,2);c.symput(OUTPUT,0,2,2)
     c.symput(OUTPUT,interval,4,5);c.symput(OUTPUT,interval,4,9)
     c.symput(OUTPUT,0,1,13);c.symput(OUTPUT,int(advance),1,15)
@@ -479,7 +479,7 @@ def joint_chain_trial(mod,img,segments,maximum,join_rate,ratio,advance,late,inte
         before_left=c.get(old_active+pl.REMAINING,4) if old_active else None
         if number==17 and idx is not None and (idx,slots[idx]) in due_scales:
             scale=due_scales.pop((idx,slots[idx]))
-            c.symput("Printer::digitCompensation",scale,2,22)
+            c.symput("Printer::digitCompensation",scale,2,21)
             changes.append(entry)
         if number==17 and idx is not None and (idx,slots[idx]) in due_ratios:
             # Same atomic ratio word as the real foreground owner; no

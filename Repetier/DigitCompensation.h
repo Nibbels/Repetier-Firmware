@@ -41,9 +41,6 @@ public:
         profile_ = profile;
     }
 
-    bool digitZEnabled() const { return digitZEnabled_; }
-    void setDigitZEnabled(bool enabled) { digitZEnabled_ = enabled; }
-
     int16_t filteredDigits() const { return filteredDigits_; }
     float extrusionFactor() const { return extrusionFactor_; }
     float feedrateFactor() const { return feedrateFactor_; }
@@ -146,7 +143,6 @@ private:
     int32_t forceSum_ = 0;
     int16_t filteredDigits_ = 0;
     uint8_t sampleCount_ = 0;
-    bool digitZEnabled_ = false;
     float extrusionFactor_ = 1.0f;
     float feedrateFactor_ = 1.0f;
     volatile uint16_t intervalScale_ = 0;

@@ -257,9 +257,8 @@ int main(int argc, char** argv) {
     uint64_t preflightUs = 0;
     if (preflight) {
         Calibration::scanPressure.resetStability();
-        short digits;
         const auto gate = run([&] {
-            const auto r = Calibration::scanPressure.waitForStability(digits);
+            const auto r = Calibration::scanPressure.waitForStability();
             return r == Calibration::PressureResult::Pending ? P::Pending
                 : r == Calibration::PressureResult::Stable ? P::Done : P::Failed;
         }, 610000);

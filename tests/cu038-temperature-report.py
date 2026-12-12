@@ -181,6 +181,7 @@ namespace Printer {
         bool nonThermalEmergency() const{return nonThermal;}
         bool transportEmergency() const{return nonThermal;}
         bool diagnosticStorageEmergency() const{return false;}
+        bool heatWaitEmergency() const{return false;}
         bool completionActive() const{return false;}
     } printJob;
     struct {bool active() const{return false;}} startLine;
