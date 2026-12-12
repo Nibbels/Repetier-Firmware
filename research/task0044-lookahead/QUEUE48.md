@@ -2,7 +2,7 @@
 
 **Forschungsbranch · 12. Dezember 2026**
 
-Das Ziel bleibt **48 kurze Züge**. Das Hostmodell mit sechs geteilten Profilen und Achtergruppen kommt auf 1.518 Byte einschließlich angesetzter Zusatzfelder. Die reale Firmware hat unverändert 24 Plätze. Vor einem Einbau fehlen die Freigabe des Speicherlayouts, die Übergabe zwischen Schrittrastern, die Nebenläufigkeit und die Messung der gelinkten AVR-Programme.
+Das Ziel bleibt **48 kurze Züge**. Das Hostmodell mit sechs geteilten Profilen und Achtergruppen kommt auf 1.518 Byte einschließlich angesetzter Zusatzfelder. Mit einem zusätzlichen Übergabefeld ergibt sich die Arbeitszahl **1.523 Byte** gegenüber dem bisherigen Symbol von 1.565 Byte. Die reale Firmware hat unverändert 24 Plätze. Vor einem Einbau fehlen die Freigabe des Speicherlayouts, die Übergabe zwischen Schrittrastern, die Nebenläufigkeit und die Messung der gelinkten AVR-Programme.
 
 [Wiedereinstieg](../../coordination/tasks/Task0044.md) · [Vorversuch mit fester Satzgröße](COMBINED.md) · [Lokaler Testlauf](run.py)
 
@@ -84,6 +84,20 @@ An der Übergabe gilt `E_neu = floor(E_tatsächlich × S_neu / S_alt)`. Die Abru
 - Ein positiver Rest kann auf einem gröberen Raster auf null fallen. Der Test zeigt das für E = 1 beim Übergang von X zur Diagonalen und schließt es für die drei nominellen und gebremsten Beispielwege aus. Solche Fälle brauchen eine bewusst geplante Haltgrenze oder einen nachgewiesenen feineren Übertrag. Ein künstlicher Mindestwert würde den Nachweis verletzen.
 - Offen bleiben reelle Achskalibrierungen, die genaue RFx-Rundung, Zwischenproduktbreiten, Kosten der Umrechnung, Achssprünge, Z/E und die Kopplung an das gruppierte Bremsmodell. Python verwendet beliebig große Ganzzahlen. Die Zahlen sind keine Aussage zur tatsächlichen Schrittperiode.
 
+### Zwei Fenster aus der realen Bewegungsvorbereitung
+
+Der Test übernimmt die Züge 513 bis 560 der beiden Kreismuster. Für jedes der 48 Stücke kommen Primärschrittzahl, maximale Rate und Beschleunigung aus dem entpackten Datensatz. Die reale XY-Strecke im Modell wird unabhängig aus den beiden binär32-Achsdistanzen der Fixture bestimmt. Die physikalische Obergrenze ist das kleinere der beiden benachbarten Zuglimits. Dieser Versuch isoliert die Umrechnung, die späteren mechanischen Eckgrenzen und die Extruderregelung kommen zusätzlich hinzu.
+
+Je Fenster ergeben sich 724 Schritte und 725 Bremspositionen. Die getestete Übergabe hält die skalare Geschwindigkeitsgrenze in beiden Fenstern ein. Unabhängige Abrundung beider Seiten erzeugt je 19 kleine Anstiege. Bei Übergabe der tatsächlich erreichten Rate beträgt der größte unmittelbar am Übergang gemessene Verlust je rund 0,00000082 mm/s. Diese Zahlen sind Rechenergebnisse vor Timerquantisierung.
+
+## Freigabe bei fortschreitender Ausführung
+
+Der [Übergabeversuch](handover.cpp) folgt 2.001 aufeinanderfolgenden Verschiebungen des vollen Rings. Eine Folge von 15 und 16 Schritten enthält alle 97 Züge eine Haltgrenze. Ein alter Austritt kann nach dem Weiterrücken an einer solchen Stelle positiv sein, obwohl der neu fällige Austritt null sein muss. Der absichtlich fehlerhafte Vergleich prüft die Gültigkeit, lässt dann eine Entwertung zu und veröffentlicht anschließend anhand des früheren Prüfergebnisses. In 20 Fällen nimmt der Leser dadurch einen positiven Wert an einer Haltgrenze an. Es handelt sich um einen Gegenversuch zum Forschungsentwurf.
+
+Die Alternative kennt leer, Entwurf und bereit. Der einzige Schreiber füllt vier Bytes in einem unveröffentlichten Feld. Die abschließende Gültigkeitsprüfung und der Zustandswechsel müssen unteilbar zusammengehören. Ein Entwertungsereignis oder ein verfrühter Lesezeitpunkt verwirft den Entwurf. Eine Lücke bedeutet Bremsen. Ein rechtzeitig freigegebener Wert ist genau einmal konsumierbar, auch wenn er null ist.
+
+Je Verschiebung werden eine Entwertung und ein Lesezeitpunkt an sechs Stellen zwischen Beginn, vier einzelnen Schreibvorgängen und abgeschlossener Freigabe geprüft. Alle 24.012 Abläufe einschließlich Wiederverwendung des Felds bestehen. Der Versuch setzt die Unteilbarkeit der Zustandsentscheidungen und stabile Daten während der Berechnung voraus. Er simuliert weder reale Interrupts noch Compilerreihenfolge. Die nötige Zuordnung zu jeder Entwertung, die Lebensdauer der Zellen und die Maskierungsdauer sind am späteren Zielprogramm offen.
+
 ## Speicherentscheidung
 
 | Bestandteil bei sechs Profilen und Achtergruppen | Byte |
@@ -96,10 +110,12 @@ An der Übergabe gilt `E_neu = floor(E_tatsächlich × S_neu / S_alt)`. Die Abru
 | Drei feste Energien, drei Indizes und Ausrichtung im Hostmodell | 16 |
 | **Hostobjekt** | **1.408** |
 | Angesetzter aktiver PrintLine, zwei Vektoren mit Kehrwert, alte Steuerdaten | 65 + 40 + 5 |
-| **Projektion gesamt** | **1.518** |
+| Projektion vor Übergabefeld | 1.518 |
+| Zusätzliches Austrittsfeld und Zustand | 5 |
+| **Arbeitszahl mit Übergabe** | **1.523** |
 | Bisheriges Archivsymbol | 1.565 |
 
-[budget.py](budget.py) prüft die Feldrechnung. Mit vier statt acht Zügen pro Gruppe läge derselbe Entwurf bei 1.566 Byte und damit bereits ein Byte über dem heutigen Symbol. Der größere Referenzplaner mit zwei Energiefeldern pro Zug dient nur dem Hostvergleich. Die 47 Byte Differenz sind keine Freigabe für weitere Verbraucher. Die Lebensdauer des vorbereiteten Eingangs, die aktive und reservierte Bewegung, Veröffentlichung, Skalenwechsel und temporäre Rechenwerte können zusätzliche Bytes erfordern. Die Anzahl der Züge allein zu begrenzen spart in diesem Versuch kein SRAM. Bei einem echten Speicherengpass muss die physische Zahl der Zellen sinken. Dabei ist zu beachten, dass z. B. 40 Zellen nur 20 ausschließlich große Züge garantieren. Die Mindestkapazität und alle Wartebedingungen sind vor einer solchen Wahl erneut zu prüfen.
+[budget.py](budget.py) prüft die Feldrechnung. Mit vier statt acht Zügen pro Gruppe läge der Entwurf schon vor dem Übergabefeld bei 1.566 Byte und damit ein Byte über dem heutigen Symbol. Der größere Referenzplaner mit zwei Energiefeldern pro Zug dient nur dem Hostvergleich. Die 42 Byte Differenz sind keine Freigabe für weitere Verbraucher. Die Lebensdauer des vorbereiteten Eingangs, die aktive und reservierte Bewegung, Veröffentlichung, Skalenwechsel und temporäre Rechenwerte können zusätzliche Bytes erfordern. Die Anzahl der Züge allein zu begrenzen spart in diesem Versuch kein SRAM. Bei einem echten Speicherengpass muss die physische Zahl der Zellen sinken. Dabei ist zu beachten, dass z. B. 40 Zellen nur 20 ausschließlich große Züge garantieren. Die Mindestkapazität und alle Wartebedingungen sind vor einer solchen Wahl erneut zu prüfen.
 
 ### Das eingesparte KiB Flash
 
@@ -114,4 +130,4 @@ Die [Referenz](https://github.com/Nibbels/Repetier-Firmware/actions/runs/4879911
 
 CU-070 lässt die statische SRAM-Belegung unverändert. Die Flash-Ersparnis ist im separaten Build nachweisbar. Der Speicherstand der Kombination erfordert ein gemeinsam gelinktes Programm. Durch Linkzeitoptimierung können sich die Einzelbeträge ändern.
 
-**Nächste Entscheidung.** Die unabhängige Rasterrechnung zuerst gegen tatsächlich vorbereitete Bewegungen prüfen. Danach den Austritt bei auslaufender Reservierung und bei geändertem Schrittraster atomar und rechtzeitig übergeben. Anschließend auf identischer kombinierter Basis Flash, statisches SRAM, Stack samt Interruptverschachtelung, Heap, Rechenzeit, längste Vordergrundlücke und tatsächlichen Nachschub messen. Eine kleinere Queue bleibt eine Option, falls die Kosten der 48 Zellen oder der Planungsarbeit zu hoch sind. Die reale Firmware bleibt bis dahin unverändert.
+**Nächste Entscheidung.** Zuerst die Kosten der exakten Kurzform und der Rasterumrechnung in einer schmalen AVR-Messung klären. Die Übergabe mit realen Reservierungs- und Abbruchpfaden erst nach der Abstimmung mit 0032/0039 integrieren. Anschließend auf identischer kombinierter Basis Flash, statisches SRAM, Stack samt Interruptverschachtelung, Heap, Rechenzeit, längste Vordergrundlücke und tatsächlichen Nachschub messen. Eine kleinere Queue bleibt eine Option, falls die Kosten der 48 Zellen oder der Planungsarbeit zu hoch sind. Die reale Firmware bleibt bis dahin unverändert.
