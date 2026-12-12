@@ -202,7 +202,7 @@ static unsigned replay(unsigned cut, unsigned reason,unsigned steps,bool fractio
 
 static void barriers() {
     // Even when stale geometry remains in a recycled slot, a command,
-    // a closed pair join or different step proportions stop propagation.
+    // a closed pair join or an excessive component jump stops propagation.
     for (int kind=0; kind<18; ++kind) {
         q.clear();
         for (int i=0; i<4; ++i) {
@@ -246,7 +246,7 @@ static void barriers() {
                     case 7: m.stepProfile.advanceL=1; break;
                     case 8: m.dir=16; break;
                     case 9: m.joinFlags&=~FLAG_JOIN_HOST; break;
-                    case 10: m.delta[Y_AXIS]=5; break;
+                    case 10: m.delta[Y_AXIS]=6; break;
                     case 11: m.primaryAxis=Y_AXIS; break;
                     case 12: m.stepsRemaining=m.delta[X_AXIS]=65536; break;
                 }
@@ -323,6 +323,37 @@ static void projectedJump() {
         }
         q.extendLookahead();
         assert(bool(q.slot((q.readIndex()+2)%MoveQueue::capacity).joinFlags & FLAG_JOIN_GRID)==allow);
+    }
+}
+
+// A shared primary rate on two XY chords preserves the primary
+// velocity. Bound the other component independently, including its
+// sign and the three-step reserve on each axis. With 160 steps/mm
+// and 16 primary steps, a difference of two allows at most 12752/s.
+static void chords() {
+    for (unsigned primary : {X_AXIS,Y_AXIS})
+    for (bool reverse : {false,true})
+    for (bool negative : {false,true})
+    for (unsigned rate : {7000u,12751u,12753u,15000u}) {
+        q.clear();
+        q.publishTask(QueueTask::Pause);
+        q.publishTask(QueueTask::Pause);
+        for (unsigned i=0;i<2;++i) {
+            auto& m=q.writeSlot();
+            m=segment(16,i ? 15000 : rate);
+            m.dir=negative ? 48 : 51;
+            m.primaryAxis=primary;
+            m.delta[primary]=16;
+            m.delta[1-primary]=bool(i)!=reverse ? 6 : 4;
+            m.joinFlags=FLAG_JOIN_HOST|FLAG_JOIN_STEP_PROFILE_READY;
+            m.stepProfile.vStart=m.stepProfile.vEnd=100;
+            q.publish(true);
+        }
+        q.extendLookahead();
+        const auto& a=q.slot((q.readIndex()+2)%MoveQueue::capacity);
+        const bool passes=double(rate)*2/16+6<=10*160;
+        assert(bool(a.joinFlags & FLAG_JOIN_GRID)==passes);
+        if (passes) assert(a.lookahead.gridExit()==16*rise);
     }
 }
 
@@ -578,6 +609,7 @@ int main() {
     barriers();
     fractionalExtrusion();
     projectedJump();
+    chords();
     creditLimits();
     retirement();
     repeatRetirement();

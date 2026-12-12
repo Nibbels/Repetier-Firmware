@@ -1,6 +1,7 @@
 """Replay XY/E series using firmware queue, Timer1 and physical E host bindings."""
 import argparse
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,24 +27,43 @@ def cases(paths):
                 yield f"{limit} {len(targets)} {carry} {advance} {values}\n"
 
 
-def replay(paths):
+def with_capacity(src, dst, size, field):
+    # Only the queue and fixture constants change in the temporary tree.
+    body, hits = re.subn(rf"\buint8_t {field} = \d+;", f"uint8_t {field} = {size};", src.read_text())
+    assert hits == 1
+    dst.write_text(body)
+
+
+def replay(paths, *, capacity=None, schedules=None):
     # Use the maintained full executor overlay. Replace only its scenario
     # dispatch in a temporary copy. Each case gets fresh firmware state.
     with tempfile.TemporaryDirectory(prefix="rfx-trace-") as directory:
         tmp = Path(directory)
-        for folder in ("Repetier", "research"):
-            (tmp/folder).symlink_to(ROOT/folder)
+        (tmp/"research").symlink_to(ROOT/"research")
+        if capacity is None:
+            (tmp/"Repetier").symlink_to(ROOT/"Repetier")
+        else:
+            (tmp/"Repetier").mkdir()
+            for src in (ROOT/"Repetier").iterdir():
+                dst = tmp/"Repetier"/src.name
+                if src.name == "MoveQueue.h":
+                    with_capacity(src, dst, capacity, "capacity")
+                else:
+                    dst.symlink_to(src)
         tests = tmp/"tests"
         tests.mkdir()
         for src in (ROOT/"tests").iterdir():
             dst = tests/src.name
-            if src.name == "start-line-motion-case.inc":
+            if src.name == "pause-sense-offset.cpp" and capacity is not None:
+                with_capacity(src, dst, capacity, "fixtureQueueCapacity")
+            elif src.name == "start-line-motion-case.inc":
                 dst.write_text(src.read_text() + "\n" + (HERE/"trace_replay.inc").read_text())
             elif src.name == "start-line-motion.py":
                 text = src.read_text()
                 key = '    if (!std::strcmp(argv[1],"prime-motion-complete")'
                 assert text.count(key) == 1
-                text = text.replace(key, '    if (!std::strcmp(argv[1],"trace")) { trace(); return 0; }\n'+key)
+                entry = "trace(true)" if schedules is not None else "trace(false)"
+                text = text.replace(key, '    if (!std::strcmp(argv[1],"trace")) { '+entry+'; return 0; }\n'+key)
                 start = text.index('        for scenario in ("prime-motion-complete"')
                 end = text.index("''' + py[end:]", start)
                 dst.write_text(text[:start] + '''        for line in sys.stdin:
@@ -51,8 +71,10 @@ def replay(paths):
 ''' + text[end:])
             else:
                 dst.symlink_to(src)
-        subprocess.run([sys.executable, "-B", tests/"start-line-motion.py"],
-                       input="".join(cases(paths)), text=True, check=True, cwd=tmp)
+        lines = cases(paths) if schedules is None else schedules
+        return subprocess.run([sys.executable, "-B", tests/"start-line-motion.py"],
+                              input="".join(lines), text=True, check=True, cwd=tmp,
+                              stdout=subprocess.PIPE if schedules is not None else None).stdout
 
 
 if __name__ == "__main__":

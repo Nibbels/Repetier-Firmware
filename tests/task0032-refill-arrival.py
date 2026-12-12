@@ -195,7 +195,7 @@ UNIT = 1 << 23
 # Shared nonnegative jump tests and successor credits preserve accepted
 # steps and per-slot ceilings. Re-measure every linked cost separately.
 PINS = {
-    'Repetier/MoveQueue.cpp': '60c3ee269f937dfd065e382036ca9c1eb2b2169db58a9998b74188afed7968c0',
+    'Repetier/MoveQueue.cpp': 'fbd2118977d8acd8db6873563c3f9565397000844e34702abc99341368fe8cc7',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
     'Repetier/Printer.cpp': '1d845f76c887c75559a76be33e3055da635a2a0f90c4c52918a685d255f5b3fa',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',

@@ -122,6 +122,17 @@ const auto metric = [&](unsigned um, bool slope, unsigned eScale, double filamen
             }
             const auto* next=ring.following();
             assert(next);
+            // At equal primary rate, verify the physical component
+            // jump from integer pulses rather than the planner floats.
+            const auto v=std::min(m.stepProfile.vMax,next->stepProfile.vMax);
+            assert(m.primaryAxis==next->primaryAxis && m.primaryAxis<=Y_AXIS);
+            double xy=0;
+            for (unsigned k : {X_AXIS,Y_AXIS}) {
+                const double a=double(m.delta[k])/m.delta[m.primaryAxis];
+                const double b=double(next->delta[k])/next->delta[next->primaryAxis];
+                xy+=(std::fabs(a-b)*v+3)/scale[k];
+            }
+            assert(xy<=Printer::xyJerkLimit()+1e-6);
             if (m.isEMove()!=next->isEMove()) {
                 ++bridged;
                 assert(m.stepProfile.advanceL==next->stepProfile.advanceL);

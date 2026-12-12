@@ -1,7 +1,7 @@
 
 // One isolated XY/E excerpt per process. Warm motors, ideal compare service,
 // exact base ledger checks after drain. No real-time or device qualification.
-static void trace() {
+static void trace(bool paced) {
     unsigned limit,n,advance;
     float x0,y0,e0,carry;
     assert(std::scanf("%u%u%f%u%f%f%f",&limit,&n,&carry,&advance,&x0,&y0,&e0)==7 && n);
@@ -42,20 +42,54 @@ static void trace() {
     // Simulate sufficient prior occupancy for admission only. Remove all
     // placeholders before the first timer service. Start and end at rest.
     for (unsigned i=0;i<MOVE_CACHE_LOW;++i) ring.publishTask(QueueTask::Pause);
+    unsigned interval=0,burst=0,pause=0;
+    if (paced) assert(std::scanf("%u%u%u",&interval,&burst,&pause)==3 && burst);
     unsigned slots=0,grid=0,packed=0,pairs=0,omitted=0,zeroE=0,leadChanges=0;
+    unsigned empty=0,warmups=0,previousRate=0,low=UINT16_MAX,high=0,samples=0;
+    unsigned stops=0,valleys=0;
+    bool falling=false;
+    uint64_t variation=0,idleTicks=0;
     int32_t e=0;
-    auto consume=[&] {
-        assert(ring.count());
+    auto tick=[&] {
+        const auto count=ring.count();
         auto& m=ring.slot(ring.readIndex());
-        if (m.queueTaskId()==QueueTask::Pause) {
-            assert(!timer1Calls);
-            ring.activateFront();
-            ring.retireFront();
-            HAL::allowInterrupts();
-            return;
+        if (count) {
+            assert(m.queueTaskId()==QueueTask::None && m.isStepProfileReady());
+            assert((paced && m.isWarmUp()) || (!m.isWarmUp() && !m.isZMove() && !m.isENegativeMove()));
         }
-        assert(m.isStepProfileReady() && !m.isWarmUp() && !m.isZMove());
-        assert(!m.isENegativeMove() && m.queueTaskId()==QueueTask::None);
+        const auto prior=Printer::extrusionOutput.leadSteps_;
+        const auto rises=xyPulseRise[X_AXIS];
+        if (!count) idleTicks+=nextTimer1;
+        primeTimerTick();
+        leadChanges+=prior!=Printer::extrusionOutput.leadSteps_;
+        if (paced && xyPulseRise[X_AXIS]!=rises) {
+            assert(xyPulseRise[X_AXIS]==rises+1);
+            // Completed primary rate, not the clock's next prepared root.
+            // Exclude the first/last 5 mm of the 50 mm X stroke.
+            const float distance=xyPulseRise[X_AXIS]/scale[X_AXIS];
+            if (distance>=5.f && distance<=45.f) {
+                const unsigned rate=StepExecutor::queuedRate;
+                if (!rate) ++stops;
+                if (samples && previousRate!=rate) {
+                    variation+=std::abs(int(rate)-int(previousRate));
+                    if (falling && rate>previousRate) ++valleys;
+                    falling=rate<previousRate;
+                }
+                ++samples;
+                previousRate=rate;
+                low=std::min(low,rate);
+                high=std::max(high,rate);
+            }
+        }
+        if (ring.count()==count) return;
+        // Only the foreground can reuse the retired slot. Read its immutable
+        // geometry here, before the next G1 publication.
+        assert(count && ring.count()==count-1);
+        if (!ring.count()) {
+            assert(!StepExecutor::queuedRate);
+            ++empty;
+        }
+        if (m.isWarmUp()) { ++warmups; return; }
         ++slots;
         const bool repeat=m.flags & FLAG_REPEAT;
         packed+=repeat;
@@ -63,29 +97,44 @@ static void trace() {
         else if (m.stepProfile.vEnd) ++pairs;
         e+=m.delta[E_AXIS]*(1+repeat);
         if (!m.delta[E_AXIS]) zeroE+=1+repeat;
-        const auto count=ring.count();
-        while (ring.count()==count) {
-            const auto prior=Printer::extrusionOutput.leadSteps_;
-            primeTimerTick();
-            leadChanges+=prior!=Printer::extrusionOutput.leadSteps_;
-        }
-        assert(ring.count()==count-1);
+    };
+    auto removePlaceholder=[&] {
+        assert(!timer1Calls && ring.count());
+        assert(ring.slot(ring.readIndex()).queueTaskId()==QueueTask::Pause);
+        ring.activateFront();
+        ring.retireFront();
+        HAL::allowInterrupts();
     };
     float lastE=e0;
     int32_t x=x0step, y=y0step;
     for (unsigned i=0;i<n;++i) {
-        if (ring.count()==MoveQueue::capacity) consume();
+        while (ring.count() && ring.slot(ring.readIndex()).queueTaskId()==QueueTask::Pause
+               && (ring.count()==MoveQueue::capacity || (paced && i>=20))) removePlaceholder();
+        // Timed runs start with exactly 20 real commands at t=0. One decoded
+        // command can wait on a full ring. No catch-up debt at the producer.
+        if (paced && i>=20) {
+            const uint64_t due=elapsedCpu+uint64_t(interval+(i%burst?0:pause))*(F_CPU/1000000);
+            while (elapsedCpu+nextTimer1<=due) tick(); // timer wins ties
+            const uint32_t partial=uint32_t(due-elapsedCpu);
+            if (!ring.count()) idleTicks+=partial;
+            serviceEUntil(partial);
+            nextTimer1-=partial;
+        }
+        while (ring.count()==MoveQueue::capacity) tick();
         GCode c;
         assert(std::scanf("%f%f%f%f",&c.X,&c.Y,&c.E,&c.F)==4);
         x=std::lround(c.X*scale[X_AXIS]);
         y=std::lround(c.Y*scale[Y_AXIS]);
         lastE=c.E;
+        const unsigned calls=timer1Calls;
         if (!Printer::queueGCodeCoordinates(&c)) ++omitted;
+        assert(calls==timer1Calls);
         assert(Printer::moveTarget.machineMM(E_AXIS)==lastE);
         assert(Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==x);
         assert(Printer::cartesianPlanner.lastQueuedSteps(Y_AXIS)==y);
     }
-    while (ring.count()) consume();
+    while (ring.count() && ring.slot(ring.readIndex()).queueTaskId()==QueueTask::Pause) removePlaceholder();
+    while (ring.count()) tick();
     const auto motionTicks=elapsedCpu;
     drainAll();
     assert(n==slots+packed+omitted);
@@ -97,6 +146,16 @@ static void trace() {
     assert(e==tool.deliveredSteps && int(tool.forwardPulses)-int(tool.reversePulses)==e);
     assert(Extruder::stepPulses==Extruder::trailingEdges);
     assert(advance || (!peakLead && !tool.reversePulses));
+    if (paced) {
+        assert(samples && empty && n==1000 && !omitted && !xyPulseRise[Y_AXIS]);
+        assert(xyPulseRise[X_AXIS]==7619 && e==512 && !StepExecutor::queuedRate);
+        std::printf("pace %u %u %u %u %u %u %u %u %llu %u %u %u %u %llu %u %d %u %u %llu %llu\n",
+            MoveQueue::capacity,advance,interval,burst,pause,samples,low,high,
+            (unsigned long long)variation,valleys,stops,empty-1,warmups,(unsigned long long)idleTicks,
+            xyPulseRise[X_AXIS],int(e),tool.forwardPulses,tool.reversePulses,
+            (unsigned long long)motionTicks,(unsigned long long)elapsedCpu);
+        return;
+    }
     std::printf("lt%u G1 %u carry %.2f L%u omitted %u packed %u grid %u pair %u "
                 "rest %u zeroE %u E %d peakLead %d changes %u forward %u reverse %u ticks %llu\n",
                 limit,n,carry,advance,omitted,packed,grid,pairs,slots-grid-pairs,zeroE,
