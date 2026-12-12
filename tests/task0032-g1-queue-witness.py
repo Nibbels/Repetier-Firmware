@@ -19,6 +19,13 @@ LOOKAHEAD_START = 0x20000+3*100
 LOOKAHEAD_READ = LOOKAHEAD_START+2
 COMMIT_READ = LOOKAHEAD_START+22
 STORE_PCS = (LOOKAHEAD_START+32, LOOKAHEAD_START+34, LOOKAHEAD_START+36)
+GRID_NAME = 'MoveQueue::extendLookahead() [synthetic]'
+GRID_START = 0x20800
+REPEAT_NAME = 'MoveQueue::storeRepeat() [synthetic]'
+REPEAT_START = 0x20880
+REPEAT_READ = REPEAT_START+2
+FINISH_NAME = 'StepExecutor::finishQueuedSegment(PrintLine&, unsigned int)'
+FINISH_START = 0x20900
 
 
 class Image:
@@ -28,12 +35,14 @@ class Image:
                'Printer::xyMotion': 0xb20, 'Printer::zMotion': 0xb50,
                'Printer::extrusionPlanner': 0xb90, 'Printer::cartesianPlanner': 0xba0,
                'tempController': 0xbb0, 'Printer::moveTarget': 0xe00,
-               LOOKAHEAD_NAME: LOOKAHEAD_START}
+               LOOKAHEAD_NAME: LOOKAHEAD_START, GRID_NAME: GRID_START,
+               REPEAT_NAME: REPEAT_START, FINISH_NAME: FINISH_START}
     sizes = {'PrintLine::queue': pl.QUEUE_SIZE, 'StepExecutor::directionOwner': 1,
              'StepExecutor::initializeQueuedPath(PrintLine&)': 100,
              'Printer::xyMotion': 36, 'Printer::zMotion': 43,
              'Printer::extrusionPlanner': 12, 'Printer::cartesianPlanner': 12,
-             'tempController': 2, 'Printer::moveTarget': 48, LOOKAHEAD_NAME: 64}
+             'tempController': 2, 'Printer::moveTarget': 48, LOOKAHEAD_NAME: 64,
+             GRID_NAME: 64, REPEAT_NAME: 64, FINISH_NAME: 64}
     step_pins = {(0x31, 0): 'X', (0x31, 6): 'Y', (0x10b, 3): 'Z'}
 
     def __init__(self):
@@ -45,6 +54,7 @@ class Image:
         self.flash[LOOKAHEAD_START:LOOKAHEAD_START+12] = gate
         second = bytes.fromhex('f8948091')+address.to_bytes(2,'little')+bytes.fromhex('833028f0')
         self.flash[COMMIT_READ-2:COMMIT_READ+8] = second
+        self.flash[REPEAT_START:REPEAT_START+10] = second
         self.code = {
             LOOKAHEAD_START: (2,'cli',(),''),
             LOOKAHEAD_READ: (4,'lds',('r24',hex(address)),''),
@@ -55,6 +65,10 @@ class Image:
             COMMIT_READ: (4,'lds',('r24',hex(address)),''),
             COMMIT_READ+4: (2,'cpi',('r24','0x03'),''),
             COMMIT_READ+6: (2,'brcs',('.+10',),''),
+            REPEAT_START: (2,'cli',(),''),
+            REPEAT_READ: (4,'lds',('r24',hex(address)),''),
+            REPEAT_READ+4: (2,'cpi',('r24','0x03'),''),
+            REPEAT_READ+6: (2,'brcs',('.+10',),''),
         }
 
     def addr(self, name):
@@ -125,10 +139,12 @@ def fixture(e_primary=False, prefix_count=3):
     tokens = ManifestPlannerForeground.EXTRA_CALLS + ManifestPlannerForeground.COST_CALLS
     calls = {0x20000+i*100: dict(name=token, completed=[]) for i, token in enumerate(tokens)}
     calls[LOOKAHEAD_START]['name'] = LOOKAHEAD_NAME
+    assert GRID_START not in calls
+    calls[GRID_START] = dict(name=GRID_NAME, completed=[])
     active = [dict(command=dict(kind='execute', decoded=dict(g=1, line=1))),
               dict(planner=dict(kind=ManifestPlannerForeground.EXTRA_CALLS[1])),
               dict(planner=dict(kind=ManifestPlannerForeground.EXTRA_CALLS[3]))]
-    fg = SimpleNamespace(c=c, clock=clock, commands=SimpleNamespace(manifest=manifest), calls=calls, active=active)
+    fg = SimpleNamespace(c=c, clock=clock, commands=SimpleNamespace(manifest=manifest), calls=calls, active=active, mask_start=0)
     if prefix_count < pl.QUEUE_CAPACITY:
         fill_slot(c, 1, 1)
         c.put(base+pl.SLOT_SIZE, 0)  # prepared unpublished slot, not ready/fixed
