@@ -46,7 +46,7 @@ bool missingChip = false;
 bool writeProtected = false;
 bool scanning = false;
 unsigned serviceCalls = 0;
-bool faultOnMeshService = false;
+unsigned faultOnMeshServiceCall = 0;
 struct SimulatedPowerCut {};
 int cutAfter = -1, tornByte = -1;
 bool cutWasInternal = false;
@@ -61,30 +61,11 @@ void writePhysicalByte(uint8_t& byte, uint8_t value, bool internal, unsigned loc
     byte=value;
     persistedByte();
 }
-bool queueBusy = false, printing = false, scanDuringDrain = false, cancelDrain = false;
-bool attemptPanelHome=false, panelActionsExcluded=false;
-unsigned nestedHomes=0, bootEyeVisits=0;
+bool queueBusy = false;
+unsigned bootEyeVisits=0;
 struct UIDisplay {
     void serviceBootEye() { ++bootEyeVisits; }
-    struct ScopedActionExclusion {
-        bool previous;
-        explicit ScopedActionExclusion(UIDisplay&):previous(panelActionsExcluded) { panelActionsExcluded=true; }
-        ~ScopedActionExclusion(){panelActionsExcluded=previous;}
-    };
 } uid;
-unsigned drainCalls = 0;
-namespace Commands {
-enum class MotionWait { AllOutputs }; enum class PauseWait { Cancel };
-bool waitForMotion(MotionWait, PauseWait) {
-    ++drainCalls;
-    if (attemptPanelHome && !panelActionsExcluded) ++nestedHomes;
-    if (cancelDrain)
-        return false;
-    queueBusy=false;
-    if (scanDuringDrain) scanning=true;
-    return true;
-}
-}
 namespace PrintLine { bool hasLines() { return queueBusy; } bool directMoveActive() { return false; } }
 namespace TemperatureController { bool autotuneActive() { return false; } }
 namespace HAL {
@@ -97,26 +78,25 @@ SenseOffsetControl senseOffsetControl{180};
 float axisLengthMM[3] = {50, 40, 200};
 float axisStepsPerMM[3] = {100, 100, 100};
 float stepsPerMm(uint8_t axis) { return axisStepsPerMM[axis]; }
-float mmPerStep(uint8_t axis) { return 1.0f / stepsPerMm(axis); }
 float axisLengthMm(uint8_t axis) { return axisLengthMM[axis]; }
 void setAxisLengthMm(uint8_t axis, float value) { axisLengthMM[axis] = value; }
 
 bool debugErrors() { return true; }
 bool debugInfo() { return false; }
 bool blockAll=false, compensation=false;
-struct { bool isIdle() { return !blockAll && !printing; } bool emergencyLocked() { return blockAll; } } printJob;
+struct { bool isIdle() { return !blockAll; } bool emergencyLocked() { return blockAll; } } printJob;
 struct { bool blocksCalibration() { return false; } } pause;
 void disableCMPnow(bool wait) { assert(wait); compensation=false; }
 void enableCMPnow() { compensation=!blockAll; }
 }
 namespace Com {
 constexpr const char* tError = "error";
-constexpr const char* tSemiColon = ";";
 std::string line, lastLine;
 unsigned completeLines = 0;
 void println() { lastLine = line; line.clear(); ++completeLines; }
 void printF(const char* text) { line += text; }
 void printFLN(const char* text) { printF(text); println(); }
+void printFLN(const char* text, int value) { printF(text); line += std::to_string(value); println(); }
 template<typename... T> void printF(T...) {}
 template<typename... T> void printFLN(T...) {}
 }
@@ -209,7 +189,7 @@ float scanStartLiftMm() { return 5.0f; }
 namespace GCodeCommands {
 unsigned syntaxErrors = 0;
 void showInvalidSyntax(unsigned int command) {
-    assert(command == 3902 || command == 3904 || command == 3009);
+    assert(command == 3902 || command == 3009);
     ++syntaxErrors;
 }
 }
@@ -221,7 +201,7 @@ short fastApproachStepsAt(float stepsPerMm) { return short(stepsPerMm * -0.02f);
 void EEPROM::meshTransferFault() { Printer::blockAll=true; }
 bool EEPROM::serviceMeshIO() {
     ++serviceCalls;
-    if (faultOnMeshService)
+    if (serviceCalls == faultOnMeshServiceCall)
         Printer::blockAll = true;
     return !Printer::blockAll && !Printer::printJob.emergencyLocked();
 }
@@ -523,8 +503,15 @@ static void profileLifecycle() {
     workingMesh.restoreAtStartup(true);
     assert(workingMesh.available() && bootEyeVisits>eyes && writes==previous);
     assert(Printer::zOffset.effectiveSteps()==oldTarget);
-    assert(workingMesh.selectSlot(0) && Printer::zOffset.manualMicrometers()==50);
-    assert(workingMesh.selectSlot(1) && !Printer::zOffset.manualMicrometers());
+    GCode query=GCodeInput::command(3009,0);
+    selectBedMesh(&query);
+    assert(Com::lastLine=="M3009: mesh 1" && writes==previous);
+    GCode off=GCodeInput::command(3009,1024,-1);
+    selectBedMesh(&off);
+    assert(Com::lastLine=="M3009: mesh -1" && Printer::zOffset.manualMicrometers()==50);
+    GCode select=GCodeInput::command(3009,1024,1);
+    selectBedMesh(&select);
+    assert(Com::lastLine=="M3009: mesh 1" && workingMesh.available() && !Printer::zOffset.manualMicrometers());
 
     // The full reference and user offset are one quantization. No
     // uncommitted target is exposed, and the 5um transfer is exact.
@@ -588,26 +575,21 @@ static void profileLifecycle() {
     }
     previous=writes;
     const auto target=Printer::zOffset.effectiveSteps();
-    assert(workingMesh.reportSlot(1,true) && workingMesh.reportSlot(2,false));
+    const unsigned serviceBefore=serviceCalls;
+    assert(workingMesh.reload() && serviceCalls>serviceBefore);
     assert(writes==previous && workingMesh.activeSlot()==1 && Printer::zOffset.effectiveSteps()==target);
-    faultOnMeshService=true;
-    assert(!workingMesh.reportSlot(1,false) && Printer::blockAll && writes==previous);
-    faultOnMeshService=Printer::blockAll=false;
-    GCode report=GCodeInput::command(3904,1024,2);
+    // Cancel via restricted service after reading the selector and header.
+    // A terminal service result must abandon the live profile before payload access.
+    const unsigned reads=readTransfers;
+    faultOnMeshServiceCall=serviceCalls+4;
+    assert(!workingMesh.reload() && Printer::blockAll && !workingMesh.profileReady());
+    assert(serviceCalls==faultOnMeshServiceCall && readTransfers==reads+2 && writes==previous);
+    assert(!Printer::compensation && workingMesh.activeSlot()==1);
+    faultOnMeshServiceCall=0;
+    bootMesh();
+    assert(workingMesh.available() && Printer::zOffset.effectiveSteps()==target && writes==previous);
+
     GCode transfer=GCodeInput::command(3902,32|1024,2);
-    printing=queueBusy=true;
-    attemptPanelHome=cancelDrain=true;
-    const unsigned reads=readTransfers, drains=drainCalls;
-    reportBedMesh(&report);
-    assert(readTransfers==reads && queueBusy && drainCalls==drains+1);
-    cancelDrain=false;scanDuringDrain=true;
-    reportBedMesh(&report);
-    assert(scanning && !queueBusy && readTransfers==reads);
-    scanDuringDrain=scanning=false;
-    reportBedMesh(&report);
-    assert(readTransfers>reads && writes==previous && workingMesh.activeSlot()==1);
-    assert(!nestedHomes && !panelActionsExcluded);
-    attemptPanelHome=printing=false;
     queueBusy=true;
     lines = Com::completeLines;
     adjustBedMesh(&transfer);
@@ -616,7 +598,8 @@ static void profileLifecycle() {
     queueBusy=false;scanning=true;
     assert(!workingMesh.foldManualOffset(2) && !workingMesh.selectSlot(2));
     assert(!workingMesh.setManualOffset(0) && !workingMesh.adjustManualOffset(5));
-    reportBedMesh(&report);
+    adjustBedMesh(&transfer);
+    assert(Com::lastLine=="M3902: ERROR");
     assert(writes==previous && workingMesh.activeSlot()==1);
     scanning=false;
 

@@ -240,13 +240,12 @@ static bool validEepromAscii(const char* p, uint16_t command = 206) {
         if(bit==T){if(value<0||value>3)return false;type=uint8_t(value);}
     }
     if(command==3902) return (seen&(M|Z))==(M|Z) && !(seen&~(M|N|Z|S));
-    if(command==3904) return (seen&M) && !(seen&~(M|N|S|P));
     if(command==3009) return (seen&M) && !(seen&~(M|N|S));
     return (seen&(M|P|T))==(M|P|T)&&(seen&(S|X))==(type==3?X:S);
 }
 
 static bool validSettingsCommand(const char* line, uint16_t m) {
-    return (m != 206 && m != 3009 && m != 3902 && m != 3904) || validEepromAscii(line, m);
+    return (m != 206 && m != 3009 && m != 3902) || validEepromAscii(line, m);
 }
 
 

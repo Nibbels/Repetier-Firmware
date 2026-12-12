@@ -23,7 +23,6 @@ class Com {
 public:
     FSTRINGVAR(tFirmware)
     FSTRINGVAR(tOk)
-    FSTRINGVAR(tSemiColon)
     FSTRINGVAR(tNAN)
     FSTRINGVAR(tINF)
     FSTRINGVAR(tError)
