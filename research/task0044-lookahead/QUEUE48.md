@@ -2,6 +2,8 @@
 
 **Forschungsbranch · 12. Dezember 2026**
 
+[Fortsetzung mit AVR-Messungen](ARITHMETIC.md) · Der nächste Versuch nutzt Vierergruppen mit drei oder fünf Profilen. Die folgende Rechnung beschreibt die frühere Variante mit sechs Profilen.
+
 Das Ziel bleibt **48 kurze Züge**. Das Hostmodell mit sechs geteilten Profilen und Achtergruppen kommt auf 1.518 Byte einschließlich angesetzter Zusatzfelder. Mit einem zusätzlichen Übergabefeld ergibt sich die Arbeitszahl **1.523 Byte** gegenüber dem bisherigen Symbol von 1.565 Byte. Die reale Firmware hat unverändert 24 Plätze. Vor einem Einbau fehlen die Freigabe des Speicherlayouts, die Übergabe zwischen Schrittrastern, die Nebenläufigkeit und die Messung der gelinkten AVR-Programme.
 
 [Wiedereinstieg](../../coordination/tasks/Task0044.md) · [Vorversuch mit fester Satzgröße](COMBINED.md) · [Lokaler Testlauf](run.py)
@@ -130,4 +132,4 @@ Die [Referenz](https://github.com/Nibbels/Repetier-Firmware/actions/runs/4879911
 
 CU-070 lässt die statische SRAM-Belegung unverändert. Die Flash-Ersparnis ist im separaten Build nachweisbar. Der Speicherstand der Kombination erfordert ein gemeinsam gelinktes Programm. Durch Linkzeitoptimierung können sich die Einzelbeträge ändern.
 
-**Nächste Entscheidung.** Zuerst die Kosten der exakten Kurzform und der Rasterumrechnung in einer schmalen AVR-Messung klären. Die Übergabe mit realen Reservierungs- und Abbruchpfaden erst nach der Abstimmung mit 0032/0039 integrieren. Anschließend auf identischer kombinierter Basis Flash, statisches SRAM, Stack samt Interruptverschachtelung, Heap, Rechenzeit, längste Vordergrundlücke und tatsächlichen Nachschub messen. Eine kleinere Queue bleibt eine Option, falls die Kosten der 48 Zellen oder der Planungsarbeit zu hoch sind. Die reale Firmware bleibt bis dahin unverändert.
+**Vor einer Integration** stehen noch die gemeinsame Zeitachse von G1-Nachschub und Verbrauch sowie die Speicherprüfung aus. Die Übergabe mit realen Reservierungs- und Abbruchpfaden erst nach der Abstimmung mit 0032/0039 integrieren. Anschließend auf identischer kombinierter Basis Flash, statisches SRAM, Stack samt Interruptverschachtelung, Heap, Rechenzeit, längste Vordergrundlücke und tatsächlichen Nachschub messen. Eine kleinere Queue bleibt eine Option, falls die Kosten der 48 Zellen oder der Planungsarbeit zu hoch sind. Die reale Firmware bleibt bis dahin unverändert.
