@@ -1,5 +1,8 @@
 # Task0043 runtime preparation — exact checkpoint and CU070 follow-up
 
+**Current successor entry, 12 December2026:** runtime head `1e2388c5` / merge `15f08f5d` has completed Canonical #2815 FAILURE and Native #1251 / Supplemental #1771 SUCCESS. The former selection-fixture publication is done. Remaining source-pin/live-storage-overlap failures, actual Flash cost, old-code retirement and preserved unpublished documentation are in the [takeover audit](flash-retirement-audit-20261212.md); the [task checkpoint](../../../coordination/tasks/Task0043.md) owns the next step. Historical rounds below retain their exact outcome; none is relabelled as qualified.
+
+
 ## Full runtime UART regression and final authority repair
 
 ### Hosted selection fixture correction after the budget repair

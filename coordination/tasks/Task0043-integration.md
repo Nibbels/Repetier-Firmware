@@ -1,10 +1,12 @@
 # Task0043 – nächster Firmware-Integrationsschnitt
 
-## Aktuelle Kandidatenqualifikation — 11. Dezember 2026
+## Aktuelle Kandidatenqualifikation — Übernahme 12. Dezember 2026
 
-Der vollständige Standardcontroller ist auf `task/Task0043-runtime-integration` in Draft #259 veröffentlicht; Main enthält ihn noch nicht. Head `3849127615beddde70454586a41c23d840bb1b3a` / getesteter Merge `4e18ffdfc5dd9142450d6cda48db9963d210f6d3` hat vier erfolgreiche Canonical-/Native-/CMake-/Recovery-Builds mit geprüften Originalidentitäten. Die Runde bleibt wegen eines einzelnen fehlerhaften Selection-Fixture-Cuts **nicht qualifiziert**; Pair lehnt die fehlgeschlagene Canonical-Zusammenfassung ab, gelinkte Gates wurden übersprungen. Test-only `5b57b4a` setzt die drei Foreground-Kontextwechsel an die tatsächliche Servicegrenze nach neun angenommenen Samples; der Timer1-Notfall bleibt in der Vorbereitung. Alle112 Kontext-,4 Late- und270900 Cap-Prüfungen bestehen. Produktion `56ed565c6975903f911e6dd72ad226958990baca`, Tools und Workflows sind unverändert; frische vollständige CI folgt. Die lokalen44 Service-,116 Concurrent- und20 DMS-Zeugen bleiben diagnostische Teilbelege. [Aktueller Einstieg](Task0043.md) und [konkrete Reparatur/Nachweise](../../docs/first-layer-control/research/runtime-preparation.md#hosted-selection-fixture-correction-after-the-budget-repair) sind maßgeblich; die folgenden Vorbereitungsstände dokumentieren den bisherigen Integrationsweg.
+Der vollständige Standardcontroller ist auf `task/Task0043-runtime-integration` in Draft #259 installiert; Main enthält ihn noch nicht. Veröffentlichter Head `1e2388c5d84c6b9524d6d6d27b2fe2c64904a855`, getesteter Merge `15f08f5da181864da6f5ea64f5ff6c83b3bdef12`, tatsächlicher Main-Elternstand `de05cafd8ebd027636b58f34dd9d47d58209cdf0`, Produktion `56ed565c6975903f911e6dd72ad226958990baca`. Canonical #2815 ist **fehlgeschlagen**, Native/CMake/Pair #1251 und Supplemental #1771 sind **erfolgreich beendet**. Die vormals ausstehende Selection-Fixture-Korrektur ist bereits veröffentlicht und deren Hostprüfung bestanden. Offen sind der Quellenpin der ExtrusionOutput-Klasse in `advance_service.py` und der tatsächliche UART-Eingang während des Live-Mesh-Speicherns im RF2000-Fall credit63. Die vollständige Originalabnahme bleibt offen; keine laufende CI mehr behaupten.
 
-Die ausdrückliche Owner-Freigabe „ja, mach das“ umfasst Veröffentlichung, notwendige Korrekturen und vollständige Qualifikation auf diesem Branch. Der Produktionsmerge bleibt bei 0032/0039; Hardware, Flash und Release sind nicht freigegeben. Der zusammenhängende Kandidat hat202 geänderte Pfade gegenüber dem aktuellen Main und liegt damit über der Routinegrenze von200: deshalb alle drei vollständigen Workflows am tatsächlichen neuen PR-Merge nachweisen und ihre Originale prüfen; kein Schluss aus einer ausgebliebenen CI-Auslösung.
+Der Owner hat den Nachfolgechat am12. Dezember mit Task0043 und dem Altcode-/Flashabgleich beauftragt. Die nach dem letzten Push lokal gebliebenen vier Bedien-/Mechanismusdokumente und die uncommittete Präzisierung sind gesichert. [Übernahme und Flashaudit](../../docs/first-layer-control/research/flash-retirement-audit-20261212.md) belegt den bereits entfernten alten1148-Byte-Regler, den realen Nettozuwachs von3512–3602 Flashbytes und die knappe RF2000/v2-Reserve von514/554 Bytes nach Erhalt beider Recovery-Margen. Die alten Scan-/Fit-Komponenten verursachen diesen neuen Zuwachs nicht. Die bestehende Entscheidung Digit CMP ab Werk Aus ist noch umzusetzen; aktuelle Factory/Initialisierung stehen weiter auf Ein.
+
+Die ausdrückliche frühere Owner-Freigabe „ja, mach das“ umfasst Veröffentlichung, notwendige Korrekturen und vollständige Qualifikation auf diesem Branch. Der Produktionsmerge bleibt bei0032/0039. Der aktuelle [Taskeinstieg](Task0043.md) ist maßgeblich; die folgenden Vorbereitungsstände dokumentieren den bisherigen Integrationsweg. Die Produktion ist durch diese Übernahme nicht geändert. Hardware, Flash und Release bleiben getrennt. Bei der nächsten produktiven Korrektur alle drei vollständigen Workflows am tatsächlichen PR-Merge nachweisen und ihre Originale prüfen.
 
 ## Ziel und Abnahmefrage
 
@@ -12,7 +14,7 @@ Die Standardfunktion soll mit P7500 und dem eingestellten Offsetmaximum arbeiten
 
 Beobachtbare Abnahme: Nach 0,30 → 0,40 → 0,20 mm behält die höhere Bewegung S und pausiert Lernen; erst die tatsächliche niedrigere Segmentaktivierung setzt flüchtiges S zurück. P, verbrauchte Erkennung, Referenz, Mesh und manuelle 5-µm-Übernahme bleiben korrekt erhalten. CMP-Aus/Ein zwischen Vorbereitung und Commit kann kein altes Inkrement wieder gültig machen. Neues Lernen benötigt frische Konversionen nach tatsächlicher Z-Korrektur.
 
-## Integrierter Ausgangspunkt und neuer Fortsetzungsbranch
+## Historischer integrierter Ausgangspunkt und Fortsetzungsbranch
 
 Der gepflegte Quell-/Teststand ist über PR #189 bei `7b8ddb5144220c13cfeeff3155acb191a4aacbfc` integriert und einschließlich aller drei exakten Main-Push-Gates sowie Originalartefakte abgenommen. Die Konsolidierung, der begrenzte CMP-Nachweis und die Rohdaten-Disposition sind abgeschlossen. Nachfolgende Dokumentation führt zu Main `8f9ec4ea05ab70c2d0b0190c426a0bcbff27a28d`; alle tatsächlichen Build-/Testeingaben und Dateimodi bleiben gegenüber Main7b8 identisch. Die neue Firmwarefunktion ist noch nicht installiert.
 
@@ -41,7 +43,7 @@ Die Replays sollen nach Integration den installierten Code prüfen. Alte private
 
 ## Festgelegte P-Untergrenze und konkrete Migration
 
-Owner-Entscheidung 11.12.: **500 Digits Minimum, 7500 Standard, keine Abschaltstellung.** Das Einstellungsmenü verwendet bereits 500 als Untergrenze; Live-Tasten mit 0/Wrap, ungeprüfte Controller-Writer und EEPROM-Validierung ab 0 sind noch umzustellen. Ein gemeinsamer P-Domain-Vertrag am bestehenden Auswahl-Owner genügt; keine neue Controller-Abstraktion. Die spätere optionale Prime-Übernahme muss dieselbe Domäne einhalten.
+Owner-Entscheidung 11.12.: **500 Digits Minimum, 7500 Standard, keine Abschaltstellung.** Der veröffentlichte Kandidat verwendet diese Domäne gemeinsam für Live-Tasten, gespeicherte Einstellungen und Load-Validierung. Frühere0/Wrap-Pfade sind entfernt. Der folgende Migrationsvertrag beschreibt die im kohärenten Schnitt umgesetzte Trennung; offen bleibt die vollständige aktuelle Bildqualifikation. Die spätere optionale Prime-Übernahme muss dieselbe Domäne einhalten.
 
 Öffentliche P-Eingaben getrennt von historischen internen Nullschreibungen behandeln: `homeZAxis()` und `serviceSenseOffset()/disable()` dürfen nicht pauschal auf P500 umgebogen werden. Nach dem gewählten Lebensdauervertrag erhalten sie die Auswahl und bereinigen am tatsächlichen Kontext-Owner Messfenster, alte Commit-Berechtigung und gegebenenfalls flüchtiges S. Positive Auswahl hebt keine CMP-/Homing-/Pause-/Temperatur-/Bewegungssperre auf. Factory-Datensatz und Load-Validierung im selben Schnitt umstellen; Werte unter 500 durch den bestehenden ungültigen Settings-/Recovery-Vertrag behandeln, ohne eine neue Altmigration einzuführen.
 
@@ -83,7 +85,7 @@ The owner delegated these findings with an explicit retention option. [Exact inc
 
 Old Z/coordinate/panel convenience APIs, packing, START_FIXED and queue ETA are assigned to 0032 by the matching handover. Supply our real fixture/segment dependencies there; do not implement a competing removal. Prepared P500/P7500/panel and minimum APIs remain intentional. No measured Flash/SRAM/timing gain is claimed from an inline-alias deletion.
 
-Local preparation details and exact finite test results are in [runtime preparation](../../docs/first-layer-control/research/runtime-preparation.md). The settings patch deliberately remains uninstalled until the actual minimum/reset/measurement/commit owners and maintained shared fixtures form the coherent feature candidate.
+Local preparation details and exact finite test results are in [runtime preparation](../../docs/first-layer-control/research/runtime-preparation.md). That earlier separation ended with the published coherent runtime; the current candidate installs selection, minimum/reset, fresh measurement and physical commit together. Its current qualification state is recorded at the top.
 
 ### Released DMS preparation window
 

@@ -1,6 +1,6 @@
 # M3912: pressure-responsive automatic priming/start line
 
-See the [M3912 state ledger and verification results](m3912-state-boundary.md). Candidate source `0de751f`, 2026-12-01; [tested merge and open timing qualification](../motion-timing.md#performance-measurements-and-acceptance).
+This guide includes the installed standard SenseOffset context on Task0043 candidate `1e2388c5`, 11 December2026; its [current qualification state](../../coordination/tasks/Task0043.md) remains open. See the [M3912 state ledger and historical verification results](m3912-state-boundary.md) for predecessor source `0de751f` and [motion evidence](../motion-timing.md#performance-measurements-and-acceptance). Optional automatic P recognition is not installed.
 
 **Coordinate reference and verified limitations:** [G-code Z, physical Z compensation and E logical timeline](coordinate-frames-and-extrusion.md). Normal speed override and DMS speed control are separate.
 
@@ -38,7 +38,7 @@ The authoritative [state ledger](m3912-state-boundary.md#cacherestore-ledger) di
 
 The adaptations depend on DMS processing and queue timing; they are not guarantees of a precise physical flow or pressure.
 
-Outside `M3912`, Digit Flow uses `currentZ > g_min` and SenseOffset uses `currentZ <= g_min`. During generated priming the flag enables Digit Flow eligibility and pauses SenseOffset correction regardless of `g_min`. Without Z homing, previous `g_min/g_max` values can still affect the scanned-bed fade during priming.
+On the current Task0043 branch, ordinary Digit Flow retains its `currentZ > g_min` eligibility, while SenseOffset uses the independent [executed model-height minimum](sense-offset.md#executed-model-height-minimum). During generated priming the flag enables Digit Flow eligibility and excludes the line from model-height learning and SenseOffset correction regardless of `g_min`. Without Z homing, previous `g_min/g_max` values can still affect the scanned-bed fade during priming.
 
 ## Distinctions to preserve
 - Priming line: **pressure → reduce speed / reduce E**.
@@ -48,9 +48,9 @@ Outside `M3912`, Digit Flow uses `currentZ > g_min` and SenseOffset uses `curren
 
 ## Manual start lines
 
-Place `M3909` with a positive `P` threshold after the final priming move and before the model starts. The enable task runs in motion-queue order. Turn off AutoStart in **Configuration → DMS Force Sensor → SenseOffset** to keep print admission from enabling it before the line. To override AutoStart from G-code, put `M400` and then `M3909 P0` after `M3001` and before the manual prime.
+Task0043 retires M3909, its queued enable task and AutoStart. A manual prime has no separate activation/off sequence and is ordinary deposition for the model-height minimum. The intended `M3912` workflow identifies its own generated prime and excludes it; no manual-purge inference is installed.
 
-The layer detector sees manual priming as regular extrusion. A manual line above the model's first layer lets the descent to that layer establish the new compensation boundary.
+An otherwise eligible manual line below the model establishes a lower minimum, so the subsequent higher model layer cannot learn new SenseOffset; this is outside the intended workflow. A line at the same minimum retains its learned live clearance into the model. If the model starts below an eligible higher manual line, actual activation at that lower height resets only transient SenseOffset before fresh learning. Selected P and deliberately transferred manual clearance remain unchanged. These are the [selected height/lifetime rules](sense-offset.md#executed-model-height-minimum), independent of bed-profile fade.
 
 ## Source
 - [M3912 generation, overrides, save/restore](../../Repetier/StartLine.cpp)
