@@ -109,7 +109,7 @@ static void prepare() {
         if (i+1==segments) assert(!(m.joinFlags & FLAG_JOIN_GRID));
         else {
             assert(m.joinFlags & FLAG_JOIN_GRID);
-            assert(m.lookahead.gridExit==std::min(peak*peak,(segments-1-i)*length*rise));
+            assert(m.lookahead.gridExit()==std::min(peak*peak,(segments-1-i)*length*rise));
         }
     }
     q.slot(index).block();

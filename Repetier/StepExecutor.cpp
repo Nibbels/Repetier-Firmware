@@ -584,7 +584,7 @@ uint32_t StepExecutor::reserveQueuedExit(PrintLine& move) {
     if (!enableSteppers(*next)) return 0;
     if (!grid) return uint32_t(exit)*exit;
     auto& clock=stepClocks[FOR_QUEUE];
-    const uint32_t bound=move.lookahead.gridExit;
+    const uint32_t bound=move.lookahead.gridExit();
     const uint32_t n=uint32_t(move.stepsRemaining);
     // At or beyond the prepared horizon a full stop fits. Otherwise
     // drop*n is strictly below vMax^2 and the product cannot wrap.

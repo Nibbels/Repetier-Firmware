@@ -120,21 +120,26 @@ void MoveQueue::extendLookahead() {
         previousIndex(left);
         PrintLine& a=slot(left);
         const PrintLine& b=slot(right);
-        if (!sameGrid(a,b)) break;
+        // A published grid link certifies the immutable geometry,
+        // motor mask and junction. Only the new link needs checking.
+        // Older missing links ended the preceding append at a barrier
+        // or already belonged to the protected prefix.
+        if (depth==3 ? !sameGrid(a,b) :
+                (a.flags & FLAG_QUEUE_TASK) || !(a.joinFlags & FLAG_JOIN_GRID)) break;
         const uint16_t speed=a.stepProfile.vMax < b.stepProfile.vMax
             ? a.stepProfile.vMax : b.stepProfile.vMax;
         const uint32_t ceiling=HAL::U16SquaredToU32(speed);
         const uint32_t gain=gridGain(b);
         const uint32_t bound=suffix+gain;
         suffix=bound<ceiling ? bound : ceiling;
-        if ((a.joinFlags & FLAG_JOIN_GRID) && a.lookahead.gridExit>=suffix) break;
+        if ((a.joinFlags & FLAG_JOIN_GRID) && a.lookahead.gridExit()>=suffix) break;
         // Only Timer1 retires, only this producer appends. Recheck
         // after doing the arithmetic with interrupts enabled. The
         // two oldest slots can already be owned by the executor.
         {
             InterruptProtectedBlock lock;
             if (count_<depth+2) break;
-            a.lookahead.gridExit=suffix;
+            a.lookahead.setGridExit(suffix);
             a.joinFlags |= FLAG_JOIN_GRID;
         }
         right=left;

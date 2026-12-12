@@ -33,7 +33,7 @@ public:
     PrintLine& slot(uint8_t index) { return slots_[index]; }
     PrintLine& writeSlot() { return slot(writeIndex_); }
 
-    void extendLookahead();
+    void __attribute__((noinline)) extendLookahead();
 
     void publish(bool startsMotion) {
         nextIndex(writeIndex_);

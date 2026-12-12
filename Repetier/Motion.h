@@ -20,6 +20,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <string.h>
 #include "QueueTask.h"
 #include "ManualMotion.h"
 #include "PreparedDirectProfile.h"
@@ -125,10 +126,15 @@ private:
         float speedE;
         // Only the last pair reads the reciprocal. Once the following
         // pair is published this word can hold the suffix braking bound.
-        union {
-            float invFullSpeed;
-            uint32_t gridExit;
-        };
+        float invFullSpeed;
+        uint32_t gridExit() const {
+            uint32_t energy;
+            memcpy(&energy,&invFullSpeed,sizeof(energy));
+            return energy;
+        }
+        void setGridExit(uint32_t energy) {
+            memcpy(&invFullSpeed,&energy,sizeof(energy));
+        }
         float distance;
         uint32_t accelerationPrim;
     };
