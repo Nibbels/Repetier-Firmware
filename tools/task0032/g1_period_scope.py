@@ -46,7 +46,7 @@ LEGACY_NO_READ_SCHEMA = 'historical-blocked-tail-no-read'
 LEGACY_SINGLE_READ_SCHEMA = 'historical-blocked-tail-single-read'
 LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGACY_SINGLE_READ_SCHEMA)
 PLANNER_SOURCE_BY_SCHEMA = {
-    queue_witness.LOOKAHEAD_SCHEMA: 'bdc1e73d93a5d9f956d1ab6f7eaa34bb3228c4cb939bcfa019aba0aa8fb7dc51',
+    queue_witness.LOOKAHEAD_SCHEMA: '7c7a474b274a9aa6b4df2d557e8d0f5178bee5ffa3c33ffed3d8591fc7ca26db',
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }
@@ -170,7 +170,7 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
         ('MoveQueue.h', None, None,
          ('a7142f285bf5032a2f8120a51791fa2a9926b52433dacab72dae83b2d423c7b6',)),
         ('MoveQueue.cpp', None, None,
-         ('b5a69b3f0a660e574a57272eb8e163d43a5f614dfa331690ca75a1777d9510da',)),
+         ('60c3ee269f937dfd065e382036ca9c1eb2b2169db58a9998b74188afed7968c0',)),
         ('MotionNumericDomain.h', None, None,
          ('b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',)),
         ('FastRoot98.h', None, None,

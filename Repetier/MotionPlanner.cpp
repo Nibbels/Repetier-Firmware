@@ -283,6 +283,15 @@ void MotionPlanner::unfittedRampSteps(const PrintLine& move, uint32_t& accelerat
         (maximumSquared - HAL::U16SquaredToU32(profile.vEnd)) / twiceAcceleration + 1;
 }
 
+// Jump is an absolute value. With a positive finite budget and a
+// nonnegative speed the binary32 words have the same ordering.
+// A zero component change still needs a positive rounding allowance.
+static __attribute__((noinline)) float limitJump(float join, float jump, float budget) {
+    if (!MotionNumericDomain::positive(budget)) return 0;
+    if (!MotionNumericDomain::bits(jump)) return join;
+    return MotionNumericDomain::bits(join*jump)>MotionNumericDomain::bits(budget) ? budget/jump : join;
+}
+
 // A pair of independently stoppable segments is the deliberately
 // conservative first continuous-junction contract. Limit both sides
 // by the common physical path speed and by their own stopping distance.
@@ -301,20 +310,17 @@ inline uint16_t MotionPlanner::limitJunction(const PrintLine& previous, PrintLin
         +fabs(to.speedY*to.invFullSpeed-from.speedY*from.invFullSpeed);
     const float xyBudget=Printer::xyJerkLimit()
         -3.0f*(Printer::mmPerStep(X_AXIS)+Printer::mmPerStep(Y_AXIS));
-    if (xyBudget<=0) join=0;
-    else if (join*xyJump>xyBudget) join=xyBudget/xyJump;
+    join=limitJump(join,xyJump,xyBudget);
 
     if ((previous.dir|next.dir)&(16<<Z_AXIS)) {
         const float jump=fabs(to.speedZ*to.invFullSpeed-from.speedZ*from.invFullSpeed);
         const float budget=Printer::zJerkLimit()-3.0f*Printer::mmPerStep(Z_AXIS);
-        if (budget<=0) join=0;
-        else if (join*jump>budget) join=budget/jump;
+        join=limitJump(join,jump,budget);
     }
     if ((previous.dir|next.dir)&(16<<E_AXIS)) {
         const float jump=fabs(to.speedE*to.invFullSpeed-from.speedE*from.invFullSpeed);
         const float budget=Extruder::motionJerk()-3.0f*Printer::mmPerStep(E_AXIS);
-        if (budget<=0) join=0;
-        else if (join*jump>budget) join=budget/jump;
+        join=limitJump(join,jump,budget);
     }
     // Both endpoints of every segment are bounded by that segment's
     // own full-length rest envelope. A reduced entry or a future

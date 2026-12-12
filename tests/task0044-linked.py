@@ -44,7 +44,6 @@ def image(directory, board):
         z.writestr(board+"/disassembly.txt",subprocess.check_output(["avr-objdump","-d","-C",elf]))
         z.writestr(board+"/build/Repetier.ino.hex",ihex.read_bytes())
     img = Image(data,board)
-    assert CAPACITY == 24 and img.sizes[QUEUE] == TOTAL
     print(board,report["sha"],target["elf_sha256"])
     return img
 
@@ -155,6 +154,8 @@ def rolling(img, pc, steps, rates, name, jerk=None, repeat=False):
             bounds = [min(peaks[j:j+2])**2+(distance[j+1]-distance[i+1])*2*ACCEL
                       for j in range(i,count-1)]
             expected[slots[i]+F["joinFlags"]] |= GRID
+            gain=(distance[i+2]-distance[i+1])*2*ACCEL
+            struct.pack_into("<I",expected,slots[i]+EXIT+4,min(gain,1<<30))
             struct.pack_into("<I",expected,slots[i]+EXIT,min([end]+bounds))
         result = invoke(img,pc,data,expected,jerk)
         data = expected
@@ -178,6 +179,7 @@ if __name__ == "__main__":
                         help="Also test 24 pre-paired X16 slots, excluding admission and execution.")
     args = parser.parse_args()
     img = image(args.artifacts,args.board)
+    assert CAPACITY == 24 and img.sizes[QUEUE] == TOTAL
     check_pair_guards(img)
     entry = img.find("MoveQueue::extendLookahead()")
     rolling(img,entry,16,[15238],"X16")

@@ -32,8 +32,10 @@ MoveQueue::RemainingMotion MoveQueue::remainingMotion() const {
 
         const auto& lookahead = move.lookahead;
         const float fraction = float(left) / total + (repeat ? 1.f : 0.f);
-        const float invFullSpeed = 1.0 / move.fullSpeed;
-        const float scale = lookahead.distance * invFullSpeed * fraction;
+        // In a closed grid slot distance has been retired. The time
+        // coordinate is still total primary steps divided by their rate.
+        const float scale = (move.joinFlags & FLAG_JOIN_GRID
+            ? float(total) / move.stepProfile.vMax : lookahead.distance / move.fullSpeed) * fraction;
         result.xyzMm += sqrtf(RMath::sqr(lookahead.speedX) + RMath::sqr(lookahead.speedY)
                               + RMath::sqr(lookahead.speedZ)) * scale;
         result.filamentMm += fabsf(lookahead.speedE) * scale;
@@ -155,36 +157,39 @@ uint32_t MoveQueue::gridGain(const PrintLine& move) {
 // Foreground, after publishing. Future appends cannot block any
 // published slot. Start with rest at the end of the newest one.
 void MoveQueue::extendLookahead() {
+    if (count_<4) return;
     uint8_t right=writeIndex_;
     previousIndex(right);
-    uint32_t suffix=0;
-    for (uint8_t depth=2; count_>=depth+2; ++depth) {
-        uint8_t left=right;
-        previousIndex(left);
+    uint8_t left=right;
+    previousIndex(left);
+    // The only new edge is the one into the tail. A second copy can
+    // change the tail length even when that edge was already open.
+    const PrintLine& tail=slot(right);
+    if (!sameGrid(slot(left),tail)) return;
+    uint32_t suffix=gridGain(tail);
+    uint16_t speed=tail.stepProfile.vMax;
+    for (uint8_t need=4; ; ++need) {
         PrintLine& a=slot(left);
-        const PrintLine& b=slot(right);
-        // A published grid link certifies the immutable geometry,
-        // motor mask and junction. Only the new link needs checking.
-        // Older missing links ended the preceding append at a barrier
-        // or already belonged to the protected prefix.
-        if (depth==2 ? !sameGrid(a,b) :
-                (a.flags & FLAG_QUEUE_TASK) || !(a.joinFlags & FLAG_JOIN_GRID)) break;
-        const uint16_t speed=a.stepProfile.vMax < b.stepProfile.vMax
-            ? a.stepProfile.vMax : b.stepProfile.vMax;
-        const uint32_t ceiling=HAL::U16SquaredToU32(speed);
-        const uint32_t gain=gridGain(b);
-        const uint32_t bound=suffix+gain;
-        suffix=bound<ceiling ? bound : ceiling;
-        if ((a.joinFlags & FLAG_JOIN_GRID) && a.lookahead.gridExit()>=suffix) break;
-        // Only Timer1 retires, only this producer appends. Recheck
-        // after doing the arithmetic with interrupts enabled. The
-        // two oldest slots can already be owned by the executor.
+        if (need!=4) {
+            if ((a.flags & FLAG_QUEUE_TASK) || !(a.joinFlags & FLAG_JOIN_GRID)) break;
+            suffix+=a.lookahead.successorGain();
+        }
+        const uint16_t limit=a.stepProfile.vMax;
+        const uint32_t ceiling=HAL::U16SquaredToU32(speed<limit ? speed : limit);
+        const uint32_t exit=suffix<ceiling ? suffix : ceiling;
+        if ((a.joinFlags & FLAG_JOIN_GRID) && a.lookahead.gridExit()>=exit) break;
         {
             InterruptProtectedBlock lock;
-            if (count_<depth+2) break;
-            a.lookahead.setGridExit(suffix);
+            // Only Timer1 retires, only this producer appends. Protect
+            // the active slot and the already reservable successor.
+            if (count_<need) break;
+            if (need==4) a.lookahead.setSuccessorGain(suffix);
+            a.lookahead.setGridExit(exit);
             a.joinFlags |= FLAG_JOIN_GRID;
         }
-        right=left;
+        if (count_<=need) break;
+        speed=limit;
+        suffix=exit;
+        previousIndex(left);
     }
 }

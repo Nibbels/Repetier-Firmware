@@ -140,7 +140,18 @@ private:
         void setGridExit(uint32_t energy) {
             memcpy(&invFullSpeed,&energy,sizeof(energy));
         }
+        // The last slot needs distance for admission and repeat matching.
+        // On a closed grid link retain the braking credit of its successor
+        // instead. Neither the active path nor Timer1 consumes this word.
         float distance;
+        uint32_t successorGain() const {
+            uint32_t gain;
+            memcpy(&gain,&distance,sizeof(gain));
+            return gain;
+        }
+        void setSuccessorGain(uint32_t gain) {
+            memcpy(&distance,&gain,sizeof(gain));
+        }
         uint32_t accelerationPrim;
     };
 
