@@ -34,8 +34,9 @@ uint32_t timeInMilliseconds() { return 0; }
 uint16_t integerSqrt(int32_t e) { return uint16_t(std::sqrt(double(e))); }
 uint32_t U16SquaredToU32(uint16_t v) { return uint32_t(v)*v; }
 }
-namespace RMath { using std::min; }
-struct Extruder { static float motionJerk() { return 2; } };
+namespace RMath { using std::min; using std::max; }
+static float eJerk=2;
+struct Extruder { static float motionJerk() { return eJerk; } };
 namespace Printer {
 bool blockAll=false;
 struct { bool stop=false; bool stopBraking(){return stop;} bool emergencyLocked(){return false;} } printJob;
@@ -45,7 +46,8 @@ struct { uint16_t scale=0; uint16_t intervalScale(){return scale;} } digitCompen
 struct { bool advanceEnabled(){return false;} } extrusionOutput;
 float xyJerkLimit() { return 10; }
 float zJerkLimit() { return .3f; }
-float mmPerStep(uint8_t) { return 1.f/160; }
+float ePitch=1.f/160;
+float mmPerStep(uint8_t axis) { return axis==E_AXIS ? ePitch : 1.f/160; }
 void latchMotionFault() { assert(false); }
 void stopDirectAxis(uint8_t) { assert(false); }
 }
@@ -56,6 +58,7 @@ bool StepExecutor::enableSteppers(PrintLine&) { return true; }
 void StepExecutor::adjustDirections(PrintLine&) {}
 void StepExecutor::updateAdvanceSteps(const PrintLine&,uint16_t) {}
 static bool overtravel, pending;
+static unsigned basePulses;
 static bool hasQueuedOvertravel() { return overtravel; }
 static bool pendingNominalExtrusion() { return pending; }
 static bool isAnyScanRunning() { return false; }
@@ -66,22 +69,36 @@ using Timer=StepExecutor;
 static MoveQueue& q=PrintLine::queue;
 constexpr unsigned length=16, rise=2*152380, peak=15238;
 constexpr unsigned segments=MoveQueue::capacity-3;
+static_assert(segments==21,"expect two protected slots and one blocked sentinel in a 24-slot queue");
 
-static PrintLine segment() {
+static PrintLine segment(unsigned steps=length, unsigned rate=peak) {
     PrintLine m{};
     m.dir=17;
-    m.delta[X_AXIS]=m.stepsRemaining=length;
+    m.delta[X_AXIS]=m.stepsRemaining=steps;
     m.lookahead.accelerationPrim=rise/2;
-    m.stepProfile.vMax=peak;
-    m.fullSpeed=m.lookahead.speedX=float(peak)/160;
-    m.lookahead.distance=float(length)/160;
+    m.stepProfile.vMax=rate;
+    m.fullSpeed=m.lookahead.speedX=float(rate)/160;
+    m.lookahead.distance=float(steps)/160;
     m.lookahead.invFullSpeed=1.f/m.fullSpeed;
     return m;
 }
 
+// Strictly positive material demand even when the fractional carry
+// causes a move to contain no integer base step.
+static void deposit(PrintLine& m, unsigned steps) {
+    m.dir|=8;
+    if (steps) m.dir|=128;
+    m.delta[E_AXIS]=steps;
+    m.lookahead.speedE=Printer::mmPerStep(E_AXIS)*steps*
+        (float(m.stepProfile.vMax)/m.stepsRemaining);
+    m.joinFlags|=FLAG_JOIN_EXTRUDING;
+}
+
 // The first two protected slots are warmup stand-ins. A final blocked
 // sentinel must never contribute any length to the braking horizon.
-static void prepare(unsigned copies) {
+static void prepare(unsigned steps,bool fractional) {
+    eJerk=fractional ? 12 : 2;
+    basePulses=0;
     HAL::allowInterrupts();
     q.clear();
     // Rotate the seam between trials, even with a full queue.
@@ -92,22 +109,16 @@ static void prepare(unsigned copies) {
     for (unsigned i=0; i<2; ++i) q.publishTask(QueueTask::Pause);
     for (unsigned i=0; i<=segments; ++i) {
         auto& m=q.writeSlot();
-        m=segment();
+        m=segment(steps);
+        if (fractional) deposit(m,(i+1)%2);
         MotionPlanner::updateLookahead(q);
         m.joinFlags |= FLAG_JOIN_HOST;
         if (i==segments) m.block();
-        if (copies==2 && i<segments) assert(!q.storeRepeat());
         q.publish(true);
         q.extendLookahead();
-        if (copies==2 && i<segments) {
-            auto& again=q.writeSlot();
-            again=segment();
-            MotionPlanner::updateLookahead(q);
-            again.joinFlags |= FLAG_JOIN_HOST;
-            assert(q.storeRepeat() && q.count()==i+3);
-            q.extendLookahead();
-        }
+        assert(q.count()==i+3);
     }
+    assert(q.count()==MoveQueue::capacity && q.readIndex()==q.writeIndex());
     for (unsigned i=0; i<2; ++i) {
         q.activateFront();
         q.retireFront();
@@ -119,7 +130,7 @@ static void prepare(unsigned copies) {
         if (i+1==segments) assert(!(m.joinFlags & FLAG_JOIN_GRID));
         else {
             assert(m.joinFlags & FLAG_JOIN_GRID);
-            assert(m.lookahead.gridExit()==std::min(peak*peak,(segments-1-i)*length*rise*copies));
+            assert(m.lookahead.gridExit()==std::min(peak*peak,(segments-1-i)*steps*rise));
         }
     }
     assert(q.slot(index).isBlocked());
@@ -128,12 +139,12 @@ static void prepare(unsigned copies) {
 // Request stop, pause or a direct owner AFTER arming slot cut. That step
 // is still executed. Then the independently calculated energy drops at
 // maximum acceleration until rest across as many boundaries as required.
-static unsigned replay(unsigned cut, unsigned reason,unsigned copies) {
+static unsigned replay(unsigned cut, unsigned reason,unsigned steps,bool fractional) {
     Printer::printJob.stop=false;
     Printer::pause.run=true;
     PrintLine::direct.task=DIRECT_IDLE;
-    prepare(copies);
-    const unsigned total=segments*length*copies;
+    prepare(steps,fractional);
+    const unsigned total=segments*steps;
     auto& m=*q.activateFront();
     Timer::initializeQueuedPath(m);
     auto delay=Timer::startQueuedEnergy(m);
@@ -154,6 +165,9 @@ static unsigned replay(unsigned cut, unsigned reason,unsigned copies) {
         assert(current && !current->isBlocked());
         const bool boundary=current->stepsRemaining==1;
         delay=Timer::performMove<FOR_QUEUE>(current);
+        // E starts at phase zero: the first primary step of every other
+        // move emits one base pulse. Check every prefix, also while braking.
+        assert(basePulses==(fractional ? i/(2*steps)+1 : 0));
         if (!expected) {
             assert(!Timer::queuedRate && (!q.active() || armed.epochs==2));
             return crossed;
@@ -168,20 +182,35 @@ static unsigned replay(unsigned cut, unsigned reason,unsigned copies) {
 static void barriers() {
     // Even when stale geometry remains in a recycled slot, a command,
     // a closed pair join or different step proportions stop propagation.
-    for (int kind=0; kind<14; ++kind) {
+    for (int kind=0; kind<18; ++kind) {
         q.clear();
         for (int i=0; i<4; ++i) {
             auto& m=q.writeSlot();
-            m=segment();
+            m=segment(length,kind>=16 ? 4000 : peak);
             m.joinFlags=FLAG_JOIN_HOST|FLAG_JOIN_STEP_PROFILE_READY;
             m.stepProfile.vStart=m.stepProfile.vEnd=100;
             if (kind==10 || kind==11) {
                 m.dir=51;
                 m.delta[Y_AXIS]=4;
             }
-            if (kind==13) {
-                m.dir=153;
-                m.delta[E_AXIS]=i==3 ? 14 : 1;
+            if (kind==13) deposit(m,i==3 ? 14 : 1);
+            if (kind==14) { m.dir|=68; m.delta[Z_AXIS]=1; }
+            if (kind==15) {
+                m.dir=136;
+                m.primaryAxis=E_AXIS;
+                m.delta[X_AXIS]=0;
+                deposit(m,length);
+                m.lookahead.speedX=0;
+            }
+            // A three-step vs one-step E ratio at 4000 steps/s
+            // exceeds the 2 mm/s budget in both directions.
+            if (kind>=16) {
+                deposit(m,i==3 ? 3 : 1);
+                if (kind==17) {
+                    m.dir^=8;
+                    m.joinFlags^=FLAG_JOIN_EXTRUDING|FLAG_JOIN_RETRACTING;
+                    m.lookahead.speedE=-m.lookahead.speedE;
+                }
             }
             if (i==3) {
                 switch (kind) {
@@ -213,21 +242,18 @@ static void barriers() {
 // 2 mm/s E jerk the rate limit is (2*160-3)*8 = 2536 steps/s.
 static void fractionalExtrusion() {
     for (bool reverse : {false,true})
-    for (unsigned kind=0;kind<9;++kind) {
+    for (unsigned kind=0;kind<11;++kind) {
         q.clear();
+        // Case 9 fits the jerk bound but not the E/primary pitch bound.
+        // Case 10 hits the inclusive jerk bound exactly with binary pitch.
+        Printer::ePitch=kind==9 ? 1.f/100 : kind==10 ? 1.f/256 : 1.f/160;
         for (unsigned i=0;i<2;++i) q.publishTask(QueueTask::Pause);
         for (unsigned i=0;i<2;++i) {
             auto& m=q.writeSlot();
-            m=segment();
-            m.delta[X_AXIS]=m.stepsRemaining=8;
-            m.dir=25; // +X, positive E sign even when there is no base pulse
-            if (bool(i)!=reverse) {
-                m.dir|=128;
-                m.delta[E_AXIS]=1;
-            }
-            m.joinFlags=FLAG_JOIN_HOST|FLAG_JOIN_STEP_PROFILE_READY|FLAG_JOIN_EXTRUDING;
+            m=segment(8,kind==9 ? 1000 : kind==10 ? 4072 : kind==1 ? 2537 : 2535);
+            m.joinFlags=FLAG_JOIN_HOST|FLAG_JOIN_STEP_PROFILE_READY;
+            deposit(m,bool(i)!=reverse);
             m.stepProfile.vStart=m.stepProfile.vEnd=100;
-            m.stepProfile.vMax=kind==1 ? 2537 : 2535;
             if (kind==2) m.stepProfile.advanceL=123;
             if (kind==3) m.stepProfile.advanceL=123+i;
             if (kind==4) m.joinFlags&=~FLAG_JOIN_EXTRUDING;
@@ -242,8 +268,61 @@ static void fractionalExtrusion() {
         MoveQueue::nextIndex(idx);
         MoveQueue::nextIndex(idx);
         const auto& a=q.slot(idx);
-        assert(bool(a.joinFlags & FLAG_JOIN_GRID)==(kind==0 || kind==2));
+        assert(bool(a.joinFlags & FLAG_JOIN_GRID)==(kind==0 || kind==2 || kind==10));
         if (a.joinFlags & FLAG_JOIN_GRID) assert(a.lookahead.gridExit()==8*rise);
+    }
+    Printer::ePitch=1.f/160;
+}
+
+// Two positive E velocities (or two negative ones) can be larger
+// than the available jump budget. Their difference at the slower
+// primary rate is what matters, even when the two vMax values differ.
+static void projectedJump() {
+    for (bool reverse : {false,true})
+    for (bool retract : {false,true})
+    for (bool allow : {false,true}) {
+        q.clear();
+        for (unsigned i=0;i<2;++i) q.publishTask(QueueTask::Pause);
+        for (unsigned i=0;i<2;++i) {
+            const bool larger=bool(i)!=reverse;
+            // Accept 1->2 at 4000 with a faster second slot. Reject
+            // 1->3 at 4000 even when both full E velocities are equal.
+            auto& m=q.writeSlot();
+            m=segment(16,allow ? (larger ? 8000 : 4000) : (larger ? 4000 : 12000));
+            m.joinFlags=FLAG_JOIN_HOST|FLAG_JOIN_STEP_PROFILE_READY;
+            deposit(m,larger ? (allow ? 2 : 3) : 1);
+            if (retract) {
+                m.dir^=8;
+                m.joinFlags^=FLAG_JOIN_EXTRUDING|FLAG_JOIN_RETRACTING;
+                m.lookahead.speedE=-m.lookahead.speedE;
+            }
+            m.stepProfile.vStart=m.stepProfile.vEnd=100;
+            q.publish(true);
+        }
+        q.extendLookahead();
+        assert(bool(q.slot((q.readIndex()+2)%MoveQueue::capacity).joinFlags & FLAG_JOIN_GRID)==allow);
+    }
+}
+
+static void creditLimits() {
+    for (unsigned n : {255u,256u}) {
+        q.clear();
+        q.publishTask(QueueTask::Pause);
+        q.publishTask(QueueTask::Pause);
+        for (unsigned i=0;i<3;++i) {
+            auto& m=q.writeSlot();
+            m=segment(n,31250);
+            m.lookahead.accelerationPrim=1023999999;
+            m.joinFlags=FLAG_JOIN_HOST|FLAG_JOIN_STEP_PROFILE_READY;
+            m.stepProfile.vStart=m.stepProfile.vEnd=100;
+            q.publish(true);
+            q.extendLookahead();
+        }
+        for (unsigned offset : {2u,3u}) {
+            const unsigned i=(q.readIndex()+offset)%MoveQueue::capacity;
+            assert(bool(q.slot(i).joinFlags & FLAG_JOIN_GRID)==(n==255));
+            if (n==255) assert(q.slot(i).lookahead.gridExit()==31250UL*31250);
+        }
     }
 }
 
@@ -269,8 +348,8 @@ static void retirement() {
     assert(!beforeLock && q.count()==3 && !(q.following()->joinFlags & FLAG_JOIN_GRID));
     assert(q.following()->lookahead.invFullSpeed==segment().lookahead.invFullSpeed);
 
-    // Same race while deciding whether an identical G1 can share the
-    // tail. Reject packing and retain the already planned pair.
+    // Lose the old tail between the pair planner's snapshot and commit.
+    // The attempted positive entry and exit must both be discarded.
     q.clear();
     for (unsigned i=0;i<2;++i) q.publishTask(QueueTask::Pause);
     auto& tail=q.writeSlot();
@@ -280,23 +359,23 @@ static void retirement() {
     q.publish(true);
     auto& candidate=q.writeSlot();
     candidate=segment();
-    MotionPlanner::updateLookahead(q);
-    candidate.joinFlags|=FLAG_JOIN_HOST;
-    const unsigned prior=tail.stepProfile.vEnd;
-    assert(prior && prior==candidate.stepProfile.vStart);
     beforeLock=[] {
-        beforeLock=nullptr;
-        q.activateFront();
-        q.retireFront();
-        q.activateFront();
-        HAL::allowInterrupts();
+        beforeLock=[] {
+            beforeLock=nullptr;
+            q.activateFront();
+            q.retireFront();
+            q.activateFront();
+            HAL::allowInterrupts();
+        };
     };
-    assert(!q.storeRepeat() && !beforeLock && q.following()==&tail);
-    assert(!tail.flags && tail.stepProfile.vEnd==prior && tail.isEndSpeedFixed());
+    MotionPlanner::updateLookahead(q);
+    assert(!beforeLock && q.count()==2 && q.following()==&tail);
+    assert(!tail.flags && !tail.stepProfile.vEnd && !tail.isEndSpeedFixed());
+    assert(!candidate.stepProfile.vStart && candidate.isStepProfileReady());
 }
 
 static void energyLimits() {
-    prepare(1);
+    prepare(length,false);
     auto& first=*q.activateFront();
     auto& clock=Timer::stepClocks[FOR_QUEUE];
     auto enter=[&](uint16_t rate) {
@@ -320,24 +399,29 @@ static void energyLimits() {
     assert(Timer::queuedExitEnergy==100000000-length*rise && clock.ticks==100000000-rise);
     overtravel=false;
 
-    prepare(2);
-    auto& pair=*q.activateFront();
-    Timer::initializeQueuedPath(pair);
-    Timer::startQueuedEnergy(pair);
-    for (unsigned i=1;i<length;++i) Timer::performMove<FOR_QUEUE>(&pair);
+    // Delay the last nominal E pulse past the exhausted X8 move.
+    // Keep ownership, then transfer exactly once to the zero-E successor.
+    prepare(8,true);
+    auto& old=*q.activateFront();
+    auto* next=q.following();
+    assert(old.isEMove() && next && !next->isEMove());
+    Timer::initializeQueuedPath(old);
+    Timer::startQueuedEnergy(old);
+    for (unsigned i=1;i<8;++i) Timer::performMove<FOR_QUEUE>(&old);
     pending=true;
-    assert(Timer::performMove<FOR_QUEUE>(&pair)==1000);
-    assert(!pair.stepsRemaining && !(pair.flags & FLAG_REPEAT_DONE));
-    assert(q.active()==&pair && clock.ticks==length*rise);
+    assert(Timer::performMove<FOR_QUEUE>(&old)==1000);
+    assert(!old.stepsRemaining && q.active()==&old && q.count()==segments+1);
+    assert(basePulses==1 && clock.ticks==8*rise);
     pending=false;
-    Timer::finishQueuedSegment(pair,0);
-    assert(q.active()==&pair && pair.stepsRemaining==length && (pair.flags & FLAG_REPEAT_DONE));
-    assert(clock.ticks==(length+1)*rise);
+    Timer::finishQueuedSegment(old,0);
+    assert(q.active()==next && q.count()==segments && next->stepsRemaining==8);
+    assert(basePulses==1 && clock.ticks==9*rise);
+    eJerk=2;
 }
 
 // Same travel in 12 short G1s. Sum armed nominal periods, excluding
 // warmup, timer overhead and any UART starvation.
-static void straight(bool grid,bool pack) {
+static void straight(bool grid) {
     q.clear();
     for (unsigned i=0;i<2;++i) q.publishTask(QueueTask::Pause);
     for (unsigned i=0;i<12;++i) {
@@ -345,7 +429,7 @@ static void straight(bool grid,bool pack) {
         m=segment();
         MotionPlanner::updateLookahead(q);
         m.joinFlags|=FLAG_JOIN_HOST;
-        if (!pack || !q.storeRepeat()) q.publish(true);
+        q.publish(true);
         if (grid) q.extendLookahead();
     }
     for (unsigned i=0;i<2;++i) {
@@ -358,7 +442,7 @@ static void straight(bool grid,bool pack) {
     auto period=Timer::startQueuedEnergy(first);
     unsigned ticks=0, valleys=0, previous=0;
     bool falling=false;
-    std::printf("12x16 grid=%d pack=%d joins",grid,pack);
+    std::printf("12x16 grid=%d joins",grid);
     for (unsigned i=1;i<=192;++i) {
         const auto& clock=Timer::stepClocks[FOR_QUEUE];
         ticks+=period;
@@ -382,19 +466,25 @@ static void straight(bool grid,bool pack) {
 }
 
 int main() {
-    straight(false,false);
-    straight(true,false);
-    straight(true,true);
+    straight(false);
+    straight(true);
     barriers();
     fractionalExtrusion();
+    projectedJump();
+    creditLimits();
     retirement();
     energyLimits();
-    for (unsigned copies : {1u,2u})
+    // Cover the former 672-step distance in 21 single X32 slots as
+    // well as X16 and quantized X8/E. Every cut gets all three requests.
+    for (unsigned steps : {16u,32u,8u})
     for (unsigned reason=0; reason<3; ++reason) {
+        const bool fractional=steps==8;
         unsigned longest=0;
-        const unsigned total=segments*length*copies;
-        for (unsigned cut=0; cut<total; ++cut) longest=std::max(longest,replay(cut,reason,copies));
+        const unsigned total=segments*steps;
+        for (unsigned cut=0;cut<total;++cut)
+            longest=std::max(longest,replay(cut,reason,steps,fractional));
         assert(longest>=3);
-        std::printf("PASS X16 reason %u, %u cuts, longest brake crosses %u joins\n",reason,total,longest);
+        std::printf("PASS X%u%s reason %u, %u cuts, longest brake crosses %u joins\n",
+                    steps,fractional ? "/E" : "",reason,total,longest);
     }
 }

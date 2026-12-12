@@ -8,13 +8,11 @@ MoveQueue PrintLine::queue;
 MoveQueue::RemainingMotion MoveQueue::remainingMotion() const {
     uint8_t index, entries;
     int32_t frontSteps;
-    bool second;
     {
         InterruptProtectedBlock lock;
         index = readIndex_;
         entries = count_;
         frontSteps = active_ ? active_->stepsRemaining : -1;
-        second = active_ && (active_->flags & FLAG_REPEAT_DONE);
     }
 
     RemainingMotion result{};
@@ -26,19 +24,17 @@ MoveQueue::RemainingMotion MoveQueue::remainingMotion() const {
             continue;
         const int32_t total = move.delta[move.primaryAxis];
         const int32_t left = offset == 0 && frontSteps >= 0 ? frontSteps : total;
-        const bool repeat = (move.flags & FLAG_REPEAT) && (offset || !second);
-        if ((left <= 0 && !repeat) || total <= 0)
+        if (left <= 0 || total <= 0)
             continue;
 
         const auto& lookahead = move.lookahead;
-        const float fraction = float(left) / total + (repeat ? 1.f : 0.f);
+        const float fraction = float(left) / total;
         const float invFullSpeed = 1.0 / move.fullSpeed;
         const float scale = lookahead.distance * invFullSpeed * fraction;
         result.xyzMm += sqrtf(RMath::sqr(lookahead.speedX) + RMath::sqr(lookahead.speedY)
                               + RMath::sqr(lookahead.speedZ)) * scale;
         result.filamentMm += fabsf(lookahead.speedE) * scale;
-        if (left>0) result.seconds += estimateSeconds(move, total, left);
-        if (repeat) result.seconds += estimateSeconds(move, total, total);
+        result.seconds += estimateSeconds(move, total, left);
     }
     return result;
 }
@@ -79,77 +75,47 @@ float MoveQueue::estimateSeconds(const PrintLine& move, uint32_t total, uint32_t
     return seconds;
 }
 
-// Both G1s already passed the ordinary admission and junction checks.
-// Only the foreground can replace this tail. Timer1 may retire it while
-// comparing, so the final transaction rechecks the protected prefix.
-bool MoveQueue::storeRepeat() {
-    if (count_<3) return false;
-    uint8_t index=writeIndex_;
-    previousIndex(index);
-    PrintLine& a=slot(index);
-    const PrintLine& b=writeSlot();
-    if (a.flags || b.flags || !(a.joinFlags & b.joinFlags & FLAG_JOIN_HOST) ||
-        !a.stepProfile.vEnd || !b.stepProfile.vStart ||
-        !a.isXOrYMove() || a.isZMove() || a.dir!=b.dir ||
-        ((a.joinFlags^b.joinFlags)&~FLAG_JOIN_END_FIXED) ||
-        a.stepProfile.vMax!=b.stepProfile.vMax ||
-        a.stepProfile.advanceL!=b.stepProfile.advanceL ||
-        b.stepsRemaining>255 || memcmp(a.delta,b.delta,sizeof(a.delta)) ||
-        memcmp(&a.lookahead,&b.lookahead,sizeof(a.lookahead)) ||
-        a.fullSpeed!=b.fullSpeed) return false;
-    InterruptProtectedBlock lock;
-    if (count_<3) return false;
-    // The pair is now internal. Its outer exit is again an open tail.
-    a.stepProfile.vEnd=0;
-    a.setEndSpeedFixed(false);
-    a.flags=FLAG_REPEAT;
-    return true;
-}
-
 bool MoveQueue::sameGrid(const PrintLine& a, const PrintLine& b) {
     // Same signed spatial ratios. A fractional E carry can toggle only
     // the base E presence bit during uninterrupted positive extrusion.
+    const uint8_t both=FLAG_JOIN_HOST|FLAG_JOIN_STEP_PROFILE_READY;
     if (a.queueTaskId()!=QueueTask::None || b.queueTaskId()!=QueueTask::None ||
         ((a.flags|b.flags)&(FLAG_WARMUP|FLAG_QUEUE_TASK|FLAG_ABORT_AT_ENDSTOPS|FLAG_BLOCKED)) ||
-        !(a.joinFlags & b.joinFlags & FLAG_JOIN_HOST) ||
-        !a.isStepProfileReady() || !b.isStepProfileReady() ||
+        (a.joinFlags & b.joinFlags & both)!=both ||
         !a.stepProfile.vEnd || !b.stepProfile.vStart ||
-        a.primaryAxis!=b.primaryAxis ||
+        a.primaryAxis!=b.primaryAxis || a.primaryAxis>Y_AXIS ||
+        ((a.dir ^ b.dir) & ~(16<<E_AXIS)) || (a.dir & (16<<Z_AXIS)) ||
         ((a.joinFlags^b.joinFlags)&(FLAG_JOIN_EXTRUDING|FLAG_JOIN_RETRACTING)) ||
         bool(a.stepProfile.advanceL)!=bool(b.stepProfile.advanceL)) return false;
-    if (a.dir!=b.dir && ((a.dir^b.dir)!=(16<<E_AXIS) ||
-        !(a.joinFlags & FLAG_JOIN_EXTRUDING) || a.primaryAxis>Y_AXIS || (a.dir&(16<<Z_AXIS)) ||
+    if (a.dir!=b.dir && (!(a.joinFlags & FLAG_JOIN_EXTRUDING) ||
         a.stepProfile.advanceL!=b.stepProfile.advanceL)) return false;
     const uint32_t n=a.delta[a.primaryAxis], m=b.delta[b.primaryAxis];
-    if (!n || !m || n>65535 || m>65535) return false;
-    for (uint8_t i=0; i<4; ++i) {
-        if (i==a.primaryAxis || !((a.dir|b.dir) & (16<<i))) continue;
-        const uint32_t x=uint32_t(uint16_t(a.delta[i]))*uint16_t(m);
-        const uint32_t y=uint32_t(uint16_t(b.delta[i]))*uint16_t(n);
-        if (x==y) continue;
-        // Base extrusion can alternate by a rounded step on a straight
-        // path. Require that XYZ still determines physical length and
-        // that even the highest shared rate respects the E jump budget.
-        if (i!=E_AXIS) return false;
+    // Geometry chooses the largest delta as primary. Both cross
+    // products therefore fit in 16 bits for this short-segment path.
+    if (!n || !m || n>255 || m>255) return false;
+    const uint8_t other=a.primaryAxis^1;
+    if (uint16_t(uint8_t(a.delta[other]))*uint8_t(m)!=
+        uint16_t(uint8_t(b.delta[other]))*uint8_t(n)) return false;
+    if ((a.dir|b.dir) & (16<<E_AXIS)) {
         const float mm=Printer::mmPerStep(E_AXIS);
         if (mm>Printer::mmPerStep(a.primaryAxis)) return false;
-        const uint16_t speed=a.stepProfile.vMax < b.stepProfile.vMax
-            ? a.stepProfile.vMax : b.stepProfile.vMax;
+        // Project both signed E velocities onto the lower common rate.
+        // Multiply through by the higher rate to avoid division.
+        const uint16_t va=a.stepProfile.vMax, vb=b.stepProfile.vMax;
         const float budget=Extruder::motionJerk()-3.0f*mm;
-        if (!(float(x>y ? x-y : y-x)*mm*speed <= budget*float(n*m))) return false;
+        if (!(fabsf(a.lookahead.speedE*vb-b.lookahead.speedE*va)
+                <= budget*(va>vb ? va : vb))) return false;
     }
     return true;
 }
+
 uint32_t MoveQueue::gridGain(const PrintLine& move) {
     const uint32_t a=move.lookahead.accelerationPrim;
-    uint16_t n=uint16_t(move.delta[move.primaryAxis]);
-    if (move.flags & FLAG_REPEAT) n+=n; // repeat admission is limited to 255
-    if (n<=255 && a<=UINT32_MAX/(2UL*255)) {
-        const uint32_t g=(a<<1)*uint8_t(n);
-        return g>=(1UL<<30) ? 1UL<<30 : g;
-    }
-    const uint64_t g=uint64_t(a<<1)*n;
-    return g>=(1UL<<30) ? 1UL<<30 : uint32_t(g);
+    const uint8_t n=uint8_t(move.delta[move.primaryAxis]);
+    // Credit at most 2^22 steps/s^2 for braking. Even at 255
+    // steps, 2*2^22*255 + 31250^2 fits in a uint32_t. Larger
+    // physical accelerations still receive this conservative credit.
+    return ((a<(1UL<<22) ? a : (1UL<<22))<<1)*n;
 }
 
 // Foreground, after publishing. Future appends cannot block any

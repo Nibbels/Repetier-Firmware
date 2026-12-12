@@ -577,34 +577,19 @@ PrintLine* StepExecutor::readyQueuedSuccessor() {
 }
 
 uint32_t StepExecutor::reserveQueuedExit(PrintLine& move) {
-    const bool repeat=(move.flags & (FLAG_REPEAT|FLAG_REPEAT_DONE))==FLAG_REPEAT;
     const uint16_t exit=move.stepProfile.vEnd;
-    if ((!repeat && !exit) || exit>move.stepProfile.vMax || move.isAbortAtEndstops()) return 0;
+    if (!exit || exit>move.stepProfile.vMax || move.isAbortAtEndstops()) return 0;
     const bool grid=move.joinFlags & FLAG_JOIN_GRID;
     const bool brake=queuedBrakeRequested() || hasQueuedOvertravel();
-    if (!repeat) {
-        if (!grid && brake) return 0;
-        auto* next=readyQueuedSuccessor();
-        if (!next || !enableSteppers(*next)) return 0;
-        if (!grid) return uint32_t(exit)*exit;
-    }
+    if (!grid && brake) return 0;
+    auto* next=readyQueuedSuccessor();
+    if (!next || !enableSteppers(*next)) return 0;
+    if (!grid) return uint32_t(exit)*exit;
     auto& clock=stepClocks[FOR_QUEUE];
-    uint32_t bound=grid ? move.lookahead.gridExit() : 0;
+    const uint32_t bound=move.lookahead.gridExit();
     const uint32_t n=uint32_t(move.stepsRemaining);
     // At or beyond the prepared horizon a full stop fits. Otherwise
     // drop*n is strictly below vMax^2 and the product cannot wrap.
-    if (repeat && !brake) {
-        // The entire second segment is immutable, including on resume
-        // from part-way through the first. Its exit is either certified
-        // by the grid or conservatively taken as zero.
-        const uint32_t total=move.delta[move.primaryAxis];
-        const uint32_t ceiling=uint32_t(move.stepProfile.vMax)*move.stepProfile.vMax;
-        if (total>=clock.steps) bound=ceiling;
-        else {
-            bound+=(move.lookahead.accelerationPrim<<1)*total;
-            if (bound>ceiling) bound=ceiling;
-        }
-    }
     if (n>=clock.steps) return brake ? 0 : bound;
     const uint32_t gain=(move.lookahead.accelerationPrim<<1)*n;
     if (brake) return clock.ticks>gain ? clock.ticks-gain : 0;
@@ -771,22 +756,6 @@ void StepExecutor::initializeQueuedPath(PrintLine& move) {
 }
 
 uint32_t StepExecutor::finishQueuedSegment(PrintLine& move, uint16_t anchor) {
-    // Keep the address and the completed energy while starting a fresh
-    // line. Do not fetch a later command or reuse a Bresenham remainder.
-    if ((move.flags & (FLAG_REPEAT|FLAG_REPEAT_DONE))==FLAG_REPEAT &&
-        !move.stepsRemaining && !move.isNoMove() &&
-        !Printer::blockAll && !Printer::printJob.emergencyLocked()) {
-        move.flags |= FLAG_REPEAT_DONE;
-        move.stepsRemaining=move.delta[move.primaryAxis];
-        initializeQueuedPath(move);
-        if (!queuedRate && queuedBrakeRequested()) {
-            queuedExitEnergy=0;
-            stepClocks[FOR_QUEUE].epochs=2;
-            updateAdvanceSteps(move,0);
-            return 1000;
-        }
-        return initializeQueuedEnergy(move,queuedRate)+anchor;
-    }
     // All physical outputs of the old slot are already low. The next
     // slot was protected by the pair planner for the entire reservation.
     // Abort/endstop paths remain stationary barriers.

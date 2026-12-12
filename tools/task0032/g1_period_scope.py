@@ -149,9 +149,9 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
     CU070 reserves and publishes four warmup entries. No foreground
     pump can invalidate this decision before publication.
     Task0044 still samples physical occupancy once for geometry and pacing.
-    Pair storage happens only after checked preparation and modal commit.
-    The logical depth can now exceed that sample. No generation mapping,
-    linked ordering, arrival envelope or register PC follows from these pins.
+    Grid extension follows publication of one slot per segment.
+    No generation mapping, linked ordering, arrival envelope or register PC
+    follows from these pins.
     The new pair protocol only changes endpoint publication/retirement phase;
     scalar preparation is unchanged. Historical single-lock sources are
     admitted only under their explicit historical protocol, never as current.
@@ -161,13 +161,13 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
          ('ce2c58a78dd31f26bc63e424f72296ed4b421186c15c38dc3fd8513428acb934',)),
         ('Motion.cpp', '__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove',
          '\nint32_t PrintLine::guardedAxisPosition',
-         ('7205fc67b3e319d3c2c27885e8a94644d34c49c328bf98c1d48f8924208f006b',)),
+         ('5964a18cbbe5cf90b5085873ecc8ac389eb734d441534c6c6918127aa512de64',)),
         ('MotionPlanner.cpp', None, None,
          (PLANNER_SOURCE_BY_SCHEMA[lookahead_schema],)),
         ('MoveQueue.h', None, None,
-         ('a7142f285bf5032a2f8120a51791fa2a9926b52433dacab72dae83b2d423c7b6',)),
+         ('b9fff37b2651b39ce404655a915a46dcf8ce748007e00421f2b0b1121666c2e0',)),
         ('MoveQueue.cpp', None, None,
-         ('b5a69b3f0a660e574a57272eb8e163d43a5f614dfa331690ca75a1777d9510da',)),
+         ('786ace094611999659ab90e0b2eee6dc95f51a12c31f54d931947cf347d171d5',)),
         ('MotionNumericDomain.h', None, None,
          ('b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',)),
         ('FastRoot98.h', None, None,

@@ -24,11 +24,15 @@ with TemporaryDirectory(prefix="rfx-grid-") as tmp:
     # Model one admitted logical slot. Reuse production completion,
     # including when to suspend instead of arming a new step from rest.
     (build / "motion.inc").write_text("\n".join((
-        moves[moves.index("bool MoveQueue::storeRepeat("):],
+        moves[moves.index("bool MoveQueue::sameGrid("):],
         plan[plan.index("void MotionPlanner::unfittedRampSteps("):],
         section("StepExecutor::StepClock StepExecutor::stepClocks", "float StepExecutor::nominalFeedrate()"),
         section("static bool queuedBrakeRequested()", "template<uint8_t forQueue>"),
         "template<> long StepExecutor::performMove<FOR_QUEUE>(PrintLine* move) {",
+        # Keep the actual per-slot Bresenham phase for nominal E pulses.
+        # No Timer0 service, Advance or physical pulse timing is modelled.
+        "    if (move->isEMove() && stepErrors[FOR_QUEUE].advanceQueued(",
+        "            E_AXIS,move->delta[E_AXIS],queuedPrimarySteps)) ++basePulses;",
         "    --move->stepsRemaining; constexpr uint16_t directAnchor = 0;",
         section("    if (energyQueued) {\n        auto& clock=stepClocks[FOR_QUEUE];",
                 "    // The remaining path is a fixed-rate scan").replace("if (energyQueued) {", "{", 1),

@@ -20,7 +20,7 @@ const auto resetPath = [&] {
 };
 for (unsigned path=0; path<3; ++path) {
     resetPath();
-    unsigned x=0,e=0,sent=0,done=0,peak=0,grid=0,packed=0;
+    unsigned x=0,e=0,sent=0,done=0,peak=0,grid=0;
     constexpr unsigned commands=1024;
     while (done<commands) {
         while (sent<commands && ring.count()<MoveQueue::capacity) {
@@ -38,15 +38,11 @@ for (unsigned path=0; path<3; ++path) {
         auto* m=ring.activateFront();
         if (!m->isWarmUp()) {
             assert(m->queueTaskId()==QueueTask::None && m->isStepProfileReady());
-            const bool twice=m->flags & FLAG_REPEAT;
-            if (twice) ++packed;
             if (m->joinFlags & FLAG_JOIN_GRID) ++grid;
-            for (unsigned copy=0;copy<=unsigned(twice);++copy) {
-                assert(m->delta[X_AXIS]==16-int(path==2 ? done%2 : 0));
-                assert(m->delta[E_AXIS]==(path ? 2 : 0));
-                assert(done<sent);
-                ++done;
-            }
+            assert(m->delta[X_AXIS]==16-int(path==2 ? done%2 : 0));
+            assert(m->delta[E_AXIS]==(path ? 2 : 0));
+            assert(done<sent);
+            ++done;
         }
         ring.retireFront();
         HAL::allowInterrupts();
@@ -54,15 +50,14 @@ for (unsigned path=0; path<3; ++path) {
     assert(sent==commands && !ring.count());
     assert(Printer::cartesianPlanner.lastQueuedSteps(X_AXIS)==int32_t(x));
     assert(Printer::extrusionPlanner.stepRemainder()==0);
-    std::printf("G1 stream %u: %u accepted, peak %u, %u packed, %u grid\n",
-                path,sent,peak,packed,grid);
-    if (path!=2) assert(peak==2*MoveQueue::capacity-1 && grid && packed);
-    else assert(peak==MoveQueue::capacity && !packed && grid);
+    std::printf("G1 stream %u: %u accepted, peak %u, %u grid\n",
+                path,sent,peak,grid);
+    assert(peak==MoveQueue::capacity && grid);
 }
 
 // Equal distances in the G-code do not imply equal integer deltas.
 // Fill to capacity, retire one physical slot, then refill. Count each
-// logical boundary once, keeping a shared slot separate from a grid exit.
+// logical boundary once. One G1 occupies one slot in these streams.
 const auto metric = [&](unsigned um, bool slope, unsigned eScale, double filamentPerMM,
                         unsigned advance, unsigned feed, unsigned jerk) {
     resetPath();
@@ -90,7 +85,7 @@ const auto metric = [&](unsigned um, bool slope, unsigned eScale, double filamen
         return c;
     };
     const unsigned n=std::min(1000u,100000u/um);
-    unsigned sent=0,done=0,peak=0,packed=0,grid=0,paired=0,zeroE=0;
+    unsigned sent=0,done=0,peak=0,grid=0,paired=0,zeroE=0;
     unsigned maskChanges=0,bridged=0;
     uint16_t fastestPair=0;
     int32_t x=0,y=0,e=0;
@@ -103,8 +98,6 @@ const auto metric = [&](unsigned um, bool slope, unsigned eScale, double filamen
         assert(ring.count());
         const auto& m=*ring.activateFront();
         assert(!m.isWarmUp() && m.queueTaskId()==QueueTask::None && m.isStepProfileReady());
-        const bool repeat=m.flags & FLAG_REPEAT;
-        packed+=repeat;
         if (m.joinFlags & FLAG_JOIN_GRID) {
             assert(m.stepProfile.vEnd && m.lookahead.gridExit());
             const auto* next=ring.following();
@@ -127,29 +120,27 @@ const auto metric = [&](unsigned um, bool slope, unsigned eScale, double filamen
         }
         assert(bool(m.joinFlags & FLAG_JOIN_EXTRUDING)==(filamentPerMM>0));
         assert(!m.isXNegativeMove() && !m.isYNegativeMove() && !m.isZMove() && !m.isENegativeMove());
-        for (unsigned copy=0; copy<=unsigned(repeat); ++copy) {
-            assert(done<sent);
-            const auto c=target(++done);
-            x+=m.delta[X_AXIS];
-            y+=m.delta[Y_AXIS];
-            e+=m.delta[E_AXIS];
-            zeroE+=m.delta[E_AXIS]==0;
-            assert(x==std::lround(c.X*scale[X_AXIS]) && y==std::lround(c.Y*scale[Y_AXIS]));
-            // Independent cumulative E demand, including fractional base-step carry.
-            assert(e==std::lround(double(c.E)*eScale));
-        }
+        assert(done<sent);
+        const auto c=target(++done);
+        x+=m.delta[X_AXIS];
+        y+=m.delta[Y_AXIS];
+        e+=m.delta[E_AXIS];
+        zeroE+=m.delta[E_AXIS]==0;
+        assert(x==std::lround(c.X*scale[X_AXIS]) && y==std::lround(c.Y*scale[Y_AXIS]));
+        // Independent cumulative E demand, including fractional base-step carry.
+        assert(e==std::lround(double(c.E)*eScale));
         ring.retireFront();
         HAL::allowInterrupts();
     }
     // The first two slots were already protected on append. All other
     // internal boundaries must retain a positive planned connection.
-    assert(sent==done && !ring.count() && packed+grid+paired==n-3);
+    assert(sent==done && !ring.count() && peak==MoveQueue::capacity && grid+paired==n-3);
     assert(x==Printer::cartesianPlanner.lastQueuedSteps(X_AXIS));
     assert(y==Printer::cartesianPlanner.lastQueuedSteps(Y_AXIS));
     assert(std::fabs(e+double(Printer::extrusionPlanner.stepRemainder())-double(target(n).E)*eScale)<0.001);
-    std::printf("metric %u um %s E%u ratio %.8f L%u V%u J%u bridged %u: %u G1 peak %u shared %u grid %u pair %u "
+    std::printf("metric %u um %s E%u ratio %.8f L%u V%u J%u bridged %u: %u G1 peak %u grid %u pair %u "
                 "(E-mask changes %u, max exit %u steps/s) zeroE %u XYZ/E %d %d 0 %d\n",
-                um,slope ? "3:4" : "X",eScale,filamentPerMM,advance,feed,jerk,bridged,n,peak,packed,grid,paired,
+                um,slope ? "3:4" : "X",eScale,filamentPerMM,advance,feed,jerk,bridged,n,peak,grid,paired,
                 maskChanges,unsigned(fastestPair),zeroE,x,y,e);
     return paired;
 };

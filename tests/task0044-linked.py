@@ -25,7 +25,7 @@ SLOT, F = layout.PRINT_LINE
 TOTAL, Q = layout.MOVE_QUEUE
 CAPACITY = layout.QUEUE_METADATA // SLOT
 EXIT = F[None] + layout.LOOKAHEAD[1]["invFullSpeed"]
-GRID, HOST, READY, REPEAT = 64, 128, 1, 32
+GRID, HOST, READY = 64, 128, 1
 ACCEL = 152380
 
 
@@ -88,7 +88,7 @@ def invoke(img, pc, data, expected):
     return c.cy, 0x21ff-c.minsp, c.maxirq
 
 
-def rolling(img, pc, steps, rates, name, repeat=False):
+def rolling(img, pc, steps, rates, name):
     data = bytearray(TOTAL)
     rows, solved = [], []
     for seq in range(3*CAPACITY):
@@ -101,7 +101,7 @@ def rolling(img, pc, steps, rates, name, repeat=False):
         latest = slots[-1]
         data[latest:latest+SLOT] = bytes(SLOT)
         data[latest+F["joinFlags"]] = HOST | READY
-        data[latest+F["flags"]] = REPEAT if repeat else 0
+        data[latest+F["flags"]] = 0
         data[latest+F["dir"]] = 0x11
         struct.pack_into("<I",data,latest+F["delta"],steps)
         struct.pack_into("<I",data,latest+layout.REMAINING,steps)
@@ -120,7 +120,7 @@ def rolling(img, pc, steps, rates, name, repeat=False):
         # the end of the last slot. Compare every byte, including
         # the two protected fronts and the unmarked open tail.
         expected = data[:]
-        gain = 2*ACCEL*steps*(2 if repeat else 1)
+        gain = 2*ACCEL*steps
         for i in range(2,count-1):
             end = (count-1-i)*gain
             bounds = [min(peaks[j:j+2])**2+(j-i)*gain for j in range(i,count-1)]
@@ -144,15 +144,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifacts",type=Path,required=True)
     parser.add_argument("--board",default="RF2000v2")
-    parser.add_argument("--repeat",action="store_true",
-                        help="Also test 24 pre-paired X16 slots. Excludes pair admission and execution.")
     args = parser.parse_args()
     img = image(args.artifacts,args.board)
     check_pair_guards(img)
     entry = img.find("MoveQueue::extendLookahead()")
     rolling(img,entry,16,[15238],"X16")
+    rolling(img,entry,8,[15238],"X8")
     rolling(img,entry,4,[15238],"X4")
     rolling(img,entry,16,[15238,7000,2400,15238,9000],"X16 variable")
     rolling(img,entry,16,[1200],"X16 capped")
-    if args.repeat:
-        rolling(img,entry,16,[15238],"X16 paired",repeat=True)

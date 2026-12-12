@@ -36,7 +36,6 @@ public:
     PrintLine& writeSlot() { return slot(writeIndex_); }
 
     void __attribute__((noinline)) extendLookahead();
-    bool storeRepeat();
 
     void publish(bool startsMotion) {
         nextIndex(writeIndex_);
