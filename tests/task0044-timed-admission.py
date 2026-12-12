@@ -63,6 +63,7 @@ class Calls(list):
 
 
 class AdmissionCPU(TimedCPU):
+    legacy_reentry = False
     timer = None
     recording = False
 
@@ -143,14 +144,23 @@ class AdmissionCPU(TimedCPU):
             assert self.flag(7)  # return from linked prepare restored the caller's SREG
             age = (self.sample_time - self.get(self.supply, 4)) & 0xFFFFFFFF
         depth = self.prepared_depth
-        short = 2 <= n <= 32
+        short = 2 <= n <= (32 if self.legacy_reentry else 64)
         eligible = bool(rate and self.get(self.supply + 9) and short and 0 < depth < 32 and age <= 8)
         cap = rate - rate // 32 if depth < 14 else rate + rate // 32 if depth > 26 else rate
         maximum = self.get(slot + pl.V_MAX, 2)
         # Both profiles use 60 mm/s and the test's axis ceilings permit it.
         applied = self.throttle and eligible
         if applied:
-            assert self.sample_time is not None and maximum == cap, (depth, rate, age, cap, maximum)
+            assert self.sample_time is not None
+            if depth <= 5 and not self.legacy_reentry:
+                # The exact X-only metric wins over E on both profiles.
+                # Independently derive the existing low-fill interval
+                # before taking the smaller of the two integer ceilings.
+                assert n in (7, 8, 38, 39)
+                requested = CPU_HZ * n / (152.38 * 60)
+                paced = requested + (250000 - requested) * 3 / (depth + 1)
+                cap = min(cap, CPU_HZ // int(paced / n))
+            assert maximum == cap, (depth, rate, age, cap, maximum)
         if not self.throttle:
             assert self.masked_rate_reads
         self.estimate = dict(applied=applied, eligible=eligible if self.throttle else False,
@@ -209,7 +219,7 @@ class AdmissionCPU(TimedCPU):
 def stimulus(case, count):
     # Integer hundredths of mm keep absolute coordinates independent of
     # repeated floating-point addition. At 152.38 steps/mm, 0.25 mm is
-    # outside the estimator's <=32 primary-step domain.
+    # inside the extended estimator domain.
     total = 0
     for line in range(1, count + 1):
         total += 25 if case == "mixed" and line % 13 == 0 else 5
@@ -233,10 +243,16 @@ def motion_metrics(timer, distance):
     intervals = [b - a for a, b in zip(timer.x_edges[lo:hi - 1], timer.x_edges[lo + 1:hi])]
     rates = timer.x_completed_rates[lo:hi]
     assert intervals and min(intervals) > 0 and len(rates) == len(intervals) + 1
+    # Keep excursion size distinct from the count of turning points.
+    ranked = sorted(rates)
+    variation = sum(abs(a - b) for a, b in zip(rates, rates[1:]))
     # A speed valley is a period maximum, including flat stretches.
     return dict(innerMin=CPU_HZ / (max(intervals) * 152.38),
                 innerMax=CPU_HZ / (min(intervals) * 152.38), valleys=turning_points(intervals, 1),
                 nominalMin=min(rates) / 152.38, nominalMax=max(rates) / 152.38,
+                nominalVariation=variation / 152.38,
+                nominalP05=ranked[len(rates) // 20] / 152.38,
+                nominalP95=ranked[19 * len(rates) // 20] / 152.38,
                 nominalValleys=turning_points(rates, -1), nominalZeroPulses=rates.count(0))
 
 

@@ -65,7 +65,7 @@ static void trace(bool paced) {
         if (paced && xyPulseRise[X_AXIS]!=rises) {
             assert(xyPulseRise[X_AXIS]==rises+1);
             // Completed primary rate, not the clock's next prepared root.
-            // Exclude the first/last 5 mm of the 50 mm X stroke.
+            // Compare the same 5..45 mm X interval for all paced strokes.
             const float distance=xyPulseRise[X_AXIS]/scale[X_AXIS];
             if (distance>=5.f && distance<=45.f) {
                 const unsigned rate=StepExecutor::queuedRate;
@@ -148,7 +148,9 @@ static void trace(bool paced) {
     assert(advance || (!peakLead && !tool.reversePulses));
     if (paced) {
         assert(samples && empty && n==1000 && !omitted && !xyPulseRise[Y_AXIS]);
-        assert(xyPulseRise[X_AXIS]==7619 && e==512 && !StepExecutor::queuedRate);
+        assert(!StepExecutor::queuedRate);
+        if (!limit) assert(xyPulseRise[X_AXIS]==7619 && e==512);
+        else assert(limit==1); // mixed_refill.py checks both absolute endpoints
         std::printf("pace %u %u %u %u %u %u %u %u %llu %u %u %u %u %llu %u %d %u %u %llu %llu\n",
             MoveQueue::capacity,advance,interval,burst,pause,samples,low,high,
             (unsigned long long)variation,valleys,stops,empty-1,warmups,(unsigned long long)idleTicks,

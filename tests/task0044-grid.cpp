@@ -38,7 +38,8 @@ namespace HAL {
 void forbidInterrupts() { irq=false; }
 void allowInterrupts() { irq=true; }
 void discardMotionWaitLocked() {}
-uint32_t timeInMilliseconds() { return 0; }
+uint32_t nowMs;
+uint32_t timeInMilliseconds() { return nowMs; }
 uint16_t integerSqrt(int32_t e) { return uint16_t(std::sqrt(double(e))); }
 uint32_t U16SquaredToU32(uint16_t v) { return uint32_t(v)*v; }
 }
@@ -673,7 +674,42 @@ static void straight(bool grid,bool pack) {
     std::printf(" valleys=%u ticks=%u\n",valleys,ticks);
 }
 
+static void supplyWindows() {
+    q.clear();
+    q.publishTask(QueueTask::Pause);
+    auto record=[](unsigned n, uint32_t now) {
+        auto move=segment(n);
+        move.joinFlags=FLAG_JOIN_HOST;
+        move.primaryAxis=X_AXIS;
+        HAL::nowMs=now;
+        MotionPlanner::recordSupply(move);
+    };
+    // Two 38-step moves cross the previous single-command cutoff.
+    // The total over eight intervals including six 8-step moves is 124.
+    record(8,UINT32_MAX-3);
+    for (unsigned i=1;i<=8;++i) record(i%4 ? 8 : 38,UINT32_MAX-3+i);
+    assert(supply.count==1 && supply.rate==15500);
+    assert(supply.continues(X_AXIS,64,12) && !supply.continues(X_AXIS,65,12));
+    assert(!supply.continues(X_AXIS,8,13) && !supply.continues(Y_AXIS,8,5));
+    // A total of 256 fits exactly, 257 must retire the estimate before
+    // a rate can wrap. The next valid command starts an empty window.
+    for (unsigned i=1;i<=8;++i) record(32,4+i/2);
+    assert(supply.count==1 && supply.rate==19437);
+    for (unsigned i=1;i<=7;++i) record(32,8+i/2);
+    record(33,12);
+    assert(!supply.count && !supply.continues(X_AXIS,8,12));
+    record(8,13);
+    assert(supply.count==1 && !supply.rate && !supply.steps && !supply.elapsed);
+    for (unsigned i=1;i<=8;++i) record(38,13+i/2);
+    assert(supply.count==1 && !supply.rate);
+    record(65,18);
+    assert(!supply.count);
+    q.clear();
+    HAL::nowMs=0;
+}
+
 int main() {
+    supplyWindows();
     straight(false,false);
     straight(true,false);
     straight(true,true);

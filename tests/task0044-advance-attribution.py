@@ -34,8 +34,9 @@ class Calls(timed["Calls"]):
 
 
 class Observe(timed["AdmissionCPU"]):
-    def __init__(self, img, *, skip_cap, carry):
+    def __init__(self, img, *, skip_cap, carry, legacy_reentry):
         super().__init__(img)
+        self.legacy_reentry = legacy_reentry
         self.skip_cap = skip_cap
         self.carry = carry
         self.activate_pc = img.find("StepExecutor::initializeQueuedPath(")
@@ -271,7 +272,8 @@ def main():
     linked = admission["linked"]
     img = admission["prepare_image"](admission["avr"], linked["image"](args.artifacts, "RF1000"))
     cfg = SimpleNamespace(case="mixed", prefill=20, gap_after=0, expect_single_scale=True, **vars(args))
-    c = timed["trial"](img, cfg, cpu_type=lambda img: Observe(img, skip_cap=set(args.skip_cap), carry=args.carry))
+    c = timed["trial"](img, cfg, cpu_type=lambda img: Observe(
+        img, skip_cap=set(args.skip_cap), carry=args.carry, legacy_reentry=args.check_reentry))
     summary = c.finish(args)
     if args.expect_reverse is not None:
         assert sum(p["delta"] < 0 for p in c.pulses) == args.expect_reverse

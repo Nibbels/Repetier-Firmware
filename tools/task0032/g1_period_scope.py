@@ -49,7 +49,7 @@ LOOKAHEAD_SCHEMAS = (queue_witness.LOOKAHEAD_SCHEMA, LEGACY_NO_READ_SCHEMA, LEGA
 PLANNER_SOURCE_BY_SCHEMA = {
     # The unchanged binary32 scale now precedes the interval branch.
     # primarySteps is positive and unchanged. Recheck all linked timing.
-    queue_witness.LOOKAHEAD_SCHEMA: 'f4db37f289a70506ac6f811b6633da9a428c93e14d4e1198565c51808a3050d4',
+    queue_witness.LOOKAHEAD_SCHEMA: '7aec941b7dbee7c03fab00242fbb11833b3fea78ad42f99fe177c48f23628d91',
     LEGACY_NO_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
     LEGACY_SINGLE_READ_SCHEMA: 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
 }
@@ -160,7 +160,8 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
     Pair storage happens only after checked preparation and modal commit.
     The logical depth can now exceed that sample. No generation mapping,
     linked ordering, arrival envelope or register PC follows from these pins.
-    The short-run filter applies only to 2..32 primary steps on XY.
+    The short-run filter applies only to 2..64 primary steps on XY.
+    The eight-interval sample still spans at most 256 primary steps.
     The declared one-step alternating X/E witness cannot enter it.
     Its quarter-step request retains its prior gain. Other lengths and
     elapsed supply histories require fresh rate and timing evidence.

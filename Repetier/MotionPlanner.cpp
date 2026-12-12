@@ -52,8 +52,12 @@ struct ShortRun {
     uint16_t rate, steps;
     uint8_t axis, count, elapsed;
 
+    // Bridge isolated longer chords, but keep the eight-interval
+    // budget at 256 steps. A sustained longer run leaves this policy.
+    static bool accepts(uint32_t n) { return n>=2 && n<=64; }
+
     bool continues(uint8_t motor, uint32_t n, uint32_t now) const {
-        return count && axis==motor && n>=2 && n<=32 && uint32_t(now-last)<=8;
+        return count && axis==motor && accepts(n) && uint32_t(now-last)<=8;
     }
 } supply;
 }
@@ -63,7 +67,7 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
     const uint32_t n=move.delta[motor];
     const uint8_t queued=PrintLine::queue.count();
     if (!(move.joinFlags & FLAG_JOIN_HOST) || motor>Y_AXIS || (move.dir & (16<<Z_AXIS))
-        || n<2 || n>32 || !queued || queued>=MoveQueue::capacity-8) {
+        || !ShortRun::accepts(n) || !queued || queued>=MoveQueue::capacity-8) {
         supply.count=0;
         return;
     }
@@ -74,6 +78,11 @@ void MotionPlanner::recordSupply(const PrintLine& move) {
         supply.axis=motor;
     } else {
         supply.steps+=n;
+        // Before rejection at most 256 + 64 steps can accumulate.
+        if (supply.steps>256) {
+            supply.count=0;
+            return;
+        }
         supply.elapsed+=uint8_t(now-supply.last);
         if (++supply.count==9) {
             // Sum <=256, elapsed <=64 ms. Shorter windows than 4 ms
@@ -196,8 +205,10 @@ __attribute__((noinline)) bool MotionPlanner::prepareCheckedMove(PrintLine& move
         if (queuedEntries<14) refill-=refill/32;
         if (queuedEntries>26) refill+=refill/32;
     }
+    // With at most five slots left only three can still be replanned.
+    // Keep the normal low-fill pacing as a second ceiling there.
     const float timeForMove = floorHost ? float(F_CPU) * primarySteps :
-        paceShortMove(float(F_CPU) * lookahead.distance / feedrate, refill ? MOVE_CACHE_LOW : queuedEntries);
+        paceShortMove(float(F_CPU) * lookahead.distance / feedrate, refill && queuedEntries>5 ? MOVE_CACHE_LOW : queuedEntries);
     if (!positive(timeForMove)) return false;
     // Keep the existing independent non-host/direct/guarded contract.
     int32_t legacyTicks;

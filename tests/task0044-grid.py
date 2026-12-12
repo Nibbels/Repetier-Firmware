@@ -25,6 +25,7 @@ with TemporaryDirectory(prefix="rfx-grid-") as tmp:
     # including when to suspend instead of arming a new step from rest.
     (build / "motion.inc").write_text("\n".join((
         moves[moves.index("bool MoveQueue::storeRepeat("):],
+        plan[plan.index("namespace {\nstruct ShortRun"):plan.index("static float paceShortMove(")],
         plan[plan.index("void MotionPlanner::unfittedRampSteps("):],
         section("StepExecutor::StepClock StepExecutor::stepClocks", "float StepExecutor::nominalFeedrate()"),
         section("static bool queuedBrakeRequested()", "template<uint8_t forQueue>"),
