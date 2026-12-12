@@ -194,8 +194,12 @@ referenced by the composition reviews. The combined published head is
 That merge, head8ed and local `c1c2c2b9bb6e482c3759c45b0455e2b5972fc1a5`
 have the same complete tree `386a40ce3e6e145f9ade0224b451c01e861f6bed`.
 All three hosted workflows started: Canonical #2818 / `48918072151`, Native
-#1254 / `48918072085`, Supplemental #1774 / `48918072120`. This is a
-qualification round, not an accepted reference merely because it started.
+#1254 / `48918072085`, Supplemental #1774 / `48918072120`. Canonical and
+Native subsequently finished FAILURE; Supplemental succeeded. The original
+job logs confirm exactly the three host-fixture failures below. All four
+canonical AVR and native/CMake builds succeeded. Native's pair comparison
+correctly refused a canonical summary with nonempty failures; this was not
+a demonstrated binary mismatch. CU031 passed in the unchanged GitHub setup.
 
 The complete local standard host runner traversed all 244 Python runners and
 the two standalone C++ tests. It exposed three test failures from two remaining
@@ -219,6 +223,21 @@ does not constitute a local LeakSanitizer pass. No repository test, CI sanitizer
 flag or acceptance requirement is changed; the full hosted sanitizer remains
 mandatory. All remaining local host runners pass. No blanket local host PASS
 is claimed for the original standard invocation.
+
+The two-file fixture repair is published as
+`b69bcba33cb524f69c721ab2758c28ad37696118`, full head tree
+`a90505afe838bc2cb26de6591849765bb2bea75b`. The replacement required round is
+[Canonical #2819](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48919296671),
+[Native/CMake/Pair #1255](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48919296512)
+and [Supplemental #1775](https://github.com/Nibbels/Repetier-Firmware/actions/runs/48919296521).
+At this checkpoint the first two are running and Supplemental is successful.
+Current GitHub merge `0b8baf3132e5fd1a06f9f67b82353299a19d4ade` has parents
+Main `7a97318226fc9f43a3331197f302a30305acb349` and headb69. Its tree is
+`f0606eda9c6c14634a9b0afbbef7a25c14f9b50f`. Only four Main coordination
+documents differ from headb69; all actual build/test/tool/workflow inputs
+are identical. Exact tested-checkout and original-artifact acceptance remain
+open until that round completes. Later documentation-only checkpoint commits
+do not claim a fresh exact-SHA rebuild.
 
 ## Measured resources after Main cleanup, Digit CMP retained
 
@@ -247,6 +266,11 @@ The standard native summary SHA-256 is
 `db791959ce45c1ac60dd0a78d60c8329d052b15bf1577c226dbd02a53f0326ba`;
 the previous56ed native summary is
 `3811a8848883531455248d3dbd32914433e215f791fc5815929da12c1c5baeea`.
+
+The original #2818/#1254 job-log summaries independently report exactly these
+same four Flash/SRAM totals for their canonical AVR, native and CMake builds.
+Their overall red status from the fixture failures is preserved. No original
+artifact/pair acceptance is inferred from reading those resource summaries.
 
 Digit CMP remains present. The separate older removal experiment's potential
 saving is not added to these already measured gains or claimed as reclaimed
