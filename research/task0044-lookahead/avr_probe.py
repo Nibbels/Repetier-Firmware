@@ -163,7 +163,7 @@ def rolling(t, mode, n, length=16):
     # Reach steady state including a full rotation of the physical ring.
     a = 152380
     gain = 2*a*length
-    peaks = {"X":1, "feeds":5, "inline":127}[mode]
+    peaks = {"X":1, "feeds":5, "six":6, "inline":127}[mode]
     tag = f"{mode}-{n}x{length}"
     def add(i, label):
         t.put("sample",record(length,a,15238-i%peaks))
@@ -187,6 +187,13 @@ def rolling(t, mode, n, length=16):
             labels = ("pop","seal "+mark,"append "+mark,"target plateau")
             cycles, stack = zip(*(t.stats[key][-1] for key in labels))
             t.stats["total "+tag].append((sum(cycles),max(stack)))
+    # Equal entry and exit on the plateau. No ISR, receive, frame
+    # handling, G1 preparation or foreground work is subtracted here.
+    r = math.isqrt(e)
+    span = length*((16000000+r-1)//r)
+    costs = [v for v,_ in t.stats["total "+tag]]
+    print(f"{tag:16} nominal {span:5} clocks, {sum(v>span for v in costs)}/48 over, "
+          f"smallest difference {span-max(costs)}")
 
 
 if __name__ == "__main__":
@@ -205,10 +212,13 @@ if __name__ == "__main__":
             print("Isolated flash/static",selected,build(tools,tmp,(selected,),size_only=True))
         # Measure the exact same linked images used for the size comparison.
         commands = ("reset44","pop44","seal44","append44","target44")
-        for defines in ((),("-DTASK44_HAL_SQUARE",)):
+        hal = ("-DTASK44_HAL_SQUARE",)
+        for defines in ((),hal,hal+("-DTASK44_POWER_STEPS",),hal+("-DTASK44_KEYS=5",),
+                        hal+("-DTASK44_KEYS=5","-DTASK44_WIDTH=4"),
+                        hal+("-DTASK44_KEYS=3","-DTASK44_WIDTH=4")):
             print("Rolling probe",defines)
             t = Trial(build(tools,tmp,commands,defines))
-            for scenario in (("X",24),("X",48),("feeds",48),("inline",48),
-                             ("X",48,4),("inline",48,4)):
+            for scenario in (("X",24),("X",48),("feeds",48),("six",48),("inline",48),
+                             ("X",48,4),("inline",48,4),("inline",48,15)):
                 rolling(t,*scenario)
             t.report()

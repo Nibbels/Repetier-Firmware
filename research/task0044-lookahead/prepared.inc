@@ -11,6 +11,9 @@ for (unsigned a = 0; a < 4; ++a) scale44.mmPerStep[a] = Printer::mmPerStep(a);
 for (bool allow : {false,true}) for (unsigned path = 0; path < 6; ++path) {
     const char* names[] = {"X16","X16/15","feeds","X+E","circle","circle+E"};
     study::CellStore<1,6> cells;
+    study::CellStore<1,5> five;
+    study::CellStore<1,3> three;
+    unsigned tinyFive = 0, tinyThree = 0;
     unsigned head = 0, depth = 0, sent = 0;
     unsigned minimum = 48, maximum = 0, sum = 0, full = 0, wide = 0, compact = 0;
     const unsigned count = 2048;
@@ -60,13 +63,26 @@ for (bool allow : {false,true}) for (unsigned path = 0; path < 6; ++path) {
                 assert(depth >= 24);
                 break;
             }
+            const auto check = [&](const study::Prepared& value) {
+                for (unsigned a = 0; a < 4; ++a) assert(value.delta[a] == record.delta[a]);
+                assert(value.primary == record.primary && value.direction == record.direction);
+                assert(value.advance == record.advance && value.steps == record.steps);
+                assert(value.fullSpeed == record.fullSpeed && value.xyzNorm == record.xyzNorm);
+                assert(value.absE == record.absE && value.distance == record.distance);
+                assert(value.acceleration == record.acceleration && value.peak == record.peak);
+                assert(value.flags == record.flags && value.join == record.join);
+                assert(value.junction == record.junction && value.task == record.task);
+            };
             const auto decoded = cells.unpack(i,&scale44);
-            for (unsigned a = 0; a < 4; ++a) assert(decoded.delta[a] == record.delta[a]);
-            assert(decoded.primary == record.primary && decoded.direction == record.direction);
-            assert(decoded.advance == record.advance && decoded.steps == record.steps);
-            assert(decoded.fullSpeed == record.fullSpeed && decoded.xyzNorm == record.xyzNorm);
-            assert(decoded.absE == record.absE && decoded.distance == record.distance);
-            assert(decoded.acceleration == record.acceleration && decoded.peak == record.peak);
+            check(decoded);
+            if (allow) {
+                assert(five.put(i,record,&scale44) && five.single(i));
+                assert(three.put(i,record,&scale44) && three.single(i));
+                tinyFive += five.compact(i);
+                tinyThree += three.compact(i);
+                check(five.unpack(i,&scale44));
+                check(three.unpack(i,&scale44));
+            }
             if (allow && path >= 4 && sent >= 512 && sent < 560) {
                 // Capture only the 48 admitted moves, excluding rejected retries.
                 std::printf("grid44 %s %u %u %u %u %u\n",names[path],unsigned(decoded.steps),
@@ -86,10 +102,17 @@ for (bool allow : {false,true}) for (unsigned path = 0; path < 6; ++path) {
             if (depth == 48) ++full;
         }
         cells.drop(head);
+        if (allow) {
+            five.drop(head);
+            three.drop(head);
+        }
         head = (head+1)%48;
         --depth;
     }
     assert(sent == count && !depth && !cells.occupied());
+    assert(!five.occupied() && !three.occupied());
+    if (allow) std::printf("short %s keys 6/5/3 tiny %u/%u/%u of %u\n",
+                           names[path],compact,tinyFive,tinyThree,count);
     if (path == 0) assert(minimum == 48);
     if (allow) assert(minimum == 48 && !wide && compact);
     if (!allow && path >= 4) assert(wide && maximum < 48);

@@ -1,5 +1,8 @@
 #pragma once
 #include "combined.h"
+#ifdef TASK44_POWER_STEPS
+#include "arithmetic.h"
+#endif
 #include <assert.h>
 #include <string.h>
 #include <math.h>
@@ -29,15 +32,20 @@ struct Scale {
     void derive(const Prepared& m, uint32_t& speedBits, uint32_t& xyzBits, uint32_t& eBits) const {
         float distance;
         memcpy(&distance,&m.distance,sizeof(distance));
+#ifdef TASK44_POWER_STEPS
+        const float inverseTime = math44::perSteps(float(m.peak),m.steps);
+#else
         const float inverseTime = float(m.peak)/m.steps;
+#endif
         float sum = 0;
         for (unsigned a = 0; a < 3; ++a) {
+            if (!m.delta[a]) continue; // queued geometry sets inactive axes to zero
             const float speed = (float(m.delta[a])*mmPerStep[a])*inverseTime;
             sum += speed*speed;
         }
         speedBits = bits(distance*inverseTime);
         xyzBits = bits(sqrtf(sum));
-        eBits = bits((float(m.delta[3])*mmPerStep[3])*inverseTime);
+        eBits = m.delta[3] ? bits((float(m.delta[3])*mmPerStep[3])*inverseTime) : 0;
     }
     bool exact(const Prepared& source) const {
         uint32_t speed, xyz, e;

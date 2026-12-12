@@ -9,9 +9,15 @@
 #define PROBE extern "C" __attribute__((used, externally_visible, noinline, noclone))
 using namespace study;
 using namespace math44;
-using Queue44 = Grouped<8>;
+#ifndef TASK44_WIDTH
+#define TASK44_WIDTH 8
+#endif
+#ifndef TASK44_KEYS
+#define TASK44_KEYS 6
+#endif
+using Queue44 = Grouped<TASK44_WIDTH,TASK44_KEYS>;
 static_assert(sizeof(Prepared)==51, "check probe serialization");
-static_assert(sizeof(Queue44)==1407, "check static projection");
+static_assert(sizeof(Queue44)==1233+21*TASK44_KEYS+8*(48/TASK44_WIDTH), "check static projection");
 
 // Preloaded by the runner, as if preparation had already finished.
 extern "C" {

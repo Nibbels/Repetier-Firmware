@@ -105,7 +105,7 @@ static void seams() {
     assert(v.q.storage().occupied() == 0);
 }
 
-static void shortMoves() {
+template<uint8_t Width, uint8_t Keys> static void shortMoves() {
     const Scale scale{{1.f/160,1.f/160,1.f/1280,1.f/280}};
     CellStore<1,2> cells;
     for (unsigned i = 0; i < 2; ++i) assert(cells.put(i,record(8,i)));
@@ -135,7 +135,7 @@ static void shortMoves() {
 
     // Distinct profiles on a common X lattice. Exercise the inline
     // path across many group boundaries and partial wrapped groups.
-    Grouped<8> q(scale);
+    Grouped<Width,Keys> q(scale);
     Ring<48> plain;
     GroupWork work;
     Counts all;
@@ -158,9 +158,9 @@ static void shortMoves() {
         for (unsigned i = 0; i < q.size(); ++i)
             assert(identical(q.unpack(i),original[i]));
     }
-    assert(q.size() == 48 && work.recomputed && work.worst <= 12);
-    std::printf("PASS 4096 inline X inputs, max %u reads, %zu B projected\n",
-                work.worst,sizeof(q)+110);
+    assert(q.size() == 48 && work.recomputed && work.worst <= (Width==8 ? 12 : 15));
+    std::printf("PASS 4096 inline X inputs, width %u keys %u max %u reads, %zu B before latch\n",
+                unsigned(Width),unsigned(Keys),work.worst,sizeof(q)+110);
 }
 
 int main() {
@@ -171,7 +171,10 @@ int main() {
             assert(limitedGain(m) == (exact > 976562500 ? 976562500 : exact));
         }
     seams();
-    shortMoves();
+    shortMoves<8,6>();
+    shortMoves<8,5>();
+    shortMoves<4,5>();
+    shortMoves<4,3>();
     Verify v;
     std::mt19937 rng(481565);
     unsigned rejected = 0, locked = 0;
