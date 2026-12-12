@@ -94,10 +94,6 @@ ExtrusionCompensation extrusionCompensation;
 PrintLayers layers(100.0f);
 struct { int32_t nominalStepsLocked(int) const { return 0; } } xyMotion;
 struct { int32_t steps=0; int32_t effectiveSteps() const { return steps; } } zOffset;
-struct {
-    bool digitZEnabled() const { return false; }
-    float filteredDigits() const { return 0; }
-} digitCompensation;
 float stepsPerMm(int) { return 100.0f; }
 // This fixture has no E motion; the common E-owner replay covers debt.
 struct { bool nominalDebtLocked() const { return false; } bool blocked() const { return false; } } extrusionOutput;

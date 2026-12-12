@@ -66,7 +66,7 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
     c.put(clock+8,math.isqrt(entry),2);c.put(clock+10,0)
     c.symput("StepExecutor::queuedRate",math.isqrt(entry),2)
     c.symput("StepExecutor::queuedCadenceScale",65535,2)
-    c.symput("Printer::digitCompensation",static_scale,2,22)
+    c.symput("Printer::digitCompensation",static_scale,2,21)
     c.symput("stepperWait",0,4)
     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
     # Seed a published active slot, then execute the actual arm. The
@@ -145,7 +145,7 @@ def chain(mod,el,img,name,delta,rate,negative,ratio,correction,advance,
         old_remaining=before["remaining"]
         nominal_wait=c.symget("stepperWait",4)
         scale=(0,20480,2048,1024)[(calls//3)%4] if dynamic_scale else static_scale
-        c.symput("Printer::digitCompensation",scale,2,22)
+        c.symput("Printer::digitCompensation",scale,2,21)
         applied=scale if primary_axis<=1 else 0
         rate_before=c.symget("StepExecutor::queuedRate",2)
         assert before["next_group"]==1 and before["base_interval"]==period

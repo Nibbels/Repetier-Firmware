@@ -40,7 +40,7 @@ public:
 
     // Called only at established mechanical clearance. Normal drift waits
     // without spending the point retry budget; sensor/protection faults do not.
-    PressureResult waitForStability(short& digits);
+    PressureResult waitForStability();
     bool driftWaiting() const { return driftWaiting_; }
     void resetStability();
 

@@ -1,6 +1,6 @@
 # First-layer pressure, scanned-bed correction and priming
 
-> **Task0043 branch guide, 2026-12-12.** This page describes the installed candidate in [PR #259](https://github.com/Nibbels/Repetier-Firmware/pull/259), shared across RF1000, RF2000, RF2000v2 and RF2000-X44. Its previous Canonical #2815 round failed; both concrete proof defects are repaired and locally verified on the original images. The current Main cleanup composition still needs fresh full qualification. Main does not yet include this runtime. The [Task0043 checkpoint](../../coordination/tasks/Task0043.md) owns current acceptance status; this is not a hardware/firmware release. Earlier #117 evidence at `0de751f` / `2e89bbc` remains historical; its M3909/AutoStart procedure does not apply to this candidate.
+> **Current standard SenseOffset and Digit-CMP retirement, 2026-12-12.** The standard controller passed candidate qualification in [PR#259](https://github.com/Nibbels/Repetier-Firmware/pull/259) and entered Main at 4f169e38. This closeout removes Digit CMP / Digit-Z while retaining the shared filter, Digit Flow and pressure-braked M3912. The [Task0043 checkpoint](../../coordination/tasks/Task0043.md) owns the exact Main-push and new candidate qualification status; no physical release is implied. Automatic M3912 force-reference/P selection belongs to deferred [Task0045](../../coordination/tasks/Task0045.md). Historical #117 M3909/AutoStart procedures do not apply.
 
 **Related deep dive:** [Z-offset and compensation subsystem](../z-offset/README.md) — manual+dynamic offsets, mesh storage, boot/print lifecycle, scanning and thermal effects.
 
@@ -18,7 +18,7 @@ A heat-bed scan supplies the bed's geometric shape. It cannot fully predict real
 | [**Bed-profile fade / ECMP**](z-compensation-and-ecmp.md) | Scanned XY mesh, detected layer height | Follow measured bed shape on first layer; gradually fade the variable correction to a common offset; compensate E material for layer-thickness changes | First layer through fade-out height |
 | [**Adaptive M3912 start line**](automatic-start-line.md) | DMS force during priming | Temporarily reduces **travel speed and E extrusion** | Priming at nominal Z=0.35 mm |
 
-[Digit Flow](coordinate-frames-and-extrusion.md#dms-speed-is-orthogonal-to-user-speed-override) reduces E amount at planning and XY-primary execution rate. [Digit-Z](../z-offset/thermal-and-force.md#elastic-hotend-deflection-and-digit-z) adds a reversible force-dependent Z adjustment when enabled. Emergency pause and stop use separate limits; [physical E inhibit and output ownership](../motion-timing.md#step-and-direction-ownership).
+[Digit Flow](coordinate-frames-and-extrusion.md#dms-speed-is-orthogonal-to-user-speed-override) reduces E amount at planning and XY-primary execution rate. [Digit-Z](../z-offset/digit-cmp-flash-reserve.md) formerly added a reversible force-dependent Z adjustment and is now retired. Emergency pause and stop use separate limits; [physical E inhibit and output ownership](../motion-timing.md#step-and-direction-ownership).
 
 ### Intended print sequence
 

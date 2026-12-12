@@ -22,16 +22,16 @@ SenseOffsetControl senseOffsetControl{180};
 }
 struct Decoder {
     uint16_t p, s;
-    uint8_t digitCmp;
+    uint8_t retiredDigitCmp;
     uint16_t u16(Field f) const {
         assert(f == Field::F_RF_MOD_SENSEOFFSET_DIGITS || f == Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX);
         return f == Field::F_RF_MOD_SENSEOFFSET_DIGITS ? p : s;
     }
-    uint8_t u8(Field f) const { assert(f == Field::F_RF_DIGIT_CMP_STATE); return digitCmp; }
+    uint8_t u8(Field f) const { assert(f == Field::ReservedDigitCmp); return retiredDigitCmp; }
 };
 inline bool rangeU8(uint8_t v, uint8_t lo, uint8_t hi) { return v >= lo && v <= hi; }
-bool validStored(uint16_t p, uint16_t s, uint8_t digitCmp = 1) {
-    Decoder d{p, s, digitCmp};
+bool validStored(uint16_t p, uint16_t s, uint8_t retiredDigitCmp = 1) {
+    Decoder d{p, s, retiredDigitCmp};
     bool ok = false;
     switch (SenseOffset) {
 #include "validation.inc"
@@ -106,7 +106,7 @@ int main() {
         ++validationCases;
     }
     for (uint16_t digit = 0; digit <= UINT8_MAX; ++digit) {
-        assert(validStored(7500, 180, uint8_t(digit)) == (digit == 1 || digit == 2));
+        assert(validStored(7500, 180, uint8_t(digit))); // Retired byte never invalidates P/cap.
         ++validationCases;
     }
     for (int16_t p : {INT16_MIN, -1, 0, 1, 499, 500, 7500, 10999, 11000, 11001, INT16_MAX})

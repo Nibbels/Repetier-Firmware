@@ -61,7 +61,6 @@ ZOffset zOffset;
 ExtrusionCompensation extrusionCompensation;
 PrintPause pause;
 struct Prime {bool active()const{return prime;}} startLine;
-struct Digit {void setDigitZEnabled(bool v){enabled=v;}bool enabled=false;} digitCompensation;
 float axisStepsPerMM_[3]={160,160,1280};
 bool blockAll=false;
 bool areAxisHomed(){return zMotion.isHomed();} // XY held homed in this fixture
@@ -84,11 +83,8 @@ namespace Printer {void beginZHome(){
 using EepromZones::SenseOffset;
 using EepromZones::Field;
 struct Decoder {
-    int16_t p,s;bool digitZ;
+    int16_t p,s;uint8_t retiredDigitCmp;
     uint16_t u16(Field f) const{assert(f==Field::F_RF_MOD_SENSEOFFSET_DIGITS||f==Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX);return f==Field::F_RF_MOD_SENSEOFFSET_DIGITS?p:s;}
-    uint8_t u8(Field f) const{
-        assert(f==Field::F_RF_DIGIT_CMP_STATE);return digitZ?1:2;
-    }
 };
 static bool decode(const Decoder& d){switch(SenseOffset){
 #include "decoder.inc"

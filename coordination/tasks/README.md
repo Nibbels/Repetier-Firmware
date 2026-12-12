@@ -6,7 +6,8 @@
 |---|---|
 | [Task0032](Task0032.md) and [Task0039](Task0039.md) | Combined print core, transport and native AVR status for #117 |
 | [Task0034](Task0034.md) | Integrated heater-safety baseline, limits of its proof and final-image obligations |
-| [Task0043](Task0043.md) | Active runtime integration: standard SenseOffset, DMS history disposition and remaining CU065 |
+| [Task0043](Task0043.md) | Standard SenseOffset closeout: manual live P, cleanup, Digit-CMP retirement, DMS history contract and remaining CU065 |
+| [Task0045](Task0045.md) | Deferred automatic M3912 force-reference/P selection, fully separated from0043 completion; existing research/replay references |
 | [Task0044](Task0044.md) | Required pre-compiler multi-segment lookahead and queue/FIFO SRAM allocation; waiting for qualified 0032/0039 and serialized scope |
 | [Task0038](Task0038.md) and [Task0036](Task0036.md) | Subsequent compiler comparison on selected 0044 baseline and mandatory final qualification |
 | [Audit reports](../audits/) and [device plan](../audits/Task0016-device-plan.md) | Verification results and remaining physical checks |

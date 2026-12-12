@@ -146,7 +146,8 @@ changed by this menu work.
 
 Digit Homing has no switch. Successful complete XYZ homing performs the
 existing DMS-zero measurement with its freshness and plausibility guards.
-The old persisted Off byte is reserved and ignored. Digit CMP remains a
-separate setting, factory-Off in the Task0043 candidate. A valid saved On/Off
-choice survives ordinary loading. The Speed status page no longer displays the constant
-single-step debug marker.
+The old Digit-Homing preference byte is reserved and ignored. Digit CMP /
+Digit-Z is retired and no longer appears in the DMS menu; its separate former
+byte 0x09C9 is also reserved and ignored. This does not remove Digit Flow or
+standard SenseOffset and its quick live P adjustment. The [retired feature record](z-offset/digit-cmp-flash-reserve.md) preserves the behavior and restoration contract.
+The Speed status page no longer displays the constant single-step debug marker.

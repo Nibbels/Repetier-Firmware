@@ -120,7 +120,7 @@ using InterruptProtectedBlock = HAL::InterruptProtectedBlock;
 namespace Printer {
     PreheatProfiles preheatProfiles; MachineInactivity inactivity; ZOffset zOffset; WobbleCorrection wobbleCorrection; PressureProtection pressureProtection;
     SenseOffsetControl senseOffsetControl{180};
-    struct Digit {struct Flow{int16_t minDigits,maxDigits;};Flow p{};bool v=true;Flow flowProfile(){return p;}void setFlowProfile(Flow x){p=x;}bool digitZEnabled(){return v;}void setDigitZEnabled(bool x){v=x;}} digitCompensation;
+    struct Digit {struct Flow{int16_t minDigits,maxDigits;};Flow p{};Flow flowProfile(){return p;}void setFlowProfile(Flow x){p=x;}} digitCompensation;
     struct Pause {void restoreDefaultParking(){}} pause; PrintLayers layers{ZAXIS_STEPS_PER_MM};
     float xy=0,z=0;
     #define AXIS_STORAGE(getter,setter) float getter##Values[4]{}; float getter(int i){return getter##Values[i];} void setter(int i,float v){getter##Values[i]=v;}
@@ -212,7 +212,7 @@ static bool projectRestored(uint8_t id,uint8_t* data,uint8_t n) {
         w.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS,saved.thresholdDigits);
         w.u8(Field::ReservedSenseOffsetAutoStart,0);
         w.u8(Field::ReservedDigitHoming,0);
-        w.u8(Field::F_RF_DIGIT_CMP_STATE,Printer::digitCompensation.digitZEnabled()?1:2);break;
+        w.u8(Field::ReservedDigitCmp,0);break;
     }
     case Pressure: {
         const auto p=Printer::pressureProtection.pauseLimits(),s=Printer::pressureProtection.stopLimits();
@@ -503,23 +503,26 @@ static void zoneOwnerRoundTrip(){
     Printer::senseOffsetControl.publishStoredLimits(7500,25);
     assert(live.applyBlock(SenseOffset,out,length(SenseOffset),0));
     assert(Printer::senseOffsetControl.storedLimits().thresholdDigits==3200 && Printer::senseOffsetControl.storedLimits().maxMicrometers==120);
-    // The retired Digit Homing byte has no interpretation. In particular,
-    // a formerly stored Off value cannot disable zeroing after a new home.
-    // Keep every remaining field and the payload/CRC span at its old address.
-    constexpr uint8_t retiredDigitSwitch=0x09C8-address(SenseOffset)-PayloadOffset;
-    static_assert(retiredDigitSwitch==5,"retired Digit Homing byte");
-    const bool digitZ=Printer::digitCompensation.digitZEnabled();
-    for(unsigned raw=0;raw<256;++raw) {
-        out[retiredDigitSwitch]=uint8_t(raw);
-        assert(validBlock(SenseOffset,out,length(SenseOffset)));
-        assert(live.applyBlock(SenseOffset,out,length(SenseOffset),0));
-        assert(Printer::senseOffsetControl.storedLimits().thresholdDigits==3200 && Printer::senseOffsetControl.storedLimits().maxMicrometers==120);
-        assert(Printer::digitCompensation.digitZEnabled()==digitZ);
-        uint8_t canonical[MaxPayload]={};
-        assert(projectRestored(SenseOffset,canonical,length(SenseOffset)));
-        assert(canonical[retiredDigitSwitch]==0);
-        canonical[retiredDigitSwitch]=uint8_t(raw);
-        assert(!memcmp(out,canonical,length(SenseOffset)));
+    // Both retired switches are inert. All raw byte values retain the
+    // selected P/cap, Flow profile and exact seven-byte payload/CRC span.
+    const auto flowBefore=Printer::digitCompensation.flowProfile();
+    for(uint16_t address:{uint16_t(0x09C8),uint16_t(0x09C9)}) {
+        const uint8_t retired=address-EepromZones::address(SenseOffset)-PayloadOffset;
+        assert(retired==5 || retired==6);
+        out[5]=out[6]=0;
+        for(unsigned raw=0;raw<256;++raw) {
+            out[retired]=uint8_t(raw);
+            assert(validBlock(SenseOffset,out,length(SenseOffset)));
+            assert(live.applyBlock(SenseOffset,out,length(SenseOffset),0));
+            assert(Printer::senseOffsetControl.storedLimits().thresholdDigits==3200 && Printer::senseOffsetControl.storedLimits().maxMicrometers==120);
+            const auto flowAfter=Printer::digitCompensation.flowProfile();
+            assert(flowAfter.minDigits==flowBefore.minDigits && flowAfter.maxDigits==flowBefore.maxDigits);
+            uint8_t canonical[MaxPayload]={};
+            assert(projectRestored(SenseOffset,canonical,length(SenseOffset)));
+            assert(!canonical[5] && !canonical[6]);
+            canonical[retired]=uint8_t(raw);
+            assert(!memcmp(out,canonical,length(SenseOffset)));
+        }
     }
     const uint8_t cutoff=90;
     assert(live.applyBlock(BedSafety,&cutoff,1,blockBit(BedSafety)) && live.bedCutoff()==0);

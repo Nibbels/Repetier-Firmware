@@ -686,8 +686,8 @@ static bool exactFactory6(uint8_t id,const uint8_t* payload,uint8_t n) {
         return n==sizeof(wobble) && !memcmp(payload,wobble,n);
     }
     case 14: {
-        // P7500 is literal little endian 0x1d4c; both retired bytes are zero.
-        const uint8_t sense[]={180,0,0x4c,0x1d,0,0,2};
+        // P7500 is literal little endian 0x1d4c; all retired bytes are zero.
+        const uint8_t sense[]={180,0,0x4c,0x1d,0,0,0};
         return n==sizeof(sense) && !memcmp(payload,sense,n);
     }
     case 17: {
@@ -773,7 +773,7 @@ static void factoryImageReplay() {
                             memcpy(payload,compact[id],n);
                             // Reconstruct the frozen historical defaults:
                             // P0, Digit Homing On and Digit CMP On. Current
-                            // reserved zero and factory Off were checked above.
+                            // reserved zeros were checked above.
                             payload[2]=payload[3]=0;
                             payload[5]=payload[6]=1;
                         } else if(id==17) {
@@ -955,13 +955,12 @@ static void idlePreferenceSessionReplay(FactoryDefaults& defaults) {
     }
     printf("System actual Session: %u host denials before I/O, %u invalid internal patches, %u valid edits + %u no-op replays, 2 semantic recoveries PASS\n",denied,invalid,writesValid,writesValid);
 }
-// Default-Off must not override a fully valid saved On/Off record. Exercise
-// the real checked Session, durable bytes and source-extracted live decoder.
-// A semantic-invalid block and an explicit factory reset remain distinct.
-static void digitCmpSessionReplay(FactoryDefaults& defaults) {
-    assert(!Printer::digitCompensation.digitZEnabled());
+// The retired byte is inert on load and absent from host/internal patch
+// admission. Exercise all raw values through actual CRC-valid records,
+// checked Session and source-extracted live decoder without rewriting them.
+static void retiredDigitCmpSessionReplay(FactoryDefaults& defaults) {
     assert(Schema==6 && SenseOffset==14 && length(SenseOffset)==7);
-    assert(address(Field::F_RF_DIGIT_CMP_STATE)==0x09c9);
+    assert(address(Field::ReservedDigitCmp)==0x09c9 && fieldWidth(0x09c9)==0);
     bool busy=false;
     BusyDevice dev(busy);
     Session<BusyDevice> session(dev,busy,configuredProfile());
@@ -976,6 +975,20 @@ static void digitCmpSessionReplay(FactoryDefaults& defaults) {
         assert(payload[2]==uint8_t(p) && payload[3]==uint8_t(p>>8));
         assert(!payload[4] && !payload[5] && payload[6]==expected && !busy);
     };
+    readSense(0,7500,180);
+    const auto pristine=dev.bytes;const auto reads=dev.reads,writes=dev.programs;
+    auto noAdmission=[](uint8_t,uint32_t,const Patch*,uint8_t)->bool{assert(false);return false;};
+    auto noPublish=[](uint8_t,const uint8_t*,uint8_t,uint32_t,const Patch*,uint8_t)->bool{assert(false);return false;};
+    for(int32_t wire=0;wire<5;++wire)for(int32_t value=0;value<=255;++value) {
+        assert(hostAccess(0x09c9,uint8_t(wire))==HostAccess::Unknown);
+        assert(session.hostEdit(0x09c9,wire,value,1.0f,noAdmission,noPublish)==Result::Invalid);
+    }
+    for(unsigned value=0;value<=255;++value) {
+        const Patch denied=Patch::byte(Field::ReservedDigitCmp,uint8_t(value));
+        assert(session.patch(&denied,1)==Result::Invalid);
+    }
+    assert(dev.bytes==pristine && dev.reads==reads && dev.programs==writes && !busy);
+    Printer::digitCompensation.setFlowProfile({1200,4200,-35,-42});
     LiveSettings live;
     unsigned publications=0;
     auto consume=[&](uint8_t id,const uint8_t* d,uint8_t n,uint32_t alerts) {
@@ -984,38 +997,45 @@ static void digitCmpSessionReplay(FactoryDefaults& defaults) {
         ++publications;
         return live.applyBlock(id,d,n,alerts);
     };
-    auto checkLive=[&](bool on,uint16_t p,uint16_t cap) {
-        assert(Printer::digitCompensation.digitZEnabled()==on);
+    auto checkLive=[&](uint16_t p,uint16_t cap) {
         const auto stored=Printer::senseOffsetControl.storedLimits();
         assert(stored.thresholdDigits==p && stored.maxMicrometers==cap);
+        const auto flow=Printer::digitCompensation.flowProfile();
+        assert(flow.minDigits==1200 && flow.maxDigits==4200 && flow.extrusionPercent==-35 && flow.speedPercent==-42);
+        assert(Printer::digitCompensation.extrusionFactor()==1 && Printer::digitCompensation.feedrateFactor()==1);
+        assert(!Printer::digitCompensation.intervalScale());
     };
-    readSense(2,7500,180);
-    for(uint8_t saved : {uint8_t(1),uint8_t(2)}) {
-        const Patch edits[]={Patch::word(Field::F_RF_MOD_SENSEOFFSET_DIGITS,9000),
-            Patch::word(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX,120),
-            Patch::byte(Field::F_RF_DIGIT_CMP_STATE,saved)};
-        assert(session.patch(edits,3)==Result::Ok);
-        const auto image=dev.bytes;const auto writes=dev.programs;
+    struct RawSense {
+        uint16_t p;uint8_t retired;
+        bool operator()(uint8_t id,uint8_t* data,uint8_t n) {
+            assert(id==SenseOffset && n==7);
+            const uint8_t raw[]={120,0,uint8_t(p),uint8_t(p>>8),0,0,retired};
+            memcpy(data,raw,n);return true;
+        }
+    };
+    for(unsigned value=0;value<=255;++value) {
+        RawSense incoming{9000,uint8_t(value)};
+        {
+            SessionGuard guard(busy);assert(guard.entered());
+            ReadyByteIO<BusyDevice> io(dev);
+            Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
+            assert(raw.commit(blockBit(SenseOffset),incoming));
+            const auto checked=raw.inspect();
+            assert(!checked.invalid && !semanticInvalid(raw,checked));
+        }
+        const auto image=dev.bytes;const auto programs=dev.programs;
         for(unsigned reload=0;reload<2;++reload) {
-            Printer::digitCompensation.setDigitZEnabled(saved!=1);
             assert(Printer::senseOffsetControl.publishStoredLimits(7500,180));
             assert(session.restore(defaults,state,false)==Result::Ok);
             assert(recoveryPlan(state).kind==RecoveryKind::None && !state.alerts);
             assert(session.load(consume,state)==Result::Ok);
-            checkLive(saved==1,9000,120);readSense(saved,9000,120);
-            assert(dev.bytes==image && dev.programs==writes && !busy);
+            checkLive(9000,120);readSense(uint8_t(value),9000,120);
+            assert(dev.bytes==image && dev.programs==programs && !busy);
         }
     }
-    assert(publications==4);
-    // Existing whole-block recovery: old P0 is semantically invalid even
-    // when its checksum and On byte are valid. No partial-field migration.
-    struct OldSense {
-        bool operator()(uint8_t id,uint8_t* data,uint8_t n) {
-            assert(id==SenseOffset && n==7);
-            const uint8_t old[]={120,0,0,0,0,0,1};
-            memcpy(data,old,n);return true;
-        }
-    } old;
+    assert(publications==512);
+    // P0 remains invalid independently of a formerly valid On byte.
+    RawSense old{0,1};
     {
         SessionGuard guard(busy);assert(guard.entered());
         ReadyByteIO<BusyDevice> io(dev);
@@ -1026,31 +1046,35 @@ static void digitCmpSessionReplay(FactoryDefaults& defaults) {
         const auto plan=recoveryPlan(before,blockBit(SenseOffset));
         assert(plan.kind==RecoveryKind::Repair && plan.mask==blockBit(SenseOffset));
     }
-    assert(session.load(consume,state)==Result::NeedsRecovery && publications==4);
-    Printer::digitCompensation.setDigitZEnabled(true);
+    assert(session.load(consume,state)==Result::NeedsRecovery && publications==512);
     assert(session.restore(defaults,state,false)==Result::Ok);
     assert(state.alerts==blockBit(SenseOffset));
-    assert(session.load(consume,state)==Result::Ok && publications==5);
-    checkLive(false,7500,180);readSense(2,7500,180);
+    assert(session.load(consume,state)==Result::Ok && publications==513);
+    checkLive(7500,180);readSense(0,7500,180);
     uint8_t cutoff=0;uint32_t alerts=AllAlerts;
     assert(session.read(BedSafety,&cutoff,1,alerts)==Result::Ok && cutoff==90);
     assert(session.acknowledge(blockBit(SenseOffset))==Result::Ok);
-    // An explicit full reset intentionally replaces even valid saved On.
-    const Patch on=Patch::byte(Field::F_RF_DIGIT_CMP_STATE,1);
-    assert(session.patch(&on,1)==Result::Ok);
-    Printer::digitCompensation.setDigitZEnabled(true);
+    // Explicit reset canonicalizes the retired byte together with P/cap.
+    RawSense beforeReset{9000,255};
+    {
+        SessionGuard guard(busy);assert(guard.entered());
+        ReadyByteIO<BusyDevice> io(dev);
+        Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
+        assert(raw.commit(blockBit(SenseOffset),beforeReset));
+    }
     assert(session.restore(defaults,state,true)==Result::Ok);
     assert(state.alerts==AllAlerts);
-    assert(session.load(consume,state)==Result::Ok && publications==6);
-    checkLive(false,7500,180);readSense(2,7500,180);
-    puts("Digit CMP actual Session: factory Off, 4 unchanged saved On/Off reloads, invalid-block repair and explicit reset PASS");
+    assert(session.load(consume,state)==Result::Ok && publications==514);
+    checkLive(7500,180);readSense(0,7500,180);
+    puts("Retired Digit CMP actual Session: all256 bytes inert,512 write-free reloads,1280 host/256 patch denials before I/O, invalid-P0 repair and reset PASS");
 }
+
 int main(){
     codecReplay();
     factoryImageReplay();
     integerRangeReplay();
     FactoryDefaults defaults(1.0f,5);
-    digitCmpSessionReplay(defaults);
+    retiredDigitCmpSessionReplay(defaults);
     sessionReplay(defaults);
     idlePreferenceSessionReplay(defaults);
     preheatRecoveryReplay(defaults);

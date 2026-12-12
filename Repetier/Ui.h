@@ -124,7 +124,6 @@ constexpr int UI_ACTION_ADVANCE_L_E1 = 1690;
 
 constexpr int UI_ACTION_FAN_CARRIER = 1692;
 
-constexpr int UI_ACTION_DIGIT_COMPENSATION = 1700;
 //1701 oben
 constexpr int UI_ACTION_FLOW_MIN = 1702;
 constexpr int UI_ACTION_FLOW_MAX = 1703;

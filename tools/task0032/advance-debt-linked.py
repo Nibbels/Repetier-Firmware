@@ -72,7 +72,7 @@ def fixture(mod,el,img,negative,q,lead,reverse,tool=0,rate=10000,ratio=1,e_steps
     c.put(clock+8,1000,2);c.put(clock+10,0)
     c.symput("StepExecutor::queuedRate",1000,2)
     c.symput("StepExecutor::queuedCadenceScale",65535,2)
-    c.symput("Printer::digitCompensation",0,2,22)
+    c.symput("Printer::digitCompensation",0,2,21)
     c.symput("stepperWait",0,4)
     c.setpair(24,move);c.sreg=128
     c.run(img.symbols["StepExecutor::armQueuedEnergy(PrintLine&)"])

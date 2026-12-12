@@ -179,7 +179,7 @@ def checked_layout(elf):
                     "manualTravelSteps_":43,"manualPendingBefore_":47,
                     "manualTravelActive_":49,"temperatureRestore_":50}
             sl.LAYOUT["PrintPause"]=(pause_size,pause_fields)
-            sl.LAYOUT["DigitCompensation"]=(24,{"intervalScale_":22})
+            sl.LAYOUT["DigitCompensation"]=(23,{"intervalScale_":21})
             # The multi-segment replay seeds the actual ring layout.
             sl.LAYOUT["MoveQueue"]=pl.MOVE_QUEUE
         layout=copy.deepcopy(original_layout(elf))
@@ -481,7 +481,7 @@ def measure_queue_energy(mod,img,delta,maximum,accel,initial_scale,pause):
     assert "StepExecutor::stepsPerTimerCall" not in img.sizes # sole-slot image
     c.symput("motorWake",31,1,4);c.symput("motorWake",31,1,5)
     c.symput("StepExecutor::directionOwner",0)
-    c.symput("Printer::digitCompensation",initial_scale,2,22)
+    c.symput("Printer::digitCompensation",initial_scale,2,21)
     c.symput("Printer::pause",0,1,0)
     c.symput("stepperWait",0,4)
     before=0;armed=0;armed_ticks=0;scale=initial_scale;epoch=0
@@ -515,14 +515,14 @@ def measure_queue_energy(mod,img,delta,maximum,accel,initial_scale,pause):
         elif pause_state==2:
             c.symput("Printer::pause",0,1,0)
             scale=0
-            c.symput("Printer::digitCompensation",scale,2,22)
+            c.symput("Printer::digitCompensation",scale,2,21)
             pause_state=3
         elif pulse_count==2 and scale!=2048:
             scale=2048
-            c.symput("Printer::digitCompensation",scale,2,22)
+            c.symput("Printer::digitCompensation",scale,2,21)
         elif pulse_count==4 and scale!=0:
             scale=0
-            c.symput("Printer::digitCompensation",scale,2,22)
+            c.symput("Printer::digitCompensation",scale,2,21)
         c.timeline=[];c.edges=[];c.calls=[];c.timer_writes=[]
         c.cy=5;c.timer_live=True;c.sreg=0;c.mem[0x6f]=2
         c.timer0_phase=0;c.timer0_reads=0;c.timer0_flag_cleared_at_wrap=0
@@ -644,7 +644,7 @@ def measure_queue_join(mod,img,mode):
     c.symput("stepperWait",0,4)
     clock=img.addr("StepExecutor::stepClocks")+11
     scale=20480 if mode=="reduced" else 0
-    c.symput("Printer::digitCompensation",scale,2,22)
+    c.symput("Printer::digitCompensation",scale,2,21)
     reserved=mode not in ("blocked","starved")
     exit_energy=nominal_exit**2 if reserved else 0
     epoch=0;armed=0;ticks=0;previous=None;paused=False;resumed=False

@@ -16,8 +16,8 @@ def required_layout():
         'StrainGauge::Sample':(12,{'startedAtMs':0,'readAtMs':4,'sequence':8,'rawDigits':10}),
         'PressureProtection':(26,{'pauseLimits_':0,'stopLimits_':4,'pauseWindow_':8,'stopWindow_':17}),
         'PressureProtection::Window':(9,{'sampledAt':0,'sum':4,'count':8}),
-        'DigitCompensation':(24,{'profile_':0,'forceSum_':6,'filteredDigits_':10,'sampleCount_':12,
-            'digitZEnabled_':13,'extrusionFactor_':14,'feedrateFactor_':18,'intervalScale_':22}),
+        'DigitCompensation':(23,{'profile_':0,'forceSum_':6,'filteredDigits_':10,'sampleCount_':12,
+            'extrusionFactor_':13,'feedrateFactor_':17,'intervalScale_':21}),
         # Reviewed AVR byte layout of the installed fresh owner. The linked
         # verifier must authenticate every offset against the candidate DWARF;
         # the retired cached-sample timestamp is no longer an object member.
@@ -550,13 +550,13 @@ class DmsForeground:
         feature_motion=motion(last['start'],last['end'])
         digit=self.digit
         neutral=dict(forceSum=c.get(digit+6,4,signed=True),filteredDigits=c.get(digit+10,2,signed=True),
-            count=c.mem[digit+12],extrusionFactor=struct.unpack('<f',bytes(c.mem[digit+14:digit+18]))[0],
-            feedrateFactor=struct.unpack('<f',bytes(c.mem[digit+18:digit+22]))[0],intervalScale=c.get(digit+22,2))
+            count=c.mem[digit+12],extrusionFactor=struct.unpack('<f',bytes(c.mem[digit+13:digit+17]))[0],
+            feedrateFactor=struct.unpack('<f',bytes(c.mem[digit+17:digit+21]))[0],intervalScale=c.get(digit+21,2))
         if getattr(getattr(self.fg,'mesh_service',None),'dynamic_cmp',False):
             # With CMP active the existing pressure feature must also run
             # the real digit filter. Exactly one available sample in this
-            # finite trace, disabled Digit-Z and neutral flow percentages.
-            assert c.symget('Printer::zMotion',1,42)==1 and c.mem[digit+13]==0
+            # finite trace, retired force-following Z and neutral flow percentages.
+            assert c.symget('Printer::zMotion',1,42)==1
             sample,=self.digit_calls
             raw=sample['digits']
             assert raw==self.twi.sensor.next_raw

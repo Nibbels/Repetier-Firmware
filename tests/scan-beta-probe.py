@@ -10,6 +10,11 @@ def main():
     firmware = tests.parent / "Repetier"
     source = (firmware / "ScanProbe.cpp").read_text(encoding="utf-8")
     fragment = source[source.index("namespace Calibration {"):source.index("// Scan phases own")] + "\n}\n"
+    # Keep the existing independent mean assertions without a production
+    # output argument or diagnostic state. The wrapper returns the same value.
+    mean = "const short digits = analysis_.drift.mean();"
+    assert fragment.count(mean) == 1
+    fragment = fragment.replace(mean, "const short digits = observeStabilityMean(analysis_.drift.mean());")
     with TemporaryDirectory(prefix="rfx-beta-probe-") as temp:
         build = Path(temp)
         (build / "probe.inc").write_text(fragment, encoding="utf-8")
