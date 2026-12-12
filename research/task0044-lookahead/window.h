@@ -7,7 +7,13 @@ namespace study {
 constexpr uint8_t capacity = 24;
 constexpr uint16_t maxRate = 31250;
 
-inline uint32_t sq(uint16_t v) { return uint32_t(v)*v; }
+inline uint32_t sq(uint16_t v) {
+#ifdef TASK44_HAL_SQUARE
+    // Standalone AVR comparison only. Keep constant squares folded.
+    if (!__builtin_constant_p(v)) return ProbeHAL::U16SquaredToU32(v);
+#endif
+    return uint32_t(v)*v;
+}
 inline uint16_t lower(uint16_t x, uint16_t y) { return x < y ? x : y; }
 
 // The inputs are below 2^30. At most 15 binary digits, no float or division.

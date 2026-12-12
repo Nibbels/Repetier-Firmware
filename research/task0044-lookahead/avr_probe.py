@@ -30,18 +30,24 @@ def decode(x):
     return struct.unpack("<f",struct.pack("<I",x))[0]
 
 
-def build(tools, directory, symbols=(), defines=()):
+def build(tools, directory, symbols=(), defines=(), size_only=False):
     def run(name, *args):
         return subprocess.check_output([tools/("avr-"+name),*args],cwd=HERE)
 
     elf = Path(directory)/"probe.elf"
+    # Compile both original inline helpers without pulling in the board,
+    # pin mappings, timers, or a duplicate implementation.
+    hal = (ROOT/"Repetier/HAL.h").read_text()
+    helpers = hal[hal.index("    static inline int32_t Div4U2U"):
+                  hal.index("    static int32_t CPUDivU2")]
+    (Path(directory)/"hal_arithmetic.h").write_text("struct ProbeHAL {\n"+helpers+"};\n")
     end = ["-Wl,--gc-sections", *("-Wl,-u,"+s for s in symbols)] if symbols else []
     run("g++","-Os","-flto","-fno-exceptions","-fno-threadsafe-statics","-std=gnu++11",
         "-mmcu=atmega2560","-DNDEBUG","-ffunction-sections","-fdata-sections",
-        "-Wall","-Wextra","-Werror","-I../../Repetier",*defines,
+        "-Wall","-Wextra","-Werror","-I../../Repetier","-I"+str(directory),*defines,
         "avr_probe.cpp","-lm",*end,"-o",elf)
     text, data, bss = map(int,run("size",elf).splitlines()[1].split()[:3])
-    if symbols:
+    if size_only:
         return text+data, data+bss
     print("Probe ELF text/data/bss",text,data,bss)
     blob = BytesIO()
@@ -92,6 +98,25 @@ def record(steps, a, peak):
 
 
 def elementary(t):
+    for x in (0,1,7,256,15238,31250,32768,65535):
+        assert t.call("squareHAL",x) == t.call("squareCpp",x) == x*x
+    for d in (1,3,160,511,8192,31250,32768):
+        t.put("ratio",struct.pack("<HHI",1,d,0))
+        for x in (0,123,65535,65536,16000000,16777215,16777216,31250**2,2147483647):
+            width = max(16,(x.bit_length()+7)//8*8)
+            for name in ("divideHAL","divideCpp"):
+                assert t.call(name,x,f"{name} {width} bit") == x//d
+    # A 16-bit intermediate remainder loses a bit on the last shift.
+    # Keep the counterexample, allow a future upstream fix to pass too.
+    for d in (32768,32769,65535):
+        t.put("ratio",struct.pack("<HHI",1,d,0))
+        for x in (65535,65536,65537,16777216,31250**2,4294967295):
+            assert t.call("guarded",x) == x//d
+        if d == 65535:
+            print("Div4U2U 65536/65535:",t.call("divideHAL",65536),"reference",65536//d)
+    for i in range(16):
+        t.put("sample",record(16,152380,15238-i))
+        assert t.call("validate")
     err = defaultdict(float)
     inputs = [0.0000390625,0.01,0.02,0.0625,0.125,0.5,1,1.0625,1.5,2,3,3.99999,4,
               16,256,1e4,1e6,1e8,976562500]
@@ -153,7 +178,9 @@ def rolling(t, mode, n, length=16):
         assert e == min(j+3,n-3)*gain, (tag,j,e)
         assert add(n+j,"append "+mark) == n
         if j >= 48:
-            # At the plateau both boundaries have the same energy.
+            # At the plateau both boundaries have the same energy. Use
+            # the newly sealed record, not the one appended to the tail.
+            t.put("sample",record(length,a,15238-(j+2)%peaks))
             t.put("entry",struct.pack("<I",e))
             t.put("exit",struct.pack("<I",e))
             assert t.call("target",label="target plateau") == e
@@ -174,7 +201,14 @@ if __name__ == "__main__":
         t = Trial(build(tools,tmp))
         elementary(t)
         t.report()
-        t.stats.clear()
-        for scenario in (("X",24),("X",48),("feeds",48),("inline",48),("X",48,4)):
-            rolling(t,*scenario)
-        t.report()
+        for selected in ("main","sqrt44","upper44","inv44","quake44","table44"):
+            print("Isolated flash/static",selected,build(tools,tmp,(selected,),size_only=True))
+        # Measure the exact same linked images used for the size comparison.
+        commands = ("reset44","pop44","seal44","append44","target44")
+        for defines in ((),("-DTASK44_HAL_SQUARE",)):
+            print("Rolling probe",defines)
+            t = Trial(build(tools,tmp,commands,defines))
+            for scenario in (("X",24),("X",48),("feeds",48),("inline",48),
+                             ("X",48,4),("inline",48,4)):
+                rolling(t,*scenario)
+            t.report()

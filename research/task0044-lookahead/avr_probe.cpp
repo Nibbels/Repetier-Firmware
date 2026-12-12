@@ -1,4 +1,6 @@
 // Standalone ATmega2560 probes. Symbol entry to RET, never firmware or device code.
+#include <stdint.h>
+#include "hal_arithmetic.h"
 #include "groups.h"
 #include "arithmetic.h"
 #include "FastRoot98.h"
@@ -39,6 +41,19 @@ PROBE uint32_t pop44() {
 }
 PROBE uint32_t target44() {
     return peakTarget(sample44,entry44,exit44);
+}
+PROBE uint32_t validate44() {
+    const Scale scale{{1.f/160,1.f/160,1.f/1280,1.f/280}};
+    return scale.exact(sample44);
+}
+PROBE uint32_t squareHAL44(uint32_t x) { return ProbeHAL::U16SquaredToU32(uint16_t(x)); }
+PROBE uint32_t squareCpp44(uint32_t x) { return uint32_t(uint16_t(x))*uint16_t(x); }
+PROBE uint32_t divideHAL44(uint32_t x) { return ProbeHAL::Div4U2U(x,ratio44.d); }
+PROBE uint32_t divideCpp44(uint32_t x) { return x/ratio44.d; }
+PROBE uint32_t guarded44(uint32_t x) {
+    // d > 0. The shifted remainder is at most 2*d-1. Avoid dropping bit 16.
+    const uint16_t d = ratio44.d;
+    return d <= 32768u && x <= INT32_MAX ? uint32_t(ProbeHAL::Div4U2U(x,d)) : x/d;
 }
 PROBE uint32_t gain44() { return limitedGain(sample44); }
 PROBE uint32_t rawGain44() {
