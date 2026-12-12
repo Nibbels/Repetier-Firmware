@@ -8,11 +8,13 @@ MoveQueue PrintLine::queue;
 MoveQueue::RemainingMotion MoveQueue::remainingMotion() const {
     uint8_t index, entries;
     int32_t frontSteps;
+    bool second;
     {
         InterruptProtectedBlock lock;
         index = readIndex_;
         entries = count_;
         frontSteps = active_ ? active_->stepsRemaining : -1;
+        second = active_ && (active_->flags & FLAG_REPEAT_DONE);
     }
 
     RemainingMotion result{};
@@ -24,17 +26,19 @@ MoveQueue::RemainingMotion MoveQueue::remainingMotion() const {
             continue;
         const int32_t total = move.delta[move.primaryAxis];
         const int32_t left = offset == 0 && frontSteps >= 0 ? frontSteps : total;
-        if (left <= 0 || total <= 0)
+        const bool repeat = (move.flags & FLAG_REPEAT) && (offset || !second);
+        if ((left <= 0 && !repeat) || total <= 0)
             continue;
 
         const auto& lookahead = move.lookahead;
-        const float fraction = float(left) / total;
+        const float fraction = float(left) / total + (repeat ? 1.f : 0.f);
         const float invFullSpeed = 1.0 / move.fullSpeed;
         const float scale = lookahead.distance * invFullSpeed * fraction;
         result.xyzMm += sqrtf(RMath::sqr(lookahead.speedX) + RMath::sqr(lookahead.speedY)
                               + RMath::sqr(lookahead.speedZ)) * scale;
         result.filamentMm += fabsf(lookahead.speedE) * scale;
-        result.seconds += estimateSeconds(move, total, left);
+        if (left>0) result.seconds += estimateSeconds(move, total, left);
+        if (repeat) result.seconds += estimateSeconds(move, total, total);
     }
     return result;
 }
@@ -75,6 +79,33 @@ float MoveQueue::estimateSeconds(const PrintLine& move, uint32_t total, uint32_t
     return seconds;
 }
 
+// Both G1s already passed the ordinary admission and junction checks.
+// Only the foreground can replace this tail. Timer1 may retire it while
+// comparing, so the final transaction rechecks the protected prefix.
+bool MoveQueue::storeRepeat() {
+    if (count_<3) return false;
+    uint8_t index=writeIndex_;
+    previousIndex(index);
+    PrintLine& a=slot(index);
+    const PrintLine& b=writeSlot();
+    if (a.flags || b.flags || !(a.joinFlags & b.joinFlags & FLAG_JOIN_HOST) ||
+        !a.stepProfile.vEnd || !b.stepProfile.vStart ||
+        !a.isXOrYMove() || a.isZMove() || a.dir!=b.dir ||
+        ((a.joinFlags^b.joinFlags)&~FLAG_JOIN_END_FIXED) ||
+        a.stepProfile.vMax!=b.stepProfile.vMax ||
+        a.stepProfile.advanceL!=b.stepProfile.advanceL ||
+        b.stepsRemaining>255 || memcmp(a.delta,b.delta,sizeof(a.delta)) ||
+        memcmp(&a.lookahead,&b.lookahead,sizeof(a.lookahead)) ||
+        a.fullSpeed!=b.fullSpeed) return false;
+    InterruptProtectedBlock lock;
+    if (count_<3) return false;
+    // The pair is now internal. Its outer exit is again an open tail.
+    a.stepProfile.vEnd=0;
+    a.setEndSpeedFixed(false);
+    a.flags=FLAG_REPEAT;
+    return true;
+}
+
 bool MoveQueue::sameGrid(const PrintLine& a, const PrintLine& b) {
     // Identical signed step ratios imply the same physical raster
     // and no new motor wake. An ordinary positive pair join is
@@ -98,7 +129,8 @@ bool MoveQueue::sameGrid(const PrintLine& a, const PrintLine& b) {
 }
 uint32_t MoveQueue::gridGain(const PrintLine& move) {
     const uint32_t a=move.lookahead.accelerationPrim;
-    const uint16_t n=uint16_t(move.delta[move.primaryAxis]);
+    uint16_t n=uint16_t(move.delta[move.primaryAxis]);
+    if (move.flags & FLAG_REPEAT) n+=n; // repeat admission is limited to 255
     if (n<=255 && a<=UINT32_MAX/(2UL*255)) {
         const uint32_t g=(a<<1)*uint8_t(n);
         return g>=(1UL<<30) ? 1UL<<30 : g;

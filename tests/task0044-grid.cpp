@@ -55,8 +55,9 @@ PrintLine PrintLine::direct;
 bool StepExecutor::enableSteppers(PrintLine&) { return true; }
 void StepExecutor::adjustDirections(PrintLine&) {}
 void StepExecutor::updateAdvanceSteps(const PrintLine&,uint16_t) {}
-static bool hasQueuedOvertravel() { return false; }
-static bool pendingNominalExtrusion() { return false; }
+static bool overtravel, pending;
+static bool hasQueuedOvertravel() { return overtravel; }
+static bool pendingNominalExtrusion() { return pending; }
 static bool isAnyScanRunning() { return false; }
 static uint32_t queuedEnergyPeriod(uint16_t);
 #include "motion.inc"
@@ -65,7 +66,6 @@ using Timer=StepExecutor;
 static MoveQueue& q=PrintLine::queue;
 constexpr unsigned length=16, rise=2*152380, peak=15238;
 constexpr unsigned segments=MoveQueue::capacity-3;
-constexpr unsigned total=segments*length;
 
 static PrintLine segment() {
     PrintLine m{};
@@ -81,7 +81,7 @@ static PrintLine segment() {
 
 // The first two protected slots are warmup stand-ins. Leave the last
 // published slot blocked to model an append interrupted indefinitely.
-static void prepare() {
+static void prepare(unsigned copies) {
     HAL::allowInterrupts();
     q.clear();
     // Rotate the seam between trials, even with a full queue.
@@ -95,8 +95,16 @@ static void prepare() {
         m=segment();
         MotionPlanner::updateLookahead(q);
         m.joinFlags |= FLAG_JOIN_HOST;
+        if (copies==2 && i<segments) assert(!q.storeRepeat());
         q.publish(true);
         q.extendLookahead();
+        if (copies==2 && i<segments) {
+            auto& again=q.writeSlot();
+            again=segment();
+            MotionPlanner::updateLookahead(q);
+            again.joinFlags |= FLAG_JOIN_HOST;
+            assert(q.storeRepeat() && q.count()==i+3);
+        }
     }
     for (unsigned i=0; i<2; ++i) {
         q.activateFront();
@@ -109,7 +117,7 @@ static void prepare() {
         if (i+1==segments) assert(!(m.joinFlags & FLAG_JOIN_GRID));
         else {
             assert(m.joinFlags & FLAG_JOIN_GRID);
-            assert(m.lookahead.gridExit()==std::min(peak*peak,(segments-1-i)*length*rise));
+            assert(m.lookahead.gridExit()==std::min(peak*peak,(segments-1-i)*length*rise*copies));
         }
     }
     q.slot(index).block();
@@ -118,11 +126,12 @@ static void prepare() {
 // Request stop, pause or a direct owner AFTER arming slot cut. That step
 // is still executed. Then the independently calculated energy drops at
 // maximum acceleration until rest across as many boundaries as required.
-static unsigned replay(unsigned cut, unsigned reason) {
+static unsigned replay(unsigned cut, unsigned reason,unsigned copies) {
     Printer::printJob.stop=false;
     Printer::pause.run=true;
     PrintLine::direct.task=DIRECT_IDLE;
-    prepare();
+    prepare(copies);
+    const unsigned total=segments*length*copies;
     auto& m=*q.activateFront();
     Timer::initializeQueuedPath(m);
     auto delay=Timer::startQueuedEnergy(m);
@@ -220,9 +229,11 @@ static void retirement() {
 int main() {
     barriers();
     retirement();
+    for (unsigned copies : {1u,2u})
     for (unsigned reason=0; reason<3; ++reason) {
         unsigned longest=0;
-        for (unsigned cut=0; cut<total; ++cut) longest=std::max(longest,replay(cut,reason));
+        const unsigned total=segments*length*copies;
+        for (unsigned cut=0; cut<total; ++cut) longest=std::max(longest,replay(cut,reason,copies));
         assert(longest>=3);
         std::printf("PASS X16 reason %u, %u cuts, longest brake crosses %u joins\n",reason,total,longest);
     }

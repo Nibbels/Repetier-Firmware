@@ -24,7 +24,7 @@ with TemporaryDirectory(prefix="rfx-grid-") as tmp:
     # Model one admitted logical slot. Reuse production completion,
     # including when to suspend instead of arming a new step from rest.
     (build / "motion.inc").write_text("\n".join((
-        moves[moves.index("bool MoveQueue::sameGrid("):],
+        moves[moves.index("bool MoveQueue::storeRepeat("):],
         plan[plan.index("void MotionPlanner::unfittedRampSteps("):],
         section("StepExecutor::StepClock StepExecutor::stepClocks", "float StepExecutor::nominalFeedrate()"),
         section("static bool queuedBrakeRequested()", "template<uint8_t forQueue>"),

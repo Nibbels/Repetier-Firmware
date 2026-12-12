@@ -30,7 +30,7 @@ def main():
     assert "FLAG_JOIN_FIRST_LAYER" not in line
     for row in flags.splitlines():
         if row.startswith("constexpr int FLAG_JOIN_"):
-            assert int(row.split("=")[1].split(";")[0].strip()) in (1, 2, 4, 8, 16)
+            assert int(row.split("=")[1].split(";")[0].strip()) in (1, 2, 4, 8, 16, 64, 128)
     flow = section(planner, "    move.joinFlags &= ~(FLAG_JOIN_EXTRUDING", "    // Both calibrated")
     assert planner.count("move.joinFlags &= ~(FLAG_JOIN_EXTRUDING | FLAG_JOIN_RETRACTING);") == 1
     queue = section(read("MoveQueue.h"), "class MoveQueue {", "inline const MoveQueue&")

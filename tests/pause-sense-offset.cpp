@@ -5788,6 +5788,9 @@ int main(int argc, char** argv) {
         idleStatusTransitions();
     else if (!std::strcmp(argv[1], "print-job"))
         printJob();
+    else if (!std::strcmp(argv[1], "queue-grid")) {
+#include "task0044-stream.inc"
+    }
     else if (!std::strcmp(argv[1], "substep-extrusion"))
         substepExtrusionJunctions();
     else if (!std::strcmp(argv[1], "advance-profile"))
