@@ -8,6 +8,7 @@ The prepared three-slot prefix remains explicitly declared warm prehistory.
 from bisect import bisect_right
 from fractions import Fraction
 import hashlib
+from math import isqrt
 import struct
 
 from advance_arrival import fixed_profile_slots, profile_slot_ledger
@@ -167,13 +168,71 @@ def _contracts(profiles, junctions):
     return contracts
 
 
-def declared_oracle(board):
+def _grid_contract(profiles, junctions):
+    """The predeclared fully joined 64/128/256 X grid case, no repeats.
+
+    Compute each suffix's greatest braking-feasible boundary directly from
+    every downstream speed limit and the final rest constraint. No recorded
+    grid bytes, cached gain, rate, root, period or timing supplies a value.
+    All segments exceed their stopping horizon; the short-hump policy is
+    outside this contract. The two pair endpoints still have their original
+    independently quantized rates, but the grid transfers attained energy.
+    """
+    gains = [min(1 << 30, 2*p['acceleration']*p['primarySteps']) for p in profiles]
+    maxima = [p['maximum'] for p in profiles]
+    exits = {}
+    for i in range(len(profiles)-1):
+        downstream = 0
+        bounds = []
+        for j in range(i+1,len(profiles)):
+            bounds.append(downstream+min(maxima[j-1],maxima[j])**2)
+            downstream += gains[j]
+        exits[i+1] = min(downstream,*bounds)
+    contract = dict(case=CASE_NAME,generations=(1,2,3),xGenerations=(1,2,3),
+        profiles={},slots={},joins=((1,2),(2,3)),gridJoins=((1,2),(2,3)),
+        gridExitEnergies=exits)
+    before = 0
+    for i,p in enumerate(profiles):
+        g,n,maximum,acc = p['generation'],p['primarySteps'],p['maximum'],p['acceleration']
+        nominal = dict(startRate=junctions[i-1]['entryRate'] if i else 0,
+            endRate=junctions[i]['exitRate'] if i<len(junctions) else 0,
+            maximumRate=maximum,acceleration=acc)
+        ceiling,drop = maximum**2,2*acc
+        horizon = (ceiling+drop-1)//drop
+        assert n>=horizon and 0<=before<=ceiling
+        exit_energy = exits.get(g,0)
+        ledger=[]
+        previous_before=None
+        for k in range(n):
+            remaining = n-k
+            # Independent per-position reachable interval and stop corridor.
+            target = min(ceiling,exit_energy+drop*(remaining-1))
+            lo,hi = max(0,before-drop),min(ceiling,before+drop,target)
+            assert lo<=hi
+            after=hi
+            r0,r1=isqrt(before),isqrt(after)
+            denominator=r0+r1 or isqrt(min(ceiling,acc))
+            assert denominator
+            reuse=k>0 and previous_before==before==ceiling and remaining>horizon
+            ledger.append(dict(entryRate=r0,exitEnergy=exit_energy,
+                clock=dict(ticks=after,steps=horizon,peak=r1,epochs=0),
+                period=(2*CLOCK+denominator-1)//denominator,profile=dict(nominal),
+                ordinal=k+1,remainingBefore=remaining,periodStoreExpected=not reuse))
+            previous_before,before=before,after
+        assert before==exit_energy
+        contract['profiles'][g]=dict(primarySteps=n,profile=nominal)
+        contract['slots'][g]=tuple(ledger)
+    return contract
+
+
+def declared_oracle(board, *, grid=False):
     """All four admission outcomes are derived before an observed row is read."""
     initial = declared_initial(board)
     manifest,expected = make_manifest(initial)
     profiles,junctions = _profiles()
     return dict(board=board,initial=initial,manifest=manifest,expected=expected,
         profiles=profiles,junctions=junctions,contracts=_contracts(profiles,junctions),
+        gridContract=_grid_contract(profiles,junctions) if grid else None,
         mm=[_number(positive_bits(1/Fraction.from_float(s))) for s in initial['stepsPerMm']],
         wireSha256=hashlib.sha256(b''.join(manifest.frames)).hexdigest(),
         prefixPeriods=fixed_profile_slots((144,144,144),5000,ACCELERATION,1000)[0])
@@ -190,7 +249,73 @@ def _census(rows, generations, label):
     return {r['generation']:r for r in rows}
 
 
-def verify_declared_chain(row, oracle):
+def verify_grid_publications(row,oracle,layout,states,pubs,count_at):
+    """Bind every expected grid store to the independent declared suffix.
+
+    With all targets published before execution and the two independently
+    admitted pair edges, each new successor permits one nine-byte update.
+    The second suffix cannot improve the first edge (its old speed ceiling
+    is already reached), so a further backward write is illegal here.
+    """
+    planner=row['actualPlanner'];fg=row['actualForeground']
+    contract=oracle['gridContract'];exits=contract['gridExitEnergies']
+    maxima=[p['maximum'] for p in oracle['profiles']]
+    assert exits[1]==exits[2]==min(maxima)**2
+    assert all(p['cycle']<states[1]['activationCycle'] for p in pubs.values())
+    calls=[c for c in planner['completedCalls'] if c['kind']=='MoveQueue::extendLookahead(']
+    assert [c['line'] for c in calls]==[1,2,3]
+    raw=fg['completedCalls'][layout['function']]
+    assert len(raw)==3
+    for c,r in zip(calls,raw):
+        assert c['callerRestored'] is True and (c['start'],c['end'])==(r['start'],r['end'])
+        assert {k:v for k,v in c.items() if k not in ('start','end','callerRestored','ownBodyCycles','inclusiveBodyCycles')}==r['planner']
+        assert pubs[c['line']]['cycle']<c['start']<c['end']<states[1]['activationCycle']
+        assert c['countAtEntry']==count_at(c['start'])
+    assert [c['gridCount'] for c in calls]==[0,1,1]
+    assert [c['gridBefore'] for c in calls]==[0,0,1]
+    records=planner['gridTransactions']
+    assert [(r['generation'],r['line']) for r in records]==[(1,2),(2,3)]
+    result={}
+    for g,record in zip((1,2),records):
+        line=g+1;call=calls[g];slot=g+2
+        before=record['before'];after=record['after']
+        assert record['slot']==before['slot']==after['slot']==slot
+        assert record['callStart']==call['start']
+        pair=_one(planner['oldTailTransactions'],lambda t:t['generation']==g,'grid predecessor pair')
+        assert before==pair['after'] and before['joinFlags']==135
+        assert pair['end']<pubs[line]['cycle']<call['start']
+        gain=min(1<<30,2*oracle['profiles'][g]['acceleration']*oracle['profiles'][g]['primarySteps'])
+        raw_before=bytes.fromhex(before['immutableHex'])
+        new_bytes=struct.pack('<II',exits[g],gain)
+        expected_after=dict(before,joinFlags=199,
+            immutableHex=(raw_before[:38]+new_bytes+raw_before[46:]).hex())
+        assert after==expected_after
+        stores=record['stores'];cycles=[s['cycle'] for s in stores]
+        assert len(stores)==9 and cycles==sorted(set(cycles))
+        assert call['start']<cycles[0]<cycles[-1]<call['end']
+        mask,=[(a,b) for a,b in fg['observedIclearIntervals'] if all(a<=t<b for t in cycles)]
+        assert record['maskStart']==mask[0]
+        count=record['count'];write=record['writeIndex'];read=record['readIndex']
+        assert count>=4 and write==line+3 and read==(write-count)%pl.QUEUE_CAPACITY
+        assert (slot-read)%pl.QUEUE_CAPACITY==count-2>=2
+        assert record['suffix']==[[slot,[g,None]],[slot+1,[line,None]]]
+        expected={i+40:(raw_before[i+38],value) for i,value in enumerate(new_bytes)}
+        expected[0]=(135,199)
+        assert set(s['offset'] for s in stores)==set(expected)
+        for store in stores:
+            offset=store['offset'];t=store['cycle']
+            assert store['interruptsEnabled'] is False and count_at(t)==count
+            assert store['address']==int(before['address'],16)+offset
+            assert (store['old'],store['value'])==expected[offset]
+            assert store['pc'] in layout['storePcs']
+            assert any(a<=t<b for a,b in fg['foregroundSlices'])
+            assert not any(i['start']<=t<i['end'] for i in row['irqSpans'])
+        result[g]=record
+    assert planner['foregroundStoreCounts']['grid']==18
+    return result
+
+
+def verify_declared_chain(row, oracle, *, grid_layout=None):
     """Bind inputs, geometry and legal tail admission before slot selection.
 
     A measured protected count may select a declared stationary alternative.
@@ -235,6 +360,14 @@ def verify_declared_chain(row, oracle):
     assert all(extrusion[k] == [] for k in ('pulses','publications','alignments')), 'pure X scope'
 
     planner = row['actualPlanner']
+    grid = oracle['gridContract'] is not None
+    if grid:
+        assert grid_layout is not None, 'authenticated suffix store sites required'
+        assert planner['gridSchema']=='live-suffix-generation-mask-v1'
+        assert planner['repeatSchema']=='shared-slot-logical-generations-v1'
+        assert planner['repeatTransactions']==[], 'heterogeneous case has distinct slots'
+    else:
+        assert not planner.get('gridTransactions') and not planner.get('repeatTransactions')
     all_order = [-3,-2,-1]+order
     states = _census(planner['generations'],all_order,'states')
     pubs = _census(planner['publications'],order,'publications')
@@ -262,9 +395,15 @@ def verify_declared_chain(row, oracle):
         return _one(irqs,lambda i:i['start'] <= cycle < i['end'],'Timer1 owner')
     assert all(a['end'] <= b['start'] for a,b in zip(irqs,irqs[1:]))
 
-    admissions = verify_lookahead_admissions(row,order,required=True)
+    admissions = verify_lookahead_admissions(row,order,required=True,host_publication=grid)
     allowed = tuple(admissions[g]['admitted'] for g in (2,3))
-    contract = oracle['contracts'][allowed]
+    if grid:
+        assert allowed==(True,True), 'declared grid case requires both pair admissions'
+        contract=oracle['gridContract']
+        grid_transactions=verify_grid_publications(row,oracle,grid_layout,states,pubs,count_at)
+    else:
+        contract=oracle['contracts'][allowed]
+        grid_transactions={}
     tails = planner['oldTailTransactions']
     assert [(t['generation'],t['line']) for t in tails] == [(g-1,g) for g in (2,3) if admissions[g]['admitted']], (
         'complete admitted heterogeneous tail chain')
@@ -313,7 +452,7 @@ def verify_declared_chain(row, oracle):
         nominal = contract['profiles'][g]['profile']
         latest = state['publication']
         assert latest['startRate'] == nominal['startRate'] and latest['endRate'] == 0
-        assert latest['joinFlags'] == 5
+        assert latest['joinFlags'] == (133 if grid else 5)
         for transaction in [t for t in tails if t['generation'] == g]:
             assert state['publicationCycle'] < transaction['start'] < transaction['end'] < act['cycle']
             assert transaction['before'] == latest
@@ -321,10 +460,14 @@ def verify_declared_chain(row, oracle):
             assert set(after) == set(latest)
             assert all(after[k] == v for k,v in latest.items() if k not in ('endRate','joinFlags'))
             latest = after
+        if g in grid_transactions:
+            transaction=grid_transactions[g]
+            assert transaction['before']==latest
+            latest=transaction['after']
         assert latest == state['latest'] and all(act[k] == v for k,v in latest.items())
         assert latest['startRate'] == nominal['startRate'] and latest['endRate'] == nominal['endRate'], (
             'independent heterogeneous endpoints',g)
-        assert latest['joinFlags'] == (7 if nominal['endRate'] else 5)
+        assert latest['joinFlags'] == (7 if nominal['endRate'] else 5) | (128 if grid else 0) | (64 if g in grid_transactions else 0)
         for snapshot in (state['publication'],latest,act):
             assert snapshot['maximumRate'] == p['maximum'] and snapshot['acceleration'] == p['acceleration']
             assert snapshot['deltaSigned'] == snapshot['delta'] == [n,0,0,0]
@@ -332,7 +475,12 @@ def verify_declared_chain(row, oracle):
             assert snapshot['remaining'] == n and snapshot['direction'] & 0xf1 == 0x11
             immutable = bytes.fromhex(snapshot['immutableHex'])
             assert len(immutable) == 55 and immutable[:2] == bytes((0,snapshot['direction']))
-            assert immutable[2:52].hex() == p['immutableGeometryHex'], ('independent immutable geometry/profile',g)
+            geometry=bytes.fromhex(p['immutableGeometryHex'])
+            if snapshot['joinFlags'] & 64:
+                assert grid and g in grid_transactions
+                gain=min(1<<30,2*oracle['profiles'][g]['acceleration']*oracle['profiles'][g]['primarySteps'])
+                geometry=geometry[:36]+struct.pack('<II',contract['gridExitEnergies'][g],gain)+geometry[44:]
+            assert immutable[2:52] == geometry, ('independent immutable geometry/profile',g)
             assert immutable[52:] == b'\0\0\0'
         assert state['consumed'] == n and state['nominal'] == [n,0,0,0] and state['physicalXYZ'] == [n,0,0]
         selection = selections[g]
@@ -379,6 +527,8 @@ def verify_declared_chain(row, oracle):
     assert periods == expected_periods, 'complete independent heterogeneous consumed periods'
     return contract,dict(numericalProfiles=numeric,chains=chains,
         admissionReads=[admissions[g] for g in order],admittedJoins=[list(p) for p in contract['joins']],
+        **(dict(gridJoins=[list(p) for p in contract['gridJoins']],gridExitEnergies=contract['gridExitEnergies'],
+                gridTransactionsChecked=len(grid_transactions)) if grid else {}),
         stationaryPairs=[[a,b] for a,b in ((1,2),(2,3)) if (a,b) not in contract['joins']],
         initialGenerationsChecked=3,logicalSlotsChecked=448,
         periodStoresExpected=sum(s['periodStoreExpected'] for slots in contract['slots'].values() for s in slots),
@@ -427,7 +577,7 @@ def verify_row(row, oracle, layout):
     """Complete exact-case domain, shared energy/Timer core, then physical gaps."""
     from g1_energy_witness import _verify_slot_boundaries, _verify_slot_timer_commits
     assert layout is not None, 'heterogeneous slot proof requires authenticated raw Timer1 layout'
-    contract,preparation = verify_declared_chain(row,oracle)
+    contract,preparation = verify_declared_chain(row,oracle,grid_layout=layout.get('gridPublication'))
     energy = _verify_slot_boundaries(row,contract)
     timer = _verify_slot_timer_commits(row,contract,layout)
     cadence = verify_physical_cadence(row,contract)

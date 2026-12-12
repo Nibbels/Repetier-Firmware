@@ -537,7 +537,7 @@ def _verify_single_lookahead_admissions(row, order):
     return result
 
 
-def verify_lookahead_admissions(row, order, required=False, schema=None):
+def verify_lookahead_admissions(row, order, required=False, schema=None, *, host_publication=False):
     """Current captures require both bound sites and the executed commit gate.
 
     Historical formats are selected explicitly by their authenticated producer
@@ -649,7 +649,13 @@ def verify_lookahead_admissions(row, order, required=False, schema=None):
         else:
             assert record['tailAfter'] is None
             assert record['tailActivatedDuringCall'] is record['tailActivatedBeforeCommit'] is False
-        assert record['newestAfter'] == states[g]['publication']
+        newest = record['newestAfter']
+        if host_publication:
+            # In this explicitly selected, nonrepeat host domain, HOST is
+            # added after the two-guard pair returns, before publication.
+            assert not newest['joinFlags'] & 128
+            newest = dict(newest, joinFlags=newest['joinFlags'] | 128)
+        assert newest == states[g]['publication']
         assert record['newestBefore']['slot'] == call['writeAtEntry'] == states[g]['slot']
         outcome = queue_witness.lookahead_outcome(record)
         assert record['outcome'] == outcome
@@ -927,12 +933,13 @@ def verify_energy_scope(row, oracle, nominal):
     return checked
 
 
-def review_timer_source(root):
+def review_timer_source(root, *, grid=False):
     """The finite request/guard/rest equations require this source contract."""
     expected = {
         'HAL.cpp':'9f6dbb1c5eacfcd7a54019a8b935eb3d48b6293d692bbc4514f8e846c8dc55f5',
         'CompareDeadline.h':'0247bb334547d9bb8ef1b503d27719083969fd84747822b74bca23fa67585b69',
-        'StepExecutor.cpp':'e9b6065dd4c8fbc4cd0d6d0ca6ffe62fc03437b9001316cef363f40684bfcfb2',
+        'StepExecutor.cpp':('586275ced9a3742f50efe35fdf5544a859616646b5629a654ca28ea2c505f096' if grid else
+                            'e9b6065dd4c8fbc4cd0d6d0ca6ffe62fc03437b9001316cef363f40684bfcfb2'),
         'StepExecutor.h':'b6f26c0162e2b67a1acd10fbeee85cb2ad8ac5106f9efd58d9bd105fd3994973',
     }
     for name, sha in expected.items():
@@ -941,7 +948,7 @@ def review_timer_source(root):
     return expected
 
 
-def load_timer_image(document, root, evidence, archive):
+def load_timer_image(document, root, evidence, archive, *, grid=False):
     """Reuse the producer's static image authenticator; never create a CPU."""
     import g1_stream_linked as producer
     assert digest(producer.__file__) == document['observerSourceSha256']['g1_stream_linked.py']
@@ -951,7 +958,7 @@ def load_timer_image(document, root, evidence, archive):
     assert summary == json.loads((evidence/'summary.json').read_text())
     assert summary['sha'] == document['testedMerge'] and provenance == document['imageAuthentication']
     assert provenance['elfSha256'] == document['elfSha256']
-    source_review = review_timer_source(root)
+    source_review = review_timer_source(root, grid=grid)
     staged = {}
     with ZipFile(archive) as bundle:
         for name, sha in source_review.items():
@@ -964,6 +971,17 @@ def load_timer_image(document, root, evidence, archive):
     layout = energy_witness.timer_commit_layout(image)
     assert set(layout['accesses']) <= image._helperAuthenticatedCode
     assert {c['callPc'] for c in layout['returnCalls'].values()} <= image._helperAuthenticatedCode
+    if grid:
+        # Source-pinned suffix owner, instruction bytes authenticated with
+        # the same ELF/HEX/disassembly as the Timer1 accesses. The recorded
+        # address is checked independently by the transaction consumer.
+        name, = [n for n in image.symbols if n.startswith('MoveQueue::extendLookahead(') and image.sizes[n]]
+        start, size = image.symbols[name], image.sizes[name]
+        sites = {pc: bytes(image.flash[pc:pc+width]).hex()
+                 for pc,(width,op,_,_) in image.code.items()
+                 if start <= pc < start+size and op in ('st','std','sts')}
+        assert sites and set(sites) <= image._helperAuthenticatedCode
+        layout['gridPublication'] = dict(function=name, start=start, size=size, storePcs=sites)
     binding = dict(testedMerge=document['testedMerge'], archiveSha256=document['archiveSha256'],
         elfSha256=document['elfSha256'], imageAuthentication=provenance,
         sourceSha256=source_review, archiveSourceBindings=staged,

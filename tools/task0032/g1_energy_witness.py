@@ -388,6 +388,17 @@ def _checked_slot_contract(contract):
     assert set(profiles)==set(slots)==set(selected) and xs<=set(selected)
     pairs={(a,b) for a,b in zip(selected,selected[1:]) if a in xs and b in xs}
     assert len(joins)==len(set(joins)) and set(joins)<=pairs
+    # Only the independently declared grid contract may substitute a
+    # full energy boundary for the squared legacy pair exit rate.
+    grid = contract.get('gridExitEnergies', {})
+    grid_links = tuple(contract.get('gridJoins', ()))
+    assert len(grid_links)==len(set(grid_links)) and set(grid_links)<=set(joins)
+    assert set(grid)=={a for a,b in grid_links}
+    for a,b in grid_links:
+        assert type(grid[a]) is int and 0<grid[a]<=min(
+            profiles[a]['profile']['maximumRate'], profiles[b]['profile']['maximumRate'])**2
+        assert slots[a][-1]['clock']['ticks']==grid[a]
+        assert slots[b][0]['entryRate']==slots[a][-1]['clock']['peak']
     for g in selected:
         n=profiles[g]['primarySteps'];profile=profiles[g]['profile']
         assert type(n) is int and n>0 and len(slots[g])==n
@@ -397,7 +408,7 @@ def _checked_slot_contract(contract):
         for ordinal,want in enumerate(slots[g],1):
             assert want['ordinal']==ordinal and type(want['ordinal']) is int, ('slot ordinal',g,ordinal)
             assert want['remainingBefore']==n-ordinal+1, ('slot remaining contract',g,ordinal)
-            assert want['profile']==profile and want['exitEnergy']==profile['endRate']**2
+            assert want['profile']==profile and want['exitEnergy']==grid.get(g,profile['endRate']**2)
             assert type(want['periodStoreExpected']) is bool
             assert type(want['period']) is int and 0<want['period']<1<<24
             assert 0<=want['entryRate']<=profile['maximumRate']

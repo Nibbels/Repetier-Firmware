@@ -50,12 +50,12 @@ def bind_consumer_root(root):
     return root, digest(actual)
 
 
-def bind_declared_sources(root, archive, board):
+def bind_declared_sources(root, archive, board, *, grid=False):
     """Bind actual staged inputs; only Arduino #line directives are removed."""
     normalize = lambda raw: re.sub(br'^#line .*\n', b'', raw, flags=re.M)
     bindings = {}
     with ZipFile(archive) as bundle:
-        for name in DECLARED_SOURCES:
+        for name in DECLARED_SOURCES + (('MoveQueue.cpp','Motion.h') if grid else ()):
             member = board + '/build/sketch/' + name
             raw = bundle.read(member)
             local = (root / 'Repetier' / name).read_bytes()
@@ -73,6 +73,7 @@ def main():
     parser.add_argument('--timer-evidence', type=Path, required=True)
     parser.add_argument('--timer-archive', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--grid', action='store_true', help='explicitly require the fully joined 0044 grid case')
     args = parser.parse_args()
     root, period_scope_hash = bind_consumer_root(args.root)
     assert len(args.reports) == len(BOARDS), 'exactly four complete board captures required'
@@ -80,7 +81,8 @@ def main():
     assert digest(__file__) == digest(root / 'tools/task0032' / Path(__file__).name)
     assert digest(heterogeneous.__file__) == digest(root / 'tools/task0032/g1_heterogeneous.py')
     assert digest(energy.__file__) == digest(root / 'tools/task0032/g1_energy_witness.py')
-    producer_hashes = {name: digest(root / 'tools/task0032' / name) for name in PRODUCERS}
+    producers = PRODUCERS + (('grid_publication.py',) if args.grid else ())
+    producer_hashes = {name: digest(root / 'tools/task0032' / name) for name in producers}
     archive_hash = digest(args.timer_archive)
     source_review = period_scope.review_pacing_source(root)
     results = []
@@ -100,9 +102,9 @@ def main():
         assert document['releaseProof'] is False and row['releaseProof'] is False
         assert row['newGenerationExactPeriodProof'] is False
         tested.add(document['testedMerge'])
-        timer_image = period_scope.load_timer_image(document, root, args.timer_evidence, args.timer_archive)
-        staged_sources = bind_declared_sources(root, args.timer_archive, board)
-        oracle = heterogeneous.declared_oracle(board)
+        timer_image = period_scope.load_timer_image(document, root, args.timer_evidence, args.timer_archive, grid=args.grid)
+        staged_sources = bind_declared_sources(root, args.timer_archive, board, grid=args.grid)
+        oracle = heterogeneous.declared_oracle(board, grid=args.grid)
         verified = heterogeneous.verify_row(row, oracle, timer_image['layout'])
         results.append(dict(board=board, testedMerge=document['testedMerge'],
             elfSha256=document['elfSha256'], reportPath=str(path.resolve()),
@@ -110,7 +112,7 @@ def main():
             declaredArchiveSourceBindings=staged_sources, verification=verified))
         print('Heterogeneous cadence verified', board, flush=True)
     assert seen == set(BOARDS) and len(tested) == 1, 'one exact Canonical source revision required'
-    assert producer_hashes == {name: digest(root / 'tools/task0032' / name) for name in PRODUCERS}
+    assert producer_hashes == {name: digest(root / 'tools/task0032' / name) for name in producers}
     assert bind_consumer_root(root) == (root, period_scope_hash), 'period scope consumer changed during verification'
     result = dict(
         scope='Complete declared 64/128/256-slot X chain on four authenticated images; independent numeric, admission, logical-slot, raw Timer1 and physical-edge checks. No firmware execution or general deadline/release proof.',
@@ -122,6 +124,7 @@ def main():
         producerSourceSha256=producer_hashes, sourceContract=source_review,
         results=sorted(results, key=lambda row: BOARDS.index(row['board'])),
         heterogeneousCadenceScopeVerified=True, firmwareExecutions=0,
+        **(dict(gridScope='fully joined 0044 X chain, distinct physical slots; no shared-slot energy or reduced-rate proof') if args.grid else {}),
         armToTimerDeadlineBoundaryObserved=False, fullCaseExactPeriodProof=False,
         releaseProof=False)
     args.output.write_text(json.dumps(result, indent=2) + '\n')
