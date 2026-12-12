@@ -11,7 +11,6 @@ PrintLayers layers{1280};
 float stepsPerMm(uint8_t axis){assert(axis==Z_AXIS);return 1280;}
 void updateDerivedParameter(){}
 void applyAdvanceSettings(){}
-struct Digit {bool enabled=false;void setDigitZEnabled(bool b){enabled=b;}bool digitZEnabled()const{return enabled;}} digitCompensation;
 }
 static unsigned selectionResets=0,storageFailureAt=0,lateLoad=0;
 static int16_t recordP=2400,recordCap=90;
@@ -37,7 +36,6 @@ static void seedSelection(){
     assert(beginObservation());
     selectionResets=storageFailureAt=lateLoad=0;recordP=2400;recordCap=90;recordMode=0;recordReserved=1;recordDigit=2;
     Printer::senseOffsetMinimum.selections=0;
-    Printer::digitCompensation.enabled=false;
     assert(Printer::zOffset.setPersistentOffset({0,-5},25,1280));
     Printer::layers.resetTracking(1280);Printer::layers.recordPlannedMove({256,false,true,true},1280);
     assert(Printer::layers.currentLayerSteps()==256);
@@ -52,9 +50,9 @@ static uint8_t encodeSelection(uint8_t* data){
     w.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX,recordCap);
     w.u8(Field::ReservedSenseOffsetAutoStart,recordMode);
     w.u8(Field::ReservedDigitHoming,recordReserved);
-    w.u8(Field::F_RF_DIGIT_CMP_STATE,recordDigit);
-    // Supplied storage may contain either historical switch value. Its
-    // seven-byte payload retains every live field at the original position.
+    w.u8(Field::ReservedDigitCmp,recordDigit);
+    // Supplied storage may contain arbitrary retired switch data. Its
+    // seven-byte payload retains the selected P/cap at the original position.
     const uint8_t expected[]={uint8_t(recordCap),uint8_t(recordCap>>8),
         uint8_t(recordP),uint8_t(recordP>>8),recordMode,recordReserved,recordDigit};
     assert(w.complete()&&n==sizeof(expected)&&!memcmp(data,expected,n));return n;

@@ -83,7 +83,6 @@ def fragments(tests, firmware):
         "fresh-direct.inc": section(motion, "    static void reserveDirectMove(", "    static void prepareDirectMove(")
             .replace("    static void reserveDirectMove(", "void PrintLine::reserveDirectMove(", 1),
         "fresh-direct-phases.inc": section(motion, "enum DirectMovePhase", "enum class GuardedStop"),
-        "fresh-menu.inc": section(read("UiActions.cpp"), "    case UI_ACTION_DIGIT_COMPENSATION:", "    case UI_ACTION_RF_DO_MHIER_BED_SCAN:"),
         "fresh-profile.inc": section(read("BedMeshStorage.h"), "void WorkingBedMesh::abandonProfile()", "bool WorkingBedMesh::loadSector(")
             + section(read("BedMeshStorage.h"), "bool WorkingBedMesh::saveProfileOffset(", "bool WorkingBedMesh::setManualOffset(")
             + section(read("BedMeshStorage.h"), "bool WorkingBedMesh::adjustManualOffset(", "bool WorkingBedMesh::foldManualOffset("),

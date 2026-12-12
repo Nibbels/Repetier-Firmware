@@ -18,17 +18,11 @@ using EepromZones::Field;
 using EepromZones::SenseOffset;
 namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
-struct Digit {
-    bool enabled = true;
-    unsigned writes = 0;
-    void setDigitZEnabled(bool value) { enabled = value; ++writes; }
-    bool digitZEnabled() const { return enabled; }
-} digitCompensation;
 }
 struct Record {
     uint16_t p, s;
     uint8_t reservedAuto, reservedHome, digit;
-    unsigned reservedReads = 0, autoWrites = 0, homeWrites = 0;
+    unsigned reservedReads = 0, autoWrites = 0, homeWrites = 0, digitWrites = 0;
     Record(uint16_t p_, uint16_t s_, uint8_t a_, uint8_t h_, uint8_t d_)
         : p(p_), s(s_), reservedAuto(a_), reservedHome(h_), digit(d_) {}
     uint16_t u16(Field f) const {
@@ -38,7 +32,7 @@ struct Record {
     uint8_t u8(Field f) {
         if (f == Field::ReservedSenseOffsetAutoStart) { ++reservedReads; return reservedAuto; }
         if (f == Field::ReservedDigitHoming) { ++reservedReads; return reservedHome; }
-        assert(f == Field::F_RF_DIGIT_CMP_STATE); return digit;
+        assert(f == Field::ReservedDigitCmp); ++reservedReads; return digit;
     }
     void u16(Field f, uint16_t v) {
         if (f == Field::F_RF_MOD_SENSEOFFSET_DIGITS) p = v;
@@ -47,7 +41,7 @@ struct Record {
     void u8(Field f, uint8_t v) {
         if (f == Field::ReservedSenseOffsetAutoStart) { ++autoWrites; reservedAuto = v; }
         else if (f == Field::ReservedDigitHoming) { ++homeWrites; reservedHome = v; }
-        else { assert(f == Field::F_RF_DIGIT_CMP_STATE); digit = v; }
+        else { assert(f == Field::ReservedDigitCmp); ++digitWrites; digit = v; }
     }
 };
 static bool decode(Record& d) {
@@ -68,8 +62,6 @@ static void reset(bool overridden = false) {
     assert(c.publishStoredLimits(7500, 180)); c.beginSelection();
     if (overridden) assert(c.setThresholdDigits(1600));
     { InterruptProtectedBlock lock; c.discardObservationLocked(); }
-    Printer::digitCompensation.enabled = true;
-    Printer::digitCompensation.writes = 0;
 }
 int main() {
     static_assert(uint16_t(Field::ReservedSenseOffsetAutoStart) == 0x09c7, "reserved byte stays in place");
@@ -79,7 +71,7 @@ int main() {
     unsigned valid = 0, invalid = 0;
     for (uint8_t a : {0, 1, 255}) for (uint8_t h : {0, 1, 255})
     for (uint16_t p : {500, 1000, 7500, 8800, 10999, 11000})
-    for (uint16_t s : {1, 180, 300}) for (uint8_t digit : {1, 2})
+    for (uint16_t s : {1, 180, 300}) for (uint8_t digit : {0, 1, 2, 127, 255})
     for (bool overridden : {false, true}) {
         reset(overridden);
         { InterruptProtectedBlock lock; assert(c.beginObservationLocked() && c.prepareObservationLocked()); }
@@ -88,11 +80,10 @@ int main() {
         assert(c.limits().thresholdDigits == (overridden ? 1600 : p));
         assert(c.limits().maxMicrometers == s);
         assert(c.storedLimits().thresholdDigits == p && c.storedLimits().maxMicrometers == s);
-        assert(Printer::digitCompensation.enabled == (digit == 1) && Printer::digitCompensation.writes == 1);
         { InterruptProtectedBlock lock; assert(!c.takeObservationLocked()); }
         Record out{0, 0, 255, 255, 0}; encode(out);
-        assert(out.p == p && out.s == s && out.digit == digit);
-        assert(out.autoWrites == 1 && out.homeWrites == 1 && !out.reservedAuto && !out.reservedHome);
+        assert(out.p == p && out.s == s && out.digit == 0);
+        assert(out.autoWrites == 1 && out.homeWrites == 1 && out.digitWrites == 1 && !out.reservedAuto && !out.reservedHome);
         c.beginSelection(); assert(c.limits().thresholdDigits == p && c.limits().maxMicrometers == s);
         ++valid;
     }
@@ -102,7 +93,7 @@ int main() {
         reset(true);
         { InterruptProtectedBlock lock; assert(c.beginObservationLocked() && c.prepareObservationLocked()); }
         Record in{p, s, 255, 255, 2};
-        assert(!decode(in) && !in.reservedReads && !Printer::digitCompensation.writes);
+        assert(!decode(in) && !in.reservedReads);
         assert(c.limits().thresholdDigits == 1600 && c.limits().maxMicrometers == 180);
         assert(c.storedLimits().thresholdDigits == 7500 && c.storedLimits().maxMicrometers == 180);
         { InterruptProtectedBlock lock; assert(c.takeObservationLocked()); }

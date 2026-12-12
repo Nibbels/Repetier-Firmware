@@ -1525,8 +1525,7 @@ void Printer::offsetRelativeStepsCoordinates(long x, long y, long z, long e, Dir
 }
 
 void parkAndResume() {
-    // Saved On remains supported, including force-following Z while parked.
-    Printer::digitCompensation.setDigitZEnabled(true);
+    // Parked extrusion changes force without a force-following Z term.
     startLearningMotion(256);
     freshSamples(printingForce, 9);
     assert(Printer::zOffset.senseMicrometers() == initialClearance && Printer::senseOffsetControl.inLearningRange());
@@ -1552,7 +1551,7 @@ void parkAndResume() {
     assert(zeroForceTarget == printMesh - g_offsetZCompensationSteps + Printer::zOffset.effectiveSteps());
 
     sample(printingForce, 40);
-    assert(Printer::zMotion.correctionTarget() > zeroForceTarget);
+    assert(Printer::zMotion.correctionTarget() == zeroForceTarget);
     assert(Printer::zOffset.senseMicrometers() == initialClearance);
     const long parkedZ = Printer::directCurrentSteps[Z_AXIS];
     Printer::offsetRelativeStepsCoordinates(0,0,Printer::pause.limitZJog(-int32_t(zStepsPerMm)),0);
@@ -2299,7 +2298,6 @@ void layerFadeAndZHop() {
     layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     Printer::xyMotion.setNominalSteps(X_AXIS, 5280); // Interpolated bed depth of 202 steps.
     Printer::xyMotion.setNominalSteps(Y_AXIS, 0);
-    Printer::digitCompensation.setDigitZEnabled(false);
     const long offset = Printer::zOffset.effectiveSteps() - g_offsetZCompensationSteps;
 
     withStartLine([&] {
@@ -2334,7 +2332,6 @@ void compensationBoundaries() {
     auto& layers = Printer::layers;
     Printer::xyMotion.setNominalSteps(X_AXIS, 5280); // Interpolated bed depth of 202 steps.
     Printer::xyMotion.setNominalSteps(Y_AXIS, 0);
-    Printer::digitCompensation.setDigitZEnabled(false);
     const long offset = Printer::zOffset.effectiveSteps() - g_offsetZCompensationSteps;
     const long fadeStart = layers.fadeStartSteps();
     const long fadeEnd = bedMeshFadeEndSteps();
@@ -2363,41 +2360,48 @@ void compensationBoundaries() {
     assert(layers.fadeStartSteps() == 1280 && bedMeshFadeEndSteps() == 2280);
     expectCompensation(448, 202 + offset, 0.0f, 1);
 
-    auto settleDigitZ = [](short digits) {
+    auto settleForce = [](short digits) {
         for (int i = 0; i < 40; ++i)
             updateDigitCompensation(digits);
     };
-    Printer::digitCompensation.setDigitZEnabled(true);
-    settleDigitZ(-5500);
-    expectCompensation(256, 202 + offset + 53, 0.0f, 1);
-    settleDigitZ(5500);
-    expectCompensation(256, 202 + offset + 53, 0.0f, 1);
+    settleForce(-5500);
+    expectCompensation(256, 202 + offset, 0.0f, 1);
+    settleForce(5500);
+    expectCompensation(256, 202 + offset, 0.0f, 1);
 
-    // 5,530 digits sits just above the transition from 53 to 54 microsteps.
+    // Preserve both filter approaches to the old 5,530-digit transition.
+    // Force magnitude and polarity no longer change the geometric target.
     for (short sign : {1, -1}) {
         for (short startingMagnitude : {5000, 6000}) {
-            settleDigitZ(sign * startingMagnitude);
-            settleDigitZ(sign * 5530);
+            settleForce(sign * startingMagnitude);
+            settleForce(sign * 5530);
             assert(Printer::digitCompensation.filteredDigits() == sign * 5530);
-            expectCompensation(256, 202 + offset + 54, 0.0f, 1);
+            expectCompensation(256, 202 + offset, 0.0f, 1);
         }
     }
 
+    // Every signed force endpoint is also inert above the geometric fade.
+    // Shared filtering still converges and remains available to Digit Flow.
+    for(short digits : {short(-32768),short(-5500),short(0),short(5500),short(32767)}) {
+        settleForce(digits);
+        assert(Printer::digitCompensation.filteredDigits()==digits);
+        expectCompensation(256,202+offset,0.0f,1);
+        expectCompensation(2400,250+offset,0.0f,0);
+    }
     Printer::setStepsPerMm(Z_AXIS, 2560.0f);
     layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
     Printer::zOffset.refreshSteps(Printer::stepsPerMm(Z_AXIS));
     // New measured profile at the new scale, still 250 steps at its top.
     fixtureReference(g_offsetZCompensationSteps);
     const long scaledOffset = Printer::zOffset.effectiveSteps() - g_offsetZCompensationSteps;
-    settleDigitZ(32767);
-    expectCompensation(0, 215 + scaledOffset + 600, 0.0f, 1);
+    settleForce(32767);
+    expectCompensation(0, 215 + scaledOffset, 0.0f, 1);
 
     Printer::disableCMPnow();
     expectCompensation(0, 0, 0.0f, 0);
 
     // A flat mesh gives a zero-width fade at the first layer.
     Printer::zMotion.enableCompensation();
-    Printer::digitCompensation.setDigitZEnabled(false);
     g_ZCompensationMax = g_offsetZCompensationSteps;
     Printer::xyMotion.setNominalSteps(X_AXIS, 6816); // Interpolated bed depth of 250 steps.
     layers.resetTracking(int32_t(Printer::stepsPerMm(Z_AXIS)));
@@ -2452,7 +2456,6 @@ void preLayerFade() {
     Printer::homeZAxis();
     Printer::zMotion.enableCompensation();
     Printer::digitCompensation.setFlowProfile({1000, 2000, -50, -50});
-    Printer::digitCompensation.setDigitZEnabled(false);
     Printer::senseOffsetControl.setThresholdDigits(senseThreshold);
     Printer::zMotion.setNominalSteps(640); // 0.5mm: formerly above 0.33mm.
     startLearningMotion(640);
@@ -2529,8 +2532,8 @@ void digitFlowSamples() {
         assert(regulator.extrusionFactor()==1 && regulator.feedrateFactor()==1);
     }
     auto& compensation = Printer::digitCompensation;
-    // Preserve the combined Digit Flow / active Digit-Z reference trace.
-    compensation.setDigitZEnabled(true);
+    // Preserve the exact Digit Flow/filter trace; Z now follows geometry
+    // and the retained offset independently of these force changes.
     compensation.setFlowProfile({1500, 4500, -70, -83});
     planMove(256, true);
     Printer::zMotion.setNominalSteps(256);
@@ -2556,21 +2559,21 @@ void digitFlowSamples() {
     check(0, 1, 1, 0, 37);
     for (millis_t time : {11U, 22U, 33U, 44U}) {
         readAt(time, 4500, 1);
-        check(4500, 1, 1, 0, 80);
+        check(4500, 1, 1, 0, 37);
     }
     readAt(50, 5500, 0);
 
     // Digit compensation retains its independent 50 ms cached-read deadline.
     Printer::zMotion.setNominalSteps(257);
     readAt(51, 4500, 1);
-    check(4500, 0.30f, 0.99f, 1034, 81);
+    check(4500, 0.30f, 0.99f, 1034, 38);
     readAt(54, 7000, 0);
-    check(4500, 0.30f, 0.99f, 1034, 81);
+    check(4500, 0.30f, 0.99f, 1034, 38);
     readAt(62, 1500, 1);
-    check(3750, 0.475f, 0.98f, 1044, 74);
+    check(3750, 0.475f, 0.98f, 1044, 38);
 
     readAt(73, -3000, 1);
-    check(2062, 0.8688667f, 0.97f, 1055, 58);
+    check(2062, 0.8688667f, 0.97f, 1055, 38);
 
     Printer::zMotion.setNominalSteps(256);
     Printer::disableCMPnow();
@@ -2579,15 +2582,15 @@ void digitFlowSamples() {
 
     Printer::zMotion.enableCompensation();
     readAt(95, 4500, 1);
-    check(2672, 1, 0.98f, 1044, 63);
+    check(2672, 1, 0.98f, 1044, 37);
     readAt(101, 4500, 1);
-    check(3129, 1, 0.99f, 1034, 67);
+    check(3129, 1, 0.99f, 1034, 37);
 
     assert(Printer::strainGauge.setZeroFromAverage(1000));
     readAt(112, 5500, 1);
     int16_t liveDigits;
     assert(Printer::strainGauge.readDigits(clockMs, liveDigits) && liveDigits == 4500);
-    check(3471, 1, 1, 0, 70);
+    check(3471, 1, 1, 0, 37);
 
     // Disabling correction during a foreground calculation must discard its result.
     compensation.observe(4500, Printer::zMotion.compensationEnabled(), [] {

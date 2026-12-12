@@ -67,7 +67,6 @@ namespace HAL {
     uint8_t readFlashByte(const char* p) { return *p; }
 }
 namespace Printer {
-    struct Digit { bool digitZEnabled() { return false; } } digitCompensation;
 }
 static constexpr char ui_text_on[] = "ON", ui_text_off[] = "OFF";
 namespace Com {
@@ -140,7 +139,7 @@ int main() {
         }
     }
     checkField('H', ""); // retired Digit Homing toggle formatter
-    checkField('C', "OFF");
+    checkField('C', ""); // retired Digit CMP toggle formatter
 
     // Every raw input and signed increment. Actual panel setter calls the
     // real Commands::setFanSpeed; publish before host output, no report on

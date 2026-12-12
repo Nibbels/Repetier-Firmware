@@ -132,7 +132,7 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
     case SenseOffset: {
         const int16_t digits=d.u16(Field::F_RF_MOD_SENSEOFFSET_DIGITS),limit=d.u16(Field::F_RF_MOD_SENSEOFFSET_OFFSET_MAX);
         if(!Printer::senseOffsetControl.publishStoredLimits(digits,limit))return false;
-        Printer::digitCompensation.setDigitZEnabled(d.u8(Field::F_RF_DIGIT_CMP_STATE)==1);break;
+        break;
     }
     case Pressure: {
         const PressureProtection::Limits p={int16_t(int32_t(d.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMIN))),int16_t(int32_t(d.u32(Field::F_RF_EMERGENCYPAUSEDIGITSMAX)))};

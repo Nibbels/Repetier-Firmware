@@ -80,9 +80,6 @@ void recalculateZCompensation(void) {
     }
     const int32_t offsetSteps = Printer::zOffset.effectiveSteps();
     result.zCorrectionSteps += offsetSteps;
-    if (Printer::digitCompensation.digitZEnabled())
-        result.zCorrectionSteps += BedCompensation::digitZSteps(Printer::digitCompensation.filteredDigits(), Printer::stepsPerMm(Z_AXIS));
-
     const auto ratio = ExtrusionCompensation::prepareRatio(result.extraExtrusionPerStep);
     // Finish quantization before disabling step interrupts.
     asm volatile("" : : "g"(ratio));

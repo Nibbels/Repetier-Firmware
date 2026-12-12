@@ -239,10 +239,6 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
             } else if (c2 == 'O') { // %FO : Fan modulation maximum = 100% FanSpeed
                 addInt(HAL::partFanMaxDuty(), 3);
             }
-            if (c2 == 'C') // %FC : Digits force-bend-hotend-down Compensation Z ON/OFF
-            {
-                addStringP(Printer::digitCompensation.digitZEnabled() ? ui_text_on : ui_text_off);
-            }
             break;
         }
         case 'f': {

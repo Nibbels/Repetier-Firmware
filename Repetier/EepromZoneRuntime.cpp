@@ -542,7 +542,6 @@ void EEPROM::storeFet(uint8_t channel,bool on) {
     (void)on;
 #endif
 }
-void EEPROM::storeDigitCompensation(bool on){persist(Patch::byte(Field::F_RF_DIGIT_CMP_STATE,on?1:2));}
 void EEPROM::storeScanPoint(uint8_t x,uint8_t y,bool saveX,bool saveY) {
     Patch p[2];uint8_t n=0;
     if(saveX)p[n++]=Patch::byte(Field::F_RF_MOD_ZOS_SCAN_POINT_X,x);
