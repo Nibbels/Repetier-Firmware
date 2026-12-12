@@ -1,7 +1,7 @@
 
 // One isolated XY/E excerpt per process. Warm motors, ideal compare service,
 // exact base ledger checks after drain. No real-time or device qualification.
-static void trace(bool paced) {
+static void trace(bool paced, bool diagonal=false) {
     unsigned limit,n,advance;
     float x0,y0,e0,carry;
     assert(std::scanf("%u%u%f%u%f%f%f",&limit,&n,&carry,&advance,&x0,&y0,&e0)==7 && n);
@@ -43,12 +43,18 @@ static void trace(bool paced) {
     // placeholders before the first timer service. Start and end at rest.
     for (unsigned i=0;i<MOVE_CACHE_LOW;++i) ring.publishTask(QueueTask::Pause);
     unsigned interval=0,burst=0,pause=0;
-    if (paced) assert(std::scanf("%u%u%u",&interval,&burst,&pause)==3 && burst);
+    if (diagonal) {
+        assert(std::scanf("%u%u%u",&interval,&burst,&pause)==3 && burst);
+        paced=interval || pause;
+    } else if (paced) assert(std::scanf("%u%u%u",&interval,&burst,&pause)==3 && burst);
     unsigned slots=0,grid=0,packed=0,pairs=0,omitted=0,zeroE=0,leadChanges=0;
     unsigned empty=0,warmups=0,previousRate=0,low=UINT16_MAX,high=0,samples=0;
     unsigned stops=0,valleys=0;
     bool falling=false;
     uint64_t variation=0,idleTicks=0;
+    unsigned interiorReverse=0, interiorLow=UINT16_MAX, interiorHigh=0;
+    unsigned dips=0, lastRate=0, lastReverse=0;
+    bool descending=false;
     int32_t e=0;
     auto tick=[&] {
         const auto count=ring.count();
@@ -59,10 +65,30 @@ static void trace(bool paced) {
         }
         const auto prior=Printer::extrusionOutput.leadSteps_;
         const auto rises=xyPulseRise[X_AXIS];
+        const auto risesY=xyPulseRise[Y_AXIS];
         if (!count) idleTicks+=nextTimer1;
         primeTimerTick();
         leadChanges+=prior!=Printer::extrusionOutput.leadSteps_;
-        if (paced && xyPulseRise[X_AXIS]!=rises) {
+        if (diagonal) {
+            // Fixed middle 60% in accepted G1 space. Attribute the actual
+            // E pulse to its service time, even if its cause is earlier.
+            const unsigned reverse=Extruder::current->reversePulses;
+            if (slots+packed>=n/5 && slots+packed<n-n/5) {
+                interiorReverse+=reverse-lastReverse;
+                if (xyPulseRise[X_AXIS]!=rises || xyPulseRise[Y_AXIS]!=risesY) {
+                    const unsigned rate=StepExecutor::queuedRate;
+                    interiorLow=std::min(interiorLow,rate);
+                    interiorHigh=std::max(interiorHigh,rate);
+                    if (rate!=lastRate) {
+                        if (descending && rate>lastRate) ++dips;
+                        descending=rate<lastRate;
+                        lastRate=rate;
+                    }
+                }
+            }
+            lastReverse=reverse;
+        }
+        if (!diagonal && paced && xyPulseRise[X_AXIS]!=rises) {
             assert(xyPulseRise[X_AXIS]==rises+1);
             // Completed primary rate, not the clock's next prepared root.
             // Compare the same 5..45 mm X interval for all paced strokes.
@@ -146,6 +172,14 @@ static void trace(bool paced) {
     assert(e==tool.deliveredSteps && int(tool.forwardPulses)-int(tool.reversePulses)==e);
     assert(Extruder::stepPulses==Extruder::trailingEdges);
     assert(advance || (!peakLead && !tool.reversePulses));
+    if (diagonal) {
+        assert(!StepExecutor::queuedRate && empty && interiorLow<=interiorHigh);
+        std::printf("diag %u %u %u %u %u %u %u %u %u %u %u %u %u %u %d %llu\n",
+            limit,advance,interval,omitted,packed,grid,pairs,empty-1,interiorLow,interiorHigh,
+            dips,interiorReverse,tool.forwardPulses,tool.reversePulses,int(e),
+            (unsigned long long)motionTicks);
+        return;
+    }
     if (paced) {
         assert(samples && empty && n==1000 && !omitted && !xyPulseRise[Y_AXIS]);
         assert(!StepExecutor::queuedRate);

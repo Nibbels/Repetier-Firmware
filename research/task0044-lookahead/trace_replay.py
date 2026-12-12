@@ -34,7 +34,7 @@ def with_capacity(src, dst, size, field):
     dst.write_text(body)
 
 
-def replay(paths, *, capacity=None, schedules=None, unpaced=None):
+def replay(paths, *, capacity=None, schedules=None, unpaced=None, diagonal=False):
     # Use the maintained full executor overlay. Replace only its scenario
     # dispatch in a temporary copy. Each case gets fresh firmware state.
     with tempfile.TemporaryDirectory(prefix="rfx-trace-") as directory:
@@ -63,6 +63,8 @@ def replay(paths, *, capacity=None, schedules=None, unpaced=None):
                 key = '    if (!std::strcmp(argv[1],"prime-motion-complete")'
                 assert text.count(key) == 1
                 entry = "trace(true)" if schedules is not None else "trace(false)"
+                if diagonal:
+                    entry = "trace(false,true)"
                 text = text.replace(key, '    if (!std::strcmp(argv[1],"trace")) { '+entry+'; return 0; }\n'+key)
                 start = text.index('        for scenario in ("prime-motion-complete"')
                 end = text.index("''' + py[end:]", start)
