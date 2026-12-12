@@ -93,6 +93,13 @@ const auto metric = [&](unsigned um, bool slope, unsigned eScale, double filamen
     unsigned sent=0,done=0,peak=0,packed=0,grid=0,paired=0,zeroE=0;
     unsigned maskChanges=0,bridged=0;
     unsigned positiveRun=0,longestPositive=0;
+    // After priming, collect the published braking ceiling at the first
+    // slot about to retire. Exclude both fill and drain, and distinguish
+    // internal repeat seams from actual inter-slot exits.
+    const bool reference=um==50 && !slope && eScale==256 && filamentPerMM==0.04
+        && advance==0 && feed==100 && jerk==12;
+    uint32_t minimumExit=UINT32_MAX,maximumExit=0;
+    unsigned measured=0;
     uint16_t fastestPair=0;
     int32_t x=0,y=0,e=0;
     while (done<n) {
@@ -108,6 +115,11 @@ const auto metric = [&](unsigned um, bool slope, unsigned eScale, double filamen
         packed+=repeat;
         if (m.joinFlags & FLAG_JOIN_GRID) {
             assert(m.stepProfile.vEnd && m.lookahead.gridExit());
+            if (reference && done>=100 && sent<n) {
+                minimumExit=std::min(minimumExit,m.lookahead.gridExit());
+                maximumExit=std::max(maximumExit,m.lookahead.gridExit());
+                ++measured;
+            }
             const auto* next=ring.following();
             assert(next);
             if (m.isEMove()!=next->isEMove()) {
@@ -161,6 +173,13 @@ const auto metric = [&](unsigned um, bool slope, unsigned eScale, double filamen
                 "(E-mask changes %u, max exit %u steps/s) zeroE %u longestE %u XYZ/E %d %d 0 %d\n",
                 um,slope ? "3:4" : "X",eScale,filamentPerMM,advance,feed,jerk,bridged,n,peak,packed,grid,paired,
                 maskChanges,unsigned(fastestPair),zeroE,longestPositive,x,y,e);
+    if (reference) {
+        assert(measured>800 && !paired && minimumExit>0 && minimumExit<=maximumExit);
+        std::printf("depth %u slots peak %u G1, %u exits, braking ceiling %.3f..%.3f mm/s\n",
+                    unsigned(MoveQueue::capacity),peak,measured,
+                    std::sqrt(double(minimumExit))/scale[X_AXIS],
+                    std::sqrt(double(maximumExit))/scale[X_AXIS]);
+    }
     return paired;
 };
 for (unsigned um : {10u,25u,50u,75u,100u,200u,500u})

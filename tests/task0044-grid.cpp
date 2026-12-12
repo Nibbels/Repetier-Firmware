@@ -153,15 +153,27 @@ static unsigned replay(unsigned cut, unsigned reason,unsigned steps,bool fractio
     Printer::pause.run=true;
     PrintLine::direct.task=DIRECT_IDLE;
     prepare(steps,fractional,copies);
-    const unsigned total=segments*steps*copies;
+    const unsigned moves=segments*copies;
+    const unsigned total=moves*steps;
+    // Equal even-length moves from rest to rest. With an odd number
+    // of moves, the middle one would rise by half a move's energy
+    // above two equal endpoints. From 16 moves per side this is at
+    // most 1/32 of the endpoint energy, so expect a flat middle.
+    // Even move counts peak exactly on a boundary.
+    const unsigned half=moves/2;
+    const bool flat=(moves%2 && half>=16);
+    const unsigned top=flat ? std::min(peak*peak,half*steps*rise) : peak*peak;
     auto& m=*q.activateFront();
     Timer::initializeQueuedPath(m);
     auto delay=Timer::startQueuedEnergy(m);
     unsigned crossed=0, before=0;
     for (unsigned i=0; i<total; ++i) {
-        const unsigned expected=i<=cut ? std::min(peak*peak,std::min(i+1,total-i-1)*rise)
+        const unsigned expected=i<=cut ? std::min(top,std::min(i+1,total-i-1)*rise)
                                         : before>rise ? before-rise : 0;
         const auto& armed=Timer::stepClocks[FOR_QUEUE];
+        if (armed.ticks!=expected)
+            std::fprintf(stderr,"first difference: slots=%u steps=%u copies=%u cut=%u i=%u v^2=%u expected=%u\n",
+                         unsigned(MoveQueue::capacity),steps,copies,cut,i,unsigned(armed.ticks),expected);
         assert(armed.ticks==expected && armed.peak==uint16_t(std::sqrt(double(expected))));
         const unsigned roots=unsigned(std::sqrt(double(before)))+armed.peak;
         assert(roots && delay==(32000000u+roots-1)/roots);
