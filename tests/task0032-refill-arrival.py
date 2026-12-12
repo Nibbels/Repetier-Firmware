@@ -178,6 +178,12 @@ UNIT = 1 << 23
 # pump foreground, publish queue occupancy or postpone relaxation, so the
 # reserved four-entry warmup remains due. Preserve both callee pins and the
 # exact combined callers; requalify linked costs on the merged image.
+# Task0044 pair slice: the immutable prepared geometry/ceiling, Bresenham and
+# nominal E stores are unchanged. Snapshot/second admission can discard a
+# join and let Timer1 retire earlier, but cannot skip an accepted nominal
+# slot or raise an endpoint above vMax. Only this conservative manifest
+# arrival envelope transfers; endpoint profiles, queue phase, both actual
+# admission reads and all linked timing require fresh qualification.
 PINS = {
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
     'Repetier/Printer.cpp': '77a78f5e2134049e6f584fc8f1b01e7b9a78a73311d362fdfbfb34c3bb97dad0',
@@ -185,7 +191,7 @@ PINS = {
     'Repetier/Motion.h': 'a8c43558858ee729a34a7dffd41cdf8c6d083367b8331866890dc147fd78e39a',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
     'Repetier/Motion.cpp': '4721e6ca895f1474d9d029c11990696c6f4e7f766a5c7787b2bbcb95346f8ed5',
-    'Repetier/MotionPlanner.cpp': 'b32f587323d0044fd0a602e184e0b6b055720d0a4f605f17d290222a2f7aeb5e',
+    'Repetier/MotionPlanner.cpp': '23808e03addd9cac760f75d512e3067400c2bc2b35be2f7e2ab4726af1b2fb5e',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
     'Repetier/MoveQueue.h': '76163e77d6f6282eb13efab2c6d936a424559757e1ff578082b2d62fe5074ce3',
     'Repetier/StepExecutor.cpp': '29b8eebf68b43af3c411aaa8450d20fc92d0bd045e4de034ba795c3dea4c4590',

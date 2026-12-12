@@ -293,7 +293,7 @@ def reader_composition():
     clock.instruction_pc=queue_fixture.LOOKAHEAD_READ;clock.cycle=12
     before=c.fingerprint();assert c.read(planner.queue+4)==3
     assert c.read_calls==[planner.queue+4] and c.fingerprint()==before
-    assert call['planner']['lookaheadCountRead']['value']==3
+    assert call['planner']['lookahead']['selection']['value']==3
     # The two real wrapper implementations forward the sampled byte, without
     # adding a timer model to this memory-only callback fixture.
     pending=dict(start=100);observer.pending=pending

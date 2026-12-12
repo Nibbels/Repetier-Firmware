@@ -266,7 +266,7 @@ void MotionPlanner::unfittedRampSteps(const PrintLine& move, uint32_t& accelerat
 // This does not rely on a third unpublished segment or on a nonzero
 // minimum velocity. The executor must reserve the successor before
 // actually using a positive exit.
-inline void MotionPlanner::limitJunction(PrintLine& previous, PrintLine& next) {
+inline uint16_t MotionPlanner::limitJunction(const PrintLine& previous, PrintLine& next, uint32_t previousSteps) {
     const auto& from=previous.lookahead;
     const auto& to=next.lookahead;
     float join=RMath::min(previous.fullSpeed,next.fullSpeed);
@@ -298,7 +298,7 @@ inline void MotionPlanner::limitJunction(PrintLine& previous, PrintLine& next) {
     // stop-only exit always has a reachable distance corridor.
     uint16_t exitRate, entryRate;
     const float first=MotionNumericDomain::limitRestProfileSpeed(join,from.invFullSpeed,
-        previous.stepProfile.vMax,from.accelerationPrim,uint32_t(previous.stepsRemaining),exitRate);
+        previous.stepProfile.vMax,from.accelerationPrim,previousSteps,exitRate);
     const float second=MotionNumericDomain::limitRestProfileSpeed(first,to.invFullSpeed,
         next.stepProfile.vMax,to.accelerationPrim,uint32_t(next.stepsRemaining),entryRate);
     if (MotionNumericDomain::bits(first)!=MotionNumericDomain::bits(second))
@@ -306,8 +306,8 @@ inline void MotionPlanner::limitJunction(PrintLine& previous, PrintLine& next) {
     if (!exitRate || !entryRate) {
         exitRate=entryRate=0;
     }
-    previous.stepProfile.vEnd=exitRate;
     next.stepProfile.vStart=entryRate;
+    return exitRate;
 }
 
 void MotionPlanner::updateLookahead(MoveQueue& queue) {
@@ -317,10 +317,12 @@ void MotionPlanner::updateLookahead(MoveQueue& queue) {
     newest.stepProfile.vStart=newest.stepProfile.vEnd=0;
     // Only the foreground publishes or modifies slots. Exclude both
     // current front and its possible reserved successor. With >=3
-    // published slots the previous tail is neither. Block it in the
-    // same short transaction as the occupancy test, before reading or
-    // rewriting any of its multi-byte planner state.
+    // published slots the previous tail is neither. Never block this
+    // published slot. A longer braking path can already depend on it.
+    // Snapshot the mutable length. All other multi-byte input fields
+    // stay immutable until the foreground reuses the storage.
     PrintLine* previous=nullptr;
+    uint32_t previousSteps=0;
     {
         InterruptProtectedBlock lock;
         if (queue.count()>=3 && !newest.isEndSpeedFixed()) {
@@ -329,7 +331,7 @@ void MotionPlanner::updateLookahead(MoveQueue& queue) {
             PrintLine& tail=queue.slot(index);
             if (tail.queueTaskId()==QueueTask::None && !tail.isWarmUp()
                 && !tail.isBlocked() && !tail.isEndSpeedFixed() && tail.isStepProfileReady()) {
-                tail.block();
+                previousSteps=uint32_t(tail.stepsRemaining);
                 previous=&tail;
             }
         }
@@ -344,16 +346,20 @@ void MotionPlanner::updateLookahead(MoveQueue& queue) {
                 ? !((previous->joinFlags ^ newest.joinFlags) & (FLAG_JOIN_EXTRUDING | FLAG_JOIN_RETRACTING))
                 : !(previous->isEMove() && newest.isEMove()
                     && previous->isEPositiveMove()!=newest.isEPositiveMove()))) {
-            limitJunction(*previous,newest);
-            previous->setEndSpeedFixed(true);
+            const uint16_t exit=limitJunction(*previous,newest,previousSteps);
+            // Only Timer1 can have shortened the queue. If it has
+            // reached either protected slot, discard both endpoints.
+            InterruptProtectedBlock lock;
+            if (queue.count()>=3) {
+                previous->stepProfile.vEnd=exit;
+                previous->setEndSpeedFixed(true);
+            } else {
+                newest.stepProfile.vStart=0;
+            }
         }
     }
     // The queue executor uses endpoint rates and acceleration. Its successor
     // is still unpublished, so Timer1 must stop if it cannot reserve it.
     newest.markStepProfileReady();
-    if (previous) {
-        asm volatile("" ::: "memory");
-        previous->unblock();
-    }
     newest.unblock();
 }
