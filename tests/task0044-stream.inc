@@ -54,5 +54,5 @@ for (unsigned path=0; path<3; ++path) {
     std::printf("G1 stream %u: %u accepted, peak %u, %u packed, %u grid\n",
                 path,sent,peak,packed,grid);
     if (path!=2) assert(peak==2*MoveQueue::capacity-1 && grid && packed);
-    else assert(peak==MoveQueue::capacity && !packed);
+    else assert(peak==MoveQueue::capacity && !packed && grid);
 }

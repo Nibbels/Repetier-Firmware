@@ -166,7 +166,7 @@ static unsigned replay(unsigned cut, unsigned reason,unsigned copies) {
 static void barriers() {
     // Even when stale geometry remains in a recycled slot, a command,
     // a closed pair join or different step proportions stop propagation.
-    for (int kind=0; kind<13; ++kind) {
+    for (int kind=0; kind<14; ++kind) {
         q.clear();
         for (int i=0; i<5; ++i) {
             auto& m=q.writeSlot();
@@ -176,6 +176,10 @@ static void barriers() {
             if (kind==10 || kind==11) {
                 m.dir=51;
                 m.delta[Y_AXIS]=4;
+            }
+            if (kind==13) {
+                m.dir=153;
+                m.delta[E_AXIS]=i==3 ? 14 : 1;
             }
             if (i==3) {
                 switch (kind) {

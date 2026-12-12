@@ -107,9 +107,8 @@ bool MoveQueue::storeRepeat() {
 }
 
 bool MoveQueue::sameGrid(const PrintLine& a, const PrintLine& b) {
-    // Identical signed step ratios imply the same physical raster
-    // and no new motor wake. An ordinary positive pair join is
-    // required even for collinear moves. Never bridge a barrier.
+    // Same signed spatial ratios and motor set. Keep the existing
+    // pair boundary for a change of raster or any stationary barrier.
     if (a.queueTaskId()!=QueueTask::None || b.queueTaskId()!=QueueTask::None ||
         ((a.flags|b.flags)&(FLAG_WARMUP|FLAG_QUEUE_TASK|FLAG_ABORT_AT_ENDSTOPS|FLAG_BLOCKED)) ||
         !(a.joinFlags & b.joinFlags & FLAG_JOIN_HOST) ||
@@ -122,8 +121,19 @@ bool MoveQueue::sameGrid(const PrintLine& a, const PrintLine& b) {
     if (!n || !m || n>65535 || m>65535) return false;
     for (uint8_t i=0; i<4; ++i) {
         if (i==a.primaryAxis || !(a.dir & (16<<i))) continue;
-        if (uint32_t(uint16_t(a.delta[i]))*uint16_t(m) !=
-            uint32_t(uint16_t(b.delta[i]))*uint16_t(n)) return false;
+        const uint32_t x=uint32_t(uint16_t(a.delta[i]))*uint16_t(m);
+        const uint32_t y=uint32_t(uint16_t(b.delta[i]))*uint16_t(n);
+        if (x==y) continue;
+        // Base extrusion can alternate by a rounded step on a straight
+        // path. Require that XYZ still determines physical length and
+        // that even the highest shared rate respects the E jump budget.
+        if (i!=E_AXIS) return false;
+        const float mm=Printer::mmPerStep(E_AXIS);
+        if (mm>Printer::mmPerStep(a.primaryAxis)) return false;
+        const uint16_t speed=a.stepProfile.vMax < b.stepProfile.vMax
+            ? a.stepProfile.vMax : b.stepProfile.vMax;
+        const float budget=Extruder::motionJerk()-3.0f*mm;
+        if (!(float(x>y ? x-y : y-x)*mm*speed <= budget*float(n*m))) return false;
     }
     return true;
 }
