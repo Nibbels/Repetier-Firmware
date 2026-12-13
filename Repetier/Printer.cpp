@@ -839,12 +839,8 @@ void Printer::finishPrintStop() {
     wobbleCorrection.clearAxis(Y_AXIS);
     Printer::setEPositionMM(0); // G92 E0
 
-    // Emergency cancellation/reporting has its own nonblocking cursor.
-    // All existing stop-state cleanup above still runs.
-    if(ThermalEmergency::faultLedger().active()) return;
-    Com::printFLN(PSTR("RequestStop:"));     // Repetier-Server
-    Com::printFLN(PSTR("// action:cancel")); // OctoPrint
-    Com::printFLN(PSTR("USB print stopped."));
+    // Both Stop and fault reporting advance the same whole-line cursor.
+    if (!ThermalEmergency::reportPrintStop()) return;
 
     Commands::printCurrentPosition();
     UI_STATUS_UPD(UI_TEXT_STOP_PRINT);

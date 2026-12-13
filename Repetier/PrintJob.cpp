@@ -62,6 +62,7 @@ void PrintJob::servicePendingOutput(uint32_t now) {
                 return;
             Printer::extrusionOutput.allow(ExtrusionOutput::Inhibit::PrintStop);
             if (phase_ == Phase::WaitingToIdle) {
+                ThermalEmergency::releaseStopReport();
                 phase_ = Phase::Idle;
                 return;
             }
@@ -69,7 +70,14 @@ void PrintJob::servicePendingOutput(uint32_t now) {
         }
     }
     if (requested) runCompletion(false);
-    else presentObject(false);
+    else {
+        presentObject(false);
+        // Only a completed healthy Stop ends this cancellation episode.
+        // A superseding terminal or mechanical owner retains the cursor.
+        InterruptProtectedBlock lock;
+        if (!machineFaulted() && phase_ == Phase::Idle)
+            ThermalEmergency::releaseStopReport();
+    }
 }
 
 // Shared foreground admission: no scan, calibration, autotune or other
