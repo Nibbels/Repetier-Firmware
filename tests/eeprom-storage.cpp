@@ -124,7 +124,9 @@ namespace Printer {
     struct Pause {void restoreDefaultParking(){}} pause; PrintLayers layers{ZAXIS_STEPS_PER_MM};
     float xy=0,z=0;
     #define AXIS_STORAGE(getter,setter) float getter##Values[4]{}; float getter(int i){return getter##Values[i];} void setter(int i,float v){getter##Values[i]=v;}
-    AXIS_STORAGE(stepsPerMm,setStepsPerMm) AXIS_STORAGE(axisMaxFeedrate,setAxisMaxFeedrate) AXIS_STORAGE(axisHomingFeedrate,setAxisHomingFeedrate) AXIS_STORAGE(printAcceleration,setPrintAcceleration) AXIS_STORAGE(travelAcceleration,setTravelAcceleration) AXIS_STORAGE(axisLengthMm,setAxisLengthMm)
+    float axisStepsPerMM_[4]{};
+    #include "axis-calibration.inc"
+    AXIS_STORAGE(axisMaxFeedrate,setAxisMaxFeedrate) AXIS_STORAGE(axisHomingFeedrate,setAxisHomingFeedrate) AXIS_STORAGE(printAcceleration,setPrintAcceleration) AXIS_STORAGE(travelAcceleration,setTravelAcceleration) AXIS_STORAGE(axisLengthMm,setAxisLengthMm)
     float xyJerkLimit(){return xy;} void setXYJerkLimit(float v){xy=v;} float zJerkLimit(){return z;} void setZJerkLimit(float v){z=v;}
     void disableAllSteppersNow(){} void updateDerivedParameter(){} void applyAdvanceSettings(){}
 }
@@ -160,8 +162,11 @@ static bool projectRestored(uint8_t id,uint8_t* data,uint8_t n) {
     }
 #endif
     case Geometry:
+        assert(Printer::stepsPerMm(X_AXIS)==Printer::stepsPerMm(Y_AXIS));
+        w.f32(Field::F_XYAXIS_STEPS_PER_MM,Printer::stepsPerMm(X_AXIS));
+        w.u32(Field::ReservedYSteps,0);
+        w.f32(Field::F_ZAXIS_STEPS_PER_MM,Printer::stepsPerMm(Z_AXIS));
         for(uint8_t a=0;a<3;++a) {
-            w.f32(shifted(Field::F_XAXIS_STEPS_PER_MM,4*a),Printer::stepsPerMm(a));
             w.f32(shifted(Field::F_X_LENGTH,4*a),Printer::axisLengthMm(a));
         }
         w.u8(Field::F_RF_MICRO_STEPS_XY,Drv8711::modeValue(Drv8711::microstepMode(Drv8711::MicrostepGroup::XY)));
@@ -453,8 +458,9 @@ static void zoneOwnerRoundTrip(){
     }
     puts("X24: all valid curves, five carriers, actual M106/M107, 391-tick start, stop and mode changes PASS");
 
-    // Load a current-schema geometry with a retired 127-step jog. Z16 and the calibrated Z resolution survive.
+    // Reboot with a custom common XY scale and independent Z resolution.
     BlockEncoder geometry(Geometry,before[Geometry],length(Geometry));
+    geometry.f32(Field::F_XYAXIS_STEPS_PER_MM,160.25f);
     geometry.f32(Field::F_ZAXIS_STEPS_PER_MM,1249.75f);
     geometry.u8(Field::F_RF_MICRO_STEPS_XY,6);
     assert(live.applyBlock(Geometry,before[Geometry],length(Geometry),0));
@@ -464,6 +470,8 @@ static void zoneOwnerRoundTrip(){
     assert(projectRestored(Geometry,capturedGeometry,length(Geometry)));
     BlockDecoder captured(Geometry,capturedGeometry,length(Geometry));
     assert(captured.u8(Field::F_RF_MICRO_STEPS_XY)==6);
+    assert(Printer::stepsPerMm(X_AXIS)==160.25f && Printer::stepsPerMm(Y_AXIS)==160.25f);
+    assert(captured.f32(Field::F_XYAXIS_STEPS_PER_MM)==160.25f && !captured.u32(Field::ReservedYSteps));
     assert(captured.f32(Field::F_ZAXIS_STEPS_PER_MM)==1249.75f);
     // One E mode applies to both physical outputs, with fitted calibration.
     BlockEncoder tool(ECalibration,before[ECalibration],length(ECalibration));

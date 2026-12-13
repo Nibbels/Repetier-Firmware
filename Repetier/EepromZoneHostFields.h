@@ -41,8 +41,7 @@
     EEPROM_HOST_ITEM(address(Field::F_RF_MOTOR_CURRENT) + E_AXIS + 1, Com::tEPRPrinter_STEPPER_E1, 3, false)
 #endif //NUM_EXTRUDER > 1
 
-    EEPROM_HOST_ITEM(address(Field::F_XAXIS_STEPS_PER_MM), Com::tEPRXStepsPerMM, 4, true)
-    EEPROM_HOST_ITEM(address(Field::F_YAXIS_STEPS_PER_MM), Com::tEPRYStepsPerMM, 4, true)
+    EEPROM_HOST_ITEM(address(Field::F_XYAXIS_STEPS_PER_MM), Com::tEPRXYStepsPerMM, 4, true)
     EEPROM_HOST_ITEM(address(Field::F_ZAXIS_STEPS_PER_MM), Com::tEPRZStepsPerMM, 4, true)
 
     EEPROM_HOST_ITEM(address(Field::F_X_LENGTH), Com::tEPRXMaxLength, 3, true)

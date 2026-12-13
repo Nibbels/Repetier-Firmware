@@ -135,7 +135,7 @@ def run(source, out, extract_only):
                      "micro-denied-busy", "micro-denied-paused", "micro-denied-queued",
                      "micro-denied-direct", "micro-denied-scan", "micro-denied-completion",
                      "micro-denied-blockall", "micro-denied-drain", "micro-e-second-calibration",
-                     "micro-xy-second-calibration"]
+                     "micro-xy-second-calibration", "micro-xy-live-y-travel", "micro-xy-resolution"]
         cases = [(name, 0, 0) for name in common + microstep]
         for tool in (0, 1):
             for field in range(5):

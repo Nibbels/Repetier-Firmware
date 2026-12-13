@@ -171,7 +171,8 @@ struct LiveSettings {
     uint8_t bedCutoff()const{return cutoff;}
 };
 }
-bool invalidateMeshes(){assert(!outputsAdmitted);return true;}
+unsigned meshInvalidations=0;
+bool invalidateMeshes(){assert(!outputsAdmitted);++meshInvalidations;return true;}
 #include "runtime-menu.inc"
 
 static void caseFanPersistenceReplay(FactoryDefaults& defaults) {
@@ -327,6 +328,40 @@ static void preheatRecoveryReplay(FactoryDefaults& defaults) {
     // Restore the existing menu fault replay's independent cold start.
     menuDevice.bytes.fill(0xff);loaded=outputsAdmitted=false;pending=AllAlerts;
     puts("Hotend preheat: cold profile bounds, M206 rejection, CRC-valid block repair/reset, explicit output acknowledgment PASS");
+}
+// A former Y value is incompatible even if the two scales matched.
+// Start with no pending alerts and exercise the real startup path twice.
+static void xyRecoveryReplay(FactoryDefaults& defaults) {
+    auto s=session();Inspection state;
+    assert(s.restore(defaults,state)==Result::Ok);
+    assert(s.acknowledge(AllAlerts)==Result::Ok && s.commission(90)==Result::Ok);
+    const Patch light=Patch::byte(Field::F_RF_CASE_LIGHT_MODE,!CASE_LIGHTS_DEFAULT_ON);
+    assert(s.patch(&light,1)==Result::Ok);
+    for(float y : {152.38f,168.25f}) {
+        const Patch formerY=Patch::real(static_cast<Field>(0x0827),y);
+        assert(s.patch(&formerY,1)==Result::Invalid);
+        {
+            SessionGuard guard(busyMenu);assert(guard.entered());
+            ReadyByteIO<BusyDevice> io(menuDevice);
+            Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
+            PatchProvider<decltype(raw)> provider{raw,&formerY,1};
+            assert(raw.commit(blockBit(Geometry),provider));
+            const auto before=raw.inspect();
+            assert(!before.alerts && !before.invalid && semanticInvalid(raw,before)==blockBit(Geometry));
+        }
+        const auto invalidations=meshInvalidations;
+        assert(loadFull(false,true) && pending==blockBit(Geometry));
+        assert(meshInvalidations==invalidations+1 && !outputsAdmitted && heatedBedController.cutoff==90);
+        uint8_t restored[MaxPayload];uint32_t alerts=0;
+        assert(s.read(Geometry,restored,length(Geometry),alerts)==Result::Ok);
+        assert(!BlockDecoder(Geometry,restored,length(Geometry)).u32(Field::ReservedYSteps));
+        assert(s.read(Lighting,restored,length(Lighting),alerts)==Result::Ok);
+        assert(BlockDecoder(Lighting,restored,length(Lighting)).u8(Field::F_RF_CASE_LIGHT_MODE)==!CASE_LIGHTS_DEFAULT_ON);
+        assert(EEPROM::acknowledgeRecovery() && EEPROM::settingsReady());
+        assert(loadFull(false,true) && !pending && meshInvalidations==invalidations+1);
+    }
+    menuDevice.bytes.fill(0xff);loaded=outputsAdmitted=false;pending=AllAlerts;
+    puts("XY calibration: split Geometry recovery, mesh revocation and clean second boot PASS");
 }
 static void menuRuntimeReplay(FactoryDefaults& defaults) {
     for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h)tempController[h]=&simulatedHeaters[h];
@@ -706,7 +741,7 @@ static bool exactFactory6(uint8_t id,const uint8_t* payload,uint8_t n) {
     assert(NUM_EXTRUDER==(dual?2:1));
     switch(id) {
     case 1: {
-        const float geometry[]={152.38f,152.38f,1280.0f,
+        const float geometry[]={152.38f,0.0f,1280.0f,
             rf1000?245.0f:v2?170.0f:dual?180.0f:230.0f,
             v2?290.0f:245.0f,rf1000?195.0f:v2?185.0f:200.0f};
         return n==25 && !memcmp(payload,geometry,24) && payload[24]==5;
@@ -790,6 +825,7 @@ static void factoryImageReplay() {
                         uint8_t n=length(id);
                         if(id==1) {
                             n=29;memcpy(payload,compact[1],25);
+                            memcpy(payload+4,payload,4); // historical Y default
                             payload[25]=payload[24];
                             // Historic 0.01 mm jog at factory 1280 steps/mm.
                             payload[27]=13;
@@ -1116,6 +1152,7 @@ int main(){
     sessionReplay(defaults);
     idlePreferenceSessionReplay(defaults);
     preheatRecoveryReplay(defaults);
+    xyRecoveryReplay(defaults);
     caseFanPersistenceReplay(defaults);
     menuRuntimeReplay(defaults);
     Memory io;Storage<Memory> store(io,configuredProfile());
@@ -1135,7 +1172,7 @@ int main(){
     uint8_t block[MaxPayload];
     assert(store.readBlock(Geometry,block,length(Geometry)));
     BlockDecoder geom(Geometry,block,length(Geometry));
-    assert(geom.f32(Field::F_XAXIS_STEPS_PER_MM)==float(XAXIS_STEPS_PER_MM));
+    assert(geom.f32(Field::F_XYAXIS_STEPS_PER_MM)==float(XYAXIS_STEPS_PER_MM));
     assert(geom.f32(Field::F_Z_LENGTH)==float(Z_MAX_LENGTH));
     assert(length(Geometry)==25 && !fieldWidth(0x083c) && !fieldWidth(0x083e));
     assert(geom.good());
@@ -1181,14 +1218,14 @@ int main(){
         for(uint8_t i=0;i<width;++i) data[offset+i]=uint8_t(bits>>(8*i));
         assert(!validBlock(id,data,n));
     };
-    rejected(Geometry,Field::F_XAXIS_STEPS_PER_MM,0,4);
-    rejected(Geometry,Field::F_XAXIS_STEPS_PER_MM,1,4); // subnormal binary32
+    rejected(Geometry,Field::F_XYAXIS_STEPS_PER_MM,0,4);
+    rejected(Geometry,Field::F_XYAXIS_STEPS_PER_MM,1,4); // subnormal binary32
     const auto floatBits=[](float v){uint32_t bits;memcpy(&bits,&v,4);return bits;};
-    rejected(Geometry,Field::F_XAXIS_STEPS_PER_MM,floatBits(700000.0f),4);
-    rejected(Geometry,Field::F_YAXIS_STEPS_PER_MM,floatBits(700000.0f),4);
+    rejected(Geometry,Field::F_XYAXIS_STEPS_PER_MM,floatBits(700000.0f),4);
+    rejected(Geometry,Field::ReservedYSteps,floatBits(152.38f),4);
     rejected(Geometry,Field::F_ZAXIS_STEPS_PER_MM,floatBits(65536.0f),4);
     rejected(Geometry,Field::F_ZAXIS_STEPS_PER_MM,floatBits(65536.0f/Z_ENDSTOP_DRIVE_OVER+1.0f),4);
-    rejected(Geometry,Field::F_YAXIS_STEPS_PER_MM,0x7FC00000UL,4);
+    rejected(Geometry,Field::F_XYAXIS_STEPS_PER_MM,0x7FC00000UL,4);
     rejected(Geometry,Field::F_Z_LENGTH,0x7F800000UL,4);
     for(unsigned mode=0;mode<256;++mode) {
         for(uint8_t block : {uint8_t(Geometry),uint8_t(ECalibration)}) {

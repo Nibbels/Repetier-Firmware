@@ -14,7 +14,7 @@ static void trace(bool paced) {
     Printer::setZAxisSteps(448,0.35f);
     Printer::zMotion.setMotorReference(448);
     Extruder::current->maxEJerk=EXT0_MAX_START_FEEDRATE;
-    const float scale[]={XAXIS_STEPS_PER_MM,YAXIS_STEPS_PER_MM,0.f,256.f};
+    const float scale[]={XYAXIS_STEPS_PER_MM,XYAXIS_STEPS_PER_MM,0.f,256.f};
     const unsigned accel[]={MAX_ACCELERATION_UNITS_PER_SQ_SECOND_X,
                             MAX_ACCELERATION_UNITS_PER_SQ_SECOND_Y,0,EXT0_MAX_ACCELERATION};
     for (unsigned a : {X_AXIS,Y_AXIS,E_AXIS}) {

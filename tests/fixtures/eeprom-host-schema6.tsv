@@ -21,8 +21,7 @@ F	0	08A4	0	3	Y motor current [2A=126]	0
 F	0	08A5	0	3	Z motor current [2A=126]	0
 F	0	08A6	0	3	E0 motor current [2A=126]	0
 6	0	08A7	0	3	E1 motor current [2A=126]	0
-F	F	0823	3	4	X [steps/mm]	0
-F	F	0827	3	4	Y [steps/mm]	0
+F	F	0823	3	4	XY [steps/mm]	0
 F	F	082B	3	4	Z [steps/mm]	0
 F	F	082F	3	3	X max print [mm]	0
 F	F	0833	3	3	Y max length [mm]	0

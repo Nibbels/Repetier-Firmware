@@ -216,10 +216,17 @@ UNIT = 1 << 23
 # entire remaining epoch and cannot resume it, so the existing terminal-prefix
 # control applies. No cut latency, masked cost or post-restart manifest transfers;
 # qualify the actual linked image separately.
+# Task0044 XY calibration, 70077580 vs 77348b4e. Only Printer.cpp
+# changes among the 16 inputs. Expanding the equal X and Y factory
+# macros and their common replacement gives identical initializers.
+# XY calibration is published as a pair outside active motion. Use the
+# actual integer geometry and vMax admitted at the new scale. Queue
+# ownership, nominal E stores and terminal-prefix semantics are unchanged.
+# No arrival schedule, lead, E service or linked timing transfers.
 PINS = {
     'Repetier/MoveQueue.cpp': 'f86bb126db524879d997b75f51891bdd88b30ccef6615539040bef87c21bc463',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '8c278f9bc7dad41ef2b3d89dddfc98221c7dda37ddf736e1a4d9d12b32efa64d',
+    'Repetier/Printer.cpp': '8c988e13c9e7cbc69648598d9c980182965589bc004df8599ea65fe7013315e4',
     'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
     'Repetier/Motion.h': 'd487ec07e984306e8fead30486e4a54c1702e4ba82cef26d715af7b2f18b3c00',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
