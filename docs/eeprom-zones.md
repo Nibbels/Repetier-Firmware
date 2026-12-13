@@ -19,7 +19,7 @@ ATmega2560 EEPROM is 4096 B. Settings slots are 32 B, address 0x0800 + 32 × ID.
 
 | IDs | Function / payload length (B, in ID order) |
 |---|---|
-| 01–05 | Geometry 25, feedrates 24, jerk 8, acceleration 26, motor current 5 |
+| 01–05 | Geometry 21, feedrates 24, jerk 8, acceleration 26, motor current 5 |
 | 06–10 | E calibration 9 or 17, Wobble 7, hotend0 20, hotend1 20, bed PID 19 |
 | 11–15 | Bed safety 1; preheat 8; manual Z 4; SenseOffset 7; pressure 12 |
 | 16–21 | Scan 6, E0 motion 20, E1 motion 20, lighting/accessories 4, part fan 3, system 2 |
@@ -44,9 +44,20 @@ M205 reports **XY [steps/mm]** once. M206 accepts the common binary32 value at 0
 
 **Two different EEPROM layouts.** [community_development](https://github.com/Nibbels/Repetier-Firmware/blob/49a60a97eefb5dbd5b5eeea4344f090979c2d070/Repetier/Eeprom.h#L29-L30) stored X and Y at 0x0003 and 0x0007 in the lower bank. The new settings service leaves that bank alone and imports neither value.
 
-Earlier schema-6 development builds stored a separate Y value at 0x0827 (2087) in the upper bank. [Bytes 0x0827–0x082A](../Repetier/EepromZoneFieldDefinitions.h) are now reserved inside the CRC-covered Geometry payload. They have no host or internal patch entry. [Defaults](../Repetier/EepromZoneDefaults.h) write zero and [validation](../Repetier/EepromZoneValidation.h) requires zero. A future Geometry field can reuse these four bytes with a corresponding format and validation change. The 32-byte slot stays the same size.
+The [Geometry layout](../Repetier/EepromZoneFieldDefinitions.h) has 21 payload bytes at 0x0823–0x0837. Its 32-byte slot keeps three metadata bytes. Eight consecutive bytes at 0x0838–0x083F are free for future expansion. Geometry neither writes them nor includes them in its CRC.
 
-**Upgrade impact.** A nonzero former Y value in the upper bank triggers Geometry recovery even if X and Y were identical and the CRC is valid. With only this block affected, startup restores factory XY and Z scales, all three travels and XY mode, revokes stored meshes and requests acknowledgment. Check these settings and rescan before relying on compensation. A second boot after acknowledgment keeps the valid new record. The general recovery rules above still apply if additional blocks are invalid. [Tests and resource comparison](task0044-xy-calibration.md)
+| Field | Physical start | M205 / M206 P (float, T3) |
+|---|---|---|
+| Shared XY steps/mm | 0x0823 | 2083 |
+| Shared XY microstep mode, one byte | 0x0827 | Internal only |
+| Z steps/mm | 0x0828 | 2088 |
+| X travel | 0x082C | 2092 |
+| Y travel | 0x0830 | 2096 |
+| Z travel | 0x0834 | 2100 |
+
+The former Y float and its zero placeholder have both been removed. Putting the mode byte before Z keeps every retired public address out of the [host whitelist](../Repetier/EepromZoneHostFields.h). Refresh the host inventory with M205. M206 rejects the former Y, Z and travel addresses (2087, 2091, 2095, 2099 and 2103) for every wire type.
+
+**Upgrade impact.** The [exact length check](../Repetier/EepromZoneStorage.h) rejects every previous 25-byte Geometry record, including the zero placeholder from PR #267. Schema 6 and the other block lengths remain unchanged. With only this block affected, startup restores factory XY and Z scales, all three travels and XY mode, revokes stored meshes and requests acknowledgment. Check these settings and rescan before relying on compensation. A second boot after acknowledgment keeps the valid new record. The general recovery rules above still apply if additional blocks are invalid. [Tests and resource comparison](task0044-xy-calibration.md)
 
 ### Case fan preference
 
