@@ -46,7 +46,7 @@ bool Printer::anyEndstop(uint8_t axis) {
 __attribute__((noinline)) int8_t Printer::checkHome(int8_t axis) {
     UIDisplay::ScopedActionExclusion panelExclusion(uid);
     panelExclusion.markHoming();
-    if (axis < X_AXIS || axis > Z_AXIS || Printer::blockAll ||
+    if (axis < X_AXIS || axis > Z_AXIS || Printer::printJob.machineFaulted() ||
         Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(axis) ||
         Printer::anyEndstop(axis))
         return -1;
@@ -130,7 +130,7 @@ __attribute__((noinline)) void Printer::homeXYAxis(uint8_t axis) {
 
     {
         InterruptProtectedBlock lock;
-        if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(channel) || !isMinEndstopHit(axis))
+        if (printJob.machineFaulted() || printJob.commandsBlocked() || !motorWake.readyFor(channel) || !isMinEndstopHit(axis))
             return;
         // Fixed axis indices keep the reference writes short under the mask.
         if (x) {
@@ -150,7 +150,7 @@ __attribute__((noinline)) void Printer::homeXYAxis(uint8_t axis) {
             return;
     }
 #endif
-    if (blockAll || printJob.commandsBlocked() || !motorWake.readyFor(channel))
+    if (printJob.machineFaulted() || printJob.commandsBlocked() || !motorWake.readyFor(channel))
         return;
     inactivity.recordActivity(HAL::timeInMilliseconds());
     setHomed(x ? 1 : -1, x ? -1 : 1, -1);
@@ -223,7 +223,7 @@ void Printer::homeZAxis() {
         asm volatile("" : : "m"(homeMM));
         {
             InterruptProtectedBlock noInts;
-            if (blockAll || printJob.commandsBlocked() || !zStepperEnabled() || !Printer::isZMinEndstopHit())
+            if (printJob.machineFaulted() || printJob.commandsBlocked() || !zStepperEnabled() || !Printer::isZMinEndstopHit())
                 return;
             zMotion.setMotorReference(homeSteps);
             setZAxisSteps(homeSteps, homeMM);
@@ -301,7 +301,7 @@ __attribute__((noinline)) bool Printer::homeAxis(bool xaxis, bool yaxis, bool za
 
     Printer::idleStatus.schedule(HAL::timeInMilliseconds());
     Commands::printCurrentPosition();
-    return ok && !blockAll && !printJob.commandsBlocked();
+    return ok && !printJob.machineFaulted() && !printJob.commandsBlocked();
 }
 
 void Printer::homeAxesAndEnableCompensation(bool xaxis, bool yaxis, bool zaxis) {

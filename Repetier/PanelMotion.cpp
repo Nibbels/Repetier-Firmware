@@ -61,7 +61,7 @@ int32_t panelTravel(uint8_t axis, bool positive, bool held, float speed, int32_t
 bool Printer::panelJogActive() { return jogLedger != noJog; }
 
 bool Printer::canStartPanelJog() {
-    if (panelJogActive() || blockAll || printJob.commandsBlocked() ||
+    if (panelJogActive() || printJob.machineFaulted() || printJob.commandsBlocked() ||
         !EEPROM::settingsReady() || toolHomingRequired() || isAnyScanRunning() ||
         TemperatureController::autotuneActive() || startLine.active() ||
         PrintLine::directMoveActive() || !Commands::panelJogEntryAllowed())
@@ -96,7 +96,7 @@ bool Printer::startPanelJog(int8_t x, int8_t y, int8_t z, bool held) {
     directBeforeJog = directSteps(axis);
     {
         InterruptProtectedBlock lock;
-        if (blockAll || printJob.commandsBlocked() || PrintLine::directMoveActive() ||
+        if (printJob.machineFaulted() || printJob.commandsBlocked() || PrintLine::directMoveActive() ||
             (paused ? !pause.isSettled() : pause.isPaused()) ||
             (held && !uid.maintenanceHoldCurrentLocked()) ||
             (axis == Z_AXIS && zMotion.motorSteps() != motor))
@@ -111,7 +111,7 @@ bool Printer::startPanelJog(int8_t x, int8_t y, int8_t z, bool held) {
     if (PrintLine::directMoveActive()) return true;
     // Preparation can refuse a calibrated rate/geometry. An already finished
     // short request is distinguishable by its accepted displacement.
-    const bool moved = !blockAll && directSteps(axis) != directBeforeJog;
+    const bool moved = !printJob.machineFaulted() && directSteps(axis) != directBeforeJog;
     servicePanelJog();
     return moved;
 }
@@ -130,7 +130,7 @@ void Printer::servicePanelJog() {
             releasePanelJog();
         return;
     }
-    if (!paused && !blockAll && !printJob.emergencyLocked()) {
+    if (!paused && !printJob.machineFaulted()) {
         const uint8_t axis = ledger;
         // Queue admission is fenced until this foreground transaction ends.
         // Subtract only this request's accepted prefix from the direct ledger.

@@ -173,8 +173,6 @@ public:
     static IdleStatus idleStatus;
     static int32_t manualExtrusionSteps();
 
-    static volatile char blockAll;
-
     static bool toolHomingRequired() {
 #if NUM_EXTRUDER > 1
         return (xyReferenceFlags >> toolHomingShift) != 0;
@@ -212,6 +210,7 @@ public:
     static INLINE void disableXStepper() {
         {
             InterruptProtectedBlock wakeLock;
+            if (!printJob.mayDisableMotors()) return;
             motorWake.beforeDisable(1);
             Gpio::Pin<X_ENABLE_PIN>::write(!X_ENABLE_ON);
         }
@@ -234,6 +233,7 @@ public:
     static INLINE void disableYStepper() {
         {
             InterruptProtectedBlock wakeLock;
+            if (!printJob.mayDisableMotors()) return;
             motorWake.beforeDisable(2);
             Gpio::Pin<Y_ENABLE_PIN>::write(!Y_ENABLE_ON);
         }
@@ -264,6 +264,7 @@ public:
 
         {
             InterruptProtectedBlock wakeLock;
+            if (!printJob.mayDisableMotors()) return;
             motorWake.beforeDisable(4);
             Gpio::Pin<Z_ENABLE_PIN>::write(!Z_ENABLE_ON);
         }
@@ -499,6 +500,7 @@ public:
     }  // unmarkAllSteppersDisabled
 
     static void disableAllSteppersNow() {
+        if (!printJob.mayDisableMotors()) return;
         invalidatePanelJog();
         if (!areAllSteppersDisabled()) {
             UI_STATUS_UPD(UI_TEXT_STEPPER_DISABLED);
@@ -507,6 +509,7 @@ public:
         disableXStepper();
         disableYStepper();
         disableZStepper();
+        if (!printJob.mayDisableMotors()) return;
         markAllSteppersDisabled();
         Extruder::disableAllExtruders();
     } // disableAllSteppersNow
@@ -661,6 +664,7 @@ public:
     static void stopForDiagnosticStorageFault();
     // Failed host heat wait, unless an existing Stop or safety owner has taken over.
     static void stopForHeatWaitFault();
+    static void stopForSettingsFault();
     // Timer1 latches the terminal guard and revokes outputs; foreground cleans up.
     static void latchMotionFault();
     static void finishMotionFault();

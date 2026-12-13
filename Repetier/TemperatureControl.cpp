@@ -997,7 +997,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
                         if(!saved) {
                             Com::printErrorFLN(PSTR("PID determined; EEPROM save failed"));
                             // The settings owner has already published a terminal EEPROM fault.
-                            if(!Printer::blockAll) UI_STATUS_UPD("PID not saved");
+                            if(!Printer::printJob.machineFaulted()) UI_STATUS_UPD("PID not saved");
                             return;
                         }
                     }

@@ -9,7 +9,7 @@ constexpr millis_t reheatGraceMs = 240000;
 PrintPause Printer::pause;
 
 bool PrintPause::acceptsPauseRequest() const {
-    return allowsQueueAdvance() && !Printer::printJob.commandsBlocked() && !Printer::blockAll && !isAnyScanRunning();
+    return allowsQueueAdvance() && !Printer::printJob.commandsBlocked() && !Printer::printJob.machineFaulted() && !isAnyScanRunning();
 }
 
 void PrintPause::request(Destination destination) {
@@ -62,7 +62,7 @@ void PrintPause::pressPause() {
         return;
     }
 
-    if (!isSettled() || Printer::blockAll)
+    if (!isSettled() || Printer::printJob.machineFaulted())
         return;
 
     if (!parked_) {
@@ -85,7 +85,7 @@ bool PrintPause::resume() {
     const Phase stopping = manualE ? Phase::FinishingManualExtrusion : Phase::SettlingExtrusion;
     {
         InterruptProtectedBlock noInts;
-        if ((!isSettled() && !manualE) || Printer::blockAll)
+        if ((!isSettled() && !manualE) || Printer::printJob.machineFaulted())
             return false;
 
         if (Printer::panelJogActive())
@@ -111,7 +111,7 @@ bool PrintPause::resume() {
     Drv8711::setExtruderStandby(false);
     const auto intent = prepareTemperatureRestore();
     const auto result = restoreExtruderTemperatures(intent);
-    if (!isReheating() || Printer::blockAll || Printer::printJob.externalChangesBlocked())
+    if (!isReheating() || Printer::printJob.machineFaulted() || Printer::printJob.externalChangesBlocked())
         return true; // Stop/terminal owner may already have taken over.
 
     if (result == RestoreResult::Satisfied && intent == RestoreIntent::NewTargets) {
@@ -141,7 +141,7 @@ void PrintPause::cancel() {
         cancelLocked();
     }
     // A terminal stop retains holding torque until reboot.
-    if (!Printer::blockAll)
+    if (!Printer::printJob.machineFaulted())
         Drv8711::setExtruderStandby(false);
 }
 
@@ -164,7 +164,7 @@ void PrintPause::serviceMotion() {
     // owns a foreground wait frame. Do not start a second transition
     // until the first has unwound; periodic thermal service still runs.
     if (servicingMotion_ || !isPaused() || isAnyScanRunning() ||
-        PrintLine::directMoveActive() || Printer::blockAll || StepExecutor::queuedMotionMoving())
+        PrintLine::directMoveActive() || Printer::printJob.machineFaulted() || StepExecutor::queuedMotionMoving())
         return;
     servicingMotion_ = true;
     dispatchPendingMotion();
@@ -216,7 +216,7 @@ void PrintPause::serviceStandby(uint32_t now) {
             TemperatureController::TargetRequest::Pause);
         if (!isWarmPause())
             return;
-        const bool cancelled = Printer::blockAll || Printer::printJob.externalChangesBlocked();
+        const bool cancelled = Printer::printJob.machineFaulted() || Printer::printJob.externalChangesBlocked();
         // Cooling a previously failed target must not recreate a restore right.
         // An unused/off hotend with no obligation remains unused.
         if (previous != restoreFailed && (drop || previous == verifyTarget))
@@ -249,7 +249,7 @@ bool PrintPause::hasRestoreFailure() const {
 }
 
 PrintPause::RestoreIntent PrintPause::prepareTemperatureRestore() {
-    if (!isReheating() || Printer::blockAll || Printer::printJob.externalChangesBlocked())
+    if (!isReheating() || Printer::printJob.machineFaulted() || Printer::printJob.externalChangesBlocked())
         return RestoreIntent::Cancelled;
     // Do not start another automatic restore while a known failed obligation
     // remains unresolved. A previously required active target must still exist.
@@ -275,7 +275,7 @@ PrintPause::RestoreIntent PrintPause::prepareTemperatureRestore() {
         const float requested = heater.targetTemperatureC + state;
         const bool accepted = Extruder::setTemperatureForExtruder(requested, i,
             TemperatureController::TargetRequest::Pause);
-        if (!isReheating() || Printer::blockAll || Printer::printJob.externalChangesBlocked())
+        if (!isReheating() || Printer::printJob.machineFaulted() || Printer::printJob.externalChangesBlocked())
             return RestoreIntent::Cancelled;
         if (!accepted || state == restoreFailed) {
             state = restoreFailed;
@@ -412,7 +412,7 @@ void PrintPause::restoreDefaultParking() {
 }
 
 void PrintPause::waitUntilSettled() {
-    while (isPaused() && !isSettled() && !Printer::blockAll)
+    while (isPaused() && !isSettled() && !Printer::printJob.machineFaulted())
         Commands::checkForPeriodicalActions(Paused);
 }
 
@@ -456,7 +456,7 @@ void PrintPause::park() {
         UI_STATUS_UPD(UI_TEXT_PAUSING);
         uid.exitmenu();
     }
-    if (phase_ != Phase::Parking || Printer::blockAll)
+    if (phase_ != Phase::Parking || Printer::printJob.machineFaulted())
         return;
     // Snapshot one park transaction before its first wait. The current
     // geometry bounds the effective steps without rewriting the mm wish.
@@ -492,7 +492,7 @@ void PrintPause::returnToPrint() {
         return;
     }
 
-    if (phase_ != Phase::Returning || Printer::blockAll)
+    if (phase_ != Phase::Returning || Printer::printJob.machineFaulted())
         return;
 
     Com::printFLN(PSTR("Pause return incomplete"));
@@ -522,7 +522,7 @@ PrintPause::RestoreResult PrintPause::restoreExtruderTemperatures(RestoreIntent 
     bool firstPass = intent == RestoreIntent::NewTargets;
     if (firstPass) UI_STATUS_UPD(UI_TEXT_HEATING_UP);
     for (;;) {
-        if (!isReheating() || Printer::blockAll || Printer::heatingInhibited()
+        if (!isReheating() || Printer::printJob.machineFaulted() || Printer::heatingInhibited()
             || Printer::printJob.externalChangesBlocked())
             return RestoreResult::Cancelled;
         if (hasRestoreFailure())
@@ -561,7 +561,7 @@ void PrintPause::settle(uint32_t now, uint32_t extraWarmTime) {
 
 bool PrintPause::finishExtrusion(Phase phase) {
     auto& output = Printer::extrusionOutput;
-    while (phase_ == phase && !Printer::blockAll) {
+    while (phase_ == phase && !Printer::printJob.machineFaulted()) {
         {
             InterruptProtectedBlock lock;
             if (!PrintLine::directMoveActive() && !Printer::panelJogActive() && output.drain())
@@ -577,7 +577,7 @@ bool PrintPause::finishExtrusion(Phase phase) {
 
 bool PrintPause::moveWhile(Phase phase, int32_t x, int32_t y, int32_t z, int32_t e) {
     Printer::offsetRelativeStepsCoordinates(x, y, z, e);
-    return phase_ == phase && !Printer::blockAll && (!e || finishExtrusion(phase));
+    return phase_ == phase && !Printer::printJob.machineFaulted() && (!e || finishExtrusion(phase));
 }
 
 int32_t PrintPause::stepsToReturn(uint8_t axis) const {

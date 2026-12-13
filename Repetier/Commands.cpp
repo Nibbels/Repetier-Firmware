@@ -74,7 +74,7 @@ static void serviceDiagnosticUnit(bool terminal) {
             terminal=serviceTransportFailure();
         }
         if (!terminal) {
-            if (!Printer::heatingInhibited() && !Printer::blockAll) {
+            if (!Printer::heatingInhibited() && !Printer::printJob.machineFaulted()) {
                 if (HAL::takeCompensationTick()) recalculateZCompensation();
                 Commands::serviceStrainGauge();
             }
@@ -278,7 +278,7 @@ bool Commands::waitForMotion(MotionWait motion, PauseWait pause) {
     MachineInactivity::WaitOwner activity(Printer::inactivity);
     bool settled = false;
     auto& advance = Printer::extrusionOutput;
-    while (!Printer::blockAll && !Printer::printJob.commandsBlocked()) {
+    while (!Printer::printJob.machineFaulted() && !Printer::printJob.commandsBlocked()) {
         bool paused;
         {
             InterruptProtectedBlock lock;

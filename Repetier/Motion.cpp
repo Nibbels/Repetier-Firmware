@@ -50,7 +50,7 @@ PrintLine PrintLine::direct;
 
 PrintLine::ActiveMove PrintLine::activeMove() {
     InterruptProtectedBlock lock;
-    if (!Printer::blockAll) {
+    if (!Printer::printJob.machineFaulted()) {
         // A pending direct slot or pause does not own motion until the
         // queue's completed energy reaches zero.
         if (StepExecutor::queuedMotionMoving()) {
@@ -116,7 +116,7 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
     // All callers wait before taking their modal snapshot. No periodic
     // callbacks, new producers or owner writes during this preflight.
     const bool homing = mode == QueueMoveMode::Homing || mode == QueueMoveMode::HomingToEndstop;
-    if (Printer::blockAll || Printer::printJob.commandsBlocked() ||
+    if (Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked() ||
         (!homing && Printer::toolHomingRequired()) || queue.count() >= MoveQueue::capacity ||
         !MotionNumericDomain::positive(feedrate))
         return QueueMoveResult::Rejected;
@@ -179,7 +179,7 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
                                                ordinaryHost ? &extrusion.requestedSteps : nullptr, &draft))
             return QueueMoveResult::Rejected;
     }
-    if (Printer::blockAll || Printer::printJob.commandsBlocked())
+    if (Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked())
         return QueueMoveResult::Rejected;
 
     // Valid zero-step requests still retain exact modal and E quantization
@@ -203,7 +203,7 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
         asm volatile("" : : "m"(oneMillimeter));
         InterruptProtectedBlock lock;
         const bool supported = Printer::areAxisHomed() && Printer::zMotion.compensationEnabled()
-            && Printer::pause.allowsQueueAdvance() && !Printer::blockAll
+            && Printer::pause.allowsQueueAdvance() && !Printer::printJob.machineFaulted()
             && !Printer::printJob.commandsBlocked() && !Printer::extrusionOutput.blocked()
             && !PrintLine::directMoveActive() && !Printer::xyMotion.hasQueuedOvertravel()
             && !Printer::zMotion.hasQueuedOvertravel() && !Printer::toolHomingRequired();
@@ -212,6 +212,7 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
     }
     Printer::unmarkAllSteppersDisabled();
     if (warmup) PrintLine::publishWarmup();
+    if (Printer::printJob.machineFaulted()) return QueueMoveResult::Rejected;
     if (!Printer::startLine.active()) {
         const PrintLayers::PlannedMove move{
             Printer::cartesianPlanner.lastQueuedSteps(Z_AXIS), p->isZMove(), p->isXOrYMove(), p->isEPositiveMove()};
@@ -223,7 +224,8 @@ __attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(MoveTarget
     MotionPlanner::recordSupply(*p);
     if (pathOptimize)
         Printer::extrusionOutput.postponeRelaxation();
-    if (!ordinaryHost || !queue.storeRepeat()) queue.publish(true);
+    if ((!ordinaryHost || !queue.storeRepeat()) && !queue.publish(true))
+        return QueueMoveResult::Rejected;
     if (ordinaryHost) queue.extendLookahead();
     return QueueMoveResult::Published;
 } // prepareQueueMove
@@ -251,7 +253,7 @@ GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
             ? (Printer::printJob.presenting() && stop == GuardedStop::Distance &&
                (axis == Y_AXIS || axis == Z_AXIS) && Printer::areAxisHomed())
             : Printer::printJob.isIdle();
-        return !Printer::blockAll && Printer::movementUnlocked() &&
+        return !Printer::printJob.machineFaulted() && Printer::movementUnlocked() &&
                ownerAdmitted && !Printer::pause.blocksCalibration() &&
                !hasLines() && !directMoveActive() && !isAnyScanRunning() &&
                Printer::isAxisHomed(axis) && !Printer::zMotion.compensationEnabled() &&
@@ -305,7 +307,7 @@ GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
         Commands::checkForPeriodicalActions(Calibrating);
     const int32_t position = guardedAxisPosition(axis);
     if (position != origin) Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
-    if (Printer::blockAll || Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(axis) ||
+    if (Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(axis) ||
         (output && (!Printer::printJob.presenting() || !Printer::areAxisHomed())))
         return {GuardedMoveStatus::Cancelled, position};
     if (stop == GuardedStop::Distance)
@@ -317,11 +319,21 @@ GuardedMoveResult PrintLine::runGuardedMoveTo(uint8_t axis, int32_t targetSteps,
 GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
     auto& z = Printer::zMotion;
     const bool referenceRequired = z.isHomed();
+    // Only the owning attempt may close a grant. In particular a second
+    // call during the active slot must neither borrow nor retire that slot.
+    if (emergencyRetreat && !Printer::printJob.retreatReady())
+        return {GuardedMoveStatus::Cancelled, z.scanSteps()};
+    struct RetreatAttempt {
+        bool owns;
+        ~RetreatAttempt() {
+            if (!owns) return;
+            InterruptProtectedBlock lock;
+            Printer::printJob.endRetreat();
+        }
+    } attempt{emergencyRetreat};
     const auto cancelled = [emergencyRetreat] {
-        if (Printer::printJob.emergencyLocked())
-            return true;
-        return emergencyRetreat ? !Printer::blockAll :
-            (Printer::blockAll || Printer::printJob.commandsBlocked() ||
+        return emergencyRetreat ? !Printer::printJob.retreatReady() :
+            (Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked() ||
              Calibration::scanSession.aborting() || !isAnyScanRunning());
     };
     if (cancelled())
@@ -361,6 +373,9 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
             return {GuardedMoveStatus::Denied, origin};
         if (!steps)
             return {GuardedMoveStatus::PositionReached, origin};
+        // Consume once in the same transaction as the validated +Z slot.
+        if (emergencyRetreat && !Printer::printJob.beginRetreat())
+            return {GuardedMoveStatus::Cancelled, origin};
         // Constant-rate single-axis profile; common executor clock,
         // Bresenham, Z ledger and STEP termination. No separate delay.
         z.setScanInProgress(true);
@@ -385,7 +400,7 @@ GuardedMoveResult PrintLine::runScanMove(int32_t steps, bool emergencyRetreat) {
         Commands::checkForPeriodicalActions(Calibrating);
     z.setScanInProgress(false);
     const int32_t actual = z.scanSteps();
-    if (cancelled())
+    if (emergencyRetreat ? !Printer::printJob.retreatActive() : cancelled())
         return {GuardedMoveStatus::Cancelled, actual};
     // A coordinate match is not a successful scan if the driver or an
     // established reference was lost. Report failure even at the last pulse.
@@ -462,9 +477,7 @@ void PrintLine::prepareDirectMove(const int32_t steps[4], bool stoppable, float 
     bool cancelled;
     {
         InterruptProtectedBlock publish;
-        if (Printer::blockAll
-            || Printer::printJob.emergencyLocked() || !directMovePreparing(direct.task)
-        ) {
+        if (Printer::printJob.machineFaulted() || !directMovePreparing(direct.task)) {
             abortDirectMoveForEmergency();
             // Fixed physical axes: no variable index/stride calculation under IRQ mask.
             Printer::stopDirectAxis(X_AXIS);
@@ -507,12 +520,12 @@ void PrintLine::publishWarmup() {
         p->joinFlags = FLAG_JOIN_STEP_PROFILE_READY | FLAG_JOIN_END_FIXED | FLAG_JOIN_START_FIXED;
         p->dir = 0;
         p->setWaitForXLinesFilled(w);
-        queue.publish(true);
+        if (!queue.publish(true)) return;
     }
 }
 
 bool PrintLine::waitForFreeLine() {
-    while (!Printer::blockAll && !Printer::printJob.commandsBlocked()) {
+    while (!Printer::printJob.machineFaulted() && !Printer::printJob.commandsBlocked()) {
         if (queue.count() < MoveQueue::capacity)
             return true;
         Commands::checkForPeriodicalActions(Processing);

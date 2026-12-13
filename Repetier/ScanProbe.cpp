@@ -705,7 +705,7 @@ short readAveragePressure(short* average) {
         if (measurement.result() != PressureMeasurement::Result::Pending)
             break;
         Commands::checkForPeriodicalActions(Processing);
-        if (Printer::blockAll || Printer::printJob.commandsBlocked())
+        if (Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked())
             measurement.readFailed();
     }
 

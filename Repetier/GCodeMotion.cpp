@@ -160,7 +160,7 @@ void configureStepperShutdown(GCode* com) {
         return;
     }
     const auto admitted = [] {
-        return !Printer::blockAll && !Printer::printJob.commandsBlocked()
+        return !Printer::printJob.machineFaulted() && !Printer::printJob.commandsBlocked()
             && !Printer::printJob.completionActive() && !Printer::pause.blocksCalibration();
     };
     if (!admitted()) return;
@@ -227,7 +227,7 @@ void testHomingRepeatability(GCode* pCommand) {
     // Suspend the automatic correction for this guarded physical diagnostic.
     if (!isHomingAllowed())
         return;
-    if (Printer::blockAll || !Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
+    if (Printer::printJob.machineFaulted() || !Printer::printJob.isIdle() || Printer::pause.blocksCalibration() ||
         PrintLine::hasLines() || PrintLine::directMoveActive()) {
         Com::printErrorFLN(PSTR("M3028 requires idle motion"));
         return;

@@ -31,8 +31,40 @@ public:
         return emergencyLocked() || phase_ >= Phase::FinishingIdle;
     }
 
-    // Common actuator/admission guard, not a thermal diagnostic predicate.
-    bool emergencyLocked() const { return terminal_ != Terminal::None; }
+    // Every fault fences ordinary actuation. Only the terminal subset
+    // owns the restricted host, display and reset protocol.
+    bool machineFaulted() const { return terminal_ != Terminal::None; }
+    bool emergencyLocked() const { return terminalProtocol(terminal_); }
+    bool settingsFault() const { return terminal_ == Terminal::Settings; }
+    bool retreatReady() const { return terminal_ == Terminal::MechanicalReady; }
+    bool retreatActive() const { return terminal_ == Terminal::MechanicalActive; }
+    bool mechanicalDone() const { return terminal_ == Terminal::MechanicalDone; }
+    bool mayDisableMotors() const {
+        const Terminal t=terminal_;
+        return t==Terminal::None || t==Terminal::MechanicalDone;
+    }
+
+    // All transitions run under the caller's saved interrupt lock.
+    bool beginMechanicalStop() {
+        if (machineFaulted()) return false;
+        terminal_=Terminal::MechanicalReady;
+        return true;
+    }
+    bool beginRetreat() {
+        if (!retreatReady()) return false;
+        terminal_=Terminal::MechanicalActive;
+        return true;
+    }
+    void endRetreat() {
+        const Terminal t=terminal_;
+        if (t==Terminal::MechanicalReady || t==Terminal::MechanicalActive)
+            terminal_=Terminal::MechanicalDone;
+    }
+    bool beginSettingsFault() {
+        if (emergencyLocked() || settingsFault()) return false;
+        terminal_=Terminal::Settings;
+        return true;
+    }
     bool thermalEmergency() const { return terminal_ == Terminal::Thermal; }
     bool transportEmergency() const { return terminal_ == Terminal::Transport; }
     bool diagnosticStorageEmergency() const { return terminal_ == Terminal::DiagnosticStorage; }
@@ -40,7 +72,7 @@ public:
     bool motionEmergencyPending() const { return terminal_ == Terminal::MotionPending; }
     bool nonThermalEmergency() const {
         const Terminal terminal = terminal_;
-        return terminal != Terminal::None && terminal != Terminal::Thermal;
+        return terminalProtocol(terminal) && terminal != Terminal::Thermal;
     }
     bool beginMotionEmergency() {
         if(emergencyLocked())return false;
@@ -65,7 +97,8 @@ public:
         // Promote a real subsequent thermal fault without repeating motion
         // cleanup. The thermal caller already revoked duty and latched evidence.
         const Terminal terminal=terminal_;
-        const bool first=terminal==Terminal::None || terminal==Terminal::MotionPending;
+        const bool first=terminal==Terminal::MotionPending ||
+            (!terminalProtocol(terminal) && terminal!=Terminal::Settings);
         terminal_=Terminal::Thermal;
         return first;
     }
@@ -178,7 +211,15 @@ private:
         Braking, BrakingOutput, Draining, DrainingOutput, CancellingStoppedOutput,
         WaitingToOutput, WaitingToIdle
     };
-    enum class Terminal : uint8_t { None, MotionPending, MotionDisposed, Transport, Thermal, DiagnosticStorage, HeatWait };
+    // Preserve the established AVR observer values of the first seven
+    // entries. Local restart remains possible in the final four states.
+    enum class Terminal : uint8_t {
+        None, MotionPending, MotionDisposed, Transport, Thermal, DiagnosticStorage, HeatWait,
+        Settings, MechanicalReady, MechanicalActive, MechanicalDone
+    };
+    static bool terminalProtocol(Terminal t) {
+        return t!=Terminal::None && t<=Terminal::HeatWait;
+    }
     bool beginForegroundEmergency(Terminal reason) {
         if(emergencyLocked())return false;
         terminal_=reason;

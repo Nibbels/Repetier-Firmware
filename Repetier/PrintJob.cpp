@@ -52,7 +52,7 @@ void PrintJob::servicePendingOutput(uint32_t now) {
     bool requested;
     {
         InterruptProtectedBlock lock;
-        if (Printer::blockAll || emergencyLocked()) return;
+        if (machineFaulted()) return;
         requested = phase_ == Phase::OutputRequested;
         if (requested) {
             phase_ = Phase::FinishingIdle;
@@ -75,7 +75,7 @@ void PrintJob::servicePendingOutput(uint32_t now) {
 // Shared foreground admission: no scan, calibration, autotune or other
 // mechanical owner may be acquired by this completion frame.
 static bool completionAdmitted() {
-    return !Printer::blockAll && !Printer::heatingInhibited() &&
+    return !Printer::printJob.machineFaulted() && !Printer::heatingInhibited() &&
            !isAnyScanRunning() && !Printer::startLine.active() &&
            !TemperatureController::autotuneActive() && !Printer::panelJogActive();
 }
@@ -158,7 +158,7 @@ void retractForPresentation() {
 void PrintJob::runCompletion(bool selectionBoundary) {
     if (!finishing() || !completionAdmitted()) {
         leaveCompletion();
-        if (!emergencyLocked() && !Printer::blockAll)
+        if (!machineFaulted())
             showError(ui_text_output_object, ui_text_operation_denied);
         return;
     }
@@ -211,7 +211,7 @@ void PrintJob::presentObject(bool showerrors) {
         return presenting() && completionAdmitted() && !Printer::pause.blocksCalibration();
     };
     const auto reject = [this, showerrors] {
-        if (presenting() && !Printer::blockAll) {
+        if (presenting() && !Printer::printJob.machineFaulted()) {
             Com::printErrorFLN(PSTR("Object output incomplete"));
             if (showerrors) showError(ui_text_output_object, ui_text_operation_denied);
         }

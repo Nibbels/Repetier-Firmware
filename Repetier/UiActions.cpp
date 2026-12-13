@@ -208,7 +208,7 @@ void UIDisplay::executeCommandAction(int action) {
         }
         Extruder::setTemperatureForAllExtruders(temperatures.hotend);
         Extruder::setHeatedBedTemperature(temperatures.bed);
-        if (!Printer::heatingInhibited() && !Printer::blockAll && !Printer::printJob.externalChangesBlocked()) {
+        if (!Printer::heatingInhibited() && !Printer::printJob.machineFaulted() && !Printer::printJob.externalChangesBlocked()) {
             for (uint8_t h = 0; h < NUM_TEMPERATURE_LOOPS; ++h) {
                 const auto requested = h == NUM_EXTRUDER ? temperatures.bed : temperatures.hotend;
                 if (TemperatureController::isHeatingTarget(requested) && tempController[h]->heatingRequested()) {

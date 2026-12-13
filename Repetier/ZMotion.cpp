@@ -282,7 +282,7 @@ bool ZMotion::stepPath(Path path, int8_t direction
             if (guardedPeriod) {
                 // A competing emergency can publish while preparing. Do
                 // not issue the edge after that admission was withdrawn.
-                if (Printer::blockAll || Printer::printJob.commandsBlocked() || !isHomed())
+                if (Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked() || !isHomed())
                     return false;
                 *retry = startGuardedPulse(direction, guardedPeriod, guardedDeadline);
                 if (*retry) return true;
