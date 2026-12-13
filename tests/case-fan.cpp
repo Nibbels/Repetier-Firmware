@@ -1,303 +1,106 @@
+// Real X45 owner with modeled controller readings and GPIO. Independent
+// literal temperature/freshness cases, not a copy of the owner's predicate.
 #include <cassert>
 #include <cstdint>
-#include <type_traits>
+#include <cstdio>
+#include <limits>
+#include <initializer_list>
 #include "CaseFan.h"
-
-static_assert(std::is_same<decltype(CaseFan::requestOff(false)), void>::value,
-              "requestOff is a command, not a query");
-
 using millis_t = uint32_t;
-enum { X45_PIN = 58, CASE_FAN_OFF_DELAY = 60000, CASE_FAN_ON_TEMPERATURE = 50 };
-bool pinConfigured = false, fanOn = false;
-unsigned gpioWrites = 0, pinConfigurations = 0;
-namespace Gpio {
-template<int Number> struct Pin {
-    static void write(bool value) { assert(Number == X45_PIN && pinConfigured); fanOn = value; ++gpioWrites; }
-    static void high() { write(true); }
-    static void low() { write(false); }
-    static void setOutput() { assert(Number == X45_PIN); pinConfigured = true; ++pinConfigurations; }
-};
-}
-enum { HIGH = true, LOW = false };
-#define PSTR(text) text
-
+constexpr int X45_PIN = 58;
+constexpr int NUM_TEMPERATURE_LOOPS = NUM_EXTRUDER+1;
+static bool pin=false, configured=false, fault=false;
+static unsigned writes=0, configurations=0;
 namespace HAL {
-millis_t now = 0;
-millis_t timeInMilliseconds() { return now; }
+millis_t now=0;
+millis_t timeInMilliseconds(){return now;}
 }
-namespace Printer {
-bool debugInfo() { return true; }
-}
-namespace Com {
-uint32_t reportedSeconds = 0;
-void printF(const char*, uint32_t seconds) { reportedSeconds = seconds; }
-void printFLN(const char*) {}
-}
-
-struct TemperatureController { float targetTemperatureC; } tools[NUM_EXTRUDER]{};
-TemperatureController* tempController[NUM_EXTRUDER];
-struct GCode {
-    int32_t S;
-    bool hasSeconds;
-    bool inhibit;
-    int M = 3121;
-    bool hasS() const { return hasSeconds; }
-    bool hasP() const { return inhibit; }
-    GCode(int32_t seconds, bool hasS, bool hasP = false) : S(seconds), hasSeconds(hasS), inhibit(hasP) {}
+namespace Gpio {
+template<int P> struct Pin {
+    static void setOutput(){assert(P==58);configured=true;++configurations;}
+    static void write(bool value){assert(P==58&&configured);pin=value;++writes;}
+    static void low(){write(false);}
 };
-unsigned invalid = 0;
-void showInvalidSyntax(int m) { assert(m == 3121); ++invalid; }
-
-namespace ThermalEmergency {
-static struct { bool fault=false; bool active()const{return fault;} } ledger;
-const decltype(ledger)& faultLedger(){return ledger;}
 }
+namespace ThermalEmergency {
+struct Ledger {bool active() const {return fault;}};
+Ledger faultLedger(){return {};}
+}
+struct Heater {
+    uint8_t sensorType=13;
+    float currentTemperatureC=20, targetTemperatureC=0;
+    bool fresh=true;
+    bool displayReadingFresh(millis_t now) const {assert(now==HAL::now);return fresh;}
+};
+static Heater heaters[NUM_TEMPERATURE_LOOPS];
+static Heater* tempController[NUM_TEMPERATURE_LOOPS];
 #include "case-fan-firmware.inc"
 
-static void manualModeLifecycle() {
-    ThermalEmergency::ledger.fault=false;
-    HAL::now=100;
-    assert(CaseFan::setOffDelaySeconds(2));
-    turnOnCaseFan();
-    CaseFan::requestOff(false);
-    tools[0].targetTemperatureC=180;
-    CaseFan::setEnabled(false);
-    assert(!CaseFan::enabled() && !fanOn);
-    for (unsigned i=0;i<NUM_EXTRUDER;++i) {
-        tools[i].targetTemperatureC=190;
-        CaseFan::updateFromHotendTargets();
-        assert(!fanOn && !CaseFan::enabled());
-    }
-    replayAutotuneFan(false);
-    replayAutotuneFan(true);
-    assert(!fanOn && !CaseFan::enabled());
-    // Immediate Off cancels the old deadline without changing the delay.
-    // A later raw override must not be cut by the discarded timer.
-    CaseFan::overrideOutput(true);
-    HAL::now+=2001;
-    CaseFan::service();
-    assert(fanOn && !CaseFan::enabled());
-    CaseFan::overrideOutput(false);
-    CaseFan::updateFromHotendTargets();
-    assert(!fanOn);
-
-    CaseFan::setEnabled(true);
-    assert(fanOn && CaseFan::enabled());
-    CaseFan::overrideOutput(false);
-    replayAutotuneFan(true); // Bed tuning has no case-fan start request.
-    assert(!fanOn && CaseFan::enabled());
-    replayAutotuneFan(false);
-    assert(fanOn && CaseFan::enabled());
-    for (auto& tool:tools) tool.targetTemperatureC=0;
-    CaseFan::updateFromHotendTargets();
-    HAL::now+=2000;
-    CaseFan::service();
-    assert(fanOn); // The earlier two-second delay and strict boundary survive.
-    ++HAL::now;
-    CaseFan::service();
-    assert(!fanOn && CaseFan::enabled());
-
-    turnOnCaseFan();
-    CaseFan::requestOff(false);
-    const unsigned writes=gpioWrites, configurations=pinConfigurations;
-    CaseFan::restoreEnabled(false);
-    assert(!CaseFan::enabled() && fanOn);
-    assert(gpioWrites==writes && pinConfigurations==configurations);
-    CaseFan::initialize();
-    assert(!fanOn && !CaseFan::enabled());
-    CaseFan::overrideOutput(true);
-    HAL::now+=2001;
-    CaseFan::service();
-    assert(fanOn && !CaseFan::enabled()); // Initialization discarded the old timer.
-    CaseFan::overrideOutput(false);
-    tools[0].targetTemperatureC=180;
-    CaseFan::updateFromHotendTargets();
-    assert(!fanOn);
-    const unsigned beforeRestore=gpioWrites;
-    CaseFan::restoreEnabled(true);
-    assert(CaseFan::enabled() && !fanOn && gpioWrites==beforeRestore);
-    CaseFan::initialize();
-    assert(CaseFan::enabled() && !fanOn);
-    CaseFan::updateFromHotendTargets();
-    assert(fanOn);
-    for (auto& tool:tools) tool.targetTemperatureC=0;
+using CaseFan::Mode;
+static void check(bool expected) {
+    replayTemperatureTick();
+    assert(pin==expected);
 }
-
 int main() {
-    for (unsigned i = 0; i < NUM_EXTRUDER; ++i)
-        tempController[i] = &tools[i];
-    CaseFan::restoreEnabled(false);
-    assert(!CaseFan::enabled() && !pinConfigured && !gpioWrites && !pinConfigurations);
+    static_assert(uint8_t(Mode::Auto)==0&&uint8_t(Mode::Off)==1&&uint8_t(Mode::On)==2,"EEPROM encoding");
+    for(unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i)tempController[i]=heaters+i;
+    assert(CaseFan::mode()==Mode::Auto);
+    CaseFan::restoreMode(Mode::On);
+    assert(!configured&&!writes&&CaseFan::mode()==Mode::On);
     CaseFan::initialize();
-    assert(pinConfigured && !fanOn && !CaseFan::enabled());
-    const unsigned startupWrites=gpioWrites;
-    CaseFan::restoreEnabled(true);
-    assert(CaseFan::enabled() && !fanOn && gpioWrites==startupWrites);
-
-    // Check the factory delay through the output, including an omitted S.
-    GCode useCurrentDelay(0, false);
-    turnOnCaseFan();
-    scheduleCaseFanOff(&useCurrentDelay);
-    HAL::now = 60000;
-    CaseFan::service();
-    assert(fanOn);
-    HAL::now = 60001;
-    CaseFan::service();
-    assert(!fanOn);
-    HAL::now = 0;
-
-    turnOnCaseFan();
-    GCode timed(1, true);
-    scheduleCaseFanOff(&timed);
-    assert(fanOn);
-    HAL::now = 1000;
-    CaseFan::service();
-    assert(fanOn);
-    HAL::now = 1001;
-    CaseFan::service();
-    assert(!fanOn);
-
-    tools[NUM_EXTRUDER - 1].targetTemperatureC = 70;
-    CaseFan::updateFromHotendTargets();
-    assert(fanOn);
-    tools[NUM_EXTRUDER - 1].targetTemperatureC = 0;
-    HAL::now = UINT32_MAX - 99;
-    CaseFan::updateFromHotendTargets();
-    HAL::now = 50;
-    CaseFan::updateFromHotendTargets(); // Cold target: keep original deadline.
-    CaseFan::service();
-    assert(fanOn);
-    HAL::now = 901;
-    CaseFan::service();
-    assert(!fanOn);
-
-    turnOnCaseFan();
-    GCode negative(-1, true, true), overflowing(INT32_MAX, true, true);
-    GCode oneTooLarge(4294968, true, true);
-    scheduleCaseFanOff(&negative);
-    scheduleCaseFanOff(&overflowing);
-    scheduleCaseFanOff(&oneTooLarge);
-    assert(fanOn && invalid == 3);
-    HAL::now += 1001;
-    CaseFan::service(); // Invalid input did not arm a new timeout.
-    assert(fanOn);
-    scheduleCaseFanOff(&useCurrentDelay);
-    HAL::now += 1000;
-    CaseFan::service(); // Invalid input did not change the stored delay.
-    assert(fanOn);
-    HAL::now += 1;
-    CaseFan::service();
-    assert(!fanOn);
-    tools[0].targetTemperatureC = 50;
-    CaseFan::updateFromHotendTargets();
-    assert(!fanOn); // At the exact threshold: cold.
-    tools[0].targetTemperatureC = 51;
-    CaseFan::updateFromHotendTargets();
-    assert(fanOn); // Invalid P-bearing commands did not inhibit automatic restart.
-    tools[0].targetTemperatureC = 0;
-
-    // Largest valid S, strict elapsed comparison, including clock rollover.
-    GCode longest(4294967, true);
-    turnOnCaseFan();
-    scheduleCaseFanOff(&longest);
-    HAL::now += uint32_t(4294967000UL);
-    CaseFan::service();
-    assert(fanOn);
-    ++HAL::now;
-    CaseFan::service();
-    assert(!fanOn);
-
-    // Explicit M3121 remains a deliberate reschedule, unlike an
-    // unchanged cold-target update during the pending cooldown.
-    turnOnCaseFan();
-    scheduleCaseFanOff(&timed);
-    HAL::now += 900;
-    scheduleCaseFanOff(&timed);
-    HAL::now += 101;
-    CaseFan::service();
-    assert(fanOn);
-    HAL::now += 900;
-    CaseFan::service();
-    assert(!fanOn);
-
-    // P1 with a positive delay blocks thermal rearming while its own timer runs.
-    turnOnCaseFan();
-    GCode inhibitOff(1, true, true);
-    scheduleCaseFanOff(&inhibitOff);
-    tools[0].targetTemperatureC = 70;
-    HAL::now += 500;
-    CaseFan::updateFromHotendTargets();
-    assert(fanOn);
-    HAL::now += 501;
-    CaseFan::service();
-    assert(!fanOn);
-    CaseFan::updateFromHotendTargets();
-    assert(!fanOn);
-
-    // In ordinary operation the raw output command changes neither the
-    // pending deadline nor the automatic-on inhibition.
-    turnOnCaseFan();
-    scheduleCaseFanOff(&timed);
-    CaseFan::overrideOutput(false);
-    assert(!fanOn);
-    CaseFan::overrideOutput(true);
-    HAL::now += 1001;
-    CaseFan::service();
-    assert(!fanOn);
-    CaseFan::updateFromHotendTargets();
-    assert(fanOn);
-    GCode manualOff(0, true, true);
-    scheduleCaseFanOff(&manualOff);
-    assert(!fanOn);
-    tools[0].targetTemperatureC = 70;
-    CaseFan::overrideOutput(true);
-    assert(fanOn);
-    CaseFan::overrideOutput(false);
-    CaseFan::updateFromHotendTargets();
-    assert(!fanOn); // Raw overrides do not clear manual inhibition.
-    turnOnCaseFan();
-    assert(fanOn);
-    tools[0].targetTemperatureC = 0;
-    CaseFan::updateFromHotendTargets();
-    assert(!fanOn);
-    manualModeLifecycle();
-    // A delayed shutdown and inhibited automatic restart are independent.
-    // The alarm must override both, even during an autotune's zero-target unwind.
-    turnOnCaseFan();
-    scheduleCaseFanOff(&timed);
-    GCode inhibitCurrentDelay(0, false, true); // Omitted S retains the 1 s delay.
-    scheduleCaseFanOff(&inhibitCurrentDelay);
-    ThermalEmergency::ledger.fault=true;
-    CaseFan::updateFromHotendTargets();
-    assert(fanOn && !CaseFan::enabled());
-    replayThermalFaultFan();
-    assert(fanOn && !CaseFan::enabled());
-    CaseFan::overrideOutput(false);
-    assert(fanOn);
-    HAL::now += 1001;
-    CaseFan::service(); // Emergency cooling cancelled the old deadline.
-    assert(fanOn);
-    scheduleCaseFanOff(&timed); // Even a new positive delay cannot cut a latched fault.
-    HAL::now += 1001;
-    CaseFan::service();
-    assert(fanOn);
-    scheduleCaseFanOff(&manualOff);
-    assert(fanOn);
-    HAL::now+=100000;
-    CaseFan::service();
-    assert(fanOn);
-    CaseFan::cutForReset();
-    assert(!fanOn && !CaseFan::enabled());
-
-    ThermalEmergency::ledger.fault=false;
-    CaseFan::setEnabled(false);
-    assert(!fanOn);
-    ThermalEmergency::ledger.fault=true;
-    replayThermalFaultFan();
-    assert(fanOn && !CaseFan::enabled());
-    CaseFan::setEnabled(false);
-    CaseFan::updateFromHotendTargets();
-    assert(fanOn && !CaseFan::enabled());
-    CaseFan::cutForReset();
-    assert(!fanOn && !CaseFan::enabled());
+    assert(configurations==1&&pin);
+    CaseFan::setMode(Mode::Off);assert(!pin);
+    CaseFan::setMode(Mode::Auto);assert(!pin);
+    unsigned cases=0;
+    struct Sample {float value; bool fresh; bool enabled; bool callsForCooling;};
+    const Sample samples[]={
+        {20,true,true,false},{49.999f,true,true,false},
+        {50,true,true,true},{50.001f,true,true,true},{250,true,true,true},
+        {20,false,true,true},{250,false,true,true},
+        {std::numeric_limits<float>::quiet_NaN(),true,true,true},
+        {250,false,false,false}
+    };
+    constexpr unsigned count=sizeof(samples)/sizeof(samples[0]);
+    unsigned combinations=1;
+    for(unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i)combinations*=count;
+    for(unsigned code=0;code<combinations;++code) {
+        unsigned n=code,cooling=0;
+        for(unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i) {
+            const Sample& s=samples[n%count];n/=count;
+            heaters[i].currentTemperatureC=s.value;
+            heaters[i].fresh=s.fresh;
+            heaters[i].sensorType=s.enabled?13:0;
+            heaters[i].targetTemperatureC=i&1?300:0; // unrelated setpoints
+            cooling+=s.callsForCooling;
+        }
+        for(Mode mode : {Mode::Off,Mode::Auto,Mode::On}) {
+            CaseFan::setMode(mode);
+            const bool wanted=mode==Mode::On||(mode==Mode::Auto&&cooling);
+            assert(pin==wanted);
+            check(wanted);
+            for(auto& h:heaters)h.targetTemperatureC=300-h.targetTemperatureC;
+            check(wanted);
+            fault=true;check(true);assert(CaseFan::mode()==mode);
+            CaseFan::cutForReset();assert(!pin&&CaseFan::mode()==mode);
+            fault=false;check(wanted);
+            ++cases;
+        }
+    }
+    for(auto& h:heaters)h=Heater{};
+    CaseFan::setMode(Mode::Auto);assert(!pin);
+    for(unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i){
+        heaters[i].currentTemperatureC=50;check(true);
+        heaters[i].targetTemperatureC=0;check(true);
+        heaters[i].currentTemperatureC=49.99f;check(false); // next tick, no delay
+    }
+    for(Mode mode:{Mode::Off,Mode::Auto,Mode::On}){
+        const unsigned before=writes;
+        CaseFan::restoreMode(mode);assert(writes==before);
+        CaseFan::initialize();assert(pin==(mode==Mode::On));
+    }
+    for(auto& h:heaters)h.fresh=false;
+    CaseFan::restoreMode(Mode::Auto);CaseFan::initialize();assert(pin);
+    for(auto& h:heaters)h.fresh=true;
+    check(false);
+    std::printf("X45 %u heater loops: %u mode/measurement combinations, all threshold and fault/reset/startup transitions PASS\n",NUM_TEMPERATURE_LOOPS,cases);
 }
