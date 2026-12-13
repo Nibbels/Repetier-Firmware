@@ -90,6 +90,39 @@
         assert(fault.cause == ThermalEmergency::Cause::HoldFailure && fault.channel == channel);
         assert(fault.evidence.deltaC < -20 && fault.evidence.threshold == 20);
         allOff();
+    } else if (!std::strncmp(name, "cu057-cross-", 12)) {
+        // A slow handoff can coincide with a pending Full failure. The
+        // elapsed window is checked before deciding the next phase.
+        const unsigned channel = unsigned(name[12] - '0');
+        assert(channel < NUM_TEMPERATURE_LOOPS);
+        auto& h = *tempController[channel];
+        for (auto* t : tempController) t->setTargetTemperature(0);
+        auto& raw = temperatureAdcValues[h.adcIndex()];
+        raw = 300;
+        now = UINT32_MAX - 10500;
+        service();
+        const float initial = h.currentTemperatureC;
+        const float target = initial + 19.5f;
+        assert(h.setTargetTemperature(target));
+        service();
+        const millis_t started = now;
+        const unsigned arrival = std::strstr(name, "-130") ? 130 : 131;
+        for (unsigned pass = 1; pass <= arrival; ++pass) {
+            assert(h.isDecoupleFull() && h.lastDecoupleTest == started);
+            if (pass == arrival) raw += 3;
+            service();
+        }
+        assert(h.readingFresh() && target - h.currentTemperatureC <= 19 && h.currentTemperatureC - initial < 1);
+        if (arrival == 130) {
+            assert(!Printer::heatingInhibited() && h.isDecoupleHold() && h.lastDecoupleTest == now);
+            for (unsigned pass = 0; pass < 145; ++pass) service();
+            assert(!Printer::heatingInhibited() && h.isDecoupleHold());
+        } else {
+            const auto& fault = ThermalEmergency::faultLedger().first();
+            assert(fault.cause == ThermalEmergency::Cause::NoRise && fault.channel == channel);
+            assert(fault.evidence.windowMs == 13100 && fault.evidence.deltaC < 1);
+            allOff();
+        }
     } else if (!std::strncmp(name, "cu057-rise-", 11)) {
         // A real retarget from one gap value to another earns a new Full
         // window. Repeats and slow progress still short of Hold do not.

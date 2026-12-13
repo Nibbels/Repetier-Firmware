@@ -2385,7 +2385,8 @@ def main():
             subprocess.run(compiler, check=True)
             selected = scenarios + absolute_limits(tools) + (("dual-invalid","cooler-t1-target-tune") if tools > 1 else ()) + tuple(
                 f"{case}-{channel}{suffix}" for case in ("hold-window", "cu057-entry", "cu057-rise")
-                for channel in range(tools + 1) for suffix in ("", "-wrap"))
+                for channel in range(tools + 1) for suffix in ("", "-wrap")) + tuple(
+                f"cu057-cross-{channel}-{arrival}" for channel in range(tools + 1) for arrival in (130, 131))
             for scenario in selected:
                 subprocess.run([str(exe), scenario], check=True, timeout=10)
             print(f"{board} / {tools} hotend(s): {len(selected)} cases passed", flush=True)
