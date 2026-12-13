@@ -46,7 +46,7 @@ source_hashes=json.loads(source_manifest.read_text())
 assert source_hashes['Repetier/PressureMeasurement.h']==HEADER_SHA256
 interpreter=ROOT/'tools/avr-motion-diagnostics/linked_motion.py'
 raw=interpreter.read_bytes()
-assert hashlib.sha1(f'blob {len(raw)}\0'.encode()+raw).hexdigest()=='8728ea63b8cfac7ceceff04021787e742ac9b6dc'
+assert hashlib.sha1(f'blob {len(raw)}\0'.encode()+raw).hexdigest()=='0fa58346fd4220c88767e11a5516abed638e0784'
 module=load('scan_bound_avr',interpreter)
 with tempfile.TemporaryDirectory(prefix='scan-fit-bound-') as td:
  archive=Path(td)/'image.zip'
