@@ -173,6 +173,32 @@ The owner requested that Task0032 take over Task0044 as well. **One combined Tas
 
 Work order: finish exact Main and PR268/269 gates and reconcile disjoint/overlapping changes; select and qualify the remaining diagonal/refill solutions against the real combined images, including wrap/reduction/stop, UART/E/DMS/IRQ/timing/stack/path quality. CU057 and CU062 remain under the same owner. Task0038 then Task0036 and independent final audit retain their existing prerequisites. No branch deletion, production modification, new build trigger or hardware/release authorization results from this Markdown ownership update.
 
+## Multistep shared-slot ring reuse — 13 December 2026
+
+**New bounded linked witness, not a production change or complete multistep energy proof.** Detached [327c4349](https://github.com/Nibbels/Repetier-Firmware/commit/327c43497647d2122c1de1cc870aa4a2bb6cb660) atop synchronized PR268 head ea40ad9c adds only the declared x-eight-128 workload and separate independent physical-ring/edge consumer. Locally executed files match remote Git blobs exactly: g1_stream_linked.py 3d79376f8223544472f643425c90d1f621c28ac4, g1_multistep_ring.py a934baef17831129e692163dbc8034a54a323e69. Existing eight-source producer hash set checked again against capture; actual source and linked-image bindings through the existing timer authenticator. No new PR wave or change to the running candidate; combine this test checkpoint after current qualification.
+
+Fresh actual RF1000 linked execution, exact accepted PR267 testmerge 03aae74112da0960b5905ca6fd04215e5ad62a34, original Canonical artifact16646790604 / SHA256 de5c9e7197495d64f9d67803ff962cfdb60ea91372c84aac3cc08da9cfb0e013. Input fixed before execution: 128 Binary V2 X-only G1, eight primary steps each (about 0.0525 mm at factory XY), same three prepared 144-step prefixes and actual UART/ACK, thermal/DMS/LCD foreground owners. 920-ms nominal drain horizon, 990-ms scope, nine thermal passes. Producer Exit0, independent consumer Exit0. Existing linked pair, grid and repeat assertions unchanged. Input 1792 bytes, manifest SHA256 22b699efd651008b5b98265ce3eb5bc1367d3a683f0db4279c1290e70ab5b1bb. Captured 28,383,845 bytes / SHA256 3cd40280af351e38f5a28214654d201d5ffdcbdc704bc68f72f491734f706e65. Independent report 8,118 bytes / SHA256 75e56196ba76dc2f86e3b8a2399eb7e2ed6afc3df486aabf76d1b99efa55017e. Both remain outside Git; reproducible from the named source, archive and case.
+
+| Observed and independently reconciled | Value |
+|---|---:|
+| Logical new G1 | 128 |
+| Shared-slot second halves | 60 |
+| New physical publications | 68 |
+| Physical slot reuses including initial prefix | 31 |
+| Reuses among new publications only | 28 |
+| Write-index wraps | 1 |
+| Maximum physical queue occupancy | 28 / 40 |
+| Grid transactions (producer census) | 67 |
+| Logical activations/retirements including prefix | 131 / 131 |
+| Signed new / total physical X steps | 1024 / 1456 |
+| Observed consumed periods / physical gaps including prefix | 1456 / 1455 |
+| Observed min/max gap excess | 459 / 1176 cycles |
+| ACK-window RX rate | 3011.10 B/s |
+
+The separate consumer reconstructs each physical ring descriptor with a deque of one or two logical owners from the chronological publication/activation/retirement events, not from observed occupancy. It checks every physical count transition, read/write topology, protected tail admission for repeat, retained first retirement and second removal, reuse only after retirement, and independently derives the fixed manifest and 1,456 expected X pulses (2,912 edges). Every observed period has the right logical owner and the next physical edge is not early relative to it. Eight deliberate capture corruptions rejected: premature physical retirement, wrong retained count, wrong repeat predecessor/write index, stale reused slot, false occupancy, wrong pulse generation and oversized armed period. Restored original passes. Full occupancy, independently derived multistep energy/period arithmetic (including short-hump and reduction), XE multistep, other boards and actual selected final composition remain open. No extrapolation to 20 kB/s, general deadlines or release. The producer count of 67 grid transactions is not an independent completeness/optimality proof. Keep the existing independent one-step and heterogeneous numerical contracts separate.
+
+PR269 source review: compact Geometry layout has 21 payload bytes (4 XY + 1 internal mode + 4 Z + 12 travels), exact old 25-byte length rejected by storage; new float starts 0x0823, 0x0828, 0x082c, 0x0830, 0x0834 do not alias the retired float starts. Incoming tests explicitly reject all four wire types at old addresses and verify old checksummed record recovery and unchanged eight slack bytes. No additional test execution or independent PR269 acceptance yet. All three current Canonical/Native pairs (#2849/#1285, #2850/#1286, #2851/#1287) still running; #1805/#1806/#1807 green. No functional integration. Resume exact current wave acceptance, then integrate tests and compact Geometry in serialized order; extend the independent multistep numerical oracle and diagonal/refill scope.
+
 ## Historical initial integration snapshot (superseded by current checkpoint)
 
 
