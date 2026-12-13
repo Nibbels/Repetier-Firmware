@@ -210,6 +210,7 @@ using std::fabs;
 #include "Constants.h"
 #define __AVR_ATmega2560__ 1
 #include "BoardConfiguration.h"
+#include "CaseFan.h"
 #include "DecimalDigits.h"
 using millis_t = uint32_t;
 #include "defs.inc"
@@ -404,8 +405,8 @@ namespace EEPROM {
 void storeFanDivisor(uint8_t); void storeFanDuty(bool,uint8_t);
 #if X45_IS_CASE_FAN
 unsigned caseFanStores=0;
-bool storedCaseFanEnabled=true;
-void storeCaseFanEnabled(bool enabled){++caseFanStores;storedCaseFanEnabled=enabled;}
+uint8_t storedCaseFanMode=0;
+void storeCaseFanMode(uint8_t mode){++caseFanStores;storedCaseFanMode=mode;}
 #endif
 unsigned liftStores=0;
 void storeScanLift(float value){assert(value==scanLift);++liftStores;}
@@ -649,10 +650,10 @@ namespace AccessoryOutputs {
 }
 #if X45_IS_CASE_FAN
 namespace CaseFan {
-    bool allowed=true;
+    Mode selected=Mode::Auto;
     unsigned setCalls=0;
-    bool enabled(){return allowed;}
-    void setEnabled(bool value){allowed=value;++setCalls;}
+    Mode mode(){return selected;}
+    void setMode(Mode value){selected=value;++setCalls;}
 }
 #endif
 uint8_t selectedSlot=1;
@@ -1491,75 +1492,76 @@ void portsAlignment() {
         ,"X44 Mosfet2: "
 #endif
 #if X45_IS_CASE_FAN
-        ,"X45 Case fan "
+        ,"X45 "
 #endif
     };
     assert(sizeof(prefixes)/sizeof(prefixes[0])==ui_menu_ports.numEntries);
     setMenuState(0);
     const unsigned count=ui_menu_ports.numEntries;
     const unsigned lastTop=count>UI_ROWS?count-UI_ROWS:0;
-    auto expect=[&](unsigned selected,unsigned top,bool accessoryOn,bool fanAllowed) {
-        (void)fanAllowed;
+    auto expect=[&](unsigned selected,unsigned top,bool accessoryOn,unsigned fanMode) {
+        (void)fanMode;
         assert(uid.menuPos[uid.menuLevel]==selected && uid.menuTop[uid.menuLevel]==top);
         for(unsigned row=0;row<UI_ROWS;++row) {
             const unsigned index=top+row;
             if(index>=count) { rowIs(row,' ',""); continue; }
             std::string value=accessoryOn?"On":"Off";
 #if X45_IS_CASE_FAN
-            if(index==count-1)value=fanAllowed?"Auto":"Off";
+            if(index==count-1)value=fanMode==0?"Auto 50\002C+":fanMode==2?"On":"Off";
 #endif
             rowIs(row,index==selected?CHAR_SELECTOR:' ',std::string(prefixes[index])+value);
-            assert(uid.lcd[row].substr(UI_COLS==20?14:12,value.size())==value);
+            assert(uid.lcd[row].substr(1+std::strlen(prefixes[index]),value.size())==value);
         }
     };
-    // The case-fan permission is independent of every accessory output.
-    for(bool accessoryOn:{false,true}) for(unsigned fanMode=0;fanMode<=X45_IS_CASE_FAN;++fanMode) {
-        const bool fanAllowed=fanMode!=0;
+    // All three X45 modes are independent of every accessory output.
+    for(bool accessoryOn:{false,true}) for(unsigned fanMode=0;fanMode<=(X45_IS_CASE_FAN?2U:0U);++fanMode) {
         AccessoryOutputs::enabled=accessoryOn;
 #if X45_IS_CASE_FAN
-        CaseFan::allowed=fanAllowed;
+        CaseFan::selected=static_cast<CaseFan::Mode>(fanMode);
 #endif
         for(unsigned selected=0;selected<count;++selected) {
             show(&ui_menu_ports,selected);
-            expect(selected,selected>=UI_ROWS?selected+1-UI_ROWS:0,accessoryOn,fanAllowed);
+            expect(selected,selected>=UI_ROWS?selected+1-UI_ROWS:0,accessoryOn,fanMode);
         }
         // Enter through Configuration, then use real navigation to scroll the
         // fifth entry into view, wrap, and scroll back up to the first entry.
         openConfiguration();
         chooseEntry(&ui_menu_main_ports); uid.redraw();
         assert(uid.menuLevel==3 && uid.menu[3]==&ui_menu_ports);
-        expect(0,0,accessoryOn,fanAllowed);
+        expect(0,0,accessoryOn,fanMode);
         for(unsigned selected=1;selected<count;++selected) {
             uid.nextPreviousAction(1); uid.redraw();
-            expect(selected,selected>=UI_ROWS?selected+1-UI_ROWS:0,accessoryOn,fanAllowed);
+            expect(selected,selected>=UI_ROWS?selected+1-UI_ROWS:0,accessoryOn,fanMode);
         }
         uid.nextPreviousAction(1); uid.redraw();
-        expect(0,0,accessoryOn,fanAllowed);
+        expect(0,0,accessoryOn,fanMode);
         uid.nextPreviousAction(-1); uid.redraw();
-        expect(count-1,lastTop,accessoryOn,fanAllowed);
+        expect(count-1,lastTop,accessoryOn,fanMode);
 #if X45_IS_CASE_FAN
         assert(menuEntry(&ui_menu_ports,count-1)==&ui_menu_case_fan);
         const unsigned stores=EEPROM::caseFanStores, calls=CaseFan::setCalls;
-        uid.okAction(); uid.redraw();
-        assert(uid.executed==UI_ACTION_CASE_FAN && CaseFan::allowed==!fanAllowed);
-        assert(CaseFan::setCalls==calls+1 && EEPROM::caseFanStores==stores+1);
-        assert(EEPROM::storedCaseFanEnabled==!fanAllowed && AccessoryOutputs::enabled==accessoryOn);
-        expect(count-1,lastTop,accessoryOn,!fanAllowed);
-        uid.okAction(); uid.redraw();
-        assert(CaseFan::allowed==fanAllowed && CaseFan::setCalls==calls+2);
-        assert(EEPROM::caseFanStores==stores+2 && EEPROM::storedCaseFanEnabled==fanAllowed);
-        expect(count-1,lastTop,accessoryOn,fanAllowed);
+        const unsigned next[]={2,0,1};
+        unsigned wanted=fanMode;
+        for(unsigned press=1;press<=3;++press) {
+            wanted=next[wanted];
+            uid.okAction();uid.redraw();
+            assert(uid.executed==UI_ACTION_CASE_FAN && unsigned(CaseFan::mode())==wanted);
+            assert(CaseFan::setCalls==calls+press && EEPROM::caseFanStores==stores+press);
+            assert(EEPROM::storedCaseFanMode==wanted && AccessoryOutputs::enabled==accessoryOn);
+            expect(count-1,lastTop,accessoryOn,wanted);
+        }
+        assert(wanted==fanMode);
 #endif
         unsigned top=lastTop;
         for(unsigned selected=count-1;selected>0;--selected) {
             uid.nextPreviousAction(-1); uid.redraw();
             if(selected-1<top)top=selected-1;
-            expect(selected-1,top,accessoryOn,fanAllowed);
+            expect(selected-1,top,accessoryOn,fanMode);
         }
     }
     AccessoryOutputs::enabled=false;
 #if X45_IS_CASE_FAN
-    CaseFan::allowed=true;
+    CaseFan::selected=CaseFan::Mode::Auto;
 #endif
     uid.executed=0;
 }
