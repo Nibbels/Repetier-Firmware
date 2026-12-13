@@ -2,8 +2,8 @@
 import argparse
 import concurrent.futures
 import csv
-from functools import lru_cache
 import math
+from functools import lru_cache
 import os
 from pathlib import Path
 import subprocess as sp
@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 import numpy as np
-from policies import ROOT, HERE, FIRMWARE, POLICIES, planner, sub
+from policies import ROOT, HERE, POLICIES, planner, sub
 
 REF = 'b56a493da29d5e0a5c67f026e3ed65b8dc15d40e'
 
@@ -31,7 +31,7 @@ def fixture():
     body = previous('trace_replay.inc')
     body = sub(body, "XAXIS_STEPS_PER_MM,YAXIS_STEPS_PER_MM", "XYAXIS_STEPS_PER_MM,XYAXIS_STEPS_PER_MM")
     body = sub(body, '    unsigned limit,n,advance;', '''
-    assert(std::scanf("%u%u%u%u%u%u",&epochUs,&lateOvf,&lateStep,&lateE,&hold,&initial)==6);
+    assert(std::scanf("%llu%u%u%u%u%u",&epochUs,&lateOvf,&lateStep,&lateE,&hold,&initial)==6);
     unsigned limit,n,advance;''')
     body = sub(body, 'i>=20)))', 'i>=initial)))')
     body = sub(body, 'if (paced && i>=20)', 'if (paced && i>=initial)')
@@ -98,6 +98,7 @@ def build(policy, dest):
         row.vmax=stepProfile.vMax;
         row.refill=refill;
         row.motor=move.primaryAxis;
+        row.e=move.delta[E_AXIS];
     }''')
                     body = sub(body, '            if (sample>31250) sample=31250;',
                                '''            if (sample>31250) sample=31250;
@@ -180,10 +181,10 @@ def stimulus(case):
 
 
 def decode(raw,n,p):
-    c=np.frombuffer(raw,'=u4',n*13).reshape(n,13).astype('int64')
+    c=np.frombuffer(raw,'=u4',n*14).reshape(n,14).astype('int64')
     k=int(c[:,9:11].max(axis=1).sum())
-    edges=np.frombuffer(raw,'=u4',4*k,52*n).reshape(k,4).astype('int64')
-    row=raw[52*n+16*k:].decode().split()
+    edges=np.frombuffer(raw,'=u4',4*k,56*n).reshape(k,4).astype('int64')
+    row=raw[56*n+16*k:].decode().split()
     assert row.pop(5)=='diag'
     keys='idle drained xyEnd warm pulses tag level us omitted packed grid pair empty low high dips mid fwd rev net ticks xy1min xy1max xy8min xy8max'.split()
     r=dict(zip(keys,map(int,row),strict=True))
@@ -195,7 +196,11 @@ def decode(raw,n,p):
     r['tail']=r['rev']-int(c[-1,12])
     assert 0<=r['tail']<=r['rev']-r['mid']
     r['uses']=int(np.count_nonzero(c[:,4]))
-    r['q01']=int((c[:,2]<=1).sum())
+    r['windows']=int(np.count_nonzero(c[:,7]))
+    r['q0']=int((c[:,2]==0).sum())
+    r['q1']=int((c[:,2]==1).sum())
+    r['q01']=r['q0']+r['q1']
+    assert c[:,13].sum()==r['net']
     r['waiting']=int((c[:,1]-c[:,0]).max())
     r['spread']=100*(r['xy8max']-r['xy8min'])/(r['xy8max']+r['xy8min'])
     # Rate error against elapsed ticks of *that arm's own accepted*
@@ -204,6 +209,9 @@ def decode(raw,n,p):
     start=idx-(16 if p=='wide' else 8)
     d=c[idx,1]-c[start,1]
     assert np.all(start>=0) and np.all(d>0)
+    primary=np.maximum(c[:,9],c[:,10]).cumsum()
+    assert np.array_equal(primary[idx]-primary[start],c[idx,7])
+    r['short']=int((c[idx,7]<=65).sum())
     oracle=np.minimum(31250,16000000*c[idx,7]//d)
     r['samples']=len(idx)
     r['absErr']=int(abs(oracle-c[idx,6]).sum())
@@ -214,7 +222,7 @@ def decode(raw,n,p):
 def compare(a,b):
     ca,ea,ra=a
     cb,eb,rb=b
-    assert np.array_equal(ca[:,[0,5,9,10]],cb[:,[0,5,9,10]])
+    assert np.array_equal(ca[:,[0,5,9,10,13]],cb[:,[0,5,9,10,13]])
     assert np.array_equal(ea[:,1],eb[:,1]) and ra['net']==rb['net']
     result={}
     def signed(key,x,y):
@@ -227,7 +235,13 @@ def compare(a,b):
     signed('vmax',ca[:,3],cb[:,3])
     low=(ca[:,2]<=1) & (cb[:,2]<=1)
     signed('v01',ca[low,3],cb[low,3])
+    for q in (0,1):
+        m=(ca[:,2]==q)&(cb[:,2]==q)
+        signed('v'+str(q),ca[m,3],cb[m,3])
     signed('rate',ea[:,2],eb[:,2])
+    for name,predicate in [('accel',np.greater),('brake',np.less)]:
+        m=predicate(np.diff(ea[:,2],prepend=0),0)
+        signed(name,ea[m,2],eb[m,2])
     signed('period',ea[:,3],eb[:,3])
     signed('gap',ea[1:,0],eb[1:,0])
     x,y=ca[:,9],ca[:,10]
@@ -238,7 +252,7 @@ def compare(a,b):
     result['spreadDelta']=rb['spread']-ra['spread']
     result['rateDiff']=int(np.count_nonzero(ea[:,2]!=eb[:,2]))
     result['admDiff']=int(np.count_nonzero(ca[:,1]!=cb[:,1]))
-    for key in ('rev','mid','tail','empty','idle','uses','samples','absErr','spread','ticks','q01'):
+    for key in ('rev','mid','tail','empty','idle','uses','samples','absErr','spread','ticks','q01','q0','q1','windows','short','warm','waiting','drained'):
         result[key+'Base']=ra[key]
     return result
 
@@ -254,8 +268,12 @@ def run(arg):
             if p=='stock':
                 reference=raw
                 a=decode(raw,n,p)
+                if group=='prefix':
+                    assert (a[2]['ticks'],a[2]['windows'])==({95:4974889,273:14069583,500:25664794}[n],0)
                 continue
-            if p=='fast':
+            if group=='prefix':
+                assert raw==reference
+            if p in ('fast','exact'):
                 assert raw==reference
                 continue
             b=decode(raw,n,p)
@@ -276,6 +294,9 @@ def main():
     parser.add_argument('--build',type=Path,help='reuse local host executables for diagnostics')
     parser.add_argument('--policies',nargs='+',choices=POLICIES[1:],default=POLICIES[1:])
     args=parser.parse_args()
+    tree=sp.check_output(['git','rev-parse','HEAD:Repetier'],cwd=ROOT,text=True).strip()
+    assert tree=='46256b1307111771cbbe15219a37e6c65ff0d18d'
+    sp.run(['git','diff','--exit-code','HEAD','--','Repetier','tests'],cwd=ROOT,check=True)
     cases=[c for c in matrix() if not args.group or c[0]==args.group]
     assert cases and len(set(cases))==len(cases)
     with tempfile.TemporaryDirectory() as work, concurrent.futures.ProcessPoolExecutor(args.jobs) as pool:
@@ -284,6 +305,14 @@ def main():
             pending=[pool.submit(build,p,directory/(p+'.elf')) for p in ('stock',*args.policies)]
             for f in pending:
                 f.result()
+        if set(args.policies)==set(POLICIES[1:]):
+            from controls import arithmetic, wraps
+            from witnesses import witnesses
+            from contextlib import redirect_stdout
+            with redirect_stdout(sys.stderr):
+                arithmetic()
+                wraps(directory)
+                witnesses(directory)
         writer=None
         for rows in pool.map(run,((directory,args.policies,c) for c in cases),chunksize=12):
             for row in rows:
