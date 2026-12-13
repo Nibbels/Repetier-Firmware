@@ -130,18 +130,28 @@ def verify(board, ins, labels, symbols, target, cost):
     # All instructions from CLI to the terminal wait are checked.
     pc=addr["Commands::emergencyStop()"]
     cycles=0
-    # Actual #1612 linked one-byte terminal owner. Verify save-before-CLI,
-    # exact symbol offset and zero/nonzero admission. The rejected path
-    # restores the unchanged saved SREG, without entering the cut suffix.
-    take("in","r24, 0x3f")
+    # Bind the admission shape to the image. Only the original two-latch
+    # images use the old zero/nonzero test. On CU062 r25 preserves SREG
+    # while r24 checks (uint8_t)(terminal - 1) < 6. Only 1..6 branch to
+    # the SREG restore and return. Settings/mechanical still permit reset.
+    legacy = "Printer::blockAll" in symbols
+    saved = "r24" if legacy else "r25"
+    take("in",saved+", 0x3f")
     prefix=[pc]
     take("cli")
     prefix.append(pc)
     job=symbol(symbols,"Printer::printJob",6)
-    direct("lds",job+5,"r25")
-    prefix.append(pc)
-    take("cpse","r25, r1")
-    _,_,arg=take("rjmp");normal_return=target(arg)
+    if legacy:
+        direct("lds",job+5,"r25")
+        prefix.append(pc)
+        take("cpse","r25, r1")
+        _,_,arg=take("rjmp")
+    else:
+        direct("lds",job+5,"r24")
+        prefix.append(pc);take("subi","r24, 0x01")
+        prefix.append(pc);take("cpi","r24, 0x06")
+        prefix.append(pc);_,_,arg=take("brcs")
+    normal_return=target(arg)
     prefix.append(pc);direct("sts",active,"r1")
     cut_call=pc
     prefix.append(pc);_,_,arg=take("call");assert target(arg)==leaf
@@ -161,7 +171,7 @@ def verify(board, ins, labels, symbols, target, cost):
     restart=pc;take("eicall")
     after_restart=pc;_,_,arg=take("rjmp");assert target(arg)==after_restart
     assert pc==normal_return
-    take("out","0x3f, r24")
+    take("out","0x3f, "+saved)
     take("ret")
     return {"leaf":leaf,"cutCall":cut_call,"requiredPrefix":prefix,
             "loop":loop,"restart":restart,"leafCycles":leaf_cycles,
