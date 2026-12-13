@@ -1,5 +1,18 @@
 # Task0032 — bounded transport loss-to-cut continuation
 
+## Accepted CU062 comparison on RF2000v2
+
+[Separate observer source 10c18f3f](https://github.com/Nibbels/Repetier-Firmware/commit/10c18f3f8038e35f4018f61921bc87c60920c323) applies the two files from [#276](https://github.com/Nibbels/Repetier-Firmware/pull/276) to 91a0961b. Patch SHA-256 `cf1449e80ac7dff3bdb504a105e8dde7dc6463267e8517b632371c1087aee1df`. The observer checks the linked branch for the six terminal causes, the store of Transport in byte five of the six-byte PrintJob, the prior Settings comparison, the movement lock and the absence of the old latch. See [tested revisions and archives](Task0032-cu062-stack.md).
+
+| Main | Case | RX flag | Terminal | Δ | Hotend 0 Low | I restored | OCIE1A clear | T1 return | Rising X / E0 before terminal |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| [8d8683e7](https://github.com/Nibbels/Repetier-Firmware/commit/8d8683e7e962cebcfc627b4ab8adea984144ff2e) | Ring überfüllt | 1947552 | 1961691 | 14139 | bereits Low | 1962408 | 1963232 | 1963297 | 3 / 5 |
+| [8d8683e7](https://github.com/Nibbels/Repetier-Firmware/commit/8d8683e7e962cebcfc627b4ab8adea984144ff2e) | FE unter Heizlast | 1712880 | 1851126 | 138246 | 1851356 | 1851855 | 1851939 | 1852004 | 34 / 47 |
+| [f1895773](https://github.com/Nibbels/Repetier-Firmware/commit/f1895773b9d61255afc4535dc4945d5165905d59) | Ring überfüllt | 1947552 | 1961691 | 14139 | bereits Low | 1962408 | 1963232 | 1963297 | 3 / 5 |
+| [f1895773](https://github.com/Nibbels/Repetier-Firmware/commit/f1895773b9d61255afc4535dc4945d5165905d59) | FE unter Heizlast | 1712880 | 1851126 | 138246 | 1851356 | 1851855 | 1851939 | 1852004 | 34 / 47 |
+
+Cycles at 16 MHz. The full admission prefix matched each original replay. Each test merge agreed with its Main push. After the terminal store no further STEP edges appeared through the observed Timer1 return. Each schedule rejected 20 model, 17 observer and 8 timer mutations. The powered case also rejected 15 lease mutations. Against the previous baseline the two flag-to-terminal intervals changed from 18127 and 145370 to 14139 and 138246 cycles with CU062. Terminal to heater Low changed from 228 to 230 cycles. The TIMSK0 and TIMSK3 assumptions below still apply. The finite schedules give no general latency bound.
+
 ## CU062 baseline with X45 on 13 December 2026
 
 0032 ran the unchanged [two-file observer](https://github.com/Nibbels/Repetier-Firmware/commit/91a0961bcac8a32b1210d21d9665769ae79f497a) against the original Canonical archives in the [integration record](Task0032-cu057-x45.md). Each case ran in a separate process. The admission prefix matched the archived replay byte for byte. The synchronized PR274 and Main274 measurements agree.
@@ -13,7 +26,7 @@
 | [a94360eb](https://github.com/Nibbels/Repetier-Firmware/commit/a94360eb8dba6958116c4516c1cb53ec85e8d73e) | Ring overcredit | 1944352 | 1962479 | Already low | 1963197 | 1963280 | 1963345 | 4 / 6 |
 | [a94360eb](https://github.com/Nibbels/Repetier-Firmware/commit/a94360eb8dba6958116c4516c1cb53ec85e8d73e) | Powered FE | 1712868 | 1858238 | 1858466 | 1858968 | 1860003 | 1860068 | 36 / 50 |
 
-All values are cycles at 16 MHz except the edge counts. Both Main274 traces had zero further STEP transitions after the terminal store through the observed Timer1 return. Each rejected 20 model, 15 oracle and 8 timer mutations. The powered case also rejected 15 lease-release mutations. The TIMSK0 and TIMSK3 extensions and limits below still apply. These are finite linked observations. CU062 must rebind the terminal, motion and layout assumptions and repeat the comparison on the new images.
+All values are cycles at 16 MHz except the edge counts. Both Main274 traces had zero further STEP transitions after the terminal store through the observed Timer1 return. Each rejected 20 model, 15 oracle and 8 timer mutations. The powered case also rejected 15 lease-release mutations. The TIMSK0 and TIMSK3 extensions and limits below still apply. These are finite linked observations. The CU062 comparison above rechecks the terminal, motion and layout assumptions on the new images.
 
 ## RF2000v2 before the CU062 migration — 13 December 2026
 

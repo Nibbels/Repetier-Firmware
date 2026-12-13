@@ -1,9 +1,9 @@
 # CU062 · Umsetzung im exklusiven Fenster
 
 1. **Ziel.** Ein Fehlerbyte für die Maschinenrechte. Ein vollständiges Abbruchpaar je Vorgang, keine neue STEP-Flanke oder verspätete Abschaltung nach Widerruf.
-2. **Abgenommen.** [Main a94360eb](../tasks/Task0032-cu057-x45.md) mit #2867/#1303/#1823. Start auf d7744563c9b05c5b1ebf31c52611b945d1fede8a. Der Unterschied umfasst nur acht Koordinationsdateien im Markdown-Format. Firmwarebaum 19ef867ac85969d11daa37a9eeb83381ed12d8e9.
-3. **Stand.** Isolierter Branch `cleanup/CU-062-machine-fault`. Vorgänger und 412 Beobachtungen lokal reproduziert. Kandidat mit einem Fehlerbyte, geschütztem Rückzug und gemeinsamem Abbruchcursor. Die 412 migrierten Fälle und 76 zusätzlichen Modellfälle bestehen lokal. Die bindenden Bildnachweise und exakten Revisionen gehören in den PR.
-4. **Weiter.** Alle drei Prüfungen und die konkreten AVR-Bilder auswerten. Nur 0032 integriert und prüft den exakten Main. Das [Schreibfenster](CU-062-window.md) bleibt bis dahin reserviert. R03 und R05 bleiben zurückgestellt.
+2. **Abgenommen.** 0032 hat [#276](https://github.com/Nibbels/Repetier-Firmware/pull/276) im Entwicklungszweig auf [8d8683e7](https://github.com/Nibbels/Repetier-Firmware/commit/8d8683e7e962cebcfc627b4ab8adea984144ff2e) integriert. [Geprüfte Revisionen, Speicher und Laufzeiten](../tasks/Task0032-cu062-stack.md).
+3. **Stand.** Die 412 migrierten Fälle, 76 zusätzlichen Modellfälle, Zustandsprüfungen und [Transportvergleiche](../tasks/Task0032-transport-cut.md) sind bestanden. Die [Ausgangsbasis](../tasks/Task0032-cu057-x45.md) bleibt separat belegt.
+4. **Weiter.** Das [Schreibfenster](CU-062-window.md) ist geschlossen. Gemeinsame Lastprüfung und Hardwareabnahme bleiben offen.
 
 ## Übergaben am Terminalbyte
 
