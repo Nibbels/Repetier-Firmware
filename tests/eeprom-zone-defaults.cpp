@@ -329,39 +329,79 @@ static void preheatRecoveryReplay(FactoryDefaults& defaults) {
     menuDevice.bytes.fill(0xff);loaded=outputsAdmitted=false;pending=AllAlerts;
     puts("Hotend preheat: cold profile bounds, M206 rejection, CRC-valid block repair/reset, explicit output acknowledgment PASS");
 }
-// A former Y value is incompatible even if the two scales matched.
-// Start with no pending alerts and exercise the real startup path twice.
+// Build a checksummed 25-byte schema-6 record independently of the current
+// field table. Exercise both split XY and the zero placeholder from PR #267.
+static void installPreviousGeometry(float y) {
+    auto& bytes=menuDevice.bytes;
+    const uint16_t pos=0x0820;
+    uint8_t* const data=bytes.data()+pos+3;
+    assert(bytes[pos+2]==21 && data[4]==5);
+    const uint8_t mode=data[4];
+    memmove(data+8,data+5,16); // Z scale and three travels
+    if(y==0.0f) {
+        const float customXY=160.25f;
+        memcpy(data,&customXY,4);
+    }
+    memcpy(data+4,&y,4);
+    data[24]=mode;
+    bytes[pos+2]=25;
+    assert(!validBlock(Geometry,data,25));
+    uint16_t crc=0xffff;
+    uint32_t master=0xffffffffUL;
+    for(uint16_t i=Base;i<Base+8;++i) {
+        crc=crc16Byte(crc,bytes[i]);
+        master=crc32Byte(master,bytes[i]);
+    }
+    crc=crc16Byte(crc,Geometry);
+    for(uint16_t i=pos+2;i<pos+28;++i)crc=crc16Byte(crc,bytes[i]);
+    bytes[pos]=uint8_t(crc);bytes[pos+1]=uint8_t(crc>>8);
+    for(uint8_t id=1;id<=Last;++id) {
+        master=crc32Byte(master,id);
+        master=crc32Byte(master,bytes[address(id)]);
+        master=crc32Byte(master,bytes[address(id)+1]);
+    }
+    master=~master;
+    for(uint8_t i=0;i<4;++i)bytes[Header::Master+i]=uint8_t(master>>(8*i));
+}
 static void xyRecoveryReplay(FactoryDefaults& defaults) {
     auto s=session();Inspection state;
     assert(s.restore(defaults,state)==Result::Ok);
     assert(s.acknowledge(AllAlerts)==Result::Ok && s.commission(90)==Result::Ok);
     const Patch light=Patch::byte(Field::F_RF_CASE_LIGHT_MODE,!CASE_LIGHTS_DEFAULT_ON);
     assert(s.patch(&light,1)==Result::Ok);
-    for(float y : {152.38f,168.25f}) {
+    for(float y : {152.38f,168.25f,0.0f}) {
         const Patch formerY=Patch::real(static_cast<Field>(0x0827),y);
         assert(s.patch(&formerY,1)==Result::Invalid);
+        installPreviousGeometry(y);
+        const auto old=menuDevice.bytes;
         {
             SessionGuard guard(busyMenu);assert(guard.entered());
             ReadyByteIO<BusyDevice> io(menuDevice);
             Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
-            PatchProvider<decltype(raw)> provider{raw,&formerY,1};
-            assert(raw.commit(blockBit(Geometry),provider));
             const auto before=raw.inspect();
-            assert(!before.alerts && !before.invalid && semanticInvalid(raw,before)==blockBit(Geometry));
+            assert(before.headerValid && before.masterValid && before.clean && !before.alerts);
+            assert(before.invalid==blockBit(Geometry));
         }
         const auto invalidations=meshInvalidations;
         assert(loadFull(false,true) && pending==blockBit(Geometry));
         assert(meshInvalidations==invalidations+1 && !outputsAdmitted && heatedBedController.cutoff==90);
         uint8_t restored[MaxPayload];uint32_t alerts=0;
         assert(s.read(Geometry,restored,length(Geometry),alerts)==Result::Ok);
-        assert(!BlockDecoder(Geometry,restored,length(Geometry)).u32(Field::ReservedYSteps));
+        assert(menuDevice.bytes[0x0822]==21 && validBlock(Geometry,restored,21));
+        uint8_t expected[MaxPayload];
+        assert(defaults(Geometry,expected,21) && !memcmp(restored,expected,21));
+        // Repair must never touch slack. Changes there cannot affect the CRC.
+        for(uint16_t pos=0x0838;pos<0x0840;++pos) {
+            assert(menuDevice.bytes[pos]==old[pos]);
+            menuDevice.bytes[pos]^=0xff;
+        }
         assert(s.read(Lighting,restored,length(Lighting),alerts)==Result::Ok);
         assert(BlockDecoder(Lighting,restored,length(Lighting)).u8(Field::F_RF_CASE_LIGHT_MODE)==!CASE_LIGHTS_DEFAULT_ON);
         assert(EEPROM::acknowledgeRecovery() && EEPROM::settingsReady());
         assert(loadFull(false,true) && !pending && meshInvalidations==invalidations+1);
     }
     menuDevice.bytes.fill(0xff);loaded=outputsAdmitted=false;pending=AllAlerts;
-    puts("XY calibration: split Geometry recovery, mesh revocation and clean second boot PASS");
+    puts("XY calibration: 25 to 21 bytes, mesh revocation, unused tail and clean second boot PASS");
 }
 static void menuRuntimeReplay(FactoryDefaults& defaults) {
     for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h)tempController[h]=&simulatedHeaters[h];
@@ -741,10 +781,11 @@ static bool exactFactory6(uint8_t id,const uint8_t* payload,uint8_t n) {
     assert(NUM_EXTRUDER==(dual?2:1));
     switch(id) {
     case 1: {
-        const float geometry[]={152.38f,0.0f,1280.0f,
+        const float geometry[]={152.38f,1280.0f,
             rf1000?245.0f:v2?170.0f:dual?180.0f:230.0f,
             v2?290.0f:245.0f,rf1000?195.0f:v2?185.0f:200.0f};
-        return n==25 && !memcmp(payload,geometry,24) && payload[24]==5;
+        return n==21 && !memcmp(payload,geometry,4) && payload[4]==5
+            && !memcmp(payload+5,geometry+1,16);
     }
     case 6: {
         const float steps=v2?256.0f:280.0f;
@@ -780,7 +821,7 @@ static void factoryImageReplay() {
     unsigned bytes=0,compactBytes=0,exactBytes=0,negative=0;
     // Pin record sizes independently of length(): no silently dropped bytes,
     // extra absent-tool calibration or surviving retired timeout records.
-    const uint8_t sizes[]={0,25,24,8,26,5,uint8_t(NUM_EXTRUDER==2?17:9),7,
+    const uint8_t sizes[]={0,21,24,8,26,5,uint8_t(NUM_EXTRUDER==2?17:9),7,
         20,20,19,1,8,4,7,12,6,20,20,4,3,2};
     const uint8_t changed[]={1,6,7,14,17,18,21};
     assert(Schema==6 && Last==21 && length(22)==0);
@@ -824,9 +865,10 @@ static void factoryImageReplay() {
                         uint8_t payload[MaxPayload]={};
                         uint8_t n=length(id);
                         if(id==1) {
-                            n=29;memcpy(payload,compact[1],25);
+                            n=29;memcpy(payload,compact[1],4);
                             memcpy(payload+4,payload,4); // historical Y default
-                            payload[25]=payload[24];
+                            memcpy(payload+8,compact[1]+5,16);
+                            payload[24]=payload[25]=compact[1][4];
                             // Historic 0.01 mm jog at factory 1280 steps/mm.
                             payload[27]=13;
                         } else if(id==6 || id==7) {
@@ -882,8 +924,8 @@ static void factoryImageReplay() {
     default:assert(false);
     }
     assert(bytes==6600 && digest==expected);
-    assert(compactBytes==24U*(NUM_EXTRUDER==2?258U:250U));
-    assert(exactBytes==24U*(NUM_EXTRUDER==2?98U:90U) && negative==8*exactBytes);
+    assert(compactBytes==24U*(NUM_EXTRUDER==2?254U:246U));
+    assert(exactBytes==24U*(NUM_EXTRUDER==2?94U:86U) && negative==8*exactBytes);
     printf("Factory payload baseline: %u bytes match; schema 6: %u bytes, %u exact relocated/replaced bytes, %u rejected bit mutations; PASS\n",
         bytes,compactBytes,exactBytes,negative);
 }
@@ -1174,7 +1216,7 @@ int main(){
     BlockDecoder geom(Geometry,block,length(Geometry));
     assert(geom.f32(Field::F_XYAXIS_STEPS_PER_MM)==float(XYAXIS_STEPS_PER_MM));
     assert(geom.f32(Field::F_Z_LENGTH)==float(Z_MAX_LENGTH));
-    assert(length(Geometry)==25 && !fieldWidth(0x083c) && !fieldWidth(0x083e));
+    assert(length(Geometry)==21 && !fieldWidth(0x083c) && !fieldWidth(0x083e));
     assert(geom.good());
     assert(store.readBlock(Hotend0,block,length(Hotend0)));
     BlockDecoder h0(Hotend0,block,length(Hotend0));
@@ -1222,7 +1264,6 @@ int main(){
     rejected(Geometry,Field::F_XYAXIS_STEPS_PER_MM,1,4); // subnormal binary32
     const auto floatBits=[](float v){uint32_t bits;memcpy(&bits,&v,4);return bits;};
     rejected(Geometry,Field::F_XYAXIS_STEPS_PER_MM,floatBits(700000.0f),4);
-    rejected(Geometry,Field::ReservedYSteps,floatBits(152.38f),4);
     rejected(Geometry,Field::F_ZAXIS_STEPS_PER_MM,floatBits(65536.0f),4);
     rejected(Geometry,Field::F_ZAXIS_STEPS_PER_MM,floatBits(65536.0f/Z_ENDSTOP_DRIVE_OVER+1.0f),4);
     rejected(Geometry,Field::F_XYAXIS_STEPS_PER_MM,0x7FC00000UL,4);
@@ -1232,7 +1273,7 @@ int main(){
             uint8_t data[MaxPayload];
             const uint8_t n=length(block);
             assert(defaults(block,data,n));
-            data[block==Geometry?24:0]=uint8_t(mode);
+            data[block==Geometry?4:0]=uint8_t(mode);
             assert(validBlock(block,data,n)==(mode>=4 && mode<=6));
         }
     }

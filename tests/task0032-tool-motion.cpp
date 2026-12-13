@@ -235,7 +235,7 @@ namespace Drv8711 {
     void setMicrostepMode(MicrostepGroup group,MicrostepMode value){
         assert(busy && driveDisabled && exclusionDepth && completedDrain && interruptsEnabled);
         const uint8_t a=group==MicrostepGroup::XY?X_AXIS:E_AXIS;
-        assert(device.bytes[group==MicrostepGroup::XY?0x083b:0x08c3]==modeValue(value));
+        assert(device.bytes[group==MicrostepGroup::XY?0x0827:0x08c3]==modeValue(value));
         assert(device.bytes[Header::State]==Header::Clean && device.bytes[Header::StateInverse]==uint8_t(~Header::Clean));
         modes[a]=modes[a+1]=modeValue(value);driverWrites+=2;
     }

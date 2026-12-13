@@ -13,7 +13,7 @@ constexpr uint16_t End = 0x0C00; // exclusive
 constexpr uint8_t SlotSize = 32;
 constexpr uint8_t PayloadOffset = 3;
 constexpr uint8_t MaxPayload = 29;
-constexpr uint16_t Schema = 6; // LOCAL shared CU053/CU061 preview; coordinated cutover pending
+constexpr uint16_t Schema = 6; // Each block also requires its exact payload length.
 static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2, "explicit fitted-tool profile");
 constexpr uint8_t CalibrationStride = 8;
 enum Block : uint8_t {
@@ -52,7 +52,7 @@ inline uint8_t length(uint8_t id) {
 #ifdef __AVR__
         PROGMEM
 #endif
-        = {0,25,24,8,26,5,1+CalibrationStride*NUM_EXTRUDER,7,20,20,19,1,8,4,7,12,6,20,20,4,3,2};
+        = {0,21,24,8,26,5,1+CalibrationStride*NUM_EXTRUDER,7,20,20,19,1,8,4,7,12,6,20,20,4,3,2};
 #ifdef __AVR__
     return id <= Last ? pgm_read_byte(lengths + id) : 0;
 #else
