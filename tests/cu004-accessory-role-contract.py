@@ -369,7 +369,7 @@ static void verifyPersistenceAndPanel() {
         if(EXPECT_CASEFAN) {
             assert(CaseFan::mode()==expectedMode && caseModeChanges==1);
             assert((gpio==std::vector<Event>{{58,expectedMode==Mode::On}}));
-            assert((stores==std::vector<Event>{{3,uint8_t(expectedMode)}}}));
+            assert((stores==std::vector<Event>{{3,uint8_t(expectedMode)}}));
             assert(formatAccessory('o','c')==(expectedMode==Mode::Auto?"Auto 50\002C+":expectedMode==Mode::On?"on":"off"));
         }else {
             assert(gpio.empty() && stores.empty() && !caseModeChanges);
