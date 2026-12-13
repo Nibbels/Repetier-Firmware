@@ -16,7 +16,7 @@ This index and the per-task files are the durable coordination state, following 
 
 **Owner handover on 13 December 2026.** The incoming Task0032 chat is the only Main integrator and continues 0032/0039 and the remaining 0044 planner, executor, refill and qualification work. The previous chat has stopped. Task0044 stays open under this same owner. [Planner and evidence handover](tasks/Task0032-0044-integration.md#combined-owner-handover--13-december-2026).
 
-0032 accepted the CU057, X45 and CU062 handoffs. The CU062 write window is closed. Only 0032 integrates into Main. 0032 accepted [R05 and R03](tasks/Task0032-cu070-closeout.md) separately. [Three separate motion studies](tasks/Task0032-motion-handover.md) have been checked. Keep the [XE sensor and stop tests](tasks/Task0032-xe-flow.md) isolated. The finite 8X/4E matrix passed on four boards. Retain the current diagonal and refill logic. 0032 continues the joint qualification.
+0032 accepted the CU057, X45 and CU062 handoffs. The CU062 write window is closed. Only 0032 integrates into Main. 0032 accepted [R05 and R03](tasks/Task0032-cu070-closeout.md) separately. [Three separate motion studies](tasks/Task0032-motion-handover.md) have been checked. Keep the [XE sensor and stop tests](tasks/Task0032-xe-flow.md) isolated. The finite 8X/4E matrix passed on four boards. [Mixed XE, refill and Stop](tasks/Task0032-xe-ratios.md) also passed the scoped checks. The 20 kB/s workload and global timing bounds remain open. Retain the current diagonal and refill logic. 0032 continues the joint qualification.
 
 | Assignment | Authorized work | Integration boundary |
 |---|---|---|

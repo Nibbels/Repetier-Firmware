@@ -6,7 +6,7 @@
 
 | Auftrag | Ergebnis der Gegenprüfung | Entscheidung |
 |---|---|---|
-| 2.1 XE | Ursprünglich sechs von acht Kombinationen mit H1 bei 40/40 über mehrere Startphasen. Mit regulärer DMS-Regelung erreichen alle acht H1 und H2 bei vollem Ring. | [Erweiterte Prüfung](Task0032-xe-flow.md) für 8X/4E einschließlich Bremsen und Verwerfen abgenommen. Testquellen getrennt halten. |
+| 2.1 XE | Ursprünglich sechs von acht Kombinationen mit H1 bei 40/40 über mehrere Startphasen. Mit regulärer DMS-Regelung erreichen alle acht H1 und H2 bei vollem Ring. | [Erweiterte Prüfung](Task0032-xe-flow.md) für 8X/4E einschließlich Bremsen und Verwerfen abgenommen. Der [Folgeversuch](Task0032-xe-ratios.md) deckt wechselnde E-Anteile, Rückzug mit X, Nachschublücken und Wiederanlauf ab. Testquellen getrennt halten. |
 | 2.2 Hauptachse | Die lokale Regel hilft nur bestimmten Schrittfolgen. Der Vier-G1-Gegenfall erzeugt einen zusätzlichen E-Rückpuls. | [Forschungsstand](https://github.com/Nibbels/Repetier-Firmware/blob/a08654b1652c486ad054862cff18a47e58a525dc/research/task0032-short-diagonals/README.md) erhalten und die lokale Freigabe zurückstellen. |
 | 2.3 Nachschub | Bei feinerer Messung treten sechs zusätzliche Leerläufe auf. | [Forschungsstand](https://github.com/Nibbels/Repetier-Firmware/blob/73a6969623fd9206b462f5d34083f9e05c51c57a/coordination/tasks/Task0032-refill-pacing.md) erhalten. Zeitbasis, Schätzer und Pacing beibehalten. |
 
@@ -86,6 +86,6 @@ Die feinere Uhr verschiebt den Eingriff bei knapper Queue. Die bisherige Messung
 
 ## Nächste Abnahme durch 0032
 
-Die [Prüfung mit regulärer DMS-Aktualisierung](Task0032-xe-flow.md) schließt für 8X/4E die fehlenden H1-Treffer auf RF2000 und X44 mit Advance. Die Stopps beginnen bei 40/40 in beiden Hälften. Queue und E-Schuld werden vollständig abgebaut. Als Nächstes andere X/E-Verhältnisse und Retract prüfen. Die Stoppannahme vor der Bremsphase und die Wiederfreigabe nach der Auslaufphase bleiben eigenständige Prüfgrenzen. Danach unregelmäßige Ankunft und verzögerte Bedienung unter gemeinsamer Last untersuchen.
+Die [Prüfung mit regulärer DMS-Aktualisierung](Task0032-xe-flow.md) schließt für 8X/4E die fehlenden H1-Treffer auf RF2000 und X44 mit Advance. Die Stopps beginnen bei 40/40 in beiden Hälften. Queue und E-Schuld werden vollständig abgebaut. Die [nächste Messreihe](Task0032-xe-ratios.md) ergänzt Rückzug mit X, verzögerte Befehlsgruppen und einen leeren Ring. Der bestätigte Stopp bis zum Folgeauftrag ist separat auf dem Host geprüft. Für die nächste Belastungsstufe fehlen reine E-Übergänge sowie die gemeinsame Prüfung mit Heizlast und hohem RX-Durchsatz.
 
 Alle Ergebnisse gelten für die genannten Eingaben und Modelle. Reale Drucklast, DMS, UART, Nachschub, E/Advance, kombinierte IRQ-Grenzen, Stack und Hardware bleiben in der gemeinsamen Abnahme. Keine neue Uhr, Bewegungsregel oder Freigabe für einen Hardwareversuch.
