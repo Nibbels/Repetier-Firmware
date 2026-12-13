@@ -591,6 +591,13 @@ static void onWait(){
     if(schedule && !fired && pulses==cut){
         assert(PrintLine::mechanicalRetreatActive());
         if(!cut)assert(PrintLine::direct.task==DIRECT_PREPARED);
+        if(mode=="settings-slot" && cut==9){
+            // A reentrant attempt may neither consume nor close the active grant.
+            const auto prior=PrintLine::direct.stepsRemaining;
+            assert(!Calibration::moveZ(1,true));
+            assert(Printer::printJob.retreatActive() && PrintLine::mechanicalRetreatActive());
+            assert(PrintLine::direct.stepsRemaining==prior && pulses==cut);
+        }
         faultNow();
         return; // scheduler will process pending service this visit
     }
@@ -768,6 +775,16 @@ static void mechanical(){
     if(settings)assert(atFault==pulses);
     if(terminal || (settings && mode!="settings-after"))assert(enabled==held&&!disables);
     else assert(enabled==0&&disables==3);
+    if((mode=="settings-slot" || mode=="settings-then-hot") && cut==9){
+        // Forced stale shutdown frames. Test each last protected GPIO gate,
+        // including the Z reference and unfinished scan coordinate.
+        const auto z=Printer::zMotion.scanSteps();
+        assert(z==9 && Printer::zMotion.isHomed());
+        Printer::disableXStepper();Printer::disableYStepper();
+        Printer::disableZStepper();Extruder::disableAllExtruders();
+        assert(enabled==held && !disables);
+        assert(Printer::zMotion.isHomed() && Printer::zMotion.scanSteps()==z);
+    }
     assert(enabled==motorWake.awakeMask());
     if(terminal)verifyTerminal();
     else{

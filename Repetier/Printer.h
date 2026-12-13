@@ -256,6 +256,7 @@ public:
     /** \brief Disable stepper motor for z direction. */
     static INLINE void disableZStepper() {
         InterruptProtectedBlock noInts;
+        if (!printJob.mayDisableMotors()) return;
         zMotion.clearScanAndCorrection();
         noInts.unprotect();
 
