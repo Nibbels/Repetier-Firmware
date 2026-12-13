@@ -363,17 +363,9 @@ bool EEPROM::update(GCode* com) {
             }
             return false;
         }
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-        const bool caseFanEnabled=CaseFan::enabled();
-#endif
         if(!live.applyBlock(id,data,n,alerts))return false;
         if(motionBlock(id))live.finishMotion();
         if(id==EepromZones::Lighting) {
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-            // M206 cannot edit the case-fan preference. Editing another
-            // port must preserve the volatile M3120/M3121 mode and timer.
-            CaseFan::restoreEnabled(caseFanEnabled);
-#endif
             AccessoryOutputs::initializeBoardOutputs();
             AccessoryOutputs::initializeCaseLight();
         }
@@ -527,20 +519,18 @@ bool EEPROM::storeMicrostepConfiguration(Drv8711::MicrostepGroup group, Drv8711:
     return accept(s.patchAndPublish(edits,1+members,publish));
 }
 void EEPROM::storeCaseLight(bool on){persist(Patch::byte(Field::F_RF_CASE_LIGHT_MODE,on));}
-void EEPROM::storeCaseFanEnabled(bool enabled) {
+void EEPROM::storeCaseFanMode(uint8_t mode) {
 #if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-    // Existing case-fan records contain zero: retain their automatic mode.
-    persist(Patch::byte(Field::F_RF_FET3_MODE,!enabled));
+    persist(Patch::byte(Field::F_RF_FET3_MODE,mode));
 #else
-    (void)enabled;
+    (void)mode;
 #endif
 }
 void EEPROM::storeFet(uint8_t channel,bool on) {
-    if(channel<1 || channel>3)return;
+    if(channel<1 || channel>2)return;
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     if((channel==1 && !FET1_IS_ACCESSORY) ||
-       (channel==2 && !FET2_IS_ACCESSORY) ||
-       (channel==3 && !FET3_IS_ACCESSORY))return;
+       (channel==2 && !FET2_IS_ACCESSORY))return;
     persist(Patch::byte(at(Field::F_RF_FET1_MODE,channel-1),on));
 #else
     (void)on;

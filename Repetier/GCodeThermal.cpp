@@ -19,7 +19,6 @@
 
 #include "Repetier.h"
 #include "GCodeCommands.h"
-#include "CaseFan.h"
 
 namespace GCodeCommands {
 
@@ -193,21 +192,6 @@ void setCaseLight(GCode* com) {
     Com::printFLN(PSTR("M355: light "),int(on));
 }
 
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-void turnOnCaseFan() {
-    CaseFan::turnOn();
-}
-
-void scheduleCaseFanOff(GCode* pCommand) {
-    if (pCommand->hasS() && !CaseFan::setOffDelaySeconds(pCommand->S)) {
-        showInvalidSyntax(pCommand->M);
-        return;
-    }
-
-    CaseFan::requestOff(pCommand->hasP());
-}
-#endif
-
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 static void reportFet(bool on, const char* label) {
     Com::printF(label);
@@ -223,8 +207,7 @@ static __attribute__((noinline)) void setFetAndReport(AccessoryOutputs::Output o
 void setAccessoryFet(GCode* pCommand) {
     if (pCommand->hasP()) {
         if ((pCommand->P == 1 && X42_PIN > -1 && HOTEND_COOLER_USES_PIN(X42_PIN))
-            || (pCommand->P == 2 && X44_PIN > -1 && HOTEND_COOLER_USES_PIN(X44_PIN))
-            || (pCommand->P == 3 && X45_PIN > -1 && HOTEND_COOLER_USES_PIN(X45_PIN))) {
+            || (pCommand->P == 2 && X44_PIN > -1 && HOTEND_COOLER_USES_PIN(X44_PIN))) {
             Com::printErrorFLN(PSTR("M3300: output used by hotend cooler"));
             return;
         }
@@ -245,21 +228,6 @@ void setAccessoryFet(GCode* pCommand) {
             break;
         }
 #endif // FET2 accessory output
-#if FET3_IS_ACCESSORY || X45_IS_CASE_FAN
-        case 3: {
-            if (pCommand->hasS()) {
-                const bool on = pCommand->S != 0;
-                const char* label = PSTR("24V X45/BoardFan FET3");
-#if FET3_IS_ACCESSORY
-                setFetAndReport(AccessoryOutputs::Output::Fet3, 3, on, label);
-#else
-                CaseFan::overrideOutput(on);
-                reportFet(on, label);
-#endif
-            }
-            break;
-        }
-#endif // FET3
         }
     } else {
         showInvalidSyntax(pCommand->M);

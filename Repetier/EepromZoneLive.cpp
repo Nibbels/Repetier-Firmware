@@ -153,10 +153,8 @@ bool LiveSettings::applyBlock(uint8_t id,const uint8_t* data,uint8_t n,uint32_t 
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
         if(FET1_IS_ACCESSORY)AccessoryOutputs::stage(AccessoryOutputs::Output::Fet1,d.u8(Field::F_RF_FET1_MODE));
         if(FET2_IS_ACCESSORY)AccessoryOutputs::stage(AccessoryOutputs::Output::Fet2,d.u8(Field::F_RF_FET2_MODE));
-#if FET3_IS_ACCESSORY
-        AccessoryOutputs::stage(AccessoryOutputs::Output::Fet3,d.u8(Field::F_RF_FET3_MODE));
-#elif X45_IS_CASE_FAN
-        CaseFan::restoreEnabled(d.u8(Field::F_RF_FET3_MODE)==0);
+#if X45_IS_CASE_FAN
+        CaseFan::restoreMode(static_cast<CaseFan::Mode>(d.u8(Field::F_RF_FET3_MODE)));
 #endif
 #endif
         break;

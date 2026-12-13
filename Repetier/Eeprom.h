@@ -41,7 +41,7 @@ public:
     // Semantic persistence entrypoints. Callers never choose addresses.
     static void storeCaseLight(bool on);
     static void storeFet(uint8_t channel,bool on);
-    static void storeCaseFanEnabled(bool enabled);
+    static void storeCaseFanMode(uint8_t mode);
     static void storeScanPoint(uint8_t x,uint8_t y,bool saveX,bool saveY);
     static void storeFanDivisor(uint8_t divisor);
     static void storeFanDuty(bool maximum,uint8_t duty);
