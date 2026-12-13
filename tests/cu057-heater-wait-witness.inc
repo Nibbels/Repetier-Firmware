@@ -1,9 +1,128 @@
 // CU-057 operational wait-abort acceptance and independent thermal controls.
 // Included in the canonical actual-source thermal replay. The full terminal
 // motion owner and cancellation output have separate actual-source witnesses.
-// All raw samples go through the existing ADC conversion, controller, grants,
-// watchdog handshake and cooperative wait. No simulated sensor fault is used
+// Phase tests drive ADC conversion, controller and grants directly. The wait
+// tests also run the cooperative scheduler and watchdog handshake. No sensor fault is used
 // to terminate the plateau witnesses; bed/M116 fixture cancellation is explicit.
+    } else if (!std::strncmp(name, "cu057-entry-", 12)) {
+        // Independent limits in C. Exercise the real setters, calibrated
+        // samples and PID, including sub-count duty rounded down to zero.
+        const unsigned channel = unsigned(name[12] - '0');
+        assert(channel < NUM_TEMPERATURE_LOOPS);
+        auto& h = *tempController[channel];
+        for (auto* t : tempController) t->setTargetTemperature(0);
+        auto& raw = temperatureAdcValues[h.adcIndex()];
+        raw = 300;
+        service();
+        const float initial = h.currentTemperatureC;
+        const float inner = initial + 19, outer = initial + 20;
+        assert(inner - initial == 19 && outer - initial == 20);
+        for (float target : {initial - 20, initial - 19.5f, initial - 19, initial,
+                             std::nextafter(inner, initial), inner, std::nextafter(inner, outer),
+                             initial + 19.5f, std::nextafter(outer, inner), outer,
+                             std::nextafter(outer, outer + 1)}) {
+            for (float p : {0.01f, 0.075f, 20.0f}) {
+                h.setTargetTemperature(0);
+                h.pidPGain = p;
+                h.pidIGain = 0.01f;
+                assert(h.setTargetTemperature(target));
+                assert(!h.isDecoupleFull() && !h.isDecoupleHold());
+                service();
+                assert(h.readingFresh() && h.currentTemperatureC == initial);
+                const float error = target - initial;
+                const auto duty = HAL::outputDuty(channel);
+                assert(duty == (error <= 0 || p == 0.01f ? 0 : p == 0.075f ? 1 : 255));
+                assert(h.isDecoupleFull() == (error > 19 && duty > 0));
+                assert(h.isDecoupleHold() == (std::fabs(error) <= 19));
+                if (h.isDecoupleFull() || h.isDecoupleHold()) assert(h.lastDecoupleTest == now);
+            }
+        }
+
+        // At fixed +19.5 C the integral raises a sub-count request to one.
+        // Neither phase starts until the first positive output.
+        h.setTargetTemperature(0);
+        h.pidPGain = 0.04f;
+        h.pidIGain = 0.02f;
+        h.pidDGain = 6; // First ADC increment briefly takes duty back to zero.
+        const float target = initial + 19.5f;
+        assert(h.setTargetTemperature(target));
+        if (std::strstr(name, "-wrap")) now = UINT32_MAX - 5000;
+        for (unsigned pass = 1; pass <= 6; ++pass) {
+            service();
+            // The first pass has no PID history after off.
+            assert(!HAL::outputDuty(channel) && !h.isDecoupleFull() && !h.isDecoupleHold());
+        }
+        service();
+        const millis_t started = now;
+        assert(HAL::outputDuty(channel) == 1 && h.isDecoupleFull() && h.lastDecoupleTest == started);
+        // Three small ADC steps in 9 s reach Hold with <1 C total rise.
+        // A return to the entry gap must neither restart Full nor rearm Hold.
+        for (unsigned pass = 1; pass <= 220; ++pass) {
+            raw = 300 + (pass <= 90 ? pass / 30 : 0);
+            assert(h.setTargetTemperature(target));
+            service();
+            assert(h.readingFresh() && !Printer::heatingInhibited());
+            assert(h.isDecoupleFull() == (pass < 90) && h.isDecoupleHold() == (pass >= 90));
+            if (pass == 30) assert(!HAL::outputDuty(channel));
+            if (pass < 90) assert(h.lastDecoupleTest == started && h.lastDecoupleTemp == initial);
+            if (pass == 90) assert(target - h.currentTemperatureC <= 19 && h.currentTemperatureC - initial < 1);
+            if (pass >= 90 && pass <= 210) assert(h.lastDecoupleTest == started + 9000);
+            if (pass == 211) assert(h.lastDecoupleTest == now - 11000);
+        }
+
+        // A fresh Hold after retargeting must accept exactly 20 C drift.
+        // The next raw count outside the corridor still needs confirmation.
+        raw = 305;
+        assert(h.setTargetTemperature(outer));
+        service();
+        assert(h.isDecoupleHold());
+        raw = 300;
+        for (unsigned pass = 1; pass <= 121; ++pass) service();
+        assert(h.isDecoupleHold() && h.lastDecoupleTest == now - 11000);
+        assert(h.targetTemperatureC - h.currentTemperatureC == 20);
+        --raw;
+        for (unsigned pass = 1; pass <= 20; ++pass) {
+            service();
+            assert(h.isDecoupleHold() && !Printer::heatingInhibited());
+        }
+        service();
+        const auto& fault = ThermalEmergency::faultLedger().first();
+        assert(fault.cause == ThermalEmergency::Cause::HoldFailure && fault.channel == channel);
+        assert(fault.evidence.deltaC < -20 && fault.evidence.threshold == 20);
+        allOff();
+    } else if (!std::strncmp(name, "cu057-rise-", 11)) {
+        // A real retarget from one gap value to another earns a new Full
+        // window. Repeats and slow progress still short of Hold do not.
+        const unsigned channel = unsigned(name[11] - '0');
+        assert(channel < NUM_TEMPERATURE_LOOPS);
+        auto& h = *tempController[channel];
+        for (auto* t : tempController) t->setTargetTemperature(0);
+        auto& raw = temperatureAdcValues[h.adcIndex()];
+        raw = 300;
+        if (std::strstr(name, "-wrap")) now = UINT32_MAX - 11000;
+        service();
+        const float initial = h.currentTemperatureC;
+        assert(h.setTargetTemperature(initial + 19.5f));
+        for (unsigned pass = 0; pass < 50; ++pass) service();
+        assert(h.isDecoupleFull() && h.lastDecoupleTest == now - 4900);
+        const float target = initial + 20;
+        assert(h.setTargetTemperature(target) && !h.isDecoupleFull() && !h.isDecoupleHold());
+        service();
+        const millis_t started = now;
+        for (unsigned pass = 1; pass <= 131; ++pass) {
+            assert(h.readingFresh() && HAL::outputDuty(channel) > 0);
+            assert(h.isDecoupleFull() && !h.isDecoupleHold() && h.lastDecoupleTest == started);
+            if (pass % 40 == 0) ++raw;
+            if (pass % 10 == 0) assert(h.setTargetTemperature(target));
+            service();
+            assert(Printer::heatingInhibited() == (pass == 131));
+        }
+        const auto& fault = ThermalEmergency::faultLedger().first();
+        assert(fault.cause == ThermalEmergency::Cause::NoRise && fault.channel == channel);
+        assert(fault.evidence.windowMs == 13100 && now - started == 13100);
+        assert(fault.evidence.deltaC > 0 && fault.evidence.deltaC < 1 && fault.evidence.threshold == 1);
+        assert(fault.evidence.targetC == target && target - fault.evidence.measuredC > 19);
+        allOff();
     } else if (!std::strncmp(name, "cu057-", 6)) {
         using Mode = TemperatureController::WaitMode;
         using Cause = ThermalEmergency::Cause;
