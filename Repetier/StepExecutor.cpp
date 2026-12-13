@@ -162,6 +162,9 @@ static bool cmpBetweenSlotsAllowed(PrintLine* move) {
     return !move || (Printer::pause.allowsQueueAdvance() && move->isXOrYMove() && !move->isZMove());
 }
 uint32_t __attribute__((noinline)) StepExecutor::correctionDeadline() {
+    // setMotionTimer holds the IRQ lock. A settled correction cannot
+    // request an earlier compare, independent of the current path.
+    if (Printer::zMotion.correctionSettledLocked()) return 0;
     if (!cmpBetweenSlotsAllowed(PrintLine::queue.active()) || !motorWake.readyFor(4))
         return 0;
     return Printer::zMotion.correctionRetryAt();
@@ -660,10 +663,17 @@ uint32_t StepExecutor::initializeQueuedEnergy(PrintLine& move, uint16_t entry) {
 // Keep the arithmetic phases separate on the 8-bit target: retaining
 // the ceiling, cap, target, both roots and the cold rest-floor division
 // simultaneously caused GCC7 to spill a 24-byte Timer1 stack frame.
-uint32_t StepExecutor::queuedNextBoundary(const PrintLine& move, uint16_t targetRate) {
+uint32_t StepExecutor::queuedNextBoundary(const PrintLine& move, uint32_t targetEnergy) {
     const uint32_t left=uint32_t(move.stepsRemaining-1);
     const uint32_t drop=move.lookahead.accelerationPrim<<1;
     const auto& clock=stepClocks[FOR_QUEUE];
+    // A nondecreasing request below the reserved exit cannot hit the
+    // braking cap. Even the flattened falling cap is at least the exit.
+    // The admitted limits give before + drop < 31250^2 + 2048000000.
+    if (clock.ticks<=targetEnergy && targetEnergy<=queuedExitEnergy) {
+        const uint32_t next=clock.ticks+drop;
+        return next<targetEnergy ? next : targetEnergy;
+    }
     // Both before and target are already <= the immutable ceiling.
     // boundedReducedEnergy never exceeds max(before,target), so a
     // separate ceiling multiply and clamp cannot change its result.
@@ -678,7 +688,7 @@ uint32_t StepExecutor::queuedNextBoundary(const PrintLine& move, uint16_t target
     if (clock.steps==UINT32_MAX && cap>clock.ticks)
         cap=clock.ticks>queuedExitEnergy ? clock.ticks : queuedExitEnergy;
     return PreparedQueuedProfile::boundedReducedEnergy(clock.ticks,drop,cap,
-        uint32_t(targetRate)*targetRate);
+        targetEnergy);
 }
 
 static uint16_t queuedFloorRoot(uint32_t energy) {
@@ -728,11 +738,12 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
     // Consume an already armed slot before applying a new brake request.
     // Thereafter target zero without changing the existing stop envelope.
     const uint16_t targetRate=queuedBrakeRequested()?0:queuedCadencePeriod;
-    const uint32_t end=queuedNextBoundary(move,targetRate);
+    const uint32_t targetEnergy=uint32_t(targetRate)*targetRate;
+    const uint32_t end=queuedNextBoundary(move,targetEnergy);
     if (end==PreparedQueuedProfile::invalidEnergy) return 0;
     // The target-rate equality avoids a square root on steady cruise.
     const uint16_t nextRoot=end==clock.ticks?clock.peak:
-        end==uint32_t(targetRate)*targetRate?targetRate:
+        end==targetEnergy?targetRate:
         queuedFloorRoot(end);
     const uint16_t denom=uint16_t(clock.peak+nextRoot);
     const uint32_t delay=denom?queuedEnergyPeriod(denom):
