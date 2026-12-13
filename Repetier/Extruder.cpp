@@ -22,7 +22,6 @@
 #include "GCodeInput.h"
 
 #include "Eeprom.h"
-#include "CaseFan.h"
 
 // Absolute ceiling is independent of the sensor conversion range.
 // The separately commissioned bed limit can only lower this ceiling.
@@ -243,9 +242,6 @@ bool Extruder::setTemperatureForExtruder(float temperatureInCelsius, uint8_t ext
     Com::printF(Com::tTargetExtr, extr, 0);
     Com::printFLN(Com::tColon, temperatureInCelsius, 0);
 
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-    CaseFan::updateFromHotendTargets();
-#endif // RF2000 family with X45 case fan
     return accepted;
 } // setTemperatureForExtruder
 

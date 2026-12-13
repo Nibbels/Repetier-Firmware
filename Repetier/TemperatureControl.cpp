@@ -371,9 +371,6 @@ static void finishAutotune(TemperatureController& controller) {
     controller.clearTargetTemperature();
     autotuneIndex = 255;
     HotendCoolers::refresh(autotuneIndex);
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-    CaseFan::updateFromHotendTargets();
-#endif
 }
 
 /** Makes updates to temperatures and heater state every call.
@@ -538,14 +535,14 @@ void Extruder::manageTemperatures() {
         // transducers may need a different carrier; verify the fitted driver.
         Gpio::Pin<THERMAL_ALARM_PIN>::write((HAL::timeInMilliseconds()%1000)<250 ? HIGH : LOW);
 #endif
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-        CaseFan::overrideOutput(true);
-#endif
         // Revoke again before the completed watchdog pass, independently
         // of any controller/auto-tune branch above.
         for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h)
             HAL::setHeaterDuty(tempController[h]->pwmIndex,0);
     }
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
+    CaseFan::service();
+#endif
     // A momentarily zero PID duty does not mean the heating session ended.
     // Retain reset evidence across the whole target/autotune session.
     bool heatDemand=autotuneIndex!=255;
@@ -849,9 +846,6 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     ThermalRelayProfile::PublicationTracker relayPublication(firstObservation.publishedAt);
     relayObservation.begin(started,currentTemperatureC,autotunePowerLimit,HAL::outputDuty(pwmIndex));
     if(!firstObservation.rawKnown)relayObservation.invalidate();
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-    if (!bed && CaseFan::enabled()) CaseFan::turnOn();
-#endif
 
     for (;;) {
         Commands::checkForPeriodicalActions(WaitHeater);

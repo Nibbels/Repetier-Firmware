@@ -31,9 +31,6 @@ char states[] = {
     CASE_LIGHTS_DEFAULT_ON,
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     0, FET1_DEFAULT_ON, FET2_DEFAULT_ON,
-#if FET3_IS_ACCESSORY
-    FET3_DEFAULT_ON,
-#endif
 #endif
 };
 }
@@ -56,9 +53,6 @@ void apply(Output output) {
 #endif
 #if FET2_IS_ACCESSORY
     case Output::Fet2: Gpio::Pin<X44_PIN>::write(state(output)); break;
-#endif
-#if FET3_IS_ACCESSORY
-    case Output::Fet3: Gpio::Pin<X45_PIN>::write(state(output)); break;
 #endif
 #endif
     default: break;
@@ -87,8 +81,6 @@ void cutForReset() {
 #endif
 #if X45_IS_CASE_FAN
     CaseFan::cutForReset();
-#elif FET3_IS_ACCESSORY
-    Gpio::Pin<X45_PIN>::low();
 #endif
 #endif
 }
@@ -105,10 +97,6 @@ void initializeBoardOutputs() {
 #if FET2_IS_ACCESSORY
     Gpio::Pin<X44_PIN>::setOutput();
     apply(Output::Fet2);
-#endif
-#if FET3_IS_ACCESSORY
-    Gpio::Pin<X45_PIN>::setOutput();
-    apply(Output::Fet3);
 #endif
 #endif
 }
@@ -184,9 +172,6 @@ __attribute__((noinline)) void handleScanWorkTasks(bool tickDue) {
 }
 
 void handleStartStandby(millis_t uTime) {
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-    CaseFan::service();
-#endif
 
     if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;
 
