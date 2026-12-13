@@ -1,10 +1,20 @@
 # Task0044 · Gemeinsame XY-Kalibrierung
 
-## Abnahmekriterium und Umstellung
+## Handover 0032
+
+[PR #269](https://github.com/Nibbels/Repetier-Firmware/pull/269) enthält nach dem Dokuabgleich auch die [Firmwareänderung mit Tests](https://github.com/Nibbels/Repetier-Firmware/commit/b94d0cb8c9ea595f1ec029d5238805c201c9d083). Bitte den gesamten PR als Firmwareänderung prüfen. Basis ist `4ef6c1de` nach PR #267. Der Planer, Advance, der Diagnosecode und das externe Speicherformat bleiben unverändert.
+
+- **Speicher.** Der Geometrieblock hat jetzt 21 statt 25 Nutzbytes. Die vier ehemaligen Y-Bytes und ihre Nullprüfung entfallen. Am Ende des 32-Byte-Slots sind acht Bytes zusammenhängend frei. [Speicherkarte und Hostadressen](eeprom-zones.md#shared-xy-calibration)
+- **Host.** XY bleibt auf P2083. Der XY-Mikroschrittmodus liegt intern auf 0x0827. M206 kann darauf mit keinem Typ schreiben. Z-Schritte/mm und die drei Verfahrwege liegen auf P2088, P2092, P2096 und P2100. M205 neu einlesen und gespeicherte Hostskripte mit den alten Adressen prüfen.
+- **Erster Start.** Jeder 25-Byte-Block führt wegen der Länge zur Wiederherstellung, auch mit gültiger Prüfsumme und Y-Reserve null aus PR #267. Bei sonst intakten Blöcken werden nur XY- und Z-Auflösung, drei Verfahrwege und XY-Mikroschrittmodus auf Werkseinstellungen gesetzt. Die Firmware entwertet die Mesh-Profile. Meldung bestätigen, Geometrie prüfen und vor erneuter Kompensation neu scannen. Die untere Community-Bank bleibt unberührt.
+- **Geprüft.** [Speicherreplay](../tests/eeprom-zone-defaults.cpp) mit gleichen und verschiedenen früheren XY-Werten und mit nullgesetzter Reserve, je vier Standard- und vier Temperaturprofile. Das Replay prüft die isolierte Wiederherstellung, den Aufruf der Mesh-Entwertung, den Erhalt der Bettgrenze und Lichtpräferenz, acht unberührte Randbytes und den zweiten Start nach Bestätigung. [Hostreplay](../tests/eeprom-protocol.py) auf allen vier Profilen einschließlich Schreibtests an den neuen Adressen. [Mesh](../tests/task0032-mesh-calibration.py) und [Mikroschritte](../tests/task0032-tool-motion.cpp) lokal bestanden.
+- **Integration.** Die drei PR-Prüfungen und den Vergleich der vier Firmwarebilder auf dem aktuellen Mischstand prüfen. Bei einer Überschneidung mit PR #268 dessen G1-Tests und die neuen Speicherprüfungen erhalten. Nach Übernahme die Pflichtläufe am exakten Main-Commit auswerten. Keine Druckererprobung erfolgt.
+
+## Stand von PR #267 vor der Verkürzung
 
 Gibt es nach Host-Änderung, Neustart oder Wechsel der Mikroschritte einen erreichbaren Zustand mit verschiedenen X- und Y-Auflösungen? Alle regulären Pfade sollen beide Achsen aus einem einzigen Wert versorgen. Eine unzulässige Änderung darf weder Treiber umstellen noch ein Mesh entwerten.
 
-Der [Hostvertrag und die Folgen für Bestandsgeräte](eeprom-zones.md#shared-xy-calibration) gelten ab [769e21e8](https://github.com/Nibbels/Repetier-Firmware/commit/769e21e8c3b17764fa4e78c40838d8833a4203c8). Auf der Basis [77348b4e](https://github.com/Nibbels/Repetier-Firmware/commit/77348b4e93d1e8fd46a2ba9f1ceb4d8b45f5e89a) scheiterte die neue Prüfung, weil 0x0827 als schreibbarer Y-Wert erreichbar war. Der alte Eintrag ist jetzt gesperrt. Es gibt keinen Übernahmepfad für die getrennten Werte.
+Die Zusammenlegung begann mit [769e21e8](https://github.com/Nibbels/Repetier-Firmware/commit/769e21e8c3b17764fa4e78c40838d8833a4203c8). Auf der Basis [77348b4e](https://github.com/Nibbels/Repetier-Firmware/commit/77348b4e93d1e8fd46a2ba9f1ceb4d8b45f5e89a) scheiterte die neue Prüfung, weil 0x0827 als schreibbarer Y-Wert erreichbar war. PR #267 sperrte den alten Hosteintrag und hinterlegte vier Nullbytes. Es gibt keinen Übernahmepfad für die getrennten Werte.
 
 Der [ausgewählte Stand 70077580](https://github.com/Nibbels/Repetier-Firmware/commit/70077580c4521982bff7a8ace41b3c06533e9ea4) prüft beim Wechsel des XY-Modus beide aktiven Verfahrwege. Die vollständige Blockprüfung erfasst die gespeicherten Wege und die zulässigen Beschleunigungen. Beide Prüfungen verwenden denselben binären Wert. Die beiden Einträge im Achsenarray bleiben für schnelle indizierte Lesezugriffe erhalten. Der einzige XY-Schreibzugriff setzt beide zusammen.
 

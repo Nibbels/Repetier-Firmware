@@ -164,7 +164,6 @@ static bool projectRestored(uint8_t id,uint8_t* data,uint8_t n) {
     case Geometry:
         assert(Printer::stepsPerMm(X_AXIS)==Printer::stepsPerMm(Y_AXIS));
         w.f32(Field::F_XYAXIS_STEPS_PER_MM,Printer::stepsPerMm(X_AXIS));
-        w.u32(Field::ReservedYSteps,0);
         w.f32(Field::F_ZAXIS_STEPS_PER_MM,Printer::stepsPerMm(Z_AXIS));
         for(uint8_t a=0;a<3;++a) {
             w.f32(shifted(Field::F_X_LENGTH,4*a),Printer::axisLengthMm(a));
@@ -471,7 +470,7 @@ static void zoneOwnerRoundTrip(){
     BlockDecoder captured(Geometry,capturedGeometry,length(Geometry));
     assert(captured.u8(Field::F_RF_MICRO_STEPS_XY)==6);
     assert(Printer::stepsPerMm(X_AXIS)==160.25f && Printer::stepsPerMm(Y_AXIS)==160.25f);
-    assert(captured.f32(Field::F_XYAXIS_STEPS_PER_MM)==160.25f && !captured.u32(Field::ReservedYSteps));
+    assert(captured.f32(Field::F_XYAXIS_STEPS_PER_MM)==160.25f);
     assert(captured.f32(Field::F_ZAXIS_STEPS_PER_MM)==1249.75f);
     // One E mode applies to both physical outputs, with fitted calibration.
     BlockEncoder tool(ECalibration,before[ECalibration],length(ECalibration));

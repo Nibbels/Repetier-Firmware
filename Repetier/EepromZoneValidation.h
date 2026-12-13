@@ -47,8 +47,7 @@ inline bool validBlock(uint8_t id,const uint8_t* data,uint8_t n) {
     bool ok=false;
     switch(id) {
     case Geometry: {
-        // Old split calibrations require Geometry recovery and mesh invalidation.
-        ok=!d.u32(Field::ReservedYSteps) && Drv8711::validMicrostepMode(d.u8(Field::F_RF_MICRO_STEPS_XY));
+        ok=Drv8711::validMicrostepMode(d.u8(Field::F_RF_MICRO_STEPS_XY));
         const float xy=d.f32(Field::F_XYAXIS_STEPS_PER_MM);
         for(uint8_t a=0;a<3;++a) {
             const float steps=a==2?d.f32(Field::F_ZAXIS_STEPS_PER_MM):xy;
