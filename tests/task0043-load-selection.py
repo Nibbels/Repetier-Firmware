@@ -46,7 +46,7 @@ def main():
                      "        resetSelectionAtLoadLocked();")
     # Supply a fault immediately before the final locked publication. This
     # is a defensive control, not a claim that the actual GPIO code pumps.
-    boundary = "    {\n        InterruptProtectedBlock lock;\n        if(Printer::blockAll || Printer::printJob.emergencyLocked())return false;"
+    boundary = "    {\n        InterruptProtectedBlock lock;\n        if(Printer::printJob.machineFaulted())return false;"
     actual = replace(actual, boundary, "    injectLateLoadBoundary();\n" + boundary)
     original = replace(original, "    resetWithAlerts=alerts;heatedBedController.cutoff=100;parkResets=0;lateReportFault=transitionActive=false;",
                        "    resetWithAlerts=alerts;heatedBedController.cutoff=100;parkResets=0;lateReportFault=transitionActive=false;\n    seedSelection();")

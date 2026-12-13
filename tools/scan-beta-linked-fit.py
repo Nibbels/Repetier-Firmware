@@ -39,7 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
 BOARDS = ('RF1000', 'RF2000', 'RF2000v2', 'RF2000-X44')
 # Same instruction semantics pinned by the active linked_timer1.py loader.
-INTERPRETER_BLOB = '8728ea63b8cfac7ceceff04021787e742ac9b6dc'
+INTERPRETER_BLOB = '0fa58346fd4220c88767e11a5516abed638e0784'
 INCOMPLETE, READY, INVALID, OVERFLOW, NO_KINK, UNSUPPORTED, UNSTABLE, OUT_OF_RANGE, PENDING = range(9)
 
 

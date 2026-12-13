@@ -182,7 +182,10 @@ private:
 public:
     static bool autotuneActive();
 
-    // Code für den Decouple-Test der Heizkreisläufe:
+    // Full and Hold meet at one boundary. Once in Hold, keep the full
+    // configured variance for drift detection (1 C entry hysteresis).
+    static constexpr float decoupleHoldEntryC = DECOUPLING_TEST_MAX_HOLD_VARIANCE - 1;
+
     inline bool isDecoupleFull() {
         return flags & TEMPERATURE_CONTROLLER_FLAG_DECOUPLE_FULL;
     }
@@ -224,7 +227,7 @@ public:
         if (isDecoupleHold())
             return;
         // Nicht starten, wenn die temperatur "noch" ausserhalb der decoupling varianz liegt. kann z.b. sein, dass die pid-control-range 30 grad ist und das hier 20.
-        if (fabs(currentTemperatureC - targetTemperatureC) + 1 > DECOUPLING_TEST_MAX_HOLD_VARIANCE)
+        if (fabs(currentTemperatureC - targetTemperatureC) > decoupleHoldEntryC)
             return;
         // Beim ersten start setzt man den timer auf "jetzt". Es dauert also bis zum ersten check nicht 1 sekunde sondern so wie die config eingestellt ist.
         // Erst danach macht der code jede sekunde den "Wackelcheck".
@@ -383,5 +386,7 @@ namespace ThermalEmergency {
     bool liveTemperatureValid(uint8_t channel);
     void requestLiveReport();
     void requestDiagnosticReplay();
+    bool reportPrintStop();
+    void releaseStopReport();
 }
 

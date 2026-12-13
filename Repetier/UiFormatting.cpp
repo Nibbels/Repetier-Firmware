@@ -421,7 +421,9 @@ void UIDisplay::renderField(char c1, char c2, bool allowMessageExpansion) {
             }
 #if X45_IS_CASE_FAN
             if (c2 == 'c') {
-                addStringP(CaseFan::enabled() ? PSTR("Auto") : ui_text_off); // %oc : X45 automatic fan permission
+                const auto mode = CaseFan::mode();
+                addStringP(mode == CaseFan::Mode::Auto ? PSTR("Auto 50\002C+") :
+                           mode == CaseFan::Mode::On ? ui_text_on : ui_text_off); // %oc : X45 mode
                 break;
             }
 #endif // X45 case fan
@@ -486,7 +488,7 @@ void UIDisplay::renderPositionField(char c1, char c2) {
         case 'x': {
             if (c2 < '0' || c2 > '5')
                 break;
-            if (Printer::blockAll) {
+            if (Printer::printJob.machineFaulted()) {
                 addStringP(PSTR(" def"));
                 break;
             }

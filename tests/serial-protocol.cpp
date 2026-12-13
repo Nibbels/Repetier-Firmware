@@ -126,7 +126,7 @@ struct {
 } uid;
 namespace Printer {
 MachineInactivity inactivity;
-bool blockAll=false;
+bool injectedFault=false;
 bool panelJogActive() { return jogMoving; }
 bool debugErrors() { return true; }
 bool legacySimulationRejected() { return legacyRejected; }
@@ -155,7 +155,7 @@ struct {
     bool externalChangesBlocked() const {return commandsBlocked()||completing||postStopPresenting;}
     bool completionActive() const {return completing||postStopPresenting;}
     bool outputRequested() const {return false;}
-    bool emergencyLocked() const {return thermalLocked||transportLocked||heatWaitLocked;}
+    bool machineFaulted() const { return injectedFault || emergencyLocked(); } bool emergencyLocked() const {return thermalLocked||transportLocked||heatWaitLocked;}
     bool transportEmergency() const {return transportLocked;}
     bool heatWaitEmergency() const {return heatWaitLocked;}
     bool nonThermalEmergency() const {return transportLocked||heatWaitLocked;}
@@ -166,9 +166,9 @@ void stopForHeatWaitFault() {
     // UART-facing owner seam only. Actual PrintJob, physical cut and host
     // cancellation cursor are independently replayed from production source.
     ++heatWaitCalls;
-    if (blockAll || printJob.commandsBlocked() || heatingInhibited()) return;
+    if (injectedFault || printJob.commandsBlocked() || heatingInhibited()) return;
     heatWaitLocked = true;
-    blockAll = true;
+    injectedFault = true;
     ++heatWaitStops;
 }
 struct {

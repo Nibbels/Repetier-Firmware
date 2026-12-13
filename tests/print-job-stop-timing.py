@@ -35,6 +35,7 @@ def main():
 #include <cstdio>
 #include <cstring>
 #include "PrintJob.h"
+namespace ThermalEmergency { void releaseStopReport(){} }
 
 static bool irq, queued, direct, settled;
 static uint32_t clockNow;
@@ -62,7 +63,7 @@ namespace Printer {
     extern PrintJob printJob;
     // Settings/minimum reset is covered jointly by task0043-job-boundary.
     void beginSenseOffsetSelection(){assert(!irq&&printJob.stopBraking());}
-    bool blockAll;
+
     struct Idle {
         void cancel() { assert(!irq); ++idleCancels; }
     } idleStatus;
@@ -108,7 +109,7 @@ void PrintJob::presentObject(bool errors) {
     checks = r'''
 static void reset() {
     Printer::printJob = PrintJob{};
-    Printer::blockAll = false;
+
     irq = true;
     queued = direct = settled = false;
     reads = rx = finishes = idleCancels = pauseCancels = directStops = 0;
@@ -184,10 +185,10 @@ static void completeDrain(uint32_t finish, unsigned mode) {
     j.servicePendingOutput(reportTime + 999u);
     j.servicePendingOutput(reportTime + 1000u);
     assert(!outputs && !allowances);
-    Printer::blockAll = true;
+    const PrintJob healthy=j; assert(j.beginMechanicalStop());
     j.servicePendingOutput(reportTime + 1001u);
     assert(!outputs);
-    Printer::blockAll = false;
+    j=healthy;
     j.servicePendingOutput(reportTime + 1001u);
     assert(outputs == 1 && allowances == 1 && j.isIdle() && !j.commandsBlocked());
     j.servicePendingOutput(reportTime + 1002u);

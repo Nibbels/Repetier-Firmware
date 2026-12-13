@@ -185,8 +185,11 @@ void UIDisplay::executeCommandAction(int action) {
 #endif // FET2 accessory output
 #if X45_IS_CASE_FAN
     case UI_ACTION_CASE_FAN: {
-        CaseFan::setEnabled(!CaseFan::enabled());
-        EEPROM::storeCaseFanEnabled(CaseFan::enabled());
+        const auto mode = CaseFan::mode();
+        const auto next = mode == CaseFan::Mode::Off ? CaseFan::Mode::Auto :
+                          mode == CaseFan::Mode::Auto ? CaseFan::Mode::On : CaseFan::Mode::Off;
+        CaseFan::setMode(next);
+        EEPROM::storeCaseFanMode(static_cast<uint8_t>(next));
         break;
     }
 #endif // X45 case fan
@@ -205,7 +208,7 @@ void UIDisplay::executeCommandAction(int action) {
         }
         Extruder::setTemperatureForAllExtruders(temperatures.hotend);
         Extruder::setHeatedBedTemperature(temperatures.bed);
-        if (!Printer::heatingInhibited() && !Printer::blockAll && !Printer::printJob.externalChangesBlocked()) {
+        if (!Printer::heatingInhibited() && !Printer::printJob.machineFaulted() && !Printer::printJob.externalChangesBlocked()) {
             for (uint8_t h = 0; h < NUM_TEMPERATURE_LOOPS; ++h) {
                 const auto requested = h == NUM_EXTRUDER ? temperatures.bed : temperatures.hotend;
                 if (TemperatureController::isHeatingTarget(requested) && tempController[h]->heatingRequested()) {

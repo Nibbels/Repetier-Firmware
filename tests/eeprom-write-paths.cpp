@@ -69,7 +69,8 @@ std::array<Extruder, NUM_EXTRUDER> extruder{};
 Extruder* Extruder::current=&extruder.at(0);
 namespace Printer {
     PrintJob printJob;
-    bool blockAll = false;
+    void stopForSettingsFault(){printJob.beginSettingsFault();}
+
     struct Pause {
         bool allowed=true;
         float parked[3]={0,100.25f,1.125f};
@@ -121,7 +122,7 @@ static uint8_t durable[2][MaxPayload];
 static unsigned slot(uint8_t id){assert(id==Geometry || id==ECalibration);return id==Geometry?0:1;}
 static bool validBlock(uint8_t id,const uint8_t* data,uint8_t n){
     assert(n==length(id));
-    const auto offset=id==Geometry?24:0;
+    const auto offset=id==Geometry?4:0;
     return data[offset]>=4 && data[offset]<=6;
 }
 struct SessionStub {
@@ -201,12 +202,11 @@ static void setup() {
     Printer::pause.parked[0]=0;Printer::pause.parked[1]=100.25f;Printer::pause.parked[2]=1.125f;
     Printer::layers.start=100;Printer::layers.resets=0;
     Printer::printJob=PrintJob(); Printer::pause.allowed=true;
-    Printer::blockAll=false; driveDisabled=panelExcluded=queued=direct=scanning=completionDuringDrain=false;
+     driveDisabled=panelExcluded=queued=direct=scanning=completionDuringDrain=false;
     drainOk=true; drains=reports=0;
     memset(durable,0,sizeof durable);
     BlockEncoder g(Geometry,durable[0],length(Geometry));
     g.f32(Field::F_XYAXIS_STEPS_PER_MM,100);
-    g.u32(Field::ReservedYSteps,0);
     g.f32(Field::F_ZAXIS_STEPS_PER_MM,100);
     for(uint8_t a=0;a<3;++a){
         g.f32(at(Field::F_X_LENGTH,4*a),200);
@@ -270,8 +270,8 @@ int main() {
     assert(writes==0 && saves==before);
     // Exercise every denied owner, and an unsuccessful drain. Neither
     // driver programming nor a blocking report may run in those cases.
-    for (bool* denied : {&queued,&direct,&scanning,&Printer::blockAll}) {
-        setup(); *denied=true; edit(UI_ACTION_MICROSTEPS_XY,1);
+    for (bool* denied : {&queued,&direct,&scanning,static_cast<bool*>(nullptr)}) {
+        setup(); if(denied)*denied=true;else assert(Printer::printJob.beginMechanicalStop()); edit(UI_ACTION_MICROSTEPS_XY,1);
         assert(!masked && !panelExcluded && !driveDisabled && !drains && !reports && !writes && !saves);
     }
     // The retired script flag is now represented by actual PrintJob owners.

@@ -42,7 +42,7 @@ ExtrusionPlanner extrusionPlanner;
 ExtrusionCompensation extrusionCompensation;
 float stepsPerMm(uint8_t){return 1280;}
 #include "e-position.inc"
-bool blockAll=false;
+
 }
 using namespace Printer;
 namespace Commands {
@@ -69,7 +69,7 @@ static void intervene(Event e){
     case Event::Context:invalidate();break;
     case Event::NewSelection:senseOffsetControl.beginSelection();break;
     case Event::Stop:assert(printJob.beginStop());break;
-    case Event::Terminal:assert(printJob.beginMotionEmergency());blockAll=true;break;
+    case Event::Terminal:assert(printJob.beginMotionEmergency());break;
     case Event::Presentation:assert(printJob.beginCompletion()&&printJob.beginPresentation());break;
     case Event::CmpLoss:cmp=false;break;
     }
@@ -103,7 +103,7 @@ static void commitPreset(bool settled,bool skipped){
     assert(!interruptsEnabled && startLine.active());
     // Consume on all exits, even if the physical or job premise is false.
     const bool ready=senseOffsetControl.takeObservationLocked();
-    if(ready&&settled&&!skipped&&printJob.isPrinting()&&!printJob.commandsBlocked()&&!blockAll&&cmp){
+    if(ready&&settled&&!skipped&&printJob.isPrinting()&&!printJob.commandsBlocked()&&!printJob.machineFaulted()&&cmp){
         assert(senseOffsetControl.setThresholdDigits(prepared.digits));++applications;
     }
     assert(!senseOffsetControl.takeObservationLocked()); // same proposal cannot be consumed twice
@@ -118,7 +118,7 @@ static void reset(){
     {InterruptProtectedBlock lock;senseOffsetControl.discardObservationLocked();}
     assert(senseOffsetControl.publishStoredLimits(1000,180)&&senseOffsetControl.setThresholdDigits(1000));
     assert(zOffset.setPersistentOffset({0,-10},50,1280));
-    applications=producers=0;producerOK=false;blockAll=false;cmp=true;
+    applications=producers=0;producerOK=false;cmp=true;
     setEPositionMM(10,0.25f);extrusionPlanner.restoreStepRemainder(0.125f);gcodeModes.relative=true;
 }
 static void check(unsigned expected,int16_t threshold,int16_t max,int16_t storedP,int16_t storedS){

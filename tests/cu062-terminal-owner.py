@@ -17,7 +17,7 @@ def run():
         variants[0][3].extend([
             ('wrong-heat-wait-reason','printJob.beginHeatWaitEmergency()','printJob.beginTransportEmergency()'),
             ('heat-wait-steals-owner',
-             '    if(reason==ForegroundFault::HeatWait &&\n       (blockAll || printJob.commandsBlocked() || heatingInhibited()))return;',
+             '    if(reason==ForegroundFault::HeatWait &&\n       (printJob.machineFaulted() || printJob.commandsBlocked() || heatingInhibited()))return;',
              '    // deliberately omit existing-owner preservation'),
         ])
         for kind,name,source,mutants in variants:

@@ -83,6 +83,7 @@ enum class ReportProgress : uint8_t { Idle, Sent, Blocked, Skipped, Overflow };
 class CancellationCursor {
     uint8_t cursor_=0;
 public:
+    void reset() { cursor_=0; }
     template<class Sink>
     ReportProgress service(bool active,Sink& sink) {
         if(!active||cursor_>=2)return ReportProgress::Idle;

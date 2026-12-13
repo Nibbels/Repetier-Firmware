@@ -24,7 +24,9 @@
 namespace GCodeCommands {
 namespace {
 
-void dispatchMotion(GCode* com) {
+// Keep the single motion switch in executeGCode. Outlining it adds
+// another register save and stack frame to every G0/G1.
+inline __attribute__((always_inline)) void dispatchMotion(GCode* com) {
     switch (com->G) {
     case 0:
     case 1: queueLinearMove(com); break;
@@ -67,10 +69,6 @@ void dispatchMachine(GCode* com) {
     case 140: return setBedTemperature(com);
     case 190: return waitForBed(com);
     case 355: return setCaseLight(com);
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-    case 3120: return turnOnCaseFan();
-    case 3121: return scheduleCaseFanOff(com);
-#endif
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     case 3300: return setAccessoryFet(com);
     case 3301: return setMainsOutput(com);

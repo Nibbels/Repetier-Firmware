@@ -17,7 +17,7 @@ HARNESS = r'''
 #include "PhysicalEClock.h"
 struct InterruptProtectedBlock { InterruptProtectedBlock() {} ~InterruptProtectedBlock() {} };
 static bool heaterLeaseFailed=false;
-namespace Printer { static bool blockAll=false; }
+namespace Printer { struct {bool machineFaulted() const {return false;}} printJob; }
 #define INLINE inline
 #define _BV(n) (1U << (n))
 static uint8_t EXTRUDER_TIMSK, EXTRUDER_OCR, TCNT0, TIFR0;

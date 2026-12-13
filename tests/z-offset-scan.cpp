@@ -106,8 +106,8 @@ void disableCMPnow() { ++cmpDisables; }
 void disableCMPnow(bool wait) { assert(wait); }
 void enableCMPnow() { assert(areAxisHomed()); ++cmpEnables; }
 ScanStrainGauge strainGauge;
-bool blockAll = false;
-struct { bool busy=false, blocked=false, completion=false; bool isIdle() const { return !busy && !blocked && !completion; } bool isBusy() const { return busy || completion; } bool commandsBlocked() const { return blocked; } bool emergencyLocked()const{return locked;} bool locked=false; } printJob;
+bool injectedFault = false;
+struct { bool busy=false, blocked=false, completion=false; bool isIdle() const { return !busy && !blocked && !completion; } bool isBusy() const { return busy || completion; } bool commandsBlocked() const { return blocked; } bool machineFaulted() const { return injectedFault || emergencyLocked(); } bool emergencyLocked()const{return locked;} bool locked=false; } printJob;
 struct { bool paused=false, servicing=false; bool isPaused() const { return paused; } bool blocksCalibration() const { return paused || servicing; } } pause;
 struct { void cancel() {} void schedule(uint32_t) {} } idleStatus;
 struct { void recordActivity(uint32_t) {} } inactivity;
@@ -321,7 +321,7 @@ void report() {
 
 namespace EEPROM {
 bool outputsAdmitted = true;
-bool settingsReady() { return outputsAdmitted && !Printer::blockAll; }
+bool settingsReady() { return outputsAdmitted && !Printer::injectedFault; }
 unsigned pointWrites = 0;
 using EepromZones::Field;
 using EepromZones::Patch;
@@ -403,7 +403,7 @@ bool WorkingBedMesh::saveProfileOffset(const BedMeshProfile::Offset& offset,int1
         return false;
     }
     if (failSave) {
-        Printer::blockAll=true;
+        Printer::injectedFault=true;
         clearWorking();
         return false;
     }
@@ -927,7 +927,7 @@ int main(int argc, char** argv) {
     if (stop) {
         onHome = [] {
             onHome = nullptr;
-            Printer::blockAll = true;
+            Printer::injectedFault = true;
             discardScans();
             assert(zOffsetScan.active());
         };
@@ -964,7 +964,7 @@ int main(int argc, char** argv) {
             !Calibration::scanSession.aborting() && !lostHoming) {
             assert(storedMesh.entry(4, 4) == seedDepth && workingMesh.entry(4, 4) == seedDepth);
             if (cancelFinish) startZOScan();
-            if (stopFinish) { Printer::blockAll = true; discardScans(); }
+            if (stopFinish) { Printer::injectedFault = true; discardScans(); }
             if (motorOff) lostHoming = true;
         }
         drift.waitingObserved |= Calibration::scanPressure.driftWaiting();
@@ -1009,7 +1009,7 @@ int main(int argc, char** argv) {
         assert(!corrected && !reported && !cmpEnables);
         assert(storedMesh.entry(4, 4) == seedDepth && loaded == 1);
         if (failSave)
-            assert(Printer::blockAll && !workingMesh.profileReady());
+            assert(Printer::injectedFault && !workingMesh.profileReady());
         else
             assert(workingMesh.entry(4, 4)==seedDepth);
         return 0;

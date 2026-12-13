@@ -4,19 +4,15 @@
 
 namespace CaseFan {
 
-bool enabled();
-void setEnabled(bool on);
-// Restore the mode before GPIO initialization, without applying an output.
-void restoreEnabled(bool on);
+// Existing EEPROM encoding: zero remains the automatic factory default.
+enum class Mode : uint8_t { Auto = 0, Off = 1, On = 2 };
+Mode mode();
+void setMode(Mode mode);
+// Restore validated settings without writing an uninitialized GPIO.
+void restoreMode(Mode mode);
 void initialize();
-void turnOn();
-void overrideOutput(bool on);
 void cutForReset();
-void requestOff(bool inhibitAutomatic);
-// Validate the full signed host value before changing the delay.
-bool setOffDelaySeconds(int32_t seconds);
-void updateFromHotendTargets();
+// Foreground temperature tick, after all controller readings are updated.
 void service();
 
 }
-

@@ -13,6 +13,7 @@ code=r"""
 #include <cstdio>
 #define PSTR(x) x
 #include "PrintJob.h"
+namespace ThermalEmergency { void releaseStopReport(){} }
 static unsigned effects;
 struct InterruptProtectedBlock {};
 struct GCodeInput {static void readFromSerial(){++effects;}};
@@ -30,8 +31,8 @@ struct ExtrusionOutput {
     enum class Inhibit {PrintStop};
     void allow(Inhibit){++effects;}
 };
-struct Printer {static ExtrusionOutput extrusionOutput; static bool blockAll; static void finishPrintStop(){++effects;}};
-bool Printer::blockAll=false;
+struct Printer {static ExtrusionOutput extrusionOutput;  static void finishPrintStop(){++effects;}};
+
 ExtrusionOutput Printer::extrusionOutput;
 // Physical output/tail are separately replayed; here any entry into
 // either owner is a forbidden side effect after terminal publication.
@@ -78,8 +79,9 @@ int main(){
     assert(mechanical.beginStop());
     assert(mechanical.finishStop(0));
     mechanical.service(2001);
-    Printer::blockAll=true;
+
     effects=0;
+    assert(mechanical.beginMechanicalStop());
     mechanical.servicePendingOutput(5000);
     assert(effects==0 && mechanical.commandsBlocked());
     std::printf("Thermal/HeatWait job terminal: %u initial phase/time cases, %u attempted transitions; no output/release, monotonic thermal promotion\n",count,count*100);

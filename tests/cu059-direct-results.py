@@ -71,12 +71,12 @@ def candidate_sources(src):
     updated=replace(old,"void EEPROM::update(GCode* com)","bool EEPROM::update(GCode* com)")
     updated=replace(updated,"    lastOk=false;\n","")
     updated=replace(updated,"!(com->T==3?com->hasX():com->hasS()))return;","!(com->T==3?com->hasX():com->hasS()))return false;")
-    updated=replace(updated,"""        if(com->T==2 && com->hasS() && !settingsFaultLatched && !Printer::blockAll
+    updated=replace(updated,"""        if(com->T==2 && com->hasS() && !settingsFaultLatched && !Printer::printJob.machineFaulted()
            && !Printer::printJob.emergencyLocked() && !TemperatureController::autotuneActive()
            && idle() && heatersOff())
             lastOk=BedMesh::setManualOffset(com->S);
         if(!lastOk)Com::printErrorFLN(PSTR("EEPROM Z-offset edit rejected"));
-        return;""","""        const bool saved=com->T==2 && com->hasS() && !settingsFaultLatched && !Printer::blockAll
+        return;""","""        const bool saved=com->T==2 && com->hasS() && !settingsFaultLatched && !Printer::printJob.machineFaulted()
            && !Printer::printJob.emergencyLocked() && !TemperatureController::autotuneActive()
            && idle() && heatersOff() && BedMesh::setManualOffset(com->S);
         if(!saved)Com::printErrorFLN(PSTR("EEPROM Z-offset edit rejected"));
@@ -110,7 +110,7 @@ def candidate_sources(src):
         UI_STATUS_UPD("EEPROM fault");
         return;
     }
-    if (!loaded || Printer::blockAll) return;
+    if (!loaded || Printer::printJob.machineFaulted()) return;
     if (pending & OrdinaryAlerts) {
         UI_STATUS_UPD("EEPROM check/OK");
         showInformation(recoveryDialogTag(), PSTR("Verify defaults"), PSTR("OK to confirm"));
@@ -122,7 +122,7 @@ def candidate_sources(src):
 }
 """)
     ch(e,"bool loadFull(bool reset,bool startup) {","""void reportRecovery() {
-    if (!loaded || Printer::blockAll || Printer::printJob.emergencyLocked()) return;
+    if (!loaded || Printer::printJob.machineFaulted()) return;
     if (pending & OrdinaryAlerts) {
         Com::printErrorFLN(PSTR("EEPROM recovery: verify defaults; acknowledge settings"));
         Com::printFLN(PSTR("EEPROM alert mask: "),pending);

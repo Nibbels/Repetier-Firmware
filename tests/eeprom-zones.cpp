@@ -196,8 +196,12 @@ int main() {
     // Independent compact-layout inventory, with only fitted calibration fields.
     assert(payload==(NUM_EXTRUDER==1?241:249) && sizeof(fields)/sizeof(fields[0])==(NUM_EXTRUDER==1?88:90));
     assert(length(SenseOffset)==7 && fieldWidth(0x09C7)==0 && fieldWidth(0x09C8)==0 && fieldWidth(0x09C9)==0);
-    assert(fieldWidth(0x0823)==4 && fieldWidth(0x0827)==0);
-    assert(length(Geometry)==25 && address(Field::F_RF_MICRO_STEPS_XY)==0x083B);
+    assert(fieldWidth(0x0823)==4 && fieldWidth(0x0827)==1);
+    assert(length(Geometry)==21 && address(Field::F_RF_MICRO_STEPS_XY)==0x0827);
+    assert(address(Field::F_ZAXIS_STEPS_PER_MM)==0x0828);
+    assert(address(Field::F_X_LENGTH)==0x082C && address(Field::F_Y_LENGTH)==0x0830
+        && address(Field::F_Z_LENGTH)==0x0834);
+    for(uint16_t pos=0x0838;pos<0x0840;++pos)assert(!fieldWidth(pos));
     assert(ECalibration==6 && length(ECalibration)==(NUM_EXTRUDER==1?9:17));
     assert(Wobble==7 && length(Wobble)==7);
     assert(Extruder0Motion==17 && Extruder1Motion==18);
@@ -218,10 +222,14 @@ int main() {
         const uint8_t expected=pos>=Base && pos<End?expectedWidths[pos-Base]:0;
         const uint8_t actual=fieldWidth(uint16_t(pos));
         assert(actual==expected);
-        widthDigest=(widthDigest^(pos==0x0827?uint8_t(4):pos==0x09C9?uint8_t(1):actual))*16777619UL;
+        // Reconstruct the frozen pre-compaction width digest. All current
+        // addresses and the independent Geometry layout are checked above.
+        uint8_t old=actual;
+        if(pos>=0x0827 && pos<=0x083B)
+            old=pos==0x083B ? 1 : (pos-0x0827)%4==0 ? 4 : 0;
+        if(pos==0x09C9)old=1; // historical Digit CMP
+        widthDigest=(widthDigest^old)*16777619UL;
     }
-    // Reconstruct the frozen historical digest with the former Y and Digit CMP
-    // widths. The exhaustive current map above requires both to be absent.
     assert(widthDigest==(NUM_EXTRUDER==1?0x1a3698dfUL:0xfc13ec9fUL));
     puts("EEPROM internal field widths: all 65536 addresses match schema; PASS");
     uint16_t c16=0xffff;uint32_t c32=0xffffffff;

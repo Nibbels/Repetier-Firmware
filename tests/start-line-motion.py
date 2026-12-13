@@ -209,7 +209,7 @@ int main(int argc, char** argv) {
     full_executor += '\nstatic_assert(keyDebounceMs == 10, "unchanged debounce");\n'
     full_executor += '\n' + between(ui, 'void UIDisplay::slowAction() {', '} // slowAction') + '}\n'
     full_executor += ('\nvoid UIDisplay::executeAction(int action) {\n'
-                      '    assert(!Printer::blockAll && !Printer::printJob.emergencyLocked());\n'
+                      '    assert(!Printer::printJob.machineFaulted());\n'
                       '    switch (action) {\n'
                       + between(ui_actions, '    case UI_ACTION_RF_PAUSE:', '\n\n    /*')
                       + '\n    default: assert(false);\n    }\n}\n')

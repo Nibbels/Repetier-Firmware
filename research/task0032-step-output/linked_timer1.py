@@ -5,7 +5,9 @@ import argparse, bisect, collections, hashlib, itertools, json, math, pathlib, s
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CLOCK = 16_000_000
 BOARDS = ("RF1000", "RF2000", "RF2000v2", "RF2000-X44")
-ARCHIVE_BLOB = "8728ea63b8cfac7ceceff04021787e742ac9b6dc"
+# CU062 changes only the healthy setup store (PrintJob byte 5). CPU,
+# decoder, call timing and MMIO semantics are unchanged.
+ARCHIVE_BLOB = "0fa58346fd4220c88767e11a5516abed638e0784"
 CONTRACT_BLOB = "003d9cf4a256ef99b46441c3b017fa6bc29bae57"
 VECTORS = {"X":(100,0,0,0), "XY":(100,70,0,0), "XYE":(100,70,0,30),
            "denseXYE":(100,70,0,100), "E":(0,0,0,100), "Z":(0,0,100,0),

@@ -362,7 +362,7 @@ float feedrate = 10.0f;
 GCodeModes gcodeModes;
 float menuExtrusionFactor = 1.0f;
 ExtrusionCompensation extrusionCompensation;
-bool blockAll = false;
+
 ExtrusionOutput extrusionOutput;
 MachineInactivity inactivity;
 IdleStatus idleStatus;
@@ -397,7 +397,7 @@ bool areAxisHomed() { return axesHomed; }
 bool xyHomed[] = {true, true};
 uint8_t toolRehomeAxes = 0;
 bool toolHomingRequired() { return toolRehomeAxes != 0; }
-bool movementUnlocked() { return !blockAll && !toolHomingRequired(); }
+bool movementUnlocked() { return !printJob.machineFaulted() && !toolHomingRequired(); }
 void requireToolHoming(uint8_t axes) {
     toolRehomeAxes |= axes;
     if(axes&1) xyHomed[X_AXIS]=false;
@@ -944,6 +944,8 @@ void publishSenseOffsetSettings() {
 }
 
 namespace ThermalEmergency {
+bool reportPrintStop(){return true;}
+void releaseStopReport(){}
 struct Ledger {bool active() const {return false;}};
 const Ledger& faultLedger(){static Ledger l;return l;}
 }

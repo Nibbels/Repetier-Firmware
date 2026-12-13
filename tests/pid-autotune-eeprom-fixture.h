@@ -45,7 +45,7 @@ static UIDisplay pidPanel;
 static void recordStatus(const char* msg){pidPanel.setStatusP(msg);}
 #include "pid-menu.inc"
 static const char* dialogTag=nullptr;
-void UIDisplay::dismissRecoveryDialog(){assert(Printer::blockAll);dialogTag=nullptr;}
+void UIDisplay::dismissRecoveryDialog(){assert(Printer::injectedFault);dialogTag=nullptr;}
 static void showInformation(const char* tag,const char* line1,const char* line2){
     dialogTag=tag;
     assert(!std::strcmp(line1,"Verify defaults") && !std::strcmp(line2,"OK to confirm"));

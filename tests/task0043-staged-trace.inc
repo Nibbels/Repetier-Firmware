@@ -79,7 +79,7 @@ void task0043CapturePrimeExit(bool settled,bool skipped) {
     task0043Exit.settled=settled;
     task0043Exit.skipped=skipped;
     task0043Exit.printing=Printer::printJob.isPrinting();
-    task0043Exit.blocked=Printer::blockAll || Printer::printJob.commandsBlocked();
+    task0043Exit.blocked=Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked();
     task0043Exit.homed=Printer::areAxisHomed();
     task0043Exit.compensating=Printer::zMotion.compensationEnabled();
 }

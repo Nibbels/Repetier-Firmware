@@ -74,7 +74,7 @@ namespace Printer{
     PrintJob printJob;
     // The full P/minimum lifecycle is checked by task0043-job-boundary.
     void beginSenseOffsetSelection(){assert(irq&&printJob.presenting());}
-    bool blockAll;
+
     bool heatingInhibited(){return heatBlocked;}
     bool panelJogActive(){return jog;}
     bool areAxisHomed(){return homed;}
@@ -127,7 +127,7 @@ void PrintJob::presentObject(bool){++parks;}
 '''
 checks=r'''
 static void reset(bool presenting=true){
-    Printer::printJob=PrintJob{};Printer::blockAll=false;
+    Printer::printJob=PrintJob{};
     irq=homed=unlocked=calibrated=sensorFresh=pidOK=dmsFresh=allowStart=waitOK=true;
     queued=direct=scan=tune=prime=jog=paused=disabled=heatBlocked=leaseFault=outputBlocked=sensorFault=sensorDecoupled=false;
     issued=pumps=brakes=drains=parks=errors=tailWaits=injection=0;
@@ -140,7 +140,8 @@ static void reset(bool presenting=true){
 static void noRetract(){retractForPresentation();assert(irq&&!issued&&!pumps&&!brakes&&!drains);}
 int main(){
     unsigned n=0;
-    for(bool* p:{&Printer::blockAll,&queued,&direct,&scan,&tune,&prime,&jog,&paused,&disabled,&heatBlocked,&leaseFault,&outputBlocked,&sensorFault,&sensorDecoupled}){
+    reset();assert(Printer::printJob.beginMechanicalStop());noRetract();++n;
+    for(bool* p:{&queued,&direct,&scan,&tune,&prime,&jog,&paused,&disabled,&heatBlocked,&leaseFault,&outputBlocked,&sensorFault,&sensorDecoupled}){
         reset();*p=true;noRetract();++n;
     }
     for(bool* p:{&homed,&unlocked,&calibrated,&sensorFresh,&pidOK,&dmsFresh}){

@@ -51,6 +51,9 @@ public:
         return {tail, size};
     }
     static void write(uint8_t byte);
+    // Normal Stop waits with the existing per-byte progress budget, then
+    // publishes a whole line. Terminal reporting never calls this method.
+    static bool writeStopLine(const char* bytes, uint8_t count);
     // Single foreground producer, like write(). Never wait for TX space.
     // False means no byte was accepted; retry from the same log cursor.
     static bool tryWrite(uint8_t byte);

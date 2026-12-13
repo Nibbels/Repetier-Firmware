@@ -154,6 +154,8 @@ def declared_oracle(root, board):
 def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
     """Bind the one-count caller and declared scalar policy, not linked timing.
 
+    CU062 may reject a suspended store on a fault. Healthy occupancy,
+    repeat packing, geometry and the scalar policy are unchanged.
     CU070 reserves and publishes four warmup entries. No foreground
     pump can invalidate this decision before publication.
     Task0044 still samples physical occupancy once for geometry and pacing.
@@ -183,15 +185,15 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
          ('ce2c58a78dd31f26bc63e424f72296ed4b421186c15c38dc3fd8513428acb934',)),
         ('Motion.cpp', '__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove',
          '\nint32_t PrintLine::guardedAxisPosition',
-         ('ec123f3190c6c74372200d51fa179f812642e0b6b869bb94050a7d9ee9187e94' if current else
+         ('2fe0cc17257bf1446552d893f177ca4340a774813a2e05418dbd4a379951b2af' if current else
           '455eefa3375e92cc51240527bb14e04b5caa4e162aecc73542f6bf5bd0a0a447',)),
         ('MotionPlanner.cpp', None, None,
          (PLANNER_SOURCE_BY_SCHEMA[lookahead_schema],)),
         ('MoveQueue.h', None, None,
-         ('c972835029827cd19025d7bda98b712242c87fb128965e6c2012952dafe0eac4' if current else
+         ('30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2' if current else
           '76163e77d6f6282eb13efab2c6d936a424559757e1ff578082b2d62fe5074ce3',)),
         ('MoveQueue.cpp', None, None,
-         ('f86bb126db524879d997b75f51891bdd88b30ccef6615539040bef87c21bc463' if current else
+         ('7b7c4274ef75ce75a15c543d0de0a1b049504ebba31f44671ba3738609073793' if current else
           '3bafa36ab823a774820d1eef2466990f897e6e2d0b1ae9282eb014bd71f87814',)),
         ('MotionNumericDomain.h', None, None,
          ('b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',)),

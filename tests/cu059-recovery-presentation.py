@@ -105,7 +105,7 @@ def proposal(parts):
         UI_STATUS_UPD("EEPROM fault");
         return;
     }
-    if (!loaded || Printer::blockAll) return;
+    if (!loaded || Printer::printJob.machineFaulted()) return;
     if (pending & OrdinaryAlerts) {
         UI_STATUS_UPD("EEPROM check/OK");
         showInformation(recoveryDialogTag(), PSTR("Verify defaults"), PSTR("OK to confirm"));
@@ -116,7 +116,7 @@ def proposal(parts):
     }
 }
 static void reportRecovery() {
-    if (!loaded || Printer::blockAll || Printer::printJob.emergencyLocked()) return;
+    if (!loaded || Printer::printJob.machineFaulted()) return;
     if (pending & OrdinaryAlerts) {
         Com::printErrorFLN(PSTR("EEPROM recovery: verify defaults; acknowledge settings"));
         Com::printFLN(PSTR("EEPROM alert mask: "),pending);

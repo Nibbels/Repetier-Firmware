@@ -110,7 +110,7 @@ def full_home_inputs(tests):
     for anchor in ("    static float mmPerStep(", "    static bool zStepperEnabled()"):
         pieces["home-reference.inc"] += next(line + "\n" for line in printer.splitlines() if line.startswith(anchor))
     pieces["cmp-wait.inc"] = section(read("Printer.cpp"), "bool Printer::needsCMPwait(",
-                                      "// The thermal caller has already revoked heater duty")
+                                      "// Only foreground settings transactions")
     pieces["z-correction.inc"] = section(z_motion, "void ZMotion::configureTravel(",
                                           "bool ZMotion::correctionDelaysQueue()")
     pieces["z-correction.inc"] += section(z_motion, "int32_t ZMotion::stepCorrection()",

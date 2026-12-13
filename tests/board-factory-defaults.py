@@ -93,8 +93,7 @@ MODEL = {
         "MOTOR_CURRENT_NORMAL": "{ 110, 110, 105, 90, 90 }",
         "DEFAULT_PAUSE_MM_Z_PRINT": "30",
         "FET1_DEFAULT_ON": "0",
-        "FET2_DEFAULT_ON": "0",
-        "FET3_DEFAULT_ON": "0"
+        "FET2_DEFAULT_ON": "0"
     },
     "RF2000v2": {
         "UI_PRINTER_NAME": "\"RF2000v2\"",
@@ -121,8 +120,7 @@ MODEL = {
         "MOTOR_CURRENT_NORMAL": "{ 110, 110, 105, 90, 90 }",
         "DEFAULT_PAUSE_MM_Z_PRINT": "30",
         "FET1_DEFAULT_ON": "0",
-        "FET2_DEFAULT_ON": "0",
-        "FET3_DEFAULT_ON": "0"
+        "FET2_DEFAULT_ON": "0"
     }
 }
 

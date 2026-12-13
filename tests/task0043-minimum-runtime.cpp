@@ -32,7 +32,7 @@ struct PrintLine {
 namespace Printer {
 FirstModelLayer senseOffsetMinimum;
 SenseOffsetControl senseOffsetControl{180};
-bool homed=true,blockAll=false,toolHome=false;
+bool homed=true,injectedFault=false,toolHome=false;
 float calibration=1280;
 unsigned calibrationReads=0;
 bool areAxisHomed(){assert(!interruptsEnabled);return homed;}
@@ -51,7 +51,7 @@ struct Z {
 }zMotion;
 struct XY {bool overtravel=false;bool hasQueuedOvertravel(){assert(!interruptsEnabled);return overtravel;}}xyMotion;
 struct Pause {bool ready=true;bool allowsQueueAdvance(){assert(!interruptsEnabled);return ready;}}pause;
-struct Job {bool blocked=false;bool commandsBlocked(){assert(!interruptsEnabled);return blocked;}}printJob;
+struct Job {bool blocked=false;bool machineFaulted() { return injectedFault; } bool commandsBlocked(){assert(!interruptsEnabled);return blocked;}}printJob;
 struct Output {bool inhibited=false;bool blocked(){assert(!interruptsEnabled);return inhibited;}}extrusionOutput;
 struct Cartesian {int32_t z=0;int32_t lastQueuedSteps(uint8_t axis){assert(!interruptsEnabled&&axis==Z_AXIS);return z;}}cartesianPlanner;
 struct Prime {bool running=false;bool active(){return running;}}startLine;
@@ -86,7 +86,7 @@ float StepExecutor::nominalFeedrate_=0;
 static void reset() {
     assert(interruptsEnabled);
     Printer::senseOffsetMinimum=FirstModelLayer{};
-    Printer::homed=true;Printer::blockAll=Printer::toolHome=directActive=false;
+    Printer::homed=true;Printer::injectedFault=Printer::toolHome=directActive=false;
     Printer::calibration=1280;Printer::calibrationReads=0;
     Printer::zMotion={};Printer::xyMotion={};Printer::pause={};
     Printer::printJob={};Printer::extrusionOutput={};Printer::startLine={};
@@ -132,7 +132,7 @@ static void publicationContexts() {
     for(unsigned mask=0;mask<1024;++mask){
         reset();
         Printer::homed=!(mask&1);Printer::zMotion.compensation=!(mask&2);
-        Printer::pause.ready=!(mask&4);Printer::blockAll=mask&8;
+        Printer::pause.ready=!(mask&4);Printer::injectedFault=mask&8;
         Printer::printJob.blocked=mask&16;Printer::extrusionOutput.inhibited=mask&32;
         directActive=mask&64;Printer::xyMotion.overtravel=mask&128;
         Printer::zMotion.overtravel=mask&256;Printer::toolHome=mask&512;
@@ -142,7 +142,7 @@ static void publicationContexts() {
         assert(Printer::senseOffsetMinimum.minimumHeight()==(mask?INT32_MIN:0)
                &&"publication changed the executed minimum");
         Printer::homed=Printer::zMotion.compensation=Printer::pause.ready=true;
-        Printer::blockAll=Printer::printJob.blocked=Printer::extrusionOutput.inhibited=false;
+        Printer::injectedFault=Printer::printJob.blocked=Printer::extrusionOutput.inhibited=false;
         directActive=Printer::xyMotion.overtravel=Printer::zMotion.overtravel=Printer::toolHome=false;
         auto next=flat();publish(next,256);
         assert(bool(next.joinFlags&FLAG_JOIN_FIRST_LAYER)==(mask==0));

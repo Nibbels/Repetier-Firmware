@@ -136,7 +136,7 @@ def pending_advance_gate(z, prefix, graph, root, ins):
         "StepExecutor::serviceCorrectionBetweenSlots();") < timer.index(
         cmp_gate_source) < timer.index("delay = remaining - 1U;")
     assert timer.index("if(Printer::printJob.emergencyLocked())") < timer.index(
-        "if (Printer::blockAll && !PrintLine::mechanicalRetreatActive())")
+        "if (Printer::printJob.machineFaulted() && !(Printer::printJob.retreatActive() && PrintLine::mechanicalRetreatActive()))")
     assert timer.index("cbi(TIMSK1, OCIE1A); // prevent retrigger") < timer.index(
         "OCR1A = 61000;") < timer.index("asm volatile(") < timer.index(
         "uint32_t delay = 3000U;") < timer.index("if (remaining)")

@@ -109,7 +109,7 @@ static void resetHome(HomeCase selected){
     {InterruptProtectedBlock lock;
      assert(senseOffsetControl.beginObservationLocked()&&senseOffsetControl.prepareObservationLocked());}
     checkSelection();
-    scan=prime=paused=blockAll=false;calibration=unlocked=true;
+    scan=prime=paused=false;calibration=unlocked=true;
     printJob=PrintJob{};printJob.admitPrintMotion();
     xyReferenceFlags=0;setXYHomed(xHomedMask,true);setXYHomed(yHomedMask,true);zMotion.setHomed(true);
     assert(isAxisHomed(X_AXIS)&&isAxisHomed(Y_AXIS)&&isAxisHomed(Z_AXIS)&&areAxisHomed());

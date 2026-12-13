@@ -11,11 +11,11 @@ using std::strlen;
 #define UI_ROWS 4
 static const uint8_t LCDLineOffsets[] = {0, 0x40, UI_COLS, 0x40 + UI_COLS};
 namespace Printer {
-bool blockAll=false,error=false;
+bool injectedFault=false,error=false;
 bool isUIErrorMessage(){return error;}
 struct {
     bool locked = false;
-    bool emergencyLocked() const { return locked; }
+    bool machineFaulted() const { return injectedFault || emergencyLocked(); } bool emergencyLocked() const { return locked; }
 } printJob;
 }
 namespace EEPROM {
@@ -153,7 +153,7 @@ static void bootDisplayPriority() {
         panel.nextRow_=panel.transmitColumn_=0;
         panel.refreshPage();bus.clear();
         Printer::error=cause==0;
-        Printer::blockAll=cause==1;
+        Printer::injectedFault=cause==1;
         EEPROM::pending=cause==2;
         panel.menuLevel=cause==3;
         panel.serviceDisplay();
@@ -166,7 +166,7 @@ static void bootDisplayPriority() {
             assert(panel.normalCharacters_==(slot==7));
         }
         checkGlyphs(1); // No DDRAM row is emitted before all eight glyphs.
-        Printer::error=Printer::blockAll=EEPROM::pending=false;
+        Printer::error=Printer::injectedFault=EEPROM::pending=false;
     }
 }
 

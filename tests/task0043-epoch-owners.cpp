@@ -81,7 +81,7 @@ PrintLayers layers{1280};
 PrintJob printJob;
 struct ExtrusionCompensation {void publishRatio(float ratio){assert(!ratio);}} extrusionCompensation;
 IdleStatus idleStatus;
-bool blockAll=false;
+
 struct Pause {
     bool blocked=false;
     bool blocksCalibration()const{return blocked;}
@@ -136,7 +136,7 @@ static PrintLine flat(){
 static void reset(bool higherQueued){
     assert(interruptsEnabled);printJob=PrintJob{};idleStatus.cancel();
     xyReferenceFlags=3;zMotion.setHomed(true);zMotion.enableCompensation();
-    blockAll=direct=pause.blocked=false;waitOK=allowed=allowedAfter=true;pauseAfter=stopInWait=false;
+    direct=pause.blocked=false;waitOK=allowed=allowedAfter=true;pauseAfter=stopInWait=false;
     // Supplied initial selection, followed by actual minimum publication
     // and activation. A queued higher slot does not change executed height.
     senseOffsetMinimum=FirstModelLayer{};

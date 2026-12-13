@@ -7,7 +7,11 @@ in for executed services.
 """
 from avr_peripherals import NormalTimer, WarmAdc
 import hashlib
+import math
 import re
+import struct
+
+from thermal_layout import HEATER
 
 PIN = (0x20, 0x23, 0x26, 0x29, 0x2c, 0x2f, 0x32, 0x100, 0x103, 0x106, 0x109)
 VECTOR_BIT = {21: 2, 22: 4, 23: 1}
@@ -196,8 +200,13 @@ class WarmPeripherals:
             self.outputs.append((0x100, 6))
         if c.img.board == 'RF2000-X44':
             self.outputs.append((0x26, 5))
-        # Only the fitted X44 hotend cooler may be raised after a thermal
-        # pass. No part-fan command is present; PA5 must remain low too.
+        # X45 has a separate foreground owner. Keep PF4 out of the PWM
+        # and lower-IRQ masks, even when the case fan is fitted.
+        if foreground and c.img.board in ('RF2000', 'RF2000v2', 'RF2000-X44'):
+            c.mem[0x30] |= 0x10  # DDRF4, initialized output
+            assert not c.mem[0x31] & 0x10
+        # Of the PWM outputs only the fitted X44 cooler may be raised
+        # after a thermal pass. No part-fan command is present.
         self.off_outputs=[item for item in self.outputs if not
                           (foreground and c.img.board=='RF2000-X44' and item==(0x26,5))]
         for pin, bit in self.outputs + [self.wdi]:
@@ -232,6 +241,36 @@ class WarmPeripherals:
             assert foreground and panel is not None
             from mesh_powered import PoweredLease
             self.power=PoweredLease(self)
+
+    def check_case_fan_rise(self, pc, changed, value):
+        """Only the warm Auto trace with a fresh, hot E0 sample may raise X45."""
+        c = self.c
+        img = c.img
+        assert self.foreground and self.foreground_active and self.current is None
+        assert img.board in ('RF2000', 'RF2000v2', 'RF2000-X44')
+        assert changed == 0x10 and value & 0x10 and c.mem[0x30] & 0x10
+        fan = 'CaseFan::service()'
+        owner = 'Extruder::manageTemperatures()'
+        assert img.symbols[fan] <= pc < img.symbols[fan] + img.sizes[fan]
+        assert img.code[pc][:3] == (2, 'sbi', ('0x11', '4'))
+        assert c.return_stack
+        call = c.return_stack[-1] - 4
+        assert img.symbols[owner] <= call < img.symbols[owner] + img.sizes[owner]
+        assert img.code[call][:2] == (4, 'call') and int(img.code[call][2][0], 0) == img.symbols[fan]
+        mode = ram_symbol(img, 'CaseFan12_GLOBAL__N_18selectedE')
+        assert img.sizes[mode] == 1 and c.symget(mode, 1) == 0
+        ledger = ram_symbol(img, 'ThermalEmergency12_GLOBAL__N_16ledgerE')
+        assert not any(c.mem[img.addr(ledger):img.addr(ledger) + img.sizes[ledger]])
+        readings = ram_symbol(img, 'controllerReadings')
+        assert img.sizes[readings] == 5 * (img.sizes['tempController'] // 2)
+        assert c.symget(readings, 1, 4) == 2  # ReadingState::Control
+        age = (self.get('elapsedMs', 4) - c.symget(readings, 4)) & 0xffffffff
+        assert age <= 100
+        e0 = c.get(img.addr('tempController'), 2)
+        assert c.mem[e0 + HEATER['pwmIndex']] == 0 and c.mem[e0 + HEATER['sensorType']]
+        start = e0 + HEATER['currentTemperatureC']
+        temperature = struct.unpack('<f', bytes(c.mem[start:start + 4]))[0]
+        assert math.isfinite(temperature) and temperature >= 50.0
 
     def get(self, name, size=1):
         return self.c.symget(self.names[name], size)
@@ -577,8 +616,13 @@ class WarmPeripherals:
                     allowed_bits=sum(1<<b for p,b in self.outputs+[self.wdi] if p+2==addr)
                     assert self.current['vector']==22 and not changed & ~allowed_bits, (
                         'lower IRQ changed another GPIO owner', self.current['vector'],hex(addr),changed)
+                case_fan = addr == 0x31 and changed & 0x10
+                if case_fan:
+                    self.check_case_fan_rise(pc, changed, value)
                 if self.foreground_active and not lcd:
                     allowed_bits=sum(1<<b for p,b in self.outputs if p+2==addr)
+                    if case_fan:
+                        allowed_bits |= 0x10
                     if self.power is not None and self.c.img.board=='RF1000' and addr==0x25 and changed&128:
                         assert self.power.thermal<=pc<self.power.thermal_end and self.c.mem[0x24]&128
                         allowed_bits|=128 # RF1000 temperature demand LED, not a heater

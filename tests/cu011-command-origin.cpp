@@ -49,7 +49,7 @@ MoveTarget moveTarget;
 PrintJob printJob;
 float feedrate=10;
 uint16_t feedrateMultiply=100;
-bool blockAll=false;
+
 bool areAxisHomed() { return homed; }
 bool heatingInhibited() { return false; }
 float flowMultiplier() { return 1; }
@@ -61,7 +61,7 @@ bool queueGCodeCoordinates(GCode*);
 bool queueRelativeMMCoordinates(float,float,float,float,float,bool,QueueMoveMode,uint16_t);
 }
 bool isMovingAllowed() {
-    return !Printer::blockAll && !Printer::printJob.hostCommandsBlocked();
+    return !Printer::printJob.machineFaulted() && !Printer::printJob.hostCommandsBlocked();
 }
 
 struct Observation {
@@ -112,7 +112,7 @@ void reset() {
     Printer::gcodeModes=GCodeModes{};
     Printer::feedrate=10;
     Printer::inactivity.calls=0;
-    Printer::blockAll=false;
+
     Com::info.clear(); Com::error.clear();
     observed=Observation{};
     result=QueueMoveResult::Published;
@@ -198,7 +198,7 @@ int main() {
         if (deny==1) homed=false;
         if (deny==2) profile=false;
         if (deny==3) waitReady=false;
-        if (deny==4) Printer::blockAll=true;
+        if (deny==4) Printer::printJob.beginMechanicalStop();
         if (deny==5) Printer::printJob.beginTransportEmergency();
         dispatch(GCodeInput::host(1,0x0108,5,0,1200));
         assert(!observed.calls && !Printer::printJob.isPrinting());

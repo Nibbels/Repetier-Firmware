@@ -102,8 +102,8 @@ struct InterruptProtectedBlock { InterruptProtectedBlock(){} ~InterruptProtected
 namespace HAL { millis_t now; millis_t timeInMilliseconds(){return now;}
 uint8_t readFlashByte(const char* p){return uint8_t(*p);} }
 namespace Printer {
-    bool blockAll, terminal, completion;
-    struct Job {bool emergencyLocked(){return terminal;}bool externalChangesBlocked(){return completion||terminal;}} printJob;
+    bool injectedFault, terminal, completion;
+    struct Job {bool machineFaulted() { return injectedFault || emergencyLocked(); } bool emergencyLocked(){return terminal;}bool externalChangesBlocked(){return completion||terminal;}} printJob;
     struct Inactivity {void recordActivity(millis_t t){assert(t==HAL::now);events.push_back(Activity);}} inactivity;
     bool canStartPanelJog(){return false;}
     struct PauseOwner {bool isSettled(){return false;} bool manualExtrusionActive(){return false;}
@@ -185,7 +185,7 @@ static void reset(unsigned page,unsigned level=0){
     if(level)uid.menu[1]=const_cast<UIMenuData*>(&ui_menu_main);
     uid.menu[2]=const_cast<UIMenuData*>(&ui_menu_main);
     events.clear();brakes=0;scan=error=recovery=lines=false;ackAllowed=homeAllowed=light=true;
-    Printer::blockAll=Printer::terminal=Printer::completion=false;HAL::now=123;contacts=0;
+    Printer::injectedFault=Printer::terminal=Printer::completion=false;HAL::now=123;contacts=0;
 }
 // Inject a key edge and release at the ISR/foreground boundary.
 static void press(unsigned pin){
@@ -239,11 +239,11 @@ int main(){
         UI_ACTION_RF_HEAT_BED_UP,UI_ACTION_RF_HEAT_BED_DOWN,UI_ACTION_RF_EXTRUDER_RETRACT,
         UI_ACTION_RF_EXTRUDER_OUTPUT,UI_ACTION_RF_CONTINUE,UI_ACTION_RF_PAUSE};
     for(unsigned i=0;i<n;++i)for(unsigned k=0;k<11;++k)for(unsigned flags=0;flags<32;++flags){
-        reset(i);light=flags&1;scan=flags&2;Printer::completion=flags&4;Printer::terminal=flags&8;Printer::blockAll=flags&16;
+        reset(i);light=flags&1;scan=flags&2;Printer::completion=flags&4;Printer::terminal=flags&8;Printer::injectedFault=flags&16;
         contacts=1u<<k;const int key=uid.ui_check_keys();assert(key==keys[k]);uid.executeAction(key);
         const bool mod=expected[i]==&ui_page_mod;
         unsigned page=i,level=0;std::vector<int> want;
-        if(!Printer::terminal&&Printer::blockAll){
+        if(!Printer::terminal&&Printer::injectedFault){
             if(k==0||k==9)want={Reset};
         }else if(!Printer::terminal){
             if(k==0){assert(uid.menu[1]==&ui_menu_main && uid.invalidations==1);level=1;}

@@ -98,7 +98,8 @@ int main() {
     };
     using T = PrintJob::Terminal;
     const T terminals[] = {T::None, T::MotionPending, T::MotionDisposed, T::Transport,
-                           T::Thermal, T::DiagnosticStorage, T::HeatWait};
+                           T::Thermal, T::DiagnosticStorage, T::HeatWait,
+                           T::Settings, T::MechanicalReady, T::MechanicalActive, T::MechanicalDone};
     static_assert(MENU_MODE_PAUSED == 4 && MENU_MODE_PRINTING == 16, "historical menu masks");
     static_assert(MENU_MODE_RUNNING == 32 && MENU_MODE_HOMING == 64 && MENU_MODE_BUSY == 84,
                   "derived panel masks do not replace lifecycle state");
@@ -125,7 +126,11 @@ int main() {
                     j == J::Braking || j == J::BrakingOutput ||
                     j == J::Draining || j == J::DrainingOutput ||
                     j == J::CancellingStoppedOutput;
-                const bool expectedBusy = t == T::None && busyPhase;
+                const bool local = t == T::None || t == T::Settings ||
+                    t == T::MechanicalReady || t == T::MechanicalActive || t == T::MechanicalDone;
+                const bool expectedBusy = local && busyPhase;
+                assert(Printer::printJob.machineFaulted() == (t != T::None));
+                assert(Printer::printJob.emergencyLocked() == !local);
                 const uint8_t expected = (oldPaused ? 4 : 0) | (expectedBusy ? 16 : 0);
                 assert(Printer::pause.menuPauseActive() == oldPaused);
                 assert(Printer::pause.isPaused() == (p != P::Running));

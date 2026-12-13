@@ -232,7 +232,7 @@ bool sessionClean() {
 bool motionContext() {
     return Printer::startLine.active() && !Printer::startLine.skipRequested()
         && Printer::pause.allowsQueueAdvance() && !PrintLine::directMoveActive()
-        && !Printer::blockAll && !Printer::printJob.commandsBlocked()
+        && !Printer::printJob.machineFaulted() && !Printer::printJob.commandsBlocked()
         && !Printer::extrusionOutput.blocked() && Printer::areAxisHomed()
         && Printer::zMotion.compensationEnabled()
         && !Printer::xyMotion.hasQueuedOvertravel() && !Printer::zMotion.hasQueuedOvertravel();

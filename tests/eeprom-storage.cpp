@@ -131,18 +131,19 @@ namespace Printer {
     void disableAllSteppersNow(){} void updateDerivedParameter(){} void applyAdvanceSettings(){}
 }
 namespace AccessoryOutputs {
-    enum class Output : uint8_t { CaseLight, Mains, Fet1, Fet2, Fet3 };
-    char states[5]{};
+    enum class Output : uint8_t { CaseLight, Mains, Fet1, Fet2 };
+    char states[4]{};
     char state(Output o){return states[static_cast<uint8_t>(o)];}
     void stage(Output o,char v){states[static_cast<uint8_t>(o)]=v;}
 }
-// Record the CaseFan owner boundary. Its GPIO/timer implementation has its own
-// replay; this fixture executes the actual EEPROM codec and live publication.
+// Record the CaseFan owner boundary. Its actual GPIO/temperature behavior
+// has a separate replay; this fixture executes the codec and live publication.
+#include "CaseFan.h"
 namespace CaseFan {
-    bool automaticEnabled=true;
+    Mode selected=Mode::Auto;
     unsigned restores=0;
-    bool enabled(){return automaticEnabled;}
-    void restoreEnabled(bool on){automaticEnabled=on;++restores;}
+    Mode mode(){return selected;}
+    void restoreMode(Mode mode){selected=mode;++restores;}
 }
 #include "preheat-owner.inc"
 #include "EepromZoneDefaults.h"
@@ -164,7 +165,6 @@ static bool projectRestored(uint8_t id,uint8_t* data,uint8_t n) {
     case Geometry:
         assert(Printer::stepsPerMm(X_AXIS)==Printer::stepsPerMm(Y_AXIS));
         w.f32(Field::F_XYAXIS_STEPS_PER_MM,Printer::stepsPerMm(X_AXIS));
-        w.u32(Field::ReservedYSteps,0);
         w.f32(Field::F_ZAXIS_STEPS_PER_MM,Printer::stepsPerMm(Z_AXIS));
         for(uint8_t a=0;a<3;++a) {
             w.f32(shifted(Field::F_X_LENGTH,4*a),Printer::axisLengthMm(a));
@@ -238,10 +238,8 @@ static bool projectRestored(uint8_t id,uint8_t* data,uint8_t n) {
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
         w.u8(Field::F_RF_FET1_MODE,FET1_IS_ACCESSORY?AccessoryOutputs::state(AccessoryOutputs::Output::Fet1):0);
         w.u8(Field::F_RF_FET2_MODE,FET2_IS_ACCESSORY?AccessoryOutputs::state(AccessoryOutputs::Output::Fet2):0);
-#if FET3_IS_ACCESSORY
-        w.u8(Field::F_RF_FET3_MODE,AccessoryOutputs::state(AccessoryOutputs::Output::Fet3));
-#elif X45_IS_CASE_FAN
-        w.u8(Field::F_RF_FET3_MODE,!CaseFan::enabled());
+#if X45_IS_CASE_FAN
+        w.u8(Field::F_RF_FET3_MODE,uint8_t(CaseFan::mode()));
 #else
         w.u8(Field::F_RF_FET3_MODE,0);
 #endif
@@ -271,21 +269,21 @@ static void verifyCaseFanLive(EepromZones::LiveSettings& live,EepromZones::Facto
     const unsigned before=CaseFan::restores;
     for(unsigned raw=0;raw<256;++raw) {
         data[offset]=uint8_t(raw);
-        const bool acceptable=raw<=(X45_IS_CASE_FAN?1U:0U);
-        CaseFan::automaticEnabled=false;
+        const bool acceptable=raw<=(X45_IS_CASE_FAN?2U:0U);
+        CaseFan::selected=CaseFan::Mode::Off;
         assert(validBlock(Lighting,data,length(Lighting))==acceptable);
         assert(live.applyBlock(Lighting,data,length(Lighting),0)==acceptable);
-        assert(CaseFan::enabled()==(X45_IS_CASE_FAN && raw==0));
+        assert(uint8_t(CaseFan::mode())==(X45_IS_CASE_FAN && acceptable?raw:1));
         if(acceptable) {
             assert(projectRestored(Lighting,out,length(Lighting)));
             assert(!memcmp(data,out,length(Lighting)));
         }
     }
-    assert(CaseFan::restores==before+(X45_IS_CASE_FAN?2U:0U));
+    assert(CaseFan::restores==before+(X45_IS_CASE_FAN?3U:0U));
     assert(defaults(Lighting,data,length(Lighting)));
     assert(live.applyBlock(Lighting,data,length(Lighting),0));
-    assert(CaseFan::enabled()==bool(X45_IS_CASE_FAN));
-    puts("CaseFan actual live record: legacy zero, saved Off, all 256 byte values and RF1000 exclusion PASS");
+    assert(CaseFan::mode()==(X45_IS_CASE_FAN?CaseFan::Mode::Auto:CaseFan::Mode::Off));
+    puts("CaseFan actual live record: legacy Auto/Off, new On, all 256 byte values and RF1000 exclusion PASS");
 }
 static void verifyIdleLive(EepromZones::LiveSettings& live) {
     using namespace EepromZones;
@@ -471,7 +469,7 @@ static void zoneOwnerRoundTrip(){
     BlockDecoder captured(Geometry,capturedGeometry,length(Geometry));
     assert(captured.u8(Field::F_RF_MICRO_STEPS_XY)==6);
     assert(Printer::stepsPerMm(X_AXIS)==160.25f && Printer::stepsPerMm(Y_AXIS)==160.25f);
-    assert(captured.f32(Field::F_XYAXIS_STEPS_PER_MM)==160.25f && !captured.u32(Field::ReservedYSteps));
+    assert(captured.f32(Field::F_XYAXIS_STEPS_PER_MM)==160.25f);
     assert(captured.f32(Field::F_ZAXIS_STEPS_PER_MM)==1249.75f);
     // One E mode applies to both physical outputs, with fitted calibration.
     BlockEncoder tool(ECalibration,before[ECalibration],length(ECalibration));

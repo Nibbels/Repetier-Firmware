@@ -729,7 +729,7 @@ ISR(TIMER1_COMPA_vect) {
     ZMotion::accountCompare(OCR1A);
     // Mechanical block is also a motion fence. No stale queued, direct,
     // compensation or control task may run while the foreground unwinds.
-    if (Printer::blockAll && !PrintLine::mechanicalRetreatActive()) {
+    if (Printer::printJob.machineFaulted() && !(Printer::printJob.retreatActive() && PrintLine::mechanicalRetreatActive())) {
         stepperWait = 0;
         OCR1A = 3000;
         ZMotion::observeTopWrite();
@@ -795,7 +795,7 @@ ISR(TIMER1_COMPA_vect) {
         // direct request. Decide the active motion owners before it, while
         // Timer1 is self-masked and interrupts are still closed.
         const bool directActive = PrintLine::directMoveActive();
-        if (!Printer::blockAll &&
+        if (!Printer::printJob.machineFaulted() &&
             (Printer::printJob.stopBraking() || directActive || !Printer::pause.allowsQueueAdvance()) &&
             StepExecutor::queuedMotionMoving()) {
             // Pending direct/pause is not yet a physical owner: finish
@@ -1307,7 +1307,7 @@ void ExtrusionOutput::setStepInterval(uint32_t ticks) {
 
 void ExtrusionOutput::startTimer(int16_t pending, uint8_t mask) {
     if (!pending || blocked() || !stepInterval_ ||
-        heaterLeaseFailed || Printer::blockAll)
+        heaterLeaseFailed || Printer::printJob.machineFaulted())
         return;
 
     const int8_t direction = pending > 0 ? 1 : -1;
@@ -1337,7 +1337,7 @@ void ExtrusionOutput::stopTimer() {
 void ExtrusionOutput::serviceTimerCompare() {
     // Lease expiry is latched before entering this method. Do not emit
     // another pulse while the foreground terminal transaction catches up.
-    if (blocked() || heaterLeaseFailed || Printer::blockAll || !stepInterval_) {
+    if (blocked() || heaterLeaseFailed || Printer::printJob.machineFaulted() || !stepInterval_) {
         resetClock();
         return;
     }

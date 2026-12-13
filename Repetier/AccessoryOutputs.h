@@ -6,9 +6,6 @@
 namespace AccessoryOutputs {
 enum class Output : uint8_t {
     CaseLight, Mains, Fet1, Fet2,
-#if FET3_IS_ACCESSORY
-    Fet3,
-#endif
 };
 // Keep EEPROM staging distinct from GPIO application; raw char values preserve the ABI.
 char state(Output output);

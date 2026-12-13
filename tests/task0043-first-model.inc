@@ -150,7 +150,7 @@ static void strictBoot(){
     PrintLine::queue=MoveQueue{};PrintLine::direct=PrintLine{};PrintLine::replayQueuePublication=true;
     PrintLine::linesCount=0;PrintLine::stopRequests=0;StepExecutor::queueMoving=false;
     Printer::printJob=PrintJob{};Printer::pause=PrintPause{};Printer::pause.restoreDefaultParking();
-    Printer::startLine=StartLine{};Printer::blockAll=false;Printer::outputSafetyLatched=false;
+    Printer::startLine=StartLine{};Printer::outputSafetyLatched=false;
     Printer::axesHomed=true;Printer::xyHomed[0]=Printer::xyHomed[1]=true;Printer::toolRehomeAxes=0;
     Printer::extrusionOutput=ExtrusionOutput{};Printer::extrusionOutput.setStepInterval(15);
     Printer::extrusionCompensation=ExtrusionCompensation{};
