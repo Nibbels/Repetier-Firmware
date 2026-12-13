@@ -13,8 +13,7 @@ Task0034 integrated the new settings owner in [#102](https://github.com/Nibbels/
 | 0x0820–0x0ABF | Slots 01–21, fixed feature blocks |
 | 0x0AC0–0x0ADF | Retired slot 22 (usage); do not reuse |
 | 0x0AE0–0x0BFF | Unallocated feature slots 23–31 |
-| 0x0C00–0x0DFF | Not owned by settings or diagnostic ring |
-| 0x0E00–0x0FFF | Diagnostic ring (16 × 32 B), independent of settings |
+| 0x0C00–0x0FFF | 1 KiB outside the settings bank. [Diagnostic history](#diagnostic-and-external-eeprom-boundaries) is external. |
 
 ATmega2560 EEPROM is 4096 B. Settings slots are 32 B, address 0x0800 + 32 × ID. Feature offset 0–1 CRC16, offset 2 exact payload length, offset 3 onward at most 29 payload bytes. Slot 00 has magic/version/profile/header CRC16/master CRC32, intent and inverse, state and inverse, alerts and inverse. State values: Preparing 0x3C, Writing 0x5A, Clean 0xA5. Exact offsets and canonical values are in the layout source, not a duplicate manual field table.
 
@@ -41,9 +40,13 @@ M205 reports the supported inventory; M206 checks syntax, exact field address/ty
 
 ### Shared XY calibration
 
-M205 reports **XY [steps/mm]** once. M206 accepts the common binary32 value at 0x0823 (2083). The former Y address 0x0827 (2087) is absent from both the host inventory and the internal patch table. The four reserved bytes must be zero. Both axes use 152.38 steps/mm at the factory setting of 32 microsteps. Their travel limits, speeds and accelerations remain independent. Changing XY microsteps rescales the common value once and validates it against both travels. Z and the extruder calibrations are independent.
+M205 reports **XY [steps/mm]** once. M206 accepts the common binary32 value at 0x0823 (2083). Both axes use 152.38 steps/mm at the factory setting of 32 microsteps. Their travel limits, speeds and accelerations remain independent. Changing XY microsteps rescales the common value once and validates it against both travels. Z and the extruder calibrations are independent.
 
-**Upgrade impact.** Even equal nonzero values in the former split layout require Geometry recovery. With only this block affected, startup restores factory XY and Z scales, all three travels and XY mode, revokes stored meshes and requests acknowledgment. Check these settings and rescan before relying on compensation. A second boot after acknowledgment keeps the valid new record. The general recovery rules above still apply if additional blocks are invalid. [Tests and resource comparison](task0044-xy-calibration.md)
+**Two different EEPROM layouts.** [community_development](https://github.com/Nibbels/Repetier-Firmware/blob/49a60a97eefb5dbd5b5eeea4344f090979c2d070/Repetier/Eeprom.h#L29-L30) stored X and Y at 0x0003 and 0x0007 in the lower bank. The new settings service leaves that bank alone and imports neither value.
+
+Earlier schema-6 development builds stored a separate Y value at 0x0827 (2087) in the upper bank. [Bytes 0x0827–0x082A](../Repetier/EepromZoneFieldDefinitions.h) are now reserved inside the CRC-covered Geometry payload. They have no host or internal patch entry. [Defaults](../Repetier/EepromZoneDefaults.h) write zero and [validation](../Repetier/EepromZoneValidation.h) requires zero. A future Geometry field can reuse these four bytes with a corresponding format and validation change. The 32-byte slot stays the same size.
+
+**Upgrade impact.** A nonzero former Y value in the upper bank triggers Geometry recovery even if X and Y were identical and the CRC is valid. With only this block affected, startup restores factory XY and Z scales, all three travels and XY mode, revokes stored meshes and requests acknowledgment. Check these settings and rescan before relying on compensation. A second boot after acknowledgment keeps the valid new record. The general recovery rules above still apply if additional blocks are invalid. [Tests and resource comparison](task0044-xy-calibration.md)
 
 ### Case fan preference
 
@@ -73,9 +76,17 @@ Existing CRC-valid schema-5 records within the previous storage domain are not r
 
 ## Diagnostic and external EEPROM boundaries
 
-[DiagnosticHistory](../Repetier/DiagnosticHistory.h) / [EepromZoneAvr.cpp](../Repetier/EepromZoneAvr.cpp) own the internal 16-entry ring at 0x0E00. [EventLog](../Repetier/EventLog.h) uses 32-byte records, version 1 and commit marker 0xA7; invalidate an old record before updating its body, commit last, verify readback. A single foreground service owns storage; capture thermal/scan failures without delaying fail-off or retreat. Read-only M3950 history is not the active fault latch, permission, settings restore, or normal usage accounting. Preserve its separate arbitration and bounded nonblocking reporting; it must not wait on serial or storage under a mask.
+The [diagnostic service](../Repetier/EepromZoneAvr.cpp) and [mesh storage](../Repetier/BedMeshStorage.h) share the external I²C EEPROM at device address 0x50. The following offsets are relative to that device.
 
-External I2C 0x50 owns the compensation mesh (see [scan/mesh persistence](z-offset/scans-and-persistence.md)); external 0x51 is board identity on the RF2000 family, absent on RF1000. These are separate address spaces, not spare internal slots. Never erase board identity as part of settings reset. External sector zero also stages the absolute mesh image during an M3902 transfer. A fixed external commit marker and separate target identify unfinished transfers until the internal Z-offset zone, destination and normal selector are committed. The mesh owner handles invalidation and compatibility; do not silently reuse a mesh after changed geometry.
+| External 0x50 range (inclusive) | Purpose |
+|---|---|
+| 0x0000–0x3FFF | [Diagnostic ring](../Repetier/EventLogPage.h), 256 slots of one 64-byte page each. The current record uses 56 bytes per page. |
+| 0x4000–0x7BFF | [Format-10 profiles](../Repetier/BedMeshProfile.h), 1,536 bytes each. Slot 0 holds the flat/off profile. Slots 1–9 hold measured meshes. |
+| 0x7C00–0x7C3F | Dedicated [profile selector page](../Repetier/BedMeshProfileStore.h) |
+
+[DiagnosticMedia](../Repetier/EventLogMedia.h) bounds each transfer to the diagnostic region. A single foreground service owns the ring. It must keep other users of the same EEPROM address pointer out during an active transfer. Capture thermal and scan failures without delaying fail-off or retreat. [M3950](../Repetier/DiagnosticHistory.h) reads history only. It has no authority over the active fault latch, admission or settings recovery. Reporting must remain bounded and must never wait on storage or serial under an interrupt mask. See the [page replay](../tests/cu066-page-transaction.py) and [integrated history replay](../tests/task0034-event-log-integrated.py).
+
+[M3902 Z0](z-offset/scans-and-persistence.md#critical-transfer-operation-m3902-z0) updates the current profile header or saves and verifies a different destination before selecting it. It does not stage data in the diagnostic region. Geometry recovery invalidates stored profiles. The separate [board identity device](../Repetier/RF.cpp) at 0x51 is present on the RF2000 family and absent on RF1000. Never erase board identity during a settings reset.
 
 ## Qualification and historical records
 
