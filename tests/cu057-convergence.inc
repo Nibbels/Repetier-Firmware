@@ -7,18 +7,26 @@
         for (auto* t : tempController) t->setTargetTemperature(0);
         stride = 100;
         now = UINT32_MAX - 10000;
+        const bool cooling = std::strstr(name, "-cool");
         const bool waitAll = std::strstr(name, "-all");
         const bool slow = std::strstr(name, "-slow");
         const bool control = std::strstr(name, "-control");
-        auto& h = slow ? bed : c;
+        const bool hotend = !slow || std::strstr(name, "-hotend");
+        auto& h = hotend ? c : bed;
         temperatureAdcValues[h.adcIndex()] = 300;
         service();
         const float initial = h.currentTemperatureC;
-        const float target = initial + 3;
+        const float target = initial + (cooling ? (slow ? -12 : -3) : 3);
         assert(h.setTargetTemperature(target));
         service();
         assert(h.readingFresh() && h.isDecoupleHold() && !h.withinTargetTolerance(2));
-        assert(h.withinTargetTolerance(4) && HAL::outputDuty(h.pwmIndex) > 0);
+        assert(h.withinTargetTolerance(4) == !(cooling && slow));
+        assert((HAL::outputDuty(h.pwmIndex) == 0) == cooling);
+        if (waitAll) {
+            temperatureAdcValues[c.adcIndex()] = 300;
+            service();
+            assert(c.setTargetTemperature(c.currentTemperatureC));
+        }
         const millis_t started = now;
         GCode command{};
         if (control) {
@@ -36,28 +44,43 @@
         } else if (!slow) {
             waitForHotend(&command);
             assert(now - started == 300100 && Printer::holdBeforeHeatWaitCut[0]);
-            assert(Printer::dutyBeforeHeatWaitCut[0] == 254);
+            assert(Printer::dutyBeforeHeatWaitCut[0] == (cooling ? 0 : 254));
             assertHeatWaitAbort();
         } else {
-            // Counterexample to borrowing Full's 1 C/12 s inside Hold.
-            // No change for 20 s, then one count every 10 s. M116 also
-            // requires the other channel to remain freshly ready.
-            if (waitAll) {
-                temperatureAdcValues[c.adcIndex()] = 300;
-                service();
-                assert(c.setTargetTemperature(c.currentTemperatureC));
+            if (cooling) {
+                // One raw step every 8 s, close to the observed late bed
+                // slope. Same prescribed input for both callers, not a
+                // measured active cooling command or a hotend model.
+                duringWait = [] {
+                    assert(visits <= 3680);
+                    for (auto* heater : tempController) {
+                        if (!heater->heatingRequested() || heater->withinTargetTolerance(2)) continue;
+                        assert(heater->readingFresh() && !HAL::outputDuty(heater->pwmIndex));
+                        if (visits % 80 == 0) --temperatureAdcValues[heater->adcIndex()];
+                    }
+                };
+            } else {
+                // No change for 20 s, then one count every 10 s.
+                duringWait = [] {
+                    assert(visits <= 700);
+                    if (visits > 200 && visits % 100 == 0) ++temperatureAdcValues[bed.adcIndex()];
+                };
             }
-            duringWait = [] {
-                assert(visits <= 700);
-                if (visits > 200 && visits % 100 == 0) ++temperatureAdcValues[bed.adcIndex()];
-            };
-            if (waitAll) waitForTemperatures();
-            else waitForBed(&command);
-            assert(visits == 700 && h.readingFresh() && h.withinTargetTolerance(2));
-            assert(h.currentTemperatureC > initial && h.targetTemperatureC == target);
-            if (waitAll) assert(c.readingFresh() && c.withinTargetTolerance(2));
-            else assert(Printer::idleStatus.schedules == 1);
-            assert(!Printer::heatWaitCalls && !Printer::heatingInhibited());
+            if (hotend) {
+                waitForHotend(&command);
+                assert(now - started == 300100 && Printer::holdBeforeHeatWaitCut[0]);
+                assert(!Printer::dutyBeforeHeatWaitCut[0] && Printer::targetBeforeHeatWaitCut[0] == target);
+                assert(h.currentTemperatureC < initial && h.currentTemperatureC > target + 2);
+                assertHeatWaitAbort();
+            } else {
+                if (waitAll) waitForTemperatures();
+                else waitForBed(&command);
+                assert(cooling ? (visits == 3280 || visits == 3680) : visits == 700);
+                assert(h.readingFresh() && h.withinTargetTolerance(2) && h.targetTemperatureC == target);
+                if (waitAll) assert(c.readingFresh() && c.withinTargetTolerance(2));
+                else assert(Printer::idleStatus.schedules == 1);
+                assert(!Printer::heatWaitCalls && !Printer::heatingInhibited());
+            }
         }
         std::printf("CU057 %s: %u ms, measured %.3f, target %.3f, duty %u, abort %u\n",
                     name, unsigned(now - started), double(h.currentTemperatureC),

@@ -2319,6 +2319,8 @@ def main():
         "stop-target-admission", "passive-target-policy", "passive-target-absolute",
         "convergence-heat-control", "convergence-heat-wait", "convergence-heat-pause",
         "convergence-heat-slow", "convergence-heat-slow-all",
+        "convergence-cool-wait", "convergence-cool-pause", "convergence-cool-slow",
+        "convergence-cool-slow-all", "convergence-cool-slow-hotend",
         "cu057-no-rise", "cu057-plateau-hotend", "cu057-plateau-wrap", "cu057-phase-gap",
         "cu057-plateau-bed", "cu057-plateau-pause", "cu057-plateau-all", "cu057-slow-bed",
         "cu057-cooling", "cu057-cooling-stalled",
