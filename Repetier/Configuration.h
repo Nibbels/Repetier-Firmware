@@ -351,7 +351,6 @@ Overridden if EEPROM activated. */
 /** \brief  Turn the case light on/off per default */
 #define CASE_LIGHTS_DEFAULT_ON              0
 
-/** \brief Define the on temperature and the off delay for the fan */
+/** \brief Measured heater temperature threshold for X45 Auto mode [°C]. */
 #define CASE_FAN_ON_TEMPERATURE             50                                                  // [°C]
-#define CASE_FAN_OFF_DELAY                  60000                                               // [ms]
 

@@ -61,27 +61,24 @@ The former Y float and its zero placeholder have both been removed. Putting the 
 
 ### Case fan preference
 
-For X45's case-fan role, the existing `F_RF_FET3_MODE` byte stores **0 = Auto,
-1 = Off**. Previously valid case-fan records already contained zero, so a
-normal firmware update retains automatic operation. Factory defaults also
-write zero. The alternative FET3 accessory role keeps its original 0 = Off,
-1 = On meaning. The field address, Lighting record length and schema identity
-are unchanged; values outside the role's admitted domain still trigger the
-normal semantic recovery path.
+The existing X45 `F_RF_FET3_MODE` byte stores **0 = Auto, 1 = Off, 2 = On**.
+Factory defaults and existing valid zero/one values retain their meaning.
+The former alternative FET3 accessory role is retired. The field address,
+Lighting record length and schema identity are unchanged; values outside
+0..2 on RF2000/v2 (or nonzero on RF1000) trigger normal semantic recovery.
 
-The Ports menu stores the selected mode through the settings owner. Boot loads
-that choice before CaseFan initializes its output low; a subsequent hot target
-can start it only in Auto mode. A successful runtime Restore Defaults likewise
-initializes the case fan safely and restores Auto. M3120/M3121 change only the
-live mode/delay, and M3300 P3 changes only the live output. The M205 description
-states the stored case-fan byte meaning, while M206 remains read-only for that
-field. M206 edits to other Lighting fields preserve the current volatile
-case-fan mode, output and pending cooldown. Thermal override and terminal
-reset never write this preference.
+The Ports menu stores the selected mode through the settings owner. Boot
+restores it before X45 GPIO initialization. On starts at initialization, Off
+stays low in normal operation, and Auto uses the measured temperature tick
+(unknown enabled sensors request cooling until valid measurements exist).
+Runtime Restore Defaults restores Auto. M205 describes the stored mode;
+M206 remains read-only for that field, and edits to other Lighting fields
+do not drive X45 or change its stored mode. No volatile host mode or timer
+remains. Thermal override and terminal reset never write the preference.
 
 ### Stepper inactivity timeout (CU-002)
 
-M84 S accepts whole seconds 0..3600; 0 disables the stepper inactivity timer. M84 without S retains its explicit motor shutdown path. The panel and M206 stepper idle timeout use the same maximum (3600000 ms); the M206 address/type and EEPROM field size are unchanged. Invalid M84/M206 values are rejected, not wrapped or silently applied. The separate system shutdown timer and M3121 case-fan delay retain their existing policy.
+M84 S accepts whole seconds 0..3600; 0 disables the stepper inactivity timer. M84 without S retains its explicit motor shutdown path. The panel and M206 stepper idle timeout use the same maximum (3600000 ms); the M206 address/type and EEPROM field size are unchanged. Invalid M84/M206 values are rejected, not wrapped or silently applied. The former M3121 case-fan delay is retired; X45 Auto uses measured temperature.
 
 Existing CRC-valid schema-5 records within the previous storage domain are not reclassified as corrupt just because the stepper timeout exceeds the new limit. The live owner and M205 report bound that stored preference to 3600000 ms; no EEPROM write or recovery alert occurs solely for the legacy value. Explicit valid edits replace the stored value. CRC/length errors and out-of-domain storage corruption still use the existing recovery policy. Do not silently clamp other System fields or reset the whole zone.
 

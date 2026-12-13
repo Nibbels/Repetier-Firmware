@@ -97,7 +97,7 @@ List of placeholder:
 %of : flow multiplier
 %o0..9 : Output level extruder 0..9 is % including %sign
 %ob : Output level heated bed
-%oc : X45 case fan permission, Auto/Off
+%oc : X45 mode, Off/Auto 50°C+/On
 %%% : The % char
 %x0 : X position
 %x1 : Y position

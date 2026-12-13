@@ -112,7 +112,5 @@
 // 24 V FET output defaults (1 = on, 0 = off).
 #define FET1_DEFAULT_ON 0
 #define FET2_DEFAULT_ON 0
-// The case fan uses FET3 on X45. Its startup state is set by the fan configuration.
-#define FET3_DEFAULT_ON 0
 
 #include "RFx000Defaults.h"

@@ -22,12 +22,7 @@ def section(source,a,b):
 labels=set(re.findall(r"Com::(t\w+)",inventory))|{"tEPR0","tEPR1","tEPR2","tEPR3","tExtrDot"}
 strings=dict(re.findall(r'^FSTRINGVALUE\(Com::(t\w+), ("(?:[^"\\]|\\.)*")\)',comm,re.M))
 assert labels<=strings.keys(), labels-strings.keys()
-case_fan_label=section(comm,"#if X45_IS_CASE_FAN\nFSTRINGVALUE(Com::tEPRFET3Mode,","\n#endif")+"\n#endif\n"
-# Keep the actual conditional block: a dict of literals would silently select
-# the last (#else) declaration for every board, regardless of its real role.
-definitions="\n".join(f"const char {k}[]={strings[k]};" for k in sorted(labels-{"tEPRFET3Mode"}))
-definitions+="\n"+re.sub(r'FSTRINGVALUE\(Com::(t\w+), ("(?:[^"\\]|\\.)*")\)',
-                         lambda m:f"const char {m[1]}[]={m[2]};",case_fan_label)
+definitions="\n".join(f"const char {k}[]={strings[k]};" for k in sorted(labels))
 case_fan=(fw/"CaseFan.cpp").read_text()
 case_fan=case_fan[case_fan.index("#if (MOTHERBOARD"):]
 report=section(runtime,"const char zonePreheatABed","}\nbool EEPROM::settingsReady()")
@@ -112,8 +107,11 @@ bool setManualOffset(int32_t value){
     return true;
 }
 }
+#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
 struct TemperatureController{
-    float targetTemperatureC=0;
+    float targetTemperatureC=0, currentTemperatureC=20;
+    uint8_t sensorType=13;
+    bool displayReadingFresh(uint32_t) const {return true;}
     static bool autotuneActive(){return autotune;}
     void invalidatePidCalibration(){++revocations;}
 } controllers[3];
@@ -157,11 +155,11 @@ struct LiveSettings{
     bool applyBlock(uint8_t id,const uint8_t* d,uint8_t n,uint32_t){
         assert(busy&&validBlock(id,d,n)&&!terminal);++applies;
 #if X45_IS_CASE_FAN
-        // Model the loaded Lighting preference; the actual M206 publisher
-        // must preserve a different volatile mode and the real owner timer.
+        // Model the loaded Lighting mode; unrelated host edits must neither
+        // change it nor drive the real X45 owner.
         if(id==Lighting) {
             BlockDecoder decoded(id,d,n);
-            CaseFan::restoreEnabled(decoded.u8(Field::F_RF_FET3_MODE)==0);
+            CaseFan::restoreMode(static_cast<CaseFan::Mode>(decoded.u8(Field::F_RF_FET3_MODE)));
         }
 #endif
         return true;
@@ -245,53 +243,50 @@ static void verifyCaseFanHost(){
     constexpr uint16_t pos=0x0A66;
     assert(address(Field::F_RF_FET3_MODE)==pos);
     assert(hostAccess(pos,0)==HostAccess::ReadOnly);
-    assert(std::string(Com::tEPRFET3Mode)=="X45 case fan default [0=auto 1=off]");
+    assert(std::string(Com::tEPRFET3Mode)=="24V X45 mode [0=auto 1=off 2=on]");
     CaseFan::initialize();
-    assert(CaseFan::setOffDelaySeconds(2));
-    for(uint8_t disabled:{0,1}) {
-        const Patch preference=Patch::byte(Field::F_RF_FET3_MODE,disabled);
+    for(uint8_t raw:{0,1,2}) {
+        const Patch preference=Patch::byte(Field::F_RF_FET3_MODE,raw);
         assert(session().patch(&preference,1)==Result::Ok);
-        // Live and durable modes deliberately disagree. M205 reports storage.
-        const bool volatileEnabled=disabled!=0;
-        CaseFan::restoreEnabled(volatileEnabled);
+        // Deliberately different fixture-only live mode: M205 reports storage.
+        const auto otherMode=static_cast<CaseFan::Mode>((raw+1)%3);
+        CaseFan::restoreMode(otherMode);
         output.clear();EEPROM::writeSettings();
-        const auto row=std::string("EPR:0 2662 ")+std::to_string(disabled)
-            +" X45 case fan default [0=auto 1=off]\r\n";
-        assert(output.find(row)!=std::string::npos && CaseFan::enabled()==volatileEnabled);
-        for(int32_t value:{0,1,2,255}) {
+        const auto row=std::string("EPR:0 2662 ")+std::to_string(raw)
+            +" 24V X45 mode [0=auto 1=off 2=on]\r\n";
+        assert(output.find(row)!=std::string::npos && CaseFan::mode()==otherMode);
+        for(int32_t value:{0,1,2,3,255}) {
             GCode denied;denied.P=pos;denied.T=0;denied.S=value;
-            if(value==disabled) {
-                // The established read-only host echo succeeds without a
-                // write or publication; only actual changes are rejected.
+            if(value==raw) {
                 const auto before=dev.bytes;
                 const unsigned writes=dev.programs,published=applies;
                 assert(EEPROM::update(&denied));
                 assert(dev.bytes==before && dev.programs==writes && applies==published);
             } else rejected(denied);
-            assert(CaseFan::enabled()==volatileEnabled);
+            assert(CaseFan::mode()==otherMode);
         }
+        const auto mode=static_cast<CaseFan::Mode>(raw);
         for(Field other:{Field::F_RF_CASE_LIGHT_MODE,Field::F_RF_FET1_MODE,Field::F_RF_FET2_MODE}) {
             if(hostAccess(address(other),0)!=HostAccess::Writable)continue;
             uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
             assert(session().read(Lighting,data,length(Lighting),alerts)==Result::Ok);
             BlockDecoder decoded(Lighting,data,length(Lighting));
             GCode edit;edit.P=address(other);edit.T=0;edit.S=decoded.u8(other)==0;
-            HAL::caseFanNow=10000;
-            CaseFan::turnOn();CaseFan::requestOff(!volatileEnabled);
-            assert(caseFanPin && CaseFan::enabled()==volatileEnabled);
-            HAL::caseFanNow=11000;
+            controllers[NUM_EXTRUDER].currentTemperatureC=60;
+            CaseFan::setMode(mode);
+            assert(caseFanPin==(raw!=1));
+            const bool before=caseFanPin;
             assert(EEPROM::update(&edit));
-            assert(caseFanPin && CaseFan::enabled()==volatileEnabled);
+            assert(caseFanPin==before && CaseFan::mode()==mode);
             assert(session().read(Lighting,data,length(Lighting),alerts)==Result::Ok);
-            assert(BlockDecoder(Lighting,data,length(Lighting)).u8(Field::F_RF_FET3_MODE)==disabled);
-            HAL::caseFanNow=12000;CaseFan::service();assert(caseFanPin);
-            HAL::caseFanNow=12001;CaseFan::service();assert(!caseFanPin);
-            assert(CaseFan::enabled()==volatileEnabled);
+            assert(BlockDecoder(Lighting,data,length(Lighting)).u8(Field::F_RF_FET3_MODE)==raw);
+            controllers[NUM_EXTRUDER].currentTemperatureC=20;
+            CaseFan::service();assert(caseFanPin==(raw==2));
         }
     }
-    puts("X45 M205 inverse defaults, M206 read-only and unrelated port edits preserve real CaseFan mode/timer PASS");
+    puts("X45 M205 saved modes, M206 read-only/echo and sibling-field isolation PASS");
 #else
-    assert(std::string(Com::tEPRFET3Mode)=="24V X45 default [0=off 1=on]");
+    assert(std::string(Com::tEPRFET3Mode)=="24V X45 mode [0=auto 1=off 2=on]");
 #endif
 }
 int main(){

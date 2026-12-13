@@ -96,7 +96,7 @@ def main():
             + section("bool EEPROM::restoreEEPROMSettingsFromConfiguration()", "void EEPROM::writeSettings()")
             + section("bool EEPROM::update(", "bool EEPROM::storePidCalibration(")
             + section("bool EEPROM::storePressureLimits(", "bool EEPROM::storeMicrostepConfiguration(")
-            + section("void EEPROM::storeCaseFanEnabled(", "void EEPROM::storeFet("),
+            + section("void EEPROM::storeCaseFanMode(", "void EEPROM::storeFet("),
             encoding="utf-8")
         for tools in (1, 2):
             zone_exe = work / "zones"

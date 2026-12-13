@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
-"""Replay production M104/M3121 and CaseFan on single- and dual-hotend RF2000 profiles.
-
-Usage: python3 tests/x45-cooldown.py [firmware-checkout]
-Returns nonzero if any case misses the requested deadline. Requires Python 3 and c++.
-Proposed acceptance: with all targets cold, another M104 leaving them cold preserves an
-existing cooldown deadline. A newly hot target cancels it. Reissuing M3121 is explicit.
-The host fixture controls time and GPIO and assumes powered, healthy, idle firmware.
-It does not run the wire parser, ADC, heater, AVR interrupt scheduler, or physical fan.
+"""Actual M104 and hotend setter must not switch X45 from a target alone.
+The foreground measured-temperature tick owns the automatic output.
 """
 import os
 from pathlib import Path
@@ -20,14 +14,14 @@ commands = (root / "GCodeThermal.cpp").read_text()
 extruder = (root / "Extruder.cpp").read_text()
 header = (root / "Extruder.h").read_text()
 config = (root / "Configuration.h").read_text()
-defs = [line for line in config.splitlines() if line.startswith(("#define CASE_FAN_ON_TEMPERATURE ", "#define CASE_FAN_OFF_DELAY "))]
-assert len(defs) == 2
+defs = [line for line in config.splitlines() if line.startswith("#define CASE_FAN_ON_TEMPERATURE ")]
+assert len(defs) == 1
 
 def section(source, first, after):
     return source[source.index(first):source.index(after, source.index(first))]
 
 parts = [
-    "#include <cassert>\n#include <cstdint>\n#include <cstdio>\n#include <cstring>\n#include \"HotendTemperatureLimit.h\"",
+    "#include <cassert>\n#include <cstdint>\n#include <cstdio>\n#include \"HotendTemperatureLimit.h\"\n#include \"CaseFan.h\"",
     "\n".join(defs),
     """
 #define DEVICE_TYPE_RF2000 13
@@ -35,6 +29,7 @@ parts = [
 #define MOTHERBOARD DEVICE_TYPE_RF2000
 #define X45_PIN 58
 #define X45_IS_CASE_FAN 1
+#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
 #define PSTR(x) x
 using millis_t = uint32_t;
 enum { LOW, HIGH };
@@ -53,7 +48,8 @@ namespace ThermalEmergency {
     Fault faultLedger(){ return {}; }
 }
 struct TemperatureController {
-    float targetTemperatureC=0; int heaterCutoffC=260, sensorType=13;
+    float targetTemperatureC=0, currentTemperatureC=20; int heaterCutoffC=260, sensorType=13;
+    bool displayReadingFresh(millis_t) const { return true; }
     uint16_t maximumTargetC() const { return HotendTemperatureLimit::maximumTargetC(heaterCutoffC); }
     bool isSensorDefect() const { return false; }
     bool isSensorDecoupled() const { return false; }
@@ -67,8 +63,8 @@ struct TemperatureController {
     }
     void updateTempControlVars(){}
 };
-TemperatureController tools[2];
-TemperatureController* tempController[] = {tools,tools+1};
+TemperatureController tools[3];
+TemperatureController* tempController[] = {tools,tools+1,tools+2};
 namespace Com {
     const char* tTargetExtr=""; const char* tColon="";
     template<class... T> void printF(T...){}
@@ -108,65 +104,30 @@ void showInvalidSyntax(int){ assert(false); }
     # use the independent blocking-wait result adapter between these helpers.
     section(commands, "static bool hotendToolAvailable(", "static bool completeHeatWait("),
     section(commands, "static void noteHeatRequest(", "void reportTemperature("),
-    section(commands, "void turnOnCaseFan()", "\n#endif"),
     """
 void m104(uint32_t t, uint8_t nozzle, int target) {
     HAL::now=t;
     GCode g; g.M=104; g.T=nozzle; g.S=target; setHotendTemperature(&g);
     assert(nozzle<NUM_EXTRUDER && tools[nozzle].targetTemperatureC==target);
 }
-void m3121(uint32_t t, bool p1) {
-    HAL::now=t; GCode g; g.M=3121; g.p=p1; scheduleCaseFanOff(&g);
-}
-bool check(uint32_t t, bool wanted, const char* scenario) {
-    HAL::now=t; CaseFan::service();
-    std::printf("tools=%d case=%s t=%lu expected=%d actual=%d %s\\n", NUM_EXTRUDER, scenario,
-        static_cast<unsigned long>(t), int(wanted), int(pin), wanted==pin?"PASS":"FAIL");
-    return wanted==pin;
-}
-int main(int argc, char** argv) {
-    assert(argc==2 && CASE_FAN_OFF_DELAY==60000);
-    const char* s=argv[1];
-    CaseFan::initialize();
-    m104(0,0,180); assert(pin);
-    if (!std::strcmp(s,"manual-disabled")) {
-        CaseFan::setEnabled(false);
-        assert(!pin && !CaseFan::enabled());
-        m104(1000,0,180);
-        assert(!pin && !CaseFan::enabled());
-        m104(2000,NUM_EXTRUDER-1,190);
-        assert(!pin && !CaseFan::enabled());
-        bool ok=check(120000,false,s);
-        CaseFan::setEnabled(true);
-        assert(pin && CaseFan::enabled());
-        for(uint8_t nozzle=0;nozzle<NUM_EXTRUDER;++nozzle) m104(120000,nozzle,0);
-        m104(179000,0,0);
-        ok=check(180000,true,s) && ok;
-        return !(check(180001,false,s) && ok && CaseFan::enabled());
+int main() {
+    CaseFan::initialize();assert(!pin);
+    for(uint8_t nozzle=0;nozzle<NUM_EXTRUDER;++nozzle) {
+        m104(0,nozzle,180);assert(!pin);
+        CaseFan::service();assert(!pin); // cold actual temperature
+        tools[nozzle].currentTemperatureC=50;CaseFan::service();assert(pin);
+        m104(100,nozzle,0);assert(pin); // target off, still physically hot
+        CaseFan::service();assert(pin);
+        tools[nozzle].currentTemperatureC=49.9f;CaseFan::service();assert(!pin);
     }
-    if (!std::strcmp(s,"explicit-p1")) {
-        m3121(0,true);
-        m104(59000,0,180);
-        return !check(60001,false,s);
-    }
-    if (!std::strcmp(s,"explicit-uninhibited")) {
-        m104(0,0,0); turnOnCaseFan(); m3121(0,false);
-        m104(59000,0,0);
-        bool ok=check(60001,false,s);
-        return !(check(119001,false,s) && ok);
-    }
-    m104(0,0,0);
-    if (!std::strcmp(s,"reheat")) {
-        m104(59000,NUM_EXTRUDER-1,190);
-        bool ok=check(60001,true,s);
-        m104(70000,NUM_EXTRUDER-1,0);
-        return !(check(130001,false,s) && ok);
-    }
-    if (!std::strcmp(s,"same-tool")) m104(59000,0,0);
-    else if (!std::strcmp(s,"other-tool")) {assert(NUM_EXTRUDER==2);m104(59000,1,0);}
-    else assert(!std::strcmp(s,"single-off"));
-    bool ok=check(60001,false,s);
-    return !(check(119001,false,s) && ok);
+    tools[NUM_EXTRUDER].currentTemperatureC=60;CaseFan::service();assert(pin);
+    CaseFan::setMode(CaseFan::Mode::Off);assert(!pin);
+    m104(200,0,180);CaseFan::service();assert(!pin);
+    CaseFan::setMode(CaseFan::Mode::On);assert(pin);
+    m104(300,0,0);tools[NUM_EXTRUDER].currentTemperatureC=20;
+    CaseFan::service();assert(pin);
+    CaseFan::setMode(CaseFan::Mode::Auto);assert(!pin);
+    std::printf("X45 actual M104 target independence and measured transition (%d tools) PASS\\n",NUM_EXTRUDER);
 }
 """,
 ]
@@ -174,13 +135,8 @@ with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
     source = tmp / "probe.cpp"
     source.write_text("\n".join(parts))
-    failed = []
     for count in (1, 2):
         exe = tmp / f"probe-{count}"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++11", "-O2", "-Wall", "-Wextra", "-Werror",
                         f"-DNUM_EXTRUDER={count}", "-I", str(root), str(source), "-o", str(exe)], check=True)
-        for scenario in ["single-off", "explicit-p1", "explicit-uninhibited", "reheat", "same-tool", "manual-disabled"] + (["other-tool"] if count == 2 else []):
-            if subprocess.run([str(exe), scenario]).returncode != 0:
-                failed.append((count,scenario))
-    print("Missed deadlines:", failed, flush=True)
-    sys.exit(bool(failed))
+        subprocess.run([str(exe)], check=True, timeout=15)

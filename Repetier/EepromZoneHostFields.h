@@ -101,8 +101,8 @@
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     EEPROM_HOST_ITEM(address(Field::F_RF_FET1_MODE), Com::tEPRFET1Mode, 3, FET1_IS_ACCESSORY)
     EEPROM_HOST_ITEM(address(Field::F_RF_FET2_MODE), Com::tEPRFET2Mode, 3, FET2_IS_ACCESSORY)
-    // The case-fan preference is panel-only; M3120/M3121 stay volatile.
-    EEPROM_HOST_ITEM(address(Field::F_RF_FET3_MODE), Com::tEPRFET3Mode, 3, FET3_IS_ACCESSORY)
+    // X45 mode is panel-only.
+    EEPROM_HOST_ITEM(address(Field::F_RF_FET3_MODE), Com::tEPRFET3Mode, 3, false)
 #endif // MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
 
     EEPROM_HOST_ITEM(address(Field::F_RF_CASE_LIGHT_MODE), Com::tEPRCaseLightsMode, 3, true)
