@@ -301,10 +301,14 @@ int main(){
     verifyReport(defaults);
     assert(session().acknowledge(AllAlerts&~blockBit(BedSafety))==Result::Ok);
     GCode c;
-    // A former Y-only write is unknown, even with the correct float wire type.
-    assert(hostAccess(0x0823,3)==HostAccess::Writable);
-    assert(hostAccess(0x0827,3)==HostAccess::Unknown);
-    c.P=0x0827;c.T=3;c.X=160.25f;rejected(c);
+    // No stale host write can become a mode edit or hit another axis.
+    for(uint16_t pos:{0x0823,0x0828,0x082C,0x0830,0x0834})
+        assert(hostAccess(pos,3)==HostAccess::Writable);
+    for(uint16_t pos:{0x0827,0x082B,0x082F,0x0833,0x0837,0x083B}) {
+        for(uint8_t type=0;type<4;++type)assert(hostAccess(pos,type)==HostAccess::Unknown);
+        c.P=pos;c.T=3;c.X=160.25f;rejected(c);
+    }
+    c.P=0x0827;c.T=0;c.S=6;rejected(c);
     const uint16_t retiredZButton=0x083e;
     assert(hostAccess(retiredZButton,1)==HostAccess::Unknown);
     c.P=retiredZButton;c.T=1;c.S=100;rejected(c);
@@ -435,7 +439,7 @@ int main(){
     assert(!meshInvalidations && EEPROM::update(&xy));
     assert(session().read(Geometry,data,length(Geometry),alerts)==Result::Ok);
     BlockDecoder geometry(Geometry,data,length(Geometry));
-    assert(geometry.f32(Field::F_XYAXIS_STEPS_PER_MM)==xy.X && !geometry.u32(Field::ReservedYSteps));
+    assert(geometry.f32(Field::F_XYAXIS_STEPS_PER_MM)==xy.X && geometry.u8(Field::F_RF_MICRO_STEPS_XY)==5);
     assert(geometry.f32(Field::F_ZAXIS_STEPS_PER_MM)==1280.0f && geometry.good());
     assert(meshInvalidations==1 && applies==oldApplies+1 && finishes==oldFinishes+1);
     const auto programs=dev.programs;
@@ -448,6 +452,20 @@ int main(){
     xy.P=0x0823;xy.X=180.0f;rejected(xy);
     assert(meshInvalidations==1);
     puts("M206 XY shared scale, Y-only travel limit, echo and retired Y field PASS");
+    const float values[]={1249.75f,155.25f,175.5f,165.75f};
+    for(uint8_t i=0;i<4;++i) {
+        xy.P=0x0828+4*i;xy.X=values[i];
+        assert(EEPROM::update(&xy) && meshInvalidations==unsigned(2+i));
+    }
+    assert(session().read(Geometry,data,length(Geometry),alerts)==Result::Ok);
+    BlockDecoder finalGeometry(Geometry,data,length(Geometry));
+    assert(finalGeometry.f32(Field::F_XYAXIS_STEPS_PER_MM)==160.25f);
+    assert(finalGeometry.u8(Field::F_RF_MICRO_STEPS_XY)==5);
+    assert(finalGeometry.f32(Field::F_ZAXIS_STEPS_PER_MM)==values[0]);
+    assert(finalGeometry.f32(Field::F_X_LENGTH)==values[1]);
+    assert(finalGeometry.f32(Field::F_Y_LENGTH)==values[2]);
+    assert(finalGeometry.f32(Field::F_Z_LENGTH)==values[3] && finalGeometry.good());
+    puts("M206 compact Geometry: Z calibration and independent XYZ travel edits PASS");
 
     printf("M206 standard wrapper: %u unknown/wrong-type address cases, idle/hot/terminal/read-only admission PASS\n",denied);
 }
