@@ -63,12 +63,11 @@ public:
         switch(id) {
         case Geometry:
             w.f32(Field::F_XYAXIS_STEPS_PER_MM,XYAXIS_STEPS_PER_MM);
-            w.u32(Field::ReservedYSteps,0);
+            w.u8(Field::F_RF_MICRO_STEPS_XY,Drv8711::modeValue(Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_XY)));
             w.f32(Field::F_ZAXIS_STEPS_PER_MM,ZAXIS_STEPS_PER_MM);
             w.f32(Field::F_X_LENGTH,X_MAX_LENGTH_PRINT);
             w.f32(Field::F_Y_LENGTH,Y_MAX_LENGTH);
             w.f32(Field::F_Z_LENGTH,Z_MAX_LENGTH);
-            w.u8(Field::F_RF_MICRO_STEPS_XY,Drv8711::modeValue(Drv8711::modeFromMicrosteps(RF_MICRO_STEPS_XY)));
             break;
 #define EEPROM_FACTORY_Feedrates(X) \
             X(F_X_MAX_FEEDRATE,MAX_FEEDRATE_X) \
