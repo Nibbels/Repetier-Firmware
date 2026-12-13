@@ -82,6 +82,8 @@ Bei 95 G1 enthält der Auswertebereich die Befehle 20–76. Das schnellste Fenst
 | micros ohne anstehenden Überlauf | 96 | 17 |
 | micros mit anstehendem Überlauf | 101 | 21 |
 
+Die Wiederholung mit dem heruntergeladenen [kanonischen Archiv aus Lauf 2846](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49041157856) für den Test-Merge 03aae74112da0960b5905ca6fd04215e5ad62a34 ergibt auf allen vier Boards exakt die gleichen Werte. [PR 267](https://github.com/Nibbels/Repetier-Firmware/pull/267) enthält beide Archivprüfsummen und den unabhängigen Binärvergleich.
+
 Bei fortlaufenden Fenstern wäre eine zusätzliche Abfrage je acht G1 nötig, dazu eine beim Fensterstart. Die bisherige Millisekundenabfrage bleibt erhalten. Der Modellversuch nimmt gleichzeitige Abfragen an. Vor einer Umsetzung sind die Kosten des Aufrufers, der Division und der Fensterwechsel sowie unterbrochene Zeitabfragen und das tatsächliche Verhalten unter Last am gemeinsamen Bild zu prüfen. Der [Registertest](../tests/task0043-clock-enclosure.py) deckt Rechen- und Überlauffälle ab. Er garantiert keine rechtzeitige IRQ-Bedienung.
 
 ### Reproduktion
