@@ -142,7 +142,8 @@ CASE_FAN_OWNER
 TemperatureController& controller(uint8_t id){return controllers[id==BedPid?NUM_EXTRUDER:id-Hotend0];}
 bool idle(){return idleAllowed;}
 bool heatersOff(){return cold;}
-bool invalidateMeshes(){return true;}
+unsigned meshInvalidations=0;
+bool invalidateMeshes(){++meshInvalidations;return true;}
 namespace AccessoryOutputs {
 void initializeBoardOutputs(){}
 void initializeCaseLight(){}
@@ -300,6 +301,10 @@ int main(){
     verifyReport(defaults);
     assert(session().acknowledge(AllAlerts&~blockBit(BedSafety))==Result::Ok);
     GCode c;
+    // A former Y-only write is unknown, even with the correct float wire type.
+    assert(hostAccess(0x0823,3)==HostAccess::Writable);
+    assert(hostAccess(0x0827,3)==HostAccess::Unknown);
+    c.P=0x0827;c.T=3;c.X=160.25f;rejected(c);
     const uint16_t retiredZButton=0x083e;
     assert(hostAccess(retiredZButton,1)==HostAccess::Unknown);
     c.P=retiredZButton;c.T=1;c.S=100;rejected(c);
@@ -423,6 +428,26 @@ int main(){
     }
     puts("M206 E calibration field-only and volatile counterpart rejection PASS");
     verifyCaseFanHost();
+    GCode xy;xy.P=0x0823;xy.T=3;xy.X=160.25f;
+    const auto oldApplies=applies,oldFinishes=finishes;
+    idleAllowed=false;rejected(xy);idleAllowed=true;
+    cold=false;rejected(xy);cold=true;
+    assert(!meshInvalidations && EEPROM::update(&xy));
+    assert(session().read(Geometry,data,length(Geometry),alerts)==Result::Ok);
+    BlockDecoder geometry(Geometry,data,length(Geometry));
+    assert(geometry.f32(Field::F_XYAXIS_STEPS_PER_MM)==xy.X && !geometry.u32(Field::ReservedYSteps));
+    assert(geometry.f32(Field::F_ZAXIS_STEPS_PER_MM)==1280.0f && geometry.good());
+    assert(meshInvalidations==1 && applies==oldApplies+1 && finishes==oldFinishes+1);
+    const auto programs=dev.programs;
+    assert(EEPROM::update(&xy) && dev.programs==programs && meshInvalidations==1);
+    xy.P=0x0827;rejected(xy);
+    assert(meshInvalidations==1 && applies==oldApplies+1 && finishes==oldFinishes+1);
+    // Only the Y travel would overflow the supported step range at the new scale.
+    const Patch longY=Patch::real(Field::F_Y_LENGTH,3000000.0f);
+    assert(session().patch(&longY,1)==Result::Ok);
+    xy.P=0x0823;xy.X=180.0f;rejected(xy);
+    assert(meshInvalidations==1);
+    puts("M206 XY shared scale, Y-only travel limit, echo and retired Y field PASS");
 
     printf("M206 standard wrapper: %u unknown/wrong-type address cases, idle/hot/terminal/read-only admission PASS\n",denied);
 }
@@ -434,7 +459,7 @@ with tempfile.TemporaryDirectory() as d:
     fixture = root / "tests" / "fixtures" / "eeprom-host-schema6.tsv"
     rows = [line.split("\t") for line in fixture.read_text(encoding="utf-8").splitlines()
             if line and not line.startswith("#")]
-    assert len(rows) == 81
+    assert len(rows) == 80
     for model, extra, profile in profiles:
         prefix_cases = "".join(f"case 0x{pos}: return {prefix};"
                                for present, writable, pos, wire, digits, label, prefix in rows
@@ -453,7 +478,7 @@ with tempfile.TemporaryDirectory() as d:
         expected = ["\t".join((pos, wire, digits, str(int(bool(int(writable, 16) & profile))), label))
                     for present, writable, pos, wire, digits, label, prefix in rows
                     if int(present, 16) & profile]
-        assert len(expected) == {1: 62, 2: 81, 4: 81, 8: 65}[profile]
+        assert len(expected) == {1: 61, 2: 80, 4: 80, 8: 64}[profile]
         if actual != expected:
             raise AssertionError("".join(difflib.unified_diff(
                 [line + "\n" for line in expected], [line + "\n" for line in actual],

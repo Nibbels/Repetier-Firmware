@@ -91,8 +91,8 @@ getters = "\n".join(line(ph, "static " + kind + " " + name + "(")
 state = r'''
 };
 float Printer::maxXYJerk_=MAX_JERK,Printer::maxZJerk_=MAX_ZJERK;
-float Printer::axisStepsPerMM_[4]={XAXIS_STEPS_PER_MM,YAXIS_STEPS_PER_MM,ZAXIS_STEPS_PER_MM,280};
-float Printer::axisMMPerSteps_[4]={1.0f/XAXIS_STEPS_PER_MM,1.0f/YAXIS_STEPS_PER_MM,1.0f/ZAXIS_STEPS_PER_MM,1.0f/280};
+float Printer::axisStepsPerMM_[4]={XYAXIS_STEPS_PER_MM,XYAXIS_STEPS_PER_MM,ZAXIS_STEPS_PER_MM,280};
+float Printer::axisMMPerSteps_[4]={1.0f/XYAXIS_STEPS_PER_MM,1.0f/XYAXIS_STEPS_PER_MM,1.0f/ZAXIS_STEPS_PER_MM,1.0f/280};
 float Printer::maxAccelerationMMPerSquareSecond_[4]={1500,1500,100,6000};
 float Printer::maxTravelAccelerationMMPerSquareSecond_[4]={1500,1500,100,6000};
 float Printer::axisLengthMM_[3]={X_MAX_LENGTH_PRINT,Y_MAX_LENGTH,Z_MAX_LENGTH};
@@ -142,7 +142,7 @@ static Result host(Field f,float value) {
             // Model the real applyBlock Geometry publication of steps/mm.
             BlockDecoder d(id,data,n);
             for(uint8_t a=0;a<3;++a)
-                Printer::axisStepsPerMM_[a]=d.f32(shifted(Field::F_XAXIS_STEPS_PER_MM,4*a));
+                Printer::axisStepsPerMM_[a]=d.f32(a==Z_AXIS?Field::F_ZAXIS_STEPS_PER_MM:Field::F_XYAXIS_STEPS_PER_MM);
             assert(d.good());
         }
         Printer::updateDerivedParameter(); // actual finishMotion delegates here
@@ -180,7 +180,8 @@ int main() {
     Printer::maxAccelerationMMPerSquareSecond_[Z_AXIS]=100;
     Printer::maxTravelAccelerationMMPerSquareSecond_[Z_AXIS]=100;
     assert(host(Field::F_ZAXIS_STEPS_PER_MM,13.0f)==Result::Ok);
-    assert(host(Field::F_XAXIS_STEPS_PER_MM,5.0f)==Result::Ok);
+    assert(host(Field::F_XYAXIS_STEPS_PER_MM,5.0f)==Result::Ok);
+    assert(Printer::axisStepsPerMM_[X_AXIS]==5 && Printer::axisStepsPerMM_[Y_AXIS]==5);
     show("accepted-low-resolution");equalJerk(1.0f,.05f);
     edit(UI_ACTION_MAX_ZJERK,100);
     edit(UI_ACTION_MAX_JERK,127);edit(UI_ACTION_MAX_JERK,127);edit(UI_ACTION_MAX_JERK,127);

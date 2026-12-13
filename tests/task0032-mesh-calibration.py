@@ -71,8 +71,8 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
     Extruder* Extruder::current=extruder;
     namespace Printer {
     PrintLayers layers{100};
-    void setStepsPerMm(uint8_t axis,float value) {
-        assert(driveDisabled && panelExcluded && !cmpActive);axisStepsPerMM[axis]=value;
+    void setXYStepsPerMm(float value) {
+        assert(driveDisabled && panelExcluded && !cmpActive);axisStepsPerMM[X_AXIS]=axisStepsPerMM[Y_AXIS]=value;
     }
     void disableAllSteppersNow() {assert(panelExcluded);driveDisabled=true;cmpActive=false;}
     void updateDerivedParameter() {assert(driveDisabled && panelExcluded && !cmpActive);++derivedCalls;}
@@ -93,7 +93,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         if(id==Geometry){
             bool ok=Drv8711::validMicrostepMode(d.u8(static_cast<Field>(0x083b)));
             for(uint8_t axis=0;axis<2;++axis){
-                const float steps=d.f32(static_cast<Field>(0x0823+4*axis));
+                const float steps=d.f32(static_cast<Field>(0x0823));
                 const float travel=d.f32(static_cast<Field>(0x082f+4*axis));
                 ok &= MotionNumericDomain::cartesianGeometry(steps,travel,0) &&
                     MotionNumericDomain::axisResolution(steps,100,6000);
@@ -116,12 +116,12 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
             assert(driveDisabled && panelExcluded && !cmpActive && !Printer::blockAll);
             const uint8_t id=blockOf(edits[0].pos);
             assert(patchMask(edits,count)==blockBit(id));
-            assert(count==(id==Geometry?3:2));
+            assert(count==2);
             if(id==Geometry)assert(!workingMesh.available());
             const uint16_t modePos=id==Geometry?0x083b:0x08c3;
             assert(edits[0].pos==modePos&&edits[0].width==1);
             for(uint8_t i=1;i<count;++i)
-                assert(edits[i].pos==(id==Geometry?0x0823+4*(i-1):0x08c4)&&edits[i].width==4);
+                assert(edits[i].pos==(id==Geometry?0x0823:0x08c4)&&edits[i].width==4);
             auto* data=durable[groupSlot(id)];
             for(uint8_t i=0;i<count;++i)
                 for(uint8_t b=0;b<edits[i].width;++b)
@@ -154,12 +154,14 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         reads=saves=driverWrites=derivedCalls=toolApplies=0;Printer::blockAll=false;
         driveDisabled=panelExcluded=cmpActive=false;
         Drv8711::modes[X_AXIS]=Drv8711::modes[Y_AXIS]=Drv8711::modes[E_AXIS]=Drv8711::modes[E_AXIS+1]=5;
-        Printer::axisStepsPerMM[X_AXIS]=40000.0f;
-        Printer::axisStepsPerMM[Y_AXIS]=Printer::axisStepsPerMM[Z_AXIS]=100.0f;
+        Printer::axisStepsPerMM[X_AXIS]=Printer::axisStepsPerMM[Y_AXIS]=40000.0f;
+        Printer::axisStepsPerMM[Z_AXIS]=100.0f;
         extruder[0].stepsPerMM=100;extruder[0].maxAcceleration=1000;
         BlockEncoder geometry(Geometry,durable[0],length(Geometry));
+        geometry.f32(Field::F_XYAXIS_STEPS_PER_MM,Printer::stepsPerMm(X_AXIS));
+        geometry.u32(Field::ReservedYSteps,0);
+        geometry.f32(Field::F_ZAXIS_STEPS_PER_MM,Printer::stepsPerMm(Z_AXIS));
         for(uint8_t axis=0;axis<3;++axis){
-            geometry.f32(at(Field::F_XAXIS_STEPS_PER_MM,4*axis),Printer::stepsPerMm(axis));
             geometry.f32(at(Field::F_X_LENGTH,4*axis),Printer::axisLengthMm(axis));
         }
         geometry.u8(Field::F_RF_MICRO_STEPS_XY,5);assert(geometry.complete());
@@ -192,7 +194,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         assert(MotionNumericDomain::axisResolution(80000,100,6000));
         // Same former raw-setter witness, now through the full actual owner.
         prepare();ui.edit(UI_ACTION_MICROSTEPS_XY,1);
-        assert(Printer::stepsPerMm(X_AXIS)==80000 && Printer::stepsPerMm(Y_AXIS)==200 && Printer::stepsPerMm(Z_AXIS)==100);
+        assert(Printer::stepsPerMm(X_AXIS)==80000 && Printer::stepsPerMm(Y_AXIS)==80000 && Printer::stepsPerMm(Z_AXIS)==100);
         assert(saves==1 && reads==1 && driverWrites==2 && derivedCalls==1 && !failed);
         assert(Drv8711::modes[X_AXIS]==6 && Drv8711::modes[Y_AXIS]==6 && Drv8711::modes[Z_AXIS]==4);
         assert(!workingMesh.available() && !cmpActive && !panelExcluded);
@@ -200,7 +202,7 @@ with TemporaryDirectory(prefix='rfx-mesh-calibration-') as directory:
         // Marker write/readback failure still revokes the live mesh first.
         prepare();writeProtected=true;ui.edit(UI_ACTION_MICROSTEPS_XY,1);
         // Durable-first: failed marker readback must precede all driver/live changes.
-        assert(Printer::stepsPerMm(X_AXIS)==40000 && Printer::stepsPerMm(Y_AXIS)==100);
+        assert(Printer::stepsPerMm(X_AXIS)==40000 && Printer::stepsPerMm(Y_AXIS)==40000);
         assert(saves==0 && driverWrites==0 && derivedCalls==0 && failed && Printer::blockAll && !loaded);
         assert(durable[0][24]==5 && Drv8711::modes[X_AXIS]==5 && Drv8711::modes[Y_AXIS]==5);
         assert(!workingMesh.available() && !cmpActive && !panelExcluded);

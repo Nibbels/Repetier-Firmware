@@ -153,7 +153,7 @@ struct Printer {
     static Output extrusionOutput;
     static Layers layers;static Offset zOffset;
     static float lengths[3];
-    static void setStepsPerMm(unsigned a,float v){assert(a<3 && driveDisabled);axisStepsPerMM_[a]=v;}
+    static void setXYStepsPerMm(float v){assert(driveDisabled);axisStepsPerMM_[X_AXIS]=axisStepsPerMM_[Y_AXIS]=v;}
     static float axisLengthMm(unsigned a){assert(a<3);return lengths[a];}
     static void disableAllSteppersNow();
     static void updateDerivedParameter();
@@ -344,7 +344,8 @@ Field microModeField(uint8_t axis){
     return axis<E_AXIS?Field::F_RF_MICRO_STEPS_XY:Field::F_RF_MICRO_STEPS_E;
 }
 Field microStepsField(uint8_t axis){
-    return axis<E_AXIS?shifted(Field::F_XAXIS_STEPS_PER_MM,4*axis):shifted(Field::F_E0_STEPS_PER_MM,(axis-E_AXIS)*8);
+    if(axis<E_AXIS)return axis==Z_AXIS?Field::F_ZAXIS_STEPS_PER_MM:Field::F_XYAXIS_STEPS_PER_MM;
+    return shifted(Field::F_E0_STEPS_PER_MM,(axis-E_AXIS)*8);
 }
 void prepareMicrostep(){
     seed(25,1,280,1000);
@@ -467,6 +468,24 @@ void runMicrostep(const std::string& name){
 #if NUM_EXTRUDER>1
         extruder[1].stepsPerMM=200000;expectDenied=true;
 #endif
+    }else if(name=="micro-xy-live-y-travel"){
+        // The stored lengths and live X would all fit the doubled scale.
+        action=UI_ACTION_MICROSTEPS_XY;
+        Printer::lengths[Y_AXIS]=2000000.0f;
+        const float xy=Printer::stepsPerMm(X_AXIS);
+        assert(MotionNumericDomain::cartesianGeometry(xy,Printer::lengths[Y_AXIS],0));
+        assert(!MotionNumericDomain::cartesianGeometry(2*xy,Printer::lengths[Y_AXIS],0));
+        expectDenied=true;
+    }else if(name=="micro-xy-resolution"){
+        // Both travels still fit, but the selectable acceleration no longer does.
+        action=UI_ACTION_MICROSTEPS_XY;
+        auto s=session();
+        const Patch high=Patch::real(Field::F_XYAXIS_STEPS_PER_MM,100000.0f);
+        assert(s.patch(&high,1)==Result::Ok);
+        Printer::axisStepsPerMM_[X_AXIS]=Printer::axisStepsPerMM_[Y_AXIS]=100000.0f;
+        for(uint8_t a=0;a<2;++a)assert(MotionNumericDomain::cartesianGeometry(200000,Printer::lengths[a],0));
+        assert(!MotionNumericDomain::axisResolution(200000,ACCELERATION_MIN_XY,ACCELERATION_MAX_XY));
+        expectDenied=true;
     }else if(name=="micro-xy-second-calibration"){
         action=UI_ACTION_MICROSTEPS_XY;Printer::axisStepsPerMM_[Y_AXIS]=400000;expectDenied=true;
     }else assert(name=="micro-e-low-high");

@@ -13,8 +13,7 @@ FW = Path(__file__).resolve().parents[1] / "Repetier"
 # solely to avoid duplication in the fixture. The preprocessor sees the real
 # firmware headers, not synthetic substitutes. Exact tokens preserve literal types.
 COMMON = {
-    "XAXIS_STEPS_PER_MM": "float(4.761875 * (float)RF_MICRO_STEPS_XY)",
-    "YAXIS_STEPS_PER_MM": "float(4.761875 * (float)RF_MICRO_STEPS_XY)",
+    "XYAXIS_STEPS_PER_MM": "float(4.761875 * (float)RF_MICRO_STEPS_XY)",
     "ZAXIS_STEPS_PER_MM": "float(80 * fixedZMicrosteps)",
     "EXT0_X_OFFSET_MM": "0.0f",
     "EXT0_Y_OFFSET_MM": "0.0f",

@@ -6,8 +6,8 @@
 // Raw unsigned integer types preserve the codec's bit representation;
 // signed semantic values and host wire interpretation remain separate.
 // Include with EEPROM_SCHEMA_FIELD and EEPROM_SCHEMA_SPECIAL defined.
-EEPROM_SCHEMA_FIELD(F_XAXIS_STEPS_PER_MM, 0x0823, float)
-EEPROM_SCHEMA_FIELD(F_YAXIS_STEPS_PER_MM, 0x0827, float)
+EEPROM_SCHEMA_FIELD(F_XYAXIS_STEPS_PER_MM, 0x0823, float)
+EEPROM_SCHEMA_SPECIAL(ReservedYSteps, 0x0827, uint32_t) // must be zero, no separate Y calibration
 EEPROM_SCHEMA_FIELD(F_ZAXIS_STEPS_PER_MM, 0x082B, float)
 EEPROM_SCHEMA_FIELD(F_X_LENGTH, 0x082F, float)
 EEPROM_SCHEMA_FIELD(F_Y_LENGTH, 0x0833, float)

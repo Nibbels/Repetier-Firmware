@@ -25,8 +25,7 @@ static_assert(NUM_EXTRUDER == 1 || NUM_EXTRUDER == 2,
               "RFx000 firmware supports one or two extruders");
 
 // Shared drive geometry. EEPROM calibration may override steps/mm.
-#define XAXIS_STEPS_PER_MM float(4.761875 * (float)RF_MICRO_STEPS_XY)
-#define YAXIS_STEPS_PER_MM float(4.761875 * (float)RF_MICRO_STEPS_XY)
+#define XYAXIS_STEPS_PER_MM float(4.761875 * (float)RF_MICRO_STEPS_XY)
 #define ZAXIS_STEPS_PER_MM float(80 * fixedZMicrosteps)
 
 // Extruder 0 is the tool-coordinate origin.
