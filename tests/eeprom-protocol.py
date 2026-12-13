@@ -107,6 +107,7 @@ bool setManualOffset(int32_t value){
     return true;
 }
 }
+#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
 struct TemperatureController{
     float targetTemperatureC=0, currentTemperatureC=20;
     uint8_t sensorType=13;

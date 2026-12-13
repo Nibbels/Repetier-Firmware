@@ -74,6 +74,7 @@ namespace ThermalEmergency {
 struct FaultLedger { bool active() const { return false; } };
 const FaultLedger& faultLedger() { static const FaultLedger ledger; return ledger; }
 }
+#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
 struct Controller {
     uint8_t sensorType=13; float currentTemperatureC=20;
     bool displayReadingFresh(millis_t) const {return true;}
