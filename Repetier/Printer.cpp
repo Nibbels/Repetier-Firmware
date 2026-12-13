@@ -78,8 +78,6 @@ WobbleCorrection Printer::wobbleCorrection;
 CartesianPlanner Printer::cartesianPlanner;
 XYMotion Printer::xyMotion;
 
-volatile char Printer::blockAll = 0;
-
 DirectPosition Printer::extruderDirect;
 
 
@@ -136,7 +134,7 @@ void Printer::switchEverythingOff() {
     Extruder::setHeatedBedTemperature(0);
     UI_STATUS_UPD(UI_TEXT_SWITCHED_OFF);
 
-    Printer::setAllSwitchedOff(true);
+    if (printJob.mayDisableMotors()) Printer::setAllSwitchedOff(true);
 } // switchEverythingOff
 
 void Printer::applyAdvanceSettings() {
@@ -366,7 +364,7 @@ bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de,
         Com::printFLN(PSTR("Error: PID tune required before extrusion"));
         return false;
     }
-    if (Printer::blockAll || Printer::printJob.commandsBlocked())
+    if (Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked())
         return false;
 
     if (!PrintLine::waitForFreeLine()) return false;
@@ -394,7 +392,7 @@ bool Printer::queueRelativeMMCoordinates(float dx, float dy, float dz, float de,
 void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz, int32_t de, DirectMoveMode configuration) {
     if(!EEPROM::settingsReady())return;
     if(printJob.commandsBlocked())return;
-    if (Printer::blockAll || (dx == 0 && dy == 0 && dz == 0 && de == 0))
+    if (Printer::printJob.machineFaulted() || (dx == 0 && dy == 0 && dz == 0 && de == 0))
         return;
     // Scan-owned homing can position its selected tool in XY. Manual jogs,
     // Z moves and extrusion never share the scan's physical reference.
@@ -408,7 +406,7 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     }
 
     if(printJob.commandsBlocked())return; // A wait above can admit a stop.
-    if (Printer::blockAll || panelJogActive() || (!homing && toolHomingRequired()) || (foreignToScan && isAnyScanRunning()))
+    if (Printer::printJob.machineFaulted() || panelJogActive() || (!homing && toolHomingRequired()) || (foreignToScan && isAnyScanRunning()))
         return;
     const int32_t steps[4] = {dx, dy, dz, de};
     // The direct owner is idle; Timer1 cannot advance these displacement
@@ -421,7 +419,7 @@ void Printer::offsetRelativeStepsCoordinates(int32_t dx, int32_t dy, int32_t dz,
     }
     {
         InterruptProtectedBlock lock;
-        if (blockAll || printJob.commandsBlocked() || PrintLine::directMoveActive())
+        if (printJob.machineFaulted() || printJob.commandsBlocked() || PrintLine::directMoveActive())
             return;
         xyMotion.requestDirect(X_AXIS, dx);
         xyMotion.requestDirect(Y_AXIS, dy);
@@ -585,7 +583,6 @@ void Printer::setup() {
     flag0 = steppersDisabledMask;
 
 
-    blockAll = 0;
 
 
     Printer::setAxisHomingFeedrate(X_AXIS, HOMING_FEEDRATE_X_PRINT);
@@ -642,7 +639,7 @@ void Printer::setup() {
 void Printer::enableCMPnow(void) {
     InterruptProtectedBlock lock;
     if (bedCalibrationReady() && areAxisHomed() && movementUnlocked() && !isAnyScanRunning()
-        && !blockAll && !printJob.commandsBlocked())
+        && !printJob.machineFaulted() && !printJob.commandsBlocked())
         zMotion.enableCompensation();
 }
 
@@ -655,7 +652,7 @@ void Printer::admitPrintMotion() {
 
 bool Printer::needsCMPwait(void) {
     InterruptProtectedBlock noInts;
-    return !blockAll && !zMotion.scanInProgress() &&
+    return !printJob.machineFaulted() && !zMotion.scanInProgress() &&
         (motorWake.readyFor(4) || zMotion.isHomed()) && zMotion.correctionCanMove();
 }
 
@@ -681,17 +678,29 @@ void Printer::disableCMPnow(bool wait) {
         // The full periodic scheduler could re-enter homing or scanning.
         GCodeInput::serviceEmergencyInput();
         Commands::serviceTemperatureTick();
-        if (!printJob.emergencyLocked() && !blockAll)
+        if (!printJob.machineFaulted())
             Commands::serviceStrainGauge();
         HAL::delayMilliseconds(1);
     }
+}
+
+// Only foreground settings transactions call here. A pending motion
+// interrupt retains cleanup ownership until its safe foreground boundary.
+void Printer::stopForSettingsFault() {
+    InterruptProtectedBlock lock;
+    if (!printJob.beginSettingsFault()) return;
+    revokeHeaterOutputsLocked();
+    stopTerminalMotionLocked();
+    discardTerminalMotionLocked();
+    lock.unprotect();
+    discardScans();
+    // failSettings owns the settings snapshot, targets and diagnostics.
 }
 
 // The thermal caller has already revoked heater duty and latched the
 // output inhibit. Keep terminal motion cleanup out of normal stop reporting.
 void Printer::stopTerminalMotionLocked() {
     senseOffsetControl.revokeObservationLocked();
-    blockAll=1;
     lockMovement();
     idleStatus.cancel();
     extrusionOutput.inhibit(ExtrusionOutput::Inhibit::Emergency);
@@ -724,14 +733,15 @@ void Printer::stopForForegroundFault(ForegroundFault reason) {
     // An old wait must not replace Stop, mechanical retreat, settings failure
     // or an existing output inhibit with a new operational heat-wait diagnosis.
     if(reason==ForegroundFault::HeatWait &&
-       (blockAll || printJob.commandsBlocked() || heatingInhibited()))return;
+       (printJob.machineFaulted() || printJob.commandsBlocked() || heatingInhibited()))return;
+    const bool disposed=printJob.settingsFault();
     bool admitted=false;
     switch(reason) {
     case ForegroundFault::Transport: admitted=printJob.beginTransportEmergency();break;
     case ForegroundFault::DiagnosticStorage: admitted=printJob.beginDiagnosticStorageEmergency();break;
     case ForegroundFault::HeatWait: admitted=printJob.beginHeatWaitEmergency();break;
     }
-    if(!admitted)return;
+    if(!admitted || disposed)return;
     revokeHeaterOutputsLocked();
     stopTerminalMotionLocked();
     discardTerminalMotionLocked();
@@ -829,12 +839,8 @@ void Printer::finishPrintStop() {
     wobbleCorrection.clearAxis(Y_AXIS);
     Printer::setEPositionMM(0); // G92 E0
 
-    // Emergency cancellation/reporting has its own nonblocking cursor.
-    // All existing stop-state cleanup above still runs.
-    if(ThermalEmergency::faultLedger().active()) return;
-    Com::printFLN(PSTR("RequestStop:"));     // Repetier-Server
-    Com::printFLN(PSTR("// action:cancel")); // OctoPrint
-    Com::printFLN(PSTR("USB print stopped."));
+    // Both Stop and fault reporting advance the same whole-line cursor.
+    if (!ThermalEmergency::reportPrintStop()) return;
 
     Commands::printCurrentPosition();
     UI_STATUS_UPD(UI_TEXT_STOP_PRINT);

@@ -58,7 +58,7 @@ class ShortReserveWitness(MeshLiveWitness):
         assert net_base==net_e==sum(s[1] for s in self.segments)
         assert c.symget('Printer::xyMotion',4,0,signed=True)==c.symget('Printer::xyMotion',4,8,signed=True)==1000+sum(slots)
         timing=primary_edge_timing(periods,x_rises,MAXIMUM_RATE)
-        assert not c.symget('Printer::blockAll') and not c.symget('Printer::printJob',1,5)
+        assert not c.symget('Printer::printJob',1,5)
         assert not c.symget('UsbSerial::lossFlags_') and not clock.rx.dropped
         assert len(clock.rx.reads)==len(self.wire) and all(not r['status'] for r in clock.rx.reads)
         assert len(self.wire)<=63

@@ -44,7 +44,7 @@ template<int PinNumber> struct Pin { static bool read() { return !pressed[PinNum
 namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
 PrintJob printJob;
-bool blockAll = false, errorMessage = false;
+bool errorMessage = false;
 bool isUIErrorMessage() { return errorMessage; }
 void setUIErrorMessage(bool value) { errorMessage = value; }
 struct ZMotion { bool enabled = true; bool compensationEnabled() const { return enabled; } } zMotion;
@@ -115,7 +115,7 @@ struct UIDisplay {
 static int16_t selectedP() { return Printer::senseOffsetControl.limits().thresholdDigits; }
 static void reset() {
     Printer::printJob = PrintJob{};
-    Printer::blockAll = Printer::errorMessage = false;
+    Printer::errorMessage = false;
     Printer::pause.advance = Printer::zMotion.enabled = true;
     Printer::zOffset.sense = 12;
     auto& c = Printer::senseOffsetControl;
@@ -178,7 +178,7 @@ static void admissionAndPageIsolation() {
         if (phase == 5 || phase == 6) assert(Printer::printJob.beginStop());
         if (phase == 6) assert(Printer::printJob.finishStop(0));
         if (phase == 7) assert(Printer::printJob.beginThermalEmergency());
-        if (phase == 8) Printer::blockAll = true;
+        if (phase == 8) Printer::printJob.beginMechanicalStop();
         press(panel,right ? ENABLE_KEY_3 : ENABLE_KEY_4,right ? UI_ACTION_RIGHT : UI_ACTION_BACK);
         const bool allowed = phase < 3;
         if (allowed) assert(selectedP() == (right ? 7750 : 7250));

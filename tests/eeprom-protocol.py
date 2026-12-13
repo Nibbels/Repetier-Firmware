@@ -90,8 +90,8 @@ void printErrorFLN(const char*){++errors;}
 }
 namespace Printer {
 ::ZOffset zOffset;
-bool blockAll=false;
-struct Job{bool emergencyLocked(){return terminal;}}printJob;
+bool injectedFault=false;
+struct Job{bool machineFaulted() { return injectedFault || emergencyLocked(); } bool emergencyLocked(){return terminal;}}printJob;
 void disableAllSteppersNow(){assert(idleAllowed&&cold);++admissions;}
 void setHomed(bool x,bool y,bool z){assert(!x&&!y&&!z);}
 }
@@ -101,7 +101,7 @@ static int32_t durableManual=0;
 bool bedCalibrationReady(){return profileReady;}
 namespace BedMesh {
 bool setManualOffset(int32_t value){
-    assert(idleAllowed&&cold&&!terminal&&!autotune&&!Printer::blockAll);
+    assert(idleAllowed&&cold&&!terminal&&!autotune&&!Printer::injectedFault);
     if(!profileReady || !Printer::zOffset.setManualMicrometers(value,100.0f))return false;
     if(durableManual!=value){durableManual=value;++externalCommits;}
     return true;

@@ -123,13 +123,14 @@ struct Printer {
     static float axisStepsPerMM_[4],axisMMPerSteps_[4],maxFeedrate_[4];
     static float maxTravelAccelerationMMPerSquareSecond_[4],maxAccelerationMMPerSquareSecond_[4];
     static uint32_t maxTravelAccelerationStepsPerSquareSecond_[4],maxPrintAccelerationStepsPerSquareSecond_[4];
-    static bool blockAll,locked,motionFault,menuPaused;
+    static bool injectedFault,locked,motionFault,menuPaused;
+    static void stopForSettingsFault(){injectedFault=true;}
     struct Job {
         bool active=false,terminal=false,completion=false;
         bool isBusy()const{return active || completion;}
         bool isIdle()const{return !active && !completion && !terminal;}
         bool commandsBlocked()const{return terminal;}
-        bool emergencyLocked()const{return terminal;}
+        bool machineFaulted() const { return injectedFault || emergencyLocked(); } bool emergencyLocked()const{return terminal;}
     };
     struct Pause {
         float values[4]={0,100.25f,16.125f,1.25f};bool blocked=false;
@@ -176,7 +177,7 @@ SenseOffsetControl Printer::senseOffsetControl{180};
 float Printer::axisStepsPerMM_[4]={},Printer::axisMMPerSteps_[4]={},Printer::maxFeedrate_[4]={};
 float Printer::maxTravelAccelerationMMPerSquareSecond_[4]={},Printer::maxAccelerationMMPerSquareSecond_[4]={};
 uint32_t Printer::maxTravelAccelerationStepsPerSquareSecond_[4]={},Printer::maxPrintAccelerationStepsPerSquareSecond_[4]={};
-bool Printer::blockAll=false,Printer::locked=false,Printer::motionFault=false,Printer::menuPaused=false;
+bool Printer::injectedFault=false,Printer::locked=false,Printer::motionFault=false,Printer::menuPaused=false;
 Printer::Job Printer::printJob;
 #include "panel-e-steps.inc"
 Printer::Pause Printer::pause;
@@ -208,7 +209,7 @@ struct UIDisplay {
     void changeMicrostepSetting(int,int8_t);
     void setStatusP(const char* s){messages.emplace_back(s);}
     void refreshPage(){}
-    void dismissRecoveryDialog(){assert(!outputsAdmitted&&Printer::blockAll);}
+    void dismissRecoveryDialog(){assert(!outputsAdmitted&&Printer::injectedFault);}
 } uid;
 struct Commands {
     enum class MotionWait:uint8_t {AllOutputs};
@@ -325,7 +326,7 @@ void seed(float feed=1,float jerk=1,float step=2,float accel=10000){
     assert(!Printer::motionFault && !settingsFaultLatched && !Printer::printJob.terminal);
     assertEffectiveJerk();
 }
-void assertHealthy(){assert(!busy && !settingsFaultLatched && !Printer::printJob.terminal && !Printer::blockAll && outputsAdmitted);}
+void assertHealthy(){assert(!busy && !settingsFaultLatched && !Printer::printJob.terminal && !Printer::injectedFault && outputsAdmitted);}
 void assertTerminal(){assert(!busy && !outputsAdmitted && Printer::locked && (settingsFaultLatched || Printer::printJob.terminal));}
 void assertOnlyField(uint8_t tool,unsigned field,float expected,const std::array<std::array<float,5>,NUM_EXTRUDER>& previous){
     for(unsigned t=0;t<NUM_EXTRUDER;++t)for(unsigned f=0;f<5;++f)
@@ -462,7 +463,7 @@ void runMicrostep(const std::string& name){
     else if(name=="micro-denied-direct"){PrintLine::direct=true;expectDenied=true;}
     else if(name=="micro-denied-scan"){scanActive=true;expectDenied=true;}
     else if(name=="micro-denied-completion"){Printer::printJob.completion=true;expectDenied=true;}
-    else if(name=="micro-denied-blockall"){Printer::blockAll=true;expectDenied=true;}
+    else if(name=="micro-denied-blockall"){Printer::injectedFault=true;expectDenied=true;}
     else if(name=="micro-denied-drain"){waitAccepted=false;expectDenied=true;}
     else if(name=="micro-e-second-calibration"){
 #if NUM_EXTRUDER>1
@@ -511,13 +512,13 @@ void runMicrostep(const std::string& name){
         assert(!driveDisabled && driverWrites==0 && device.programs==oldPrograms && device.bytes==oldBytes && snapshot()==oldLive);
         assert(!settingsFaultLatched && meshInvalidations==0);
     }else if(expectFault){
-        // A preflight SettingsFault revokes admission and latches blockAll
+        // A preflight SettingsFault revokes admission and latches injectedFault
         // before any driver disable. Timer0 start/compare and Timer1 motor
-        // admission also gate on blockAll; no MotorsDisabled bit is required
+        // admission also gate on injectedFault; no MotorsDisabled bit is required
         // until the regular drained disable transaction has actually run.
         assertTerminal();
-        assert(settingsFaultLatched && Printer::blockAll && !loaded && !outputsAdmitted);
-        assert(Printer::locked && (Printer::extrusionOutput.inhibited || Printer::blockAll));
+        assert(settingsFaultLatched && Printer::injectedFault && !loaded && !outputsAdmitted);
+        assert(Printer::locked && (Printer::extrusionOutput.inhibited || Printer::injectedFault));
         const bool disabledBeforeFault=name=="micro-mesh-fault" ||
             name=="micro-write-fault" || name=="micro-second-write-fault";
         assert(driveDisabled==disabledBeforeFault);

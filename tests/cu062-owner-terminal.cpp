@@ -17,7 +17,7 @@ constexpr int16_t EMERGENCY_PAUSE_DIGITS_MAX=11000;
 #include "SenseOffsetControl.h"
 namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
-PrintJob printJob;bool blockAll;
+PrintJob printJob;
 enum class ForegroundFault:uint8_t{Transport,DiagnosticStorage,HeatWait};
 void stopForTransportFault();void stopForDiagnosticStorageFault();void stopForHeatWaitFault();void stopForForegroundFault(ForegroundFault);
 bool heatingInhibited(){assert(!irq);return printJob.emergencyLocked()||settingsBlocked||legacyInhibited;}
@@ -28,7 +28,7 @@ namespace PrintLine {void abortDirectMoveForEmergency(){fenced(5);assert(movemen
 struct ExtrusionOutput{enum class Inhibit{Emergency};void inhibit(Inhibit){fenced(3);eInhibited=true;}};
 namespace Printer {
 void revokeHeaterOutputsLocked(){assert(!irq&&printJob.nonThermalEmergency());++revokes;for(unsigned i=0;i<channels;++i)heat[i]=false;order.push_back(0);if(reentry==1){stopForHeatWaitFault();stopForDiagnosticStorageFault();}}
-void lockMovement(){assert(blockAll);fenced(1);movement=true;}
+void lockMovement(){assert(printJob.machineFaulted());fenced(1);movement=true;}
 struct Idle{void cancel(){fenced(2);idle=false;}} idleStatus;
 ExtrusionOutput extrusionOutput;
 struct Pause{void cancelLocked(){fenced(4);paused=false;}} pause;
@@ -37,10 +37,10 @@ void clearHeaterTargets(){assert(irq==entryIRQ);assert(!queued&&!direct&&eInhibi
 static void discardScans(){assert(irq==entryIRQ&&!direct&&!queued&&movement&&eInhibited);++scans;order.push_back(8);if(reentry==3){Printer::stopForHeatWaitFault();Printer::stopForDiagnosticStorageFault();Printer::stopForTransportFault();Printer::latchMotionFault();}}
 #include "owner.inc"
 using namespace Printer;
-static void init(Phase phase,bool i,bool m,unsigned n,bool blocked){printJob=PrintJob{};printJob.phase_=phase;irq=entryIRQ=i;motors=m;channels=n;for(unsigned j=0;j<3;++j)heat[j]=true;blockAll=blocked;movement=eInhibited=false;queued=direct=paused=idle=targets=true;clears=scans=revokes=normalSteps=reentry=0;thermalDuringClear=settingsBlocked=legacyInhibited=false;order.clear();}
+static void init(Phase phase,bool i,bool m,unsigned n,bool blocked){printJob=PrintJob{};printJob.phase_=phase;irq=entryIRQ=i;motors=m;channels=n;for(unsigned j=0;j<3;++j)heat[j]=true;if(blocked)printJob.beginMechanicalStop();movement=eInhibited=false;queued=direct=paused=idle=targets=true;clears=scans=revokes=normalSteps=reentry=0;thermalDuringClear=settingsBlocked=legacyInhibited=false;order.clear();}
 static void cutByThermal(){for(unsigned i=0;i<channels;++i)heat[i]=false;targets=false;stopForThermalFault();}
 static void denyOrdinary(){assert(printJob.emergencyLocked()&&printJob.commandsBlocked()&&printJob.hostCommandsBlocked()&&printJob.externalChangesBlocked());printJob.finishPrintMotion();printJob.admitPrintMotion();assert(!printJob.beginStop()&&!printJob.beginCompletion()&&!printJob.beginPresentation()&&!printJob.finishStop(42));printJob.leaveCompletion();assert(!printJob.isIdle()&&!printJob.isBusy()&&!printJob.isPrinting()&&!printJob.outputRequested()&&!printJob.presenting()&&!printJob.completionActive()&&!printJob.finishing()&&!printJob.stopBraking());}
-static void disposed(bool m){assert(irq==entryIRQ&&motors==m&&blockAll&&movement&&eInhibited&&!queued&&!direct&&!paused&&!idle&&!targets);for(unsigned i=0;i<channels;++i)assert(!heat[i]);denyOrdinary();assert(scans==1);}
+static void disposed(bool m){assert(irq==entryIRQ&&motors==m&&printJob.machineFaulted()&&movement&&eInhibited&&!queued&&!direct&&!paused&&!idle&&!targets);for(unsigned i=0;i<channels;++i)assert(!heat[i]);denyOrdinary();assert(scans==1);}
 static bool priorStop(Phase p){
     switch(p){
     case Phase::Braking:case Phase::BrakingOutput:case Phase::Draining:case Phase::DrainingOutput:
@@ -66,7 +66,7 @@ int main(){unsigned cases=0;for(Phase p:{Phase::Idle,Phase::Printing,Phase::Fini
         init(p,i,m,n,blocked);settingsBlocked=inhibit==1;legacyInhibited=inhibit==2;reentry=r;
         stopForHeatWaitFault();
         if(blocked||priorStop(p)||inhibit){
-            assert(!printJob.emergencyLocked()&&printJob.phase_==p&&blockAll==blocked);
+            assert(!printJob.emergencyLocked()&&printJob.phase_==p&&printJob.machineFaulted()==blocked);
             assert(irq==i&&motors==m&&queued&&direct&&paused&&idle&&targets);
             assert(!movement&&!eInhibited&&!revokes&&!clears&&!scans&&order.empty());
             for(unsigned c=0;c<channels;++c)assert(heat[c]);

@@ -24,7 +24,8 @@ void PrintJob::service(uint32_t now) {
         }
 
         // Targets and heater grants were cleared at Stop admission.
-        discardScans();
+        // Settings already disposed the slots and scans at its foreground cut.
+        if (!settingsFault()) discardScans();
         Com::printFLN(PSTR("Stop complete"));
         phaseSince_ = now;
         phase_ = phase_ == Phase::Draining ? Phase::WaitingToOutput : Phase::WaitingToIdle;
@@ -52,7 +53,7 @@ void PrintJob::servicePendingOutput(uint32_t now) {
     bool requested;
     {
         InterruptProtectedBlock lock;
-        if (Printer::blockAll || emergencyLocked()) return;
+        if (machineFaulted()) return;
         requested = phase_ == Phase::OutputRequested;
         if (requested) {
             phase_ = Phase::FinishingIdle;
@@ -62,6 +63,7 @@ void PrintJob::servicePendingOutput(uint32_t now) {
                 return;
             Printer::extrusionOutput.allow(ExtrusionOutput::Inhibit::PrintStop);
             if (phase_ == Phase::WaitingToIdle) {
+                ThermalEmergency::releaseStopReport();
                 phase_ = Phase::Idle;
                 return;
             }
@@ -69,13 +71,20 @@ void PrintJob::servicePendingOutput(uint32_t now) {
         }
     }
     if (requested) runCompletion(false);
-    else presentObject(false);
+    else {
+        presentObject(false);
+        // Only a completed healthy Stop ends this cancellation episode.
+        // A superseding terminal or mechanical owner retains the cursor.
+        InterruptProtectedBlock lock;
+        if (!machineFaulted() && phase_ == Phase::Idle)
+            ThermalEmergency::releaseStopReport();
+    }
 }
 
 // Shared foreground admission: no scan, calibration, autotune or other
 // mechanical owner may be acquired by this completion frame.
 static bool completionAdmitted() {
-    return !Printer::blockAll && !Printer::heatingInhibited() &&
+    return !Printer::printJob.machineFaulted() && !Printer::heatingInhibited() &&
            !isAnyScanRunning() && !Printer::startLine.active() &&
            !TemperatureController::autotuneActive() && !Printer::panelJogActive();
 }
@@ -158,7 +167,7 @@ void retractForPresentation() {
 void PrintJob::runCompletion(bool selectionBoundary) {
     if (!finishing() || !completionAdmitted()) {
         leaveCompletion();
-        if (!emergencyLocked() && !Printer::blockAll)
+        if (!machineFaulted())
             showError(ui_text_output_object, ui_text_operation_denied);
         return;
     }
@@ -211,7 +220,7 @@ void PrintJob::presentObject(bool showerrors) {
         return presenting() && completionAdmitted() && !Printer::pause.blocksCalibration();
     };
     const auto reject = [this, showerrors] {
-        if (presenting() && !Printer::blockAll) {
+        if (presenting() && !Printer::printJob.machineFaulted()) {
             Com::printErrorFLN(PSTR("Object output incomplete"));
             if (showerrors) showError(ui_text_output_object, ui_text_operation_denied);
         }

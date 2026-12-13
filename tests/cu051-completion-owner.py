@@ -22,6 +22,7 @@ fixture = r"""
 #include <cstring>
 #include <initializer_list>
 #include "PrintJob.h"
+namespace ThermalEmergency { void releaseStopReport(){} }
 
 static bool irq, queued, direct, settled, hostQueued, hostDeferred;
 static bool heatBlocked, scanActive, primeActive, tuneActive, panelActive, pauseActive;
@@ -57,7 +58,7 @@ struct ExtrusionOutput {
 };
 namespace Printer {
     extern PrintJob printJob;
-    bool blockAll;
+
     bool heatingInhibited(){return heatBlocked;}
     bool panelJogActive(){return panelActive;}
     struct Start{bool active()const{return primeActive;}}startLine;
@@ -189,7 +190,7 @@ void PrintJob::presentObject(bool showerrors){
 checks = r"""
 static void reset(){
     Printer::printJob=PrintJob{};
-    Printer::blockAll=false;
+
     irq=true;queued=direct=settled=hostQueued=hostDeferred=false;now=0;
     heatBlocked=scanActive=primeActive=tuneActive=panelActive=pauseActive=false;
     incoming=panelPress=panelAccepted=transportFault=emergencyInput=hostScan=deferPanel=false;
@@ -229,9 +230,9 @@ static void stopDrain(uint32_t finish,bool restart,bool cancelStopped,unsigned m
     assert(!j.isBusy()&&j.commandsBlocked()&&j.hostCommandsBlocked()&&reports==1&&scans==1);
     service(reportTime+1001u);pending(reportTime+1000u);
     assert(!allowances&&presentations==before);
-    Printer::blockAll=true;pending(reportTime+1001u);
+    const PrintJob healthy=j;assert(j.beginMechanicalStop());pending(reportTime+1001u);
     assert(!allowances&&presentations==before);
-    Printer::blockAll=false;action=cancelStopped?4:0;stoppedPresentation=true;
+    j=healthy;action=cancelStopped?4:0;stoppedPresentation=true;
     pending(reportTime+1001u);pending(reportTime+1002u);
     assert(j.isIdle()&&!j.hostCommandsBlocked()&&!j.externalChangesBlocked()&&allowances==1&&reports==1);
     assert(presentations==before+unsigned(restart));
@@ -257,7 +258,9 @@ int main(){
     }
     // Every existing physical/host owner independently denies idle panel
     // admission without changing the state or starting any output.
-    for(bool* blocker:{&Printer::blockAll,&queued,&direct,&hostQueued,&hostDeferred,
+    reset(); assert(j.beginMechanicalStop());
+    assert(!j.requestPresentation()&&j.isIdle()&&!tails&&!presentations);++count;
+    for(bool* blocker:{&queued,&direct,&hostQueued,&hostDeferred,
                        &heatBlocked,&scanActive,&primeActive,&tuneActive,&panelActive,&pauseActive}){
         reset();*blocker=true;
         assert(!j.requestPresentation()&&j.isIdle()&&!tails&&!presentations);
@@ -272,8 +275,8 @@ int main(){
         assert(j.requestPresentation()&&j.outputRequested()&&j.isBusy());
         assert(!j.isIdle()&&!j.isPrinting()&&j.externalChangesBlocked()&&!j.beginCompletion()&&!j.requestPresentation());
         service(0);assert(!tails&&!presentations&&j.outputRequested());
-        Printer::blockAll=true;pending(0);assert(!tails&&j.outputRequested());
-        Printer::blockAll=false;pending(0);assert(tails==1);
+        const PrintJob healthy=j;assert(j.beginMechanicalStop());pending(0);assert(!tails&&j.outputRequested());
+        j=healthy;pending(0);assert(tails==1);
         if(scenario==2||scenario==4)stopDrain(0,false,false,0);
         else if(scenario==3||scenario==5)assert(j.emergencyLocked());
         else assert(j.isIdle());

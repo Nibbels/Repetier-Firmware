@@ -181,6 +181,24 @@ bool UsbSerial::tryWriteSpan(const char* bytes, uint8_t count) {
     return true;
 }
 
+bool UsbSerial::writeStopLine(const char* bytes, uint8_t count) {
+    if (blockingTxFailed_) return false;
+    // Only the ISR can move the tail. Each retired byte starts a new
+    // bounded budget just as in write(). Never publish a partial line.
+    uint8_t available = transmitFree();
+    uint16_t budget = 4096;
+    while (available < count) {
+        if (!(SREG & 0x80) || !--budget) {
+            blockingTxFailed_ = true;
+            return false;
+        }
+        const uint8_t next = transmitFree();
+        if (next != available) budget = 4096;
+        available = next;
+    }
+    return tryWriteSpan(bytes, count);
+}
+
 void UsbSerial::flush() {
     if(blockingTxFailed_)return;
     uint16_t budget=UINT16_MAX;

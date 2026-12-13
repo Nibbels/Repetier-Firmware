@@ -62,7 +62,7 @@ ExtrusionCompensation extrusionCompensation;
 PrintPause pause;
 struct Prime {bool active()const{return prime;}} startLine;
 float axisStepsPerMM_[3]={160,160,1280};
-bool blockAll=false;
+
 bool areAxisHomed(){return zMotion.isHomed();} // XY held homed in this fixture
 bool movementUnlocked(){return unlocked;}
 float stepsPerMm(uint8_t axis){assert(axis==Z_AXIS);return axisStepsPerMM_[axis];}

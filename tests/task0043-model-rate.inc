@@ -11,7 +11,7 @@ uint8_t modelAxis=E_AXIS;
 bool modelContext() {
     return !Printer::startLine.active() && Printer::printJob.isPrinting()
         && Printer::pause.allowsQueueAdvance() && !PrintLine::directMoveActive()
-        && !Printer::blockAll && !Printer::printJob.commandsBlocked()
+        && !Printer::printJob.machineFaulted() && !Printer::printJob.commandsBlocked()
         && !Printer::extrusionOutput.blocked() && Printer::areAxisHomed()
         && Printer::zMotion.compensationEnabled()
         && Printer::zMotion.nominalSteps()<=Printer::layers.fadeStartSteps()

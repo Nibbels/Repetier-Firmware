@@ -12,13 +12,21 @@ def retreat_sites(listing):
     # calculation. Neither the cast nor the requested distance is read from C++.
     annotations = re.compile(
         r"^(?P<symbol>[0-9a-f]+ <[^\n]+>:)$"
+        r"|^[ \t]+(?P<mechanical>if \(!Printer::printJob\.beginMechanicalStop\(\)\))$"
         r"|^void (?P<caller>[\w:]+)\("
         r"|^[ \t]+[^:\n]*Calibration::moveZ\([^\n]*\n[ \t]*(?P<pc>[0-9a-f]+):", re.M)
     caller = None
+    in_service = False
     sites = {}
     for match in annotations.finditer(listing):
         if match["symbol"]:
             caller = None
+            in_service = match["symbol"].endswith(" <servicePrintFeatures()>:")
+        elif match["mechanical"]:
+            # CU062 is inlined into the pressure service on all four images.
+            # The compiler no longer emits the void doEmergencyStop() line.
+            assert in_service or caller == "doEmergencyStop", "unreviewed mechanical owner"
+            caller = "doEmergencyStop"
         elif match["caller"]:
             # The mechanical stop cancels a pause before withdrawing. LTO
             # may emit that inline helper's source annotation in the same
@@ -46,6 +54,12 @@ def retreat_arguments(mod, img, listing):
 
     results = []
     for caller, start in retreat_sites(listing).items():
+        if caller == "doEmergencyStop":
+            # The return PC of the actual Stop call is the first argument
+            # instruction. Do not infer the emergency bit from the source.
+            size, op, args, _ = img.code[start - 4]
+            assert (size, op, len(args)) == (4, "call", 1)
+            assert int(args[0], 0) == img.symbols["Printer::stopPrint()"]
         observations = []
         for scale in (1280, 8000, 12000):
             cpu = mod.CPU(img)

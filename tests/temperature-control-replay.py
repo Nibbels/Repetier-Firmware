@@ -67,6 +67,9 @@ HARNESS = r'''
 static bool diagnosticTxBlocked=false;
 static unsigned diagnosticLines=0;
 #include "UsbSerial.h"
+volatile uint8_t UsbSerial::lossFlags_=0;
+bool UsbSerial::blockingTxFailed_=false;
+bool UsbSerial::writeStopLine(const char* b,uint8_t n){return tryWriteSpan(b,n);}
 bool UsbSerial::tryWriteSpan(const char*,uint8_t count) {
     assert(count<=63);
     if(diagnosticTxBlocked)return false;
@@ -269,7 +272,8 @@ namespace Printer {
     bool panelJogActive(){return false;}
     void servicePanelJog(){assert(false);}
     void releasePanelJog(){assert(false);}
-    static bool blockAll=false;
+    static bool injectedFault=false;
+void stopForSettingsFault(){injectedFault=true;}
     static bool uiError=false, movementLocked=false;
     static bool isUIErrorMessage(){return uiError;}
     static void setUIErrorMessage(bool value){uiError=value;}
@@ -295,7 +299,7 @@ namespace Printer {
         bool externalChangesBlocked() const { return completion || commandsBlocked(); }
         bool isIdle() const { return !isBusy() && !commandsBlocked(); }
         bool heatWait = false;
-        bool emergencyLocked() const { return isAnyTempsensorDefect() || heatWait; }
+        bool machineFaulted() const { return injectedFault || emergencyLocked(); } bool emergencyLocked() const { return isAnyTempsensorDefect() || heatWait; }
         bool heatWaitEmergency() const { return heatWait && !isAnyTempsensorDefect(); }
         bool transportEmergency() const { return false; } // thermal-only fixture
         bool diagnosticStorageEmergency() const { return false; }
@@ -433,7 +437,7 @@ void Printer::stopForHeatWaitFault() {
     // PrintJob transition and full motion cut have separate source replays;
     // the heater target/grant revoke below is the actual thermal production.
     ++heatWaitCalls;
-    if (blockAll || printJob.commandsBlocked() || heatingInhibited()) return;
+    if (injectedFault || printJob.commandsBlocked() || heatingInhibited()) return;
     for (unsigned h=0; h<NUM_TEMPERATURE_LOOPS; ++h) {
         targetBeforeHeatWaitCut[h] = tempController[h]->targetTemperatureC;
         dutyBeforeHeatWaitCut[h] = HAL::outputDuty(tempController[h]->pwmIndex);
@@ -444,7 +448,7 @@ void Printer::stopForHeatWaitFault() {
     {
         InterruptProtectedBlock lock;
         revokeHeaterOutputsLocked();
-        blockAll = true;
+        injectedFault = true;
     }
     clearHeaterTargets();
     ++heatWaitStops;
@@ -868,12 +872,12 @@ int main(int argc, char** argv) {
         assert(lastSaveResult==(mode==0?Result::Ok:mode==1?Result::TransportFault:Result::NeedsRecovery));
         assert(EEPROM::settingsReady()==!mode && c.pidCalibrationValid()==!mode);
         if(mode){
-            assert(Printer::blockAll && Printer::movementLocked && Printer::heatingInhibited());
+            assert(Printer::injectedFault && Printer::movementLocked && Printer::heatingInhibited());
             assert(Com::sawEepromFault && Com::lastError && !std::strcmp(Com::lastError,"PID determined; EEPROM save failed"));
             assert(!std::strcmp(pidPanel.statusMsg,"EEPROM fault"));
             assert(!Com::lastInfo || std::strcmp(Com::lastInfo,"PID autotune finished; saved"));
         }else{
-            assert(!Printer::blockAll && !Com::sawEepromFault);
+            assert(!Printer::injectedFault && !Com::sawEepromFault);
             assert(!std::strcmp(pidPanel.statusMsg,"PID saved"));
             assert(Com::lastInfo && !std::strcmp(Com::lastInfo,"PID autotune finished; saved"));
         }
@@ -882,7 +886,7 @@ int main(int argc, char** argv) {
             c.pidCalibrationValid(),pidPanel.statusMsg,mode?Com::lastError:Com::lastInfo);
         // Recreate volatile startup state, retain the simulated EEPROM image.
         PidEepromReplay::reboot();
-        Printer::blockAll=false;
+        Printer::injectedFault=false;
         loaded=outputsAdmitted=settingsFaultLatched=false;
         pending=AllAlerts;
         pidPanel.statusMsg[0]=0;

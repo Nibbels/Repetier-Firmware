@@ -20,6 +20,7 @@ struct InterruptProtectedBlock {
 };
 namespace HAL {void forbidInterrupts(){interruptsEnabled=false;}}
 namespace Printer {
+struct {bool machineFaulted()const{return false;}} printJob;
 PrintLayers layers{float(oneMM)};
 struct Idle {unsigned cancels=0;void cancel(){++cancels;}} idleStatus;
 struct Prime {bool running=false;bool active(){return running;}} startLine;

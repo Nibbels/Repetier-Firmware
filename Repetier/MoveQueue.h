@@ -38,12 +38,16 @@ public:
     void __attribute__((noinline)) extendLookahead();
     bool storeRepeat();
 
-    void publish(bool startsMotion) {
-        nextIndex(writeIndex_);
+    bool publish(bool startsMotion) {
+        // Timer1 can interrupt a prepared slot. Only the foreground may
+        // discard it, but a pending fault already forbids publishing it.
         InterruptProtectedBlock lock;
+        if (Printer::printJob.machineFaulted()) return false;
+        nextIndex(writeIndex_);
         ++count_;
         if (startsMotion)
             Printer::idleStatus.cancel();
+        return true;
     }
 
     void publishTask(QueueTask task) {

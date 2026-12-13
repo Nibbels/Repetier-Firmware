@@ -127,12 +127,12 @@ struct ExtrusionOutput {
 Extruder* Extruder::current=&extruder[0];
 bool bedCalibrationReady(){return true;} // calibrated profile for the homing trace
 namespace Printer {
-bool blockAll, movementUnlocked_;
+bool injectedFault, movementUnlocked_;
 uint8_t xyReferenceFlags;
 void setHomed(int,int,int);
 #include "permissions.inc"
 ExtrusionOutput extrusionOutput;
-struct Job {bool blocked; bool commandsBlocked()const{return blocked;}} printJob;
+struct Job {bool blocked; bool machineFaulted() const { return injectedFault; } bool commandsBlocked()const{return blocked;}} printJob;
 struct { void recordActivity(uint32_t){assert(!masked);} } inactivity;
 struct { void cancel(){} void schedule(uint32_t){} } idleStatus;
 int32_t maxSoftEndstopSteps_[3]={10000,9876,10000};
@@ -204,7 +204,7 @@ bool move(int axis,float distance,bool seek) {
         contacts[axis]=f!=NoRetestContact;
         motor[axis]=-117;
         if(f==DriverLost)motorWake.beforeDisable(uint8_t(1U<<axis));
-        if(f==MechanicalStop)blockAll=true;
+        if(f==MechanicalStop)injectedFault=true;
         if(f==JobBlocked)printJob.blocked=true;
     }
     return true;
@@ -293,7 +293,7 @@ void reset(int axis,Fault f) {
         motor[a]=nominal[a]=100;
     }
     masked=panel=homingMenu=scan=scanAbort=false;drain=zSafe=settings=true;
-    Printer::printJob.blocked=Printer::blockAll=false;
+    Printer::printJob.blocked=Printer::injectedFault=false;
     Printer::xyReferenceFlags=Printer::xHomedMask|Printer::yHomedMask;
     Printer::lockMovement();
     toolDivisor[0]=toolDivisor[1]=1;
@@ -306,9 +306,9 @@ int main(){
     Com::report.clear();
     assert(isMovingAllowed() && Com::report.empty());
     externalScan=true;
-    Printer::blockAll=true;
+    Printer::injectedFault=true;
     assert(!isMovingAllowed() && Com::report.empty());
-    Printer::blockAll=false;
+    Printer::injectedFault=false;
     assert(!isMovingAllowed() && Com::report=="G0/1: blocked during scan\r\n");
     unsigned count=0;
     for(int a=0;a<3;++a) {

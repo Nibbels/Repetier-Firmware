@@ -242,14 +242,14 @@ void panelExtrusionOwnership() {
         fireAdvanceCompare();
         output.inhibit(ExtrusionOutput::Inhibit::Emergency);
         Printer::pause.cancelLocked();
-        Printer::blockAll = true;
+        assert(Printer::printJob.beginMechanicalStop());
         canceled = true;
     };
     extrudeFromPanel();
     duringPeriodicActions = nullptr;
     assert(canceled && Printer::pause.manualTravelStepsLocked() == 0);
     assert(!Printer::pause.blocksCalibration());
-    Printer::blockAll = false;
+    Printer::printJob=PrintJob{};
     output.allow(ExtrusionOutput::Inhibit::Emergency);
     assert(Printer::moveTarget.machineMM(E_AXIS)==42.5f);
     assert(Printer::moveTarget.remainderMM(E_AXIS)==0.000125f);

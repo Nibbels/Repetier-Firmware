@@ -17,7 +17,7 @@ namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
 PrintJob printJob;
 IdleStatus idleStatus;
-bool blockAll=false;
+
 struct Pause { bool on=false; bool isPaused() const{return on;} } pause;
 struct Prime { bool on=false; bool active() const{return on;} } startLine;
 struct Minimum {unsigned selections=0;void beginSelection(){++selections;}} senseOffsetMinimum;
@@ -49,7 +49,7 @@ static void eq(int16_t p,int16_t s){
 }
 static void reset(int16_t p=1000,int16_t s=180){
     printJob=PrintJob{};idleStatus.cancel();queue.n=0;readyMessages=0;
-    pause.on=startLine.on=scanning=direct=blockAll=false;
+    pause.on=startLine.on=scanning=direct=false;
     assert(senseOffsetControl.publishStoredLimits(p,s));
     beginSenseOffsetSelection();senseOffsetMinimum.selections=0;
 }
@@ -85,7 +85,7 @@ static void blockedIdle(){
         reset();clockNow=100;admitPrintMotion();scheduleAfterMove();
         assert(senseOffsetControl.setThresholdDigits(1500));
         assert(senseOffsetControl.publishStoredLimits(1000,90));
-        if(terminal)assert(printJob.beginMotionEmergency());else blockAll=true;
+        if(terminal)assert(printJob.beginMotionEmergency());else printJob.beginMechanicalStop();
         visitStandby(601);assert(!readyMessages);eq(1500,90);
         if(terminal)assert(printJob.emergencyLocked());else assert(printJob.isPrinting());
     }

@@ -59,9 +59,7 @@ bool StepExecutor::ensureMotorsReady(uint8_t requested) {
     // All readiness and enable transitions use the same short IRQ
     // transaction. No delay or nested service while the lock is held.
     InterruptProtectedBlock wakeLock;
-    if (Printer::blockAll)
-        return false;
-    if (Printer::printJob.emergencyLocked())
+    if (Printer::printJob.machineFaulted())
         return false;
     if (motorWake.readyFor(requested))
         return true;
@@ -101,9 +99,7 @@ inline bool StepExecutor::enableSteppers(PrintLine& move) {
         return false;
     if (drivesExtruder) {
         InterruptProtectedBlock lock;
-        if (Printer::blockAll)
-            return false;
-        if (Printer::printJob.emergencyLocked())
+        if (Printer::printJob.machineFaulted())
             return false;
         Printer::extrusionOutput.allow(ExtrusionOutput::Inhibit::MotorsDisabled);
     }
@@ -111,7 +107,7 @@ inline bool StepExecutor::enableSteppers(PrintLine& move) {
 }
 
 inline void StepExecutor::adjustDirections(PrintLine& move) {
-    if (Printer::blockAll) {
+    if (Printer::printJob.machineFaulted()) {
         // do not enable anything in case everything is blocked
         return;
     }
@@ -135,14 +131,14 @@ inline void StepExecutor::updateAdvanceSteps(const PrintLine& move, uint16_t spe
     HAL::forbidInterrupts();
     // A nested terminal or pressure IRQ may have inhibited E since the
     // unlocked calculation began. Never republish lead after inhibition.
-    if (!Printer::extrusionOutput.blocked() && !Printer::blockAll &&
-        !HAL::heaterLeaseFault() && !Printer::printJob.emergencyLocked())
+    if (!Printer::extrusionOutput.blocked() && !Printer::printJob.machineFaulted() &&
+        !HAL::heaterLeaseFault())
         Printer::extrusionOutput.trackLead(lead);
     HAL::allowInterrupts();
 }
 
 void StepExecutor::stepSlowedZCompensation() {
-    if (Printer::blockAll || Printer::zMotion.scanInProgress()) {
+    if (Printer::printJob.machineFaulted() || Printer::zMotion.scanInProgress()) {
         return;
     }
 
@@ -161,7 +157,7 @@ void StepExecutor::stepSlowedZCompensation() {
 // Only the existing idle and queued XY-only correction owners may get
 // an earlier compare. Direct/scan and nominal Z keep their own deadlines.
 static bool cmpBetweenSlotsAllowed(PrintLine* move) {
-    if (Printer::blockAll || Printer::zMotion.scanInProgress() || PrintLine::directMoveActive())
+    if (Printer::printJob.machineFaulted() || Printer::zMotion.scanInProgress() || PrintLine::directMoveActive())
         return false;
     return !move || (Printer::pause.allowsQueueAdvance() && move->isXOrYMove() && !move->isZMove());
 }
@@ -177,7 +173,7 @@ void StepExecutor::serviceCorrectionBetweenSlots() {
 #endif
 
 bool StepExecutor::needCmpWait() {
-    if (Printer::blockAll || Printer::zMotion.scanInProgress()) {
+    if (Printer::printJob.machineFaulted() || Printer::zMotion.scanInProgress()) {
         return false;
     }
 
@@ -386,7 +382,7 @@ static inline uint32_t guardedXYStep(PrintLine* move,int8_t direction,uint16_t p
     const bool allowed=canStepXY<axis,FOR_DIRECT>(move);
     HAL::forbidInterrupts();
     if (!allowed) return 0;
-    if (Printer::blockAll || Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(axis)) {
+    if (Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(axis)) {
         move->setMoveOfAxisFinished(axis);
         Printer::stopDirectAxis(axis);
         return 0;
@@ -424,7 +420,7 @@ long StepExecutor::performDirectMove() {
             return 1000;
         }
         if (!(direct.flags & FLAG_SCAN_PATH) &&
-            (Printer::blockAll || (guardedStartup &&
+            (Printer::printJob.machineFaulted() || (guardedStartup &&
              (Printer::printJob.commandsBlocked() || !Printer::isAxisHomed(direct.primaryAxis) ||
               Printer::zMotion.compensationEnabled() || !Printer::zMotion.correctionCleared())))) {
             finishMove(direct, false);
@@ -800,7 +796,7 @@ uint32_t StepExecutor::finishQueuedSegment(PrintLine& move, uint16_t anchor) {
     // line. Do not fetch a later command or reuse a Bresenham remainder.
     if ((move.flags & (FLAG_REPEAT|FLAG_REPEAT_DONE))==FLAG_REPEAT &&
         !move.stepsRemaining && !move.isNoMove() &&
-        !Printer::blockAll && !Printer::printJob.emergencyLocked()) {
+        !Printer::printJob.machineFaulted()) {
         if (!queuedRate) {
             InterruptProtectedBlock lock;
             Printer::senseOffsetControl.revokeObservationLocked();
@@ -821,7 +817,7 @@ uint32_t StepExecutor::finishQueuedSegment(PrintLine& move, uint16_t anchor) {
     // Abort/endstop paths remain stationary barriers.
     if (queuedExitEnergy && queuedRate && move.stepsRemaining==0) {
         auto* next=readyQueuedSuccessor();
-        if (next && !Printer::blockAll && !Printer::printJob.emergencyLocked()
+        if (next && !Printer::printJob.machineFaulted()
             && enableSteppers(*next)) {
             uint16_t entry=queuedRate;
             if (!(move.joinFlags & FLAG_JOIN_GRID)) {
@@ -887,10 +883,10 @@ long StepExecutor::performMove(PrintLine* move) {
         const bool cancelled = scan
             ? (!Printer::zStepperEnabled() ||
                ((move->flags & FLAG_SCAN_REFERENCE_REQUIRED) && !Printer::zMotion.isHomed()) ||
-               (retreat ? (!Printer::blockAll || !PrintLine::mechanicalRetreatActive())
-                        : (Printer::blockAll || Printer::printJob.commandsBlocked() ||
+               (retreat ? (!Printer::printJob.retreatActive() || !PrintLine::mechanicalRetreatActive())
+                        : (Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked() ||
                            Calibration::scanSession.aborting())))
-            : (Printer::blockAll || Printer::printJob.commandsBlocked() ||
+            : (Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked() ||
                !Printer::isAxisHomed(move->primaryAxis));
         if (cancelled || PrintLine::directStopping(move->task)) {
             finishMove(*move, false);
@@ -979,8 +975,8 @@ long StepExecutor::performMove(PrintLine* move) {
             // may have inhibited or cleared E during Bresenham arithmetic.
             HAL::forbidInterrupts();
             // Queue overtravel belongs to the frozen print path. The pressure guard applies to both paths.
-            if (Printer::extrusionOutput.blocked() || Printer::blockAll ||
-                HAL::heaterLeaseFault() || Printer::printJob.emergencyLocked() ||
+            if (Printer::extrusionOutput.blocked() || Printer::printJob.machineFaulted() ||
+                HAL::heaterLeaseFault() ||
                 (forQueue && hasQueuedOvertravel())) {
                 Printer::senseOffsetControl.revokeObservationLocked();
                 doESteps = false;

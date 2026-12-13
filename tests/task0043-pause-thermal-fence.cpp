@@ -34,7 +34,7 @@ namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
 PrintJob printJob;
 PrintPause pause;
-bool blockAll=false;
+
 bool heatingInhibited(){return inhibited||printJob.emergencyLocked();}
 }
 #include "pause.inc"
@@ -67,7 +67,7 @@ static TemperatureController* tempController[NUM_TEMPERATURE_LOOPS]{};
 #include "target.inc"
 
 using namespace Printer;
-static void resetJob(){printJob=PrintJob{};printJob.admitPrintMotion();scan=blockAll=inhibited=false;}
+static void resetJob(){printJob=PrintJob{};printJob.admitPrintMotion();scan=inhibited=false;}
 static void begin(bool prepared){
     assert(senseOffsetControl.publishStoredLimits(1000,90));
     assert(senseOffsetControl.setThresholdDigits(1200));
@@ -104,7 +104,7 @@ static void pauseCases(){
         else if(phase==2)assert(printJob.beginCompletion());
         else if(phase==3)assert(printJob.beginStop());
         else if(phase==4)assert(printJob.beginMotionEmergency());
-        scan=scanning;blockAll=blocked;
+        scan=scanning;if(blocked)printJob.beginMechanicalStop();
         begin(prepared);
         const bool admitted=!oldPaused&&!scanning&&!blocked&&phase<3;
         const auto retired=queue.count;

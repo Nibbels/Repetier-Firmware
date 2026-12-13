@@ -28,13 +28,13 @@ static uint32_t physicalPeriod=1;
 static unsigned pulses=0,services=0;
 static int signedPulses=0,dir=0;
 static bool heaterLeaseFailed=false;
-namespace Printer { bool blockAll=false; }
+namespace Printer { bool injectedFault=false;struct {bool machineFaulted()const{return injectedFault;}} printJob; }
 struct InterruptProtectedBlock { InterruptProtectedBlock(){} };
 class Extruder {
 public:
     static void setDirection(bool forward) {dir=forward?1:-1;lastDirection=now;}
     static void timedStep(volatile int16_t& pending,int16_t remaining) {
-        assert(!Printer::blockAll&&!heaterLeaseFailed&&dir);
+        assert(!Printer::injectedFault&&!heaterLeaseFailed&&dir);
         assert(now-lastDirection>=40*64);
         if(pulses)assert(now-lastEdge>=uint64_t(physicalPeriod)*64);
         lastEdge=now; ++pulses; signedPulses+=dir;
@@ -214,8 +214,8 @@ int main(){
         heaterLeaseFailed=true;unsigned old=pulses;service(output);assert(pulses==old&&!armed());
         heaterLeaseFailed=false;output.inhibit(ExtrusionOutput::Inhibit::Emergency);
         assert(!output.pendingSteps());output.allow(ExtrusionOutput::Inhibit::Emergency);
-        output.addSteps(2);assert(armed());Printer::blockAll=true;service(output);assert(pulses==old&&!armed());
-        Printer::blockAll=false;output.clearSteps();output.setStepInterval(0);output.addSteps(2);assert(!armed());
+        output.addSteps(2);assert(armed());Printer::injectedFault=true;service(output);assert(pulses==old&&!armed());
+        Printer::injectedFault=false;output.clearSteps();output.setStepInterval(0);output.addSteps(2);assert(!armed());
         output.clearSteps();
     }
     // The non-Advance owner admits one nominal slot only when its old

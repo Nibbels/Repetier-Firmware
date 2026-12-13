@@ -47,8 +47,8 @@ namespace RMath { using std::min; using std::max; }
 static float eJerk=2;
 struct Extruder { static float motionJerk() { return eJerk; } };
 namespace Printer {
-bool blockAll=false;
-struct { bool stop=false; bool stopBraking(){return stop;} bool emergencyLocked(){return false;} } printJob;
+bool injectedFault=false;
+struct { bool stop=false; bool stopBraking(){return stop;} bool machineFaulted() { return injectedFault || emergencyLocked(); } bool emergencyLocked(){return false;} } printJob;
 struct { bool run=true; bool allowsQueueAdvance(){return run;} } pause;
 struct { void cancel(){} void schedule(uint32_t){} } idleStatus;
 struct { uint16_t scale=0; uint16_t intervalScale(){return scale;} } digitCompensation;

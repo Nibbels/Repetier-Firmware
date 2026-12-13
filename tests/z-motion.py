@@ -28,7 +28,7 @@ def main():
         "namespace Printer {\n" + no_wait + "\n}",
         section(printer, "void Printer::enableCMPnow(", "\nvoid Printer::admitPrintMotion("),
         section(printer, "bool Printer::needsCMPwait(", "\nvoid Printer::beginSenseOffsetSelection()"),
-        section(printer, "void Printer::disableCMPnow(bool wait)", "\n// The thermal caller has already revoked heater duty"),
+        section(printer, "void Printer::disableCMPnow(bool wait)", "\n// Only foreground settings transactions"),
         section(mesh, "void recalculateZCompensation(void) {", "\nvoid WorkingBedMesh::clearWorking()"),
         section(probe, "bool moveZ(int32_t nSteps, bool emergencyRetreat) {", "\n} // moveZ") + "}",
     ]

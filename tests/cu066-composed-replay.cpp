@@ -70,7 +70,7 @@ bool UsbSerial::tryWriteSpan(const char* bytes,uint8_t count){
 }
 namespace EepromZones {struct AvrDevice {static bool& settingsBusy(){return in.settings;}};}
 struct MockPrintJob {
- bool emergencyLocked()const{return in.terminal;}
+ bool machineFaulted() const { return emergencyLocked(); } bool emergencyLocked()const{return in.terminal;}
  bool motionEmergencyPending()const{return in.motionPending;}
  bool commandsBlocked()const{return in.terminal||in.blocked;}
  bool externalChangesBlocked()const{return commandsBlocked();}
@@ -87,7 +87,7 @@ struct MockGauge {
     void settleTerminalTransfer(){assert(in.terminal);++obs.settle;if(frame.busy()){frame.cancel();++obs.actualSettlements;}}
 };
 struct Printer {
-    static MockPrintJob printJob;static MockPause pause;static MockStartLine startLine;static MockGauge strainGauge;static bool blockAll;
+    static MockPrintJob printJob;static MockPause pause;static MockStartLine startLine;static MockGauge strainGauge;
     static bool heatingInhibited(){return in.terminal||in.inhibit;}
     static bool needsCMPwait(){return in.cmpWait;}
     static bool panelJogActive(){return in.panel;}
@@ -97,7 +97,7 @@ struct Printer {
     // Explicitly mocked owner seam, NOT the production CU062 implementation.
     static void stopForDiagnosticStorageFault(){assert(!in.terminal&&!DiagnosticHistory::activeUnit());in.terminal=true;++obs.storageStop;DiagnosticHistory::recordScan(ScanAbort::DmsUnavailable,DiagnosticHistory::ScanKind::HeatBed);}
 };
-MockPrintJob Printer::printJob;MockPause Printer::pause;MockStartLine Printer::startLine;MockGauge Printer::strainGauge;bool Printer::blockAll=false;
+MockPrintJob Printer::printJob;MockPause Printer::pause;MockStartLine Printer::startLine;MockGauge Printer::strainGauge;
 struct PrintLine{static bool hasLines(){return in.lines;}static bool directMoveActive(){return in.direct;}};
 struct TemperatureController{static bool autotuneActive(){return in.autotune;}};
 bool isAnyScanRunning(){return in.scan;}
@@ -143,7 +143,7 @@ static void reset(bool erase=true){
     new(&history) DiagnosticHistory::History(DiagnosticHistory::sink);
     new(&media) EventLog::DiagnosticMedia(history.media());
     DiagnosticHistory::failureReported=false;
-    in=Inputs{};obs=Observation{};Printer::blockAll=false;SREG=0x80;
+    in=Inputs{};obs=Observation{};SREG=0x80;
     ThermalEmergency::ledger=ThermalEmergency::Ledger<NUM_TEMPERATURE_LOOPS>{};
     TWCR=TWDR=TWSR=TWBR=0;TwiTransfer::beginBus();assert(TWBR==72);
     sub=0;pointer=0;busyUntil=0;programmed=false;tx.clear();txBlocked=false;outputLines=0;

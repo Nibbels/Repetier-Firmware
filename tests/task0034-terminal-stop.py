@@ -38,8 +38,8 @@ namespace PrintLine {
 namespace Printer {
     SenseOffsetControl senseOffsetControl{180};
     PrintJob printJob;
-    bool blockAll=false, movementLocked=false;
-    void lockMovement(){assert(blockAll);stage(1);movementLocked=true;}
+    bool movementLocked=false;
+    void lockMovement(){assert(printJob.machineFaulted());stage(1);movementLocked=true;}
     struct Idle {void cancel(){stage(2);}} idleStatus;
     struct ExtrusionOutput {
         enum class Inhibit { Emergency };
@@ -80,11 +80,11 @@ int main(){
         if(phase>=1)Printer::printJob.admitPrintMotion();
         if(phase>=2)assert(Printer::printJob.beginStop());
         if(phase==3)assert(Printer::printJob.finishStop(2));
-        Printer::blockAll=Printer::movementLocked=false;
+        Printer::movementLocked=false;
         irq=entryI=enabled;heatersOff=motorsEnabled=true;sequence=revokes=clears=0;
         Printer::stopForThermalFault();
         assert(sequence==7 && irq==enabled && motorsEnabled);
-        assert(Printer::blockAll && Printer::movementLocked);
+        assert(Printer::printJob.machineFaulted() && Printer::movementLocked);
         assert(Printer::printJob.emergencyLocked() && Printer::printJob.commandsBlocked());
         Printer::stopForThermalFault();
         assert(sequence==7 && irq==enabled && motorsEnabled);
@@ -102,13 +102,13 @@ int main(){
         if(phase>=1)Printer::printJob.admitPrintMotion();
         if(phase>=2)assert(Printer::printJob.beginStop());
         if(phase==3)assert(Printer::printJob.finishStop(2));
-        Printer::blockAll=Printer::movementLocked=false;
+        Printer::movementLocked=false;
         irq=entryI=enabled;heatersOff=targetsCleared=false;motorsEnabled=true;
         sequence=revokes=clears=0;
         Printer::stopForTransportFault();
         assert(sequence==7 && irq==enabled && motorsEnabled && heatersOff && targetsCleared);
         assert(revokes==1 && clears==1);
-        assert(Printer::blockAll && Printer::movementLocked);
+        assert(Printer::printJob.machineFaulted() && Printer::movementLocked);
         assert(Printer::printJob.emergencyLocked() && Printer::printJob.commandsBlocked());
         assert(Printer::printJob.transportEmergency());
         Printer::printJob.finishPrintMotion();
@@ -126,7 +126,7 @@ int main(){
         if(phase>=1)Printer::printJob.admitPrintMotion();
         if(phase>=2)assert(Printer::printJob.beginStop());
         if(phase==3)assert(Printer::printJob.finishStop(2));
-        Printer::blockAll=Printer::movementLocked=false;
+        Printer::movementLocked=false;
         irq=entryI=enabled;heatersOff=targetsCleared=false;motorsEnabled=true;
         sequence=revokes=clears=0;
         Printer::stopForHeatWaitFault();
@@ -147,7 +147,7 @@ int main(){
         }
 
         Printer::printJob=PrintJob{};
-        Printer::blockAll=Printer::movementLocked=false;
+        Printer::movementLocked=false;
         irq=entryI=enabled;heatersOff=targetsCleared=false;motorsEnabled=true;
         sequence=revokes=clears=0;
         Printer::latchMotionFault();
@@ -175,7 +175,7 @@ int main(){
 
         // Thermal evidence arriving before deferred motion cleanup wins.
         Printer::printJob=PrintJob{};
-        Printer::blockAll=Printer::movementLocked=false;
+        Printer::movementLocked=false;
         irq=entryI=enabled;heatersOff=targetsCleared=false;motorsEnabled=true;
         sequence=revokes=clears=0;
         Printer::latchMotionFault();

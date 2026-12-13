@@ -62,7 +62,7 @@ namespace HAL {uint32_t timeInMilliseconds(){return 0;}}
 static bool isAnyScanRunning(){return scan;}
 namespace Printer {
     PrintJob printJob;
-    bool blockAll;
+
     bool movementUnlocked(){return !locked;}
     bool isAxisHomed(uint8_t a){assert(a<=Z_AXIS);return homed[a];}
     bool areAxisHomed(){return homed[0]&&homed[1]&&homed[2];}
@@ -127,7 +127,7 @@ void Commands::checkForPeriodicalActions(int state){
 '''
 checks=r'''
 static void reset(){
-    irq=true;locked=scan=paused=queue=active=cmp=residual=false;Printer::blockAll=false;
+    irq=true;locked=scan=paused=queue=active=cmp=residual=false;
     Printer::printJob=PrintJob{};outcome=inject=0;reservations=preparations=serviceCalls=activity=exclusions=0;
     for(uint8_t a=0;a<3;++a){homed[a]=true;motor[a]=1000;maximum[a]=100000;scale[a]=160;limit[a]=80;}
     for(uint8_t a=0;a<4;++a){positions[a].reset();requested[a]=0;}
@@ -158,7 +158,7 @@ int main(){
     // All admission reasons independently; retain the valid zero-move
     // gate only after the actual admission predicate has succeeded.
     for(unsigned reason=0;reason<16;++reason){reset();int32_t target=2000;uint16_t rate=5000;uint8_t axis=Y_AXIS;
-        switch(reason){case 0:Printer::blockAll=true;break;case 1:locked=true;break;
+        switch(reason){case 0:Printer::printJob.beginMechanicalStop();break;case 1:locked=true;break;
         case 2:Printer::printJob.admitPrintMotion();break;case 3:paused=true;break;
         case 4:queue=true;break;case 5:active=true;break;case 6:scan=true;break;
         case 7:homed[Y_AXIS]=false;break;case 8:cmp=true;break;case 9:residual=true;break;

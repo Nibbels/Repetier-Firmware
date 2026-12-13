@@ -16,7 +16,7 @@ def owner_fragments(fw, replace, section):
     stop = section(printer, "void Printer::stopPrint()", "\n    // Queue discard prevents any further nominal path steps.")
     # Stop prefix retains actual braking, E debt, phase/inhibit publication
     # and discard; later planner resynchronization is outside this test.
-    standby = section(read("RF.cpp"), "    if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;\n\n    if (!Printer::pause.isPaused()", "\n    const auto active = []")
+    standby = section(read("RF.cpp"), "    if (Printer::printJob.machineFaulted()) return;\n\n    if (!Printer::pause.isPaused()", "\n    const auto active = []")
     return {"admission.inc": admission, "home.inc": home,
             "selection.inc": section(printer, "void Printer::beginSenseOffsetSelection()", "void Printer::loseSenseOffsetReferenceLocked()"),
             "PrintJob.h": read("PrintJob.h"),

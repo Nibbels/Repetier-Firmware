@@ -9,20 +9,20 @@ static bool task0043LateTerminal=false;
 static void task0043AfterPrimeWait(bool settled) {
     if(!task0043LateTerminal)return;
     assert(settled && Printer::startLine.active() && !Printer::startLine.skipRequested());
-    assert(Printer::printJob.isPrinting() && !Printer::blockAll);
+    assert(Printer::printJob.isPrinting() && !Printer::printJob.machineFaulted());
     // Directed interleaving: publish actual terminal admission after the
     // wait returned but before final StartLine lock. NOT a replay of
     // the separate physical heater/motion emergency cleanup.
     InterruptProtectedBlock lock;
     assert(Printer::printJob.beginMotionEmergency());
-    Printer::blockAll=true;
+    Printer::printJob.beginMechanicalStop();
 }
 
 static void task0043PrimeExit(bool settled,bool skipped) {
     assert(!interruptsEnabled && Printer::startLine.active());
     ++task0043OutcomeCalls;
     task0043Outcome={settled,skipped,Printer::printJob.isPrinting(),
-                    Printer::blockAll || Printer::printJob.commandsBlocked()};
+                    Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked()};
 }
 
 static void task0043CheckPrimeOutcome(unsigned skipAt,unsigned abortAt) {
@@ -35,7 +35,7 @@ static void task0043CheckPrimeOutcome(unsigned skipAt,unsigned abortAt) {
     assert(Printer::printJob.isPrinting()==!interrupted);
     if(task0043LateTerminal) {
         assert(Printer::printJob.motionEmergencyPending());
-        assert(Printer::blockAll && o.settled);
+        assert(Printer::printJob.machineFaulted() && o.settled);
     }
     // Necessary exit premise only: independently sealed curve, unchanged
     // session, successful producer and physical aperture remain required.

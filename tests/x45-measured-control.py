@@ -72,8 +72,8 @@ namespace Com {
 }
 namespace Printer {
     struct Activity { void recordActivity(millis_t){} } inactivity;
-    bool blockAll=false;
-    struct { bool externalChangesBlocked() const {return false;} } printJob;
+    bool injectedFault=false;
+    struct { bool machineFaulted() const { return injectedFault; } bool externalChangesBlocked() const {return false;} } printJob;
     bool isAnyTempsensorDefect(){return false;}
     bool heatingInhibited(){return false;}
 }
