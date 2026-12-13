@@ -32,7 +32,7 @@ def parse(s,p):
 
 def check_decode(lib,s,p):
     data=(A*56).from_buffer_copy(p);seq=W();count=W()
-    r=lib.decode(s,data,C.byref(seq),C.byref(count));got=(seq.value,count.value) if r else None
+    r=lib.decode_page(s,data,C.byref(seq),C.byref(count));got=(seq.value,count.value) if r else None
     assert got==parse(s,p),(s,got,parse(s,p));counts['decode_comparisons']+=1
     return got
 
@@ -40,8 +40,32 @@ def begin(lib,seq,p):
     obj=(A*26).from_buffer_copy(p);assert lib.append(seq,obj)==1
     return obj # preserve borrowed source across operations
 
-def repeat(lib,s,p,n):
-    return lib.repeat(s,(A*56).from_buffer_copy(p),n)
+def repeat_from_media(lib,s,mem,n):
+    # Same read lease as the production Writer: transport owns the buffer
+    # until completion, the consumer owns the full verified page thereafter.
+    assert lib.state()!=2
+    if not lib.read_page(s,56):
+        assert lib.repeat_read(n)==0
+        return 0
+    assert lib.repeat_read(n)==0
+    op=req(lib);assert op[:3]==(2,s*64,56)
+    assert lib.repeat_read(n)==0 and lib.release_read()==0
+    execute(lib,mem,op)
+    assert lib.state()==2 and req(lib) is None
+    assert lib.read_page(s,56)==0
+    seq=W();count=W()
+    got=None
+    if lib.read_record(C.byref(seq),C.byref(count)):
+        got=(seq.value,count.value)
+    assert got==parse(s,mem[s*64:s*64+56])
+    result=lib.repeat_read(n)
+    if result==0:
+        assert lib.state()==2 and req(lib) is None
+        assert lib.release_read()==1
+    else:
+        assert result in (1,2) and lib.state()==(0 if result==1 else 1)
+        assert lib.release_read()==0
+    return result
 
 def req(lib):
     a=H();n=A();p=AP();mode=lib.request(C.byref(a),C.byref(n),C.byref(p))
@@ -105,7 +129,7 @@ def replay(lib):
             n=1
             for delta in (1,2,7,65536) if k%4==0 else (1,):
                 before=bytes(mem[pos:pos+56]);a=struct.unpack('<I',before[40:44])[0];b=struct.unpack('<I',before[48:52])[0];dest=0 if a<=b else 1
-                assert repeat(lib,s,before,delta)==1;full(lib,mem,seq,40+8*dest);n=min(U,n+delta)
+                assert repeat_from_media(lib,s,mem,delta)==1;full(lib,mem,seq,40+8*dest);n=min(U,n+delta)
                 expect=bytearray(before);expect[40+8*dest:48+8*dest]=cell(seq,before[36:40],dest,n)
                 assert mem[pos:pos+56]==expect
                 counts['successful_count_updates']+=1
@@ -154,7 +178,7 @@ def replay(lib):
                 target=min(U,prev+delta)
                 for mask in cut_masks(8):
                     lib.reset_txn();mem,pos=setup(seq,old);prior=bytes(mem)
-                    assert repeat(lib,slot(seq),old,delta)==1
+                    assert repeat_from_media(lib,slot(seq),mem,delta)==1
                     op=req(lib);assert (op[0],op[1]%64,op[2])==(1,40+dest*8,8)
                     expect=cell(seq,old[36:40],dest,target);assert C.string_at(op[3],8)==expect
                     for j in mask:mem[op[1]+j]=expect[j]
@@ -165,18 +189,22 @@ def replay(lib):
                     counts['count_power_cuts']+=1
                 for phase in (0,1):
                     lib.reset_txn();mem,pos=setup(seq,old);prior=bytes(mem)
-                    assert repeat(lib,slot(seq),old,delta)==1
+                    assert repeat_from_media(lib,slot(seq),mem,delta)==1
                     if phase:execute(lib,mem,req(lib))
                     execute(lib,mem,req(lib),ok=False);assert lib.state()==-1 and req(lib) is None
                     guard(mem,pos,prior);counts['count_io_failures']+=1
                 for bit in range(64):
                     lib.reset_txn();mem,pos=setup(seq,old);prior=bytes(mem)
-                    assert repeat(lib,slot(seq),old,delta)==1;execute(lib,mem,req(lib))
+                    assert repeat_from_media(lib,slot(seq),mem,delta)==1;execute(lib,mem,req(lib))
                     execute(lib,mem,req(lib),(bit//8,bit%8));assert lib.state()==-1 and req(lib) is None
                     guard(mem,pos,prior);counts['count_readback_corruptions']+=1
-        lib.reset_txn();p=page(seq,payload(17),U,U-1);assert repeat(lib,slot(seq),p,1)==2 and req(lib) is None
+        lib.reset_txn();p=page(seq,payload(17),U,U-1);mem,pos=setup(seq,p)
+        prior=bytes(mem);assert repeat_from_media(lib,slot(seq),mem,1)==2 and req(lib) is None
+        assert mem==prior # no count write/readback after the mandatory page read
         counts['saturation_no_io']+=1
-        lib.reset_txn();assert repeat(lib,slot(seq)^1,p,1)==0 and req(lib) is None
+        lib.reset_txn();wrong=slot(seq)^1;mem[wrong*64:wrong*64+56]=p
+        prior=bytes(mem);assert repeat_from_media(lib,wrong,mem,1)==0 and req(lib) is None
+        assert mem==prior
         counts['wrong_slot_rejected']+=1
     # Negative controls for prior protocol gaps: invalidation ignored, stale cells not cleared,
     # and count update with identical epoch. Verify the actual proposed readback gate catches
@@ -216,13 +244,13 @@ def replay(lib):
         for _ in range(phase):execute(lib,mem,req(lib))
         op=req(lib);saved=C.string_at(op[3],op[2])
         assert lib.append(seq+1,other)==0
-        assert repeat(lib,slot(0),old,3)==0
+        assert repeat_from_media(lib,slot(0),mem,3)==0
         assert lib.append(seq,None)==0
         assert C.string_at(op[3],op[2])==saved
         assert lib.state()==0 and lib.outstanding()==1
         execute(lib,mem,op,ok=False)
         assert lib.state()==-1 and req(lib) is None
-        assert lib.append(seq,keep)==0 and repeat(lib,slot(0),old,1)==0
+        assert lib.append(seq,keep)==0 and repeat_from_media(lib,slot(0),mem,1)==0
         guard(mem,pos,prior);counts['lease_admission_checks']+=1
     # Decode rejects every single bit of the immutable 40-byte base;
     # a torn/corrupt counter falls back to the other valid count, not a
@@ -234,16 +262,40 @@ def replay(lib):
             got=check_decode(lib,slot(seq),x)
             assert got==(None if bit<40*8 else (seq,24 if bit<48*8 else 21))
             counts['decode_single_bit_checks']+=1
-        lib.reset_txn();assert repeat(lib,slot(seq),valid,0)==2 and req(lib) is None
+        lib.reset_txn();mem,pos=setup(seq,valid);prior=bytes(mem)
+        assert repeat_from_media(lib,slot(seq),mem,0)==2 and req(lib) is None
+        assert mem==prior # no count write/readback after the mandatory page read
         counts['zero_increment_no_io']+=1
         invalid=bytearray(valid);invalid[5]^=1
-        lib.reset_txn();assert repeat(lib,slot(seq),invalid,1)==0 and req(lib) is None
+        lib.reset_txn();mem,pos=setup(seq,invalid);prior=bytes(mem)
+        assert repeat_from_media(lib,slot(seq),mem,1)==0 and req(lib) is None
+        assert mem==prior
         counts['foreign_version_rejected']+=1
+    # A base-only read is not a full repeat lease; a failed full read never
+    # becomes readable and cannot be reused until simulated power loss.
+    seq=17;s=slot(seq);mem,pos=setup(seq,page(seq,payload(11),5,7));prior=bytes(mem)
+    other=(A*26).from_buffer_copy(payload(10))
+    for length,ok in ((40,True),(56,False)):
+        lib.reset_txn()
+        assert lib.repeat_read(1)==0 and lib.read_page(s,55)==0
+        assert lib.read_page(s,length)==1
+        op=req(lib);assert op[:3]==(2,s*64,length)
+        assert lib.repeat_read(1)==0 and lib.release_read()==0
+        assert lib.append(seq+1,other)==0 and lib.read_page(s,56)==0
+        execute(lib,mem,op,ok=ok)
+        assert lib.state()==(2 if ok else -1) and req(lib) is None
+        assert lib.read_record(C.byref(W()),C.byref(W()))==0
+        assert lib.repeat_read(1)==0 and lib.append(seq+1,other)==0
+        assert lib.read_page(s,56)==0
+        assert lib.release_read()==int(ok)
+        assert lib.release_read()==0
+        assert mem==prior
+        counts['read_lease_rejection_checks']+=1
     print(json.dumps(dict(sorted(counts.items())),indent=2))
     print('PASS: CU-066 private append/count transaction against independent zlib oracle')
 
 with tempfile.TemporaryDirectory() as t:
     so=pathlib.Path(t)/'candidate.so'
     subprocess.run([os.environ.get('CXX','c++'),'-std=c++11','-O2','-Wall','-Wextra','-Werror','-shared','-fPIC','-fsanitize=undefined','-fno-sanitize-recover=all','-I',str(FW),str(ROOT/'cu066-page-transaction.cpp'),'-o',str(so)],check=True)
-    lib=C.CDLL(str(so));lib.reset_txn.restype=None;lib.append.argtypes=[W,AP];lib.repeat.argtypes=[A,AP,W];lib.request.argtypes=[C.POINTER(H),C.POINTER(A),C.POINTER(AP)];lib.complete.argtypes=[C.c_int];lib.complete.restype=C.c_int;lib.outstanding.restype=C.c_int;lib.decode.argtypes=[A,AP,C.POINTER(W),C.POINTER(W)]
+    lib=C.CDLL(str(so));lib.reset_txn.restype=None;lib.append.argtypes=[W,AP];lib.read_page.argtypes=[A,A];lib.read_record.argtypes=[C.POINTER(W),C.POINTER(W)];lib.repeat_read.argtypes=[W];lib.release_read.restype=C.c_int;lib.request.argtypes=[C.POINTER(H),C.POINTER(A),C.POINTER(AP)];lib.complete.argtypes=[C.c_int];lib.complete.restype=C.c_int;lib.outstanding.restype=C.c_int;lib.decode_page.argtypes=[A,AP,C.POINTER(W),C.POINTER(W)]
     replay(lib)
