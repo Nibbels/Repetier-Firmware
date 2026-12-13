@@ -69,6 +69,8 @@ public:
     static bool storePidCalibration(uint8_t heater);
     static bool restoreEEPROMSettingsFromConfiguration();
     static void writeSettings();
-    static bool update(GCode* com);
+    // Keep M206's EEPROM buffers out of the shared M-code dispatcher
+    // stack frame, including the print completion path through M3079.
+    static __attribute__((noinline)) bool update(GCode* com);
 }; // EEPROM
 
