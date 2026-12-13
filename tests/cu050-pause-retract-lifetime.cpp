@@ -88,8 +88,9 @@ namespace Printer {
     PrintPause pause;
     ExtrusionOutput extrusionOutput;
     struct {void cancel(){}} idleStatus;
-    struct PrintJob {bool commandsBlocked() const{return false;}} printJob;
-    bool blockAll=false;
+    bool injectedFault=false;
+    struct PrintJob {bool machineFaulted() const { return injectedFault; } bool commandsBlocked() const{return false;}} printJob;
+
     unsigned faults=0;
     float calibration[4]={160,160,1280,280},travel[3]={250,250,200},feed=20;
     int32_t limits[3]={40000,40000,256000};
@@ -107,7 +108,7 @@ namespace Printer {
     float axisMaxFeedrate(uint8_t){return feed;}
     void setAxisMaxFeedrate(uint8_t,float f){feed=f;}
     void applyToolMotionSettings(float steps,float f,float){calibration[E_AXIS]=steps;feed=f;}
-    void latchMotionFault(){++faults;blockAll=true;}
+    void latchMotionFault(){++faults;injectedFault=true;}
     ZOffset zOffset;
     struct {void resetTracking(int32_t){}} layers;
     // Derived travel and durable transport are fixture boundaries; the real
@@ -143,18 +144,18 @@ void showInvalidSyntax(int){++Com::errors;}
 #include "select.inc"
 struct LiveSettings {void finishMotion();};
 #include "live.inc"
-bool idle(){return !Printer::blockAll && !Printer::pause.isPaused() && !resetBusy;}
+bool idle(){return !Printer::injectedFault && !Printer::pause.isPaused() && !resetBusy;}
 bool loadFull(bool reset,bool startup){
     assert(reset&&!startup);
     if(!loadOk||!idle())return false;
     LiveSettings{}.finishMotion();
-    if(terminalAfterLoad)Printer::blockAll=true;
+    if(terminalAfterLoad)Printer::injectedFault=true;
     if(busyAfterLoad)resetBusy=true;
     return true;
 }
 struct EEPROM {static bool restoreEEPROMSettingsFromConfiguration();};
 #include "factory.inc"
-bool PrintPause::finishExtrusion(Phase phase){return drainOk && phase_==phase && !Printer::blockAll;}
+bool PrintPause::finishExtrusion(Phase phase){return drainOk && phase_==phase && !Printer::injectedFault;}
 void PrintPause::settle(uint32_t,uint32_t){phase_=Phase::Paused;}
 #include "pause.inc"
 
@@ -200,7 +201,7 @@ void parkCycle(int32_t x,int32_t y,int32_t z,int32_t e){
 }
 void reset(){
     Printer::pause=PrintPause{};
-    Printer::blockAll=false;Printer::faults=0;Printer::physicalE=0;
+    Printer::injectedFault=false;Printer::faults=0;Printer::physicalE=0;
     Printer::moves.clear();Printer::afterMove=nullptr;Printer::blockE=false;Printer::clipAxis=-1;
     for(int a=0;a<3;++a){Printer::positions[a]=0;Printer::travel[a]=a==Z_AXIS?200:250;}
     Printer::calibration[X_AXIS]=Printer::calibration[Y_AXIS]=160;
@@ -321,14 +322,14 @@ int main(){
     assert(!p.parked_&&p.allowsQueueAdvance()&&Printer::moves.size()==1);++ledger;
     // Late invalid calibration: no unrepresentable move and no parked success.
     reset();command(5);Printer::calibration[E_AXIS]=1e10f;p.retract(PrintPause::Destination::InPlace);
-    assert(Printer::faults==1&&Printer::moves.empty()&&Printer::blockAll&&!p.parked_);
+    assert(Printer::faults==1&&Printer::moves.empty()&&Printer::injectedFault&&!p.parked_);
     reset();command(1,15,2,3,1);begin(280);p.phase_=PrintPause::Phase::ParkRequested;
     Printer::calibration[Y_AXIS]=0;Printer::moves.clear();p.park();
     assert(Printer::faults==1&&Printer::moves.empty()&&!p.parked_);
     reset();command(1.25f,15,5,6,7);const auto configured=wish();
     loadOk=false;assert(!EEPROM::restoreEEPROMSettingsFromConfiguration());assert(wish()==configured);
     loadOk=true;terminalAfterLoad=true;assert(EEPROM::restoreEEPROMSettingsFromConfiguration());assert(wish()==configured);
-    Printer::blockAll=terminalAfterLoad=false;busyAfterLoad=true;assert(EEPROM::restoreEEPROMSettingsFromConfiguration());assert(wish()==configured);
+    Printer::injectedFault=terminalAfterLoad=false;busyAfterLoad=true;assert(EEPROM::restoreEEPROMSettingsFromConfiguration());assert(wish()==configured);
     resetBusy=busyAfterLoad=false;p.servicingMotion_=true;assert(EEPROM::restoreEEPROMSettingsFromConfiguration());assert(wish()==configured);
     p.servicingMotion_=false;assert(EEPROM::restoreEEPROMSettingsFromConfiguration());assert(wish()==defaults());
     cycle(eSteps(SCRIPT_RETRACT_MM));

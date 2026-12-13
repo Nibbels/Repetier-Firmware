@@ -24,6 +24,7 @@ fixture=r"""
 #include <limits>
 #include <initializer_list>
 #include "PrintJob.h"
+namespace ThermalEmergency { void releaseStopReport(){} }
 #include "ManualMotion.h"
 using std::isfinite;
 constexpr uint8_t X_AXIS=0,Y_AXIS=1,Z_AXIS=2,E_AXIS=3;
@@ -93,7 +94,7 @@ namespace Printer{
     extern PrintJob printJob;
     // This physical-output fixture supplies the selected-settings boundary.
     void beginSenseOffsetSelection(){assert(irq&&printJob.presenting());}
-    bool blockAll;
+
     ExtrusionOutput extrusionOutput;
     bool heatingInhibited(){return badSettings || printJob.emergencyLocked();}
     bool panelJogActive(){return jog;}
@@ -183,7 +184,7 @@ struct PrintLine{
 """
 checks=r"""
 static void reset(){
-    Printer::printJob=PrintJob{};Printer::blockAll=false;
+    Printer::printJob=PrintJob{};
     irq=true;queued=direct=false;hot=fan=homed=unlocked=true;disabled=false;
     cmp=true;residual=badSettings=scan=autotune=prime=jog=paused=false;
     for(unsigned a=0;a<3;++a){motor[a]=1000;maximum[a]=40000;scale[a]=160;rateLimit[a]=80;}

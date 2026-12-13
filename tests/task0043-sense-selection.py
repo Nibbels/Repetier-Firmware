@@ -24,7 +24,7 @@ def main():
     fixture = source[:source.index("static void basicGainAndFreshness()")]
     fixture = fresh["replace"](fixture, '#include "SenseOffsetControl.h"', '#include "PrintJob.h"\n#include "SenseOffsetControl.h"')
     fixture = fresh["replace"](fixture,
-        "struct Job {bool printing=true,blocked=false;bool isPrinting(){return printing;}bool commandsBlocked(){return blocked;}bool emergencyLocked(){return blocked;}}printJob;",
+        "struct Job {bool printing=true,blocked=false;bool isPrinting(){return printing;}bool commandsBlocked(){return blocked;}bool machineFaulted() { return injectedFault || emergencyLocked(); } bool emergencyLocked(){return blocked;}}printJob;",
         "PrintJob printJob;")
     files["selection-runtime-fixture.inc"] = fixture
     with TemporaryDirectory(prefix="rfx-task0043-sense-selection-") as temp:

@@ -10,7 +10,7 @@ static unsigned readyMessages=0,stops=0,presentations=0,cmpEnables=0,errors=0;
 namespace Printer {
 PrintJob printJob;
 IdleStatus idleStatus;
-bool blockAll=false;
+
 struct Prime {bool active()const{return prime;}} startLine;
 struct Pause {bool isPaused()const{return paused;}bool blocksCalibration()const{return paused;}void cancel(){paused=false;}} pause;
 struct Minimum {unsigned selections=0;void beginSelection(){assert(!interruptsEnabled);++selections;}} senseOffsetMinimum;
@@ -52,7 +52,7 @@ static void visitStandby(uint32_t uTime){
 #include "completion.inc"
 #include "stop.inc"
 static void reset(int16_t p=1000,int16_t s=180,bool live=false){
-    printJob=PrintJob{};idleStatus.cancel();prime=paused=queued=direct=blockAll=false;
+    printJob=PrintJob{};idleStatus.cancel();prime=paused=queued=direct=false;
     homingOK=waitOK=admitted=true;readyMessages=stops=presentations=cmpEnables=errors=0;
     senseOffsetMinimum.selections=0;resetSettings(p,s,live?1600:-1);
 }

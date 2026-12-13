@@ -63,12 +63,13 @@ DigitCompensation digitCompensation{1500,4500};
 struct Minimum {unsigned selections=0;void beginSelection(){++selections;}} senseOffsetMinimum;
 ::ZOffset zOffset;
 void beginSenseOffsetSelection();
-bool blockAll=false, locked=false;
+bool injectedFault=false, locked=false;
+void stopForSettingsFault(){injectedFault=true;}
 struct Job {
     bool fault=false,busy=false;
     bool isBusy()const{return busy;}
     bool commandsBlocked()const{return fault;}
-    bool emergencyLocked()const{return fault;}
+    bool machineFaulted() const { return injectedFault || emergencyLocked(); } bool emergencyLocked()const{return fault;}
 } printJob;
 struct Pause {bool isPaused()const{return false;}bool blocksCalibration()const{return false;}void restoreDefaultParking(){}} pause;
 bool needsCMPwait(){return false;}
@@ -124,25 +125,25 @@ constexpr uint32_t OrdinaryAlerts=AllAlerts&~blockBit(BedSafety);
 BusyDevice menuDevice(busyMenu);
 Session<BusyDevice> session(){return Session<BusyDevice>(menuDevice,busyMenu,configuredProfile());}
 }
-static struct {void dismissRecoveryDialog(){assert(!outputsAdmitted&&Printer::blockAll);}} uid;
+static struct {void dismissRecoveryDialog(){assert(!outputsAdmitted&&Printer::injectedFault);}} uid;
 // The production load/recovery/session/admission functions execute below.
 // Live publication and physical board outputs are modeled here; the separate
 // eeprom-storage replay exercises actual LiveSettings owner methods.
 static uint16_t publishedPreheat[4]={};
 namespace AccessoryOutputs {
-enum class Output : uint8_t { CaseLight, Mains, Fet1, Fet2, Fet3 };
-uint8_t states[5]={};
+enum class Output : uint8_t { CaseLight, Mains, Fet1, Fet2 };
+uint8_t states[4]={};
 void stage(Output o,uint8_t v){states[uint8_t(o)]=v;}
 void initializeBoardOutputs(){assert(loaded || !outputsAdmitted);}
 void initializeCaseLight(){assert(loaded || !outputsAdmitted);}
 }
 namespace CaseFan {
-bool automaticEnabled=true,pinHigh=false;
-uint32_t pendingOff=0;
+Mode selected=Mode::Auto;
+bool pinHigh=false;
 unsigned initializations=0,restores=0;
-bool enabled(){return automaticEnabled;}
-void restoreEnabled(bool on){automaticEnabled=on;++restores;}
-void initialize(){assert(!outputsAdmitted);++initializations;pinHigh=false;pendingOff=0;}
+Mode mode(){return selected;}
+void restoreMode(Mode mode){selected=mode;++restores;}
+void initialize(){assert(!outputsAdmitted);++initializations;pinHigh=selected==Mode::On;}
 }
 namespace EepromZones {
 struct LiveSettings {
@@ -178,9 +179,9 @@ bool invalidateMeshes(){assert(!outputsAdmitted);++meshInvalidations;return true
 static void caseFanPersistenceReplay(FactoryDefaults& defaults) {
     for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h)tempController[h]=&simulatedHeaters[h];
     CaseFan::restores=CaseFan::initializations=0;
-    CaseFan::automaticEnabled=false;
+    CaseFan::selected=CaseFan::Mode::Off;
     assert(loadFull(false,true));
-    assert(CaseFan::enabled()==bool(X45_IS_CASE_FAN));
+    assert(CaseFan::mode()==(X45_IS_CASE_FAN?CaseFan::Mode::Auto:CaseFan::Mode::Off));
     assert(!CaseFan::initializations); // boot GPIO initialization comes later
     assert(EEPROM::acknowledgeRecovery());
     auto s=session();
@@ -192,50 +193,48 @@ static void caseFanPersistenceReplay(FactoryDefaults& defaults) {
     };
     assert(lighting()[3]==0); // unchanged old record/default representation
 #if X45_IS_CASE_FAN
-    for(bool savedEnabled : {false,true}) {
-        EEPROM::storeCaseFanEnabled(savedEnabled);
-        assert(lighting()[3]==(savedEnabled?0:1));
-        CaseFan::restoreEnabled(!savedEnabled);
-        CaseFan::pinHigh=true;CaseFan::pendingOff=0x81234567UL;
+    for(uint8_t saved : {uint8_t(0),uint8_t(1),uint8_t(2)}) {
+        EEPROM::storeCaseFanMode(saved);
+        assert(lighting()[3]==saved);
+        CaseFan::restoreMode(static_cast<CaseFan::Mode>((saved+1)%3));
+        CaseFan::pinHigh=true;
         const auto initializations=CaseFan::initializations;
         assert(loadFull(false,true));
-        assert(CaseFan::enabled()==savedEnabled);
+        assert(uint8_t(CaseFan::mode())==saved);
         assert(CaseFan::initializations==initializations);
-        assert(CaseFan::pinHigh && CaseFan::pendingOff==0x81234567UL);
-        for(bool volatileEnabled : {false,true}) {
+        assert(CaseFan::pinHigh);
+        for(bool outputBefore : {false,true}) {
             for(Field field : {Field::F_RF_CASE_LIGHT_MODE,Field::F_RF_FET1_MODE,Field::F_RF_FET2_MODE}) {
                 if(hostAccess(address(field),0)!=HostAccess::Writable)continue;
-                CaseFan::restoreEnabled(volatileEnabled);
-                CaseFan::pinHigh=!volatileEnabled;
+                CaseFan::pinHigh=outputBefore;
                 const auto before=lighting();
                 GCode edit;edit.P=address(field);
                 edit.S=!before[address(field)-address(Lighting)-PayloadOffset];
                 assert(EEPROM::update(&edit));
                 const auto after=lighting();
                 assert(after[address(field)-address(Lighting)-PayloadOffset]==edit.S);
-                assert(after[3]==(savedEnabled?0:1));
-                assert(CaseFan::enabled()==volatileEnabled);
-                assert(CaseFan::pinHigh==!volatileEnabled && CaseFan::pendingOff==0x81234567UL);
+                assert(after[3]==saved);
+                assert(uint8_t(CaseFan::mode())==saved && CaseFan::pinHigh==outputBefore);
                 assert(CaseFan::initializations==initializations);
             }
         }
-        GCode denied;denied.P=address(Field::F_RF_FET3_MODE);denied.S=savedEnabled;
+        GCode denied;denied.P=address(Field::F_RF_FET3_MODE);denied.S=(saved+1)%3;
         const auto writes=menuDevice.programs;
         assert(!EEPROM::update(&denied) && menuDevice.programs==writes);
-        assert(lighting()[3]==(savedEnabled?0:1));
+        assert(lighting()[3]==saved);
     }
-    EEPROM::storeCaseFanEnabled(false);
-    CaseFan::restoreEnabled(false);
-    CaseFan::pinHigh=true;CaseFan::pendingOff=0x81234567UL;
+    EEPROM::storeCaseFanMode(2);
+    CaseFan::restoreMode(CaseFan::Mode::On);
+    CaseFan::pinHigh=true;
     const auto initializations=CaseFan::initializations;
     assert(EEPROM::restoreEEPROMSettingsFromConfiguration());
-    assert(lighting()[3]==0 && CaseFan::enabled());
+    assert(lighting()[3]==0 && CaseFan::mode()==CaseFan::Mode::Auto);
     assert(CaseFan::initializations==initializations+1);
-    assert(!CaseFan::pinHigh && !CaseFan::pendingOff);
-    puts("CaseFan actual EEPROM: save/reload 0/1, legacy Auto, runtime Defaults, readonly host mode and M206 sibling-field isolation PASS");
+    assert(!CaseFan::pinHigh);
+    puts("X45 actual EEPROM: save/reload 0/1/2, legacy Auto/Off, runtime Defaults, readonly host mode and M206 sibling isolation PASS");
 #else
     const auto writes=menuDevice.programs;
-    EEPROM::storeCaseFanEnabled(false);EEPROM::storeCaseFanEnabled(true);
+    EEPROM::storeCaseFanMode(0);EEPROM::storeCaseFanMode(1);EEPROM::storeCaseFanMode(2);
     assert(menuDevice.programs==writes && !CaseFan::restores && !CaseFan::initializations);
     assert(EEPROM::restoreEEPROMSettingsFromConfiguration());
     assert(!CaseFan::restores && !CaseFan::initializations);
@@ -329,39 +328,79 @@ static void preheatRecoveryReplay(FactoryDefaults& defaults) {
     menuDevice.bytes.fill(0xff);loaded=outputsAdmitted=false;pending=AllAlerts;
     puts("Hotend preheat: cold profile bounds, M206 rejection, CRC-valid block repair/reset, explicit output acknowledgment PASS");
 }
-// A former Y value is incompatible even if the two scales matched.
-// Start with no pending alerts and exercise the real startup path twice.
+// Build a checksummed 25-byte schema-6 record independently of the current
+// field table. Exercise both split XY and the zero placeholder from PR #267.
+static void installPreviousGeometry(float y) {
+    auto& bytes=menuDevice.bytes;
+    const uint16_t pos=0x0820;
+    uint8_t* const data=bytes.data()+pos+3;
+    assert(bytes[pos+2]==21 && data[4]==5);
+    const uint8_t mode=data[4];
+    memmove(data+8,data+5,16); // Z scale and three travels
+    if(y==0.0f) {
+        const float customXY=160.25f;
+        memcpy(data,&customXY,4);
+    }
+    memcpy(data+4,&y,4);
+    data[24]=mode;
+    bytes[pos+2]=25;
+    assert(!validBlock(Geometry,data,25));
+    uint16_t crc=0xffff;
+    uint32_t master=0xffffffffUL;
+    for(uint16_t i=Base;i<Base+8;++i) {
+        crc=crc16Byte(crc,bytes[i]);
+        master=crc32Byte(master,bytes[i]);
+    }
+    crc=crc16Byte(crc,Geometry);
+    for(uint16_t i=pos+2;i<pos+28;++i)crc=crc16Byte(crc,bytes[i]);
+    bytes[pos]=uint8_t(crc);bytes[pos+1]=uint8_t(crc>>8);
+    for(uint8_t id=1;id<=Last;++id) {
+        master=crc32Byte(master,id);
+        master=crc32Byte(master,bytes[address(id)]);
+        master=crc32Byte(master,bytes[address(id)+1]);
+    }
+    master=~master;
+    for(uint8_t i=0;i<4;++i)bytes[Header::Master+i]=uint8_t(master>>(8*i));
+}
 static void xyRecoveryReplay(FactoryDefaults& defaults) {
     auto s=session();Inspection state;
     assert(s.restore(defaults,state)==Result::Ok);
     assert(s.acknowledge(AllAlerts)==Result::Ok && s.commission(90)==Result::Ok);
     const Patch light=Patch::byte(Field::F_RF_CASE_LIGHT_MODE,!CASE_LIGHTS_DEFAULT_ON);
     assert(s.patch(&light,1)==Result::Ok);
-    for(float y : {152.38f,168.25f}) {
+    for(float y : {152.38f,168.25f,0.0f}) {
         const Patch formerY=Patch::real(static_cast<Field>(0x0827),y);
         assert(s.patch(&formerY,1)==Result::Invalid);
+        installPreviousGeometry(y);
+        const auto old=menuDevice.bytes;
         {
             SessionGuard guard(busyMenu);assert(guard.entered());
             ReadyByteIO<BusyDevice> io(menuDevice);
             Storage<ReadyByteIO<BusyDevice>> raw(io,configuredProfile());
-            PatchProvider<decltype(raw)> provider{raw,&formerY,1};
-            assert(raw.commit(blockBit(Geometry),provider));
             const auto before=raw.inspect();
-            assert(!before.alerts && !before.invalid && semanticInvalid(raw,before)==blockBit(Geometry));
+            assert(before.headerValid && before.masterValid && before.clean && !before.alerts);
+            assert(before.invalid==blockBit(Geometry));
         }
         const auto invalidations=meshInvalidations;
         assert(loadFull(false,true) && pending==blockBit(Geometry));
         assert(meshInvalidations==invalidations+1 && !outputsAdmitted && heatedBedController.cutoff==90);
         uint8_t restored[MaxPayload];uint32_t alerts=0;
         assert(s.read(Geometry,restored,length(Geometry),alerts)==Result::Ok);
-        assert(!BlockDecoder(Geometry,restored,length(Geometry)).u32(Field::ReservedYSteps));
+        assert(menuDevice.bytes[0x0822]==21 && validBlock(Geometry,restored,21));
+        uint8_t expected[MaxPayload];
+        assert(defaults(Geometry,expected,21) && !memcmp(restored,expected,21));
+        // Repair must never touch slack. Changes there cannot affect the CRC.
+        for(uint16_t pos=0x0838;pos<0x0840;++pos) {
+            assert(menuDevice.bytes[pos]==old[pos]);
+            menuDevice.bytes[pos]^=0xff;
+        }
         assert(s.read(Lighting,restored,length(Lighting),alerts)==Result::Ok);
         assert(BlockDecoder(Lighting,restored,length(Lighting)).u8(Field::F_RF_CASE_LIGHT_MODE)==!CASE_LIGHTS_DEFAULT_ON);
         assert(EEPROM::acknowledgeRecovery() && EEPROM::settingsReady());
         assert(loadFull(false,true) && !pending && meshInvalidations==invalidations+1);
     }
     menuDevice.bytes.fill(0xff);loaded=outputsAdmitted=false;pending=AllAlerts;
-    puts("XY calibration: split Geometry recovery, mesh revocation and clean second boot PASS");
+    puts("XY calibration: 25 to 21 bytes, mesh revocation, unused tail and clean second boot PASS");
 }
 static void menuRuntimeReplay(FactoryDefaults& defaults) {
     for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h)tempController[h]=&simulatedHeaters[h];
@@ -741,10 +780,11 @@ static bool exactFactory6(uint8_t id,const uint8_t* payload,uint8_t n) {
     assert(NUM_EXTRUDER==(dual?2:1));
     switch(id) {
     case 1: {
-        const float geometry[]={152.38f,0.0f,1280.0f,
+        const float geometry[]={152.38f,1280.0f,
             rf1000?245.0f:v2?170.0f:dual?180.0f:230.0f,
             v2?290.0f:245.0f,rf1000?195.0f:v2?185.0f:200.0f};
-        return n==25 && !memcmp(payload,geometry,24) && payload[24]==5;
+        return n==21 && !memcmp(payload,geometry,4) && payload[4]==5
+            && !memcmp(payload+5,geometry+1,16);
     }
     case 6: {
         const float steps=v2?256.0f:280.0f;
@@ -780,7 +820,7 @@ static void factoryImageReplay() {
     unsigned bytes=0,compactBytes=0,exactBytes=0,negative=0;
     // Pin record sizes independently of length(): no silently dropped bytes,
     // extra absent-tool calibration or surviving retired timeout records.
-    const uint8_t sizes[]={0,25,24,8,26,5,uint8_t(NUM_EXTRUDER==2?17:9),7,
+    const uint8_t sizes[]={0,21,24,8,26,5,uint8_t(NUM_EXTRUDER==2?17:9),7,
         20,20,19,1,8,4,7,12,6,20,20,4,3,2};
     const uint8_t changed[]={1,6,7,14,17,18,21};
     assert(Schema==6 && Last==21 && length(22)==0);
@@ -824,9 +864,10 @@ static void factoryImageReplay() {
                         uint8_t payload[MaxPayload]={};
                         uint8_t n=length(id);
                         if(id==1) {
-                            n=29;memcpy(payload,compact[1],25);
+                            n=29;memcpy(payload,compact[1],4);
                             memcpy(payload+4,payload,4); // historical Y default
-                            payload[25]=payload[24];
+                            memcpy(payload+8,compact[1]+5,16);
+                            payload[24]=payload[25]=compact[1][4];
                             // Historic 0.01 mm jog at factory 1280 steps/mm.
                             payload[27]=13;
                         } else if(id==6 || id==7) {
@@ -882,8 +923,8 @@ static void factoryImageReplay() {
     default:assert(false);
     }
     assert(bytes==6600 && digest==expected);
-    assert(compactBytes==24U*(NUM_EXTRUDER==2?258U:250U));
-    assert(exactBytes==24U*(NUM_EXTRUDER==2?98U:90U) && negative==8*exactBytes);
+    assert(compactBytes==24U*(NUM_EXTRUDER==2?254U:246U));
+    assert(exactBytes==24U*(NUM_EXTRUDER==2?94U:86U) && negative==8*exactBytes);
     printf("Factory payload baseline: %u bytes match; schema 6: %u bytes, %u exact relocated/replaced bytes, %u rejected bit mutations; PASS\n",
         bytes,compactBytes,exactBytes,negative);
 }
@@ -1174,7 +1215,7 @@ int main(){
     BlockDecoder geom(Geometry,block,length(Geometry));
     assert(geom.f32(Field::F_XYAXIS_STEPS_PER_MM)==float(XYAXIS_STEPS_PER_MM));
     assert(geom.f32(Field::F_Z_LENGTH)==float(Z_MAX_LENGTH));
-    assert(length(Geometry)==25 && !fieldWidth(0x083c) && !fieldWidth(0x083e));
+    assert(length(Geometry)==21 && !fieldWidth(0x083c) && !fieldWidth(0x083e));
     assert(geom.good());
     assert(store.readBlock(Hotend0,block,length(Hotend0)));
     BlockDecoder h0(Hotend0,block,length(Hotend0));
@@ -1222,7 +1263,6 @@ int main(){
     rejected(Geometry,Field::F_XYAXIS_STEPS_PER_MM,1,4); // subnormal binary32
     const auto floatBits=[](float v){uint32_t bits;memcpy(&bits,&v,4);return bits;};
     rejected(Geometry,Field::F_XYAXIS_STEPS_PER_MM,floatBits(700000.0f),4);
-    rejected(Geometry,Field::ReservedYSteps,floatBits(152.38f),4);
     rejected(Geometry,Field::F_ZAXIS_STEPS_PER_MM,floatBits(65536.0f),4);
     rejected(Geometry,Field::F_ZAXIS_STEPS_PER_MM,floatBits(65536.0f/Z_ENDSTOP_DRIVE_OVER+1.0f),4);
     rejected(Geometry,Field::F_XYAXIS_STEPS_PER_MM,0x7FC00000UL,4);
@@ -1232,7 +1272,7 @@ int main(){
             uint8_t data[MaxPayload];
             const uint8_t n=length(block);
             assert(defaults(block,data,n));
-            data[block==Geometry?24:0]=uint8_t(mode);
+            data[block==Geometry?4:0]=uint8_t(mode);
             assert(validBlock(block,data,n)==(mode>=4 && mode<=6));
         }
     }

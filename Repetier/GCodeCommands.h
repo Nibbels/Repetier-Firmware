@@ -44,8 +44,6 @@ void waitForTemperatures();
 void setBedTemperature(GCode* com);
 void waitForBed(GCode* com);
 void setCaseLight(GCode* com);
-void turnOnCaseFan();
-void scheduleCaseFanOff(GCode* pCommand);
 void setAccessoryFet(GCode* pCommand);
 void setMainsOutput(GCode* pCommand);
 

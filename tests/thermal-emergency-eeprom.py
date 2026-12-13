@@ -61,8 +61,9 @@ ZOffset zOffset;
 // executed-height policy is exercised by the minimum runtime/reset replays.
 struct Minimum {unsigned selections=0;void beginSelection(){assert(!interruptsEnabled);++selections;}} senseOffsetMinimum;
 void beginSenseOffsetSelection();
-bool& blockAll=block;
-struct Job {bool isBusy(){return false;}bool commandsBlocked(){return terminal;}bool emergencyLocked(){return terminal;}}printJob;
+bool& injectedFault=block;
+void stopForSettingsFault(){injectedFault=true;}
+struct Job {bool isBusy(){return false;}bool commandsBlocked(){return terminal;}bool machineFaulted() { return injectedFault || emergencyLocked(); } bool emergencyLocked(){return terminal;}}printJob;
 struct Pause{bool isPaused(){return false;}bool blocksCalibration(){return transitionActive;}void restoreDefaultParking(){assert(!terminal&&!block&&!transitionActive);++parkResets;}}pause;
 bool needsCMPwait(){return false;}
 void lockMovement(){}

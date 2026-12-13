@@ -183,7 +183,7 @@ class MeshLiveWitness:
         def location(pc):
             matches=[(a,b,n) for a,b,n in funcs if a<=pc<b]
             return dict(pc=hex(pc),owners=[n for _,_,n in matches])
-        sram={n:c.symget(n) for n in ('Printer::blockAll','Printer::flag0','UsbSerial::lossFlags_') if n in c.img.symbols}
+        sram={n:c.symget(n) for n in ('Printer::flag0','UsbSerial::lossFlags_') if n in c.img.symbols}
         tx=clock.tx;rx=clock.rx
         row=dict(board=c.img.board,cycle=clock.now(),instruction=location(clock.instruction_pc),
             stack=[location(a) for a in c.return_stack],vector=clock.vector,error=repr(error),

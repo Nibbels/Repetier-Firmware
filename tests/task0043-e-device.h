@@ -21,8 +21,9 @@ struct Timer0Flags {
 #include "ExtrusionOutput.h"
 #include "PhysicalEClock.h"
 
-struct Printer { static bool blockAll; };
-bool Printer::blockAll = false;
+struct Printer { static bool injectedFault; struct Job {bool machineFaulted()const{return injectedFault;}};static Job printJob; };
+bool Printer::injectedFault = false;
+Printer::Job Printer::printJob;
 static bool heaterLeaseFailed = false;
 static uint32_t edges = 0, reverseEdges = 0, pinEdges[2]{};
 static bool forward = true;

@@ -147,6 +147,24 @@ InvalidEpisode invalid[NUM_TEMPERATURE_LOOPS]{};
 }
 const Ledger<NUM_TEMPERATURE_LOOPS>& faultLedger() { return ledger; }
 
+// Single foreground producer. Terminal promotion retains the last
+// accepted line, even when the ordinary bounded TX wait has failed.
+bool reportPrintStop() {
+    struct NormalStop {
+        bool tryWriteSpan(const char* bytes, uint8_t count) {
+            return !Printer::printJob.emergencyLocked() && !UsbSerial::transportFailed()
+                && UsbSerial::writeStopLine(bytes, count);
+        }
+    } sink;
+    for (uint8_t i=0; i<2; ++i)
+        if (cancellation.service(true,sink)!=ReportProgress::Sent) return false;
+    ReportLine status;
+    status.text(PSTR("USB print stopped."));
+    return status.finish() && sink.tryWriteSpan(status.data(),status.size());
+}
+
+void releaseStopReport() { cancellation.reset(); }
+
 static Evidence capture(const TemperatureController& act, millis_t now) {
     Evidence e{};
     e.uptimeMs=now;
@@ -371,9 +389,6 @@ static void finishAutotune(TemperatureController& controller) {
     controller.clearTargetTemperature();
     autotuneIndex = 255;
     HotendCoolers::refresh(autotuneIndex);
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-    CaseFan::updateFromHotendTargets();
-#endif
 }
 
 /** Makes updates to temperatures and heater state every call.
@@ -512,7 +527,7 @@ void Extruder::manageTemperatures() {
             // Clamp in float before converting to the AVR's narrow integer type.
             const float duty = RMath::clamp(pd + act->tempIState, 0.0f, float(act->pidMax));
             output = static_cast<uint8_t>(duty);
-            if (!act->isDecoupleHold() && error > DECOUPLING_TEST_MAX_HOLD_VARIANCE && output > 0)
+            if (!act->isDecoupleHold() && error > TemperatureController::decoupleHoldEntryC && output > 0)
                 act->startFullDecoupleTest(time);
             else
                 act->startHoldDecoupleTest(time);
@@ -538,14 +553,14 @@ void Extruder::manageTemperatures() {
         // transducers may need a different carrier; verify the fitted driver.
         Gpio::Pin<THERMAL_ALARM_PIN>::write((HAL::timeInMilliseconds()%1000)<250 ? HIGH : LOW);
 #endif
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-        CaseFan::overrideOutput(true);
-#endif
         // Revoke again before the completed watchdog pass, independently
         // of any controller/auto-tune branch above.
         for(uint8_t h=0;h<NUM_TEMPERATURE_LOOPS;++h)
             HAL::setHeaterDuty(tempController[h]->pwmIndex,0);
     }
+#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
+    CaseFan::service();
+#endif
     // A momentarily zero PID duty does not mean the heating session ended.
     // Retain reset evidence across the whole target/autotune session.
     bool heatDemand=autotuneIndex!=255;
@@ -849,9 +864,6 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
     ThermalRelayProfile::PublicationTracker relayPublication(firstObservation.publishedAt);
     relayObservation.begin(started,currentTemperatureC,autotunePowerLimit,HAL::outputDuty(pwmIndex));
     if(!firstObservation.rawKnown)relayObservation.invalidate();
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-    if (!bed && CaseFan::enabled()) CaseFan::turnOn();
-#endif
 
     for (;;) {
         Commands::checkForPeriodicalActions(WaitHeater);
@@ -1003,7 +1015,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
                         if(!saved) {
                             Com::printErrorFLN(PSTR("PID determined; EEPROM save failed"));
                             // The settings owner has already published a terminal EEPROM fault.
-                            if(!Printer::blockAll) UI_STATUS_UPD("PID not saved");
+                            if(!Printer::printJob.machineFaulted()) UI_STATUS_UPD("PID not saved");
                             return;
                         }
                     }

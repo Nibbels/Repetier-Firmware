@@ -56,8 +56,8 @@ volatile int32_t StepExecutor::queuedPrimarySteps;int32_t StepExecutor::directPr
 volatile float StepExecutor::nominalFeedrate_=0;
 namespace Printer {
 XYMotion xyMotion;ZMotion zMotion(100);
-bool blockAll=false,homed=true;
-struct {bool blocked=false,thermal=false;bool commandsBlocked()const{return blocked||thermal;}bool emergencyLocked()const{return thermal;}}printJob;
+bool injectedFault=false,homed=true;
+struct {bool blocked=false,thermal=false;bool commandsBlocked()const{return blocked||thermal;}bool machineFaulted()const{return injectedFault||thermal;}bool retreatActive()const{return false;}bool emergencyLocked()const{return thermal;}}printJob;
 struct {void schedule(uint32_t){}}idleStatus;
 struct {bool blocked()const{return false;}bool advanceEnabled()const{return false;}bool canAcceptBaseSteps(bool,uint8_t=2)const{assert(false);return false;}void addSteps(int){assert(false);}}extrusionOutput;
 struct {bool addBaseStep(bool){assert(false);return false;}void consumeExtraStep(bool){assert(false);}}extrusionCompensation;
@@ -79,8 +79,8 @@ struct Extruder {int stepperDirection=0;static Extruder* current;static void ste
 Extruder extruder;Extruder* Extruder::current=&extruder;
 bool isAnyScanRunning(){return scanRunning;}
 bool hasQueuedOvertravel(){return Printer::xyMotion.hasQueuedOvertravel()||Printer::zMotion.hasQueuedOvertravel();}
-bool StepExecutor::enableSteppers(PrintLine&){assert(!scanRunning);return !Printer::blockAll&&!Printer::printJob.thermal;}
-void StepExecutor::adjustDirections(PrintLine& m){if(Printer::blockAll)return;for(uint8_t axis=X_AXIS;axis<=Z_AXIS;++axis)if(m.isMoveOfAxis(axis))positive[axis]=m.isPositiveMoveOfAxis(axis);}
+bool StepExecutor::enableSteppers(PrintLine&){assert(!scanRunning);return !Printer::injectedFault&&!Printer::printJob.thermal;}
+void StepExecutor::adjustDirections(PrintLine& m){if(Printer::injectedFault)return;for(uint8_t axis=X_AXIS;axis<=Z_AXIS;++axis)if(m.isMoveOfAxis(axis))positive[axis]=m.isPositiveMoveOfAxis(axis);}
 void StepExecutor::updateAdvanceSteps(const PrintLine&,uint16_t){}
 void StepExecutor::stepSlowedZCompensation(){assert(!Printer::zMotion.correctionCanMove());}
 namespace RMath{using std::min;}
@@ -106,7 +106,7 @@ void reset(uint8_t a,int32_t origin){
  for(uint8_t i=0;i<3;++i){physical[i]=i==a?origin:100;closed[i]=physical[i]<=0;forceMin[i]=false;high[i]=false;}
  for(uint8_t i=0;i<2;++i){Printer::xyMotion.setMotorSteps(i,physical[i]);Printer::xyMotion.setNominalSteps(i,physical[i]);Printer::xyMotion.resetDirect(i);Printer::xyMotion.clearQueuedOvertravel(i);}
  auto& z=Printer::zMotion;z.configureTravel(100,10);z.setHomed(false);z.setHomed(true);z.setMotorReference(physical[Z_AXIS]);z.setNominalSteps(physical[Z_AXIS]);z.resetDirectPosition();z.clearScanAndCorrection();
- Printer::blockAll=Printer::printJob.blocked=false;Printer::homed=true;Printer::printJob.thermal=false;scanRunning=queueOccupied=false;driverEnabled=true;Calibration::scanSession.reset();z.setScanInProgress(false);pulses=0;
+ Printer::injectedFault=Printer::printJob.blocked=false;Printer::homed=true;Printer::printJob.thermal=false;scanRunning=queueOccupied=false;driverEnabled=true;Calibration::scanSession.reset();z.setScanInProgress(false);pulses=0;
 }
 unsigned runStop(uint8_t axis,int32_t distance,uint8_t pack,unsigned inject,bool stoppable){
  reset(axis,distance>0?100:800);auto& m=PrintLine::direct;

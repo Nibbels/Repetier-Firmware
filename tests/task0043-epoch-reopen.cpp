@@ -56,6 +56,7 @@ static void recordFlow(PrintLine& move,float eSteps){
 #include "flow.inc"
 }
 namespace Printer {IdleStatus idleStatus;}
+namespace Printer {extern PrintJob printJob;}
 #include "queue.inc"
 #include "SenseOffsetMinimum.h"
 static MoveQueue queue;
@@ -94,7 +95,7 @@ void loseSenseOffsetReferenceLocked();
 MachineInactivity inactivity;
 PrintJob printJob;
 ExtrusionOutput extrusionOutput;
-bool blockAll=false;
+
 struct Pause {bool paused=false;bool isPaused()const{return paused;}} pause;
 // Count calls/results without supplying the gauge's validity decision.
 // Both state-changing methods execute the unmodified production source.
@@ -175,7 +176,7 @@ void printCurrentPosition(){
     case 10:assert(Printer::printJob.beginCompletion());break;
     case 11:prime=true;break;
     case 12:cmpPending=true;break;
-    case 13:Printer::blockAll=true;break;
+    case 13:Printer::printJob.beginMechanicalStop();break;
     default:break;
     }
 }
@@ -193,7 +194,7 @@ static void reset(){
     assert(senseOffsetControl.publishStoredLimits(1000,180));beginSenseOffsetSelection();
     assert(senseOffsetControl.setThresholdDigits(1600));
     printJob=PrintJob{};inactivity=MachineInactivity{};extrusionOutput=ExtrusionOutput{};EXTRUDER_TIMSK=0;
-    refs=7;blockAll=scan=scanDispatch=prime=false;unlocked=calibrated=settings=true;pause.paused=false;
+    refs=7;scan=scanDispatch=prime=false;unlocked=calibrated=settings=true;pause.paused=false;
     direct=cmpPending=true;zMotion.enabled=true;pumps=zeroAttempts=zeroClears=zeroSets=zeroResults=0;
     zeroInput=&zeroCases[1];
     assert(strainGauge.StrainGauge::setZeroFromAverage(previousZeroOffset));

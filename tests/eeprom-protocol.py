@@ -22,12 +22,7 @@ def section(source,a,b):
 labels=set(re.findall(r"Com::(t\w+)",inventory))|{"tEPR0","tEPR1","tEPR2","tEPR3","tExtrDot"}
 strings=dict(re.findall(r'^FSTRINGVALUE\(Com::(t\w+), ("(?:[^"\\]|\\.)*")\)',comm,re.M))
 assert labels<=strings.keys(), labels-strings.keys()
-case_fan_label=section(comm,"#if X45_IS_CASE_FAN\nFSTRINGVALUE(Com::tEPRFET3Mode,","\n#endif")+"\n#endif\n"
-# Keep the actual conditional block: a dict of literals would silently select
-# the last (#else) declaration for every board, regardless of its real role.
-definitions="\n".join(f"const char {k}[]={strings[k]};" for k in sorted(labels-{"tEPRFET3Mode"}))
-definitions+="\n"+re.sub(r'FSTRINGVALUE\(Com::(t\w+), ("(?:[^"\\]|\\.)*")\)',
-                         lambda m:f"const char {m[1]}[]={m[2]};",case_fan_label)
+definitions="\n".join(f"const char {k}[]={strings[k]};" for k in sorted(labels))
 case_fan=(fw/"CaseFan.cpp").read_text()
 case_fan=case_fan[case_fan.index("#if (MOTHERBOARD"):]
 report=section(runtime,"const char zonePreheatABed","}\nbool EEPROM::settingsReady()")
@@ -95,8 +90,8 @@ void printErrorFLN(const char*){++errors;}
 }
 namespace Printer {
 ::ZOffset zOffset;
-bool blockAll=false;
-struct Job{bool emergencyLocked(){return terminal;}}printJob;
+bool injectedFault=false;
+struct Job{bool machineFaulted() { return injectedFault || emergencyLocked(); } bool emergencyLocked(){return terminal;}}printJob;
 void disableAllSteppersNow(){assert(idleAllowed&&cold);++admissions;}
 void setHomed(bool x,bool y,bool z){assert(!x&&!y&&!z);}
 }
@@ -106,14 +101,17 @@ static int32_t durableManual=0;
 bool bedCalibrationReady(){return profileReady;}
 namespace BedMesh {
 bool setManualOffset(int32_t value){
-    assert(idleAllowed&&cold&&!terminal&&!autotune&&!Printer::blockAll);
+    assert(idleAllowed&&cold&&!terminal&&!autotune&&!Printer::injectedFault);
     if(!profileReady || !Printer::zOffset.setManualMicrometers(value,100.0f))return false;
     if(durableManual!=value){durableManual=value;++externalCommits;}
     return true;
 }
 }
+#define NUM_TEMPERATURE_LOOPS (NUM_EXTRUDER+1)
 struct TemperatureController{
-    float targetTemperatureC=0;
+    float targetTemperatureC=0, currentTemperatureC=20;
+    uint8_t sensorType=13;
+    bool displayReadingFresh(uint32_t) const {return true;}
     static bool autotuneActive(){return autotune;}
     void invalidatePidCalibration(){++revocations;}
 } controllers[3];
@@ -157,11 +155,11 @@ struct LiveSettings{
     bool applyBlock(uint8_t id,const uint8_t* d,uint8_t n,uint32_t){
         assert(busy&&validBlock(id,d,n)&&!terminal);++applies;
 #if X45_IS_CASE_FAN
-        // Model the loaded Lighting preference; the actual M206 publisher
-        // must preserve a different volatile mode and the real owner timer.
+        // Model the loaded Lighting mode; unrelated host edits must neither
+        // change it nor drive the real X45 owner.
         if(id==Lighting) {
             BlockDecoder decoded(id,d,n);
-            CaseFan::restoreEnabled(decoded.u8(Field::F_RF_FET3_MODE)==0);
+            CaseFan::restoreMode(static_cast<CaseFan::Mode>(decoded.u8(Field::F_RF_FET3_MODE)));
         }
 #endif
         return true;
@@ -245,53 +243,50 @@ static void verifyCaseFanHost(){
     constexpr uint16_t pos=0x0A66;
     assert(address(Field::F_RF_FET3_MODE)==pos);
     assert(hostAccess(pos,0)==HostAccess::ReadOnly);
-    assert(std::string(Com::tEPRFET3Mode)=="X45 case fan default [0=auto 1=off]");
+    assert(std::string(Com::tEPRFET3Mode)=="24V X45 mode [0=auto 1=off 2=on]");
     CaseFan::initialize();
-    assert(CaseFan::setOffDelaySeconds(2));
-    for(uint8_t disabled:{0,1}) {
-        const Patch preference=Patch::byte(Field::F_RF_FET3_MODE,disabled);
+    for(uint8_t raw:{0,1,2}) {
+        const Patch preference=Patch::byte(Field::F_RF_FET3_MODE,raw);
         assert(session().patch(&preference,1)==Result::Ok);
-        // Live and durable modes deliberately disagree. M205 reports storage.
-        const bool volatileEnabled=disabled!=0;
-        CaseFan::restoreEnabled(volatileEnabled);
+        // Deliberately different fixture-only live mode: M205 reports storage.
+        const auto otherMode=static_cast<CaseFan::Mode>((raw+1)%3);
+        CaseFan::restoreMode(otherMode);
         output.clear();EEPROM::writeSettings();
-        const auto row=std::string("EPR:0 2662 ")+std::to_string(disabled)
-            +" X45 case fan default [0=auto 1=off]\r\n";
-        assert(output.find(row)!=std::string::npos && CaseFan::enabled()==volatileEnabled);
-        for(int32_t value:{0,1,2,255}) {
+        const auto row=std::string("EPR:0 2662 ")+std::to_string(raw)
+            +" 24V X45 mode [0=auto 1=off 2=on]\r\n";
+        assert(output.find(row)!=std::string::npos && CaseFan::mode()==otherMode);
+        for(int32_t value:{0,1,2,3,255}) {
             GCode denied;denied.P=pos;denied.T=0;denied.S=value;
-            if(value==disabled) {
-                // The established read-only host echo succeeds without a
-                // write or publication; only actual changes are rejected.
+            if(value==raw) {
                 const auto before=dev.bytes;
                 const unsigned writes=dev.programs,published=applies;
                 assert(EEPROM::update(&denied));
                 assert(dev.bytes==before && dev.programs==writes && applies==published);
             } else rejected(denied);
-            assert(CaseFan::enabled()==volatileEnabled);
+            assert(CaseFan::mode()==otherMode);
         }
+        const auto mode=static_cast<CaseFan::Mode>(raw);
         for(Field other:{Field::F_RF_CASE_LIGHT_MODE,Field::F_RF_FET1_MODE,Field::F_RF_FET2_MODE}) {
             if(hostAccess(address(other),0)!=HostAccess::Writable)continue;
             uint8_t data[MaxPayload];uint32_t alerts=AllAlerts;
             assert(session().read(Lighting,data,length(Lighting),alerts)==Result::Ok);
             BlockDecoder decoded(Lighting,data,length(Lighting));
             GCode edit;edit.P=address(other);edit.T=0;edit.S=decoded.u8(other)==0;
-            HAL::caseFanNow=10000;
-            CaseFan::turnOn();CaseFan::requestOff(!volatileEnabled);
-            assert(caseFanPin && CaseFan::enabled()==volatileEnabled);
-            HAL::caseFanNow=11000;
+            controllers[NUM_EXTRUDER].currentTemperatureC=60;
+            CaseFan::setMode(mode);
+            assert(caseFanPin==(raw!=1));
+            const bool before=caseFanPin;
             assert(EEPROM::update(&edit));
-            assert(caseFanPin && CaseFan::enabled()==volatileEnabled);
+            assert(caseFanPin==before && CaseFan::mode()==mode);
             assert(session().read(Lighting,data,length(Lighting),alerts)==Result::Ok);
-            assert(BlockDecoder(Lighting,data,length(Lighting)).u8(Field::F_RF_FET3_MODE)==disabled);
-            HAL::caseFanNow=12000;CaseFan::service();assert(caseFanPin);
-            HAL::caseFanNow=12001;CaseFan::service();assert(!caseFanPin);
-            assert(CaseFan::enabled()==volatileEnabled);
+            assert(BlockDecoder(Lighting,data,length(Lighting)).u8(Field::F_RF_FET3_MODE)==raw);
+            controllers[NUM_EXTRUDER].currentTemperatureC=20;
+            CaseFan::service();assert(caseFanPin==(raw==2));
         }
     }
-    puts("X45 M205 inverse defaults, M206 read-only and unrelated port edits preserve real CaseFan mode/timer PASS");
+    puts("X45 M205 saved modes, M206 read-only/echo and sibling-field isolation PASS");
 #else
-    assert(std::string(Com::tEPRFET3Mode)=="24V X45 default [0=off 1=on]");
+    assert(std::string(Com::tEPRFET3Mode)=="24V X45 mode [0=auto 1=off 2=on]");
 #endif
 }
 int main(){
@@ -301,10 +296,14 @@ int main(){
     verifyReport(defaults);
     assert(session().acknowledge(AllAlerts&~blockBit(BedSafety))==Result::Ok);
     GCode c;
-    // A former Y-only write is unknown, even with the correct float wire type.
-    assert(hostAccess(0x0823,3)==HostAccess::Writable);
-    assert(hostAccess(0x0827,3)==HostAccess::Unknown);
-    c.P=0x0827;c.T=3;c.X=160.25f;rejected(c);
+    // No stale host write can become a mode edit or hit another axis.
+    for(uint16_t pos:{0x0823,0x0828,0x082C,0x0830,0x0834})
+        assert(hostAccess(pos,3)==HostAccess::Writable);
+    for(uint16_t pos:{0x0827,0x082B,0x082F,0x0833,0x0837,0x083B}) {
+        for(uint8_t type=0;type<4;++type)assert(hostAccess(pos,type)==HostAccess::Unknown);
+        c.P=pos;c.T=3;c.X=160.25f;rejected(c);
+    }
+    c.P=0x0827;c.T=0;c.S=6;rejected(c);
     const uint16_t retiredZButton=0x083e;
     assert(hostAccess(retiredZButton,1)==HostAccess::Unknown);
     c.P=retiredZButton;c.T=1;c.S=100;rejected(c);
@@ -435,7 +434,7 @@ int main(){
     assert(!meshInvalidations && EEPROM::update(&xy));
     assert(session().read(Geometry,data,length(Geometry),alerts)==Result::Ok);
     BlockDecoder geometry(Geometry,data,length(Geometry));
-    assert(geometry.f32(Field::F_XYAXIS_STEPS_PER_MM)==xy.X && !geometry.u32(Field::ReservedYSteps));
+    assert(geometry.f32(Field::F_XYAXIS_STEPS_PER_MM)==xy.X && geometry.u8(Field::F_RF_MICRO_STEPS_XY)==5);
     assert(geometry.f32(Field::F_ZAXIS_STEPS_PER_MM)==1280.0f && geometry.good());
     assert(meshInvalidations==1 && applies==oldApplies+1 && finishes==oldFinishes+1);
     const auto programs=dev.programs;
@@ -448,6 +447,20 @@ int main(){
     xy.P=0x0823;xy.X=180.0f;rejected(xy);
     assert(meshInvalidations==1);
     puts("M206 XY shared scale, Y-only travel limit, echo and retired Y field PASS");
+    const float values[]={1249.75f,155.25f,175.5f,165.75f};
+    for(uint8_t i=0;i<4;++i) {
+        xy.P=0x0828+4*i;xy.X=values[i];
+        assert(EEPROM::update(&xy) && meshInvalidations==unsigned(2+i));
+    }
+    assert(session().read(Geometry,data,length(Geometry),alerts)==Result::Ok);
+    BlockDecoder finalGeometry(Geometry,data,length(Geometry));
+    assert(finalGeometry.f32(Field::F_XYAXIS_STEPS_PER_MM)==160.25f);
+    assert(finalGeometry.u8(Field::F_RF_MICRO_STEPS_XY)==5);
+    assert(finalGeometry.f32(Field::F_ZAXIS_STEPS_PER_MM)==values[0]);
+    assert(finalGeometry.f32(Field::F_X_LENGTH)==values[1]);
+    assert(finalGeometry.f32(Field::F_Y_LENGTH)==values[2]);
+    assert(finalGeometry.f32(Field::F_Z_LENGTH)==values[3] && finalGeometry.good());
+    puts("M206 compact Geometry: Z calibration and independent XYZ travel edits PASS");
 
     printf("M206 standard wrapper: %u unknown/wrong-type address cases, idle/hot/terminal/read-only admission PASS\n",denied);
 }

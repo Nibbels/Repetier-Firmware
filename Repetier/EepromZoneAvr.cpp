@@ -21,7 +21,7 @@ void AvrDevice::service() {
     HAL::takeScanTick(); // No scan dispatch during a settings session.
     Commands::serviceTemperatureTick();
     GCodeInput::serviceEmergencyInput();
-    if(Printer::heatingInhibited() || Printer::blockAll) return;
+    if(Printer::heatingInhibited() || Printer::printJob.machineFaulted()) return;
     // Maintain existing Z correction and nonblocking DMS acquisition. No
     // slowAction, print-job transition, scan dispatch, G-code dispatch,
     // pause motion, feature tick consumption or recursive persistence.

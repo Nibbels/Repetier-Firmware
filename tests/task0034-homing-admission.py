@@ -53,10 +53,11 @@ namespace PrintLine {
     bool directMoveActive(){return direct;}
 }
 namespace Printer {
-    struct Job {bool isIdle(){return idle;}} printJob;
+    bool injectedFault=false;
+    struct Job {bool machineFaulted() { return injectedFault; } bool isIdle(){return idle;}} printJob;
     struct Pause {bool blocksCalibration(){return paused;}} pause;
     ZMotion zMotion;
-    bool blockAll=false;
+
     void disableCMPnow(bool wait){assert(wait);comp=false;zMotion.correctionTarget_=0;}
     void enableCMPnow(){comp=true;}
     void checkHome(int axis){assert(!comp&&zMotion.correctionCleared());axes|=1u<<axis;}
@@ -72,7 +73,7 @@ int main(){
                     for(unsigned mask=0;mask<8;++mask){
                         irq=enabled;settings=state&1;scan=scanning;idle=state&2;paused=state&4;
                         queued=state&8;direct=state&16;blocked=state&32;comp=state&64;
-                        Printer::blockAll=blocked;
+                        Printer::injectedFault=blocked;
                         Printer::zMotion.correctionTarget_=target;
                         Printer::zMotion.appliedCorrection_=applied;
                         error=axes=serial=display=0;

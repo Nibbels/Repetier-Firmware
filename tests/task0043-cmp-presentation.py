@@ -62,7 +62,7 @@ def main():
     pieces["wait.inc"] = section(read("Commands.cpp"), "void MachineInactivity::WaitOwner::admit()",
                                    "void Commands::printCurrentPosition()")
     pieces["cmp-wait.inc"] = section(printer_cpp, "bool Printer::needsCMPwait(",
-                                       "// The thermal caller has already revoked heater duty")
+                                       "// Only foreground settings transactions")
     z_motion = read("ZMotion.cpp")
     pieces["z-correction.inc"] = section(z_motion, "void ZMotion::configureTravel(",
                                            "bool ZMotion::correctionDelaysQueue()")

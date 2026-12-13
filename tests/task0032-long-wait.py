@@ -126,7 +126,7 @@ namespace Printer {
     PrintJob printJob;
     bool panelJogActive(){return false;}
     void servicePanelJog(){assert(false);}
-    bool blockAll=false;
+
     struct Pause {enum class Destination{InPlace,Park};bool running=true;
         bool allowsQueueAdvance(){return running;}void request(Destination){running=false;}}pause;
     struct {void cancel(){}}idleStatus;
@@ -188,7 +188,7 @@ StepExecutor::StepClock StepExecutor::stepClocks[2];StepExecutor::StepErrors Ste
 StepExecutor::DirectionOwner StepExecutor::directionOwner=StepExecutor::DirectionOwner::None;
 uint16_t StepExecutor::queuedRate=0,StepExecutor::queuedCadenceScale=0,StepExecutor::queuedCadencePeriod=0;
 uint32_t StepExecutor::queuedExitEnergy=0,StepExecutor::stepIntervalTicks=0;int32_t StepExecutor::queuedPrimarySteps=0;float StepExecutor::nominalFeedrate_=0;
-void expirePendingHeaterLease(){if(expire){Printer::printJob.beginThermalEmergency();Printer::blockAll=true;}}
+void expirePendingHeaterLease(){if(expire){Printer::printJob.beginThermalEmergency();}}
 void advanceOpportunity(){assert(!(TIMSK1&_BV(OCIE1A)));++advances;}
 void cmpPreOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);assert(cmpServices==cmpAdmissions&&cmpServices==cmpPreAdmissions);++cmpPreAdmissions;}
 void cmpOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);assert(cmpServices==cmpAdmissions+1&&cmpServices==cmpPreAdmissions);++cmpAdmissions;}
@@ -217,8 +217,7 @@ static State state;
 static unsigned events;
 static void record(unsigned code){events=events*16+code;}
 namespace Printer {
-    bool blockAll;
-    struct {bool stopBraking() const{return state.braking;}}printJob;
+    struct {bool machineFaulted() const{return state.blocked;} bool stopBraking() const{return state.braking;}}printJob;
     struct {bool allowsQueueAdvance() const{return state.running;}}pause;
     struct {void onIdleTick(){record(6);}}extrusionOutput;
 }
@@ -247,7 +246,6 @@ static void test(){
     for(unsigned bits=0;bits<256;++bits){
         state={bool(bits&1),bool(bits&2),bool(bits&4),bool(bits&8),bool(bits&16),
                bool(bits&32),bool(bits&64),bool(bits&128)};
-        Printer::blockAll=state.blocked;
         for(uint32_t remaining:{0u,1u,65535u,640000000u}){
             unsigned expected=0;
             uint32_t period=3000;
@@ -303,7 +301,7 @@ static void reset(uint16_t scale,uint8_t count=1){
     irq=true;expire=retreat=false;now=lastEdge=0;OCR1A=3000;TCNT1=0;TIMSK1=2;TIFR1=0;
     pulses=advances=cmpServices=cmpPreAdmissions=cmpAdmissions=directCalls=thermalCalls=scans=dms=features=compensations=keepalives=uiCalls=0;
     tempAt=scanAt=featureAt=cmpAt=0;correction=0;sticky=false;pumpVectors=false;
-    Printer::printJob=PrintJob{};Printer::printJob.admitPrintMotion();Printer::blockAll=false;Printer::pause.running=true;
+    Printer::printJob=PrintJob{};Printer::printJob.admitPrintMotion();Printer::pause.running=true;
     Printer::digitCompensation.scale=scale;PrintLine::directRequested=false;
     PrintLine::discardQueuedMoves();StepExecutor::directionOwner=StepExecutor::DirectionOwner::None;
     StepExecutor::queuedRate=0;StepExecutor::stepClocks[FOR_QUEUE]={};
@@ -379,15 +377,16 @@ int main(){
     // Terminal and mechanical fences precede all service or pulse work.
     reset(20480);expire=true;const auto before=advances;tickVector();
     assert(!(TIMSK1&_BV(OCIE1A))&&!pulses&&advances==before&&Printer::printJob.emergencyLocked());
-    reset(20480);Printer::blockAll=true;const auto prior=advances;tickVector();
+    reset(20480);Printer::printJob.beginMechanicalStop();const auto prior=advances;tickVector();
     assert(!pulses&&!stepperWait&&OCR1A==3000&&advances==prior);
     // One free entry suffices, but never overrides either admission fence.
     reset(20480,MoveQueue::capacity-1);
     const auto beforeFree=emergencyVisits;
     assert(PrintLine::waitForFreeLine());
-    Printer::blockAll=true;
+    const auto savedJob=Printer::printJob;
+    assert(Printer::printJob.beginMechanicalStop());
     assert(!PrintLine::waitForFreeLine());
-    Printer::blockAll=false;
+    Printer::printJob=savedJob;
     assert(Printer::printJob.beginStop());
     assert(!PrintLine::waitForFreeLine()&&emergencyVisits==beforeFree);
     // Actual queue-full foreground wait must call the periodic pump; model

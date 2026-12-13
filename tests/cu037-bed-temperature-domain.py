@@ -72,7 +72,7 @@ SenseOffsetControl senseOffsetControl{180};
 PrintJob printJob;
 PrintPause pause;
 MachineInactivity inactivity;
-bool blockAll=false;
+
 bool inhibit=false;
 bool heatingInhibited(){return inhibit;}
 }
@@ -155,7 +155,7 @@ static bool expectedTune(float t,int maxTarget,int targetCap,int flags) {
 }
 static void resetFixture(int cutoff){
     auto& b=heatedBedController;
-    Printer::inhibit=false; Printer::blockAll=false; b.defect=b.decoupled=false; b.calibrated=b.sampleValid=true;
+    Printer::inhibit=false;  b.defect=b.decoupled=false; b.calibrated=b.sampleValid=true;
     assert(Printer::inactivity.setStepperTimeoutSeconds(1));
     Printer::inactivity.recordActivity(0);
     b.sensorType=3; b.pidMax=255; b.currentTemperatureC=20;

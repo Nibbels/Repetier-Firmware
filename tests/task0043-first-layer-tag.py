@@ -22,7 +22,7 @@ def main():
     # Preserve the existing geometric layer detection independently.
     publish = section(motion, "    if (!Printer::startLine.active()) {", "    MotionPlanner::updateLookahead(queue);")
     assert motion.index("if (noMotion) return QueueMoveResult::NoMotion;") < motion.index(publish)
-    assert motion.index(publish) < motion.index("    queue.publish(true);", motion.index(publish))
+    assert motion.index(publish) < motion.index("!queue.publish(true))", motion.index(publish))
     assert motion.count("p->joinFlags = 0;") == 1
     assert line.count("uint8_t joinFlags;") == 1
     flags = section(line, "constexpr int FLAG_WARMUP", "enum DirectMovePhase")

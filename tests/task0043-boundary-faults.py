@@ -23,7 +23,7 @@ def main():
     xy = section(source, "template <int8_t limitDirection>", "\n#ifdef __AVR__")
     overtravel = section(source, "static inline bool hasQueuedOvertravel()", "\nMotorWake motorWake;")
     retry = section(source, "        if (move->isEMove() &&\n            !Printer::extrusionOutput.blocked()", "\n\n        if (move->isEMove())")
-    guard = section(source, "            if (Printer::extrusionOutput.blocked() || Printer::blockAll ||", "\n\n            if (doESteps)")
+    guard = section(source, "            if (Printer::extrusionOutput.blocked() || Printer::printJob.machineFaulted() ||", "\n\n            if (doESteps)")
     with TemporaryDirectory(prefix="rfx-task0043-boundary-faults-") as temp:
         build = Path(temp)
         (build / "boundary-faults-firmware.inc").write_text(

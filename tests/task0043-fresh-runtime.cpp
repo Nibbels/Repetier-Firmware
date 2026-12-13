@@ -171,12 +171,12 @@ ExtrusionOutput extrusionOutput;
 ExtrusionCompensation extrusionCompensation;
 PrintLayers layers{100};
 StrainGauge strainGauge;
-bool blockAll=false,homed=true,toolHome=false;
+bool injectedFault=false,homed=true,toolHome=false;
 bool areAxisHomed(){return homed;}
 bool heatingInhibited(){return false;}
 bool toolHomingRequired(){return toolHome;}
 float stepsPerMm(uint8_t axis){assert(axis==Z_AXIS);if(duringScale){auto fn=duringScale;duringScale=nullptr;fn();}return 100.0f;}
-struct Job {bool printing=true,blocked=false;bool isPrinting(){return printing;}bool commandsBlocked(){return blocked;}bool emergencyLocked(){return blocked;}}printJob;
+struct Job {bool printing=true,blocked=false;bool isPrinting(){return printing;}bool commandsBlocked(){return blocked;}bool machineFaulted() { return injectedFault || emergencyLocked(); } bool emergencyLocked(){return blocked;}}printJob;
 struct Pause {bool ready=true;bool allowsQueueAdvance(){return ready;}void recordDirectExtrusion(int8_t){}
     void discardPendingExtrusion(int16_t){assert(!interruptsEnabled);}}pause;
 struct Prime {bool running=false;bool active(){return running;}}startLine;
@@ -259,7 +259,7 @@ static void reset(int16_t pressure=3000,uint32_t at=1000){
     new(&Printer::zMotion)ZMotion{100};new(&Printer::extrusionOutput)ExtrusionOutput{};
     Printer::senseOffsetMinimum=FirstModelLayer{};Printer::extrusionCompensation={};
     Printer::printJob={};Printer::pause={};Printer::startLine={};Printer::xyMotion={};
-    Printer::homed=true;Printer::toolHome=Printer::blockAll=directActive=false;moving=true;PrintLine::direct={};
+    Printer::homed=true;Printer::toolHome=Printer::injectedFault=directActive=false;moving=true;PrintLine::direct={};
     hotend.tempControl=TemperatureController{};std::memset(controllerReadings,0,sizeof(controllerReadings));
     meshShape=0;physicalZ=0;zPulse=false;zDirection=true;timerMask=1;
     adc={};adc.continuous=true;adc.readyAt=clockMs;adc.conversionMs=125;
@@ -522,7 +522,7 @@ static unsigned profileStores=0;
 static bool storageFails=false;
 static BedMeshProfile::Offset savedOffset{};
 namespace EEPROM {
-void meshTransferFault(){Printer::blockAll=true;}
+void meshTransferFault(){Printer::injectedFault=true;}
 }
 struct ProfileIO{bool bootEye;};
 struct ProfileStore{
@@ -575,7 +575,7 @@ static void actualOwnerBoundaries(){
     assert(Printer::zOffset.manualMicrometers()==45&&Printer::zOffset.senseMicrometers()==20&&savedOffset.manualMicrometers==45);
     assert(profileStores==2&&Printer::zOffset.effectiveSteps()==before&&Printer::senseOffsetControl.limits().thresholdDigits==1500);
     storageFails=true;assert(!mesh.adjustManualOffset(5));
-    assert(Printer::blockAll&&!mesh.ready&&!Printer::zOffset.senseMicrometers());
+    assert(Printer::injectedFault&&!mesh.ready&&!Printer::zOffset.senseMicrometers());
     assert(Printer::senseOffsetControl.limits().thresholdDigits==1500);
     std::puts("fresh runtime: actual pressure/direct reservation and reentrant5um profile transfer/failure PASS");
 }

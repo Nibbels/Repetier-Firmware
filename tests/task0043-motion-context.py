@@ -759,8 +759,8 @@ def main():
     producer = staged_producer((root / "Repetier" / "StartLine.cpp").read_text(encoding="utf-8"), tests)
     planner = zero_gain_planner((root / "Repetier" / "MotionPlanner.cpp").read_text(encoding="utf-8"))
     motion = (root / "Repetier" / "Motion.cpp").read_text(encoding="utf-8")
-    anchor = "    if (!ordinaryHost || !queue.storeRepeat()) queue.publish(true);"
-    motion = replace_once(motion, anchor, anchor + "\n    else task0043TagPacked();")
+    anchor = "    if ((!ordinaryHost || !queue.storeRepeat()) && !queue.publish(true))\n        return QueueMoveResult::Rejected;"
+    motion = replace_once(motion, anchor, "    if (ordinaryHost && queue.storeRepeat()) task0043TagPacked();\n    else if (!queue.publish(true)) return QueueMoveResult::Rejected;")
     # After real warmup insertion, before the existing layer record and
     # immutable publication; no hook in the shared synthetic trackPlannedLayer.
     anchor = "    if (warmup) PrintLine::publishWarmup();"

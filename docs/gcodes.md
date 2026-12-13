@@ -12,6 +12,12 @@ The [parser](../Repetier/GCode.cpp) and [G/M/T dispatcher](../Repetier/GCodeComm
 
 Keep the syntax, units, mode and prerequisites with the command's behavior. Distinguish replies, state changes and work scheduled for execution. Retired entries such as M3913/M3914 belong in the [retirement evidence](https://github.com/Nibbels/Repetier-Firmware/blob/fb70946e88f69c29ac41ab31d935e3f6e3f46393/coordination/tasks/Task0032-filament-retirement.md). [Serial protocol replay](../tests/serial-protocol.py)
 
+## Retired X45 controls
+
+M3120, M3121 and M3300 P3 no longer control X45. Use Configuration > Ports >
+X45 (Off / Auto 50°C+ / On). M3300 P1/P2 remain for eligible X42/X44 outputs;
+M3301 and M355 are unchanged. See [board connectors](board-connectors.md#switched-outputs).
+
 ## Release documentation — complete command reference (pending)
 
 The former Community Mod wiki is no longer available. Complete a self-contained G-code reference in this repository after the current command and calibration contracts have settled, before release. This guide is an implementation map, not yet the complete operator reference.

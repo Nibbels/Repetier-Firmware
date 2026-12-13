@@ -6,7 +6,7 @@ static void resetSelected(ObservationState state=ObservationState::Prepared,int1
     assert(interruptsEnabled&&!beforeLock);
     observerRetired=false;
     {InterruptProtectedBlock lock;senseOffsetControl.discardObservationLocked();senseOffsetMinimum=FirstModelLayer{};}
-    scan=prime=paused=blockAll=false;calibration=unlocked=true;
+    scan=prime=paused=false;calibration=unlocked=true;
     printJob=PrintJob{};printJob.admitPrintMotion();
     zMotion.setHomed(true);zMotion.setNominalSteps(256);zMotion.resetDirectPosition();
     enableCMPnow();assert(zMotion.compensationEnabled());

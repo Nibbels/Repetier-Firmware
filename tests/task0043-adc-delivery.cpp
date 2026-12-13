@@ -22,9 +22,9 @@ static bool terminalPump=false,faultAtMode=false;
 static unsigned modeCalls=0,diagnosticContinues=0,terminalPops=0,featureVisits=0,scanVisits=0;
 namespace Printer {
 StrainGauge strainGauge;
-bool blockAll=false;
+bool injectedFault=false;
 struct Prime {bool active()const{return ::active;}} startLine;
-struct Job {bool completionActive()const{return false;}bool emergencyLocked()const{return terminal;}} printJob;
+struct Job {bool completionActive()const{return false;}bool machineFaulted() const { return injectedFault || emergencyLocked(); } bool emergencyLocked()const{return terminal;}} printJob;
 bool panelJogActive(){return false;}
 void servicePanelJog(){assert(false);}
 bool heatingInhibited(){return heaterInhibit||terminal;}
@@ -185,7 +185,7 @@ int main(int argc,char** argv){
         featureDue=i%17==0;
         runtimeServicesReady=i%733!=0;
         heaterInhibit=i%571==0;
-        terminal=!diagnostic&&i%997==0;Printer::blockAll=i%601==0;
+        terminal=!diagnostic&&i%997==0;Printer::injectedFault=i%601==0;
         if(i==5000)gauge.setSampleRateHz(1);
         if(i==8000)adc.disconnected=true;
         if(i==8500)adc.disconnected=false;
@@ -198,7 +198,7 @@ int main(int argc,char** argv){
         if(i==45000)adc.disconnected=true;
         if(i==46200)adc.disconnected=false;
         mode=(i%14000<9000)?Mode::Free:(i%14000<11000?Mode::Hold:Mode::Ready);
-        const bool admitted=route==0?!terminal:route==1?runtimeServicesReady&&!heaterInhibit&&!terminal&&!Printer::blockAll:route==2?!terminal&&!Printer::blockAll:!terminal&&!heaterInhibit&&!Printer::blockAll;
+        const bool admitted=route==0?!terminal:route==1?runtimeServicesReady&&!heaterInhibit&&!terminal&&!Printer::injectedFault:route==2?!terminal&&!Printer::injectedFault:!terminal&&!heaterInhibit&&!Printer::injectedFault;
         const auto visits=deliveredVisits;
         takeBefore();visit();
         assert(oracleVisits-beforeVisits==unsigned(admitted));

@@ -16,6 +16,7 @@ struct InterruptProtectedBlock {
 #include "SenseOffsetControl.h"
 #include "ZOffset.h"
 #include "PrintJob.h"
+namespace ThermalEmergency { void releaseStopReport(){} }
 #include "StartLine.h"
 #include "IdleStatus.h"
 #include "idle.inc"
@@ -44,7 +45,7 @@ void beginSenseOffsetSelection();
 PrintJob printJob;
 StartLine startLine;
 IdleStatus idleStatus;
-bool blockAll=false;
+
 struct Pause {
     bool paused=false;
     bool isPaused()const{return paused;}
@@ -57,7 +58,7 @@ bool heatingInhibited(){return heatingDenied||printJob.emergencyLocked();}
 bool panelJogActive(){return panelJog;}
 void admitPrintMotion();void stopPrint();void finishPrintStop();
 void homeAxesAndEnableCompensation(bool,bool,bool);
-bool homeAxis(bool x,bool y,bool z){assert(x||y||z);++homes;return homeOK&&!blockAll&&!printJob.commandsBlocked();}
+bool homeAxis(bool x,bool y,bool z){assert(x||y||z);++homes;return homeOK&&!printJob.machineFaulted()&&!printJob.commandsBlocked();}
 void setEPositionMM(int v){assert(!v);++eResets;}
 void enableCMPnow(){++cmpEnables;}
 void stopForThermalFault(){assert(false);}
@@ -135,7 +136,7 @@ static void reset(bool wrap=false){
     assert(interruptsEnabled&&!startLine.active());printJob=PrintJob{};idleStatus.cancel();pause=Printer::Pause{};extrusionOutput=ExtrusionOutput{};
     clockNow=wrap?UINT32_MAX-900:1000;
     homeOK=homeAllowed=waitOK=admitAfter=calibrated=true;
-    scanning=heatingDenied=panelJog=tuning=queued=direct=moving=debt=rxPending=deferred=blockAll=completionWait=pauseAfter=false;
+    scanning=heatingDenied=panelJog=tuning=queued=direct=moving=debt=rxPending=deferred=completionWait=pauseAfter=false;
     cutInWait=homes=cmpEnables=eResets=primes=presentations=heatCuts=waits=readyMessages=0;
     presentationSelection=2400;
     assert(senseOffsetControl.publishStoredLimits(2400,180));beginSenseOffsetSelection();

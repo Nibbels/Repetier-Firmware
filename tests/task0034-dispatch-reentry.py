@@ -40,9 +40,9 @@ bool isAnyScanRunning() { return scanRunning; }
 bool heatBedScanRunning() { return bed; }
 void discardScans() { assert(!Calibration::scanSession.dispatching()); events.push_back(4); }
 namespace Printer {
-bool blockAll = false;
+bool injectedFault = false;
 struct Job {
-    bool commandsBlocked() { return stop; }
+    bool machineFaulted() { return injectedFault; } bool commandsBlocked() { return stop; }
     bool isIdle() { return !stop && !busy && !completion; }
     void service(millis_t t) {
         assert(t == 123);

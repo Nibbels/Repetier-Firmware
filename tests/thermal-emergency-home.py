@@ -34,8 +34,8 @@ namespace Com {
 template<class... Args> void printFLN(Args...){assert(!locked);}
 }
 namespace Printer {
-bool blockAll=false;
-struct Job {bool commandsBlocked()const{return locked;}} printJob;
+bool injectedFault=false;
+struct Job {bool machineFaulted() const { return injectedFault; } bool commandsBlocked()const{return locked;}} printJob;
 bool isAxisHomed(int axis){return homed && axis>=X_AXIS&&axis<=Z_AXIS;}
 bool anyEndstop(int){return pressed;}
 float stepsPerMm(int){return scale;}
@@ -67,7 +67,7 @@ struct PrintLine {
 main=r"""
 static void reset(int axis,int steps,unsigned injection,bool panelOwned,bool homingOwned){
     axisExpected=axis;scale=steps;initial=scale+32;position=initial;
-    calls=0;failAt=injection;locked=pressed=false;homed=true;Printer::blockAll=false;
+    calls=0;failAt=injection;locked=pressed=false;homed=true;Printer::injectedFault=false;
     uid.flags=0x80|(panelOwned?UI_FLAG_SLOW_ACTION_RUNNING:0)|(homingOwned?UI_FLAG_HOMING:0);
 }
 int main(){
@@ -89,7 +89,7 @@ int main(){
                     if(denied==0)locked=true;
                     if(denied==1)pressed=true;
                     if(denied==2)homed=false;
-                    if(denied==3)Printer::blockAll=true;
+                    if(denied==3)Printer::injectedFault=true;
                     assert(Printer::checkHome(axis)==-1 && calls==0 && uid.flags==expected);
                     ++count;
                 }

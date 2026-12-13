@@ -82,10 +82,10 @@ void requestDiagnosticReplay() { ++replayReports; }
 }
 namespace Printer {
 MachineInactivity inactivity;
-bool blockAll = false;
-bool heatingInhibited() { return thermal || transport || storageTerminal || blockAll; }
+bool injectedFault = false;
+bool heatingInhibited() { return thermal || transport || storageTerminal || injectedFault; }
 struct Job {
-    bool emergencyLocked() const { return thermal || transport || storageTerminal; }
+    bool machineFaulted() const { return injectedFault || emergencyLocked(); } bool emergencyLocked() const { return thermal || transport || storageTerminal; }
     bool nonThermalEmergency() const { return transport || storageTerminal; }
     bool motionEmergencyPending() const { return false; }
     bool isBusy() const { return jobBusy; }
@@ -192,7 +192,7 @@ STUB1(setFeedrateMultiplier) STUB1(setFlowMultiplier) STUB1(configureAdvance)
 STUB0(finishMotion) STUB1(setManualZOffset) STUB1(requestPrintPause) STUB1(setPauseParkingOffsets)
 STUB1(setHotendTemperature) STUB1(reportTemperature) STUB1(startPartFan) STUB0(stopPartFan)
 STUB1(waitForHotend) STUB0(waitForTemperatures) STUB1(setBedTemperature) STUB1(waitForBed)
-STUB1(setCaseLight) STUB0(turnOnCaseFan) STUB1(scheduleCaseFanOff)
+STUB1(setCaseLight)
 STUB1(setAccessoryFet) STUB1(setMainsOutput)
 namespace Calibration {
 STUB1(selectBedMesh) STUB1(configureZOffsetScan) STUB1(adjustBedMesh)
@@ -245,7 +245,7 @@ static void reset() {
     now = 300001;
     Printer::inactivity = MachineInactivity{};
     assert(Printer::inactivity.restorePreferences(1,1));
-    Printer::blockAll = false;
+    Printer::injectedFault = false;
     startActive = scanActive = tuning = queueAdmitted = false;
     motionAllowed = true;
     queueCalls = motorOffCalls = heatOffCalls = fanOffCalls = 0;
@@ -291,8 +291,6 @@ static const char* expected(bool g, uint16_t n) {
         if(MOTHERBOARD!=DEVICE_TYPE_RF1000) {
             if(n==3300)return "setAccessoryFet";
             if(n==3301)return "setMainsOutput";
-            if(X45_IS_CASE_FAN && n==3120)return "turnOnCaseFan";
-            if(X45_IS_CASE_FAN && n==3121)return "scheduleCaseFanOff";
         }
     }
     return nullptr;

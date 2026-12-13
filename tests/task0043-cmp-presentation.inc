@@ -47,7 +47,7 @@ struct Com {
     static void printErrorFLN(const char*){assert(interruptsEnabled);}
 };
 namespace TemperatureController {bool autotuneActive(){return false;}}
-namespace ThermalEmergency {struct Ledger {bool active()const{return false;}};Ledger faultLedger(){return {};}}
+namespace ThermalEmergency {void releaseStopReport(){} bool reportPrintStop(){return true;}}
 namespace HAL {
 uint32_t timeInMilliseconds(){return clockNow;}
 void revokeAllHeaters(){
@@ -185,7 +185,7 @@ static void reset(PresentationCase selected) {
     assert(interruptsEnabled&&!stepHigh&&!inactivity.waitActive());
     {InterruptProtectedBlock lock;extrusionOutput=ExtrusionOutput{};EXTRUDER_TIMSK=0;}
     printJob=PrintJob{};printJob.admitPrintMotion();idleStatus.cancel();
-    scan=prime=paused=blockAll=false;calibration=unlocked=true;heatingDenied=false;allowMovement();
+    scan=prime=paused=false;calibration=unlocked=true;heatingDenied=false;allowMovement();
     xyReferenceFlags=0;setXYHomed(xHomedMask,true);setXYHomed(yHomedMask,true);zMotion.setHomed(true);
     motorWake.reset();motorWake.afterAsserted(15,0);motorWake.service(27);unmarkAllSteppersDisabled();
     assert(areAxisHomed()&&movementUnlocked()&&motorWake.readyFor(15));

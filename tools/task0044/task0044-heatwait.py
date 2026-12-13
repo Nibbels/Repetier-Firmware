@@ -40,7 +40,7 @@ class FaultTimer(MotionTimer):
         c = self.cpu
         if address == self.count_address and self.cutting:
             assert not self.discarded and not value and self.depth >= 2
-            assert not self.in_irq and not c.flag(7) and c.symget('Printer::blockAll')
+            assert not self.in_irq and not c.flag(7) and c.symget(JOB, 1, 5) == 6
             self.discarded = True
             return False
         if self.discarded:
@@ -94,7 +94,7 @@ def trial(img, phase):
         assert c.get(following) & 1 and c.get(following + pl.V_START, 2)
         assert c.get(slot + pl.V_END, 2) and c.get(following + pl.REMAINING, 4)
     assert img.sizes[SENSE] == 26 and img.sizes[JOB] == 6
-    assert not c.symget(JOB, 1, 5) and not c.symget('Printer::blockAll')
+    assert not c.symget(JOB, 1, 5)
     assert not c.symget(OUTPUT, 1, 16) and c.get(0x6f) & 2
     # Adversarial stale transaction: Prepared, Submitted + Confirmed,
     # learning active, and Fresh Z settlement. Check all revocation effects.
@@ -113,7 +113,7 @@ def trial(img, phase):
     def stopped():
         assert t.discarded and not t.depth and not c.get(q, 2)
         assert c.get(q + 2) == c.get(q + 3) and not c.symget('stepperWait', 4)
-        assert c.flag(7) and c.symget('Printer::blockAll') and c.symget(JOB, 1, 5) == 6
+        assert c.flag(7) and c.symget(JOB, 1, 5) == 6
         assert not c.symget(OUTPUT, 4) and not c.symget(OUTPUT, 1, 14)
         assert c.symget(OUTPUT, 1, 16) & 2 and not c.get(0x6e) & 2
         assert c.symget(SENSE, 1, 6) == 3 and c.symget(SENSE, 1, 7) == 3

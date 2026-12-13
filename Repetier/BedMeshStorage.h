@@ -6,7 +6,7 @@ static void reportMeshWriteFailure() { printBedMeshMessage(PSTR("EEPROM write fa
 static bool meshEditAllowed() {
     if (!requireNoScan())
         return false;
-    if (!Printer::blockAll && Printer::printJob.isIdle() && !Printer::pause.blocksCalibration()
+    if (!Printer::printJob.machineFaulted() && Printer::printJob.isIdle() && !Printer::pause.blocksCalibration()
         && !PrintLine::hasLines() && !PrintLine::directMoveActive()
         && !TemperatureController::autotuneActive())
         return true;
@@ -52,7 +52,7 @@ void WorkingBedMesh::abandonProfile() {
 
 bool WorkingBedMesh::publishProfile(const BedMeshProfile::Verified& profile, int16_t sense) {
     int32_t reference;
-    if (Printer::blockAll || Printer::printJob.emergencyLocked()
+    if (Printer::printJob.machineFaulted()
         || !referenceFits(profile.header.offset.referenceFine, reference)
         || !Printer::zOffset.setPersistentOffset(profile.header.offset, sense, Printer::stepsPerMm(Z_AXIS)))
         return false;
@@ -134,7 +134,7 @@ bool WorkingBedMesh::saveProfileOffset(const BedMeshProfile::Offset& offset, int
 }
 
 bool WorkingBedMesh::setManualOffset(int32_t micrometers) {
-    if (!requireNoScan() || Printer::blockAll || Printer::printJob.emergencyLocked())
+    if (!requireNoScan() || Printer::printJob.machineFaulted())
         return false;
     auto offset = Printer::zOffset.persistentOffset();
     offset.manualMicrometers = micrometers;
@@ -160,7 +160,7 @@ bool WorkingBedMesh::setManualOffset(int32_t micrometers) {
 }
 
 bool WorkingBedMesh::adjustManualOffset(int16_t deltaMicrometers) {
-    if (!requireNoScan() || !profileReady() || Printer::blockAll || Printer::printJob.emergencyLocked())
+    if (!requireNoScan() || !profileReady() || Printer::printJob.machineFaulted())
         return false;
     BedMeshProfile::Offset next;
     int16_t sense;
@@ -280,7 +280,7 @@ bool WorkingBedMesh::reload() {
 
 void WorkingBedMesh::restoreAtStartup(bool bootEye) {
     abandonProfile();
-    if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;
+    if (Printer::printJob.machineFaulted()) return;
     ProfileIO io{bootEye};
     ProfileStore store(io);
     uint8_t selected;

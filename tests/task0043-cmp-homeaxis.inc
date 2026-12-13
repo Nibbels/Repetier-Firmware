@@ -244,7 +244,7 @@ static void resetHome(HomeAxisCase value){
     {InterruptProtectedBlock lock;
      assert(senseOffsetControl.beginObservationLocked()&&senseOffsetControl.prepareObservationLocked());}
     checkSelection();
-    scan=prime=paused=blockAll=false;calibration=settings=true;scanDispatch=false;movementUnlocked_=true;
+    scan=prime=paused=false;calibration=settings=true;scanDispatch=false;movementUnlocked_=true;
     printJob=PrintJob{};printJob.admitPrintMotion();inactivity=MachineInactivity{};idleStatus.cancel();
     xyMotion=XYMotion{};xyReferenceFlags=0;setXYHomed(xHomedMask,true);setXYHomed(yHomedMask,true);zMotion.setHomed(true);
     motorWake.reset();motorWake.afterAsserted(7,0);motorWake.service(27);assert(motorWake.readyFor(7));

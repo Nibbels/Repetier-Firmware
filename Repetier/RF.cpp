@@ -31,9 +31,6 @@ char states[] = {
     CASE_LIGHTS_DEFAULT_ON,
 #if MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2
     0, FET1_DEFAULT_ON, FET2_DEFAULT_ON,
-#if FET3_IS_ACCESSORY
-    FET3_DEFAULT_ON,
-#endif
 #endif
 };
 }
@@ -56,9 +53,6 @@ void apply(Output output) {
 #endif
 #if FET2_IS_ACCESSORY
     case Output::Fet2: Gpio::Pin<X44_PIN>::write(state(output)); break;
-#endif
-#if FET3_IS_ACCESSORY
-    case Output::Fet3: Gpio::Pin<X45_PIN>::write(state(output)); break;
 #endif
 #endif
     default: break;
@@ -87,8 +81,6 @@ void cutForReset() {
 #endif
 #if X45_IS_CASE_FAN
     CaseFan::cutForReset();
-#elif FET3_IS_ACCESSORY
-    Gpio::Pin<X45_PIN>::low();
 #endif
 #endif
 }
@@ -105,10 +97,6 @@ void initializeBoardOutputs() {
 #if FET2_IS_ACCESSORY
     Gpio::Pin<X44_PIN>::setOutput();
     apply(Output::Fet2);
-#endif
-#if FET3_IS_ACCESSORY
-    Gpio::Pin<X45_PIN>::setOutput();
-    apply(Output::Fet3);
 #endif
 #endif
 }
@@ -170,7 +158,7 @@ static __attribute__((noinline)) void dispatchScanWork(bool tickDue) {
 __attribute__((noinline)) void handleScanWorkTasks(bool tickDue) {
     if (Calibration::scanSession.dispatching() || !isAnyScanRunning())
         return;
-    if (Printer::blockAll || Printer::printJob.commandsBlocked()) {
+    if (Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked()) {
         discardScans();
         return;
     }
@@ -179,16 +167,13 @@ __attribute__((noinline)) void handleScanWorkTasks(bool tickDue) {
 
     Calibration::scanSession.beginDispatch();
     dispatchScanWork(tickDue);
-    if (Calibration::scanSession.finishDispatch() || Printer::blockAll || Printer::printJob.commandsBlocked())
+    if (Calibration::scanSession.finishDispatch() || Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked())
         discardScans();
 }
 
 void handleStartStandby(millis_t uTime) {
-#if (MOTHERBOARD == DEVICE_TYPE_RF2000 || MOTHERBOARD == DEVICE_TYPE_RF2000v2) && X45_IS_CASE_FAN
-    CaseFan::service();
-#endif
 
-    if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;
+    if (Printer::printJob.machineFaulted()) return;
 
     if (!Printer::pause.isPaused() && !Printer::startLine.active()) {
         const auto idleTransition = Printer::idleStatus.poll(uTime);
@@ -209,7 +194,7 @@ void handleStartStandby(millis_t uTime) {
             || isAnyScanRunning() || TemperatureController::autotuneActive()
             || Printer::inactivity.waitActive();
     };
-    if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;
+    if (Printer::printJob.machineFaulted()) return;
     // A preceding service may have recorded activity after the initial clock sample.
     millis_t now = HAL::timeInMilliseconds();
     if (active()) {
@@ -221,7 +206,7 @@ void handleStartStandby(millis_t uTime) {
             if (tempController[h]->targetTemperatureC == 0 && !HAL::outputDuty(h)) continue;
             if (h == NUM_EXTRUDER) Extruder::setHeatedBedTemperature(0);
             else Extruder::setTemperatureForExtruder(0, h);
-            if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;
+            if (Printer::printJob.machineFaulted()) return;
             now = HAL::timeInMilliseconds();
             if (active()) {
                 Printer::inactivity.recordActivity(now);
@@ -285,7 +270,7 @@ bool isMovingAllowed() {
                                                   : PSTR(": home axes first"));
         return false;
     }
-    if (Printer::blockAll) return false;
+    if (Printer::printJob.machineFaulted()) return false;
     if (isAnyScanRunning()) {
         Com::printF(command);
         Com::printFLN(PSTR(": blocked during scan"));
@@ -321,9 +306,8 @@ bool hardwareTypeMatches() {
 void doEmergencyStop() {
     {
         InterruptProtectedBlock lock;
-        if (Printer::blockAll)
+        if (!Printer::printJob.beginMechanicalStop())
             return;
-        Printer::blockAll = 1;
         // Block new grants and revoke existing heater power before leaving this lock.
         HAL::revokeAllHeaters();
         Printer::lockMovement();
@@ -347,9 +331,8 @@ void doEmergencyStop() {
     Printer::stopPrint(); // And tell usb senders to stop
 
     Calibration::moveZ(int32_t(Printer::stepsPerMm(Z_AXIS) * 5), true);
-    // Thermal emergency takes precedence even during the retreat. Its
-    // holding-torque policy must not be overridden by this older frame.
-    if (Printer::printJob.emergencyLocked())
+    // A settings failure or a terminal takeover retains holding torque.
+    if (!Printer::printJob.mechanicalDone())
         return;
 
     // we are not going to perform any further operations until the restart of the firmware
