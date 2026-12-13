@@ -3,9 +3,9 @@
 ## Übergabe an 0032 · 13.12.2026
 
 1. **Frage.** Welche Beobachtung erlaubt einen Abbruch wegen unerreichter Temperatur, welche muss auch nach Ende des Warteauftrags aktiv bleiben? Dieser Zweig liefert Tests und Auswertung. Der Produktionseingriff an der Phasengrenze liegt ausschließlich in [PR 271](https://github.com/Nibbels/Repetier-Firmware/pull/271).
-2. **Bezug.** Main `7da6d6ae07f4016262d8ae6557c503d7f2832fc2`, nur Koordinationsänderungen seit `4e5455469ca1c07b8d363f132a80808ae53b6054` mit #2852/#1288/#1808 grün. [Abbruchvertrag](../tasks/Task0032-cu057-heatwait.md) und [Sollwertwiederholung](../tasks/Task0032-thermal-repeat-target.md) bleiben verbindlich.
-3. **Gesichert.** `cleanup/CU-057-convergence` mit Heiztest 64b4cbda, Kühltest c212769b, Messauswertung aee325ff, Test nach erfolgreichem M109 3daabf0e und Lastmodell cdcbd3bb. Host 186/192/186 Fälle grün. Lokale gemeinsame Prüfung mit dem Testmerge fa9ec81a von PR 271 ergibt 194/204/194 Fälle grün.
-4. **Weiter.** Separate Vier-Board-Prüfung und Übernahme der Nachweise durch 0032. Keine neue Abschaltregel ableiten, bis die unten bezeichneten Last- und Fehlerfälle tragfähige Grenzen liefern. Kein Hardwareauftrag.
+2. **Qualifiziert.** [Erste Prüfung auf allen vier Boards](#vier-board-nachweis-des-ersten-testmerges) auf 2100d516, Basis bbf6d699. #2858/#1294/#1814 grün und alle Produktionsbilder pro Buildweg bytegleich. [Abbruchvertrag](../tasks/Task0032-cu057-heatwait.md) und [Sollwertwiederholung](../tasks/Task0032-thermal-repeat-target.md) bleiben verbindlich.
+3. **Gesichert.** Heiztest 64b4cbda, Kühltest c212769b, Messauswertung aee325ff, sofort erfolgreiches M109 3daabf0e und Lastmodell cdcbd3bb. Auf fb391c03 ergänzt 4d5edc97 einen wirklich wartenden M109-Aufruf. Lokal 187/193/187 Fälle, mit PR 271 zusammen 199/211/199.
+4. **Weiter.** [Gemeinsame Testdatei abgleichen](#abgleich-für-0032), aktuelle Prüfläufe in [PR 273](https://github.com/Nibbels/Repetier-Firmware/pull/273) beachten. Nur 0032 integriert. Für neue Abschaltgrenzen fehlen Last- und Fehlerfälle. Kein Hardwareauftrag.
 
 ## A · Heizplateaus
 
@@ -63,6 +63,37 @@ Im [aktiven Gegenbeispiel](../../tests/cu057-convergence.inc) sinkt der Rohwert 
 
 Die beiden ersten Zahlen sind Gegenproben mit der bestehenden Full-Rate, keine vorgeschlagenen Grenzen. Ohne Untergrenze der zulässigen Annäherung lässt sich aus einem endlichen konstanten Anfangsstück keine sichere Trennung von Stillstand und späterer Erholung ableiten. Kein automatischer Erfolg wegen geringer Steigung und keine Ersatzdiagnose als Sensorfehler.
 
-**Konkrete offene Nachweise für eine spätere Freigabe.** Zuerst vorhandene Daten mit bekannter Leistung und Temperatur unter Last suchen. Für die Allgemeinüberwachung sind bei gleichem Sollwert die maximale Tiefe, Dauer und Erholung echter Lastsprünge mit Bauteillüfter und Extrusion sowie die Unterscheidbarkeit von plausibel feststehenden Sensordaten entscheidend. Für Waits getrennt den Endanflug bei schwächeren Patronen und hohen Bettzielen einschließlich v2 sowie geregelte Abkühlung bei bekannter Umgebung auswerten. Vergleiche müssen langsame erfolgreiche Verläufe erhalten, echte unerfüllte Aufträge ohne falsches Ready beenden und der unabhängigen Fehlerabschaltung Vorrang lassen. Ein gesonderter Auftrag ist erst für fehlende physische Daten oder eine ausdrücklich gewünschte betriebliche Wartefrist erforderlich. Keine physische Messung durch diesen Worker.
+### Messauftrag für spätere Grenzwerte
+
+Die Zuständigkeit lässt sich aus den Aufrufern entscheiden. Für eine belastbare Abschaltgrenze fehlt der Vergleich zwischen noch erfolgreicher Erholung und einem wirklich unerfüllbaren Ziel. Die Suche im versionierten Messbestand auf fb391c03 ergab keine zweite passende Zeitreihe unter Drucklast. Ein weiterer allgemeiner Firmwarevergleich würde diese Lücke offenlassen.
+
+| Fragestellung | Benötigter, zeitlich zuordenbarer Nachweis | Entscheidung damit |
+|---|---|---|
+| Nach erfolgreichem Aufheizen | Unabhängige Referenztemperatur, tatsächliche Leistung, Ziel, Istwert und Stellgröße, Bauteillüfter und Durchsatz bei gleichem Soll. Leerlauf, Lastbeginn und Erholung unterscheiden. | Wie tief und wie lange gerät ein intaktes System unter Last ins Defizit? Welche Fehlverläufe sind überhaupt an den Firmware-Eingängen unterscheidbar? |
+| Heizauftrag | Dokumentierte 20–30-W-Patronen, beide vorhandenen Hotends sowie hohe Bettziele einschließlich v2. Letzten Anstieg bis zum ersten frischen Treffer pro Warteart beobachten. | Ist eine untere Fortschrittsgrenze außerhalb der jeweiligen Toleranz über alle unterstützten Varianten belegbar? |
+| Kühlauftrag | Niedrigeres aktives Ziel getrennt von ausgeschaltetem oder passivem Ziel. Umgebung, Luftstrom, wieder einsetzende Regelung und Verlauf bis zum Bereitschaftsband beziehungsweise 33 °C. | Welche Ziele sind erreichbar? Ein thermisch gesunder, unerfüllter Auftrag braucht eine betriebliche Behandlung. |
+
+Wenn die Eingaben zweier Ursachen über den fraglichen Zeitraum gleich sind, kann ein Wächter allein daraus keine eindeutige Sensordiagnose stellen. Für eine Betriebsfrist wäre dann eine ausdrückliche Entscheidung über zulässige Fehlabbrüche erforderlich. Kein neuer Zeitwert, keine Änderung der Abbruchklasse, kein freigegebener Hardwareversuch. Die Verantwortung für die Entscheidung bleibt bei 0032 mit dem Owner.
 
 Lokale Replay-Hashes für die drei Hostprofile mit beiden M116-Negativkontrollen und Mischprofilen. Einzelzweig 3daabf0e `fa06102d82ec3a35053b19944f360c2b8067be30e996c00e6d6445528e0d8fec`. Testbaum 239cc9ba aus fa9ec81a und 3daabf0e `b3694f86d024f2eae70fc83b10d0e212116a3d14948b1877b0c0621f1d131555`. Die gemeinsame lokale Ausführung ersetzt keine Integrationsprüfung. Der nachträgliche A53-Adapter wird getrennt ausgeführt.
+
+## Vier-Board-Nachweis des ersten Testmerges
+
+[PR 273](https://github.com/Nibbels/Repetier-Firmware/pull/273), Ereignis pull_request auf bbf6d699, Head `4e748722755e205e01e2b9de4c773819b35a87a6`, geprüfter Merge `2100d5163a375340cf822f4ad5e98bf50ffa3a42`. Alle drei Läufe erfolgreich. 186/192/186 Fälle auf RF1000, RF2000 Dual und RF2000 Single einschließlich der bisherigen Charakterisierung des Eintrittsfehlers auf dieser Basis. [PR 271](https://github.com/Nibbels/Repetier-Firmware/pull/271) ersetzt diese Charakterisierung durch die Regression. Beim Zusammenführen beide Erweiterungen der gemeinsamen Testdatei behalten.
+
+| Lauf | Artefakt | Geprüfte ZIP, SHA-256 |
+|---|---:|---|
+| [Firmware 2858](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49055251081) | 16652904893 | `2a880e99fef013dc4119c555245667a97c8477fd97f2d16896c4cc80cfd5f372` |
+| [Native 1294](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49055251117) | 16652729927 | `58cb59df55e255e34600c7ef7067d53140fe966aacddf2ae49115c90466f974c` |
+| [Simulation 1814, Kosten](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49055251127) | 16651276883 | `438345be4f4866ab43bbabd51317006abbfd18a2e83c764ffa599a1d28073ffd` |
+| [Simulation 1814, Phasen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49055251127) | 16650833912 | `863aa6fb75add6df0c8a785d34d20f05777d043084bc568e6ecf171b95a6a4fd` |
+
+SHA-256, CRC, Ereignisbindungen und Quelldateien geprüft. Je Board 198 Quellen, A73-Fingerabdruck einschließlich Wrapper, elf IRQ-Quellhashes und zehn Bild-/Map-Hashes. Recovery bei 0x20000, untere und obere Mindestreserve je 256 B und 36 Bootfälle pro Board. CMake-Bilddaten abgeglichen, drei gelinkte RF1000-HeatWait-Abbrüche geprüft. Erneuter Vergleich der endgültigen ZIPs löst alle Differenzen auf, sechs Negativkontrollen, Bericht SHA-256 `4e06ac7be537c71417abd31ad496b27351f77122d136723951bbd4c31c11284a`. Beide Zusatzläufe mit 12/2 Quellhashes geprüft.
+
+Gegenüber Main `bbf6d6997d64aa18b4d17cad9f939bacbf1824d0` (#2856/#1292/#1812) sind ELF, HEX und EEP pro Buildweg und Board bytegleich. Flash 245364/252872/252832/247856 B, globales SRAM 5457/5600/5620/5466 B und bedingt freies SRAM 886/766/746/869 B auf RF1000, RF2000, RF2000v2 und RF2000-X44. Geprüfte Masken-, Lease-, kumulative Vordergrund-/Timer1-, UART- und E-Grenzen unverändert. Kein zusätzlicher Archivbedarf für diese Zwischenbilder. Keine allgemeine Zeit-, Hardware- oder Releasequalifikation.
+
+## Abgleich für 0032
+
+Auf 76b5cc19 und dem ersten Head 4e748722 ist die gemeinsame Datei tests/temperature-control-replay.py wie im [Abgleich von 0032](https://github.com/Nibbels/Repetier-Firmware/blob/f1340d5eb70f97b4bd6449479ffa15aa93ce99c6/coordination/cleanup/CU-062-window.md) Blob `7b816588718822867f7745e34414202bbf644404` mit 198/210/198 Fällen. [4d5edc97](https://github.com/Nibbels/Repetier-Firmware/commit/4d5edc970fbe237edcf6599014a640035882955a) ergänzt den blockierenden M109-Fall. In der gemeinsamen Python-Datei ändert sich nur die Szenarioliste. Der erwartete kombinierte Blob ist jetzt `84fee7065883f69934d88c32633d5c2d3957a395`.
+
+Der zusätzliche Test behält den bereits passenden Start bei und prüft getrennt einen Start mit 245 °C. Der Aufruf wartet bei etwa 247 °C weiter und erreicht erst im fünften Dienst nach Zeitüberlauf das Ziel. Beim folgenden erneuten Defizit ergibt sich in beiden Fällen dieselbe hohe Anforderung. Isoliert 187/193/187 Hostfälle mit Thermal-Log SHA-256 `d655defd831539ac8697aae22bac4e1b72d8bd6a42e7f2117f3be4389c6bc875`. Gemeinsam mit dem Regel- und Teststand aus PR 271 auf fb391c03 199/211/199 Fälle, Log `470a13f5304f92d7686aae2bd1db36823fe305c993d397762e0d0f04c27bea31`. Die gemeinsame Ausführung ist ein lokaler Quelltest. Die aktualisierten PR-Prüfungen stehen getrennt in den PRs. Ausschließlich 0032 integriert, prüft die übrigen CU-Kombinationen und qualifiziert den tatsächlichen Main.
