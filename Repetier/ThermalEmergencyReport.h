@@ -99,7 +99,7 @@ public:
 
 template<uint8_t N>
 class ReportCursor {
-    static constexpr uint8_t recordLines=13;
+    static constexpr uint8_t recordLines=12;
     static constexpr uint8_t causes=uint8_t(Cause::Count)-1;
     static constexpr uint8_t end=1+2*recordLines+(N+1)*causes;
     uint16_t masks_[N+1]{};
@@ -129,14 +129,12 @@ class ReportCursor {
         case 7:
             line.text(RF_THERMAL_TEXT("raw_ADC: "));line.optionalNumber(e,Evidence::Raw,e.rawAdc);break;
         case 8:
-            line.text(RF_THERMAL_TEXT("requested_PWM: "));line.optionalNumber(e,Evidence::Requested,e.requestedDuty);break;
-        case 9:
             line.text(RF_THERMAL_TEXT("admitted_PWM: "));line.optionalNumber(e,Evidence::Admitted,e.admittedDuty);break;
-        case 10:
+        case 9:
             line.text(RF_THERMAL_TEXT("sensor_type: "));line.optionalNumber(e,Evidence::SensorType,e.sensorType);break;
-        case 11:
+        case 10:
             line.text(RF_THERMAL_TEXT("power_limit: "));line.optionalNumber(e,Evidence::PowerLimit,e.powerLimit);break;
-        case 12:
+        case 11:
             line.text(RF_THERMAL_TEXT("autotune_profile: "));line.optionalNumber(e,Evidence::Profile,e.profile);break;
         }
     }

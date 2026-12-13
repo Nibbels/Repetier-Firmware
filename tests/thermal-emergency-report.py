@@ -22,6 +22,9 @@ struct Sink {
         ++attempts;
         assert(n>=2&&n<=63&&p[n-2]=='\r'&&p[n-1]=='\n');
         last.assign(p,n);
+        // Current reports omit the unpopulated request field even for
+        // synthetic evidence with its historical wire-validity bit set.
+        assert(last.find("requested_PWM:")==std::string::npos);
         assert(last.find('\r')==size_t(n-2)&&last.find('\n')==size_t(n-1));
         if(block)return false;
         lines.push_back(last);return true;
@@ -95,8 +98,12 @@ int main() {
     assert(sink.count("Thermal first delta_C: -0.3")==2);
     assert(sink.count("Thermal first raw_ADC: 0")==2);
     assert(sink.count("Thermal first admitted_PWM: 128")==2);
+    assert(sink.count("Thermal first sensor_type: 3")==2);
+    assert(sink.count("Thermal first power_limit: 200")==2);
+    assert(sink.count("Thermal first autotune_profile: 1")==2);
     assert(sink.count("Thermal fire BED OVER TEMP")==1);
     assert(sink.count("Thermal fire measured_C: 301.0")==1);
+    assert(sink.count("Thermal fire admitted_PWM: 128")==1);
     assert(sink.count("Thermal affected BED OVER TEMP")==1);
     assert(sink.count("Thermal affected E1 SENSOR INVALID")==1);
     assert(report.service(log,sink)==ReportProgress::Idle);
@@ -113,7 +120,7 @@ int main() {
     assert(resetSink.count("Error: FIRE WARNING")==0);
     assert(resetSink.count("Thermal first SYSTEM WATCHDOG RESET")==1);
     assert(resetSink.count("Thermal first measured_C: unknown")==1);
-    assert(resetSink.count("Thermal first requested_PWM: unknown")==1);
+    assert(resetSink.count("Thermal first admitted_PWM: unknown")==1);
     assert(resetSink.count("Thermal first uptime_ms: unknown")==1);
     // All causes/channels, worst valid numeric lengths, non-finite inputs.
     for(uint8_t cause=1;cause<uint8_t(Cause::Count);++cause) {
