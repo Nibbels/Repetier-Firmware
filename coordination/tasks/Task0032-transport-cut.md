@@ -1,5 +1,20 @@
 # Task0032 — bounded transport loss-to-cut continuation
 
+## CU062 baseline with X45 on 13 December 2026
+
+0032 ran the unchanged [two-file observer](https://github.com/Nibbels/Repetier-Firmware/commit/91a0961bcac8a32b1210d21d9665769ae79f497a) against the original Canonical archives in the [integration record](Task0032-cu057-x45.md). Each case ran in a separate process. The admission prefix matched the archived replay byte for byte. The synchronized PR274 and Main274 measurements agree.
+
+| Tested commit | Case | Sticky flag | Terminal | Hotend 0 Low | I restored | OCIE1A clear | T1 return | Rising X / E0 before terminal |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| [87ed4c4d](https://github.com/Nibbels/Repetier-Firmware/commit/87ed4c4d3e32201f1f6f76f0e1105916d403bb04) | Ring overcredit | 1944428 | 1965772 | Already low | 1966490 | 1967306 | 1967371 | 5 / 7 |
+| [87ed4c4d](https://github.com/Nibbels/Repetier-Firmware/commit/87ed4c4d3e32201f1f6f76f0e1105916d403bb04) | Powered FE | 1712868 | 1858230 | 1858458 | 1858960 | 1860067 | 1860132 | 36 / 50 |
+| [1b272ba1](https://github.com/Nibbels/Repetier-Firmware/commit/1b272ba1bdf786ce62d47cdfbaac97ddd0170a89) | Ring overcredit | 1944352 | 1962479 | Already low | 1963197 | 1963280 | 1963345 | 4 / 6 |
+| [1b272ba1](https://github.com/Nibbels/Repetier-Firmware/commit/1b272ba1bdf786ce62d47cdfbaac97ddd0170a89) | Powered FE | 1712868 | 1858238 | 1858466 | 1858968 | 1860003 | 1860068 | 36 / 50 |
+| [a94360eb](https://github.com/Nibbels/Repetier-Firmware/commit/a94360eb8dba6958116c4516c1cb53ec85e8d73e) | Ring overcredit | 1944352 | 1962479 | Already low | 1963197 | 1963280 | 1963345 | 4 / 6 |
+| [a94360eb](https://github.com/Nibbels/Repetier-Firmware/commit/a94360eb8dba6958116c4516c1cb53ec85e8d73e) | Powered FE | 1712868 | 1858238 | 1858466 | 1858968 | 1860003 | 1860068 | 36 / 50 |
+
+All values are cycles at 16 MHz except the edge counts. Both Main274 traces had zero further STEP transitions after the terminal store through the observed Timer1 return. Each rejected 20 model, 15 oracle and 8 timer mutations. The powered case also rejected 15 lease-release mutations. The TIMSK0 and TIMSK3 extensions and limits below still apply. These are finite linked observations. CU062 must rebind the terminal, motion and layout assumptions and repeat the comparison on the new images.
+
 ## RF2000v2 before the CU062 migration — 13 December 2026
 
 [Replay source 91a0961b](https://github.com/Nibbels/Repetier-Firmware/commit/91a0961bcac8a32b1210d21d9665769ae79f497a) is a separate two-file test checkpoint based on bbf6d699. It adds no production or workflow change. Both original cases were replayed from [PR269 and Main inputs](Task0032-0044-integration.md#g1-main-acceptance-and-compact-geometry-merge--13-december-2026) with RF2000v2 ELF SHA-256 `9626a42358a2f602ca5a1708ffec9f213531b4a8dc1ff073f88d6d89b570f1f4`. The two runs on each image agree on the original admission bytes, instruction trace, protected stores and return through Timer1 for the corresponding case.
