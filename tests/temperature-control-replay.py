@@ -2317,7 +2317,7 @@ def main():
         "unsupported", "no-rise", "hold-drift", "pwm", "watchdog", "wait",
         "wait-stale-hotend", "wait-stale-bed", "wait-stale-all", "wait-stale-resume", "wait-stale-low",
         "stop-target-admission", "passive-target-policy", "passive-target-absolute",
-        "convergence-heat-after-ready",
+        "convergence-heat-after-ready", "convergence-heat-after-wait",
         "convergence-heat-control", "convergence-heat-wait", "convergence-heat-pause",
         "convergence-heat-slow", "convergence-heat-slow-all",
         "convergence-cool-wait", "convergence-cool-pause", "convergence-cool-slow",

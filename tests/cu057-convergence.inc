@@ -1,15 +1,28 @@
 // CU057: distinguish demand, wait readiness and an actual thermal fault.
 // Synthetic fresh input with the real PID, grant, scheduler and wait paths.
 // The fixtures prescribe temperature independently of output, not a plant.
-    } else if (!std::strcmp(name, "convergence-heat-after-ready")) {
+    } else if (!std::strcmp(name, "convergence-heat-after-ready") ||
+               !std::strcmp(name, "convergence-heat-after-wait")) {
         // A wait-only observer is already gone when a later load arrives.
         // Prescribed inputs, no assumption about why the reading is flat.
         for (auto* t : tempController) t->setTargetTemperature(0);
-        setMeasuredTemperature(0, 250);
+        const bool delayed = std::strstr(name, "-after-wait");
+        setMeasuredTemperature(0, delayed ? 245 : 250);
+        if (delayed) {
+            now = UINT32_MAX - 200;
+            stride = 100;
+            duringWait = [] {
+                // At 247 C the G-code wait must still own the request.
+                assert(visits <= 5);
+                if (visits == 2) setMeasuredTemperature(0, 247);
+                if (visits == 5) setMeasuredTemperature(0, 250);
+            };
+        }
         service();
         GCode heat{250, true, 0};
         waitForHotend(&heat);
-        assert(!visits && Printer::idleStatus.schedules == 1 && c.targetTemperatureC == 250);
+        assert(visits == (delayed ? 5u : 0u) && !Printer::heatWaitCalls);
+        assert(Printer::idleStatus.schedules == 1 && c.targetTemperatureC == 250);
         service();
         assert(c.isDecoupleHold() && c.withinTargetTolerance(2));
         setMeasuredTemperature(0, 247);
