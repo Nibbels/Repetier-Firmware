@@ -6,13 +6,15 @@
 
 | Auftrag | Ergebnis der Gegenprüfung | Entscheidung |
 |---|---|---|
-| 2.1 XE | Acht Konfigurationen erreichen 40/40. Beim Start nach 65.536 Takten erreicht H1 in drei Kombinationen den vollen Ring, mit weiteren Startphasen in insgesamt sechs. | [Elf Testdateien](https://github.com/Nibbels/Repetier-Firmware/commit/50499f08406a60f9d1b3d415d003cd10c8bf2d84) als eigenen Prüfstand übernehmen. Lastwechsel und Stopp unter vollem Ring bleiben gesonderte Aufgaben. |
+| 2.1 XE | Ursprünglich sechs von acht Kombinationen mit H1 bei 40/40 über mehrere Startphasen. Mit regulärer DMS-Regelung erreichen alle acht H1 und H2 bei vollem Ring. | [Erweiterte Prüfung](Task0032-xe-flow.md) für 8X/4E einschließlich Bremsen und Verwerfen abgenommen. Testquellen getrennt halten. |
 | 2.2 Hauptachse | Die lokale Regel hilft nur bestimmten Schrittfolgen. Der Vier-G1-Gegenfall erzeugt einen zusätzlichen E-Rückpuls. | [Forschungsstand](https://github.com/Nibbels/Repetier-Firmware/blob/a08654b1652c486ad054862cff18a47e58a525dc/research/task0032-short-diagonals/README.md) erhalten und die lokale Freigabe zurückstellen. |
 | 2.3 Nachschub | Bei feinerer Messung treten sechs zusätzliche Leerläufe auf. | [Forschungsstand](https://github.com/Nibbels/Repetier-Firmware/blob/73a6969623fd9206b462f5d34083f9e05c51c57a/coordination/tasks/Task0032-refill-pacing.md) erhalten. Zeitbasis, Schätzer und Pacing beibehalten. |
 
 Die Basis [f1895773](https://github.com/Nibbels/Repetier-Firmware/commit/f1895773b9d61255afc4535dc4945d5165905d59) und der damalige Dokumentationsstand [ab5d6273](https://github.com/Nibbels/Repetier-Firmware/commit/ab5d6273358746cfc1ffb7d52b3593a1ee1fedc9) haben dieselben Firmware- und Testeingaben. Für die Wiederholung diente der Testmerge [35106795](https://github.com/Nibbels/Repetier-Firmware/commit/35106795d6110b9783ffe8c0b499b084e7c3145f) mit [Canonical #2879](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49146632854) und [Originalarchiv 16691834503](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49146632854/artifacts/16691834503). SHA-256 `b5427928e9ad11ee8779ab7146831a3a6b92c84c3762cd7f2126b1a03e236e81`. Sein gesamter Git-Baum und alle 20 verglichenen Canonical-Bilddateien einschließlich ELF stimmen mit dem abschließend geprüften Main überein. Die Hostversuche verwenden dessen Firmwarebaum `d51cbddd3be9398444ef7cbb1295cc128e371041`.
 
 ## 2.1 Mehrschrittbetrieb mit Extrusion
+
+Die folgenden Versuche dokumentieren den Ausgangsstand. Der [Folgeversuch auf Canonical 2880](Task0032-xe-flow.md) ergänzt die fehlenden Treffer und die Prüfung unter geregelter Last.
 
 Die elf Dateien des isolierten [XE-Patches](https://github.com/Nibbels/Repetier-Firmware/commit/50499f08406a60f9d1b3d415d003cd10c8bf2d84) wurden gegen [f1895773](https://github.com/Nibbels/Repetier-Firmware/commit/f1895773b9d61255afc4535dc4945d5165905d59) geprüft. Patch-SHA-256 `b35624eac35edc6a0e43088764cf78ec58cb22fc560eeab46276f1b70f7308e2`. Die Ergebnisse der vollständigen Basis-Matrix und der historischen X44-Kontrolle stimmen einschließlich der SHA-256 ihrer Zusammenfassungen mit der Übergabe überein. Die zwölf G1-Programme und beide USART-Programme bestehen auch mit den elf Testdateien auf der neuen Firmware. Keine Testquellen aus älterer Firmwarehistorie dazumischen.
 
@@ -84,6 +86,6 @@ Die feinere Uhr verschiebt den Eingriff bei knapper Queue. Die bisherige Messung
 
 ## Nächste Abnahme durch 0032
 
-Für RF2000 und RF2000-X44 mit Advance fehlt der H1-Schritt bei 40/40 weiterhin. Zuerst die Vorschubreduktion über die reguläre DMS-Funktion auslösen und ihre Gültigkeit einschließlich der regulären Rücknahme beobachten. Danach Vorschubreduktion und Stopp bei tatsächlich 40 belegten Plätzen in beiden Hälften reproduzieren. Den Zeitpunkt vor dem ersten Eingriff erfassen und bis zum vollständigen Abbau von Queue und E-Schuld beobachten. Den Schutz vor einer erneuten Veröffentlichung bereits verworfener Arbeit prüfen. Die bisherige Stoppprüfung beginnt an der Jobphase und endet am Eintritt in die Auslaufphase. Andere Schrittverhältnisse, Retract, Phasen mit verzögerter Bedienung und gemeinsamer Durchsatz bleiben offen.
+Die [Prüfung mit regulärer DMS-Aktualisierung](Task0032-xe-flow.md) schließt für 8X/4E die fehlenden H1-Treffer auf RF2000 und X44 mit Advance. Die Stopps beginnen bei 40/40 in beiden Hälften. Queue und E-Schuld werden vollständig abgebaut. Als Nächstes andere X/E-Verhältnisse und Retract prüfen. Die Stoppannahme vor der Bremsphase und die Wiederfreigabe nach der Auslaufphase bleiben eigenständige Prüfgrenzen. Danach unregelmäßige Ankunft und verzögerte Bedienung unter gemeinsamer Last untersuchen.
 
 Alle Ergebnisse gelten für die genannten Eingaben und Modelle. Reale Drucklast, DMS, UART, Nachschub, E/Advance, kombinierte IRQ-Grenzen, Stack und Hardware bleiben in der gemeinsamen Abnahme. Keine neue Uhr, Bewegungsregel oder Freigabe für einen Hardwareversuch.
