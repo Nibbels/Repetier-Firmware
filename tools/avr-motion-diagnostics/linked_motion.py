@@ -188,7 +188,7 @@ def setup(img,owner,delta,rate,n,phase,advance,ratio,zcor,tool=0,negative=False,
     for i in range(2):c.symput('Printer::maxSoftEndstopSteps_',100000,4,4*i)
     for i,val in [(0,1000),(4,1000),(8,0),(12,zcor),(16,0),(32,100000)]:c.symput('Printer::zMotion',val,4,i)
     c.symput('Printer::zMotion',1,1,41)
-    c.symput('Printer::blockAll',0)
+    c.symput('Printer::printJob',0,1,5)
     # Keep output ownership and phase stable, no nested interrupts.
     c.symput('Printer::extrusionOutput',int(advance),1,8);c.symput('Printer::extrusionOutput',15,1,5)
     c.symput('Printer::extrusionOutput',255 if negative else 1,1,6)

@@ -485,7 +485,7 @@ def review_completion_source(z, sketch, board, ui_names, symbols):
         need(pending, "if (requested) runCompletion(false);")
         need(finish, "runCompletion(true);")
         need(private, "void runCompletion(bool selectionBoundary);")
-        need(job, "if (!emergencyLocked() && !Printer::blockAll)", "presentObject(true);")
+        need(job, "if (!machineFaulted())", "presentObject(true);")
         selection_boundary = True
     elif "void PrintJob::runCompletion(bool showerrors, bool selectionBoundary) {" in job:
         # Retained original Task0043 images predate CU070's constant removal.
@@ -499,7 +499,7 @@ def review_completion_source(z, sketch, board, ui_names, symbols):
         need(pending, "if (requested) runCompletion();")
         need(finish, "runCompletion();")
         need(private, "void runCompletion();")
-        need(job, "if (!emergencyLocked() && !Printer::blockAll)", "presentObject(true);")
+        need(job, "if (!machineFaulted())", "presentObject(true);")
     else:
         # Retained originals predate both changes; reject unknown signatures.
         need(job, "void PrintJob::runCompletion(bool showerrors) {", "presentObject(showerrors);")
@@ -516,7 +516,7 @@ def review_completion_source(z, sketch, board, ui_names, symbols):
          "return emergencyLocked() || phase_ >= Phase::FinishingIdle;")
     need(commands, "if (Printer::startLine.active() || Printer::printJob.completionActive())")
     assert input_source.count("Printer::printJob.hostCommandsBlocked()") == 2
-    need(ui, "if (Printer::blockAll || Printer::printJob.externalChangesBlocked()) return;")
+    need(ui, "if (Printer::printJob.machineFaulted() || Printer::printJob.externalChangesBlocked()) return;")
     for filename in ("HeatBedScan.cpp", "ZOffsetScan.cpp", "RF.cpp"):
         need(z.read(sketch + filename).decode(),
              "if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration())")
@@ -568,7 +568,7 @@ def inventory(z, board, phase=False, reviewed_owners=False):
     if "Printer::disableCMPnow(true);" in repeat:
         assert re.search(
             re.escape(guards[1]) + r"\s*return;.*"
-            r"Printer::blockAll \|\| !Printer::printJob.isIdle\(\) \|\| Printer::pause.blocksCalibration\(\) \|\|\s*"
+            r"Printer::printJob\.machineFaulted\(\) \|\| !Printer::printJob.isIdle\(\) \|\| Printer::pause.blocksCalibration\(\) \|\|\s*"
             r"PrintLine::hasLines\(\) \|\| PrintLine::directMoveActive\(\)\) \{[^}]*return;\s*}.*"
             r"Printer::disableCMPnow\(true\);\s*if \(Printer::zMotion.correctionCleared\(\)\) \{\s*"
             + r"\s*".join(fr"if \(pCommand->has{axis}\(\)\) Printer::checkHome\({axis}_AXIS\);" for axis in "XYZ")

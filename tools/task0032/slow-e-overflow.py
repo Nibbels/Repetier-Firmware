@@ -24,6 +24,9 @@ TAGS = {"queueExecutor", "queueEnergyPlan", "correctionDeadline", "advanceLead"}
 # the operating-epoch induction, not merely regenerating linked costs.
 # GPIO template replacement preserves pin values, IRQ ownership and
 # fixed E pulse assembly; recompute exact linked costs.
+# CU062: terminal veto also at the final publish and STEP gates.
+# A fault ends this healthy epoch. No period, reservation size, pending E
+# arithmetic, timer configuration or service order is carried across it.
 PINS = {
     # The Timer1 dispatch and idle CMP path are the reviewed S3.145 implementation.
     # Combined panel-jog and X24: bounded pre/post-CMP gates exist only
@@ -61,7 +64,7 @@ PINS = {
     # declarations; no clock, IRQ, timer or service grant changes.
     # CU-013: identical ADC batch/scale/rails and grant semantics; shared raw.
     # No clock, IRQ owner or operating-epoch change. Remeasure linked costs.
-    "HAL.cpp": "eeb91bc6832adbbfd78f2cbeb6fc0b106facbdd1",
+    "HAL.cpp": "e3eaa8de27cf62935e40e4e835d8ce6a3f8c4f11",
     "TemperatureAdcDomain.h": "e6c1498c1249c751817b5c994aba365e408165a1",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
@@ -101,7 +104,7 @@ PINS = {
     # A new foreground Z correction ends the existing zero-pending-CMP
     # premise; neither source review nor a smaller cost extends that scope.
     # Bind both new callees, not only their executor call sites.
-    "StepExecutor.cpp": "72db4a4075132fa8244ea0eb430d89790bf595f5",
+    "StepExecutor.cpp": "828da8c7ce9c24d92c9a88441af5e13661e160f0",
     # The pure E epoch has zero gain. Even with Advance enabled the
     # zero target is exact. Keep charging the full linked lead path.
     "ExtrusionOutput.h": "d2329eff88805d6b25e5b290e6ccd7aa1f2509b9",
@@ -140,9 +143,9 @@ PINS = {
     # guards are unchanged. Any such full abort ends the settled epoch, never
     # resumes its queue. No terminal-cut or post-restart response is covered;
     # preserve all epoch premises and recompute actual linked costs.
-    "PrintJob.h": "9d19f0ee3d078bc6c1d05868bf7aaca09125d1aa",
-    "MoveQueue.h": "8e86ba175b2f51bdf6aa66beba201f737eb3893a",
-    "ZMotion.cpp": "66f6b1643be1272f5a653f62624acc8f9008b921",
+    "PrintJob.h": "e40fec94761ba34d2179d5d98ff131c1ebf8a6e9",
+    "MoveQueue.h": "f6306ccb991e2c7993a47d3c04846b837f060f07",
+    "ZMotion.cpp": "9a5fe0680cfb89758306eb27948c9bc99e29a767",
     # Task0043 adds only the read-only applied/target equality query.
     "ZMotion.h": "6d5f0cd98c18780f5736e4b10227b33378f66c3b",
     "PreparedQueuedProfile.h": "b558bce9d7d61f604720df7640426a052fcbbf1b",

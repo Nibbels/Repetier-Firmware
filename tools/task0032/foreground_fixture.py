@@ -398,7 +398,7 @@ def prepare_image(mod,img):
     pending=[name for name,addr in img.symbols.items()
              if addr>=0x800200 and '17pendingE' in name and img.sizes[name]==4]
     assert len(pending)==1
-    c.symput(pending[0],0,4);c.symput('Printer::blockAll',0)
+    c.symput(pending[0],0,4)
     c.symput(ram_symbol(img,'runtimeServicesReady'),1)
     # This warm-motion fixture assumes an already admitted configuration.
     # It must likewise assume an explicitly commissioned flat profile;
@@ -664,7 +664,7 @@ class Foreground:
         c=self.c
         assert c.r[1]==0 and c.mem[0x5c]==0 and c.sp==self.main_sp
         assert c.symget('UsbSerial::lossFlags_')==0
-        assert not c.symget('Printer::blockAll') and not c.symget('Printer::printJob',1,5)
+        assert not c.symget('Printer::printJob',1,5)
         assert not c.symget('Printer::flag0')&4, 'temperature sensor defect'
         assert c.symget(ram_symbol(c.img,'outputsAdmitted'))==1
         assert c.symget(ram_symbol(c.img,'heaterGrantProgress'))==0
