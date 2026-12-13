@@ -76,6 +76,14 @@ struct Serial {
 struct Media {
     uint8_t data[4][64];
     Media(){std::memset(data,0xff,sizeof(data));}
+    void readFull(Transaction& tx,uint8_t slot){
+        assert(tx.readPage(slot,bytes));
+        Unit unit{};assert(tx.request(unit));
+        assert(unit.operation==Operation::Read&&unit.address==uint16_t(slot)*64&&unit.length==56);
+        assert(unit.address+unit.length<=sizeof(data));
+        std::memcpy(unit.data,data[slot],unit.length);
+        assert(tx.complete(true)&&tx.status()==Status::ReadReady);
+    }
     void pump(Transaction& tx){
         unsigned units=0;
         while(tx.status()==Status::Active){
@@ -238,9 +246,11 @@ void wireFormatOracle(){
     for(unsigned i=4;i<256;++i)assert(!v.value(uint8_t(i)));
     for(unsigned i=5;i<256;++i)assert(!v.context(uint8_t(i)));
     // Count-only change: frozen CRC cell; original base/other cell unchanged.
-    uint8_t page[56],expected[56];std::memcpy(page,m.data[0],56);std::memcpy(expected,page,56);
+    uint8_t expected[56];std::memcpy(expected,m.data[0],56);
     decodeHex("ffffffff1a0282c0",expected+40,8);
-    assert(tx.repeat(0,page,0xffffffffu)==Repeat::Started);m.pump(tx);
+    m.readFull(tx,0);
+    EventLogPage::Record before;assert(tx.readRecord(before)&&before.seq==1&&before.count==1);
+    assert(tx.repeatRead(0xffffffffu)==Repeat::Started);m.pump(tx);
     assert(std::memcmp(m.data[0],expected,56)==0);
     EventLogPage::Record saturated;assert(decodePage(0,m.data[0],56,saturated));
     assert(saturated.seq==1&&saturated.count==0xffffffffu);

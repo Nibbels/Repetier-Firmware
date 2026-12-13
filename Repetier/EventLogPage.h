@@ -76,10 +76,6 @@ inline bool decodePage(uint8_t slot, const uint8_t* p, uint8_t length, Record& o
     return true;
 }
 
-inline bool decode(uint8_t slot, const uint8_t (&p)[bytes], Record& out) {
-    return decodePage(slot, p, bytes, out);
-}
-
 enum class Operation : uint8_t { Write = 1, Read = 2 };
 struct Unit {
     Operation operation;
@@ -187,15 +183,6 @@ public:
         Record r;
         if (!decodePage(slot_, buffer(), bytes, r)) return Repeat::Rejected;
         return beginRepeat(slot_, r, delta);
-    }
-    // Caller supplies the complete, current, exclusively owned newest page.
-    // Read/validate synchronously in RAM; never retain the page reference.
-    // A count-only update does not allocate or advance a logical sequence.
-    Repeat repeat(uint8_t slot, const uint8_t (&page)[bytes], uint32_t delta) {
-        if (!available()) return Repeat::Rejected;
-        Record r;
-        if (!decode(slot, page, r)) return Repeat::Rejected;
-        return beginRepeat(slot, r, delta);
     }
 private:
     Repeat beginRepeat(uint8_t slot, const Record& r, uint32_t delta) {

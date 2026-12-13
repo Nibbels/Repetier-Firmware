@@ -1,15 +1,24 @@
 # CU070 – verbleibende Findings zur Owner-Durchsicht
 
-**Stand: 11.12.2026, nach Ownerfreigabe und Umsetzung von R01/R02/R04.** Offen und keinem anderen Chat zur Disposition übergeben sind noch **R03, R05 und R06**. Die IDs bleiben stabil. Umgesetzte Kandidaten und frühere Übergaben stehen zur Nachvollziehbarkeit unten, nicht als neue Löschaufträge.
+**Stand: 13.12.2026.** R03 ist auf ausdrücklichen Ownerauftrag als isolierter Kandidat implementiert, noch nicht CI-/Main-abgenommen. R05/R06 sind die einzigen verbleibenden nicht entschiedenen fachlichen Gruppen. Die IDs bleiben stabil. [Aktueller Kandidat und Prüfgrenze](CU-070.md#wiedereinstieg--13122026-begrenzter-r03-abschlusskandidat).
 
-## Wiedereinstieg
+## Aktuelle Abschlussdisposition
 
-1. **Ziel / offene Frage:** R03/R05/R06 anhand der ergänzten Untersuchung besprechen; insbesondere sinnvollen Diagnoseumfang und die alte X45-Zubehörrolle entscheiden. Keine weitere Löschung ist freigegeben.
-2. **Basis:** vollständiges Audit auf `7db7839b84602b4a80b55110f91b217f1a451cdb`, Restprüfung auf Runde1 `687d70c07a68dd79ecdd899996932b025c799789`. Die jetzt untersuchten Eventlog-/Thermal-/Portpfade sind durch Runde2 unverändert. R03s zweite Testfamilie ist unten nachgetragen.
-3. **Fortschritt:** R01/R02/R04 auf dem bestehenden [PR260](https://github.com/Nibbels/Repetier-Firmware/pull/260) umgesetzt, fünf gezielte vorhandene Diagnostiken und unabhängige Diffprüfung PASS. Runde1 war dreimal CI-grün; aktuelle Runde2-CI, exakter Head/Testmerge und offene Artefaktabnahme im [CU070-Status](../CLEANUP_TASKS.md#cu-070--audit-runde-1-verwaiste-apis-und-textobjekte). Noch keine Main-Integrationsbehauptung.
-4. **Nächster Schritt:** Ownerentscheidung zu den drei verbleibenden Gruppen. Die [Detailuntersuchung zu Eventlog und X45](CU-070-eventlog-and-x45.md) trennt installierte Funktionen, tatsächliche Producer, Testzugänge und noch nicht erfasste Diagnosedaten. Übergebene Punkte verbleiben bei 0032/0043; 0043 darf für seine aktuelle Planung ausdrücklich Erhalt wählen.
+| Gruppe | Disposition und Nachweis |
+|---|---|
+| Runde1 (TS-01, I-03, U2/U3/U5), R01/R02/R04, PR261-Follow-up, U1/U6 | Main 5ce, Canonical2817/Native1253/Supplemental1773 SUCCESS; [exakte Abnahme](../tasks/Task0032-cu070-integration.md), [Transport/Layout](../tasks/Task0032-cu070-transport.md). |
+| R03 | Tests `123c6e9bd726955956138ec2c9798dae1bbe3455`, Wrapperentfernung `5536a865bb40ddeff6463be9ca89b3ee9fbcf56f`; Pflicht-CI und Main-Integration durch 0032 offen. Unabhängige Oracles und Besitztests erhalten; kein Firmwareverhaltenswechsel beabsichtigt. |
+| R05 | Nicht geändert. Owner: zusätzliche reale Vorfreigabe-PWM-Evidence mit definierter Snapshotsemantik beauftragen (Thermalowner), **oder** aktuelles unbefülltes Reportfeld künftig entfernen/unknown beibehalten; historisches Format, gültige Decoder und HAL-Array erhalten. |
+| R06 | Nicht geändert. Owner: historischen alternativen FET3-Zubehörvertrag beenden **oder** ausdrücklich erhalten. Vier unterstützte physische Profile haben FET3_IS_ACCESSORY false; zwei gepflegte synthetische Vertragsfamilien nutzen die Rolle. X45 CaseFan Auto/Off, Anschluss, Fehlerpriorität und vorhandene Hostbefehle bleiben. |
+| TS-03 | Main 7b, Canonical2823/Native1259/Supplemental1779 SUCCESS; [selektive Abnahme](../tasks/Task0032-cu070-selective-integration.md). |
+| TS-02 | Durch 0043 entfernt, Quellcommit eab86b81859891efca3e82b9cbe19fef08f622f6; vier Scanreplays, gemeinsame Main-Abnahme 9503685 (2831/1267/1787). [0043-Abschluss](../tasks/Task0043.md). |
+| M5, Drift-/Fit-/ActiveMove-Flächen | 0043-Dispositionsregister: M5 realer Z-Homing-Aufruf (−1), übrige Felder für unabhängige numerische/Besitz-/Linked-Layout-Oracles behalten. [0043-Handover](../tasks/Task0043-cu070-audit-handover.md). Keine neue CU070-Änderung. |
+| M1/M2/M3/M4/M6, I-01/I-02, Referenzflächen und Druckkernkommentare | Bei 0032/0039, seit 13.12. auch alleiniger 0044-Owner. [0032-Handover mit engem Quellen-/Linkabgleich](../tasks/Task0032-cu070-audit-handover.md). M1: zwei gepflegte ETA-Referenzaufrufe und Horizontforschung, readIndex 23 Testaufrufe. M2/M6: aktive Scanbit-/Timer-/Cadence-Pins schützen; eigene Planner-/Packing-Qualifikation. M3: alte Wrapper erst bei Referenzmigration; M4: Z-Grenzwertoracle erhalten. HAL: watchdogActive und aktive Primitive bleiben, HAL-Quellenpins separat bewerten. Kein pauschales Kilobyte-Einsparversprechen. |
+| Weitere bekannte Test- und Vertragsflächen | Erhalten aus den unten dokumentierten konkreten Gründen: Inspection/Eventlog-Besitz, Preheat-Lesestatus, LCD-Fehler, Restore Defaults, UsbSerial/ResendPolicy, Glyphen/M117, DMS-Historie, EEPROM-Reservierungen/virtueller Z, historische Diagnosekennungen, StepExecutor-Formatter. |
 
-## Die drei offenen Befundgruppen
+Keine neue Suchrunde, keine Änderung an anderen Ownerdateien. Frühere Detailbefunde im Folgenden bleiben als historische Quellen-/Verbrauchernachweise erhalten; die aktuelle Tabelle ersetzt deren alte Kandidaten-/Main-Statusangaben.
+
+## Die drei ursprünglichen Restbefundgruppen
 
 ### CU070-R03 – alter Eventlog-Zulieferungsweg neben repeatRead
 
@@ -17,7 +26,7 @@
 
 **Korrigierter Verbrauchernachweis:** Zwei Testfamilien verwenden den alten Weg: cu066-page-transaction.cpp mit unabhängigem Python/zlib-Oracle **und task0034-event-log.py** mit Zählersättigungs-/CRC-/Textprüfungen. Die frühere Kurzbeschreibung „nur ältere Stage-A-Tests“ war unvollständig. Kein vorbereiteter aktueller 0032-/0043-Produktionsconsumer dieses alten Zugangs gefunden.
 
-**Zu entscheiden:** Beide Testfamilien auf den tatsächlichen Lease-Pfad migrieren und repeat/decode entfernen, oder eine weiterhin benötigte Fixturehilfe außerhalb des Produktionsheaders bewahren? decodePage(), beginRepeat(), Transaktionszustand, unabhängige Torn-Write-/CRC-/Zählerassertionen und Ownershipregeln bleiben erforderlich. In Runde2 unverändert.
+**Entschieden und implementiert, noch zu qualifizieren:** Beide Familien nutzen jetzt den tatsächlichen Lease-Pfad. repeat/decode entfernt; für den unabhängigen Decodervergleich genügt decodePage. decodePage(), beginRepeat(), Transaktionszustand, unabhängige Torn-Write-/CRC-/Zählerassertionen und Ownershipregeln bleiben. Kein zusätzlicher Produktions- oder Fixture-Wrapper für den alten Zulieferungsweg.
 
 **Quellen:** [EventLogPage.h](../../Repetier/EventLogPage.h), [EventLogWriter.h](../../Repetier/EventLogWriter.h), [cu066-page-transaction.py](../../tests/cu066-page-transaction.py), [cu066-page-transaction.cpp](../../tests/cu066-page-transaction.cpp), [task0034-event-log.py](../../tests/task0034-event-log.py).
 
@@ -61,4 +70,4 @@ Gemeinsame Umsetzung und Prüfdetails in der [Taskakte](CU-070.md). CI-/Original
 | **Sinnvoller Testzweck, kein neues offenes Finding** | Inspection::eligible; EventLog ownsFrame/outstanding/failed/cancel/sourceKey; Bool-Ergebnis von PreheatProfiles::readStored. Diese beobachten reale Speicher-, Eigentums-, Fehler-, Reset-, Identitäts- oder Korrektureigenschaften. |
 | **Erhaltungsentscheidungen / echte Verträge** | CU047 LCD-Fehlerstatus; CU055 restoreDefaults; I-04 UsbSerial-Testzugänge und I-06 ResendPolicy-Testleser; Glyphen/M117; DMS-Rohhistorie/Abtastrate; EEPROMreservierungen/virtueller Manual-Z; historische ThermalReason-Kennungen. StepExecutor-Include wegen lebendem `%ov` erforderlich; `%on` bleibt lebende FET2-Zustandsanzeige. |
 
-R03, R05 und R06 sind damit der vollständige noch unzugewiesene Diskussionsstand. Eine folgende Ownerentscheidung wird als konkrete Bereinigung, Erhalt oder benannte Übergabe nachgetragen.
+R03 ist als Kandidat umgesetzt; die Ownerentscheidung bleibt auf R05/R06 beschränkt. Keine weiteren unzugewiesenen Findings; die oben dokumentierten delegierten Pflichten bleiben bei ihren Ownern.
