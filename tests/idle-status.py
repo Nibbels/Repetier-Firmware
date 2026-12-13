@@ -125,7 +125,7 @@ static void tick(uint32_t now) {
     clockMs = now;
     handleStartStandby(now);
     assert(interruptsEnabled);
-    assert(fanService == previousFan + CASE_FAN);
+    assert(fanService == previousFan); // X45 now belongs to the temperature tick
 }
 int main() {
     using T = IdleStatus::Transition;
