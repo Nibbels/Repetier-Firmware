@@ -210,7 +210,7 @@ __attribute__((noinline)) void UIDisplay::changeSetting(int action, int8_t incre
         else
             Extruder::setTemperatureForExtruder(target, channel);
         if (changed && TemperatureController::isHeatingTarget(target) && controller.heatingRequested()
-            && !Printer::heatingInhibited() && !Printer::blockAll && !Printer::printJob.externalChangesBlocked())
+            && !Printer::heatingInhibited() && !Printer::printJob.machineFaulted() && !Printer::printJob.externalChangesBlocked())
             Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
         break;
     }
@@ -399,7 +399,7 @@ __attribute__((noinline)) void UIDisplay::changeMicrostepSetting(int action, int
     const auto mode=static_cast<MicrostepMode>(UiSettingIncrement::integer(modeValue(previous),increment,1,4,6));
     if(mode==previous)return;
     const auto idle=[] {
-        return Printer::printJob.isIdle() && !Printer::blockAll &&
+        return Printer::printJob.isIdle() && !Printer::printJob.machineFaulted() &&
                !PrintLine::hasLines() && !PrintLine::directMoveActive() &&
                !Printer::pause.blocksCalibration() && !isAnyScanRunning();
     };
@@ -500,7 +500,7 @@ __attribute__((noinline)) void UIDisplay::changeExtruderSetting(int action, int8
 #endif //NUM_EXTRUDER > 1
             // No live calibration mutation while a direct/queued owner
             // could still use the old resolution.
-            if (Printer::blockAll || PrintLine::hasLines() || PrintLine::directMoveActive() || isAnyScanRunning())
+            if (Printer::printJob.machineFaulted() || PrintLine::hasLines() || PrintLine::directMoveActive() || isAnyScanRunning())
                 break;
             auto& tool = extruder[eNr];
             float value=tool.stepsPerMM;

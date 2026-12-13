@@ -102,15 +102,15 @@ struct ExtrusionOutput {
     void allow(Inhibit why) { assert(why==Inhibit::MotorsDisabled); ++allowCalls; }
 };
 namespace Printer {
-    bool blockAll, emergency;
-    struct { bool emergencyLocked() const { return emergency; } } printJob;
+    bool injectedFault, emergency;
+    struct { bool machineFaulted() const { return injectedFault || emergencyLocked(); } bool emergencyLocked() const { return emergency; } } printJob;
     ExtrusionOutput extrusionOutput;
 }
 struct StepExecutor {
     static bool enableSteppers(PrintLine&);
     static bool ensureMotorsReady(uint8_t requested) {
         ++wakeCalls; wakeMask=requested;
-        return wakeReady && !Printer::blockAll && !Printer::emergency;
+        return wakeReady && !Printer::injectedFault && !Printer::emergency;
     }
 };
 '''
@@ -185,10 +185,10 @@ int main() {
                     const uint8_t flags=((drive&4) ? 128 : 0) | ((drive&8) ? 8 : 0);
                     PrintLine move{uint8_t(axes),bool(drive&1),{uint8_t((drive>>1)&1)},flags};
                     const bool wantsE=(drive&3) || (drive&12)==12;
-                    wakeReady=state&1; Printer::blockAll=state&2; Printer::emergency=state&4;
+                    wakeReady=state&1; Printer::injectedFault=state&2; Printer::emergency=state&4;
                     wakeCalls=allowCalls=0; wakeMask=255;
                     const bool invalid=wantsE && value>=NUM_EXTRUDER;
-                    const bool result=!invalid && wakeReady && !Printer::blockAll && !Printer::emergency;
+                    const bool result=!invalid && wakeReady && !Printer::injectedFault && !Printer::emergency;
                     const unsigned wanted=axes | (wantsE ? (value==0 ? 8 : 16) : 0);
                     assert(StepExecutor::enableSteppers(move)==result);
                     assert(wakeCalls==unsigned(!invalid));

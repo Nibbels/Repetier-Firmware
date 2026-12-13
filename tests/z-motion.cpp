@@ -97,7 +97,7 @@ struct { int32_t steps=0; int32_t effectiveSteps() const { return steps; } } zOf
 float stepsPerMm(int) { return 100.0f; }
 // This fixture has no E motion; the common E-owner replay covers debt.
 struct { bool nominalDebtLocked() const { return false; } bool blocked() const { return false; } } extrusionOutput;
-bool blockAll = false;
+bool injectedFault = false;
 bool allAxesHomed = true;
 bool meshAvailable = true;
 bool scanRunning = false;
@@ -107,7 +107,7 @@ bool areAxisHomed() { return allAxesHomed && zMotion.isHomed(); }
 bool bedMeshAvailable() { return meshAvailable; }
 bool isAnyScanRunning() { return scanRunning; }
 void enableCMPnow();
-struct { bool blocked=false; bool commandsBlocked() const { return blocked; } bool emergencyLocked() const { return blocked; } } printJob;
+struct { bool blocked=false; bool commandsBlocked() const { return blocked; } bool machineFaulted() const { return injectedFault || emergencyLocked(); } bool emergencyLocked() const { return blocked; } } printJob;
 bool isAxisHomed(uint8_t axis) { assert(axis==Z_AXIS); return zMotion.isHomed(); }
 bool needsCMPwait();
 void disableCMPnow(bool wait);
@@ -198,7 +198,7 @@ void reset(int32_t position, bool homed = true) {
     minContact = 0;
     maxContact = 1000;
     pulseCount = waitedMs = lastServicePulse = cancelAtPulses = 0;
-    Printer::blockAll = Printer::printJob.blocked = false;
+    Printer::injectedFault = Printer::printJob.blocked = false;
     profileReady=true;
     Printer::zOffset.steps=100;
     Printer::allAxesHomed = Printer::meshAvailable = true;
@@ -224,7 +224,7 @@ bool step(Path path, int8_t direction) {
 GuardedMoveResult PrintLine::runScanMove(int32_t nSteps, bool emergencyRetreat) {
     using namespace Printer;
     const auto interrupted = [emergencyRetreat] {
-        return !emergencyRetreat && (scanSession.aborting() || blockAll || printJob.commandsBlocked());
+        return !emergencyRetreat && (scanSession.aborting() || injectedFault || printJob.commandsBlocked());
     };
     if (interrupted())
         return {GuardedMoveStatus::Cancelled,zMotion.scanSteps()};
@@ -383,7 +383,7 @@ void compensationAdmission() {
         Printer::meshAvailable = flags & 2;
         Printer::scanRunning = flags & 4;
         Printer::unlocked = !(flags & 32);
-        Printer::blockAll = flags & 8;
+        Printer::injectedFault = flags & 8;
         Printer::printJob.blocked = flags & 16;
         Printer::enableCMPnow();
         assert(bool(zMotion.compensationEnabled()) == bool((flags & 1) && !(flags & 60)));
@@ -537,7 +537,7 @@ void scanTravel() {
     assert(!zMotion.scanInProgress());
 
     reset(100);
-    Printer::blockAll = true;
+    Printer::injectedFault = true;
     scanSession.requestAbort(ScanAbort::DmsOverload);
     moveZ(4);
     assert(!pulseCount);

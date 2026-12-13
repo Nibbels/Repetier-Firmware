@@ -144,8 +144,15 @@ namespace Printer {
 void latchMotionFault(){assert(false);}
 XYMotion xyMotion;
 ZMotion zMotion(100);
-bool blockAll = false, homed = true;
-struct { bool blocked = false, thermal = false; bool commandsBlocked() const { return blocked || thermal; } bool emergencyLocked() const { return thermal; } bool stopBraking() const { return false; } } printJob;
+bool injectedFault = false, homed = true;
+struct {
+    bool blocked = false, thermal = false;
+    bool running=false, used=false;
+    bool retreatReady()const{return injectedFault&&!thermal&&!used&&!running;}
+    bool beginRetreat(){if(!retreatReady())return false;running=true;return true;}
+    bool retreatActive()const{return running&&!thermal;}
+    void endRetreat(){running=false;used=true;}
+    bool commandsBlocked() const { return blocked || thermal; } bool machineFaulted() const { return injectedFault || emergencyLocked(); } bool emergencyLocked() const { return thermal; } bool stopBraking() const { return false; } } printJob;
 struct { void schedule(uint32_t) {} } idleStatus;
 struct {
     bool blocked() const { return false; }
@@ -197,17 +204,17 @@ Extruder extruder;
 Extruder* Extruder::current = &extruder;
 bool isAnyScanRunning() { return scanRunning; }
 bool hasQueuedOvertravel() { return Printer::xyMotion.hasQueuedOvertravel() || Printer::zMotion.hasQueuedOvertravel(); }
-// Match the production blockAll early return: the isolated executor
+// Match the production injectedFault early return: the isolated executor
 // replay deliberately exercises its defensive cancellation even when
 // Timer1's outer mechanical fence would suppress the dispatch entirely.
 bool StepExecutor::enableSteppers(PrintLine&) {
     // This pulse/ledger fixture supplies an already-settled normal motor.
     // The independent wake fixture covers GPIO and readiness timing.
     assert(!scanRunning);
-    return !Printer::blockAll && !Printer::printJob.thermal;
+    return !Printer::injectedFault && !Printer::printJob.thermal;
 }
 void StepExecutor::adjustDirections(PrintLine& m) {
-    if (Printer::blockAll) return;
+    if (Printer::injectedFault) return;
     for (uint8_t axis = X_AXIS; axis <= Z_AXIS; ++axis)
         if (m.isMoveOfAxis(axis)) positive[axis] = m.isPositiveMoveOfAxis(axis);
 }
@@ -237,7 +244,7 @@ void Commands::checkForPeriodicalActions(int state) {
     const unsigned before=pulses;
     {
         InterruptProtectedBlock lock;
-        if (!Printer::blockAll || PrintLine::mechanicalRetreatActive())
+        if (!Printer::injectedFault || PrintLine::mechanicalRetreatActive())
             StepExecutor::performDirectMove();
         else
             assert(false);
@@ -276,9 +283,10 @@ void reset(uint8_t a, int32_t origin) {
     z.setNominalSteps(physical[Z_AXIS]);
     z.resetDirectPosition();
     z.clearScanAndCorrection();
-    Printer::blockAll = Printer::printJob.blocked = false;
+    Printer::injectedFault = Printer::printJob.blocked = false;
     Printer::homed = true;
     Printer::printJob.thermal=false;
+    Printer::printJob.used=Printer::printJob.running=false;
     scanRunning=queueOccupied=false;driverEnabled=true;
     scanCancelAt=scanThermalAt=scanDriverAt=scanReferenceAt=-1;scanTicks=0;
     Calibration::scanSession.reset();
@@ -319,7 +327,7 @@ unsigned run(uint8_t axis, int32_t distance, GuardedStop guard, int cancelAt=-1,
     for (unsigned tick=0; PrintLine::directMoveActive(); ++tick) {
         assert(tick < 2000);
         if (cancelAt >= 0 && pulses-before == static_cast<unsigned>(cancelAt)) {
-            if (reason == 0) Printer::blockAll = true;
+            if (reason == 0) Printer::injectedFault = true;
             if (reason == 1) Printer::printJob.blocked = true;
             if (reason == 2) Printer::homed = false;
         }
@@ -441,20 +449,26 @@ void scanReplay() {
         assert(result.status==S::Cancelled && result.positionSteps==-cut && pulses==unsigned(cut));
         assert(!z.scanInProgress() && !PrintLine::directMoveActive());
     }
-    // Mechanical retreat may operate only with blockAll, a positive
+    // Mechanical retreat may operate only with injectedFault, a positive
     // bounded request, an already enabled Z driver and no old slot.
-    reset(Z_AXIS,100);Printer::blockAll=true;Printer::printJob.blocked=true;
+    reset(Z_AXIS,100);Printer::injectedFault=true;Printer::printJob.blocked=true;
     assert(PrintLine::runScanMove(-1,true).status==S::Denied && !pulses);
+    assert(PrintLine::runScanMove(1,true).status==S::Cancelled && !pulses);
+    reset(Z_AXIS,100);Printer::injectedFault=true;Printer::printJob.blocked=true;
     assert(PrintLine::runScanMove(501,true).status==S::Denied && !pulses);
+    assert(PrintLine::runScanMove(1,true).status==S::Cancelled && !pulses);
+    reset(Z_AXIS,100);Printer::injectedFault=true;Printer::printJob.blocked=true;
     result=PrintLine::runScanMove(500,true);
     assert(result.status==S::PositionReached && result.positionSteps==500 && motor(Z_AXIS)==600);
+    assert(PrintLine::runScanMove(1,true).status==S::Cancelled && pulses==500);
     assert(!PrintLine::mechanicalRetreatActive() && !z.scanInProgress());
-    reset(Z_AXIS,999);Printer::blockAll=true;
+    reset(Z_AXIS,999);Printer::injectedFault=true;
     result=PrintLine::runScanMove(500,true);
     assert(result.status==S::Limit && result.positionSteps==1 && pulses==1);
-    reset(Z_AXIS,100);Printer::blockAll=true;driverEnabled=false;
+    assert(PrintLine::runScanMove(1,true).status==S::Cancelled && pulses==1);
+    reset(Z_AXIS,100);Printer::injectedFault=true;driverEnabled=false;
     assert(PrintLine::runScanMove(500,true).status==S::Denied && !pulses);
-    reset(Z_AXIS,100);Printer::blockAll=true;scanThermalAt=9;
+    reset(Z_AXIS,100);Printer::injectedFault=true;scanThermalAt=9;
     result=PrintLine::runScanMove(500,true);
     assert(result.status==S::Cancelled && result.positionSteps==9 && pulses==9);
 }

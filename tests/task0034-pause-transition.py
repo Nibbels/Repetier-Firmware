@@ -21,7 +21,7 @@ namespace PrintLine {
 }
 struct InterruptProtectedBlock { InterruptProtectedBlock() { } };
 namespace Printer {
-    bool blockAll=false;
+    bool injectedFault=false;struct {bool machineFaulted()const{return injectedFault;}} printJob;
     struct { bool drain() { return true; } } extrusionOutput;
 }
 namespace StepExecutor {
@@ -69,8 +69,8 @@ int main(){
         PrintPause p;
         p.phase_=i==1?P::RetractRequested:i==2?P::RetractAndParkRequested:i==3?P::ParkRequested:P::ReturnRequested;
         PrintLine::active=true;p.serviceMotion();assert(!p.calls&&!p.servicingMotion_);
-        PrintLine::active=false;Printer::blockAll=true;p.serviceMotion();assert(!p.calls&&!p.servicingMotion_);
-        Printer::blockAll=false;
+        PrintLine::active=false;Printer::injectedFault=true;p.serviceMotion();assert(!p.calls&&!p.servicingMotion_);
+        Printer::injectedFault=false;
         scanActive=true;p.serviceMotion();assert(!p.calls&&!p.servicingMotion_);
         scanActive=false;
         StepExecutor::moving=true;p.serviceMotion();assert(!p.calls&&!p.servicingMotion_);

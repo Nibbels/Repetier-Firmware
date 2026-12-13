@@ -30,7 +30,14 @@ def main():
     policy = read("SenseOffsetMinimum.h")
     publication = section(motion, "    const bool prime = Printer::startLine.active();", "    Printer::unmarkAllSteppersDisabled();")
     prepare = section(motion, "__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove(", "} // prepareQueueMove")
-    assert prepare.rfind("return QueueMoveResult::Rejected;") < prepare.index("if (noMotion) return QueueMoveResult::NoMotion;")
+    # All preflight rejections precede commit. After commit only a
+    # machine fault at the warmup or final publication can still reject.
+    commit = prepare.index("Printer::moveTarget = draft;")
+    assert commit < prepare.index("if (noMotion) return QueueMoveResult::NoMotion;")
+    late = prepare[commit:]
+    assert late.count("return QueueMoveResult::Rejected;") == 2
+    assert "if (Printer::printJob.machineFaulted()) return QueueMoveResult::Rejected;" in late
+    assert "if ((!ordinaryHost || !queue.storeRepeat()) && !queue.publish(true))\n        return QueueMoveResult::Rejected;" in late
     assert prepare.index("if (noMotion) return QueueMoveResult::NoMotion;") < prepare.index(publication)
     assert prepare.index(publication) < prepare.index("if (warmup) PrintLine::publishWarmup();")
     assert "friend class FirstModelLayer;" in header
@@ -40,7 +47,7 @@ def main():
     assert stop.index("if (!printJob.beginStop())") < stop.index("beginSenseOffsetSelection();")
     assert "if (selectionBoundary) Printer::beginSenseOffsetSelection();" in read("PrintJob.cpp")
     load = section(read("EepromZoneRuntime.cpp"), "bool loadFull(", "bool readBlockChecked(")
-    assert load.index("if(Printer::blockAll || Printer::printJob.emergencyLocked())return false;") < load.index("Printer::beginSenseOffsetSelection();") < load.index("loaded=true;")
+    assert load.index("if(Printer::printJob.machineFaulted())return false;") < load.index("Printer::beginSenseOffsetSelection();") < load.index("loaded=true;")
     home = section(read("Homing.cpp"), "__attribute__((noinline)) bool Printer::homeAxis(", "void Printer::homeAxesAndEnableCompensation(")
     assert home.index("disableCMPnow();") < home.index("homeZAxis();")
     activation = section(read("StepExecutor.cpp"), "void StepExecutor::initializeQueuedPath(", "uint32_t StepExecutor::finishQueuedSegment(")

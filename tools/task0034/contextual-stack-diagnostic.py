@@ -473,10 +473,22 @@ def review_completion_source(z, sketch, board, ui_names, symbols):
     need(actions, "if (Printer::printJob.requestPresentation())")
     need(job, "if (!isIdle() || !completionAdmitted() || Printer::pause.blocksCalibration() ||",
          "phase_ = Phase::OutputRequested;",
-         "else presentObject(false);", "if (beginPresentation()) {")
+         "if (beginPresentation()) {")
+    unified = "bool machineFaulted() const" in header
+    if unified:
+        # CU062 retains the sole silent presentation. The healthy return
+        # closes the cancellation episode. No call edge is pruned here.
+        need(header, "bool machineFaulted() const { return terminal_ != Terminal::None; }")
+        need(job, "if (!machineFaulted() && phase_ == Phase::Idle)\n"
+                  "            ThermalEmergency::releaseStopReport();")
+        assert job.count("ThermalEmergency::releaseStopReport();") == 2
+    else:
+        need(job, "else presentObject(false);")
     private = header.split("private:", 1)[1]
     pending = job.split("void PrintJob::servicePendingOutput(uint32_t now) {", 1)[1].split("\n}", 1)[0]
     finish = job.split("void PrintJob::finishAndPresent() {", 1)[1].split("\n}", 1)[0]
+    if unified:
+        need(pending, "if (requested) runCompletion(false);\n    else {\n        presentObject(false);")
     selection_boundary = False
     if "void PrintJob::runCompletion(bool selectionBoundary) {" in job:
         # CU070 removes the constant showerrors argument. The composed
@@ -485,7 +497,8 @@ def review_completion_source(z, sketch, board, ui_names, symbols):
         need(pending, "if (requested) runCompletion(false);")
         need(finish, "runCompletion(true);")
         need(private, "void runCompletion(bool selectionBoundary);")
-        need(job, "if (!emergencyLocked() && !Printer::blockAll)", "presentObject(true);")
+        need(job, "if (!machineFaulted())" if unified else "if (!emergencyLocked() && !Printer::blockAll)",
+             "presentObject(true);")
         selection_boundary = True
     elif "void PrintJob::runCompletion(bool showerrors, bool selectionBoundary) {" in job:
         # Retained original Task0043 images predate CU070's constant removal.
@@ -499,7 +512,8 @@ def review_completion_source(z, sketch, board, ui_names, symbols):
         need(pending, "if (requested) runCompletion();")
         need(finish, "runCompletion();")
         need(private, "void runCompletion();")
-        need(job, "if (!emergencyLocked() && !Printer::blockAll)", "presentObject(true);")
+        need(job, "if (!machineFaulted())" if unified else "if (!emergencyLocked() && !Printer::blockAll)",
+             "presentObject(true);")
     else:
         # Retained originals predate both changes; reject unknown signatures.
         need(job, "void PrintJob::runCompletion(bool showerrors) {", "presentObject(showerrors);")
@@ -516,7 +530,8 @@ def review_completion_source(z, sketch, board, ui_names, symbols):
          "return emergencyLocked() || phase_ >= Phase::FinishingIdle;")
     need(commands, "if (Printer::startLine.active() || Printer::printJob.completionActive())")
     assert input_source.count("Printer::printJob.hostCommandsBlocked()") == 2
-    need(ui, "if (Printer::blockAll || Printer::printJob.externalChangesBlocked()) return;")
+    gate = "Printer::printJob.machineFaulted()" if unified else "Printer::blockAll"
+    need(ui, f"if ({gate} || Printer::printJob.externalChangesBlocked()) return;")
     for filename in ("HeatBedScan.cpp", "ZOffsetScan.cpp", "RF.cpp"):
         need(z.read(sketch + filename).decode(),
              "if (!Printer::printJob.isIdle() || Printer::pause.blocksCalibration())")
@@ -566,9 +581,11 @@ def inventory(z, board, phase=False, reviewed_owners=False):
     # suspends it, waits for real correction clearance, then tests only the
     # requested axes. The panel exclusion lives inside the linked checkHome.
     if "Printer::disableCMPnow(true);" in repeat:
+        gate = ("Printer::printJob.machineFaulted()" if "bool machineFaulted() const" in
+                z.read(sketch + "PrintJob.h").decode() else "Printer::blockAll")
         assert re.search(
             re.escape(guards[1]) + r"\s*return;.*"
-            r"Printer::blockAll \|\| !Printer::printJob.isIdle\(\) \|\| Printer::pause.blocksCalibration\(\) \|\|\s*"
+            + re.escape(gate) + r" \|\| !Printer::printJob.isIdle\(\) \|\| Printer::pause.blocksCalibration\(\) \|\|\s*"
             r"PrintLine::hasLines\(\) \|\| PrintLine::directMoveActive\(\)\) \{[^}]*return;\s*}.*"
             r"Printer::disableCMPnow\(true\);\s*if \(Printer::zMotion.correctionCleared\(\)\) \{\s*"
             + r"\s*".join(fr"if \(pCommand->has{axis}\(\)\) Printer::checkHome\({axis}_AXIS\);" for axis in "XYZ")

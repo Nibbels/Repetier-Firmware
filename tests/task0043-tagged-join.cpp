@@ -22,7 +22,7 @@ namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
 struct Z {int32_t nominalStepsLocked()const{return 20;}} zMotion;
 PrintJob printJob;
-bool blockAll=false;
+
 struct Pause {bool advance=true;bool allowsQueueAdvance(){return advance;}} pause;
 struct Idle {void cancel(){}void schedule(uint32_t){}} idleStatus;
 unsigned faults=0;
@@ -95,7 +95,7 @@ static uint32_t finishQueuedSegment(PrintLine& m,uint16_t anchor){return StepExe
 #include "exhausted.inc"
 static void reset(){
     PrintLine::queue.clear();Printer::printJob=PrintJob{};Printer::printJob.admitPrintMotion();
-    Printer::blockAll=false;Printer::pause.advance=true;Printer::faults=0;
+    Printer::pause.advance=true;Printer::faults=0;
     motorReady=true;pendingE=false;oldMask=0;lastEntry=UINT16_MAX;queuedRate=0;queuedExitEnergy=0;
     InterruptProtectedBlock lock;legacy.discardLocked();tagged.discardLocked();
     assert(legacy.beginLocked()&&legacy.prepareLocked());assert(tagged.beginLocked()&&tagged.prepareLocked());
@@ -142,7 +142,7 @@ int main(){
         case 8:b->stepProfile.vStart=0;break;
         case 9:motorReady=false;break;
         case 10:b->stepProfile.vStart=31251;break;
-        case 11:Printer::blockAll=true;break;
+        case 11:Printer::printJob.beginMechanicalStop();break;
         case 12:assert(Printer::printJob.beginMotionEmergency());break;
         }
         a.stepsRemaining=0;PrintLine::queue.activateFront();queuedExitEnergy=10000;

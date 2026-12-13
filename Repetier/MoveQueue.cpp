@@ -100,7 +100,7 @@ bool MoveQueue::storeRepeat() {
         memcmp(&a.lookahead,&b.lookahead,sizeof(a.lookahead)) ||
         a.fullSpeed!=b.fullSpeed) return false;
     InterruptProtectedBlock lock;
-    if (count_<3) return false;
+    if (count_<3 || Printer::printJob.machineFaulted()) return false;
     // The pair is now internal. Its outer exit is again an open tail.
     a.stepProfile.vEnd=0;
     a.setEndSpeedFixed(false);

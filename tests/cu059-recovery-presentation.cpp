@@ -61,9 +61,10 @@ static int injection;
 static unsigned restores, loads, invalidations, acks, reads, finishes, initOutputs, parking;
 static std::vector<std::string> host;
 namespace Printer {
-bool blockAll;
+bool injectedFault;
+void stopForSettingsFault(){injectedFault=true;}
 struct Job {bool isBusy(){return busy;}bool commandsBlocked(){return commandBlocked||terminal;}
-    bool emergencyLocked(){return terminal;}
+    bool machineFaulted() { return injectedFault || emergencyLocked(); } bool emergencyLocked(){return terminal;}
     bool externalChangesBlocked(){return terminal||commandBlocked||completionBlocked;}} printJob;
 struct Pause {bool isPaused(){return paused;}bool isSettled(){return paused;}
     bool parkBlocked=false;bool blocksCalibration(){return paused||parkBlocked;}
@@ -112,7 +113,7 @@ enum class MotionWait {AllOutputs};
 enum class PauseWait {Resume,Cancel};
 static PauseWait lastWait;
 bool waitForMotion(MotionWait m,PauseWait p){
-    assert(m==MotionWait::AllOutputs);lastWait=p;return waitOK&&!terminal&&!Printer::blockAll;
+    assert(m==MotionWait::AllOutputs);lastWait=p;return waitOK&&!terminal&&!Printer::injectedFault;
 }}
 namespace Com {
 void printErrorFLN(const char* s){host.emplace_back(s);}
@@ -202,7 +203,7 @@ enum Point {None, Restore, Invalidate, LoadBefore, LoadAfter, Finish, Ack, Read,
 Result point(Point p){
     if(injection!=p)return Result::Ok;
     if(!faultThermal)return Result::TransportFault;
-    terminal=true;Printer::blockAll=true;
+    terminal=true;Printer::injectedFault=true;
     for(auto& c:controllers){c.targetTemperatureC=0;c.duty=0;c.cutoff=0;}
     return Result::Ok;
 }
@@ -249,7 +250,7 @@ bool setManualOffset(int32_t value){++offsetCalls;if(!offsetOK)return false;save
 bool invalidateAllStored(){++invalidations;return point(Invalidate)==Result::Ok&&!terminal;}
 void restoreAtStartup(bool bootEye){
     assert(bootEye);
-    if(Printer::blockAll||terminal)return;
+    if(Printer::injectedFault||terminal)return;
     const auto r=point(MeshBoot);
     if(r!=Result::Ok)EEPROM::meshTransferFault();
     if(!terminal)uid.serviceBootEye();
@@ -269,7 +270,7 @@ static void reset(uint32_t alerts,bool runtime=false){
     pending=runtime?alerts:AllAlerts;durableAlerts=alerts;
     terminal=busy=commandBlocked=completionBlocked=paused=lines=direct=cmp=scan=tune=errorLatch=false;
     Printer::pause.parkBlocked=false;
-    Printer::blockAll=false;keysPressed=forceCleanReset=faultThermal=false;waitOK=true;
+    Printer::injectedFault=false;keysPressed=forceCleanReset=faultThermal=false;waitOK=true;
     injection=None;restores=loads=invalidations=acks=reads=finishes=initOutputs=parking=0;
     for(unsigned h=0;h<NUM_TEMPERATURE_LOOPS;++h){
         tempController[h]=&controllers[h];controllers[h]=TemperatureController{};
@@ -459,7 +460,7 @@ int main(){
     // warning or leave the old confirmation masquerading as actionable.
     for(auto mask:{uint32_t(0),blockBit(BedSafety),blockBit(Geometry)|blockBit(BedSafety)}){
         reset(mask);EEPROM::init();injection=MeshBoot;initRF();
-        assert(settingsFaultLatched&&!loaded&&!EEPROM::settingsReady()&&Printer::blockAll);
+        assert(settingsFaultLatched&&!loaded&&!EEPROM::settingsReady()&&Printer::injectedFault);
         e=warning(mask);e.emplace_back("EEPROM settings fault");e.emplace_back("EEPROM result: 3");
         if(!PROPOSAL)appendWarning(e,mask);
         assert(host==e);
@@ -477,7 +478,7 @@ int main(){
     // tested; this replay checks only its precedence at the recovery owner.
     for(auto mask:{blockBit(BedSafety),blockBit(Geometry)|blockBit(BedSafety)}){
         reset(mask);EEPROM::init();injection=MeshBoot;faultThermal=true;initRF();
-        assert(terminal&&Printer::blockAll&&!EEPROM::settingsReady());
+        assert(terminal&&Printer::injectedFault&&!EEPROM::settingsReady());
         e=warning(mask);if(!PROPOSAL)appendWarning(e,mask);
         assert(host==e);
         assert(!uid.bootEyeActive_&&uid.normalCharacters_&&uid.menu[uid.menuLevel]!=&ui_menu_main);++n;

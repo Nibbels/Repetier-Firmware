@@ -302,14 +302,16 @@ def main():
             if cloned:
                 schedule += ' [clone .constprop.467]'
                 finish += ' [clone .part.19] [clone .constprop.600]'
-            head = 0x11a if finished else 0x110
+            head = 0x11e if finished else 0x114
             code = {
                 0x80:(4,'call',('0x100',),''),
                 0x100:(2,'nop',(),''), 0x102:(2,'nop',(),''),
                 0x104:(4,'lds',('r24','0x0605'),''),
-                0x108:(2,'cpse',('r24','r1'),''),
-                0x10a:(2,'rjmp',(f'.+{head-0x10c}',),''),
-                0x10c:(4,'call',('0x500',),f'0x500 <{schedule}>'),
+                0x108:(2,'subi',('r24','0x01'),''),
+                0x10a:(2,'cpi',('r24','0x06'),''),
+                0x10c:(2,'brcc',('.+2',),''),
+                0x10e:(2,'rjmp',(f'.+{head-0x110}',),''),
+                0x110:(4,'call',('0x500',),f'0x500 <{schedule}>'),
                 0x400:(2,'ret',(),''), 0x500:(2,'ret',(),''),
                 0x520:(2,'ret',(),''),
                 0x600:(4,'lds',('r24','0x055c'),''),
@@ -327,9 +329,9 @@ def main():
                 0x61c:(2,'ldi',('r24','0x00'),''),
                 0x61e:(2,'ret',(),'')}
             if finished:
-                code.update({0x110:(4,'lds',('r24','0x0766'),''),
-                             0x114:(2,'cpse',('r24','r1'),''),
-                             0x116:(4,'call',('0x520',),f'0x520 <{finish}>')})
+                code.update({0x114:(4,'lds',('r24','0x0766'),''),
+                             0x118:(2,'cpse',('r24','r1'),''),
+                             0x11a:(4,'call',('0x520',),f'0x520 <{finish}>')})
             code.update({head:(4,'call',('0x400',),'<serviceTransportFailure()>'),
                          head+4:(4,'call',('0x600',),'<GCodeInput::peekCurrentCommand()>'),
                          head+8:(2,'movw',('r16','r24'),''),
@@ -345,7 +347,7 @@ def main():
                                 'uid':0x800766-ui_layout(board)[1]['bootEyeActive_'],
                                 schedule:0x500, finish:0x520,
                                 'GCodeInput::peekCurrentCommand()':0x600})
-            img.sizes.update({'main':head+20-0x100, 'commandQueue':93,
+            img.sizes.update({'main':head+20-0x100, 'commandQueue':93, 'Printer::printJob':6,
                               schedule:2, finish:2,
                               'GCodeInput::peekCurrentCommand()':32})
             return img, head, schedule, finish
@@ -358,24 +360,30 @@ def main():
                     img, head, schedule, finish = image(board, finished, cloned)
                     assert main_entry(img) == (head,head,0x84,0x100,None,[])
                     mutations = [
-                        ('wrong_schedule_target',0x10c,(4,'call',('0x502',),f'0x500 <{schedule}>')),
-                        ('non_call_schedule',0x10c,(4,'jmp',('0x500',),f'0x500 <{schedule}>')),
+                        ('wrong_schedule_target',0x110,(4,'call',('0x502',),f'0x500 <{schedule}>')),
+                        ('non_call_schedule',0x110,(4,'jmp',('0x500',),f'0x500 <{schedule}>')),
                         ('unreviewed_loop_entry',0x102,(2,'rjmp',(f'.+{head-0x104}',),'')),
                         ('loop_interior_entry',0x102,(2,'rjmp',(f'.+{head-0x100}',),'')),
                         ('wrong_terminal_field',0x104,(4,'lds',('r24','0x0604'),'')),
-                        ('wrong_terminal_test',0x108,(2,'cpse',('r25','r1'),'')),
+                        ('wrong_terminal_test',0x108,(2,'subi',('r25','0x01'),'')),
+                        ('include_idle',0x108,(2,'subi',('r24','0x00'),'')),
+                        ('exclude_heatwait',0x10a,(2,'cpi',('r24','0x05'),'')),
+                        ('include_settings',0x10a,(2,'cpi',('r24','0x07'),'')),
+                        ('reversed_terminal_branch',0x10c,(2,'brcs',('.+2',),'')),
+                        ('skip_terminal_load',0x102,(2,'rjmp',('.+4',),'')),
+                        ('skip_terminal_range',0x102,(2,'rjmp',('.+10',),'')),
                         ('wrong_fifo_stride',0x60c,(2,'ldi',('r18','0x2e'),'')),
                         ('wrong_fifo_call',head+4,(4,'call',('0x602',),'<GCodeInput::peekCurrentCommand()>'))]
                     if finished:
                         mutations += [
-                            ('wrong_boot_flag',0x110,(4,'lds',('r24','0x0767'),'')),
-                            ('wrong_boot_flag_register',0x110,(4,'lds',('r25','0x0766'),'')),
-                            ('missing_boot_skip',0x114,(2,'cp',('r24','r1'),'')),
-                            ('wrong_boot_skip_register',0x114,(2,'cpse',('r24','r0'),'')),
-                            ('wrong_finish_target',0x116,(4,'call',('0x522',),f'0x520 <{finish}>')),
-                            ('jump_to_flag_load',0x102,(2,'rjmp',('.+12',),'')),
-                            ('jump_to_flag_test',0x102,(2,'rjmp',('.+16',),'')),
-                            ('jump_to_finish_call',0x102,(2,'rjmp',('.+18',),''))]
+                            ('wrong_boot_flag',0x114,(4,'lds',('r24','0x0767'),'')),
+                            ('wrong_boot_flag_register',0x114,(4,'lds',('r25','0x0766'),'')),
+                            ('missing_boot_skip',0x118,(2,'cp',('r24','r1'),'')),
+                            ('wrong_boot_skip_register',0x118,(2,'cpse',('r24','r0'),'')),
+                            ('wrong_finish_target',0x11a,(4,'call',('0x522',),f'0x520 <{finish}>')),
+                            ('jump_to_flag_load',0x102,(2,'rjmp',('.+16',),'')),
+                            ('jump_to_flag_test',0x102,(2,'rjmp',('.+20',),'')),
+                            ('jump_to_finish_call',0x102,(2,'rjmp',('.+22',),''))]
                     for name,pc,instruction in mutations:
                         bad = copy.deepcopy(img)
                         bad.code[pc] = instruction
@@ -387,7 +395,7 @@ def main():
                             raise AssertionError(('accepted outlined main mutation',board,finished,cloned,name))
                     rows.append(dict(board=board,boot='guarded_finish' if finished else 'schedule',
                                      cloned=cloned,rejectedMutations=len(mutations)))
-        assert len(rows)==16 and rejected==192
+        assert len(rows)==16 and rejected==288
         return dict(acceptedBootShapes=rows, independentFifoBodyBytes=32,
                     rejectedMutations=rejected)
     record('outlined_fifo_boot_suffix_and_terminal_entry',outlined_main_boot_contract)

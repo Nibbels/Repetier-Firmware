@@ -386,5 +386,7 @@ namespace ThermalEmergency {
     bool liveTemperatureValid(uint8_t channel);
     void requestLiveReport();
     void requestDiagnosticReplay();
+    bool reportPrintStop();
+    void releaseStopReport();
 }
 

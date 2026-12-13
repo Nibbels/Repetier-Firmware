@@ -223,7 +223,7 @@ struct Printer {
         maxTravelAccelerationStepsPerSquareSecond_[4];
     static CartesianPlanner cartesianPlanner;
     static void updateXYTravelLimits() {}
-    static bool blockAll, cmpPending;
+    static bool cmpPending;
     static PrintJob printJob;
     static MachineInactivity inactivity;
     static Advance extrusionOutput;
@@ -252,7 +252,7 @@ uint32_t Printer::maxPrintAccelerationStepsPerSquareSecond_[4];
 uint32_t Printer::maxTravelAccelerationStepsPerSquareSecond_[4];
 CartesianPlanner Printer::cartesianPlanner;
 float Printer::maxXYJerk_=MAX_JERK, Printer::maxZJerk_=MAX_ZJERK;
-bool Printer::blockAll=false, Printer::cmpPending=false;
+bool Printer::cmpPending=false;
 PrintJob Printer::printJob;
 MachineInactivity Printer::inactivity;
 Advance Printer::extrusionOutput;

@@ -480,7 +480,7 @@ void UIDisplay::beginBootEye() {
     // Called after the initial LCD_CLEAR, with Timer0 already running. A
     // repeated call must not restart the eye or cover an existing fault/menu.
     if (bootEyeActive_ || normalCharacters_ || Printer::isUIErrorMessage() || menuLevel != 0
-        || Printer::blockAll || Printer::printJob.emergencyLocked() || EEPROM::recoveryPending())
+        || Printer::printJob.machineFaulted() || EEPROM::recoveryPending())
         return;
     bootEyeActive_ = true;
     for (uint8_t i = 0; i < 6; ++i)
@@ -494,7 +494,7 @@ void UIDisplay::beginBootEye() {
 void UIDisplay::serviceBootEye() {
     if (!bootEyeActive_)
         return;
-    if (Printer::isUIErrorMessage() || menuLevel != 0 || Printer::blockAll
+    if (Printer::isUIErrorMessage() || menuLevel != 0 || Printer::printJob.machineFaulted()
         || Printer::printJob.emergencyLocked() || EEPROM::recoveryPending()) {
         finishBootEye();
         return;
@@ -517,7 +517,7 @@ void UIDisplay::finishBootEye() {
     lcdCommand(LCD_CLEAR);
     HAL::delayMilliseconds(2);
     loadNormalCharacters();
-    if (Printer::isUIErrorMessage() || menuLevel != 0 || Printer::blockAll
+    if (Printer::isUIErrorMessage() || menuLevel != 0 || Printer::printJob.machineFaulted()
         || Printer::printJob.emergencyLocked() || EEPROM::recoveryPending()
         || !TemperatureController::commissionedBedCutoff()) {
         // BedSafety is intentionally outside the ordinary recovery dialog.
@@ -602,7 +602,7 @@ void UIDisplay::serviceDisplay() {
     // Ordinary redraw requests cannot release the startup screen. Faults
     // retain the existing bounded, one-glyph-per-visit restoration below.
     if (bootEyeActive_ && !emergencyPage_ && !Printer::isUIErrorMessage()
-        && menuLevel == 0 && !Printer::blockAll && !EEPROM::recoveryPending()) {
+        && menuLevel == 0 && !Printer::printJob.machineFaulted() && !EEPROM::recoveryPending()) {
         serviceBootEye();
         return;
     }
@@ -1091,7 +1091,7 @@ static bool isPanelExtrusionKey(int action) {
 // action can behave differently. Other actions do always the same like home, disable extruder etc.
 void UIDisplay::executeAction(int action) {
     if (action == UI_ACTION_DUMMY || Printer::printJob.emergencyLocked()) return;
-    if (Printer::blockAll) {
+    if (Printer::printJob.machineFaulted()) {
         if (action == UI_ACTION_OK || action == UI_ACTION_RF_CONTINUE) {
             Com::printFLN(PSTR("Restart after Emergency-Stop"));
             waitWithEmergencyInput(10);
@@ -1143,7 +1143,7 @@ void UIDisplay::executeMenuCommand(int action) {
     if (Printer::printJob.emergencyLocked()) return;
     // Direct entries are compile-time checked in UiMenu.h: no navigation,
     // non-command sentinel or restart key. A fault after selection denies the command.
-    if (Printer::blockAll || Printer::printJob.externalChangesBlocked()) return;
+    if (Printer::printJob.machineFaulted() || Printer::printJob.externalChangesBlocked()) return;
     executeCommandAction(action);
     refreshPage();
     autoReturnTime_ = HAL::timeInMilliseconds() + menuAutoReturnDelayMs;
@@ -1167,7 +1167,7 @@ bool UIDisplay::serviceMaintenanceKeys(int raw, millis_t started) {
     // A neutral release ISR may have cleared Leaving after the raw snapshot.
     // A sampled multi-key sentinel remains a non-action even after page exit.
     if (!maintenanceOpen()) return raw == UI_ACTION_DUMMY || jogKeys_.leaving();
-    if (Printer::blockAll || Printer::printJob.commandsBlocked() ||
+    if (Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked() ||
         (maintenanceFromPause_ ? !(Printer::pause.isSettled() || Printer::pause.manualExtrusionActive())
                                : !Printer::printJob.isIdle())) {
         leaveMaintenanceForHost();

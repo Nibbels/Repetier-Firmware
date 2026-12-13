@@ -38,7 +38,7 @@ static bool completeHeatWait(TemperatureController::WaitResult result) {
 
 static void noteHeatRequest(const TemperatureController& heater, int32_t requested) {
     if (TemperatureController::isHeatingTarget(requested) && heater.heatingRequested()
-        && !Printer::heatingInhibited() && !Printer::blockAll && !Printer::printJob.externalChangesBlocked())
+        && !Printer::heatingInhibited() && !Printer::printJob.machineFaulted() && !Printer::printJob.externalChangesBlocked())
         Printer::inactivity.recordActivity(HAL::timeInMilliseconds());
 }
 

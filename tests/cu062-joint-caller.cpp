@@ -58,14 +58,14 @@ static bool cutOccurred,heatWaitCut;
 enum Point{NoCut,Before,Rx,EmergencyRx,Temperature,Compensation,DmsAdmission,Display,Features,Scan,Output};
 namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
-PrintJob printJob;StrainGauge strainGauge;bool blockAll=false;int flag0=0;
+PrintJob printJob;StrainGauge strainGauge;int flag0=0;
 constexpr int tempSensorDefectMask=4,legacySimulationRejectedMask=2;
 #include "heating.inc"
 enum class ForegroundFault:uint8_t{Transport,DiagnosticStorage,HeatWait};
 void stopForTransportFault();void stopForDiagnosticStorageFault();void stopForHeatWaitFault();void stopForForegroundFault(ForegroundFault);
 void stopTerminalMotionLocked();void discardTerminalMotionLocked();void latchMotionFault();void finishMotionFault();void stopForThermalFault();
 void revokeHeaterOutputsLocked(){assert(!irq&&printJob.emergencyLocked());heater=false;++revokes;}
-void lockMovement(){assert(!irq&&blockAll&&!heater);movement=false;}
+void lockMovement(){assert(!irq&&printJob.machineFaulted()&&!heater);movement=false;}
 struct Idle{void cancel(){assert(!irq);}} idleStatus;
 struct ExtrusionOutput{enum class Inhibit{Emergency};void inhibit(Inhibit){assert(!irq&&!heater);}} extrusionOutput;
 struct Pause{void cancelLocked(){assert(!irq);paused=false;}bool isPaused(){return paused;}} pause;
@@ -110,7 +110,7 @@ namespace DiagnosticHistory{
 namespace EepromZones{static bool runtimeServicesReady=true;struct AvrDevice{void service();};
 #include "settings-service.inc"
 }
-static void init(){auto& g=Printer::strainGauge;g.transfer_.cancel();mediaTransfer.cancel();g.~StrainGauge();new(&g)StrainGauge();Printer::printJob=PrintJob{};Printer::blockAll=false;ThermalEmergency::ledger={};irq=heater=held=movement=true;queued=direct=paused=false;tempTick=cmpTick=featureTick=scanTick=true;serialFault=false;revokes=scans=discards=clears=disp=thermalTicks=normalExec=pops=mediaStarts=mediaContinues=gaugeVisits=normalFeatures=0;DiagnosticHistory::history={};DiagnosticHistory::media={};DiagnosticHistory::failureReported=false;injectAt=NoCut;cutOccurred=heatWaitCut=false;queueCommand=false;now=0;}
+static void init(){auto& g=Printer::strainGauge;g.transfer_.cancel();mediaTransfer.cancel();g.~StrainGauge();new(&g)StrainGauge();Printer::printJob=PrintJob{};ThermalEmergency::ledger={};irq=heater=held=movement=true;queued=direct=paused=false;tempTick=cmpTick=featureTick=scanTick=true;serialFault=false;revokes=scans=discards=clears=disp=thermalTicks=normalExec=pops=mediaStarts=mediaContinues=gaugeVisits=normalFeatures=0;DiagnosticHistory::history={};DiagnosticHistory::media={};DiagnosticHistory::failureReported=false;injectAt=NoCut;cutOccurred=heatWaitCut=false;queueCommand=false;now=0;}
 // Prime genuine gauge acquisition to the desired public service boundary.
 // 0 Off, 1 active result STOP pending but physically completed, 2 fresh result unconsumed,
 // 3 due next trigger with one retained sample. Media Ready (no physical frame) modeled separately.

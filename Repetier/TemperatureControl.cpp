@@ -147,6 +147,24 @@ InvalidEpisode invalid[NUM_TEMPERATURE_LOOPS]{};
 }
 const Ledger<NUM_TEMPERATURE_LOOPS>& faultLedger() { return ledger; }
 
+// Single foreground producer. Terminal promotion retains the last
+// accepted line, even when the ordinary bounded TX wait has failed.
+bool reportPrintStop() {
+    struct NormalStop {
+        bool tryWriteSpan(const char* bytes, uint8_t count) {
+            return !Printer::printJob.emergencyLocked() && !UsbSerial::transportFailed()
+                && UsbSerial::writeStopLine(bytes, count);
+        }
+    } sink;
+    for (uint8_t i=0; i<2; ++i)
+        if (cancellation.service(true,sink)!=ReportProgress::Sent) return false;
+    ReportLine status;
+    status.text(PSTR("USB print stopped."));
+    return status.finish() && sink.tryWriteSpan(status.data(),status.size());
+}
+
+void releaseStopReport() { cancellation.reset(); }
+
 static Evidence capture(const TemperatureController& act, millis_t now) {
     Evidence e{};
     e.uptimeMs=now;
@@ -997,7 +1015,7 @@ __attribute__((noinline)) void TemperatureController::autotunePIDPrepared(float 
                         if(!saved) {
                             Com::printErrorFLN(PSTR("PID determined; EEPROM save failed"));
                             // The settings owner has already published a terminal EEPROM fault.
-                            if(!Printer::blockAll) UI_STATUS_UPD("PID not saved");
+                            if(!Printer::printJob.machineFaulted()) UI_STATUS_UPD("PID not saved");
                             return;
                         }
                     }

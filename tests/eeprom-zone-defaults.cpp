@@ -63,12 +63,13 @@ DigitCompensation digitCompensation{1500,4500};
 struct Minimum {unsigned selections=0;void beginSelection(){++selections;}} senseOffsetMinimum;
 ::ZOffset zOffset;
 void beginSenseOffsetSelection();
-bool blockAll=false, locked=false;
+bool injectedFault=false, locked=false;
+void stopForSettingsFault(){injectedFault=true;}
 struct Job {
     bool fault=false,busy=false;
     bool isBusy()const{return busy;}
     bool commandsBlocked()const{return fault;}
-    bool emergencyLocked()const{return fault;}
+    bool machineFaulted() const { return injectedFault || emergencyLocked(); } bool emergencyLocked()const{return fault;}
 } printJob;
 struct Pause {bool isPaused()const{return false;}bool blocksCalibration()const{return false;}void restoreDefaultParking(){}} pause;
 bool needsCMPwait(){return false;}
@@ -124,7 +125,7 @@ constexpr uint32_t OrdinaryAlerts=AllAlerts&~blockBit(BedSafety);
 BusyDevice menuDevice(busyMenu);
 Session<BusyDevice> session(){return Session<BusyDevice>(menuDevice,busyMenu,configuredProfile());}
 }
-static struct {void dismissRecoveryDialog(){assert(!outputsAdmitted&&Printer::blockAll);}} uid;
+static struct {void dismissRecoveryDialog(){assert(!outputsAdmitted&&Printer::injectedFault);}} uid;
 // The production load/recovery/session/admission functions execute below.
 // Live publication and physical board outputs are modeled here; the separate
 // eeprom-storage replay exercises actual LiveSettings owner methods.

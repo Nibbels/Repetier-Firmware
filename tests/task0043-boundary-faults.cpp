@@ -27,7 +27,7 @@ SenseOffsetControl senseOffsetControl{180};
 XYMotion xyMotion;
 ExtrusionOutput extrusionOutput;
 PrintJob printJob;
-bool minHit[2]{},maxHit[2]{},blockAll=false;
+bool minHit[2]{},maxHit[2]{};
 struct { bool debt=false; bool hasQueuedOvertravel() const { return debt; } } zMotion;
 unsigned stopped=0;
 bool isMinEndstopHit(uint8_t axis) { return minHit[axis]; }
@@ -58,7 +58,7 @@ static void reset() {
     using namespace Printer;
     xyMotion=XYMotion{}; extrusionOutput=ExtrusionOutput{}; printJob=PrintJob{};
     minHit[0]=minHit[1]=maxHit[0]=maxHit[1]=false;
-    blockAll=zMotion.debt=HAL::lease=false; stopped=0; sticky=0; EXTRUDER_TIMSK=0;
+    zMotion.debt=HAL::lease=false; stopped=0; sticky=0; EXTRUDER_TIMSK=0;
 }
 static void debt(unsigned axis,int n) {
     for(int i=0;i<(n<0?-n:n);++i)Printer::xyMotion.recordSkippedStep(axis,n<0?-1:1);
@@ -120,7 +120,8 @@ int main() {
     for(bool queued:{false,true})for(unsigned flags=0;flags<64;++flags)for(bool due:{false,true}) {
         reset();
         if(flags&1)extrusionOutput.inhibit(ExtrusionOutput::Inhibit::Pressure);
-        blockAll=flags&2; HAL::lease=flags&4;
+        if(flags&2)assert(printJob.beginMechanicalStop());
+        HAL::lease=flags&4;
         if(flags&8)assert(printJob.beginMotionEmergency());
         if(flags&16)debt(1,1);
         zMotion.debt=flags&32;

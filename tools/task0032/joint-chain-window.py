@@ -63,7 +63,7 @@ def review_ack_only_source(root):
         ("PrintJob.h","    bool commandsBlocked() const","    // Non-tail completion",
          "354e2fcc4fae2553720c2a29b35d8c96c4eea919f5cfa135f78dfbaa5dd4e0dd"),
         ("PrintJob.h","    enum class Phase : uint8_t","    enum class Terminal : uint8_t",
-         "56b94b0334ed667a91328e5f12282831f9aa0b82c23d021a281407591db4967f"),
+         "68141e42b5ffdd5d097c5c8b1483e503901c523bcf0934714d265f25ce7c18fa"),
         # A leading NUL consumes one visit-budget byte via the empty-ASCII
         # path. Only a complete, nonempty frame can reach processFrame.
         # CU-070 drops the unused counter snapshot/restore; failed candidates
@@ -104,7 +104,7 @@ def review_ack_only_source(root):
         ("HAL.h","    static inline bool serialByteAvailable()","    static inline void serialWriteByte",
          "9f27777bc62ac404c20052ce3cdcb8a11cdb312aca8a71c3b4dee83be3f55e8d"),
         ("UsbSerial.cpp","bool UsbSerial::tryWriteSpan","void UsbSerial::flush",
-         "84ae3b05f5f315c579487fae1b72e26f777196e208d7f88171a31df0e918bf95"),
+         "01e65f77a6b064f523178e71c1e676eee5ac39991402e65a3971123a320be5ae"),
         ("UsbSerial.h","static constexpr uint8_t receiveBufferSize","static void begin()",
          "ccfc9ffdede9045fb3b12e88c30a1cf7508c0992cd661d699d51cc10b4bc78d1"),
     )
@@ -426,11 +426,13 @@ def review_prepared_queue_source(root):
     spans=(
         ("GCodeFields.h","namespace GCodeFields {",None,
          "d9b08265e138b83aaf30ddd6affea9ed0a7e96a424bc3dcbad6345fbd3bba4e5"),
+        # CU062 changes the fault veto only. The healthy path retains the
+        # same E debt, Z correction and cadence. Remeasure the linked path.
         # A fractional downward target can hold one unit only below the
         # old lead. The same inhibit checks apply and a zero target releases
         # exactly. Bound the new mutation cost on the actual linked image.
         ("StepExecutor.cpp","inline void StepExecutor::updateAdvanceSteps",
-         "\nvoid StepExecutor::stepSlowedZCompensation","bec48f5ec028bee76c2252b96bf59662f12e054b336115578efec1f10461073a"),
+         "\nvoid StepExecutor::stepSlowedZCompensation","f3008130d48502de61de68936aff22c064825852c985e4b35dd9aca8965509b2"),
         ("StepExecutor.cpp","        // A blocked slot must",
          "\n// A pause/direct-owner admission","9a7757676ffdb5d34d208788d82c873a0f4ce5f4457cb42e16ce3c3b99a10bd3"),
         # Task0044. An ordinary unpaired prepared slot starts at zero
@@ -443,9 +445,9 @@ def review_prepared_queue_source(root):
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
          "\n// Isolate completion from step scheduling.","df2d194cecb8ab272eb1447b3dddfb7cd3eee0813a06af97397be17cc383e42b"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
-         "\ntemplate<uint8_t forQueue>","bbc4c8fa17d649574f4eca56b1778b1d81285cda8b23678c3c0d2dbf9fc6b90c"),
+         "\ntemplate<uint8_t forQueue>","e2334a6643d9c80fa52445cba8fcf55651bfb5561d13d74098b5015c23c3f029"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
-         "\n    // The remaining path is a fixed-rate scan","fc0019eeed80b32132bb48a02fb4da28b8ac3d8b6273fea740b525fbc4b6d9da"),
+         "\n    // The remaining path is a fixed-rate scan","b691c3e59a77b3975e1167b058c840b48acf3e35fee06a430313d1a5645ed367"),
         # Task0043 observes activation/base slots and revokes learning only.
         # Its new bit32 is disjoint from the existing profile/intent flags;
         # geometry, rate limits, base stores and queue retirement stay owned
@@ -468,7 +470,7 @@ def review_prepared_queue_source(root):
         # owner. Existing queued remainder and publication premises stay;
         # include the new branch cost in actual linked bounds.
         ("HAL.cpp","static inline __attribute__((always_inline)) uint16_t setTimer",
-         "\n// Heater and secondary fan PWM",("a359aa8053b8dd1d9248d99f19388d7325994e5c51f4300f8fc0c978f24a0725")),
+         "\n// Heater and secondary fan PWM",("9b5b0073821b0a3e61e7804e75312078c717f6c95a26b7a27d77e80892a35951")),
         ("CompareDeadline.h","struct CompareDeadline",
          None,"b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
         ("PreparedQueuedProfile.h","inline uint32_t boundedReducedEnergy",
@@ -504,11 +506,11 @@ def review_prepared_queue_source(root):
         # Same correction predicate, typed absolute with unchanged defined-domain
         # arithmetic; pin its new dependency and recompute linked costs.
         ("RMathBounds.h",None,None,"39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e"),
-        ("ZMotion.cpp",None,None,"f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224"),
+        ("ZMotion.cpp",None,None,"dcd051e0d0adc9ae56f9e9690652aedac08eb6117b86252f2c0c1c5b80e4b3b4"),
         ("HAL.cpp","void ExtrusionOutput::serviceTimerCompare()",
-         "\n// Inline the direction path","1a2a417bbe2ac443a0c1cfad1c6351fb1e50973e4dc3891f5be125f4c3d7a324"),
+         "\n// Inline the direction path","8c57dcc94ae4ef204674aed2aadcf9cb4dbc9fbe675353acc7519915086c3335"),
         ("StepExecutor.cpp","void StepExecutor::stepSlowedZCompensation()",
-         "\n/**\n  Processes the moves from the queue","c74eeb44ad15168e4e2177075f1d91fccfadf5f091a15c36a56c920affed7982"),
+         "\n/**\n  Processes the moves from the queue","1f2cf3d08e4eb39967b0bb2ce9a89f69cae0c3fe5ddb027b0023942dca0da417"),
     )
     digests={}
     for filename,start,end,expected in spans:

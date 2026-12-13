@@ -223,26 +223,28 @@ UNIT = 1 << 23
 # actual integer geometry and vMax admitted at the new scale. Queue
 # ownership, nominal E stores and terminal-prefix semantics are unchanged.
 # No arrival schedule, lead, E service or linked timing transfers.
+# CU062: terminal veto before publication, no new arrival or change to
+# admitted geometry, E accounting or repeat credit. Recheck linked cost.
 PINS = {
-    'Repetier/MoveQueue.cpp': 'f86bb126db524879d997b75f51891bdd88b30ccef6615539040bef87c21bc463',
+    'Repetier/MoveQueue.cpp': '7b7c4274ef75ce75a15c543d0de0a1b049504ebba31f44671ba3738609073793',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
-    'Repetier/Printer.cpp': '8c988e13c9e7cbc69648598d9c980182965589bc004df8599ea65fe7013315e4',
-    'Repetier/ZMotion.cpp': 'f2e300ccdb3eae6bf20e2cd4c254e151551809bd5fad5db91eb77b5c5da38224',
+    'Repetier/Printer.cpp': '875224a9f151494ddb9d2d6e5ef95e28e86121b829eb6e1a09187c94a8880f10',
+    'Repetier/ZMotion.cpp': 'dcd051e0d0adc9ae56f9e9690652aedac08eb6117b86252f2c0c1c5b80e4b3b4',
     'Repetier/Motion.h': 'd487ec07e984306e8fead30486e4a54c1702e4ba82cef26d715af7b2f18b3c00',
     'Repetier/ExtrusionPlanner.h': '4cb9b88a8aa3c04b7fae08094dd271902fdb40ab468fbd7ed17a01d631c534cd',
-    'Repetier/Motion.cpp': '8b52a3321084284280b669941d777ce42cd95d6aab05d10a2d10040aafe16e67',
+    'Repetier/Motion.cpp': '390811aea5fe43102e79ebc21e60ac56ab05e33e9cd2eff8dd8c21a779a02ccd',
     # Deep-queue pacing only limits new primary rates. No change to
     # published ownership, rounded base E or the terminal-prefix rule.
     'Repetier/MotionPlanner.cpp': 'b7fb442fc6f4b2cfa3fd29ac7fcf211cf5811f32775b46ea51b13f5b033b4be8',
     'Repetier/MotionNumericDomain.h': 'b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',
-    'Repetier/MoveQueue.h': 'c972835029827cd19025d7bda98b712242c87fb128965e6c2012952dafe0eac4',
+    'Repetier/MoveQueue.h': '30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2',
     # c9d31851 reads stepsRemaining after computing the immutable repeat
     # credit. No step, store or admission intervenes. The same 32-bit
     # length, vMax and E ledger bound this manifest. Remeasure linked costs.
     # Fractional pressure release changes only the lead and its signed
     # debt together. Bresenham, nominal E and the immutable ceilings are
     # unchanged. Its variation and linked service need their own bounds.
-    'Repetier/StepExecutor.cpp': '586275ced9a3742f50efe35fdf5544a859616646b5629a654ca28ea2c505f096',
+    'Repetier/StepExecutor.cpp': 'd959d7a893f4df0010b554b39cb02ac9e123f4c0f03f5a96990c09e0973f67d6',
     'Repetier/SenseOffsetMinimum.h': 'f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047',
     'Repetier/SenseOffsetControl.h': 'b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4',
     'Repetier/StepExecutor.h': 'b6f26c0162e2b67a1acd10fbeee85cb2ad8ac5106f9efd58d9bd105fd3994973',

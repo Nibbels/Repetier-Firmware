@@ -82,10 +82,10 @@ void requestDiagnosticReplay() { ++replayReports; }
 }
 namespace Printer {
 MachineInactivity inactivity;
-bool blockAll = false;
-bool heatingInhibited() { return thermal || transport || storageTerminal || blockAll; }
+bool injectedFault = false;
+bool heatingInhibited() { return thermal || transport || storageTerminal || injectedFault; }
 struct Job {
-    bool emergencyLocked() const { return thermal || transport || storageTerminal; }
+    bool machineFaulted() const { return injectedFault || emergencyLocked(); } bool emergencyLocked() const { return thermal || transport || storageTerminal; }
     bool nonThermalEmergency() const { return transport || storageTerminal; }
     bool motionEmergencyPending() const { return false; }
     bool isBusy() const { return jobBusy; }
@@ -245,7 +245,7 @@ static void reset() {
     now = 300001;
     Printer::inactivity = MachineInactivity{};
     assert(Printer::inactivity.restorePreferences(1,1));
-    Printer::blockAll = false;
+    Printer::injectedFault = false;
     startActive = scanActive = tuning = queueAdmitted = false;
     motionAllowed = true;
     queueCalls = motorOffCalls = heatOffCalls = fanOffCalls = 0;

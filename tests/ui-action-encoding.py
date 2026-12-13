@@ -51,9 +51,9 @@ namespace Com { void printFLN(const char*) {} }
 namespace Commands { unsigned resets; void emergencyStop() { ++resets; } }
 namespace PrintLine { bool hasStoppableDirectMove() { return false; } void stopDirectMove() { assert(false); } }
 namespace Printer {
-    bool blockAll = false, moving = false;
+    bool injectedFault = false, moving = false;
     unsigned unlocks, brakes, moves;
-    struct { bool locked = false, completion = false; bool emergencyLocked() { return locked; }
+    struct { bool locked = false, completion = false; bool machineFaulted() { return injectedFault || emergencyLocked(); } bool emergencyLocked() { return locked; }
              bool commandsBlocked() { return locked; } bool isIdle() { return !completion; }
              bool externalChangesBlocked() const { return locked || completion; } } printJob;
     struct { bool isSettled() { return true; } bool manualExtrusionActive() { return false; } } pause;
@@ -149,7 +149,7 @@ int main() {
     assert(u.actions==1 && u.lastDispatched==UI_ACTION_OK && Printer::unlocks==unlocks);
     u.actions=0;
     Printer::printJob.completion=false;
-    Printer::blockAll=true;
+    Printer::injectedFault=true;
     u.executeAction(UI_ACTION_DUMMY);u.executeMenuCommand(UI_ACTION_HOME_X);
     assert(!Commands::resets && u.commands==1 && !u.actions);
     u.executeAction(UI_ACTION_OK);assert(Commands::resets==1);

@@ -33,11 +33,11 @@ namespace BedTemperatureLimit { constexpr int DefaultC=100; }
 static int ui_menu_maintenance, ui_menu_bed_cutoff_edit, ui_menu_message, menuRoot;
 struct Move { int x,y,z; bool held; };
 namespace Printer {
-    bool moving=false, blocked=false, blockAll=false, idle=true, paused=false, extruding=false;
+    bool moving=false, blocked=false, injectedFault=false, idle=true, paused=false, extruding=false;
     bool terminal=false, permitted=true;
     int brakes=0;
     int32_t motor[3]={}, manualTravel=100; std::vector<Move> moves;
-    struct {bool emergencyLocked(){return terminal;}bool isIdle(){return idle;}bool commandsBlocked(){return blocked;}
+    struct {bool machineFaulted() { return injectedFault || emergencyLocked(); } bool emergencyLocked(){return terminal;}bool isIdle(){return idle;}bool commandsBlocked(){return blocked;}
         bool externalChangesBlocked() const {return terminal||blocked;} } printJob;
     struct {bool isSettled(){return paused;}bool manualExtrusionActive(){return extruding;}
         int32_t manualTravelStepsLocked(){assert(locked);return manualTravel;}} pause;

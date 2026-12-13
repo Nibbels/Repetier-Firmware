@@ -128,14 +128,14 @@ bool heaterLeaseFault(){++leaseChecks;return leaseFault;}''',1)
         old='struct {uint16_t intervalScale(){return 0;}}digitCompensation;'
         assert base.count(old)==1
         base=base.replace(old,'struct {uint16_t scale=0;uint16_t intervalScale(){return scale;}}digitCompensation;')
-    base=base.replace('namespace Printer {','namespace Printer {\nextern bool blockAll; static bool expectMotionFault=false; static unsigned motionFaults=0;\nvoid latchMotionFault(){assert(expectMotionFault);++motionFaults;blockAll=true;}',1)
+    base=base.replace('namespace Printer {','namespace Printer {\nextern bool injectedFault; static bool expectMotionFault=false; static unsigned motionFaults=0;\nvoid latchMotionFault(){assert(expectMotionFault);++motionFaults;injectedFault=true;}',1)
     base=base.replace('bool emergencyLocked()const{return thermal;}','bool emergencyLocked()const{return thermal;}bool stopBraking()const{return false;}')
     base=base.replace('bool blocksCalibration()const{return false;}}pause;',
         'bool running=true;bool blocksCalibration()const{return false;}bool allowsQueueAdvance()const{return running;}}pause;')
     base=base.replace('bool scanRunning=false,queueOccupied=false,driverEnabled=true;',
         'bool scanRunning=false,queueOccupied=false,driverEnabled=true; bool candidateMotorReady=true;')
-    base=base.replace('return !Printer::blockAll&&!Printer::printJob.thermal;',
-        'return candidateMotorReady&&!Printer::blockAll&&!Printer::printJob.thermal;')
+    base=base.replace('return !Printer::injectedFault&&!Printer::printJob.thermal;',
+        'return candidateMotorReady&&!Printer::injectedFault&&!Printer::printJob.thermal;')
     base=base.replace('constexpr int32_t upper=1000;','constexpr int32_t upper=10000;')
     base=base.replace('z.configureTravel(100,10);','z.configureTravel(100,100);')
     base=base.replace('uint16_t ComputeV(uint32_t,uint32_t){return 0;}','''uint16_t ComputeV(uint32_t,uint32_t){return 0;}

@@ -14,8 +14,8 @@ src=(root/"Repetier/RF.cpp").read_text()
 body=src[src.index("void doEmergencyStop("):src.index("} // doEmergencyStop")+1]
 hal=(root/"Repetier/HAL.cpp").read_text()
 vector=hal[hal.index("ISR(TIMER1_COMPA_vect)"):hal.index("} // ISR(TIMER1_COMPA_vect)")]
-assert vector.index("if (Printer::blockAll && !PrintLine::mechanicalRetreatActive())") < min(vector.index("uint32_t remaining = stepperWait;"), vector.index("StepExecutor::suspendQueuedEnergy()"), vector.index("StepExecutor::serviceCorrectionBetweenSlots()"), vector.index("StepExecutor::performDirectMove()"), vector.index("StepExecutor::performQueueMove()"))
-assert vector.index("if(Printer::printJob.emergencyLocked())") < vector.index("if (Printer::blockAll && !PrintLine::mechanicalRetreatActive())")
+assert vector.index("if (Printer::printJob.machineFaulted() && !(Printer::printJob.retreatActive() && PrintLine::mechanicalRetreatActive()))") < min(vector.index("uint32_t remaining = stepperWait;"), vector.index("StepExecutor::suspendQueuedEnergy()"), vector.index("StepExecutor::serviceCorrectionBetweenSlots()"), vector.index("StepExecutor::performDirectMove()"), vector.index("StepExecutor::performQueueMove()"))
+assert vector.index("if(Printer::printJob.emergencyLocked())") < vector.index("if (Printer::printJob.machineFaulted() && !(Printer::printJob.retreatActive() && PrintLine::mechanicalRetreatActive()))")
 revoke=hal[hal.index("void HAL::revokeAllHeaters() {"):hal.index("\nvoid HAL::setHeaterDuty(")]
 harness=r'''
 #include <cassert>
@@ -36,8 +36,12 @@ struct InterruptProtectedBlock{
     ~InterruptProtectedBlock(){irq=previous;}
 };
 namespace Printer {
-bool blockAll;
-struct {bool emergencyLocked()const{return thermal;}} printJob;
+bool injectedFault;
+struct {
+    bool beginMechanicalStop(){if(injectedFault)return false;injectedFault=true;return true;}
+    bool mechanicalDone()const{return injectedFault&&!thermal;}
+    bool emergencyLocked()const{return thermal;}
+} printJob;
 void lockMovement(){assert(!irq);unlocked=false;}
 struct {void cancelLocked(){assert(!irq);paused=false;}} pause;
 struct {void cancel(){assert(!irq);idle=false;}} idleStatus;
@@ -47,13 +51,13 @@ struct ExtrusionOutput {
 } extrusionOutput;
 void stopDirectAxis(uint8_t axis){assert(!irq);targets &= ~(1u<<axis);}
 float stepsPerMm(uint8_t axis){assert(axis==Z_AXIS);return 100;}
-void stopPrint(){assert(blockAll && !queued && !direct);++stopCalls;if(activePrint)activePrint=false;}
+void stopPrint(){assert(injectedFault && !queued && !direct);++stopCalls;if(activePrint)activePrint=false;}
 void switchEverythingOff(){assert(!thermal && !queued && !direct && !targets);++shutdowns;}
 }
 using ExtrusionOutput=Printer::ExtrusionOutput;
 struct HAL {static void revokeAllHeaters();};
 static void revokeHeaterLocked(uint8_t channel) {
-    assert(!irq && Printer::blockAll && channel<=NUM_EXTRUDER);
+    assert(!irq && Printer::injectedFault && channel<=NUM_EXTRUDER);
     const unsigned bit=1u<<channel;
     assert(!(revokedChannels & bit));
     revokedChannels |= bit;
@@ -68,7 +72,7 @@ struct PrintLine {
     static void discardQueuedMoves(){assert(!irq);queued=false;}
 };
 void showError(const char*){
-    assert(Printer::blockAll && !queued && !direct && !targets);
+    assert(Printer::injectedFault && !queued && !direct && !targets);
     checkHeaterRevocation();
 }
 namespace Com {
@@ -78,7 +82,7 @@ void printFLN(const char* text){printF(text);report+="\r\n";}
 }
 namespace Calibration {
 bool moveZ(int32_t steps,bool emergency){
-    assert(emergency && steps==500 && Printer::blockAll && !queued && !direct && !paused && !idle && !unlocked && inhibited && !targets);
+    assert(emergency && steps==500 && Printer::injectedFault && !queued && !direct && !paused && !idle && !unlocked && inhibited && !targets);
     checkHeaterRevocation();
     if(thermal)return false;
     ++retreats;
@@ -98,11 +102,11 @@ int main(){
                         Com::report.clear();
                         inhibited=false;targets=15;retreats=shutdowns=stopCalls=0;
                         activePrint=printing;thermal=priorThermal;injectThermal=duringThermal;
-                        Printer::blockAll=false;
+                        Printer::injectedFault=false;
                         heaterDuty=grantMask;heaterReservations=allHeaters;revokedChannels=0;
                         doEmergencyStop();
                         assert(Com::report=="Emergency stop: motion locked (Z-Block)\r\n");
-                        assert(Printer::blockAll && !queued && !direct && !paused && !idle && !unlocked && inhibited && !targets);
+                        assert(Printer::injectedFault && !queued && !direct && !paused && !idle && !unlocked && inhibited && !targets);
                         assert(retreats==unsigned(!priorThermal));
                         assert(shutdowns==unsigned(!priorThermal&&!duringThermal));
                         assert(irq==enabled && stopCalls==1);

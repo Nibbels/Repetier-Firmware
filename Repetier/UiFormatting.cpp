@@ -488,7 +488,7 @@ void UIDisplay::renderPositionField(char c1, char c2) {
         case 'x': {
             if (c2 < '0' || c2 > '5')
                 break;
-            if (Printer::blockAll) {
+            if (Printer::printJob.machineFaulted()) {
                 addStringP(PSTR(" def"));
                 break;
             }

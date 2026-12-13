@@ -81,7 +81,7 @@ namespace Printer {
         int32_t limitZJog(int32_t s)const{return stable?std::max(back,s):s;}
     } pause;
     struct { bool active_=false;bool active(){return active_;} } startLine;
-    bool blockAll=false,needsHome=false,xyHomed[2]={true,true},minHit[2]={false,false};
+    bool needsHome=false,xyHomed[2]={true,true},minHit[2]={false,false};
     const float calibration[3]={80,100,1280};
     float stepsPerMm(uint8_t a){return calibration[a];}
     float mmPerStep(uint8_t a){return 1.0f/calibration[a];}
@@ -257,7 +257,8 @@ int main() {
     zMotion.requestCorrection(-4);
     assert(startPanelJog(0,0,1,false));deliver(2,4);finish(2);
     assert(zMotion.motorSteps()==before&&zMotion.nominalSteps()==pos+4&&directSteps(2)==3-11);
-    for(bool* guard:{&blockAll,&needsHome,&scan,&startLine.active_,&TemperatureController::tuning}){
+    {const auto saved=printJob;assert(printJob.beginMechanicalStop());assert(!canStartPanelJog());printJob=saved;}
+    for(bool* guard:{&needsHome,&scan,&startLine.active_,&TemperatureController::tuning}){
         *guard=true;assert(!canStartPanelJog());*guard=false;
     }
     Commands::entry=false;assert(!canStartPanelJog());Commands::entry=true;

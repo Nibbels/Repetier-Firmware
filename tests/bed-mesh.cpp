@@ -83,11 +83,11 @@ void setAxisLengthMm(uint8_t axis, float value) { axisLengthMM[axis] = value; }
 
 bool debugErrors() { return true; }
 bool debugInfo() { return false; }
-bool blockAll=false, compensation=false;
-struct { bool isIdle() { return !blockAll; } bool emergencyLocked() { return blockAll; } } printJob;
+bool injectedFault=false, compensation=false;
+struct { bool isIdle() { return !injectedFault; } bool machineFaulted() { return injectedFault || emergencyLocked(); } bool emergencyLocked() { return injectedFault; } } printJob;
 struct { bool blocksCalibration() { return false; } } pause;
 void disableCMPnow(bool wait) { assert(wait); compensation=false; }
-void enableCMPnow() { compensation=!blockAll; }
+void enableCMPnow() { compensation=!injectedFault; }
 }
 namespace Com {
 constexpr const char* tError = "error";
@@ -198,12 +198,12 @@ namespace Calibration {
 short fastApproachStepsAt(float stepsPerMm) { return short(stepsPerMm * -0.02f); }
 }
 
-void EEPROM::meshTransferFault() { Printer::blockAll=true; }
+void EEPROM::meshTransferFault() { Printer::injectedFault=true; }
 bool EEPROM::serviceMeshIO() {
     ++serviceCalls;
     if (serviceCalls == faultOnMeshServiceCall)
-        Printer::blockAll = true;
-    return !Printer::blockAll && !Printer::printJob.emergencyLocked();
+        Printer::injectedFault = true;
+    return !Printer::injectedFault && !Printer::printJob.emergencyLocked();
 }
 #include "bed-mesh-firmware.inc"
 
@@ -438,7 +438,7 @@ static void wideGeometry() {
 }
 
 static void bootMesh() {
-    Printer::blockAll = false;
+    Printer::injectedFault = false;
     Printer::compensation = false;
     Printer::zOffset.setPersistentOffset({0,0},0,Printer::stepsPerMm(Z_AXIS));
     workingMesh.restoreAtStartup(false);
@@ -582,7 +582,7 @@ static void profileLifecycle() {
     // A terminal service result must abandon the live profile before payload access.
     const unsigned reads=readTransfers;
     faultOnMeshServiceCall=serviceCalls+4;
-    assert(!workingMesh.reload() && Printer::blockAll && !workingMesh.profileReady());
+    assert(!workingMesh.reload() && Printer::injectedFault && !workingMesh.profileReady());
     assert(serviceCalls==faultOnMeshServiceCall && readTransfers==reads+2 && writes==previous);
     assert(!Printer::compensation && workingMesh.activeSlot()==1);
     faultOnMeshServiceCall=0;
@@ -633,7 +633,7 @@ static void profileLifecycle() {
         lines = Com::completeLines;
         readFailure = int(failure);
         bootMesh();
-        assert(Printer::blockAll && !workingMesh.profileReady() && !Printer::compensation);
+        assert(Printer::injectedFault && !workingMesh.profileReady() && !Printer::compensation);
         assert(Com::completeLines == lines);
         readFailure = -1;
         bootMesh();
@@ -641,7 +641,7 @@ static void profileLifecycle() {
         assert(Com::completeLines == lines);
     }
     writeProtected=true;
-    assert(!workingMesh.setManualOffset(80) && Printer::blockAll && !workingMesh.profileReady());
+    assert(!workingMesh.setManualOffset(80) && Printer::injectedFault && !workingMesh.profileReady());
     writeProtected=false;bootMesh();
     assert(workingMesh.available() && Printer::zOffset.manualMicrometers()==-150);
 
@@ -728,7 +728,7 @@ static void rawGridAdmission() {
     bootMesh();saveMeasured(1,2,2);
     acquireGrid(3,3);
     assert(!workingMesh.prepareGrid());
-    Printer::blockAll=true;
+    Printer::injectedFault=true;
     const auto previous=writes;
     assert(!workingMesh.saveScannedGrid() && writes==previous && !workingMesh.profileReady());
     bootMesh();
@@ -748,7 +748,7 @@ static void rawGridAdmission() {
     assert(workingMesh.available());
     readFailure=slotAddress(2)+pageSize+7;
     bootMesh();
-    assert(Printer::blockAll && !workingMesh.profileReady());
+    assert(Printer::injectedFault && !workingMesh.profileReady());
     readFailure=-1;bootMesh();
     assert(workingMesh.available());
 }

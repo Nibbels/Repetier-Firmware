@@ -36,7 +36,7 @@ uint32_t lastDigitSampleAt;
 
 bool senseContextLocked(bool requireExecuted = false, uint8_t executedBase = 0) {
     return Printer::printJob.isPrinting() && !Printer::printJob.commandsBlocked()
-        && !Printer::blockAll && !Printer::heatingInhibited() && !HAL::heaterLeaseFault() && Printer::areAxisHomed()
+        && !Printer::printJob.machineFaulted() && !Printer::heatingInhibited() && !HAL::heaterLeaseFault() && Printer::areAxisHomed()
         && Printer::zMotion.compensationEnabled() && !Printer::startLine.active()
         && Printer::pause.allowsQueueAdvance() && !PrintLine::directMoveActive()
         && !Printer::extrusionOutput.blocked() && !Printer::toolHomingRequired()
@@ -179,7 +179,7 @@ void finishSenseOffsetService(const SenseOffsetService& before, uint32_t now, ui
                 // selected limits: every invalidating writer revokes it first.
                 if (authorized && demand && decision.increment && fresh && thermal
                     && !Printer::printJob.commandsBlocked()
-                    && !Printer::blockAll && !Printer::heatingInhibited() && !HAL::heaterLeaseFault()
+                    && !Printer::printJob.machineFaulted() && !Printer::heatingInhibited() && !HAL::heaterLeaseFault()
                     && StepExecutor::queuedMotionMoving()) {
                     const int16_t previous = offset.senseMicrometers();
                     offset.applySenseIncrement(increment);

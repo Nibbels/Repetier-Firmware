@@ -36,8 +36,8 @@ namespace HAL {
 }
 struct Printer {
     static SenseOffsetControl senseOffsetControl;
-    static constexpr bool blockAll=false;
-    struct Job {bool commandsBlocked() const {return false;}};
+    static constexpr bool injectedFault=false;
+    struct Job {bool machineFaulted() const { return injectedFault; } bool commandsBlocked() const {return false;}};
     static Job printJob;
     static bool isAxisHomed(uint8_t){return true;}
     static bool zReady;

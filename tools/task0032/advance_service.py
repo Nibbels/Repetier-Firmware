@@ -184,7 +184,7 @@ def review_elapsed_arrival_source(z,root):
     """
     spans=(
         ("HAL.cpp","// Compute the full-width bookkeeping before sampling",
-         "\n#if !defined X19_PIN","1a7975dfb5a8bd5b632e573151bc2d3069b1f84ec3541ae6f77fd3486cd0af49"),
+         "\n#if !defined X19_PIN","8b2d3a0b816c699d513383b3ea63d9f046c8a18247dedf0211cc798a613ef773"),
         # Task0043 6b859027 adds only nominalBalanceLocked(): a const,
         # IRQ-excluded int32(pending)-lead snapshot for SenseOffset. Removing
         # that getter/comment reproduces the qualified 60f7f0bc class exactly.

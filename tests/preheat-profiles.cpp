@@ -15,7 +15,7 @@ namespace Printer {
 PreheatProfiles preheatProfiles;
 MachineInactivity inactivity;
 PrintJob printJob;
-bool blockAll=false, inhibited=false;
+bool inhibited=false;
 bool heatingInhibited(){return inhibited;}
 struct {
     void schedule(uint32_t delay) { assert(delay == 10005); }
@@ -53,7 +53,7 @@ static TemperatureController* tempController[NUM_TEMPERATURE_LOOPS];
 static bool acceptHeat=true;
 namespace Extruder {
 int bed = 0, hotend = 0;
-static bool admitted(){return acceptHeat && !Printer::heatingInhibited() && !Printer::blockAll &&
+static bool admitted(){return acceptHeat && !Printer::heatingInhibited() && !Printer::printJob.machineFaulted() &&
     !Printer::printJob.externalChangesBlocked();}
 void setTemperatureForAllExtruders(int value) {
     hotend=value;
@@ -132,13 +132,13 @@ int main() {
     assert(Printer::inactivity.stepperTimeoutExpired(1006));
     for(unsigned denial=0;denial<4;++denial){
         Printer::inactivity.recordActivity(0);
-        Printer::blockAll=denial==0;
+        if(denial==0)assert(Printer::printJob.beginMechanicalStop());
         Printer::inhibited=denial==1;
         acceptHeat=denial!=2;
         if(denial==3)assert(Printer::printJob.beginCompletion());
         activate(UI_ACTION_PREHEAT_A);
         assert(Printer::inactivity.stepperTimeoutExpired(1001));
-        Printer::blockAll=Printer::inhibited=false;acceptHeat=true;
+        Printer::inhibited=false;acceptHeat=true;
         Printer::printJob=PrintJob{};
     }
     edit(UI_ACTION_PREHEAT_A_BED,-5);

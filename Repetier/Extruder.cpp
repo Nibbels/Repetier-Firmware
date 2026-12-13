@@ -61,7 +61,7 @@ static bool moveToolOffset(int32_t dx, int32_t dy, bool toolAlreadySelected) {
     }
     if (failedAxes) {
         Printer::requireToolHoming(failedAxes);
-        if (!Printer::blockAll && !Printer::printJob.commandsBlocked()) {
+        if (!Printer::printJob.machineFaulted() && !Printer::printJob.commandsBlocked()) {
             Com::printErrorFLN(ui_text_home_unknown);
             showError(ui_text_set_origin, ui_text_home_unknown);
         }
@@ -170,7 +170,7 @@ bool Extruder::selectExtruderById(uint8_t extruderId, bool waitThroughPause) {
         Printer::extrusionOutput.setAdvanceEnabled(current->advanceL != 0);
     }
     applyCurrentSettings();
-    if (!moveToolOffset(dx, dy, true) || Printer::blockAll || Printer::printJob.commandsBlocked())
+    if (!moveToolOffset(dx, dy, true) || Printer::printJob.machineFaulted() || Printer::printJob.commandsBlocked())
         return false;
 
     uid.setStatusP(current->id == 0 ? PSTR("Extruder 0") : PSTR("Extruder 1"));
@@ -279,6 +279,7 @@ void Extruder::setHeatedBedTemperature(float temperatureInCelsius) {
 void Extruder::disableAllExtruders() {
     {
         InterruptProtectedBlock lock;
+        if (!Printer::printJob.mayDisableMotors()) return;
         motorWake.beforeDisable(0x18);
         Printer::senseOffsetControl.revokeObservationLocked();
         const int16_t discarded = Printer::extrusionOutput.inhibit(ExtrusionOutput::Inhibit::MotorsDisabled);
