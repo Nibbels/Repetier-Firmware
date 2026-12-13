@@ -17,13 +17,17 @@
         const float initial = h.currentTemperatureC;
         const float inner = initial + 19, outer = initial + 20;
         assert(inner - initial == 19 && outer - initial == 20);
+        // The monitor uses integer demand. In the current PWM frame,
+        // one count is masked out, two counts give the first high slice.
+        struct Probe { float gain; unsigned demand, highSlices; };
+        const Probe probes[] = {{0.01f, 0, 0}, {0.075f, 1, 0}, {0.11f, 2, 1}, {20, 255, 128}};
         for (float target : {initial - 20, initial - 19.5f, initial - 19, initial,
                              std::nextafter(inner, initial), inner, std::nextafter(inner, outer),
                              initial + 19.5f, std::nextafter(outer, inner), outer,
                              std::nextafter(outer, outer + 1)}) {
-            for (float p : {0.01f, 0.075f, 20.0f}) {
+            for (const auto& probe : probes) {
                 h.setTargetTemperature(0);
-                h.pidPGain = p;
+                h.pidPGain = probe.gain;
                 h.pidIGain = 0.01f;
                 assert(h.setTargetTemperature(target));
                 assert(!h.isDecoupleFull() && !h.isDecoupleHold());
@@ -31,7 +35,13 @@
                 assert(h.readingFresh() && h.currentTemperatureC == initial);
                 const float error = target - initial;
                 const auto duty = HAL::outputDuty(channel);
-                assert(duty == (error <= 0 || p == 0.01f ? 0 : p == 0.075f ? 1 : 255));
+                assert(duty == (error > 0 ? probe.demand : 0));
+                unsigned high = 0;
+                for (unsigned slice = 0; slice < 128; ++slice) {
+                    pwmSlice();
+                    high += pins[channel] == HIGH;
+                }
+                assert(high == (error > 0 ? probe.highSlices : 0));
                 assert(h.isDecoupleFull() == (error > 19 && duty > 0));
                 assert(h.isDecoupleHold() == (std::fabs(error) <= 19));
                 if (h.isDecoupleFull() || h.isDecoupleHold()) assert(h.lastDecoupleTest == now);
