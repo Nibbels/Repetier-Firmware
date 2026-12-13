@@ -1,15 +1,15 @@
-# CU070 – verbleibende Findings zur Owner-Durchsicht
+# CU070 – Entscheidungen und verbleibende Zuständigkeiten
 
-**Stand: 13.12.2026.** R03 ist auf ausdrücklichen Ownerauftrag als isolierter Kandidat implementiert, noch nicht CI-/Main-abgenommen. R05/R06 sind die einzigen verbleibenden nicht entschiedenen fachlichen Gruppen. Die IDs bleiben stabil. [Aktueller Kandidat und Prüfgrenze](CU-070.md#wiedereinstieg--13122026-begrenzter-r03-abschlusskandidat).
+**Abnahme vom 13.12.2026.** 0032 hat [R06 mit X45](../tasks/Task0032-cu057-x45.md) und danach [R05 und R03](../tasks/Task0032-cu070-closeout.md) auf Main [33548cc5](https://github.com/Nibbels/Repetier-Firmware/commit/33548cc5aaf08be3882e8217510e077a3ce61707) geprüft. Die drei Entscheidungen sind abgeschlossen. Delegierte Detailbefunde verbleiben bei den jeweiligen Modulen.
 
 ## Aktuelle Abschlussdisposition
 
 | Gruppe | Disposition und Nachweis |
 |---|---|
 | Runde1 (TS-01, I-03, U2/U3/U5), R01/R02/R04, PR261-Follow-up, U1/U6 | Main 5ce, Canonical2817/Native1253/Supplemental1773 SUCCESS; [exakte Abnahme](../tasks/Task0032-cu070-integration.md), [Transport/Layout](../tasks/Task0032-cu070-transport.md). |
-| R03 | Tests `123c6e9bd726955956138ec2c9798dae1bbe3455`, Wrapperentfernung `5536a865bb40ddeff6463be9ca89b3ee9fbcf56f`; Pflicht-CI und Main-Integration durch 0032 offen. Unabhängige Oracles und Besitztests erhalten; kein Firmwareverhaltenswechsel beabsichtigt. |
-| R05 | Nicht geändert. Owner: zusätzliche reale Vorfreigabe-PWM-Evidence mit definierter Snapshotsemantik beauftragen (Thermalowner), **oder** aktuelles unbefülltes Reportfeld künftig entfernen/unknown beibehalten; historisches Format, gültige Decoder und HAL-Array erhalten. |
-| R06 | Nicht geändert. Owner: historischen alternativen FET3-Zubehörvertrag beenden **oder** ausdrücklich erhalten. Vier unterstützte physische Profile haben FET3_IS_ACCESSORY false; zwei gepflegte synthetische Vertragsfamilien nutzen die Rolle. X45 CaseFan Auto/Off, Anschluss, Fehlerpriorität und vorhandene Hostbefehle bleiben. |
+| R03 | [#270](https://github.com/Nibbels/Repetier-Firmware/pull/270) integriert. Die Tests verwenden den produktiven Lesezugriff. Die alten Hilfsfunktionen sind entfernt. |
+| R05 | [#272](https://github.com/Nibbels/Repetier-Firmware/pull/272) integriert. Die aktuelle Ausgabe lässt `requested_PWM` weg. `admitted_PWM`, HAL und historische Decoder bleiben bestehen. |
+| R06 | [#274](https://github.com/Nibbels/Repetier-Firmware/pull/274) integriert. X45 bleibt beim Gehäuselüfter mit Off, Auto 50 °C+ und On. |
 | TS-03 | Main 7b, Canonical2823/Native1259/Supplemental1779 SUCCESS; [selektive Abnahme](../tasks/Task0032-cu070-selective-integration.md). |
 | TS-02 | Durch 0043 entfernt, Quellcommit eab86b81859891efca3e82b9cbe19fef08f622f6; vier Scanreplays, gemeinsame Main-Abnahme 9503685 (2831/1267/1787). [0043-Abschluss](../tasks/Task0043.md). |
 | M5, Drift-/Fit-/ActiveMove-Flächen | 0043-Dispositionsregister: M5 realer Z-Homing-Aufruf (−1), übrige Felder für unabhängige numerische/Besitz-/Linked-Layout-Oracles behalten. [0043-Handover](../tasks/Task0043-cu070-audit-handover.md). Keine neue CU070-Änderung. |
@@ -19,6 +19,8 @@
 Keine neue Suchrunde, keine Änderung an anderen Ownerdateien. Frühere Detailbefunde im Folgenden bleiben als historische Quellen-/Verbrauchernachweise erhalten; die aktuelle Tabelle ersetzt deren alte Kandidaten-/Main-Statusangaben.
 
 ## Die drei ursprünglichen Restbefundgruppen
+
+Die folgenden Fragen und Handlungsoptionen beschreiben den Stand vor der Entscheidung. Maßgeblich ist die Tabelle oben.
 
 ### CU070-R03 – alter Eventlog-Zulieferungsweg neben repeatRead
 
@@ -70,4 +72,4 @@ Gemeinsame Umsetzung und Prüfdetails in der [Taskakte](CU-070.md). CI-/Original
 | **Sinnvoller Testzweck, kein neues offenes Finding** | Inspection::eligible; EventLog ownsFrame/outstanding/failed/cancel/sourceKey; Bool-Ergebnis von PreheatProfiles::readStored. Diese beobachten reale Speicher-, Eigentums-, Fehler-, Reset-, Identitäts- oder Korrektureigenschaften. |
 | **Erhaltungsentscheidungen / echte Verträge** | CU047 LCD-Fehlerstatus; CU055 restoreDefaults; I-04 UsbSerial-Testzugänge und I-06 ResendPolicy-Testleser; Glyphen/M117; DMS-Rohhistorie/Abtastrate; EEPROMreservierungen/virtueller Manual-Z; historische ThermalReason-Kennungen. StepExecutor-Include wegen lebendem `%ov` erforderlich; `%on` bleibt lebende FET2-Zustandsanzeige. |
 
-R03 ist als Kandidat umgesetzt; die Ownerentscheidung bleibt auf R05/R06 beschränkt. Keine weiteren unzugewiesenen Findings; die oben dokumentierten delegierten Pflichten bleiben bei ihren Ownern.
+Die beauftragten Arbeiten zu R03, R05 und R06 sind abgeschlossen. Die oben verlinkten übrigen Übergaben bleiben ihren Modulen zugeordnet.

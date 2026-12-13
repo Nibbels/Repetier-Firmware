@@ -1,6 +1,8 @@
 # Task0032 — bounded transport loss-to-cut continuation
 
-## Accepted CU062 comparison on RF2000v2
+## Accepted CU062 and CU070 comparisons on RF2000v2
+
+[Separate R05 and R03 replays](Task0032-cu070-closeout.md) used the same two observer files on the actual images of both test merges and Main pushes. Each pair reproduced its observations including post-terminal retirement.
 
 [Separate observer source 10c18f3f](https://github.com/Nibbels/Repetier-Firmware/commit/10c18f3f8038e35f4018f61921bc87c60920c323) applies the two files from [#276](https://github.com/Nibbels/Repetier-Firmware/pull/276) to 91a0961b. Patch SHA-256 `cf1449e80ac7dff3bdb504a105e8dde7dc6463267e8517b632371c1087aee1df`. The observer checks the linked branch for the six terminal causes, the store of Transport in byte five of the six-byte PrintJob, the prior Settings comparison, the movement lock and the absence of the old latch. See [tested revisions and archives](Task0032-cu062-stack.md).
 
@@ -10,6 +12,10 @@
 | [8d8683e7](https://github.com/Nibbels/Repetier-Firmware/commit/8d8683e7e962cebcfc627b4ab8adea984144ff2e) | FE unter Heizlast | 1712880 | 1851126 | 138246 | 1851356 | 1851855 | 1851939 | 1852004 | 34 / 47 |
 | [f1895773](https://github.com/Nibbels/Repetier-Firmware/commit/f1895773b9d61255afc4535dc4945d5165905d59) | Ring überfüllt | 1947552 | 1961691 | 14139 | bereits Low | 1962408 | 1963232 | 1963297 | 3 / 5 |
 | [f1895773](https://github.com/Nibbels/Repetier-Firmware/commit/f1895773b9d61255afc4535dc4945d5165905d59) | FE unter Heizlast | 1712880 | 1851126 | 138246 | 1851356 | 1851855 | 1851939 | 1852004 | 34 / 47 |
+| [53204221](https://github.com/Nibbels/Repetier-Firmware/commit/53204221f047af16338098559c0cd809fd2bece2) | Ring überfüllt | 1947552 | 1961691 | 14139 | bereits Low | 1962408 | 1963232 | 1963297 | 3 / 5 |
+| [53204221](https://github.com/Nibbels/Repetier-Firmware/commit/53204221f047af16338098559c0cd809fd2bece2) | FE unter Heizlast | 1712880 | 1851126 | 138246 | 1851356 | 1851855 | 1851939 | 1852004 | 34 / 47 |
+| [33548cc5](https://github.com/Nibbels/Repetier-Firmware/commit/33548cc5aaf08be3882e8217510e077a3ce61707) | Ring überfüllt | 1947552 | 1961691 | 14139 | bereits Low | 1962408 | 1963232 | 1963297 | 3 / 5 |
+| [33548cc5](https://github.com/Nibbels/Repetier-Firmware/commit/33548cc5aaf08be3882e8217510e077a3ce61707) | FE unter Heizlast | 1712880 | 1851126 | 138246 | 1851356 | 1851855 | 1851939 | 1852004 | 34 / 47 |
 
 Cycles at 16 MHz. The full admission prefix matched each original replay. Each test merge agreed with its Main push. After the terminal store no further STEP edges appeared through the observed Timer1 return. Each schedule rejected 20 model, 17 observer and 8 timer mutations. The powered case also rejected 15 lease mutations. Against the previous baseline the two flag-to-terminal intervals changed from 18127 and 145370 to 14139 and 138246 cycles with CU062. Terminal to heater Low changed from 228 to 230 cycles. The TIMSK0 and TIMSK3 assumptions below still apply. The finite schedules give no general latency bound.
 

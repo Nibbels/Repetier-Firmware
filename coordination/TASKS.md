@@ -16,11 +16,11 @@ This index and the per-task files are the durable coordination state, following 
 
 **Owner handover on 13 December 2026.** The incoming Task0032 chat is the only Main integrator and continues 0032/0039 and the remaining 0044 planner, executor, refill and qualification work. The previous chat has stopped. Task0044 stays open under this same owner. [Planner and evidence handover](tasks/Task0032-0044-integration.md#combined-owner-handover--13-december-2026).
 
-0032 accepted the CU057, X45 and CU062 handoffs. The CU062 write window is closed. Only 0032 integrates into Main. R03 and R05 remain separate review items.
+0032 accepted the CU057, X45 and CU062 handoffs. The CU062 write window is closed. Only 0032 integrates into Main. 0032 accepted [R05 and R03](tasks/Task0032-cu070-closeout.md) separately. [Three separate motion studies](tasks/Task0032-motion-handover.md) have been checked. Keep the XE tests isolated. Retain the current diagonal and refill logic. 0032 continues the joint qualification.
 
 | Assignment | Authorized work | Integration boundary |
 |---|---|---|
-| [CU070](cleanup/CU-070-open-findings.md) | [X45 R06](cleanup/CU-070-r06-x45.md) integrated in [a94360eb](https://github.com/Nibbels/Repetier-Firmware/commit/a94360eb8dba6958116c4516c1cb53ec85e8d73e). | Review R03 [#270](https://github.com/Nibbels/Repetier-Firmware/pull/270) and R05 [#272](https://github.com/Nibbels/Repetier-Firmware/pull/272) separately on the current base. Preserve the EventLog read contract and test cancellation separately from report line counts. |
+| [CU070](cleanup/CU-070-open-findings.md) | [X45 R06](tasks/Task0032-cu057-x45.md) #274, [R05 #272 and R03 #270](tasks/Task0032-cu070-closeout.md) accepted. | No further integration for these three findings. Retain delegated issues with their modules. |
 | [CU057](cleanup/CU-057.md) | Entry correction [b45f6e62](https://github.com/Nibbels/Repetier-Firmware/commit/b45f6e620020642f5a00446a12d64ce1c0744b56) and convergence evidence [bb3e83e5](https://github.com/Nibbels/Repetier-Firmware/commit/bb3e83e5b378ee23edc9f35e49578699032a172c) accepted. | [Measurements](cleanup/CU-057-convergence.md) remain open for further thresholds. Pause overlapping thermal and replay edits. |
 | [CU062](cleanup/CU-062-window.md) | [#276](https://github.com/Nibbels/Repetier-Firmware/pull/276) integrated and qualified on [8d8683e7](https://github.com/Nibbels/Repetier-Firmware/commit/8d8683e7e962cebcfc627b4ab8adea984144ff2e). The [software checks](tasks/Task0032-cu062-stack.md) include all 488 cases and both transport replays. | Window closed. Keep hardware and combined load qualification open. |
 

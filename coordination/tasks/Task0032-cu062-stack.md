@@ -1,6 +1,6 @@
 # Task0032 · CU062 und Stackbedarf
 
-0032 hat [#276](https://github.com/Nibbels/Repetier-Firmware/pull/276) auf `ai-firmware-review` integriert und den exakten Main [8d8683e7](https://github.com/Nibbels/Repetier-Firmware/commit/8d8683e7e962cebcfc627b4ab8adea984144ff2e) geprüft. Das [exklusive Fenster](../cleanup/CU-062-window.md) ist geschlossen. Die beiden Compileranweisungen aus [#275](https://github.com/Nibbels/Repetier-Firmware/pull/275) wurden anschließend auf dem integrierten CU062-Stand erneut geprüft und übernommen. R03 [#270](https://github.com/Nibbels/Repetier-Firmware/pull/270) und R05 [#272](https://github.com/Nibbels/Repetier-Firmware/pull/272) bleiben getrennt. Keine Hardwareabnahme oder Freigabe zum Flashen.
+0032 hat [#276](https://github.com/Nibbels/Repetier-Firmware/pull/276) auf `ai-firmware-review` integriert und den exakten Main [8d8683e7](https://github.com/Nibbels/Repetier-Firmware/commit/8d8683e7e962cebcfc627b4ab8adea984144ff2e) geprüft. Das [exklusive Fenster](../cleanup/CU-062-window.md) ist geschlossen. Die beiden Compileranweisungen aus [#275](https://github.com/Nibbels/Repetier-Firmware/pull/275) wurden anschließend auf dem integrierten CU062-Stand erneut geprüft und übernommen. R03 [#270](https://github.com/Nibbels/Repetier-Firmware/pull/270) und R05 [#272](https://github.com/Nibbels/Repetier-Firmware/pull/272) wurden [anschließend getrennt geprüft](Task0032-cu070-closeout.md). Keine Hardwareabnahme oder Freigabe zum Flashen.
 
 ## Wo die 624 Byte auf dem RF2000 anfallen
 
