@@ -76,6 +76,12 @@ public:
     }
     bool beginMotionEmergency() {
         if(emergencyLocked())return false;
+        // A late motion report can claim the terminal protocol, but a
+        // settings cut already retired all motion under the same lock.
+        if (settingsFault()) {
+            terminal_=Terminal::MotionDisposed;
+            return false;
+        }
         // Timer1 must not overwrite the foreground-owned phase: a suspended
         // compare-and-store transition could erase that terminal publication.
         terminal_=Terminal::MotionPending;

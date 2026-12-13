@@ -24,7 +24,8 @@ void PrintJob::service(uint32_t now) {
         }
 
         // Targets and heater grants were cleared at Stop admission.
-        discardScans();
+        // Settings already disposed the slots and scans at its foreground cut.
+        if (!settingsFault()) discardScans();
         Com::printFLN(PSTR("Stop complete"));
         phaseSince_ = now;
         phase_ = phase_ == Phase::Draining ? Phase::WaitingToOutput : Phase::WaitingToIdle;

@@ -63,7 +63,10 @@ def generate(d):
     put('shutdown', body('Printer.h', 'static INLINE void disableXStepper()', '    /** \\brief Enable stepper motor for x'),
         body('Printer.h', 'static INLINE bool areAllSteppersDisabled()', '    // Both causes are sticky'))
     put('queue', body('MoveQueue.h', 'class MoveQueue {', ''))
+    put('direct-store', body('Motion.cpp', '    bool cancelled;', '    if (!cancelled) Printer::inactivity'))
     put('motion',
+        body('MoveQueue.cpp','bool MoveQueue::storeRepeat()'),
+        body('Motion.cpp','void PrintLine::publishWarmup()'),
         body('ZMotion.cpp', '#ifdef __AVR__\nComparePhaseClock', ''),
         body('StepExecutor.cpp', 'StepExecutor::StepClock StepExecutor::stepClocks', 'MotorWake motorWake;'),
         body('StepExecutor.cpp', 'static inline bool pendingNominalExtrusionLocked()', '/**'),
@@ -198,6 +201,15 @@ def run(exe):
             print(exe.name, row)
     assert counts == {'PATH': 41, 'FORCED': 29, 'FORCED_TX': 33}
     print(exe.name, sum(counts.values()), 'regressions passed', counts, flush=True)
+    # Separate from the 103 migrated before cases. Suspensions and partial
+    # enables are deliberately constructed, not claimed field triggers.
+    for mode in ('pending','pending-hot','disposed-hot','settings-motion'):
+        for cut in (range(6) if mode != 'settings-motion' else (0,)):
+            case = subprocess.run([str(exe), mode, str(cut)], timeout=10, check=True,
+                                  cwd=exe.parent, stdout=subprocess.PIPE, text=True)
+            assert case.stdout.split()[:3] == [mode, str(cut), 'FORCED']
+            print(exe.name, case.stdout.rstrip())
+    print(exe.name, '19 additional forced regressions passed', flush=True)
 
 
 if __name__ == '__main__':

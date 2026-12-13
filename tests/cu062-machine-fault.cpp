@@ -628,6 +628,8 @@ static void setup(bool ready=true,bool limit=false){
     z.setHomed(true);z.setMotorReference(physical);z.setNominalSteps(physical);
     z.resetDirectPosition();z.clearScanAndCorrection();
     enabled=ready?fitted:fitted&~4;
+    if((mode=="settings-slot" || mode=="settings-then-hot") && cut==9)
+        enabled=5; // X/Z enabled, Y and all E drivers already off
     motorWake.afterAsserted(enabled,0);now=100;motorWake.service(now);
     assert(motorWake.readyMask()==enabled);
     for(unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i){
@@ -730,6 +732,7 @@ static void finishHealthy(){
     job.servicePendingOutput(now+3002);drainTx();
 }
 static void mechanical(){
+    const auto held=enabled;
     bool printing=mode!="idle" && mode!="settings-after";
     if(mode=="no-wake"){
         // Forced unavailable motor at the mechanical entry itself.
@@ -763,13 +766,14 @@ static void mechanical(){
     if(mode=="retreat-rx" || mode=="retreat-edge")assert(rxFlagAt==cut&&pulses==rxFlagAt);
     assert(!afterFault);
     if(settings)assert(atFault==pulses);
-    if(terminal || (settings && mode!="settings-after"))assert(enabled==fitted&&!disables);
+    if(terminal || (settings && mode!="settings-after"))assert(enabled==held&&!disables);
     else assert(enabled==0&&disables==3);
     assert(enabled==motorWake.awakeMask());
     if(terminal)verifyTerminal();
     else{
         assert(scans==unsigned(settings));
         finishHealthy();assert(!presentations);
+        if(settings)assert(scans==1);
     }
     assert(frames(tx)==(mode=="idle" || mode=="settings-after" || mode=="no-wake"?"":"RC"));
     assert(occurrences(tx,"EEPROM settings fault\r\n")==unsigned(settings));
@@ -902,11 +906,93 @@ static void progressCase(){
     service(1);assert(tx==old+full);
     hotFault();verifyTerminal();assert(frames(tx)=="RC");checkBlocked();
 }
+// Resume at the real final Direct publication after the foreground computed
+// the profile. A stale frame must not re-publish it, even after disposal.
+static void resumeDirect(){
+    auto& direct=PrintLine::direct;
+    const bool stoppable=false;
+    const auto directMovePreparing=PrintLine::directMovePreparing;
+    const auto abortDirectMoveForEmergency=PrintLine::abortDirectMoveForEmergency;
+#include "direct-store.inc"
+    assert(false);
+}
+static void repeatCandidate(PrintLine& m){
+    m.flags=0;m.dir=0;m.setAxisSteps(X_AXIS,13);m.stepsRemaining=13;
+    m.joinFlags=FLAG_JOIN_HOST;
+    m.stepProfile.vEnd=m.stepProfile.vStart=m.stepProfile.vMax=300;
+}
+static void pendingCases(){
+    forced=true;
+    auto& q=PrintLine::queue;
+    auto& j=Printer::printJob;
+    j.admitPrintMotion();
+    if(mode=="settings-motion"){
+        injectSettings();assert(scans==1 && j.settingsFault());
+        Printer::latchMotionFault();
+        Printer::finishMotionFault();
+        assert(j.emergencyLocked() && scans==1);
+        verifyTerminal();assert(frames(tx)=="RC");return;
+    }
+    const bool preparing=cut>=4;
+    if(preparing){
+        armZ(false);
+        PrintLine::direct.task=cut==4?DIRECT_PREPARING:DIRECT_PREPARING_STOPPED;
+    }else if(cut==0){
+        PrintLine::publishWarmup();
+        assert(q.count()==MoveQueue::warmupLines && q.activateFront()->flags==FLAG_WARMUP);
+    }else{
+        // Make a real pair at the tail. Place it at the front for either half.
+        for(int i=0;i<3;i++){repeatCandidate(q.writeSlot());assert(q.publish(true));}
+        repeatCandidate(q.writeSlot());
+        if(cut!=3){
+            assert(q.storeRepeat());
+            for(int i=0;i<2;++i){
+                InterruptProtectedBlock lock;
+                q.activateFront();q.retireFront();
+            }
+            if(cut==2)q.activateFront()->flags|=FLAG_REPEAT_DONE;
+            repeatCandidate(q.writeSlot());assert(q.publish(true));
+        }
+        q.activateFront();assert(q.following());
+    }
+    auto* front=q.active();auto* reserved=q.following();
+    const auto count=q.count(),write=q.writeIndex();
+    const auto flags=front?front->flags:0;
+    const auto successorFlags=reserved?reserved->flags:0;
+    if(!preparing)repeatCandidate(q.writeSlot()); // suspended prepared store
+    stepperWait=30000;
+    {
+        InterruptProtectedBlock irq;
+        Printer::latchMotionFault();assert(!interruptsEnabled);
+    }
+    assert(j.motionEmergencyPending() && scans==0 && stepperWait==30000);
+    checkOff();
+    assert(!Printer::movementUnlocked() && Printer::extrusionOutput.blocked());
+    if(preparing)resumeDirect();
+    if(cut==3)assert(!q.storeRepeat() && q.slot(2).flags==0 && q.slot(2).stepProfile.vEnd==300);
+    assert(!q.publish(true));PrintLine::publishWarmup();
+    timerVisit();
+    assert(!(TIMSK1&_BV(OCIE1A)) && !pulses && !scans);
+    assert(q.count()==count && q.writeIndex()==write && q.active()==front && q.following()==reserved);
+    if(front)assert(front->flags==flags);
+    if(reserved)assert(reserved->flags==successorFlags);
+    if(mode=="pending-hot")hotFault();
+    else Commands::checkForPeriodicalActions(NotBusy);
+    assert(!j.motionEmergencyPending() && !stepperWait && !q.count() && !q.active() && !q.following());
+    assert(!PrintLine::directMoveActive() && !PrintLine::direct.stepsRemaining && scans==1);
+    if(mode=="disposed-hot")hotFault();
+    if(preparing)resumeDirect();
+    assert(!q.publish(true) && q.writeIndex()==write);
+    Printer::finishMotionFault();Commands::checkForPeriodicalActions(NotBusy);
+    verifyTerminal();assert(frames(tx)=="RC" && !pulses && !disables && enabled==fitted);
+    assert(j.thermalEmergency()==(mode!="pending"));
+}
 int main(int argc,char** argv){
     assert(argc==3);
     mode=argv[1];cut=unsigned(std::stoul(argv[2]));
     setup(mode!="no-wake",mode=="limit");
-    if(mode=="progress" || mode=="near-full")progressCase();
+    if(startsWith("pending") || mode=="disposed-hot" || mode=="settings-motion")pendingCases();
+    else if(mode=="progress" || mode=="near-full")progressCase();
     else if(mode=="settings-first" || mode=="blocked-direct")settingsFirst();
     else if(mode=="settings-active" || mode=="settings-tick")settingsWithJob();
     else if(mode=="diagnostic")diagnostic();

@@ -143,7 +143,7 @@ PINS = {
     # guards are unchanged. Any such full abort ends the settled epoch, never
     # resumes its queue. No terminal-cut or post-restart response is covered;
     # preserve all epoch premises and recompute actual linked costs.
-    "PrintJob.h": "e40fec94761ba34d2179d5d98ff131c1ebf8a6e9",
+    "PrintJob.h": "a932ce540a9db67ccdafffea6ed4e7e32bcbf013",
     "MoveQueue.h": "f6306ccb991e2c7993a47d3c04846b837f060f07",
     "ZMotion.cpp": "9a5fe0680cfb89758306eb27948c9bc99e29a767",
     # Task0043 adds only the read-only applied/target equality query.
