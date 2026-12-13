@@ -1,6 +1,30 @@
 // CU057: distinguish demand, wait readiness and an actual thermal fault.
 // Synthetic fresh input with the real PID, grant, scheduler and wait paths.
 // The fixtures prescribe temperature independently of output, not a plant.
+    } else if (!std::strcmp(name, "convergence-heat-after-ready")) {
+        // A wait-only observer is already gone when a later load arrives.
+        // Prescribed inputs, no assumption about why the reading is flat.
+        for (auto* t : tempController) t->setTargetTemperature(0);
+        setMeasuredTemperature(0, 250);
+        service();
+        GCode heat{250, true, 0};
+        waitForHotend(&heat);
+        assert(!visits && Printer::idleStatus.schedules == 1 && c.targetTemperatureC == 250);
+        service();
+        assert(c.isDecoupleHold() && c.withinTargetTolerance(2));
+        setMeasuredTemperature(0, 247);
+        for (unsigned pass = 0; pass < 6000; ++pass) service();
+        assert(c.readingFresh() && c.isDecoupleHold() && !c.withinTargetTolerance(2));
+        assert(c.withinTargetTolerance(4) && c.targetTemperatureC == 250);
+        assert(HAL::outputDuty(0) >= 254 && !Printer::heatingInhibited());
+        std::printf("CU057 after ready: 600 s at %.3f C, target 250, duty %u, Hold active\n",
+                    double(c.currentTemperatureC), unsigned(HAL::outputDuty(0)));
+        // A further decline beyond the corridor still belongs to Hold.
+        setMeasuredTemperature(0, 228);
+        for (unsigned pass = 0; pass < 22 && !Printer::heatingInhibited(); ++pass) service();
+        assert(ThermalEmergency::faultLedger().first().cause == ThermalEmergency::Cause::HoldFailure);
+        assert(!Printer::heatWaitCalls);
+        allOff();
     } else if (!std::strncmp(name, "convergence-", 12)) {
         using Mode = TemperatureController::WaitMode;
         using Result = TemperatureController::WaitResult;
