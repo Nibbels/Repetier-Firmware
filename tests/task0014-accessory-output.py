@@ -28,10 +28,6 @@ prefix = r"""
 #define EXT1_TEMPSENSOR_TYPE DEFAULT_HOTEND_SENSOR_TYPE
 #define __AVR_ATmega2560__ 1
 #include "Pins.h"
-#ifdef TEST_X45_ACCESSORY
-#undef X45_IS_CASE_FAN
-#define X45_IS_CASE_FAN 0
-#endif
 using Event = std::pair<int,int>;
 std::vector<Event> actual;
 #define LOW 0
@@ -78,8 +74,12 @@ namespace ThermalEmergency {
 struct FaultLedger { bool active() const { return false; } };
 const FaultLedger& faultLedger() { static const FaultLedger ledger; return ledger; }
 }
-struct Controller { float targetTemperatureC; };
-Controller* tempController[NUM_EXTRUDER] = {};
+struct Controller {
+    uint8_t sensorType=13; float currentTemperatureC=20;
+    bool displayReadingFresh(millis_t) const {return true;}
+};
+Controller heaters[NUM_TEMPERATURE_LOOPS];
+Controller* tempController[NUM_TEMPERATURE_LOOPS] = {};
 #include "CaseFan.h"
 """
 command_stubs = r"""
@@ -111,9 +111,6 @@ int main() {
     stage(Output::Mains, 1);
     stage(Output::Fet1, 1);
     stage(Output::Fet2, 0);
-#if FET3_IS_ACCESSORY
-    stage(Output::Fet3, 1);
-#endif
     expected.emplace_back(OUTPUT_230V_PIN,2);
     expected.emplace_back(OUTPUT_230V_PIN,0);
 #if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
@@ -124,15 +121,17 @@ int main() {
     expected.emplace_back(X44_PIN,2);
     expected.emplace_back(X44_PIN,0);
 #endif
-#if X45_PIN > -1 && !X45_IS_CASE_FAN
-    expected.emplace_back(X45_PIN,2);
-    expected.emplace_back(X45_PIN,1);
-#endif
 #endif
     assert(actual.empty());
     initializeBoardOutputs();
 #if MOTHERBOARD != DEVICE_TYPE_RF1000
     assert(state(Output::Mains)==0);
+#endif
+#if X45_IS_CASE_FAN
+    for(unsigned i=0;i<NUM_TEMPERATURE_LOOPS;++i)tempController[i]=heaters+i;
+    CaseFan::restoreMode(CaseFan::Mode::On);
+    CaseFan::initialize();
+    expected.emplace_back(X45_PIN,2);expected.emplace_back(X45_PIN,1);
 #endif
     initializeCaseLight();
 #if !HOTEND_COOLER_USES_PIN(X19_PIN)
@@ -157,15 +156,14 @@ int main() {
     set(Output::Fet2,1);
     GCode manualFet{3, 0, 3300};
     setAccessoryFet(&manualFet);
-    assert(EEPROM::stores == (FET3_IS_ACCESSORY ? 1 : 0));
+    assert(EEPROM::stores == 0);
+    manualFet.S=1;setAccessoryFet(&manualFet);
+    assert(EEPROM::stores == 0 && CaseFan::mode()==CaseFan::Mode::On);
 #if X42_PIN > -1 && !HOTEND_COOLER_USES_PIN(X42_PIN)
     expected.emplace_back(X42_PIN,0);
 #endif
 #if X44_PIN > -1 && !HOTEND_COOLER_USES_PIN(X44_PIN)
     expected.emplace_back(X44_PIN,1);
-#endif
-#if X45_PIN > -1
-    expected.emplace_back(X45_PIN,0);
 #endif
 #endif
     assert(actual==expected);
@@ -198,7 +196,6 @@ with tempfile.TemporaryDirectory() as tmp:
         ("RF1000", ["-DMOTHERBOARD=DEVICE_TYPE_RF1000"]),
         ("RF2000", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000"]),
         ("RF2000v2", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000v2"]),
-        ("RF2000-X45-accessory", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000", "-DTEST_X45_ACCESSORY"]),
         ("RF2000-X44", ["-DMOTHERBOARD=DEVICE_TYPE_RF2000", "-DNUM_EXTRUDER=1", "-DEXT0_EXTRUDER_COOLER_PIN=X44_PIN"]),
     ]:
         executable = pathlib.Path(tmp)/model
