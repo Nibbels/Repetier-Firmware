@@ -67,7 +67,7 @@ struct PrintPause {
 namespace Printer {
     SenseOffsetControl senseOffsetControl{180};
     PrintJob printJob;
-    bool blockAll;
+
     bool panelJogActive(){return false;}
     void releasePanelJog(){assert(false);}
     PrintPause pause;
@@ -151,7 +151,7 @@ checks=r'''
 '''
 main=r'''
 static void state(unsigned s){
-    auto& j=Printer::printJob;j=PrintJob{};Printer::blockAll=false;
+    auto& j=Printer::printJob;j=PrintJob{};
     irq=true;maintenance=recovery=uiError=false;clockMs=30;
     if(s==1||s==2||s>=5)j.admitPrintMotion();
     if(s==2||s==3||s==4)assert(j.beginCompletion());

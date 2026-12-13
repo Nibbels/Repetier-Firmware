@@ -52,7 +52,7 @@ void checkForPeriodicalActions(int=Processing){
 }
 namespace Printer {
 MachineInactivity inactivity;
-struct Job{bool emergencyLocked()const{return locked;} bool isIdle()const{return !locked;}}printJob;
+struct Job{bool mayDisableMotors()const{return !locked;} bool emergencyLocked()const{return locked;} bool isIdle()const{return !locked;}}printJob;
 struct Idle{void schedule(uint32_t){assert(!locked);++scheduled;}}idleStatus;
 bool debugInfo(){return true;}
 void invalidatePanelJog(){assert(!locked);jogInvalidated=true;}

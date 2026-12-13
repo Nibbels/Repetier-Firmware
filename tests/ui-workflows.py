@@ -310,7 +310,8 @@ bool hasLines(){return queued;}
 bool directMoveActive(){return direct;}
 }
 namespace Printer {
-bool locked=false;
+
+bool injectedFault=false;bool locked=false;
 bool toolHomingRequired(){return locked;}
 unsigned disables=0;
 void disableAllSteppersNow(){ ++disables; }
@@ -319,7 +320,7 @@ struct {
     bool idle=true, blocked=false, terminal=false, completion=false;
     bool isIdle()const{return idle && !blocked && !completion && !terminal;}
     bool externalChangesBlocked()const{return blocked || terminal || completion;}
-    bool emergencyLocked()const{return terminal;}
+    bool machineFaulted() const { return injectedFault || emergencyLocked(); } bool emergencyLocked()const{return terminal;}
     bool nonThermalEmergency()const{return false;}
     bool transportEmergency()const{return false;}
     // This renderer fixture models thermal terminal state only; the actual
@@ -331,7 +332,7 @@ struct {
 struct {bool blocked=false, settled=false; bool blocksCalibration()const{return blocked;} bool isSettled()const{return settled;}} pause;
 bool canStartPanelJog(){return !locked;}
 ZOffset zOffset;
-bool blockAll=false;
+
 unsigned offsetMoves=0;
 bool homed[2] = {true, true};
 int32_t lastX=0, lastY=0, position[2]={}, maxSoftEndstopSteps_[2]={};

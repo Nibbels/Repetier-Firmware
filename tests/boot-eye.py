@@ -37,9 +37,9 @@ millis_t timeInMilliseconds() { return now; }
 void delayMilliseconds(unsigned n) { now += n; delayMs += n; }
 }
 namespace Printer {
-bool error = false, blockAll = false;
+bool error = false, injectedFault = false;
 bool isUIErrorMessage() { return error; }
-struct { bool locked=false; bool emergencyLocked() const { return locked; } } printJob;
+struct { bool locked=false; bool machineFaulted() const { return injectedFault || emergencyLocked(); } bool emergencyLocked() const { return locked; } } printJob;
 }
 namespace EEPROM {
 bool pending = false;
@@ -123,7 +123,7 @@ public:
 static void inject(Fault fault) {
     switch (fault) {
     case Fault::Error: Printer::error=true; break;
-    case Fault::Block: Printer::blockAll=true; break;
+    case Fault::Block: Printer::injectedFault=true; break;
     case Fault::Terminal: Printer::printJob.locked=true; break;
     case Fault::Recovery: EEPROM::pending=true; break;
     case Fault::Menu: uid.menuLevel=1; uid.menu[1]=(void*)&otherMenu; break;
@@ -133,7 +133,7 @@ static void inject(Fault fault) {
 }
 static void reset() {
     uid=UIDisplay{};
-    Printer::error=Printer::blockAll=Printer::printJob.locked=EEPROM::pending=false;
+    Printer::error=Printer::injectedFault=Printer::printJob.locked=EEPROM::pending=false;
     controllerReady=false; cg=false; addr=0;
     transfers=clears=refreshes=mainEntries=0;
     HAL::delayMs=0; lateFault=Fault::None;

@@ -28,7 +28,7 @@ struct InterruptProtectedBlock {
 namespace Printer {
 PrintJob printJob;
 SenseOffsetControl senseOffsetControl{180};
-bool blockAll=false;
+
 enum class ForegroundFault:uint8_t{Transport,DiagnosticStorage,HeatWait};
 void stopForTransportFault();void stopForDiagnosticStorageFault();void stopForHeatWaitFault();
 void stopForForegroundFault(ForegroundFault);void stopForThermalFault();
@@ -36,7 +36,7 @@ void stopTerminalMotionLocked();void discardTerminalMotionLocked();
 void latchMotionFault();void finishMotionFault();
 bool heatingInhibited(){assert(!irq);return printJob.emergencyLocked();}
 void revokeHeaterOutputsLocked(){assert(!irq&&printJob.emergencyLocked());heater=false;++revokes;}
-void lockMovement(){assert(!irq&&blockAll&&!heater);movement=false;}
+void lockMovement(){assert(!irq&&printJob.machineFaulted()&&!heater);movement=false;}
 struct Idle{void cancel(){assert(!irq);}} idleStatus;
 struct ExtrusionOutput {
     enum class Inhibit{Emergency};

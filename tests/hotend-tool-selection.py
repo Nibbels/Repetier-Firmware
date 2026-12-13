@@ -37,7 +37,7 @@ static bool motionOK, sensorFault, inhibited, switchOnWait;
 static unsigned postSet;
 static unsigned waitOutcome, waitCalls[3];
 static unsigned heatWaitAborts;
-static bool blockAll, completion, postInhibit;
+static bool injectedFault, completion, postInhibit;
 static int selected = -1, waited = -1, rejected = -1;
 struct TemperatureController {
     enum class WaitMode : uint8_t { GCode, PauseResume };
@@ -53,7 +53,7 @@ struct TemperatureController {
         // Observe an owner transition before the outer setter returns. This
         // fixture deliberately does not implement terminal output revocation;
         // the activity publication must independently recheck admission.
-        blockAll = postSet == 1;
+        injectedFault = postSet == 1;
         completion = postSet == 2;
         postInhibit = postSet == 3;
     }
@@ -82,10 +82,10 @@ struct HAL { static uint32_t timeInMilliseconds() { return 7; } };
 namespace Printer {
     bool isAnyTempsensorDefect() { return sensorFault; }
     bool heatingInhibited() { return inhibited || postInhibit; }
-    struct Job { bool externalChangesBlocked() const { return completion; } } printJob;
+    struct Job { bool machineFaulted() const { return injectedFault; } bool externalChangesBlocked() const { return completion; } } printJob;
     struct { void recordActivity(uint32_t now) { assert(now==7); events += 'A'; } } inactivity;
     struct { void cancel() { events += 'C'; } void schedule(uint32_t) { events += 'R'; } } idleStatus;
-    using ::blockAll;
+    using ::injectedFault;
     // Observe the actual handler's handoff. The real monotonic terminal
     // owner and physical output cut have separate actual-source witnesses.
     void stopForHeatWaitFault() { events += 'X'; ++heatWaitAborts; }
@@ -157,7 +157,7 @@ int main(int argc, char** argv) {
         events.clear(); selected=waited=rejected=-1;
         heatWaitAborts = 0;
         motionOK=settled; sensorFault=fault; inhibited=deny; switchOnWait=switchTool;
-        postSet=transition; blockAll=completion=postInhibit=false;
+        postSet=transition; injectedFault=completion=postInhibit=false;
         GCode code{target, uint8_t(tool), target>=0, explicitTool, cmd==1};
         liveCommand = &code; mutation = overwrite; mutatedWaits = 0;
         if (cmd==2) GCodeCommands::waitForHotend(&code);

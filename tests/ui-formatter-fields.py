@@ -187,7 +187,7 @@ struct {
 struct { int32_t nominalSteps(uint8_t axis) const { return axis == X_AXIS ? 8 : 16; } } xyMotion;
 int32_t directSteps(uint8_t axis) { return axis == X_AXIS ? 4 : -8; }
 struct { int16_t manualMicrometers() const { return 42; } } zOffset;
-bool blockAll = false;
+bool injectedFault=false;struct {bool machineFaulted()const{return injectedFault;}} printJob;
 struct {
     bool paused = false, warm = false;
     bool isPaused() const { return paused; }
@@ -377,11 +377,11 @@ int main() {
     };
     for (unsigned n = 0; n < 6; ++n) {
         const std::string field = std::string("%x") + char('0' + n);
-        Printer::blockAll = false; check(field, positions[n]);
-        Printer::blockAll = true; check(field, " def");
+        Printer::injectedFault = false; check(field, positions[n]);
+        Printer::injectedFault = true; check(field, " def");
         check(field + "|%e?", " def| ? ");
     }
-    Printer::blockAll = false;
+    Printer::injectedFault = false;
     check("%x5|%e?", UI_COLS <= 16 ? " -0.50| ? " : " - 0.50| ? ");
     for(bool active : {false,true}) {
         Printer::zMotion.compensation=active;

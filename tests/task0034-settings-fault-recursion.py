@@ -19,11 +19,11 @@ pre=r'''
 enum class Result {Ok, Busy, TransportFault, NeedsRecovery};
 bool settingsFaultLatched=false,loaded=true,outputsAdmitted=true;
 unsigned revokes=0,errors=0,notices=0,refreshes=0,reads=0,dismissals=0;
-namespace Printer {bool blockAll=false;}
+namespace Printer {bool injectedFault=false;void stopForSettingsFault(){injectedFault=true;}}
 void failSettings(Result);
-struct { void dismissRecoveryDialog(){assert(settingsFaultLatched&&Printer::blockAll&&!outputsAdmitted&&!loaded);++dismissals;failSettings(Result::Busy);} } uid;
+struct { void dismissRecoveryDialog(){assert(settingsFaultLatched&&Printer::injectedFault&&!outputsAdmitted&&!loaded);++dismissals;failSettings(Result::Busy);} } uid;
 void revokeOutputs(){
-    assert(settingsFaultLatched&&Printer::blockAll);
+    assert(settingsFaultLatched&&Printer::injectedFault);
     ++revokes;loaded=false;outputsAdmitted=false;
     // Even a nested notification cannot repeat revocation or re-admit.
     failSettings(Result::Busy);
@@ -51,7 +51,7 @@ int main(){
     loaded=true;assert(readBlockChecked(1,bytes,alerts)&&reads==1);
     next=Result::TransportFault;
     assert(!readBlockChecked(1,bytes,alerts)&&reads==2);
-    assert(settingsFaultLatched&&Printer::blockAll&&!outputsAdmitted&&!loaded);
+    assert(settingsFaultLatched&&Printer::injectedFault&&!outputsAdmitted&&!loaded);
     for(unsigned i=0;i<1000;++i){
         assert(!readBlockChecked(1,bytes,alerts));
         assert(!accept(Result::Ok));

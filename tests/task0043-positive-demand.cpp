@@ -28,7 +28,7 @@ namespace Printer {
 SenseOffsetControl senseOffsetControl{180};
 PrintJob printJob;
 ExtrusionCompensation extrusionCompensation;
-bool blockAll=false;
+
 // Independent effect oracle: record actual E addition calls, not the
 // candidate notification or a reconstruction from requested E velocity.
 struct Sink {
@@ -63,7 +63,7 @@ static void slot(PrintLine* move,StepErrors& errors,int32_t primary){
 static void resetEffects(){
     Printer::printJob=PrintJob{};Printer::extrusionOutput=Printer::Sink{};
     Printer::pause.direct=0;Printer::extrusionCompensation.reset();
-    Printer::blockAll=HAL::leaseFault=overtravel=forwardSeen=false;
+    HAL::leaseFault=overtravel=forwardSeen=false;
 }
 static void guardedEffects(){
     unsigned cases=0;
@@ -71,7 +71,7 @@ static void guardedEffects(){
     for(unsigned guard=0;guard<6;++guard){
         resetEffects();PrintLine move;move.dir=uint8_t(128+(forward?8:0));move.delta[E_AXIS]=1;
         if(extra)Printer::extrusionCompensation.publishRatio(ExtrusionCompensation::unitsPerStep);
-        Printer::extrusionOutput.inhibited=guard==1;Printer::blockAll=guard==2;HAL::leaseFault=guard==3;
+        Printer::extrusionOutput.inhibited=guard==1;if(guard==2)assert(Printer::printJob.beginMechanicalStop());HAL::leaseFault=guard==3;
         if(guard==4){InterruptProtectedBlock lock;assert(Printer::printJob.beginMotionEmergency());}
         overtravel=guard==5;
         StepErrors errors;errors.start(1);

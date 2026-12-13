@@ -85,7 +85,7 @@ namespace Commands {
 namespace Printer {
     IdleStatus idleStatus;
     MachineInactivity inactivity;
-    bool blockAll = false;
+
     bool heatingInhibited() { return inhibited; }
     PrintJob printJob;
     struct Pause {
@@ -110,7 +110,7 @@ static void reset(uint32_t activity = 0) {
     assert(Printer::inactivity.setStepperTimeoutSeconds(1)); // volatile M84 S1
     Printer::inactivity.recordActivity(activity);
     Printer::printJob = PrintJob();
-    Printer::blockAll = false;
+
     ready = heatOff = motorOff = fanOff = fanService = clockReads = 0;
     queued = direct = paused = pauseBlocks = startActive = disabled = scan = tuning = inhibited = false;
     for (uint8_t h = 0; h < NUM_TEMPERATURE_LOOPS; ++h) {
@@ -277,7 +277,7 @@ int main() {
     inhibited = true;
     tick(300001); assert(heatOff == 0 && motorOff == 1);
     reset();
-    Printer::blockAll = true;
+    Printer::printJob.beginMechanicalStop();
     tick(300001); assert(clockReads == 0 && heatOff == 0 && motorOff == 0);
     reset();
     assert(Printer::printJob.beginTransportEmergency());

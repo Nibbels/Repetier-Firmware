@@ -29,7 +29,7 @@ static bool returnedFromPause=false, verifiedHeldResume=false, skipInAdmission=f
 static unsigned resumedAtMoves=0, skipPublishedMoves=0;
 
 bool primeWaitForSpace() {
-    while (!Printer::blockAll && !Printer::printJob.commandsBlocked()) {
+    while (!Printer::printJob.machineFaulted() && !Printer::printJob.commandsBlocked()) {
         if (PrintLine::queue.count() < MoveQueue::capacity) return true;
         // The real admission wait pumps the foreground. Test a new Play
         // inside that wait, not only between two generation iterations.
@@ -198,7 +198,7 @@ void primeTimerTick() {
     uint32_t delay=3000U;
 #include "prime-timer-dispatch.inc"
     HAL::allowInterrupts();
-    assert(delay > 0 && !Printer::blockAll && !Printer::printJob.commandsBlocked());
+    assert(delay > 0 && !Printer::printJob.machineFaulted() && !Printer::printJob.commandsBlocked());
     nextTimer1 = uint32_t(delay);
     peakLead = std::max(peakLead, int(Printer::extrusionOutput.leadSteps_));
 }

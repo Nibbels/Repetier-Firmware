@@ -25,7 +25,7 @@ def replace(s, old, new):
 def standby_fragment(source):
     # CU034 added a terminal guard before the same idle transition and
     # moved inactivity processing into a new owner. Keep both in scope.
-    return section(source, "    if (Printer::blockAll || Printer::printJob.emergencyLocked()) return;\n\n    if (!Printer::pause.isPaused() && !Printer::startLine.active()) {",
+    return section(source, "    if (Printer::printJob.machineFaulted()) return;\n\n    if (!Printer::pause.isPaused() && !Printer::startLine.active()) {",
                    "\n\n    const auto active = [] {")
 
 

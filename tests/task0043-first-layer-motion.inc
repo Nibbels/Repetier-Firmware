@@ -37,7 +37,7 @@ unsigned tagLegalJoins=0,tagDeniedJoins=0,tagSuffixes=0;
 bool tagContext(){
     return !Printer::startLine.active() && Printer::printJob.isPrinting()
         && Printer::pause.allowsQueueAdvance() && !PrintLine::directMoveActive()
-        && !Printer::blockAll && !Printer::printJob.commandsBlocked()
+        && !Printer::printJob.machineFaulted() && !Printer::printJob.commandsBlocked()
         && !Printer::extrusionOutput.blocked() && Printer::areAxisHomed()
         && Printer::zMotion.compensationEnabled()
         && !Printer::xyMotion.hasQueuedOvertravel() && !Printer::zMotion.hasQueuedOvertravel()
