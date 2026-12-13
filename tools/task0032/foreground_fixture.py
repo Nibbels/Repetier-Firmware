@@ -234,9 +234,24 @@ def main_entry(img):
                 if pc in boot_entries: continue
                 # The terminal boot path skips ordinary setup and joins the
                 # same outer-loop head. It needs no initialized stride.
-                assert code[pc][1]=='rjmp' and code[pc-2][:3]==(2,'cpse',('r24','r1'))
-                n,op,args,_=code[pc-6]
-                assert (n,op,args[0])==(4,'lds','r24') and int(args[1],0)==img.addr('Printer::printJob')+5
+                # CU062: (uint8_t)(terminal - 1) < 6 accepts exactly the
+                # restricted protocol reasons 1..6. Idle, settings and the
+                # three mechanical states continue ordinary local startup.
+                assert img.sizes['Printer::printJob']==6
+                assert all(pc-off in code for off in (10,6,4,2)),hex(pc)
+                n,op,args,_=code[pc-10]
+                assert (n,op,len(args),args[0])==(4,'lds',2,'r24')
+                assert int(args[1],0)==img.addr('Printer::printJob')+5
+                assert code[pc-6][:3]==(2,'subi',('r24','0x01'))
+                assert code[pc-4][:3]==(2,'cpi',('r24','0x06'))
+                assert code[pc-2][:3]==(2,'brcc',('.+2',))
+                assert code[pc][:2]==(2,'rjmp')
+                # No jump may bypass the load, subtraction or upper bound.
+                guard={pc-6:pc-10,pc-4:pc-6,pc-2:pc-4,pc:pc-2}
+                for src in code:
+                    if code[src][1] in ('ret','reti','ijmp','eijmp'): continue
+                    for target in main_successors(code,src):
+                        if target in guard: assert src==guard[target],(hex(src),hex(target))
                 terminal_boot.append(pc)
                 continue
             assert dest not in reachable and not prelude<dest<head,(hex(pc),hex(dest))
