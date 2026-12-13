@@ -24,7 +24,9 @@
 namespace GCodeCommands {
 namespace {
 
-void dispatchMotion(GCode* com) {
+// Keep the single motion switch in executeGCode. Outlining it adds
+// another register save and stack frame to every G0/G1.
+inline __attribute__((always_inline)) void dispatchMotion(GCode* com) {
     switch (com->G) {
     case 0:
     case 1: queueLinearMove(com); break;
