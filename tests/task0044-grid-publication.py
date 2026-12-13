@@ -5,6 +5,8 @@ import struct
 import sys
 from types import SimpleNamespace
 
+sys.dont_write_bytecode = True
+
 if not __debug__:
     sys.exit("Assertions required")
 here = Path(__file__).resolve().parents[1] / "tools" / "task0032"
