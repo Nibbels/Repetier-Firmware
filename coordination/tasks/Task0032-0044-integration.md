@@ -2,7 +2,7 @@
 
 ## Previous development integration checkpoint — 12 December 2026
 
-The new exact f602 acceptance, retained reference and active PR267/268 disposition are authoritative in [the 13 December checkpoint](#exact-ui-main-acceptance-and-g1-test-composition--13-december-2026).
+See the [13 December acceptance of PR268 and PR269](#g1-main-acceptance-and-compact-geometry-merge--13-december-2026) for the current checkpoint. The prior 12 and 13 December records below preserve the sequence of decisions and results.
 
 Exact Main `64c42da17c0ee4893487846a4f9d5a4b33d03969` is now accepted for its bounded development scope: Canonical [#2842](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49029785714), Native/CMake/Pair [#1278](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49029785691), Supplemental [#1798](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49029785722), all SUCCESS/Attempt1. PR266 head e580a1f8/testmerge ab77093f31a032b7bbc7819ddf53c77b18a0158e passed [#2843](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49030005253), [#1279](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49030005258), [#1799](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49030005296), all SUCCESS/Attempt1. [PR266](https://github.com/Nibbels/Repetier-Firmware/pull/266) is now normally merged/closed on Main `f602147d837869ae81cdd9d4aa1fc15b13d114e1`, parents af0e61ba and e580a1f8. Complete recursive file/mode/blob union verified, all eight intervening excluded Markdown paths preserved, exactly three qualified UI/test changes; resulting firmware tree eb7a3d47370931a9e9ffc13a4f0f727d5b486509, full tree 408f1a00b2a63071d43bb278f74600b8e595b2d6. No other production or test change. New exact Main [Canonical #2844](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49035702437), [Native #1280](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49035702476), [Supplemental #1800](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49035702402) in progress. Do not treat PR measurements as a new Main build or start further functional integration until accepted.
 
@@ -226,6 +226,55 @@ All six actual originals downloaded, sizes/digests, every CRC and unique member 
 **PR269 synchronized, not merged.** New head8f9be89d6027ae96b653643f8a130d46e4b90f79, tested merge b35d9670f62ee85cba0bc2ef5faef3aa59ed20bb, base4e545546; full tree6e5d535080684234f9a84eaa7870829afc442dd6, production tree identical to previously qualified compact Geometry tree4df7d0f8. Verified full file/mode/blob union: 15 incoming EEPROM/test/doc paths disjoint from all12 integrated G1 test paths and newer Main coordination. No other functional change. New combined PR [#2853](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49051238814) / [#1289](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49051238808) / [#1809](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49051238822) pending. Preserve separate exact Main acceptance before production merge. Current selected f602 and1ed95699 external references retained; no redundant raw copies or deletion in this checkpoint.
 
 **Resume:** finish exact4e Main and synchronized269 checks and independent original acceptance, merge269 and qualify exact composition. Extend multistep independent energy/period oracle, actual all-board and full-ring/reduction/stop coverage, complete diagonal/refill development and broader joint E/DMS/IRQ/CPU/domain/stack/path-quality plus CU057/CU062. No hardware/release authorization or further worker.
+
+## G1 Main acceptance and compact Geometry merge — 13 December 2026
+
+**PR268 exact Main push** [4e5455469ca1c07b8d363f132a80808ae53b6054](https://github.com/Nibbels/Repetier-Firmware/commit/4e5455469ca1c07b8d363f132a80808ae53b6054), [#2852](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49051146540) / [#1288](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49051146568) / [#1808](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49051146582) successful. Compared 20 ELF and image members byte for byte with the 95cdf225 original. All matched. The next two prose commits changed only four excluded coordination files. All twelve fresh linked captures on 4e545546 completed with the merged observers and independent consumers, resolving the earlier timeout.
+
+- `x-quarter-96` and `xe-quarter-96` cover 24 and 36 new single-step movements per board. Shared handoffs in RF1000 / RF2000 / RF2000v2 / RF2000-X44 order were 7 / 8 / 8 / 8 and 10 / 9 / 9 / 9. Both RF1000 sets each rejected 14 corruptions.
+- `x-heterogeneous-64-128-256` passed the explicit grid, energy, physical cadence and timer checks across 448 new primary steps per board. These are finite workloads with a prepared prefix.
+
+**PR269** [head 8f9be89d](https://github.com/Nibbels/Repetier-Firmware/commit/8f9be89d6027ae96b653643f8a130d46e4b90f79), tested merge `b35d9670f62ee85cba0bc2ef5faef3aa59ed20bb` on 4e545546, [#2853](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49051238814) / [#1289](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49051238808) / [#1809](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49051238822) successful. Production tree `4df7d0f8ecb98a90af89205ba214e60b104aae4a` and 20 Canonical ELF/image members match d63f9373. Eight 25-to-21-byte recovery and second-boot results plus four M206 calibration/travel checks passed. Shared XY stays at P2083. Retired addresses are rejected. The eight contiguous free bytes span 0x0838 through 0x083F. A former 25-byte Geometry record, including the zero placeholder, triggers geometry recovery and mesh invalidation without migrating the lower bank. [Map](../../docs/task0044-xy-calibration.md#handover-0032).
+
+| Original ZIP | Artifact | Bytes | SHA-256 |
+|---|---:|---:|---|
+| 4e545546 Canonical | 16650249132 | 83355453 | 8bb679f920dfe6e58d5bec2cdc476eeec1dd1129ddd30a471d83b83cec9039b5 |
+| 4e545546 Native | 16650448072 | 30820761 | 2d8a5d83a642e46c7fe743ccc6e9e2ab82926929223a692b200cd25cb236e5e3 |
+| b35d9670 Canonical | 16650394071 | 83346408 | 3543d09cba61dfa74ef9ac38fbca81b61096367c3eb7ac6318ff7b66d03cbef6 |
+| b35d9670 Native | 16650084172 | 30815787 | 1c69546d8f62727c51776342fc33197ad1a4a017841a378a3567f9c2ed560510 |
+| bbf6d699 Canonical | 16652538322 | 83347079 | 8e5d01146d15c30fbd7b168fb94b55138f6d780575244a177086ab99f4f6d511 |
+| bbf6d699 Native | 16652493479 | 30815632 | cd3cb51b3f3f6ed2a218e6d6fa10d2fa605bb5a1246b99b0a8e1e67c379fbe7b |
+
+All three pairs downloaded and independently rechecked. ZIP lengths, digests, uniqueness and CRCs matched. Per pair we verified both summaries, 796 staged source files against Git, 148 archived source files, 21 SHA-bound reports, image/ELF/map and A73 member digests, 204 native object files, four CMake bindings and 36 boot cases per board including both reserves. The first parallel checks ran into local memory limits. The full Advance report was checked with a streaming parser and the Main audit and transport runs completed one at a time. The final-byte comparison including six negative controls reproduced the hosted result after accounting for the internal Native packaging digest. SRAM and Flash figures match the [preceding table](#exact-xy-main-acceptance-g1-test-merge-and-compact-geometry-synchronization--13-december-2026).
+
+**Integration.** [PR269](https://github.com/Nibbels/Repetier-Firmware/pull/269) merged normally at [bbf6d6997d64aa18b4d17cad9f939bacbf1824d0](https://github.com/Nibbels/Repetier-Firmware/commit/bbf6d6997d64aa18b4d17cad9f939bacbf1824d0), parents 7da6d6ae and 8f9be89d. Verified the full recursive file/mode/blob union of the incoming 15 paths and four disjoint later coordination paths. Tree `d1c13f6102c389eeda39afc42a73b9b716a81674`. The production tree matches the tested merge. Exact push [#2856](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49054912467), [#1292](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49054912723) and [#1812](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49054912390) passed.
+
+All 20 ELF and image members matched b35d9670 byte for byte. In RF1000 / RF2000 / RF2000v2 / RF2000-X44 order, Flash was 245364 / 252872 / 252832 / 247856 bytes. The saving compared with 4e545546 was 36 / 40 / 40 / 36 bytes. This leaves 8332 / 824 / 864 / 5840 extra bytes after both reserves. Static SRAM was 5457 / 5600 / 5620 / 5466 and conditional free SRAM 886 / 766 / 746 / 869 bytes. Final pair JSON SHA-256 was `4c8e22dd6d860363f92146c70196906c956d8403302b67d0a7502548bff3bde0`. The next commit fb391c03 changed only two excluded coordination files. Neither that revision nor subsequent prose-only updates claim an exact rebuild.
+
+Existing f602 and 1ed95699 references remain. Keep the exact IDs and input recipe here, without bulk copies of equivalent runs. [Powered and unpowered RF2000v2 results](Task0032-transport-cut.md) and [CU062 coordination](../cleanup/CU-062-window.md) use this baseline.
+
+## Eight-step Timer1 verification — 13 December 2026
+
+[2a27e6ed](https://github.com/Nibbels/Repetier-Firmware/commit/2a27e6ed9c9984eadcd0b944d144a15e5147f651) adds passive boundary capture. [7c8730fc](https://github.com/Nibbels/Repetier-Firmware/commit/7c8730fc1a76d622097689fee028ef8ca5e9fb8f) reconstructs the clock, refill estimator, X limits, grid and shared energy ledger. [93b4db3a](https://github.com/Nibbels/Repetier-Firmware/commit/93b4db3a1c04d9a0b8242ce62bbcff19d33a97fa) adds host controls. All three are detached test checkpoints. Overlay of five test files on the b35d9670 inputs matched Git blobs. No production edits. The original control with and without capture on RF1000 d63f9373 agreed on the existing execution trace. Fresh b35d9670 results follow.
+
+Each `x-eight-128` run consumed 1792 bytes, 128 logical X moves with 1024 new steps and three prepared 144-step prefixes. The independent consumers checked 1456 physical rises and falls, 127 joins, 1025 Timer1 boundaries and 1024 new logical arms per board. They rejected eight physical ownership and eight numerical/timer corruptions per board. Eight single-step X/XE and four heterogeneous regressions also passed on this archive.
+
+| Board | Shared | Publications | Reuses | Peak of 40 | Grid transactions | Min gap excess | Period stores | Period reuses | Min compare margin | Extensions | Max extension | Capture SHA-256 prefix |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| RF1000 | 60 | 68 | 28 | 28 | 67 | 459 | 861 | 163 | 38 | 1 | 251 | f856cee3599b95e4 |
+| RF2000 | 60 | 68 | 28 | 29 | 67 | 459 | 831 | 193 | 38 | 1 | 251 | d666f12cd09cf46d |
+| RF2000v2 | 60 | 68 | 28 | 26 | 67 | 459 | 867 | 157 | 38 | 1 | 248 | 9f0d86303d6aa6ca |
+| RF2000-X44 | 60 | 68 | 28 | 29 | 67 | 459 | 839 | 185 | 38 | 1 | 280 | eafa60f318dc1135 |
+
+Gap excess, compare margin and extension are observed CPU clocks. The declared warm prefix, fixed feed and axis, full stopping horizon and bounded occupancy are material. No general queue, admission, positive E, reduced-rate, abort, deadline, stack, hardware or release qualification.
+
+### Full queue with a slower prefix
+
+The [a10bf0b3 detached test revision](https://github.com/Nibbels/Repetier-Firmware/commit/a10bf0b3c898c3cb0958d8636e10dd7aff02c5b9) adds the sixth file change. Use only the six test and observer files on the verified production base. Its earlier ancestry is unrelated to integration. The host grid/energy checks passed. All four archived b35d9670 ELFs reached **40 occupied slots out of 40** for `x-eight-128-slow-prefix-1000`. The same 128 new eight-step X moves follow three 144-step prefixes with maximum 1000 instead of 5000. Each run checked 1456 rises and falls, 1025 Timer1 boundaries and all 127 joins. Each rejected eight ownership and eight numeric/timer mutations.
+
+Each execution produced 59 shared handoffs, 69 new publications, 29 reuses, 68 grid transactions, 857 period stores and 167 reuses. The smallest gap excess was 459 cycles and minimum compare margin 38. The single extension per board was 602 / 588 / 248 / 250 cycles. Capture SHA-256 prefixes in board order were `911558fc6dd289d1`, `e2b15884db6b6e65`, `62817ec90ac7cc3a` and `6bf1632a21a2ec12`.
+
+RF1000 took two Timer0 services between the restoring OUT and RET of the sampled millis routine. The observer checks the 24-byte instruction sequence, 16 foreground cycles and masked interval [2, 11) separately from actual IRQ time. The sampled value is already fixed. RF2000-X44 had a TX register store simultaneous with frame 19 completion at cycle 316096. Both complete orderings passed with identical motion capture. This is finite full occupancy on a prescribed X input. Multistep XE, arbitrary arrivals, diagonal and dominant-axis changes, reduced feed, stop paths and joint qualification remain open.
 
 ## Historical initial integration snapshot (superseded by current checkpoint)
 

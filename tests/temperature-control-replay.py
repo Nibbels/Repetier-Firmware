@@ -1738,6 +1738,7 @@ int main(int argc, char** argv) {
         assert(now - started == 13100);
         allOff();
 #include "cu057-heater-wait-witness.inc"
+#include "cu057-convergence.inc"
     } else if (!std::strncmp(name, "wait-policy-", 12)) {
         using Mode = TemperatureController::WaitMode;
         using Result = TemperatureController::WaitResult;
@@ -2316,6 +2317,11 @@ def main():
         "unsupported", "no-rise", "hold-drift", "pwm", "watchdog", "wait",
         "wait-stale-hotend", "wait-stale-bed", "wait-stale-all", "wait-stale-resume", "wait-stale-low",
         "stop-target-admission", "passive-target-policy", "passive-target-absolute",
+        "convergence-heat-after-ready", "convergence-heat-after-wait",
+        "convergence-heat-control", "convergence-heat-wait", "convergence-heat-pause",
+        "convergence-heat-slow", "convergence-heat-slow-all",
+        "convergence-cool-wait", "convergence-cool-pause", "convergence-cool-slow",
+        "convergence-cool-slow-all", "convergence-cool-slow-hotend",
         "cu057-no-rise", "cu057-plateau-hotend", "cu057-plateau-wrap", "cu057-phase-gap",
         "cu057-plateau-bed", "cu057-plateau-pause", "cu057-plateau-all", "cu057-slow-bed",
         "cu057-cooling", "cu057-cooling-stalled",
@@ -2384,7 +2390,9 @@ def main():
                         "-I", str(FW), "-I", str(work), "-I", str(FW.parent / "tests"), *source_files, "-o", str(exe)]
             subprocess.run(compiler, check=True)
             selected = scenarios + absolute_limits(tools) + (("dual-invalid","cooler-t1-target-tune") if tools > 1 else ()) + tuple(
-                f"hold-window-{channel}{suffix}" for channel in range(tools + 1) for suffix in ("", "-wrap"))
+                f"{case}-{channel}{suffix}" for case in ("hold-window", "cu057-entry", "cu057-rise")
+                for channel in range(tools + 1) for suffix in ("", "-wrap")) + tuple(
+                f"cu057-cross-{channel}-{arrival}" for channel in range(tools + 1) for arrival in (130, 131))
             for scenario in selected:
                 subprocess.run([str(exe), scenario], check=True, timeout=10)
             print(f"{board} / {tools} hotend(s): {len(selected)} cases passed", flush=True)

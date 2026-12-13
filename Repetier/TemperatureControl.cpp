@@ -509,7 +509,7 @@ void Extruder::manageTemperatures() {
             // Clamp in float before converting to the AVR's narrow integer type.
             const float duty = RMath::clamp(pd + act->tempIState, 0.0f, float(act->pidMax));
             output = static_cast<uint8_t>(duty);
-            if (!act->isDecoupleHold() && error > DECOUPLING_TEST_MAX_HOLD_VARIANCE && output > 0)
+            if (!act->isDecoupleHold() && error > TemperatureController::decoupleHoldEntryC && output > 0)
                 act->startFullDecoupleTest(time);
             else
                 act->startHoldDecoupleTest(time);
