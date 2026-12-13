@@ -50,12 +50,45 @@ PROBE uint32_t xyPeriod(uint16_t d, uint8_t excess) {
     return uint32_t(t)+(upper>>1);
 }
 
+#ifdef NORMALIZED_XY
+#include "xy_normalized.inc"
+#endif
+
 #ifdef __AVR__
 // Keep a data section so the linked-image reader can initialize SRAM.
 volatile uint8_t probeAnchor=1;
 int main() { return probeAnchor; }
 #else
 int main() {
+#ifdef NORMALIZED_XY
+    double peak[150]={}, maximum=0;
+    unsigned allowed=0;
+    for (unsigned n=1; n<=64; ++n) {
+        for (unsigned m=0; m<=n; ++m) {
+            const unsigned b=xyDiscount(n,m), q=512-b;
+            const uint64_t exact=uint64_t(n*n+m*m)<<17;
+            assert(b<=149 && uint64_t(q-1)*(q-1)*n*n<exact && exact<=uint64_t(q)*q*n*n);
+            const double ratio=q*n/std::sqrt(double(exact));
+            if (ratio>peak[b]) peak[b]=ratio;
+        }
+    }
+    for (unsigned b=0;b<=149;++b) {
+        const unsigned k=512-b;
+        for (unsigned d=1;d<=62500;++d) {
+            const uint64_t p=normalizedPeriod(d,b), t=(32000000ULL+d-1)/d;
+            const uint64_t ref=d<489 ? (62500ULL*k+d-1)/d : (t*k+511)/512;
+            assert(p==ref && p*d>=62500ULL*k && p<=32000000);
+            // Independently cap each virtual root before period lookup.
+            if (d>2*(31250u*k/512)) continue;
+            assert(p>=512);
+            ++allowed;
+            const double ratio=double(p)*d/(62500u*k)*peak[b];
+            if (ratio>maximum) maximum=ratio;
+        }
+    }
+    std::printf("normalized 2144 pairs, 9375000 periods, %u admitted, max excess %.6f%%\n",
+                allowed,(maximum-1)*100);
+#endif
     unsigned pairs=0, factors=0, periods=0, worstN=0, worstM=0, worstD=0, worstK=0;
     unsigned representativeN[214]={}, representativeM[214]={};
     bool reachable[214]={};
