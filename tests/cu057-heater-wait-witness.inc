@@ -42,7 +42,24 @@
             assert(c.heatingRequested() && c.withinTargetTolerance(2));
         }
         const millis_t started = now;
-        if (slowBed) {
+        if (gap) {
+            // First valid pass must arm Full even at +19.5 C. Confirm the
+            // original window survives every fresh sample until the trip.
+            duringWait = [] {
+                if (visits == 1) return;
+                auto& h = extruder[0].tempControl;
+                if (visits == 2) {
+                    std::printf("CU057 entry: error %.3f, duty %u, full %u, hold %u\n",
+                                double(h.targetTemperatureC - h.currentTemperatureC),
+                                unsigned(HAL::outputDuty(0)), unsigned(h.isDecoupleFull()),
+                                unsigned(h.isDecoupleHold()));
+                    std::fflush(stdout);
+                }
+                assert(h.readingFresh() && HAL::outputDuty(0) > 0);
+                assert(h.isDecoupleFull() && !h.isDecoupleHold() && "positive +19.5 C must arm Full");
+                assert(now - h.lastDecoupleTest == (visits - 1) * 100);
+            };
+        } else if (slowBed) {
             // ~0.12 C/s nominal raw slope; each 12 s window has six
             // raw increments. This is a synthetic healthy slow-heating
             // control, not a measured physical RFx000 heat-up curve.
@@ -89,9 +106,14 @@
                     double(heater.currentTemperatureC), unsigned(HAL::outputDuty(heater.pwmIndex)),
                     unsigned(ThermalEmergency::faultLedger().first().cause),
                     unsigned(heater.isDecoupleFull()), unsigned(heater.isDecoupleHold()));
-        if (noRise) {
-            assert(elapsed > 12000 && elapsed < 15000);
-            assert(ThermalEmergency::faultLedger().first().cause == Cause::NoRise);
+        if (noRise || gap) {
+            // First service at 100 ms, strict >12 s, eleventh fault at +13.1 s.
+            assert(elapsed == 13200 && visits == 132);
+            const auto& first = ThermalEmergency::faultLedger().first();
+            assert(first.cause == Cause::NoRise && first.channel == heater.pwmIndex);
+            assert(first.evidence.windowMs == 13100 && first.evidence.admittedDuty > 0);
+            assert(first.evidence.threshold == 1 && first.evidence.deltaC == 0);
+            assert(first.evidence.targetC == target && first.evidence.measuredC == initial);
             assert(Printer::heatWaitCalls == 1 && !Printer::heatWaitStops);
             assert(!Printer::printJob.heatWaitEmergency() && !Printer::idleStatus.schedules);
             allOff();
@@ -121,10 +143,9 @@
                 // immediately before the operational terminal cut.
                 assert(elapsed == 300100 && visits == 3001);
                 assert(Printer::targetBeforeHeatWaitCut[heater.pwmIndex] == target);
-                if (gap || coolingStalled) {
+                if (coolingStalled) {
                     assert(!Printer::fullBeforeHeatWaitCut[heater.pwmIndex] && !Printer::holdBeforeHeatWaitCut[heater.pwmIndex]);
-                    if (coolingStalled) assert(!Printer::dutyBeforeHeatWaitCut[heater.pwmIndex]);
-                    else assert(Printer::dutyBeforeHeatWaitCut[heater.pwmIndex] > 0);
+                    assert(!Printer::dutyBeforeHeatWaitCut[heater.pwmIndex]);
                 } else {
                     assert(Printer::holdBeforeHeatWaitCut[heater.pwmIndex] && Printer::dutyBeforeHeatWaitCut[heater.pwmIndex] > 0);
                 }
