@@ -43,7 +43,7 @@ bool waitBounded(TwiTransfer& transfer, uint32_t started, Service service) {
         }
         if (service == Service::Mesh && now != servicedAt) {
             servicedAt = now;
-            if (!EEPROM::serviceMeshIO()) {
+            if (!EEPROM::serviceMeshIO(/*frameActive=*/true)) {
                 transfer.cancel();
                 return false;
             }

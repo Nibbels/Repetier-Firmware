@@ -47,10 +47,8 @@ def paired(a,b):
         return 'ok' if x['complete'] else 'loss'
     totals=Counter(status(row['before'])+' -> '+status(row['after']) for row in rows)
     # Do not let a successful average hide an individual regression.
-    assert totals=={'ok -> ok':49,'loss -> ok':5,'loss -> loss':12}
-    earlier=[(v['mode'],v['feed'],v['offset'],v['lossShift']) for v in rows
-             if v['lossShift'] is not None and v['lossShift']<0]
-    assert earlier==[('off',75,0,-44801),('on',75,0,-121)]
+    assert totals=={'ok -> ok':54,'loss -> loss':12}
+    assert all(v['before']==v['after'] for v in rows)
     failed=[(v['mode'],v['feed'],v['offset']) for v in rows if not v['after']['complete']]
     assert [(f,o) for m,f,o in failed if m=='off']==[(60,0),(75,0)]
     assert [(f,o) for m,f,o in failed if m=='on']==[

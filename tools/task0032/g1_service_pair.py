@@ -9,8 +9,8 @@ import zlib
 
 from g1_combined_matrix import BOARDS, DIGEST, SHA, cases, name
 
-REFERENCE = 'f4dad8f765894db9f072367372df688baebba87e'
-REFERENCE_ZIP = 'c9e9ab30a25039747eb47bdfa97b97ce896982aed5ad374534bc07df8710ec6d'
+REFERENCE = '2f8c5deafdc95e909f8a57e02f760ab8058b1026'
+REFERENCE_ZIP = '582ae921b82f348d09ed2c4c3600b50765a6986d11f870d1e78eff6ab3aafea8'
 
 
 def ledger(path, commit, digest):

@@ -57,7 +57,7 @@ def display(r,job,row,commit):
             gaps.append(hi['rise']-last)
         last=lo['fall']
     assert min(gaps)>=5120
-    assert max(per_visit)==(1 if commit==SHA else 5)
+    assert max(per_visit)==1
     assert sum(per_visit)==len(sent)
     wall=[c['end']-c['start'] for c in calls]
     own=[clock.elapsed(c['end'])-clock.elapsed(c['start']) for c in calls]
@@ -87,7 +87,7 @@ def pair(old,new):
         assert x['transport']['inputSha256']==y['transport']['inputSha256']
         lhs=measure(old,job,x,REFERENCE,REFERENCE_ZIP)
         rhs=measure(new,job,y,SHA,DIGEST)
-        assert lhs['controllers']==rhs['controllers']
+        assert lhs==rhs
         pairs.append(dict(job=name(job),before=lhs,after=rhs))
     assert pairs
     return dict(reference=REFERENCE,candidate=SHA,pairs=pairs,releaseProof=False)

@@ -398,8 +398,13 @@ void EEPROM::meshTransferFault() {
     if (!Printer::printJob.machineFaulted())
         failSettings(Result::TransportFault);
 }
-bool EEPROM::serviceMeshIO() {
+bool EEPROM::serviceMeshIO(bool frameActive) {
     device.service();
+    // Only at a frame boundary, including the gap after a completed
+    // address NACK. A page already sent may still be programming.
+    // Stop before retry/readback or RAM publication, never mid-frame.
+    if (!frameActive && GCodeInput::transportFailed() && settingsReady())
+        Printer::stopForTransportFault();
     return !Printer::printJob.machineFaulted();
 }
 void EEPROM::storeSenseOffsetSettings(int16_t digits,int16_t micrometers,bool saveDigits,bool saveMaximum) {
