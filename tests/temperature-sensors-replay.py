@@ -36,6 +36,7 @@ HARNESS = r'''
 // The host retains native pointer width but preserves signed 16-bit table data.
 static_assert(sizeof(short) == 2 && sizeof(float) == 4, "host widths");
 static uint8_t pgm_read_byte(const uint8_t* p) { return *p; }
+static inline float pgm_read_float(const float* p) { return *p; }
 static int16_t pgm_read_word(const int16_t* p) { return *p; }
 template<class T> static const T* pgm_read_word(const T* const* p) { return *p; }
 static unsigned reads, ticketReads;

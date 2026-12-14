@@ -86,7 +86,7 @@ def review_ack_only_source(root):
         # Include the preview state: the cached prefix starts empty and
         # covers only unread bytes already proved free of emergency markers.
         ("GCodeInput.cpp","struct ReceiveFrame {","// Embedded flash commands use",
-         "75739a93f97a068d0444917ecedd8cea57d9875689028a9652ef20f0b8d9c837"),
+         "8be53a2ef2612f1fcb1f56c8144537fdff85d129d7070551db4cce2db8da86ba"),
         ("GCodeInput.cpp","enum class LineOrder","static bool receiveReady()",
          "00d6aefa668b090869afc82da12188a94524294e32bfdc8db4bf913d2b08d5e1"),
         # A bulk RX discard must invalidate the proof before resend publication.
