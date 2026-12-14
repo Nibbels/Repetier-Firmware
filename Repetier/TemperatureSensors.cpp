@@ -198,30 +198,42 @@ constexpr float calibrationSlope(uint8_t point) {
         / float(temperatureCalibrationPoints[point] - (point ? temperatureCalibrationPoints[point-1] : 0));
 }
 
-constexpr float calibrationSlopes[] PROGMEM = {
-    calibrationSlope(0), calibrationSlope(1), calibrationSlope(2),
-    calibrationSlope(3), calibrationSlope(4), calibrationSlope(5)
+// Keep the values consumed by the control loop in their arithmetic type.
+// Loading a float from flash avoids repeated AVR integer conversions.
+struct CalibrationSegment {
+    float high;
+    float highOffset;
+    float slope;
 };
-static_assert(sizeof(calibrationSlopes) / sizeof(float) == temperatureCalibrationCount,
-              "Each calibration segment needs one slope");
+
+constexpr CalibrationSegment calibrationSegment(uint8_t point) {
+    return {float(temperatureCalibrationPoints[point]), float(temperatureCalibrationOffsets[point]),
+            calibrationSlope(point)};
+}
+
+constexpr CalibrationSegment calibrationSegments[] PROGMEM = {
+    calibrationSegment(0), calibrationSegment(1), calibrationSegment(2),
+    calibrationSegment(3), calibrationSegment(4), calibrationSegment(5)
+};
+static_assert(sizeof(calibrationSegments) / sizeof(CalibrationSegment) == temperatureCalibrationCount,
+              "Each calibration point needs one segment");
 
 float calibratedSensorTemperature(float sensorCelsius) {
-    constexpr bool needsCorrection = hasTemperatureCalibration();
-    if (!needsCorrection)
+    if (!hasTemperatureCalibration())
         return sensorCelsius;
 
     // The curve starts at (0 °C, 0 °C offset) and keeps the last offset above the final point.
-    uint8_t low = 0;
-    int8_t lowOffset = 0;
-    for (uint8_t point = 0; point < temperatureCalibrationCount; ++point) {
-        const uint8_t high = pgm_read_byte(&temperatureCalibrationPoints[point]);
+    float low = 0;
+    float lowOffset = 0;
+    for (const auto& segment : calibrationSegments) {
+        const float high = pgm_read_float(&segment.high);
         if (sensorCelsius < high) {
-            const float slope = pgm_read_float(&calibrationSlopes[point]);
+            const float slope = pgm_read_float(&segment.slope);
             const float offset = slope * (sensorCelsius - low) + lowOffset;
             return sensorCelsius + offset;
         }
         low = high;
-        lowOffset = static_cast<int8_t>(pgm_read_byte(reinterpret_cast<const uint8_t*>(&temperatureCalibrationOffsets[point])));
+        lowOffset = pgm_read_float(&segment.highOffset);
     }
     return sensorCelsius + lowOffset;
 }
