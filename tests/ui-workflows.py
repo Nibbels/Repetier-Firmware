@@ -556,7 +556,13 @@ public:
     uint8_t rowGuard=0xa5;
     std::string lcd[UI_ROWS];
     int row=-1;
+    // Each simulated visit is eligible. The GPIO replay covers early
+    // returns at every clock phase and the rollover between two bytes.
+    uint32_t lcdLastWrite=0;
+    uint32_t micros() const { return lcdLastWrite+324; }
     void lcdWriteByte(int v,int mode) {
+        lcdLastWrite=micros();
+        if (mode==1) return lcdPutChar(char(v));
         ++bytes; assert(mode==0); row=-1;
         for(int i=0;i<UI_ROWS;i++) if(v==128+LCDLineOffsets[i]) row=i;
         assert(row>=0); visited.push_back(row); lcd[row].clear();
@@ -599,6 +605,7 @@ public:
     void loadNormalCharacters() { normalCharacters_=true; }
     static constexpr int LCD_CLEAR = 1;
     void lcdCommand(int command) {
+        if (command>=128) return lcdWriteByte(command,0);
         assert(command==LCD_CLEAR);
         ++bytes; row=-1;
         for(auto& line:lcd) line.clear();
@@ -626,7 +633,7 @@ public:
     void redraw(){
         refreshPage();
         for(unsigned visits=0;rowsRemaining_ || resetPhase_ || transmitColumn_;++visits) {
-            assert(visits<UI_ROWS*(UI_COLS/4)+10);
+            assert(visits<UI_ROWS*(UI_COLS+1)+10);
             serviceDisplay();
         }
         assert(rowsRemaining_==0);
@@ -1946,7 +1953,7 @@ static void physicalConfirmation() {
     panel.menuLevel=1; panel.menu[1]=&ui_menu_pid_choose_robust_ack;
     panel.changeSwitchCase(UI_ACTION_CHOOSE_PID_ROBUST,1);
     assert(panel.confirmation_ && panel.confirmationRows_==UI_ROWS);
-    for(unsigned i=0;i<UI_ROWS*UI_COLS/4;++i){
+    for(unsigned i=0;i<UI_ROWS*(UI_COLS+1);++i){
         panel.mainSwitchCase(UI_ACTION_OK);
         assert(panel.confirmation_ && !panel.finished);
         panel.refreshPage(); // periodic updates cannot postpone a confirmation
@@ -1962,7 +1969,7 @@ static void physicalConfirmation() {
     EEPROM::pending=EEPROM::ackOK=true;
     EEPROM::ackCalls=0;
     panel.showMessage("Info",EEPROM::recoveryDialogTag(),"verify","OK");
-    for(unsigned i=0;i<UI_ROWS*UI_COLS/4;++i){
+    for(unsigned i=0;i<UI_ROWS*(UI_COLS+1);++i){
         panel.mainSwitchCase(UI_ACTION_OK); assert(!EEPROM::ackCalls);
         panel.serviceDisplay();
     }
@@ -1997,17 +2004,18 @@ static void partialPageChanges() {
     UIDisplay panel;
     panel.pushMenu((void*)&oldPage);
     panel.serviceDisplay();
-    assert(panel.lcd[0]=="aaaa");
-    for (unsigned block = 1; block < 2*UI_ROWS*(UI_COLS/4); ++block) {
+    assert(panel.lcd[0].empty() && panel.transmitColumn_==1);
+    for (unsigned block = 1; block < 2*UI_ROWS*(UI_COLS+1); ++block) {
         const bool open = block & 1;
         if (open) panel.pushMenu((void*)&newPage);
         else panel.menuEsc();
         panel.refreshPage(); // ordinary telemetry must preserve navigation invalidation
         panel.serviceDisplay();
-        const unsigned row = (block / (UI_COLS/4)) % UI_ROWS;
-        const unsigned column = (block % (UI_COLS/4)) * 4;
+        const unsigned row = (block / (UI_COLS+1)) % UI_ROWS;
+        const unsigned column = block % (UI_COLS+1);
         assert(panel.visited.back()==row);
-        assert(panel.lcd[row].substr(column,4)==std::string(4, open ? 'b' : 'a'));
+        assert(panel.lcd[row].size()==column);
+        if(column) assert(panel.lcd[row].back()==(open ? 'b' : 'a'));
     }
     panel.redraw();
     for (const auto& line : panel.lcd) assert(line==std::string(UI_COLS,'b'));
@@ -2022,7 +2030,7 @@ static void partialPageChanges() {
         for(auto& c:text) if(c==8)c=0;
         text.resize(UI_COLS,' ');
         actual.serviceDisplay();
-        assert(actual.lcd[row].substr(column,4)==text.substr(column,4));
+        assert(actual.lcd[row].size()==column && actual.lcd[row].back()==text[column-1]);
     };
     UIDisplay status;
     status.pushMenu((void*)&oldPage);
@@ -2036,10 +2044,12 @@ static void partialPageChanges() {
 
     UIDisplay message;
     message.showMessage("Info", "Heat bed scan", "Measuring pressure", nullptr);
-    for (unsigned i=0; i<2*(UI_COLS/4)+1; ++i) message.serviceDisplay();
+    for (unsigned i=0; i<2*(UI_COLS+1)+5; ++i) message.serviceDisplay();
     assert(message.lcd[2]=="Meas");
     message.showMessage("Error", "Heat bed scan", "Scan aborted", nullptr);
     checkNextBlock(message);
+    assert(message.lcd[2].substr(4)==" ");
+    for(unsigned i=0;i<3;++i) message.serviceDisplay();
     assert(message.lcd[2].substr(4)==" abo");
 
     UIDisplay scrolling;
@@ -2059,10 +2069,10 @@ static void displayServiceOrder() {
     assert(panel.visited.empty());
     panel.postTemperatureAfterRow=0;
     for(unsigned row=0;row<UI_ROWS;++row) {
-        for(unsigned block=0;block<UI_COLS/4;++block){
+        for(unsigned block=0;block<UI_COLS+1;++block){
             const auto before=panel.bytes;
             panel.serviceDisplay();
-            assert(panel.bytes-before==(block?4u:5u));
+            assert(panel.bytes-before==1);
             assert(panel.visited.size()==row+1 && panel.visited.back()==row);
         }
         assert(HAL::temperatureDue && !Extruder::thermalPasses);
@@ -2074,18 +2084,18 @@ static void displayServiceOrder() {
 
     // Every logical row still reaches the panel under continuous requests.
     for(unsigned i=0;i<12;++i){
-        for(unsigned block=0;block<UI_COLS/4;++block){
+        for(unsigned block=0;block<UI_COLS+1;++block){
             panel.refreshPage(); panel.serviceDisplay();
             assert(panel.visited.back()==i%UI_ROWS);
         }
     }
     panel.refreshPage(); panel.serviceDisplay();
-    assert(panel.transmitColumn_==4);
+    assert(panel.transmitColumn_==1);
     Printer::printJob.terminal=true;
     assert(ThermalEmergency::faults.record(0, ThermalEmergency::Cause::SensorInvalid, {}));
     const char* faultRows[] = {"THERMAL ERROR", "E0:SENSOR", "E0:?/? C", "CHECK SERIAL LOG"};
     for(unsigned row=0;row<UI_ROWS;++row){
-        for(unsigned block=0;block<UI_COLS/4;++block){
+        for(unsigned block=0;block<UI_COLS+1;++block){
             panel.refreshEmergencyPage(); panel.serviceDisplay();
             assert(panel.visited.back()==row);
         }

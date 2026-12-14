@@ -26,7 +26,7 @@ class PanelLcd:
                 assert int(args[0],0)+0x20==addr and 1<<int(args[1],0)==mask
             assert pc not in self.sites
             self.sites[pc]=(pin,masked)
-        site(self.byte,0x1e,'rs',True)
+        site(self.byte,0x12,'rs',True)
         site(self.nibble,0x04,'d4',False,'sbi')
         site(self.nibble,0x14,'d5',True)
         if img.board=='RF1000':

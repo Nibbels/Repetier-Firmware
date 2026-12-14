@@ -174,8 +174,8 @@ constexpr uint8_t LCD_5X7 = LCD_CONFIGURATION | 0x00;
 constexpr uint8_t LCD_SETCGRAMADDR = 0x40;
 }
 
-#define lcdPutChar(value) lcdWriteByte(value, 1)
-#define lcdCommand(value) lcdWriteByte(value, 0)
+#define lcdPutChar(value) lcdWriteBlocking(value, 1)
+#define lcdCommand(value) lcdWriteBlocking(value, 0)
 
 static const uint8_t LCDLineOffsets[] PROGMEM = UI_LINE_OFFSETS;
 static const char versionString[] PROGMEM = UI_VERSION_STRING;
@@ -221,13 +221,21 @@ void lcdWriteNibble(uint8_t value) {
 
 } // lcdWriteNibble
 
-void lcdWriteByte(uint8_t c, uint8_t rs) {
-    HAL::delayMicroseconds(320); // The LCD R/W line is tied low.
+// R/W is tied low. Measure from after the second falling edge, including
+// the last byte of a synchronous reset, glyph upload or startup screen.
+static uint32_t lcdLastWrite;
 
+void lcdWriteByte(uint8_t c, uint8_t rs) {
     lcdWrite<UI_DISPLAY_RS_PIN>(rs);
     lcdWriteNibble(c >> 4);
     lcdWriteNibble(c & 0x0f);
+    lcdLastWrite = micros();
 } // lcdWriteByte
+
+static void lcdWriteBlocking(uint8_t c, uint8_t rs) {
+    HAL::delayMicroseconds(320);
+    lcdWriteByte(c, rs);
+}
 
 // M117 is literal panel text: bytes 1..7 keep their established normal bitmaps.
 // Slot 0 is the selection triangle; 0x08 can traverse the text buffers safely.
@@ -345,7 +353,7 @@ void UIDisplay::printRow(uint8_t r, const char* txt) {
     if (r >= UI_ROWS)
         return;
 
-    lcdWriteByte(128 + HAL::readFlashByte((const char*)&LCDLineOffsets[r]), 0);
+    lcdCommand(128 + HAL::readFlashByte((const char*)&LCDLineOffsets[r]));
     uint8_t col = 0;
     while (*txt && col < UI_COLS) {
         const uint8_t value = *txt++;
@@ -621,6 +629,13 @@ void UIDisplay::serviceDisplay() {
         resetPhase_ = 3;
         return;
     }
+    // micros() resolves 4 us. One extra tick covers the sampling phase.
+    // Yield to the main loop, including RX, while the LCD is still busy.
+    const uint32_t elapsed = micros() - lcdLastWrite;
+    // If more than one overflow was pending, the 8-bit Timer0 sample
+    // can step backwards by up to 255 ticks. Defer those samples too.
+    if (elapsed < 324 || elapsed > uint32_t(-1024))
+        return;
     if (!transmitColumn_ || rowNeedsFormatting_) {
         if (emergencyPage_)
             renderEmergencyRow(nextRow_);
@@ -634,20 +649,18 @@ void UIDisplay::serviceDisplay() {
         if (!transmitColumn_) {
             --rowsRemaining_;
             lcdWriteByte(128 + pgm_read_byte(&LCDLineOffsets[nextRow_]), 0);
+            transmitColumn_ = 1;
+            return;
         }
     }
-    // Navigation replaces the unsent suffix at the existing physical cursor.
-    // The full redraw also replaces the old prefix on the next pass. Four
-    // characters plus at most one address keep the LCD waits at <= 1.6 ms.
-    for (uint8_t n = 0; n < 4; ++n) {
-        const uint8_t value = printCols[transmitColumn_++];
-        lcdPutChar(value == 8 ? 0 : value);
-        if (transmitColumn_ == UI_COLS) {
-            transmitColumn_ = 0;
-            if (confirmationRows_) --confirmationRows_;
-            nextRow_ = (nextRow_ + 1) % UI_ROWS;
-            break;
-        }
+    // Zero selects the row address. Values 1..UI_COLS select the next
+    // character, so navigation can even replace the first pending byte.
+    const uint8_t value = printCols[transmitColumn_ - 1];
+    lcdWriteByte(value == 8 ? 0 : value, 1);
+    if (transmitColumn_++ == UI_COLS) {
+        transmitColumn_ = 0;
+        if (confirmationRows_) --confirmationRows_;
+        nextRow_ = (nextRow_ + 1) % UI_ROWS;
     }
 } // serviceDisplay
 
