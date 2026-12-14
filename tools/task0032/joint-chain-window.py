@@ -43,6 +43,9 @@ def review_ack_only_source(root):
     # Task0032 RX: Fletcher is reduced after <=21 bytes, with a
     # 64493 worst second sum. Comment bytes never extend the frame.
     # Replay remains foreground-owned, sticky loss checked per byte.
+    # No TX writer intervenes between reads except requestResend, which
+    # rechecks both failures. Only comment body bytes skip append. They
+    # still advance the tail, prefix and visit budget, including on wrap.
     # Preview remembers only impossible ASCII/binary M starts. A split
     # marker stays live, a possible one still requires the whole prefix.
     spans=(
@@ -74,7 +77,7 @@ def review_ack_only_source(root):
         # CU-070 drops the unused counter snapshot/restore; failed candidates
         # still restore currentLineNumber and discard unadmitted borrowed text.
         ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
-         "3966bc21979f360f6de5dd76c2d153ff6c3f7441ad434a9414ea37aa60865d51"),
+         "abfb4bb28204403297ca166c871d08d099d09677d5536bf43be70226201bd37d"),
         # A uint32 has at most ten decimal digits. The ACK buffer reserves
         # three bytes for its prefix and two for CRLF before publishing once.
         ("DecimalDigits.h","namespace DecimalDigits {","\n}\n",
@@ -86,7 +89,7 @@ def review_ack_only_source(root):
         # Include the preview state: the cached prefix starts empty and
         # covers only unread bytes already proved free of emergency markers.
         ("GCodeInput.cpp","struct ReceiveFrame {","// Embedded flash commands use",
-         "8be53a2ef2612f1fcb1f56c8144537fdff85d129d7070551db4cce2db8da86ba"),
+         "20959975f1641911aa031ba3444c30fefb381a3174ab67a4822305f8512e7c68"),
         ("GCodeInput.cpp","enum class LineOrder","static bool receiveReady()",
          "00d6aefa668b090869afc82da12188a94524294e32bfdc8db4bf913d2b08d5e1"),
         # A bulk RX discard must invalidate the proof before resend publication.
