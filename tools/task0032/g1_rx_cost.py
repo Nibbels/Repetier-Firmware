@@ -166,6 +166,21 @@ def paired(old,new):
             return measure(row,r)
         lhs=side(old,x,REFERENCE,REFERENCE_ZIP)
         rhs=side(new,y,SHA,DIGEST)
+        if job[1]=='load':
+            assert rhs['ack']>lhs['ack'] and rhs['dispatch']>lhs['dispatch']
+            assert lhs['preview']['calls']==rhs['preview']['calls']==127
+            assert 61<=lhs['full']['calls']<=63 and rhs['full']['calls']==2
+            assert 462<=lhs['fletcher']['calls']<=474 and rhs['fletcher']['calls']==77
+            assert lhs['cost']['emergencyPreview']>rhs['cost']['emergencyPreview']
+            for side_result in (lhs,rhs):
+                # 64 * 18 bytes at 20 kB/s, 16 MHz, no IRQ or parsing yet.
+                assert side_result['allDispatch']>64*18*800
+        else:
+            assert (lhs['early'],rhs['early'])==(0,5)
+            assert rhs['backlog']<=lhs['backlog']
+            for side_result,expected in ((lhs,(181,207)),(rhs,(155,182))):
+                cycles=[k for c in side_result['cyclesByPhase'] for k in c]
+                assert (min(cycles),max(cycles))==expected
         result.append(dict(job=name(job),before=lhs,after=rhs))
     assert len(result)==len(BOARDS)*4
     return dict(reference=REFERENCE,candidate=SHA,results=result,releaseProof=False)

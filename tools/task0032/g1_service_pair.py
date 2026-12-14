@@ -109,6 +109,10 @@ def compare(old,new):
     # any shift to an earlier loss within the same nominal workload.
     assert outcomes=={'completed -> completed':92,
                       'rx-loss -> completed':9,'rx-loss -> rx-loss':7}
+    assert (slots,unchanged,equal,periods)==(227040,54,221837,221893)
+    assert Counter((r['name'].split('.')[1],r['plan'],r['scale']) for r in changed)=={
+        ('load',True,False):8,('long',False,True):8,('control',False,True):8,
+        ('sweep',False,True):14}
     return dict(pairedWorkloads=len(a),observed=dict(outcomes),completedPairs=count,
                 samePlanAndEnergy=unchanged,changes=changed,steps=slots,sameSteps=equal,samePeriods=periods,
                 releaseProof=False)

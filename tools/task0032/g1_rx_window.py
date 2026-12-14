@@ -22,6 +22,8 @@ from g1_combined_check import verify
 from g1_combined_matrix import cases, name
 from g1_combined_sweep import Sweep, RxStop
 from g1_ratio_matrix import SHA, DIGEST
+from unittest.mock import patch
+import g1_energy_witness as energy
 from g1_stream_linked import trial, load_inputs
 from usart_tx import replay_store_orders
 
@@ -57,15 +59,23 @@ def capture(archive,evidence,job,source,doc):
 
     def run(tx):
         probe=Observer(argparse.Namespace(advance=mode,feed=feed,offset=d))
+        witnesses=[]
+        class Retained(energy.QueueEnergyBoundaries):
+            def __init__(self,*args,**kwargs):
+                super().__init__(*args,**kwargs)
+                witnesses.append(self)
         try:
             # Keep simulator progress separate from the machine-readable result.
-            with redirect_stdout(sys.stderr):
+            with redirect_stdout(sys.stderr), patch.object(energy,'QueueEnergyBoundaries',Retained):
                 trial(mod,image,irq,link,k,tx,workload=probe)
         except RxStop as stop:
             point=stop.args[0]
             assert json.loads(json.dumps(probe.case))==doc['work']
             assert json.loads(json.dumps(point))==doc['rows'][0]['loss']
-            return probe.snapshot(point['cycle'])
+            result=probe.snapshot(point['cycle'])
+            owner,=witnesses
+            result['arms']=list(completed_arms(owner.records))
+            return result
         raise AssertionError('Expected observed RX loss')
     snap,=replay_store_orders(run)
     snap.update(sha=SHA,digest=DIGEST,raw=source)
@@ -206,6 +216,32 @@ def damaged(s,loss):
     return count
 
 
+def completed_arms(records):
+    # Only complete interior Timer1 entries qualify. Do not extrapolate
+    # their cost across a partial interval at either end of the window.
+    for step in records:
+        if not step['consumedSlots'] or step['before']['generation']!=step['after']['generation']:
+            continue
+        if step['before']['profile']['remaining']<=1:
+            continue
+        assert step['consumedSlots']==1
+        owner,*other=step['timerCommit']['calls']
+        assert owner['symbol']=='StepExecutor::performQueueMove()'
+        assert [x['symbol'] for x in other]==(
+            ['StepExecutor::correctionDeadline()'] if owner['returnValue']>=3000 else [])
+        assert all(x['returnValue']==0 for x in other)
+        yield step['start'],step['end'],owner['returnValue'],len(other)
+
+
+def arm_window(arms,result):
+    selected=[(a,b,nominal,check) for a,b,nominal,check in arms
+              if a>=result['start'] and b<=result['end']]
+    assert all(x[1]<=y[0] for x,y in zip(selected,selected[1:]))
+    values=[v[2] for v in selected]
+    return dict(count=len(selected),correction=sum(v[3] for v in selected),
+                low=min(values,default=None),high=max(values,default=None))
+
+
 def analyze(archive,evidence,work,job,reference,elf):
     path=work/name(job)
     actual=verify(path,job,elf)
@@ -218,17 +254,20 @@ def analyze(archive,evidence,work,job,reference,elf):
     count=0
     if row['status']=='completed':
         result=successful(row,actual)
+        arms=completed_arms(row['newGenerationEnergyBoundaries']['records'])
     else:
         snap=capture(archive,evidence,job,source,doc)
         assert snap['raw']==source and snap['digest']==DIGEST and snap['sha']==SHA
         # The same representation as the original JSON captures.
         snap=json.loads(json.dumps(snap))
+        arms=snap['arms']
         loss=row['loss']
         count=damaged(snap,loss)
         result=report(snap,loss['reads'],loss['consumed'],loss['cycle'],128)
         visits=[(x,y) for f,d,x,y in snap['functions'] if f.startswith('GCodeInput::readFromSerial(')]
         result['reads']=intervals(snap['foreground'],visits,loss['consumed'])
         assert result['reads']['intervals']>0
+    result['armed']=arm_window(arms,result)
     assert result['arrivals']-result['consumed']==result['depth']
     assert result['gap'] and result['gap']['ticks']<=result['window']['ticks']
     return dict(advance=job[2],feed=job[3],source=source,rejected=count,**result)
@@ -240,13 +279,28 @@ def summarize(rows):
     for k,target in [(('on',38),112),(('on',40),123),(('off',40),114),
                      (('off',44),126),(('on',50),111),(('off',50),100)]:
         assert by_key[k]['depth']==target
+    for mode,feed,count,calls in (('on',41,31,31),('on',42,31,31),('on',44,32,31),
+                                  ('on',50,30,8),('off',44,30,30),('off',50,27,7)):
+        armed=by_key[mode,feed]['armed']
+        assert (armed['count'],armed['correction'])==(count,calls)
+        assert (armed['low']>=3000)==(count==calls)
     losses=[r for r in rows if r['depth']==128]
     assert len(losses)==7
     for r in rows:
         # Distinguish loss during thermal service from a permanently
         # growing receive backlog without any thermal call in that span.
         if r['feed']<60:
-            assert r['window']['owner']['thermal']>26000
+            thermal=r['window']['owner']['thermal']
+            # At 44 with advance the loss interrupts the thermal call
+            # itself. It is a partial interval, not a completed pass.
+            if (r['advance'],r['feed'])==('on',44):
+                assert thermal==25285
+            else:
+                assert thermal>26000
+            assert not any(r['gap']['owner'].get(k) for k in ('panel','display','gauge'))
+            if r['depth']==128:
+                assert r['advance']=='on' and r['feed'] in (41,42,44)
+                assert r['consumed']==0 and r['gap']['final']==128
         else:
             assert r['depth']==128 and not r['window']['owner'].get('thermal')
     return dict(testedMerge=SHA,archiveSha256=DIGEST,rows=rows,releaseProof=False)
