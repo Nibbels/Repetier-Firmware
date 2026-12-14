@@ -86,7 +86,7 @@ PINS = {
     # unused deferred constructor mode is gone. Restore/relock and interrupt
     # owners are unchanged. Force the former in-place SREG save/CLI after
     # the parameter removal. Recompute linked costs for the actual image.
-    "HAL.h": "e1d4d58e69104bea108f55603678a86c06dbf107",
+    "HAL.h": "3e5d486ee9f6418d07576287a867d9bcb5ce296b",
     "RMathBounds.h": "5442331a651267ba8019ea8b8bdcc96f5b2f6885",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",

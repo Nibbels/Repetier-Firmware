@@ -323,6 +323,22 @@ static void callerBoundaries() {
     }
     assert(reads==582 && previews==574);
 }
+static void emptyAfterByte() {
+    // A valid high octet in a partial ASCII command is distinct from
+    // read() returning -1 immediately afterwards. Exercise every RX tail.
+    for(unsigned tail=0;tail<128;++tail) {
+        resetProbe();
+        for(unsigned i=0;i<tail;++i) { put('x'); assert(UsbSerial::read()=='x'); }
+        put('M'); put(0xff);
+        markerFreePrefix=2;
+        GCodeInput::readFrame();
+        assert(!offered && !overflows && !markerFreePrefix && !UsbSerial::available());
+        assert(frame.length==2 && frame.bytes[0]=='M' && frame.bytes[1]==255);
+        put('\n');
+        GCodeInput::readFrame();
+        assert(offered==1 && offerLen==3 && !frame.length && !overflows);
+    }
+}
 static void commentBoundaries() {
     // All byte values after ';', both with and without a command. Force
     // wrap and compare the ordinary reader to the framer used by preview.
@@ -414,8 +430,8 @@ static void terminalAndDeadline() {
 }
 
 int main() {
-    rx(); tx(); report(); checksums(); frames(); callerBoundaries(); commentBoundaries(); terminalAndDeadline();
-    std::puts("CU-040: 128 RX phases, 12288 TX span cases, 65540 retirements, report and V1/V2/ASCII frame boundaries, 582 read/574 preview splits, 512 comment bytes and 127 FE cuts, 64 terminal/deadline occupancies PASS");
+    rx(); tx(); report(); checksums(); frames(); callerBoundaries(); emptyAfterByte(); commentBoundaries(); terminalAndDeadline();
+    std::puts("CU-040: 128 RX phases, 12288 TX span cases, 65540 retirements, report and V1/V2/ASCII frame boundaries, 582 read/574 preview splits, 128 empty/0xff splits, 512 comment bytes and 127 FE cuts, 64 terminal/deadline occupancies PASS");
 }
 """
 
@@ -466,6 +482,8 @@ def mutate(source, relative, old, new):
 # then fail an independent numeric/behavioral assertion. Never count a
 # compile failure as behavioral mutation detection.
 runtime_controls = (
+    ("empty-as-data", "GCodeInput.cpp", "if (received < 0)", "if (received < -1)"),
+    ("drop-high-octet", "GCodeInput.cpp", "if (received < 0)", "if (int8_t(received) < 0)"),
     ("swallow-comment-end", "GCodeInput.cpp", "frame.comment && !ReceiveFrame::asciiEnd(byte)",
      "frame.comment"),
     ("ignore-mid-visit-loss", "GCodeInput.cpp", "UsbSerial::lossFlags() || (waiting &&",

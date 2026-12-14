@@ -72,12 +72,13 @@ def review_ack_only_source(root):
          "354e2fcc4fae2553720c2a29b35d8c96c4eea919f5cfa135f78dfbaa5dd4e0dd"),
         ("PrintJob.h","    enum class Phase : uint8_t","    enum class Terminal : uint8_t",
          "68141e42b5ffdd5d097c5c8b1483e503901c523bcf0934714d265f25ce7c18fa"),
+        # An empty read returns -1 before prefix, budget or frame changes.
         # A leading NUL consumes one visit-budget byte via the empty-ASCII
         # path. Only a complete, nonempty frame can reach processFrame.
         # CU-070 drops the unused counter snapshot/restore; failed candidates
         # still restore currentLineNumber and discard unadmitted borrowed text.
         ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
-         "abfb4bb28204403297ca166c871d08d099d09677d5536bf43be70226201bd37d"),
+         "5fcb6c25d63b9c6ad34225ae76a88016b5d0e335f372ca37aa44f482a58e1235"),
         # A uint32 has at most ten decimal digits. The ACK buffer reserves
         # three bytes for its prefix and two for CRLF before publishing once.
         ("DecimalDigits.h","namespace DecimalDigits {","\n}\n",
@@ -110,7 +111,7 @@ def review_ack_only_source(root):
         ("UsbSerial.cpp","inline void UsbSerial::receiveInterrupt()","inline void UsbSerial::transmitInterrupt()",
          "04237f2ad6ca5b672854f21a1a122e9b069d4f02cf55be996f3f24e924f86c48"),
         ("HAL.h","    static inline bool serialByteAvailable()","    static inline void serialWriteByte",
-         "9f27777bc62ac404c20052ce3cdcb8a11cdb312aca8a71c3b4dee83be3f55e8d"),
+         "13a6c5083fbbc76944001252fe922475931e88a1d01ae462263680b6103eb169"),
         ("UsbSerial.cpp","bool UsbSerial::tryWriteSpan","void UsbSerial::flush",
          "01e65f77a6b064f523178e71c1e676eee5ac39991402e65a3971123a320be5ae"),
         ("UsbSerial.h","static constexpr uint8_t receiveBufferSize","static void begin()",

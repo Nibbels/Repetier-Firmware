@@ -109,6 +109,9 @@ bool serialByteAvailable() {
     return UsbSerial::available();
 }
 int serialReadByte() {
+    // The simulated wire delivers one character per availability probe.
+    // The ring reader now performs that probe itself in production.
+    serialByteAvailable();
     return UsbSerial::read();
 }
 void serialFlush() {
