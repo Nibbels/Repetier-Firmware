@@ -1,5 +1,9 @@
 # Task0032 — bounded transport loss-to-cut continuation
 
+## PR #278 paired loss observation
+
+[Four retained RF2000v2 schedules and timing breakdown](Task0032-rx-service.md#fehlerreaktion-und-lcd) compare #277 and #278. At overcredit the second ACK shifts the first ring loss into the last LCD byte wait. The observed loss-to-terminal time increases from 95 to 21,143 cycles. No additional RX tail was committed after loss. The separate powered FE path took 138,474 cycles through Hotend 0 LOW. Both paths remain bounded observations only.
+
 ## Accepted CU062 and CU070 comparisons on RF2000v2
 
 [Separate R05 and R03 replays](Task0032-cu070-closeout.md) used the same two observer files on the actual images of both test merges and Main pushes. Each pair reproduced its observations including post-terminal retirement.
