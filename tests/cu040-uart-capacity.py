@@ -217,6 +217,7 @@ struct ProbeJob {
 }
 static uint32_t clockMs=0;
 static unsigned faultAfter=0;
+static bool deferFault=false;
 static unsigned timeReads=0, offered=0, offerLen=0, overflows=0, classifications=0;
 namespace HAL {
 static bool serialByteAvailable() { return UsbSerial::available(); }
@@ -243,7 +244,7 @@ public:
 private:
     enum { Processing };
     static void keepAlive(int) { assert(false); }
-    static void requestResend() { ++overflows; recovery.fault(1,false,clockMs); }
+    static void requestResend() { ++overflows; if(!deferFault) recovery.fault(1,false,clockMs); }
     static void processFrame(GCode&) { ++offered; offerLen=frame.length; }
 };
 enum class WireCommand : uint8_t { Invalid, Ordinary, Emergency };
@@ -322,6 +323,23 @@ static void callerBoundaries() {
         }
     }
     assert(reads==582 && previews==574);
+}
+static void retainedFullFrame() {
+    // Isolate the capacity guard from the other reasons to stop. Let the
+    // test resend hook leave a full frame in place with no fault yet.
+    for(unsigned tail=0;tail<128;++tail) {
+        resetProbe();
+        for(unsigned i=0;i<tail;++i) { put('x'); assert(UsbSerial::read()=='x'); }
+        for(unsigned i=0;i<96;++i) put('M');
+        put(';'); // a safe sentinel even in the deliberately faulty variant
+        deferFault=true;
+        GCodeInput::readFrame();
+        deferFault=false;
+        assert(!GCodeInput::transportFailed() && overflows==1 && !offered);
+        assert(frame.length==96 && !frame.comment && UsbSerial::snapshotReceive().size==1);
+        GCodeInput::readFrame();
+        assert(overflows==1 && UsbSerial::read()==';');
+    }
 }
 static void emptyAfterByte() {
     // A valid high octet in a partial ASCII command is distinct from
@@ -430,8 +448,8 @@ static void terminalAndDeadline() {
 }
 
 int main() {
-    rx(); tx(); report(); checksums(); frames(); callerBoundaries(); emptyAfterByte(); commentBoundaries(); terminalAndDeadline();
-    std::puts("CU-040: 128 RX phases, 12288 TX span cases, 65540 retirements, report and V1/V2/ASCII frame boundaries, 582 read/574 preview splits, 128 empty/0xff splits, 512 comment bytes and 127 FE cuts, 64 terminal/deadline occupancies PASS");
+    rx(); tx(); report(); checksums(); frames(); callerBoundaries(); retainedFullFrame(); emptyAfterByte(); commentBoundaries(); terminalAndDeadline();
+    std::puts("CU-040: 128 RX phases, 12288 TX span cases, 65540 retirements, report and V1/V2/ASCII frame boundaries, 582 read/574 preview splits, 128 retained full-frame stops, 128 empty/0xff splits, 512 comment bytes and 127 FE cuts, 64 terminal/deadline occupancies PASS");
 }
 """
 
@@ -482,6 +500,8 @@ def mutate(source, relative, old, new):
 # then fail an independent numeric/behavioral assertion. Never count a
 # compile failure as behavioral mutation detection.
 runtime_controls = (
+    ("full-after-resend", "GCodeInput.cpp", "|| frame.length >= GCodeFields::maxReceiveFrameBytes)",
+     "|| frame.length > GCodeFields::maxReceiveFrameBytes)"),
     ("empty-as-data", "GCodeInput.cpp", "if (received < 0)", "if (received < -1)"),
     ("drop-high-octet", "GCodeInput.cpp", "if (received < 0)", "if (int8_t(received) < 0)"),
     ("swallow-comment-end", "GCodeInput.cpp", "if (!ReceiveFrame::asciiEnd(byte))",

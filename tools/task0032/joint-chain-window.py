@@ -73,12 +73,14 @@ def review_ack_only_source(root):
         ("PrintJob.h","    enum class Phase : uint8_t","    enum class Terminal : uint8_t",
          "68141e42b5ffdd5d097c5c8b1483e503901c523bcf0934714d265f25ce7c18fa"),
         # An empty read returns -1 before prefix, budget or frame changes.
+        # The entry bound survives every non-append edge. A full append
+        # rechecks length after resend before the next byte is read.
         # A leading NUL consumes one visit-budget byte via the empty-ASCII
         # path. Only a complete, nonempty frame can reach processFrame.
         # CU-070 drops the unused counter snapshot/restore; failed candidates
         # still restore currentLineNumber and discard unadmitted borrowed text.
         ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
-         "903bc112b28e3f65c80d5a4e20ae9be37d252190219f835f9cfc8ea95e3377ac"),
+         "4e79c7bb76ab1019fe1abcd7354886f81a71505dfc6e4fbc8ab6575f2521046b"),
         # A uint32 has at most ten decimal digits. The ACK buffer reserves
         # three bytes for its prefix and two for CRLF before publishing once.
         ("DecimalDigits.h","namespace DecimalDigits {","\n}\n",
