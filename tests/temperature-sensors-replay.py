@@ -75,8 +75,22 @@ int main() {
     // Probe all curves, including values never reached by this ADC.
     for (const auto& curve : curves) {
         assert(curve.rowCount >= 2);
-        for (unsigned i=1; i<curve.rowCount; ++i)
-            assert(curve.points[i-1][0] < curve.points[i][0]);
+        for (unsigned i=1; i<curve.rowCount; ++i) {
+            const int x=curve.points[i-1][0], next=curve.points[i][0];
+            const int dy=curve.points[i][1]-curve.points[i-1][1];
+            // AVR int is 16 bits. Exercise the exact selected interval,
+            // including the first segment's lower extrapolation.
+            assert(x < next && next-x <= INT16_MAX);
+            assert(INT16_MIN <= dy && dy <= INT16_MAX);
+            const int first = i==1 ? 0 : (x>0 ? x : 0);
+            for (int adc=first; adc<next && adc<4096; ++adc) {
+                const int dx=adc-x;
+                assert(INT16_MIN <= dx && dx <= INT16_MAX);
+                const int64_t product=int64_t(dx)*dy;
+                assert(product >= -(1L<<24) && product <= (1L<<24));
+                assert(float(product)==float(dx)*float(dy));
+            }
+        }
     }
 #endif
     for (unsigned type = 0; type < 256; ++type) {
