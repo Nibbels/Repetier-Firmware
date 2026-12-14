@@ -70,6 +70,8 @@ Im Vergleich mit #279 bleiben alle geprüften Lastwerte dieser Reihen gleich. Di
 - **Anzeige und Temperatur.** In allen 102 vollständigen Verläufen stimmen die geprüften LCD-Übertragungen, Seitenzeiten, Abstände und Temperaturdienstzeiten überein. Die erste Seite braucht bei 64 kurzen G1 auf dem RF2000 mit Advance weiter rund 269 ms. In diesem Versuch werden bis zum letzten ACK 4.483,3 Byte/s bestätigt.
 - **16 gemischte Extrusionsfälle.** Je 128 ACKs, 2.304 Bytes, 288 E-Nettoschritte und am Ende kein offener E-Schritt oder Vorlauf. Für jeden Lauf werden der eigenständige Leser und 24 Gegenproben geprüft. Der einzige Unterschied in den ausgewerteten Ressourcen ist die absolute Programmadresse beim tiefsten Stackstand. Der Vergleich bindet die Stelle in beiden ELFs an `__vector_22` bei Offset 64 auf RF1000 bzw. 66 auf den drei anderen Boards und prüft dort zwei PUSH-Befehle und beide Stackpointer-Lesebefehle. Eine um zwei Bytes verschobene Beobachtung wird auf beiden Ständen abgewiesen.
 
+Die [anschließenden RX-Versuche](Task0032-rx-layout.md) trennen das Leselimit, die Feldanordnung und einen zusätzlichen Empfang vor der Temperaturregelung. Sie ändern den hier geprüften Firmwarestand nicht.
+
 ## Nachweis
 
 - Ausgangspunkt [#279 mit Canonical #2889](Task0032-lcd-service.md#nachweis), nach der Main-Integration von #279 nur Koordination bis [6bf2ea78](https://github.com/Nibbels/Repetier-Firmware/commit/6bf2ea78a29734704159f4cf1c1eb8daf246191b).
