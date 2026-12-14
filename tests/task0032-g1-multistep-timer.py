@@ -53,7 +53,7 @@ def fixture(contract, long_tops=None, observed_joins=None):
     """Serialize a declared calendar using the retained sparse byte layout.
 
     Every ordinary active record uses fixed guard phase200 and zero correction;
-    every idle retirement uses fixed phase1000/TOP1128. Counter/ABI/OCR bytes
+    every idle retirement uses fixed phase1000/TOP1160. Counter/ABI/OCR bytes
     encode these input times. There is no CPU, timer model or acceptance logic.
     """
     layout=timer_commit_layout(retained.Image());binding=layout['observerBinding']
@@ -101,7 +101,7 @@ def fixture(contract, long_tops=None, observed_joins=None):
             request=target-epoch-1;top=wait_top
         else:
             assert consume
-            request=1000;top=1128;target=None;remaining_tops=[]
+            request=1000;top=1160;target=None;remaining_tops=[]
         after_identity=active if waiting else new
         after=after_identity[0] if after_identity is not None else None
         stationary=after_identity is None
