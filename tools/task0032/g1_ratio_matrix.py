@@ -57,7 +57,7 @@ def main():
         assert report['releaseProof'] is False
         executions=report['executions']
         execution=executions[0]
-        # The 2886 RF2000v2 TX tie belongs to the reference image.
+        # The RF2000v2 ratio tie belongs to historical image #2883.
         # Fail on a new tie. Both orders must then be examined again.
         assert len(executions)==1 and execution['tie'] is None
         assert (execution['board'],execution['case'])==(board,case)

@@ -21,8 +21,19 @@ def cases(path,commit,digest):
         assert row['verification']['maximumCount']==40
         assert row['extrusion']['net']==288
         assert row['extrusion']['finalLead']==row['extrusion']['finalPending']==0
-        assert row['orders']==1+int(commit==REFERENCE and key==('RF2000v2','on','ratios'))
-        assert row['rejected']==row['orders']*24
+        # Only the historical #2883 image had a second order here. Check
+        # the bound independent reader as well as the matrix summary.
+        checked=json.loads(data.with_suffix('.check').read_bytes())
+        assert (checked['testedMerge'],checked['archiveSha256'])==(commit,digest)
+        assert checked['captureSha256']==row['captureSha256']
+        assert checked['consumerSha256']==row['reader']
+        assert row['orders']==len(checked['executions'])==1
+        execution=checked['executions'][0]
+        assert execution['tie'] is None
+        assert (execution['board'],execution['case'])==(board,'xe-eight-128-'+timing+'-'+mode)
+        assert row['rejected']==len(set(execution['negativeControls']))==24
+        for field in ('transport','verification','resources','extrusion'):
+            assert row[field]==execution[field]
         result[key]=row
     assert set(result)=={(b,m,t) for b in BOARDS for m in ('on','off') for t in ('bursts','ratios')}
     return result
