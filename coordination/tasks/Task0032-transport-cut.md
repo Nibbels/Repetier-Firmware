@@ -1,5 +1,9 @@
 # Task0032 — bounded transport loss-to-cut continuation
 
+## PR #279 paired loss observation
+
+[RF2000v2 schedules, bus phases and timing](Task0032-lcd-service.md#fehlerreaktion-auf-dem-rf2000v2) compare #278 and #279. Overcredit loss to terminal fell from 21,143 to 3,314 cycles. Powered FE to terminal rose from 138,244 to 145,184 cycles. Hotend 0 reached LOW 230 cycles later in both traces. The first mesh service return after the flag was between EEPROM readiness probes at +2,042 cycles on #279. The first later M112 preview was 75 cycles before STOP completed. Verify the return boundary, terminal ownership and already submitted offset before any change. These observations give no universal timing bound.
+
 ## PR #278 paired loss observation
 
 [Four retained RF2000v2 schedules and timing breakdown](Task0032-rx-service.md#fehlerreaktion-und-lcd) compare #277 and #278. At overcredit the second ACK shifts the first ring loss into the last LCD byte wait. The observed loss-to-terminal time increases from 95 to 21,143 cycles. No additional RX tail was committed after loss. The separate powered FE path took 138,474 cycles through Hotend 0 LOW. Both paths remain bounded observations only.
