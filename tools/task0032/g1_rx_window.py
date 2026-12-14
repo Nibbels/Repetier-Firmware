@@ -275,34 +275,41 @@ def analyze(archive,evidence,work,job,reference,elf):
 
 def summarize(rows):
     by_key={(r['advance'],r['feed']):r for r in rows}
-    assert len(rows)==len(by_key)==18 and sum(v['rejected'] for v in rows)==18
-    for k,target in [(('on',38),105),(('on',40),114),(('off',40),105),
-                     (('off',44),121),(('on',50),107),(('off',50),95)]:
-        assert by_key[k]['depth']==target
-    for mode,feed,count,calls in (('on',41,27,27),('on',42,60,60),('on',44,61,51),
-                                  ('on',50,168,41),('off',44,60,55),('off',50,25,7)):
-        armed=by_key[mode,feed]['armed']
-        assert (armed['count'],armed['correction'])==(count,calls)
-        assert (armed['low']>=3000)==(count==calls)
-    losses=[r for r in rows if r['depth']==128]
-    assert len(losses)==6
-    for r in rows:
-        # Distinguish loss during thermal service from a permanently
-        # growing receive backlog without any thermal call in that span.
-        if r['feed']<60:
-            thermal=r['window']['owner']['thermal']
-            assert 24600<=thermal<24700
-            assert not any(r['gap']['owner'].get(k) for k in ('panel','display','gauge'))
-            if r['depth']==128:
-                # The long thermal gap now ends before the loss. One whole
-                # receive budget is drained in the same busy interval.
-                assert r['advance']=='on' and r['feed'] in (42,44)
-                assert r['consumed']==r['reads']['peakVisit']==127
-                assert r['gap']['commits']==0 and r['gap']['initial']==3
-                assert r['gap']['final']=={42:122,44:120}[r['feed']]
-                assert r['window']['owner']['display']==79
-        else:
-            assert r['depth']==128 and not r['window']['owner'].get('thermal')
+    assert len(rows)==len(by_key)==18 and sum(v['rejected'] for v in rows)==12
+    losses={k for k,r in by_key.items() if r['depth']==128}
+    assert losses=={(mode,f) for mode in ('on','off') for f in (60,75)}
+    # Pin depths and fresh arms in the actual busy window, including
+    # periods which cross the 3000-tick correction threshold.
+    for mode,feeds,depth,arms,calls in (
+        ('off',(39,40,41,42,44,50,60,75),
+         (92,94,99,104,107,85,128,128),(21,22,24,26,25,23,39,107),(21,22,24,26,24,4,5,14)),
+        ('on',(37,38,39,40,41,42,44,50,60,75),
+         (92,93,97,104,107,115,122,93,128,128),
+         (19,20,21,24,23,28,60,25,73,74),(19,20,21,24,23,28,56,9,10,10))):
+        for feed,target,total,paid in zip(feeds,depth,arms,calls,strict=True):
+            r=by_key[mode,feed]
+            armed=r['armed']
+            assert (r['depth'],armed['count'],armed['correction'])==(target,total,paid)
+            assert (armed['low']>=3000)==(total==paid)
+    for k,r in by_key.items():
+        assert r['rejected']==3*(k in losses)
+        if k not in losses:
+            assert 22120<=r['window']['owner']['thermal']<=22165
+            assert not any(r['gap']['owner'].get(owner) for owner in ('panel','display','gauge'))
+        if k in losses:
+            # Compare two *measurements* in this finite prefix. The
+            # observed minimum interval is not a general lower bound.
+            interval=min(t for phase in r['reads']['cyclesByPhase'] for t in phase)
+            assert interval==137
+            available=r['window']['foreground']/r['arrivals']
+            assert (available>=interval)==(k==('off',60))
+            r['observedCyclesPerArrival']=available
+            r['shortestObservedCommentInterval']=interval
+        if k==('off',60):
+            assert (r['arrivals'],r['consumed'],r['window']['owner']['thermal'])==(128,0,22123)
+            assert r['gap']['initial']==1 and r['gap']['final']==127
+        elif k in losses:
+            assert not r['window']['owner'].get('thermal')
     return dict(testedMerge=SHA,archiveSha256=DIGEST,rows=rows,releaseProof=False)
 
 

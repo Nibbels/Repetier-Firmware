@@ -47,12 +47,12 @@ def paired(a,b):
         return 'ok' if x['complete'] else 'loss'
     totals=Counter(status(row['before'])+' -> '+status(row['after']) for row in rows)
     # Do not let a successful average hide an individual regression.
-    assert totals=={'ok -> ok':54,'loss -> loss':12}
-    assert all(v['before']==v['after'] for v in rows)
-    failed=[(v['mode'],v['feed'],v['offset']) for v in rows if not v['after']['complete']]
-    assert [(f,o) for m,f,o in failed if m=='off']==[(60,0),(75,0)]
-    assert [(f,o) for m,f,o in failed if m=='on']==[
-        (f,o) for f in (42,44) for o in (0,640,4096,16000)]+[(60,0),(75,0)]
+    assert totals=={'ok -> ok':54,'loss -> ok':8,'loss -> loss':4}
+    gains=[(r['mode'],r['feed'],r['offset']) for r in rows
+           if r['after']['complete'] and not r['before']['complete']]
+    assert gains==[('on',f,o) for f in (42,44) for o in (0,640,4096,16000)]
+    losses={(r['mode'],r['feed'],r['offset']):r['lossShift'] for r in rows if not r['after']['complete']}
+    assert losses=={('on',60,0):2,('off',60,0):3590400,('on',75,0):0,('off',75,0):40961}
     return dict(reference=REFERENCE,candidate=SHA,totals=totals,rows=rows,releaseProof=False)
 
 

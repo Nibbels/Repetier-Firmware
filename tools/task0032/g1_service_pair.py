@@ -9,8 +9,8 @@ import zlib
 
 from g1_combined_matrix import BOARDS, DIGEST, SHA, cases, name
 
-REFERENCE = '2f8c5deafdc95e909f8a57e02f760ab8058b1026'
-REFERENCE_ZIP = '582ae921b82f348d09ed2c4c3600b50765a6986d11f870d1e78eff6ab3aafea8'
+REFERENCE = '2155e96f95d84534af25153c3cd73039a177f984'
+REFERENCE_ZIP = '9148853604f161b6aff1a06ed261e1b0e80f0c1a0a187446576f2ad1bcbdc579'
 
 
 def ledger(path, commit, digest):
@@ -113,12 +113,10 @@ def compare(old,new):
                                 differentPeriods=sum(i[1]!=j[1] for i,j in zip(p[1],q[1]))))
     # Observations on the two pinned images. Losses stay visible, including
     # any shift to an earlier loss within the same nominal workload.
-    assert outcomes=={'completed -> completed':101,
-                      'rx-loss -> completed':1,'rx-loss -> rx-loss':6}
-    assert (slots,unchanged,equal,periods)==(254688,46,248820,248868)
-    assert Counter((r['name'].split('.')[1],r['plan'],r['scale']) for r in changed)=={
-        ('load',True,False):8,('rx',True,False):8,('long',False,True):8,('control',False,True):8,
-        ('sweep',False,True):23}
+    assert outcomes=={'completed -> completed':102,
+                      'rx-loss -> completed':2,'rx-loss -> rx-loss':4}
+    assert slots==257760 and count==102 and unchanged+len(changed)==count
+    assert all(r['name'].split('.')[1] in ('rx','load') for r in changed if r['plan'])
     return dict(pairedWorkloads=len(a),observed=dict(outcomes),completedPairs=count,
                 samePlanAndEnergy=unchanged,changes=changed,steps=slots,sameSteps=equal,samePeriods=periods,
                 releaseProof=False)

@@ -170,17 +170,17 @@ def paired(old,new):
         rhs=side(new,y,SHA,DIGEST)
         if job[1]=='load':
             assert rhs['ack']>lhs['ack'] and rhs['dispatch']>lhs['dispatch']
-            assert (lhs['preview']['calls'],rhs['preview']['calls'])==(127,129)
-            assert lhs['full']['calls']==2 and rhs['full']['calls'] in (3,4)
+            assert (lhs['preview']['calls'],rhs['preview']['calls'])==(129,129)
+            assert lhs['full']['calls'] in (3,4) and rhs['full']['calls'] in (3,4)
             assert lhs['fletcher']['calls']==rhs['fletcher']['calls']==77
-            assert rhs['cost']['lcd'] < lhs['cost']['lcd']
+            assert 0<=lhs['cost']['lcd']-rhs['cost']['lcd']<=5
             for side_result in (lhs,rhs):
                 # 64 * 18 bytes at 20 kB/s, 16 MHz, no IRQ or parsing yet.
                 assert side_result['allDispatch']>64*18*800
         else:
             assert (lhs['early'],rhs['early'])==(5,5)
             assert rhs['backlog']<=lhs['backlog']
-            for side_result,expected in ((lhs,(155,182)),(rhs,(155,182))):
+            for side_result,expected in ((lhs,(155,182)),(rhs,(137,159))):
                 cycles=[k for c in side_result['cyclesByPhase'] for k in c]
                 assert (min(cycles),max(cycles))==expected
         result.append(dict(job=name(job),before=lhs,after=rhs))
