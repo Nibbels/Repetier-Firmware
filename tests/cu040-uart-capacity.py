@@ -127,6 +127,29 @@ static void finish(std::vector<uint8_t>& b) {
     for(auto byte:b) { a=(a+byte)%255; c=(c+a)%255; }
     b.push_back(uint8_t(a)); b.push_back(uint8_t(c));
 }
+// Compare each folded residue and all block boundaries with ordinary
+// modulo arithmetic. A checksum byte of 255 must never stand in for zero.
+static void checksums() {
+    for(unsigned n=0;n<=64493;++n)
+        assert(BinaryFrame::reduce255(n)==n%255);
+    for(unsigned length=2;length<=94;++length) {
+        for(unsigned seed=0;seed<256;++seed) {
+            std::vector<uint8_t> data;
+            for(unsigned i=0;i<length;++i)
+                data.push_back(seed==255 ? 255 : seed==0 ? 0 : uint8_t(seed*(1+i)+i*i));
+            finish(data);
+            assert(BinaryFrame::validChecksum(data.data(),uint8_t(data.size())));
+            for(unsigned k=length;k<length+2;++k) {
+                const auto saved=data[k];
+                data[k]=255;
+                assert(!BinaryFrame::validChecksum(data.data(),uint8_t(data.size())));
+                data[k]=uint8_t((saved+1)%255);
+                assert(!BinaryFrame::validChecksum(data.data(),uint8_t(data.size())));
+                data[k]=saved;
+            }
+        }
+    }
+}
 static std::vector<uint8_t> v2(unsigned declared,bool xy) {
     std::vector<uint8_t> b={uint8_t(xy?0x9b:0x83),0x90,0,0,uint8_t(declared),0x34,0x12,117,0};
     if(xy) b.insert(b.end(),8,0);
@@ -349,7 +372,7 @@ static void terminalAndDeadline() {
 }
 
 int main() {
-    rx(); tx(); report(); frames(); callerBoundaries(); terminalAndDeadline();
+    rx(); tx(); report(); checksums(); frames(); callerBoundaries(); terminalAndDeadline();
     std::puts("CU-040: 128 RX phases, 12288 TX span cases, 65540 retirements, report and V1/V2/ASCII frame boundaries, 582 read/574 preview splits, 64 terminal/deadline occupancies PASS");
 }
 """

@@ -106,6 +106,7 @@ void stopForDiagnosticStorageFault() { assert(false); }
 void servicePanelJog() { assert(false); }
 }
 namespace HAL {
+bool serialByteAvailable() { assert(false); return false; } // No completed thermal tick in this fixture.
 bool takeCompensationTick() { return false; }
 bool takeScanTick() { return false; }
 bool temperatureTickPending() { return false; }

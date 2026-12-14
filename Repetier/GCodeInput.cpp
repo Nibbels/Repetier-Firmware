@@ -69,30 +69,29 @@ struct ReceiveFrame {
             binary = !asciiOnly && (byte & GCodeFields::lowByteMask(GCodeFields::binaryMarker));
             expectedLength = 0;
         }
-        bytes[length++] = byte;
         if (binary) {
+            bytes[length++] = byte;
             if (!expectedLength && length >= 4 && (length >= 5 || (bytes[1] & GCodeFields::highByteMask(GCodeFields::version2 | GCodeFields::textField)) != GCodeFields::highByteMask(GCodeFields::version2 | GCodeFields::textField)))
                 expectedLength = BinaryFrame::size(bytes);
             return length == expectedLength;
         }
         if (!byte || byte == '\r' || byte == '\n') {
             comment = false;
-            bytes[length - 1] = 0;
-            if (length > 1)
+            if (length) {
+                bytes[length++] = 0;
                 return true;
-            length = 0;
-        } else {
-            if (byte == ';')
-                comment = true;
-            if (comment)
-                --length;
+            }
+        } else if (byte == ';') {
+            comment = true;
+        } else if (!comment) {
+            bytes[length++] = byte;
         }
         return false;
     }
 } frame;
 // Invalidate on every canonical read. The RX head cannot lap a stationary tail.
 uint8_t previewedHead = 0xff;
-// Number of unread leading RX bytes already proved free of M, m and byte 112.
+// Unread prefix already proved free of possible emergency command starts.
 // Foreground reads shrink the prefix; discard clears it before any tail reset.
 // The RX ISR only appends, so it preserves this fact about unread bytes.
 uint8_t markerFreePrefix = 0;
@@ -731,15 +730,22 @@ void GCodeInput::readFrame() {
         return;
     serialReceive.timeOfLastDataPacket = now;
     previewedHead = 0xff;
-    const bool asciiOnly = recovery.phase()==ReplayPhase::Waiting && checkedStream==ReplayMode::Ascii;
+    // Recovery is foreground-owned. Only requestResend below can change
+    // it in this loop, and it checks the full failure predicate on return.
+    const bool waiting = recovery.phase() == ReplayPhase::Waiting;
+    const bool asciiOnly = waiting && checkedStream == ReplayMode::Ascii;
     uint8_t budget = UsbSerial::receiveCapacity;
     do {
-        if(GCodeInput::transportFailed())return;
+        // Keep both asynchronous fences: sticky loss, and a terminal
+        // transition during replay. Healthy reads still have the final
+        // admission fence before publishing a command or accepting M112.
+        if (UsbSerial::transportFailed() || (waiting && Printer::printJob.emergencyLocked()))
+            return;
         const uint8_t byte = HAL::serialReadByte();
         if (markerFreePrefix)
             --markerFreePrefix;
         if (!frame.length && !frame.comment) {
-            if(recovery.phase()==ReplayPhase::Waiting && checkedStream==ReplayMode::Binary && binarySyncZeros<31){
+            if(waiting && checkedStream==ReplayMode::Binary && binarySyncZeros<31){
                 if(byte)binarySyncZeros=0;else ++binarySyncZeros;
                 continue;
             }
@@ -890,13 +896,26 @@ void GCodeInput::serviceEmergencyInput() {
         || Printer::printJob.emergencyLocked() || transportFailed())
         return;
     previewedHead = end;
-    // A new complete M112 contains M/m (ASCII) or the byte 112 (binary).
-    // Avoid the frame copy and checksums for normal G1 traffic. A partial
-    // canonical prefix may already contain that byte before this snapshot.
+    // With no retained frame, every bare binary M112 starts with
+    // M and optional N, then only the version bit. ASCII M/m must
+    // be followed by whitespace, a sign or a digit (eepromInteger).
+    // Remember only impossible starts. Never cache a split marker
+    // or skip validating any preceding frames on a possible match.
     if (!frame.length) {
+        constexpr uint8_t binaryM = GCodeFields::lowByteMask(GCodeFields::binaryMarker | GCodeFields::MField);
         uint8_t i = markerFreePrefix;
-        while (i < rx.size && (rx[i] | 32) != 'm' && rx[i] != GCodeCommands::EmergencyReset)
-            ++i;
+        for (; i < rx.size; ++i) {
+            const uint8_t b = rx[i];
+            const bool ascii = (b | 32) == 'm';
+            if (!ascii && (b & ~GCodeFields::NField) != binaryM)
+                continue;
+            if (i + 1 == rx.size)
+                break;
+            const uint8_t next = rx[i + 1];
+            if (ascii ? (next == ' ' || next == '\t' || next == '+' || next == '-' || eepromDigit(next))
+                      : (next == 0 || next == GCodeFields::highByteMask(GCodeFields::version2)))
+                break;
+        }
         markerFreePrefix = i;
         if (i == rx.size)
             return;

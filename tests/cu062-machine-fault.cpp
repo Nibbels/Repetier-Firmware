@@ -178,6 +178,7 @@ void resetHardwareLocked(){assert(!interruptsEnabled);++resets;}
 bool takeScanTick(){return false;}
 bool takeCompensationTick(){return false;}
 bool takeFeatureTick(){return false;}
+bool serialByteAvailable(){return false;}
 bool temperatureTickPending(){return thermalDue;}
 bool takeTemperatureTick(){
     if(!thermalDue)return false;

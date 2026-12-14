@@ -232,6 +232,13 @@ void Commands::checkForPeriodicalActions(enum FirmwareState state) {
 
     if (serviceTemperatureTick()) {
         if(serviceTransportFailure()){uid.refreshEmergencyPage();return;}
+        // Only the empty, unpaused outer loop reaches NotBusy here. Give
+        // bytes accumulated during regulation one ordinary bounded visit
+        // before keys, DMS and LCD. Never dispatch or re-enter a waiting command.
+        if (state == NotBusy && HAL::serialByteAvailable()) {
+            GCodeInput::readFromSerial();
+            GCodeInput::serviceEmergencyInput();
+        }
         if (state == WaitHeater)
             Commands::printTemperatures(); // Selfcontrolling timediff
         if(serviceTransportFailure()){uid.refreshEmergencyPage();return;}

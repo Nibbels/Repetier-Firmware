@@ -79,9 +79,12 @@ namespace PrintLine{void abortDirectMoveForEmergency(){assert(!irq&&!heater);dir
 static void discardScans(){assert(irq&&!heater&&!queued&&!direct);++scans;}
 #include "owner.inc"
 static void inject(unsigned point){if(injectAt==point){injectAt=NoCut;cutOccurred=true;startsAtCut=TWCR.starts;sequenceAtCut=Printer::strainGauge.sequence_;if(heatWaitCut)Printer::stopForHeatWaitFault();else Printer::latchMotionFault();}}
-namespace HAL{millis_t timeInMilliseconds(){return now;}bool takeTemperatureTick(){bool b=tempTick;tempTick=false;return b;}bool temperatureTickPending(){return tempTick;}bool takeCompensationTick(){bool b=cmpTick;cmpTick=false;return b;}bool takeFeatureTick(){bool b=featureTick;featureTick=false;return b;}bool takeScanTick(){bool b=scanTick;scanTick=false;return b;}}
+static bool rxDuringTick, failAtRead;
+static unsigned earlyReads, previews, keys;
+namespace HAL{millis_t timeInMilliseconds(){return now;}bool takeTemperatureTick(){bool b=tempTick;tempTick=false;return b;}bool serialByteAvailable(){return rxDuringTick;}
+bool temperatureTickPending(){return tempTick;}bool takeCompensationTick(){bool b=cmpTick;cmpTick=false;return b;}bool takeFeatureTick(){bool b=featureTick;featureTick=false;return b;}bool takeScanTick(){bool b=scanTick;scanTick=false;return b;}}
 namespace Extruder{void manageTemperatures(){++thermalTicks;inject(Temperature);}}
-struct UID{void serviceDisplay(){++disp;inject(Display);}void refreshEmergencyPage(){}bool needsFastKeyService(millis_t){return false;}void slowAction(){}} uid;
+struct UID{void serviceDisplay(){++disp;inject(Display);}void refreshEmergencyPage(){}bool needsFastKeyService(millis_t){return false;}void slowAction(){++keys;}} uid;
 namespace Lighting{void serviceAlarm(millis_t){}}
 namespace Calibration{bool zOffsetHostCommandPending(){return false;}struct ScanPressure{StrainGauge::TriggerMode conversionMode(millis_t){++gaugeVisits;inject(DmsAdmission);return StrainGauge::TriggerMode::Free;}} scanPressure;}
 void recalculateZCompensation(){inject(Compensation);}
@@ -90,7 +93,15 @@ void handleScanWorkTasks(bool){inject(Scan);}
 void PrintJob::servicePendingOutput(uint32_t){assert(!emergencyLocked());inject(Output);}
 struct GCode{};static GCode code;static bool queueCommand;
 enum FirmwareState{NotBusy,Calibrating,Processing,Paused,WaitHeater};
-namespace GCodeInput{void serviceTransportTx(){}bool transportFailed(){return serialFault;}void readFromSerial(){inject(Rx);}void serviceEmergencyInput(){inject(EmergencyRx);}void popCurrentCommand(){++pops;queueCommand=false;}bool dispatchDeferred(){return false;}GCode* peekCurrentCommand(){return queueCommand?&code:nullptr;}void keepAlive(FirmwareState){}}
+namespace GCodeInput{void serviceTransportTx(){}bool transportFailed(){return serialFault;}void readFromSerial(){
+    if(rxDuringTick && thermalTicks){
+        assert(!keys && !gaugeVisits && !disp && !normalExec && irq);
+        ++earlyReads;
+        if(failAtRead)serialFault=true;
+    }
+    inject(Rx);
+}
+void serviceEmergencyInput(){++previews;inject(EmergencyRx);}void popCurrentCommand(){++pops;queueCommand=false;}bool dispatchDeferred(){return false;}GCode* peekCurrentCommand(){return queueCommand?&code:nullptr;}void keepAlive(FirmwareState){}}
 static bool deferHostForPanel(GCode*){return false;}
 namespace Commands{void commandLoop();void checkForPeriodicalActions(FirmwareState);bool serviceTemperatureTick();void serviceStrainGauge();void executeGCode(GCode*){assert(!Printer::printJob.emergencyLocked());++normalExec;}void printTemperatures(){}}
 namespace ThermalEmergency{Ledger<3> ledger;const Ledger<3>& faultLedger(){return ledger;}}
@@ -171,6 +182,21 @@ int main(int argc,char**argv){const std::string selection=argc==2?argv[1]:"all";
         Printer::stopForThermalFault();Commands::commandLoop();checkCleanup();assertSettled();
         assert(Printer::printJob.thermalEmergency()&&!Printer::printJob.heatWaitEmergency()&&!normalExec);++heatWaitLifetimeCases;
     }
+    // Only the empty outer loop may drain a receive burst after regulation.
+    for(auto state:{NotBusy,Processing,Paused,Calibrating,WaitHeater})
+        for(bool due:{false,true})for(bool rx:{false,true})for(bool fail:{false,true}){
+            init();tempTick=due;rxDuringTick=rx;failAtRead=fail;
+            earlyReads=previews=keys=0;
+            Commands::checkForPeriodicalActions(state);
+            const bool early=state==NotBusy && due && rx;
+            assert(earlyReads==unsigned(early) && previews==1u+early && !normalExec);
+            assert(thermalTicks==unsigned(due));
+            if(early && fail){
+                assert(!keys && !gaugeVisits && !disp && !normalFeatures);
+                checkCleanup();assert(Printer::printJob.transportEmergency());
+            }else assert(!Printer::printJob.emergencyLocked() && keys==unsigned(due) && gaugeVisits==1);
+        }
+    rxDuringTick=failAtRead=false;
     for(unsigned owner:{0u,1u,2u}){
         init();prepare(3);auto starts=TWCR.starts;
         if(owner==0){EepromZones::AvrDevice device;device.service();}

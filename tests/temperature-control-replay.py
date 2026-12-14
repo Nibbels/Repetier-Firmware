@@ -195,6 +195,7 @@ struct HAL {
     static bool takeCompensationTick();
     static bool takeFeatureTick();
     static bool takeTemperatureTick();
+    static bool serialByteAvailable(){return false;}
     static bool temperatureTickPending();
     static bool watchdogEnabled();
 };
