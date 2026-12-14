@@ -757,8 +757,14 @@ void GCodeInput::readFrame() {
             --markerFreePrefix;
         // Until an ASCII terminator, append would leave every field intact.
         // Consume one byte and one unit of budget, including across ring wrap.
-        if (frame.comment && !ReceiveFrame::asciiEnd(byte))
-            continue;
+        if (frame.comment) {
+            if (!ReceiveFrame::asciiEnd(byte))
+                continue;
+            if (!frame.length) {
+                frame.comment = false;
+                continue;
+            }
+        }
         if (!frame.length && !frame.comment) {
             if(waiting && checkedStream==ReplayMode::Binary && binarySyncZeros<31){
                 if(byte)binarySyncZeros=0;else ++binarySyncZeros;

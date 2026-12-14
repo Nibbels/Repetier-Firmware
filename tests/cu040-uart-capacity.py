@@ -484,8 +484,8 @@ def mutate(source, relative, old, new):
 runtime_controls = (
     ("empty-as-data", "GCodeInput.cpp", "if (received < 0)", "if (received < -1)"),
     ("drop-high-octet", "GCodeInput.cpp", "if (received < 0)", "if (int8_t(received) < 0)"),
-    ("swallow-comment-end", "GCodeInput.cpp", "frame.comment && !ReceiveFrame::asciiEnd(byte)",
-     "frame.comment"),
+    ("swallow-comment-end", "GCodeInput.cpp", "if (!ReceiveFrame::asciiEnd(byte))",
+     "if (frame.comment)"),
     ("ignore-mid-visit-loss", "GCodeInput.cpp", "UsbSerial::lossFlags() || (waiting &&",
      "false || (waiting &&"),
     ("resend-limit", "ResendEnvelope.h", "length>GCodeFields::maxReceiveFrameBytes",
