@@ -1,9 +1,9 @@
-"""Independent execution oracle for the finite one-step X and XE host chains.
+"""Independent execution oracle for finite one-step X/XE and eight-step X/XE chains.
 
-This scope derives rates from the declared one-step input/occupancy envelope,
+This scope derives rates from declared inputs, occupancy and serviced ticks,
 replays the recorded publication history, and calculates the reachable energy
 at each logical boundary. No executor clock, root or period supplies an input.
-It does not cover DMS reduction, stop, longer repeated moves or short humps.
+It does not cover DMS reduction, stop, arbitrary repeat lengths or short humps.
 """
 from bisect import bisect_right
 from collections import defaultdict
@@ -12,6 +12,7 @@ import struct
 import hashlib
 
 import printline_layout as pl
+import g1_eight_step as eight
 from g1_queue_witness import lookahead_outcome, validate_tail_publication
 from g1_stream_linked import make_manifest, CASES
 from g1_period_scope import declared_oracle, x_pair_expectation
@@ -45,7 +46,13 @@ def slot_energy(profile, entry, reserve):
 
 def contract(row, root, layout):
     case=row['case']
-    assert case in ('x-quarter-96','xe-quarter-96') and row['inputs']==CASES[case]
+    multistep = case in eight.CASES
+    assert (multistep or case in ('x-quarter-96','xe-quarter-96')) and row['inputs']==CASES[case]
+    e_steps = 4 if case in eight.XE else 0
+    mixed = case in eight.RATIOS
+    advance = bool(row['inputs'].get('advanceMs'))
+    barriers = ({33,45,73,81,89} if advance else {33,45,89}) if mixed else set()
+    steps = eight.N if multistep else 1
     oracle=declared_oracle(root,row['board'])
     manifest,expected=make_manifest(oracle['initial'],CASES[case])
     initial=row['initialPlanner']
@@ -54,10 +61,19 @@ def contract(row, root, layout):
     wire=b''.join(manifest.frames)
     assert row['inputFrameSha256']==hashlib.sha256(wire).hexdigest() and row['inputBytes']==len(wire)
     p=row['actualPlanner'];fg=row['actualForeground']
+    # A full ring covers >100k interrupt masks. Check disjointness first,
+    # then resolve the unique containing interval by predecessor search.
+    masks=fg['observedIclearIntervals']
+    assert all(a<b for a,b in masks) and all(a[1]<=b[0] for a,b in zip(masks,masks[1:]))
+    mask_starts=[a for a,b in masks]
+    def mask_at(t):
+        j=bisect_right(mask_starts,t)-1
+        assert j>=0 and t<masks[j][1]
+        return masks[j]
     assert p['lookaheadSchema']=='pair-snapshot-commit-v1'
     assert p['repeatSchema']=='shared-slot-logical-generations-v1'
     assert p['gridSchema']=='live-suffix-generation-mask-v1'
-    assert [r['line'] for r in p['logicalCommits']]==list(range(1,97))
+    assert [r['line'] for r in p['logicalCommits']]==list(range(1,129 if multistep else 97))
     for commit,spec in zip(p['logicalCommits'],expected):
         assert commit['endpointXYZ']==spec['endpointXYZ'] and commit['published']==bool(spec['primarySteps'])
         assert commit['extrusionPlannerHex']==spec['ePlannerHex'] and commit['moveTargetHex']==spec['moveTargetHex']
@@ -75,26 +91,45 @@ def contract(row, root, layout):
     count_at=lambda t: counts[bisect_right(stamps,t)-1]['count']
     calls=defaultdict(list)
     for c in p['completedCalls']:calls[c['line'],c['kind']].append(c)
+    rates = eight.projections(row,calls,count_at) if multistep else None
     occ={};nominal={}
     for g,spec in expected.items():
         s=states[g];assert s['expected']==spec
-        axis=spec['primaryAxis'];assert axis in (0,3) and spec['primarySteps']==1
-        assert spec['deltaSigned']==[int(i==axis) for i in range(4)]
+        axis=spec['primaryAxis'];assert axis in ((0,) if multistep else (0,3)) and spec['primarySteps']==steps
+        if mixed:
+            e=eight.RATIO_E[g-1]
+            assert spec['deltaSigned']==[8,0,0,e]
+            assert spec['leadGain']==(max(0,e)*4096//25 if advance else 0)
+        elif e_steps:
+            assert spec['deltaSigned']==[8,0,0,4]
+            assert spec['leadGain']==(655 if eight.XE[case]['advanceMs'] else 0)
+        else:
+            assert spec['deltaSigned']==[steps*int(i==axis) for i in range(4)]
         prep=one(calls[g,'PrintLine::prepareQueueMove('])
         ex=one(calls[g,'ExtrusionPlanner::prepareSteps(']);geo=one(calls[g,'PrintLine::setSegmentGeometry('])
         checked=one(calls[g,'MotionPlanner::prepareCheckedMove('])
         assert prep['start']<ex['start']<ex['end']<geo['start']<geo['end']<checked['start']<checked['end']<s['publicationCycle']<prep['end']
-        q=count_at(ex['end']);assert q>0 and all(e['count']==q for e in counts if ex['end']<e['cycle']<=geo['start'])
+        q=count_at(ex['end'])
+        assert q>0
+        for e in counts:
+            if ex['end']<e['cycle']<=geo['start']:
+                # Only the ratio oracle above checks every intermediate
+                # projection. Keep the original fixed-depth domain intact.
+                if mixed:
+                    assert e['kind']=='retire' and 0<e['count']<q
+                else:
+                    assert e['count']==q
         assert count_at(prep['start'])==prep['countAtEntry']
         occ[g]=q
-        maximum=oracle['pacing']['x' if axis==0 else 'e'][q]['maximum']
+        maximum=(rates[g]['maximum'] if multistep else
+                 oracle['pacing']['x' if axis==0 else 'e'][q]['maximum'])
         acc=oracle['derivation']['xAcceleration'] if axis==0 else oracle['eAcceleration']
         for snapshot in (s['publication'],s['latest'],acts[g]):
             assert snapshot['maximumRate']==maximum and snapshot['acceleration']==acc
             assert snapshot['deltaSigned']==spec['deltaSigned'] and snapshot['primaryAxis']==axis
-            assert snapshot['leadGain']==spec['leadGain'] and snapshot['remaining']==1
+            assert snapshot['leadGain']==spec['leadGain'] and snapshot['remaining']==steps
         assert s['publicationCycle']==pubs[g]['cycle']<s['activationCycle']==acts[g]['cycle']<s['retirementCycle']
-        assert s['consumed']==1 and s['nominal']==spec['deltaSigned']
+        assert s['consumed']==steps and s['nominal']==spec['deltaSigned']
         nominal[g]=dict(maximumRate=maximum,acceleration=acc)
     repeats={r['line']:r for r in p['repeatTransactions']}
     assert len(repeats)==len(p['repeatTransactions']) and repeats
@@ -137,9 +172,12 @@ def contract(row, root, layout):
     transactions.sort();assert len({r[0] for r in transactions})==len(transactions)
     pair_by_line={r['line']:r for r in p['oldTailTransactions']};assert len(pair_by_line)==len(p['oldTailTransactions'])
     # Review both pair guards, including non-admission. Compute the common
-    # one-step X pair rates from declared maxima/geometry, not the trace.
+    # X pair rates independently of the observed planner endpoints.
     for g in order:
-        call=one(calls[g,'MotionPlanner::updateLookahead(']);rec=call['lookahead'];out=lookahead_outcome(rec)
+        call=one(calls[g,'MotionPlanner::updateLookahead(']);rec=call['lookahead']
+        if mixed:
+            assert rec['advanceEnabled'] is advance
+        out=lookahead_outcome(rec,advance if mixed else None)
         assert out==rec['outcome'] and call['callerRestored'] is True
         assert rec['bindings']==layout['pairPublication']
         assert count_at(call['start'])==call['countAtEntry']
@@ -152,14 +190,24 @@ def contract(row, root, layout):
                 assert sample['pc']==sample['binding']['readPc'] and sample['address']==sample['binding']['countAddress']
                 assert sample['interruptsEnabled'] is False
                 assert call['start']<sample['cycle']<call['end'] and count_at(sample['cycle'])==sample['value']
-                assert any(a<=sample['cycle']<b for a,b in fg['observedIclearIntervals'])
+                mask_at(sample['cycle'])
+        if multistep:
+            # The signed-E series admits the declared compatible pairs.
+            # A change in printing/travel ownership can require a real stop.
+            assert (rec['publication'] is not None)==(g!=1 and g not in barriers)
+            if g in barriers:
+                assert out==dict(admitted=False, reason='incompatible-pair')
+            draft = repeats[g]['draft'] if g in repeats else states[g]['publication']
+            assert draft == dict(rec['newestAfter'],joinFlags=rec['newestAfter']['joinFlags']|128)
+            eight.check_geometry(draft,rates[g],expected[g]['leadGain'])
         if rec['publication'] is None:
             assert g not in pair_by_line and rec['newestAfter']['startRate']==0
         else:
             t=rec['publication'];a=t['generation'];assert pair_by_line[g]==t
-            validate_tail_publication(t,rec,fg['observedIclearIntervals'])
+            validate_tail_publication(t,rec,[mask_at(t['start'])])
             assert a in expected and expected[a]['primaryAxis']==expected[g]['primaryAxis']==0
-            want=x_pair_expectation(oracle,occ[a],occ[g]);assert t['after']['endRate']==want['exitRate']
+            want=(eight.pair(rates[a],rates[g]) if multistep else x_pair_expectation(oracle,occ[a],occ[g]))
+            assert t['after']['endRate']==want['exitRate']
             assert rec['newestAfter']['startRate']==want['entryRate']
         draft=dict(rec['newestAfter'],joinFlags=rec['newestAfter']['joinFlags']|128)
         if g in repeats:assert repeats[g]['draft']==draft
@@ -171,7 +219,8 @@ def contract(row, root, layout):
         ss=rec['stores'];cycles=[x['cycle'] for x in ss]
         assert len(ss)==len(values) and set(x['offset'] for x in ss)==set(values)
         assert cycles==sorted(set(cycles))
-        a,b=one([(a,b) for a,b in fg['observedIclearIntervals'] if all(a<=t<b for t in cycles)])
+        a,b=mask_at(cycles[0])
+        assert cycles[-1]<b
         assert a==rec['maskStart']
         for s in ss:
             assert (s['old'],s['value'])==values[s['offset']] and s['interruptsEnabled'] is False
@@ -208,11 +257,12 @@ def contract(row, root, layout):
                 assert snap['flags']==0 and snap['endRate']>0 and snap['joinFlags']&128
                 draft=r['draft'];assert draft['flags']==0 and draft['startRate']>0 and draft['endRate']==0
                 assert draft['immutableHex']==snap['immutableHex'] and not (draft['joinFlags']^snap['joinFlags'])&~2
-                assert draft['remaining']==snap['remaining']==1 and draft['primaryAxis']==0
+                assert draft['remaining']==snap['remaining']==steps and draft['primaryAxis']==0
                 values={pl.V_END:(snap['endRate']&255,0),pl.V_END+1:(snap['endRate']>>8,0),0:(snap['joinFlags'],snap['joinFlags']&~2),1:(0,32)}
                 repeat_layout=layout['repeatPublication']
                 assert r['guardPc']==repeat_layout['guardPc'] and count_at(r['start'])==r['count']
-                assert any(a==r['maskStart']<=r['start']<r['end']<b for a,b in fg['observedIclearIntervals'])
+                a,b=mask_at(r['start'])
+                assert a==r['maskStart']<=r['start']<r['end']<b
                 stores(r,values,repeat_layout['storePcs'])
                 assert r['stores'][-1]['offset']==1 and r['start']<r['stores'][0]['cycle']
                 after=dict(snap,endRate=0,joinFlags=snap['joinFlags']&~2,flags=32)
@@ -231,7 +281,15 @@ def contract(row, root, layout):
                     assert states[h]['activationCycle']>cycle
                     successor=seen[h]
                     assert previous['primaryAxis']==successor['primaryAxis']==0
-                    assert previous['deltaSigned']==successor['deltaSigned']==[1,0,0,0]
+                    if mixed:
+                        assert previous['deltaSigned'][:3]==successor['deltaSigned'][:3]==[8,0,0]
+                        x,y=previous['deltaSigned'][3],successor['deltaSigned'][3]
+                        assert (x>0)==(y>0) and (x<0)==(y<0)
+                        # Even using the smaller E calibration, the common
+                        # rate cannot exhaust the admitted E jump budget.
+                        assert abs(x-y)*min(prev,nominal[h]['maximumRate'])/(8*256) < 12-3/256
+                    else:
+                        assert previous['deltaSigned']==successor['deltaSigned']==[steps,0,0,e_steps]
                     assert previous['direction']==successor['direction']
                     assert previous['joinFlags']&successor['joinFlags']&128
                     assert not (previous['joinFlags']^successor['joinFlags'])&24
@@ -239,7 +297,7 @@ def contract(row, root, layout):
                     assert previous['endRate']>0 and successor['startRate']>0
                     previous=successor
                     m=nominal[h]['maximumRate'];limits.append(credit+min(prev,m)**2)
-                    step_credit=min(1<<30,2*nominal[h]['acceleration']*(2 if j is not None else 1))
+                    step_credit=min(1<<30,2*nominal[h]['acceleration']*steps*(2 if j is not None else 1))
                     if gain is None:gain=step_credit
                     credit+=step_credit;prev=m
                 reserve=min(credit,*limits);assert reserve>0
@@ -272,12 +330,12 @@ def contract(row, root, layout):
     profiles={};slots={};joins=[];grid_joins=[];reserves={};entry=0
     for i,g in enumerate(order):
         d=seen[g];nxt=order[i+1] if i+1<len(order) else None
-        profile=dict(nominal[g],startRate=d['startRate'],endRate=d['endRate']);profiles[g]=dict(primarySteps=1,profile=profile)
+        profile=dict(nominal[g],startRate=d['startRate'],endRate=d['endRate']);profiles[g]=dict(primarySteps=steps,profile=profile)
         ceiling=profile['maximumRate']**2
         grid=bool(d['joinFlags']&64);outer=raw_grid(d)[0] if grid else 0
         if g in first_to_second:
             assert (g,nxt) in shared and d['flags']==32
-            reserve=min(ceiling,outer+2*profile['acceleration'])
+            reserve=min(ceiling,outer+2*profile['acceleration']*steps)
             joins.append((g,nxt));reserves[g]=reserve
         elif grid or d['endRate']:
             assert nxt is not None and seen[nxt]['startRate']>0
@@ -286,7 +344,8 @@ def contract(row, root, layout):
             joins.append((g,nxt))
             if grid:grid_joins.append((g,nxt));reserves[g]=reserve
         else:reserve=0
-        w=slot_energy(profile,entry,reserve);slots[g]=(w,)
+        slots[g]=(eight.slots(profile,entry,reserve) if multistep else (slot_energy(profile,entry,reserve),))
+        w=slots[g][-1]
         if reserve:
             assert w['clock']['ticks']>0
             if g in reserves:entry=w['clock']['ticks']

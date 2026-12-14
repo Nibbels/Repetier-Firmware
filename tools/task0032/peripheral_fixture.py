@@ -507,6 +507,11 @@ class WarmPeripherals:
             return True
         if self.foreground_active:
             allowed={0x38,0x71,0x128,0x129,0x5b,0x5c,0x5d,0x5e,0x5f}|{p+2 for p in PIN}
+            if addr==0x6e and hasattr(self,'stop_mask'):
+                # Only the bounded foreground PrintStop trace installs this
+                # observer. It authenticates resetClock and the OCIE0A clear.
+                self.stop_mask(pc,now,self.c.mem[addr],value)
+                allowed.add(addr)
             assert addr in allowed, ('foreground changed another MMIO owner',hex(addr))
         assert addr!=0x3a, 'runtime Timer5 flag clear outside warm model'
         if self.current is not None and addr < 0x200:

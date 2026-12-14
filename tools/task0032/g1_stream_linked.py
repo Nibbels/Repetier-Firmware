@@ -63,8 +63,41 @@ CASES = {
                          start=65536, finishMs=520, scopeMs=590, thermalPasses=5),
     'xe-quarter-96': dict(count=96, xQuantum=.25, eQuantum=.125, prefixSlots=144,
                           start=65536, finishMs=620, scopeMs=690, thermalPasses=6),
+    'x-eight-128': dict(count=128, xQuantum=8., eQuantum=0., prefixSlots=144,
+        start=65536, finishMs=920, scopeMs=990, thermalPasses=9),
+    'x-eight-128-slow-prefix-1000': dict(count=128, xQuantum=8., eQuantum=0., prefixSlots=144,
+        prefixMaximumRate=1000, prefixJoinRate=1000,
+        start=65536, finishMs=1320, scopeMs=1390, thermalPasses=13),
     HETEROGENEOUS_CASE_NAME: dict(HETEROGENEOUS_CASE),
 }
+
+
+XE = {'xe-eight-128-'+mode: dict(CASES['x-eight-128-slow-prefix-1000'],
+        eQuantum=4., advanceMs=advance, finishMs=1420, scopeMs=1490, thermalPasses=14)
+      for mode,advance in (('on',20.),('off',0.))}
+# Finite UART start phases. Use the same stream and Advance settings.
+XE['xe-eight-128-64000-off'] = dict(XE['xe-eight-128-off'], start=64000)
+XE['xe-eight-128-80000-on'] = dict(XE['xe-eight-128-on'], start=80000)
+XE['xe-eight-128-128000-off'] = dict(XE['xe-eight-128-off'], start=128000)
+FLOW = {'xe-eight-128-flow-'+mode: dict(XE['xe-eight-128-'+mode],
+             finishMs=1620, scopeMs=1690, thermalPasses=16) for mode in ('on','off')}
+FLOW.update({'xe-eight-128-flow5-'+mode: dict(XE['xe-eight-128-'+mode],
+             feedMmPerSecond=5, finishMs=1912, scopeMs=1990, thermalPasses=19)
+             for mode in ('on','off')})
+# Per-line signed E steps in the absolute binary G1 stream.
+RATIO_STEPS = [e for count,e in ((16,1),(16,3),(12,-2),(12,2),(16,7),
+                                (8,0),(8,-5),(8,5),(16,6),(16,1))
+               for _ in range(count)]
+assert len(RATIO_STEPS)==128 and sum(RATIO_STEPS)==288
+RATIOS = {'xe-eight-128-'+timing+'-'+mode: dict(XE['xe-eight-128-'+mode],
+             eQuantum=1.,signedE=RATIO_STEPS,bursts=bursts,
+             finishMs=1620, scopeMs=1690, thermalPasses=16)
+          for mode in ('on','off')
+          for timing,bursts in (('ratios',[]),
+              ('bursts',[890,943,969,1023,1063,1119,1151]))}
+FLOW.update(RATIOS)
+XE.update(FLOW)
+CASES.update(XE)
 
 
 def f32(value):
@@ -78,7 +111,7 @@ def round_away(value):
 def make_manifest(initial, case):
     """Independent absolute-coordinate and fractional E contract, before run.
 
-No work offset/jog/bed correction or flow change is admitted in this scope.
+No work offset/jog/bed correction or E multiplier change is admitted here.
 Every float operation relevant to stored coordinates/carry rounds binary32.
 Expected motion is derived from declared inputs, never from publications.
 """
@@ -94,7 +127,8 @@ Expected motion is derived from declared inputs, never from publications.
     for line in range(1, case['count'] + 1):
         fields = {'x': f32((origin[0] + line * case['xQuantum']) / scale[0])}
         if case['eQuantum']:
-            fields['e'] = f32(e_origin + line * case['eQuantum'] / scale[3])
+            goal = sum(case['signedE'][:line]) if 'signedE' in case else line*case['eQuantum']
+            fields['e'] = f32(e_origin + goal / scale[3])
         for axis, key in enumerate(('x', 'y', 'z', 'e')):
             if key in fields:
                 target[axis] = fields[key]
@@ -115,7 +149,7 @@ Expected motion is derived from declared inputs, never from publications.
         delta.append(e_steps)
         primary = max((3, 2, 0, 1), key=lambda axis: abs(delta[axis]))
         steps = abs(delta[primary])
-        gain = (int(f32(f32(request / steps) * f32(20.*f32(65.536))))
+        gain = (int(f32(f32(request / steps) * f32(case.get('advanceMs',20.)*f32(65.536))))
                 if steps and any(delta[:3]) and request > 0 else 0)
         rows.append(dict(line=line, fields=fields))
         expected.append(dict(line=line, deltaSigned=delta, endpointXYZ=endpoint,
@@ -253,19 +287,21 @@ def load_inputs(evidence, archive, board):
     return mod, image, summary, irq['boards'][board], transport['boards'][board], provenance
 
 
-def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-old-match'):
+def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-old-match', workload=None):
     from g1_queue_witness import ManifestPlannerForeground
     from g1_energy_witness import QueueEnergyBoundaries
-    case = dict(CASES[name])
+    case = dict(CASES[name] if workload is None else workload.case)
     image = prepare_image(mod, image)
     prefix_slots = case['prefixSlots']
     prefix_rate = case.get('prefixMaximumRate', 5000)
     prefix_join = case.get('prefixJoinRate', 1000)
     segments = ((prefix_slots, 0, 1, 0),)*3
     interval = 40 if image.board == 'RF2000v2' else 36
-    c, base, q = prepare_chain(mod, image, segments, prefix_rate, prefix_join, 0, True, interval)
+    advance_ms = case.get('advanceMs',20.)
+    c, base, q = prepare_chain(mod, image, segments, prefix_rate, prefix_join, 0, bool(advance_ms), interval)
     initial = initialize_planner(c, mod, prefix_x_steps=3*prefix_slots,
-        prefix_e_steps=0, append_e_steps=4 if case['eQuantum'] else 0)
+        prefix_e_steps=0, append_e_steps=4 if case['eQuantum'] else 0, advance_ms=advance_ms)
+    assert c.symget(OUTPUT,1,15) == int(bool(advance_ms))
     # A fully planned carry-in prefix, with fixed endpoints, is an explicit
     # warm premise. No synthetic stale lookahead fields may be used to
     # replan that prefix when the first real command arrives early.
@@ -288,22 +324,37 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     _, ui_fields = ui_layout(image.board)
     c.symput('uid',4,1,ui_fields['rowsRemaining_'])
     initial['preparedUi']='Normal main-status page, four rows pending at time zero; no prebuilt rendered text'
-    manifest, expected = (make_heterogeneous_manifest(initial)
+    manifest, expected = (workload.manifest(initial,c) if workload is not None else make_heterogeneous_manifest(initial)
                           if name == HETEROGENEOUS_CASE_NAME else make_manifest(initial, case))
     prefixes = [dict(generation=i-3, slot=i, deltaSigned=[prefix_slots,0,0,0],
                     primarySteps=prefix_slots, primaryAxis=0, leadGain=0,
                     maximumRateUpper=prefix_rate) for i in range(3)]
+    if name in FLOW and workload is None:
+        # The modal X feed is the sole extra input in the second series.
+        # Keep the warm travel profiles and the exact host stream.
+        assert c.symget('Printer::feedrate',4)==0x41200000
+        feed=case.get('feedMmPerSecond',10)
+        assert feed in (5,10)
+        if feed==5:
+            c.symput('Printer::feedrate',0x40a00000,4)
+        initial['flowFeed']=struct.unpack('<f',c.symget('Printer::feedrate',4).to_bytes(4,'little'))[0]
+        assert initial['flowFeed']==feed
     initialize_rx(c)
     initialize_tx(c, (), tail=0, enabled=False)
     rx = UsartRx([])
-    size, = {len(frame) for frame in manifest.frames}
-    host = CreditHost(rx, manifest.frames, credit=credit, start=case['start'],
-                      frame_period=size*800)
+    if workload is not None:
+        host=workload.host(rx, manifest.frames)
+    else:
+        size, = {len(frame) for frame in manifest.frames}
+        host = CreditHost(rx, manifest.frames, credit=credit, start=case['start'],
+                          frame_period=size*800,
+                          burst_ms=case.get('bursts',()))
     # Conversion completes before the declared 120ms status poll. Later
     # fixed 100ms conversions likewise precede the 125ms next-start policy.
     per = WarmPeripherals(c, foreground=True, adc_start_tie='write-before-edge',
         timer_read_order='early-before-clock', e_old_equality=e_order,
-        twi_options=dict(sensor=dict(ready_cycle=80*16000,next_conversion_cycles=100*16000)))
+        twi_options=dict(sensor=dict(ready_cycle=80*16000,next_conversion_cycles=100*16000,
+                                     **({'raw':0} if name in FLOW or workload is not None else {}))))
     per.lcd = PanelLcd(c)
     charge = MotionPathCharge(irq)
     clock = NestedE(c, False, charge.cmp_gate, cmp_pre_gate=charge.cmp_pre_gate,
@@ -321,9 +372,14 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
         register_calls(fg, PlannerForeground.calibration_observation(image)[0])
     fg.commands = ManifestCommandForeground(fg, manifest, expected)
     fg.planner = ManifestPlannerForeground(fg, initial, expected, prefixes)
+    if name in RATIOS or workload is not None:
+        # Bind the actual machine setting explicitly. Advances at a travel
+        # transition cannot be inferred from a single line's lead gain.
+        fg.planner.ratio_advance = bool(advance_ms)
     energy_boundaries = (QueueEnergyBoundaries(fg.planner,
         selected=tuple(s['line'] for s in expected if s['primarySteps']))
-        if name in ('x-quarter-96', 'xe-quarter-96', HETEROGENEOUS_CASE_NAME) else None)
+        if workload is not None or name in XE or name in ('x-quarter-96', 'xe-quarter-96', 'x-eight-128',
+                    'x-eight-128-slow-prefix-1000', HETEROGENEOUS_CASE_NAME) else None)
     if energy_boundaries is not None:
         energy_boundaries.observe_timer_commits()
     # Reuse the maintained external-wire scheduling hook. It changes only
@@ -334,7 +390,24 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     vectors = Counter()
     nominal_e = physical_e = issued = 0
     e_pulses, e_publications, e_alignments = [], [], []
+    e_vectors, e_services = [], []
     armed_periods = []
+    branches = None
+    if name in XE or workload is not None:
+        if name in RATIOS or workload is not None:
+            from g1_flow_stops import LiveFlow as Branches
+        elif name in FLOW:
+            from g1_flow_stops import StopAtDepth as Branches
+        else:
+            from g1_xe_cuts import Branches
+        branches = Branches(c,fg,energy_boundaries,e_vectors,e_services,e_pulses,e_publications,e_alignments,irq_spans)
+    if workload is not None:
+        workload.setup(fg,irq_spans,e_pulses,e_publications)
+    if name in RATIOS or workload is not None:
+        # Keep high-byte transients separate from the committed stack
+        # pointer. Observe only, including real nested interrupt pushes.
+        from g1_ratio_stack import StackTrace
+        stack=StackTrace(c,clock)
     pending_peak = 0
     direction_setup = None
     last_e_rise = last_e_fall = None
@@ -361,6 +434,8 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
         prior_top = c.get(0x88,2)
         elapsed = now-t1_due if vector==17 else 0
         if energy_before is not None:
+            if branches:
+                branches.before(energy_before)
             energy_boundaries.begin_timer_vector(energy_before, t1_due, prior_top)
         if vector==17:
             assert 0<=elapsed<=prior_top and c.mem[0x6f]&2
@@ -405,8 +480,10 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
             assert vector == 17 and previous == before_lead and target == lead
         else:
             assert lead == before_lead
-            # initialize_planner enables Advance for this entire manifest.
-            assert not step['primarySlots'] and step['activeGeneration'] == step['generation']
+            if advance_ms:
+                assert not step['primarySlots'] and step['activeGeneration'] == step['generation']
+            else:
+                assert lead == step['activeLeadGain'] == 0
         check_e_publication(vector,base_delta,step['activeGeneration'] is not None,
             step['activeLeadGain'],c.symget('StepExecutor::queuedRate',2),before_lead,
             lead,[delta for _,delta in clock.base_stores],pending=pending_at_lead)
@@ -415,6 +492,10 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
             e_publications.append(dict(cycle=stamp,delta=delta,kind='base' if i<abs(base_delta) else 'lead'))
         for row in clock.records:
             assert row['end']-row['start']<=charge.e_own
+            if branches:
+                e_services.append({k:row[k] for k in (
+                    'start','end','pending','lead','direction','directionWrite',
+                    'alignment','rise','fall','stores')})
             if row['alignment']:
                 direction_setup=row['directionWrite']
                 e_alignments.append(dict(cycle=direction_setup,direction=row['alignment']))
@@ -441,6 +522,11 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
         assert issued==nominal_e+lead
         assert c.symget('Printer::extrusionCompensation',4,signed=True)==0
         assert c.symget('Printer::extrusionCompensation',4,4,signed=True)==0
+        if (name in XE or workload is not None) and vector == 17:
+            assert c.symget(OUTPUT,1,15) == int(bool(advance_ms))
+            e_vectors.append(dict(start=entry, pendingBefore=before_pending, pendingAfter=pending,
+                                  setters=clock.lead_calls, setterCycle=branches.setter, leadAfter=lead))
+            branches.after(step,now)
         vectors[vector]+=1
         if time.monotonic()-progress_wall>30:
             print('G1 stream progress',image.board,name,'ms',round(now/16000,1),
@@ -464,9 +550,10 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
     rx_report=receiver_result(c,clock)
     host_report=host.report()
     wire=b''.join(manifest.frames)
-    assert bytes(row['value'] for row in fg.rx_reads)==wire
+    all_bytes=wire+(workload.tail if workload is not None else b'')
+    assert bytes(row['value'] for row in fg.rx_reads)==all_bytes
     assert not rx.dropped and rx_report['fifo2Certificate']['sufficient']
-    assert rx_report['udrReads']==rx_report['softwareRingConsumedBytes']==len(wire)
+    assert rx_report['udrReads']==rx_report['softwareRingConsumedBytes']==len(all_bytes)
     # Partition complete top-level IRQ spans versus actual foreground slices.
     top=[r for r in irq_spans if not r['nested']]
     assert sum(r['end']-r['start'] for r in top)+fg_report['ownCycles']==now
@@ -495,8 +582,23 @@ def trial(mod, image, irq, transport, name, tx, *, credit=127, e_order='cancel-o
         observedXPrimaryCadence=x_cadence,
         newGenerationExactPeriodProof=False,
         scope='Finite declared warm G1 workload; measured accepted/credit-paced throughput, exact motion ownership and service ledgers; no universal arrival, thermal, stack, hardware or release proof')
+    if name in RATIOS or workload is not None:
+        result['stackTrace']=stack.report()
+    if name in XE or workload is not None:
+        result['extrusion']['timer1'] = e_vectors
+        result['extrusion']['timer0'] = e_services
+        result['xeBranches'] = branches.report()
     if energy_boundaries is not None:
         result['newGenerationEnergyBoundaries'] = energy_boundaries.report()
+        if workload is not None:
+            result['newGenerationEnergyBoundaries']['scope']='Actual Timer1 periods, all declared host moves in this finite workload'
+        if name in XE:
+            result['newGenerationEnergyBoundaries']['scope'] = (
+                'Post-Timer1 states, consumed periods and timer transactions for all 128 XE moves.')
+        if name in ('x-eight-128', 'x-eight-128-slow-prefix-1000'):
+            result['newGenerationEnergyBoundaries']['scope'] = (
+                'Post-Timer1 SRAM, consumed periods and raw Timer1 observations '
+                'for all 128 eight-step X movements. Arithmetic checked offline.')
         if name == HETEROGENEOUS_CASE_NAME:
             result['newGenerationEnergyBoundaries']['scope'] = (
                 'Post-Timer1 SRAM, consumed periods and raw Timer1 observations; '
@@ -519,6 +621,16 @@ def main():
     source_paths=[Path(__file__).with_name(name) for name in
                   ('g1_stream_linked.py','g1_manifest.py','g1_queue_witness.py','grid_publication.py','g1_helper_profile.py',
                    'g1_activity_witness.py','foreground_fixture.py','g1_energy_witness.py')]
+    if args.case in XE:
+        source_paths += [Path(__file__).with_name(name) for name in
+                         ('planner_foreground.py','nested_e_linked.py','advance_arrival.py',
+                          'advance_chain_linked.py','usart_tx.py','g1_xe_cuts.py')]
+    if args.case in FLOW:
+        source_paths += [Path(__file__).with_name(k) for k in
+                         ('g1_flow_stops.py','peripheral_fixture.py','twi_peripheral.py','mesh_host_credit.py')]
+    if args.case in RATIOS:
+        source_paths += [Path(__file__).with_name(k) for k in
+                         ('g1_ratio_stack.py','command_foreground.py')]
     if args.case == HETEROGENEOUS_CASE_NAME:
         source_paths += [Path(__file__).with_name(name) for name in
                         ('g1_heterogeneous.py', 'command_foreground.py',

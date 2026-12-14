@@ -10,7 +10,7 @@ from collections import deque
 
 
 class CreditHost:
-    def __init__(self, rx, frames, *, credit, start, ack_delay=640, frame_period=0, tail_release=None):
+    def __init__(self, rx, frames, *, credit, start, ack_delay=640, frame_period=0, tail_release=None, burst_ms=()):
         assert credit in (63,127) and start>0 and ack_delay>0
         assert not rx.frames and not rx.events and rx.last_cycle==0
         self.rx=rx;self.frames=tuple(bytes(f) for f in frames)
@@ -28,6 +28,11 @@ class CreditHost:
             assert type(not_before) is int and not_before>start
             tail_release=(after,not_before)
         self.tail_release=tail_release
+        self.burst_ms=tuple(burst_ms)
+        if self.burst_ms:
+            assert len(self.frames)==128 and tail_release is None
+            assert len(self.burst_ms)==7 and all(type(x) is int and x>0 for x in self.burst_ms)
+            assert all(a<b for a,b in zip(self.burst_ms,self.burst_ms[1:]))
         self.scheduled=[];self.pending=deque();self.received=[]
         self.tx_index=self.ack_line=self.ack_byte=0
         self.outstanding=self.peak=0;self.ledger=[];self.now=0
@@ -43,6 +48,10 @@ class CreditHost:
             at=max(self.next_start,now+1)
             if self.tail_release is not None and line>self.tail_release[0]:
                 at=max(at,self.tail_release[1])
+            if self.burst_ms and line>72:
+                # A fixed earliest transmission time for each 8-line group.
+                # No access to queue depth, service timing or future ACKs.
+                at=max(at,self.burst_ms[(line-73)//8]*16000)
             assert at>self.rx.last_cycle
             row=dict(line=line,queued=now,wireStart=at,bytes=len(frame))
             for value in frame:
@@ -53,9 +62,12 @@ class CreditHost:
                 self.rx.events.extend(((at,'start',i),(at+616,'complete',i)))
                 at+=640
             row['lastFrameComplete']=at-24
-            self.next_start=max(at,row['wireStart']+self.frame_period)
+            self.next_start=max(at,row['wireStart']+self.period_for(frame))
             self.scheduled.append(row)
             self.ledger.append(dict(cycle=now,kind='queue',line=line,delta=len(frame),outstanding=self.outstanding))
+
+    def period_for(self, frame):
+        return self.frame_period
 
     def observe(self, now, tx):
         assert self.now<=now
@@ -89,7 +101,10 @@ class CreditHost:
         assert len(self.scheduled)==len(self.received)==len(self.frames)
         assert not self.outstanding and not self.pending and not self.ack_byte
         assert self.ack_line==len(self.frames)
-        assert sum(r['bytes'] for r in self.scheduled)==len(self.rx.frames)
+        tail=getattr(self,'transport_only',b'')
+        assert sum(r['bytes'] for r in self.scheduled)+len(tail)==len(self.rx.frames)
+        if tail:
+            assert bytes(r['value'] for r in self.rx.frames[-len(tail):])==tail
         return dict(limit=self.credit,peakReservedBytes=self.peak,hostReceiveDelayCycles=self.ack_delay,minimumFrameStartPeriodCycles=self.frame_period,
                     fixedTailRelease=None if self.tail_release is None else dict(afterFrames=self.tail_release[0],notBeforeCycle=self.tail_release[1]),
                     commands=self.scheduled,acknowledgements=self.received,ledger=self.ledger,

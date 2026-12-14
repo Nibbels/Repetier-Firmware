@@ -99,8 +99,22 @@ class PoweredLease:
                 if self.reserved is None:
                     assert not c.flag(7) and value&7==7
                     self.reserved=dict(cycle=clock.now(),stamp=c.get(self.stamp,2),state=value)
+            elif self.reserved is not None and value&31==15:
+                assert getattr(self,'required_passes',0)>=2
+                assert clock.vector==22 or clock.peripheral_active is not None
+                assert c.get(self.stamp,2)!=self.reserved['stamp']
+                self.reserved['replacement']=c.get(self.stamp,2)
             elif self.reserved is not None and value&4 and not value&8:
-                assert not value&2 and self.in_set(clock.instruction_pc)
+                assert self.in_set(clock.instruction_pc) and not c.flag(7)
+                if value&2:
+                    # An ADC publication between reservation and consumption
+                    # preserves the old ticket and the new batch's eligibility.
+                    assert getattr(self,'required_passes',0)>=2
+                    assert value&31==7 and c.get(self.stamp,2)!=self.reserved['stamp']
+                    assert 'replacement' in self.reserved
+                    assert self.reserved['replacement']==c.get(self.stamp,2)
+                else:
+                    assert 'replacement' not in self.reserved
                 self.consumed=dict(self.reserved,consumeCycle=clock.now(),consumedState=value)
                 self.reserved=None
         if addr==self.duty and value:
@@ -127,7 +141,8 @@ class PoweredLease:
 
     def report(self):
         c=self.c;p=self.p
-        assert len(self.grants)==len(self.deadlines)==2 and len(self.clears)==1
+        passes=getattr(self,'required_passes',2)
+        assert passes>=2 and len(self.grants)==len(self.deadlines)==passes and len(self.clears)==1
         assert c.mem[self.duty]==255 and not any(c.mem[self.duty+1:self.duty+self.duty_size])
         assert c.mem[0x71]==2 and c.mem[0x25]&16
         assert all(g['cycle']<g['maskCycle'] for g in self.grants)
@@ -135,7 +150,7 @@ class PoweredLease:
         actual=[dict(cycle=t,high=bool(new&16)) for t,a,old,new in p.gpio_writes if a==0x25 and (old^new)&16]
         rise,=actual
         assert rise['high'] and self.grants[0]['maskCycle']<rise['cycle']<self.grants[1]['cycle']
-        assert len(p.watchdog_resets)==2 and all(g['maskCycle']<w['cycle'] for g,w in zip(self.grants,p.watchdog_resets))
+        assert len(p.watchdog_resets)==passes and all(g['maskCycle']<w['cycle'] for g,w in zip(self.grants,p.watchdog_resets))
         return dict(grants=self.grants,deadlineWrites=self.deadlines,maskWrites=self.masks,initialFlagClear=self.clears,
                     pwmFrames=self.edges,actualOutputEdges=actual,minimumObservedLeaseLeftTicks=self.min_left,
                     finalDuty=c.mem[self.duty],scope='finite actual positive duty and nonexpired lease; expiry interrupt intentionally outside admitted model')

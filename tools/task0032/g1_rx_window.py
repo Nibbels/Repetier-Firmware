@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Measure foreground availability in the last busy interval before RX loss.
+
+Use the same archive and verified --work directory as g1_combined_matrix.py.
+All times are 16 MHz CPU clocks. No writes to the model or the firmware.
+"""
+import argparse
+from bisect import bisect_right
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import redirect_stdout
+import hashlib
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+import zlib
+
+from g1_combined_check import verify
+from g1_combined_matrix import cases, name
+from g1_combined_sweep import Sweep, RxStop
+from g1_ratio_matrix import SHA, DIGEST
+from g1_stream_linked import trial, load_inputs
+from usart_tx import replay_store_orders
+
+BOARD='RF2000'
+MS=16000
+
+
+class Observer(Sweep):
+    def setup(self,fg,spans,pulses,publications):
+        super().setup(fg,spans,pulses,publications)
+        self.fg=fg
+        self.spans=spans
+
+    def snapshot(self,stop):
+        fg=self.fg
+        # A loss is observed in the USART interrupt. The foreground
+        # slices are closed, the final interrupt has no return yet.
+        active=[(fg.calls[v['function']]['name'],v['depth'],v['start'],stop)
+                for v in fg.active]
+        calls=[(x['name'],v['depth'],v['start'],v['end'])
+               for x in fg.calls.values() for v in x['completed']]
+        return dict(stop=stop,foreground=fg.slices,spans=self.spans,
+                    last=fg.interruptions[-1],functions=calls+active)
+
+
+def capture(archive,evidence,job,source,doc):
+    b,k,mode,feed,t,d=job
+    assert b==BOARD and k=='sweep'
+    mod,image,summary,irq,link,_=load_inputs(evidence,archive,b)
+    assert summary['sha']==SHA
+    assert doc['elf']==summary['targets'][b]['elf_sha256']
+    assert doc['rows'][0]['status']=='rx-loss'
+
+    def run(tx):
+        probe=Observer(argparse.Namespace(advance=mode,feed=feed,offset=d))
+        try:
+            # Keep simulator progress separate from the machine-readable result.
+            with redirect_stdout(sys.stderr):
+                trial(mod,image,irq,link,k,tx,workload=probe)
+        except RxStop as stop:
+            point=stop.args[0]
+            assert json.loads(json.dumps(probe.case))==doc['work']
+            assert json.loads(json.dumps(point))==doc['rows'][0]['loss']
+            return probe.snapshot(point['cycle'])
+        raise AssertionError('Expected observed RX loss')
+    snap,=replay_store_orders(run)
+    snap.update(sha=SHA,digest=DIGEST,raw=source)
+    return snap
+
+
+def busy_start(wire,drain,depth):
+    # Count the byte read from UDR up to publication of the tail by
+    # foreground code. ISR-to-ring handoff time is included.
+    ins=[r['readComplete'] for r in wire]
+    outs=[r['cycle'] for r in drain]
+    assert all(x<y for x,y in zip(ins,ins[1:]))
+    assert all(x<y for x,y in zip(outs,outs[1:]))
+    assert 0<depth<=128 and len(ins)==len(outs)+depth and ins[-1]>outs[-1]
+    assert set(ins).isdisjoint(outs)
+    before=[i-bisect_right(outs,d) for i,d in enumerate(ins)]
+    assert min(before)==0 and max(before[:-1])<depth-1 and before[-1]==depth-1
+    empty=max(i for i,v in enumerate(before) if v==0)
+    assert empty>=108 and outs[empty-1]<ins[empty]
+    assert all(v>0 for v in before[empty+1:])
+    return empty
+
+
+def costs(s,a,b):
+    # Times from the closed foreground slices, not inclusive function costs.
+    # An interrupted command cannot be billed for its preemption.
+    assert 0<a<b<=s['stop']
+    def clip(x,y):
+        return max(0,min(y,b)-max(x,a))
+    last=s['last']
+    # The RX ISR can also preempt Timer1. Charge nested cycles to the
+    # outer vector, including the unfinished interval at the cut.
+    if last:
+        assert last['vector'] in (17,25) and last['cycle']==s['foreground'][-1][1]
+    else:
+        assert s['foreground'][-1][1]==s['stop']
+    outer=[p for p in s['spans'] if not p['nested']]
+    assert len(outer)+1==len(s['foreground'])
+    occupied=Counter()
+    for (x,y),p,(z,_) in zip(s['foreground'],outer,s['foreground'][1:]):
+        assert y==p['start']<p['end']==z and x<=y
+        occupied[str(p['vector'])]+=clip(y,z)
+    if last:
+        occupied[str(last['vector'])]+=clip(last['cycle'],s['stop'])
+    fg=[(max(x,a),min(y,b)) for x,y in s['foreground'] if clip(x,y)]
+    ticks=sum(y-x for x,y in fg)
+    assert sum(occupied.values())+ticks==b-a
+    # Classify nested foreground calls by their outer service. The sensor,
+    # UI, thermal and readFromSerial scopes are mutually exclusive here.
+    labels={'GCodeInput::readFromSerial(':'read','Extruder::manageTemperatures(':'thermal',
+            'UIDisplay::slowAction(':'panel','UIDisplay::serviceDisplay(':'display',
+            'Commands::serviceStrainGauge(':'gauge','Commands::executeGCode(':'gcode'}
+    calls=sorted((x,y,v) for f,d,x,y in s['functions'] for k,v in labels.items()
+                 if f.startswith(k) and clip(x,y))
+    assert all(l[1]<=r[0] for l,r in zip(calls,calls[1:]))
+    own=Counter()
+    i=0
+    for x,y,v in calls:
+        while i<len(fg) and fg[i][1]<=x:
+            i+=1
+        j=i
+        while j<len(fg) and fg[j][0]<y:
+            own[v]+=max(0,min(fg[j][1],y)-max(fg[j][0],x))
+            j+=1
+    assert sum(own.values())<=ticks and not own['gcode']
+    own['other']=ticks-sum(own.values())
+    return dict(ticks=b-a,foreground=ticks,owner=dict(own),irq=dict(occupied))
+
+
+def report(s,wire,drain,end,depth):
+    if s['last']:
+        assert s['stop']==end and s['last']['cycle']<=wire[-1]['readAccess']
+        assert wire[-1]['readComplete']<end and depth==128
+    else:
+        assert end==wire[-1]['readComplete'] and depth<128
+    empty=busy_start(wire,drain,depth)
+    t0=wire[empty]['readComplete']
+    accumulated=costs(s,t0,end)
+    reads=[(x,y) for f,d,x,y in s['functions'] if f.startswith('GCodeInput::readFromSerial(')]
+    visits=sorted((max(t0,x),min(end,y)) for x,y in reads if y>t0 and x<end)
+    tail=drain[-1]['cycle']
+    assert tail<end
+    def balance(t):
+        return (sum(v['readComplete']<=t for v in wire)-sum(v['cycle']<=t for v in drain))
+    # Include partial service visits at both edges of the interval.
+    times=[x['cycle'] for x in drain]
+    spans=[(x,y,bisect_right(times,y)-bisect_right(times,x)) for x,y in visits]
+    assert sum(n for x,y,n in spans)==len(drain)-empty
+    points=[t0]+[v for x,y,n in spans for v in (max(t0,x),min(end,y))]+[end]
+    assert sorted(points)==points
+    periods=[(y-x,x,y) for x,y in zip(points[::2],points[1::2])]
+    _,start,finish=max(periods)
+    gap=costs(s,start,finish) if finish>start else None
+    if gap:
+        gap.update(initial=balance(start),final=balance(finish),
+                   commits=sum(start<=x<finish for x in times))
+        assert not gap['commits'] and not gap['owner'].get('read')
+    return dict(start=t0,end=end,window=accumulated,depth=depth,arrivals=len(wire)-empty,
+                consumed=len(drain)-empty,visits=len(visits),
+                gap=gap,afterLastRead=end-tail,backlogAfterLastRead=balance(tail))
+
+
+def successful(row,expected):
+    # First peak after start of the comment train. It may fall within
+    # the USART ISR, before its write to the software ring.
+    fg=row['actualForeground']
+    calls=[(k,v['depth'],v['start'],v['end'])
+           for k,events in fg['completedCalls'].items() for v in events]
+    s=dict(foreground=fg['foregroundSlices'],spans=row['irqSpans'],
+           last=None,functions=calls,stop=row['elapsedCycles'])
+    wire=row['actualRx']['byteReads']
+    drain=fg['rxCommittedReads']
+    outs=[r['cycle'] for r in drain]
+    assert len(wire)==len(drain)==10108
+    peaks=[i+1-bisect_right(outs,d['readComplete']) for i,d in enumerate(wire)]
+    depth=max(peaks[108:])
+    assert depth==expected['transport']['udrToCommitBacklog']
+    count=peaks.index(depth,108)+1
+    end=wire[count-1]['readComplete']
+    return report(s,wire[:count],drain[:count-depth],end,depth)
+
+
+def damaged(s,loss):
+    # Reject gaps in time coverage, invalid UDR times and duplicate tail times.
+    count=0
+    for target,key,invalid in ((s['foreground'][-1],1,s['last']['cycle']+1),
+                               (loss['reads'][-1],'readComplete',loss['cycle']),
+                               (loss['consumed'][-1],'cycle',loss['consumed'][-2]['cycle'])):
+        old=target[key]
+        target[key]=invalid
+        try:
+            report(s,loss['reads'],loss['consumed'],loss['cycle'],128)
+        except AssertionError:
+            count+=1
+        finally:
+            target[key]=old
+    assert count==3
+    return count
+
+
+def analyze(archive,evidence,work,job,reference,elf):
+    path=work/name(job)
+    actual=verify(path,job,elf)
+    assert all(v==reference[k] for k,v in actual.items())
+    data=path.read_bytes()
+    source=hashlib.sha256(data).hexdigest()
+    assert source==actual['captureSha256']
+    doc=json.loads(zlib.decompress(data))
+    row,=doc['rows']
+    count=0
+    if row['status']=='completed':
+        result=successful(row,actual)
+    else:
+        snap=capture(archive,evidence,job,source,doc)
+        assert snap['raw']==source and snap['digest']==DIGEST and snap['sha']==SHA
+        # The same representation as the original JSON captures.
+        snap=json.loads(json.dumps(snap))
+        loss=row['loss']
+        count=damaged(snap,loss)
+        result=report(snap,loss['reads'],loss['consumed'],loss['cycle'],128)
+    assert result['arrivals']-result['consumed']==result['depth']
+    assert result['gap'] and result['gap']['ticks']<=result['window']['ticks']
+    return dict(advance=job[2],feed=job[3],source=source,rejected=count,**result)
+
+
+def summarize(rows):
+    by_key={(r['advance'],r['feed']):r for r in rows}
+    assert len(rows)==len(by_key)==18 and sum(v['rejected'] for v in rows)==48
+    for k,target in [(('on',37),120),(('off',39),124),(('on',38),128),(('off',40),128)]:
+        r=by_key[k]
+        gap=r['gap']
+        assert r['depth']==target
+        assert gap['owner']['display']==79 and gap['owner']['panel']==250
+        assert gap['owner']['thermal']>26000 and gap['owner']['gauge']==2063
+        assert (gap['ticks']>=6*MS)==(target==128)
+    losses=[r for r in rows if r['depth']==128]
+    assert len(losses)==16
+    for r in losses:
+        assert bool(r['window']['owner'].get('thermal'))==(r['feed']<=50)
+    return dict(testedMerge=SHA,archiveSha256=DIGEST,rows=rows,releaseProof=False)
+
+
+def main():
+    if not __debug__:
+        raise RuntimeError('Assertions required')
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--work',type=Path,required=True)
+    p.add_argument('--archive',type=Path,required=True)
+    p.add_argument('--jobs',type=int,default=2)
+    args=p.parse_args()
+    work=args.work.resolve()
+    archive=args.archive.resolve()
+    assert not work.is_relative_to(Path(__file__).resolve().parents[2])
+    assert hashlib.sha256(archive.read_bytes()).hexdigest()==DIGEST
+    meta=json.loads((work/'joint.json').read_bytes())
+    assert meta['testedMerge']==SHA and meta['archiveSha256']==DIGEST and not meta['releaseProof']
+    assert len(meta['rows'])==len(cases())==108
+    jobs=[(job,r) for job,r in zip(cases(),meta['rows']) if job[:2]==(BOARD,'sweep') and
+          (r['status']=='rx-loss' or job[2:4] in (('on',37),('off',39)))]
+    assert len(jobs)==18 and args.jobs>0
+    with TemporaryDirectory(dir=work) as evidence:
+        with ZipFile(archive) as z:
+            assert len(z.namelist())==len(set(z.namelist()))
+            summary=json.loads(z.read('summary.json'))
+            assert summary['sha']==SHA
+            elf=summary['targets'][BOARD]['elf_sha256']
+            z.extractall(evidence)
+        with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+            tasks=[pool.submit(analyze,archive,Path(evidence),work,j,r,elf) for j,r in jobs]
+            rows=[f.result() for f in tasks]
+    print(json.dumps(summarize(rows),indent=2))
+
+
+if __name__=='__main__':
+    main()

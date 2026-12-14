@@ -151,11 +151,22 @@ def declared_oracle(root, board):
 
 
 
+# CU062 replaced the fault veto and moved the publication index under
+# the lock. Healthy path arithmetic is unchanged. Select one complete
+# reviewed family, never a Cartesian product of per-file exceptions.
+# Service replay includes the CU062 veto. The only HAL difference
+# from the reference here is the short 160-clock arm. Bind the
+# corresponding energy helper and its widened signature together.
+CU062_HAL = '21a1d75b487a450897af37643cdfc88b861ae01ccf280602ad6781fd0a7e5542'
+
+
+def cu062(root):
+    return digest(root/'Repetier/HAL.cpp') == CU062_HAL
+
+
 def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
     """Bind the one-count caller and declared scalar policy, not linked timing.
 
-    CU062 may reject a suspended store on a fault. Healthy occupancy,
-    repeat packing, geometry and the scalar policy are unchanged.
     CU070 reserves and publishes four warmup entries. No foreground
     pump can invalidate this decision before publication.
     Task0044 still samples physical occupancy once for geometry and pacing.
@@ -180,20 +191,24 @@ def review_pacing_source(root, lookahead_schema=queue_witness.LOOKAHEAD_SCHEMA):
     admitted only under their explicit historical protocol, never as current.
     """
     current = lookahead_schema == queue_witness.LOOKAHEAD_SCHEMA
+    fault_veto = current and cu062(root)
     spans = (
         ('Motion.cpp', 'void PrintLine::setSegmentGeometry', '\n/**',
          ('ce2c58a78dd31f26bc63e424f72296ed4b421186c15c38dc3fd8513428acb934',)),
         ('Motion.cpp', '__attribute__((noinline)) QueueMoveResult PrintLine::prepareQueueMove',
          '\nint32_t PrintLine::guardedAxisPosition',
-         ('2fe0cc17257bf1446552d893f177ca4340a774813a2e05418dbd4a379951b2af' if current else
+         ('2fe0cc17257bf1446552d893f177ca4340a774813a2e05418dbd4a379951b2af' if fault_veto else
+          'ec123f3190c6c74372200d51fa179f812642e0b6b869bb94050a7d9ee9187e94' if current else
           '455eefa3375e92cc51240527bb14e04b5caa4e162aecc73542f6bf5bd0a0a447',)),
         ('MotionPlanner.cpp', None, None,
          (PLANNER_SOURCE_BY_SCHEMA[lookahead_schema],)),
         ('MoveQueue.h', None, None,
-         ('30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2' if current else
+         ('30ec9b6d264a012dec763b67e4e4678656d60c7a75ad578ac4b67f07c8634db2' if fault_veto else
+          'c972835029827cd19025d7bda98b712242c87fb128965e6c2012952dafe0eac4' if current else
           '76163e77d6f6282eb13efab2c6d936a424559757e1ff578082b2d62fe5074ce3',)),
         ('MoveQueue.cpp', None, None,
-         ('7b7c4274ef75ce75a15c543d0de0a1b049504ebba31f44671ba3738609073793' if current else
+         ('7b7c4274ef75ce75a15c543d0de0a1b049504ebba31f44671ba3738609073793' if fault_veto else
+          'f86bb126db524879d997b75f51891bdd88b30ccef6615539040bef87c21bc463' if current else
           '3bafa36ab823a774820d1eef2466990f897e6e2d0b1ae9282eb014bd71f87814',)),
         ('MotionNumericDomain.h', None, None,
          ('b8d8f17d2c992b0ce4edf670c608b45c73ee8c3fd3a39e630d6343a02dcc5611',)),
@@ -944,13 +959,21 @@ def review_timer_source(root, *, grid=False):
                             'e9b6065dd4c8fbc4cd0d6d0ca6ffe62fc03437b9001316cef363f40684bfcfb2'),
         'StepExecutor.h':'b6f26c0162e2b67a1acd10fbeee85cb2ad8ac5106f9efd58d9bd105fd3994973',
     }
+    if grid and cu062(root):
+        expected.update({
+            'HAL.cpp': CU062_HAL,
+            'StepExecutor.h':'9371beb996302375ece1d0eb7057d823d459ebe98e56b5f62c097c36b4830c49',
+            'StepExecutor.cpp':'a74b79d03c29d9a8be5babb36ab344d3f2a8b070a1bed11f91def053c5e45ade',
+            'PrintJob.h':'c624c8940fb125c6a29af12f6ccdacfaa55eea70a804d88d7fe7c5f3ee1dbec6',
+            'DigitCompensation.h':'879b22bb89fd2542b4d440c6bbee2ca479ee8c0e855495d1f1206dc6ce3ebc51',
+        })
     for name, sha in expected.items():
         text = re.sub(r'^#line .*\n', '', (root/'Repetier'/name).read_text(), flags=re.M)
         assert hashlib.sha256(text.encode()).hexdigest() == sha, ('timer source contract changed', name)
     return expected
 
 
-def load_timer_image(document, root, evidence, archive, *, grid=False, shared=False):
+def load_timer_image(document, root, evidence, archive, *, grid=False, shared=False, clock=False):
     """Reuse the producer's static image authenticator; never create a CPU."""
     import g1_stream_linked as producer
     assert digest(producer.__file__) == document['observerSourceSha256']['g1_stream_linked.py']
@@ -971,6 +994,9 @@ def load_timer_image(document, root, evidence, archive, *, grid=False, shared=Fa
             staged[name] = dict(member=member, bytes=len(raw),
                 sha256=hashlib.sha256(raw).hexdigest(), normalizedSourceSha256=sha)
     layout = energy_witness.timer_commit_layout(image)
+    if clock:
+        from g1_eight_step import clock_layout
+        layout['millis'] = clock_layout(image)
     assert set(layout['accesses']) <= image._helperAuthenticatedCode
     assert {c['callPc'] for c in layout['returnCalls'].values()} <= image._helperAuthenticatedCode
     if grid:
@@ -1009,6 +1035,26 @@ def load_timer_image(document, root, evidence, archive, *, grid=False, shared=Fa
         assert set(pcs)|{gate-2,gate,gate+4,gate+6} <= image._helperAuthenticatedCode
         layout['repeatPublication']=dict(function=repeat,start=start,size=size,guardPc=gate,
                                          guardBytes=bytes(image.flash[gate-2:gate+8]).hex(),storePcs=pcs)
+    if shared and clock and document['rows'][0]['case'] in producer.XE:
+        name='Printer::finishPrintStop()'
+        start=image.symbols[name]
+        pc,=[p for p,(_,op,args,_) in image.code.items()
+             if start<=p<start+image.sizes[name] and op=='sts'
+             and int(args[0],0)==image.addr('Printer::printJob')]
+        assert pc in image._helperAuthenticatedCode
+        layout['printStopDrainPc']=pc
+        if document['rows'][0]['case'] in producer.FLOW:
+            ranges = {}
+            for tag,token in (('reset','ExtrusionOutput::resetClock()'),
+                              ('discard','PrintLine::discardQueuedMoves()'),
+                              ('digit','updateDigitCompensation(int)')):
+                symbol, = [k for k in image.symbols if k.startswith(token) and image.sizes[k]]
+                start=image.symbols[symbol]
+                ranges[tag]=[start,start+image.sizes[symbol]]
+            layout['flowBounds']=dict(ranges=ranges,
+                queue=image.addr('PrintLine::queue')+image.sizes['PrintLine::queue']-5,
+                wait=image.addr('stepperWait'))
+
     binding = dict(testedMerge=document['testedMerge'], archiveSha256=document['archiveSha256'],
         elfSha256=document['elfSha256'], imageAuthentication=provenance,
         sourceSha256=source_review, archiveSourceBindings=staged,

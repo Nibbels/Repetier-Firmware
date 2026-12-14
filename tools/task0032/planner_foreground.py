@@ -49,7 +49,7 @@ def tx_state(c):
  return {'head':head,'tail':tail,'published':c.symget('UsbSerial::txPublished_',2),'payloadHex':data.hex(),
          'failed':c.symget('UsbSerial::blockingTxFailed_'),'ucsr0b':c.mem[0xc1]}
 
-def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz=(1000,1000,1000),append_e_steps=0):
+def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz=(1000,1000,1000),append_e_steps=0,advance_ms=20.):
  """Set declared admitted defaults, execute actual derived settings, then coherent endpoint seed.
 
  Must be called after prepare_chain and before the shared clock is attached.
@@ -88,8 +88,9 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
  assert all(int(x['address'],16) in (0x5d,0x5e,0x5f) for x in derived['mmioWrites']),derived
  current=c.symget('Extruder::current',2)
  assert current==img.addr('extruder')
- # 20ms Advance is the declared prehistory of the existing gain-1310 prefix.
- c.mem[current+25:current+29]=struct.pack('<f',20.)
+ # The gain-1310 prefix requires 20 ms. X-only carry-in also permits Advance off.
+ assert advance_ms == 20. or (advance_ms == 0. and prefix_e_steps == 0)
+ c.mem[current+25:current+29]=struct.pack('<f',advance_ms)
  before_tune=tune_stamps(c)
  tool=run_call(c,'Extruder::applyCurrentSettings()')
  assert tx_state(c)==initial_tx
@@ -168,10 +169,9 @@ def initialize_planner(c,mod,*,prefix_x_steps=432,prefix_e_steps=432,initial_xyz
   quantized=int(requested+.5)
   remainder=f32(requested-quantized)
   assert quantized==append_e_steps and -.5<=remainder<.5
-  advance_ms=struct.unpack('<f',bytes(c.mem[current+25:current+29]))[0]
-  assert advance_ms==20.
+  assert advance_ms==struct.unpack('<f',bytes(c.mem[current+25:current+29]))[0]
   gain=int(f32(f32(append_e_steps/8)*f32(advance_ms*f32(65.536))))
-  assert gain==655
+  assert gain==(655 if advance_ms else 0)
   report.update(motionE=motion_e,appendExtrusion=dict(
       nominalSteps=append_e_steps,leadGainQ16=gain,
       independentMaximumRateUpper=31250,

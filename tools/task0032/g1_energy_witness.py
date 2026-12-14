@@ -448,8 +448,17 @@ def _checked_slot_contract(contract):
                 assert want['entryRate']==previous['clock']['peak'], ('slot root continuity',g,ordinal)
                 if not want['periodStoreExpected']:
                     maximum=profile['maximumRate']
-                    assert previous['entryRate']==previous['clock']['peak']==want['entryRate']==maximum
-                    assert previous['clock']['ticks']==maximum**2
+                    scale=want.get('intervalScale',0)
+                    if 'intervalScale' in want:
+                        assert contract['case'] in ('xe-eight-128-flow-on','xe-eight-128-flow-off',
+                                                    'xe-eight-128-flow5-on','xe-eight-128-flow5-off',
+                                                    'xe-eight-128-ratios-on','xe-eight-128-ratios-off',
+                                                    'xe-eight-128-bursts-on','xe-eight-128-bursts-off')
+                    assert type(scale) is int and (scale==0 or 1024<=scale<=20480)
+                    assert previous.get('intervalScale',0)==scale
+                    target=maximum if scale==0 else maximum*1024//scale
+                    assert target>0 and previous['entryRate']==previous['clock']['peak']==want['entryRate']==target
+                    assert previous['clock']['ticks']==target**2
                     assert want['clock']==previous['clock'] and want['period']==previous['period']
                     assert want['remainingBefore']>want['clock']['steps'], ('cruise outside horizon',g,ordinal)
     return selected,xs,profiles,slots,joins
@@ -627,6 +636,8 @@ def _verify_slot_timer_commits(row, contract, layout):
     indices={(i['start'],i['end']):j for j,i in enumerate(all_irqs)}
     assert len(indices)==len(all_irqs)
     masks=row['actualForeground']['observedIclearIntervals']
+    assert all(a<b for a,b in masks) and all(a[1]<=b[0] for a,b in zip(masks,masks[1:]))
+    mask_starts=[a for a,b in masks]
     nested=[i for i in row['irqSpans'] if i['nested']]
     binding=layout['observerBinding']
     call_names={f['symbol']:f['address'] for f in binding['functions']}
@@ -638,7 +649,8 @@ def _verify_slot_timer_commits(row, contract, layout):
         g=owner(cycle+1)
         return dict(generation=g,slot=states[g]['slot'] if g is not None else None)
     def masked(start,end):
-        assert any(a<=start and end<b for a,b in masks), ('timer access must stay I-clear',start,end)
+        i=bisect_left(mask_starts,start+1)-1
+        assert i>=0 and end<masks[i][1], ('timer access must stay I-clear',start,end)
     def outer(cycle,record):
         assert record['start']<cycle<record['end']
         assert not any(i['start']<=cycle<i['end'] for i in nested), ('nested timer observation',cycle)
@@ -824,7 +836,7 @@ def _verify_slot_timer_commits(row, contract, layout):
                     before,after=record['before'],record['after']
                     assert before['clock']==after['clock']==want['clock'], ('cruise held clock',g,ordinal)
                     assert before['stepIntervalTicks']==after['stepIntervalTicks']==period
-                    assert before['queuedRate']==after['queuedRate']==profiles[g]['profile']['maximumRate']
+                    assert before['queuedRate']==after['queuedRate']==want['entryRate']
                     assert before['profile']['remaining']==want['remainingBefore']+1
                     assert after['profile']['remaining']==want['remainingBefore']
                 nominal=period+anchor['phase'] if anchor else period

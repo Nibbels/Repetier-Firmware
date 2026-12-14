@@ -88,16 +88,15 @@ def lookahead_guard_layout(img, name):
     return result
 
 
-def pair_compatible(previous, newest):
-    """The finite stream domain has the same decision in both Advance modes.
-
-    Do not guess a global setting from a profile. A future workload whose
-    ownership decision differs between modes needs an actual setting witness.
-    """
+def pair_compatible(previous, newest, enabled=None):
+    """Require an observed Advance setting when the two decisions differ."""
     a, b = previous['direction'], newest['direction']
     same_kind = ((a & 240) == 128) == ((b & 240) == 128)
     advance = same_kind and not ((previous['joinFlags'] ^ newest['joinFlags']) & 24)
     plain = same_kind and not (a & 128 and b & 128 and ((a & 136) == 136) != ((b & 136) == 136))
+    if enabled is not None:
+        assert type(enabled) is bool
+        return bool(advance if enabled else plain)
     assert bool(advance) == bool(plain), 'Advance-dependent pair outside the declared witness domain'
     return bool(advance)
 
@@ -117,7 +116,7 @@ def selection_skip(record):
     return None
 
 
-def lookahead_outcome(record):
+def lookahead_outcome(record, enabled=None):
     """Validate the new protocol, including deliberately absent second reads.
 
     Retirement can change the one-byte direction before compatibility is
@@ -154,11 +153,11 @@ def lookahead_outcome(record):
         assert record['publication'] is None
         if skip is None:
             before, after = candidate['snapshot'], record['tailAfter']
-            if not pair_compatible(before, newest):
+            if not pair_compatible(before, newest, enabled):
                 skip = 'incompatible-pair'
             else:
                 assert record['tailActivatedDuringCall'] is True
-                assert after['direction'] != before['direction'] and not pair_compatible(after, newest), (
+                assert after['direction'] != before['direction'] and not pair_compatible(after, newest, enabled), (
                     'missing second Lookahead count read')
                 skip = 'retired-before-compatibility'
         assert result['startRate'] == 0
@@ -166,8 +165,8 @@ def lookahead_outcome(record):
     assert skip is None, 'commit read without an eligible first snapshot'
     assert second['binding']['phase'] == 'commit'
     assert first['cycle'] < second['cycle'] and 0 <= second['value'] <= first['value']
-    assert pair_compatible(candidate['snapshot'], newest) or (
-        record['tailActivatedBeforeCommit'] and pair_compatible(record['tailAfter'], newest)), (
+    assert pair_compatible(candidate['snapshot'], newest, enabled) or (
+        record['tailActivatedBeforeCommit'] and pair_compatible(record['tailAfter'], newest, enabled)), (
             'commit read without a compatible pair')
     admitted = second['value'] >= 3
     if admitted:
@@ -579,7 +578,12 @@ class ManifestPlannerForeground:
             record['tailAfter'] = self.snapshot(candidate['snapshot']['slot']) if candidate is not None else None
             activation = self.generations[candidate['generation']]['activationCycle'] if candidate is not None else None
             record['tailActivatedDuringCall'] = activation is not None and record['selection']['cycle'] < activation < row['end']
-            record['outcome'] = lookahead_outcome(record)
+            setting = getattr(self,'ratio_advance',None)
+            if setting is not None:
+                byte=self.c.symget('Printer::extrusionOutput',1,15)
+                assert byte==int(setting)
+                record['advanceEnabled']=bool(byte)
+            record['outcome'] = lookahead_outcome(record,setting)
         if kind in self.EXTRA_CALLS[:3] + self.calibration_calls:
             if kind == self.EXTRA_CALLS[1]:
                 value = 2 if spec['primarySteps'] else 1
