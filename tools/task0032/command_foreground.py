@@ -24,7 +24,7 @@ def required_layout():
                                   'i_':38,'text':42,'T':44}),
         'CommandQueue':(QUEUE_COUNT_OFFSET+1,{'slots_':0,'read_':QUEUE_READ_OFFSET,
                          'write_':QUEUE_WRITE_OFFSET,'count_':QUEUE_COUNT_OFFSET}),
-        'ReceiveFrame':(101,{'bytes':0,'length':96,'expectedLength':97,'binary':98,'comment':99,'borrowedText':100}),
+        'ReceiveFrame':(101,{'length':0,'expectedLength':1,'binary':2,'comment':3,'borrowedText':4,'bytes':5}),
         'ReceiveSession':(18,{'lastLineNumber':0,'currentLineNumber':4,'timeOfLastDataPacket':8,
             'lastBusySignal':12,'waitingForResend':16,'lastCommandWasBinary':17}),
         'PendingAck':(5,{'line':0,'pending':4}),
@@ -131,12 +131,12 @@ class CommandForeground:
     def capture_frame(self,ptr):
         c=self.c
         assert ptr==self.queue+GCODE_SLOT_BYTES*c.get(self.queue+QUEUE_WRITE_OFFSET)
-        raw=bytes(c.mem[self.frame:self.frame+c.get(self.frame+96)])
+        raw=bytes(c.mem[self.frame+5:self.frame+5+c.get(self.frame)])
         expected=self.input_frames[len(self.frames)]
         assert raw==(expected[:-1]+b'\0' if self.mode=='ascii' else expected),(raw,expected)
-        assert bool(c.get(self.frame+98))==(self.mode=='binary-v2')
+        assert bool(c.get(self.frame+2))==(self.mode=='binary-v2')
         assert len(self.admitted)==len(self.frames)
-        return dict(address=ptr,rawFrameHex=raw.hex(),binary=bool(c.get(self.frame+98)),
+        return dict(address=ptr,rawFrameHex=raw.hex(),binary=bool(c.get(self.frame+2)),
                     admissionsBefore=len(self.admitted))
 
     def check_frame_publication(self,d):
@@ -234,7 +234,7 @@ class CommandForeground:
                     startStorePc=hex(self.clock.instruction_pc),**self.capture_frame(slot))
             elif visit is not None and 'frame' in visit['command']:
                 d=visit['command']['frame']
-                assert value==0xff and c.get(self.frame+96)==0 and 'end' not in d
+                assert value==0xff and c.get(self.frame)==0 and 'end' not in d
                 self.check_frame_publication(d)
                 d.update(end=now,endStorePc=hex(self.clock.instruction_pc))
         if addr==self.queue+QUEUE_COUNT_OFFSET:
@@ -292,7 +292,7 @@ class CommandForeground:
         assert c.get(self.session,4)==c.get(self.session+4,4)==lines[-1]
         assert c.get(self.session+16)==255 and c.get(self.session+17)==(self.mode=='binary-v2')
         assert c.get(self.recovery+12)==c.get(self.recovery+13)==c.get(self.recovery+14)==0
-        assert c.get(self.checked)==(1 if self.mode=='ascii' else 2) and c.get(self.frame+96)==c.get(self.frame+100)==0
+        assert c.get(self.checked)==(1 if self.mode=='ascii' else 2) and c.get(self.frame)==c.get(self.frame+4)==0
         assert tx_report['wireBytes']==list(acknowledgements(self.lines))
         cursor=0;acks=[]
         for admitted,staged,published,cleared,executed,retired in zip(

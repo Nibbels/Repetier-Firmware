@@ -37,7 +37,7 @@ def fixture():
     cmd.executed=list(cmd.admitted);cmd.retired=list(cmd.admitted);cmd.frames=[{},{}]
     cmd.frame_rejection=None
     c.put(cmd.session,2,4);c.put(cmd.ack,2,4);c.put(cmd.checked,2)
-    c.mem[cmd.frame:cmd.frame+10]=cmd.input_frames[2];c.put(cmd.frame+96,10);c.put(cmd.frame+98,1)
+    c.mem[cmd.frame+5:cmd.frame+15]=cmd.input_frames[2];c.put(cmd.frame,10);c.put(cmd.frame+2,1)
     ptr=cmd.queue
     c.mem[ptr:ptr+10]=struct.pack('<HHHHH',0x1085,0,3,0,21)
     w=OvercreditWitness.__new__(OvercreditWitness)
