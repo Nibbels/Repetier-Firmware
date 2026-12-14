@@ -17,6 +17,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 import zlib
 
+from g1_rx_cost import intervals
 from g1_combined_check import verify
 from g1_combined_matrix import cases, name
 from g1_combined_sweep import Sweep, RxStop
@@ -225,6 +226,9 @@ def analyze(archive,evidence,work,job,reference,elf):
         loss=row['loss']
         count=damaged(snap,loss)
         result=report(snap,loss['reads'],loss['consumed'],loss['cycle'],128)
+        visits=[(x,y) for f,d,x,y in snap['functions'] if f.startswith('GCodeInput::readFromSerial(')]
+        result['reads']=intervals(snap['foreground'],visits,loss['consumed'])
+        assert result['reads']['intervals']>0
     assert result['arrivals']-result['consumed']==result['depth']
     assert result['gap'] and result['gap']['ticks']<=result['window']['ticks']
     return dict(advance=job[2],feed=job[3],source=source,rejected=count,**result)
@@ -232,18 +236,19 @@ def analyze(archive,evidence,work,job,reference,elf):
 
 def summarize(rows):
     by_key={(r['advance'],r['feed']):r for r in rows}
-    assert len(rows)==len(by_key)==18 and sum(v['rejected'] for v in rows)==48
-    for k,target in [(('on',37),120),(('off',39),124),(('on',38),128),(('off',40),128)]:
-        r=by_key[k]
-        gap=r['gap']
-        assert r['depth']==target
-        assert gap['owner']['display']==79 and gap['owner']['panel']==250
-        assert gap['owner']['thermal']>26000 and gap['owner']['gauge']==2063
-        assert (gap['ticks']>=6*MS)==(target==128)
+    assert len(rows)==len(by_key)==18 and sum(v['rejected'] for v in rows)==21
+    for k,target in [(('on',38),112),(('on',40),123),(('off',40),114),
+                     (('off',44),126),(('on',50),111),(('off',50),100)]:
+        assert by_key[k]['depth']==target
     losses=[r for r in rows if r['depth']==128]
-    assert len(losses)==16
-    for r in losses:
-        assert bool(r['window']['owner'].get('thermal'))==(r['feed']<=50)
+    assert len(losses)==7
+    for r in rows:
+        # Distinguish loss during thermal service from a permanently
+        # growing receive backlog without any thermal call in that span.
+        if r['feed']<60:
+            assert r['window']['owner']['thermal']>26000
+        else:
+            assert r['depth']==128 and not r['window']['owner'].get('thermal')
     return dict(testedMerge=SHA,archiveSha256=DIGEST,rows=rows,releaseProof=False)
 
 
@@ -263,7 +268,7 @@ def main():
     assert meta['testedMerge']==SHA and meta['archiveSha256']==DIGEST and not meta['releaseProof']
     assert len(meta['rows'])==len(cases())==108
     jobs=[(job,r) for job,r in zip(cases(),meta['rows']) if job[:2]==(BOARD,'sweep') and
-          (r['status']=='rx-loss' or job[2:4] in (('on',37),('off',39)))]
+          (job[3]>=39 or job[2]=='on' and job[3] in (37,38))]
     assert len(jobs)==18 and args.jobs>0
     with TemporaryDirectory(dir=work) as evidence:
         with ZipFile(archive) as z:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay mixed E ratios and grouped arrivals with Canonical 2883 on POSIX Python 3.10+.
+"""Replay mixed E ratios and grouped arrivals with Canonical 2886 on POSIX Python 3.10+.
 
 Use an unmodified evidence zip and a work directory outside the checkout.
 Raw data and the compact comparison remain in that directory. The standard
@@ -16,8 +16,8 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
-SHA = 'a568856091fd7784fdb15e00571e445b589553cc'
-DIGEST = '86c64e725f350027effd638f84af3a3688796b9dbc0ebea7d4920fe201e525a1'
+SHA = 'f4dad8f765894db9f072367372df688baebba87e'
+DIGEST = 'c9e9ab30a25039747eb47bdfa97b97ce896982aed5ad374534bc07df8710ec6d'
 BOARDS = ('RF1000','RF2000','RF2000v2','RF2000-X44')
 
 
@@ -57,18 +57,9 @@ def main():
         assert report['releaseProof'] is False
         executions=report['executions']
         execution=executions[0]
-        # The coincident UART events depend on the exact linked image.
-        if (board,suffix)==('RF2000v2','ratios-on'):
-            assert len(executions)==2
-            for other,order in zip(executions,('complete-before-store','store-before-complete')):
-                assert other['tie']==dict(cycle=9917056,completedFrameId=688,value=48,
-                                         priorTxc=True,order=order)
-                assert other['numerical']['timer']['logicalArmsChecked']==1024
-                # Execution chronology can differ. The summary must agree.
-                for field in execution.keys()-{'numerical','tie'}:
-                    assert execution[field]==other[field]
-        else:
-            assert len(executions)==1 and execution['tie'] is None
+        # The 2886 RF2000v2 TX tie belongs to the reference image.
+        # Fail on a new tie. Both orders must then be examined again.
+        assert len(executions)==1 and execution['tie'] is None
         assert (execution['board'],execution['case'])==(board,case)
         failed=execution['negativeControls']
         assert len(failed)==len(set(failed))==24

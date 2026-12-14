@@ -2,7 +2,8 @@
 """Move the six G1s relative to fixed maintenance and the comment train.
 
 The main 108-case set supplies zero delay. This supplement covers three
-additional start phases around both previous loss thresholds. Use the
+additional start phases around the old and new losses, including the
+nonmonotone result at 50 mm/s. Use the
 matching pinned reference or candidate checkout, with assertions enabled.
 """
 from argparse import ArgumentParser
@@ -36,8 +37,8 @@ def main():
     report=out/'phase.json'
     report.unlink(missing_ok=True)
     jobs=[('RF2000','sweep',mode,feed,940,d) for d in (640,4096,16000)
-          for mode,threshold in (('on',38),('off',40))
-          for feed in (threshold-1,threshold,threshold+2)]
+          for mode,feeds in (('on',(37,38,40,41,42,44,50)),('off',(39,40,42,44,50)))
+          for feed in feeds]
     with TemporaryDirectory(dir=out) as evidence:
         with ZipFile(archive) as z:
             assert len(z.namelist())==len(set(z.namelist()))
@@ -63,7 +64,7 @@ def main():
             return result
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
             rows=list(pool.map(run,jobs))
-    assert len(rows)==len(set(map(name,jobs)))==18
+    assert len(rows)==len(set(map(name,jobs)))==36
     assert len({r.get('transport',r.get('loss'))['inputSha256'] for r in rows})==1
     report.write_text(json.dumps(dict(testedMerge=SHA,archiveSha256=DIGEST,
                                       rows=rows,releaseProof=False),indent=2)+'\n')
