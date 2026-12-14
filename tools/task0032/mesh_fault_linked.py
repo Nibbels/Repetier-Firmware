@@ -4,6 +4,7 @@ Fresh warm cases; external wire inputs only, no injected firmware fault or
 synthetic terminal. Stop at accepted M112 entry or sticky terminal store,
 then compose the independently verified exact-image masked cutoff suffix.
 """
+from copy import deepcopy
 import struct
 from command_foreground import checked_frames
 from mesh_live_linked import MeshLiveWitness, ReadyAtAddressStart, initial_image, PRESS, MAXIMUM_RATE, SEGMENT_SLOTS, HEADER_ADDRESS, header, transport_terminal_owner
@@ -70,8 +71,41 @@ class FaultWitness(MeshLiveWitness):
         if addr==self.terminal_addr and value:
             assert self.mode=='sticky-FE' and value==3 and self.loss is not None
             assert clock.vector is None and not c.flag(7)
-            self.terminal_owner=transport_terminal_owner(c,clock.instruction_pc)
+            self.terminal_owner=transport_terminal_owner(c,clock.instruction_pc,caller='EEPROM::serviceMeshIO(bool)')
             self.finish(clock.instruction_pc)
+
+    def pending_header(self):
+        """Frozen FE schedules stop after write STOP, before tWR expires."""
+        fg=self.fg;c=fg.c;bus=fg.dms.twi;now=fg.clock.now()
+        assert bus.transaction is None and not fg.dms.external_resets
+        assert not c.symget('TwiTransfer::active_',2) and not c.symget('TwiTransfer::activeBuffer_',2)
+        assert not self.stores and not any(c.mem[self.offset:self.offset+14])
+        assert bytes(c.mem[self.mesh:self.mesh+self.mesh_size])==self.mesh_initial
+        frames=fg.dms.external_frames
+        write,*polls=[bus.transactions[f['id']-1] for f in frames]
+        previous=0
+        for frame,t in zip(frames,[write,*polls]):
+            assert t['id']==frame['id'] and t['addressByte']==0xa0 and not t['received']
+            assert previous<t['startWrite']==frame['startWrite']<t['stopWrite']<t['stopComplete']<=frame['completion']<now
+            previous=frame['completion']
+        data=header(5)
+        assert write['addressAccepted'] and bytes(b['value'] for b in write['transmitted'])==HEADER_ADDRESS.to_bytes(2,'big')+data
+        assert polls and all(not p['addressAccepted'] and not p['transmitted'] for p in polls)
+        program,=self.eeprom.programs
+        assert self.eeprom.pending is program and not program['writeProtected']
+        assert program['address']==HEADER_ADDRESS and bytes(program['data'])==data
+        assert write['stopComplete']==program['stopCycle'] and now<program['readyCycle']==program['stopCycle']+80000
+        assert self.eeprom.memory==initial_image()
+        # Check eventual persistence independently. Leave the live peripheral
+        # and clock untouched for the actual masked shutdown continuation.
+        completed=deepcopy(self.eeprom)
+        completed.advance(program['readyCycle'])
+        expected=bytearray(initial_image())
+        expected[HEADER_ADDRESS:HEADER_ADDRESS+len(data)]=data
+        assert completed.pending is None and completed.memory==expected
+        return dict(stopCycle=program['stopCycle'],lastPollStop=polls[-1]['stopComplete'],
+                    readyCycle=program['readyCycle'],nacks=len(polls),programPending=True,
+                    unchangedRam=True,completedCopyVerified=True)
 
     def finish(self,pc):
         fg=self.fg;c=fg.c;clock=fg.clock;bus=fg.dms.twi;rx=clock.rx
@@ -89,6 +123,7 @@ class FaultWitness(MeshLiveWitness):
         in_storage=any(self.storage_range[0]<=a<self.storage_range[1] for a in stack)
         assert len(fg.commands.admitted)==1 and len(fg.commands.retired)==1
         assert bytes(r['value'] for r in clock.tx.completed)==b'ok 1\r\n'
+        storage={}
         if self.mode=='M112':
             assert in_storage,'M112 not admitted inside live storage'
             assert self.loss is None and all(x['status']==0 for x in received)
@@ -97,15 +132,10 @@ class FaultWitness(MeshLiveWitness):
             endpoint='accepted Commands::emergencyStop entry (outer serial lock already I-clear)'
         else:
             assert self.loss is not None and c.mem[self.terminal_addr]==3 and c.mem[self.loss_addr]==0x10
-            assert not in_storage and not bus.transaction,'sticky loss terminal must follow restricted service'
+            assert in_storage,'sticky loss not admitted inside live storage'
             assert last['status']==0x10 and len(received)==1
             assert self.loss['cycle']<clock.now()
-            # Loss does not abort this existing restricted storage service.
-            assert len(self.eeprom.programs)==1 and self.eeprom.pending is None
-            assert self.eeprom.memory==bytearray(initial_image()[:HEADER_ADDRESS]+header(5)+initial_image()[HEADER_ADDRESS+18:])
-            read,=[t for t in bus.transactions if t.get('addressByte')==0xa1]
-            assert self.loss['cycle']<read['stopComplete']<max(s['cycle'] for s in self.stores)<clock.now()
-            assert struct.unpack('<iihi',bytes(c.mem[self.offset:self.offset+14]))==(0,5,0,int(5*self.scale/1000+0.5))
+            storage['storageAtTerminal']=self.pending_header()
             endpoint='actual PrintJob::Terminal::Transport publication (before cutoff suffix)'
         power_witness={}
         if self.powered:
@@ -133,7 +163,7 @@ class FaultWitness(MeshLiveWitness):
             ordinaryBytesRetired=len(fg.rx_reads),actualRxReads=rx.reads,actualRxStatusReads=rx.status_reads,
             controlReadTies=bus.control_read_ties,actualAckHex=b'ok 1\r\n'.hex(),
             finalRxRingCount=(c.mem[fg.rx_base+128]-c.mem[fg.rx_base+129])&127,
-            noDOR=True,conditionalWarmQueue=True,zeroHeaterDemand=not self.powered,releaseProof=False,**power_witness))
+            noDOR=True,conditionalWarmQueue=True,zeroHeaterDemand=not self.powered,releaseProof=False,**storage,**power_witness))
 
 
 def replay_fault_case(mod,img,irq,transport,mode,control_order='early',powered=False):

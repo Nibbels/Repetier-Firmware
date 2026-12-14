@@ -79,7 +79,7 @@ static void onWait();
 static void ordinaryWait();
 static void injectSettings();
 static void hotFault();
-static bool thermalDue=false,rxPending=false;
+static bool thermalDue=false,rxPending=false,meshRxDue=false;
 static void edgeSignal();
 static void checkOff();
 static void fanBoundary();
@@ -235,7 +235,9 @@ void emergencyStop();
 void printCurrentPosition(){}
 void printTemperatures(){}
 void setFanSpeed(uint8_t);
-void serviceStrainGauge(){}
+void serviceStrainGauge(){
+    if(meshRxDue){meshRxDue=false;rxError();}
+}
 bool serviceTemperatureTick();
 }
 namespace GCodeInput {
@@ -1005,11 +1007,55 @@ static void pendingCases(){
     verifyTerminal();assert(frames(tx)=="RC" && !pulses && !disables && enabled==fitted);
     assert(j.thermalEmergency()==(mode!="pending"));
 }
+// Restricted service entry is forced. The UART loss, settings readiness,
+// terminal owner, heater revoke, cleanup and reporting are actual source.
+static void meshLoss(){
+    forced=true;
+    auto& j=Printer::printJob;
+    j.admitPrintMotion();
+    armZ(true);
+    assert(EEPROM::serviceMeshIO() && EEPROM::serviceMeshIO(true));
+    if(cut==2)hotFault();
+    if(cut==3)Printer::latchMotionFault();
+    if(cut==4)injectSettings();
+    if(cut==5)thermalDue=true; // Wins in device.service() before the transport poll.
+    if(cut==7)meshRxDue=true; // FE arrives during device.service().
+    else rxError();
+    if(cut==1){
+        // A UART fault alone must not tear down the EEPROM transfer.
+        assert(EEPROM::serviceMeshIO(true));
+        assert(!j.machineFaulted() && PrintLine::hasLines() && heaterPins);
+    }
+    if(cut==6){
+        outputsAdmitted=false;
+        assert(EEPROM::serviceMeshIO() && !j.machineFaulted());
+        outputsAdmitted=true;
+    }
+    assert(!EEPROM::serviceMeshIO() && !meshRxDue);
+    if(cut==3){
+        assert(j.motionEmergencyPending());
+        Printer::finishMotionFault();
+    }
+    if(cut==4)assert(j.settingsFault());
+    else if(cut==2 || cut==5)assert(j.thermalEmergency());
+    else if(cut!=3)assert(j.transportEmergency());
+    assert(!PrintLine::hasLines() && !heaterPins && enabled==fitted && scans==1);
+    assert(!EEPROM::serviceMeshIO() && !EEPROM::serviceMeshIO(true));
+    EEPROM::meshTransferFault();
+    assert(settingsFaultLatched==(cut==4) && scans==1);
+    if(cut!=4){
+        verifyTerminal();
+        assert(frames(tx)=="RC");
+    }
+    checkBlocked();
+}
+
 int main(int argc,char** argv){
     assert(argc==3);
     mode=argv[1];cut=unsigned(std::stoul(argv[2]));
     setup(mode!="no-wake",mode=="limit");
-    if(startsWith("pending") || mode=="disposed-hot" || mode=="settings-motion")pendingCases();
+    if(mode=="mesh-loss")meshLoss();
+    else if(startsWith("pending") || mode=="disposed-hot" || mode=="settings-motion")pendingCases();
     else if(mode=="progress" || mode=="near-full")progressCase();
     else if(mode=="settings-first" || mode=="blocked-direct")settingsFirst();
     else if(mode=="settings-active" || mode=="settings-tick")settingsWithJob();

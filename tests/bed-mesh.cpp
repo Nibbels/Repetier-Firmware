@@ -199,7 +199,9 @@ short fastApproachStepsAt(float stepsPerMm) { return short(stepsPerMm * -0.02f);
 }
 
 void EEPROM::meshTransferFault() { Printer::injectedFault=true; }
-bool EEPROM::serviceMeshIO(bool) {
+bool EEPROM::serviceMeshIO(bool frameActive) {
+    // All transactions in this fixture complete synchronously.
+    assert(!frameActive);
     ++serviceCalls;
     if (serviceCalls == faultOnMeshServiceCall)
         Printer::injectedFault = true;
@@ -658,6 +660,47 @@ static void profileLifecycle() {
     assert(!std::memcmp(legacy,eeprom,sizeof(legacy)));
 }
 
+// Terminate at each restricted visit of a 5 um offset edit. The mock
+// commits at STOP and NACKs during tWR. Startup must find only the fully
+// verified old or new profile, never a live value from an aborted edit.
+static void interruptedOffsetService() {
+    using namespace BedMeshProfile;
+    unsigned tested=0;
+    for (uint8_t slot : {0,1}) {
+        std::memset(eeprom,0xff,sizeof(eeprom));
+        bootMesh();
+        if (slot) saveMeasured(slot,2,2);
+        else assert(workingMesh.selectSlot(0));
+        assert(workingMesh.setManualOffset(25));
+        uint8_t before[sizeof(eeprom)], after[sizeof(eeprom)];
+        std::memcpy(before,eeprom,sizeof(eeprom));
+        const auto start=serviceCalls;
+        assert(workingMesh.adjustManualOffset(5));
+        const auto visits=serviceCalls-start;
+        assert(visits>4 && Printer::zOffset.manualMicrometers()==30);
+        std::memcpy(after,eeprom,sizeof(eeprom));
+        for (unsigned i=1;i<=visits;++i) {
+            std::memcpy(eeprom,before,sizeof(eeprom));
+            bootMesh();
+            assert(workingMesh.profileReady() && Printer::zOffset.manualMicrometers()==25);
+            const auto sent=writes;
+            faultOnMeshServiceCall=serviceCalls+i;
+            assert(!workingMesh.adjustManualOffset(5));
+            assert(serviceCalls==faultOnMeshServiceCall && Printer::injectedFault);
+            assert(!workingMesh.profileReady() && !Printer::zOffset.manualMicrometers());
+            assert(writes==sent+(i>1));
+            assert(!std::memcmp(eeprom,i>1?after:before,sizeof(eeprom)));
+            faultOnMeshServiceCall=0;
+            bootMesh();
+            assert(workingMesh.activeSlot()==slot && workingMesh.profileReady());
+            assert(workingMesh.available()==bool(slot) && writes==sent+(i>1));
+            assert(Printer::zOffset.manualMicrometers()==(i>1?30:25));
+            ++tested;
+        }
+    }
+    std::printf("%u interrupted offset service and restart checks passed\n",tested);
+}
+
 static void interruptedProfileWrites() {
     using namespace BedMeshProfile;
     std::memset(eeprom,0xff,sizeof(eeprom));
@@ -846,6 +889,7 @@ int main() {
     std::memset(eeprom,0xff,sizeof(eeprom));
     actualProfileGridRoundTrip();
     profileLifecycle();
+    interruptedOffsetService();
     interruptedProfileWrites();
     rawGridAdmission();
 }

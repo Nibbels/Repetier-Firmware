@@ -107,7 +107,8 @@ def generate(d):
         body('EepromZoneRuntime.cpp', 'bool readBlockChecked('),
         body('EepromZoneRuntime.cpp', 'bool EEPROM::settingsReady()', 'const char* EEPROM::recoveryDialogTag()'),
         body('EepromZoneRuntime.cpp', 'bool EEPROM::acknowledgeRecovery()'),
-        body('EepromZoneRuntime.cpp', 'void EEPROM::meshTransferFault()'))
+        body('EepromZoneRuntime.cpp', 'void EEPROM::meshTransferFault()'),
+        body('EepromZoneRuntime.cpp', 'bool EEPROM::serviceMeshIO('))
     put('eeprom-service', body('EepromZoneAvr.cpp', 'void AvrDevice::service()'))
     put('pause', body('PrintPause.cpp', 'void PrintPause::cancel()'),
         body('PrintPause.cpp', 'void PrintPause::cancelLocked()'),
@@ -210,6 +211,14 @@ def run(exe):
             assert case.stdout.split()[:3] == [mode, str(cut), 'FORCED']
             print(exe.name, case.stdout.rstrip())
     print(exe.name, '19 additional forced regressions passed', flush=True)
+
+    for cut,owner in enumerate(('transport','transport','thermal','motion','settings','thermal','transport','transport')):
+        case = subprocess.run([str(exe), 'mesh-loss', str(cut)], timeout=10, check=True,
+                              cwd=exe.parent, stdout=subprocess.PIPE, text=True)
+        assert case.stdout.split()[:3]==['mesh-loss',str(cut),'FORCED']
+        assert 'owner='+owner+' ' in case.stdout
+        print(exe.name,case.stdout.rstrip())
+    print(exe.name, '8 mesh transport boundaries passed', flush=True)
 
 
 if __name__ == '__main__':

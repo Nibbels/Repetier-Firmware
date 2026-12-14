@@ -362,10 +362,10 @@ class OvercreditTerminal(Exception):
     def __init__(self,row):self.row=row
 
 
-def transport_terminal_owner(c, pc):
+def transport_terminal_owner(c, pc, *, caller='serviceTransportFailure()'):
     """Require the actual receiver owner, including the outlined terminal call."""
     img = c.img
-    name, = (n for n in img.symbols if n.startswith('serviceTransportFailure()'))
+    name, = (n for n in img.symbols if n.startswith(caller))
 
     def inside(symbol, address):
         entry = img.symbols[symbol]
@@ -379,7 +379,7 @@ def transport_terminal_owner(c, pc):
     resume = c.return_stack[-1]
     assert inside(name, resume)
     # Authenticate the actual saved return address against a direct CALL
-    # from serviceTransportFailure, not just any address in that function.
+    # from the scenario's required caller, not just any return into it.
     calls = []
     for width, op in ((4, 'call'), (2, 'rcall')):
         site = resume-width
