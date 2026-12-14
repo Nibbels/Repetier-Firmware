@@ -181,7 +181,7 @@ struct InterruptProtectedBlock {
 static uint8_t pgm_read_byte(const uint8_t* p) { return *p; }
 static float pgm_read_float(const float* p) { return *p; }
 static int16_t pgm_read_word(const int16_t* p) { return *p; }
-static const int16_t* pgm_read_word(const int16_t* const* p) { return *p; }
+template<class T> static const T* pgm_read_word(const T* const* p) { return *p; }
 struct HAL {
     static millis_t timeInMilliseconds() { return now; }
     static uint16_t temperatureAdcSample(uint8_t);
