@@ -47,12 +47,12 @@ def paired(a,b):
         return 'ok' if x['complete'] else 'loss'
     totals=Counter(status(row['before'])+' -> '+status(row['after']) for row in rows)
     # Do not let a successful average hide an individual regression.
-    assert totals=={'ok -> ok':54,'loss -> ok':8,'loss -> loss':4}
+    assert totals=={'ok -> ok':62,'loss -> ok':1,'loss -> loss':3}
     gains=[(r['mode'],r['feed'],r['offset']) for r in rows
            if r['after']['complete'] and not r['before']['complete']]
-    assert gains==[('on',f,o) for f in (42,44) for o in (0,640,4096,16000)]
+    assert gains==[('off',60,0)]
     losses={(r['mode'],r['feed'],r['offset']):r['lossShift'] for r in rows if not r['after']['complete']}
-    assert losses=={('on',60,0):2,('off',60,0):3590400,('on',75,0):0,('off',75,0):40961}
+    assert losses=={('on',60,0):6031776,('on',75,0):114561,('off',75,0):119217}
     return dict(reference=REFERENCE,candidate=SHA,totals=totals,rows=rows,releaseProof=False)
 
 

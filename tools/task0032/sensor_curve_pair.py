@@ -21,8 +21,8 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'tools/avr-motion-diagnostics'))
 import linked_motion
 
-BASE='2155e96f95d84534af25153c3cd73039a177f984'
-BASE_ZIP='9148853604f161b6aff1a06ed261e1b0e80f0c1a0a187446576f2ad1bcbdc579'
+BASE='a3012ab655563d7c92277cc458c73c30e3c80c88'
+BASE_ZIP='54da00f7698f0f23506a95504cdf0783e326df00a93cf33a93280785891382ab'
 
 
 def bits(x):

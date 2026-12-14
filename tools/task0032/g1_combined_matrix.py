@@ -45,7 +45,7 @@ def compare(rows):
     losses=[v for v in rows if v['status']=='rx-loss']
     # The loss sets are observations on these exact images. An RX
     # loss is never a successful print or a sustainable throughput.
-    expected={'on': [60, 75], 'off': [60, 75]}
+    expected={'on': [60, 75], 'off': [75]}
     for mode,feeds in expected.items():
         assert sorted(v['feed'] for v in losses if v['advance']==mode)==feeds
     assert all(v['board']=='RF2000' and v['kind']=='sweep' for v in losses)

@@ -92,7 +92,7 @@ def pair(old,new):
         assert lhs['maxBytes']==rhs['maxBytes']==1
         assert min(lhs['pages'],rhs['pages'])>=1
         pairs.append(dict(job=name(job),before=lhs,after=rhs))
-    assert len(pairs)==102
+    assert len(pairs)==104
     assert max(r['after']['pageEnd'] for r in pairs)==4259658
     delays=[r['after']['pageEnd']-r['before']['pageEnd'] for r in pairs]
     assert sum(delta>0 for delta in delays)==4 and max(delays)==392
