@@ -442,8 +442,10 @@ def review_prepared_queue_source(root):
         # Falling caps and the deferred stepsRemaining read occur only
         # after the ordinary-pair return. No live slot is revised here.
         # Grid/repeat execution and all linked costs require fresh proof.
+        # Square the target once. The rising shortcut is admissible only
+        # for before <= target <= exit, a lower bound on every cap.
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
-         "\n// Isolate completion from step scheduling.","df2d194cecb8ab272eb1447b3dddfb7cd3eee0813a06af97397be17cc383e42b"),
+         "\n// Isolate completion from step scheduling.","390eab18c2a7e397c0e13a2154acb1fc9ca257ee112171f8bda94d1f3124723c"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
          "\ntemplate<uint8_t forQueue>","e2334a6643d9c80fa52445cba8fcf55651bfb5561d13d74098b5015c23c3f029"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
@@ -469,8 +471,11 @@ def review_prepared_queue_source(root):
         # stopping direct owner with zero completed slots, not a queued
         # owner. Existing queued remainder and publication premises stay;
         # include the new branch cost in actual linked bounds.
+        # Short unsplit intervals now reserve 32 more clocks after the
+        # 128-clock guard. Keep the independent <128 compare-tail proof
+        # and the original continuation calculation.
         ("HAL.cpp","static inline __attribute__((always_inline)) uint16_t setTimer",
-         "\n// Heater and secondary fan PWM",("9b5b0073821b0a3e61e7804e75312078c717f6c95a26b7a27d77e80892a35951")),
+         "\n// Heater and secondary fan PWM",("370345eb3beac67aa16c4264ab75eaac77b7a204cc8cb53cd64857fd47a47043")),
         ("CompareDeadline.h","struct CompareDeadline",
          None,"b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
         ("PreparedQueuedProfile.h","inline uint32_t boundedReducedEnergy",
@@ -509,8 +514,10 @@ def review_prepared_queue_source(root):
         ("ZMotion.cpp",None,None,"dcd051e0d0adc9ae56f9e9690652aedac08eb6117b86252f2c0c1c5b80e4b3b4"),
         ("HAL.cpp","void ExtrusionOutput::serviceTimerCompare()",
          "\n// Inline the direction path","8c57dcc94ae4ef204674aed2aadcf9cb4dbc9fbe675353acc7519915086c3335"),
+        # A locked settled Z target gives correctionRetryAt()==0.
+        # All pending cases retain the complete ownership checks.
         ("StepExecutor.cpp","void StepExecutor::stepSlowedZCompensation()",
-         "\n/**\n  Processes the moves from the queue","1f2cf3d08e4eb39967b0bb2ce9a89f69cae0c3fe5ddb027b0023942dca0da417"),
+         "\n/**\n  Processes the moves from the queue","ad838aeb744a64ff4c0062f19b24106f3751eddc71b0edff5bd42b936e551f03"),
     )
     digests={}
     for filename,start,end,expected in spans:

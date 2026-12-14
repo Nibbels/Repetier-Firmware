@@ -27,6 +27,11 @@ TAGS = {"queueExecutor", "queueEnergyPlan", "correctionDeadline", "advanceLead"}
 # CU062: terminal veto also at the final publish and STEP gates.
 # A fault ends this healthy epoch. No period, reservation size, pending E
 # arithmetic, timer configuration or service order is carried across it.
+# The slow pure-E epoch still uses the long arm (128 clocks). The
+# extra 32 clocks apply only below TOP 3000 with no remainder. Settled
+# correction still requests no deadline. The executor reuses the same
+# squared target and skips only caps >= exit when target <= exit and
+# before <= target. Re-evaluate the whole linked graph on each image.
 PINS = {
     # The Timer1 dispatch and idle CMP path are the reviewed S3.145 implementation.
     # Combined panel-jog and X24: bounded pre/post-CMP gates exist only
@@ -64,7 +69,7 @@ PINS = {
     # declarations; no clock, IRQ, timer or service grant changes.
     # CU-013: identical ADC batch/scale/rails and grant semantics; shared raw.
     # No clock, IRQ owner or operating-epoch change. Remeasure linked costs.
-    "HAL.cpp": "e3eaa8de27cf62935e40e4e835d8ce6a3f8c4f11",
+    "HAL.cpp": "b173d0a0e0278d08cab197767401e050d10af5ab",
     "TemperatureAdcDomain.h": "e6c1498c1249c751817b5c994aba365e408165a1",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
@@ -104,7 +109,7 @@ PINS = {
     # A new foreground Z correction ends the existing zero-pending-CMP
     # premise; neither source review nor a smaller cost extends that scope.
     # Bind both new callees, not only their executor call sites.
-    "StepExecutor.cpp": "828da8c7ce9c24d92c9a88441af5e13661e160f0",
+    "StepExecutor.cpp": "d5581ae38986e26c8ff21866bb17f362f64be906",
     # The pure E epoch has zero gain. Even with Advance enabled the
     # zero target is exact. Keep charging the full linked lead path.
     "ExtrusionOutput.h": "d2329eff88805d6b25e5b290e6ccd7aa1f2509b9",
@@ -154,7 +159,7 @@ PINS = {
     "ComparePhaseClock.h": "a8f6269d428eebe3012a20e744eabcf1a5d28152",
     "ExactQueuedPeriod.h": "60198c5c5dfe0792520af6942f5db4a1cbb8b4bc",
     "PreparedDirectProfile.h": "ca990a7e9e62358ca9b0cf2b6b0ec3c369f1c3d2",
-    "StepExecutor.h": "bdbe11d58ce17bb40d8798b252c90343185b40ae",
+    "StepExecutor.h": "1f136cb3fe3891f690e42bcd888b54eee56bbca7",
 }
 
 

@@ -92,10 +92,13 @@ def timer_commit_layout(image):
         pairs[pc]=dict(highPc=pc+4,role=role)
         if role=='guard':
             assert raw(pc-2)[1]=='cli' and raw(pc-2)[3]==bytes.fromhex('f894')
-            # Both compiled setTimer paths add128 to the actual counter,
-            # select max(counter+128, request), then commit high/low.
+            # Require both exact additions in the linked image. The low
+            # SUBI immediate is the two's complement of the timer offset.
+            # Bind the short and long sites again on every observed arm.
             register=event['register']
-            for site,op,constant,reg in ((pc+8,'subi',128,register),(pc+10,'sbci',255,register+1)):
+            sub=int(raw(pc+8)[2][1],0)
+            assert sub in (96,128)
+            for site,op,constant,reg in ((pc+8,'subi',sub,register),(pc+10,'sbci',255,register+1)):
                 _,actual,args,_,word=raw(site)
                 assert actual==op and args[0]=='r'+str(reg) and int(args[1],0)==constant
                 assert word&0xf000==(0x5000 if op=='subi' else 0x4000)
@@ -104,7 +107,8 @@ def timer_commit_layout(image):
             assert raw(pc+16)[3]==bytes.fromhex('08f4')
             assert accesses[pc+20]['address']==0x89 and accesses[pc+20]['register']==register+1
             assert accesses[pc+24]['address']==0x88 and accesses[pc+24]['register']==register
-            guard_commits[pc]=dict(highPc=pc+20,lowPc=pc+24)
+            guard_commits[pc]=dict(highPc=pc+20,lowPc=pc+24,offset=256-sub)
+    assert sorted(v['offset'] for v in guard_commits.values())==[128,160]
     assert len(guard_commits)==2 and any(p['role']=='queue-anchor' for p in pairs.values())
     assert {pc for pc,e in accesses.items() if e['operation']=='read' and e['address']==0x85}=={
         p['highPc'] for p in pairs.values()}
@@ -847,8 +851,10 @@ def _verify_slot_timer_commits(row, contract, layout):
         else:
             assert correction is None
         requested=nominal if not long_path or nominal<65280 else 32768
-        assert guard['generation']==new and guard['phase']+128<65536
-        expected_top=max(requested,guard['phase']+128)
+        offset=128 if long_path else 160
+        assert layout['guardCommits'][guard['pc']]['offset']==offset
+        assert guard['generation']==new and guard['phase']+offset<65536
+        expected_top=max(requested,guard['phase']+offset)
         expected_rest=max(nominal-expected_top,0)
         assert [e['address'] for e in writes]==[0x6f,0x89,0x88,0x89,0x88,0x6f], 'complete Timer1 stores'
         mask_off,early_high,early_low,final_high,final_low,mask_on=writes

@@ -124,7 +124,7 @@ private:
     static uint32_t __attribute__((noinline,noclone)) finishQueuedSegment(PrintLine& move, uint16_t anchor);
     static uint32_t __attribute__((noinline,noclone)) armQueuedEnergy(PrintLine& move);
     static uint32_t __attribute__((noinline,noclone)) queuedNextBoundary(
-        const PrintLine& move, uint16_t targetRate);
+        const PrintLine& move, uint32_t targetEnergy);
     static uint32_t __attribute__((noinline,noclone)) queuedRestPeriod(const PrintLine& move, uint16_t scale);
     // Compile the two execution paths separately; avoid runtime indexing and
     // branching on the fixed motion owner in the pulse loop.
