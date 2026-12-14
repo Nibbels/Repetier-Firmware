@@ -69,6 +69,7 @@ template<int Number> struct Pin {
 namespace HAL {
 void delayMicroseconds(unsigned us){assert(us==320 && depth==0);++delayCount;}
 }
+uint32_t micros(){assert(depth==0);return 1234;}
 void reset(bool enabled,uint8_t initial){
     irq=enabled;pending[0]=pending[1]=false;latch[0]=latch[1]=initial;
     locks=depth=serviced[0]=serviced[1]=delayCount=0;writes.clear();
@@ -128,7 +129,11 @@ int main(){
     for(unsigned v=0;v<256;++v)for(bool rs:{false,true}){
         reset(true,0);std::vector<Event> want{{UI_DISPLAY_RS_PIN,rs}};
         appendNibble(want,v>>4);appendNibble(want,v&15);
-        lcdWriteByte(v,rs);checkSequence(want,1);
+        lcdWriteBlocking(v,rs);checkSequence(want,1);
+        assert(lcdLastWrite==1234);
+        reset(true,0);lcdLastWrite=0;
+        lcdWriteByte(v,rs);checkSequence(want,0);
+        assert(lcdLastWrite==1234);
     }
 }
 '''

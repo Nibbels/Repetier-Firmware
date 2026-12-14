@@ -434,8 +434,29 @@ class DmsForeground:
             latest=d['latestReturns'][0]
             if latest['availabilityReturned']==1:
                 assert len(d['digitCalls'])==1
-                assert d['after']['stop']['count']==1
-                assert d['after']['stop']['sum']==latest['sample']['rawDigits']
+                # A faster panel can expose publication 1 to both the
+                # 150 and 200 ms feature calls in a 250 ms mesh trace.
+                # This is a second timed use, never a second measurement.
+                uses=len(self.digit_calls)
+                before=d['before']['stop']
+                after=d['after']['stop']
+                raw=latest['sample']['rawDigits']
+                if uses!=1:
+                    assert uses==2 and self.fg.scope_ms==250 and self.fg.mesh_service is not None
+                    # The fourth feature tick is the second 391st COMPB.
+                    # Check actual cycles. The AVR millis snapshot can still
+                    # read 199 at this boundary due to overflow quantization.
+                    assert len(self.feature_calls)==3
+                    prior=self.feature_calls[-1]
+                    assert 149*16000<=prior['start']<199*16000<=row['start']<250*16000
+                    assert prior['after']['stop']==before
+                    assert prior['latestReturns'][0]['sample']==latest['sample']
+                assert after['sampledAt']-before['sampledAt']>10
+                assert (before['count'],before['sum'])==(uses-1,raw*(uses-1))
+                assert (after['count'],after['sum'])==(uses,raw*uses)
+                assert len(self.publications)==1 and self.publications[0]['sample']==latest['sample']
+                stores=[v for v in self.window_stores if row['start']<v['cycle']<now]
+                assert [v['value'] for v in stores]==[uses]
             else:
                 assert not d['digitCalls'] and d['after']['stop']['count']==d['after']['stop']['sum']==0
             self.feature_calls.append(dict(start=row['start'],end=now,**d))
@@ -554,13 +575,13 @@ class DmsForeground:
             feedrateFactor=struct.unpack('<f',bytes(c.mem[digit+17:digit+21]))[0],intervalScale=c.get(digit+21,2))
         if getattr(getattr(self.fg,'mesh_service',None),'dynamic_cmp',False):
             # With CMP active the existing pressure feature must also run
-            # the real digit filter. Exactly one available sample in this
-            # finite trace, retired force-following Z and neutral flow percentages.
+            # the real digit filter. Verify every use of the sole publication
+            # while retaining neutral flow and the retired force-following Z.
             assert c.symget('Printer::zMotion',1,42)==1
-            sample,=self.digit_calls
-            raw=sample['digits']
-            assert raw==self.twi.sensor.next_raw
-            assert neutral==dict(forceSum=raw,filteredDigits=raw,count=1,extrusionFactor=1.,feedrateFactor=1.,intervalScale=0)
+            raw=self.twi.sensor.next_raw
+            uses=len(self.digit_calls)
+            assert [v['digits'] for v in self.digit_calls]==[raw]*uses
+            assert neutral==dict(forceSum=raw*uses,filteredDigits=raw,count=uses,extrusionFactor=1.,feedrateFactor=1.,intervalScale=0)
         else:
             assert neutral==dict(forceSum=0,filteredDigits=0,count=0,extrusionFactor=1.,feedrateFactor=1.,intervalScale=0)
         # Zero heater targets make these original finite DMS schedules
@@ -577,7 +598,9 @@ class DmsForeground:
             assert len(self.resets)==(0 if self.twi.fault=='address-nack' else 1)
             assert len(self.twi.sensor.conversions)==1
         else:
-            assert len(self.publications)==len(self.digit_calls)==1 and not self.faults and not self.resets
+            assert len(self.publications)==1 and not self.faults and not self.resets
+            assert len(self.digit_calls) in (1,2)
+            assert len(self.digit_calls)==last['after']['stop']['count']
             result,=[f for f in self.frames if f['phase']==5]
             # Transaction ids are global to the bus, not positions in
             # this ADS-only ledger. An EEPROM transfer may intervene.

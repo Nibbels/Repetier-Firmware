@@ -37,7 +37,7 @@ HARNESS = r'''
 static_assert(sizeof(short) == 2 && sizeof(float) == 4, "host widths");
 static uint8_t pgm_read_byte(const uint8_t* p) { return *p; }
 static int16_t pgm_read_word(const int16_t* p) { return *p; }
-static const int16_t* pgm_read_word(const int16_t* const* p) { return *p; }
+template<class T> static const T* pgm_read_word(const T* const* p) { return *p; }
 static unsigned reads, ticketReads;
 static uint16_t sample;
 static bool fresh = true;
@@ -69,6 +69,15 @@ static void emit(uint32_t v, unsigned bytes) {
     for (unsigned i = 0; i < bytes; ++i) std::putchar((v >> (8*i)) & 255);
 }
 int main() {
+#ifdef CHECK_CURVE_ORDER
+    // The binary search requires strictly increasing raw ADC knots.
+    // Probe all curves, including values never reached by this ADC.
+    for (const auto& curve : curves) {
+        assert(curve.rowCount >= 2);
+        for (unsigned i=1; i<curve.rowCount; ++i)
+            assert(curve.points[i-1][0] < curve.points[i][0]);
+    }
+#endif
     for (unsigned type = 0; type < 256; ++type) {
         const bool ntc = (type >= 1 && type <= 4) || (type >= 8 && type <= 14);
         const bool analog = ntc || type == 53 || type == 60 || type == 100;
@@ -184,6 +193,8 @@ def main():
             defines = {"SENSOR_TEMPERATURE_OFFSETS_C": macro(profile, "SENSOR_TEMPERATURE_OFFSETS_C")}
             defines.update({name: macro(common, name) for name in (
                 "MIN_DEFECT_TEMPERATURE", "MAX_DEFECT_TEMPERATURE")})
+            if fw.resolve() == Path(__file__).resolve().parents[1] / 'Repetier':
+                defines["CHECK_CURVE_ORDER"] = "1"
             if legacy_scale:
                 defines["CELSIUS_EXTRA_BITS"] = macro((fw / "Extruder.h").read_text(), "CELSIUS_EXTRA_BITS")
                 assert defines["CELSIUS_EXTRA_BITS"] == "3"

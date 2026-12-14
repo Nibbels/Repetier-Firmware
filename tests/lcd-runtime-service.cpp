@@ -100,7 +100,16 @@ static void moveBanks() {
     checkGlyphs(1,true);
     assert(panel.normalCharacters_ && !panel.resetPhase_ && panel.rowsRemaining_==4);
     auto start=bus.size();
-    panel.serviceDisplay(); panel.serviceDisplay();
+    for (unsigned byte=0;byte<9;++byte) {
+        const auto boundary=now;
+        panel.serviceDisplay();
+        now+=323;
+        panel.serviceDisplay();
+        assert(now==boundary+323 && bus.size()==start+byte);
+        ++now;
+        panel.serviceDisplay();
+        assert(now==boundary+324 && bus.size()==start+byte+1);
+    }
     assert(bus.size()==start+9 && bus[start].action==Command+128);
     // Text alias0x08 becomes DDRAM0 without truncating the row. CGRAM pixels
     // (including raw8) were compared independently during the bank upload.
@@ -170,7 +179,40 @@ static void bootDisplayPriority() {
     }
 }
 
+static void byteSpacing() {
+    for(unsigned phase=0;phase<4;++phase) {
+        UIDisplay panel;
+        panel.normalCharacters_=true;
+        panel.nextRow_=panel.transmitColumn_=0;
+        panel.refreshPage();
+        now=0xffffff00ULL+phase;
+        bus.clear();
+        lcdWriteByte('z',1);
+        const auto previous=now;
+        for(unsigned us=0;us<324-phase;++us) {
+            now=previous+us;
+            panel.serviceDisplay();
+            assert(now==previous+us && bus.size()==1 && panel.rowsRemaining_==4);
+        }
+        ++now;
+        panel.serviceDisplay();
+        assert(now-previous>=320 && bus.size()==2 && bus.back().action==Command+128);
+        assert(panel.transmitColumn_==1 && panel.rowsRemaining_==3);
+        // Model one missed Timer0 overflow. A backwards sample cannot
+        // masquerade as a long delay just because subtraction is unsigned.
+        lcdLastWrite+=1024;
+        now+=320;
+        panel.serviceDisplay();
+        assert(bus.size()==2 && panel.transmitColumn_==1);
+        now+=1028;
+        panel.serviceDisplay();
+        assert(bus.size()==3 && bus.back().action==Data+' ');
+    }
+}
+
 int main() {
+    byteSpacing();
+    bus.clear(); now=0;
     UIDisplay boot;
     boot.initializeLCD(false);
     assert(!polls && !boot.resetPhase_ && !boot.redraws);

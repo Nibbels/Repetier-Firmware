@@ -30,9 +30,15 @@ void delayMilliseconds(unsigned dt){now+=1000ULL*dt;}
 void delayMicroseconds(unsigned dt){now+=dt;}
 }
 static void lcdWriteNibble(unsigned nibble){emit(Nibble+nibble);}
+static uint32_t lcdLastWrite;
+static uint32_t micros(){ return uint32_t(now) & ~3UL; }
 static void lcdWriteByte(unsigned value,unsigned data){
-    HAL::delayMicroseconds(320);
     emit((data?Data:Command)+value);
+    lcdLastWrite=micros();
+}
+static void lcdWriteBlocking(unsigned value,unsigned data){
+    HAL::delayMicroseconds(320);
+    lcdWriteByte(value,data);
 }
 static unsigned ui_menu_maintenance;
 struct UIDisplay {

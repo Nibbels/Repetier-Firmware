@@ -145,16 +145,16 @@ constexpr float curveTemperatureCelsius(float eighths) {
 }
 
 struct TemperatureCurve {
-    const short* points;
+    const short (*points)[2];
     uint8_t rowCount;
 };
 
-// Interpolation doubles the row count in an 8-bit index. Derive the
-// length without reading flash and reject a table that would overflow it.
+// Two rows are required for extrapolation. Keep the sum of any two
+// indices and the word offsets within one byte.
 template<size_t N>
 constexpr TemperatureCurve temperatureCurve(const short (&table)[N][2]) {
-    static_assert(N > 0 && N <= UINT8_MAX / 2, "Temperature table row count out of range");
-    return {&table[0][0], uint8_t(N)};
+    static_assert(N >= 2 && N <= UINT8_MAX / 2, "Temperature table row count out of range");
+    return {table, uint8_t(N)};
 }
 
 // The catalogue maps stable IDs to these compact indices. Both fields
@@ -215,6 +215,33 @@ float calibratedSensorTemperature(float sensorCelsius) {
 }
 
 namespace {
+// Keep a single interpolator for the controller and the optional chamber.
+__attribute__((noinline)) float lookupCurve(uint8_t index, int16_t currentTemperature) {
+    const TemperatureCurve& curve = curves[index];
+    const uint8_t count = pgm_read_byte(&curve.rowCount);
+    const auto points = (const short (*)[2])pgm_read_word(&curve.points);
+    // First row strictly above the sample. Start at row one to
+    // preserve extrapolation below the first knot and exact ties.
+    uint8_t lo = 1, hi = count;
+    while (lo < hi) {
+        const uint8_t mid = (lo + hi) >> 1;
+        if (int16_t(pgm_read_word(&points[mid][0])) > currentTemperature)
+            hi = mid;
+        else
+            lo = mid + 1;
+    }
+    const auto& lower = points[lo - 1];
+    const int16_t oldtemp = pgm_read_word(&lower[1]);
+    float eighths = oldtemp;
+    if (lo < count) {
+        const int16_t oldraw = pgm_read_word(&lower[0]);
+        const int16_t newraw = pgm_read_word(&points[lo][0]);
+        const int16_t newtemp = pgm_read_word(&points[lo][1]);
+        eighths += float(currentTemperature - oldraw) * float(newtemp - oldtemp) / (newraw - oldraw);
+    }
+    return curveTemperatureCelsius(eighths);
+}
+
 // One conversion implementation for the heater controller and read-only
 // chamber sensor. The latter never owns a heater, PID or target state.
 template<class Sensor>
@@ -250,28 +277,7 @@ bool updateSensorReading(Sensor& sensor, HAL::HeaterSample* sample,
 
     switch (definition.conversion) {
     case Conversion::Curve: {
-        const TemperatureCurve& curve = curves[definition.curveIndex];
-        uint8_t num = pgm_read_byte(&curve.rowCount) << 1;
-        uint8_t i = 2;
-        const int16_t* temptable = (const int16_t*)pgm_read_word(&curve.points);
-        int16_t oldraw = pgm_read_word(&temptable[0]);
-        int16_t oldtemp = pgm_read_word(&temptable[1]);
-        int16_t newtemp = 0;
-
-        while (i < num) {
-            int16_t newraw = pgm_read_word(&temptable[i++]);
-            newtemp = pgm_read_word(&temptable[i++]);
-            if (newraw > currentTemperature) {
-                const float sensorCelsius = curveTemperatureCelsius(oldtemp + (float)(currentTemperature - oldraw) * (float)(newtemp - oldtemp) / (newraw - oldraw));
-                currentTemperatureC = calibratedSensorTemperature(sensorCelsius);
-                return sampleFresh;
-            }
-            oldtemp = newtemp;
-            oldraw = newraw;
-        }
-        // Overflow: Set to last value in the table
-        currentTemperatureC = calibratedSensorTemperature(curveTemperatureCelsius(newtemp));
-
+        currentTemperatureC = calibratedSensorTemperature(lookupCurve(definition.curveIndex, currentTemperature));
         break;
     }
     case Conversion::Ad8495: // 5 mV/°C
