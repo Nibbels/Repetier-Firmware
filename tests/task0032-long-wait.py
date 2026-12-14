@@ -107,6 +107,7 @@ struct HAL {
     static bool takeScanTick(){return tick(scanAt,160000);}
     static bool takeCompensationTick(){return tick(cmpAt,160000);}
     static bool takeTemperatureTick(){return tick(tempAt,1600000);}
+    static bool serialByteAvailable(){return false;}
     static bool temperatureTickPending(){return now-tempAt>=1600000;}
     static bool takeFeatureTick(){return tick(featureAt,800000);}
 };

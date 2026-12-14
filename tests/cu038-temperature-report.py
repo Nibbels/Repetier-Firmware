@@ -141,6 +141,7 @@ static uint8_t duty[NUM_TEMPERATURE_LOOPS];
 namespace HAL {
     millis_t timeInMilliseconds(){return now;}
     bool takeTemperatureTick(){bool pending=temperatureTick;temperatureTick=false;return pending;}
+    bool serialByteAvailable(){return false;}
     bool temperatureTickPending(){return temperatureTick;}
     bool takeScanTick(){return false;}
     bool takeCompensationTick(){return false;}

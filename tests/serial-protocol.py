@@ -18,6 +18,9 @@ def prefix_mutations(receiver):
     missed = "completed emergency must be detected at this service visit"
     untrusted = "untrusted preceding frame must prevent emergency admission"
     return (
+        ("skip-split", once("            if (i + 1 == rx.size)\n                break;",
+                            "            if (i + 1 == rx.size)\n                continue;"),
+         (("prefix-split-tab", missed), ("prefix-split-nv2", missed))),
         ("no-decrement", once("        if (markerFreePrefix)\n            --markerFreePrefix;\n", ""),
          (("prefix-consume-refill", missed), ("prefix-aba", missed))),
         ("no-discard-reset", once("    markerFreePrefix = 0;\n", ""),
@@ -120,6 +123,8 @@ def main():
         subprocess.run([str(replay), "panel-motion-handoff"], check=True, timeout=10)
         for scenario in ("prime-serial-processing", "prime-serial-paused", "completion-serial-processing", "completion-serial-paused"):
             subprocess.run([str(replay), scenario], check=True, timeout=10)
+        for kind in ("v1", "nv1", "v2", "nv2", "tab", "space", "sign", "zero"):
+            subprocess.run([replay, "prefix-split-" + kind], check=True, timeout=10)
         for case in ('prefix-preview-partial', 'prefix-binary-snapshot', 'prefix-consume-refill', 'prefix-aba', 'prefix-resync', 'prefix-append', 'prefix-loss', 'prefix-no-read', 'prefix-hostile-prefix'):
             subprocess.run([replay, case], check=True, timeout=10)
         for case in ("prior-g-alias","prior-t-alias","prior-t-param-alias","prior-panel-domain-text","prior-ignored-primary","prior-repeat-n","prior-mixed-untagged","prior-m206","prior-m3009","prior-m3902","prior-m3904","prior-m206-alias","prior-m112-alias","reset-line-mode","reset-alias-mode","negative-reset-alias-mode","duplicate-mode","gap-before-stop","marked-bad-prior","binary-high-ext","alias-free","mixed-free","panel-free","false-xor-free","prior-g1", "prior-panel", "prior-binary", "prior-extensions", "bare-extension", "prior-v1", "prior-checked-binary-switch","prior-unchecked-binary-switch", "ordinary-m112-text-prefix", "alias-full","mixed-full", "scan-ascii", "scan-v2", "dwell", "heater", "borrowed", "partial",
@@ -158,8 +163,8 @@ def main():
                 result = subprocess.run([str(mutant), case], capture_output=True, text=True, timeout=10)
                 assert result.returncode and assertion in result.stderr, (name, case, result.stdout, result.stderr)
                 rejected += 1
-        assert rejected == 6
-        print("Emergency prefix: 9 behavior cases and 6 compiled behavioral mutant rejections PASS")
+        assert rejected == 8
+        print("Emergency prefix: 17 behavior cases and 8 compiled behavioral mutant rejections PASS")
 
 
 if __name__ == "__main__":

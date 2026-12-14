@@ -39,6 +39,7 @@ namespace HAL {
 uint32_t timeInMilliseconds(){return clockMs;}
 bool takeScanTick(){return false;}
 bool takeCompensationTick(){return false;}
+bool serialByteAvailable(){return false;}
 bool temperatureTickPending(){return false;}
 bool takeFeatureTick(){return featureDue;}
 void delayMilliseconds(unsigned ms){assert(ms==1);clockMs+=ms;}

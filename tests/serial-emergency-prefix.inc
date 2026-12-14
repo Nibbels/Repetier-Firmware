@@ -36,7 +36,32 @@ void prefixReplayExpectQuiet() {
 }
 
 void emergencyPrefixReplay(const std::string& scenario) {
-    if (scenario == "prefix-preview-partial") {
+    if (scenario.compare(0, 13, "prefix-split-") == 0) {
+        const std::string kind = scenario.substr(13);
+        std::string command;
+        if (kind == "v1") command = binary({0x82, 0, 112});
+        else if (kind == "nv1") command = binary({0x83, 0, 6, 9, 112});
+        else if (kind == "v2") command = binary({0x82, 16, 0, 0, 112, 0});
+        else if (kind == "nv2") command = binary({0x83, 16, 0, 0, 6, 9, 112, 0});
+        else if (kind == "tab") command = "m\t+00112\n";
+        else if (kind == "space") command = "M 112\r";
+        else if (kind == "sign") command = "m+112\n";
+        else if (kind == "zero") command = "M0112\n";
+        else assert(false);
+        // Wrap directly between the two inspected bytes. False markers in
+        // a comment must neither trigger a reset nor hide the real frame.
+        const std::string comment = ";mQ\x82\x90\n";
+        rxFeed(std::string(127 - comment.size(), '\n'));
+        canonicalRead();
+        rxFeed(comment);
+        prefixReplayExpectQuiet();
+        for (size_t i = 0; i + 1 < command.size(); ++i) {
+            rxByte(command[i]);
+            prefixReplayExpectQuiet();
+        }
+        rxByte(command.back());
+        prefixReplayExpectReset();
+    } else if (scenario == "prefix-preview-partial") {
         rxFeed("M1");
         prefixReplayExpectQuiet();
         assert(!frame.length && !GCodeInput::peekCurrentCommand() && replies.empty());

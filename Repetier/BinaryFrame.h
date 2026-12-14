@@ -5,27 +5,29 @@
 namespace BinaryFrame {
 constexpr uint8_t textCapacity = 80; // V2 length byte plus payload
 
+// 256 == 1 mod 255. Folding two bytes yields at most 510, but
+// our largest input is 64493, so one subtraction suffices.
+inline uint8_t reduce255(uint16_t sum) {
+    const uint16_t folded = uint8_t(sum) + (sum >> 8);
+    return folded >= 255 ? folded - 255 : folded;
+}
+
 inline bool validChecksum(const uint8_t* buffer, uint8_t length) {
-    unsigned int sum1 = 0, sum2 = 0; // for fletcher-16 checksum
-    // first do fletcher-16 checksum tests see
-    // http://en.wikipedia.org/wiki/Fletcher's_checksum
-    const uint8_t* p = buffer;
-    uint8_t len = length - 2;
-    while (len) {
-        uint8_t tlen = len > 21 ? 21 : len;
-        len -= tlen;
+    // At block entry both residues are <= 254. For 21 bytes of 0xff,
+    // first <= 5609 and second <= 254 + 21*254 + 231*255 = 64493.
+    uint16_t first = 0, second = 0;
+    uint8_t remaining = length - 2;
+    while (remaining) {
+        uint8_t count = remaining > 21 ? 21 : remaining;
+        remaining -= count;
         do {
-            sum1 += *p++;
-            if (sum1 >= 255)
-                sum1 -= 255;
-            sum2 += sum1;
-            if (sum2 >= 255)
-                sum2 -= 255;
-        } while (--tlen);
+            first += *buffer++;
+            second += first;
+        } while (--count);
+        first = reduce255(first);
+        second = reduce255(second);
     }
-    sum1 -= *p++;
-    sum2 -= *p;
-    return !(sum1 | sum2);
+    return first == buffer[0] && second == buffer[1];
 }
 
 // Supply a primary flag word, the second word for V2 and a length byte for V2 text.

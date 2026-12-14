@@ -51,6 +51,7 @@ static void noDispatch(){assert(!DiagnosticHistory::activeUnit());}
 namespace HAL {
 uint32_t timeInMilliseconds(){return in.now;}
 bool takeTemperatureTick(){bool r=in.tempTick;in.tempTick=false;return r;}
+bool serialByteAvailable(){return false;}
 bool temperatureTickPending(){return in.tempTick;}
 bool takeCompensationTick(){bool r=in.cmpTick;in.cmpTick=false;return r;}
 bool takeFeatureTick(){bool r=in.featureTick;in.featureTick=false;return r;}

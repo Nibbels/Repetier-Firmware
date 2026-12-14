@@ -40,6 +40,11 @@ def review_ack_only_source(root):
     # parsing still rejects reservedExtensionFields == 0xf800 before success.
     # The serial replay preserves repeated reserved-bit rejection, exact
     # ACK/resend bytes and line/text rollback. Recompute linked costs/layout.
+    # Task0032 RX: Fletcher is reduced after <=21 bytes, with a
+    # 64493 worst second sum. Comment bytes never extend the frame.
+    # Replay remains foreground-owned, sticky loss checked per byte.
+    # Preview remembers only impossible ASCII/binary M starts. A split
+    # marker stays live, a possible one still requires the whole prefix.
     spans=(
         ("GCodeFields.h","namespace GCodeFields {",None,
          "d9b08265e138b83aaf30ddd6affea9ed0a7e96a424bc3dcbad6345fbd3bba4e5"),
@@ -48,7 +53,7 @@ def review_ack_only_source(root):
         ("GCodeInput.cpp","void GCodeInput::readFromSerial() {",r"/** \brief Converts a binary",
          "80b53e162ed3c901cc84d1a9c37b93af39e6e790446c7ce93868de1fcf9c05f2"),
         ("BinaryFrame.h","namespace BinaryFrame {",None,
-         "5b31575e30ed0ebcbefcb059945cd3f9b12e637b109710279a00cde87ed66c25"),
+         "50b7d09f092bcd22030678e65d945168d5421763d5597159c3769add6c1e0f04"),
         ("ResendEnvelope.h","    static ResendEnvelope binary(","    void binaryParsed(",
          "2b462d523d007102746d7198425450d52ba917ce740d8cb56006c87d2a3fc166"),
         # CU-051: both ordinary and recovery admission use the distinct
@@ -69,7 +74,7 @@ def review_ack_only_source(root):
         # CU-070 drops the unused counter snapshot/restore; failed candidates
         # still restore currentLineNumber and discard unadmitted borrowed text.
         ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
-         "87b0d4819af3f173aa73fd11e7cfb3438e0b80ace617f5a4e129f0462a13214e"),
+         "3966bc21979f360f6de5dd76c2d153ff6c3f7441ad434a9414ea37aa60865d51"),
         # A uint32 has at most ten decimal digits. The ACK buffer reserves
         # three bytes for its prefix and two for CRLF before publishing once.
         ("DecimalDigits.h","namespace DecimalDigits {","\n}\n",
@@ -81,7 +86,7 @@ def review_ack_only_source(root):
         # Include the preview state: the cached prefix starts empty and
         # covers only unread bytes already proved free of emergency markers.
         ("GCodeInput.cpp","struct ReceiveFrame {","// Embedded flash commands use",
-         "67416e208ba9fee143b7f018cdfef99414a627527ba5c521a6756a7f99fcb805"),
+         "75739a93f97a068d0444917ecedd8cea57d9875689028a9652ef20f0b8d9c837"),
         ("GCodeInput.cpp","enum class LineOrder","static bool receiveReady()",
          "00d6aefa668b090869afc82da12188a94524294e32bfdc8db4bf913d2b08d5e1"),
         # A bulk RX discard must invalidate the proof before resend publication.
@@ -90,7 +95,7 @@ def review_ack_only_source(root):
         # Known binary payload is copied within the same snapshot/frame limit;
         # header framing, complete-frame classification and all owners are unchanged.
         ("GCodeInput.cpp","__attribute__((noinline)) static bool pendingEmergency","void GCodeInput::readFromSerial()",
-         "6d80e451a4f33ac260d14fc8c140091ffa5bff81d6faed3004c266e4062f4b13"),
+         "d6b65fafb36f914859dfebcad1970df7afdacc44348ec2f668f5709a0cc86402"),
         ("UsbSerial.h","struct ReceiveSnapshot {","static void write(uint8_t byte);",
          "8083a644baf5876fb52ef97463755f1060b9f745841eba1cbfd53fea8d38d1f7"),
         # Bind the unchanged owners behind the prefix invariant: replay drops
