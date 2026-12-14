@@ -1,5 +1,9 @@
 # Task0032 — bounded transport loss-to-cut continuation
 
+## PR #280 paired loss observation
+
+[The RF2000v2 powered replay](Task0032-mesh-transport.md#fehlerreaktion-auf-dem-rf2000v2) now stops between EEPROM transactions. Sticky FE to terminal fell from 145,184 to 2,191 cycles. Hotend 0 reached LOW after another 230 cycles. The overcredit response increased from 3,314 to 3,618 cycles. In both tests the observation continues through the next Timer1 return. Per-phase bounds, other live bus traffic and physical validation remain open.
+
 ## PR #279 paired loss observation
 
 [RF2000v2 schedules, bus phases and timing](Task0032-lcd-service.md#fehlerreaktion-auf-dem-rf2000v2) compare #278 and #279. Overcredit loss to terminal fell from 21,143 to 3,314 cycles. Powered FE to terminal rose from 138,244 to 145,184 cycles. Hotend 0 reached LOW 230 cycles later in both traces. The first mesh service return after the flag was between EEPROM readiness probes at +2,042 cycles on #279. The first later M112 preview was 75 cycles before STOP completed. Verify the return boundary, terminal ownership and already submitted offset before any change. These observations give no universal timing bound.

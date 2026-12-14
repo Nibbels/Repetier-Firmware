@@ -165,7 +165,9 @@ Unter Einschluss der 36 zusätzlichen Phasen und aller Präfixe bis zum Verlust 
 3. Im neuen Prüfstand vergleichen `g1_service_pair.py`, `g1_rx_cost.py` und `g1_lcd_pair.py` die gemeinsamen Matrizen mit `--reference ALT --current NEU`. Für `g1_rx_compare.py` und `g1_rx_uart.py` kommen `--reference-extra PHASEN_ALT --current-extra PHASEN_NEU` hinzu. Bei `g1_rx_ratios.py` beziehen sich `--reference` und `--current` auf die beiden Extrusionsreihen einschließlich der unabhängigen Prüfprotokolle.
 4. Die [Abschaltprüfungen](https://github.com/Nibbels/Repetier-Firmware/tree/5be9007a29f99137c1dd18fee74b1222f2140cd4/tests) laufen je Archiv und Fall mit `task0032-transport-cut.py` und `--archive ZIP --sha256 HASH --tested-sha TESTMERGE --case FALL --out VERZEICHNIS`. Der Vergleich `task0032-transport-pair.py` erwartet vier Verzeichnisse in der Reihenfolge `overcredit` alt und neu, dann `powered` alt und neu.
 
-## Nächste Abnahmefrage
+## Fortsetzung
+
+[PR #280](Task0032-mesh-transport.md) prüft die frühere Fehlerübernahme an der EEPROM-Zugriffsgrenze. Die folgenden Fragen beschreiben den Ausgangspunkt auf #279.
 
 Kann die Firmware den Transportfehler bereits während der eingeschränkten EEPROM-Wartung übernehmen? Zuerst bei unverändertem Drahtzeitpunkt die Zeit bis zur Fehlersperre und bis LOW sowie die weiteren STEP-Flanken prüfen. Den zugelassenen TWI-Vorgang, die erneute Lesbarkeit des Profils nach Neustart, Fehlerpriorität, Stack und die beiden bisherigen Transportabläufe mitprüfen. Ein abgebrochener oder unklarer Schreibvorgang darf weder als erfolgreich gemeldet noch blind wiederholt werden.
 
