@@ -1270,6 +1270,39 @@ int main(int argc, char** argv) {
         assert(faultLedger().first().cause==Cause::InterruptedHeating);
         assert(faultLedger().level()==Severity::ThermalError);
         for(auto* t:tempController)assert(t->targetTemperatureC==0&&HAL::outputDuty(t->pwmIndex)==0);
+    } else if (!std::strcmp(name, "pid-derivative-history")) {
+        for (auto* t : tempController) t->setTargetTemperature(0);
+        temperatureAdcValues[c.adcIndex()] = 330;
+        assert(c.sampleForControl(nullptr,diagnosticSample));
+        const float measured = c.currentTemperatureC;
+        // Compare the actual controller with the original expression,
+        // including a passive but decaying history, a late pass and wrap.
+        now = UINT32_MAX-150;
+        for (bool active : {false, true}) {
+            c.setTargetTemperature(active ? measured + 5 : 0);
+            assert(c.heatingRequested()==active);
+            for (unsigned age : {0u, 1u, 99u, 100u, 101u, 1000u, 1001u})
+                for (bool history : {false, true})
+                    for (float delta : {-1.0f, 0.0f, 1.0f})
+                        for (float previous : {-2.0f, 0.0f, 2.0f}) {
+                            c.lastTemperatureUpdate = now + 100 - age;
+                            c.pidHistoryValid = history;
+                            c.previousTemperature = measured + delta;
+                            c.filteredSlope = previous;
+                            float expected = 0;
+                            if (history && age && age<=1000) {
+                                const float dt = age * 0.001f;
+                                const float rate = (measured - c.previousTemperature) / dt;
+                                expected = previous + dt / (0.5f + dt) * (rate - previous);
+                            }
+                            service();
+                            assert(c.pidHistoryValid && c.previousTemperature == measured);
+                            assert(c.lastTemperatureUpdate == now);
+                            assert(std::memcmp(&c.filteredSlope,&expected,sizeof(float)) == 0);
+                            assert(c.heatingRequested()==active);
+                            if (!active) assert(!HAL::outputDuty(c.pwmIndex) && !c.tempIState);
+                        }
+        }
     } else if (!std::strcmp(name, "pid-components")) {
         for (auto* t : tempController) t->setTargetTemperature(0);
         temperatureAdcValues[c.adcIndex()] = 330;
@@ -2344,7 +2377,7 @@ def main():
         "autotune-low", "autotune-transient", "autotune-transient-high", "autotune-high", "autotune-cutoff", "autotune-timeout",
         "autotune-cancel", "autotune-cancel-low", "autotune-bed-cancel-low", "autotune-reentrant", "autotune-other-fault", "autotune-success", "autotune-success-store",
         "autotune-bed-late", "autotune-bed-timeout", "autotune-bed-high", "autotune-bed-cancel", "autotune-bed-success-store",
-        "pid-components", "edit-power-limit", "bed-edit-power-limit", "untuned", "bed-untuned", "invalid-gains",
+        "pid-derivative-history", "pid-components", "edit-power-limit", "bed-edit-power-limit", "untuned", "bed-untuned", "invalid-gains",
         "autotune-power-change", "autotune-bed-power-change",
         "autotune-no-rise", "autotune-bed-no-rise", "autotune-unstable", "autotune-bed-unstable",
         "autotune-entry-busy", "autotune-bed-entry-busy",
