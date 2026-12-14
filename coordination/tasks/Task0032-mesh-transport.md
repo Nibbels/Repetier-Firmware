@@ -1,5 +1,7 @@
 # Task0032 · Transportfehler beim Speichern des Z-Offsets
 
+[Fortsetzung mit PR #281](Task0032-rx-calibration.md) prüft den kompakten Empfangsrahmen und die kürzere Sensorumrechnung ohne weiteren Empfang vor der Temperaturregelung.
+
 [PR #280](https://github.com/Nibbels/Repetier-Firmware/pull/280) verkürzt im beheizten RF2000v2-Versuch die Zeit vom gesetzten UART-Rahmenfehler bis LOW an Hotend 0 von **9,088 auf 0,151 ms**. Der AVR übernimmt den Fehler bei freiem EEPROM-Bus, noch während der Chip die bereits gesendete Seite intern programmiert. Im separaten Überkreditversuch dauert es bis zur Fehlersperre **19 µs länger**. Entwicklung auf `ai-firmware-review`, keine Hardwareabnahme oder Freigabe.
 
 Alle nachfolgend gemessenen Zeiten stammen aus dem Modell der gelinkten AVR-Programme bei 16 MHz, jeweils mit den aufgeführten Eingaben und Startphasen. Die Tabellen nennen CPU-Takte. Die Zeitwerte sind keine garantierten Maxima.

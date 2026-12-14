@@ -1,5 +1,7 @@
 # Task0032 · RX-Leselimit und Dauer der Temperaturregelung
 
+[Fortsetzung mit PR #281](Task0032-rx-calibration.md) prüft den kompakten Empfangsrahmen und die kürzere Sensorumrechnung ohne weiteren Empfang vor der Temperaturregelung.
+
 **Getrennter Entwicklungsversuch auf Grundlage von [PR #280](Task0032-mesh-transport.md).** Keine dieser Varianten ist in die Firmware des Integrationszweigs übernommen. Die Zeitmessungen stammen aus lokal gelinkten AVR-Programmen mit 16 MHz im Modell. Separate Hosttests prüfen die Fehlerreaktion. Für diese Versuche fehlt die vollständige Qualifikation auf GitHub. Die Eingaben wurden über ihre Prüfsummen abgeglichen. Der Grundversuch überträgt sechs G1 und danach 10.000 Kommentarbytes in 500 ms. Der Bezugspunkt der Verlustzeiten ist der Beginn dieses Kommentarstroms. Der Test mit kurzen G1 verwendet separat 64 Binärbefehle und Hostkredit.
 
 **Ergebnis.** Ein größeres Leselimit verliert bei 44 mm/s mit Advance weiterhin alle vier Phasen. Eine günstigere Feldanordnung verbessert 54 auf 60 von 66 Fällen. Ein zusätzlicher Empfang vor der Regelung erreicht 62, kann dort aber auf die Ausgabe langer Fehlermeldungen warten. [Entscheidung und nächste Abnahme](#entscheidung-und-nächste-abnahme).
