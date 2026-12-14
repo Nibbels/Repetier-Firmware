@@ -78,7 +78,7 @@ def review_ack_only_source(root):
         # CU-070 drops the unused counter snapshot/restore; failed candidates
         # still restore currentLineNumber and discard unadmitted borrowed text.
         ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
-         "5fcb6c25d63b9c6ad34225ae76a88016b5d0e335f372ca37aa44f482a58e1235"),
+         "903bc112b28e3f65c80d5a4e20ae9be37d252190219f835f9cfc8ea95e3377ac"),
         # A uint32 has at most ten decimal digits. The ACK buffer reserves
         # three bytes for its prefix and two for CRLF before publishing once.
         ("DecimalDigits.h","namespace DecimalDigits {","\n}\n",
@@ -106,8 +106,10 @@ def review_ack_only_source(root):
         # the ring, one successful read retires one byte, and RX only appends.
         ("UsbSerial.cpp","bool UsbSerial::tryWriteResendSpan(","uint16_t UsbSerial::transmitRetired()",
          "f449738330d69e8470cdd878621da78f64628d05fe36a89a7cf4f3e02e4b0f9c"),
+        # Single consumer loads the tail once, observes the published head
+        # and retires the byte only after the existing acquire/read fences.
         ("UsbSerial.cpp","bool UsbSerial::available()","// Only the foreground publisher enables UDRE;",
-         "5d14f91d266772bd8c34765538fc20aa6691d6a83f24d5dc8ff2a9d25aa3bcc3"),
+         "2f6e92fadd990c5b53a5de54def6f9ef29cefdc88bbae238a7686213b3414c72"),
         ("UsbSerial.cpp","inline void UsbSerial::receiveInterrupt()","inline void UsbSerial::transmitInterrupt()",
          "04237f2ad6ca5b672854f21a1a122e9b069d4f02cf55be996f3f24e924f86c48"),
         ("HAL.h","    static inline bool serialByteAvailable()","    static inline void serialWriteByte",
