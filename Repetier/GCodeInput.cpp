@@ -747,7 +747,12 @@ void GCodeInput::readFrame() {
         // already check it, and no other writer runs between these reads.
         if (UsbSerial::lossFlags() || (waiting && Printer::printJob.emergencyLocked()))
             return;
-        const uint8_t byte = HAL::serialReadByte();
+        // Preserve the empty result across the HAL. The ring reader checks
+        // availability itself, so no second head/tail snapshot is needed.
+        const int received = HAL::serialReadByte();
+        if (received < 0)
+            return;
+        const uint8_t byte = uint8_t(received);
         if (markerFreePrefix)
             --markerFreePrefix;
         // Until an ASCII terminator, append would leave every field intact.
@@ -778,7 +783,7 @@ void GCodeInput::readFrame() {
             requestResend();
             if(Printer::printJob.emergencyLocked() || GCodeInput::transportFailed())return;
         }
-    } while (--budget && frame.length < GCodeFields::maxReceiveFrameBytes && HAL::serialByteAvailable());
+    } while (--budget && frame.length < GCodeFields::maxReceiveFrameBytes);
 } // readFromSerial
 
 void GCodeInput::processFrame(GCode& command) {

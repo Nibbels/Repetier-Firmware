@@ -108,8 +108,8 @@ bool serialByteAvailable() {
     }
     return UsbSerial::available();
 }
-uint8_t serialReadByte() {
-    const int byte=UsbSerial::read();assert(byte>=0);return uint8_t(byte);
+int serialReadByte() {
+    return UsbSerial::read();
 }
 void serialFlush() {
     assert(!thermalLocked && !heatWaitLocked);

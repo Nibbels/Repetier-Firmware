@@ -220,13 +220,13 @@ static unsigned faultAfter=0;
 static unsigned timeReads=0, offered=0, offerLen=0, overflows=0, classifications=0;
 namespace HAL {
 static bool serialByteAvailable() { return UsbSerial::available(); }
-static uint8_t serialReadByte() {
-    int b=UsbSerial::read();
-    assert(b>=0);
+static int serialReadByte() {
+    const int b=UsbSerial::read();
+    if(b<0) return b;
     if(faultAfter && !--faultAfter) {
         UCSR0A=_BV(FE0); UDR0=0; USART0_RX_vect();
     }
-    return uint8_t(b);
+    return b;
 }
 static millis_t timeInMilliseconds() { ++timeReads; return clockMs; }
 }
