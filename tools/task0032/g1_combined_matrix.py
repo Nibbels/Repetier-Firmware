@@ -45,7 +45,7 @@ def compare(rows):
     losses=[v for v in rows if v['status']=='rx-loss']
     # The loss sets are observations on these exact images. An RX
     # loss is never a successful print or a sustainable throughput.
-    expected={'on': [41, 42, 44, 60, 75], 'off': [60, 75]}
+    expected={'on': [42, 44, 60, 75], 'off': [60, 75]}
     for mode,feeds in expected.items():
         assert sorted(v['feed'] for v in losses if v['advance']==mode)==feeds
     assert all(v['board']=='RF2000' and v['kind']=='sweep' for v in losses)
@@ -124,12 +124,16 @@ def main():
                                 '--advance',a,'--feed',str(f)]+extra,check=True)
             result=verify(path,job,summary['targets'][b]['elf_sha256'])
             if result['status']=='completed':
-                detail=json.loads(zlib.decompress(path.read_bytes()))['rows'][0]
-                fast=160
-                result['ledger']=account(detail,fast)
-                result['rejectedInternal']=controls(detail,fast)
-                centre=result['ledger']['middleWindow']
-                assert centre['steps']*16_000_000/centre['ticks']==result['motion']['middle']
+                captured=json.loads(zlib.decompress(path.read_bytes()))['rows']
+                results=[result]
+                if 'alternateOrder' in result:
+                    results.append(result['alternateOrder'])
+                for detail,item in zip(captured,results,strict=True):
+                    item['ledger']=account(detail,160)
+                    item['rejectedInternal']=controls(detail,160)
+                    centre=item['ledger']['middleWindow']
+                    assert centre['steps']*16_000_000/centre['ticks']==item['motion']['middle']
+                assert results[0]['ledger']==results[-1]['ledger']
             print(path.name,result['status'],flush=True)
             return result
         def inject(job):
@@ -145,6 +149,10 @@ def main():
             rows=list(pool.map(run,cases()))
             faults=list(pool.map(inject,[(b,f) for b in BOARDS for f in (75,150)]))
     report=compare(rows)
+    extra=[r['alternateOrder'] for r in rows if 'alternateOrder' in r]
+    assert len(extra)==1
+    report.update(alternateOrders=len(extra),alternateRejected=sum(
+        v['rejected']+v['rejectedInternal'] for v in extra))
     assert len(faults)==8 and sum(r['rejected'] for r in faults)==56
     report.update(injected=faults,forcedCuts=len(faults))
     out.write_text(json.dumps(report,indent=2)+'\n')

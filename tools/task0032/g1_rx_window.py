@@ -275,32 +275,32 @@ def analyze(archive,evidence,work,job,reference,elf):
 
 def summarize(rows):
     by_key={(r['advance'],r['feed']):r for r in rows}
-    assert len(rows)==len(by_key)==18 and sum(v['rejected'] for v in rows)==21
-    for k,target in [(('on',38),112),(('on',40),123),(('off',40),114),
-                     (('off',44),126),(('on',50),111),(('off',50),100)]:
+    assert len(rows)==len(by_key)==18 and sum(v['rejected'] for v in rows)==18
+    for k,target in [(('on',38),105),(('on',40),114),(('off',40),105),
+                     (('off',44),121),(('on',50),107),(('off',50),95)]:
         assert by_key[k]['depth']==target
-    for mode,feed,count,calls in (('on',41,31,31),('on',42,31,31),('on',44,32,31),
-                                  ('on',50,30,8),('off',44,30,30),('off',50,27,7)):
+    for mode,feed,count,calls in (('on',41,27,27),('on',42,60,60),('on',44,61,51),
+                                  ('on',50,168,41),('off',44,60,55),('off',50,25,7)):
         armed=by_key[mode,feed]['armed']
         assert (armed['count'],armed['correction'])==(count,calls)
         assert (armed['low']>=3000)==(count==calls)
     losses=[r for r in rows if r['depth']==128]
-    assert len(losses)==7
+    assert len(losses)==6
     for r in rows:
         # Distinguish loss during thermal service from a permanently
         # growing receive backlog without any thermal call in that span.
         if r['feed']<60:
             thermal=r['window']['owner']['thermal']
-            # At 44 with advance the loss interrupts the thermal call
-            # itself. It is a partial interval, not a completed pass.
-            if (r['advance'],r['feed'])==('on',44):
-                assert thermal==25285
-            else:
-                assert thermal>26000
+            assert 24600<=thermal<24700
             assert not any(r['gap']['owner'].get(k) for k in ('panel','display','gauge'))
             if r['depth']==128:
-                assert r['advance']=='on' and r['feed'] in (41,42,44)
-                assert r['consumed']==0 and r['gap']['final']==128
+                # The long thermal gap now ends before the loss. One whole
+                # receive budget is drained in the same busy interval.
+                assert r['advance']=='on' and r['feed'] in (42,44)
+                assert r['consumed']==r['reads']['peakVisit']==127
+                assert r['gap']['commits']==0 and r['gap']['initial']==3
+                assert r['gap']['final']=={42:122,44:120}[r['feed']]
+                assert r['window']['owner']['display']==79
         else:
             assert r['depth']==128 and not r['window']['owner'].get('thermal')
     return dict(testedMerge=SHA,archiveSha256=DIGEST,rows=rows,releaseProof=False)

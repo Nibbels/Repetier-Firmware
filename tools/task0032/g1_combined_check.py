@@ -306,9 +306,47 @@ def verify(path,job,elf):
     assert (w['feed'],w['finishMs'],w['start'])==(feed,finish,65536+offset)
     assert (w['prefixSlots'],w['prefixMaximumRate'],w['prefixJoinRate'])==(48,2000,2000)
     assert w['advanceMs']==20*advance and w['thermalPasses']==finish//100
-    r,=doc['rows']
+    results=[check_row(r,job,w,moves,hashlib.sha256(data).hexdigest()) for r in doc['rows']]
+    if job==('RF2000','load','off',40,644,0):
+        first,other=doc['rows']
+        a,b=results
+        for r,order in zip((first,other),('complete-before-store','store-before-complete')):
+            assert r['actualTx']['emptyCompletionStore']==dict(cycle=3474048,value=32,order=order,
+                                                              completedFrameId=370,priorTxc=True)
+        acks=first['hostCredit']['acknowledgements']
+        again=other['hostCredit']['acknowledgements']
+        assert [x['line'] for x,y in zip(acks,again,strict=True) if x!=y]==[55]
+        assert acks[54]['receivedAt']-again[54]['receivedAt']==64
+        # Both controller orders run all checks. One nested interrupt shifts
+        # a physical rising edge without moving the next falling edge.
+        left,right=first['actualPlanner'],other['actualPlanner']
+        assert {k for k in left if left[k]!=right[k]}=={'physicalXYZEdges','completedCalls'}
+        def change(key,index,**values):
+            x,y=left[key],right[key]
+            assert x[:index]==y[:index] and x[index+1:]==y[index+1:]
+            assert dict(x[index],**values)==y[index]
+        edge=left['physicalXYZEdges'][662]
+        assert edge==dict(cycle=3482399,generation=24,axis='X',value=1,sign=1)
+        assert left['physicalXYZEdges'][663]['cycle']==3482656
+        change('physicalXYZEdges',662,cycle=3482482)
+        call=left['completedCalls'][757]
+        assert (call['line'],call['start'],call['end'])==(55,3476621,3476659)
+        change('completedCalls',757,start=3476682,end=3476720)
+        assert first['newGenerationEnergyBoundaries']==other['newGenerationEnergyBoundaries']
+        assert first['extrusion']==other['extrusion']
+        assert first['actualPeripherals']['actualPanelLcd']==other['actualPeripherals']['actualPanelLcd']
+        assert a==b, {k for k in a if a[k]!=b[k]}
+        a['alternateOrder']=b
+        return a
+    single,=results
+    return single
+
+
+def check_row(r,job,w,moves,digest):
+    board,kind,mode,feed,finish,offset=job
+    advance=mode=='on'
     out=dict(board=board,kind=kind,advance=mode,feed=feed,offset=offset,
-             captureSha256=hashlib.sha256(data).hexdigest(),status=r['status'])
+             captureSha256=digest,status=r['status'])
     if r['status']=='rx-loss':
         assert kind=='sweep'
         p=r['loss']

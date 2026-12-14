@@ -22,7 +22,13 @@ def one(args):
     assert hashlib.sha256(data).hexdigest()==r['captureSha256']
     raw=json.loads(zlib.decompress(data))
     assert (raw['testedMerge'],raw['archiveSha256'])==meta
-    x,=raw['rows']
+    assert len(raw['rows'])==1+int('alternateOrder' in r)
+    measurements=[margin(x,job,r) for x in raw['rows']]
+    worst=min(measurements,key=lambda x:x['gap'])
+    return dict(worst,orderGaps=[v['gap'] for v in measurements])
+
+
+def margin(x,job,r):
     assert x['status']==r['status']
     if r['status']=='completed':
         reads=x['actualRx']['byteReads']

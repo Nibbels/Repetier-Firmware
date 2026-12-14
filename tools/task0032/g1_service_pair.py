@@ -9,8 +9,8 @@ import zlib
 
 from g1_combined_matrix import BOARDS, DIGEST, SHA, cases, name
 
-REFERENCE = 'a568856091fd7784fdb15e00571e445b589553cc'
-REFERENCE_ZIP = '86c64e725f350027effd638f84af3a3688796b9dbc0ebea7d4920fe201e525a1'
+REFERENCE = 'f4dad8f765894db9f072367372df688baebba87e'
+REFERENCE_ZIP = 'c9e9ab30a25039747eb47bdfa97b97ce896982aed5ad374534bc07df8710ec6d'
 
 
 def ledger(path, commit, digest):
@@ -30,7 +30,13 @@ def profile(work, job, record, commit, digest):
     assert hashlib.sha256(raw).hexdigest()==record['captureSha256']
     doc=json.loads(zlib.decompress(raw))
     assert doc['testedMerge']==commit and doc['archiveSha256']==digest
-    r,=doc['rows']
+    assert len(doc['rows'])==1+int('alternateOrder' in record)
+    r=doc['rows'][0]
+    for other in doc['rows'][1:]:
+        assert other['actualPlanner']['activations']==r['actualPlanner']['activations']
+        assert other['newGenerationEnergyBoundaries']==r['newGenerationEnergyBoundaries']
+        from g1_queue_service import scales
+        assert list(scales(r))==list(scales(other))
     assert r['status']==record['status']
     assert (doc['board'],doc['kind'],doc['advance'])==(b,k,a)
     assert doc['work']['start']==65536+offset and doc['work']['feed']==f
@@ -107,12 +113,12 @@ def compare(old,new):
                                 differentPeriods=sum(i[1]!=j[1] for i,j in zip(p[1],q[1]))))
     # Observations on the two pinned images. Losses stay visible, including
     # any shift to an earlier loss within the same nominal workload.
-    assert outcomes=={'completed -> completed':92,
-                      'rx-loss -> completed':9,'rx-loss -> rx-loss':7}
-    assert (slots,unchanged,equal,periods)==(227040,54,221837,221893)
+    assert outcomes=={'completed -> completed':101,
+                      'rx-loss -> completed':1,'rx-loss -> rx-loss':6}
+    assert (slots,unchanged,equal,periods)==(254688,46,248820,248868)
     assert Counter((r['name'].split('.')[1],r['plan'],r['scale']) for r in changed)=={
-        ('load',True,False):8,('long',False,True):8,('control',False,True):8,
-        ('sweep',False,True):14}
+        ('load',True,False):8,('rx',True,False):8,('long',False,True):8,('control',False,True):8,
+        ('sweep',False,True):23}
     return dict(pairedWorkloads=len(a),observed=dict(outcomes),completedPairs=count,
                 samePlanAndEnergy=unchanged,changes=changed,steps=slots,sameSteps=equal,samePeriods=periods,
                 releaseProof=False)

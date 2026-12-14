@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay mixed E ratios and grouped arrivals with Canonical 2886 on POSIX Python 3.10+.
+"""Replay mixed E ratios and grouped arrivals with Canonical 2889 on POSIX Python 3.10+.
 
 Use an unmodified evidence zip and a work directory outside the checkout.
 Raw data and the compact comparison remain in that directory. The standard
@@ -16,8 +16,8 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
-SHA = 'f4dad8f765894db9f072367372df688baebba87e'
-DIGEST = 'c9e9ab30a25039747eb47bdfa97b97ce896982aed5ad374534bc07df8710ec6d'
+SHA = '2f8c5deafdc95e909f8a57e02f760ab8058b1026'
+DIGEST = '582ae921b82f348d09ed2c4c3600b50765a6986d11f870d1e78eff6ab3aafea8'
 BOARDS = ('RF1000','RF2000','RF2000v2','RF2000-X44')
 
 
