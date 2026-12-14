@@ -191,6 +191,20 @@ constexpr bool hasTemperatureCalibration(uint8_t point = 0) {
         && (temperatureCalibrationOffsets[point] != 0 || hasTemperatureCalibration(point + 1));
 }
 
+// Each segment starts at the preceding calibration point, or at (0, 0).
+// Only its input temperature changes between samples.
+constexpr float calibrationSlope(uint8_t point) {
+    return (temperatureCalibrationOffsets[point] - (point ? temperatureCalibrationOffsets[point-1] : 0))
+        / float(temperatureCalibrationPoints[point] - (point ? temperatureCalibrationPoints[point-1] : 0));
+}
+
+constexpr float calibrationSlopes[] PROGMEM = {
+    calibrationSlope(0), calibrationSlope(1), calibrationSlope(2),
+    calibrationSlope(3), calibrationSlope(4), calibrationSlope(5)
+};
+static_assert(sizeof(calibrationSlopes) / sizeof(float) == temperatureCalibrationCount,
+              "Each calibration segment needs one slope");
+
 float calibratedSensorTemperature(float sensorCelsius) {
     constexpr bool needsCorrection = hasTemperatureCalibration();
     if (!needsCorrection)
@@ -201,14 +215,13 @@ float calibratedSensorTemperature(float sensorCelsius) {
     int8_t lowOffset = 0;
     for (uint8_t point = 0; point < temperatureCalibrationCount; ++point) {
         const uint8_t high = pgm_read_byte(&temperatureCalibrationPoints[point]);
-        const int8_t highOffset = static_cast<int8_t>(pgm_read_byte(reinterpret_cast<const uint8_t*>(&temperatureCalibrationOffsets[point])));
         if (sensorCelsius < high) {
-            const float slope = (highOffset - lowOffset) / float(high - low);
+            const float slope = pgm_read_float(&calibrationSlopes[point]);
             const float offset = slope * (sensorCelsius - low) + lowOffset;
             return sensorCelsius + offset;
         }
         low = high;
-        lowOffset = highOffset;
+        lowOffset = static_cast<int8_t>(pgm_read_byte(reinterpret_cast<const uint8_t*>(&temperatureCalibrationOffsets[point])));
     }
     return sensorCelsius + lowOffset;
 }
@@ -237,7 +250,10 @@ __attribute__((noinline)) float lookupCurve(uint8_t index, int16_t currentTemper
         const int16_t oldraw = pgm_read_word(&lower[0]);
         const int16_t newraw = pgm_read_word(&points[lo][0]);
         const int16_t newtemp = pgm_read_word(&points[lo][1]);
-        eighths += float(currentTemperature - oldraw) * float(newtemp - oldtemp) / (newraw - oldraw);
+        // The 12-bit ADC delta times the signed row delta fits in int32_t.
+        // Convert once, preserving the original floating division and sum.
+        const int32_t numerator = int32_t(currentTemperature - oldraw) * (newtemp - oldtemp);
+        eighths += float(numerator) / (newraw - oldraw);
     }
     return curveTemperatureCelsius(eighths);
 }

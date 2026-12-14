@@ -93,6 +93,9 @@ def compare(old,new):
         assert x['transport']['inputSha256']==y['transport']['inputSha256']
         left,right=x['motion'],y['motion']
         assert (left['x'],left['y'],left['e']['net'])==(right['x'],right['y'],right['e']['net'])
+        assert left['stops']==right['stops']
+        for field in ('negative','maxPending','minimumHigh','finalLead','finalPending'):
+            assert left['e'][field]==right['e'][field]
         assert len(p[1])==len(q[1])
         # Only the planned rates may move with the arrival of short lines.
         # Geometry, generation, primary axis, acceleration and lead stay fixed.
@@ -116,7 +119,10 @@ def compare(old,new):
     assert outcomes=={'completed -> completed':102,
                       'rx-loss -> completed':2,'rx-loss -> rx-loss':4}
     assert slots==257760 and count==102 and unchanged+len(changed)==count
-    assert all(r['name'].split('.')[1] in ('rx','load') for r in changed if r['plan'])
+    assert (unchanged,equal,periods)==(54,249853,249898)
+    assert Counter((r['name'].split('.')[1],r['plan'],r['scale']) for r in changed)=={
+        ('load',True,False):8,('long',False,True):8,('control',False,True):8,
+        ('sweep',False,True):24}
     return dict(pairedWorkloads=len(a),observed=dict(outcomes),completedPairs=count,
                 samePlanAndEnergy=unchanged,changes=changed,steps=slots,sameSteps=equal,samePeriods=periods,
                 releaseProof=False)

@@ -88,11 +88,14 @@ def pair(old,new):
         lhs=measure(old,job,x,REFERENCE,REFERENCE_ZIP)
         rhs=measure(new,job,y,SHA,DIGEST)
         assert lhs['controllers']==rhs['controllers']
-        assert len(lhs['thermal'])==len(rhs['thermal'])
+        assert lhs['thermal'] and all(a>=b for a,b in zip(lhs['thermal'],rhs['thermal'],strict=True))
         assert lhs['maxBytes']==rhs['maxBytes']==1
         assert min(lhs['pages'],rhs['pages'])>=1
         pairs.append(dict(job=name(job),before=lhs,after=rhs))
     assert len(pairs)==102
+    assert max(r['after']['pageEnd'] for r in pairs)==4259658
+    delays=[r['after']['pageEnd']-r['before']['pageEnd'] for r in pairs]
+    assert sum(delta>0 for delta in delays)==4 and max(delays)==392
     return dict(reference=REFERENCE,candidate=SHA,pairs=pairs,releaseProof=False)
 
 

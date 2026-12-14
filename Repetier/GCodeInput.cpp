@@ -57,12 +57,12 @@ private:
 CommandQueue commandQueue;
 
 struct ReceiveFrame {
-    uint8_t bytes[GCodeFields::maxReceiveFrameBytes];
     uint8_t length;
     uint8_t expectedLength;
     bool binary;
     bool comment;
     bool borrowedText;
+    uint8_t bytes[GCodeFields::maxReceiveFrameBytes];
     // One wire framer serves canonical parsing and read-only emergency preview.
     bool append(uint8_t byte, bool asciiOnly) {
         if (!length && !comment) {
