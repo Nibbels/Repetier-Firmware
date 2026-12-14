@@ -199,7 +199,7 @@ short fastApproachStepsAt(float stepsPerMm) { return short(stepsPerMm * -0.02f);
 }
 
 void EEPROM::meshTransferFault() { Printer::injectedFault=true; }
-bool EEPROM::serviceMeshIO() {
+bool EEPROM::serviceMeshIO(bool) {
     ++serviceCalls;
     if (serviceCalls == faultOnMeshServiceCall)
         Printer::injectedFault = true;

@@ -62,7 +62,8 @@ public:
     // Validate and commit the complete stored block before field-only live publication.
     static bool storeToolMotion(uint8_t tool,ToolMotionSetting setting,float value);
     static void meshTransferFault();
-    static bool serviceMeshIO();
+    // Keep an admitted EEPROM frame intact through STOP on UART loss.
+    static bool serviceMeshIO(bool frameActive = false);
     static void storeSenseOffsetSettings(int16_t digits, int16_t micrometers, bool saveDigits, bool saveMaximum);
     static bool storeMicrostepConfiguration(Drv8711::MicrostepGroup group, Drv8711::MicrostepMode mode);
     static void storePreheatProfiles();

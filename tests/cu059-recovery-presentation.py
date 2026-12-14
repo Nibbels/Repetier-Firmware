@@ -63,7 +63,7 @@ def extracted():
     runtime = section("EepromZoneRuntime.cpp", "bool idle() {", "bool persist(const Patch*")
     runtime += section("EepromZoneRuntime.cpp", "bool invalidateMeshes()", "bool readBlockChecked(")
     runtime += section("EepromZoneRuntime.cpp", "bool EEPROM::settingsReady()", "void EEPROM::writeSettings()")
-    runtime += section("EepromZoneRuntime.cpp", "void EEPROM::meshTransferFault()", "bool EEPROM::serviceMeshIO()")
+    runtime += section("EepromZoneRuntime.cpp", "void EEPROM::meshTransferFault()", "bool EEPROM::serviceMeshIO(")
     host = section("GCodeSystem.cpp", "void restoreConfigurationDefaults()", "} // namespace GCodeCommands")
     boot = section("RF.cpp", "static void setupForPrinting()", "bool isAnyScanRunning()")
     # Extract the real pre-dispatch admission, including CU051 completion.
