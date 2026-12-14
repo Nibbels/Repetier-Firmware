@@ -86,7 +86,7 @@ namespace Com {void printErrorFLN(const char*){assert(serialInit==1&&!outputInit
 #define UI_TEXT_WRONG_FIRMWARE "wrong firmware"
 struct StartupHalted {};
 struct Printer {static void setup();};
-bool EEPROM::serviceMeshIO(){assert(false);return false;}
+bool EEPROM::serviceMeshIO(bool){assert(false);return false;}
 #include "twi.inc"
 #include "board.inc"
 #include "startup.inc"

@@ -77,7 +77,15 @@ def owner_controls():
     c.return_stack=[0x114]
     reject(lambda:transport_terminal_owner(c,0x260))
     reject(lambda:transport_terminal_owner(c,0x300))
-    print('Transport terminal owner: inlined/direct/relative call PASS; 7 invalid owners rejected')
+    mesh='EEPROM::serviceMeshIO(bool)'
+    img.symbols[mesh]=0x300
+    img.sizes[mesh]=0x40
+    img.code[0x310]=(4,'call',('0x200',),'')
+    reject(lambda:transport_terminal_owner(c,0x210,caller=mesh))
+    c.return_stack=[0x314]
+    assert transport_terminal_owner(c,0x210,caller=mesh)==owner
+    reject(lambda:transport_terminal_owner(c,0x210))
+    print('Transport terminal owner: inlined/direct/relative call PASS; 9 invalid owners rejected')
 
 
 def main():

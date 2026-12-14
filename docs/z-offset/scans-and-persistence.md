@@ -328,10 +328,18 @@ Header-only updates reuse the verified payload CRC; an unchanged header needs
 no write. A power interruption can leave an invalid or empty profile, not a
 guaranteed recoverable staged copy. Only a verified profile is published.
 A selector or profile that is missing or invalid requires deliberate
-recommissioning; transport failures keep the existing independent settings
+recommissioning. EEPROM bus failures keep the existing independent settings
 fault and recovery behavior. The old format-9 area is not interpreted as new
-calibration. The writer services the foreground and safety services during
-EEPROM transfers.
+calibration.
+
+The writer continues restricted maintenance during a transfer. Once outputs
+are admitted, a latched UART failure stops the machine at a maintenance
+visit between EEPROM frames, including a visit after an address NACK and
+completed STOP. An active frame keeps its normal timeouts and emergency
+handling. An earlier machine fault keeps priority. An interrupted update
+cannot publish an unverified offset. A page already sent can finish internal
+programming after the machine stops, so startup validates the stored profile
+again even if the offset change was never shown as successful.
 
 [Command handlers](../../Repetier/BedMeshCommands.h) · [Slot storage](../../Repetier/BedMeshStorage.h) · [Offset persistence](../../Repetier/EepromZoneRuntime.cpp)
 

@@ -65,7 +65,8 @@ void stopComplete(TwiTransfer& transfer) {
 static unsigned serviceVisits = 0;
 static bool abortWait = false;
 namespace HAL { uint32_t timeInMilliseconds() { return millis(); } }
-bool EEPROM::serviceMeshIO() {
+bool EEPROM::serviceMeshIO(bool frameActive) {
+    assert(frameActive); // waitBounded owns a transfer through STOP.
     ++serviceVisits;
     if (abortWait) return false;
     TWSR = serviceVisits == 1 ? TW_START : serviceVisits == 2 ? TW_MT_SLA_ACK : TW_MT_DATA_ACK;
