@@ -225,6 +225,11 @@ UNIT = 1 << 23
 # No arrival schedule, lead, E service or linked timing transfers.
 # CU062: terminal veto before publication, no new arrival or change to
 # admitted geometry, E accounting or repeat credit. Recheck linked cost.
+# Squaring the target once and returning min(before + drop, target)
+# when before <= target <= exit preserves the nominal energy bound.
+# Settled CMP still has no retry. A later short TOP cannot advance a
+# nominal slot. No change to ownership, E stores or terminal credit.
+# Linked timing, actual starts and service margins require a fresh run.
 PINS = {
     'Repetier/MoveQueue.cpp': '7b7c4274ef75ce75a15c543d0de0a1b049504ebba31f44671ba3738609073793',
     'Repetier/RMathBounds.h': '39e78022052af5f59409efe1482ab0a6f1e881b775c134cfdc38a08444cceb2e',
@@ -244,10 +249,10 @@ PINS = {
     # Fractional pressure release changes only the lead and its signed
     # debt together. Bresenham, nominal E and the immutable ceilings are
     # unchanged. Its variation and linked service need their own bounds.
-    'Repetier/StepExecutor.cpp': 'd959d7a893f4df0010b554b39cb02ac9e123f4c0f03f5a96990c09e0973f67d6',
+    'Repetier/StepExecutor.cpp': 'a74b79d03c29d9a8be5babb36ab344d3f2a8b070a1bed11f91def053c5e45ade',
     'Repetier/SenseOffsetMinimum.h': 'f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047',
     'Repetier/SenseOffsetControl.h': 'b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4',
-    'Repetier/StepExecutor.h': 'b6f26c0162e2b67a1acd10fbeee85cb2ad8ac5106f9efd58d9bd105fd3994973',
+    'Repetier/StepExecutor.h': '9371beb996302375ece1d0eb7057d823d459ebe98e56b5f62c097c36b4830c49',
     'Repetier/PreparedQueuedProfile.h': '58799f60a4c5dda12936f6c420aee788101e555b8853db916576435730730b62',
     'Repetier/ExtrusionCompensation.h': 'dd380609e8b861922c4bd972582a1503c5f72cde3613ebbcf05442e9d3f1307b',
 }

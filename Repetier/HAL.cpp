@@ -668,11 +668,11 @@ void HAL::stopWatchdog() {
 /** \brief Sets the timer 1 compare value to delay ticks.
 This function sets the OCR1A compare counter to get the next interrupt
 at delay ticks measured from the last interrupt. delay must be << 2^24 */
-static inline __attribute__((always_inline)) uint16_t setTimer(uint16_t top) {
+static inline __attribute__((always_inline)) uint16_t setTimer(uint16_t top, uint8_t serviceTicks = 0) {
     HAL::forbidInterrupts();
     // Linked #310 compare-tail bound: 128 cycles, including RETI.
     // Recheck the bound on each recovery image after every change.
-    const uint16_t earliest = TCNT1 + 128U;
+    const uint16_t earliest = TCNT1 + 128U + serviceTicks;
     if (top < earliest) top = earliest;
     OCR1A = top;
     ZMotion::observeTopWrite();
@@ -698,7 +698,11 @@ inline __attribute__((always_inline)) void setMotionTimer(uint32_t delay, bool s
         // A normal vector is admitted only with zero remainder. Avoid
         // redundant four-byte stores on every physical step. Retain the
         // whole delay if a sticky compare predates the new TOP.
-        setTimer(uint16_t(delay));
+        // Reserve two microseconds after the audited compare tail when
+        // short slots saturate Timer1. Keep the requested TOP whenever
+        // it already leaves that room. Slow slots and CMP continuations
+        // retain their original deadline calculation.
+        setTimer(uint16_t(delay), 32);
         if (TIFR1 & _BV(OCF1A))
             stepperWait = delay + 1U;
         return;

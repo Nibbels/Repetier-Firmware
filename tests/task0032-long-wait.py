@@ -173,7 +173,7 @@ struct StepExecutor {
     static uint32_t queuedExitEnergy,stepIntervalTicks;static int32_t queuedPrimarySteps;static float nominalFeedrate_;
     static bool queuedMotionMoving(),suspendQueuedEnergy(),stoppedBeforeFirstDirectSlot();
     static uint32_t startQueuedEnergy(PrintLine&),initializeQueuedEnergy(PrintLine&,uint16_t);
-    static uint32_t queuedNextBoundary(const PrintLine&,uint16_t),queuedRestPeriod(const PrintLine&,uint16_t),armQueuedEnergy(PrintLine&);
+    static uint32_t queuedNextBoundary(const PrintLine&,uint32_t),queuedRestPeriod(const PrintLine&,uint16_t),armQueuedEnergy(PrintLine&);
     static uint32_t reserveQueuedExit(PrintLine&){return 0;}
     static void updateAdvanceSteps(PrintLine&,uint16_t){}static bool enableSteppers(PrintLine&){return true;}
     static void adjustDirections(PrintLine&){}static void initializeQueuedPath(PrintLine&);
@@ -311,6 +311,20 @@ static void reset(uint16_t scale,uint8_t count=1){
 }
 int main(){
     dispatch_probe::test();
+    // Execute the actual arm routine on either side of the split.
+    // A continuation stays on the slow path even with a short remainder.
+    for(unsigned delay:{512U,1234U,2999U,3000U,3001U}){
+        for(bool continuation:{false,true})for(bool pending:{false,true}){
+            for(unsigned phase:{0U,delay-161,delay-160,delay-159,delay-128,delay,delay+1}){
+                stepperWait=0; TCNT1=uint16_t(phase); TIFR1=pending?_BV(OCF1A):0;
+                setMotionTimer(delay,continuation);
+                const unsigned earliest=phase+((delay<3000&&!continuation)?160:128);
+                assert(OCR1A==(delay<earliest?earliest:delay));
+                assert(stepperWait==(pending?long(delay+1):0L));
+            }
+        }
+    }
+    TIFR1=0; TCNT1=0; stepperWait=0; irq=true; ZMotion::clock=ComparePhaseClock{};
     unsigned totalVectors=0;
     // Full 40 s waits (three consecutive slots), with independently
     // scheduled foreground visits and real remainder arithmetic.

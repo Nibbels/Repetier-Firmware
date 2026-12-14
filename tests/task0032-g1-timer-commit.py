@@ -66,7 +66,8 @@ def add_timer_image(image):
     for low in (0x3040,0x3090):
         emit(low-2,'cli',(),'f894')
         memory(low,'lds',0x84,24);memory(low+4,'lds',0x85,25)
-        emit(low+8,'subi',('r24','0x80'),'8058');emit(low+10,'sbci',('r25','0xff'),'9f4f')
+        sub,raw=('0x80','8058') if low==0x3040 else ('0x60','8056')
+        emit(low+8,'subi',('r24',sub),raw);emit(low+10,'sbci',('r25','0xff'),'9f4f')
         emit(low+12,'cp',('r24','r18'),'8217');emit(low+14,'cpc',('r25','r19'),'9307')
         emit(low+16,'brcc',('.+2',),'08f4');emit(low+18,'movw',('r24','r18'),'c901')
         memory(low+20,'sts',0x89,25);memory(low+24,'sts',0x88,24)
@@ -133,7 +134,7 @@ def fixture(protected=False,late_arm=None,wrong_last_continuation=False,invent_p
             nominal=1000;requested=1000
         long=role!='stationary';guard_pc=0x3040 if long else 0x3090
         guard_phase=(nominal+10 if new==late_arm and new is not None else 200 if long else 1000)
-        top=max(requested,guard_phase+128);after=new if new is not None else old if role=='wait' else None
+        top=max(requested,guard_phase+(128 if long else 160));after=new if new is not None else old if role=='wait' else None
         end=epoch+guard_phase+80
         r=dict(start=start,end=end,before=snapshot(old),after=snapshot(after),
             consumedGeneration=old,consumedSlots=int(consume),consumedPeriod=want[old]['period'] if consume else None,
@@ -477,13 +478,19 @@ def main():
     reject('nonadjacent_linked_period_store',source=separated,image_layout=separated_layout,
            reason='adjacent linked period stores')
     assert len(controls)==35
+    def copy_guard(i,dst,src):
+        i.code[dst]=i.code[src]
+        i.flash[dst:dst+2]=i.flash[src:src+2]
+    bad_layout('short_guard_missing',lambda i:copy_guard(i,0x3098,0x3048))
+    bad_layout('long_guard_extended',lambda i:copy_guard(i,0x3048,0x3098))
+    assert len(controls)==37
     print(json.dumps(dict(scope=__doc__,positiveScopes=positives,negativeControls=controls,
         composedReaders=composed,interruptedPublicationRegression=dict(
             board='RF1000',generation=70,period=47338,publicationCycle=5411969,
             nestedRx=[5411882,5411965],complete36=True,
             originalReportSha256='a108407b8f759d166e1a589aaf7545b8691e049c22f9ee5f26ffad63f73d4612'),
         firmwareExecuted=False),indent=2))
-    print('PASS: complete36, dynamic11/10 transfers,30 original +5 interrupted-store controls and2 composed-hook controls; exact RF1000 G70 boundary; no CPU execution')
+    print('PASS: complete36, dynamic11/10 transfers,30 original +5 interrupted-store +2 timer-offset controls and2 composed-hook controls; exact RF1000 G70 boundary; no CPU execution')
 
 
 if __name__=='__main__':main()

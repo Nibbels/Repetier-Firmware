@@ -471,8 +471,11 @@ def review_prepared_queue_source(root):
         # stopping direct owner with zero completed slots, not a queued
         # owner. Existing queued remainder and publication premises stay;
         # include the new branch cost in actual linked bounds.
+        # Short unsplit intervals now reserve 32 more clocks after the
+        # 128-clock guard. Keep the independent <128 compare-tail proof
+        # and the original continuation calculation.
         ("HAL.cpp","static inline __attribute__((always_inline)) uint16_t setTimer",
-         "\n// Heater and secondary fan PWM",("9b5b0073821b0a3e61e7804e75312078c717f6c95a26b7a27d77e80892a35951")),
+         "\n// Heater and secondary fan PWM",("370345eb3beac67aa16c4264ab75eaac77b7a204cc8cb53cd64857fd47a47043")),
         ("CompareDeadline.h","struct CompareDeadline",
          None,"b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
         ("PreparedQueuedProfile.h","inline uint32_t boundedReducedEnergy",
