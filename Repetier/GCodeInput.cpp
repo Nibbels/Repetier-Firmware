@@ -787,9 +787,13 @@ void GCodeInput::readFrame() {
         }
         if (frame.length == GCodeFields::maxReceiveFrameBytes) {
             requestResend();
-            if(Printer::printJob.emergencyLocked() || GCodeInput::transportFailed())return;
+            // Only append can fill the frame. All other loop edges keep
+            // the entry bound, including comment and resynchronization bytes.
+            if (Printer::printJob.emergencyLocked() || GCodeInput::transportFailed()
+                || frame.length >= GCodeFields::maxReceiveFrameBytes)
+                return;
         }
-    } while (--budget && frame.length < GCodeFields::maxReceiveFrameBytes);
+    } while (--budget);
 } // readFromSerial
 
 void GCodeInput::processFrame(GCode& command) {
