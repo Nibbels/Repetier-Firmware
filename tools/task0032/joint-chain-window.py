@@ -452,8 +452,10 @@ def review_prepared_queue_source(root):
         # Grid/repeat execution and all linked costs require fresh proof.
         # Square the target once. The rising shortcut is admissible only
         # for before <= target <= exit, a lower bound on every cap.
+        # A cached peak at or below the reserved exit is also exact inside
+        # the stopping horizon. A one-unit smaller exit excludes reuse.
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
-         "\n// Isolate completion from step scheduling.","390eab18c2a7e397c0e13a2154acb1fc9ca257ee112171f8bda94d1f3124723c"),
+         "\n// Isolate completion from step scheduling.","e2b1583d2ca9f838412cc26d33dea1bee8f6e06993478cc4c0f879c82a82d6eb"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
          "\ntemplate<uint8_t forQueue>","e2334a6643d9c80fa52445cba8fcf55651bfb5561d13d74098b5015c23c3f029"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
