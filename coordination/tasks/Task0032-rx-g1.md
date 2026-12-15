@@ -263,3 +263,36 @@ Ohne Advance bei Versatz 0 liegt die Spitze bei 90 mit UART +517. Alle neun kurz
 - [0aa0a9cd](https://github.com/Nibbels/Repetier-Firmware/commit/0aa0a9cd6789526e2168051256c07c8b48a726a1) erhält den FE bei 107 ms und verlangt zusätzlich einen Abbruch während der Schreibzeit bei 106 ms. Lokal auf #288 liegt das Programmierende gegenüber Terminal in Reihenfolge RF1000, RF2000, RF2000v2 und X44 bei 106 ms um +6.343/+13.489/+17.115/+9.136 Takte versetzt. Bei 107 ms sind es −9.771/−2.837/+184/−7.256. Nur RF1000 hat bei 107 ms schon ein bestätigendes ACK. RF2000 und X44 haben fertig programmiert, der ACK fehlt noch. V2 programmiert weiter. Kein Gleichstand am TWI-Control-Lesen, kein DOR und kein zusätzlicher RAM-Store.
 - [c2187d96](https://github.com/Nibbels/Repetier-Firmware/commit/c2187d96ad840137d3e73ee9259720ee8541eb67) behält beim RF1000 ohne Messprofil alle 20 G21 ab 85 ms mit 1 ms Abstand und Kredit 127. Letzte Freigabe bei 1.937.345, letzte ACK-Übertragung bei 1.945.664, erste DMS-Übertragung von 1.946.497 bis 1.983.512. Die Pflichtprobe mit vier weiteren Befehlen prüft den identischen Drahtpräfix einschließlich Zeitstempeln. Alle 40 zusätzlichen Bytes werden während der ersten DMS-Übertragung von 1.947.614 bis 2.015.892 freigegeben. Spitzen 90 und 120. TX/TWI-Überschneidung bleibt in der längeren Probe Pflicht. Die sechs weiteren RF1000-Profile bestehen unverändert. Alle 28 weiteren lokalen Folgetests der vier Bilder bestanden. [Separate Gegenproben 16aae67f](https://github.com/Nibbels/Repetier-Firmware/commit/16aae67f721083a59f982a67cf53e61bc10db8ff) für verspätete ACKs und frühere Ringgröße sind nicht in diesem CI-Stand.
 - Wiederholung auf c2187d96, [Canonical #2908](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49594847148), [Native #1344](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49594849618) und [Simulation #1864](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49594849399). Kein Integrationsnachweis.
+
+## Zwei UART-Plätze
+
+Kurzlauf auf #288, RF2000 bei 75 mit Advance, fester ADC, B64 und Versatz 8.000. Die [negative Kontrolle](https://github.com/Nibbels/Repetier-Firmware/blob/4d40a7db6e8f2162a548d7be2449f9b84ce958ed/tools/task0032/g1_rx_fifo_window.py) bindet das Programmbild und vergleicht alle Empfangs-, Freigabe- und IRQ-Verläufe. 10.108 von 10.108 Nutzbytes korrekt, kein DOR, kein Verlust im Ring. Eine von 10.106 Paarbedingungen scheitert. Zeichen 9.136 (nullbasiert) endet bei 9.175.016. Das dritte Zeichen ist bei 9.176.296 vollständig, der UDR-Zugriff endet erst bei 9.176.308. Das Modell nutzt 12 Takte lang die zusätzliche Haltemöglichkeit. Keine Aussage über einen tatsächlichen Verlust auf Hardware. Der [Zwei-Platz-Nachweis](Task0032-uart-fifo2.md) bleibt Pflicht.
+
+| Abschnitt im gelinkten Programm | Takte |
+|---|---:|
+| Rest des gesperrten SenseOffset-Zugriffs | 31 |
+| Timer0-Überlauf | 80 |
+| Fortsetzung und PWM | 1 + 561 |
+| Fortsetzung und Timer1 | 1 + 583 |
+| Fortsetzung und RX bis zum Ende des UDR-Lesens | 2 + 33 |
+| Gesamt gegenüber 1.280 verfügbaren Takten | 1.292 |
+
+Die übrigen 19 festen Startlagen bestehen mit maximal 153 von 255 und mindestens +89 Takten, alle 20 Rampenlagen bei 60 mit maximal 105 und mindestens +185. [Beide TX-Reihenfolgen](https://github.com/Nibbels/Repetier-Firmware/commit/2eb5050aaa4e6fa9367d9dd3265eb5f415b7c9a5) beim Versatz 15.360 erfasst und geprüft. In beiden ADC-Reihen kollidieren TX-Abschluss und Schreiben bei 98.880. Kontrollierte Alternative mit B159 und unverändertem 4.096-Takte-Raster im warmen Modell erreicht bei 8.000 eine Spitze von 119 und +175. Diese Variante verändert nur die initiale Zeitlage im Modell. Boot und übrige Zeitlagen separat bewerten.
+
+## Nachschub auf vier Boards
+
+[Passiver Beobachter](https://github.com/Nibbels/Repetier-Firmware/blob/2eb5050aaa4e6fa9367d9dd3265eb5f415b7c9a5/tools/task0032/g1_rx_supply.py) mit bytegleicher Wiederholung der vier lokalen #288-Spuren. 96 echte V2-G1 zu 18 Bytes bei Kredit 127. Jeweils maximal 126 Bytes bis zur Freigabe, ohne inneren Stopp. 18 negative Kontrollen je Board. Die Einträge in der letzten Spalte zählen die Schritte im mittleren Fenster mit einer Obergrenze unter 4.500 Schritten/s.
+
+| Board | G1/s bis ACK / Ausführung | Mitte / gesamt in mm/s | Abstände über 8 ms | Schritte unter 4.500 |
+|---|---:|---:|---:|---:|
+| RF1000 | 165,22 / 164,35 | 40,27 / 31,21 | 15 | 1 |
+| RF2000 | 166,04 / 165,07 | 37,90 / 30,63 | 14 | 129 |
+| RF2000v2 | 164,36 / 161,73 | 38,23 / 31,71 | 14 | 64 |
+| RF2000-X44 | 166,85 / 165,67 | 39,56 / 31,27 | 14 | 33 |
+
+RF2000 benötigt bei 0,21 mm für 60 mm/s rund 286 G1/s. Die beobachteten Abstände von 9 bis 16 ms zwischen Aufnahmen sind keine Messung der reinen Hostlatenz. Vom 48. bis 90. Eintrag ist die Schätzung null. Bei zehn belegten Plätzen bleibt der Deckel in Zeile 68 bei 9.142. Bei neun sinkt er in Zeile 69 auf 4.484 und bei acht in Zeile 71 auf 4.244. Im mittleren Fenster belegen DMS und LCD zusammen 55.147 von 4.255.099 Takten (1,30 %). Der Wegfall dieser Funktionen würde die benötigte Rate allein nicht ermöglichen.
+
+[Hostvergleich mit jeweils 468 identischen Eingaben](https://github.com/Nibbels/Repetier-Firmware/tree/a0a5bac820d83547dab504f5ac40fa75763d73c6/tools/task0032/refill_compare). Das ist ein Hostmodell mit vorgegebener Zeit, kein verlinkter AVR-Zeitnachweis. Beide Änderungen bleiben außerhalb der Firmware.
+
+- Durchgehend 16 statt 8 ms. Bei gleichmäßigen 9 ms und L20 sinkt die Zahl der Täler von 265 auf 8. 167 Läufe dauern länger. Beim Mischfall mit 1.850 µs und jedem 13. Segment von 0,15 mm steigt die Dauer um 15,94 %. Bei Zeile 170 werden 111.805 Takte Wartezeit auf einen freien Platz dem Nachschub zugerechnet. Bei abwechselnd 7 und 9 ms mit jedem 13. Segment von 0,20 mm steigen die E-Rückpulse von eins auf drei.
+- 16 ms nur unter Kapazität minus acht, sonst 8 ms. Alle 168 bestehenden Kontrollen bleiben gleich. 137 der 468 Läufe dauern länger. Bei 9 ms und zufällig eingestreuten 0,40-mm-Segmenten (Seed 301) entsteht eine zusätzliche Nullgrenze trotz gefüllter Queue. Beide längeren Fenster versagen auch im Vergleich mit 19 belegten Plätzen. Die direkte Erfassung eigener Wartezeit erfordert eine andere Nachbildung, denn der Hostversuch wartet bereits vor dem Aufruf der produktiven Wartefunktion.
