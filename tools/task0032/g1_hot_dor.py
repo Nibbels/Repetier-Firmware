@@ -5,6 +5,7 @@ Pass the heated meter, archive and capture. The 9e0b570 witness must fail at
 the exact identified byte. A replacement must finish the full heated sweep.
 Neither the finite success nor the negative control is a release proof.
 Run without arguments alongside uart_fifo2.py for the frozen FIFO witness.
+Use --fast for the separate 75/Advance/0 positive control.
 """
 from argparse import ArgumentParser
 from bisect import bisect_right
@@ -170,7 +171,9 @@ def main():
     for name in ('meter','archive','capture'):
         arg.add_argument(name, type=Path)
     arg.add_argument('--window',type=Path)
+    arg.add_argument('--fast', action='store_true')
     opt = arg.parse_args()
+    job = ('RF2000', 'sweep', 'on', 75, 940, 0) if opt.fast else JOB
     src = (opt.meter / 'tools/task0032').resolve()
     sys.path.insert(0, str(src))
     frozen_witness()
@@ -185,7 +188,7 @@ def main():
     assert (doc['board'], doc['kind'], doc['advance']) == JOB[:3]
     assert doc['credit'] == 127 and not doc['releaseProof']
     w = doc['work']
-    assert (w['feed'], w['finishMs'], w['start'], w['advanceMs']) == (60, 940, 65856, 20)
+    assert (w['feed'], w['finishMs'], w['start'], w['advanceMs']) == (job[3], 940, 65536 + job[5], 20)
     assert w['moves'] == [[512, 0, 64]] * 6 and w['powered'] and w['transportStart'] == 1952000
     assert set(doc['sources']) == {k+'.py' for k in (
         'g1_combined_sweep', 'g1_combined_long', 'g1_combined',
@@ -193,7 +196,7 @@ def main():
     for file, digest in doc['sources'].items():
         assert Path(file).name == file and sha256((src/file).read_bytes()).hexdigest() == digest
     raw, = doc['rows']
-    if g.SHA == RED:
+    if g.SHA == RED and job == JOB:
         assert sha256(opt.capture.read_bytes()).hexdigest() == RED_CAPTURE
         assert elf == RED_ELF and raw['status'] == 'rx-loss'
         p = raw['loss']
@@ -210,7 +213,7 @@ def main():
             raise AssertionError('Undetected corruption: ' + key)
     else:
         assert opt.window is None
-        verified = g.verify(opt.capture, JOB, elf)
+        verified = g.verify(opt.capture, job, elf)
         assert verified['status'] == 'completed' and verified['rejected'] == 7
         assert verified['motion']['x'] == 3072 and verified['motion']['e']['net'] == 384
         assert not verified['motion']['stops'] and verified['transport']['inputSha256'] == INPUT
@@ -222,7 +225,7 @@ def main():
         assert not per['adc']['lostResultsWhileLocked'] and not any(per['pendingTicks'].values())
         fg = raw['actualForeground']
         assert fg['temperatureControllers'][0]['currentC'] == 200.
-        result = margin(raw, JOB, verified)
+        result = margin(raw, job, verified)
         assert result['gap'] == raw['actualRx']['fifo2Certificate']['minimumObservedPairSlackCycles'] > 0
         result.update(accepted=True, occupancy=verified['transport']['udrToCommitBacklog'],
                       validLocks=valid_locks(raw))
