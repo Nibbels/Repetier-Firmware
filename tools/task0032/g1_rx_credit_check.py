@@ -148,6 +148,15 @@ def windows(row, guard, feed):
         assert sum(own_time)+sum(by_vector.values())+totals['anchorEntry'] == totals['anchor']
         anchor = dict(own=sum(own_time), nested=dict(by_vector), entry=totals['anchorEntry'],
                       observedOwnMinMedianMax=[min(own_time),median(own_time),max(own_time)])
+        # A shorter prefix would change the guard and correction path at
+        # 3000. Count exposed returns on this trace, never a speed credit.
+        internal = [v['anchor'] + v['period'] for v in pairs[i:j] if not v['seams']]
+        assert len(internal) == j-i-totals['seams']
+        changes = {delta: sum(3000 <= v < 3000+delta for v in internal)
+                   for delta in (0, 1, 8, 18, 40, 51)}
+        assert not changes[0] and list(changes.values()) == sorted(changes.values())
+        anchor['sameGenerationReturns'] = len(internal)
+        anchor['wouldCross3000IfEarlierBy'] = changes
         numerator = CLOCK*(j-i)/scale
         ceilings = [s['before']['profile']['maximumRate'] for s in steps[i+1:j+1]]
         counts = [s['before']['count'] for s in steps[i+1:j+1]]
@@ -217,6 +226,12 @@ def audit(row, job, work, trace_hash, guard):
     rejected_trace = controls_for_trace(row, job, n, guard)
     measured = windows(row, guard, job[3])
     mid = measured['middle']
+    all_arms = measured['firstToLastRise']['anchor']
+    assert all_arms['sameGenerationReturns'] == service['internal']
+    for delta, count in mid['anchor']['wouldCross3000IfEarlierBy'].items():
+        assert count == sum(measured[q]['anchor']['wouldCross3000IfEarlierBy'][delta]
+                            for q in ('quarter2','quarter3'))
+        assert count <= all_arms['wouldCross3000IfEarlierBy'][delta]
     # Cross-check the service ledger against disjoint observed costs
     # between the same two physical X edges (not the ACK-rate window).
     middle = service['middleWindow']

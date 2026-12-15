@@ -38,6 +38,10 @@ pins={
         '1a03924dd3b1b2146d18615c6cd507398bcc3ee22754cd83c9b78c24095ea7fe',
         '5f7d894124dec3997167cd20464c82bee308e9716088b70df16d1d4b7d5fb355',
         0x7f1a,0x1e76c,0x28524,0x2ab74,0x29b42,8146554,115,167),
+    '3b00ddfde62dabbedc378aaec908ef78d64f8835':(
+        'e4b3056464a56b0ebdde4292ab8ee0b6d0d487c276bd3ba3df6cd86f2bc6ec25',
+        'f6842e1f76c6093832fbc611a924a579b5258ecc85e1796ec10bd83ad273a025',
+        0x7268,0x344bc,0x134c4,0x15b14,0x14ae2,8146554,115,167),
 }
 digest,elf_digest,entry,reset,fail,caller,guard,at,peak,gap=pins[doc['sha']]
 assert doc['archive']==sha(archive.read_bytes())==digest
