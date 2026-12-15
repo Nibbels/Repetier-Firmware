@@ -4,7 +4,7 @@ on:
     branches: [task/Task0032-rx-replay]
     paths:
       - .github/workflows/task0032-rx-phases.yml
-      - tools/task0032/g1_rx_clock.py
+      - tools/task0032/g1_rx_capture.py
 permissions:
   contents: read
   actions: read
@@ -15,22 +15,15 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 6
       matrix:
         include:
-          - { series: ramp, part: 0, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
-          - { series: ramp, part: 1, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
-          - { series: ramp, part: 2, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
-          - { series: ramp, part: 3, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
-          - { series: ramp, part: 4, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
-          - { series: ramp, part: 5, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
-          - { series: ramp, part: 6, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
-          - { series: ramp, part: 7, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
-          - { series: fixed, part: 0, parts: 5, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: fixed, part: 1, parts: 5, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: fixed, part: 2, parts: 5, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: fixed, part: 3, parts: 5, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: fixed, part: 4, parts: 5, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
+          - { series: ramp, part: 0, parts: 4, meter: b79a0345231b5d22402b3c945079110e5848f8cd, indices: '0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27' }
+          - { series: ramp, part: 1, parts: 4, meter: b79a0345231b5d22402b3c945079110e5848f8cd, indices: '0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27' }
+          - { series: ramp, part: 2, parts: 4, meter: b79a0345231b5d22402b3c945079110e5848f8cd, indices: '0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27' }
+          - { series: ramp, part: 3, parts: 4, meter: b79a0345231b5d22402b3c945079110e5848f8cd, indices: '0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27' }
+          - { series: fixed, part: 0, parts: 2, meter: 74d701763f28eedd42ee0703e4108ff856e51049, indices: '84,85,86,87,128,129,130,131,144,145,146,147,160,161,162,163' }
+          - { series: fixed, part: 1, parts: 2, meter: 74d701763f28eedd42ee0703e4108ff856e51049, indices: '84,85,86,87,128,129,130,131,144,145,146,147,160,161,162,163' }
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -40,19 +33,19 @@ jobs:
           ref: ${{ matrix.meter }}
           path: meter
           persist-credentials: false
-      - name: Fetch existing Canonical 2901 for matched comparisons
+      - name: Fetch existing Canonical 2902 for DMS timing measurements only
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16872126322/zip" > "$RUNNER_TEMP/firmware.zip"
-          echo "3ab3f5e7e3be827c7a788e8b85b8e74f9d0e8d4407d33171e7e2e3d682dc4a1f  $RUNNER_TEMP/firmware.zip" | sha256sum --check
-      - name: Measure UART margin and ring pressure for the phase and simultaneous tick probes
-        run: python3 -B tools/task0032/g1_rx_clock.py meter "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures" ${{ matrix.series }} ${{ matrix.part }} ${{ matrix.parts }}
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16872752504/zip" > "$RUNNER_TEMP/firmware.zip"
+          echo "d17d9448c23001bd7abf9c159c0cbb0e651565e10ad62b0b10e73a7e9193ddd6  $RUNNER_TEMP/firmware.zip" | sha256sum --check
+      - name: Collect the additional RX and E traces using the original linked images
+        run: python3 -B tools/task0032/g1_rx_capture.py meter "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures" ${{ matrix.series }} ${{ matrix.part }} --parts ${{ matrix.parts }} --indices "${{ matrix.indices }}"
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           path: ${{ runner.temp }}/captures/
           name: rx-${{ matrix.series }}-${{ github.sha }}-${{ matrix.part }}
-          compression-level: 4
+          compression-level: ${{ matrix.series == 'ratio' && 4 || 0 }}
           retention-days: 2
           if-no-files-found: error
