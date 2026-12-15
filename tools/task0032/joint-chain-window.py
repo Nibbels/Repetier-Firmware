@@ -463,6 +463,9 @@ def review_prepared_queue_source(root):
         # Grid/repeat execution and all linked costs require fresh proof.
         # Each ordinary saturated falling boundary forces the next
         # energy to before - drop. Its cap decreases by exactly drop.
+        # Only here may the scale cache lag. For n slots still left,
+        # 0 < n < horizon and energy > exit exclude both reuse gates
+        # and the rest triangle. Equal-target roots stay exact.
         # Neither flattened horizon uses this carry. Re-arm, repeat
         # and transfer all reset it before reserving another exit.
         # For before <= target <= exit every cap is high enough. Also
@@ -475,7 +478,7 @@ def review_prepared_queue_source(root):
         # energy, scale, brake and horizon still gate it. Tag both recompute
         # and period loads as queueEnergyPlan on the new linked images.
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
-         "\n// Isolate completion from step scheduling.","50f71778c83d2b14de6766eae96e6061f1166a3b42ed1d1941c574cb4bcde597"),
+         "\n// Isolate completion from step scheduling.","34a25303fec69a648d4e8bb3ece59b70686f5bd552bbb1b8f7532e5aba161fa2"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
          "\ntemplate<uint8_t forQueue>","e2334a6643d9c80fa52445cba8fcf55651bfb5561d13d74098b5015c23c3f029"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
