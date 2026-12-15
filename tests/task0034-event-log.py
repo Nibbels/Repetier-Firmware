@@ -198,7 +198,13 @@ void scanMappings(){
     assert(seen==((1UL<<20)-1));
     static_assert(uint8_t(ScanAbort::Drift)==22,"drift enum is stable");
     static_assert(scanFaultCode(ScanAbort::Drift)==31,"drift wire code is stable");
-    for(unsigned raw=0;raw<256;++raw)assert(isScanReason(uint8_t(raw))==(raw>=12&&raw<=31));
+    for(unsigned raw=0;raw<256;++raw){
+        const bool known=raw>=12&&raw<=31;
+        assert(isScanReason(uint8_t(raw))==known);
+        Line line;
+        scanReasonText(line,uint8_t(raw));
+        assert(line.buffer==(known?hints[raw-12]:"unknown"));
+    }
 }
 void wireFormatOracle(){
     Media m;Transaction tx;

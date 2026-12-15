@@ -60,7 +60,7 @@ def generate(d):
         body('Printer.h', 'static bool zStepperEnabled()', '\n'),
         body('Printer.h', 'static INLINE uint8_t isAllSwitchedOff()', 'static INLINE uint8_t isUIErrorMessage()'),
         printer('static INLINE void stopDirectAxis(', 'static INLINE void resetDirectAxis('))
-    put('shutdown', body('Printer.h', 'static INLINE void disableXStepper()', '    /** \\brief Enable stepper motor for x'),
+    put('shutdown', body('Printer.h', 'static void disableXStepper()', '    /** \\brief Enable stepper motor for x'),
         body('Printer.h', 'static INLINE bool areAllSteppersDisabled()', '    // Both causes are sticky'))
     put('queue', body('MoveQueue.h', 'class MoveQueue {', ''))
     put('direct-store', body('Motion.cpp', '    bool cancelled;', '    if (!cancelled) Printer::inactivity'))

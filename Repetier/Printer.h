@@ -207,7 +207,7 @@ public:
     } // isMenuMode
 
     /** \brief Disable stepper motor for x direction. */
-    static INLINE void disableXStepper() {
+    static void disableXStepper() {
         {
             InterruptProtectedBlock wakeLock;
             if (!printJob.mayDisableMotors()) return;
@@ -230,7 +230,7 @@ public:
     } // disableXStepper
 
     /** \brief Disable stepper motor for y direction. */
-    static INLINE void disableYStepper() {
+    static void disableYStepper() {
         {
             InterruptProtectedBlock wakeLock;
             if (!printJob.mayDisableMotors()) return;
@@ -254,7 +254,7 @@ public:
     } // disableYStepper
 
     /** \brief Disable stepper motor for z direction. */
-    static INLINE void disableZStepper() {
+    static void disableZStepper() {
         InterruptProtectedBlock noInts;
         if (!printJob.mayDisableMotors()) return;
         zMotion.clearScanAndCorrection();
