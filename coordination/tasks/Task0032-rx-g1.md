@@ -36,7 +36,7 @@ TX schließt die vier Standardversätze bei 75 mit Advance, fest, B64 ab. Für 0
 
 - Bei leerem TX sinkt die isolierte Transportprüfung auf jedem Board von 173 auf 128 Takte, Stack innerhalb dieses Aufrufs von 31 auf 10 Byte. Die vier aktiven Proben kosten je einen Takt mehr. Stack dort unverändert bis 38 Byte. Der Helfer kostet zwei zusätzliche Byte Flash und kein statisches SRAM. Alle neun betroffenen Hostprüfungen liefen durch.
 - R3, 60 mit Advance, heiß, im selben 500-ms-Fenster kosten Timer1 exklusiv 4.026.737, UART-RX 820.000, DMS 771.588, Lesen 770.104, Transportkontrollen 451.185, Temperaturregelung 87.736 und langsame Anzeige 8.750 von acht Millionen Takten. Die Anteile sind nicht auf andere Lasten übertragbar.
-- Advance 20 ms gegenüber 0, 75 fest B64, zusammen 3.072 Timer1-Aufrufe mit X-Schritt und alle Timer0-E-Dienste, verschachtelte Zeit einmal gezählt. Zusätzliche CPU-Zeit R2 300.551, R3 299.834, R4 301.723 Takte. Das entspricht etwa 18,8 ms CPU-Arbeit je Versuch. Das Abschalten würde die Extrusion ändern. Der breite Ring vor R2 lief auch ohne Advance über.
+- Advance 20 ms gegenüber 0, 75 fest B64, zusammen 3.072 Timer1-Aufrufe mit X-Schritt und alle Timer0-E-Dienste, verschachtelte Zeit einmal gezählt. Zusätzliche CPU-Zeit R2 300.551, R3 299.834, R4 301.723, TX 300.995 Takte. Bei TX entfallen 296.346 davon auf Timer1, rund 96,47 je X-Schritt, und 4.649 auf den E-Dienst. Das entspricht etwa 18,8 ms CPU-Arbeit je Versuch. Das Abschalten würde die Extrusion ändern. Der breite Ring vor R2 lief auch ohne Advance über.
 
 ## 96 echte V2-G1 auf gleicher Geraden
 
@@ -47,6 +47,15 @@ Mit g1_rx_credit und g1_rx_credit_check. RF2000, festes ADC-Profil, B64, G1-Vers
 | R2 | 163,35 | 162,50 | 43,00 | 32,92 | 29,10 |
 | R4 | 163,13 | 162,23 | 47,20 | 35,25 | 30,04 |
 | TX | 164,14 | 163,24 | 49,71 | 36,60 | 30,14 |
+
+Auf allen vier lokalen TX-Bildern bestätigt der Hosttest dieselben 96 Befehle. Je 126 Byte Spitzenrückstand, kein interner Stopp. Der Vergleich benutzt identische Wirebytes und dasselbe Sollprofil. Die Bewegungszeit enthält Anfahren und Abbremsen.
+
+| Board | G1/s bis letztes ACK | Maximale Queue | Gemessene Mitte in mm/s | Ganze Bewegung in mm/s |
+|---|---:|---:|---:|---:|
+| RF1000 | 166,68 | 19 | 35,69 | 30,11 |
+| RF2000 | 164,14 | 20 | 36,60 | 30,14 |
+| RF2000v2 | 166,38 | 20 | 39,49 | 30,86 |
+| RF2000-X44 | 164,86 | 20 | 36,67 | 30,51 |
 
 Für 60 mm/s wären 285,71 G1/s erforderlich. G1-Ausführung kostet auf R2 im Mittel 33.004 eigene Takte, davon 30.018 in prepareQueueMove. Teilaufrufe wie prepareCheckedMove (9.411) und updateLookahead (7.532) sind darin bereits enthalten. Der Puffer vergrößert die Zeitreserve für kurze Lastspitzen. Der Durchsatz der G1-Aufbereitung bleibt eine eigene Aufgabe.
 
@@ -61,4 +70,20 @@ Keine pauschale Rückzahlung. Die Diagnose g1_rx_floor wertet acht konkrete R2/R
 
 Die beiden PWM-Teiler 39 und 391 werden zusammen bei 62.459.968 Takten fällig. Gesonderte Aufnahme mit drei längeren X-Vorläufen, G1 ab 3.400 ms, Kommentaren ab 3.520 ms und einer im Vordergrund wirklich erzeugten Busy-Zeile zwischen den ersten zwei ACKs. Die Busy-Zeile gibt keinen Hostkredit frei. Die ersten Abschnitte des Kommentarfensters enthalten noch Vorlauf. Die Zuordnung zum ersten echten X/E-Schritt muss je Bild gemessen werden.
 
-**R2 mit Advance fällt vor dem gemeinsamen Termin aus.** Bei 60.081.950 Takten bzw. 3.755,122 ms geht das 4.703. Kommentarbyte verloren, 4.447 waren freigegeben. Hardwareabstand +420. Im letzten Stau kamen 383 Bytes und 127 wurden gelesen. Bis dahin 37 Heiz- und Watchdogdienste. Die erste X/E-Aktivierung lag bei 3.692,746 ms. Der Abbruch beweist einen vollen Softwarering, keine Ursache durch die spätere gemeinsame Fälligkeit. Quellprüfung und TX-Vergleich bleiben offen.
+**R2 mit Advance fällt vor dem gemeinsamen Termin aus.** Bei 60.081.950 Takten bzw. 3.755,122 ms geht das 4.703. Kommentarbyte verloren, 4.447 waren freigegeben. Hardwareabstand +420. Im letzten Stau kamen 383 Bytes und 127 wurden gelesen. Bis dahin 37 Heiz- und Watchdogdienste. Die erste X/E-Aktivierung lag bei 3.692,746 ms. Der Abbruch beweist einen vollen Softwarering, keine Ursache durch die spätere gemeinsame Fälligkeit. R2 ohne Advance läuft durch. Spitzenrückstand 238, UART-Abstand +563. 43 Heiz- und Watchdogdienste. In den je fünf Millisekunden vor und ab dem gemeinsamen Termin 37/34 X-, 4/4 E-Flanken und 100/100 RX-Bytes. Der erste G1 beginnt in der langen Variante mit Eintritt und Austritt null. In der kurzen Variante hat er einen geplanten Austritt von 11.428 Schritten/s. Dieser Unterschied gehört zum Vergleich. [Prüfer für beide Fälle](https://github.com/Nibbels/Repetier-Firmware/tree/da6bc97eb87b850a6d3f14b89daa58e4ea30e6bb/tools/task0032) g1_rx_full_period und rx_long_compare.
+
+**TX mit Advance fällt ebenfalls vor dem gemeinsamen Termin aus.** Byte 4.753 bei 60.122.416 Takten (3.757,651 ms). Die ersten 4.497 wurden freigegeben, kein Hardwareverlust, Reserve +425. Vom leeren Ring bis zum Verlust vergehen 407.827 Takte, 510 UDR-Lesungen, 254 Freigaben, 158 X- und 28 E-Flanken. Die letzten 116.790 Takte gibt der Parser kein Byte frei. Das erste X/E-Segment startet bei 59.084.666 mit Ein- und Austritt null. 37 Heiz- und Watchdogdienste bis zum Abbruch. Der gemeinsame Termin erklärt auch diesen Verlust nicht. TX ist trotz der neun kurzen Erfolge kein Integrationskandidat.
+
+TX ohne Advance erreicht den gemeinsamen Termin bei 62.459.968. Dienst ab +109 Takten, 36/35 X, 5/4 E und je 100 RX in den angrenzenden 5 ms. 43 Heiz- und Watchdogdienste, 16.953 PWM-Dienste, 34 DMS-Ergebnisse und 504 LCD-Bytes im gesamten Lauf. Spitze 189, Abstand +392, höchstens 127 Freigaben je Besuch. Im gleichen Zeitfenster wie beim Ausfall werden von 510 angekommenen Bytes 414 freigegeben. Auf das Ausfallfenster der unvollständigen Spur selbst werden keine Kosten des anderen Laufs übertragen. Beide Auswertungen benutzen den nach Vorlauf und Aktivierung getrennten Prüfer aus da6bc97e. SHA-256 der lokalen TX-Spuren mit Advance f6ba5500d0054b9f8cf7f0ad3e34fe39f881b743bbe5123c9b09aa655bb1d40e und ohne 24901273ecb98785e657a85c842ca0d593e97563fc224809575677e40bbb7317.
+
+## M112 bei 75, B64, Versatz null
+
+[Eintrittsprüfer und Regression](https://github.com/Nibbels/Repetier-Firmware/commit/f13166f831af0248e4d18754f9eacca2404a6a28). Nach sechs G1 und 7.640 Kommentarbytes beginnt M112 in TX bei 8.064.000. Das letzte Byte ist bei 8.071.656 vollständig. Der maskierte serielle CALL bei 0x1e77a trifft 0x224c6 bei 8.135.819. Bisher hatte der Beobachter die Flash-Adresse wie eine 16-Bit-RAM-Adresse behandelt und den Eintritt oberhalb 64 KiB verpasst. Gegenproben mit 0x7f1a, 0x224c6 und dem falschen Alias 0x24c6. Alle 7.758 Bytes verbraucht, 138 Spitze, +249 UART. Ab erstem Bit 71.819 Takte oder 4,489 ms gegenüber 98.846 in R2. Heizausgang beim Eintritt noch high. Messende ist der Funktionsaufruf. Weder die Zeit bis zur elektrischen Abschaltung noch eine Obergrenze ist damit bestimmt.
+
+## Prüfer und Stack
+
+R2 #285 prüfte den Merge f11231a8935731b5462f7e50fb5aaff72b090959. [Native #1339](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49560620085) und [Supplemental #1859](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49560620115) bestanden die aktivierten Jobs. [Canonical #2903](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49560620087) brach beim Vergleich der Timerlesungen ab. Artefakt 16893671972, SHA-256 f64879baa36da15457049fc50b6def9ff306007556b8e66919da2f54a070764a. Alle 16 HEX-, Bootloader-HEX-, EEP- und BIN-Dateien stimmen mit dem lokalen R2 überein. Das ist keine ELF-Identität.
+
+Lokale Reproduktion auf RF1000, Phase 63. TCNT3 bei 1.180.096/97 mit 3.585/3.586 sowie TCNT5 bei 1.613.248/49 mit 6.301/6.302 sind getrennte Lesevorgänge. Der zweite prüft die vorhandene Freigabe. OCR5A wird bei 1.613.293 auf 18.802 geschrieben, WDR bei 1.613.392. Alle vier CPU- und RAM-Endzustände sind bytegleich. [Prüferkorrektur 75d0a075](https://github.com/Nibbels/Repetier-Firmware/commit/75d0a0758acbb544d563927646133e432c05d3fb) akzeptiert dieses geordnete Paar bei einzeln nachgerechneten Werten und unveränderter realer Frist. Die 32 lokalen R2-Fälle und der Peripherietest samt Gegenproben bestehen damit. Auf TX bestehen dieselben 32 Fälle bereits mit dem bisherigen Prüfer. Die Korrektur liegt getrennt vom laufenden PR. R2 bleibt wegen der wirklichen Empfangsverluste überholt.
+
+Lokale TX-Stackdiagnose mit startup-stack, contextual-stack-diagnostic ohne Phasen- oder Lebensdauerannahmen und IRQ-Inventar. Vor Stack 2.601/2.469/2.449/2.601 Byte frei in obiger Boardreihenfolge. Abzüglich des diagnostischen Vordergrundpfads plus Timer1 und stärkstem einzelnen verschachtelten Dienst bleiben bedingt 790/643/623/777 Byte. Die Bilder sind außerhalb der zuvor geprüften Eigentümer-Fingerabdrücke. Kein allgemeiner Stacknachweis. Die sieben kurzen Standard- und ADC-Rampenläufe auf RF2000 beobachten höchstens 429 Byte Stack bei vollständig geschriebenen SP-Paaren. Der getrennte rohe SP-Tiefstand entspricht 498 Byte.
