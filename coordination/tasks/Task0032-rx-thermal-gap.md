@@ -1,6 +1,6 @@
 # Task0032 · RX-Dienst bei fälliger Temperaturregelung
 
-**Entwicklungsversuch auf [#281](Task0032-rx-calibration.md).** Das Ziel ist ein vollständiger Empfang bei 60 mm/s Vorgabe ohne Advance in allen vier bisherigen Startphasen. Die Firmware darf dabei keinen vorher bestandenen Lauf verlieren. Es gibt keinen zusätzlichen Parser vor oder während der Regelung, keine Wartezeit auf TX, keinen größeren Puffer und keine Änderung der Schutzfristen.
+**[PR #282 und Messungen](Task0032-rx-gap-proof.md) auf Grundlage von [#281](Task0032-rx-calibration.md).** Das Ziel ist ein vollständiger Empfang bei 60 mm/s Vorgabe ohne Advance in allen vier bisherigen Startphasen. Die Firmware darf dabei keinen vorher bestandenen Lauf verlieren. Es gibt keinen zusätzlichen Parser vor oder während der Regelung, keine Wartezeit auf TX, keinen größeren Puffer und keine Änderung der Schutzfristen.
 
 ## Wo die Zeit bleibt
 
