@@ -6,6 +6,7 @@ commands, ACK bytes, firmware time or motion.
 """
 import struct
 from peripheral_fixture import ram_symbol
+from usart_rx import rx_ring_size
 
 
 # Reviewed ATmega2560 decoded GCode layout; verify exact DWARF below.
@@ -62,6 +63,19 @@ def acknowledgements(lines):
     return b''.join(f'ok {line}\r\n'.encode('ascii') for line in lines)
 
 
+def frame_marker(img):
+    """Authenticate inlined frame admission for the two reviewed RX layouts."""
+    if rx_ring_size(img) == 128:
+        # Legacy head snapshots are 0..127. Two spare values bracket the frame.
+        name, begin, end = 'previewedHead', 0xfe, 0xff
+    else:
+        # At 256 both values are legal cursors. Observe the dedicated bool.
+        name, begin, end = 'admittingFrame', 1, 0
+    symbol = ram_symbol(img, name)
+    assert img.sizes[symbol] == 1
+    return img.addr(symbol), begin, end
+
+
 class CommandForeground:
     EXTRA_CALLS=('GCodeInput::processFrame(', 'GCodeInput::readFrame()', 'GCodeInput::parseAscii(',
                  'UsbSerial::tryWriteSpan(', 'Commands::executeGCode(')
@@ -85,7 +99,9 @@ class CommandForeground:
         self.kinds={}
         frame,visit,parse,span,execute=self.EXTRA_CALLS
         separate=any(frame in call['name'] for call in foreground.calls.values())
-        self.frame_marker=None if separate else img.addr(ram_symbol(img,'previewedHead'))
+        self.frame_marker=None
+        if not separate:
+            self.frame_marker,self.frame_begin,self.frame_end=frame_marker(img)
         for token,kind in ((frame if separate else visit,'frame' if separate else 'visit'),
                            (parse,'parse'),(span,'span'),(execute,'execute')):
             pc,=[pc for pc,call in foreground.calls.items() if token in call['name']]
@@ -223,18 +239,17 @@ class CommandForeground:
         c=self.c;now=self.clock.now()
         if addr==self.frame_marker:
             # LTO can inline processFrame into readFrame. The same foreground
-            # owner brackets it with 0xfe (complete live frame) and 0xff
-            # (frame storage released). A preview publishes only 0..127 here.
+            # owner brackets it with stores before admission and after release.
             visit=next((r for r in reversed(self.fg.active)
                         if self.kinds.get(r['function'])=='visit'),None)
-            if value==0xfe:
+            if value==self.frame_begin:
                 assert visit is not None and 'frame' not in visit['command']
                 slot=self.queue+GCODE_SLOT_BYTES*c.get(self.queue+QUEUE_WRITE_OFFSET)
                 visit['command']['frame']=dict(kind='frame',start=now,
                     startStorePc=hex(self.clock.instruction_pc),**self.capture_frame(slot))
             elif visit is not None and 'frame' in visit['command']:
                 d=visit['command']['frame']
-                assert value==0xff and c.get(self.frame)==0 and 'end' not in d
+                assert value==self.frame_end and c.get(self.frame)==0 and 'end' not in d
                 self.check_frame_publication(d)
                 d.update(end=now,endStorePc=hex(self.clock.instruction_pc))
         if addr==self.queue+QUEUE_COUNT_OFFSET:

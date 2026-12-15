@@ -11,6 +11,13 @@ from collections import deque
 from uart_fifo2 import certify_fifo2
 
 
+def rx_ring_size(img):
+    """Reviewed linked layouts: byte array followed by one-byte head and tail."""
+    size = img.sizes['UsbSerial::rx_'] - 2
+    assert size in (128, 256), ('unexpected RX layout', size)
+    return size
+
+
 class UsartRx:
     def __init__(self, frames, *, peripheral_first=True):
         assert type(peripheral_first) is bool

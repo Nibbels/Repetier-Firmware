@@ -19,7 +19,7 @@ from mesh_profile_seed import ProfileSeed, off_seed, measured_seed
 from nested_e_linked import MotionPathCharge, receiver_bounds, transmitter_bounds, trial
 from printline_layout import QUEUE_METADATA, SLOT_SIZE, REMAINING
 from twi_peripheral import PageEeprom, SCL_CYCLES
-from usart_rx import UsartRx
+from usart_rx import UsartRx, rx_ring_size
 from usart_tx import replay_store_orders
 
 HEADER_ADDRESS = 0x4000
@@ -190,7 +190,7 @@ class MeshLiveWitness:
             irqEnabled=bool(c.flag(7)),timer0Mask=c.mem[0x6e],timer1Mask=c.mem[0x6f],
             printJobTerminal=c.symget('Printer::printJob',1,5),state=sram,
             extrusionState=bytes(c.mem[clock.debt:clock.debt+17]).hex(),
-            ringHead=c.mem[fg.rx_base+128],ringTail=c.mem[fg.rx_base+129],
+            ringHead=c.mem[fg.rx_base+fg.rx_size],ringTail=c.mem[fg.rx_base+fg.rx_size+1],
             rxWireFrames=len(rx.frames),rxUdrReads=len(rx.reads),rxDropped=rx.dropped,
             rxLastReads=rx.reads[-12:],ordinaryRxRetired=len(fg.rx_reads),
             ackWireBytes=bytes(r['value'] for r in tx.completed).hex(),
@@ -394,7 +394,7 @@ def transport_terminal_owner(c, pc, *, caller='serviceTransportFailure()'):
 
 
 class OvercreditWitness(MeshLiveWitness):
-    """Frozen #2567 rejected schedule; stop at real transport admission."""
+    """Frozen #2567 prefix, extended for RX255. Stop at real transport admission."""
     def attach(self,fg):
         super().attach(fg)
         self.loss=None
@@ -450,14 +450,18 @@ class OvercreditWitness(MeshLiveWitness):
             assert not c.flag(7) and rx.pending_read is None and not rx.dropped
             byte=rx.reads[-1]
             assert byte['status']==0
-            assert (c.mem[fg.rx_base+128]-c.mem[fg.rx_base+129])&127==127
-            assert len(rx.reads)==len(fg.rx_reads)+128
+            head,tail=c.mem[fg.rx_base+fg.rx_size:fg.rx_base+fg.rx_size+2]
+            assert (head-tail)%fg.rx_size==fg.rx_size-1
+            assert len(rx.reads)==len(fg.rx_reads)+fg.rx_size
             self.loss=dict(cycle=clock.now(),pc=hex(clock.instruction_pc),byte=byte,
-                           ringCount=127,ordinaryRetired=len(fg.rx_reads),commandState=self.command_state())
+                           ringCount=fg.rx_size-1,ordinaryRetired=len(fg.rx_reads),commandState=self.command_state())
         if addr!=self.terminal_addr or not value:return
         assert value==3 and self.loss is not None and clock.vector is None and not c.flag(7)
         assert c.mem[addr]==3 and c.mem[self.loss_addr]==1 and not rx.dropped
         terminal_owner=transport_terminal_owner(c,clock.instruction_pc)
+        verified_read_cycles(rx.reads,self.wire[:len(rx.reads)])
+        if fg.rx_size == 256:
+            assert self.loss['byte']['id'] >= 240  # Entire frozen prefix fit.
         # Independently charge entire host frames at their offered start;
         # do not confuse ACK publication with actual wire completion.
         expected=b''.join(f'ok {n}\r\n'.encode() for n in range(1,len(self.frames)+1))
@@ -483,10 +487,10 @@ class OvercreditWitness(MeshLiveWitness):
         assert self.eeprom.memory==bytearray(initial_image()[:HEADER_ADDRESS]+header(5)+initial_image()[HEADER_ADDRESS+18:])
         assert len(self.eeprom.programs)==1 and self.eeprom.pending is None
         assert struct.unpack('<iihi',bytes(c.mem[self.offset:self.offset+14]))==(0,5,0,math.floor(5*self.scale/1000+0.5))
-        row=dict(scope='Frozen negative host overcredit witness, actual linked RX loss and terminal admission; stop before output-cut suffix',
+        row=dict(scope='Negative host overcredit witness, actual linked RX loss and terminal admission; stop before output-cut suffix',
                  releaseProof=False,mode='software-ring-overcredit',board=c.img.board,
                  endpointPc=hex(clock.instruction_pc),endpointCycle=clock.now(),firstCreditViolation=violation,
-                 creditLedger=ledger,stickyLoss=self.loss,stickyToTerminalCycles=clock.now()-self.loss['cycle'],
+                 scheduledBytes=len(self.wire),creditLedger=ledger,stickyLoss=self.loss,stickyToTerminalCycles=clock.now()-self.loss['cycle'],
                  terminalValue=value,terminalOwner=terminal_owner,rejectedFrames=self.rejected,actualRxReads=rx.reads,actualWireAckHex=actual.hex(),
                  hardwareDOR=0,queueAtStart=self.queue_at_start,ramOffsetStores=self.stores,
                  twiTransactions=fg.dms.twi.transactions,controlReadTies=fg.dms.twi.control_read_ties)
@@ -528,12 +532,16 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,t
     host_start=85*16000
     assert not profile.slot or credit is not None
     assert not coverage_control or (credit==63 and tail_release is None and not profile.slot)
-    lines=tuple(range(1,21 if credit is not None else 25))
+    # Preserve the frozen 240-byte overcredit schedule as a prefix. A
+    # 255-byte receiver cannot overflow on those 240 bytes alone. Continue
+    # the second burst with numbered frames, at the same wire rate.
+    count = 24 if rx_ring_size(img) == 128 else 48
+    lines=tuple(range(1,21 if credit is not None else count+1))
     frames=checked_frames(lines,'binary-v2')
     assert all(len(f)==10 for f in frames)
     wire=[]
-    # Two predeclared 120-byte credit windows. The real wire ACK chronology
-    # must demonstrate that the second window is actually funded.
+    # This open-loop input deliberately violates the 127-byte host limit.
+    # Require the violation before the first loss using actual wire ACKs.
     if credit is None:
         for at, burst in ((96*16000,frames[:12]),(1936000,frames[12:])):
             payload=b''.join(burst)
@@ -557,7 +565,7 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,t
                     twi_options=dict(eeprom=ee,sensor=dict(ready_cycle=2080000),control_read_order=control_order)),
                 foreground=True,dms=True,tx=tx,tx_bounds=transmitter_bounds(transport),
                 commands=lines,command_mode='binary-v2',mesh_service=witness)
-            assert credit is not None,'expected frozen overcredit terminal not reached'
+            assert credit is not None,'expected overcredit terminal not reached'
             result['actualMeshLiveService']['hostStartCycle']=host_start
             result['actualMeshLiveService']['coverageRole']='frozen 85-ms control with real ingress' if coverage_control else 'required positive ingress'
             return result

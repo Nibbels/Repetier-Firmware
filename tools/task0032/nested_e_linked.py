@@ -16,7 +16,7 @@ from advance_chain_linked import (OUTPUT, PREPARED_ACCELERATION, prepare_chain,
                                   primary_edge_timing)
 from advance_arrival import NominalChainEnvelope, PreparedQueueEnvelope, projected_lead
 from timer0_compare import compare_times
-from usart_rx import UsartRx
+from usart_rx import UsartRx, rx_ring_size
 
 
 class StampAccessWitness:
@@ -129,7 +129,7 @@ class NestedE:
             ring=c.img.addr('UsbSerial::rx_')
             # Payload/head, sticky loss, and legitimate CPU restores.
             # RX owns neither the ring tail nor any motion/GPIO state.
-            self.rx_writes=set(range(ring,ring+129))|{c.img.addr('UsbSerial::lossFlags_'),0x5b,0x5c,0x5f}
+            self.rx_writes=set(range(ring,ring+rx_ring_size(c.img)+1))|{c.img.addr('UsbSerial::lossFlags_'),0x5b,0x5c,0x5f}
         self.stamp_witness=None
         self.nested_count=0;self.previous=False
         self.rx_gap_start=None;self.rx_gap_pc=None;self.rx_gap_record_start=0
@@ -219,7 +219,7 @@ class NestedE:
         c=self.c
         if self.vector is None and self.foreground is not None:
             ring=self.foreground.rx_base
-            if ring<=addr<ring+128:
+            if ring<=addr<ring+self.foreground.rx_size:
                 self.foreground.observe_rx_read(self.instruction_pc,self.now(),addr-ring,c.mem[addr])
         if self.peripherals is not None:
             end=self.now()+int(self.instruction[1] in ('lds','ld','ldd'))
@@ -285,7 +285,7 @@ class NestedE:
                     and self.instruction[1:3]==('out',('0x3f','r0'))
                     and c.img.code.get(pc+2,())[1:3]==('out',('0x3d','r28'))):
                 self.previous=True
-        if self.vector is None and self.foreground is not None and addr==self.foreground.rx_base+129:
+        if self.vector is None and self.foreground is not None and addr==self.foreground.rx_base+self.foreground.rx_size+1:
             self.foreground.observe_rx_tail(self.instruction_pc,self.now(),value)
         if addr==0x47:
             assert self.sample is not None and self.arm is None
@@ -471,7 +471,7 @@ class NestedE:
             writes=len(c.timer_writes),accepted=len(self.tx.accepted),head=head,tail=tail,
             tailStoreCycle=None,
             byte=c.mem[self.tx_base+tail],loss=c.symget('UsbSerial::lossFlags_'),
-            rx=bytes(c.mem[ring:ring+130]),extrusion=bytes(c.mem[self.debt:self.debt+17]),
+            rx=bytes(c.mem[ring:ring+rx_ring_size(c.img)+2]),extrusion=bytes(c.mem[self.debt:self.debt+17]),
             timer1=bytes(c.mem[0x84:0x8c]))
         if nested_pc is not None:
             assert c.flag(7) and not c.mem[0x6f]&2
@@ -486,7 +486,7 @@ class NestedE:
         assert bytes(c.mem[self.debt:self.debt+17])==row['extrusion']
         assert bytes(c.mem[0x84:0x8c])==row['timer1']
         ring=c.img.addr('UsbSerial::rx_')
-        assert bytes(c.mem[ring:ring+130])==row['rx']
+        assert bytes(c.mem[ring:ring+rx_ring_size(c.img)+2])==row['rx']
         assert c.mem[self.tx_base+64]==row['head']
         writes=self.tx.accepted[row['accepted']:];count=int(row['head']!=row['tail'])
         assert len(writes)==count
@@ -694,17 +694,19 @@ class NestedE:
 def initialize_rx(c, initial_bytes=()):
     # Explicit cold, already initialized 250000/8N1 receiver fixture.
     # No parser or fabricated foreground ring consumption is supplied.
-    assert c.img.sizes['UsbSerial::rx_']==130 and len(initial_bytes)<128
+    size=rx_ring_size(c.img)
+    assert len(initial_bytes)<size
     base=c.img.addr('UsbSerial::rx_')
-    c.mem[base:base+130]=bytes(130)
+    c.mem[base:base+size+2]=bytes(size+2)
     c.mem[base:base+len(initial_bytes)]=bytes(initial_bytes)
-    c.mem[base+128]=len(initial_bytes)
+    c.mem[base+size]=len(initial_bytes)
     c.symput('UsbSerial::lossFlags_',0)
     c.mem[0xc0]=0x20;c.mem[0xc1]=0x98;c.mem[0xc2]=6
     c.mem[0xc4]=3;c.mem[0xc5]=0
 
 
 def receiver_result(c,clock,initial_bytes=()):
+    size=rx_ring_size(c.img)
     rx=clock.rx;out=rx.report()
     if clock.foreground is not None:
         fg=clock.foreground;ring=c.img.addr('UsbSerial::rx_')
@@ -712,11 +714,11 @@ def receiver_result(c,clock,initial_bytes=()):
         assert fg.pending_rx_read is None, 'unpublished final consumer load'
         expected=[r['value'] for r in rx.reads]
         assert [r['value'] for r in fg.rx_reads]==expected
-        assert [r['index'] for r in fg.rx_reads]==[i%128 for i in range(len(expected))]
-        assert [r['value'] for r in fg.rx_tails]==[(i+1)%128 for i in range(len(expected))]
+        assert [r['index'] for r in fg.rx_reads]==[i%size for i in range(len(expected))]
+        assert [r['value'] for r in fg.rx_tails]==[(i+1)%size for i in range(len(expected))]
         assert all(udr['readComplete'] <= retired['loadCycle'] < retired['cycle']
                    for udr,retired in zip(rx.reads,fg.rx_reads))
-        assert c.mem[ring+128]==c.mem[ring+129]==len(expected)%128
+        assert c.mem[ring+size]==c.mem[ring+size+1]==len(expected)%size
         assert not c.symget('UsbSerial::lossFlags_')
         out.update(firmwareLossFlags=0,softwareRingNewBytes=len(expected),softwareRingInitialBytes=0,
             softwareRingConsumedBytes=len(fg.rx_reads),softwareRingRemainingBytes=0,
@@ -733,10 +735,10 @@ def receiver_result(c,clock,initial_bytes=()):
     for row in rx.reads:
         loss|=row['status']&0x1c
         if loss:continue
-        if len(expected)==127:loss|=1
+        if len(expected)==size-1:loss|=1
         else:expected.append(row['value'])
     base=c.img.addr('UsbSerial::rx_')
-    assert c.mem[base+129]==0 and c.mem[base+128]==len(expected)
+    assert c.mem[base+size+1]==0 and c.mem[base+size]==len(expected)
     assert list(c.mem[base:base+len(expected)])==expected
     assert c.symget('UsbSerial::lossFlags_')==loss
     out.update(firmwareLossFlags=loss,softwareRingNewBytes=len(expected)-len(initial_bytes),
@@ -791,7 +793,7 @@ def replay_rx_controls(mod,img,transport):
     rows=[]
     for name,start,initial in (('held-third-byte',1886,()),
                                ('hardware-overrun',1921,()),
-                               ('software-ring-full',616,(0,)*127)):
+                               ('software-ring-full',616,(0,)*(rx_ring_size(img)-1))):
         frames=[(i*640,i*640+616,65+i) for i in range(1 if initial else 4)]
         rx=UsartRx(frames)
         c=mod.CPU(img);c.mem[0x6e]=0;initialize_rx(c,initial)
@@ -1461,7 +1463,7 @@ def replay_checked_commands(mod,img,irq,transport,planner_move,*,planner_e_steps
                     backlog+=delta
                     assert backlog>=0
                     peak=max(peak,backlog)
-                assert backlog==0 and peak<=127
+                assert backlog==0 and peak<rx_ring_size(img)
                 row['sustainedRxObservation']=dict(
                     udrToConsumerBacklogUpper=peak,
                     maximumObservedWireCompletionToConsumerCycles=max(
@@ -2048,6 +2050,7 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
         def __init__(self,c,clock,event_storage,event_sites,state):
             self.c=c;self.clock=clock;self.peripherals=clock.peripherals
             self.rx_base=c.img.addr('UsbSerial::rx_')
+            self.rx_size=rx_ring_size(c.img)
             self.crt_return=0x3fffe;self.started=False;self.finished=False
             self.slices=[];self.mask_start=None;self.masked_intervals=[];self.mask_pcs={};self.mask_pc=None
             self.events=[];self.event_storage=event_storage;self.event_sites=event_sites
@@ -2161,7 +2164,7 @@ def replay_fresh_sense_concurrent(mod,img,transport,*,phases=('pinned-before','c
             assert out['udrReads']==len(frames) and not out['lostByteIds'] and not out['dorEvents'],out
             assert not c.symget('UsbSerial::lossFlags_')
             ring=c.img.addr('UsbSerial::rx_')
-            assert c.mem[ring+129]==0 and c.mem[ring+128]==len(frames)
+            assert c.mem[ring+fg.rx_size+1]==0 and c.mem[ring+fg.rx_size]==len(frames)
             assert list(c.mem[ring:ring+len(frames)])==[f[2] for f in frames]
             out.update(softwareRingNewBytes=len(frames),softwareRingConsumedBytes=0,
                 firmwareLossFlags=0,rxInvocations=clock.rx_invocations,nestedRxInvocations=clock.nested_rx_count)

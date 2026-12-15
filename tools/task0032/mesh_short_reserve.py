@@ -71,7 +71,7 @@ class ShortReserveWitness(MeshLiveWitness):
         assert [r['value'] for r in fg.rx_reads]==wire_values[:retired]
         assert [r['index'] for r in fg.rx_reads]==list(range(retired))
         assert [r['value'] for r in fg.rx_tails]==list(range(1,retired+1))
-        assert c.mem[fg.rx_base+128]==len(wire_values) and c.mem[fg.rx_base+129]==retired
+        assert c.mem[fg.rx_base+fg.rx_size]==len(wire_values) and c.mem[fg.rx_base+fg.rx_size+1]==retired
         assert list(c.mem[fg.rx_base+retired:fg.rx_base+len(wire_values)])==wire_values[retired:]
         wire_ack=bytes(r['value'] for r in clock.tx.completed)
         assert acknowledgements(tuple(range(1,len(self.frames)+1))).startswith(wire_ack)

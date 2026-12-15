@@ -162,7 +162,7 @@ class FaultWitness(MeshLiveWitness):
             externalTransactions=bus.transactions,externalFrameWitness=ee,ramOffsetStores=self.stores,
             ordinaryBytesRetired=len(fg.rx_reads),actualRxReads=rx.reads,actualRxStatusReads=rx.status_reads,
             controlReadTies=bus.control_read_ties,actualAckHex=b'ok 1\r\n'.hex(),
-            finalRxRingCount=(c.mem[fg.rx_base+128]-c.mem[fg.rx_base+129])&127,
+            finalRxRingCount=(c.mem[fg.rx_base+fg.rx_size]-c.mem[fg.rx_base+fg.rx_size+1])%fg.rx_size,
             noDOR=True,conditionalWarmQueue=True,zeroHeaterDemand=not self.powered,releaseProof=False,**storage,**power_witness))
 
 
