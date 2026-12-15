@@ -814,6 +814,13 @@ def replay_rx_controls(mod,img,transport):
     return rows
 
 
+def check_prefix_tx_end(first,completed):
+    assert first['allInputBeforeStart'] and completed
+    last=completed[-1]['complete']
+    assert last<first['start'] and all(row['complete']<=last for row in completed)
+    first['lastAckComplete']=last
+
+
 def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_target=0,
           initial_phase=0,phase_probe=False,*,rx=None,rx_bounds=None,peripheral_options=None,foreground=False,dms=False,
           tx=None,tx_bounds=None,tx_payload=(),commands=(),command_mode='ascii',planner_move=False,planner_e_steps=0,
@@ -1348,10 +1355,9 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                 # its input. The required 24-command run below this same
                 # caller still has to exercise both TX and RX overlaps.
                 first=result['actualDms']['transactionMotionAndRxOverlap'][0]
-                assert first['allInputBeforeStart'] and img.board=='RF1000'
+                assert img.board=='RF1000' and rx_ring_size(img)==256
                 assert mesh_service.host.credit==127 and len(mesh_service.frames)==20
-                first['lastAckComplete']=out['completedFrames'][-1]['complete']
-                assert first['lastAckComplete']<first['start']
+                check_prefix_tx_end(first,out['completedFrames'])
             else:
                 assert tx_during_twi
             result['actualCommands']['twiOverlap']=dict(transactions=overlaps,

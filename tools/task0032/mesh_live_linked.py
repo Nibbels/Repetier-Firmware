@@ -528,7 +528,7 @@ def replay_mesh_live(mod,img,irq,transport):
 
 
 def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,tail_release=None,coverage_control=False):
-    if img.board=='RF1000' and credit==127 and profile is None:
+    if img.board=='RF1000' and credit==127 and profile is None and rx_ring_size(img)==256:
         # A faster receiver can finish all 20 commands before the first
         # DMS START. Retain the full original and extend the same input by
         # four commands. Both use the same start, real ACKs and 1 ms pace.

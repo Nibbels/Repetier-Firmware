@@ -163,6 +163,13 @@ def rejects():
     print('wrong ACK and premature ACK negative controls PASS')
 
 def dms_extension_controls():
+    from nested_e_linked import check_prefix_tx_end
+    first=dict(start=2000,allInputBeforeStart=True)
+    check_prefix_tx_end(first,[dict(complete=1999)])
+    assert first['lastAckComplete']==1999
+    for cycles in ((),(2000,),(2001,),(2001,1999)):
+        rejected(lambda:check_prefix_tx_end(first,[dict(complete=t) for t in cycles]))
+    rejected(lambda:check_prefix_tx_end(dict(first,allInputBeforeStart=False),[dict(complete=1)]))
     from mesh_live_linked import check_dms_extension
     wire=[dict(start=640*i,complete=640*i+616,value=i) for i in range(240)]
     commits=[dict(index=i,value=i,cycle=640*i+720) for i in range(240)]
