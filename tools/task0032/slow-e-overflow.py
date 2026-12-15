@@ -69,7 +69,10 @@ PINS = {
     # declarations; no clock, IRQ, timer or service grant changes.
     # CU-013: identical ADC batch/scale/rails and grant semantics; shared raw.
     # No clock, IRQ owner or operating-epoch change. Remeasure linked costs.
-    "HAL.cpp": "b173d0a0e0278d08cab197767401e050d10af5ab",
+    # PR 283 keeps Timer0 initialization, both vectors, OCR0B ownership
+    # and PWM phase intact. The diagnostic age check moves past the
+    # foreground reservation lock. Remeasure masks and response on the ELF.
+    "HAL.cpp": "9aef4d589d4c0484be7c9c81b984e391ecfb0e65",
     "TemperatureAdcDomain.h": "e6c1498c1249c751817b5c994aba365e408165a1",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
