@@ -16,6 +16,19 @@ def packet():
         second = (second+first)%255
     return data+bytes((first,second))
 
+def serial_stop_addresses(image):
+    # Image.addr() masks SRAM addresses to 16 bits. A linked flash PC
+    # may be much larger (RF2000 TX: 0x224c6, not 0x24c6).
+    name = 'Commands::emergencyStop()'
+    entry = image.symbols[name]
+    assert entry in image.code and image.sizes[name] > 0
+    owner, = [k for k in image.symbols if '::resetFromSerial()' in k and image.sizes[k]]
+    start = image.symbols[owner]
+    call, = [pc for pc, (size, op, args, _) in image.code.items()
+             if start <= pc < start + image.sizes[owner] and size == 4 and op == 'call'
+             and int(args[0], 0) == entry]
+    return entry, call + 4
+
 def main():
     if not __debug__:
         raise RuntimeError('Assertions required')
@@ -51,13 +64,14 @@ def main():
             assert len(fg.commands.input_frames)==6
             fg.commands.input_frames += (packet(),)
             c,clock=fg.c,fg.clock
-            reset=c.img.addr('Commands::emergencyStop()')
+            reset,serial_return=serial_stop_addresses(c.img)
             original=fg.boundary
             def watch(pc):
                 original(pc)
                 if pc!=reset:
                     return
                 rx=clock.rx
+                assert c.return_stack[-1]==serial_return
                 assert not c.flag(7) and not c.symget('UsbSerial::lossFlags_') and not rx.dropped
                 assert len(self.credit_host.received)==6 and len(fg.commands.admitted)==6
                 wire=rx.reads
@@ -74,7 +88,8 @@ def main():
                 direct = any(v.get('command',{}).get('frame',{}).get('rawFrameHex') == packet().hex()
                              for v in fg.active)
                 assert not direct or len(tails)==len(wire)
-                raise Entered(dict(status='entered',ordinaryFrame=direct,start=start,entry=clock.now(),last=wire[-1]['complete'],
+                raise Entered(dict(status='entered',ordinaryFrame=direct,entryPc=hex(pc),serialCall=hex(serial_return-4),
+                    start=start,entry=clock.now(),last=wire[-1]['complete'],
                     latency=clock.now()-start,gap=gap,peak=peak,unread=len(wire)-len(tails),
                     heaterHigh=bool(c.mem[0x25]&16)))
             fg.boundary=watch
