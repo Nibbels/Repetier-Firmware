@@ -259,7 +259,7 @@ PINS = {
     # cap the next reachable energy is uniquely before - drop, including
     # on a new brake request. Neither flattened horizon takes the shortcut.
     # See task0032-ramp.inc. Rate, root, period and nominal E rules remain.
-    'Repetier/StepExecutor.cpp': '33ecfec6461374f3b85baaf2f00d5adb161982ab1a9b883bb3168b61c1e9298a',
+    'Repetier/StepExecutor.cpp': '446d4ea48409d97447e2e7c84ccb9aec4b6b50a276f3693897d38fa089aa938d',
     'Repetier/SenseOffsetMinimum.h': 'f35808b81e05e6c7a18a4b6bded992440102169fc020fc140c6c362f12da1047',
     'Repetier/SenseOffsetControl.h': 'b5632538f18744825d4bef1b8ce4438afe0274e664a790932c1aaaec06fba3a4',
     'Repetier/StepExecutor.h': '9371beb996302375ece1d0eb7057d823d459ebe98e56b5f62c097c36b4830c49',

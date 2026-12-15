@@ -303,9 +303,18 @@ def landmarks(graph, ins, labels, name, dump, symbols, unified_energy=False):
             continue
         if ins[pc+2][1]!="sbrs" or ins[pc+2][2].split(";")[0].strip()!="r24, 5":
             continue
-        if ins[pc+4][1]!="rjmp" or ins[pc+6][1]!="lds" or "<StepExecutor::queuedPrimarySteps>" not in ins[pc+6][2]:
+        if ins[pc+4][1]!="rjmp" or ins[pc+6][1]!="ldd" or ins[pc+6][2].split(";")[0].strip()!="r24, Y+2":
             continue
-        assert {y[0] for x in graph if x[0]==pc+2 for y in graph.successors(x)}=={pc+4,pc+6}
+        # Both Y paths start at the primary-axis test. The primary
+        # bypasses only the accumulator and still enters the pulse gate.
+        def targets(at):
+            return {y[0] for x in graph if x[0]==at for y in graph.successors(x)}
+        assert targets(pc+2)=={pc+4,pc+6}
+        assert ins[pc+8][1]=="cpi" and ins[pc+8][2].split(";")[0].strip()=="r24, 0x01"
+        assert ins[pc+10][1]=="breq" and targets(pc+10)=={pc+12,pc+14}
+        assert ins[pc+14][1]=="sei" and ins[pc+12][1]=="rjmp"
+        accumulator, = targets(pc+12)
+        assert ins[accumulator][1]=="lds" and "<StepExecutor::queuedPrimarySteps>" in ins[accumulator][2]
         nominal_y.add(pc+6)
     assert len(nominal_y)==1,nominal_y
     add("queueNominalY",nominal_y)

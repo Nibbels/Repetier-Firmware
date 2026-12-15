@@ -1023,8 +1023,12 @@ long StepExecutor::performMove(PrintLine* move) {
             }
         }
 
+        // When X or Y is primary, its queued delta equals p = queuedPrimarySteps.
+        // Its phase starts at p/2 and each slot would subtract p and add
+        // it back. The nominal pulse is due even when a limit blocks it.
         if (move->isXMove()) {
-            if (forQueue ? errors.advanceQueued(X_AXIS, move->delta[X_AXIS], queuedPrimarySteps)
+            if (forQueue ? (move->primaryAxis == X_AXIS ||
+                            errors.advanceQueued(X_AXIS, move->delta[X_AXIS], queuedPrimarySteps))
                          : errors.advance(X_AXIS, move->delta[X_AXIS])) {
                 HAL::allowInterrupts();
                 int8_t dir = (Printer::getXDirectionIsPos() ? 1 : -1);
@@ -1060,7 +1064,8 @@ long StepExecutor::performMove(PrintLine* move) {
         }
 
         if (move->isYMove()) {
-            if (forQueue ? errors.advanceQueued(Y_AXIS, move->delta[Y_AXIS], queuedPrimarySteps)
+            if (forQueue ? (move->primaryAxis == Y_AXIS ||
+                            errors.advanceQueued(Y_AXIS, move->delta[Y_AXIS], queuedPrimarySteps))
                          : errors.advance(Y_AXIS, move->delta[Y_AXIS])) {
                 HAL::allowInterrupts();
                 int8_t dir = (Printer::getYDirectionIsPos() ? 1 : -1);

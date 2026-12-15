@@ -474,7 +474,7 @@ def review_prepared_queue_source(root):
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
          "\ntemplate<uint8_t forQueue>","e2334a6643d9c80fa52445cba8fcf55651bfb5561d13d74098b5015c23c3f029"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",
-         "\n    // The remaining path is a fixed-rate scan","b691c3e59a77b3975e1167b058c840b48acf3e35fee06a430313d1a5645ed367"),
+         "\n    // The remaining path is a fixed-rate scan","f0ad159a9ae1fa39adb804ff344dedf84e93d2b7e7020c8e8eb19274983476b3"),
         # Task0043 observes activation/base slots and revokes learning only.
         # Its new bit32 is disjoint from the existing profile/intent flags;
         # geometry, rate limits, base stores and queue retirement stay owned
