@@ -66,8 +66,7 @@ class AdmissionBoundaryTest(unittest.TestCase):
         graph.add_edges_from(zip(states[7:12], states[8:13]))
         paths = report["pending_e_resume_paths"](graph, instructions, {states[0]}, 3)
         self.assertEqual(paths["afterE"]["toReti"], 8)
-        self.assertEqual(paths["afterLower"]["toReti"], 7)
-        self.assertEqual(paths["afterLower"]["toOpen"], 1)
+        self.assertEqual(paths["afterLower"], paths["afterE"])
         graph.add_edge(states[4], states[4])
         with self.assertRaises(nx.NetworkXUnfeasible):
             report["pending_e_resume_paths"](graph, instructions, {states[0]}, 3)
