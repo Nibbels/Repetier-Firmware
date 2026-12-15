@@ -72,6 +72,89 @@ class AdmissionBoundaryTest(unittest.TestCase):
             report["pending_e_resume_paths"](graph, instructions, {states[0]}, 3)
 
 
+class PairedAdmissionTest(unittest.TestCase):
+    """Run the actual gate certificate on a small Timer1 instruction graph."""
+    @classmethod
+    def setUpClass(cls):
+        import runpy
+        import timer1_exclusion as audit
+        from pathlib import Path
+        from types import SimpleNamespace
+        cls.certify = staticmethod(runpy.run_path(
+            str(Path(__file__).with_name("irq-mask-cfg.py")))["pending_advance_gate"])
+        hal = Path(audit.__file__).resolve().parents[2] / "Repetier" / "HAL.cpp"
+        cls.archive = SimpleNamespace(read={"build/sketch/HAL.cpp": hal.read_bytes()}.__getitem__)
+
+    def check(self, *, change=None, omit=None, gap=False, extra=None):
+        # Both disabled/not-pending exits converge on a long closed tail
+        # or on the two ordinary CMP openings. A terminal bypass stays closed.
+        ops = [
+            ("start", "breq done"), ("entry", "sei"), ("first_nop", "nop"), ("first_cli", "cli"),
+            ("enable", "lds r0, 0x006e"), ("mask", "sbrs r0, 1"), ("disabled", "rjmp dispatch"),
+            ("flag", "sbis 0x15, 1"), ("absent", "rjmp dispatch"),
+            ("e", "sei"), ("e_nop", "nop"), ("e_cli", "cli"), ("dispatch", "breq pre"),
+            *[(f"tail{i}", "nop") for i in range(12)], ("done", "reti"),
+            ("pre", "sei"), *[(f"pre{i}", "nop") for i in range(4)], ("pre_cli", "cli"),
+            ("post", "sei"), *[(f"post{i}", "nop") for i in range(3)], ("post_cli", "cli"),
+            ("resume", "nop"), ("end", "reti"),
+        ]
+        if gap:
+            ops.insert(4, ("gap", "nop"))
+        if omit:
+            ops = [(name, text) for name, text in ops if name != omit]
+        graph, states, ins = nx.DiGraph(), {}, {}
+        pc = enabled = 0
+        for name, text in ops:
+            op, _, arg = (change or {}).get(name, text).partition(" ")
+            states[name] = (pc, (), enabled)
+            size = 4 if op == "lds" else 2
+            ins[pc] = (size, op, arg)
+            pc += size
+            if op in ("sei", "cli"):
+                enabled = int(op == "sei")
+        for i, (name, _) in enumerate(ops):
+            st = states[name]
+            size, op, arg = ins[st[0]]
+            if op not in ("rjmp", "reti"):
+                graph.add_edge(st, states[ops[i+1][0]])
+            if op in ("sbrs", "sbis"):
+                graph.add_edge(st, states[ops[i+2][0]])
+            if op in ("rjmp", "breq"):
+                graph.add_edge(st, states[arg])
+                ins[st[0]] = (size, op, hex(states[arg][0]))
+        if extra:
+            graph.add_edge(states[extra[0]], states[extra[1]])
+        return self.certify(self.archive, "", graph, states["start"], ins)
+
+    def test_lower_vector_must_recheck_pending_advance(self):
+        report = self.check()
+        self.assertEqual(report["pendingGateThroughNopUpperCycles"], 2)
+        paths = report["resumePaths"]
+        # CLI, LDS, two conservative 3-cycle skips, SEI, NOP.
+        self.assertEqual(paths["afterLower"]["firstCliToPendingAdmission"], 11)
+        self.assertEqual(paths["afterLower"]["toOpen"], 11)
+        # A lower IRQ can still return to the last CMP CLI, NOP, RETI.
+        self.assertEqual(paths["afterLower"]["toReti"], 7)
+        # With later visibility the unrestricted closed tail remains possible.
+        for context in ("afterGate", "afterE"):
+            self.assertEqual(paths[context]["toReti"], 30)
+            self.assertEqual(paths[context]["toOpen"], 15)
+
+    def test_invalid_pair_rejected(self):
+        for mutation in (
+            dict(change={"mask": "sbrs r0, 2"}), dict(change={"flag": "sbis 0x15, 2"}),
+            dict(change={"enable": "lds r0, 0x006f"}), dict(change={"flag": "sbis 0x16, 1"}),
+            dict(change={"disabled": "rjmp pre"}), dict(change={"absent": "rjmp pre"}),
+            dict(omit="first_nop"), dict(omit="e_nop"), dict(gap=True),
+            dict(omit="first_cli"), dict(omit="e_cli"),
+            dict(extra=("post_cli", "enable")), dict(extra=("post_cli", "e")),
+            dict(extra=("post_cli", "first_cli")), dict(extra=("post_cli", "e_cli")),
+            dict(extra=("first_cli", "dispatch")),
+        ):
+            with self.subTest(mutation=mutation), self.assertRaises((AssertionError, ValueError)):
+                self.check(**mutation)
+
+
 class MillisecondDelayMarkerTest(unittest.TestCase):
     """Exercise the actual IRQ traversal with declared synthetic call paths."""
 

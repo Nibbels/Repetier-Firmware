@@ -80,9 +80,7 @@ def audit_timer0_source(z,board):
         "AvrClock.cpp":{"TCNT0":2,"TIFR0":1,"TOV0":1},
         "ExtrusionOutput.h":{"EXTRUDER_TIMSK":2},
         "FirmwareMain.cpp":{"TIMSK0":2,"TCCR0B":2,"TCCR0A":1,"TCNT0":1,"OCR0B":1,"OCF0B":1,"TIFR0":1,"TOV0":1,"TOIE0":1},
-        # Timer1 no longer reads OCIE0A and OCF0A before its first
-        # opening. Keep checking all stores and W1C values separately.
-        "HAL.cpp":{"EXTRUDER_TCCR":1,"TCCR0B":1,"EXTRUDER_TIMSK":3,"PWM_TCCR":1,"TIMSK0":1,"PWM_TIMSK":1,"PWM_OCR":1,"OCF0B":1,"TIFR0":4,"TCNT0":2},
+        "HAL.cpp":{"EXTRUDER_TCCR":1,"TCCR0B":1,"EXTRUDER_TIMSK":4,"PWM_TCCR":1,"TIMSK0":1,"PWM_TIMSK":1,"PWM_OCR":1,"OCF0B":1,"TIFR0":5,"TCNT0":2},
         "HAL.h":{"EXTRUDER_TCCR":1,"TCCR0A":2,"EXTRUDER_TIMSK":1,"TIMSK0":2,"PWM_TCCR":1,"PWM_TIMSK":1,"PWM_OCR":1,"OCR0B":1},
     }
     prefix=board+"/build/sketch/"

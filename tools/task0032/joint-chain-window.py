@@ -507,9 +507,10 @@ def review_prepared_queue_source(root):
         # Normal Timer1 offers one vector after the temporary TOP.
         # A visible enabled E still outranks lower vectors at this point.
         # E may now become pending inside a lower vector admitted here.
-        # Require the full CLI resume cost in the linked per-release proof.
+        # The immediate second opening is E-exclusive. Include the
+        # first CLI and the recheck path for a visible pending E.
         ("HAL.cpp","static inline __attribute__((always_inline)) uint16_t setTimer",
-         "\n// Heater and secondary fan PWM",("3ebde2858a073f03432f1dad55fc9067349b64a3dc8d1077d6315b0c83521d1b")),
+         "\n// Heater and secondary fan PWM",("c70368d3cabfa8eb7904e3b7a69df2e30e7db5586172ab93e78bde3ee1f75232")),
         ("CompareDeadline.h","struct CompareDeadline",
          None,"b76a1b0b3433a560c5beb3118d4813e87b415723c87bd886ca3a818b29624603"),
         ("PreparedQueuedProfile.h","inline uint32_t boundedReducedEnergy",

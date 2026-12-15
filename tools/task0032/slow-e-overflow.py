@@ -72,10 +72,10 @@ PINS = {
     # PR 283 keeps Timer0 initialization, both vectors, OCR0B ownership
     # and PWM phase intact. The diagnostic age check moves past the
     # foreground reservation lock. Remeasure masks and response on the ELF.
-    # The first Timer1 opening can also admit a lower vector. OCR0B
+    # Timer1 rechecks E after one shared IRQ opportunity. OCR0B
     # owner, phase, increment and overflow code are unchanged. Recompute
     # IRQ work, masks and nested return bounds on this exact image.
-    "HAL.cpp": "939a1c9c5710e74ef54ce11c39c31654f5bf5ef1",
+    "HAL.cpp": "a1c112b9bb06b87aa340453a8f0cb61b754d3e5b",
     "TemperatureAdcDomain.h": "e6c1498c1249c751817b5c994aba365e408165a1",
     # Retire uncalled typed EEPROM wrappers only; byte transport unchanged.
     # Remove the fixed-zero ADC reduction macro; no timer or lease owner change.
