@@ -770,26 +770,11 @@ ISR(TIMER1_COMPA_vect) {
     OCR1A = 61000;
     ZMotion::observeTopWrite();
 
-    // Admit a pending Advance compare even on paths that emit no XYZ slot.
-    // Timer1 is self-masked and the temporary TOP is committed; no new
-    // STEP transaction has begun. With the reviewed IRQ priorities,
-    // a visible, enabled Compare A is now the highest pending vector.
-    // SEI's following NOP permits one admission; CLI is the first
-    // resumed instruction. With no enabled pending Advance, stay masked.
-    asm volatile(
-        "lds r0, %0\n\t"
-        "sbrs r0, %1\n\t"
-        "rjmp 1f\n\t"
-        "sbis %2, %3\n\t"
-        "rjmp 1f\n\t"
-        "sei\n\t"
-        "nop\n\t"
-        "cli\n\t"
-        "1:"
-        :
-        : "n" (_SFR_MEM_ADDR(EXTRUDER_TIMSK)), "I" (EXTRUDER_OCIE),
-          "I" (_SFR_IO_ADDR(TIFR0)), "I" (OCF0A)
-        : "r0", "memory");
+    // Timer1 is self-masked and the temporary TOP is committed.
+    // Before any new motion transaction, offer one pending vector a
+    // slot, even if the previous PWM and overflow services delayed RX.
+    // Advance still wins priority. CLI is the first resumed instruction.
+    asm volatile("sei\n\tnop\n\tcli" ::: "memory");
 
     uint32_t delay = 3000U;
     if (remaining) {
