@@ -776,6 +776,24 @@ ISR(TIMER1_COMPA_vect) {
     // Advance still wins priority. CLI is the first resumed instruction.
     asm volatile("sei\n\tnop\n\tcli" ::: "memory");
 
+    // E may become pending during that one lower-priority handler.
+    // Recheck the enabled compare before entering any motion work.
+    // Only the still-pending E vector can win this second opening.
+    asm volatile(
+        "lds r0, %0\n\t"
+        "sbrs r0, %1\n\t"
+        "rjmp 1f\n\t"
+        "sbis %2, %3\n\t"
+        "rjmp 1f\n\t"
+        "sei\n\t"
+        "nop\n\t"
+        "cli\n\t"
+        "1:"
+        :
+        : "n" (_SFR_MEM_ADDR(EXTRUDER_TIMSK)), "I" (EXTRUDER_OCIE),
+          "I" (_SFR_IO_ADDR(TIFR0)), "I" (OCF0A)
+        : "r0", "memory");
+
     uint32_t delay = 3000U;
     if (remaining) {
         // A CMP continuation is still between motion transactions. Give
