@@ -44,27 +44,12 @@ init = executor.index("stepErrors[FOR_DIRECT].start(directPrimarySteps);")
 assert init < executor.index("return guardedIntervalTicks >> 1;", init)
 assert init < executor.index("if (directionOwner !=", init)
 
-def xy_gate(axis):
-    a = executor.index(f"if (move->is{axis}Move()) {{", executor.index("long StepExecutor::performMove("))
-    a = executor.index("if (forQueue ?", a) + len("if (")
-    b = executor.index(") {", a)
-    gate = executor[a:b]
-    assert f"move->primaryAxis == {axis}_AXIS ||" in gate
-    assert executor[b:].lstrip().startswith(") {\n                HAL::allowInterrupts();")
-    return gate
-
 program = r'''
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
 #include <climits>
 ''' + state + r'''
-enum {X_AXIS, Y_AXIS};
-struct Line { unsigned primaryAxis; int32_t delta[4]; };
-bool xy(StepErrors& errors, const Line* move, unsigned axis, int32_t queuedPrimarySteps, bool forQueue) {
-    if (axis == X_AXIS) return ''' + xy_gate("X") + r''';
-    return ''' + xy_gate("Y") + r''';
-}
 struct Reference {
     int32_t value[4];
     void reset(int32_t primary) {
@@ -107,25 +92,6 @@ struct Path {
     }
 };
 int main() {
-    // Both choices of the leading axis, ties, minor components, Z/E
-    // leaders and direct execution. Check the actual branch expression
-    // against the old subtract-and-account result after every slot.
-    for (unsigned leader=0; leader<4; ++leader)
-    for (int32_t p=1; p<=129; ++p)
-    for (int32_t minor=1; minor<=p; ++minor)
-    for (unsigned owner=0; owner<2; ++owner) {
-        Line line{leader,{minor,minor,0,0}};
-        line.delta[leader]=p;
-        StepErrors current, oracle;
-        current.start(p); oracle.start(p);
-        for (int32_t slot=0; slot<p; ++slot)
-        for (unsigned axis=0; axis<2; ++axis) {
-            bool due=xy(current,&line,axis,p,owner);
-            assert(due==oracle.advanceQueued(axis,line.delta[axis],p));
-            if (due && !owner) current.account(axis,p);
-            assert(current.value[axis]==oracle.value[axis]);
-        }
-    }
     StepErrors actual[2] = {};
     Path path[2] = {};
     const int32_t queued[4] = {97, 31, 13, 71};

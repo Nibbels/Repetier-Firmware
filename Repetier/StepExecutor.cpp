@@ -729,17 +729,6 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
         queuedCadenceScale=scale;
         const uint16_t maximum=move.stepProfile.vMax;
         queuedCadencePeriod=scale ? uint16_t(uint32_t(maximum)*1024UL/scale):maximum;
-    } else if (queuedCadencePeriod && queuedRate==clock.peak && clock.peak==queuedCadencePeriod
-        && (uint32_t(move.stepsRemaining)>clock.steps || clock.ticks<=queuedExitEnergy)
-        && !queuedBrakeRequested()
-        && clock.ticks==uint32_t(clock.peak)*clock.peak) {
-        // Both roots of the previous armed slot equal the next target.
-        // The stopping cap cannot bind outside its horizon or at/below
-        // the reserved exit. In the latter case queuedNextBoundary returns
-        // the unchanged target even on the last slot of a falling profile.
-        // Reuse the published period, not elapsed time.
-        // The invalidated scale on activation/re-arm excludes stale caches.
-        return stepIntervalTicks;
     }
     // Consume an already armed slot before applying a new brake request.
     // Thereafter target zero without changing the existing stop envelope.
@@ -1023,12 +1012,8 @@ long StepExecutor::performMove(PrintLine* move) {
             }
         }
 
-        // When X or Y is primary, its queued delta equals p = queuedPrimarySteps.
-        // Its phase starts at p/2 and each slot would subtract p and add
-        // it back. The nominal pulse is due even when a limit blocks it.
         if (move->isXMove()) {
-            if (forQueue ? (move->primaryAxis == X_AXIS ||
-                            errors.advanceQueued(X_AXIS, move->delta[X_AXIS], queuedPrimarySteps))
+            if (forQueue ? errors.advanceQueued(X_AXIS, move->delta[X_AXIS], queuedPrimarySteps)
                          : errors.advance(X_AXIS, move->delta[X_AXIS])) {
                 HAL::allowInterrupts();
                 int8_t dir = (Printer::getXDirectionIsPos() ? 1 : -1);
@@ -1064,8 +1049,7 @@ long StepExecutor::performMove(PrintLine* move) {
         }
 
         if (move->isYMove()) {
-            if (forQueue ? (move->primaryAxis == Y_AXIS ||
-                            errors.advanceQueued(Y_AXIS, move->delta[Y_AXIS], queuedPrimarySteps))
+            if (forQueue ? errors.advanceQueued(Y_AXIS, move->delta[Y_AXIS], queuedPrimarySteps)
                          : errors.advance(Y_AXIS, move->delta[Y_AXIS])) {
                 HAL::allowInterrupts();
                 int8_t dir = (Printer::getYDirectionIsPos() ? 1 : -1);
@@ -1251,9 +1235,18 @@ long StepExecutor::performMove(PrintLine* move) {
             clock.epochs=2;
             return 1000;
         }
-        // Retain the previous completed root through arming to prove the
-        // cached interval's two roots. Foreground cannot observe Timer1 mid-vector.
-        const uint32_t delay=armQueuedEnergy(*move);
+        // Only a completed interior slot can reuse its period. Activation
+        // and resume always enter armQueuedEnergy with an invalidated scale.
+        // Match both roots and the exact energy. The stopping cap cannot bind
+        // outside its horizon or at/below the reserved exit. Check the
+        // foreground-owned scale again on the slow path if needed.
+        const bool reuse=completedRate && queuedRate==completedRate
+            && completedRate==queuedCadencePeriod
+            && (uint32_t(move->stepsRemaining)>clock.steps || clock.ticks<=queuedExitEnergy)
+            && queuedCadenceScale==(move->primaryAxis<=Y_AXIS ? Printer::digitCompensation.intervalScale():0)
+            && !queuedBrakeRequested()
+            && clock.ticks==uint32_t(completedRate)*completedRate;
+        const uint32_t delay=reuse ? stepIntervalTicks : armQueuedEnergy(*move);
         queuedRate=completedRate;
         if (!delay) {
             Printer::latchMotionFault();

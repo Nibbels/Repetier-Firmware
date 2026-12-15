@@ -125,6 +125,23 @@ class Plan:
 
 
 def self_test():
+    # A cached load must belong to this executor and cover the exact
+    # four-byte period, even when the period setter is never entered.
+    owner = lambda pc: "long StepExecutor::performMove<(unsigned char)1>(PrintLine*)"
+    symbol = "00800222 00000004 d StepExecutor::stepIntervalTicks"
+    loads = {i*4:(4, "lds", f"r{i}, 0x{0x222+i:X}") for i in range(4)}
+    assert set(queued_reuse_sites(set(loads), loads, owner, symbol)) == set(loads)
+    for code, name, nm in (
+            ({pc:v for pc,v in loads.items() if pc}, owner, symbol),
+            ({**loads, 16:loads[0]}, owner, symbol),
+            (loads, lambda pc: "StepExecutor::armQueuedEnergy(PrintLine&)", symbol),
+            (loads, owner, symbol.replace("00000004", "00000002")),
+            (loads, owner, symbol.replace("0222", "0223"))):
+        try:
+            queued_reuse_sites(set(code), code, name, nm)
+        except AssertionError:
+            continue
+        raise AssertionError("unverified queued period reader accepted")
     # The long entry branch cannot be repeated. The long exit branch
     # cannot continue into the cycle. A nested two-iteration loop may.
     def node(n): return (n,())
@@ -221,6 +238,28 @@ def nominal_z_reset_site(graph, ins, name, symbols):
     return pc
 
 
+def queued_reuse_sites(reached, ins, name, symbols):
+    # A cached interval skips armQueuedEnergy. Classify that path as a
+    # plan too, or queue_work_class would omit it from the plan envelope.
+    # Bind all four bytes to the actual SRAM object and queued owner.
+    rows = re.findall(r"^([0-9a-fA-F]+) 00000004 [bBdD] StepExecutor::stepIntervalTicks$", symbols, re.M)
+    assert len(rows) == 1, ("queued period symbol", rows)
+    first = int(rows[0], 16) - 0x800000
+    assert 0x200 <= first <= 0x21ff - 3
+    sites = {}
+    for pc in reached:
+        size, op, arg = ins[pc]
+        if op != "lds":
+            continue
+        address = int(arg.split(";")[0].split(",")[1], 16)
+        if first <= address < first + 4:
+            assert size == 4 and name(pc).startswith("long StepExecutor::performMove<(unsigned char)1>")
+            assert address not in sites, ("duplicate period read", pc)
+            sites[address] = pc
+    assert len(sites) == 4, ("queued period reads", sites)
+    return list(sites.values())
+
+
 def landmarks(graph, ins, labels, name, dump, symbols, unified_energy=False):
     reached = {x[0] for x in graph}
     tags = {}
@@ -235,10 +274,11 @@ def landmarks(graph, ins, labels, name, dump, symbols, unified_energy=False):
     add("queueExecutor",entries("long StepExecutor::performMove<(unsigned char)1>"))
     add("directExecutor",entries("long StepExecutor::performMove<(unsigned char)0>"))
     add("directEnergyPlan",entries("StepExecutor::armDirectStep("))
-    add("queueEnergyPlan",entries("StepExecutor::armQueuedEnergy("))
+    add("queueEnergyPlan", entries("StepExecutor::armQueuedEnergy(") +
+        queued_reuse_sites(reached, ins, name, symbols))
     add("queueEnergyStart",entries("StepExecutor::startQueuedEnergy("))
     # Separate physical executor work from actual profile recomputation.
-    # In particular the warm-cruise early return inside armQueuedEnergy
+    # In particular the interior period read in the queued executor
     # does not visit queuedNextBoundary. Cold initialization and segment
     # retirement can occur in the same vector as a completed slot, so
     # retain all observed combinations rather than assuming exclusivity.
@@ -303,18 +343,9 @@ def landmarks(graph, ins, labels, name, dump, symbols, unified_energy=False):
             continue
         if ins[pc+2][1]!="sbrs" or ins[pc+2][2].split(";")[0].strip()!="r24, 5":
             continue
-        if ins[pc+4][1]!="rjmp" or ins[pc+6][1]!="ldd" or ins[pc+6][2].split(";")[0].strip()!="r24, Y+2":
+        if ins[pc+4][1]!="rjmp" or ins[pc+6][1]!="lds" or "<StepExecutor::queuedPrimarySteps>" not in ins[pc+6][2]:
             continue
-        # Both Y paths start at the primary-axis test. The primary
-        # bypasses only the accumulator and still enters the pulse gate.
-        def targets(at):
-            return {y[0] for x in graph if x[0]==at for y in graph.successors(x)}
-        assert targets(pc+2)=={pc+4,pc+6}
-        assert ins[pc+8][1]=="cpi" and ins[pc+8][2].split(";")[0].strip()=="r24, 0x01"
-        assert ins[pc+10][1]=="breq" and targets(pc+10)=={pc+12,pc+14}
-        assert ins[pc+14][1]=="sei" and ins[pc+12][1]=="rjmp"
-        accumulator, = targets(pc+12)
-        assert ins[accumulator][1]=="lds" and "<StepExecutor::queuedPrimarySteps>" in ins[accumulator][2]
+        assert {y[0] for x in graph if x[0]==pc+2 for y in graph.successors(x)}=={pc+4,pc+6}
         nominal_y.add(pc+6)
     assert len(nominal_y)==1,nominal_y
     add("queueNominalY",nominal_y)

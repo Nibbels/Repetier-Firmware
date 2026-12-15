@@ -25,7 +25,7 @@ BUILDS = {
              'e3d7597c7fedbc72b396767213a6acc5f3963f23'),
 }
 TRIALS = {
-    'xy': '0dbc638e2833ce0aff7aa454a50d768066225dec',
+    'reuse': '6783383db0e0e839c35df66e6bb0567ddb87341a',
     'r2': 'a603b1e75f31053c8e5343f567681f4a65fefd54',
     'r3': 'f06f9a0d53985a2fb5f190d6257910c2c705da48',
     'r4': 'e24d44f954129db38a762d5fdc1afe115ff2c6ec',

@@ -118,7 +118,10 @@ PINS = {
     # This cannot be an interior settled plateau. Its latch is reset on
     # every activation and re-arm. The warm reuse test still runs first
     # and does not change any E, compare or pulse publication.
-    "StepExecutor.cpp": "b5521538cc30a8290506fd1e4024d8f242633481",
+    # Interior reuse moved to the caller after Advance publication.
+    # Pure E still uses zero scale and the full two-root/exit test.
+    # The cache load must count as queueEnergyPlan in the linked costs.
+    "StepExecutor.cpp": "dcd2791cc74d0fb4d1df5973d3ae14a5b7382f13",
     # The pure E epoch has zero gain. Even with Advance enabled the
     # zero target is exact. Keep charging the full linked lead path.
     "ExtrusionOutput.h": "d2329eff88805d6b25e5b290e6ccd7aa1f2509b9",
