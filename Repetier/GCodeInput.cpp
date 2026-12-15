@@ -747,13 +747,24 @@ void GCodeInput::readFrame() {
         // already check it, and no other writer runs between these reads.
         if (UsbSerial::lossFlags() || (waiting && Printer::printJob.emergencyLocked()))
             return;
-        const uint8_t byte = HAL::serialReadByte();
+        // Preserve the empty result across the HAL. The ring reader checks
+        // availability itself, so no second head/tail snapshot is needed.
+        const int received = HAL::serialReadByte();
+        if (received < 0)
+            return;
+        const uint8_t byte = uint8_t(received);
         if (markerFreePrefix)
             --markerFreePrefix;
         // Until an ASCII terminator, append would leave every field intact.
         // Consume one byte and one unit of budget, including across ring wrap.
-        if (frame.comment && !ReceiveFrame::asciiEnd(byte))
-            continue;
+        if (frame.comment) {
+            if (!ReceiveFrame::asciiEnd(byte))
+                continue;
+            if (!frame.length) {
+                frame.comment = false;
+                continue;
+            }
+        }
         if (!frame.length && !frame.comment) {
             if(waiting && checkedStream==ReplayMode::Binary && binarySyncZeros<31){
                 if(byte)binarySyncZeros=0;else ++binarySyncZeros;
@@ -776,9 +787,13 @@ void GCodeInput::readFrame() {
         }
         if (frame.length == GCodeFields::maxReceiveFrameBytes) {
             requestResend();
-            if(Printer::printJob.emergencyLocked() || GCodeInput::transportFailed())return;
+            // Only append can fill the frame. All other loop edges keep
+            // the entry bound, including comment and resynchronization bytes.
+            if (Printer::printJob.emergencyLocked() || GCodeInput::transportFailed()
+                || frame.length >= GCodeFields::maxReceiveFrameBytes)
+                return;
         }
-    } while (--budget && frame.length < GCodeFields::maxReceiveFrameBytes && HAL::serialByteAvailable());
+    } while (--budget);
 } // readFromSerial
 
 void GCodeInput::processFrame(GCode& command) {

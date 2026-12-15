@@ -24,7 +24,7 @@ def fixed_contract():
     definitions=(
         (1,4,1000,500000,0,1000,1,
          ((0,1000000,1000,32000,True),(1000,1000000,1000,16000,True),
-          (1000,1000000,1000,16000,False),(1000,1000000,1000,16000,True))),
+          (1000,1000000,1000,16000,False),(1000,1000000,1000,16000,False))),
         (2,4,1001,500000,1001,0,2,
          ((1001,1002001,1001,15985,True),(1001,1002001,1001,15985,False),
           (1001,1000000,1000,15993,True),(1000,0,0,32000,True))),
@@ -193,11 +193,11 @@ def main():
     energy=_verify_slot_boundaries(original,fixed)
     timer=_verify_slot_timer_commits(original,fixed,layout)
     assert energy['logicalArmsChecked']==timer['logicalArmsChecked']==timer['nominalConsumptionsChecked']==11
-    assert timer['periodPublicationsChecked']==9 and timer['reusedPeriodArmsChecked']==2
+    assert timer['periodPublicationsChecked']==8 and timer['reusedPeriodArmsChecked']==3
     assert timer['sameOwnerRearmsChecked']==8 and timer['continuationBoundariesChecked']==19
     assert timer['actualSameVectorTransfersChecked']==1 and timer['queueReturnsChecked']==13
     assert [(a['generation'],a['ordinal'],a['publicationCycle']) for a in timer['arms']
-            if not a['periodStoreExpected']]==[(1,3,None),(2,2,None)]
+            if not a['periodStoreExpected']]==[(1,3,None),(1,4,None),(2,2,None)]
     full=[]
     oracle=declared_oracle('RF1000')
     for allowed in ((True,True),(False,True),(True,False)):
@@ -241,7 +241,7 @@ def main():
         item['timerCommit']['periodPublications']=[pub]
     reject('cruise_cannot_invent_period_store',extra_store,reason='unexpected cruise period store')
     reject('publication_count_is_not_logical_ordinal',
-        lambda r,c:arm(r,1,4)['timerCommit']['periodPublications'][0].__setitem__('publicationNumber',4),
+        lambda r,c:arm(r,2,3)['timerCommit']['periodPublications'][0].__setitem__('publicationNumber',3),
         reason='period publication ordinal')
     def wrong_request(item,value):
         call=item['timerCommit']['calls'][0]
@@ -281,8 +281,14 @@ def main():
     reject('swapped_declared_ordinals',swapped_ordinals,reason='slot ordinal')
     reject('initial_arm_requires_store',lambda r,c:c['slots'][1][0].__setitem__('periodStoreExpected',False),
            reason='initial slot must publish')
-    reject('cruise_reuse_at_horizon_rejected',lambda r,c:c['slots'][1][3].__setitem__('periodStoreExpected',False),
-           reason='cruise outside horizon')
+    def insufficient_exit(r,c):
+        # The third slot remains outside the horizon. The fourth now has
+        # only 999^2 of reserve for a proposed unchanged 1000^2 cruise.
+        c['profiles'][1]['profile']['endRate']=999
+        for arm in c['slots'][1]:
+            arm['profile']['endRate']=999
+            arm['exitEnergy']=999**2
+    reject('cruise_reuse_at_horizon_without_exit',insufficient_exit,reason='insufficient cruise reserve')
     def pulse_order(r,c):
         a,b=r['actualPlanner']['physicalXYZEdges'][1:3]
         a['cycle'],b['cycle']=b['cycle'],a['cycle']
@@ -297,10 +303,10 @@ def main():
         except AssertionError:controls.append(dict(name=name,rejected=True))
         else:raise AssertionError(name)
     assert len(controls)==18
-    print(json.dumps(dict(scope=__doc__,fixedSlots=11,fixedPeriodStores=9,fixedLongWaits=19,
+    print(json.dumps(dict(scope=__doc__,fixedSlots=11,fixedPeriodStores=8,fixedLongWaits=19,
         full448Scopes=full,negativeControls=controls,firmwareExecuted=False,
         armToTimerDeadlineBoundaryObserved=False,fullCaseExactPeriodProof=False,releaseProof=False),indent=2))
-    print('PASS: 11 fixed slots/19 waits, three full448 chains, storeless cruise and18 targeted controls; no CPU execution')
+    print('PASS: 11 fixed slots/19 waits, three full448 chains, storeless cruise and 18 targeted controls; no CPU execution')
 
 
 if __name__=='__main__':main()

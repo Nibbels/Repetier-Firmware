@@ -213,7 +213,7 @@ def _grid_contract(profiles, junctions):
             r0,r1=isqrt(before),isqrt(after)
             denominator=r0+r1 or isqrt(min(ceiling,acc))
             assert denominator
-            reuse=k>0 and previous_before==before==ceiling and remaining>horizon
+            reuse=k>0 and previous_before==before==ceiling and (remaining>horizon or ceiling<=exit_energy)
             ledger.append(dict(entryRate=r0,exitEnergy=exit_energy,
                 clock=dict(ticks=after,steps=horizon,peak=r1,epochs=0),
                 period=(2*CLOCK+denominator-1)//denominator,profile=dict(nominal),

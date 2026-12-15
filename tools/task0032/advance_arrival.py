@@ -343,7 +343,7 @@ def profile_slot_ledger(primary_steps, maximum, acceleration, entry_rate, exit_r
     The entry is the independently reached/handoff rate. The terminal cap
     uses the nominal exit reserve. No observed root, period or timing enters
     this calculation. The cache is invalid on activation; a later ordinary
-    cruise arm can reuse its period only strictly outside the stop horizon.
+    cruise can reuse the period outside the stop horizon or within the exit reserve.
     """
     from math import isqrt
     assert all(type(v) is int for v in
@@ -364,7 +364,8 @@ def profile_slot_ledger(primary_steps, maximum, acceleration, entry_rate, exit_r
         r0, r1 = isqrt(before), isqrt(end)
         denominator = r0+r1 or isqrt(min(ceiling, acceleration))
         assert denominator
-        reuse = k > 0 and previous_before == before == ceiling and remaining > horizon
+        reuse = (k > 0 and previous_before == before == ceiling
+                 and (remaining > horizon or ceiling <= exit_rate**2))
         rows.append(dict(slotOrdinal=k+1, remainingBefore=remaining,
             beforeEnergy=before, afterEnergy=end, startRoot=r0, endRoot=r1,
             period=(32000000+denominator-1)//denominator,
@@ -1193,7 +1194,7 @@ def prepared_queue_rare_work_self_test():
                 cached_scale=scale
                 target=maximum*1024//scale if scale else maximum
                 divide+=bool(scale)
-            elif target and previous==peak==target and remaining>horizon and energy==peak**2:
+            elif target and previous==peak==target and energy==peak**2 and (remaining>horizon or energy<=exit_rate**2):
                 previous=peak
                 lead.append(peak*gain//65536)
                 continue

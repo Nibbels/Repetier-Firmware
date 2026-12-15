@@ -451,7 +451,10 @@ def _checked_slot_contract(contract):
                     assert previous['entryRate']==previous['clock']['peak']==want['entryRate']==maximum
                     assert previous['clock']['ticks']==maximum**2
                     assert want['clock']==previous['clock'] and want['period']==previous['period']
-                    assert want['remainingBefore']>want['clock']['steps'], ('cruise outside horizon',g,ordinal)
+                    # Inside the old stopping distance the reserved exit
+                    # must itself cover the unchanged squared rate.
+                    assert (want['remainingBefore']>want['clock']['steps'] or
+                            previous['clock']['ticks']<=want['exitEnergy']), ('insufficient cruise reserve',g,ordinal)
     return selected,xs,profiles,slots,joins
 
 

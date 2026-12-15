@@ -72,12 +72,15 @@ def review_ack_only_source(root):
          "354e2fcc4fae2553720c2a29b35d8c96c4eea919f5cfa135f78dfbaa5dd4e0dd"),
         ("PrintJob.h","    enum class Phase : uint8_t","    enum class Terminal : uint8_t",
          "68141e42b5ffdd5d097c5c8b1483e503901c523bcf0934714d265f25ce7c18fa"),
+        # An empty read returns -1 before prefix, budget or frame changes.
+        # The entry bound survives every non-append edge. A full append
+        # rechecks length after resend before the next byte is read.
         # A leading NUL consumes one visit-budget byte via the empty-ASCII
         # path. Only a complete, nonempty frame can reach processFrame.
         # CU-070 drops the unused counter snapshot/restore; failed candidates
         # still restore currentLineNumber and discard unadmitted borrowed text.
         ("GCodeInput.cpp","void GCodeInput::readFrame()","void GCodeInput::serviceTransportTx",
-         "abfb4bb28204403297ca166c871d08d099d09677d5536bf43be70226201bd37d"),
+         "4e79c7bb76ab1019fe1abcd7354886f81a71505dfc6e4fbc8ab6575f2521046b"),
         # A uint32 has at most ten decimal digits. The ACK buffer reserves
         # three bytes for its prefix and two for CRLF before publishing once.
         ("DecimalDigits.h","namespace DecimalDigits {","\n}\n",
@@ -105,12 +108,14 @@ def review_ack_only_source(root):
         # the ring, one successful read retires one byte, and RX only appends.
         ("UsbSerial.cpp","bool UsbSerial::tryWriteResendSpan(","uint16_t UsbSerial::transmitRetired()",
          "f449738330d69e8470cdd878621da78f64628d05fe36a89a7cf4f3e02e4b0f9c"),
+        # Single consumer loads the tail once, observes the published head
+        # and retires the byte only after the existing acquire/read fences.
         ("UsbSerial.cpp","bool UsbSerial::available()","// Only the foreground publisher enables UDRE;",
-         "5d14f91d266772bd8c34765538fc20aa6691d6a83f24d5dc8ff2a9d25aa3bcc3"),
+         "2f6e92fadd990c5b53a5de54def6f9ef29cefdc88bbae238a7686213b3414c72"),
         ("UsbSerial.cpp","inline void UsbSerial::receiveInterrupt()","inline void UsbSerial::transmitInterrupt()",
          "04237f2ad6ca5b672854f21a1a122e9b069d4f02cf55be996f3f24e924f86c48"),
         ("HAL.h","    static inline bool serialByteAvailable()","    static inline void serialWriteByte",
-         "9f27777bc62ac404c20052ce3cdcb8a11cdb312aca8a71c3b4dee83be3f55e8d"),
+         "13a6c5083fbbc76944001252fe922475931e88a1d01ae462263680b6103eb169"),
         ("UsbSerial.cpp","bool UsbSerial::tryWriteSpan","void UsbSerial::flush",
          "01e65f77a6b064f523178e71c1e676eee5ac39991402e65a3971123a320be5ae"),
         ("UsbSerial.h","static constexpr uint8_t receiveBufferSize","static void begin()",
@@ -452,8 +457,10 @@ def review_prepared_queue_source(root):
         # Grid/repeat execution and all linked costs require fresh proof.
         # Square the target once. The rising shortcut is admissible only
         # for before <= target <= exit, a lower bound on every cap.
+        # A cached peak at or below the reserved exit is also exact inside
+        # the stopping horizon. A one-unit smaller exit excludes reuse.
         ("StepExecutor.cpp","PrintLine* StepExecutor::readyQueuedSuccessor",
-         "\n// Isolate completion from step scheduling.","390eab18c2a7e397c0e13a2154acb1fc9ca257ee112171f8bda94d1f3124723c"),
+         "\n// Isolate completion from step scheduling.","e2b1583d2ca9f838412cc26d33dea1bee8f6e06993478cc4c0f879c82a82d6eb"),
         ("StepExecutor.cpp","uint32_t StepExecutor::finishQueuedSegment",
          "\ntemplate<uint8_t forQueue>","e2334a6643d9c80fa52445cba8fcf55651bfb5561d13d74098b5015c23c3f029"),
         ("StepExecutor.cpp","    // Retain a real nested IRQ admission window",

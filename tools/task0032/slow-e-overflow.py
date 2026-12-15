@@ -86,7 +86,7 @@ PINS = {
     # unused deferred constructor mode is gone. Restore/relock and interrupt
     # owners are unchanged. Force the former in-place SREG save/CLI after
     # the parameter removal. Recompute linked costs for the actual image.
-    "HAL.h": "e1d4d58e69104bea108f55603678a86c06dbf107",
+    "HAL.h": "3e5d486ee9f6418d07576287a867d9bcb5ce296b",
     "RMathBounds.h": "5442331a651267ba8019ea8b8bdcc96f5b2f6885",
     "PartFanControl.h": "66582befe2303d8ef883cd3cadfc503f568d8b21",
     "TemperatureReading.h": "648ad1d4c2a5cd3308079fea49b7a892a535bc40",
@@ -109,7 +109,9 @@ PINS = {
     # A new foreground Z correction ends the existing zero-pending-CMP
     # premise; neither source review nor a smaller cost extends that scope.
     # Bind both new callees, not only their executor call sites.
-    "StepExecutor.cpp": "d5581ae38986e26c8ff21866bb17f362f64be906",
+    # Exact cruise reuse changes no boundary or E debt. Keep the
+    # full linked bound for slots which require a fresh computation.
+    "StepExecutor.cpp": "4d67a0f18c532be5c49c405fb156f3a3e3c73fbd",
     # The pure E epoch has zero gain. Even with Advance enabled the
     # zero target is exact. Keep charging the full linked lead path.
     "ExtrusionOutput.h": "d2329eff88805d6b25e5b290e6ccd7aa1f2509b9",

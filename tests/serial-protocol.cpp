@@ -108,8 +108,11 @@ bool serialByteAvailable() {
     }
     return UsbSerial::available();
 }
-uint8_t serialReadByte() {
-    const int byte=UsbSerial::read();assert(byte>=0);return uint8_t(byte);
+int serialReadByte() {
+    // The simulated wire delivers one character per availability probe.
+    // The ring reader now performs that probe itself in production.
+    serialByteAvailable();
+    return UsbSerial::read();
 }
 void serialFlush() {
     assert(!thermalLocked && !heatWaitLocked);

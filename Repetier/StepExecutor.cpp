@@ -682,8 +682,8 @@ uint32_t StepExecutor::queuedNextBoundary(const PrintLine& move, uint32_t target
     uint32_t cap=!clock.steps ? queuedExitEnergy :
         left>=clock.steps ? UINT32_MAX : queuedExitEnergy+drop*left;
     // A normal horizon is at most ceil(31250^2/2). UINT32_MAX marks
-    // a short falling profile inside that horizon, so the product fits
-    // and cruise reuse stays disabled. Hold until the braking ramp wins.
+    // a short falling profile inside that horizon, so the product fits.
+    // Hold until the braking ramp wins.
     // A temporarily reduced rate may recover only up to the exit.
     if (clock.steps==UINT32_MAX && cap>clock.ticks)
         cap=clock.ticks>queuedExitEnergy ? clock.ticks : queuedExitEnergy;
@@ -727,11 +727,14 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
         const uint16_t maximum=move.stepProfile.vMax;
         queuedCadencePeriod=scale ? uint16_t(uint32_t(maximum)*1024UL/scale):maximum;
     } else if (queuedCadencePeriod && queuedRate==clock.peak && clock.peak==queuedCadencePeriod
-        && uint32_t(move.stepsRemaining)>clock.steps && !queuedBrakeRequested()
+        && (uint32_t(move.stepsRemaining)>clock.steps || clock.ticks<=queuedExitEnergy)
+        && !queuedBrakeRequested()
         && clock.ticks==uint32_t(clock.peak)*clock.peak) {
         // Both roots of the previous armed slot equal the next target.
-        // Outside the stopping horizon its energy and exact ceil-period
-        // are unchanged. Reuse the published period, not elapsed time.
+        // The stopping cap cannot bind outside its horizon or at/below
+        // the reserved exit. In the latter case queuedNextBoundary returns
+        // the unchanged target even on the last slot of a falling profile.
+        // Reuse the published period, not elapsed time.
         // The invalidated scale on activation/re-arm excludes stale caches.
         return stepIntervalTicks;
     }
