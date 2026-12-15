@@ -2,6 +2,14 @@
 
 [PR #283](https://github.com/Nibbels/Repetier-Firmware/pull/283) verbindet die Wiederverwendung einer exakt gleichen Timer1-Periode mit einem kürzeren RX-Lesepfad. [Versuch, Voraussetzungen und Grenzen](Task0032-rx-cruise-trial.md). Die Prüfung gilt für die verlinkten AVR-Programme im Modell bei 16 MHz. Die Geschwindigkeit ist die Vorgabe. Ein Abbruch beim ersten Verlust belegt nur den beobachteten Präfix.
 
+## Unterbrochener Empfangsnachweis
+
+**#2899 ist gesperrt.** Der [ergänzende Lauf](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49514341995/job/152436958344) mit [festem ADC](https://github.com/Nibbels/Repetier-Firmware/tree/8235eec629986a46d2e33ef865b66d77e744dd9b/tools/task0032) bricht auf RF2000 bei 40 mm/s, Advance an, Phase 0 ab. Die lokale Wiederholung liefert alle 10.108 Bytes in Reihenfolge, ohne DOR. Zeichen 3.729 (ab null) ist in Takt 4.849.256 fertig. Der zugehörige UDR-Leseabschluss in 4.850.574 liegt **38 Takte nach** dem Empfangsende von Zeichen 3.731. Das Modell hält dieses Zeichen im Schieberegister. Der geforderte Nachweis mit zwei Empfangsplätzen scheitert.
+
+Die beobachtete Interruptsperre von Takt 4.849.245 bis 4.849.530 schließt den Zeitabruf beim Reservieren des Heizungs-ADC ein. Timer1, PWM und Timer0-Überlauf kommen vor RX zum Zug. [7cf81d9e](https://github.com/Nibbels/Repetier-Firmware/commit/7cf81d9e89f14f1abb0e68849741b59ea6cfcc35) reserviert Rohwert, Zeit und Gültigkeit gemeinsam und prüft das Alter nach Wiederherstellung des Interruptzustands. Eine inzwischen veröffentlichte Folgemessung darf durch das Verwerfen einer veralteten Reservierung nicht verloren gehen. Die lokalen Prüfungen schließen Grenzalter, Überlauf der Uhr, gleichzeitige neue Messung sowie einen nachfolgenden Sensorfehler ein. Die betroffenen Taktwerte sind Beobachtungen am verlinkten AVR-Programm, keine allgemeinen Obergrenzen.
+
+[Canonical #2901](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49517232029), [Native #1337](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49517232102) und [Simulation #1857](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49517232027) gehören zum Testmerge `2a9faa7748b776846e344bdc8363e7fd20c6e409`. Die folgenden Ergebnisse zu #2899 und dessen Transportfällen sind keine Abnahme dieses neuen Programms.
+
 ## Referenz und Prüfumfang
 
 Referenz ist [Canonical #2896](Task0032-rx-gap-proof.md#programme-und-speicher) zum Testmerge `21829f32fed1340932aa39daf84830a968c50d51`. Die Originaldatei ist im [Nachweis zu #282](Task0032-rx-gap-proof.md) hinterlegt. Die Main-Programme vom Folgetag unterscheiden sich im M115-Datum und den zugehörigen HEX-Prüfsummen.
@@ -17,6 +25,8 @@ Die [Phasen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/495073993
 [Entwurf #284](https://github.com/Nibbels/Repetier-Firmware/pull/284) ergänzt auf dem Head von #283 nur [084cf4c3](https://github.com/Nibbels/Repetier-Firmware/commit/084cf4c3a9947e8989458921b0d6448420533532). Der Eintritt in den DMS-Dienst widerruft eine unzulässige Beobachtung bereits unter Sperre. Nur für diese Beobachtung entfällt die zweite Prüfung der Temperaturbereitschaft am Dienstende. Der abschließende Widerruf, die erneute Prüfung bei zulässigem Start, die Messung selbst sowie die Überwachung der Heizer bleiben erhalten.
 
 Die neue Host-Gegenprobe erkennt den doppelten Aufruf auf 88b52f42 und eine absichtlich entfernte Endprüfung bei zulässigem Start. Die Prüfungen für frische Messwerte, ADC-Commit, SenseOffset-Auswahl, CMP-Auswahl, vollständiges Homing, Pause und Maschinenfehler bestehen lokal. Vor einer Auswahl sind Aufwand, Messalter, Zeitabstände und RX-Reserve im gelinkten Programm zu vergleichen. Die kalte Heizphase allein belegt den zulässigen SenseOffset-Pfad nicht.
+
+[Canonical #2900](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49509935349) scheitert bei aktivem Heizer am RF1000. Beim Rahmenfehler nach 107 ms ist die Programmierung des Mesh-Headers beim terminalen Sperren bereits abgeschlossen. Die Diagnose am Teilarchiv 16867200600 zeigt bei 106 und 107 ms denselben Schreib-STOP bei 1.644.833 und Ende der Programmierung bei 1.724.833 Takten. Die Sperre erfolgt bei 1.711.800 bzw. 1.727.911. Beide Fälle erfordern eigene Erwartungen, unveränderte RAM-Daten, ausschließlich abgelehnte Abfragen und die Kontrolle des vollständigen EEPROM-Inhalts. Bisher sind dies lokale Teilprüfungen. [Prüfung der Temperaturdaten beim DMS-Dienst](https://github.com/Nibbels/Repetier-Firmware/blob/b6af284dbbec50281d68ad278b04f79ca0d4b2e7/tools/task0032/g1_rx_gauge_linked.py).
 
 ## PR-Prüfungen und Originale
 
