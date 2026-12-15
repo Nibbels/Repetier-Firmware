@@ -604,13 +604,19 @@ def replay_board(task):
     if any(row['actualPeripherals']['actualTwi']['controlReadTies'] for row in mesh_powered):
         mesh_powered.extend(replay_powered(mod,img,board_irq,rx_transport,'late'))
     from mesh_fault_linked import replay_fault_case
-    mesh_fault=[];mesh_powered_fault=[]
-    for powered,rows in ((False,mesh_fault),(True,mesh_powered_fault)):
-        for mode in ('M112','sticky-FE'):
-            early=replay_fault_case(mod,img,board_irq,rx_transport,mode,'early',powered=powered)
+    mesh_fault=[];mesh_powered_fault=[];mesh_completed_fault=[]
+    schedules=[(False,mesh_fault,False),(True,mesh_powered_fault,False)]
+    if board=='RF1000':
+        schedules.append((True,mesh_completed_fault,True))
+    for powered,rows,completed in schedules:
+        for mode in (('sticky-FE',) if completed else ('M112','sticky-FE')):
+            def run_fault(order):
+                return replay_fault_case(mod,img,board_irq,rx_transport,mode,order,
+                                         powered=powered,completed_during_stop=completed)
+            early=run_fault('early')
             rows.extend(early)
             if any(row['controlReadTies'] for row in early):
-                rows.extend(replay_fault_case(mod,img,board_irq,rx_transport,mode,'late',powered=powered))
+                rows.extend(run_fault('late'))
     from mesh_short_reserve import replay_short_reserve_matrix
     mesh_short=replay_short_reserve_matrix(mod,img,board_irq,rx_transport)
     rows=[trial(mod,el,img,*args) for args in itertools.product(
@@ -642,7 +648,7 @@ def replay_board(task):
         meshMeasuredProfileCases=mesh_measured,meshActiveCmpCases=mesh_active,meshContinuousPairCases=mesh_pair,
         meshPoweredCases=mesh_powered,
         meshFaultAdmissionCases=mesh_fault,meshPoweredFaultCases=mesh_powered_fault,
-        meshShortReserveCases=mesh_short,
+        meshCompletedFaultCases=mesh_completed_fault,meshShortReserveCases=mesh_short,
         debtBoundaryCases=rows,physicalCases=physical,
         jointSerialCases=joint,nonzeroLeadJointSerialCases=lead_joint,
         continuousChainCases=replay_chains(mod,img,board_irq),
