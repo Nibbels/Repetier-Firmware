@@ -24,12 +24,12 @@ def section(s, start, end):
     return s[a:s.index(end,a+len(start))]
 
 vector = section(hal, 'static inline __attribute__((always_inline)) uint16_t setTimer(', '} // ISR(TIMER1_COMPA_vect)')+'}\n'
-# Translate only the two exact AVR-only admission fragments. The host
+# Translate only the three exact AVR-only admission fragments. The host
 # checks their state boundary; the linked image proves instruction timing.
-a=vector.index('    asm volatile(\n')
-b=vector.index('    uint32_t delay = 3000U;',a)
-assert '"sbrs r0, %1' in vector[a:b] and '"sbis %2, %3' in vector[a:b]
-vector=vector[:a]+'    advanceOpportunity();\n\n'+vector[b:]
+entry_gate = r'asm volatile("sei\n\tnop\n\tcli" ::: "memory");'
+assert vector.count(entry_gate)==1
+assert vector.index('StepExecutor::stoppedBeforeFirstDirectSlot()') < vector.index(entry_gate) < vector.index('    uint32_t delay = 3000U;')
+vector=vector.replace(entry_gate, 'entryOpportunity();')
 cmp_pre_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
 assert vector.count(cmp_pre_gate)==1
 vector=vector.replace(cmp_pre_gate, 'cmpPreOpportunity();')
@@ -41,6 +41,7 @@ normal_dispatch = section(vector, '    uint32_t delay = 3000U;', '    // One fin
 actual = '\n'.join([
     section(queue,'class MoveQueue {','inline const MoveQueue&'),
     'MoveQueue PrintLine::queue; PrintLine PrintLine::direct;',
+    section(motion,'void PrintLine::stopDirectMove()', 'void PrintLine::publishWarmup()'),
     section(queue,'inline uint8_t PrintLine::queuedMoveCount()', 'inline void PrintLine::queueTask('),
     section(executor,'bool StepExecutor::queuedMotionMoving()', '// Every caller has a fixed XY axis'),
     section(executor,'static bool queuedBrakeRequested()', 'PrintLine* StepExecutor::readyQueuedSuccessor()'),
@@ -83,12 +84,14 @@ static uint16_t OCR1A=3000, TCNT1=0;
 static uint8_t TIMSK1=2,TIFR1=0;
 static bool irq=true,expire=false,retreat=false;
 static uint64_t now=0,lastEdge=0;
-static unsigned pulses=0,advances=0,cmpServices=0,cmpPreAdmissions=0,cmpAdmissions=0,directCalls=0,thermalCalls=0;
+static unsigned pulses=0,entryVisits=0,cmpServices=0,cmpPreAdmissions=0,cmpAdmissions=0,directCalls=0,thermalCalls=0;
 static unsigned scans=0,dms=0,features=0,compensations=0,keepalives=0,uiCalls=0;
 static unsigned emergencyVisits=0;
 static uint64_t tempAt=0,scanAt=0,featureAt=0,cmpAt=0;
 static uint32_t correction=0;
 static bool pumpVectors=false;
+static bool releaseJog=false;
+static unsigned directAdmissions=0;
 class InterruptProtectedBlock {bool saved=irq;public:InterruptProtectedBlock(){irq=false;}~InterruptProtectedBlock(){irq=saved;}};
 constexpr int16_t EMERGENCY_PAUSE_DIGITS_MAX=11000;
 #include "SenseOffsetControl.h"
@@ -147,20 +150,20 @@ struct PrintLine {
     uint8_t flags=0, primaryAxis=0;int32_t stepsRemaining=0,delta[4]={};float fullSpeed=0;
     struct {uint16_t vMax=1,vStart=0,vEnd=0;}stepProfile;
     struct {uint32_t accelerationPrim=62;}lookahead;
-    char task=0;
+    volatile char task=0;
     bool isBlocked(){return flags&128;}bool isWarmUp(){return flags&1;}bool isNoMove(){return stepsRemaining==0;}
     uint8_t getWaitForXLinesFilled(){return primaryAxis;}
     QueueTask queueTaskId(){return static_cast<QueueTask>(task);}void setQueueTaskId(QueueTask t){task=static_cast<char>(t);}
-''' + section(motion_header,'    static bool directStopping(char phase)', '    static bool directRunningStoppable') + r'''
+''' + section(motion_header,'    static bool directStopping(char phase)', '    uint8_t primaryAxis;') + r'''
     void fixStartAndEndSpeed(){};
-    static MoveQueue queue; static PrintLine direct;static bool directRequested;
-    static bool directMoveActive(){return directRequested;}
+    static MoveQueue queue; static PrintLine direct;
+    static void stopDirectMove();
+''' + section(motion_header,'    static bool directMoveActive()', '    static bool mechanicalRetreatActive()') + section(motion_header,'    static bool hasStoppableDirectMove()', '    inline void setStartSpeedFixed') + r'''
     static bool mechanicalRetreatActive(){return retreat;}
     static uint8_t queuedMoveCount();static bool hasLines(){return queuedMoveCount()!=0;}
     static bool hasActiveQueuedMove();static void discardQueuedMoves();
     static bool waitForFreeLine();
 };
-bool PrintLine::directRequested=false;
 constexpr int FLAG_JOIN_EXTRUDING=8;
 #include "SenseOffsetMinimum.h"
 namespace Printer {FirstModelLayer senseOffsetMinimum;}
@@ -180,7 +183,21 @@ struct StepExecutor {
     static void adjustDirections(PrintLine&){}static void initializeQueuedPath(PrintLine&);
     static uint32_t finishQueuedSegment(PrintLine&,uint16_t){assert(false);return 0;} // X-only completed-slot shim retires immediately
     static long performQueueMove();template<uint8_t owner>static long performMove(PrintLine*);
-    static long performDirectMove(){++directCalls;PrintLine::directRequested=false;directionOwner=DirectionOwner::Direct;return 1000;}
+    // Running unguarded direct move. Execute the real first-slot stop
+    // check. Count passage to slot work and stub completion and GPIO.
+    static void finishMove(PrintLine& move,bool queued){
+        assert(!queued && irq && &move==&PrintLine::direct);
+        move.task=DIRECT_IDLE;
+    }
+    static long performDirectMove(){
+        ++directCalls;directionOwner=DirectionOwner::Direct;
+        PrintLine* move=&PrintLine::direct;
+        constexpr bool forQueue=false;
+''' + section(executor,'    const bool scan = !forQueue', '    constexpr bool energyQueued') + section(executor,'    // Retain a real nested IRQ admission window', '    // Exactly one physical slot') + r'''
+        ++directAdmissions;
+        move->task=DIRECT_IDLE;
+        return 1000;
+    }
     static uint32_t correctionDeadline(){return correction;}
     static void serviceCorrectionBetweenSlots(){++cmpServices;}
     static void stepSlowedZCompensation(){}static bool needCmpWait(){return false;}
@@ -190,7 +207,16 @@ StepExecutor::DirectionOwner StepExecutor::directionOwner=StepExecutor::Directio
 uint16_t StepExecutor::queuedRate=0,StepExecutor::queuedCadenceScale=0,StepExecutor::queuedCadencePeriod=0;
 uint32_t StepExecutor::queuedExitEnergy=0,StepExecutor::stepIntervalTicks=0;int32_t StepExecutor::queuedPrimarySteps=0;float StepExecutor::nominalFeedrate_=0;
 void expirePendingHeaterLease(){if(expire){Printer::printJob.beginThermalEmergency();}}
-void advanceOpportunity(){assert(!(TIMSK1&_BV(OCIE1A)));++advances;}
+void entryOpportunity(){
+    assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);
+    ++entryVisits;
+    if(releaseJog){
+        // Model the braking edge in PWM fastAction(), before CMP.
+        assert(!cmpServices&&!cmpPreAdmissions&&PrintLine::hasStoppableDirectMove());
+        PrintLine::stopDirectMove();
+        releaseJog=false;
+    }
+}
 void cmpPreOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);assert(cmpServices==cmpAdmissions&&cmpServices==cmpPreAdmissions);++cmpPreAdmissions;}
 void cmpOpportunity(){assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);assert(cmpServices==cmpAdmissions+1&&cmpServices==cmpPreAdmissions);++cmpAdmissions;}
 enum FirmwareState{NotBusy,Processing,WaitHeater,Paused};using millis_t=uint32_t;
@@ -300,10 +326,11 @@ static void tickVector(){
 static void pump(){tickVector();Commands::checkForPeriodicalActions(Processing);}
 static void reset(uint16_t scale,uint8_t count=1){
     irq=true;expire=retreat=false;now=lastEdge=0;OCR1A=3000;TCNT1=0;TIMSK1=2;TIFR1=0;
-    pulses=advances=cmpServices=cmpPreAdmissions=cmpAdmissions=directCalls=thermalCalls=scans=dms=features=compensations=keepalives=uiCalls=0;
+    pulses=entryVisits=cmpServices=cmpPreAdmissions=cmpAdmissions=directCalls=thermalCalls=scans=dms=features=compensations=keepalives=uiCalls=0;
     tempAt=scanAt=featureAt=cmpAt=0;correction=0;sticky=false;pumpVectors=false;
     Printer::printJob=PrintJob{};Printer::printJob.admitPrintMotion();Printer::pause.running=true;
-    Printer::digitCompensation.scale=scale;PrintLine::directRequested=false;
+    Printer::digitCompensation.scale=scale;PrintLine::direct={};
+    releaseJog=false;directAdmissions=0;
     PrintLine::discardQueuedMoves();StepExecutor::directionOwner=StepExecutor::DirectionOwner::None;
     StepExecutor::queuedRate=0;StepExecutor::stepClocks[FOR_QUEUE]={};
     for(uint8_t i=0;i<count;++i){auto& m=PrintLine::queue.writeSlot();m={};m.delta[0]=m.stepsRemaining=3;PrintLine::queue.publish(true);}
@@ -338,7 +365,7 @@ int main(){
         }
         assert(pulses==3&&lastEdge-first>=uint64_t(scale?640000000UL:16000000UL)*3);
         assert(thermalCalls>0&&compensations>0&&scans>0&&dms>0&&features>0&&keepalives>0&&uiCalls>0);
-        assert(advances==calls+1&&cmpServices>0&&cmpAdmissions==cmpServices&&cmpPreAdmissions==cmpServices);totalVectors+=calls;
+        assert(entryVisits==calls+1&&cmpServices>0&&cmpAdmissions==cmpServices&&cmpPreAdmissions==cmpServices);totalVectors+=calls;
     }
     for(unsigned at:{0U,1U,9731U,19529U}){
         reset(20480);for(unsigned i=0;i<at;++i)pump();assert(!pulses);
@@ -360,13 +387,12 @@ int main(){
         assert(!StepExecutor::queuedMotionMoving());
         assert(Printer::printJob.finishStop(HAL::timeInMilliseconds()));
         PrintLine::discardQueuedMoves();assert(!PrintLine::hasLines()&&stepperWait==0);
-        PrintLine::directRequested=true;pump();assert(directCalls==1&&!pulses);
+        PrintLine::direct.task=DIRECT_RUNNING;pump();assert(directCalls==1&&!pulses);
     }
-    // Actual new wait-discard admission and Timer1 dispatch. The direct
-    // executor remains a stub here; the linked test exercises real pulses.
+    // Exercise actual wait discard and Timer1 dispatch. The linked test
+    // separately exercises physical pulses.
     for(unsigned bits=0;bits<32;++bits){
         reset(0);PrintLine::discardQueuedMoves();
-        PrintLine::directRequested=true;
         PrintLine::direct.task=(bits&1)?((bits&16)?DIRECT_RUNNING_STOPPABLE_STOPPING:DIRECT_RUNNING_STOPPING):DIRECT_RUNNING;
         PrintLine::direct.flags=(bits&2)?FLAG_SCAN_PATH:0;
         StepExecutor::stepClocks[FOR_DIRECT].steps=(bits&4)?1:0;
@@ -375,10 +401,42 @@ int main(){
         const bool discard=(bits&15)==1;
         const auto before=pulses;
         pump();assert(pulses==before);
-        if(discard)assert(directCalls==1 && stepperWait==0 && !PrintLine::directRequested);
-        else assert(!directCalls && stepperWait>0 && PrintLine::directRequested);
+        if(discard)assert(directCalls==1 && stepperWait==0 && !PrintLine::directMoveActive());
+        else assert(!directCalls && stepperWait>0 && PrintLine::directMoveActive());
     }
     std::puts("32 stationary direct cancellation / moving, scan and queue exclusion dispatch cases PASS");
+    // PWM requests a stop after Timer1 inspected the phase. The current
+    // compare remains service-only. The next one must cancel a stationary
+    // first slot, whether the previous continuation exhausted the wait or
+    // not. A moving or unreleased arm retains its original deadline.
+    for(unsigned period:{70000U,100000U})for(bool moving:{false,true})for(bool stop:{false,true}){
+        reset(0);PrintLine::discardQueuedMoves();
+        auto& move=PrintLine::direct;
+        move.task=DIRECT_RUNNING_STOPPABLE;move.stepsRemaining=3;
+        StepExecutor::directionOwner=StepExecutor::DirectionOwner::Direct;
+        StepExecutor::stepClocks[FOR_DIRECT].steps=moving;
+        const auto start=now;
+        setMotionTimer(period);
+        assert(OCR1A==32768&&stepperWait==long(period)-32768);
+        releaseJog=stop;
+        tickVector();
+        assert(!releaseJog&&!directCalls&&!directAdmissions&&!pulses&&cmpServices==1);
+        assert(move.task==(stop?DIRECT_RUNNING_STOPPABLE_STOPPING:DIRECT_RUNNING_STOPPABLE));
+        assert(move.stepsRemaining==3&&StepExecutor::stepClocks[FOR_DIRECT].steps==moving);
+        const bool last=period==70000;
+        assert(OCR1A==(last?37231:32768)&&stepperWait==(last?0:34463));
+        tickVector();
+        if(stop&&!moving){
+            assert(directCalls==1&&!directAdmissions&&!PrintLine::directMoveActive()&&!stepperWait);
+        }else{
+            if(!last){
+                assert(!directCalls&&!directAdmissions&&cmpServices==2&&OCR1A==34462&&!stepperWait);
+                tickVector();
+            }
+            assert(now-start==period+1U&&directCalls==1&&directAdmissions==1&&!stepperWait);
+        }
+    }
+    std::puts("8 PWM jog releases and controls at Timer1 entry during a split wait PASS");
     // Positive boundary retains its already admitted slot before braking.
     reset(0);unsigned limit=0;
     while(!pulses){pump();assert(++limit<2000);}
@@ -390,10 +448,10 @@ int main(){
     assert(pulses<=3);
     PrintLine::discardQueuedMoves();assert(!stepperWait);
     // Terminal and mechanical fences precede all service or pulse work.
-    reset(20480);expire=true;const auto before=advances;tickVector();
-    assert(!(TIMSK1&_BV(OCIE1A))&&!pulses&&advances==before&&Printer::printJob.emergencyLocked());
-    reset(20480);Printer::printJob.beginMechanicalStop();const auto prior=advances;tickVector();
-    assert(!pulses&&!stepperWait&&OCR1A==3000&&advances==prior);
+    reset(20480);expire=true;const auto before=entryVisits;tickVector();
+    assert(!(TIMSK1&_BV(OCIE1A))&&!pulses&&entryVisits==before&&Printer::printJob.emergencyLocked());
+    reset(20480);Printer::printJob.beginMechanicalStop();const auto prior=entryVisits;tickVector();
+    assert(!pulses&&!stepperWait&&OCR1A==3000&&entryVisits==prior);
     // One free entry suffices, but never overrides either admission fence.
     reset(20480,MoveQueue::capacity-1);
     const auto beforeFree=emergencyVisits;

@@ -35,6 +35,8 @@ class MotionPathCharge:
         assert len(self.costs)==len(rows)
         assert not irq["21"]["unresolvedOwnCpuCycles"] and not irq["21"]["interruptOpenSites"]
         self.e_own=irq["21"]["ownCpuBodyCycles"]+ENTRY
+        entry=irq["17"]["pendingAdvanceGate"].get("gateEntry")
+        self.entry_gate=int(entry,16) if entry else None
         gate=irq["17"]["pendingAdvanceGate"].get("cmpServiceAdmissionGate")
         self.cmp_gate=int(gate,16) if gate else None
         pre_gate=irq["17"]["pendingAdvanceGate"].get("cmpPreServiceAdmissionGate")
