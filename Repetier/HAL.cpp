@@ -773,31 +773,35 @@ ISR(TIMER1_COMPA_vect) {
     ZMotion::observeTopWrite();
 
     // Timer1 is self-masked and the temporary TOP is committed.
-    // Allow three admissions before motion. With no pending Advance,
-    // PWM and overflow can both run before RX. A resumed NOP after
-    // either RETI permits the next arbitration. Advance wins each time.
-    asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");
-
-    // E may become pending during the last lower-priority handler.
-    // Recheck the enabled compare before entering any motion work.
-    // Only the still-pending E vector can win this second opening.
+    // Each of the four single-cycle instructions offers an admission
+    // after SEI or RETI. Fold the already local wait instead of idling.
+    // No shared read or motion decision until the exclusive E recheck.
+    uint8_t waitBits;
     asm volatile(
-        "lds r0, %0\n\t"
-        "sbrs r0, %1\n\t"
+        "sei\n\t"
+        "mov %0, %A1\n\t"
+        "or %0, %B1\n\t"
+        "or %0, %C1\n\t"
+        "or %0, %D1\n\t"
+        "cli\n\t"
+        // E may become pending during the last lower-priority handler.
+        // Only the still-pending E vector can win this second opening.
+        "lds r0, %2\n\t"
+        "sbrs r0, %3\n\t"
         "rjmp 1f\n\t"
-        "sbis %2, %3\n\t"
+        "sbis %4, %5\n\t"
         "rjmp 1f\n\t"
         "sei\n\t"
         "nop\n\t"
         "cli\n\t"
         "1:"
-        :
-        : "n" (_SFR_MEM_ADDR(EXTRUDER_TIMSK)), "I" (EXTRUDER_OCIE),
+        : "=&r" (waitBits)
+        : "r" (remaining), "n" (_SFR_MEM_ADDR(EXTRUDER_TIMSK)), "I" (EXTRUDER_OCIE),
           "I" (_SFR_IO_ADDR(TIFR0)), "I" (OCF0A)
-        : "r0", "memory");
+        : "r0", "cc", "memory");
 
     uint32_t delay = 3000U;
-    if (remaining) {
+    if (waitBits) {
         // A CMP continuation is still between motion transactions. Give
         // pending E/PWM/overflow/RX vectors bounded admission opportunities
         // before the correction, too: an earlier E-only gate can otherwise
@@ -847,7 +851,7 @@ ISR(TIMER1_COMPA_vect) {
         }
     }
     // One final compare commit for all nonterminal owners.
-    setMotionTimer(delay, remaining != 0);
+    setMotionTimer(delay, waitBits != 0);
     sbi(TIMSK1, OCIE1A);
 } // ISR(TIMER1_COMPA_vect)
 

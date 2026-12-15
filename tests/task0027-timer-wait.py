@@ -4,11 +4,11 @@ import tempfile
 root=Path(__file__).resolve().parents[1]
 src=(root/'Repetier/HAL.cpp').read_text()
 vector=src.split('ISR(TIMER1_COMPA_vect) {',1)[1].split('} // ISR(TIMER1_COMPA_vect)',1)[0]
-body=vector.split('if (remaining) {',1)[1].split('} else {',1)[0]
+body=vector.split('if (waitBits) {',1)[1].split('} else {',1)[0]
 assert 'StepExecutor::serviceCorrectionBetweenSlots();' in body
 assert 'delay = remaining - 1U;' in body
-assert vector.count('setMotionTimer(delay, remaining != 0);') == 1
-assert vector.index('setMotionTimer(delay, remaining != 0);') < vector.rindex('sbi(TIMSK1, OCIE1A);')
+assert vector.count('setMotionTimer(delay, waitBits != 0);') == 1
+assert vector.index('setMotionTimer(delay, waitBits != 0);') < vector.rindex('sbi(TIMSK1, OCIE1A);')
 assert 'performQueueMove(' not in body and 'performDirectMove(' not in body
 assert 'Printer::extrusionOutput.onIdleTick();' not in body
 assert 'CompareDeadline::remaining(delay, actual, TIFR1 & _BV(OCF1A))' in src

@@ -24,28 +24,25 @@ def section(s, start, end):
     return s[a:s.index(end,a+len(start))]
 
 vector = section(hal, 'static inline __attribute__((always_inline)) uint16_t setTimer(', '} // ISR(TIMER1_COMPA_vect)')+'}\n'
-# Translate only the four exact AVR-only admission fragments. The host
-# checks their state boundary; the linked image proves instruction timing.
-entry_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
-assert vector.count(entry_gate)==2  # Same sequence after CMP.
-assert vector.index('StepExecutor::stoppedBeforeFirstDirectSlot()') < vector.index(entry_gate) < vector.index('    uint32_t delay = 3000U;')
-vector=vector.replace(entry_gate, 'entryOpportunity();', 1)
-# Only compare A may run here. The linked CFG tests verify the two
-# skips. This host fixture models the boundary with no pending E.
+# Translate only the exact AVR-only admission fragments. Simulate the
+# register reduction here. The linked gate proof checks every operand
+# and both skips, including the immediate E-only recheck.
 import hashlib
-i=vector.index('    asm volatile(\n')
+i=vector.index('    uint8_t waitBits;')
 j=vector.index('    uint32_t delay = 3000U;',i)
-assert hashlib.sha256(vector[i:j].encode()).hexdigest()=='e5edd7c0e082055c8e3a0d5577e07f3ed274374476336da34a951036c4269fbc'
-assert i>vector.index('entryOpportunity();')
-vector=vector[:i]+'    assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);\n'+vector[j:]
+assert hashlib.sha256(vector[i:j].encode()).hexdigest()=='d27238d0caa2adab98d90c57ba1c3af3c91504995422a4e561c2fb62c503032c'
+assert i>vector.index('StepExecutor::stoppedBeforeFirstDirectSlot()')
+fold='    const uint8_t waitBits=uint8_t(remaining | (remaining>>8) | (remaining>>16) | (remaining>>24));\n'
+vector=(vector[:i]+'    entryOpportunity();\n    assert(!irq&&!(TIMSK1&_BV(OCIE1A))&&OCR1A==61000);\n'
+        +fold+vector[j:])
 cmp_pre_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
 assert vector.count(cmp_pre_gate)==1
 vector=vector.replace(cmp_pre_gate, 'cmpPreOpportunity();')
-cmp_gate = entry_gate
+cmp_gate = r'asm volatile("sei\n\tnop\n\tnop\n\tnop\n\tcli" ::: "memory");'
 assert vector.count(cmp_gate) == 1
 vector=vector.replace(cmp_gate, 'cmpOpportunity();')
 assert 'asm volatile' not in vector
-normal_dispatch = section(vector, '    uint32_t delay = 3000U;', '    // One final compare commit')
+normal_dispatch = fold + section(vector, '    uint32_t delay = 3000U;', '    // One final compare commit')
 actual = '\n'.join([
     section(queue,'class MoveQueue {','inline const MoveQueue&'),
     'MoveQueue PrintLine::queue; PrintLine PrintLine::direct;',
@@ -281,7 +278,7 @@ static void test(){
     for(unsigned bits=0;bits<256;++bits){
         state={bool(bits&1),bool(bits&2),bool(bits&4),bool(bits&8),bool(bits&16),
                bool(bits&32),bool(bits&64),bool(bits&128)};
-        for(uint32_t remaining:{0u,1u,65535u,640000000u}){
+        for(uint32_t remaining:{0u,1u,65535u,640000000u,256u,65536u,1u<<24,1u<<31}){
             unsigned expected=0;
             uint32_t period=3000;
             if(remaining){expected=0x978;period=remaining-1;}
@@ -303,7 +300,7 @@ static void test(){
             ++count;
         }
     }
-    assert(count==1024);
+    assert(count==2048);
     std::printf("Actual Timer1 owner dispatch: %u action-order/period cases PASS\n",count);
 }
 }
