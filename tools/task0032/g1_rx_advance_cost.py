@@ -1,7 +1,8 @@
-"""Finite exclusive IRQ costs on paired X/E traces.
-Both traces must already have passed the combined motion and RX checker.
-The default uses the 6-line 75 mm/s sweep. With --count 48 or 96, supply
-the corresponding g1_rx_credit_check.py captures at 60 mm/s and offset 0.
+"""Finite exclusive IRQ costs on X/E traces.
+Traces must already have passed the combined motion and RX checker.
+The default uses the 6-line 75 mm/s sweep. For the other lengths use
+g1_rx_credit_check.py at offset 0. Replace --off FILE with --charge to
+also count the G1 foreground work on a single Advance-on credit trace.
 Each comparison includes exactly 3,072 non-prefix Timer1 slot invocations
 plus all true Timer0 E services. The activation-only Timer1 entry and any
 idle Timer1 entries are outside this metric. No independent WCET claim.
@@ -12,7 +13,29 @@ import argparse,hashlib,json,zlib
 from pathlib import Path
 
 
-def trace(path,mode,n=6):
+COUNTS = (12,24,32,48,64,96,128)
+
+
+def foreground(row, n):
+    # Verify each G1's active cycles independently of the foreground log.
+    # Subtract complete outer spans only, including any nested services.
+    commands=row['commandExecutionCosts']
+    assert [c['line'] for c in commands]==list(range(1,n+1))
+    outer=[(v['start'],v['end']) for v in row['irqSpans'] if not v['nested']]
+    assert all(start<end for start,end in outer)
+    assert all(a[1]<=b[0] for a,b in zip(outer,outer[1:]))
+    last=total=0
+    for c in commands:
+        start,end=c['start'],c['end']
+        assert last<=start<end
+        irq=sum(max(0,min(end,y)-max(start,x)) for x,y in outer if x<end and y>start)
+        assert end-start-irq==c['ownCycles']>0
+        total+=c['ownCycles']
+        last=end
+    return total
+
+
+def trace(path,mode,n=6,charge=False):
     data=path.read_bytes()
     doc=json.loads(zlib.decompress(data))
     row,=doc['rows']
@@ -22,7 +45,7 @@ def trace(path,mode,n=6):
     if n==6:
         assert doc['board']=='RF2000' and w['feed']==75
     else:
-        assert n in (48,96) and w['feed']==60 and w['start']==65536 and w['finishMs']==940
+        assert n in COUNTS and w['feed'] in (60,75) and w['start']==65536 and w['finishMs']==940
         assert doc['board']==row['board'] in ('RF1000','RF2000','RF2000v2','RF2000-X44')
         assert doc['kind']==f'credit-{n}' and doc['credit']==127 and not doc['releaseProof']
     assert w['advanceMs']==(20 if mode=='on' else 0)
@@ -67,16 +90,32 @@ def trace(path,mode,n=6):
         inputSha256=row['inputFrameSha256'],work={k:v for k,v in w.items() if k!='advanceMs'})
     if n != 6:
         spec['board']=doc['board']
+    if charge:
+        assert n in COUNTS and mode=='on'
+        scale=row['initialPlanner']['stepsPerMm'][0]
+        assert 152.379 < scale < 152.381
+        # A constant-feed reference, not the duration of an accelerated job.
+        reference=3072*16000000/scale/w['feed']
+        g1=foreground(row,n)
+        result.update(g1Own=g1, partialCycles=g1+result['combined'],
+                      constantFeedReference=reference)
     return result,spec
 
 def main():
     if not __debug__:raise RuntimeError('Assertions required')
     arg=argparse.ArgumentParser(description=__doc__)
     arg.add_argument('--on',type=Path,required=True)
-    arg.add_argument('--off',type=Path,required=True)
-    arg.add_argument('--count',type=int,choices=(6,48,96),default=6)
+    other=arg.add_mutually_exclusive_group(required=True)
+    other.add_argument('--off',type=Path)
+    other.add_argument('--charge',action='store_true')
+    arg.add_argument('--count',type=int,choices=(6,*COUNTS),default=6)
     args=arg.parse_args()
-    on,spec=trace(args.on,'on',args.count)
+    if args.charge and args.count==6:
+        arg.error('--charge requires a credit capture')
+    on,spec=trace(args.on,'on',args.count,args.charge)
+    if args.charge:
+        print(json.dumps(dict(**spec,on=on,releaseProof=False),indent=2))
+        return
     off,control=trace(args.off,'off',args.count)
     assert spec==control
     changes={k:on[k]-off[k] for k in ('timer1Own','meanSlotCpu','timer0EOwn','eServices','combined')}
