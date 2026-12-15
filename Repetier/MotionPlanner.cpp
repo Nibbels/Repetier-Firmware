@@ -406,6 +406,28 @@ inline uint16_t MotionPlanner::limitJunction(const PrintLine& previous, PrintLin
     // Both endpoints of every segment are bounded by that segment's
     // own full-length rest envelope. A reduced entry or a future
     // stop-only exit always has a reachable distance corridor.
+    // Only endpoint rates escape this function. With the same projection
+    // and rest envelope the clipped integer r is attainable on both sides.
+    // In exact arithmetic choose x=(r+0.5)/(max*inverse). For 1<=r<max
+    // and the inverse range below, x and both products are normal floats.
+    // Three binary32 roundings move r+0.5 by <0.023 (max<=31250), so
+    // Q(x)=r < Q(join). Monotonicity gives x<=join. The greatest accepted
+    // speed also projects to r. Keep all jump checks and the general path.
+    using namespace MotionNumericDomain;
+    const uint16_t maximum=previous.stepProfile.vMax;
+    const uint32_t inv=bits(from.invFullSpeed);
+    if (maximum==next.stepProfile.vMax && inv==bits(to.invFullSpeed) &&
+        from.accelerationPrim==to.accelerationPrim && previousSteps==uint32_t(next.stepsRemaining) &&
+        inv>=0x00800000UL && inv<0x77000000UL && maximum && maximum<=31250 &&
+        positive(join) && primaryAccelerationFits(from.accelerationPrim) &&
+        previousSteps && previousSteps<=INT32_MAX) {
+        const uint16_t requested=quantizedProfileRate(join,from.invFullSpeed,maximum);
+        if (requested) {
+            const uint16_t rate=restRateLimit(requested,from.accelerationPrim,previousSteps);
+            next.stepProfile.vStart=rate;
+            return rate;
+        }
+    }
     uint16_t exitRate, entryRate;
     const float first=MotionNumericDomain::limitRestProfileSpeed(join,from.invFullSpeed,
         previous.stepProfile.vMax,from.accelerationPrim,previousSteps,exitRate);
