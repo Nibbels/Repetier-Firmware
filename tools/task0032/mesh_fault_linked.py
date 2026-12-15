@@ -109,7 +109,7 @@ class FaultWitness(MeshLiveWitness):
             self.finish(clock.instruction_pc)
 
     def header_before_readback(self, require_pending):
-        """The earlier powered RF1000 case must still stop during tWR."""
+        """The earlier powered case must still stop during tWR."""
         fg=self.fg;c=fg.c;bus=fg.dms.twi;now=fg.clock.now()
         assert bus.transaction is None and not fg.dms.external_resets
         assert not c.symget('TwiTransfer::active_',2) and not c.symget('TwiTransfer::activeBuffer_',2)
@@ -154,7 +154,7 @@ class FaultWitness(MeshLiveWitness):
             assert in_storage,'sticky loss not admitted inside live storage'
             assert last['status']==0x10 and len(received)==1
             assert self.loss['cycle']<clock.now()
-            control=self.powered and c.img.board=='RF1000' and offered[0]['start']==POWERED_FAULT_START
+            control=self.powered and offered[0]['start']==POWERED_FAULT_START
             storage['storageAtTerminal']=self.header_before_readback(not control)
             endpoint='actual PrintJob::Terminal::Transport publication (before cutoff suffix)'
         power_witness={}
@@ -190,8 +190,10 @@ def replay_fault_case(mod,img,irq,transport,mode,control_order='early',powered=F
     # Keep the original 107 ms input. The first run separately requires
     # a real pending program even when terminal service at 107 ms is later.
     starts=(POWERED_FAULT_START if powered else FAULT_START,)
-    if powered and img.board=='RF1000':
-        starts=(106*16000,) if mode=='M112' else (106*16000,POWERED_FAULT_START)
+    if powered and mode=='sticky-FE':
+        starts=(106*16000,POWERED_FAULT_START)
+    elif powered and img.board=='RF1000' and mode=='M112':
+        starts=(106*16000,)
     return [row for start in starts for row in _fault_at(
         mod,img,irq,transport,mode,control_order,powered,start)]
 
