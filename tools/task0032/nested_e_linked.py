@@ -1655,7 +1655,34 @@ def timer5_renewal_outcomes(img, p):
     return outcomes
 
 
-def timer5_progress_read_outcomes(img, p):
+def check_preceding_timer3_read(p):
+    """RF1000 phase 63: a separate heater stamp preceded the guard read.
+
+    Check the full latch witness before dropping order-only fields for
+    comparison. This case gets no deadline or final-state normalization.
+    """
+    from avr_peripherals import NormalTimer
+    ties = p['timer16ReadCoincidences']
+    assert [t['timer'] for t in ties] == [3, 5], 'unexpected mixed timer reads'
+    tie, guard = ties
+    initial = p['initialState']
+    assert 'finalCpuAndSramWithEarlyStampSha256' not in p
+    assert 'timer5RenewalOutcomes' not in p
+    first, last = tie['firstCycle'], tie['lastCycle']
+    assert 0 < first and first + 1 == last < guard['firstCycle'] <= p['stopCycle']
+    clock = NormalTimer(16, 256, initial['sharedTimerPrescalerPhase'],
+                        initial['timer3Counter'], initial['timer3Ocr'])
+    early, late = clock.counter_at(first - 1), clock.counter_at(last)
+    assert (late - early) & 65535 == 1
+    assert (early, late) == (tie['beforeClock'], tie['afterClock'])
+    assert initial['timer16ReadOrder'] in ('early-before-clock', 'late-after-clock')
+    before = initial['timer16ReadOrder'] == 'early-before-clock'
+    assert tie['clockOrder'] == ('before' if before else 'after')
+    assert tie['logicalAccessBoundary'] == (first if before else last)
+    assert tie['selected'] == (early if before else late), 'heater stamp latch'
+
+
+def timer5_progress_read_outcomes(img, p, tie):
     """Prove an ambiguous read of the existing permission, not a renewal.
 
     #1991/X44 reaches watchdogProgressLive() at the clock boundary. The
@@ -1664,7 +1691,6 @@ def timer5_progress_read_outcomes(img, p):
     normalize the subsequent OCR write: it is not derived from this read.
     """
     from avr_peripherals import NormalTimer
-    tie, = p['timer16ReadCoincidences']
     write, = p['timer5DeadlineWrites']
     reset, = p['watchdogResetInstructions']
     read_pc = int(tie['readPc'], 16)
@@ -1840,14 +1866,18 @@ def assert_hardware_order_agreement(cases, img, *, failure_path=None, final_stat
         order = p['initialState']['adcStartTieOrder']
         assert p['adc'] == adc_by_order.setdefault(order, p['adc']), 'timer latch changed ADC execution'
         if 'watchdogResetInstructions' in p and any(t['timer'] == 5 for t in p['timer16ReadCoincidences']):
-            tie, = p['timer16ReadCoincidences']
+            ties = p['timer16ReadCoincidences']
+            if len(ties) != 1:
+                check_preceding_timer3_read(p)
+            tie = ties[-1]
             read_pc = int(tie['readPc'], 16)
             owner, = (name for name in img.symbols if name.startswith('tryThermalWatchdogFeed('))
             start = img.symbols[owner]
             if start <= read_pc < start + img.sizes[owner]:
+                assert len(ties) == 1, 'mixed renewal not proven'
                 p['timer5RenewalOutcomes'] = timer5_renewal_outcomes(img, p)
             else:
-                p['timer5ProgressReadOutcomes'] = timer5_progress_read_outcomes(img, p)
+                p['timer5ProgressReadOutcomes'] = timer5_progress_read_outcomes(img, p, tie)
     comparable=copy.deepcopy(cases)
     for case in comparable:
         p=case['actualPeripherals']

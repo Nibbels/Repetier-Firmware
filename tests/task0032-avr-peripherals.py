@@ -497,6 +497,42 @@ def foreground_progress_read_order():
         if before_renewal:
             # One latch value would return false at the real guard boundary.
             rejects('progress guard changed', lambda: changed(('initialState','timer5Ocr',0), late+4))
+            # RF1000 phase 63 exposed two independent timer reads. The
+            # heater stamp is overwritten before the final comparison.
+            cases = copy.deepcopy(cases)
+            for case in cases:
+                p = case['actualPeripherals']
+                p.pop('timer5ProgressReadOutcomes')
+                p['initialState'].update(timer3Counter=0xfc00, timer3Ocr=[0,0,0])
+                before = p['initialState']['timer16ReadOrder'] == 'early-before-clock'
+                edge = 4609 * 256
+                p['timer16ReadCoincidences'].insert(0, dict(
+                    timer=3, firstCycle=edge-1, lastCycle=edge, beforeClock=3584, afterClock=3585,
+                    selected=3584 if before else 3585, logicalAccessBoundary=edge-1 if before else edge,
+                    clockOrder='before' if before else 'after'))
+            assert_hardware_order_agreement(cases, img)
+            for case in cases:
+                p = case['actualPeripherals']
+                assert p['timer5ProgressReadOutcomes']['noDeadlineNormalization']
+                assert p['timer5DeadlineWrites'][0]['value'] == deadline
+            ties = cases[1]['actualPeripherals']['timer16ReadCoincidences']
+            for path, value in ((('timer16ReadCoincidences',), ties[::-1]),
+                                (('timer16ReadCoincidences',), ties + ties[1:]),
+                                (('timer16ReadCoincidences',0,'selected'), 3584),
+                                (('timer16ReadCoincidences',0,'logicalAccessBoundary'), edge-1),
+                                (('timer16ReadCoincidences',0,'clockOrder'), 'before'),
+                                (('timer16ReadCoincidences',1,'selected'), early),
+                                (('timer16ReadCoincidences',1,'readPc'), hex(start+8)),
+                                (('timer5DeadlineWrites',0,'value'), deadline+1),
+                                (('finalCpuAndSramSha256',), 'different')):
+                rejects('', lambda: changed(path, value))
+            # Even a consistent change of all three real deadline witnesses
+            # must fail the cross-order comparison.
+            rows = copy.deepcopy(cases)
+            p = rows[1]['actualPeripherals']
+            p['timer5DeadlineWrites'][0]['value'] = p['timer5']['ocr'][0] = deadline+1
+            p['watchdogResetInstructions'][0]['deadline'] = deadline+1
+            rejects('hardware-order sensitivity', lambda: assert_hardware_order_agreement(rows, img))
 
 
 def batch_stamp_comparison():
