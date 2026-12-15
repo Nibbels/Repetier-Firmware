@@ -10,6 +10,14 @@ Die beobachtete Interruptsperre von Takt 4.849.245 bis 4.849.530 schließt den Z
 
 [Canonical #2901](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49517232029), [Native #1337](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49517232102) und [Simulation #1857](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49517232027) gehören zum Testmerge `2a9faa7748b776846e344bdc8363e7fd20c6e409`. Die folgenden Ergebnisse zu #2899 und dessen Transportfällen sind keine Abnahme dieses neuen Programms.
 
+### Reproduktion und übrige Lastfälle auf #2899
+
+Der [Prüfer](https://github.com/Nibbels/Repetier-Firmware/tree/add30a9cacbd599976bf87a4e992e1cabb884ba1/tools/task0032) bindet das unveränderte Empfangsmodell und die genaue Eingabe. `g1_rx_fifo_counterexample.py` mit dem Archiv #2899 und dem Pfad zum Prüfstand als Argumente erkennt genau eine Verletzung. Er akzeptiert nur den Abbruch an der FIFO-Prüfung mit vollständiger Nutzlast, den gemessenen Vektoreintritten und der zugehörigen Interruptsperre. Für ein Folgeprogramm ist zusätzlich `--capture` mit dem vollständigen Lauf `RF2000.sweep.on.40.z` nötig. Dort muss jeder Abstand positiv und das Schieberegister frei von Wartezeiten sein.
+
+Die übrigen **107 von 108** Lastfälle wurden einzeln nachgeprüft. 105 enden regulär, zwei mit Softwareverlust. Alle acht erzwungenen Stillstände und ihre 56 Gegenproben bestehen. Bei festem ADC sind über alle Startphasen 69 von 78 Fällen vollständig bestätigt, acht enden bei 75 mm/s mit Verlust, einer verletzt die FIFO-Bedingung. Bei 60 mit Advance beträgt der Rückstand 114 / 113 / 114 / 91, ohne Advance 82 / 84 / 83 / 84. Bei 75 mit Advance trifft der erste Verlust die Kommentarbytes 449 / 419 / 430 / 480, ohne Advance 568 / 559 / 542 / 551.
+
+Die 16 gemischten E-Verläufe bestehen einschließlich der 384 Gegenproben. Der separate Prüfstand verwendet dafür die geprüften Quellbereiche von `joint-chain-window.py` aus 88b52f42. Die frühere Referenzbindung wies die geänderte Austrittsbedingung zurück. Beim Vergleich mit #2896 bleiben Rückpulse, Stopps, maximale ausstehende E-Schritte und Queue-Stand am Prüfpunkt gleich. Das Quittungsfenster verkürzt sich elfmal und verlängert sich fünfmal. Die Differenzen reichen von −17.344 bis +3.264 Takten.
+
 ## Referenz und Prüfumfang
 
 Referenz ist [Canonical #2896](Task0032-rx-gap-proof.md#programme-und-speicher) zum Testmerge `21829f32fed1340932aa39daf84830a968c50d51`. Die Originaldatei ist im [Nachweis zu #282](Task0032-rx-gap-proof.md) hinterlegt. Die Main-Programme vom Folgetag unterscheiden sich im M115-Datum und den zugehörigen HEX-Prüfsummen.
@@ -27,6 +35,8 @@ Die [Phasen](https://github.com/Nibbels/Repetier-Firmware/actions/runs/495073993
 Die neue Host-Gegenprobe erkennt den doppelten Aufruf auf 88b52f42 und eine absichtlich entfernte Endprüfung bei zulässigem Start. Die Prüfungen für frische Messwerte, ADC-Commit, SenseOffset-Auswahl, CMP-Auswahl, vollständiges Homing, Pause und Maschinenfehler bestehen lokal. Vor einer Auswahl sind Aufwand, Messalter, Zeitabstände und RX-Reserve im gelinkten Programm zu vergleichen. Die kalte Heizphase allein belegt den zulässigen SenseOffset-Pfad nicht.
 
 [Canonical #2900](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49509935349) scheitert bei aktivem Heizer am RF1000. Beim Rahmenfehler nach 107 ms ist die Programmierung des Mesh-Headers beim terminalen Sperren bereits abgeschlossen. Die Diagnose am Teilarchiv 16867200600 zeigt bei 106 und 107 ms denselben Schreib-STOP bei 1.644.833 und Ende der Programmierung bei 1.724.833 Takten. Die Sperre erfolgt bei 1.711.800 bzw. 1.727.911. Beide Fälle erfordern eigene Erwartungen, unveränderte RAM-Daten, ausschließlich abgelehnte Abfragen und die Kontrolle des vollständigen EEPROM-Inhalts. Bisher sind dies lokale Teilprüfungen. [Prüfung der Temperaturdaten beim DMS-Dienst](https://github.com/Nibbels/Repetier-Firmware/blob/b6af284dbbec50281d68ad278b04f79ca0d4b2e7/tools/task0032/g1_rx_gauge_linked.py).
+
+[36bb0c78](https://github.com/Nibbels/Repetier-Firmware/commit/36bb0c784314429329274aafc0b817e21cac8616) verändert nur die Tests. Die Varianten schreiben vor dem Start fest, ob die Programmierung beim Sperren aussteht oder abgeschlossen ist. Beide vertauschten Erwartungen scheitern lokal. [Canonical #2902](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49518516837), [Native #1338](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49518516896) und [Simulation #1858](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49518516874) gehören zu `a7c466af8c2481516c4abe25b90ce01f695491b0`.
 
 ## PR-Prüfungen und Originale
 
