@@ -205,7 +205,7 @@ void checkForPeriodicalActions(FirmwareState state) {
                 assert(Printer::inactivity.waitActive());
         }
         ++clockMs;
-        assert(++blockingWaitVisits <= UsbSerial::receiveCapacity);
+        assert(++blockingWaitVisits <= 127);
         if (!arrivingDuringWait.empty()) {
             rxFeed(arrivingDuringWait);
             arrivingDuringWait.clear();
@@ -683,7 +683,7 @@ void promotedQuarantine() {
 }
 void stageLoss(const std::string& mode) {
     if(mode=="stage-ring"){
-        rxFeed(std::string(127,'q'));rxByte('9');
+        rxFeed(std::string(255,'q'));rxByte('9');
         assert(UsbSerial::lossFlags()&1);
     }else{
         rxFeed("G1 X");GCodeInput::readFromSerial();
@@ -1281,10 +1281,10 @@ void boundedReceive() {
     // In a healthy checked binary stream, discard idle NULs within the
     // ordinary per-visit budget, then decode the next frame without resync.
     const auto next = binary({0x83,0x10,0,0,3,0,105,0});
-    feed(std::string(UsbSerial::receiveCapacity + 1, '\0') + next);
+    feed(std::string(128, '\0') + next);
     const auto before = incoming.size();
     canonicalLoop();
-    assert(before - incoming.size() == UsbSerial::receiveCapacity);
+    assert(before - incoming.size() == 127);
     assert(replies.empty() && !GCodeInput::peekCurrentCommand());
     readReply("ok 3\r\n");
     assert(GCodeInput::peekCurrentCommand()->isV2());
@@ -1638,7 +1638,7 @@ void panelMotionHandoff() {
     assert(commandQueue.full() && !maintenanceOpen && hostTakeovers == 2);
     rxFeed(numbered("N3 M112"));
     try {
-        for (unsigned visit=0; visit<UsbSerial::receiveCapacity; ++visit)
+        for (unsigned visit=0; visit<127; ++visit)
             canonicalLoop();
     } catch (const EmergencyReached&) {
         assert(dispatchedCommands == 4 && commandQueue.full());
@@ -1775,6 +1775,11 @@ int main(int argc, char** argv) {
     const std::string scenario = argv[1];
     UsbSerial::begin();
     if(scenario.compare(0,7,"prefix-")==0)emergencyPrefixReplay(scenario);
+    else if(scenario.compare(0,8,"backlog-")==0) {
+        unsigned count, head, mode, text;
+        assert(std::sscanf(argv[1], "backlog-%u-%u-%u-%u", &count, &head, &mode, &text) == 4);
+        emergencyBacklog(count, head, mode, text);
+    }
     else if(scenario=="stage-ring"||scenario=="stage-fe"||scenario=="stage-dor"||scenario=="stage-upe")stageLoss(scenario);
     else if(scenario.compare(0,9,"priority-")==0) emergencyPriority(scenario.substr(9));
     else if(scenario=="stage-before"||scenario=="stage-after"||scenario=="stage-m110"||scenario=="stage-m112")stageBoundary(scenario);

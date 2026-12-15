@@ -104,8 +104,7 @@ def generated(src, position_test=True):
     ack = body(serial, "struct PendingAck") + ";"
     caps = "\n".join((
         "struct UsbSerial {",
-        line(read("UsbSerial.h"), "static constexpr uint8_t receiveBufferSize"),
-        line(read("UsbSerial.h"), "static constexpr uint8_t receiveCapacity"),
+        line(read("UsbSerial.h"), "static constexpr uint8_t hostReceiveCredit"),
         "static bool tryWriteSpan(const char* p,uint8_t n) { output.append(p,n); return true; } };",
         "struct MoveQueue {" + line(read("MoveQueue.h"), "static constexpr uint8_t capacity") + "};",
         "struct GCodeInput {" + line(read("GCodeInput.h"), "static constexpr uint32_t keepAliveIntervalMs") + "};",

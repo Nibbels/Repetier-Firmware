@@ -46,17 +46,24 @@ static void take(uint8_t byte) {
     assert(UDR0==byte);
 }
 static void rx() {
-    static_assert(UsbSerial::receiveCapacity==127, "fixed RX usable capacity");
-    for(unsigned phase=0;phase<128;++phase) {
+    static_assert(UsbSerial::receiveCapacity==255, "fixed RX usable capacity");
+    static_assert(UsbSerial::hostReceiveCredit==127 && UsbSerial::receiveVisitLimit==127,
+                  "RX storage may not change host credit or foreground budget");
+    for(unsigned phase=0;phase<256;++phase) {
         UsbSerial::begin();
         for(unsigned i=0;i<phase;++i) { put(uint8_t(i)); assert(UsbSerial::read()==int(i)); }
-        for(unsigned i=0;i<127;++i) put(uint8_t(i+17));
+        for(unsigned i=0;i<255;++i) {
+            put(uint8_t(i+17));
+            const auto view=UsbSerial::snapshotReceive();
+            assert(view.tail==phase && view.size==i+1 && !UsbSerial::lossFlags());
+            assert(view[uint8_t(i)]==uint8_t(i+17));
+        }
         auto view=UsbSerial::snapshotReceive();
-        assert(view.tail==phase && view.size==127 && !UsbSerial::lossFlags());
-        for(unsigned i=0;i<127;++i) assert(view[uint8_t(i)]==uint8_t(i+17));
+        assert(view.tail==phase && view.size==255 && !UsbSerial::lossFlags());
+        for(unsigned i=0;i<255;++i) assert(view[uint8_t(i)]==uint8_t(i+17));
         put(0xee);
         assert(UsbSerial::lossFlags()==1 && UsbSerial::transportFailed());
-        for(unsigned i=0;i<127;++i) assert(UsbSerial::read()==uint8_t(i+17));
+        for(unsigned i=0;i<255;++i) assert(UsbSerial::read()==uint8_t(i+17));
         put(0xdd);
         assert(UsbSerial::read()==-1 && UsbSerial::lossFlags()==1);
     }
@@ -265,7 +272,8 @@ static void resetProbe() {
     markerFreePrefix=0;
     faultAfter=0;
     serialReceive=ReceiveSession{};
-    previewedHead=0xff;
+    previewedSize=0;
+    admittingFrame=false;
     pendingAck=PendingAck{};
     recovery=ResendPolicy{};
     ackDeadline=AckPublicationDeadline{};
@@ -327,7 +335,7 @@ static void callerBoundaries() {
 static void retainedFullFrame() {
     // Isolate the capacity guard from the other reasons to stop. Let the
     // test resend hook leave a full frame in place with no fault yet.
-    for(unsigned tail=0;tail<128;++tail) {
+    for(unsigned tail=0;tail<256;++tail) {
         resetProbe();
         for(unsigned i=0;i<tail;++i) { put('x'); assert(UsbSerial::read()=='x'); }
         for(unsigned i=0;i<96;++i) put('M');
@@ -344,7 +352,7 @@ static void retainedFullFrame() {
 static void emptyAfterByte() {
     // A valid high octet in a partial ASCII command is distinct from
     // read() returning -1 immediately afterwards. Exercise every RX tail.
-    for(unsigned tail=0;tail<128;++tail) {
+    for(unsigned tail=0;tail<256;++tail) {
         resetProbe();
         for(unsigned i=0;i<tail;++i) { put('x'); assert(UsbSerial::read()=='x'); }
         put('M'); put(0xff);
@@ -362,7 +370,7 @@ static void commentBoundaries() {
     // wrap and compare the ordinary reader to the framer used by preview.
     for (bool partial : {false,true}) for (unsigned b=0;b<256;++b) {
         resetProbe();
-        for(unsigned n=0;n<126;++n) { put('x'); assert(UsbSerial::read()=='x'); }
+        for(unsigned n=0;n<254;++n) { put('x'); assert(UsbSerial::read()=='x'); }
         if(partial) put('G');
         put(';');
         GCodeInput::readFrame();
@@ -381,15 +389,21 @@ static void commentBoundaries() {
     }
     // Inject sticky FE from the actual RX ISR at every position in a
     // full ring. No second read may follow, even in discarded text.
-    for(unsigned n=1;n<=127;++n) {
+    for(unsigned n=1;n<=255;++n) {
         resetProbe();
         put(';');
-        for(unsigned i=1;i<127;++i) put('x');
-        markerFreePrefix=127;
+        for(unsigned i=1;i<255;++i) put('x');
+        markerFreePrefix=255;
         faultAfter=n;
-        GCodeInput::readFrame();
+        for(unsigned seen=0;seen<n;seen+=127) {
+            GCodeInput::readFrame();
+            if(n>seen+127) {
+                assert(!UsbSerial::lossFlags() && faultAfter==n-seen-127);
+                assert(UsbSerial::snapshotReceive().size==255-seen-127);
+            }
+        }
         assert(UsbSerial::lossFlags()==_BV(FE0) && !faultAfter);
-        assert(UsbSerial::snapshotReceive().size==127-n && markerFreePrefix==127-n);
+        assert(UsbSerial::snapshotReceive().size==255-n && markerFreePrefix==255-n);
         assert(!offered && !overflows && frame.comment && !frame.length);
     }
 }
@@ -449,7 +463,7 @@ static void terminalAndDeadline() {
 
 int main() {
     rx(); tx(); report(); checksums(); frames(); callerBoundaries(); retainedFullFrame(); emptyAfterByte(); commentBoundaries(); terminalAndDeadline();
-    std::puts("CU-040: 128 RX phases, 12288 TX span cases, 65540 retirements, report and V1/V2/ASCII frame boundaries, 582 read/574 preview splits, 128 retained full-frame stops, 128 empty/0xff splits, 512 comment bytes and 127 FE cuts, 64 terminal/deadline occupancies PASS");
+    std::puts("CU-040: 256 RX phases, 12288 TX span cases, 65540 retirements, report and V1/V2/ASCII frame boundaries, 582 read/574 preview splits, 256 retained full-frame stops, 256 empty/0xff splits, 512 comment bytes and 255 FE cuts, 64 terminal/deadline occupancies PASS");
 }
 """
 
@@ -541,8 +555,10 @@ int main() {
 compile_controls = (
     ("non-power-of-two", "UsbSerial.h", "transmitBufferSize = 64",
      "transmitBufferSize = 96", "UART ring size must be a power of two"),
-    ("one-slot-ring", "UsbSerial.h", "receiveBufferSize = 128",
+    ("one-slot-ring", "UsbSerial.h", "receiveBufferSize = 256",
      "receiveBufferSize = 1", "UART ring size must be a power of two"),
+    ("too-wide-ring", "UsbSerial.h", "receiveBufferSize = 256",
+     "receiveBufferSize = 512", "UART ring indices must fit in one byte"),
     ("oversized-report", "ThermalEmergencyReport.h", "maxLineBytes = 63",
      "maxLineBytes = 64", "Emergency line must fit in one TX span"),
     ("larger-ring", "UsbSerial.h", "transmitBufferSize = 64",

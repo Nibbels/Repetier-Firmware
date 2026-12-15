@@ -36,7 +36,7 @@ void emergencyPriority(const std::string& mode) {
         Commands::checkForPeriodicalActions(Processing);
         rxByte('\n');
         try {
-            for (unsigned visit=0;visit<UsbSerial::receiveCapacity;++visit)
+            for (unsigned visit=0;visit<127;++visit)
                 Commands::checkForPeriodicalActions(Processing);
         } catch (const EmergencyReached&) {
             assert(!dispatchedCommands && replies.empty());
@@ -68,9 +68,10 @@ void emergencyPriority(const std::string& mode) {
     const std::string start="M3900\n";
     const std::string queued=borrowed ? numbered("N1 M117 keep this M112 text") :
         numbered("N1 G1 X1")+numbered("N2 G1 X2");
-    // The next incoming packet begins at byte index 126 and wraps the RX ring.
-    const unsigned padding=(126+128-(start.size()+queued.size())%128)%128;
+    // The next incoming packet begins at byte index 254 and wraps the RX ring.
+    const unsigned padding=(254+256-(start.size()+queued.size())%256)%256;
     rxFeed(std::string(padding,'\n'));
+    canonicalRead();
     canonicalRead();
     assert(!UsbSerial::available() && replies.empty());
     rxFeed(start); canonicalLoop();
@@ -91,7 +92,7 @@ void emergencyPriority(const std::string& mode) {
         assert(!dispatchedCommands && replies==initialReplies);
         rxByte(emergency.back());
         try {
-            for (unsigned visit=0;visit<UsbSerial::receiveCapacity;++visit) canonicalLoop();
+            for (unsigned visit=0;visit<127;++visit) canonicalLoop();
         } catch (const EmergencyReached&) {
             assert(hostZOffsetScan && !dispatchedCommands && replies==initialReplies);
             assert(GCodeInput::peekCurrentCommand()==front);
