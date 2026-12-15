@@ -1,0 +1,39 @@
+name: Task0032 extra linked RX phases
+on:
+  push:
+    branches: [task/Task0032-rx-replay]
+    paths:
+      - .github/workflows/task0032-rx-phases.yml
+      - tools/task0032/g1_rx_capture.py
+permissions:
+  contents: read
+  actions: read
+jobs:
+  capture:
+    if: github.repository == 'Nibbels/Repetier-Firmware'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch existing Canonical 2896 for the phase comparison
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16821977520/zip" > "$RUNNER_TEMP/firmware.zip"
+          echo "6e2b9c66a746dd73076171c6ce96de932b5583e6aaa223c1b7dd254937b63562  $RUNNER_TEMP/firmware.zip" | sha256sum --check
+      - name: Collect heated RF2000 traces using the original linked images
+        run: python3 -B tools/task0032/g1_rx_capture.py "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures" ${{ matrix.part }}
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          path: ${{ runner.temp }}/captures/
+          name: rx-phase-${{ github.sha }}-${{ matrix.part }}
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
