@@ -110,12 +110,14 @@ SenseOffsetService beginSenseOffsetService(uint32_t now) {
 void finishSenseOffsetService(const SenseOffsetService& before, uint32_t now, uint8_t events) {
     auto& controller = Printer::senseOffsetControl;
     auto& offset = Printer::zOffset;
-    bool thermal = senseThermalReady(HAL::timeInMilliseconds());
+    // An ineligible start already revokes this observation. Only a
+    // previously eligible conversion needs another readiness check here.
+    bool thermal = before.eligible && senseThermalReady(HAL::timeInMilliseconds());
     int32_t endBalance;
     {
         InterruptProtectedBlock lock;
         endBalance = Printer::extrusionOutput.nominalBalanceLocked();
-        if (!before.eligible || !thermal || !senseContextLocked() || (events & StrainGauge::Failed))
+        if (!thermal || !senseContextLocked() || (events & StrainGauge::Failed))
             controller.revokeObservationLocked();
     }
 

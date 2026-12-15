@@ -105,6 +105,10 @@ def main(adc_cuts=False):
     control = read("SenseOffsetControl.h")
     mutations = [
         ("selected", pressure, control, files["fresh-thermal.inc"], None),
+        ("omit-eligible-thermal-recheck", replace(pressure,
+             "    bool thermal = before.eligible && senseThermalReady(HAL::timeInMilliseconds());",
+             "    bool thermal = before.eligible;"),
+         control, files["fresh-thermal.inc"], "ineligible boundary admitted a trigger"),
         ("reuse-zero-demand", pressure,
          replace(replace(control, "        observation_ = Observation::Collecting;\n        positiveSteps_ = 0;",
                          "        observation_ = Observation::Collecting;"),
@@ -213,7 +217,7 @@ def main(adc_cuts=False):
             result = subprocess.run([str(executable)], cwd=build, capture_output=True, text=True, timeout=30)
             assert result.returncode == -6 and expected in result.stderr, (name, result.returncode, result.stdout, result.stderr)
             (build / filename).write_text(files[filename])
-    print("fresh runtime: thirteen compiled demand/confirmation/debt/gap/Lower/Z/thermal/age/queued-rate/dirty-footer/direct/manual/pressure negative controls rejected PASS")
+    print("fresh runtime: fourteen compiled demand/confirmation/debt/gap/Lower/Z/thermal/age/queued-rate/dirty-footer/direct/manual/pressure negative controls rejected PASS")
 
 
 if __name__ == "__main__":

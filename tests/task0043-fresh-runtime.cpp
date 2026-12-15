@@ -87,7 +87,8 @@ struct TemperatureController {
     float currentTemperatureC=210,targetTemperatureC=210;
     bool calibrated=true;
     bool defect=false,decoupled=false;
-    bool pidCalibrationValid()const{return calibrated;}
+    mutable unsigned readinessChecks=0;
+    bool pidCalibrationValid()const{++readinessChecks;return calibrated;}
     bool heatingRequested()const{return targetTemperatureC>=40;}
     bool isSensorDefect(){return defect;}bool isSensorDecoupled(){return decoupled;}
     uint16_t maximumTargetC(){return 275;}uint16_t effectiveCutoffC(){return 280;}
@@ -410,7 +411,27 @@ static void lowerAndOffsetSettlement(){
      c.targetPublishedLocked(99);c.observeSettlementLocked(500,false);assert(c.offsetReadyLocked());}
     std::puts("fresh runtime: pending Lower survives lifecycle/reset races; actual rounded-same CMP publication and one-shot fresh Z PASS");
 }
+static void thermalEndCheck(){
+    // A cold start cannot admit a trigger, even if the driver returns
+    // with an eligible hotend. A warm start must recheck after the driver.
+    for(bool warm:{false,true}){
+        reset();
+        auto& t=hotend.tempControl;
+        auto& control=Printer::senseOffsetControl;
+        t.currentTemperatureC=warm?210:110;
+        const auto before=beginSenseOffsetService(clockMs);
+        assert(before.eligible==warm);
+        t.currentTemperatureC=warm?110:210;
+        t.readinessChecks=0;
+        finishSenseOffsetService(before,clockMs,StrainGauge::Started);
+        assert(!control.serviceCleanLocked()&&"ineligible boundary admitted a trigger");
+        assert(t.readinessChecks==unsigned(warm)&&"wrong number of thermal rechecks");
+        assert(!acceptedConversions&&!Printer::zOffset.senseMicrometers());
+    }
+    std::puts("fresh runtime: rejected cold starts and rechecked eligible starts PASS");
+}
 static void thermalBeforeOverwrite(){
+    thermalEndCheck();
     reset();while(acceptedConversions<9)tick();
     duringConversion=+[]{clockMs+=TemperatureReading::displayMaxAgeMs+1;};
     ThermalEmergency::SensorObservation next;next.publishedAt=clockMs+TemperatureReading::displayMaxAgeMs+1;
