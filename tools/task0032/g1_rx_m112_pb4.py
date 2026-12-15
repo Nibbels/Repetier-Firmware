@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent TX replay check from serial dispatch through the first low PB4 latch.
+"""Independent RF2000 replay check from serial dispatch through the first low PB4 latch.
 
 Pass the bound meter, archive and g1_rx_m112.py --pb4 output (7640, 0, --feed 75)."""
 from copy import deepcopy
@@ -23,17 +23,33 @@ def evidence(path):
 
 doc,w=evidence(stream)
 assert doc['sources']=={p.name:sha(p.read_bytes()) for p in (root/'g1_rx_m112.py', *sorted((meter/'tools/task0032').glob('*.py')))}
-assert doc['archive']==sha(archive.read_bytes())=='218e5d10d02d2ff7069dbc5c5637a94902494c4995a930bee5ef526c8bb147d5'
-assert doc['sha']=='8e271144f8f29182ad297401c0c6c03137d77967'
+# Static independently extracted ELF and call-site pins for each build.
+# Include calls both above and below 64 KiB. AVR stores return word addresses.
+pins={
+    '8e271144f8f29182ad297401c0c6c03137d77967':(
+        '218e5d10d02d2ff7069dbc5c5637a94902494c4995a930bee5ef526c8bb147d5',
+        '34e140e06eb34ddf019169dd045245c93867eef92e269621aba5c9098000c7b1',
+        0x224c6,0x1e76c,0x2a736,0x2cd70,0x2bd54,8135819,138,249),
+    'f79b3a1a2a81e1ac013421d4a03aaa8d055ff775':(
+        'bfff8c566c32400dfcf06a1b208b119b4d339819c728035c8ada2fd8e0f9bdf1',
+        '8b2c429282b8b36452227defb301ddc8e65e8df6c865c2c3d00858ed08bb8693',
+        0x7f1a,0x1e76c,0x28524,0x2ab74,0x29b42,8134311,113,460),
+    '78ed867e0081e759f50866adb9c38223bc86d8eb':(
+        '1a03924dd3b1b2146d18615c6cd507398bcc3ee22754cd83c9b78c24095ea7fe',
+        '5f7d894124dec3997167cd20464c82bee308e9716088b70df16d1d4b7d5fb355',
+        0x7f1a,0x1e76c,0x28524,0x2ab74,0x29b42,8146554,115,167),
+}
+digest,elf_digest,entry,reset,fail,caller,guard,at,peak,gap=pins[doc['sha']]
+assert doc['archive']==sha(archive.read_bytes())==digest
 assert not doc['releaseProof'] and (doc['comments'],doc['offset'],doc['feed'])==(7640,0,75)
-assert w['pc']=='0x224c6' and w['cycle']==8135819 and w['rawReturn']=='0x1e77e'
+assert w['pc']==hex(entry) and w['cycle']==at and w['rawReturn']==hex(reset+18)
 assert w['masked'] and w['lossFlags']==w['terminal']==w['heaterLeaseFailed']==0
 assert w['rxBytes']==w['consumed']==7758 and len(w['grants'])==len(w['watchdog'])==5
 assert w['active'][-1]=='GCodeInput::readFrame()'
 r,=doc['rows']
 with ZipFile(archive) as z:
     elf=z.read('RF2000/build/Repetier.ino.elf')
-    assert doc['elf']==sha(elf)=='34e140e06eb34ddf019169dd045245c93867eef92e269621aba5c9098000c7b1'
+    assert doc['elf']==sha(elf)==elf_digest
     assert b'#define X4_PIN 10' in z.read('RF2000/build/sketch/Pins.h')
 # Locate the executable .text in the AVR ELF, independent of disassembly.
 assert elf[:6]==b'\x7fELF\x01\x01'
@@ -46,20 +62,23 @@ assert text[3]==0
 flash=elf[text[4]:text[4]+text[5]]
 img=Image(archive,'RF2000')
 assert bytes(img.flash[:len(flash)])==flash
-assert img.symbols['Commands::emergencyStop()']==0x224c6
-assert img.find('::resetFromSerial()')==0x1e76c and img.find('::failHeaterLease()')==0x2a736
-assert img.code[0x2cd70][:3]==(4,'call',('0x1e76c',))
-assert img.code[0x1e77a][:3]==(4,'call',('0x224c6',))
-assert img.code[0x224d8][:3]==(4,'call',('0x2a736',))
-assert img.code[0x2a740][:3]==(2,'cbi',('0x05','4'))
-for addr,raw in ((0x2cd70,'0e94b6f3'),(0x1e76c,'cf93cfb7f8940f94aa5e811102c00f946312'),
-                 (0x224c6,'9fb7f8948091230b8150863080f0109255050f949b53'),
-                 (0x2a736,'81e08093720810927e052c98')):
-    code=bytes.fromhex(raw)
-    assert flash[addr:addr+len(code)]==code,(hex(addr), flash[addr:addr+len(code)].hex(),raw)
+assert img.symbols['Commands::emergencyStop()']==entry
+assert img.find('::resetFromSerial()')==reset and img.find('::failHeaterLease()')==fail
+assert img.code[fail+10][:3]==(2,'cbi',('0x05','4'))
+
+def call(at_pc,target):
+    assert img.code[at_pc][:3]==(4,'call',(hex(target),))
+    assert 0<=target<0x40000 and target%2==0
+    return struct.pack('<HH',0x940e|(target>>17),(target>>1)&65535)
+
+for addr,code in ((caller,call(caller,reset)),
+                  (reset,bytes.fromhex('cf93cfb7f894')+call(reset+6,guard)+
+                   bytes.fromhex('811102c0')+call(reset+14,entry)),
+                  (entry,bytes.fromhex('9fb7f8948091230b8150863080f010925505')+call(entry+18,fail)),
+                  (fail,bytes.fromhex('81e08093720810927e052c98'))):
+    assert flash[addr:addr+len(code)]==code,(hex(addr), flash[addr:addr+len(code)].hex(),code.hex())
 # Boundary entering each instruction and the boundary after CBI.
-pc_sequence=[0x224c6,0x224c8,0x224ca,0x224ce,0x224d0,0x224d2,0x224d4,
-             0x224d8,0x2a736,0x2a738,0x2a73c,0x2a740,0x2a742]
+pc_sequence=[entry+i for i in (0,2,4,8,10,12,14,18)]+[fail+i for i in (0,2,6,10,12)]
 durations=[1,1,2,1,1,1,2,5,1,2,2,2]
 assert [img.code[k][1] for k in pc_sequence[:-1]]==[
     'in','cli','lds','subi','cpi','brcs','sts','call','ldi','sts','sts','cbi']
@@ -71,21 +90,21 @@ def stack_after_call(before,after,ret):
 
 def check(obs):
     assert obs['status']=='entered' and obs['ordinaryFrame'] and obs['heaterHigh']
-    assert (obs['start'],obs['entry'],obs['last'])==(8064000,8135819,8071656)
-    assert obs['entryPc']=='0x224c6' and obs['serialCall']=='0x1e77a'
-    assert (obs['latency'],obs['peak'],obs['gap'],obs['unread'])==(71819,138,249,0)
+    assert (obs['start'],obs['entry'],obs['last'])==(8064000,at,8071656)
+    assert obs['entryPc']==hex(entry) and obs['serialCall']==hex(reset+14)
+    assert (obs['latency'],obs['peak'],obs['gap'],obs['unread'])==(at-8064000,peak,gap,0)
     seq=obs['boundaries']
-    assert seq[0]['pc']==0x1e76c and seq[0]['returns'][-1]==0x2cd74
-    assert seq[0]['stack'].startswith((0x2cd74//2).to_bytes(3,'big').hex())
-    assert [v['pc'] for v in seq[:5]]==[0x1e76c,0x1e76e,0x1e770,0x1e772,0x2bd54]
+    assert seq[0]['pc']==reset and seq[0]['returns'][-1]==caller+4
+    assert seq[0]['stack'].startswith(((caller+4)//2).to_bytes(3,'big').hex())
+    assert [v['pc'] for v in seq[:5]]==[reset,reset+2,reset+4,reset+6,guard]
     assert all(not v['sreg']&128 for v in seq[3:])
-    assert seq[-15]['pc']==0x1e776 and seq[-14]['pc']==0x1e77a
+    assert seq[-15]['pc']==reset+10 and seq[-14]['pc']==reset+14
     assert bytes.fromhex(seq[-14]['regs'])[24]==0
     trace=seq[-13:]
     assert [v['pc'] for v in trace]==pc_sequence
     start=trace[0]['cycle']
-    stack_after_call(seq[-14],trace[0],0x1e77e)
-    stack_after_call(trace[7],trace[8],0x224dc)
+    stack_after_call(seq[-14],trace[0],reset+18)
+    stack_after_call(trace[7],trace[8],entry+22)
     assert start==obs['entry'] and trace[-1]['cycle']==obs['firstLow']
     assert [b['cycle']-a['cycle'] for a,b in zip(trace,trace[1:])]==durations
     for i,v in enumerate(trace):
