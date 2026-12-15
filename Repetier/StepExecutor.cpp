@@ -631,7 +631,10 @@ uint32_t StepExecutor::startQueuedEnergy(PrintLine& move) {
     return initializeQueuedEnergy(move,0);
 }
 
+// Timer1 alone owns this latch. Clear it also at every repeat and resume.
+static bool queuedOnRamp;
 uint32_t StepExecutor::initializeQueuedEnergy(PrintLine& move, uint16_t entry) {
+    queuedOnRamp=false;
     auto& clock=stepClocks[FOR_QUEUE];
     // ticks already holds the attained energy, including the fraction
     // lost if the previous floor root were squared again.
@@ -667,13 +670,6 @@ uint32_t StepExecutor::queuedNextBoundary(const PrintLine& move, uint32_t target
     const uint32_t left=uint32_t(move.stepsRemaining-1);
     const uint32_t drop=move.lookahead.accelerationPrim<<1;
     const auto& clock=stepClocks[FOR_QUEUE];
-    // A nondecreasing request below the reserved exit cannot hit the
-    // braking cap. Even the flattened falling cap is at least the exit.
-    // The admitted limits give before + drop < 31250^2 + 2048000000.
-    if (clock.ticks<=targetEnergy && targetEnergy<=queuedExitEnergy) {
-        const uint32_t next=clock.ticks+drop;
-        return next<targetEnergy ? next : targetEnergy;
-    }
     // Both before and target are already <= the immutable ceiling.
     // boundedReducedEnergy never exceeds max(before,target), so a
     // separate ceiling multiply and clamp cannot change its result.
@@ -687,8 +683,15 @@ uint32_t StepExecutor::queuedNextBoundary(const PrintLine& move, uint32_t target
     // A temporarily reduced rate may recover only up to the exit.
     if (clock.steps==UINT32_MAX && cap>clock.ticks)
         cap=clock.ticks>queuedExitEnergy ? clock.ticks : queuedExitEnergy;
-    return PreparedQueuedProfile::boundedReducedEnergy(clock.ticks,drop,cap,
+    const uint32_t end=PreparedQueuedProfile::boundedReducedEnergy(clock.ticks,drop,cap,
         targetEnergy);
+    // On the ordinary braking envelope the next cap is end - drop.
+    // No target can legally request more braking, or exceed the cap.
+    // Exclude the two flattened profiles and the unbounded ceiling.
+    // An unbounded cap cannot equal a legal end (at most 31250²).
+    if (end==cap && clock.steps && clock.steps!=UINT32_MAX && cap!=UINT32_MAX)
+        queuedOnRamp=true;
+    return end;
 }
 
 static uint16_t queuedFloorRoot(uint32_t energy) {
@@ -742,7 +745,15 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
     // Thereafter target zero without changing the existing stop envelope.
     const uint16_t targetRate=queuedBrakeRequested()?0:queuedCadencePeriod;
     const uint32_t targetEnergy=uint32_t(targetRate)*targetRate;
-    const uint32_t end=queuedNextBoundary(move,targetEnergy);
+    uint32_t end;
+    if (queuedOnRamp) {
+        end=clock.ticks-(move.lookahead.accelerationPrim<<1);
+    } else if (clock.ticks<=targetEnergy && targetEnergy<=queuedExitEnergy) {
+        const uint32_t next=clock.ticks+(move.lookahead.accelerationPrim<<1);
+        end=next<targetEnergy ? next : targetEnergy;
+    } else {
+        end=queuedNextBoundary(move,targetEnergy);
+    }
     if (end==PreparedQueuedProfile::invalidEnergy) return 0;
     // The target-rate equality avoids a square root on steady cruise.
     const uint16_t nextRoot=end==clock.ticks?clock.peak:
