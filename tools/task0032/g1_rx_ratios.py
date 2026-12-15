@@ -65,7 +65,9 @@ def reader(meter, target, trial=None):
             sys.path.pop(0)
         assert matrix.HERE == src
         check_binding(meter, trial, matrix)
-    if variant in ('three','axis','entry'):
+    if variant == 'fold':
+        owner_sha = 'cf07f7e28cafd7f8732e1510b0a3235484dbcc13cc1c306a0a27d35d9b3ad88d'
+    elif variant in ('three','axis','entry'):
         owner_sha = '66d8b41ffdd7c39cb9fa694ea65dabc27aadbb599cd86c79ecb4b8697acfd82a'
     elif variant == 'plateau':
         owner_sha = '1a8771069bf1f0fda5f5382c14c2cce24647ac6bca32a3e1dad50d8169b1f091'
@@ -84,11 +86,18 @@ def reader(meter, target, trial=None):
     assert sha256(path.read_bytes()).hexdigest() == SCOPE
     source = path.read_text()
     pins = dict(PINS)
-    if variant in ('three','axis'):
+    if variant in ('three','axis','fold'):
         pins.update(JUNCTION)
-    if variant == 'axis':
+    if variant in ('axis','fold'):
         pins['MotionPlanner.cpp'] = (JUNCTION['MotionPlanner.cpp'][0],
                                      '327d5ea65af7e33a086234763cedcdc71f18554d8712d031da0904610b426f38')
+    if variant == 'fold':
+        # Four useful slot instructions, unchanged exclusive E recheck.
+        # A latched braking cap already fixes the complete next energy.
+        pins['HAL.cpp'] = (pins['HAL.cpp'][0],
+                           '72d33c75509af975369e015d22c0e488b8ebc302b1c1cd770248071d1b479c56')
+        pins['StepExecutor.cpp'] = (pins['StepExecutor.cpp'][0],
+                                    '854f1487e98b850c8b8c5a972ad38b2ca5929e2be5c6aa765e5bc2868e2cf371')
     for name, (old, new) in pins.items():
         if name == 'HAL.cpp' and variant in ('three','entry','axis','grant'):
             new = HEATER_HAL['grant' if variant == 'grant' else 'three']

@@ -25,6 +25,8 @@ BUILDS = {
              'e3d7597c7fedbc72b396767213a6acc5f3963f23'),
 }
 TRIALS = {
+    'fold': '287bcd533b0f2e3c156512ae9cc60ce3ecc699ab',
+    'curve': 'e058368274b230aefb02854371d9239e70a975b3',
     'axis': '3b8187123c5851084856e3159c45cb94dc803743',
     'entry': 'e8a93250ff67f7846d7e51fa9f10180fc3c945c8',
     'three': '81d1a8180aecd5f4e1f35553b9c6ab837fe9348c',
