@@ -20,8 +20,9 @@ import zipfile
 import zlib
 
 PRODUCER = Path(__file__).with_name('g1_rx_credit.py')
-ORIGINAL = 'd8f1dac1adfe3ba304f5374866ced5d78addc935061adb7143409b538fc29111'
+ORIGINAL = '0c2a7a314a4fe7f75dd23fd8856748cd866f525d529837221abe1039f4366aac'
 CLOCK = 16_000_000
+COUNTS = (12, 24, 32, 48, 64, 96, 128)
 
 
 def digest(path):
@@ -279,7 +280,7 @@ def main():
     ap.add_argument('--sha256',help='expected capture hash')
     ap.add_argument('--guard',type=int,choices=(128,160),default=160)
     ap.add_argument('--board')
-    ap.add_argument('--count',type=int,choices=(48,96))
+    ap.add_argument('--count',type=int,choices=COUNTS)
     ap.add_argument('--feed',type=int,choices=(60,75))
     ap.add_argument('--advance',choices=('off','on'))
     ap.add_argument('--offset',type=int)
@@ -316,7 +317,7 @@ def main():
     w=doc['work']
     actual=dict(board=doc['board'],count=w['count'],feed=w['feed'],advance=doc['advance'],
                 offset=w['start']-65536,finish=w['finishMs'])
-    assert actual['count'] in (48,96) and actual['feed'] in (60,75)
+    assert actual['count'] in COUNTS and actual['feed'] in (60,75)
     assert actual['board'] in run.BOARDS and actual['advance'] in ('on','off')
     for opt in opts:
         if getattr(a,opt) is not None:

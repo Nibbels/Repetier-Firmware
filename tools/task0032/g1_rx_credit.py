@@ -72,7 +72,7 @@ def self_test(run):
     initial = dict(stepsPerMm=[run.f32(152.38), run.f32(152.38), 1280., 280.],
                    prefixEndpointXYZ=[1144, 1000, 1000], moveTargetFloats=[0.]*11,
                    extrusionPlannerFloats=[0.]*3)
-    for count in (48, 96):
+    for count in (12, 24, 32, 48, 64, 96, 128):
         for feed in (60, 75):
             for advance in ('off', 'on'):
                 w = make_work(run, argparse.Namespace(count=count, feed=feed,
@@ -106,7 +106,7 @@ def self_test(run):
         pass
     else:
         raise AssertionError('inconsistent empty queue accepted')
-    print('OK: 8 manifest/initial-credit cases + synthetic joins, queue gap, mutation. No AVR run.')
+    print('OK: 28 manifest/initial-credit cases + synthetic joins, queue gap, mutation. No AVR run.')
 
 
 def describe(r, a, w, digest):
@@ -152,7 +152,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--meter', type=Path, required=True)
     ap.add_argument('--self-test', action='store_true')
-    ap.add_argument('--count', type=int, choices=(48, 96), default=96)
+    ap.add_argument('--count', type=int, choices=(12, 24, 32, 48, 64, 96, 128), default=96)
     ap.add_argument('--board', default='RF2000')
     ap.add_argument('--feed', type=int, choices=(60, 75), default=60)
     ap.add_argument('--advance', choices=('off', 'on'), default='on')
