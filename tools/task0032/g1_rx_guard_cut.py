@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""RF2000-X44/150. Require the exact 2909 guard cut AND an expiry cut.
+"""RF2000-X44. Require the pinned guard cut AND a separate expiry cut.
 
 Run with the meter from g1_rx_joint.py, the original ZIP and a fresh work
-directory. Reassemble run 8 with --original pointing at its stall trace.
+directory. Reassemble runs 8 or 11 with --original pointing at its stall trace.
 The historical sticky-flag check is unchanged. The second input starts
 exactly one character later and must pass it, with all seven controls.
 """
 from argparse import ArgumentParser
+from dataclasses import dataclass
 from hashlib import sha256
 import importlib.util
 import json
@@ -16,18 +17,42 @@ import tempfile
 from zipfile import ZipFile
 import zlib
 
-FROZEN = 'fb13adfd6c5c636016a2ecb5e4c2a5e6c012b512c4d49cb8cd9aa387f2575e97'
 BOARD = 'RF2000-X44'
-ELF = '683d19d1b17faefb3184c2e609307cd07a053c37470368d279770cc1c2c759cf'
 
 
-def guarded(p, stall, reads):
+@dataclass(frozen=True)
+class Witness:
+    sha: str
+    elf: str
+    raw: str
+    feed: int
+    pc: int
+    first: int
+    left: int
+    pin: int
+
+
+CASES = {
+    '518d6339a31ee7afe4c2a32ad414c6914d258ff326250b6d60b0d64d35208e2c': Witness(
+        'b9137506e93b537b9f9953c8eebf504b9a688bee',
+        '683d19d1b17faefb3184c2e609307cd07a053c37470368d279770cc1c2c759cf',
+        'fb13adfd6c5c636016a2ecb5e4c2a5e6c012b512c4d49cb8cd9aa387f2575e97',
+        150, 0x13e7e, 4829354, 3, 4829389),
+    'e8c7656184bd803b5251983ee5704b4b8ea49f931e200daebd09f767b061bc3f': Witness(
+        'd0c32793471d2a6393b3570d657b9ae65271dae9',
+        '85e1b00a99d4490df20c3eaa45907f0e841c8518d7d60c9d233e93382b210159',
+        'fcaae80e99ea9a0742558172f264876af2a665a2bb0779cda7f90a7e4ee8525f',
+        75, 0x24d60, 4829353, 0, 4829388),
+}
+
+
+def guarded(p, stall, reads, case, edge):
     # Reconstruct the coherent OCR5A and TCNT5 samples, including both bus
     # cycles of each LDS. No match or rollover occurs between read and cut.
     assert len(reads)==4
     for i,(addr,start,end,pc,value,flags,counter,compare,vector) in enumerate(reads):
-        assert addr==(0x128,0x129,0x124,0x125)[i] and pc==0x13e7e+4*i
-        assert start==4829354+2*i and end==start+1 and vector==22
+        assert addr==(0x128,0x129,0x124,0x125)[i] and pc==case.pc+4*i
+        assert start==case.first+2*i and end==start+1 and vector==22
         assert counter==start//256==end//256==p['timer5']
         assert compare==p['deadline5'] and flags==p['flag5'] and not flags&2
         assert 0<=value<=255
@@ -35,7 +60,7 @@ def guarded(p, stall, reads):
     timer=reads[2][4]+256*reads[3][4]
     assert p['timer3']==p['timer5']==p['clock']//256==timer
     assert deadline==p['deadline5']==p['watchdog'][0]['deadline']==p['deadlines'][0]['value']
-    assert 1<=deadline-timer<=4
+    assert 0<=deadline-timer==case.left<=4
     assert len(p['grants'])==2 and len(p['watchdog'])==len(p['deadlines'])==1
     assert not p['flag3']&2 and p['deadline3']==p['grants'][-1]['deadline']>timer+4
     assert (p['vector'],p['mask'],p['attempt'],p['fault'],p['duty'])==(22,2,0,1,0)
@@ -43,7 +68,16 @@ def guarded(p, stall, reads):
     assert (stall['mask'],stall['duty'])==(2,255)
     high,low=p['heaterEdges']
     assert high[1] and not low[1] and high[0]<low[0]
-    assert (deadline-4)*256<=reads[2][1]<reads[3][2]<low[0]<p['clock']<deadline*256
+    assert low[0]==case.pin
+    assert (deadline-4)*256<=reads[2][1]<reads[3][2]<low[0]<p['clock']
+    # NormalTimer raises OCF5A on the edge following equality. The guard
+    # may already cut while TCNT5 == OCR5A. No extra CPU cycle is allowed
+    # on either frozen path. Also pin next_flag(2) from the live timer.
+    assert edge==(deadline+1)*256
+    if case.left:
+        assert p['clock']<deadline*256
+    else:
+        assert deadline*256<=reads[0][1] and p['clock']<edge
     wdr=p['watchdog'][0]['cycle']
     assert 199*16000 < deadline*256-wdr <= 200*16000
     assert wdr<p['grants'][-1]['cycle']<=stall['start']<reads[0][1]
@@ -51,8 +85,11 @@ def guarded(p, stall, reads):
     start=(deadline-12500)*256
     spans=p['irqSpans']
     live=[v for v in spans if v.get('partial')]
-    assert [(v['vector'],v['nested']) for v in live]==[(17,False),(22,True)]
-    assert live[0]['start']==p['foreground'][-1][1]<live[1]['start']<reads[0][1]
+    shape=[(17,False),(22,True)] if case.left else [(22,False)]
+    assert [(v['vector'],v['nested']) for v in live]==shape
+    assert live[0]['start']==p['foreground'][-1][1]
+    if len(live)>1:assert live[0]['start']<live[1]['start']
+    assert live[-1]['start']<reads[0][1]
     assert all(v['end']==p['clock'] for v in live)
     intervals=p['foreground']+[[s['start'],s['end']] for s in spans if not s['nested']]
     # No time beyond Cut is observable. Account through the actual endpoint.
@@ -69,10 +106,11 @@ def guarded(p, stall, reads):
 def replay(meter, archive, evidence, work, original=None):
     import g1_progress_stall as st
     from peripheral_fixture import linked_watchdog_guard
-    assert st.SHA=='b9137506e93b537b9f9953c8eebf504b9a688bee'
-    assert st.DIGEST==sha256(archive.read_bytes()).hexdigest()
+    case=CASES[sha256(archive.read_bytes()).hexdigest()]
+    assert st.SHA==case.sha and CASES[st.DIGEST]==case
     setup=st.Stalled.setup
     reads=[]
+    edges=[]
     def observe(self,fg,*args):
         setup(self,fg,*args)
         per=fg.peripherals
@@ -82,13 +120,14 @@ def replay(meter, archive, evidence, work, original=None):
             if now>=4828211 and addr in (0x124,0x125,0x128,0x129,0x3a):
                 reads.append([addr,now,end,pc,value,per.t5.flags,per.t5.counter,per.t5.ocr[0],per.current['vector']])
                 if addr==0x124:
-                    assert linked_watchdog_guard(fg.c.img,pc)==0x13e7e
+                    assert linked_watchdog_guard(fg.c.img,pc)==case.pc
+                    edges.append(per.t5.next_flag(2))
             return value
         per.read=read
     path=work/'guard.z'
     st.Stalled.setup=observe
     try:
-        st.run(archive,evidence,BOARD,path,150)
+        st.run(archive,evidence,BOARD,path,case.feed)
     except AssertionError as error:
         # Only the documented old sticky-flag assertion is a negative witness.
         import traceback
@@ -99,12 +138,13 @@ def replay(meter, archive, evidence, work, original=None):
     finally:
         st.Stalled.setup=setup
     data=zlib.decompress(path.read_bytes())
-    assert sha256(data).hexdigest()==FROZEN
+    assert sha256(data).hexdigest()==case.raw
     if original is not None:assert data==zlib.decompress(original.read_bytes())
     doc=json.loads(data)
-    assert (doc['board'],doc['feed'],doc['elf'])==(BOARD,150,ELF)
+    assert (doc['board'],doc['feed'],doc['elf'])==(BOARD,case.feed,case.elf)
     p,s=doc['cut'],doc['stall']
-    def check():return guarded(p,s,reads)
+    assert len(edges)==1
+    def check():return guarded(p,s,reads,case,edges[0])
     result=check()
     mutants=[(p,'duty',255),(p,'flag5',p['flag5']|2),(p,'flag3',p['flag3']|2),
              (p,'fault',0),(p,'heaterEdges',p['heaterEdges'][:1]+[[reads[2][1],False]]),
@@ -112,7 +152,11 @@ def replay(meter, archive, evidence, work, original=None):
              (reads[2],4,reads[2][4]-2),(reads[0],4,reads[0][4]+2),
              (reads[2],3,reads[2][3]+2),(reads[2],1,reads[2][1]+1),
              (p,'irqSpans',p['irqSpans'][:-1]),(p,'foreground',p['foreground'][:-1])]
-    assert sum(st.reject(check,*x) for x in mutants)==len(mutants)==13 and check()==result
+    assert len(mutants)==13
+    if not case.left:
+        mutants.extend([(edges,0,edges[0]-256),(p,'clock',edges[0]),
+                        (p['heaterEdges'][1],0,case.pin+1),(p,'timer5',p['timer5']-1)])
+    assert sum(st.reject(check,*x) for x in mutants)==len(mutants) and check()==result
     source=Path(st.__file__).read_text()
     assert source.count('start=65536, finish')==1
     shifted=work/'shifted.py'
@@ -120,9 +164,13 @@ def replay(meter, archive, evidence, work, original=None):
     spec=importlib.util.spec_from_file_location('shifted',shifted)
     module=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    late=module.run(archive,evidence,BOARD,work/'sticky.z',150)
-    assert late['rejected']==7 and late['elf']==ELF
-    return dict(guard=result,reads=reads,guardRejected=len(mutants),frozen=FROZEN,
+    late=module.run(archive,evidence,BOARD,work/'sticky.z',case.feed)
+    assert late['rejected']==7 and late['elf']==case.elf
+    if not case.left:
+        # An equality cut is after the start of the compare plateau.
+        result['pastCompare']=-result.pop('early')
+        result['beforeFlag']=edges[0]-result['pinLow']
+    return dict(guard=result,reads=reads,guardRejected=len(mutants),frozen=case.raw,
                 shiftedBy=640,expiry=late,releaseProof=False)
 
 
@@ -135,8 +183,13 @@ if __name__=='__main__':
     sys.path.insert(0,str((a.meter/'tools/task0032').resolve()))
     a.work.mkdir(parents=True,exist_ok=False)
     with tempfile.TemporaryDirectory() as tmp,ZipFile(a.archive) as z:
-        assert sha256(a.archive.read_bytes()).hexdigest()=='518d6339a31ee7afe4c2a32ad414c6914d258ff326250b6d60b0d64d35208e2c'
-        z.extractall(tmp)
+        assert sha256(a.archive.read_bytes()).hexdigest() in CASES
+        # Do not unpack unrelated reports (over 700 MB on 2913).
+        for name in z.namelist():
+            if (name in ('summary.json','task0032/linked-transport.json','task0032/irq-cpu.json')
+                    or name.endswith('/build/Repetier.ino.elf')
+                    or '/build/sketch/' in name and name.endswith(('.h','.cpp','.ino','.hpp','.S'))):
+                z.extract(name,tmp)
         r=replay(a.meter,a.archive,Path(tmp),a.work,a.original)
     (a.work/'guard-check.json').write_text(json.dumps(r,indent=2))
     print(r['guard'],r['expiry']['cut'],flush=True)
