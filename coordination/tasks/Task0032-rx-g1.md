@@ -178,3 +178,42 @@ Flash ist die belegte Größe einschließlich Padding. Extra bezeichnet den Abst
 [M112-Prüfer 1d734167](https://github.com/Nibbels/Repetier-Firmware/commit/1d7341671eeddd925d8f47b42a0a4f7645c0ca6a). Geprüft auf TX, Kombination und Horizont mit je 14 negativen Kontrollen, Decoder der CALL-Ziele und direktem Vergleich der Instruktionsbytes im ELF. Nach 7.640 Kommentarbytes bei 75, B64, Versatz null liegen zwischen erstem Bit und PB4 Low 71.840 / 70.332 / 82.575 Takte. Jeweils 21 davon nach Eintritt. Spitzen 138 / 113 / 115 und UART +249 / +460 / +167. Die kürzere Rampenrechnung garantiert keinen früheren Eintritt. Beim RF1000 besteht der Horizontversuch beide Speicherzeitlagen, bei 106 ms noch 14 NACKs während des Schreibens, bei 107 ms 15 NACKs und abschließender ACK nach vollständiger Programmierung. X44 zeigt 18 bzw. 15 UDR-Lesungen in TX-Frames.
 
 Der 96er-Fall ergibt mit Horizont 166,04 bzw. 165,07 G1/s bis zum letzten ACK bzw. zur letzten Ausführung. 37,90 mm/s in der Mitte, 30,63 insgesamt. Im langen TX-Staufenster 59.714.569 bis ausschließlich 60.122.395 verarbeitet die Kombination 331 von 510 neuen Bytes, startet mit 21 und endet mit 200 Bytes Rückstand. Die Kosten umfassen 291.638 Timer1-Takte und insgesamt 377.340 IRQ-Takte. Die hohe Spitzenbelegung wird damit nachvollziehbar.
+
+## Weitere lange Phasen
+
+Gleicher gelinkter RF2000-Versuch wie oben mit B64, Advance, 75 mm/s angefordert und 20.000 Kommentarbytes je Sekunde. Alle vier Starts auf f79b3a1a verarbeiten 10.112 Bytes bei höchstens 127 pro Besuch, 3.072 X und netto 384 E. Die letzten zwei freien Plätze sind kein Nachweis für andere Startzeiten.
+
+| Versatz in Takten | Spitze von 255 | UART-Reserve in Takten |
+|---:|---:|---:|
+| 0 | 250 | 462 |
+| 640 | 228 | 424 |
+| 4.096 | 221 | 246 |
+| 16.000 | 253 | 462 |
+
+Der einzelne Horizontversuch 78ed867e erreicht bei Versatz 0 eine Spitze von 173 und UART +416. Alle neun kurzen Kontrollen bestehen. Spitze und Reserve für B64 bei den vier Startzeiten in Tabellenreihenfolge 121/+167, 123/+243, 131/+124 und 132/+245. Bei B160 125/+261, ohne Advance 107/+118, Rampe bei 60 mit Versatz 320 104/+251, heiß bei 60 und 75 jeweils 78/+194 und 160/+184.
+
+## Zuordnung der G1-Kosten
+
+[Unabhängige Auswertung](https://github.com/Nibbels/Repetier-Firmware/tree/501117e5338e12e79236d6e09ccd80c440513284/tools/task0032) am gelinkten RF2000 f79b3a1a mit Hostkredit 127 und 60 mm/s angefordert. Mittleres Fenster mit 1.536 X-Schritten. Timer1, übrige Interrupts und Vordergrund sind disjunkt. Die drei letzten Spalten sind Teilmengen des Vordergrundes. Alle Kosten in AVR-Takten.
+
+| G1 | Gesamt | Timer1 | andere IRQ | Vordergrund | G1-Ausführung | DMS | LCD |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 48 | 3.796.203 | 1.958.478 | 384.261 | 1.453.464 | 0 | 459.152 | 30.415 |
+| 96 | 4.254.943 | 2.240.738 | 487.352 | 1.526.853 | 1.146.021 | 41.282 | 13.865 |
+
+Bei 48 ist vor dem Fenster alles veröffentlicht. Aus den Perioden folgen 59,97 mm/s, beobachtet werden 42,49 in der Mitte und 37,22 über den ganzen Weg. 1.068.702 Takte vergehen bis zur jeweiligen Zählerprobe. Sie lassen sich wegen des 3.000-Takte-Zweigs nicht pauschal abziehen. Bei 96 kommen 34 Veröffentlichungen im Fenster hinzu. Die Perioden entsprechen 52,29 mm/s, beobachtet 37,90 und 30,66. Die 2.728.090 IRQ-Takte übersteigen bereits die rund 2.688.017 Takte für 60 mm/s. Die G1-Ausführung belegt 26,93 %, DMS und LCD zusammen 1,30 %. Eine Abschaltung beider Dienste würde diese Lücke allein nicht schließen. Diese Anteile gelten für die gemessene Dienstfolge. Bei 48 nutzt DMS mehr freie Zeit. Die notwendige Rate für 0,21 mm beträgt rund 286 G1/s. Bis zum letzten ACK bzw. zur letzten Ausführung erreicht der 96er-Fall 165,18 bzw. 164,31 G1/s.
+
+## Reserve ohne Funktionsverlust
+
+[Entwurf #288](https://github.com/Nibbels/Repetier-Firmware/pull/288) 794091f12a0e9ea61f1bbd496d2ed204b0006ef5 enthält #287, den Horizontversuch, [gemeinsame Scantexte](https://github.com/Nibbels/Repetier-Firmware/commit/14b8fd12c8608ab19d49863b0804fbe4f0f93d98) und [Motorabschaltung ohne erzwungenes Inlining](https://github.com/Nibbels/Repetier-Firmware/commit/794091f12a0e9ea61f1bbd496d2ed204b0006ef5). Lokales Bild 3b00ddfde62dabbedc378aaec908ef78d64f8835, Repetier ead27a8f9e987f7db23bef6cb49dcd14177988f2, Archiv e4b3056464a56b0ebdde4292ab8ee0b6d0d487c276bd3ba3df6cd86f2bc6ec25. Getrennte Versuche ab Horizont jeweils mit nur einer der beiden Änderungen, Repetier 9257b54571154440be77a70c913782666214dd64 und 3441f3209575388e3f21aca42db54a01f72cdfbf. Extra nach beiden Reserven wie oben, statisches SRAM unverändert. Alle Werte in Bytes.
+
+| Board | Horizont | nur Texte | nur Motoren | zusammen #288 | Extra | statisches SRAM |
+|---|---:|---:|---:|---:|---:|---:|
+| RF1000 | 246.804 | 246.000 | 246.116 | 245.312 | 8.384 | 5.591 |
+| RF2000 | 253.696 | 252.892 | 253.000 | 252.196 | 1.500 | 5.723 |
+| RF2000v2 | 253.658 | 252.852 | 252.960 | 252.158 | 1.538 | 5.743 |
+| RF2000-X44 | 248.614 | 247.810 | 247.918 | 247.114 | 6.582 | 5.591 |
+
+ScanProbe und EventLogText verwenden dieselben 20 Meldungen und zehn Hinweise. Hostkontrolle der 256 Drahtwerte einschließlich unbekannter Werte. [ELF-Prüfer](https://github.com/Nibbels/Repetier-Firmware/blob/501117e5338e12e79236d6e09ccd80c440513284/tools/task0032/scan_labels_linked.py) prüft in beiden Varianten mit gemeinsamer Tabelle alle Texte und 80 Zeigerbytes. Pro Bild und Board werden alle 484 Einzelmutationen erkannt. Die Abschaltfunktionen für X/Y/Z bleiben statische Funktionen mit denselben Sperren und Aufrufstellen. Der Linker kann sie für main und disableAllSteppersNow teilen. 23 verschiedene lokale Hostprüfungen der Kombination bestanden, darunter Ereignisprotokoll, LCD, Maschinenfehler, CMP, Rückabwicklung, Transport und G1. Beide Einzelversuche und Kombination bestehen jeweils vier AVR-, Recovery-, Transport- und IRQ-Prüfungen. Vor main, im bedingten Vordergrundpfad, bei den IRQ-Stackwerten und bei der bedingten Timer1-Obergrenze ergeben sich exakt die Horizontwerte aus der Tabelle oben. Die konkreten Zeitlagen werden separat geprüft.
+
+CI [#2907](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49584400134), [#1343](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49584400083) und [#1863](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49584400244). Kein Integrationsnachweis.
