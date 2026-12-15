@@ -2,7 +2,7 @@
 """Bind a clean fixed AVR meter to the tested paired image, without rebuilding.
 
 Run in a fresh directory with ../paired (the tested merge), ../fixsim (4e6ec3cb)
-and a SHA256-checked Canonical archive. Only the seven sketch witnesses and
+and a SHA256-checked Canonical archive. Only the nine sketch witnesses and
 summary are extracted here. The capture runner reads the actual ZIP separately.
 Use --trial plateau only for the reviewed constant-period executor.
 """
@@ -31,7 +31,7 @@ def bind_joint(archive, digest, fixed, source, trial='paired'):
         meta = json.loads(z.read('summary.json'))
         assert not meta['failures'] and len(meta['targets']) == 4
         z.extract('summary.json', root)
-        for name in ('HAL.cpp','UsbSerial.h','GCodeInput.cpp','Commands.cpp',
+        for name in ('MotionPlanner.cpp','MotionNumericDomain.h','HAL.cpp','UsbSerial.h','GCodeInput.cpp','Commands.cpp',
                      'Printer.cpp','StepExecutor.cpp','PressureFeatures.cpp'):
             z.extract('RF2000/build/sketch/' + name, root)
     bind(fixed, 'meter', 'paired', trial=trial)
@@ -75,6 +75,6 @@ if __name__ == '__main__':
     arg.add_argument('digest')
     arg.add_argument('fixed', type=Path)
     arg.add_argument('source', type=Path)
-    arg.add_argument('--trial', choices=('paired','plateau'), default='paired')
+    arg.add_argument('--trial', choices=('paired','plateau','grant','three'), default='paired')
     args = arg.parse_args()
     bind_joint(args.archive, args.digest, args.fixed, args.source, args.trial)
