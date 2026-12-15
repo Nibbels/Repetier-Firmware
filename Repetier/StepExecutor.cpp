@@ -724,38 +724,44 @@ uint32_t StepExecutor::armQueuedEnergy(PrintLine& move) {
     // Activation admitted these immutable bounds; each successful
     // arm keeps energy <= ceiling and publishes its exact floor root.
     if (move.stepsRemaining<=0) return 0;
-    const uint16_t scale=move.primaryAxis<=Y_AXIS ? Printer::digitCompensation.intervalScale():0;
-    if (queuedCadenceScale!=scale) {
-        queuedCadenceScale=scale;
-        const uint16_t maximum=move.stepProfile.vMax;
-        queuedCadencePeriod=scale ? uint16_t(uint32_t(maximum)*1024UL/scale):maximum;
-    }
-    // Consume an already armed slot before applying a new brake request.
-    // Thereafter target zero without changing the existing stop envelope.
-    const uint16_t targetRate=queuedBrakeRequested()?0:queuedCadencePeriod;
-    const uint32_t targetEnergy=uint32_t(targetRate)*targetRate;
     uint32_t end;
+    uint16_t nextRoot=0;
+    // On the latched braking envelope only one energy is reachable.
+    // With n slots left, 0 < n < horizon and ticks = exit + drop*n.
+    // Period reuse and rest-to-rest are impossible. The next activation,
+    // repeat or resume invalidates the cached scale before using it again.
     if (queuedOnRamp) {
         end=clock.ticks-(move.lookahead.accelerationPrim<<1);
-    } else if (clock.ticks<=targetEnergy &&
-               (targetEnergy<=queuedExitEnergy ||
-                (clock.steps && uint32_t(move.stepsRemaining)>clock.steps))) {
-        // With a positive horizon, remaining > horizon means the next
-        // boundary is still uncapped. Zero and UINT32_MAX are the two
-        // flattened profiles. Neither can enter by this distance check.
-        const uint32_t next=clock.ticks+(move.lookahead.accelerationPrim<<1);
-        end=next<targetEnergy ? next : targetEnergy;
     } else {
-        end=queuedNextBoundary(move,targetEnergy);
+        const uint16_t scale=move.primaryAxis<=Y_AXIS ? Printer::digitCompensation.intervalScale():0;
+        if (queuedCadenceScale!=scale) {
+            queuedCadenceScale=scale;
+            const uint16_t maximum=move.stepProfile.vMax;
+            queuedCadencePeriod=scale ? uint16_t(uint32_t(maximum)*1024UL/scale):maximum;
+        }
+        // Consume an already armed slot before applying a new brake request.
+        const uint16_t targetRate=queuedBrakeRequested()?0:queuedCadencePeriod;
+        const uint32_t targetEnergy=uint32_t(targetRate)*targetRate;
+        if (clock.ticks<=targetEnergy &&
+            (targetEnergy<=queuedExitEnergy ||
+             (clock.steps && uint32_t(move.stepsRemaining)>clock.steps))) {
+            // With a positive horizon, remaining > horizon means the next
+            // boundary is still uncapped. Zero and UINT32_MAX are the two
+            // flattened profiles. Neither can enter by this distance check.
+            const uint32_t next=clock.ticks+(move.lookahead.accelerationPrim<<1);
+            end=next<targetEnergy ? next : targetEnergy;
+        } else {
+            end=queuedNextBoundary(move,targetEnergy);
+        }
+        if (end==clock.ticks) nextRoot=clock.peak;
+        else if (end==targetEnergy) nextRoot=targetRate;
     }
     if (end==PreparedQueuedProfile::invalidEnergy) return 0;
-    // The target-rate equality avoids a square root on steady cruise.
-    const uint16_t nextRoot=end==clock.ticks?clock.peak:
-        end==targetEnergy?targetRate:
-        queuedFloorRoot(end);
+    // Zero also covers an unknown root. queuedFloorRoot(0) returns zero.
+    if (!nextRoot) nextRoot=queuedFloorRoot(end);
     const uint16_t denom=uint16_t(clock.peak+nextRoot);
     const uint32_t delay=denom?queuedEnergyPeriod(denom):
-        queuedRestPeriod(move,scale);
+        queuedRestPeriod(move,queuedCadenceScale);
     if (!delay) return 0;
     clock.ticks=end;
     clock.peak=nextRoot;
