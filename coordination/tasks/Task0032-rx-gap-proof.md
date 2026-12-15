@@ -17,6 +17,17 @@ Das GitHub-Original `16821977520` mit 85.651.780 Bytes und SHA-256 `6e2b9c66a746
 
 Die Projektreserve berücksichtigt den Recovery-Bereich und den Projektpuffer. Statisches SRAM, die Vordergrund-Stackdiagnose von 1.668 / 1.682 / 1.682 / 1.680 Bytes, die bedingte Timer1-Stackgrenze von 103 Bytes einschließlich Rücksprungadresse und die berechneten Timer1-Pfadgrenzen bleiben unverändert. Für RX und UDRE gelten weiterhin 83 und 84 Takte im geprüften Modell.
 
+## Integration auf ai-firmware-review
+
+Der Push auf [1484204484b0fc3e7d31f657fb4f2e3ea0340c7f](https://github.com/Nibbels/Repetier-Firmware/commit/1484204484b0fc3e7d31f657fb4f2e3ea0340c7f) besteht [Canonical #2897](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49428731575), [Native #1333](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49428731604) und [Simulation #1853](https://github.com/Nibbels/Repetier-Firmware/actions/runs/49428731598). Der Git-Baum entspricht dem PR-Head. Die 148 eingebetteten Quelldateien von #2896 und #2897 stimmen untereinander und mit Git überein.
+
+| Originalarchiv des Pushs | ID | Bytes | SHA-256 |
+|---|---:|---:|---|
+| Canonical | 16829634358 | 85.651.989 | `a201d488cc11495b3200e82684ecf89984c38b19cc9a4a06d347231a9784ecd8` |
+| Native | 16830332790 | 31.208.612 | `ec2186a6f9d4cfbdf3b13660d73fe035a83915fe69771c97952744e7817f6026` |
+
+**PR und Push unterscheiden sich im M115-Datum.** In jedem der vier ELF und acht BIN steht genau ein geändertes Byte im Text `COMPILED:Dec 14 2026` → `COMPILED:Dec 15 2026`. Der Versatz im Flash ist 0x0F92, 0x1077, 0x1077 bzw. 0x1030 in Tabellenreihenfolge. Alle acht HEX enthalten je die Änderung 0x34 → 0x35 und die angepasste Intel-HEX-Prüfsumme. Satzlängen, Adressen und Prüfsummen wurden geprüft. Keine weitere Differenz in den 20 Dateien. Die Zusatzmessungen dieses Dokuments gehören zum Testmerge 21829f32. Der separate Vergleich der beiden Bauverfahren auf dem Push erklärt alle 657 / 668 / 587 / 457 abweichenden Bytes. Die Ressourcen entsprechen der Tabelle. Für die Wiederholung der Messungen genügt das archivierte #2896.
+
 ## Fehlerreaktion bei EEPROM-Zugriff
 
 Die Zahlen zeigen #281 → #282. Ein Rahmenfehler zählt ab dauerhaft gesetztem Verlustbit bis zur Maschinensperre, M112 ab vollständig eingetroffenem Befehl bis zur Annahme. Alle Angaben in Takten.
