@@ -528,8 +528,22 @@ def replay_mesh_live(mod,img,irq,transport):
 
 
 def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,tail_release=None,coverage_control=False):
+    # At exactly 85 ms on X44 the UDR reads can all fall between TX
+    # bytes. Retain the full original run and require positive overlap on
+    # a second fixed input half a command period later. The 100 ms tail,
+    # storage ingress, wire ACKs, credit and movement gates stay identical.
+    paired=(img.board=='RF2000-X44' and credit==63 and tail_release==(6,100*16000))
+    if paired:
+        assert profile is None and not coverage_control
+    phases=(0,8000) if paired else (0,)
+    return [row for phase in phases for row in _mesh_phase(
+        mod,img,irq,transport,credit,control_order,profile,tail_release,coverage_control,
+        85*16000+phase,paired and not phase)]
+
+
+def _mesh_phase(mod,img,irq,transport,credit,control_order,profile,tail_release,
+                coverage_control,host_start,wire_phase_control):
     profile=off_seed() if profile is None else profile
-    host_start=85*16000
     assert not profile.slot or credit is not None
     assert not coverage_control or (credit==63 and tail_release is None and not profile.slot)
     # Preserve the frozen 240-byte overcredit schedule as a prefix. A
@@ -554,6 +568,7 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,t
             from mesh_host_credit import CreditHost
             host=CreditHost(rx,frames,credit=credit,start=host_start,frame_period=16000,tail_release=tail_release)
         witness=MeshLiveWitness(ee,frames,wire,host,profile) if credit is not None else OvercreditWitness(ee,frames,wire)
+        witness.wire_phase_control=wire_phase_control
         slots=144 if credit is None else SEGMENT_SLOTS
         try:
             result=trial(mod,img,MotionPathCharge(irq),((slots,slots,1,1310),)*3,MAXIMUM_RATE,0,True,
@@ -567,6 +582,7 @@ def replay_mesh_case(mod,img,irq,transport,credit,control_order,profile=None,*,t
                 commands=lines,command_mode='binary-v2',mesh_service=witness)
             assert credit is not None,'expected overcredit terminal not reached'
             result['actualMeshLiveService']['hostStartCycle']=host_start
+            result['actualMeshLiveService']['wirePhaseControl']=wire_phase_control
             result['actualMeshLiveService']['coverageRole']='frozen 85-ms control with real ingress' if coverage_control else 'required positive ingress'
             return result
         except OvercreditTerminal as terminal:

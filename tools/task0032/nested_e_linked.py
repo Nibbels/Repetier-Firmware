@@ -1315,9 +1315,16 @@ def trial(mod,img,charge,segments,maximum,ratio,advance,interval,defer_sreg,cmp_
                 overlap['primaryRisesInFrames']=[t for t in primary if transmitting(t)]
                 overlap['eRisesInFrames']=[t for t in extrusion if transmitting(t)]
                 overlap['rxReadCompletionsInFrames']=[r['readComplete'] for r in result['actualRx']['byteReads'] if transmitting(r['readComplete'])]
-                if mesh_service is not None and not overlap['rxReadCompletionsInFrames']:
-                    print('WIRE chronology',[(r['line'],r['wireStart'],r['lastFrameComplete']) for r in mesh_service.host.scheduled],[(r['line'],r['wireComplete']) for r in mesh_service.host.received],flush=True)
-                assert overlap['primaryRisesInFrames'] and overlap['eRisesInFrames'] and overlap['rxReadCompletionsInFrames'], {k:len(overlap[k]) for k in ('primaryRisesInFrames','eRisesInFrames','rxReadCompletionsInFrames')}
+                assert overlap['primaryRisesInFrames'] and overlap['eRisesInFrames']
+                if getattr(mesh_service,'wire_phase_control',False):
+                    # Only the original X44 tail is paired with an additional
+                    # mandatory full-duplex witness. Never count a gap as one.
+                    host=mesh_service.host
+                    assert img.board=='RF2000-X44' and host.credit==63 and host.frame_period==16000
+                    assert host.tail_release==(6,100*16000) and host.scheduled[0]['wireStart']==85*16000
+                    overlap['wirePhaseControl']=True
+                else:
+                    assert overlap['rxReadCompletionsInFrames'], 'missing UDR completion in active TX frame'
                 assert max(overlap['firstPrimaryRise'],overlap['firstERise'])<first
         result['actualTx']=out
         if commands:

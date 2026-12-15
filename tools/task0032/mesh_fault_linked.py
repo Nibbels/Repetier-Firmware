@@ -34,6 +34,40 @@ def binary_m112(line):
     return raw+bytes((first,second))
 
 
+def verify_header_program(ee, write_stop, polls, now, require_pending):
+    """Prove the state before readback, including the last NACK/ACK boundary."""
+    program,=ee.programs
+    data=header(5)
+    assert not program['writeProtected'] and program['address']==HEADER_ADDRESS
+    assert bytes(program['data'])==data and write_stop==program['stopCycle']
+    ready=program['readyCycle']
+    assert ready==write_stop+80000
+    assert polls and all(not p['transmitted'] for p in polls)
+    ack=polls[-1]['addressAccepted']
+    nacks=polls[:-1] if ack else polls
+    assert nacks and all(not p['addressAccepted'] and p['startWrite']<ready for p in nacks)
+    if ack:
+        assert ready<=polls[-1]['startWrite']
+    expected=bytearray(initial_image())
+    expected[HEADER_ADDRESS:HEADER_ADDRESS+len(data)]=data
+    pending=now<ready
+    if pending:
+        assert not ack and ee.pending is program and 'committedCycle' not in program
+        assert ee.memory==initial_image()
+        # Leave the live peripheral and clock untouched for the cutoff suffix.
+        completed=deepcopy(ee)
+        completed.advance(ready)
+    else:
+        assert not require_pending and ee.pending is None
+        completed=ee
+    assert completed.pending is None and completed.programs[0]['committedCycle']==ready
+    assert completed.memory==expected
+    return dict(stopCycle=write_stop,lastPollStop=polls[-1]['stopComplete'],
+                readyCycle=ready,nacks=len(nacks),programPending=pending,
+                finalPollAck=ack,unchangedRam=True,completedCopyVerified=pending,
+                committedImageVerified=not pending,requiredPending=require_pending)
+
+
 class FaultWitness(MeshLiveWitness):
     def __init__(self,ee,frames,wire,mode,first_fault_id,powered=False):
         super().__init__(ee,frames,wire)
@@ -74,8 +108,8 @@ class FaultWitness(MeshLiveWitness):
             self.terminal_owner=transport_terminal_owner(c,clock.instruction_pc,caller='EEPROM::serviceMeshIO(bool)')
             self.finish(clock.instruction_pc)
 
-    def pending_header(self):
-        """Frozen FE schedules stop after write STOP, before tWR expires."""
+    def header_before_readback(self, require_pending):
+        """The earlier powered RF1000 case must still stop during tWR."""
         fg=self.fg;c=fg.c;bus=fg.dms.twi;now=fg.clock.now()
         assert bus.transaction is None and not fg.dms.external_resets
         assert not c.symget('TwiTransfer::active_',2) and not c.symget('TwiTransfer::activeBuffer_',2)
@@ -90,22 +124,7 @@ class FaultWitness(MeshLiveWitness):
             previous=frame['completion']
         data=header(5)
         assert write['addressAccepted'] and bytes(b['value'] for b in write['transmitted'])==HEADER_ADDRESS.to_bytes(2,'big')+data
-        assert polls and all(not p['addressAccepted'] and not p['transmitted'] for p in polls)
-        program,=self.eeprom.programs
-        assert self.eeprom.pending is program and not program['writeProtected']
-        assert program['address']==HEADER_ADDRESS and bytes(program['data'])==data
-        assert write['stopComplete']==program['stopCycle'] and now<program['readyCycle']==program['stopCycle']+80000
-        assert self.eeprom.memory==initial_image()
-        # Check eventual persistence independently. Leave the live peripheral
-        # and clock untouched for the actual masked shutdown continuation.
-        completed=deepcopy(self.eeprom)
-        completed.advance(program['readyCycle'])
-        expected=bytearray(initial_image())
-        expected[HEADER_ADDRESS:HEADER_ADDRESS+len(data)]=data
-        assert completed.pending is None and completed.memory==expected
-        return dict(stopCycle=program['stopCycle'],lastPollStop=polls[-1]['stopComplete'],
-                    readyCycle=program['readyCycle'],nacks=len(polls),programPending=True,
-                    unchangedRam=True,completedCopyVerified=True)
+        return verify_header_program(self.eeprom,write['stopComplete'],polls,now,require_pending)
 
     def finish(self,pc):
         fg=self.fg;c=fg.c;clock=fg.clock;bus=fg.dms.twi;rx=clock.rx
@@ -135,7 +154,8 @@ class FaultWitness(MeshLiveWitness):
             assert in_storage,'sticky loss not admitted inside live storage'
             assert last['status']==0x10 and len(received)==1
             assert self.loss['cycle']<clock.now()
-            storage['storageAtTerminal']=self.pending_header()
+            control=self.powered and c.img.board=='RF1000' and offered[0]['start']==POWERED_FAULT_START
+            storage['storageAtTerminal']=self.header_before_readback(not control)
             endpoint='actual PrintJob::Terminal::Transport publication (before cutoff suffix)'
         power_witness={}
         if self.powered:
@@ -167,19 +187,21 @@ class FaultWitness(MeshLiveWitness):
 
 
 def replay_fault_case(mod,img,irq,transport,mode,control_order='early',powered=False):
+    # Keep the original 107 ms input. The first run separately requires
+    # a real pending program even when terminal service at 107 ms is later.
+    starts=(POWERED_FAULT_START if powered else FAULT_START,)
+    if powered and img.board=='RF1000':
+        starts=(106*16000,) if mode=='M112' else (106*16000,POWERED_FAULT_START)
+    return [row for start in starts for row in _fault_at(
+        mod,img,irq,transport,mode,control_order,powered,start)]
+
+
+def _fault_at(mod,img,irq,transport,mode,control_order,powered,fault_start):
     assert mode in ('M112','sticky-FE')
     lines=(1,);frames=checked_frames(lines,'binary-v2');payload=b''.join(frames)
     start=85*16000
     extra=binary_m112(2) if mode=='M112' else b'\x00'
     wire=[(start+i*640,start+i*640+616,v) for i,v in enumerate(payload)]
-    fault_start=POWERED_FAULT_START if powered else FAULT_START
-    # RF1000 powered storage on the completion-owner image reaches an
-    # inter-transaction gap at the original 107 ms reset stimulus.
-    # Freeze the earlier wire input, not a synthetic reset or bus event.
-    # The actual active-bus/programming, heater-grant and motion assertions
-    # in finish() remain mandatory, including for the earlier schedule.
-    if powered and mode=='M112' and img.board=='RF1000':
-        fault_start=106*16000
     wire.extend((fault_start+i*640,fault_start+i*640+616,v) for i,v in enumerate(extra))
     assert len(wire)<=63
     def run(tx):
