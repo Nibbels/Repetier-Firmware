@@ -40,6 +40,8 @@ def jobs(bench, series):
     for board in bench.BOARDS:
         for feed in (75, 150):
             yield 'stall', (board, 'stall', 'on', feed, 0, 0)
+    if series == 'paired':
+        return
     for delay in offsets:
         for mode, feeds in (('on',(37,38,40,41,42,44,50)),('off',(39,40,42,44,50))):
             for feed in feeds:
@@ -84,7 +86,7 @@ def main():
     p.add_argument('bench', type=Path)
     p.add_argument('archive', type=Path)
     p.add_argument('out', type=Path)
-    p.add_argument('series', choices=('fixed','ramp','ratio'))
+    p.add_argument('series', choices=('fixed','ramp','ratio','paired'))
     p.add_argument('part', type=int)
     p.add_argument('--jobs', type=int, default=4)
     p.add_argument('--list', action='store_true')
@@ -98,7 +100,7 @@ def main():
     tasks = list(jobs(bench, a.series))
     import g1_combined_check
     assert (bench.SHA, bench.DIGEST) == (g1_combined_check.SHA, g1_combined_check.DIGEST)
-    count, parts = {'ramp': (28, 4), 'fixed': (164, 10), 'ratio': (16, 4)}[a.series]
+    count, parts = {'ramp': (28, 4), 'fixed': (164, 10), 'paired': (116, 10), 'ratio': (16, 4)}[a.series]
     assert len(tasks) == len({filename(bench, job) for job in tasks}) == count
     if a.indices:
         indices = [int(i) for i in a.indices.split(',')]
@@ -143,6 +145,8 @@ def main():
             else:
                 row = bench.verify(path, job, elf)
                 assert row['status'] in ('completed', 'rx-loss')
+                if a.series == 'paired':
+                    assert row['status'] == 'completed', (job, row['status'])
                 print(folder, path.name, row['status'], row['captureSha256'], flush=True)
         with ThreadPoolExecutor(a.jobs) as pool:
             list(pool.map(collect, chosen))
