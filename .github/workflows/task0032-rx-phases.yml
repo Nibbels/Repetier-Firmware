@@ -18,33 +18,41 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - { series: fixed, part: 0, parts: 6, indices: '43,45,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115' }
-          - { series: fixed, part: 1, parts: 6, indices: '43,45,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115' }
-          - { series: fixed, part: 2, parts: 6, indices: '43,45,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115' }
-          - { series: fixed, part: 3, parts: 6, indices: '43,45,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115' }
-          - { series: fixed, part: 4, parts: 6, indices: '43,45,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115' }
-          - { series: fixed, part: 5, parts: 6, indices: '43,45,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115' }
-          - { series: ratio, part: 0, parts: 4, indices: '1,2,3,5,6,7,8,9,10,11,12,13,14,15' }
-          - { series: ratio, part: 1, parts: 4, indices: '1,2,3,5,6,7,8,9,10,11,12,13,14,15' }
-          - { series: ratio, part: 2, parts: 4, indices: '1,2,3,5,6,7,8,9,10,11,12,13,14,15' }
-          - { series: ratio, part: 3, parts: 4, indices: '1,2,3,5,6,7,8,9,10,11,12,13,14,15' }
+          - { series: ramp, part: 0, meter: 390f2b343d8f34ab095800a56bffc1076132ed07 }
+          - { series: ramp, part: 1, meter: 390f2b343d8f34ab095800a56bffc1076132ed07 }
+          - { series: ramp, part: 2, meter: 390f2b343d8f34ab095800a56bffc1076132ed07 }
+          - { series: ramp, part: 3, meter: 390f2b343d8f34ab095800a56bffc1076132ed07 }
+          - { series: fixed, part: 0, meter: 8235eec629986a46d2e33ef865b66d77e744dd9b }
+          - { series: fixed, part: 1, meter: 8235eec629986a46d2e33ef865b66d77e744dd9b }
+          - { series: fixed, part: 2, meter: 8235eec629986a46d2e33ef865b66d77e744dd9b }
+          - { series: fixed, part: 3, meter: 8235eec629986a46d2e33ef865b66d77e744dd9b }
+          - { series: fixed, part: 4, meter: 8235eec629986a46d2e33ef865b66d77e744dd9b }
+          - { series: fixed, part: 5, meter: 8235eec629986a46d2e33ef865b66d77e744dd9b }
+          - { series: fixed, part: 6, meter: 8235eec629986a46d2e33ef865b66d77e744dd9b }
+          - { series: fixed, part: 7, meter: 8235eec629986a46d2e33ef865b66d77e744dd9b }
+          - { series: fixed, part: 8, meter: 8235eec629986a46d2e33ef865b66d77e744dd9b }
+          - { series: fixed, part: 9, meter: 8235eec629986a46d2e33ef865b66d77e744dd9b }
+          - { series: ratio, part: 0, meter: 8235eec629986a46d2e33ef865b66d77e744dd9b }
+          - { series: ratio, part: 1, meter: 8235eec629986a46d2e33ef865b66d77e744dd9b }
+          - { series: ratio, part: 2, meter: 8235eec629986a46d2e33ef865b66d77e744dd9b }
+          - { series: ratio, part: 3, meter: 8235eec629986a46d2e33ef865b66d77e744dd9b }
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
         with:
-          ref: f3dec4168f43771508c0b83426ef2e33587c185f
+          ref: ${{ matrix.meter }}
           path: meter
           persist-credentials: false
-      - name: Fetch existing Canonical 2896 for the remaining reference cases
+      - name: Fetch existing Canonical 2899 for matched comparisons
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16821977520/zip" > "$RUNNER_TEMP/firmware.zip"
-          echo "6e2b9c66a746dd73076171c6ce96de932b5583e6aaa223c1b7dd254937b63562  $RUNNER_TEMP/firmware.zip" | sha256sum --check
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16865033375/zip" > "$RUNNER_TEMP/firmware.zip"
+          echo "1bceea03124acd15696759fe79e51266714ba14a2c82bb2aa556a74f6ce9e6eb  $RUNNER_TEMP/firmware.zip" | sha256sum --check
       - name: Collect the additional RX and E traces using the original linked images
-        run: python3 -B tools/task0032/g1_rx_capture.py meter "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures" ${{ matrix.series }} ${{ matrix.part }} --parts ${{ matrix.parts }} --indices "${{ matrix.indices }}"
+        run: python3 -B tools/task0032/g1_rx_capture.py meter "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures" ${{ matrix.series }} ${{ matrix.part }}
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
