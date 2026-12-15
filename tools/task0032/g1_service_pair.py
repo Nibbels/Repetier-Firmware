@@ -82,6 +82,7 @@ def compare(old,new):
     assert len(cases())==len(a)==len(b)
     outcomes=Counter()
     changed=[]
+    lead_changes={}
     count=slots=equal=unchanged=periods=0
     for job,x,y in zip(cases(),a,b):
         work,p=profile(old,job,x,REFERENCE,REFERENCE_ZIP)
@@ -96,9 +97,11 @@ def compare(old,new):
         assert left['stops']==right['stops']
         for field in ('negative','maxPending','minimumHigh','finalLead','finalPending'):
             assert left['e'][field]==right['e'][field]
+        if left['e']['maxLead']!=right['e']['maxLead']:
+            lead_changes[name(job)]=(left['e']['maxLead'],right['e']['maxLead'])
         assert len(p[1])==len(q[1])
         # Only the planned rates may move with the arrival of short lines.
-        # Geometry, generation, primary axis, acceleration and lead stay fixed.
+        # Geometry, generation, primary axis, acceleration and planned lead stay fixed.
         assert len(p[0])==len(q[0])
         for before,after in zip(p[0],q[0]):
             assert before[:3]+before[4:5]+before[7:]==after[:3]+after[4:5]+after[7:],job
@@ -116,6 +119,9 @@ def compare(old,new):
                                 differentPeriods=sum(i[1]!=j[1] for i,j in zip(p[1],q[1]))))
     # Observations on the two pinned images. Losses stay visible, including
     # any shift to an earlier loss within the same nominal workload.
+    # This peak is transient. Equal final lead and pulse counts alone
+    # cannot detect an extra step in the middle of a short-command load.
+    assert lead_changes=={'RF1000.load.on.40.z':(10,11),'RF2000.load.on.40.z':(10,11)}
     assert outcomes=={'completed -> completed':104,
                       'rx-loss -> completed':1,'rx-loss -> rx-loss':3}
     assert slots==263904 and count==104 and unchanged+len(changed)==count
@@ -124,6 +130,7 @@ def compare(old,new):
         ('load',True,False):8,('long',False,True):8,('control',False,True):8,
         ('sweep',False,True):26}
     return dict(pairedWorkloads=len(a),observed=dict(outcomes),completedPairs=count,
+                peakLeadChanges=lead_changes,
                 samePlanAndEnergy=unchanged,changes=changed,steps=slots,sameSteps=equal,samePeriods=periods,
                 releaseProof=False)
 
