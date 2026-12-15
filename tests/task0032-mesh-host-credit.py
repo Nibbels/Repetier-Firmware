@@ -162,5 +162,39 @@ def rejects():
     else:raise AssertionError('ACK before complete command was admitted')
     print('wrong ACK and premature ACK negative controls PASS')
 
+def fault_program_controls():
+    from mesh_fault_linked import verify_header_program
+    from mesh_live_linked import ReadyAtAddressStart, initial_image, header, HEADER_ADDRESS
+    device=ReadyAtAddressStart(initial_image())
+    data=HEADER_ADDRESS.to_bytes(2,'big')+header(5)
+    device.stop(dict(addressAccepted=True,addressByte=0xa0,
+        transmitted=[dict(value=b) for b in data]),100)
+    nack=dict(startWrite=200,stopComplete=1000,addressAccepted=False,transmitted=[])
+    ack=dict(startWrite=80200,stopComplete=81500,addressAccepted=True,transmitted=[])
+    def verify(ee, probes, at, required=False):
+        return verify_header_program(ee,100,probes,at,required)
+    assert verify(device,[nack],80099,True)['programPending']
+    assert device.pending is not None and device.memory==initial_image()
+    rejected(lambda:verify(device,[],80099))
+    rejected(lambda:verify(device,[nack],80100))
+    device.advance(80100)
+    assert verify(device,[nack],80100)['committedImageVerified']
+    assert verify(device,[nack,ack],82000)['finalPollAck']
+    rejected(lambda:verify(device,[nack],82000,True))
+    rejected(lambda:verify(device,[ack],82000))
+    rejected(lambda:verify(device,[nack,dict(ack,startWrite=80099)],82000))
+    rejected(lambda:verify(device,[nack,ack,nack],82000))
+    rejected(lambda:verify(device,[dict(nack,transmitted=[1])],82000))
+    bad=deepcopy(device)
+    bad.programs[0]['committedCycle']-=1
+    rejected(lambda:verify(bad,[nack],82000))
+    for address in (0,HEADER_ADDRESS):
+        bad=deepcopy(device)
+        bad.memory[address]^=1
+        rejected(lambda:verify(bad,[nack,ack],82000))
+    print('pending header and both committed pre-readback states PASS')
+
+
 if __name__=='__main__':
+    fault_program_controls()
     host,reads=test(63);test(127);rejects();fixed_tail_release();capture_integrity();coverage_control(host,reads)

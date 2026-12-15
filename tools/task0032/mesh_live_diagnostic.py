@@ -42,7 +42,7 @@ def main():
     p.add_argument('--evidence',required=True,type=Path)
     p.add_argument('--board',required=True,choices=('RF1000','RF2000','RF2000v2','RF2000-X44'))
     p.add_argument('--out',required=True,type=Path)
-    p.add_argument('--credit',choices=('63','127','overcredit'),help='one explicitly declared case; default full mesh-only matrix')
+    p.add_argument('--credit',choices=('63','63-tail','127','overcredit'),help='one explicitly declared case; default full mesh-only matrix')
     p.add_argument('--measured',choices=('down','up'),help='one explicitly declared measured-slot case')
     p.add_argument('--active-cmp',choices=('down','partial-up'),help='one explicitly declared active CMP case')
     p.add_argument('--cmp-pair',action='store_true',help='one continuous DOWN/UP active CMP pair')
@@ -110,8 +110,9 @@ def main():
             a.out.write_text(json.dumps(rows))
             return
         if a.credit is not None:
-            credit=None if a.credit=='overcredit' else int(a.credit)
-            rows=replay_mesh_case(mod,img,bi,bt,credit,a.control_order)
+            tail=(6,100*16000) if a.credit=='63-tail' else None
+            credit=63 if tail else None if a.credit=='overcredit' else int(a.credit)
+            rows=replay_mesh_case(mod,img,bi,bt,credit,a.control_order,tail_release=tail)
             a.out.write_text(json.dumps(rows))
             return
         rows=replay_mesh_live(mod,img,bi,bt)
