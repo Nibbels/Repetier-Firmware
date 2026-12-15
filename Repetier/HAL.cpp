@@ -578,12 +578,14 @@ bool HAL::HeaterSample::consume(uint8_t channel) {
     // Caller holds the IRQ lock through grant publication.
     if(index_!=channel || index_==255) return false;
     uint16_t now;
-    if(!heaterClockSnapshot(now) || !(heaterSampleState[index_]&SampleReserved)) return false;
-    const bool young=heaterAgeLive(now,stamp_,heaterSampleState[index_]&ReservationPrevious);
-    // Consume only the reserved batch. A newer batch retains its eligibility.
-    if(heaterSampleState[index_]&SampleMatch)
-        heaterSampleState[index_] &= uint8_t(~SampleFresh);
-    heaterSampleState[index_] &= uint8_t(~(SampleReserved|SampleMatch|ReservationPrevious));
+    if(!heaterClockSnapshot(now)) return false;
+    // The snapshot may have retired the reservation on a Timer3 wrap.
+    uint8_t state=heaterSampleState[channel];
+    if(!(state&SampleReserved)) return false;
+    const bool young=heaterAgeLive(now,stamp_,state&ReservationPrevious);
+    // Retire even an old reservation. A newer batch keeps its freshness.
+    if(state&SampleMatch) state &= uint8_t(~SampleFresh);
+    heaterSampleState[channel]=state & uint8_t(~(SampleReserved|SampleMatch|ReservationPrevious));
     return young;
 }
 
