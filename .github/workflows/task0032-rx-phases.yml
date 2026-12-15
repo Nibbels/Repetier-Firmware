@@ -21,19 +21,24 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - name: Fetch existing Canonical 2896 for the phase comparison
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: efa38704a1e24d053c6ca549f3d8bcae95956ad4
+          path: meter
+          persist-credentials: false
+      - name: Fetch existing Canonical 2896 for changing ADC inputs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16821977520/zip" > "$RUNNER_TEMP/firmware.zip"
           echo "6e2b9c66a746dd73076171c6ce96de932b5583e6aaa223c1b7dd254937b63562  $RUNNER_TEMP/firmware.zip" | sha256sum --check
       - name: Collect heated RF2000 traces using the original linked images
-        run: python3 -B tools/task0032/g1_rx_capture.py "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures" ${{ matrix.part }}
+        run: python3 -B tools/task0032/g1_rx_capture.py meter "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures" ramp ${{ matrix.part }}
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           path: ${{ runner.temp }}/captures/
-          name: rx-phase-${{ github.sha }}-${{ matrix.part }}
+          name: rx-ramp-${{ github.sha }}-${{ matrix.part }}
           compression-level: 0
           retention-days: 2
           if-no-files-found: error
