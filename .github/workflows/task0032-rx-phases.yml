@@ -4,7 +4,7 @@ on:
     branches: [task/Task0032-rx-replay]
     paths:
       - .github/workflows/task0032-rx-phases.yml
-      - tools/task0032/g1_rx_capture.py
+      - tools/task0032/g1_rx_clock.py
 permissions:
   contents: read
   actions: read
@@ -18,24 +18,19 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - { series: ramp, part: 0, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
-          - { series: ramp, part: 1, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
-          - { series: ramp, part: 2, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
-          - { series: ramp, part: 3, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
-          - { series: fixed, part: 0, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: fixed, part: 1, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: fixed, part: 2, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: fixed, part: 3, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: fixed, part: 4, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: fixed, part: 5, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: fixed, part: 6, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: fixed, part: 7, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: fixed, part: 8, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: fixed, part: 9, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: ratio, part: 0, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: ratio, part: 1, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: ratio, part: 2, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
-          - { series: ratio, part: 3, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
+          - { series: ramp, part: 0, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
+          - { series: ramp, part: 1, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
+          - { series: ramp, part: 2, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
+          - { series: ramp, part: 3, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
+          - { series: ramp, part: 4, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
+          - { series: ramp, part: 5, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
+          - { series: ramp, part: 6, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
+          - { series: ramp, part: 7, parts: 8, meter: 365a03a340862c75a9a12e257ce72b3b31620311 }
+          - { series: fixed, part: 0, parts: 5, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
+          - { series: fixed, part: 1, parts: 5, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
+          - { series: fixed, part: 2, parts: 5, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
+          - { series: fixed, part: 3, parts: 5, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
+          - { series: fixed, part: 4, parts: 5, meter: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4 }
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -51,13 +46,13 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16872126322/zip" > "$RUNNER_TEMP/firmware.zip"
           echo "3ab3f5e7e3be827c7a788e8b85b8e74f9d0e8d4407d33171e7e2e3d682dc4a1f  $RUNNER_TEMP/firmware.zip" | sha256sum --check
-      - name: Collect the additional RX and E traces using the original linked images
-        run: python3 -B tools/task0032/g1_rx_capture.py meter "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures" ${{ matrix.series }} ${{ matrix.part }}
+      - name: Measure UART margin and ring pressure for the phase and simultaneous tick probes
+        run: python3 -B tools/task0032/g1_rx_clock.py meter "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures" ${{ matrix.series }} ${{ matrix.part }} ${{ matrix.parts }}
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           path: ${{ runner.temp }}/captures/
           name: rx-${{ matrix.series }}-${{ github.sha }}-${{ matrix.part }}
-          compression-level: ${{ matrix.series == 'ratio' && 4 || 0 }}
+          compression-level: 4
           retention-days: 2
           if-no-files-found: error
