@@ -25,6 +25,7 @@ BUILDS = {
              'e3d7597c7fedbc72b396767213a6acc5f3963f23'),
 }
 TRIALS = {
+    'paired': '1de495b61a629bef56d3779cf75572a3a48600de',
     'gate': '38d27a69897b629afbb3697b6fe17e1cc77aeacf',
     'lean': 'ead27a8f9e987f7db23bef6cb49dcd14177988f2',
     'stepper': '3441f3209575388e3f21aca42db54a01f72cdfbf',
