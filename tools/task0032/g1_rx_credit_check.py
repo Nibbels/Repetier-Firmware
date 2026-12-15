@@ -203,6 +203,7 @@ def audit(row, job, work, trace_hash, guard):
     from g1_combined_check import check_row
     from g1_queue_service import account, controls
     from g1_rx_credit import continuity
+    from g1_stream_linked import attribute_window
     n = len(work.moves)
     assert row['status'] == 'completed'
     adc = verify_input(row, job, n)
@@ -216,7 +217,16 @@ def audit(row, job, work, trace_hash, guard):
     rejected_trace = controls_for_trace(row, job, n, guard)
     measured = windows(row, guard, job[3])
     mid = measured['middle']
-    assert service['middleWindow']['ticks'] == mid['observedTicks']
+    # Cross-check the service ledger against disjoint observed costs
+    # between the same two physical X edges (not the ACK-rate window).
+    middle = service['middleWindow']
+    assert middle['ticks'] == mid['observedTicks']
+    costs = attribute_window(row['actualForeground'], row['actualCommands'], row['irqSpans'],
+                             mid['firstCycle'], mid['lastCycle'])['exclusiveObservedCycles']
+    assert all(v>=0 for v in costs.values()) and sum(costs.values())==mid['observedTicks']
+    assert costs['irq']==middle['timer1Own']+middle['otherIrq']
+    assert sum(costs.values())-costs['irq']==middle['foreground']
+    mid['exclusiveCycles'] = costs
     assert abs(mid['observedMmPerS']-m['middle']/row['initialPlanner']['stepsPerMm'][0]) < 1e-10
     calls = Counter()
     q = {}
