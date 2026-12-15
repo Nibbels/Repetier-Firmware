@@ -13,6 +13,25 @@ jobs:
     if: github.repository == 'Nibbels/Repetier-Firmware'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - { series: paired, part: 0 }
+          - { series: paired, part: 1 }
+          - { series: paired, part: 2 }
+          - { series: paired, part: 3 }
+          - { series: paired, part: 4 }
+          - { series: paired, part: 5 }
+          - { series: paired, part: 6 }
+          - { series: paired, part: 7 }
+          - { series: paired, part: 8 }
+          - { series: paired, part: 9 }
+          - { series: ratio, part: 0 }
+          - { series: ratio, part: 1 }
+          - { series: ratio, part: 2 }
+          - { series: ratio, part: 3 }
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -24,54 +43,113 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
         with:
-          ref: 3c71e95882772d5e88321bbd57c8766886c42fd8
+          ref: 1793d421942ebdd8ee094b5358d0112da651f77a
           path: diagnosis
           persist-credentials: false
       - uses: actions/checkout@v7.0.1
         with:
-          ref: b9137506e93b537b9f9953c8eebf504b9a688bee
+          ref: d0c32793471d2a6393b3570d657b9ae65271dae9
           path: tested
           persist-credentials: false
-      - name: Fetch existing Canonical 2909 for the coupled AVR tests
+      - name: Fetch existing Canonical 2913 for the coupled AVR tests
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16912227920/zip" > "$RUNNER_TEMP/firmware.zip"
-          echo "518d6339a31ee7afe4c2a32ad414c6914d258ff326250b6d60b0d64d35208e2c  $RUNNER_TEMP/firmware.zip" | sha256sum --check
-          cd "$RUNNER_TEMP"
-          fetch_capture() {
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$1/zip" > "$1.zip"
-            echo "$2  $1.zip" | sha256sum --check
-            unzip -qn "$1.zip" 'ratio/*.json'
-          }
-          fetch_capture 16914127786 0499856b17aec522c04ebd1e60a8c466de43541319d18cbd0e6d0897e521819c
-          fetch_capture 16913548312 4c33b5f543061d979e1509957f61ae2460ed2bf43f68b60e051f7f72ece374a9
-          fetch_capture 16914882520 0906141f82c87bad955f388eb01080fe2347ccc7d129c99ecabedd3c75ca5878
-          fetch_capture 16913678748 2c3301eef0a5aa9a311203bf86de9257b0d6c737957f4b64d49b3f96d60cf931
-          test "$(find ratio -name '*.json' | wc -l)" = 16
-      - name: Bind the reviewed mixed E meter
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16931952738/zip" > "$RUNNER_TEMP/firmware.zip"
+          echo "e8c7656184bd803b5251983ee5704b4b8ea49f931e200daebd09f767b061bc3f  $RUNNER_TEMP/firmware.zip" | sha256sum --check
+      - name: Bind the fixed meter and require complete delivery
         run: |
           mkdir "$RUNNER_TEMP/binding"
           cd "$RUNNER_TEMP/binding"
           python3 -B "$GITHUB_WORKSPACE/diagnosis/tools/task0032/g1_rx_joint.py" \
-            "$RUNNER_TEMP/firmware.zip" 518d6339a31ee7afe4c2a32ad414c6914d258ff326250b6d60b0d64d35208e2c "$GITHUB_WORKSPACE/fixed" "$GITHUB_WORKSPACE/tested"
-          unzip -q "$RUNNER_TEMP/firmware.zip" -d evidence
-      - name: Observe two complete burst replays and recheck all sixteen captures
+            "$RUNNER_TEMP/firmware.zip" e8c7656184bd803b5251983ee5704b4b8ea49f931e200daebd09f767b061bc3f "$GITHUB_WORKSPACE/fixed" "$GITHUB_WORKSPACE/tested" --trial plateau
+          python3 -B "$GITHUB_WORKSPACE/tools/task0032/g1_rx_capture.py" meter \
+            "$RUNNER_TEMP/firmware.zip" "$RUNNER_TEMP/captures" ${{ matrix.series }} ${{ matrix.part }}
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          path: ${{ runner.temp }}/captures/
+          name: rx-${{ matrix.series }}-${{ github.sha }}-${{ matrix.part }}
+          compression-level: ${{ matrix.series == 'ratio' && 4 || 0 }}
+          retention-days: 2
+          if-no-files-found: error
+
+  mixed:
+    if: always() && !cancelled() && github.repository == 'Nibbels/Repetier-Firmware'
+    needs: capture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 4e6ec3cbe4e8984a1a548e180b2e22f64b6849b4
+          path: fixed
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: 1793d421942ebdd8ee094b5358d0112da651f77a
+          path: diagnosis
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: d0c32793471d2a6393b3570d657b9ae65271dae9
+          path: tested
+          persist-credentials: false
+      - name: Fetch existing Canonical 2913 for the coupled AVR tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16931952738/zip" > "$RUNNER_TEMP/firmware.zip"
+          echo "e8c7656184bd803b5251983ee5704b4b8ea49f931e200daebd09f767b061bc3f  $RUNNER_TEMP/firmware.zip" | sha256sum --check
+      - name: Bind the fixed meter and require complete delivery
+        run: |
+          mkdir "$RUNNER_TEMP/binding"
+          cd "$RUNNER_TEMP/binding"
+          python3 -B "$GITHUB_WORKSPACE/diagnosis/tools/task0032/g1_rx_joint.py" \
+            "$RUNNER_TEMP/firmware.zip" e8c7656184bd803b5251983ee5704b4b8ea49f931e200daebd09f767b061bc3f "$GITHUB_WORKSPACE/fixed" "$GITHUB_WORKSPACE/tested" --trial plateau
+      - name: Require all four mixed E partitions on this exact run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > inventory.json
+          python3 -B - <<'PYTHON'
+          import hashlib, json, os, subprocess, zipfile
+          from pathlib import Path
+          sha=os.environ['GITHUB_SHA']
+          arts=json.loads(Path('inventory.json').read_text())['artifacts']
+          required={f'rx-ratio-{sha}-{i}' for i in range(4)}
+          seen=set()
+          for a in arts:
+              if a['name'] not in required:
+                  continue
+              assert a['name'] not in seen and not a['expired']
+              seen.add(a['name'])
+              target=Path(str(a['id'])+'.zip')
+              url=f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts/{int(a['id'])}/zip"
+              with target.open('xb') as out:
+                  subprocess.run(['gh','api',url],stdout=out,check=True)
+              assert target.stat().st_size==a['size_in_bytes']
+              assert 'sha256:'+hashlib.sha256(target.read_bytes()).hexdigest()==a['digest']
+              with zipfile.ZipFile(target) as z:
+                  assert len(z.namelist())==4
+                  for name in z.namelist():
+                      assert Path(name).parent==Path('ratio') and name.endswith('.json') and not Path(name).exists()
+                      z.extract(name)
+          assert seen==required and len(list(Path('ratio').glob('*.json')))==16
+          PYTHON
+      - name: Require the full independent motion, refill and extrusion checks
         run: |
           cd "$RUNNER_TEMP/binding"
-          helpers="$GITHUB_WORKSPACE/diagnosis/tools/task0032"
-          python3 -B "$helpers/g1_rx_occupancy.py" meter evidence RF1000 "$RUNNER_TEMP/checks" &
-          first=$!
-          python3 -B "$helpers/g1_rx_occupancy.py" meter evidence RF2000v2 "$RUNNER_TEMP/checks" &
-          second=$!
-          python3 -B "$helpers/g1_rx_ratios.py" meter "$RUNNER_TEMP/ratio"
-          wait "$first"
-          wait "$second"
-          cp "$RUNNER_TEMP/ratio/summary.json" "$RUNNER_TEMP/checks/"
+          digest=$(sha256sum ../firmware.zip | cut -d ' ' -f1)
+          commit=$(git -C "$GITHUB_WORKSPACE/tested" rev-parse HEAD)
+          python3 -B "$GITHUB_WORKSPACE/diagnosis/tools/task0032/g1_rx_ratios.py" meter "$RUNNER_TEMP/ratio" --plateau "$commit" "$digest"
       - uses: actions/upload-artifact@v7.0.2
         with:
-          path: ${{ runner.temp }}/checks/*.json
-          name: rx-occupancy-${{ github.sha }}
-          compression-level: 4
+          path: ${{ runner.temp }}/ratio/summary.json
+          name: rx-mixed-${{ github.sha }}
           retention-days: 2
           if-no-files-found: error
