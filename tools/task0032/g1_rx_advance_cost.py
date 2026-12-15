@@ -1,7 +1,7 @@
 """Finite exclusive IRQ costs on X/E traces.
 Traces must already have passed the combined motion and RX checker.
 The default uses the 6-line 75 mm/s sweep. For the other lengths use
-g1_rx_credit_check.py at offset 0. Replace --off FILE with --charge to
+g1_rx_credit_check.py and match --offset (default 0). Use --charge to
 also count the G1 foreground work on a single Advance-on credit trace.
 Each comparison includes exactly 3,072 non-prefix Timer1 slot invocations
 plus all true Timer0 E services. The activation-only Timer1 entry and any
@@ -35,7 +35,7 @@ def foreground(row, n):
     return total
 
 
-def trace(path,mode,n=6,charge=False):
+def trace(path,mode,n=6,charge=False,offset=0):
     data=path.read_bytes()
     doc=json.loads(zlib.decompress(data))
     row,=doc['rows']
@@ -45,7 +45,7 @@ def trace(path,mode,n=6,charge=False):
     if n==6:
         assert doc['board']=='RF2000' and w['feed']==75
     else:
-        assert n in COUNTS and w['feed'] in (60,75) and w['start']==65536 and w['finishMs']==940
+        assert n in COUNTS and w['feed'] in (60,75) and w['start']==65536+offset and w['finishMs']==940
         assert doc['board']==row['board'] in ('RF1000','RF2000','RF2000v2','RF2000-X44')
         assert doc['kind']==f'credit-{n}' and doc['credit']==127 and not doc['releaseProof']
     assert w['advanceMs']==(20 if mode=='on' else 0)
@@ -109,14 +109,17 @@ def main():
     other.add_argument('--off',type=Path)
     other.add_argument('--charge',action='store_true')
     arg.add_argument('--count',type=int,choices=(6,*COUNTS),default=6)
+    arg.add_argument('--offset',type=int,choices=(0,320,2048,8000,12000,16000),default=0)
     args=arg.parse_args()
+    if args.offset and args.count==6:
+        arg.error('--offset requires a credit capture')
     if args.charge and args.count==6:
         arg.error('--charge requires a credit capture')
-    on,spec=trace(args.on,'on',args.count,args.charge)
+    on,spec=trace(args.on,'on',args.count,args.charge,args.offset)
     if args.charge:
         print(json.dumps(dict(**spec,on=on,releaseProof=False),indent=2))
         return
-    off,control=trace(args.off,'off',args.count)
+    off,control=trace(args.off,'off',args.count,offset=args.offset)
     assert spec==control
     changes={k:on[k]-off[k] for k in ('timer1Own','meanSlotCpu','timer0EOwn','eServices','combined')}
     print(json.dumps(dict(**spec,on=on,off=off,delta=changes,releaseProof=False),indent=2))
